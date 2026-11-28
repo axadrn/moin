@@ -86,7 +86,7 @@ func onApp(ctx context.Context, flags *flagSet, app string, do func(server strin
 	}
 	switch {
 	case len(found) == 0:
-		return noServer(app, unreachable)
+		return noServer{app, unreachable}
 	case len(found) > 1:
 		return twoServers(app, found)
 	case len(known) == 1 && found[0] == known[0]:
@@ -160,13 +160,18 @@ func twoServers(app string, servers []string) error {
 	return fmt.Errorf("%s runs on %s. Name one with -s, like -s %s", app, strings.Join(servers, " and "), servers[0])
 }
 
-// noServer says no server of yours runs app, and which did not answer.
-func noServer(app string, unreachable []string) error {
-	text := fmt.Sprintf("none of your servers runs %s", app)
-	if len(unreachable) > 0 {
-		text += fmt.Sprintf(", as far as %s can tell: %s did not answer", build.Name, strings.Join(unreachable, " and "))
+// noServer is that no server of yours runs app, and which did not answer.
+type noServer struct {
+	app         string
+	unreachable []string
+}
+
+func (e noServer) Error() string {
+	text := fmt.Sprintf("none of your servers runs %s", e.app)
+	if len(e.unreachable) > 0 {
+		text += fmt.Sprintf(", as far as %s can tell: %s did not answer", build.Name, strings.Join(e.unreachable, " and "))
 	}
-	return fmt.Errorf("%s. Deploy it with `%s deploy <server>`, or add the server it runs on with `%s servers add <server>`", text, build.Name, build.Name)
+	return fmt.Sprintf("%s. Deploy it with `%s deploy <server>`, or add the server it runs on with `%s servers add <server>`", text, build.Name, build.Name)
 }
 
 // appsFile keeps which servers run which app.

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -110,5 +111,15 @@ func TestUpdateCheckOffline(t *testing.T) {
 	}
 	if checkDue(readCheck(file), now.Add(time.Hour)) {
 		t.Error("a failed check is due again within the hour, want a day")
+	}
+}
+
+// moin update with a name that is neither a server of the list nor an
+// app on one says how to add the server.
+func TestUpdateUnknownName(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	err := update(t.Context(), []string{"prod"}, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "neither one of your servers nor an app") || !strings.Contains(err.Error(), "moin servers add prod") {
+		t.Errorf("err = %v", err)
 	}
 }

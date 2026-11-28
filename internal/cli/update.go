@@ -170,10 +170,15 @@ func update(ctx context.Context, args []string, stdout io.Writer) error {
 	case 1:
 		name := flags.Arg(0)
 		servers, _ := loadServers()
-		if server := matchServer(servers, name); *version == "" && flags.serverNamed() == "" && slices.Contains(servers, server) {
+		maybeServer := *version == "" && flags.serverNamed() == ""
+		if server := matchServer(servers, name); maybeServer && slices.Contains(servers, server) {
 			return updateServer(ctx, server, stdout)
 		}
-		return updateApp(ctx, flags, name, *version, stdout)
+		err := updateApp(ctx, flags, name, *version, stdout)
+		if maybeServer && errors.As(err, new(noServer)) {
+			return fmt.Errorf("%s is neither one of your servers nor an app on them. Add the server with `%s servers add %s`, then `%s update %s`", name, build.Name, name, build.Name, name)
+		}
+		return err
 	}
 	return flags.wrong()
 }
