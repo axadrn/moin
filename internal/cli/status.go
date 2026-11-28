@@ -103,6 +103,36 @@ func addServer(server string) error {
 	return saveServers(append(servers, server))
 }
 
+// renameServer saves server as now, in the list and in apps.json: the
+// same server, reached at a new address.
+func renameServer(server, now string) error {
+	servers, err := loadServers()
+	if err != nil || !slices.Contains(servers, server) {
+		return err
+	}
+	if err := saveServers(renamed(servers, server, now)); err != nil {
+		return err
+	}
+	apps := loadApps()
+	for app, on := range apps {
+		apps[app] = renamed(on, server, now)
+	}
+	return saveApps(apps)
+}
+
+// renamed is list with server as now, each once.
+func renamed(list []string, server, now string) []string {
+	i := slices.Index(list, server)
+	switch {
+	case i < 0:
+		return list
+	case slices.Contains(list, now):
+		return slices.Delete(list, i, i+1)
+	}
+	list[i] = now
+	return list
+}
+
 // saveServers writes the servers file.
 func saveServers(servers []string) error {
 	file, err := serversFile()

@@ -148,7 +148,7 @@ func lockDown(ctx context.Context, server string, change daemon.Secure, stdin io
 	now.Tailnet.Name = tailnet.Name
 	printSecurity(stdout, server, change, now)
 	if !viaTailnet && now.SSHOnTailscale {
-		pointAlias(stdout, server, reach)
+		return errors.Join(failed, pointAt(stdout, server, public, reach))
 	}
 	return failed
 }
@@ -389,18 +389,28 @@ func tailnetRulesFix(server string, tailnet daemon.Tailnet, self thisComputer) s
   Then run %s secure %s again`, server, source, machine, build.Name, server)
 }
 
-// pointAlias says how to reach the server from now on. moin does not
-// edit your ssh config: the alias may live in an Include, a Match block
-// or your dotfiles, and a wrong edit locks you out of more than moin.
-func pointAlias(stdout io.Writer, server, reach string) {
-	if user, _, ok := strings.Cut(server, "@"); ok {
-		fmt.Fprintln(stdout, "  "+style.Muted.Render("From now on, reach it as ")+command(stdout, user+"@"+reach)+style.Muted.Render("."))
-		return
+// pointAt says how to reach the server from now on, at reach in the
+// tailnet. A server you named by its address, public, like
+// root@203.0.113.7, is saved under its tailnet address instead, in the
+// list and in apps.json, so every command reaches it. For an alias moin
+// does not edit your ssh config: the alias may live in an Include, a
+// Match block or your dotfiles, and a wrong edit locks you out of more
+// than moin.
+func pointAt(stdout io.Writer, server, public, reach string) error {
+	host := serverName(server)
+	if host == public {
+		now := strings.TrimSuffix(server, host) + reach
+		if err := renameServer(server, now); err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, "  "+style.Muted.Render("From now on it is ")+command(stdout, now)+style.Muted.Render(", in your list of servers too."))
+		return nil
 	}
-	fmt.Fprintln(stdout, "  "+style.Muted.Render("Point "+server+" at the tailnet. In ~/.ssh/config, set:"))
-	fmt.Fprintln(stdout, "    Host "+server)
+	fmt.Fprintln(stdout, "  "+style.Muted.Render("Point "+host+" at the tailnet. In ~/.ssh/config, set:"))
+	fmt.Fprintln(stdout, "    Host "+host)
 	fmt.Fprintln(stdout, "      HostName "+reach)
-	fmt.Fprintln(stdout, "  "+style.Muted.Render("Until then, ssh "+server+" knocks on the closed port."))
+	fmt.Fprintln(stdout, "  "+style.Muted.Render("Until then, ssh "+host+" knocks on the closed port."))
+	return nil
 }
 
 // sshHostname is the address ssh dials for server, from `ssh -G`.

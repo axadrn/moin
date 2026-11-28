@@ -57,6 +57,8 @@ Enter means yes. Each step shows as it runs: putting the server in your tailnet,
       HostName my-server.tail0000.ts.net
 ```
 
+A server you named by its address, like `root@203.0.113.7`, has no line to change: moin saves it under its tailnet address, `root@my-server.tail0000.ts.net`, and says so.
+
 From then on, `moin deploy` goes over Tailscale. To the rest of the internet, port 22 is gone.
 
 - It needs a Tailscale account. The free plan works.

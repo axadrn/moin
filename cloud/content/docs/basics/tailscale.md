@@ -40,7 +40,7 @@ Enter means yes. moin puts the server in your tailnet. It opens a new SSH sessio
       HostName my-server.tail0000.ts.net
 ```
 
-moin never edits that file itself. You change `HostName`, and `ssh my-server` goes over Tailscale from then on. [SSH only over Tailscale](/docs/security#ssh-only-over-tailscale)
+moin never edits that file itself. You change `HostName`, and `ssh my-server` goes over Tailscale from then on. A server you named by its address, like `root@203.0.113.7`, needs no line: moin saves it under its tailnet address and says so. [SSH only over Tailscale](/docs/security#ssh-only-over-tailscale)
 
 ## What you need
 

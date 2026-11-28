@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -104,5 +106,34 @@ func TestCheckTailnet(t *testing.T) {
 		if err == nil && got.Name != c.name {
 			t.Errorf("%+v: name = %q, want %q", c.tailnet, got.Name, c.name)
 		}
+	}
+}
+
+// After secure, a server saved as its address is saved under its tailnet
+// address, in the list and in apps.json, so moin reaches it. An alias of
+// the ssh config stays, with the line to change there.
+func TestPointAt(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	saveServers([]string{"root@203.0.113.7", "prod"})
+	saveApps(map[string][]string{"my-app": {"root@203.0.113.7", "prod"}})
+	var out bytes.Buffer
+	if err := pointAt(&out, "root@203.0.113.7", "203.0.113.7", "web-1.example.ts.net"); err != nil {
+		t.Fatal(err)
+	}
+	if servers, _ := loadServers(); !slices.Equal(servers, []string{"root@web-1.example.ts.net", "prod"}) {
+		t.Errorf("servers = %q", servers)
+	}
+	if apps := loadApps(); !slices.Equal(apps["my-app"], []string{"root@web-1.example.ts.net", "prod"}) {
+		t.Errorf("apps = %q", apps)
+	}
+	if !strings.Contains(out.String(), "root@web-1.example.ts.net") {
+		t.Errorf("out = %q", out.String())
+	}
+	out.Reset()
+	if err := pointAt(&out, "prod", "198.51.100.4", "prod.example.ts.net"); err != nil {
+		t.Fatal(err)
+	}
+	if servers, _ := loadServers(); !slices.Contains(servers, "prod") || !strings.Contains(out.String(), "HostName prod.example.ts.net") {
+		t.Errorf("an alias: %q, %q", servers, out.String())
 	}
 }
