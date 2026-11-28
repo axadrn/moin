@@ -164,7 +164,7 @@ func TestOldBlockFailsTheDeploy(t *testing.T) {
 	os.WriteFile(filepath.Join(src, "compose.yml"), []byte("services:\n  web:\n    image: x\n"), 0o644)
 	fakeCommand(t, "docker", `echo '{"services":{"web":{"image":"x"}},"x-moin":{"domains":["blog.example.com"]}}'`+"\n")
 	a := &apps{dir: t.TempDir()}
-	_, _, err := a.resolve(context.Background(), "blog", src)
+	_, _, err := a.resolve(context.Background(), "blog", src, "")
 	want := "x-moin is gone: compose.yml is plain Docker now, and moin keeps its settings. Remove the x-moin block. https://moin.run/docs/guides/compose"
 	if err == nil || err.Error() != want {
 		t.Fatalf("err = %v, want %q", err, want)

@@ -133,6 +133,9 @@ func deploySource(ctx context.Context, image, catalogApp string, stdout io.Write
 		return "catalog " + catalogApp, nil
 	}
 	commit, err := gitOutput(ctx, "rev-parse", "--short", "HEAD")
+	if err != nil && image != "" {
+		return "", errors.New("deploy --image takes the compose.yml and the settings of this folder's commit: run it in a git repository with a commit. Without a compose.yml the image runs as the one service web")
+	}
 	if err != nil {
 		return "", errors.New("deploy sends the committed source of this folder: run it in a git repository with a commit, or deploy an app of the catalog with --catalog")
 	}

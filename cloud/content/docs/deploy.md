@@ -97,7 +97,8 @@ my-app · 3f2a9c1 with image ghcr.io/you/my-app:1.4 → my-server
 
 The server pulls the image and runs it. It builds nothing.
 
-- Run it in the app's folder. The `compose.yml` and the settings come from your commit, as in any deploy. The image replaces the build of the service that gets the traffic.
+- Run it in the app's folder, a git repository with a commit. The `compose.yml` and the settings come from your commit, as in any deploy. The image replaces the build of the service that gets the traffic.
+- No `compose.yml` in the commit? The image runs as the one service `web`, on the port the image exposes, else 8080. A commit with only a README is enough.
 - moin keeps each image by its content, not by its tag. A new `1.4` never changes a release that runs, and a rollback finds the old image.
 - Use an image built for the server's CPU: `linux/amd64` for most servers, `linux/arm64` for ARM ones.
 

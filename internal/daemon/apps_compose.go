@@ -21,15 +21,16 @@ import (
 // the compose file as moin keeps it and reports what it found. The app's
 // env vars fill ${VAR} in the file, as a .env next to it would, so a
 // service like postgres gets its password, but only when Docker starts the
-// containers: the file moin keeps names them (readComposeConfig).
-func (a *apps) resolve(ctx context.Context, app, src string) (map[string]any, protocol.Detected, error) {
+// containers: the file moin keeps names them (readComposeConfig). image
+// is the image a deploy brings, "" for none.
+func (a *apps) resolve(ctx context.Context, app, src, image string) (map[string]any, protocol.Detected, error) {
 	detected := protocol.Detected{Kind: "compose"}
 	if composePath(src) == "" {
 		env, err := a.env(app)
 		if err != nil {
 			return nil, detected, err
 		}
-		detected.Kind, detected.Builder, err = a.generateCompose(ctx, app, src, env)
+		detected.Kind, detected.Builder, err = a.generateCompose(ctx, app, src, env, image)
 		if err != nil {
 			return nil, detected, err
 		}
@@ -59,8 +60,12 @@ func (a *apps) resolve(ctx context.Context, app, src string) (map[string]any, pr
 }
 
 // generateCompose writes the compose file of a repo that has none. It
-// returns how the repo builds and, for Railpack, what it builds with.
-func (a *apps) generateCompose(ctx context.Context, app, src string, env map[string]string) (string, string, error) {
+// returns how the repo builds and, for Railpack, what it builds with. A
+// deploy with an image builds nothing: the image is the one service web.
+func (a *apps) generateCompose(ctx context.Context, app, src string, env map[string]string, image string) (string, string, error) {
+	if image != "" {
+		return "image", "", os.WriteFile(filepath.Join(src, "compose.yml"), []byte(imageCompose(image, a.imagePort(ctx, image, src))), 0o644)
+	}
 	kind, err := generate(src, app)
 	if err != nil {
 		return kind, "", err
@@ -598,6 +603,37 @@ func generate(src, app string) (string, error) {
       - ./data:/data
 `, build, port)
 	return kind, os.WriteFile(filepath.Join(src, "compose.yml"), []byte(compose), 0o644)
+}
+
+// imageCompose is the compose file of an image deploy without one: the
+// image as service web, on port.
+func imageCompose(image string, port int) string {
+	return fmt.Sprintf(`services:
+  web:
+    image: %q
+    expose: ["%d"]
+    environment:
+      PORT: "%d"
+      DATA_DIR: /data
+    volumes:
+      - ./data:/data
+`, image, port, port)
+}
+
+// imagePort is the port an image says it listens on, else the one the
+// Dockerfile of src exposes, else 8080.
+func (a *apps) imagePort(ctx context.Context, image, src string) int {
+	exposed, _ := a.output(ctx, "docker", "image", "inspect", "--format", "{{range $port, $_ := .Config.ExposedPorts}}{{println $port}}{{end}}", "--", image)
+	for _, line := range strings.Fields(exposed) {
+		number, kind, _ := strings.Cut(line, "/")
+		if port, err := strconv.Atoi(number); err == nil && port > 0 && kind != "udp" {
+			return port
+		}
+	}
+	if port := exposedPort(src); port > 0 {
+		return port
+	}
+	return 8080
 }
 
 var goVersionPattern = regexp.MustCompile(`(?m)^go (\d+\.\d+)`)
