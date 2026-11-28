@@ -25,10 +25,6 @@ const (
 	versionTimeout = 10 * time.Second
 )
 
-// releaseURL is where the releases live: the binary, its checksums and
-// their signature come from here.
-var releaseURL = "https://github.com/axadrn/" + build.Name + "/releases/download/"
-
 // getRelease starts the download of a file of a release.
 func getRelease(ctx context.Context, url string) (io.ReadCloser, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)

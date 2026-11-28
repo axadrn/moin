@@ -1,5 +1,10 @@
 package build
 
+// Releases is where the releases live on GitHub: …/latest redirects to
+// the newest, …/download/<version>/ holds its binaries, checksums and
+// their signature.
+var Releases = "https://github.com/axadrn/" + Name + "/releases"
+
 // ReleaseKeys are the public Ed25519 keys whose signature a release must
 // carry, base64: the key that signs every release and a spare kept
 // offline. A server checks `moin update` with them, cli.sh on the site

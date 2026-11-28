@@ -25,7 +25,7 @@ func FetchRelease(ctx context.Context, version, goos, goarch string) ([]byte, er
 	}
 	ctx, cancel := context.WithTimeout(ctx, downloadLimit)
 	defer cancel()
-	base := releaseURL + version + "/"
+	base := build.Releases + "/download/" + version + "/"
 	sums, err := downloadRelease(ctx, base+"SHA256SUMS", maxSumsSize)
 	if err != nil {
 		return nil, err
