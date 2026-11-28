@@ -225,20 +225,31 @@ func TestPrintCopiesGo(t *testing.T) {
 }
 
 // Outside the folder of an app, moin backups is every app; in it, that
-// app.
-func TestEveryApp(t *testing.T) {
-	fakeSSH(t, `{"version": "v1.0.0", "apps": [{"name": "blog", "release": 1}]}`)
+// app, without a question to every server first.
+func TestBackupsOfEveryApp(t *testing.T) {
 	dir := t.TempDir()
+	runs := filepath.Join(dir, "runs")
+	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\ncase \"$*\" in\n" +
+		"*plain*) exit 98 ;;\n" +
+		"*\\'apps\\'*) echo '{\"version\": \"v1.0.0\", \"apps\": [{\"name\": \"blog\", \"release\": 1}]}' ;;\n" +
+		"*schedule*) echo '{\"every\": \"1h\", \"keep\": \"30d\"}' ;;\n" +
+		"*) echo '[]' ;;\nesac\n"
+	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
+	t.Setenv("PATH", dir)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	for _, folder := range []string{"blog", "plain"} {
 		os.Mkdir(filepath.Join(dir, folder), 0o755)
 	}
 	t.Chdir(filepath.Join(dir, "plain"))
-	if rows := everyApp(t.Context(), "prod"); len(rows) != 1 || rows[0].status.Apps[0].Name != "blog" {
-		t.Errorf("outside an app: %+v", rows)
+	var out strings.Builder
+	if err := backups(t.Context(), []string{"-s", "prod"}, &out); err != nil || !strings.Contains(out.String(), " on prod") {
+		t.Errorf("outside an app: %v\n%s", err, out.String())
 	}
 	t.Chdir(filepath.Join(dir, "blog"))
-	if rows := everyApp(t.Context(), "prod"); rows != nil {
-		t.Errorf("in the folder of blog: %+v", rows)
+	os.Remove(runs)
+	out.Reset()
+	if err := backups(t.Context(), []string{"-s", "prod"}, &out); err != nil || strings.Contains(out.String(), " on prod") || strings.Contains(readFile(t, runs), "'apps'") {
+		t.Errorf("in the folder of blog: %v\n%s\nran %s", err, out.String(), readFile(t, runs))
 	}
 }
 

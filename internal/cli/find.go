@@ -127,10 +127,20 @@ func appServer(ctx context.Context, flags *flagSet, app string, stdin io.Reader,
 // notThere turns errNoApp into words: which server does not run which app.
 func notThere(err error, server, app string) error {
 	if errors.Is(err, errNoApp) {
-		return fmt.Errorf("%s does not run %s. See its apps with `%s apps`", server, app, build.Name)
+		return notRunning{server, app}
 	}
 	return err
 }
+
+// notRunning is a server that does not run an app, in words. It is
+// errNoApp still.
+type notRunning struct{ server, app string }
+
+func (e notRunning) Error() string {
+	return fmt.Sprintf("%s does not run %s. See its apps with `%s apps`", e.server, e.app, build.Name)
+}
+
+func (e notRunning) Unwrap() error { return errNoApp }
 
 // findServers asks every server of your list which apps it runs, keeps
 // the answers, and returns the servers that run app and those that did

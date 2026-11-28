@@ -64,29 +64,42 @@ func backups(ctx context.Context, args []string, stdout io.Writer) error {
 	if changes && flags.NArg() == 0 && flags.serverNamed() != "" {
 		return printSchedule(ctx, flags, flags.serverNamed(), "", set, stdout)
 	}
-	if flags.NArg() == 0 && !changes && *from == "" {
-		if all := everyApp(ctx, flags.serverNamed()); all != nil {
-			return printEveryBackup(ctx, flags, all, stdout)
-		}
-	}
 	app, _, err := appArgs(flags, 0)
+	if flags.NArg() == 0 && !changes && *from == "" {
+		// The app of this folder, else every app: in a folder that is no
+		// app name, or of an app no server runs.
+		if err == nil {
+			err = appBackupsOn(ctx, flags, app, "", stdout)
+			if !errors.As(err, new(noServer)) && !errors.Is(err, errNoApp) {
+				return err
+			}
+		}
+		return printEveryBackup(ctx, flags, stdout)
+	}
 	if err != nil {
 		return err
 	}
-	return onApp(ctx, flags, app, func(server string) error {
-		if changes {
+	if changes {
+		return onApp(ctx, flags, app, func(server string) error {
 			return printSchedule(ctx, flags, server, app, set, stdout)
-		}
-		backup, err := loadAppBackups(ctx, server, app, *from)
+		})
+	}
+	return appBackupsOn(ctx, flags, app, *from, stdout)
+}
+
+// appBackupsOn shows the backups of app, on the server that runs it.
+func appBackupsOn(ctx context.Context, flags *flagSet, app, from string, stdout io.Writer) error {
+	return onApp(ctx, flags, app, func(server string) error {
+		backup, err := loadAppBackups(ctx, server, app, from)
 		if err != nil {
 			return err
 		}
 		if flags.json() {
-			return printJSON(stdout, backup)
+			return printJSON(stdout, []appBackup{backup})
 		}
 		printAppBackups(stdout, backup)
 		if slices.ContainsFunc(backup.Databases, func(database databaseBackups) bool { return len(database.Copies) > 0 }) {
-			hint(stdout, "Go back to one with", build.Name+" restore "+app+whereFlags(flags, *from)+" --to <copy>")
+			hint(stdout, "Go back to one with", build.Name+" restore "+app+whereFlags(flags, from)+" --to <copy>")
 		}
 		return nil
 	})
@@ -138,32 +151,18 @@ func printAppBackups(stdout io.Writer, backup appBackup) {
 	}
 }
 
-// everyApp is every app of server, or of every server for "", when the
-// folder you are in is not one of them: nil when it is, or when no app
-// is there to show.
-func everyApp(ctx context.Context, server string) []serverRow {
-	servers := []string{server}
-	if server == "" {
-		servers, _ = loadServers()
-	}
-	rows := askServers(ctx, servers)
-	folder, _ := folderApp()
-	for _, row := range rows {
-		if slices.ContainsFunc(row.status.Apps, func(app daemon.AppStatus) bool { return app.Name == folder }) {
-			return nil
+// printEveryBackup shows the backups of every app, of the server -s
+// names or of all, each under its name and server.
+func printEveryBackup(ctx context.Context, flags *flagSet, stdout io.Writer) error {
+	servers := []string{flags.serverNamed()}
+	if servers[0] == "" {
+		var err error
+		if servers, err = loadServers(); err != nil {
+			return err
 		}
 	}
-	if !slices.ContainsFunc(rows, func(row serverRow) bool { return len(row.status.Apps) > 0 }) {
-		return nil
-	}
-	return rows
-}
-
-// printEveryBackup shows the backups of every app in rows, each under
-// its name and server.
-func printEveryBackup(ctx context.Context, flags *flagSet, rows []serverRow, stdout io.Writer) error {
 	all := []appBackup{}
-	for _, row := range rows {
+	for _, row := range askServers(ctx, servers) {
 		if row.err != nil {
 			printError(os.Stderr, row.err)
 			continue
@@ -178,6 +177,11 @@ func printEveryBackup(ctx context.Context, flags *flagSet, rows []serverRow, std
 	}
 	if flags.json() {
 		return printJSON(stdout, all)
+	}
+	if len(all) == 0 {
+		fmt.Fprintln(stdout, "No apps yet, so no backups.")
+		hint(stdout, "Deploy one with", build.Name+" deploy <server>")
+		return nil
 	}
 	for _, backup := range all {
 		fmt.Fprintln(stdout, style.Bold.Render(backup.App)+style.Muted.Render(" on "+backup.Server))

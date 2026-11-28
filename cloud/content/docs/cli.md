@@ -258,6 +258,8 @@ moin --json
 moin backups my-app --json
 ```
 
+`moin backups --json` is a list, one entry per app with its server, schedule and databases: one app in its folder, every app outside.
+
 `moin deploy`, `moin rollback`, `moin backup` and `moin restore` take it too. Then the log goes to stderr, and stdout holds only the JSON.
 
 `moin logs --json` prints the lines there are. It takes no `-f`.
