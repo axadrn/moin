@@ -53,6 +53,9 @@ type Result struct {
 	From      int      `json:"from,omitempty"`
 	Addresses []string `json:"addresses"`
 	Databases []string `json:"databases,omitempty"`
+	// Published are the ports its services publish to the internet, past
+	// the proxy, without HTTPS (published).
+	Published []PublishedPort `json:"published,omitempty"`
 }
 
 // DeployHere deploys d on this server and writes the deploy log to out.
@@ -197,6 +200,7 @@ func (a *apps) deployHere(ctx context.Context, start protocol.DeployStart, out i
 	}
 	slices.Sort(result.Databases)
 	result.Databases = slices.Compact(result.Databases)
+	result.Published = a.published(ctx)[start.App]
 	return result, nil
 }
 

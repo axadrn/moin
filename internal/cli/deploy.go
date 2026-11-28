@@ -89,6 +89,9 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		}{result, pushed})
 	}
 	printLive(stdout, result, server, len(result.Databases) == 0 || hasBucket(ctx, server))
+	for _, port := range result.Published {
+		fmt.Fprintln(stdout, style.Warning.Render("!")+" "+port.Text()+".")
+	}
 	if result.Release == 1 {
 		if status, err := quietStatus(ctx, server); err == nil && len(status.Watchers) == 0 {
 			fmt.Fprintln(stdout)

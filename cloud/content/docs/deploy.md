@@ -74,6 +74,7 @@ services:
 
 - **The service that gets the traffic**: the only one, else the only one moin builds, else the one named `web`.
 - **Its port**: from `ports` or `expose`. Else its env `PORT`, then `EXPOSE` in the `Dockerfile`, then 8080.
+- **`ports` opens the internet**: `ports: ["8000:8000"]` lets anyone reach port 8000 of the server, past the proxy, without HTTPS or a [password](#password). The deploy and `moin` say so, with a `!` line for each port. Use `expose: ["8000"]` instead, the proxy needs nothing more. Or bind it to the server, `127.0.0.1:8000:8000`. Behind the firewall of `moin secure`, only your tailnet reaches it.
 - **When it is ready**: its `healthcheck`, if it has one. It must also run 10 seconds without a restart.
 - **Its data**: `volumes`. moin keeps them outside each deploy, so a new deploy finds the same data.
 

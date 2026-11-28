@@ -60,12 +60,14 @@ func StatusHere(ctx context.Context, dir string) Status {
 	}
 	status.PublicSSH = PublicSSHHere(ctx, dir)
 	status.KnocksToday = knocksToday(dir)
-	if config, err := LoadConfig(); err == nil {
+	config, err := LoadConfig()
+	if err == nil {
 		statuses := a.backups.statuses(ctx)
 		status.Needs = append(backupKeyNeeds(config, statuses), backupNeeds(config, statuses)...)
 		status.Needs = append(status.Needs, tailnetStatusNeeds(ctx, dir, config.Name)...)
 		status.Needs = append(status.Needs, bucketNeeds(config)...)
 	}
+	published := a.published(ctx)
 	for _, app := range a.names() {
 		release := a.current(app)
 		if release == 0 {
@@ -81,6 +83,9 @@ func StatusHere(ctx context.Context, dir string) Status {
 			Catalog:   a.record(app, release).Catalog,
 		}
 		entry.Stopped = !entry.Running && a.stoppedOnPurpose(app)
+		for _, port := range published[app] {
+			status.Needs = append(status.Needs, Need{Text: app + ": " + port.Text(), Command: build.Name + " secure " + config.Name})
+		}
 		if entry.Catalog != "" {
 			env, _ := a.env(app)
 			entry.Version = env[catalog.VersionVar]
