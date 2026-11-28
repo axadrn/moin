@@ -74,10 +74,12 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		return err
 	}
 	// In the list from now on, so `moin` shows the server even when this
-	// first deploy fails.
+	// first deploy fails, and the app goes there: what the deploy says to
+	// do next, like `moin env push`, finds it before the app runs.
 	if err := addServer(server); err != nil {
 		return err
 	}
+	rememberApp(server, app)
 	if *image != "" {
 		if err := bringImage(ctx, server, *image, log); err != nil {
 			return err
@@ -87,7 +89,6 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err != nil {
 		return err
 	}
-	rememberApp(server, app)
 	if flags.json() {
 		return printJSON(stdout, struct {
 			daemon.Result
