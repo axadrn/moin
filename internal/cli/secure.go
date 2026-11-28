@@ -82,7 +82,9 @@ func secure(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		return err
 	}
 	if *tunnel == "off" {
-		if !status.Tunnel {
+		// A server that does not say whether it has a tunnel is older:
+		// it decides itself.
+		if status.Tunnel != nil && !*status.Tunnel {
 			done(stdout, "%s has no tunnel: the web is on ports 80 and 443 already", server)
 			return nil
 		}

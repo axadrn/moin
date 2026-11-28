@@ -22,8 +22,8 @@ type Status struct {
 	// PublicSSH: port 22 is open to the internet.
 	PublicSSH bool `json:"public_ssh"`
 	// Tunnel: the web comes through a Cloudflare Tunnel, not on ports 80
-	// and 443.
-	Tunnel bool `json:"tunnel,omitempty"`
+	// and 443. A server before beta.41 says nothing: nil.
+	Tunnel *bool `json:"tunnel"`
 	// KnocksToday is how many connections the firewall dropped today.
 	KnocksToday int64 `json:"knocks_today"`
 }
@@ -62,9 +62,9 @@ func StatusHere(ctx context.Context, dir string) Status {
 		status.Watchers = watchers
 	}
 	status.PublicSSH = PublicSSHHere(ctx, dir)
-	if file, ok := loadServerFile(dir); ok {
-		status.Tunnel = file.TunnelToken != ""
-	}
+	file, _ := loadServerFile(dir)
+	tunnel := file.TunnelToken != ""
+	status.Tunnel = &tunnel
 	status.KnocksToday = knocksToday(dir)
 	config, err := LoadConfig()
 	if err == nil {

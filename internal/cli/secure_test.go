@@ -183,13 +183,20 @@ func TestUnlockOnALaptop(t *testing.T) {
 // --tunnel off on a server without a tunnel changes nothing and joins no
 // tailnet.
 func TestTunnelOffWithoutATunnel(t *testing.T) {
-	runs := fakeSSH(t, `{"version": "v1.0.0", "apps": []}`)
+	runs := fakeSSH(t, `{"version": "v1.0.0", "apps": [], "tunnel": false}`)
 	var out strings.Builder
 	if err := secure(t.Context(), []string{"web-1", "--tunnel", "off"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "the web is on ports 80 and 443 already") || strings.Count(readFile(t, runs), "\n") != 1 {
 		t.Errorf("out %q, ran %q", out.String(), readFile(t, runs))
+	}
+	// An older server does not say: it decides itself, moin goes on.
+	runs = fakeSSH(t, `{"version": "v1.0.0", "apps": []}`)
+	out.Reset()
+	secure(t.Context(), []string{"web-1", "--tunnel", "off"}, strings.NewReader(""), &out)
+	if strings.Contains(out.String(), "already") || strings.Count(readFile(t, runs), "\n") < 2 {
+		t.Errorf("an older server: out %q, ran %q", out.String(), readFile(t, runs))
 	}
 }
 
