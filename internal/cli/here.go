@@ -24,6 +24,15 @@ func here(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer)
 	if len(args) == 0 {
 		return errors.New(build.Name + " here runs on a server, for the CLI on your laptop")
 	}
+	err := hereCommand(ctx, args, stdin, stdout)
+	if errors.As(err, new(usageError)) {
+		return fmt.Errorf("%w. The CLI may be newer than %s %s on this server: put its version here with `%s update <server>`", err, build.Name, build.Version, build.Name)
+	}
+	return err
+}
+
+// hereCommand runs one `moin here` command.
+func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	// When you press Ctrl-C on your laptop, ssh goes and so do stdout and
 	// stderr. A deploy goes on to its end instead of dying on a write.
 	signal.Ignore(syscall.SIGPIPE)
@@ -266,7 +275,7 @@ func hereEnv(ctx context.Context, dir string, args []string, stdin io.Reader, st
 		return respond(stdout, value, err)
 	}
 	if len(args) != 1 {
-		return errors.New("usage: here env <app> | get <app> | set <app> [<NAME>]")
+		return usageError("usage: here env <app> | get <app> | set <app> [<NAME>]")
 	}
 	value, err := daemon.EnvNamesHere(dir, args[0])
 	return respond(stdout, value, err)
@@ -288,7 +297,7 @@ func hereDomains(ctx context.Context, dir string, args []string, stdout io.Write
 		return respond(stdout, value, err)
 	}
 	if len(args) != 1 {
-		return errors.New("usage: here domains <app> | add <app> <domain> [service] | rm <app> <domain>")
+		return usageError("usage: here domains <app> | add <app> <domain> [service] | rm <app> <domain>")
 	}
 	value, err := daemon.DomainsHere(dir, args[0])
 	return respond(stdout, value, err)
@@ -362,7 +371,7 @@ func hereBucket(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 		return respond(stdout, check, err)
 	}
 	if len(args) != 1 || args[0] != "set" {
-		return errors.New("usage: here bucket [check|set]")
+		return usageError("usage: here bucket [check|set]")
 	}
 	var bucket daemon.Bucket
 	if err := json.NewDecoder(stdin).Decode(&bucket); err != nil {
@@ -394,7 +403,7 @@ func hereAlerts(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	case len(args) == 1 && args[0] == "test":
 		return daemon.SendTestAlertHere(ctx)
 	}
-	return errors.New("usage: here alerts [add | rm <n> | test]")
+	return usageError("usage: here alerts [add | rm <n> | test]")
 }
 
 // hereWatchers is `moin here watchers`, and `watchers connect` with the
@@ -413,5 +422,5 @@ func hereWatchers(ctx context.Context, dir string, args []string, stdin io.Reade
 	case len(args) == 2 && args[0] == "disconnect":
 		return daemon.DisconnectWatcherHere(args[1])
 	}
-	return errors.New("usage: here watchers [connect | disconnect <url>]")
+	return usageError("usage: here watchers [connect | disconnect <url>]")
 }

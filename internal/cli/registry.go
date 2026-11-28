@@ -238,5 +238,5 @@ func hereRegistry(ctx context.Context, args []string, stdin io.Reader, stdout io
 		digest, err := daemon.DigestHere(ctx, args[1])
 		return respond(stdout, digest, err)
 	}
-	return errors.New("usage: here registry [set | rm <registry> | pull <image> | digest <image>]")
+	return usageError("usage: here registry [set | rm <registry> | pull <image> | digest <image>]")
 }

@@ -511,7 +511,7 @@ func hereTailnet(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		tailnet, err := daemon.JoinTailnetHere(ctx, key, os.Stderr)
 		return respond(stdout, tailnet, err)
 	}
-	return errors.New("usage: here tailnet [up]")
+	return usageError("usage: here tailnet [up]")
 }
 
 // hereSecure is `here secure`, with what to close as JSON on stdin, and
@@ -522,7 +522,7 @@ func hereSecure(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 		now, err := daemon.ConfirmHere(ctx, daemon.StateDir())
 		return respond(stdout, now, err)
 	case len(args) > 0:
-		return errors.New("usage: here secure [confirm]")
+		return usageError("usage: here secure [confirm]")
 	}
 	var change daemon.Secure
 	if err := json.NewDecoder(stdin).Decode(&change); err != nil {

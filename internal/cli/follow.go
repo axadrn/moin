@@ -198,5 +198,5 @@ func hereFollow(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 		f, err := daemon.UnfollowHere(dir, args[1])
 		return respond(stdout, f, err)
 	}
-	return errors.New("usage: here follow <app> | check <app> | off <app>")
+	return usageError("usage: here follow <app> | check <app> | off <app>")
 }

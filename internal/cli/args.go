@@ -70,15 +70,21 @@ func (f *flagSet) check(err error, args []string) error {
 			}
 			message = "unknown flag " + name
 		}
-		return fmt.Errorf("%s. Usage: `%s`", message, f.usage)
+		return usageError(fmt.Sprintf("%s. Usage: `%s`", message, f.usage))
 	}
 	return nil
 }
 
 // wrong is the error of arguments that do not fit the usage line.
 func (f *flagSet) wrong() error {
-	return fmt.Errorf("usage: `%s`", f.usage)
+	return usageError(fmt.Sprintf("usage: `%s`", f.usage))
 }
+
+// usageError is a command used in a way it does not know: arguments or
+// flags. On a server it is most likely a CLI newer than the server.
+type usageError string
+
+func (e usageError) Error() string { return string(e) }
 
 // yes reports whether --yes was given.
 func (f *flagSet) yes() bool { return f.yesFlag != nil && *f.yesFlag }

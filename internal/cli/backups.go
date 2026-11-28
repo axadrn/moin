@@ -692,7 +692,7 @@ func hereBucketKey(ctx context.Context, args []string, stdin io.Reader, stdout i
 		// stdout is raw here (see here): the copy leaves byte for byte.
 		return daemon.SendCopyHere(ctx, daemon.StateDir(), daemon.KeyCopy{App: app, Database: *database, Copy: *copy}, stdout)
 	}
-	return errors.New("usage: here bucket key [set|confirm|copy|send]")
+	return usageError("usage: here bucket key [set|confirm|copy|send]")
 }
 
 // setBucket is `moin bucket set <server>`. On a terminal it asks for what
