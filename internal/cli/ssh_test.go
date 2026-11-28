@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -206,5 +207,32 @@ func TestUpdateStopsOnAnOldDaemon(t *testing.T) {
 	args, _ := os.ReadFile(runs)
 	if n := strings.Count(string(args), "\n"); n != 1 {
 		t.Errorf("ssh ran %d times, want only the look", n)
+	}
+}
+
+// failingSSH puts an ssh in PATH that exits with code.
+func failingSSH(t *testing.T, code int) {
+	dir := t.TempDir()
+	fake := "#!/bin/sh\nexit " + strconv.Itoa(code) + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+}
+
+// A server without moin says so and how to set it up, not exit status
+// 127. A server that does not answer to a batch call hints at a key
+// with a passphrase.
+func TestSSHErrors(t *testing.T) {
+	failingSSH(t, 127)
+	var answer any
+	err := sshJSON(t.Context(), "prod", []string{"bucket"}, nil, &answer)
+	if err == nil || err.Error() != "prod has no moin yet. Set it up with `moin deploy prod` or `moin servers add prod`" || unreachable(err) != "no moin" {
+		t.Errorf("127: %v", err)
+	}
+	failingSSH(t, 255)
+	err = quietJSON(t.Context(), "prod", []string{"apps"}, &answer)
+	if err == nil || !strings.Contains(err.Error(), "ssh-add") || unreachable(err) != "unreachable" {
+		t.Errorf("255: %v", err)
 	}
 }

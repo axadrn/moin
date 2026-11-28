@@ -178,7 +178,7 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 	lines := [][]string{}
 	for _, row := range rows {
 		if row.err != nil {
-			lines = append(lines, []string{style.Bold.Render(row.server), badge(stdout, style.Badge(style.StatusFailed, "unreachable"), "unreachable"), "", style.Muted.Render(explain(row.err))})
+			lines = append(lines, []string{style.Bold.Render(row.server), badge(stdout, style.Badge(style.StatusFailed, unreachable(row.err)), unreachable(row.err)), "", style.Muted.Render(explain(row.err))})
 			continue
 		}
 		watchers := style.Warning.Render("none: nobody notices when it is gone")
@@ -389,7 +389,7 @@ func printApps(stdout io.Writer, rows []serverRow) {
 	lines := [][]string{}
 	for _, row := range rows {
 		if row.err != nil {
-			lines = append(lines, []string{style.Bold.Render(row.server), "", "", badge(stdout, style.Badge(style.StatusFailed, "unreachable"), "unreachable"), ""})
+			lines = append(lines, []string{style.Bold.Render(row.server), "", "", badge(stdout, style.Badge(style.StatusFailed, unreachable(row.err)), unreachable(row.err)), ""})
 			continue
 		}
 		if len(row.status.Apps) == 0 {
