@@ -1,8 +1,11 @@
 package daemon
 
 import (
+	"context"
+	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -77,7 +80,14 @@ func TestRunGivesTheLastLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	if err := a.run(t.Context(), func(string, ...any) {}, nil, "pull"); err == nil || err.Error() != "manifest unknown" {
+	err = a.run(t.Context(), func(string, ...any) {}, nil, "pull")
+	var exit *exec.ExitError
+	if err == nil || !strings.HasPrefix(err.Error(), "manifest unknown: ") || !errors.As(err, &exit) {
 		t.Errorf("run: %v", err)
+	}
+	stopped, stop := context.WithCancel(t.Context())
+	stop()
+	if err := a.run(stopped, func(string, ...any) {}, nil, "pull"); err == nil || strings.Contains(err.Error(), "manifest") {
+		t.Errorf("a stopped run: %v", err)
 	}
 }

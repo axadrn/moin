@@ -54,9 +54,10 @@ func (a *apps) run(ctx context.Context, logf func(string, ...any), environment [
 	err := command.Run()
 	writer.Close()
 	<-lines
-	// Docker says why it failed last.
-	if err != nil && last != "" {
-		return errors.New(last)
+	// Docker says why it failed last. A step that was stopped failed for
+	// that, whatever it said.
+	if err != nil && last != "" && ctx.Err() == nil {
+		return fmt.Errorf("%s: %w", last, err)
 	}
 	return err
 }
