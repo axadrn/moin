@@ -8,6 +8,8 @@ import (
 	"encoding/hex"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -34,4 +36,26 @@ func TestPublished(t *testing.T) {
 	if len(got) != 1 || got[0].Service != "web" {
 		t.Fatalf("published = %+v", got)
 	}
+	// moin shows it as a need, with the server's own name in the command,
+	// and without a config there is no name for one.
+	os.MkdirAll(a.releaseDir(app, 1), 0o700)
+	os.WriteFile(filepath.Join(a.appDir(app), "current"), []byte("1"), 0o600)
+	state := filepath.Dir(a.dir)
+	useConfig(t, "name: prod\n")
+	if needs := needsText(StatusHere(ctx, state)); !strings.Contains(needs, app+": web publishes port") || !strings.Contains(needs, "moin secure prod") {
+		t.Errorf("needs: %s", needs)
+	}
+	useConfig(t, "name: [broken\n")
+	if needs := needsText(StatusHere(ctx, state)); strings.Contains(needs, "publishes") {
+		t.Errorf("needs without a config: %s", needs)
+	}
+}
+
+// needsText is every need of status on one line each, with its command.
+func needsText(status Status) string {
+	var lines []string
+	for _, need := range status.Needs {
+		lines = append(lines, need.Text+" "+need.Command)
+	}
+	return strings.Join(lines, "\n")
 }

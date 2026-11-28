@@ -67,7 +67,9 @@ func StatusHere(ctx context.Context, dir string) Status {
 	status.Tunnel = &tunnel
 	status.KnocksToday = knocksToday(dir)
 	config, err := LoadConfig()
-	if err == nil {
+	// Without its config the server knows no name for the commands.
+	named := err == nil
+	if named {
 		statuses := a.backups.statuses(ctx)
 		status.Needs = append(backupKeyNeeds(config, statuses), backupNeeds(config, statuses)...)
 		status.Needs = append(status.Needs, tailnetStatusNeeds(ctx, dir, config.Name)...)
@@ -90,7 +92,9 @@ func StatusHere(ctx context.Context, dir string) Status {
 		}
 		entry.Stopped = !entry.Running && a.stoppedOnPurpose(app)
 		for _, port := range published[app] {
-			status.Needs = append(status.Needs, Need{Text: app + ": " + port.Text(), Command: build.Name + " secure " + config.Name})
+			if named {
+				status.Needs = append(status.Needs, Need{Text: app + ": " + port.Text(), Command: build.Name + " secure " + config.Name})
+			}
 		}
 		if entry.Catalog != "" {
 			env, _ := a.env(app)
