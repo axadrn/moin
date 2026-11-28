@@ -253,7 +253,7 @@ func printBackup(stdout io.Writer, database databaseBackups, now time.Time) {
 		return
 	}
 	if database.Error != "" {
-		fmt.Fprintln(stdout, "  "+style.Danger.Render(style.SymbolFailed)+" "+commands(stdout, sentence(database.Error)))
+		fmt.Fprintln(stdout, "  "+style.Danger.Render(style.SymbolFailed)+" "+commands(stdout, database.Error))
 	}
 	fmt.Fprintln(stdout, "  "+checkLine(database.DatabaseBackup, now))
 	if database.CloudError != "" {

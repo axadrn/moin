@@ -317,7 +317,7 @@ func cloudLogout(ctx context.Context, stdout io.Writer) error {
 	}
 	done(stdout, "This laptop is signed out of %s. Your servers keep reporting", cloudName)
 	if ended != nil && !errors.Is(ended, errSessionEnded) {
-		fmt.Fprintln(stdout, style.Warning.Render("!")+" "+sentence(ended.Error()))
+		fmt.Fprintln(stdout, style.Warning.Render("!")+" "+ended.Error())
 		hint(stdout, "Sign the session out there on", session.URL+"/cloud/settings")
 	}
 	return nil
