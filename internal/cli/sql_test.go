@@ -108,7 +108,7 @@ func TestSQLWriteAsksFirst(t *testing.T) {
 	if ran := readFile(t, runs); !strings.Contains(ran, "here sql shop --limit 200 --write") || strings.Contains(ran, "--no-copy") {
 		t.Errorf("ssh ran %q", ran)
 	}
-	if !strings.Contains(out.String(), "2 rows changed in postgres-db of shop") || !strings.Contains(out.String(), "restore shop --to before-sql") {
+	if !strings.Contains(out.String(), "2 rows changed in postgres-db of shop") || !strings.Contains(out.String(), "restore shop -s prod --to before-sql") {
 		t.Errorf("out = %q", out.String())
 	}
 }

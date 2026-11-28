@@ -223,3 +223,36 @@ func TestPrintCopiesGo(t *testing.T) {
 		}
 	}
 }
+
+// Outside the folder of an app, moin backups is every app; in it, that
+// app.
+func TestEveryApp(t *testing.T) {
+	fakeSSH(t, `{"version": "v1.0.0", "apps": [{"name": "blog", "release": 1}]}`)
+	dir := t.TempDir()
+	for _, folder := range []string{"blog", "plain"} {
+		os.Mkdir(filepath.Join(dir, folder), 0o755)
+	}
+	t.Chdir(filepath.Join(dir, "plain"))
+	if rows := everyApp(t.Context(), "prod"); len(rows) != 1 || rows[0].status.Apps[0].Name != "blog" {
+		t.Errorf("outside an app: %+v", rows)
+	}
+	t.Chdir(filepath.Join(dir, "blog"))
+	if rows := everyApp(t.Context(), "prod"); rows != nil {
+		t.Errorf("in the folder of blog: %+v", rows)
+	}
+}
+
+// A hint names where the app is the way the command ran: -s, and --from
+// with --key.
+func TestWhereFlags(t *testing.T) {
+	flags := newFlags("backups", "backups").withServer()
+	if err := flags.parse([]string{"-s", "new"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := whereFlags(flags, "prod"); got != " -s new --from prod --key" {
+		t.Errorf("got %q", got)
+	}
+	if got := whereFlags(newFlags("backups", "backups").withServer(), ""); got != "" {
+		t.Errorf("without flags: %q", got)
+	}
+}

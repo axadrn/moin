@@ -180,6 +180,8 @@ moin backups my-app
 
 Every database of the app, its copies, the last restore check, and which copy that check proved: it says `✓ checked`. WHERE says where a copy lies: `bucket` or `moin cloud`.
 
+Outside the folder of an app, `moin backups` shows every app on every server, each under its name. `moin backups -s my-server` shows the apps of one server.
+
 ```text
 /data/my-app.db
   ✓ Checked 3h ago: the copy marked checked restored and read fine

@@ -47,8 +47,10 @@ const shownCopies = 10
 // backups is `moin backups [app]`: how often the app is copied, the
 // copies of its databases, in the bucket and at the watchers that take
 // copies (restore.go), the last daily check and the copy it proved.
-// --every and --keep change how often and how long; with -s and no app,
-// for the server, which every app without its own takes.
+// Without an app, outside the folder of one, it is every app, of the
+// server -s names or of all. --every and --keep change how often and how
+// long; with -s and no app, for the server, which every app without its
+// own takes.
 func backups(ctx context.Context, args []string, stdout io.Writer) error {
 	flags := newFlags("backups", "backups [app] [--every 1h] [--keep 30d] [--from <server>] [-s server] [--json]").withServer().withJSON()
 	from := flags.String("from", "", "see the copies another server made, like one that is gone")
@@ -62,6 +64,11 @@ func backups(ctx context.Context, args []string, stdout io.Writer) error {
 	if changes && flags.NArg() == 0 && flags.serverNamed() != "" {
 		return printSchedule(ctx, flags, flags.serverNamed(), "", set, stdout)
 	}
+	if flags.NArg() == 0 && !changes && *from == "" {
+		if all := everyApp(ctx, flags.serverNamed()); all != nil {
+			return printEveryBackup(ctx, flags, all, stdout)
+		}
+	}
 	app, _, err := appArgs(flags, 0)
 	if err != nil {
 		return err
@@ -70,36 +77,115 @@ func backups(ctx context.Context, args []string, stdout io.Writer) error {
 		if changes {
 			return printSchedule(ctx, flags, server, app, set, stdout)
 		}
-		schedule, err := backupSchedule(ctx, server, app, daemon.Schedule{})
-		if err != nil {
-			return err
-		}
-		databases, err := listBackups(ctx, server, app, *from, os.Stderr)
+		backup, err := loadAppBackups(ctx, server, app, *from)
 		if err != nil {
 			return err
 		}
 		if flags.json() {
-			return printJSON(stdout, struct {
-				Schedule  daemon.BackupSchedule `json:"schedule"`
-				Databases []databaseBackups     `json:"databases"`
-			}{schedule, databases})
+			return printJSON(stdout, backup)
 		}
-		if len(databases) == 0 {
-			fmt.Fprintln(stdout, app+" has no database "+build.Name+" can copy: no SQLite file on a volume, no Postgres, MySQL, MariaDB, MongoDB, ClickHouse or Redis service.")
-			return nil
-		}
-		fmt.Fprintln(stdout, scheduleLine(schedule))
-		fmt.Fprintln(stdout)
-		copies := false
-		for _, database := range databases {
-			printBackup(stdout, database, time.Now())
-			copies = copies || len(database.Copies) > 0
-		}
-		if copies {
-			hint(stdout, "Go back to one with", build.Name+" restore "+app+" --to <copy>")
+		printAppBackups(stdout, backup)
+		if slices.ContainsFunc(backup.Databases, func(database databaseBackups) bool { return len(database.Copies) > 0 }) {
+			hint(stdout, "Go back to one with", build.Name+" restore "+app+whereFlags(flags, *from)+" --to <copy>")
 		}
 		return nil
 	})
+}
+
+// whereFlags are the flags of a command that say where app is, as you
+// ran it: -s, and --from with --key for the copies of another server. A
+// hint with them works as it is printed.
+func whereFlags(flags *flagSet, from string) string {
+	line := ""
+	if server := flags.serverNamed(); server != "" {
+		line += " -s " + server
+	}
+	if from != "" {
+		line += " --from " + from + " --key"
+	}
+	return line
+}
+
+// appBackup is the backups of one app on one server, for `moin backups`.
+type appBackup struct {
+	Server    string                `json:"server"`
+	App       string                `json:"app"`
+	Schedule  daemon.BackupSchedule `json:"schedule"`
+	Databases []databaseBackups     `json:"databases"`
+}
+
+// loadAppBackups asks server for the schedule and the backups of app.
+func loadAppBackups(ctx context.Context, server, app, from string) (appBackup, error) {
+	backup := appBackup{Server: server, App: app}
+	var err error
+	if backup.Schedule, err = backupSchedule(ctx, server, app, daemon.Schedule{}); err != nil {
+		return backup, err
+	}
+	backup.Databases, err = listBackups(ctx, server, app, from, os.Stderr)
+	return backup, err
+}
+
+// printAppBackups shows the schedule and the backups of one app.
+func printAppBackups(stdout io.Writer, backup appBackup) {
+	if len(backup.Databases) == 0 {
+		fmt.Fprintln(stdout, backup.App+" has no database "+build.Name+" can copy: no SQLite file on a volume, no Postgres, MySQL, MariaDB, MongoDB, ClickHouse or Redis service.")
+		return
+	}
+	fmt.Fprintln(stdout, scheduleLine(backup.Schedule))
+	fmt.Fprintln(stdout)
+	for _, database := range backup.Databases {
+		printBackup(stdout, database, time.Now())
+	}
+}
+
+// everyApp is every app of server, or of every server for "", when the
+// folder you are in is not one of them: nil when it is, or when no app
+// is there to show.
+func everyApp(ctx context.Context, server string) []serverRow {
+	servers := []string{server}
+	if server == "" {
+		servers, _ = loadServers()
+	}
+	rows := askServers(ctx, servers)
+	folder, _ := folderApp()
+	for _, row := range rows {
+		if slices.ContainsFunc(row.status.Apps, func(app daemon.AppStatus) bool { return app.Name == folder }) {
+			return nil
+		}
+	}
+	if !slices.ContainsFunc(rows, func(row serverRow) bool { return len(row.status.Apps) > 0 }) {
+		return nil
+	}
+	return rows
+}
+
+// printEveryBackup shows the backups of every app in rows, each under
+// its name and server.
+func printEveryBackup(ctx context.Context, flags *flagSet, rows []serverRow, stdout io.Writer) error {
+	all := []appBackup{}
+	for _, row := range rows {
+		if row.err != nil {
+			printError(os.Stderr, row.err)
+			continue
+		}
+		for _, app := range row.status.Apps {
+			backup, err := loadAppBackups(ctx, row.server, app.Name, "")
+			if err != nil {
+				return err
+			}
+			all = append(all, backup)
+		}
+	}
+	if flags.json() {
+		return printJSON(stdout, all)
+	}
+	for _, backup := range all {
+		fmt.Fprintln(stdout, style.Bold.Render(backup.App)+style.Muted.Render(" on "+backup.Server))
+		printAppBackups(stdout, backup)
+		fmt.Fprintln(stdout)
+	}
+	hint(stdout, "One app, and how to go back:", build.Name+" backups <app>")
+	return nil
 }
 
 // backupSchedule is how often app is copied on server and how long each

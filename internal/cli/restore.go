@@ -176,7 +176,7 @@ func restore(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 			return printJSON(stdout, restored)
 		}
 		done(stdout, "%s of %s is back at %s", restored.Database, app, restored.To)
-		hint(stdout, "Undo it with", build.Name+" restore "+app+" --to "+restored.Undo)
+		hint(stdout, "Undo it with", build.Name+" restore "+app+whereFlags(flags, "")+" --to "+restored.Undo)
 		return nil
 	})
 }

@@ -85,7 +85,7 @@ func sqlCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 		if *write && !*tables {
 			done(stdout, "%s changed in %s of %s", rowCount(result.Affected), result.Database, app)
 			if result.Copy != "" {
-				hint(stdout, "Undo it with", build.Name+" restore "+app+" --to "+daemon.BeforeSQL)
+				hint(stdout, "Undo it with", build.Name+" restore "+app+whereFlags(flags, "")+" --to "+daemon.BeforeSQL)
 			}
 			return nil
 		}
