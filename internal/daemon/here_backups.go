@@ -114,6 +114,11 @@ type Restore struct {
 	Key      string
 }
 
+// ErrNeedsYourKey is a restore without your key of a copy another server
+// made: the key of this one does not open it, and nothing changed. The
+// CLI says the command that opens it, which it knows as you typed it.
+var ErrNeedsYourKey = errors.New("the key of this server does not open the copy: another server made it. Nothing changed")
+
 // Restored is how a restore ended: what the database went back to, and the
 // undo that brings back what it was before.
 type Restored struct {
@@ -166,7 +171,7 @@ func restoreHere(ctx context.Context, a *apps, r Restore, out io.Writer) (Restor
 	fmt.Fprintf(out, "restoring %s to %s\n", database.Path, cmp.Or(request.Copy, r.To))
 	undo, err := b.restore(ctx, request, out)
 	if errors.Is(err, errWrongKey) && r.Key == "" {
-		return Restored{}, fmt.Errorf("the key of this server does not open the copy %s: another server made it. Nothing changed. Run the restore again with --key, and paste your backup key", request.Copy)
+		return Restored{}, ErrNeedsYourKey
 	}
 	if err != nil {
 		return Restored{}, err

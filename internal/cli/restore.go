@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -168,6 +169,9 @@ func restore(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 				key = strings.NewReader(secret.String() + "\n")
 			}
 			restored, err = restoreCopy(ctx, server, app, name, chosen.ID, *from, key, os.Stderr)
+			if errors.Is(err, daemon.ErrNeedsYourKey) {
+				return fmt.Errorf("%w. Open it with your backup key: `%s restore %s%s%s --to %s --key`", err, build.Name, app, whereFlags(flags, ""), withFrom(*from), chosen.ID)
+			}
 			if err != nil {
 				return err
 			}
@@ -296,4 +300,12 @@ func hereCloudRestore(ctx context.Context, dir string, stdin io.Reader, stdout i
 	}
 	value, err := daemon.CloudRestoreHere(ctx, dir, restore, os.Stderr)
 	return respond(stdout, value, err)
+}
+
+// withFrom is the --from of a command, "" for none.
+func withFrom(from string) string {
+	if from == "" {
+		return ""
+	}
+	return " --from " + from
 }

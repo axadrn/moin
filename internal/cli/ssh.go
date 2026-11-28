@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/style"
 )
 
@@ -29,6 +30,9 @@ const remoteBinary = "/usr/local/bin/" + build.Name
 // noSudo is the exit code of a command for root that the SSH user may not
 // run with sudo.
 const noSudo = 97
+
+// needsKeyCode is the exit code of `moin here` for daemon.ErrNeedsYourKey.
+const needsKeyCode = 96
 
 // sshTimeout is how many seconds ssh waits for a server to answer.
 const sshTimeout = "10"
@@ -121,7 +125,8 @@ func sshLog(ctx context.Context, server, line string, stdin io.Reader, stdout io
 // notFound is the exit code of the shell for a command it cannot find:
 // moin is not on the server. moin itself never exits with it: `here`
 // ends with 0, 1, noSudo or noAppCode, and exec, which hands a command's
-// own code through, does not read codes here (exec in apps.go).
+// own code through, does not read codes here (exec in apps.go). Its
+// quiet codes are noAppCode and needsKeyCode.
 const notFound = 127
 
 // noMoin is a server that has no moin, named.
@@ -158,6 +163,8 @@ func sshError(server string, err error) error {
 		return fmt.Errorf("%s runs as root on %s, and your user there may not use sudo without a password. Log in as root, or allow sudo for it", build.Name, server)
 	case noAppCode:
 		return errNoApp
+	case needsKeyCode:
+		return daemon.ErrNeedsYourKey
 	}
 	return exitCode(exit.ExitCode())
 }

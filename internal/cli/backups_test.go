@@ -267,3 +267,15 @@ func TestWhereFlags(t *testing.T) {
 		t.Errorf("without flags: %q", got)
 	}
 }
+
+// A copy another server made, restored without your key, gives the very
+// command that opens it.
+func TestRestoreNeedsYourKey(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	failingSSH(t, needsKeyCode)
+	err := restore(t.Context(), []string{"shop", "-s", "second", "--from", "prod", "--to", "20261127T140000Z-482913", "-y"}, strings.NewReader(""), io.Discard)
+	want := "Open it with your backup key: `moin restore shop -s second --from prod --to 20261127T140000Z-482913 --key`"
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("err = %v", err)
+	}
+}

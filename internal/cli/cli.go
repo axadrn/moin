@@ -179,6 +179,9 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		// Quiet: the CLI looks on your other servers, and says it if none
 		// runs the app.
 		return noAppCode
+	case errors.Is(err, daemon.ErrNeedsYourKey) && onServer:
+		// Quiet: the CLI says it, with the command as you typed it.
+		return needsKeyCode
 	case errors.Is(err, errReported):
 	default:
 		printError(stderr, err)
