@@ -460,18 +460,19 @@ func WatchersHere() ([]string, error) {
 }
 
 // ConnectWatcherHere has the server report to one more watcher, or gives a
-// watcher it has a new token.
-func ConnectWatcherHere(watcher Watcher) error {
-	link, err := url.Parse(watcher.URL)
-	if err != nil || link.Host == "" || link.Scheme != "https" && link.Scheme != "http" {
-		return fmt.Errorf("%q is not the address of a watcher, like https://watcher.example.com", watcher.URL)
-	}
+// watcher it has a new token. It sends the first report now: an address
+// the daemon cannot report to, a wrong token or a watcher that is away is
+// the error, and nothing is saved.
+func ConnectWatcherHere(ctx context.Context, dir string, watcher Watcher) error {
 	if watcher.Token == "" {
 		return errors.New("a watcher needs its token for this server: get it with `" + build.Name + " watcher token <server>` on the watcher")
 	}
 	config, err := readConfig()
 	if err != nil {
 		return err
+	}
+	if err := newWatch(newApps(dir)).send(ctx, config, watcher); err != nil {
+		return fmt.Errorf("the watcher did not take a report, so the server does not report there: %w", err)
 	}
 	config.Watchers = slices.DeleteFunc(config.Watchers, func(w Watcher) bool { return w.URL == watcher.URL })
 	config.Watchers = append(config.Watchers, watcher)

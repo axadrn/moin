@@ -169,11 +169,12 @@ backups:
     shop:
       every: 15m # often
 `)
-	if err := ConnectWatcherHere(Watcher{URL: "https://watcher.example.com", Token: "t"}); err != nil {
+	address := fakeWatcher(t, "t")
+	if err := ConnectWatcherHere(t.Context(), t.TempDir(), Watcher{URL: address, Token: "t"}); err != nil {
 		t.Fatal(err)
 	}
 	body, _ := os.ReadFile(file)
-	for _, kept := range []string{"# The config of our server.", "# Where the backups go.", "bucket: b # ours", "# The shop changes all day.", "every: 15m # often", "url: https://watcher.example.com"} {
+	for _, kept := range []string{"# The config of our server.", "# Where the backups go.", "bucket: b # ours", "# The shop changes all day.", "every: 15m # often", "url: " + address} {
 		if !strings.Contains(string(body), kept) {
 			t.Errorf("%q is gone:\n%s", kept, body)
 		}

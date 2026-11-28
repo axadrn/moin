@@ -63,17 +63,38 @@ func TestAlertsHere(t *testing.T) {
 	}
 }
 
-// A watcher is added once per address, with its newest token, and removed
-// by its address.
+// fakeWatcher is a watcher on this machine that takes the reports
+// carrying one of tokens and answers 401 to the rest.
+func fakeWatcher(t *testing.T, tokens ...string) string {
+	watcher := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for _, token := range tokens {
+			if r.URL.Path == "/report" && r.Header.Get("Authorization") == "Bearer "+token {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
+		http.Error(w, "unknown token", http.StatusUnauthorized)
+	}))
+	t.Cleanup(watcher.Close)
+	return watcher.URL
+}
+
+// A watcher is added only when it took a first report, once per address,
+// with its newest token, and removed by its address.
 func TestWatchersHere(t *testing.T) {
 	useConfig(t, "name: prod\n")
-	for _, wrong := range []Watcher{{URL: "watcher.example.com", Token: "t"}, {URL: "https://watcher.example.com"}} {
-		if err := ConnectWatcherHere(wrong); err == nil {
+	dir := t.TempDir()
+	address := fakeWatcher(t, "old", "new")
+	for _, wrong := range []Watcher{{URL: "watcher.example.com", Token: "t"}, {URL: address}, {URL: address, Token: "wrong"}, {URL: "http://203.0.113.7:8080", Token: "old"}} {
+		if err := ConnectWatcherHere(context.Background(), dir, wrong); err == nil {
 			t.Errorf("took %+v", wrong)
 		}
 	}
+	if addresses, _ := WatchersHere(); len(addresses) != 0 {
+		t.Fatalf("saved a watcher that took no report: %q", addresses)
+	}
 	for _, token := range []string{"old", "new"} {
-		if err := ConnectWatcherHere(Watcher{URL: "https://watcher.example.com", Token: token}); err != nil {
+		if err := ConnectWatcherHere(context.Background(), dir, Watcher{URL: address, Token: token}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -84,7 +105,7 @@ func TestWatchersHere(t *testing.T) {
 	if err := DisconnectWatcherHere("https://other.example.com"); err == nil {
 		t.Fatal("removed a watcher that is not there")
 	}
-	if err := DisconnectWatcherHere("https://watcher.example.com"); err != nil {
+	if err := DisconnectWatcherHere(address); err != nil {
 		t.Fatal(err)
 	}
 	if addresses, _ := WatchersHere(); len(addresses) != 0 {

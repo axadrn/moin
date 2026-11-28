@@ -207,6 +207,8 @@ moin watcher connect my-server https://watcher.example.com <token>
 ✓ my-server reports to https://watcher.example.com every minute
 ```
 
+The server sends its first report right then. When the watcher does not take it, because of a wrong token, an `http://` address on the internet or a watcher that is away, you see why and nothing is saved.
+
 That's it. `moin servers` shows it in the column `WATCHERS`, and `moin watcher` too:
 
 ```text

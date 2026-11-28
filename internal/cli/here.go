@@ -175,7 +175,7 @@ func here(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer)
 	case "alerts":
 		return hereAlerts(ctx, args, stdin, stdout)
 	case "watchers":
-		return hereWatchers(args, stdin, stdout)
+		return hereWatchers(ctx, dir, args, stdin, stdout)
 	case "tailnet":
 		return hereTailnet(ctx, args, stdin, stdout)
 	case "secure":
@@ -399,7 +399,7 @@ func hereAlerts(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 
 // hereWatchers is `moin here watchers`, and `watchers connect` with the
 // watcher on stdin and `watchers disconnect <url>`.
-func hereWatchers(args []string, stdin io.Reader, stdout io.Writer) error {
+func hereWatchers(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
 	switch {
 	case len(args) == 0:
 		addresses, err := daemon.WatchersHere()
@@ -409,7 +409,7 @@ func hereWatchers(args []string, stdin io.Reader, stdout io.Writer) error {
 		if err := json.NewDecoder(stdin).Decode(&watcher); err != nil {
 			return fmt.Errorf("read the watcher: %w", err)
 		}
-		return daemon.ConnectWatcherHere(watcher)
+		return daemon.ConnectWatcherHere(ctx, dir, watcher)
 	case len(args) == 2 && args[0] == "disconnect":
 		return daemon.DisconnectWatcherHere(args[1])
 	}
