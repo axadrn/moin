@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -156,5 +157,14 @@ func TestLaptopTailnet(t *testing.T) {
 		if err := laptopTailnet(t.Context()); (err == nil) != ok {
 			t.Errorf("%s: %v", state, err)
 		}
+	}
+}
+
+// moin unlock on a laptop says it runs on the server.
+func TestUnlockOnALaptop(t *testing.T) {
+	t.Setenv("MOIN_STATE_DIR", filepath.Join(t.TempDir(), "none"))
+	err := unlock(t.Context(), nil, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "runs on the server") {
+		t.Errorf("err = %v", err)
 	}
 }
