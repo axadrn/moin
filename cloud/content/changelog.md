@@ -12,7 +12,7 @@ November 28, 2026
 ### Changed
 - **Watcher connect tries first**: `moin watcher connect my-server <url> <token>` sends a first report. A wrong token or an `http://` address on the internet is refused, and nothing is saved.
 - **Where the copies go**: `moin bucket my-server` names your bucket and moin cloud, says when the daily check last restored every database, and shows your backup key also without a bucket. (#201)
-- **Every app's backups**: `moin backups` outside an app's folder lists the backups of every app. With `-s my-server`, the apps of that server.
+- **Every app's backups**: `moin backups` outside an app's folder lists the backups of every app. With `-s my-server`, the apps of that server. `--json` is a list now, one entry per app, also for one app.
 - **Stopped or crashed**: An app you stopped with `moin stop` is `stopped`, grey, with `moin start` under the table. An app that does not run without that is `crashed`, with its logs.
 - **An image without compose.yml**: `moin deploy my-server --image …` in a repo without a `compose.yml` runs the image as the one service `web`, on the port it exposes. Nothing is built.
 - **Secure checks your laptop first**: Without Tailscale on your laptop, moin does not offer to close public SSH after the first deploy. It says what to install.
@@ -38,7 +38,8 @@ November 28, 2026
 - **Scripts and agents**: `moin watcher connect my-server` off a terminal stops at once when the laptop is not signed in, instead of waiting 10 minutes.
 - **An older server**: A server that does not know a command or flag of a newer CLI says to run `moin update my-server`.
 - **No moin backup without a bucket**: `moin backup` on a server without a bucket names the server and says where its scheduled copies go.
-- **Restore from a gone server**: The docs of moin cloud name `--key`, which the copy of a gone server needs.
+- **Restore from a gone server**: A copy of another server, restored without your key, names the exact command that opens it, with `-s`, `--from` and `--key`. The docs of moin cloud name `--key` too.
+- **Env before a failed first deploy**: The `moin env push` a failed first deploy names finds the server, without `-s`.
 - **Rollback in scripts**: `moin rollback my-app -y` goes back to the release before.
 - **Empty logs**: `moin logs my-app` of an app without lines says so.
 - **Exec on a stopped app**: `moin exec my-app` on an app you stopped says to start it.
