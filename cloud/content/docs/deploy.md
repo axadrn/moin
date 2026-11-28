@@ -286,7 +286,7 @@ moin env push my-app prod.env
 - A mistake in the file? moin says what, and opens it again. Quit without saving to keep the env as it was.
 - The file lives in a folder only you can read, and is gone when the editor closes.
 - `moin env set my-app API_KEY` sets one. moin asks for the value and does not show it. In a script, pipe it in: `echo "$API_KEY" | moin env set my-app API_KEY`. The value is never an argument, where your shell history would keep it.
-- `moin env push my-app prod.env` replaces the env with the file, `.env` when you leave it out. `-` reads it from stdin. It lists what changes by name, `+` added, `~` changed, `-` removed, and asks first. In a script, add `-y`.
+- `moin env push my-app prod.env` replaces the env with the file, `.env` when you leave it out. `-` reads it from stdin. In the app's folder, `moin env push prod.env` is enough: a name with a dot is a file, not an app. It lists what changes by name, `+` added, `~` changed, `-` removed, and asks first. In a script, add `-y`.
 
 The env works before the first deploy too. An app that needs `DATABASE_URL` to start gets it first:
 

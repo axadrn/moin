@@ -149,3 +149,19 @@ func TestRemoveAppAsksFirst(t *testing.T) {
 		t.Errorf("known servers = %v, want none", known)
 	}
 }
+
+// TestEnvPushFileInTheAppsFolder: one argument that is no app name is the
+// file, for the app of this folder.
+func TestEnvPushFileInTheAppsFolder(t *testing.T) {
+	runs, stdin := fakeServer(t, `OLD="x"\n`, `{"added":["API_KEY"],"replaced":[],"removed":["OLD"],"live":false}`)
+	dir := filepath.Join(t.TempDir(), "shop")
+	os.Mkdir(dir, 0o755)
+	t.Chdir(dir)
+	os.WriteFile("prod.env", []byte("API_KEY=1\n"), 0o600)
+	if err := envPush(context.Background(), []string{"prod.env", "-s", "prod", "-y"}, strings.NewReader(""), &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(readFile(t, runs), "env set shop") || readFile(t, stdin) != "API_KEY=1\n" {
+		t.Errorf("ran %q with %q", readFile(t, runs), readFile(t, stdin))
+	}
+}

@@ -112,7 +112,8 @@ func editEnv(ctx context.Context, server, app string, stdin io.Reader, stdout io
 
 // envPush is `moin env push [app] [file|-]`: the app's env becomes the
 // file, .env by default, or what comes on stdin with -. It shows what
-// changes, by name, and asks first.
+// changes, by name, and asks first. One argument that is no app name,
+// like prod.env or -, is the file, for the app of this folder.
 func envPush(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("env push", "env push [app] [file|-] [-s server] [-y]").withServer().withYes()
 	if err := flags.parse(args); err != nil {
@@ -124,7 +125,10 @@ func envPush(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 	case 0:
 		app, err = folderApp()
 	case 1:
-		err = checkApp(app)
+		if checkApp(app) != nil {
+			file = app
+			app, err = folderApp()
+		}
 	case 2:
 		file, err = flags.Arg(1), checkApp(app)
 	default:
