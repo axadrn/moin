@@ -239,13 +239,29 @@ func logs(ctx context.Context, args []string, stdout io.Writer) error {
 			defer pretty.flush()
 			out = pretty
 		}
-		err := appLogs(ctx, server, app, *tail, *follow, out, os.Stderr)
+		written := &counter{w: out}
+		err := appLogs(ctx, server, app, *tail, *follow, written, os.Stderr)
 		if ctx.Err() != nil {
 			// Ctrl-C ends -f: that is how it is meant to stop.
 			return nil
 		}
+		if err == nil && written.n == 0 {
+			fmt.Fprintln(os.Stderr, style.Muted.Render(app+" has written no log lines yet."))
+		}
 		return err
 	})
+}
+
+// counter is a writer that counts the bytes that went through it.
+type counter struct {
+	w io.Writer
+	n int
+}
+
+func (c *counter) Write(p []byte) (int, error) {
+	n, err := c.w.Write(p)
+	c.n += n
+	return n, err
 }
 
 // appLogs writes the last tail lines of the app's containers to stdout,

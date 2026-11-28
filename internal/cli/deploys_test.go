@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"io"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -50,5 +52,22 @@ func TestRollbackTakesYes(t *testing.T) {
 	err := rollback(t.Context(), []string{"shop", "-y", "-s", "prod"}, strings.NewReader(""), &strings.Builder{})
 	if err == nil || strings.Contains(err.Error(), "unknown flag") || !strings.Contains(err.Error(), "cannot reach prod") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// moin logs of an app that wrote nothing says so, on stderr, so a pipe
+// stays empty.
+func TestLogsWithoutLines(t *testing.T) {
+	fakeSSH(t, "")
+	reader, writer, _ := os.Pipe()
+	stderr := os.Stderr
+	os.Stderr = writer
+	var out strings.Builder
+	err := logs(t.Context(), []string{"shop", "-s", "prod"}, &out)
+	os.Stderr = stderr
+	writer.Close()
+	said, _ := io.ReadAll(reader)
+	if err != nil || out.String() != "" || !strings.Contains(string(said), "shop has written no log lines yet.") {
+		t.Errorf("err %v, out %q, said %q", err, out.String(), said)
 	}
 }
