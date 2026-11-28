@@ -3,6 +3,8 @@ package daemon
 import (
 	"encoding/base64"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -115,5 +117,71 @@ func TestFollowImageReplacesTheBranch(t *testing.T) {
 	f, err = FollowHere(dir, "shop", "git@example.com:ada/shop.git", "main")
 	if err != nil || f.Image != "" || f.Branch != "main" {
 		t.Fatalf("follow the branch again: %+v, %v", f, err)
+	}
+}
+
+// An image reads as Docker reads it: the registry, the repository and the
+// tag.
+func TestSplitImage(t *testing.T) {
+	for image, want := range map[string][3]string{
+		"traefik/whoami":              {"docker.io", "traefik/whoami", "latest"},
+		"nginx:1.27":                  {"docker.io", "library/nginx", "1.27"},
+		"ghcr.io/ada/my-app:main":     {"ghcr.io", "ada/my-app", "main"},
+		"localhost:5000/my-app":       {"localhost:5000", "my-app", "latest"},
+		"ghcr.io/ada/my-app@sha256:1": {"", "", ""},
+	} {
+		registry, repository, tag := splitImage(image)
+		if [3]string{registry, repository, tag} != want {
+			t.Errorf("%s: %q %q %q, want %q", image, registry, repository, tag, want)
+		}
+	}
+}
+
+// The digest under a tag is asked with HEAD, which Docker Hub does not
+// count as a pull, and the token comes from where the registry says,
+// with the server's login.
+func TestRemoteDigestAsksWithHead(t *testing.T) {
+	var methods []string
+	var registry *httptest.Server
+	registry = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/token":
+			if user, token, _ := r.BasicAuth(); user != "ada" || token != "a-token" || r.URL.Query().Get("scope") != "repository:ada/my-app:pull" {
+				http.Error(w, "no", http.StatusUnauthorized)
+				return
+			}
+			w.Write([]byte(`{"token": "t1"}`))
+		case r.URL.Path == "/v2/ada/my-app/manifests/main":
+			methods = append(methods, r.Method)
+			if r.Header.Get("Authorization") != "Bearer t1" {
+				w.Header().Set("WWW-Authenticate", `Bearer realm="`+registry.URL+`/token",service="test",scope="repository:ada/my-app:pull"`)
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			if !strings.Contains(r.Header.Get("Accept"), "application/vnd.oci.image.index.v1+json") {
+				w.WriteHeader(http.StatusNotAcceptable)
+				return
+			}
+			w.Header().Set("Docker-Content-Digest", "sha256:3f2a")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer registry.Close()
+	old := registryClient
+	registryClient = registry.Client()
+	t.Cleanup(func() { registryClient = old })
+	host := strings.TrimPrefix(registry.URL, "https://")
+	dir := t.TempDir()
+	t.Setenv("DOCKER_CONFIG", dir)
+	config := `{"auths": {"` + host + `": {"auth": "` + base64.StdEncoding.EncodeToString([]byte("ada:a-token")) + `"}}}`
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := remoteDigest(t.Context(), host+"/ada/my-app:main"); got != "sha256:3f2a" {
+		t.Fatalf("digest = %q", got)
+	}
+	if strings.Join(methods, " ") != "HEAD HEAD" {
+		t.Errorf("asked with %q, want HEAD only", methods)
 	}
 }

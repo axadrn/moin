@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -49,10 +51,24 @@ var registryName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?$`)
 
 // RegistriesHere lists the registries this server is logged in to.
 func RegistriesHere() ([]Registry, error) {
+	logins, err := dockerLogins()
+	if err != nil {
+		return nil, err
+	}
 	list := []Registry{}
+	for _, login := range logins {
+		list = append(list, Registry{Registry: login.Registry, User: login.User})
+	}
+	slices.SortFunc(list, func(a, b Registry) int { return cmp.Compare(a.Registry, b.Registry) })
+	return list, nil
+}
+
+// dockerLogins are the logins in root's Docker config, with their
+// tokens. A login a credential helper keeps has neither user nor token.
+func dockerLogins() ([]Registry, error) {
 	body, err := os.ReadFile(filepath.Join(dockerConfigDir(), "config.json"))
 	if errors.Is(err, os.ErrNotExist) {
-		return list, nil
+		return nil, nil
 	}
 	if err != nil {
 		return nil, err
@@ -65,15 +81,15 @@ func RegistriesHere() ([]Registry, error) {
 	if err := json.Unmarshal(body, &config); err != nil {
 		return nil, fmt.Errorf("read Docker's config.json: %w", err)
 	}
+	var logins []Registry
 	for key, login := range config.Auths {
 		// auth is user:token in base64. Docker leaves it empty when a
 		// credential helper keeps the login.
 		decoded, _ := base64.StdEncoding.DecodeString(login.Auth)
-		user, _, _ := strings.Cut(string(decoded), ":")
-		list = append(list, Registry{Registry: registryOf(key), User: user})
+		user, token, _ := strings.Cut(string(decoded), ":")
+		logins = append(logins, Registry{Registry: registryOf(key), User: user, Token: token})
 	}
-	slices.SortFunc(list, func(a, b Registry) int { return cmp.Compare(a.Registry, b.Registry) })
-	return list, nil
+	return logins, nil
 }
 
 // registryOf is the registry of a key in Docker's config: the host, and
@@ -179,13 +195,139 @@ func DigestHere(ctx context.Context, image string) (Digest, error) {
 }
 
 // remoteDigest is the digest the registry has under the tag of image, ""
-// when it has none or can't say.
+// when it has none or can't say. It asks with HEAD, which Docker Hub
+// does not count as a pull, with the server's login for the registry.
 func remoteDigest(ctx context.Context, image string) string {
-	digest, err := registryDocker(ctx, nil, "buildx", "imagetools", "inspect", "--format", "{{.Manifest.Digest}}", "--", image)
+	registry, repository, tag := splitImage(image)
+	if tag == "" {
+		return ""
+	}
+	var login Registry
+	logins, _ := dockerLogins()
+	for _, each := range logins {
+		if each.Registry == registry {
+			login = each
+		}
+	}
+	host := registry
+	if registry == dockerHub {
+		host = "registry-1.docker.io"
+	}
+	address := "https://" + host + "/v2/" + repository + "/manifests/" + tag
+	response, err := headManifest(ctx, address, "")
+	if err == nil && response.StatusCode == http.StatusUnauthorized {
+		authorization := authorize(ctx, response.Header.Get("WWW-Authenticate"), login)
+		response, err = headManifest(ctx, address, authorization)
+	}
+	if err != nil || response.StatusCode != http.StatusOK {
+		return ""
+	}
+	return response.Header.Get("Docker-Content-Digest")
+}
+
+// manifestTypes are the kinds of manifest a tag may name: a list of
+// platforms, or one image, in Docker's and in OCI's format.
+var manifestTypes = []string{
+	"application/vnd.oci.image.index.v1+json",
+	"application/vnd.docker.distribution.manifest.list.v2+json",
+	"application/vnd.oci.image.manifest.v1+json",
+	"application/vnd.docker.distribution.manifest.v2+json",
+}
+
+// registryClient asks registries for digests.
+var registryClient = &http.Client{Timeout: 30 * time.Second}
+
+// headManifest asks for the manifest at address with HEAD.
+func headManifest(ctx context.Context, address, authorization string) (*http.Response, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodHead, address, nil)
+	if err != nil {
+		return nil, err
+	}
+	request.Header.Set("Accept", strings.Join(manifestTypes, ", "))
+	if authorization != "" {
+		request.Header.Set("Authorization", authorization)
+	}
+	response, err := registryClient.Do(request)
+	if err != nil {
+		return nil, err
+	}
+	response.Body.Close()
+	return response, nil
+}
+
+// authorize answers the challenge of a registry, in WWW-Authenticate:
+// Basic with the login, or Bearer with a token from where it says, for
+// the login or for anyone. "" when it can't.
+func authorize(ctx context.Context, challenge string, login Registry) string {
+	scheme, rest, _ := strings.Cut(challenge, " ")
+	if strings.EqualFold(scheme, "basic") {
+		if login.User == "" {
+			return ""
+		}
+		return "Basic " + base64.StdEncoding.EncodeToString([]byte(login.User+":"+login.Token))
+	}
+	if !strings.EqualFold(scheme, "bearer") {
+		return ""
+	}
+	params := map[string]string{}
+	for _, part := range strings.Split(rest, ",") {
+		key, value, _ := strings.Cut(strings.TrimSpace(part), "=")
+		params[key] = strings.Trim(value, `"`)
+	}
+	realm, err := url.Parse(params["realm"])
+	if err != nil || realm.Scheme != "https" && realm.Scheme != "http" {
+		return ""
+	}
+	query := realm.Query()
+	for _, key := range []string{"service", "scope"} {
+		if params[key] != "" {
+			query.Set(key, params[key])
+		}
+	}
+	realm.RawQuery = query.Encode()
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, realm.String(), nil)
 	if err != nil {
 		return ""
 	}
-	return strings.TrimSpace(digest)
+	if login.User != "" {
+		request.SetBasicAuth(login.User, login.Token)
+	}
+	response, err := registryClient.Do(request)
+	if err != nil {
+		return ""
+	}
+	defer response.Body.Close()
+	var answer struct {
+		Token       string `json:"token"`
+		AccessToken string `json:"access_token"`
+	}
+	if response.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(response.Body, 64<<10)).Decode(&answer) != nil {
+		return ""
+	}
+	return "Bearer " + cmp.Or(answer.Token, answer.AccessToken)
+}
+
+// splitImage splits an image the way Docker reads it: the registry, the
+// repository in it, and the tag, latest when it names none. The first
+// part is a registry when it has a dot or a port, or is localhost; else
+// it is Docker Hub, whose images of one part live under library/. An
+// image pinned to a digest has no tag: "".
+func splitImage(image string) (registry, repository, tag string) {
+	if strings.Contains(image, "@") {
+		return "", "", ""
+	}
+	registry, repository = dockerHub, image
+	if first, rest, ok := strings.Cut(image, "/"); ok && (strings.ContainsAny(first, ".:") || first == "localhost") {
+		registry, repository = first, rest
+	}
+	tag = "latest"
+	if i := strings.LastIndex(repository, ":"); i > strings.LastIndex(repository, "/") {
+		repository, tag = repository[:i], repository[i+1:]
+	}
+	if registry == dockerHub && !strings.Contains(repository, "/") {
+		repository = "library/" + repository
+	}
+	return registry, repository, tag
 }
 
 // RepoDigests is the format for docker image inspect that lists the

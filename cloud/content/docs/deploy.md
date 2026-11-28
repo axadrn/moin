@@ -186,7 +186,7 @@ In CI, after the tests, build and push. With GitHub Actions:
 ```
 
 - CI holds no key to your server. It pushes an image, as it does anyway. The server only goes out, to the registry.
-- Every minute the server asks the registry whether the tag has a new image. Only a new one is pulled and deployed.
+- Every minute the server asks the registry whether the tag has a new image, with a HEAD request that Docker Hub does not count as a pull. Only a new one is pulled and deployed.
 - Each image is tried once. A deploy that fails alerts once, and the next good one says it is over. The release before it keeps running.
 - The app must be deployed once before it follows. The `compose.yml` and the settings stay those of your last `moin deploy`. To change them, deploy from your laptop again.
 - A private image needs the server's login first: [Private registries](#private-registries).
