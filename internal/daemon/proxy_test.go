@@ -2,6 +2,8 @@ package daemon
 
 import (
 	"net"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -68,5 +70,14 @@ func TestRunGivesTheLastLine(t *testing.T) {
 	_, err := a.output(t.Context(), "sh", "-c", "echo pulling >&2; echo 'port is already allocated' >&2; exit 1")
 	if err == nil || err.Error() != "port is already allocated" {
 		t.Errorf("output: %v", err)
+	}
+	dir := t.TempDir()
+	fake := "#!/bin/sh\necho 'Pulling web'\necho 'manifest unknown' >&2\nexit 1\n"
+	if err := os.WriteFile(filepath.Join(dir, "docker"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	if err := a.run(t.Context(), func(string, ...any) {}, nil, "pull"); err == nil || err.Error() != "manifest unknown" {
+		t.Errorf("run: %v", err)
 	}
 }

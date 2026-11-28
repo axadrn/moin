@@ -335,6 +335,7 @@ func UpdateAppHere(ctx context.Context, dir, app, version string, out io.Writer)
 	result, err := DeployHere(ctx, dir, Deploy{App: app, Catalog: name, Pull: true}, out)
 	if err != nil && version != "" {
 		_ = writeWhole(a.envFile(app), old)
+		return result, fmt.Errorf("%s %s did not come up, the version before keeps running: %w", name, version, err)
 	}
 	return result, err
 }
