@@ -9,3 +9,10 @@ func TestDNSLine(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// A count in words: 1 app, 2 apps.
+func TestCounted(t *testing.T) {
+	if counted(1, "app") != "1 app" || counted(2, "app") != "2 apps" || counted(int64(0), "row") != "0 rows" {
+		t.Error("counted")
+	}
+}

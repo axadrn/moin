@@ -109,6 +109,14 @@ func explain(err error) string {
 	return err.Error()
 }
 
+// counted is a number of things in words: 1 app, 3 apps.
+func counted[N int | int64](count N, thing string) string {
+	if count == 1 {
+		return "1 " + thing
+	}
+	return fmt.Sprintf("%d %ss", count, thing)
+}
+
 // printJSON writes value as indented JSON, for --json.
 func printJSON(w io.Writer, value any) error {
 	encoder := json.NewEncoder(w)

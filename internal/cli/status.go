@@ -216,7 +216,7 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	if err := addServer(server); err != nil {
 		return err
 	}
-	done(stdout, "Added %s, with %d apps. `%s` shows it now", server, len(status.Apps), build.Name)
+	done(stdout, "Added %s, with %s. `%s` shows it now", server, counted(len(status.Apps), "app"), build.Name)
 	return nil
 }
 
