@@ -54,10 +54,14 @@ func shellJoin(words []string) string {
 	return strings.Join(quoted, " ")
 }
 
-// sshCommand is ssh to server running line. tty asks for a terminal on the
+// sshCommand is ssh to server running line, at the address the servers
+// file has for it, when it has one. tty asks for a terminal on the
 // server, for exec on a terminal.
 func sshCommand(ctx context.Context, server, line string, tty bool) *exec.Cmd {
 	args := []string{"-o", "ConnectTimeout=" + sshTimeout}
+	if address := serverAddress(server); address != "" {
+		args = append(args, "-o", "HostName="+address)
+	}
 	if tty {
 		args = append(args, "-t")
 	}

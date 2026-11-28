@@ -412,32 +412,35 @@ func tailnetRulesFix(server string, tailnet daemon.Tailnet, self thisComputer) s
   Then run %s secure %s again`, server, source, machine, build.Name, server)
 }
 
-// pointAt says how to reach the server from now on, at reach in the
-// tailnet. A server you named by its address, public, like
-// root@203.0.113.7, is saved under its tailnet address instead, in the
-// list and in apps.json, so every command reaches it. For an alias moin
-// does not edit your ssh config: the alias may live in an Include, a
-// Match block or your dotfiles, and a wrong edit locks you out of more
-// than moin.
+// pointAt has moin reach the server, which ssh dials at public, at reach
+// in the tailnet from now on:
+// the servers file keeps that address beside its name, which stays the
+// same everywhere. ssh of your own is yours to point: moin does not edit
+// your ssh config, where the alias may live in an Include, a Match block
+// or your dotfiles, and a wrong edit locks you out of more than moin.
 func pointAt(stdout io.Writer, server, public, reach string) error {
+	if err := setAddress(server, reach); err != nil {
+		return err
+	}
 	host := serverName(server)
+	fmt.Fprintln(stdout, "  "+style.Muted.Render(build.Name+" reaches "+server+" at "+reach+" from now on."))
+	// A name that is the address itself is no alias of your ssh config.
 	if host == public {
-		now := strings.TrimSuffix(server, host) + reach
-		if err := renameServer(server, now); err != nil {
-			return err
-		}
-		fmt.Fprintln(stdout, "  "+style.Muted.Render("From now on it is ")+command(stdout, now)+style.Muted.Render(", in your list of servers too."))
+		fmt.Fprintln(stdout, "  "+style.Muted.Render("For ssh of your own: ")+command(stdout, strings.TrimSuffix(server, host)+reach))
 		return nil
 	}
-	fmt.Fprintln(stdout, "  "+style.Muted.Render("Point "+host+" at the tailnet. In ~/.ssh/config, set:"))
+	fmt.Fprintln(stdout, "  "+style.Muted.Render("For ssh of your own, point "+host+" at the tailnet. In ~/.ssh/config, set:"))
 	fmt.Fprintln(stdout, "    Host "+host)
 	fmt.Fprintln(stdout, "      HostName "+reach)
-	fmt.Fprintln(stdout, "  "+style.Muted.Render("Until then, ssh "+host+" knocks on the closed port."))
 	return nil
 }
 
-// sshHostname is the address ssh dials for server, from `ssh -G`.
+// sshHostname is the address ssh dials for server, from `ssh -G`, or
+// the one the servers file has for it.
 func sshHostname(ctx context.Context, server string) (string, error) {
+	if address := serverAddress(server); address != "" {
+		return address, nil
+	}
 	out, err := exec.CommandContext(ctx, "ssh", "-G", "--", server).Output()
 	if err != nil {
 		return "", fmt.Errorf("ssh -G %s: %w", server, err)

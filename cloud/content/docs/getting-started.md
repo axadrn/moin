@@ -81,7 +81,7 @@ Right after the first deploy, moin asks:
 
 Press Enter. moin puts the server in your tailnet, your own private network. It makes sure a new SSH session over Tailscale works, and only then closes port 22 to the internet. If you can't get back in within 2 minutes, port 22 opens again by itself.
 
-Then point `my-server` at the tailnet, as moin prints it, in `~/.ssh/config`. A server you named by its address, like `root@203.0.113.7`, moin saves under its tailnet address itself. From then on, nobody on the internet can reach port 22. [Security](/docs/security#ssh-only-over-tailscale)
+moin connects to `my-server` at its tailnet address from then on. For `ssh my-server` of your own, point it at the tailnet in `~/.ssh/config`, as moin prints it. From then on, nobody on the internet can reach port 22. [Security](/docs/security#ssh-only-over-tailscale)
 
 ## 4. See it
 

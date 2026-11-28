@@ -16,7 +16,7 @@ November 28, 2026
 - **Stopped or crashed**: An app you stopped with `moin stop` is `stopped`, grey, with `moin start` under the table. An app that does not run without that is `crashed`, with its logs.
 - **An image without compose.yml**: `moin deploy my-server --image …` in a repo without a `compose.yml` runs the image as the one service `web`, on the port it exposes. Nothing is built.
 - **Secure checks your laptop first**: Without Tailscale on your laptop, moin does not offer to close public SSH after the first deploy. It says what to install.
-- **Saved under its tailnet address**: After `moin secure`, a server you named by its address, like `root@203.0.113.7`, is saved under its tailnet address, so every command still reaches it.
+- **Reached over the tailnet**: After `moin secure`, moin connects to the server at its tailnet address, with the name you gave it. A server you named by its address, like `root@203.0.113.7`, keeps working for every command.
 - **Names keep their case**: An error that starts with a server, an app or a domain no longer capitalizes it.
 - **Pushed or not**: The warning that a commit is not pushed comes only for a branch that tracks a remote.
 

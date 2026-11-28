@@ -90,7 +90,7 @@ func TestRememberApps(t *testing.T) {
 
 // TestServersFile: one name per line, once, comments and blanks skipped.
 func TestServersFile(t *testing.T) {
-	if got := parseServers("prod\n\n# old\nroot@203.0.113.7\nprod\n"); !slices.Equal(got, []string{"prod", "root@203.0.113.7"}) {
+	if got, _ := parseServers("prod\n\n# old\nroot@203.0.113.7\nprod\n"); !slices.Equal(got, []string{"prod", "root@203.0.113.7"}) {
 		t.Errorf("parseServers = %q", got)
 	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())

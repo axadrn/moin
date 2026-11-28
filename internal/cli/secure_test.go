@@ -112,9 +112,9 @@ func TestCheckTailnet(t *testing.T) {
 	}
 }
 
-// After secure, a server saved as its address is saved under its tailnet
-// address, in the list and in apps.json, so moin reaches it. An alias of
-// the ssh config stays, with the line to change there.
+// After secure, a server keeps its name in the list and in apps.json,
+// and moin connects to it at its tailnet address: every later ssh goes
+// there. An alias of the ssh config gets the line to change there.
 func TestPointAt(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	saveServers([]string{"root@203.0.113.7", "prod"})
@@ -123,21 +123,32 @@ func TestPointAt(t *testing.T) {
 	if err := pointAt(&out, "root@203.0.113.7", "203.0.113.7", "web-1.example.ts.net"); err != nil {
 		t.Fatal(err)
 	}
-	if servers, _ := loadServers(); !slices.Equal(servers, []string{"root@web-1.example.ts.net", "prod"}) {
+	if servers, _ := loadServers(); !slices.Equal(servers, []string{"root@203.0.113.7", "prod"}) {
 		t.Errorf("servers = %q", servers)
 	}
-	if apps := loadApps(); !slices.Equal(apps["my-app"], []string{"root@web-1.example.ts.net", "prod"}) {
+	if apps := loadApps(); !slices.Equal(apps["my-app"], []string{"root@203.0.113.7", "prod"}) {
 		t.Errorf("apps = %q", apps)
 	}
 	if !strings.Contains(out.String(), "root@web-1.example.ts.net") {
 		t.Errorf("out = %q", out.String())
 	}
+	ssh := sshCommand(t.Context(), "root@203.0.113.7", "true", false)
+	if !slices.Contains(ssh.Args, "HostName=web-1.example.ts.net") || ssh.Args[len(ssh.Args)-2] != "root@203.0.113.7" {
+		t.Errorf("ssh = %q", ssh.Args)
+	}
+	if address, _ := sshHostname(t.Context(), "root@203.0.113.7"); address != "web-1.example.ts.net" {
+		t.Errorf("ssh dials %q", address)
+	}
+	// Saving the list again keeps the address.
+	if err := addServer("new"); err != nil || serverAddress("root@203.0.113.7") != "web-1.example.ts.net" {
+		t.Errorf("address after add: %q, %v", serverAddress("root@203.0.113.7"), err)
+	}
 	out.Reset()
 	if err := pointAt(&out, "prod", "198.51.100.4", "prod.example.ts.net"); err != nil {
 		t.Fatal(err)
 	}
-	if servers, _ := loadServers(); !slices.Contains(servers, "prod") || !strings.Contains(out.String(), "HostName prod.example.ts.net") {
-		t.Errorf("an alias: %q, %q", servers, out.String())
+	if !strings.Contains(out.String(), "HostName prod.example.ts.net") || serverAddress("prod") != "prod.example.ts.net" {
+		t.Errorf("an alias: %q", out.String())
 	}
 }
 
