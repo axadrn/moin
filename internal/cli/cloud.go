@@ -162,7 +162,7 @@ func cloudCall(ctx context.Context, stdin io.Reader, stdout io.Writer, method, p
 	}
 	if errors.Is(err, errNotSignedIn) || errors.Is(err, errSessionEnded) {
 		if !isTerminal(stdin) {
-			return 0, fmt.Errorf("this laptop is not signed in to %s. Sign in on a terminal first: `%s watcher connect <server>`", cloudName, build.Name)
+			return 0, fmt.Errorf("this laptop is not signed in to %s. Sign in on a terminal first: run this command there once", cloudName)
 		}
 		if session, err = cloudSignIn(ctx, stdout); err != nil {
 			return 0, err

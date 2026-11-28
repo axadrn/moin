@@ -119,7 +119,9 @@ func sshLog(ctx context.Context, server, line string, stdin io.Reader, stdout io
 }
 
 // notFound is the exit code of the shell for a command it cannot find:
-// moin is not on the server.
+// moin is not on the server. moin itself never exits with it: `here`
+// ends with 0, 1, noSudo or noAppCode, and exec, which hands a command's
+// own code through, does not read codes here (exec in apps.go).
 const notFound = 127
 
 // noMoin is a server that has no moin, named.

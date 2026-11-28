@@ -94,3 +94,13 @@ func TestDeployUnknownCatalogApp(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// deploy --image outside git says what it needs, in one thought.
+func TestDeployImageWithoutGit(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(t.TempDir()))
+	_, err := deploySource(t.Context(), "traefik/whoami", "", io.Discard)
+	if err == nil || err.Error() != "deploy --image takes the compose.yml and the settings of this folder's commit, so it needs a git repository with a commit" {
+		t.Errorf("err = %v", err)
+	}
+}
