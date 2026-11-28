@@ -152,14 +152,18 @@ func (session cloudSession) call(ctx context.Context, method, path string, body,
 }
 
 // cloudCall is a call to moin cloud with this laptop's session. Without
-// one, or when it ended, the browser signs this laptop in first.
-func cloudCall(ctx context.Context, stdout io.Writer, method, path string, body, out any) (int, error) {
+// one, or when it ended, the browser signs this laptop in first, on a
+// terminal.
+func cloudCall(ctx context.Context, stdin io.Reader, stdout io.Writer, method, path string, body, out any) (int, error) {
 	session, err := loadCloudSession()
 	status := 0
 	if err == nil {
 		status, err = session.call(ctx, method, path, body, out)
 	}
 	if errors.Is(err, errNotSignedIn) || errors.Is(err, errSessionEnded) {
+		if !isTerminal(stdin) {
+			return 0, fmt.Errorf("this laptop is not signed in to %s. Sign in on a terminal first: `%s watcher connect <server>`", cloudName, build.Name)
+		}
 		if session, err = cloudSignIn(ctx, stdout); err != nil {
 			return 0, err
 		}
@@ -257,9 +261,9 @@ func trialDaysLeft(space cloudWorkspace, now time.Time) int {
 
 // cloudConnect has server report to moin cloud: moin cloud gives it a
 // token, and the server takes moin cloud as a watcher.
-func cloudConnect(ctx context.Context, server string, stdout io.Writer) error {
+func cloudConnect(ctx context.Context, server string, stdin io.Reader, stdout io.Writer) error {
 	var watcher daemon.Watcher
-	if _, err := cloudCall(ctx, stdout, http.MethodPost, "/api/cloud/servers", map[string]string{"name": serverName(server)}, &watcher); err != nil {
+	if _, err := cloudCall(ctx, stdin, stdout, http.MethodPost, "/api/cloud/servers", map[string]string{"name": serverName(server)}, &watcher); err != nil {
 		return err
 	}
 	if err := sendJSON(ctx, server, watcher, "watchers", "connect"); err != nil {
@@ -280,7 +284,7 @@ func cloudDisconnect(ctx context.Context, server string, yes bool, stdin io.Read
 	if err := confirm(stdin, stdout, yes, question); err != nil {
 		return err
 	}
-	status, err := cloudCall(ctx, stdout, http.MethodDelete, "/api/cloud/servers/"+url.PathEscape(serverName(server)), nil, nil)
+	status, err := cloudCall(ctx, stdin, stdout, http.MethodDelete, "/api/cloud/servers/"+url.PathEscape(serverName(server)), nil, nil)
 	if err != nil && status != http.StatusNotFound {
 		return err
 	}

@@ -135,3 +135,17 @@ func TestTrialDaysLeft(t *testing.T) {
 		t.Errorf("ended = %d days", days)
 	}
 }
+
+// Off a terminal, a laptop that is not signed in stops at once, instead of
+// waiting for a sign-in in the browser nobody does.
+func TestCloudCallOffATerminal(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	asked := false
+	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { asked = true }))
+	defer cloud.Close()
+	t.Setenv("MOIN_CLOUD_URL", cloud.URL)
+	_, err := cloudCall(t.Context(), strings.NewReader(""), io.Discard, http.MethodPost, "/api/cloud/servers", nil, nil)
+	if err == nil || !strings.Contains(err.Error(), "Sign in on a terminal first") || asked {
+		t.Errorf("err = %v, asked %v", err, asked)
+	}
+}

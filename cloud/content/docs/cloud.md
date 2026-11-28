@@ -26,6 +26,8 @@ The first time, it opens the browser. Sign in with GitHub or a link we send to y
 
 Then my-server gets a token. From then on my-server reports to moin cloud. Connect every server the same way.
 
+The sign-in needs a terminal. In a script or from an agent, a laptop that is not signed in stops right away and says so. Sign in once on a terminal, then scripts work too.
+
 Alerts are set once, on the server: `moin alerts add my-server telegram`. Each report carries them, so moin cloud alerts there too, and sends a mail. [Watcher](/docs/watcher#alerts)
 
 ```bash
