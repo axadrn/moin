@@ -192,3 +192,19 @@ func TestTunnelOffWithoutATunnel(t *testing.T) {
 		t.Errorf("out %q, ran %q", out.String(), readFile(t, runs))
 	}
 }
+
+// The server joins no tailnet while this computer is in none. A server in
+// a tailnet already needs no look at this computer.
+func TestJoinTailnetChecksThisComputer(t *testing.T) {
+	runs := fakeSSH(t, `{}`)
+	if _, err := joinTailnet(t.Context(), "web-1", strings.NewReader(""), io.Discard); err == nil || !strings.Contains(err.Error(), "Nothing changed on web-1") {
+		t.Errorf("err = %v", err)
+	}
+	if n := strings.Count(readFile(t, runs), "\n"); n != 1 {
+		t.Errorf("ssh ran %d times, want only the question", n)
+	}
+	fakeSSH(t, `{"ip": "100.64.0.7", "name": "web-1.example.ts.net"}`)
+	if tailnet, err := joinTailnet(t.Context(), "web-1", strings.NewReader(""), io.Discard); err != nil || tailnet.IP != "100.64.0.7" {
+		t.Errorf("in a tailnet: %+v, %v", tailnet, err)
+	}
+}
