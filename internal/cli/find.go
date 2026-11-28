@@ -263,13 +263,18 @@ func updateApps(apps map[string][]string, server string, running []daemon.AppSta
 
 // folderApp is the name of this folder, as the app it holds.
 func folderApp() (string, error) {
-	dir, err := os.Getwd()
+	name, err := folderName()
 	if err != nil {
 		return "", err
 	}
-	name := strings.ToLower(filepath.Base(dir))
 	if checkApp(name) != nil {
 		return "", fmt.Errorf("name the app, like `%s logs my-app`: this folder's name %q is not an app name", build.Name, name)
 	}
 	return name, nil
+}
+
+// folderName is the name of the folder you are in, in lowercase.
+func folderName() (string, error) {
+	dir, err := os.Getwd()
+	return strings.ToLower(filepath.Base(dir)), err
 }

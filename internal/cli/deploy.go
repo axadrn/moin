@@ -106,10 +106,17 @@ func deployedApp(appName, catalogApp string) (string, error) {
 	if appName == "" && catalogApp != "" {
 		appName = catalogApp
 	}
-	if appName == "" {
-		return folderApp()
+	if appName != "" {
+		return appName, checkApp(appName)
 	}
-	return appName, checkApp(appName)
+	name, err := folderName()
+	if err != nil {
+		return "", err
+	}
+	if checkApp(name) != nil {
+		return "", fmt.Errorf("this folder's name %q is not an app name: lowercase letters, digits and dashes. Name the app with --app, like `%s deploy <server> --app my-app`", name, build.Name)
+	}
+	return name, nil
 }
 
 // deployServer is where the deploy goes: the server named, else the one

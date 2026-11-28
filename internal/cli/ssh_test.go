@@ -131,6 +131,12 @@ func TestDeployedApp(t *testing.T) {
 	if _, err := deployedApp("Not_An_App", ""); err == nil {
 		t.Error("a bad --app: want an error")
 	}
+	folder := filepath.Join(t.TempDir(), "My_App")
+	os.Mkdir(folder, 0o755)
+	t.Chdir(folder)
+	if _, err := deployedApp("", ""); err == nil || !strings.Contains(err.Error(), "--app my-app") {
+		t.Errorf("a folder that is no app name: %v", err)
+	}
 }
 
 // TestEditUntilValid opens the editor again after a mistake and keeps the
