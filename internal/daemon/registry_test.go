@@ -178,10 +178,28 @@ func TestRemoteDigestAsksWithHead(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got := remoteDigest(t.Context(), host+"/ada/my-app:main"); got != "sha256:3f2a" {
-		t.Fatalf("digest = %q", got)
+	if got, err := remoteDigest(t.Context(), host+"/ada/my-app:main"); got != "sha256:3f2a" {
+		t.Fatalf("digest = %q, %v", got, err)
 	}
 	if strings.Join(methods, " ") != "HEAD HEAD" {
 		t.Errorf("asked with %q, want HEAD only", methods)
+	}
+}
+
+// A login a credential helper keeps is asked the way Docker asks it, and
+// a token is never fetched from an http:// realm.
+func TestLoginFromACredentialHelper(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("DOCKER_CONFIG", dir)
+	os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"auths": {"ghcr.io": {}}, "credsStore": "fake"}`), 0o600)
+	helper := "#!/bin/sh\nread server\n[ \"$server\" = ghcr.io ] && echo '{\"Username\": \"ada\", \"Secret\": \"a-token\"}'\n"
+	os.WriteFile(filepath.Join(dir, "docker-credential-fake"), []byte(helper), 0o755)
+	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
+	login, err := loginFor(t.Context(), "ghcr.io")
+	if err != nil || login.User != "ada" || login.Token != "a-token" {
+		t.Fatalf("login = %+v, %v", login, err)
+	}
+	if got := authorize(t.Context(), `Bearer realm="http://ghcr.io/token",service="ghcr.io"`, login); got != "" {
+		t.Errorf("asked an http realm: %q", got)
 	}
 }

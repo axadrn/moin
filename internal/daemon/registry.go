@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -51,45 +52,84 @@ var registryName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?$`)
 
 // RegistriesHere lists the registries this server is logged in to.
 func RegistriesHere() ([]Registry, error) {
-	logins, err := dockerLogins()
+	config, err := readDockerConfig()
 	if err != nil {
 		return nil, err
 	}
 	list := []Registry{}
-	for _, login := range logins {
-		list = append(list, Registry{Registry: login.Registry, User: login.User})
+	for key, login := range config.Auths {
+		user, _ := login.decode()
+		list = append(list, Registry{Registry: registryOf(key), User: user})
 	}
 	slices.SortFunc(list, func(a, b Registry) int { return cmp.Compare(a.Registry, b.Registry) })
 	return list, nil
 }
 
-// dockerLogins are the logins in root's Docker config, with their
-// tokens. A login a credential helper keeps has neither user nor token.
-func dockerLogins() ([]Registry, error) {
+// dockerConfig is what root's Docker config.json says of logins: each
+// registry's, and the credential helpers that keep them instead.
+type dockerConfig struct {
+	Auths       map[string]dockerAuth `json:"auths"`
+	CredsStore  string                `json:"credsStore"`
+	CredHelpers map[string]string     `json:"credHelpers"`
+}
+
+// dockerAuth is one login in config.json: user:token in base64. Docker
+// leaves it empty when a credential helper keeps the login.
+type dockerAuth struct {
+	Auth string `json:"auth"`
+}
+
+func (a dockerAuth) decode() (user, token string) {
+	decoded, _ := base64.StdEncoding.DecodeString(a.Auth)
+	user, token, _ = strings.Cut(string(decoded), ":")
+	return user, token
+}
+
+// readDockerConfig reads root's Docker config, an empty one when there is
+// none.
+func readDockerConfig() (dockerConfig, error) {
+	var config dockerConfig
 	body, err := os.ReadFile(filepath.Join(dockerConfigDir(), "config.json"))
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+		return config, nil
 	}
 	if err != nil {
-		return nil, err
-	}
-	var config struct {
-		Auths map[string]struct {
-			Auth string `json:"auth"`
-		} `json:"auths"`
+		return config, err
 	}
 	if err := json.Unmarshal(body, &config); err != nil {
-		return nil, fmt.Errorf("read Docker's config.json: %w", err)
+		return config, fmt.Errorf("read Docker's config.json: %w", err)
 	}
-	var logins []Registry
-	for key, login := range config.Auths {
-		// auth is user:token in base64. Docker leaves it empty when a
-		// credential helper keeps the login.
-		decoded, _ := base64.StdEncoding.DecodeString(login.Auth)
-		user, token, _ := strings.Cut(string(decoded), ":")
-		logins = append(logins, Registry{Registry: registryOf(key), User: user, Token: token})
+	return config, nil
+}
+
+// loginFor is the server's login at registry, as Docker keeps it: in a
+// credential helper, which is asked the way Docker asks it, or in
+// config.json. None is a login of nobody, for a public image.
+func loginFor(ctx context.Context, registry string) (Registry, error) {
+	config, err := readDockerConfig()
+	if err != nil {
+		return Registry{}, err
 	}
-	return logins, nil
+	key := registry
+	if registry == dockerHub {
+		key = hubKey
+	}
+	if helper := cmp.Or(config.CredHelpers[key], config.CredsStore); helper != "" {
+		command := exec.CommandContext(ctx, "docker-credential-"+helper, "get")
+		command.Stdin = strings.NewReader(key)
+		out, err := command.Output()
+		var answer struct{ Username, Secret string }
+		if err == nil && json.Unmarshal(out, &answer) == nil {
+			return Registry{Registry: registry, User: answer.Username, Token: answer.Secret}, nil
+		}
+	}
+	for each, auth := range config.Auths {
+		if registryOf(each) == registry {
+			user, token := auth.decode()
+			return Registry{Registry: registry, User: user, Token: token}, nil
+		}
+	}
+	return Registry{Registry: registry}, nil
 }
 
 // registryOf is the registry of a key in Docker's config: the host, and
@@ -175,7 +215,14 @@ func pullImage(ctx context.Context, image string) (string, error) {
 // doubt says no, and the image is pulled.
 func haveRemoteDigest(ctx context.Context, image string) bool {
 	have, err := registryDocker(ctx, nil, "image", "inspect", "--format", RepoDigests, "--", image)
-	return err == nil && InDigests(have, remoteDigest(ctx, image))
+	if err != nil {
+		return false
+	}
+	digest, err := remoteDigest(ctx, image)
+	if err != nil {
+		slog.Warn("the registry did not say the digest, so the image is pulled", "image", image, "error", err)
+	}
+	return InDigests(have, digest)
 }
 
 // Digest is what the registry has under the tag of an image, like
@@ -183,6 +230,9 @@ func haveRemoteDigest(ctx context.Context, image string) bool {
 type Digest struct {
 	Image  string `json:"image"`
 	Digest string `json:"digest"`
+	// Error is why the registry named none, like an image it does not
+	// have.
+	Error string `json:"error,omitempty"`
 }
 
 // DigestHere asks the registry, with the server's login, for the digest
@@ -191,23 +241,24 @@ func DigestHere(ctx context.Context, image string) (Digest, error) {
 	if !validImage(image) {
 		return Digest{}, fmt.Errorf("%q is not an image", image)
 	}
-	return Digest{Image: image, Digest: remoteDigest(ctx, image)}, nil
+	digest, err := remoteDigest(ctx, image)
+	if err != nil {
+		return Digest{Image: image, Error: err.Error()}, nil
+	}
+	return Digest{Image: image, Digest: digest}, nil
 }
 
-// remoteDigest is the digest the registry has under the tag of image, ""
-// when it has none or can't say. It asks with HEAD, which Docker Hub
-// does not count as a pull, with the server's login for the registry.
-func remoteDigest(ctx context.Context, image string) string {
+// remoteDigest is the digest the registry has under the tag of image. It
+// asks with HEAD, which Docker Hub does not count as a pull, with the
+// server's login for the registry.
+func remoteDigest(ctx context.Context, image string) (string, error) {
 	registry, repository, tag := splitImage(image)
 	if tag == "" {
-		return ""
+		return "", fmt.Errorf("%s names no tag to follow", image)
 	}
-	var login Registry
-	logins, _ := dockerLogins()
-	for _, each := range logins {
-		if each.Registry == registry {
-			login = each
-		}
+	login, err := loginFor(ctx, registry)
+	if err != nil {
+		return "", err
 	}
 	host := registry
 	if registry == dockerHub {
@@ -219,10 +270,14 @@ func remoteDigest(ctx context.Context, image string) string {
 		authorization := authorize(ctx, response.Header.Get("WWW-Authenticate"), login)
 		response, err = headManifest(ctx, address, authorization)
 	}
-	if err != nil || response.StatusCode != http.StatusOK {
-		return ""
+	if err != nil {
+		return "", fmt.Errorf("ask %s for %s: %w", registry, image, err)
 	}
-	return response.Header.Get("Docker-Content-Digest")
+	digest := response.Header.Get("Docker-Content-Digest")
+	if response.StatusCode != http.StatusOK || digest == "" {
+		return "", fmt.Errorf("%s did not name the digest of %s: HTTP %d", registry, image, response.StatusCode)
+	}
+	return digest, nil
 }
 
 // manifestTypes are the kinds of manifest a tag may name: a list of
@@ -274,8 +329,9 @@ func authorize(ctx context.Context, challenge string, login Registry) string {
 		key, value, _ := strings.Cut(strings.TrimSpace(part), "=")
 		params[key] = strings.Trim(value, `"`)
 	}
+	// The login goes only where TLS keeps it.
 	realm, err := url.Parse(params["realm"])
-	if err != nil || realm.Scheme != "https" && realm.Scheme != "http" {
+	if err != nil || realm.Scheme != "https" {
 		return ""
 	}
 	query := realm.Query()
