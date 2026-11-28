@@ -161,6 +161,9 @@ func ExecHere(ctx context.Context, dir, app, service string, tty bool, argv []st
 	if len(argv) == 0 || argv[0] == "" {
 		return errors.New("no command")
 	}
+	if a.stoppedOnPurpose(app) {
+		return fmt.Errorf("%s is stopped. Start it with `%s start %s`", app, build.Name, app)
+	}
 	detected, _ := a.live(app)
 	if service == "" {
 		service = detected.Service

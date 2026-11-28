@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -302,5 +303,19 @@ func TestTunnelHidesTheInstantAddress(t *testing.T) {
 	detected, _ := a.live("shop")
 	if got := strings.Join(a.addresses(detected), " "); got != "https://shop.example.com" {
 		t.Fatalf("tunnel: addresses = %q", got)
+	}
+}
+
+// moin exec on an app you stopped says so and how to start it, not what
+// compose says.
+func TestExecOnAStoppedApp(t *testing.T) {
+	dir := t.TempDir()
+	a := newApps(dir)
+	os.MkdirAll(a.releaseDir("shop", 1), 0o700)
+	os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("1"), 0o600)
+	os.WriteFile(a.stoppedFile("shop"), nil, 0o600)
+	err := ExecHere(t.Context(), dir, "shop", "", false, []string{"ls"}, nil, io.Discard, io.Discard)
+	if err == nil || err.Error() != "shop is stopped. Start it with `moin start shop`" {
+		t.Errorf("err = %v", err)
 	}
 }
