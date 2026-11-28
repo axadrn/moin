@@ -56,6 +56,9 @@ type Result struct {
 	// Published are the ports its services publish to the internet, past
 	// the proxy, without HTTPS (published).
 	Published []PublishedPort `json:"published,omitempty"`
+	// PublicAddresses are the server's own addresses on the internet,
+	// where a new domain points: after `domains add` only.
+	PublicAddresses []string `json:"public_addresses,omitempty"`
 }
 
 // DeployHere deploys d on this server and writes the deploy log to out.

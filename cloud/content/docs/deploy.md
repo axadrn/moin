@@ -315,7 +315,7 @@ moin domains add my-app my-app.example.com
 ```text
 ✓ starting my-app with its domains  4s
 ✓ my-app answers on https://my-app.example.com
-  Point the DNS of my-app.example.com to my-server: an A record with its IP. The certificate follows by itself.
+  Point the DNS of my-app.example.com to my-server: an A record to 203.0.113.7. The certificate follows by itself.
 ```
 
 Where you bought the domain, add an A record: the domain to your server's IPv4 address. If the server has IPv6, add an AAAA record too. HTTPS comes by itself, from Let's Encrypt, once the DNS points at the server.

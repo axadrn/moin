@@ -75,7 +75,7 @@ moin domains add my-app my-app.example.com
 
 ```text
 ✓ my-app answers on https://my-app.example.com
-  Point the DNS of my-app.example.com to my-server: an A record with its IP. The certificate follows by itself.
+  Point the DNS of my-app.example.com to my-server: an A record to 203.0.113.7. The certificate follows by itself.
 ```
 
 Then add the A record, `my-app` → your server's IP. The HTTPS certificate comes from Let's Encrypt by itself, once the name points at the server. You do nothing. [Domains](/docs/deploy#domains)

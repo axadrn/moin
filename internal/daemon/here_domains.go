@@ -98,7 +98,9 @@ func AddDomainHere(ctx context.Context, dir, app, domain, service string, out io
 			service = ""
 		}
 	}
-	return a.changeDomains(ctx, app, append(a.domainList(app), Domain{Domain: domain, Service: service}), out)
+	result, err := a.changeDomains(ctx, app, append(a.domainList(app), Domain{Domain: domain, Service: service}), out)
+	result.PublicAddresses = publicAddresses()
+	return result, err
 }
 
 // addDomainLine gives a catalog app a domain before it starts, unless it
