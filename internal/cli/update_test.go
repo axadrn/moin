@@ -39,8 +39,8 @@ func TestUpdateSelf(t *testing.T) {
 	sum := sha256.Sum256(binary)
 	sums := []byte(hex.EncodeToString(sum[:]) + "  " + build.Name + "-" + runtime.GOOS + "-" + runtime.GOARCH + "\n")
 	files := map[string][]byte{
-		"/releases/download/v1.2.3/SHA256SUMS":     sums,
-		"/releases/download/v1.2.3/SHA256SUMS.sig": ed25519.Sign(private, sums),
+		"/releases/download/v1.2.3/SHA256SUMS":                                                sums,
+		"/releases/download/v1.2.3/SHA256SUMS.sig":                                            ed25519.Sign(private, sums),
 		"/releases/download/v1.2.3/" + build.Name + "-" + runtime.GOOS + "-" + runtime.GOARCH: binary,
 	}
 	github := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

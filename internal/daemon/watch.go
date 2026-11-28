@@ -293,11 +293,12 @@ func (w *watch) problems(config Config, containers map[string]appContainers, sta
 	add := func(key, app, title, text string) {
 		problems[key] = alert.Message{Server: config.Name, App: app, Title: title, Text: text}
 	}
+	noBucket := noBucket(config.Name).Error()
 	for app, databases := range statuses {
 		for _, status := range databases {
 			switch {
 			// A server without a bucket is no news: the deploy said so.
-			case status.Error == "" || status.Error == errNoBucket.Error():
+			case status.Error == "" || status.Error == noBucket:
 			// A bucket that is away is one problem, not one for each database.
 			case status.BucketDown:
 				add("bucket", "", "the bucket takes no backups", status.Error)

@@ -313,7 +313,7 @@ func TestCopyNobodyTakes(t *testing.T) {
 		t.Fatalf("state: %+v", s)
 	}
 	status := b.status(ctx, "shop", database, false)
-	if status.Error != errNoBucket.Error() {
+	if status.Error != noBucket(b.config().Name).Error() {
 		t.Errorf("status: %+v", status)
 	}
 	if needs := backupNeeds(b.config(), map[string][]protocol.DatabaseBackup{"shop": {status}}); len(needs) != 1 || needs[0].Text != "shop: no backup yet." {

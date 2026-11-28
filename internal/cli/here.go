@@ -358,7 +358,7 @@ func hereBucket(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 		return hereBucketKey(ctx, args[1:], stdin, stdout)
 	}
 	if len(args) == 1 && args[0] == "check" {
-		check, err := daemon.CheckBucketHere(ctx)
+		check, err := daemon.CheckBucketHere(ctx, daemon.StateDir())
 		return respond(stdout, check, err)
 	}
 	if len(args) != 1 || args[0] != "set" {

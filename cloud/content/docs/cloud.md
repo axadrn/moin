@@ -101,7 +101,7 @@ moin restore my-app             # put my-app back to one
 
 `moin backups my-app` shows every copy in one table. WHERE says where it is: `bucket` or `moin cloud`. `moin restore my-app` asks which one. Enter takes the newest. A copy in moin cloud asks for your backup key. In a script, name the copy with `--to <copy>` and pass `-y`.
 
-It works for a server that is gone, too. Set up a new one, deploy my-app there, then `moin restore my-app -s new --from my-server`. Like every restore, it keeps the data from before as an undo: `moin restore my-app --to undo-…`.
+It works for a server that is gone, too. Set up a new one, deploy my-app there, then `moin restore my-app -s new --from my-server --key`. The old server's key is gone with it, so your backup key opens the copy. Like every restore, it keeps the data from before as an undo: `moin restore my-app --to undo-…`.
 
 ### How it works
 

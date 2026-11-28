@@ -136,7 +136,7 @@ func TestProblems(t *testing.T) {
 		t.Errorf("problems = %v", problems)
 	}
 	// Without a bucket a missing backup is no alert.
-	problems = w.problems(Config{Name: "prod"}, nil, map[string][]protocol.DatabaseBackup{"shop": {{Database: "/data/app.db", Error: errNoBucket.Error()}}})
+	problems = w.problems(Config{Name: "prod"}, nil, map[string][]protocol.DatabaseBackup{"shop": {{Database: "/data/app.db", Error: noBucket("prod").Error()}}})
 	if _, ok := problems["backup/shop//data/app.db"]; ok {
 		t.Error("a server without a bucket alerts")
 	}

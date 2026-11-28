@@ -63,7 +63,8 @@ func BackupHere(ctx context.Context, dir, app string, out io.Writer) ([]Copied, 
 	}
 	b := a.backups
 	if !b.on() {
-		return nil, errNoBucket
+		name := b.config().Name
+		return nil, fmt.Errorf("`%s backup` copies into a bucket, and %s has none: set one with `%s bucket set %s`. Without one, the copies on its schedule go to %s cloud, when it watches %s", build.Name, name, build.Name, name, build.Name, name)
 	}
 	databases := b.databases(ctx, app)
 	if len(databases) == 0 {
@@ -247,25 +248,39 @@ func SetBucketHere(ctx context.Context, bucket Bucket) (*Bucket, error) {
 	return BucketHere()
 }
 
-// BucketCheck is the server's bucket without its secret key, checked
-// now. Error is why the server could not write to it, "" when it could.
+// BucketCheck is where the server's copies go, checked now: its bucket
+// without the secret key, and the watchers that take copies, like moin
+// cloud. Error is why the server could not write to the bucket, "" when
+// it could. Checked is when the daily check last restored a copy of
+// every database (lastChecked).
 type BucketCheck struct {
 	*Bucket
-	Error string `json:"error,omitempty"`
+	Error    string     `json:"error,omitempty"`
+	CopiesTo []string   `json:"copies_to"`
+	Checked  *time.Time `json:"checked,omitempty"`
 }
 
-// CheckBucketHere checks the server's bucket now: whether the server
-// can write to it, and whether it is locked, which it writes down.
-// Bucket is nil for none.
-func CheckBucketHere(ctx context.Context) (BucketCheck, error) {
+// CheckBucketHere checks where the server's copies go now: whether the
+// server can write to its bucket, and whether that is locked, which it
+// writes down, and which watchers take copies. Bucket is nil for none.
+func CheckBucketHere(ctx context.Context, dir string) (BucketCheck, error) {
 	config, err := readConfig()
-	if err != nil || config.Bucket == nil {
+	if err != nil {
 		return BucketCheck{}, err
+	}
+	check := BucketCheck{CopiesTo: []string{}}
+	for _, watcher := range takingCopies(ctx, config.Watchers) {
+		check.CopiesTo = append(check.CopiesTo, watcher.URL)
+	}
+	check.Checked = lastChecked(newApps(dir).backups.statuses(ctx))
+	if config.Bucket == nil {
+		return check, nil
 	}
 	locked, err := checkBucket(ctx, named(config))
 	if err != nil {
-		bucket, _ := BucketHere()
-		return BucketCheck{Bucket: bucket, Error: shortS3(err)}, nil
+		check.Bucket, _ = BucketHere()
+		check.Error = shortS3(err)
+		return check, nil
 	}
 	if locked != config.Bucket.Locked {
 		config.Bucket.Locked = locked
@@ -273,8 +288,29 @@ func CheckBucketHere(ctx context.Context) (BucketCheck, error) {
 			return BucketCheck{}, err
 		}
 	}
-	bucket, err := BucketHere()
-	return BucketCheck{Bucket: bucket}, err
+	check.Bucket, err = BucketHere()
+	return check, err
+}
+
+// lastChecked is when the daily check last restored a copy of every
+// database that has copies: the oldest of their newest checks. nil when
+// there is none, or when one has no check yet or its last one failed.
+func lastChecked(statuses map[string][]protocol.DatabaseBackup) *time.Time {
+	var oldest *time.Time
+	for _, databases := range statuses {
+		for _, database := range databases {
+			if database.CopiedAt == nil {
+				continue
+			}
+			if database.CheckedAt == nil || database.CheckError != "" {
+				return nil
+			}
+			if oldest == nil || database.CheckedAt.Before(*oldest) {
+				oldest = database.CheckedAt
+			}
+		}
+	}
+	return oldest
 }
 
 // BackupKeyHere is the public half of your backup key as the server has

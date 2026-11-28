@@ -149,7 +149,7 @@ The first deploy to a server asks first: `Set up moin on my-server and deploy my
 | `moin sql [app] "<query>"` | the rows of a query on the app's database. It only reads. `--limit 200` rows at most, `--db <name>` when the app has several. [Look at your data](/docs/backups#look-at-your-data) |
 | `moin sql [app] --tables` | the tables of the database |
 | `moin sql [app] "<statement>" --write` | change the data. moin shows the statement, asks, takes a copy, then runs it in one transaction. Undo it with `moin restore [app] --to before-sql` |
-| `moin bucket <server>` | the bucket of the server, never its secret, and whether your backup key is confirmed |
+| `moin bucket <server>` | where the copies go, the bucket (never its secret) and moin cloud, the last good daily check, and whether your backup key is confirmed |
 | `moin bucket set <server>` | set the bucket. moin asks for each value, then shows your backup key once |
 | `moin bucket key <server>` | a new backup key of yours. `--public age1…` takes one you have |
 | `moin bucket confirm <server>` | paste your backup key. moin opens a fresh copy with it, on your laptop |

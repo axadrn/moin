@@ -242,14 +242,19 @@ func (b *backups) configure(config Config) {
 func (b *backups) on() bool { return b.config().Bucket != nil }
 
 // errNoBucket is why nothing is copied on a server without a bucket.
-var errNoBucket = errors.New("no bucket yet: set one with `" + build.Name + " bucket set <server>`")
+var errNoBucket = errors.New("no bucket yet")
+
+// noBucket is errNoBucket with the command that sets one for server.
+func noBucket(server string) error {
+	return fmt.Errorf("%w: set one with `%s bucket set %s`", errNoBucket, build.Name, server)
+}
 
 // where is the bucket of a database and its folder in it.
 func (b *backups) where(app string, database protocol.Database) (*Bucket, string, error) {
 	config, err := b.configNow()
 	if config.Bucket == nil {
 		// A config that never read well may have a bucket nobody knows of.
-		return nil, "", cmp.Or(err, errNoBucket)
+		return nil, "", cmp.Or(err, noBucket(config.Name))
 	}
 	if b.other != "" {
 		config.Name = b.other
@@ -361,7 +366,7 @@ func (b *backups) copyTo(ctx context.Context, app string, database protocol.Data
 			return "", errNoTaker
 		}
 		// A config that never read well may have a bucket nobody knows of.
-		return "", cmp.Or(mistake, errNoBucket)
+		return "", cmp.Or(mistake, noBucket(config.Name))
 	}
 	file, size, err := b.copyToFile(ctx, app, database)
 	if err != nil {
@@ -866,7 +871,7 @@ func (b *backups) status(ctx context.Context, app string, database protocol.Data
 	// A server without a bucket may still have its copies at a watcher:
 	// until a copy was due and none took it (CloudTried), it is no need.
 	case !b.on() && s.LastCopy.IsZero() && s.CopyError == "" && (len(b.config().Watchers) == 0 || !s.CloudTried.IsZero()):
-		status.Error = errNoBucket.Error()
+		status.Error = noBucket(b.config().Name).Error()
 	case s.CopyError != "" && time.Since(s.FailingSince) > failGrace:
 		status.Error, status.BucketDown = s.CopyError, s.BucketDown
 	// Copies that stopped coming are a problem too, with an alert.

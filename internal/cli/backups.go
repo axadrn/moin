@@ -318,29 +318,57 @@ func bucket(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 			BackupKey *daemon.BackupKey `json:"backup_key"`
 		}{check, key})
 	}
-	bucket := check.Bucket
-	if bucket == nil {
-		fmt.Fprintln(stdout, server+" has no bucket yet, so nothing is backed up.")
-		hint(stdout, "Set one with", build.Name+" bucket set "+server)
+	printCopiesGo(stdout, server, check)
+	if check.Bucket == nil && len(check.CopiesTo) == 0 {
 		return nil
-	}
-	table(stdout, []string{"BUCKET", "ENDPOINT", "REGION", "PATH", "ACCESS KEY"}, [][]string{{bucket.Bucket, bucket.Endpoint, bucket.Region, bucket.Path, bucket.AccessKey}})
-	if check.Error != "" {
-		fmt.Fprintln(stdout, style.Danger.Render(style.SymbolFailed)+" "+server+" could not write to the bucket just now: "+check.Error)
-	} else {
-		printLock(stdout, bucket.Locked)
 	}
 	switch {
 	case key == nil:
 		fmt.Fprintln(stdout, style.Danger.Render("✗")+" No backup key of yours: when "+server+" is gone, nobody can read its copies.")
 		hint(stdout, "Make one with", build.Name+" bucket key "+server)
 	case !key.Confirmed:
-		fmt.Fprintln(stdout, style.Danger.Render("✗")+" You did not confirm your backup key yet: "+key.Public)
+		fmt.Fprintln(stdout, style.Warning.Render("!")+" You did not confirm your backup key yet: "+key.Public)
 		hint(stdout, "Confirm it with", build.Name+" bucket confirm "+server)
 	default:
 		fmt.Fprintln(stdout, style.Success.Render("✓")+" Every copy is encrypted for your backup key, which you confirmed: "+key.Public)
 	}
 	return nil
+}
+
+// printCopiesGo says where the copies of server go, the bucket and the
+// watchers that take copies, and when the daily check last restored
+// them.
+func printCopiesGo(stdout io.Writer, server string, check daemon.BucketCheck) {
+	takers := []string{}
+	for _, address := range check.CopiesTo {
+		if address == cloudURL() {
+			address = cloudName
+		}
+		takers = append(takers, address)
+	}
+	if check.Bucket == nil && len(takers) == 0 {
+		fmt.Fprintln(stdout, server+" has no bucket yet, and no watcher takes its copies. Nothing is backed up.")
+		hint(stdout, "Set one with", build.Name+" bucket set "+server)
+		hint(stdout, "Or let "+cloudName+" keep them:", build.Name+" watcher connect "+server)
+		return
+	}
+	if bucket := check.Bucket; bucket != nil {
+		table(stdout, []string{"BUCKET", "ENDPOINT", "REGION", "PATH", "ACCESS KEY"}, [][]string{{bucket.Bucket, bucket.Endpoint, bucket.Region, bucket.Path, bucket.AccessKey}})
+		if check.Error != "" {
+			fmt.Fprintln(stdout, style.Danger.Render(style.SymbolFailed)+" "+server+" could not write to the bucket just now: "+check.Error)
+		} else {
+			printLock(stdout, bucket.Locked)
+		}
+	}
+	switch {
+	case check.Bucket == nil:
+		fmt.Fprintln(stdout, "The copies of "+server+" go to "+strings.Join(takers, " and ")+". It has no bucket of its own.")
+	case len(takers) > 0:
+		fmt.Fprintln(stdout, "The copies also go to "+strings.Join(takers, " and ")+".")
+	}
+	if check.Checked != nil {
+		fmt.Fprintln(stdout, style.Success.Render("✓")+" The daily check last restored a copy of every database "+human.Ago(*check.Checked, time.Now())+".")
+	}
 }
 
 // backupKey asks server for the public half of your backup key, nil when

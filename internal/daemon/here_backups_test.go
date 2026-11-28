@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/protocol"
@@ -127,5 +128,41 @@ func TestNameServer(t *testing.T) {
 	}
 	if config, _ := LoadConfig(); config.Name != "prod" {
 		t.Fatalf("name = %q", config.Name)
+	}
+}
+
+// moin bucket learns where the copies go: a server without a bucket whose
+// watcher takes copies has them there, and a watcher you run yourself,
+// which answers 404, takes none.
+func TestCheckBucketWithoutABucket(t *testing.T) {
+	taking := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer taking.Close()
+	own := httptest.NewServer(http.NotFoundHandler())
+	defer own.Close()
+	useConfig(t, "name: prod\nwatchers:\n  - url: "+taking.URL+"\n    token: t\n  - url: "+own.URL+"\n    token: t\n")
+	check, err := CheckBucketHere(t.Context(), t.TempDir())
+	if err != nil || check.Bucket != nil || len(check.CopiesTo) != 1 || check.CopiesTo[0] != taking.URL {
+		t.Fatalf("check = %+v, %v", check, err)
+	}
+}
+
+// The last check of a server is the oldest newest good check of its
+// databases with copies, and none while one failed or has none.
+func TestLastChecked(t *testing.T) {
+	early, late := time.Now().Add(-2*time.Hour), time.Now()
+	good := func(at *time.Time) protocol.DatabaseBackup {
+		return protocol.DatabaseBackup{CopiedAt: &late, CheckedAt: at}
+	}
+	if got := lastChecked(map[string][]protocol.DatabaseBackup{"shop": {good(&late), good(&early)}, "blog": {{}}}); got == nil || !got.Equal(early) {
+		t.Fatalf("both checked: %v", got)
+	}
+	failed := good(&late)
+	failed.CheckError = "did not restore"
+	for _, statuses := range []map[string][]protocol.DatabaseBackup{nil, {"shop": {good(&late), failed}}, {"shop": {good(nil)}}} {
+		if got := lastChecked(statuses); got != nil {
+			t.Errorf("%v: %v", statuses, got)
+		}
 	}
 }

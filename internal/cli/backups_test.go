@@ -15,6 +15,7 @@ import (
 	"filippo.io/age"
 
 	"github.com/axadrn/moin/internal/alert"
+	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -197,5 +198,28 @@ func TestKeyCopyFromAnOlderServer(t *testing.T) {
 	fakeSSH(t, `null`)
 	if copy, err := keyCopy(context.Background(), "prod"); err != nil || copy != nil {
 		t.Fatalf("copy = %+v, err = %v, want none", copy, err)
+	}
+}
+
+// moin bucket says where the copies go: a server whose copies go only to
+// moin cloud is backed up, without a bucket.
+func TestPrintCopiesGo(t *testing.T) {
+	checked := time.Now().Add(-3 * time.Hour)
+	for _, c := range []struct {
+		check     daemon.BucketCheck
+		want, not string
+	}{
+		{daemon.BucketCheck{}, "Nothing is backed up", "go to"},
+		{daemon.BucketCheck{CopiesTo: []string{cloudURL()}, Checked: &checked}, "The copies of prod go to moin cloud. It has no bucket of its own.", "Nothing is backed up"},
+		{daemon.BucketCheck{Bucket: &daemon.Bucket{Bucket: "b"}, CopiesTo: []string{cloudURL()}}, "The copies also go to moin cloud.", "Nothing is backed up"},
+	} {
+		var out bytes.Buffer
+		printCopiesGo(&out, "prod", c.check)
+		if !strings.Contains(out.String(), c.want) || strings.Contains(out.String(), c.not) {
+			t.Errorf("%+v:\n%s", c.check, out.String())
+		}
+		if c.check.Checked != nil && !strings.Contains(out.String(), "3h ago") {
+			t.Errorf("no last check:\n%s", out.String())
+		}
 	}
 }
