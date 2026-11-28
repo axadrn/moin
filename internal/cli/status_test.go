@@ -60,3 +60,32 @@ func TestServersAddSetsUp(t *testing.T) {
 		t.Errorf("servers = %v", list)
 	}
 }
+
+// An app you stopped is a muted note with how to start it; one that does
+// not run without that crashed. A server without a watcher names the
+// command anyone can run.
+func TestPrintNeedsStoppedCrashedWatcher(t *testing.T) {
+	rows := []serverRow{{server: "prod", status: daemon.Status{Apps: []daemon.AppStatus{
+		{Name: "blog", Release: 2, Stopped: true},
+		{Name: "shop", Release: 7},
+	}}}}
+	var out strings.Builder
+	printNeeds(terminal(&out), rows)
+	for _, want := range []string{
+		"blog is stopped. Start it with `moin start blog`",
+		"! shop crashed. Its logs say why.\n  `moin logs shop`",
+		"! prod reports to no watcher. Nobody notices when it is gone.\n  `moin watcher connect prod`\n  Or run your own: https://moin.run/docs/watcher",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("printNeeds wrote\n%s\nwant %q", out.String(), want)
+		}
+	}
+	if strings.Contains(out.String(), "! blog") {
+		t.Errorf("a stopped app needs you:\n%s", out.String())
+	}
+	var table strings.Builder
+	printApps(&table, rows)
+	if !strings.Contains(table.String(), "stopped") || !strings.Contains(table.String(), "crashed") {
+		t.Errorf("apps:\n%s", table.String())
+	}
+}

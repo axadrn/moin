@@ -37,9 +37,11 @@ type Need struct {
 // AppStatus is one app: its live release, whether its containers run, and
 // its addresses.
 type AppStatus struct {
-	Name      string   `json:"name"`
-	Release   int      `json:"release"`
-	Running   bool     `json:"running"`
+	Name    string `json:"name"`
+	Release int    `json:"release"`
+	Running bool   `json:"running"`
+	// Stopped: it does not run because you stopped it, with `moin stop`.
+	Stopped   bool     `json:"stopped,omitempty"`
 	Addresses []string `json:"addresses"`
 	// Password: the app asks every visitor for its password.
 	Password bool `json:"password,omitempty"`
@@ -78,6 +80,7 @@ func StatusHere(ctx context.Context, dir string) Status {
 			Password:  a.hasPassword(app),
 			Catalog:   a.record(app, release).Catalog,
 		}
+		entry.Stopped = !entry.Running && a.stoppedOnPurpose(app)
 		if entry.Catalog != "" {
 			env, _ := a.env(app)
 			entry.Version = env[catalog.VersionVar]

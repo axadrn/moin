@@ -355,10 +355,14 @@ func execCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	})
 }
 
-// appState is how an app runs, in words and with its color on a terminal.
-func appState(w io.Writer, running bool) string {
-	if running {
+// appState is how an app runs, in words and with its color on a terminal:
+// running, stopped by you, or crashed.
+func appState(w io.Writer, app daemon.AppStatus) string {
+	switch {
+	case app.Running:
 		return badge(w, style.Badge(style.StatusLive, "running"), "running")
+	case app.Stopped:
+		return badge(w, style.Badge(style.StatusIdle, "stopped"), "stopped")
 	}
-	return badge(w, style.Badge(style.StatusIdle, "stopped"), "stopped")
+	return badge(w, style.Badge(style.StatusFailed, "crashed"), "crashed")
 }

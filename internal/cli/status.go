@@ -320,8 +320,11 @@ func printNeeds(stdout io.Writer, rows []serverRow) {
 			continue
 		}
 		for _, app := range row.status.Apps {
-			if !app.Running {
-				lines = append(lines, needLine(stdout, app.Name+" does not run. Its logs say why.", build.Name+" logs "+app.Name))
+			switch {
+			case app.Stopped:
+				lines = append(lines, style.Muted.Render(app.Name+" is stopped. Start it with ")+command(stdout, build.Name+" start "+app.Name))
+			case !app.Running:
+				lines = append(lines, needLine(stdout, app.Name+" crashed. Its logs say why.", build.Name+" logs "+app.Name))
 			}
 		}
 		for _, need := range row.status.Needs {
@@ -335,7 +338,7 @@ func printNeeds(stdout io.Writer, rows []serverRow) {
 			lines = append(lines, needLine(stdout, row.server+": port 22 is open to the internet.", build.Name+" secure "+row.server))
 		}
 		if len(row.status.Watchers) == 0 {
-			lines = append(lines, needLine(stdout, row.server+" reports to no watcher. Nobody notices when it is gone.", build.Name+" watcher connect "+row.server+" <url> <token>"))
+			lines = append(lines, needLine(stdout, row.server+" reports to no watcher. Nobody notices when it is gone.", build.Name+" watcher connect "+row.server)+"\n  "+style.Muted.Render("Or run your own: https://moin.run/docs/watcher"))
 		}
 		if row.status.KnocksToday > 0 {
 			lines = append(lines, style.Muted.Render(row.server+": "+human.Knocks(row.status.KnocksToday)))
@@ -404,7 +407,7 @@ func printApps(stdout io.Writer, rows []serverRow) {
 			if app.Catalog != "" {
 				deploy += "  " + style.Muted.Render(app.Catalog+" "+app.Version)
 			}
-			lines = append(lines, []string{style.Bold.Render(row.server), app.Name, deploy, appState(stdout, app.Running), domain})
+			lines = append(lines, []string{style.Bold.Render(row.server), app.Name, deploy, appState(stdout, app), domain})
 		}
 	}
 	table(stdout, []string{"SERVER", "APP", "DEPLOY", "STATE", "DOMAIN"}, lines)

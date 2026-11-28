@@ -84,13 +84,15 @@ my-server   my-app   v4       ● running   https://my-app.203-0-113-7.sslip.io
 ! my-server: port 22 is open to the internet.
   moin secure my-server
 ! my-server reports to no watcher. Nobody notices when it is gone.
-  moin watcher connect my-server <url> <token>
+  moin watcher connect my-server
+  Or run your own: https://moin.run/docs/watcher
 ```
 
-- An app that does not run, an app with no backup yet, a daily check that did not prove today's copy, a backup key you have not made or confirmed.
+- STATE is `running`, `stopped` when you stopped it with `moin stop`, or `crashed` when it does not run and you did not stop it.
+- An app that crashed, an app with no backup yet, a daily check that did not prove today's copy, a backup key you have not made or confirmed.
 - Port 22 open to the internet, Tailscale that does not run, a Tailscale key that expires within two weeks.
 - A server that no watcher watches, or one that does not answer.
-- Muted: the knocks of the day. [Knocks](/docs/security#knocks)
+- Muted: an app you stopped, with `moin start <app>`, and the knocks of the day. [Knocks](/docs/security#knocks)
 
 In the terminal UI the same lines show on the Servers tab.
 
