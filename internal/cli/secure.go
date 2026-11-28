@@ -40,6 +40,11 @@ func offerClose(ctx context.Context, server string, stdin io.Reader, stdout io.W
 		return nil
 	}
 	fmt.Fprintln(stdout)
+	if err := laptopTailnet(ctx); err != nil {
+		fmt.Fprintln(stdout, style.Warning.Render("!")+" Port 22 of "+server+" is open to the internet. To close it, "+commands(stdout, err.Error())+".")
+		hint(stdout, "Then:", build.Name+" secure "+server)
+		return nil
+	}
 	if !isTerminal(stdin) {
 		hint(stdout, "Port 22 of "+server+" is open to the internet. Close it, SSH only over Tailscale:", build.Name+" secure "+server)
 		return nil
@@ -111,6 +116,9 @@ func askTunnelToken(stdin io.Reader, stdout io.Writer) (string, error) {
 // over Tailscale stops the guard, so a change that locks you out undoes
 // itself within two minutes.
 func lockDown(ctx context.Context, server string, change daemon.Secure, stdin io.Reader, stdout io.Writer) error {
+	if err := laptopTailnet(ctx); err != nil {
+		return fmt.Errorf("%w. Then `%s secure %s`. Nothing changed on %s", err, build.Name, server, server)
+	}
 	public, err := sshHostname(ctx, server)
 	if err != nil {
 		return err
@@ -353,6 +361,18 @@ type thisComputer struct {
 		UserID int64
 	}
 	User map[string]struct{ LoginName string }
+}
+
+// laptopTailnet checks that this computer is in a tailnet, before the
+// server joins one: without it nothing could reach the server once port
+// 22 closes.
+func laptopTailnet(ctx context.Context) error {
+	var self thisComputer
+	out, err := exec.CommandContext(ctx, "tailscale", "status", "--self", "--peers=false", "--json").Output()
+	if err != nil || json.Unmarshal(out, &self) != nil || self.BackendState != "Running" {
+		return errors.New("this computer needs Tailscale first, logged in, with its `tailscale` command: https://tailscale.com/download")
+	}
+	return nil
 }
 
 // tailnetBlocked says why this computer does not reach the server over

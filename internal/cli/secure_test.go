@@ -3,6 +3,8 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -135,5 +137,24 @@ func TestPointAt(t *testing.T) {
 	}
 	if servers, _ := loadServers(); !slices.Contains(servers, "prod") || !strings.Contains(out.String(), "HostName prod.example.ts.net") {
 		t.Errorf("an alias: %q, %q", servers, out.String())
+	}
+}
+
+// Before a server joins a tailnet, this computer must be in one: without
+// Tailscale, or logged out, moin stops with where to get it.
+func TestLaptopTailnet(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	if err := laptopTailnet(t.Context()); err == nil || !strings.Contains(err.Error(), "tailscale.com/download") {
+		t.Errorf("no tailscale: %v", err)
+	}
+	for state, ok := range map[string]bool{"Running": true, "NeedsLogin": false} {
+		fake := "#!/bin/sh\necho '{\"BackendState\": \"" + state + "\"}'\n"
+		if err := os.WriteFile(filepath.Join(dir, "tailscale"), []byte(fake), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := laptopTailnet(t.Context()); (err == nil) != ok {
+			t.Errorf("%s: %v", state, err)
+		}
 	}
 }

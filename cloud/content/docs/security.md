@@ -61,7 +61,7 @@ A server you named by its address, like `root@203.0.113.7`, has no line to chang
 
 From then on, `moin deploy` goes over Tailscale. To the rest of the internet, port 22 is gone.
 
-- It needs a Tailscale account. The free plan works.
+- It needs a Tailscale account, and Tailscale on your laptop, logged in, with its `tailscale` command. moin checks that first. Without it, the server stays as it is.
 - Over Tailscale, sshd or Tailscale SSH may answer. What counts is that a new SSH session over Tailscale works.
 - moin closes port 22. sshd on another port stays open to the internet, until `moin secure` closes every port.
 - Tailscale keeps `41641/udp` open, for direct connections. If it is closed, Tailscale still works, through its relays.
