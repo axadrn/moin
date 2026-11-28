@@ -74,19 +74,22 @@ func secure(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err != nil {
 		return err
 	}
-	switch *tunnel {
-	case "":
-	case "off":
-		return lockDown(ctx, server, daemon.Secure{TunnelOff: true}, stdin, stdout)
-	default:
+	if *tunnel != "" && *tunnel != "off" {
 		return fmt.Errorf("--tunnel takes only off: %s", flags.usage)
 	}
-	// A server without apps serves no web, so there is no tunnel to ask
-	// for: 80 and 443 stay closed until its first deploy.
 	status, err := serverStatus(ctx, server)
 	if err != nil {
 		return err
 	}
+	if *tunnel == "off" {
+		if !status.Tunnel {
+			done(stdout, "%s has no tunnel: the web is on ports 80 and 443 already", server)
+			return nil
+		}
+		return lockDown(ctx, server, daemon.Secure{TunnelOff: true}, stdin, stdout)
+	}
+	// A server without apps serves no web, so there is no tunnel to ask
+	// for: 80 and 443 stay closed until its first deploy.
 	token := ""
 	if len(status.Apps) == 0 {
 		fmt.Fprintln(stdout, style.Muted.Render(server+" has no apps yet, so ports 80 and 443 stay closed. Its first deploy opens them."))
