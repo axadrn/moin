@@ -139,8 +139,16 @@ func TestAppRoomMounts(t *testing.T) {
 	if reason := box.check(bind(media)); reason != "" {
 		t.Fatalf("refused a folder of mounts: %s", reason)
 	}
-	if reason := box.check(bind(filepath.Dir(media))); !strings.Contains(reason, "mounts: <folder>") {
+	reason := box.check(bind(filepath.Dir(media)))
+	if !strings.Contains(reason, notAppFolder) {
 		t.Fatalf("reason = %q", reason)
+	}
+	// One way to allow it, said once.
+	if err := refusedCompose(reason).Error(); !strings.Contains(err, "mounts: <folder>") || strings.Count(err, "Allow") != 1 {
+		t.Errorf("refusedCompose = %q", err)
+	}
+	if err := refusedCompose("privileged: true").Error(); !strings.Contains(err, "server_access: true") || strings.Contains(err, "mounts:") {
+		t.Errorf("refusedCompose = %q", err)
 	}
 }
 
