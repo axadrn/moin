@@ -298,7 +298,7 @@ No server runs the app yet, so name the one it goes to with `-s`. On a terminal 
 
 They live in `/var/lib/moin/apps/<app>/app.env` on the server, readable only by root. They never pass through anything but your SSH connection.
 
-In `compose.yml`, `${NAME}` takes the value from there.
+In `compose.yml`, `${NAME}` takes the value from there. Every service gets them, so it needs no `env_file` for them. A `compose.yml` with `env_file: .env`, where `.env` is kept out of git, fails the deploy before anything starts: moin says to send the values with `moin env push my-app .env` and to make the line optional, `env_file: [{path: .env, required: false}]`.
 
 ## Domains
 

@@ -96,7 +96,7 @@ func (a *apps) readComposeConfig(ctx context.Context, app, src string) (config, 
 	if err != nil {
 		return nil, nil, err
 	}
-	err = checkSourceFiles(src, config)
+	err = checkSourceFiles(app, src, config)
 	if err != nil {
 		return nil, nil, err
 	}
