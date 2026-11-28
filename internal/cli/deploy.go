@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/style"
@@ -34,6 +35,10 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	}
 	if *domain != "" && *catalogApp == "" {
 		return fmt.Errorf("--domain goes with --catalog. Give your own app a domain with `%s domains add`", build.Name)
+	}
+	// This CLI holds the catalog of its version, like the server.
+	if _, ok := catalog.Compose(*catalogApp); *catalogApp != "" && !ok {
+		return fmt.Errorf("the catalog has no %s: see them with `%s catalog`", *catalogApp, build.Name)
 	}
 	app, err := deployedApp(*appName, *catalogApp)
 	if err != nil {

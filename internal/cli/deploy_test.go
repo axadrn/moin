@@ -86,3 +86,11 @@ func TestDeployDomainNeedsCatalog(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// A catalog app this CLI does not know stops before anything is sent.
+func TestDeployUnknownCatalogApp(t *testing.T) {
+	err := deploy(t.Context(), []string{"prod", "--catalog", "umamy"}, strings.NewReader(""), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "the catalog has no umamy") {
+		t.Errorf("err = %v", err)
+	}
+}
