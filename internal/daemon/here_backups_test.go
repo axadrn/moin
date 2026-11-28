@@ -132,8 +132,8 @@ func TestNameServer(t *testing.T) {
 }
 
 // moin bucket learns where the copies go: a server without a bucket whose
-// watcher takes copies has them there, and a watcher you run yourself,
-// which answers 404, takes none.
+// watcher takes copies has them there. A watcher you run yourself,
+// which answers 404, and one that is away take none.
 func TestCheckBucketWithoutABucket(t *testing.T) {
 	taking := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -141,7 +141,9 @@ func TestCheckBucketWithoutABucket(t *testing.T) {
 	defer taking.Close()
 	own := httptest.NewServer(http.NotFoundHandler())
 	defer own.Close()
-	useConfig(t, "name: prod\nwatchers:\n  - url: "+taking.URL+"\n    token: t\n  - url: "+own.URL+"\n    token: t\n")
+	away := httptest.NewServer(http.NotFoundHandler())
+	away.Close()
+	useConfig(t, "name: prod\nwatchers:\n  - url: "+taking.URL+"\n    token: t\n  - url: "+own.URL+"\n    token: t\n  - url: "+away.URL+"\n    token: t\n")
 	check, err := CheckBucketHere(t.Context(), t.TempDir())
 	if err != nil || check.Bucket != nil || len(check.CopiesTo) != 1 || check.CopiesTo[0] != taking.URL {
 		t.Fatalf("check = %+v, %v", check, err)

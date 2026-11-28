@@ -265,8 +265,10 @@ func CheckBucketHere(ctx context.Context, dir string) (BucketCheck, error) {
 		return BucketCheck{}, err
 	}
 	check := BucketCheck{CopiesTo: []string{}}
-	for _, watcher := range takingCopies(ctx, config.Watchers) {
-		check.CopiesTo = append(check.CopiesTo, watcher.URL)
+	for _, watcher := range config.Watchers {
+		if takesCopies(ctx, watcher) {
+			check.CopiesTo = append(check.CopiesTo, watcher.URL)
+		}
 	}
 	check.Checked = lastChecked(newApps(dir).backups.statuses(ctx))
 	if config.Bucket == nil {

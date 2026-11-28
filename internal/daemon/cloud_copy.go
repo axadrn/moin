@@ -60,6 +60,15 @@ type copyUpload struct {
 // yourself, or moin cloud for a workspace that does not pay.
 var errTakesNoCopies = errors.New("takes no copies")
 
+// takesCopies says whether watcher said it takes copies, to the question
+// takingCopies asks: it answered, and not that it takes none, 404 or
+// 402, nor that the token is wrong. A watcher that did not answer does
+// not count here: this is what moin bucket says, not whether to copy.
+func takesCopies(ctx context.Context, watcher Watcher) bool {
+	_, status, err := callWatcher(ctx, watcher, "/api/copies", copyStart{})
+	return err == nil && status < 500 && status != http.StatusNotFound && status != http.StatusPaymentRequired && status != http.StatusUnauthorized
+}
+
 // takingCopies are the watchers that take copies, asked before a copy is
 // made, so no database is copied for nobody. The question is a copy with
 // nothing in it. A watcher that takes none says so before it looks at it:
