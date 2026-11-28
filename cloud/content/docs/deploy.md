@@ -432,3 +432,5 @@ What changed on the way out:
 - **The build fails.** moin shows the build output. The live release keeps running. `moin deploys my-app v7` shows it again later.
 - **The new release does not come up.** moin starts the release before it again, and shows the app's last logs. `moin logs my-app` shows more.
 - **A bad deploy is live.** `moin rollback my-app`.
+- **Port 80 of this server is taken.** Another web server, like nginx, Apache or Caddy, came with the server. moin says so before it starts its proxy. Stop it, like `systemctl disable --now nginx`, then deploy again.
+- **`✗ Start: …`.** The line after `Start:` is Docker's own reason, like a port that another app publishes already.

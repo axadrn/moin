@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"net"
 	"slices"
 	"strings"
 	"testing"
@@ -40,5 +41,32 @@ func TestRoutersLeaveTLSToTheEntrypoint(t *testing.T) {
 		if strings.Contains(key, ".tls") {
 			t.Errorf("router label %s: it hides the entrypoint's certresolver", key)
 		}
+	}
+}
+
+// A port another program listens on stops the proxy with what to do,
+// before Docker fails on it.
+func TestPortFree(t *testing.T) {
+	taken, err := net.Listen("tcp", ":0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, port, _ := net.SplitHostPort(taken.Addr().String())
+	if err := portFree(port); err == nil || !strings.Contains(err.Error(), "taken by another program") {
+		t.Errorf("taken: %v", err)
+	}
+	taken.Close()
+	if err := portFree(port); err != nil {
+		t.Errorf("free: %v", err)
+	}
+}
+
+// A command that fails gives its last line as the reason, like Docker's
+// error after the lines of a pull.
+func TestRunGivesTheLastLine(t *testing.T) {
+	a := newApps(t.TempDir())
+	_, err := a.output(t.Context(), "sh", "-c", "echo pulling >&2; echo 'port is already allocated' >&2; exit 1")
+	if err == nil || err.Error() != "port is already allocated" {
+		t.Errorf("output: %v", err)
 	}
 }
