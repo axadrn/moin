@@ -42,3 +42,13 @@ func TestPrintDeployLog(t *testing.T) {
 		t.Errorf("old one:\n%s", text)
 	}
 }
+
+// moin rollback takes -y, like every command that changes something: the
+// release before, without a question.
+func TestRollbackTakesYes(t *testing.T) {
+	failingSSH(t, 255)
+	err := rollback(t.Context(), []string{"shop", "-y", "-s", "prod"}, strings.NewReader(""), &strings.Builder{})
+	if err == nil || strings.Contains(err.Error(), "unknown flag") || !strings.Contains(err.Error(), "cannot reach prod") {
+		t.Errorf("err = %v", err)
+	}
+}

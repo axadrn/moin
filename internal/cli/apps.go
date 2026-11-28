@@ -62,9 +62,9 @@ func removeApp(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 
 // rollback is `moin rollback [app]`: an older release runs again, with
 // the env and domains as they are now. On a terminal you pick it; --to v3
-// names it; without either it is the release before.
+// names it; without either, or with -y, it is the release before.
 func rollback(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("rollback", "rollback [app] [--to v3] [-s server] [--json]").withServer().withJSON()
+	flags := newFlags("rollback", "rollback [app] [--to v3] [-s server] [-y] [--json]").withServer().withYes().withJSON()
 	to := flags.String("to", "", "the deploy to go back to, like v3; default the one before the live one")
 	if err := flags.parse(args); err != nil {
 		return err
@@ -80,7 +80,7 @@ func rollback(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 		log = terminal(os.Stderr)
 	}
 	return onApp(ctx, flags, app, func(server string) error {
-		number, err := rollbackTarget(ctx, server, app, *to, stdin, log)
+		number, err := rollbackTarget(ctx, server, app, *to, flags.yes(), stdin, log)
 		if err != nil {
 			return err
 		}
@@ -98,11 +98,12 @@ func rollback(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 
 // rollbackTarget is the release to go back to: --to, else the one you
 // pick on a terminal, else 0, the one before, which the server finds.
-func rollbackTarget(ctx context.Context, server, app, to string, stdin io.Reader, stdout io.Writer) (int, error) {
+// yes takes the one before without asking.
+func rollbackTarget(ctx context.Context, server, app, to string, yes bool, stdin io.Reader, stdout io.Writer) (int, error) {
 	if to != "" {
 		return releaseNumber(to)
 	}
-	if !isTerminal(stdin) {
+	if yes || !isTerminal(stdin) {
 		return 0, nil
 	}
 	releases, err := appReleases(ctx, server, app, os.Stderr)
