@@ -65,11 +65,12 @@ func TestOnRemote(t *testing.T) {
 	}
 	git("init", "-q", "-b", "main")
 	git("commit", "-q", "--allow-empty", "--no-verify", "-m", "one")
-	check("a remote", false)
+	check("", false)
 
+	// A remote the branch does not follow is no upstream.
 	git("init", "-q", "--bare", bare)
 	git("remote", "add", "origin", bare)
-	check("origin", false)
+	check("", false)
 
 	git("push", "-q", "--no-verify", "-u", "origin", "main")
 	check("origin", true)

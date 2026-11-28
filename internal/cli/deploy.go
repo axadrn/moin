@@ -50,18 +50,19 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err != nil {
 		return err
 	}
-	// A deploy of this folder sends the commit from here, pushed or not.
-	var pushed *bool
-	if *image == "" && *catalogApp == "" {
-		remote, ok := onRemote(ctx)
-		pushed = &ok
-		if !ok && !flags.json() {
-			fmt.Fprintln(log, style.Warning.Render("!")+" "+from+" is not on "+remote+" yet. Deploying it anyway.")
-		}
-	}
 	server, err := deployServer(ctx, flags, app, stdin)
 	if err != nil {
 		return err
+	}
+	// A deploy of this folder sends the commit from here, pushed or not.
+	// A branch that follows none is not pushed on purpose: no warning.
+	var pushed *bool
+	if *image == "" && *catalogApp == "" {
+		upstream, ok := onRemote(ctx)
+		pushed = &ok
+		if upstream != "" && !ok && !flags.json() {
+			fmt.Fprintln(log, style.Warning.Render("!")+" "+from+" is not on "+upstream+" yet. Deploying it anyway.")
+		}
 	}
 	fmt.Fprintf(log, "%s · %s → %s\n", style.Bold.Render(app), from, server)
 	if err := setUp(ctx, server, app, flags.yes(), stdin, log); err != nil {
@@ -159,18 +160,14 @@ func deploySource(ctx context.Context, image, catalogApp string, stdout io.Write
 }
 
 // onRemote says whether the upstream of this branch has HEAD, and names
-// its remote, like origin. Without an upstream, HEAD is on none: the
-// remote named is the first one.
+// its remote, like origin. Without an upstream, HEAD is on none, and the
+// remote is "".
 func onRemote(ctx context.Context) (remote string, ok bool) {
 	branch, _ := gitOutput(ctx, "branch", "--show-current")
 	if remote, _ := gitOutput(ctx, "config", "branch."+branch+".remote"); remote != "" {
 		return remote, exec.CommandContext(ctx, "git", "merge-base", "--is-ancestor", "HEAD", "@{upstream}").Run() == nil
 	}
-	remotes, _ := gitOutput(ctx, "remote")
-	if remote, _, _ = strings.Cut(remotes, "\n"); remote == "" {
-		remote = "a remote"
-	}
-	return remote, false
+	return "", false
 }
 
 // runDeploy runs the deploy on the server and shows its log as it comes.
