@@ -441,3 +441,82 @@ func TestNoAppsSaysHowToDeploy(t *testing.T) {
 		t.Errorf("an empty server does not say how to deploy:\n%s", view)
 	}
 }
+
+func TestCloudCopiesShowWithoutBucket(t *testing.T) {
+	now := time.Now().Add(-3 * time.Hour)
+	f := &fake{}
+	cli := f.cli()
+	cli.Servers = []string{"prod"}
+	cli.Backups = func(ctx context.Context, server, app string, said io.Writer) ([]protocol.DatabaseBackup, error) {
+		return []protocol.DatabaseBackup{
+			{
+				Database:  "/data/crm.db",
+				Kind:      "sqlite",
+				CopiedAt:  &now,
+				CheckedAt: &now,
+				Copies:    []protocol.Copy{{ID: "20261129T050000Z-1", At: now, Size: 1024, Where: "moin cloud"}},
+			},
+			{
+				Database:  "/data/offline.db",
+				Kind:      "sqlite",
+				CopiedAt:  &now,
+				CheckedAt: &now,
+			},
+		}, nil
+	}
+	m := newModel(t.Context(), cli)
+	m.width, m.height = 120, 30
+	_, facts := m.Update(statusMsg{server: "prod", status: daemon.Status{
+		Apps: []daemon.AppStatus{{Name: "crm", Release: 2, Running: true}},
+	}})
+	run(m, facts)
+
+	view := m.View().Content
+	if strings.Contains(view, "no copy yet") {
+		t.Errorf("cloud-backed app shows no copy yet:\n%s", view)
+	}
+	press(m, "3")
+	backupsView := m.View().Content
+	if strings.Contains(backupsView, "no copy yet") || !strings.Contains(backupsView, "moin cloud") {
+		t.Errorf("backups tab misses cloud copy or says no copy yet:\n%s", backupsView)
+	}
+	// Picking a moin cloud copy points to the CLI restore (needs backup key).
+	press(m, "enter")
+	press(m, "enter")
+	if m.question != nil || !strings.Contains(m.message, "moin restore crm -s prod --to 20261129T050000Z-1") {
+		t.Errorf("cloud copy pick = question:%v message:%q", m.question, m.message)
+	}
+}
+
+func TestLongNeedWrapsWithoutTruncation(t *testing.T) {
+	m := newModel(t.Context(), CLI{Servers: []string{"prod"}})
+	m.width, m.height = 96, 28
+	m.Update(statusMsg{server: "prod", status: daemon.Status{
+		Needs: []daemon.Need{{
+			Text:    "prod: your backup key is not confirmed. Without it nobody can read the copies when the server is gone.",
+			Command: "moin bucket confirm prod",
+		}},
+		Apps: []daemon.AppStatus{{Name: "crm", Release: 1, Running: true}},
+	}})
+	view := m.View().Content
+	for _, want := range []string{"Needs you", "server is gone.", "moin bucket confirm prod"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("wrapped need missing %q:\n%s", want, view)
+		}
+	}
+}
+
+func TestStoppedAppIsNotCrashedAndNotInNeeds(t *testing.T) {
+	m := newModel(t.Context(), CLI{Servers: []string{"prod"}})
+	m.width, m.height = 120, 24
+	m.Update(statusMsg{server: "prod", status: daemon.Status{
+		Apps: []daemon.AppStatus{
+			{Name: "shop", Release: 2, Running: true},
+			{Name: "paused", Release: 1, Stopped: true},
+		},
+	}})
+	view := m.View().Content
+	if !strings.Contains(view, "all good") || !strings.Contains(view, "stopped") || strings.Contains(view, "crashed") {
+		t.Errorf("stopped app treated as problem:\n%s", view)
+	}
+}

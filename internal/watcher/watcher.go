@@ -264,6 +264,13 @@ func checkReport(r *report.Report) error {
 	for i, problem := range r.Problems {
 		r.Problems[i] = clip(problem, maxError)
 	}
+	if len(r.Needs) > maxProblems {
+		return fmt.Errorf("more than %d needs", maxProblems)
+	}
+	for i := range r.Needs {
+		r.Needs[i].Text = clip(r.Needs[i].Text, maxError)
+		r.Needs[i].Command = clip(r.Needs[i].Command, maxError)
+	}
 	for _, d := range r.Alerts {
 		if len(d.Kind)+len(d.URL)+len(d.Token)+len(d.ChatID)+len(d.To)+len(d.SMTP)+len(d.User)+len(d.Password)+len(d.From)+len(d.Secret) > maxAlertField {
 			return errors.New("an alert is too long")

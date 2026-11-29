@@ -6,6 +6,7 @@ import (
 
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/tui"
+	"github.com/axadrn/moin/protocol"
 )
 
 // openTUI is `moin` alone on a terminal: the terminal UI, on the same
@@ -25,7 +26,7 @@ func openTUI(ctx context.Context, stdout io.Writer) error {
 		Logs: func(ctx context.Context, server, app string, out io.Writer) error {
 			return appLogs(ctx, server, app, 200, true, out, out)
 		},
-		Backups:  appBackups,
+		Backups:  tuiBackups,
 		Releases: appReleases,
 		Restart:  restartApp,
 		Rollback: rollBack,
@@ -39,4 +40,36 @@ func openTUI(ctx context.Context, stdout io.Writer) error {
 		},
 		Explain: explain,
 	})
+}
+
+// tuiBackups lists every database of app on server with its copies in the
+// bucket and in moin cloud, newest first, leaving out cache notes.
+func tuiBackups(ctx context.Context, server, app string, said io.Writer) ([]protocol.DatabaseBackup, error) {
+	list, err := listBackups(ctx, server, app, "", said)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]protocol.DatabaseBackup, 0, len(list))
+	for _, entry := range list {
+		if entry.Note != "" {
+			continue
+		}
+		db := entry.DatabaseBackup
+		db.Copies = make([]protocol.Copy, 0, len(entry.Copies))
+		for _, copy := range entry.Copies {
+			db.Copies = append(db.Copies, protocol.Copy{
+				ID:    copy.ID,
+				At:    copy.At,
+				Size:  copy.Size,
+				Plain: copy.Plain,
+				Where: copy.Where,
+			})
+		}
+		if len(db.Copies) > 0 && (db.CopiedAt == nil || db.Copies[0].At.After(*db.CopiedAt)) {
+			newest := db.Copies[0].At
+			db.CopiedAt = &newest
+		}
+		out = append(out, db)
+	}
+	return out, nil
 }

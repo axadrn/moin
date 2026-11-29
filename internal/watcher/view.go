@@ -3,6 +3,7 @@ package watcher
 import (
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/axadrn/moin/internal/build"
@@ -99,6 +100,16 @@ func (w *Watcher) serverView(name string, now time.Time) ServerView {
 		for _, problem := range srv.Report.Problems {
 			server.Problems = append(server.Problems, name+": "+problem+".")
 		}
+		for _, need := range srv.Report.Needs {
+			line := need.Text
+			if need.Command != "" {
+				if !strings.HasSuffix(line, ".") {
+					line += "."
+				}
+				line += " On your laptop: " + need.Command
+			}
+			server.Problems = append(server.Problems, line)
+		}
 	}
 	server.OK = server.Problem == "" && len(server.Problems) == 0
 	for _, app := range srv.Report.Apps {
@@ -118,8 +129,8 @@ func (w *Watcher) appView(server string, app report.App, now time.Time) AppView 
 	case app.Stopped:
 		a.State, a.Stopped = "v"+strconv.Itoa(app.Release)+" stopped on purpose", true
 	default:
-		a.State = "v" + strconv.Itoa(app.Release) + " stopped"
-		a.Problem = app.Name + " on " + server + " is stopped."
+		a.State = "v" + strconv.Itoa(app.Release) + " crashed"
+		a.Problem = app.Name + " on " + server + " crashed."
 	}
 	a.OK = a.Problem == ""
 	for _, name := range app.Domains {

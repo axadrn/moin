@@ -192,7 +192,7 @@ func (w *watch) report(ctx context.Context, config Config, containers map[string
 		w.missed = 0
 		return
 	}
-	r := w.newReport(config, containers, statuses, problems)
+	r := w.newReport(ctx, config, containers, statuses, problems)
 	reached := false
 	for _, watcher := range config.Watchers {
 		err := report.Send(ctx, watcher.URL, watcher.Token, r)
@@ -210,12 +210,13 @@ func (w *watch) report(ctx context.Context, config Config, containers map[string
 }
 
 // newReport is how the server stands, for its watchers.
-func (w *watch) newReport(config Config, containers map[string]appContainers, statuses map[string][]protocol.DatabaseBackup, problems map[string]alert.Message) report.Report {
+func (w *watch) newReport(ctx context.Context, config Config, containers map[string]appContainers, statuses map[string][]protocol.DatabaseBackup, problems map[string]alert.Message) report.Report {
 	r := report.Report{Server: config.Name, Version: build.Version, EverySeconds: int(watchEvery.Seconds()), Apps: []report.App{}}
 	r.Knocks = knocksReport(filepath.Dir(w.apps.dir))
 	// The watchers alert where the server does, when it no longer can.
 	r.Alerts = config.Alerts
 	r.Problems = reportProblems(problems)
+	r.Needs = w.reportNeeds(ctx, config, statuses)
 	for _, app := range w.apps.names() {
 		if w.apps.current(app) == 0 {
 			continue
@@ -225,11 +226,43 @@ func (w *watch) newReport(config Config, containers map[string]appContainers, st
 	return r
 }
 
+// reportNeeds are the server-level needs that the CLI and TUI also show
+// under "Needs you", beyond alerts and per-database errors: an unconfirmed
+// or missing backup key, public SSH, and ports published past the proxy.
+func (w *watch) reportNeeds(ctx context.Context, config Config, statuses map[string][]protocol.DatabaseBackup) []report.Need {
+	if config.Name == "" {
+		return nil
+	}
+	var needs []report.Need
+	for _, need := range backupKeyNeeds(config, statuses) {
+		needs = append(needs, report.Need{Text: need.Text, Command: need.Command})
+	}
+	if PublicSSHHere(ctx, filepath.Dir(w.apps.dir)) {
+		needs = append(needs, report.Need{
+			Text:    config.Name + ": port 22 is open to the internet.",
+			Command: build.Name + " secure " + config.Name,
+		})
+	}
+	published := w.apps.published(ctx)
+	for _, app := range w.apps.names() {
+		if w.apps.current(app) == 0 {
+			continue
+		}
+		for _, port := range published[app] {
+			needs = append(needs, report.Need{
+				Text:    app + ": " + port.Text(),
+				Command: build.Name + " secure " + config.Name,
+			})
+		}
+	}
+	return needs
+}
+
 // send sends one report to watcher now, the one the daemon would send.
 func (w *watch) send(ctx context.Context, config Config, watcher Watcher) error {
 	containers := w.apps.containers(ctx)
 	statuses := w.apps.backups.statuses(ctx)
-	r := w.newReport(config, containers, statuses, w.problems(config, containers, statuses))
+	r := w.newReport(ctx, config, containers, statuses, w.problems(config, containers, statuses))
 	return report.Send(ctx, watcher.URL, watcher.Token, r)
 }
 
