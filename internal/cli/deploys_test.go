@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"io"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -40,5 +42,32 @@ func TestPrintDeployLog(t *testing.T) {
 	printDeployLog(&out, daemon.DeployLog{DeployRecord: daemon.DeployRecord{Number: 1}})
 	if text := out.String(); !strings.Contains(text, "no record") || !strings.Contains(text, "No log") {
 		t.Errorf("old one:\n%s", text)
+	}
+}
+
+// moin rollback takes -y, like every command that changes something: the
+// release before, without a question.
+func TestRollbackTakesYes(t *testing.T) {
+	failingSSH(t, 255)
+	err := rollback(t.Context(), []string{"shop", "-y", "-s", "prod"}, strings.NewReader(""), &strings.Builder{})
+	if err == nil || strings.Contains(err.Error(), "unknown flag") || !strings.Contains(err.Error(), "cannot reach prod") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+// moin logs of an app that wrote nothing says so, on stderr, so a pipe
+// stays empty.
+func TestLogsWithoutLines(t *testing.T) {
+	fakeSSH(t, "")
+	reader, writer, _ := os.Pipe()
+	stderr := os.Stderr
+	os.Stderr = writer
+	var out strings.Builder
+	err := logs(t.Context(), []string{"shop", "-s", "prod"}, &out)
+	os.Stderr = stderr
+	writer.Close()
+	said, _ := io.ReadAll(reader)
+	if err != nil || out.String() != "" || !strings.Contains(string(said), "shop has written no log lines yet.") {
+		t.Errorf("err %v, out %q, said %q", err, out.String(), said)
 	}
 }

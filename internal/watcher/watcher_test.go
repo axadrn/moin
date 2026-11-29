@@ -805,3 +805,11 @@ func TestSendAllAtOnce(t *testing.T) {
 		t.Errorf("tried = %v", tried)
 	}
 }
+
+// A watcher without a config says how to make one.
+func TestRunWithoutAConfig(t *testing.T) {
+	err := Run(t.Context(), "127.0.0.1:0", filepath.Join(t.TempDir(), "watcher.yml"), t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "watcher token <server>") {
+		t.Errorf("err = %v", err)
+	}
+}

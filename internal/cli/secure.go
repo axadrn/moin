@@ -40,6 +40,11 @@ func offerClose(ctx context.Context, server string, stdin io.Reader, stdout io.W
 		return nil
 	}
 	fmt.Fprintln(stdout)
+	if err := laptopTailnet(ctx); err != nil {
+		fmt.Fprintln(stdout, style.Warning.Render("!")+" Port 22 of "+server+" is open to the internet. To close it, "+commands(stdout, err.Error()))
+		hint(stdout, "Then:", build.Name+" secure "+server)
+		return nil
+	}
 	if !isTerminal(stdin) {
 		hint(stdout, "Port 22 of "+server+" is open to the internet. Close it, SSH only over Tailscale:", build.Name+" secure "+server)
 		return nil
@@ -69,19 +74,24 @@ func secure(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err != nil {
 		return err
 	}
-	switch *tunnel {
-	case "":
-	case "off":
-		return lockDown(ctx, server, daemon.Secure{TunnelOff: true}, stdin, stdout)
-	default:
+	if *tunnel != "" && *tunnel != "off" {
 		return fmt.Errorf("--tunnel takes only off: %s", flags.usage)
 	}
-	// A server without apps serves no web, so there is no tunnel to ask
-	// for: 80 and 443 stay closed until its first deploy.
 	status, err := serverStatus(ctx, server)
 	if err != nil {
 		return err
 	}
+	if *tunnel == "off" {
+		// A server that does not say whether it has a tunnel is older:
+		// it decides itself.
+		if status.Tunnel != nil && !*status.Tunnel {
+			done(stdout, "%s has no tunnel: the web is on ports 80 and 443 already", server)
+			return nil
+		}
+		return lockDown(ctx, server, daemon.Secure{TunnelOff: true}, stdin, stdout)
+	}
+	// A server without apps serves no web, so there is no tunnel to ask
+	// for: 80 and 443 stay closed until its first deploy.
 	token := ""
 	if len(status.Apps) == 0 {
 		fmt.Fprintln(stdout, style.Muted.Render(server+" has no apps yet, so ports 80 and 443 stay closed. Its first deploy opens them."))
@@ -148,7 +158,7 @@ func lockDown(ctx context.Context, server string, change daemon.Secure, stdin io
 	now.Tailnet.Name = tailnet.Name
 	printSecurity(stdout, server, change, now)
 	if !viaTailnet && now.SSHOnTailscale {
-		pointAlias(stdout, server, reach)
+		return errors.Join(failed, pointAt(stdout, server, public, reach))
 	}
 	return failed
 }
@@ -214,6 +224,11 @@ func joinTailnet(ctx context.Context, server string, stdin io.Reader, stdout io.
 	}
 	if tailnet.IP != "" {
 		return checkTailnet(server, tailnet)
+	}
+	// Once the server is in a tailnet and port 22 closes, only a computer
+	// in that tailnet reaches it.
+	if err := laptopTailnet(ctx); err != nil {
+		return tailnet, fmt.Errorf("%w. Then `%s secure %s`. Nothing changed on %s", err, build.Name, server, server)
 	}
 	key := ""
 	if isTerminal(stdin) {
@@ -355,6 +370,18 @@ type thisComputer struct {
 	User map[string]struct{ LoginName string }
 }
 
+// laptopTailnet checks that this computer is in a tailnet, before the
+// server joins one: without it nothing could reach the server once port
+// 22 closes.
+func laptopTailnet(ctx context.Context) error {
+	var self thisComputer
+	out, err := exec.CommandContext(ctx, "tailscale", "status", "--self", "--peers=false", "--json").Output()
+	if err != nil || json.Unmarshal(out, &self) != nil || self.BackendState != "Running" {
+		return errors.New("this computer needs Tailscale first, logged in, with its `tailscale` command. Get it at https://tailscale.com/download")
+	}
+	return nil
+}
+
 // tailnetBlocked says why this computer does not reach the server over
 // Tailscale, and how to fix it. When both are in the tailnet, the
 // tailnet's rules keep them apart.
@@ -389,22 +416,35 @@ func tailnetRulesFix(server string, tailnet daemon.Tailnet, self thisComputer) s
   Then run %s secure %s again`, server, source, machine, build.Name, server)
 }
 
-// pointAlias says how to reach the server from now on. moin does not
-// edit your ssh config: the alias may live in an Include, a Match block
+// pointAt has moin reach the server, which ssh dials at public, at reach
+// in the tailnet from now on:
+// the servers file keeps that address beside its name, which stays the
+// same everywhere. ssh of your own is yours to point: moin does not edit
+// your ssh config, where the alias may live in an Include, a Match block
 // or your dotfiles, and a wrong edit locks you out of more than moin.
-func pointAlias(stdout io.Writer, server, reach string) {
-	if user, _, ok := strings.Cut(server, "@"); ok {
-		fmt.Fprintln(stdout, "  "+style.Muted.Render("From now on, reach it as ")+command(stdout, user+"@"+reach)+style.Muted.Render("."))
-		return
+func pointAt(stdout io.Writer, server, public, reach string) error {
+	if err := setAddress(server, reach); err != nil {
+		return err
 	}
-	fmt.Fprintln(stdout, "  "+style.Muted.Render("Point "+server+" at the tailnet. In ~/.ssh/config, set:"))
-	fmt.Fprintln(stdout, "    Host "+server)
+	host := serverName(server)
+	fmt.Fprintln(stdout, "  "+style.Muted.Render(build.Name+" reaches "+server+" at "+reach+" from now on."))
+	// A name that is the address itself is no alias of your ssh config.
+	if host == public {
+		fmt.Fprintln(stdout, "  "+style.Muted.Render("For ssh of your own: ")+command(stdout, strings.TrimSuffix(server, host)+reach))
+		return nil
+	}
+	fmt.Fprintln(stdout, "  "+style.Muted.Render("For ssh of your own, point "+host+" at the tailnet. In ~/.ssh/config, set:"))
+	fmt.Fprintln(stdout, "    Host "+host)
 	fmt.Fprintln(stdout, "      HostName "+reach)
-	fmt.Fprintln(stdout, "  "+style.Muted.Render("Until then, ssh "+server+" knocks on the closed port."))
+	return nil
 }
 
-// sshHostname is the address ssh dials for server, from `ssh -G`.
+// sshHostname is the address ssh dials for server, from `ssh -G`, or
+// the one the servers file has for it.
 func sshHostname(ctx context.Context, server string) (string, error) {
+	if address := serverAddress(server); address != "" {
+		return address, nil
+	}
 	out, err := exec.CommandContext(ctx, "ssh", "-G", "--", server).Output()
 	if err != nil {
 		return "", fmt.Errorf("ssh -G %s: %w", server, err)
@@ -459,6 +499,9 @@ func unlock(ctx context.Context, args []string, stdout io.Writer) error {
 	if err := noArguments("unlock", args); err != nil {
 		return err
 	}
+	if _, err := os.Stat(daemon.StateDir()); err != nil {
+		return fmt.Errorf("%s unlock runs on the server, not here: type `sudo %s unlock` in your provider's web console of the server", build.Name, remoteBinary)
+	}
 	if err := daemon.UnlockHere(ctx, daemon.StateDir()); err != nil {
 		return err
 	}
@@ -481,7 +524,7 @@ func hereTailnet(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		tailnet, err := daemon.JoinTailnetHere(ctx, key, os.Stderr)
 		return respond(stdout, tailnet, err)
 	}
-	return errors.New("usage: here tailnet [up]")
+	return usageError("usage: here tailnet [up]")
 }
 
 // hereSecure is `here secure`, with what to close as JSON on stdin, and
@@ -492,7 +535,7 @@ func hereSecure(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 		now, err := daemon.ConfirmHere(ctx, daemon.StateDir())
 		return respond(stdout, now, err)
 	case len(args) > 0:
-		return errors.New("usage: here secure [confirm]")
+		return usageError("usage: here secure [confirm]")
 	}
 	var change daemon.Secure
 	if err := json.NewDecoder(stdin).Decode(&change); err != nil {

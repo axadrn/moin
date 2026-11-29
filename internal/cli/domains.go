@@ -101,7 +101,8 @@ func changeDomain(ctx context.Context, verb string, args []string, stdin io.Read
 		if *service != "" {
 			command = append(command, *service)
 		}
-		if _, err := runRelease(ctx, server, command, nil, stdout, "starting "+app+" with its domains"); err != nil {
+		result, err := runRelease(ctx, server, command, nil, stdout, "starting "+app+" with its domains")
+		if err != nil {
 			return err
 		}
 		if verb == "rm" {
@@ -113,7 +114,24 @@ func changeDomain(ctx context.Context, verb string, args []string, stdin io.Read
 		} else {
 			done(stdout, "%s answers on https://%s", app, domain)
 		}
-		fmt.Fprintln(stdout, "  "+style.Muted.Render("Point the DNS of "+domain+" to "+server+": an A record with its IP. The certificate follows by itself."))
+		fmt.Fprintln(stdout, "  "+style.Muted.Render(dnsLine(domain, server, result.PublicAddresses)))
 		return nil
 	})
+}
+
+// dnsLine says where to point the DNS of a new domain: an A record to the
+// server's IPv4 address, an AAAA record to its IPv6 one.
+func dnsLine(domain, server string, addresses []string) string {
+	var records []string
+	for _, address := range addresses {
+		kind := "A"
+		if strings.Contains(address, ":") {
+			kind = "AAAA"
+		}
+		records = append(records, "an "+kind+" record to "+address)
+	}
+	if len(records) == 0 {
+		records = []string{"an A record with its IP"}
+	}
+	return "Point the DNS of " + domain + " to " + server + ": " + strings.Join(records, " and ") + ". The certificate follows by itself."
 }

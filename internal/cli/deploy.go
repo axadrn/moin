@@ -11,6 +11,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/style"
@@ -35,6 +36,10 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if *domain != "" && *catalogApp == "" {
 		return fmt.Errorf("--domain goes with --catalog. Give your own app a domain with `%s domains add`", build.Name)
 	}
+	// This CLI holds the catalog of its version, like the server.
+	if _, ok := catalog.Compose(*catalogApp); *catalogApp != "" && !ok {
+		return fmt.Errorf("the catalog has no %s: see them with `%s catalog`", *catalogApp, build.Name)
+	}
 	app, err := deployedApp(*appName, *catalogApp)
 	if err != nil {
 		return err
@@ -50,28 +55,31 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err != nil {
 		return err
 	}
-	// A deploy of this folder sends the commit from here, pushed or not.
-	var pushed *bool
-	if *image == "" && *catalogApp == "" {
-		remote, ok := onRemote(ctx)
-		pushed = &ok
-		if !ok && !flags.json() {
-			fmt.Fprintln(log, style.Warning.Render("!")+" "+from+" is not on "+remote+" yet. Deploying it anyway.")
-		}
-	}
 	server, err := deployServer(ctx, flags, app, stdin)
 	if err != nil {
 		return err
+	}
+	// A deploy of this folder sends the commit from here, pushed or not.
+	// A branch that follows none is not pushed on purpose: no warning.
+	var pushed *bool
+	if *image == "" && *catalogApp == "" {
+		upstream, ok := onRemote(ctx)
+		pushed = &ok
+		if upstream != "" && !ok && !flags.json() {
+			fmt.Fprintln(log, style.Warning.Render("!")+" "+from+" is not on "+upstream+" yet. Deploying it anyway.")
+		}
 	}
 	fmt.Fprintf(log, "%s · %s → %s\n", style.Bold.Render(app), from, server)
 	if err := setUp(ctx, server, app, flags.yes(), stdin, log); err != nil {
 		return err
 	}
 	// In the list from now on, so `moin` shows the server even when this
-	// first deploy fails.
+	// first deploy fails, and the app goes there: what the deploy says to
+	// do next, like `moin env push`, finds it before the app runs.
 	if err := addServer(server); err != nil {
 		return err
 	}
+	rememberApp(server, app)
 	if *image != "" {
 		if err := bringImage(ctx, server, *image, log); err != nil {
 			return err
@@ -81,7 +89,6 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err != nil {
 		return err
 	}
-	rememberApp(server, app)
 	if flags.json() {
 		return printJSON(stdout, struct {
 			daemon.Result
@@ -89,6 +96,9 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		}{result, pushed})
 	}
 	printLive(stdout, result, server, len(result.Databases) == 0 || hasBucket(ctx, server))
+	for _, port := range result.Published {
+		fmt.Fprintln(stdout, style.Warning.Render("!")+" "+port.Text()+".")
+	}
 	if result.Release == 1 {
 		if status, err := quietStatus(ctx, server); err == nil && len(status.Watchers) == 0 {
 			fmt.Fprintln(stdout)
@@ -106,10 +116,17 @@ func deployedApp(appName, catalogApp string) (string, error) {
 	if appName == "" && catalogApp != "" {
 		appName = catalogApp
 	}
-	if appName == "" {
-		return folderApp()
+	if appName != "" {
+		return appName, checkApp(appName)
 	}
-	return appName, checkApp(appName)
+	name, err := folderName()
+	if err != nil {
+		return "", err
+	}
+	if checkApp(name) != nil {
+		return "", fmt.Errorf("this folder's name %q is not an app name: lowercase letters, digits and dashes. Name the app with --app, like `%s deploy <server> --app my-app`", name, build.Name)
+	}
+	return name, nil
 }
 
 // deployServer is where the deploy goes: the server named, else the one
@@ -133,6 +150,9 @@ func deploySource(ctx context.Context, image, catalogApp string, stdout io.Write
 		return "catalog " + catalogApp, nil
 	}
 	commit, err := gitOutput(ctx, "rev-parse", "--short", "HEAD")
+	if err != nil && image != "" {
+		return "", errors.New("deploy --image takes the compose.yml and the settings of this folder's commit, so it needs a git repository with a commit")
+	}
 	if err != nil {
 		return "", errors.New("deploy sends the committed source of this folder: run it in a git repository with a commit, or deploy an app of the catalog with --catalog")
 	}
@@ -146,18 +166,14 @@ func deploySource(ctx context.Context, image, catalogApp string, stdout io.Write
 }
 
 // onRemote says whether the upstream of this branch has HEAD, and names
-// its remote, like origin. Without an upstream, HEAD is on none: the
-// remote named is the first one.
+// its remote, like origin. Without an upstream, HEAD is on none, and the
+// remote is "".
 func onRemote(ctx context.Context) (remote string, ok bool) {
 	branch, _ := gitOutput(ctx, "branch", "--show-current")
 	if remote, _ := gitOutput(ctx, "config", "branch."+branch+".remote"); remote != "" {
 		return remote, exec.CommandContext(ctx, "git", "merge-base", "--is-ancestor", "HEAD", "@{upstream}").Run() == nil
 	}
-	remotes, _ := gitOutput(ctx, "remote")
-	if remote, _, _ = strings.Cut(remotes, "\n"); remote == "" {
-		remote = "a remote"
-	}
-	return remote, false
+	return "", false
 }
 
 // runDeploy runs the deploy on the server and shows its log as it comes.

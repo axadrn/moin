@@ -52,7 +52,7 @@ The first deploy to a server asks first, then installs Docker and moin there: `S
 The next time, `moin deploy` is enough: it deploys to the server the app runs on. On two servers, like staging and production, name the one: `moin deploy production`.
 
 - Changes you did not commit stay on your laptop. moin says so: `Changes that are not committed stay here: moin sends 3f2a9c1.` Commit first.
-- A commit you did not push deploys too. moin says so: `! 3f2a9c1 is not on origin yet. Deploying it anyway.` With `--json`, the result says `"pushed": false`.
+- A commit you did not push deploys too. On a branch that tracks a remote, moin says so: `! 3f2a9c1 is not on origin yet. Deploying it anyway.` With `--json`, the result says `"pushed": false`.
 - The source may be 200 MB at most.
 - With a `Dockerfile` or a `compose.yml`, the server builds from those.
 - Without either, moin builds the app with [Railpack](https://railpack.com). Node, Bun, Python, Ruby, PHP and Go work like that.
@@ -74,6 +74,7 @@ services:
 
 - **The service that gets the traffic**: the only one, else the only one moin builds, else the one named `web`.
 - **Its port**: from `ports` or `expose`. Else its env `PORT`, then `EXPOSE` in the `Dockerfile`, then 8080.
+- **`ports` opens the internet**: `ports: ["8000:8000"]` lets anyone reach port 8000 of the server, past the proxy, without HTTPS or a [password](#password). The deploy and `moin` say so, with a `!` line for each port. Use `expose: ["8000"]` instead, the proxy needs nothing more. Or bind it to the server, `127.0.0.1:8000:8000`. Behind the firewall of `moin secure`, only your tailnet reaches it.
 - **When it is ready**: its `healthcheck`, if it has one. It must also run 10 seconds without a restart.
 - **Its data**: `volumes`. moin keeps them outside each deploy, so a new deploy finds the same data.
 
@@ -97,7 +98,8 @@ my-app · 3f2a9c1 with image ghcr.io/you/my-app:1.4 → my-server
 
 The server pulls the image and runs it. It builds nothing.
 
-- Run it in the app's folder. The `compose.yml` and the settings come from your commit, as in any deploy. The image replaces the build of the service that gets the traffic.
+- Run it in the app's folder, a git repository with a commit. The `compose.yml` and the settings come from your commit, as in any deploy. The image replaces the build of the service that gets the traffic.
+- No `compose.yml` in the commit? The image runs as the one service `web`, on the port the image exposes, else 8080. A commit with only a README is enough.
 - moin keeps each image by its content, not by its tag. A new `1.4` never changes a release that runs, and a rollback finds the old image.
 - Use an image built for the server's CPU: `linux/amd64` for most servers, `linux/arm64` for ARM ones.
 
@@ -186,7 +188,7 @@ In CI, after the tests, build and push. With GitHub Actions:
 ```
 
 - CI holds no key to your server. It pushes an image, as it does anyway. The server only goes out, to the registry.
-- Every minute the server asks the registry whether the tag has a new image. Only a new one is pulled and deployed.
+- Every minute the server asks the registry whether the tag has a new image, with a HEAD request that Docker Hub does not count as a pull. Only a new one is pulled and deployed.
 - Each image is tried once. A deploy that fails alerts once, and the next good one says it is over. The release before it keeps running.
 - The app must be deployed once before it follows. The `compose.yml` and the settings stay those of your last `moin deploy`. To change them, deploy from your laptop again.
 - A private image needs the server's login first: [Private registries](#private-registries).
@@ -236,7 +238,7 @@ v1       2m ago   0a1b2c3
 ✓ my-app runs v2 again, as v5
 ```
 
-A rollback is a new release: v2 runs again, as v4. It runs with the env vars and domains as they are now. It brings back the code, not the data. For the data, see [Restore](/docs/backups#restore).
+A rollback is a new release: v2 runs again, as v5. It runs with the env vars and domains as they are now. It brings back the code, not the data. For the data, see [Restore](/docs/backups#restore).
 
 ## Restart. Stop. Start.
 
@@ -285,7 +287,7 @@ moin env push my-app prod.env
 - A mistake in the file? moin says what, and opens it again. Quit without saving to keep the env as it was.
 - The file lives in a folder only you can read, and is gone when the editor closes.
 - `moin env set my-app API_KEY` sets one. moin asks for the value and does not show it. In a script, pipe it in: `echo "$API_KEY" | moin env set my-app API_KEY`. The value is never an argument, where your shell history would keep it.
-- `moin env push my-app prod.env` replaces the env with the file, `.env` when you leave it out. `-` reads it from stdin. It lists what changes by name, `+` added, `~` changed, `-` removed, and asks first. In a script, add `-y`.
+- `moin env push my-app prod.env` replaces the env with the file, `.env` when you leave it out. `-` reads it from stdin. In the app's folder, `moin env push prod.env` is enough: a name with a dot is a file, not an app. It lists what changes by name, `+` added, `~` changed, `-` removed, and asks first. In a script, add `-y`.
 
 The env works before the first deploy too. An app that needs `DATABASE_URL` to start gets it first:
 
@@ -298,7 +300,7 @@ No server runs the app yet, so name the one it goes to with `-s`. On a terminal 
 
 They live in `/var/lib/moin/apps/<app>/app.env` on the server, readable only by root. They never pass through anything but your SSH connection.
 
-In `compose.yml`, `${NAME}` takes the value from there.
+In `compose.yml`, `${NAME}` takes the value from there. Every service gets them, so it needs no `env_file` for them. A `compose.yml` with `env_file: .env`, where `.env` is kept out of git, fails the deploy before anything starts: moin says to send the values with `moin env push my-app .env` and to make the line optional, `env_file: [{path: .env, required: false}]`.
 
 ## Domains
 
@@ -313,7 +315,7 @@ moin domains add my-app my-app.example.com
 ```text
 ✓ starting my-app with its domains  4s
 ✓ my-app answers on https://my-app.example.com
-  Point the DNS of my-app.example.com to my-server: an A record with its IP. The certificate follows by itself.
+  Point the DNS of my-app.example.com to my-server: an A record to 203.0.113.7. The certificate follows by itself.
 ```
 
 Where you bought the domain, add an A record: the domain to your server's IPv4 address. If the server has IPv6, add an AAAA record too. HTTPS comes by itself, from Let's Encrypt, once the DNS points at the server.
@@ -432,3 +434,5 @@ What changed on the way out:
 - **The build fails.** moin shows the build output. The live release keeps running. `moin deploys my-app v7` shows it again later.
 - **The new release does not come up.** moin starts the release before it again, and shows the app's last logs. `moin logs my-app` shows more.
 - **A bad deploy is live.** `moin rollback my-app`.
+- **Port 80 of this server is taken.** Another web server, like nginx, Apache or Caddy, came with the server. moin says so before it starts its proxy. Stop it, like `systemctl disable --now nginx`, then deploy again.
+- **`✗ start: …`.** The line after `start:` is Docker's own reason, like a port that another app publishes already.

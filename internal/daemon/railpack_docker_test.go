@@ -54,7 +54,7 @@ func TestRailpackDocker(t *testing.T) {
 			if _, err := a.setEnv(protocol.EnvSet{App: app, Set: env}); err != nil {
 				t.Fatal(err)
 			}
-			config, detected, err := a.resolve(ctx, app, src)
+			config, detected, err := a.resolve(ctx, app, src, "")
 			if err != nil {
 				t.Fatalf("resolve: %v", err)
 			}

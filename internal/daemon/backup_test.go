@@ -580,7 +580,7 @@ func TestStatusNoBucketNeedWaitsForWatchers(t *testing.T) {
 			if test.tried {
 				b.state("app", database).CloudTried = time.Now()
 			}
-			got := b.status(t.Context(), "app", database, false).Error == errNoBucket.Error()
+			got := b.status(t.Context(), "app", database, false).Error == noBucket("prod").Error()
 			if got != test.need {
 				t.Errorf("need = %v, want %v", got, test.need)
 			}

@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/style"
 )
 
@@ -29,6 +30,9 @@ const remoteBinary = "/usr/local/bin/" + build.Name
 // noSudo is the exit code of a command for root that the SSH user may not
 // run with sudo.
 const noSudo = 97
+
+// needsKeyCode is the exit code of `moin here` for daemon.ErrNeedsYourKey.
+const needsKeyCode = 96
 
 // sshTimeout is how many seconds ssh waits for a server to answer.
 const sshTimeout = "10"
@@ -54,10 +58,14 @@ func shellJoin(words []string) string {
 	return strings.Join(quoted, " ")
 }
 
-// sshCommand is ssh to server running line. tty asks for a terminal on the
+// sshCommand is ssh to server running line, at the address the servers
+// file has for it, when it has one. tty asks for a terminal on the
 // server, for exec on a terminal.
 func sshCommand(ctx context.Context, server, line string, tty bool) *exec.Cmd {
 	args := []string{"-o", "ConnectTimeout=" + sshTimeout}
+	if address := serverAddress(server); address != "" {
+		args = append(args, "-o", "HostName="+address)
+	}
 	if tty {
 		args = append(args, "-t")
 	}
@@ -114,9 +122,33 @@ func sshLog(ctx context.Context, server, line string, stdin io.Reader, stdout io
 	return out.Bytes(), err
 }
 
+// notFound is the exit code of the shell for a command it cannot find:
+// moin is not on the server. moin itself never exits with it: `here`
+// ends with 0, 1, noSudo or noAppCode, and exec, which hands a command's
+// own code through, does not read codes here (exec in apps.go). Its
+// quiet codes are noAppCode and needsKeyCode.
+const notFound = 127
+
+// noMoin is a server that has no moin, named.
+type noMoin string
+
+func (server noMoin) Error() string {
+	name := string(server)
+	return fmt.Sprintf("%s has no %s yet. Set it up with `%s deploy %s` or `%s servers add %s`", name, build.Name, build.Name, name, build.Name, name)
+}
+
+// unreachable is how a server that did not answer shows in a table.
+func unreachable(err error) string {
+	if errors.As(err, new(noMoin)) {
+		return "no " + build.Name
+	}
+	return "unreachable"
+}
+
 // sshError says what went wrong in words: ssh exits with 255 when it
-// cannot reach the server, asRoot with noSudo. Any other code is moin's
-// on the server, which said why on stderr already.
+// cannot reach the server, the shell with notFound when moin is not
+// there, asRoot with noSudo. Any other code is moin's on the server,
+// which said why on stderr already.
 func sshError(server string, err error) error {
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) {
@@ -125,10 +157,14 @@ func sshError(server string, err error) error {
 	switch exit.ExitCode() {
 	case 255:
 		return fmt.Errorf("cannot reach %s over SSH. Check that `ssh %s` works", server, server)
+	case notFound:
+		return noMoin(server)
 	case noSudo:
 		return fmt.Errorf("%s runs as root on %s, and your user there may not use sudo without a password. Log in as root, or allow sudo for it", build.Name, server)
 	case noAppCode:
 		return errNoApp
+	case needsKeyCode:
+		return daemon.ErrNeedsYourKey
 	}
 	return exitCode(exit.ExitCode())
 }
@@ -153,6 +189,10 @@ func quietJSON(ctx context.Context, server string, args []string, value any) err
 	// BatchMode: a server that would ask for a password fails instead.
 	cmd.Args = slices.Insert(cmd.Args, 1, "-o", "BatchMode=yes")
 	out, err := cmd.Output()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) && exit.ExitCode() == 255 {
+		return fmt.Errorf("%w. If your key has a passphrase, load it first with `ssh-add`", sshError(server, err))
+	}
 	if err != nil {
 		return sshError(server, err)
 	}

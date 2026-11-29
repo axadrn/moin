@@ -255,6 +255,46 @@ func publishedPorts(ctx context.Context) []string {
 	return outsidePorts(string(out))
 }
 
+// PublishedPort is a port a service of an app publishes, like 8000/tcp.
+type PublishedPort struct {
+	Service string `json:"service"`
+	Port    string `json:"port"`
+}
+
+// Text says what the port lets in, and how to keep it to the server.
+func (p PublishedPort) Text() string {
+	number, _, _ := strings.Cut(p.Port, "/")
+	return fmt.Sprintf("%s publishes port %s to the internet, without HTTPS. Use expose: in compose.yml instead, or bind it to 127.0.0.1", p.Service, number)
+}
+
+// published are the ports the services of each app publish to the
+// internet, past the proxy: without HTTPS and without the app's password.
+// Behind moin's firewall only the tailnet reaches them, so there are none.
+func (a *apps) published(ctx context.Context) map[string][]PublishedPort {
+	found := map[string][]PublishedPort{}
+	if file, ok := loadServerFile(filepath.Dir(a.dir)); ok && file.Firewall && tableLoaded(ctx) {
+		return found
+	}
+	out, err := a.output(ctx, "docker", "ps", "--filter", "label=com.docker.compose.project", "--format", `{{.Label "com.docker.compose.project"}} {{.Label "com.docker.compose.service"}} {{.Ports}}`)
+	if err != nil {
+		return found
+	}
+	apps := map[string]string{}
+	for _, app := range a.names() {
+		apps[a.projectOf(app)] = app
+	}
+	for line := range strings.Lines(out) {
+		fields := strings.SplitN(strings.TrimSpace(line), " ", 3)
+		if len(fields) < 3 || apps[fields[0]] == "" {
+			continue
+		}
+		for _, port := range outsidePorts(fields[2]) {
+			found[apps[fields[0]]] = append(found[apps[fields[0]]], PublishedPort{Service: fields[1], Port: port})
+		}
+	}
+	return found
+}
+
 // outsidePorts are the ports in what `docker ps` says that others can
 // reach: on every address or a public one. A port on loopback, like
 // 127.0.0.1:8090, only the server itself reaches.

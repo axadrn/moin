@@ -284,3 +284,12 @@ func TestWebNeedsAnApp(t *testing.T) {
 		t.Fatal("behind a tunnel 443 opens")
 	}
 }
+
+// A published port says which service, which port, and how to keep it to
+// the server.
+func TestPublishedPortText(t *testing.T) {
+	got := PublishedPort{Service: "web", Port: "8000/tcp"}.Text()
+	if got != "web publishes port 8000 to the internet, without HTTPS. Use expose: in compose.yml instead, or bind it to 127.0.0.1" {
+		t.Errorf("text = %q", got)
+	}
+}

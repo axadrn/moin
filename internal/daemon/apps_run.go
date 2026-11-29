@@ -39,17 +39,26 @@ func (a *apps) run(ctx context.Context, logf func(string, ...any), environment [
 	reader, writer := io.Pipe()
 	command.Stdout, command.Stderr = writer, writer
 	lines := make(chan struct{})
+	last := ""
 	go func() {
 		defer close(lines)
 		scanner := bufio.NewScanner(reader)
 		scanner.Buffer(make([]byte, 64*1024), 1024*1024)
 		for scanner.Scan() {
 			logf("%s", scanner.Text())
+			if line := strings.TrimSpace(scanner.Text()); line != "" {
+				last = line
+			}
 		}
 	}()
 	err := command.Run()
 	writer.Close()
 	<-lines
+	// Docker says why it failed last. A step that was stopped failed for
+	// that, whatever it said.
+	if err != nil && last != "" && ctx.Err() == nil {
+		return fmt.Errorf("%s: %w", last, err)
+	}
 	return err
 }
 
@@ -69,7 +78,9 @@ func (a *apps) outputEnv(ctx context.Context, env []string, name string, args ..
 	command.Stdout, command.Stderr = &stdout, &stderr
 	err := command.Run()
 	if err != nil {
-		message := strings.TrimSpace(stderr.String())
+		// The reason is the last line: before it may come what the
+		// command did on the way, like the pull of an image.
+		message := lastLine(stderr.String())
 		if message == "" {
 			return "", err
 		}

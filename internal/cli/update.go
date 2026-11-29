@@ -21,10 +21,6 @@ import (
 // moin never updates itself or a server on its own. Once a day it asks
 // GitHub for the newest release and says so loudly when there is one.
 
-// releasesURL is the page of the newest release; GitHub redirects it to
-// the release's own page, whose last part is the version.
-var releasesURL = "https://github.com/axadrn/" + build.Name + "/releases/latest"
-
 // checkEvery is how often moin asks for a newer release.
 const checkEvery = 24 * time.Hour
 
@@ -71,7 +67,7 @@ func warnNewer(ctx context.Context, stderr io.Writer) {
 
 // releasePage is the release notes of version on GitHub.
 func releasePage(version string) string {
-	return "https://github.com/axadrn/" + build.Name + "/releases/tag/" + version
+	return build.Releases + "/tag/" + version
 }
 
 // latestRelease is the newest release, from the check of today or a new
@@ -131,7 +127,7 @@ func writeCheck(file string, check updateCheck) {
 // askGitHub reads the newest release from where GitHub redirects its
 // latest release page to, like …/releases/tag/v1.2.3.
 func askGitHub(ctx context.Context) (string, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodHead, releasesURL, nil)
+	request, err := http.NewRequestWithContext(ctx, http.MethodHead, build.Releases+"/latest", nil)
 	if err != nil {
 		return "", err
 	}
@@ -163,14 +159,26 @@ func update(ctx context.Context, args []string, stdout io.Writer) error {
 		if *version != "" {
 			return flags.wrong()
 		}
-		return updateSelf(ctx, stdout)
+		path, err := os.Executable()
+		if err == nil {
+			path, err = filepath.EvalSymlinks(path)
+		}
+		if err != nil {
+			return err
+		}
+		return updateSelf(ctx, path, stdout)
 	case 1:
 		name := flags.Arg(0)
 		servers, _ := loadServers()
-		if server := matchServer(servers, name); *version == "" && flags.serverNamed() == "" && slices.Contains(servers, server) {
+		maybeServer := *version == "" && flags.serverNamed() == ""
+		if server := matchServer(servers, name); maybeServer && slices.Contains(servers, server) {
 			return updateServer(ctx, server, stdout)
 		}
-		return updateApp(ctx, flags, name, *version, stdout)
+		err := updateApp(ctx, flags, name, *version, stdout)
+		if maybeServer && errors.As(err, new(noServer)) {
+			return fmt.Errorf("%s is neither one of your servers nor an app on them. Add the server with `%s servers add %s`, then `%s update %s`", name, build.Name, name, build.Name, name)
+		}
+		return err
 	}
 	return flags.wrong()
 }
@@ -192,24 +200,19 @@ func updateApp(ctx context.Context, flags *flagSet, app, version string, stdout 
 	})
 }
 
-// updateSelf puts the newest signed release in place of this binary.
-func updateSelf(ctx context.Context, stdout io.Writer) error {
-	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	latest, err := askGitHub(ctx)
+// updateSelf puts the newest signed release in place of the binary at
+// path, this CLI. Only the question to GitHub is short; the download
+// takes the time it needs.
+func updateSelf(ctx context.Context, path string, stdout io.Writer) error {
+	asking, cancel := context.WithTimeout(ctx, 10*time.Second)
+	latest, err := askGitHub(asking)
 	cancel()
 	if err != nil {
-		return fmt.Errorf("cannot tell the newest release: %w. See %s", err, releasesURL)
+		return fmt.Errorf("cannot tell the newest release: %w. See %s", err, build.Releases+"/latest")
 	}
 	if !build.NewerVersion(latest, build.Version) {
 		done(stdout, "%s %s is the newest release", build.Name, build.Version)
 		return nil
-	}
-	path, err := os.Executable()
-	if err == nil {
-		path, err = filepath.EvalSymlinks(path)
-	}
-	if err != nil {
-		return err
 	}
 	step(stdout, "downloading %s %s", build.Name, latest)
 	if err := daemon.InstallRelease(ctx, latest, path); err != nil {

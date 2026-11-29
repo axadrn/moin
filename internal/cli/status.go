@@ -34,7 +34,9 @@ func configDir() (string, error) {
 	return filepath.Join(home, ".config", build.Name), nil
 }
 
-// serversFile lists the servers you deployed to, one name per line.
+// serversFile lists the servers you deployed to, one per line: its name,
+// and after it the address moin connects to when that is another one,
+// like its tailnet name once `moin secure` closed public SSH.
 func serversFile() (string, error) {
 	dir, err := configDir()
 	if err != nil {
@@ -43,17 +45,32 @@ func serversFile() (string, error) {
 	return filepath.Join(dir, "servers"), nil
 }
 
-// loadServers reads the servers file, none when it is not there.
-func loadServers() ([]string, error) {
+// readServers reads the servers file: the names, and the addresses of
+// those moin connects to elsewhere. None when it is not there.
+func readServers() ([]string, map[string]string, error) {
 	file, err := serversFile()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	body, err := os.ReadFile(file)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+		return nil, map[string]string{}, nil
 	}
-	return parseServers(string(body)), err
+	servers, addresses := parseServers(string(body))
+	return servers, addresses, err
+}
+
+// loadServers reads the names of the servers file.
+func loadServers() ([]string, error) {
+	servers, _, err := readServers()
+	return servers, err
+}
+
+// serverAddress is where moin connects to server, "" for where ssh
+// would: its name.
+func serverAddress(server string) string {
+	_, addresses, _ := readServers()
+	return addresses[server]
 }
 
 // savedServer is the server of your list that name means.
@@ -81,17 +98,23 @@ func matchServer(servers []string, name string) string {
 	return name
 }
 
-// parseServers reads one server per line. Blank lines and # comments are
-// skipped, a name twice counts once.
-func parseServers(text string) []string {
+// parseServers reads one server per line, its name and maybe its
+// address. Blank lines and # comments are skipped, a name twice counts
+// once.
+func parseServers(text string) ([]string, map[string]string) {
 	var servers []string
+	addresses := map[string]string{}
 	for line := range strings.Lines(text) {
-		name := strings.TrimSpace(line)
-		if name != "" && !strings.HasPrefix(name, "#") && !slices.Contains(servers, name) {
-			servers = append(servers, name)
+		fields := strings.Fields(line)
+		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") || slices.Contains(servers, fields[0]) {
+			continue
+		}
+		servers = append(servers, fields[0])
+		if len(fields) > 1 {
+			addresses[fields[0]] = fields[1]
 		}
 	}
-	return servers
+	return servers, addresses
 }
 
 // addServer puts server in the servers file, once.
@@ -103,8 +126,32 @@ func addServer(server string) error {
 	return saveServers(append(servers, server))
 }
 
-// saveServers writes the servers file.
+// setAddress has moin connect to server at address from now on. The
+// server keeps its name, in the list and everywhere else.
+func setAddress(server, address string) error {
+	servers, addresses, err := readServers()
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(servers, server) {
+		servers = append(servers, server)
+	}
+	addresses[server] = address
+	return writeServers(servers, addresses)
+}
+
+// saveServers writes the servers file with these names. A server keeps
+// its address.
 func saveServers(servers []string) error {
+	_, addresses, err := readServers()
+	if err != nil {
+		return err
+	}
+	return writeServers(servers, addresses)
+}
+
+// writeServers writes the servers file.
+func writeServers(servers []string, addresses map[string]string) error {
 	file, err := serversFile()
 	if err != nil {
 		return err
@@ -112,7 +159,12 @@ func saveServers(servers []string) error {
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
 		return err
 	}
-	return os.WriteFile(file, []byte(strings.Join(servers, "\n")+"\n"), 0o600)
+	var text strings.Builder
+	for _, server := range servers {
+		text.WriteString(strings.TrimSpace(server + " " + addresses[server]))
+		text.WriteString("\n")
+	}
+	return os.WriteFile(file, []byte(text.String()), 0o600)
 }
 
 // servers is `moin servers`, the servers you deployed to with their
@@ -148,7 +200,7 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 	lines := [][]string{}
 	for _, row := range rows {
 		if row.err != nil {
-			lines = append(lines, []string{style.Bold.Render(row.server), badge(stdout, style.Badge(style.StatusFailed, "unreachable"), "unreachable"), "", style.Muted.Render(explain(row.err))})
+			lines = append(lines, []string{style.Bold.Render(row.server), badge(stdout, style.Badge(style.StatusFailed, unreachable(row.err)), unreachable(row.err)), "", style.Muted.Render(explain(row.err))})
 			continue
 		}
 		watchers := style.Warning.Render("none: nobody notices when it is gone")
@@ -186,7 +238,7 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	if err := addServer(server); err != nil {
 		return err
 	}
-	done(stdout, "Added %s, with %d apps. `%s` shows it now", server, len(status.Apps), build.Name)
+	done(stdout, "Added %s, with %s. `%s` shows it now", server, counted(len(status.Apps), "app"), build.Name)
 	return nil
 }
 
@@ -290,8 +342,11 @@ func printNeeds(stdout io.Writer, rows []serverRow) {
 			continue
 		}
 		for _, app := range row.status.Apps {
-			if !app.Running {
-				lines = append(lines, needLine(stdout, app.Name+" does not run. Its logs say why.", build.Name+" logs "+app.Name))
+			switch {
+			case app.Stopped:
+				lines = append(lines, style.Muted.Render(app.Name+" is stopped. Start it with ")+command(stdout, build.Name+" start "+app.Name))
+			case !app.Running:
+				lines = append(lines, needLine(stdout, app.Name+" crashed. Its logs say why.", build.Name+" logs "+app.Name))
 			}
 		}
 		for _, need := range row.status.Needs {
@@ -305,7 +360,7 @@ func printNeeds(stdout io.Writer, rows []serverRow) {
 			lines = append(lines, needLine(stdout, row.server+": port 22 is open to the internet.", build.Name+" secure "+row.server))
 		}
 		if len(row.status.Watchers) == 0 {
-			lines = append(lines, needLine(stdout, row.server+" reports to no watcher. Nobody notices when it is gone.", build.Name+" watcher connect "+row.server+" <url> <token>"))
+			lines = append(lines, needLine(stdout, row.server+" reports to no watcher. Nobody notices when it is gone.", build.Name+" watcher connect "+row.server)+"\n  "+style.Muted.Render("Or run your own: https://moin.run/docs/watcher"))
 		}
 		if row.status.KnocksToday > 0 {
 			lines = append(lines, style.Muted.Render(row.server+": "+human.Knocks(row.status.KnocksToday)))
@@ -359,7 +414,7 @@ func printApps(stdout io.Writer, rows []serverRow) {
 	lines := [][]string{}
 	for _, row := range rows {
 		if row.err != nil {
-			lines = append(lines, []string{style.Bold.Render(row.server), "", "", badge(stdout, style.Badge(style.StatusFailed, "unreachable"), "unreachable"), ""})
+			lines = append(lines, []string{style.Bold.Render(row.server), "", "", badge(stdout, style.Badge(style.StatusFailed, unreachable(row.err)), unreachable(row.err)), ""})
 			continue
 		}
 		if len(row.status.Apps) == 0 {
@@ -374,7 +429,7 @@ func printApps(stdout io.Writer, rows []serverRow) {
 			if app.Catalog != "" {
 				deploy += "  " + style.Muted.Render(app.Catalog+" "+app.Version)
 			}
-			lines = append(lines, []string{style.Bold.Render(row.server), app.Name, deploy, appState(stdout, app.Running), domain})
+			lines = append(lines, []string{style.Bold.Render(row.server), app.Name, deploy, appState(stdout, app), domain})
 		}
 	}
 	table(stdout, []string{"SERVER", "APP", "DEPLOY", "STATE", "DOMAIN"}, lines)

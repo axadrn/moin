@@ -39,6 +39,8 @@ ssh-keygen -t ed25519 -C "ada@laptop"
 
 Press Enter to keep the place, `~/.ssh/id_ed25519`. Then it asks for a passphrase. Type one. It locks the key on your disk, so a stolen laptop is not a stolen server. Your Mac keychain or `ssh-agent` remembers it, so you don't type it every time.
 
+Load it into the agent once with `ssh-add`. `moin` asks all your servers at once and can't ask for a passphrase, so without the agent it shows each server as unreachable and says to run `ssh-add`.
+
 Two files appear:
 
 ```text

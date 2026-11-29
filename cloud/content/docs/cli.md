@@ -84,13 +84,15 @@ my-server   my-app   v4       ● running   https://my-app.203-0-113-7.sslip.io
 ! my-server: port 22 is open to the internet.
   moin secure my-server
 ! my-server reports to no watcher. Nobody notices when it is gone.
-  moin watcher connect my-server <url> <token>
+  moin watcher connect my-server
+  Or run your own: https://moin.run/docs/watcher
 ```
 
-- An app that does not run, an app with no backup yet, a daily check that did not prove today's copy, a backup key you have not made or confirmed.
-- Port 22 open to the internet, Tailscale that does not run, a Tailscale key that expires within two weeks.
+- STATE is `running`, `stopped` when you stopped it with `moin stop`, or `crashed` when it does not run and you did not stop it.
+- An app that crashed, an app with no backup yet, a daily check that did not prove today's copy, a backup key you have not made or confirmed.
+- A port an app publishes to the internet, past the proxy. Port 22 open to the internet, Tailscale that does not run, a Tailscale key that expires within two weeks.
 - A server that no watcher watches, or one that does not answer.
-- Muted: the knocks of the day. [Knocks](/docs/security#knocks)
+- Muted: an app you stopped, with `moin start <app>`, and the knocks of the day. [Knocks](/docs/security#knocks)
 
 In the terminal UI the same lines show on the Servers tab.
 
@@ -107,7 +109,7 @@ In the terminal UI the same lines show on the Servers tab.
 | `moin deploy --no-copy` | deploy even when the copy of the databases just before it fails |
 | `moin deploys [app]` | every deploy of the app: from where, what it runs, how it ended, how long it took. [Every deploy](/docs/deploy#every-deploy) |
 | `moin deploys [app] v7` | what deploy v7 printed |
-| `moin rollback [app]` | pick an older release to run again. `--to v3` names it. Without a terminal, the one before |
+| `moin rollback [app]` | pick an older release to run again. `--to v3` names it. Without a terminal, or with `-y`, the one before |
 | `moin restart [app]` | start the live release again, with its env and domains as they are now |
 | `moin stop [app]` | stop the app. It stays stopped after a reboot, until `moin start`. Its data stays |
 | `moin start [app]` | start a stopped app |
@@ -138,7 +140,7 @@ The first deploy to a server asks first: `Set up moin on my-server and deploy my
 
 | Command | What it does |
 | --- | --- |
-| `moin backups [app]` | the copies in your bucket and in moin cloud, one table with WHERE. The last restore check, and which copy it proved |
+| `moin backups [app]` | the copies in your bucket and in moin cloud, one table with WHERE. The last restore check, and which copy it proved. Outside an app's folder: every app, or every app of `-s <server>` |
 | `moin backups [app] --every 1h --keep 30d` | how often the app is copied, and how long each copy stays. Give one or both. With `-s <server>` and no app: the server's schedule. [How often](/docs/backups#how-often) |
 | `moin backup [app]` | a copy now |
 | `moin backup download [app]` | the newest copy as a file on your laptop, opened with your backup key, which moin asks for. `--to <copy>` another, `-o file` where, `--key-file` the key from a file. [Download a copy](/docs/backups#download-a-copy) |
@@ -149,7 +151,7 @@ The first deploy to a server asks first: `Set up moin on my-server and deploy my
 | `moin sql [app] "<query>"` | the rows of a query on the app's database. It only reads. `--limit 200` rows at most, `--db <name>` when the app has several. [Look at your data](/docs/backups#look-at-your-data) |
 | `moin sql [app] --tables` | the tables of the database |
 | `moin sql [app] "<statement>" --write` | change the data. moin shows the statement, asks, takes a copy, then runs it in one transaction. Undo it with `moin restore [app] --to before-sql` |
-| `moin bucket <server>` | the bucket of the server, never its secret, and whether your backup key is confirmed |
+| `moin bucket <server>` | where the copies go, the bucket (never its secret) and moin cloud, the last good daily check, and whether your backup key is confirmed |
 | `moin bucket set <server>` | set the bucket. moin asks for each value, then shows your backup key once |
 | `moin bucket key <server>` | a new backup key of yours. `--public age1…` takes one you have |
 | `moin bucket confirm <server>` | paste your backup key. moin opens a fresh copy with it, on your laptop |
@@ -255,6 +257,8 @@ Every command that reads takes `--json`, and prints JSON instead of a table:
 moin --json
 moin backups my-app --json
 ```
+
+`moin backups --json` is a list, one entry per app with its server, schedule and databases: one app in its folder, every app outside.
 
 `moin deploy`, `moin rollback`, `moin backup` and `moin restore` take it too. Then the log goes to stderr, and stdout holds only the JSON.
 

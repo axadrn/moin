@@ -51,9 +51,9 @@ Apps
   catalog                      Open source apps to deploy with --catalog
 
 Backups
-  backups [app]                The copies of its databases and the last check
+  backups [app]                The copies of its databases and the last check. No app: every app
   backups [app] --every 1h     How often a copy. --keep 30d how long. -s alone: the server's
-  backup [app]                 A copy now
+  backup [app]                 A copy into the bucket now
   backup download [app]        One copy, opened with your backup key, as a file
   restore [app]                Go back to a copy. It can be undone
 
@@ -179,6 +179,9 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		// Quiet: the CLI looks on your other servers, and says it if none
 		// runs the app.
 		return noAppCode
+	case errors.Is(err, daemon.ErrNeedsYourKey) && onServer:
+		// Quiet: the CLI says it, with the command as you typed it.
+		return needsKeyCode
 	case errors.Is(err, errReported):
 	default:
 		printError(stderr, err)

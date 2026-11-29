@@ -172,7 +172,7 @@ func watcherConnect(ctx context.Context, args []string, stdin io.Reader, stdout 
 		return err
 	}
 	if len(rest) == 0 {
-		return cloudConnect(ctx, server, stdout)
+		return cloudConnect(ctx, server, stdin, stdout)
 	}
 	to := daemon.Watcher{URL: rest[0]}
 	if len(rest) == 2 {

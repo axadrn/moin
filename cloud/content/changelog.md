@@ -3,6 +3,57 @@ title: Changelog
 description: What shipped in moin, newest first.
 ---
 
+## v1.0.0-beta.41
+
+November 28, 2026
+
+**In short:** A clean first run: `moin update` updates the CLI again, `moin watcher connect` checks the watcher before it says ✓, and a server whose copies go to moin cloud confirms its key and says where its copies are.
+
+### Changed
+- **Watcher connect tries first**: `moin watcher connect my-server <url> <token>` sends a first report. A wrong token or an `http://` address on the internet is refused, and nothing is saved.
+- **Where the copies go**: `moin bucket my-server` names your bucket and moin cloud, says when the daily check last restored every database, and shows your backup key also without a bucket. (#201)
+- **Every app's backups**: `moin backups` outside an app's folder lists the backups of every app. With `-s my-server`, the apps of that server. `--json` is a list now, one entry per app, also for one app.
+- **Stopped or crashed**: An app you stopped with `moin stop` is `stopped`, grey, with `moin start` under the table. An app that does not run without that is `crashed`, with its logs.
+- **An image without compose.yml**: `moin deploy my-server --image …` in a repo without a `compose.yml` runs the image as the one service `web`, on the port it exposes. Nothing is built.
+- **Secure checks your laptop first**: Without Tailscale on your laptop, moin does not offer to close public SSH after the first deploy. It says what to install.
+- **Reached over the tailnet**: After `moin secure`, moin connects to the server at its tailnet address, with the name you gave it. A server you named by its address, like `root@203.0.113.7`, keeps working for every command.
+- **Names keep their case**: An error that starts with a server, an app or a domain no longer capitalizes it.
+- **Pushed or not**: The warning that a commit is not pushed comes only for a branch that tracks a remote.
+
+### Fixed
+- **moin update**: `moin update` downloads the new CLI again. It failed with `context canceled`.
+- **No moin yet**: A command to a server without moin says so, and how to set it up, instead of `exit status 127`.
+- **Keys with a passphrase**: A server that does not answer `moin` because your key is locked hints at `ssh-add`.
+- **Follow an image without using up pulls**: `moin follow --image` asks the registry with HEAD, which Docker Hub does not count as a pull. (#187)
+- **Port 80 taken**: A server with nginx, Apache or Caddy on port 80 says so before the proxy starts.
+- **Docker's reason**: A step that fails gives Docker's last line, not `exit status 1` or the first line of a pull.
+- **.env not in the commit**: `env_file: .env` with `.env` in `.gitignore` fails before anything starts, and says to send it with `moin env push`.
+- **env push in the app's folder**: `moin env push prod.env` reads the file, for the app of the folder.
+- **A watcher hint you can run**: Under the table, a server without a watcher shows `moin watcher connect my-server`, and the docs for your own.
+- **Ports open to the internet**: The deploy and `moin` say when a service publishes a port past the proxy, without HTTPS, and how to close it.
+- **Hints that work as printed**: The hints after `moin backups`, `moin restore` and `moin sql` carry `-s`, `--from` and `--key` as you ran them.
+- **A name that is no server**: `moin update my-server` before it is in your list says to add it with `moin servers add`.
+- **A folder that is no app name**: `moin deploy` in a folder like `My_App` says to name the app with `--app`.
+- **An unknown catalog app**: `moin deploy my-server --catalog …` with a name the catalog does not have stops before anything is sent.
+- **Scripts and agents**: `moin watcher connect my-server` off a terminal stops at once when the laptop is not signed in, instead of waiting 10 minutes.
+- **An older server**: A server that does not know a command or flag of a newer CLI says to run `moin update my-server`.
+- **No moin backup without a bucket**: `moin backup` on a server without a bucket names the server and says where its scheduled copies go.
+- **Restore from a gone server**: A copy of another server, restored without your key, names the exact command that opens it, with `-s`, `--from` and `--key`. The docs of moin cloud name `--key` too.
+- **Env before a failed first deploy**: The `moin env push` a failed first deploy names finds the server, without `-s`.
+- **Rollback in scripts**: `moin rollback my-app -y` goes back to the release before.
+- **Empty logs**: `moin logs my-app` of an app without lines says so.
+- **Exec on a stopped app**: `moin exec my-app` on an app you stopped says to start it.
+- **Unlock on a laptop**: `moin unlock` on your laptop says it runs on the server, in your provider's web console.
+- **A watcher without a config**: `moin watcher run` without one says to make it with `moin watcher token`.
+- **The IP for your DNS**: `moin domains add` names the address of the A record, and of the AAAA record.
+- **Tunnel off without a tunnel**: `moin secure my-server --tunnel off` on a server without a tunnel changes nothing.
+- **One way to allow a mount**: A refused mount of a folder of the server names `mounts:` once, or `server_access` for everything.
+- **A catalog version that does not exist**: `moin update umami --version …` that does not come up says the version before keeps running, and why.
+- **1 app**: `moin servers add` says `1 app`, not `1 apps`.
+
+### Upgrade
+`curl -fsSL https://moin.run/cli.sh | sh`, then `moin update my-server`. The `moin update` of beta.38 to beta.40 can't update the CLI.
+
 ## v1.0.0-beta.40
 
 November 28, 2026
@@ -16,7 +67,7 @@ November 28, 2026
 - **Short server names**: `moin update my-server` and every other command that takes a server find the saved `root@my-server`, when it is the only one with that name.
 
 ### Upgrade
-`moin update my-server`.
+`curl -fsSL https://moin.run/cli.sh | sh`, then `moin update my-server`.
 
 ## v1.0.0-beta.39
 
@@ -65,7 +116,7 @@ November 28, 2026
 - **Connect adds the server**: `moin watcher connect my-server` on a laptop that never deployed there adds the server, so `moin watcher` shows it. (#180)
 
 ### Upgrade
-`moin update my-server`. The proxy restarts once, for a few seconds. Then `moin restart my-app` for an app with both domains.
+`curl -fsSL https://moin.run/cli.sh | sh`, then `moin update my-server`. The proxy restarts once, for a few seconds. Then `moin restart my-app` for an app with both domains.
 
 ## v1.0.0-beta.38
 

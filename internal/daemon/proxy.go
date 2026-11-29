@@ -3,12 +3,15 @@ package daemon
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
+	"syscall"
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/protocol"
@@ -243,6 +246,11 @@ func (a *apps) ensureProxy(ctx context.Context, logf func(string, ...any)) error
 		"--network", proxyNetwork, "--label", labelMode + "=" + mode, "--label", labelSetup + "=" + setup}
 	if mode == "direct" {
 		httpPort, httpsPort := envOr("HTTP_PORT", "80"), envOr("HTTPS_PORT", "443")
+		for _, port := range []string{httpPort, httpsPort} {
+			if err := portFree(port); err != nil {
+				return err
+			}
+		}
 		logf("starting the proxy on ports %s and %s", httpPort, httpsPort)
 		args = append(args, "-p", httpPort+":80", "-p", httpsPort+":443")
 	} else {
@@ -253,6 +261,19 @@ func (a *apps) ensureProxy(ctx context.Context, logf func(string, ...any)) error
 	args = append(args, flags...)
 	_, err = a.output(ctx, "docker", args...)
 	return err
+}
+
+// portFree fails when another program listens on port of this server,
+// like a web server that came with it: the proxy needs the port.
+func portFree(port string) error {
+	listener, err := net.Listen("tcp", ":"+port)
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return fmt.Errorf("port %s of this server is taken by another program, like nginx, Apache or Caddy. Stop it, then deploy again", port)
+	}
+	if err == nil {
+		listener.Close()
+	}
+	return nil
 }
 
 // serveWeb starts the proxy for a deploy and, behind moin's firewall,

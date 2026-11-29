@@ -53,6 +53,12 @@ type Result struct {
 	From      int      `json:"from,omitempty"`
 	Addresses []string `json:"addresses"`
 	Databases []string `json:"databases,omitempty"`
+	// Published are the ports its services publish to the internet, past
+	// the proxy, without HTTPS (published).
+	Published []PublishedPort `json:"published,omitempty"`
+	// PublicAddresses are the server's own addresses on the internet,
+	// where a new domain points: after `domains add` only.
+	PublicAddresses []string `json:"public_addresses,omitempty"`
 }
 
 // DeployHere deploys d on this server and writes the deploy log to out.
@@ -155,6 +161,9 @@ func ExecHere(ctx context.Context, dir, app, service string, tty bool, argv []st
 	if len(argv) == 0 || argv[0] == "" {
 		return errors.New("no command")
 	}
+	if a.stoppedOnPurpose(app) {
+		return fmt.Errorf("%s is stopped. Start it with `%s start %s`", app, build.Name, app)
+	}
 	detected, _ := a.live(app)
 	if service == "" {
 		service = detected.Service
@@ -197,6 +206,7 @@ func (a *apps) deployHere(ctx context.Context, start protocol.DeployStart, out i
 	}
 	slices.Sort(result.Databases)
 	result.Databases = slices.Compact(result.Databases)
+	result.Published = a.published(ctx)[start.App]
 	return result, nil
 }
 
@@ -325,6 +335,7 @@ func UpdateAppHere(ctx context.Context, dir, app, version string, out io.Writer)
 	result, err := DeployHere(ctx, dir, Deploy{App: app, Catalog: name, Pull: true}, out)
 	if err != nil && version != "" {
 		_ = writeWhole(a.envFile(app), old)
+		return result, fmt.Errorf("%s %s did not come up, the version before keeps running: %w", name, version, err)
 	}
 	return result, err
 }

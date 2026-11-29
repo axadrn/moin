@@ -9,10 +9,8 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode"
 
 	"charm.land/lipgloss/v2"
-	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/style"
 	"github.com/charmbracelet/colorprofile"
@@ -105,10 +103,18 @@ func printError(w io.Writer, err error) {
 	fmt.Fprintln(w, style.Danger.Render(style.SymbolFailed)+" "+message)
 }
 
-// explain turns an error into a sentence: capitalized, with the command to
-// run when there is one.
+// explain is what an error says. It is never capitalized: it may start
+// with the name of a server, an app or a domain, which are lowercase.
 func explain(err error) string {
-	return sentence(err.Error())
+	return err.Error()
+}
+
+// counted is a number of things in words: 1 app, 3 apps.
+func counted[N int | int64](count N, thing string) string {
+	if count == 1 {
+		return "1 " + thing
+	}
+	return fmt.Sprintf("%d %ss", count, thing)
 }
 
 // printJSON writes value as indented JSON, for --json.
@@ -116,16 +122,6 @@ func printJSON(w io.Writer, value any) error {
 	encoder := json.NewEncoder(w)
 	encoder.SetIndent("", "  ")
 	return encoder.Encode(value)
-}
-
-// sentence capitalizes the first word, but not one like "v4" or the name
-// of moin, which is always lowercase.
-func sentence(text string) string {
-	runes := []rune(text)
-	if len(runes) < 2 || !unicode.IsLower(runes[1]) || strings.HasPrefix(text, build.Name+" ") {
-		return text
-	}
-	return string(unicode.ToUpper(runes[0])) + string(runes[1:])
 }
 
 // table writes aligned columns. The header is muted on a terminal; cells may

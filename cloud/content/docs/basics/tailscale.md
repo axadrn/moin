@@ -35,12 +35,13 @@ So moin moves SSH there. Right after the first deploy, it asks:
 Enter means yes. moin puts the server in your tailnet. It opens a new SSH session over Tailscale. Only when that works does port 22 close to the internet. Then it prints the new line for `~/.ssh/config`:
 
 ```text
-  Point my-server at the tailnet. In ~/.ssh/config, set:
+  moin reaches my-server at my-server.tail0000.ts.net from now on.
+  For ssh of your own, point my-server at the tailnet. In ~/.ssh/config, set:
     Host my-server
       HostName my-server.tail0000.ts.net
 ```
 
-moin never edits that file itself. You change `HostName`, and `ssh my-server` goes over Tailscale from then on. [SSH only over Tailscale](/docs/security#ssh-only-over-tailscale)
+moin never edits that file itself. You change `HostName`, and `ssh my-server` goes over Tailscale from then on. moin itself needs no line: it connects to the server at its tailnet address from then on, under the name you gave it. [SSH only over Tailscale](/docs/security#ssh-only-over-tailscale)
 
 ## What you need
 

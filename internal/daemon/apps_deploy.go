@@ -264,7 +264,7 @@ func (a *apps) fetchSource(ctx context.Context, release *release) error {
 	if err != nil {
 		return err
 	}
-	release.config, release.detected, err = a.resolve(ctx, start.App, src)
+	release.config, release.detected, err = a.resolve(ctx, start.App, src, start.Image)
 	return err
 }
 

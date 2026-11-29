@@ -138,6 +138,10 @@ type appRoom struct {
 // beyondTheApp says why the server refuses a compose setting.
 const beyondTheApp = "this reaches beyond the app, so the server refuses it"
 
+// notAppFolder is a mount of a folder of the server, which mounts: in the
+// config can allow alone.
+const notAppFolder = "which is not a folder of the app"
+
 // checkCompose refuses a release whose compose file reaches beyond its
 // app, unless the server's config allows it with server_access: true. It reads
 // the compose file as it will run, after moin filled it in, so it holds for
@@ -155,9 +159,19 @@ func (a *apps) checkCompose(release *release) error {
 	}
 	room := a.roomOf(release, config)
 	if reason := room.check(config); reason != "" {
-		return fmt.Errorf("%s: %s. Allow it with server_access: true in %s", reason, beyondTheApp, ConfigFile())
+		return refusedCompose(reason)
 	}
 	return nil
+}
+
+// refusedCompose is why the server refuses a compose file, and the one way to
+// allow it: mounts: for a folder of the server, else server_access.
+func refusedCompose(reason string) error {
+	allow := "Allow it with server_access: true in " + ConfigFile()
+	if strings.Contains(reason, notAppFolder) {
+		allow = "Allow the folder with mounts: <folder> in " + ConfigFile() + ", or everything with server_access: true"
+	}
+	return fmt.Errorf("%s: %s. %s", reason, beyondTheApp, allow)
 }
 
 // roomOf is what release may reach: the app's folders and volumes, the
@@ -391,7 +405,7 @@ func (r appRoom) checkMount(mount map[string]any) string {
 		return ""
 	}
 	if !r.inData(target) && !r.inMounts(target) {
-		return "mounts " + source + ", which is not a folder of the app. Allow a folder of the server with mounts: <folder> in " + ConfigFile()
+		return "mounts " + source + ", " + notAppFolder
 	}
 	for _, folder := range r.writable {
 		if target != folder && within(folder, target) {

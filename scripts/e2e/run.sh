@@ -438,7 +438,7 @@ expect "moin backups $shop -s second --from prod lists prod's copies" "$copy" mo
 if out=$(moin restore $shop -s second --from prod --to "$copy" -y 2>&1); then
     fail "second cannot open prod's copy by itself" "the restore worked without your key:" "$out"
 fi
-said "second cannot open prod's copy by itself, and says how" "Open it with your backup key: moin restore $shop --from prod --to $copy --key"
+said "second cannot open prod's copy by itself, and says how" "Open it with your backup key: .?moin restore $shop -s second --from prod --to $copy --key"
 if out=$(echo "$other" | moin restore $shop -s second --from prod --to "$copy" --key -y 2>&1); then
     fail "another backup key opens nothing" "the restore worked with the key of second:" "$out"
 fi

@@ -6,7 +6,9 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -72,5 +74,28 @@ func TestImageWithSource(t *testing.T) {
 	}
 	if last.Detected.Image != "alpine:latest" {
 		t.Fatalf("detected = %+v", last.Detected)
+	}
+}
+
+// TestImageWithoutCompose: an image deploy of a commit without a compose
+// file or a Dockerfile runs the image as service web. Railpack builds
+// nothing.
+func TestImageWithoutCompose(t *testing.T) {
+	ctx := context.Background()
+	if out, err := exec.CommandContext(ctx, "docker", "pull", "--quiet", "alpine:latest").CombinedOutput(); err != nil {
+		t.Fatalf("pull: %v %s", err, out)
+	}
+	src := t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, "README.md"), []byte("# hello\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	a := newApps(t.TempDir())
+	config, detected, err := a.resolve(ctx, "imgonly", src, "alpine:latest")
+	if err != nil {
+		t.Fatal(err)
+	}
+	web, _ := config["services"].(map[string]any)["web"].(map[string]any)
+	if detected.Kind != "image" || detected.Service != "web" || detected.Port != 8080 || web["image"] != "alpine:latest" {
+		t.Fatalf("detected %+v, web %v", detected, web)
 	}
 }

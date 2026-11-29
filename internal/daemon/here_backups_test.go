@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/protocol"
@@ -63,17 +64,38 @@ func TestAlertsHere(t *testing.T) {
 	}
 }
 
-// A watcher is added once per address, with its newest token, and removed
-// by its address.
+// fakeWatcher is a watcher on this machine that takes the reports
+// carrying one of tokens and answers 401 to the rest.
+func fakeWatcher(t *testing.T, tokens ...string) string {
+	watcher := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		for _, token := range tokens {
+			if r.URL.Path == "/report" && r.Header.Get("Authorization") == "Bearer "+token {
+				w.WriteHeader(http.StatusNoContent)
+				return
+			}
+		}
+		http.Error(w, "unknown token", http.StatusUnauthorized)
+	}))
+	t.Cleanup(watcher.Close)
+	return watcher.URL
+}
+
+// A watcher is added only when it took a first report, once per address,
+// with its newest token, and removed by its address.
 func TestWatchersHere(t *testing.T) {
 	useConfig(t, "name: prod\n")
-	for _, wrong := range []Watcher{{URL: "watcher.example.com", Token: "t"}, {URL: "https://watcher.example.com"}} {
-		if err := ConnectWatcherHere(wrong); err == nil {
+	dir := t.TempDir()
+	address := fakeWatcher(t, "old", "new")
+	for _, wrong := range []Watcher{{URL: "watcher.example.com", Token: "t"}, {URL: address}, {URL: address, Token: "wrong"}, {URL: "http://203.0.113.7:8080", Token: "old"}} {
+		if err := ConnectWatcherHere(context.Background(), dir, wrong); err == nil {
 			t.Errorf("took %+v", wrong)
 		}
 	}
+	if addresses, _ := WatchersHere(); len(addresses) != 0 {
+		t.Fatalf("saved a watcher that took no report: %q", addresses)
+	}
 	for _, token := range []string{"old", "new"} {
-		if err := ConnectWatcherHere(Watcher{URL: "https://watcher.example.com", Token: token}); err != nil {
+		if err := ConnectWatcherHere(context.Background(), dir, Watcher{URL: address, Token: token}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -84,7 +106,7 @@ func TestWatchersHere(t *testing.T) {
 	if err := DisconnectWatcherHere("https://other.example.com"); err == nil {
 		t.Fatal("removed a watcher that is not there")
 	}
-	if err := DisconnectWatcherHere("https://watcher.example.com"); err != nil {
+	if err := DisconnectWatcherHere(address); err != nil {
 		t.Fatal(err)
 	}
 	if addresses, _ := WatchersHere(); len(addresses) != 0 {
@@ -106,5 +128,43 @@ func TestNameServer(t *testing.T) {
 	}
 	if config, _ := LoadConfig(); config.Name != "prod" {
 		t.Fatalf("name = %q", config.Name)
+	}
+}
+
+// moin bucket learns where the copies go: a server without a bucket whose
+// watcher takes copies has them there. A watcher you run yourself,
+// which answers 404, and one that is away take none.
+func TestCheckBucketWithoutABucket(t *testing.T) {
+	taking := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer taking.Close()
+	own := httptest.NewServer(http.NotFoundHandler())
+	defer own.Close()
+	away := httptest.NewServer(http.NotFoundHandler())
+	away.Close()
+	useConfig(t, "name: prod\nwatchers:\n  - url: "+taking.URL+"\n    token: t\n  - url: "+own.URL+"\n    token: t\n  - url: "+away.URL+"\n    token: t\n")
+	check, err := CheckBucketHere(t.Context(), t.TempDir())
+	if err != nil || check.Bucket != nil || len(check.CopiesTo) != 1 || check.CopiesTo[0] != taking.URL {
+		t.Fatalf("check = %+v, %v", check, err)
+	}
+}
+
+// The last check of a server is the oldest newest good check of its
+// databases with copies, and none while one failed or has none.
+func TestLastChecked(t *testing.T) {
+	early, late := time.Now().Add(-2*time.Hour), time.Now()
+	good := func(at *time.Time) protocol.DatabaseBackup {
+		return protocol.DatabaseBackup{CopiedAt: &late, CheckedAt: at}
+	}
+	if got := lastChecked(map[string][]protocol.DatabaseBackup{"shop": {good(&late), good(&early)}, "blog": {{}}}); got == nil || !got.Equal(early) {
+		t.Fatalf("both checked: %v", got)
+	}
+	failed := good(&late)
+	failed.CheckError = "did not restore"
+	for _, statuses := range []map[string][]protocol.DatabaseBackup{nil, {"shop": {good(&late), failed}}, {"shop": {good(nil)}}} {
+		if got := lastChecked(statuses); got != nil {
+			t.Errorf("%v: %v", statuses, got)
+		}
 	}
 }

@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/axadrn/moin/internal/build"
 )
 
 // checkSourceFiles refuses a compose file that would read files of the
@@ -21,8 +24,10 @@ import (
 //     compose file as moin keeps it (readComposeConfig): after ~ and the
 //     project folder, which a second guess here would get wrong. A path
 //     with ${VAR} in it would point elsewhere once the env changes, so it
-//     is refused.
-func checkSourceFiles(src string, config map[string]any) error {
+//     is refused. One that must be there and is not, like a .env your
+//     .gitignore keeps out of the commit, is an error now, with what to do:
+//     compose would only fail when the app starts.
+func checkSourceFiles(app, src string, config map[string]any) error {
 	services, _ := config["services"].(map[string]any)
 	for _, name := range sortedKeys(services) {
 		service, _ := services[name].(map[string]any)
@@ -38,8 +43,29 @@ func checkSourceFiles(src string, config map[string]any) error {
 				return fmt.Errorf("service %s: env_file %s is not in the app's source, so the server refuses it", name, file)
 			}
 		}
+		if missing := missingEnvFile(service); missing != "" {
+			relative, _ := filepath.Rel(resolved(src), resolved(missing))
+			return fmt.Errorf("service %s reads %s, which is not in your commit. Send its values with `%s env push %s %s`, then make it optional in compose.yml: `env_file: [{path: %s, required: false}]`", name, relative, build.Name, app, relative, relative)
+		}
 	}
 	return nil
+}
+
+// missingEnvFile is the first env file of service that must be there and
+// is not, "" for none. compose writes each as {path, required}.
+func missingEnvFile(service map[string]any) string {
+	items, _ := service["env_file"].([]any)
+	for _, item := range items {
+		file, _ := item.(map[string]any)
+		path, _ := file["path"].(string)
+		if required, ok := file["required"].(bool); path == "" || ok && !required {
+			continue
+		}
+		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
+			return path
+		}
+	}
+	return ""
 }
 
 // envFilePaths are the env files a service reads. compose writes each as

@@ -71,6 +71,8 @@ The app is named after the folder: `my-app`. From now on, `moin deploy` in the f
 
 ## 3. Close public SSH
 
+Install Tailscale on your laptop first, and log in: [tailscale.com/download](https://tailscale.com/download). A Tailscale account is enough. The free plan works. Without it, moin does not ask, and says what to install.
+
 Right after the first deploy, moin asks:
 
 ```text
@@ -79,7 +81,7 @@ Right after the first deploy, moin asks:
 
 Press Enter. moin puts the server in your tailnet, your own private network. It makes sure a new SSH session over Tailscale works, and only then closes port 22 to the internet. If you can't get back in within 2 minutes, port 22 opens again by itself.
 
-Then point `my-server` at the tailnet, as moin prints it, in `~/.ssh/config`. From then on, nobody on the internet can reach port 22. It needs Tailscale on your laptop, and a Tailscale account. The free plan works. [Security](/docs/security#ssh-only-over-tailscale)
+moin connects to `my-server` at its tailnet address from then on. For `ssh my-server` of your own, point it at the tailnet in `~/.ssh/config`, as moin prints it. From then on, nobody on the internet can reach port 22. [Security](/docs/security#ssh-only-over-tailscale)
 
 ## 4. See it
 

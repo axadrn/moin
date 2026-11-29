@@ -65,11 +65,12 @@ func TestOnRemote(t *testing.T) {
 	}
 	git("init", "-q", "-b", "main")
 	git("commit", "-q", "--allow-empty", "--no-verify", "-m", "one")
-	check("a remote", false)
+	check("", false)
 
+	// A remote the branch does not follow is no upstream.
 	git("init", "-q", "--bare", bare)
 	git("remote", "add", "origin", bare)
-	check("origin", false)
+	check("", false)
 
 	git("push", "-q", "--no-verify", "-u", "origin", "main")
 	check("origin", true)
@@ -82,6 +83,24 @@ func TestOnRemote(t *testing.T) {
 func TestDeployDomainNeedsCatalog(t *testing.T) {
 	err := deploy(t.Context(), []string{"prod", "--domain", "shop.example.com"}, strings.NewReader(""), io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "--domain goes with --catalog") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+// A catalog app this CLI does not know stops before anything is sent.
+func TestDeployUnknownCatalogApp(t *testing.T) {
+	err := deploy(t.Context(), []string{"prod", "--catalog", "umamy"}, strings.NewReader(""), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "the catalog has no umamy") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+// deploy --image outside git says what it needs, in one thought.
+func TestDeployImageWithoutGit(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(t.TempDir()))
+	_, err := deploySource(t.Context(), "traefik/whoami", "", io.Discard)
+	if err == nil || err.Error() != "deploy --image takes the compose.yml and the settings of this folder's commit, so it needs a git repository with a commit" {
 		t.Errorf("err = %v", err)
 	}
 }

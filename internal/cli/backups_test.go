@@ -15,6 +15,7 @@ import (
 	"filippo.io/age"
 
 	"github.com/axadrn/moin/internal/alert"
+	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -197,5 +198,84 @@ func TestKeyCopyFromAnOlderServer(t *testing.T) {
 	fakeSSH(t, `null`)
 	if copy, err := keyCopy(context.Background(), "prod"); err != nil || copy != nil {
 		t.Fatalf("copy = %+v, err = %v, want none", copy, err)
+	}
+}
+
+// moin bucket says where the copies go: a server whose copies go only to
+// moin cloud is backed up, without a bucket.
+func TestPrintCopiesGo(t *testing.T) {
+	checked := time.Now().Add(-3 * time.Hour)
+	for _, c := range []struct {
+		check     daemon.BucketCheck
+		want, not string
+	}{
+		{daemon.BucketCheck{}, "Nothing is backed up", "go to"},
+		{daemon.BucketCheck{CopiesTo: []string{cloudURL()}, Checked: &checked}, "The copies of prod go to moin cloud. It has no bucket of its own.", "Nothing is backed up"},
+		{daemon.BucketCheck{Bucket: &daemon.Bucket{Bucket: "b"}, CopiesTo: []string{cloudURL()}}, "The copies also go to moin cloud.", "Nothing is backed up"},
+	} {
+		var out bytes.Buffer
+		printCopiesGo(&out, "prod", c.check)
+		if !strings.Contains(out.String(), c.want) || strings.Contains(out.String(), c.not) {
+			t.Errorf("%+v:\n%s", c.check, out.String())
+		}
+		if c.check.Checked != nil && !strings.Contains(out.String(), "3h ago") {
+			t.Errorf("no last check:\n%s", out.String())
+		}
+	}
+}
+
+// Outside the folder of an app, moin backups is every app; in it, that
+// app, without a question to every server first.
+func TestBackupsOfEveryApp(t *testing.T) {
+	dir := t.TempDir()
+	runs := filepath.Join(dir, "runs")
+	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\ncase \"$*\" in\n" +
+		"*plain*) exit 98 ;;\n" +
+		"*\\'apps\\'*) echo '{\"version\": \"v1.0.0\", \"apps\": [{\"name\": \"blog\", \"release\": 1}]}' ;;\n" +
+		"*schedule*) echo '{\"every\": \"1h\", \"keep\": \"30d\"}' ;;\n" +
+		"*) echo '[]' ;;\nesac\n"
+	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
+	t.Setenv("PATH", dir)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, folder := range []string{"blog", "plain"} {
+		os.Mkdir(filepath.Join(dir, folder), 0o755)
+	}
+	t.Chdir(filepath.Join(dir, "plain"))
+	var out strings.Builder
+	if err := backups(t.Context(), []string{"-s", "prod"}, &out); err != nil || !strings.Contains(out.String(), " on prod") {
+		t.Errorf("outside an app: %v\n%s", err, out.String())
+	}
+	t.Chdir(filepath.Join(dir, "blog"))
+	os.Remove(runs)
+	out.Reset()
+	if err := backups(t.Context(), []string{"-s", "prod"}, &out); err != nil || strings.Contains(out.String(), " on prod") || strings.Contains(readFile(t, runs), "'apps'") {
+		t.Errorf("in the folder of blog: %v\n%s\nran %s", err, out.String(), readFile(t, runs))
+	}
+}
+
+// A hint names where the app is the way the command ran: -s, and --from
+// with --key.
+func TestWhereFlags(t *testing.T) {
+	flags := newFlags("backups", "backups").withServer()
+	if err := flags.parse([]string{"-s", "new"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := whereFlags(flags, "prod"); got != " -s new --from prod --key" {
+		t.Errorf("got %q", got)
+	}
+	if got := whereFlags(newFlags("backups", "backups").withServer(), ""); got != "" {
+		t.Errorf("without flags: %q", got)
+	}
+}
+
+// A copy another server made, restored without your key, gives the very
+// command that opens it.
+func TestRestoreNeedsYourKey(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	failingSSH(t, needsKeyCode)
+	err := restore(t.Context(), []string{"shop", "-s", "second", "--from", "prod", "--to", "20261127T140000Z-482913", "-y"}, strings.NewReader(""), io.Discard)
+	want := "Open it with your backup key: `moin restore shop -s second --from prod --to 20261127T140000Z-482913 --key`"
+	if err == nil || !strings.Contains(err.Error(), want) {
+		t.Errorf("err = %v", err)
 	}
 }

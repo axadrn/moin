@@ -47,7 +47,15 @@ Right after, moin shows your backup key, once, and asks you to paste it back. [Y
 - The key lives on the server, in `/etc/moin/config.yml`, readable only by root. [Server config](/docs/config#bucket)
 - `moin bucket my-server` shows what is set, never the secret. It checks the lock again, and `--json` says `"locked": true`.
 
-Without a bucket and without [moin cloud](#copies-to-moin-cloud), moin copies nothing. `moin bucket my-server` says so: `my-server has no bucket yet, so nothing is backed up.` And `moin` shows a `!` line for each app with a database: `my-app: no backup yet.`
+Without a bucket and without [moin cloud](#copies-to-moin-cloud), moin copies nothing. `moin bucket my-server` says so: `my-server has no bucket yet, and no watcher takes its copies. Nothing is backed up.` And `moin` shows a `!` line for each app with a database: `my-app: no backup yet.`
+
+`moin bucket my-server` says where the copies go, your bucket, moin cloud or both, and when the daily check last restored a copy of every database:
+
+```text
+The copies of my-server go to moin cloud. It has no bucket of its own.
+✓ The daily check last restored a copy of every database 3h ago.
+✓ Every copy is encrypted for your backup key, which you confirmed: age1…
+```
 
 ## Lock your bucket
 
@@ -128,7 +136,7 @@ moin bucket key my-server
 - **Out of reach**: your server can add a copy there. It can never read, list or delete one. Each stays 14 days.
 - **Restore**: `moin backups my-app` lists them beside the copies in your bucket, WHERE says `moin cloud`. `moin restore my-app` puts one back, also on a new server. [Restore from moin cloud](/docs/cloud#a-copy-your-server-cant-delete)
 
-Without a bucket there is no copy before a deploy. `moin backup`, `moin backups` and `moin restore` work on your bucket only.
+Without a bucket there is no copy before a deploy, and no `moin backup`: it copies into your bucket. `moin backups` and `moin restore` work with the copies in moin cloud too, and `moin bucket confirm` confirms your key with a fresh copy.
 
 ## Encryption
 
@@ -156,7 +164,7 @@ only this key reads the copies. Keep it in your password manager.
 ✓ Your key opens the copies of my-server: it read the copy 20261127T140000Z-118204 of /data/my-app.db from the bucket to the end
 ```
 
-To confirm it, moin takes a fresh copy of the server's smallest database. It fetches that copy as it lies in the bucket, and opens and reads it on your laptop, with the key you pasted. Only then does the server note that you have the key.
+To confirm it, moin takes a fresh copy of the server's smallest database. It fetches that copy as it lies in the bucket, and opens and reads it on your laptop, with the key you pasted. A server without a bucket, whose copies go to moin cloud, sends the fresh copy straight, encrypted as it would leave. Only then does the server note that you have the key.
 
 - Until you confirm it, `moin` shows a `!` line: `my-server: your backup key is not confirmed.` Confirm it later with `moin bucket confirm my-server`.
 - `moin bucket my-server` says whether every copy is encrypted for a key you confirmed, and shows its public half.
@@ -170,7 +178,9 @@ To confirm it, moin takes a fresh copy of the server's smallest database. It fet
 moin backups my-app
 ```
 
-Every database of the app, its copies, the last restore check, and which copy that check proved: it says `✓ checked`. WHERE says where a copy lies: `bucket` or `moin cloud`.
+Every database of the app, its copies, the last restore check, and which copy that check proved: it says `✓ checked`, or `checked` off a terminal. WHERE says where a copy lies: `bucket` or `moin cloud`.
+
+Outside the folder of an app, `moin backups` shows every app on every server, each under its name. `moin backups -s my-server` shows the apps of one server.
 
 ```text
 /data/my-app.db

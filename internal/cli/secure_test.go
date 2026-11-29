@@ -1,7 +1,12 @@
 package cli
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -104,5 +109,109 @@ func TestCheckTailnet(t *testing.T) {
 		if err == nil && got.Name != c.name {
 			t.Errorf("%+v: name = %q, want %q", c.tailnet, got.Name, c.name)
 		}
+	}
+}
+
+// After secure, a server keeps its name in the list and in apps.json,
+// and moin connects to it at its tailnet address: every later ssh goes
+// there. An alias of the ssh config gets the line to change there.
+func TestPointAt(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	saveServers([]string{"root@203.0.113.7", "prod"})
+	saveApps(map[string][]string{"my-app": {"root@203.0.113.7", "prod"}})
+	var out bytes.Buffer
+	if err := pointAt(&out, "root@203.0.113.7", "203.0.113.7", "web-1.example.ts.net"); err != nil {
+		t.Fatal(err)
+	}
+	if servers, _ := loadServers(); !slices.Equal(servers, []string{"root@203.0.113.7", "prod"}) {
+		t.Errorf("servers = %q", servers)
+	}
+	if apps := loadApps(); !slices.Equal(apps["my-app"], []string{"root@203.0.113.7", "prod"}) {
+		t.Errorf("apps = %q", apps)
+	}
+	if !strings.Contains(out.String(), "root@web-1.example.ts.net") {
+		t.Errorf("out = %q", out.String())
+	}
+	ssh := sshCommand(t.Context(), "root@203.0.113.7", "true", false)
+	if !slices.Contains(ssh.Args, "HostName=web-1.example.ts.net") || ssh.Args[len(ssh.Args)-2] != "root@203.0.113.7" {
+		t.Errorf("ssh = %q", ssh.Args)
+	}
+	if address, _ := sshHostname(t.Context(), "root@203.0.113.7"); address != "web-1.example.ts.net" {
+		t.Errorf("ssh dials %q", address)
+	}
+	// Saving the list again keeps the address.
+	if err := addServer("new"); err != nil || serverAddress("root@203.0.113.7") != "web-1.example.ts.net" {
+		t.Errorf("address after add: %q, %v", serverAddress("root@203.0.113.7"), err)
+	}
+	out.Reset()
+	if err := pointAt(&out, "prod", "198.51.100.4", "prod.example.ts.net"); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "HostName prod.example.ts.net") || serverAddress("prod") != "prod.example.ts.net" {
+		t.Errorf("an alias: %q", out.String())
+	}
+}
+
+// Before a server joins a tailnet, this computer must be in one: without
+// Tailscale, or logged out, moin stops with where to get it.
+func TestLaptopTailnet(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	if err := laptopTailnet(t.Context()); err == nil || !strings.Contains(err.Error(), "tailscale.com/download") {
+		t.Errorf("no tailscale: %v", err)
+	}
+	for state, ok := range map[string]bool{"Running": true, "NeedsLogin": false} {
+		fake := "#!/bin/sh\necho '{\"BackendState\": \"" + state + "\"}'\n"
+		if err := os.WriteFile(filepath.Join(dir, "tailscale"), []byte(fake), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := laptopTailnet(t.Context()); (err == nil) != ok {
+			t.Errorf("%s: %v", state, err)
+		}
+	}
+}
+
+// moin unlock on a laptop says it runs on the server.
+func TestUnlockOnALaptop(t *testing.T) {
+	t.Setenv("MOIN_STATE_DIR", filepath.Join(t.TempDir(), "none"))
+	err := unlock(t.Context(), nil, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "runs on the server") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+// --tunnel off on a server without a tunnel changes nothing and joins no
+// tailnet.
+func TestTunnelOffWithoutATunnel(t *testing.T) {
+	runs := fakeSSH(t, `{"version": "v1.0.0", "apps": [], "tunnel": false}`)
+	var out strings.Builder
+	if err := secure(t.Context(), []string{"web-1", "--tunnel", "off"}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "the web is on ports 80 and 443 already") || strings.Count(readFile(t, runs), "\n") != 1 {
+		t.Errorf("out %q, ran %q", out.String(), readFile(t, runs))
+	}
+	// An older server does not say: it decides itself, moin goes on.
+	runs = fakeSSH(t, `{"version": "v1.0.0", "apps": []}`)
+	out.Reset()
+	secure(t.Context(), []string{"web-1", "--tunnel", "off"}, strings.NewReader(""), &out)
+	if strings.Contains(out.String(), "already") || strings.Count(readFile(t, runs), "\n") < 2 {
+		t.Errorf("an older server: out %q, ran %q", out.String(), readFile(t, runs))
+	}
+}
+
+// The server joins no tailnet while this computer is in none. A server in
+// a tailnet already needs no look at this computer.
+func TestJoinTailnetChecksThisComputer(t *testing.T) {
+	runs := fakeSSH(t, `{}`)
+	if _, err := joinTailnet(t.Context(), "web-1", strings.NewReader(""), io.Discard); err == nil || !strings.Contains(err.Error(), "Nothing changed on web-1") {
+		t.Errorf("err = %v", err)
+	}
+	if n := strings.Count(readFile(t, runs), "\n"); n != 1 {
+		t.Errorf("ssh ran %d times, want only the question", n)
+	}
+	fakeSSH(t, `{"ip": "100.64.0.7", "name": "web-1.example.ts.net"}`)
+	if tailnet, err := joinTailnet(t.Context(), "web-1", strings.NewReader(""), io.Discard); err != nil || tailnet.IP != "100.64.0.7" {
+		t.Errorf("in a tailnet: %+v, %v", tailnet, err)
 	}
 }

@@ -192,17 +192,7 @@ func (w *watch) report(ctx context.Context, config Config, containers map[string
 		w.missed = 0
 		return
 	}
-	r := report.Report{Server: config.Name, Version: build.Version, EverySeconds: int(watchEvery.Seconds()), Apps: []report.App{}}
-	r.Knocks = knocksReport(filepath.Dir(w.apps.dir))
-	// The watchers alert where the server does, when it no longer can.
-	r.Alerts = config.Alerts
-	r.Problems = reportProblems(problems)
-	for _, app := range w.apps.names() {
-		if w.apps.current(app) == 0 {
-			continue
-		}
-		r.Apps = append(r.Apps, w.reportApp(app, containers[app], statuses[app]))
-	}
+	r := w.newReport(config, containers, statuses, problems)
 	reached := false
 	for _, watcher := range config.Watchers {
 		err := report.Send(ctx, watcher.URL, watcher.Token, r)
@@ -217,6 +207,30 @@ func (w *watch) report(ctx context.Context, config Config, containers map[string
 		return
 	}
 	w.missed++
+}
+
+// newReport is how the server stands, for its watchers.
+func (w *watch) newReport(config Config, containers map[string]appContainers, statuses map[string][]protocol.DatabaseBackup, problems map[string]alert.Message) report.Report {
+	r := report.Report{Server: config.Name, Version: build.Version, EverySeconds: int(watchEvery.Seconds()), Apps: []report.App{}}
+	r.Knocks = knocksReport(filepath.Dir(w.apps.dir))
+	// The watchers alert where the server does, when it no longer can.
+	r.Alerts = config.Alerts
+	r.Problems = reportProblems(problems)
+	for _, app := range w.apps.names() {
+		if w.apps.current(app) == 0 {
+			continue
+		}
+		r.Apps = append(r.Apps, w.reportApp(app, containers[app], statuses[app]))
+	}
+	return r
+}
+
+// send sends one report to watcher now, the one the daemon would send.
+func (w *watch) send(ctx context.Context, config Config, watcher Watcher) error {
+	containers := w.apps.containers(ctx)
+	statuses := w.apps.backups.statuses(ctx)
+	r := w.newReport(config, containers, statuses, w.problems(config, containers, statuses))
+	return report.Send(ctx, watcher.URL, watcher.Token, r)
 }
 
 // reportApp is one app in a report.
@@ -279,11 +293,12 @@ func (w *watch) problems(config Config, containers map[string]appContainers, sta
 	add := func(key, app, title, text string) {
 		problems[key] = alert.Message{Server: config.Name, App: app, Title: title, Text: text}
 	}
+	noBucket := noBucket(config.Name).Error()
 	for app, databases := range statuses {
 		for _, status := range databases {
 			switch {
 			// A server without a bucket is no news: the deploy said so.
-			case status.Error == "" || status.Error == errNoBucket.Error():
+			case status.Error == "" || status.Error == noBucket:
 			// A bucket that is away is one problem, not one for each database.
 			case status.BucketDown:
 				add("bucket", "", "the bucket takes no backups", status.Error)

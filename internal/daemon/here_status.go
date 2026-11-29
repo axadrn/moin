@@ -21,6 +21,9 @@ type Status struct {
 	Needs []Need `json:"needs,omitempty"`
 	// PublicSSH: port 22 is open to the internet.
 	PublicSSH bool `json:"public_ssh"`
+	// Tunnel: the web comes through a Cloudflare Tunnel, not on ports 80
+	// and 443. A server before beta.41 says nothing: nil.
+	Tunnel *bool `json:"tunnel"`
 	// KnocksToday is how many connections the firewall dropped today.
 	KnocksToday int64 `json:"knocks_today"`
 }
@@ -37,9 +40,11 @@ type Need struct {
 // AppStatus is one app: its live release, whether its containers run, and
 // its addresses.
 type AppStatus struct {
-	Name      string   `json:"name"`
-	Release   int      `json:"release"`
-	Running   bool     `json:"running"`
+	Name    string `json:"name"`
+	Release int    `json:"release"`
+	Running bool   `json:"running"`
+	// Stopped: it does not run because you stopped it, with `moin stop`.
+	Stopped   bool     `json:"stopped,omitempty"`
 	Addresses []string `json:"addresses"`
 	// Password: the app asks every visitor for its password.
 	Password bool `json:"password,omitempty"`
@@ -57,13 +62,20 @@ func StatusHere(ctx context.Context, dir string) Status {
 		status.Watchers = watchers
 	}
 	status.PublicSSH = PublicSSHHere(ctx, dir)
+	file, _ := loadServerFile(dir)
+	tunnel := file.TunnelToken != ""
+	status.Tunnel = &tunnel
 	status.KnocksToday = knocksToday(dir)
-	if config, err := LoadConfig(); err == nil {
+	config, err := LoadConfig()
+	// Without its config the server knows no name for the commands.
+	named := err == nil
+	if named {
 		statuses := a.backups.statuses(ctx)
 		status.Needs = append(backupKeyNeeds(config, statuses), backupNeeds(config, statuses)...)
 		status.Needs = append(status.Needs, tailnetStatusNeeds(ctx, dir, config.Name)...)
 		status.Needs = append(status.Needs, bucketNeeds(config)...)
 	}
+	published := a.published(ctx)
 	for _, app := range a.names() {
 		release := a.current(app)
 		if release == 0 {
@@ -77,6 +89,12 @@ func StatusHere(ctx context.Context, dir string) Status {
 			Addresses: a.addresses(detected),
 			Password:  a.hasPassword(app),
 			Catalog:   a.record(app, release).Catalog,
+		}
+		entry.Stopped = !entry.Running && a.stoppedOnPurpose(app)
+		for _, port := range published[app] {
+			if named {
+				status.Needs = append(status.Needs, Need{Text: app + ": " + port.Text(), Command: build.Name + " secure " + config.Name})
+			}
 		}
 		if entry.Catalog != "" {
 			env, _ := a.env(app)

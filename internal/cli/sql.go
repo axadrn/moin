@@ -83,9 +83,9 @@ func sqlCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 			return printJSON(stdout, result)
 		}
 		if *write && !*tables {
-			done(stdout, "%s changed in %s of %s", rowCount(result.Affected), result.Database, app)
+			done(stdout, "%s changed in %s of %s", counted(result.Affected, "row"), result.Database, app)
 			if result.Copy != "" {
-				hint(stdout, "Undo it with", build.Name+" restore "+app+" --to "+daemon.BeforeSQL)
+				hint(stdout, "Undo it with", build.Name+" restore "+app+whereFlags(flags, "")+" --to "+daemon.BeforeSQL)
 			}
 			return nil
 		}
@@ -140,16 +140,8 @@ func printRows(stdout io.Writer, result daemon.SQLResult) {
 	}
 	table(stdout, result.Columns, rows)
 	if result.More {
-		fmt.Fprintln(stdout, style.Muted.Render("Only the first "+rowCount(int64(len(result.Rows)))+". More with --limit, all of every value with --json."))
+		fmt.Fprintln(stdout, style.Muted.Render("Only the first "+counted(len(result.Rows), "row")+". More with --limit, all of every value with --json."))
 	}
-}
-
-// rowCount is a number of rows in words: 1 row, 3 rows.
-func rowCount(count int64) string {
-	if count == 1 {
-		return "1 row"
-	}
-	return strconv.FormatInt(count, 10) + " rows"
 }
 
 // hereSQL is `here sql <app>` on the server, with the query on stdin.
