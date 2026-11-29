@@ -23,10 +23,10 @@ import (
 //	  ────────────────────────────────────────────────────────────────
 //	  8/8 apps running · 2/2 servers online
 //
-//	  prod-01                      │  crm
+//	  server-1                     │  crm
 //	  ▌ crm      ● running   v14   │  ● running   v14 · deployed 16h ago
 //	    finances ● running   v10   │  ──────────────────────────────────
-//	                               │  Server    prod-01
+//	                               │  Server    server-1
 //	                               │  Domain    https://crm.example.com
 //	  ────────────────────────────────────────────────────────────────
 //	  ◐ restarting crm · health check · 3s
