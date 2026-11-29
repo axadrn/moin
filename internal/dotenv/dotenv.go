@@ -7,6 +7,7 @@ package dotenv
 import (
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 )
@@ -141,4 +142,28 @@ func (c Change) String() string {
 		return "changes nothing"
 	}
 	return strings.Join(parts, "; ")
+}
+
+// Load sets the env vars of the .env file at path in this process. It skips
+// a missing file silently and never overrides a variable that is already set.
+func Load(path string) error {
+	text, err := os.ReadFile(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	env, err := Parse(string(text))
+	if err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	for key, value := range env {
+		if _, set := os.LookupEnv(key); !set {
+			if err := os.Setenv(key, value); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

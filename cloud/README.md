@@ -13,6 +13,9 @@ Read `DESIGN.md` for how it looks. The docs are in `content/docs`, served at
 task dev   # the site on a free port, with hot reload
 ```
 
+Copy `.env.example` to `.env` and fill in what you need: the site loads it
+in development.
+
 The image builds from the repo root: `docker build .`
 
 ## License
