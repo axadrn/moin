@@ -29,8 +29,6 @@ source of truth.
 ## Code map
 
 - `cmd/server`: the site's `main`.
-- `cmd/import`: brings the paying workspaces of the old service into moin
-  cloud, once.
 - `cmd/devport`: finds a free port for `task dev`.
 - `internal/routes`: which handler answers which address, and the
   middleware around all of them.
