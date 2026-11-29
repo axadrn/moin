@@ -1,7 +1,7 @@
 name: CI
 
 # CI checks every pull request, and merging needs it green. It also runs by
-# hand (Actions, Run workflow) and before every deploy. A newer push to the
+# hand (Actions, Run workflow) and before every release. A newer push to the
 # same pull request stops the run before it.
 on:
   pull_request:

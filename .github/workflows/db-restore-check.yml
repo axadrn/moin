@@ -6,7 +6,9 @@ name: Database restore check
 # checks it, and it must have workspaces. A failed run mails the
 # maintainers. The bucket is in the repository secrets LITESTREAM_ENDPOINT,
 # LITESTREAM_BUCKET, LITESTREAM_ACCESS_KEY_ID and
-# LITESTREAM_SECRET_ACCESS_KEY. cloud/content/docs/shipping.md
+# LITESTREAM_SECRET_ACCESS_KEY. That key only reads, and only this one
+# bucket: GitHub can't change or delete a copy. Only the server holds a key
+# that writes. cloud/content/docs/shipping.md
 on:
   schedule:
     - cron: "17 5 * * 1"
