@@ -67,7 +67,7 @@ func TestSiteSearchFindsDocsAndCatalog(t *testing.T) {
 
 func TestDocsPageEndsWithTheNextPage(t *testing.T) {
 	body := serveDocs(t, newDocsTestService(t), "/docs/getting-started").Body.String()
-	for _, want := range []string{"First step", `href="/docs/guides/domains"`, "Next: </span>Domains", `href="/docs"`} {
+	for _, want := range []string{"First step", `href="/docs/guides/domains"`, "Next: </span>Domains", `href="/docs"`, `aria-current="page"`, `On this page`, `href="#first-step"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page misses %q", want)
 		}

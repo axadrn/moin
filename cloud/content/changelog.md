@@ -3,6 +3,30 @@ title: Changelog
 description: What shipped in moin, newest first.
 ---
 
+## v1.0.0-beta.42
+
+November 29, 2026
+
+**In short:** A cleaner terminal UI that shows moin cloud copies and wraps long warnings, the same server warnings in moin cloud and self-hosted watchers, more named knock ports, and a sidebar with an active table of contents on every docs page.
+
+### New
+- **Docs sidebar and table of contents**: Every docs page now has a sticky navigation sidebar on the left and an active "On this page" table of contents on the right, with matching slide-over drawers on phones and tablets.
+- **Same warnings everywhere**: Unconfirmed or missing backup keys, open public SSH, and publicly published app ports now appear under Needs you in moin cloud and self-hosted watchers, matching the CLI and terminal UI.
+- **More named knock ports**: `moin knocks` and the landing page now name HTTP / HTTPS (80, 443 on servers behind a tunnel or without public web ports), n8n (5678), ClickHouse (8123), Portainer (9443), SIP (5060), and WinRM (5985, 5986).
+
+### Changed
+- **Redesigned terminal UI**: `moin` now uses a borderless split layout with hairline dividers, a highlighted selection bar, a summary strip, full-width live logs, and floating modals that adapt to light and dark terminals.
+- **Crashed vs. stopped**: Apps that stop on their own now say `crashed` across the CLI, terminal UI, and watcher pages; apps you stopped with `moin stop` stay muted `stopped` and never raise a warning.
+
+### Fixed
+- **moin cloud backups in the terminal UI**: The terminal UI now lists copies stored in moin cloud alongside bucket copies instead of showing `! no copy yet` on cloud-only servers, and points cloud restores to the `moin restore` command.
+- **No cut-off warnings in the terminal UI**: Long warnings and error messages in the detail pane now wrap cleanly instead of clipping at the right edge.
+- **Updated database list in the terminal UI**: Apps without a database now list all supported engines, including MySQL, MariaDB, MongoDB, ClickHouse, and Redis.
+- **Docs samples**: Updated backup download formats and CLI output samples in the docs. (#186)
+
+### Upgrade
+`moin update`, then `moin update my-server`.
+
 ## v1.0.0-beta.41
 
 November 28, 2026
