@@ -33,7 +33,7 @@ Your server never accepts a connection from the internet. So ports 80 and 443 ca
 moin secure my-server
 ```
 
-It closes public SSH, then asks for the token of a tunnel. Make one in the Cloudflare dashboard: Networks, Tunnels, Create a tunnel, Cloudflared. The token is the long text after `--token`.
+It closes public SSH, then asks for the token of a tunnel. A server that runs a tunnel already keeps it, and moin does not ask. Make one in the Cloudflare dashboard: Networks, Tunnels, Create a tunnel, Cloudflared. The token is the long text after `--token`.
 
 Then, in the tunnel's Public Hostnames, send each domain to:
 

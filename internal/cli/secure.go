@@ -61,7 +61,8 @@ func offerClose(ctx context.Context, server string, stdin io.Reader, stdout io.W
 }
 
 // secure is `moin secure <server>`: public SSH closes, the web goes
-// through a Cloudflare Tunnel when you paste its token, and a firewall
+// through a Cloudflare Tunnel when you paste its token (a server that
+// runs one keeps it, without asking), and a firewall
 // closes every other port. With --tunnel off the web leaves the tunnel
 // and comes on ports 80 and 443 again.
 func secure(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
@@ -95,6 +96,9 @@ func secure(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	token := ""
 	if len(status.Apps) == 0 {
 		fmt.Fprintln(stdout, style.Muted.Render(server+" has no apps yet, so ports 80 and 443 stay closed. Its first deploy opens them."))
+	} else if status.Tunnel != nil && *status.Tunnel {
+		// An empty token leaves the running tunnel as it is.
+		fmt.Fprintln(stdout, style.Muted.Render(server+" keeps its Cloudflare Tunnel."))
 	} else if token, err = askTunnelToken(stdin, stdout); err != nil {
 		return err
 	}
