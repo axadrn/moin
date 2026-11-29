@@ -157,6 +157,8 @@ A backup only counts if it comes back. So every day, the server checks its own. 
 
 If a step fails, the owner gets one mail, at the address the site sends from. It goes through Cloudflare Email Sending, with the settings the site already has. No new setting.
 
+On Mondays, a check that passed sends one short mail too: all is well, with the last seven results from `restore-check.log`. So silence never hides a broken check. No Monday mail means something is wrong.
+
 The copies in the bucket are not encrypted. So only the server holds a key to the bucket. GitHub holds none, not even one that only reads.
 
 To run the check by hand, from the owner's laptop:
