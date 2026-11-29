@@ -1,0 +1,56 @@
+name: Database restore check
+
+# Once a week, and by hand (Actions, Database restore check, Run
+# workflow): the database of moin.run comes back from its bucket, with the
+# Litestream image and settings the server runs, into a file here. SQLite
+# checks it, and it must have workspaces. A failed run mails the
+# maintainers. The bucket is in the repository secrets LITESTREAM_ENDPOINT,
+# LITESTREAM_BUCKET, LITESTREAM_ACCESS_KEY_ID and
+# LITESTREAM_SECRET_ACCESS_KEY. cloud/content/docs/shipping.md
+on:
+  schedule:
+    - cron: "17 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  restore:
+    if: github.repository == 'axadrn/moin'
+    runs-on: ubuntu-24.04
+    env:
+      LITESTREAM_ENDPOINT: ${{ secrets.LITESTREAM_ENDPOINT }}
+      LITESTREAM_BUCKET: ${{ secrets.LITESTREAM_BUCKET }}
+      LITESTREAM_ACCESS_KEY_ID: ${{ secrets.LITESTREAM_ACCESS_KEY_ID }}
+      LITESTREAM_SECRET_ACCESS_KEY: ${{ secrets.LITESTREAM_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Restore and check
+        run: |
+          for name in LITESTREAM_ENDPOINT LITESTREAM_BUCKET LITESTREAM_ACCESS_KEY_ID LITESTREAM_SECRET_ACCESS_KEY; do
+            if [ -z "$(printenv "$name")" ]; then
+              echo "set the repository secret $name (Settings, Secrets and variables, Actions, Secrets)" >&2
+              exit 1
+            fi
+          done
+          # The image compose.yml pins, so the check restores the way the
+          # server does.
+          image=$(sed -n 's/^ *image: \(litestream\/litestream:.*\)$/\1/p' cloud/deploy/compose.yml)
+          mkdir restored
+          docker run --rm \
+            -e LITESTREAM_ENDPOINT -e LITESTREAM_BUCKET -e LITESTREAM_ACCESS_KEY_ID -e LITESTREAM_SECRET_ACCESS_KEY \
+            -v "$PWD/cloud/deploy/litestream.yml:/etc/litestream.yml:ro" \
+            -v "$PWD/restored:/restored" \
+            "$image" restore -o /restored/cloud.db /data/cloud.db
+          integrity=$(sqlite3 restored/cloud.db "PRAGMA integrity_check")
+          if [ "$integrity" != ok ]; then
+            echo "the restored database is damaged: $integrity" >&2
+            exit 1
+          fi
+          workspaces=$(sqlite3 restored/cloud.db "SELECT count(*) FROM workspaces")
+          if [ "$workspaces" -eq 0 ]; then
+            echo "the restored database has no workspaces" >&2
+            exit 1
+          fi
+          echo "restored: integrity ok, $workspaces workspaces"

@@ -181,7 +181,7 @@ jobs:
           IMAGE: ${{ needs.box.outputs.image }}
         run: |
           tailscale ssh "root@$HOST" "mkdir -p /opt/moin"
-          for file in update.sh compose.yml compose.tunnel.yml; do
+          for file in update.sh compose.yml compose.tunnel.yml litestream.yml; do
             tailscale ssh "root@$HOST" "cat > /opt/moin/$file" < "cloud/deploy/$file"
           done
           # The settings come from 1Password. The token in

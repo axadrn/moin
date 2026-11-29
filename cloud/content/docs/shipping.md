@@ -45,6 +45,30 @@ A release has a version, like `v1.0.0-beta.38`, and its notes in the [changelog]
 
 So nobody sees a new version before its signed release is complete.
 
+## Where moin.run runs
+
+moin.run is one Go app. It has one SQLite database. Both live on one server.
+
+Docker Compose starts it. The Deploy workflow runs Compose, not moin. So moin.run never needs moin to come back.
+
+Its traffic comes in through a Cloudflare Tunnel. No port is open.
+
+The server also runs moin's daemon, as [a server without apps](/docs/security#a-server-without-apps). The daemon keeps the firewall shut. It counts the knocks. It reports them. The knocks on the home page are those.
+
+If moin.run is down, only that number is missing. Nothing else needs moin.run.
+
+## moin.run's database
+
+Litestream backs up the database. It runs on its own, next to the site. moin plays no part in it.
+
+- Every change goes to its own bucket within seconds.
+- A full snapshot goes there once a day.
+- A restore can go back seven days.
+
+A fresh server has no database. Before the site starts, the deploy asks Litestream to bring it back from the bucket. With a database there, it does nothing.
+
+Once a week, a GitHub workflow restores the newest copy into a file. SQLite checks the file, and it must have workspaces. If not, the run fails and the maintainers hear about it.
+
 ## Updates
 
 Nothing updates by itself. Not the CLI, not a server, not a watcher.

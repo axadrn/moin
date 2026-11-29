@@ -63,8 +63,8 @@ source of truth.
   development.
 - `assets/`: styles, scripts, fonts, icons and images, served at
   `/assets/`.
-- `deploy/`: the compose files and `update.sh` the Deploy workflow puts on
-  the server of the site.
+- `deploy/`: the compose files, `litestream.yml` and `update.sh` the
+  Deploy workflow puts on the server of the site.
 
 ## Commands
 
