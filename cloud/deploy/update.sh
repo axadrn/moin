@@ -124,9 +124,9 @@ docker compose up -d --remove-orphans --wait --wait-timeout 120 || roll_back "Th
 curl -fsS -o /dev/null --retry 10 --retry-delay 3 --retry-all-errors http://127.0.0.1:8090/healthz || roll_back "The site does not answer"
 echo "$version is live."
 
-# 13. The weekly restore check of the database: systemd starts
-# restore-check.sh once a week. These lines put its files in place.
+# 13. The daily restore check of the database: systemd starts
+# restore-check.sh every day. These lines put its files in place.
 cp restore-check.service restore-check.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now restore-check.timer
-echo "The restore check runs every Monday."
+echo "The restore check runs every day."

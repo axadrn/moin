@@ -1,7 +1,7 @@
 # Litestream streams the database of moin cloud to its own bucket, every
 # change within seconds. The litestream service in compose.yml runs it, and
 # update.sh restores from it on a server without a database, and
-# restore-check.sh once a week into a spare file. The settings
+# restore-check.sh every day into a spare file. The settings
 # come from .env.
 dbs:
   - path: /data/cloud.db

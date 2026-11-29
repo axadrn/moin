@@ -1,10 +1,10 @@
-# Starts restore-check.service once a week, on Monday morning. A server
+# Starts restore-check.service every day, early in the morning. A server
 # that was off then runs it as soon as it is back.
 [Unit]
-Description=Weekly restore check of moin.run's database
+Description=Daily restore check of moin.run's database
 
 [Timer]
-OnCalendar=Mon *-*-* 05:17:00 UTC
+OnCalendar=*-*-* 05:17:00 UTC
 Persistent=true
 
 [Install]

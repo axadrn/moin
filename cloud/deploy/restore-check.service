@@ -1,5 +1,5 @@
 # Runs restore-check.sh once: moin.run's check of its own backup.
-# restore-check.timer starts it once a week. update.sh puts both files in
+# restore-check.timer starts it every day. update.sh puts both files in
 # /etc/systemd/system.
 [Unit]
 Description=Restore check of moin.run's database

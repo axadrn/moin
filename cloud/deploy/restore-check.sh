@@ -1,10 +1,10 @@
 #!/bin/sh
-# moin.run's own weekly check of its backup. It brings the newest copy of
+# moin.run's own daily check of its backup. It brings the newest copy of
 # its database back from the bucket into a spare file, checks the file and
 # deletes it. If a step fails, it mails the owner.
 # People who run moin never need it: moin checks your backups every day.
 #
-# restore-check.timer starts it once a week. By hand, on the server, as
+# restore-check.timer starts it every day. By hand, on the server, as
 # root: /opt/moin/restore-check.sh
 # How it works: cloud/content/docs/shipping.md
 set -eu

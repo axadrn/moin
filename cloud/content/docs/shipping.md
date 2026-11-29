@@ -84,7 +84,7 @@ Without a version, it takes the newest release. Step by step, `update.sh`:
 6. Checks the settings with the new version, while the old one keeps running.
 7. Starts the new version, and waits until it runs healthy.
 8. Asks the site at `/healthz` if it answers.
-9. Sets up the weekly [restore check](#the-weekly-restore-check) of the database.
+9. Sets up the daily [restore check](#the-daily-restore-check) of the database.
 
 ### Why nothing outside holds a key to the server
 
@@ -144,11 +144,11 @@ Litestream backs up the database. It runs on its own, next to the site. moin pla
 
 A fresh server has no database. Before the site starts, `update.sh` asks Litestream to bring it back from the bucket. With a database there, it does nothing.
 
-### The weekly restore check
+### The daily restore check
 
-A backup only counts if it comes back. So once a week, the server checks its own.
+A backup only counts if it comes back. So every day, the server checks its own. moin does the same for your apps.
 
-`restore-check.sh` does it, every Monday morning. A systemd timer starts it. `update.sh` sets the timer up, so it needs no step by hand.
+`restore-check.sh` does it, every morning. A systemd timer starts it. `update.sh` sets the timer up, so it needs no step by hand.
 
 1. Litestream brings the newest copy back from the bucket, into a spare file. Same image, same settings, same bucket.
 2. SQLite checks the whole file.
@@ -165,7 +165,7 @@ To run the check by hand, from the owner's laptop:
 tailscale ssh root@<server> /opt/moin/restore-check.sh
 ```
 
-It says what it found. The weekly runs are in `journalctl -u restore-check`.
+It says what it found. The daily runs are in `journalctl -u restore-check`.
 
 ## Updates
 

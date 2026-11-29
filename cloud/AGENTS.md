@@ -65,7 +65,7 @@ source of truth.
   `/assets/`.
 - `deploy/`: the files of the site's server: the compose files,
   `litestream.yml`, `.env.example`, `update.sh`, moin.run's own script,
-  and `restore-check.sh` with its systemd timer, the weekly check of the
+  and `restore-check.sh` with its systemd timer, the daily check of the
   database's backup. Every release carries them, signed. Its owner runs
   `update.sh` there by hand; nothing else reaches that server.
 
