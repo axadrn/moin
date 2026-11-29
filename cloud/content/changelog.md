@@ -3,6 +3,19 @@ title: Changelog
 description: What shipped in moin, newest first.
 ---
 
+## v1.0.0-beta.44
+
+November 29, 2026
+
+**In short:** moin.run checks its own backup every day and mails the result, GitHub holds no key to it at all, and a compose file with an old `x-moin` block deploys like any other.
+
+### Changed
+- **moin.run checks its own backup**: Every day moin.run restores the newest copy of its database into a spare file, checks it, and mails the result. GitHub holds no key to it, not even one that only reads. [Shipping](/docs/shipping)
+- **No special check for `x-moin`**: A compose file with an old `x-moin` block goes to Docker Compose like any other. Docker ignores the block.
+
+### Upgrade
+`moin update`, then `moin update my-server`.
+
 ## v1.0.0-beta.43
 
 November 29, 2026
