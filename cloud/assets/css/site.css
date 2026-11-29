@@ -491,6 +491,9 @@
   .moin-icon-ban { --i: url("../icons/ban.svg"); }
   .moin-icon-refresh { --i: url("../icons/refresh.svg"); }
   .moin-icon-eye { --i: url("../icons/eye.svg"); }
+  .moin-icon-chevron-left { --i: url("../icons/chevron-left.svg"); }
+  .moin-icon-chevron-right { --i: url("../icons/chevron-right.svg"); }
+  .moin-icon-chevron-down { --i: url("../icons/chevron-down.svg"); }
 }
 
 @layer moin-components {
@@ -1785,8 +1788,11 @@
       letter-spacing: var(--tracking-title);
     }
     h1 { font-size: 1.875rem; line-height: 2.25rem; }
-    h2 { margin-block-start: var(--space-8); font-size: 1.5rem; line-height: 2rem; }
-    h3 { margin-block-start: var(--space-6); font-size: 1.125rem; line-height: 1.75rem; }
+    h2 { margin-block-start: var(--space-8); font-size: 1.5rem; line-height: 2rem; scroll-margin-top: 9.5rem; }
+    h3 { margin-block-start: var(--space-6); font-size: 1.125rem; line-height: 1.75rem; scroll-margin-top: 9.5rem; }
+    @media (min-width: 78rem) {
+      :is(h2, h3) { scroll-margin-top: 6rem; }
+    }
     a { text-decoration: underline; text-underline-offset: 0.2em; }
     ul { padding-inline-start: 1.25rem; list-style: disc; }
     ol { padding-inline-start: 1.25rem; list-style: decimal; }
@@ -2863,4 +2869,307 @@
 @media (prefers-reduced-motion: reduce) {
   .moin-kill-dock,
   .moin-kill-dock[data-show] { transition: none; }
+}
+
+/* Docs: sticky sidebar on the left (a smooth slide-over sheet on phones),
+   readable article in the middle, and a sticky "On this page" TOC on the
+   right on wide screens. */
+.moin-docs-page {
+  max-width: 82rem;
+  padding-block: 1.5rem 6rem;
+}
+@media (min-width: 64rem) {
+  .moin-docs-page { padding-block: 3rem 8rem; }
+}
+
+/* Mobile & tablet bar: Menu pill on the left (< 64rem), "On this page"
+   pill on the right (< 78rem). Both open crisp slide-over sheets. */
+.moin-docs-bar {
+  position: sticky;
+  top: 4.5rem;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-block-end: var(--space-6);
+  padding-block: var(--space-2);
+  background: color-mix(in oklab, var(--background) 88%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+@media (min-width: 64rem) {
+  .moin-docs-bar [data-docs-open="docs-nav"] { display: none; }
+  .moin-docs-bar { justify-content: flex-end; }
+}
+@media (min-width: 78rem) {
+  .moin-docs-bar { display: none; }
+}
+
+/* Mobile & tablet slide-over backdrop */
+.moin-docs-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--dim);
+  opacity: 0;
+  transition: opacity 200ms var(--ease);
+}
+.moin-docs-backdrop[data-open] { opacity: 1; }
+@media (min-width: 78rem) {
+  .moin-docs-backdrop { display: none !important; }
+}
+
+/* Three-column grid on desktop: sidebar | readable article | TOC */
+.moin-docs-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+}
+@media (min-width: 64rem) {
+  .moin-docs-shell {
+    grid-template-columns: 14.5rem minmax(0, 1fr);
+    column-gap: 3rem;
+  }
+}
+@media (min-width: 78rem) {
+  .moin-docs-shell {
+    grid-template-columns: 14.5rem minmax(0, 44rem) 13.5rem;
+    justify-content: space-between;
+    column-gap: 3rem;
+  }
+}
+
+/* Shared sheet header for both slide-over drawers on mobile/tablet */
+.moin-docs-sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-block-end: var(--space-4);
+  padding-inline: var(--space-2);
+}
+.moin-docs-sheet-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--foreground);
+  text-decoration: none;
+}
+
+/* Left sidebar: slide-over sheet from left on mobile, quiet sticky column on desktop. */
+.moin-docs-nav {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 50;
+  width: min(20rem, 86vw);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-4) var(--space-4) calc(var(--space-8) + env(safe-area-inset-bottom, 0px));
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-float);
+  transform: translateX(-105%);
+  visibility: hidden;
+  transition: transform 240ms var(--ease), visibility 0s 240ms;
+}
+.moin-docs-nav[data-open] {
+  transform: translateX(0);
+  visibility: visible;
+  transition: transform 240ms var(--ease);
+}
+
+@media (min-width: 64rem) {
+  .moin-docs-nav {
+    position: sticky;
+    top: 5.75rem;
+    z-index: auto;
+    width: auto;
+    max-height: calc(100svh - 7.5rem);
+    padding: 0 var(--space-2) var(--space-8) 0;
+    background: transparent;
+    color: inherit;
+    box-shadow: none;
+    transform: none;
+    visibility: visible;
+    transition: none;
+  }
+  .moin-docs-nav .moin-docs-sheet-head { display: none; }
+}
+
+.moin-docs-groups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.moin-docs-group-title {
+  margin-block-end: var(--space-1);
+  padding-inline: var(--space-3);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  color: var(--foreground);
+}
+.moin-docs-links {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.moin-docs-link {
+  display: flex;
+  align-items: center;
+  min-height: 2.25rem;
+  padding: 0.375rem var(--space-3);
+  border-radius: var(--radius-md);
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.35;
+  text-decoration: none;
+  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+@media (max-width: 63.99rem) {
+  .moin-docs-link { min-height: var(--press); }
+}
+.moin-docs-link:hover {
+  background: var(--hover);
+  color: var(--foreground);
+}
+.moin-docs-link:focus-visible { outline: none; box-shadow: var(--focus); }
+.moin-docs-link[aria-current="page"] {
+  background: var(--hover);
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+/* Center column */
+.moin-docs-main {
+  width: 100%;
+  max-width: 44rem;
+  margin-inline: auto;
+  min-width: 0;
+}
+.moin-docs-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-block-end: var(--space-6);
+  padding-block-end: var(--space-6);
+  border-bottom: 1px solid var(--border);
+}
+.moin-docs-head > .moin-title {
+  font-size: clamp(1.75rem, 3vw, 2.25rem);
+  line-height: 1.15;
+  letter-spacing: var(--tracking-title);
+}
+.moin-docs-head > .moin-lead {
+  max-width: 60ch;
+  font-size: 1.0625rem;
+  line-height: 1.55;
+}
+.moin-docs-article { min-width: 0; }
+.moin-docs-next { margin-block-start: var(--space-8); }
+.moin-docs-foot {
+  display: flex;
+  justify-content: flex-start;
+  margin-block-start: var(--space-6);
+}
+
+/* Right TOC: mirror slide-over sheet from right on mobile/tablet,
+   quiet sticky rail with active scroll indicator on wide screens. */
+.moin-docs-toc {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  width: min(20rem, 86vw);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-4) var(--space-4) calc(var(--space-8) + env(safe-area-inset-bottom, 0px));
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-float);
+  transform: translateX(105%);
+  visibility: hidden;
+  transition: transform 240ms var(--ease), visibility 0s 240ms;
+}
+.moin-docs-toc[data-open] {
+  transform: translateX(0);
+  visibility: visible;
+  transition: transform 240ms var(--ease);
+}
+.moin-docs-toc-title {
+  display: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25rem;
+  color: var(--foreground);
+}
+@media (min-width: 78rem) {
+  .moin-docs-toc {
+    position: sticky;
+    top: 5.75rem;
+    right: auto;
+    bottom: auto;
+    z-index: auto;
+    width: auto;
+    gap: var(--space-2);
+    max-height: calc(100svh - 7.5rem);
+    padding: 0 0 var(--space-8) 0;
+    background: transparent;
+    color: inherit;
+    box-shadow: none;
+    transform: none;
+    visibility: visible;
+    transition: none;
+  }
+  .moin-docs-toc .moin-docs-sheet-head { display: none; }
+  .moin-docs-toc-title { display: block; }
+}
+.moin-docs-toc-list {
+  display: flex;
+  flex-direction: column;
+  border-inline-start: 1px solid var(--border);
+}
+.moin-docs-toc-link {
+  display: block;
+  margin-inline-start: -1px;
+  padding: 0.4375rem 0 0.4375rem var(--space-3);
+  border-inline-start: 2px solid transparent;
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  line-height: 1.4;
+  text-decoration: none;
+  transition: color var(--fast) var(--ease), border-color var(--fast) var(--ease);
+}
+@media (min-width: 78rem) {
+  .moin-docs-toc-link {
+    padding: 0.3125rem 0 0.3125rem var(--space-3);
+    font-size: 0.8125rem;
+  }
+}
+.moin-docs-toc-link[data-depth="3"] {
+  padding-inline-start: var(--space-6);
+}
+.moin-docs-toc-link:hover {
+  color: var(--foreground);
+}
+.moin-docs-toc-link:focus-visible { outline: none; box-shadow: var(--focus); border-radius: var(--radius-sm); }
+.moin-docs-toc-link[aria-current="true"] {
+  border-inline-start-color: var(--foreground);
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .moin-docs-nav,
+  .moin-docs-nav[data-open],
+  .moin-docs-toc,
+  .moin-docs-toc[data-open],
+  .moin-docs-backdrop { transition: none; }
 }

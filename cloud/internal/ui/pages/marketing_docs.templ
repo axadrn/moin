@@ -37,9 +37,9 @@ templ DocsHome(groups []model.DocGroup) {
 	}
 }
 
-// Docs is one page: the centered head, then one column in the middle,
-// short enough to read, and a row to the next page. The search is in the
-// navbar.
+// Docs is one page: a sticky sidebar of every page on the left (a smooth
+// slide-over sheet on phones), the readable article in the middle, and a
+// sticky "On this page" table of contents on the right on wide screens.
 templ Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) {
 	@layouts.Home(layouts.SEOProps{
 		Title:        page.Title + " · Docs",
@@ -48,27 +48,100 @@ templ Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) {
 		MarkdownPath: docsMarkdownURL(page),
 	}) {
 		@templ.Raw(docsJSONLD(page, ctxkeys.RenderConfig(ctx).AppURL))
-		<main class="moin-page">
-			<section class="moin-band">
-				@components.BandHead(components.BandHeadProps{Page: true, Title: page.Title})
-				<article class="moin-narrow">
-					@components.Prose(components.ProseProps{HTML: page.HTMLContent})
-				</article>
-				if next != nil {
-					<div class="moin-narrow">
-						@components.Card(components.CardProps{}) {
-							@components.List() {
-								@components.Item(components.ItemProps{Href: docsPageURL(next)}) {
-									<div class="moin-fill moin-truncate moin-strong"><span class="moin-muted">Next: </span>{ next.Title }</div>
-								}
-							}
+		<main class="moin-page moin-docs-page">
+			<div class="moin-docs-bar">
+				@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-docs-open": "docs-nav", "aria-controls": "docs-nav", "aria-expanded": "false"}}) {
+					@components.Icon("chevron-right")
+					<span>Menu</span>
+				}
+				if len(page.Headings) > 0 {
+					@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-docs-open": "docs-toc", "aria-controls": "docs-toc", "aria-expanded": "false"}}) {
+						<span>On this page</span>
+						@components.Icon("chevron-left")
+					}
+				}
+			</div>
+			<div class="moin-docs-backdrop" data-docs-close hidden></div>
+			<div class="moin-docs-shell">
+				<aside class="moin-docs-nav" id="docs-nav" aria-label="Docs navigation">
+					<div class="moin-docs-sheet-head">
+						<a class="moin-docs-sheet-title" href="/docs">Docs</a>
+						@components.Button(components.ButtonProps{Icon: true, Quiet: true, Attrs: templ.Attributes{"data-docs-close": true, "aria-label": "Close docs menu"}}) {
+							@components.Icon("x")
 						}
 					</div>
+					<nav class="moin-docs-groups">
+						for _, group := range groups {
+							<div class="moin-docs-group">
+								<div class="moin-docs-group-title">{ group.Title }</div>
+								<ul class="moin-docs-links">
+									for _, item := range group.Pages {
+										<li>
+											<a
+												class="moin-docs-link"
+												href={ templ.SafeURL(docsPageURL(item)) }
+												if item.Slug == page.Slug {
+													aria-current="page"
+												}
+											>{ item.Title }</a>
+										</li>
+									}
+								</ul>
+							</div>
+						}
+					</nav>
+				</aside>
+				<div class="moin-docs-main">
+					<header class="moin-docs-head">
+						<h1 class="moin-title">{ page.Title }</h1>
+						if page.Description != "" {
+							<p class="moin-lead moin-muted">{ page.Description }</p>
+						}
+					</header>
+					<article class="moin-docs-article">
+						@components.Prose(components.ProseProps{HTML: page.HTMLContent})
+					</article>
+					if next != nil {
+						<div class="moin-docs-next">
+							@components.Card(components.CardProps{}) {
+								@components.List() {
+									@components.Item(components.ItemProps{Href: docsPageURL(next)}) {
+										<div class="moin-fill moin-truncate moin-strong"><span class="moin-muted">Next: </span>{ next.Title }</div>
+									}
+								}
+							}
+						</div>
+					}
+					<div class="moin-docs-foot">
+						@components.More(components.MoreProps{Href: docsMarkdownURL(page), Text: "This page as Markdown"})
+					</div>
+				</div>
+				if len(page.Headings) > 0 {
+					<aside class="moin-docs-toc" id="docs-toc" aria-label="On this page">
+						<div class="moin-docs-sheet-head">
+							<span class="moin-docs-sheet-title">On this page</span>
+							@components.Button(components.ButtonProps{Icon: true, Quiet: true, Attrs: templ.Attributes{"data-docs-close": true, "aria-label": "Close table of contents"}}) {
+								@components.Icon("x")
+							}
+						</div>
+						<div class="moin-docs-toc-title">On this page</div>
+						<nav class="moin-docs-toc-list" data-docs-toc>
+							for _, h := range page.Headings {
+								<a class="moin-docs-toc-link" href={ templ.SafeURL("#" + h.ID) } data-depth={ headingDepth(h.Level) } data-toc-link={ h.ID }>{ h.Text }</a>
+							}
+						</nav>
+					</aside>
 				}
-				@components.More(components.MoreProps{Href: docsMarkdownURL(page), Text: "This page as Markdown"})
-			</section>
+			</div>
 		</main>
 	}
+}
+
+func headingDepth(level int) string {
+	if level >= 3 {
+		return "3"
+	}
+	return "2"
 }
 
 func docsPageURL(page *model.DocPage) string {

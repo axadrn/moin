@@ -140,3 +140,85 @@ if (killPage && killDock && "IntersectionObserver" in window) {
   watch(killPage.querySelector("[data-kill-sum]"), "total");
   watch(document.getElementById("swaps"), "swaps");
 }
+
+// Docs: mirror slide-over sheets (Menu from left, On this page from right)
+// on mobile/tablet, and active heading highlight while scrolling.
+const docsBackdrop = document.querySelector(".moin-docs-backdrop");
+const docsOpeners = [...document.querySelectorAll("[data-docs-open]")];
+if (docsBackdrop && docsOpeners.length > 0) {
+  let openDrawer = null;
+  let opener = null;
+  const closeDrawer = (restoreFocus) => {
+    if (!openDrawer) return;
+    openDrawer.removeAttribute("data-open");
+    docsBackdrop.removeAttribute("data-open");
+    docsBackdrop.hidden = true;
+    for (const btn of docsOpeners) btn.setAttribute("aria-expanded", "false");
+    document.body.style.overflow = "";
+    if (restoreFocus && opener) opener.focus();
+    openDrawer = null;
+    opener = null;
+  };
+  const showDrawer = (id, btn) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (openDrawer && openDrawer !== el) openDrawer.removeAttribute("data-open");
+    openDrawer = el;
+    opener = btn;
+    el.setAttribute("data-open", "");
+    docsBackdrop.hidden = false;
+    requestAnimationFrame(() => docsBackdrop.setAttribute("data-open", ""));
+    btn.setAttribute("aria-expanded", "true");
+    document.body.style.overflow = "hidden";
+  };
+  for (const btn of docsOpeners) {
+    btn.addEventListener("click", () => showDrawer(btn.dataset.docsOpen, btn));
+  }
+  for (const el of document.querySelectorAll("[data-docs-close]")) {
+    el.addEventListener("click", () => closeDrawer(true));
+  }
+  document.getElementById("docs-toc")?.addEventListener("click", (event) => {
+    if (event.target.closest("a") && openDrawer) closeDrawer(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && openDrawer) closeDrawer(true);
+  });
+}
+
+const tocLinks = [...document.querySelectorAll("[data-docs-toc] [data-toc-link]")];
+if (tocLinks.length > 0) {
+  const headings = tocLinks.map((a) => document.getElementById(a.dataset.tocLink)).filter(Boolean);
+  let activeId = "";
+  const setActive = (id) => {
+    if (!id || id === activeId) return;
+    activeId = id;
+    for (const a of tocLinks) {
+      if (a.dataset.tocLink === id) a.setAttribute("aria-current", "true");
+      else a.removeAttribute("aria-current");
+    }
+  };
+  const pickCurrent = () => {
+    const offset = window.matchMedia("(min-width: 78rem)").matches ? 120 : 175;
+    let current = headings[0]?.id || "";
+    for (const h of headings) {
+      if (h.getBoundingClientRect().top <= offset) current = h.id;
+      else break;
+    }
+    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 8) {
+      current = headings[headings.length - 1]?.id || current;
+    }
+    setActive(current);
+  };
+  let ticking = false;
+  const onScroll = () => {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      pickCurrent();
+      ticking = false;
+    });
+  };
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("hashchange", pickCurrent);
+  pickCurrent();
+}
