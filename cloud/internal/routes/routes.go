@@ -106,7 +106,6 @@ func New(cfg *config.Config, cloud *handler.Cloud) (http.Handler, error) {
 	return middleware.Chain(
 		mux,
 		middleware.RequestLogging,
-		middleware.OldDomain(cfg.OldURLs, cfg.AppURL),
 		middleware.SecurityHeaders(cfg),
 		middleware.RenderContext(cfg.RenderConfig, cloud.HasSession),
 	), nil

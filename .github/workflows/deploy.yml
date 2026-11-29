@@ -125,13 +125,13 @@ jobs:
           (cd downloads && sha256sum compose.yml compose.tunnel.yml litestream.yml env.example update.sh restore-check.sh restore-check.service restore-check.timer >> SHA256SUMS)
           printf '%s\n' "$RELEASE_SIGNING_KEY" | openssl pkeyutl -sign -rawin -inkey /dev/stdin -in downloads/SHA256SUMS -out downloads/SHA256SUMS.sig
           printf '%s\n' "$RELEASE_SIGNING_KEY" | sh scripts/sshsig.sh downloads/SHA256SUMS > downloads/SHA256SUMS.sshsig
-      # The notes are the tag's section of the changelog, without its date.
+      # The notes are the tag's section of the changelog, without its date, with site links made absolute for GitHub.
       - name: Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
-          awk -v tag="## $TAG" '$0 == tag { on = 1; next } on && /^## / { exit } on' cloud/content/changelog.md | sed '1,3d' > notes.md
+          awk -v tag="## $TAG" '$0 == tag { on = 1; next } on && /^## / { exit } on' cloud/content/changelog.md | sed -e '1,3d' -e 's#](/#](https://moin.run/#g' > notes.md
           if [ ! -s notes.md ]; then
             echo "cloud/content/changelog.md has no section $TAG" >&2
             exit 1

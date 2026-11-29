@@ -16,9 +16,6 @@ import (
 type Config struct {
 	RenderConfig
 	Port string
-	// OldURLs are addresses the site had before APP_URL, such as
-	// https://old.example.com. A request on one goes on to APP_URL.
-	OldURLs []string
 
 	// Database is the SQLite file of moin cloud: DATABASE_FILE.
 	Database string
@@ -127,16 +124,6 @@ func Load() (*Config, error) {
 	}
 	if !absoluteURL(cfg.AppURL) {
 		errs = append(errs, errors.New("APP_URL must be an absolute HTTP or HTTPS URL"))
-	}
-	for _, old := range strings.Split(env("OLD_URLS", ""), ",") {
-		old = strings.TrimRight(strings.TrimSpace(old), "/")
-		if old == "" {
-			continue
-		}
-		if !absoluteURL(old) {
-			errs = append(errs, fmt.Errorf("OLD_URLS: %q is no absolute HTTP or HTTPS URL", old))
-		}
-		cfg.OldURLs = append(cfg.OldURLs, old)
 	}
 	if (cfg.CloudflareAccountID == "") != (cfg.CloudflareAPIToken == "") {
 		errs = append(errs, errors.New("mail needs both CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN, or neither for mail in the log"))

@@ -13,13 +13,13 @@ set -eu
 # Everything happens next to this script, in /opt/moin.
 cd "$(dirname "$0")"
 
-# The settings are a plain file next to this script.
+# The env vars are a plain file next to this script.
 if [ ! -f .env ]; then
 	echo "There is no .env here. Nothing was checked." >&2
 	exit 1
 fi
 
-# One setting of .env, without quotes.
+# One env var of .env, without quotes.
 setting() {
 	sed -n "s/^$1=//p" .env | tail -n 1 | tr -d "\"'"
 }
@@ -57,7 +57,7 @@ rm -f data/restore-check.db*
 
 # 2. Bring the newest copy back from the bucket into the spare file. The
 # litestream service of compose.yml does it: the same image, the same
-# settings, the same bucket. It sees data/ as /data.
+# env vars, the same bucket. It sees data/ as /data.
 docker compose run --rm --no-deps -T litestream restore -o /data/restore-check.db /data/cloud.db || fail "Litestream could not restore the newest copy"
 
 # 3. SQLite checks the whole file. The litestream image has sqlite3.

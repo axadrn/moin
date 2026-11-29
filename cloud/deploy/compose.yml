@@ -1,4 +1,4 @@
-# The site at moin.run. Its settings are in .env next to this file, and
+# The site at moin.run. Its env vars are in .env next to this file, and
 # COMPOSE_FILE there adds compose.tunnel.yml. update.sh sets MOIN_IMAGE to
 # the image its release signed; stable is the newest release.
 services:
@@ -16,7 +16,7 @@ services:
     volumes:
       - ./data:/app/data
 
-  # Streams data/cloud.db to its own bucket, with the settings of
+  # Streams data/cloud.db to its own bucket, with the env vars of
   # litestream.yml. Root, like cloud, so both open the same files. It
   # starts once cloud runs healthy, so the database is there.
   litestream:
