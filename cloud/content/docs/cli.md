@@ -46,9 +46,9 @@ Pick an app and press Enter: its logs, following. `esc` goes back.
 | Key | What it does |
 | --- | --- |
 | `↑` `↓`, or `k` `j` | select |
-| `tab`, or `1` `2` `3` | the next tab: Apps, Servers, Backups |
+| `tab`, `←` `→`, or `1` `2` `3` | switch the tab: Apps, Servers, Backups |
 | `enter` | an app: its logs. A server: its apps. A copy: restore it |
-| `esc` | back from the logs |
+| `esc`, `backspace`, or `←` | back from the logs |
 | `r` | restart the app, after you say `y` |
 | `b` | go back to an older deploy: pick one, then say `y` |
 | `c` | a copy of the app's databases now |

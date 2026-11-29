@@ -319,3 +319,29 @@ func TestExecOnAStoppedApp(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// A server with an unconfirmed backup key reports that need to its
+// watchers, and clears it once confirmed.
+func TestReportNeedsBackupKey(t *testing.T) {
+	dir := t.TempDir()
+	w := newWatch(newApps(dir))
+	copied := time.Now()
+	statuses := map[string][]protocol.DatabaseBackup{"shop": {{Database: "/data/app.db", CopiedAt: &copied}}}
+	config := Config{Name: "prod", BackupKey: &BackupKey{Public: "age1test", Confirmed: false}}
+	needs := w.reportNeeds(t.Context(), config, statuses)
+	found := false
+	for _, n := range needs {
+		if strings.Contains(n.Text, "backup key is not confirmed") && n.Command == "moin bucket confirm prod" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("unconfirmed backup key missing from reportNeeds: %+v", needs)
+	}
+	config.BackupKey.Confirmed = true
+	for _, n := range w.reportNeeds(t.Context(), config, statuses) {
+		if strings.Contains(n.Text, "backup key") {
+			t.Fatalf("confirmed backup key still in reportNeeds: %+v", n)
+		}
+	}
+}

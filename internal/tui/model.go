@@ -27,6 +27,7 @@ type model struct {
 	open func(url string) error
 
 	width, height int
+	isDark        bool
 	tab           tab
 
 	servers []server
@@ -97,7 +98,7 @@ type action struct {
 }
 
 func newModel(ctx context.Context, cli CLI) *model {
-	m := &model{ctx: ctx, cli: cli, open: openBrowser, width: 80, height: 24, facts: map[appKey]*facts{}}
+	m := &model{ctx: ctx, cli: cli, open: openBrowser, width: 80, height: 24, isDark: true, facts: map[appKey]*facts{}}
 	for _, name := range cli.Servers {
 		m.servers = append(m.servers, server{name: name})
 	}
@@ -108,13 +109,15 @@ func newModel(ctx context.Context, cli CLI) *model {
 }
 
 func (m *model) Init() tea.Cmd {
-	return tea.Batch(m.askAll(), tick(), spin())
+	return tea.Batch(tea.RequestBackgroundColor, m.askAll(), tick(), spin())
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
+	case tea.BackgroundColorMsg:
+		m.isDark = msg.IsDark()
 	case tea.KeyPressMsg:
 		return m, m.pressed(msg.String())
 	case tickMsg:

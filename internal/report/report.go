@@ -42,6 +42,18 @@ type Report struct {
 	// its alerts, no secrets. A database's problem is on its own line.
 	// A daemon before this field sends none.
 	Problems []string `json:"problems,omitempty"`
+	// Needs are what on this server needs you beyond its alerts and
+	// databases: an unconfirmed or missing backup key, public SSH, or a
+	// port published to the internet. A daemon before this field sends
+	// none.
+	Needs []Need `json:"needs,omitempty"`
+}
+
+// Need is one thing on the server that needs you, and the command that
+// settles it.
+type Need struct {
+	Text    string `json:"text"`
+	Command string `json:"command,omitempty"`
 }
 
 // Alert is one destination for alerts. Kind is "telegram", "slack",

@@ -38,16 +38,19 @@ type DatabaseBackup struct {
 	CloudFailingSince *time.Time `json:"cloud_failing_since,omitempty"`
 }
 
-// Copy is one copy of a database in the bucket, or one state before a
-// restore on the server. Its ID starts with when it was taken
-// (NewCopyID).
+// Copy is one copy of a database in the bucket or at a watcher, or one
+// state before a restore on the server. Its ID starts with when it was
+// taken (NewCopyID).
 // Size is 0 when moin does not know it. Plain says a copy in the bucket is
-// not encrypted: one from before every copy was.
+// not encrypted: one from before every copy was. Where names where it
+// lives when shown to a person ("bucket", "moin cloud"); empty on the wire
+// from a daemon.
 type Copy struct {
 	ID    string    `json:"id"`
 	At    time.Time `json:"at"`
 	Size  int64     `json:"size"`
 	Plain bool      `json:"plain,omitempty"`
+	Where string    `json:"where,omitempty"`
 }
 
 // BackupRestore puts one database back: to the copy Copy, or to the state

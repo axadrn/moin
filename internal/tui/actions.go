@@ -277,17 +277,21 @@ func (m *model) askRestore() tea.Cmd {
 		m.message = style.Muted.Render("Asking " + key.server + " for the copies of " + key.app + ". Press enter again in a moment.")
 		return m.askFacts()
 	}
-	type copyOf struct{ database, id string }
+	type copyOf struct{ database, id, where string }
 	var copies []copyOf
 	p := &picker{title: "Put the data of " + key.app + " back to which copy?"}
 	now := time.Now()
 	for _, database := range known.backups {
 		for _, copy := range database.Copies {
-			copies = append(copies, copyOf{database.Database, copy.ID})
-			p.rows = append(p.rows, pickerRow{name: copy.ID, when: human.Ago(copy.At, now), note: style.Muted.Render(database.Database + "  " + human.Size(float64(copy.Size)))})
+			copies = append(copies, copyOf{database.Database, copy.ID, copy.Where})
+			details := database.Database + "  " + human.Size(float64(copy.Size))
+			if copy.Where != "" {
+				details += "  " + copy.Where
+			}
+			p.rows = append(p.rows, pickerRow{name: copy.ID, when: human.Ago(copy.At, now), note: style.Muted.Render(details)})
 		}
 		for _, undo := range database.Undos {
-			copies = append(copies, copyOf{database.Database, "undo-" + undo.ID})
+			copies = append(copies, copyOf{database.Database, "undo-" + undo.ID, ""})
 			p.rows = append(p.rows, pickerRow{name: "undo-" + undo.ID, when: human.Ago(undo.At, now), note: style.Muted.Render(database.Database + "  before a restore")})
 		}
 	}
@@ -297,6 +301,10 @@ func (m *model) askRestore() tea.Cmd {
 	}
 	p.picked = func(index int) {
 		chosen := copies[index]
+		if chosen.where != "" && chosen.where != "bucket" {
+			m.message = style.Warning.Render("!") + " Restore " + chosen.where + " copies with " + style.Accent.Render(fmt.Sprintf("%s restore %s -s %s --to %s", build.Name, key.app, key.server, chosen.id))
+			return
+		}
 		m.question = &question{
 			title: "Restore " + key.app,
 			text:  fmt.Sprintf("Put %s of %s back to %s? The app stops for a moment. You can undo it.", chosen.database, key.app, chosen.id),

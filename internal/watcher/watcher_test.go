@@ -590,11 +590,13 @@ func TestServerProblemsAndStopped(t *testing.T) {
 	}
 	// Stopped by itself is a problem.
 	blog.Stopped = false
-	if err := w.Receive("prod", testReport(shop, blog)); err != nil {
+	r = testReport(shop, blog)
+	r.Needs = []report.Need{{Text: "prod: your backup key is not confirmed.", Command: "moin bucket confirm prod"}}
+	if err := w.Receive("prod", r); err != nil {
 		t.Fatal(err)
 	}
-	if view := w.View(); strings.Join(view.NeedsYou, " | ") != "blog on prod is stopped." || !view.Servers[0].Apps[0].OK {
-		t.Errorf("needs you = %q", view.NeedsYou)
+	if view := w.View(); strings.Join(view.NeedsYou, " | ") != "prod: your backup key is not confirmed. On your laptop: moin bucket confirm prod | blog on prod crashed." || !view.Servers[0].Apps[0].OK || view.Servers[0].OK {
+		t.Errorf("needs you = %q, ok = %v", view.NeedsYou, view.Servers[0].OK)
 	}
 	w.state.Servers["prod"].Silent = true
 	w.state.Servers["prod"].Report.Problems = []string{"the disk is 93% full"}
