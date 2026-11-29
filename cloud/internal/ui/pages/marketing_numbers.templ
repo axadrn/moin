@@ -10,7 +10,7 @@ import (
 )
 
 // HomeNumbers are the numbers of the landing page: the stars on GitHub
-// (githubrepo.Stars, "" while unknown), the downloads of its releases
+// (githubrepo.Stars, "" while unknown), the downloads of its binaries
 // (0 while unknown), and what moin cloud counted.
 // Sample marks made-up numbers, which only development shows.
 type HomeNumbers struct {
@@ -59,7 +59,7 @@ templ homeNumbers(n HomeNumbers) {
 			}
 			if n.Downloads > 0 {
 				@components.Stat(components.StatProps{Label: "Downloads", Value: human.Count(n.Downloads)}) {
-					Of every release.
+					Of every release. Ours included.
 				}
 			}
 			if n.Totals.Servers > 0 {

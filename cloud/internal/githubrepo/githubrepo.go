@@ -1,5 +1,5 @@
 // Package githubrepo knows what GitHub says about the moin repo: its
-// stars, and how often the files of its releases were downloaded. It asks
+// stars, and how often the binaries of its releases were downloaded. It asks
 // GitHub at most once an hour, without a token: GitHub allows 60 such
 // calls an hour per address. Pages never wait for it.
 package githubrepo
@@ -9,8 +9,11 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
+
+	"github.com/axadrn/moin/internal/build"
 )
 
 // Repo is the moin repo on GitHub.
@@ -66,7 +69,9 @@ func refresh() {
 }
 
 // fetch asks for the repo's stars, then for its releases, a hundred a
-// page, and adds up the downloads of every file of every release.
+// page, and adds up the downloads of the binaries of every release, the
+// files named moin-<os>-<arch>. SHA256SUMS, its signatures and the deploy
+// files of moin.run come along with every download and don't count.
 func fetch() (Numbers, error) {
 	var repo struct {
 		Stars int `json:"stargazers_count"`
@@ -78,7 +83,8 @@ func fetch() (Numbers, error) {
 	for page := 1; ; page++ {
 		var releases []struct {
 			Assets []struct {
-				Downloads int64 `json:"download_count"`
+				Name      string `json:"name"`
+				Downloads int64  `json:"download_count"`
 			} `json:"assets"`
 		}
 		if err := get(fmt.Sprintf("/repos/%s/releases?per_page=100&page=%d", Repo, page), &releases); err != nil {
@@ -86,7 +92,9 @@ func fetch() (Numbers, error) {
 		}
 		for _, release := range releases {
 			for _, asset := range release.Assets {
-				answer.Downloads += asset.Downloads
+				if strings.HasPrefix(asset.Name, build.Name+"-") {
+					answer.Downloads += asset.Downloads
+				}
 			}
 		}
 		if len(releases) < 100 {
