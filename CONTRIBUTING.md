@@ -42,7 +42,7 @@ scope, short. Like `fix(cli): say stopping at once`. The description is
 plain text: no bold, no headings. Commits on your branch can say anything.
 They get squashed.
 
-What happens after the merge, deploys, releases and versions:
+What happens after the merge, releases and versions:
 [How moin ships](https://moin.run/docs/shipping).
 
 ## License

@@ -63,8 +63,10 @@ source of truth.
   development.
 - `assets/`: styles, scripts, fonts, icons and images, served at
   `/assets/`.
-- `deploy/`: the compose files and `update.sh` the Deploy workflow puts on
-  the server of the site.
+- `deploy/`: the files of the site's server: the compose files,
+  `litestream.yml`, `.env.example` and `update.sh`, moin.run's own script.
+  Every release carries them, signed. Its owner runs `update.sh` there by
+  hand; nothing else reaches that server.
 
 ## Commands
 

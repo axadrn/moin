@@ -172,13 +172,17 @@ func Load() (*Config, error) {
 }
 
 // Needed are the settings moin.run itself needs: mail to people, GitHub
-// sign-in, billing, copies and the key for what it keeps of alerts. A site on a laptop runs without them.
+// sign-in, billing, copies, the key for what it keeps of alerts, and the
+// bucket of its own database, which the litestream service next to the
+// site reads (cloud/deploy/litestream.yml). A site on a laptop runs
+// without them.
 var Needed = []string{
 	"EMAIL_FROM", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN",
 	"GITHUB_APP_CLIENT_ID", "GITHUB_APP_CLIENT_SECRET",
 	"STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRODUCT_ID_PRO", "STRIPE_PRICE_ID_PRO_MONTHLY", "STRIPE_PRICE_ID_PRO_YEARLY",
 	"COPIES_ENDPOINT", "COPIES_BUCKET", "COPIES_ACCESS_KEY", "COPIES_SECRET_KEY",
 	"SECRETS_KEY",
+	"LITESTREAM_ENDPOINT", "LITESTREAM_BUCKET", "LITESTREAM_ACCESS_KEY_ID", "LITESTREAM_SECRET_ACCESS_KEY",
 }
 
 // Missing are the Needed settings that are empty.

@@ -101,7 +101,7 @@ After it, no public TCP port is left on the server.
 
 ### A server without apps
 
-A server can run moin with no app, only for the firewall, the knocks and the reports. `moin servers add my-server` sets it up. It starts no proxy, so nothing listens on 80 and 443. `moin secure my-server` then closes public SSH and every other port, and asks for no tunnel. The first deploy starts the proxy and opens 80 and 443.
+A server can run moin with no app. Then moin is only there for the firewall, the knocks and the reports. `moin servers add my-server` sets it up. It starts no proxy. So nothing listens on 80 and 443. `moin secure my-server` closes public SSH. It closes every other port too. It does not ask about a tunnel, because nothing needs to come in. The first deploy starts the proxy. Then 80 and 443 open.
 
 ## Knocks
 

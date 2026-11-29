@@ -31,6 +31,20 @@ func TestCLIScriptHasTheReleaseKeys(t *testing.T) {
 	}
 }
 
+// update.sh checks a release of moin.run with the keys moin update trusts,
+// and so does its first install on the shipping page.
+func TestUpdateScriptHasTheReleaseKeys(t *testing.T) {
+	for _, path := range []string{"../../deploy/update.sh", "../../content/docs/shipping.md"} {
+		text, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(text), "<< 'KEYS'\n"+allowedSigners(build.ReleaseKeys)+"KEYS\n") {
+			t.Errorf("%s does not check with the release keys", path)
+		}
+	}
+}
+
 // What scripts/sshsig.sh signs in the Deploy workflow, ssh-keygen accepts
 // with the allowed signers cli.sh has, and only for the file it signed.
 func TestSSHSignatureOfARelease(t *testing.T) {
