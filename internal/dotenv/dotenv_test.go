@@ -2,6 +2,8 @@ package dotenv
 
 import (
 	"maps"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -61,5 +63,27 @@ func TestParseErrorsNameOnlyTheLine(t *testing.T) {
 		if err == nil || strings.Contains(err.Error(), "hunter2") || !strings.HasPrefix(err.Error(), "line ") {
 			t.Errorf("Parse(%q) = %v", text, err)
 		}
+	}
+}
+
+// Load fills what is not set, keeps what is, and skips a missing file.
+func TestLoad(t *testing.T) {
+	path := filepath.Join(t.TempDir(), ".env")
+	if err := os.WriteFile(path, []byte("LOAD_TEST_SET=file\nLOAD_TEST_NEW=file\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("LOAD_TEST_SET", "environment")
+	if err := Load(path); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Unsetenv("LOAD_TEST_NEW") })
+	if got := os.Getenv("LOAD_TEST_SET"); got != "environment" {
+		t.Errorf("LOAD_TEST_SET = %q, the environment must win", got)
+	}
+	if got := os.Getenv("LOAD_TEST_NEW"); got != "file" {
+		t.Errorf("LOAD_TEST_NEW = %q, want file", got)
+	}
+	if err := Load(filepath.Join(t.TempDir(), "none")); err != nil {
+		t.Errorf("a missing file is no error, got %v", err)
 	}
 }

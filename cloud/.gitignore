@@ -6,7 +6,6 @@
 
 # Settings
 .env
-.env.tpl
 
 # Generated files
 *_templ.go

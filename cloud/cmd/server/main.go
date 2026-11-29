@@ -25,9 +25,15 @@ import (
 	"github.com/axadrn/moin/cloud/internal/stripe"
 	"github.com/axadrn/moin/cloud/internal/watchers"
 	"github.com/axadrn/moin/cloud/internal/workspace"
+	"github.com/axadrn/moin/internal/dotenv"
 )
 
 func main() {
+	// In development, cloud/.env fills what the environment does not set.
+	if err := dotenv.Load(".env"); err != nil {
+		slog.Error("cannot read .env", "error", err)
+		os.Exit(1)
+	}
 	if len(os.Args) == 2 && os.Args[1] == "preflight" {
 		if err := preflight(); err != nil {
 			slog.Error("preflight failed, the running site stays", "error", err)

@@ -70,5 +70,6 @@ source of truth.
 
 ## Commands
 
-- `task dev` runs the site with hot reload on a free port.
+- `task dev` runs the site with hot reload on a free port. It loads
+  `cloud/.env`; copy `.env.example` to start.
 - `go test ./...` runs the tests; `go vet ./...` the checks.
