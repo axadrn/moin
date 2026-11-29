@@ -127,10 +127,15 @@ It asks for the endpoint, the bucket name, the access key and the secret key. Th
 
 ```text
 ✓ my-server backs up to backups. The first copies come within a minute
-  See them with `moin backups <app>`
+  See them with moin backups <app>
+✓ Locked: a hacked server can't delete your copies.
 
 Your backup key for my-server. It is shown once.
+Every copy is encrypted for it. Put it in your password manager:
+when my-server is gone, only this key opens its copies.
+
   AGE-SECRET-KEY-1…
+
 ? Paste your backup key, to confirm that you have it:
 ✓ Your key opens the copies of my-server: it read the copy 20261127T140000Z-118204 of postgres-db from the bucket to the end
 ```
@@ -160,7 +165,7 @@ The first time, the browser signs your laptop in.
 → Sign in to moin cloud in the browser, and allow the code K7QF-92MD: https://moin.run/cli?code=K7QF-92MD
 ✓ Signed in to moin cloud
 ✓ my-server reports to moin cloud every minute
-  See it with `moin watcher`
+  See it with moin watcher
 ```
 
 Or run your own watcher, on another machine. [Watcher](/docs/watcher#set-one-up)

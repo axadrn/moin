@@ -32,6 +32,7 @@ moin asks for the endpoint, the bucket's name, the access key and the secret key
 
 ```text
 ✓ my-server backs up to backups. The first copies come within a minute
+  See them with moin backups <app>
 ✓ Locked: a hacked server can't delete your copies.
 ```
 
@@ -183,6 +184,8 @@ Every database of the app, its copies, the last restore check, and which copy th
 Outside the folder of an app, `moin backups` shows every app on every server, each under its name. `moin backups -s my-server` shows the apps of one server.
 
 ```text
+A copy every 1h, each kept 7d. The server's schedule.
+
 /data/my-app.db
   ✓ Checked 3h ago: the copy marked checked restored and read fine
 COPY                      WHERE    TAKEN    SIZE
@@ -379,7 +382,7 @@ moin backup download my-app
 The newest copy of the app's database comes to your laptop as a file you can open: `my-app-20261127T140000Z-118204.db`.
 
 - The server sends the copy as it lies in the bucket, encrypted, over SSH. Your backup key opens it on your laptop. It never goes to the server, and no link is made.
-- What you get: a SQLite file, a Postgres dump (`.dump`, for `pg_restore`), a gzipped MySQL dump (`.sql.gz`), or a gzipped MongoDB archive (`.archive.gz`).
+- What you get: a SQLite file, a Postgres dump (`.dump`, for `pg_restore`), a gzipped MySQL dump (`.sql.gz`), a gzipped MongoDB archive (`.archive.gz`), a ClickHouse zip (`.zip`), or a gzipped Redis snapshot (`.rdb.gz`).
 - `--to <copy>` takes another copy from `moin backups`. `--database <name>` picks one when the app has several.
 - `-o file` names the file. `-o -` writes it to stdout.
 - moin asks for your backup key and does not show it. `--key-file key.txt` reads it from a file. A script pipes it in.

@@ -77,8 +77,9 @@ jobs:
           go test -tags docker -run '^TestNoEnvValueLeaks$' -v ./internal/daemon/ > "$RUNNER_TEMP/leak.log" 2>&1 || { cat "$RUNNER_TEMP/leak.log"; exit 1; }
           grep -- '--- PASS: TestNoEnvValueLeaks' "$RUNNER_TEMP/leak.log"
 
-  # The promises of backups, against real SQLite, real Postgres and a local
-  # S3. The grep fails the step when a test skipped, is gone or renamed.
+  # The promises of backups and SQL across real databases (SQLite, Postgres,
+  # MySQL, MariaDB, MongoDB, ClickHouse, Redis/Valkey) and a local S3. The
+  # grep fails the step when a test skipped, is gone or renamed.
   backups:
     runs-on: ubuntu-24.04
 
@@ -102,6 +103,12 @@ jobs:
         env:
           MOIN_TEST_S3: http://127.0.0.1:19100
         run: |
-          go test -tags docker -count=1 -run '^TestBackup' -v ./internal/daemon/ > "$RUNNER_TEMP/backups.log" 2>&1 || { cat "$RUNNER_TEMP/backups.log"; exit 1; }
+          go test -tags docker -timeout 25m -count=1 -run '^(TestBackup|TestCloudCopySQLite|TestSQL)' -v ./internal/daemon/ > "$RUNNER_TEMP/backups.log" 2>&1 || { cat "$RUNNER_TEMP/backups.log"; exit 1; }
           grep -- '--- PASS: TestBackupSQLite' "$RUNNER_TEMP/backups.log"
           grep -- '--- PASS: TestBackupPostgres' "$RUNNER_TEMP/backups.log"
+          grep -- '--- PASS: TestBackupMySQL' "$RUNNER_TEMP/backups.log"
+          grep -- '--- PASS: TestBackupMongo' "$RUNNER_TEMP/backups.log"
+          grep -- '--- PASS: TestBackupClickhouse' "$RUNNER_TEMP/backups.log"
+          grep -- '--- PASS: TestBackupRedis' "$RUNNER_TEMP/backups.log"
+          grep -- '--- PASS: TestCloudCopySQLite' "$RUNNER_TEMP/backups.log"
+          grep -- '--- PASS: TestSQL' "$RUNNER_TEMP/backups.log"
