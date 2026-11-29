@@ -1,9 +1,8 @@
 #!/bin/sh
 # moin.run's own daily check of its backup. It brings the newest copy of
 # its database back from the bucket into a spare file, checks the file and
-# deletes it. If a step fails, it mails the owner right away. On Mondays a
-# check that passed mails the last seven results, so a missing Monday mail
-# means the check itself is broken.
+# deletes it. Every run mails the owner its result, OK or FAILED. A day
+# without that mail means the check itself is broken.
 # People who run moin never need it: moin checks your backups every day.
 #
 # restore-check.timer starts it every day. By hand, on the server, as
@@ -25,14 +24,8 @@ setting() {
 	sed -n "s/^$1=//p" .env | tail -n 1 | tr -d "\"'"
 }
 
-# One result as a line in restore-check.log. The file keeps the last seven.
-note() {
-	echo "$(date -u '+%Y-%m-%d %H:%M UTC') $1" >> restore-check.log
-	tail -n 7 restore-check.log > restore-check.log.new
-	mv restore-check.log.new restore-check.log
-}
-
-# One mail to the owner, with a subject and a text.
+# One mail to the owner, with a subject and a text. \n in the text starts
+# a new line.
 send_mail() {
 	# The mail goes to the address moin.run sends from: its owner reads it.
 	# Without a name like "moin <...>", only the address.
@@ -51,12 +44,11 @@ send_mail() {
 	fi
 }
 
-# If a step fails: delete the spare file, note it, mail the owner, stop.
+# If a step fails: delete the spare file, mail the owner, stop.
 fail() {
 	echo "$1." >&2
 	rm -f data/restore-check.db*
-	note "failed: $1."
-	send_mail "The restore check of moin.run failed" "$1. Details: journalctl -u restore-check. Again by hand: /opt/moin/restore-check.sh"
+	send_mail "moin.run backup check: FAILED" "$1.\nDetails: journalctl -u restore-check\nAgain by hand: /opt/moin/restore-check.sh"
 	exit 1
 }
 
@@ -79,14 +71,7 @@ fi
 workspaces=$(docker compose run --rm --no-deps -T --entrypoint sqlite3 litestream /data/restore-check.db "SELECT count(*) FROM workspaces") || fail "The restored copy has no table of workspaces"
 [ "$workspaces" -gt 0 ] || fail "The restored copy has no workspaces"
 
-# 5. Delete the spare file and note the result.
+# 5. Delete the spare file, say so and mail the result.
 rm -f data/restore-check.db*
-note "passed: $workspaces workspaces."
 echo "The restore check passed: the newest copy is whole and has $workspaces workspaces."
-
-# 6. On Mondays, one mail that all is well, with the last seven results,
-# one per line.
-if [ "$(date -u +%u)" = 1 ]; then
-	results=$(sed 's/$/\\n/' restore-check.log | tr -d '\n')
-	send_mail "The restore check of moin.run passed" "The last results:\n$results"
-fi
+send_mail "moin.run backup check: OK" "Restored: the newest copy of the database, from its bucket.\nIntegrity: ok\nWorkspaces: $workspaces"
