@@ -43,9 +43,6 @@ func (a *apps) resolve(ctx context.Context, app, src, image string) (map[string]
 	if len(services) == 0 {
 		return nil, detected, errors.New("compose.yml has no services")
 	}
-	if _, ok := config[oldBlock]; ok {
-		return nil, detected, errOldBlock
-	}
 	detected.Service = mainService(services)
 	if detected.Service == "" {
 		return nil, detected, errors.New("which service gets the traffic? Name it web")
@@ -223,14 +220,6 @@ func listToMap(list []any) map[string]any {
 	}
 	return values
 }
-
-// oldBlock is the block of compose.yml moin read its settings from before.
-// moin keeps every setting now, so a file that still has it fails the
-// deploy: the block may hold domains the app would quietly lose.
-var (
-	oldBlock    = "x-" + ourName
-	errOldBlock = fmt.Errorf("%s is gone: compose.yml is plain Docker now, and %s keeps its settings. Remove the %s block. https://%s.run/docs/guides/compose", oldBlock, ourName, oldBlock, ourName)
-)
 
 // keepDataOutsideRelease moves the data mounts of every service to the
 // app's volumes folder, so the data outlives the release.
