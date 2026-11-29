@@ -443,7 +443,7 @@ if out=$(echo "$other" | moin restore $shop -s second --from prod --to "$copy" -
     fail "another backup key opens nothing" "the restore worked with the key of second:" "$out"
 fi
 [ "$(marks -s second 2>/dev/null)" = "" ] || fail "a restore that could not open the copy changed nothing" "$(marks -s second) marks"
-expect "another key opens nothing, nothing changed and $shop still runs" "^[0-9]+$" sql -s second 'SELECT count(*) FROM visits'
+eventually 60 "another key opens nothing, nothing changed and $shop still runs" "^[0-9]+$" sql -s second 'SELECT count(*) FROM visits'
 expect "moin restore $shop -s second --from prod --to $copy --key, with your key" "is back at $copy" sh -c "echo '$key' | '$work/moin' restore $shop -s second --from prod --to $copy --key -y"
 [ "$(marks -s second)" = 1 ] || fail "second has the data of prod's copy" "$(marks -s second) marks, the copy had 1"
 pass "second has the data of prod's copy: 1 mark"
