@@ -3,6 +3,25 @@ title: Changelog
 description: What shipped in moin, newest first.
 ---
 
+## v1.0.0-beta.45
+
+November 29, 2026
+
+**In short:** `moin secure` keeps a running tunnel without asking, the download count on moin.run counts only moin itself, and the old address of moin.run is gone.
+
+### Changed
+- **Honest download count**: The number on moin.run counts downloads of moin itself, not of checksums and signatures. Our own updates count too.
+
+### Fixed
+- **`moin secure` with a tunnel**: A server that runs a Cloudflare Tunnel keeps it. moin no longer asks for a token.
+- **Links in the release notes**: Links to the docs in the release notes on GitHub work again.
+
+### Removed
+- **The old address of moin.run**: It no longer sends you on. Use moin.run.
+
+### Upgrade
+`moin update`, then `moin update my-server`.
+
 ## v1.0.0-beta.44
 
 November 29, 2026
