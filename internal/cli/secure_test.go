@@ -215,3 +215,14 @@ func TestJoinTailnetChecksThisComputer(t *testing.T) {
 		t.Errorf("in a tailnet: %+v, %v", tailnet, err)
 	}
 }
+
+// A server that runs a tunnel keeps it: secure does not ask for a token.
+func TestSecureKeepsARunningTunnel(t *testing.T) {
+	fakeSSH(t, `{"version": "v1.0.0", "apps": [{"name": "my-app"}], "tunnel": true}`)
+	stdin := strings.NewReader("a-token\n")
+	var out strings.Builder
+	secure(t.Context(), []string{"web-1"}, stdin, &out)
+	if !strings.Contains(out.String(), "web-1 keeps its Cloudflare Tunnel.") || stdin.Len() != len("a-token\n") {
+		t.Errorf("out %q, stdin left %d", out.String(), stdin.Len())
+	}
+}
