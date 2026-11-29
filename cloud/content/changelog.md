@@ -3,6 +3,19 @@ title: Changelog
 description: What shipped in moin, newest first.
 ---
 
+## v1.0.0-beta.43
+
+November 29, 2026
+
+**In short:** moin.run now runs the way moin asks you to run your apps: GitHub only builds and signs, nothing outside holds a key to its server, and its own database is copied off the server.
+
+### Changed
+- **How moin.run goes live**: Only a signed release goes live on moin.run, rolled out by hand over SSH. GitHub tests, builds and signs it, and has no way into the server. [Shipping](/docs/shipping) (#214)
+- **moin.run's database off its server**: moin.run streams its own database to a bucket of its own, and a weekly check restores the newest copy. [Shipping](/docs/shipping) (#213)
+
+### Upgrade
+`moin update`, then `moin update my-server`.
+
 ## v1.0.0-beta.42
 
 November 29, 2026
