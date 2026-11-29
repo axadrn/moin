@@ -20,7 +20,7 @@ func TestNowAsksGitHubOnceAnHour(t *testing.T) {
 		case "/repos/" + Repo:
 			w.Write([]byte(`{"stargazers_count": 1234}`))
 		case "/repos/" + Repo + "/releases":
-			w.Write([]byte(`[{"assets": [{"download_count": 40}, {"download_count": 2}]}, {"assets": [{"download_count": 100}]}]`))
+			w.Write([]byte(`[{"assets": [{"name": "moin-linux-amd64", "download_count": 40}, {"name": "moin-darwin-arm64", "download_count": 2}, {"name": "SHA256SUMS", "download_count": 500}]}, {"assets": [{"name": "moin-linux-arm64", "download_count": 100}, {"name": "update.sh", "download_count": 7}]}]`))
 		default:
 			http.NotFound(w, r)
 		}
