@@ -105,7 +105,8 @@ moin asks for the endpoint, the bucket's name, the access key and the secret key
 
 ```text
 ✓ my-server backs up to backups. The first copies come within a minute
-  See them with `moin backups <app>`
+  See them with moin backups <app>
+✓ Locked: a hacked server can't delete your copies.
 ```
 
 Then moin shows your backup key, once. Every copy is encrypted for it. Put it in your password manager, and paste it back: moin opens a fresh copy with it, to prove it works. When the server is gone, only this key opens its copies.

@@ -194,8 +194,6 @@ In a script, `moin bucket set` takes `--endpoint`, `--bucket` and `--access-key`
 
 [Watcher](/docs/watcher), [moin cloud](/docs/cloud)
 
-[Watcher](/docs/watcher)
-
 ## Updates and the server
 
 | Command | What it does |

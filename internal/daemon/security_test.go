@@ -46,7 +46,7 @@ func TestFirewallRules(t *testing.T) {
 				"ct status dnat ct original proto-dst { 80, 443 } accept",
 				`ct status dnat iifname "tailscale0" accept`,
 				"ct status dnat drop"},
-			unwants: []string{`knock_ssh drop`, "\t\tiifname \"tailscale0\" accept"},
+			unwants: []string{`knock_ssh drop`, `knock_http drop`, "\t\tiifname \"tailscale0\" accept"},
 		},
 		{
 			name: "firewall tunnel ssh on tailscale",
@@ -54,7 +54,9 @@ func TestFirewallRules(t *testing.T) {
 			// SSH through the tailnet on any port: sshd may listen on
 			// another one.
 			want: []string{"policy drop", `iifname "tailscale0" accept`, "udp dport 41641 accept",
-				`tcp dport 22 ` + syn + ` counter name knock_ssh drop`, "ct status dnat drop"},
+				`tcp dport 22 ` + syn + ` counter name knock_ssh drop`,
+				`tcp dport { 80, 443 } ` + syn + ` counter name knock_http drop`,
+				"ct status dnat drop"},
 			unwants: []string{"tcp dport 80 accept", "tcp dport 443 accept", "\t\ttcp dport 22 accept", "proto-dst { 80, 443 }"},
 		},
 	}
@@ -83,15 +85,11 @@ func TestFirewallRules(t *testing.T) {
 	}
 }
 
-// TestKnockPortsAreOnePlaceAndNeverTheWeb: no port is in the list twice,
-// and 80 and 443 are not knocks.
-func TestKnockPortsAreOnePlaceAndNeverTheWeb(t *testing.T) {
+// TestKnockPortsAreOnePlace: no port is in the list twice.
+func TestKnockPortsAreOnePlace(t *testing.T) {
 	seen := map[int]string{}
 	for _, knock := range knockPorts {
 		for _, port := range knock.Ports {
-			if port == 80 || port == 443 {
-				t.Errorf("%s counts the web port %d", knock.Name, port)
-			}
 			if other, ok := seen[port]; ok {
 				t.Errorf("port %d is %s and %s", port, other, knock.Name)
 			}
