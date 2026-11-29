@@ -1,7 +1,7 @@
 // Package dotenv reads the env vars of an app from one .env text, KEY=value
 // per line, writes them as one, and says what replacing them with such a
-// text changes. The CLI, the TUI, the hub and the daemon share it, so a text
-// means the same everywhere.
+// text changes. The CLI and the daemon share it, so a text means the same
+// on both ends, and the site reads its own .env with it.
 package dotenv
 
 import (

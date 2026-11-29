@@ -2327,14 +2327,14 @@
 /* The wall of containers at the bottom of the home page's last card, out to
    its edges and round with its corners. light-dark() takes colors only, so
    every shade is a whole color with its alpha. */
-.hub-harbor-in-card {
+.moin-harbor-in-card {
   height: clamp(9rem, 24vw, 18rem);
   margin-bottom: calc(-1 * var(--pad));
   overflow: hidden;
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
 }
 /* Gulls over the wall, on its right, in the air between the words and it. */
-.hub-gulls {
+.moin-gulls {
   align-self: flex-end;
   width: clamp(5rem, 12vw, 8rem);
   margin: var(--space-4) 8% 0 0;
@@ -2345,31 +2345,31 @@
   stroke-linejoin: round;
   opacity: 0.7;
 }
-.hub-harbor {
+.moin-harbor {
   display: block;
   width: 100%;
   height: 100%;
   font-family: var(--font-sans);
   user-select: none;
 }
-.hub-harbor-shade { stop-color: light-dark(rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.6)); }
-.hub-harbor-card { fill: var(--card); }
-.hub-harbor-muted { fill: var(--muted); }
-.hub-harbor-ink { fill: var(--foreground); }
-.hub-harbor-tint-5 { fill: color-mix(in oklab, var(--foreground) 5%, transparent); }
-.hub-harbor-tint-9 { fill: color-mix(in oklab, var(--foreground) 9%, transparent); }
-.hub-harbor-side { fill: light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.5)); }
-.hub-harbor-foot { fill: light-dark(rgb(0 0 0 / 0.18), rgb(0 0 0 / 0.65)); }
-.hub-harbor-on-ink { fill: var(--background); }
-.hub-harbor-on-steel { fill: var(--foreground); }
-.hub-harbor-owner { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; opacity: 0.55; }
-.hub-harbor-type { font-size: 9px; font-weight: 700; letter-spacing: 0.08em; opacity: 0.45; }
-.hub-harbor-app { font-size: 20px; font-weight: 800; letter-spacing: -0.01em; opacity: 0.60; }
-.hub-harbor-app[data-ink] { opacity: 0.85; }
-.hub-harbor-rib { fill: color-mix(in oklab, var(--foreground) 7.5%, transparent); }
-.hub-harbor-rib-ink { fill: color-mix(in oklab, var(--background) 14%, transparent); }
-.hub-harbor-rail { fill: color-mix(in oklab, var(--foreground) 10%, transparent); }
-.hub-harbor-rail-ink { fill: color-mix(in oklab, var(--background) 12%, transparent); }
+.moin-harbor-shade { stop-color: light-dark(rgb(0 0 0 / 0.12), rgb(0 0 0 / 0.6)); }
+.moin-harbor-card { fill: var(--card); }
+.moin-harbor-muted { fill: var(--muted); }
+.moin-harbor-ink { fill: var(--foreground); }
+.moin-harbor-tint-5 { fill: color-mix(in oklab, var(--foreground) 5%, transparent); }
+.moin-harbor-tint-9 { fill: color-mix(in oklab, var(--foreground) 9%, transparent); }
+.moin-harbor-side { fill: light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.5)); }
+.moin-harbor-foot { fill: light-dark(rgb(0 0 0 / 0.18), rgb(0 0 0 / 0.65)); }
+.moin-harbor-on-ink { fill: var(--background); }
+.moin-harbor-on-steel { fill: var(--foreground); }
+.moin-harbor-owner { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; opacity: 0.55; }
+.moin-harbor-type { font-size: 9px; font-weight: 700; letter-spacing: 0.08em; opacity: 0.45; }
+.moin-harbor-app { font-size: 20px; font-weight: 800; letter-spacing: -0.01em; opacity: 0.60; }
+.moin-harbor-app[data-ink] { opacity: 0.85; }
+.moin-harbor-rib { fill: color-mix(in oklab, var(--foreground) 7.5%, transparent); }
+.moin-harbor-rib-ink { fill: color-mix(in oklab, var(--background) 14%, transparent); }
+.moin-harbor-rail { fill: color-mix(in oklab, var(--foreground) 10%, transparent); }
+.moin-harbor-rail-ink { fill: color-mix(in oklab, var(--background) 12%, transparent); }
 
 /* The landing page: the start of its hero, the watcher's chat and the two
    roads. */

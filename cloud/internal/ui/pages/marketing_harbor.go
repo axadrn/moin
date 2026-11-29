@@ -114,13 +114,13 @@ var harborBoxes = func() []harborCrate {
 func harborTone(tone int) (base, over string) {
 	switch tone {
 	case 0:
-		return "hub-harbor-card", ""
+		return "moin-harbor-card", ""
 	case 1:
-		return "hub-harbor-muted", ""
+		return "moin-harbor-muted", ""
 	case 2:
-		return "hub-harbor-muted", "hub-harbor-tint-9"
+		return "moin-harbor-muted", "moin-harbor-tint-9"
 	}
-	return "hub-harbor-card", "hub-harbor-tint-5"
+	return "moin-harbor-card", "moin-harbor-tint-5"
 }
 
 // harborRibs are the x positions of the corrugation ribs of a container.

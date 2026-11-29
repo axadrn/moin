@@ -8,7 +8,7 @@ import (
 )
 
 // TestTheBinaryHoldsTheCatalog: every app's files are built in, so the
-// daemon finds each compose file the hub names.
+// daemon finds each compose file the CLI names.
 func TestTheBinaryHoldsTheCatalog(t *testing.T) {
 	folders, err := fs.ReadDir(Files, ".")
 	if err != nil || len(folders) < 8 {

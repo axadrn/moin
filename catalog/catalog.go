@@ -1,9 +1,9 @@
 // Package catalog holds the apps of moin's catalog, one folder each:
 // app.md with what the app is, compose.yml with how it runs, and its logo.
 //
-// The hub shows them and the daemon runs them, and both have them built in.
-// The hub names an app and its version; the daemon takes the compose file
-// from its own signed release, never from the hub.
+// The CLI lists them, the site shows them and the daemon runs them, and
+// each has them built in. The CLI names an app; the daemon takes its
+// compose file from its own signed release, never from the CLI.
 package catalog
 
 import (
