@@ -120,9 +120,9 @@ jobs:
           docker create --name box "ghcr.io/axadrn/moin@$DIGEST" >/dev/null
           docker cp box:/app/downloads downloads
           printf '%s  %s\n' "${DIGEST#sha256:}" "$IMAGE" >> downloads/SHA256SUMS
-          cp cloud/deploy/compose.yml cloud/deploy/compose.tunnel.yml cloud/deploy/litestream.yml cloud/deploy/update.sh downloads/
+          cp cloud/deploy/compose.yml cloud/deploy/compose.tunnel.yml cloud/deploy/litestream.yml cloud/deploy/update.sh cloud/deploy/restore-check.sh cloud/deploy/restore-check.service cloud/deploy/restore-check.timer downloads/
           cp cloud/deploy/.env.example downloads/env.example
-          (cd downloads && sha256sum compose.yml compose.tunnel.yml litestream.yml env.example update.sh >> SHA256SUMS)
+          (cd downloads && sha256sum compose.yml compose.tunnel.yml litestream.yml env.example update.sh restore-check.sh restore-check.service restore-check.timer >> SHA256SUMS)
           printf '%s\n' "$RELEASE_SIGNING_KEY" | openssl pkeyutl -sign -rawin -inkey /dev/stdin -in downloads/SHA256SUMS -out downloads/SHA256SUMS.sig
           printf '%s\n' "$RELEASE_SIGNING_KEY" | sh scripts/sshsig.sh downloads/SHA256SUMS > downloads/SHA256SUMS.sshsig
       # The notes are the tag's section of the changelog, without its date.

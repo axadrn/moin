@@ -62,7 +62,7 @@ If moin.run is down, only that number is missing. Nothing else needs moin.run.
 
 ### What GitHub does
 
-GitHub only tests, builds, signs and publishes. A release carries the files of the site next to the binaries: `compose.yml`, `compose.tunnel.yml`, `litestream.yml`, `env.example` and `update.sh`. `SHA256SUMS` lists each one, and the release key signs it.
+GitHub only tests, builds, signs and publishes. A release carries the files of the site next to the binaries: `compose.yml`, `compose.tunnel.yml`, `litestream.yml`, `env.example`, `update.sh`, and `restore-check.sh` with its `restore-check.service` and `restore-check.timer`. `SHA256SUMS` lists each one, and the release key signs it.
 
 GitHub never touches the server. Nothing goes live when a release comes out.
 
@@ -84,10 +84,11 @@ Without a version, it takes the newest release. Step by step, `update.sh`:
 6. Checks the settings with the new version, while the old one keeps running.
 7. Starts the new version, and waits until it runs healthy.
 8. Asks the site at `/healthz` if it answers.
+9. Sets up the daily [restore check](#the-daily-restore-check) of the database.
 
 ### Why nothing outside holds a key to the server
 
-No outside service holds a key to the server. GitHub has no SSH key, no Tailscale key, and none of the settings.
+No outside service holds a key to the server. GitHub has no SSH key, no Tailscale key, and none of the settings. It has no key to the bucket of the database either, not even one that only reads.
 
 A stolen GitHub token can't change moin.run. At most it could publish a release. And the server only starts a release the release key signed, and only when its owner types the command.
 
@@ -95,7 +96,9 @@ A stolen GitHub token can't change moin.run. At most it could publish a release.
 
 If a step before 4 fails, nothing changed. The old version keeps running.
 
-If a step after 4 fails, `update.sh` puts the files of `previous/` back. It starts the previous version again. It says so, clearly, and ends with an error. The new version is not live.
+If a step from 5 to 8 fails, `update.sh` puts the files of `previous/` back. It starts the previous version again. It says so, clearly, and ends with an error. The new version is not live.
+
+Step 9 comes after the site is live. If it fails, the new version stays live, and `update.sh` ends with an error.
 
 ### A setting changes
 
@@ -141,9 +144,30 @@ Litestream backs up the database. It runs on its own, next to the site. moin pla
 
 A fresh server has no database. Before the site starts, `update.sh` asks Litestream to bring it back from the bucket. With a database there, it does nothing.
 
-Once a week, a GitHub workflow restores the newest copy into a file. SQLite checks the file, and it must have workspaces. If not, the run fails and the maintainers hear about it.
+### The daily restore check
 
-That workflow has its own key. It can only read, and only this one bucket. It can't change or delete a copy. Only the server holds a key that writes.
+A backup only counts if it comes back. So every day, the server checks its own. moin does the same for your apps.
+
+`restore-check.sh` does it, every morning. A systemd timer starts it. `update.sh` sets the timer up, so it needs no step by hand.
+
+1. Litestream brings the newest copy back from the bucket, into a spare file. Same image, same settings, same bucket.
+2. SQLite checks the whole file.
+3. The file must have workspaces.
+4. The spare file is deleted.
+
+Every check mails its result to the owner, at the address the site sends from: `moin.run backup check: OK` or `moin.run backup check: FAILED`, with a few plain lines. One mail a day. A day without one means something is broken.
+
+The mail goes through Cloudflare Email Sending, with the settings the site already has. No new setting.
+
+The copies in the bucket are not encrypted. So only the server holds a key to the bucket. GitHub holds none, not even one that only reads.
+
+To run the check by hand, from the owner's laptop:
+
+```bash
+tailscale ssh root@<server> /opt/moin/restore-check.sh
+```
+
+It says what it found. The daily runs are in `journalctl -u restore-check`.
 
 ## Updates
 

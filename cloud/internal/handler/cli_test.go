@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -42,6 +43,47 @@ func TestUpdateScriptHasTheReleaseKeys(t *testing.T) {
 		if !strings.Contains(string(text), "<< 'KEYS'\n"+allowedSigners(build.ReleaseKeys)+"KEYS\n") {
 			t.Errorf("%s does not check with the release keys", path)
 		}
+	}
+}
+
+// Every file of cloud/deploy ships with a release: the Deploy workflow
+// signs it, and update.sh downloads and checks it. .env.example goes out
+// as env.example.
+func TestDeployFilesShipWithEveryRelease(t *testing.T) {
+	entries, err := os.ReadDir("../../deploy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script, err := os.ReadFile("../../deploy/update.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow, err := os.ReadFile("../../../.github/workflows/deploy.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var downloaded, signed []string
+	for line := range strings.Lines(string(script)) {
+		if list, ok := strings.CutPrefix(line, `files="`); ok {
+			downloaded = strings.Fields(strings.Trim(list, "\"\n"))
+		}
+	}
+	for line := range strings.Lines(string(workflow)) {
+		if _, list, ok := strings.Cut(line, "(cd downloads && sha256sum "); ok {
+			signed = strings.Fields(strings.TrimSuffix(strings.TrimSpace(list), ">> SHA256SUMS)"))
+		}
+	}
+	for _, entry := range entries {
+		name := strings.TrimPrefix(entry.Name(), ".")
+		if !slices.Contains(downloaded, name) {
+			t.Errorf("update.sh does not download %s", name)
+		}
+		if !slices.Contains(signed, name) {
+			t.Errorf("the Deploy workflow does not sign %s", name)
+		}
+	}
+	if len(downloaded) != len(entries) || len(signed) != len(entries) {
+		t.Errorf("cloud/deploy has %d files, update.sh downloads %v, the Deploy workflow signs %v", len(entries), downloaded, signed)
 	}
 }
 
