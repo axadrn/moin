@@ -56,7 +56,8 @@ func TestFormatRoundTrip(t *testing.T) {
 }
 
 // TestParseErrorsNameOnlyTheLine: a broken line may hold a secret, and the
-// error travels to the hub: it says the line number, never the text.
+// error travels from the daemon to the CLI: it says the line number, never
+// the text.
 func TestParseErrorsNameOnlyTheLine(t *testing.T) {
 	for _, text := range []string{"hunter2-secret", "OK=1\nhunter2-secret", "A='hunter2-secret", "A=\"hunter2-secret", "A=hunter2-secret\nA=hunter2-secret"} {
 		_, err := Parse(text)

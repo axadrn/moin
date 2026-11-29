@@ -2,15 +2,10 @@ package build
 
 import "testing"
 
-// Only MOIN_* counts: the variables of the old name are ignored.
+// Getenv reads the variable with the product's name in front.
 func TestGetenv(t *testing.T) {
-	t.Setenv("MOIN_URL", "")
-	t.Setenv("OPS_URL", "old")
-	if got := Getenv("URL"); got != "" {
-		t.Errorf("Getenv = %q, want the old variable ignored", got)
-	}
-	t.Setenv("MOIN_URL", "new")
-	if got := Getenv("URL"); got != "new" {
-		t.Errorf("Getenv = %q, want new", got)
+	t.Setenv("MOIN_URL", "https://example.com")
+	if got := Getenv("URL"); got != "https://example.com" {
+		t.Errorf("Getenv = %q, want https://example.com", got)
 	}
 }

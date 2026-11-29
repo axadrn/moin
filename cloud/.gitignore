@@ -13,7 +13,7 @@
 # The moin binaries the image builds for a release
 /downloads/
 
-# Local leftovers: tmp/, and data/ from when the hub had a database
+# Local files: tmp/, and data/ with the database in development
 /tmp/
 /data/
 
