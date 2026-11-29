@@ -14,9 +14,9 @@ cd "$(dirname "$0")"
 releases=https://github.com/axadrn/moin/releases
 files="compose.yml compose.tunnel.yml litestream.yml env.example update.sh restore-check.sh restore-check.service restore-check.timer"
 
-# The settings are a plain file next to this script.
+# The env vars are a plain file next to this script.
 if [ ! -f .env ]; then
-	echo "There is no .env here. Write the settings into $(pwd)/.env first. env.example names them." >&2
+	echo "There is no .env here. Write the env vars into $(pwd)/.env first. env.example names them." >&2
 	exit 1
 fi
 
@@ -113,7 +113,7 @@ docker compose pull || roll_back "The images do not download"
 # database, or an empty bucket, this does nothing.
 docker compose run --rm --no-deps -T litestream restore -if-db-not-exists -if-replica-exists /data/cloud.db || roll_back "Litestream could not restore the database"
 
-# 10. The new version checks the settings, while the running site stays.
+# 10. The new version checks the env vars, while the running site stays.
 docker compose run --rm --no-deps -T cloud ./site preflight || roll_back "The preflight failed"
 
 # 11. Start the new version. --wait returns once everything runs healthy,
