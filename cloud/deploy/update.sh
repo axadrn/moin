@@ -12,7 +12,7 @@ cd "$(dirname "$0")"
 
 # Where the releases are, and the files of the site in each one.
 releases=https://github.com/axadrn/moin/releases
-files="compose.yml compose.tunnel.yml litestream.yml env.example update.sh"
+files="compose.yml compose.tunnel.yml litestream.yml env.example update.sh restore-check.sh restore-check.service restore-check.timer"
 
 # The settings are a plain file next to this script.
 if [ ! -f .env ]; then
@@ -101,7 +101,7 @@ roll_back() {
 for file in $files version image; do
 	mv "new/$file" .
 done
-chmod 755 update.sh
+chmod 755 update.sh restore-check.sh
 rm -rf new
 MOIN_IMAGE=$(cat image)
 export MOIN_IMAGE
@@ -122,5 +122,11 @@ docker compose up -d --remove-orphans --wait --wait-timeout 120 || roll_back "Th
 
 # 12. Check that the site answers.
 curl -fsS -o /dev/null --retry 10 --retry-delay 3 --retry-all-errors http://127.0.0.1:8090/healthz || roll_back "The site does not answer"
-
 echo "$version is live."
+
+# 13. The weekly restore check of the database: systemd starts
+# restore-check.sh once a week. These lines put its files in place.
+cp restore-check.service restore-check.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now restore-check.timer
+echo "The restore check runs every Monday."

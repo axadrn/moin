@@ -1,0 +1,11 @@
+# Runs restore-check.sh once: moin.run's check of its own backup.
+# restore-check.timer starts it once a week. update.sh puts both files in
+# /etc/systemd/system.
+[Unit]
+Description=Restore check of moin.run's database
+After=docker.service
+Wants=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/moin/restore-check.sh
