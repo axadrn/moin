@@ -6,10 +6,10 @@ name: Deploy
 #   2. box: build the image of the site, ghcr.io/axadrn/moin, with the
 #      moin binaries cli.sh downloads. For a tag only as a candidate.
 #   3. release: for a tag, after a maintainer approves, the GitHub release
-#      with its notes from cloud/content/changelog.md, the signed binaries,
-#      the signed digest of the image and the signed deploy files of
-#      moin.run from cloud/deploy; then the image gets its version, stable
-#      and latest.
+#      with its notes from cloud/content/changelog.md, the signed binaries
+#      and the signed digest of the image, which holds the deploy files of
+#      moin.run in /deploy; then the image gets its version, stable and
+#      latest.
 # GitHub only tests, builds, signs and publishes. It never reaches the
 # server of moin.run: its owner rolls a release out there with update.sh.
 # By hand on main it only tests and builds the image main-<commit>, which
@@ -96,13 +96,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # The binaries the box built, in /app/downloads, and SHA256SUMS
       # signed with the release key. SHA256SUMS also names the box by its
-      # digest, so the signature covers the exact image too, and the
-      # deploy files of moin.run, which its update.sh checks. moin update
-      # sends the binaries to a server and checks the signature first. The
-      # same key signs it the way ssh-keygen checks, for cli.sh and
-      # update.sh. .env.example goes out as env.example: GitHub renames a
-      # file whose name starts with a dot.
-      - name: Sign the binaries, the image and the deploy files
+      # digest, so the signature covers the exact image too, with the
+      # deploy files of moin.run in its /deploy, which its update.sh takes
+      # out. moin update sends the binaries to a server and checks the
+      # signature first. The same key signs it the way ssh-keygen checks,
+      # for cli.sh and update.sh.
+      - name: Sign the binaries and the image
         env:
           IMAGE: ${{ needs.box.outputs.image }}
           DIGEST: ${{ needs.box.outputs.digest }}
@@ -120,9 +119,6 @@ jobs:
           docker create --name box "ghcr.io/axadrn/moin@$DIGEST" >/dev/null
           docker cp box:/app/downloads downloads
           printf '%s  %s\n' "${DIGEST#sha256:}" "$IMAGE" >> downloads/SHA256SUMS
-          cp cloud/deploy/compose.yml cloud/deploy/compose.tunnel.yml cloud/deploy/litestream.yml cloud/deploy/update.sh cloud/deploy/restore-check.sh cloud/deploy/restore-check.service cloud/deploy/restore-check.timer downloads/
-          cp cloud/deploy/.env.example downloads/env.example
-          (cd downloads && sha256sum compose.yml compose.tunnel.yml litestream.yml env.example update.sh restore-check.sh restore-check.service restore-check.timer >> SHA256SUMS)
           printf '%s\n' "$RELEASE_SIGNING_KEY" | openssl pkeyutl -sign -rawin -inkey /dev/stdin -in downloads/SHA256SUMS -out downloads/SHA256SUMS.sig
           printf '%s\n' "$RELEASE_SIGNING_KEY" | sh scripts/sshsig.sh downloads/SHA256SUMS > downloads/SHA256SUMS.sshsig
       # The notes are the tag's section of the changelog, without its date, with site links made absolute for GitHub.

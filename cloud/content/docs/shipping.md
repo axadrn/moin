@@ -38,7 +38,7 @@ A release has a version, like `v1.0.0-beta.38`, and its notes in the [changelog]
 1. The notes go into the changelog, then the tag.
 2. The Deploy workflow tests and builds the `moin` binaries and the image of the site.
 3. It waits until a maintainer approves the run in GitHub.
-4. `SHA256SUMS` lists the binaries, the image of the site by its digest, and the deploy files of moin.run.
+4. `SHA256SUMS` lists the binaries and the image of the site, by its digest. The image holds the deploy files of moin.run, in `/deploy`.
 5. It signs `SHA256SUMS` with `RELEASE_SIGNING_KEY`, a secret of the GitHub environment `release`, twice: `SHA256SUMS.sig` for `moin update`, `SHA256SUMS.sshsig` for `ssh-keygen` in `cli.sh` and `update.sh`. Only a `v*` tag reaches the key, and only after that approval.
 6. It makes the GitHub release as a draft, adds every file, and only then publishes it.
 
@@ -62,7 +62,9 @@ If moin.run is down, only that number is missing. Nothing else needs moin.run.
 
 ### What GitHub does
 
-GitHub only tests, builds, signs and publishes. A release carries the files of the site next to the binaries: `compose.yml`, `compose.tunnel.yml`, `litestream.yml`, `env.example`, `update.sh`, and `restore-check.sh` with its `restore-check.service` and `restore-check.timer`. `SHA256SUMS` lists each one, and the release key signs it.
+GitHub only tests, builds, signs and publishes. A release carries only what people who run moin need: the binaries and `SHA256SUMS`, signed.
+
+The files of the site's server live in the image of the site, in `/deploy`: `compose.yml`, `compose.tunnel.yml`, `litestream.yml`, `env.example`, `update.sh`, and `restore-check.sh` with its `restore-check.service` and `restore-check.timer`. `SHA256SUMS` names that image by its digest. So the release key signs these files too.
 
 GitHub never touches the server. Nothing goes live when a release comes out.
 
@@ -76,9 +78,9 @@ tailscale ssh root@<server> /opt/moin/update.sh v1.0.0-beta.43
 
 Without a version, it takes the newest release. Step by step, `update.sh`:
 
-1. Downloads the files of that release, with `SHA256SUMS` and its signature.
-2. Checks the signature with the release keys written into the script. Then each file's checksum. One wrong byte, and it stops. Nothing changed.
-3. Takes the image of the site by the digest `SHA256SUMS` names. So it runs exactly the image the release signed.
+1. Downloads `SHA256SUMS` of that release, with its signature.
+2. Checks the signature with the release keys written into the script. One wrong byte, and it stops. Nothing changed.
+3. Pulls the image of the site by the digest `SHA256SUMS` names. Takes the files of the site out of its `/deploy`. So it runs exactly what the release signed.
 4. Keeps the files of the running version in `previous/`.
 5. On a server without a database, brings it back from its bucket.
 6. Checks the env vars with the new version, while the old one keeps running.
@@ -100,9 +102,15 @@ If a step from 5 to 8 fails, `update.sh` puts the files of `previous/` back. It 
 
 Step 9 comes after the site is live. If it fails, the new version stays live, and `update.sh` ends with an error.
 
+### Go back to an older version
+
+Give `update.sh` the older version. It rolls it out the same way.
+
+It goes back as far as v1.0.0-beta.47. An older image has no `/deploy`. `update.sh` stops there. Nothing changed.
+
 ### Change the .env
 
-The env vars live in one plain file on the server: `/opt/moin/.env`. No service fills it. `env.example` in each release names every env var, with one line on what it is.
+The env vars live in one plain file on the server: `/opt/moin/.env`. No service fills it. `/opt/moin/env.example` names every env var, with one line on what it is. Each update puts the one of its version there.
 
 1. Edit `/opt/moin/.env` on the server.
 2. Run `update.sh` again.
@@ -111,13 +119,12 @@ The preflight of step 6 stops a missing or wrong env var. Then the running site 
 
 ### The first install
 
-A fresh server needs `update.sh` once, checked the same way. As root on the server:
+A fresh server needs `update.sh` once, out of the image the release signed. As root on the server, with Docker installed. First check the signature:
 
 ```bash
 mkdir -p /opt/moin && cd /opt/moin
-version=v1.0.0-beta.43
+version=v1.0.0-beta.47
 url=https://github.com/axadrn/moin/releases/download/$version
-curl -fsSLO "$url/update.sh"
 curl -fsSLO "$url/SHA256SUMS"
 curl -fsSLO "$url/SHA256SUMS.sshsig"
 cat > allowed_signers << 'KEYS'
@@ -125,14 +132,23 @@ moin-release ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHZMF3btxHJfEbOLX18SK74qTn0WuUe
 moin-release ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICtglRxa7QWCtSE+7Pvtv0fy2TcTuvoxj3OvBGYlAyoU
 KEYS
 ssh-keygen -Y verify -f allowed_signers -I moin-release -n moin-release -s SHA256SUMS.sshsig < SHA256SUMS
-sha256sum --check --ignore-missing SHA256SUMS
-rm SHA256SUMS SHA256SUMS.sshsig allowed_signers
-chmod 755 update.sh
 ```
 
-`ssh-keygen` must say `Good "moin-release" signature`, and `sha256sum` `update.sh: OK`. The keys are the same as in `update.sh` and in `internal/build/release.go`.
+`ssh-keygen` must say `Good "moin-release" signature`. Else stop. The keys are the same as in `update.sh` and in `internal/build/release.go`.
 
-Then write the env vars into `/opt/moin/.env`, with `chmod 600`. Then `./update.sh $version`.
+Then take `update.sh` and `env.example` out of the image `SHA256SUMS` names:
+
+```bash
+image=ghcr.io/axadrn/moin@sha256:$(awk -v image="ghcr.io/axadrn/moin:$version" '$2 == image { print $1 }' SHA256SUMS)
+docker pull "$image"
+container=$(docker create "$image")
+docker cp "$container:/deploy/update.sh" .
+docker cp "$container:/deploy/env.example" .
+docker rm "$container"
+rm SHA256SUMS SHA256SUMS.sshsig allowed_signers
+```
+
+Then write the env vars into `/opt/moin/.env`, with `chmod 600`. `env.example` names them. Then `./update.sh $version`.
 
 ## moin.run's database
 

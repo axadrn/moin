@@ -10,7 +10,8 @@ set -eu
 # Everything happens next to this script, in /opt/moin.
 cd "$(dirname "$0")"
 
-# Where the releases are, and the files of the site in each one.
+# Where the releases are, and the files of the site, which each release
+# carries in its image, in /deploy.
 releases=https://github.com/axadrn/moin/releases
 files="compose.yml compose.tunnel.yml litestream.yml env.example update.sh restore-check.sh restore-check.service restore-check.timer"
 
@@ -28,10 +29,10 @@ if [ -z "$version" ]; then
 fi
 echo "Version $version"
 
-# 2. Download its files into new/.
+# 2. Download its SHA256SUMS and the signature into new/.
 rm -rf new
 mkdir new
-for file in $files SHA256SUMS SHA256SUMS.sshsig; do
+for file in SHA256SUMS SHA256SUMS.sshsig; do
 	curl -fsSL "$releases/download/$version/$file" -o "new/$file"
 done
 
@@ -46,24 +47,35 @@ if ! ssh-keygen -Y verify -f new/allowed_signers -I moin-release -n moin-release
 	exit 1
 fi
 
-# 4. Check that each file is the one SHA256SUMS names.
-for file in $files; do
-	want=$(awk -v file="$file" '$2 == file { print $1 }' new/SHA256SUMS)
-	got=$(sha256sum "new/$file" | cut -d ' ' -f 1)
-	if [ -z "$want" ] || [ "$want" != "$got" ]; then
-		echo "$file is not the one $version signed. Nothing changed." >&2
-		exit 1
-	fi
-done
-
-# 5. The image of the site, by the digest SHA256SUMS names for it.
+# 4. Download the image of the site, by the digest SHA256SUMS names for it.
 digest=$(awk -v image="ghcr.io/axadrn/moin:$version" '$2 == image { print $1 }' new/SHA256SUMS)
 if [ -z "$digest" ]; then
 	echo "$version names no image of the site. Nothing changed." >&2
 	exit 1
 fi
+image="ghcr.io/axadrn/moin@sha256:$digest"
+if ! docker pull "$image"; then
+	echo "The image of $version does not download. Nothing changed." >&2
+	exit 1
+fi
+
+# 5. Take the files of the site out of that exact image. The digest
+# proves them. A release before v1.0.0-beta.47 has none there.
+container=$(docker create "$image")
+if ! docker cp "$container:/deploy/." new/; then
+	docker rm "$container" > /dev/null
+	echo "The image of $version has no files in /deploy. Nothing changed." >&2
+	exit 1
+fi
+docker rm "$container" > /dev/null
+for file in $files; do
+	if [ ! -f "new/$file" ]; then
+		echo "The image of $version has no $file. Nothing changed." >&2
+		exit 1
+	fi
+done
 echo "$version" > new/version
-echo "ghcr.io/axadrn/moin@sha256:$digest" > new/image
+echo "$image" > new/image
 
 # 6. Keep the files of the running version in previous/.
 rm -rf previous
@@ -106,7 +118,7 @@ rm -rf new
 MOIN_IMAGE=$(cat image)
 export MOIN_IMAGE
 
-# 8. Download the images.
+# 8. Download the other images of the compose files.
 docker compose pull || roll_back "The images do not download"
 
 # 9. A server without a database gets it back from its bucket. With a

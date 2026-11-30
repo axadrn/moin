@@ -46,9 +46,9 @@ func TestUpdateScriptHasTheReleaseKeys(t *testing.T) {
 	}
 }
 
-// Every file of cloud/deploy ships with a release: the Deploy workflow
-// signs it, and update.sh downloads and checks it. .env.example goes out
-// as env.example.
+// Every file of cloud/deploy ships with a release: the image of the site
+// carries it in /deploy, and update.sh takes it out. .env.example is
+// env.example there.
 func TestDeployFilesShipWithEveryRelease(t *testing.T) {
 	entries, err := os.ReadDir("../../deploy")
 	if err != nil {
@@ -58,32 +58,27 @@ func TestDeployFilesShipWithEveryRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	workflow, err := os.ReadFile("../../../.github/workflows/deploy.yml")
+	dockerfile, err := os.ReadFile("../../../Dockerfile")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var downloaded, signed []string
+	if !strings.Contains(string(dockerfile), "\nCOPY cloud/deploy /deploy\n") {
+		t.Error("the Dockerfile does not copy cloud/deploy into /deploy")
+	}
+	var taken []string
 	for line := range strings.Lines(string(script)) {
 		if list, ok := strings.CutPrefix(line, `files="`); ok {
-			downloaded = strings.Fields(strings.Trim(list, "\"\n"))
-		}
-	}
-	for line := range strings.Lines(string(workflow)) {
-		if _, list, ok := strings.Cut(line, "(cd downloads && sha256sum "); ok {
-			signed = strings.Fields(strings.TrimSuffix(strings.TrimSpace(list), ">> SHA256SUMS)"))
+			taken = strings.Fields(strings.Trim(list, "\"\n"))
 		}
 	}
 	for _, entry := range entries {
 		name := strings.TrimPrefix(entry.Name(), ".")
-		if !slices.Contains(downloaded, name) {
-			t.Errorf("update.sh does not download %s", name)
-		}
-		if !slices.Contains(signed, name) {
-			t.Errorf("the Deploy workflow does not sign %s", name)
+		if !slices.Contains(taken, name) {
+			t.Errorf("update.sh does not take %s", name)
 		}
 	}
-	if len(downloaded) != len(entries) || len(signed) != len(entries) {
-		t.Errorf("cloud/deploy has %d files, update.sh downloads %v, the Deploy workflow signs %v", len(entries), downloaded, signed)
+	if len(taken) != len(entries) {
+		t.Errorf("cloud/deploy has %d files, update.sh takes %v", len(entries), taken)
 	}
 }
 

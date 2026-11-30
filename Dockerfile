@@ -1,4 +1,5 @@
-# The image of the site at moin.run. Build from the repo root:
+# The image of the site at moin.run, with the files of its server in
+# /deploy. Build from the repo root:
 #   docker build --build-arg VERSION=v0.1.0 .
 # The build runs on the builder's own CPU and cross-compiles for the
 # target, so the arm64 image is built at full speed, not emulated.
@@ -40,6 +41,11 @@ RUN apk add --no-cache ca-certificates
 ENV APP_ENV=production
 COPY --from=build /app/cloud/site .
 COPY --from=build /app/cloud/downloads ./downloads
+# The files of moin.run's own server, which its update.sh takes out of
+# this exact image. SHA256SUMS names the image by its digest, so the
+# release's signature covers them. .env.example is env.example there.
+COPY cloud/deploy /deploy
+RUN mv /deploy/.env.example /deploy/env.example
 EXPOSE 8090
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=2s --retries=3 CMD wget -qO- http://127.0.0.1:8090/healthz >/dev/null || exit 1
 CMD ["./site"]
