@@ -21,6 +21,6 @@ templ CloudServer(p CloudServerProps) {
 				Copies
 			}
 		}
-		@watcher.Server(watcher.ServerProps{Server: p.Server, Outages: p.Outages, Checks: p.Checks, Base: "/cloud"})
+		@watcher.Server(watcher.ServerProps{Server: p.Server, Outages: p.Outages, Base: "/cloud"})
 	}
 }

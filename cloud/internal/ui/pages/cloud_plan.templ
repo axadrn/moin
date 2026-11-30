@@ -30,14 +30,14 @@ templ CloudPlan(p CloudPlanProps) {
 			</div>
 			<p class="moin-text moin-muted">{ plan.Text }</p>
 			if plan.Subscribe {
-				<form method="post" action="/cloud/subscribe" class="moin-row" data-gap="3" data-wrap>
+				@components.Form(components.FormProps{Action: "/cloud/subscribe", Inline: true}) {
 					@components.Button(components.ButtonProps{Type: "submit", Kind: components.Primary, Attrs: templ.Attributes{"name": "interval", "value": "yearly"}}) {
 						$49 a year
 					}
 					@components.Button(components.ButtonProps{Type: "submit", Attrs: templ.Attributes{"name": "interval", "value": "monthly"}}) {
 						$7 a month
 					}
-				</form>
+				}
 			}
 			if plan.Billing {
 				<div>

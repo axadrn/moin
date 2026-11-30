@@ -284,8 +284,7 @@ func KnockBars(k report.Knocks, n int) []components.BarRow {
 }
 
 // ServerPage is what the page of the server called name shows: the
-// server, its outages and its restore checks. ok is false when v has no
-// server of that name.
+// server and its outages. ok is false when v has no server of that name.
 func (v View) ServerPage(name string) (p ServerProps, ok bool) {
 	i := slices.IndexFunc(v.Servers, func(s ServerView) bool { return s.Name == name })
 	if i < 0 {
@@ -295,11 +294,6 @@ func (v View) ServerPage(name string) (p ServerProps, ok bool) {
 	for _, o := range v.Outages {
 		if o.Server == name {
 			p.Outages = append(p.Outages, o)
-		}
-	}
-	for _, c := range v.Checks {
-		if c.Server == name {
-			p.Checks = append(p.Checks, c)
 		}
 	}
 	return p, true

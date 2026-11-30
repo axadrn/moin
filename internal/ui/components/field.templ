@@ -5,18 +5,32 @@ import (
 	"slices"
 )
 
-// InputProps is an Input. Attrs carry the rest: autocomplete, required, htmx.
+// InputProps is an Input. Icon draws one of the icons inside it, at its
+// start. Attrs carry the rest: autocomplete, required, htmx.
 type InputProps struct {
 	ID          string
 	Name        string
 	Type        string
 	Value       string
 	Placeholder string
+	Icon        string
 	Attrs       templ.Attributes
 }
 
 // Input is a text field, as high as a button.
 templ Input(p InputProps) {
+	if p.Icon != "" {
+		<span class="moin-input-icon">
+			@Icon(p.Icon)
+			@input(p)
+		</span>
+	} else {
+		@input(p)
+	}
+}
+
+// input is the field of an Input.
+templ input(p InputProps) {
 	<input
 		if p.ID != "" {
 			id={ p.ID }
@@ -38,17 +52,36 @@ templ Input(p InputProps) {
 	/>
 }
 
-// FormProps is a Form: where it posts, and the values it posts along
-// that nobody types, by name.
+// FormProps is a Form: where it goes, and the values it sends along that
+// nobody types, by name. Inline sets what is in it side by side, each as
+// wide as it needs, for a button or two. Search asks, with GET, and tells
+// screen readers it searches.
 type FormProps struct {
 	Action string
 	Values map[string]string
+	Inline bool
+	Search bool
 }
 
-// Form posts what is in it to Action: fields and buttons, under each
-// other, as wide as the form.
+// Form sends what is in it to Action: fields and buttons, under each
+// other and as wide as the form, or side by side when Inline.
 templ Form(p FormProps) {
-	<form method="post" action={ templ.SafeURL(p.Action) } class="moin-stack" data-gap="3">
+	<form
+		if p.Search {
+			method="get"
+			role="search"
+		} else {
+			method="post"
+		}
+		action={ templ.SafeURL(p.Action) }
+		if p.Inline {
+			class="moin-row"
+			data-wrap
+		} else {
+			class="moin-stack"
+		}
+		data-gap="3"
+	>
 		for _, name := range slices.Sorted(maps.Keys(p.Values)) {
 			<input type="hidden" name={ name } value={ p.Values[name] }/>
 		}
@@ -57,11 +90,13 @@ templ Form(p FormProps) {
 }
 
 // FieldProps is a Field: its label, its Input, and what went wrong with
-// what was typed.
+// what was typed. HideLabel keeps the label for screen readers only, for
+// a field that says what it is itself, like a search.
 type FieldProps struct {
-	Label   string
-	Input   InputProps
-	Problem string
+	Label     string
+	HideLabel bool
+	Input     InputProps
+	Problem   string
 }
 
 // Field is an Input with its label over it and, when something went
@@ -69,7 +104,11 @@ type FieldProps struct {
 // the line read out with it.
 templ Field(p FieldProps) {
 	<div class="moin-stack" data-gap="3">
-		<label for={ p.Input.ID } class="moin-small moin-muted">{ p.Label }</label>
+		if p.HideLabel {
+			<label for={ p.Input.ID } class="moin-sr-only">{ p.Label }</label>
+		} else {
+			<label for={ p.Input.ID } class="moin-small moin-muted">{ p.Label }</label>
+		}
 		@Input(fieldInput(p))
 		if p.Problem != "" {
 			<p id={ p.Input.ID + "-problem" } class="moin-message" data-state="failed" role="alert">{ p.Problem }</p>

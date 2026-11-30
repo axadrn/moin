@@ -10,10 +10,8 @@ import "github.com/axadrn/moin/internal/ui/components"
 templ SiteSearch() {
 	<dialog id="site-search" class="moin-palette" aria-label="Search">
 		<div class="moin-palette-box">
-			<form method="get" action="/search" role="search" class="moin-input-icon">
-				<label for="site-search-input" class="moin-sr-only">Search the docs and the catalog</label>
-				@components.Icon("search")
-				@components.Input(components.InputProps{ID: "site-search-input", Name: "q", Type: "search", Placeholder: "Search the docs and the catalog", Attrs: templ.Attributes{
+			@components.Form(components.FormProps{Action: "/search", Search: true}) {
+				@components.Field(components.FieldProps{Label: "Search the docs and the catalog", HideLabel: true, Input: components.InputProps{ID: "site-search-input", Name: "q", Type: "search", Icon: "search", Placeholder: "Search the docs and the catalog", Attrs: templ.Attributes{
 					"autocomplete":      "off",
 					"spellcheck":        "false",
 					"role":              "combobox",
@@ -25,8 +23,8 @@ templ SiteSearch() {
 					"hx-target":         "#site-search-results",
 					"hx-swap":           "innerHTML",
 					"hx-sync":           "this:replace",
-				}})
-			</form>
+				}}})
+			}
 			<div id="site-search-results" role="listbox" aria-label="Answers" class="moin-palette-list"></div>
 		</div>
 	</dialog>

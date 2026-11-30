@@ -33,40 +33,54 @@ func SiteSearch() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<dialog id=\"site-search\" class=\"moin-palette\" aria-label=\"Search\"><div class=\"moin-palette-box\"><form method=\"get\" action=\"/search\" role=\"search\" class=\"moin-input-icon\"><label for=\"site-search-input\" class=\"moin-sr-only\">Search the docs and the catalog</label>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<dialog id=\"site-search\" class=\"moin-palette\" aria-label=\"Search\"><div class=\"moin-palette-box\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = components.Icon("search").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Var2 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
+			templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
+			templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
+			if !templ_7745c5c3_IsBuffer {
+				defer func() {
+					templ_7745c5c3_BufErr := templruntime.ReleaseBuffer(templ_7745c5c3_Buffer)
+					if templ_7745c5c3_Err == nil {
+						templ_7745c5c3_Err = templ_7745c5c3_BufErr
+					}
+				}()
+			}
+			ctx = templ.InitializeContext(ctx)
+			templ_7745c5c3_Err = components.Field(components.FieldProps{Label: "Search the docs and the catalog", HideLabel: true, Input: components.InputProps{ID: "site-search-input", Name: "q", Type: "search", Icon: "search", Placeholder: "Search the docs and the catalog", Attrs: templ.Attributes{
+				"autocomplete":      "off",
+				"spellcheck":        "false",
+				"role":              "combobox",
+				"aria-expanded":     "true",
+				"aria-controls":     "site-search-results",
+				"aria-autocomplete": "list",
+				"hx-get":            "/search",
+				"hx-trigger":        "input changed delay:80ms, open",
+				"hx-target":         "#site-search-results",
+				"hx-swap":           "innerHTML",
+				"hx-sync":           "this:replace",
+			}}}).Render(ctx, templ_7745c5c3_Buffer)
+			if templ_7745c5c3_Err != nil {
+				return templ_7745c5c3_Err
+			}
+			return nil
+		})
+		templ_7745c5c3_Err = components.Form(components.FormProps{Action: "/search", Search: true}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = components.Input(components.InputProps{ID: "site-search-input", Name: "q", Type: "search", Placeholder: "Search the docs and the catalog", Attrs: templ.Attributes{
-			"autocomplete":      "off",
-			"spellcheck":        "false",
-			"role":              "combobox",
-			"aria-expanded":     "true",
-			"aria-controls":     "site-search-results",
-			"aria-autocomplete": "list",
-			"hx-get":            "/search",
-			"hx-trigger":        "input changed delay:80ms, open",
-			"hx-target":         "#site-search-results",
-			"hx-swap":           "innerHTML",
-			"hx-sync":           "this:replace",
-		}}).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<div id=\"site-search-results\" role=\"listbox\" aria-label=\"Answers\" class=\"moin-palette-list\"></div></div></dialog><script nonce=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "</form><div id=\"site-search-results\" role=\"listbox\" aria-label=\"Answers\" class=\"moin-palette-list\"></div></div></dialog><script nonce=\"")
+		var templ_7745c5c3_Var3 string
+		templ_7745c5c3_Var3, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.GetNonce(ctx)).Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ_7745c5c3_Err
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/layouts/site_search.templ`, Line: 31, Col: 36}
 		}
-		var templ_7745c5c3_Var2 string
-		templ_7745c5c3_Var2, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.GetNonce(ctx)).Resolve(ctx)
-		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/layouts/site_search.templ`, Line: 33, Col: 36}
-		}
-		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var2)
+		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var3)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

@@ -58,11 +58,16 @@ type StatusProps struct {
 templ Status(p StatusProps) {
 	<span class="moin-status" data-state={ string(p.State) } data-pill?={ p.Pill }>
 		@Dot(DotProps{State: p.State})
-		if p.Text != "" {
-			<span>{ p.Text }</span>
-		}
-		if p.Note != "" {
-			<span class="moin-muted">{ p.Note }</span>
+		if p.Text != "" || p.Note != "" {
+			<span>
+				{ p.Text }
+				if p.Text != "" && p.Note != "" {
+					{ " " }
+				}
+				if p.Note != "" {
+					<span class="moin-muted">{ p.Note }</span>
+				}
+			</span>
 		}
 	</span>
 }

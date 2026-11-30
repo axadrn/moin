@@ -771,6 +771,7 @@
   /* A field with an icon in it. An input cannot hold anything, so a box holds
      both: the icon sits over the field and the text moves over for it. */
   .moin-input-icon {
+    display: block;
     position: relative;
     min-width: 0;
   }
@@ -1309,7 +1310,7 @@
     -webkit-backdrop-filter: var(--menu-blur);
     box-shadow: var(--shadow-float);
   }
-  .moin-palette-box > .moin-input-icon { flex: none; }
+  .moin-palette-box > form { flex: none; }
   .moin-palette-box .moin-input::-webkit-search-cancel-button { display: none; }
   .moin-palette-box .moin-input {
     height: 4rem;
@@ -1818,10 +1819,10 @@
     white-space: nowrap;
   }
   .moin-status[data-state="failed"] { color: var(--failed-text); }
-  .moin-status > .moin-muted { margin-inline-start: calc(-1 * var(--space-1)); }
-  /* In a narrow place it wraps, the dot on the first line. A pill keeps
-     its words on one line, in its middle. */
+  /* In a narrow place its words wrap as a sentence does, beside the dot
+     on the first line. A pill keeps its words on one line, in its middle. */
   :is(.moin-stat-note, .moin-rows-cell) > .moin-status:not([data-pill]) { align-items: baseline; white-space: normal; }
+  :is(.moin-stat-note, .moin-rows-cell) > .moin-status:not([data-pill]) > span { min-width: 0; }
   :is(.moin-stat-note, .moin-rows-cell) > .moin-status:not([data-pill]) > .moin-dot { translate: 0 -0.0625rem; }
   /* On a pill of its own, one of a row. */
   .moin-status[data-pill] {
@@ -1831,7 +1832,7 @@
     background: var(--muted);
     font-weight: 500;
   }
-  .moin-status[data-pill] > .moin-muted { font-weight: 400; }
+  .moin-status[data-pill] .moin-muted { font-weight: 400; }
 
   /* A thin bar as full as its share. */
   .moin-meter {
@@ -2045,7 +2046,9 @@
     align-items: center;
     gap: var(--space-1) var(--space-4);
     min-width: 0;
-    overflow-wrap: anywhere;
+    /* A long word, like a domain, goes to a line of its own first. It
+       breaks only when it is wider than the cell. */
+    overflow-wrap: break-word;
   }
   .moin-rows-cell:first-child { font-weight: 500; }
   .moin-rows-cell:first-child .moin-muted { font-weight: 400; }

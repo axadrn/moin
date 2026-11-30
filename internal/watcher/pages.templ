@@ -39,12 +39,12 @@ templ Overview(p OverviewProps) {
 	@backupsCard(p.View.Checks, p.Copies)
 }
 
-// ServerProps is the page of one server: its view, and its outages and
-// restore checks. Base is where the pages are, as in OverviewProps.
+// ServerProps is the page of one server: its view and its outages. Base
+// is where the pages are, as in OverviewProps. Its restore checks show
+// in its databases; the alerts page lists every one.
 type ServerProps struct {
 	Server  ServerView
 	Outages []OutageView
-	Checks  []CheckView
 	Base    string
 }
 
@@ -122,21 +122,6 @@ templ Server(p ServerProps) {
 			}
 		}
 		@alertsCard(p.Outages, 5, p.Base+"/alerts")
-		@components.Card(components.CardProps{Title: "Restore checks"}) {
-			if len(p.Checks) == 0 {
-				@components.Empty() {
-					None yet. The server tests its newest copies once a day.
-				}
-			} else {
-				@checkRows(first(p.Checks, 5)) {
-					if len(p.Checks) > 5 {
-						@components.RowsMore(components.RowsMoreProps{Href: p.Base + "/alerts"}) {
-							See all { strconv.Itoa(len(p.Checks)) } checks
-						}
-					}
-				}
-			}
-		}
 		@serverKnocks(p.Server)
 	}
 }

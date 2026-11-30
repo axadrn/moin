@@ -39,22 +39,20 @@ templ CloudSettings(p CloudSettingsProps) {
 							{ knownDay(session.LastUsed) }
 						}
 						@components.Cell() {
-							<form method="post" action="/cloud/sessions/end">
-								<input type="hidden" name="session" value={ session.ID }/>
+							@components.Form(components.FormProps{Action: "/cloud/sessions/end", Values: map[string]string{"session": session.ID}, Inline: true}) {
 								@components.Button(components.ButtonProps{Type: "submit", Quiet: true}) {
 									Sign out
 								}
-							</form>
+							}
 						}
 					}
 				}
 			}
-			<form method="post" action="/cloud/sessions/end">
-				<input type="hidden" name="session" value="all"/>
+			@components.Form(components.FormProps{Action: "/cloud/sessions/end", Values: map[string]string{"session": "all"}, Inline: true}) {
 				@components.Button(components.ButtonProps{Type: "submit"}) {
 					Sign out everywhere
 				}
-			</form>
+			}
 		}
 		@components.Card(components.CardProps{Title: "Delete account"}) {
 			<p class="moin-text moin-muted">This cancels your subscription, then deletes the workspace, the tokens of its servers and every session. Your servers keep running; their reports get no answer. Copies of backups stay under their 14-day lock and expire by themselves.</p>
