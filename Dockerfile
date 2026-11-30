@@ -11,9 +11,6 @@ RUN go mod download
 
 COPY . .
 
-# Go files from the .templ files, of the site and of the binary.
-RUN go tool templ generate
-
 WORKDIR /app/cloud
 
 # The moin binaries of a release, built from the same commit, with

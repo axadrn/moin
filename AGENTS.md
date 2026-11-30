@@ -39,7 +39,7 @@ addresses, personal details.
 ## Test
 
 ```bash
-go tool templ generate && go build ./... && go vet ./... && go test ./cloud/internal/ui/pages/...
+go build ./... && go vet ./... && go test ./cloud/internal/ui/pages/...
 ```
 
 Locally, test only the packages you changed, as in the last command. CI runs

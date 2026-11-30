@@ -20,6 +20,8 @@ source of truth.
   `currentColor`. Brand marks keep their official shapes.
 - Never edit generated `*_templ.go` files. Edit `.templ` files; `task dev`
   regenerates them, or `go tool templ generate` at the root of the repo.
+  Commit them with the `.templ` file: a plain `go build` needs no step
+  before it, and CI fails when they are not current.
 - Keep secrets out of templates. Request context holds only
   `config.RenderConfig`, the public values templates need.
 - moin cloud never reaches a server. It receives reports and copies, and
