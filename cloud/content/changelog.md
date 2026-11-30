@@ -3,6 +3,26 @@ title: Changelog
 description: What shipped in moin, newest first.
 ---
 
+## v1.0.0-beta.46
+
+November 30, 2026
+
+**In short:** Your own watcher shows the same pages as moin cloud. It signs you in with a password page. And every page reads calmer.
+
+### New
+- **The same pages everywhere**: Your own watcher shows the same overview, server pages and alerts as moin cloud.
+- **Sign in with a password**: Your own watcher asks for its password on a page. No user name. Sign out is in the bar. [Watcher](/docs/watcher#the-pages)
+- **Change a token**: The docs and `moin watcher token` say how, in four steps. [Watcher](/docs/watcher#change-a-token)
+
+### Changed
+- **A calm overview**: One row per server. One dot. "All good" or how many issues.
+- **What needs you**: One line per server on the overview. The full list is on the server's page, each with what to do.
+- **Shorter words**: Alerts, backups and restore checks read in short sentences.
+- **Pages reload**: moin cloud's pages reload every minute, like the watcher's.
+
+### Upgrade
+`moin update`, then `moin update my-server`. Your own watcher: `moin update` on its machine, then `systemctl restart moin-watcher`.
+
 ## v1.0.0-beta.45
 
 November 29, 2026
