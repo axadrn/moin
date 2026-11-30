@@ -1,5 +1,10 @@
 package components
 
+import (
+	"maps"
+	"slices"
+)
+
 // InputProps is an Input. Attrs carry the rest: autocomplete, required, htmx.
 type InputProps struct {
 	ID          string
@@ -31,6 +36,58 @@ templ Input(p InputProps) {
 		}
 		{ p.Attrs... }
 	/>
+}
+
+// FormProps is a Form: where it posts, and the values it posts along
+// that nobody types, by name.
+type FormProps struct {
+	Action string
+	Values map[string]string
+}
+
+// Form posts what is in it to Action: fields and buttons, under each
+// other, as wide as the form.
+templ Form(p FormProps) {
+	<form method="post" action={ templ.SafeURL(p.Action) } class="moin-stack" data-gap="3">
+		for _, name := range slices.Sorted(maps.Keys(p.Values)) {
+			<input type="hidden" name={ name } value={ p.Values[name] }/>
+		}
+		{ children... }
+	</form>
+}
+
+// FieldProps is a Field: its label, its Input, and what went wrong with
+// what was typed.
+type FieldProps struct {
+	Label   string
+	Input   InputProps
+	Problem string
+}
+
+// Field is an Input with its label over it and, when something went
+// wrong, one short line under it. The input is then marked invalid, and
+// the line read out with it.
+templ Field(p FieldProps) {
+	<div class="moin-stack" data-gap="3">
+		<label for={ p.Input.ID } class="moin-small moin-muted">{ p.Label }</label>
+		@Input(fieldInput(p))
+		if p.Problem != "" {
+			<p id={ p.Input.ID + "-problem" } class="moin-message" data-state="failed" role="alert">{ p.Problem }</p>
+		}
+	</div>
+}
+
+// fieldInput is the Input of a Field, marked invalid with a problem.
+func fieldInput(p FieldProps) InputProps {
+	if p.Problem == "" {
+		return p.Input
+	}
+	attrs := templ.Attributes{"aria-invalid": "true", "aria-describedby": p.Input.ID + "-problem"}
+	for key, value := range p.Input.Attrs {
+		attrs[key] = value
+	}
+	p.Input.Attrs = attrs
+	return p.Input
 }
 
 // Option is one choice of a Choice. Attrs go on its radio.

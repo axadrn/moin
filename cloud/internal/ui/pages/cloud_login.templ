@@ -38,20 +38,15 @@ templ CloudLogin(p CloudLoginProps) {
 
 // loginMailForm asks for the mail to send a sign-in link to.
 templ loginMailForm(p CloudLoginProps) {
-	<form method="post" action="/login" class="moin-stack" data-gap="3">
-		<input type="hidden" name="next" value={ p.Next }/>
-		<label for="mail" class="moin-small moin-muted">Mail</label>
-		@components.Input(components.InputProps{ID: "mail", Name: "mail", Type: "email", Value: p.Mail, Placeholder: "ada@example.com", Attrs: templ.Attributes{"required": true, "autocomplete": "email"}})
-		if p.Problem != "" {
-			<p class="moin-message" data-state="failed" role="alert">{ p.Problem }</p>
-		}
+	@components.Form(components.FormProps{Action: "/login", Values: map[string]string{"next": p.Next}}) {
+		@components.Field(components.FieldProps{Label: "Mail", Problem: p.Problem, Input: components.InputProps{ID: "mail", Name: "mail", Type: "email", Value: p.Mail, Placeholder: "ada@example.com", Attrs: templ.Attributes{"required": true, "autocomplete": "email"}}})
 		@components.Button(components.ButtonProps{Type: "submit", Kind: loginKind(p.GitHub)}) {
 			Mail me a link
 		}
 		if p.GitHub {
 			<p class="moin-small moin-muted">For a workspace whose mail is not the one on your GitHub.</p>
 		}
-	</form>
+	}
 }
 
 // loginKind is the mail button's kind: the one that stands out when there
@@ -80,13 +75,11 @@ templ CloudLink(token, next string) {
 	@cloudAuth("Sign in") {
 		<h1 class="moin-title">Sign in to { brand.Name } cloud</h1>
 		<p class="moin-text moin-muted">One click and you are in.</p>
-		<form method="post" action="/login/link" class="moin-stack">
-			<input type="hidden" name="token" value={ token }/>
-			<input type="hidden" name="next" value={ next }/>
+		@components.Form(components.FormProps{Action: "/login/link", Values: map[string]string{"token": token, "next": next}}) {
 			@components.Button(components.ButtonProps{Type: "submit", Kind: components.Primary}) {
 				Sign in
 			}
-		</form>
+		}
 	}
 }
 
@@ -119,16 +112,19 @@ templ CloudCLI(code, mail string) {
 		<h1 class="moin-title">Allow the CLI</h1>
 		<p class="moin-text moin-muted">Your terminal shows this code:</p>
 		<p class="moin-title moin-mono moin-center">{ code }</p>
-		<p class="moin-small moin-muted">Allow it only when you just ran <code class="moin-mono moin-foreground">{ brand.Name } watcher connect</code> and the codes match. The CLI then acts as { mail }.</p>
-		<form method="post" action="/cli" class="moin-stack" data-gap="3">
-			<input type="hidden" name="code" value={ code }/>
+		<p class="moin-small moin-muted">
+			{ "Allow it only when you just ran " }
+			@components.InlineCode(brand.Name + " watcher connect")
+			{ " and the codes match. The CLI then acts as " + mail + "." }
+		</p>
+		@components.Form(components.FormProps{Action: "/cli", Values: map[string]string{"code": code}}) {
 			@components.Button(components.ButtonProps{Type: "submit", Kind: components.Primary}) {
 				Allow
 			}
 			@components.Button(components.ButtonProps{Href: "/cloud", Quiet: true}) {
 				Cancel
 			}
-		</form>
+		}
 	}
 }
 

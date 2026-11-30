@@ -64,7 +64,7 @@ func (s *site) signedIn(r *http.Request) bool {
 
 // loginPage is GET /login: the password field.
 func (s *site) loginPage(rw http.ResponseWriter, r *http.Request) {
-	show(rw, r, siteLogin(""))
+	show(rw, r, siteLogin(s.configPath, ""))
 }
 
 // login is POST /login. The right password gets the cookie and the
@@ -72,7 +72,7 @@ func (s *site) loginPage(rw http.ResponseWriter, r *http.Request) {
 func (s *site) login(rw http.ResponseWriter, r *http.Request) {
 	if subtle.ConstantTimeCompare([]byte(r.PostFormValue("password")), []byte(s.config.Password)) != 1 {
 		time.Sleep(wrongWait)
-		show(rw, r, siteLogin("Wrong password."))
+		show(rw, r, siteLogin(s.configPath, "Wrong password."))
 		return
 	}
 	http.SetCookie(rw, &http.Cookie{Name: cookieName, Value: s.cookie(time.Now().Add(signedInFor)), Path: "/",

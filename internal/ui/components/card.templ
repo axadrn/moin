@@ -29,6 +29,14 @@ templ Card(p CardProps) {
 	}
 }
 
+// Empty says that there is nothing yet, quietly, and how something gets
+// there. Children are its words.
+templ Empty() {
+	<p class="moin-text moin-muted">
+		{ children... }
+	</p>
+}
+
 // FactProps is a Fact: its name, a short note under it, and Href to make
 // the whole card a link.
 type FactProps struct {

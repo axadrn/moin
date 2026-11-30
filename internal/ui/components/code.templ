@@ -18,6 +18,11 @@ templ Code(p CodeProps) {
 	</div>
 }
 
+// InlineCode is a command or a file among words, in the text's own line.
+templ InlineCode(text string) {
+	<code class="moin-mono moin-foreground">{ text }</code>
+}
+
 // CommandProps is a Command. Terminal draws it as a terminal does, in the
 // terminal colors, for a command among other words; too long for its
 // place, it breaks between words.

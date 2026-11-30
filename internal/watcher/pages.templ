@@ -24,7 +24,6 @@ type OverviewProps struct {
 // Overview is what needs you, the servers, the alerts and the last proven
 // restores, for a watcher with servers.
 templ Overview(p OverviewProps) {
-	<p class="moin-text moin-muted">{ reportHere(len(p.View.Servers)) }</p>
 	if lines := needsYou(p.Base, p.View.Servers); len(lines) > 0 {
 		@components.Notice(components.NoticeProps{State: components.StateFailed, Title: "Needs you", Lines: lines})
 	}
@@ -52,18 +51,10 @@ type ServerProps struct {
 // Server is one server under its head: the apps with their domains, the
 // databases with their backups, the alerts and the knocks.
 templ Server(p ServerProps) {
-	<div class="moin-row" data-wrap data-gap="3">
-		@components.Status(components.StatusProps{State: serverState(p.Server), Text: serverWord(p.Server)})
-		<span class="moin-text moin-muted">
-			if p.Server.Version != "" {
-				{ p.Server.Version } ·
-			}
-			{ p.Server.State }
-		</span>
-	</div>
+	@components.Status(components.StatusProps{State: serverState(p.Server), Text: serverWord(p.Server), Note: serverNote(p.Server)})
 	if needs := p.Server.NeedsYou(); len(needs) > 0 {
 		@components.Card(components.CardProps{Title: "Needs you"}) {
-			@components.Rows(components.RowsProps{Head: []string{"What", "Detail"}}) {
+			@components.Rows(components.RowsProps{Head: []string{"What", "Detail"}, HideHead: true}) {
 				for _, need := range needs {
 					@components.Row(components.RowProps{}) {
 						@components.Cell() {
@@ -74,7 +65,7 @@ templ Server(p ServerProps) {
 								<span>{ need.Detail }</span>
 							}
 							if need.Command != "" {
-								<code class="moin-mono moin-foreground">{ need.Command }</code>
+								@components.InlineCode(need.Command)
 							}
 						}
 					}
@@ -82,73 +73,83 @@ templ Server(p ServerProps) {
 			}
 		}
 	}
-	@components.Card(components.CardProps{Title: "Apps"}) {
-		if len(p.Server.Apps) == 0 {
-			<p class="moin-text moin-muted">No app yet. Deploy one from your laptop: <code class="moin-mono moin-foreground">{ build.Name } deploy { p.Server.Name }</code></p>
-		} else {
-			@components.Rows(components.RowsProps{Head: []string{"App", "Deploy", "Domains, from outside"}}) {
-				for _, app := range p.Server.Apps {
-					@components.Row(components.RowProps{}) {
-						@components.Cell() {
-							@components.Status(components.StatusProps{State: appState(app), Text: app.Name})
-						}
-						@components.Cell() {
-							{ app.State }
-						}
-						@components.Cell() {
-							for _, domain := range app.Domains {
-								@components.Status(components.StatusProps{State: lineState(domain), Text: domain.Name, Note: domain.State})
+	// Before its first report, a server has nothing to show but how to
+	// connect it.
+	if p.Server.Reported != "" {
+		@components.Card(components.CardProps{Title: "Apps"}) {
+			if len(p.Server.Apps) == 0 {
+				@components.Empty() {
+					{ "No apps yet. Deploy one from your laptop: " }
+					@components.InlineCode(build.Name + " deploy " + p.Server.Name)
+				}
+			} else {
+				@components.Rows(components.RowsProps{Head: []string{"App", "Deploy", "Domains, from outside"}}) {
+					for _, app := range p.Server.Apps {
+						@components.Row(components.RowProps{}) {
+							@components.Cell() {
+								@components.Status(components.StatusProps{State: appState(app), Text: app.Name})
+							}
+							@components.Cell() {
+								{ app.State }
+							}
+							@components.Cell() {
+								for _, domain := range app.Domains {
+									@components.Status(components.StatusProps{State: lineState(domain), Text: domain.Name, Note: domain.State})
+								}
 							}
 						}
 					}
 				}
 			}
 		}
-	}
-	if databases := databasesOf(p.Server); len(databases) > 0 {
-		@components.Card(components.CardProps{Title: "Databases"}) {
-			@components.Rows(components.RowsProps{Head: []string{"Database", "App", "Backups"}}) {
-				for _, db := range databases {
-					@components.Row(components.RowProps{}) {
-						@components.Cell() {
-							@components.Status(components.StatusProps{State: lineState(db.LineView), Text: db.Name})
-						}
-						@components.Cell() {
-							{ db.App }
-						}
-						@components.Cell() {
-							{ db.State }
+		if databases := databasesOf(p.Server); len(databases) > 0 {
+			@components.Card(components.CardProps{Title: "Databases"}) {
+				@components.Rows(components.RowsProps{Head: []string{"Database", "App", "Backups"}}) {
+					for _, db := range databases {
+						@components.Row(components.RowProps{}) {
+							@components.Cell() {
+								@components.Status(components.StatusProps{State: lineState(db.LineView), Text: db.Name})
+							}
+							@components.Cell() {
+								{ db.App }
+							}
+							@components.Cell() {
+								{ db.State }
+							}
 						}
 					}
 				}
 			}
 		}
-	}
-	@alertsCard(p.Outages, 5, p.Base+"/alerts")
-	@components.Card(components.CardProps{Title: "Restore checks"}) {
-		if len(p.Checks) == 0 {
-			<p class="moin-text moin-muted">None yet. The server restores the newest copy of every database once a day.</p>
-		} else {
-			@checkRows(first(p.Checks, 5)) {
-				if len(p.Checks) > 5 {
-					@components.RowsMore(components.RowsMoreProps{Href: p.Base + "/alerts"}) {
-						See all { strconv.Itoa(len(p.Checks)) } checks
+		@alertsCard(p.Outages, 5, p.Base+"/alerts")
+		@components.Card(components.CardProps{Title: "Restore checks"}) {
+			if len(p.Checks) == 0 {
+				@components.Empty() {
+					None yet. The server tests its newest copies once a day.
+				}
+			} else {
+				@checkRows(first(p.Checks, 5)) {
+					if len(p.Checks) > 5 {
+						@components.RowsMore(components.RowsMoreProps{Href: p.Base + "/alerts"}) {
+							See all { strconv.Itoa(len(p.Checks)) } checks
+						}
 					}
 				}
 			}
 		}
+		@serverKnocks(p.Server)
 	}
-	@serverKnocks(p.Server)
 }
 
 // Alerts is every outage and restore check the watcher keeps, newest
 // first.
 templ Alerts(v View) {
-	<p class="moin-text moin-muted">What the watcher saw from outside, and every restore check. Newest first.</p>
 	@alertsCard(v.Outages, len(v.Outages), "")
 	@components.Card(components.CardProps{Title: "Restore checks"}) {
 		if len(v.Checks) == 0 {
-			<p class="moin-text moin-muted">None yet. Each server restores the newest copy of every database once a day.</p>
+			@components.Empty() {
+				None yet. Each server tests its newest copies once a day.
+			}
 		} else {
 			@checkRows(v.Checks)
 		}
@@ -237,7 +238,9 @@ templ serverRow(base string, server ServerView) {
 templ alertsCard(outages []OutageView, n int, more string) {
 	@components.Card(components.CardProps{Title: "Alerts"}) {
 		if len(outages) == 0 {
-			<p class="moin-text moin-muted">None. An alert goes out when a server goes silent or a domain is down from outside.</p>
+			@components.Empty() {
+				None. An alert goes out when a server goes silent or a domain is down.
+			}
 		} else {
 			@outageRows(first(outages, n)) {
 				if more != "" && len(outages) > n {
@@ -275,7 +278,9 @@ templ outageRows(outages []OutageView) {
 templ backupsCard(checks []CheckView, copies string) {
 	@components.Card(components.CardProps{Title: "Backups"}) {
 		if len(checks) == 0 {
-			<p class="moin-text moin-muted">No restore check yet. Each server restores the newest copy of every database once a day, and says how it went.</p>
+			@components.Empty() {
+				None yet. Each server tests its newest copies once a day.
+			}
 		} else {
 			@checkRows(newestChecks(checks)) {
 				if copies != "" {
@@ -313,7 +318,9 @@ templ checkRows(checks []CheckView) {
 templ serverKnocks(server ServerView) {
 	@components.Card(components.CardProps{Title: "Knocks"}) {
 		if server.Knocks == nil {
-			<p class="moin-text moin-muted">None counted yet. The firewall counts every knock on a closed port.</p>
+			@components.Empty() {
+				None yet. The firewall counts every knock on a closed port.
+			}
 		} else {
 			@components.Values() {
 				@components.Value(components.ValueProps{Name: "Today"}) {

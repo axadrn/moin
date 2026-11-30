@@ -90,17 +90,27 @@ templ Bar() {
 	</header>
 }
 
-// AppBarProps is an AppBar: the Tabs under it, if any.
+// AppBarProps is an AppBar: where the wordmark leads and what it is
+// called there, the place after it, and the Tabs under it, if any.
 type AppBarProps struct {
-	Tabs templ.Component
+	Home  string
+	Name  string
+	Place string
+	Tabs  templ.Component
 }
 
 // AppBar is the bar of an app: across the whole width, at the top while
-// the page scrolls, a line under it. Children are its row: the name, where
-// you are, links at the end. The tabs come under that row.
+// the page scrolls, a line under it. Its row is the wordmark, a slash and
+// where you are. Children follow: a word about it, links at the end. The
+// tabs come under that row.
 templ AppBar(p AppBarProps) {
 	<header class="moin-bar" data-app>
 		<div class="moin-page moin-bar-inner">
+			<a href={ templ.SafeURL(p.Home) } class="moin-row" aria-label={ p.Name }>
+				@Wordmark(WordmarkProps{Mark: true})
+			</a>
+			<span class="moin-muted" aria-hidden="true">/</span>
+			<span class="moin-text moin-strong moin-truncate">{ p.Place }</span>
 			{ children... }
 		</div>
 		if p.Tabs != nil {

@@ -34,6 +34,8 @@ type ServerView struct {
 	// Reported is when the last report came, short: "4m ago". Empty
 	// before the first.
 	Reported string
+	// Silent is true while the server does not report.
+	Silent   bool
 	Problem  *Need
 	Problems []Need
 	OK       bool
@@ -126,6 +128,7 @@ func (w *Watcher) serverView(name string, now time.Time) ServerView {
 	server := ServerView{Name: name, Version: srv.Report.Version, State: "last report " + ago(now, srv.Received), Reported: human.Ago(srv.Received, now), Knocks: srv.Report.Knocks}
 	// What a silent server said last is old: the silence says more.
 	if srv.Silent {
+		server.Silent = true
 		server.Problem = &Need{What: "Stopped reporting " + ago(now, srv.Received) + ".", Command: "ssh " + name}
 	} else {
 		var apps []string
@@ -227,25 +230,40 @@ func (w *Watcher) domainLine(name string, running bool) LineView {
 	case d.Visited.IsZero():
 		return LineView{Name: name, State: "not visited yet"}
 	case d.Down:
-		return LineView{Name: name, State: "down: " + d.Reason, Problem: &Need{What: name + " is down.", Detail: sentence(d.Reason)}}
+		reason := shortReason(d.Reason, name)
+		return LineView{Name: name, State: "down: " + reason, Problem: &Need{What: name + " is down.", Detail: sentence(reason)}}
 	}
 	return LineView{Name: name, State: "up"}
+}
+
+// shortReason is why a visit of domain failed, without the domain where
+// it stands next to it: "DNS has no address for shop.example.com" is
+// "DNS has no address". Alerts keep the whole reason.
+func shortReason(reason, domain string) string {
+	return strings.TrimSuffix(reason, " for "+domain)
 }
 
 // databaseLine says when the last copy was made and which copy a restore
 // last proved. A failed check or a backup error makes it red.
 func databaseLine(server, app string, db report.Database, now time.Time) LineView {
-	line := LineView{Name: db.Name + " (" + db.Kind + ")", State: "copy " + ago(now, db.LastCopy) + ", restore proven " + ago(now, db.CheckedCopy)}
+	copied, proven := "No copy yet.", "Restore not proven yet."
+	if !db.LastCopy.IsZero() {
+		copied = "Copied " + ago(now, db.LastCopy) + "."
+	}
+	if !db.CheckedCopy.IsZero() {
+		proven = "Restore proven " + ago(now, db.CheckedCopy) + "."
+	}
+	line := LineView{Name: db.Name + " (" + db.Kind + ")", State: copied + " " + proven}
 	what := databaseName(db.Name, app)
 	if db.LastCopy.IsZero() {
 		line.Problem = &Need{What: "No copy of " + what + " yet.", Command: build.Name + " bucket set " + server}
 	}
 	if !db.LastCheck.IsZero() && !db.CheckOK {
-		line.State = "restore check failed " + ago(now, db.LastCheck) + ", " + line.State
+		line.State = "Restore check failed " + ago(now, db.LastCheck) + ". " + copied
 		line.Problem = &Need{What: "The restore check of " + what + " failed " + ago(now, db.LastCheck) + "."}
 	}
 	if db.Error != "" {
-		line.State += ". " + db.Error
+		line.State += " " + period(db.Error)
 		line.Problem = &Need{What: "The backup of " + what + " failed.", Detail: period(db.Error)}
 	}
 	return line
@@ -277,9 +295,9 @@ func outageLine(o outage, now time.Time) OutageView {
 	if o.Domain != "" {
 		what = o.Domain + " down (" + o.App + " on " + o.Server + ")"
 	}
-	line := OutageView{Server: o.Server, What: what, From: clock(o.From), Reason: o.Reason, Open: o.To.IsZero()}
+	line := OutageView{Server: o.Server, What: what, From: clock(o.From), Reason: shortReason(o.Reason, o.Domain), Open: o.To.IsZero()}
 	if line.Open {
-		line.Lasted = "still, " + spoken(now.Sub(o.From))
+		line.Lasted = spoken(now.Sub(o.From)) + " so far"
 	} else {
 		line.Lasted = spoken(o.To.Sub(o.From))
 	}
@@ -290,11 +308,11 @@ func outageLine(o outage, now time.Time) OutageView {
 func checkLine(c check) CheckView {
 	line := CheckView{Server: c.Server, What: databaseName(c.Database, c.App) + " on " + c.Server, At: clock(c.At), OK: c.OK}
 	if c.OK {
-		line.Result = "restored the copy of " + clock(c.Copy)
+		line.Result = "Restored."
 	} else {
-		line.Result = "failed"
+		line.Result = "Failed."
 		if c.Error != "" {
-			line.Result += ": " + c.Error
+			line.Result += " " + sentence(c.Error)
 		}
 	}
 	return line

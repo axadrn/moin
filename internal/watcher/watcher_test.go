@@ -219,7 +219,7 @@ func TestPages(t *testing.T) {
 	pages := map[string][]string{
 		"/":              {"prod", "shop", "prod: 1 thing needs you", "web-1: 1 thing needs you", `href="/servers/prod"`, `href="/servers/web-1"`, "v1.0.0 · just now", "1 issue", "No report yet", css},
 		"/servers/prod":  {"prod", "shop.example.com", "main (sqlite)", "No copy of main in shop yet.", "moin bucket set prod", `href="/"`},
-		"/servers/web-1": {"No report yet.", "watcher connect web-1"},
+		"/servers/web-1": {"no report yet", "No report yet.", "watcher connect web-1"},
 		"/alerts":        {"Restore checks", `href="/"`},
 	}
 	for path, wants := range pages {
@@ -247,6 +247,9 @@ func TestPages(t *testing.T) {
 		}
 	}
 
+	if page := get(h, "/servers/web-1", cookie).Body.String(); strings.Contains(page, "Knocks") || strings.Contains(page, "silent") {
+		t.Error("a server that never reported shows more than how to connect it")
+	}
 	if w := get(h, css, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), ".moin-content") {
 		t.Errorf("the stylesheet = %d", w.Code)
 	}
@@ -737,6 +740,17 @@ func TestNeedShape(t *testing.T) {
 		if what, detail := sentences("prod", apps, text); what != want[0] || detail != want[1] {
 			t.Errorf("%q = %q, %q; want %q, %q", text, what, detail, want[0], want[1])
 		}
+	}
+	if got := shortReason("DNS has no address for shop.example.com", "shop.example.com"); got != "DNS has no address" {
+		t.Errorf("the reason next to its domain = %q", got)
+	}
+	never := ServerView{Name: "web-1", Problem: &Need{What: "No report yet."}}
+	if serverWord(never) != "no report yet" || serverState(never) != components.StateIdle {
+		t.Errorf("a server that never reported says %q", serverWord(never))
+	}
+	silent := ServerView{Name: "prod", Reported: "5m ago", Silent: true}
+	if serverWord(silent) != "silent" || summarize([]ServerView{never, silent}).Silent != 1 {
+		t.Errorf("a silent server says %q", serverWord(silent))
 	}
 	if got := databaseName("api", "api"); got != "api" {
 		t.Errorf("api of api = %q", got)

@@ -31,7 +31,7 @@ func summarize(servers []ServerView) summary {
 	for _, server := range servers {
 		c := serverCount(server)
 		s.Servers++
-		if server.Problem != nil {
+		if server.Silent {
 			s.Silent++
 		}
 		s.Apps += c.Apps
@@ -86,9 +86,9 @@ func serverCount(server ServerView) summary {
 // its first report, green while it reports.
 func serverState(server ServerView) components.State {
 	switch {
-	case server.Problem != nil:
+	case server.Silent:
 		return components.StateFailed
-	case server.Version == "":
+	case server.Reported == "":
 		return components.StateIdle
 	}
 	return components.StateLive
@@ -97,12 +97,21 @@ func serverState(server ServerView) components.State {
 // serverWord is the word next to a server's dot.
 func serverWord(server ServerView) string {
 	switch {
-	case server.Problem != nil:
+	case server.Silent:
 		return "silent"
-	case server.Version == "":
+	case server.Reported == "":
 		return "no report yet"
 	}
 	return "online"
+}
+
+// serverNote is what stands after a server's state on its page: its
+// version and its last report.
+func serverNote(server ServerView) string {
+	if server.Reported == "" {
+		return ""
+	}
+	return server.Version + " · " + server.State
 }
 
 // needsYou is one line for each server that needs you, a link to its
@@ -196,13 +205,10 @@ func checkState(ok bool) components.State {
 	return components.StateFailed
 }
 
-// outageNote says how long an outage lasted, and why.
+// outageNote says how long an outage lasted, and why: "12 minutes so
+// far. DNS has no address."
 func outageNote(o OutageView) string {
-	note := o.Lasted
-	if o.Reason != "" {
-		note += ": " + o.Reason
-	}
-	return note
+	return strings.TrimSpace(sentence(o.Lasted) + " " + sentence(o.Reason))
 }
 
 // newestChecks is the newest check of each database, newest first.
@@ -222,14 +228,6 @@ func newestChecks(checks []CheckView) []CheckView {
 // first is at most n of list.
 func first[T any](list []T, n int) []T {
 	return list[:min(len(list), n)]
-}
-
-// reportHere says how many servers report here.
-func reportHere(n int) string {
-	if n == 1 {
-		return "1 server reports here."
-	}
-	return strconv.Itoa(n) + " servers report here."
 }
 
 // database is one database of a server, with the app it belongs to.

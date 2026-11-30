@@ -3,7 +3,6 @@ package watcher
 import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
-	"strconv"
 )
 
 // The pages of `moin watcher run`: the pages of pages.templ, each under
@@ -31,18 +30,13 @@ templ siteDocument(title string) {
 // name and the way out, the page. Nothing on it changes a server.
 templ sitePage(title string) {
 	@siteDocument(title) {
-		@components.AppBar(components.AppBarProps{}) {
-			<a href="/" class="moin-row" aria-label={ build.Name + " watcher" }>
-				@components.Wordmark(components.WordmarkProps{Mark: true})
-			</a>
-			<span class="moin-muted" aria-hidden="true">/</span>
-			<span class="moin-text moin-strong">watcher</span>
+		@components.AppBar(components.AppBarProps{Home: "/", Name: build.Name + " watcher", Place: "watcher"}) {
 			<span class="moin-fill"></span>
-			<form method="post" action="/logout">
+			@components.Form(components.FormProps{Action: "/logout"}) {
 				@components.Button(components.ButtonProps{Type: "submit", Quiet: true}) {
 					Sign out
 				}
-			</form>
+			}
 		}
 		<main class="moin-page moin-content">
 			{ children... }
@@ -50,23 +44,24 @@ templ sitePage(title string) {
 	}
 }
 
-// siteLogin is /login: the password of the watcher's config, and what
-// went wrong.
-templ siteLogin(problem string) {
+// siteLogin is /login: the password of the watcher's config, where that
+// is, and what went wrong.
+templ siteLogin(configPath, problem string) {
 	@siteDocument("Sign in") {
 		@components.Auth(components.AuthProps{}) {
 			<h1 class="moin-title">{ build.Name } watcher</h1>
-			<form method="post" action="/login" class="moin-stack" data-gap="3">
-				<label for="password" class="moin-small moin-muted">Password</label>
-				@components.Input(components.InputProps{ID: "password", Name: "password", Type: "password", Attrs: templ.Attributes{"required": true, "autofocus": true, "autocomplete": "current-password", "aria-invalid": strconv.FormatBool(problem != "")}})
-				if problem != "" {
-					<p class="moin-message" data-state="failed" role="alert">{ problem }</p>
-				}
+			@components.Form(components.FormProps{Action: "/login"}) {
+				@components.Field(components.FieldProps{Label: "Password", Problem: problem, Input: components.InputProps{ID: "password", Name: "password", Type: "password", Attrs: templ.Attributes{"required": true, "autofocus": true, "autocomplete": "current-password"}}})
 				@components.Button(components.ButtonProps{Type: "submit", Kind: components.Primary}) {
 					Sign in
 				}
-			</form>
-			<p class="moin-small moin-muted moin-center">The password is in /etc/moin/watcher.yml.</p>
+			}
+			if configPath != "" {
+				<p class="moin-small moin-muted moin-center">
+					{ "The password is in " }
+					@components.InlineCode(configPath)
+				</p>
+			}
 		}
 	}
 }
@@ -77,7 +72,11 @@ templ siteOverview(p OverviewProps) {
 		@components.Header(components.HeaderProps{Title: "Overview"})
 		if len(p.View.Servers) == 0 {
 			@components.Card(components.CardProps{Title: "No servers yet"}) {
-				<p class="moin-text moin-muted">Add one on this watcher with <code class="moin-mono moin-foreground">{ build.Name } watcher token &lt;server&gt;</code>, then run the line it prints on your laptop.</p>
+				@components.Empty() {
+					{ "Run " }
+					@components.InlineCode(build.Name + " watcher token <server>")
+					{ " on this watcher. Then run the line it prints on your laptop." }
+				}
 			}
 		} else {
 			@Overview(p)

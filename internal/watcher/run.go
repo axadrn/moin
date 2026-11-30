@@ -50,6 +50,8 @@ type site struct {
 	statePath string
 	// key signs the sign-in cookie. It is made from the password.
 	key []byte
+	// configPath is where the config is, for the sign-in to say.
+	configPath string
 }
 
 // newSite loads what the watcher knew from dir.
@@ -83,6 +85,7 @@ func Run(ctx context.Context, listen, configPath, dir string) error {
 	if err != nil {
 		return err
 	}
+	s.configPath = configPath
 	listener, err := net.Listen("tcp", listen)
 	if err != nil {
 		return err
