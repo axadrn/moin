@@ -592,6 +592,7 @@
     .moin-lead[data-large] { font-size: 1.25rem; }
   }
   /* The plain text color inside a quiet line, and the colors of a state. */
+  .moin-failed { color: var(--failed-text); }
   .moin-foreground { color: var(--foreground); }
   /* Long words break instead of pushing the box wider. */
   .moin-break { overflow-wrap: anywhere; }
@@ -1818,9 +1819,10 @@
   }
   .moin-status[data-state="failed"] { color: var(--failed-text); }
   .moin-status > .moin-muted { margin-inline-start: calc(-1 * var(--space-1)); }
-  /* In a narrow place it wraps, the dot on the first line. */
-  :is(.moin-stat-note, .moin-rows-cell) > .moin-status { align-items: baseline; white-space: normal; }
-  :is(.moin-stat-note, .moin-rows-cell) > .moin-status > .moin-dot { translate: 0 -0.0625rem; }
+  /* In a narrow place it wraps, the dot on the first line. A pill keeps
+     its words on one line, in its middle. */
+  :is(.moin-stat-note, .moin-rows-cell) > .moin-status:not([data-pill]) { align-items: baseline; white-space: normal; }
+  :is(.moin-stat-note, .moin-rows-cell) > .moin-status:not([data-pill]) > .moin-dot { translate: 0 -0.0625rem; }
   /* On a pill of its own, one of a row. */
   .moin-status[data-pill] {
     height: 2rem;
@@ -2047,6 +2049,9 @@
   }
   .moin-rows-cell:first-child { font-weight: 500; }
   .moin-rows-cell:first-child .moin-muted { font-weight: 400; }
+  /* Without a head, the last cell says how the row is. It sits at the
+     end. */
+  .moin-rows[data-hide-head] .moin-rows-cell:last-of-type { justify-content: flex-end; text-align: end; }
   /* Cells of a few lines start at the top, a mark on their first line. */
   .moin-rows[data-top] .moin-rows-row { align-items: start; }
   .moin-rows[data-top] .moin-rows-row { padding-block: var(--space-4); }

@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/report"
 )
 
@@ -30,10 +31,13 @@ type View struct {
 // what it says is wrong itself.
 type ServerView struct {
 	Name, Version, State string
-	Problem              *Need
-	Problems             []Need
-	OK                   bool
-	Apps                 []AppView
+	// Reported is when the last report came, short: "4m ago". Empty
+	// before the first.
+	Reported string
+	Problem  *Need
+	Problems []Need
+	OK       bool
+	Apps     []AppView
 	// Knocks are what the server's firewall dropped, as its last report
 	// said; nil while it counted none.
 	Knocks *report.Knocks
@@ -119,7 +123,7 @@ func (w *Watcher) serverView(name string, now time.Time) ServerView {
 	if srv == nil {
 		return ServerView{Name: name, State: "no report yet", Problem: &Need{What: "No report yet.", Command: w.Connect(name)}}
 	}
-	server := ServerView{Name: name, Version: srv.Report.Version, State: "last report " + ago(now, srv.Received), Knocks: srv.Report.Knocks}
+	server := ServerView{Name: name, Version: srv.Report.Version, State: "last report " + ago(now, srv.Received), Reported: human.Ago(srv.Received, now), Knocks: srv.Report.Knocks}
 	// What a silent server said last is old: the silence says more.
 	if srv.Silent {
 		server.Problem = &Need{What: "Stopped reporting " + ago(now, srv.Received) + ".", Command: "ssh " + name}

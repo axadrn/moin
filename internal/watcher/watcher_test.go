@@ -217,7 +217,7 @@ func TestPages(t *testing.T) {
 	cookie := signIn(t, h, "hunter2")
 	css := components.AssetURL("/assets/components/css/components.css")
 	pages := map[string][]string{
-		"/":              {"prod", "shop", "prod: 1 thing needs you", "web-1: 1 thing needs you", `href="/servers/prod"`, `href="/servers/web-1"`, css},
+		"/":              {"prod", "shop", "prod: 1 thing needs you", "web-1: 1 thing needs you", `href="/servers/prod"`, `href="/servers/web-1"`, "v1.0.0 · just now", "1 issue", "No report yet", css},
 		"/servers/prod":  {"prod", "shop.example.com", "main (sqlite)", "No copy of main in shop yet.", "moin bucket set prod", `href="/"`},
 		"/servers/web-1": {"No report yet.", "watcher connect web-1"},
 		"/alerts":        {"Restore checks", `href="/"`},

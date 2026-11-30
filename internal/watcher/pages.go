@@ -121,6 +121,35 @@ func needsYou(base string, servers []ServerView) []components.NoticeLine {
 	return lines
 }
 
+// rowState is the one dot of a server on the overview: red with an
+// issue, green without.
+func rowState(issues int) components.State {
+	if issues > 0 {
+		return components.StateFailed
+	}
+	return components.StateLive
+}
+
+// issuesWord says how many issues a server has: "1 issue", "4 issues".
+func issuesWord(n int) string {
+	if n == 1 {
+		return "1 issue"
+	}
+	return strconv.Itoa(n) + " issues"
+}
+
+// reportedLine is the version of a server and when it last reported:
+// "v1.0.0 · 4m ago".
+func reportedLine(server ServerView) string {
+	switch {
+	case server.Reported == "":
+		return "No report yet"
+	case server.Version == "":
+		return server.Reported
+	}
+	return server.Version + " · " + server.Reported
+}
+
 // serverHref is the page of a server, under base.
 func serverHref(base, name string) string {
 	return base + "/servers/" + name

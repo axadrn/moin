@@ -30,7 +30,7 @@ templ Overview(p OverviewProps) {
 	}
 	@overviewStats(summarize(p.View.Servers))
 	@components.Card(components.CardProps{Title: "Servers"}) {
-		@components.Rows(components.RowsProps{Head: []string{"Server", "Apps", "Backups, domains, knocks"}}) {
+		@components.Rows(components.RowsProps{Head: []string{"Server", "Apps", "State"}, HideHead: true}) {
 			for _, server := range p.View.Servers {
 				@serverRow(p.Base, server)
 			}
@@ -194,46 +194,39 @@ templ overviewStats(s summary) {
 	}
 }
 
-// serverRow is one server on the overview: its state, its apps as
-// pills, and three facts. The whole row opens the server, like the rows
-// of the alerts and backups under it.
+// serverRow is one server on the overview, calm: one dot for the worst
+// of it, its apps by name, and how it is in a word or two. The whole row
+// opens the server.
 templ serverRow(base string, server ServerView) {
-	{{ c := serverCount(server) }}
+	{{ issues := len(server.NeedsYou()) }}
 	@components.Row(components.RowProps{Href: serverHref(base, server.Name)}) {
 		@components.Cell() {
 			<span class="moin-stack" data-gap="1">
-				@components.Status(components.StatusProps{State: serverState(server), Text: server.Name})
-				if n := len(server.NeedsYou()); n > 0 {
-					@components.Status(components.StatusProps{State: components.StateFailed, Text: strconv.Itoa(n) + " needs you"})
-				} else {
-					<span class="moin-small moin-muted">
-						if server.Version != "" {
-							{ server.Version } ·
-						}
-						{ server.State }
-					</span>
-				}
+				<span class="moin-row" data-gap="2">
+					@components.Dot(components.DotProps{State: rowState(issues)})
+					{ server.Name }
+				</span>
+				<span class="moin-small moin-muted">{ reportedLine(server) }</span>
 			</span>
 		}
 		@components.Cell() {
-			for _, app := range server.Apps {
-				@components.Status(components.StatusProps{State: appState(app), Text: app.Name, Note: app.State, Pill: true})
+			if len(server.Apps) > 0 {
+				<span>
+					for i, app := range server.Apps {
+						if i > 0 {
+							<span class="moin-muted" aria-hidden="true">{ " · " }</span>
+						}
+						<span class={ templ.KV("moin-muted", app.Stopped), templ.KV("moin-failed", !app.OK) }>{ app.Name }</span>
+					}
+				</span>
 			}
 		}
 		@components.Cell() {
-			<span class="moin-stack" data-gap="1">
-				if c.Databases == 0 {
-					<span>No backups</span>
-				} else {
-					<span>{ strconv.Itoa(c.Fine) } of { strconv.Itoa(c.Databases) } backups fine</span>
-				}
-				if c.Domains == 0 {
-					<span>No domains</span>
-				} else {
-					<span>{ strconv.Itoa(c.Up) } of { strconv.Itoa(c.Domains) } domains up</span>
-				}
-				<span class="moin-digits">{ human.Count(c.KnocksToday) } knocks today</span>
-			</span>
+			if issues == 0 {
+				<span class="moin-muted">All good</span>
+			} else {
+				<span class="moin-failed">{ issuesWord(issues) }</span>
+			}
 		}
 	}
 }
