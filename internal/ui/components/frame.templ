@@ -23,7 +23,8 @@ templ AppFoot(p AppFootProps) {
 	</footer>
 }
 
-// AuthProps is an Auth frame: the links of its foot.
+// AuthProps is an Auth frame: the links of its foot. Without links it has
+// no foot.
 type AuthProps struct {
 	Links []FooterLink
 }
@@ -41,7 +42,9 @@ templ Auth(p AuthProps) {
 		<main class="moin-auth-main">
 			{ children... }
 		</main>
-		@AppFoot(AppFootProps{Links: p.Links})
+		if len(p.Links) > 0 {
+			@AppFoot(AppFootProps{Links: p.Links})
+		}
 	</div>
 }
 

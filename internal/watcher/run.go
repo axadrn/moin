@@ -48,6 +48,8 @@ type site struct {
 	visitor *Visitor
 	// statePath is the file the watcher's state is saved in.
 	statePath string
+	// key signs the sign-in cookie. It is made from the password.
+	key []byte
 }
 
 // newSite loads what the watcher knew from dir.
@@ -65,7 +67,7 @@ func newSite(config Config, dir string, now time.Time) (*site, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w. Delete it to start fresh", path, err)
 	}
-	return &site{config: config, watcher: w, visitor: NewVisitor(visitsAtOnce), statePath: path}, nil
+	return &site{config: config, watcher: w, visitor: NewVisitor(visitsAtOnce), statePath: path, key: signKey(config.Password)}, nil
 }
 
 // Run serves reports and the pages on listen, and alerts, until ctx ends.
@@ -107,8 +109,9 @@ func Run(ctx context.Context, listen, configPath, dir string) error {
 	return nil
 }
 
-// routes are reports in, and the pages out. Everything but a report asks
-// for the password of the config, any user name.
+// routes are reports in, and the pages out. Every page asks to sign in
+// first. Only the sign-in itself and the look of the pages do not. No
+// browser can post here from another site.
 func (s *site) routes() http.Handler {
 	pages := http.NewServeMux()
 	pages.HandleFunc("GET /{$}", s.overview)
@@ -116,30 +119,32 @@ func (s *site) routes() http.Handler {
 	pages.HandleFunc("GET /alerts", s.alerts)
 	look := components.AssetURL("/assets/components/")
 	files := http.StripPrefix(look, http.FileServerFS(components.Files))
-	pages.HandleFunc("GET "+look, func(rw http.ResponseWriter, r *http.Request) {
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST "+report.Path, s.receive)
+	mux.HandleFunc("GET /login", s.loginPage)
+	mux.HandleFunc("POST /login", s.login)
+	mux.HandleFunc("POST /logout", s.logout)
+	mux.HandleFunc("GET "+look, func(rw http.ResponseWriter, r *http.Request) {
 		// A release has its own path, so a browser keeps its files for good.
 		if build.IsRelease(build.Version) {
-			rw.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+			rw.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		}
 		files.ServeHTTP(rw, r)
 	})
-	mux := http.NewServeMux()
-	mux.HandleFunc("POST "+report.Path, s.receive)
 	mux.Handle("/", s.locked(pages))
-	return mux
+	return http.NewCrossOriginProtection().Handler(mux)
 }
 
-// locked lets through only a request with the password. Nothing may frame
-// what it answers, and a page loads nothing from anywhere else.
+// locked lets through only a browser that signed in, and sends any other
+// to the sign-in. A page behind it loads itself again every minute, as
+// the pages of moin cloud do.
 func (s *site) locked(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-		_, password, ok := r.BasicAuth()
-		if !ok || subtle.ConstantTimeCompare([]byte(password), []byte(s.config.Password)) != 1 {
-			rw.Header().Set("WWW-Authenticate", `Basic realm="`+build.Name+` watcher", charset="UTF-8"`)
-			http.Error(rw, "the watcher asks for its password", http.StatusUnauthorized)
+		if !s.signedIn(r) {
+			http.Redirect(rw, r, "/login", http.StatusSeeOther)
 			return
 		}
-		rw.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+		rw.Header().Set("Refresh", "60")
 		next.ServeHTTP(rw, r)
 	})
 }
@@ -164,8 +169,8 @@ func (s *site) alerts(rw http.ResponseWriter, r *http.Request) {
 	show(rw, r, siteAlerts(s.watcher.View()))
 }
 
-// show writes a page that loads itself again every minute, as the pages
-// of moin cloud do.
+// show writes a page. Nothing may frame it, and it loads nothing from
+// anywhere else.
 func show(rw http.ResponseWriter, r *http.Request, page templ.Component) {
 	var body bytes.Buffer
 	if err := page.Render(r.Context(), &body); err != nil {
@@ -174,7 +179,7 @@ func show(rw http.ResponseWriter, r *http.Request, page templ.Component) {
 	}
 	rw.Header().Set("Content-Type", "text/html; charset=utf-8")
 	rw.Header().Set("Cache-Control", "no-store")
-	rw.Header().Set("Refresh", "60")
+	rw.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 	_, _ = body.WriteTo(rw)
 }
 
