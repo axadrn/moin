@@ -10,7 +10,7 @@ tasks:
       APP_URL: 'http://localhost:{{.DEV_PORT}}'
       PORT: '{{.APP_PORT}}'
     cmds:
-      - go tool templ generate --path .. --watch --log-level=warn --cmd="go run ./cmd/server" --proxy="http://localhost:{{.APP_PORT}}" --proxyport="{{.DEV_PORT}}" --proxybind="0.0.0.0" --open-browser="{{.OPEN_BROWSER}}"
+      - go tool templ generate --path .. --watch --log-level=warn --cmd="go -C cloud run ./cmd/server" --proxy="http://localhost:{{.APP_PORT}}" --proxyport="{{.DEV_PORT}}" --proxybind="0.0.0.0" --open-browser="{{.OPEN_BROWSER}}"
 
   fmt:
     desc: Format every .go and .templ file
