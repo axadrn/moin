@@ -3,6 +3,18 @@ title: Changelog
 description: What shipped in moin, newest first.
 ---
 
+## v1.0.0-beta.47
+
+November 30, 2026
+
+**In short:** A release now holds only what you need. moin for your system, its checksums and its signature.
+
+### Removed
+- **moin.run's own files in the release**: The files of moin.run's server are gone from the release. They live in its image now. You never needed them.
+
+### Upgrade
+Nothing to do. `moin update`, then `moin update my-server` as always.
+
 ## v1.0.0-beta.46
 
 November 30, 2026
