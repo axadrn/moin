@@ -7,9 +7,6 @@
 # Settings
 .env
 
-# Generated files
-*_templ.go
-
 # The moin binaries the image builds for a release
 /downloads/
 

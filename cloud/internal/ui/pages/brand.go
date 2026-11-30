@@ -4,7 +4,8 @@ import (
 	"strconv"
 
 	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/ui/components"
+	"github.com/axadrn/moin/cloud/internal/ui/marketing"
+	"github.com/axadrn/moin/internal/ui/components"
 )
 
 // brandMarkPath is the mark of assets/img/mark.svg on its 24 grid: a disc
@@ -13,11 +14,11 @@ const brandMarkPath = "M0 12a12 12 0 1 0 24 0a12 12 0 1 0 -24 0ZM4 12A8 8 0 0 1 
 
 // brandFiles are the downloads of one drawing of assets/brand, in black
 // for a light ground or in white for a dark one.
-func brandFiles(drawing, color string) []components.Download {
-	var files []components.Download
+func brandFiles(drawing, color string) []marketing.Download {
+	var files []marketing.Download
 	for _, ext := range []string{"svg", "png"} {
 		name := drawing + "-" + color + "." + ext
-		files = append(files, components.Download{
+		files = append(files, marketing.Download{
 			Label: map[string]string{"svg": "SVG", "png": "PNG"}[ext],
 			Href:  components.AssetURL("/assets/brand/" + name),
 			Name:  brand.Name + "-" + name,
@@ -34,8 +35,8 @@ var brandDrawings = []struct{ Name, File string }{
 	{"Lockup", "lockup"},
 }
 
-// brandNeutrals are the grays of site.css, light and dark.
-var brandNeutrals = []components.SwatchProps{
+// brandNeutrals are the grays of components.css, light and dark.
+var brandNeutrals = []marketing.SwatchProps{
 	{Name: "Ink", Token: "primary", Light: "#0d0d0d", Dark: "#f2f2f2"},
 	{Name: "Text", Token: "foreground", Light: "#000000", Dark: "#ffffff"},
 	{Name: "Quiet text", Token: "muted-foreground", Light: "#636366", Dark: "#98989f"},
@@ -47,7 +48,7 @@ var brandNeutrals = []components.SwatchProps{
 }
 
 // brandStates are the only colors there are: a status.
-var brandStates = []components.SwatchProps{
+var brandStates = []marketing.SwatchProps{
 	{Name: "Live", Token: "live", Light: "#24ae56", Dark: "#47c86e"},
 	{Name: "Running", Token: "running", Light: "#c57800", Dark: "#f7b83d"},
 	{Name: "Failed", Token: "failed", Light: "#e62b34", Dark: "#fc5855"},
@@ -56,13 +57,13 @@ var brandStates = []components.SwatchProps{
 
 // brandCompare is the table of the home page with its first three
 // columns: the featured one and two others.
-func brandCompare() components.CompareProps {
+func brandCompare() marketing.CompareProps {
 	p := homeCompare()
 	p.Columns = p.Columns[:min(3, len(p.Columns))]
 	return p
 }
 
-// brandSpace is the steps of space in site.css, in pixels: what sits
+// brandSpace is the steps of space in components.css, in pixels: what sits
 // between things.
 var brandSpace = []struct {
 	Name string

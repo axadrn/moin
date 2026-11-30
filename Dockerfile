@@ -13,9 +13,6 @@ COPY . .
 
 WORKDIR /app/cloud
 
-# Go files from the .templ files.
-RUN go tool templ generate
-
 # The moin binaries of a release, built from the same commit, with
 # SHA256SUMS for checking a download by hand. For a tag, the Deploy
 # workflow takes them from the image, signs them and puts them on the

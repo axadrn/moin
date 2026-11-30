@@ -50,7 +50,7 @@ func (c *Cloud) knocksOf(workspaceID, server string) *report.Knocks {
 		return nil
 	}
 	for _, s := range view.Servers {
-		if s.Name == server && s.Problem == "" && s.Knocks != nil && s.Knocks.Today > 0 {
+		if s.Name == server && s.Problem == nil && s.Knocks != nil && s.Knocks.Today > 0 {
 			return s.Knocks
 		}
 	}

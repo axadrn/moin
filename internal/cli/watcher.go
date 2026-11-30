@@ -278,7 +278,7 @@ func watcherToken(args []string, stdin io.Reader, stdout io.Writer) error {
 		return err
 	}
 	if _, ok := config.Servers[name]; ok {
-		return fmt.Errorf("%s is in %s already. Remove its line first for a new token", name, *path)
+		return fmt.Errorf("%s is in %s already. For a new token: delete its line there, run this again and restart the watcher.\nThen on your laptop: %s watcher connect %s <url> <new token>", name, *path, build.Name, name)
 	}
 	token := watcher.NewToken()
 	if fresh {

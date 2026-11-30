@@ -4,9 +4,9 @@ import (
 	"time"
 
 	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/ui/components"
 	"github.com/axadrn/moin/cloud/internal/workspace"
 	"github.com/axadrn/moin/internal/human"
+	"github.com/axadrn/moin/internal/ui/components"
 	"strconv"
 )
 
@@ -32,7 +32,7 @@ templ CloudCopies(p CloudCopiesProps) {
 		@components.Header(components.HeaderProps{Title: "Copies"})
 		<p class="moin-text moin-muted">Copies your servers can add but never delete, encrypted on the server. Each stays { strconv.Itoa(int(p.Keep.Hours() / 24)) } days.</p>
 		if !p.Cloud.Plan.AlertsOn {
-			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: "No new copies", Lines: []string{"Your " + p.Cloud.Plan.Note + ". The copies here stay until they expire."}}) {
+			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: "No new copies", Lines: []components.NoticeLine{{Text: "Your " + p.Cloud.Plan.Note + ". The copies here stay until they expire."}}}) {
 				@components.Button(components.ButtonProps{Kind: components.Primary, Href: "/cloud/plan"}) {
 					Turn copies on
 				}
@@ -59,7 +59,10 @@ templ CloudCopies(p CloudCopiesProps) {
 		}
 		if len(p.Copies) == 0 {
 			@components.Card(components.CardProps{Title: "No copies yet"}) {
-				<p class="moin-text moin-muted">A server sends one after each backup, once it has a bucket and reports here. Set the bucket from your laptop: <code class="moin-mono moin-foreground">{ brand.Name } bucket set my-server</code></p>
+				@components.Empty() {
+					{ "A server sends one after each backup, once it has a bucket and reports here. Set the bucket from your laptop: " }
+					@components.InlineCode(brand.Name + " bucket set my-server")
+				}
 			}
 		} else {
 			@components.Card(components.CardProps{}) {
@@ -96,7 +99,10 @@ templ CloudCopies(p CloudCopiesProps) {
 				}
 			}
 		}
-		<p class="moin-small moin-muted">Your key opens them, moin cloud can't. Restore one from your laptop: <code class="moin-mono moin-foreground">{ brand.Name } restore my-app</code></p>
+		<p class="moin-small moin-muted">
+			{ "Your key opens them, moin cloud can't. Restore one from your laptop: " }
+			@components.InlineCode(brand.Name + " restore my-app")
+		</p>
 	}
 }
 

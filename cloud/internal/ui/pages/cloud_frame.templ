@@ -2,8 +2,8 @@ package pages
 
 import (
 	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/ui/components"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
+	"github.com/axadrn/moin/internal/ui/components"
 )
 
 // cloudTabs are the places of a workspace, the open one marked.
@@ -22,12 +22,7 @@ func cloudTabs(open string) templ.Component {
 // never in a search engine.
 templ cloudApp(c Cloud, title, tab string) {
 	@layouts.Base(layouts.SEOProps{Title: title, Description: brand.Name + " cloud watches your servers.", Path: "/cloud", NoIndex: true}) {
-		@components.AppBar(components.AppBarProps{Tabs: cloudTabs(tab)}) {
-			<a href="/cloud" class="moin-row" aria-label={ brand.Name + " cloud" }>
-				@components.Wordmark(components.WordmarkProps{Mark: true})
-			</a>
-			<span class="moin-muted" aria-hidden="true">/</span>
-			<span class="moin-text moin-strong moin-truncate">{ c.Mail }</span>
+		@components.AppBar(components.AppBarProps{Home: "/cloud", Name: brand.Name + " cloud", Place: c.Mail, Tabs: cloudTabs(tab)}) {
 			<a href="/cloud/plan" class="moin-row" aria-label={ "Plan: " + c.Plan.Name }>
 				@components.Badge(components.BadgeProps{}) {
 					{ c.Plan.Name }

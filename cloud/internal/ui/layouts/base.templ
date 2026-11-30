@@ -1,7 +1,7 @@
 package layouts
 
 import (
-	"github.com/axadrn/moin/cloud/internal/ui/components"
+	"github.com/axadrn/moin/internal/ui/components"
 )
 
 import "github.com/axadrn/moin/cloud/internal/brand"
@@ -32,7 +32,8 @@ templ Base(props ...SEOProps) {
 			<link rel="manifest" href={ components.AssetURL("/assets/manifest.json") }/>
 			// The text font loads with the stylesheet, not after it, so the
 			// first paint is already in Geist.
-			<link rel="preload" href={ components.AssetURL("/assets/fonts/geist/geist-variable.woff2") } as="font" type="font/woff2" crossorigin/>
+			<link rel="preload" href={ components.AssetURL("/assets/components/fonts/geist/geist-variable.woff2") } as="font" type="font/woff2" crossorigin/>
+			<link href={ components.AssetURL("/assets/components/css/components.css") } rel="stylesheet"/>
 			<link href={ components.AssetURL("/assets/css/site.css") } rel="stylesheet"/>
 			// htmx answers the search palette (SiteSearch).
 			<meta name="htmx-config" content={ `{"history":"reload","inlineScriptNonce":"` + templ.GetNonce(ctx) + `"}` }/>

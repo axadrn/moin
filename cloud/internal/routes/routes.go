@@ -15,6 +15,7 @@ import (
 	"github.com/axadrn/moin/cloud/internal/service"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/report"
+	"github.com/axadrn/moin/internal/ui/components"
 
 	catalogfiles "github.com/axadrn/moin/catalog"
 )
@@ -111,19 +112,22 @@ func New(cfg *config.Config, cloud *handler.Cloud) (http.Handler, error) {
 	), nil
 }
 
-// assetRoutes serve the files under assets/ at /assets/: from disk in
+// assetRoutes serve the files under assets/ at /assets/, and the look of
+// the components at /assets/<version>/components/: from disk in
 // development, without caching, else from the binary. Pages link them with
 // the version in the path (components.AssetURL), which browsers may keep
 // for a year.
 func assetRoutes(mux *http.ServeMux, development bool) {
-	files := fs.FS(assets.Files)
+	files, look := fs.FS(assets.Files), fs.FS(components.Files)
 	if development {
-		files = os.DirFS("assets")
+		files, look = os.DirFS("assets"), os.DirFS("../internal/ui/components")
 	}
 	serve := http.FileServerFS(files)
 	versioned := "/assets/" + build.Version + "/"
+	forever := "public, max-age=31536000, immutable"
 	mux.Handle("GET /assets/", cached(development, "", http.StripPrefix("/assets/", serve)))
-	mux.Handle("GET "+versioned, cached(development, "public, max-age=31536000, immutable", http.StripPrefix(versioned, serve)))
+	mux.Handle("GET "+versioned, cached(development, forever, http.StripPrefix(versioned, serve)))
+	mux.Handle("GET "+versioned+"components/", cached(development, forever, http.StripPrefix(versioned+"components/", http.FileServerFS(look))))
 	// Browsers, link previews and analytics ask for /favicon.ico at the root.
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFileFS(w, r, files, "img/favicon.ico")

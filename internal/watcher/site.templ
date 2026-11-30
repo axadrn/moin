@@ -1,0 +1,101 @@
+package watcher
+
+import (
+	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/ui/components"
+)
+
+// The pages of `moin watcher run`: the pages of pages.templ, each under
+// its head, in a frame of its own.
+
+// siteDocument is the head of every page, and the body around children.
+// It loads no script.
+templ siteDocument(title string) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="UTF-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+			<title>{ title } · { build.Name } watcher</title>
+			<link rel="preload" href={ components.AssetURL("/assets/components/fonts/geist/geist-variable.woff2") } as="font" type="font/woff2" crossorigin/>
+			<link href={ components.AssetURL("/assets/components/css/components.css") } rel="stylesheet"/>
+		</head>
+		<body>
+			{ children... }
+		</body>
+	</html>
+}
+
+// sitePage is the frame of every page once signed in: the bar with the
+// name and the way out, the page. Nothing on it changes a server.
+templ sitePage(title string) {
+	@siteDocument(title) {
+		@components.AppBar(components.AppBarProps{Home: "/", Name: build.Name + " watcher", Place: "watcher"}) {
+			<span class="moin-fill"></span>
+			@components.Form(components.FormProps{Action: "/logout"}) {
+				@components.Button(components.ButtonProps{Type: "submit", Quiet: true}) {
+					Sign out
+				}
+			}
+		}
+		<main class="moin-page moin-content">
+			{ children... }
+		</main>
+	}
+}
+
+// siteLogin is /login: the password of the watcher's config, where that
+// is, and what went wrong.
+templ siteLogin(configPath, problem string) {
+	@siteDocument("Sign in") {
+		@components.Auth(components.AuthProps{}) {
+			<h1 class="moin-title">{ build.Name } watcher</h1>
+			@components.Form(components.FormProps{Action: "/login"}) {
+				@components.Field(components.FieldProps{Label: "Password", Problem: problem, Input: components.InputProps{ID: "password", Name: "password", Type: "password", Attrs: templ.Attributes{"required": true, "autofocus": true, "autocomplete": "current-password"}}})
+				@components.Button(components.ButtonProps{Type: "submit", Kind: components.Primary}) {
+					Sign in
+				}
+			}
+			if configPath != "" {
+				<p class="moin-small moin-muted moin-center">
+					{ "The password is in " }
+					@components.InlineCode(configPath)
+				</p>
+			}
+		}
+	}
+}
+
+// siteOverview is /: the overview, or how to add the first server.
+templ siteOverview(p OverviewProps) {
+	@sitePage("Overview") {
+		@components.Header(components.HeaderProps{Title: "Overview"})
+		if len(p.View.Servers) == 0 {
+			@components.Card(components.CardProps{Title: "No servers yet"}) {
+				@components.Empty() {
+					{ "Run " }
+					@components.InlineCode(build.Name + " watcher token <server>")
+					{ " on this watcher. Then run the line it prints on your laptop." }
+				}
+			}
+		} else {
+			@Overview(p)
+		}
+	}
+}
+
+// siteServer is /servers/{name}: one server.
+templ siteServer(p ServerProps) {
+	@sitePage(p.Server.Name) {
+		@components.Header(components.HeaderProps{Back: components.Back{Label: "Overview", Href: "/"}, Title: p.Server.Name})
+		@Server(p)
+	}
+}
+
+// siteAlerts is /alerts: every outage and restore check.
+templ siteAlerts(v View) {
+	@sitePage("Alerts") {
+		@components.Header(components.HeaderProps{Back: components.Back{Label: "Overview", Href: "/"}, Title: "Alerts"})
+		@Alerts(v)
+	}
+}

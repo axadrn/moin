@@ -1,6 +1,7 @@
 package watcher
 
 import (
+	"bytes"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
@@ -17,12 +18,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/a-h/templ"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/report"
+	"github.com/axadrn/moin/internal/ui/components"
 )
 
 // This file is `moin watcher run`: one Watcher, its config file, its
-// state file, and a small site with two routes, reports in, the page out.
+// state file, and a small site: reports in, the pages out.
 
 const (
 	// checkEvery is how often the watcher looks for silent servers.
@@ -45,6 +48,10 @@ type site struct {
 	visitor *Visitor
 	// statePath is the file the watcher's state is saved in.
 	statePath string
+	// key signs the sign-in cookie. It is made from the password.
+	key []byte
+	// configPath is where the config is, for the sign-in to say.
+	configPath string
 }
 
 // newSite loads what the watcher knew from dir.
@@ -62,10 +69,10 @@ func newSite(config Config, dir string, now time.Time) (*site, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w. Delete it to start fresh", path, err)
 	}
-	return &site{config: config, watcher: w, visitor: NewVisitor(visitsAtOnce), statePath: path}, nil
+	return &site{config: config, watcher: w, visitor: NewVisitor(visitsAtOnce), statePath: path, key: signKey(config.Password)}, nil
 }
 
-// Run serves reports and the page on listen, and alerts, until ctx ends.
+// Run serves reports and the pages on listen, and alerts, until ctx ends.
 func Run(ctx context.Context, listen, configPath, dir string) error {
 	config, err := LoadConfig(configPath)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -78,6 +85,7 @@ func Run(ctx context.Context, listen, configPath, dir string) error {
 	if err != nil {
 		return err
 	}
+	s.configPath = configPath
 	listener, err := net.Listen("tcp", listen)
 	if err != nil {
 		return err
@@ -104,12 +112,78 @@ func Run(ctx context.Context, listen, configPath, dir string) error {
 	return nil
 }
 
-// routes are the only two: reports in, the page out.
+// routes are reports in, and the pages out. Every page asks to sign in
+// first. Only the sign-in itself and the look of the pages do not. No
+// browser can post here from another site.
 func (s *site) routes() http.Handler {
+	pages := http.NewServeMux()
+	pages.HandleFunc("GET /{$}", s.overview)
+	pages.HandleFunc("GET /servers/{name}", s.server)
+	pages.HandleFunc("GET /alerts", s.alerts)
+	look := components.AssetURL("/assets/components/")
+	files := http.StripPrefix(look, http.FileServerFS(components.Files))
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST "+report.Path, s.receive)
-	mux.HandleFunc("GET /{$}", s.page)
-	return mux
+	mux.HandleFunc("GET /login", s.loginPage)
+	mux.HandleFunc("POST /login", s.login)
+	mux.HandleFunc("POST /logout", s.logout)
+	mux.HandleFunc("GET "+look, func(rw http.ResponseWriter, r *http.Request) {
+		// A release has its own path, so a browser keeps its files for good.
+		if build.IsRelease(build.Version) {
+			rw.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		}
+		files.ServeHTTP(rw, r)
+	})
+	mux.Handle("/", s.locked(pages))
+	return http.NewCrossOriginProtection().Handler(mux)
+}
+
+// locked lets through only a browser that signed in, and sends any other
+// to the sign-in. A page behind it loads itself again every minute, as
+// the pages of moin cloud do.
+func (s *site) locked(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if !s.signedIn(r) {
+			http.Redirect(rw, r, "/login", http.StatusSeeOther)
+			return
+		}
+		rw.Header().Set("Refresh", "60")
+		next.ServeHTTP(rw, r)
+	})
+}
+
+// overview is /: what needs you, the servers, the alerts, the restores.
+func (s *site) overview(rw http.ResponseWriter, r *http.Request) {
+	show(rw, r, siteOverview(OverviewProps{View: s.watcher.View()}))
+}
+
+// server is /servers/{name}: one server.
+func (s *site) server(rw http.ResponseWriter, r *http.Request) {
+	page, ok := s.watcher.View().ServerPage(r.PathValue("name"))
+	if !ok {
+		http.NotFound(rw, r)
+		return
+	}
+	show(rw, r, siteServer(page))
+}
+
+// alerts is /alerts: every outage and restore check.
+func (s *site) alerts(rw http.ResponseWriter, r *http.Request) {
+	show(rw, r, siteAlerts(s.watcher.View()))
+}
+
+// show writes a page. Nothing may frame it, and it loads nothing from
+// anywhere else.
+func show(rw http.ResponseWriter, r *http.Request, page templ.Component) {
+	var body bytes.Buffer
+	if err := page.Render(r.Context(), &body); err != nil {
+		http.Error(rw, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	rw.Header().Set("Content-Type", "text/html; charset=utf-8")
+	rw.Header().Set("Cache-Control", "no-store")
+	rw.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+	_, _ = body.WriteTo(rw)
 }
 
 // receive takes a report. The token names the server; an unknown token

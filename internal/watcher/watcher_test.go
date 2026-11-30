@@ -7,9 +7,11 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/internal/report"
+	"github.com/axadrn/moin/internal/ui/components"
 )
 
 var t0 = time.Date(2026, 11, 3, 10, 0, 0, 0, time.UTC)
@@ -204,41 +207,158 @@ func TestReceiveAuth(t *testing.T) {
 	}
 }
 
-func TestPage(t *testing.T) {
+// The pages ask to sign in first. They only show: no script, nothing
+// from anywhere else, one form to sign out, and they load themselves
+// again every minute.
+func TestPages(t *testing.T) {
 	s := testSite(t)
 	h := s.routes()
 	post(t, h, "prod-token-0123456789", `{"server":"prod","version":"v1.0.0","every_seconds":60,"apps":[{"name":"shop","release":3,"running":true,"domains":["shop.example.com"],"databases":[{"name":"main","kind":"sqlite"}]}]}`)
-
-	request := httptest.NewRequest(http.MethodGet, "/", nil)
-	recorder := httptest.NewRecorder()
-	h.ServeHTTP(recorder, request)
-	if recorder.Code != http.StatusUnauthorized || recorder.Header().Get("WWW-Authenticate") == "" {
-		t.Fatalf("without password: %d", recorder.Code)
+	cookie := signIn(t, h, "hunter2")
+	css := components.AssetURL("/assets/components/css/components.css")
+	pages := map[string][]string{
+		"/":              {"prod", "shop", "prod: 1 thing needs you", "web-1: 1 thing needs you", `href="/servers/prod"`, `href="/servers/web-1"`, "v1.0.0 · just now", "1 issue", "No report yet", css},
+		"/servers/prod":  {"prod", "shop.example.com", "main (sqlite)", "No copy of main in shop yet.", "moin bucket set prod", `href="/"`},
+		"/servers/web-1": {"no report yet", "No report yet.", "watcher connect web-1"},
+		"/alerts":        {"Restore checks", `href="/"`},
 	}
-
-	request.SetBasicAuth("", "hunter2")
-	recorder = httptest.NewRecorder()
-	h.ServeHTTP(recorder, request)
-	page := recorder.Body.String()
-	for _, want := range []string{"prod", "shop", "v3", "shop.example.com", "web-1 has not reported yet", "watcher connect web-1", "main (sqlite)", "has no copy yet"} {
-		if !strings.Contains(page, want) {
-			t.Errorf("page has no %q", want)
+	for path, wants := range pages {
+		if w := get(h, path, nil); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/login" {
+			t.Errorf("GET %s without signing in = %d, to %q", path, w.Code, w.Header().Get("Location"))
+		}
+		w := get(h, path, cookie)
+		page := w.Body.String()
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d: %s", path, w.Code, page)
+		}
+		for _, want := range wants {
+			if !strings.Contains(page, want) {
+				t.Errorf("%s has no %q", path, want)
+			}
+		}
+		if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "frame-ancestors 'none'") {
+			t.Errorf("%s: Content-Security-Policy %q", path, csp)
+		}
+		if w.Header().Get("Refresh") != "60" {
+			t.Errorf("%s does not load itself again", path)
+		}
+		if strings.Count(page, "<form") != 1 || !strings.Contains(page, `action="/logout"`) || strings.Contains(page, "<script") {
+			t.Errorf("%s must not change anything but the sign-in", path)
 		}
 	}
-	if !strings.Contains(recorder.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
-		t.Error("the page may be framed")
-	}
-	if strings.Contains(page, "<form") || strings.Contains(page, "<button") || strings.Contains(page, "<script") {
-		t.Error("the page must not change anything")
-	}
 
-	request = httptest.NewRequest(http.MethodPost, "/", nil)
-	request.SetBasicAuth("", "hunter2")
-	recorder = httptest.NewRecorder()
+	if page := get(h, "/servers/web-1", cookie).Body.String(); strings.Contains(page, "Knocks") || strings.Contains(page, "silent") {
+		t.Error("a server that never reported shows more than how to connect it")
+	}
+	if w := get(h, css, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), ".moin-content") {
+		t.Errorf("the stylesheet = %d", w.Code)
+	}
+	if w := get(h, "/servers/nobody", cookie); w.Code != http.StatusNotFound {
+		t.Errorf("an unknown server = %d", w.Code)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/", nil)
+	request.AddCookie(cookie)
+	recorder := httptest.NewRecorder()
 	h.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusMethodNotAllowed {
 		t.Errorf("POST / = %d", recorder.Code)
 	}
+}
+
+// A sign-in takes the password of the config and nothing else. Its
+// cookie can't be changed, runs out, and a new password ends it. Signing
+// out ends it too. Another site can't sign in.
+func TestSignIn(t *testing.T) {
+	s := testSite(t)
+	h := s.routes()
+	if w := get(h, "/login", nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `type="password"`) || w.Header().Get("Refresh") != "" {
+		t.Fatalf("the sign-in = %d", w.Code)
+	}
+	if w := login(h, "wrong", ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Wrong password.") || len(w.Result().Cookies()) != 0 {
+		t.Errorf("a wrong password = %d, cookies %v", w.Code, w.Result().Cookies())
+	}
+	if w := login(h, "hunter2", "https://evil.example.com"); w.Code != http.StatusForbidden {
+		t.Errorf("a sign-in from another site = %d", w.Code)
+	}
+	cookie := signIn(t, h, "hunter2")
+	if !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode || cookie.Path != "/" || cookie.Secure {
+		t.Errorf("cookie = %+v", cookie)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader("password=hunter2"))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	request.Header.Set("X-Forwarded-Proto", "https")
+	recorder := httptest.NewRecorder()
+	h.ServeHTTP(recorder, request)
+	if cookies := recorder.Result().Cookies(); len(cookies) != 1 || !cookies[0].Secure {
+		t.Errorf("over HTTPS the cookie is not Secure: %v", cookies)
+	}
+
+	signedIn := func(c *http.Cookie, h http.Handler) bool { return get(h, "/", c).Code == http.StatusOK }
+	if !signedIn(cookie, h) {
+		t.Fatal("the cookie does not sign in")
+	}
+	until, _, _ := strings.Cut(cookie.Value, ".")
+	later, _ := strconv.ParseInt(until, 10, 64)
+	for name, value := range map[string]string{
+		"changed":  strconv.FormatInt(later+86400, 10) + strings.TrimPrefix(cookie.Value, until),
+		"made up":  until + "." + strings.Repeat("0", 64),
+		"ran out":  s.cookie(time.Now().Add(-time.Minute)),
+		"no point": "x",
+	} {
+		if signedIn(&http.Cookie{Name: cookieName, Value: value}, h) {
+			t.Errorf("a cookie that is %s signs in", name)
+		}
+	}
+	other, err := newSite(Config{Password: "a new password, long enough"}, t.TempDir(), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if signedIn(cookie, other.routes()) {
+		t.Error("a cookie of the old password signs in")
+	}
+
+	request = httptest.NewRequest(http.MethodPost, "/logout", nil)
+	request.AddCookie(cookie)
+	recorder = httptest.NewRecorder()
+	h.ServeHTTP(recorder, request)
+	if cookies := recorder.Result().Cookies(); recorder.Code != http.StatusSeeOther || len(cookies) != 1 || cookies[0].MaxAge >= 0 {
+		t.Errorf("sign out = %d, cookies %v", recorder.Code, cookies)
+	}
+}
+
+// get asks h for path, with cookie when there is one.
+func get(h http.Handler, path string, cookie *http.Cookie) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(http.MethodGet, path, nil)
+	if cookie != nil {
+		request.AddCookie(cookie)
+	}
+	recorder := httptest.NewRecorder()
+	h.ServeHTTP(recorder, request)
+	return recorder
+}
+
+// login posts password to the sign-in, from origin when there is one.
+func login(h http.Handler, password, origin string) *httptest.ResponseRecorder {
+	request := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(url.Values{"password": {password}}.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if origin != "" {
+		request.Header.Set("Origin", origin)
+		request.Header.Set("Sec-Fetch-Site", "cross-site")
+	}
+	recorder := httptest.NewRecorder()
+	h.ServeHTTP(recorder, request)
+	return recorder
+}
+
+// signIn signs in with password and is the cookie it gets.
+func signIn(t *testing.T, h http.Handler, password string) *http.Cookie {
+	t.Helper()
+	w := login(h, password, "")
+	cookies := w.Result().Cookies()
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/" || len(cookies) != 1 || cookies[0].Name != cookieName {
+		t.Fatalf("sign in = %d, cookies %v", w.Code, cookies)
+	}
+	return cookies[0]
 }
 
 // The state survives a restart, and a server gone from the config is forgotten.
@@ -574,15 +694,15 @@ func TestServerProblemsAndStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 	view := w.View()
-	if strings.Join(view.NeedsYou, " | ") != "prod: the disk is 93% full." {
+	if strings.Join(view.NeedsYou, " | ") != "prod: The disk is 93% full." {
 		t.Errorf("needs you = %q", view.NeedsYou)
 	}
 	server := view.Servers[0]
-	if server.OK || server.Problem != "" {
+	if server.OK || server.Problem != nil {
 		t.Errorf("server = %+v", server)
 	}
 	stopped := server.Apps[1]
-	if !stopped.Stopped || !stopped.OK || stopped.Problem != "" || stopped.State != "v2 stopped on purpose" {
+	if !stopped.Stopped || !stopped.OK || stopped.Problem != nil || stopped.State != "v2 stopped on purpose" {
 		t.Errorf("stopped app = %+v", stopped)
 	}
 	if _, visited := w.state.Domains["blog.example.com"]; visited {
@@ -595,13 +715,48 @@ func TestServerProblemsAndStopped(t *testing.T) {
 	if err := w.Receive("prod", r); err != nil {
 		t.Fatal(err)
 	}
-	if view := w.View(); strings.Join(view.NeedsYou, " | ") != "prod: your backup key is not confirmed. On your laptop: moin bucket confirm prod | blog on prod crashed." || !view.Servers[0].Apps[0].OK || view.Servers[0].OK {
+	if view := w.View(); strings.Join(view.NeedsYou, " | ") != "prod: Your backup key is not confirmed. On your laptop: moin bucket confirm prod | prod: blog crashed." || !view.Servers[0].Apps[0].OK || view.Servers[0].OK {
 		t.Errorf("needs you = %q, ok = %v", view.NeedsYou, view.Servers[0].OK)
 	}
 	w.state.Servers["prod"].Silent = true
 	w.state.Servers["prod"].Report.Problems = []string{"the disk is 93% full"}
 	if view := w.View(); len(view.Servers[0].Problems) != 0 {
 		t.Errorf("a silent server's problems = %q", view.Servers[0].Problems)
+	}
+}
+
+// What a daemon says is wrong gets one shape: what, in a sentence with
+// an upper-case letter unless it starts with an app, and the rest. The
+// server's name in front goes. A database called like its app is named
+// once.
+func TestNeedShape(t *testing.T) {
+	apps := []string{"shop"}
+	for text, want := range map[string][2]string{
+		"the disk is 93% full": {"The disk is 93% full.", ""},
+		"prod: your backup key is not confirmed. Without it nobody can read the copies.": {"Your backup key is not confirmed.", "Without it nobody can read the copies."},
+		"shop: no backup yet.": {"shop: no backup yet.", ""},
+		"shop keeps crashing":  {"shop keeps crashing.", ""},
+	} {
+		if what, detail := sentences("prod", apps, text); what != want[0] || detail != want[1] {
+			t.Errorf("%q = %q, %q; want %q, %q", text, what, detail, want[0], want[1])
+		}
+	}
+	if got := shortReason("DNS has no address for shop.example.com", "shop.example.com"); got != "DNS has no address" {
+		t.Errorf("the reason next to its domain = %q", got)
+	}
+	never := ServerView{Name: "web-1", Problem: &Need{What: "No report yet."}}
+	if serverWord(never) != "no report yet" || serverState(never) != components.StateIdle {
+		t.Errorf("a server that never reported says %q", serverWord(never))
+	}
+	silent := ServerView{Name: "prod", Reported: "5m ago", Silent: true}
+	if serverWord(silent) != "silent" || summarize([]ServerView{never, silent}).Silent != 1 {
+		t.Errorf("a silent server says %q", serverWord(silent))
+	}
+	if got := databaseName("api", "api"); got != "api" {
+		t.Errorf("api of api = %q", got)
+	}
+	if got := databaseName("main", "shop"); got != "main in shop" {
+		t.Errorf("main of shop = %q", got)
 	}
 }
 
@@ -619,7 +774,7 @@ func TestSetServers(t *testing.T) {
 		t.Errorf("prod is still known: %+v", w.state)
 	}
 	view := w.View()
-	if len(view.NeedsYou) != 1 || !strings.Contains(view.NeedsYou[0], "moin watcher connect web-1") {
+	if len(view.NeedsYou) != 1 || view.NeedsYou[0] != "web-1: No report yet. On your laptop: moin watcher connect web-1" {
 		t.Errorf("needs you = %v", view.NeedsYou)
 	}
 	if err := w.Receive("prod", testReport(shop)); err == nil {

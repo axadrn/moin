@@ -39,7 +39,7 @@ Whatever the daemons report. Nothing to set up.
 - an app you stopped with `moin stop`: grey, not a problem
 - the knocks of the day: connection attempts the firewall dropped
 
-It has one small page that shows it all: what is fine, what needs you, the outages. Nothing on it changes a server.
+It has a few small pages that show it all: what is fine, what needs you, the outages. The same pages as moin cloud. Nothing on them changes a server.
 
 ## Alerts
 
@@ -159,7 +159,7 @@ The first time, there is no config yet. It prints one, and the line for your lap
 ```text
 1. Save this as /etc/moin/watcher.yml, then run: chmod 600 /etc/moin/watcher.yml
 
-password: <a new password for the page>
+password: <a new password to sign in>
 servers:
   my-server: <a new token>
 
@@ -242,12 +242,23 @@ The config is there now, so it prints one line for it:
 
 The watcher reads its config when it starts. So restart it after a change: `systemctl restart moin-watcher`.
 
+## Change a token
+
+A token leaked? Make a new one. Four steps.
+
+1. On the watcher, delete the server's line in `/etc/moin/watcher.yml`.
+2. Make a new token: `moin watcher token my-server`.
+3. Put its line in the config. Restart the watcher: `systemctl restart moin-watcher`.
+4. On your laptop: `moin watcher connect my-server <url> <new token>`.
+
+The old token stops working with the restart.
+
 ## Its config
 
 `/etc/moin/watcher.yml`, three keys:
 
 ```yaml
-# The password of the page. At least 16 characters.
+# The password you sign in with. At least 16 characters.
 password: <a long password>
 
 # Each server it watches, and the token that server reports with.
@@ -288,22 +299,32 @@ alerts:
 
 `moin watcher token` takes `--config` too.
 
-## How servers reach it
+## Its address
 
-The watcher is the only part of moin that listens. Two ways to reach it:
+The watcher is the only part of moin that listens. Your servers and you use the same address. Two ways:
 
-- **Over Tailscale.** Put the watcher in the same tailnet. It needs no public port. The URL is `http://<watcher's tailnet name>:8080`. Tailscale encrypts the traffic.
-- **Over HTTPS.** Put a proxy with HTTPS in front of port 8080, and use `https://watcher.example.com`.
+- **In your tailnet.** Put the watcher in the same tailnet. It needs no public port. The address is `http://<watcher's tailnet name>:8080`. Tailscale encrypts the traffic.
+- **On the internet, with HTTPS.** Put your own reverse proxy in front of port 8080. Caddy, nginx or Traefik. Your choice. The address is then `https://watcher.example.com`. With Caddy, this is the whole config:
+
+```text
+watcher.example.com {
+	reverse_proxy localhost:8080
+}
+```
 
 Each server reports with its own token. A report with a token the watcher does not know gets `401`. A report is all it takes in: the answer is a status code, and the daemon acts on nothing in it.
 
 One exception, for moin cloud: after a copy, the daemon asks each watcher whether it takes the copy. Your own watcher answers `404`, so nothing happens. moin cloud, for a paying workspace, answers with one address to upload that copy to. The daemon uses it only over https, only to a public address, for one PUT, and follows no redirect. [moin cloud](/docs/cloud#a-copy-your-server-cant-delete)
 
-## The page
+## The pages
 
-Open the watcher's URL in a browser. It asks for a password: any user name, and `password:` from its config.
+Open the watcher's address. Type the password from its config. That's it.
 
-It shows what needs you first, then each server with its apps, their domains as seen from outside, and their databases. It loads itself again every minute.
+You stay signed in for 30 days. A new password in the config signs everyone out. Sign out is at the top of every page. Over HTTPS the sign-in only travels over HTTPS. Behind a proxy, the proxy says so with `X-Forwarded-Proto: https`. Caddy does that by itself.
+
+The pages are the same as in moin cloud. The overview shows what needs you first, one line per server, then each server, the alerts and the backups. A server's page shows what needs you there, each thing with its detail or the command that settles it, then its apps, their domains as seen from outside, its databases and its knocks. Alerts shows every outage and restore check.
+
+The pages load themselves again every minute. They run no script and load nothing from elsewhere.
 
 What needs you: a silent server, what a server sees wrong itself, an app that stopped, a domain that is down, a backup that fails. An app you stopped with `moin stop` is grey, not red, and its domains are not visited. `moin start` or a deploy brings it back.
 

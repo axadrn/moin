@@ -6,7 +6,7 @@ import (
 
 	"github.com/axadrn/moin/cloud/internal/brand"
 	"github.com/axadrn/moin/cloud/internal/compare"
-	"github.com/axadrn/moin/cloud/internal/ui/components"
+	"github.com/axadrn/moin/cloud/internal/ui/marketing"
 )
 
 // compareIndexDescription names the first tools and counts the rest, for
@@ -21,17 +21,17 @@ func compareIndexDescription() string {
 
 // homeCompare is the home table: this tool, then the others, each with
 // its answer to the facts of homeCompareRows.
-func homeCompare() components.CompareProps {
+func homeCompare() marketing.CompareProps {
 	rows := homeCompareRows()
-	p := components.CompareProps{}
+	p := marketing.CompareProps{}
 	for _, row := range rows {
 		p.Rows = append(p.Rows, compare.Rows[row].Label)
 	}
-	column := func(name string, featured bool, cell func(row int) compare.Cell) components.CompareColumn {
-		col := components.CompareColumn{Name: name, Featured: featured}
+	column := func(name string, featured bool, cell func(row int) compare.Cell) marketing.CompareColumn {
+		col := marketing.CompareColumn{Name: name, Featured: featured}
 		for _, row := range rows {
 			c := cell(row)
-			col.Cells = append(col.Cells, components.CompareCell{Mark: string(c.Mark), Title: c.Short})
+			col.Cells = append(col.Cells, marketing.CompareCell{Mark: string(c.Mark), Title: c.Short})
 		}
 		return col
 	}

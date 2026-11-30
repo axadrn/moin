@@ -5,12 +5,13 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/axadrn/moin/cloud/internal/ui/components"
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// A page links its files with the version in the path. The site serves
-// them there as at the plain path, cached for a year outside development.
+// A page links its files with the version in the path, the site's own and
+// the components'. The site serves them there, cached for a year outside
+// development, and its own at the plain path too.
 func TestVersionedAssets(t *testing.T) {
 	serve := func(development bool, path string) *httptest.ResponseRecorder {
 		mux := http.NewServeMux()
@@ -30,8 +31,9 @@ func TestVersionedAssets(t *testing.T) {
 		components.AssetURL("/assets/js/site.js"),
 		components.AssetURL("/assets/img/og.png"),
 		components.AssetURL("/assets/manifest.json"),
-		components.AssetURL("/assets/icons/check.svg"),
-		components.AssetURL("/assets/fonts/geist/geist-variable.woff2"),
+		components.AssetURL("/assets/components/css/components.css"),
+		components.AssetURL("/assets/components/icons/check.svg"),
+		components.AssetURL("/assets/components/fonts/geist/geist-variable.woff2"),
 	} {
 		w := serve(false, path)
 		if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != immutable {

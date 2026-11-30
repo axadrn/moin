@@ -2,13 +2,11 @@ package pages
 
 import (
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/ui/components"
 	"github.com/axadrn/moin/cloud/internal/workspace"
-	"github.com/axadrn/moin/internal/watcher"
+	"github.com/axadrn/moin/internal/ui/components"
 )
 
 // Cloud is what every page of a signed-in workspace shows in its bar:
@@ -97,213 +95,10 @@ func connectCommand(server string) string {
 	return brand.Name + " watcher connect " + server
 }
 
-// summary counts what a workspace's servers report, for the overview.
-type summary struct {
-	Servers, Silent       int
-	Apps, Stopped         int
-	StoppedOnPurpose      int
-	Databases, Fine       int
-	Domains, Up           int
-	KnocksToday, KnocksYr int64
-	// FirstRed is the first database with a problem, FirstDown the
-	// first server or app that is not fine.
-	FirstRed string
-}
-
-// summarize counts the servers, apps, databases and domains of v.
-func summarize(servers []watcher.ServerView) summary {
-	var s summary
-	for _, server := range servers {
-		c := serverCount(server)
-		s.Servers++
-		if server.Problem != "" {
-			s.Silent++
-		}
-		s.Apps += c.Apps
-		s.Stopped += c.Stopped
-		s.StoppedOnPurpose += c.StoppedOnPurpose
-		s.Databases += c.Databases
-		s.Fine += c.Fine
-		s.Domains += c.Domains
-		s.Up += c.Up
-		s.KnocksToday += c.KnocksToday
-		s.KnocksYr += c.KnocksYr
-		if s.FirstRed == "" {
-			s.FirstRed = c.FirstRed
-		}
-	}
-	return s
-}
-
-// serverCount counts one server.
-func serverCount(server watcher.ServerView) summary {
-	s := summary{Servers: 1}
-	if server.Knocks != nil {
-		s.KnocksToday, s.KnocksYr = server.Knocks.Today, server.Knocks.Year
-	}
-	for _, app := range server.Apps {
-		s.Apps++
-		if app.Problem != "" {
-			s.Stopped++
-		}
-		if app.Stopped {
-			s.StoppedOnPurpose++
-		}
-		for _, d := range app.Domains {
-			s.Domains++
-			if d.Problem == "" {
-				s.Up++
-			}
-		}
-		for _, db := range app.Databases {
-			s.Databases++
-			if db.Problem == "" {
-				s.Fine++
-			} else if s.FirstRed == "" {
-				s.FirstRed = db.Name
-			}
-		}
-	}
-	return s
-}
-
-// serverState is the dot of a server: red when it is silent, open before
-// its first report, green while it reports.
-func serverState(server watcher.ServerView) components.State {
-	switch {
-	case server.Problem != "":
-		return components.StateFailed
-	case server.Version == "":
-		return components.StateIdle
-	}
-	return components.StateLive
-}
-
-// serverWord is the word next to a server's dot.
-func serverWord(server watcher.ServerView) string {
-	switch {
-	case server.Problem != "":
-		return "silent"
-	case server.Version == "":
-		return "no report yet"
-	}
-	return "online"
-}
-
-// firstRed is the first server that is not fine, the one the overview's
-// notice opens.
-func firstRed(servers []watcher.ServerView) string {
-	for _, server := range servers {
-		if !server.OK {
-			return server.Name
-		}
-	}
-	return ""
-}
-
-// serverHref is the page of a server.
-func serverHref(name string) string {
-	return "/cloud/servers/" + name
-}
-
-// appState is the dot of an app: red when it is not fine, quiet while it
-// is stopped on purpose, green otherwise.
-func appState(app watcher.AppView) components.State {
-	switch {
-	case !app.OK:
-		return components.StateFailed
-	case app.Stopped:
-		return components.StateIdle
-	}
-	return components.StateLive
-}
-
-// lineState is the dot of a domain or a database: red with a problem,
-// open while a domain was not visited yet, green otherwise.
-func lineState(line watcher.LineView) components.State {
-	switch {
-	case line.Problem != "":
-		return components.StateFailed
-	case strings.HasPrefix(line.State, "not visited"):
-		return components.StateIdle
-	}
-	return components.StateLive
-}
-
-// outageState is the dot of an outage: red while it lasts, quiet after.
-func outageState(open bool) components.State {
-	if open {
-		return components.StateFailed
-	}
-	return components.StateIdle
-}
-
-// checkState is the dot of a restore check: a quiet check when it
-// restored, red when not.
-func checkState(ok bool) components.State {
-	if ok {
-		return components.StateDone
-	}
-	return components.StateFailed
-}
-
-// outageNote says how long an outage lasted, and why.
-func outageNote(o watcher.OutageView) string {
-	note := o.Lasted
-	if o.Reason != "" {
-		note += ": " + o.Reason
-	}
-	return note
-}
-
-// newestChecks is the newest check of each database, newest first.
-func newestChecks(checks []watcher.CheckView) []watcher.CheckView {
-	seen := map[string]bool{}
-	var out []watcher.CheckView
-	for _, c := range checks {
-		key := c.Server + "\x00" + c.What
-		if !seen[key] {
-			seen[key] = true
-			out = append(out, c)
-		}
-	}
-	return out
-}
-
-// first is at most n of list.
-func first[T any](list []T, n int) []T {
-	return list[:min(len(list), n)]
-}
-
-// reportHere says how many servers report here.
-func reportHere(n int) string {
-	if n == 1 {
-		return "1 server reports here."
-	}
-	return strconv.Itoa(n) + " servers report here."
-}
-
 // plural is n and its word, with an s when it is not one.
 func plural(n int, word string) string {
 	if n == 1 {
 		return "1 " + word
 	}
 	return strconv.Itoa(n) + " " + word + "s"
-}
-
-// database is one database of a server, with the app it belongs to.
-type database struct {
-	watcher.LineView
-	App string
-}
-
-// databasesOf are the databases of every app of a server.
-func databasesOf(server watcher.ServerView) []database {
-	var out []database
-	for _, app := range server.Apps {
-		for _, db := range app.Databases {
-			out = append(out, database{LineView: db, App: app.Name})
-		}
-	}
-	return out
 }
