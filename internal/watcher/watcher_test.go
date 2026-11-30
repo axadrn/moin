@@ -271,14 +271,14 @@ func TestSignIn(t *testing.T) {
 	if w := get(h, "/login", nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `type="password"`) || w.Header().Get("Refresh") != "" {
 		t.Fatalf("the sign-in = %d", w.Code)
 	}
-	if w := login(h, "wrong", ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "That is not the password.") || len(w.Result().Cookies()) != 0 {
+	if w := login(h, "wrong", ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Wrong password.") || len(w.Result().Cookies()) != 0 {
 		t.Errorf("a wrong password = %d, cookies %v", w.Code, w.Result().Cookies())
 	}
 	if w := login(h, "hunter2", "https://evil.example.com"); w.Code != http.StatusForbidden {
 		t.Errorf("a sign-in from another site = %d", w.Code)
 	}
 	cookie := signIn(t, h, "hunter2")
-	if !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode || cookie.Path != "/" || cookie.Secure {
+	if !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode || cookie.Path != "/" || cookie.Secure {
 		t.Errorf("cookie = %+v", cookie)
 	}
 	request := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader("password=hunter2"))

@@ -72,17 +72,17 @@ func (s *site) loginPage(rw http.ResponseWriter, r *http.Request) {
 func (s *site) login(rw http.ResponseWriter, r *http.Request) {
 	if subtle.ConstantTimeCompare([]byte(r.PostFormValue("password")), []byte(s.config.Password)) != 1 {
 		time.Sleep(wrongWait)
-		show(rw, r, siteLogin("That is not the password."))
+		show(rw, r, siteLogin("Wrong password."))
 		return
 	}
 	http.SetCookie(rw, &http.Cookie{Name: cookieName, Value: s.cookie(time.Now().Add(signedInFor)), Path: "/",
-		MaxAge: int(signedInFor.Seconds()), HttpOnly: true, Secure: secure(r), SameSite: http.SameSiteStrictMode})
+		MaxAge: int(signedInFor.Seconds()), HttpOnly: true, Secure: secure(r), SameSite: http.SameSiteLaxMode})
 	http.Redirect(rw, r, "/", http.StatusSeeOther)
 }
 
 // logout is POST /logout: the cookie goes.
 func (s *site) logout(rw http.ResponseWriter, r *http.Request) {
-	http.SetCookie(rw, &http.Cookie{Name: cookieName, Path: "/", MaxAge: -1, HttpOnly: true, Secure: secure(r), SameSite: http.SameSiteStrictMode})
+	http.SetCookie(rw, &http.Cookie{Name: cookieName, Path: "/", MaxAge: -1, HttpOnly: true, Secure: secure(r), SameSite: http.SameSiteLaxMode})
 	http.Redirect(rw, r, "/login", http.StatusSeeOther)
 }
 
