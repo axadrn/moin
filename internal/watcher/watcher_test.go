@@ -223,7 +223,7 @@ func TestPages(t *testing.T) {
 	}
 	css := components.AssetURL("/assets/components/css/components.css")
 	pages := map[string][]string{
-		"/":             {"prod", "shop", "v3", "web-1 has not reported yet", "watcher connect web-1", "has no copy yet", `href="/servers/prod"`, css},
+		"/":             {"prod", "shop", "v3", "web-1 has not reported yet", "watcher connect web-1", "has no copy yet", `href="/servers/prod"`, "0 of 1 backups fine", "1 of 1 domains up", "No domains", "1 needs you", css},
 		"/servers/prod": {"prod", "shop.example.com", "main (sqlite)", "has no copy yet", `href="/"`},
 		"/alerts":       {"Restore checks", `href="/"`},
 	}

@@ -35,14 +35,13 @@ templ Overview(p OverviewProps) {
 		}
 	}
 	@overviewStats(summarize(p.View.Servers))
-	<section class="moin-section">
-		<div class="moin-section-head"><h2>Servers</h2></div>
-		<div class="moin-grid">
+	@components.Card(components.CardProps{Title: "Servers"}) {
+		@components.Rows(components.RowsProps{Head: []string{"Server", "Apps", "Backups, domains, knocks"}}) {
 			for _, server := range p.View.Servers {
-				@serverCard(p.Base, server)
+				@serverRow(p.Base, server)
 			}
-		</div>
-	</section>
+		}
+	}
 	@alertsCard(p.View.Outages, 5, p.Base+"/alerts")
 	@backupsCard(p.View.Checks, p.Copies)
 }
@@ -183,49 +182,46 @@ templ overviewStats(s summary) {
 	}
 }
 
-// serverCard is one server on the overview: its state, its apps as
-// pills, and three facts. The whole card opens the server.
-templ serverCard(base string, server ServerView) {
+// serverRow is one server on the overview: its state, its apps as
+// pills, and three facts. The whole row opens the server, like the rows
+// of the alerts and backups under it.
+templ serverRow(base string, server ServerView) {
 	{{ c := serverCount(server) }}
-	@components.Card(components.CardProps{Href: serverHref(base, server.Name)}) {
-		<div class="moin-row" data-between data-top>
-			<div class="moin-stack" data-gap="1">
-				<div class="moin-row" data-wrap data-gap="3">
-					<span class="moin-heading">{ server.Name }</span>
-					if n := len(server.NeedsYou()); n > 0 {
-						@components.Status(components.StatusProps{State: components.StateFailed, Text: strconv.Itoa(n) + " needs you"})
-					}
-				</div>
-				<span class="moin-small moin-muted">
-					if server.Version != "" {
-						{ server.Version } ·
-					}
-					{ server.State }
-				</span>
-			</div>
-			@components.Status(components.StatusProps{State: serverState(server), Text: serverWord(server)})
-		</div>
-		if len(server.Apps) > 0 {
-			<div class="moin-row" data-wrap data-gap="2">
-				for _, app := range server.Apps {
-					@components.Status(components.StatusProps{State: appState(app), Text: app.Name, Note: app.State, Pill: true})
-				}
-			</div>
-		}
-		@components.Values() {
-			@components.Value(components.ValueProps{Name: "Backups"}) {
-				if c.Databases == 0 {
-					none
+	@components.Row(components.RowProps{Href: serverHref(base, server.Name)}) {
+		@components.Cell() {
+			<span class="moin-stack" data-gap="1">
+				@components.Status(components.StatusProps{State: serverState(server), Text: server.Name})
+				if n := len(server.NeedsYou()); n > 0 {
+					@components.Status(components.StatusProps{State: components.StateFailed, Text: strconv.Itoa(n) + " needs you"})
 				} else {
-					{ strconv.Itoa(c.Fine) } of { strconv.Itoa(c.Databases) } fine
+					<span class="moin-small moin-muted">
+						if server.Version != "" {
+							{ server.Version } ·
+						}
+						{ server.State }
+					</span>
 				}
+			</span>
+		}
+		@components.Cell() {
+			for _, app := range server.Apps {
+				@components.Status(components.StatusProps{State: appState(app), Text: app.Name, Note: app.State, Pill: true})
 			}
-			@components.Value(components.ValueProps{Name: "Domains"}) {
-				{ strconv.Itoa(c.Up) } of { strconv.Itoa(c.Domains) } up
-			}
-			@components.Value(components.ValueProps{Name: "Knocks today"}) {
-				<span class="moin-digits">{ human.Count(c.KnocksToday) }</span>
-			}
+		}
+		@components.Cell() {
+			<span class="moin-stack" data-gap="1">
+				if c.Databases == 0 {
+					<span>No backups</span>
+				} else {
+					<span>{ strconv.Itoa(c.Fine) } of { strconv.Itoa(c.Databases) } backups fine</span>
+				}
+				if c.Domains == 0 {
+					<span>No domains</span>
+				} else {
+					<span>{ strconv.Itoa(c.Up) } of { strconv.Itoa(c.Domains) } domains up</span>
+				}
+				<span class="moin-digits">{ human.Count(c.KnocksToday) } knocks today</span>
+			</span>
 		}
 	}
 }

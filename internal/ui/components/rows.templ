@@ -24,7 +24,8 @@ templ Rows(p RowsProps) {
 	</div>
 }
 
-// RowProps is one Row. Href makes the whole row a link.
+// RowProps is one Row. Href makes the whole row a link, with a chevron at
+// its end.
 type RowProps struct {
 	Href string
 }
@@ -34,6 +35,7 @@ templ Row(p RowProps) {
 	if p.Href != "" {
 		<a href={ templ.SafeURL(p.Href) } class="moin-rows-row" role="row">
 			{ children... }
+			<i class="moin-chevron" aria-hidden="true"></i>
 		</a>
 	} else {
 		<div class="moin-rows-row" role="row">

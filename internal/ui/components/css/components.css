@@ -2026,6 +2026,17 @@
   .moin-rows-more:hover { background: var(--hover); }
   a.moin-rows-row:focus-visible,
   .moin-rows-more:focus-visible { outline: none; box-shadow: inset var(--focus); }
+  /* A row that is a link ends in a chevron, past its cells. */
+  a.moin-rows-row {
+    position: relative;
+    padding-inline-end: calc(var(--rows-edge) + 1.5rem);
+  }
+  a.moin-rows-row > .moin-chevron {
+    position: absolute;
+    inset-inline-end: var(--rows-edge);
+    top: 50%;
+    translate: 0 -50%;
+  }
   .moin-rows-cell {
     display: flex;
     flex-wrap: wrap;
