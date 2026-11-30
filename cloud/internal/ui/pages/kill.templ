@@ -5,8 +5,9 @@ import (
 	"strings"
 
 	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/ui/components"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
+	"github.com/axadrn/moin/cloud/internal/ui/marketing"
+	"github.com/axadrn/moin/internal/ui/components"
 )
 
 // Kill is the page that adds up the tools you pay for, on a receipt, and
@@ -22,7 +23,7 @@ templ Kill(swaps []KillSwap, apps int) {
 		<main class="moin-page" data-kill>
 			<section class="moin-band">
 				@components.BandHead(components.BandHeadProps{Page: true, Title: "Kill your SaaS subscriptions.", Line: "Tick what you pay for. Run an app you host yourself."})
-				@components.Receipt() {
+				@marketing.Receipt() {
 					<div class="moin-row" data-between data-wrap>
 						<h2 class="moin-heading">Your monthly bills</h2>
 						<div class="moin-row" data-gap="2">
@@ -32,7 +33,7 @@ templ Kill(swaps []KillSwap, apps int) {
 					</div>
 					<div class="moin-stack" data-gap="1" data-kill-bills>
 						for _, s := range swaps {
-							@components.Tick(components.TickProps{
+							@marketing.Tick(marketing.TickProps{
 								ID: "bill-" + s.ID, Name: s.Tool, Note: s.Plan, Value: killMoney(killCost(s)), Checked: s.Ticked,
 								Attrs: templ.Attributes{"data-bill": s.ID, "data-cents": strconv.FormatInt(s.Cents(), 10), "data-per-seat": s.PerSeat},
 							})

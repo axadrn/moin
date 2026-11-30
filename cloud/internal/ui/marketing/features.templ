@@ -1,4 +1,6 @@
-package components
+package marketing
+
+import "github.com/axadrn/moin/internal/ui/components"
 
 // Features is a grid of Feature items, three across, two on a tablet and
 // one on a phone, every item as wide and as high as the others.
@@ -19,7 +21,7 @@ type FeatureProps struct {
 // Feature is an item of Features: an icon, a bold title and one muted line.
 templ Feature(p FeatureProps) {
 	<div class="moin-feature">
-		@Icon(p.Icon)
+		@components.Icon(p.Icon)
 		<div class="moin-stack" data-gap="1">
 			<span class="moin-feature-title">{ p.Title }</span>
 			<span class="moin-feature-note moin-text">{ p.Note }</span>

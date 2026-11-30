@@ -50,7 +50,7 @@ uppercase mono "eyebrow" labels over every section, stretched type, stock
 phrases ("supercharge", "unleash", "seamless", "effortless",
 "revolutionize", "next-generation"), fake testimonials, made-up numbers.
 
-## Tokens (assets/css/site.css)
+## Tokens (internal/ui/components/css/components.css)
 
 | Token | Use |
 | --- | --- |
@@ -79,9 +79,9 @@ the voice. The story behind the name is Why moin in the FAQ.
 
 ## Geometry
 
-One system, in one place: `assets/css/site.css`, and its Go side in
-`internal/ui/components`. A page gives a component its content, never a
-height, radius, padding or color. To change the look, change the
+One system, in one place: `internal/ui/components` at the root of the
+repo, its CSS in `css/components.css` next to it. A page gives a
+component its content, never a height, radius, padding or color. To change the look, change the
 component, not a page.
 
 | Part | Value |

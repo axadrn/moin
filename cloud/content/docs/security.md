@@ -178,7 +178,7 @@ moin update my-server
 - `moin update` updates the CLI on your laptop.
 - `moin update my-server` puts that same version on the server, over SSH. Your apps keep running.
 - Once a day the CLI asks GitHub for the newest release, and says so when one is out. You decide when.
-- `moin deploy` says so when the server runs another version than your CLI. The watcher's page shows the version of each server.
+- `moin deploy` says so when the server runs another version than your CLI. The watcher's pages show the version of each server.
 
 Each release is signed. moin checks the signature before it installs anything. The signing key never leaves a protected place in GitHub: only a release tag reaches it, and only after a maintainer approves.
 

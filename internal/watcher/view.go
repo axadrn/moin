@@ -10,9 +10,9 @@ import (
 	"github.com/axadrn/moin/internal/report"
 )
 
-// View is everything the page of a watcher shows, ready to print: what
+// View is everything the pages of a watcher show, ready to print: what
 // needs you, every server and its apps, recent outages, the last proven
-// restores. moin cloud prints it on its own page.
+// restores. moin cloud shows the same pages.
 type View struct {
 	Name     string
 	NeedsYou []string
@@ -61,14 +61,14 @@ type CheckView struct {
 	OK                       bool
 }
 
-// View is what the watcher's page shows now.
+// View is what the watcher's pages show now.
 func (w *Watcher) View() View {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.view(time.Now())
 }
 
-// view is what the page shows at now. The caller holds w.mu.
+// view is what the pages show at now. The caller holds w.mu.
 func (w *Watcher) view(now time.Time) View {
 	v := View{Name: build.Name}
 	for _, name := range w.servers {

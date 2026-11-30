@@ -25,7 +25,7 @@ if [ -z "${SERVERS:-}" ]; then
     E2E_WORK=$(mktemp -d "${TMPDIR:-/tmp}/moin-e2e.XXXXXX")
     export E2E_WORK
     echo "Building moin into $E2E_WORK"
-    (cd "$repo" && go build -o "$E2E_WORK/moin" ./cmd/moin) || exit 1
+    (cd "$repo" && go tool templ generate -log-level warn && go build -o "$E2E_WORK/moin" ./cmd/moin) || exit 1
     exec "$repo/scripts/test-servers.sh" 2 "$here/run.sh"
 fi
 

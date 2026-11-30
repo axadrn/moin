@@ -1,3 +1,6 @@
 /moin
 /dist/
 /.claude/
+
+# Generated from the .templ files by go tool templ generate
+*_templ.go

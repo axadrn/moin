@@ -1,6 +1,6 @@
 package components
 
-import "github.com/axadrn/moin/cloud/internal/brand"
+import "github.com/axadrn/moin/internal/build"
 
 // Back is the page one step up. A page at the top has none.
 type Back struct {
@@ -153,18 +153,18 @@ templ Badge(p BadgeProps) {
 }
 
 // WordmarkProps is a Wordmark. Size is its height, 1.25rem unless set.
-// Mark sets the sun of assets/img/mark.svg in front of the word.
+// Mark sets the sun of cloud/assets/img/mark.svg in front of the word.
 type WordmarkProps struct {
 	Size string
 	Mark bool
 }
 
-// Wordmark is "moin." as a shape, the one in assets/img/logo.svg. The width
+// Wordmark is "moin." as a shape, the one in cloud/assets/img/logo.svg. The width
 // follows from the height and the drawing. The mark is as high as the i
 // with its dot, down to the bottom of the full stop, and one o-counter
 // before the m.
 templ Wordmark(p WordmarkProps) {
-	<svg viewBox={ wordmarkViewBox(p.Mark) } height={ wordmarkHeight(p.Size) } fill="currentColor" role="img" aria-label={ brand.Name }>
+	<svg viewBox={ wordmarkViewBox(p.Mark) } height={ wordmarkHeight(p.Size) } fill="currentColor" role="img" aria-label={ build.Name }>
 		if p.Mark {
 			<path transform="translate(-949 -753) scale(31.9167)" fill-rule="evenodd" d="M0 12a12 12 0 1 0 24 0a12 12 0 1 0 -24 0ZM4 12A8 8 0 0 1 20 12Z"></path>
 		}
@@ -186,7 +186,7 @@ func wordmarkHeight(size string) string {
 	return size
 }
 
-// Icon is one of the icons in assets/icons, by its file name.
+// Icon is one of the icons in icons/, by its file name.
 templ Icon(name string) {
 	<i class={ "moin-icon moin-icon-" + name }></i>
 }

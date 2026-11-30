@@ -11,7 +11,7 @@ Deploy anything. Lose nothing. Like `ssh my-server` and `./deploy.sh`, in one co
 
 ## Is there a dashboard?
 
-No. The CLI is the interface, with `--json` for scripts and AI agents. `moin` alone opens a terminal UI. A watcher has one small page that only shows. [CLI](/docs/cli)
+No. The CLI is the interface, with `--json` for scripts and AI agents. `moin` alone opens a terminal UI. A watcher has a few small pages that only show. [CLI](/docs/cli)
 
 ## Do I need an account?
 

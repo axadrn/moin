@@ -1,6 +1,7 @@
 package pages
 
-import "github.com/axadrn/moin/cloud/internal/ui/components"
+import "github.com/axadrn/moin/internal/ui/components"
+import "github.com/axadrn/moin/cloud/internal/ui/marketing"
 
 // ---------------------------------------------------------------- home
 // HomeCompare is the comparison on the home page: four facts, each tool
@@ -9,7 +10,7 @@ import "github.com/axadrn/moin/cloud/internal/ui/components"
 templ HomeCompare() {
 	<section id="compare" class="moin-band">
 		@components.BandHead(components.BandHeadProps{Title: "Next to the others.", Line: "Fact by fact. From their own docs."})
-		@components.Compare(homeCompare())
+		@marketing.Compare(homeCompare())
 		@components.More(components.MoreProps{Href: "/compare", Text: "Every fact with its source"})
 	</section>
 }

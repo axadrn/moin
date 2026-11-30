@@ -204,6 +204,13 @@ func TestCLILoginConnectReport(t *testing.T) {
 	if page := body(t, browser, server.URL+"/cloud"); !strings.Contains(page, "shop") || !strings.Contains(page, "v1.0.0") {
 		t.Errorf("the page does not show the report")
 	}
+	for _, path := range []string{"/cloud", "/cloud/servers/prod", "/cloud/alerts"} {
+		if response, err := browser.Get(server.URL + path); err != nil || response.StatusCode != http.StatusOK || response.Header.Get("Refresh") != "60" {
+			t.Errorf("%s does not load itself again every minute: %v", path, err)
+		} else {
+			response.Body.Close()
+		}
+	}
 
 	request, _ := http.NewRequest(http.MethodDelete, server.URL+"/api/cloud/servers/prod", nil)
 	request.Header.Set("Authorization", "Bearer "+session.Token)

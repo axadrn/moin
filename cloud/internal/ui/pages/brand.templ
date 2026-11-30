@@ -2,8 +2,9 @@ package pages
 
 import (
 	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/ui/components"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
+	"github.com/axadrn/moin/cloud/internal/ui/marketing"
+	"github.com/axadrn/moin/internal/ui/components"
 )
 
 // Brand is /brand: why the name and the mark, the files to download and how
@@ -94,19 +95,19 @@ templ brandMarks() {
 		@components.BandHead(components.BandHeadProps{Title: "Logo.", Line: "Black on light. White on dark. Use the files as they are."})
 		for _, d := range brandDrawings {
 			<div class="moin-grid" data-cols="2">
-				@components.Ground(components.GroundProps{Scheme: "light", Caption: d.Name + " on light", Files: brandFiles(d.File, "black")}) {
+				@marketing.Ground(marketing.GroundProps{Scheme: "light", Caption: d.Name + " on light", Files: brandFiles(d.File, "black")}) {
 					<img src={ components.AssetURL("/assets/brand/" + d.File + "-black.svg") } alt={ brand.Name + " " + d.Name + " in black" }/>
 				}
-				@components.Ground(components.GroundProps{Scheme: "dark", Caption: d.Name + " on dark", Files: brandFiles(d.File, "white")}) {
+				@marketing.Ground(marketing.GroundProps{Scheme: "dark", Caption: d.Name + " on dark", Files: brandFiles(d.File, "white")}) {
 					<img src={ components.AssetURL("/assets/brand/" + d.File + "-white.svg") } alt={ brand.Name + " " + d.Name + " in white" }/>
 				}
 			</div>
 		}
 		<div class="moin-grid" data-cols="2">
-			@components.Ground(components.GroundProps{Caption: "Room around it: half the mark"}) {
+			@marketing.Ground(marketing.GroundProps{Caption: "Room around it: half the mark"}) {
 				@brandClearSpace()
 			}
-			@components.Ground(components.GroundProps{Caption: "Never smaller than 16 px"}) {
+			@marketing.Ground(marketing.GroundProps{Caption: "Never smaller than 16 px"}) {
 				<div class="moin-row" data-gap="8" data-baseline>
 					for _, size := range []string{"16", "24", "32", "48"} {
 						<div class="moin-stack" data-gap="3" data-center>
@@ -118,17 +119,17 @@ templ brandMarks() {
 			}
 		</div>
 		<div class="moin-bento">
-			@components.Ground(components.GroundProps{Caption: "Don't stretch it", Verdict: "no"}) {
+			@marketing.Ground(marketing.GroundProps{Caption: "Don't stretch it", Verdict: "no"}) {
 				<svg viewBox="0 0 24 24" preserveAspectRatio="none" width="112" height="48" fill="currentColor" aria-hidden="true">
 					<path fill-rule="evenodd" d={ brandMarkPath }></path>
 				</svg>
 			}
-			@components.Ground(components.GroundProps{Caption: "Don't recolor it", Verdict: "no"}) {
+			@marketing.Ground(marketing.GroundProps{Caption: "Don't recolor it", Verdict: "no"}) {
 				<svg viewBox="0 0 24 24" width="80" height="80" fill="var(--running)" aria-hidden="true">
 					<path fill-rule="evenodd" d={ brandMarkPath }></path>
 				</svg>
 			}
-			@components.Ground(components.GroundProps{Caption: "Don't add effects", Verdict: "no"}) {
+			@marketing.Ground(marketing.GroundProps{Caption: "Don't add effects", Verdict: "no"}) {
 				<svg viewBox="-6 -6 36 36" width="104" height="104" fill="currentColor" aria-hidden="true">
 					<defs>
 						<filter id="brand-glow" x="-50%" y="-50%" width="200%" height="200%">
@@ -138,7 +139,7 @@ templ brandMarks() {
 					<path fill-rule="evenodd" d={ brandMarkPath } filter="url(#brand-glow)" transform="rotate(-14 12 12)"></path>
 				</svg>
 			}
-			@components.Ground(components.GroundProps{Caption: "Don't change the font", Verdict: "no"}) {
+			@marketing.Ground(marketing.GroundProps{Caption: "Don't change the font", Verdict: "no"}) {
 				<span class="moin-brand-wrong-font">{ brand.Name }.</span>
 			}
 		</div>
@@ -170,12 +171,12 @@ templ brandColor() {
 		@components.BandHead(components.BandHeadProps{Title: "Color.", Line: "Black and white. Color only says how things are."})
 		<div class="moin-bento">
 			for _, swatch := range brandNeutrals {
-				@components.Swatch(swatch)
+				@marketing.Swatch(swatch)
 			}
 		</div>
 		<div class="moin-bento">
 			for _, swatch := range brandStates {
-				@components.Swatch(swatch)
+				@marketing.Swatch(swatch)
 			}
 		</div>
 	</section>
@@ -202,25 +203,25 @@ templ brandType() {
 			}
 		</div>
 		@components.Card(components.CardProps{}) {
-			@components.Specimen(components.SpecimenProps{Name: "Display", Note: "Geist 800 · up to 92 px"}) {
+			@marketing.Specimen(marketing.SpecimenProps{Name: "Display", Note: "Geist 800 · up to 92 px"}) {
 				<span class="moin-display">Deploy anything.</span>
 			}
-			@components.Specimen(components.SpecimenProps{Name: "Statement", Note: "Geist 600 · 48 px"}) {
+			@marketing.Specimen(marketing.SpecimenProps{Name: "Statement", Note: "Geist 600 · 48 px"}) {
 				<span class="moin-statement">Lose nothing.</span>
 			}
-			@components.Specimen(components.SpecimenProps{Name: "Title", Note: "Geist 600 · 30 px"}) {
+			@marketing.Specimen(marketing.SpecimenProps{Name: "Title", Note: "Geist 600 · 30 px"}) {
 				<span class="moin-title">Your servers</span>
 			}
-			@components.Specimen(components.SpecimenProps{Name: "Lead", Note: "Geist 400 · 18 px"}) {
+			@marketing.Specimen(marketing.SpecimenProps{Name: "Lead", Note: "Geist 400 · 18 px"}) {
 				<span class="moin-lead">Every backup proven. Every day.</span>
 			}
-			@components.Specimen(components.SpecimenProps{Name: "Body", Note: "Geist 400 · 16 px"}) {
+			@marketing.Specimen(marketing.SpecimenProps{Name: "Body", Note: "Geist 400 · 16 px"}) {
 				<span>{ brand.Name } restores the newest copy every morning and reads it.</span>
 			}
-			@components.Specimen(components.SpecimenProps{Name: "Small", Note: "Geist 400 · 12 px"}) {
+			@marketing.Specimen(marketing.SpecimenProps{Name: "Small", Note: "Geist 400 · 12 px"}) {
 				<span class="moin-small moin-muted">30 days free. No card.</span>
 			}
-			@components.Specimen(components.SpecimenProps{Name: "Mono", Note: "Geist Mono 400 · 14 px"}) {
+			@marketing.Specimen(marketing.SpecimenProps{Name: "Mono", Note: "Geist Mono 400 · 14 px"}) {
 				<span class="moin-text moin-mono">$ { brand.Name } deploy my-server</span>
 			}
 		}
@@ -265,7 +266,7 @@ templ brandKit() {
 			@components.Fact(components.FactProps{Name: "Every backup proven", Note: "Restored and read every day.", Href: "/docs/backups"})
 			@components.Fact(components.FactProps{Name: "No open ports", Note: "Only 80 and 443.", Href: "/docs/security"})
 		</div>
-		@components.Compare(brandCompare())
+		@marketing.Compare(brandCompare())
 		@components.Terminal(components.TerminalProps{Title: "~ — " + brand.Name + " backups my-app", Lines: homeBackups, Wrap: true})
 		@components.Stats() {
 			@components.Stat(components.StatProps{Label: "Brand colors", Value: "1"}) {
@@ -284,7 +285,7 @@ templ brandKit() {
 		@components.Card(components.CardProps{Title: "Space in pixels"}) {
 			@components.Bars(brandSpaceBars())
 		}
-		@components.More(components.MoreProps{Href: layouts.GitHubURL + "/tree/main/cloud/internal/ui/components", Text: "The parts on GitHub"})
+		@components.More(components.MoreProps{Href: layouts.GitHubURL + "/tree/main/internal/ui/components", Text: "The parts on GitHub"})
 	</section>
 }
 

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/axadrn/moin/cloud/internal/service"
-	"github.com/axadrn/moin/cloud/internal/ui/components"
+	"github.com/axadrn/moin/internal/ui/components"
 )
 
 // KillSwap is one bill of /kill-your-saas-subscriptions and what replaces it.

@@ -31,13 +31,15 @@ func (c *Cloud) page(w http.ResponseWriter, r *http.Request) (workspace.Workspac
 	return space, pages.Cloud{Mail: space.Mail, Plan: pages.PlanOf(space, time.Now(), c.Stripe != nil)}, true
 }
 
-// view is what the watcher of a workspace sees.
+// view is what the watcher of a workspace sees. A page that shows it
+// loads itself again every minute, as a watcher of your own does.
 func (c *Cloud) view(w http.ResponseWriter, space workspace.Workspace) (watcher.View, bool) {
 	view, err := c.watchers.View(space.ID)
 	if err != nil {
 		renderError(w, "the watcher's view", err)
 		return view, false
 	}
+	w.Header().Set("Refresh", "60")
 	return view, true
 }
 
@@ -66,25 +68,12 @@ func (c *Cloud) ServerPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	name := r.PathValue("name")
-	i := slices.IndexFunc(view.Servers, func(s watcher.ServerView) bool { return s.Name == name })
-	if i < 0 {
+	page, ok := view.ServerPage(r.PathValue("name"))
+	if !ok {
 		NotFound(w, r)
 		return
 	}
-	var outages []watcher.OutageView
-	for _, o := range view.Outages {
-		if o.Server == name {
-			outages = append(outages, o)
-		}
-	}
-	var checks []watcher.CheckView
-	for _, check := range view.Checks {
-		if check.Server == name {
-			checks = append(checks, check)
-		}
-	}
-	render(w, r, pages.CloudServer(pages.CloudServerProps{Cloud: frame, Server: view.Servers[i], Outages: outages, Checks: checks}))
+	render(w, r, pages.CloudServer(pages.CloudServerProps{Cloud: frame, ServerProps: page}))
 }
 
 // AlertsPage is /cloud/alerts: every outage and restore check the

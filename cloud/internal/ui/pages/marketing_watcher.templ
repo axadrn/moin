@@ -2,8 +2,9 @@ package pages
 
 import (
 	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/ui/components"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
+	"github.com/axadrn/moin/cloud/internal/ui/marketing"
+	"github.com/axadrn/moin/internal/ui/components"
 )
 
 // homeWatcherRows are what the watcher table compares, in order.
@@ -19,20 +20,20 @@ var homeWatcherRows = []string{
 
 // homeWatcherColumns are the three ways, with what each answers to the
 // rows above.
-var homeWatcherColumns = []components.CompareColumn{
+var homeWatcherColumns = []marketing.CompareColumn{
 	{
 		Name: "No watcher", Caption: "Free",
-		Cells:      []components.CompareCell{{Mark: "no"}, {Mark: "no"}, {Mark: "no"}, {Mark: "part", Note: "Lock your bucket"}, {Mark: "no"}, {Mark: "no"}, {Mark: "yes"}},
+		Cells:      []marketing.CompareCell{{Mark: "no"}, {Mark: "no"}, {Mark: "no"}, {Mark: "part", Note: "Lock your bucket"}, {Mark: "no"}, {Mark: "no"}, {Mark: "yes"}},
 		ActionHref: "/docs/getting-started", ActionText: "Get started",
 	},
 	{
 		Name: "Self-hosted", Caption: "Free, your own machine",
-		Cells:      []components.CompareCell{{Mark: "yes"}, {Mark: "yes"}, {Mark: "yes"}, {Mark: "part", Note: "Lock your bucket"}, {Mark: "no"}, {Mark: "no"}, {Mark: "no"}},
+		Cells:      []marketing.CompareCell{{Mark: "yes"}, {Mark: "yes"}, {Mark: "yes"}, {Mark: "part", Note: "Lock your bucket"}, {Mark: "no"}, {Mark: "no"}, {Mark: "no"}},
 		ActionHref: "/docs/watcher#set-one-up", ActionText: "Run your own",
 	},
 	{
 		Name: brand.Name + " cloud", Caption: "$7 a month or $49 a year. The launch price stays yours.", Badge: "Recommended", Featured: true,
-		Cells:      []components.CompareCell{{Mark: "yes"}, {Mark: "yes"}, {Mark: "yes"}, {Mark: "yes", Note: "Built in"}, {Mark: "yes"}, {Mark: "yes"}, {Mark: "yes"}},
+		Cells:      []marketing.CompareCell{{Mark: "yes"}, {Mark: "yes"}, {Mark: "yes"}, {Mark: "yes", Note: "Built in"}, {Mark: "yes"}, {Mark: "yes"}, {Mark: "yes"}},
 		ActionHref: "/login", ActionText: "Start free", ActionNote: homeTrial,
 	},
 }
@@ -42,7 +43,7 @@ var homeWatcherColumns = []components.CompareColumn{
 templ HomePricing() {
 	<section id="pricing" class="moin-band">
 		@components.BandHead(components.BandHeadProps{Title: "Free. Or free of worries.", Line: "Deploys, backups and alerts work alone. A watcher adds the rest."})
-		@components.Compare(components.CompareProps{Rows: homeWatcherRows, Columns: homeWatcherColumns, Reverse: true})
+		@marketing.Compare(marketing.CompareProps{Rows: homeWatcherRows, Columns: homeWatcherColumns, Reverse: true})
 		<div class="moin-stack" data-gap="2" data-center>
 			@components.PillLink(components.PillLinkProps{Href: homeFreeYear}) {
 				Get a year free

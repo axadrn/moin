@@ -18,6 +18,7 @@ import (
 
 	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/internal/report"
+	"github.com/axadrn/moin/internal/ui/components"
 )
 
 var t0 = time.Date(2026, 11, 3, 10, 0, 0, 0, time.UTC)
@@ -204,37 +205,67 @@ func TestReceiveAuth(t *testing.T) {
 	}
 }
 
-func TestPage(t *testing.T) {
+// The pages and their files ask for the password. They only show: no
+// form, no button, no script, nothing from anywhere else, and they load
+// themselves again every minute.
+func TestPages(t *testing.T) {
 	s := testSite(t)
 	h := s.routes()
 	post(t, h, "prod-token-0123456789", `{"server":"prod","version":"v1.0.0","every_seconds":60,"apps":[{"name":"shop","release":3,"running":true,"domains":["shop.example.com"],"databases":[{"name":"main","kind":"sqlite"}]}]}`)
-
-	request := httptest.NewRequest(http.MethodGet, "/", nil)
-	recorder := httptest.NewRecorder()
-	h.ServeHTTP(recorder, request)
-	if recorder.Code != http.StatusUnauthorized || recorder.Header().Get("WWW-Authenticate") == "" {
-		t.Fatalf("without password: %d", recorder.Code)
+	get := func(path, password string) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodGet, path, nil)
+		if password != "" {
+			request.SetBasicAuth("", password)
+		}
+		recorder := httptest.NewRecorder()
+		h.ServeHTTP(recorder, request)
+		return recorder
 	}
-
-	request.SetBasicAuth("", "hunter2")
-	recorder = httptest.NewRecorder()
-	h.ServeHTTP(recorder, request)
-	page := recorder.Body.String()
-	for _, want := range []string{"prod", "shop", "v3", "shop.example.com", "web-1 has not reported yet", "watcher connect web-1", "main (sqlite)", "has no copy yet"} {
-		if !strings.Contains(page, want) {
-			t.Errorf("page has no %q", want)
+	css := components.AssetURL("/assets/components/css/components.css")
+	pages := map[string][]string{
+		"/":             {"prod", "shop", "v3", "web-1 has not reported yet", "watcher connect web-1", "has no copy yet", `href="/servers/prod"`, css},
+		"/servers/prod": {"prod", "shop.example.com", "main (sqlite)", "has no copy yet", `href="/"`},
+		"/alerts":       {"Restore checks", `href="/"`},
+	}
+	for path, wants := range pages {
+		for _, password := range []string{"", "wrong"} {
+			if w := get(path, password); w.Code != http.StatusUnauthorized || w.Header().Get("WWW-Authenticate") == "" {
+				t.Errorf("GET %s with password %q = %d", path, password, w.Code)
+			}
+		}
+		w := get(path, "hunter2")
+		page := w.Body.String()
+		if w.Code != http.StatusOK {
+			t.Fatalf("GET %s = %d: %s", path, w.Code, page)
+		}
+		for _, want := range wants {
+			if !strings.Contains(page, want) {
+				t.Errorf("%s has no %q", path, want)
+			}
+		}
+		if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "frame-ancestors 'none'") {
+			t.Errorf("%s: Content-Security-Policy %q", path, csp)
+		}
+		if w.Header().Get("Refresh") != "60" {
+			t.Errorf("%s does not load itself again", path)
+		}
+		if strings.Contains(page, "<form") || strings.Contains(page, "<button") || strings.Contains(page, "<script") {
+			t.Errorf("%s must not change anything", path)
 		}
 	}
-	if !strings.Contains(recorder.Header().Get("Content-Security-Policy"), "frame-ancestors 'none'") {
-		t.Error("the page may be framed")
-	}
-	if strings.Contains(page, "<form") || strings.Contains(page, "<button") || strings.Contains(page, "<script") {
-		t.Error("the page must not change anything")
-	}
 
-	request = httptest.NewRequest(http.MethodPost, "/", nil)
+	if w := get(css, ""); w.Code != http.StatusUnauthorized {
+		t.Errorf("the stylesheet without password = %d", w.Code)
+	}
+	if w := get(css, "hunter2"); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), ".moin-content") {
+		t.Errorf("the stylesheet = %d", w.Code)
+	}
+	if w := get("/servers/nobody", "hunter2"); w.Code != http.StatusNotFound {
+		t.Errorf("an unknown server = %d", w.Code)
+	}
+	request := httptest.NewRequest(http.MethodPost, "/", nil)
 	request.SetBasicAuth("", "hunter2")
-	recorder = httptest.NewRecorder()
+	recorder := httptest.NewRecorder()
 	h.ServeHTTP(recorder, request)
 	if recorder.Code != http.StatusMethodNotAllowed {
 		t.Errorf("POST / = %d", recorder.Code)

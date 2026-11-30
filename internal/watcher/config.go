@@ -1,7 +1,8 @@
 // Package watcher is `moin watcher`: the only part of moin that listens.
 // Daemons post reports to it. It alerts when a server stops reporting and
-// when a domain is down from outside, and shows one read-only page. It
-// never sends anything to a server: nothing goes back but a status code.
+// when a domain is down from outside, and shows read-only pages, the same
+// as moin cloud's. It never sends anything to a server: nothing goes back
+// but a status code.
 package watcher
 
 import (
@@ -21,7 +22,7 @@ const DefaultConfig = "/etc/" + build.Name + "/watcher.yml"
 
 // Config is the watcher's one file:
 //
-//	password: …           # the page asks for it
+//	password: …           # the pages ask for it
 //	servers:
 //	  my-server: <token>  # a server and the token it reports with
 //	alerts:               # optional: the watcher's own destinations
@@ -38,7 +39,7 @@ type Config struct {
 	Alerts   []alert.Destination `yaml:"alerts"`
 }
 
-// minPassword is the shortest password the page takes.
+// minPassword is the shortest password the pages take.
 const minPassword = 16
 
 // serverName is what a server may be called: a name or user@host.
@@ -73,7 +74,7 @@ func LoadConfig(path string) (Config, error) {
 // check says what is missing or wrong in a config.
 func (c Config) check() error {
 	if len(c.Password) < minPassword {
-		return fmt.Errorf("the password needs at least %d characters, the page asks for it", minPassword)
+		return fmt.Errorf("the password needs at least %d characters, the pages ask for it", minPassword)
 	}
 	for _, d := range c.Alerts {
 		if err := alert.Check(d); err != nil {

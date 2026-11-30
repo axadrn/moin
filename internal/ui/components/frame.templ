@@ -3,7 +3,7 @@ package components
 import (
 	"strconv"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
+	"github.com/axadrn/moin/internal/build"
 )
 
 // AppFootProps is an AppFoot: its quiet links.
@@ -34,7 +34,7 @@ type AuthProps struct {
 templ Auth(p AuthProps) {
 	<div class="moin-auth">
 		<header class="moin-page moin-row">
-			<a href="/" class="moin-row" aria-label={ brand.Name + " home" }>
+			<a href="/" class="moin-row" aria-label={ build.Name + " home" }>
 				@Wordmark(WordmarkProps{Mark: true})
 			</a>
 		</header>

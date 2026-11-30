@@ -1,4 +1,6 @@
-package components
+package marketing
+
+import "github.com/axadrn/moin/internal/ui/components"
 
 // The parts of a brand page: a drawing on its ground, a color, and a line
 // of type.
@@ -32,14 +34,14 @@ templ Ground(p GroundProps) {
 		<figcaption class="moin-ground-foot">
 			<span class="moin-row" data-gap="2">
 				if p.Verdict != "" {
-					@Mark(MarkProps{Kind: p.Verdict})
+					@components.Mark(components.MarkProps{Kind: p.Verdict})
 				}
 				<span>{ p.Caption }</span>
 			</span>
 			if len(p.Files) > 0 {
 				<span class="moin-row" data-gap="2">
 					for _, file := range p.Files {
-						@Button(ButtonProps{Href: file.Href, Attrs: templ.Attributes{"download": file.Name, "aria-label": "Download " + file.Name}}) {
+						@components.Button(components.ButtonProps{Href: file.Href, Attrs: templ.Attributes{"download": file.Name, "aria-label": "Download " + file.Name}}) {
 							{ file.Label }
 						}
 					}
@@ -49,8 +51,8 @@ templ Ground(p GroundProps) {
 	</figure>
 }
 
-// SwatchProps is a Swatch: its name, the token in site.css without the
-// dashes, and its value in the light and in the dark theme.
+// SwatchProps is a Swatch: its name, the token in components.css without
+// the dashes, and its value in the light and in the dark theme.
 type SwatchProps struct {
 	Name  string
 	Token string

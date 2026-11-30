@@ -39,7 +39,7 @@ Whatever the daemons report. Nothing to set up.
 - an app you stopped with `moin stop`: grey, not a problem
 - the knocks of the day: connection attempts the firewall dropped
 
-It has one small page that shows it all: what is fine, what needs you, the outages. Nothing on it changes a server.
+It has a few small pages that show it all: what is fine, what needs you, the outages. The same pages as moin cloud. Nothing on them changes a server.
 
 ## Alerts
 
@@ -299,11 +299,13 @@ Each server reports with its own token. A report with a token the watcher does n
 
 One exception, for moin cloud: after a copy, the daemon asks each watcher whether it takes the copy. Your own watcher answers `404`, so nothing happens. moin cloud, for a paying workspace, answers with one address to upload that copy to. The daemon uses it only over https, only to a public address, for one PUT, and follows no redirect. [moin cloud](/docs/cloud#a-copy-your-server-cant-delete)
 
-## The page
+## The pages
 
 Open the watcher's URL in a browser. It asks for a password: any user name, and `password:` from its config.
 
-It shows what needs you first, then each server with its apps, their domains as seen from outside, and their databases. It loads itself again every minute.
+The pages are the same as in moin cloud. The overview shows what needs you first, then each server, the alerts and the backups. A server's page shows its apps, their domains as seen from outside, its databases and its knocks. Alerts shows every outage and restore check.
+
+The pages load themselves again every minute. They run no script and load nothing from elsewhere.
 
 What needs you: a silent server, what a server sees wrong itself, an app that stopped, a domain that is down, a backup that fails. An app you stopped with `moin stop` is grey, not red, and its domains are not visited. `moin start` or a deploy brings it back.
 

@@ -1,6 +1,10 @@
-package components
+package marketing
 
-import "strconv"
+import (
+	"strconv"
+
+	"github.com/axadrn/moin/internal/ui/components"
+)
 
 // CompareCell is one answer: a Mark kind ("yes", "no", or "" for none) and
 // a short note that goes under it.
@@ -83,11 +87,11 @@ templ Compare(p CompareProps) {
 					<div class="moin-compare-cell">
 						if col.Cells[i].Href != "" && col.Cells[i].Text == "" {
 							<a href={ templ.SafeURL(col.Cells[i].Href) } title={ col.Cells[i].Title } rel="noopener">
-								@Mark(MarkProps{Kind: col.Cells[i].Mark})
+								@components.Mark(components.MarkProps{Kind: col.Cells[i].Mark})
 							</a>
 						} else {
 							<span title={ col.Cells[i].Title }>
-								@Mark(MarkProps{Kind: col.Cells[i].Mark})
+								@components.Mark(components.MarkProps{Kind: col.Cells[i].Mark})
 							</span>
 						}
 						<span class="moin-compare-text">
@@ -106,7 +110,7 @@ templ Compare(p CompareProps) {
 				if compareFoot(p) {
 					<div class="moin-compare-foot">
 						if col.ActionHref != "" {
-							@Button(compareButton(col)) {
+							@components.Button(compareButton(col)) {
 								{ col.ActionText }
 							}
 						}
@@ -120,10 +124,10 @@ templ Compare(p CompareProps) {
 	</div>
 }
 
-func compareButton(col CompareColumn) ButtonProps {
-	p := ButtonProps{Href: col.ActionHref}
+func compareButton(col CompareColumn) components.ButtonProps {
+	p := components.ButtonProps{Href: col.ActionHref}
 	if col.Featured {
-		p.Kind = Primary
+		p.Kind = components.Primary
 	}
 	return p
 }

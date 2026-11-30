@@ -12,12 +12,14 @@ source of truth.
 
 - Native, idiomatic, very simple Go. Standard library first.
 - Every page is a full page load. htmx only answers the search palette.
-- No foreign UI library, not even for icons. The look is
-  `assets/css/site.css` and `internal/ui/components`; icons are SVG files in
-  `assets/icons`, drawn on one 24 grid with `currentColor`. Brand marks keep
-  their official shapes.
+- No foreign UI library, not even for icons. The look is the components
+  in `internal/ui/components` at the root of the repo, with their
+  `css/components.css`, fonts and icons, which `moin watcher run` serves
+  too, and `assets/css/site.css` for the site's own parts. Icons are SVG
+  files in `internal/ui/components/icons`, drawn on one 24 grid with
+  `currentColor`. Brand marks keep their official shapes.
 - Never edit generated `*_templ.go` files. Edit `.templ` files; `task dev`
-  regenerates them, or `go tool templ generate`.
+  regenerates them, or `go tool templ generate` at the root of the repo.
 - Keep secrets out of templates. Request context holds only
   `config.RenderConfig`, the public values templates need.
 - moin cloud never reaches a server. It receives reports and copies, and
@@ -57,12 +59,16 @@ source of truth.
 - `internal/middleware`: what runs around every request.
 - `internal/catalog`: reads the apps of `catalog/` at the root of the repo.
 - `internal/compare`: the comparisons with other tools.
-- `internal/ui`: `components/` (the parts every page is built from),
-  `layouts/` (what surrounds every page) and `pages/` (one file per page).
+- `internal/ui`: `layouts/` (what surrounds every page), `pages/` (one
+  file per page) and `marketing/` (the parts only the site's own pages
+  use: compare, features, the receipt, the brand specimens). The parts
+  every page is built from are `internal/ui/components` at the root, the
+  pages of a watcher `internal/watcher`, shared with `moin watcher run`.
 - `content/`: the texts, built into the binary, read from disk in
   development.
-- `assets/`: styles, scripts, fonts, icons and images, served at
-  `/assets/`.
+- `assets/`: the site's own styles, scripts and images, served at
+  `/assets/`. The components' look is served at
+  `/assets/<version>/components/`.
 - `deploy/`: the files of the site's server: the compose files,
   `litestream.yml`, `.env.example`, `update.sh`, moin.run's own script,
   and `restore-check.sh` with its systemd timer, the daily check of the

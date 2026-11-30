@@ -30,7 +30,6 @@ jobs:
           cache-dependency-path: go.sum
 
       - name: Generate templ files
-        working-directory: cloud
         run: go tool templ generate
 
       - name: Check module declarations

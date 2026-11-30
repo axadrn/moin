@@ -3,8 +3,9 @@ package pages
 import (
 	"github.com/axadrn/moin/cloud/internal/brand"
 	"github.com/axadrn/moin/cloud/internal/compare"
-	"github.com/axadrn/moin/cloud/internal/ui/components"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
+	"github.com/axadrn/moin/cloud/internal/ui/marketing"
+	"github.com/axadrn/moin/internal/ui/components"
 )
 
 // CompareIndex is /compare: every tool, one under another, each a way to
@@ -45,7 +46,7 @@ templ Compare(competitor compare.Competitor) {
 		<main class="moin-page">
 			<section class="moin-band">
 				@components.BandHead(components.BandHeadProps{Page: true, Title: brand.Name + " or " + competitor.Name + "?", Line: competitor.Lead})
-				@components.Compare(compareTable(competitor))
+				@marketing.Compare(compareTable(competitor))
 				<p class="moin-small moin-muted moin-center">{ compareSources(competitor) }</p>
 				@components.More(components.MoreProps{Href: "/compare", Text: "All comparisons"})
 			</section>
