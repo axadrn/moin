@@ -314,7 +314,9 @@ ssh second 'cat > /etc/systemd/system/moin-watcher.service && systemctl daemon-r
 ExecStart=/usr/local/bin/moin watcher run --listen 127.0.0.1:8080
 Restart=always
 EOF
-eventually 120 "moin watcher run answers over HTTPS" "password" get "$watcher_url/"
+eventually 120 "moin watcher run answers over HTTPS with its sign-in page" "password" get -L "$watcher_url/"
+expect "the watcher signs in with its password" "" get -o /dev/null -c "$work/watcher.cookies" -d "password=$watcher_password" "$watcher_url/login"
+grep -q moin-watcher "$work/watcher.cookies" || fail "the watcher sets its cookie on sign-in"
 line=$(ssh second moin watcher token prod --url "$watcher_url" | grep 'watcher connect prod')
 token=${line##* }
 [ -n "$token" ] || fail "moin watcher token prod prints the connect line" "$line"
@@ -324,7 +326,7 @@ expect "moin watcher connect prod" "prod reports to $watcher_url" moin watcher c
 expect "moin servers shows the watcher" "${watcher_url#https://}" moin servers
 expect "moin watcher lists the watcher prod reports to" "${watcher_url#https://}" moin watcher
 expect "moin watcher --json lists it" "$watcher_url" moin watcher --json
-eventually 150 "a report arrived: the page shows prod and $shop" "$shop" get -u "e2e:$watcher_password" "$watcher_url/"
+eventually 150 "a report arrived: the page shows prod and $shop" "$shop" get -b "$work/watcher.cookies" "$watcher_url/"
 ssh second 'truncate -s 0 /root/hooks.log'
 ssh prod systemctl stop moin-daemon
 pass "prod's daemon stopped"
