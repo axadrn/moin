@@ -123,7 +123,7 @@ func CloudCopies(p CloudCopiesProps) templ.Component {
 					}
 					return nil
 				})
-				templ_7745c5c3_Err = components.Notice(components.NoticeProps{State: components.StateFailed, Title: "No new copies", Lines: []string{"Your " + p.Cloud.Plan.Note + ". The copies here stay until they expire."}}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var4), templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = components.Notice(components.NoticeProps{State: components.StateFailed, Title: "No new copies", Lines: []components.NoticeLine{{Text: "Your " + p.Cloud.Plan.Note + ". The copies here stay until they expire."}}}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var4), templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

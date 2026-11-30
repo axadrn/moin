@@ -32,7 +32,7 @@ templ CloudCopies(p CloudCopiesProps) {
 		@components.Header(components.HeaderProps{Title: "Copies"})
 		<p class="moin-text moin-muted">Copies your servers can add but never delete, encrypted on the server. Each stays { strconv.Itoa(int(p.Keep.Hours() / 24)) } days.</p>
 		if !p.Cloud.Plan.AlertsOn {
-			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: "No new copies", Lines: []string{"Your " + p.Cloud.Plan.Note + ". The copies here stay until they expire."}}) {
+			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: "No new copies", Lines: []components.NoticeLine{{Text: "Your " + p.Cloud.Plan.Note + ". The copies here stay until they expire."}}}) {
 				@components.Button(components.ButtonProps{Kind: components.Primary, Href: "/cloud/plan"}) {
 					Turn copies on
 				}

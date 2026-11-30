@@ -42,7 +42,7 @@ templ CloudOverview(p CloudOverviewProps) {
 // turn them on.
 templ alertsOff(plan Plan) {
 	if !plan.AlertsOn {
-		@components.Notice(components.NoticeProps{State: components.StateFailed, Title: "Alerts are off", Lines: []string{"Your " + plan.Note + ". Servers still report, nobody gets a mail."}}) {
+		@components.Notice(components.NoticeProps{State: components.StateFailed, Title: "Alerts are off", Lines: []components.NoticeLine{{Text: "Your " + plan.Note + ". Servers still report, nobody gets a mail."}}}) {
 			@components.Button(components.ButtonProps{Kind: components.Primary, Href: "/cloud/plan"}) {
 				Turn alerts on
 			}

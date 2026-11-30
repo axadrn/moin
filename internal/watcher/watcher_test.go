@@ -223,9 +223,10 @@ func TestPages(t *testing.T) {
 	}
 	css := components.AssetURL("/assets/components/css/components.css")
 	pages := map[string][]string{
-		"/":             {"prod", "shop", "v3", "web-1 has not reported yet", "watcher connect web-1", "has no copy yet", `href="/servers/prod"`, "0 of 1 backups fine", "1 of 1 domains up", "No domains", "1 needs you", css},
-		"/servers/prod": {"prod", "shop.example.com", "main (sqlite)", "has no copy yet", `href="/"`},
-		"/alerts":       {"Restore checks", `href="/"`},
+		"/":              {"prod", "shop", "v3", "prod: 1 thing needs you", "web-1: 1 thing needs you", `href="/servers/prod"`, `href="/servers/web-1"`, "0 of 1 backups fine", "1 of 1 domains up", "No domains", "1 needs you", css},
+		"/servers/prod":  {"prod", "shop.example.com", "main (sqlite)", "No copy of main in shop yet.", "moin bucket set prod", `href="/"`},
+		"/servers/web-1": {"No report yet.", "watcher connect web-1"},
+		"/alerts":        {"Restore checks", `href="/"`},
 	}
 	for path, wants := range pages {
 		for _, password := range []string{"", "wrong"} {
@@ -605,15 +606,15 @@ func TestServerProblemsAndStopped(t *testing.T) {
 		t.Fatal(err)
 	}
 	view := w.View()
-	if strings.Join(view.NeedsYou, " | ") != "prod: the disk is 93% full." {
+	if strings.Join(view.NeedsYou, " | ") != "prod: The disk is 93% full." {
 		t.Errorf("needs you = %q", view.NeedsYou)
 	}
 	server := view.Servers[0]
-	if server.OK || server.Problem != "" {
+	if server.OK || server.Problem != nil {
 		t.Errorf("server = %+v", server)
 	}
 	stopped := server.Apps[1]
-	if !stopped.Stopped || !stopped.OK || stopped.Problem != "" || stopped.State != "v2 stopped on purpose" {
+	if !stopped.Stopped || !stopped.OK || stopped.Problem != nil || stopped.State != "v2 stopped on purpose" {
 		t.Errorf("stopped app = %+v", stopped)
 	}
 	if _, visited := w.state.Domains["blog.example.com"]; visited {
@@ -626,13 +627,37 @@ func TestServerProblemsAndStopped(t *testing.T) {
 	if err := w.Receive("prod", r); err != nil {
 		t.Fatal(err)
 	}
-	if view := w.View(); strings.Join(view.NeedsYou, " | ") != "prod: your backup key is not confirmed. On your laptop: moin bucket confirm prod | blog on prod crashed." || !view.Servers[0].Apps[0].OK || view.Servers[0].OK {
+	if view := w.View(); strings.Join(view.NeedsYou, " | ") != "prod: Your backup key is not confirmed. On your laptop: moin bucket confirm prod | prod: blog crashed." || !view.Servers[0].Apps[0].OK || view.Servers[0].OK {
 		t.Errorf("needs you = %q, ok = %v", view.NeedsYou, view.Servers[0].OK)
 	}
 	w.state.Servers["prod"].Silent = true
 	w.state.Servers["prod"].Report.Problems = []string{"the disk is 93% full"}
 	if view := w.View(); len(view.Servers[0].Problems) != 0 {
 		t.Errorf("a silent server's problems = %q", view.Servers[0].Problems)
+	}
+}
+
+// What a daemon says is wrong gets one shape: what, in a sentence with
+// an upper-case letter unless it starts with an app, and the rest. The
+// server's name in front goes. A database called like its app is named
+// once.
+func TestNeedShape(t *testing.T) {
+	apps := []string{"shop"}
+	for text, want := range map[string][2]string{
+		"the disk is 93% full": {"The disk is 93% full.", ""},
+		"prod: your backup key is not confirmed. Without it nobody can read the copies.": {"Your backup key is not confirmed.", "Without it nobody can read the copies."},
+		"shop: no backup yet.": {"shop: no backup yet.", ""},
+		"shop keeps crashing":  {"shop keeps crashing.", ""},
+	} {
+		if what, detail := sentences("prod", apps, text); what != want[0] || detail != want[1] {
+			t.Errorf("%q = %q, %q; want %q, %q", text, what, detail, want[0], want[1])
+		}
+	}
+	if got := databaseName("api", "api"); got != "api" {
+		t.Errorf("api of api = %q", got)
+	}
+	if got := databaseName("main", "shop"); got != "main in shop" {
+		t.Errorf("main of shop = %q", got)
 	}
 }
 
@@ -650,7 +675,7 @@ func TestSetServers(t *testing.T) {
 		t.Errorf("prod is still known: %+v", w.state)
 	}
 	view := w.View()
-	if len(view.NeedsYou) != 1 || !strings.Contains(view.NeedsYou[0], "moin watcher connect web-1") {
+	if len(view.NeedsYou) != 1 || view.NeedsYou[0] != "web-1: No report yet. On your laptop: moin watcher connect web-1" {
 		t.Errorf("needs you = %v", view.NeedsYou)
 	}
 	if err := w.Receive("prod", testReport(shop)); err == nil {

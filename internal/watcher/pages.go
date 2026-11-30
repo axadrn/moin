@@ -31,7 +31,7 @@ func summarize(servers []ServerView) summary {
 	for _, server := range servers {
 		c := serverCount(server)
 		s.Servers++
-		if server.Problem != "" {
+		if server.Problem != nil {
 			s.Silent++
 		}
 		s.Apps += c.Apps
@@ -58,7 +58,7 @@ func serverCount(server ServerView) summary {
 	}
 	for _, app := range server.Apps {
 		s.Apps++
-		if app.Problem != "" {
+		if app.Problem != nil {
 			s.Stopped++
 		}
 		if app.Stopped {
@@ -66,13 +66,13 @@ func serverCount(server ServerView) summary {
 		}
 		for _, d := range app.Domains {
 			s.Domains++
-			if d.Problem == "" {
+			if d.Problem == nil {
 				s.Up++
 			}
 		}
 		for _, db := range app.Databases {
 			s.Databases++
-			if db.Problem == "" {
+			if db.Problem == nil {
 				s.Fine++
 			} else if s.FirstRed == "" {
 				s.FirstRed = db.Name
@@ -86,7 +86,7 @@ func serverCount(server ServerView) summary {
 // its first report, green while it reports.
 func serverState(server ServerView) components.State {
 	switch {
-	case server.Problem != "":
+	case server.Problem != nil:
 		return components.StateFailed
 	case server.Version == "":
 		return components.StateIdle
@@ -97,7 +97,7 @@ func serverState(server ServerView) components.State {
 // serverWord is the word next to a server's dot.
 func serverWord(server ServerView) string {
 	switch {
-	case server.Problem != "":
+	case server.Problem != nil:
 		return "silent"
 	case server.Version == "":
 		return "no report yet"
@@ -105,15 +105,20 @@ func serverWord(server ServerView) string {
 	return "online"
 }
 
-// firstRed is the first server that is not fine, the one the overview's
-// notice opens.
-func firstRed(servers []ServerView) string {
+// needsYou is one line for each server that needs you, a link to its
+// page: "staging: 4 things need you".
+func needsYou(base string, servers []ServerView) []components.NoticeLine {
+	var lines []components.NoticeLine
 	for _, server := range servers {
-		if !server.OK {
-			return server.Name
+		switch n := len(server.NeedsYou()); n {
+		case 0:
+		case 1:
+			lines = append(lines, components.NoticeLine{Text: server.Name + ": 1 thing needs you", Href: serverHref(base, server.Name)})
+		default:
+			lines = append(lines, components.NoticeLine{Text: server.Name + ": " + strconv.Itoa(n) + " things need you", Href: serverHref(base, server.Name)})
 		}
 	}
-	return ""
+	return lines
 }
 
 // serverHref is the page of a server, under base.
@@ -137,7 +142,7 @@ func appState(app AppView) components.State {
 // open while a domain was not visited yet, green otherwise.
 func lineState(line LineView) components.State {
 	switch {
-	case line.Problem != "":
+	case line.Problem != nil:
 		return components.StateFailed
 	case strings.HasPrefix(line.State, "not visited"):
 		return components.StateIdle

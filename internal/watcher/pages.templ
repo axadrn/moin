@@ -25,14 +25,8 @@ type OverviewProps struct {
 // restores, for a watcher with servers.
 templ Overview(p OverviewProps) {
 	<p class="moin-text moin-muted">{ reportHere(len(p.View.Servers)) }</p>
-	if len(p.View.NeedsYou) > 0 {
-		@components.Notice(components.NoticeProps{State: components.StateFailed, Title: "Needs you", Lines: p.View.NeedsYou}) {
-			if red := firstRed(p.View.Servers); red != "" {
-				@components.Button(components.ButtonProps{Href: serverHref(p.Base, red)}) {
-					Open { red }
-				}
-			}
-		}
+	if lines := needsYou(p.Base, p.View.Servers); len(lines) > 0 {
+		@components.Notice(components.NoticeProps{State: components.StateFailed, Title: "Needs you", Lines: lines})
 	}
 	@overviewStats(summarize(p.View.Servers))
 	@components.Card(components.CardProps{Title: "Servers"}) {
@@ -67,8 +61,26 @@ templ Server(p ServerProps) {
 			{ p.Server.State }
 		</span>
 	</div>
-	if problems := p.Server.NeedsYou(); len(problems) > 0 {
-		@components.Notice(components.NoticeProps{State: components.StateFailed, Title: "Needs you", Lines: problems})
+	if needs := p.Server.NeedsYou(); len(needs) > 0 {
+		@components.Card(components.CardProps{Title: "Needs you"}) {
+			@components.Rows(components.RowsProps{Head: []string{"What", "Detail"}}) {
+				for _, need := range needs {
+					@components.Row(components.RowProps{}) {
+						@components.Cell() {
+							@components.Status(components.StatusProps{State: components.StateFailed, Text: need.What})
+						}
+						@components.Cell() {
+							if need.Detail != "" {
+								<span>{ need.Detail }</span>
+							}
+							if need.Command != "" {
+								<code class="moin-mono moin-foreground">{ need.Command }</code>
+							}
+						}
+					}
+				}
+			}
+		}
 	}
 	@components.Card(components.CardProps{Title: "Apps"}) {
 		if len(p.Server.Apps) == 0 {

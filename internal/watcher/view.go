@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/report"
@@ -12,7 +14,8 @@ import (
 
 // View is everything the pages of a watcher show, ready to print: what
 // needs you, every server and its apps, recent outages, the last proven
-// restores. moin cloud shows the same pages.
+// restores. moin cloud shows the same pages. NeedsYou is every Need of
+// every server as one line, the server's name first.
 type View struct {
 	Name     string
 	NeedsYou []string
@@ -22,14 +25,15 @@ type View struct {
 }
 
 // ServerView is one server with its apps. ServerView, AppView and
-// LineView each have a Problem: one sentence for "Needs you" when it is
-// red, empty when it is fine. A server's Problem is that it is silent;
-// Problems are what it says is wrong itself.
+// LineView each have a Problem when they are red, nil when they are fine.
+// A server's Problem is that it is silent or never reported; Problems are
+// what it says is wrong itself.
 type ServerView struct {
-	Name, Version, State, Problem string
-	Problems                      []string
-	OK                            bool
-	Apps                          []AppView
+	Name, Version, State string
+	Problem              *Need
+	Problems             []Need
+	OK                   bool
+	Apps                 []AppView
 	// Knocks are what the server's firewall dropped, as its last report
 	// said; nil while it counted none.
 	Knocks *report.Knocks
@@ -38,14 +42,36 @@ type ServerView struct {
 // AppView is one app of a server. Stopped is true while it is stopped
 // on purpose: grey, not red.
 type AppView struct {
-	Name, State, Problem string
-	OK, Stopped          bool
-	Domains, Databases   []LineView
+	Name, State        string
+	Problem            *Need
+	OK, Stopped        bool
+	Domains, Databases []LineView
 }
 
 // LineView is one domain or one database of an app.
 type LineView struct {
-	Name, State, Problem string
+	Name, State string
+	Problem     *Need
+}
+
+// Need is one thing on a server that needs you, in one shape for every
+// kind: what is wrong as a short sentence, the detail of it, and the
+// command on your laptop that settles it. Detail and Command may be empty.
+type Need struct {
+	What, Detail, Command string
+}
+
+// String is the need as one line: "The disk is 93% full." or "SSH is
+// open. On your laptop: moin secure prod".
+func (n Need) String() string {
+	line := n.What
+	if n.Detail != "" {
+		line += " " + n.Detail
+	}
+	if n.Command != "" {
+		line += " On your laptop: " + n.Command
+	}
+	return line
 }
 
 // OutageView is one outage: a silent server or a domain that was down.
@@ -74,7 +100,9 @@ func (w *Watcher) view(now time.Time) View {
 	for _, name := range w.servers {
 		server := w.serverView(name, now)
 		v.Servers = append(v.Servers, server)
-		v.NeedsYou = append(v.NeedsYou, server.NeedsYou()...)
+		for _, need := range server.NeedsYou() {
+			v.NeedsYou = append(v.NeedsYou, name+": "+need.String())
+		}
 	}
 	for _, o := range slices.Backward(w.state.Outages) {
 		v.Outages = append(v.Outages, outageLine(o, now))
@@ -89,35 +117,75 @@ func (w *Watcher) view(now time.Time) View {
 func (w *Watcher) serverView(name string, now time.Time) ServerView {
 	srv := w.state.Servers[name]
 	if srv == nil {
-		return ServerView{Name: name, State: "no report yet",
-			Problem: name + " has not reported yet. On your laptop: " + w.Connect(name)}
+		return ServerView{Name: name, State: "no report yet", Problem: &Need{What: "No report yet.", Command: w.Connect(name)}}
 	}
 	server := ServerView{Name: name, Version: srv.Report.Version, State: "last report " + ago(now, srv.Received), Knocks: srv.Report.Knocks}
 	// What a silent server said last is old: the silence says more.
 	if srv.Silent {
-		server.Problem = name + " stopped reporting " + ago(now, srv.Received) + ". Look: ssh " + name
+		server.Problem = &Need{What: "Stopped reporting " + ago(now, srv.Received) + ".", Command: "ssh " + name}
 	} else {
+		var apps []string
+		for _, app := range srv.Report.Apps {
+			apps = append(apps, app.Name)
+		}
 		for _, problem := range srv.Report.Problems {
-			server.Problems = append(server.Problems, name+": "+problem+".")
+			what, detail := sentences(name, apps, problem)
+			server.Problems = append(server.Problems, Need{What: what, Detail: detail})
 		}
 		for _, need := range srv.Report.Needs {
-			line := need.Text
-			if need.Command != "" {
-				if !strings.HasSuffix(line, ".") {
-					line += "."
-				}
-				line += " On your laptop: " + need.Command
-			}
-			server.Problems = append(server.Problems, line)
+			what, detail := sentences(name, apps, need.Text)
+			server.Problems = append(server.Problems, Need{What: what, Detail: detail, Command: need.Command})
 		}
 	}
-	server.OK = server.Problem == "" && len(server.Problems) == 0
+	server.OK = server.Problem == nil && len(server.Problems) == 0
 	for _, app := range srv.Report.Apps {
 		a := w.appView(name, app, now)
 		server.OK = server.OK && a.OK
 		server.Apps = append(server.Apps, a)
 	}
 	return server
+}
+
+// sentences makes what a daemon says is wrong into the shape of a Need:
+// its first sentence, and the rest. The name of the server in front goes,
+// the page says it already. The first letter is upper case, unless the
+// sentence starts with the name of an app.
+func sentences(server string, apps []string, text string) (what, detail string) {
+	text = strings.TrimPrefix(strings.TrimSpace(text), server+": ")
+	what, detail, _ = strings.Cut(text, ". ")
+	if first, _, _ := strings.Cut(what, " "); slices.Contains(apps, strings.TrimSuffix(first, ":")) {
+		return period(what), period(detail)
+	}
+	return sentence(what), period(detail)
+}
+
+// sentence starts text with an upper-case letter and ends it with a full
+// stop.
+func sentence(text string) string {
+	r, size := utf8.DecodeRuneInString(text)
+	if size == 0 {
+		return text
+	}
+	return period(string(unicode.ToUpper(r)) + text[size:])
+}
+
+// period ends a sentence with a full stop, unless it is empty or ends
+// already.
+func period(text string) string {
+	text = strings.TrimSpace(text)
+	if text == "" || strings.HasSuffix(text, ".") || strings.HasSuffix(text, "?") || strings.HasSuffix(text, "!") {
+		return text
+	}
+	return text + "."
+}
+
+// databaseName names a database of an app once when it is called like the
+// app, and as "main in shop" when not.
+func databaseName(name, app string) string {
+	if name == app {
+		return name
+	}
+	return name + " in " + app
 }
 
 // AppView is one app: running or not, its domains as seen from outside,
@@ -130,17 +198,17 @@ func (w *Watcher) appView(server string, app report.App, now time.Time) AppView 
 		a.State, a.Stopped = "v"+strconv.Itoa(app.Release)+" stopped on purpose", true
 	default:
 		a.State = "v" + strconv.Itoa(app.Release) + " crashed"
-		a.Problem = app.Name + " on " + server + " crashed."
+		a.Problem = &Need{What: app.Name + " crashed."}
 	}
-	a.OK = a.Problem == ""
+	a.OK = a.Problem == nil
 	for _, name := range app.Domains {
 		line := w.domainLine(name, app.Running)
-		a.OK = a.OK && line.Problem == ""
+		a.OK = a.OK && line.Problem == nil
 		a.Domains = append(a.Domains, line)
 	}
 	for _, db := range app.Databases {
 		line := databaseLine(server, app.Name, db, now)
-		a.OK = a.OK && line.Problem == ""
+		a.OK = a.OK && line.Problem == nil
 		a.Databases = append(a.Databases, line)
 	}
 	return a
@@ -155,7 +223,7 @@ func (w *Watcher) domainLine(name string, running bool) LineView {
 	case d.Visited.IsZero():
 		return LineView{Name: name, State: "not visited yet"}
 	case d.Down:
-		return LineView{Name: name, State: "down: " + d.Reason, Problem: name + " is down: " + d.Reason + "."}
+		return LineView{Name: name, State: "down: " + d.Reason, Problem: &Need{What: name + " is down.", Detail: sentence(d.Reason)}}
 	}
 	return LineView{Name: name, State: "up"}
 }
@@ -164,35 +232,35 @@ func (w *Watcher) domainLine(name string, running bool) LineView {
 // last proved. A failed check or a backup error makes it red.
 func databaseLine(server, app string, db report.Database, now time.Time) LineView {
 	line := LineView{Name: db.Name + " (" + db.Kind + ")", State: "copy " + ago(now, db.LastCopy) + ", restore proven " + ago(now, db.CheckedCopy)}
-	where := db.Name + " of " + app + " on " + server
+	what := databaseName(db.Name, app)
 	if db.LastCopy.IsZero() {
-		line.Problem = where + " has no copy yet. Set up backups: " + build.Name + " bucket set " + server
+		line.Problem = &Need{What: "No copy of " + what + " yet.", Command: build.Name + " bucket set " + server}
 	}
 	if !db.LastCheck.IsZero() && !db.CheckOK {
 		line.State = "restore check failed " + ago(now, db.LastCheck) + ", " + line.State
-		line.Problem = "The restore check of " + where + " failed " + ago(now, db.LastCheck) + "."
+		line.Problem = &Need{What: "The restore check of " + what + " failed " + ago(now, db.LastCheck) + "."}
 	}
 	if db.Error != "" {
 		line.State += ". " + db.Error
-		line.Problem = where + ": " + db.Error
+		line.Problem = &Need{What: "The backup of " + what + " failed.", Detail: period(db.Error)}
 	}
 	return line
 }
 
-// NeedsYou lists what is red on a server, one sentence each.
-func (server ServerView) NeedsYou() []string {
-	var out []string
-	if server.Problem != "" {
-		out = append(out, server.Problem)
+// NeedsYou lists what is red on a server, one Need each.
+func (server ServerView) NeedsYou() []Need {
+	var out []Need
+	if server.Problem != nil {
+		out = append(out, *server.Problem)
 	}
 	out = append(out, server.Problems...)
 	for _, app := range server.Apps {
-		if app.Problem != "" {
-			out = append(out, app.Problem)
+		if app.Problem != nil {
+			out = append(out, *app.Problem)
 		}
 		for _, line := range slices.Concat(app.Domains, app.Databases) {
-			if line.Problem != "" {
-				out = append(out, line.Problem)
+			if line.Problem != nil {
+				out = append(out, *line.Problem)
 			}
 		}
 	}
@@ -216,7 +284,7 @@ func outageLine(o outage, now time.Time) OutageView {
 
 // checkLine is one restore check, newest first on the page.
 func checkLine(c check) CheckView {
-	line := CheckView{Server: c.Server, What: c.Database + " of " + c.App + " on " + c.Server, At: clock(c.At), OK: c.OK}
+	line := CheckView{Server: c.Server, What: databaseName(c.Database, c.App) + " on " + c.Server, At: clock(c.At), OK: c.OK}
 	if c.OK {
 		line.Result = "restored the copy of " + clock(c.Copy)
 	} else {

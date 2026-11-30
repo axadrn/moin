@@ -303,7 +303,7 @@ One exception, for moin cloud: after a copy, the daemon asks each watcher whethe
 
 Open the watcher's URL in a browser. It asks for a password: any user name, and `password:` from its config.
 
-The pages are the same as in moin cloud. The overview shows what needs you first, then each server, the alerts and the backups. A server's page shows its apps, their domains as seen from outside, its databases and its knocks. Alerts shows every outage and restore check.
+The pages are the same as in moin cloud. The overview shows what needs you first, one line per server, then each server, the alerts and the backups. A server's page shows what needs you there, each thing with its detail or the command that settles it, then its apps, their domains as seen from outside, its databases and its knocks. Alerts shows every outage and restore check.
 
 The pages load themselves again every minute. They run no script and load nothing from elsewhere.
 

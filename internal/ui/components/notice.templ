@@ -5,7 +5,14 @@ package components
 type NoticeProps struct {
 	State State
 	Title string
-	Lines []string
+	Lines []NoticeLine
+}
+
+// NoticeLine is one sentence of a Notice. Href makes it a link to where
+// it is settled.
+type NoticeLine struct {
+	Text string
+	Href string
 }
 
 // Notice is the one strip at the top of a page that says what needs you.
@@ -16,7 +23,11 @@ templ Notice(p NoticeProps) {
 		<div class="moin-notice-text">
 			<strong>{ p.Title }</strong>
 			for _, line := range p.Lines {
-				<span>{ line }</span>
+				if line.Href != "" {
+					<a href={ templ.SafeURL(line.Href) } class="moin-link" data-quiet>{ line.Text }</a>
+				} else {
+					<span>{ line.Text }</span>
+				}
 			}
 		</div>
 		if templ.GetChildren(ctx) != nil {
