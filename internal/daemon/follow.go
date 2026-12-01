@@ -350,7 +350,7 @@ func whyFailed(app string, result Result, err error) error {
 	if err == nil || result.Release == 0 {
 		return err
 	}
-	return fmt.Errorf("%w. Why: `%s deploys %s v%d`", err, build.Name, app, result.Release)
+	return fmt.Errorf("%w. Why: `%s`", err, appCommand(app, "deploys", fmt.Sprintf("v%d", result.Release)))
 }
 
 // git runs git with the app's deploy key and nothing to ask, and returns

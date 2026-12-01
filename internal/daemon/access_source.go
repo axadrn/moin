@@ -9,8 +9,6 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
-
-	"github.com/axadrn/moin/internal/build"
 )
 
 // checkSourceFiles refuses a compose file that would read files of the
@@ -45,7 +43,7 @@ func checkSourceFiles(app, src string, config map[string]any) error {
 		}
 		if missing := missingEnvFile(service); missing != "" {
 			relative, _ := filepath.Rel(resolved(src), resolved(missing))
-			return fmt.Errorf("service %s reads %s, which is not in your commit. Send its values with `%s env push %s %s`, then make it optional in compose.yml: `env_file: [{path: %s, required: false}]`", name, relative, build.Name, app, relative, relative)
+			return fmt.Errorf("service %s reads %s, which is not in your commit. Send its values with `%s`, then make it optional in compose.yml: `env_file: [{path: %s, required: false}]`", name, relative, appCommand(app, "env", "push", relative), relative)
 		}
 	}
 	return nil

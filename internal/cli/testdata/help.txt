@@ -23,7 +23,8 @@ Apps
   domains                      The domains of the apps
   domains add <domain>         Add one. The certificate follows by itself. --service api for another service
   domains rm <domain>          Remove one
-  password                     Ask every visitor for a password. off ends it
+  password                     Ask every visitor for a password
+  password off                 Let everyone in again
   sql "<query>"                Ask its database. --tables lists its tables
   follow                       Deploy each new commit of a branch or image of a tag
   compose                      The compose file moin runs, to run it elsewhere

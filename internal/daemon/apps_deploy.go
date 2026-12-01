@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/axadrn/moin/catalog"
-	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -440,7 +439,7 @@ func (a *apps) copyDataBefore(ctx context.Context, release *release) error {
 	case err != nil && start.FromNumber > 0:
 		release.logf("the copy before this rollback failed: %s. It goes on without it", err)
 	case err != nil:
-		return fmt.Errorf("the copy before this deploy failed: %w. Deploy anyway: %s deploy … --no-copy", err, build.Name)
+		return fmt.Errorf("the copy before this deploy failed: %w. Deploy anyway: %s --no-copy", err, appCommand(start.App, "deploy"))
 	case len(copies) > 0:
 		release.record.Copies = copies
 		release.logf("copied the data before v%d: %s", start.Number, strings.Join(copies, ", "))
@@ -626,7 +625,7 @@ func (a *apps) rebuildMissing(ctx context.Context, release *release) error {
 		source, _ := build["context"].(string)
 		_, err = os.Stat(source)
 		if source == "" || err != nil {
-			return fmt.Errorf("image %s of service %s is gone from the server, and so is the source to build it: deploy again with moin deploy --app %s --server %s", image, name, release.start.App, release.server.Name)
+			return fmt.Errorf("image %s of service %s is gone from the server, and so is the source to build it: deploy again with %s", image, name, appCommand(release.start.App, "deploy"))
 		}
 		release.logf("image %s of service %s is gone from the server: building it again from the kept source", image, name)
 		delete(release.running, name)

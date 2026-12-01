@@ -91,11 +91,13 @@ func TestMissingAppOrServer(t *testing.T) {
 func TestLine(t *testing.T) {
 	flags := newFlags("sql", "sql").withApp()
 	flags.Bool("write", false, "")
+	flags.Bool("tables", false, "")
 	flags.String("db", "", "")
-	if err := flags.Parse([]string{"--write", "--db", "my db", "select 'a'"}); err != nil {
+	flags.String("version", "", "")
+	if err := flags.Parse([]string{"--write", "--tables=false", "--db", "my db", "--version", "true", "select 'a'"}); err != nil {
 		t.Fatal(err)
 	}
-	want := `moin sql 'select '\''a'\''' --app shop --server <server> --db 'my db' --write`
+	want := `moin sql 'select '\''a'\''' --app shop --server <server> --db 'my db' --version true --write`
 	if got := flags.line("shop", "<server>", flags.Args()); got != want {
 		t.Errorf("line = %s", got)
 	}
@@ -110,7 +112,7 @@ func TestOnAppNotThere(t *testing.T) {
 	}
 	runs := 0
 	err := onApp(t.Context(), flags, "shop", func(string) error { runs++; return errNoApp })
-	if runs != 1 || err == nil || !strings.Contains(err.Error(), "web-1 does not run shop. shop runs on prod, my-server, web-1. Type: `moin logs --app shop --server prod`") {
+	if runs != 1 || err == nil || !strings.Contains(err.Error(), "web-1 does not run shop. shop runs on prod, my-server. Type: `moin logs --app shop --server prod`") {
 		t.Errorf("ran %d times, err %v", runs, err)
 	}
 }

@@ -280,7 +280,7 @@ func (c *Copies) mailFull(ctx context.Context, space workspace.Workspace, now ti
 		Subject: "Your " + build.Name + " cloud storage for copies is full",
 		Text: fmt.Sprintf("Your servers sent %s cloud all the copies it keeps for your workspace: %s. "+
 			"No new copy goes in until old ones end, 14 days after they came. No old copy is deleted for it.\n\n"+
-			"Your servers still copy to your own bucket.\n\nSee the copies: %s backups <app>\n%s/cloud",
+			"Your servers still copy to your own bucket.\n\nSee the copies: %s backups --app <app> --server <server>\n%s/cloud",
 			build.Name, storageText(space), build.Name, c.appURL),
 	}
 	if err := c.mailer.Send(ctx, message); err != nil {

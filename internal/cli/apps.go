@@ -20,7 +20,7 @@ import (
 )
 
 // apps is `moin apps`: every app on every server, the table of `moin`.
-// --app and --server narrow it. `moin apps rm` removes one.
+// `moin apps rm` removes one.
 func apps(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) > 0 && args[0] == "rm" {
 		return removeApp(ctx, args[1:], stdin, stdout)

@@ -159,7 +159,7 @@ func restoreHere(ctx context.Context, a *apps, r Restore, out io.Writer) (Restor
 	request := protocol.BackupRestore{ID: newRestoreID(), App: r.App, Database: database.Path}
 	if undo, ok := strings.CutPrefix(r.To, undoPrefix); ok {
 		if !protocol.ValidCopyID(undo) {
-			return Restored{}, fmt.Errorf("%q is not an undo. See them with `%s backups %s`", r.To, build.Name, r.App)
+			return Restored{}, fmt.Errorf("%q is not an undo. See them with `%s`", r.To, appCommand(r.App, "backups"))
 		}
 		request.Undo = undo
 	} else {
@@ -203,7 +203,7 @@ func (b *backups) copyFor(ctx context.Context, app string, database protocol.Dat
 		}
 	}
 	if err != nil {
-		return "", fmt.Errorf("%q is not a copy, a time like 2026-11-27T14:07 (UTC) or an undo. See them with `%s backups <app>`", to, build.Name)
+		return "", fmt.Errorf("%q is not a copy, a time like 2026-11-27T14:07 (UTC) or an undo. See them with `%s`", to, appCommand(app, "backups"))
 	}
 	copies, err := b.copies(ctx, app, database)
 	if err != nil {
