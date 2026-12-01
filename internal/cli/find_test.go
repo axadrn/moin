@@ -90,13 +90,14 @@ func TestRememberApps(t *testing.T) {
 }
 
 // TestServersFile: a name, its target and its address per line. A line
-// from before, the name alone or with its address, reads as the name
-// that ssh reaches.
+// from before, the word ssh reached alone or with its address, has that
+// word as target, and as name without its user.
 func TestServersFile(t *testing.T) {
-	got := parseServers("prod\n\n# old\nold 100.64.0.1\nweb-1 root@203.0.113.7 -\nweb-2 web-2 100.64.0.2\nprod\n")
+	got := parseServers("prod\n\n# old\nold 100.64.0.1\nroot@203.0.113.9\nweb-1 root@203.0.113.7 -\nweb-2 web-2 100.64.0.2\nprod\n")
 	want := []serverLine{
 		{"prod", "prod", ""},
 		{"old", "old", "100.64.0.1"},
+		{"203.0.113.9", "root@203.0.113.9", ""},
 		{"web-1", "root@203.0.113.7", ""},
 		{"web-2", "web-2", "100.64.0.2"},
 	}
