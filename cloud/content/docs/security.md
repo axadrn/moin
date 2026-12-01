@@ -247,7 +247,7 @@ On your server, and only there. Root only.
 | `/etc/moin/config.yml` | the bucket key, the alert tokens and SMTP passwords, the watcher tokens |
 | `/etc/moin/backup.key` | the server's own backup key, which opens its copies |
 | `/var/lib/moin/server.json` | the Cloudflare Tunnel token, and what is closed |
-| `/var/lib/moin/follow/<app>/key` | the read-only deploy key of an app that follows a branch |
+| `/var/lib/moin/apps/<app>/deploy.key` | the read-only deploy key of an app that follows a branch |
 | `/root/.docker/config.json` | the logins of the private registries, from `moin registry set`. Mode 600 |
 
 They reach the server over your SSH connection, and nothing else. No copy of them is kept anywhere but on the server.

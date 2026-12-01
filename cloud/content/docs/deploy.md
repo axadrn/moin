@@ -150,7 +150,7 @@ moin follow my-app --branch main
   Whoever can push to main deploys to my-server. A deploy that fails alerts.
 ```
 
-- The server makes a deploy key, `/var/lib/moin/follow/my-app/key`. Only its public half leaves the server.
+- The server makes a deploy key, `/var/lib/moin/apps/my-app/deploy.key`. Only its public half leaves the server.
 - With `gh` logged in, moin adds it to the GitHub repo by itself. Else it prints the key, and you add it as a deploy key with write access off.
 - Every minute the server asks the repo for the newest commit of the branch. A new one is cloned and deployed like a deploy from your laptop.
 - In the folder of the app, the branch and the repo come from git. Else name them: `--branch main --repo git@github.com:you/my-app.git`.

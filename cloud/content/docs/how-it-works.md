@@ -102,18 +102,14 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
 │   └── acme.json                         the HTTPS certificates. secret: their private keys
 ├── routes/                               the proxy reads it, read-only
 │   └── my-app.yml                        my-app's domains and password hash, written by moin
-├── follow/my-app/                        (only for an app that follows a branch or an image)
-│   ├── follow.json                       what it follows: the repo and branch, or the image
-│   ├── key                               secret: the read-only deploy key (only for a branch)
-│   ├── key.pub                           its public half, for your git host (only for a branch)
-│   ├── known_hosts                       the git host's key, from the first fetch (only for a branch)
-│   └── deploy-…/                         a fresh clone (only while deploying a branch)
 ├── watcher/state.json                    your own watcher's state. secret: alert channels (only on a watcher)
 └── apps/
-    ├── .tmp/                             uploads and copies on their way, removed when done
+    ├── .tmp/                             uploads, copies and clones on their way, removed when done
     └── my-app/
-        ├── app.json                      what moin knows about it: live deploy, stopped, project, volumes, images, domains, the hash of its password
+        ├── app.json                      what moin knows about it: live deploy, stopped, project, volumes, images, domains, the hash of its password, the branch or image it follows
         ├── app.env                       secret: the app's env vars
+        ├── deploy.key                    secret: the read-only deploy key (only for a branch it follows)
+        ├── known_hosts                   the git host's key, from the first fetch (only for a branch it follows)
         ├── undos/<service>/              a database before a restore: MySQL, MongoDB, ClickHouse, Redis
         ├── volumes/                      the folders your compose file mounts, like ./data
         │   └── …/<db>.moin-before-<id>   a SQLite database before a restore, next to it

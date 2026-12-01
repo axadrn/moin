@@ -58,7 +58,7 @@ func Run(ctx context.Context, dir string) error {
 	go a.backups.loop(ctx)
 	go a.cleanups(ctx)
 	go keepSecurity(ctx, dir, a)
-	go newFollower(a, dir).loop(ctx)
+	go newFollower(a).loop(ctx)
 	go countKnocks(ctx, dir)
 	newWatch(a).loop(ctx)
 	return nil

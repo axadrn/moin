@@ -185,17 +185,16 @@ func TestRemoveOldTemp(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, "copy.db"), []byte("x"), 0o600)
 	}
 	os.Chtimes(old, time.Now().Add(-2*day), time.Now().Add(-2*day))
-	// What a deploy of a followed branch left when the daemon stopped
-	// goes too; the follow and its key stay.
-	clone := filepath.Join(followDir(filepath.Dir(a.dir), "shop"), "deploy-123", "src")
+	// A clone of a followed branch the daemon left when it stopped goes
+	// too, however young.
+	clone := filepath.Join(a.tempDir(), tempName("clone-123"), "src")
 	os.MkdirAll(clone, 0o700)
-	saveFollow(filepath.Dir(a.dir), Follow{App: "shop", Repo: "git@example.com:ada/shop.git", Branch: "main"})
 	a.removeOldTemp()
 	if exists(old) || !exists(fresh) {
 		t.Fatalf("old %v, fresh %v", exists(old), exists(fresh))
 	}
-	if exists(filepath.Dir(clone)) || !exists(filepath.Join(followDir(filepath.Dir(a.dir), "shop"), "follow.json")) {
-		t.Fatalf("the clone %v, the follow %v", exists(filepath.Dir(clone)), exists(filepath.Join(followDir(filepath.Dir(a.dir), "shop"), "follow.json")))
+	if exists(filepath.Dir(clone)) {
+		t.Fatal("the clone stayed")
 	}
 }
 
