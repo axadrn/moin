@@ -107,8 +107,6 @@ In the terminal UI the same lines show on the Servers tab.
 
 ## Deploy
 
-| Command | What it does |
-| --- | --- |
 In the tables below, `…` stands for `--app <app> --server <server>`, which every command for one app needs.
 
 | Command | What it does |

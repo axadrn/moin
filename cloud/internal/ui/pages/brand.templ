@@ -222,7 +222,7 @@ templ brandType() {
 				<span class="moin-small moin-muted">30 days free. No card.</span>
 			}
 			@marketing.Specimen(marketing.SpecimenProps{Name: "Mono", Note: "Geist Mono 400 · 14 px"}) {
-				<span class="moin-text moin-mono">$ { brand.Name } deploy my-server</span>
+				<span class="moin-text moin-mono">$ { brand.Name } deploy --app my-app --server my-server</span>
 			}
 		}
 		@components.More(components.MoreProps{Href: "https://vercel.com/font", Text: "Get Geist"})
