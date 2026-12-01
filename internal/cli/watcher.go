@@ -167,6 +167,9 @@ func watcherConnect(ctx context.Context, args []string, stdin io.Reader, stdout 
 	if err := flags.parse(args); err != nil {
 		return err
 	}
+	if err := noServerWord(flags); err != nil {
+		return err
+	}
 	server, rest, err := serverFlags(flags, 2)
 	if err != nil {
 		return err

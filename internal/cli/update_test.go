@@ -142,3 +142,23 @@ func TestUpdateServerAsksForNoApp(t *testing.T) {
 		t.Errorf("ssh ran %q, want it to reach prod", ran)
 	}
 }
+
+// An empty --app or --server, like a script's empty $SERVER, stops. It is
+// never read as left out: update would update something else.
+func TestEmptyFlagStops(t *testing.T) {
+	runs := fakeSSH(t, "")
+	for args, want := range map[string]string{
+		`update --app  --server web-1`: "--app is empty. Type: `moin update --app <app> --server web-1`",
+		`update --server `:             "--server is empty. Type: `moin update --server <server>`",
+		`logs --app shop --server `:    "--server is empty. Type: `moin logs --app shop --server <server>`",
+	} {
+		words := strings.Split(args, " ")
+		err := run(t.Context(), words, strings.NewReader(""), io.Discard)
+		if err == nil || err.Error() != want {
+			t.Errorf("moin %s:\n got %v\nwant %s", args, err, want)
+		}
+	}
+	if ran := readFile(t, runs); ran != "" {
+		t.Errorf("ssh ran %q, want nothing", ran)
+	}
+}

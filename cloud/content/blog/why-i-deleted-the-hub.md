@@ -62,11 +62,11 @@ moin deploy my-server
 
 If `ssh my-server` works, this works. The first time, it installs Docker and moin on the server. It sends your committed code over SSH, and the server builds it. It ends in a link with HTTPS, before you touched DNS.
 
-**Closed SSH.** Right after the first deploy, moin asks to close port 22. It puts the server in your tailnet, opens a new session over Tailscale, and closes port 22 only when that works. `moin secure my-server` puts the web behind a Cloudflare Tunnel and a firewall around the rest. Then no public TCP port is left. Locked out? `moin unlock` in your provider's web console opens port 22 again.
+**Closed SSH.** Right after the first deploy, moin asks to close port 22. It puts the server in your tailnet, opens a new session over Tailscale, and closes port 22 only when that works. `moin secure --server my-server` puts the web behind a Cloudflare Tunnel and a firewall around the rest. Then no public TCP port is left. Locked out? `moin unlock` in your provider's web console opens port 22 again.
 
 **Proven backups.** moin finds SQLite, Postgres, MySQL, MariaDB, MongoDB, ClickHouse and Redis by itself. Every copy is encrypted on the server before it goes to your bucket. Every day, moin restores the newest copy and reads it. A backup you never restored is a hope.
 
-**Knocks.** Bots try every new server within minutes. Once port 22 is closed, the firewall drops them and counts them. `moin knocks my-server` shows how many, by port. They knock. Nothing opens.
+**Knocks.** Bots try every new server within minutes. Once port 22 is closed, the firewall drops them and counts them. `moin knocks --server my-server` shows how many, by port. They knock. Nothing opens.
 
 ## What moin cloud is and isn't
 

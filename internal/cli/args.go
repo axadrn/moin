@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
@@ -83,6 +84,20 @@ func (f *flagSet) withJSON() *flagSet {
 func (f *flagSet) parse(args []string) error {
 	if err := f.check(parseAnywhere(f.FlagSet, args), args); err != nil {
 		return err
+	}
+	// An empty --app or --server, like `--server "$SERVER"` with nothing
+	// in it, stops: it is never read as left out.
+	app, empty := "", ""
+	f.Visit(func(each *flag.Flag) {
+		if each.Name == "app" {
+			app = cmp.Or(each.Value.String(), "<app>")
+		}
+		if (each.Name == "app" || each.Name == "server") && each.Value.String() == "" {
+			empty = each.Name
+		}
+	})
+	if empty != "" {
+		return fmt.Errorf("--%s is empty. Type: `%s`", empty, f.line(app, cmp.Or(f.serverNamed(), "<server>"), f.NArg()))
 	}
 	if f.serverFlag != nil && *f.serverFlag != "" {
 		_, err := knownServer(*f.serverFlag)

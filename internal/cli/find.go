@@ -186,15 +186,27 @@ func (f *flagSet) line(app, server string, words int) string {
 }
 
 // placeholders stand for the words after the command, from the table of
-// commands, like <domain> or "<query>"; <…> where it has none.
+// commands, like <domain> or "<query>"; <…> where it has none. Fewer
+// words than the command needs, like none for `keys rm`, get the words
+// it needs, so the line runs: `keys rm <name>`.
 func (f *flagSet) placeholders(words int) []string {
+	var needs []string
 	for _, group := range commandTable {
 		for _, row := range group.Commands {
 			fields := strings.Fields(row.Args)
-			if row.Words == f.Name() && len(fields) == words && !strings.HasPrefix(row.Args, "-") {
+			if row.Words != f.Name() || strings.HasPrefix(row.Args, "-") || strings.HasPrefix(row.Args, "[") {
+				continue
+			}
+			if len(fields) == words {
 				return fields
 			}
+			if len(fields) > words && needs == nil {
+				needs = fields
+			}
 		}
+	}
+	if needs != nil {
+		return needs
 	}
 	return slices.Repeat([]string{"<…>"}, words)
 }
@@ -330,6 +342,16 @@ func serverFlags(flags *flagSet, words int) (server string, rest []string, err e
 		return "", nil, fmt.Errorf("%s %s needs --server. Type: `%s`. Yours: %s", build.Name, flags.Name(), flags.line("", "<server>", flags.NArg()), strings.Join(servers, ", "))
 	}
 	return server, flags.Args(), nil
+}
+
+// noServerWord stops a command whose words are never a server, like the
+// url of `watcher connect`, when its first word is one: with --server
+// too, moin cannot tell which was meant, and never guesses.
+func noServerWord(flags *flagSet) error {
+	if _, known := serverOf(flags.Arg(0)); known && flags.serverNamed() != "" {
+		return flags.wrong()
+	}
+	return nil
 }
 
 // serverOf is the name of the server word is, by its name or by how
