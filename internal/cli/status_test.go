@@ -7,7 +7,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 )
 
@@ -114,9 +113,6 @@ func TestServersAddReadsTheName(t *testing.T) {
 // A server whose moin is too old to say its name is not named again: its
 // name stays its own, and whoever has it updates it first.
 func TestServersAddOfAnOldMoin(t *testing.T) {
-	old := build.Version
-	build.Version = "v1.0.0-beta.48"
-	t.Cleanup(func() { build.Version = old })
 	dir := t.TempDir()
 	fake := "#!/bin/sh\ncase \"$*\" in\n*here*apps*) printf '%s' '{\"version\": \"v1.0.0-beta.47\", \"apps\": []}' ;;\n*) printf 'x86_64\\ndocker\\nmoin v1.0.0-beta.47\\n' ;;\nesac\n"
 	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755); err != nil {
