@@ -26,13 +26,11 @@ type releaseJSON struct {
 }
 
 // readRelease reads release.json in the release folder dir. A release
-// without one has an empty releaseJSON.
+// without one has an empty releaseJSON and an error: the proxy keeps the
+// routes of a live release it cannot read (writeRoutes).
 func readRelease(dir string) (releaseJSON, error) {
 	var release releaseJSON
 	body, err := os.ReadFile(filepath.Join(dir, "release.json"))
-	if errors.Is(err, os.ErrNotExist) {
-		return release, nil
-	}
 	if err != nil {
 		return release, err
 	}
@@ -40,10 +38,11 @@ func readRelease(dir string) (releaseJSON, error) {
 }
 
 // changeRelease changes release.json in the release folder dir with edit
-// and writes it whole. The caller holds the app's lock.
+// and writes it whole. A release without one starts with an empty one.
+// The caller holds the app's lock.
 func changeRelease(dir string, edit func(*releaseJSON)) error {
 	release, err := readRelease(dir)
-	if err != nil {
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	edit(&release)

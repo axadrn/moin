@@ -56,7 +56,7 @@ func TestRollbackAfterTheMoveDocker(t *testing.T) {
 			body, _ := json.Marshal(value)
 			writeOldRelease(t, a, app, number, map[string]string{name: string(body)})
 		}
-		writeOldRelease(t, a, app, number, map[string]string{"kind": r.Kind, ".env": "VERSION=from-the-repo\n"})
+		writeOldRelease(t, a, app, number, map[string]string{"kind": r.Kind, ".env": "REPO_VAR=from-the-repo\n"})
 		if err := os.Remove(filepath.Join(release, "release.json")); err != nil {
 			t.Fatal(err)
 		}

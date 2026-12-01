@@ -357,7 +357,7 @@ func TestDeployTheDaemonDiedIn(t *testing.T) {
 		current     int
 		wantStarted string
 	}{
-		{"the new version never became current", 12, "releases/12/compose.json --progress plain up -d --remove-orphans"},
+		{"the new version never became current", 12, "releases/12/compose.json --env-file /dev/null --progress plain up -d --remove-orphans"},
 		{"the new version is already current", 13, ""},
 		{"the very first deploy", 0, ""},
 	} {

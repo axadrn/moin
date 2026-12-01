@@ -155,14 +155,15 @@ func writeEnv(file string, env map[string]string) error {
 }
 
 // envArgs are the --env-file arguments compose reads a compose file with,
-// to fill its ${NAME}: the app's env, and no .env of the repo.
+// to fill its ${NAME}: the app's env, and never a .env of the repo, which
+// compose reads when it gets no env file.
 //
 // The env goes to compose in a file, never in docker's own environment:
 // docker reads variables like DOCKER_CONFIG and DOCKER_HOST itself, so an
 // env var of the app could make it run another program, as root.
 func (a *apps) envArgs(app string) []string {
 	if !exists(a.envFile(app)) {
-		return nil
+		return []string{"--env-file", os.DevNull}
 	}
 	return []string{"--env-file", a.envFile(app)}
 }

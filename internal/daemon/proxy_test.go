@@ -240,6 +240,10 @@ func TestWriteRoutes(t *testing.T) {
 	if err := a.writeRoutes(app); err == nil || !exists(a.routesFile(app)) {
 		t.Errorf("a broken release.json: %v", err)
 	}
+	os.Remove(filepath.Join(dir, "release.json"))
+	if err := a.writeRoutes(app); err == nil || !exists(a.routesFile(app)) {
+		t.Errorf("a missing release.json: %v", err)
+	}
 	writeRelease(t, dir, releaseJSON{Detected: protocol.Detected{Service: "web", Port: 8080}})
 	if err := a.writeRoutes(app); err != nil || exists(a.routesFile(app)) {
 		t.Errorf("an app without an address keeps its routes file: %v", err)

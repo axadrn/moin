@@ -145,4 +145,7 @@ func TestSetEnv(t *testing.T) {
 	if args := a.envArgs("shop"); len(args) != 2 || args[1] != a.envFile("shop") {
 		t.Fatalf("only the app's env fills ${NAME}: %v", args)
 	}
+	if args := a.envArgs("blog"); len(args) != 2 || args[1] != os.DevNull {
+		t.Fatalf("an app without an env reads no .env of its repo: %v", args)
+	}
 }
