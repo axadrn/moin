@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 )
 
@@ -101,6 +102,34 @@ func TestServersAddReadsTheName(t *testing.T) {
 	err = servers(t.Context(), []string{"add", "root@198.51.100.4"}, strings.NewReader(""), io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "you have a server named web-1 already, at root@203.0.113.7") {
 		t.Errorf("a second web-1: %v", err)
+	}
+	// A name is no way to reach a server: ssh would go to the one of that
+	// name here, maybe not the one meant.
+	err = servers(t.Context(), []string{"add", "web-1"}, strings.NewReader(""), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "web-1 is the name of a server here, reached at root@203.0.113.7") {
+		t.Errorf("servers add web-1: %v", err)
+	}
+}
+
+// A server whose moin is too old to say its name is not named again: its
+// name stays its own, and whoever has it updates it first.
+func TestServersAddOfAnOldMoin(t *testing.T) {
+	old := build.Version
+	build.Version = "v1.0.0-beta.48"
+	t.Cleanup(func() { build.Version = old })
+	dir := t.TempDir()
+	fake := "#!/bin/sh\ncase \"$*\" in\n*here*apps*) printf '%s' '{\"version\": \"v1.0.0-beta.47\", \"apps\": []}' ;;\n*) printf 'x86_64\\ndocker\\nmoin v1.0.0-beta.47\\n' ;;\nesac\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	err := servers(t.Context(), []string{"add", "root@203.0.113.7", "--name", "web-1", "--yes"}, strings.NewReader(""), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "does not say its name") {
+		t.Errorf("err = %v", err)
+	}
+	if names, _ := loadServers(); len(names) != 0 {
+		t.Errorf("servers = %q", names)
 	}
 }
 
