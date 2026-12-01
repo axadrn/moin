@@ -56,6 +56,10 @@ func (a *apps) recoverDeploys(ctx context.Context) {
 func (a *apps) endDeploy(ctx context.Context, app string, note deployNote) {
 	current := a.current(app)
 	a.stopped(app, note.Number, current == note.Number)
+	// It may have stopped before it wrote the routes of the live release.
+	if err := a.writeRoutes(app); err != nil {
+		slog.Warn("write the routes of the proxy", "app", app, "error", err)
+	}
 	if current == note.Number {
 		return
 	}
@@ -89,8 +93,6 @@ type release struct {
 	// the values in it when the deploy started.
 	envFile string
 	env     map[string]string
-	// passwordFile is the app's password file, there when it has one.
-	passwordFile string
 	// logf writes a line to the deploy log.
 	logf func(string, ...any)
 	// record is the deploy's log and record.
@@ -182,7 +184,7 @@ func (a *apps) newRelease(start protocol.DeployStart, record *recorder) (*releas
 	if err != nil {
 		return nil, err
 	}
-	return &release{start: start, server: server, dir: dir, composeJSON: filepath.Join(dir, "compose.json"), envFile: a.envFile(start.App), env: env, passwordFile: a.passwordFile(start.App), logf: record.logf, record: record}, nil
+	return &release{start: start, server: server, dir: dir, composeJSON: filepath.Join(dir, "compose.json"), envFile: a.envFile(start.App), env: env, logf: record.logf, record: record}, nil
 }
 
 // rollBack runs an older release again: its compose file and images, with
@@ -422,7 +424,15 @@ func (a *apps) startRelease(ctx context.Context, release *release) error {
 	if err != nil {
 		return a.startPreviousAgain(ctx, release, previous, err)
 	}
-	return os.WriteFile(filepath.Join(a.appDir(start.App), "current"), []byte(strconv.Itoa(start.Number)), 0o600)
+	err = os.WriteFile(filepath.Join(a.appDir(start.App), "current"), []byte(strconv.Itoa(start.Number)), 0o600)
+	if err != nil {
+		return err
+	}
+	err = a.writeRoutes(start.App)
+	if err != nil {
+		return fmt.Errorf("write the routes of the proxy: %w", err)
+	}
+	return nil
 }
 
 // copyDataBefore makes a copy of each database just before the new release
@@ -462,6 +472,10 @@ func (a *apps) startPreviousAgain(ctx context.Context, release *release, previou
 	if rollbackErr != nil {
 		stop()
 		return startErr
+	}
+	// It may run under a new project name now, with new container names.
+	if err := a.writeRoutes(start.App); err != nil {
+		release.logf("write the routes of the proxy: %s", err)
 	}
 	return fmt.Errorf("%w; v%d is running again", startErr, previous)
 }

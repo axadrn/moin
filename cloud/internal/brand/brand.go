@@ -15,5 +15,5 @@ const (
 	SupportEmail = "hello@moin.run"
 	// Description is what search engines show for the home page, at most
 	// 160 characters.
-	Description = Tagline + " Open source. SQLite and Postgres. Over SSH, no dashboard."
+	Description = Tagline + " Open source. Backs up SQLite, Postgres, MySQL and more. Over SSH, no dashboard."
 )

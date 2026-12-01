@@ -32,6 +32,37 @@ func TestCLIScriptHasTheReleaseKeys(t *testing.T) {
 	}
 }
 
+// When cli.sh puts moin in a folder that is not on PATH, it prints the
+// one line that fixes it, for the shell of the user.
+func TestCLIScriptPathLine(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	CLIScript("https://moin.example.com")(recorder, httptest.NewRequest("GET", "/cli.sh", nil))
+	script := recorder.Body.String()
+	start, end := strings.Index(script, `case ":$PATH:" in`), strings.Index(script, `echo "Next`)
+	if start < 0 || end < start {
+		t.Fatalf("no PATH check in the script:\n%s", script)
+	}
+	hint := script[start:end]
+	run := func(path, shell string) string {
+		cmd := exec.Command("sh", "-c", "dir=\"$HOME/.local/bin\"\n"+hint)
+		cmd.Env = []string{"HOME=/home/ada", "PATH=" + path, "SHELL=" + shell}
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("%s: %v", shell, err)
+		}
+		return string(out)
+	}
+	for shell, rc := range map[string]string{"/bin/zsh": "~/.zshrc", "/usr/bin/bash": "~/.bashrc", "/bin/sh": "~/.profile", "": "~/.profile"} {
+		want := `echo 'export PATH="/home/ada/.local/bin:$PATH"' >> ` + rc + "\n"
+		if out := run("/usr/bin:/bin", shell); !strings.Contains(out, want) || !strings.Contains(out, "open a new terminal") {
+			t.Errorf("%q: %q, want %q", shell, out, want)
+		}
+	}
+	if out := run("/home/ada/.local/bin:/usr/bin", "/bin/zsh"); out != "" {
+		t.Errorf("on PATH already: %q", out)
+	}
+}
+
 // update.sh checks a release of moin.run with the keys moin update trusts,
 // and so does its first install on the shipping page.
 func TestUpdateScriptHasTheReleaseKeys(t *testing.T) {

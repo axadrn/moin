@@ -31,7 +31,7 @@ No. Your server builds your app. Your source goes from your laptop to it over SS
 
 ## Do I need a domain?
 
-Not to start. Every app answers at an address that needs no DNS, like `https://my-app.203-0-113-7.sslip.io`, with HTTPS.
+Not to start. Every app answers at an address that needs no DNS, like `https://my-app.203-0-113-7.sslip.io`, with HTTPS. Not on a server behind NAT, like on AWS EC2, Google Cloud or Azure: there, add a domain.
 
 ## Where is my data?
 

@@ -84,6 +84,8 @@ func TestComposeFileRunsAnywhere(t *testing.T) {
 					map[string]any{"type": "bind", "source": src + "/config", "target": "/config", "read_only": true},
 				},
 				"networks": map[string]any{"default": nil},
+				// Labels a release from before routes files has.
+				"labels": map[string]any{"traefik.http.routers.moin-my-app-instant.rule": "Host(`my-app.203-0-113-7.sslip.io`)"},
 			},
 			"db": map[string]any{
 				"image":       "postgres:17",
@@ -106,9 +108,13 @@ func TestComposeFileRunsAnywhere(t *testing.T) {
 	if !strings.Contains(text, "postgres://app:${DB_PASSWORD}@db/app") || !strings.HasPrefix(text, "name: my-app\nservices:\n") {
 		t.Errorf("the compose file lost ${DB_PASSWORD} or its order:\n%s", text)
 	}
-	// compose reads $$ as $: the www redirect keeps it, as compose.json does.
+	// compose reads $$ as $: the www redirect keeps it.
 	if !strings.Contains(text, "replacement: https://$${1}$${3}") {
 		t.Errorf("the www redirect lost its $$:\n%s", text)
+	}
+	// The proxy has no Docker access: its routes are a config of the file.
+	if strings.Contains(text, "docker.sock") || strings.Contains(text, "traefik.http") || !strings.Contains(text, "target: /routes/my-app.yml") || !strings.Contains(text, "url: http://my-app-web-1:8080") {
+		t.Errorf("the proxy's routes:\n%s", text)
 	}
 	again, _ := a.composeFile("my-app", 2)
 	if again != text {
@@ -246,9 +252,9 @@ func TestComposeFileLeavesTheInstantAddress(t *testing.T) {
 	detected := protocol.Detected{Kind: "compose", Service: "web", Port: 8080}
 	instant := protocol.Domains{Instant: "sslip.io", InstantIP: "203.0.113.7"}
 	text := mustCompose(t, a, webBuild(src), detected, protocol.DeployStart{Domains: &instant}, nil)
-	compose, _ := os.ReadFile(filepath.Join(a.releaseDir("my-app", 2), "compose.json"))
-	if !strings.Contains(string(compose), "203-0-113-7.sslip.io") {
-		t.Fatalf("compose.json has no instant address:\n%s", compose)
+	detectedFile, _ := os.ReadFile(filepath.Join(a.releaseDir("my-app", 2), "detected.json"))
+	if !strings.Contains(string(detectedFile), "203-0-113-7.sslip.io") {
+		t.Fatalf("the release has no instant address:\n%s", detectedFile)
 	}
 	if strings.Contains(text, "sslip.io") || strings.Contains(text, "traefik") || strings.Contains(text, proxyNetwork) {
 		t.Errorf("an app reached only at its instant address:\n%s", text)
@@ -257,6 +263,21 @@ func TestComposeFileLeavesTheInstantAddress(t *testing.T) {
 	text = mustCompose(t, a, webBuild(src), detected, protocol.DeployStart{Domains: &instant}, nil)
 	if strings.Contains(text, "sslip.io") || strings.Contains(text, "-instant") || !strings.Contains(text, "Host(`example.com`)") || !strings.Contains(text, "image: "+proxyImage) {
 		t.Errorf("an app with a domain and its instant address:\n%s", text)
+	}
+}
+
+// TestComposeFileLeavesThePassword: the password's file stays on this
+// server, so the compose file asks for none. The www redirect stays.
+func TestComposeFileLeavesThePassword(t *testing.T) {
+	a := newApps(t.TempDir())
+	if err := writePassword(a.passwordFile("my-app"), []byte("ada:$2a$10$hash\n")); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(a.releaseDir("my-app", 2), "src")
+	domains := protocol.Domains{Domains: []string{"example.com", "www.example.com"}}
+	text := mustCompose(t, a, webBuild(src), protocol.Detected{Kind: "compose", Service: "web", Port: 8080}, protocol.DeployStart{Domains: &domains}, nil)
+	if strings.Contains(text, "auth") || strings.Contains(text, "hash") || !strings.Contains(text, "moin-my-app-www") {
+		t.Errorf("the compose file of an app with a password:\n%s", text)
 	}
 }
 

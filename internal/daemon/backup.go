@@ -1349,12 +1349,24 @@ func writeState(name string, value any) error {
 
 // writeWhole writes a file whole, 0600: a temp file, synced, renamed over
 // the old one, the folder synced. A crash leaves the old file or the new
-// one.
+// one. Each write has its own temp file, so two at once never mix.
 func writeWhole(name string, body []byte) error {
-	temp := name + ".new"
-	err := errors.Join(os.MkdirAll(filepath.Dir(name), 0o700), os.WriteFile(temp, body, 0o600))
+	if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
+		return err
+	}
+	// CreateTemp makes the file for its owner only: 0600.
+	file, err := os.CreateTemp(filepath.Dir(name), filepath.Base(name)+".new-*")
+	if err != nil {
+		return err
+	}
+	temp := file.Name()
+	defer os.Remove(temp)
+	_, err = file.Write(body)
 	if err == nil {
-		err = syncFile(temp)
+		err = file.Sync()
+	}
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
 	}
 	if err == nil {
 		err = os.Rename(temp, name)

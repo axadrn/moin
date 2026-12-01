@@ -67,6 +67,8 @@ DNS homework is no fun before you know the app runs. So moin gives every app an 
 
 It needs your server's IPv4 address and ports 80 and 443. Use it to try things. Use your own domain for real visitors.
 
+A server behind NAT gets no instant address, like on AWS EC2, Google Cloud or Azure. It does not see its own public IP. After the deploy, moin says the app has no domain yet. Add your own domain, as below.
+
 ## Your own domain
 
 ```bash

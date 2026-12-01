@@ -7,6 +7,8 @@ package daemon
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/axadrn/moin/internal/build"
@@ -41,6 +43,13 @@ func Run(ctx context.Context, dir string) error {
 	a.backups.recover(ctx)
 	a.removeOldTemp()
 	a.recoverDeploys(ctx)
+	// The proxy as this version runs it, right after an update too.
+	if a.hasApps() {
+		logf := func(format string, args ...any) { slog.Info(fmt.Sprintf(format, args...)) }
+		if err := a.ensureProxy(ctx, logf); err != nil {
+			slog.Error("proxy", "problem", err)
+		}
+	}
 	go a.backups.loop(ctx)
 	go a.cleanups(ctx)
 	go keepSecurity(ctx, dir, a)

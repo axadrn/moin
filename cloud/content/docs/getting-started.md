@@ -24,7 +24,7 @@ On your Mac or Linux laptop:
 curl -fsSL https://moin.run/cli.sh | sh
 ```
 
-It downloads `moin` from the newest GitHub release, and installs it only when the release's signature checks out. It puts it in `/usr/local/bin`, or in `~/.local/bin` when that is not writable. Later, `moin update` updates it.
+It downloads `moin` from the newest GitHub release, and installs it only when the release's signature checks out. It puts it in `/usr/local/bin`, or in `~/.local/bin` when that is not writable. When that folder is not on your PATH, it prints the one line that adds it. Later, `moin update` updates it.
 
 The check needs `ssh-keygen` from OpenSSH 8.1 or newer. Every Mac has it, and so does almost every Linux. [Updates](/docs/security#updates)
 
@@ -66,7 +66,7 @@ Your app is live, with HTTPS. On a fresh server this takes about two minutes. Mo
 2. It installed Docker and itself on the server. Only the first time.
 3. It sent the committed source of the folder. Changes you did not commit stay on your laptop.
 4. The server built the app and started it.
-5. It gave the app an address that needs no DNS: `https://my-app.203-0-113-7.sslip.io`.
+5. It gave the app an address that needs no DNS: `https://my-app.203-0-113-7.sslip.io`. Not on a server behind NAT, like on AWS EC2, Google Cloud or Azure: there, add a domain with `moin domains add my-app my-app.example.com`. [Your own domain](/docs/basics/dns#your-own-domain)
 
 The app is named after the folder: `my-app`. From now on, `moin deploy` in the folder is enough.
 
