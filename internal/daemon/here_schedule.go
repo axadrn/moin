@@ -21,33 +21,36 @@ type BackupSchedule struct {
 
 // ScheduleHere is the backup schedule of app, or of the server for "".
 // What set names changes first, in the config; the comments in it stay
-// (SaveConfig). The daemon reads it again within a minute.
+// (changeConfig). The daemon reads it again within a minute.
 func ScheduleHere(app string, set Schedule) (BackupSchedule, error) {
 	if app != "" && !protocol.ValidAppName(app) {
 		return BackupSchedule{}, fmt.Errorf("%q is not an app name", app)
 	}
+	if set != (Schedule{}) {
+		err := changeConfig(func(config *Config) error {
+			schedule := config.Backups.Schedule
+			if app != "" {
+				schedule = config.Backups.Apps[app]
+			}
+			schedule.Every = cmp.Or(set.Every, schedule.Every)
+			schedule.Keep = cmp.Or(set.Keep, schedule.Keep)
+			if app == "" {
+				config.Backups.Schedule = schedule
+			} else {
+				if config.Backups.Apps == nil {
+					config.Backups.Apps = map[string]Schedule{}
+				}
+				config.Backups.Apps[app] = schedule
+			}
+			return nil
+		})
+		if err != nil {
+			return BackupSchedule{}, err
+		}
+	}
 	config, err := readConfig()
 	if err != nil {
 		return BackupSchedule{}, err
-	}
-	if set != (Schedule{}) {
-		schedule := config.Backups.Schedule
-		if app != "" {
-			schedule = config.Backups.Apps[app]
-		}
-		schedule.Every = cmp.Or(set.Every, schedule.Every)
-		schedule.Keep = cmp.Or(set.Keep, schedule.Keep)
-		if app == "" {
-			config.Backups.Schedule = schedule
-		} else {
-			if config.Backups.Apps == nil {
-				config.Backups.Apps = map[string]Schedule{}
-			}
-			config.Backups.Apps[app] = schedule
-		}
-		if err := SaveConfig(config); err != nil {
-			return BackupSchedule{}, err
-		}
 	}
 	return scheduleOf(config, app), nil
 }

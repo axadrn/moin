@@ -243,7 +243,11 @@ func SetBucketHere(ctx context.Context, bucket Bucket) (*Bucket, error) {
 	if bucket.Locked, err = checkBucket(ctx, named(config)); err != nil {
 		return nil, fmt.Errorf("moin could not write to the bucket with these keys: %s", shortS3(err))
 	}
-	if err := SaveConfig(config); err != nil {
+	err = changeConfig(func(config *Config) error {
+		config.Bucket = &bucket
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	return BucketHere()
@@ -286,8 +290,15 @@ func CheckBucketHere(ctx context.Context, dir string) (BucketCheck, error) {
 		return check, nil
 	}
 	if locked != config.Bucket.Locked {
-		config.Bucket.Locked = locked
-		if err := SaveConfig(config); err != nil {
+		checked := *config.Bucket
+		err := changeConfig(func(config *Config) error {
+			// Only when it is still the bucket that was checked.
+			if config.Bucket != nil && *config.Bucket == checked {
+				config.Bucket.Locked = locked
+			}
+			return nil
+		})
+		if err != nil {
 			return BucketCheck{}, err
 		}
 	}
@@ -326,28 +337,24 @@ func BackupKeyHere() (*BackupKey, error) {
 // SetBackupKeyHere makes public the public half of your backup key: every
 // copy from now on is encrypted for it. A new key is not confirmed.
 func SetBackupKeyHere(public string) error {
-	config, err := readConfig()
-	if err != nil {
-		return err
-	}
-	if config.BackupKey == nil || config.BackupKey.Public != public {
-		config.BackupKey = &BackupKey{Public: public}
-	}
-	return SaveConfig(config)
+	return changeConfig(func(config *Config) error {
+		if config.BackupKey == nil || config.BackupKey.Public != public {
+			config.BackupKey = &BackupKey{Public: public}
+		}
+		return nil
+	})
 }
 
 // ConfirmBackupKeyHere writes down that you have the private half of the
 // key public: the CLI opened a copy with it on your laptop.
 func ConfirmBackupKeyHere(public string) error {
-	config, err := readConfig()
-	if err != nil {
-		return err
-	}
-	if config.BackupKey == nil || config.BackupKey.Public != public {
-		return errors.New("the server has another backup key by now: confirm that one")
-	}
-	config.BackupKey.Confirmed = true
-	return SaveConfig(config)
+	return changeConfig(func(config *Config) error {
+		if config.BackupKey == nil || config.BackupKey.Public != public {
+			return errors.New("the server has another backup key by now: confirm that one")
+		}
+		config.BackupKey.Confirmed = true
+		return nil
+	})
 }
 
 // KeyCopy is the copy the CLI opens on your laptop to prove your key.
@@ -443,22 +450,22 @@ func AddAlertHere(ctx context.Context, destination alert.Destination) error {
 	if err := alert.Send(ctx, destination, testAlert(named(config))); err != nil {
 		return fmt.Errorf("the test alert did not go out, so nothing changed: %w", err)
 	}
-	config.Alerts = append(config.Alerts, destination)
-	return SaveConfig(config)
+	return changeConfig(func(config *Config) error {
+		config.Alerts = append(config.Alerts, destination)
+		return nil
+	})
 }
 
 // RemoveAlertHere removes destination number, counted from 1 as
 // AlertsHere lists them.
 func RemoveAlertHere(number int) error {
-	config, err := readConfig()
-	if err != nil {
-		return err
-	}
-	if number < 1 || number > len(config.Alerts) {
-		return fmt.Errorf("there is no alert %d: the server has %d", number, len(config.Alerts))
-	}
-	config.Alerts = slices.Delete(config.Alerts, number-1, number)
-	return SaveConfig(config)
+	return changeConfig(func(config *Config) error {
+		if number < 1 || number > len(config.Alerts) {
+			return fmt.Errorf("there is no alert %d: the server has %d", number, len(config.Alerts))
+		}
+		config.Alerts = slices.Delete(config.Alerts, number-1, number)
+		return nil
+	})
 }
 
 // SendTestAlertHere sends a test alert to every destination and says which
@@ -513,21 +520,21 @@ func ConnectWatcherHere(ctx context.Context, dir string, watcher Watcher) error 
 	if err := newWatch(newApps(dir)).send(ctx, config, watcher); err != nil {
 		return fmt.Errorf("the watcher did not take a report, so the server does not report there: %w", err)
 	}
-	config.Watchers = slices.DeleteFunc(config.Watchers, func(w Watcher) bool { return w.URL == watcher.URL })
-	config.Watchers = append(config.Watchers, watcher)
-	return SaveConfig(config)
+	return changeConfig(func(config *Config) error {
+		config.Watchers = slices.DeleteFunc(config.Watchers, func(w Watcher) bool { return w.URL == watcher.URL })
+		config.Watchers = append(config.Watchers, watcher)
+		return nil
+	})
 }
 
 // DisconnectWatcherHere stops the reports to the watcher at address.
 func DisconnectWatcherHere(address string) error {
-	config, err := readConfig()
-	if err != nil {
-		return err
-	}
-	kept := slices.DeleteFunc(slices.Clone(config.Watchers), func(w Watcher) bool { return w.URL == address })
-	if len(kept) == len(config.Watchers) {
-		return fmt.Errorf("the server reports to no watcher at %s", address)
-	}
-	config.Watchers = kept
-	return SaveConfig(config)
+	return changeConfig(func(config *Config) error {
+		kept := slices.DeleteFunc(slices.Clone(config.Watchers), func(w Watcher) bool { return w.URL == address })
+		if len(kept) == len(config.Watchers) {
+			return fmt.Errorf("the server reports to no watcher at %s", address)
+		}
+		config.Watchers = kept
+		return nil
+	})
 }
