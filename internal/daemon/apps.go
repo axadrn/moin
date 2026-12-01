@@ -24,8 +24,7 @@ import (
 //	releases/<n>/kind          build, apply or failed, for prune
 //	releases/<n>/deploy.log    what the deploy printed (deploys.go)
 //	releases/<n>/deploy.json   its record: from where, what, how it ended
-//	current                    the number of the running release
-//	stopped                    there while the app is stopped on purpose
+//	app.json                   what moin knows about the app (App)
 //	volumes/                   bind mounts that are not part of the repo
 //
 // compose.json is the user's compose.yml after `docker compose config`, with
@@ -103,9 +102,8 @@ func (a *apps) releaseDir(app string, number int) string {
 }
 
 func (a *apps) current(app string) int {
-	body, _ := os.ReadFile(filepath.Join(a.appDir(app), "current"))
-	number, _ := strconv.Atoi(strings.TrimSpace(string(body)))
-	return number
+	state, _ := a.load(app)
+	return state.Current
 }
 
 // logs returns the last lines of every container of the app.
@@ -141,17 +139,21 @@ func (a *apps) remove(ctx context.Context, app string) error {
 		return err
 	}
 	_ = os.RemoveAll(filepath.Join(a.appDir(app), "releases"))
-	_ = os.Remove(filepath.Join(a.appDir(app), "current"))
-	// Its containers are gone; volumes.json stays with the volumes.
-	_ = os.Remove(filepath.Join(a.appDir(app), "project"))
+	// Its containers are gone. The names of its volumes stay with the
+	// volumes, and its images stay listed for the cleanup.
+	err = a.change(app, func(state *App) error {
+		*state = App{Volumes: state.Volumes, Images: state.Images}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
 	// Its env, its domains, its password and its routes go with it:
 	// nothing runs that reads them, and a domain is free for another app.
 	_ = os.Remove(a.routesFile(app))
 	_ = os.Remove(a.envFile(app))
 	_ = os.Remove(a.domainsFile(app))
 	_ = os.Remove(a.passwordFile(app))
-	_ = os.Remove(a.beforeSQLFile(app))
-	_ = os.Remove(a.stoppedFile(app))
 	// And the branch or image it follows, with its deploy key: no push brings the
 	// app back.
 	_ = os.RemoveAll(followDir(filepath.Dir(a.dir), app))
@@ -174,16 +176,16 @@ func (a *apps) stop(ctx context.Context, app string) error {
 	}
 	// Stopped on purpose: the watchers show it as stopped, not as a
 	// problem, until a deploy starts it again.
-	return os.WriteFile(a.stoppedFile(app), nil, 0o600)
+	return a.change(app, func(state *App) error {
+		state.Stopped = true
+		return nil
+	})
 }
-
-// stoppedFile is there while the app is stopped on purpose.
-func (a *apps) stoppedFile(app string) string { return filepath.Join(a.appDir(app), "stopped") }
 
 // stoppedOnPurpose says whether `moin stop` stopped the app.
 func (a *apps) stoppedOnPurpose(app string) bool {
-	_, err := os.Stat(a.stoppedFile(app))
-	return err == nil
+	state, _ := a.load(app)
+	return state.Stopped
 }
 
 // composeJSON is the compose.json moin runs for the app's live deploy.

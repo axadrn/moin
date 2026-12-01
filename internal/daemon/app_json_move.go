@@ -1,0 +1,107 @@
+package daemon
+
+import (
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+)
+
+// The move from the small files an app had before app.json. It can go
+// after the next release.
+
+// oldAppFiles are the small files app.json replaces.
+var oldAppFiles = []string{"current", "deploying", "stopped", "project", "volumes.json", "images", "before-sql.json"}
+
+// MoveToAppJSON moves the small files of every app on this server into
+// its app.json. The daemon runs it when it starts, and every `moin here`
+// command first. Nothing restarts, and no path Docker or the proxy uses
+// changes.
+func MoveToAppJSON(dir string) {
+	a := newApps(dir)
+	for _, app := range a.names() {
+		if err := a.moveToAppJSON(app); err != nil {
+			slog.Warn("move the app's files into app.json", "app", app, "error", err)
+		}
+	}
+}
+
+// moveToAppJSON writes what the old files of the app say into its
+// app.json, then deletes them, under the app's lock. When app.json is
+// there already it wins, and old files are leftovers. Running it twice
+// changes nothing. A file it cannot read stops it, and nothing is lost:
+// the next run tries again.
+func (a *apps) moveToAppJSON(app string) error {
+	if !a.hasOldFiles(app) {
+		return nil
+	}
+	defer a.lock(app)()
+	if _, err := os.Stat(a.appFile(app)); errors.Is(err, os.ErrNotExist) {
+		state, err := a.readOldFiles(app)
+		if err != nil {
+			return err
+		}
+		if err := writeState(a.appFile(app), state); err != nil {
+			return err
+		}
+	}
+	for _, name := range oldAppFiles {
+		if err := os.Remove(filepath.Join(a.appDir(app), name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
+}
+
+func (a *apps) hasOldFiles(app string) bool {
+	for _, name := range oldAppFiles {
+		if _, err := os.Lstat(filepath.Join(a.appDir(app), name)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
+// readOldFiles reads the old files of the app into an App. deploying
+// needs nothing: the deploy's record says it runs (recoverDeploys).
+func (a *apps) readOldFiles(app string) (App, error) {
+	var state App
+	read := func(name string) ([]byte, error) {
+		body, err := os.ReadFile(filepath.Join(a.appDir(app), name))
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return body, err
+	}
+	body, err := read("current")
+	if err != nil {
+		return state, err
+	}
+	state.Current, _ = strconv.Atoi(strings.TrimSpace(string(body)))
+	if _, err := os.Stat(filepath.Join(a.appDir(app), "stopped")); err == nil {
+		state.Stopped = true
+	}
+	if body, err = read("project"); err != nil {
+		return state, err
+	}
+	state.Project = strings.TrimSpace(string(body))
+	if body, err = read("volumes.json"); err != nil {
+		return state, err
+	}
+	_ = json.Unmarshal(body, &state.Volumes)
+	if body, err = read("images"); err != nil {
+		return state, err
+	}
+	state.Images = strings.Fields(string(body))
+	if body, err = read("before-sql.json"); err != nil {
+		return state, err
+	}
+	var note sqlNote
+	if json.Unmarshal(body, &note) == nil && note.Copy != "" {
+		state.BeforeSQL = &note
+	}
+	return state, nil
+}

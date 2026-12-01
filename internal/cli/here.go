@@ -41,6 +41,9 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	// The server's log of this command goes to its journal, not to you.
 	daemon.LogToJournal()
 	dir := daemon.StateDir()
+	// An app's small files from an older moin move into its app.json
+	// first. It can go after the next release.
+	daemon.MoveToAppJSON(dir)
 	log := os.Stderr
 	verb, args := args[0], args[1:]
 	// name is the one argument of a here command without flags, like the

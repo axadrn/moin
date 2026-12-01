@@ -66,7 +66,7 @@ func TestDeploysListOldReleasesWithoutARecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeRecord(t, a, "shop", DeployRecord{Number: 2, Source: "follow", Status: deployOK, Commit: "3f2a9c1e0b4d5f6a7b8c9d0e1f2a3b4c5d6e7f8a"})
-	if err := os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("2"), 0o600); err != nil {
+	if err := writeState(a.appFile("shop"), App{Current: 2}); err != nil {
 		t.Fatal(err)
 	}
 	list, err := DeploysHere(dir, "shop")
@@ -91,7 +91,7 @@ func TestARecordWithoutNewCodeTakesItFromItsRelease(t *testing.T) {
 	a := newApps(t.TempDir())
 	writeRecord(t, a, "shop", DeployRecord{Number: 2, Commit: "aaaaaaa", Image: "ghcr.io/ada/shop:1.4", ImageID: "9b1c2d3e4f5a"})
 	writeRecord(t, a, "shop", DeployRecord{Number: 3, Commit: "bbbbbbb"})
-	if err := os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("3"), 0o600); err != nil {
+	if err := writeState(a.appFile("shop"), App{Current: 3}); err != nil {
 		t.Fatal(err)
 	}
 	rollback := a.newStart("shop")
