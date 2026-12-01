@@ -226,7 +226,7 @@ func sshAnswer(ctx context.Context, server string, args []string, stdin io.Reade
 // of moin may answer something else.
 func readAnswer(server string, out []byte, value any) error {
 	if err := json.Unmarshal(out, value); err != nil {
-		return fmt.Errorf("%s answered something %s cannot read. Put this version there with `%s update %s`", server, build.Name, build.Name, server)
+		return fmt.Errorf("%s answered something %s cannot read. Put this version there with `%s update --server %s`", server, build.Name, build.Name, server)
 	}
 	return nil
 }

@@ -86,11 +86,6 @@ func (f *flagSet) parse(args []string) error {
 	}
 	if f.serverFlag != nil && *f.serverFlag != "" {
 		_, err := knownServer(*f.serverFlag)
-		var other calledOther
-		if errors.As(err, &other) {
-			other.flag = true
-			return other
-		}
 		return err
 	}
 	return nil
@@ -151,27 +146,6 @@ func (f *flagSet) oneArg() (string, error) {
 		return "", f.wrong()
 	}
 	return f.Arg(0), nil
-}
-
-// serverArgs reads the arguments of a command on a server, like
-// `keys add my-server anna.pub`: the server first, one of this laptop's,
-// then at most others more. Without a server it stops with your servers.
-func (f *flagSet) serverArgs(others int) (server string, rest []string, err error) {
-	if f.NArg() > others+1 {
-		return "", nil, f.wrong()
-	}
-	if f.NArg() > 0 {
-		server, err := knownServer(f.Arg(0))
-		return server, f.Args()[1:], err
-	}
-	servers, err := loadServers()
-	if err != nil {
-		return "", nil, err
-	}
-	if len(servers) == 0 {
-		return "", nil, fmt.Errorf("no server yet. Add one: `%s servers add <user@host>`", build.Name)
-	}
-	return "", nil, fmt.Errorf("which server? Usage: `%s`. Yours: %s", f.usage, strings.Join(servers, ", "))
 }
 
 // pick shows the choices with a number each and asks for one, by its

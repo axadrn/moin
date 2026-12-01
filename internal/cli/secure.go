@@ -42,11 +42,11 @@ func offerClose(ctx context.Context, server string, stdin io.Reader, stdout io.W
 	fmt.Fprintln(stdout)
 	if err := laptopTailnet(ctx); err != nil {
 		fmt.Fprintln(stdout, style.Warning.Render("!")+" Port 22 of "+server+" is open to the internet. To close it, "+commands(stdout, err.Error()))
-		hint(stdout, "Then:", build.Name+" secure "+server)
+		hint(stdout, "Then:", build.Name+" secure --server "+server)
 		return nil
 	}
 	if !isTerminal(stdin) {
-		hint(stdout, "Port 22 of "+server+" is open to the internet. Close it, SSH only over Tailscale:", build.Name+" secure "+server)
+		hint(stdout, "Port 22 of "+server+" is open to the internet. Close it, SSH only over Tailscale:", build.Name+" secure --server "+server)
 		return nil
 	}
 	yes, err := askYes(stdin, stdout, "Close public SSH, only Tailscale from now on?")
@@ -54,24 +54,24 @@ func offerClose(ctx context.Context, server string, stdin io.Reader, stdout io.W
 		return err
 	}
 	if !yes {
-		hint(stdout, "Port 22 stays open to the internet. Close it later with", build.Name+" secure "+server)
+		hint(stdout, "Port 22 stays open to the internet. Close it later with", build.Name+" secure --server "+server)
 		return nil
 	}
 	return lockDown(ctx, server, daemon.Secure{CloseSSH: true}, stdin, stdout)
 }
 
-// secure is `moin secure <server>`: public SSH closes, the web goes
+// secure is `moin secure --server <server>`: public SSH closes, the web goes
 // through a Cloudflare Tunnel when you paste its token (a server that
 // runs one keeps it, without asking), and a firewall
 // closes every other port. With --tunnel off the web leaves the tunnel
 // and comes on ports 80 and 443 again.
 func secure(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("secure", "secure <server> [--tunnel off]")
+	flags := newFlags("secure", "secure --server <server> [--tunnel off]").withServer()
 	tunnel := flags.String("tunnel", "", flags.does("tunnel"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, _, err := flags.serverArgs(0)
+	server, _, err := serverFlags(flags, 0)
 	if err != nil {
 		return err
 	}
@@ -205,7 +205,7 @@ func printSecurity(stdout io.Writer, server string, change daemon.Secure, now da
 			fmt.Fprintln(stdout, "  "+style.Muted.Render("Apps publish "+strings.Join(apps, ", ")+". Only your tailnet reaches them."))
 		}
 	} else if len(apps) > 0 {
-		fmt.Fprintln(stdout, style.Warning.Render("!")+" Apps publish "+strings.Join(apps, ", ")+" to the internet. Close them with `"+build.Name+" secure "+server+"`.")
+		fmt.Fprintln(stdout, style.Warning.Render("!")+" Apps publish "+strings.Join(apps, ", ")+" to the internet. Close them with `"+build.Name+" secure --server "+server+"`.")
 	}
 	if now.Tunnel {
 		fmt.Fprintln(stdout, "  "+style.Muted.Render("In the tunnel's Public Hostnames, send each domain to http://"+build.Name+"-traefik:8080."))
@@ -232,7 +232,7 @@ func joinTailnet(ctx context.Context, server string, stdin io.Reader, stdout io.
 	// Once the server is in a tailnet and port 22 closes, only a computer
 	// in that tailnet reaches it.
 	if err := laptopTailnet(ctx); err != nil {
-		return tailnet, fmt.Errorf("%w. Then `%s secure %s`. Nothing changed on %s", err, build.Name, server, server)
+		return tailnet, fmt.Errorf("%w. Then `%s secure --server %s`. Nothing changed on %s", err, build.Name, server, server)
 	}
 	key := ""
 	if isTerminal(stdin) {
@@ -393,7 +393,7 @@ func tailnetBlocked(ctx context.Context, server string, tailnet daemon.Tailnet) 
 	var self thisComputer
 	out, err := exec.CommandContext(ctx, "tailscale", "status", "--self", "--peers=false", "--json").Output()
 	if err != nil || json.Unmarshal(out, &self) != nil || self.BackendState != "Running" {
-		return fmt.Errorf("this computer does not reach %s over Tailscale. Turn Tailscale on here, in the same tailnet, then `%s secure %s`. Public SSH stays open", server, build.Name, server)
+		return fmt.Errorf("this computer does not reach %s over Tailscale. Turn Tailscale on here, in the same tailnet, then `%s secure --server %s`. Public SSH stays open", server, build.Name, server)
 	}
 	return errors.New(tailnetRulesFix(server, tailnet, self))
 }
@@ -417,7 +417,7 @@ func tailnetRulesFix(server string, tailnet daemon.Tailnet, self thisComputer) s
     "tagOwners": {"tag:server": ["autogroup:admin"]},
     "grants": [{"src": ["%s"], "dst": ["tag:server"], "ip": ["tcp:22"]}]
   Then give the server the tag: Machines, %s, the ⋯ menu, Edit ACL tags, tag:server.
-  Then run %s secure %s again`, server, source, machine, build.Name, server)
+  Then run %s secure --server %s again`, server, source, machine, build.Name, server)
 }
 
 // pointAt has moin reach the server, which ssh dials at public, at reach
@@ -515,7 +515,7 @@ func unlock(ctx context.Context, args []string, stdout io.Writer) error {
 		return err
 	}
 	done(stdout, "Port 22 is open to the internet again. SSH works as on day one")
-	hint(stdout, "Close it again from your laptop with", build.Name+" secure <server>")
+	hint(stdout, "Close it again from your laptop with", build.Name+" secure --server <server>")
 	return nil
 }
 

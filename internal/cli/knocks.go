@@ -20,29 +20,16 @@ type knocksJSON struct {
 	Knocks *daemon.Knocks `json:"knocks,omitempty"`
 }
 
-// knocks is `moin knocks [server]`: what the firewall of each server
-// dropped, by the name of the port.
+// knocks is `moin knocks`: what the firewall of each server dropped, by
+// the name of the port. --server narrows it to one.
 func knocks(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("knocks", "knocks [server] [--json]").withJSON()
+	flags := newFlags("knocks", "knocks [--server <server>] [--json]").withServer().withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	var servers []string
-	switch flags.NArg() {
-	case 0:
-		list, err := loadServers()
-		if err != nil {
-			return err
-		}
-		servers = list
-	case 1:
-		server, err := knownServer(flags.Arg(0))
-		if err != nil {
-			return err
-		}
-		servers = []string{server}
-	default:
-		return flags.wrong()
+	servers, err := listServers(flags)
+	if err != nil {
+		return err
 	}
 	results := make([]knocksJSON, len(servers))
 	var wait sync.WaitGroup
@@ -53,7 +40,7 @@ func knocks(ctx context.Context, args []string, stdout io.Writer) error {
 			// Many servers: no prompts that fight over the terminal. One
 			// named server may still ask for a password.
 			var err error
-			if flags.NArg() == 0 {
+			if flags.serverNamed() == "" {
 				err = quietJSON(ctx, server, []string{"knocks"}, &counted)
 			} else {
 				err = sshJSON(ctx, server, []string{"knocks"}, nil, &counted)
@@ -84,7 +71,7 @@ func knocks(ctx context.Context, args []string, stdout io.Writer) error {
 			continue
 		case result.Knocks.All.Total == 0:
 			fmt.Fprintln(stdout, "  "+style.Muted.Render("No knocks counted. The firewall counts them once public SSH is closed."))
-			hint(stdout, "Close it:", build.Name+" secure "+result.Server)
+			hint(stdout, "Close it:", build.Name+" secure --server "+result.Server)
 			continue
 		}
 		rows := [][]string{}

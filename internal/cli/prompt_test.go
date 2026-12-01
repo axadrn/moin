@@ -93,25 +93,36 @@ func TestPick(t *testing.T) {
 	}
 }
 
-// TestServerArgs: the server comes first. Left out, moin stops with the
-// usage line and your servers. It never picks one.
-func TestServerArgs(t *testing.T) {
+// TestServerFlags: a command for one server names it with --server. Left
+// out, moin stops with the command to type and your servers. A server as
+// a word, as moin took it before, stops with the new form. It never picks
+// one and never acts.
+func TestServerFlags(t *testing.T) {
 	testLaptop(t)
-	flags := newFlags("keys add", "keys add <server> <file.pub>")
-	if err := flags.parse([]string{"my-server", "anna.pub"}); err != nil {
+	for typed, want := range map[string]string{
+		"keys add anna.pub":                         "moin keys add needs --server. Type: `moin keys add anna.pub --server <server>`. Yours: prod, my-server, web-1",
+		"keys add my-server anna.pub":               "moin keys add takes the server as --server my-server, not as a word. Type: `moin keys add anna.pub --server my-server`",
+		"keys rm web-1":                             "moin keys rm takes the server as --server web-1, not as a word. Type: `moin keys rm --server web-1`",
+		"secure my-server":                          "moin secure takes no word. The server is --server my-server. Type: `moin secure --server my-server`",
+		"secure web-9 --tunnel off":                 "moin secure takes no word. The server is --server web-9. Type: `moin secure --server web-9 --tunnel off`",
+		"registry set ghcr.io you":                  "moin registry set needs --server. Type: `moin registry set ghcr.io you --server <server>`. Yours: prod, my-server, web-1",
+		"alerts add prod telegram --token secret-1": "moin alerts add takes the server as --server prod, not as a word. Type: `moin alerts add telegram --server prod --token <token>`",
+		"keys prod":                                 "moin keys takes no word. The server is --server prod. Type: `moin keys --server prod`",
+		"servers rm prod":                           "moin servers rm takes no word. The server is --server prod. Type: `moin servers rm --server prod`",
+		"watcher connect prod https://w.example.com secret-1": "moin watcher connect takes the server as --server prod, not as a word. Type: `moin watcher connect https://w.example.com <token> --server prod`",
+		"watcher token web-9": "moin watcher token takes no word. The server is --server web-9. Type: `moin watcher token --server web-9`",
+	} {
+		err := run(t.Context(), strings.Fields(typed), strings.NewReader(""), new(strings.Builder))
+		if err == nil || err.Error() != want {
+			t.Errorf("moin %s:\n got %v\nwant %s", typed, err, want)
+		}
+	}
+	flags := newFlags("keys add", "keys add <file.pub> --server <server>").withServer()
+	if err := flags.parse([]string{"anna.pub", "--server", "my-server"}); err != nil {
 		t.Fatal(err)
 	}
-	if server, rest, err := flags.serverArgs(1); err != nil || server != "my-server" || len(rest) != 1 || rest[0] != "anna.pub" {
-		t.Errorf("serverArgs = %q, %q, %v", server, rest, err)
-	}
-	if _, _, err := flags.serverArgs(0); err == nil {
-		t.Error("one argument too many: want an error")
-	}
-	if err := flags.parse(nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := flags.serverArgs(1); err == nil || !strings.Contains(err.Error(), "keys add <server>") || !strings.Contains(err.Error(), "Yours: prod, my-server, web-1") {
-		t.Errorf("no server = %v, want the usage line and the servers", err)
+	if server, rest, err := serverFlags(flags, 1); err != nil || server != "my-server" || len(rest) != 1 || rest[0] != "anna.pub" {
+		t.Errorf("serverFlags = %q, %q, %v", server, rest, err)
 	}
 }
 

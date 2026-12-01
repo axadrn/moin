@@ -26,7 +26,7 @@ func here(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer)
 	}
 	err := hereCommand(ctx, args, stdin, stdout)
 	if errors.As(err, new(usageError)) {
-		return fmt.Errorf("%w. This CLI and %s %s on this server run different versions. Update both: `%s update`, then `%s update <server>`", err, build.Name, build.Version, build.Name, build.Name)
+		return fmt.Errorf("%w. This CLI and %s %s on this server run different versions. Update both: `%s update`, then `%s update --server <server>`", err, build.Name, build.Version, build.Name, build.Name)
 	}
 	return err
 }
@@ -201,7 +201,7 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		value, err := daemon.KnocksHere(dir)
 		return respond(stdout, value, err)
 	}
-	return fmt.Errorf("%s on this server does not know `here %s`: put the CLI's version here with `%s update <server>`", build.Name, verb, build.Name)
+	return fmt.Errorf("%s on this server does not know `here %s`: put the CLI's version here with `%s update --server <server>`", build.Name, verb, build.Name)
 }
 
 // hereDeploy reads the source of a deploy from stdin, unless it is an app
@@ -397,7 +397,7 @@ func hereAlerts(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	case len(args) == 2 && args[0] == "rm":
 		number, err := strconv.Atoi(args[1])
 		if err != nil {
-			return fmt.Errorf("%q is not the number of an alert: see them with `%s alerts <server>`", args[1], build.Name)
+			return fmt.Errorf("%q is not the number of an alert: see them with `%s alerts --server <server>`", args[1], build.Name)
 		}
 		return daemon.RemoveAlertHere(number)
 	case len(args) == 1 && args[0] == "test":

@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
 	"time"
 
@@ -114,12 +113,16 @@ func TestUpdateCheckOffline(t *testing.T) {
 	}
 }
 
-// moin update with a name that is no server of the list says how to add
-// the server, and how to name a catalog app. It never acts on it.
-func TestUpdateUnknownName(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	err := update(t.Context(), []string{"prod"}, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "no server prod on this laptop") || !strings.Contains(err.Error(), "moin servers add <user@host>") || !strings.Contains(err.Error(), "`moin update --app prod --server <server>`") {
-		t.Errorf("err = %v", err)
+// moin update with a word, as it took a server or a catalog app before,
+// says the new form. It never acts on it.
+func TestUpdateWord(t *testing.T) {
+	testLaptop(t)
+	for word, want := range map[string]string{
+		"prod":  "moin update takes no word. The server is --server prod. Type: `moin update --server prod`",
+		"umami": "moin update takes no word. A server is --server, a catalog app is --app. Type: `moin update --server <server>` or `moin update --app umami --server <server>`",
+	} {
+		if err := update(t.Context(), []string{word}, io.Discard); err == nil || err.Error() != want {
+			t.Errorf("moin update %s:\n got %v\nwant %s", word, err, want)
+		}
 	}
 }

@@ -157,8 +157,8 @@ func TestServersFile(t *testing.T) {
 	}
 }
 
-// TestOnlyKnownServers: --server and a server word take only the names of
-// the servers file. Nothing is guessed: my-server is not root@my-server.
+// TestOnlyKnownServers: --server takes only the names of the servers
+// file. Nothing is guessed: my-server is not root@my-server.
 func TestOnlyKnownServers(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	if err := saveServer(serverLine{"web-1", "root@my-server", ""}); err != nil {
@@ -173,12 +173,9 @@ func TestOnlyKnownServers(t *testing.T) {
 	if err := flags.parse([]string{"--app", "shop", "--server", "my-server"}); err == nil || err.Error() != want {
 		t.Errorf("--server my-server: %v", err)
 	}
-	flags = newFlags("secure", "secure <server>")
-	if err := flags.parse([]string{"my-server"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := flags.serverArgs(0); err == nil || err.Error() != want {
-		t.Errorf("secure my-server: %v", err)
+	flags = newFlags("secure", "secure --server <server>").withServer()
+	if err := flags.parse([]string{"--server", "my-server"}); err == nil || err.Error() != want {
+		t.Errorf("secure --server my-server: %v", err)
 	}
 }
 
@@ -203,15 +200,12 @@ func TestOldWordForAServer(t *testing.T) {
 		t.Errorf("said %q", stderr.String())
 	}
 	// Only the server is changed, never an app of the same word.
-	if got := (calledOther{typed: "shop", name: "web-1", flag: true}).line([]string{"logs", "shop", "--server", "shop"}); got != "moin logs shop --server web-1" {
+	if got := (calledOther{typed: "shop", name: "web-1"}).line([]string{"logs", "shop", "--server", "shop"}); got != "moin logs shop --server web-1" {
 		t.Errorf("flag: %q", got)
-	}
-	if got := (calledOther{typed: "prod", name: "web-1"}).line([]string{"keys", "rm", "prod", "prod"}); got != "moin keys rm web-1 prod" {
-		t.Errorf("word: %q", got)
 	}
 	stderr.Reset()
 	Run([]string{"update", "root@203.0.113.7"}, strings.NewReader(""), new(strings.Builder), &stderr)
-	if !strings.Contains(stderr.String(), "Type: `moin update 203.0.113.7`") {
+	if !strings.Contains(stderr.String(), "Type: `moin update --server 203.0.113.7`") {
 		t.Errorf("update said %q", stderr.String())
 	}
 }
