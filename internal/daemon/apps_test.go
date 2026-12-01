@@ -574,4 +574,16 @@ func TestPruneKeepsNamedSources(t *testing.T) {
 	if _, err := os.Stat(source); err != nil {
 		t.Fatalf("the source of a failed release a kept one names is gone: %v", err)
 	}
+	// A restart's compose.json leaves the build out, its base.json keeps
+	// it: the source stays for a build again.
+	for number := 3; number <= protocol.KeepReleases+2; number++ {
+		dir := a.releaseDir(app, number)
+		compose := `{"services": {"web": {"image": "ghcr.io/me/shop:` + strconv.Itoa(number) + `"}}}`
+		os.WriteFile(filepath.Join(dir, "compose.json"), []byte(compose), 0o600)
+		os.WriteFile(filepath.Join(dir, "base.json"), []byte(`{"services": {"web": {"build": {"context": "`+source+`"}}}}`), 0o600)
+	}
+	a.prune(context.Background(), app)
+	if _, err := os.Stat(source); err != nil {
+		t.Fatalf("the source a kept base.json names is gone: %v", err)
+	}
 }

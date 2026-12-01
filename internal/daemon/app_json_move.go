@@ -305,7 +305,8 @@ func moveRelease(dir string, live bool) error {
 // never stops the server. A release without its record lists its number
 // and time, as one from before records. A release without what moin
 // found is marked failed, so no rollback goes to it. Only for the live
-// release that stops the move: its domains would go.
+// release that stops the move, and so does a missing detected.json: its
+// domains would go.
 func readOldReleaseFiles(dir string, live bool) (releaseJSON, error) {
 	var release releaseJSON
 	if err := readOldFile(filepath.Join(dir, "deploy.json"), &release.Deploy); err != nil {
@@ -317,7 +318,11 @@ func readOldReleaseFiles(dir string, live bool) (releaseJSON, error) {
 		slog.Warn("the release's kind is left out", "error", err)
 	}
 	release.Kind = strings.TrimSpace(string(kind))
-	err = readOldFile(filepath.Join(dir, "detected.json"), &release.Detected)
+	detected := filepath.Join(dir, "detected.json")
+	err = readOldFile(detected, &release.Detected)
+	if err == nil && live && !exists(detected) {
+		err = fmt.Errorf("%s is missing", detected)
+	}
 	switch {
 	case err != nil && live:
 		return release, fmt.Errorf("%w. It is the live release: fix the file, then run the command again", err)

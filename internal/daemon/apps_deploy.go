@@ -705,15 +705,19 @@ func (a *apps) prune(ctx context.Context, app string) {
 }
 
 // sourcesNamed are the releases whose source the compose files of the
-// releases in numbers name, as releases/<n>/src.
+// releases in numbers name, as releases/<n>/src: compose.json for its
+// mounts and env files, and base.json for the build an image deploy or a
+// restart takes along, which compose.json leaves out.
 func (a *apps) sourcesNamed(app string, numbers map[int]bool) []int {
 	pattern := regexp.MustCompile(regexp.QuoteMeta(filepath.Join(a.appDir(app), "releases")+"/") + `([0-9]+)/src[/"]`)
 	found := []int{}
 	for number := range numbers {
-		body, _ := os.ReadFile(filepath.Join(a.releaseDir(app, number), "compose.json"))
-		for _, match := range pattern.FindAllStringSubmatch(string(body), -1) {
-			source, _ := strconv.Atoi(match[1])
-			found = append(found, source)
+		for _, name := range []string{"compose.json", "base.json"} {
+			body, _ := os.ReadFile(filepath.Join(a.releaseDir(app, number), name))
+			for _, match := range pattern.FindAllStringSubmatch(string(body), -1) {
+				source, _ := strconv.Atoi(match[1])
+				found = append(found, source)
+			}
 		}
 	}
 	return found

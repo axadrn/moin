@@ -127,6 +127,17 @@ func TestMoveToReleaseJSON(t *testing.T) {
 	if exists(filepath.Join(a.releaseDir("blog", 1), "release.json")) || !exists(filepath.Join(a.releaseDir("blog", 1), "detected.json")) {
 		t.Error("a failed move wrote release.json or deleted the old files")
 	}
+
+	// So does a live release without detected.json.
+	os.RemoveAll(a.releaseDir("blog", 1))
+	writeOldRelease(t, a, "blog", 1, map[string]string{"deploy.json": `{"number":1,"at":"2026-11-01T10:00:00Z","status":"ok"}`, "kind": "build"})
+	err = MoveToAppJSON(dir)
+	if err == nil || !strings.Contains(err.Error(), "live release") {
+		t.Errorf("a live release without detected.json moved: %v", err)
+	}
+	if exists(filepath.Join(a.releaseDir("blog", 1), "release.json")) || !exists(filepath.Join(a.releaseDir("blog", 1), "kind")) {
+		t.Error("a failed move wrote release.json or deleted the old files")
+	}
 }
 
 func writeOldRelease(t *testing.T, a *apps, app string, number int, files map[string]string) {
