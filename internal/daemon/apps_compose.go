@@ -506,7 +506,7 @@ func addEnv(service map[string]any, file string, env map[string]string) {
 
 // routeService puts a service on the proxy's network when it has an
 // address: the main service with its domains or instant address, another
-// one with its own domains. Its routes go to the proxy's folder once the
+// one with its own domains. Its routes go to the proxy once the
 // release runs (writeRoutes).
 func routeService(release *release, config map[string]any, name string, service map[string]any) {
 	detected := release.detected

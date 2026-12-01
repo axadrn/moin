@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -31,7 +32,7 @@ var serviceKeys = map[string]string{
 	"healthcheck":       "how moin sees it is up",
 	"depends_on":        "which services start first",
 	"restart":           "start again after a crash",
-	"labels":            "labels, such as the proxy's",
+	"labels":            "labels",
 	"networks":          "the app's own networks",
 	"links":             "other services of the app",
 	"ports":             "ports it opens",
@@ -134,6 +135,9 @@ type appRoom struct {
 	writable []string
 }
 
+// containerLike is a name that ends like a container's, such as web-1.
+var containerLike = regexp.MustCompile(`-[0-9]+$`)
+
 // beyondTheApp says why the server refuses a compose setting.
 const beyondTheApp = "this reaches beyond the app, so the server refuses it"
 
@@ -227,7 +231,7 @@ func (r appRoom) check(config map[string]any) string {
 	services, _ := config["services"].(map[string]any)
 	for _, name := range sortedKeys(services) {
 		service, _ := services[name].(map[string]any)
-		if reason := r.checkService(service); reason != "" {
+		if reason := r.checkService(name, service); reason != "" {
 			return "service " + name + ": " + reason
 		}
 	}
@@ -250,10 +254,14 @@ func (r appRoom) checkNetwork(key string, value any) string {
 	if network["driver"] != nil && network["driver"] != "bridge" {
 		return fmt.Sprintf("driver %v", network["driver"])
 	}
-	// The only network of another project an app joins is the proxy's.
+	// The only network of another project an app joins is the proxy's,
+	// under its own name, so checkService sees every service on it.
 	if network["external"] == true {
 		if name != proxyNetwork {
 			return "joins " + name + ", which is not the app's"
+		}
+		if key != proxyNetwork {
+			return "joins " + proxyNetwork + " as " + key + ": name it " + proxyNetwork
 		}
 		return ""
 	}
@@ -278,7 +286,7 @@ func (r appRoom) checkVolume(value any) string {
 
 // checkService checks one service: its settings are on the list, and those
 // that point at the server stay in the room.
-func (r appRoom) checkService(service map[string]any) string {
+func (r appRoom) checkService(name string, service map[string]any) string {
 	for _, key := range sortedKeys(service) {
 		if _, ok := serviceKeys[key]; !ok && !strings.HasPrefix(key, "x-") {
 			return key + " is not allowed"
@@ -331,6 +339,18 @@ func (r appRoom) checkService(service map[string]any) string {
 	}
 	if driver := logging["driver"]; driver != nil && driver != "json-file" && driver != "local" {
 		return fmt.Sprintf("logging driver %v is not allowed", driver)
+	}
+	// The proxy finds a service by its container name: on the proxy's
+	// network it takes no other name or address. compose names it there
+	// by the service's name too, which must not look like a container's.
+	networks, _ := service["networks"].(map[string]any)
+	if setting, onProxy := networks[proxyNetwork]; onProxy {
+		if reason := onlyKeys(setting); reason != "" {
+			return "networks " + proxyNetwork + ": " + reason
+		}
+		if name == proxyName || name == tunnelName || containerLike.MatchString(name) {
+			return "its name " + name + " is a container's name on " + proxyNetwork + ": rename the service"
+		}
 	}
 	sysctls, _ := service["sysctls"].(map[string]any)
 	for _, key := range sortedKeys(sysctls) {

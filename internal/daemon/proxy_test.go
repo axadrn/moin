@@ -216,7 +216,8 @@ func TestWriteRoutes(t *testing.T) {
 	if err := a.writeRoutes(app); err != nil {
 		t.Fatal(err)
 	}
-	if a.routesFile(app) != filepath.Join(filepath.Dir(a.dir), "traefik", "routes", "shop.yml") {
+	// The proxy writes its own folder: the routes are outside it.
+	if a.routesFile(app) != filepath.Join(filepath.Dir(a.dir), "routes", "shop.yml") || strings.HasPrefix(a.routesFile(app), a.proxyDir()+string(filepath.Separator)) {
 		t.Errorf("the routes file is %s", a.routesFile(app))
 	}
 	body, err := os.ReadFile(a.routesFile(app))
@@ -237,6 +238,11 @@ func TestWriteRoutes(t *testing.T) {
 	}
 	if body, _ := os.ReadFile(a.routesFile(app)); strings.Contains(string(body), "basicAuth") {
 		t.Errorf("no password, but:\n%s", body)
+	}
+	// A release it can't read keeps its routes.
+	os.WriteFile(filepath.Join(dir, "detected.json"), []byte("{"), 0o600)
+	if err := a.writeRoutes(app); err == nil || !exists(a.routesFile(app)) {
+		t.Errorf("a broken detected.json: %v", err)
 	}
 	saveJSON(filepath.Join(dir, "detected.json"), protocol.Detected{Service: "web", Port: 8080})
 	if err := a.writeRoutes(app); err != nil || exists(a.routesFile(app)) {

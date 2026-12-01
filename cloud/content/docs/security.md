@@ -99,18 +99,19 @@ After it, no public TCP port is left on the server.
 - In the tunnel's Public Hostnames, send each domain to `http://moin-traefik:8080`.
 - `moin secure my-server --tunnel off` takes the web out of the tunnel. It comes on ports 80 and 443 again.
 
+### A server without apps
+
+A server can run moin with no app. Then moin is only there for the firewall, the knocks and the reports. `moin servers add my-server` sets it up. It starts no proxy. So nothing listens on 80 and 443. `moin secure my-server` closes public SSH. It closes every other port too. It does not ask about a tunnel, because nothing needs to come in. The first deploy starts the proxy. Then 80 and 443 open.
+
 ## The proxy
 
 The proxy takes the web traffic of every app, on ports 80 and 443 or from the tunnel. It is the part of moin that faces the internet. So it gets as little as it can:
 
 - It has no Docker access.
-- It reads only its own folder, `/var/lib/moin/traefik`: its certificates, and one file of routes per app. moin writes that file when the app deploys, and removes it with the app. The proxy can't change the routes.
+- It writes only its own folder, `/var/lib/moin/traefik`: its certificates.
+- It reads the routes from `/var/lib/moin/routes`, one file per app, read-only. moin writes that file when the app deploys, and removes it with the app. The proxy can't change the routes.
 - An app's password is in that file as a bcrypt hash. Never the password.
-- The env vars and the data of your apps are not in its folder.
-
-### A server without apps
-
-A server can run moin with no app. Then moin is only there for the firewall, the knocks and the reports. `moin servers add my-server` sets it up. It starts no proxy. So nothing listens on 80 and 443. `moin secure my-server` closes public SSH. It closes every other port too. It does not ask about a tunnel, because nothing needs to come in. The first deploy starts the proxy. Then 80 and 443 open.
+- It never sees the env vars or the data of your apps.
 
 ## Knocks
 

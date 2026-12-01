@@ -19,7 +19,7 @@ import (
 // user:hash, the hash made here with bcrypt. With it the proxy asks every
 // visitor of the app for the user and the password, on every address.
 //
-// The proxy reads the line from the app's routes file in its own folder
+// The proxy reads the line from the app's routes file
 // (writeRoutes): a new password reaches it with the release that starts
 // for it.
 

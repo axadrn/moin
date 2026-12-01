@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -22,8 +23,9 @@ import (
 
 // Every server runs one Traefik container for all apps. It takes 80 and
 // 443, gets certificates from Let's Encrypt and sends HTTP to HTTPS. Apps
-// join its network. The proxy has no Docker access and reads only its own
-// folder: the daemon writes the routes of each app there (writeRoutes).
+// join its network. The proxy has no Docker access. It writes only its own
+// folder, and reads the routes the daemon writes for each app, read-only
+// (writeRoutes).
 const proxyImage = "traefik:v3.6"
 
 var domainPattern = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
@@ -235,13 +237,18 @@ func wwwApexes(domains []string) []string {
 	return apexes
 }
 
-// proxyDir is the proxy's own folder, the only one it reads: its
-// certificates, and in routes a file for each app with an address.
+// proxyDir is the proxy's own folder, its certificates. It is the only
+// folder the proxy writes.
 func (a *apps) proxyDir() string { return filepath.Join(filepath.Dir(a.dir), "traefik") }
 
-// routesFile is the file of the app's routes in the proxy's folder.
+// routesDir holds a file for each app with an address, which only the
+// daemon writes. The proxy reads it, read-only. It is not inside the
+// proxy's own folder, so the proxy can't change it.
+func (a *apps) routesDir() string { return filepath.Join(filepath.Dir(a.dir), "routes") }
+
+// routesFile is the file of the app's routes.
 func (a *apps) routesFile(app string) string {
-	return filepath.Join(a.proxyDir(), "routes", app+".yml")
+	return filepath.Join(a.routesDir(), app+".yml")
 }
 
 // writeRoutes writes the routes of the app's live release, with its
@@ -249,13 +256,21 @@ func (a *apps) routesFile(app string) string {
 // address. The proxy sees a new file at once.
 func (a *apps) writeRoutes(app string) error {
 	list := []routes{}
-	if a.current(app) > 0 {
+	if current := a.current(app); current > 0 {
 		config, err := readJSON(a.composeJSON(app))
 		if err != nil {
 			return err
 		}
 		services, _ := config["services"].(map[string]any)
-		detected, _ := a.live(app)
+		// A file it can't read keeps the routes as they are.
+		var detected protocol.Detected
+		body, err := os.ReadFile(filepath.Join(a.releaseDir(app, current), "detected.json"))
+		if err == nil {
+			err = json.Unmarshal(body, &detected)
+		}
+		if err != nil {
+			return err
+		}
 		users, err := a.passwordUsers(app)
 		if err != nil {
 			return err
@@ -283,7 +298,10 @@ func joinProxyNetwork(config, service map[string]any, app string) {
 	if networks == nil {
 		networks = map[string]any{"default": nil}
 	}
-	networks[proxyNetwork] = nil
+	// Settings of its own there stay, for the check to see.
+	if _, ok := networks[proxyNetwork]; !ok {
+		networks[proxyNetwork] = nil
+	}
 	service["networks"] = networks
 	top, _ := config["networks"].(map[string]any)
 	if top == nil {
@@ -310,7 +328,7 @@ func (a *apps) ensureProxy(ctx context.Context, logf func(string, ...any)) error
 		}
 	}
 	data := a.proxyDir()
-	routesDir := filepath.Join(data, "routes")
+	routesDir := a.routesDir()
 	// Its certificates in /data, the routes read-only: only the daemon
 	// writes them.
 	mounts := []string{"-v", data + ":/data", "-v", routesDir + ":/routes:ro"}
@@ -322,19 +340,21 @@ func (a *apps) ensureProxy(ctx context.Context, logf func(string, ...any)) error
 	if err == nil && strings.TrimSpace(running) == "true "+proxyImage+" "+mode+" "+setup {
 		return nil
 	}
-	if err == nil {
-		_, _ = a.output(ctx, "docker", "rm", "-f", proxyName)
+	old := err == nil
+	// The new proxy finds the routes of every app, also of an app deployed
+	// before it. They are written before the old proxy goes.
+	for _, folder := range []string{data, routesDir} {
+		if err := os.MkdirAll(folder, 0o700); err != nil {
+			return err
+		}
 	}
-	// The new proxy finds the routes of every app in its folder, also of
-	// an app deployed before it.
 	for _, app := range a.names() {
 		if err := a.writeRoutes(app); err != nil {
 			logf("the routes of %s: %s", app, err)
 		}
 	}
-	err = os.MkdirAll(routesDir, 0o700)
-	if err != nil {
-		return err
+	if old {
+		_, _ = a.output(ctx, "docker", "rm", "-f", proxyName)
 	}
 	args := []string{"run", "-d", "--name", proxyName, "--restart", "unless-stopped",
 		"--network", proxyNetwork, "--label", labelMode + "=" + mode, "--label", labelSetup + "=" + setup}
