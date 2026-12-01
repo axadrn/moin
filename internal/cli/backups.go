@@ -106,7 +106,7 @@ func appBackupsOn(ctx context.Context, flags *flagSet, app, from string, stdout 
 }
 
 // whereFlags are the flags of a command that say where app is, as you
-// ran it: -s, and --from with --key for the copies of another server. A
+// ran it: --server, and --from with --key for the copies of another server. A
 // hint with them works as it is printed.
 func whereFlags(flags *flagSet, from string) string {
 	line := ""
@@ -151,8 +151,8 @@ func printAppBackups(stdout io.Writer, backup appBackup) {
 	}
 }
 
-// printEveryBackup shows the backups of every app, of the server -s
-// names or of all, each under its name and server.
+// printEveryBackup shows the backups of every app, of the server
+// --server names or of all, each under its name and server.
 func printEveryBackup(ctx context.Context, flags *flagSet, stdout io.Writer) error {
 	servers := []string{flags.serverNamed()}
 	if servers[0] == "" {

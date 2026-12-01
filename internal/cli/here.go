@@ -26,7 +26,7 @@ func here(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer)
 	}
 	err := hereCommand(ctx, args, stdin, stdout)
 	if errors.As(err, new(usageError)) {
-		return fmt.Errorf("%w. The CLI may be newer than %s %s on this server: put its version here with `%s update <server>`", err, build.Name, build.Version, build.Name)
+		return fmt.Errorf("%w. This CLI and %s %s on this server run different versions. Update both: `%s update`, then `%s update <server>`", err, build.Name, build.Version, build.Name, build.Name)
 	}
 	return err
 }
