@@ -14,7 +14,7 @@ import (
 // after the next release.
 
 // oldAppFiles are the small files app.json replaces.
-var oldAppFiles = []string{"current", "deploying", "stopped", "project", "volumes.json", "images", "before-sql.json"}
+var oldAppFiles = []string{"current", "deploying", "stopped", "project", "volumes.json", "images", "before-sql.json", "domains", "htpasswd"}
 
 // MoveToAppJSON moves the small files of every app on this server into
 // its app.json. The daemon runs it when it starts, and every `moin here`
@@ -33,10 +33,13 @@ func MoveToAppJSON(dir string) error {
 
 // moveToAppJSON writes what the old files of the app say into its
 // app.json, then deletes them, under the app's lock. When app.json is
-// there already it wins, and old files are leftovers, with one exception:
-// a higher number in current is of a deploy an older moin finished after
-// the move, which runs now. Running it twice changes nothing. A file it
-// cannot read stops it, and nothing is lost: the next run tries again.
+// there already it wins, and old files are leftovers, with two
+// exceptions: a higher number in current is of a deploy an older moin
+// finished after the move, which runs now. And domains or a password
+// app.json has none of come from the old files, so an app.json from
+// before they moved into it keeps no app open to everyone. Running it
+// twice changes nothing. A file it cannot read stops it, and nothing is
+// lost: the next run tries again.
 func (a *apps) moveToAppJSON(app string) error {
 	if !a.hasOldFiles(app) {
 		return nil
@@ -54,6 +57,12 @@ func (a *apps) moveToAppJSON(app string) error {
 		err = a.change(app, func(state *App) error {
 			if old.Current > state.Current {
 				state.Current, state.Stopped = old.Current, false
+			}
+			if len(state.Domains) == 0 {
+				state.Domains = old.Domains
+			}
+			if state.Password == nil {
+				state.Password = old.Password
 			}
 			return nil
 		})
@@ -118,6 +127,33 @@ func (a *apps) readOldFiles(app string) (App, error) {
 	var note sqlNote
 	if json.Unmarshal(body, &note) == nil && note.Copy != "" {
 		state.BeforeSQL = &note
+	}
+	// domains has a line per domain: the domain, and the service it
+	// reaches when it is not the main one.
+	if body, err = read("domains"); err != nil {
+		return state, err
+	}
+	for _, line := range strings.Split(string(body), "\n") {
+		fields := strings.Fields(line)
+		switch len(fields) {
+		case 0:
+		case 1:
+			state.Domains = append(state.Domains, Domain{Domain: fields[0]})
+		default:
+			state.Domains = append(state.Domains, Domain{Domain: fields[0], Service: fields[1]})
+		}
+	}
+	// htpasswd has one line, user:hash. Anything else stops the move:
+	// an app moin cannot tell the password of must not open to everyone.
+	if body, err = read("htpasswd"); err != nil {
+		return state, err
+	}
+	if lines := strings.Fields(string(body)); len(lines) > 0 {
+		user, hash, ok := strings.Cut(lines[0], ":")
+		if len(lines) > 1 || !ok || user == "" || hash == "" {
+			return state, errors.New("htpasswd: want one line, user:hash")
+		}
+		state.Password = &Password{User: user, Hash: hash}
 	}
 	return state, nil
 }

@@ -93,7 +93,7 @@ type routes struct {
 	// servers are the addresses of the service's containers, such as
 	// http://my-app-web-1:8080.
 	servers []string
-	// users are the lines of the app's password file, user:hash, none for
+	// users are the lines of the app's password, user:hash, none for
 	// an app without a password. Every router of the app asks for it.
 	users []string
 }
@@ -101,7 +101,7 @@ type routes struct {
 // appRoutes are the routes of an app that runs as the compose project
 // name: the main service with its domains and instant address, another
 // one with its own domains, on a router of its own and its own port.
-// users are the lines of the app's password file.
+// users are the lines of the app's password (passwordUsers).
 func appRoutes(app, name string, detected protocol.Detected, services map[string]any, users []string) []routes {
 	list := []routes{}
 	if len(detected.Domains) > 0 || detected.Instant != "" {

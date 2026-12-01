@@ -23,6 +23,8 @@ func TestMoveToAppJSON(t *testing.T) {
 		"volumes.json":    `{"data":"moin-shop_data"}`,
 		"images":          "moin-shop-web:7\npostgres:16\n",
 		"before-sql.json": `{"database":"/data/app.db","copy":"20261127T140700Z-482913"}`,
+		"domains":         "shop.example.com\napi.example.com api\n",
+		"htpasswd":        "ada:$2a$10$hash\n",
 	}
 	writeOld(t, a, "shop", old)
 	writeOld(t, a, "blog", map[string]string{"current": "2"})
@@ -38,6 +40,8 @@ func TestMoveToAppJSON(t *testing.T) {
 		Volumes:   map[string]string{"data": "moin-shop_data"},
 		Images:    []string{"moin-shop-web:7", "postgres:16"},
 		BeforeSQL: &sqlNote{Database: "/data/app.db", Copy: "20261127T140700Z-482913"},
+		Domains:   []Domain{{Domain: "shop.example.com"}, {Domain: "api.example.com", Service: "api"}},
+		Password:  &Password{User: "ada", Hash: "$2a$10$hash"},
 	}
 	if got, err := a.load("shop"); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("shop = %+v %v, want %+v", got, err, want)
@@ -62,7 +66,7 @@ func TestMoveToAppJSON(t *testing.T) {
 	}
 
 	// Leftovers, like from a move that stopped halfway: app.json wins.
-	writeOld(t, a, "shop", map[string]string{"current": "3", "images": "nginx:1\n"})
+	writeOld(t, a, "shop", map[string]string{"current": "3", "images": "nginx:1\n", "domains": "old.example.com\n", "htpasswd": "bob:$2a$10$old\n"})
 	if err := MoveToAppJSON(dir); err != nil {
 		t.Fatal(err)
 	}
@@ -82,6 +86,28 @@ func TestMoveToAppJSON(t *testing.T) {
 	if got, _ := a.load("shop"); got.Current != 8 || got.Stopped || a.hasOldFiles("shop") {
 		t.Errorf("after a newer current: %+v", got)
 	}
+
+	// An app.json without domains or a password, like one from before
+	// they moved into it, takes them from the old files: the app does not
+	// open to everyone.
+	writeOld(t, a, "blog", map[string]string{"domains": "blog.example.com\n", "htpasswd": "ada:$2a$10$hash\n"})
+	if err := MoveToAppJSON(dir); err != nil {
+		t.Fatal(err)
+	}
+	want = App{Current: 2, Domains: []Domain{{Domain: "blog.example.com"}}, Password: &Password{User: "ada", Hash: "$2a$10$hash"}}
+	if got, _ := a.load("blog"); !reflect.DeepEqual(got, want) || a.hasOldFiles("blog") {
+		t.Errorf("blog after its domains and password: %+v", got)
+	}
+
+	// A password file it cannot tell the password from stops the move.
+	writeOld(t, a, "docs", map[string]string{"htpasswd": "ada:$2a$10$hash\nbob:$2a$10$hash\n"})
+	if err := MoveToAppJSON(dir); err == nil {
+		t.Error("two users in htpasswd moved")
+	}
+	if _, err := os.Stat(a.appFile("docs")); err == nil || !a.hasOldFiles("docs") {
+		t.Error("a failed move wrote app.json or deleted the old files")
+	}
+	os.RemoveAll(a.appDir("docs"))
 
 	// A file it cannot read stops the move, and nothing is deleted.
 	writeOld(t, a, "wiki", map[string]string{"project": "wiki"})
@@ -135,5 +161,34 @@ func TestChangeKeepsEveryChange(t *testing.T) {
 		if !slices.Contains(state.Images, fmt.Sprintf("image:%d", i)) {
 			t.Errorf("image:%d is lost: %v", i, state.Images)
 		}
+	}
+}
+
+// TestDomainsAddKeepsEvery: `domains add` from commands at once, each
+// with its own process, keeps every domain. The same domain twice is
+// refused.
+func TestDomainsAddKeepsEvery(t *testing.T) {
+	dir := t.TempDir()
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Go(func() {
+			if err := newApps(dir).addDomain("shop", Domain{Domain: fmt.Sprintf("shop-%d.example.com", i)}); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	a := newApps(dir)
+	list := a.domainList("shop")
+	for i := range 20 {
+		if !slices.Contains(list, Domain{Domain: fmt.Sprintf("shop-%d.example.com", i)}) {
+			t.Errorf("shop-%d.example.com is lost: %v", i, list)
+		}
+	}
+	if err := a.addDomain("shop", Domain{Domain: "shop-1.example.com"}); err == nil {
+		t.Error("the same domain twice")
+	}
+	if removed, err := a.removeDomain("shop", "shop-1.example.com"); err != nil || removed.Domain != "shop-1.example.com" || len(a.domainList("shop")) != 19 {
+		t.Errorf("remove: %v %v", removed, err)
 	}
 }

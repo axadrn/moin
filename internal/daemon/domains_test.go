@@ -76,15 +76,13 @@ func TestWwwRedirectsToTheApex(t *testing.T) {
 	}
 }
 
-// TestServiceDomains: a line "domain service" in the domains file sends
-// the domain to another service than the main one, on a router of its own
+// TestServiceDomains: a domain with a service sends it to another service than the main one, on a router of its own
 // and the service's own port.
 func TestServiceDomains(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
 	os.MkdirAll(a.releaseDir("shop", 1), 0o700)
-	writeState(a.appFile("shop"), App{Current: 1})
-	os.WriteFile(a.domainsFile("shop"), []byte("shop.example.com\napi.example.com api\n"), 0o600)
+	writeState(a.appFile("shop"), App{Current: 1, Domains: []Domain{{Domain: "shop.example.com"}, {Domain: "api.example.com", Service: "api"}}})
 	routing := a.routing("shop")
 	routing.InstantIP = ""
 	if strings.Join(routing.Domains, " ") != "shop.example.com" || strings.Join(routing.Services["api"], " ") != "api.example.com" {
@@ -101,7 +99,7 @@ func TestServiceDomains(t *testing.T) {
 	if _, err := route("shop", protocol.Detected{Service: "web"}, &protocol.Domains{Domains: []string{"api.example.com"}, Services: routing.Services}); err == nil {
 		t.Error("one domain for two services")
 	}
-	// A line that names the main service is one of its domains.
+	// A domain that names the main service is one of its domains.
 	main, _ := route("shop", protocol.Detected{Service: "web"}, &protocol.Domains{Services: map[string][]string{"web": {"www.example.com"}}})
 	if strings.Join(main.Domains, " ") != "www.example.com" || main.ServiceDomains != nil {
 		t.Errorf("main by name: %+v", main)

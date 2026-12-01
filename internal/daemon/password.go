@@ -5,19 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
-	"path/filepath"
 	"regexp"
-	"strings"
 
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/axadrn/moin/internal/build"
 )
 
-// An app's password lives on the server in apps/<app>/htpasswd: one line,
-// user:hash, the hash made here with bcrypt. With it the proxy asks every
-// visitor of the app for the user and the password, on every address.
+// An app's password lives on the server in its app.json: the user and
+// the hash, made here with bcrypt. With it the proxy asks every visitor
+// of the app for the user and the password, on every address.
 //
 // The proxy reads the line from the app's routes file
 // (writeRoutes): a new password reaches it with the release that starts
@@ -26,18 +23,24 @@ import (
 // PasswordUser is the user of an app's password when you name none.
 const PasswordUser = build.Name
 
-// passwordUser is a user name: no colon, which ends it in the file, and
-// no space.
+// Password is the user of an app's password and the bcrypt hash of it.
+type Password struct {
+	User string `json:"user"`
+	Hash string `json:"hash"`
+}
+
+// passwordUser is a user name: no colon, which ends it in the proxy's
+// user:hash line, and no space.
 var passwordUser = regexp.MustCompile(`^[A-Za-z0-9._@-]{1,64}$`)
 
 // bcryptLimit is how many bytes of a password bcrypt reads.
 const bcryptLimit = 72
 
-// passwordFile is the file of the app's password.
-func (a *apps) passwordFile(app string) string { return filepath.Join(a.appDir(app), "htpasswd") }
-
 // hasPassword reports whether the app asks for a password.
-func (a *apps) hasPassword(app string) bool { return exists(a.passwordFile(app)) }
+func (a *apps) hasPassword(app string) bool {
+	state, _ := a.load(app)
+	return state.Password != nil
+}
 
 // SetPasswordHere makes the app ask every visitor for user and password,
 // and starts it with them, without a build. When that fails, the
@@ -53,11 +56,11 @@ func SetPasswordHere(ctx context.Context, dir, app, user, password string, out i
 	if !passwordUser.MatchString(user) {
 		return Result{}, fmt.Errorf("%q is not a user name: letters, digits, dots and dashes", user)
 	}
-	line, err := passwordLine(user, password)
+	hash, err := passwordHash(password)
 	if err != nil {
 		return Result{}, err
 	}
-	return a.changePassword(ctx, app, []byte(line), out)
+	return a.changePassword(ctx, app, &Password{User: user, Hash: hash}, out)
 }
 
 // RemovePasswordHere lets every visitor in again and starts the app
@@ -73,9 +76,8 @@ func RemovePasswordHere(ctx context.Context, dir, app string, out io.Writer) (Re
 	return a.changePassword(ctx, app, nil, out)
 }
 
-// passwordLine is the line of a password file: the user and the bcrypt
-// hash of the password.
-func passwordLine(user, password string) (string, error) {
+// passwordHash is the bcrypt hash of the password.
+func passwordHash(password string) (string, error) {
 	if password == "" {
 		return "", errors.New("no password, nothing changed")
 	}
@@ -86,45 +88,43 @@ func passwordLine(user, password string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return user + ":" + string(hash) + "\n", nil
+	return string(hash), nil
 }
 
-// changePassword writes the app's password file, or removes it for no
-// line, and applies it. A failed deploy puts the old file back, and the
-// old routes, as the old release runs again.
-func (a *apps) changePassword(ctx context.Context, app string, line []byte, out io.Writer) (Result, error) {
-	file := a.passwordFile(app)
-	old, _ := os.ReadFile(file)
-	if err := writePassword(file, line); err != nil {
+// changePassword sets the app's password, or removes it for nil, under
+// the app's lock, and applies it. A failed deploy puts the old password
+// back, and the old routes, as the old release runs again.
+func (a *apps) changePassword(ctx context.Context, app string, password *Password, out io.Writer) (Result, error) {
+	old, err := a.setPassword(app, password)
+	if err != nil {
 		return Result{}, err
 	}
 	result, err := a.deployHere(ctx, a.newStart(app), out)
 	if err != nil {
-		_ = writePassword(file, old)
+		_, _ = a.setPassword(app, old)
 		_ = a.writeRoutes(app)
 	}
 	return result, err
 }
 
-// writePassword writes a password file for root alone, or removes it for
-// no line.
-func writePassword(file string, line []byte) error {
-	if len(line) == 0 {
-		err := os.Remove(file)
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		return err
-	}
-	return writeWhole(file, line)
+// setPassword writes the app's password into its app.json, under the
+// app's lock, and says what it was.
+func (a *apps) setPassword(app string, password *Password) (*Password, error) {
+	defer a.lock(app)()
+	var old *Password
+	err := a.change(app, func(state *App) error {
+		old, state.Password = state.Password, password
+		return nil
+	})
+	return old, err
 }
 
-// passwordUsers are the lines of the app's password file, none for an app
-// without a password.
+// passwordUsers are the lines the proxy asks with, user:hash, none for an
+// app without a password.
 func (a *apps) passwordUsers(app string) ([]string, error) {
-	body, err := os.ReadFile(a.passwordFile(app))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+	state, err := a.load(app)
+	if err != nil || state.Password == nil {
+		return nil, err
 	}
-	return strings.Fields(string(body)), err
+	return []string{state.Password.User + ":" + state.Password.Hash}, nil
 }
