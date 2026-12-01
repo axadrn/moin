@@ -92,7 +92,7 @@ moin looks at your folder, and builds it like this:
 
 Railpack says what it found, like `→ Railpack: Node 24.11.1, start: npm run start`, dimmed under the step.
 
-Without a compose file, your app listens on `PORT`, which is `8080`, on every address, not only `localhost`. A SQLite file goes in `DATA_DIR`, which is `/data`, so it is kept and backed up. Settings and secrets go in its env: `moin env edit --app my-app --server my-server`. [Docker and compose](/docs/basics/docker)
+Without a compose file, your app listens on `PORT`, which is `8080`, on every address, not only `localhost`. A SQLite file goes in `DATA_DIR`, which is `/data`, so it is kept and backed up. Settings and secrets go in its env: `moin env set <NAME> --app my-app --server my-server`. [Docker and compose](/docs/basics/docker)
 
 ## 6. Close public SSH
 

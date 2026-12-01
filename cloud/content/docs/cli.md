@@ -138,9 +138,9 @@ In the tables below, `…` stands for `--app <app> --server <server>`, which eve
 | Command | What it does |
 | --- | --- |
 | `moin env` | the names of the env vars of every app, never the values. `--app` and `--server` narrow it |
-| `moin env edit …` | open `$EDITOR` with the values. The app restarts with them |
-| `moin env set <NAME> …` | set one. The value is asked without showing it, or read from stdin. Never an argument |
-| `moin env push [file\|-] …` | replace the env with a `.env` file, or stdin with `-`. Lists the names that change and asks first |
+| `moin env set <NAME> …` | set one. The value is asked without showing it, or read from stdin. Never an argument. The app restarts with it |
+| `moin env set --file <file\|-> …` | set each name of a `.env` file, or of stdin with `-`. The names not in it stay. Shows the names, never a value, and asks first. In a script, add `--yes` |
+| `moin env rm <NAME> …` | remove one. It asks first |
 | `moin domains` | the domains of every app. `--app` and `--server` narrow it |
 | `moin domains add <domain> …` | add a domain, with HTTPS. `--service api` sends it to another service than the main one |
 | `moin domains rm <domain> …` | remove one. It asks first |

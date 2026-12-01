@@ -47,7 +47,7 @@ func TestMissingEnvFile(t *testing.T) {
 		}}}
 	}
 	err := checkSourceFiles("shop", src, config(true))
-	if err == nil || !strings.Contains(err.Error(), "moin env push .env --app shop --server ") {
+	if err == nil || !strings.Contains(err.Error(), "moin env set --file .env --app shop --server ") {
 		t.Errorf("missing: %v", err)
 	}
 	if err := checkSourceFiles("shop", src, config(false)); err != nil {

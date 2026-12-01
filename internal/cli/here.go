@@ -246,9 +246,12 @@ func hereExec(ctx context.Context, dir string, args []string, stdin io.Reader, s
 	return err
 }
 
-// hereEnv is `here env <app>`, the names, `here env get <app>`, the .env
-// text, `here env set <app>`, a new .env text from stdin, and `here env
-// set <app> <NAME>`, the value of one from stdin.
+// hereEnv is `here env <app>`, the names, `here env set <app> <NAME>`,
+// the value of one from stdin, `here env set-file <app>`, a .env text
+// from stdin whose names it sets, and `here env rm <app> <NAME>`. No
+// value ever leaves the server. set-file is a word of its own: a server
+// of an older version, where a .env text replaced the whole env, refuses
+// it instead of removing the names that are not in the file.
 func hereEnv(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) == 3 && args[0] == "set" {
 		value, err := io.ReadAll(io.LimitReader(stdin, 1<<20))
@@ -258,24 +261,20 @@ func hereEnv(ctx context.Context, dir string, args []string, stdin io.Reader, st
 		saved, err := daemon.SetEnvVarHere(dir, args[1], args[2], string(value))
 		return respond(stdout, saved, err)
 	}
-	if len(args) == 2 && args[0] == "get" {
-		text, err := daemon.EnvFileHere(dir, args[1])
-		if err != nil {
-			return err
-		}
-		_, err = io.WriteString(stdout, text)
-		return err
-	}
-	if len(args) == 2 && args[0] == "set" {
+	if len(args) == 2 && args[0] == "set-file" {
 		text, err := io.ReadAll(io.LimitReader(stdin, 1<<20))
 		if err != nil {
 			return err
 		}
-		value, err := daemon.SetEnvHere(dir, args[1], string(text))
-		return respond(stdout, value, err)
+		saved, err := daemon.SetEnvHere(dir, args[1], string(text))
+		return respond(stdout, saved, err)
+	}
+	if len(args) == 3 && args[0] == "rm" {
+		saved, err := daemon.RemoveEnvVarHere(dir, args[1], args[2])
+		return respond(stdout, saved, err)
 	}
 	if len(args) != 1 {
-		return usageError("usage: here env <app> | get <app> | set <app> [<NAME>]")
+		return usageError("usage: here env <app> | set <app> <NAME> | set-file <app> | rm <app> <NAME>")
 	}
 	value, err := daemon.EnvNamesHere(dir, args[0])
 	return respond(stdout, value, err)

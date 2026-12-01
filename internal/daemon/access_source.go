@@ -43,7 +43,7 @@ func checkSourceFiles(app, src string, config map[string]any) error {
 		}
 		if missing := missingEnvFile(service); missing != "" {
 			relative, _ := filepath.Rel(resolved(src), resolved(missing))
-			return fmt.Errorf("service %s reads %s, which is not in your commit. Send its values with `%s`, then make it optional in compose.yml: `env_file: [{path: %s, required: false}]`", name, relative, appCommand(app, "env", "push", relative), relative)
+			return fmt.Errorf("service %s reads %s, which is not in your commit. Send its values with `%s`, then make it optional in compose.yml: `env_file: [{path: %s, required: false}]`", name, relative, appCommand(app, "env", "set", "--file", relative), relative)
 		}
 	}
 	return nil

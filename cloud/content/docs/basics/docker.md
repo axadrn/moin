@@ -60,7 +60,7 @@ volumes:
 - `services` are the boxes. Here `web`, built from your Dockerfile, and `db`, a ready Postgres image.
 - They reach each other by name. The app finds Postgres at `db:5432`.
 - `pgdata` is a named volume. Postgres's files outlive every release.
-- `${POSTGRES_PASSWORD}` comes from the env. With moin: `moin env edit --app my-app --server my-server`.
+- `${POSTGRES_PASSWORD}` comes from the env. With moin: `moin env set POSTGRES_PASSWORD --app my-app --server my-server`.
 
 No `ports` on `db`. Only the app reaches it. A published port would open it to the internet. [Ports and the firewall](/docs/basics/ports#docker-walks-past-ufw)
 

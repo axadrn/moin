@@ -79,7 +79,6 @@ func printUsage(w io.Writer) {
 
 // Run runs one command and returns the exit code.
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	// SIGHUP too: a closed terminal still lets env edit remove its file.
 	ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 	defer stop()
 

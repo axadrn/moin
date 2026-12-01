@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 )
 
@@ -24,16 +23,37 @@ func TestEnvBeforeTheFirstDeploy(t *testing.T) {
 	if err != nil || !slices.Equal(names, []string{"DATABASE_URL"}) {
 		t.Errorf("names = %v, %v", names, err)
 	}
-	text, err := EnvFileHere(dir, "new-app")
-	if err != nil || !strings.Contains(text, `DATABASE_URL="postgres://db/app"`) {
-		t.Errorf("env file = %q, %v", text, err)
-	}
-	saved, err = SetEnvHere(dir, "new-app", "SECRET_KEY=abc\n")
-	if err != nil || !slices.Equal(saved.Added, []string{"SECRET_KEY"}) || !slices.Equal(saved.Removed, []string{"DATABASE_URL"}) {
-		t.Errorf("replace = %+v, %v", saved, err)
+	saved, err = SetEnvHere(dir, "new-app", "SECRET_KEY=abc\nDATABASE_URL=postgres://db/other\n")
+	if err != nil || !slices.Equal(saved.Added, []string{"SECRET_KEY"}) || !slices.Equal(saved.Replaced, []string{"DATABASE_URL"}) || len(saved.Removed) > 0 {
+		t.Errorf("a file = %+v, %v: want one added, one replaced, none removed", saved, err)
 	}
 	if saved, _ := SetEnvVarHere(dir, "new-app", "SECRET_KEY", "abc"); !saved.None() {
 		t.Errorf("the same value again = %+v, want no change", saved)
+	}
+}
+
+// TestEnvFileKeepsTheOthers: a file sets its names, the names it does not
+// have stay. Only rm removes one.
+func TestEnvFileKeepsTheOthers(t *testing.T) {
+	dir := t.TempDir()
+	if _, err := SetEnvVarHere(dir, "shop", "PORT", "3000"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SetEnvHere(dir, "shop", "API_KEY=abc\n"); err != nil {
+		t.Fatal(err)
+	}
+	if names, _ := EnvNamesHere(dir, "shop"); !slices.Equal(names, []string{"API_KEY", "PORT"}) {
+		t.Errorf("names = %v, want both", names)
+	}
+	saved, err := RemoveEnvVarHere(dir, "shop", "PORT")
+	if err != nil || !slices.Equal(saved.Removed, []string{"PORT"}) {
+		t.Errorf("rm = %+v, %v", saved, err)
+	}
+	if names, _ := EnvNamesHere(dir, "shop"); !slices.Equal(names, []string{"API_KEY"}) {
+		t.Errorf("names = %v, want API_KEY alone", names)
+	}
+	if saved, _ := RemoveEnvVarHere(dir, "shop", "PORT"); !saved.None() {
+		t.Errorf("rm of a name that is gone = %+v, want no change", saved)
 	}
 }
 
