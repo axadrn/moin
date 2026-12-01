@@ -64,6 +64,11 @@ func nameServer(name string) error {
 	if !serverName.MatchString(name) {
 		return fmt.Errorf("%q cannot name a server: letters, digits, dots, dashes and underscores", name)
 	}
-	config.Name = name
-	return SaveConfig(config)
+	return changeConfig(func(config *Config) error {
+		// A name another command gave it meanwhile stays.
+		if config.Name == "" {
+			config.Name = name
+		}
+		return nil
+	})
 }

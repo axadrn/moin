@@ -2,9 +2,11 @@ package daemon
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -155,7 +157,7 @@ func TestScheduleLimits(t *testing.T) {
 
 // What a command changes in the config leaves your comments where they
 // are, and never writes the hostname down as the server's name.
-func TestSaveConfigKeepsCommentsAndNoHostname(t *testing.T) {
+func TestChangeConfigKeepsCommentsAndNoHostname(t *testing.T) {
 	file := useConfig(t, `# The config of our server.
 
 # Where the backups go.
@@ -187,11 +189,16 @@ backups:
 	}
 }
 
-// SaveConfig writes the file for root only, and it reads back the same.
-func TestSaveConfig(t *testing.T) {
+// changeConfig writes the file for root only, and it reads back the same.
+func TestChangeConfig(t *testing.T) {
 	file := useConfig(t, "")
-	config := Config{Name: "prod", Alerts: []alert.Destination{{Kind: "webhook", URL: "https://example.com/hook"}}, Bucket: &Bucket{Bucket: "b", AccessKey: "k", SecretKey: "s"}}
-	if err := SaveConfig(config); err != nil {
+	err := changeConfig(func(config *Config) error {
+		config.Name = "prod"
+		config.Alerts = []alert.Destination{{Kind: "webhook", URL: "https://example.com/hook"}}
+		config.Bucket = &Bucket{Bucket: "b", AccessKey: "k", SecretKey: "s"}
+		return nil
+	})
+	if err != nil {
 		t.Fatal(err)
 	}
 	info, err := os.Stat(file)
@@ -202,7 +209,37 @@ func TestSaveConfig(t *testing.T) {
 	if err != nil || again.Bucket.SecretKey != "s" || again.Alerts[0].URL != "https://example.com/hook" {
 		t.Fatalf("read back %+v, %v", again, err)
 	}
-	if err := SaveConfig(Config{Bucket: &Bucket{}}); err == nil {
+	err = changeConfig(func(config *Config) error {
+		config.Bucket = &Bucket{}
+		return nil
+	})
+	if err == nil {
 		t.Fatal("saved a bucket without keys")
+	}
+}
+
+// Many changes at once each wait their turn: none is lost.
+func TestChangeConfigAtOnce(t *testing.T) {
+	useConfig(t, "")
+	const changes = 30
+	var wg sync.WaitGroup
+	for n := range changes {
+		wg.Go(func() {
+			err := changeConfig(func(config *Config) error {
+				config.Alerts = append(config.Alerts, alert.Destination{Kind: "webhook", URL: fmt.Sprintf("https://example.com/hook/%d", n)})
+				return nil
+			})
+			if err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	config, err := LoadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(config.Alerts) != changes {
+		t.Fatalf("%d alerts, want %d: changes were lost", len(config.Alerts), changes)
 	}
 }
