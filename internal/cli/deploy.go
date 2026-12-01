@@ -10,11 +10,14 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/style"
 )
 
@@ -23,8 +26,9 @@ import (
 // the app. The server is one of yours, with moin: `servers add` sets it
 // up.
 func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("deploy", "deploy --app <app> --server <server> [--image <image> | --catalog <name> [--domain <domain>]] [--no-copy] [--json]").withApp().withJSON()
+	flags := newFlags("deploy", "deploy --app <app> --server <server> [--image <image> | --catalog <name> [--domain <domain>]] [--no-copy] [--force] [--json]").withApp().withJSON()
 	noCopy := flags.Bool("no-copy", false, flags.does("no-copy"))
+	force := flags.Bool("force", false, flags.does("force"))
 	image := flags.String("image", "", flags.does("image"))
 	catalogApp := flags.String("catalog", "", flags.does("catalog"))
 	domain := flags.String("domain", "", flags.does("domain"))
@@ -76,6 +80,11 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	fmt.Fprintf(log, "%s · %s → %s\n", style.Bold.Render(app), from, server)
 	if err := checkServer(ctx, server, log); err != nil {
 		return err
+	}
+	if *image == "" && *catalogApp == "" {
+		if err := forward(ctx, server, app, *force); err != nil {
+			return err
+		}
 	}
 	if *image != "" {
 		if err := bringImage(ctx, server, *image, log); err != nil {
@@ -139,6 +148,36 @@ func onRemote(ctx context.Context) (remote string, ok bool) {
 		return remote, exec.CommandContext(ctx, "git", "merge-base", "--is-ancestor", "HEAD", "@{upstream}").Run() == nil
 	}
 	return "", false
+}
+
+// forward stops a deploy of this folder that would not move the app
+// forward. The folder must have the commit that runs live: else it holds
+// another app's code, or older code, and the deploy would replace the app
+// with it. --force deploys anyway. An app that follows a branch takes its
+// code from there, never from a folder. A new app, and a server that does
+// not say its commit, have nothing to check.
+func forward(ctx context.Context, server, app string, force bool) error {
+	status, err := serverStatus(ctx, server)
+	if err != nil {
+		return err
+	}
+	index := slices.IndexFunc(status.Apps, func(each daemon.AppStatus) bool { return each.Name == app })
+	if index < 0 {
+		return nil
+	}
+	live := status.Apps[index]
+	if live.Branch != "" {
+		return fmt.Errorf("%s follows %s on %s. Push to deploy, or stop following first: `%s follow --app %s --server %s --off`", app, live.Branch, server, build.Name, app, server)
+	}
+	if force || live.Commit == "" {
+		return nil
+	}
+	// No when HEAD does not build on it, and when git does not know it.
+	if exec.CommandContext(ctx, "git", "merge-base", "--is-ancestor", live.Commit, "HEAD").Run() == nil {
+		return nil
+	}
+	return fmt.Errorf("%s runs %s of %s, deployed %s. This folder does not have it: it is another app's code, or older. git pull, or deploy the right folder. To replace it anyway: `%s deploy --app %s --server %s --force`",
+		server, live.Commit[:min(len(live.Commit), 7)], app, human.Ago(live.Deployed, time.Now()), build.Name, app, server)
 }
 
 // runDeploy runs the deploy on the server and shows its log as it comes.

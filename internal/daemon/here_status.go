@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/internal/build"
@@ -55,6 +56,13 @@ type AppStatus struct {
 	// VERSION, like latest or 2.15.1.
 	Catalog string `json:"catalog,omitempty"`
 	Version string `json:"version,omitempty"`
+	// Commit is the commit the live release runs, and Deployed when that
+	// release started. A deploy from a folder checks that the folder has
+	// this commit. "" for a release without one, like a catalog app.
+	Commit   string    `json:"commit,omitempty"`
+	Deployed time.Time `json:"deployed,omitzero"`
+	// Branch is the branch the app follows, "" when it follows none.
+	Branch string `json:"branch,omitempty"`
 }
 
 // StatusHere looks at every app on this server.
@@ -88,13 +96,19 @@ func StatusHere(ctx context.Context, dir string) Status {
 			continue
 		}
 		detected, _ := a.live(app)
+		record := a.record(app, release)
 		entry := AppStatus{
 			Name:      app,
 			Release:   release,
 			Running:   a.running(ctx, app),
 			Addresses: a.addresses(detected),
 			Password:  a.hasPassword(app),
-			Catalog:   a.record(app, release).Catalog,
+			Catalog:   record.Catalog,
+			Commit:    record.Commit,
+			Deployed:  record.At,
+		}
+		if f, err := loadFollow(dir, app); err == nil {
+			entry.Branch = f.Branch
 		}
 		entry.Stopped = !entry.Running && a.stoppedOnPurpose(app)
 		for _, port := range published[app] {

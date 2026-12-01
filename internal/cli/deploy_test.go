@@ -1,13 +1,16 @@
 package cli
 
 import (
+	"encoding/json"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 )
 
@@ -102,5 +105,104 @@ func TestDeployImageWithoutGit(t *testing.T) {
 	_, err := deploySource(t.Context(), "traefik/whoami", "", io.Discard)
 	if err == nil || err.Error() != "deploy --image takes the compose.yml and the settings of this folder's commit, so it needs a git repository with a commit" {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// TestDeployOnlyMovesForward: a deploy of a folder goes on only when the
+// folder has the commit that runs live, so the code of another app, or
+// older code, never replaces an app by mistake. A fake ssh plays web-1,
+// where blog runs the commit of the test.
+func TestDeployOnlyMovesForward(t *testing.T) {
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		args = append([]string{"-C", dir, "-c", "user.name=Ada", "-c", "user.email=ada@example.com"}, args...)
+		out, err := exec.Command("git", args...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	commit := func(dir, message string) string {
+		git(dir, "commit", "-q", "--allow-empty", "--no-verify", "-m", message)
+		return git(dir, "rev-parse", "HEAD")
+	}
+	blog, shop := t.TempDir(), t.TempDir()
+	git(blog, "init", "-q", "-b", "main")
+	git(shop, "init", "-q", "-b", "main")
+	commit(shop, "shop")
+	older := commit(blog, "one")
+	live := commit(blog, "two")
+
+	fake := t.TempDir()
+	runs, status := filepath.Join(fake, "runs"), filepath.Join(fake, "status")
+	script := "#!/bin/sh\necho \"$@\" >> " + runs + "\ncase \"$*\" in\n" +
+		"*uname*) printf 'x86_64\\ndocker\\n" + build.Name + " dev\\n' ;;\n" +
+		"*here*apps*) cat " + status + " ;;\n" +
+		"*here*registry*pull*) printf '{}' ;;\n" +
+		"*here*deploy*) cat >/dev/null; printf '{\"app\":\"blog\",\"release\":3}' ;;\n" +
+		"esac\n"
+	if err := os.WriteFile(filepath.Join(fake, "ssh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// This computer has no image: the server pulls it.
+	if err := os.WriteFile(filepath.Join(fake, "docker"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", fake+string(os.PathListSeparator)+os.Getenv("PATH"))
+	testLaptop(t)
+
+	runsBlog := daemon.AppStatus{Name: "blog", Release: 2, Commit: live, Deployed: time.Now().Add(-2 * time.Hour)}
+	for _, test := range []struct {
+		name   string
+		folder string
+		head   string // a new commit of the folder, made before the deploy
+		app    daemon.AppStatus
+		args   []string
+		stop   string // "" when the deploy goes on
+	}{
+		{name: "the same commit", folder: blog, app: runsBlog},
+		{name: "forward", folder: blog, head: "three", app: runsBlog},
+		{name: "behind", folder: blog, app: runsBlog, stop: "web-1 runs " + live[:7] + " of blog, deployed 2h ago. This folder does not have it"},
+		{name: "another app's folder", folder: shop, app: runsBlog, stop: "This folder does not have it: it is another app's code, or older"},
+		{name: "--force", folder: shop, app: runsBlog, args: []string{"--force"}},
+		{name: "--yes is no --force", folder: shop, app: runsBlog, args: []string{"--yes"}, stop: "--yes"},
+		{name: "an image", folder: shop, app: runsBlog, args: []string{"--image", "traefik/whoami"}},
+		{name: "the first deploy", folder: shop, app: daemon.AppStatus{Name: "other"}},
+		{name: "an old server that says no commit", folder: shop, app: daemon.AppStatus{Name: "blog", Release: 2}},
+		{name: "a followed app", folder: blog, app: daemon.AppStatus{Name: "blog", Release: 2, Commit: live, Branch: "main"}, args: []string{"--force"}, stop: "blog follows main on web-1. Push to deploy, or stop following first: `" + build.Name + " follow --app blog --server web-1 --off`"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			os.Remove(runs)
+			folder := test.folder
+			if test.name == "behind" {
+				// A folder whose newest commit is older than the live one.
+				folder = t.TempDir()
+				git(folder, "clone", "-q", blog, ".")
+				git(folder, "reset", "-q", "--hard", older)
+			}
+			if test.head != "" {
+				commit(folder, test.head)
+			}
+			body, _ := json.Marshal(daemon.Status{Apps: []daemon.AppStatus{test.app}})
+			if err := os.WriteFile(status, body, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			t.Chdir(folder)
+			args := append([]string{"--app", "blog", "--server", "web-1"}, test.args...)
+			err := deploy(t.Context(), args, strings.NewReader(""), io.Discard)
+			ran, _ := os.ReadFile(runs)
+			deployed := strings.Contains(string(ran), "deploy")
+			if test.stop == "" {
+				if err != nil || !deployed {
+					t.Fatalf("err = %v, deployed %v, want a deploy", err, deployed)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), test.stop) || deployed {
+				t.Fatalf("err = %v, deployed %v, want a stop with %q", err, deployed, test.stop)
+			}
+		})
 	}
 }

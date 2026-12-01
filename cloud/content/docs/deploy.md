@@ -59,6 +59,20 @@ The next time is the same command: it replaces the release that runs. On two ser
 - The server builds. Your laptop needs no Docker, and you need no registry.
 - An app that ran before gets a copy of its databases just before the new release starts. If that copy fails, the deploy stops and says why. `--no-copy` deploys all the same. [Backups](/docs/backups#how-a-copy-is-made)
 
+### A deploy only moves forward
+
+Before moin sends your folder, it asks the server which commit runs live. Your folder must have that commit: the new one builds on it. When it does not, the folder holds another app's code, or older code, and moin stops before it sends anything:
+
+```text
+my-app · 9e8d7c6 → my-server
+✗ my-server runs 3f2a9c1 of my-app, deployed 2h ago. This folder does not have it: it is another app's code, or older. git pull, or deploy the right folder. To replace it anyway: `moin deploy --app my-app --server my-server --force`
+```
+
+- `git pull` brings the live commit into your folder. Then deploy again.
+- `--force` replaces the app anyway, like after you rewrote the history of your branch. `--yes` never does.
+- A new app, a deploy with `--image` or `--catalog`, and a server with a moin from before this check have nothing to check.
+- An app that [follows a branch](#deploy-from-ci) takes no deploy from a folder, not even with `--force`: `my-app follows main on my-server. Push to deploy, or stop following first: moin follow --app my-app --server my-server --off`.
+
 ## What moin reads from compose.yml
 
 `compose.yml` is plain Docker. moin reads Docker's own fields, nothing else. `compose.yaml`, `docker-compose.yml` and `docker-compose.yaml` work too.
