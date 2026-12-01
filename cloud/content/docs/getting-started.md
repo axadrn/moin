@@ -24,7 +24,7 @@ On your Mac or Linux laptop:
 curl -fsSL https://moin.run/cli.sh | sh
 ```
 
-It downloads `moin` from the newest GitHub release, and installs it only when the release's signature checks out. It puts it in `/usr/local/bin`, or in `~/.local/bin` when that is not writable. Later, `moin update` updates it.
+It downloads `moin` from the newest GitHub release, and installs it only when the release's signature checks out. It puts it in `/usr/local/bin`, or in `~/.local/bin` when that is not writable. When that folder is not on your PATH, it prints the one line that adds it. Later, `moin update` updates it.
 
 The check needs `ssh-keygen` from OpenSSH 8.1 or newer. Every Mac has it, and so does almost every Linux. [Updates](/docs/security#updates)
 
