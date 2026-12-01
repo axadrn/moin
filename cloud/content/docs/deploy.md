@@ -301,7 +301,11 @@ No server runs the app yet, so name the one it goes to with `-s`. On a terminal 
 
 They live in `/var/lib/moin/apps/<app>/app.env` on the server, readable only by root. They never pass through anything but your SSH connection.
 
-In `compose.yml`, `${NAME}` takes the value from there, and only from there: a `.env` in your repo fills no `${NAME}`. Write a default into `compose.yml` instead, like `${PORT:-3000}`, or set the value with `moin env set`. Every service gets them, so it needs no `env_file` for them. A `compose.yml` with `env_file: .env`, where `.env` is kept out of git, fails the deploy before anything starts: moin says to send the values with `moin env push my-app .env` and to make the line optional, `env_file: [{path: .env, required: false}]`.
+In `compose.yml`, `${NAME}` takes the value from there. Every service gets them, so it needs no `env_file` for them. A `compose.yml` with `env_file: .env`, where `.env` is kept out of git, fails the deploy before anything starts: moin says to send the values with `moin env push my-app .env` and to make the line optional, `env_file: [{path: .env, required: false}]`.
+
+Only from there: a `.env` in your repo fills no `${NAME}`, and its `COMPOSE_*` settings, like `COMPOSE_PROFILES`, do not apply. Write a default into `compose.yml` instead, like `${PORT:-3000}`, or set the value with `moin env set`. A service that names `env_file: .env` still gets the file in its container: that is plain Compose.
+
+Older moin read the `.env` in your repo. If your `compose.yml` takes `${NAME}` values from it, set each of them with `moin env set my-app NAME` before `moin update <server>`. Otherwise they are empty after the app's next restart.
 
 ## Domains
 

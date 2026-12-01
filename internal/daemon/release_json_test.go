@@ -39,6 +39,9 @@ func TestMoveToReleaseJSON(t *testing.T) {
 	})
 	// A release from before deploys kept a record: only its kind.
 	writeOldRelease(t, a, "shop", 4, map[string]string{"kind": "build", "compose.json": `{"services":{"web":{"image":"shop:4"}}}`})
+	// A release with none of the old files gets no empty release.json: one
+	// that is live would lose its routes.
+	writeOldRelease(t, a, "shop", 6, map[string]string{"compose.json": `{"services":{"web":{"image":"shop:6"}}}`})
 
 	if err := MoveToAppJSON(dir); err != nil {
 		t.Fatal(err)
@@ -46,6 +49,9 @@ func TestMoveToReleaseJSON(t *testing.T) {
 
 	if a.hasOldReleaseFiles("shop") {
 		t.Fatal("old files are left")
+	}
+	if exists(filepath.Join(a.releaseDir("shop", 6), "release.json")) {
+		t.Error("a release without old files got a release.json")
 	}
 	for _, name := range []string{"base.json", "compose.json", "deploy.log", "release.json"} {
 		if !exists(filepath.Join(a.releaseDir("shop", 1), name)) {
@@ -70,7 +76,7 @@ func TestMoveToReleaseJSON(t *testing.T) {
 	if !a.canRunAgain("shop", 1) || a.canRunAgain("shop", 3) {
 		t.Error("the kinds did not move")
 	}
-	if got := a.releasesText("shop"); got != "v1, v2, v4" {
+	if got := a.releasesText("shop"); got != "v1, v2, v4, v6" {
 		t.Errorf("the releases a rollback can go to: %s", got)
 	}
 
@@ -92,13 +98,32 @@ func TestMoveToReleaseJSON(t *testing.T) {
 		t.Errorf("after leftovers: %s", after)
 	}
 
-	// A file it cannot read stops the move, and nothing is deleted.
-	writeOldRelease(t, a, "shop", 5, map[string]string{"detected.json": "{", "kind": "build"})
-	err = MoveToAppJSON(dir)
-	if err == nil || !strings.Contains(err.Error(), "v5") {
-		t.Errorf("a broken detected.json moved: %v", err)
+	// A broken file of an old release is left out and never stops the
+	// server: no record, and no rollback goes to a release without what
+	// moin found.
+	writeOldRelease(t, a, "shop", 5, map[string]string{"deploy.json": "{", "detected.json": "{", "kind": "build", "compose.json": `{"services":{"web":{"image":"shop:5"}}}`})
+	if err := MoveToAppJSON(dir); err != nil {
+		t.Fatal(err)
 	}
-	if exists(filepath.Join(a.releaseDir("shop", 5), "release.json")) || !exists(filepath.Join(a.releaseDir("shop", 5), "kind")) {
+	five, err := readRelease(a.releaseDir("shop", 5))
+	if err != nil || five.Kind != releaseFailed || five.Deploy != nil || a.canRunAgain("shop", 5) || a.hasOldReleaseFiles("shop") {
+		t.Errorf("a release with broken files = %+v %v", five, err)
+	}
+	if record := a.record("shop", 5); record.Status != "" || record.At.IsZero() {
+		t.Errorf("the record of a release with a broken deploy.json = %+v", record)
+	}
+
+	// A broken detected.json of the live release stops the move, and
+	// nothing is deleted: its domains would go.
+	if err := writeState(a.appFile("blog"), App{Current: 1}); err != nil {
+		t.Fatal(err)
+	}
+	writeOldRelease(t, a, "blog", 1, map[string]string{"detected.json": "{", "kind": "build"})
+	err = MoveToAppJSON(dir)
+	if err == nil || !strings.Contains(err.Error(), "live release") {
+		t.Errorf("a broken detected.json of the live release moved: %v", err)
+	}
+	if exists(filepath.Join(a.releaseDir("blog", 1), "release.json")) || !exists(filepath.Join(a.releaseDir("blog", 1), "detected.json")) {
 		t.Error("a failed move wrote release.json or deleted the old files")
 	}
 }

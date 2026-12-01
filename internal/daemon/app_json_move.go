@@ -4,10 +4,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/axadrn/moin/protocol"
 )
 
 // The move from the small files an app had before app.json, and a
@@ -225,15 +228,15 @@ var oldReleaseFiles = []string{"deploy.json", "detected.json", "kind", ".env"}
 // moveToReleaseJSON writes what the old files of each release of the app
 // say into its release.json, then deletes them, under the app's lock.
 // When release.json is there already it wins, and the old files are
-// leftovers. Running it twice changes nothing. A file it cannot read
-// stops it, and nothing is lost: the next run tries again.
+// leftovers. Running it twice changes nothing.
 func (a *apps) moveToReleaseJSON(app string) error {
 	if !a.hasOldReleaseFiles(app) {
 		return nil
 	}
 	defer a.lock(app)()
+	current := a.current(app)
 	for _, number := range a.releases(app) {
-		if err := moveRelease(a.releaseDir(app, number)); err != nil {
+		if err := moveRelease(a.releaseDir(app, number), number == current); err != nil {
 			return fmt.Errorf("v%d: %w", number, err)
 		}
 	}
@@ -242,24 +245,38 @@ func (a *apps) moveToReleaseJSON(app string) error {
 
 func (a *apps) hasOldReleaseFiles(app string) bool {
 	for _, number := range a.releases(app) {
-		for _, name := range oldReleaseFiles {
-			// One it cannot even look at counts too: the move then says why.
-			if _, err := os.Lstat(filepath.Join(a.releaseDir(app, number), name)); !errors.Is(err, os.ErrNotExist) {
-				return true
-			}
+		if hasOldReleaseFiles(a.releaseDir(app, number)) {
+			return true
+		}
+	}
+	return false
+}
+
+// hasOldReleaseFiles reports whether the release folder dir has one of
+// the old files. One it cannot even look at counts too: the move then
+// says why.
+func hasOldReleaseFiles(dir string) bool {
+	for _, name := range oldReleaseFiles {
+		if _, err := os.Lstat(filepath.Join(dir, name)); !errors.Is(err, os.ErrNotExist) {
+			return true
 		}
 	}
 	return false
 }
 
 // moveRelease moves the old files of the release folder dir into its
-// release.json.
-func moveRelease(dir string) error {
+// release.json. A release with none of them stays as it is: an empty
+// release.json would drop the routes of a live one. live says whether
+// it is the app's live release.
+func moveRelease(dir string, live bool) error {
+	if !hasOldReleaseFiles(dir) {
+		return nil
+	}
 	file := filepath.Join(dir, "release.json")
 	_, err := os.Stat(file)
 	if errors.Is(err, os.ErrNotExist) {
 		var release releaseJSON
-		release, err = readOldReleaseFiles(dir)
+		release, err = readOldReleaseFiles(dir, live)
 		if err != nil {
 			return err
 		}
@@ -277,28 +294,46 @@ func moveRelease(dir string) error {
 }
 
 // readOldReleaseFiles reads the old files of the release folder dir. One
-// that is not JSON stops the move: the release would lose its domains or
-// its databases without a word.
-func readOldReleaseFiles(dir string) (releaseJSON, error) {
+// it cannot read is left out, with a line in the log, so one broken file
+// never stops the server. A release without its record lists its number
+// and time, as one from before records. A release without what moin
+// found is marked failed, so no rollback goes to it. Only for the live
+// release that stops the move: its domains would go.
+func readOldReleaseFiles(dir string, live bool) (releaseJSON, error) {
 	var release releaseJSON
-	// A pointer unmarshals into a new record only when deploy.json is there.
-	for name, value := range map[string]any{"deploy.json": &release.Deploy, "detected.json": &release.Detected} {
-		file := filepath.Join(dir, name)
-		body, err := os.ReadFile(file)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return release, err
-		}
-		if err := json.Unmarshal(body, value); err != nil {
-			return release, fmt.Errorf("%s: %w. Fix it, then run the command again", file, err)
-		}
+	if err := readOldFile(filepath.Join(dir, "deploy.json"), &release.Deploy); err != nil {
+		release.Deploy = nil
+		slog.Warn("the release's record is left out", "error", err)
 	}
 	kind, err := os.ReadFile(filepath.Join(dir, "kind"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return release, err
+		slog.Warn("the release's kind is left out", "error", err)
 	}
 	release.Kind = strings.TrimSpace(string(kind))
+	err = readOldFile(filepath.Join(dir, "detected.json"), &release.Detected)
+	switch {
+	case err != nil && live:
+		return release, fmt.Errorf("%w. It is the live release: fix the file, then run the command again", err)
+	case err != nil:
+		release.Detected = protocol.Detected{}
+		release.Kind = releaseFailed
+		slog.Warn("what moin found in the release is left out, and no rollback goes to it", "error", err)
+	}
 	return release, nil
+}
+
+// readOldFile reads the JSON in file into value. A file that is not
+// there leaves value as it is.
+func readOldFile(file string, value any) error {
+	body, err := os.ReadFile(file)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(body, value); err != nil {
+		return fmt.Errorf("%s: %w", file, err)
+	}
+	return nil
 }
