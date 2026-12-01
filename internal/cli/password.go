@@ -23,12 +23,15 @@ func password(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	if off {
 		args = args[1:]
 	}
-	name := "password"
+	name, usage := "password", "password --app <app> --server <server> [--user name]"
 	if off {
-		name = "password off"
+		name, usage = "password off", "password off --app <app> --server <server>"
 	}
-	flags := newFlags(name, "password --app <app> --server <server> [--user name], or password off --app <app> --server <server>").withApp()
-	user := flags.String("user", daemon.PasswordUser, flags.does("user"))
+	flags := newFlags(name, usage).withApp()
+	user := new(string)
+	if !off {
+		user = flags.String("user", daemon.PasswordUser, flags.does("user"))
+	}
 	if err := flags.parse(args); err != nil {
 		return err
 	}

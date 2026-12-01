@@ -21,7 +21,7 @@ Or browse it on the site: [/catalog](/catalog), one page per app.
 moin deploy --app umami --server my-server --catalog umami
 ```
 
-You need no folder and no code. The app is called `umami`. For a second one, or another name, add `--app stats`.
+You need no folder and no code. `--app` names the app, here `umami`. For a second one, or another name, use `--app stats`.
 
 Give it its domain right away:
 

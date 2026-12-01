@@ -141,7 +141,7 @@ func printBackups(ctx context.Context, flags *flagSet, from string, stdout io.Wr
 		return printJSON(stdout, all)
 	}
 	if len(all) == 0 {
-		fmt.Fprintln(stdout, "No apps yet, so no backups.")
+		fmt.Fprintln(stdout, noApps(flags, "backups"))
 		hint(stdout, "Deploy one with", build.Name+" deploy --app <app> --server <server>")
 		return nil
 	}

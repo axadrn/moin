@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/axadrn/moin/internal/build"
@@ -142,8 +143,10 @@ func missing(ctx context.Context, flags *flagSet) error {
 	switch {
 	case len(silent) > 0:
 		why += ". " + strings.Join(silent, ", ") + " did not answer"
-	case len(apps) == 0 && app == "":
+	case len(apps) == 0 && server != "":
 		why += ". No app runs there yet"
+	case len(apps) == 0 && app == "":
+		why += ". No app runs there yet. Your servers: " + strings.Join(servers, ", ")
 	}
 	return errors.New(why)
 }
@@ -158,10 +161,13 @@ func (f *flagSet) line(app, server string, words []string) string {
 	parts = append(parts, "--app", app, "--server", server)
 	f.Visit(func(each *flag.Flag) {
 		value := each.Value.String()
+		onOff, isOnOff := each.Value.(interface{ IsBoolFlag() bool })
 		switch {
 		case each.Name == "app" || each.Name == "server":
-		case value == "true":
-			parts = append(parts, "--"+each.Name)
+		case isOnOff && onOff.IsBoolFlag():
+			if value == "true" {
+				parts = append(parts, "--"+each.Name)
+			}
 		default:
 			parts = append(parts, "--"+each.Name, shellWord(value))
 		}
@@ -192,9 +198,10 @@ func onApp(ctx context.Context, flags *flagSet, app string, do func(server strin
 	if !errors.Is(err, errNoApp) {
 		return err
 	}
-	servers, _ := loadServers()
+	others, _ := loadServers()
+	others = slices.DeleteFunc(others, func(each string) bool { return each == server })
 	var runs []string
-	for _, row := range askServers(ctx, servers) {
+	for _, row := range askServers(ctx, others) {
 		for _, each := range row.status.Apps {
 			if each.Name == app {
 				runs = append(runs, row.server)
@@ -215,6 +222,11 @@ func eachApp(ctx context.Context, flags *flagSet, do func(server, app string) er
 		return flags.extraWord(0)
 	}
 	app, server := flags.appNamed(), flags.serverNamed()
+	if app != "" {
+		if err := checkApp(app); err != nil {
+			return err
+		}
+	}
 	if app != "" && server != "" {
 		return onApp(ctx, flags, app, func(server string) error { return do(server, app) })
 	}
@@ -240,4 +252,17 @@ func eachApp(ctx context.Context, flags *flagSet, do func(server, app string) er
 		}
 	}
 	return nil
+}
+
+// noApps is what a list says when it found no app: none yet, or none
+// that --app or --server name.
+func noApps(flags *flagSet, what string) string {
+	app, server := flags.appNamed(), flags.serverNamed()
+	switch {
+	case app != "":
+		return fmt.Sprintf("No server of yours runs %s.", app)
+	case server != "":
+		return fmt.Sprintf("%s runs no app yet, so no %s.", server, what)
+	}
+	return "No apps yet, so no " + what + "."
 }

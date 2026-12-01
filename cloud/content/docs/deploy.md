@@ -297,7 +297,7 @@ moin env set DATABASE_URL --app my-app --server my-server
 moin deploy --app my-app --server my-server
 ```
 
-No server runs the app yet, so name the one it goes to with `--server`. On a terminal moin asks instead. The first deploy starts with the env.
+This works before the first deploy too. The first deploy starts with the env.
 
 They live in `/var/lib/moin/apps/<app>/app.env` on the server, readable only by root. They never pass through anything but your SSH connection.
 

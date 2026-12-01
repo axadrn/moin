@@ -315,7 +315,7 @@ func TestExecOnAStoppedApp(t *testing.T) {
 	os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("1"), 0o600)
 	os.WriteFile(a.stoppedFile("shop"), nil, 0o600)
 	err := ExecHere(t.Context(), dir, "shop", "", false, []string{"ls"}, nil, io.Discard, io.Discard)
-	if err == nil || err.Error() != "shop is stopped. Start it with `moin start shop`" {
+	if err == nil || !strings.HasPrefix(err.Error(), "shop is stopped. Start it with `moin start --app shop --server ") {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -343,5 +343,16 @@ func TestReportNeedsBackupKey(t *testing.T) {
 		if strings.Contains(n.Text, "backup key") {
 			t.Fatalf("confirmed backup key still in reportNeeds: %+v", n)
 		}
+	}
+}
+
+// A command a server prints names the app and the server, as you type
+// it on your laptop.
+func TestAppCommand(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "config.yml")
+	os.WriteFile(file, []byte("name: web-1\n"), 0o600)
+	t.Setenv("MOIN_CONFIG", file)
+	if got := appCommand("shop", "deploys", "v7"); got != "moin deploys v7 --app shop --server web-1" {
+		t.Errorf("got %q", got)
 	}
 }

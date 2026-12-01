@@ -98,10 +98,11 @@ var commandTable = []commandGroup{
 			flagApp, flagServer,
 		}},
 		{"domains rm", "<domain>", "Remove one", []commandFlag{flagApp, flagServer, flagYes}},
-		{"password", "", "Ask every visitor for a password. off ends it", []commandFlag{
+		{"password", "", "Ask every visitor for a password", []commandFlag{
 			{"user", "<name>", "the user visitors type with the password"},
 			flagApp, flagServer,
 		}},
+		{"password off", "", "Let everyone in again", []commandFlag{flagApp, flagServer}},
 		{"sql", `"<query>"`, "Ask its database. --tables lists its tables", []commandFlag{
 			{"db", "<name>", "the database, when the app has several"},
 			{"limit", "<n>", "the most rows to show"},
