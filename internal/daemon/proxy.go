@@ -321,6 +321,13 @@ func (a *apps) ensureProxy(ctx context.Context, logf func(string, ...any)) error
 	if a.proxyMode != nil {
 		mode = a.proxyMode()
 	}
+	// When what is closed cannot be read, moin can't tell whether a
+	// tunnel brings the web. The proxy stays as it is: it opens no port by
+	// mistake.
+	if mode == "" {
+		_, _, err := loadSecurity(filepath.Dir(a.dir))
+		return fmt.Errorf("the proxy stays as it is: %v", err)
+	}
 	if _, err := a.output(ctx, "docker", "network", "inspect", proxyNetwork); err != nil {
 		_, err = a.output(ctx, "docker", "network", "create", proxyNetwork)
 		if err != nil {
@@ -397,10 +404,11 @@ func (a *apps) serveWeb(ctx context.Context, logf func(string, ...any)) error {
 		return err
 	}
 	state := filepath.Dir(a.dir)
-	if _, ok := loadServerFile(state); !ok {
-		return nil
+	file, set, err := loadSecurity(state)
+	if err != nil || !set {
+		return err
 	}
-	s := newSecurity(state, a)
+	s := &security{dir: state, apps: a, file: file}
 	return setFirewall(ctx, firewallRules(s.file, s.web()))
 }
 
