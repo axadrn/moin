@@ -533,21 +533,17 @@ func (m *model) serverFacts(t theme, width int) []string {
 	if len(status.Apps) > 0 {
 		apps += t.mutedText(fmt.Sprintf(", %d running", running))
 	}
-	version := t.mutedText(build.Name + " " + status.Version)
-	outdated := build.NewerVersion(m.cli.Latest, status.Version)
-	if outdated {
-		version = style.Warning.Render(build.Name + " " + status.Version + " · outdated")
-	}
 	lines := []string{
-		style.Bold.Render(server.name) + "   " + style.Badge(style.StatusLive, "online") + "  " + version,
+		style.Bold.Render(server.name) + "   " + style.Badge(style.StatusLive, "online") + "  " + t.mutedText(build.Name+" "+status.Version),
 		t.rule(width),
 		"",
 		fact(t, "Apps", apps),
 	}
-	if outdated {
-		lines = append(lines,
-			fact(t, "Newest", m.cli.Latest),
-			fact(t, "", style.Accent.Render(m.cli.Update(server.name))))
+	if build.NewerVersion(m.cli.Latest, status.Version) {
+		lines = append(lines, fact(t, "Outdated", style.Warning.Render("newest "+m.cli.Latest)))
+		for _, command := range m.cli.Update(server.name) {
+			lines = append(lines, fact(t, "", style.Accent.Render(command)))
+		}
 	}
 	if len(status.Watchers) == 0 {
 		lines = append(lines,

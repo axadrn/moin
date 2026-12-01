@@ -23,9 +23,9 @@ type CLI struct {
 	// Latest is the newest release, as `moin` knows it. A server that
 	// runs an older one is outdated. "" when moin does not know.
 	Latest string
-	// Update is the command that updates a server to Latest, as `moin
-	// servers` names it.
-	Update func(server string) string
+	// Update are the commands that update a server to Latest, in their
+	// order, as `moin servers` names them.
+	Update func(server string) []string
 	// Status asks one server what runs there, as `moin` does.
 	Status func(ctx context.Context, server string) (daemon.Status, error)
 	// Logs writes the app's last lines and then what it writes, until ctx

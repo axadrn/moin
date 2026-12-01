@@ -163,6 +163,7 @@ func TestUpdateUnknownName(t *testing.T) {
 // the check turned off.
 func TestKnownLatest(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("MOIN_NO_UPDATE_CHECK", "")
 	oldVersion := build.Version
 	t.Cleanup(func() { build.Version = oldVersion })
 	file, _ := checkFile()
@@ -180,17 +181,17 @@ func TestKnownLatest(t *testing.T) {
 	}
 }
 
-// updateCommand updates an older CLI first: `moin update <server>` puts
+// updateCommands update an older CLI first: `moin update <server>` puts
 // the CLI's version on the server.
-func TestUpdateCommand(t *testing.T) {
+func TestUpdateCommands(t *testing.T) {
 	oldVersion := build.Version
 	t.Cleanup(func() { build.Version = oldVersion })
 	build.Version = "v1.1.0"
-	if got := updateCommand("server-1", "v1.2.0"); got != "moin update && moin update server-1" {
+	if got := strings.Join(updateCommands("server-1", "v1.2.0"), " && "); got != "moin update && moin update server-1" {
 		t.Errorf("older CLI: %q", got)
 	}
 	build.Version = "v1.2.0"
-	if got := updateCommand("server-1", "v1.2.0"); got != "moin update server-1" {
+	if got := strings.Join(updateCommands("server-1", "v1.2.0"), " && "); got != "moin update server-1" {
 		t.Errorf("newest CLI: %q", got)
 	}
 }

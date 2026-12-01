@@ -98,6 +98,7 @@ func TestPrintNeedsStoppedCrashedWatcher(t *testing.T) {
 // turned off, no server is.
 func TestServersOutdated(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("MOIN_NO_UPDATE_CHECK", "")
 	fakeSSH(t, `{"version":"v1.0.0-beta.40","apps":[],"watchers":["https://watcher.example.com"]}`)
 	if err := saveServers([]string{"server-1"}); err != nil {
 		t.Fatal(err)
