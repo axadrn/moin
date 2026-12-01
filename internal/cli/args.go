@@ -77,7 +77,14 @@ func (f *flagSet) withJSON() *flagSet {
 // `logs my-app --follow` works like `logs --follow my-app`. After
 // "--" everything is an argument.
 func (f *flagSet) parse(args []string) error {
-	return f.check(parseAnywhere(f.FlagSet, args), args)
+	if err := f.check(parseAnywhere(f.FlagSet, args), args); err != nil {
+		return err
+	}
+	if f.serverFlag != nil && *f.serverFlag != "" {
+		_, err := knownServer(*f.serverFlag)
+		return err
+	}
+	return nil
 }
 
 // check turns a parse error into the command's help or a message with its
@@ -129,7 +136,7 @@ func (f *flagSet) yes() bool { return f.yesFlag != nil && *f.yesFlag }
 func (f *flagSet) json() bool { return f.jsonFlag != nil && *f.jsonFlag }
 
 // oneArg is the one argument of a command that takes one, like the new
-// server of `servers add my-server` or the app of `moin here logs my-app`.
+// server of `servers add root@203.0.113.7` or the app of `moin here logs my-app`.
 func (f *flagSet) oneArg() (string, error) {
 	if f.NArg() != 1 {
 		return "", f.wrong()
@@ -138,15 +145,17 @@ func (f *flagSet) oneArg() (string, error) {
 }
 
 // serverArgs reads the arguments of a command on a server, like
-// `keys add my-server anna.pub`: the server first, then at most others
-// more. With no arguments at all, you pick the server on a terminal from
-// your servers. Without a terminal that is the usage error.
+// `keys add my-server anna.pub`: the server first, one of this laptop's,
+// then at most others more. With no arguments at all, you pick the server
+// on a terminal from your servers. Without a terminal that is the usage
+// error.
 func (f *flagSet) serverArgs(stdin io.Reader, others int) (server string, rest []string, err error) {
 	if f.NArg() > others+1 {
 		return "", nil, f.wrong()
 	}
 	if f.NArg() > 0 {
-		return savedServer(f.Arg(0)), f.Args()[1:], nil
+		server, err := knownServer(f.Arg(0))
+		return server, f.Args()[1:], err
 	}
 	if !isTerminal(stdin) {
 		return "", nil, f.wrong()

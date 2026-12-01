@@ -1,6 +1,6 @@
 ---
 title: "Get started"
-description: "From a fresh server to a live app in about two minutes. One command: moin deploy my-server."
+description: "From a fresh server to a live app in about two minutes. Two commands: moin servers add, then moin deploy."
 group: "Start"
 order: 1
 ---
@@ -9,7 +9,7 @@ moin puts your app on your own server. It backs up its database, and every day i
 
 You need two things:
 
-- A Linux server you can reach with `ssh my-server`, as root or with `sudo`. 64-bit, Intel or ARM. Any provider.
+- A Linux server you can reach with `ssh`, as root or with `sudo`. 64-bit, Intel or ARM. Any provider.
 - Your app in a git repository on your laptop.
 
 That is all. No account. No Docker on your laptop.
@@ -28,7 +28,26 @@ It downloads `moin` from the newest GitHub release, and installs it only when th
 
 The check needs `ssh-keygen` from OpenSSH 8.1 or newer. Every Mac has it, and so does almost every Linux. [Updates](/docs/security#updates)
 
-## 2. Deploy
+## 2. Add your server
+
+```bash
+moin servers add root@203.0.113.7
+```
+
+`root@203.0.113.7` is how you reach the server with `ssh`: `user@host`, an IP, a tailnet name, or a name from your `~/.ssh/config`. If `ssh root@203.0.113.7` works, this works.
+
+```text
+? Name for this server, like web-1? my-server
+? Set up moin on root@203.0.113.7? [y/N] y
+✓ installing Docker  41s
+✓ installing moin v1.2.3  1s
+✓ starting the daemon: backups, checks, reports  1s
+✓ my-server runs moin now. Deploy an app from its folder: moin deploy my-server
+```
+
+The name lives on the server. Every command takes it, never the IP. A teammate who adds the same server gets the same name, without typing it. In a script: `--name my-server --yes`.
+
+## 3. Deploy
 
 Go to your app's folder and deploy to your server:
 
@@ -37,14 +56,8 @@ cd my-app
 moin deploy my-server
 ```
 
-`my-server` is the name you use with `ssh`. If `ssh my-server` works, `moin deploy my-server` works.
-
 ```text
 my-app · 3f2a9c1 → my-server
-? Set up moin on my-server? [y/N] y
-✓ installing Docker  41s
-✓ installing moin v1.2.3  1s
-✓ starting the daemon: backups, checks, reports  1s
 ✓ sending the source
 ✓ starting the proxy on ports 80 and 443
 ✓ detected compose, service web on port 3000
@@ -57,19 +70,19 @@ my-app · 3f2a9c1 → my-server
   moin watcher connect my-server   30 days free. No card.
 ```
 
-Your app is live, with HTTPS. On a fresh server this takes about two minutes. Most of it is installing Docker. Each step shows a spinner while it runs, then a tick and how long it took. What Docker and the build print shows dimmed under the step, and stays only when a step fails.
+Your app is live, with HTTPS. On a fresh server both steps take about two minutes. Most of it is installing Docker. Each step shows a spinner while it runs, then a tick and how long it took. What Docker and the build print shows dimmed under the step, and stays only when a step fails.
 
 ## What happened
 
-1. moin logged in to `my-server` over SSH, with your key.
-2. It installed Docker and itself on the server. Only the first time.
+1. `moin servers add` installed Docker and moin on the server, once, and gave it its name.
+2. `moin deploy` logged in to `my-server` over SSH, with your key.
 3. It sent the committed source of the folder. Changes you did not commit stay on your laptop.
 4. The server built the app and started it.
 5. It gave the app an address that needs no DNS: `https://my-app.203-0-113-7.sslip.io`. Not on a server behind NAT, like on AWS EC2, Google Cloud or Azure: there, add a domain with `moin domains add my-app my-app.example.com`. [Your own domain](/docs/basics/dns#your-own-domain)
 
 The app is named after the folder: `my-app`. From now on, `moin deploy` in the folder is enough.
 
-## 3. Close public SSH
+## 4. Close public SSH
 
 Install Tailscale on your laptop first, and log in: [tailscale.com/download](https://tailscale.com/download). A Tailscale account is enough. The free plan works. Without it, moin does not ask, and says what to install.
 
@@ -81,9 +94,9 @@ Right after the first deploy, moin asks:
 
 Press Enter. moin puts the server in your tailnet, your own private network. It makes sure a new SSH session over Tailscale works, and only then closes port 22 to the internet. If you can't get back in within 2 minutes, port 22 opens again by itself.
 
-moin connects to `my-server` at its tailnet address from then on. For `ssh my-server` of your own, point it at the tailnet in `~/.ssh/config`, as moin prints it. From then on, nobody on the internet can reach port 22. [Security](/docs/security#ssh-only-over-tailscale)
+moin connects to `my-server` at its tailnet address from then on. For `ssh` of your own, it prints the new way in. From then on, nobody on the internet can reach port 22. [Security](/docs/security#ssh-only-over-tailscale)
 
-## 4. See it
+## 5. See it
 
 ```bash
 moin
@@ -91,9 +104,9 @@ moin
 
 On a terminal, this opens the terminal UI: three tabs, Apps, Servers and Backups, live. Pick an app and press Enter for its logs. `tab` goes to the next tab, `?` shows the keys, `q` quits. Under the tabs moin says what needs you, with the command that settles it. [The terminal UI](/docs/cli#the-terminal-ui)
 
-Before your first deploy, `moin` shows three steps instead: `cd my-app`, `moin deploy <server>`, `moin`.
+Before your first server, `moin` shows three steps instead: `moin servers add <user@host>`, `cd my-app`, `moin deploy <name>`.
 
-## 5. Back it up
+## 6. Back it up
 
 moin finds SQLite, Postgres, MySQL, MariaDB, MongoDB, ClickHouse and Redis by itself. It needs a place to put the copies: a bucket, at any S3-compatible provider.
 
@@ -113,11 +126,11 @@ Then moin shows your backup key, once. Every copy is encrypted for it. Put it in
 
 From then on it copies every database every hour, and every day it restores the newest copy and reads it. [Backups](/docs/backups)
 
-## 6. Watch it
+## 7. Watch it
 
 A dead server can't tell you it's dead. A watcher on another machine notices. Set one up in four commands, or let us run one: `moin watcher connect my-server`. [Watcher](/docs/watcher#set-one-up)
 
-## 7. Add your domain
+## 8. Add your domain
 
 ```bash
 moin domains add my-app my-app.example.com
@@ -127,10 +140,10 @@ Where you bought the domain, add an A record: `my-app.example.com` to your serve
 
 ## If something breaks
 
-- **`ssh my-server` does not work.** Fix that first. moin goes the same way.
+- **`ssh root@203.0.113.7` does not work.** Fix that first. moin goes the same way.
 - **You log in as a user, not as root.** moin runs `sudo` for you. It needs sudo without a password.
 - **The build fails.** moin shows why. The live release keeps running.
 - **The new deploy does not start.** moin says why, and the deploy before it runs again.
-- **The first deploy fails halfway.** Run `moin deploy my-server` again. What is installed already stays.
+- **Setting up fails halfway.** Run `moin servers add root@203.0.113.7` again. What is installed already stays.
 - **`cli.sh` says the signature does not check out.** `ssh -V` shows your OpenSSH. Older than 8.1? Update it, then run `cli.sh` again.
 - **Locked out after closing SSH.** In your provider's web console, run `/usr/local/bin/moin unlock`. [The way back in](/docs/security#the-way-back-in)

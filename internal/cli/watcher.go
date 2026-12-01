@@ -102,7 +102,7 @@ func watcherList(ctx context.Context, args []string, stdout io.Writer) error {
 	}
 	if len(servers) == 0 {
 		fmt.Fprintln(stdout, "No servers yet.")
-		hint(stdout, "Your first deploy adds one:", build.Name+" deploy <server>")
+		hint(stdout, "Add one:", build.Name+" servers add <user@host>")
 	} else {
 		printWatchers(stdout, servers)
 	}
@@ -181,10 +181,6 @@ func watcherConnect(ctx context.Context, args []string, stdin io.Reader, stdout 
 		return err
 	}
 	if err := sendJSON(ctx, server, to, "watchers", "connect"); err != nil {
-		return err
-	}
-	// In the list of this laptop, as after a deploy.
-	if err := addServer(server); err != nil {
 		return err
 	}
 	done(stdout, "%s reports to %s every minute", server, to.URL)

@@ -20,7 +20,7 @@ Flags may come before or after the words: `moin logs my-app --follow` is `moin l
 You name the app: `moin logs my-app`. moin finds the server it runs on. In the app's folder you may leave the name out: `moin logs`.
 
 - The same app on two servers, like staging and production? moin asks for `--server production`. It never guesses.
-- A server is known by its own name, like `my-server`. The name lives on the server. `moin servers add <user@host>` adds it to this laptop.
+- A server is known by its own name, like `my-server`. The name lives on the server. `moin servers add <user@host>` adds it to this laptop, and only names this laptop has work.
 - moin keeps your servers in `~/.config/moin/servers`, one per line: the name, how this laptop reaches it with `ssh`, like `root@203.0.113.7`, and its tailnet address once `moin secure` closed public SSH. Which app runs where it keeps in `~/.config/moin/apps.json`. On a miss, it asks every server.
 - A server that got a new name on another laptop answers with it. This laptop follows, and says so in one line.
 
@@ -61,7 +61,7 @@ Pick an app and press Enter: its logs, following. `esc` goes back.
 
 Each step that changes a server asks first, then shows a spinner. The same actions are the commands below. Deploy from the app's folder with `moin deploy`.
 
-Before your first deploy, `moin` shows three steps: `cd my-app`, `moin deploy <server>`, `moin`. Without a terminal, `moin` prints the table instead. So does `moin apps`.
+Before your first server, `moin` shows three steps: `moin servers add <user@host>`, `cd my-app`, `moin deploy <name>`. Without a terminal, `moin` prints the table instead. So does `moin apps`.
 
 ## Status
 
@@ -101,7 +101,7 @@ In the terminal UI the same lines show on the Servers tab.
 
 | Command | What it does |
 | --- | --- |
-| `moin deploy my-server` | the first deploy of the app in this folder, to `my-server`. Sets up moin there first |
+| `moin deploy my-server` | the first deploy of the app in this folder, to `my-server`, a server you added with `moin servers add` |
 | `moin deploy` | deploy again, to the server the app runs on |
 | `moin deploy my-server --image ghcr.io/you/my-app:1.4` | the server pulls this image from its registry instead of building. [Deploy an image](/docs/deploy#deploy-an-image-from-your-registry) |
 | `moin deploy my-server --image my-app:dev` | an image only your laptop has is sent over SSH |
@@ -121,7 +121,7 @@ In the terminal UI the same lines show on the Servers tab.
 | `moin catalog` | the apps of the catalog |
 | `moin compose [app]` | the compose file moin runs, without a value of the env: `moin compose my-app > compose.yml`. [Run it elsewhere](/docs/deploy#run-it-elsewhere) |
 
-The first deploy to a server asks first: `Set up moin on my-server? [y/N]`. In a script, add `--yes`. [Deploy](/docs/deploy)
+`moin deploy` goes only to a server with moin. `moin servers add` sets one up. [Deploy](/docs/deploy)
 
 ## Env vars and domains
 

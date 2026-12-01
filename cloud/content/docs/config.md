@@ -25,8 +25,8 @@ The backup schedule, `mounts` and `server_access` you set by hand: `ssh my-serve
 # /etc/moin/config.yml. Root only: it holds the bucket's keys.
 
 # The server's name. Its copies live under it in the bucket, and
-# watchers know the server by it. The first deploy writes your SSH
-# alias here. Letters, digits, dots and dashes. Keep it: a new name
+# watchers know the server by it. `moin servers add` writes the name
+# you gave it. Letters, digits, dots and dashes. Keep it: a new name
 # means a new folder in the bucket.
 name: my-server
 

@@ -70,7 +70,7 @@ func inCloud(ctx context.Context, server, from, app string, said io.Writer) []st
 		MadeAt   time.Time `json:"made_at"`
 		Size     int64     `json:"size"`
 	}
-	query := url.Values{"server": {serverName(cmp.Or(from, server))}, "app": {app}}.Encode()
+	query := url.Values{"server": {cmp.Or(from, server)}, "app": {app}}.Encode()
 	if _, err := session.call(ctx, http.MethodGet, "/api/cloud/copies?"+query, nil, &list); err != nil {
 		printError(said, err)
 		return nil

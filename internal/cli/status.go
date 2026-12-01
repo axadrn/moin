@@ -94,29 +94,18 @@ func findServer(name string) (serverLine, bool) {
 	return lines[index], true
 }
 
-// savedServer is the server of your list that name means.
-func savedServer(name string) string {
-	servers, _ := loadServers()
-	return matchServer(servers, name)
-}
-
-// matchServer is the server of servers that name means: name itself, or
-// for a name without user@ the one server with that host, like
-// root@my-server for my-server. Any other name stays as it is.
-func matchServer(servers []string, name string) string {
-	if slices.Contains(servers, name) || strings.Contains(name, "@") {
-		return name
+// knownServer is name when this laptop has a server of that name. Any
+// other word stops: moin never takes it as a host to try.
+func knownServer(name string) (string, error) {
+	names, err := loadServers()
+	if err != nil || slices.Contains(names, name) {
+		return name, err
 	}
-	var found []string
-	for _, server := range servers {
-		if _, host, ok := strings.Cut(server, "@"); ok && host == name {
-			found = append(found, server)
-		}
+	yours := ""
+	if len(names) > 0 {
+		yours = " Yours: " + strings.Join(names, ", ") + "."
 	}
-	if len(found) == 1 {
-		return found[0]
-	}
-	return name
+	return "", fmt.Errorf("no server %s on this laptop.%s Add it: `%s servers add <user@host>`", name, yours, build.Name)
 }
 
 // parseServers reads one server per line. Blank lines and # comments are
@@ -142,14 +131,6 @@ func parseServers(text string) []serverLine {
 		lines = append(lines, line)
 	}
 	return lines
-}
-
-// addServer puts server in the servers file, once, reached by its name.
-func addServer(server string) error {
-	if _, ok := findServer(server); ok {
-		return nil
-	}
-	return saveServer(serverLine{name: server, target: server})
 }
 
 // saveServer puts line in the servers file. It takes the place of the
@@ -222,7 +203,7 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 	}
 	if len(rows) == 0 {
 		fmt.Fprintln(stdout, "No servers yet.")
-		hint(stdout, "Your first deploy adds one:", build.Name+" deploy <server>")
+		hint(stdout, "Add one:", build.Name+" servers add <user@host>")
 		return nil
 	}
 	lines := [][]string{}
@@ -350,9 +331,6 @@ func removeServerCommand(args []string, stdin io.Reader, stdout io.Writer) error
 	if err != nil {
 		return err
 	}
-	if _, ok := findServer(server); !ok {
-		return fmt.Errorf("%s is not in your list: see it with `%s servers`", server, build.Name)
-	}
 	if err := forgetServer(server); err != nil {
 		return err
 	}
@@ -415,18 +393,18 @@ func overview(ctx context.Context, name string, args []string, stdout io.Writer)
 	return nil
 }
 
-// welcome is `moin` before the first deploy: what moin is, and the
+// welcome is `moin` before the first server: what moin is, and the
 // three steps to an app on a server.
 func welcome(w io.Writer) {
 	fmt.Fprintln(w, style.Mark.Render(build.Name)+"  your app on your server. Backups checked every day.")
 	fmt.Fprintln(w)
 	steps := [][3]string{
-		{"1", "cd my-app", "the app's folder, a git repository"},
-		{"2", build.Name + " deploy <server>", "any server you can ssh to, like ssh my-server"},
-		{"3", build.Name, "your apps, live, with their backups"},
+		{"1", build.Name + " servers add <user@host>", "any server you can ssh to. It gets " + build.Name + " and a name"},
+		{"2", "cd my-app", "the app's folder, a git repository"},
+		{"3", build.Name + " deploy <name>", "your app, live, with its backups"},
 	}
 	for _, step := range steps {
-		fmt.Fprintln(w, "  "+style.Muted.Render(step[0])+"  "+command(w, step[1])+strings.Repeat(" ", max(22-len(step[1]), 1))+style.Muted.Render(step[2]))
+		fmt.Fprintln(w, "  "+style.Muted.Render(step[0])+"  "+command(w, step[1])+strings.Repeat(" ", max(30-len(step[1]), 1))+style.Muted.Render(step[2]))
 	}
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, style.Muted.Render("All commands: ")+command(w, build.Name+" help")+style.Muted.Render("   Docs: https://moin.run/docs"))

@@ -111,14 +111,16 @@ templ HomeHero() {
 	</section>
 }
 
-// homeDeploy is a first deploy, as the CLI prints it.
+// homeDeploy is a new server and a first deploy, as the CLI prints them.
 var homeDeploy = []components.TerminalLine{
-	{Kind: "prompt", Text: "$ moin deploy my-server"},
-	{Text: "my-app · 3f2a9c1 → my-server"},
-	{Kind: "ask", Text: "? Set up moin on my-server? [y/N] y"},
+	{Kind: "prompt", Text: "$ moin servers add root@203.0.113.7"},
+	{Kind: "ask", Text: "? Name for this server, like web-1? my-server"},
+	{Kind: "ask", Text: "? Set up moin on root@203.0.113.7? [y/N] y"},
 	{Kind: "step", Text: "→ installing Docker"},
 	{Kind: "step", Text: "→ installing moin"},
 	{Kind: "step", Text: "→ starting the daemon: backups, restore checks, reports"},
+	{Kind: "prompt", Text: "$ moin deploy my-server"},
+	{Text: "my-app · 3f2a9c1 → my-server"},
 	{Kind: "step", Text: "→ sending the source"},
 	{Kind: "step", Text: "→ building"},
 	{Kind: "done", Text: "✓ moin. my-app is live: https://my-app.203-0-113-7.sslip.io"},

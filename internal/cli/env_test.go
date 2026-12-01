@@ -15,7 +15,7 @@ import (
 // and answers get to `here env get`, answer to anything else.
 func fakeServer(t *testing.T, get, answer string) (runs, stdin string) {
 	t.Helper()
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testLaptop(t)
 	dir := t.TempDir()
 	runs, stdin = filepath.Join(dir, "runs"), filepath.Join(dir, "stdin")
 	cat, err := exec.LookPath("cat")

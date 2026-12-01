@@ -38,6 +38,7 @@ func TestTailnetRulesFix(t *testing.T) {
 
 // --tunnel takes only off.
 func TestSecureTunnelTakesOnlyOff(t *testing.T) {
+	testLaptop(t)
 	err := secure(t.Context(), []string{"web-1", "--tunnel", "on"}, strings.NewReader(""), new(strings.Builder))
 	if err == nil || !strings.Contains(err.Error(), "--tunnel takes only off") {
 		t.Fatalf("err = %v", err)
