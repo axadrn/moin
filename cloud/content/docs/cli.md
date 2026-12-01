@@ -26,7 +26,8 @@ Every command for one app names it with `--app` and its server with `--server`: 
   ✗ which app? Type: `moin logs --app <app> --server my-server`. Apps on my-server: my-app, blog
   ```
 
-- The app as a word, as moin took it before, stops too. It never acts. It prints the new form: `moin logs my-app` says `moin logs takes no word. The app is --app my-app`.
+- The app as a word, as moin took it before, stops too. It never acts. It prints the new form: `moin logs my-app` says `moin logs takes no word. The app is a flag. Type: moin logs --app <app> --server <server>`.
+- A command moin prints for you is built from the command's own words, `--app`, `--server` and placeholders like `<domain>`. It never repeats what you typed, which may hold a secret.
 - A list shows everything without flags: `moin apps`, `moin domains`, `moin env`, `moin deploys`, `moin backups`. `--app` and `--server` narrow it.
 - A server is known by its own name, like `my-server`. The name lives on the server. `moin servers add <user@host>` adds it to this laptop, and only names this laptop has work. A word that only reaches a server, like `root@203.0.113.7`, stops and prints your command with the server's name.
 - moin keeps your servers in `~/.config/moin/servers`, one per line: the name, how this laptop reaches it with `ssh`, like `root@203.0.113.7`, and its tailnet address once `moin secure` closed public SSH. Which app runs where, your servers know. moin asks them.

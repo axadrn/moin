@@ -119,7 +119,7 @@ func TestUpdateCheckOffline(t *testing.T) {
 func TestUpdateUnknownName(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	err := update(t.Context(), []string{"prod"}, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "no server prod on this laptop") || !strings.Contains(err.Error(), "moin servers add <user@host>") || !strings.Contains(err.Error(), "`moin update --app prod --server <server>`") {
+	if err == nil || !strings.Contains(err.Error(), "no server prod on this laptop") || !strings.Contains(err.Error(), "moin servers add <user@host>") || !strings.Contains(err.Error(), "`moin update --app <app> --server <server>`") {
 		t.Errorf("err = %v", err)
 	}
 }

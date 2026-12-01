@@ -174,7 +174,7 @@ func update(ctx context.Context, args []string, stdout io.Writer) error {
 		server, err := knownServer(flags.Arg(0))
 		if err != nil && !errors.As(err, new(calledOther)) && checkApp(flags.Arg(0)) == nil {
 			// An app as a word, as update took it before.
-			return fmt.Errorf("%w. A catalog app is --app %s. Type: `%s`", err, flags.Arg(0), flags.line(flags.Arg(0), "<server>", nil))
+			return fmt.Errorf("%w. A catalog app is a flag. Type: `%s`", err, flags.line("<app>", "<server>", 0))
 		}
 		if err != nil {
 			return err

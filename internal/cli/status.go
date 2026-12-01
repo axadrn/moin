@@ -140,25 +140,59 @@ func (e calledOther) Error() string {
 	return fmt.Sprintf("%s is %s on this laptop", e.typed, e.name)
 }
 
-// line is the command as typed, with the server's name for the word: the
-// value of --server, or the first word that is it. Nothing after --.
+// line is the command to type, with the server's name. It is built from
+// the command's own words, --app and --server, or the server word, and
+// <…> for anything else: it never replays what you typed, which may
+// hold a secret, like a token.
 func (e calledOther) line(args []string) string {
-	words := []string{build.Name}
-	done := false
-	for i, arg := range args {
-		switch {
-		case done || arg == "--":
-			done = true
-		case e.flag && (arg == "--server="+e.typed || arg == "-server="+e.typed):
-			arg, done = strings.TrimSuffix(arg, e.typed)+e.name, true
-		case e.flag && arg == e.typed && i > 0 && (args[i-1] == "--server" || args[i-1] == "-server"):
-			arg, done = e.name, true
-		case !e.flag && arg == e.typed:
-			arg, done = e.name, true
+	words := commandWords(args)
+	rest := args[len(words):]
+	parts := append([]string{build.Name}, words...)
+	if !e.flag {
+		parts = append(parts, e.name)
+		if len(rest) > 1 {
+			parts = append(parts, "<…>")
 		}
-		words = append(words, shellWord(arg))
+		return strings.Join(parts, " ")
 	}
-	return strings.Join(words, " ")
+	app, others := "", 0
+	for i := 0; i < len(rest); i++ {
+		name, value, hasValue := strings.Cut(strings.TrimLeft(rest[i], "-"), "=")
+		if !strings.HasPrefix(rest[i], "-") || (name != "app" && name != "server") {
+			others++
+			continue
+		}
+		if !hasValue && i+1 < len(rest) {
+			value = rest[i+1]
+			i++
+		}
+		if name == "app" && checkApp(value) == nil {
+			app = value
+		}
+	}
+	if app != "" {
+		parts = append(parts, "--app", app)
+	}
+	parts = append(parts, "--server", e.name)
+	if others > 0 {
+		parts = append(parts, "<…>")
+	}
+	return strings.Join(parts, " ")
+}
+
+// commandWords are the first words of args that name a command of the
+// table, like keys rm.
+func commandWords(args []string) []string {
+	longest := 0
+	for _, group := range commandTable {
+		for _, row := range group.Commands {
+			fields := strings.Fields(row.Words)
+			if len(fields) > longest && len(args) >= len(fields) && slices.Equal(args[:len(fields)], fields) {
+				longest = len(fields)
+			}
+		}
+	}
+	return args[:longest]
 }
 
 // parseServers reads one server per line. Blank lines and # comments are
