@@ -62,7 +62,10 @@ func SetEnvVarHere(dir, app, name, value string) (EnvSaved, error) {
 // app with neither env nor release is not on this server.
 func RemoveEnvVarHere(dir, app, name string) (EnvSaved, error) {
 	a := newApps(dir)
-	if _, err := os.Stat(a.envFile(app)); errors.Is(err, os.ErrNotExist) {
+	if err := checkAppName(app); err != nil {
+		return EnvSaved{}, err
+	}
+	if !exists(a.envFile(app)) {
 		if err := a.mustHave(app); err != nil {
 			return EnvSaved{}, err
 		}

@@ -95,7 +95,8 @@ func TestEnvSetFromAFile(t *testing.T) {
 		t.Fatal("it reached the server without a yes")
 	}
 	out.Reset()
-	if err := envSet(context.Background(), []string{"--file", file, "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader(""), &out); err != nil {
+	// --file and its value may come before the verb too.
+	if err := env(context.Background(), []string{"--file", file, "set", "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, stdin); got != text {

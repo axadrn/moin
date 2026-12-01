@@ -26,7 +26,7 @@ func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	// `env --server web-1 set API_KEY` is env set too.
 	for index := 0; index < len(args); index++ {
 		arg := args[index]
-		if arg == "--app" || arg == "--server" {
+		if arg == "--app" || arg == "--server" || arg == "--file" {
 			index++
 			continue
 		}
@@ -142,15 +142,21 @@ func envSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 // envSetFile sets every name of a .env file, or of stdin for -. Names
 // not in it stay. It shows the names, never a value, and asks first.
 func envSetFile(ctx context.Context, flags *flagSet, app, file string, stdin io.Reader, stdout io.Writer) error {
-	var text []byte
-	var err error
-	if file == "-" {
-		text, err = io.ReadAll(io.LimitReader(stdin, 1<<20))
-	} else {
-		text, err = os.ReadFile(file)
+	reader := stdin
+	if file != "-" {
+		opened, err := os.Open(file)
+		if err != nil {
+			return err
+		}
+		defer opened.Close()
+		reader = opened
 	}
+	text, err := io.ReadAll(io.LimitReader(reader, 1<<20+1))
 	if err != nil {
 		return err
+	}
+	if len(text) > 1<<20 {
+		return fmt.Errorf("%s is more than 1 MB, nothing changed", file)
 	}
 	set, err := dotenv.Parse(string(text))
 	if err != nil {
@@ -211,7 +217,10 @@ func envName(word string) (string, error) {
 	if daemon.ValidEnvName(word) {
 		return word, nil
 	}
-	name, _, _ := strings.Cut(word, "=")
+	name, _, withValue := strings.Cut(word, "=")
+	if withValue {
+		return "", fmt.Errorf("the name alone, without = and what follows: %q", name)
+	}
 	return "", fmt.Errorf("%q is not an env name: letters, digits and _, like DATABASE_URL", name)
 }
 
