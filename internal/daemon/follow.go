@@ -205,14 +205,22 @@ func UnfollowHere(dir, app string) (Follow, error) {
 	if !ok {
 		return Follow{}, fmt.Errorf("%s follows nothing", app)
 	}
-	err := a.change(app, func(state *App) error {
-		state.Follow = nil
-		return nil
-	})
-	if err != nil {
-		return Follow{}, err
+	return f, a.stopFollowing(app)
+}
+
+// stopFollowing removes what app follows from its app.json, and its
+// deploy key. The caller holds the app's lock.
+func (a *apps) stopFollowing(app string) error {
+	if _, ok := a.following(app); ok {
+		err := a.change(app, func(state *App) error {
+			state.Follow = nil
+			return nil
+		})
+		if err != nil {
+			return err
+		}
 	}
-	return f, a.removeDeployKey(app)
+	return a.removeDeployKey(app)
 }
 
 // validBranch is a branch name git takes and no option.

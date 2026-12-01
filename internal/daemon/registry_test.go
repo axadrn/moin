@@ -127,6 +127,20 @@ func TestFollowImageReplacesTheBranch(t *testing.T) {
 	if err != nil || f.Image != "" || f.Branch != "main" {
 		t.Fatalf("follow the branch again: %+v, %v", f, err)
 	}
+
+	// `moin follow --off`: the follow and the deploy key go, the rest of
+	// app.json stays.
+	os.WriteFile(a.knownHosts("shop"), []byte("example.com ssh-ed25519 AAAA\n"), 0o600)
+	f, err = UnfollowHere(dir, "shop")
+	if err != nil || f.Branch != "main" || f.Repo != "git@example.com:ada/shop.git" {
+		t.Fatalf("follow off: %+v, %v", f, err)
+	}
+	if _, ok := a.following("shop"); ok || exists(a.deployKey("shop")) || exists(a.knownHosts("shop")) || a.current("shop") != 1 {
+		t.Fatal("after follow off the follow, the deploy key or its host key stayed, or current changed")
+	}
+	if _, err := UnfollowHere(dir, "shop"); err == nil || !strings.Contains(err.Error(), "follows nothing") {
+		t.Fatalf("follow off twice: %v", err)
+	}
 }
 
 // An image reads as Docker reads it: the registry, the repository and the
