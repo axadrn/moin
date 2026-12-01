@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -169,14 +168,21 @@ func update(ctx context.Context, args []string, stdout io.Writer) error {
 		return updateSelf(ctx, path, stdout)
 	case 1:
 		name := flags.Arg(0)
-		servers, _ := loadServers()
 		maybeServer := *version == "" && flags.serverNamed() == ""
-		if maybeServer && slices.Contains(servers, name) {
-			return updateServer(ctx, name, stdout)
+		var notServer error
+		if maybeServer {
+			server, err := knownServer(name)
+			if err == nil {
+				return updateServer(ctx, server, stdout)
+			}
+			if errors.As(err, new(calledOther)) {
+				return err
+			}
+			notServer = err
 		}
 		err := updateApp(ctx, flags, name, *version, stdout)
 		if maybeServer && errors.As(err, new(noServer)) {
-			return fmt.Errorf("%s is neither one of your servers nor an app on them. Add the server with `%s servers add <user@host>`, then `%s update %s`", name, build.Name, build.Name, name)
+			return fmt.Errorf("%s is no app on your servers, and %w", name, notServer)
 		}
 		return err
 	}

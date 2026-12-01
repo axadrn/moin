@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -154,6 +155,33 @@ func TestOnlyKnownServers(t *testing.T) {
 	}
 	if _, _, err := flags.serverArgs(strings.NewReader(""), 0); err == nil || err.Error() != want {
 		t.Errorf("secure my-server: %v", err)
+	}
+}
+
+// A word that is how this laptop reaches a server, like root@203.0.113.7
+// from before for 203.0.113.7, stops with the command as typed, with the
+// server's name. It never acts.
+func TestOldWordForAServer(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := writeServers([]serverLine{{"203.0.113.7", "root@203.0.113.7", ""}, {"web-1", "prod", ""}}); err != nil {
+		t.Fatal(err)
+	}
+	for typed, name := range map[string]string{"root@203.0.113.7": "203.0.113.7", "prod": "web-1", "root@web-1": "web-1"} {
+		_, err := knownServer(typed)
+		var other calledOther
+		if !errors.As(err, &other) || other.name != name {
+			t.Errorf("%s: %v", typed, err)
+		}
+	}
+	var stderr strings.Builder
+	Run([]string{"logs", "shop", "--server", "root@203.0.113.7"}, strings.NewReader(""), new(strings.Builder), &stderr)
+	if !strings.Contains(stderr.String(), "root@203.0.113.7 is 203.0.113.7 on this laptop. Type: `moin logs shop --server 203.0.113.7`") {
+		t.Errorf("said %q", stderr.String())
+	}
+	stderr.Reset()
+	Run([]string{"update", "root@203.0.113.7"}, strings.NewReader(""), new(strings.Builder), &stderr)
+	if !strings.Contains(stderr.String(), "Type: `moin update 203.0.113.7`") {
+		t.Errorf("update said %q", stderr.String())
 	}
 }
 

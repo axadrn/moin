@@ -96,17 +96,55 @@ func findServer(name string) (serverLine, bool) {
 }
 
 // knownServer is name when this laptop has a server of that name. Any
-// other word stops: moin never takes it as a host to try.
+// other word stops: moin never takes it as a host to try. A word that is
+// how this laptop reaches one, like root@203.0.113.7 for 203.0.113.7,
+// stops with that server's name.
 func knownServer(name string) (string, error) {
-	names, err := loadServers()
-	if err != nil || slices.Contains(names, name) {
-		return name, err
+	lines, err := readServers()
+	if err != nil {
+		return "", err
+	}
+	var names []string
+	for _, line := range lines {
+		names = append(names, line.name)
+	}
+	if slices.Contains(names, name) {
+		return name, nil
+	}
+	_, host, found := strings.Cut(name, "@")
+	for _, line := range lines {
+		if line.target == name || found && host == line.name {
+			return "", calledOther{typed: name, name: line.name}
+		}
 	}
 	yours := ""
 	if len(names) > 0 {
 		yours = " Yours: " + strings.Join(names, ", ") + "."
 	}
 	return "", fmt.Errorf("no server %s on this laptop.%s Add it: `%s servers add <user@host>`", name, yours, build.Name)
+}
+
+// calledOther is a word for a server that this laptop calls by its name:
+// how it reaches it, or the word it went by before.
+type calledOther struct{ typed, name string }
+
+func (e calledOther) Error() string {
+	return fmt.Sprintf("%s is %s on this laptop", e.typed, e.name)
+}
+
+// line is the command as typed, with the server's name for the word.
+func (e calledOther) line(args []string) string {
+	words := []string{build.Name}
+	for _, arg := range args {
+		switch arg {
+		case e.typed:
+			arg = e.name
+		case "--server=" + e.typed:
+			arg = "--server=" + e.name
+		}
+		words = append(words, arg)
+	}
+	return strings.Join(words, " ")
 }
 
 // parseServers reads one server per line. Blank lines and # comments are
