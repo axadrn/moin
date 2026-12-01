@@ -38,9 +38,11 @@ func Run(ctx context.Context, dir string) error {
 		return err
 	}
 	// What an older moin closed moves into the config before anything
-	// reads it, right after an update. It can go with moveServerJSON.
+	// reads it, right after an update. When it can't, the daemon still
+	// runs: it closes and opens nothing, and alerts (watch.look). It can
+	// go with moveServerJSON.
 	if err := moveServerJSON(dir); err != nil {
-		return err
+		slog.Error("security", "problem", err)
 	}
 	a := newApps(dir)
 	// What a command that stopped left behind ends first: a restore's

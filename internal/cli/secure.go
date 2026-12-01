@@ -11,7 +11,6 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -504,11 +503,9 @@ func unlock(ctx context.Context, args []string, stdout io.Writer) error {
 	if err := noArguments("unlock", args); err != nil {
 		return err
 	}
-	// What is closed, and the firewall's rules, live in the config's
-	// folder: a server has it even without its state folder.
-	_, state := os.Stat(daemon.StateDir())
-	_, config := os.Stat(filepath.Dir(daemon.ConfigFile()))
-	if state != nil && config != nil {
+	// Only on a server: a machine that is only a watcher keeps its sshd
+	// as it is.
+	if !daemon.ServerHere(daemon.StateDir()) {
 		return fmt.Errorf("%s unlock runs on the server, not here: type `sudo %s unlock` in your provider's web console of the server", build.Name, remoteBinary)
 	}
 	if err := daemon.UnlockHere(ctx, daemon.StateDir()); err != nil {

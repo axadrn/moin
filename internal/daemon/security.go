@@ -72,7 +72,7 @@ func loadSecurity(dir string) (config SecurityConfig, set bool, err error) {
 // and every command see what a server closed right after the update.
 // Running it twice changes nothing. It can go after the next release.
 func moveServerJSON(dir string) error {
-	old := filepath.Join(dir, "server.json")
+	old := serverJSON(dir)
 	if _, err := os.Stat(old); errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
@@ -88,7 +88,10 @@ func moveServerJSON(dir string) error {
 			return err
 		}
 		config.Security = &SecurityConfig{}
-		return json.Unmarshal(body, config.Security)
+		if err := json.Unmarshal(body, config.Security); err != nil {
+			return fmt.Errorf("it is broken, so nothing closes or opens until it is gone: %w. Delete it, then close again with `%s secure <server>`", err, build.Name)
+		}
+		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("move %s into %s: %w", old, ConfigFile(), err)
@@ -97,6 +100,19 @@ func moveServerJSON(dir string) error {
 		return err
 	}
 	return nil
+}
+
+// ServerHere says whether this machine is a server moin may have closed:
+// it has a server config, or the server.json of an older moin. A machine
+// that is only a watcher has neither.
+func ServerHere(dir string) bool {
+	return exists(ConfigFile()) || exists(serverJSON(dir))
+}
+
+// serverJSON is where an older moin kept what is closed. It goes with
+// moveServerJSON.
+func serverJSON(dir string) string {
+	return filepath.Join(dir, "server.json")
 }
 
 // security is what is closed on this server, and the apps it closes
@@ -223,6 +239,7 @@ func SecureHere(ctx context.Context, dir string, change Secure, out io.Writer) (
 	}
 	// The change goes on the config as it is now: another command may
 	// have changed it since it was read above.
+	before := s.config
 	err = changeConfig(func(whole *Config) error {
 		if whole.Security == nil {
 			whole.Security = &SecurityConfig{}
@@ -240,9 +257,10 @@ func SecureHere(ctx context.Context, dir string, change Secure, out io.Writer) (
 		return nil
 	})
 	if err != nil {
-		// Nothing closed, so the guard has nothing to open.
-		_ = exec.CommandContext(ctx, "systemctl", "stop", guardUnit+".timer").Run()
-		return s.now(ctx), fmt.Errorf("%w. Nothing closed", err)
+		// The guard stays: the file may be saved already, though the
+		// save failed after it, and the daemon would close what it says.
+		s.config = before
+		return s.now(ctx), err
 	}
 	s.apps.proxyMode = s.proxyMode
 	err = s.apply(ctx)
@@ -286,23 +304,45 @@ func UnlockHere(ctx context.Context, dir string) error {
 	return unlockSSH(ctx, dir)
 }
 
-// unlockSSH is UnlockHere. Each step runs, even when one before failed:
-// port 22 opens also when config.yml cannot be read or saved. Then moin
-// does not know what else is closed, and takes its firewall down whole.
+// unlockSave is how long unlock waits to save that port 22 is open,
+// when another command holds the config.
+var unlockSave = 10 * time.Second
+
+// unlockSSH is UnlockHere. Port 22 opens first, with the config read but
+// never waited for: also when it cannot be read, then moin does not know
+// what else is closed and takes its firewall down whole. Only then it
+// saves, and waits at most unlockSave for that.
 func unlockSSH(ctx context.Context, dir string) error {
 	s := &security{apps: newApps(dir)}
-	moved := moveServerJSON(dir)
-	saved := changeConfig(func(whole *Config) error {
-		if whole.Security != nil {
-			whole.Security.SSHOnTailscale = false
-			s.config = *whole.Security
-		}
-		return nil
-	})
-	if err := errors.Join(moved, saved); err != nil {
-		saved = fmt.Errorf("save %s: %w. Port 22 opens now, but moin may close it again while the file still says so: fix it, then run %s unlock once more", ConfigFile(), err, installedPath)
+	whole, read := readConfig()
+	if read == nil && whole.Security != nil {
+		s.config = *whole.Security
 	}
-	return errors.Join(saved, setFirewall(ctx, firewallRules(s.config, s.web())), startSSHD(ctx))
+	s.config.SSHOnTailscale = false
+	opened := errors.Join(setFirewall(ctx, firewallRules(s.config, s.web())), startSSHD(ctx))
+
+	saved := read
+	// Nothing to save on a server that never closed anything.
+	if saved == nil && (whole.Security != nil || exists(serverJSON(dir))) {
+		done := make(chan error, 1)
+		go func() {
+			done <- errors.Join(moveServerJSON(dir), changeConfig(func(whole *Config) error {
+				if whole.Security != nil {
+					whole.Security.SSHOnTailscale = false
+				}
+				return nil
+			}))
+		}()
+		select {
+		case saved = <-done:
+		case <-time.After(unlockSave):
+			saved = errors.New("another command holds it")
+		}
+	}
+	if saved != nil {
+		saved = fmt.Errorf("save %s: %w. Port 22 is open now, but moin may close it again while the file still says so: fix it, then run %s unlock once more", ConfigFile(), saved, installedPath)
+	}
+	return errors.Join(opened, saved)
 }
 
 // keepSecurity puts back what is closed, now and every securityEvery:

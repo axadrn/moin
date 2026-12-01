@@ -181,6 +181,20 @@ func TestUnlockOnALaptop(t *testing.T) {
 	}
 }
 
+// A machine that is only a watcher has /etc/moin and /var/lib/moin too,
+// but no server config: unlock leaves its sshd alone.
+func TestUnlockOnAWatcher(t *testing.T) {
+	state, etc := t.TempDir(), t.TempDir()
+	os.MkdirAll(filepath.Join(state, "watcher"), 0o700)
+	os.WriteFile(filepath.Join(etc, "watcher.yml"), []byte("x"), 0o600)
+	t.Setenv("MOIN_STATE_DIR", state)
+	t.Setenv("MOIN_CONFIG", filepath.Join(etc, "config.yml"))
+	err := unlock(t.Context(), nil, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "runs on the server") {
+		t.Errorf("err = %v", err)
+	}
+}
+
 // --tunnel off on a server without a tunnel changes nothing and joins no
 // tailnet.
 func TestTunnelOffWithoutATunnel(t *testing.T) {

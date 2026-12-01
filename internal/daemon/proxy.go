@@ -324,7 +324,8 @@ func (a *apps) ensureProxy(ctx context.Context, logf func(string, ...any)) error
 	// Without its config moin can't tell whether a tunnel brings the web.
 	// The proxy stays as it is: it opens no port by mistake.
 	if mode == "" {
-		return fmt.Errorf("%s cannot be read, so the proxy stays as it is", ConfigFile())
+		_, _, err := loadSecurity(filepath.Dir(a.dir))
+		return fmt.Errorf("the proxy stays as it is: %v", err)
 	}
 	if _, err := a.output(ctx, "docker", "network", "inspect", proxyNetwork); err != nil {
 		_, err = a.output(ctx, "docker", "network", "create", proxyNetwork)

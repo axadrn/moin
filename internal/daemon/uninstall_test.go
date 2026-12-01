@@ -47,3 +47,21 @@ func TestUninstallKeepsTheApps(t *testing.T) {
 		t.Errorf("the config still says what was closed:\n%s", body)
 	}
 }
+
+// Without --apps, port 22 opens while moin's firewall is there, also when
+// the config lost its security block.
+func TestUninstallOpensSSHBehindALostBlock(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	if err := os.WriteFile(config, []byte("name: my-server\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The fake nft says moin's table is loaded.
+	bin := fakeFirewall(t)
+	if _, err := Uninstall(context.Background(), t.TempDir(), false, func(string, ...any) {}); err != nil {
+		t.Fatal(err)
+	}
+	if log := readFile(filepath.Join(bin, "log")); !strings.Contains(log, "nft delete table inet "+firewallTable) {
+		t.Fatalf("the firewall stays:\n%s", log)
+	}
+}
