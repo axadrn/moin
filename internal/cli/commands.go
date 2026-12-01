@@ -61,6 +61,10 @@ var (
 var commandTable = []commandGroup{
 	{"Start", []commandRow{
 		{"", "", "Every server. Every app. What needs you", []commandFlag{flagJSON}},
+		{"servers add", "<user@host>", "Add a server. A new one gets " + build.Name + " and a name", []commandFlag{
+			{"name", "<name>", "the name of a new server, like web-1; asked on a terminal"},
+			flagYes,
+		}},
 		{"deploy", "<server>", "Deploy this folder. Name the server the first time", deployFlags},
 	}},
 	{"Apps", []commandRow{
@@ -138,7 +142,6 @@ var commandTable = []commandGroup{
 	}},
 	{"Servers", []commandRow{
 		{"servers", "", "Your servers and their watchers", []commandFlag{flagJSON}},
-		{"servers add", "<server>", "Add one you deployed to before. Sets " + build.Name + " up on a new one, with no app", []commandFlag{flagYes}},
 		{"servers rm", "<server>", "Forget one. Nothing changes on it", nil},
 		{"keys", "<server>", "The SSH keys that may log in as root", []commandFlag{flagJSON}},
 		{"keys add", "<server> <file>", "Let one more key in", nil},

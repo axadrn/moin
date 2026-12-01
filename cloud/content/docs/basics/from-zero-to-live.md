@@ -55,7 +55,7 @@ moin deploy my-server
 
 ```text
 my-app · 3f2a9c1 → my-server
-? Set up moin on my-server and deploy my-app? [y/N] y
+? Set up moin on my-server? [y/N] y
 ✓ installing Docker  41s
 ✓ installing moin v1.2.3  1s
 ✓ starting the daemon: backups, checks, reports  1s

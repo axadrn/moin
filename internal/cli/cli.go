@@ -23,10 +23,10 @@ import (
 const usageTagline = "your app on your server. Backups checked every day."
 
 // usageFooter is the end of the help, under the commands.
-const usageFooter = `A server is a name from your ssh config, like my-server, or user@host. If
-ssh my-server works, moin works. Leave the app out in its folder. When it
-runs on two servers, add --server production. Every reading command
-takes --json. Every command shows its flags with --help.
+const usageFooter = `A server is known by its own name, like web-1. moin servers add
+<user@host> adds it to this laptop. Leave the app out in its folder. When
+it runs on two servers, add --server web-1. Every reading command takes
+--json. Every command shows its flags with --help.
 
 Docs: https://moin.run/docs`
 

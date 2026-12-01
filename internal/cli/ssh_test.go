@@ -233,7 +233,7 @@ func TestSSHErrors(t *testing.T) {
 	failingSSH(t, 127)
 	var answer any
 	err := sshJSON(t.Context(), "prod", []string{"bucket"}, nil, &answer)
-	if err == nil || err.Error() != "prod has no moin yet. Set it up with `moin deploy prod` or `moin servers add prod`" || unreachable(err) != "no moin" {
+	if err == nil || err.Error() != "prod has no moin yet. Set it up with `moin servers add prod`" || unreachable(err) != "no moin" {
 		t.Errorf("127: %v", err)
 	}
 	failingSSH(t, 255)

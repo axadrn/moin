@@ -20,8 +20,9 @@ Flags may come before or after the words: `moin logs my-app --follow` is `moin l
 You name the app: `moin logs my-app`. moin finds the server it runs on. In the app's folder you may leave the name out: `moin logs`.
 
 - The same app on two servers, like staging and production? moin asks for `--server production`. It never guesses.
-- A server is a name from your SSH config, like `my-server`, or `user@host`. If `ssh my-server` works, moin works.
-- moin keeps your servers in `~/.config/moin/servers`, one per line, and which app runs where in `~/.config/moin/apps.json`. On a miss, it asks every server.
+- A server is known by its own name, like `my-server`. The name lives on the server. `moin servers add <user@host>` adds it to this laptop.
+- moin keeps your servers in `~/.config/moin/servers`, one per line: the name, how this laptop reaches it with `ssh`, like `root@203.0.113.7`, and its tailnet address once `moin secure` closed public SSH. Which app runs where it keeps in `~/.config/moin/apps.json`. On a miss, it asks every server.
+- A server that got a new name on another laptop answers with it. This laptop follows, and says so in one line.
 
 ## Leave a value out
 
@@ -70,7 +71,7 @@ Before your first deploy, `moin` shows three steps: `cd my-app`, `moin deploy <s
 | `moin apps` | the table: every app on every server, its release, its state and its address |
 | `moin apps rm <app>` | remove the app: its containers, images, env and domains. Its volumes and copies stay. It asks first. [Remove an app](/docs/deploy#remove-an-app) |
 | `moin servers` | your servers, the moin version on each, and the watchers each one reports to |
-| `moin servers add <server>` | add a server you deployed to before, like on a new laptop. A server without moin gets it, after a yes, with no app: [a server without apps](/docs/security#a-server-without-apps). A first deploy adds it too |
+| `moin servers add <user@host>` | add a server: `user@host`, an IP, a tailnet name or a name from your `~/.ssh/config`. A server with moin says its name. A new one gets moin, after a yes, and the name you type, or `--name my-server` in a script. It starts with no app: [a server without apps](/docs/security#a-server-without-apps) |
 | `moin servers rm <server>` | take a server off your list. Nothing changes on it |
 
 Under the table, `moin` says what needs you. Each thing is one line with a `!`, and under it the command that settles it:
@@ -120,7 +121,7 @@ In the terminal UI the same lines show on the Servers tab.
 | `moin catalog` | the apps of the catalog |
 | `moin compose [app]` | the compose file moin runs, without a value of the env: `moin compose my-app > compose.yml`. [Run it elsewhere](/docs/deploy#run-it-elsewhere) |
 
-The first deploy to a server asks first: `Set up moin on my-server and deploy my-app? [y/N]`. In a script, add `--yes`. [Deploy](/docs/deploy)
+The first deploy to a server asks first: `Set up moin on my-server? [y/N]`. In a script, add `--yes`. [Deploy](/docs/deploy)
 
 ## Env vars and domains
 
@@ -222,7 +223,7 @@ In a script, `moin bucket set` takes `--endpoint`, `--bucket` and `--access-key`
 Log in to the server, and run it there as root:
 
 ```bash
-ssh -t my-server
+ssh -t root@203.0.113.7
 moin daemon uninstall
 ```
 

@@ -427,14 +427,18 @@ func tailnetRulesFix(server string, tailnet daemon.Tailnet, self thisComputer) s
 // your ssh config, where the alias may live in an Include, a Match block
 // or your dotfiles, and a wrong edit locks you out of more than moin.
 func pointAt(stdout io.Writer, server, public, reach string) error {
+	target, _ := sshTarget(server)
 	if err := setAddress(server, reach); err != nil {
 		return err
 	}
-	host := serverName(server)
+	host := target
+	if _, after, found := strings.Cut(target, "@"); found {
+		host = after
+	}
 	fmt.Fprintln(stdout, "  "+style.Muted.Render(build.Name+" reaches "+server+" at "+reach+" from now on."))
-	// A name that is the address itself is no alias of your ssh config.
+	// A target that is the address itself is no alias of your ssh config.
 	if host == public {
-		fmt.Fprintln(stdout, "  "+style.Muted.Render("For ssh of your own: ")+command(stdout, strings.TrimSuffix(server, host)+reach))
+		fmt.Fprintln(stdout, "  "+style.Muted.Render("For ssh of your own: ")+command(stdout, strings.TrimSuffix(target, host)+reach))
 		return nil
 	}
 	fmt.Fprintln(stdout, "  "+style.Muted.Render("For ssh of your own, point "+host+" at the tailnet. In ~/.ssh/config, set:"))
@@ -443,15 +447,16 @@ func pointAt(stdout io.Writer, server, public, reach string) error {
 	return nil
 }
 
-// sshHostname is the address ssh dials for server, from `ssh -G`, or
-// the one the servers file has for it.
+// sshHostname is the address ssh dials for server, from `ssh -G` of its
+// target, or the one the servers file has for it.
 func sshHostname(ctx context.Context, server string) (string, error) {
-	if address := serverAddress(server); address != "" {
+	target, address := sshTarget(server)
+	if address != "" {
 		return address, nil
 	}
-	out, err := exec.CommandContext(ctx, "ssh", "-G", "--", server).Output()
+	out, err := exec.CommandContext(ctx, "ssh", "-G", "--", target).Output()
 	if err != nil {
-		return "", fmt.Errorf("ssh -G %s: %w", server, err)
+		return "", fmt.Errorf("ssh -G %s: %w", target, err)
 	}
 	scanner := bufio.NewScanner(strings.NewReader(string(out)))
 	for scanner.Scan() {
@@ -459,7 +464,7 @@ func sshHostname(ctx context.Context, server string) (string, error) {
 			return name, nil
 		}
 	}
-	return "", fmt.Errorf("ssh -G %s names no host", server)
+	return "", fmt.Errorf("ssh -G %s names no host", target)
 }
 
 // answersSSH is the first of addresses that takes a connection on port

@@ -88,20 +88,42 @@ func TestRememberApps(t *testing.T) {
 	}
 }
 
-// TestServersFile: one name per line, once, comments and blanks skipped.
+// TestServersFile: a name, its target and its address per line. A line
+// from before, the name alone or with its address, reads as the name
+// that ssh reaches.
 func TestServersFile(t *testing.T) {
-	if got, _ := parseServers("prod\n\n# old\nroot@203.0.113.7\nprod\n"); !slices.Equal(got, []string{"prod", "root@203.0.113.7"}) {
+	got := parseServers("prod\n\n# old\nold 100.64.0.1\nweb-1 root@203.0.113.7 -\nweb-2 web-2 100.64.0.2\nprod\n")
+	want := []serverLine{
+		{"prod", "prod", ""},
+		{"old", "old", "100.64.0.1"},
+		{"web-1", "root@203.0.113.7", ""},
+		{"web-2", "web-2", "100.64.0.2"},
+	}
+	if !slices.Equal(got, want) {
 		t.Errorf("parseServers = %q", got)
 	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, server := range []string{"prod", "staging", "prod"} {
-		if err := addServer(server); err != nil {
+	for _, line := range []serverLine{{"prod", "root@203.0.113.7", ""}, {"staging", "staging", ""}, {"prod", "root@203.0.113.7", ""}} {
+		if err := saveServer(line); err != nil {
 			t.Fatal(err)
 		}
 	}
-	got, err := loadServers()
-	if err != nil || !slices.Equal(got, []string{"prod", "staging"}) {
-		t.Errorf("servers = %q, %v", got, err)
+	// The same target under a new name, as after a rename: one line.
+	if err := saveServer(serverLine{"web-1", "root@203.0.113.7", ""}); err != nil {
+		t.Fatal(err)
+	}
+	if err := setAddress("staging", "100.64.0.2"); err != nil {
+		t.Fatal(err)
+	}
+	file, _ := serversFile()
+	if body, _ := os.ReadFile(file); string(body) != "web-1 root@203.0.113.7 -\nstaging staging 100.64.0.2\n" {
+		t.Errorf("servers file:\n%s", body)
+	}
+	if target, address := sshTarget("staging"); target != "staging" || address != "100.64.0.2" {
+		t.Errorf("staging: ssh %s at %s", target, address)
+	}
+	if target, _ := sshTarget("root@new"); target != "root@new" {
+		t.Errorf("a word no line names: ssh %s", target)
 	}
 }
 

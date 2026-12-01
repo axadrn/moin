@@ -47,7 +47,7 @@ moin sends the committed source of the folder to `my-server`, over SSH. The serv
 
 Every step shows a spinner while it runs, then a tick and how long it took. The output of Docker and of the build shows dimmed under the step. It goes away when the step is done, and stays when the step fails.
 
-The first deploy to a server asks first, then installs Docker and moin there: `Set up moin on my-server and deploy my-app? [y/N]`. In a script, add `--yes`.
+The first deploy to a server asks first, then installs Docker and moin there: `Set up moin on my-server? [y/N]`. In a script, add `--yes`.
 
 The next time, `moin deploy` is enough: it deploys to the server the app runs on. On two servers, like staging and production, name the one: `moin deploy production`.
 

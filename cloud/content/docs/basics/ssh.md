@@ -75,29 +75,29 @@ Type `yes`. SSH notes the server's own key in `~/.ssh/known_hosts`. Next time, i
 
 ## Give the server a name
 
-Typing the IP each time is tiring. Give the server a short name, in `~/.ssh/config` on your laptop:
-
-```text
-Host my-server
-  HostName 203.0.113.7
-  User root
-  IdentityFile ~/.ssh/id_ed25519
-```
-
-- `Host` is the name you pick. Here `my-server`.
-- `HostName` is the server's address.
-- `User` is who you log in as.
-- `IdentityFile` is your private key.
-
-Now this is enough:
+Typing the IP each time is tiring. moin gives the server a short name of its own, once, when you add it:
 
 ```bash
-ssh my-server
+moin servers add root@203.0.113.7
 ```
 
-This name is what moin uses. If `ssh my-server` works, `moin deploy my-server` works. moin reads the same file, and goes the same way.
+moin asks for the name, like `my-server`, and keeps it on the server. From then on every moin command takes the name: `moin deploy my-server`. A teammate who adds the same server gets the same name, without typing it.
 
-Not root? Set `User` to your user. moin then runs `sudo` for you. It needs sudo without a password.
+moin reaches the server the way `ssh root@203.0.113.7` does, with the same keys and the same `~/.ssh/known_hosts`.
+
+Not root? Add it as your user, like `ada@203.0.113.7`. moin then runs `sudo` for you. It needs sudo without a password.
+
+A jump host, another port or another key file? Put them in `~/.ssh/config` on your laptop, and add the server by its `Host`:
+
+```text
+Host my-box
+  HostName 203.0.113.7
+  User root
+  Port 2222
+  IdentityFile ~/.ssh/work_ed25519
+```
+
+Then `moin servers add my-box`. `my-box` is only how this laptop reaches it. The server keeps the name moin asks for.
 
 ## More people. More keys.
 
