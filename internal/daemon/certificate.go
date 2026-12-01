@@ -54,7 +54,7 @@ func waitForCertificates(ctx context.Context, addresses []string, verify func(co
 			}
 		}
 		pending = missing
-		if len(pending) == 0 || time.Now().After(deadline) {
+		if len(pending) == 0 || ctx.Err() != nil || time.Now().After(deadline) {
 			return pending
 		}
 		if first {

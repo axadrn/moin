@@ -48,6 +48,20 @@ func TestPrintLiveNamesTheAddressWithoutACertificate(t *testing.T) {
 	}
 }
 
+// Without a terminal, as in CI, the deploy log leaves out "v1 is live":
+// the result says it, after the wait for the certificate.
+func TestDeployLogWithoutATerminalSaysLiveOnce(t *testing.T) {
+	var out strings.Builder
+	p := newProgress(&out, "sending the source")
+	for _, line := range []string{"starting", "v1 is live", "waiting for the certificate"} {
+		p.line(line)
+	}
+	p.end(false)
+	if text := out.String(); strings.Contains(text, "is live") || !strings.Contains(text, "waiting for the certificate") {
+		t.Errorf("the log says\n%s", text)
+	}
+}
+
 func TestNearCommand(t *testing.T) {
 	for typed, want := range map[string]string{"deplyo": "deploy", "lgos": "logs", "backpus": "backups", "restor": "restore", "zebra": ""} {
 		if got := nearCommand(typed); got != want {
