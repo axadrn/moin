@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"encoding/json"
 	"io"
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/axadrn/moin/internal/daemon"
 )
@@ -19,7 +21,7 @@ func TestPrintNeedsShowsWhatTheServerSaid(t *testing.T) {
 		},
 	}}}
 	var out strings.Builder
-	printNeeds(terminal(&out), rows)
+	printNeeds(terminal(&out), rows, "")
 	for _, want := range []string{
 		"! prod: port 22 is open to the internet.\n  `moin secure prod`",
 		"! shop: postgres has no backup yet.\n  `moin bucket set prod`",
@@ -70,7 +72,7 @@ func TestPrintNeedsStoppedCrashedWatcher(t *testing.T) {
 		{Name: "shop", Release: 7},
 	}}}}
 	var out strings.Builder
-	printNeeds(terminal(&out), rows)
+	printNeeds(terminal(&out), rows, "")
 	for _, want := range []string{
 		"blog is stopped. Start it with `moin start blog`",
 		"! shop crashed. Its logs say why.\n  `moin logs shop`",
@@ -87,5 +89,61 @@ func TestPrintNeedsStoppedCrashedWatcher(t *testing.T) {
 	printApps(&table, rows)
 	if !strings.Contains(table.String(), "stopped") || !strings.Contains(table.String(), "crashed") {
 		t.Errorf("apps:\n%s", table.String())
+	}
+}
+
+// A server that runs an older moin than the newest release the hourly
+// check found is outdated: a warning in `moin servers` with the command
+// that updates it, and `latest` and `outdated` in --json. With the check
+// turned off, no server is.
+func TestServersOutdated(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	fakeSSH(t, `{"version":"v1.0.0-beta.40","apps":[],"watchers":["https://watcher.example.com"]}`)
+	if err := saveServers([]string{"server-1"}); err != nil {
+		t.Fatal(err)
+	}
+	file, _ := checkFile()
+	writeCheck(file, updateCheck{Checked: time.Now(), Latest: "v1.0.0-beta.47"})
+
+	var out strings.Builder
+	if err := servers(t.Context(), nil, strings.NewReader(""), terminal(&out)); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"moin v1.0.0-beta.40 · outdated", "server-1 is outdated, newest v1.0.0-beta.47. Update it with `moin update server-1`"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("moin servers wrote\n%s\nwant %q", out.String(), want)
+		}
+	}
+
+	var list []serverJSON
+	out.Reset()
+	if err := servers(t.Context(), []string{"--json"}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(out.String()), &list); err != nil || len(list) != 1 || list[0].Latest != "v1.0.0-beta.47" || !list[0].Outdated {
+		t.Errorf("--json = %s, %v", out.String(), err)
+	}
+
+	t.Setenv("MOIN_NO_UPDATE_CHECK", "1")
+	out.Reset()
+	if err := servers(t.Context(), nil, strings.NewReader(""), terminal(&out)); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "outdated") {
+		t.Errorf("outdated with the check turned off:\n%s", out.String())
+	}
+}
+
+// `moin` says under its table which server is outdated, quietly, with
+// the command that updates it. One that runs the newest is not.
+func TestPrintNeedsOutdated(t *testing.T) {
+	rows := []serverRow{
+		{server: "server-1", status: daemon.Status{Version: "v1.0.0-beta.40", Watchers: []string{"https://watcher.example.com"}}},
+		{server: "server-2", status: daemon.Status{Version: "v1.0.0-beta.47", Watchers: []string{"https://watcher.example.com"}}},
+	}
+	var out strings.Builder
+	printNeeds(terminal(&out), rows, "v1.0.0-beta.47")
+	if !strings.Contains(out.String(), "server-1 is outdated, newest v1.0.0-beta.47. Update it with `moin update server-1`") || strings.Contains(out.String(), "server-2") {
+		t.Errorf("printNeeds wrote\n%s", out.String())
 	}
 }

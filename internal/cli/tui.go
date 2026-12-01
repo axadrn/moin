@@ -22,6 +22,7 @@ func openTUI(ctx context.Context, stdout io.Writer) error {
 	}
 	return tui.Run(ctx, tui.CLI{
 		Servers: servers,
+		Latest:  knownLatest(),
 		Status:  quietStatus,
 		Logs: func(ctx context.Context, server, app string, out io.Writer) error {
 			return appLogs(ctx, server, app, 200, true, out, out)

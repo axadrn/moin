@@ -114,6 +114,7 @@
     --idle: light-dark(oklch(0.6 0 0), oklch(0.55 0 0));
     /* A status as words: pulled toward the text color, so it stays readable. */
     --live-text: color-mix(in oklab, var(--live), var(--foreground) 34%);
+    --running-text: color-mix(in oklab, var(--running), var(--foreground) 30%);
     --failed-text: color-mix(in oklab, var(--failed), var(--foreground) 30%);
 
     /* Logs and commands */
@@ -592,6 +593,7 @@
     .moin-lead[data-large] { font-size: 1.25rem; }
   }
   /* The plain text color inside a quiet line, and the colors of a state. */
+  .moin-running { color: var(--running-text); }
   .moin-failed { color: var(--failed-text); }
   .moin-foreground { color: var(--foreground); }
   /* Long words break instead of pushing the box wider. */

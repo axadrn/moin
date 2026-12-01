@@ -6,11 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/axadrn/moin/internal/build"
@@ -108,12 +106,26 @@ func latestRelease(ctx context.Context, now time.Time) string {
 	writeCheck(file, updateCheck{Checked: now, Latest: last.Latest})
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	latest, err := askGitHub(ctx)
+	latest, err := build.AskLatest(ctx)
 	if err != nil {
 		return last.Latest
 	}
 	writeCheck(file, updateCheck{Checked: now, Latest: latest})
 	return latest
+}
+
+// knownLatest is the newest release the last check found, without
+// asking. A server that runs an older one is outdated. "" when moin does
+// not know, or MOIN_NO_UPDATE_CHECK is set: then no server is outdated.
+func knownLatest() string {
+	if build.Getenv("NO_UPDATE_CHECK") != "" {
+		return ""
+	}
+	file, err := checkFile()
+	if err != nil {
+		return ""
+	}
+	return readCheck(file).Latest
 }
 
 // checkDue reports whether the last check is an hour old or more.
@@ -146,26 +158,6 @@ func writeCheck(file string, check updateCheck) {
 	if os.MkdirAll(filepath.Dir(file), 0o700) == nil {
 		_ = os.WriteFile(file, body, 0o600)
 	}
-}
-
-// askGitHub reads the newest release from where GitHub redirects its
-// latest release page to, like …/releases/tag/v1.2.3.
-func askGitHub(ctx context.Context) (string, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodHead, build.Releases+"/latest", nil)
-	if err != nil {
-		return "", err
-	}
-	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	response, err := client.Do(request)
-	if err != nil {
-		return "", err
-	}
-	response.Body.Close()
-	_, latest, ok := strings.Cut(response.Header.Get("Location"), "/releases/tag/")
-	if !ok || !build.IsRelease(latest) {
-		return "", errors.New("GitHub named no release")
-	}
-	return latest, nil
 }
 
 // update is `moin update`, this CLI to the newest release, `moin update
@@ -229,7 +221,7 @@ func updateApp(ctx context.Context, flags *flagSet, app, version string, stdout 
 // takes the time it needs.
 func updateSelf(ctx context.Context, path string, stdout io.Writer) error {
 	asking, cancel := context.WithTimeout(ctx, 10*time.Second)
-	latest, err := askGitHub(asking)
+	latest, err := build.AskLatest(asking)
 	cancel()
 	if err != nil {
 		return fmt.Errorf("cannot tell the newest release: %w. See %s", err, build.Releases+"/latest")
