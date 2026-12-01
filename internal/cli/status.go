@@ -152,7 +152,7 @@ func (e calledOther) line(args []string) string {
 		case arg == e.typed && i > 0 && (args[i-1] == "--server" || args[i-1] == "-server"):
 			arg, done = e.name, true
 		}
-		words = append(words, arg)
+		words = append(words, shellWord(arg))
 	}
 	return strings.Join(words, " ")
 }

@@ -356,3 +356,22 @@ func TestAppCommand(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+// The deploy to type again keeps its catalog or its image: a folder never
+// takes their place. A follow or an update stays a template.
+func TestDeployAgain(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "config.yml")
+	os.WriteFile(file, []byte("name: web-1\n"), 0o600)
+	t.Setenv("MOIN_CONFIG", file)
+	for start, want := range map[*protocol.DeployStart]string{
+		{App: "shop"}:                                "moin deploy --app shop --server web-1",
+		{App: "umami", Catalog: "umami"}:             "moin deploy --app umami --server web-1 --catalog umami",
+		{App: "shop", ImageName: "shop:1.4"}:         "moin deploy --app shop --server web-1 --image shop:1.4",
+		{App: "umami", Catalog: "umami", Pull: true}: "moin deploy …",
+		{App: "shop", Source: "follow"}:              "moin deploy …",
+	} {
+		if got := deployAgain(*start); got != want {
+			t.Errorf("%+v: %q, want %q", *start, got, want)
+		}
+	}
+}

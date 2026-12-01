@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -70,7 +69,7 @@ func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		}
 	}
 	if len(list) > 0 {
-		hint(stdout, "Change them with", build.Name+" env edit --app "+list[0].App+" --server "+list[0].Server)
+		hint(stdout, "Change them with", build.Name+" env edit "+listTarget(list[0].Server, list[0].App, len(list) > 1))
 	}
 	return nil
 }
@@ -197,13 +196,14 @@ func printChange(stdout io.Writer, change dotenv.Change) {
 // at a prompt that does not show it, or comes on stdin. It is never an
 // argument, where the shell history and ps would see it.
 func envSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
+	// Before anything, even a stop that prints the command line back with
+	// the value in it: NAME=value is a word, a flag like --server=web-1 is not.
+	if slices.ContainsFunc(args, func(arg string) bool { return !strings.HasPrefix(arg, "-") && strings.Contains(arg, "=") }) {
+		return fmt.Errorf("the value never goes on the command line, where your shell history keeps it. Type it when %s asks, or pipe it in: `echo \"$VALUE\" | %s env set NAME --app <app> --server <server>`", build.Name, build.Name)
+	}
 	flags := newFlags("env set", "env set <NAME> --app <app> --server <server>").withApp()
 	if err := flags.parse(args); err != nil {
 		return err
-	}
-	// Before anything prints the command line back, with the value in it.
-	if slices.ContainsFunc(flags.Args(), func(arg string) bool { return strings.Contains(arg, "=") }) {
-		return fmt.Errorf("the value never goes on the command line, where your shell history keeps it. Type it when %s asks, or pipe it in: `echo \"$VALUE\" | %s env set NAME --app %s --server %s`", build.Name, build.Name, cmp.Or(flags.appNamed(), "<app>"), cmp.Or(flags.serverNamed(), "<server>"))
 	}
 	app, rest, err := appFlags(ctx, flags, 1)
 	if err != nil {
