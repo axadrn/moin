@@ -303,16 +303,26 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 		return oldDaemonError(server, info.version)
 	}
 	var status daemon.Status
+	tooOld := false
 	if info.version != "" {
-		if status, err = serverStatus(ctx, server); err != nil {
+		// A moin too old to say its name leaves the name out.
+		var said struct {
+			daemon.Status
+			Name *string `json:"name"`
+		}
+		if err := sshJSON(ctx, server, []string{"apps"}, nil, &said); err != nil {
 			return err
+		}
+		status, tooOld = said.Status, said.Name == nil
+		if !tooOld {
+			status.Name = *said.Name
 		}
 	}
 	switch {
 	case status.Name != "" && !daemon.ValidServerName(status.Name):
 		return fmt.Errorf("the server calls itself %q, which cannot name a server. Fix name: in its /etc/%s/config.yml", status.Name, build.Name)
-	case status.Name == "" && build.IsRelease(info.version) && build.NewerVersion(build.Version, info.version):
-		// It has a name, but its moin is too old to say it.
+	case tooOld:
+		// It has a name, but its moin does not say it.
 		return fmt.Errorf("%s runs %s %s, which does not say its name. Whoever has it on their laptop updates it first: `%s update <name>`. Then add it again: `%s servers add %s`", line.target, build.Name, info.version, build.Name, build.Name, line.target)
 	case status.Name == "":
 		// A new server: it gets a name.
