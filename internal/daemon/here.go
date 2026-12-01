@@ -78,9 +78,8 @@ func DeployHere(ctx context.Context, dir string, d Deploy, out io.Writer) (Resul
 			if err := a.addDomainLine(d.App, d.Domain); err != nil {
 				return Result{}, err
 			}
-			start.Domains = a.routing(d.App)
 		}
-		if err := a.catalogEnv(d.App, start.Domains); err != nil {
+		if err := a.catalogEnv(d.App, a.routing(d.App)); err != nil {
 			return Result{}, err
 		}
 		start.Catalog = d.Catalog
@@ -179,15 +178,14 @@ func ExecHere(ctx context.Context, dir, app, service string, tty bool, argv []st
 	return runTo(ctx, stdout, stderr, stdin, "docker", args...)
 }
 
-// newStart is a deploy of app with its domains, an apply until the caller
-// says where it comes from. It gets its number when it has the app's
+// newStart is a deploy of app, an apply until the caller says where it
+// comes from. It gets its number and its domains when it has the app's
 // lock (runDeploy).
 func (a *apps) newStart(app string) protocol.DeployStart {
 	return protocol.DeployStart{
 		DeployID: newDeployID(),
 		App:      app,
 		Source:   "apply",
-		Domains:  a.routing(app),
 	}
 }
 

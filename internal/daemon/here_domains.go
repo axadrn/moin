@@ -163,15 +163,14 @@ func (a *apps) removeDomain(app, domain string) (Domain, error) {
 // the old env back, as the old release runs again.
 func (a *apps) applyDomains(ctx context.Context, app string, out io.Writer, undo func() error) (Result, error) {
 	oldEnv, _ := os.ReadFile(a.envFile(app))
-	start := a.newStart(app)
 	catalogApp := a.record(app, a.current(app)).Catalog != ""
 	if catalogApp {
-		if err := a.catalogEnv(app, start.Domains); err != nil {
+		if err := a.catalogEnv(app, a.routing(app)); err != nil {
 			_ = undo()
 			return Result{}, err
 		}
 	}
-	result, err := a.deployHere(ctx, start, out)
+	result, err := a.deployHere(ctx, a.newStart(app), out)
 	if err != nil {
 		_ = undo()
 		if catalogApp {
