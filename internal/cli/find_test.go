@@ -199,9 +199,17 @@ func TestOldWordForAServer(t *testing.T) {
 	if !strings.Contains(stderr.String(), "root@203.0.113.7 is 203.0.113.7 on this laptop. Type: `moin logs --app shop --server 203.0.113.7`") {
 		t.Errorf("said %q", stderr.String())
 	}
-	// Only the server is changed, never an app of the same word.
-	if got := (calledOther{typed: "shop", name: "web-1"}).line([]string{"logs", "shop", "--server", "shop"}); got != "moin logs shop --server web-1" {
-		t.Errorf("flag: %q", got)
+	// Only the server is changed, never a word of the same name.
+	stderr.Reset()
+	Run([]string{"logs", "prod", "--server", "prod"}, strings.NewReader(""), new(strings.Builder), &stderr)
+	if !strings.Contains(stderr.String(), "Type: `moin logs prod --server web-1`") {
+		t.Errorf("said %q", stderr.String())
+	}
+	// A secret is never printed back.
+	stderr.Reset()
+	Run([]string{"alerts", "add", "telegram", "--token", "secret-1", "--server", "prod"}, strings.NewReader(""), new(strings.Builder), &stderr)
+	if !strings.Contains(stderr.String(), "prod is web-1 on this laptop. Type: `moin alerts add telegram --server web-1 --token <token>`") {
+		t.Errorf("said %q", stderr.String())
 	}
 	stderr.Reset()
 	Run([]string{"update", "root@203.0.113.7"}, strings.NewReader(""), new(strings.Builder), &stderr)

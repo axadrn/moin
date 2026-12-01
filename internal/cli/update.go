@@ -154,7 +154,7 @@ func update(ctx context.Context, args []string, stdout io.Writer) error {
 		return err
 	}
 	if flags.NArg() > 0 {
-		return updateWord(flags)
+		return updateWord(flags, *version)
 	}
 	switch {
 	case flags.appNamed() != "" || *version != "":
@@ -178,16 +178,20 @@ func update(ctx context.Context, args []string, stdout io.Writer) error {
 
 // updateWord stops `moin update` with a word, as it took a server or a
 // catalog app before. It never acts: it says the command to type now.
-func updateWord(flags *flagSet) error {
+func updateWord(flags *flagSet, version string) error {
 	word := flags.Arg(0)
-	if flags.NArg() > 1 || flags.appNamed() != "" || flags.serverNamed() != "" {
+	_, known := serverOf(word)
+	switch {
+	case flags.NArg() > 1 || flags.appNamed() != "":
 		return flags.wrong()
-	}
-	if _, known := serverOf(word); known {
+	case known && flags.serverNamed() == "" && version == "":
 		return flags.serverWord(0)
-	}
-	if checkApp(word) != nil {
-		return flags.wrong()
+	case flags.serverNamed() != "" || version != "":
+		// What only a catalog app takes: the word is the app.
+		return flags.extraWord(0)
+	case checkApp(word) != nil:
+		// Not an app, like 203.0.113.7: a server.
+		return flags.serverWord(0)
 	}
 	return fmt.Errorf("%s update takes no word. A server is --server, a catalog app is --app. Type: `%s update --server <server>` or `%s`", build.Name, build.Name, flags.line(word, "<server>", nil))
 }

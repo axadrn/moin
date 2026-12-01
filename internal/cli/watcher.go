@@ -158,22 +158,30 @@ func printCloud(stdout io.Writer, space cloudWorkspace) {
 }
 
 // watcherConnect is `moin watcher connect [<url> <token>] --server
-// <server>`: the server reports to the watcher at url from now on. Without an address it
-// is moin cloud, and the browser signs this laptop in the first time. An
-// address without its token asks for the token without showing it, or
-// reads it from stdin.
+// <server>`: the server reports to the watcher at url from now on.
+// Without an address it is moin cloud, and the browser signs this laptop
+// in the first time. An address without its token asks for the token
+// without showing it, or reads it from stdin.
 func watcherConnect(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("watcher connect", "watcher connect [<url> <token>] --server <server>").withServer()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	if flags.NArg() == 3 && flags.serverNamed() == "" {
-		// The server as a word, as before. The token is not printed back.
+	if flags.serverNamed() == "" && flags.NArg() > 0 {
+		// Not the stop of serverFlags: its line would print the token back.
+		// The server may be the first word, as before.
 		server, known := serverOf(flags.Arg(0))
-		if !known {
+		words := flags.Args()
+		if known {
+			words = words[1:]
+		} else {
 			server = "<server>"
 		}
-		return fmt.Errorf("%s watcher connect takes the server as --server %s, not as a word. Type: `%s watcher connect %s <token> --server %s`", build.Name, server, build.Name, shellWord(flags.Arg(1)), server)
+		line := build.Name + " watcher connect"
+		if len(words) > 0 {
+			line += " " + shellWord(words[0]) + " <token>"
+		}
+		return fmt.Errorf("%s watcher connect needs --server. Type: `%s --server %s`", build.Name, line, server)
 	}
 	server, rest, err := serverFlags(flags, 2)
 	if err != nil {
@@ -196,7 +204,8 @@ func watcherConnect(ctx context.Context, args []string, stdin io.Reader, stdout 
 }
 
 // watcherDisconnect is `moin watcher disconnect [url] --server
-// <server>`: the server stops reporting there. Without an address it is moin cloud.
+// <server>`: the server stops reporting there. Without an address it is
+// moin cloud.
 func watcherDisconnect(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("watcher disconnect", "watcher disconnect [url] --server <server> [--yes]").withServer().withYes()
 	if err := flags.parse(args); err != nil {

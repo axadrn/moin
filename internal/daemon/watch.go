@@ -240,7 +240,7 @@ func (w *watch) reportNeeds(ctx context.Context, config Config, statuses map[str
 	if PublicSSHHere(ctx, filepath.Dir(w.apps.dir)) {
 		needs = append(needs, report.Need{
 			Text:    config.Name + ": port 22 is open to the internet.",
-			Command: build.Name + " secure " + config.Name,
+			Command: serverCommand(config.Name, "secure"),
 		})
 	}
 	published := w.apps.published(ctx)
@@ -251,7 +251,7 @@ func (w *watch) reportNeeds(ctx context.Context, config Config, statuses map[str
 		for _, port := range published[app] {
 			needs = append(needs, report.Need{
 				Text:    app + ": " + port.Text(),
-				Command: build.Name + " secure " + config.Name,
+				Command: serverCommand(config.Name, "secure"),
 			})
 		}
 	}

@@ -59,7 +59,7 @@ func registry(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 			fmt.Fprintln(stdout, "  "+login.Registry+"  "+style.Muted.Render("as "+login.User))
 		}
 	}
-	hint(stdout, "Log one in with", build.Name+" registry set ghcr.io <user> --server "+list[0].Server)
+	hint(stdout, "Log one in with", build.Name+" registry set ghcr.io <user> --server "+listedServer(list[0].Server, len(list)))
 	return nil
 }
 

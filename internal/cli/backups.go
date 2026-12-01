@@ -805,7 +805,7 @@ func alerts(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 			fmt.Fprintln(stdout, "  "+style.Muted.Render(strconv.Itoa(index+1))+"  "+name)
 		}
 	}
-	hint(stdout, "Add one with", build.Name+" alerts add telegram --server "+list[0].Server)
+	hint(stdout, "Add one with", build.Name+" alerts add telegram --server "+listedServer(list[0].Server, len(list)))
 	return nil
 }
 

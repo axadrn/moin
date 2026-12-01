@@ -109,8 +109,9 @@ func TestServerFlags(t *testing.T) {
 		"alerts add prod telegram --token secret-1": "moin alerts add takes the server as --server prod, not as a word. Type: `moin alerts add telegram --server prod --token <token>`",
 		"keys prod":                                 "moin keys takes no word. The server is --server prod. Type: `moin keys --server prod`",
 		"servers rm prod":                           "moin servers rm takes no word. The server is --server prod. Type: `moin servers rm --server prod`",
-		"watcher connect prod https://w.example.com secret-1": "moin watcher connect takes the server as --server prod, not as a word. Type: `moin watcher connect https://w.example.com <token> --server prod`",
-		"watcher token web-9": "moin watcher token takes no word. The server is --server web-9. Type: `moin watcher token --server web-9`",
+		"watcher connect prod https://w.example.com secret-1": "moin watcher connect needs --server. Type: `moin watcher connect https://w.example.com <token> --server prod`",
+		"watcher connect https://w.example.com secret-1":      "moin watcher connect needs --server. Type: `moin watcher connect https://w.example.com <token> --server <server>`",
+		"watcher token web-9":                                 "moin watcher token takes no word. The server is --server web-9. Type: `moin watcher token --server web-9`",
 	} {
 		err := run(t.Context(), strings.Fields(typed), strings.NewReader(""), new(strings.Builder))
 		if err == nil || err.Error() != want {

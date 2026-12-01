@@ -302,7 +302,10 @@ func noApps(flags *flagSet, what string) string {
 // type and your servers.
 func serverFlags(flags *flagSet, words int) (server string, rest []string, err error) {
 	server = flags.serverNamed()
-	if _, known := serverOf(flags.Arg(0)); flags.NArg() > words || server == "" && known {
+	// A word that is a server, as moin took it before, also when the
+	// command takes a word there.
+	_, known := serverOf(flags.Arg(0))
+	if flags.NArg() > words || server == "" && known {
 		return "", nil, flags.serverWord(words)
 	}
 	if server == "" {
@@ -346,6 +349,15 @@ func (f *flagSet) serverWord(words int) error {
 	return fmt.Errorf("%s %s takes the server as --server %s, not as a word. Type: `%s`", build.Name, f.Name(), server, line)
 }
 
+// listedServer is the server a list of servers hints at: the one it
+// shows, or a placeholder, never one of many.
+func listedServer(first string, many int) string {
+	if many > 1 {
+		return "<server>"
+	}
+	return first
+}
+
 // listServers is the servers of a list: the one --server names, else
 // every server of this laptop.
 func listServers(flags *flagSet) ([]string, error) {
@@ -381,8 +393,16 @@ func eachServer[T any](ctx context.Context, flags *flagSet, args []string, do fu
 		})
 	}
 	wait.Wait()
+	if len(servers) == 1 && errs[0] != nil {
+		// What the server said is on the screen already.
+		return errs[0]
+	}
 	answered := 0
 	for i, server := range servers {
+		if errors.As(errs[i], new(exitCode)) {
+			// moin on the server said why, but quietly: one server shows it.
+			errs[i] = fmt.Errorf("%s did not answer. See why: `%s`", server, flags.line("", server, nil))
+		}
 		if errs[i] != nil {
 			printError(os.Stderr, errs[i])
 			continue

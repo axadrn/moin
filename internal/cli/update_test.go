@@ -119,10 +119,13 @@ func TestUpdateCheckOffline(t *testing.T) {
 func TestUpdateWord(t *testing.T) {
 	testLaptop(t)
 	for word, want := range map[string]string{
-		"prod":  "moin update takes no word. The server is --server prod. Type: `moin update --server prod`",
-		"umami": "moin update takes no word. A server is --server, a catalog app is --app. Type: `moin update --server <server>` or `moin update --app umami --server <server>`",
+		"prod":                  "moin update takes no word. The server is --server prod. Type: `moin update --server prod`",
+		"umami":                 "moin update takes no word. A server is --server, a catalog app is --app. Type: `moin update --server <server>` or `moin update --app umami --server <server>`",
+		"umami --server prod":   "moin update takes no word. The app is --app umami. Type: `moin update --app umami --server prod`",
+		"prod --version 2.15.1": "moin update takes no word. The app is --app prod. Type: `moin update --app prod --server <server> --version 2.15.1`",
+		"203.0.113.7":           "moin update takes no word. The server is --server 203.0.113.7. Type: `moin update --server 203.0.113.7`",
 	} {
-		if err := update(t.Context(), []string{word}, io.Discard); err == nil || err.Error() != want {
+		if err := update(t.Context(), strings.Fields(word), io.Discard); err == nil || err.Error() != want {
 			t.Errorf("moin update %s:\n got %v\nwant %s", word, err, want)
 		}
 	}

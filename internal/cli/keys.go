@@ -54,7 +54,7 @@ func keys(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer)
 			fmt.Fprintln(stdout, "  "+name+"  "+style.Muted.Render(key.Fingerprint))
 		}
 	}
-	hint(stdout, "Each key may log in as root and run "+build.Name+". Add one with", build.Name+" keys add anna.pub --server "+list[0].Server)
+	hint(stdout, "Each key may log in as root and run "+build.Name+". Add one with", build.Name+" keys add anna.pub --server "+listedServer(list[0].Server, len(list)))
 	return nil
 }
 

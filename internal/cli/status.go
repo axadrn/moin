@@ -138,25 +138,6 @@ func (e calledOther) Error() string {
 	return fmt.Sprintf("%s is %s on this laptop", e.typed, e.name)
 }
 
-// line is the command as typed, with the server's name for the value of
-// --server. Nothing after --.
-func (e calledOther) line(args []string) string {
-	words := []string{build.Name}
-	done := false
-	for i, arg := range args {
-		switch {
-		case done || arg == "--":
-			done = true
-		case arg == "--server="+e.typed || arg == "-server="+e.typed:
-			arg, done = strings.TrimSuffix(arg, e.typed)+e.name, true
-		case arg == e.typed && i > 0 && (args[i-1] == "--server" || args[i-1] == "-server"):
-			arg, done = e.name, true
-		}
-		words = append(words, shellWord(arg))
-	}
-	return strings.Join(words, " ")
-}
-
 // parseServers reads one server per line. Blank lines and # comments are
 // skipped, a name twice counts once.
 func parseServers(text string) []serverLine {
