@@ -1024,8 +1024,12 @@ func TestAskLatest(t *testing.T) {
 
 	t.Setenv("MOIN_NO_UPDATE_CHECK", "")
 	ctx, cancel := context.WithCancel(t.Context())
-	defer cancel()
-	go s.askLatest(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.askLatest(ctx)
+	}()
+	defer func() { cancel(); <-done }()
 	for range 100 {
 		s.watcher.mu.Lock()
 		latest := s.watcher.latest

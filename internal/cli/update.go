@@ -164,9 +164,19 @@ func writeCheck(file string, check updateCheck) {
 	if os.MkdirAll(filepath.Dir(file), 0o700) != nil {
 		return
 	}
-	temp := file + ".tmp"
-	if os.WriteFile(temp, body, 0o600) == nil {
-		_ = os.Rename(temp, file)
+	temp, err := os.CreateTemp(filepath.Dir(file), "update-check-*.tmp")
+	if err != nil {
+		return
+	}
+	_, err = temp.Write(body)
+	if closeErr := temp.Close(); err == nil {
+		err = closeErr
+	}
+	if err == nil {
+		err = os.Rename(temp.Name(), file)
+	}
+	if err != nil {
+		_ = os.Remove(temp.Name())
 	}
 }
 
