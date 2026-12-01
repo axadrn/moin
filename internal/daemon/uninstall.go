@@ -95,8 +95,9 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 		}
 		entries, _ := os.ReadDir(dir)
 		for _, entry := range entries {
-			// The apps keep their data and the proxy its certificates.
-			if entry.Name() == "apps" || entry.Name() == "traefik" {
+			// The apps keep their data, and the proxy its certificates
+			// and routes.
+			if entry.Name() == "apps" || entry.Name() == "traefik" || entry.Name() == "routes" {
 				continue
 			}
 			err = os.RemoveAll(filepath.Join(dir, entry.Name()))

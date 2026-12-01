@@ -77,8 +77,9 @@ services:
 - **`ports` opens the internet**: `ports: ["8000:8000"]` lets anyone reach port 8000 of the server, past the proxy, without HTTPS or a [password](#password). The deploy and `moin` say so, with a `!` line for each port. Use `expose: ["8000"]` instead, the proxy needs nothing more. Or bind it to the server, `127.0.0.1:8000:8000`. Behind the firewall of `moin secure`, only your tailnet reaches it.
 - **When it is ready**: its `healthcheck`, if it has one. It must also run 10 seconds without a restart.
 - **Its data**: `volumes`. moin keeps them outside each deploy, so a new deploy finds the same data.
+- **Not Traefik labels**: a `traefik.` label does nothing. The proxy reads only the routes moin writes, from your [domains](#domains).
 
-An app stays in its own room. It may mount its own folders, like `./data`, and its own named volumes. A setting that reaches beyond the app, like `privileged: true` or a mount of the Docker socket, is refused, and the deploy says why. The server's [config](/docs/config#mounts-and-server_access) can allow more.
+An app stays in its own room. It may mount its own folders, like `./data`, and its own named volumes. A setting that reaches beyond the app, like `privileged: true` or a mount of the Docker socket, is refused, and the deploy says why. On the proxy's network, `moin-proxy`, a service takes no name or address of its own: `aliases`, `ipv4_address` and `ipv6_address` are refused there, and so is a service name that ends like a container's, such as `web-1`. The server's [config](/docs/config#mounts-and-server_access) can allow more.
 
 ## Deploy an image from your registry
 
@@ -415,11 +416,11 @@ To run the app on any server with Docker:
 1. Save it as `compose.yml` in a folder, next to your repo's files when it builds from them.
 2. Put a `.env` next to it with your env vars, and the values of the `.env` in your repo if it has one. Docker fills `${NAME}` from it, and the app reads it too.
 3. Point your domains at the new server.
-4. Run `docker compose up -d`.
+4. Run `docker compose up -d`. It needs Docker Compose 2.23.1 or newer, for the routes in `configs`.
 
 The proxy takes ports 80 and 443 and gets the certificates from Let's Encrypt, as on your server. It does that also when your server gets its traffic through a [Cloudflare Tunnel](/docs/basics/cloudflare-tunnel).
 
-Each file brings its own proxy. For several apps on one server, keep the proxy of one file, delete it from the others, and write `external: true` under `moin-proxy` in their `networks`.
+Each file brings its own proxy. Its routes are in the file too, under `configs`. For several apps on one server, keep the proxy of one file. From each other file, move the routes over: the entry under `configs`, and its line in the proxy's `configs`. Then delete that proxy, and write `external: true` under `moin-proxy` in its `networks`.
 
 What changed on the way out:
 
