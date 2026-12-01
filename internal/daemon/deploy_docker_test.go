@@ -34,7 +34,7 @@ func deployTo(ctx context.Context, a *apps, start protocol.DeployStart, send fun
 		send(deployLog{DeployID: start.DeployID, Line: fmt.Sprintf(format, args...)})
 	}
 	done := deployDone{DeployID: start.DeployID}
-	detected, err := a.runDeploy(ctx, &start, logf)
+	detected, _, err := a.runDeploy(ctx, &start, logf)
 	done.Detected = detected
 	if err != nil {
 		done.Error = err.Error()

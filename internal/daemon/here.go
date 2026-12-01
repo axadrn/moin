@@ -59,6 +59,9 @@ type Result struct {
 	// PublicAddresses are the server's own addresses on the internet,
 	// where a new domain points: after `domains add` only.
 	PublicAddresses []string `json:"public_addresses,omitempty"`
+	// CertificatePending are the addresses whose certificate from Let's
+	// Encrypt had not come when the deploy ended: after a deploy only.
+	CertificatePending []string `json:"certificate_pending,omitempty"`
 }
 
 // DeployHere deploys d on this server and writes the deploy log to out.
@@ -101,6 +104,7 @@ func DeployHere(ctx context.Context, dir string, d Deploy, out io.Writer) (Resul
 		}
 		start.Image, start.ImageName = image, d.Image
 	}
+	start.WaitForCertificates = true
 	return a.deployHere(ctx, start, out)
 }
 
@@ -195,12 +199,12 @@ func (a *apps) newStart(app string) protocol.DeployStart {
 // failed says its number too, when it got one: its log tells why.
 func (a *apps) deployHere(ctx context.Context, start protocol.DeployStart, out io.Writer) (Result, error) {
 	logf := func(format string, args ...any) { fmt.Fprintf(out, format+"\n", args...) }
-	detected, err := a.runDeploy(ctx, &start, logf)
+	detected, pending, err := a.runDeploy(ctx, &start, logf)
 	if err != nil {
 		a.markFailed(start.App, start.Number)
 		return Result{App: start.App, Release: start.Number}, err
 	}
-	result := Result{App: start.App, Release: start.Number, From: start.FromNumber, Addresses: a.addresses(detected)}
+	result := Result{App: start.App, Release: start.Number, From: start.FromNumber, Addresses: a.addresses(detected), CertificatePending: pending}
 	for _, database := range detected.Databases {
 		result.Databases = append(result.Databases, database.Engine())
 	}

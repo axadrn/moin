@@ -244,6 +244,9 @@ func printLive(stdout io.Writer, result daemon.Result, server string, bucket boo
 	for _, address := range result.Addresses[1:] {
 		fmt.Fprintln(stdout, "  "+style.Muted.Render("also "+address))
 	}
+	if len(result.CertificatePending) > 0 {
+		fmt.Fprintln(stdout, "  "+style.Muted.Render("The certificate is on its way. Give it a minute."))
+	}
 	switch {
 	case len(result.Databases) == 0:
 	case !bucket:

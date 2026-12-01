@@ -109,10 +109,11 @@ func hasSource(start protocol.DeployStart) bool {
 // once, like one from your laptop and one of a branch the server follows,
 // never take the same number, and neither wipes the other's release.
 // Every line goes to logf and to the release's deploy log, and the
-// release's record says how it ended (startRecord).
-func (a *apps) runDeploy(ctx context.Context, deploy *protocol.DeployStart, logf func(string, ...any)) (_ protocol.Detected, err error) {
+// release's record says how it ended (startRecord). pending are the
+// addresses still without their certificate (WaitForCertificates).
+func (a *apps) runDeploy(ctx context.Context, deploy *protocol.DeployStart, logf func(string, ...any)) (_ protocol.Detected, pending []string, err error) {
 	if !protocol.ValidAppName(deploy.App) || deploy.Number < 0 {
-		return protocol.Detected{}, errors.New("invalid app name or deploy number")
+		return protocol.Detected{}, nil, errors.New("invalid app name or deploy number")
 	}
 	defer a.lock(deploy.App)()
 	if deploy.Number == 0 {
@@ -121,17 +122,17 @@ func (a *apps) runDeploy(ctx context.Context, deploy *protocol.DeployStart, logf
 	start := *deploy
 	note := a.noteFile(start.App)
 	if err := writeState(note, deployNote{ID: start.DeployID, Number: start.Number}); err != nil {
-		return protocol.Detected{}, fmt.Errorf("write the deploy down: %w", err)
+		return protocol.Detected{}, nil, fmt.Errorf("write the deploy down: %w", err)
 	}
 	defer os.Remove(note)
 	record, err := a.startRecord(start, logf)
 	if err != nil {
-		return protocol.Detected{}, fmt.Errorf("start the deploy log: %w", err)
+		return protocol.Detected{}, nil, fmt.Errorf("start the deploy log: %w", err)
 	}
 	defer func() { record.end(err) }()
 	release, err := a.newRelease(start, record)
 	if err != nil {
-		return protocol.Detected{}, err
+		return protocol.Detected{}, nil, err
 	}
 	if start.FromNumber > 0 {
 		err = a.rollBack(ctx, release)
@@ -139,17 +140,22 @@ func (a *apps) runDeploy(ctx context.Context, deploy *protocol.DeployStart, logf
 		err = a.prepareRelease(ctx, release)
 	}
 	if err != nil {
-		return release.detected, err
+		return release.detected, nil, err
 	}
 	saveJSON(filepath.Join(release.dir, "detected.json"), release.detected)
 	a.ownVolumes(ctx, release)
 	err = a.startRelease(ctx, release)
 	if err != nil {
-		return release.detected, err
+		return release.detected, nil, err
 	}
 	a.afterStart(ctx, release)
+	// Behind a Cloudflare Tunnel, Cloudflare serves the certificates.
+	tunnel := a.proxyMode != nil && a.proxyMode() == "tunnel"
+	if start.WaitForCertificates && !tunnel {
+		pending = waitForCertificates(ctx, a.addresses(release.detected), verifyCertificate, release.logf)
+	}
 	release.logf("v%d is live", start.Number)
-	return release.detected, nil
+	return release.detected, pending, nil
 }
 
 // newRelease fills the release's folder, which startRecord made, with
