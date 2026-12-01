@@ -227,7 +227,16 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 // outdatedLine says that server runs an older moin than latest, the
 // newest release, and how to update it.
 func outdatedLine(w io.Writer, server, latest string) string {
-	return style.Muted.Render(server+" is outdated, newest "+latest+". Update it with ") + command(w, build.Name+" update "+server)
+	return style.Muted.Render(server+" is outdated, newest "+latest+". Update it with ") + command(w, updateCommand(server, latest))
+}
+
+// updateCommand updates server to latest. `moin update <server>` puts
+// this CLI's version there, so a CLI older than latest goes first.
+func updateCommand(server, latest string) string {
+	if build.NewerVersion(latest, build.Version) {
+		return build.Name + " update && " + build.Name + " update " + server
+	}
+	return build.Name + " update " + server
 }
 
 // addServerCommand is `moin servers add <server>`, as on a new laptop. It

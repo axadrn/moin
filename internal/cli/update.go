@@ -115,17 +115,22 @@ func latestRelease(ctx context.Context, now time.Time) string {
 }
 
 // knownLatest is the newest release the last check found, without
-// asking. A server that runs an older one is outdated. "" when moin does
-// not know, or MOIN_NO_UPDATE_CHECK is set: then no server is outdated.
+// asking, or this CLI's version when it is newer, as right after `moin
+// update`. A server that runs an older one is outdated. "" when a build
+// of your own has no check yet, or MOIN_NO_UPDATE_CHECK is set: then no
+// server is outdated.
 func knownLatest() string {
 	if build.Getenv("NO_UPDATE_CHECK") != "" {
 		return ""
 	}
-	file, err := checkFile()
-	if err != nil {
-		return ""
+	latest := ""
+	if file, err := checkFile(); err == nil {
+		latest = readCheck(file).Latest
 	}
-	return readCheck(file).Latest
+	if build.IsRelease(build.Version) && !build.NewerVersion(latest, build.Version) {
+		return build.Version
+	}
+	return latest
 }
 
 // checkDue reports whether the last check is an hour old or more.
@@ -152,11 +157,16 @@ func readCheck(file string) updateCheck {
 	return check
 }
 
-// writeCheck keeps a check for the next hour.
+// writeCheck keeps a check for the next hour. The file is written whole
+// or not at all: `moin` reads it while the check runs.
 func writeCheck(file string, check updateCheck) {
 	body, _ := json.Marshal(check)
-	if os.MkdirAll(filepath.Dir(file), 0o700) == nil {
-		_ = os.WriteFile(file, body, 0o600)
+	if os.MkdirAll(filepath.Dir(file), 0o700) != nil {
+		return
+	}
+	temp := file + ".tmp"
+	if os.WriteFile(temp, body, 0o600) == nil {
+		_ = os.Rename(temp, file)
 	}
 }
 

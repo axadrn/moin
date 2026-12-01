@@ -545,9 +545,13 @@ func (m *model) serverFacts(t theme, width int) []string {
 		fact(t, "Apps", apps),
 	}
 	if outdated {
-		lines = append(lines,
-			fact(t, "Newest", m.cli.Latest),
-			fact(t, "", style.Accent.Render(build.Name+" update "+server.name)))
+		lines = append(lines, fact(t, "Newest", m.cli.Latest))
+		// `moin update <server>` puts this CLI's version there, so an
+		// older CLI goes first.
+		if build.NewerVersion(m.cli.Latest, build.Version) {
+			lines = append(lines, fact(t, "", style.Accent.Render(build.Name+" update")))
+		}
+		lines = append(lines, fact(t, "", style.Accent.Render(build.Name+" update "+server.name)))
 	}
 	if len(status.Watchers) == 0 {
 		lines = append(lines,

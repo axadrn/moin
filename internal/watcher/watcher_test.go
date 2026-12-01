@@ -999,7 +999,7 @@ func TestOutdated(t *testing.T) {
 			t.Errorf("%s has no %q", path, want)
 		}
 	}
-	if page := get(h, "/servers/prod", cookie).Body.String(); !strings.Contains(page, "moin update prod") {
+	if page := get(h, "/servers/prod", cookie).Body.String(); !strings.Contains(page, "moin update</code>") || !strings.Contains(page, "moin update prod</code>") {
 		t.Error("the page of prod does not say how to update it")
 	}
 }

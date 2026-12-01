@@ -55,6 +55,8 @@ templ Server(p ServerProps) {
 	if p.Server.Outdated {
 		<p class="moin-text moin-running">
 			{ "Outdated, newest " + p.Server.Latest + ". On your laptop: " }
+			@components.InlineCode(build.Name + " update")
+			{ ", then " }
 			@components.InlineCode(build.Name + " update " + p.Server.Name)
 		</p>
 	}
