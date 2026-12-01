@@ -346,10 +346,8 @@ func setUp(ctx context.Context, server, name string, info serverInfo, yes bool, 
 	if info.version == "" && info.arch == "" {
 		return fmt.Errorf("%s is not a 64-bit Intel or ARM server, which %s needs", server, build.Name)
 	}
-	if !info.docker || info.version == "" {
-		if err := confirm(stdin, stdout, yes, fmt.Sprintf("Set up %s on %s?", build.Name, server)); err != nil {
-			return err
-		}
+	if err := confirm(stdin, stdout, yes, fmt.Sprintf("Set up %s on %s?", build.Name, server)); err != nil {
+		return err
 	}
 	if !info.docker {
 		if _, err := sshLog(ctx, server, shellJoin([]string{"sh", "-c", "curl -fsSL https://get.docker.com | sh"}), nil, stdout, "installing Docker"); err != nil {

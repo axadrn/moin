@@ -22,7 +22,7 @@ You name the app: `moin logs my-app`. moin finds the server it runs on. In the a
 - The same app on two servers, like staging and production? moin asks for `--server production`. It never guesses.
 - A server is known by its own name, like `my-server`. The name lives on the server. `moin servers add <user@host>` adds it to this laptop.
 - moin keeps your servers in `~/.config/moin/servers`, one per line: the name, how this laptop reaches it with `ssh`, like `root@203.0.113.7`, and its tailnet address once `moin secure` closed public SSH. Which app runs where it keeps in `~/.config/moin/apps.json`. On a miss, it asks every server.
-- A server that got a new name on another laptop answers with it. This laptop follows, and says so in one line.
+- A server that got a new name on another laptop answers with it. The next `moin apps` or `moin servers` follows it, and says so in one line.
 
 ## Leave a value out
 
