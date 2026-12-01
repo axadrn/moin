@@ -40,8 +40,10 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 
 	// The apps' projects and volumes are in app.json. It can go after the
 	// next release, like MoveToAppJSON.
-	if err := MoveToAppJSON(dir); withApps && err != nil {
-		return nil, err
+	if withApps {
+		if err := MoveToAppJSON(dir); err != nil {
+			return nil, err
+		}
 	}
 	a := newApps(dir)
 	appNames := a.names()

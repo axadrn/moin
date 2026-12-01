@@ -64,7 +64,8 @@ func (a *apps) moveToAppJSON(app string) error {
 
 func (a *apps) hasOldFiles(app string) bool {
 	for _, name := range oldAppFiles {
-		if _, err := os.Lstat(filepath.Join(a.appDir(app), name)); err == nil {
+		// One it cannot even look at counts too: the move then says why.
+		if _, err := os.Lstat(filepath.Join(a.appDir(app), name)); !errors.Is(err, os.ErrNotExist) {
 			return true
 		}
 	}

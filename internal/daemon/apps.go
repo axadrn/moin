@@ -140,7 +140,7 @@ func (a *apps) remove(ctx context.Context, app string) error {
 	}
 	_ = os.RemoveAll(filepath.Join(a.appDir(app), "releases"))
 	// Its containers are gone. The names of its volumes stay with the
-	// volumes, and its images stay listed for the cleanup.
+	// volumes, and its images stay listed, as before app.json.
 	err = a.change(app, func(state *App) error {
 		*state = App{Volumes: state.Volumes, Images: state.Images}
 		return nil
