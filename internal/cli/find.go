@@ -225,7 +225,9 @@ func saveApps(apps map[string][]string) error {
 
 // knownServers are the servers apps.json says run app.
 func knownServers(app string) []string {
-	return loadApps()[app]
+	// Only servers of the servers file: a name from before may be gone.
+	names, _ := loadServers()
+	return slices.DeleteFunc(loadApps()[app], func(server string) bool { return !slices.Contains(names, server) })
 }
 
 // rememberApp notes that server runs app, after a deploy.

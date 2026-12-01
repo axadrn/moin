@@ -68,11 +68,14 @@ func TestServerFlag(t *testing.T) {
 // TestRememberApps keeps what each server that answered runs, and what is
 // known of a server that did not answer.
 func TestRememberApps(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testLaptop(t)
 	rememberApp("prod", "shop")
 	rememberApp("prod", "blog")
 	rememberApp("staging", "shop")
 	rememberApp("prod", "shop")
+	if err := saveServer(serverLine{"staging", "staging", ""}); err != nil {
+		t.Fatal(err)
+	}
 	if got := knownServers("shop"); !reflect.DeepEqual(got, []string{"prod", "staging"}) {
 		t.Fatalf("shop runs on %q", got)
 	}
@@ -156,7 +159,10 @@ func TestOnlyKnownServers(t *testing.T) {
 
 // TestTwoServersNeedsS: moin never guesses between two servers.
 func TestTwoServersNeedsS(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	fakeSSH(t, `{"apps": [{"name": "shop"}]}`)
+	if err := saveServer(serverLine{"staging", "staging", ""}); err != nil {
+		t.Fatal(err)
+	}
 	rememberApp("prod", "shop")
 	rememberApp("staging", "shop")
 	flags := newFlags("logs", "logs [app]").withServer()
@@ -174,7 +180,7 @@ func TestTwoServersNeedsS(t *testing.T) {
 // TestOnAppRunsOnce: after the known server says no, moin asks the others
 // and does not run the command there again.
 func TestOnAppRunsOnce(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	failingSSH(t, 255)
 	rememberApp("prod", "shop")
 	runs := 0
 	err := onApp(t.Context(), newFlags("logs", "logs [app]").withServer(), "shop", func(string) error { runs++; return errNoApp })
