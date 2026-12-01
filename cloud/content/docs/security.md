@@ -155,7 +155,7 @@ Log in there as root and run:
 
 It opens public port 22 again, and starts sshd if it is off. Then SSH works as on day one. The full path also works with `sudo`, which may not look in `/usr/local/bin`.
 
-It works even when `/var/lib/moin/server.json`, where moin keeps what is closed, is broken. Then moin can't tell what else is closed, so it takes its whole firewall down. Every port an app publishes, like a database on 5432, is open to the internet then too. Fix or delete the file and run `moin unlock` once more.
+It works even when `/var/lib/moin/server.json`, where moin keeps what is closed, is broken. Then moin can't tell what else is closed, so it takes its whole firewall down. Every port an app publishes, like a database on 5432, is open to the internet then too. Fix the file and run `moin unlock` once more.
 
 Otherwise no port opens by itself. Only the guard does, in the 2 minutes after a change that did not let you back in.
 
