@@ -46,5 +46,5 @@ func homeCompare() marketing.CompareProps {
 // compare.Rows: who commands the server, what is open to the internet,
 // the daily check, and who notices a dead server.
 func homeCompareRows() []int {
-	return []int{0, 1, 8, 10}
+	return []int{0, 1, 9, 11}
 }
