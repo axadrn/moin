@@ -157,9 +157,9 @@ func missing(ctx context.Context, flags *flagSet) error {
 // words, --app unless app is "", --server, and placeholders for
 // everything else, like <domain> or --db <name>: it never replays what
 // you typed, which may hold a secret. words is how many words came after
-// the command.
+// the command. A command for one server, app "", gets the words it needs.
 func (f *flagSet) line(app, server string, words int) string {
-	parts := append([]string{build.Name, f.Name()}, f.placeholders(words)...)
+	parts := append([]string{build.Name, f.Name()}, f.placeholders(words, app == "")...)
 	if app != "" {
 		if checkApp(app) != nil {
 			app = "<app>"
@@ -186,21 +186,21 @@ func (f *flagSet) line(app, server string, words int) string {
 }
 
 // placeholders stand for the words after the command, from the table of
-// commands, like <domain> or "<query>"; <…> where it has none. Fewer
-// words than the command needs, like none for `keys rm`, get the words
-// it needs, so the line runs: `keys rm <name>`.
-func (f *flagSet) placeholders(words int) []string {
+// commands, like <domain> or "<query>"; <…> where it has none. With fill,
+// fewer words than the command needs, like none for `keys rm`, get the
+// words it needs, so the line runs: `keys rm <name>`.
+func (f *flagSet) placeholders(words int, fill bool) []string {
 	var needs []string
 	for _, group := range commandTable {
 		for _, row := range group.Commands {
 			fields := strings.Fields(row.Args)
-			if row.Words != f.Name() || strings.HasPrefix(row.Args, "-") || strings.HasPrefix(row.Args, "[") {
+			if row.Words != f.Name() || strings.HasPrefix(row.Args, "-") {
 				continue
 			}
 			if len(fields) == words {
 				return fields
 			}
-			if len(fields) > words && needs == nil {
+			if fill && len(fields) > words && needs == nil && !strings.HasPrefix(row.Args, "[") {
 				needs = fields
 			}
 		}

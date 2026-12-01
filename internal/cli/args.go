@@ -97,7 +97,12 @@ func (f *flagSet) parse(args []string) error {
 		}
 	})
 	if empty != "" {
-		return fmt.Errorf("--%s is empty. Type: `%s`", empty, f.line(app, cmp.Or(f.serverNamed(), "<server>"), f.NArg()))
+		// Only a server this laptop has is named.
+		server, known := serverOf(f.serverNamed())
+		if !known {
+			server = "<server>"
+		}
+		return fmt.Errorf("--%s is empty. Type: `%s`", empty, f.line(app, server, f.NArg()))
 	}
 	if f.serverFlag != nil && *f.serverFlag != "" {
 		_, err := knownServer(*f.serverFlag)

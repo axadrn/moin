@@ -198,6 +198,9 @@ func watcherDisconnect(ctx context.Context, args []string, stdin io.Reader, stdo
 	if err := flags.parse(args); err != nil {
 		return err
 	}
+	if err := noServerWord(flags); err != nil {
+		return err
+	}
 	server, rest, err := serverFlags(flags, 1)
 	if err != nil {
 		return err
