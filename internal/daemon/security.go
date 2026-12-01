@@ -334,10 +334,12 @@ var unlockSave = 10 * time.Second
 // saves, and waits at most unlockSave for that.
 func unlockSSH(ctx context.Context, dir string) error {
 	s := &security{apps: newApps(dir)}
+	// server.json first: a move writes the config, then deletes it, so
+	// one of the two always holds what is closed.
+	old, oldErr := readServerJSON(dir)
 	whole, read := readConfig()
 	if read == nil && whole.Security == nil {
-		// A server.json not moved yet; none or a broken one is nil.
-		whole.Security, _ = readServerJSON(dir)
+		whole.Security = old
 	}
 	if read == nil && whole.Security != nil {
 		s.config = *whole.Security
@@ -347,7 +349,7 @@ func unlockSSH(ctx context.Context, dir string) error {
 
 	saved := read
 	// Nothing to save on a server that never closed anything.
-	if saved == nil && (whole.Security != nil || exists(serverJSON(dir))) {
+	if saved == nil && (whole.Security != nil || oldErr != nil || exists(serverJSON(dir))) {
 		done := make(chan error, 1)
 		go func() {
 			done <- changeSecurity(dir, func(whole *Config) {
