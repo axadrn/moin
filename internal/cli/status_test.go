@@ -202,4 +202,8 @@ func TestAppsNarrowed(t *testing.T) {
 	if err := run(t.Context(), []string{"apps", "--app", "wiki"}, strings.NewReader(""), &out); err != nil || out.String() != "No server of yours runs wiki.\n" {
 		t.Errorf("--app wiki: %v\n%s", err, out.String())
 	}
+	out.Reset()
+	if err := run(t.Context(), []string{"apps", "--app", "wiki", "--server", "prod"}, strings.NewReader(""), &out); err != nil || out.String() != "prod does not run wiki.\n" {
+		t.Errorf("--app wiki --server prod: %v\n%s", err, out.String())
+	}
 }

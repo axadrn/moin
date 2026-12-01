@@ -458,6 +458,11 @@ func overview(ctx context.Context, name string, args []string, stdout io.Writer)
 	if flags.NArg() > 0 {
 		return flags.wrong()
 	}
+	if app := flags.appNamed(); app != "" {
+		if err := checkApp(app); err != nil {
+			return err
+		}
+	}
 	servers, err := loadServers()
 	if err != nil {
 		return err
@@ -471,9 +476,6 @@ func overview(ctx context.Context, name string, args []string, stdout io.Writer)
 	}
 	rows := askServers(ctx, servers)
 	if app := flags.appNamed(); app != "" {
-		if err := checkApp(app); err != nil {
-			return err
-		}
 		// Only the servers that run the app, and those that did not answer.
 		for index := range rows {
 			rows[index].status.Apps = slices.DeleteFunc(rows[index].status.Apps, func(each daemon.AppStatus) bool { return each.Name != app })

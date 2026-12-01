@@ -266,6 +266,8 @@ func eachApp(ctx context.Context, flags *flagSet, do func(server, app string) er
 func noApps(flags *flagSet, what string) string {
 	app, server := flags.appNamed(), flags.serverNamed()
 	switch {
+	case app != "" && server != "":
+		return fmt.Sprintf("%s does not run %s.", server, app)
 	case app != "":
 		return fmt.Sprintf("No server of yours runs %s.", app)
 	case server != "":
