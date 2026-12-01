@@ -92,7 +92,7 @@ var Rows = []Row{
 	{"Security", "Backups encrypted", yes("Always", "With age, on the server, before a copy leaves. For the server's key and for yours.", "/docs/backups#encryption")},
 	{"Security", "Signed releases, checked", yes("Yes", "cli.sh and "+brand.Name+" update check the signature before they install, on your laptop and on the server.", "/docs/security#updates")},
 	{"Security", "Security advisories, last two years", plain("None", "None published.", "https://github.com/"+githubrepo.Repo+"/security/advisories")},
-	{"Your data", "Database backups", yes("SQLite and Postgres", "Found by themselves. On a schedule, into your bucket.", "")},
+	{"Your data", "Database backups", yes("SQLite, Postgres, MySQL, MariaDB, MongoDB, ClickHouse, Redis, Valkey", "Found by themselves. On a schedule, into your bucket.", "/docs/backups#what-moin-backs-up")},
 	{"Your data", "Restored and checked every day", yes("Yes", "The newest copy is restored into a throwaway database and read.", "")},
 	{"Your data", "A copy a hacked server can't delete", plain("A lock on your bucket, or "+brand.Name+" cloud", "Lock your own bucket, and "+brand.Name+" checks the lock. Or "+brand.Name+" cloud keeps a copy the server can add to, never delete.", "/docs/backups#lock-your-bucket")},
 	{"Every day", "Notices when a server is gone", yes("The watcher", "On another server, or "+brand.Name+" cloud. It alerts when a server goes silent.", "")},
