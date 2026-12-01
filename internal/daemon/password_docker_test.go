@@ -58,6 +58,8 @@ func TestAppPassword(t *testing.T) {
 		}
 		request, _ := http.NewRequest(http.MethodGet, "http://"+strings.TrimSpace(string(out))+":"+tunnelPort+"/", nil)
 		request.Host = domain
+		// As cloudflared sends it: the visitor came over https.
+		request.Header.Set("X-Forwarded-Proto", "https")
 		if user != "" {
 			request.SetBasicAuth(user, password)
 		}

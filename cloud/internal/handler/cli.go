@@ -74,7 +74,16 @@ mv "$dir/%[2]s.new" "$dir/%[2]s"
 echo "Installed $dir/%[2]s, signed by its release key."
 case ":$PATH:" in
 	*":$dir:"*) ;;
-	*) echo "Add $dir to your PATH." ;;
+	*)
+		case "${SHELL:-}" in
+			*/zsh) rc='~/.zshrc' ;;
+			*/bash) rc='~/.bashrc' ;;
+			*) rc='~/.profile' ;;
+		esac
+		echo "$dir is not on your PATH. Run this once:"
+		echo "  echo 'export PATH=\"$dir:\$PATH\"' >> $rc"
+		echo "Then open a new terminal."
+		;;
 esac
 echo "Next, in the folder of your app: %[2]s deploy <server>"
 `

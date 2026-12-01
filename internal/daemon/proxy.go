@@ -3,8 +3,10 @@ package daemon
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -13,14 +15,17 @@ import (
 	"strings"
 	"syscall"
 
+	"gopkg.in/yaml.v3"
+
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/protocol"
 )
 
 // Every server runs one Traefik container for all apps. It takes 80 and
 // 443, gets certificates from Let's Encrypt and sends HTTP to HTTPS. Apps
-// join its network and describe their routes with labels on the main
-// service.
+// join its network. The proxy has no Docker access. It writes only its own
+// folder, and reads the routes the daemon writes for each app, read-only
+// (writeRoutes).
 const proxyImage = "traefik:v3.6"
 
 var domainPattern = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
@@ -78,77 +83,146 @@ func cleanDomains(list []string, seen map[string]bool) error {
 
 // routes says how the proxy reaches one service of an app.
 type routes struct {
-	app string
+	// service is the compose service the routes lead to.
+	service string
 	// router names its router, such as moin-my-app for the main service.
 	router  string
 	domains []string
-	port    int
 	// instant is the instant address, "" for none, on a router of its own.
 	instant string
-	// usersFile is where the proxy reads the app's password, "" for none.
-	// Every router of the app asks for it.
-	usersFile string
+	// servers are the addresses of the service's containers, such as
+	// http://my-app-web-1:8080.
+	servers []string
+	// users are the lines of the app's password file, user:hash, none for
+	// an app without a password. Every router of the app asks for it.
+	users []string
 }
 
-// addRouters puts a service of an app on the proxy network and labels its
-// routes.
-func addRouters(config, service map[string]any, routes routes) {
-	labels := map[string]any{
-		"traefik.enable":         "true",
-		"traefik.docker.network": proxyNetwork,
-		"traefik.http.services." + routes.router + ".loadbalancer.server.port": fmt.Sprint(routes.port),
+// appRoutes are the routes of an app that runs as the compose project
+// name: the main service with its domains and instant address, another
+// one with its own domains, on a router of its own and its own port.
+// users are the lines of the app's password file.
+func appRoutes(app, name string, detected protocol.Detected, services map[string]any, users []string) []routes {
+	list := []routes{}
+	if len(detected.Domains) > 0 || detected.Instant != "" {
+		service, _ := services[detected.Service].(map[string]any)
+		list = append(list, routes{
+			service: detected.Service,
+			router:  project(app),
+			domains: detected.Domains,
+			instant: detected.Instant,
+			servers: servers(name, detected.Service, service, detected.Port),
+			users:   users,
+		})
 	}
-	if routes.usersFile != "" {
-		labels["traefik.http.middlewares."+routes.router+"-auth.basicauth.usersfile"] = routes.usersFile
+	for _, other := range slices.Sorted(maps.Keys(detected.ServiceDomains)) {
+		service, _ := services[other].(map[string]any)
+		list = append(list, routes{
+			service: other,
+			router:  project(app) + "-svc-" + other,
+			domains: detected.ServiceDomains[other],
+			servers: servers(name, other, service, servicePort("", service)),
+			users:   users,
+		})
+	}
+	return list
+}
+
+// servers are the addresses of the containers of a service on the
+// proxy's network: its container_name, else the names compose gives them,
+// <project>-<service>-<n>, one for each of its scale or deploy.replicas.
+func servers(name, service string, fields map[string]any, port int) []string {
+	if container, _ := fields["container_name"].(string); container != "" {
+		return []string{fmt.Sprintf("http://%s:%d", container, port)}
+	}
+	count := 1
+	deploy, _ := fields["deploy"].(map[string]any)
+	if replicas, ok := deploy["replicas"].(float64); ok {
+		count = int(replicas)
+	}
+	if scale, ok := fields["scale"].(float64); ok {
+		count = int(scale)
+	}
+	// None running answers like a stopped app: the proxy refuses a
+	// service without a server, and then every app's routes.
+	count = max(count, 1)
+	list := []string{}
+	for number := 1; number <= count; number++ {
+		list = append(list, fmt.Sprintf("http://%s-%s-%d:%d", name, service, number, port))
+	}
+	return list
+}
+
+// routesYAML is the file of an app's routes, as the proxy reads it. It
+// has no empty part: the proxy refuses a file with one, and then every
+// app's routes.
+func routesYAML(list []routes) ([]byte, error) {
+	routers, middlewares, services := map[string]any{}, map[string]any{}, map[string]any{}
+	for _, item := range list {
+		item.add(routers, middlewares, services)
+	}
+	http := map[string]any{"routers": routers, "services": services}
+	if len(middlewares) > 0 {
+		http["middlewares"] = middlewares
+	}
+	return yaml.Marshal(map[string]any{"http": http})
+}
+
+// add adds the routers, middlewares and service of one service of an
+// app. Every domain goes over HTTPS. When the app has both example.com
+// and www.example.com, www redirects to example.com. An app with a
+// password asks for it after that redirect.
+func (routes routes) add(routers, middlewares, services map[string]any) {
+	name := routes.router
+	urls := []any{}
+	for _, url := range routes.servers {
+		urls = append(urls, map[string]any{"url": url})
+	}
+	services[name] = map[string]any{"loadBalancer": map[string]any{"servers": urls}}
+	auth := []string{}
+	if len(routes.users) > 0 {
+		middlewares[name+"-auth"] = map[string]any{"basicAuth": map[string]any{"users": routes.users}}
+		auth = append(auth, name+"-auth")
 	}
 	if len(routes.domains) > 0 {
-		addDomainLabels(labels, routes)
+		hosts := make([]string, 0, len(routes.domains))
+		for _, domain := range routes.domains {
+			hosts = append(hosts, "Host(`"+domain+"`)")
+		}
+		rule := strings.Join(hosts, " || ")
+		chain := []string{}
+		if apexes := wwwApexes(routes.domains); len(apexes) > 0 {
+			middlewares[name+"-www"] = map[string]any{"redirectRegex": map[string]any{
+				"regex":       `^https?://www\.(` + strings.Join(apexes, "|") + `)(:[0-9]+)?(/.*)?$`,
+				"replacement": "https://${1}${3}",
+				// Permanent: 301, and 308 for a method other than GET.
+				"permanent": true,
+			}}
+			chain = append(chain, name+"-www")
+		}
+		chain = append(chain, auth...)
+		routers[name] = router(rule, "websecure", name, chain)
+		// The same routes for traffic from a Cloudflare Tunnel, which
+		// arrives as HTTP on an entrypoint no port publishes. Cloudflare
+		// says in X-Forwarded-Proto how the visitor came. One who came
+		// over http goes to https, path and query kept.
+		middlewares[name+"-https"] = map[string]any{"redirectScheme": map[string]any{"scheme": "https", "permanent": true}}
+		routers[name+"-tunnel"] = router(rule, tunnelEntrypoint, name, append([]string{name + "-https"}, chain...))
 	}
 	if routes.instant != "" {
-		addInstantLabels(labels, routes)
+		routers[name+"-instant"] = router("Host(`"+routes.instant+"`)", "websecure", name, auth)
 	}
-	mergeLabels(service, labels)
-	joinProxyNetwork(config, service, routes.app)
 }
 
-// addDomainLabels labels every domain over HTTPS. When the app has both
-// example.com and www.example.com, www redirects to example.com. An app
-// with a password asks for it after that redirect.
-func addDomainLabels(labels map[string]any, routes routes) {
-	name := routes.router
-	hosts := make([]string, 0, len(routes.domains))
-	for _, domain := range routes.domains {
-		hosts = append(hosts, "Host(`"+domain+"`)")
-	}
-	rule := strings.Join(hosts, " || ")
-	labels["traefik.http.routers."+name+".rule"] = rule
-	labels["traefik.http.routers."+name+".entrypoints"] = "websecure"
-	labels["traefik.http.routers."+name+".service"] = name
-	// The same routes for traffic from a Cloudflare Tunnel, which
-	// arrives as HTTP on an entrypoint no port publishes.
-	labels["traefik.http.routers."+name+"-tunnel.rule"] = rule
-	labels["traefik.http.routers."+name+"-tunnel.entrypoints"] = tunnelEntrypoint
-	labels["traefik.http.routers."+name+"-tunnel.service"] = name
-	// Cloudflare says in X-Forwarded-Proto how the visitor came. One who
-	// came over http goes to https, path and query kept.
-	labels["traefik.http.middlewares."+name+"-https.redirectscheme.scheme"] = "https"
-	labels["traefik.http.middlewares."+name+"-https.redirectscheme.permanent"] = "true"
-	middlewares := []string{}
-	if apexes := wwwApexes(routes.domains); len(apexes) > 0 {
-		middleware := "traefik.http.middlewares." + name + "-www.redirectregex."
-		labels[middleware+"regex"] = escape(`^https?://www\.(` + strings.Join(apexes, "|") + `)(:[0-9]+)?(/.*)?$`)
-		labels[middleware+"replacement"] = escape("https://${1}${3}")
-		// Permanent: 301, and 308 for a method other than GET.
-		labels[middleware+"permanent"] = "true"
-		middlewares = append(middlewares, name+"-www")
-	}
-	if routes.usersFile != "" {
-		middlewares = append(middlewares, name+"-auth")
-	}
+// router is one router of the proxy. It sets no TLS of its own: one that
+// did would hide the entrypoint's certresolver, and Let's Encrypt would
+// never be asked for a new domain.
+func router(rule, entrypoint, service string, middlewares []string) map[string]any {
+	router := map[string]any{"rule": rule, "entryPoints": []string{entrypoint}, "service": service}
 	if len(middlewares) > 0 {
-		labels["traefik.http.routers."+name+".middlewares"] = strings.Join(middlewares, ",")
+		router["middlewares"] = middlewares
 	}
-	labels["traefik.http.routers."+name+"-tunnel.middlewares"] = strings.Join(append([]string{name + "-https"}, middlewares...), ",")
+	return router
 }
 
 // wwwApexes are the domains whose www. domain is in the list too, quoted
@@ -163,27 +237,59 @@ func wwwApexes(domains []string) []string {
 	return apexes
 }
 
-// addInstantLabels labels the instant address, on a router of its own.
-func addInstantLabels(labels map[string]any, routes routes) {
-	router := routes.router + "-instant"
-	labels["traefik.http.routers."+router+".rule"] = "Host(`" + routes.instant + "`)"
-	labels["traefik.http.routers."+router+".entrypoints"] = "websecure"
-	labels["traefik.http.routers."+router+".service"] = routes.router
-	if routes.usersFile != "" {
-		labels["traefik.http.routers."+router+".middlewares"] = routes.router + "-auth"
-	}
+// proxyDir is the proxy's own folder, its certificates. It is the only
+// folder the proxy writes.
+func (a *apps) proxyDir() string { return filepath.Join(filepath.Dir(a.dir), "traefik") }
+
+// routesDir holds a file for each app with an address, which only the
+// daemon writes. The proxy reads it, read-only. It is not inside the
+// proxy's own folder, so the proxy can't change it.
+func (a *apps) routesDir() string { return filepath.Join(filepath.Dir(a.dir), "routes") }
+
+// routesFile is the file of the app's routes.
+func (a *apps) routesFile(app string) string {
+	return filepath.Join(a.routesDir(), app+".yml")
 }
 
-// mergeLabels adds labels to the ones a service already has.
-func mergeLabels(service, labels map[string]any) {
-	existing, _ := service["labels"].(map[string]any)
-	if existing == nil {
-		existing = map[string]any{}
+// writeRoutes writes the routes of the app's live release, with its
+// password, where the proxy reads them, and removes them when it has no
+// address. The proxy sees a new file at once.
+func (a *apps) writeRoutes(app string) error {
+	list := []routes{}
+	if current := a.current(app); current > 0 {
+		config, err := readJSON(a.composeJSON(app))
+		if err != nil {
+			return err
+		}
+		services, _ := config["services"].(map[string]any)
+		// A file it can't read keeps the routes as they are.
+		var detected protocol.Detected
+		body, err := os.ReadFile(filepath.Join(a.releaseDir(app, current), "detected.json"))
+		if err == nil {
+			err = json.Unmarshal(body, &detected)
+		}
+		if err != nil {
+			return err
+		}
+		users, err := a.passwordUsers(app)
+		if err != nil {
+			return err
+		}
+		list = appRoutes(app, a.projectOf(app), detected, services, users)
 	}
-	for key, value := range labels {
-		existing[key] = value
+	file := a.routesFile(app)
+	if len(list) == 0 {
+		err := os.Remove(file)
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return err
 	}
-	service["labels"] = existing
+	body, err := routesYAML(list)
+	if err != nil {
+		return err
+	}
+	return writeWhole(file, body)
 }
 
 // joinProxyNetwork puts a service on the proxy's network, next to its own.
@@ -192,7 +298,10 @@ func joinProxyNetwork(config, service map[string]any, app string) {
 	if networks == nil {
 		networks = map[string]any{"default": nil}
 	}
-	networks[proxyNetwork] = nil
+	// Settings of its own there stay, for the check to see.
+	if _, ok := networks[proxyNetwork]; !ok {
+		networks[proxyNetwork] = nil
+	}
 	service["networks"] = networks
 	top, _ := config["networks"].(map[string]any)
 	if top == nil {
@@ -218,13 +327,11 @@ func (a *apps) ensureProxy(ctx context.Context, logf func(string, ...any)) error
 			return err
 		}
 	}
-	data := filepath.Join(filepath.Dir(a.dir), "traefik")
-	// It reads the apps' passwords from the apps folder (releasePassword).
-	mounts := []string{
-		"-v", "/var/run/docker.sock:/var/run/docker.sock:ro",
-		"-v", data + ":/data",
-		"-v", a.dir + ":" + proxyApps + ":ro",
-	}
+	data := a.proxyDir()
+	routesDir := a.routesDir()
+	// Its certificates in /data, the routes read-only: only the daemon
+	// writes them.
+	mounts := []string{"-v", data + ":/data", "-v", routesDir + ":/routes:ro"}
 	// A proxy on an older image or with other mounts or flags is replaced,
 	// so proxy updates reach every server. A label holds a hash of them.
 	flags := proxyFlags(mode)
@@ -233,14 +340,21 @@ func (a *apps) ensureProxy(ctx context.Context, logf func(string, ...any)) error
 	if err == nil && strings.TrimSpace(running) == "true "+proxyImage+" "+mode+" "+setup {
 		return nil
 	}
-	if err == nil {
-		_, _ = a.output(ctx, "docker", "rm", "-f", proxyName)
-	}
-	for _, folder := range []string{data, a.dir} {
-		err = os.MkdirAll(folder, 0o700)
-		if err != nil {
+	old := err == nil
+	// The new proxy finds the routes of every app, also of an app deployed
+	// before it. They are written before the old proxy goes.
+	for _, folder := range []string{data, routesDir} {
+		if err := os.MkdirAll(folder, 0o700); err != nil {
 			return err
 		}
+	}
+	for _, app := range a.names() {
+		if err := a.writeRoutes(app); err != nil {
+			logf("the routes of %s: %s", app, err)
+		}
+	}
+	if old {
+		_, _ = a.output(ctx, "docker", "rm", "-f", proxyName)
 	}
 	args := []string{"run", "-d", "--name", proxyName, "--restart", "unless-stopped",
 		"--network", proxyNetwork, "--label", labelMode + "=" + mode, "--label", labelSetup + "=" + setup}
@@ -296,9 +410,9 @@ func (a *apps) serveWeb(ctx context.Context, logf func(string, ...any)) error {
 // reach the server: nothing asks it.
 func proxyFlags(mode string) []string {
 	flags := []string{
-		"--providers.docker=true",
-		"--providers.docker.exposedbydefault=false",
-		"--providers.docker.network=" + proxyNetwork,
+		// The routes of the apps, a file each (writeRoutes). A new file
+		// counts at once.
+		"--providers.file.directory=/routes",
 		"--entrypoints." + tunnelEntrypoint + ".address=:" + tunnelPort,
 		// Only cloudflared and the apps on this server reach the tunnel
 		// entrypoint. Its X-Forwarded-Proto is kept, so the -https

@@ -2,6 +2,7 @@ package pages
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/axadrn/moin/cloud/internal/brand"
@@ -42,9 +43,24 @@ func homeCompare() marketing.CompareProps {
 	return p
 }
 
-// homeCompareRows are the facts the home page shows, by their place in
-// compare.Rows: who commands the server, what is open to the internet,
-// the daily check, and who notices a dead server.
+// homeCompareLabels are the facts the home page shows: who commands the
+// server, what is open to the internet, the daily check, and who notices
+// a dead server.
+var homeCompareLabels = []string{
+	"Only you can command your server",
+	"Closed to the internet",
+	"Restored and checked every day",
+	"Notices when a server is gone",
+}
+
+// homeCompareRows are the places of homeCompareLabels in compare.Rows, in
+// the table's order. A new row in compare.Rows never moves them.
 func homeCompareRows() []int {
-	return []int{0, 1, 8, 10}
+	var rows []int
+	for i, row := range compare.Rows {
+		if slices.Contains(homeCompareLabels, row.Label) {
+			rows = append(rows, i)
+		}
+	}
+	return rows
 }
