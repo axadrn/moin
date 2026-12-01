@@ -44,8 +44,9 @@ func configDir() (string, error) {
 //	web-2 web-2 100.64.0.2
 //
 // The target is user@host, an IP, a tailnet name or an alias of your ssh
-// config. A line from before has the name alone, which ssh reached too,
-// or the name and the address.
+// config. A line from before has the word ssh reached it by alone, or the
+// word and the address. The server's name is that word without its user:
+// the first deploy named the server so.
 func serversFile() (string, error) {
 	dir, err := configDir()
 	if err != nil {
@@ -130,9 +131,13 @@ func parseServers(text string) []serverLine {
 		}
 		line := serverLine{name: fields[0], target: fields[0]}
 		switch len(fields) {
-		case 1:
-		case 2:
-			line.address = fields[1]
+		case 1, 2:
+			if _, host, found := strings.Cut(fields[0], "@"); found {
+				line.name = host
+			}
+			if len(fields) == 2 {
+				line.address = fields[1]
+			}
 		default:
 			line.target = fields[1]
 			if fields[2] != "-" {
