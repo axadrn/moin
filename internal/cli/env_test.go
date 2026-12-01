@@ -43,6 +43,12 @@ func readFile(t *testing.T, name string) string {
 // would stay in the shell history, so moin refuses it and runs nothing.
 func TestEnvSetNeverTakesTheValueAsAnArgument(t *testing.T) {
 	runs, _ := fakeServer(t, "", "")
+	for _, args := range [][]string{{"API_KEY=hunter22", "--app", "shop"}, {"shop", "API_KEY=hunter22", "--server", "prod"}} {
+		err := envSet(context.Background(), args, strings.NewReader(""), &bytes.Buffer{})
+		if err == nil || strings.Contains(err.Error(), "hunter22") {
+			t.Errorf("%q: %v, want a refusal without the value", args, err)
+		}
+	}
 	err := envSet(context.Background(), []string{"API_KEY=hunter22", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "never goes on the command line") || strings.Contains(err.Error(), "hunter22") {
 		t.Fatalf("err = %v, want a refusal without the value", err)

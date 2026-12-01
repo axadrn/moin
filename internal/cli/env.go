@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/axadrn/moin/internal/build"
@@ -199,6 +201,10 @@ func envSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err := flags.parse(args); err != nil {
 		return err
 	}
+	// Before anything prints the command line back, with the value in it.
+	if slices.ContainsFunc(flags.Args(), func(arg string) bool { return strings.Contains(arg, "=") }) {
+		return fmt.Errorf("the value never goes on the command line, where your shell history keeps it. Type it when %s asks, or pipe it in: `echo \"$VALUE\" | %s env set NAME --app %s --server %s`", build.Name, build.Name, cmp.Or(flags.appNamed(), "<app>"), cmp.Or(flags.serverNamed(), "<server>"))
+	}
 	app, rest, err := appFlags(ctx, flags, 1)
 	if err != nil {
 		return err
@@ -207,9 +213,6 @@ func envSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		return flags.wrong()
 	}
 	name := rest[0]
-	if strings.Contains(name, "=") {
-		return fmt.Errorf("the value never goes on the command line, where your shell history keeps it. Type it when %s asks, or pipe it in: `echo \"$VALUE\" | %s env set NAME --app %s --server %s`", build.Name, build.Name, app, flags.serverNamed())
-	}
 	if !daemon.ValidEnvName(name) {
 		return fmt.Errorf("%q is not an env name: letters, digits and _, like DATABASE_URL", name)
 	}

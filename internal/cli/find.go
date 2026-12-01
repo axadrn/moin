@@ -140,13 +140,14 @@ func missing(ctx context.Context, flags *flagSet) error {
 	default:
 		why = fmt.Sprintf("%s %s needs --app and --server. Type: `%s`", build.Name, flags.Name(), line)
 	}
-	switch {
-	case len(silent) > 0:
-		why += ". " + strings.Join(silent, ", ") + " did not answer"
-	case len(apps) == 0 && server != "":
+	if len(apps) == 0 && len(silent) == 0 && app == "" {
 		why += ". No app runs there yet"
-	case len(apps) == 0 && app == "":
-		why += ". No app runs there yet. Your servers: " + strings.Join(servers, ", ")
+	}
+	if len(apps) == 0 && app == "" && server == "" {
+		why += ". Your servers: " + strings.Join(servers, ", ")
+	}
+	if len(silent) > 0 {
+		why += ". " + strings.Join(silent, ", ") + " did not answer"
 	}
 	return errors.New(why)
 }
@@ -172,7 +173,7 @@ func (f *flagSet) line(app, server string, words []string) string {
 			parts = append(parts, "--"+each.Name, shellWord(value))
 		}
 	})
-	if f.command != nil {
+	if len(f.command) > 0 {
 		parts = append(parts, "--")
 		for _, word := range f.command {
 			parts = append(parts, shellWord(word))
@@ -237,11 +238,13 @@ func eachApp(ctx context.Context, flags *flagSet, do func(server, app string) er
 			return err
 		}
 	}
+	answered := 0
 	for _, row := range askServers(ctx, servers) {
 		if row.err != nil {
 			printError(os.Stderr, row.err)
 			continue
 		}
+		answered++
 		for _, each := range row.status.Apps {
 			if app != "" && each.Name != app {
 				continue
@@ -250,6 +253,10 @@ func eachApp(ctx context.Context, flags *flagSet, do func(server, app string) er
 				return err
 			}
 		}
+	}
+	if answered == 0 && len(servers) > 0 {
+		// No server answered, which is no empty list. It is said above.
+		return errReported
 	}
 	return nil
 }
