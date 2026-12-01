@@ -27,7 +27,9 @@ func TestMoveToAppJSON(t *testing.T) {
 	writeOld(t, a, "shop", old)
 	writeOld(t, a, "blog", map[string]string{"current": "2"})
 
-	MoveToAppJSON(dir)
+	if err := MoveToAppJSON(dir); err != nil {
+		t.Fatal(err)
+	}
 
 	want := App{
 		Current:   7,
@@ -52,14 +54,18 @@ func TestMoveToAppJSON(t *testing.T) {
 
 	// Twice changes nothing.
 	before, _ := os.ReadFile(a.appFile("shop"))
-	MoveToAppJSON(dir)
+	if err := MoveToAppJSON(dir); err != nil {
+		t.Fatal(err)
+	}
 	if after, _ := os.ReadFile(a.appFile("shop")); string(after) != string(before) {
 		t.Errorf("the second move changed app.json: %s", after)
 	}
 
 	// Leftovers, like from a move that stopped halfway: app.json wins.
 	writeOld(t, a, "shop", map[string]string{"current": "3", "images": "nginx:1\n"})
-	MoveToAppJSON(dir)
+	if err := MoveToAppJSON(dir); err != nil {
+		t.Fatal(err)
+	}
 	if got, _ := a.load("shop"); !reflect.DeepEqual(got, want) {
 		t.Errorf("after leftovers: %+v", got)
 	}

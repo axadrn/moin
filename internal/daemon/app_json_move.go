@@ -3,7 +3,7 @@ package daemon
 import (
 	"encoding/json"
 	"errors"
-	"log/slog"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -18,15 +18,17 @@ var oldAppFiles = []string{"current", "deploying", "stopped", "project", "volume
 
 // MoveToAppJSON moves the small files of every app on this server into
 // its app.json. The daemon runs it when it starts, and every `moin here`
-// command first. Nothing restarts, and no path Docker or the proxy uses
-// changes.
-func MoveToAppJSON(dir string) {
+// command first. When it fails, they stop: nothing runs on files that
+// moved only halfway. Nothing restarts, and no path Docker or the proxy
+// uses changes.
+func MoveToAppJSON(dir string) error {
 	a := newApps(dir)
 	for _, app := range a.names() {
 		if err := a.moveToAppJSON(app); err != nil {
-			slog.Warn("move the app's files into app.json", "app", app, "error", err)
+			return fmt.Errorf("move the files of %s into app.json: %w", app, err)
 		}
 	}
+	return nil
 }
 
 // moveToAppJSON writes what the old files of the app say into its
@@ -39,7 +41,11 @@ func (a *apps) moveToAppJSON(app string) error {
 		return nil
 	}
 	defer a.lock(app)()
-	if _, err := os.Stat(a.appFile(app)); errors.Is(err, os.ErrNotExist) {
+	_, err := os.Stat(a.appFile(app))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err != nil {
 		state, err := a.readOldFiles(app)
 		if err != nil {
 			return err
@@ -81,9 +87,11 @@ func (a *apps) readOldFiles(app string) (App, error) {
 		return state, err
 	}
 	state.Current, _ = strconv.Atoi(strings.TrimSpace(string(body)))
-	if _, err := os.Stat(filepath.Join(a.appDir(app), "stopped")); err == nil {
-		state.Stopped = true
+	_, err = os.Stat(filepath.Join(a.appDir(app), "stopped"))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return state, err
 	}
+	state.Stopped = err == nil
 	if body, err = read("project"); err != nil {
 		return state, err
 	}

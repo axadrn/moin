@@ -39,7 +39,9 @@ func Run(ctx context.Context, dir string) error {
 	}
 	// An app's small files from an older moin move into its app.json
 	// first. It can go after the next release.
-	MoveToAppJSON(dir)
+	if err := MoveToAppJSON(dir); err != nil {
+		return err
+	}
 	a := newApps(dir)
 	// What a command that stopped left behind ends first: a restore's
 	// switch is one step, so the database is whole.
