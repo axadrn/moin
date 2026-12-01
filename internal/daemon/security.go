@@ -348,7 +348,7 @@ func unlockSSH(ctx context.Context, dir string) error {
 
 	saved := read
 	// Nothing to save on a server that never closed anything.
-	if saved == nil && (whole.Security != nil || oldErr != nil || exists(serverJSON(dir))) {
+	if saved == nil && (whole.Security != nil || oldErr != nil) {
 		saved = changeSecurity(dir, func(whole *Config) {
 			if whole.Security != nil {
 				whole.Security.SSHOnTailscale = false
