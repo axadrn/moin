@@ -1,6 +1,6 @@
 ---
 title: "SSH and keys"
-description: "SSH is how your laptop logs in to your server. Make a key. Give the server its public half. Name the server my-server in ~/.ssh/config."
+description: "SSH is how your laptop logs in to your server. Make a key. Give the server its public half. moin servers add gives it a name."
 group: "Basics"
 order: 3
 ---
