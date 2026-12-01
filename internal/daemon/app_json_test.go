@@ -72,6 +72,18 @@ func TestMoveToAppJSON(t *testing.T) {
 	if a.hasOldFiles("shop") {
 		t.Error("the leftovers are still there")
 	}
+
+	// A file it cannot read stops the move, and nothing is deleted.
+	writeOld(t, a, "wiki", map[string]string{"project": "wiki"})
+	if err := os.Mkdir(filepath.Join(a.appDir("wiki"), "current"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := MoveToAppJSON(dir); err == nil {
+		t.Error("an unreadable current moved")
+	}
+	if _, err := os.Stat(a.appFile("wiki")); err == nil || !a.hasOldFiles("wiki") {
+		t.Error("a failed move wrote app.json or deleted the old files")
+	}
 }
 
 func writeOld(t *testing.T, a *apps, app string, files map[string]string) {
