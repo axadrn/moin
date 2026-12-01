@@ -19,9 +19,10 @@ import (
 )
 
 // DefaultConfigFile is the config of a server: its name, who watches it,
-// where alerts go, the bucket and how often each app is copied. Only root
-// reads it, it holds the keys of the bucket. `moin daemon` reads it every
-// minute, so a change counts without a restart. MOIN_CONFIG overrides it.
+// where alerts go, the bucket, how often each app is copied and what is
+// closed. Only root reads it, it holds the keys of the bucket. `moin
+// daemon` reads it every minute, so a change counts without a restart.
+// MOIN_CONFIG overrides it.
 //
 //	name: my-server
 //	watchers:
@@ -53,6 +54,10 @@ import (
 //	    my-app:
 //	      every: 15m
 //	      keep: 30d
+//	security:
+//	  ssh_on_tailscale: true
+//	  firewall: true
+//	  tunnel_token: …
 const DefaultConfigFile = "/etc/" + build.Name + "/config.yml"
 
 // ConfigFile returns MOIN_CONFIG, else DefaultConfigFile.
@@ -79,6 +84,9 @@ type Config struct {
 	// ServerAccess allows compose settings that reach beyond the app, such
 	// as privileged containers or a mount of the Docker socket.
 	ServerAccess bool `yaml:"server_access,omitempty"`
+	// Security is what is closed on this server (security.go). `moin
+	// secure` and `moin unlock` write it. Without it nothing is closed.
+	Security *SecurityConfig `yaml:"security,omitempty"`
 }
 
 // Watcher is one watcher the daemon reports to.
