@@ -4,8 +4,11 @@ import (
 	"context"
 	"crypto/tls"
 	"net"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/axadrn/moin/protocol"
 )
 
 // certificateWait is how long a deploy waits for the certificates of the
@@ -17,10 +20,29 @@ var (
 	certificateTick = 2 * time.Second
 )
 
+// waitForNewCertificates waits for the certificates of the addresses that
+// before, the app's live deploy before this one, did not have. A redeploy
+// waits for nothing: the certificates of its addresses are there, or they
+// wait for their DNS, and a deploy cannot hurry that. Behind a Cloudflare
+// Tunnel, Cloudflare serves the certificates: nothing to wait for.
+func (a *apps) waitForNewCertificates(ctx context.Context, before protocol.Detected, addresses []string, verify func(context.Context, string) error, logf func(string, ...any)) []string {
+	if a.proxyMode != nil && a.proxyMode() == "tunnel" {
+		return nil
+	}
+	old := a.addresses(before)
+	var fresh []string
+	for _, address := range addresses {
+		if !slices.Contains(old, address) {
+			fresh = append(fresh, address)
+		}
+	}
+	return waitForCertificates(ctx, fresh, verify, logf)
+}
+
 // waitForCertificates waits until the proxy serves a valid certificate for
 // every address, at most certificateWait, and returns the addresses still
 // without one. It says "waiting for the certificate" only when one is
-// missing: a redeploy, whose certificates are there, says nothing.
+// missing.
 func waitForCertificates(ctx context.Context, addresses []string, verify func(context.Context, string) error, logf func(string, ...any)) []string {
 	deadline := time.Now().Add(certificateWait)
 	pending := addresses

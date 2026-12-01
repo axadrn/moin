@@ -48,7 +48,7 @@ moin sends the committed source of the folder to `my-server`, over SSH. The serv
 
 Every step shows a spinner while it runs, then a tick and how long it took. The output of Docker and of the build shows dimmed under the step. It goes away when the step is done, and stays when the step fails.
 
-An app is live when your browser trusts its address. On a new address, moin first waits for its HTTPS certificate from Let's Encrypt: `waiting for the certificate`. That takes a few seconds, a minute at most. Still none after a minute? The deploy is done all the same and says `The certificate is on its way. Give it a minute.` With `--json`, those addresses are in `certificate_pending`.
+An app is live when your browser trusts its address. On a new address, moin first waits for its HTTPS certificate from Let's Encrypt: `waiting for the certificate`. That takes a few seconds, a minute at most. Still none after a minute? The deploy is done all the same and says `No certificate yet for https://my-app.example.com. It comes by itself once its DNS points at this server.` With `--json`, those addresses are in `certificate_pending`. The next deploy does not wait for them again: it waits only for addresses the deploy before did not have.
 
 The first deploy to a server asks first, then installs Docker and moin there: `Set up moin on my-server and deploy my-app? [y/N]`. In a script, add `-y`.
 

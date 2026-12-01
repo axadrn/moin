@@ -15,7 +15,39 @@ import (
 	"time"
 
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/protocol"
 )
+
+// A deploy waits only for the addresses the deploy before did not have:
+// a redeploy waits for nothing, a new domain waits alone. Behind a
+// Cloudflare Tunnel nothing waits.
+func TestOnlyNewAddressesWaitForTheirCertificate(t *testing.T) {
+	fastCertificates(t)
+	a := newApps(t.TempDir())
+	live := protocol.Detected{Domains: []string{"shop.example.com"}, Instant: "shop.203-0-113-7.sslip.io"}
+	for _, test := range []struct {
+		name, mode string
+		before     protocol.Detected
+		addresses  []string
+		want       []string
+	}{
+		{"first deploy", "direct", protocol.Detected{}, []string{"https://shop.203-0-113-7.sslip.io"}, []string{"shop.203-0-113-7.sslip.io"}},
+		{"redeploy", "direct", live, []string{"https://shop.example.com", "https://shop.203-0-113-7.sslip.io"}, nil},
+		{"new domain", "direct", live, []string{"https://shop.example.com", "https://www.example.com", "https://shop.203-0-113-7.sslip.io"}, []string{"www.example.com"}},
+		{"tunnel", "tunnel", protocol.Detected{}, []string{"https://www.example.com"}, nil},
+	} {
+		a.proxyMode = func() string { return test.mode }
+		var asked []string
+		verify := func(_ context.Context, host string) error {
+			asked = append(asked, host)
+			return nil
+		}
+		a.waitForNewCertificates(context.Background(), test.before, test.addresses, verify, func(string, ...any) {})
+		if !slices.Equal(asked, test.want) {
+			t.Errorf("%s: asked for %v, want %v", test.name, asked, test.want)
+		}
+	}
+}
 
 // fastCertificates makes the wait short for a test.
 func fastCertificates(t *testing.T) {
@@ -24,7 +56,7 @@ func fastCertificates(t *testing.T) {
 	t.Cleanup(func() { certificateWait, certificateTick = wait, tick })
 }
 
-// A redeploy, whose certificates are there, waits for nothing and says
+// Addresses whose certificates are there wait for nothing and say
 // nothing.
 func TestCertificatesThereWaitForNothing(t *testing.T) {
 	fastCertificates(t)
@@ -43,7 +75,7 @@ func TestCertificatesThereWaitForNothing(t *testing.T) {
 	}
 }
 
-// A first deploy waits until Let's Encrypt answers, and says so once.
+// A new address waits until Let's Encrypt answers, and says so once.
 func TestCertificateWaitEndsWhenItComes(t *testing.T) {
 	fastCertificates(t)
 	certificateWait = time.Minute

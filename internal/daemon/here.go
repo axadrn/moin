@@ -65,6 +65,8 @@ type Result struct {
 }
 
 // DeployHere deploys d on this server and writes the deploy log to out.
+// Then, with the app's lock let go, it waits for the certificates of its
+// new addresses: you open the address right after.
 func DeployHere(ctx context.Context, dir string, d Deploy, out io.Writer) (Result, error) {
 	if !protocol.ValidAppName(d.App) {
 		return Result{}, fmt.Errorf("%q is not a valid app name: lowercase letters, digits and dashes", d.App)
@@ -104,8 +106,14 @@ func DeployHere(ctx context.Context, dir string, d Deploy, out io.Writer) (Resul
 		}
 		start.Image, start.ImageName = image, d.Image
 	}
-	start.WaitForCertificates = true
-	return a.deployHere(ctx, start, out)
+	before, _ := a.live(d.App)
+	result, err := a.deployHere(ctx, start, out)
+	if err != nil {
+		return result, err
+	}
+	logf := func(format string, args ...any) { fmt.Fprintf(out, format+"\n", args...) }
+	result.CertificatePending = a.waitForNewCertificates(ctx, before, result.Addresses, verifyCertificate, logf)
+	return result, nil
 }
 
 // ApplyHere starts the app's running release again with the env and the
@@ -199,12 +207,12 @@ func (a *apps) newStart(app string) protocol.DeployStart {
 // failed says its number too, when it got one: its log tells why.
 func (a *apps) deployHere(ctx context.Context, start protocol.DeployStart, out io.Writer) (Result, error) {
 	logf := func(format string, args ...any) { fmt.Fprintf(out, format+"\n", args...) }
-	detected, pending, err := a.runDeploy(ctx, &start, logf)
+	detected, err := a.runDeploy(ctx, &start, logf)
 	if err != nil {
 		a.markFailed(start.App, start.Number)
 		return Result{App: start.App, Release: start.Number}, err
 	}
-	result := Result{App: start.App, Release: start.Number, From: start.FromNumber, Addresses: a.addresses(detected), CertificatePending: pending}
+	result := Result{App: start.App, Release: start.Number, From: start.FromNumber, Addresses: a.addresses(detected)}
 	for _, database := range detected.Databases {
 		result.Databases = append(result.Databases, database.Engine())
 	}

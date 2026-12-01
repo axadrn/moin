@@ -41,10 +41,6 @@ type DeployStart struct {
 	// ImageName is the image as you named it, like ghcr.io/you/my-app:1.4,
 	// for the record. Image is the copy of it moin pinned for the release.
 	ImageName string `json:"-"`
-	// WaitForCertificates waits until the proxy serves a trusted
-	// certificate on the app's addresses before the deploy says live: a
-	// deploy from the CLI, whose user opens the address right after.
-	WaitForCertificates bool `json:"-"`
 }
 
 // Domains is how visitors reach the app, as `moin domains` set them on
