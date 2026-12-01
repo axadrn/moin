@@ -58,9 +58,16 @@ func SetEnvVarHere(dir, app, name, value string) (EnvSaved, error) {
 	return newApps(dir).saveEnv(app, func(env map[string]string) { env[name] = value })
 }
 
-// RemoveEnvVarHere removes one env var of the app, the others stay.
+// RemoveEnvVarHere removes one env var of the app, the others stay. An
+// app with neither env nor release is not on this server.
 func RemoveEnvVarHere(dir, app, name string) (EnvSaved, error) {
-	return newApps(dir).saveEnv(app, func(env map[string]string) { delete(env, name) })
+	a := newApps(dir)
+	if _, err := os.Stat(a.envFile(app)); errors.Is(err, os.ErrNotExist) {
+		if err := a.mustHave(app); err != nil {
+			return EnvSaved{}, err
+		}
+	}
+	return a.saveEnv(app, func(env map[string]string) { delete(env, name) })
 }
 
 // saveEnv writes the env after change changed a copy of it, when that

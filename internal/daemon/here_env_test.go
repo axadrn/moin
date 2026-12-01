@@ -63,6 +63,9 @@ func TestEnvNamesOfAnAppNotHere(t *testing.T) {
 	if _, err := EnvNamesHere(t.TempDir(), "shop"); !errors.Is(err, ErrNoApp) {
 		t.Errorf("err = %v, want ErrNoApp", err)
 	}
+	if _, err := RemoveEnvVarHere(t.TempDir(), "shop", "API_KEY"); !errors.Is(err, ErrNoApp) {
+		t.Errorf("rm: err = %v, want ErrNoApp", err)
+	}
 }
 
 // TestEnvVarSetKeepsTheOthers: setting one env var leaves the others, and

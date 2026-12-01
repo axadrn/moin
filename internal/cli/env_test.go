@@ -129,12 +129,25 @@ func TestEnvSetFromStdin(t *testing.T) {
 	}
 }
 
-// TestEnvSetNameOrFile: a name and --file together stop, before ssh.
+// TestEnvSetNameOrFile: a name and --file together stop, before ssh, even
+// without --server. A file with a line that is no KEY=value stops before
+// it shows a name, which may be a secret.
 func TestEnvSetNameOrFile(t *testing.T) {
 	runs, _ := fakeServer(t, "")
-	err := envSet(context.Background(), []string{"API_KEY", "--file", "-", "--app", "shop", "--server", "prod"}, strings.NewReader("API_KEY=hunter22\n"), &bytes.Buffer{})
-	if err == nil || strings.Contains(err.Error(), "hunter22") {
-		t.Errorf("err = %v, want a stop", err)
+	for _, args := range [][]string{
+		{"API_KEY", "--file", "-", "--app", "shop", "--server", "prod"},
+		{"API_KEY", "--file", "-", "--app", "shop"},
+		{"shop", "--file", "-", "--server", "prod"},
+	} {
+		err := envSet(context.Background(), args, strings.NewReader("API_KEY=hunter22\n"), &bytes.Buffer{})
+		if err == nil || strings.Contains(err.Error(), "hunter22") {
+			t.Errorf("%q: %v, want a stop", args, err)
+		}
+	}
+	var out bytes.Buffer
+	err := envSet(context.Background(), []string{"--file", "-", "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader("https://ada:hunter22@example.com/?a=b\n"), &out)
+	if err == nil || strings.Contains(err.Error()+out.String(), "hunter22") {
+		t.Errorf("a line that is no KEY=value: %v, out %q", err, out.String())
 	}
 	if readFile(t, runs) != "" {
 		t.Error("ssh ran")

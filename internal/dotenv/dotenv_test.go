@@ -17,7 +17,7 @@ func TestParse(t *testing.T) {
 	if !maps.Equal(env, want) {
 		t.Errorf("Parse = %q, want %q", env, want)
 	}
-	for _, bad := range []string{"NOEQUALS", "=1", "A=1\nA=2", `A="open`, "A='open"} {
+	for _, bad := range []string{"NOEQUALS", "=1", "MY-KEY=1", "1A=1", "A=1\nA=2", `A="open`, "A='open"} {
 		if _, err := Parse(bad); err == nil {
 			t.Errorf("Parse(%q) took it", bad)
 		}
@@ -59,7 +59,7 @@ func TestFormatRoundTrip(t *testing.T) {
 // error travels from the daemon to the CLI: it says the line number, never
 // the text.
 func TestParseErrorsNameOnlyTheLine(t *testing.T) {
-	for _, text := range []string{"hunter2-secret", "OK=1\nhunter2-secret", "A='hunter2-secret", "A=\"hunter2-secret", "A=hunter2-secret\nA=hunter2-secret"} {
+	for _, text := range []string{"hunter2-secret", "OK=1\nhunter2-secret", "A='hunter2-secret", "A=\"hunter2-secret", "A=hunter2-secret\nA=hunter2-secret", "https://ada:hunter2@example.com/?a=b"} {
 		_, err := Parse(text)
 		if err == nil || strings.Contains(err.Error(), "hunter2") || !strings.HasPrefix(err.Error(), "line ") {
 			t.Errorf("Parse(%q) = %v", text, err)

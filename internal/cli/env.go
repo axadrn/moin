@@ -108,15 +108,16 @@ func envSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	app, rest, err := appFlags(ctx, flags, 1)
+	// A name or --file, not both.
+	words := 1
+	if *file != "" {
+		words = 0
+	}
+	app, rest, err := appFlags(ctx, flags, words)
 	if err != nil {
 		return err
 	}
 	if *file != "" {
-		if len(rest) > 0 {
-			// A name or --file, not both.
-			return flags.wrong()
-		}
 		return envSetFile(ctx, flags, app, *file, stdin, stdout)
 	}
 	if len(rest) == 0 {
@@ -195,11 +196,13 @@ func envRm(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer
 	if err := confirm(stdin, stdout, flags.yes(), fmt.Sprintf("Remove %s from the env of %s on %s?", name, app, server)); err != nil {
 		return err
 	}
-	var saved daemon.EnvSaved
-	if err := sshJSON(ctx, server, []string{"env", "rm", app, name}, nil, &saved); err != nil {
-		return err
-	}
-	return startWithEnv(ctx, server, app, saved, stdout)
+	return onApp(ctx, flags, app, func(server string) error {
+		var saved daemon.EnvSaved
+		if err := sshJSON(ctx, server, []string{"env", "rm", app, name}, nil, &saved); err != nil {
+			return err
+		}
+		return startWithEnv(ctx, server, app, saved, stdout)
+	})
 }
 
 // envName is word as the name of an env var, like DATABASE_URL, or an
