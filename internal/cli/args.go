@@ -102,15 +102,13 @@ func (f *flagSet) check(err error, args []string) error {
 	if row == nil {
 		return usageError(name + " does not exist")
 	}
-	command := strings.TrimSpace(build.Name + " " + row.Words)
-	if len(row.Flags) == 0 {
-		return usageError(fmt.Sprintf("%s does not exist. %s has no flags", name, command))
-	}
 	var names []string
 	for _, each := range row.Flags {
 		names = append(names, "--"+each.Name)
 	}
-	return usageError(fmt.Sprintf("%s does not exist. The flags of %s: %s", name, command, strings.Join(names, ", ")))
+	names = append(names, "--help")
+	command := strings.TrimSpace(build.Name + " " + row.Words)
+	return usageError(fmt.Sprintf("%s does not exist for %s. Its flags:\n%s", name, command, strings.Join(names, " ")))
 }
 
 // wrong is the error of arguments that do not fit the usage line.
