@@ -67,18 +67,79 @@ There is one way back, and you take it yourself: a restore. Your CLI asks the se
 
 No registry, no build on your laptop, no CI needed. Want a registry anyway? `moin deploy my-server --image ghcr.io/you/my-app:1.4` makes the server pull the image, and `moin registry set` logs it in to a private one. [Deploy](/docs/deploy#deploy-an-image-from-your-registry)
 
-## Where things are on the server
+## Files on the server
 
-| Path | What |
-| --- | --- |
-| `/usr/local/bin/moin` | the program |
-| `/etc/moin/config.yml` | the server's name, the bucket, your backup key's public half, the alerts, the watchers and the backup schedule. Root only. [Server config](/docs/config) |
-| `/etc/moin/backup.key` | the server's own backup key. Root only. [Encryption](/docs/backups#encryption) |
-| `/var/lib/moin/server.json` | what is closed: public SSH, the firewall, the tunnel. Root only. [Security](/docs/security) |
-| `/var/lib/moin/apps/<app>/` | each app: its releases, its env, its data |
-| `/var/lib/moin/apps/<app>/app.env` | the app's env vars. Root only. |
-| `/var/lib/moin/apps/<app>/volumes/` | the data of folders like `./data` in your compose file |
-| `/var/lib/moin/traefik/` | the proxy's own folder: its certificates. [Security](/docs/security#the-proxy) |
-| `/var/lib/moin/routes/` | the routes of each app, which moin writes. The proxy reads them, read-only. |
+moin keeps its files in the four standard places of Linux, like k3s and Docker do. The program in `/usr/local/bin`. The services that start at boot in `/etc/systemd/system`. The settings in `/etc/moin`. The data in `/var/lib/moin`.
+
+Settings and data live apart. So removing moin can keep your settings, and your apps keep their data. [Remove moin](/docs/cli#remove-moin-from-a-server)
+
+The proxy sees only two folders: `traefik` and `routes`. [The proxy](/docs/security#the-proxy)
+
+The files marked secret hold keys or passwords. Only root can read them. [Where your secrets live](/docs/security#where-your-secrets-live) The config key by key: [Server config](/docs/config). Copies and undos: [Backups](/docs/backups#undo-a-restore).
+
+```text
+/usr/local/bin/moin                       the program: the CLI, the daemon and the watcher in one
+/etc/systemd/system/                      the services that start at boot
+├── moin-daemon.service                   runs the daemon
+├── moin-firewall.service                 loads the firewall at boot (only once moin closes a port)
+└── moin-watcher.service                  runs your own watcher (only if you set one up)
+/etc/moin/                                the settings
+├── config.yml                            the server's config. secret: bucket key, alert and watcher tokens
+├── backup.key                            secret: the server's own backup key
+├── firewall.nft                          the firewall's rules (only once moin closes a port)
+└── watcher.yml                           your own watcher's config. secret: password, tokens (only on a watcher)
+/var/lib/moin/                            the data
+├── server.json                           what is closed: SSH, firewall, tunnel. secret: the tunnel token
+├── alerts.json                           the alerts that are open now
+├── backups.json                          the last copy and check of each database
+├── knocks.db                             the knocks the firewall counted
+├── restores/<id>.json                    each restore, written down before it starts
+├── locks/                                one change of an app at a time
+│   ├── my-app.lock                       held while a deploy or command changes my-app
+│   └── my-app.restore                    held while my-app restores or makes a copy
+├── bin/railpack-<version>                Railpack, fetched the first time an app needs it
+├── traefik/                              the proxy's own folder, the only one it writes
+│   └── acme.json                         the HTTPS certificates. secret: their private keys
+├── routes/                               the proxy reads it, read-only
+│   └── my-app.yml                        my-app's domains and password hash, written by moin
+├── follow/my-app/                        (only for an app that follows a branch or an image)
+│   ├── follow.json                       what it follows: the repo and branch, or the image
+│   ├── key                               secret: the read-only deploy key (only for a branch)
+│   ├── key.pub                           its public half, for your git host (only for a branch)
+│   ├── known_hosts                       the git host's key, from the first fetch (only for a branch)
+│   └── deploy-…/                         a fresh clone (only while deploying a branch)
+├── watcher/state.json                    your own watcher's state. secret: alert channels (only on a watcher)
+└── apps/
+    ├── .tmp/                             uploads and copies on their way, removed when done
+    └── my-app/
+        ├── app.env                       secret: the app's env vars
+        ├── current                       the number of the live deploy
+        ├── deploying                     the deploy that runs now (only while deploying)
+        ├── stopped                       there while the app is stopped with moin stop
+        ├── project                       the Compose project it runs as
+        ├── volumes.json                  the fixed names of its named volumes
+        ├── domains                       its domains, and the service each one reaches
+        ├── htpasswd                      the hash of its password (only with a password)
+        ├── images                        every image its deploys named, for the cleanup
+        ├── before-sql.json               which copy was taken before the last moin sql --write
+        ├── undos/<service>/              a database before a restore: MySQL, MongoDB, ClickHouse, Redis
+        ├── volumes/                      the folders your compose file mounts, like ./data
+        │   └── …/<db>.moin-before-<id>   a SQLite database before a restore, next to it
+        └── releases/<n>/                 one folder per deploy
+            ├── src/                      your source, as sent or cloned
+            ├── .env                      the .env of your source, if it has one
+            ├── base.json                 your compose file, as moin read it
+            ├── compose.json              the compose file that runs
+            ├── detected.json             what moin found: kind, service, port, domains
+            ├── deploy.json               where the deploy came from, when, and how it ended
+            ├── deploy.log                the deploy's log
+            ├── kind                      build, apply or failed: what the cleanup keeps
+            └── railpack-*.json           Railpack's plan and findings (only built with Railpack)
+
+# Not moin's folders, but moin writes here too:
+/root/.ssh/authorized_keys                the SSH keys moin keys add lets in
+/root/.docker/config.json                 secret: registry logins from moin registry set. Docker's file
+/var/lib/docker/volumes/                  the named volumes of your apps. Docker's own folder
+```
 
 Each app runs as plain Docker Compose. Nothing in it needs moin to run.

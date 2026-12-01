@@ -251,3 +251,5 @@ On your server, and only there. Root only.
 | `/root/.docker/config.json` | the logins of the private registries, from `moin registry set`. Mode 600 |
 
 They reach the server over your SSH connection, and nothing else. No copy of them is kept anywhere but on the server.
+
+Every file moin keeps on a server, secret or not: [Files on the server](/docs/how-it-works#files-on-the-server)

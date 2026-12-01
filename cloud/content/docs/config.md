@@ -145,3 +145,5 @@ An app may mount its own folders, like `./data`, and its own named volumes. Noth
 | `moin-daemon` | the systemd service of `moin daemon` |
 
 The watcher has its own file, `/etc/moin/watcher.yml`. [Watcher](/docs/watcher#its-config)
+
+Every file moin keeps on a server, in one tree: [Files on the server](/docs/how-it-works#files-on-the-server)
