@@ -38,7 +38,7 @@ moin
 It has three tabs. The top line says which one is open and what needs you.
 
 - **Apps**: every app, by server, with its state and release. On the right: its address, its deploys and its backups.
-- **Servers**: every server, with its apps, its watchers, its SSH and its knocks. An outdated server says so next to its version, with `moin update <server>`.
+- **Servers**: every server, with its apps, its watchers, its SSH and its knocks. An outdated server says so, with `moin update <server>`.
 - **Backups**: every app with a database, its copies and the last restore check.
 
 Pick an app and press Enter: its logs, following. `esc` goes back.
