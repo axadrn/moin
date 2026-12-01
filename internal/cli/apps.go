@@ -240,7 +240,7 @@ func logs(ctx context.Context, args []string, stdout io.Writer) error {
 		written := &counter{w: out}
 		err := appLogs(ctx, server, app, *tail, *follow, written, os.Stderr)
 		if ctx.Err() != nil {
-			// Ctrl-C ends -f: that is how it is meant to stop.
+			// Ctrl-C ends --follow: that is how it is meant to stop.
 			return nil
 		}
 		if err == nil && written.n == 0 {
