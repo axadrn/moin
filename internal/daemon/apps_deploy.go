@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -641,6 +642,7 @@ func (a *apps) prune(ctx context.Context, app string) {
 	entries, _ := os.ReadDir(filepath.Join(a.appDir(app), "releases"))
 	current := a.current(app)
 	releases := []protocol.Release{}
+	failed := []int{}
 	for _, entry := range entries {
 		number, err := strconv.Atoi(entry.Name())
 		if err != nil {
@@ -649,9 +651,7 @@ func (a *apps) prune(ctx context.Context, app string) {
 		r, _ := readRelease(a.releaseDir(app, number))
 		kind := r.Kind
 		if kind == releaseFailed && number != current {
-			// A failed deploy keeps only its log and its record, as long as
-			// a release without a build would stay.
-			a.keepRecordOnly(app, number)
+			failed = append(failed, number)
 			releases = append(releases, protocol.Release{Number: number})
 			continue
 		}
@@ -668,8 +668,18 @@ func (a *apps) prune(ctx context.Context, app string) {
 	// An image deploy, a restart or a rollback runs from the source of an
 	// older release: its build, its env files and its mounts are there. That
 	// release stays while a kept one names it.
-	for _, number := range a.sourcesNamed(app, kept) {
+	named := a.sourcesNamed(app, kept)
+	for _, number := range named {
 		kept[number] = true
+	}
+	// A failed deploy keeps only its log and its record, as long as a
+	// release without a build would stay. One whose source a kept release
+	// names keeps it, like a release a broken file marked failed in the
+	// move to release.json.
+	for _, number := range failed {
+		if kept[number] && !slices.Contains(named, number) {
+			a.keepRecordOnly(app, number)
+		}
 	}
 	used := map[string]bool{}
 	for _, release := range releases {

@@ -567,4 +567,11 @@ func TestPruneKeepsNamedSources(t *testing.T) {
 	if _, err := os.Stat(a.releaseDir(app, 2)); err == nil {
 		t.Fatal("a release nobody names is still there")
 	}
+	// A release marked failed, like one a broken file marked in the move
+	// to release.json, keeps the source a kept release names.
+	writeRelease(t, a.releaseDir(app, 1), releaseJSON{Kind: releaseFailed})
+	a.prune(context.Background(), app)
+	if _, err := os.Stat(source); err != nil {
+		t.Fatalf("the source of a failed release a kept one names is gone: %v", err)
+	}
 }

@@ -41,7 +41,8 @@ func TestMoveToReleaseJSON(t *testing.T) {
 	writeOldRelease(t, a, "shop", 4, map[string]string{"kind": "build", "compose.json": `{"services":{"web":{"image":"shop:4"}}}`})
 	// A release with none of the old files gets no empty release.json: one
 	// that is live would lose its routes.
-	writeOldRelease(t, a, "shop", 6, map[string]string{"compose.json": `{"services":{"web":{"image":"shop:6"}}}`})
+	// Nor does one with only the copy of the repo's .env.
+	writeOldRelease(t, a, "shop", 6, map[string]string{"compose.json": `{"services":{"web":{"image":"shop:6"}}}`, ".env": "X=1\n"})
 
 	if err := MoveToAppJSON(dir); err != nil {
 		t.Fatal(err)
@@ -50,8 +51,8 @@ func TestMoveToReleaseJSON(t *testing.T) {
 	if a.hasOldReleaseFiles("shop") {
 		t.Fatal("old files are left")
 	}
-	if exists(filepath.Join(a.releaseDir("shop", 6), "release.json")) {
-		t.Error("a release without old files got a release.json")
+	if exists(filepath.Join(a.releaseDir("shop", 6), "release.json")) || exists(filepath.Join(a.releaseDir("shop", 6), ".env")) {
+		t.Error("a release with only a .env got a release.json, or kept the .env")
 	}
 	for _, name := range []string{"base.json", "compose.json", "deploy.log", "release.json"} {
 		if !exists(filepath.Join(a.releaseDir("shop", 1), name)) {

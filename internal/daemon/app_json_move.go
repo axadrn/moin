@@ -221,8 +221,11 @@ func (a *apps) readOldFiles(app string) (App, error) {
 	return state, nil
 }
 
-// oldReleaseFiles are the small files release.json replaces, and the copy
-// of the repo's .env, which moin no longer reads.
+// oldRecordFiles are the small files release.json replaces.
+var oldRecordFiles = []string{"deploy.json", "detected.json", "kind"}
+
+// oldReleaseFiles are the files the move deletes: those, and the copy of
+// the repo's .env, which moin no longer reads.
 var oldReleaseFiles = []string{"deploy.json", "detected.json", "kind", ".env"}
 
 // moveToReleaseJSON writes what the old files of each release of the app
@@ -234,9 +237,14 @@ func (a *apps) moveToReleaseJSON(app string) error {
 		return nil
 	}
 	defer a.lock(app)()
-	current := a.current(app)
+	// One it cannot read stops the move: it could not tell the live
+	// release.
+	state, err := a.load(app)
+	if err != nil {
+		return err
+	}
 	for _, number := range a.releases(app) {
-		if err := moveRelease(a.releaseDir(app, number), number == current); err != nil {
+		if err := moveRelease(a.releaseDir(app, number), number == state.Current); err != nil {
 			return fmt.Errorf("v%d: %w", number, err)
 		}
 	}
@@ -245,18 +253,17 @@ func (a *apps) moveToReleaseJSON(app string) error {
 
 func (a *apps) hasOldReleaseFiles(app string) bool {
 	for _, number := range a.releases(app) {
-		if hasOldReleaseFiles(a.releaseDir(app, number)) {
+		if hasAny(a.releaseDir(app, number), oldReleaseFiles) {
 			return true
 		}
 	}
 	return false
 }
 
-// hasOldReleaseFiles reports whether the release folder dir has one of
-// the old files. One it cannot even look at counts too: the move then
-// says why.
-func hasOldReleaseFiles(dir string) bool {
-	for _, name := range oldReleaseFiles {
+// hasAny reports whether the folder dir has one of the files names. One
+// it cannot even look at counts too: the move then says why.
+func hasAny(dir string, names []string) bool {
+	for _, name := range names {
 		if _, err := os.Lstat(filepath.Join(dir, name)); !errors.Is(err, os.ErrNotExist) {
 			return true
 		}
@@ -265,25 +272,25 @@ func hasOldReleaseFiles(dir string) bool {
 }
 
 // moveRelease moves the old files of the release folder dir into its
-// release.json. A release with none of them stays as it is: an empty
-// release.json would drop the routes of a live one. live says whether
-// it is the app's live release.
+// release.json. A release with none of deploy.json, detected.json and
+// kind gets none: an empty release.json would drop the routes of a live
+// one. live says whether it is the app's live release.
 func moveRelease(dir string, live bool) error {
-	if !hasOldReleaseFiles(dir) {
-		return nil
-	}
 	file := filepath.Join(dir, "release.json")
 	_, err := os.Stat(file)
-	if errors.Is(err, os.ErrNotExist) {
-		var release releaseJSON
-		release, err = readOldReleaseFiles(dir, live)
+	switch {
+	case err == nil:
+		// release.json wins: the old files are leftovers.
+	case !errors.Is(err, os.ErrNotExist):
+		return err
+	case hasAny(dir, oldRecordFiles):
+		release, err := readOldReleaseFiles(dir, live)
 		if err != nil {
 			return err
 		}
-		err = writeState(file, release)
-	}
-	if err != nil {
-		return err
+		if err := writeState(file, release); err != nil {
+			return err
+		}
 	}
 	for _, name := range oldReleaseFiles {
 		if err := os.Remove(filepath.Join(dir, name)); err != nil && !errors.Is(err, os.ErrNotExist) {
