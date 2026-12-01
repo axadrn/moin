@@ -20,8 +20,11 @@ func openTUI(ctx context.Context, stdout io.Writer) error {
 	if len(servers) == 0 {
 		return overview(ctx, "", nil, stdout)
 	}
+	latest := knownLatest()
 	return tui.Run(ctx, tui.CLI{
 		Servers: servers,
+		Latest:  latest,
+		Update:  func(server string) string { return updateCommand(server, latest) },
 		Status:  quietStatus,
 		Logs: func(ctx context.Context, server, app string, out io.Writer) error {
 			return appLogs(ctx, server, app, 200, true, out, out)

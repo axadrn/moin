@@ -520,3 +520,24 @@ func TestStoppedAppIsNotCrashedAndNotInNeeds(t *testing.T) {
 		t.Errorf("stopped app treated as problem:\n%s", view)
 	}
 }
+
+// A server that runs an older moin than the newest release says so next
+// to its version, with the newest and the command that updates it. One
+// that runs the newest does not.
+func TestServerOutdated(t *testing.T) {
+	update := func(server string) string { return "moin update " + server }
+	m := newModel(t.Context(), CLI{Servers: []string{"server-1", "server-2"}, Latest: "v1.0.0-beta.47", Update: update})
+	m.Update(statusMsg{server: "server-1", status: daemon.Status{Version: "v1.0.0-beta.40"}})
+	m.Update(statusMsg{server: "server-2", status: daemon.Status{Version: "v1.0.0-beta.47"}})
+	m.selectedServer = "server-1"
+	facts := strings.Join(m.serverFacts(m.theme(), 60), "\n")
+	for _, want := range []string{"moin v1.0.0-beta.40 · outdated", "v1.0.0-beta.47", "moin update server-1"} {
+		if !strings.Contains(facts, want) {
+			t.Errorf("the facts of server-1 do not show %q:\n%s", want, facts)
+		}
+	}
+	m.selectedServer = "server-2"
+	if facts := strings.Join(m.serverFacts(m.theme(), 60), "\n"); strings.Contains(facts, "outdated") {
+		t.Errorf("server-2 runs the newest and is outdated:\n%s", facts)
+	}
+}
