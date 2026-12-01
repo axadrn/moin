@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -100,15 +101,19 @@ func TestMoveToAppJSON(t *testing.T) {
 		t.Errorf("blog after its domains and password: %+v", got)
 	}
 
-	// A password file it cannot tell the password from stops the move.
-	writeOld(t, a, "docs", map[string]string{"htpasswd": "ada:$2a$10$hash\nbob:$2a$10$hash\n"})
-	if err := MoveToAppJSON(dir); err == nil {
-		t.Error("two users in htpasswd moved")
+	// A password file it cannot tell the password from stops the move,
+	// an empty one too: the app stays closed.
+	for _, body := range []string{"ada:$2a$10$hash\nbob:$2a$10$hash\n", "", " \n", "ada\n"} {
+		writeOld(t, a, "docs", map[string]string{"htpasswd": body})
+		err := MoveToAppJSON(dir)
+		if err == nil || !strings.Contains(err.Error(), "Keep one user:hash line") {
+			t.Errorf("htpasswd %q: %v", body, err)
+		}
+		if _, err := os.Stat(a.appFile("docs")); err == nil || !a.hasOldFiles("docs") {
+			t.Errorf("htpasswd %q: a failed move wrote app.json or deleted the old files", body)
+		}
+		os.RemoveAll(a.appDir("docs"))
 	}
-	if _, err := os.Stat(a.appFile("docs")); err == nil || !a.hasOldFiles("docs") {
-		t.Error("a failed move wrote app.json or deleted the old files")
-	}
-	os.RemoveAll(a.appDir("docs"))
 
 	// A file it cannot read stops the move, and nothing is deleted.
 	writeOld(t, a, "wiki", map[string]string{"project": "wiki"})

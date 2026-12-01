@@ -150,17 +150,26 @@ func (a *apps) readOldFiles(app string) (App, error) {
 			state.Domains = append(state.Domains, Domain{Domain: fields[0], Service: fields[1]})
 		}
 	}
-	// htpasswd has one line, user:hash. Anything else stops the move:
-	// an app moin cannot tell the password of must not open to everyone.
-	if body, err = read("htpasswd"); err != nil {
+	// htpasswd has one line, user:hash. Anything else, an empty file
+	// too, stops the move: an app moin cannot tell the password of must
+	// not open to everyone.
+	htpasswd := filepath.Join(a.appDir(app), "htpasswd")
+	body, err = os.ReadFile(htpasswd)
+	if errors.Is(err, os.ErrNotExist) {
+		return state, nil
+	}
+	if err != nil {
 		return state, err
 	}
-	if lines := strings.Fields(string(body)); len(lines) > 0 {
-		user, hash, ok := strings.Cut(lines[0], ":")
-		if len(lines) > 1 || !ok || user == "" || hash == "" {
-			return state, errors.New("htpasswd: want one line, user:hash")
-		}
-		state.Password = &Password{User: user, Hash: hash}
+	bad := fmt.Errorf("%s is not one line user:hash. Keep one user:hash line, or delete the file for no password, then run the command again", htpasswd)
+	lines := strings.Fields(string(body))
+	if len(lines) != 1 {
+		return state, bad
 	}
+	user, hash, _ := strings.Cut(lines[0], ":")
+	if user == "" || hash == "" {
+		return state, bad
+	}
+	state.Password = &Password{User: user, Hash: hash}
 	return state, nil
 }
