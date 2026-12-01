@@ -166,8 +166,8 @@ func TestCloudConnectMakesYourKey(t *testing.T) {
 			t.Fatal(err)
 		}
 		dir := t.TempDir()
-		sent := filepath.Join(dir, "sent")
-		fake := "#!/bin/sh\ncase \"$*\" in\n" +
+		sent, runs := filepath.Join(dir, "sent"), filepath.Join(dir, "runs")
+		fake := "#!/bin/sh\necho \"$*\" >> " + runs + "\ncase \"$*\" in\n" +
 			"*\"'key' 'set'\"*) read -r line; printf '%s' \"$line\" > " + sent + " ;;\n" +
 			"*\"'bucket' 'key'\"*) printf '%s' '" + has + "' ;;\n" +
 			"*) read -r line || true ;;\nesac\n"
@@ -189,6 +189,11 @@ func TestCloudConnectMakesYourKey(t *testing.T) {
 		var key daemon.BackupKey
 		if err := json.Unmarshal(data, &key); err != nil || !strings.HasPrefix(key.Public, "age1") {
 			t.Errorf("the server got %q: %v", data, err)
+		}
+		// The key comes first: no copy reaches moin cloud without it.
+		ran, _ := os.ReadFile(runs)
+		if key, watcher := strings.Index(string(ran), "'key' 'set'"), strings.Index(string(ran), "'watchers' 'connect'"); key < 0 || watcher < key {
+			t.Errorf("the watcher came before the key:\n%s", ran)
 		}
 		for _, want := range []string{"AGE-SECRET-KEY-", "bucket confirm prod"} {
 			if !strings.Contains(out.String(), want) {

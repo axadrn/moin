@@ -15,7 +15,7 @@ You rarely write it by hand. The commands write it for you:
 | `moin watcher connect`, `moin watcher disconnect` | `watchers`: moin cloud is one |
 | `moin alerts add`, `moin alerts rm` | `alerts` |
 | `moin bucket set` | `bucket` |
-| `moin bucket key`, `moin bucket confirm` | `backup_key` |
+| `moin bucket set`, `moin watcher connect`, `moin bucket key`, `moin bucket confirm` | `backup_key` |
 
 The backup schedule, `mounts` and `server_access` you set by hand: `ssh my-server`, then edit the file as root.
 

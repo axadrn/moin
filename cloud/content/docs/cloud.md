@@ -26,9 +26,9 @@ The first time, it opens the browser. Sign in with GitHub or a link we send to y
 
 Then my-server gets a token. From then on my-server reports to moin cloud. Connect every server the same way.
 
-A server without a backup key of yours gets one now, shown once, so you can always read your copies in moin cloud. Put it in your password manager, and paste it back to confirm it. [Your backup key](/docs/backups#your-backup-key)
+A server without a backup key of yours gets one first, shown once, so you can always read your copies in moin cloud. Put it in your password manager, and paste it back to confirm it. [Your backup key](/docs/backups#your-backup-key)
 
-The sign-in needs a terminal. In a script or from an agent, a laptop that is not signed in stops right away and says so. Sign in once on a terminal, then scripts work too.
+The sign-in needs a terminal. In a script or from an agent, a laptop that is not signed in stops right away and says so. Sign in once on a terminal, then scripts work too. In a script, your backup key is printed once in the output: keep it safe, and confirm it later with `moin bucket confirm my-server`.
 
 Alerts are set once, on the server: `moin alerts add my-server telegram`. Each report carries them, so moin cloud alerts there too, and sends a mail. [Watcher](/docs/watcher#alerts)
 

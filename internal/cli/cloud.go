@@ -261,8 +261,18 @@ func trialDaysLeft(space cloudWorkspace, now time.Time) int {
 
 // cloudConnect has server report to moin cloud: moin cloud gives it a
 // token, and the server takes moin cloud as a watcher. A server without a
-// backup key of yours gets one, shown once (newBackupKey).
+// backup key of yours gets one first, shown once (newBackupKey), so no
+// copy reaches moin cloud that you could not read.
 func cloudConnect(ctx context.Context, server string, stdin io.Reader, stdout io.Writer) error {
+	has, err := backupKey(ctx, server)
+	if err != nil {
+		return err
+	}
+	if has == nil {
+		if err := newBackupKey(ctx, server, "", stdin, stdout); err != nil {
+			return err
+		}
+	}
 	var watcher daemon.Watcher
 	if _, err := cloudCall(ctx, stdin, stdout, http.MethodPost, "/api/cloud/servers", map[string]string{"name": serverName(server)}, &watcher); err != nil {
 		return err
@@ -275,13 +285,7 @@ func cloudConnect(ctx context.Context, server string, stdin io.Reader, stdout io
 	}
 	done(stdout, "%s reports to %s every minute", server, cloudName)
 	hint(stdout, "See it with", build.Name+" watcher")
-	// The copies in moin cloud are encrypted too: a server that has no
-	// backup key of yours gets one now, so you can always read them.
-	has, err := backupKey(ctx, server)
-	if err != nil || has != nil {
-		return err
-	}
-	return newBackupKey(ctx, server, "", stdin, stdout)
+	return nil
 }
 
 // cloudDisconnect has moin cloud forget server, and the server stop
