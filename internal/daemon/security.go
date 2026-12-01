@@ -66,53 +66,73 @@ func loadSecurity(dir string) (config SecurityConfig, set bool, err error) {
 	return *whole.Security, true, nil
 }
 
-// moveServerJSON moves server.json, where moin kept what is closed until
-// this release, into the security block of config.yml, then deletes it.
+// What follows moves server.json, where moin kept what is closed until
+// this release, into the security block of config.yml. It can go after
+// the next release.
+
+// moveServerJSON moves server.json into the config, then deletes it.
 // Everything that reads the security block runs it first, so the daemon
 // and every command see what a server closed right after the update.
-// Running it twice changes nothing. It can go after the next release.
+// Running it twice changes nothing.
 func moveServerJSON(dir string) error {
-	old := serverJSON(dir)
-	if _, err := os.Stat(old); errors.Is(err, os.ErrNotExist) {
+	if !exists(serverJSON(dir)) {
 		return nil
 	}
+	return changeSecurity(dir, func(*Config) {})
+}
+
+// changeSecurity runs change on the config under its lock, with what is
+// still in server.json moved in first, and deletes server.json after.
+// One write, so no other command ever sees half of it.
+func changeSecurity(dir string, change func(*Config)) error {
 	err := changeConfig(func(config *Config) error {
-		// Under the lock: another command may have moved it just now. A
-		// block that is there already was moved before, and may have
+		// A block that is there already was moved before, and may have
 		// changed since: it wins over a leftover server.json.
-		body, err := os.ReadFile(old)
-		if errors.Is(err, os.ErrNotExist) || config.Security != nil {
-			return nil
+		if config.Security == nil {
+			old, err := readServerJSON(dir)
+			if err != nil {
+				return err
+			}
+			config.Security = old
 		}
-		if err != nil {
-			return err
-		}
-		config.Security = &SecurityConfig{}
-		if err := json.Unmarshal(body, config.Security); err != nil {
-			return fmt.Errorf("it is broken, so nothing closes or opens until it is gone: %w. Delete it, then close again with `%s secure <server>`", err, build.Name)
-		}
+		change(config)
 		return nil
 	})
 	if err != nil {
-		return fmt.Errorf("move %s into %s: %w", old, ConfigFile(), err)
+		return err
 	}
-	if err := os.Remove(old); err != nil && !errors.Is(err, os.ErrNotExist) {
+	if err := os.Remove(serverJSON(dir)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
 	return nil
 }
 
-// ServerHere says whether this machine is a server moin may have closed:
-// it has a server config, or the server.json of an older moin. A machine
-// that is only a watcher has neither.
-func ServerHere(dir string) bool {
-	return exists(ConfigFile()) || exists(serverJSON(dir))
+// readServerJSON is what server.json says is closed, nil without one.
+func readServerJSON(dir string) (*SecurityConfig, error) {
+	body, err := os.ReadFile(serverJSON(dir))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var old SecurityConfig
+	if err := json.Unmarshal(body, &old); err != nil {
+		return nil, fmt.Errorf("%s is broken, so nothing closes or opens until it is gone: %w. Delete it, then close again with `%s secure <server>`", serverJSON(dir), err, build.Name)
+	}
+	return &old, nil
 }
 
-// serverJSON is where an older moin kept what is closed. It goes with
-// moveServerJSON.
+// serverJSON is where an older moin kept what is closed.
 func serverJSON(dir string) string {
 	return filepath.Join(dir, "server.json")
+}
+
+// ServerHere says whether this machine is a server moin may have closed:
+// it has a server config, moin's firewall, or the server.json of an older
+// moin. A machine that is only a watcher has none of them.
+func ServerHere(ctx context.Context, dir string) bool {
+	return exists(ConfigFile()) || exists(firewallFile) || tableLoaded(ctx) || exists(serverJSON(dir))
 }
 
 // security is what is closed on this server, and the apps it closes
@@ -315,6 +335,10 @@ var unlockSave = 10 * time.Second
 func unlockSSH(ctx context.Context, dir string) error {
 	s := &security{apps: newApps(dir)}
 	whole, read := readConfig()
+	if read == nil && whole.Security == nil {
+		// A server.json not moved yet; none or a broken one is nil.
+		whole.Security, _ = readServerJSON(dir)
+	}
 	if read == nil && whole.Security != nil {
 		s.config = *whole.Security
 	}
@@ -326,12 +350,11 @@ func unlockSSH(ctx context.Context, dir string) error {
 	if saved == nil && (whole.Security != nil || exists(serverJSON(dir))) {
 		done := make(chan error, 1)
 		go func() {
-			done <- errors.Join(moveServerJSON(dir), changeConfig(func(whole *Config) error {
+			done <- changeSecurity(dir, func(whole *Config) {
 				if whole.Security != nil {
 					whole.Security.SSHOnTailscale = false
 				}
-				return nil
-			}))
+			})
 		}()
 		select {
 		case saved = <-done:

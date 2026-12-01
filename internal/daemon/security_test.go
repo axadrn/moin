@@ -461,8 +461,8 @@ func TestPutBackSecuritySkipsAConfigThatCannotBeRead(t *testing.T) {
 }
 
 // On a server that still has the server.json of an older moin, unlock
-// takes the whole firewall down, then moves the file and saves port 22
-// open. The daemon puts the rest of the firewall back.
+// keeps the firewall it says, opens port 22, and moves the file with port
+// 22 open in one write.
 func TestUnlockMovesServerJSON(t *testing.T) {
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	dir := t.TempDir()
@@ -470,11 +470,12 @@ func TestUnlockMovesServerJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	bin := fakeFirewall(t)
-	if err := unlockSSH(t.Context(), dir); err != nil {
-		t.Fatal(err)
+	// The fake nft fails on the rules, so only that is the error.
+	if err := unlockSSH(t.Context(), dir); err == nil || strings.Contains(err.Error(), "Port 22 is open now") {
+		t.Fatalf("err = %v", err)
 	}
-	if !strings.Contains(readFile(filepath.Join(bin, "log")), "nft delete table inet "+firewallTable) {
-		t.Errorf("the firewall stays")
+	if rules := readFile(filepath.Join(bin, "rules")); !strings.Contains(rules, "policy drop") || !strings.Contains(rules, "\t\ttcp dport 22 accept") {
+		t.Errorf("rules:\n%s", rules)
 	}
 	if got, _, err := loadSecurity(dir); err != nil || got != (SecurityConfig{Firewall: true}) || exists(serverJSON(dir)) {
 		t.Fatalf("security = %+v, %v", got, err)
