@@ -370,7 +370,8 @@ func testBackupPostgres(t *testing.T, image string) {
 	app := fmt.Sprintf("bk-pg-%d", time.Now().UnixNano()%1e6)
 	compose := map[string]any{"services": map[string]any{
 		"web": map[string]any{"image": "alpine:latest", "command": []string{"sleep", "infinity"}, "init": true},
-		"db":  map[string]any{"image": image, "environment": map[string]string{"POSTGRES_USER": "app", "POSTGRES_DB": "shop", "POSTGRES_PASSWORD": "secret"}},
+		"db": map[string]any{"image": image, "environment": map[string]string{"POSTGRES_USER": "app", "POSTGRES_DB": "shop", "POSTGRES_PASSWORD": "secret"},
+			"command": []string{"postgres", "-c", "shared_preload_libraries=pg_stat_statements"}},
 	}}
 	database := protocol.Database{Path: protocol.PostgresKey("db"), Kind: protocol.DatabasePostgres, Service: "db"}
 	test := newBackupTest(t, app, compose, database)
@@ -402,6 +403,9 @@ func testBackupPostgres(t *testing.T, image string) {
 	// has: the check loads them all the same.
 	sql(`CREATE TABLE tags (name text); ALTER TABLE tags OWNER TO keeper; GRANT SELECT ON notes TO keeper;
 ALTER TABLE tags ENABLE ROW LEVEL SECURITY; CREATE POLICY readers ON tags TO keeper USING (true);`)
+	// A view that works only with the service's own command, which loads
+	// pg_stat_statements: the check runs that command too.
+	sql(`CREATE EXTENSION pg_stat_statements; CREATE MATERIALIZED VIEW statements AS SELECT count(*) FROM pg_stat_statements;`)
 	test.b.tick(test.ctx)
 	first := test.copies()[0]
 	sql(`INSERT INTO notes (body) VALUES ('c');`)

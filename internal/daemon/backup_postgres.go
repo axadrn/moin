@@ -329,10 +329,13 @@ func (e *postgresEngine) Check(ctx context.Context, from source) error {
 	defer remove()
 	check := pgTarget{container: name, image: t.image, user: t.user, database: "moin_check"}
 	// The image wants a password. It goes through the environment:
-	// arguments show in ps.
-	_, err = e.b.apps.outputEnv(ctx, []string{"POSTGRES_PASSWORD=" + rand.Text()},
-		"docker", "run", "-d", "--name", name, "--network", "none",
-		"-e", "POSTGRES_PASSWORD", "-e", "POSTGRES_USER="+t.user, t.image)
+	// arguments show in ps. The service's own command runs too, like
+	// postgres -c shared_preload_libraries=pgaudit, which a copy may need.
+	// One that needs a file of the service does not start here: the
+	// check then says it could not check, and the copy still goes up.
+	args := append([]string{"run", "-d", "--name", name, "--network", "none",
+		"-e", "POSTGRES_PASSWORD", "-e", "POSTGRES_USER=" + t.user, t.image}, t.command...)
+	_, err = e.b.apps.outputEnv(ctx, []string{"POSTGRES_PASSWORD=" + rand.Text()}, "docker", args...)
 	if err == nil {
 		err = waitFor(ctx, check.answers)
 	}
