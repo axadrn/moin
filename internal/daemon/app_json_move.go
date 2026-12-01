@@ -33,26 +33,33 @@ func MoveToAppJSON(dir string) error {
 
 // moveToAppJSON writes what the old files of the app say into its
 // app.json, then deletes them, under the app's lock. When app.json is
-// there already it wins, and old files are leftovers. Running it twice
-// changes nothing. A file it cannot read stops it, and nothing is lost:
-// the next run tries again.
+// there already it wins, and old files are leftovers, with one exception:
+// a higher number in current is of a deploy an older moin finished after
+// the move, which runs now. Running it twice changes nothing. A file it
+// cannot read stops it, and nothing is lost: the next run tries again.
 func (a *apps) moveToAppJSON(app string) error {
 	if !a.hasOldFiles(app) {
 		return nil
 	}
 	defer a.lock(app)()
-	_, err := os.Stat(a.appFile(app))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	old, err := a.readOldFiles(app)
+	if err != nil {
 		return err
 	}
+	_, err = os.Stat(a.appFile(app))
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		err = writeState(a.appFile(app), old)
+	case err == nil:
+		err = a.change(app, func(state *App) error {
+			if old.Current > state.Current {
+				state.Current, state.Stopped = old.Current, false
+			}
+			return nil
+		})
+	}
 	if err != nil {
-		state, err := a.readOldFiles(app)
-		if err != nil {
-			return err
-		}
-		if err := writeState(a.appFile(app), state); err != nil {
-			return err
-		}
+		return err
 	}
 	for _, name := range oldAppFiles {
 		if err := os.Remove(filepath.Join(a.appDir(app), name)); err != nil && !errors.Is(err, os.ErrNotExist) {

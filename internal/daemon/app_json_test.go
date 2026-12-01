@@ -73,6 +73,16 @@ func TestMoveToAppJSON(t *testing.T) {
 		t.Error("the leftovers are still there")
 	}
 
+	// A deploy of an older moin that ended after the move: its higher
+	// current wins, and the app runs, so it is not stopped.
+	writeOld(t, a, "shop", map[string]string{"current": "8\n"})
+	if err := MoveToAppJSON(dir); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := a.load("shop"); got.Current != 8 || got.Stopped || a.hasOldFiles("shop") {
+		t.Errorf("after a newer current: %+v", got)
+	}
+
 	// A file it cannot read stops the move, and nothing is deleted.
 	writeOld(t, a, "wiki", map[string]string{"project": "wiki"})
 	if err := os.Mkdir(filepath.Join(a.appDir("wiki"), "current"), 0o700); err != nil {
