@@ -61,16 +61,20 @@ The next time is the same command: it replaces the release that runs. On two ser
 
 ### A deploy only moves forward
 
-Before moin sends your folder, it asks the server which commit runs live. Your folder must have that commit: the new one builds on it. When it does not, the folder holds another app's code, or older code, and moin stops before it sends anything:
+Before moin sends your folder, it asks the server which commit runs live. Your folder must have that commit: the new one builds on it. When it does not, moin stops before it sends anything:
 
 ```text
 my-app · 9e8d7c6 → my-server
-✗ my-server runs 3f2a9c1 of my-app, deployed 2h ago. This folder does not have it: it is another app's code, or older. git pull, or deploy the right folder. To replace it anyway: `moin deploy --app my-app --server my-server --force`
+✗ my-server runs 3f2a9c1 of my-app, deployed 2h ago. This folder does not have it: another app's code, an older copy, or history that was rewritten (rebase, squash, amend). git pull, or deploy the right folder. If you rewrote it on purpose: `moin deploy --app my-app --server my-server --force`
 ```
 
 - `git pull` brings the live commit into your folder. Then deploy again.
 - `--force` replaces the app anyway, like after you rewrote the history of your branch. `--yes` never does.
-- A new app, a deploy with `--image` or `--catalog`, and a server with a moin from before this check have nothing to check.
+- A shallow clone, like the one CI makes by default, may not have the live commit either. Fetch the full history: `git fetch --unshallow`.
+- `--image` sends your folder's `compose.yml` and settings, so it is checked too. `--catalog` sends nothing from your folder: it is not checked.
+- An app that runs a catalog app or an image without a commit is replaced by no folder: `my-app on my-server runs the catalog app umami. Deploying this folder replaces it`. `--force` replaces it.
+- A new app, and a server with a moin from before this check, have nothing to check.
+- Two apps from one repo, like a staging and a production app, or two folders of a monorepo, share their history: the check can't tell them apart.
 - An app that [follows a branch](#deploy-from-ci) takes no deploy from a folder, not even with `--force`: `my-app follows main on my-server. Push to deploy, or stop following first: moin follow --app my-app --server my-server --off`.
 
 ## What moin reads from compose.yml

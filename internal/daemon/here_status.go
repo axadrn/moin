@@ -61,6 +61,9 @@ type AppStatus struct {
 	// this commit. "" for a release without one, like a catalog app.
 	Commit   string    `json:"commit,omitempty"`
 	Deployed time.Time `json:"deployed,omitzero"`
+	// Image is the image the live release runs, as you named it, "" for
+	// one moin built.
+	Image string `json:"image,omitempty"`
 	// Branch is the branch the app follows, "" when it follows none.
 	Branch string `json:"branch,omitempty"`
 }
@@ -106,6 +109,7 @@ func StatusHere(ctx context.Context, dir string) Status {
 			Catalog:   record.Catalog,
 			Commit:    record.Commit,
 			Deployed:  record.At,
+			Image:     record.Image,
 		}
 		if f, err := loadFollow(dir, app); err == nil {
 			entry.Branch = f.Branch

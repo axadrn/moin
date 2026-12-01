@@ -80,8 +80,10 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err := checkServer(ctx, server, log); err != nil {
 		return err
 	}
-	if *image == "" && *catalogApp == "" {
-		if err := forward(ctx, server, app, *force); err != nil {
+	// A deploy that sends this folder, its source or with --image its
+	// compose.yml, must move the app forward. --catalog sends nothing.
+	if *catalogApp == "" {
+		if err := forward(ctx, server, app, *force, flags.line(app, server, 0)+" --force"); err != nil {
 			return err
 		}
 	}
@@ -151,11 +153,13 @@ func onRemote(ctx context.Context) (remote string, ok bool) {
 
 // forward stops a deploy of this folder that would not move the app
 // forward. The folder must have the commit that runs live: else it holds
-// another app's code, or older code, and the deploy would replace the app
-// with it. --force deploys anyway. An app that follows a branch takes its
-// code from there, never from a folder. A new app, and a server that does
-// not say its commit, have nothing to check.
-func forward(ctx context.Context, server, app string, force bool) error {
+// another app's code, an older copy, or history that was rewritten, and
+// the deploy would replace the app with it. A live release without a
+// commit, of the catalog or an image, is replaced by no folder either.
+// --force, the command again, deploys anyway. An app that follows a
+// branch takes its code from there, never from a folder. A new app, and
+// a server that says none of this, have nothing to check.
+func forward(ctx context.Context, server, app string, force bool, again string) error {
 	status, err := serverStatus(ctx, server)
 	if err != nil {
 		return err
@@ -168,15 +172,22 @@ func forward(ctx context.Context, server, app string, force bool) error {
 	if live.Branch != "" {
 		return fmt.Errorf("%s follows %s on %s. Push to deploy, or stop following first: `%s follow --app %s --server %s --off`", app, live.Branch, server, build.Name, app, server)
 	}
-	if force || live.Commit == "" {
+	switch {
+	case force:
 		return nil
+	case live.Commit != "":
+		// No when HEAD does not build on it, and when git does not know it.
+		if exec.CommandContext(ctx, "git", "merge-base", "--is-ancestor", live.Commit, "HEAD").Run() == nil {
+			return nil
+		}
+		return fmt.Errorf("%s runs %s of %s, deployed %s. This folder does not have it: another app's code, an older copy, or history that was rewritten (rebase, squash, amend). git pull, or deploy the right folder. If you rewrote it on purpose: `%s`",
+			server, live.Commit[:min(len(live.Commit), 7)], app, human.Ago(live.Deployed, time.Now()), again)
+	case live.Catalog != "":
+		return fmt.Errorf("%s on %s runs the catalog app %s. Deploying this folder replaces it: `%s`", app, server, live.Catalog, again)
+	case live.Image != "":
+		return fmt.Errorf("%s on %s runs the image %s. Deploying this folder replaces it: `%s`", app, server, live.Image, again)
 	}
-	// No when HEAD does not build on it, and when git does not know it.
-	if exec.CommandContext(ctx, "git", "merge-base", "--is-ancestor", live.Commit, "HEAD").Run() == nil {
-		return nil
-	}
-	return fmt.Errorf("%s runs %s of %s, deployed %s. This folder does not have it: it is another app's code, or older. git pull, or deploy the right folder. To replace it anyway: `%s deploy --app %s --server %s --force`",
-		server, live.Commit[:min(len(live.Commit), 7)], app, human.Ago(live.Deployed, time.Now()), build.Name, app, server)
+	return nil
 }
 
 // runDeploy runs the deploy on the server and shows its log as it comes.

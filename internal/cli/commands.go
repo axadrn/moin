@@ -41,7 +41,7 @@ var (
 		{"catalog", "<name>", "deploy an app of the catalog, like umami, without a repo"},
 		{"domain", "<domain>", "the catalog app's domain, set before it starts, like analytics.example.com"},
 		{"no-copy", "", "deploy without the copy of the databases just before it, when that copy fails"},
-		{"force", "", "deploy even when this folder does not have the commit that runs live"},
+		{"force", "", "deploy even when this folder does not move the app forward: it lacks the live commit, or the app runs a catalog app or an image"},
 		flagApp, flagServer, flagJSON,
 	}
 	backupsFlags = []commandFlag{

@@ -54,7 +54,7 @@ func TestStatusSaysTheLiveCommit(t *testing.T) {
 	a := newApps(dir)
 	at := time.Date(2026, 11, 30, 14, 2, 0, 0, time.UTC)
 	commit := strings.Repeat("a1b2c3d4", 5)
-	if err := writeState(filepath.Join(a.releaseDir("blog", 2), "deploy.json"), DeployRecord{Number: 2, At: at, Status: deployOK, Commit: commit}); err != nil {
+	if err := writeState(filepath.Join(a.releaseDir("blog", 2), "deploy.json"), DeployRecord{Number: 2, At: at, Status: deployOK, Commit: commit, Image: "ghcr.io/you/blog:main"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := writeWhole(filepath.Join(a.appDir("blog"), "current"), []byte("2\n")); err != nil {
@@ -64,7 +64,7 @@ func TestStatusSaysTheLiveCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	apps := StatusHere(t.Context(), dir).Apps
-	if len(apps) != 1 || apps[0].Commit != commit || !apps[0].Deployed.Equal(at) || apps[0].Branch != "main" {
+	if len(apps) != 1 || apps[0].Commit != commit || !apps[0].Deployed.Equal(at) || apps[0].Branch != "main" || apps[0].Image != "ghcr.io/you/blog:main" {
 		t.Fatalf("apps = %+v", apps)
 	}
 }

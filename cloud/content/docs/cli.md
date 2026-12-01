@@ -117,7 +117,7 @@ In the tables below, `…` stands for `--app <app> --server <server>`, which eve
 | `moin deploy --app my-app --server my-server --image my-app:dev` | an image only your laptop has is sent over SSH |
 | `moin deploy --app umami --server my-server --catalog umami` | an app from the [catalog](/docs/catalog). `--domain stats.example.com` gives it its domain before it starts |
 | `moin deploy … --no-copy` | deploy even when the copy of the databases just before it fails |
-| `moin deploy … --force` | deploy even when this folder does not have the commit that runs live. [A deploy only moves forward](/docs/deploy#a-deploy-only-moves-forward) |
+| `moin deploy … --force` | deploy even when this folder does not move the app forward: it lacks the live commit, or the app runs a catalog app or an image. [A deploy only moves forward](/docs/deploy#a-deploy-only-moves-forward) |
 | `moin deploys …` | every deploy of the app: from where, what it runs, how it ended, how long it took. [Every deploy](/docs/deploy#every-deploy) |
 | `moin deploys v7 …` | what deploy v7 printed |
 | `moin rollback …` | pick an older release to run again. `--to v3` names it. Without a terminal, or with `--yes`, the one before |
@@ -133,7 +133,7 @@ In the tables below, `…` stands for `--app <app> --server <server>`, which eve
 
 `moin deploy` goes only to a server with moin. `moin servers add` sets one up. `--catalog` and `--image` name the app with `--app` too. [Deploy](/docs/deploy)
 
-A deploy only moves forward. Before it sends your folder, moin asks the server which commit runs live, and checks that your folder has it. When it does not, the folder holds another app's code, or older code, and moin stops: `git pull`, or deploy the right folder. `--force` replaces the app anyway. `--yes` never does. A new app, `--image` and `--catalog` have nothing to check. An app that follows a branch takes no deploy from a folder: push, or stop following first.
+A deploy only moves forward. Before it sends your folder, moin asks the server which commit runs live, and checks that your folder has it. When it does not, the folder holds another app's code, an older copy, or history that was rewritten, and moin stops: `git pull`, or deploy the right folder. A live catalog app, or an image without a commit, stops a folder deploy too. `--force` replaces the app anyway. `--yes` never does. A new app and `--catalog` have nothing to check. An app that follows a branch takes no deploy from a folder: push, or stop following first. [A deploy only moves forward](/docs/deploy#a-deploy-only-moves-forward)
 
 ## Env vars and domains
 
