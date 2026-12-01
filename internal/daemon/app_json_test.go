@@ -77,13 +77,14 @@ func TestMoveToAppJSON(t *testing.T) {
 		t.Error("the leftovers are still there")
 	}
 
-	// A deploy of an older moin that ended after the move: its higher
-	// current wins, and the app runs, so it is not stopped.
-	writeOld(t, a, "shop", map[string]string{"current": "8\n"})
+	// A deploy of an older moin that ended after the move: its current,
+	// stopped and project win, the rest of app.json stays.
+	writeOld(t, a, "shop", map[string]string{"current": "8\n", "project": "shop-b"})
 	if err := MoveToAppJSON(dir); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := a.load("shop"); got.Current != 8 || got.Stopped || a.hasOldFiles("shop") {
+	want.Current, want.Stopped, want.Project = 8, false, "shop-b"
+	if got, _ := a.load("shop"); !reflect.DeepEqual(got, want) || a.hasOldFiles("shop") {
 		t.Errorf("after a newer current: %+v", got)
 	}
 

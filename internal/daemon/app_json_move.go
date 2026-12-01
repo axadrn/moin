@@ -34,17 +34,21 @@ func MoveToAppJSON(dir string) error {
 // moveToAppJSON writes what the old files of the app say into its
 // app.json, then deletes them, under the app's lock. When app.json is
 // there already it wins, and old files are leftovers, with two
-// exceptions: a higher number in current is of a deploy an older moin
-// finished after the move, which runs now. And domains or a password
-// app.json has none of come from the old files, so an app.json from
-// before they moved into it keeps no app open to everyone. Running it
-// twice changes nothing. A file it cannot read stops it, and nothing is
-// lost: the next run tries again.
+// exceptions. A higher number in current is of a deploy an older moin
+// finished after the move, which runs now: its current, stopped and
+// project win. And domains or a password app.json has none of come from
+// the old files, so an app.json from before they moved into it keeps no
+// app open to everyone. Running it twice changes nothing. A file it
+// cannot read stops it, and nothing is lost: the next run tries again.
 func (a *apps) moveToAppJSON(app string) error {
 	if !a.hasOldFiles(app) {
 		return nil
 	}
 	defer a.lock(app)()
+	// Another command may have moved them while this one waited.
+	if !a.hasOldFiles(app) {
+		return nil
+	}
 	old, err := a.readOldFiles(app)
 	if err != nil {
 		return err
@@ -56,7 +60,10 @@ func (a *apps) moveToAppJSON(app string) error {
 	case err == nil:
 		err = a.change(app, func(state *App) error {
 			if old.Current > state.Current {
-				state.Current, state.Stopped = old.Current, false
+				state.Current, state.Stopped = old.Current, old.Stopped
+				if old.Project != "" {
+					state.Project = old.Project
+				}
 			}
 			if len(state.Domains) == 0 {
 				state.Domains = old.Domains
