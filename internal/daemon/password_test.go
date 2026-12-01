@@ -33,3 +33,26 @@ func TestPasswordUser(t *testing.T) {
 		}
 	}
 }
+
+// TestFailedPasswordOffKeepsIt: when the deploy of `password off` fails,
+// the password stays, in app.json and in the routes: the app never opens
+// by mistake.
+func TestFailedPasswordOffKeepsIt(t *testing.T) {
+	dir := t.TempDir()
+	a := newApps(dir)
+	password := &Password{User: "ada", Hash: "$2a$10$hash"}
+	// v1 has no compose file, so starting it again fails.
+	if err := writeState(a.appFile("shop"), App{Current: 1, Project: "shop", Password: password}); err != nil {
+		t.Fatal(err)
+	}
+	var log strings.Builder
+	if _, err := RemovePasswordHere(t.Context(), dir, "shop", &log); err == nil {
+		t.Fatalf("the deploy did not fail:\n%s", log.String())
+	}
+	if state, _ := a.load("shop"); state.Password == nil || *state.Password != *password {
+		t.Errorf("the password is %+v after a failed password off", state.Password)
+	}
+	if users, err := a.passwordUsers("shop"); err != nil || len(users) != 1 {
+		t.Errorf("the routes would ask with %v, %v", users, err)
+	}
+}

@@ -16,9 +16,8 @@ import (
 // the hash, made here with bcrypt. With it the proxy asks every visitor
 // of the app for the user and the password, on every address.
 //
-// The proxy reads the line from the app's routes file
-// (writeRoutes): a new password reaches it with the release that starts
-// for it.
+// The proxy reads the line from the app's routes file (writeRoutes): a
+// new password reaches it once the app runs again (changePassword).
 
 // PasswordUser is the user of an app's password when you name none.
 const PasswordUser = build.Name
@@ -91,32 +90,33 @@ func passwordHash(password string) (string, error) {
 	return string(hash), nil
 }
 
-// changePassword sets the app's password, or removes it for nil, under
-// the app's lock, and applies it. A failed deploy puts the old password
-// back, and the old routes, as the old release runs again.
+// changePassword starts the app again, then sets its password, or
+// removes it for nil, and writes its routes with it, all under the app's
+// lock. The deploy never reads the password: only the routes carry it
+// to the proxy. So a deploy that fails changes nothing: a failed
+// `password off` leaves the app closed.
 func (a *apps) changePassword(ctx context.Context, app string, password *Password, out io.Writer) (Result, error) {
-	old, err := a.setPassword(app, password)
-	if err != nil {
-		return Result{}, err
-	}
 	result, err := a.deployHere(ctx, a.newStart(app), out)
 	if err != nil {
-		_, _ = a.setPassword(app, old)
-		_ = a.writeRoutes(app)
+		return result, err
 	}
-	return result, err
-}
-
-// setPassword writes the app's password into its app.json, under the
-// app's lock, and says what it was.
-func (a *apps) setPassword(app string, password *Password) (*Password, error) {
 	defer a.lock(app)()
 	var old *Password
-	err := a.change(app, func(state *App) error {
+	err = a.change(app, func(state *App) error {
 		old, state.Password = state.Password, password
 		return nil
 	})
-	return old, err
+	if err != nil {
+		return result, err
+	}
+	if err := a.writeRoutes(app); err != nil {
+		_ = a.change(app, func(state *App) error {
+			state.Password = old
+			return nil
+		})
+		return result, err
+	}
+	return result, nil
 }
 
 // passwordUsers are the lines the proxy asks with, user:hash, none for an
