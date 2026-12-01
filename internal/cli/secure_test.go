@@ -157,6 +157,7 @@ func TestPointAt(t *testing.T) {
 func TestLaptopTailnet(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
+	fakeMacTailscale(t, filepath.Join(dir, "none"))
 	if err := laptopTailnet(t.Context()); err == nil || !strings.Contains(err.Error(), "tailscale.com/download") {
 		t.Errorf("no tailscale: %v", err)
 	}
@@ -169,6 +170,42 @@ func TestLaptopTailnet(t *testing.T) {
 			t.Errorf("%s: %v", state, err)
 		}
 	}
+}
+
+// On a Mac without tailscale on PATH, moin runs the one inside the
+// Tailscale app. Elsewhere, and without the app, it runs plain tailscale.
+func TestTailscalePath(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	app := filepath.Join(t.TempDir(), "Tailscale")
+	fakeMacTailscale(t, app)
+
+	if got := tailscalePath("darwin"); got != "tailscale" {
+		t.Errorf("Mac without the app: %q", got)
+	}
+	if err := os.WriteFile(app, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := tailscalePath("darwin"); got != app {
+		t.Errorf("Mac with the app: %q, want %q", got, app)
+	}
+	if got := tailscalePath("linux"); got != "tailscale" {
+		t.Errorf("Linux: %q", got)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "tailscale"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := tailscalePath("darwin"); got != "tailscale" {
+		t.Errorf("Mac with tailscale on PATH: %q", got)
+	}
+}
+
+// fakeMacTailscale points macTailscale at path for one test, so a test on
+// a Mac never runs the real Tailscale app.
+func fakeMacTailscale(t *testing.T, path string) {
+	old := macTailscale
+	macTailscale = path
+	t.Cleanup(func() { macTailscale = old })
 }
 
 // moin unlock on a laptop says it runs on the server.
@@ -203,6 +240,7 @@ func TestTunnelOffWithoutATunnel(t *testing.T) {
 // The server joins no tailnet while this computer is in none. A server in
 // a tailnet already needs no look at this computer.
 func TestJoinTailnetChecksThisComputer(t *testing.T) {
+	fakeMacTailscale(t, filepath.Join(t.TempDir(), "none"))
 	runs := fakeSSH(t, `{}`)
 	if _, err := joinTailnet(t.Context(), "web-1", strings.NewReader(""), io.Discard); err == nil || !strings.Contains(err.Error(), "Nothing changed on web-1") {
 		t.Errorf("err = %v", err)

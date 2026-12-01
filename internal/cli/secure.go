@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -379,7 +380,7 @@ type thisComputer struct {
 // 22 closes.
 func laptopTailnet(ctx context.Context) error {
 	var self thisComputer
-	out, err := exec.CommandContext(ctx, "tailscale", "status", "--self", "--peers=false", "--json").Output()
+	out, err := exec.CommandContext(ctx, tailscalePath(runtime.GOOS), "status", "--self", "--peers=false", "--json").Output()
 	if err != nil || json.Unmarshal(out, &self) != nil || self.BackendState != "Running" {
 		return errors.New("this computer needs Tailscale first, logged in, with its `tailscale` command. Get it at https://tailscale.com/download")
 	}
@@ -391,11 +392,26 @@ func laptopTailnet(ctx context.Context) error {
 // tailnet's rules keep them apart.
 func tailnetBlocked(ctx context.Context, server string, tailnet daemon.Tailnet) error {
 	var self thisComputer
-	out, err := exec.CommandContext(ctx, "tailscale", "status", "--self", "--peers=false", "--json").Output()
+	out, err := exec.CommandContext(ctx, tailscalePath(runtime.GOOS), "status", "--self", "--peers=false", "--json").Output()
 	if err != nil || json.Unmarshal(out, &self) != nil || self.BackendState != "Running" {
 		return fmt.Errorf("this computer does not reach %s over Tailscale. Turn Tailscale on here, in the same tailnet, then `%s secure %s`. Public SSH stays open", server, build.Name, server)
 	}
 	return errors.New(tailnetRulesFix(server, tailnet, self))
+}
+
+// macTailscale is the tailscale command inside the Tailscale app for the
+// Mac, which does not put it on PATH. A variable for the tests.
+var macTailscale = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
+
+// tailscalePath is this computer's tailscale command: the one on PATH,
+// else on a Mac the one inside the Tailscale app.
+func tailscalePath(goos string) string {
+	if _, err := exec.LookPath("tailscale"); err != nil && goos == "darwin" {
+		if _, err := os.Stat(macTailscale); err == nil {
+			return macTailscale
+		}
+	}
+	return "tailscale"
 }
 
 // tailnetRulesFix is what to add to the tailnet's rules, so this computer
