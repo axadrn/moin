@@ -306,6 +306,8 @@ In `compose.yml`, `${NAME}` takes the value from there. Every service gets them,
 
 Every app gets an address right after the first deploy: `https://my-app.203-0-113-7.sslip.io`. It carries the server's IP, so it needs no DNS.
 
+A server behind NAT gets none, like on AWS EC2, Google Cloud or Azure. It does not see its own public IP. There, add your own domain right away.
+
 Add your own domain:
 
 ```bash
