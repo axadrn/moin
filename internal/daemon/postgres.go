@@ -22,8 +22,8 @@ import (
 // image trusts. No password leaves the container and the daemon links no
 // Postgres driver.
 
-// pgTarget is a running Postgres service: its container, image, user and
-// database.
+// pgTarget is a running Postgres service: its container, the exact image
+// it runs, its user and database.
 type pgTarget struct {
 	container string
 	image     string
@@ -47,7 +47,7 @@ func (a *apps) postgres(ctx context.Context, app string, database protocol.Datab
 	if container == "" {
 		return pgTarget{}, fmt.Errorf("the Postgres service %s of %s is %w", database.Service, app, errPostgresDown)
 	}
-	inspected, err := a.output(ctx, "docker", "inspect", "-f", "{{json .Config.Env}}\n{{.Config.Image}}", container)
+	inspected, err := a.output(ctx, "docker", "inspect", "-f", "{{json .Config.Env}}\n{{.Image}}", container)
 	if err != nil {
 		return pgTarget{}, err
 	}
@@ -162,6 +162,13 @@ func (t pgTarget) psql(ctx context.Context, script string, vars map[string]strin
 	var stdout bytes.Buffer
 	err := t.exec(ctx, strings.NewReader(script), &stdout, args...)
 	return stdout.String(), err
+}
+
+// answers says the Postgres takes connections over TCP. The image first
+// runs a Postgres that only sets things up, and that one listens on the
+// socket alone. pg_isready asks without logging in.
+func (t pgTarget) answers(ctx context.Context) bool {
+	return exec.CommandContext(ctx, "docker", "exec", t.container, "pg_isready", "-q", "-h", "127.0.0.1").Run() == nil
 }
 
 // pgSocket is the folder of the unix socket in the official image. Naming

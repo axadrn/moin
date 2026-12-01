@@ -398,6 +398,10 @@ func testBackupPostgres(t *testing.T, image string) {
 	rows := func() string { return sql(`SELECT coalesce(string_agg(body, ',' ORDER BY id), '') FROM notes;`) }
 	sql(`CREATE TABLE notes (id serial PRIMARY KEY, body text); INSERT INTO notes (body) VALUES ('a'), ('b');`)
 	sql(`CREATE ROLE keeper; ALTER DATABASE shop OWNER TO keeper;`)
+	// A table, a grant and a policy of a role that only the app's Postgres
+	// has: the check loads them all the same.
+	sql(`CREATE TABLE tags (name text); ALTER TABLE tags OWNER TO keeper; GRANT SELECT ON notes TO keeper;
+ALTER TABLE tags ENABLE ROW LEVEL SECURITY; CREATE POLICY readers ON tags TO keeper USING (true);`)
 	test.b.tick(test.ctx)
 	first := test.copies()[0]
 	sql(`INSERT INTO notes (body) VALUES ('c');`)
@@ -449,8 +453,18 @@ func testBackupPostgres(t *testing.T, image string) {
 		t.Fatalf("back to the second copy: %q", got)
 	}
 
+	// The daily check passes a good copy in a container of its own: it
+	// leaves no container, and makes no database in the app's Postgres.
+	databases := func() string { return sql(`SELECT string_agg(datname, ',' ORDER BY datname) FROM pg_database;`) }
+	had := databases()
 	if why := test.check(); why != "" {
 		t.Fatalf("the check failed: %s", why)
+	}
+	if out, _ := exec.Command("docker", "ps", "-a", "-q", "--filter", "name="+tempName("check-")).Output(); len(bytes.TrimSpace(out)) != 0 {
+		t.Fatalf("the check left its container: %s", out)
+	}
+	if after := databases(); after != had {
+		t.Fatalf("the check changed the databases of the app's Postgres: %s, before %s", after, had)
 	}
 	test.putBroken()
 	if why := test.check(); !strings.Contains(why, "did not restore") {

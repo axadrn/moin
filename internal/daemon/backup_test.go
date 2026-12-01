@@ -132,13 +132,13 @@ func TestCopyKey(t *testing.T) {
 // database name and never are the database itself.
 func TestMoinNames(t *testing.T) {
 	long := strings.Repeat("x", 63)
-	for _, name := range []string{moinName("restore", long), moinName("check", long), undoName(long, "20261107T140000Z")} {
+	for _, name := range []string{moinName("restore", long), undoName(long, "20261107T140000Z")} {
 		if len(name) > 63 || !strings.HasPrefix(name, "moin_") || name == long {
 			t.Errorf("%q", name)
 		}
 	}
-	if moinName("check", "shop") == moinName("check", "shop2") {
-		t.Error("two databases share a check")
+	if moinName("restore", "shop") == moinName("restore", "shop2") {
+		t.Error("two databases share a restore")
 	}
 }
 
