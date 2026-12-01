@@ -19,19 +19,18 @@ import (
 //
 //	app.env                    the app's env, the values as they are now, 0600
 //	releases/<n>/src           the source of deploy n
+//	releases/<n>/base.json     the compose file as moin read it
 //	releases/<n>/compose.json  the compose project moin runs, 0600
-//	releases/<n>/.env          a copy of the source's .env, when it has one
-//	releases/<n>/kind          build, apply or failed, for prune
+//	releases/<n>/release.json  its kind, its record and what moin found (releaseJSON)
 //	releases/<n>/deploy.log    what the deploy printed (deploys.go)
-//	releases/<n>/deploy.json   its record: from where, what, how it ended
 //	app.json                   what moin knows about the app (App)
 //	volumes/                   bind mounts that are not part of the repo
 //
 // compose.json is the user's compose.yml after `docker compose config`, with
 // each ${VAR} kept, image tags per release and the data mounts filled in;
 // the services that get the env read app.env. Every compose command on it
-// reads .env and app.env (composeArgs), so Docker fills in ${VAR} when it
-// starts the containers, and no file but app.env holds a value of the env.
+// reads app.env (composeArgs), so Docker fills in ${VAR} when it starts
+// the containers, and no file but app.env holds a value of the env.
 // Starting an old compose.json again is a rollback: same images, the env
 // as it is now.
 const (
@@ -192,18 +191,15 @@ func (a *apps) composeJSON(app string) string {
 	return filepath.Join(a.releaseDir(app, a.current(app)), "compose.json")
 }
 
-// live is what moin found in an app's live deploy, and the file it is
-// in. The file is "" before the first deploy.
-func (a *apps) live(app string) (protocol.Detected, string) {
+// live is what moin found in an app's live deploy, nothing before the
+// first.
+func (a *apps) live(app string) protocol.Detected {
 	current := a.current(app)
 	if current == 0 {
-		return protocol.Detected{}, ""
+		return protocol.Detected{}
 	}
-	file := filepath.Join(a.releaseDir(app, current), "detected.json")
-	var detected protocol.Detected
-	body, _ := os.ReadFile(file)
-	_ = json.Unmarshal(body, &detected)
-	return detected, file
+	release, _ := readRelease(a.releaseDir(app, current))
+	return release.Detected
 }
 
 func saveJSON(path string, value any) {

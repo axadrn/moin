@@ -45,7 +45,7 @@ func composeRelease(t *testing.T, a *apps, config map[string]any, detected proto
 	pinNames(pinned, app, app, func(volume string) string { return "moin-0123abcd-" + volume })
 	saveJSON(release.composeJSON, pinned)
 	saveJSON(filepath.Join(release.dir, "base.json"), release.config)
-	saveJSON(filepath.Join(release.dir, "detected.json"), release.detected)
+	writeRelease(t, release.dir, releaseJSON{Detected: release.detected})
 	return a.composeFile(app, 2)
 }
 
@@ -252,7 +252,7 @@ func TestComposeFileLeavesTheInstantAddress(t *testing.T) {
 	detected := protocol.Detected{Kind: "compose", Service: "web", Port: 8080}
 	instant := protocol.Domains{Instant: "sslip.io", InstantIP: "203.0.113.7"}
 	text := mustCompose(t, a, webBuild(src), detected, protocol.DeployStart{Domains: &instant}, nil)
-	detectedFile, _ := os.ReadFile(filepath.Join(a.releaseDir("my-app", 2), "detected.json"))
+	detectedFile, _ := os.ReadFile(filepath.Join(a.releaseDir("my-app", 2), "release.json"))
 	if !strings.Contains(string(detectedFile), "203-0-113-7.sslip.io") {
 		t.Fatalf("the release has no instant address:\n%s", detectedFile)
 	}

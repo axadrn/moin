@@ -410,9 +410,7 @@ func TestPruneKeepsBuildsAndTheRestartsAfterThem(t *testing.T) {
 		case number > 6:
 			kind = releaseApply
 		}
-		if err := os.WriteFile(filepath.Join(release, "kind"), []byte(kind), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		writeRelease(t, release, releaseJSON{Kind: kind})
 	}
 	if err := writeState(a.appFile("blog"), App{Current: 13}); err != nil {
 		t.Fatal(err)
@@ -556,7 +554,7 @@ func TestPruneKeepsNamedSources(t *testing.T) {
 		}
 		compose := `{"services": {"web": {"image": "ghcr.io/me/shop:` + strconv.Itoa(number) + `", "env_file": ["` + source + `/web.env"]}}}`
 		os.WriteFile(filepath.Join(dir, "compose.json"), []byte(compose), 0o600)
-		os.WriteFile(filepath.Join(dir, "kind"), []byte(releaseBuild), 0o600)
+		writeRelease(t, dir, releaseJSON{Kind: releaseBuild})
 	}
 	if err := os.MkdirAll(source, 0o755); err != nil {
 		t.Fatal(err)

@@ -9,7 +9,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -20,7 +19,7 @@ import (
 // value is filled in the same way for up, stop, ps, exec and the rest.
 func (a *apps) composeArgs(app, composeJSON string, args ...string) []string {
 	base := []string{"compose", "-p", a.projectOf(app), "-f", composeJSON}
-	base = append(base, a.envArgs(app, filepath.Dir(composeJSON))...)
+	base = append(base, a.envArgs(app)...)
 	return append(base, args...)
 }
 

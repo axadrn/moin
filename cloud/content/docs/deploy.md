@@ -301,7 +301,7 @@ No server runs the app yet, so name the one it goes to with `-s`. On a terminal 
 
 They live in `/var/lib/moin/apps/<app>/app.env` on the server, readable only by root. They never pass through anything but your SSH connection.
 
-In `compose.yml`, `${NAME}` takes the value from there. Every service gets them, so it needs no `env_file` for them. A `compose.yml` with `env_file: .env`, where `.env` is kept out of git, fails the deploy before anything starts: moin says to send the values with `moin env push my-app .env` and to make the line optional, `env_file: [{path: .env, required: false}]`.
+In `compose.yml`, `${NAME}` takes the value from there, and only from there: a `.env` in your repo fills no `${NAME}`. Write a default into `compose.yml` instead, like `${PORT:-3000}`, or set the value with `moin env set`. Every service gets them, so it needs no `env_file` for them. A `compose.yml` with `env_file: .env`, where `.env` is kept out of git, fails the deploy before anything starts: moin says to send the values with `moin env push my-app .env` and to make the line optional, `env_file: [{path: .env, required: false}]`.
 
 ## Domains
 
@@ -416,7 +416,7 @@ moin compose my-app > compose.yml
 To run the app on any server with Docker:
 
 1. Save it as `compose.yml` in a folder, next to your repo's files when it builds from them.
-2. Put a `.env` next to it with your env vars, and the values of the `.env` in your repo if it has one. Docker fills `${NAME}` from it, and the app reads it too.
+2. Put a `.env` next to it with your env vars. Docker fills `${NAME}` from it, and the app reads it too.
 3. Point your domains at the new server.
 4. Run `docker compose up -d`. It needs Docker Compose 2.23.1 or newer, for the routes in `configs`.
 

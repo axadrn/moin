@@ -192,7 +192,7 @@ func TestSQLDatabase(t *testing.T) {
 		if err := os.MkdirAll(a.releaseDir("shop", 1), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		saveJSON(filepath.Join(a.releaseDir("shop", 1), "detected.json"), protocol.Detected{Databases: databases})
+		writeRelease(t, a.releaseDir("shop", 1), releaseJSON{Detected: protocol.Detected{Databases: databases}})
 		if err := writeState(a.appFile("shop"), App{Current: 1}); err != nil {
 			t.Fatal(err)
 		}

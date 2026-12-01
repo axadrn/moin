@@ -73,7 +73,7 @@ func TestFailedPasswordSetKeepsIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	saveJSON(filepath.Join(release, "compose.json"), map[string]any{"services": map[string]any{"web": map[string]any{"image": "shop:1"}}})
-	saveJSON(filepath.Join(release, "detected.json"), protocol.Detected{Service: "web", Port: 8080, Domains: []string{"shop.example.com"}})
+	writeRelease(t, release, releaseJSON{Detected: protocol.Detected{Service: "web", Port: 8080, Domains: []string{"shop.example.com"}}})
 	if err := writeState(a.appFile("shop"), App{Current: 1, Project: "shop", Stopped: true}); err != nil {
 		t.Fatal(err)
 	}

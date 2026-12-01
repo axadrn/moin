@@ -115,13 +115,10 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
         │   └── …/<db>.moin-before-<id>   a SQLite database before a restore, next to it
         └── releases/<n>/                 one folder per deploy
             ├── src/                      your source, as sent or cloned
-            ├── .env                      the .env of your source, if it has one
             ├── base.json                 your compose file, as moin read it
             ├── compose.json              the compose file that runs
-            ├── detected.json             what moin found: kind, service, port, domains
-            ├── deploy.json               where the deploy came from, when, and how it ended
+            ├── release.json              where the deploy came from and how it ended, what moin found, what the cleanup keeps
             ├── deploy.log                the deploy's log
-            ├── kind                      build, apply or failed: what the cleanup keeps
             └── railpack-*.json           Railpack's plan and findings (only built with Railpack)
 
 # Not moin's folders, but moin writes here too:

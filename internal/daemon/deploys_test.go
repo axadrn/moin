@@ -191,7 +191,7 @@ func TestKeepRecordOnly(t *testing.T) {
 	a := newApps(t.TempDir())
 	writeRecord(t, a, "shop", DeployRecord{Number: 3, Status: deployFailed})
 	release := a.releaseDir("shop", 3)
-	for _, name := range []string{"deploy.log", "kind", "compose.json", "src/main.go"} {
+	for _, name := range []string{"deploy.log", "base.json", "compose.json", "src/main.go"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(release, name)), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -205,7 +205,7 @@ func TestKeepRecordOnly(t *testing.T) {
 	for _, entry := range entries {
 		names = append(names, entry.Name())
 	}
-	if strings.Join(names, " ") != "deploy.json deploy.log kind" {
+	if strings.Join(names, " ") != "deploy.log release.json" {
 		t.Fatalf("left %v", names)
 	}
 }
@@ -226,7 +226,5 @@ func TestWhyFailedNamesTheLog(t *testing.T) {
 
 func writeRecord(t *testing.T, a *apps, app string, record DeployRecord) {
 	t.Helper()
-	if err := writeState(filepath.Join(a.releaseDir(app, record.Number), "deploy.json"), record); err != nil {
-		t.Fatal(err)
-	}
+	writeRelease(t, a.releaseDir(app, record.Number), releaseJSON{Deploy: &record})
 }

@@ -3,7 +3,6 @@ package daemon
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -263,11 +262,7 @@ func (a *apps) writeRoutes(app string) error {
 		}
 		services, _ := config["services"].(map[string]any)
 		// A file it can't read keeps the routes as they are.
-		var detected protocol.Detected
-		body, err := os.ReadFile(filepath.Join(a.releaseDir(app, current), "detected.json"))
-		if err == nil {
-			err = json.Unmarshal(body, &detected)
-		}
+		release, err := readRelease(a.releaseDir(app, current))
 		if err != nil {
 			return err
 		}
@@ -275,7 +270,7 @@ func (a *apps) writeRoutes(app string) error {
 		if err != nil {
 			return err
 		}
-		list = appRoutes(app, a.projectOf(app), detected, services, users)
+		list = appRoutes(app, a.projectOf(app), release.Detected, services, users)
 	}
 	file := a.routesFile(app)
 	if len(list) == 0 {

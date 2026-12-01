@@ -114,7 +114,7 @@ func (a *apps) readComposeConfig(ctx context.Context, app, src string) (config, 
 // composeConfig runs docker compose config on the compose file of a source.
 func (a *apps) composeConfig(ctx context.Context, app, src, mode string) (map[string]any, error) {
 	args := []string{"compose", "-p", project(app), "--project-directory", src, "-f", composePath(src)}
-	args = append(args, a.envArgs(app, src)...)
+	args = append(args, a.envArgs(app)...)
 	raw, err := a.output(ctx, "docker", append(args, "config", "--format", "json", mode)...)
 	if err != nil {
 		return nil, fmt.Errorf("compose.yml: %w", err)
@@ -381,9 +381,8 @@ func loadBase(release *release, dir string) error {
 	if err != nil {
 		return errors.New("the running release has no compose file to reuse: link the app's repo, then deploy the image again")
 	}
-	var detected protocol.Detected
-	body, _ = os.ReadFile(filepath.Join(dir, "detected.json"))
-	_ = json.Unmarshal(body, &detected)
+	old, _ := readRelease(dir)
+	detected := old.Detected
 	detected.Databases = nil
 	release.config = config
 	release.detected = detected

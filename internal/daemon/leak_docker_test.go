@@ -104,12 +104,12 @@ func TestNoEnvValueLeaks(t *testing.T) {
 		}
 		return string(out)
 	}
-	// The containers see the values: the app's env, the source's .env and
-	// the env_file of the source, filled in by Docker.
+	// The containers see the values: the app's env and the env_file of
+	// the source, filled in by Docker. The source's .env fills nothing.
 	seesValues := func(secret string) {
 		t.Helper()
 		web, worker := env("web"), env("worker")
-		for _, line := range []string{"POSTGRES_PASSWORD=" + secret, "DB_PASSWORD=" + secret, "DATABASE_URL=postgres://u:" + secret + "@db/x", "FROM_REPO=from-the-repo"} {
+		for _, line := range []string{"POSTGRES_PASSWORD=" + secret, "DB_PASSWORD=" + secret, "DATABASE_URL=postgres://u:" + secret + "@db/x", "FROM_REPO="} {
 			if !strings.Contains(web, line+"\n") {
 				t.Errorf("web lacks %s:\n%s", line, web)
 			}

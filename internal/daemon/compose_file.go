@@ -2,11 +2,9 @@ package daemon
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"math"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -74,9 +72,8 @@ func (a *apps) composeFile(app string, number int) (string, error) {
 		return "", err
 	}
 	base, _ := readJSON(filepath.Join(dir, "base.json"))
-	var detected protocol.Detected
-	body, _ := os.ReadFile(filepath.Join(dir, "detected.json"))
-	_ = json.Unmarshal(body, &detected)
+	release, _ := readRelease(dir)
+	detected := release.Detected
 
 	config["name"] = a.projectOf(app)
 	services, _ := config["services"].(map[string]any)

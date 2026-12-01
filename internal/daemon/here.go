@@ -163,7 +163,7 @@ func ExecHere(ctx context.Context, dir, app, service string, tty bool, argv []st
 	if a.stoppedOnPurpose(app) {
 		return fmt.Errorf("%s is stopped. Start it with `%s start %s`", app, build.Name, app)
 	}
-	detected, _ := a.live(app)
+	detected := a.live(app)
 	if service == "" {
 		service = detected.Service
 	}
@@ -195,7 +195,6 @@ func (a *apps) deployHere(ctx context.Context, start protocol.DeployStart, out i
 	logf := func(format string, args ...any) { fmt.Fprintf(out, format+"\n", args...) }
 	detected, err := a.runDeploy(ctx, &start, logf)
 	if err != nil {
-		a.markFailed(start.App, start.Number)
 		return Result{App: start.App, Release: start.Number}, err
 	}
 	result := Result{App: start.App, Release: start.Number, From: start.FromNumber, Addresses: a.addresses(detected)}
