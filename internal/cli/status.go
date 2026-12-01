@@ -156,7 +156,7 @@ func (e calledOther) line(args []string) string {
 		case !e.flag && arg == e.typed:
 			arg, done = e.name, true
 		}
-		words = append(words, arg)
+		words = append(words, shellWord(arg))
 	}
 	return strings.Join(words, " ")
 }
