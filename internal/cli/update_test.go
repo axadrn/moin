@@ -71,9 +71,9 @@ func TestUpdateSelf(t *testing.T) {
 	}
 }
 
-// TestUpdateCheckOncePerDay asks GitHub once, keeps the answer for a day,
-// and asks again after it.
-func TestUpdateCheckOncePerDay(t *testing.T) {
+// TestUpdateCheckOncePerHour asks GitHub once, keeps the answer for an
+// hour, and asks again after it.
+func TestUpdateCheckOncePerHour(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	asked := 0
 	github := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -84,22 +84,22 @@ func TestUpdateCheckOncePerDay(t *testing.T) {
 	fakeReleases(t, github.URL+"/axadrn/moin/releases")
 
 	now := time.Now()
-	for _, at := range []time.Time{now, now.Add(time.Hour), now.Add(23 * time.Hour)} {
+	for _, at := range []time.Time{now, now.Add(time.Minute), now.Add(59 * time.Minute)} {
 		if got := latestRelease(t.Context(), at); got != "v1.2.3" {
 			t.Fatalf("latest = %q", got)
 		}
 	}
 	if asked != 1 {
-		t.Fatalf("asked GitHub %d times in a day, want once", asked)
+		t.Fatalf("asked GitHub %d times in an hour, want once", asked)
 	}
-	latestRelease(t.Context(), now.Add(25*time.Hour))
+	latestRelease(t.Context(), now.Add(61*time.Minute))
 	if asked != 2 {
-		t.Fatalf("asked GitHub %d times after a day, want twice", asked)
+		t.Fatalf("asked GitHub %d times after an hour, want twice", asked)
 	}
 }
 
 // TestUpdateCheckOffline keeps the last answer when GitHub does not
-// answer, and waits a day before it asks again.
+// answer, and waits an hour before it asks again.
 func TestUpdateCheckOffline(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	file, _ := checkFile()
@@ -109,8 +109,42 @@ func TestUpdateCheckOffline(t *testing.T) {
 	if got := latestRelease(t.Context(), now); got != "v1.0.0" {
 		t.Errorf("offline latest = %q, want the last answer", got)
 	}
-	if checkDue(readCheck(file), now.Add(time.Hour)) {
-		t.Error("a failed check is due again within the hour, want a day")
+	if checkDue(readCheck(file), now.Add(30*time.Minute)) {
+		t.Error("a failed check is due again within the hour")
+	}
+}
+
+// TestUpdateCheckSwitch: with MOIN_NO_UPDATE_CHECK set, moin never asks.
+func TestUpdateCheckSwitch(t *testing.T) {
+	oldVersion := build.Version
+	build.Version = "v1.0.0"
+	t.Cleanup(func() { build.Version = oldVersion })
+	t.Setenv(strings.ToUpper(build.Name)+"_NO_UPDATE_CHECK", "1")
+	if askNewer(t.Context()) != nil {
+		t.Error("asked for a newer release with the check turned off")
+	}
+}
+
+// TestWarnNewer says so after the command when the answer is there, and
+// says nothing when it is not.
+func TestWarnNewer(t *testing.T) {
+	oldVersion := build.Version
+	build.Version = "v1.0.0"
+	t.Cleanup(func() { build.Version = oldVersion })
+
+	latest := make(chan string, 1)
+	latest <- "v1.2.3"
+	var out strings.Builder
+	warnNewer(&out, latest)
+	if !strings.Contains(out.String(), "v1.2.3 is out, you run v1.0.0") {
+		t.Errorf("warning = %q", out.String())
+	}
+
+	out.Reset()
+	start := time.Now()
+	warnNewer(&out, make(chan string))
+	if out.Len() > 0 || time.Since(start) > 2*answerWait {
+		t.Errorf("no answer: printed %q after %s", out.String(), time.Since(start))
 	}
 }
 
