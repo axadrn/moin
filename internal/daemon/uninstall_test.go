@@ -10,8 +10,15 @@ import (
 )
 
 func TestUninstallKeepsTheApps(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	if err := os.WriteFile(config, []byte("name: my-server\nsecurity: {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// A fake nft and systemctl: the real firewall and sshd stay alone.
+	fakeFirewall(t)
 	dir := t.TempDir()
-	for _, file := range []string{"daemon.json", "server.json", "backup-targets.json", "apps/shop/volumes/data/app.db", "traefik/acme.json", "routes/shop.yml"} {
+	for _, file := range []string{"daemon.json", "backup-targets.json", "apps/shop/volumes/data/app.db", "traefik/acme.json", "routes/shop.yml"} {
 		path := filepath.Join(dir, file)
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			t.Fatal(err)
@@ -34,5 +41,9 @@ func TestUninstallKeepsTheApps(t *testing.T) {
 	}
 	if len(kept) == 0 || !strings.Contains(kept[0], "shop") {
 		t.Errorf("kept %v, want the app shop first", kept)
+	}
+	// A moin installed again starts with nothing closed.
+	if body, _ := os.ReadFile(config); strings.Contains(string(body), "security") {
+		t.Errorf("the config still says what was closed:\n%s", body)
 	}
 }

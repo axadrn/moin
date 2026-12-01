@@ -321,6 +321,11 @@ func (a *apps) ensureProxy(ctx context.Context, logf func(string, ...any)) error
 	if a.proxyMode != nil {
 		mode = a.proxyMode()
 	}
+	// Without its config moin can't tell whether a tunnel brings the web.
+	// The proxy stays as it is: it opens no port by mistake.
+	if mode == "" {
+		return fmt.Errorf("%s cannot be read, so the proxy stays as it is", ConfigFile())
+	}
 	if _, err := a.output(ctx, "docker", "network", "inspect", proxyNetwork); err != nil {
 		_, err = a.output(ctx, "docker", "network", "create", proxyNetwork)
 		if err != nil {
@@ -396,12 +401,12 @@ func (a *apps) serveWeb(ctx context.Context, logf func(string, ...any)) error {
 	if err := a.ensureProxy(ctx, logf); err != nil {
 		return err
 	}
-	state := filepath.Dir(a.dir)
-	if _, ok := loadServerFile(state); !ok {
-		return nil
+	config, set, err := loadSecurity(filepath.Dir(a.dir))
+	if err != nil || !set {
+		return err
 	}
-	s := newSecurity(state, a)
-	return setFirewall(ctx, firewallRules(s.file, s.web()))
+	s := &security{apps: a, config: config}
+	return setFirewall(ctx, firewallRules(s.config, s.web()))
 }
 
 // proxyFlags configures Traefik for the mode. In direct mode the HTTPS

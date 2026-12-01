@@ -174,6 +174,7 @@ func TestLaptopTailnet(t *testing.T) {
 // moin unlock on a laptop says it runs on the server.
 func TestUnlockOnALaptop(t *testing.T) {
 	t.Setenv("MOIN_STATE_DIR", filepath.Join(t.TempDir(), "none"))
+	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "none", "config.yml"))
 	err := unlock(t.Context(), nil, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "runs on the server") {
 		t.Errorf("err = %v", err)

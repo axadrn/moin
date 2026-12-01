@@ -84,12 +84,11 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
 ├── moin-firewall.service                 loads the firewall at boot (only once moin closes a port)
 └── moin-watcher.service                  runs your own watcher (only if you set one up)
 /etc/moin/                                the settings
-├── config.yml                            the server's config. secret: bucket key, alert and watcher tokens
+├── config.yml                            the server's config, and what is closed. secret: bucket key, tokens
 ├── backup.key                            secret: the server's own backup key
 ├── firewall.nft                          the firewall's rules (only once moin closes a port)
 └── watcher.yml                           your own watcher's config. secret: password, tokens (only on a watcher)
 /var/lib/moin/                            the data
-├── server.json                           what is closed: SSH, firewall, tunnel. secret: the tunnel token
 ├── alerts.json                           the alerts that are open now
 ├── backups.json                          the last copy and check of each database
 ├── knocks.db                             the knocks the firewall counted

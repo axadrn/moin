@@ -69,7 +69,7 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 		logf("removing the proxy, the tunnel and the firewall")
 		_, _ = a.output(ctx, "docker", "rm", "-f", proxyName)
 		_, _ = a.output(ctx, "docker", "network", "rm", proxyNetwork)
-		resetNetwork(ctx, dir)
+		resetNetwork(ctx)
 		err = os.RemoveAll(dir)
 		if err != nil {
 			return nil, err
@@ -86,12 +86,30 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 		_ = os.Remove(filepath.Dir(ConfigFile()))
 	} else {
 		// moin unlock goes with moin, so nothing may stay closed behind
-		// it: port 22 opens. The tunnel keeps carrying the web.
-		if file, _ := loadServerFile(dir); file.SSHOnTailscale || file.Firewall {
+		// it: port 22 opens. So it does when the config cannot be read, or
+		// lost its security block while moin's firewall is still there.
+		// The tunnel keeps carrying the web.
+		config, set, err := loadSecurity(dir)
+		_, rules := os.Stat(firewallFile)
+		if err != nil || config.SSHOnTailscale || config.Firewall || rules == nil || tableLoaded(ctx) {
 			if err := OpenSSHHere(ctx); err != nil {
 				return nil, err
 			}
 			logf("port 22 is open to the internet again, and the firewall is off")
+		}
+		// The config stays, but a moin installed again later starts with
+		// nothing closed.
+		if err != nil {
+			return nil, fmt.Errorf("%w. Port 22 is open. Fix the file, then run this again, so it forgets what was closed", err)
+		}
+		if set {
+			err := changeConfig(func(whole *Config) error {
+				whole.Security = nil
+				return nil
+			})
+			if err != nil {
+				return nil, err
+			}
 		}
 		entries, _ := os.ReadDir(dir)
 		for _, entry := range entries {
