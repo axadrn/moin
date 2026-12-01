@@ -130,8 +130,14 @@ func FollowHere(dir, app, repo, branch string) (Follow, error) {
 		// kept: ssh-keygen -y reads it from the key.
 		_ = os.Remove(key + ".pub")
 	}
+	// The key is read before the follow is saved: a key it cannot read
+	// follows nothing.
+	public, err := exec.Command("ssh-keygen", "-y", "-f", key).Output()
+	if err != nil {
+		return Follow{}, fmt.Errorf("read the deploy key: %w", err)
+	}
 	var f Follow
-	err := a.change(app, func(state *App) error {
+	err = a.change(app, func(state *App) error {
 		// The same branch again keeps the commit it tried.
 		if old := state.Follow; old == nil || old.Image != "" || old.Repo != repo || old.Branch != branch {
 			state.Follow = &Follow{Repo: repo, Branch: branch}
@@ -143,10 +149,6 @@ func FollowHere(dir, app, repo, branch string) (Follow, error) {
 		return Follow{}, err
 	}
 	f.App = app
-	public, err := exec.Command("ssh-keygen", "-y", "-f", key).Output()
-	if err != nil {
-		return Follow{}, fmt.Errorf("read the deploy key: %w", err)
-	}
 	f.PublicKey = strings.TrimSpace(string(public))
 	return f, nil
 }
