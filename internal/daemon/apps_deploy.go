@@ -626,7 +626,7 @@ func (a *apps) rebuildMissing(ctx context.Context, release *release) error {
 		source, _ := build["context"].(string)
 		_, err = os.Stat(source)
 		if source == "" || err != nil {
-			return fmt.Errorf("image %s of service %s is gone from the server, and so is the source to build it: deploy again with moin deploy", image, name)
+			return fmt.Errorf("image %s of service %s is gone from the server, and so is the source to build it: deploy again with moin deploy --app %s --server %s", image, name, release.start.App, release.server.Name)
 		}
 		release.logf("image %s of service %s is gone from the server: building it again from the kept source", image, name)
 		delete(release.running, name)

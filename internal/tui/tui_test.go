@@ -437,7 +437,7 @@ func TestWhatNeedsYouIsOnItsServer(t *testing.T) {
 func TestNoAppsSaysHowToDeploy(t *testing.T) {
 	m := newModel(t.Context(), CLI{Servers: []string{"prod"}})
 	m.Update(statusMsg{server: "prod", status: daemon.Status{}})
-	if view := m.View().Content; !strings.Contains(view, "No apps yet") || !strings.Contains(view, "moin deploy prod") {
+	if view := m.View().Content; !strings.Contains(view, "No apps yet") || !strings.Contains(view, "moin deploy --app my-app --server prod") {
 		t.Errorf("an empty server does not say how to deploy:\n%s", view)
 	}
 }
@@ -483,7 +483,7 @@ func TestCloudCopiesShowWithoutBucket(t *testing.T) {
 	// Picking a moin cloud copy points to the CLI restore (needs backup key).
 	press(m, "enter")
 	press(m, "enter")
-	if m.question != nil || !strings.Contains(m.message, "moin restore crm --server prod --to 20261129T050000Z-1") {
+	if m.question != nil || !strings.Contains(m.message, "moin restore --app crm --server prod --to 20261129T050000Z-1") {
 		t.Errorf("cloud copy pick = question:%v message:%q", m.question, m.message)
 	}
 }

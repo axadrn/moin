@@ -18,7 +18,7 @@ func TestPrintLiveSaysWhatTheBackupsNeed(t *testing.T) {
 		want, not string
 	}{
 		{false, "No backup yet: `moin bucket set prod`", "See its backups"},
-		{true, "See its backups: `moin backups shop`", "No backup yet"},
+		{true, "See its backups: `moin backups --app shop --server prod`", "No backup yet"},
 	} {
 		var out strings.Builder
 		printLive(terminal(&out), result, "prod", test.bucket)

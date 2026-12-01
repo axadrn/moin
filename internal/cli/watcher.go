@@ -167,7 +167,7 @@ func watcherConnect(ctx context.Context, args []string, stdin io.Reader, stdout 
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, rest, err := flags.serverArgs(stdin, 2)
+	server, rest, err := flags.serverArgs(2)
 	if err != nil {
 		return err
 	}
@@ -194,7 +194,7 @@ func watcherDisconnect(ctx context.Context, args []string, stdin io.Reader, stdo
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, rest, err := flags.serverArgs(stdin, 1)
+	server, rest, err := flags.serverArgs(1)
 	if err != nil {
 		return err
 	}

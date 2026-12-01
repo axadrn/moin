@@ -114,12 +114,12 @@ func TestUpdateCheckOffline(t *testing.T) {
 	}
 }
 
-// moin update with a name that is neither a server of the list nor an
-// app on one says how to add the server.
+// moin update with a name that is no server of the list says how to add
+// the server, and how to name a catalog app. It never acts on it.
 func TestUpdateUnknownName(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	err := update(t.Context(), []string{"prod"}, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "no app on your servers, and no server prod on this laptop") || !strings.Contains(err.Error(), "moin servers add <user@host>") {
+	if err == nil || !strings.Contains(err.Error(), "no server prod on this laptop") || !strings.Contains(err.Error(), "moin servers add <user@host>") || !strings.Contains(err.Error(), "`moin update --app prod --server <server>`") {
 		t.Errorf("err = %v", err)
 	}
 }

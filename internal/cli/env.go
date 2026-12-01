@@ -17,10 +17,10 @@ import (
 	"github.com/axadrn/moin/internal/style"
 )
 
-// env is `moin env [app]`, the names of the app's env vars, `moin env
-// edit [app]`, `moin env push [app] [file|-]` and `moin env set [app]
-// <NAME>`. A value is never printed: it only shows in your editor. All
-// of them work before the app's first deploy, so it starts with its env.
+// env is `moin env`, the names of the app's env vars, `moin env edit`,
+// `moin env push [file|-]` and `moin env set <NAME>`. A value is never
+// printed: it only shows in your editor. All of them work before the
+// app's first deploy, so it starts with its env.
 func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) > 0 {
 		switch args[0] {
@@ -32,18 +32,15 @@ func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 			return envSet(ctx, args[1:], stdin, stdout)
 		}
 	}
-	flags := newFlags("env", "env [app] [--server <server>] [--json], or env edit|push|set [app]").withServer().withJSON()
+	flags := newFlags("env", "env --app <app> --server <server> [--json], or env edit|push|set --app <app> --server <server>").withApp().withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	app, _, err := appArgs(flags, 0)
+	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}
-	server, err := envServer(ctx, flags, app, stdin)
-	if err != nil {
-		return err
-	}
+	server := flags.serverNamed()
 	var names []string
 	if err := sshJSON(ctx, server, []string{"env", app}, nil, &names); err != nil {
 		return err
@@ -57,35 +54,25 @@ func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	for _, name := range names {
 		fmt.Fprintln(stdout, name)
 	}
-	hint(stdout, "Change them with", build.Name+" env edit "+app)
+	hint(stdout, "Change them with", build.Name+" env edit --app "+app+" --server "+server)
 	return nil
-}
-
-// envServer is the server of the app's env: the one that runs it, or
-// before its first deploy the one --server names or you pick.
-func envServer(ctx context.Context, flags *flagSet, app string, stdin io.Reader) (string, error) {
-	return appServer(ctx, flags, app, stdin, fmt.Errorf("no server runs %s yet. Name the one it goes to with --server, like --server my-server", app))
 }
 
 // envEdit opens $EDITOR with the app's env, values and all, then writes
 // what you saved back to the server and restarts the app with it.
 func envEdit(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("env edit", "env edit [app] [--server <server>]").withServer()
+	flags := newFlags("env edit", "env edit --app <app> --server <server>").withApp()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	app, _, err := appArgs(flags, 0)
+	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}
 	if !isTerminal(stdin) {
-		return fmt.Errorf("env edit needs a terminal: it opens your $EDITOR. In a script: `%s env push %s .env`", build.Name, app)
+		return fmt.Errorf("env edit needs a terminal: it opens your $EDITOR. In a script: `%s env push .env --app %s --server %s`", build.Name, app, flags.serverNamed())
 	}
-	server, err := envServer(ctx, flags, app, stdin)
-	if err != nil {
-		return err
-	}
-	return editEnv(ctx, server, app, stdin, stdout)
+	return editEnv(ctx, flags.serverNamed(), app, stdin, stdout)
 }
 
 // editEnv fetches the env from server, lets you edit it, and saves it
@@ -110,32 +97,21 @@ func editEnv(ctx context.Context, server, app string, stdin io.Reader, stdout io
 	return startWithEnv(ctx, server, app, saved, stdout)
 }
 
-// envPush is `moin env push [app] [file|-]`: the app's env becomes the
-// file, .env by default, or what comes on stdin with -. It shows what
-// changes, by name, and asks first. One argument that is no app name,
-// like prod.env or -, is the file, for the app of this folder.
+// envPush is `moin env push [file|-]`: the app's env becomes the file,
+// .env by default, or what comes on stdin with -. It shows what changes,
+// by name, and asks first.
 func envPush(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("env push", "env push [app] [file|-] [--server <server>] [--yes]").withServer().withYes()
+	flags := newFlags("env push", "env push [file|-] --app <app> --server <server> [--yes]").withApp().withYes()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	app, file := flags.Arg(0), ".env"
-	var err error
-	switch flags.NArg() {
-	case 0:
-		app, err = folderApp()
-	case 1:
-		if checkApp(app) != nil {
-			file = app
-			app, err = folderApp()
-		}
-	case 2:
-		file, err = flags.Arg(1), checkApp(app)
-	default:
-		err = flags.wrong()
-	}
+	app, rest, err := appFlags(ctx, flags, 1)
 	if err != nil {
 		return err
+	}
+	file := ".env"
+	if len(rest) == 1 {
+		file = rest[0]
 	}
 	text, err := readEnvFile(file, stdin)
 	if err != nil {
@@ -145,10 +121,7 @@ func envPush(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 	if err != nil {
 		return fmt.Errorf("%s: %w", file, err)
 	}
-	server, err := envServer(ctx, flags, app, stdin)
-	if err != nil {
-		return err
-	}
+	server := flags.serverNamed()
 	before, err := sshOutput(ctx, server, hereLine("env", "get", app), nil)
 	if err != nil {
 		return err
@@ -195,29 +168,29 @@ func printChange(stdout io.Writer, change dotenv.Change) {
 	}
 }
 
-// envSet is `moin env set [app] <NAME>`: one env var. Its value is typed
+// envSet is `moin env set <NAME>`: one env var. Its value is typed
 // at a prompt that does not show it, or comes on stdin. It is never an
 // argument, where the shell history and ps would see it.
 func envSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("env set", "env set [app] <NAME> [--server <server>]").withServer()
+	flags := newFlags("env set", "env set <NAME> --app <app> --server <server>").withApp()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	app, rest, err := appArgs(flags, 1)
+	app, rest, err := appFlags(ctx, flags, 1)
 	if err != nil {
 		return err
 	}
+	if len(rest) == 0 {
+		return flags.wrong()
+	}
 	name := rest[0]
 	if strings.Contains(name, "=") {
-		return fmt.Errorf("the value never goes on the command line, where your shell history keeps it. Type it when %s asks, or pipe it in: `echo \"$VALUE\" | %s env set %s NAME`", build.Name, build.Name, app)
+		return fmt.Errorf("the value never goes on the command line, where your shell history keeps it. Type it when %s asks, or pipe it in: `echo \"$VALUE\" | %s env set NAME --app %s --server %s`", build.Name, build.Name, app, flags.serverNamed())
 	}
 	if !daemon.ValidEnvName(name) {
 		return fmt.Errorf("%q is not an env name: letters, digits and _, like DATABASE_URL", name)
 	}
-	server, err := envServer(ctx, flags, app, stdin)
-	if err != nil {
-		return err
-	}
+	server := flags.serverNamed()
 	value, err := readEnvValue(stdin, stdout, name)
 	if err != nil {
 		return err
@@ -257,14 +230,13 @@ func readEnvValue(stdin io.Reader, stdout io.Writer, name string) (string, error
 // startWithEnv says what a change of the env did and starts the app with
 // it. Before its first deploy the env waits for that deploy.
 func startWithEnv(ctx context.Context, server, app string, saved daemon.EnvSaved, stdout io.Writer) error {
-	rememberApp(server, app)
 	if saved.None() {
 		fmt.Fprintln(stdout, style.Muted.Render("Nothing changed."))
 		return nil
 	}
 	if !saved.Live {
 		done(stdout, "Saved on %s. It %s", server, saved.Change)
-		hint(stdout, app+" starts with it on its first deploy:", build.Name+" deploy "+server)
+		hint(stdout, app+" starts with it on its first deploy:", build.Name+" deploy --app "+app+" --server "+server)
 		return nil
 	}
 	done(stdout, "Saved. It %s", saved.Change)

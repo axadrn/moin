@@ -106,7 +106,7 @@ templ HomeHero() {
 			</div>
 		</div>
 		<div class="moin-page">
-			@components.Terminal(components.TerminalProps{Title: "~/my-app — moin deploy my-server", Lines: homeDeploy, Play: true})
+			@components.Terminal(components.TerminalProps{Title: "~/my-app — moin deploy --app my-app --server my-server", Lines: homeDeploy, Play: true})
 		</div>
 	</section>
 }
@@ -119,7 +119,7 @@ var homeDeploy = []components.TerminalLine{
 	{Kind: "step", Text: "→ installing Docker"},
 	{Kind: "step", Text: "→ installing moin"},
 	{Kind: "step", Text: "→ starting the daemon: backups, restore checks, reports"},
-	{Kind: "prompt", Text: "$ moin deploy my-server"},
+	{Kind: "prompt", Text: "$ moin deploy --app my-app --server my-server"},
 	{Text: "my-app · 3f2a9c1 → my-server"},
 	{Kind: "step", Text: "→ sending the source"},
 	{Kind: "step", Text: "→ building"},
@@ -136,7 +136,7 @@ templ HomeLoseNothing() {
 		@components.BandHead(components.BandHeadProps{Title: "Lose nothing.", Line: "Every day, moin restores a backup. And proves it."})
 		<div class="moin-grid" data-fit style="--min: 24rem">
 			<div class="moin-stack" data-gap="3" data-fill>
-				@components.Terminal(components.TerminalProps{Title: "~ — moin backups my-app", Lines: homeBackups, Wrap: true})
+				@components.Terminal(components.TerminalProps{Title: "~ — moin backups --app my-app --server my-server", Lines: homeBackups, Wrap: true})
 			</div>
 			<div class="moin-stack" data-gap="3" data-fill>
 				@homeChat()
@@ -146,16 +146,17 @@ templ HomeLoseNothing() {
 	</section>
 }
 
-// homeBackups is `moin backups my-app`, as the CLI prints it, for an app
+// homeBackups is `moin backups --app my-app --server my-server`, as the CLI prints it, for an app
 // with two copies so far.
 var homeBackups = []components.TerminalLine{
-	{Kind: "prompt", Text: "$ moin backups my-app"},
+	{Kind: "prompt", Text: "$ moin backups --app my-app --server my-server"},
+	{Kind: "prompt", Text: "my-app on my-server"},
 	{Kind: "prompt", Text: "postgres-db"},
 	{Kind: "done", Text: "  ✓ Restore check 1h ago: the copy 20261127T060000Z-730551 restored and read fine"},
 	{Text: "COPY                      TAKEN     SIZE"},
 	{Text: "20261127T070000Z-118204   12m ago   41 MB"},
 	{Text: "20261127T060000Z-730551   1h ago    41 MB"},
-	{Kind: "hint", Text: "  Go back to one with moin restore my-app --to <copy>"},
+	{Kind: "hint", Text: "  Go back to one with moin restore --app my-app --server my-server --to <copy>"},
 }
 
 // homeChat is the watcher's chat in Telegram: two alerts, as the watcher
@@ -230,7 +231,7 @@ templ homeRoads() {
 		</g>
 		<g fill="currentColor" font-family="var(--font-sans)" text-anchor="middle">
 			<text x="105" y="106" font-size="20" font-weight="600">your laptop</text>
-			<text x="105" y="130" font-size="15" class="moin-roads-muted">moin deploy my-server</text>
+			<text x="105" y="130" font-size="15" class="moin-roads-muted">moin deploy</text>
 			<text x="480" y="106" font-size="20" font-weight="600" class="moin-roads-ink-text">your server</text>
 			<text x="480" y="130" font-size="15" class="moin-roads-ink-text">apps, backups, checks</text>
 			<text x="855" y="46" font-size="20" font-weight="600">watcher</text>
@@ -263,7 +264,7 @@ templ homeRoadsTall() {
 		</g>
 		<g fill="currentColor" font-family="var(--font-sans)" text-anchor="middle">
 			<text x="180" y="46" font-size="20" font-weight="600">your laptop</text>
-			<text x="180" y="70" font-size="15" class="moin-roads-muted">moin deploy my-server</text>
+			<text x="180" y="70" font-size="15" class="moin-roads-muted">moin deploy</text>
 			<text x="250" y="134" font-size="15" class="moin-roads-muted">ssh, your key</text>
 			<text x="180" y="211" font-size="20" font-weight="600" class="moin-roads-ink-text">your server</text>
 			<text x="180" y="235" font-size="15" class="moin-roads-ink-text">apps, backups, checks</text>

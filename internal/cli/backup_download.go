@@ -20,14 +20,14 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// backupDownload is `moin backup download [app]`: one copy of a database
+// backupDownload is `moin backup download`: one copy of a database
 // comes to your laptop. The server sends it as it lies in the bucket,
 // encrypted, over SSH. Your backup key opens it here, and the plain
 // database lands in a file: a SQLite file, or the dump as it lies in the
 // bucket, like a Postgres dump or a gzipped MySQL dump. A server without
 // a bucket sends a fresh copy.
 func backupDownload(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("backup download", "backup download [app] [--to <copy>] [--db <name>] [--out <file>] [--key-file <file>] [--server <server>]").withServer()
+	flags := newFlags("backup download", "backup download --app <app> --server <server> [--to <copy>] [--db <name>] [--out <file>] [--key-file <file>]").withApp()
 	to := flags.String("to", "", flags.does("to"))
 	name := flags.String("db", "", flags.does("db"))
 	out := flags.String("out", "", flags.does("out"))
@@ -35,7 +35,7 @@ func backupDownload(ctx context.Context, args []string, stdin io.Reader, stdout 
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	app, _, err := appArgs(flags, 0)
+	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}
@@ -56,7 +56,7 @@ func backupDownload(ctx context.Context, args []string, stdin io.Reader, stdout 
 		if err != nil {
 			return err
 		}
-		copy, err := pickDownload(app, backup.DatabaseBackup, *to)
+		copy, err := pickDownload(server, app, backup.DatabaseBackup, *to)
 		if err != nil {
 			return err
 		}
@@ -84,7 +84,7 @@ func backupDownload(ctx context.Context, args []string, stdin io.Reader, stdout 
 
 // pickDownload is the copy to download: to when the bucket has it, else
 // the newest. "" is a fresh copy, for a database without one yet.
-func pickDownload(app string, database protocol.DatabaseBackup, to string) (string, error) {
+func pickDownload(server, app string, database protocol.DatabaseBackup, to string) (string, error) {
 	if to == "" {
 		if len(database.Copies) == 0 {
 			return "", nil
@@ -94,7 +94,7 @@ func pickDownload(app string, database protocol.DatabaseBackup, to string) (stri
 	if slices.ContainsFunc(database.Copies, func(copy protocol.Copy) bool { return copy.ID == to }) {
 		return to, nil
 	}
-	return "", fmt.Errorf("the bucket has no copy %s of %s. Only copies in the bucket download: see them with `%s backups %s`", to, database.Database, build.Name, app)
+	return "", fmt.Errorf("the bucket has no copy %s of %s. Only copies in the bucket download: see them with `%s backups --app %s --server %s`", to, database.Database, build.Name, app, server)
 }
 
 // downloadKey is your backup key: from file, or asked without showing

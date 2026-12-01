@@ -256,7 +256,6 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 		return err
 	}
 	rows := askServers(ctx, list)
-	rememberApps(rows)
 	if flags.json() {
 		return printJSON(stdout, overviewJSON(rows))
 	}
@@ -367,9 +366,8 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	if old != "" && old != line.name {
 		_ = forgetServer(old)
 	}
-	rememberApps([]serverRow{{server: line.name, status: status}})
 	if info.version == "" {
-		done(stdout, "%s runs %s now. Deploy an app from its folder: `%s deploy %s`", line.name, build.Name, build.Name, line.name)
+		done(stdout, "%s runs %s now. Deploy an app from its folder: `%s deploy --app <app> --server %s`", line.name, build.Name, build.Name, line.name)
 		return nil
 	}
 	done(stdout, "This is %s, with %s. `%s` shows it now", line.name, counted(len(status.Apps), "app"), build.Name)
@@ -410,7 +408,7 @@ func removeServerCommand(args []string, stdin io.Reader, stdout io.Writer) error
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, _, err := flags.serverArgs(stdin, 0)
+	server, _, err := flags.serverArgs(0)
 	if err != nil {
 		return err
 	}
@@ -421,15 +419,12 @@ func removeServerCommand(args []string, stdin io.Reader, stdout io.Writer) error
 	return nil
 }
 
-// forgetServer takes server out of the servers file and apps.json.
+// forgetServer takes server out of the servers file.
 func forgetServer(server string) error {
 	lines, err := readServers()
 	if err != nil {
 		return err
 	}
-	apps := loadApps()
-	updateApps(apps, server, nil)
-	_ = saveApps(apps)
 	return writeServers(slices.DeleteFunc(lines, func(line serverLine) bool { return line.name == server }))
 }
 
@@ -467,7 +462,6 @@ func overview(ctx context.Context, name string, args []string, stdout io.Writer)
 		return nil
 	}
 	rows := askServers(ctx, servers)
-	rememberApps(rows)
 	if flags.json() {
 		return printJSON(stdout, overviewJSON(rows))
 	}
@@ -484,10 +478,10 @@ func welcome(w io.Writer) {
 	steps := [][3]string{
 		{"1", build.Name + " servers add <user@host>", "any server you can ssh to. It gets " + build.Name + " and a name"},
 		{"2", "cd my-app", "the app's folder, a git repository"},
-		{"3", build.Name + " deploy <name>", "your app, live, with its backups"},
+		{"3", build.Name + " deploy --app my-app --server <name>", "your app, live, with its backups"},
 	}
 	for _, step := range steps {
-		fmt.Fprintln(w, "  "+style.Muted.Render(step[0])+"  "+command(w, step[1])+strings.Repeat(" ", max(30-len(step[1]), 1))+style.Muted.Render(step[2]))
+		fmt.Fprintln(w, "  "+style.Muted.Render(step[0])+"  "+command(w, step[1])+strings.Repeat(" ", max(42-len(step[1]), 1))+style.Muted.Render(step[2]))
 	}
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, style.Muted.Render("All commands: ")+command(w, build.Name+" help")+style.Muted.Render("   Docs: https://moin.run/docs"))
@@ -507,9 +501,9 @@ func printNeeds(stdout io.Writer, rows []serverRow) {
 		for _, app := range row.status.Apps {
 			switch {
 			case app.Stopped:
-				lines = append(lines, style.Muted.Render(app.Name+" is stopped. Start it with ")+command(stdout, build.Name+" start "+app.Name))
+				lines = append(lines, style.Muted.Render(app.Name+" is stopped. Start it with ")+command(stdout, build.Name+" start --app "+app.Name+" --server "+row.server))
 			case !app.Running:
-				lines = append(lines, needLine(stdout, app.Name+" crashed. Its logs say why.", build.Name+" logs "+app.Name))
+				lines = append(lines, needLine(stdout, app.Name+" crashed. Its logs say why.", build.Name+" logs --app "+app.Name+" --server "+row.server))
 			}
 		}
 		for _, need := range row.status.Needs {

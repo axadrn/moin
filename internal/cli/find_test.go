@@ -3,93 +3,115 @@ package cli
 import (
 	"errors"
 	"os"
-	"path/filepath"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/axadrn/moin/internal/daemon"
 )
 
-// TestAppArgs: the app comes first and may be left out in its folder.
-func TestAppArgs(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "shop")
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Chdir(dir)
-	for _, test := range []struct {
-		args   []string
-		others int
-		app    string
-		rest   []string
-	}{
-		{[]string{}, 0, "shop", []string{}},
-		{[]string{"blog"}, 0, "blog", []string{}},
-		{[]string{"shop.example.com"}, 1, "shop", []string{"shop.example.com"}},
-		{[]string{"blog", "blog.example.com"}, 1, "blog", []string{"blog.example.com"}},
-	} {
-		flags := newFlags("test", "test [app]").withServer()
-		if err := flags.parse(test.args); err != nil {
+// TestAppFlags: --app and --server name the app, before or after the
+// words.
+func TestAppFlags(t *testing.T) {
+	testLaptop(t)
+	for _, args := range [][]string{{"shop.example.com", "--app", "shop", "--server", "prod"}, {"--server", "prod", "--app", "shop", "shop.example.com"}} {
+		flags := newFlags("domains add", "domains add <domain>").withApp()
+		if err := flags.parse(args); err != nil {
 			t.Fatal(err)
 		}
-		app, rest, err := appArgs(flags, test.others)
-		if err != nil || app != test.app || !reflect.DeepEqual(rest, test.rest) {
-			t.Errorf("appArgs(%q, %d) = %q, %q, %v; want %q, %q", test.args, test.others, app, rest, err, test.app, test.rest)
+		app, rest, err := appFlags(t.Context(), flags, 1)
+		if err != nil || app != "shop" || !slices.Equal(rest, []string{"shop.example.com"}) {
+			t.Errorf("%q: %q, %q, %v", args, app, rest, err)
 		}
 	}
-	flags := newFlags("test", "test [app]")
-	_ = flags.parse([]string{"a", "b", "c"})
-	if _, _, err := appArgs(flags, 0); err == nil {
-		t.Error("three arguments for one app: want an error")
-	}
-	flags = newFlags("test", "test [app]")
-	_ = flags.parse([]string{"Not_An_App"})
-	if _, _, err := appArgs(flags, 0); err == nil {
+	flags := newFlags("logs", "logs").withApp()
+	_ = flags.parse([]string{"--app", "Not_An_App", "--server", "prod"})
+	if _, _, err := appFlags(t.Context(), flags, 0); err == nil {
 		t.Error("a bad app name: want an error")
 	}
 }
 
-// TestServerFlag: --server names the server, before or after
-// the app.
-func TestServerFlag(t *testing.T) {
-	testLaptop(t)
-	for _, args := range [][]string{{"shop", "--server", "prod"}, {"--server", "prod", "shop"}} {
-		flags := newFlags("logs", "logs [app]").withServer()
-		if err := flags.parse(args); err != nil {
-			t.Fatal(err)
+// The app as a word, as moin took it before, never acts: it stops with
+// the command to type now.
+func TestAppAsAWord(t *testing.T) {
+	runs := fakeSSH(t, `{"apps": [{"name": "shop"}]}`)
+	for args, want := range map[string]string{
+		"logs shop":                         "moin logs takes no word. The app is --app shop. Type: `moin logs --app shop --server <server>`",
+		"logs shop --server prod --tail 5":  "moin logs takes no word. The app is --app shop. Type: `moin logs --app shop --server prod --tail 5`",
+		"domains add shop shop.example.com": "moin domains add takes the app as --app shop, not as a word. Type: `moin domains add shop.example.com --app shop --server <server>`",
+		"apps rm shop --yes":                "moin apps rm takes no word. The app is --app shop. Type: `moin apps rm --app shop --server <server> --yes`",
+		"deploys shop v12":                  "moin deploys takes the app as --app shop, not as a word. Type: `moin deploys v12 --app shop --server <server>`",
+		"exec shop -- ls -la":               "moin exec takes no word. The app is --app shop. Type: `moin exec --app shop --server <server> -- ls -la`",
+		"update shop":                       "A catalog app is --app shop. Type: `moin update --app shop --server <server>`",
+		"deploy prod":                       "moin deploy takes no word. The server is --server prod. Type: `moin deploy --app <app> --server prod`",
+	} {
+		err := run(t.Context(), strings.Fields(args), strings.NewReader(""), new(strings.Builder))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("moin %s: %v\nwant %q", args, err, want)
 		}
-		if *flags.serverFlag != "prod" || flags.Arg(0) != "shop" {
-			t.Errorf("%q: server %q, app %q", args, *flags.serverFlag, flags.Arg(0))
-		}
+	}
+	err := run(t.Context(), []string{"sql", "shop", "select 1", "--server", "prod"}, strings.NewReader(""), new(strings.Builder))
+	if err == nil || !strings.Contains(err.Error(), "Type: `moin sql 'select 1' --app shop --server prod`") {
+		t.Errorf("moin sql shop 'select 1': %v", err)
+	}
+	if ran := readFile(t, runs); ran != "" {
+		t.Errorf("an old form acted: ssh ran %q", ran)
 	}
 }
 
-// TestRememberApps keeps what each server that answered runs, and what is
-// known of a server that did not answer.
-func TestRememberApps(t *testing.T) {
-	testLaptop(t)
-	rememberApp("prod", "shop")
-	rememberApp("prod", "blog")
-	rememberApp("staging", "shop")
-	rememberApp("prod", "shop")
-	if err := saveServer(serverLine{"staging", "staging", ""}); err != nil {
+// A missing --app or --server stops with the command to type, filled in
+// with what was given, and what to pick from. moin never picks, not even
+// your only server.
+func TestMissingAppOrServer(t *testing.T) {
+	fakeSSH(t, `{"apps": [{"name": "shop"}, {"name": "blog"}]}`)
+	for args, want := range map[string]string{
+		"logs":                       "moin logs needs --app and --server. Type: `moin logs --app <app> --server <server>`. Your apps: shop on prod, blog on prod, shop on my-server",
+		"logs --server prod":         "which app? Type: `moin logs --app <app> --server prod`. Apps on prod: shop, blog",
+		"logs --app shop":            "which server? Type: `moin logs --app shop --server <server>`. shop runs on prod, my-server, web-1",
+		"logs --app wiki":            "which server? Type: `moin logs --app wiki --server <server>`. Yours: prod, my-server, web-1",
+		"env set API_KEY --app shop": "which server? Type: `moin env set API_KEY --app shop --server <server>`",
+	} {
+		err := run(t.Context(), strings.Fields(args), strings.NewReader(""), new(strings.Builder))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("moin %s: %v\nwant %q", args, err, want)
+		}
+	}
+	// A server that does not answer is no server without apps.
+	failingSSH(t, 255)
+	err := run(t.Context(), []string{"logs", "--server", "prod"}, strings.NewReader(""), new(strings.Builder))
+	if err == nil || !strings.HasSuffix(err.Error(), "Type: `moin logs --app <app> --server prod`. prod did not answer") {
+		t.Errorf("a silent server: %v", err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	err = run(t.Context(), []string{"logs", "--app", "shop"}, strings.NewReader(""), new(strings.Builder))
+	if err == nil || !strings.Contains(err.Error(), "no server yet. Add one: `moin servers add <user@host>`") {
+		t.Errorf("no server: %v", err)
+	}
+}
+
+// The command to type reads back in a shell as it was meant.
+func TestLine(t *testing.T) {
+	flags := newFlags("sql", "sql").withApp()
+	flags.Bool("write", false, "")
+	flags.String("db", "", "")
+	if err := flags.Parse([]string{"--write", "--db", "my db", "select 'a'"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := knownServers("shop"); !reflect.DeepEqual(got, []string{"prod", "staging"}) {
-		t.Fatalf("shop runs on %q", got)
+	want := `moin sql 'select '\''a'\''' --app shop --server <server> --db 'my db' --write`
+	if got := flags.line("shop", "<server>", flags.Args()); got != want {
+		t.Errorf("line = %s", got)
 	}
-	rememberApps([]serverRow{
-		{server: "prod", status: daemon.Status{Apps: []daemon.AppStatus{{Name: "blog"}, {Name: "wiki"}}}},
-		{server: "staging", err: errNoApp},
-	})
-	apps := loadApps()
-	if !reflect.DeepEqual(apps["shop"], []string{"staging"}) {
-		t.Errorf("shop runs on %q, want only staging: prod no longer runs it, staging did not answer", apps["shop"])
+}
+
+// TestOnAppNotThere: a server that does not run the app says which does.
+func TestOnAppNotThere(t *testing.T) {
+	fakeSSH(t, `{"apps": [{"name": "shop"}]}`)
+	flags := newFlags("logs", "logs").withApp()
+	if err := flags.parse([]string{"--app", "shop", "--server", "web-1"}); err != nil {
+		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(apps["wiki"], []string{"prod"}) || !reflect.DeepEqual(apps["blog"], []string{"prod"}) {
-		t.Errorf("apps = %v", apps)
+	runs := 0
+	err := onApp(t.Context(), flags, "shop", func(string) error { runs++; return errNoApp })
+	if runs != 1 || err == nil || !strings.Contains(err.Error(), "web-1 does not run shop. shop runs on prod, my-server, web-1. Type: `moin logs --app shop --server prod`") {
+		t.Errorf("ran %d times, err %v", runs, err)
 	}
 }
 
@@ -140,20 +162,20 @@ func TestOnlyKnownServers(t *testing.T) {
 	if err := saveServer(serverLine{"web-1", "root@my-server", ""}); err != nil {
 		t.Fatal(err)
 	}
-	flags := newFlags("logs", "logs [app]").withServer()
-	if err := flags.parse([]string{"shop", "--server", "web-1"}); err != nil || flags.serverNamed() != "web-1" {
+	flags := newFlags("logs", "logs").withApp()
+	if err := flags.parse([]string{"--app", "shop", "--server", "web-1"}); err != nil || flags.serverNamed() != "web-1" {
 		t.Errorf("--server web-1: %q, %v", flags.serverNamed(), err)
 	}
 	want := "no server my-server on this laptop. Yours: web-1. Add it: `moin servers add <user@host>`"
-	flags = newFlags("logs", "logs [app]").withServer()
-	if err := flags.parse([]string{"shop", "--server", "my-server"}); err == nil || err.Error() != want {
+	flags = newFlags("logs", "logs").withApp()
+	if err := flags.parse([]string{"--app", "shop", "--server", "my-server"}); err == nil || err.Error() != want {
 		t.Errorf("--server my-server: %v", err)
 	}
 	flags = newFlags("secure", "secure <server>")
 	if err := flags.parse([]string{"my-server"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := flags.serverArgs(strings.NewReader(""), 0); err == nil || err.Error() != want {
+	if _, _, err := flags.serverArgs(0); err == nil || err.Error() != want {
 		t.Errorf("secure my-server: %v", err)
 	}
 }
@@ -174,8 +196,8 @@ func TestOldWordForAServer(t *testing.T) {
 		}
 	}
 	var stderr strings.Builder
-	Run([]string{"logs", "shop", "--server", "root@203.0.113.7"}, strings.NewReader(""), new(strings.Builder), &stderr)
-	if !strings.Contains(stderr.String(), "root@203.0.113.7 is 203.0.113.7 on this laptop. Type: `moin logs shop --server 203.0.113.7`") {
+	Run([]string{"logs", "--app", "shop", "--server", "root@203.0.113.7"}, strings.NewReader(""), new(strings.Builder), &stderr)
+	if !strings.Contains(stderr.String(), "root@203.0.113.7 is 203.0.113.7 on this laptop. Type: `moin logs --app shop --server 203.0.113.7`") {
 		t.Errorf("said %q", stderr.String())
 	}
 	// Only the server is changed, never an app of the same word.
@@ -189,37 +211,5 @@ func TestOldWordForAServer(t *testing.T) {
 	Run([]string{"update", "root@203.0.113.7"}, strings.NewReader(""), new(strings.Builder), &stderr)
 	if !strings.Contains(stderr.String(), "Type: `moin update 203.0.113.7`") {
 		t.Errorf("update said %q", stderr.String())
-	}
-}
-
-// TestTwoServersNeedsS: moin never guesses between two servers.
-func TestTwoServersNeedsS(t *testing.T) {
-	fakeSSH(t, `{"apps": [{"name": "shop"}]}`)
-	if err := saveServer(serverLine{"staging", "staging", ""}); err != nil {
-		t.Fatal(err)
-	}
-	rememberApp("prod", "shop")
-	rememberApp("staging", "shop")
-	flags := newFlags("logs", "logs [app]").withServer()
-	ran := ""
-	err := onApp(t.Context(), flags, "shop", func(server string) error { ran = server; return nil })
-	if err == nil || ran != "" {
-		t.Fatalf("ran on %q, err %v: want an error that asks for --server", ran, err)
-	}
-	*flags.serverFlag = "staging"
-	if err := onApp(t.Context(), flags, "shop", func(server string) error { ran = server; return nil }); err != nil || ran != "staging" {
-		t.Errorf("with --server staging ran on %q, %v", ran, err)
-	}
-}
-
-// TestOnAppRunsOnce: after the known server says no, moin asks the others
-// and does not run the command there again.
-func TestOnAppRunsOnce(t *testing.T) {
-	failingSSH(t, 255)
-	rememberApp("prod", "shop")
-	runs := 0
-	err := onApp(t.Context(), newFlags("logs", "logs [app]").withServer(), "shop", func(string) error { runs++; return errNoApp })
-	if runs != 1 || err == nil || !strings.Contains(err.Error(), "none of your servers runs shop") {
-		t.Errorf("ran %d times, err %v", runs, err)
 	}
 }

@@ -15,7 +15,6 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/style"
-	"github.com/axadrn/moin/protocol"
 )
 
 // moin never updates itself or a server on its own. Once a day it asks
@@ -145,20 +144,24 @@ func askGitHub(ctx context.Context) (string, error) {
 }
 
 // update is `moin update`, this CLI to the newest release, `moin update
-// <server>`, the server to this CLI's version, and `moin update <app>`, a
-// catalog app to the newest images of its version. A name of your servers
-// is the server.
+// <server>`, the server to this CLI's version, and `moin update --app
+// <app> --server <server>`, a catalog app to the newest images of its
+// version.
 func update(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("update", "update, update <server>, or update <app> [--version <version>] [--server <server>]").withServer()
+	flags := newFlags("update", "update, update <server>, or update --app <app> --server <server> [--version <version>]").withApp()
 	version := flags.String("version", "", flags.does("version"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
+	if flags.appNamed() != "" || flags.serverNamed() != "" || *version != "" {
+		app, _, err := appFlags(ctx, flags, 0)
+		if err != nil {
+			return err
+		}
+		return updateApp(ctx, flags, app, *version, stdout)
+	}
 	switch flags.NArg() {
 	case 0:
-		if *version != "" {
-			return flags.wrong()
-		}
 		path, err := os.Executable()
 		if err == nil {
 			path, err = filepath.EvalSymlinks(path)
@@ -168,28 +171,15 @@ func update(ctx context.Context, args []string, stdout io.Writer) error {
 		}
 		return updateSelf(ctx, path, stdout)
 	case 1:
-		name := flags.Arg(0)
-		maybeServer := *version == "" && flags.serverNamed() == ""
-		var notServer error
-		if maybeServer {
-			server, err := knownServer(name)
-			if err == nil {
-				return updateServer(ctx, server, stdout)
-			}
-			// root@203.0.113.7 is no app: no need to ask the servers.
-			if errors.As(err, new(calledOther)) && !protocol.ValidAppName(name) {
-				return err
-			}
-			notServer = err
+		server, err := knownServer(flags.Arg(0))
+		if err != nil && !errors.As(err, new(calledOther)) && checkApp(flags.Arg(0)) == nil {
+			// An app as a word, as update took it before.
+			return fmt.Errorf("%w. A catalog app is --app %s. Type: `%s`", err, flags.Arg(0), flags.line(flags.Arg(0), "<server>", nil))
 		}
-		err := updateApp(ctx, flags, name, *version, stdout)
-		if maybeServer && errors.As(err, new(noServer)) {
-			if errors.As(notServer, new(calledOther)) {
-				return notServer
-			}
-			return fmt.Errorf("%s is no app on your servers, and %w", name, notServer)
+		if err != nil {
+			return err
 		}
-		return err
+		return updateServer(ctx, server, stdout)
 	}
 	return flags.wrong()
 }

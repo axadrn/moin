@@ -167,8 +167,8 @@ func TestPrintNeedsStoppedCrashedWatcher(t *testing.T) {
 	var out strings.Builder
 	printNeeds(terminal(&out), rows)
 	for _, want := range []string{
-		"blog is stopped. Start it with `moin start blog`",
-		"! shop crashed. Its logs say why.\n  `moin logs shop`",
+		"blog is stopped. Start it with `moin start --app blog --server prod`",
+		"! shop crashed. Its logs say why.\n  `moin logs --app shop --server prod`",
 		"! prod reports to no watcher. Nobody notices when it is gone.\n  `moin watcher connect prod`\n  Or run your own: https://moin.run/docs/watcher",
 	} {
 		if !strings.Contains(out.String(), want) {

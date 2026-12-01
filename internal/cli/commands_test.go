@@ -40,7 +40,7 @@ func TestHelpJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout.String()), &groups); err != nil {
 		t.Fatal(err)
 	}
-	if len(groups) != len(commandTable) || groups[1].Commands[0].Words != "deploy" {
+	if len(groups) != len(commandTable) || groups[1].Commands[0].Words != "apps" {
 		t.Errorf("not the table of commands:\n%s", stdout.String())
 	}
 }
@@ -89,9 +89,9 @@ func TestCommandTableHasTheFlagsOfTheCode(t *testing.T) {
 // command from the table. Short flags are gone, but -h is --help.
 func TestUnknownFlag(t *testing.T) {
 	for args, want := range map[string]string{
-		"logs shop -f":          "-f does not exist for " + build.Name + " logs. Its flags:\n--follow --tail --server --json --help",
-		"restore shop --nope=1": "--nope does not exist for " + build.Name + " restore. Its flags:\n--to --db --from --key --server --yes --json --help",
-		"servers rm prod -y":    "-y does not exist for " + build.Name + " servers rm. Its flags:\n--help",
+		"logs --app shop -f":          "-f does not exist for " + build.Name + " logs. Its flags:\n--follow --tail --app --server --json --help",
+		"restore --app shop --nope=1": "--nope does not exist for " + build.Name + " restore. Its flags:\n--to --db --from --key --app --server --yes --json --help",
+		"servers rm prod -y":          "-y does not exist for " + build.Name + " servers rm. Its flags:\n--help",
 	} {
 		err := run(t.Context(), strings.Fields(args), strings.NewReader(""), new(strings.Builder))
 		if err == nil || err.Error() != want {

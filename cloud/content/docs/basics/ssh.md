@@ -81,7 +81,7 @@ Typing the IP each time is tiring. moin gives the server a short name of its own
 moin servers add root@203.0.113.7
 ```
 
-moin asks for the name, like `my-server`, and keeps it on the server. From then on every moin command takes the name: `moin deploy my-server`. A teammate who adds the same server gets the same name, without typing it.
+moin asks for the name, like `my-server`, and keeps it on the server. From then on every moin command takes the name: `moin deploy --app my-app --server my-server`. A teammate who adds the same server gets the same name, without typing it.
 
 moin reaches the server the way `ssh root@203.0.113.7` does, with the same keys and the same `~/.ssh/known_hosts`.
 

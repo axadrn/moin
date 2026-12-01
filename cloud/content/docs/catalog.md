@@ -18,7 +18,7 @@ Or browse it on the site: [/catalog](/catalog), one page per app.
 ## Deploy one
 
 ```bash
-moin deploy my-server --catalog umami
+moin deploy --app umami --server my-server --catalog umami
 ```
 
 You need no folder and no code. The app is called `umami`. For a second one, or another name, add `--app stats`.
@@ -26,7 +26,7 @@ You need no folder and no code. The app is called `umami`. For a second one, or 
 Give it its domain right away:
 
 ```bash
-moin deploy my-server --catalog umami --domain stats.example.com
+moin deploy --app umami --server my-server --catalog umami --domain stats.example.com
 ```
 
 The app knows its own address from the first start: in `APP_URL` and `APP_DOMAIN`. Without a domain that is its instant address. Add one later with `moin domains add`, and the address follows it, unless you set it yourself.
@@ -40,8 +40,8 @@ The app knows its own address from the first start: in `APP_URL` and `APP_DOMAIN
 A catalog app is an ordinary app. Logs, env vars, domains, rollback, backups and the daily restore check all work the same.
 
 ```bash
-moin domains add umami stats.example.com
-moin logs umami
+moin domains add stats.example.com --app umami --server my-server
+moin logs --app umami --server my-server
 ```
 
 ## Update one
@@ -49,11 +49,11 @@ moin logs umami
 A catalog app runs the version in its env var `VERSION`, `latest` at first. `moin apps` shows it.
 
 ```bash
-moin update umami
-moin update umami --version 2.15.1
+moin update --app umami --server my-server
+moin update --app umami --server my-server --version 2.15.1
 ```
 
-`moin update umami` fetches the newest images of that version and starts them, after a copy of the databases. `--version` sets a new one first. If the update fails, the version stays as it was and the old release runs again. Only you update it: moin never does it by itself.
+`moin update --app umami --server my-server` fetches the newest images of that version and starts them, after a copy of the databases. `--version` sets a new one first. If the update fails, the version stays as it was and the old release runs again. Only you update it: moin never does it by itself.
 
 ## Add an app
 

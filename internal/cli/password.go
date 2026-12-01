@@ -13,8 +13,8 @@ import (
 	"github.com/axadrn/moin/internal/style"
 )
 
-// password is `moin password [app]`: the app asks every visitor for a
-// user and a password, on every address. `moin password off [app]` lets
+// password is `moin password`: the app asks every visitor for a
+// user and a password, on every address. `moin password off` lets
 // everyone in again. Both start the app again, without a build. The
 // password is typed at a hidden prompt or comes on stdin, never on the
 // command line.
@@ -23,12 +23,16 @@ func password(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	if off {
 		args = args[1:]
 	}
-	flags := newFlags("password", "password [app] [--user name] [--server <server>], or password off [app]").withServer()
+	name := "password"
+	if off {
+		name = "password off"
+	}
+	flags := newFlags(name, "password --app <app> --server <server> [--user name], or password off --app <app> --server <server>").withApp()
 	user := flags.String("user", daemon.PasswordUser, flags.does("user"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	app, _, err := appArgs(flags, 0)
+	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}
@@ -41,7 +45,7 @@ func password(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 			return nil
 		})
 	}
-	secret, err := readPassword(stdin, stdout, app)
+	secret, err := readPassword(stdin, stdout, app, flags.serverNamed())
 	if err != nil {
 		return err
 	}
@@ -51,19 +55,19 @@ func password(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 		}
 		done(stdout, "%s asks every visitor for a password now. The user is %s", app, *user)
 		fmt.Fprintln(stdout, "  "+style.Muted.Render("Webhooks and API clients of "+app+" need it too, like https://"+*user+":<password>@"+app+".example.com."))
-		hint(stdout, "Let everyone in again with", build.Name+" password off "+app)
+		hint(stdout, "Let everyone in again with", build.Name+" password off --app "+app+" --server "+server)
 		return nil
 	})
 }
 
 // readPassword asks for the app's new password twice without showing it,
 // or reads all of stdin, without the line break at its end.
-func readPassword(stdin io.Reader, stdout io.Writer, app string) (string, error) {
+func readPassword(stdin io.Reader, stdout io.Writer, app, server string) (string, error) {
 	if !isTerminal(stdin) {
 		body, err := io.ReadAll(io.LimitReader(stdin, 4<<10))
 		secret := strings.TrimRight(string(body), "\r\n")
 		if err == nil && secret == "" {
-			err = fmt.Errorf("no password. Type it when %s asks, or pipe it in: `echo \"$PASSWORD\" | %s password %s`", build.Name, build.Name, app)
+			err = fmt.Errorf("no password. Type it when %s asks, or pipe it in: `echo \"$PASSWORD\" | %s password --app %s --server %s`", build.Name, build.Name, app, server)
 		}
 		return secret, err
 	}

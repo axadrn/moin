@@ -48,7 +48,7 @@ moin servers add root@203.0.113.7
 ✓ installing Docker  41s
 ✓ installing moin v1.2.3  1s
 ✓ starting the daemon: backups, checks, reports  1s
-✓ my-server runs moin now. Deploy an app from its folder: moin deploy my-server
+✓ my-server runs moin now. Deploy an app from its folder: moin deploy --app <app> --server my-server
 ```
 
 It installs Docker and moin on the server. That takes about two minutes. From now on the server is `my-server`, in every command.
@@ -59,7 +59,7 @@ Your app must be in git, with a commit. moin sends what is committed.
 
 ```bash
 cd my-app
-moin deploy my-server
+moin deploy --app my-app --server my-server
 ```
 
 ```text
@@ -76,7 +76,7 @@ my-app · 3f2a9c1 → my-server
   moin watcher connect my-server   30 days free. No card.
 ```
 
-The app is named after the folder.
+`--app` names the app, never the folder.
 
 moin looks at your folder, and builds it like this:
 
@@ -92,7 +92,7 @@ moin looks at your folder, and builds it like this:
 
 Railpack says what it found, like `→ Railpack: Node 24.11.1, start: npm run start`, dimmed under the step.
 
-Without a compose file, your app listens on `PORT`, which is `8080`, on every address, not only `localhost`. A SQLite file goes in `DATA_DIR`, which is `/data`, so it is kept and backed up. Settings and secrets go in its env: `moin env edit my-app`. [Docker and compose](/docs/basics/docker)
+Without a compose file, your app listens on `PORT`, which is `8080`, on every address, not only `localhost`. A SQLite file goes in `DATA_DIR`, which is `/data`, so it is kept and backed up. Settings and secrets go in its env: `moin env edit --app my-app --server my-server`. [Docker and compose](/docs/basics/docker)
 
 ## 6. Close public SSH
 
@@ -107,7 +107,7 @@ Install Tailscale on your laptop first, and log in. Then press Enter. moin puts 
 ## 7. A domain
 
 ```bash
-moin domains add my-app my-app.example.com
+moin domains add my-app.example.com --app my-app --server my-server
 ```
 
 Where your domain lives, add an A record: `my-app` → `203.0.113.7`. HTTPS follows by itself. [Domains and DNS](/docs/basics/dns)
@@ -132,7 +132,7 @@ It asks for the endpoint, the bucket name, the access key and the secret key. Th
 
 ```text
 ✓ my-server backs up to backups. The first copies come within a minute
-  See them with moin backups <app>
+  See them with moin backups --server my-server
 ✓ Locked: a hacked server can't delete your copies.
 
 Your backup key for my-server. It is shown once.
@@ -150,8 +150,8 @@ Save it in your password manager first. Then paste it back. [What a backup is](/
 ## 10. See a backup and restore it
 
 ```bash
-moin backups my-app
-moin restore my-app
+moin backups --app my-app --server my-server
+moin restore --app my-app --server my-server
 ```
 
 `moin backups` lists the copies, and the last daily restore check. The copy that check proved says `✓ checked`. `moin restore` lets you pick a copy, and keeps the data from before as an undo. Try it once now, on a quiet day. [Backups](/docs/backups#restore)
@@ -182,5 +182,5 @@ Your app is live on your domain. No port is open to the internet. Every hour a c
 From now on, a new release is one line, in the app's folder:
 
 ```bash
-moin deploy
+moin deploy --app my-app --server my-server
 ```
