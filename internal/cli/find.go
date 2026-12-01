@@ -12,7 +12,6 @@ import (
 	"sync"
 
 	"github.com/axadrn/moin/internal/build"
-	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -88,15 +87,14 @@ func checkApp(name string) error {
 // extraWord is a word too many, like the app of `moin logs shop`, as
 // moin took it before. It never acts: it says the command to type now.
 func (f *flagSet) extraWord(words int) error {
-	app := f.Arg(0)
-	if f.NArg() > words+1 || f.appNamed() != "" || checkApp(app) != nil {
+	if f.NArg() > words+1 || f.appNamed() != "" || checkApp(f.Arg(0)) != nil {
 		return f.wrong()
 	}
-	line := f.line(app, cmp.Or(f.serverNamed(), "<server>"), f.Args()[1:])
+	line := f.line("<app>", cmp.Or(f.serverNamed(), "<server>"), f.NArg()-1)
 	if words == 0 {
-		return fmt.Errorf("%s %s takes no word. The app is --app %s. Type: `%s`", build.Name, f.Name(), app, line)
+		return fmt.Errorf("%s %s takes no word. The app is a flag. Type: `%s`", build.Name, f.Name(), line)
 	}
-	return fmt.Errorf("%s %s takes the app as --app %s, not as a word. Type: `%s`", build.Name, f.Name(), app, line)
+	return fmt.Errorf("%s %s takes the app as a flag, not as a word. Type: `%s`", build.Name, f.Name(), line)
 }
 
 // missing stops a command for one app without --app or --server. It
@@ -104,7 +102,7 @@ func (f *flagSet) extraWord(words int) error {
 // the apps on your servers, or the servers.
 func missing(ctx context.Context, flags *flagSet) error {
 	app, server := flags.appNamed(), flags.serverNamed()
-	line := flags.line(cmp.Or(app, "<app>"), cmp.Or(server, "<server>"), flags.Args())
+	line := flags.line(cmp.Or(app, "<app>"), cmp.Or(server, "<server>"), flags.NArg())
 	servers, err := loadServers()
 	if err != nil {
 		return err
@@ -155,50 +153,63 @@ func missing(ctx context.Context, flags *flagSet) error {
 	return errors.New(why)
 }
 
-// line is the command to type: its words, the words after it, --app
-// unless app is "", --server, the other flags given, and what comes
-// after --.
-func (f *flagSet) line(app, server string, words []string) string {
-	parts := []string{build.Name, f.Name()}
-	for _, word := range words {
-		parts = append(parts, shellWord(word))
-	}
+// line is the command to type. It is built from the command's own
+// words, --app unless app is "", --server, and placeholders for
+// everything else, like <domain> or --db <name>: it never replays what
+// you typed, which may hold a secret. words is how many words came after
+// the command.
+func (f *flagSet) line(app, server string, words int) string {
+	parts := append([]string{build.Name, f.Name()}, f.placeholders(words)...)
 	if app != "" {
+		if checkApp(app) != nil {
+			app = "<app>"
+		}
 		parts = append(parts, "--app", app)
 	}
 	parts = append(parts, "--server", server)
 	f.Visit(func(each *flag.Flag) {
-		value := each.Value.String()
 		onOff, isOnOff := each.Value.(interface{ IsBoolFlag() bool })
 		switch {
 		case each.Name == "app" || each.Name == "server":
-		case each.Name == "token":
-			// A secret is never printed back.
-			parts = append(parts, "--token", "<token>")
 		case isOnOff && onOff.IsBoolFlag():
-			if value == "true" {
+			if each.Value.String() == "true" {
 				parts = append(parts, "--"+each.Name)
 			}
 		default:
-			parts = append(parts, "--"+each.Name, shellWord(value))
+			parts = append(parts, "--"+each.Name, f.valueOf(each.Name))
 		}
 	})
 	if len(f.command) > 0 {
-		parts = append(parts, "--")
-		for _, word := range f.command {
-			parts = append(parts, shellWord(word))
-		}
+		parts = append(parts, "--", "<command>")
 	}
 	return strings.Join(parts, " ")
 }
 
-// shellWord is word as a shell reads it back: in single quotes when it
-// has a space or a sign the shell would read.
-func shellWord(word string) string {
-	if word != "" && !strings.ContainsAny(word, " \t\n\"'`$\\*?;&|<>()[]{}~#!") {
-		return word
+// placeholders stand for the words after the command, from the table of
+// commands, like <domain> or "<query>"; <…> where it has none.
+func (f *flagSet) placeholders(words int) []string {
+	for _, group := range commandTable {
+		for _, row := range group.Commands {
+			fields := strings.Fields(row.Args)
+			if row.Words == f.Name() && len(fields) == words && !strings.HasPrefix(row.Args, "-") {
+				return fields
+			}
+		}
 	}
-	return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
+	return slices.Repeat([]string{"<…>"}, words)
+}
+
+// valueOf stands for the value of a flag, from the table of commands,
+// like <name>; <…> where it has none.
+func (f *flagSet) valueOf(name string) string {
+	if row := f.row(); row != nil {
+		for _, each := range row.Flags {
+			if each.Name == name && each.Value != "" {
+				return each.Value
+			}
+		}
+	}
+	return "<…>"
 }
 
 // onApp runs do on the server --server names. A server that does not run
@@ -222,7 +233,7 @@ func onApp(ctx context.Context, flags *flagSet, app string, do func(server strin
 	if len(runs) == 0 {
 		return fmt.Errorf("%s does not run %s, and no other server of yours does. See every app with `%s apps`", server, app, build.Name)
 	}
-	return fmt.Errorf("%s does not run %s. %s runs on %s. Type: `%s`", server, app, app, strings.Join(runs, ", "), flags.line(app, runs[0], flags.Args()))
+	return fmt.Errorf("%s does not run %s. %s runs on %s. Type: `%s`", server, app, app, strings.Join(runs, ", "), flags.line(app, runs[0], flags.NArg()))
 }
 
 // eachApp runs do for each app of a list: the one --app and --server
@@ -316,7 +327,7 @@ func serverFlags(flags *flagSet, words int) (server string, rest []string, err e
 		if len(servers) == 0 {
 			return "", nil, fmt.Errorf("no server yet. Add one: `%s servers add <user@host>`", build.Name)
 		}
-		return "", nil, fmt.Errorf("%s %s needs --server. Type: `%s`. Yours: %s", build.Name, flags.Name(), flags.line("", "<server>", flags.Args()), strings.Join(servers, ", "))
+		return "", nil, fmt.Errorf("%s %s needs --server. Type: `%s`. Yours: %s", build.Name, flags.Name(), flags.line("", "<server>", flags.NArg()), strings.Join(servers, ", "))
 	}
 	return server, flags.Args(), nil
 }
@@ -334,19 +345,22 @@ func serverOf(word string) (string, bool) {
 
 // serverWord is the server as a word, like `moin secure web-1`, as moin
 // took it before. It never acts: it says the command to type now.
+// The word is named only when it is a server of this laptop, by its
+// name: anything else typed may hold a secret.
 func (f *flagSet) serverWord(words int) error {
-	server, known := serverOf(f.Arg(0))
-	if !known {
-		server = f.Arg(0)
-	}
-	if f.NArg() > words+1 || f.serverNamed() != "" || !daemon.ValidServerName(server) {
+	if f.NArg() > words+1 || f.serverNamed() != "" {
 		return f.wrong()
 	}
-	line := f.line("", server, f.Args()[1:])
-	if words == 0 {
-		return fmt.Errorf("%s %s takes no word. The server is --server %s. Type: `%s`", build.Name, f.Name(), server, line)
+	server, known := serverOf(f.Arg(0))
+	what := "--server " + server
+	if !known {
+		server, what = "<server>", "a flag"
 	}
-	return fmt.Errorf("%s %s takes the server as --server %s, not as a word. Type: `%s`", build.Name, f.Name(), server, line)
+	line := f.line("", server, f.NArg()-1)
+	if words == 0 {
+		return fmt.Errorf("%s %s takes no word. The server is %s. Type: `%s`", build.Name, f.Name(), what, line)
+	}
+	return fmt.Errorf("%s %s takes the server as %s, not as a word. Type: `%s`", build.Name, f.Name(), what, line)
 }
 
 // listedServer is the server a list of servers hints at: the one it
@@ -401,7 +415,7 @@ func eachServer[T any](ctx context.Context, flags *flagSet, args []string, do fu
 	for i, server := range servers {
 		if errors.As(errs[i], new(exitCode)) {
 			// moin on the server said why, but quietly: one server shows it.
-			errs[i] = fmt.Errorf("%s did not answer. See why: `%s`", server, flags.line("", server, nil))
+			errs[i] = fmt.Errorf("%s did not answer. See why: `%s`", server, flags.line("", server, 0))
 		}
 		if errs[i] != nil {
 			printError(os.Stderr, errs[i])

@@ -86,11 +86,6 @@ func (f *flagSet) parse(args []string) error {
 	}
 	if f.serverFlag != nil && *f.serverFlag != "" {
 		_, err := knownServer(*f.serverFlag)
-		var other calledOther
-		if errors.As(err, &other) {
-			// The command as typed, with the server's name.
-			return fmt.Errorf("%w. Type: `%s`", other, f.line(f.appNamed(), other.name, f.Args()))
-		}
 		return err
 	}
 	return nil

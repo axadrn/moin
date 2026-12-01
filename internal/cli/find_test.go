@@ -34,13 +34,13 @@ func TestAppFlags(t *testing.T) {
 func TestAppAsAWord(t *testing.T) {
 	runs := fakeSSH(t, `{"apps": [{"name": "shop"}]}`)
 	for args, want := range map[string]string{
-		"logs shop":                         "moin logs takes no word. The app is --app shop. Type: `moin logs --app shop --server <server>`",
-		"logs shop --server prod --tail 5":  "moin logs takes no word. The app is --app shop. Type: `moin logs --app shop --server prod --tail 5`",
-		"domains add shop shop.example.com": "moin domains add takes the app as --app shop, not as a word. Type: `moin domains add shop.example.com --app shop --server <server>`",
-		"apps rm shop --yes":                "moin apps rm takes no word. The app is --app shop. Type: `moin apps rm --app shop --server <server> --yes`",
-		"deploys shop v12":                  "moin deploys takes the app as --app shop, not as a word. Type: `moin deploys v12 --app shop --server <server>`",
-		"exec shop -- ls -la":               "moin exec takes no word. The app is --app shop. Type: `moin exec --app shop --server <server> -- ls -la`",
-		"update shop":                       "a catalog app is --app. Type: `moin update --server <server>` or `moin update --app shop --server <server>`",
+		"logs shop":                         "moin logs takes no word. The app is a flag. Type: `moin logs --app <app> --server <server>`",
+		"logs shop --server prod --tail 5":  "moin logs takes no word. The app is a flag. Type: `moin logs --app <app> --server prod --tail <n>`",
+		"domains add shop shop.example.com": "moin domains add takes the app as a flag, not as a word. Type: `moin domains add <domain> --app <app> --server <server>`",
+		"apps rm shop --yes":                "moin apps rm takes no word. The app is a flag. Type: `moin apps rm --app <app> --server <server> --yes`",
+		"deploys shop v12":                  "moin deploys takes the app as a flag, not as a word. Type: `moin deploys v12 --app <app> --server <server>`",
+		"exec shop -- ls -la":               "moin exec takes no word. The app is a flag. Type: `moin exec --app <app> --server <server> -- <command>`",
+		"update shop":                       "a catalog app is --app. Type: `moin update --server <server>` or `moin update --app <app> --server <server>`",
 		"deploy prod":                       "moin deploy takes no word. The server is --server prod. Type: `moin deploy --app <app> --server prod`",
 	} {
 		err := run(t.Context(), strings.Fields(args), strings.NewReader(""), new(strings.Builder))
@@ -49,7 +49,7 @@ func TestAppAsAWord(t *testing.T) {
 		}
 	}
 	err := run(t.Context(), []string{"sql", "shop", "select 1", "--server", "prod"}, strings.NewReader(""), new(strings.Builder))
-	if err == nil || !strings.Contains(err.Error(), "Type: `moin sql 'select 1' --app shop --server prod`") {
+	if err == nil || !strings.Contains(err.Error(), "Type: `moin sql \"<query>\" --app <app> --server prod`") {
 		t.Errorf("moin sql shop 'select 1': %v", err)
 	}
 	if ran := readFile(t, runs); ran != "" {
@@ -67,7 +67,7 @@ func TestMissingAppOrServer(t *testing.T) {
 		"logs --server prod":         "which app? Type: `moin logs --app <app> --server prod`. Apps on prod: shop, blog",
 		"logs --app shop":            "which server? Type: `moin logs --app shop --server <server>`. shop runs on prod, my-server, web-1",
 		"logs --app wiki":            "which server? Type: `moin logs --app wiki --server <server>`. Yours: prod, my-server, web-1",
-		"env set API_KEY --app shop": "which server? Type: `moin env set API_KEY --app shop --server <server>`",
+		"env set API_KEY --app shop": "which server? Type: `moin env set <NAME> --app shop --server <server>`",
 	} {
 		err := run(t.Context(), strings.Fields(args), strings.NewReader(""), new(strings.Builder))
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -87,18 +87,19 @@ func TestMissingAppOrServer(t *testing.T) {
 	}
 }
 
-// The command to type reads back in a shell as it was meant.
+// The command to type is built from the command's own words and
+// placeholders: an on flag stays, a value never does.
 func TestLine(t *testing.T) {
 	flags := newFlags("sql", "sql").withApp()
 	flags.Bool("write", false, "")
 	flags.Bool("tables", false, "")
 	flags.String("db", "", "")
-	flags.String("version", "", "")
-	if err := flags.Parse([]string{"--write", "--tables=false", "--db", "my db", "--version", "true", "select 'a'"}); err != nil {
+	flags.String("secret", "", "")
+	if err := flags.Parse([]string{"--write", "--tables=false", "--db", "my db", "--secret", "hunter22", "select 'a'"}); err != nil {
 		t.Fatal(err)
 	}
-	want := `moin sql 'select '\''a'\''' --app shop --server <server> --db 'my db' --version true --write`
-	if got := flags.line("shop", "<server>", flags.Args()); got != want {
+	want := `moin sql "<query>" --app shop --server <server> --db <name> --secret <…> --write`
+	if got := flags.line("shop", "<server>", flags.NArg()); got != want {
 		t.Errorf("line = %s", got)
 	}
 }
@@ -199,21 +200,53 @@ func TestOldWordForAServer(t *testing.T) {
 	if !strings.Contains(stderr.String(), "root@203.0.113.7 is 203.0.113.7 on this laptop. Type: `moin logs --app shop --server 203.0.113.7`") {
 		t.Errorf("said %q", stderr.String())
 	}
-	// Only the server is changed, never a word of the same name.
-	stderr.Reset()
-	Run([]string{"logs", "prod", "--server", "prod"}, strings.NewReader(""), new(strings.Builder), &stderr)
-	if !strings.Contains(stderr.String(), "Type: `moin logs prod --server web-1`") {
-		t.Errorf("said %q", stderr.String())
-	}
-	// A secret is never printed back.
-	stderr.Reset()
-	Run([]string{"alerts", "add", "telegram", "--token", "secret-1", "--server", "prod"}, strings.NewReader(""), new(strings.Builder), &stderr)
-	if !strings.Contains(stderr.String(), "prod is web-1 on this laptop. Type: `moin alerts add telegram --server web-1 --token <token>`") {
-		t.Errorf("said %q", stderr.String())
+	// Only the server is changed, never an app of the same word.
+	if got := (calledOther{typed: "shop", name: "web-1"}).line([]string{"logs", "shop", "--server", "shop"}); got != "moin logs --server web-1 <…>" {
+		t.Errorf("flag: %q", got)
 	}
 	stderr.Reset()
 	Run([]string{"update", "root@203.0.113.7"}, strings.NewReader(""), new(strings.Builder), &stderr)
 	if !strings.Contains(stderr.String(), "Type: `moin update --server 203.0.113.7`") {
 		t.Errorf("update said %q", stderr.String())
+	}
+}
+
+// No stop ever prints a secret you typed, wherever it stands: a stop
+// prints a command built from the command's own words and placeholders.
+func TestStopsNeverPrintWhatYouTyped(t *testing.T) {
+	fakeSSH(t, `{"apps": [{"name": "shop"}]}`)
+	if err := writeServers([]serverLine{{"prod", "root@prod", ""}}); err != nil {
+		t.Fatal(err)
+	}
+	const secret = "hunter22"
+	for _, args := range [][]string{
+		{"watcher", "connect", "root@prod", "https://watcher.example.com", secret},
+		{"alerts", "add", "root@prod", "telegram", "--token", secret},
+		{"alerts", "add", "root@prod", "slack", "--url", "https://hooks.example.com/" + secret},
+		{"env", "set", "API_KEY", secret, "--server", "root@prod"},
+		{"password", secret, "--server", "root@prod"},
+		{"env", "--server", "root@prod", "set", "API_KEY=" + secret},
+		{"env", "set", "token", secret, "--server", "prod"},
+		{"password", secret, "--server", "prod"},
+		{"env", "set", "--app", "shop", "--", "-FOO=" + secret},
+		{"env", "set", "--app", "shop", "--server", "prod", "--", "-FOO=" + secret},
+		{"logs", secret, "--app", "shop", "--server", "root@prod"},
+		{"exec", "--app", "shop", "--server", "root@prod", "--", "--app", secret},
+		{"sql", "select '" + secret + "'", "--app", "shop"},
+		{"watcher", "connect", "https://watcher.example.com", secret},
+		{"watcher", "connect", "https://watcher.example.com", secret, "--server", "root@prod"},
+		{"watcher", "connect", "prod", "https://watcher.example.com", secret},
+		{"alerts", "add", "slack", "--url", "https://hooks.example.com/" + secret},
+		{"alerts", "add", "telegram", "--token", secret, "--server", "root@prod"},
+		{"registry", "set", "ghcr.io", "you", secret},
+		{"keys", "rm", secret},
+		{"update", secret},
+		{"watcher", "token", secret},
+	} {
+		var stdout, stderr strings.Builder
+		Run(args, strings.NewReader(""), &stdout, &stderr)
+		if strings.Contains(stdout.String()+stderr.String(), secret) {
+			t.Errorf("moin %q printed the secret:\n%s%s", args, stdout.String(), stderr.String())
+		}
 	}
 }

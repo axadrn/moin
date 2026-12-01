@@ -167,22 +167,6 @@ func watcherConnect(ctx context.Context, args []string, stdin io.Reader, stdout 
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	if flags.serverNamed() == "" && flags.NArg() > 0 {
-		// Not the stop of serverFlags: its line would print the token back.
-		// The server may be the first word, as before.
-		server, known := serverOf(flags.Arg(0))
-		words := flags.Args()
-		if known {
-			words = words[1:]
-		} else {
-			server = "<server>"
-		}
-		line := build.Name + " watcher connect"
-		if len(words) > 0 {
-			line += " " + shellWord(words[0]) + " <token>"
-		}
-		return fmt.Errorf("%s watcher connect needs --server. Type: `%s --server %s`", build.Name, line, server)
-	}
 	server, rest, err := serverFlags(flags, 2)
 	if err != nil {
 		return err
@@ -280,10 +264,10 @@ func watcherToken(args []string, stdin io.Reader, stdout io.Writer) error {
 		if flags.NArg() > 1 || name != "" {
 			return flags.wrong()
 		}
-		return fmt.Errorf("%s watcher token takes no word. The server is --server %s. Type: `%s`", build.Name, flags.Arg(0), flags.line("", flags.Arg(0), nil))
+		return fmt.Errorf("%s watcher token takes no word. The server is a flag. Type: `%s`", build.Name, flags.line("", "<server>", 0))
 	}
 	if name == "" {
-		return fmt.Errorf("%s watcher token needs --server: the name of the server this token is for, like web-1. Type: `%s`", build.Name, flags.line("", "<server>", nil))
+		return fmt.Errorf("%s watcher token needs --server: the name of the server this token is for, like web-1. Type: `%s`", build.Name, flags.line("", "<server>", 0))
 	}
 	var err error
 	if *address == "" {

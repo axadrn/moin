@@ -91,6 +91,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	onServer := len(args) > 0 && args[0] == "here"
 	var help helpError
 	var code exitCode
+	var other calledOther
 	switch {
 	case err == nil, errors.Is(err, flag.ErrHelp):
 		return 0
@@ -115,6 +116,8 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		// Quiet: the CLI says it, with the command as you typed it.
 		return needsKeyCode
 	case errors.Is(err, errReported):
+	case errors.As(err, &other):
+		printError(stderr, fmt.Errorf("%w. Type: `%s`", other, other.line(args)))
 	default:
 		printError(stderr, err)
 	}

@@ -193,7 +193,7 @@ func updateWord(flags *flagSet, version string) error {
 		// Not an app, like 203.0.113.7: a server.
 		return flags.serverWord(0)
 	}
-	return fmt.Errorf("%s update takes no word. A server is --server, a catalog app is --app. Type: `%s update --server <server>` or `%s`", build.Name, build.Name, flags.line(word, "<server>", nil))
+	return fmt.Errorf("%s update takes no word. A server is --server, a catalog app is --app. Type: `%s update --server <server>` or `%s`", build.Name, build.Name, flags.line("<app>", "<server>", 0))
 }
 
 // updateApp deploys a catalog app again with the newest images of its

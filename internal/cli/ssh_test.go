@@ -116,7 +116,7 @@ func TestIsPublicKey(t *testing.T) {
 func TestDeployNeedsTheApp(t *testing.T) {
 	runs := fakeSSH(t, `{"apps": []}`)
 	err := run(t.Context(), []string{"deploy", "--catalog", "umami", "--server", "prod"}, strings.NewReader(""), io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "Type: `moin deploy --app <app> --server prod --catalog umami`") {
+	if err == nil || !strings.Contains(err.Error(), "Type: `moin deploy --app <app> --server prod --catalog <name>`") {
 		t.Errorf("deploy --catalog umami: %v", err)
 	}
 	if ran := readFile(t, runs); strings.Contains(ran, "deploy") {
