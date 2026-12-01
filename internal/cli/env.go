@@ -23,15 +23,27 @@ import (
 // printed: it only shows in your editor. All of them work before the
 // app's first deploy, so it starts with its env.
 func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	if len(args) > 0 {
-		switch args[0] {
-		case "edit":
-			return envEdit(ctx, args[1:], stdin, stdout)
-		case "push":
-			return envPush(ctx, args[1:], stdin, stdout)
-		case "set":
-			return envSet(ctx, args[1:], stdin, stdout)
+	// The verb is the first word that is no flag and no flag's value:
+	// `env --server web-1 set API_KEY` is env set too.
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		if arg == "--app" || arg == "--server" {
+			index++
+			continue
 		}
+		if strings.HasPrefix(arg, "-") {
+			continue
+		}
+		rest := slices.Delete(slices.Clone(args), index, index+1)
+		switch arg {
+		case "edit":
+			return envEdit(ctx, rest, stdin, stdout)
+		case "push":
+			return envPush(ctx, rest, stdin, stdout)
+		case "set":
+			return envSet(ctx, rest, stdin, stdout)
+		}
+		break
 	}
 	flags := newFlags("env", "env --app <app> --server <server> [--json], or env edit|push|set --app <app> --server <server>").withApp().withJSON()
 	if err := flags.parse(args); err != nil {
@@ -175,7 +187,7 @@ func printChange(stdout io.Writer, change dotenv.Change) {
 func envSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	// Before anything, even a stop that prints the command line back with
 	// the value in it: NAME=value is a word, a flag like --server=web-1 is not.
-	if slices.ContainsFunc(args, func(arg string) bool { return !strings.HasPrefix(arg, "-") && strings.Contains(arg, "=") }) {
+	if hasValue(args) {
 		return fmt.Errorf("the value never goes on the command line, where your shell history keeps it. Type it when %s asks, or pipe it in: `echo \"$VALUE\" | %s env set NAME --app <app> --server <server>`", build.Name, build.Name)
 	}
 	flags := newFlags("env set", "env set <NAME> --app <app> --server <server>").withApp()
@@ -191,6 +203,8 @@ func envSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	}
 	name := rest[0]
 	if !daemon.ValidEnvName(name) {
+		// Only up to an =: what follows may be the value.
+		name, _, _ = strings.Cut(name, "=")
 		return fmt.Errorf("%q is not an env name: letters, digits and _, like DATABASE_URL", name)
 	}
 	server := flags.serverNamed()
@@ -203,6 +217,22 @@ func envSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		return err
 	}
 	return startWithEnv(ctx, server, app, saved, stdout)
+}
+
+// hasValue reports whether args hold a word like NAME=value: a word, or
+// anything after --. A flag like --server=web-1 is no value.
+func hasValue(args []string) bool {
+	words := false
+	for _, arg := range args {
+		if arg == "--" {
+			words = true
+			continue
+		}
+		if (words || !strings.HasPrefix(arg, "-")) && strings.Contains(arg, "=") {
+			return true
+		}
+	}
+	return false
 }
 
 // readEnvValue asks for the value of name without showing it, or reads

@@ -112,7 +112,7 @@ func TestEnvNamesTheApp(t *testing.T) {
 		t.Errorf("err = %v, out %q", err, out.String())
 	}
 	err := env(context.Background(), []string{"new-app"}, strings.NewReader(""), &bytes.Buffer{})
-	if err == nil || !strings.Contains(err.Error(), "The app is --app new-app") {
+	if err == nil || !strings.Contains(err.Error(), "The app is a flag") {
 		t.Errorf("err = %v, want the new form", err)
 	}
 }
