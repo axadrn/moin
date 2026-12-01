@@ -142,7 +142,7 @@ var commandTable = []commandGroup{
 	}},
 	{"Servers", []commandRow{
 		{"servers", "", "Your servers and their watchers", []commandFlag{flagJSON}},
-		{"servers rm", "", "Forget one. Nothing changes on it", []commandFlag{flagServer}},
+		{"servers rm", "", "Forget one. Nothing changes on it", []commandFlag{flagServer, flagYes}},
 		{"keys", "", "The SSH keys that may log in as root", []commandFlag{flagServer, flagJSON}},
 		{"keys add", "<file.pub>", "Let one more key in", []commandFlag{flagServer}},
 		{"keys rm", "<name>", "Take a key out", []commandFlag{flagServer, flagYes}},

@@ -82,7 +82,7 @@ Before your first server, `moin` shows three steps: `moin servers add <user@host
 | `moin apps rm --app <app> --server <server>` | remove the app: its containers, images, env and domains. Its volumes and copies stay. It asks first. [Remove an app](/docs/deploy#remove-an-app) |
 | `moin servers` | your servers, the moin version on each, and the watchers each one reports to |
 | `moin servers add <user@host>` | add a server: `user@host`, an IP, a tailnet name or a name from your `~/.ssh/config`. A server with moin says its name. A new one gets moin, after a yes, and the name you type, or `--name my-server` in a script. It starts with no app: [a server without apps](/docs/security#a-server-without-apps) |
-| `moin servers rm --server <server>` | take a server off your list. Nothing changes on it |
+| `moin servers rm --server <server>` | take a server off your list. Nothing changes on it. It asks first |
 
 Under the table, `moin` says what needs you. Each thing is one line with a `!`, and under it the command that settles it:
 

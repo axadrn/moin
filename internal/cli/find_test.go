@@ -169,7 +169,7 @@ func TestOnlyKnownServers(t *testing.T) {
 	if err := flags.parse([]string{"--app", "shop", "--server", "web-1"}); err != nil || flags.serverNamed() != "web-1" {
 		t.Errorf("--server web-1: %q, %v", flags.serverNamed(), err)
 	}
-	want := "no server my-server on this laptop. Yours: web-1. Add it: `moin servers add <user@host>`"
+	want := "no server by that name on this laptop. Yours: web-1. Add it: `moin servers add <user@host>`"
 	flags = newFlags("logs", "logs").withApp()
 	if err := flags.parse([]string{"--app", "shop", "--server", "my-server"}); err == nil || err.Error() != want {
 		t.Errorf("--server my-server: %v", err)
@@ -247,6 +247,8 @@ func TestStopsNeverPrintWhatYouTyped(t *testing.T) {
 		{"keys", "rm", secret},
 		{"update", secret},
 		{"watcher", "token", secret},
+		{"secure", "--server", secret},
+		{"logs", "--app", "shop", "--server", secret},
 	} {
 		var stdout, stderr strings.Builder
 		Run(args, strings.NewReader(""), &stdout, &stderr)

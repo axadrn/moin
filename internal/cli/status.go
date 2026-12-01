@@ -125,7 +125,8 @@ func knownServer(name string) (string, error) {
 	if len(names) > 0 {
 		yours = " Yours: " + strings.Join(names, ", ") + "."
 	}
-	return "", fmt.Errorf("no server %s on this laptop.%s Add it: `%s servers add <user@host>`", name, yours, build.Name)
+	// Never the word typed: it may hold a secret. Only your servers.
+	return "", fmt.Errorf("no server by that name on this laptop.%s Add it: `%s servers add <user@host>`", yours, build.Name)
 }
 
 // calledOther is a value of --server that this laptop calls by another
@@ -434,12 +435,18 @@ func nameFree(name, target string) error {
 // removeServerCommand is `moin servers rm --server <server>`: moin
 // forgets the server. Nothing changes on it.
 func removeServerCommand(args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("servers rm", "servers rm --server <server>").withServer()
+	flags := newFlags("servers rm", "servers rm --server <server> [--yes]").withServer().withYes()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
 	server, _, err := serverFlags(flags, 0)
 	if err != nil {
+		return err
+	}
+	if !flags.yes() && !isTerminal(stdin) {
+		return fmt.Errorf("this forgets %s on this laptop. Without a terminal, add --yes. Type: `%s servers rm --server %s --yes`", server, build.Name, server)
+	}
+	if err := confirm(stdin, stdout, flags.yes(), "Forget "+server+" on this laptop?"); err != nil {
 		return err
 	}
 	if err := forgetServer(server); err != nil {

@@ -375,7 +375,8 @@ expect "ada adds prod as prod-ada: the server tells its name" "This is prod, wit
 expect "ada, a sudo user, deploys $hello: moin deploy --app $hello --server prod" "$hello v[0-9]+ is live" ada_moin deploy --app "$hello" --server prod
 eventually 120 "hello answers over HTTPS" "hello from a sudo user" get "$hello_url/"
 refuse "moin servers rm prod, the server as a word, never acts" "forgot prod" ada_moin servers rm prod
-expect "moin servers rm --server prod, on ada's laptop" "forgot prod" ada_moin servers rm --server prod
+refuse "moin servers rm --server prod without a terminal and --yes forgets nothing" "forgot prod" ada_moin servers rm --server prod
+expect "moin servers rm --server prod --yes, on ada's laptop" "forgot prod" ada_moin servers rm --server prod --yes
 
 step "8. Images: a public one, a rollback"
 whoami=whoami-$run

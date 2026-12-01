@@ -109,6 +109,7 @@ func TestServerFlags(t *testing.T) {
 		"watcher connect web-1 https://w.example.com --server prod": "usage: `moin watcher connect [<url> <token>] --server <server>`",
 		"registry rm web-1 --server prod":                           "usage: `moin registry rm <registry> --server <server> [--yes]`",
 		"watcher disconnect web-1 --server prod":                    "usage: `moin watcher disconnect [url] --server <server> [--yes]`",
+		"servers rm --server prod":                                  "this forgets prod on this laptop. Without a terminal, add --yes. Type: `moin servers rm --server prod --yes`",
 		"secure my-server":                                          "moin secure takes no word. The server is --server my-server. Type: `moin secure --server my-server`",
 		"secure web-9 --tunnel off":                                 "moin secure takes no word. The server is a flag. Type: `moin secure --server <server> --tunnel off`",
 		"registry set ghcr.io you":                                  "moin registry set needs --server. Type: `moin registry set <registry> <user> --server <server>`. Yours: prod, my-server, web-1",
