@@ -1,6 +1,6 @@
 ---
 title: "Security"
-description: "Who can command your server. SSH only over Tailscale. Tailnet Lock. Cloudflare Tunnel. The firewall. The way back in. Updates you run yourself."
+description: "Who can command your server. SSH only over Tailscale. Tailnet Lock. Cloudflare Tunnel. The firewall. The proxy. The way back in. Updates you run yourself."
 group: "Servers and data"
 order: 2
 ---
@@ -98,6 +98,15 @@ After it, no public TCP port is left on the server.
 - The tunnel takes the web only once it reaches Cloudflare. With a wrong token, the web stays where it was.
 - In the tunnel's Public Hostnames, send each domain to `http://moin-traefik:8080`.
 - `moin secure my-server --tunnel off` takes the web out of the tunnel. It comes on ports 80 and 443 again.
+
+## The proxy
+
+The proxy takes the web traffic of every app, on ports 80 and 443 or from the tunnel. It is the part of moin that faces the internet. So it gets as little as it can:
+
+- It has no Docker access.
+- It reads only its own folder, `/var/lib/moin/traefik`: its certificates, and one file of routes per app. moin writes that file when the app deploys, and removes it with the app. The proxy can't change the routes.
+- An app's password is in that file as a bcrypt hash. Never the password.
+- The env vars and the data of your apps are not in its folder.
 
 ### A server without apps
 

@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strings"
 
 	"golang.org/x/crypto/bcrypt"
@@ -20,9 +19,8 @@ import (
 // user:hash, the hash made here with bcrypt. With it the proxy asks every
 // visitor of the app for the user and the password, on every address.
 //
-// The proxy reads a password file once, when a router that names it
-// appears. So every release gets its own copy of the file and names that
-// one: a new password reaches the proxy with the release that starts
+// The proxy reads the line from the app's routes file in its own folder
+// (writeRoutes): a new password reaches it with the release that starts
 // for it.
 
 // PasswordUser is the user of an app's password when you name none.
@@ -92,8 +90,8 @@ func passwordLine(user, password string) (string, error) {
 }
 
 // changePassword writes the app's password file, or removes it for no
-// line, and applies it. A failed deploy puts the old file back, as the
-// old release runs again.
+// line, and applies it. A failed deploy puts the old file back, and the
+// old routes, as the old release runs again.
 func (a *apps) changePassword(ctx context.Context, app string, line []byte, out io.Writer) (Result, error) {
 	file := a.passwordFile(app)
 	old, _ := os.ReadFile(file)
@@ -103,6 +101,7 @@ func (a *apps) changePassword(ctx context.Context, app string, line []byte, out 
 	result, err := a.deployHere(ctx, a.newStart(app), out)
 	if err != nil {
 		_ = writePassword(file, old)
+		_ = a.writeRoutes(app)
 	}
 	return result, err
 }
@@ -120,47 +119,12 @@ func writePassword(file string, line []byte) error {
 	return writeWhole(file, line)
 }
 
-// proxyApps is where the proxy sees the apps folder, read-only.
-const proxyApps = "/apps"
-
-// releasePassword copies the app's password file into a release and says
-// where the proxy reads the copy, "" for an app without a password.
-func releasePassword(release *release) (string, error) {
-	line, err := os.ReadFile(release.passwordFile)
-	if release.passwordFile == "" || errors.Is(err, os.ErrNotExist) {
-		return "", nil
+// passwordUsers are the lines of the app's password file, none for an app
+// without a password.
+func (a *apps) passwordUsers(app string) ([]string, error) {
+	body, err := os.ReadFile(a.passwordFile(app))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
 	}
-	if err != nil {
-		return "", err
-	}
-	if err := writeWhole(filepath.Join(release.dir, "htpasswd"), line); err != nil {
-		return "", err
-	}
-	return fmt.Sprintf("%s/%s/releases/%d/htpasswd", proxyApps, release.start.App, release.start.Number), nil
-}
-
-// dropPassword takes the app's password out of a compose file to run
-// elsewhere: the file it names stays on this server.
-func dropPassword(app string, config map[string]any) {
-	auth := project(app) + "-auth"
-	services, _ := config["services"].(map[string]any)
-	for _, item := range services {
-		service, _ := item.(map[string]any)
-		labels, _ := service["labels"].(map[string]any)
-		for key, value := range labels {
-			if strings.HasPrefix(key, "traefik.http.middlewares."+auth+".") {
-				delete(labels, key)
-				continue
-			}
-			if !strings.HasPrefix(key, "traefik.http.routers.") || !strings.HasSuffix(key, ".middlewares") {
-				continue
-			}
-			others := slices.DeleteFunc(strings.Split(fmt.Sprint(value), ","), func(name string) bool { return name == auth })
-			if len(others) == 0 {
-				delete(labels, key)
-			} else {
-				labels[key] = strings.Join(others, ",")
-			}
-		}
-	}
+	return strings.Fields(string(body)), err
 }

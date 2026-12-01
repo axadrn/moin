@@ -78,5 +78,6 @@ No registry, no build on your laptop, no CI needed. Want a registry anyway? `moi
 | `/var/lib/moin/apps/<app>/` | each app: its releases, its env, its data |
 | `/var/lib/moin/apps/<app>/app.env` | the app's env vars. Root only. |
 | `/var/lib/moin/apps/<app>/volumes/` | the data of folders like `./data` in your compose file |
+| `/var/lib/moin/traefik/` | the proxy's own folder, the only one it reads: its certificates and the routes of each app. [Security](/docs/security#the-proxy) |
 
 Each app runs as plain Docker Compose. Nothing in it needs moin to run.

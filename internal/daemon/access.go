@@ -69,8 +69,7 @@ var serviceKeys = map[string]string{
 }
 
 // buildKeys are the settings a build may use. Not tags: a tag like
-// traefik:v3.6 would replace the image of moin's own proxy, which holds the
-// Docker socket.
+// traefik:v3.6 would replace the image of moin's own proxy.
 var buildKeys = map[string]string{
 	"context":           "checked: a folder of the release's source",
 	"dockerfile":        "checked: a file of the release, such as Railpack's plan",

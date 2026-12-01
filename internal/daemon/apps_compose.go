@@ -410,16 +410,12 @@ func imagesOfRelease(dir string) map[string]string {
 // finish writes compose.json for a release: built services get an image tag
 // per deploy, or keep their running image when there is no source; the main
 // service runs start.Image when set; the app's services read the env file;
-// the main service gets the router labels, with the app's password when
-// it has one; every service restarts unless stopped and keeps its logs
-// small, unless it says otherwise.
+// the services with an address join the proxy's network; every service
+// restarts unless stopped and keeps its logs small, unless it says
+// otherwise.
 // release.config stays as it is.
 func finish(release *release) error {
 	config, err := copyConfig(release.config)
-	if err != nil {
-		return err
-	}
-	usersFile, err := releasePassword(release)
 	if err != nil {
 		return err
 	}
@@ -449,7 +445,7 @@ func finish(release *release) error {
 		if service["logging"] == nil {
 			service["logging"] = logRotation()
 		}
-		routeService(release, config, name, service, usersFile)
+		routeService(release, config, name, service)
 	}
 	body, err := json.MarshalIndent(config, "", "  ")
 	if err != nil {
@@ -508,32 +504,15 @@ func addEnv(service map[string]any, file string, env map[string]string) {
 	service["env_file"] = append(files, file)
 }
 
-// routeService puts a service on the proxy when it has an address: the
-// main service with its domains and instant address, another one with its
-// own domains, on a router of its own and its own port. usersFile is where
-// the proxy reads the app's password, "" for none.
-func routeService(release *release, config map[string]any, name string, service map[string]any, usersFile string) {
+// routeService puts a service on the proxy's network when it has an
+// address: the main service with its domains or instant address, another
+// one with its own domains. Its routes go to the proxy's folder once the
+// release runs (writeRoutes).
+func routeService(release *release, config map[string]any, name string, service map[string]any) {
 	detected := release.detected
-	app := release.start.App
-	if name == detected.Service && (len(detected.Domains) > 0 || detected.Instant != "") {
-		addRouters(config, service, routes{
-			app:       app,
-			router:    project(app),
-			domains:   detected.Domains,
-			port:      detected.Port,
-			instant:   detected.Instant,
-			usersFile: usersFile,
-		})
-		return
-	}
-	if domains := detected.ServiceDomains[name]; len(domains) > 0 {
-		addRouters(config, service, routes{
-			app:       app,
-			router:    project(app) + "-svc-" + name,
-			domains:   domains,
-			port:      servicePort("", service),
-			usersFile: usersFile,
-		})
+	main := name == detected.Service && (len(detected.Domains) > 0 || detected.Instant != "")
+	if main || len(detected.ServiceDomains[name]) > 0 {
+		joinProxyNetwork(config, service, release.start.App)
 	}
 }
 
