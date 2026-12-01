@@ -382,7 +382,7 @@ func laptopTailnet(ctx context.Context) error {
 	var self thisComputer
 	out, err := exec.CommandContext(ctx, tailscalePath(runtime.GOOS), "status", "--self", "--peers=false", "--json").Output()
 	if err != nil || json.Unmarshal(out, &self) != nil || self.BackendState != "Running" {
-		return errors.New("this computer needs Tailscale first, logged in, with its `tailscale` command. Get it at https://tailscale.com/download")
+		return errors.New("this computer needs Tailscale first, logged in. Get it at https://tailscale.com/download")
 	}
 	return nil
 }
