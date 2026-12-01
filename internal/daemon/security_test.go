@@ -546,7 +546,7 @@ func TestBrokenServerJSON(t *testing.T) {
 		t.Fatal(err)
 	}
 	bin := fakeFirewall(t)
-	if err := moveServerJSON(dir); err == nil || !strings.Contains(err.Error(), "Delete it") {
+	if err := moveServerJSON(dir); err == nil || !strings.Contains(err.Error(), "Fix the JSON") {
 		t.Fatalf("err = %v", err)
 	}
 	if err := putBackSecurity(t.Context(), dir, newApps(dir)); err == nil {

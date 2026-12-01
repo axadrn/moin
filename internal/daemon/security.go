@@ -118,7 +118,7 @@ func readServerJSON(dir string) (*SecurityConfig, error) {
 	}
 	var old SecurityConfig
 	if err := json.Unmarshal(body, &old); err != nil {
-		return nil, fmt.Errorf("%s is broken, so nothing closes or opens until it is gone: %w. Delete it, then close again with `%s secure <server>`", serverJSON(dir), err, build.Name)
+		return nil, fmt.Errorf("%s is broken, so nothing closes or opens until it is gone: %w. Fix the JSON in it: deleting it forgets the tunnel", serverJSON(dir), err)
 	}
 	return &old, nil
 }
