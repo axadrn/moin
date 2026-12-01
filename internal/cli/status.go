@@ -157,6 +157,11 @@ func (e calledOther) line(args []string) string {
 	}
 	app, others := "", 0
 	for i := 0; i < len(rest); i++ {
+		if rest[i] == "--" {
+			// What follows is a command's own, like exec's: never a flag.
+			others += len(rest) - i
+			break
+		}
 		name, value, hasValue := strings.Cut(strings.TrimLeft(rest[i], "-"), "=")
 		if !strings.HasPrefix(rest[i], "-") || (name != "app" && name != "server") {
 			others++
