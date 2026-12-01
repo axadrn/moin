@@ -205,6 +205,11 @@ func TestOldWordForAServer(t *testing.T) {
 		t.Errorf("flag: %q", got)
 	}
 	stderr.Reset()
+	Run([]string{"deploy", "prod"}, strings.NewReader(""), new(strings.Builder), &stderr)
+	if !strings.Contains(stderr.String(), "Type: `moin deploy --app <app> --server web-1`") {
+		t.Errorf("deploy said %q", stderr.String())
+	}
+	stderr.Reset()
 	Run([]string{"update", "root@203.0.113.7"}, strings.NewReader(""), new(strings.Builder), &stderr)
 	if !strings.Contains(stderr.String(), "Type: `moin update --server 203.0.113.7`") {
 		t.Errorf("update said %q", stderr.String())

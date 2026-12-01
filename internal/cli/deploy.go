@@ -33,7 +33,7 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	}
 	if flags.NArg() == 1 && flags.serverNamed() == "" {
 		// The server as a word, as deploy took it before.
-		if server, err := knownServer(flags.Arg(0)); err == nil {
+		if server, ok := serverOf(flags.Arg(0)); ok {
 			return fmt.Errorf("%s deploy takes no word. The server is --server %s. Type: `%s`", build.Name, server, flags.line(cmp.Or(flags.appNamed(), "<app>"), server, 0))
 		}
 	}
