@@ -269,10 +269,11 @@ printf '#!/bin/sh\necho GREETING=hello-e2e >> "$1"\n' >"$work/editor.sh" && chmo
 export EDITOR=$work/editor.sh
 expect "moin env edit --app $shop, in \$EDITOR on a terminal" "$shop" pty "$work/moin" env edit --app "$shop" --server prod
 expect "moin env lists GREETING of $shop" "GREETING" moin env --app "$shop" --server prod
+expect "moin env alone lists every app" "$shop" moin env
 refuse "moin env shows no value" "hello-e2e" moin env --app "$shop" --server prod
 eventually 60 "$shop runs with the new env" "greeting=hello-e2e" get "$shop_url/"
 expect "moin domains add shop.example.com --app $shop" "shop.example.com" moin domains add shop.example.com --app "$shop" --server prod
-expect "moin domains --app $shop lists it" "shop.example.com" moin domains --app "$shop" --server prod --json
+expect "moin domains lists it" "shop.example.com" moin domains --json
 expect "moin domains rm shop.example.com --app $shop" "no longer answers on shop.example.com" moin domains rm shop.example.com --app "$shop" --server prod --yes
 refuse "the domain is gone" "shop.example.com" moin domains --app "$shop" --server prod --json
 expect "moin rollback --app $shop --to v1" "$shop" moin rollback --app "$shop" --server prod --to v1

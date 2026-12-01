@@ -18,25 +18,22 @@ import (
 // deployName is a deploy as you name it on the command line, like v12.
 var deployName = regexp.MustCompile(`^v[0-9]+$`)
 
-// deploys is `moin deploys`: the app's deploys, newest first, each with
-// where it came from, what it brought and how it ended. With a deploy,
-// like v12, what that deploy printed.
+// deploys is `moin deploys`: the deploys of every app, newest first,
+// each with where it came from, what it brought and how it ended. --app
+// and --server narrow it. `moin deploys v12 --app <app> --server <server>`
+// shows what that deploy printed.
 func deploys(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("deploys", "deploys [v12] --app <app> --server <server> [--json]").withApp().withJSON()
+	flags := newFlags("deploys", "deploys [--app <app>] [--server <server>] [--json], or deploys v12 --app <app> --server <server>").withApp().withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	words := 0
 	if n := flags.NArg(); n > 0 && deployName.MatchString(flags.Arg(n-1)) {
-		words = 1
-	}
-	app, rest, err := appFlags(ctx, flags, words)
-	if err != nil {
-		return err
-	}
-	return onApp(ctx, flags, app, func(server string) error {
-		if len(rest) == 1 {
-			number, _ := strconv.Atoi(strings.TrimPrefix(rest[0], "v"))
+		app, rest, err := appFlags(ctx, flags, 1)
+		if err != nil {
+			return err
+		}
+		number, _ := strconv.Atoi(strings.TrimPrefix(rest[0], "v"))
+		return onApp(ctx, flags, app, func(server string) error {
 			var deploy daemon.DeployLog
 			if err := sshJSON(ctx, server, []string{"deploys", app, strconv.Itoa(number)}, nil, &deploy); err != nil {
 				return err
@@ -46,17 +43,41 @@ func deploys(ctx context.Context, args []string, stdout io.Writer) error {
 			}
 			printDeployLog(stdout, deploy)
 			return nil
-		}
-		var list []daemon.DeployRecord
-		if err := sshJSON(ctx, server, []string{"deploys", app}, nil, &list); err != nil {
+		})
+	}
+	list := []appDeploys{}
+	err := eachApp(ctx, flags, func(server, app string) error {
+		var records []daemon.DeployRecord
+		if err := sshJSON(ctx, server, []string{"deploys", app}, nil, &records); err != nil {
 			return err
 		}
-		if flags.json() {
-			return printJSON(stdout, list)
-		}
-		printDeploys(stdout, server, app, list, time.Now())
+		list = append(list, appDeploys{Server: server, App: app, Deploys: records})
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	if flags.json() {
+		return printJSON(stdout, list)
+	}
+	if len(list) == 0 {
+		fmt.Fprintln(stdout, "No apps yet, so no deploys.")
+	}
+	for index, each := range list {
+		if index > 0 {
+			fmt.Fprintln(stdout)
+		}
+		fmt.Fprintln(stdout, style.Bold.Render(each.App)+style.Muted.Render(" on "+each.Server))
+		printDeploys(stdout, each.Server, each.App, each.Deploys, time.Now())
+	}
+	return nil
+}
+
+// appDeploys is the deploys of one app on one server, for `moin deploys`.
+type appDeploys struct {
+	Server  string                `json:"server"`
+	App     string                `json:"app"`
+	Deploys []daemon.DeployRecord `json:"deploys"`
 }
 
 // printDeploys is the table of `moin deploys`. When the newest deploy

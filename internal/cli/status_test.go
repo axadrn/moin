@@ -184,3 +184,18 @@ func TestPrintNeedsStoppedCrashedWatcher(t *testing.T) {
 		t.Errorf("apps:\n%s", table.String())
 	}
 }
+
+// TestAppsNarrowed: moin apps is every app; --app and --server narrow it.
+func TestAppsNarrowed(t *testing.T) {
+	runs := fakeSSH(t, `{"apps": [{"name": "shop"}, {"name": "blog"}]}`)
+	var out strings.Builder
+	if err := run(t.Context(), []string{"apps", "--app", "blog", "--server", "prod", "--json"}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "shop") || !strings.Contains(out.String(), "blog") {
+		t.Errorf("--app blog shows:\n%s", out.String())
+	}
+	if ran := readFile(t, runs); strings.Count(ran, "\n") != 1 {
+		t.Errorf("--server prod asked more than prod:\n%s", ran)
+	}
+}
