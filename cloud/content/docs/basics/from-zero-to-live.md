@@ -71,9 +71,9 @@ my-app · 3f2a9c1 → my-server
 ✓ starting  12s
 ✓ database postgres-db (Postgres, service db)
 ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
-  Postgres found. No backup yet: moin bucket set my-server
+  Postgres found. No backup yet: moin bucket set --server my-server
   Nobody watches my-server yet. If it dies at 3 a.m., your users tell you first.
-  moin watcher connect my-server   30 days free. No card.
+  moin watcher connect --server my-server   30 days free. No card.
 ```
 
 `--app` names the app, never the folder.
@@ -115,7 +115,7 @@ Where your domain lives, add an A record: `my-app` → `203.0.113.7`. HTTPS foll
 ## 8. Close the rest
 
 ```bash
-moin secure my-server
+moin secure --server my-server
 ```
 
 It asks for a Cloudflare Tunnel token. Paste it, and send `my-app.example.com` to `http://moin-traefik:8080` in the tunnel's Public Hostnames. Now no public TCP port is left. Enter without a token keeps the web on 80 and 443, and closes everything else. [Cloudflare Tunnel](/docs/basics/cloudflare-tunnel)
@@ -125,7 +125,7 @@ It asks for a Cloudflare Tunnel token. Paste it, and send `my-app.example.com` t
 Make a bucket at any S3-compatible provider, best not the one of your server. Then:
 
 ```bash
-moin bucket set my-server
+moin bucket set --server my-server
 ```
 
 It asks for the endpoint, the bucket name, the access key and the secret key. Then it shows your backup key, once:
@@ -161,7 +161,7 @@ moin restore --app my-app --server my-server
 A dead server can't tell you it's dead. Let moin cloud watch it:
 
 ```bash
-moin watcher connect my-server
+moin watcher connect --server my-server
 ```
 
 The first time, the browser signs your laptop in.

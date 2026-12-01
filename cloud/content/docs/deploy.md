@@ -40,7 +40,7 @@ my-app · 3f2a9c1 → my-server
 ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
   SQLite found. See its backups: moin backups --app my-app --server my-server
   Nobody watches my-server yet. If it dies at 3 a.m., your users tell you first.
-  moin watcher connect my-server   30 days free. No card.
+  moin watcher connect --server my-server   30 days free. No card.
 ```
 
 moin sends the last commit of the folder to `my-server`, over SSH. The server builds it and starts it as `my-app`. `--app` names the app, never the folder. A name is lowercase letters, digits and dashes.
@@ -109,7 +109,7 @@ The server pulls the image and runs it. It builds nothing.
 A public image needs nothing. For a private one, log the server in once:
 
 ```bash
-moin registry set my-server ghcr.io you
+moin registry set ghcr.io you --server my-server
 ```
 
 ```text
@@ -118,12 +118,12 @@ moin registry set my-server ghcr.io you
   The token is on my-server only, in root's Docker config.
 ```
 
-- moin asks for the token and does not show it. In a script, pipe it in: `echo "$TOKEN" | moin registry set my-server ghcr.io you`. It is never a flag.
+- moin asks for the token and does not show it. In a script, pipe it in: `echo "$TOKEN" | moin registry set ghcr.io you --server my-server`. It is never a flag.
 - Give the token read access only. On GitHub: a personal access token with `read:packages`.
 - The server asks the registry right away. A wrong token is refused, and nothing is kept.
 - It is a plain `docker login` as root. The login lives in `/root/.docker/config.json` on the server, for root only. Your laptop keeps nothing.
 - Builds on the server use it too, like a `FROM` of a private image.
-- `moin registry my-server` lists the registries and the users, never a token. `moin registry rm my-server ghcr.io` logs the server out.
+- `moin registry --server my-server` lists the registries and the users, never a token. `moin registry rm ghcr.io --server my-server` logs the server out.
 - For Docker Hub the registry is `docker.io`.
 
 ## Deploy an image from your laptop

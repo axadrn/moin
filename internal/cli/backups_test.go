@@ -113,7 +113,7 @@ func TestAddEmailAlert(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	args := []string{"prod", "email", "--to", "ada@example.com", "--smtp", "smtp.example.com:587", "--user", "alerts@example.com"}
+	args := []string{"email", "--server", "prod", "--to", "ada@example.com", "--smtp", "smtp.example.com:587", "--user", "alerts@example.com"}
 
 	if err := addAlert(context.Background(), args, strings.NewReader("secret-password\n"), io.Discard); err != nil {
 		t.Fatal(err)
@@ -151,7 +151,7 @@ func TestAddWebhookAlertSecret(t *testing.T) {
 	}
 	t.Setenv("PATH", dir)
 	var out strings.Builder
-	if err := addAlert(context.Background(), []string{"prod", "webhook", "--url", "https://hooks.example.com/moin"}, strings.NewReader(""), &out); err != nil {
+	if err := addAlert(context.Background(), []string{"webhook", "--server", "prod", "--url", "https://hooks.example.com/moin"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	var got alert.Destination
@@ -189,7 +189,7 @@ func TestCacheIsListedNotPicked(t *testing.T) {
 func TestKeyCopyFromAnOlderServer(t *testing.T) {
 	fakeSSH(t, `{"app": "shop", "database": "postgres-db", "postgres": true, "copy": ""}`)
 	_, err := keyCopy(context.Background(), "prod")
-	if err == nil || !strings.Contains(err.Error(), "update prod") {
+	if err == nil || !strings.Contains(err.Error(), "update --server prod") {
 		t.Fatalf("err = %v, want one that says to update prod", err)
 	}
 	fakeSSH(t, `{"app": "shop", "database": "postgres-db", "kind": "postgres", "copy": ""}`)

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -124,5 +125,17 @@ func TestUpdateWord(t *testing.T) {
 		if err := update(t.Context(), []string{word}, io.Discard); err == nil || err.Error() != want {
 			t.Errorf("moin update %s:\n got %v\nwant %s", word, err, want)
 		}
+	}
+}
+
+// moin update --server updates that server: it asks for no app.
+func TestUpdateServerAsksForNoApp(t *testing.T) {
+	runs := fakeSSH(t, "")
+	err := update(t.Context(), []string{"--server", "prod"}, io.Discard)
+	if err != nil && strings.Contains(err.Error(), "app") {
+		t.Errorf("err = %v, want no question for an app", err)
+	}
+	if ran := readFile(t, runs); !strings.Contains(ran, "prod") {
+		t.Errorf("ssh ran %q, want it to reach prod", ran)
 	}
 }

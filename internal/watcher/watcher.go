@@ -87,7 +87,7 @@ func newAt(servers []string, alerts []alert.Destination, saved []byte, now time.
 
 // connectLine is how a server is connected to a watcher you run.
 func connectLine(server string) string {
-	return build.Name + " watcher connect " + server + " <watcher url> <token>"
+	return build.Name + " watcher connect <watcher url> <token> --server " + server
 }
 
 // SetServers changes the servers the watcher watches. What it knew of a

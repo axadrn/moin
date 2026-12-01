@@ -18,7 +18,7 @@ Flags may come before or after the words: `moin domains add my-app.example.com -
 
 ## Name the app and its server
 
-Every command for one app names it with `--app` and its server with `--server`: `moin logs --app my-app --server my-server`. moin never guesses either. Not from the folder you are in, and not from your only server.
+Every command for one app names it with `--app` and its server with `--server`: `moin logs --app my-app --server my-server`. A command for one server names it with `--server`: `moin secure --server my-server`. moin never guesses either. Not from the folder you are in, and not from your only server.
 
 - Leave one out and moin stops. It prints the command to type, with what you gave, and what you can pick from:
 
@@ -26,8 +26,8 @@ Every command for one app names it with `--app` and its server with `--server`: 
   ✗ which app? Type: `moin logs --app <app> --server my-server`. Apps on my-server: my-app, blog
   ```
 
-- The app as a word, as moin took it before, stops too. It never acts. It prints the new form: `moin logs my-app` says `moin logs takes no word. The app is --app my-app`.
-- A list shows everything without flags: `moin apps`, `moin domains`, `moin env`, `moin deploys`, `moin backups`. `--app` and `--server` narrow it.
+- The app or the server as a word, as moin took it before, stops too. It never acts. It prints the new form: `moin logs my-app` says `moin logs takes no word. The app is --app my-app`. `moin secure my-server` says `moin secure takes no word. The server is --server my-server`.
+- A list shows everything without flags: `moin apps`, `moin domains`, `moin env`, `moin deploys`, `moin backups`, `moin keys`, `moin registry`, `moin alerts`, `moin knocks`. `--app` and `--server` narrow it.
 - A server is known by its own name, like `my-server`. The name lives on the server. `moin servers add <user@host>` adds it to this laptop, and only names this laptop has work. A word that only reaches a server, like `root@203.0.113.7`, stops and prints your command with the server's name.
 - moin keeps your servers in `~/.config/moin/servers`, one per line: the name, how this laptop reaches it with `ssh`, like `root@203.0.113.7`, and its tailnet address once `moin secure` closed public SSH. Which app runs where, your servers know. moin asks them.
 - A server that got a new name on another laptop answers with it. The next `moin apps` or `moin servers` follows it, and says so in one line.
@@ -80,7 +80,7 @@ Before your first server, `moin` shows three steps: `moin servers add <user@host
 | `moin apps rm --app <app> --server <server>` | remove the app: its containers, images, env and domains. Its volumes and copies stay. It asks first. [Remove an app](/docs/deploy#remove-an-app) |
 | `moin servers` | your servers, the moin version on each, and the watchers each one reports to |
 | `moin servers add <user@host>` | add a server: `user@host`, an IP, a tailnet name or a name from your `~/.ssh/config`. A server with moin says its name. A new one gets moin, after a yes, and the name you type, or `--name my-server` in a script. It starts with no app: [a server without apps](/docs/security#a-server-without-apps) |
-| `moin servers rm <server>` | take a server off your list. Nothing changes on it |
+| `moin servers rm --server <server>` | take a server off your list. Nothing changes on it |
 
 Under the table, `moin` says what needs you. Each thing is one line with a `!`, and under it the command that settles it:
 
@@ -89,11 +89,11 @@ SERVER      APP      DEPLOY   STATE       DOMAIN
 my-server   my-app   v4       ● running   https://my-app.203-0-113-7.sslip.io
 
 ! my-app: no backup yet.
-  moin bucket set my-server
+  moin bucket set --server my-server
 ! my-server: port 22 is open to the internet.
-  moin secure my-server
+  moin secure --server my-server
 ! my-server reports to no watcher. Nobody notices when it is gone.
-  moin watcher connect my-server
+  moin watcher connect --server my-server
   Or run your own: https://moin.run/docs/watcher
 ```
 
@@ -160,10 +160,10 @@ In the tables below, `…` stands for `--app <app> --server <server>`, which eve
 | `moin sql "<query>" …` | the rows of a query on the app's database. It only reads. `--limit 200` rows at most, `--db <name>` when the app has several. [Look at your data](/docs/backups#look-at-your-data) |
 | `moin sql --tables …` | the tables of the database |
 | `moin sql "<statement>" --write …` | change the data. moin shows the statement, asks, takes a copy, then runs it in one transaction. Undo it with `moin restore --app <app> --server <server> --to before-sql` |
-| `moin bucket <server>` | where the copies go, the bucket (never its secret) and moin cloud, the last good daily check, and whether your backup key is confirmed |
-| `moin bucket set <server>` | set the bucket. moin asks for each value, then shows your backup key once |
-| `moin bucket key <server>` | a new backup key of yours. `--public age1…` takes one you have |
-| `moin bucket confirm <server>` | paste your backup key. moin opens a fresh copy with it, on your laptop |
+| `moin bucket --server <server>` | where the copies go, the bucket (never its secret) and moin cloud, the last good daily check, and whether your backup key is confirmed |
+| `moin bucket set --server <server>` | set the bucket. moin asks for each value, then shows your backup key once |
+| `moin bucket key --server <server>` | a new backup key of yours. `--public age1…` takes one you have |
+| `moin bucket confirm --server <server>` | paste your backup key. moin opens a fresh copy with it, on your laptop |
 
 An app with several databases: `moin restore` asks which one, `--db <name>` names it.
 
@@ -173,19 +173,19 @@ In a script, `moin bucket set` takes `--endpoint`, `--bucket` and `--access-key`
 
 | Command | What it does |
 | --- | --- |
-| `moin keys <server>` | the SSH keys that may log in as root: your team |
-| `moin keys add <server> <file.pub>` | let one more key in |
-| `moin keys rm <server> <name>` | take a key out, by its name or its fingerprint |
-| `moin registry <server>` | the registries the server is logged in to, for private images. Never a token |
-| `moin registry set <server> <registry> <user>` | log the server in. The token is asked, or read from stdin |
-| `moin registry rm <server> <registry>` | log the server out |
-| `moin alerts <server>` | where the server sends its alerts, numbered |
-| `moin alerts add <server> telegram --token … --chat-id …` | alerts to Telegram |
-| `moin alerts add <server> slack --url …` | alerts to Slack. `discord` takes `--url` too |
-| `moin alerts add <server> webhook --url …` | alerts as JSON to your own URL, signed. Prints the signing secret once. [Webhooks](/docs/watcher#webhooks) |
-| `moin alerts add <server> email --to … --smtp host:port --user …` | alerts by email, through your SMTP server (STARTTLS, or TLS on port 465). The password is asked, or read from stdin. `--from` when the user is not an address |
-| `moin alerts rm <server> <n>` | remove one, by its number in `moin alerts` |
-| `moin alerts test <server>` | send a test alert to each |
+| `moin keys` | the SSH keys that may log in as root on each server: your team. `--server` narrows it to one |
+| `moin keys add <file.pub> --server <server>` | let one more key in |
+| `moin keys rm <name> --server <server>` | take a key out, by its name or its fingerprint |
+| `moin registry` | the registries each server is logged in to, for private images. Never a token. `--server` narrows it to one |
+| `moin registry set <registry> <user> --server <server>` | log the server in. The token is asked, or read from stdin |
+| `moin registry rm <registry> --server <server>` | log the server out |
+| `moin alerts` | where each server sends its alerts, numbered. `--server` narrows it to one |
+| `moin alerts add telegram --server <server> --token … --chat-id …` | alerts to Telegram |
+| `moin alerts add slack --server <server> --url …` | alerts to Slack. `discord` takes `--url` too |
+| `moin alerts add webhook --server <server> --url …` | alerts as JSON to your own URL, signed. Prints the signing secret once. [Webhooks](/docs/watcher#webhooks) |
+| `moin alerts add email --server <server> --to … --smtp host:port --user …` | alerts by email, through your SMTP server (STARTTLS, or TLS on port 465). The password is asked, or read from stdin. `--from` when the user is not an address |
+| `moin alerts rm <n> --server <server>` | remove one, by its number in `moin alerts` |
+| `moin alerts test --server <server>` | send a test alert to each |
 
 `moin alerts add` sends a test alert first, and keeps it only when that went out. [Security](/docs/security#the-team)
 
@@ -194,12 +194,12 @@ In a script, `moin bucket set` takes `--endpoint`, `--bucket` and `--access-key`
 | Command | What it does |
 | --- | --- |
 | `moin watcher` | each server's watchers. For moin cloud also your plan, the trial days left and the billing link |
-| `moin watcher connect <server>` | the server reports to moin cloud. The first time, the browser signs this laptop in |
-| `moin watcher connect <server> <url> <token>` | the server reports to a watcher you run |
-| `moin watcher disconnect <server> [url]` | the server stops reporting there. Without an address: moin cloud. It asks first |
+| `moin watcher connect --server <server>` | the server reports to moin cloud. The first time, the browser signs this laptop in |
+| `moin watcher connect <url> <token> --server <server>` | the server reports to a watcher you run |
+| `moin watcher disconnect [url] --server <server>` | the server stops reporting there. Without an address: moin cloud. It asks first |
 | `moin watcher logout` | sign this laptop out of moin cloud. The servers keep reporting. [Sessions](/docs/cloud#sessions) |
 | `moin watcher run` | run a watcher, on another machine than your servers. `--listen :8080` the address it listens on, `--config` its config file, `--dir` where it keeps what it knows |
-| `moin watcher token <server>` | on the watcher: a token for a server, and the exact line to paste on your laptop. `--url` the address daemons reach it at, `--config` its config file |
+| `moin watcher token --server <server>` | on the watcher: a token for a server, and the exact line to paste on your laptop. `--url` the address daemons reach it at, `--config` its config file |
 
 [Watcher](/docs/watcher), [moin cloud](/docs/cloud)
 
@@ -208,7 +208,7 @@ In a script, `moin bucket set` takes `--endpoint`, `--bucket` and `--access-key`
 | Command | What it does |
 | --- | --- |
 | `moin update` | update the CLI on your laptop to the newest release |
-| `moin update <server>` | put the version of your CLI on the server |
+| `moin update --server <server>` | put the version of your CLI on the server |
 | `moin update --app <app> --server <server>` | a [catalog](/docs/catalog#update-one) app to the newest images of its version, after a copy of its databases. `--version 2.15.1` picks one |
 | `moin daemon uninstall` | on the server: remove moin. The apps keep running |
 | `moin daemon uninstall --apps` | on the server: remove moin and every app, with its data |
@@ -219,10 +219,10 @@ In a script, `moin bucket set` takes `--endpoint`, `--bucket` and `--access-key`
 
 | Command | What it does |
 | --- | --- |
-| `moin secure <server>` | SSH only over Tailscale, the web through a Cloudflare Tunnel, a firewall for the rest |
-| `moin secure <server> --tunnel off` | the web on ports 80 and 443 again, not through the tunnel |
+| `moin secure --server <server>` | SSH only over Tailscale, the web through a Cloudflare Tunnel, a firewall for the rest |
+| `moin secure --server <server> --tunnel off` | the web on ports 80 and 443 again, not through the tunnel |
 | `moin unlock` | on the server, in your provider's web console: open port 22 again |
-| `moin knocks [server]` | the connection attempts the firewall dropped, by port |
+| `moin knocks` | the connection attempts the firewall of each server dropped, by port. `--server` narrows it to one |
 
 [Security](/docs/security)
 
@@ -250,7 +250,7 @@ moin daemon uninstall
 - Docker stays either way.
 - In a script, add `--yes`.
 
-Then, on your laptop: `moin watcher disconnect my-server <url>` for each watcher, or it says the server went silent. And `moin servers rm my-server`.
+Then, on your laptop: `moin watcher disconnect <url> --server my-server` for each watcher, or it says the server went silent. And `moin servers rm --server my-server`.
 
 ## Asking first
 
@@ -265,7 +265,7 @@ moin --json
 moin backups --app my-app --server my-server --json
 ```
 
-A list is always a list, also with one entry. `moin backups --json` has one entry per app with its server, schedule and databases. `moin domains --json`, `moin env --json` and `moin deploys --json` have one per app too, each with its server and app.
+A list is always a list, also with one entry. `moin backups --json` has one entry per app with its server, schedule and databases. `moin domains --json`, `moin env --json` and `moin deploys --json` have one per app too, each with its server and app. `moin keys --json`, `moin registry --json`, `moin alerts --json` and `moin knocks --json` have one per server.
 
 `moin deploy`, `moin rollback`, `moin backup` and `moin restore` take it too. Then the log goes to stderr, and stdout holds only the JSON.
 

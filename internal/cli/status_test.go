@@ -15,15 +15,15 @@ func TestPrintNeedsShowsWhatTheServerSaid(t *testing.T) {
 		PublicSSH: true,
 		Watchers:  []string{"https://watcher.example.com"},
 		Needs: []daemon.Need{
-			{Text: "shop: postgres has no backup yet.", Command: "moin bucket set prod"},
+			{Text: "shop: postgres has no backup yet.", Command: "moin bucket set --server prod"},
 			{Text: "shop: the restore check failed. The last proven copy is from November 26.", Command: "moin backups shop"},
 		},
 	}}}
 	var out strings.Builder
 	printNeeds(terminal(&out), rows)
 	for _, want := range []string{
-		"! prod: port 22 is open to the internet.\n  `moin secure prod`",
-		"! shop: postgres has no backup yet.\n  `moin bucket set prod`",
+		"! prod: port 22 is open to the internet.\n  `moin secure --server prod`",
+		"! shop: postgres has no backup yet.\n  `moin bucket set --server prod`",
 		"The last proven copy is from November 26.\n  `moin backups shop`",
 	} {
 		if !strings.Contains(out.String(), want) {
@@ -169,7 +169,7 @@ func TestPrintNeedsStoppedCrashedWatcher(t *testing.T) {
 	for _, want := range []string{
 		"blog is stopped. Start it with `moin start --app blog --server prod`",
 		"! shop crashed. Its logs say why.\n  `moin logs --app shop --server prod`",
-		"! prod reports to no watcher. Nobody notices when it is gone.\n  `moin watcher connect prod`\n  Or run your own: https://moin.run/docs/watcher",
+		"! prod reports to no watcher. Nobody notices when it is gone.\n  `moin watcher connect --server prod`\n  Or run your own: https://moin.run/docs/watcher",
 	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("printNeeds wrote\n%s\nwant %q", out.String(), want)

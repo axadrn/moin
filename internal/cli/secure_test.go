@@ -28,7 +28,7 @@ func TestTailnetRulesFix(t *testing.T) {
 			t.Fatal(err)
 		}
 		fix := tailnetRulesFix("web-1", tailnet, self)
-		for _, part := range []string{want, `"dst": ["tag:server"], "ip": ["tcp:22"]`, "Machines, web-1,", "secure web-1 again"} {
+		for _, part := range []string{want, `"dst": ["tag:server"], "ip": ["tcp:22"]`, "Machines, web-1,", "secure --server web-1 again"} {
 			if !strings.Contains(fix, part) {
 				t.Errorf("%s: the fix misses %q:\n%s", status, part, fix)
 			}
@@ -39,7 +39,7 @@ func TestTailnetRulesFix(t *testing.T) {
 // --tunnel takes only off.
 func TestSecureTunnelTakesOnlyOff(t *testing.T) {
 	testLaptop(t)
-	err := secure(t.Context(), []string{"web-1", "--tunnel", "on"}, strings.NewReader(""), new(strings.Builder))
+	err := secure(t.Context(), []string{"--server", "web-1", "--tunnel", "on"}, strings.NewReader(""), new(strings.Builder))
 	if err == nil || !strings.Contains(err.Error(), "--tunnel takes only off") {
 		t.Fatalf("err = %v", err)
 	}
@@ -178,7 +178,7 @@ func TestUnlockOnALaptop(t *testing.T) {
 func TestTunnelOffWithoutATunnel(t *testing.T) {
 	runs := fakeSSH(t, `{"version": "v1.0.0", "apps": [], "tunnel": false}`)
 	var out strings.Builder
-	if err := secure(t.Context(), []string{"web-1", "--tunnel", "off"}, strings.NewReader(""), &out); err != nil {
+	if err := secure(t.Context(), []string{"--server", "web-1", "--tunnel", "off"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "the web is on ports 80 and 443 already") || strings.Count(readFile(t, runs), "\n") != 1 {
@@ -187,7 +187,7 @@ func TestTunnelOffWithoutATunnel(t *testing.T) {
 	// An older server does not say: it decides itself, moin goes on.
 	runs = fakeSSH(t, `{"version": "v1.0.0", "apps": []}`)
 	out.Reset()
-	secure(t.Context(), []string{"web-1", "--tunnel", "off"}, strings.NewReader(""), &out)
+	secure(t.Context(), []string{"--server", "web-1", "--tunnel", "off"}, strings.NewReader(""), &out)
 	if strings.Contains(out.String(), "already") || strings.Count(readFile(t, runs), "\n") < 2 {
 		t.Errorf("an older server: out %q, ran %q", out.String(), readFile(t, runs))
 	}
@@ -214,7 +214,7 @@ func TestSecureKeepsARunningTunnel(t *testing.T) {
 	fakeSSH(t, `{"version": "v1.0.0", "apps": [{"name": "my-app"}], "tunnel": true}`)
 	stdin := strings.NewReader("a-token\n")
 	var out strings.Builder
-	secure(t.Context(), []string{"web-1"}, stdin, &out)
+	secure(t.Context(), []string{"--server", "web-1"}, stdin, &out)
 	if !strings.Contains(out.String(), "web-1 keeps its Cloudflare Tunnel.") || stdin.Len() != len("a-token\n") {
 		t.Errorf("out %q, stdin left %d", out.String(), stdin.Len())
 	}

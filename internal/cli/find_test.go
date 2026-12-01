@@ -40,7 +40,7 @@ func TestAppAsAWord(t *testing.T) {
 		"apps rm shop --yes":                "moin apps rm takes no word. The app is --app shop. Type: `moin apps rm --app shop --server <server> --yes`",
 		"deploys shop v12":                  "moin deploys takes the app as --app shop, not as a word. Type: `moin deploys v12 --app shop --server <server>`",
 		"exec shop -- ls -la":               "moin exec takes no word. The app is --app shop. Type: `moin exec --app shop --server <server> -- ls -la`",
-		"update shop":                       "A catalog app is --app shop. Type: `moin update --app shop --server <server>`",
+		"update shop":                       "a catalog app is --app. Type: `moin update --server <server>` or `moin update --app shop --server <server>`",
 		"deploy prod":                       "moin deploy takes no word. The server is --server prod. Type: `moin deploy --app <app> --server prod`",
 	} {
 		err := run(t.Context(), strings.Fields(args), strings.NewReader(""), new(strings.Builder))

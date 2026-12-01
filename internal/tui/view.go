@@ -540,7 +540,7 @@ func (m *model) serverFacts(t theme, width int) []string {
 	if len(status.Watchers) == 0 {
 		lines = append(lines,
 			fact(t, "Watchers", style.Warning.Render("none · nobody notices when it is gone")),
-			fact(t, "", style.Accent.Render(build.Name+" watcher connect "+server.name)))
+			fact(t, "", style.Accent.Render(build.Name+" watcher connect --server "+server.name)))
 	}
 	for index, watcher := range status.Watchers {
 		label := "Watchers"
@@ -552,7 +552,7 @@ func (m *model) serverFacts(t theme, width int) []string {
 	if status.PublicSSH {
 		lines = append(lines,
 			fact(t, "SSH", style.Danger.Render("port 22 is open to the internet")),
-			fact(t, "", style.Accent.Render(build.Name+" secure "+server.name)))
+			fact(t, "", style.Accent.Render(build.Name+" secure --server "+server.name)))
 	} else {
 		lines = append(lines, fact(t, "SSH", style.Success.Render(style.SymbolDone)+" only over Tailscale"))
 	}
@@ -602,7 +602,7 @@ func (m *model) backupFacts(t theme, key appKey, width int) []string {
 		}
 		switch {
 		case len(database.Copies) == 0 && database.CopiedAt != nil:
-			lines = append(lines, wrapStyled("Last copy "+human.Ago(*database.CopiedAt, now)+" (at a watcher). Sign in with "+build.Name+" watcher connect "+key.server+" to list them here.", width, lipgloss.NewStyle().Foreground(t.muted))...)
+			lines = append(lines, wrapStyled("Last copy "+human.Ago(*database.CopiedAt, now)+" (at a watcher). Sign in with "+build.Name+" watcher connect --server "+key.server+" to list them here.", width, lipgloss.NewStyle().Foreground(t.muted))...)
 			continue
 		case len(database.Copies) == 0:
 			lines = append(lines, style.Warning.Render("! no copy yet")+t.mutedText(" · c takes one now"))
@@ -697,7 +697,7 @@ func checkStateLines(t theme, database protocol.DatabaseBackup, now time.Time, w
 func serverNeeds(server server) []daemon.Need {
 	needs := slices.Clone(server.status.Needs)
 	if server.status.PublicSSH {
-		needs = append(needs, daemon.Need{Text: server.name + ": port 22 is open to the internet.", Command: build.Name + " secure " + server.name})
+		needs = append(needs, daemon.Need{Text: server.name + ": port 22 is open to the internet.", Command: build.Name + " secure --server " + server.name})
 	}
 	return needs
 }

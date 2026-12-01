@@ -68,7 +68,7 @@ type Need struct {
 }
 
 // String is the need as one line: "The disk is 93% full." or "SSH is
-// open. On your laptop: moin secure prod".
+// open. On your laptop: moin secure --server prod".
 func (n Need) String() string {
 	line := n.What
 	if n.Detail != "" {
@@ -256,7 +256,7 @@ func databaseLine(server, app string, db report.Database, now time.Time) LineVie
 	line := LineView{Name: db.Name + " (" + db.Kind + ")", State: copied + " " + proven}
 	what := databaseName(db.Name, app)
 	if db.LastCopy.IsZero() {
-		line.Problem = &Need{What: "No copy of " + what + " yet.", Command: build.Name + " bucket set " + server}
+		line.Problem = &Need{What: "No copy of " + what + " yet.", Command: build.Name + " bucket set --server " + server}
 	}
 	if !db.LastCheck.IsZero() && !db.CheckOK {
 		line.State = "Restore check failed " + ago(now, db.LastCheck) + ". " + copied

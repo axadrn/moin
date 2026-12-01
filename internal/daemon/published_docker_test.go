@@ -42,7 +42,7 @@ func TestPublished(t *testing.T) {
 	os.WriteFile(filepath.Join(a.appDir(app), "current"), []byte("1"), 0o600)
 	state := filepath.Dir(a.dir)
 	useConfig(t, "name: prod\n")
-	if needs := needsText(StatusHere(ctx, state)); !strings.Contains(needs, app+": web publishes port") || !strings.Contains(needs, "moin secure prod") {
+	if needs := needsText(StatusHere(ctx, state)); !strings.Contains(needs, app+": web publishes port") || !strings.Contains(needs, "moin secure --server prod") {
 		t.Errorf("needs: %s", needs)
 	}
 	useConfig(t, "name: [broken\n")

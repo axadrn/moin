@@ -136,23 +136,27 @@ func TestMissingWithoutTerminal(t *testing.T) {
 		run  func() error
 		want string
 	}{
-		{"keys add", func() error { return addKey(ctx, []string{"my-server"}, strings.NewReader(""), io.Discard) }, "<file.pub>"},
-		{"keys", func() error { return keys(ctx, nil, strings.NewReader(""), io.Discard) }, "keys <server>"},
+		{"keys add", func() error { return addKey(ctx, []string{"--server", "my-server"}, strings.NewReader(""), io.Discard) }, "<file.pub>"},
+		{"alerts test", func() error { return testAlerts(ctx, nil, strings.NewReader(""), io.Discard) }, "alerts test --server <server>"},
 		{"registry set", func() error {
-			return setRegistry(ctx, []string{"my-server", "ghcr.io"}, strings.NewReader(""), io.Discard)
+			return setRegistry(ctx, []string{"ghcr.io", "--server", "my-server"}, strings.NewReader(""), io.Discard)
 		}, "<registry> <user>"},
-		{"alerts add", func() error { return addAlert(ctx, []string{"my-server"}, strings.NewReader(""), io.Discard) }, "telegram, slack"},
-		{"alerts add slack", func() error { return addAlert(ctx, []string{"my-server", "slack"}, strings.NewReader(""), io.Discard) }, "--url"},
+		{"alerts add", func() error {
+			return addAlert(ctx, []string{"--server", "my-server"}, strings.NewReader(""), io.Discard)
+		}, "telegram, slack"},
+		{"alerts add slack", func() error {
+			return addAlert(ctx, []string{"slack", "--server", "my-server"}, strings.NewReader(""), io.Discard)
+		}, "--url"},
 		{"alerts add email", func() error {
-			return addAlert(ctx, []string{"my-server", "email", "--to", "ada@example.com"}, strings.NewReader(""), io.Discard)
+			return addAlert(ctx, []string{"email", "--server", "my-server", "--to", "ada@example.com"}, strings.NewReader(""), io.Discard)
 		}, "--smtp"},
 		{"domains add", func() error {
 			return changeDomain(ctx, "add", []string{"--app", "my-app", "--server", "my-server"}, strings.NewReader(""), io.Discard)
 		}, "<domain>"},
 		{"watcher connect", func() error {
-			return watcherConnect(ctx, []string{"my-server", "https://watcher.example.com"}, strings.NewReader(""), io.Discard)
+			return watcherConnect(ctx, []string{"https://watcher.example.com", "--server", "my-server"}, strings.NewReader(""), io.Discard)
 		}, "no token"},
-		{"servers rm", func() error { return removeServerCommand(nil, strings.NewReader(""), io.Discard) }, "servers rm <server>"},
+		{"servers rm", func() error { return removeServerCommand(nil, strings.NewReader(""), io.Discard) }, "servers rm --server <server>"},
 	}
 	for _, c := range cases {
 		if err := c.run(); err == nil || !strings.Contains(err.Error(), c.want) {
@@ -237,13 +241,13 @@ func TestWatcherConnectReadsTheToken(t *testing.T) {
 	}
 	t.Setenv("PATH", dir)
 	testLaptop(t)
-	args := []string{"my-server", "https://watcher.example.com"}
+	args := []string{"https://watcher.example.com", "--server", "my-server"}
 	if err := watcherConnect(context.Background(), args, strings.NewReader("secret-token\n"), io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	var got daemon.Watcher
 	data, _ := os.ReadFile(sent)
-	if err := json.Unmarshal(data, &got); err != nil || got.URL != args[1] || got.Token != "secret-token" {
+	if err := json.Unmarshal(data, &got); err != nil || got.URL != args[0] || got.Token != "secret-token" {
 		t.Errorf("the server got %q: %v", data, err)
 	}
 	if ran, _ := os.ReadFile(runs); strings.Contains(string(ran), "secret-token") {
@@ -251,5 +255,26 @@ func TestWatcherConnectReadsTheToken(t *testing.T) {
 	}
 	if servers, _ := loadServers(); !slices.Contains(servers, "my-server") {
 		t.Errorf("the laptop knows %q, not my-server", servers)
+	}
+}
+
+// TestServerListsShowEveryServer: keys, registry and alerts without
+// --server show every server, each under its name. --server narrows it.
+func TestServerListsShowEveryServer(t *testing.T) {
+	fakeSSH(t, `["telegram 42"]`)
+	var out strings.Builder
+	if err := alerts(t.Context(), []string{"--json"}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	var list []serverAlerts
+	if err := json.Unmarshal([]byte(out.String()), &list); err != nil || len(list) != 3 || list[0].Server != "prod" || list[2].Alerts[0] != "telegram 42" {
+		t.Errorf("moin alerts --json = %s, %v", out.String(), err)
+	}
+	out.Reset()
+	if err := alerts(t.Context(), []string{"--server", "web-1", "--json"}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(out.String()), &list); err != nil || len(list) != 1 || list[0].Server != "web-1" {
+		t.Errorf("moin alerts --server web-1 --json = %s, %v", out.String(), err)
 	}
 }

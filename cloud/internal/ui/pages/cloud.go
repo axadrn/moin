@@ -92,7 +92,7 @@ const cloudFreeYear = homeFreeYear
 // connectCommand is the command that connects a server to moin cloud and
 // signs the laptop in.
 func connectCommand(server string) string {
-	return brand.Name + " watcher connect " + server
+	return brand.Name + " watcher connect --server " + server
 }
 
 // plural is n and its word, with an s when it is not one.
