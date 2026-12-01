@@ -146,8 +146,9 @@ func parseServers(text string) []serverLine {
 
 // addServer puts server in the servers file, once, reached by its name.
 func addServer(server string) error {
-	if _, ok := findServer(server); ok {
-		return nil
+	lines, err := readServers()
+	if err != nil || slices.ContainsFunc(lines, func(line serverLine) bool { return line.name == server || line.target == server }) {
+		return err
 	}
 	return saveServer(serverLine{name: server, target: server})
 }
@@ -173,7 +174,7 @@ func saveServer(line serverLine) error {
 func setAddress(server, address string) error {
 	line, ok := findServer(server)
 	if !ok {
-		return fmt.Errorf("no server %s on this laptop", server)
+		line = serverLine{name: server, target: server}
 	}
 	line.address = address
 	return saveServer(line)
@@ -256,25 +257,32 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	if err != nil {
 		return err
 	}
-	// A name this laptop has means its line: it is asked again.
-	line, ok := findServer(word)
-	if !ok {
-		line = serverLine{target: word}
+	// A server this laptop has, by its name or its target, is asked again
+	// the way this laptop reaches it.
+	lines, err := readServers()
+	if err != nil {
+		return err
 	}
-	info, err := probe(ctx, word)
+	line, server := serverLine{target: word}, word
+	if index := slices.IndexFunc(lines, func(each serverLine) bool { return each.name == word || each.target == word }); index >= 0 {
+		line, server = lines[index], lines[index].name
+	}
+	info, err := probe(ctx, server)
 	if err != nil {
 		return err
 	}
 	if oldDaemon(info.version) {
-		return oldDaemonError(word, info.version)
+		return oldDaemonError(server, info.version)
 	}
 	var status daemon.Status
 	if info.version != "" {
-		if status, err = serverStatus(ctx, word); err != nil {
+		if status, err = serverStatus(ctx, server); err != nil {
 			return err
 		}
 	}
 	switch {
+	case status.Name != "" && !daemon.ValidServerName(status.Name):
+		return fmt.Errorf("the server calls itself %q, which cannot name a server. Fix name: in its /etc/%s/config.yml", status.Name, build.Name)
 	case status.Name == "":
 		// A new server, or a moin from before that does not say it.
 		if *name, err = askName(line.target, *name, stdin, stdout); err != nil {
@@ -289,10 +297,11 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 		return err
 	}
 	if !info.docker || status.Name == "" {
-		if err := setUp(ctx, word, *name, info, flags.yes(), stdin, stdout); err != nil {
+		if err := setUp(ctx, server, *name, info, flags.yes(), stdin, stdout); err != nil {
 			return err
 		}
-	} else {
+	}
+	if info.version != "" {
 		warnOtherVersion(stdout, *name, info.version)
 	}
 	old := line.name
@@ -509,7 +518,10 @@ func followNames(rows []serverRow) {
 		if row.err != nil || row.status.Name == "" || row.status.Name == row.server {
 			continue
 		}
-		line, _ := findServer(row.server)
+		line, ok := findServer(row.server)
+		if !ok || !daemon.ValidServerName(row.status.Name) {
+			continue
+		}
 		line.name = row.status.Name
 		if other, ok := findServer(line.name); ok {
 			printError(os.Stderr, fmt.Errorf("%s calls itself %s, and you have a server %s already, at %s. The same server twice? Forget one: `%s servers rm %s`", row.server, line.name, line.name, other.target, build.Name, row.server))

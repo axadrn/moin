@@ -84,6 +84,16 @@ func TestServersAddReadsTheName(t *testing.T) {
 	if line, ok := findServer("web-1"); !ok || line.target != "root@203.0.113.7" || !strings.Contains(out.String(), "This is web-1, with 1 app") {
 		t.Errorf("web-1 = %+v, said %q", line, out.String())
 	}
+	// Added again by its target, it keeps its tailnet address.
+	if err := setAddress("web-1", "100.64.0.1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := servers(t.Context(), []string{"add", "root@203.0.113.7"}, strings.NewReader(""), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if _, address := sshTarget("web-1"); address != "100.64.0.1" {
+		t.Errorf("address after adding again: %q", address)
+	}
 	err := servers(t.Context(), []string{"add", "root@203.0.113.7", "--name", "web-2"}, strings.NewReader(""), io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "this server is called web-1") {
 		t.Errorf("--name web-2: %v", err)
@@ -101,8 +111,9 @@ func TestFollowNames(t *testing.T) {
 	if err := writeServers([]serverLine{{"web-1", "root@203.0.113.7", "100.64.0.1"}}); err != nil {
 		t.Fatal(err)
 	}
-	rows := []serverRow{{server: "web-1", status: daemon.Status{Name: "web-a"}}}
-	followNames(rows)
+	rows := []serverRow{{server: "web-1", status: daemon.Status{Name: "web-a"}}, {server: "other", status: daemon.Status{Name: "web-b"}}, {server: "web-1", status: daemon.Status{Name: "bad name"}}}
+	followNames(rows[2:])
+	followNames(rows[:2])
 	if line, ok := findServer("web-a"); !ok || line.target != "root@203.0.113.7" || line.address != "100.64.0.1" || rows[0].server != "web-a" {
 		t.Errorf("web-a = %+v, row %q", line, rows[0].server)
 	}
