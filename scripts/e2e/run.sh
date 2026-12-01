@@ -257,7 +257,7 @@ sed -i 's/"v1"/"v2"/' index.js && commit v2
 out=$(moin deploy --app "$shop" 2>&1) && fail "moin deploy without --server stops: moin never picks a server" "$out"
 said "it prints the command to type, and where $shop runs" "moin deploy --app $shop --server <server>.*$shop runs on prod"
 out=$(moin logs "$shop" 2>&1) && fail "the app as a word stops: it never acts" "$out"
-said "it prints the new form" "The app is --app $shop"
+said "it prints the new form" "The app is a flag. Type: .?moin logs --app <app> --server <server>"
 expect "moin deploy --app $shop --server prod deploys v2" "$shop v[0-9]+ is live" moin deploy --app "$shop" --server prod
 eventually 60 "v2 answers" "shop v2" get "$shop_url/"
 git clone -q "$work/$shop" "$work/old-$shop" && git -C "$work/old-$shop" reset -q --hard HEAD~1
