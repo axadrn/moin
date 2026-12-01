@@ -32,7 +32,7 @@ func apps(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer)
 // its containers, images, releases, env and domains. Its volumes stay,
 // with its data, and so do its copies. It asks first.
 func removeApp(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("apps rm", "apps rm <app> [-s server] [-y]").withServer().withYes()
+	flags := newFlags("apps rm", "apps rm <app> [--server <server>] [--yes]").withServer().withYes()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -62,10 +62,10 @@ func removeApp(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 
 // rollback is `moin rollback [app]`: an older release runs again, with
 // the env and domains as they are now. On a terminal you pick it; --to v3
-// names it; without either, or with -y, it is the release before.
+// names it; without either, or with --yes, it is the release before.
 func rollback(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("rollback", "rollback [app] [--to v3] [-s server] [-y] [--json]").withServer().withYes().withJSON()
-	to := flags.String("to", "", "the deploy to go back to, like v3; default the one before the live one")
+	flags := newFlags("rollback", "rollback [app] [--to v3] [--server <server>] [--yes] [--json]").withServer().withYes().withJSON()
+	to := flags.String("to", "", flags.does("to"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -174,7 +174,7 @@ func releaseNumber(text string) (int, error) {
 // live release again, with the env and domains as they are now; stop
 // stops it until the next start.
 func restart(ctx context.Context, command string, args []string, stdout io.Writer) error {
-	flags := newFlags(command, command+" [app] [-s server]").withServer()
+	flags := newFlags(command, command+" [app] [--server <server>]").withServer()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -205,19 +205,17 @@ func restartApp(ctx context.Context, server, app string, log io.Writer) (daemon.
 	return runRelease(ctx, server, []string{"restart", app}, nil, log, "starting "+app)
 }
 
-// logs is `moin logs [app] [-f]`: the last lines of the app's containers,
-// and with -f what they write from then on.
+// logs is `moin logs [app] [--follow]`: the last lines of the app's
+// containers, and with --follow what they write from then on.
 func logs(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("logs", "logs [app] [-f] [--tail 200] [-s server] [--json]").withServer().withJSON()
-	tail := flags.Int("tail", 200, "how many lines from the end")
-	follow := new(bool)
-	flags.BoolVar(follow, "f", false, "keep printing new lines until Ctrl-C")
-	flags.BoolVar(follow, "follow", false, "keep printing new lines until Ctrl-C")
+	flags := newFlags("logs", "logs [app] [--follow] [--tail 200] [--server <server>] [--json]").withServer().withJSON()
+	tail := flags.Int("tail", 200, flags.does("tail"))
+	follow := flags.Bool("follow", false, flags.does("follow"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
 	if flags.json() && *follow {
-		return errors.New("--json prints the lines there are, so it takes no -f")
+		return errors.New("--json prints the lines there are, so it takes no --follow")
 	}
 	app, _, err := appArgs(flags, 0)
 	if err != nil {
@@ -337,8 +335,8 @@ func execArgs(args []string) (own, command []string) {
 // app's container, on a terminal like a shell, and exits with its code.
 func execCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	own, command := execArgs(args)
-	flags := newFlags("exec", "exec [app] [--service web] [-s server] -- <command> [args]").withServer()
-	service := flags.String("service", "", "the compose service to run it in; default the app's main service")
+	flags := newFlags("exec", "exec [app] [--service web] [--server <server>] -- <command> [args]").withServer()
+	service := flags.String("service", "", flags.does("service"))
 	if err := flags.parse(own); err != nil {
 		return err
 	}

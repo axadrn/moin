@@ -218,7 +218,7 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 // gets it, after a yes, with no app: then it runs the firewall, the
 // knocks and the reports, and no proxy.
 func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("servers add", "servers add <server> [-y]").withYes()
+	flags := newFlags("servers add", "servers add <server> [--yes]").withYes()
 	if err := flags.parse(args); err != nil {
 		return err
 	}

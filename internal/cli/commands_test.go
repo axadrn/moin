@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/axadrn/moin/internal/build"
 )
 
 // `moin help` reads like testdata/help.txt. Change both together.
@@ -60,9 +62,6 @@ func TestCommandTableHasTheFlagsOfTheCode(t *testing.T) {
 			}
 			var inCode []commandFlag
 			help.flags.VisitAll(func(each *flag.Flag) {
-				if isShortForm(help.flags, each) {
-					return
-				}
 				value := "<value>"
 				if isBool, ok := each.Value.(interface{ IsBoolFlag() bool }); ok && isBool.IsBoolFlag() {
 					value = ""
@@ -86,19 +85,23 @@ func TestCommandTableHasTheFlagsOfTheCode(t *testing.T) {
 	}
 }
 
-// isShortForm reports whether a flag is the short form of a long one,
-// like -s of --server: one letter, with the text of the long one.
-func isShortForm(flags *flagSet, each *flag.Flag) bool {
-	if len(each.Name) != 1 {
-		return false
-	}
-	short := false
-	flags.VisitAll(func(other *flag.Flag) {
-		if len(other.Name) > 1 && other.Name[:1] == each.Name && other.Usage == each.Usage {
-			short = true
+// A flag that does not exist says so, as typed, with the flags of the
+// command from the table. Short flags are gone, but -h is --help.
+func TestUnknownFlag(t *testing.T) {
+	for args, want := range map[string]string{
+		"logs shop -f":          "-f does not exist. The flags of " + build.Name + " logs: --follow, --tail, --server, --json",
+		"restore shop --nope=1": "--nope does not exist. The flags of " + build.Name + " restore: --to, --db, --from, --key, --server, --yes, --json",
+		"servers rm prod -y":    "-y does not exist. " + build.Name + " servers rm has no flags",
+	} {
+		err := run(t.Context(), strings.Fields(args), strings.NewReader(""), new(strings.Builder))
+		if err == nil || err.Error() != want {
+			t.Errorf("moin %s: %v, want %q", args, err, want)
 		}
-	})
-	return short
+	}
+	err := run(t.Context(), []string{"logs", "-h"}, strings.NewReader(""), new(strings.Builder))
+	if !errors.As(err, new(helpError)) {
+		t.Errorf("moin logs -h: %v, want its help", err)
+	}
 }
 
 // The docs of the CLI and the table of commands say the same: every
@@ -123,9 +126,9 @@ func TestCommandTableMatchesTheDocs(t *testing.T) {
 			}
 			for _, each := range row.Flags {
 				// The flag as a whole word: --app is not --apps.
-				named := regexp.MustCompile(`(^|[^a-z0-9-])` + flagName(each.Name) + `($|[^a-z0-9-])`)
+				named := regexp.MustCompile(`(^|[^a-z0-9-])--` + each.Name + `($|[^a-z0-9-])`)
 				if !named.MatchString(docs) {
-					t.Errorf("cli.md does not name %s of moin %s", flagName(each.Name), row.Words)
+					t.Errorf("cli.md does not name --%s of moin %s", each.Name, row.Words)
 				}
 			}
 		}
@@ -150,7 +153,7 @@ func TestCommandTableMatchesTheDocs(t *testing.T) {
 					longest, flags = words, nil
 				}
 				for _, each := range row.Flags {
-					flags = append(flags, flagName(each.Name))
+					flags = append(flags, "--"+each.Name)
 				}
 			}
 		}
@@ -176,12 +179,4 @@ func TestCommandTableMatchesTheDocs(t *testing.T) {
 func startsWith(typed []string, words string) bool {
 	command := strings.Fields(words)
 	return len(typed) >= len(command) && slices.Equal(typed[:len(command)], command)
-}
-
-// flagName is a flag as you type it: --server, or -o for a one-letter one.
-func flagName(name string) string {
-	if len(name) == 1 {
-		return "-" + name
-	}
-	return "--" + name
 }

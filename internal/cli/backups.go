@@ -48,15 +48,15 @@ const shownCopies = 10
 // copies of its databases, in the bucket and at the watchers that take
 // copies (restore.go), the last daily check and the copy it proved.
 // Without an app, outside the folder of one, it is every app, of the
-// server -s names or of all. --every and --keep change how often and how
-// long; with -s and no app, for the server, which every app without its
-// own takes.
+// server --server names or of all. --every and --keep change how often
+// and how long; with --server and no app, for the server, which every app
+// without its own takes.
 func backups(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("backups", "backups [app] [--every 1h] [--keep 30d] [--from <server>] [-s server] [--json]").withServer().withJSON()
-	from := flags.String("from", "", "see the copies another server made, like one that is gone")
+	flags := newFlags("backups", "backups [app] [--every 1h] [--keep 30d] [--from <server>] [--server <server>] [--json]").withServer().withJSON()
+	from := flags.String("from", "", flags.does("from"))
 	var set daemon.Schedule
-	flags.StringVar(&set.Every, "every", "", "take a copy this often, like 15m, 1h or 1d")
-	flags.StringVar(&set.Keep, "keep", "", "keep each copy this long, like 7d or 30d")
+	flags.StringVar(&set.Every, "every", "", flags.does("every"))
+	flags.StringVar(&set.Keep, "keep", "", flags.does("keep"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -111,7 +111,7 @@ func appBackupsOn(ctx context.Context, flags *flagSet, app, from string, stdout 
 func whereFlags(flags *flagSet, from string) string {
 	line := ""
 	if server := flags.serverNamed(); server != "" {
-		line += " -s " + server
+		line += " --server " + server
 	}
 	if from != "" {
 		line += " --from " + from + " --key"
@@ -304,7 +304,7 @@ func checkLine(database protocol.DatabaseBackup, now time.Time) string {
 
 // backUp is `moin backup [app]`: a copy of the app's databases now.
 func backUp(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("backup", "backup [app] [-s server] [--json]").withServer().withJSON()
+	flags := newFlags("backup", "backup [app] [--server <server>] [--json]").withServer().withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -474,8 +474,8 @@ func backupKey(ctx context.Context, server string) (*daemon.BackupKey, error) {
 // only its public half. --public takes a key you already have, like the
 // one of another server, instead of making one.
 func bucketKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("bucket key", "bucket key <server> [--public <age1…>] [-y]").withYes()
-	public := flags.String("public", "", "the public half of a backup key you already have, instead of a new one")
+	flags := newFlags("bucket key", "bucket key <server> [--public <age1…>] [--yes]").withYes()
+	public := flags.String("public", "", flags.does("public"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -605,7 +605,7 @@ func fetchAndOpen(ctx context.Context, server string, copy daemon.KeyCopy, key a
 	reader, writer := io.Pipe()
 	defer reader.Close()
 	go func() {
-		line := hereLine("bucket", "key", "send", copy.App, "--database", copy.Database, "--copy", copy.Copy)
+		line := hereLine("bucket", "key", "send", copy.App, "--db", copy.Database, "--copy", copy.Copy)
 		writer.CloseWithError(sshRun(ctx, server, line, nil, writer, os.Stderr))
 	}()
 	return openCopy(reader, copy.Kind, key)
@@ -686,8 +686,8 @@ func hereBucketKey(ctx context.Context, args []string, stdin io.Reader, stdout i
 		copy, err := daemon.KeyCopyHere(ctx, daemon.StateDir(), os.Stderr)
 		return respond(stdout, copy, err)
 	case "send":
-		flags := newFlags("here bucket key send", "here bucket key send <app> --database <name> [--copy <id>]")
-		database := flags.String("database", "", "the database")
+		flags := newFlags("here bucket key send", "here bucket key send <app> --db <name> [--copy <id>]")
+		database := flags.String("db", "", "the database")
 		copy := flags.String("copy", "", "the copy")
 		app, err := hereApp(flags, args[1:])
 		if err != nil {
@@ -706,11 +706,11 @@ func hereBucketKey(ctx context.Context, args []string, stdin io.Reader, stdout i
 func setBucket(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("bucket set", "bucket set <server> [--bucket <name>] [--access-key <key>] [--endpoint <url>] [--region <region>] [--path <folder>]")
 	var bucket daemon.Bucket
-	flags.StringVar(&bucket.Endpoint, "endpoint", "", "the S3 endpoint, like https://s3.example.com; none for AWS")
-	flags.StringVar(&bucket.Region, "region", "", "the region; default us-east-1")
-	flags.StringVar(&bucket.Bucket, "bucket", "", "the bucket's name")
-	flags.StringVar(&bucket.Path, "path", "", "a folder in the bucket for "+build.Name)
-	flags.StringVar(&bucket.AccessKey, "access-key", "", "the access key ID")
+	flags.StringVar(&bucket.Endpoint, "endpoint", "", flags.does("endpoint"))
+	flags.StringVar(&bucket.Region, "region", "", flags.does("region"))
+	flags.StringVar(&bucket.Bucket, "bucket", "", flags.does("bucket"))
+	flags.StringVar(&bucket.Path, "path", "", flags.does("path"))
+	flags.StringVar(&bucket.AccessKey, "access-key", "", flags.does("access-key"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -842,13 +842,13 @@ func alerts(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 func addAlert(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("alerts add", "alerts add <server> telegram [--token <bot-token>] [--chat-id <id>], or slack|discord|webhook [--url <url>], or email [--to <address>] [--smtp <host:port>] [--user <user>] [--from <address>], the password is asked or read from stdin")
 	var destination alert.Destination
-	flags.StringVar(&destination.Token, "token", "", "the token of your Telegram bot")
-	flags.StringVar(&destination.ChatID, "chat-id", "", "the Telegram chat the alerts go to")
-	flags.StringVar(&destination.URL, "url", "", "the webhook URL of Slack, Discord or your own")
-	flags.StringVar(&destination.To, "to", "", "the address the emails go to")
-	flags.StringVar(&destination.SMTP, "smtp", "", "the SMTP server that sends the emails, like smtp.example.com:587")
-	flags.StringVar(&destination.User, "user", "", "the user at the SMTP server")
-	flags.StringVar(&destination.From, "from", "", "who the emails are from, when the user is not an address")
+	flags.StringVar(&destination.Token, "token", "", flags.does("token"))
+	flags.StringVar(&destination.ChatID, "chat-id", "", flags.does("chat-id"))
+	flags.StringVar(&destination.URL, "url", "", flags.does("url"))
+	flags.StringVar(&destination.To, "to", "", flags.does("to"))
+	flags.StringVar(&destination.SMTP, "smtp", "", flags.does("smtp"))
+	flags.StringVar(&destination.User, "user", "", flags.does("user"))
+	flags.StringVar(&destination.From, "from", "", flags.does("from"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -980,7 +980,7 @@ func askSecret(stdin io.Reader, stdout io.Writer, question, name string) (string
 
 // removeAlert is `moin alerts rm <server> <n>`, n as `moin alerts` lists it.
 func removeAlert(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("alerts rm", "alerts rm <server> <n> [-y]").withYes()
+	flags := newFlags("alerts rm", "alerts rm <server> <n> [--yes]").withYes()
 	if err := flags.parse(args); err != nil {
 		return err
 	}

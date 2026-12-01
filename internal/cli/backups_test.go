@@ -242,25 +242,25 @@ func TestBackupsOfEveryApp(t *testing.T) {
 	}
 	t.Chdir(filepath.Join(dir, "plain"))
 	var out strings.Builder
-	if err := backups(t.Context(), []string{"-s", "prod"}, &out); err != nil || !strings.Contains(out.String(), " on prod") {
+	if err := backups(t.Context(), []string{"--server", "prod"}, &out); err != nil || !strings.Contains(out.String(), " on prod") {
 		t.Errorf("outside an app: %v\n%s", err, out.String())
 	}
 	t.Chdir(filepath.Join(dir, "blog"))
 	os.Remove(runs)
 	out.Reset()
-	if err := backups(t.Context(), []string{"-s", "prod"}, &out); err != nil || strings.Contains(out.String(), " on prod") || strings.Contains(readFile(t, runs), "'apps'") {
+	if err := backups(t.Context(), []string{"--server", "prod"}, &out); err != nil || strings.Contains(out.String(), " on prod") || strings.Contains(readFile(t, runs), "'apps'") {
 		t.Errorf("in the folder of blog: %v\n%s\nran %s", err, out.String(), readFile(t, runs))
 	}
 }
 
-// A hint names where the app is the way the command ran: -s, and --from
+// A hint names where the app is the way the command ran: --server, and --from
 // with --key.
 func TestWhereFlags(t *testing.T) {
 	flags := newFlags("backups", "backups").withServer()
-	if err := flags.parse([]string{"-s", "new"}); err != nil {
+	if err := flags.parse([]string{"--server", "new"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := whereFlags(flags, "prod"); got != " -s new --from prod --key" {
+	if got := whereFlags(flags, "prod"); got != " --server new --from prod --key" {
 		t.Errorf("got %q", got)
 	}
 	if got := whereFlags(newFlags("backups", "backups").withServer(), ""); got != "" {
@@ -273,8 +273,8 @@ func TestWhereFlags(t *testing.T) {
 func TestRestoreNeedsYourKey(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	failingSSH(t, needsKeyCode)
-	err := restore(t.Context(), []string{"shop", "-s", "second", "--from", "prod", "--to", "20261127T140000Z-482913", "-y"}, strings.NewReader(""), io.Discard)
-	want := "Open it with your backup key: `moin restore shop -s second --from prod --to 20261127T140000Z-482913 --key`"
+	err := restore(t.Context(), []string{"shop", "--server", "second", "--from", "prod", "--to", "20261127T140000Z-482913", "--yes"}, strings.NewReader(""), io.Discard)
+	want := "Open it with your backup key: `moin restore shop --server second --from prod --to 20261127T140000Z-482913 --key`"
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("err = %v", err)
 	}

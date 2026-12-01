@@ -21,12 +21,12 @@ import (
 // folder to the server, which builds and starts it. The first deploy to a
 // server sets moin up there; later ones go to where the app runs.
 func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("deploy", "deploy [server] [--image <image> | --catalog <name> [--domain <domain>]] [--app <name>] [--no-copy] [-y] [--json]").withServer().withYes().withJSON()
-	noCopy := flags.Bool("no-copy", false, "deploy without the copy of the databases just before it, when that copy fails")
-	image := flags.String("image", "", "run this image instead of building: the server pulls it, like ghcr.io/you/my-app:1.4, or one only this computer has, like my-app:dev, is sent")
-	catalogApp := flags.String("catalog", "", "deploy an app of the catalog, like umami, without a repo")
-	domain := flags.String("domain", "", "the catalog app's domain, set before it starts, like analytics.example.com")
-	appName := flags.String("app", "", "the app's name; default this folder's name, or the catalog app's")
+	flags := newFlags("deploy", "deploy [server] [--image <image> | --catalog <name> [--domain <domain>]] [--app <name>] [--no-copy] [--yes] [--json]").withServer().withYes().withJSON()
+	noCopy := flags.Bool("no-copy", false, flags.does("no-copy"))
+	image := flags.String("image", "", flags.does("image"))
+	catalogApp := flags.String("catalog", "", flags.does("catalog"))
+	domain := flags.String("domain", "", flags.does("domain"))
+	appName := flags.String("app", "", flags.does("app"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}

@@ -483,7 +483,7 @@ func TestCloudCopiesShowWithoutBucket(t *testing.T) {
 	// Picking a moin cloud copy points to the CLI restore (needs backup key).
 	press(m, "enter")
 	press(m, "enter")
-	if m.question != nil || !strings.Contains(m.message, "moin restore crm -s prod --to 20261129T050000Z-1") {
+	if m.question != nil || !strings.Contains(m.message, "moin restore crm --server prod --to 20261129T050000Z-1") {
 		t.Errorf("cloud copy pick = question:%v message:%q", m.question, m.message)
 	}
 }

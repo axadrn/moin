@@ -106,7 +106,7 @@ A time is a number and a unit: `m` minutes, `h` hours, `d` days. Like `15m`, `1h
 - `keep`: how long a copy stays in the bucket, counted from the newest copy. Default `7d`. Less than `1d` is an error. The three newest copies always stay, and so does the copy the last check restored.
 - `apps`: a schedule for one app. What it leaves out comes from the server's.
 
-`moin backups my-app --every 15m --keep 30d` sets an app's schedule, `moin backups -s my-server --every 6h` the server's. [How often](/docs/backups#how-often)
+`moin backups my-app --every 15m --keep 30d` sets an app's schedule, `moin backups --server my-server --every 6h` the server's. [How often](/docs/backups#how-often)
 
 The undo a restore leaves behind is kept just as long as the copies.
 

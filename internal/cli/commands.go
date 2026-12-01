@@ -17,9 +17,9 @@ type commandRow struct {
 	Flags []commandFlag `json:"flags,omitempty"`
 }
 
-// commandFlag is one flag: its long name, the value it takes, and what it
-// does. A flag without a value is on or off. Does is the text of the
-// flag in the code, which `--help` shows.
+// commandFlag is one flag: its name, the value it takes, and what it
+// does. A flag without a value is on or off. The code reads Does from
+// here, and `--help` shows it.
 type commandFlag struct {
 	Name  string `json:"name"`
 	Value string `json:"value,omitempty"`
@@ -67,7 +67,7 @@ var commandTable = []commandGroup{
 		{"deploy", "", "Deploy this folder again where it runs", deployFlags},
 		{"apps", "", "Every app on every server", []commandFlag{flagJSON}},
 		{"apps rm", "<app>", "Remove an app. Its volumes stay", []commandFlag{flagServer, flagYes}},
-		{"logs", "[app]", "The app's logs. -f follows them", []commandFlag{
+		{"logs", "[app]", "The app's logs. --follow keeps them coming", []commandFlag{
 			{"follow", "", "keep printing new lines until Ctrl-C"},
 			{"tail", "<n>", "how many lines from the end"},
 			flagServer, flagJSON,
@@ -119,18 +119,18 @@ var commandTable = []commandGroup{
 	}},
 	{"Backups", []commandRow{
 		{"backups", "[app]", "The copies of its databases and the last check. No app: every app", backupsFlags},
-		{"backups", "[app] --every 1h", "How often a copy. --keep 30d how long. -s alone: the server's", backupsFlags},
+		{"backups", "[app] --every 1h", "How often a copy. --keep 30d how long. --server alone: the server's", backupsFlags},
 		{"backup", "[app]", "A copy into the bucket now", []commandFlag{flagServer, flagJSON}},
 		{"backup download", "[app]", "One copy, opened with your backup key, as a file", []commandFlag{
 			{"to", "<copy>", "the copy, see `" + build.Name + " backups`; default the newest"},
-			{"database", "<name>", "the database, when the app has several"},
-			{"o", "<file>", "the file to write, - for stdout; default like my-app-<copy>.db"},
+			{"db", "<name>", "the database, when the app has several"},
+			{"out", "<file>", "the file to write, - for stdout; default like my-app-<copy>.db"},
 			{"key-file", "<file>", "a file with your backup key; else it is asked, or read from stdin"},
 			flagServer,
 		}},
 		{"restore", "[app]", "Go back to a copy. It can be undone", []commandFlag{
 			{"to", "<copy>", "a copy, a time in UTC, or an undo: see `" + build.Name + " backups`"},
-			{"database", "<name>", "the database, when the app has several"},
+			{"db", "<name>", "the database, when the app has several"},
 			{"from", "<server>", "restore a copy another server made, like one that is gone"},
 			{"key", "", "open the copy with your backup key, which " + build.Name + " asks for: for a copy another server made"},
 			flagServer, flagYes, flagJSON,

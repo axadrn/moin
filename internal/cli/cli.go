@@ -25,8 +25,8 @@ const usageTagline = "your app on your server. Backups checked every day."
 // usageFooter is the end of the help, under the commands.
 const usageFooter = `A server is a name from your ssh config, like my-server, or user@host. If
 ssh my-server works, moin works. Leave the app out in its folder. When it
-runs on two servers, add -s production. Every reading command takes --json.
-Every command shows its flags with --help.
+runs on two servers, add --server production. Every reading command
+takes --json. Every command shows its flags with --help.
 
 Docs: https://moin.run/docs`
 
@@ -328,8 +328,8 @@ func daemonCommand(ctx context.Context, args []string, stdin io.Reader, stdout i
 
 // uninstallDaemon removes moin from this server and says what stays.
 func uninstallDaemon(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("daemon uninstall", "daemon uninstall [--apps] [-y]").withYes()
-	withApps := flags.Bool("apps", false, "remove the apps with their data, the proxy, the tunnel and the firewall too")
+	flags := newFlags("daemon uninstall", "daemon uninstall [--apps] [--yes]").withYes()
+	withApps := flags.Bool("apps", false, flags.does("apps"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}

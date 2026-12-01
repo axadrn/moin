@@ -1,6 +1,6 @@
 ---
 title: "moin for agents"
-description: "Claude Code, Codex and Cursor drive moin through the CLI. --json to read. -y to delete. Exit codes to know. No MCP server: nothing on your server listens."
+description: "Claude Code, Codex and Cursor drive moin through the CLI. --json to read. --yes to delete. Exit codes to know. No MCP server: nothing on your server listens."
 group: "Reference"
 order: 4
 ---
@@ -10,7 +10,7 @@ AI coding agents like Claude Code, Codex and Cursor use moin the way you do. The
 ## What an agent needs
 
 - **`--json`**: every reading command takes it and prints JSON, not a table. `moin --json`, `moin apps --json`, `moin backups my-app --json`.
-- **`-y`**: a command that deletes or replaces something asks first. An agent has no terminal, so without `-y` it stops. With `-y`, the step shows in the transcript, and you can see it.
+- **`--yes`**: a command that deletes or replaces something asks first. An agent has no terminal, so without `--yes` it stops. With `--yes`, the step shows in the transcript, and you can see it.
 - **Exit codes**: `0` is good. Anything else is a failure, and the command says why. `moin exec` exits with the code of the command it ran.
 - **Quiet stdout**: with `--json`, `moin deploy`, `moin rollback`, `moin backup` and `moin restore` send their log to stderr. stdout holds only the JSON.
 
@@ -25,7 +25,7 @@ moin rollback my-app --to v3 --json
 
 - `moin deploy my-server --json` deploys the folder. The answer says which app and which deploy.
 - `moin --json` reads every server and app, and what needs you.
-- `moin logs my-app --json` prints the last lines of the app. It takes no `-f`.
+- `moin logs my-app --json` prints the last lines of the app. It takes no `--follow`.
 - `moin rollback my-app --to v3 --json` goes back to v3. With no `--to`, it goes to the one before the live one.
 
 A deploy that fails brings the last good one back. The agent sees the exit code and the log, and tries again.
