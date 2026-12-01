@@ -15,6 +15,7 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/protocol"
 )
 
 // moin never updates itself or a server on its own. Once a day it asks
@@ -175,13 +176,17 @@ func update(ctx context.Context, args []string, stdout io.Writer) error {
 			if err == nil {
 				return updateServer(ctx, server, stdout)
 			}
-			if errors.As(err, new(calledOther)) {
+			// root@203.0.113.7 is no app: no need to ask the servers.
+			if errors.As(err, new(calledOther)) && !protocol.ValidAppName(name) {
 				return err
 			}
 			notServer = err
 		}
 		err := updateApp(ctx, flags, name, *version, stdout)
 		if maybeServer && errors.As(err, new(noServer)) {
+			if errors.As(notServer, new(calledOther)) {
+				return notServer
+			}
 			return fmt.Errorf("%s is no app on your servers, and %w", name, notServer)
 		}
 		return err

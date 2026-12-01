@@ -178,6 +178,13 @@ func TestOldWordForAServer(t *testing.T) {
 	if !strings.Contains(stderr.String(), "root@203.0.113.7 is 203.0.113.7 on this laptop. Type: `moin logs shop --server 203.0.113.7`") {
 		t.Errorf("said %q", stderr.String())
 	}
+	// Only the server is changed, never an app of the same word.
+	if got := (calledOther{typed: "shop", name: "web-1", flag: true}).line([]string{"logs", "shop", "--server", "shop"}); got != "moin logs shop --server web-1" {
+		t.Errorf("flag: %q", got)
+	}
+	if got := (calledOther{typed: "prod", name: "web-1"}).line([]string{"keys", "rm", "prod", "prod"}); got != "moin keys rm web-1 prod" {
+		t.Errorf("word: %q", got)
+	}
 	stderr.Reset()
 	Run([]string{"update", "root@203.0.113.7"}, strings.NewReader(""), new(strings.Builder), &stderr)
 	if !strings.Contains(stderr.String(), "Type: `moin update 203.0.113.7`") {

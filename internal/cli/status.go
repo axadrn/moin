@@ -111,10 +111,14 @@ func knownServer(name string) (string, error) {
 	if slices.Contains(names, name) {
 		return name, nil
 	}
+	// The target first: only then user@ and the name, like root@web-1.
 	_, host, found := strings.Cut(name, "@")
-	for _, line := range lines {
-		if line.target == name || found && host == line.name {
-			return "", calledOther{typed: name, name: line.name}
+	for _, matches := range []func(serverLine) bool{
+		func(line serverLine) bool { return line.target == name },
+		func(line serverLine) bool { return found && host == line.name },
+	} {
+		if index := slices.IndexFunc(lines, matches); index >= 0 {
+			return "", calledOther{typed: name, name: lines[index].name}
 		}
 	}
 	yours := ""
@@ -125,22 +129,32 @@ func knownServer(name string) (string, error) {
 }
 
 // calledOther is a word for a server that this laptop calls by its name:
-// how it reaches it, or the word it went by before.
-type calledOther struct{ typed, name string }
+// how it reaches it, or the word it went by before. flag: the word was
+// the value of --server, else the first server word.
+type calledOther struct {
+	typed, name string
+	flag        bool
+}
 
 func (e calledOther) Error() string {
 	return fmt.Sprintf("%s is %s on this laptop", e.typed, e.name)
 }
 
-// line is the command as typed, with the server's name for the word.
+// line is the command as typed, with the server's name for the word: the
+// value of --server, or the first word that is it. Nothing after --.
 func (e calledOther) line(args []string) string {
 	words := []string{build.Name}
-	for _, arg := range args {
-		switch arg {
-		case e.typed:
-			arg = e.name
-		case "--server=" + e.typed:
-			arg = "--server=" + e.name
+	done := false
+	for i, arg := range args {
+		switch {
+		case done || arg == "--":
+			done = true
+		case e.flag && (arg == "--server="+e.typed || arg == "-server="+e.typed):
+			arg, done = strings.TrimSuffix(arg, e.typed)+e.name, true
+		case e.flag && arg == e.typed && i > 0 && (args[i-1] == "--server" || args[i-1] == "-server"):
+			arg, done = e.name, true
+		case !e.flag && arg == e.typed:
+			arg, done = e.name, true
 		}
 		words = append(words, arg)
 	}

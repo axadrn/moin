@@ -82,6 +82,11 @@ func (f *flagSet) parse(args []string) error {
 	}
 	if f.serverFlag != nil && *f.serverFlag != "" {
 		_, err := knownServer(*f.serverFlag)
+		var other calledOther
+		if errors.As(err, &other) {
+			other.flag = true
+			return other
+		}
 		return err
 	}
 	return nil
