@@ -187,7 +187,7 @@ func TestOnlyWhatRuns(t *testing.T) {
 }
 
 // TestBuildTagsRefused: a build may not name its image like another one,
-// such as the proxy's, which holds the Docker socket.
+// such as the proxy's.
 func TestBuildTagsRefused(t *testing.T) {
 	reason, err := checkResolved(t, "services:\n  web:\n    build:\n      context: .\n      tags: ['traefik:v3.6']\n", nil)
 	if err != nil || !strings.Contains(reason, "tags is not allowed") {

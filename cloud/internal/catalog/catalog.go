@@ -30,9 +30,8 @@ type Entry struct {
 	License string
 	// Image is the image the version picks the tag of, without a tag.
 	Image string
-	// Database is the app's database: postgres and sqlite, which moin backs
-	// up, or mysql, mongodb or clickhouse, which it does not yet; empty
-	// for none.
+	// Database is the app's database, which moin backs up: postgres,
+	// sqlite, mysql, mongodb or clickhouse; empty for none.
 	Database string
 	// Login says how to sign in the first time, if the app has a default.
 	Login string

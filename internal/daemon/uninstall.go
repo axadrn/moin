@@ -77,7 +77,7 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 		// The config holds the keys of the bucket. The copies in the bucket
 		// stay, and your own backup key still opens them.
 		logf("removing the config with the keys of the bucket, and the server's backup key, in %s", filepath.Dir(ConfigFile()))
-		for _, file := range []string{ConfigFile(), serverKeyFile()} {
+		for _, file := range []string{ConfigFile(), configLockFile(), serverKeyFile()} {
 			if err := os.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return nil, err
 			}
@@ -95,8 +95,9 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 		}
 		entries, _ := os.ReadDir(dir)
 		for _, entry := range entries {
-			// The apps keep their data and the proxy its certificates.
-			if entry.Name() == "apps" || entry.Name() == "traefik" {
+			// The apps keep their data, and the proxy its certificates
+			// and routes.
+			if entry.Name() == "apps" || entry.Name() == "traefik" || entry.Name() == "routes" {
 				continue
 			}
 			err = os.RemoveAll(filepath.Join(dir, entry.Name()))
