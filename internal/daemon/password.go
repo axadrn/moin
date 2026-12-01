@@ -42,8 +42,8 @@ func (a *apps) hasPassword(app string) bool {
 }
 
 // SetPasswordHere makes the app ask every visitor for user and password,
-// and starts it with them, without a build. When that fails, the
-// password stays as it was.
+// and starts it with them, without a build. When the start fails, the
+// new password stays: the safe side.
 func SetPasswordHere(ctx context.Context, dir, app, user, password string, out io.Writer) (Result, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
@@ -63,7 +63,7 @@ func SetPasswordHere(ctx context.Context, dir, app, user, password string, out i
 }
 
 // RemovePasswordHere lets every visitor in again and starts the app
-// without its password.
+// without its password. When the start fails, the password stays.
 func RemovePasswordHere(ctx context.Context, dir, app string, out io.Writer) (Result, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
@@ -90,33 +90,54 @@ func passwordHash(password string) (string, error) {
 	return string(hash), nil
 }
 
-// changePassword starts the app again, then sets its password, or
-// removes it for nil, and writes its routes with it, all under the app's
-// lock. The deploy never reads the password: only the routes carry it
-// to the proxy. So a deploy that fails changes nothing: a failed
-// `password off` leaves the app closed.
+// changePassword sets the app's password, or removes it for nil, and
+// starts the app with it. Closing goes first, opening goes last: a new
+// password is saved, and in the routes, before the deploy, so the app
+// never runs open while it waits; `password off` clears it only after
+// the deploy worked. A failed deploy leaves the password on, either way.
 func (a *apps) changePassword(ctx context.Context, app string, password *Password, out io.Writer) (Result, error) {
+	if password != nil {
+		if err := a.setPassword(app, password); err != nil {
+			return Result{}, err
+		}
+	}
 	result, err := a.deployHere(ctx, a.newStart(app), out)
 	if err != nil {
+		if password != nil {
+			err = fmt.Errorf("%w. The new password is saved, and every visitor needs it already", err)
+		}
 		return result, err
 	}
+	if password == nil {
+		err = a.setPassword(app, nil)
+	}
+	return result, err
+}
+
+// setPassword writes the app's password, nil for none, into its app.json
+// and its routes, under the app's lock. An app removed meanwhile gets
+// none. When the routes cannot be written, the old password stays.
+func (a *apps) setPassword(app string, password *Password) error {
 	defer a.lock(app)()
 	var old *Password
-	err = a.change(app, func(state *App) error {
+	err := a.change(app, func(state *App) error {
+		if state.Current == 0 {
+			return fmt.Errorf("%w: %s", ErrNoApp, app)
+		}
 		old, state.Password = state.Password, password
 		return nil
 	})
 	if err != nil {
-		return result, err
+		return err
 	}
 	if err := a.writeRoutes(app); err != nil {
 		_ = a.change(app, func(state *App) error {
 			state.Password = old
 			return nil
 		})
-		return result, err
+		return err
 	}
-	return result, nil
+	return nil
 }
 
 // passwordUsers are the lines the proxy asks with, user:hash, none for an

@@ -1,8 +1,13 @@
 package daemon
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/axadrn/moin/protocol"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -54,5 +59,47 @@ func TestFailedPasswordOffKeepsIt(t *testing.T) {
 	}
 	if users, err := a.passwordUsers("shop"); err != nil || len(users) != 1 {
 		t.Errorf("the routes would ask with %v, %v", users, err)
+	}
+}
+
+// TestFailedPasswordSetKeepsIt: a new password is saved and in the
+// routes before the deploy, so the app never runs open while it waits.
+// When the deploy fails, the new password stays: the safe side.
+func TestFailedPasswordSetKeepsIt(t *testing.T) {
+	dir := t.TempDir()
+	a := newApps(dir)
+	release := a.releaseDir("shop", 1)
+	if err := os.MkdirAll(release, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	saveJSON(filepath.Join(release, "compose.json"), map[string]any{"services": map[string]any{"web": map[string]any{"image": "shop:1"}}})
+	saveJSON(filepath.Join(release, "detected.json"), protocol.Detected{Service: "web", Port: 8080, Domains: []string{"shop.example.com"}})
+	if err := writeState(a.appFile("shop"), App{Current: 1, Project: "shop", Stopped: true}); err != nil {
+		t.Fatal(err)
+	}
+	// A cancelled context makes the deploy fail.
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	_, err := SetPasswordHere(ctx, dir, "shop", "ada", "open sesame", &strings.Builder{})
+	if err == nil || !strings.Contains(err.Error(), "The new password is saved") {
+		t.Fatalf("err = %v", err)
+	}
+	if state, _ := a.load("shop"); state.Password == nil || state.Password.User != "ada" {
+		t.Errorf("the password is %+v after a failed deploy", state.Password)
+	}
+	if body, err := os.ReadFile(a.routesFile("shop")); err != nil || !strings.Contains(string(body), "basicAuth") {
+		t.Errorf("the routes ask for no password: %v\n%s", err, body)
+	}
+}
+
+// TestPasswordOfARemovedApp: an app removed while the command waited
+// gets no password.
+func TestPasswordOfARemovedApp(t *testing.T) {
+	a := newApps(t.TempDir())
+	if err := a.setPassword("shop", &Password{User: "ada", Hash: "$2a$10$hash"}); err == nil {
+		t.Error("a removed app got a password")
+	}
+	if a.hasPassword("shop") {
+		t.Error("a stray password stayed")
 	}
 }
