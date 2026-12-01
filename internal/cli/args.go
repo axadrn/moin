@@ -165,7 +165,7 @@ func (f *flagSet) serverArgs(stdin io.Reader, others int) (server string, rest [
 		return "", nil, err
 	}
 	if len(servers) == 0 {
-		return "", nil, fmt.Errorf("you have no servers yet. Name one: `%s`", f.usage)
+		return "", nil, fmt.Errorf("you have no servers yet. Add one: `%s servers add <user@host>`", build.Name)
 	}
 	server, err = pickServer(stdin, terminal(os.Stderr), servers)
 	return server, nil, err

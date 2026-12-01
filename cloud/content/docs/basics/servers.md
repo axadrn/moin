@@ -69,4 +69,4 @@ Two things come with it:
 - **The web console.** A screen and a keyboard for your server, in the provider's website. It works even when nothing else does. Remember where it is.
 - **Root access over SSH.** From your laptop: `ssh root@203.0.113.7`.
 
-The server is empty. Linux, and nothing else. moin installs the rest the first time you deploy.
+The server is empty. Linux, and nothing else. moin installs the rest when you add it: `moin servers add root@203.0.113.7`.

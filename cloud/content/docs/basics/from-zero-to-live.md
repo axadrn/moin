@@ -102,7 +102,7 @@ Right after the first deploy, moin asks:
 ? Close public SSH, only Tailscale from now on? [Y/n]
 ```
 
-Install Tailscale on your laptop first, and log in. Then press Enter. moin puts the server in your tailnet, tries SSH over it, and only then closes port 22. moin connects over Tailscale from then on. It prints the new `HostName` for your own `ssh` in `~/.ssh/config`. [Tailscale](/docs/basics/tailscale)
+Install Tailscale on your laptop first, and log in. Then press Enter. moin puts the server in your tailnet, tries SSH over it, and only then closes port 22. moin connects over Tailscale from then on. For `ssh` of your own, it prints the new way in. [Tailscale](/docs/basics/tailscale)
 
 ## 7. A domain
 
