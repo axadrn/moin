@@ -55,7 +55,7 @@ func domains(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 		}
 	}
 	if len(list) > 0 {
-		hint(stdout, "Add one with", build.Name+" domains add "+list[0].App+".example.com --app "+list[0].App+" --server "+list[0].Server)
+		hint(stdout, "Add one with", build.Name+" domains add <domain> "+listTarget(list[0].Server, list[0].App, len(list) > 1))
 	}
 	return nil
 }

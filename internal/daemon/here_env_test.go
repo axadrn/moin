@@ -37,6 +37,14 @@ func TestEnvBeforeTheFirstDeploy(t *testing.T) {
 	}
 }
 
+// An app with neither env nor release is not on this server: its env
+// list is no empty list, so the CLI says where it runs.
+func TestEnvNamesOfAnAppNotHere(t *testing.T) {
+	if _, err := EnvNamesHere(t.TempDir(), "shop"); !errors.Is(err, ErrNoApp) {
+		t.Errorf("err = %v, want ErrNoApp", err)
+	}
+}
+
 // TestEnvVarSetKeepsTheOthers: setting one env var leaves the others, and
 // a value with a line break comes back the same.
 func TestEnvVarSetKeepsTheOthers(t *testing.T) {

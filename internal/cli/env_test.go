@@ -135,6 +135,29 @@ func TestEnvOfEveryApp(t *testing.T) {
 	}
 }
 
+// One app whose env cannot be read leaves the others in the list, and a
+// list of many apps hints at no one of them.
+func TestEnvListGoesOn(t *testing.T) {
+	testLaptop(t)
+	dir := t.TempDir()
+	fake := "#!/bin/sh\ncase \"$*\" in\n*apps*) echo '{\"apps\": [{\"name\": \"shop\"}, {\"name\": \"blog\"}]}' ;;\n*blog*) exit 1 ;;\n*) echo '[\"API_KEY\"]' ;;\nesac\n"
+	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
+	t.Setenv("PATH", dir)
+	var out bytes.Buffer
+	if err := env(context.Background(), []string{"--server", "prod"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "API_KEY") {
+		t.Errorf("err = %v, out %q", err, out.String())
+	}
+	if !strings.Contains(out.String(), "env edit --app shop --server prod") {
+		t.Errorf("one app shown, the hint names it: %q", out.String())
+	}
+	fake = strings.Replace(fake, "*blog*) exit 1 ;;\n", "", 1)
+	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
+	out.Reset()
+	if err := env(context.Background(), []string{"--server", "prod"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "env edit --app <app> --server <server>") {
+		t.Errorf("two apps, the hint names none: %v, %q", err, out.String())
+	}
+}
+
 // TestCompose prints the file as it is, or as JSON.
 func TestCompose(t *testing.T) {
 	fakeServer(t, "", `{"app":"shop","release":3,"compose":"name: moin-shop\n"}`)

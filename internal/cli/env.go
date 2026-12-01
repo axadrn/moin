@@ -69,7 +69,7 @@ func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		}
 	}
 	if len(list) > 0 {
-		hint(stdout, "Change them with", build.Name+" env edit --app "+list[0].App+" --server "+list[0].Server)
+		hint(stdout, "Change them with", build.Name+" env edit "+listTarget(list[0].Server, list[0].App, len(list) > 1))
 	}
 	return nil
 }
