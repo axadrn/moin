@@ -61,7 +61,7 @@ func deploys(ctx context.Context, args []string, stdout io.Writer) error {
 		return printJSON(stdout, list)
 	}
 	if len(list) == 0 {
-		fmt.Fprintln(stdout, "No apps yet, so no deploys.")
+		fmt.Fprintln(stdout, noApps(flags, "deploys"))
 	}
 	for index, each := range list {
 		if index > 0 {

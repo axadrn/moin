@@ -471,12 +471,21 @@ func overview(ctx context.Context, name string, args []string, stdout io.Writer)
 	}
 	rows := askServers(ctx, servers)
 	if app := flags.appNamed(); app != "" {
+		if err := checkApp(app); err != nil {
+			return err
+		}
+		// Only the servers that run the app, and those that did not answer.
 		for index := range rows {
 			rows[index].status.Apps = slices.DeleteFunc(rows[index].status.Apps, func(each daemon.AppStatus) bool { return each.Name != app })
 		}
+		rows = slices.DeleteFunc(rows, func(row serverRow) bool { return row.err == nil && len(row.status.Apps) == 0 })
 	}
 	if flags.json() {
 		return printJSON(stdout, overviewJSON(rows))
+	}
+	if len(rows) == 0 {
+		fmt.Fprintln(stdout, noApps(flags, "apps"))
+		return nil
 	}
 	printApps(stdout, rows)
 	printNeeds(stdout, rows)

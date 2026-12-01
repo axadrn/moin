@@ -198,4 +198,8 @@ func TestAppsNarrowed(t *testing.T) {
 	if ran := readFile(t, runs); strings.Count(ran, "\n") != 1 {
 		t.Errorf("--server prod asked more than prod:\n%s", ran)
 	}
+	out.Reset()
+	if err := run(t.Context(), []string{"apps", "--app", "wiki"}, strings.NewReader(""), &out); err != nil || out.String() != "No server of yours runs wiki.\n" {
+		t.Errorf("--app wiki: %v\n%s", err, out.String())
+	}
 }

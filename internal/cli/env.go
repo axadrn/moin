@@ -42,6 +42,10 @@ func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		if err := sshJSON(ctx, server, []string{"env", app}, nil, &names); err != nil {
 			return err
 		}
+		if names == nil {
+			// An app without env vars has an empty list, never null.
+			names = []string{}
+		}
 		list = append(list, appEnv{Server: server, App: app, Names: names})
 		return nil
 	})
@@ -52,7 +56,7 @@ func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		return printJSON(stdout, list)
 	}
 	if len(list) == 0 {
-		fmt.Fprintln(stdout, "No apps yet, so no env vars.")
+		fmt.Fprintln(stdout, noApps(flags, "env vars"))
 	}
 	for _, each := range list {
 		fmt.Fprintln(stdout, style.Bold.Render(each.App)+style.Muted.Render(" on "+each.Server))

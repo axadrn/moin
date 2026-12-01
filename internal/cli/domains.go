@@ -39,7 +39,7 @@ func domains(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 		return printJSON(stdout, list)
 	}
 	if len(list) == 0 {
-		fmt.Fprintln(stdout, "No apps yet, so no domains.")
+		fmt.Fprintln(stdout, noApps(flags, "domains"))
 	}
 	for _, each := range list {
 		fmt.Fprintln(stdout, style.Bold.Render(each.App)+style.Muted.Render(" on "+each.Server))
