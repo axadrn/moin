@@ -264,15 +264,18 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	if err != nil {
 		return err
 	}
-	// A server this laptop has, by its name or its target, is asked again
-	// the way this laptop reaches it.
+	// The word is how to reach the server, never its name. A server this
+	// laptop reaches that way is asked again, at its address.
 	lines, err := readServers()
 	if err != nil {
 		return err
 	}
 	line, server := serverLine{target: word}, word
-	if index := slices.IndexFunc(lines, func(each serverLine) bool { return each.name == word || each.target == word }); index >= 0 {
+	if index := slices.IndexFunc(lines, func(each serverLine) bool { return each.target == word }); index >= 0 {
 		line, server = lines[index], lines[index].name
+	} else if known, ok := findServer(word); ok {
+		// ssh would go to the server of that name, maybe not the one meant.
+		return fmt.Errorf("%s is the name of a server here, reached at %s. Add another server by its address: `%s servers add <user@host>`", word, known.target, build.Name)
 	}
 	info, err := probe(ctx, server)
 	if err != nil {
@@ -290,8 +293,11 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	switch {
 	case status.Name != "" && !daemon.ValidServerName(status.Name):
 		return fmt.Errorf("the server calls itself %q, which cannot name a server. Fix name: in its /etc/%s/config.yml", status.Name, build.Name)
+	case status.Name == "" && build.IsRelease(info.version) && build.NewerVersion(build.Version, info.version):
+		// It has a name, but its moin is too old to say it.
+		return fmt.Errorf("%s runs %s %s, which does not say its name. Whoever has it on their laptop updates it first: `%s update <name>`. Then add it again: `%s servers add %s`", line.target, build.Name, info.version, build.Name, build.Name, line.target)
 	case status.Name == "":
-		// A new server, or a moin from before that does not say it.
+		// A new server: it gets a name.
 		if *name, err = askName(line.target, *name, stdin, stdout); err != nil {
 			return err
 		}
