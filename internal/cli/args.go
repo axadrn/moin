@@ -117,7 +117,7 @@ func (f *flagSet) wrong() error {
 }
 
 // usageError is a command used in a way it does not know: arguments or
-// flags. On a server it is most likely a CLI newer than the server.
+// flags. On a server it is most likely a CLI and a server of different versions.
 type usageError string
 
 func (e usageError) Error() string { return string(e) }
