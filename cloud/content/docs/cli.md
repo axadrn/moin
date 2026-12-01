@@ -185,7 +185,7 @@ In a script, `moin bucket set` takes `--endpoint`, `--bucket` and `--access-key`
 | Command | What it does |
 | --- | --- |
 | `moin watcher` | each server's watchers. For moin cloud also your plan, the trial days left and the billing link |
-| `moin watcher connect <server>` | the server reports to moin cloud. The first time, the browser signs this laptop in |
+| `moin watcher connect <server>` | the server reports to moin cloud. The first time, the browser signs this laptop in. A server without a backup key of yours gets one, shown once |
 | `moin watcher connect <server> <url> <token>` | the server reports to a watcher you run |
 | `moin watcher disconnect <server> [url]` | the server stops reporting there. Without an address: moin cloud. It asks first |
 | `moin watcher logout` | sign this laptop out of moin cloud. The servers keep reporting. [Sessions](/docs/cloud#sessions) |

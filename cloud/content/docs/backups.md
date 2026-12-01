@@ -128,11 +128,10 @@ No bucket of your own? With a paid [moin cloud](/docs/cloud#a-copy-your-server-c
 
 ```bash
 moin watcher connect my-server
-moin bucket key my-server
 ```
 
 - **What goes**: every scheduled copy of every database, on the [schedule](#how-often).
-- **Encrypted with your key**: on the server, for the server's key and [your backup key](#your-backup-key). moin cloud can't read a copy. A restore from moin cloud needs your key, so make it first: `moin bucket key my-server`.
+- **Encrypted with your key**: on the server, for the server's key and [your backup key](#your-backup-key). moin cloud can't read a copy. `moin watcher connect` also makes your backup key, so you can always read your copies.
 - **Proven first**: the first copy of each day is restored and read on your server before it leaves. A copy that does not restore is not uploaded. [The daily check](#the-daily-check)
 - **Out of reach**: your server can add a copy there. It can never read, list or delete one. Each stays 14 days.
 - **Restore**: `moin backups my-app` lists them beside the copies in your bucket, WHERE says `moin cloud`. `moin restore my-app` puts one back, also on a new server. [Restore from moin cloud](/docs/cloud#a-copy-your-server-cant-delete)
@@ -152,7 +151,7 @@ When the server is gone, its key is gone with it. Then only your key opens its c
 
 ## Your backup key
 
-`moin bucket set` makes it for a server that has none yet:
+`moin bucket set` and `moin watcher connect` to moin cloud make it for a server that has none yet:
 
 ```text
 Your backup key for my-server. It is shown once.

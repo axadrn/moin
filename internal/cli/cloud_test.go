@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -147,5 +148,52 @@ func TestCloudCallOffATerminal(t *testing.T) {
 	_, err := cloudCall(t.Context(), strings.NewReader(""), io.Discard, http.MethodPost, "/api/cloud/servers", nil, nil)
 	if err == nil || !strings.Contains(err.Error(), "Sign in on a terminal first") || asked {
 		t.Errorf("err = %v, asked %v", err, asked)
+	}
+}
+
+// Connecting to moin cloud gives a server without a backup key of yours
+// one, shown once, so you can always read its copies in moin cloud. A
+// server that has one keeps it.
+func TestCloudConnectMakesYourKey(t *testing.T) {
+	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]string{"url": "https://moin.example.com", "token": "server-token"})
+	}))
+	defer cloud.Close()
+	for _, has := range []string{`null`, `{"public": "age1old", "confirmed": true}`} {
+		t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+		t.Setenv("MOIN_CLOUD_URL", cloud.URL)
+		if err := saveCloudSession(cloudSession{URL: cloudURL(), Token: "secret"}); err != nil {
+			t.Fatal(err)
+		}
+		dir := t.TempDir()
+		sent := filepath.Join(dir, "sent")
+		fake := "#!/bin/sh\ncase \"$*\" in\n" +
+			"*\"'key' 'set'\"*) read -r line; printf '%s' \"$line\" > " + sent + " ;;\n" +
+			"*\"'bucket' 'key'\"*) printf '%s' '" + has + "' ;;\n" +
+			"*) read -r line || true ;;\nesac\n"
+		if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("PATH", dir)
+		var out strings.Builder
+		if err := cloudConnect(t.Context(), "prod", strings.NewReader(""), &out); err != nil {
+			t.Fatal(err)
+		}
+		data, _ := os.ReadFile(sent)
+		if has != `null` {
+			if len(data) > 0 || strings.Contains(out.String(), "AGE-SECRET-KEY-") {
+				t.Errorf("a server with a key got another: %q\n%s", data, out.String())
+			}
+			continue
+		}
+		var key daemon.BackupKey
+		if err := json.Unmarshal(data, &key); err != nil || !strings.HasPrefix(key.Public, "age1") {
+			t.Errorf("the server got %q: %v", data, err)
+		}
+		for _, want := range []string{"AGE-SECRET-KEY-", "bucket confirm prod"} {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("no %q in\n%s", want, out.String())
+			}
+		}
 	}
 }

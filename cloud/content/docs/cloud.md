@@ -26,6 +26,8 @@ The first time, it opens the browser. Sign in with GitHub or a link we send to y
 
 Then my-server gets a token. From then on my-server reports to moin cloud. Connect every server the same way.
 
+A server without a backup key of yours gets one now, shown once, so you can always read your copies in moin cloud. Put it in your password manager, and paste it back to confirm it. [Your backup key](/docs/backups#your-backup-key)
+
 The sign-in needs a terminal. In a script or from an agent, a laptop that is not signed in stops right away and says so. Sign in once on a terminal, then scripts work too.
 
 Alerts are set once, on the server: `moin alerts add my-server telegram`. Each report carries them, so moin cloud alerts there too, and sends a mail. [Watcher](/docs/watcher#alerts)
@@ -91,7 +93,7 @@ Your server holds the key to your own bucket. That key can delete copies, becaus
 So moin cloud keeps a copy, during the trial and with a subscription:
 
 - Each scheduled copy of every database goes to moin cloud. With your own bucket it goes there too, and moin cloud holds the second copy. Without one, moin cloud holds the only copy. [Copies to moin cloud](/docs/backups#copies-to-moin-cloud)
-- Encrypted on your server, for the server's key and [your backup key](/docs/backups#your-backup-key). moin cloud can't read it. Make your key with `moin bucket key my-server`: a restore needs it.
+- Encrypted on your server, for the server's key and [your backup key](/docs/backups#your-backup-key). moin cloud can't read it. `moin watcher connect` also makes your backup key, so you can always read your copies.
 - Proven before it leaves: the first copy of each day is restored and read on your server. A copy that does not restore is not uploaded.
 - Your server can add copies. It can never read, list, delete or overwrite one.
 - Each copy stays 14 days, then goes. The newest copy of a database always stays.

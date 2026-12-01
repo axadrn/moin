@@ -77,7 +77,7 @@ Every copy is encrypted on the server, before it leaves. Your bucket only ever h
 Two keys open them:
 
 - **The server's key.** For the daily check.
-- **Your backup key.** moin shows it to you once, when you set the bucket. Put it in your password manager.
+- **Your backup key.** moin shows it to you once, when you set the bucket or connect moin cloud. Put it in your password manager.
 
 When the server is gone, its key is gone with it. Then only your key opens the copies. So moin makes you paste it back once, and opens a real copy with it, on your laptop. Now you know it works.
 
