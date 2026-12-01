@@ -356,9 +356,10 @@ A server without a bucket has no place for the copy. Set one, or write without a
 
 ## When the server is gone
 
-Your copies are in your bucket, and your backup key opens them. Set up a new server, here `new`, and deploy the app there:
+Your copies are in your bucket, and your backup key opens them. Add a new server, here `new`, and deploy the app there:
 
 ```bash
+moin servers add root@198.51.100.4 --name new
 cd my-app
 moin deploy new
 moin bucket set new
