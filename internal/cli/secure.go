@@ -67,7 +67,7 @@ func offerClose(ctx context.Context, server string, stdin io.Reader, stdout io.W
 // and comes on ports 80 and 443 again.
 func secure(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("secure", "secure <server> [--tunnel off]")
-	tunnel := flags.String("tunnel", "", "off: the web on ports 80 and 443 again, not through the tunnel")
+	tunnel := flags.String("tunnel", "", flags.does("tunnel"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -381,7 +381,7 @@ func laptopTailnet(ctx context.Context) error {
 	var self thisComputer
 	out, err := exec.CommandContext(ctx, "tailscale", "status", "--self", "--peers=false", "--json").Output()
 	if err != nil || json.Unmarshal(out, &self) != nil || self.BackendState != "Running" {
-		return errors.New("this computer needs Tailscale first, logged in, with its `tailscale` command. Get it at https://tailscale.com/download")
+		return errors.New("this computer needs Tailscale first, logged in, with its `tailscale` command. Get it at https://tailscale.com/download. On a Mac, the Tailscale app adds the command: Settings, CLI integration, Install Now")
 	}
 	return nil
 }
@@ -427,14 +427,18 @@ func tailnetRulesFix(server string, tailnet daemon.Tailnet, self thisComputer) s
 // your ssh config, where the alias may live in an Include, a Match block
 // or your dotfiles, and a wrong edit locks you out of more than moin.
 func pointAt(stdout io.Writer, server, public, reach string) error {
+	target, _ := sshTarget(server)
 	if err := setAddress(server, reach); err != nil {
 		return err
 	}
-	host := serverName(server)
+	host := target
+	if _, after, found := strings.Cut(target, "@"); found {
+		host = after
+	}
 	fmt.Fprintln(stdout, "  "+style.Muted.Render(build.Name+" reaches "+server+" at "+reach+" from now on."))
-	// A name that is the address itself is no alias of your ssh config.
+	// A target that is the address itself is no alias of your ssh config.
 	if host == public {
-		fmt.Fprintln(stdout, "  "+style.Muted.Render("For ssh of your own: ")+command(stdout, strings.TrimSuffix(server, host)+reach))
+		fmt.Fprintln(stdout, "  "+style.Muted.Render("For ssh of your own: ")+command(stdout, strings.TrimSuffix(target, host)+reach))
 		return nil
 	}
 	fmt.Fprintln(stdout, "  "+style.Muted.Render("For ssh of your own, point "+host+" at the tailnet. In ~/.ssh/config, set:"))
@@ -443,15 +447,16 @@ func pointAt(stdout io.Writer, server, public, reach string) error {
 	return nil
 }
 
-// sshHostname is the address ssh dials for server, from `ssh -G`, or
-// the one the servers file has for it.
+// sshHostname is the address ssh dials for server, from `ssh -G` of its
+// target, or the one the servers file has for it.
 func sshHostname(ctx context.Context, server string) (string, error) {
-	if address := serverAddress(server); address != "" {
+	target, address := sshTarget(server)
+	if address != "" {
 		return address, nil
 	}
-	out, err := exec.CommandContext(ctx, "ssh", "-G", "--", server).Output()
+	out, err := exec.CommandContext(ctx, "ssh", "-G", "--", target).Output()
 	if err != nil {
-		return "", fmt.Errorf("ssh -G %s: %w", server, err)
+		return "", fmt.Errorf("ssh -G %s: %w", target, err)
 	}
 	scanner := bufio.NewScanner(strings.NewReader(string(out)))
 	for scanner.Scan() {
@@ -459,7 +464,7 @@ func sshHostname(ctx context.Context, server string) (string, error) {
 			return name, nil
 		}
 	}
-	return "", fmt.Errorf("ssh -G %s names no host", server)
+	return "", fmt.Errorf("ssh -G %s names no host", target)
 }
 
 // answersSSH is the first of addresses that takes a connection on port
@@ -503,7 +508,9 @@ func unlock(ctx context.Context, args []string, stdout io.Writer) error {
 	if err := noArguments("unlock", args); err != nil {
 		return err
 	}
-	if _, err := os.Stat(daemon.StateDir()); err != nil {
+	// Only on a server: a machine that is only a watcher keeps its sshd
+	// as it is.
+	if !daemon.ServerHere(ctx, daemon.StateDir()) {
 		return fmt.Errorf("%s unlock runs on the server, not here: type `sudo %s unlock` in your provider's web console of the server", build.Name, remoteBinary)
 	}
 	if err := daemon.UnlockHere(ctx, daemon.StateDir()); err != nil {

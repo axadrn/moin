@@ -14,6 +14,9 @@ import (
 // Status is what runs on this server, for `moin` and `moin apps` on your
 // laptop.
 type Status struct {
+	// Name is the server's own name, "" for a server that has none yet or
+	// a moin before it said it. The laptop follows it.
+	Name     string      `json:"name"`
 	Version  string      `json:"version"`
 	Apps     []AppStatus `json:"apps"`
 	Watchers []string    `json:"watchers"`
@@ -62,14 +65,19 @@ func StatusHere(ctx context.Context, dir string) Status {
 		status.Watchers = watchers
 	}
 	status.PublicSSH = PublicSSHHere(ctx, dir)
-	file, _ := loadServerFile(dir)
-	tunnel := file.TunnelToken != ""
-	status.Tunnel = &tunnel
+	// Without its config the server can't tell whether a tunnel runs.
+	if closed, _, err := loadSecurity(dir); err == nil {
+		tunnel := closed.TunnelToken != ""
+		status.Tunnel = &tunnel
+	}
 	status.KnocksToday = knocksToday(dir)
-	config, err := LoadConfig()
+	config, err := readConfig()
+	// The name it was given, never the hostname: the laptop takes no guess.
+	status.Name = config.Name
+	config = named(config)
 	// Without its config the server knows no name for the commands.
-	named := err == nil
-	if named {
+	known := err == nil
+	if known {
 		statuses := a.backups.statuses(ctx)
 		status.Needs = append(backupKeyNeeds(config, statuses), backupNeeds(config, statuses)...)
 		status.Needs = append(status.Needs, tailnetStatusNeeds(ctx, dir, config.Name)...)
@@ -81,7 +89,7 @@ func StatusHere(ctx context.Context, dir string) Status {
 		if release == 0 {
 			continue
 		}
-		detected, _ := a.live(app)
+		detected := a.live(app)
 		entry := AppStatus{
 			Name:      app,
 			Release:   release,
@@ -92,7 +100,7 @@ func StatusHere(ctx context.Context, dir string) Status {
 		}
 		entry.Stopped = !entry.Running && a.stoppedOnPurpose(app)
 		for _, port := range published[app] {
-			if named {
+			if known {
 				status.Needs = append(status.Needs, Need{Text: app + ": " + port.Text(), Command: build.Name + " secure " + config.Name})
 			}
 		}

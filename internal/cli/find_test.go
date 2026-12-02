@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -50,10 +51,11 @@ func TestAppArgs(t *testing.T) {
 	}
 }
 
-// TestServerFlag: -s and --server name the same server, before or after
+// TestServerFlag: --server names the server, before or after
 // the app.
 func TestServerFlag(t *testing.T) {
-	for _, args := range [][]string{{"shop", "-s", "prod"}, {"--server", "prod", "shop"}} {
+	testLaptop(t)
+	for _, args := range [][]string{{"shop", "--server", "prod"}, {"--server", "prod", "shop"}} {
 		flags := newFlags("logs", "logs [app]").withServer()
 		if err := flags.parse(args); err != nil {
 			t.Fatal(err)
@@ -67,11 +69,14 @@ func TestServerFlag(t *testing.T) {
 // TestRememberApps keeps what each server that answered runs, and what is
 // known of a server that did not answer.
 func TestRememberApps(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testLaptop(t)
 	rememberApp("prod", "shop")
 	rememberApp("prod", "blog")
 	rememberApp("staging", "shop")
 	rememberApp("prod", "shop")
+	if err := saveServer(serverLine{"staging", "staging", ""}); err != nil {
+		t.Fatal(err)
+	}
 	if got := knownServers("shop"); !reflect.DeepEqual(got, []string{"prod", "staging"}) {
 		t.Fatalf("shop runs on %q", got)
 	}
@@ -88,74 +93,129 @@ func TestRememberApps(t *testing.T) {
 	}
 }
 
-// TestServersFile: one name per line, once, comments and blanks skipped.
+// TestServersFile: a name, its target and its address per line. A line
+// from before, the word ssh reached alone or with its address, has that
+// word as target, and as name without its user.
 func TestServersFile(t *testing.T) {
-	if got, _ := parseServers("prod\n\n# old\nroot@203.0.113.7\nprod\n"); !slices.Equal(got, []string{"prod", "root@203.0.113.7"}) {
+	got := parseServers("prod\n\n# old\nold 100.64.0.1\nroot@203.0.113.9\nweb-1 root@203.0.113.7 -\nweb-2 web-2 100.64.0.2\nprod\n")
+	want := []serverLine{
+		{"prod", "prod", ""},
+		{"old", "old", "100.64.0.1"},
+		{"203.0.113.9", "root@203.0.113.9", ""},
+		{"web-1", "root@203.0.113.7", ""},
+		{"web-2", "web-2", "100.64.0.2"},
+	}
+	if !slices.Equal(got, want) {
 		t.Errorf("parseServers = %q", got)
 	}
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	for _, server := range []string{"prod", "staging", "prod"} {
-		if err := addServer(server); err != nil {
+	for _, line := range []serverLine{{"prod", "root@203.0.113.7", ""}, {"staging", "staging", ""}, {"prod", "root@203.0.113.7", ""}} {
+		if err := saveServer(line); err != nil {
 			t.Fatal(err)
 		}
 	}
-	got, err := loadServers()
-	if err != nil || !slices.Equal(got, []string{"prod", "staging"}) {
-		t.Errorf("servers = %q, %v", got, err)
+	// The same target under a new name, as after a rename: one line.
+	if err := saveServer(serverLine{"web-1", "root@203.0.113.7", ""}); err != nil {
+		t.Fatal(err)
+	}
+	if err := setAddress("staging", "100.64.0.2"); err != nil {
+		t.Fatal(err)
+	}
+	file, _ := serversFile()
+	if body, _ := os.ReadFile(file); string(body) != "web-1 root@203.0.113.7 -\nstaging staging 100.64.0.2\n" {
+		t.Errorf("servers file:\n%s", body)
+	}
+	if target, address := sshTarget("staging"); target != "staging" || address != "100.64.0.2" {
+		t.Errorf("staging: ssh %s at %s", target, address)
+	}
+	if target, _ := sshTarget("root@new"); target != "root@new" {
+		t.Errorf("a word no line names: ssh %s", target)
 	}
 }
 
-// TestShortServerName: my-server means the saved root@my-server, when it
-// is the only one with that host. Any other name stays as typed.
-func TestShortServerName(t *testing.T) {
-	servers := []string{"root@my-server", "my-other", "root@web-1", "deploy@web-1"}
-	for name, want := range map[string]string{
-		"my-server":      "root@my-server",
-		"root@my-server": "root@my-server",
-		"my-other":       "my-other",
-		"web-1":          "web-1",
-		"ada@my-server":  "ada@my-server",
-		"new-server":     "new-server",
-	} {
-		if got := matchServer(servers, name); got != want {
-			t.Errorf("matchServer(%q) = %q, want %q", name, got, want)
+// TestOnlyKnownServers: --server and a server word take only the names of
+// the servers file. Nothing is guessed: my-server is not root@my-server.
+func TestOnlyKnownServers(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := saveServer(serverLine{"web-1", "root@my-server", ""}); err != nil {
+		t.Fatal(err)
+	}
+	flags := newFlags("logs", "logs [app]").withServer()
+	if err := flags.parse([]string{"shop", "--server", "web-1"}); err != nil || flags.serverNamed() != "web-1" {
+		t.Errorf("--server web-1: %q, %v", flags.serverNamed(), err)
+	}
+	want := "no server my-server on this laptop. Yours: web-1. Add it: `moin servers add <user@host>`"
+	flags = newFlags("logs", "logs [app]").withServer()
+	if err := flags.parse([]string{"shop", "--server", "my-server"}); err == nil || err.Error() != want {
+		t.Errorf("--server my-server: %v", err)
+	}
+	flags = newFlags("secure", "secure <server>")
+	if err := flags.parse([]string{"my-server"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := flags.serverArgs(strings.NewReader(""), 0); err == nil || err.Error() != want {
+		t.Errorf("secure my-server: %v", err)
+	}
+}
+
+// A word that is how this laptop reaches a server, like root@203.0.113.7
+// from before for 203.0.113.7, stops with the command as typed, with the
+// server's name. It never acts.
+func TestOldWordForAServer(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := writeServers([]serverLine{{"203.0.113.7", "root@203.0.113.7", ""}, {"web-1", "prod", ""}}); err != nil {
+		t.Fatal(err)
+	}
+	for typed, name := range map[string]string{"root@203.0.113.7": "203.0.113.7", "prod": "web-1", "root@web-1": "web-1"} {
+		_, err := knownServer(typed)
+		var other calledOther
+		if !errors.As(err, &other) || other.name != name {
+			t.Errorf("%s: %v", typed, err)
 		}
 	}
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	if err := addServer("root@my-server"); err != nil {
-		t.Fatal(err)
+	var stderr strings.Builder
+	Run([]string{"logs", "shop", "--server", "root@203.0.113.7"}, strings.NewReader(""), new(strings.Builder), &stderr)
+	if !strings.Contains(stderr.String(), "root@203.0.113.7 is 203.0.113.7 on this laptop. Type: `moin logs shop --server 203.0.113.7`") {
+		t.Errorf("said %q", stderr.String())
 	}
-	flags := newFlags("secure", "secure <server>").withServer()
-	if err := flags.parse([]string{"my-server", "-s", "my-server"}); err != nil {
-		t.Fatal(err)
+	// Only the server is changed, never an app of the same word.
+	if got := (calledOther{typed: "shop", name: "web-1", flag: true}).line([]string{"logs", "shop", "--server", "shop"}); got != "moin logs shop --server web-1" {
+		t.Errorf("flag: %q", got)
 	}
-	server, _, err := flags.serverArgs(strings.NewReader(""), 0)
-	if err != nil || server != "root@my-server" || flags.serverNamed() != "root@my-server" {
-		t.Errorf("server %q, -s %q, err %v", server, flags.serverNamed(), err)
+	if got := (calledOther{typed: "prod", name: "web-1"}).line([]string{"keys", "rm", "prod", "prod"}); got != "moin keys rm web-1 prod" {
+		t.Errorf("word: %q", got)
+	}
+	stderr.Reset()
+	Run([]string{"update", "root@203.0.113.7"}, strings.NewReader(""), new(strings.Builder), &stderr)
+	if !strings.Contains(stderr.String(), "Type: `moin update 203.0.113.7`") {
+		t.Errorf("update said %q", stderr.String())
 	}
 }
 
 // TestTwoServersNeedsS: moin never guesses between two servers.
 func TestTwoServersNeedsS(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	fakeSSH(t, `{"apps": [{"name": "shop"}]}`)
+	if err := saveServer(serverLine{"staging", "staging", ""}); err != nil {
+		t.Fatal(err)
+	}
 	rememberApp("prod", "shop")
 	rememberApp("staging", "shop")
 	flags := newFlags("logs", "logs [app]").withServer()
 	ran := ""
 	err := onApp(t.Context(), flags, "shop", func(server string) error { ran = server; return nil })
 	if err == nil || ran != "" {
-		t.Fatalf("ran on %q, err %v: want an error that asks for -s", ran, err)
+		t.Fatalf("ran on %q, err %v: want an error that asks for --server", ran, err)
 	}
 	*flags.serverFlag = "staging"
 	if err := onApp(t.Context(), flags, "shop", func(server string) error { ran = server; return nil }); err != nil || ran != "staging" {
-		t.Errorf("with -s staging ran on %q, %v", ran, err)
+		t.Errorf("with --server staging ran on %q, %v", ran, err)
 	}
 }
 
 // TestOnAppRunsOnce: after the known server says no, moin asks the others
 // and does not run the command there again.
 func TestOnAppRunsOnce(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	failingSSH(t, 255)
 	rememberApp("prod", "shop")
 	runs := 0
 	err := onApp(t.Context(), newFlags("logs", "logs [app]").withServer(), "shop", func(string) error { runs++; return errNoApp })

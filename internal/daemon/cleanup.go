@@ -22,35 +22,23 @@ const (
 	buildCacheAge = "168h"
 )
 
-// imagesFile lists every image an app's releases ever named, so the daemon
-// can remove the pulled ones once no release needs them: Docker does not
-// say which images moin pulled.
-const imagesFile = "images"
-
-// rememberImages adds the images the app's releases name to its images
-// file, before prune removes old releases and with them the names.
+// rememberImages adds the images the app's releases name to the images in
+// its app.json, before prune removes old releases and with them the names:
+// Docker does not say which images moin pulled. The caller holds the
+// app's lock.
 func (a *apps) rememberImages(app string) {
-	known := a.rememberedImages(app)
-	for _, image := range a.releaseImages(app) {
-		if !slices.Contains(known, image) {
-			known = append(known, image)
+	err := a.change(app, func(state *App) error {
+		for _, image := range a.releaseImages(app) {
+			if !slices.Contains(state.Images, image) {
+				state.Images = append(state.Images, image)
+			}
 		}
+		slices.Sort(state.Images)
+		return nil
+	})
+	if err != nil {
+		slog.Warn("remember the images of the app", "app", app, "error", err)
 	}
-	a.writeImages(app, known)
-}
-
-func (a *apps) rememberedImages(app string) []string {
-	body, _ := os.ReadFile(filepath.Join(a.appDir(app), imagesFile))
-	return strings.Fields(string(body))
-}
-
-func (a *apps) writeImages(app string, images []string) {
-	slices.Sort(images)
-	body := strings.Join(images, "\n")
-	if body != "" {
-		body += "\n"
-	}
-	_ = os.WriteFile(filepath.Join(a.appDir(app), imagesFile), []byte(body), 0o600)
 }
 
 // releaseImages are the images the releases on disk name, kept or not yet
@@ -111,8 +99,10 @@ func normalImages(images []string) []string {
 // cleanup frees disk: the images moin pulled or built that no release and
 // no container needs, dangling images, and build cache older than a week.
 // It never touches volumes, nor images of containers, nor images moin never
-// named except dangling ones. It logs what it freed.
-func (a *apps) cleanup(ctx context.Context) {
+// named except dangling ones. It logs what it freed. locked is the app
+// whose lock the caller holds, "" for none: an app another deploy or
+// command holds now waits for the next cleanup.
+func (a *apps) cleanup(ctx context.Context, locked string) {
 	containers, err := a.output(ctx, "docker", "ps", "-a", "--format", "{{.Image}}")
 	if err != nil {
 		slog.Warn("cleanup: list containers", "error", err)
@@ -127,14 +117,20 @@ func (a *apps) cleanup(ctx context.Context) {
 	present := strings.Fields(listed)
 	var freed int64
 	removed := 0
-	entries, _ := os.ReadDir(a.dir)
-	for _, entry := range entries {
-		app := entry.Name()
+	for _, app := range a.names() {
 		if _, err := os.Stat(filepath.Join(a.appDir(app), "releases")); err != nil {
 			continue
 		}
+		unlock := func() {}
+		if app != locked {
+			var ok bool
+			if unlock, ok = tryFileLock(a.lockFile(app)); !ok {
+				continue
+			}
+		}
 		a.rememberImages(app)
-		remove, keep := unusedImages(a.rememberedImages(app), a.releaseImages(app), inContainers, present)
+		state, _ := a.load(app)
+		remove, keep := unusedImages(state.Images, a.releaseImages(app), inContainers, present)
 		for _, image := range remove {
 			size := a.imageSize(ctx, image)
 			if _, err := a.output(ctx, "docker", "image", "rm", image); err != nil {
@@ -145,7 +141,15 @@ func (a *apps) cleanup(ctx context.Context) {
 			freed += size
 			removed++
 		}
-		a.writeImages(app, keep)
+		slices.Sort(keep)
+		err := a.change(app, func(state *App) error {
+			state.Images = keep
+			return nil
+		})
+		if err != nil {
+			slog.Warn("cleanup: note the images of the app", "app", app, "error", err)
+		}
+		unlock()
 	}
 	out, err := a.output(ctx, "docker", "image", "prune", "-f")
 	if err == nil {
@@ -198,7 +202,7 @@ func (a *apps) cleanups(ctx context.Context) {
 			return
 		case <-timer.C:
 		}
-		a.cleanup(ctx)
+		a.cleanup(ctx, "")
 		timer.Reset(cleanupEvery)
 	}
 }

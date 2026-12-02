@@ -10,12 +10,12 @@ import (
 	"github.com/axadrn/moin/internal/daemon"
 )
 
-// `moin backups` changes the schedule of an app, or with -s and no app
+// `moin backups` changes the schedule of an app, or with --server and no app
 // the server's, on the server's side of `here schedule`.
 func TestBackupsSchedule(t *testing.T) {
 	runs := fakeSSH(t, `{"app": "shop", "every": "15m", "keep": "30d", "own": true}`)
 	var out bytes.Buffer
-	if err := backups(context.Background(), []string{"shop", "--keep", "30d", "-s", "prod"}, &out); err != nil {
+	if err := backups(context.Background(), []string{"shop", "--keep", "30d", "--server", "prod"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "shop: a copy every 15m, each kept 30d") {
@@ -23,7 +23,7 @@ func TestBackupsSchedule(t *testing.T) {
 	}
 	runs2 := fakeSSH(t, `{"every": "6h", "keep": "7d", "own": true}`)
 	out.Reset()
-	if err := backups(context.Background(), []string{"--every", "6h", "-s", "prod"}, &out); err != nil {
+	if err := backups(context.Background(), []string{"--every", "6h", "--server", "prod"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "prod takes a copy every 6h") {

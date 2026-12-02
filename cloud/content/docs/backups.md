@@ -181,7 +181,7 @@ moin backups my-app
 
 Every database of the app, its copies, the last restore check, and which copy that check proved: it says `✓ checked`, or `checked` off a terminal. WHERE says where a copy lies: `bucket` or `moin cloud`.
 
-Outside the folder of an app, `moin backups` shows every app on every server, each under its name. `moin backups -s my-server` shows the apps of one server.
+Outside the folder of an app, `moin backups` shows every app on every server, each under its name. `moin backups --server my-server` shows the apps of one server.
 
 ```text
 A copy every 1h, each kept 7d. The server's schedule.
@@ -204,13 +204,13 @@ A copy every hour, each kept for 7 days. The three newest copies always stay, an
 
 ```bash
 moin backups my-app --every 15m --keep 30d
-moin backups -s my-server --every 6h
+moin backups --server my-server --every 6h
 ```
 
 - `--every` takes a copy that often: 5 minutes at least, like `15m`, `1h` or `1d`.
 - `--keep` keeps each copy that long: 1 day at least, like `7d` or `30d`.
 - Give one of them, and the other stays as it is.
-- With `-s` and no app, it is the server's schedule. Every app without its own takes it.
+- With `--server` and no app, it is the server's schedule. Every app without its own takes it.
 - It counts within a minute. Nothing restarts.
 
 Both land in the server's [config](/docs/config#backups), next to the comments you wrote there:
@@ -263,7 +263,7 @@ Every deploy takes one too, just before the new release touches the data. If tha
 
 The first copy of each day is checked before it leaves the server. moin opens it with the server's key and restores it into a throwaway database on your server. It reads every page or every row. Then it drops it. Only then does the copy go up, the very bytes that were read.
 
-For MySQL, MariaDB, MongoDB, ClickHouse and Redis the throwaway database runs in a container of its own, from the same image as yours, without a network. The check never touches your live database. moin removes the container when it is done.
+For Postgres, MySQL, MariaDB, MongoDB, ClickHouse and Redis the throwaway database runs in a container of its own, from the same image as yours, without a network. The check never touches your live database. moin removes the container when it is done. For Postgres it also runs your service's `command:`, like `postgres -c shared_preload_libraries=pgaudit`. Of your Postgres, the check only reads its roles, without their passwords: a copy uses them but does not hold them. The check needs Postgres 10 or newer. Older ones are backed up, not checked.
 
 So "backed up" means: copied, restored and read. The check needs room on the disk for one more copy, for a while.
 
@@ -283,7 +283,7 @@ If it fails:
 moin restore my-app
 ```
 
-moin lists the copies, and you pick one: `? Go back to which copy? [20261127T140000Z-118204]`. Enter takes the newest. In a script, name it: `--to` takes a copy from `moin backups my-app`, or a time in UTC like `--to 2026-11-27T14:07`. Then moin takes the newest copy at or before it. An app with several databases: moin asks which one, or `--database <name>` names it.
+moin lists the copies, and you pick one: `? Go back to which copy? [20261127T140000Z-118204]`. Enter takes the newest. In a script, name it: `--to` takes a copy from `moin backups my-app`, or a time in UTC like `--to 2026-11-27T14:07`. Then moin takes the newest copy at or before it. An app with several databases: moin asks which one, or `--db <name>` names it.
 
 A restore never changes your data in place:
 
@@ -295,7 +295,7 @@ MySQL, MariaDB, MongoDB, ClickHouse and Redis cannot switch a database in one st
 
 A MongoDB restore replaces every database of the service but `admin` and `config`. So the users of your MongoDB stay as they are. A ClickHouse restore replaces every database of the service but ClickHouse's own. A Redis restore starts a second Redis with the copy next to yours and has yours take all its data, as a replica does. Your Redis keeps running and writes its own files.
 
-A restore replaces live data, so moin asks first. Scripts pass `-y`.
+A restore replaces live data, so moin asks first. Scripts pass `--yes`.
 
 ```text
 ? Put the data of my-app back to 20261127T130000Z-482913? The app stops for a moment. [y/N] y
@@ -347,7 +347,7 @@ running the statement
   Undo it with moin restore my-app --to before-sql
 ```
 
-1. moin shows the statement and asks. Scripts pass `-y`.
+1. moin shows the statement and asks. Scripts pass `--yes`.
 2. It takes a copy of the database into your bucket, like `moin backup`.
 3. It runs the statement in one transaction. If it fails, nothing changed. One exception: MySQL and MariaDB keep a `CREATE`, `ALTER` or `DROP` right away.
 4. `moin restore my-app --to before-sql` goes back to the copy from before your last write. It is a restore: what the app wrote since goes too.
@@ -356,20 +356,21 @@ A server without a bucket has no place for the copy. Set one, or write without a
 
 ## When the server is gone
 
-Your copies are in your bucket, and your backup key opens them. Set up a new server, here `new`, and deploy the app there:
+Your copies are in your bucket, and your backup key opens them. Add a new server, here `new`, and deploy the app there:
 
 ```bash
+moin servers add root@198.51.100.4 --name new
 cd my-app
 moin deploy new
 moin bucket set new
-moin backups my-app -s new --from my-server
-moin restore my-app -s new --from my-server --key
+moin backups my-app --server new --from my-server
+moin restore my-app --server new --from my-server --key
 ```
 
 - `moin bucket set new` takes the same bucket. Give it your old key with `moin bucket key new --public age1…`, or take a new one.
 - `--from my-server` reads the copies the server `my-server` made, under its name: in the bucket, and in moin cloud.
 - `--key` asks for your backup key. The new server's own key can't open the old copies.
-- In a script, name the copy with `--to <copy>`, pipe the key in, and add `-y`.
+- In a script, name the copy with `--to <copy>`, pipe the key in, and add `--yes`.
 
 With [moin cloud](/docs/cloud#a-copy-your-server-cant-delete), the same commands show and restore the copy your server could not delete. Its WHERE is `moin cloud`, and it always asks for your backup key.
 
@@ -383,8 +384,8 @@ The newest copy of the app's database comes to your laptop as a file you can ope
 
 - The server sends the copy as it lies in the bucket, encrypted, over SSH. Your backup key opens it on your laptop. It never goes to the server, and no link is made.
 - What you get: a SQLite file, a Postgres dump (`.dump`, for `pg_restore`), a gzipped MySQL dump (`.sql.gz`), a gzipped MongoDB archive (`.archive.gz`), a ClickHouse zip (`.zip`), or a gzipped Redis snapshot (`.rdb.gz`).
-- `--to <copy>` takes another copy from `moin backups`. `--database <name>` picks one when the app has several.
-- `-o file` names the file. `-o -` writes it to stdout.
+- `--to <copy>` takes another copy from `moin backups`. `--db <name>` picks one when the app has several.
+- `--out file` names the file. `--out -` writes it to stdout.
 - moin asks for your backup key and does not show it. `--key-file key.txt` reads it from a file. A script pipes it in.
 - A server without a bucket sends a fresh copy instead.
 

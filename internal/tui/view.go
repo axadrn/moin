@@ -518,9 +518,7 @@ func (m *model) serverFacts(t theme, width int) []string {
 			t.rule(width),
 			"",
 		}
-		lines = append(lines, wrapStyled(m.cli.Explain(server.err), width, lipgloss.NewStyle())...)
-		lines = append(lines, "", t.mutedText("Check that this works: ")+style.Accent.Render("ssh "+server.name))
-		return lines
+		return append(lines, wrapStyled(m.cli.Explain(server.err), width, lipgloss.NewStyle())...)
 	}
 	status := server.status
 	running := 0
@@ -538,6 +536,12 @@ func (m *model) serverFacts(t theme, width int) []string {
 		t.rule(width),
 		"",
 		fact(t, "Apps", apps),
+	}
+	if build.NewerVersion(m.cli.Latest, status.Version) {
+		lines = append(lines, fact(t, "Outdated", style.Muted.Render("newest "+m.cli.Latest)))
+		for _, command := range m.cli.Update(server.name) {
+			lines = append(lines, fact(t, "", style.Accent.Render(command)))
+		}
 	}
 	if len(status.Watchers) == 0 {
 		lines = append(lines,

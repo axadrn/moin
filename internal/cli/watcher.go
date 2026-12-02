@@ -102,7 +102,7 @@ func watcherList(ctx context.Context, args []string, stdout io.Writer) error {
 	}
 	if len(servers) == 0 {
 		fmt.Fprintln(stdout, "No servers yet.")
-		hint(stdout, "Your first deploy adds one:", build.Name+" deploy <server>")
+		hint(stdout, "Add one:", build.Name+" servers add <user@host>")
 	} else {
 		printWatchers(stdout, servers)
 	}
@@ -183,10 +183,6 @@ func watcherConnect(ctx context.Context, args []string, stdin io.Reader, stdout 
 	if err := sendJSON(ctx, server, to, "watchers", "connect"); err != nil {
 		return err
 	}
-	// In the list of this laptop, as after a deploy.
-	if err := addServer(server); err != nil {
-		return err
-	}
 	done(stdout, "%s reports to %s every minute", server, to.URL)
 	return nil
 }
@@ -194,7 +190,7 @@ func watcherConnect(ctx context.Context, args []string, stdin io.Reader, stdout 
 // watcherDisconnect is `moin watcher disconnect <server> [url]`: the
 // server stops reporting there. Without an address it is moin cloud.
 func watcherDisconnect(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("watcher disconnect", "watcher disconnect <server> [url] [-y]").withYes()
+	flags := newFlags("watcher disconnect", "watcher disconnect <server> [url] [--yes]").withYes()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -223,9 +219,9 @@ func watcherDisconnect(ctx context.Context, args []string, stdin io.Reader, stdo
 // watcherRun runs the watcher until it is stopped.
 func watcherRun(ctx context.Context, args []string) error {
 	flags := newFlags("watcher run", "watcher run [--listen :8080] [--config "+watcher.DefaultConfig+"] [--dir "+watcher.DefaultDir+"]")
-	listen := flags.String("listen", ":8080", "the address it listens on")
-	config := flags.String("config", watcher.DefaultConfig, "the config file")
-	dir := flags.String("dir", watcher.DefaultDir, "where it keeps what it knows")
+	listen := flags.String("listen", ":8080", flags.does("listen"))
+	config := flags.String("config", watcher.DefaultConfig, flags.does("config"))
+	dir := flags.String("dir", watcher.DefaultDir, flags.does("dir"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -254,8 +250,8 @@ func askWatcherURL(stdin io.Reader, stdout io.Writer) (string, error) {
 // command that points the server at this watcher.
 func watcherToken(args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("watcher token", "watcher token <server> [--url https://watcher.example.com] [--config "+watcher.DefaultConfig+"]")
-	address := flags.String("url", "", "the address daemons reach this watcher at; asked on a terminal")
-	path := flags.String("config", watcher.DefaultConfig, "the config file")
+	address := flags.String("url", "", flags.does("url"))
+	path := flags.String("config", watcher.DefaultConfig, flags.does("config"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}

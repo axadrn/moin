@@ -99,6 +99,7 @@ func TestPick(t *testing.T) {
 // TestServerArgs: the server comes first. Left out without a terminal,
 // the error is the usage line.
 func TestServerArgs(t *testing.T) {
+	testLaptop(t)
 	flags := newFlags("keys add", "keys add <server> <file.pub>")
 	if err := flags.parse([]string{"my-server", "anna.pub"}); err != nil {
 		t.Fatal(err)
@@ -225,7 +226,7 @@ func TestWatcherConnectReadsTheToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	t.Setenv("XDG_CONFIG_HOME", dir)
+	testLaptop(t)
 	args := []string{"my-server", "https://watcher.example.com"}
 	if err := watcherConnect(context.Background(), args, strings.NewReader("secret-token\n"), io.Discard); err != nil {
 		t.Fatal(err)

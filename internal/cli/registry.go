@@ -121,7 +121,7 @@ func askLogin(rest []string, stdin io.Reader, stdout io.Writer) (daemon.Registry
 
 // removeRegistry logs the server out of a registry.
 func removeRegistry(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("registry rm", "registry rm <server> <registry> [-y]").withYes()
+	flags := newFlags("registry rm", "registry rm <server> <registry> [--yes]").withYes()
 	if err := flags.parse(args); err != nil {
 		return err
 	}

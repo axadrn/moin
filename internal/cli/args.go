@@ -15,9 +15,9 @@ import (
 	"golang.org/x/term"
 )
 
-// flagSet is a command's flags. It never prints Go's flag usage: -h shows
-// the command's own usage line and its flags, a mistake names the usage
-// line.
+// flagSet is a command's flags. It never prints Go's flag usage: --help
+// and -h show the command's own usage line and its flags, a mistake names
+// them.
 type flagSet struct {
 	*flag.FlagSet
 	usage      string
@@ -26,53 +26,101 @@ type flagSet struct {
 	jsonFlag   *bool
 }
 
-// newFlags makes the flags of a command. usage is the command line without
-// the binary name, like "logs [app] [-f] [--tail 200]".
+// newFlags makes the flags of a command. name is the words of the command,
+// like "env set", as in the table of commands. usage is the command line
+// without the binary name, like "logs [app] [--follow] [--tail 200]".
 func newFlags(name, usage string) *flagSet {
 	flags := flag.NewFlagSet(name, flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
 	return &flagSet{FlagSet: flags, usage: build.Name + " " + usage}
 }
 
-// withYes adds --yes and -y, which skip the question before a destructive
-// step.
+// row is the command's line in the table of commands, or nil for a
+// command that is not in it, like `moin here logs` on a server.
+func (f *flagSet) row() *commandRow {
+	for _, group := range commandTable {
+		for index, row := range group.Commands {
+			if row.Words == f.Name() {
+				return &group.Commands[index]
+			}
+		}
+	}
+	return nil
+}
+
+// does is what a flag of the command does, from the table of commands, so
+// the sentence is written once: `--help` shows it.
+func (f *flagSet) does(name string) string {
+	if row := f.row(); row != nil {
+		for _, each := range row.Flags {
+			if each.Name == name {
+				return each.Does
+			}
+		}
+	}
+	return ""
+}
+
+// withYes adds --yes, which skips the question before a destructive step.
 func (f *flagSet) withYes() *flagSet {
-	f.yesFlag = new(bool)
-	f.BoolVar(f.yesFlag, "y", false, "do it without asking")
-	f.BoolVar(f.yesFlag, "yes", false, "do it without asking")
+	f.yesFlag = f.Bool("yes", false, flagYes.Does)
 	return f
 }
 
 // withJSON adds --json, for scripts and AI tools.
 func (f *flagSet) withJSON() *flagSet {
-	f.jsonFlag = f.Bool("json", false, "print JSON")
+	f.jsonFlag = f.Bool("json", false, flagJSON.Does)
 	return f
 }
 
 // parse reads flags before, between and after the arguments, so
-// `logs my-server -f` works like `logs -f my-server`. After
+// `logs my-app --follow` works like `logs --follow my-app`. After
 // "--" everything is an argument.
 func (f *flagSet) parse(args []string) error {
-	return f.check(parseAnywhere(f.FlagSet, args), args)
+	if err := f.check(parseAnywhere(f.FlagSet, args), args); err != nil {
+		return err
+	}
+	if f.serverFlag != nil && *f.serverFlag != "" {
+		_, err := knownServer(*f.serverFlag)
+		var other calledOther
+		if errors.As(err, &other) {
+			other.flag = true
+			return other
+		}
+		return err
+	}
+	return nil
 }
 
 // check turns a parse error into the command's help or a message with its
-// usage line. An unknown flag shows as typed: --yes, not Go's -yes.
+// usage line. An unknown flag shows as typed, --yes and not Go's -yes,
+// with the flags the command has.
 func (f *flagSet) check(err error, args []string) error {
 	if errors.Is(err, flag.ErrHelp) {
 		return helpError{f}
 	}
-	if err != nil {
-		message := err.Error()
-		if name, ok := strings.CutPrefix(message, "flag provided but not defined: "); ok {
-			if slices.ContainsFunc(args, func(arg string) bool { return arg == "-"+name || strings.HasPrefix(arg, "-"+name+"=") }) {
-				name = "-" + name
-			}
-			message = "unknown flag " + name
-		}
-		return usageError(fmt.Sprintf("%s. Usage: `%s`", message, f.usage))
+	if err == nil {
+		return nil
 	}
-	return nil
+	name, unknown := strings.CutPrefix(err.Error(), "flag provided but not defined: ")
+	if !unknown {
+		return usageError(fmt.Sprintf("%s. Usage: `%s`", err, f.usage))
+	}
+	// Go names it -yes for --yes too.
+	if slices.ContainsFunc(args, func(arg string) bool { return arg == "-"+name || strings.HasPrefix(arg, "-"+name+"=") }) {
+		name = "-" + name
+	}
+	row := f.row()
+	if row == nil {
+		return usageError(name + " does not exist")
+	}
+	var names []string
+	for _, each := range row.Flags {
+		names = append(names, "--"+each.Name)
+	}
+	names = append(names, "--help")
+	command := strings.TrimSpace(build.Name + " " + row.Words)
+	return usageError(fmt.Sprintf("%s does not exist for %s. Its flags:\n%s", name, command, strings.Join(names, " ")))
 }
 
 // wrong is the error of arguments that do not fit the usage line.
@@ -81,7 +129,7 @@ func (f *flagSet) wrong() error {
 }
 
 // usageError is a command used in a way it does not know: arguments or
-// flags. On a server it is most likely a CLI newer than the server.
+// flags. On a server it is most likely a CLI and a server of different versions.
 type usageError string
 
 func (e usageError) Error() string { return string(e) }
@@ -93,7 +141,7 @@ func (f *flagSet) yes() bool { return f.yesFlag != nil && *f.yesFlag }
 func (f *flagSet) json() bool { return f.jsonFlag != nil && *f.jsonFlag }
 
 // oneArg is the one argument of a command that takes one, like the new
-// server of `servers add my-server` or the app of `moin here logs my-app`.
+// server of `servers add root@203.0.113.7` or the app of `moin here logs my-app`.
 func (f *flagSet) oneArg() (string, error) {
 	if f.NArg() != 1 {
 		return "", f.wrong()
@@ -102,15 +150,17 @@ func (f *flagSet) oneArg() (string, error) {
 }
 
 // serverArgs reads the arguments of a command on a server, like
-// `keys add my-server anna.pub`: the server first, then at most others
-// more. With no arguments at all, you pick the server on a terminal from
-// your servers. Without a terminal that is the usage error.
+// `keys add my-server anna.pub`: the server first, one of this laptop's,
+// then at most others more. With no arguments at all, you pick the server
+// on a terminal from your servers. Without a terminal that is the usage
+// error.
 func (f *flagSet) serverArgs(stdin io.Reader, others int) (server string, rest []string, err error) {
 	if f.NArg() > others+1 {
 		return "", nil, f.wrong()
 	}
 	if f.NArg() > 0 {
-		return savedServer(f.Arg(0)), f.Args()[1:], nil
+		server, err := knownServer(f.Arg(0))
+		return server, f.Args()[1:], err
 	}
 	if !isTerminal(stdin) {
 		return "", nil, f.wrong()
@@ -120,7 +170,7 @@ func (f *flagSet) serverArgs(stdin io.Reader, others int) (server string, rest [
 		return "", nil, err
 	}
 	if len(servers) == 0 {
-		return "", nil, fmt.Errorf("you have no servers yet. Name one: `%s`", f.usage)
+		return "", nil, fmt.Errorf("you have no servers yet. Add one: `%s servers add <user@host>`", build.Name)
 	}
 	server, err = pickServer(stdin, terminal(os.Stderr), servers)
 	return server, nil, err
@@ -167,19 +217,11 @@ func (h helpError) print(w io.Writer) {
 	fmt.Fprintln(w, style.Bold.Render("Usage")+"  "+h.flags.usage)
 	rows := [][]string{}
 	h.flags.VisitAll(func(each *flag.Flag) {
-		if len(each.Name) == 1 {
-			// -s, -f and -y show on the line of their long name.
-			return
-		}
 		text := each.Usage
 		if each.DefValue != "" && each.DefValue != "false" && each.DefValue != "0" {
 			text += " (default " + each.DefValue + ")"
 		}
-		name := "  --" + each.Name
-		if short := h.flags.Lookup(each.Name[:1]); short != nil && short.Usage == each.Usage {
-			name = "  -" + short.Name + ", --" + each.Name
-		}
-		rows = append(rows, []string{name, style.Muted.Render(text)})
+		rows = append(rows, []string{"  --" + each.Name, style.Muted.Render(text)})
 	})
 	if len(rows) == 0 {
 		return

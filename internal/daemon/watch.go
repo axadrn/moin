@@ -136,6 +136,11 @@ func (w *watch) look(ctx context.Context) {
 		slog.Error("the config has a mistake: the last good one keeps working", "error", mistake)
 		problems["config"] = alert.Message{Server: config.Name, Title: "the config has a mistake", Text: mistake.Error() + ". Nothing changed: the last good config keeps working."}
 	}
+	// What is closed sits in the config too, or in an older moin's
+	// server.json that could not move.
+	if _, _, err := loadSecurity(filepath.Dir(w.apps.dir)); err != nil && mistake == nil {
+		problems["security"] = alert.Message{Server: config.Name, Title: "what is closed cannot be read", Text: err.Error() + ". Nothing closes or opens until it is fixed."}
+	}
 	maps.Copy(problems, tailnetAlerts(ctx, filepath.Dir(w.apps.dir), config.Name))
 	w.report(ctx, config, containers, statuses, problems)
 	w.alert(ctx, config, problems)
@@ -268,7 +273,7 @@ func (w *watch) send(ctx context.Context, config Config, watcher Watcher) error 
 
 // reportApp is one app in a report.
 func (w *watch) reportApp(app string, containers appContainers, statuses []protocol.DatabaseBackup) report.App {
-	detected, _ := w.apps.live(app)
+	detected := w.apps.live(app)
 	a := report.App{Name: app, Release: w.apps.current(app), Running: containers.running, Domains: w.apps.reachable(detected), Databases: []report.Database{}}
 	a.Stopped = !a.Running && w.apps.stoppedOnPurpose(app)
 	for _, status := range statuses {

@@ -19,7 +19,7 @@ func domains(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 	if len(args) > 0 && (args[0] == "add" || args[0] == "rm") {
 		return changeDomain(ctx, args[0], args[1:], stdin, stdout)
 	}
-	flags := newFlags("domains", "domains [app] [-s server] [--json], or domains add|rm [app] <domain> [--service <service>]").withServer().withJSON()
+	flags := newFlags("domains", "domains [app] [--server <server>] [--json], or domains add|rm [app] <domain> [--service <service>]").withServer().withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -54,14 +54,14 @@ func domains(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 // terminal. --service sends a new domain to another service than the main
 // one.
 func changeDomain(ctx context.Context, verb string, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("domains "+verb, "domains "+verb+" [app] <domain> [-s server]").withServer()
+	flags := newFlags("domains "+verb, "domains "+verb+" [app] <domain> [--server <server>]").withServer()
 	service := new(string)
 	if verb == "add" {
 		flags.usage += " [--service <service>]"
-		service = flags.String("service", "", "the service it reaches, the main one when left out")
+		service = flags.String("service", "", flags.does("service"))
 	}
 	if verb == "rm" {
-		flags.usage += " [-y]"
+		flags.usage += " [--yes]"
 		flags.withYes()
 	}
 	if err := flags.parse(args); err != nil {

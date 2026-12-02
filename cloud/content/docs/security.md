@@ -37,7 +37,7 @@ With Tailscale, your tailnet's rules decide too: who may reach the server at all
 
 ## SSH only over Tailscale
 
-A fresh server only answers SSH on public port 22. So the first deploy goes that way. Right after it, moin asks:
+A fresh server only answers SSH on public port 22. So `moin servers add` and the first deploy go that way. Right after it, moin asks:
 
 ```text
 ? Close public SSH, only Tailscale from now on? [Y/n]
@@ -58,11 +58,12 @@ Enter means yes. Each step shows as it runs: putting the server in your tailnet,
       HostName my-server.tail0000.ts.net
 ```
 
-moin itself needs no line: it keeps the server's name and connects to it at its tailnet address, which `~/.config/moin/servers` keeps beside the name. A server you named by its address, like `root@203.0.113.7`, keeps working the same way. For ssh of your own, moin prints `ssh root@my-server.tail0000.ts.net`.
+moin itself needs no line: it keeps the server's name and connects to it at its tailnet address, which `~/.config/moin/servers` keeps beside the name. A server you added by its address, like `root@203.0.113.7`, keeps working the same way. For ssh of your own, moin prints `ssh root@my-server.tail0000.ts.net`.
 
 From then on, `moin deploy` goes over Tailscale. To the rest of the internet, port 22 is gone.
 
 - It needs a Tailscale account, and Tailscale on your laptop, logged in, with its `tailscale` command. moin checks that before the server joins a tailnet. Without it, the server stays as it is.
+- On a Mac, the Tailscale app from [tailscale.com/download](https://tailscale.com/download) adds the `tailscale` command: Settings, CLI integration, Install Now. The app from the App Store has no such button.
 - Over Tailscale, sshd or Tailscale SSH may answer. What counts is that a new SSH session over Tailscale works.
 - moin closes port 22. sshd on another port stays open to the internet, until `moin secure` closes every port.
 - Tailscale keeps `41641/udp` open, for direct connections. If it is closed, Tailscale still works, through its relays.
@@ -101,7 +102,7 @@ After it, no public TCP port is left on the server.
 
 ### A server without apps
 
-A server can run moin with no app. Then moin is only there for the firewall, the knocks and the reports. `moin servers add my-server` sets it up. It starts no proxy. So nothing listens on 80 and 443. `moin secure my-server` closes public SSH. It closes every other port too. It does not ask about a tunnel, because nothing needs to come in. The first deploy starts the proxy. Then 80 and 443 open.
+A server can run moin with no app. Then moin is only there for the firewall, the knocks and the reports. `moin servers add root@203.0.113.7 --name my-server` sets it up. It starts no proxy. So nothing listens on 80 and 443. `moin secure my-server` closes public SSH. It closes every other port too. It does not ask about a tunnel, because nothing needs to come in. The first deploy starts the proxy. Then 80 and 443 open.
 
 ## The proxy
 
@@ -155,6 +156,8 @@ Log in there as root and run:
 
 It opens public port 22 again, and starts sshd if it is off. Then SSH works as on day one. The full path also works with `sudo`, which may not look in `/usr/local/bin`.
 
+It works even when `/etc/moin/config.yml` has a mistake. Then moin can't tell what else is closed, so it takes its whole firewall down. Every port an app publishes, like a database on 5432, is open to the internet then too. Fix the file and run `moin unlock` once more.
+
 Otherwise no port opens by itself. Only the guard does, in the 2 minutes after a change that did not let you back in.
 
 `moin daemon uninstall` without `--apps` opens port 22 too, and takes the firewall away: `moin unlock` goes with moin, so nothing may stay closed behind it. [Remove moin](/docs/cli#remove-moin-from-a-server)
@@ -187,8 +190,9 @@ moin update my-server
 
 - `moin update` updates the CLI on your laptop.
 - `moin update my-server` puts that same version on the server, over SSH. Your apps keep running.
-- Once a day the CLI asks GitHub for the newest release, and says so when one is out. You decide when.
+- Once an hour at most the CLI asks GitHub for the newest release, and says so when one is out. You decide when. A watcher you run asks GitHub the same, once an hour. `MOIN_NO_UPDATE_CHECK=1` turns it off, on your laptop and where the watcher runs. [New versions](/docs/cli#new-versions)
 - `moin deploy` says so when the server runs another version than your CLI. The watcher's pages show the version of each server.
+- A server that runs an older moin than the newest release is outdated. `moin servers`, the terminal UI and the watcher's pages say so.
 
 Each release is signed. moin checks the signature before it installs anything. The signing key never leaves a protected place in GitHub: only a release tag reaches it, and only after a maintainer approves.
 
@@ -244,10 +248,9 @@ On your server, and only there. Root only.
 | File | What is in it |
 | --- | --- |
 | `/var/lib/moin/apps/<app>/app.env` | the env vars of one app |
-| `/etc/moin/config.yml` | the bucket key, the alert tokens and SMTP passwords, the watcher tokens |
+| `/etc/moin/config.yml` | the bucket key, the alert tokens and SMTP passwords, the watcher tokens, the Cloudflare Tunnel token |
 | `/etc/moin/backup.key` | the server's own backup key, which opens its copies |
-| `/var/lib/moin/server.json` | the Cloudflare Tunnel token, and what is closed |
-| `/var/lib/moin/follow/<app>/key` | the read-only deploy key of an app that follows a branch |
+| `/var/lib/moin/apps/<app>/deploy.key` | the read-only deploy key of an app that follows a branch |
 | `/root/.docker/config.json` | the logins of the private registries, from `moin registry set`. Mode 600 |
 
 They reach the server over your SSH connection, and nothing else. No copy of them is kept anywhere but on the server.
