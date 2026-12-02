@@ -372,7 +372,7 @@ func HomeHero() templ.Component {
 var homeDeploy = []components.TerminalLine{
 	{Kind: "prompt", Text: "$ moin deploy my-server"},
 	{Text: "my-app · 3f2a9c1 → my-server"},
-	{Kind: "ask", Text: "? Set up moin on my-server and deploy my-app? [y/N] y"},
+	{Kind: "ask", Text: "? Set up moin on my-server? [y/N] y"},
 	{Kind: "step", Text: "→ installing Docker"},
 	{Kind: "step", Text: "→ installing moin"},
 	{Kind: "step", Text: "→ starting the daemon: backups, restore checks, reports"},

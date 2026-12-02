@@ -39,12 +39,12 @@ There is one program, `moin`. The same file runs in three places.
 
 ## Commands go in
 
-`moin deploy my-server` is `ssh my-server`, then the work on the server. There is no service in between.
+`moin deploy my-server` is `ssh` to `my-server`, then the work on the server. There is no service in between.
 
 - Who can command your server: whoever can SSH to it as root. Nobody else.
 - moin opens no port for itself. After the first deploy, public SSH closes too, and SSH comes only over Tailscale. [Security](/docs/security)
 - moin runs as root on the server. For a user who is not root, it runs `sudo` by itself.
-- Your laptop keeps a list of the servers you deployed to, in `~/.config/moin/servers`. `moin` alone shows them. On a new laptop, `moin servers add my-server` puts one back.
+- Your laptop keeps a list of your servers, in `~/.config/moin/servers`: each server's name, and how this laptop reaches it with `ssh`, like `root@203.0.113.7`. The name itself lives on the server. `moin` alone shows them. On a new laptop, `moin servers add root@203.0.113.7` puts one back, with its name.
 
 ## Reports go out
 

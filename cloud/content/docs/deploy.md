@@ -50,7 +50,7 @@ Every step shows a spinner while it runs, then a tick and how long it took. The 
 
 An app is live when your browser trusts its address. On a new address, moin first waits for its HTTPS certificate from Let's Encrypt: `waiting for the certificate`. That takes a few seconds, a minute at most. Still none after a minute? The deploy is done all the same and says `No certificate yet for https://my-app.example.com. It comes by itself once its DNS points at this server.` With `--json`, those addresses are in `certificate_pending`. The next deploy does not wait for them again: it waits only for addresses the deploy before did not have.
 
-The first deploy to a server asks first, then installs Docker and moin there: `Set up moin on my-server and deploy my-app? [y/N]`. In a script, add `--yes`.
+The first deploy to a server asks first, then installs Docker and moin there: `Set up moin on my-server? [y/N]`. In a script, add `--yes`.
 
 The next time, `moin deploy` is enough: it deploys to the server the app runs on. On two servers, like staging and production, name the one: `moin deploy production`.
 

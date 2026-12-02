@@ -2,6 +2,7 @@
 
 Start
   moin                         Every server. Every app. What needs you
+  servers add <user@host>      Add a server. A new one gets moin and a name
   deploy <server>              Deploy this folder. Name the server the first time
 
 Apps
@@ -38,7 +39,6 @@ Backups
 
 Servers
   servers                      Your servers and their watchers
-  servers add <server>         Add one you deployed to before. Sets moin up on a new one, with no app
   servers rm <server>          Forget one. Nothing changes on it
   keys <server>                The SSH keys that may log in as root
   keys add <server> <file>     Let one more key in
@@ -79,9 +79,9 @@ On the server
   version                      Show the version
   help                         Show this help
 
-A server is a name from your ssh config, like my-server, or user@host. If
-ssh my-server works, moin works. Leave the app out in its folder. When it
-runs on two servers, add --server production. Every reading command
-takes --json. Every command shows its flags with --help.
+A server is known by its own name, like web-1. moin servers add
+<user@host> adds it to this laptop. Leave the app out in its folder. When
+it runs on two servers, add --server web-1. Every reading command takes
+--json. Every command shows its flags with --help.
 
 Docs: https://moin.run/docs

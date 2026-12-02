@@ -518,9 +518,7 @@ func (m *model) serverFacts(t theme, width int) []string {
 			t.rule(width),
 			"",
 		}
-		lines = append(lines, wrapStyled(m.cli.Explain(server.err), width, lipgloss.NewStyle())...)
-		lines = append(lines, "", t.mutedText("Check that this works: ")+style.Accent.Render("ssh "+server.name))
-		return lines
+		return append(lines, wrapStyled(m.cli.Explain(server.err), width, lipgloss.NewStyle())...)
 	}
 	status := server.status
 	running := 0

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -46,20 +47,105 @@ func TestPrintAppsShowsTheCatalogVersion(t *testing.T) {
 }
 
 // moin servers add sets up a server without moin, after a yes, with no
-// app: in a script that needs --yes, and nothing is installed or added.
+// app. It needs a name, never one made from the IP. In a script both are
+// flags, and without them nothing is installed or added.
 func TestServersAddSetsUp(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	runs := fakeSSH(t, "x86_64\n")
-	err := servers(t.Context(), []string{"add", "prod"}, strings.NewReader(""), io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "Set up moin on prod? Answer it on a terminal, or add --yes") {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	err := servers(t.Context(), []string{"add", "root@203.0.113.7"}, strings.NewReader(""), io.Discard)
+	if err == nil || err.Error() != "the new server needs a name: `moin servers add root@203.0.113.7 --name <name>`" {
+		t.Fatalf("err = %v", err)
+	}
+	err = servers(t.Context(), []string{"add", "root@203.0.113.7", "--name", "web-1"}, strings.NewReader(""), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "Set up moin on root@203.0.113.7? Answer it on a terminal, or add --yes") {
 		t.Fatalf("err = %v", err)
 	}
 	body, _ := os.ReadFile(runs)
-	if strings.Count(string(body), "\n") != 1 {
-		t.Errorf("ssh ran more than the probe:\n%s", body)
+	if strings.Count(string(body), "\n") != 2 {
+		t.Errorf("ssh ran more than the probes:\n%s", body)
 	}
 	if list, _ := loadServers(); len(list) != 0 {
 		t.Errorf("servers = %v", list)
+	}
+}
+
+// moin servers add of a server with moin takes the name it says. Another
+// name stops, and so does a name this laptop has for another server.
+func TestServersAddReadsTheName(t *testing.T) {
+	dir := t.TempDir()
+	fake := "#!/bin/sh\ncase \"$*\" in\n*here*apps*) printf '%s' '{\"name\": \"web-1\", \"version\": \"v1.0.0\", \"apps\": [{\"name\": \"shop\"}]}' ;;\n*) printf 'x86_64\\ndocker\\nmoin v1.0.0\\n' ;;\nesac\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	var out strings.Builder
+	if err := servers(t.Context(), []string{"add", "root@203.0.113.7"}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	if line, ok := findServer("web-1"); !ok || line.target != "root@203.0.113.7" || !strings.Contains(out.String(), "This is web-1, with 1 app") {
+		t.Errorf("web-1 = %+v, said %q", line, out.String())
+	}
+	// Added again by its target, it keeps its tailnet address.
+	if err := setAddress("web-1", "100.64.0.1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := servers(t.Context(), []string{"add", "root@203.0.113.7"}, strings.NewReader(""), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	if _, address := sshTarget("web-1"); address != "100.64.0.1" {
+		t.Errorf("address after adding again: %q", address)
+	}
+	err := servers(t.Context(), []string{"add", "root@203.0.113.7", "--name", "web-2"}, strings.NewReader(""), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "this server is called web-1") {
+		t.Errorf("--name web-2: %v", err)
+	}
+	err = servers(t.Context(), []string{"add", "root@198.51.100.4"}, strings.NewReader(""), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "you have a server named web-1 already, at root@203.0.113.7") {
+		t.Errorf("a second web-1: %v", err)
+	}
+	// A name is no way to reach a server: ssh would go to the one of that
+	// name here, maybe not the one meant.
+	err = servers(t.Context(), []string{"add", "web-1"}, strings.NewReader(""), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "web-1 is the name of a server here, reached at root@203.0.113.7") {
+		t.Errorf("servers add web-1: %v", err)
+	}
+}
+
+// A server whose moin is too old to say its name is not named again: its
+// name stays its own, and whoever has it updates it first.
+func TestServersAddOfAnOldMoin(t *testing.T) {
+	dir := t.TempDir()
+	fake := "#!/bin/sh\ncase \"$*\" in\n*here*apps*) printf '%s' '{\"version\": \"v1.0.0-beta.47\", \"apps\": []}' ;;\n*) printf 'x86_64\\ndocker\\nmoin v1.0.0-beta.47\\n' ;;\nesac\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	err := servers(t.Context(), []string{"add", "root@203.0.113.7", "--name", "web-1", "--yes"}, strings.NewReader(""), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "does not say its name") {
+		t.Errorf("err = %v", err)
+	}
+	if names, _ := loadServers(); len(names) != 0 {
+		t.Errorf("servers = %q", names)
+	}
+}
+
+// A server that answers with another name than this laptop's, as after a
+// rename on another laptop: the laptop follows, with one line.
+func TestFollowNames(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := writeServers([]serverLine{{"web-1", "root@203.0.113.7", "100.64.0.1"}}); err != nil {
+		t.Fatal(err)
+	}
+	rows := []serverRow{{server: "web-1", status: daemon.Status{Name: "web-a"}}, {server: "other", status: daemon.Status{Name: "web-b"}}, {server: "web-1", status: daemon.Status{Name: "bad name"}}}
+	followNames(rows[2:])
+	followNames(rows[:2])
+	if line, ok := findServer("web-a"); !ok || line.target != "root@203.0.113.7" || line.address != "100.64.0.1" || rows[0].server != "web-a" {
+		t.Errorf("web-a = %+v, row %q", line, rows[0].server)
+	}
+	if names, _ := loadServers(); len(names) != 1 {
+		t.Errorf("servers = %q", names)
 	}
 }
 
@@ -100,7 +186,7 @@ func TestServersOutdated(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("MOIN_NO_UPDATE_CHECK", "")
 	fakeSSH(t, `{"version":"v1.0.0-beta.40","apps":[],"watchers":["https://watcher.example.com"]}`)
-	if err := saveServers([]string{"server-1"}); err != nil {
+	if err := writeServers([]serverLine{{name: "server-1", target: "server-1"}}); err != nil {
 		t.Fatal(err)
 	}
 	file, _ := checkFile()
