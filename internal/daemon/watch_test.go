@@ -101,12 +101,12 @@ func TestAlertOnceAndWhenOver(t *testing.T) {
 func TestStoppedOnPurpose(t *testing.T) {
 	a := newApps(t.TempDir())
 	os.MkdirAll(a.releaseDir("shop", 1), 0o700)
-	os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("1"), 0o600)
+	writeState(a.appFile("shop"), App{Current: 1})
 	w := newWatch(a)
 	if w.reportApp("shop", appContainers{}, nil).Stopped {
 		t.Fatal("an app that stopped by itself is stopped on purpose")
 	}
-	os.WriteFile(a.stoppedFile("shop"), nil, 0o600)
+	writeState(a.appFile("shop"), App{Current: 1, Stopped: true})
 	if app := w.reportApp("shop", appContainers{}, nil); !app.Stopped || app.Running {
 		t.Fatalf("app = %+v", app)
 	}
@@ -185,9 +185,9 @@ func TestWatchCountsOutliveARestart(t *testing.T) {
 	// Nothing changed, nothing is written.
 	saved := again.saved
 	again.save()
-	info, _ := os.Stat(again.stateFile())
+	info, _ := os.Stat(filepath.Join(dir, stateFile))
 	again.save()
-	if after, _ := os.Stat(again.stateFile()); saved != nil || !after.ModTime().Equal(info.ModTime()) {
+	if after, _ := os.Stat(filepath.Join(dir, stateFile)); saved != nil || !after.ModTime().Equal(info.ModTime()) {
 		t.Error("the state is written again without a change")
 	}
 }
@@ -242,8 +242,8 @@ func TestReport(t *testing.T) {
 	a := newApps(t.TempDir())
 	release := a.releaseDir("shop", 2)
 	os.MkdirAll(release, 0o700)
-	saveJSON(filepath.Join(release, "detected.json"), protocol.Detected{Domains: []string{"shop.example.com"}, Instant: "shop.203-0-113-7.sslip.io"})
-	os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("2"), 0o600)
+	writeRelease(t, release, releaseJSON{Detected: protocol.Detected{Domains: []string{"shop.example.com"}, Instant: "shop.203-0-113-7.sslip.io"}})
+	writeState(a.appFile("shop"), App{Current: 2})
 	copied := time.Date(2026, 11, 27, 14, 0, 0, 0, time.UTC)
 	statuses := map[string][]protocol.DatabaseBackup{"shop": {{Database: "/data/app.db", CopiedAt: &copied, CheckedAt: &copied, CheckedCopy: "20261127T140000Z-000001"}}}
 
@@ -289,8 +289,8 @@ func TestReport(t *testing.T) {
 func TestTunnelHidesTheInstantAddress(t *testing.T) {
 	a := newApps(t.TempDir())
 	os.MkdirAll(a.releaseDir("shop", 1), 0o700)
-	os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("1"), 0o600)
-	saveJSON(filepath.Join(a.releaseDir("shop", 1), "detected.json"), protocol.Detected{Domains: []string{"shop.example.com"}, Instant: "shop.203-0-113-7.sslip.io"})
+	writeState(a.appFile("shop"), App{Current: 1})
+	writeRelease(t, a.releaseDir("shop", 1), releaseJSON{Detected: protocol.Detected{Domains: []string{"shop.example.com"}, Instant: "shop.203-0-113-7.sslip.io"}})
 	w := newWatch(a)
 	a.proxyMode = func() string { return "direct" }
 	if got := strings.Join(w.reportApp("shop", appContainers{}, nil).Domains, " "); got != "shop.example.com shop.203-0-113-7.sslip.io" {
@@ -300,8 +300,7 @@ func TestTunnelHidesTheInstantAddress(t *testing.T) {
 	if got := strings.Join(w.reportApp("shop", appContainers{}, nil).Domains, " "); got != "shop.example.com" {
 		t.Fatalf("tunnel: domains = %q", got)
 	}
-	detected, _ := a.live("shop")
-	if got := strings.Join(a.addresses(detected), " "); got != "https://shop.example.com" {
+	if got := strings.Join(a.addresses(a.live("shop")), " "); got != "https://shop.example.com" {
 		t.Fatalf("tunnel: addresses = %q", got)
 	}
 }
@@ -312,8 +311,7 @@ func TestExecOnAStoppedApp(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
 	os.MkdirAll(a.releaseDir("shop", 1), 0o700)
-	os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("1"), 0o600)
-	os.WriteFile(a.stoppedFile("shop"), nil, 0o600)
+	writeState(a.appFile("shop"), App{Current: 1, Stopped: true})
 	err := ExecHere(t.Context(), dir, "shop", "", false, []string{"ls"}, nil, io.Discard, io.Discard)
 	if err == nil || err.Error() != "shop is stopped. Start it with `moin start shop`" {
 		t.Errorf("err = %v", err)

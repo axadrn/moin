@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/axadrn/moin/cloud/content"
 	"github.com/axadrn/moin/cloud/internal/config"
 	"github.com/axadrn/moin/cloud/internal/copies"
 	"github.com/axadrn/moin/cloud/internal/counts"
@@ -22,6 +23,7 @@ import (
 	"github.com/axadrn/moin/cloud/internal/handler"
 	"github.com/axadrn/moin/cloud/internal/mailer"
 	"github.com/axadrn/moin/cloud/internal/routes"
+	"github.com/axadrn/moin/cloud/internal/service"
 	"github.com/axadrn/moin/cloud/internal/stripe"
 	"github.com/axadrn/moin/cloud/internal/watchers"
 	"github.com/axadrn/moin/cloud/internal/workspace"
@@ -76,6 +78,15 @@ func run() error {
 		slog.Warn("no CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN: mails go to the log, not to people")
 	}
 	watching := watchers.New(store, counts.New(database), mail, cfg.AppURL, cfg.SecretsKey)
+	// moin cloud knows the newest release from its own changelog: it never
+	// asks GitHub.
+	releases, err := service.ChangelogReleases(content.FS(cfg.Development))
+	if err != nil {
+		return err
+	}
+	if len(releases) > 0 {
+		watching.Latest = releases[0].Version
+	}
 	if err := watching.Load(); err != nil {
 		return err
 	}

@@ -83,7 +83,9 @@ func TestNoEnvValueLeaks(t *testing.T) {
 	if _, err := a.setEnv(protocol.EnvSet{App: app, Set: map[string]string{"DB_PASSWORD": secret}}); err != nil {
 		t.Fatal(err)
 	}
-	domains := &protocol.Domains{Domains: []string{app + ".example.net"}}
+	if err := writeState(a.appFile(app), App{Domains: []Domain{{Domain: app + ".example.net"}}}); err != nil {
+		t.Fatal(err)
+	}
 	deploy := func(start protocol.DeployStart) {
 		t.Helper()
 		start.App, start.DeployID = app, "d"+start.DeployID
@@ -122,21 +124,21 @@ func TestNoEnvValueLeaks(t *testing.T) {
 		}
 	}
 
-	deploy(protocol.DeployStart{DeployID: "1", Number: 1, SourceFile: source, Domains: domains})
+	deploy(protocol.DeployStart{DeployID: "1", Number: 1, SourceFile: source})
 	seesValues(secret)
 	answers(t, app)
 	// A restart with a new value: Docker fills in the new value.
 	if _, err := a.setEnv(protocol.EnvSet{App: app, Set: map[string]string{"DB_PASSWORD": changed}}); err != nil {
 		t.Fatal(err)
 	}
-	deploy(protocol.DeployStart{DeployID: "2", Number: 2, Domains: domains})
+	deploy(protocol.DeployStart{DeployID: "2", Number: 2})
 	seesValues(changed)
 	answers(t, app)
 	// A rollback runs an old release again, with the env as it is now.
-	deploy(protocol.DeployStart{DeployID: "3", Number: 3, FromNumber: 1, Domains: domains})
+	deploy(protocol.DeployStart{DeployID: "3", Number: 3, FromNumber: 1})
 	seesValues(changed)
 	answers(t, app)
-	deploy(protocol.DeployStart{DeployID: "4", Number: 4, FromNumber: 2, Domains: domains})
+	deploy(protocol.DeployStart{DeployID: "4", Number: 4, FromNumber: 2})
 	seesValues(changed)
 	answers(t, app)
 

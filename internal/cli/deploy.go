@@ -18,15 +18,16 @@ import (
 )
 
 // deploy is `moin deploy [server]`: it sends the committed source of this
-// folder to the server, which builds and starts it. The first deploy to a
-// server sets moin up there; later ones go to where the app runs.
+// folder to the server, which builds and starts it. The server is one of
+// yours, with moin: `servers add` sets it up. Later deploys go to where
+// the app runs.
 func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("deploy", "deploy [server] [--image <image> | --catalog <name> [--domain <domain>]] [--app <name>] [--no-copy] [-y] [--json]").withServer().withYes().withJSON()
-	noCopy := flags.Bool("no-copy", false, "deploy without the copy of the databases just before it, when that copy fails")
-	image := flags.String("image", "", "run this image instead of building: the server pulls it, like ghcr.io/you/my-app:1.4, or one only this computer has, like my-app:dev, is sent")
-	catalogApp := flags.String("catalog", "", "deploy an app of the catalog, like umami, without a repo")
-	domain := flags.String("domain", "", "the catalog app's domain, set before it starts, like analytics.example.com")
-	appName := flags.String("app", "", "the app's name; default this folder's name, or the catalog app's")
+	flags := newFlags("deploy", "deploy [server] [--image <image> | --catalog <name> [--domain <domain>]] [--app <name>] [--no-copy] [--json]").withServer().withJSON()
+	noCopy := flags.Bool("no-copy", false, flags.does("no-copy"))
+	image := flags.String("image", "", flags.does("image"))
+	catalogApp := flags.String("catalog", "", flags.does("catalog"))
+	domain := flags.String("domain", "", flags.does("domain"))
+	appName := flags.String("app", "", flags.does("app"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -70,15 +71,11 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		}
 	}
 	fmt.Fprintf(log, "%s · %s → %s\n", style.Bold.Render(app), from, server)
-	if err := setUp(ctx, server, app, flags.yes(), stdin, log); err != nil {
+	if err := checkServer(ctx, server, log); err != nil {
 		return err
 	}
-	// In the list from now on, so `moin` shows the server even when this
-	// first deploy fails, and the app goes there: what the deploy says to
-	// do next, like `moin env push`, finds it before the app runs.
-	if err := addServer(server); err != nil {
-		return err
-	}
+	// The app goes there: what the deploy says to do next, like `moin env
+	// push`, finds it even when this first deploy fails.
 	rememberApp(server, app)
 	if *image != "" {
 		if err := bringImage(ctx, server, *image, log); err != nil {
@@ -137,9 +134,9 @@ func deployServer(ctx context.Context, flags *flagSet, app string, stdin io.Read
 		return "", flags.wrong()
 	}
 	if flags.NArg() == 1 {
-		return savedServer(flags.Arg(0)), nil
+		return knownServer(flags.Arg(0))
 	}
-	return appServer(ctx, flags, app, stdin, fmt.Errorf("where to? The first deploy of %s names the server: `%s deploy <server>`, a name from your ssh config or user@host", app, build.Name))
+	return appServer(ctx, flags, app, stdin, fmt.Errorf("where to? The first deploy of %s names the server: `%s deploy <server>`. A new one: `%s servers add <user@host>`", app, build.Name, build.Name))
 }
 
 // deploySource says what the deploy sends, like "3f2a9c1" or "catalog
@@ -244,6 +241,9 @@ func printLive(stdout io.Writer, result daemon.Result, server string, bucket boo
 	for _, address := range result.Addresses[1:] {
 		fmt.Fprintln(stdout, "  "+style.Muted.Render("also "+address))
 	}
+	for _, address := range result.CertificatePending {
+		fmt.Fprintln(stdout, "  "+style.Muted.Render("No certificate yet for "+address+". It comes by itself once its DNS points at this server."))
+	}
 	switch {
 	case len(result.Databases) == 0:
 	case !bucket:
@@ -319,32 +319,30 @@ func goArch(machine string) string {
 	return ""
 }
 
-// setUp installs Docker and moin on a server that lacks them, after a yes,
-// for the first deploy of app, or for no app. A server with another
-// version of moin gets a hint, never an update.
-func setUp(ctx context.Context, server, app string, yes bool, stdin io.Reader, stdout io.Writer) error {
+// checkServer looks at a server before a deploy: it needs Docker and
+// moin, which `servers add` puts there. Another version of moin gets a
+// hint, never an update.
+func checkServer(ctx context.Context, server string, stdout io.Writer) error {
 	info, err := probe(ctx, server)
-	if err != nil {
+	switch {
+	case err != nil:
 		return err
-	}
-	if oldDaemon(info.version) {
+	case oldDaemon(info.version):
 		return oldDaemonError(server, info.version)
+	case info.version == "" || !info.docker:
+		return noMoin(server)
 	}
-	if info.docker && info.version != "" {
-		warnOtherVersion(stdout, server, info.version)
-		return nil
-	}
-	if info.arch == "" {
+	warnOtherVersion(stdout, server, info.version)
+	return nil
+}
+
+// setUp gives a server what moin needs: Docker and moin, after a yes, and
+// the daemon, which takes name when the server has none yet.
+func setUp(ctx context.Context, server, name string, info serverInfo, yes bool, stdin io.Reader, stdout io.Writer) error {
+	if info.version == "" && info.arch == "" {
 		return fmt.Errorf("%s is not a 64-bit Intel or ARM server, which %s needs", server, build.Name)
 	}
-	if info.version == "" && !daemon.ValidServerName(serverName(server)) {
-		return fmt.Errorf("the server calls itself %q for its backups and watchers, and that cannot be a name. Give it one in your ssh config, like Host my-server, and deploy to my-server", serverName(server))
-	}
-	question := fmt.Sprintf("Set up %s on %s and deploy %s?", build.Name, server, app)
-	if app == "" {
-		question = fmt.Sprintf("Set up %s on %s?", build.Name, server)
-	}
-	if err := confirm(stdin, stdout, yes, question); err != nil {
+	if err := confirm(stdin, stdout, yes, fmt.Sprintf("Set up %s on %s?", build.Name, server)); err != nil {
 		return err
 	}
 	if !info.docker {
@@ -352,17 +350,16 @@ func setUp(ctx context.Context, server, app string, yes bool, stdin io.Reader, s
 			return fmt.Errorf("install Docker on %s: %w", server, err)
 		}
 	}
-	if info.version != "" {
-		return nil
-	}
-	err = task(stdout, "installing "+build.Name+" "+build.Version, func() error {
-		return installMoin(ctx, server, info.arch)
-	})
-	if err != nil {
-		return err
+	if info.version == "" {
+		err := task(stdout, "installing "+build.Name+" "+build.Version, func() error {
+			return installMoin(ctx, server, info.arch)
+		})
+		if err != nil {
+			return err
+		}
 	}
 	return task(stdout, "starting the daemon: backups, checks, reports", func() error {
-		return sshRun(ctx, server, hereLine("setup", serverName(server)), nil, io.Discard, os.Stderr)
+		return sshRun(ctx, server, hereLine("setup", name), nil, io.Discard, os.Stderr)
 	})
 }
 
@@ -378,17 +375,8 @@ func oldDaemon(version string) bool {
 // oldDaemonError says how to remove the daemon of an old release, which
 // takes no commands over SSH.
 func oldDaemonError(server, version string) error {
-	return fmt.Errorf("%s still runs the daemon of %s %s, which takes no commands over SSH. Remove it first, the apps keep running: ssh -t %s %s daemon uninstall. The Upgrade steps of beta.38 in the changelog say what follows", server, build.Name, version, server, build.Name)
-}
-
-// serverName is the name the server gets on its own, for its backups and
-// its watchers: my-server for my-server, the host for user@host.
-func serverName(server string) string {
-	_, host, found := strings.Cut(server, "@")
-	if found {
-		return host
-	}
-	return server
+	target, _ := sshTarget(server)
+	return fmt.Errorf("%s still runs the daemon of %s %s, which takes no commands over SSH. Remove it first, the apps keep running: ssh -t %s %s daemon uninstall. The Upgrade steps of beta.38 in the changelog say what follows", server, build.Name, version, target, build.Name)
 }
 
 // warnOtherVersion says when the server runs another moin than this CLI.

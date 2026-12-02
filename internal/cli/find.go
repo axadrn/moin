@@ -19,7 +19,7 @@ import (
 // You name the app, moin finds its server: from any terminal tab. It
 // keeps which servers run which app in ~/.config/moin/apps.json, from
 // every deploy and every `moin`, and asks all your servers when the file
-// does not know or is wrong. The same app on two servers needs -s.
+// does not know or is wrong. The same app on two servers needs --server.
 
 // errNoApp is what a server answers when it does not run the app.
 var errNoApp = errors.New("the server does not run the app")
@@ -27,20 +27,19 @@ var errNoApp = errors.New("the server does not run the app")
 // noAppCode is the exit code of `moin here` for errNoApp.
 const noAppCode = 98
 
-// withServer adds -s and --server, which name the server outright.
+// withServer adds --server, which names the server outright.
 func (f *flagSet) withServer() *flagSet {
-	f.serverFlag = new(string)
-	f.StringVar(f.serverFlag, "s", "", "the server, when the app runs on more than one")
-	f.StringVar(f.serverFlag, "server", "", "the server, when the app runs on more than one")
+	f.serverFlag = f.String("server", "", flagServer.Does)
 	return f
 }
 
-// serverNamed is the server -s named, "" without it.
+// serverNamed is the server --server named, "" without it. parse made
+// sure this laptop has it.
 func (f *flagSet) serverNamed() string {
-	if f.serverFlag == nil || *f.serverFlag == "" {
+	if f.serverFlag == nil {
 		return ""
 	}
-	return savedServer(*f.serverFlag)
+	return *f.serverFlag
 }
 
 // appArgs reads the app and the other arguments of an app command: the
@@ -66,7 +65,7 @@ func checkApp(name string) error {
 	return nil
 }
 
-// onApp runs do on the server that runs app: the one -s names, else the
+// onApp runs do on the server that runs app: the one --server names, else the
 // one apps.json knows, else the one that answers it runs the app. do runs
 // at most once on a server, so a command never runs twice.
 func onApp(ctx context.Context, flags *flagSet, app string, do func(server string) error) error {
@@ -98,7 +97,7 @@ func onApp(ctx context.Context, flags *flagSet, app string, do func(server strin
 }
 
 // appServer is the server of app, also of an app no server runs yet: the
-// one -s names, else the one that runs it, else on a terminal the one you
+// one --server names, else the one that runs it, else on a terminal the one you
 // pick from your servers. Without a terminal that is none.
 func appServer(ctx context.Context, flags *flagSet, app string, stdin io.Reader, none error) (string, error) {
 	if named := flags.serverNamed(); named != "" {
@@ -167,7 +166,7 @@ func findServers(ctx context.Context, app string) (found, unreachable []string, 
 
 // twoServers asks you to pick one of the servers that run app.
 func twoServers(app string, servers []string) error {
-	return fmt.Errorf("%s runs on %s. Name one with -s, like -s %s", app, strings.Join(servers, " and "), servers[0])
+	return fmt.Errorf("%s runs on %s. Name one with --server, like --server %s", app, strings.Join(servers, " and "), servers[0])
 }
 
 // noServer is that no server of yours runs app, and which did not answer.
@@ -181,7 +180,7 @@ func (e noServer) Error() string {
 	if len(e.unreachable) > 0 {
 		text += fmt.Sprintf(", as far as %s can tell: %s did not answer", build.Name, strings.Join(e.unreachable, " and "))
 	}
-	return fmt.Sprintf("%s. Deploy it with `%s deploy <server>`, or add the server it runs on with `%s servers add <server>`", text, build.Name, build.Name)
+	return fmt.Sprintf("%s. Deploy it with `%s deploy <server>`, or add the server it runs on with `%s servers add <user@host>`", text, build.Name, build.Name)
 }
 
 // appsFile keeps which servers run which app.
@@ -226,7 +225,9 @@ func saveApps(apps map[string][]string) error {
 
 // knownServers are the servers apps.json says run app.
 func knownServers(app string) []string {
-	return loadApps()[app]
+	// Only servers of the servers file: a name from before may be gone.
+	names, _ := loadServers()
+	return slices.DeleteFunc(loadApps()[app], func(server string) bool { return !slices.Contains(names, server) })
 }
 
 // rememberApp notes that server runs app, after a deploy.

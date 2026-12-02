@@ -132,13 +132,13 @@ func TestCopyKey(t *testing.T) {
 // database name and never are the database itself.
 func TestMoinNames(t *testing.T) {
 	long := strings.Repeat("x", 63)
-	for _, name := range []string{moinName("restore", long), moinName("check", long), undoName(long, "20261107T140000Z")} {
+	for _, name := range []string{moinName("restore", long), undoName(long, "20261107T140000Z")} {
 		if len(name) > 63 || !strings.HasPrefix(name, "moin_") || name == long {
 			t.Errorf("%q", name)
 		}
 	}
-	if moinName("check", "shop") == moinName("check", "shop2") {
-		t.Error("two databases share a check")
+	if moinName("restore", "shop") == moinName("restore", "shop2") {
+		t.Error("two databases share a restore")
 	}
 }
 
@@ -185,17 +185,16 @@ func TestRemoveOldTemp(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, "copy.db"), []byte("x"), 0o600)
 	}
 	os.Chtimes(old, time.Now().Add(-2*day), time.Now().Add(-2*day))
-	// What a deploy of a followed branch left when the daemon stopped
-	// goes too; the follow and its key stay.
-	clone := filepath.Join(followDir(filepath.Dir(a.dir), "shop"), "deploy-123", "src")
+	// A clone of a followed branch the daemon left when it stopped goes
+	// too, however young.
+	clone := filepath.Join(a.tempDir(), tempName("clone-123"), "src")
 	os.MkdirAll(clone, 0o700)
-	saveFollow(filepath.Dir(a.dir), Follow{App: "shop", Repo: "git@example.com:ada/shop.git", Branch: "main"})
 	a.removeOldTemp()
 	if exists(old) || !exists(fresh) {
 		t.Fatalf("old %v, fresh %v", exists(old), exists(fresh))
 	}
-	if exists(filepath.Dir(clone)) || !exists(filepath.Join(followDir(filepath.Dir(a.dir), "shop"), "follow.json")) {
-		t.Fatalf("the clone %v, the follow %v", exists(filepath.Dir(clone)), exists(filepath.Join(followDir(filepath.Dir(a.dir), "shop"), "follow.json")))
+	if exists(filepath.Dir(clone)) {
+		t.Fatal("the clone stayed")
 	}
 }
 
@@ -241,8 +240,8 @@ func shopWithSQLite(t *testing.T) (*backups, protocol.Database) {
 	database := protocol.Database{Path: "/data/app.db", HostPath: file}
 	release := a.releaseDir("shop", 1)
 	os.MkdirAll(release, 0o700)
-	saveJSON(filepath.Join(release, "detected.json"), protocol.Detected{Databases: []protocol.Database{database}})
-	os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("1"), 0o600)
+	writeRelease(t, release, releaseJSON{Detected: protocol.Detected{Databases: []protocol.Database{database}}})
+	writeState(a.appFile("shop"), App{Current: 1})
 	return a.backups, database
 }
 
@@ -428,11 +427,16 @@ func TestCopiesAndRestoresWaitForEachOther(t *testing.T) {
 	}
 	restoring()
 	mark := restoreMark{ID: "r1", App: "shop", Database: database.Path, State: protocol.RestoreRunning}
-	writeState(b.markFile(mark.ID), mark)
+	if err := b.writeRestore(mark); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := b.copyNow(context.Background(), "shop", database); err == nil {
 		t.Fatal("a copy after a restore that was cut off, before it was tidied")
 	}
-	os.Remove(b.markFile(mark.ID))
+	mark.State = protocol.RestoreDone
+	if err := b.writeRestore(mark); err != nil {
+		t.Fatal(err)
+	}
 
 	copying, ok := tryLock(b.restoreLock("shop"), syscall.LOCK_SH)
 	alsoCopying, ok2 := tryLock(b.restoreLock("shop"), syscall.LOCK_SH)

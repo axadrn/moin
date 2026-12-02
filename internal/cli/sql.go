@@ -20,12 +20,12 @@ import (
 // transaction and says how to undo it. What it asks goes to stderr, so
 // stdout holds only the rows, or the answer of --json.
 func sqlCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("sql", `sql [app] "<query>" [--db <name>] [--limit 200] [--write] [-s server] [-y] [--json], or sql [app] --tables`).withServer().withYes().withJSON()
-	tables := flags.Bool("tables", false, "list the tables of the database")
-	database := flags.String("db", "", "the database, when the app has several")
-	limit := flags.Int("limit", daemon.SQLLimit, "the most rows to show")
-	write := flags.Bool("write", false, "let the statement change the data: "+build.Name+" asks first and takes a copy")
-	noCopy := flags.Bool("no-copy", false, "with --write: no copy of the database before it")
+	flags := newFlags("sql", `sql [app] "<query>" [--db <name>] [--limit 200] [--write] [--server <server>] [--yes] [--json], or sql [app] --tables`).withServer().withYes().withJSON()
+	tables := flags.Bool("tables", false, flags.does("tables"))
+	database := flags.String("db", "", flags.does("db"))
+	limit := flags.Int("limit", daemon.SQLLimit, flags.does("limit"))
+	write := flags.Bool("write", false, flags.does("write"))
+	noCopy := flags.Bool("no-copy", false, flags.does("no-copy"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}

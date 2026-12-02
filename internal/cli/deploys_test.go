@@ -45,11 +45,11 @@ func TestPrintDeployLog(t *testing.T) {
 	}
 }
 
-// moin rollback takes -y, like every command that changes something: the
+// moin rollback takes --yes, like every command that changes something: the
 // release before, without a question.
 func TestRollbackTakesYes(t *testing.T) {
 	failingSSH(t, 255)
-	err := rollback(t.Context(), []string{"shop", "-y", "-s", "prod"}, strings.NewReader(""), &strings.Builder{})
+	err := rollback(t.Context(), []string{"shop", "--yes", "--server", "prod"}, strings.NewReader(""), &strings.Builder{})
 	if err == nil || strings.Contains(err.Error(), "unknown flag") || !strings.Contains(err.Error(), "cannot reach prod") {
 		t.Errorf("err = %v", err)
 	}
@@ -63,7 +63,7 @@ func TestLogsWithoutLines(t *testing.T) {
 	stderr := os.Stderr
 	os.Stderr = writer
 	var out strings.Builder
-	err := logs(t.Context(), []string{"shop", "-s", "prod"}, &out)
+	err := logs(t.Context(), []string{"shop", "--server", "prod"}, &out)
 	os.Stderr = stderr
 	writer.Close()
 	said, _ := io.ReadAll(reader)

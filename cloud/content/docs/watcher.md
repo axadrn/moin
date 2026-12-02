@@ -31,7 +31,7 @@ Your own watcher is free and open source: run it on a small second server. moin 
 
 Whatever the daemons report. Nothing to set up.
 
-- your servers, and the version of moin on each
+- your servers, and the version of moin on each: outdated when a newer release is out
 - their apps, and the release that runs
 - the domains of each app
 - the backups, and the last restore check
@@ -287,7 +287,7 @@ alerts:
 
 - Only its owner may read it: `chmod 600`. Else the watcher does not start.
 - A key it does not know is an error.
-- A server's name here must be the server's own name, `name:` in its [config](/docs/config). The first deploy sets that to your SSH alias.
+- A server's name here must be the server's own name, `name:` in its [config](/docs/config). `moin servers add` sets it.
 
 `moin watcher run` takes three flags:
 
@@ -326,6 +326,8 @@ The pages are the same as in moin cloud. The overview shows what needs you first
 
 The pages load themselves again every minute. They run no script and load nothing from elsewhere.
 
+A server that runs an older moin says `outdated, newest v1.2.4` next to its version. Its page names `moin update`, then `moin update <server>`. It is not something that needs you. A watcher you run asks GitHub for the newest release once an hour. `MOIN_NO_UPDATE_CHECK=1` turns it off. [New versions](/docs/cli#new-versions)
+
 What needs you: a silent server, what a server sees wrong itself, an app that stopped, a domain that is down, a backup that fails. An app you stopped with `moin stop` is grey, not red, and its domains are not visited. `moin start` or a deploy brings it back.
 
 ## See and change where a server reports
@@ -350,7 +352,7 @@ moin cloud  ada@example.com  Trial, 12 days left
 
 A server with no watcher is yellow in `moin` too. Without a plan to pay, the trial days left and the billing link show here.
 
-`moin watcher disconnect` asks first, because that watcher will then say the server is silent. In a script, add `-y`.
+`moin watcher disconnect` asks first, because that watcher will then say the server is silent. In a script, add `--yes`.
 
 ## If it is hacked
 

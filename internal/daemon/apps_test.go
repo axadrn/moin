@@ -364,23 +364,19 @@ func TestDeployTheDaemonDiedIn(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			os.Remove(calls)
 			a := newApps(t.TempDir())
-			if err := writeState(a.noteFile("blog"), deployNote{ID: "d1", Number: 13}); err != nil {
+			writeRecord(t, a, "blog", DeployRecord{Number: 13, Status: deployRunning})
+			if err := writeState(a.appFile("blog"), App{Current: test.current}); err != nil {
 				t.Fatal(err)
-			}
-			if test.current > 0 {
-				if err := os.WriteFile(filepath.Join(a.appDir("blog"), "current"), []byte(strconv.Itoa(test.current)), 0o600); err != nil {
-					t.Fatal(err)
-				}
 			}
 			unlock := a.lock("blog")
 			a.recoverDeploys(context.Background())
-			if !exists(a.noteFile("blog")) {
+			if a.deploying("blog") != 13 {
 				t.Fatal("a deploy that still runs was ended")
 			}
 			unlock()
 			a.recoverDeploys(context.Background())
-			if exists(a.noteFile("blog")) {
-				t.Error("the note is still there")
+			if a.deploying("blog") != 0 {
+				t.Error("the deploy still runs")
 			}
 			body, _ := os.ReadFile(calls)
 			started := string(body)
@@ -414,11 +410,9 @@ func TestPruneKeepsBuildsAndTheRestartsAfterThem(t *testing.T) {
 		case number > 6:
 			kind = releaseApply
 		}
-		if err := os.WriteFile(filepath.Join(release, "kind"), []byte(kind), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		writeRelease(t, release, releaseJSON{Kind: kind})
 	}
-	if err := os.WriteFile(filepath.Join(a.appDir("blog"), "current"), []byte("13"), 0o600); err != nil {
+	if err := writeState(a.appFile("blog"), App{Current: 13}); err != nil {
 		t.Fatal(err)
 	}
 	a.prune(context.Background(), "blog")
@@ -560,17 +554,36 @@ func TestPruneKeepsNamedSources(t *testing.T) {
 		}
 		compose := `{"services": {"web": {"image": "ghcr.io/me/shop:` + strconv.Itoa(number) + `", "env_file": ["` + source + `/web.env"]}}}`
 		os.WriteFile(filepath.Join(dir, "compose.json"), []byte(compose), 0o600)
-		os.WriteFile(filepath.Join(dir, "kind"), []byte(releaseBuild), 0o600)
+		writeRelease(t, dir, releaseJSON{Kind: releaseBuild})
 	}
 	if err := os.MkdirAll(source, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile(filepath.Join(a.appDir(app), "current"), []byte(strconv.Itoa(protocol.KeepReleases+2)), 0o600)
+	writeState(a.appFile(app), App{Current: protocol.KeepReleases + 2})
 	a.prune(context.Background(), app)
 	if _, err := os.Stat(source); err != nil {
 		t.Fatalf("the source the kept releases name is gone: %v", err)
 	}
 	if _, err := os.Stat(a.releaseDir(app, 2)); err == nil {
 		t.Fatal("a release nobody names is still there")
+	}
+	// A release marked failed, like one a broken file marked in the move
+	// to release.json, keeps the source a kept release names.
+	writeRelease(t, a.releaseDir(app, 1), releaseJSON{Kind: releaseFailed})
+	a.prune(context.Background(), app)
+	if _, err := os.Stat(source); err != nil {
+		t.Fatalf("the source of a failed release a kept one names is gone: %v", err)
+	}
+	// A restart's compose.json leaves the build out, its base.json keeps
+	// it: the source stays for a build again.
+	for number := 3; number <= protocol.KeepReleases+2; number++ {
+		dir := a.releaseDir(app, number)
+		compose := `{"services": {"web": {"image": "ghcr.io/me/shop:` + strconv.Itoa(number) + `"}}}`
+		os.WriteFile(filepath.Join(dir, "compose.json"), []byte(compose), 0o600)
+		os.WriteFile(filepath.Join(dir, "base.json"), []byte(`{"services": {"web": {"build": {"context": "`+source+`"}}}}`), 0o600)
+	}
+	a.prune(context.Background(), app)
+	if _, err := os.Stat(source); err != nil {
+		t.Fatalf("the source a kept base.json names is gone: %v", err)
 	}
 }
