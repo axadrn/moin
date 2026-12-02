@@ -2,5 +2,27 @@ services:
   web:
     image: appsmith/appsmith-ce:${VERSION}
     expose: ["80"]
+    environment:
+      APPSMITH_DB_URL: ${APPSMITH_DB_URL:-mongodb://mongo:27017/appsmith?replicaSet=rs0}
+      # Saved credentials are encrypted with these. In moin's env, a
+      # restored copy of the database can still read them.
+      APPSMITH_ENCRYPTION_PASSWORD: ${APPSMITH_ENCRYPTION_PASSWORD}
+      APPSMITH_ENCRYPTION_SALT: ${APPSMITH_ENCRYPTION_SALT}
+      # The built-in Postgres stays off: with MongoDB nothing uses it.
+      APPSMITH_ENABLE_EMBEDDED_DB: ${APPSMITH_ENABLE_EMBEDDED_DB:-0}
     volumes:
-      - ./data:/appsmith-stacks
+      - ./data/appsmith:/appsmith-stacks
+    depends_on:
+      mongo:
+        condition: service_healthy
+  # Appsmith needs a replica set: the health check starts it once.
+  mongo:
+    image: mongo:7.0
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval \"try { rs.status().ok } catch (e) { rs.initiate({_id: 'rs0', members: [{_id: 0, host: 'mongo:27017'}]}).ok }\""]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+    volumes:
+      - ./data/mongo:/data/db
