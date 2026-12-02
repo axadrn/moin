@@ -3,6 +3,8 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -95,8 +97,7 @@ func TestEnvSetFromAFile(t *testing.T) {
 		t.Fatal("it reached the server without a yes")
 	}
 	out.Reset()
-	// --file and its value may come before the verb too.
-	if err := env(context.Background(), []string{"--file", file, "set", "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader(""), &out); err != nil {
+	if err := env(context.Background(), []string{"set", "--file", file, "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, stdin); got != text {
@@ -183,7 +184,7 @@ func TestEnvRmAsksFirst(t *testing.T) {
 // server.
 func TestEnvEditAndPushAreGone(t *testing.T) {
 	runs, _ := fakeServer(t, "")
-	for _, args := range [][]string{{"edit", "--app", "shop", "--server", "prod"}, {"push", "prod.env", "--app", "shop", "--server", "prod", "--yes"}, {"--server", "prod", "push", "-"}} {
+	for _, args := range [][]string{{"edit", "--app", "shop", "--server", "prod"}, {"push", "prod.env", "--app", "shop", "--server", "prod", "--yes"}} {
 		err := env(context.Background(), args, strings.NewReader("API_KEY=hunter22\n"), &bytes.Buffer{})
 		if err == nil || !strings.Contains(err.Error(), "does not exist") || !strings.Contains(err.Error(), "env set --file <file|-> --app <app> --server <server>") || !strings.Contains(err.Error(), "env rm <NAME>") {
 			t.Errorf("%q: %v, want the new form", args, err)
@@ -282,5 +283,22 @@ func TestRemoveAppAsksFirst(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "volumes stay") {
 		t.Errorf("out = %q, want it to say the volumes stay", out.String())
+	}
+}
+
+// A list where every app failed, like against a server of another
+// version, fails too: it never says there is nothing.
+func TestListWhereEveryAppFailed(t *testing.T) {
+	testLaptop(t)
+	dir := t.TempDir()
+	fake := "#!/bin/sh\ncase \"$*\" in\n*apps*) echo '{\"apps\": [{\"name\": \"shop\"}, {\"name\": \"blog\"}]}' ;;\n*) exit 1 ;;\nesac\n"
+	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
+	t.Setenv("PATH", dir)
+	for name, list := range map[string]func(context.Context, []string, io.Reader, io.Writer) error{"env": env, "password": password, "follow": follow, "domains": domains} {
+		var out bytes.Buffer
+		err := list(context.Background(), []string{"--server", "prod", "--json"}, strings.NewReader(""), &out)
+		if !errors.Is(err, errReported) || out.Len() != 0 {
+			t.Errorf("%s: %v, out %q: want a failure and nothing on stdout", name, err, out.String())
+		}
 	}
 }

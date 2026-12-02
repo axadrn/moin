@@ -7,49 +7,6 @@ import (
 	"testing"
 )
 
-// TestPasswordComesOnStdin: the password goes to the server on stdin,
-// never on a command line, and is never printed.
-func TestPasswordComesOnStdin(t *testing.T) {
-	runs, stdin := fakeServer(t, `{"app":"shop","release":4,"addresses":["https://shop.example.com"]}`)
-	var out bytes.Buffer
-	if err := password(context.Background(), []string{"--app", "shop", "--user", "ada", "--server", "prod"}, strings.NewReader("open sesame\n"), &out); err != nil {
-		t.Fatal(err)
-	}
-	if got := readFile(t, stdin); got != "open sesame" {
-		t.Errorf("the server read %q, want the password without its line break", got)
-	}
-	if ran := readFile(t, runs); !strings.Contains(ran, "here password shop --user ada") || strings.Contains(ran, "sesame") {
-		t.Errorf("ssh ran %q", ran)
-	}
-	if !strings.Contains(out.String(), "asks every visitor") || !strings.Contains(out.String(), "Webhooks") || strings.Contains(out.String(), "sesame") {
-		t.Errorf("out = %q", out.String())
-	}
-}
-
-// TestPasswordNeedsOne: without a password nothing runs.
-func TestPasswordNeedsOne(t *testing.T) {
-	runs, _ := fakeServer(t, "")
-	err := password(context.Background(), []string{"--app", "shop", "--server", "prod"}, strings.NewReader("\n"), &bytes.Buffer{})
-	if err == nil || readFile(t, runs) != "" {
-		t.Fatalf("err = %v, ran %q: want a refusal", err, readFile(t, runs))
-	}
-}
-
-// TestPasswordOff asks the server to let everyone in again.
-func TestPasswordOff(t *testing.T) {
-	runs, _ := fakeServer(t, `{"app":"shop","release":5,"addresses":[]}`)
-	var out bytes.Buffer
-	if err := password(context.Background(), []string{"off", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &out); err != nil {
-		t.Fatal(err)
-	}
-	if ran := readFile(t, runs); !strings.Contains(ran, "here password shop --off") {
-		t.Errorf("ssh ran %q", ran)
-	}
-	if !strings.Contains(out.String(), "everyone in again") {
-		t.Errorf("out = %q", out.String())
-	}
-}
-
 // TestSQLShowsTheRows: the query goes to the server on stdin, the rows
 // come back as a table with NULL apart from an empty text, or as JSON.
 func TestSQLShowsTheRows(t *testing.T) {

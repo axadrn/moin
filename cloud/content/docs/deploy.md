@@ -14,9 +14,9 @@ Commands about an app name the app and its server: `moin logs --app my-app --ser
 | You have | Command | Who builds |
 | --- | --- | --- |
 | A commit in your folder | `moin deploy --app my-app --server my-server` | the server |
-| A branch on GitHub or GitLab | `moin follow --app my-app --server my-server --branch main` | the server, on each new commit |
+| A branch on GitHub or GitLab | `moin follow set --repo <url> --branch main --app my-app --server my-server` | the server, on each new commit |
 | An image in your registry | `moin deploy --app my-app --server my-server --image ghcr.io/you/my-app:1.4` | your CI. The server pulls it |
-| A tag your CI pushes | `moin follow --app my-app --server my-server --image ghcr.io/you/my-app:main` | your CI. The server pulls each new image |
+| A tag your CI pushes | `moin follow set --image ghcr.io/you/my-app:main --app my-app --server my-server` | your CI. The server pulls each new image |
 | An app from the [catalog](/docs/catalog) | `moin deploy --app umami --server my-server --catalog umami` | nobody. The image is ready |
 | An image on your laptop | `moin deploy --app my-app --server my-server --image my-app:dev` | your laptop. moin sends it over SSH |
 
@@ -183,7 +183,7 @@ The image on your laptop is what gets deployed. The server pulls it only when th
 The server pulls. CI needs no key to your server.
 
 ```bash
-moin follow --app my-app --server my-server --branch main
+moin follow set --repo git@github.com:you/my-app.git --branch main --app my-app --server my-server
 ```
 
 ```text
@@ -195,19 +195,20 @@ moin follow --app my-app --server my-server --branch main
 - The server makes a deploy key, `/var/lib/moin/apps/my-app/deploy.key`. Only its public half leaves the server.
 - With `gh` logged in, moin adds it to the GitHub repo by itself. Else it prints the key, and you add it as a deploy key with write access off.
 - Every minute the server asks the repo for the newest commit of the branch. A new one is cloned and deployed like a deploy from your laptop.
-- Name the branch and the repo: `--branch main --repo git@github.com:you/my-app.git`. Without `--branch` it is `main`. Without `--repo` moin asks on a terminal. Nothing is read from your folder.
-- The repo goes over SSH, and only over SSH. An `https://` address becomes its SSH address. git on the server may use no other way, so a repo address can't run a command or read a file there.
+- Write out the repo and the branch, both. There is no default branch, and nothing is read from your folder.
+- The repo goes over SSH, and only over SSH. An `https://` address becomes its SSH address. An address with a password or a token in it stops, without showing it: the server pulls with its own deploy key. git on the server may use no other way, so a repo address can't run a command or read a file there.
 - Each commit is tried once. A deploy that fails alerts once, with the command that shows its log, like `moin deploys v7 --app my-app --server my-server`. The next good one says it is over.
-- `moin follow --app my-app --server my-server --off` stops it and removes the key from the server. Remove it from the repo too.
+- `moin follow` shows what each app follows, and the last problem.
+- `moin follow rm --app my-app --server my-server` stops it and removes the key from the server. It asks first. Remove the key from the repo too.
 
 Whoever can push to that branch can deploy, so pick the branch with care.
 
 ## Deploy after your tests pass
 
-`moin follow --branch` deploys every commit, green or not. To deploy only what passed, let CI build the image and let the server follow its tag:
+A branch deploys every commit, green or not. To deploy only what passed, let CI build the image and let the server follow its tag:
 
 ```bash
-moin follow --app my-app --server my-server --image ghcr.io/you/my-app:main
+moin follow set --image ghcr.io/you/my-app:main --app my-app --server my-server
 ```
 
 ```text
@@ -235,7 +236,7 @@ In CI, after the tests, build and push. With GitHub Actions:
 - Each image is tried once. A deploy that fails alerts once, and the next good one says it is over. The release before it keeps running.
 - The app must be deployed once before it follows. The `compose.yml` and the settings stay those of your last `moin deploy`. To change them, deploy from your laptop again.
 - A private image needs the server's login first: [Private registries](#private-registries).
-- An app follows a branch or an image, not both. `moin follow --app my-app --server my-server --off` stops it.
+- An app follows a branch or an image, not both. `moin follow rm --app my-app --server my-server` stops it.
 
 Whoever can push to that tag can deploy, so guard the registry like the server.
 
@@ -417,7 +418,7 @@ The domain goes to that service, on its own port: the first of its `ports` or `e
 Keep visitors out of an app, like a staging site or an admin tool without a login of its own:
 
 ```bash
-moin password --app my-app --server my-server
+moin password set --app my-app --server my-server
 ```
 
 ```text
@@ -429,16 +430,16 @@ moin password --app my-app --server my-server
 
 - The browser asks for a user and the password, on every address of the app: its domains and its instant address.
 - The user is `moin`. `--user ada` names another.
-- moin asks for the password and does not show it. A script pipes it in: `echo "$PASSWORD" | moin password --app my-app --server my-server`. It never goes on the command line.
+- moin asks for the password and does not show it. A script pipes it in: `echo "$PASSWORD" | moin password set --app my-app --server my-server`. It never goes on the command line.
 - The server keeps a bcrypt hash of it, in a file only root reads. Never the password.
 - Run it again for a new password. The app restarts, without a build.
-- `moin apps` shows `password on` next to the app.
+- `moin password` shows which apps ask for a password, and the user. Never the password. `moin apps` shows `password on` next to the app too.
 
 ```bash
-moin password off --app my-app --server my-server
+moin password rm --app my-app --server my-server
 ```
 
-Everyone gets in again.
+Everyone gets in again. It asks first.
 
 Webhooks and API clients of the app need the password too. They send it as HTTP basic auth, like `https://moin:<password>@my-app.example.com/hook`. One that cannot, like the webhook of a payment provider, gets a 401. So does a client that sends its own `Authorization` header, like a bearer token: that header holds the password now.
 

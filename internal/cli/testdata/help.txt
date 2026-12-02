@@ -23,10 +23,13 @@ Apps
   domains                      The domains of the apps
   domains add <domain>         Add one. The certificate follows by itself. --service api for another service
   domains rm <domain>          Remove one
-  password                     Ask every visitor for a password
-  password off                 Let everyone in again
+  password                     Which apps ask visitors for a password, and the user
+  password set                 Ask every visitor for a password. It is asked or read from stdin
+  password rm                  Let everyone in again
   sql "<query>"                Ask its database. --tables lists its tables
-  follow                       Deploy each new commit of a branch or image of a tag
+  follow                       What the apps follow: a branch or an image
+  follow set                   Deploy each new commit of a branch, or each new image of a tag
+  follow rm                    Stop following. The deploy key goes from the server
   compose                      The compose file moin runs, to run it elsewhere
   catalog                      Open source apps to deploy with --catalog
 
