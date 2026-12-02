@@ -86,7 +86,7 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
 /etc/moin/                                the settings
 ├── config.yml                            the server's config, and what is closed. secret: bucket key, tokens
 ├── backup.key                            secret: the server's own backup key
-├── firewall.nft                          the firewall's rules (only once moin closes a port)
+├── firewall.nft                          the firewall's rules, for boot (only once moin closes a port)
 └── watcher.yml                           your own watcher's config. secret: password, tokens (only on a watcher)
 /var/lib/moin/                            the data
 ├── state.db                              what moin remembers, in SQLite: the alerts that are open now, the last copy and check of each database, the knocks the firewall counted, each restore (written down before it starts)

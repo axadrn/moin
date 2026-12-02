@@ -48,7 +48,7 @@ Enter means yes. Each step shows as it runs: putting the server in your tailnet,
 1. moin puts the server in your tailnet, your own private network. Paste a Tailscale auth key, or press Enter for a link to log in.
 2. It opens a new SSH session over Tailscale. The server must show the same host key as on its public address.
 3. Only when that works, the server closes public port 22. First it sets a guard: in 2 minutes it opens port 22 again by itself.
-4. moin opens one more new SSH session over Tailscale. That session runs `moin here secure confirm`, which stops the guard. If it never comes, the guard opens port 22 again. So a change that would lock you out undoes itself.
+4. moin opens one more new SSH session over Tailscale. That session runs `moin here secure confirm`, which stops the guard. It stops it only when the firewall is what `/etc/moin/config.yml` says. If it never comes, the guard opens port 22 again. So a change that would lock you out undoes itself.
 5. moin prints the line for your `~/.ssh/config`. It never edits that file itself:
 
 ```text
@@ -95,6 +95,8 @@ After it, no public TCP port is left on the server.
 - Cloudflare sees the web traffic it carries. That is the trade.
 - The instant address, `*.sslip.io`, needs ports 80 and 443. Behind the tunnel, use your own domain.
 - Your provider may have a cloud firewall in front of the server. moin does not touch it.
+- Every 5 minutes the daemon compares the firewall with `/etc/moin/config.yml`. When they differ, it loads the rules again. Someone changed or removed them? They are back within 5 minutes.
+- `/etc/moin/firewall.nft` is a copy of the rules for boot. It loads them before the network comes up.
 - Ports your apps publish, like `5432` in a `compose.yml`, are closed to the internet too. Your tailnet still reaches them. Without a tunnel, 80 and 443 stay open for the web.
 - The tunnel takes the web only once it reaches Cloudflare. With a wrong token, the web stays where it was.
 - In the tunnel's Public Hostnames, send each domain to `http://moin-traefik:8080`.
@@ -160,7 +162,7 @@ It works even when `/etc/moin/config.yml` has a mistake. Then moin can't tell wh
 
 Otherwise no port opens by itself. Only the guard does, in the 2 minutes after a change that did not let you back in.
 
-`moin daemon uninstall` without `--apps` opens port 22 too, and takes the firewall away: `moin unlock` goes with moin, so nothing may stay closed behind it. [Remove moin](/docs/cli#remove-moin-from-a-server)
+`moin daemon uninstall` without `--apps` opens port 22 too, and takes the firewall away: `moin unlock` goes with moin, so nothing may stay closed behind it. The tunnel stays. It still carries the web. [Remove moin](/docs/cli#remove-moin-from-a-server)
 
 ## Troubleshooting
 

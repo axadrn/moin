@@ -83,3 +83,25 @@ func TestUninstallStopsFollowing(t *testing.T) {
 		t.Error("the deploy key or its host key stayed, or blog got an app.json")
 	}
 }
+
+// Without --apps the config forgets what was closed, but keeps the
+// tunnel, which still carries the web: a moin installed again keeps the
+// proxy behind it, off ports 80 and 443.
+func TestUninstallKeepsTheTunnel(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	if err := os.WriteFile(config, []byte("name: my-server\nsecurity:\n  ssh_on_tailscale: true\n  firewall: true\n  tunnel_token: token\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fakeFirewall(t)
+	dir := t.TempDir()
+	if _, err := Uninstall(context.Background(), dir, false, func(string, ...any) {}); err != nil {
+		t.Fatal(err)
+	}
+	if got, set, err := loadSecurity(dir); err != nil || !set || got != (SecurityConfig{TunnelToken: "token"}) {
+		t.Fatalf("security = %+v, %v, %v", got, set, err)
+	}
+	if mode := newApps(dir).proxyMode(); mode != "tunnel" {
+		t.Fatalf("the proxy of a moin installed again: %q", mode)
+	}
+}

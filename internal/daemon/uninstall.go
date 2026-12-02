@@ -102,14 +102,19 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 			logf("port 22 is open to the internet again, and the firewall is off")
 		}
 		// The config stays, but a moin installed again later starts with
-		// nothing closed.
+		// nothing closed. It keeps the tunnel, which still carries the
+		// web: that moin keeps the proxy behind it, off ports 80 and 443.
 		whole, err := readConfig()
 		if err != nil {
 			return nil, fmt.Errorf("%w. Fix the file, then run this again, so it forgets what was closed", err)
 		}
 		if whole.Security != nil {
 			err := changeConfig(func(whole *Config) error {
-				whole.Security = nil
+				if whole.Security == nil || whole.Security.TunnelToken == "" {
+					whole.Security = nil
+				} else {
+					whole.Security = &SecurityConfig{TunnelToken: whole.Security.TunnelToken}
+				}
 				return nil
 			})
 			if err != nil {
