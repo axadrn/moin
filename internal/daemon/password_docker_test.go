@@ -36,7 +36,7 @@ func TestAppPassword(t *testing.T) {
 	a := newApps(t.TempDir())
 	a.proxyMode = func() string { return "tunnel" }
 	domain := app + ".example.net"
-	if err := writeWhole(a.domainsFile(app), []byte(domain+"\n")); err != nil {
+	if err := writeState(a.appFile(app), App{Domains: []Domain{{Domain: domain}}}); err != nil {
 		t.Fatal(err)
 	}
 	start := a.newStart(app)
@@ -83,11 +83,11 @@ func TestAppPassword(t *testing.T) {
 	}
 	set := func(user, password string) {
 		t.Helper()
-		line, err := passwordLine(user, password)
+		hash, err := passwordHash(password)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := a.changePassword(ctx, app, []byte(line), io.Discard); err != nil {
+		if _, err := a.changePassword(ctx, app, &Password{User: user, Hash: hash}, io.Discard); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -96,7 +96,7 @@ func TestAppPassword(t *testing.T) {
 
 	set("ada", "first")
 	if !a.hasPassword(app) {
-		t.Fatal("the app has no password file")
+		t.Fatal("the app has no password")
 	}
 	soon("a visitor without the password", "", "", http.StatusUnauthorized)
 	soon("a visitor with the password", "ada", "first", http.StatusOK)
@@ -112,6 +112,6 @@ func TestAppPassword(t *testing.T) {
 	}
 	soon("without a password again", "", "", http.StatusOK)
 	if a.hasPassword(app) {
-		t.Error("the password file is still there")
+		t.Error("the password is still there")
 	}
 }

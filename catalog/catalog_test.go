@@ -4,7 +4,10 @@ import (
 	"encoding/hex"
 	"io/fs"
 	"slices"
+	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
 )
 
 // TestTheBinaryHoldsTheCatalog: every app's files are built in, so the
@@ -20,6 +23,46 @@ func TestTheBinaryHoldsTheCatalog(t *testing.T) {
 		}
 		if _, err := fs.Stat(Files, folder.Name()+"/app.md"); err != nil {
 			t.Error(err)
+		}
+	}
+}
+
+// TestEnvValuesAreDefaults: every value under environment uses a
+// variable, like ${ALLOW_SIGNUP:-false}, so our value is only the default
+// and moin env set changes it. A fixed value would always win. Only PORT
+// stays fixed: moin routes to it.
+func TestEnvValuesAreDefaults(t *testing.T) {
+	folders, _ := fs.ReadDir(Files, ".")
+	for _, folder := range folders {
+		body, _ := Compose(folder.Name())
+		var compose struct {
+			Services map[string]struct {
+				Environment any
+			}
+		}
+		if err := yaml.Unmarshal(body, &compose); err != nil {
+			t.Fatalf("%s: %v", folder.Name(), err)
+		}
+		for name, service := range compose.Services {
+			environment := map[string]any{}
+			switch values := service.Environment.(type) {
+			case map[string]any:
+				environment = values
+			case []any:
+				for _, item := range values {
+					if key, value, ok := strings.Cut(item.(string), "="); ok {
+						environment[key] = value
+					}
+				}
+			}
+			for key, value := range environment {
+				if value == nil || key == "PORT" {
+					continue // KEY: alone passes the env var on as it is
+				}
+				if text, ok := value.(string); !ok || !strings.Contains(text, "${") {
+					t.Errorf("%s: service %s sets %s to %v: write ${%s:-%v}", folder.Name(), name, key, value, key, value)
+				}
+			}
 		}
 	}
 }

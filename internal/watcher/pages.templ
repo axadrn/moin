@@ -52,6 +52,14 @@ type ServerProps struct {
 // databases with their backups, the alerts and the knocks.
 templ Server(p ServerProps) {
 	@components.Status(components.StatusProps{State: serverState(p.Server), Text: serverWord(p.Server), Note: serverNote(p.Server)})
+	if p.Server.Outdated {
+		<p class="moin-text moin-muted">
+			{ "Outdated, newest " + p.Server.Latest + ". On your laptop: " }
+			@components.InlineCode(build.Name + " update")
+			{ "then " }
+			@components.InlineCode(build.Name + " update --server " + p.Server.Name)
+		</p>
+	}
 	if needs := p.Server.NeedsYou(); len(needs) > 0 {
 		@components.Card(components.CardProps{Title: "Needs you"}) {
 			@components.Rows(components.RowsProps{Head: []string{"What", "Detail"}, HideHead: true}) {

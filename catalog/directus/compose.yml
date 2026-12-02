@@ -5,13 +5,13 @@ services:
     environment:
       SECRET: ${SECRET}
       PUBLIC_URL: ${APP_URL}
-      DB_CLIENT: pg
-      DB_HOST: db
-      DB_PORT: "5432"
-      DB_DATABASE: directus
-      DB_USER: directus
+      DB_CLIENT: ${DB_CLIENT:-pg}
+      DB_HOST: ${DB_HOST:-db}
+      DB_PORT: "${DB_PORT:-5432}"
+      DB_DATABASE: ${DB_DATABASE:-directus}
+      DB_USER: ${DB_USER:-directus}
       DB_PASSWORD: ${DB_PASSWORD}
-      ADMIN_EMAIL: admin@example.com
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
     volumes:
       - ./data/uploads:/directus/uploads
@@ -27,8 +27,8 @@ services:
       timeout: 5s
       retries: 30
     environment:
-      POSTGRES_USER: directus
+      POSTGRES_USER: ${POSTGRES_USER:-directus}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: directus
+      POSTGRES_DB: ${POSTGRES_DB:-directus}
     volumes:
       - ./data/postgres:/var/lib/postgresql/data

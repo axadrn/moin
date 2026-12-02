@@ -66,7 +66,7 @@ func TestKnocksFoldIntoDays(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	db, err := openKnocks(dir)
+	db, err := openState(dir)
 	if err != nil {
 		t.Fatal(err)
 	}

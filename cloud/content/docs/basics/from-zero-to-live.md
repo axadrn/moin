@@ -70,6 +70,7 @@ my-app · 3f2a9c1 → my-server
 ✓ building  9s
 ✓ starting  12s
 ✓ database postgres-db (Postgres, service db)
+✓ waiting for the certificate  8s
 ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
   Postgres found. No backup yet: moin bucket set --server my-server
   Nobody watches my-server yet. If it dies at 3 a.m., your users tell you first.

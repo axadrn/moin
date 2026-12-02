@@ -6,14 +6,14 @@ services:
       MAIN_URL: ${APP_URL}
       FRONTEND_URL: ${APP_URL}
       NEXT_PUBLIC_BACKEND_URL: ${APP_URL}/api
-      BACKEND_INTERNAL_URL: http://localhost:3000
+      BACKEND_INTERNAL_URL: ${BACKEND_INTERNAL_URL:-http://localhost:3000}
       JWT_SECRET: ${JWT_SECRET}
       DATABASE_URL: postgresql://postiz:${DB_PASSWORD}@db:5432/postiz
-      REDIS_URL: redis://redis:6379
-      IS_GENERAL: "true"
-      STORAGE_PROVIDER: local
-      UPLOAD_DIRECTORY: /uploads
-      NEXT_PUBLIC_UPLOAD_DIRECTORY: /uploads
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      IS_GENERAL: "${IS_GENERAL:-true}"
+      STORAGE_PROVIDER: ${STORAGE_PROVIDER:-local}
+      UPLOAD_DIRECTORY: ${UPLOAD_DIRECTORY:-/uploads}
+      NEXT_PUBLIC_UPLOAD_DIRECTORY: ${NEXT_PUBLIC_UPLOAD_DIRECTORY:-/uploads}
     volumes:
       - ./data/uploads:/uploads
       - ./data/config:/config
@@ -32,8 +32,8 @@ services:
       timeout: 5s
       retries: 30
     environment:
-      POSTGRES_USER: postiz
+      POSTGRES_USER: ${POSTGRES_USER:-postiz}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: postiz
+      POSTGRES_DB: ${POSTGRES_DB:-postiz}
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
