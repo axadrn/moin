@@ -218,7 +218,7 @@ func TestPages(t *testing.T) {
 	css := components.AssetURL("/assets/components/css/components.css")
 	pages := map[string][]string{
 		"/":              {"prod", "shop", "prod: 1 thing needs you", "web-1: 1 thing needs you", `href="/servers/prod"`, `href="/servers/web-1"`, "v1.0.0 · just now", "1 issue", "No report yet", css},
-		"/servers/prod":  {"prod", "shop.example.com", "main (sqlite)", "No copy of main in shop yet.", "moin bucket set --server prod", `href="/"`},
+		"/servers/prod":  {"prod", "shop.example.com", "main (sqlite)", "No copy of main in shop yet.", "moin backups set --server prod --bucket &lt;name&gt;", `href="/"`},
 		"/servers/web-1": {"no report yet", "No report yet.", "watcher connect", "--server web-1"},
 		"/alerts":        {"Restore checks", `href="/"`},
 	}
@@ -711,11 +711,11 @@ func TestServerProblemsAndStopped(t *testing.T) {
 	// Stopped by itself is a problem.
 	blog.Stopped = false
 	r = testReport(shop, blog)
-	r.Needs = []report.Need{{Text: "prod: your backup key is not confirmed.", Command: "moin bucket confirm --server prod"}}
+	r.Needs = []report.Need{{Text: "prod: your backup key is not confirmed.", Command: "moin backups confirm --server prod"}}
 	if err := w.Receive("prod", r); err != nil {
 		t.Fatal(err)
 	}
-	if view := w.View(); strings.Join(view.NeedsYou, " | ") != "prod: Your backup key is not confirmed. On your laptop: moin bucket confirm --server prod | prod: blog crashed." || !view.Servers[0].Apps[0].OK || view.Servers[0].OK {
+	if view := w.View(); strings.Join(view.NeedsYou, " | ") != "prod: Your backup key is not confirmed. On your laptop: moin backups confirm --server prod | prod: blog crashed." || !view.Servers[0].Apps[0].OK || view.Servers[0].OK {
 		t.Errorf("needs you = %q, ok = %v", view.NeedsYou, view.Servers[0].OK)
 	}
 	w.state.Servers["prod"].Silent = true

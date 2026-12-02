@@ -197,7 +197,7 @@ func TestKeyCopyFromAnOlderServer(t *testing.T) {
 	}
 }
 
-// moin bucket says where the copies go: a server whose copies go only to
+// moin backups says where the copies go: a server whose copies go only to
 // moin cloud is backed up, without a bucket.
 func TestPrintCopiesGo(t *testing.T) {
 	checked := time.Now().Add(-3 * time.Hour)
@@ -349,5 +349,128 @@ func TestOldBackupWordsStop(t *testing.T) {
 	}
 	if ran, _ := os.ReadFile(runs); len(ran) > 0 {
 		t.Errorf("an old word reached a server: %q", ran)
+	}
+}
+
+// The old bucket words stop and print the new form, with placeholders
+// only. They never act: no server is asked.
+func TestOldBucketWordsStop(t *testing.T) {
+	runs := fakeSSH(t, `{}`)
+	for args, want := range map[string]string{
+		"bucket --server web-1":                               "moin bucket does not exist. Where the copies go: `moin backups --server <server>`",
+		"bucket set --server web-1 --bucket b --access-key k": "moin bucket set does not exist. Set the bucket: `moin backups set --server <server> --bucket <name>`",
+		"bucket key --server web-1":                           "moin bucket key does not exist. A new backup key: `moin backups set --server <server> --new-key`",
+		"bucket --server web-1 key --public age1x":            "Or one you have: `moin backups set --server <server> --public-key <age1…>`",
+		"bucket confirm --server web-1":                       "moin bucket confirm does not exist. Confirm your backup key: `moin backups confirm --server <server>`",
+		"backups set --server web-1 --bucket b --every 1h":    "changes one thing at a time",
+		"backups set --server web-1 --new-key --public-key a": "changes one thing at a time",
+		"backups set --app shop --server web-1 --bucket b":    "the bucket and the backup key are the server's, not an app's",
+		"backups set --server web-1":                          "moin backups set needs what to set",
+		"backups set --server web-1 --public-key not-a-key":   "--public-key is not the public half of a backup key",
+		"backups set --server web-1 --new-key":                "a new backup key is shown only on a terminal. Or give one you have: `moin backups set --server web-1 --public-key <age1…>`",
+		"backups confirm web-1":                               "moin backups confirm takes no word. The server is --server web-1",
+	} {
+		err := run(t.Context(), strings.Fields(args), strings.NewReader(""), io.Discard)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("moin %s: %v, want %q", args, err, want)
+		}
+		if strings.Contains(err.Error(), "not-a-key") {
+			t.Errorf("moin %s printed what was typed: %v", args, err)
+		}
+	}
+	if ran, _ := os.ReadFile(runs); len(ran) > 0 {
+		t.Errorf("a stop reached a server: %q", ran)
+	}
+}
+
+// moin backups set --server --bucket off a terminal reads the secret key
+// from stdin and sends it to the server on ssh's stdin, never as an
+// argument. A server without a backup key of yours gets none printed:
+// moin says how to make one.
+func TestSetBucketWithoutATerminal(t *testing.T) {
+	dir := t.TempDir()
+	sent, runs := filepath.Join(dir, "sent"), filepath.Join(dir, "runs")
+	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\ncase \"$*\" in\n" +
+		"*\\'set\\'*) read -r line; printf '%s' \"$line\" > " + sent + "; echo '{\"bucket\": \"b\", \"locked\": true}' ;;\n" +
+		"*) echo 'null' ;;\nesac\n"
+	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
+	t.Setenv("PATH", dir)
+	testLaptop(t)
+	var out strings.Builder
+	args := []string{"set", "--server", "web-1", "--bucket", "b", "--access-key", "k", "--endpoint", "https://s3.example.com"}
+	if err := backups(t.Context(), args, strings.NewReader("the-secret\n"), &out); err != nil {
+		t.Fatal(err)
+	}
+	var got daemon.Bucket
+	data, _ := os.ReadFile(sent)
+	if err := json.Unmarshal(data, &got); err != nil || got.SecretKey != "the-secret" || got.Bucket != "b" || got.Endpoint != "https://s3.example.com" {
+		t.Errorf("the server got %q: %v", data, err)
+	}
+	if ran, _ := os.ReadFile(runs); strings.Contains(string(ran), "the-secret") {
+		t.Errorf("ssh ran with %q", ran)
+	}
+	said := out.String()
+	if !strings.Contains(said, "web-1 backs up to b") || !strings.Contains(said, "moin backups set --server web-1 --new-key") || strings.Contains(said, "AGE-SECRET-KEY") {
+		t.Errorf("said %q", said)
+	}
+}
+
+// --public-key gives the server a key you have. Off a terminal it says
+// to confirm it, and a server that has a key needs --yes first.
+func TestSetPublicKey(t *testing.T) {
+	key, _ := age.GenerateX25519Identity()
+	public := key.Recipient().String()
+	runs := fakeSSH(t, `null`)
+	var out strings.Builder
+	if err := backups(t.Context(), []string{"set", "--server", "web-1", "--public-key", public}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	if ran, _ := os.ReadFile(runs); !strings.Contains(string(ran), "'bucket' 'key' 'set'") {
+		t.Errorf("ssh ran %q", ran)
+	}
+	if !strings.Contains(out.String(), "moin backups confirm --server web-1") {
+		t.Errorf("said %q", out.String())
+	}
+	fakeSSH(t, `{"public": "`+public+`"}`)
+	err := backups(t.Context(), []string{"set", "--server", "web-1", "--public-key", public}, strings.NewReader(""), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "add --yes") {
+		t.Errorf("a server with a key, without --yes: %v", err)
+	}
+}
+
+// moin backups shows on top where the copies of each server go, and
+// whether your backup key is confirmed. --json has both, never a secret.
+func TestBackupsShowsWhereCopiesGo(t *testing.T) {
+	dir := t.TempDir()
+	fake := "#!/bin/sh\ncase \"$*\" in\n" +
+		"*\\'apps\\'*) echo '{\"version\": \"v1.0.0\", \"apps\": [{\"name\": \"shop\", \"release\": 1}]}' ;;\n" +
+		"*\\'check\\'*) echo '{\"bucket\": \"b\", \"access_key\": \"k\", \"locked\": true, \"copies_to\": []}' ;;\n" +
+		"*\\'key\\'*) echo '{\"public\": \"age1abc\", \"confirmed\": false}' ;;\n" +
+		"*schedule*) echo '{\"app\": \"shop\", \"every\": \"1h\", \"keep\": \"7d\"}' ;;\n" +
+		"*\\'backups\\'*) echo '[{\"database\": \"data/app.db\"}]' ;;\n" +
+		"*) echo '[]' ;;\nesac\n"
+	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
+	t.Setenv("PATH", dir)
+	testLaptop(t)
+	var out strings.Builder
+	if err := backups(t.Context(), []string{"--server", "prod"}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	said := out.String()
+	for _, want := range []string{"prod", "Locked", "You did not confirm your backup key yet: age1abc", "moin backups confirm --server prod", "shop", "A copy every 1h, each kept 7d."} {
+		if !strings.Contains(said, want) {
+			t.Errorf("no %q in\n%s", want, said)
+		}
+	}
+	out.Reset()
+	if err := backups(t.Context(), []string{"--server", "prod", "--json"}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	var list struct {
+		Servers []serverBackups `json:"servers"`
+		Apps    []appBackup     `json:"apps"`
+	}
+	if err := json.Unmarshal([]byte(out.String()), &list); err != nil || len(list.Servers) != 1 || list.Servers[0].Bucket == nil || !list.Servers[0].Bucket.Locked || list.Servers[0].BackupKey.Public != "age1abc" || len(list.Apps) != 1 {
+		t.Errorf("--json = %s, %v", out.String(), err)
 	}
 }

@@ -26,6 +26,8 @@ if [ -z "${SERVERS:-}" ]; then
     export E2E_WORK
     echo "Building moin into $E2E_WORK"
     (cd "$repo" && go build -o "$E2E_WORK/moin" ./cmd/moin) || exit 1
+    # A script never sees a new backup key: it makes its own with age.
+    (cd "$repo" && go build -o "$E2E_WORK/age-keygen" filippo.io/age/cmd/age-keygen) || exit 1
     exec "$repo/scripts/test-servers.sh" 2 "$here/run.sh"
 fi
 
@@ -160,11 +162,17 @@ rows() { sql 'SELECT count(*) FROM visits'; }
 # run writes: what a restore is measured by.
 marks() { sql "$@" 'SELECT count(*) FROM marks'; }
 
-# set_bucket <server> gives the server the bucket on second. out is what
-# moin printed, with your backup key in it.
+# set_bucket <server> gives the server the bucket on second. Without a
+# terminal moin shows no new backup key: out says how to make one.
 set_bucket() {
-    expect "moin bucket set --server $1" "$1 backs up to backups" sh -c "echo '$bucket_secret' | '$work/moin' bucket set --server $1 --endpoint http://$second_ip:8333 --bucket backups --access-key e2e-access"
+    expect "moin backups set --server $1 --bucket backups" "$1 backs up to backups" sh -c "echo '$bucket_secret' | '$work/moin' backups set --server $1 --endpoint http://$second_ip:8333 --bucket backups --access-key e2e-access"
 }
+
+# new_key prints a new backup key, made with age as a script would.
+new_key() { "$work/age-keygen" 2>/dev/null | grep '^AGE-SECRET-KEY-1'; }
+
+# public_of <key> prints the public half of a backup key.
+public_of() { echo "$1" | "$work/age-keygen" -y; }
 
 # in_bucket lists the files of prod's shop as they lie in the bucket.
 in_bucket() { echo "fs.ls /buckets/backups/prod/$shop/postgres-db/copies/" | ssh second docker exec -i bucket weed shell; }
@@ -286,11 +294,17 @@ step "3. Backups into a bucket on second, restore, undo"
 wait "$second_pid" || fail "second could not be set up" "$(cat "$work/second.log")"
 pass "second runs SeaweedFS, a webhook and Caddy"
 set_bucket prod
-said "it shows your backup key, once" "Your backup key for prod. It is shown once"
-key=$(grep -oE 'AGE-SECRET-KEY-1[A-Z0-9]+' <<<"$out")
-[ -n "$key" ] || fail "the backup key is in what moin bucket set printed" "$out"
-expect "moin bucket --server prod says whether the bucket is locked" "locked" moin bucket --server prod
-refuse "moin bucket --server prod never shows the secret or your key" "$bucket_secret|AGE-SECRET-KEY" moin bucket --server prod --json
+refuse "without a terminal it shows no backup key" "AGE-SECRET-KEY" echo "$out"
+said "and says how to make one" "backups set --server prod --new-key"
+if out=$(moin backups set --server prod --new-key </dev/null 2>&1); then
+    fail "moin backups set --new-key without a terminal stops" "it made a key:" "$out"
+fi
+said "moin backups set --new-key without a terminal stops, and names --public-key" "shown only on a terminal.*--public-key"
+key=$(new_key)
+[ -n "$key" ] || fail "age-keygen made a backup key"
+expect "moin backups set --server prod --public-key gives prod your key" "backups confirm --server prod" sh -c "'$work/moin' backups set --server prod --public-key $(public_of "$key") </dev/null"
+expect "moin backups --server prod says whether the bucket is locked" "locked" moin backups --server prod
+refuse "moin backups --server prod never shows the secret or your key" "$bucket_secret|AGE-SECRET-KEY" moin backups --server prod --json
 expect "moin shows that the key is not confirmed" "your backup key is not confirmed" moin
 eventually 240 "the daemon took the first copy by itself" '"copies"' moin backups --app "$shop" --server prod --json
 sql 'CREATE TABLE marks (id serial); INSERT INTO marks DEFAULT VALUES' >/dev/null || fail "write a mark into Postgres"
@@ -315,8 +329,8 @@ refuse "and none of them plain" '\.dump$' in_bucket
 expect "what lies there is an age file, not a dump" "^age-encryption.org/v1" sh -c "ssh prod moin here bucket key send $shop --db postgres-db --copy $copy | head -c 21"
 eventually 240 "the daily check restored a copy with the server's key" '"checked_copy"' moin backups --app "$shop" --server prod --json
 refuse "the check found nothing wrong" '"check_error"' moin backups --app "$shop" --server prod --json
-expect "moin bucket confirm --server prod opens a fresh copy here, with your key" "Your key opens the copies of prod" sh -c "echo '$key' | '$work/moin' bucket confirm --server prod"
-expect "moin bucket --server prod says the key is confirmed" '"confirmed": *true' moin bucket --server prod --json
+expect "moin backups confirm --server prod opens a fresh copy here, with your key" "Your key opens the copies of prod" sh -c "echo '$key' | '$work/moin' backups confirm --server prod --key-file -"
+expect "moin backups --server prod says the key is confirmed" '"confirmed": *true' moin backups --server prod --json
 refuse "moin no longer asks for it" "backup key" moin
 
 step "5. A watcher on second"
@@ -457,7 +471,8 @@ ssh second 'systemctl stop moin-watcher && docker rm -f proxy' >/dev/null
 expect "moin servers add second --name second starts its daemon" "This is second" moin servers add second --name second --yes
 expect "moin deploy --app $shop --server second puts $shop on a server that never had it" "$shop v[0-9]+ is live" moin deploy --app "$shop" --server second
 set_bucket second
-other=$(grep -oE 'AGE-SECRET-KEY-1[A-Z0-9]+' <<<"$out")
+other=$(new_key)
+expect "moin backups set --server second --public-key gives second another key" "backups confirm --server second" sh -c "'$work/moin' backups set --server second --public-key $(public_of "$other") </dev/null"
 expect "moin backups --app $shop --server second --from prod lists prod's copies" "$copy" moin backups --app "$shop" --server second --from prod
 [ "$(marks --server second 2>/dev/null)" = "" ] || fail "$shop on second starts without prod's data"
 if out=$(moin backups restore --app "$shop" --server second --from prod --to "$copy" --yes </dev/null 2>&1); then

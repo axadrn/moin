@@ -91,7 +91,7 @@ SERVER      APP      DEPLOY   STATE       DOMAIN
 my-server   my-app   v4       ● running   https://my-app.203-0-113-7.sslip.io
 
 ! my-app: no backup yet.
-  moin bucket set --server my-server
+  moin backups set --bucket <name> --server my-server
 ! my-server: port 22 is open to the internet.
   moin secure --server my-server
 ! my-server reports to no watcher. Nobody notices when it is gone.
@@ -154,7 +154,7 @@ In the tables below, `…` stands for `--app <app> --server <server>`, which eve
 
 | Command | What it does |
 | --- | --- |
-| `moin backups` | the copies of every app, in your bucket and in moin cloud, one table with WHERE. Each app's schedule, the last restore check, and which copy it proved. `--app` and `--server` narrow it. It never changes anything |
+| `moin backups` | on top, where the copies of each server go: its bucket (never the secret), whether that is locked, moin cloud, and whether your backup key is confirmed. Then the copies of every app, in your bucket and in moin cloud, one table with WHERE. Each app's schedule, the last restore check, and which copy it proved. `--app` and `--server` narrow it. It never changes anything |
 | `moin backups … --from <server>` | the copies another server made, like one that is gone |
 | `moin backups add …` | a copy now |
 | `moin backups restore … --to <copy>` | go back to a copy from `moin backups`, a time like `2026-11-27T14:07` in UTC, `undo-…`, or `before-sql`. From the bucket or moin cloud. It asks first, and keeps the data from before as an undo. Without `--to` it lists the newest copies and stops |
@@ -164,14 +164,16 @@ In the tables below, `…` stands for `--app <app> --server <server>`, which eve
 | `moin sql "<query>" …` | the rows of a query on the app's database. It only reads. `--limit 200` rows at most, `--db <name>` when the app has several. [Look at your data](/docs/backups#look-at-your-data) |
 | `moin sql --tables …` | the tables of the database |
 | `moin sql "<statement>" --write …` | change the data. moin shows the statement, asks, takes a copy, then runs it in one transaction. Undo it with `moin backups restore --app <app> --server <server> --to before-sql` |
-| `moin bucket --server <server>` | where the copies go, the bucket (never its secret) and moin cloud, the last good daily check, and whether your backup key is confirmed |
-| `moin bucket set --server <server>` | set the bucket. moin asks for each value, then shows your backup key once |
-| `moin bucket key --server <server>` | a new backup key of yours. `--public age1…` takes one you have |
-| `moin bucket confirm --server <server>` | paste your backup key. moin opens a fresh copy with it, on your laptop |
+| `moin backups set --server <server> --bucket <name>` | set the server's bucket. moin asks for what you left out, and the secret key. Then it shows your backup key once, on a terminal |
+| `moin backups set --server <server> --new-key` | a new backup key of yours, shown once, only on a terminal. It asks first when the server has one |
+| `moin backups set --server <server> --public-key age1…` | a backup key you have, like the one of your other server |
+| `moin backups confirm --server <server>` | paste your backup key, or give it with `--key-file`. moin opens a fresh copy with it, on your laptop |
 
 An app with several databases: `--db <name>` names one.
 
-In a script, `moin bucket set` takes `--endpoint`, `--bucket` and `--access-key`, and reads the secret key from stdin. `--region` and `--path` are optional. Then confirm the key with `moin bucket confirm`. [Backups](/docs/backups#the-bucket)
+`moin backups set` changes one thing at a time: an app's schedule, the bucket or the backup key.
+
+In a script, `moin backups set --bucket` takes `--endpoint` and `--access-key` too, and reads the secret key from stdin. `--region` and `--path` are optional. A script never sees a new backup key: give it one you have with `--public-key`, then confirm it with `moin backups confirm --key-file`. [Backups](/docs/backups#the-bucket)
 
 ## The team and alerts
 
@@ -269,7 +271,7 @@ moin --json
 moin backups --app my-app --server my-server --json
 ```
 
-A list is always a list, also with one entry. `moin backups --json` has one entry per app with its server, schedule and databases. `moin domains --json`, `moin env --json` and `moin deploys --json` have one per app too, each with its server and app. `moin keys --json`, `moin registry --json`, `moin alerts --json` and `moin knocks --json` have one per server.
+A list is always a list, also with one entry. `moin backups --json` has `servers`, one entry per server with where its copies go and your backup key, and `apps`, one entry per app with its server, schedule and databases. `moin domains --json`, `moin env --json` and `moin deploys --json` have one per app too, each with its server and app. `moin keys --json`, `moin registry --json`, `moin alerts --json` and `moin knocks --json` have one per server.
 
 `moin deploy`, `moin rollback`, `moin backups add` and `moin backups restore` take it too. Then the log goes to stderr, and stdout holds only the JSON.
 

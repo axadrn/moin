@@ -123,9 +123,9 @@ func backupKeyNeeds(config Config, statuses map[string][]protocol.DatabaseBackup
 	case config.Bucket == nil && !copied:
 		return nil
 	case config.BackupKey == nil:
-		return []Need{{Text: config.Name + ": no backup key of yours. When the server is gone, nobody can read its copies.", Command: serverCommand(config.Name, "bucket", "key")}}
+		return []Need{{Text: config.Name + ": no backup key of yours. When the server is gone, nobody can read its copies.", Command: serverCommand(config.Name, "backups", "set", "--new-key")}}
 	case !config.BackupKey.Confirmed:
-		return []Need{{Text: config.Name + ": your backup key is not confirmed. Without it nobody can read the copies when the server is gone.", Command: serverCommand(config.Name, "bucket", "confirm")}}
+		return []Need{{Text: config.Name + ": your backup key is not confirmed. Without it nobody can read the copies when the server is gone.", Command: serverCommand(config.Name, "backups", "confirm")}}
 	}
 	return nil
 }
@@ -136,7 +136,7 @@ func bucketNeeds(config Config) []Need {
 	if config.Bucket == nil || config.Bucket.Locked {
 		return nil
 	}
-	return []Need{{Text: config.Name + ": the bucket is not locked. A hacked server could delete its copies.", Command: serverCommand(config.Name, "bucket"), Soft: true}}
+	return []Need{{Text: config.Name + ": the bucket is not locked. A hacked server could delete its copies.", Command: serverCommand(config.Name, "backups"), Soft: true}}
 }
 
 // backupNeeds says what the backups of the apps need: an app with a
@@ -152,7 +152,7 @@ func backupNeeds(config Config, statuses map[string][]protocol.DatabaseBackup) [
 		}
 		copied := slices.ContainsFunc(databases, func(database protocol.DatabaseBackup) bool { return database.CopiedAt != nil })
 		if config.Bucket == nil && !copied {
-			needs = append(needs, Need{Text: app + ": no backup yet.", Command: serverCommand(config.Name, "bucket", "set")})
+			needs = append(needs, Need{Text: app + ": no backup yet.", Command: serverCommand(config.Name, "backups", "set", "--bucket", "<name>")})
 			continue
 		}
 		for _, database := range databases {

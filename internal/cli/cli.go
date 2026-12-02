@@ -194,7 +194,15 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	case "restore":
 		return fmt.Errorf("%s restore does not exist. Go back to a copy: `%s backups restore --app <app> --server <server> --to <copy>`", build.Name, build.Name)
 	case "bucket":
-		return bucket(ctx, rest, stdin, stdout)
+		switch verb, _ := verbOf(rest, "server", "bucket", "endpoint", "region", "path", "access-key", "public"); verb {
+		case "set":
+			return fmt.Errorf("%s bucket set does not exist. Set the bucket: `%s backups set --server <server> --bucket <name>`", build.Name, build.Name)
+		case "key":
+			return fmt.Errorf("%s bucket key does not exist. A new backup key: `%s backups set --server <server> --new-key`. Or one you have: `%s backups set --server <server> --public-key <age1…>`", build.Name, build.Name, build.Name)
+		case "confirm":
+			return fmt.Errorf("%s bucket confirm does not exist. Confirm your backup key: `%s backups confirm --server <server>`", build.Name, build.Name)
+		}
+		return fmt.Errorf("%s bucket does not exist. Where the copies go: `%s backups --server <server>`", build.Name, build.Name)
 	case "alerts":
 		return alerts(ctx, rest, stdin, stdout)
 	case "secure":

@@ -419,7 +419,7 @@ func TestWhatNeedsYouIsOnItsServer(t *testing.T) {
 	m.width = 120
 	m.Update(statusMsg{server: "prod", status: daemon.Status{
 		PublicSSH: true,
-		Needs:     []daemon.Need{{Text: "shop: postgres has no backup yet.", Command: "moin bucket set --server prod"}},
+		Needs:     []daemon.Need{{Text: "shop: postgres has no backup yet.", Command: "moin backups set --bucket <name> --server prod"}},
 		Apps:      []daemon.AppStatus{{Name: "shop", Release: 1, Running: true}},
 	}})
 	if !strings.Contains(m.View().Content, "2 things need you") {
@@ -427,7 +427,7 @@ func TestWhatNeedsYouIsOnItsServer(t *testing.T) {
 	}
 	press(m, "2")
 	view := m.View().Content
-	for _, want := range []string{"port 22 is open to the internet", "moin secure --server prod", "shop: postgres has no backup yet.", "moin bucket set --server prod"} {
+	for _, want := range []string{"port 22 is open to the internet", "moin secure --server prod", "shop: postgres has no backup yet.", "moin backups set --bucket <name> --server prod"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("the screen does not show %q:\n%s", want, view)
 		}
@@ -494,12 +494,12 @@ func TestLongNeedWrapsWithoutTruncation(t *testing.T) {
 	m.Update(statusMsg{server: "prod", status: daemon.Status{
 		Needs: []daemon.Need{{
 			Text:    "prod: your backup key is not confirmed. Without it nobody can read the copies when the server is gone.",
-			Command: "moin bucket confirm --server prod",
+			Command: "moin backups confirm --server prod",
 		}},
 		Apps: []daemon.AppStatus{{Name: "crm", Release: 1, Running: true}},
 	}})
 	view := m.View().Content
-	for _, want := range []string{"Needs you", "server is gone.", "moin bucket confirm --server prod"} {
+	for _, want := range []string{"Needs you", "server is gone.", "moin backups confirm --server prod"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("wrapped need missing %q:\n%s", want, view)
 		}

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"compress/gzip"
 	"context"
 	"crypto/rand"
@@ -44,13 +45,14 @@ func sendJSON(ctx context.Context, server string, value any, args ...string) err
 // shownCopies is how many copies of a database `moin backups` lists.
 const shownCopies = 10
 
-// backups is `moin backups`: how often each app is copied, the copies of
-// its databases, in the bucket and at the watchers that take copies
-// (restore.go), the last daily check and the copy it proved. --app and
-// --server narrow it. A list never changes anything: `moin backups add`,
-// `restore`, `download` and `set` do.
+// backups is `moin backups`: on top, where the copies of each server go
+// and whether your backup key is confirmed. Then how often each app is
+// copied, the copies of its databases, in the bucket and at the watchers
+// that take copies (restore.go), the last daily check and the copy it
+// proved. --app and --server narrow it. A list never changes anything:
+// `moin backups add`, `restore`, `download`, `set` and `confirm` do.
 func backups(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	switch verb, rest := verbOf(args, "app", "server", "from", "to", "db", "copy", "out", "key-file", "every", "keep"); verb {
+	switch verb, rest := verbOf(args, "app", "server", "from", "to", "db", "copy", "out", "key-file", "every", "keep", "endpoint", "region", "bucket", "path", "access-key", "public-key"); verb {
 	case "add":
 		return backupsAdd(ctx, rest, stdout)
 	case "download":
@@ -58,7 +60,9 @@ func backups(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 	case "restore":
 		return backupsRestore(ctx, rest, stdin, stdout)
 	case "set":
-		return backupsSet(ctx, rest, stdout)
+		return backupsSet(ctx, rest, stdin, stdout)
+	case "confirm":
+		return backupsConfirm(ctx, rest, stdin, stdout)
 	}
 	if hasFlag(args, "every", "keep") {
 		if !hasFlag(args, "app") {
@@ -80,17 +84,52 @@ func backups(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 	return printBackups(ctx, flags, *from, stdout)
 }
 
-// backupsSet is `moin backups set --app <app> --server <server> --every
-// 1h --keep 30d`: how often the app is copied, and how long each copy is
-// kept. Each app has its own. What is not given stays.
-func backupsSet(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("backups set", "backups set --app <app> --server <server> [--every <1h>] [--keep <7d>]").withApp()
+// backupsSet is `moin backups set`, every backup setting in one place.
+// Each call changes one thing: how often an app is copied and how long
+// each copy is kept, with --app; the server's bucket; or your backup key
+// for the server.
+func backupsSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
+	flags := newFlags("backups set", "backups set --app <app> --server <server> [--every <1h>] [--keep <7d>], or backups set --server <server> --bucket <name> [--endpoint <url>] [--region <region>] [--path <folder>] [--access-key <key>], or backups set --server <server> --new-key|--public-key <age1…> [--yes]").withApp().withYes()
 	var set daemon.Schedule
 	flags.StringVar(&set.Every, "every", "", flags.does("every"))
 	flags.StringVar(&set.Keep, "keep", "", flags.does("keep"))
+	var bucket daemon.Bucket
+	flags.StringVar(&bucket.Bucket, "bucket", "", flags.does("bucket"))
+	flags.StringVar(&bucket.Endpoint, "endpoint", "", flags.does("endpoint"))
+	flags.StringVar(&bucket.Region, "region", "", flags.does("region"))
+	flags.StringVar(&bucket.Path, "path", "", flags.does("path"))
+	flags.StringVar(&bucket.AccessKey, "access-key", "", flags.does("access-key"))
+	newKey := flags.Bool("new-key", false, flags.does("new-key"))
+	public := flags.String("public-key", "", flags.does("public-key"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
+	schedule, setsBucket, setsKey := set != (daemon.Schedule{}), bucket != (daemon.Bucket{}), *newKey || *public != ""
+	switch {
+	case schedule && (setsBucket || setsKey), setsBucket && setsKey, *newKey && *public != "":
+		return fmt.Errorf("%s backups set changes one thing at a time: an app's schedule, the bucket or the backup key. Type them one after the other", build.Name)
+	case flags.appNamed() != "" && (setsBucket || setsKey):
+		return fmt.Errorf("the bucket and the backup key are the server's, not an app's. Leave --app out: `%s backups set --server %s …`", build.Name, cmp.Or(flags.serverNamed(), "<server>"))
+	case schedule || flags.appNamed() != "":
+		return setSchedule(ctx, flags, set, stdout)
+	}
+	server, _, err := serverFlags(flags, 0)
+	if err != nil {
+		return err
+	}
+	switch {
+	case setsBucket:
+		return setBucket(ctx, server, bucket, stdin, stdout)
+	case setsKey:
+		return setBackupKey(ctx, flags, server, *public, stdin, stdout)
+	}
+	return fmt.Errorf("%s backups set needs what to set. An app's schedule: `%s backups set --app <app> --server %s --every <1h> --keep <7d>`. The bucket: `%s backups set --server %s --bucket <name>`. Your backup key: `%s backups set --server %s --new-key`", build.Name, build.Name, server, build.Name, server, build.Name, server)
+}
+
+// setSchedule is `moin backups set --app <app> --server <server> --every
+// 1h --keep 30d`: how often the app is copied, and how long each copy is
+// kept. Each app has its own. What is not given stays.
+func setSchedule(ctx context.Context, flags *flagSet, set daemon.Schedule, stdout io.Writer) error {
 	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
 		return err
@@ -152,23 +191,47 @@ func printAppBackups(stdout io.Writer, backup appBackup) {
 }
 
 // printBackups shows the backups of every app, or of those --app and
-// --server narrow it to, each under its name and server. from names
-// another server whose copies to list, like one that is gone.
+// --server narrow it to, each under its name and server. On top, where
+// the copies of each of their servers go, or of the one --server names.
+// from names another server whose copies to list, like one that is gone.
 func printBackups(ctx context.Context, flags *flagSet, from string, stdout io.Writer) error {
 	all := []appBackup{}
+	var servers []string
+	if server := flags.serverNamed(); server != "" {
+		servers = append(servers, server)
+	}
 	err := eachApp(ctx, flags, func(server, app string) error {
 		backup, err := loadAppBackups(ctx, server, app, from)
 		if err != nil {
 			return err
 		}
 		all = append(all, backup)
+		if !slices.Contains(servers, server) {
+			servers = append(servers, server)
+		}
 		return nil
 	})
 	if err != nil {
 		return err
 	}
+	tops := []serverBackups{}
+	for _, server := range servers {
+		each, err := loadServerBackups(ctx, server)
+		if err != nil {
+			printError(os.Stderr, fmt.Errorf("%s: %w", server, err))
+			continue
+		}
+		tops = append(tops, each)
+	}
 	if flags.json() {
-		return printJSON(stdout, all)
+		return printJSON(stdout, struct {
+			Servers []serverBackups `json:"servers"`
+			Apps    []appBackup     `json:"apps"`
+		}{tops, all})
+	}
+	for _, each := range tops {
+		printServerBackups(stdout, each)
+		fmt.Fprintln(stdout)
 	}
 	if len(all) == 0 {
 		fmt.Fprintln(stdout, noApps(flags, "backups"))
@@ -339,58 +402,45 @@ func ask(stdin io.Reader, stdout io.Writer, question, suggested string) (string,
 	return answer, nil
 }
 
-// bucket is `moin bucket --server <server>`, and `moin bucket
-// set|key|confirm --server <server>`.
-func bucket(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	verb := ""
-	if len(args) > 0 {
-		verb = args[0]
+// serverBackups is where the copies of one server go and your backup
+// key for it, on top of `moin backups`.
+type serverBackups struct {
+	Server string `json:"server"`
+	daemon.BucketCheck
+	BackupKey *daemon.BackupKey `json:"backup_key"`
+}
+
+// loadServerBackups asks server where its copies go: it checks the bucket
+// and its lock now. And for the public half of your backup key.
+func loadServerBackups(ctx context.Context, server string) (serverBackups, error) {
+	each := serverBackups{Server: server}
+	if err := sshJSON(ctx, server, []string{"bucket", "check"}, nil, &each.BucketCheck); err != nil {
+		return each, err
 	}
-	switch verb {
-	case "set":
-		return setBucket(ctx, args[1:], stdin, stdout)
-	case "key":
-		return bucketKey(ctx, args[1:], stdin, stdout)
-	case "confirm":
-		return bucketConfirm(ctx, args[1:], stdin, stdout)
-	}
-	flags := newFlags("bucket", "bucket --server <server> [--json]").withServer().withJSON()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	server, _, err := serverFlags(flags, 0)
-	if err != nil {
-		return err
-	}
-	var check daemon.BucketCheck
-	if err := sshJSON(ctx, server, []string{"bucket", "check"}, nil, &check); err != nil {
-		return err
-	}
-	key, err := backupKey(ctx, server)
-	if err != nil {
-		return err
-	}
-	if flags.json() {
-		return printJSON(stdout, struct {
-			daemon.BucketCheck
-			BackupKey *daemon.BackupKey `json:"backup_key"`
-		}{check, key})
-	}
-	printCopiesGo(stdout, server, check)
-	if check.Bucket == nil && len(check.CopiesTo) == 0 {
-		return nil
+	var err error
+	each.BackupKey, err = backupKey(ctx, server)
+	return each, err
+}
+
+// printServerBackups says where the copies of one server go, and whether
+// every copy is encrypted for a backup key of yours that you confirmed.
+func printServerBackups(stdout io.Writer, each serverBackups) {
+	server, key := each.Server, each.BackupKey
+	fmt.Fprintln(stdout, style.Bold.Render(server))
+	printCopiesGo(stdout, server, each.BucketCheck)
+	if each.Bucket == nil && len(each.CopiesTo) == 0 {
+		return
 	}
 	switch {
 	case key == nil:
 		fmt.Fprintln(stdout, style.Danger.Render("✗")+" No backup key of yours: when "+server+" is gone, nobody can read its copies.")
-		hint(stdout, "Make one with", build.Name+" bucket key --server "+server)
+		hint(stdout, "Make one with", build.Name+" backups set --server "+server+" --new-key")
 	case !key.Confirmed:
 		fmt.Fprintln(stdout, style.Warning.Render("!")+" You did not confirm your backup key yet: "+key.Public)
-		hint(stdout, "Confirm it with", build.Name+" bucket confirm --server "+server)
+		hint(stdout, "Confirm it with", build.Name+" backups confirm --server "+server)
 	default:
 		fmt.Fprintln(stdout, style.Success.Render("✓")+" Every copy is encrypted for your backup key, which you confirmed: "+key.Public)
 	}
-	return nil
 }
 
 // printCopiesGo says where the copies of server go, the bucket and the
@@ -406,7 +456,7 @@ func printCopiesGo(stdout io.Writer, server string, check daemon.BucketCheck) {
 	}
 	if check.Bucket == nil && len(takers) == 0 {
 		fmt.Fprintln(stdout, server+" has no bucket yet, and no watcher takes its copies. Nothing is backed up.")
-		hint(stdout, "Set one with", build.Name+" bucket set --server "+server)
+		hint(stdout, "Set one with", build.Name+" backups set --server "+server+" --bucket <name>")
 		hint(stdout, "Or let "+cloudName+" keep them:", build.Name+" watcher connect --server "+server)
 		return
 	}
@@ -437,19 +487,17 @@ func backupKey(ctx context.Context, server string) (*daemon.BackupKey, error) {
 	return key, err
 }
 
-// bucketKey is `moin bucket key --server <server>`: a new backup key of yours for
-// the server, made here on your laptop and shown once. The server gets
-// only its public half. --public takes a key you already have, like the
-// one of another server, instead of making one.
-func bucketKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("bucket key", "bucket key --server <server> [--public <age1…>] [--yes]").withServer().withYes()
-	public := flags.String("public", "", flags.does("public"))
-	if err := flags.parse(args); err != nil {
-		return err
+// setBackupKey is `moin backups set --server <server> --new-key`: a new
+// backup key of yours for the server, made here on your laptop and shown
+// once, only on a terminal. The server gets only its public half.
+// --public-key takes a key you already have, like the one of another
+// server, instead. A server that has a key asks first.
+func setBackupKey(ctx context.Context, flags *flagSet, server, public string, stdin io.Reader, stdout io.Writer) error {
+	if public == "" && !shows(stdin, stdout) {
+		return fmt.Errorf("a new backup key is shown only on a terminal. Or give one you have: `%s backups set --server %s --public-key <age1…>`", build.Name, server)
 	}
-	server, _, err := serverFlags(flags, 0)
-	if err != nil {
-		return err
+	if _, err := age.ParseX25519Recipient(public); public != "" && err != nil {
+		return errors.New("--public-key is not the public half of a backup key: one starts with age1")
 	}
 	has, err := backupKey(ctx, server)
 	if err != nil {
@@ -461,7 +509,13 @@ func bucketKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 			return err
 		}
 	}
-	return newBackupKey(ctx, server, *public, stdin, stdout)
+	return newBackupKey(ctx, server, public, stdin, stdout)
+}
+
+// shows reports whether a new backup key may be shown: only to a person
+// at a terminal, never into a script's log.
+func shows(stdin io.Reader, stdout io.Writer) bool {
+	return isTerminal(stdin) && isTTY(stdout)
 }
 
 // newBackupKey gives server a backup key of yours: public, or a new one
@@ -485,16 +539,19 @@ func newBackupKey(ctx context.Context, server, public string, stdin io.Reader, s
 		return err
 	}
 	if !isTerminal(stdin) {
-		hint(stdout, "Confirm that you have it with", build.Name+" bucket confirm --server "+server)
+		hint(stdout, "Confirm that you have it with", build.Name+" backups confirm --server "+server)
 		return nil
 	}
-	return confirmBackupKey(ctx, server, stdin, stdout)
+	return confirmBackupKey(ctx, server, "", stdin, stdout)
 }
 
-// bucketConfirm is `moin bucket confirm --server <server>`: you paste your backup
-// key, and moin opens a fresh copy with it, here on your laptop. Until that worked, `moin` shows the server in red.
-func bucketConfirm(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("bucket confirm", "bucket confirm --server <server>").withServer()
+// backupsConfirm is `moin backups confirm --server <server>`: you paste
+// your backup key, or give it with --key-file, and moin opens a fresh
+// copy with it, here on your laptop. Until that worked, `moin` shows a !
+// line.
+func backupsConfirm(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
+	flags := newFlags("backups confirm", "backups confirm --server <server> [--key-file <file|->]").withServer()
+	keyFile := flags.String("key-file", "", flags.does("key-file"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -502,7 +559,7 @@ func bucketConfirm(ctx context.Context, args []string, stdin io.Reader, stdout i
 	if err != nil {
 		return err
 	}
-	return confirmBackupKey(ctx, server, stdin, stdout)
+	return confirmBackupKey(ctx, server, *keyFile, stdin, stdout)
 }
 
 // confirmBackupKey asks for your backup key and proves it: the server
@@ -510,15 +567,20 @@ func bucketConfirm(ctx context.Context, args []string, stdin io.Reader, stdout i
 // in the bucket, and opens and reads it here with your key. A server
 // without a bucket sends that copy straight from the database. Then the
 // server writes down that the key is confirmed.
-func confirmBackupKey(ctx context.Context, server string, stdin io.Reader, stdout io.Writer) error {
+func confirmBackupKey(ctx context.Context, server, keyFile string, stdin io.Reader, stdout io.Writer) error {
 	has, err := backupKey(ctx, server)
 	if err != nil {
 		return err
 	}
 	if has == nil {
-		return fmt.Errorf("%s has no backup key of yours yet: make one with `%s bucket key --server %s`", server, build.Name, server)
+		return fmt.Errorf("%s has no backup key of yours yet: make one with `%s backups set --server %s --new-key`", server, build.Name, server)
 	}
-	key, err := askBackupKey(stdin, stdout, "Paste your backup key, to confirm that you have it:")
+	var key *age.X25519Identity
+	if keyFile == "" {
+		key, err = askBackupKey(stdin, stdout, "Paste your backup key, to confirm that you have it:")
+	} else {
+		key, err = yourKey(keyFile, stdin, stdout)
+	}
 	if err != nil {
 		return err
 	}
@@ -667,25 +729,13 @@ func hereBucketKey(ctx context.Context, args []string, stdin io.Reader, stdout i
 	return usageError("usage: here bucket key [set|confirm|copy|send]")
 }
 
-// setBucket is `moin bucket set --server <server>`. On a terminal it asks for what
-// no flag gave, and always for the secret key, which a script pipes in.
-// The server keeps the bucket only when a test file went in and out. A
-// server without a backup key of yours gets one, shown once (newBackupKey).
-func setBucket(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("bucket set", "bucket set --server <server> [--bucket <name>] [--access-key <key>] [--endpoint <url>] [--region <region>] [--path <folder>]").withServer()
-	var bucket daemon.Bucket
-	flags.StringVar(&bucket.Endpoint, "endpoint", "", flags.does("endpoint"))
-	flags.StringVar(&bucket.Region, "region", "", flags.does("region"))
-	flags.StringVar(&bucket.Bucket, "bucket", "", flags.does("bucket"))
-	flags.StringVar(&bucket.Path, "path", "", flags.does("path"))
-	flags.StringVar(&bucket.AccessKey, "access-key", "", flags.does("access-key"))
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	server, _, err := serverFlags(flags, 0)
-	if err != nil {
-		return err
-	}
+// setBucket is `moin backups set --server <server> --bucket <name>`. On
+// a terminal it asks for what no flag gave, and always for the secret
+// key, which a script pipes in. The server keeps the bucket only when a
+// test file went in and out. A server without a backup key of yours gets
+// one, shown once on a terminal (newBackupKey).
+func setBucket(ctx context.Context, server string, bucket daemon.Bucket, stdin io.Reader, stdout io.Writer) error {
+	var err error
 	if isTerminal(stdin) {
 		err = askBucket(&bucket, stdin, stdout)
 	} else {
@@ -709,10 +759,16 @@ func setBucket(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 	hint(stdout, "See them with", build.Name+" backups --server "+server)
 	printLock(stdout, saved.Locked)
 	// Every copy is encrypted: a server that has no backup key of yours
-	// gets one now.
+	// gets one now. A new key is shown only on a terminal.
 	has, err := backupKey(ctx, server)
 	if err != nil || has != nil {
 		return err
+	}
+	if !shows(stdin, stdout) {
+		fmt.Fprintln(stdout, style.Warning.Render("!")+" No backup key of yours yet: when "+server+" is gone, nobody can read its copies.")
+		hint(stdout, "Make one on a terminal with", build.Name+" backups set --server "+server+" --new-key")
+		hint(stdout, "Or give one you have:", build.Name+" backups set --server "+server+" --public-key <age1…>")
+		return nil
 	}
 	return newBackupKey(ctx, server, "", stdin, stdout)
 }

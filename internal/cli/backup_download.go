@@ -147,7 +147,7 @@ func downloadExtension(kind string) string {
 	return strings.TrimPrefix(protocol.CopyFile("", kind, true), "copies/")
 }
 
-// downloadCopy fetches a copy over SSH, the way `bucket confirm` does,
+// downloadCopy fetches a copy over SSH, the way `backups confirm` does,
 // opens it with key and writes it to file: whole or not at all. "-" is
 // stdout. It answers the bytes written.
 func downloadCopy(ctx context.Context, server, app, database, copy, kind string, key age.Identity, file string, stdout io.Writer) (int64, error) {
