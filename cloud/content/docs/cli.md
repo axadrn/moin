@@ -11,7 +11,7 @@ order: 1
 
 1. **Words without dashes are the command.** A list is a plural noun: `moin domains`. A change is a noun and a verb: `moin domains add`. An action is a verb: `moin deploy`.
 2. **Then what it acts on**: the app, the server, the domain. `moin domains add my-app my-app.example.com`.
-3. **Everything with `--` is optional.** Leave it out and the sensible thing happens. Only three have a short form: `-s` (`--server`), `-f` (`--follow`), `-y` (`--yes`).
+3. **Everything with `--` is optional.** Leave it out and the sensible thing happens. Only three have a short form: `-s` (`--server`), `-f` (`--follow`), `-y` (`--yes`). `-o` of `moin backup download` has only the short one.
 
 Flags may come before or after the words: `moin logs my-app -f` is `moin logs -f my-app`.
 
@@ -117,7 +117,7 @@ In the terminal UI the same lines show on the Servers tab.
 | `moin start [app]` | start a stopped app |
 | `moin logs [app]` | the last 200 lines. `-f` follows them, `--tail 1000` shows more. `--json` prints them as a list of time, container and line |
 | `moin exec [app] -- <command>` | run one command in the app's container. `--service db` picks another service |
-| `moin follow [app] --branch main` | the server deploys each new commit of the branch, read with a deploy key. `--off` stops it. [Deploy from CI](/docs/deploy#deploy-from-ci) |
+| `moin follow [app] --branch main` | the server deploys each new commit of the branch, read with a deploy key. `--repo` names the repo when it is not this folder's origin. `--off` stops it. [Deploy from CI](/docs/deploy#deploy-from-ci) |
 | `moin follow [app] --image ghcr.io/you/my-app:main` | the server deploys each new image your CI pushes under the tag. `--off` stops it. [Deploy after your tests pass](/docs/deploy#deploy-after-your-tests-pass) |
 | `moin catalog` | the apps of the catalog |
 | `moin compose [app]` | the compose file moin runs, without a value of the env: `moin compose my-app > compose.yml`. [Run it elsewhere](/docs/deploy#run-it-elsewhere) |
@@ -191,8 +191,8 @@ In a script, `moin bucket set` takes `--endpoint`, `--bucket` and `--access-key`
 | `moin watcher connect <server> <url> <token>` | the server reports to a watcher you run |
 | `moin watcher disconnect <server> [url]` | the server stops reporting there. Without an address: moin cloud. It asks first |
 | `moin watcher logout` | sign this laptop out of moin cloud. The servers keep reporting. [Sessions](/docs/cloud#sessions) |
-| `moin watcher run` | run a watcher, on another machine than your servers |
-| `moin watcher token <server>` | on the watcher: a token for a server, and the exact line to paste on your laptop |
+| `moin watcher run` | run a watcher, on another machine than your servers. `--listen :8080` the address it listens on, `--config` its config file, `--dir` where it keeps what it knows |
+| `moin watcher token <server>` | on the watcher: a token for a server, and the exact line to paste on your laptop. `--url` the address daemons reach it at, `--config` its config file |
 
 [Watcher](/docs/watcher), [moin cloud](/docs/cloud)
 
@@ -206,7 +206,7 @@ In a script, `moin bucket set` takes `--endpoint`, `--bucket` and `--access-key`
 | `moin daemon uninstall` | on the server: remove moin. The apps keep running |
 | `moin daemon uninstall --apps` | on the server: remove moin and every app, with its data |
 | `moin version` | the version. `--json` prints it as JSON |
-| `moin help` | every command |
+| `moin help` | every command. `--json` prints them as a list, with their flags, for scripts and AI agents |
 
 ## Security
 
@@ -270,13 +270,14 @@ A command that fails exits with a code other than 0, and says why. `moin exec` e
 
 Once an hour at most, the CLI asks GitHub for the newest release. When one is out, it says so after the command: `moin v1.2.4 is out, you run v1.2.3.` It never updates by itself. [Updates](/docs/security#updates)
 
-A server that runs an older moin than the newest release is outdated. `moin`, `moin servers` and the terminal UI say so, with `moin update <server>`. That puts your CLI's version on the server, so when your CLI is older too, `moin update` comes first.
+A server that runs an older moin than the newest release is outdated. `moin`, `moin servers`, the terminal UI and the watcher's pages say so, with `moin update <server>`. That puts your CLI's version on the server, so when your CLI is older too, `moin update` comes first.
 
 What it asks, exactly:
 
 - One request to `github.com/axadrn/moin/releases/latest`. GitHub answers with the newest version.
-- Only for commands you run in a terminal. The daemon and the watcher never ask.
+- The CLI asks only for commands you run in a terminal. The daemon never asks.
 - It runs next to the command. When the command is done, moin waits a second at most, then drops a slow answer.
+- A watcher you run asks the same, once an hour, to mark outdated servers. moin cloud never asks: it knows the newest from its changelog.
 - moin sends nothing about you. GitHub sees what every web request shows, like your IP address. moin never sees it.
 
 Turn it off:
@@ -285,13 +286,14 @@ Turn it off:
 export MOIN_NO_UPDATE_CHECK=1
 ```
 
-Then no server is marked outdated. Hear about releases another way: the [changelog](/changelog) has an RSS feed, or on GitHub, Watch, then Custom, then Releases.
+For a watcher you run, set it where it runs, like `Environment=MOIN_NO_UPDATE_CHECK=1` under `[Service]` in its systemd unit. Then no server is marked outdated. Hear about releases another way: the [changelog](/changelog) has an RSS feed, or on GitHub, Watch, then Custom, then Releases.
 
 ## AI agents
 
 There is no MCP server, and none is needed. AI coding agents like Claude Code, Codex and Cursor use the CLI like you do.
 
 - They read with `--json`.
+- `moin help --json` lists every command with its flags.
 - Anything that deletes needs `-y`, so it shows in the agent's transcript.
 - They run with your SSH key, so they can do what you can. Give an agent what you would give a colleague. [moin for agents](/docs/agents)
 

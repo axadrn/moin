@@ -34,6 +34,8 @@ const (
 	visitEvery = time.Minute
 	// visitsAtOnce is how many visits run at the same time.
 	visitsAtOnce = 64
+	// askLatestEvery is how often it asks GitHub for the newest release.
+	askLatestEvery = time.Hour
 	// reportLimit is the largest report it reads.
 	reportLimit = 1 << 20
 )
@@ -99,6 +101,7 @@ func Run(ctx context.Context, listen, configPath, dir string) error {
 		MaxHeaderBytes:    16 << 10,
 	}
 	go s.loop(ctx)
+	go s.askLatest(ctx)
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -241,6 +244,28 @@ func (s *site) loop(ctx context.Context) {
 			s.watcher.Tick(ctx)
 		}
 		s.save()
+	}
+}
+
+// askLatest asks GitHub for the newest release now and then once an
+// hour, in the background, so the pages mark a server that runs an older
+// moin as outdated. A page view never asks. MOIN_NO_UPDATE_CHECK=1 turns
+// it off.
+func (s *site) askLatest(ctx context.Context) {
+	if build.Getenv("NO_UPDATE_CHECK") != "" {
+		return
+	}
+	for {
+		asking, cancel := context.WithTimeout(ctx, 10*time.Second)
+		if latest, err := build.AskLatest(asking); err == nil {
+			s.watcher.SetLatest(latest)
+		}
+		cancel()
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(askLatestEvery):
+		}
 	}
 }
 
