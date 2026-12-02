@@ -266,8 +266,7 @@ func TestTokenLabel(t *testing.T) {
 func TestWebNeedsAnApp(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
-	s := newSecurity(dir, a)
-	s.file = serverFile{Firewall: true, SSHOnTailscale: true}
+	s := &security{dir: dir, apps: a, file: serverFile{Firewall: true, SSHOnTailscale: true}}
 	// Env set before the first deploy makes the app's folder, no release.
 	os.MkdirAll(a.appDir("shop"), 0o700)
 	if s.web() || strings.Contains(firewallRules(s.file, s.web()), "dport 443 accept") {
@@ -289,5 +288,140 @@ func TestPublishedPortText(t *testing.T) {
 	got := PublishedPort{Service: "web", Port: "8000/tcp"}.Text()
 	if got != "web publishes port 8000 to the internet, without HTTPS. Use expose: in compose.yml instead, or bind it to 127.0.0.1" {
 		t.Errorf("text = %q", got)
+	}
+}
+
+// fakeFirewall puts a fake nft, systemctl, systemd-run and docker on PATH.
+// Each writes its arguments to a log, nft its rules too, and nft -f
+// fails. The firewall's files go to a temp folder, so no test ever
+// touches the real ones, also as root. It returns the folder of the logs.
+func fakeFirewall(t *testing.T) string {
+	t.Helper()
+	file, unit := firewallFile, firewallUnitFile
+	firewallFile, firewallUnitFile = filepath.Join(t.TempDir(), "firewall.nft"), filepath.Join(t.TempDir(), "moin-firewall.service")
+	t.Cleanup(func() { firewallFile, firewallUnitFile = file, unit })
+	bin := fakeCommand(t, "nft", `dir=$(dirname "$0")
+echo "nft $*" >> "$dir/log"
+if [ "$1" = "-f" ]; then cat > "$dir/rules"; exit 1; fi
+`)
+	for name, exit := range map[string]string{"systemctl": "0", "systemd-run": "0", "docker": "1"} {
+		script := "#!/bin/sh\necho \"" + name + " $*\" >> \"$(dirname \"$0\")/log\"\nexit " + exit + "\n"
+		if err := os.WriteFile(filepath.Join(bin, name), []byte(script), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return bin
+}
+
+// readFile is the text of a file, "" when there is none.
+func readFile(path string) string {
+	body, _ := os.ReadFile(path)
+	return string(body)
+}
+
+// moin unlock opens port 22 also when server.json cannot be read: then it
+// takes moin's firewall down whole, and starts sshd.
+func TestUnlockWithAFileThatCannotBeRead(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, serverConfigFile), []byte(`{"firewall":tr`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bin := fakeFirewall(t)
+	err := unlockSSH(t.Context(), dir)
+	if err == nil || !strings.Contains(err.Error(), "Port 22 is open now") {
+		t.Fatalf("err = %v", err)
+	}
+	log := readFile(filepath.Join(bin, "log"))
+	if !strings.Contains(log, "nft delete table inet "+firewallTable) {
+		t.Errorf("the firewall stays:\n%s", log)
+	}
+	if !listening(22) && !strings.Contains(log, "systemctl enable --now ssh.service") {
+		t.Errorf("sshd does not start:\n%s", log)
+	}
+}
+
+// moin unlock opens port 22, keeps the rest of the firewall, and saves it.
+func TestUnlockKeepsTheFirewall(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, serverConfigFile), []byte(`{"ssh_on_tailscale":true,"firewall":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bin := fakeFirewall(t)
+	// The fake nft fails on the rules, so only that is the error.
+	if err := unlockSSH(t.Context(), dir); err == nil || strings.Contains(err.Error(), "Port 22 is open now") {
+		t.Fatalf("err = %v", err)
+	}
+	if got, _, err := loadSecurity(dir); err != nil || got != (serverFile{Firewall: true}) {
+		t.Fatalf("saved %+v, %v", got, err)
+	}
+	if rules := readFile(filepath.Join(bin, "rules")); !strings.Contains(rules, "policy drop") || !strings.Contains(rules, "\t\ttcp dport 22 accept") {
+		t.Errorf("port 22 stays closed:\n%s", rules)
+	}
+}
+
+// moin unlock on a server that never closed anything writes nothing.
+func TestUnlockWritesNothingForNothing(t *testing.T) {
+	dir := t.TempDir()
+	fakeFirewall(t)
+	if err := unlockSSH(t.Context(), dir); err != nil {
+		t.Fatal(err)
+	}
+	if exists(filepath.Join(dir, serverConfigFile)) {
+		t.Fatal("unlock wrote server.json")
+	}
+}
+
+// The daemon closes nothing on a file it cannot read: not on the last
+// one it knew, not on an empty one.
+func TestPutBackSecuritySkipsAFileThatCannotBeRead(t *testing.T) {
+	bin := fakeFirewall(t)
+	dir := t.TempDir()
+	if err := putBackSecurity(t.Context(), dir, newApps(dir)); err != nil {
+		t.Fatalf("a server that closed nothing: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, serverConfigFile), []byte(`{"firewall":tr`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := putBackSecurity(t.Context(), dir, newApps(dir)); err == nil {
+		t.Fatal("no error for a file that cannot be read")
+	}
+	if log := readFile(filepath.Join(bin, "log")); log != "" {
+		t.Fatalf("it acted:\n%s", log)
+	}
+}
+
+// When what is closed cannot be read, the proxy stays as it is: no guess
+// ever starts it on ports 80 and 443 in place of the tunnel.
+func TestProxyStaysWhenTheFileCannotBeRead(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, serverConfigFile), []byte(`{"tunnel_token":"tok`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bin := fakeFirewall(t)
+	if err := newApps(dir).ensureProxy(t.Context(), func(string, ...any) {}); err == nil || !strings.Contains(err.Error(), "the proxy stays as it is") {
+		t.Fatalf("err = %v", err)
+	}
+	if log := readFile(filepath.Join(bin, "log")); log != "" {
+		t.Fatalf("it acted:\n%s", log)
+	}
+}
+
+// When moin secure can't save, the guard stays: the save may have failed
+// only after the file was written, and then the daemon closes what it says.
+func TestSecureKeepsTheGuardWhenSavingFails(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a read-only folder")
+	}
+	dir := t.TempDir()
+	os.Chmod(dir, 0o500)
+	t.Cleanup(func() { os.Chmod(dir, 0o700) })
+	bin := fakeFirewall(t)
+	if _, err := SecureHere(t.Context(), dir, Secure{Firewall: true}, new(strings.Builder)); err == nil {
+		t.Fatal("no error")
+	}
+	log := readFile(filepath.Join(bin, "log"))
+	_, after, armed := strings.Cut(log, "systemd-run")
+	if !armed || strings.Contains(after, "stop "+guardUnit) || strings.Contains(log, "nft -f") {
+		t.Fatalf("the guard went, or something closed:\n%s", log)
 	}
 }

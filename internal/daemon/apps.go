@@ -61,8 +61,15 @@ func newApps(dir string) *apps {
 	a := &apps{dir: filepath.Join(dir, "apps"), locks: map[string]*sync.Mutex{}}
 	a.backups = newBackups(a)
 	// The tunnel is in server.json, read each time, so a change by
-	// another command counts at once.
-	a.proxyMode = func() string { return newSecurity(dir, a).proxyMode() }
+	// another command counts at once. "" when it cannot be read.
+	a.proxyMode = func() string {
+		file, _, err := loadSecurity(dir)
+		if err != nil {
+			return ""
+		}
+		s := &security{dir: dir, apps: a, file: file}
+		return s.proxyMode()
+	}
 	return a
 }
 

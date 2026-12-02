@@ -272,7 +272,7 @@ func (p PublishedPort) Text() string {
 // Behind moin's firewall only the tailnet reaches them, so there are none.
 func (a *apps) published(ctx context.Context) map[string][]PublishedPort {
 	found := map[string][]PublishedPort{}
-	if file, ok := loadServerFile(filepath.Dir(a.dir)); ok && file.Firewall && tableLoaded(ctx) {
+	if file, _, _ := loadSecurity(filepath.Dir(a.dir)); file.Firewall && tableLoaded(ctx) {
 		return found
 	}
 	out, err := a.output(ctx, "docker", "ps", "--filter", "label=com.docker.compose.project", "--format", `{{.Label "com.docker.compose.project"}} {{.Label "com.docker.compose.service"}} {{.Ports}}`)
