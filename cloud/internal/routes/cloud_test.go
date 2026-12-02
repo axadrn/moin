@@ -186,7 +186,7 @@ func TestCLILoginConnectReport(t *testing.T) {
 
 	good := map[string]any{"server": "prod", "version": "v1.0.0", "every_seconds": 60, "apps": []map[string]any{{"name": "shop", "release": 3, "running": true}}}
 	postJSON(t, cli, server.URL+"/report", "wrong-token", good, http.StatusUnauthorized, nil)
-	postJSON(t, cli, server.URL+"/report", connected.Token, map[string]any{"server": "web-1"}, http.StatusBadRequest, nil)
+	postJSON(t, cli, server.URL+"/report", connected.Token, map[string]any{"server": "web 1"}, http.StatusBadRequest, nil)
 	postJSON(t, cli, server.URL+"/report", connected.Token, good, http.StatusNoContent, nil)
 
 	var space struct {

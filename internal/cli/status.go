@@ -275,7 +275,10 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 	if len(args) > 0 && args[0] == "rm" {
 		return removeServerCommand(args[1:], stdin, stdout)
 	}
-	flags := newFlags("servers", "servers [--json], or servers add <user@host>, or servers rm --server <server>").withJSON()
+	if len(args) > 0 && args[0] == "rename" {
+		return renameServerCommand(ctx, args[1:], stdout)
+	}
+	flags := newFlags("servers", "servers [--json], or servers add <user@host>, or servers rm|rename --server <server>").withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -416,6 +419,11 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	if info.version != "" {
 		warnOtherVersion(stdout, *name, info.version)
 	}
+	// A tailnet name changes with `servers rename`, the tailnet address
+	// stays: this laptop keeps the address.
+	if reach := tailnetAddress(ctx, server); reach != "" {
+		line.address = reach
+	}
 	old := line.name
 	line.name = *name
 	if err := saveServer(line); err != nil {
@@ -444,10 +452,7 @@ func askName(target, given string, stdin io.Reader, stdout io.Writer) (string, e
 			return "", err
 		}
 	}
-	if !daemon.ValidServerName(given) {
-		return "", fmt.Errorf("%q cannot name a server: letters, digits, dots, dashes and underscores", given)
-	}
-	return given, nil
+	return given, daemon.CheckServerName(given)
 }
 
 // nameFree fails when this laptop has another server called name: one
@@ -480,6 +485,61 @@ func removeServerCommand(args []string, stdin io.Reader, stdout io.Writer) error
 		return err
 	}
 	done(stdout, "%s forgot %s. Nothing changed on the server", build.Name, server)
+	return nil
+}
+
+// renameServerCommand is `moin servers rename <new-name> --server
+// <server>`: a new name for the whole team. The server keeps it in its
+// config and in its tailnet, and this laptop follows. Other laptops
+// follow the next time they ask it (followName).
+func renameServerCommand(ctx context.Context, args []string, stdout io.Writer) error {
+	flags := newFlags("servers rename", "servers rename <new-name> --server <server>").withServer()
+	if err := flags.parse(args); err != nil {
+		return err
+	}
+	server, rest, err := serverFlags(flags, 1)
+	if err != nil {
+		return err
+	}
+	if len(rest) != 1 {
+		return flags.wrong()
+	}
+	name := rest[0]
+	if err := daemon.CheckServerName(name); err != nil {
+		return err
+	}
+	if _, ok := findServer(name); ok {
+		return fmt.Errorf("you have a server named %s already. Pick another name", name)
+	}
+	// The rename changes the server's tailnet name, its tailnet address
+	// stays. When ssh dials it by that name, this laptop moves to the
+	// address first, while the old name still answers.
+	reach := tailnetAddress(ctx, server)
+	if reach != "" {
+		if err := setAddress(server, reach); err != nil {
+			return err
+		}
+	}
+	var renamed daemon.Renamed
+	if err := sshJSON(ctx, server, []string{"servers", "rename", name}, nil, &renamed); err != nil {
+		return err
+	}
+	line, _ := findServer(server)
+	line.name = name
+	if err := saveServer(line); err != nil {
+		return err
+	}
+	done(stdout, "%s is called %s now, for your whole team", server, name)
+	if renamed.Tailscale != "" {
+		fmt.Fprintln(stdout, style.Warning.Render("!")+" Tailscale kept its old name: "+renamed.Tailscale)
+	}
+	if reach != "" {
+		fmt.Fprintln(stdout, "  "+style.Muted.Render(build.Name+" reaches "+name+" at "+reach+" from now on, its tailnet address."))
+	}
+	if len(renamed.FormerNames) > 0 {
+		fmt.Fprintln(stdout, "  "+style.Muted.Render("Copies from before stay where they are, in "+strings.Join(renamed.FormerNames, "/ and ")+"/ in the bucket, until they expire. New ones go to "+name+"/."))
+	}
+	fmt.Fprintln(stdout, "  "+style.Muted.Render("Other laptops follow the next time they run `"+build.Name+"`, `"+build.Name+" servers` or `"+build.Name+" apps`."))
 	return nil
 }
 
@@ -644,35 +704,38 @@ func askServers(ctx context.Context, servers []string) []serverRow {
 		})
 	}
 	wait.Wait()
-	followNames(rows)
+	for i, row := range rows {
+		if row.err == nil {
+			rows[i].server = followName(row.server, row.status, os.Stderr)
+		}
+	}
 	return rows
 }
 
-// followNames follows a server that answers with another name than this
+// followName follows a server that answers with another name than this
 // laptop's, as after a rename on another laptop: its line takes the new
-// name, one line says so, and its row carries it.
-func followNames(rows []serverRow) {
-	for i, row := range rows {
-		if row.err != nil || row.status.Name == "" || row.status.Name == row.server {
-			continue
-		}
-		line, ok := findServer(row.server)
-		if !ok || !daemon.ValidServerName(row.status.Name) {
-			continue
-		}
-		line.name = row.status.Name
-		if other, ok := findServer(line.name); ok {
-			printError(os.Stderr, fmt.Errorf("%s calls itself %s, and you have a server %s already, at %s. The same server twice? Forget one: `%s servers rm --server %s`", row.server, line.name, line.name, other.target, build.Name, row.server))
-			continue
-		}
-		if err := saveServer(line); err != nil {
-			printError(os.Stderr, err)
-			continue
-		}
-		_ = forgetServer(row.server)
-		fmt.Fprintln(os.Stderr, style.Muted.Render(row.server+" is called "+line.name+" now. This laptop follows."))
-		rows[i].server = line.name
+// name, and one line to said says so. It returns the name this laptop
+// calls the server now.
+func followName(server string, status daemon.Status, said io.Writer) string {
+	if status.Name == "" || status.Name == server || !daemon.ValidServerName(status.Name) {
+		return server
 	}
+	line, ok := findServer(server)
+	if !ok {
+		return server
+	}
+	line.name = status.Name
+	if other, ok := findServer(line.name); ok {
+		printError(said, fmt.Errorf("%s calls itself %s, and you have a server %s already, at %s. The same server twice? Forget one: `%s servers rm --server %s`", server, line.name, line.name, other.target, build.Name, server))
+		return server
+	}
+	if err := saveServer(line); err != nil {
+		printError(said, err)
+		return server
+	}
+	_ = forgetServer(server)
+	fmt.Fprintln(said, style.Muted.Render(server+" is called "+line.name+" now. This laptop follows."))
+	return line.name
 }
 
 // quietStatus is serverStatus without a password prompt and without what

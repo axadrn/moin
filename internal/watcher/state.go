@@ -147,6 +147,30 @@ func (s *state) forgetUnsent(own []alert.Destination) {
 	})
 }
 
+// rename moves all the watcher knows of server old to its new name: its
+// last report, its domains and its history.
+func (s *state) rename(old, name string) {
+	if srv := s.Servers[old]; srv != nil {
+		s.Servers[name] = srv
+		delete(s.Servers, old)
+	}
+	for _, d := range s.Domains {
+		if d.Server == old {
+			d.Server = name
+		}
+	}
+	for i := range s.Outages {
+		if s.Outages[i].Server == old {
+			s.Outages[i].Server = name
+		}
+	}
+	for i := range s.Checks {
+		if s.Checks[i].Server == old {
+			s.Checks[i].Server = name
+		}
+	}
+}
+
 // destinations are where an alert about server goes: where its last
 // report says, and the watcher's own, each once.
 func (s *state) destinations(server string, own []alert.Destination) []alert.Destination {

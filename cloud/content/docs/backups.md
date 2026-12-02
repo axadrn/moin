@@ -183,7 +183,7 @@ To confirm it, moin takes a fresh copy of the server's smallest database. It fet
 moin backups --app my-app --server my-server
 ```
 
-On top, where the copies of the server go, and your backup key. Then every database of the app, its copies, the last restore check, and which copy that check proved: it says `✓ checked`, or `checked` off a terminal. WHERE says where a copy lies: `bucket` or `moin cloud`.
+On top, where the copies of the server go, and your backup key. Then every database of the app, its copies, the last restore check, and which copy that check proved: it says `✓ checked`, or `checked` off a terminal. WHERE says where a copy lies: `bucket` or `moin cloud`. After a [rename](#a-new-name), a copy from before says `bucket · shop-server/`: it lies in the folder of the old name.
 
 `moin backups` alone shows every app on every server, each under its name and server. `--app` and `--server` narrow it: `moin backups --server my-server` shows the apps of one server.
 
@@ -408,6 +408,18 @@ The copy comes to your laptop as a file you can open: `my-app-20261127T140000Z-1
 - `--out file` names the file. `--out -` writes it to stdout.
 - moin asks for your backup key and does not show it. `--key-file key.txt` reads it from a file, `--key-file -` from stdin.
 - Only copies in the bucket download.
+
+## A new name
+
+```bash
+moin servers rename web-2 --server shop-server
+```
+
+A bucket can't rename a folder, and a locked copy can't move. So nothing moves:
+
+- New copies go to the folder of the new name, `<path>/web-2/`.
+- The copies from before stay in `<path>/shop-server/`. They expire on the app's schedule, like every copy. Until then `moin backups` lists them, and restore and download take them.
+- The old name goes to `former_names` in the server's [config](/docs/config). When its folder has no copy left, moin takes it out.
 
 ## Your copies without moin
 

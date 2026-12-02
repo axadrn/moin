@@ -49,7 +49,7 @@ func backupsDownload(ctx context.Context, args []string, stdin io.Reader, stdout
 			for _, database := range databases {
 				entry := databaseBackups{DatabaseBackup: database}
 				for _, each := range database.Copies {
-					entry.Copies = append(entry.Copies, storedCopy{ID: each.ID, Where: inBucket, At: each.At, Database: database.Database})
+					entry.Copies = append(entry.Copies, storedCopy{ID: each.ID, Where: bucketWhere(each), At: each.At, Database: database.Database})
 				}
 				list = append(list, entry)
 			}

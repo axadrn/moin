@@ -298,16 +298,26 @@ func noBucket(server string) error {
 	return fmt.Errorf("%w: set one with `%s`", errNoBucket, serverCommand(server, "backups", "set", "--bucket", "<name>"))
 }
 
-// where is the bucket of a database and its folder in it.
-func (b *backups) where(app string, database protocol.Database) (*Bucket, string, error) {
+// folders are this server's folders in the bucket that hold its copies:
+// "" for the folder of its name, where new copies go, then the folders
+// of its former names, whose copies stay until they expire. A restore
+// from another server reads only that one's own.
+func (b *backups) folders() []string {
+	if b.other != "" {
+		return []string{""}
+	}
+	return append([]string{""}, b.config().FormerNames...)
+}
+
+// where is the bucket of a database and its folder in it, under former,
+// a former name of the server, or under its name for "".
+func (b *backups) where(app string, database protocol.Database, former string) (*Bucket, string, error) {
 	config, err := b.configNow()
 	if config.Bucket == nil {
 		// A config that never read well may have a bucket nobody knows of.
 		return nil, "", cmp.Or(err, noBucket(config.Name))
 	}
-	if b.other != "" {
-		config.Name = b.other
-	}
+	config.Name = cmp.Or(former, b.other, config.Name)
 	return config.Bucket, databaseKey(config, app, database.Path), nil
 }
 
@@ -527,7 +537,7 @@ func (b *backups) copyToFile(ctx context.Context, app string, database protocol.
 // upload puts the copy in file into the bucket as id, with a note of how
 // many bytes its database takes. It stops when no data moves.
 func (b *backups) upload(ctx context.Context, app string, database protocol.Database, id string, file *os.File, size int64) error {
-	bucket, folder, err := b.where(app, database)
+	bucket, folder, err := b.where(app, database, "")
 	if err != nil {
 		return err
 	}
@@ -603,26 +613,29 @@ func stopWhenStuck(reader io.Reader, first, limit time.Duration, stop context.Ca
 // that is there answers in a moment.
 const listWait = 15 * time.Second
 
-// copies are the copies of a database in the bucket, newest first.
+// copies are the copies of a database in the bucket, in every folder of
+// the server, newest first.
 func (b *backups) copies(ctx context.Context, app string, database protocol.Database) ([]protocol.Copy, error) {
 	ctx, cancel := context.WithTimeout(ctx, listWait)
 	defer cancel()
-	bucket, folder, err := b.where(app, database)
-	if err != nil {
-		return nil, err
-	}
 	copies := []protocol.Copy{}
-	pages := s3.NewListObjectsV2Paginator(s3Client(bucket), &s3.ListObjectsV2Input{Bucket: aws.String(bucket.Bucket), Prefix: aws.String(folder + "/copies/")})
-	for pages.HasMorePages() {
-		page, err := pages.NextPage(ctx)
+	for _, former := range b.folders() {
+		bucket, folder, err := b.where(app, database, former)
 		if err != nil {
-			return nil, bucketError{err}
+			return nil, err
 		}
-		for _, object := range page.Contents {
-			copy := copyOf(aws.ToString(object.Key), database)
-			if at, ok := protocol.CopyTime(copy.ID); ok {
-				copy.At, copy.Size = at, aws.ToInt64(object.Size)
-				copies = append(copies, copy)
+		pages := s3.NewListObjectsV2Paginator(s3Client(bucket), &s3.ListObjectsV2Input{Bucket: aws.String(bucket.Bucket), Prefix: aws.String(folder + "/copies/")})
+		for pages.HasMorePages() {
+			page, err := pages.NextPage(ctx)
+			if err != nil {
+				return nil, bucketError{err}
+			}
+			for _, object := range page.Contents {
+				copy := copyOf(aws.ToString(object.Key), database)
+				if at, ok := protocol.CopyTime(copy.ID); ok {
+					copy.At, copy.Size, copy.Folder = at, aws.ToInt64(object.Size), former
+					copies = append(copies, copy)
+				}
 			}
 		}
 	}
@@ -636,7 +649,7 @@ var errNoCopy = errors.New("is not in the bucket")
 // readCopy opens a copy in the bucket as it lies there, encrypted, and
 // says how many bytes its database took. The caller closes it.
 func (b *backups) readCopy(ctx context.Context, app string, database protocol.Database, copy protocol.Copy) (io.ReadCloser, int64, error) {
-	bucket, folder, err := b.where(app, database)
+	bucket, folder, err := b.where(app, database, copy.Folder)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -655,7 +668,7 @@ func (b *backups) readCopy(ctx context.Context, app string, database protocol.Da
 
 // deleteCopy deletes a copy in the bucket.
 func (b *backups) deleteCopy(ctx context.Context, app string, database protocol.Database, copy protocol.Copy) error {
-	bucket, folder, err := b.where(app, database)
+	bucket, folder, err := b.where(app, database, copy.Folder)
 	if err != nil {
 		return err
 	}
@@ -692,7 +705,49 @@ func (b *backups) prune(ctx context.Context, app string, database protocol.Datab
 			err = errors.Join(err, e.Drop(ctx, undo.ID))
 		}
 	}
+	// The copy worked: a former name that stays one round longer is no
+	// failure of it.
+	if dropErr := b.dropFormerNames(ctx); dropErr != nil {
+		slog.Warn("backup: could not look whether a former name's folder is empty", "error", dropErr)
+	}
 	return errors.Join(err, undosErr)
+}
+
+// dropFormerNames takes a former name of the server out of its config
+// once its folder in the bucket has no copy left: they all expired.
+func (b *backups) dropFormerNames(ctx context.Context) error {
+	config := b.config()
+	if config.Bucket == nil {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, listWait)
+	defer cancel()
+	for _, former := range config.FormerNames {
+		prefix := strings.Trim(path.Join(config.Bucket.Path, former), "/") + "/"
+		pages := s3.NewListObjectsV2Paginator(s3Client(config.Bucket), &s3.ListObjectsV2Input{Bucket: aws.String(config.Bucket.Bucket), Prefix: aws.String(prefix)})
+		left := false
+		for pages.HasMorePages() && !left {
+			page, err := pages.NextPage(ctx)
+			if err != nil {
+				return bucketError{err}
+			}
+			// Only copies count: the file of a lock check may stay.
+			left = slices.ContainsFunc(page.Contents, func(object types.Object) bool {
+				return strings.Contains(strings.TrimPrefix(aws.ToString(object.Key), prefix), "/copies/")
+			})
+		}
+		if left {
+			continue
+		}
+		err := changeConfig(func(config *Config) error {
+			config.FormerNames = slices.DeleteFunc(config.FormerNames, func(name string) bool { return name == former })
+			return nil
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // loop starts the work of the backups: every minute the copies and checks

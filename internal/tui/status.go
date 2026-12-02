@@ -82,12 +82,23 @@ func (m *model) ask(name string) tea.Cmd {
 	}
 }
 
-// gotStatus keeps what a server answered.
+// gotStatus keeps what a server answered. A server with a new name keeps
+// its place in the list under it.
 func (m *model) gotStatus(msg statusMsg) {
+	name := msg.server
+	if msg.err == nil {
+		name = m.cli.Follow(msg.server, msg.status)
+	}
 	for i := range m.servers {
 		if m.servers[i].name == msg.server {
-			m.servers[i] = server{name: msg.server, status: msg.status, err: msg.err, answered: true}
+			m.servers[i] = server{name: name, status: msg.status, err: msg.err, answered: true}
 		}
+	}
+	if m.selectedServer == msg.server {
+		m.selectedServer = name
+	}
+	if m.selected.server == msg.server {
+		m.selected.server = name
 	}
 	m.keepSelection()
 }

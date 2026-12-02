@@ -44,13 +44,15 @@ type DatabaseBackup struct {
 // Size is 0 when moin does not know it. Plain says a copy in the bucket is
 // not encrypted: one from before every copy was. Where names where it
 // lives when shown to a person ("bucket", "moin cloud"); empty on the wire
-// from a daemon.
+// from a daemon. Folder is a name the server had before a rename, whose
+// folder in the bucket holds the copy; empty for the folder of its name.
 type Copy struct {
-	ID    string    `json:"id"`
-	At    time.Time `json:"at"`
-	Size  int64     `json:"size"`
-	Plain bool      `json:"plain,omitempty"`
-	Where string    `json:"where,omitempty"`
+	ID     string    `json:"id"`
+	At     time.Time `json:"at"`
+	Size   int64     `json:"size"`
+	Plain  bool      `json:"plain,omitempty"`
+	Where  string    `json:"where,omitempty"`
+	Folder string    `json:"folder,omitempty"`
 }
 
 // BackupRestore puts one database back: to the copy Copy, or to the state

@@ -60,6 +60,9 @@ type Watchers struct {
 	mu sync.Mutex
 	// byWorkspace are the watchers by workspace id, made when first needed.
 	byWorkspace map[string]*watcher.Watcher
+	// names makes one change of server names at a time, in the store
+	// and in a watcher together: a rename, or Changed.
+	names sync.Mutex
 }
 
 // New are the watchers of the workspaces in store. Each report adds to
@@ -217,6 +220,14 @@ func (ws *Watchers) Receive(token string, r report.Report) error {
 	if err != nil {
 		return err
 	}
+	// The token says which server this is. Its name is what it says,
+	// after `moin servers rename` a new one.
+	if r.Server != name {
+		if err := ws.rename(w, id, token, r.Server); err != nil {
+			return err
+		}
+		name = r.Server
+	}
 	if err := w.Receive(name, r); err != nil {
 		return err
 	}
@@ -226,8 +237,35 @@ func (ws *Watchers) Receive(token string, r report.Report) error {
 	return ws.store.StartTrial(id, time.Now())
 }
 
+// rename follows the server of token, of workspace id, which reports
+// with a new name: its row and its copies take the name, and its
+// watcher moves all it knows of it there. A name another server of the
+// workspace has is refused, so that server stays silent until one of
+// the two changes.
+func (ws *Watchers) rename(w *watcher.Watcher, id, token, name string) error {
+	if err := watcher.CheckName(name); err != nil {
+		return err
+	}
+	ws.names.Lock()
+	defer ws.names.Unlock()
+	old, err := ws.store.RenameServer(token, name)
+	switch {
+	case errors.Is(err, workspace.ErrNotFound):
+		return ErrUnknownToken
+	case errors.Is(err, workspace.ErrNameTaken):
+		return fmt.Errorf("this token is for server %s, and another server of this workspace is called %s", old, name)
+	case err != nil || old == name:
+		return err
+	}
+	w.Rename(old, name)
+	slog.Info("a server has a new name", "workspace", id, "server", old, "name", name)
+	return nil
+}
+
 // Changed tells the watcher of a workspace that its servers changed.
 func (ws *Watchers) Changed(id string) error {
+	ws.names.Lock()
+	defer ws.names.Unlock()
 	w, err := ws.of(id)
 	if err != nil {
 		return err

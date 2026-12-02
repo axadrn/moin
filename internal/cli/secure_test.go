@@ -120,27 +120,27 @@ func TestPointAt(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	writeServers([]serverLine{{"web-1", "root@203.0.113.7", ""}, {"prod", "prod", ""}})
 	var out bytes.Buffer
-	if err := pointAt(&out, "web-1", "203.0.113.7", "web-1.example.ts.net"); err != nil {
+	if err := pointAt(&out, "web-1", "203.0.113.7", "100.64.0.7"); err != nil {
 		t.Fatal(err)
 	}
 	if servers, _ := loadServers(); !slices.Equal(servers, []string{"web-1", "prod"}) {
 		t.Errorf("servers = %q", servers)
 	}
-	if !strings.Contains(out.String(), "root@web-1.example.ts.net") {
+	if !strings.Contains(out.String(), "root@100.64.0.7") {
 		t.Errorf("out = %q", out.String())
 	}
 	ssh := sshCommand(t.Context(), "web-1", "true", false)
-	if !slices.Contains(ssh.Args, "HostName=web-1.example.ts.net") || ssh.Args[len(ssh.Args)-2] != "root@203.0.113.7" {
+	if !slices.Contains(ssh.Args, "HostName=100.64.0.7") || ssh.Args[len(ssh.Args)-2] != "root@203.0.113.7" {
 		t.Errorf("ssh = %q", ssh.Args)
 	}
-	if address, _ := sshHostname(t.Context(), "web-1"); address != "web-1.example.ts.net" {
+	if address, _ := sshHostname(t.Context(), "web-1"); address != "100.64.0.7" {
 		t.Errorf("ssh dials %q", address)
 	}
 	out.Reset()
-	if err := pointAt(&out, "prod", "198.51.100.4", "prod.example.ts.net"); err != nil {
+	if err := pointAt(&out, "prod", "198.51.100.4", "100.64.0.8"); err != nil {
 		t.Fatal(err)
 	}
-	if _, address := sshTarget("prod"); !strings.Contains(out.String(), "HostName prod.example.ts.net") || address != "prod.example.ts.net" {
+	if _, address := sshTarget("prod"); !strings.Contains(out.String(), "HostName 100.64.0.8") || address != "100.64.0.8" {
 		t.Errorf("an alias: %q", out.String())
 	}
 }
@@ -205,6 +205,29 @@ func TestTunnelOffWithoutATunnel(t *testing.T) {
 	secure(t.Context(), []string{"--server", "web-1", "--tunnel", "off"}, strings.NewReader(""), &out)
 	if strings.Contains(out.String(), "already") || strings.Count(readFile(t, runs), "\n") < 2 {
 		t.Errorf("an older server: out %q, ran %q", out.String(), readFile(t, runs))
+	}
+}
+
+// moin reaches a server over Tailscale at its tailnet address, never at
+// its tailnet name: a new name of the server changes the name, the
+// address stays. The server shows the host key it shows at public.
+func TestTryTailnetTakesTheAddress(t *testing.T) {
+	runs := fakeSSH(t, "")
+	tailnet := daemon.Tailnet{Name: "web-1.tail0000.ts.net", IP: "100.64.0.7"}
+	reach, err := tryTailnet(t.Context(), "web-1", "203.0.113.7", tailnet)
+	if err != nil || reach != "100.64.0.7" {
+		t.Fatalf("reach %q, %v", reach, err)
+	}
+	ran := readFile(t, runs)
+	if strings.Contains(ran, "HostName=web-1.tail0000.ts.net") || !strings.Contains(ran, "HostName=100.64.0.7") || !strings.Contains(ran, "HostKeyAlias=203.0.113.7") {
+		t.Errorf("ssh ran:\n%s", ran)
+	}
+	// An address needs nothing: ssh dials it already.
+	if err := setAddress("web-1", "100.64.0.7"); err != nil {
+		t.Fatal(err)
+	}
+	if reach := tailnetAddress(t.Context(), "web-1"); reach != "" {
+		t.Errorf("tailnetAddress = %q", reach)
 	}
 }
 

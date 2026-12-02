@@ -119,7 +119,7 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	case "domains":
 		return hereDomains(ctx, dir, args, stdout)
 	case "keys":
-		return hereKeys(ctx, args, stdin, stdout)
+		return hereKeys(args, stdin, stdout)
 	case "update":
 		version, err := name()
 		if err != nil {
@@ -134,6 +134,12 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 			return err
 		}
 		value, err := daemon.UpdateAppHere(ctx, dir, app, *version, log)
+		return respond(stdout, value, err)
+	case "servers":
+		if len(args) != 2 || args[0] != "rename" {
+			return usageError("usage: here servers rename <new-name>")
+		}
+		value, err := daemon.RenameServerHere(ctx, args[1])
 		return respond(stdout, value, err)
 	case "setup":
 		server, err := name()
@@ -312,26 +318,58 @@ func hereDomains(ctx context.Context, dir string, args []string, stdout io.Write
 	return respond(stdout, value, err)
 }
 
-// hereKeys is `here keys`, `here keys add` with the key on stdin, and
-// `here keys rm <name> --session <$SSH_CONNECTION>`.
-func hereKeys(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	if len(args) > 0 && args[0] == "add" {
-		line, err := io.ReadAll(io.LimitReader(stdin, 64<<10))
+// hereKeys is `here keys`, `here keys set --name <name>` with the key on
+// stdin, `here keys rename <name|fingerprint> <new-name>` and `here keys
+// rm <name|fingerprint>`. A key
+// comes with its name as "set", a word an older server does not know: it
+// stops instead of adding the key without the name.
+func hereKeys(args []string, stdin io.Reader, stdout io.Writer) error {
+	if len(args) > 0 && args[0] == "set" {
+		flags := newFlags("here keys set", "here keys set --name <name>")
+		name := flags.String("name", "", "the key's name")
+		if err := flags.parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 {
+			return flags.wrong()
+		}
+		// A public key is far shorter. More stops, and is never cut off.
+		line, err := io.ReadAll(io.LimitReader(stdin, 64<<10+1))
 		if err != nil {
 			return err
 		}
-		value, err := daemon.AddKeyHere(string(line))
+		if len(line) > 64<<10 {
+			return errors.New("more than 64 KiB on stdin: that is not a public SSH key")
+		}
+		value, err := daemon.AddKeyHere(string(line), *name)
+		return respond(stdout, value, err)
+	}
+	if len(args) > 0 && args[0] == "rename" {
+		flags := newFlags("here keys rename", "here keys rename <name|fingerprint> <new-name>")
+		if err := flags.parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 2 {
+			return flags.wrong()
+		}
+		value, err := daemon.RenameKeyHere(flags.Arg(0), flags.Arg(1))
 		return respond(stdout, value, err)
 	}
 	if len(args) > 0 && args[0] == "rm" {
-		flags := newFlags("here keys rm", "here keys rm <name> --session <ssh connection>")
-		session := flags.String("session", "", "$SSH_CONNECTION")
+		flags := newFlags("here keys rm", "here keys rm <name|fingerprint>")
 		name, err := hereApp(flags, args[1:])
 		if err != nil {
 			return err
 		}
-		value, err := daemon.RemoveKeyHere(ctx, name, *session)
+		value, err := daemon.RemoveKeyHere(name)
 		return respond(stdout, value, err)
+	}
+	if len(args) > 0 && args[0] == "add" {
+		// A moin on a laptop from before names no key.
+		return fmt.Errorf("this server runs a newer %s than your laptop. Update yours: `%s update`. Then add the key with --name", build.Name, build.Name)
+	}
+	if len(args) > 0 {
+		return usageError("usage: here keys | set --name <name> | rename <name|fingerprint> <new-name> | rm <name|fingerprint>")
 	}
 	value, err := daemon.KeysHere()
 	return respond(stdout, value, err)
