@@ -260,6 +260,9 @@ out=$(moin logs "$shop" 2>&1) && fail "the app as a word stops: it never acts" "
 said "it prints the new form" "The app is a flag. Type: .?moin logs --app <app> --server <server>"
 expect "moin deploy --app $shop --server prod deploys v2" "$shop v[0-9]+ is live" moin deploy --app "$shop" --server prod
 eventually 60 "v2 answers" "shop v2" get "$shop_url/"
+git clone -q "$work/$shop" "$work/old-$shop" && git -C "$work/old-$shop" reset -q --hard HEAD~1
+out=$(cd "$work/old-$shop" && moin deploy --app "$shop" --server prod 2>&1) && fail "a folder without the live commit does not deploy: a deploy only moves forward" "$out"
+said "it says the folder does not have the live commit, and names --force" "This folder does not have it.*--force"
 expect "moin shows prod and $shop" "$shop" moin
 expect "moin --json is JSON with $shop" "$shop" sh -c "'$work/moin' --json | python3 -m json.tool"
 expect "moin apps --json shows $shop on prod" '"prod"' moin apps --json
