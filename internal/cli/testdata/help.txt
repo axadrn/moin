@@ -9,18 +9,18 @@ Apps
   apps                         Every app on every server
   apps rm                      Remove an app. Its volumes stay
   logs                         The app's logs. --follow keeps them coming
-  deploys                      Its deploys: from where, what, how they ended
+  deploys                      The deploys: from where, what, how they ended
   deploys v12                  What deploy v12 printed
   rollback                     Go back to an older deploy
   restart                      Start the app again with its env and domains as now
   stop                         Stop the app until you start it
   start                        Start a stopped app
   exec -- <command>            Run a command in the app's container
-  env                          The names of its env vars, never a value
+  env                          The names of the env vars, never a value
   env edit                     Change them in $EDITOR. The app restarts with them
   env push [file|-]            Replace them with a .env file. Shows the names first
   env set <NAME>               Set one. The value is asked or read from stdin
-  domains                      The app's domains
+  domains                      The domains of the apps
   domains add <domain>         Add one. The certificate follows by itself. --service api for another service
   domains rm <domain>          Remove one
   password                     Ask every visitor for a password
@@ -31,7 +31,7 @@ Apps
   catalog                      Open source apps to deploy with --catalog
 
 Backups
-  backups                      The copies of the databases and the last check. No flags: every app
+  backups                      The copies of the databases and the last check
   backups --every 1h           How often a copy. --keep 30d how long. --server alone: the server's
   backup                       A copy into the bucket now
   backup download              One copy, opened with your backup key, as a file
@@ -81,7 +81,8 @@ On the server
 
 A server is known by its own name, like web-1. moin servers add
 <user@host> adds it to this laptop. A command for one app names it, and
-its server: moin logs --app shop --server web-1. Every reading command
-takes --json. Every command shows its flags with --help.
+its server: moin logs --app shop --server web-1. On a list, --app and
+--server narrow it. Every reading command takes --json. Every command
+shows its flags with --help.
 
 Docs: https://moin.run/docs

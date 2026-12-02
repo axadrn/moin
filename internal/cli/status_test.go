@@ -187,6 +187,29 @@ func TestPrintNeedsStoppedCrashedWatcher(t *testing.T) {
 	}
 }
 
+// TestAppsNarrowed: moin apps is every app; --app and --server narrow it.
+func TestAppsNarrowed(t *testing.T) {
+	runs := fakeSSH(t, `{"apps": [{"name": "shop"}, {"name": "blog"}]}`)
+	var out strings.Builder
+	if err := run(t.Context(), []string{"apps", "--app", "blog", "--server", "prod", "--json"}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "shop") || !strings.Contains(out.String(), "blog") {
+		t.Errorf("--app blog shows:\n%s", out.String())
+	}
+	if ran := readFile(t, runs); strings.Count(ran, "\n") != 1 {
+		t.Errorf("--server prod asked more than prod:\n%s", ran)
+	}
+	out.Reset()
+	if err := run(t.Context(), []string{"apps", "--app", "wiki"}, strings.NewReader(""), &out); err != nil || out.String() != "No server of yours runs wiki.\n" {
+		t.Errorf("--app wiki: %v\n%s", err, out.String())
+	}
+	out.Reset()
+	if err := run(t.Context(), []string{"apps", "--app", "wiki", "--server", "prod"}, strings.NewReader(""), &out); err != nil || out.String() != "prod does not run wiki.\n" {
+		t.Errorf("--app wiki --server prod: %v\n%s", err, out.String())
+	}
+}
+
 // A server that runs an older moin than the newest release the hourly
 // check found is outdated: muted in `moin servers`, with the command
 // that updates it, and `latest` and `outdated` in --json. With the check

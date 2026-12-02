@@ -12,42 +12,59 @@ import (
 	"github.com/axadrn/moin/internal/style"
 )
 
-// domains is `moin domains`, the app's domains, and `moin domains
+// domains is `moin domains`, the domains of every app, and `moin domains
 // add|rm <domain>`, which start the app again with its new domains,
-// without a build.
+// without a build. --app and --server narrow the list.
 func domains(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) > 0 && (args[0] == "add" || args[0] == "rm") {
 		return changeDomain(ctx, args[0], args[1:], stdin, stdout)
 	}
-	flags := newFlags("domains", "domains --app <app> --server <server> [--json], or domains add|rm <domain> --app <app> --server <server>").withApp().withJSON()
+	flags := newFlags("domains", "domains [--app <app>] [--server <server>] [--json], or domains add|rm <domain> --app <app> --server <server>").withApp().withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	app, _, err := appFlags(ctx, flags, 0)
+	list := []appDomains{}
+	err := eachApp(ctx, flags, func(server, app string) error {
+		var domains []daemon.Domain
+		if err := sshJSON(ctx, server, []string{"domains", app}, nil, &domains); err != nil {
+			return err
+		}
+		list = append(list, appDomains{Server: server, App: app, Domains: domains})
+		return nil
+	})
 	if err != nil {
 		return err
 	}
-	return onApp(ctx, flags, app, func(server string) error {
-		var list []daemon.Domain
-		if err := sshJSON(ctx, server, []string{"domains", app}, nil, &list); err != nil {
-			return err
+	if flags.json() {
+		return printJSON(stdout, list)
+	}
+	if len(list) == 0 {
+		fmt.Fprintln(stdout, noApps(flags, "domains"))
+	}
+	for _, each := range list {
+		fmt.Fprintln(stdout, style.Bold.Render(each.App)+style.Muted.Render(" on "+each.Server))
+		if len(each.Domains) == 0 {
+			fmt.Fprintln(stdout, "  "+style.Muted.Render("No domains yet, only its instant address."))
 		}
-		if flags.json() {
-			return printJSON(stdout, list)
-		}
-		if len(list) == 0 {
-			fmt.Fprintln(stdout, app+" has no domains yet, only its instant address.")
-		}
-		for _, line := range list {
+		for _, line := range each.Domains {
 			if line.Service == "" {
-				fmt.Fprintln(stdout, line.Domain)
+				fmt.Fprintln(stdout, "  "+line.Domain)
 				continue
 			}
-			fmt.Fprintln(stdout, line.Domain+"  "+style.Muted.Render("to the service "+line.Service))
+			fmt.Fprintln(stdout, "  "+line.Domain+"  "+style.Muted.Render("to the service "+line.Service))
 		}
-		hint(stdout, "Add one with", build.Name+" domains add "+app+".example.com --app "+app+" --server "+server)
-		return nil
-	})
+	}
+	if len(list) > 0 {
+		hint(stdout, "Add one with", build.Name+" domains add <domain> "+listTarget(list[0].Server, list[0].App, len(list) > 1))
+	}
+	return nil
+}
+
+// appDomains is the domains of one app on one server, for `moin domains`.
+type appDomains struct {
+	Server  string          `json:"server"`
+	App     string          `json:"app"`
+	Domains []daemon.Domain `json:"domains"`
 }
 
 // changeDomain adds or removes one domain. Left out, it is asked on a

@@ -1,8 +1,10 @@
 package daemon
 
 import (
+	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 
 	"github.com/axadrn/moin/internal/dotenv"
@@ -30,7 +32,11 @@ func EnvNamesHere(dir, app string) ([]string, error) {
 	if err := checkAppName(app); err != nil {
 		return nil, err
 	}
-	env, err := a.env(app)
+	env, err := readEnvFile(a.envFile(app))
+	if errors.Is(err, os.ErrNotExist) {
+		// No env yet: an app that runs has none, any other is not here.
+		return []string{}, a.mustHave(app)
+	}
 	if err != nil {
 		return nil, err
 	}

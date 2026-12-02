@@ -18,10 +18,10 @@ import (
 	"github.com/axadrn/moin/internal/style"
 )
 
-// env is `moin env`, the names of the app's env vars, `moin env edit`,
-// `moin env push [file|-]` and `moin env set <NAME>`. A value is never
-// printed: it only shows in your editor. All of them work before the
-// app's first deploy, so it starts with its env.
+// env is `moin env`, the names of the env vars of every app, `moin env
+// edit`, `moin env push [file|-]` and `moin env set <NAME>`. A value is
+// never printed: it only shows in your editor. All of them work before
+// the app's first deploy, so it starts with its env.
 func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	// The verb is the first word that is no flag and no flag's value:
 	// `env --server web-1 set API_KEY` is env set too.
@@ -45,30 +45,53 @@ func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		}
 		break
 	}
-	flags := newFlags("env", "env --app <app> --server <server> [--json], or env edit|push|set --app <app> --server <server>").withApp().withJSON()
+	flags := newFlags("env", "env [--app <app>] [--server <server>] [--json], or env edit|push|set --app <app> --server <server>").withApp().withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	app, _, err := appFlags(ctx, flags, 0)
+	list := []appEnv{}
+	err := eachApp(ctx, flags, func(server, app string) error {
+		var names []string
+		if err := sshJSON(ctx, server, []string{"env", app}, nil, &names); err != nil {
+			return err
+		}
+		if names == nil {
+			// An app without env vars has an empty list, never null.
+			names = []string{}
+		}
+		list = append(list, appEnv{Server: server, App: app, Names: names})
+		return nil
+	})
 	if err != nil {
 		return err
 	}
-	server := flags.serverNamed()
-	var names []string
-	if err := sshJSON(ctx, server, []string{"env", app}, nil, &names); err != nil {
-		return err
-	}
 	if flags.json() {
-		return printJSON(stdout, names)
+		return printJSON(stdout, list)
 	}
-	if len(names) == 0 {
-		fmt.Fprintln(stdout, app+" has no env vars.")
+	if len(list) == 0 {
+		fmt.Fprintln(stdout, noApps(flags, "env vars"))
 	}
-	for _, name := range names {
-		fmt.Fprintln(stdout, name)
+	for _, each := range list {
+		fmt.Fprintln(stdout, style.Bold.Render(each.App)+style.Muted.Render(" on "+each.Server))
+		if len(each.Names) == 0 {
+			fmt.Fprintln(stdout, "  "+style.Muted.Render("No env vars."))
+		}
+		for _, name := range each.Names {
+			fmt.Fprintln(stdout, "  "+name)
+		}
 	}
-	hint(stdout, "Change them with", build.Name+" env edit --app "+app+" --server "+server)
+	if len(list) > 0 {
+		hint(stdout, "Change them with", build.Name+" env edit "+listTarget(list[0].Server, list[0].App, len(list) > 1))
+	}
 	return nil
+}
+
+// appEnv is the names of the env vars of one app on one server, for
+// `moin env`.
+type appEnv struct {
+	Server string   `json:"server"`
+	App    string   `json:"app"`
+	Names  []string `json:"names"`
 }
 
 // envEdit opens $EDITOR with the app's env, values and all, then writes

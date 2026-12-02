@@ -28,7 +28,7 @@ Every command for one app names it with `--app` and its server with `--server`: 
 
 - The app as a word, as moin took it before, stops too. It never acts. It prints the new form: `moin logs my-app` says `moin logs takes no word. The app is a flag. Type: moin logs --app <app> --server <server>`.
 - A command moin prints for you is built from the command's own words, `--app`, `--server` and placeholders like `<domain>`. It never repeats what you typed, which may hold a secret.
-- `moin` and `moin apps` show every app on every server. So does `moin backups`, and `--app` and `--server` narrow it.
+- A list shows everything without flags: `moin apps`, `moin domains`, `moin env`, `moin deploys`, `moin backups`. `--app` and `--server` narrow it.
 - A server is known by its own name, like `my-server`. The name lives on the server. `moin servers add <user@host>` adds it to this laptop, and only names this laptop has work. A word that only reaches a server, like `root@203.0.113.7`, stops and prints your command with the server's name.
 - moin keeps your servers in `~/.config/moin/servers`, one per line: the name, how this laptop reaches it with `ssh`, like `root@203.0.113.7`, and its tailnet address once `moin secure` closed public SSH. Which app runs where, your servers know. moin asks them.
 - A server that got a new name on another laptop answers with it. The next `moin apps` or `moin servers` follows it, and says so in one line.
@@ -77,7 +77,7 @@ Before your first server, `moin` shows three steps: `moin servers add <user@host
 | Command | What it does |
 | --- | --- |
 | `moin` | the terminal UI, or a table of every server and app, and what needs you |
-| `moin apps` | the table: every app on every server, its release, its state and its address |
+| `moin apps` | the table: every app on every server, its release, its state and its address. `--app` and `--server` narrow it |
 | `moin apps rm --app <app> --server <server>` | remove the app: its containers, images, env and domains. Its volumes and copies stay. It asks first. [Remove an app](/docs/deploy#remove-an-app) |
 | `moin servers` | your servers, the moin version on each, and the watchers each one reports to. A server that runs an older moin than the newest release says `outdated`, with `moin update <server>` |
 | `moin servers add <user@host>` | add a server: `user@host`, an IP, a tailnet name or a name from your `~/.ssh/config`. A server with moin says its name. A new one gets moin, after a yes, and the name you type, or `--name my-server` in a script. It starts with no app: [a server without apps](/docs/security#a-server-without-apps) |
@@ -120,7 +120,7 @@ In the tables below, `…` stands for `--app <app> --server <server>`, which eve
 | `moin deploy --app umami --server my-server --catalog umami` | an app from the [catalog](/docs/catalog). `--domain stats.example.com` gives it its domain before it starts |
 | `moin deploy … --no-copy` | deploy even when the copy of the databases just before it fails |
 | `moin deploy … --force` | deploy even when this folder does not move the app forward: it lacks the live commit, it is another folder of the repo, or the app runs a catalog app or an image. [A deploy only moves forward](/docs/deploy#a-deploy-only-moves-forward) |
-| `moin deploys …` | every deploy of the app: from where, what it runs, how it ended, how long it took. [Every deploy](/docs/deploy#every-deploy) |
+| `moin deploys` | every deploy of every app: from where, what it runs, how it ended, how long it took. `--app` and `--server` narrow it. [Every deploy](/docs/deploy#every-deploy) |
 | `moin deploys v7 …` | what deploy v7 printed |
 | `moin rollback …` | pick an older release to run again. `--to v3` names it. Without a terminal, or with `--yes`, the one before |
 | `moin restart …` | start the live release again, with its env and domains as they are now |
@@ -141,11 +141,11 @@ A deploy only moves forward. Before it sends your folder, moin asks the server w
 
 | Command | What it does |
 | --- | --- |
-| `moin env …` | the names of the env vars, never the values |
+| `moin env` | the names of the env vars of every app, never the values. `--app` and `--server` narrow it |
 | `moin env edit …` | open `$EDITOR` with the values. The app restarts with them |
 | `moin env set <NAME> …` | set one. The value is asked without showing it, or read from stdin. Never an argument |
 | `moin env push [file\|-] …` | replace the env with a `.env` file, or stdin with `-`. Lists the names that change and asks first |
-| `moin domains …` | the app's domains |
+| `moin domains` | the domains of every app. `--app` and `--server` narrow it |
 | `moin domains add <domain> …` | add a domain, with HTTPS. `--service api` sends it to another service than the main one |
 | `moin domains rm <domain> …` | remove one. It asks first |
 | `moin password …` | every visitor needs a user and a password. The password is asked without showing it, or read from stdin. `--user <name>` names the user. [Password](/docs/deploy#password) |
@@ -272,7 +272,7 @@ moin --json
 moin backups --app my-app --server my-server --json
 ```
 
-`moin backups --json` is a list, one entry per app with its server, schedule and databases, also with one app.
+A list is always a list, also with one entry. `moin backups --json` has one entry per app with its server, schedule and databases. `moin domains --json`, `moin env --json` and `moin deploys --json` have one per app too, each with its server and app.
 
 `moin deploy`, `moin rollback`, `moin backup` and `moin restore` take it too. Then the log goes to stderr, and stdout holds only the JSON.
 

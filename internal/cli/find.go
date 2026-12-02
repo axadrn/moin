@@ -232,7 +232,8 @@ func onApp(ctx context.Context, flags *flagSet, app string, do func(server strin
 
 // eachApp runs do for each app of a list: the one --app and --server
 // name, else every app on your servers, or those --app or --server
-// narrow it to. A server that does not answer is said on stderr.
+// narrow it to. A server that does not answer, and an app do fails
+// for, are said on stderr: the list shows the others.
 func eachApp(ctx context.Context, flags *flagSet, do func(server, app string) error) error {
 	if flags.NArg() > 0 {
 		return flags.extraWord(0)
@@ -265,7 +266,7 @@ func eachApp(ctx context.Context, flags *flagSet, do func(server, app string) er
 				continue
 			}
 			if err := do(row.server, each.Name); err != nil {
-				return err
+				printError(os.Stderr, fmt.Errorf("%s on %s: %w", each.Name, row.server, err))
 			}
 		}
 	}
@@ -276,11 +277,22 @@ func eachApp(ctx context.Context, flags *flagSet, do func(server, app string) er
 	return nil
 }
 
+// listTarget is the --app and --server of a command a list hints at:
+// the one app it shows, or placeholders, never one of many.
+func listTarget(server, app string, many bool) string {
+	if many {
+		return "--app <app> --server <server>"
+	}
+	return "--app " + app + " --server " + server
+}
+
 // noApps is what a list says when it found no app: none yet, or none
 // that --app or --server name.
 func noApps(flags *flagSet, what string) string {
 	app, server := flags.appNamed(), flags.serverNamed()
 	switch {
+	case app != "" && server != "":
+		return fmt.Sprintf("%s does not run %s.", server, app)
 	case app != "":
 		return fmt.Sprintf("No server of yours runs %s.", app)
 	case server != "":

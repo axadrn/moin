@@ -510,14 +510,24 @@ type serverRow struct {
 }
 
 // overview is `moin` alone and `moin apps`: every server of the list and
-// its apps, asked in parallel, each with one SSH call.
+// its apps, asked in parallel, each with one SSH call. On `moin apps`,
+// --app and --server narrow it.
 func overview(ctx context.Context, name string, args []string, stdout io.Writer) error {
 	flags := newFlags(name, strings.TrimSpace(name+" [--json]")).withJSON()
+	if name == "apps" {
+		flags.usage = build.Name + " apps [--app <app>] [--server <server>] [--json]"
+		flags.withApp()
+	}
 	if err := flags.parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() > 0 {
 		return flags.wrong()
+	}
+	if app := flags.appNamed(); app != "" {
+		if err := checkApp(app); err != nil {
+			return err
+		}
 	}
 	servers, err := loadServers()
 	if err != nil {
@@ -527,10 +537,24 @@ func overview(ctx context.Context, name string, args []string, stdout io.Writer)
 		welcome(stdout)
 		return nil
 	}
+	if server := flags.serverNamed(); server != "" {
+		servers = []string{server}
+	}
 	rows := askServers(ctx, servers)
+	if app := flags.appNamed(); app != "" {
+		// Only the servers that run the app, and those that did not answer.
+		for index := range rows {
+			rows[index].status.Apps = slices.DeleteFunc(rows[index].status.Apps, func(each daemon.AppStatus) bool { return each.Name != app })
+		}
+		rows = slices.DeleteFunc(rows, func(row serverRow) bool { return row.err == nil && len(row.status.Apps) == 0 })
+	}
 	latest := knownLatest()
 	if flags.json() {
 		return printJSON(stdout, overviewJSON(rows, latest))
+	}
+	if len(rows) == 0 {
+		fmt.Fprintln(stdout, noApps(flags, "apps"))
+		return nil
 	}
 	printApps(stdout, rows)
 	printNeeds(stdout, rows, latest)

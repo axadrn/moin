@@ -69,14 +69,14 @@ var commandTable = []commandGroup{
 		{"deploy", "", "Deploy this folder's last commit as --app on --server", deployFlags},
 	}},
 	{"Apps", []commandRow{
-		{"apps", "", "Every app on every server", []commandFlag{flagJSON}},
+		{"apps", "", "Every app on every server", []commandFlag{flagApp, flagServer, flagJSON}},
 		{"apps rm", "", "Remove an app. Its volumes stay", []commandFlag{flagApp, flagServer, flagYes}},
 		{"logs", "", "The app's logs. --follow keeps them coming", []commandFlag{
 			{"follow", "", "keep printing new lines until Ctrl-C"},
 			{"tail", "<n>", "how many lines from the end"},
 			flagApp, flagServer, flagJSON,
 		}},
-		{"deploys", "", "Its deploys: from where, what, how they ended", []commandFlag{flagApp, flagServer, flagJSON}},
+		{"deploys", "", "The deploys: from where, what, how they ended", []commandFlag{flagApp, flagServer, flagJSON}},
 		{"deploys", "v12", "What deploy v12 printed", []commandFlag{flagApp, flagServer, flagJSON}},
 		{"rollback", "", "Go back to an older deploy", []commandFlag{
 			{"to", "<v3>", "the deploy to go back to, like v3; default the one before the live one"},
@@ -89,11 +89,11 @@ var commandTable = []commandGroup{
 			{"service", "<service>", "the compose service to run it in; default the app's main service"},
 			flagApp, flagServer,
 		}},
-		{"env", "", "The names of its env vars, never a value", []commandFlag{flagApp, flagServer, flagJSON}},
+		{"env", "", "The names of the env vars, never a value", []commandFlag{flagApp, flagServer, flagJSON}},
 		{"env edit", "", "Change them in $EDITOR. The app restarts with them", []commandFlag{flagApp, flagServer}},
 		{"env push", "[file|-]", "Replace them with a .env file. Shows the names first", []commandFlag{flagApp, flagServer, flagYes}},
 		{"env set", "<NAME>", "Set one. The value is asked or read from stdin", []commandFlag{flagApp, flagServer}},
-		{"domains", "", "The app's domains", []commandFlag{flagApp, flagServer, flagJSON}},
+		{"domains", "", "The domains of the apps", []commandFlag{flagApp, flagServer, flagJSON}},
 		{"domains add", "<domain>", "Add one. The certificate follows by itself. --service api for another service", []commandFlag{
 			{"service", "<service>", "the service it reaches, the main one when left out"},
 			flagApp, flagServer,
@@ -123,7 +123,7 @@ var commandTable = []commandGroup{
 		{"catalog", "", "Open source apps to deploy with --catalog", []commandFlag{flagJSON}},
 	}},
 	{"Backups", []commandRow{
-		{"backups", "", "The copies of the databases and the last check. No flags: every app", backupsFlags},
+		{"backups", "", "The copies of the databases and the last check", backupsFlags},
 		{"backups", "--every 1h", "How often a copy. --keep 30d how long. --server alone: the server's", backupsFlags},
 		{"backup", "", "A copy into the bucket now", []commandFlag{flagApp, flagServer, flagJSON}},
 		{"backup download", "", "One copy, opened with your backup key, as a file", []commandFlag{

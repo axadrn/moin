@@ -246,6 +246,7 @@ moin deploys --app my-app --server my-server
 ```
 
 ```text
+my-app on my-server
 DEPLOY   WHEN      FROM             WHAT                  STATE      TOOK
 v7       2m ago    follow           3f2a9c1               ✗ failed   41s
 v6       1h ago    rollback to v4   my-app:main 0a1b2c3   ● live     12s
@@ -257,7 +258,8 @@ v4       1d ago    follow           my-app:main 0a1b2c3   ok         25s
 - FROM says where it came from: `laptop`, `follow`, `catalog`, a rollback, or `apply` for a restart, a start or new env and domains.
 - WHAT is the code it runs: the commit, the image with the start of its ID, or the catalog app.
 - `moin deploys v7 --app my-app --server my-server` prints what v7 printed, line by line, also when nobody watched it, like a deploy of a branch the server follows, or one whose SSH connection broke.
-- `--json` prints the list, or with `v7` the record and its log. The record also names the copies of the databases taken just before.
+- `moin deploys` alone shows the deploys of every app on every server. `--app` and `--server` narrow it.
+- `--json` prints a list, one entry per app with its server and its deploys, or with `v7` the record and its log. The record also names the copies of the databases taken just before.
 - Each deploy keeps the last MB of its log, on the server, next to its release. A failed one keeps its log as long as the releases around it stay.
 - Releases from before beta.39 show `no record`.
 
