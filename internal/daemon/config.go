@@ -261,9 +261,28 @@ func keepComments(old, fresh *yaml.Node) {
 	}
 }
 
-// SaveConfig writes the config file whole, for root only. The comments
-// you wrote into the file stay with their keys.
-func SaveConfig(config Config) error {
+// changeConfig changes the config file: it reads it, runs change on it
+// and writes it back whole, for root only. The comments you wrote into
+// the file stay with their keys. Each command over SSH is its own
+// process, so a lock next to the file makes every other change wait
+// until this one is written: none is lost. Slow checks, like a test
+// alert, run before, not in change.
+func changeConfig(change func(*Config) error) error {
+	if err := os.MkdirAll(filepath.Dir(ConfigFile()), 0o755); err != nil {
+		return err
+	}
+	unlock, err := fileLock(configLockFile())
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	config, err := readConfig()
+	if err != nil {
+		return err
+	}
+	if err := change(&config); err != nil {
+		return err
+	}
 	if err := config.check(); err != nil {
 		return err
 	}
@@ -280,8 +299,11 @@ func SaveConfig(config Config) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(ConfigFile()), 0o755); err != nil {
-		return err
-	}
 	return writeWhole(ConfigFile(), body)
+}
+
+// configLockFile is the lock of changeConfig. It is not the config
+// itself: writing the config puts a new file in its place.
+func configLockFile() string {
+	return ConfigFile() + ".lock"
 }

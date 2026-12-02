@@ -31,7 +31,7 @@ No. Your server builds your app. Your source goes from your laptop to it over SS
 
 ## Do I need a domain?
 
-Not to start. Every app answers at an address that needs no DNS, like `https://my-app.203-0-113-7.sslip.io`, with HTTPS.
+Not to start. Every app answers at an address that needs no DNS, like `https://my-app.203-0-113-7.sslip.io`, with HTTPS. Not on a server behind NAT, like on AWS EC2, Google Cloud or Azure: there, add a domain.
 
 ## Where is my data?
 
@@ -63,7 +63,7 @@ Yes, all of it: Apache-2.0, at [github.com/axadrn/moin](https://github.com/axadr
 
 ## Can I contribute?
 
-Yes. Open an issue first, then a pull request. Your contribution comes in under the same license, Apache-2.0. [CONTRIBUTING.md](https://github.com/axadrn/moin/blob/main/CONTRIBUTING.md).
+Open an issue: a bug report, an idea, a question. We don't take pull requests from outside. The maintainer writes the code. [Open an issue](https://github.com/axadrn/moin/issues)
 
 ## Why the name?
 

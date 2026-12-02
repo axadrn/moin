@@ -301,7 +301,7 @@ func TestFinishRotatesLogs(t *testing.T) {
 	}
 }
 
-func TestRouterLabels(t *testing.T) {
+func TestRouteDomains(t *testing.T) {
 	detected, err := route("blog", protocol.Detected{Service: "web", Port: 8080}, &protocol.Domains{Domains: []string{"Blog.example.com", "www.blog.example.com"}})
 	if err != nil {
 		t.Fatal(err)
@@ -311,10 +311,9 @@ func TestRouterLabels(t *testing.T) {
 	}
 	config := map[string]any{"services": map[string]any{"web": map[string]any{"image": "x"}}}
 	service := config["services"].(map[string]any)["web"].(map[string]any)
-	addRouters(config, service, routes{app: "blog", router: project("blog"), domains: detected.Domains, port: detected.Port})
-	labels := service["labels"].(map[string]any)
-	if labels["traefik.http.routers.moin-blog.rule"] != "Host(`blog.example.com`) || Host(`www.blog.example.com`)" {
-		t.Fatalf("rule = %v", labels["traefik.http.routers.moin-blog.rule"])
+	routeService(&release{start: protocol.DeployStart{App: "blog"}, detected: detected}, config, "web", service)
+	if rule := routesOf(t, appRoutes("blog", "blog", detected, nil, nil))["routers"]["moin-blog"]["rule"]; rule != "Host(`blog.example.com`) || Host(`www.blog.example.com`)" {
+		t.Fatalf("rule = %v", rule)
 	}
 	if _, ok := service["networks"].(map[string]any)[proxyNetwork]; !ok {
 		t.Fatal("the main service is not on the proxy network")
@@ -505,9 +504,6 @@ func TestComposeJSONKeepsNames(t *testing.T) {
 	}
 	if web.Build["context"] != "/src/app" || web.Image != "moin-shop-web:2" || web.Volumes[0].Source != "/src/data" || web.Volumes[0].Type != "bind" {
 		t.Errorf("places: %+v", web)
-	}
-	if web.Labels["traefik.http.routers.moin-shop.rule"] != "Host(`shop.example.net`)" {
-		t.Errorf("labels: %v", web.Labels)
 	}
 }
 
