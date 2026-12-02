@@ -14,16 +14,20 @@ A key logs in as root. So everyone with a key may do everything on that server: 
 ```bash
 moin keys
 moin keys add anna.pub --name anna --server my-server
+moin keys rename anna anna-work --server my-server
 moin keys rm anna --server my-server
 ```
 
 - `moin keys` lists the keys of every server, by name and fingerprint. So you see where a person still is. `--server my-server` shows one.
-- `moin keys add anna.pub --name anna --server my-server` lets Anna in. Every key needs a name: letters, digits, dots, dashes and underscores. A name is on one key per server.
+- `moin keys add anna.pub --name anna --server my-server` lets Anna in. Every key needs a name: letters, digits, dots, dashes and underscores. A name is on one key per server. A key that is there already stops.
+- `moin keys rename anna anna-work --server my-server` gives Anna's key another name. Only the name changes. Her key still logs in.
 - `moin keys rm anna --server my-server` takes her out. She can't log in from then on. It asks first and names the key, and needs `--yes` in a script. It never takes out root's last plain key.
 
-A key from before keeps the comment at its end, like `anna@laptop`, as its name. One without a comment shows as `unknown`. Add its `.pub` file again, with a name: `moin keys add anna.pub --name anna --server my-server`. The key stays as it is and gets the name, and moin says so. A key that has a name already asks first, and needs `--yes` in a script.
+The name is a label. It is the comment at the end of the key's line in `/root/.ssh/authorized_keys`, on the server. Anyone with a key there can rename any key.
 
-Two keys with the same name, from before? `moin keys rm` takes neither and prints their types and fingerprints. Take out the one you mean by its fingerprint: `moin keys rm <fingerprint> --server my-server`.
+A key from before keeps the comment at its end, like `anna@laptop`, as its name. One without a comment shows as `unknown`. Give it a name by its fingerprint: `moin keys rename <fingerprint> anna --server my-server`.
+
+Two keys with the same name, from before? `moin keys rm` and `moin keys rename` take neither. They print both keys, with type and fingerprint. Pick the one you mean by its fingerprint: `moin keys rm <fingerprint> --server my-server`.
 
 ## Someone leaves
 

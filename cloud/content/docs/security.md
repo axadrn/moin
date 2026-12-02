@@ -31,6 +31,7 @@ moin keys rm anna --server my-server
 - `moin keys --server my-server` lists the keys that may log in as root, by name and fingerprint. They are the lines of `/root/.ssh/authorized_keys`.
 - `moin keys add` adds a public key, from its `.pub` file. Only a plain key: no options, nothing else on its line. A private key never leaves your laptop: moin refuses one.
 - Every key gets a name, the person it is for. It is the comment at the end of its line. `moin keys rm` takes it by that name, or by its fingerprint. Anna can't log in from then on.
+- The name is only a label. Anyone with a key on the server can rename any key: `moin keys rename anna anna-work --server my-server`. The fingerprint is what really names a key.
 - `moin keys rm` asks first and names the key. It can take out your own key too. Then this laptop can't log in any more: your VPS provider's console lets you back in.
 - The server always keeps one plain key for root, a line with just the type, the key and a name, as `moin keys add` writes it. A line with options, a DSA key or a certificate may let nobody in, so it does not count.
 - moin reads `/root/.ssh/authorized_keys` with ssh's own parser. A new name changes only the comment of that key's line. A removed key takes only its own lines. Every other line stays as it is.

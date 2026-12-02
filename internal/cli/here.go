@@ -304,7 +304,8 @@ func hereDomains(ctx context.Context, dir string, args []string, stdout io.Write
 }
 
 // hereKeys is `here keys`, `here keys set --name <name>` with the key on
-// stdin, and `here keys rm <name|fingerprint>`. A key
+// stdin, `here keys rename <name|fingerprint> <new-name>` and `here keys
+// rm <name|fingerprint>`. A key
 // comes with its name as "set", a word an older server does not know: it
 // stops instead of adding the key without the name.
 func hereKeys(args []string, stdin io.Reader, stdout io.Writer) error {
@@ -328,6 +329,17 @@ func hereKeys(args []string, stdin io.Reader, stdout io.Writer) error {
 		value, err := daemon.AddKeyHere(string(line), *name)
 		return respond(stdout, value, err)
 	}
+	if len(args) > 0 && args[0] == "rename" {
+		flags := newFlags("here keys rename", "here keys rename <name|fingerprint> <new-name>")
+		if err := flags.parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 2 {
+			return flags.wrong()
+		}
+		value, err := daemon.RenameKeyHere(flags.Arg(0), flags.Arg(1))
+		return respond(stdout, value, err)
+	}
 	if len(args) > 0 && args[0] == "rm" {
 		flags := newFlags("here keys rm", "here keys rm <name|fingerprint>")
 		name, err := hereApp(flags, args[1:])
@@ -342,7 +354,7 @@ func hereKeys(args []string, stdin io.Reader, stdout io.Writer) error {
 		return fmt.Errorf("this server runs a newer %s than your laptop. Update yours: `%s update`. Then add the key with --name", build.Name, build.Name)
 	}
 	if len(args) > 0 {
-		return usageError("usage: here keys | set --name <name> | rm <name|fingerprint>")
+		return usageError("usage: here keys | set --name <name> | rename <name|fingerprint> <new-name> | rm <name|fingerprint>")
 	}
 	value, err := daemon.KeysHere()
 	return respond(stdout, value, err)
