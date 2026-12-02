@@ -144,3 +144,41 @@ func TestHereFollowNeedsItsVerb(t *testing.T) {
 		}
 	}
 }
+
+// TestRepoNeverShowsAToken: a user and a token typed in an HTTPS repo
+// never reach the server, and one kept from before prints as ***.
+func TestRepoNeverShowsAToken(t *testing.T) {
+	for repo, want := range map[string]string{
+		"https://ada:ghp_secret@github.com/you/shop.git": "git@github.com:you/shop.git",
+		"https://ghp_secret@github.com/you/shop":         "git@github.com:you/shop.git",
+		"http://ada:secret@git.example.com/you/shop.git": "git@git.example.com:you/shop.git",
+		"git@github.com:you/shop.git":                    "git@github.com:you/shop.git",
+	} {
+		if got := sshRepo(repo); got != want {
+			t.Errorf("sshRepo(%s) = %q, want %q", repo, got, want)
+		}
+	}
+	for repo, want := range map[string]string{
+		"https://ada:ghp_secret@github.com/you/shop.git": "https://***@github.com/you/shop.git",
+		"https://ghp_secret@github.com/you/shop.git":     "https://***@github.com/you/shop.git",
+		"ssh://git:secret@git.example.com/you/shop.git":  "ssh://***@git.example.com/you/shop.git",
+		"ssh://git@github.com/you/shop.git":              "ssh://git@github.com/you/shop.git",
+		"git@github.com:you/shop.git":                    "git@github.com:you/shop.git",
+	} {
+		if got := hideUserinfo(repo); got != want {
+			t.Errorf("hideUserinfo(%s) = %q, want %q", repo, got, want)
+		}
+	}
+	runs, stdin := fakeServer(t, `{"app":"shop","repo":"https://ada:ghp_secret@github.com/you/shop.git","branch":"main","head":"3f2a9c1e0b4d"}`)
+	var out bytes.Buffer
+	if err := follow(context.Background(), []string{"--app", "shop", "--server", "prod", "--json"}, strings.NewReader(""), &out); err != nil || strings.Contains(out.String(), "ghp_secret") || !strings.Contains(out.String(), "***@github.com") {
+		t.Errorf("the list: %v, %s", err, out.String())
+	}
+	out.Reset()
+	if err := follow(context.Background(), []string{"set", "--repo", "https://ada:ghp_secret@github.com/you/shop.git", "--branch", "main", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(readFile(t, stdin)+readFile(t, runs), "ghp_secret") {
+		t.Errorf("the token reached the server: %q", readFile(t, stdin))
+	}
+}
