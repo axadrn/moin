@@ -120,14 +120,14 @@ func listBackups(ctx context.Context, server, app, from string, said io.Writer) 
 // --json.
 //
 // When a server is gone, its copies come back on a new one with your
-// backup key: `moin restore my-app -s new --from my-server --to <copy> --key`.
+// backup key: `moin restore my-app --server new --from my-server --to <copy> --key`.
 // A copy in moin cloud always asks for your backup key.
 func restore(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("restore", "restore [app] [--to <copy | 2026-11-27T14:07 | undo-…>] [--database <name>] [--from <server>] [--key] [-s server] [-y] [--json]").withServer().withYes().withJSON()
-	to := flags.String("to", "", "a copy, a time in UTC, or an undo: see `"+build.Name+" backups`")
-	database := flags.String("database", "", "the database, when the app has several")
-	from := flags.String("from", "", "restore a copy another server made, like one that is gone")
-	withKey := flags.Bool("key", false, "open the copy with your backup key, which "+build.Name+" asks for: for a copy another server made")
+	flags := newFlags("restore", "restore [app] [--to <copy | 2026-11-27T14:07 | undo-…>] [--db <name>] [--from <server>] [--key] [--server <server>] [--yes] [--json]").withServer().withYes().withJSON()
+	to := flags.String("to", "", flags.does("to"))
+	database := flags.String("db", "", flags.does("db"))
+	from := flags.String("from", "", flags.does("from"))
+	withKey := flags.Bool("key", false, flags.does("key"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -190,7 +190,7 @@ func restore(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 // A key goes to the server on stdin, never on a command line: the server
 // opens the copy with it and writes it nowhere.
 func restoreCopy(ctx context.Context, server, app, database, to, from string, key io.Reader, said io.Writer) (daemon.Restored, error) {
-	line := []string{"restore", app, "--to", to, "--database", database, "--from", from}
+	line := []string{"restore", app, "--to", to, "--db", database, "--from", from}
 	if key != nil {
 		line = append(line, "--key-stdin")
 	}

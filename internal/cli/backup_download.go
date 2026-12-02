@@ -27,11 +27,11 @@ import (
 // bucket, like a Postgres dump or a gzipped MySQL dump. A server without
 // a bucket sends a fresh copy.
 func backupDownload(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("backup download", "backup download [app] [--to <copy>] [--database <name>] [-o <file>] [--key-file <file>] [-s server]").withServer()
-	to := flags.String("to", "", "the copy, see `"+build.Name+" backups`; default the newest")
-	name := flags.String("database", "", "the database, when the app has several")
-	out := flags.String("o", "", "the file to write, - for stdout; default like my-app-<copy>.db")
-	keyFile := flags.String("key-file", "", "a file with your backup key; else it is asked, or read from stdin")
+	flags := newFlags("backup download", "backup download [app] [--to <copy>] [--db <name>] [--out <file>] [--key-file <file>] [--server <server>]").withServer()
+	to := flags.String("to", "", flags.does("to"))
+	name := flags.String("db", "", flags.does("db"))
+	out := flags.String("out", "", flags.does("out"))
+	keyFile := flags.String("key-file", "", flags.does("key-file"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -50,7 +50,7 @@ func backupDownload(ctx context.Context, args []string, stdin io.Reader, stdout 
 			list = append(list, databaseBackups{DatabaseBackup: database})
 		}
 		if *name == "" && len(list) > 1 && !isTerminal(stdin) {
-			return fmt.Errorf("%s has several databases: name one with --database", app)
+			return fmt.Errorf("%s has several databases: name one with --db", app)
 		}
 		backup, err := pickDatabase(app, *name, list, stdin, prompts)
 		if err != nil {
@@ -153,7 +153,7 @@ func downloadCopy(ctx context.Context, server, app, database, copy, kind string,
 	reader, writer := io.Pipe()
 	defer reader.Close()
 	go func() {
-		line := hereLine("bucket", "key", "send", app, "--database", database, "--copy", copy)
+		line := hereLine("bucket", "key", "send", app, "--db", database, "--copy", copy)
 		writer.CloseWithError(sshRun(ctx, server, line, nil, writer, os.Stderr))
 	}()
 	if file == "-" {

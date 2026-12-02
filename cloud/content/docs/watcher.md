@@ -352,7 +352,7 @@ moin cloud  ada@example.com  Trial, 12 days left
 
 A server with no watcher is yellow in `moin` too. Without a plan to pay, the trial days left and the billing link show here.
 
-`moin watcher disconnect` asks first, because that watcher will then say the server is silent. In a script, add `-y`.
+`moin watcher disconnect` asks first, because that watcher will then say the server is silent. In a script, add `--yes`.
 
 ## If it is hacked
 

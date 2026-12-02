@@ -67,7 +67,7 @@ func offerClose(ctx context.Context, server string, stdin io.Reader, stdout io.W
 // and comes on ports 80 and 443 again.
 func secure(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("secure", "secure <server> [--tunnel off]")
-	tunnel := flags.String("tunnel", "", "off: the web on ports 80 and 443 again, not through the tunnel")
+	tunnel := flags.String("tunnel", "", flags.does("tunnel"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
