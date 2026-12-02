@@ -134,6 +134,19 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 	commit(shop, "shop")
 	older := commit(blog, "one")
 	live := commit(blog, "two")
+	// A monorepo: web and admin, each in its folder, share one history.
+	mono := t.TempDir()
+	git(mono, "init", "-q", "-b", "main")
+	for _, app := range []string{"web", "admin"} {
+		if err := os.MkdirAll(filepath.Join(mono, "apps", app), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(mono, "apps", app, "compose.yml"), []byte("services: {}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git(mono, "add", ".")
+	monoLive := commit(mono, "both")
 
 	fake := t.TempDir()
 	runs, status := filepath.Join(fake, "runs"), filepath.Join(fake, "status")
@@ -154,14 +167,25 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 	testLaptop(t)
 
 	runsBlog := daemon.AppStatus{Name: "blog", Release: 2, Commit: live, Deployed: time.Now().Add(-2 * time.Hour)}
+	fromFolder := func(folder string) daemon.AppStatus {
+		return daemon.AppStatus{Name: "blog", Release: 2, Commit: monoLive, Folder: folder}
+	}
 	for _, test := range []struct {
 		name   string
 		folder string
+		sub    string // the folder in the repo the deploy runs in
 		head   string // a new commit of the folder, made before the deploy
 		app    daemon.AppStatus
 		args   []string
 		stop   string // "" when the deploy goes on
+		sends  string // what the deploy says to the server, when it goes on
 	}{
+		{name: "the same folder of a monorepo", folder: mono, sub: "apps/web", app: fromFolder("apps/web"), sends: "--folder apps/web"},
+		{name: "another folder of a monorepo", folder: mono, sub: "apps/web", app: fromFolder("apps/admin"), stop: "blog on web-1 was deployed from apps/admin. This folder is apps/web. cd to apps/admin, or: `" + build.Name + " deploy --app blog --server web-1 --force`"},
+		{name: "another folder with --force", folder: mono, sub: "apps/web", app: fromFolder("apps/admin"), args: []string{"--force"}, sends: "--folder apps/web"},
+		{name: "a folder from an older record", folder: mono, sub: "apps/web", app: fromFolder(""), sends: "--folder apps/web"},
+		{name: "the root of the repo", folder: mono, app: fromFolder("."), sends: "--folder ."},
+		{name: "a folder over the root", folder: mono, sub: "apps/web", app: fromFolder("."), stop: "blog on web-1 was deployed from the root of the repo. This folder is apps/web. cd to the root of the repo, or:"},
 		{name: "the same commit", folder: blog, app: runsBlog},
 		{name: "forward", folder: blog, head: "three", app: runsBlog},
 		{name: "behind", folder: blog, app: runsBlog, stop: "web-1 runs " + live[:7] + " of blog, deployed 2h ago. This folder does not have it"},
@@ -194,7 +218,7 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 			if err := os.WriteFile(status, body, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			t.Chdir(folder)
+			t.Chdir(filepath.Join(folder, test.sub))
 			args := append([]string{"--app", "blog", "--server", "web-1"}, test.args...)
 			err := deploy(t.Context(), args, strings.NewReader(""), io.Discard)
 			ran, _ := os.ReadFile(runs)
@@ -202,6 +226,9 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 			if test.stop == "" {
 				if err != nil || !deployed {
 					t.Fatalf("err = %v, deployed %v, want a deploy", err, deployed)
+				}
+				if sent := shellJoin(append([]string{"deploy", "blog"}, strings.Fields(test.sends)...)); test.sends != "" && !strings.Contains(string(ran), sent) {
+					t.Fatalf("ran %s, want it to send %q", ran, test.sends)
 				}
 				return
 			}

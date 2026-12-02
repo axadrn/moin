@@ -59,7 +59,11 @@ type AppStatus struct {
 	// Commit is the commit the live release runs, and Deployed when that
 	// release started. A deploy from a folder checks that the folder has
 	// this commit. "" for a release without one, like a catalog app.
-	Commit   string    `json:"commit,omitempty"`
+	Commit string `json:"commit,omitempty"`
+	// Folder is the folder of the repo the live release came from, like
+	// apps/web, or "." for the root of the repo. A deploy from a folder
+	// checks it is the same. "" for a release from before moin kept it.
+	Folder   string    `json:"folder,omitempty"`
 	Deployed time.Time `json:"deployed,omitzero"`
 	// Image is the image the live release runs, as you named it, "" for
 	// one moin built.
@@ -108,6 +112,7 @@ func StatusHere(ctx context.Context, dir string) Status {
 			Password:  a.hasPassword(app),
 			Catalog:   record.Catalog,
 			Commit:    record.Commit,
+			Folder:    record.Folder,
 			Deployed:  record.At,
 			Image:     record.Image,
 		}

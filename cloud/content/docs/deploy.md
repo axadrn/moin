@@ -59,9 +59,23 @@ The next time is the same command: it replaces the release that runs. On two ser
 - The server builds. Your laptop needs no Docker, and you need no registry.
 - An app that ran before gets a copy of its databases just before the new release starts. If that copy fails, the deploy stops and says why. `--no-copy` deploys all the same. [Backups](/docs/backups#how-a-copy-is-made)
 
+### Deploy from a folder of a monorepo
+
+One repo. Many apps. Each in its own folder, like `apps/web` and `apps/admin`. Go into the app's folder and deploy from there:
+
+```bash
+cd apps/web
+moin deploy --app web --server my-server
+```
+
+- moin sends only this folder. Not the rest of the repo.
+- The server builds what is in it, with its `Dockerfile` or `compose.yml`.
+- Files outside the folder, like a shared `packages/`, are not sent.
+- The server keeps which folder each deploy came from. The next deploy must come from the same folder. [A deploy only moves forward](#a-deploy-only-moves-forward)
+
 ### A deploy only moves forward
 
-Before moin sends your folder, it asks the server which commit runs live. Your folder must have that commit: the new one builds on it. When it does not, moin stops before it sends anything:
+Before moin sends your folder, it asks the server two things: which commit runs live, and which folder of the repo it came from. Your folder must have that commit: the new one builds on it. When it does not, moin stops before it sends anything:
 
 ```text
 my-app · 9e8d7c6 → my-server
@@ -74,7 +88,14 @@ my-app · 9e8d7c6 → my-server
 - `--image` sends your folder's `compose.yml` and settings, so it is checked too. `--catalog` sends nothing from your folder: it is not checked.
 - An app that runs a catalog app or an image without a commit is replaced by no folder: `my-app on my-server runs the catalog app umami. Deploying this folder replaces it`. `--force` replaces it.
 - A new app, and a server with a moin from before this check, have nothing to check.
-- Two apps from one repo, like a staging and a production app, or two folders of a monorepo, share their history: the check can't tell them apart.
+- The folder must be the same too. All apps of a monorepo share one history, so the commit alone can't tell them apart. The folder can:
+
+```text
+✗ admin on my-server was deployed from apps/admin. This folder is apps/web. cd to apps/admin, or: `moin deploy --app admin --server my-server --force`
+```
+
+- A deploy from before moin kept the folder has none. Then only the commit is checked. The next deploy keeps the folder.
+- Two apps from the same folder, like a staging and a production app, share it all. The check lets both deploy. That is on purpose.
 - An app that [follows a branch](#deploy-from-ci) takes no deploy from a folder, not even with `--force`: `my-app follows main on my-server. Push to deploy, or stop following first: moin follow --app my-app --server my-server --off`.
 
 ## What moin reads from compose.yml
