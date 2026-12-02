@@ -184,7 +184,7 @@ func AddKeyHere(text, name string) (Key, error) {
 // RemoveKeyHere removes the key whose name or fingerprint is match, on
 // every line it is on. Root keeps at least one plain key, as moin adds
 // them: a line with options, a DSA key or a certificate may not let
-// anyone in. The CLI never sends a key of its own laptop.
+// anyone in.
 func RemoveKeyHere(match string) (Key, error) {
 	unlock, err := lockKeys()
 	if err != nil {
