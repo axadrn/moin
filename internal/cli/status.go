@@ -211,7 +211,7 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 		}
 		runs := build.Name + " " + row.status.Version
 		if build.NewerVersion(latest, row.status.Version) {
-			runs = style.Warning.Render(runs + " · outdated")
+			runs = style.Muted.Render(runs + " · outdated")
 			outdated = append(outdated, outdatedLine(stdout, row.server, latest))
 		}
 		lines = append(lines, []string{style.Bold.Render(row.server), runs, strconv.Itoa(len(row.status.Apps)), watchers})

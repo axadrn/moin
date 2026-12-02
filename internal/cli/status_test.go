@@ -93,7 +93,7 @@ func TestPrintNeedsStoppedCrashedWatcher(t *testing.T) {
 }
 
 // A server that runs an older moin than the newest release the hourly
-// check found is outdated: a warning in `moin servers` with the command
+// check found is outdated: muted in `moin servers`, with the command
 // that updates it, and `latest` and `outdated` in --json. With the check
 // turned off, no server is.
 func TestServersOutdated(t *testing.T) {

@@ -1,6 +1,6 @@
 ---
 title: "Security"
-description: "Who can command your server. SSH only over Tailscale. Tailnet Lock. Cloudflare Tunnel. The firewall. The way back in. Updates you run yourself."
+description: "Who can command your server. SSH only over Tailscale. Tailnet Lock. Cloudflare Tunnel. The firewall. The proxy. The way back in. Updates you run yourself."
 group: "Servers and data"
 order: 2
 ---
@@ -63,6 +63,7 @@ moin itself needs no line: it keeps the server's name and connects to it at its 
 From then on, `moin deploy` goes over Tailscale. To the rest of the internet, port 22 is gone.
 
 - It needs a Tailscale account, and Tailscale on your laptop, logged in, with its `tailscale` command. moin checks that before the server joins a tailnet. Without it, the server stays as it is.
+- On a Mac, the Tailscale app from [tailscale.com/download](https://tailscale.com/download) adds the `tailscale` command: Settings, CLI integration, Install Now. The app from the App Store has no such button.
 - Over Tailscale, sshd or Tailscale SSH may answer. What counts is that a new SSH session over Tailscale works.
 - moin closes port 22. sshd on another port stays open to the internet, until `moin secure` closes every port.
 - Tailscale keeps `41641/udp` open, for direct connections. If it is closed, Tailscale still works, through its relays.
@@ -102,6 +103,16 @@ After it, no public TCP port is left on the server.
 ### A server without apps
 
 A server can run moin with no app. Then moin is only there for the firewall, the knocks and the reports. `moin servers add my-server` sets it up. It starts no proxy. So nothing listens on 80 and 443. `moin secure my-server` closes public SSH. It closes every other port too. It does not ask about a tunnel, because nothing needs to come in. The first deploy starts the proxy. Then 80 and 443 open.
+
+## The proxy
+
+The proxy takes the web traffic of every app, on ports 80 and 443 or from the tunnel. It is the part of moin that faces the internet. So it gets as little as it can:
+
+- It has no Docker access.
+- It writes only its own folder, `/var/lib/moin/traefik`: its certificates.
+- It reads the routes from `/var/lib/moin/routes`, one file per app, read-only. moin writes that file when the app deploys, and removes it with the app. The proxy can't change the routes.
+- An app's password is in that file as a bcrypt hash. Never the password.
+- It never sees the env vars or the data of your apps.
 
 ## Knocks
 
@@ -242,3 +253,5 @@ On your server, and only there. Root only.
 | `/root/.docker/config.json` | the logins of the private registries, from `moin registry set`. Mode 600 |
 
 They reach the server over your SSH connection, and nothing else. No copy of them is kept anywhere but on the server.
+
+Every file moin keeps on a server, secret or not: [Files on the server](/docs/how-it-works#files-on-the-server)

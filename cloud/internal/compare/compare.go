@@ -87,12 +87,13 @@ var Groups = []string{"Security", "Your data", "Every day"}
 var Rows = []Row{
 	{"Security", "Only you can command your server", yes("You, over SSH", "Your key, over SSH. The watcher and "+brand.Name+" cloud cannot.", "/docs/security#who-can-command-your-server")},
 	{"Security", "Closed to the internet", yes("Only 80 and 443. None with a tunnel.", "Public SSH closes after the first deploy: SSH goes over Tailscale. Nothing of "+brand.Name+" listens. With a Cloudflare Tunnel, no port at all.", "/docs/security#ssh-only-over-tailscale")},
+	{"Security", "The web proxy can't control Docker", yes("No Docker access", "The proxy reads its routes from files, read-only. It has no Docker socket.", "/docs/security#the-proxy")},
 	{"Security", "A break-in stays on one server", yes("That one server", "There is no dashboard. A server holds no key to another server.", "/docs/security#if-a-server-is-hacked")},
 	{"Security", "Where app secrets live", plain("On the server, root only", "One file per app. They pass only through your SSH connection.", "/docs/security#where-your-secrets-live")},
 	{"Security", "Backups encrypted", yes("Always", "With age, on the server, before a copy leaves. For the server's key and for yours.", "/docs/backups#encryption")},
 	{"Security", "Signed releases, checked", yes("Yes", "cli.sh and "+brand.Name+" update check the signature before they install, on your laptop and on the server.", "/docs/security#updates")},
 	{"Security", "Security advisories, last two years", plain("None", "None published.", "https://github.com/"+githubrepo.Repo+"/security/advisories")},
-	{"Your data", "Database backups", yes("SQLite and Postgres", "Found by themselves. On a schedule, into your bucket.", "")},
+	{"Your data", "Database backups", yes("SQLite, Postgres, MySQL, MariaDB, MongoDB, ClickHouse, Redis, Valkey", "Found by themselves. On a schedule, into your bucket.", "/docs/backups#what-moin-backs-up")},
 	{"Your data", "Restored and checked every day", yes("Yes", "The newest copy is restored into a throwaway database and read.", "")},
 	{"Your data", "A copy a hacked server can't delete", plain("A lock on your bucket, or "+brand.Name+" cloud", "Lock your own bucket, and "+brand.Name+" checks the lock. Or "+brand.Name+" cloud keeps a copy the server can add to, never delete.", "/docs/backups#lock-your-bucket")},
 	{"Every day", "Notices when a server is gone", yes("The watcher", "On another server, or "+brand.Name+" cloud. It alerts when a server goes silent.", "")},
@@ -113,6 +114,7 @@ var Competitors = []Competitor{
 		Cells: []Cell{
 			no("Whoever runs Coolify", "It logs in over SSH with your private key, as root or a sudo user. Coolify Cloud gets that key from you.", "https://coolify.io/docs/start-with-cloud"),
 			no("8000, 6001, 6002 and SSH", "Its dashboard, live updates and terminal answer on 8000, 6001 and 6002 until you close them. Port 22 for SSH, 80 and 443 for apps.", "https://coolify.io/docs/knowledge-base/server/firewall"),
+			no("It has the Docker socket", "Its proxy mounts the Docker socket read-only. That does not limit the Docker API.", "https://github.com/coollabsio/coolify/blob/f55221789d0f39a1157de2e4728b5538cb916d33/bootstrap/helpers/proxy.php#L790"),
 			no("Every server it manages", "Coolify stores the SSH private keys it uses to connect to your servers.", "https://coolify.io/docs/core/security/credentials/ssh-keys"),
 			plain("In its database, encrypted", "Encrypted with APP_KEY, which sits in /data/coolify/source/.env on the same server.", "https://coolify.io/docs/get-started/installation"),
 			notDocumented("https://coolify.io/docs/databases/backups"),
@@ -137,6 +139,7 @@ var Competitors = []Competitor{
 		Cells: []Cell{
 			no("Whoever runs Dokploy", "It connects over SSH with a key, often as root. Dokploy Cloud does it from its own control plane.", "https://docs.dokploy.com/docs/core/cloud"),
 			no("3000 and SSH", "Its web interface answers on port 3000 until you turn that off. 80 and 443 for apps.", "https://docs.dokploy.com/docs/core/installation"),
+			no("It has the Docker socket", "Its proxy mounts the Docker socket. Read-write when Dokploy re-creates the proxy.", "https://github.com/Dokploy/dokploy/blob/8723e555e2dbdf6c6bf49d6553ce2599f1faa6ed/packages/server/src/setup/traefik-setup.ts#L118"),
 			no("Every remote server", "Dokploy keeps the SSH keys to your remote servers, encrypted in its database.", "https://docs.dokploy.com/docs/core/ssh-keys"),
 			notDocumented("https://docs.dokploy.com/docs/core/variables"),
 			notDocumented("https://docs.dokploy.com/docs/core/databases/backups"),
@@ -161,6 +164,7 @@ var Competitors = []Competitor{
 		Cells: []Cell{
 			yes("Who has SSH", "Servers need nothing but your SSH key.", "https://kamal-deploy.org/"),
 			no("SSH", "Port 22 by default.", "https://kamal-deploy.org/docs/configuration/ssh/"),
+			yes("No Docker access", "kamal-proxy gets only its own config folders.", "https://github.com/basecamp/kamal/blob/bdefb8945ad61751b36d53f789df8c69cf3d0fbb/lib/kamal/commands/proxy.rb#L10-L24"),
 			yes("That one server", "There is no dashboard. The SSH key stays on your laptop.", "https://kamal-deploy.org/"),
 			plain("Your laptop, then the server", "Read from .kamal/secrets on your laptop, then kept in an env file on the server.", "https://kamal-deploy.org/docs/configuration/environment-variables/"),
 			plain("No backups", "Nothing to encrypt.", "https://kamal-deploy.org/docs/configuration/accessories/"),
@@ -185,6 +189,7 @@ var Competitors = []Competitor{
 		Cells: []Cell{
 			yes("Who has SSH", "uc is a CLI that connects to your machines over SSH. No control plane.", "https://uncloud.run/"),
 			no("SSH and WireGuard", "uc connects over SSH. Machines talk over WireGuard on UDP port 51820.", "https://uncloud.run/docs/cli-reference/uc_machine_init"),
+			yes("No Docker socket", "Its Caddy proxy mounts no Docker socket.", "https://github.com/psviderski/uncloud/blob/d1d496cf3274e186acfb9e11adfe7f87a8b52f9c/pkg/client/caddy.go#L166-L170"),
 			no("Every machine", "No control plane: each machine has the complete cluster state and can control everything.", "https://github.com/psviderski/uncloud"),
 			plain("Your laptop, at each deploy", "Read from your password manager or a file when you deploy, then set on the container.", "https://uncloud.run/docs/concepts/secrets"),
 			plain("No backups", "Nothing to encrypt.", "https://uncloud.run/docs/"),
@@ -209,6 +214,7 @@ var Competitors = []Competitor{
 		Cells: []Cell{
 			yes("Who has SSH", "You add your public key to the server. Commands and pushes log in with it.", "https://dokku.com/docs/deployment/user-management/"),
 			no("SSH", "Remote commands and git remotes use SSH. The official client uses port 22 by default.", "https://dokku.com/docs/deployment/remote-commands/"),
+			part("Not by default", "Its default proxy, nginx, has no Docker access. Its optional Traefik and Caddy proxies get the Docker socket.", "https://github.com/dokku/dokku/blob/fe93f24a8aa1535c32c4e8f6f3ceb1bea55ff7f7/plugins/proxy/triggers.go#L59"),
 			yes("That one server", "There is no dashboard. You push with your own SSH key.", "https://dokku.com/docs/deployment/user-management/"),
 			plain("On the server", "Set per app with dokku config:set.", "https://dokku.com/docs/configuration/environment-variables/"),
 			part("Once you turn it on", "The Postgres plugin encrypts backups with a passphrase or a GPG key you set.", "https://github.com/dokku/dokku-postgres"),

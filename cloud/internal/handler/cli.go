@@ -74,7 +74,29 @@ mv "$dir/%[2]s.new" "$dir/%[2]s"
 echo "Installed $dir/%[2]s, signed by its release key."
 case ":$PATH:" in
 	*":$dir:"*) ;;
-	*) echo "Add $dir to your PATH." ;;
+	*)
+		export_line="export PATH=\"$dir:\$PATH\""
+		case "$os ${SHELL:-}" in
+			*/fish) line="fish_add_path \"$dir\"" ;;
+			*/zsh) line="echo '$export_line' >> ~/.zshrc" ;;
+			darwin*/bash)
+				# Terminal on a Mac opens login shells. bash reads the
+				# first of ~/.bash_profile, ~/.bash_login and ~/.profile.
+				rc='~/.profile'
+				if [ -f "$HOME/.bash_profile" ]; then
+					rc='~/.bash_profile'
+				elif [ -f "$HOME/.bash_login" ]; then
+					rc='~/.bash_login'
+				fi
+				line="echo '$export_line' >> $rc"
+				;;
+			*/bash) line="echo '$export_line' >> ~/.bashrc" ;;
+			*) line="echo '$export_line' >> ~/.profile" ;;
+		esac
+		echo "$dir is not on your PATH. Run this once:"
+		echo "  $line"
+		echo "Then open a new terminal."
+		;;
 esac
 echo "Next, in the folder of your app: %[2]s deploy <server>"
 `
