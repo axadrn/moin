@@ -46,6 +46,34 @@ func TestRememberImages(t *testing.T) {
 	}
 }
 
+// TestCleanupKeepsThePins: the images the kept releases name stay, their
+// pins in compose.json and the tags in base.json; the pin and the tag of
+// a release prune removed go.
+func TestCleanupKeepsThePins(t *testing.T) {
+	a := newApps(t.TempDir())
+	for number, images := range map[int][2]string{1: {"moin-shop:111111111111", "postgres:16"}, 2: {"moin-shop:222222222222", "postgres:17"}} {
+		release := a.releaseDir("shop", number)
+		if err := os.MkdirAll(release, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		saveJSON(filepath.Join(release, "compose.json"), map[string]any{"services": map[string]any{"db": map[string]any{"image": images[0]}}})
+		saveJSON(filepath.Join(release, "base.json"), map[string]any{"services": map[string]any{"db": map[string]any{"image": images[1]}}})
+	}
+	a.rememberImages("shop")
+	if err := os.RemoveAll(a.releaseDir("shop", 1)); err != nil {
+		t.Fatal(err)
+	}
+	state, _ := a.load("shop")
+	present := []string{"moin-shop:111111111111", "moin-shop:222222222222", "postgres:16", "postgres:17"}
+	remove, keep := unusedImages(state.Images, a.releaseImages("shop"), nil, present)
+	if want := []string{"moin-shop:111111111111", "postgres:16"}; !reflect.DeepEqual(remove, want) {
+		t.Errorf("remove = %v, want %v", remove, want)
+	}
+	if want := []string{"moin-shop:222222222222", "postgres:17"}; !reflect.DeepEqual(keep, want) {
+		t.Errorf("keep = %v, want %v", keep, want)
+	}
+}
+
 // TestReclaimed reads what docker's prunes say they freed.
 func TestReclaimed(t *testing.T) {
 	for out, want := range map[string]int64{
