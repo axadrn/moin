@@ -293,7 +293,7 @@ func printLive(stdout io.Writer, result daemon.Result, server string, bucket boo
 	switch {
 	case len(result.Databases) == 0:
 	case !bucket:
-		hint(stdout, strings.Join(result.Databases, " and ")+" found. No backup yet:", build.Name+" bucket set --server "+server)
+		hint(stdout, strings.Join(result.Databases, " and ")+" found. No backup yet:", build.Name+" backups set --server "+server+" --bucket <name>")
 	default:
 		hint(stdout, strings.Join(result.Databases, " and ")+" found. See its backups:", build.Name+" backups --app "+result.App+" --server "+server)
 	}

@@ -37,7 +37,7 @@ func testBackupClickhouse(t *testing.T, image string, environment map[string]str
 	engine := newClickhouseEngine(test.b, app, database)
 	target, err := engine.target(test.ctx)
 	if err == nil {
-		err = waitFor(test.ctx, target.answers)
+		err = waitFor(test.ctx, target.container, target.answers)
 	}
 	if err != nil {
 		t.Fatal(err)

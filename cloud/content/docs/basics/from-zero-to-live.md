@@ -72,7 +72,7 @@ my-app · 3f2a9c1 → my-server
 ✓ database postgres-db (Postgres, service db)
 ✓ waiting for the certificate  8s
 ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
-  Postgres found. No backup yet: moin bucket set --server my-server
+  Postgres found. No backup yet: moin backups set --server my-server --bucket <name>
   Nobody watches my-server yet. If it dies at 3 a.m., your users tell you first.
   moin watcher connect --server my-server   30 days free. No card.
 ```
@@ -126,10 +126,10 @@ It asks for a Cloudflare Tunnel token. Paste it, and send `my-app.example.com` t
 Make a bucket at any S3-compatible provider, best not the one of your server. Then:
 
 ```bash
-moin bucket set --server my-server
+moin backups set --server my-server --bucket backups
 ```
 
-It asks for the endpoint, the bucket name, the access key and the secret key. Then it shows your backup key, once:
+It asks for the endpoint, the access key and the secret key. Then it shows your backup key, once:
 
 ```text
 ✓ my-server backs up to backups. The first copies come within a minute

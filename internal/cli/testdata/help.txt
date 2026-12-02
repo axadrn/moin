@@ -34,11 +34,14 @@ Apps
   catalog                      Open source apps to deploy with --catalog
 
 Backups
-  backups                      The copies of the databases, the schedule and the last check
+  backups                      Where the copies go, the copies, the schedule and the last check
   backups add                  A copy into the bucket now
   backups restore              Go back to a copy. It can be undone
   backups download             One copy, opened with your backup key, as a file
-  backups set                  How often the app is copied, and how long each copy stays
+  backups set --every <1h>     How often an app is copied. --keep 30d how long each copy stays
+  backups set --bucket <name>  Where the server's copies go. The secret is asked or read from stdin
+  backups set --new-key        A new backup key, shown once. Or --public-key age1… for one you have
+  backups confirm              Paste your backup key to show you have it
 
 Servers
   servers                      Your servers and their watchers
@@ -46,10 +49,6 @@ Servers
   keys                         The SSH keys that may log in as root
   keys add <file.pub>          Let one more key in
   keys rm <name>               Take a key out
-  bucket                       Where the backups go
-  bucket set                   Set it. Shows your backup key once
-  bucket key                   A new backup key or one you have
-  bucket confirm               Paste your backup key to show you have it
   registry                     The registries it is logged in to for private images
   registry set <registry> <user>
                                Log it in. The token is asked

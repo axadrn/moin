@@ -49,6 +49,18 @@ var (
 		{"file", "<file|->", "set each name of this .env file, - for stdin. Shows the names first"},
 		flagApp, flagServer, flagYes,
 	}
+	backupsSetFlags = []commandFlag{
+		{"every", "<1h>", "take a copy of the app this often, like 15m, 1h or 1d"},
+		{"keep", "<7d>", "keep each copy of the app this long, like 7d or 30d"},
+		{"bucket", "<name>", "the bucket's name"},
+		{"endpoint", "<url>", "the S3 endpoint, like https://s3.example.com; none for AWS"},
+		{"region", "<region>", "the region; default us-east-1"},
+		{"path", "<folder>", "a folder in the bucket for " + build.Name},
+		{"access-key", "<key>", "the access key ID"},
+		{"new-key", "", "a new backup key of yours, shown once on a terminal"},
+		{"public-key", "<age1…>", "the public half of a backup key you have, instead of a new one"},
+		flagApp, flagServer, flagYes,
+	}
 	updateFlags = []commandFlag{
 		{"version", "<version>", "the catalog app's new version, like 2.15.1; left out, the newest images of the one it has"},
 		flagApp, flagServer,
@@ -124,7 +136,7 @@ var commandTable = []commandGroup{
 		{"catalog", "", "Open source apps to deploy with --catalog", []commandFlag{flagJSON}},
 	}},
 	{"Backups", []commandRow{
-		{"backups", "", "The copies of the databases, the schedule and the last check", []commandFlag{
+		{"backups", "", "Where the copies go, the copies, the schedule and the last check", []commandFlag{
 			{"from", "<server>", "see the copies another server made, like one that is gone"},
 			flagApp, flagServer, flagJSON,
 		}},
@@ -141,11 +153,10 @@ var commandTable = []commandGroup{
 			{"out", "<file|->", "the file to write, - for stdout; default like my-app-<copy>.db"},
 			flagKeyFile, flagApp, flagServer,
 		}},
-		{"backups set", "", "How often the app is copied, and how long each copy stays", []commandFlag{
-			{"every", "<1h>", "take a copy this often, like 15m, 1h or 1d"},
-			{"keep", "<7d>", "keep each copy this long, like 7d or 30d"},
-			flagApp, flagServer,
-		}},
+		{"backups set", "--every <1h>", "How often an app is copied. --keep 30d how long each copy stays", backupsSetFlags},
+		{"backups set", "--bucket <name>", "Where the server's copies go. The secret is asked or read from stdin", backupsSetFlags},
+		{"backups set", "--new-key", "A new backup key, shown once. Or --public-key age1… for one you have", backupsSetFlags},
+		{"backups confirm", "", "Paste your backup key to show you have it", []commandFlag{flagKeyFile, flagServer}},
 	}},
 	{"Servers", []commandRow{
 		{"servers", "", "Your servers and their watchers", []commandFlag{flagJSON}},
@@ -153,20 +164,6 @@ var commandTable = []commandGroup{
 		{"keys", "", "The SSH keys that may log in as root", []commandFlag{flagServer, flagJSON}},
 		{"keys add", "<file.pub>", "Let one more key in", []commandFlag{flagServer}},
 		{"keys rm", "<name>", "Take a key out", []commandFlag{flagServer, flagYes}},
-		{"bucket", "", "Where the backups go", []commandFlag{flagServer, flagJSON}},
-		{"bucket set", "", "Set it. Shows your backup key once", []commandFlag{
-			{"bucket", "<name>", "the bucket's name"},
-			{"access-key", "<key>", "the access key ID"},
-			{"endpoint", "<url>", "the S3 endpoint, like https://s3.example.com; none for AWS"},
-			{"region", "<region>", "the region; default us-east-1"},
-			{"path", "<folder>", "a folder in the bucket for " + build.Name},
-			flagServer,
-		}},
-		{"bucket key", "", "A new backup key or one you have", []commandFlag{
-			{"public", "<age1…>", "the public half of a backup key you already have, instead of a new one"},
-			flagServer, flagYes,
-		}},
-		{"bucket confirm", "", "Paste your backup key to show you have it", []commandFlag{flagServer}},
 		{"registry", "", "The registries it is logged in to for private images", []commandFlag{flagServer, flagJSON}},
 		{"registry set", "<registry> <user>", "Log it in. The token is asked", []commandFlag{flagServer}},
 		{"registry rm", "<registry>", "Log it out", []commandFlag{flagServer, flagYes}},

@@ -329,7 +329,7 @@ func TestReportNeedsBackupKey(t *testing.T) {
 	needs := w.reportNeeds(t.Context(), config, statuses)
 	found := false
 	for _, n := range needs {
-		if strings.Contains(n.Text, "backup key is not confirmed") && n.Command == "moin bucket confirm --server prod" {
+		if strings.Contains(n.Text, "backup key is not confirmed") && n.Command == "moin backups confirm --server prod" {
 			found = true
 		}
 	}

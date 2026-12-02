@@ -484,7 +484,7 @@ type sqlNote struct {
 // changes it, and notes the copy as before-sql.
 func (b *backups) copyBeforeSQL(ctx context.Context, app string, database protocol.Database, out io.Writer) (string, error) {
 	if !b.on() {
-		return "", fmt.Errorf("a write takes a copy first, and this server has no bucket for it. Set one with `%s bucket set --server <server>`, or write without a copy: --no-copy", build.Name)
+		return "", fmt.Errorf("a write takes a copy first, and this server has no bucket for it. Set one with `%s backups set --server <server> --bucket <name>`, or write without a copy: --no-copy", build.Name)
 	}
 	fmt.Fprintf(out, "copying %s\n", database.Path)
 	id, err := b.copyNow(ctx, app, database)
