@@ -364,23 +364,19 @@ func TestDeployTheDaemonDiedIn(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			os.Remove(calls)
 			a := newApps(t.TempDir())
-			if err := writeState(a.noteFile("blog"), deployNote{ID: "d1", Number: 13}); err != nil {
+			writeRecord(t, a, "blog", DeployRecord{Number: 13, Status: deployRunning})
+			if err := writeState(a.appFile("blog"), App{Current: test.current}); err != nil {
 				t.Fatal(err)
-			}
-			if test.current > 0 {
-				if err := os.WriteFile(filepath.Join(a.appDir("blog"), "current"), []byte(strconv.Itoa(test.current)), 0o600); err != nil {
-					t.Fatal(err)
-				}
 			}
 			unlock := a.lock("blog")
 			a.recoverDeploys(context.Background())
-			if !exists(a.noteFile("blog")) {
+			if a.deploying("blog") != 13 {
 				t.Fatal("a deploy that still runs was ended")
 			}
 			unlock()
 			a.recoverDeploys(context.Background())
-			if exists(a.noteFile("blog")) {
-				t.Error("the note is still there")
+			if a.deploying("blog") != 0 {
+				t.Error("the deploy still runs")
 			}
 			body, _ := os.ReadFile(calls)
 			started := string(body)
@@ -418,7 +414,7 @@ func TestPruneKeepsBuildsAndTheRestartsAfterThem(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(filepath.Join(a.appDir("blog"), "current"), []byte("13"), 0o600); err != nil {
+	if err := writeState(a.appFile("blog"), App{Current: 13}); err != nil {
 		t.Fatal(err)
 	}
 	a.prune(context.Background(), "blog")
@@ -565,7 +561,7 @@ func TestPruneKeepsNamedSources(t *testing.T) {
 	if err := os.MkdirAll(source, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	os.WriteFile(filepath.Join(a.appDir(app), "current"), []byte(strconv.Itoa(protocol.KeepReleases+2)), 0o600)
+	writeState(a.appFile(app), App{Current: protocol.KeepReleases + 2})
 	a.prune(context.Background(), app)
 	if _, err := os.Stat(source); err != nil {
 		t.Fatalf("the source the kept releases name is gone: %v", err)

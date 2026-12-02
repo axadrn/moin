@@ -83,7 +83,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	stdout, stderr = terminal(stdout), terminal(stderr)
 	if checksUpdates(args) && isTTY(stderr) {
-		warnNewer(ctx, stderr)
+		defer warnNewer(stderr, askNewer(ctx))
 	}
 	err := run(ctx, args, stdin, stdout)
 	onServer := len(args) > 0 && args[0] == "here"
@@ -123,7 +123,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 }
 
 // checksUpdates reports whether the command looks for a newer release
-// first: the commands you type on your laptop, not those of a server or
+// too: the commands you type on your laptop, not those of a server or
 // a watcher.
 func checksUpdates(args []string) bool {
 	if len(args) == 0 {

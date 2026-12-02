@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/axadrn/moin/internal/alert"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/report"
 	"github.com/axadrn/moin/internal/ui/components"
 )
@@ -969,4 +970,74 @@ func TestRunWithoutAConfig(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "watcher token <server>") {
 		t.Errorf("err = %v", err)
 	}
+}
+
+// A server that runs an older moin than the newest release is outdated:
+// both pages say so next to its version, the page of the server with the
+// command that updates it. It is not an issue that needs you. Before the
+// watcher knows the newest, no server is outdated.
+func TestOutdated(t *testing.T) {
+	s := testSite(t)
+	h := s.routes()
+	post(t, h, "prod-token-0123456789", `{"server":"prod","version":"v1.0.0","every_seconds":60,"apps":[]}`)
+	cookie := signIn(t, h, "hunter2")
+	if page := get(h, "/", cookie).Body.String(); strings.Contains(page, "outdated") {
+		t.Error("outdated before the watcher knows the newest release")
+	}
+
+	s.watcher.SetLatest("v1.2.0")
+	server := s.watcher.View().Servers[0]
+	if !server.Outdated || server.Latest != "v1.2.0" || !server.OK || len(server.NeedsYou()) != 0 {
+		t.Errorf("prod = %+v, want outdated and fine", server)
+	}
+	pages := map[string]string{
+		"/":             "v1.0.0 · outdated, newest v1.2.0 · just now",
+		"/servers/prod": "Outdated, newest v1.2.0. On your laptop:",
+	}
+	for path, want := range pages {
+		if page := get(h, path, cookie).Body.String(); !strings.Contains(page, want) {
+			t.Errorf("%s has no %q", path, want)
+		}
+	}
+	if page := get(h, "/servers/prod", cookie).Body.String(); !strings.Contains(page, "moin update</code> then <code") || !strings.Contains(page, "moin update prod</code>") {
+		t.Error("the page of prod does not say how to update it")
+	}
+}
+
+// A watcher you run asks GitHub for the newest release in the
+// background, and never with MOIN_NO_UPDATE_CHECK set.
+func TestAskLatest(t *testing.T) {
+	github := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/axadrn/moin/releases/tag/v1.2.0", http.StatusFound)
+	}))
+	defer github.Close()
+	old := build.Releases
+	build.Releases = github.URL + "/axadrn/moin/releases"
+	t.Cleanup(func() { build.Releases = old })
+
+	s := testSite(t)
+	t.Setenv("MOIN_NO_UPDATE_CHECK", "1")
+	s.askLatest(t.Context())
+	if s.watcher.latest != "" {
+		t.Fatal("asked GitHub with the check turned off")
+	}
+
+	t.Setenv("MOIN_NO_UPDATE_CHECK", "")
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		s.askLatest(ctx)
+	}()
+	defer func() { cancel(); <-done }()
+	for range 100 {
+		s.watcher.mu.Lock()
+		latest := s.watcher.latest
+		s.watcher.mu.Unlock()
+		if latest == "v1.2.0" {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Error("the watcher did not learn the newest release")
 }

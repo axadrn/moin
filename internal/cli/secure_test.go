@@ -167,6 +167,21 @@ func TestLaptopTailnet(t *testing.T) {
 // moin unlock on a laptop says it runs on the server.
 func TestUnlockOnALaptop(t *testing.T) {
 	t.Setenv("MOIN_STATE_DIR", filepath.Join(t.TempDir(), "none"))
+	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "none", "config.yml"))
+	err := unlock(t.Context(), nil, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "runs on the server") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+// A machine that is only a watcher has /etc/moin and /var/lib/moin too,
+// but no server config: unlock leaves its sshd alone.
+func TestUnlockOnAWatcher(t *testing.T) {
+	state, etc := t.TempDir(), t.TempDir()
+	os.MkdirAll(filepath.Join(state, "watcher"), 0o700)
+	os.WriteFile(filepath.Join(etc, "watcher.yml"), []byte("x"), 0o600)
+	t.Setenv("MOIN_STATE_DIR", state)
+	t.Setenv("MOIN_CONFIG", filepath.Join(etc, "config.yml"))
 	err := unlock(t.Context(), nil, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "runs on the server") {
 		t.Errorf("err = %v", err)

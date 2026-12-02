@@ -84,12 +84,11 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
 ├── moin-firewall.service                 loads the firewall at boot (only once moin closes a port)
 └── moin-watcher.service                  runs your own watcher (only if you set one up)
 /etc/moin/                                the settings
-├── config.yml                            the server's config. secret: bucket key, alert and watcher tokens
+├── config.yml                            the server's config, and what is closed. secret: bucket key, tokens
 ├── backup.key                            secret: the server's own backup key
 ├── firewall.nft                          the firewall's rules (only once moin closes a port)
 └── watcher.yml                           your own watcher's config. secret: password, tokens (only on a watcher)
 /var/lib/moin/                            the data
-├── server.json                           what is closed: SSH, firewall, tunnel. secret: the tunnel token
 ├── alerts.json                           the alerts that are open now
 ├── backups.json                          the last copy and check of each database
 ├── knocks.db                             the knocks the firewall counted
@@ -112,16 +111,10 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
 └── apps/
     ├── .tmp/                             uploads and copies on their way, removed when done
     └── my-app/
+        ├── app.json                      what moin knows about it: live deploy, stopped, project, volumes, images
         ├── app.env                       secret: the app's env vars
-        ├── current                       the number of the live deploy
-        ├── deploying                     the deploy that runs now (only while deploying)
-        ├── stopped                       there while the app is stopped with moin stop
-        ├── project                       the Compose project it runs as
-        ├── volumes.json                  the fixed names of its named volumes
         ├── domains                       its domains, and the service each one reaches
         ├── htpasswd                      the hash of its password (only with a password)
-        ├── images                        every image its deploys named, for the cleanup
-        ├── before-sql.json               which copy was taken before the last moin sql --write
         ├── undos/<service>/              a database before a restore: MySQL, MongoDB, ClickHouse, Redis
         ├── volumes/                      the folders your compose file mounts, like ./data
         │   └── …/<db>.moin-before-<id>   a SQLite database before a restore, next to it
