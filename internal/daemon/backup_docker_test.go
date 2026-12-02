@@ -59,7 +59,7 @@ func newBackupTest(t *testing.T, app string, compose map[string]any, database pr
 	os.MkdirAll(release, 0o700)
 	saveJSON(filepath.Join(release, "compose.json"), compose)
 	saveJSON(filepath.Join(release, "detected.json"), protocol.Detected{Databases: []protocol.Database{database}})
-	os.WriteFile(filepath.Join(test.a.appDir(app), "current"), []byte("1"), 0o600)
+	writeState(test.a.appFile(app), App{Current: 1})
 	composeJSON := test.a.composeJSON(app)
 	down := func() { exec.Command("docker", "compose", "-p", project(app), "-f", composeJSON, "down", "-v").Run() }
 	down()

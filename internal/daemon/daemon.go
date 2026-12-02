@@ -44,6 +44,11 @@ func Run(ctx context.Context, dir string) error {
 	if err := moveServerJSON(dir); err != nil {
 		slog.Error("security", "problem", err)
 	}
+	// An app's small files from an older moin move into its app.json
+	// first. It can go after the next release.
+	if err := MoveToAppJSON(dir); err != nil {
+		return err
+	}
 	a := newApps(dir)
 	// What a command that stopped left behind ends first: a restore's
 	// switch is one step, so the database is whole.

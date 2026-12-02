@@ -101,7 +101,7 @@ func TestFollowImageReplacesTheBranch(t *testing.T) {
 	if err := os.MkdirAll(a.appDir("shop"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("1"), 0o600); err != nil {
+	if err := writeState(a.appFile("shop"), App{Current: 1}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := FollowHere(dir, "shop", "git@example.com:ada/shop.git", "main"); err != nil {
