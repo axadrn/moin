@@ -184,9 +184,10 @@ In a script, `moin backups set --bucket` takes `--endpoint` and `--access-key` t
 
 | Command | What it does |
 | --- | --- |
-| `moin keys` | the SSH keys that may log in as root on each server: your team. `--server` narrows it to one |
-| `moin keys add <file.pub> --server <server>` | let one more key in |
-| `moin keys rm <name> --server <server>` | take a key out, by its name or its fingerprint |
+| `moin keys` | the SSH keys that may log in as root on each server, by name: your team. `--server` narrows it to one |
+| `moin keys add <file.pub> --name <person> --server <server>` | let one more key in. `--name` is who it is for, one key per name. A key that is there already stops |
+| `moin keys rename <name\|fingerprint> <new-name> --server <server>` | give a key another name. Only its name changes |
+| `moin keys rm <name\|fingerprint> --server <server>` | take a key out, by its name or its fingerprint. Then it lists what to change |
 | `moin registry` | the registries each server is logged in to, for private images. Never a token. `--server` narrows it to one |
 | `moin registry set <registry> <user> --server <server>` | log the server in. The token is asked, or read from stdin |
 | `moin registry rm <registry> --server <server>` | log the server out |

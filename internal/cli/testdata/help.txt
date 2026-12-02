@@ -47,8 +47,10 @@ Servers
   servers                      Your servers and their watchers
   servers rm                   Forget one. Nothing changes on it
   keys                         The SSH keys that may log in as root
-  keys add <file.pub>          Let one more key in
-  keys rm <name>               Take a key out
+  keys add <file.pub>          Let one more key in, named after its person
+  keys rename <name|fingerprint> <new-name>
+                               Give a key another name
+  keys rm <name|fingerprint>   Take a key out. Then it says what to change
   registry                     The registries it is logged in to for private images
   registry set <registry> <user>
                                Log it in. The token is asked
