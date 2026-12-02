@@ -75,13 +75,33 @@ func TestSQLiteRecover(t *testing.T) {
 			}
 		}
 	}
-	// The switch happened and the undo is kept already: switched.
+	// The switch happened and the undo is kept already, with or without
+	// the old file's second name still there: switched, and the undo
+	// stays as it is.
+	for _, aside := range []bool{false, true} {
+		e, live := newEngine(t)
+		os.WriteFile(live, []byte("after"), 0o600)
+		if aside {
+			os.WriteFile(asideFile(live, id), []byte("changed"), 0o600)
+		}
+		os.MkdirAll(filepath.Dir(e.undoFile(id)), 0o700)
+		os.WriteFile(e.undoFile(id), []byte("kept"), 0o600)
+		if got, err := e.Recover(context.Background(), restoreMark{Undo: id}); err != nil || !got {
+			t.Fatalf("undo kept, aside %v: %v %v", aside, got, err)
+		}
+		if body, _ := os.ReadFile(e.undoFile(id)); string(body) != "kept" || exists(asideFile(live, id)) {
+			t.Fatalf("undo kept, aside %v: the undo holds %q", aside, body)
+		}
+	}
+	// What the app put there under the old file's name is no plain file:
+	// the restore stays to be recovered.
 	e, live := newEngine(t)
 	os.WriteFile(live, []byte("after"), 0o600)
-	os.MkdirAll(filepath.Dir(e.undoFile(id)), 0o700)
-	os.WriteFile(e.undoFile(id), []byte("kept"), 0o600)
-	if got, err := e.Recover(context.Background(), restoreMark{Undo: id}); err != nil || !got {
-		t.Fatalf("undo kept: %v %v", got, err)
+	if err := syscall.Mkfifo(asideFile(live, id), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.Recover(context.Background(), restoreMark{Undo: id}); err == nil || exists(e.undoFile(id)) {
+		t.Fatalf("a fifo became the undo: %v", err)
 	}
 	// No live file, the old one there: it goes back.
 	e, live = newEngine(t)
@@ -105,7 +125,7 @@ func TestSQLiteUndos(t *testing.T) {
 		t.Fatalf("the undos are in %s", filepath.Dir(e.undoFile("x")))
 	}
 	os.MkdirAll(folder, 0o700)
-	for _, name := range []string{"20261107T140000Z-000001.db.gz", "20261108T140000Z-000002.db.gz", "20261109T140000Z-000003.db.gz.new", "notes.txt"} {
+	for _, name := range []string{"20261107T140000Z-000001.db.gz", "20261108T140000Z-000002.db.gz", "20261109T140000Z-000003.db.gz.new", "notes.txt", "x.db.gz"} {
 		os.WriteFile(filepath.Join(folder, name), []byte("x"), 0o600)
 	}
 	undos, err := e.Undos(context.Background())
@@ -122,13 +142,16 @@ func TestSQLiteUndos(t *testing.T) {
 
 // The move puts the undos an older moin kept next to a SQLite database
 // into the app's undos folder, gzipped, where moin backups lists them.
-// The file of a restore that was cut off stays for its recovery.
+// It never waits for the app's lock, and the file of a restore that was
+// cut off stays for its recovery.
 func TestMoveSQLiteUndos(t *testing.T) {
 	const old, cut = "20261107T140000Z-000001", "20261108T140000Z-000002"
 	dir, folder := t.TempDir(), t.TempDir()
 	a := newApps(dir)
-	live := filepath.Join(folder, "app.db")
-	database := protocol.Database{Path: "/data/app.db", HostPath: live, HostFolder: folder}
+	// A name with [ ] in it is a name, not a pattern.
+	os.MkdirAll(filepath.Join(folder, "sub"), 0o700)
+	live := filepath.Join(folder, "sub", "app[1].db")
+	database := protocol.Database{Path: "/data/sub/app[1].db", HostPath: live, HostFolder: folder}
 	writeState(a.appFile("shop"), App{Current: 1})
 	os.MkdirAll(a.releaseDir("shop", 1), 0o700)
 	writeRelease(t, a.releaseDir("shop", 1), releaseJSON{Detected: protocol.Detected{Databases: []protocol.Database{database}}})
@@ -136,6 +159,16 @@ func TestMoveSQLiteUndos(t *testing.T) {
 	os.WriteFile(asideFile(live, old), []byte("before"), 0o600)
 	e := &sqliteEngine{b: a.backups, app: "shop", database: database}
 
+	// The app's lock held by another, like a restore that runs: the move
+	// does not wait, and nothing moves.
+	unlock, _ := tryFileLock(a.lockFile("shop"))
+	if err := MoveToAppJSON(dir); err != nil {
+		t.Fatal(err)
+	}
+	unlock()
+	if !exists(asideFile(live, old)) || exists(e.undoFile(old)) {
+		t.Fatal("an undo moved under another's lock")
+	}
 	// A restore written down as running: nothing moves.
 	mark := restoreMark{ID: "r1", App: "shop", Database: database.Path, Undo: cut, State: protocol.RestoreRunning}
 	writeState(a.backups.markFile(mark.ID), mark)

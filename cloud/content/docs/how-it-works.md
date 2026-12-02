@@ -111,8 +111,8 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
         ├── deploy.key                    secret: the read-only deploy key (only for a branch it follows)
         ├── known_hosts                   the git host's key, from the first fetch (only for a branch it follows)
         ├── undos/                        each database before a restore. Postgres keeps its own inside Postgres
-        │   ├── db/<id>.sql.gz            a MySQL, MongoDB, ClickHouse or Redis service, by its name, like db
-        │   └── data~my-app.db/<id>.db.gz a SQLite database, named by its path in the app with ~ for /
+        │   ├── db/                       a MySQL, MongoDB, ClickHouse or Redis service, by its name, like db
+        │   └── data~my-app.db/           a SQLite database, by its path in the app with ~ for /
         ├── volumes/                      the folders your compose file mounts, like ./data
         └── releases/<n>/                 one folder per deploy
             ├── src/                      your source, as sent or cloned

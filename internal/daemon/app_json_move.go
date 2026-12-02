@@ -356,19 +356,23 @@ func readOldFile(file string, value any) error {
 
 // moveSQLiteUndos moves what a SQLite restore kept next to the database,
 // app.db.moin-before-<id>, into the undo of id in the app's undos folder,
-// under the app's lock. A restore that was cut off keeps its file there
-// until it is recovered. A file it cannot move stays, with a line in the
-// log, and never stops the server: the next run tries again.
+// under the app's lock. It never waits: an app whose lock another holds,
+// like a restore that runs, is left for the next run, and so is one with
+// a restore that was cut off, until it is recovered. A file it cannot
+// move stays, with a line in the log, and never stops the server.
 func (a *apps) moveSQLiteUndos(app string) {
 	for _, database := range a.liveDatabases(app) {
 		if database.HostPath == "" {
 			continue
 		}
 		e := &sqliteEngine{b: a.backups, app: app, database: database}
-		if len(e.oldUndos()) == 0 {
+		if len(e.oldUndos()) == 0 || a.backups.restoring(app) {
 			continue
 		}
-		unlock := a.lock(app)
+		unlock, ok := tryFileLock(a.lockFile(app))
+		if !ok {
+			continue
+		}
 		if !a.backups.restoring(app) {
 			for id, aside := range e.oldUndos() {
 				if err := e.moveUndo(aside, id); err != nil {
@@ -388,11 +392,12 @@ func (e *sqliteEngine) oldUndos() map[string]string {
 		return nil
 	}
 	defer root.Close()
-	files, _ := fs.Glob(root.FS(), asideFile(live, "*"))
+	entries, _ := fs.ReadDir(root.FS(), filepath.ToSlash(filepath.Dir(live)))
 	undos := map[string]string{}
-	for _, file := range files {
-		if id := strings.TrimPrefix(file, asideFile(live, "")); protocol.ValidCopyID(id) {
-			undos[id] = file
+	for _, entry := range entries {
+		id, ok := strings.CutPrefix(entry.Name(), asideFile(filepath.Base(live), ""))
+		if ok && protocol.ValidCopyID(id) {
+			undos[id] = filepath.Join(filepath.Dir(live), entry.Name())
 		}
 	}
 	return undos
