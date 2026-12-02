@@ -45,7 +45,7 @@ func checkSourceFiles(app, src string, config map[string]any) error {
 		}
 		if missing := missingEnvFile(service); missing != "" {
 			relative, _ := filepath.Rel(resolved(src), resolved(missing))
-			return fmt.Errorf("service %s reads %s, which is not in your commit. Send its values with `%s env push %s %s`, then make it optional in compose.yml: `env_file: [{path: %s, required: false}]`", name, relative, build.Name, app, relative, relative)
+			return fmt.Errorf("service %s reads %s, which is not in your commit. Send its values with `%s env push %s %s`, then, in compose.yml, name each one the service needs under environment, like `API_KEY: ${API_KEY}`, and drop the env_file line", name, relative, build.Name, app, relative)
 		}
 	}
 	return nil

@@ -408,11 +408,14 @@ func imagesOfRelease(dir string) map[string]string {
 
 // finish writes compose.json for a release: built services get an image tag
 // per deploy, or keep their running image when there is no source; the main
-// service runs start.Image when set; the app's services read the env file;
-// the services with an address join the proxy's network; every service
-// restarts unless stopped and keeps its logs small, unless it says
-// otherwise.
-// release.config stays as it is.
+// service runs start.Image when set; the services with an address join the
+// proxy's network; every service restarts unless stopped and keeps its logs
+// small, unless it says otherwise. release.config stays as it is.
+//
+// The env fills ${NAME} of the compose file (composeArgs). A service of
+// your own compose.yml gets what it names, as in plain Docker Compose. The
+// main service of a compose file moin made, for a repo without one or
+// from the catalog, reads the whole env file: you cannot edit that file.
 func finish(release *release) error {
 	config, err := copyConfig(release.config)
 	if err != nil {
@@ -420,6 +423,7 @@ func finish(release *release) error {
 	}
 	detected := release.detected
 	env := release.env
+	madeByMoin := detected.Kind != "compose" || release.record != nil && release.record.Catalog != ""
 	services, _ := config["services"].(map[string]any)
 	for name, domains := range detected.ServiceDomains {
 		if services[name] == nil {
@@ -429,11 +433,9 @@ func finish(release *release) error {
 	for name, item := range services {
 		service, _ := item.(map[string]any)
 		isMain := name == detected.Service
-		// Asked before setImage, which removes the build.
-		getsEnv := service["build"] != nil || isMain
 		setImage(release, name, service)
-		if getsEnv {
-			addEnv(service, release.envFile, env)
+		if isMain && madeByMoin {
+			service["env_file"] = []any{release.envFile}
 		}
 		if isMain && detected.Kind == "railpack" {
 			railpackSecrets(config, service, env)
@@ -488,19 +490,6 @@ func setImage(release *release, name string, service map[string]any) {
 	case isBuilt:
 		service["image"] = fmt.Sprintf("%s-%s:%d", project(release.start.App), name, release.start.Number)
 	}
-}
-
-// addEnv has a service read the app's env file when it starts, after the
-// env files the compose file names, so no value is in compose.json. A key
-// the compose file sets too goes from its environment: the app's env wins,
-// and compose would let environment win over env_file.
-func addEnv(service map[string]any, file string, env map[string]string) {
-	environment, _ := service["environment"].(map[string]any)
-	for key := range env {
-		delete(environment, key)
-	}
-	files, _ := service["env_file"].([]any)
-	service["env_file"] = append(files, file)
 }
 
 // routeService puts a service on the proxy's network when it has an
