@@ -42,7 +42,7 @@ func testBackupRedis(t *testing.T, image string, command []string) {
 	engine := newRedisEngine(test.b, app, database)
 	target, err := engine.target(test.ctx)
 	if err == nil {
-		err = waitFor(test.ctx, target.answers)
+		err = waitFor(test.ctx, target.container, target.answers)
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -105,7 +105,7 @@ func testBackupRedis(t *testing.T, image string, command []string) {
 	if out, err := exec.Command("docker", "restart", target.container).CombinedOutput(); err != nil {
 		t.Fatalf("restart: %v %s", err, out)
 	}
-	if err := waitFor(test.ctx, target.answers); err != nil {
+	if err := waitFor(test.ctx, target.container, target.answers); err != nil {
 		t.Fatal(err)
 	}
 	if got := rows(); got != "a,b" {

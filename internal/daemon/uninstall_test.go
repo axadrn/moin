@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -81,5 +82,47 @@ func TestUninstallStopsFollowing(t *testing.T) {
 	}
 	if exists(a.deployKey("shop")) || exists(a.knownHosts("shop")) || exists(a.appFile("blog")) {
 		t.Error("the deploy key or its host key stayed, or blog got an app.json")
+	}
+}
+
+// Without --apps the config forgets what was closed, but keeps the
+// tunnel, which still carries the web: a moin installed again keeps the
+// proxy behind it, off ports 80 and 443.
+func TestUninstallKeepsTheTunnel(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	if err := os.WriteFile(config, []byte("name: my-server\nsecurity:\n  ssh_on_tailscale: true\n  firewall: true\n  tunnel_token: token\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fakeFirewall(t)
+	dir := t.TempDir()
+	if _, err := Uninstall(context.Background(), dir, false, func(string, ...any) {}); err != nil {
+		t.Fatal(err)
+	}
+	if got, set, err := loadSecurity(dir); err != nil || !set || got != (SecurityConfig{TunnelToken: "token"}) {
+		t.Fatalf("security = %+v, %v, %v", got, set, err)
+	}
+	if mode := newApps(dir).proxyMode(); mode != "tunnel" {
+		t.Fatalf("the proxy of a moin installed again: %q", mode)
+	}
+}
+
+// With --apps but without nft, moin's firewall can't come down: the
+// uninstall stops before it deletes anything, so moin unlock stays.
+func TestUninstallWithAppsKeepsMoinWithoutNft(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	os.WriteFile(config, []byte("security:\n  ssh_on_tailscale: true\n"), 0o600)
+	bin := fakeFirewall(t)
+	os.Remove(filepath.Join(bin, "nft"))
+	t.Setenv("PATH", bin)
+	os.WriteFile(firewallFile, []byte("table inet moin {\n}\n"), 0o600)
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "apps", "shop"), 0o700)
+	if _, err := Uninstall(context.Background(), dir, true, func(string, ...any) {}); !errors.Is(err, errNoNft) {
+		t.Fatalf("err = %v, want errNoNft", err)
+	}
+	if !exists(config) || !exists(filepath.Join(dir, "apps", "shop")) {
+		t.Fatal("it deleted something")
 	}
 }

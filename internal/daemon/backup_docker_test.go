@@ -680,3 +680,54 @@ func (test *backupTest) killedDuringPostgresRestore(copy string, switched bool) 
 	test.b.recover(test.ctx)
 	return test.stateOf(mark.ID)
 }
+
+// The check's database is a mirror of the live container: its own
+// command: is kept, and a mirror that stops, like one that needs a file
+// of the live service, fails at once instead of in three minutes. Needs
+// only Docker.
+func TestBackupMirror(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	a := newApps(t.TempDir())
+	conf := t.TempDir()
+	os.WriteFile(filepath.Join(conf, "settings"), []byte("x"), 0o644)
+	start := func(name string, args ...string) {
+		t.Helper()
+		exec.Command("docker", "rm", "-f", "-v", name).Run()
+		t.Cleanup(func() { exec.Command("docker", "rm", "-f", "-v", name).Run() })
+		if out, err := exec.CommandContext(ctx, "docker", append([]string{"run", "-d", "--name", name}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+	}
+	// The command writes its arguments and the setting of the mirror, then
+	// sleeps.
+	live, mirror := tempName("test-live"), tempName("test-mirror")
+	start(live, "--entrypoint", "sh", "alpine:latest", "-c", `echo "$* $OWN" > /tmp/said && exec sleep 600`, "sh", "--custom", "a b")
+	t.Cleanup(func() { exec.Command("docker", "rm", "-f", "-v", mirror).Run() })
+	said := func(ctx context.Context) bool {
+		return exec.CommandContext(ctx, "docker", "exec", mirror, "test", "-s", "/tmp/said").Run() == nil
+	}
+	if err := a.mirror(ctx, live, mirror, []string{"OWN=mine"}, said); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := exec.Command("docker", "inspect", "-f", "{{.Path}} {{.Args}} {{.Image}}", live, mirror).Output()
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	if len(lines) != 2 || lines[0] != lines[1] || !strings.Contains(lines[0], "--custom a b") {
+		t.Fatalf("the mirror runs another command than the live one:\n%s", out)
+	}
+	if out, _ := exec.Command("docker", "exec", mirror, "cat", "/tmp/said").Output(); strings.TrimSpace(string(out)) != "--custom a b mine" {
+		t.Fatalf("the mirror said %q", out)
+	}
+	if out, _ := exec.Command("docker", "inspect", "-f", "{{.HostConfig.NetworkMode}}", mirror).Output(); strings.TrimSpace(string(out)) != "none" {
+		t.Fatalf("the mirror has a network: %s", out)
+	}
+
+	// The live one reads a file of its own, which the mirror has not.
+	start(live+"-file", "-v", conf+":/conf:ro", "alpine:latest", "sh", "-c", "cat /conf/settings && exec sleep 600")
+	t.Cleanup(func() { exec.Command("docker", "rm", "-f", "-v", mirror+"-file").Run() })
+	began := time.Now()
+	err := a.mirror(ctx, live+"-file", mirror+"-file", nil, func(context.Context) bool { return false })
+	if err == nil || !strings.Contains(err.Error(), "stopped") || time.Since(began) > 30*time.Second {
+		t.Fatalf("a mirror that stopped: %v after %s", err, time.Since(began))
+	}
+}

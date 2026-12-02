@@ -4,10 +4,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -42,24 +45,23 @@ type overLive struct {
 	ending   string
 }
 
-// serviceContainer is the running container of an app's service and the
-// exact image it runs. what names the database in an error, like "Redis".
-func (a *apps) serviceContainer(ctx context.Context, app, service, what string) (container, image string, err error) {
+// serviceContainer is the running container of an app's service. what
+// names the database in an error, like "Redis".
+func (a *apps) serviceContainer(ctx context.Context, app, service, what string) (string, error) {
 	if !protocol.ValidAppName(app) || !validService(service) {
-		return "", "", errors.New("invalid app or service name")
+		return "", errors.New("invalid app or service name")
 	}
 	out, err := a.output(ctx, "docker", "ps", "-q", "--filter", "status=running",
 		"--filter", "label=com.docker.compose.project="+a.projectOf(app),
 		"--filter", "label=com.docker.compose.service="+service)
 	if err != nil {
-		return "", "", err
+		return "", err
 	}
-	container, _, _ = strings.Cut(strings.TrimSpace(out), "\n")
+	container, _, _ := strings.Cut(strings.TrimSpace(out), "\n")
 	if container == "" {
-		return "", "", fmt.Errorf("the %s service %s of %s is not running", what, service, app)
+		return "", fmt.Errorf("the %s service %s of %s is not running", what, service, app)
 	}
-	image, err = a.output(ctx, "docker", "inspect", "-f", "{{.Image}}", container)
-	return container, strings.TrimSpace(image), err
+	return container, nil
 }
 
 // throwawayContainer names the throwaway container of an app's service
@@ -72,6 +74,60 @@ func (a *apps) throwawayContainer(ctx context.Context, what, app, service string
 	}
 }
 
+// inspected is what docker inspect says of a container: the exact image
+// it runs, and its entrypoint and command.
+type inspected struct {
+	Image  string
+	Config struct {
+		Entrypoint []string
+		Cmd        []string
+	}
+}
+
+// mirror starts the container name as a mirror of the running container
+// live: the same image, entrypoint and command, as Docker says. So a
+// database is set up like the live one. It has no network and none of
+// the live one's data or environment: env are its own settings, like its
+// own password. args go after the command. It waits until answers says
+// the database takes commands.
+func (a *apps) mirror(ctx context.Context, live, name string, env []string, answers func(context.Context) bool, args ...string) error {
+	// One a check that was cut off left.
+	_, _ = a.output(ctx, "docker", "rm", "-f", "-v", name)
+	out, err := a.output(ctx, "docker", "inspect", "-f", "{{json .}}", live)
+	var c inspected
+	if err == nil {
+		err = json.Unmarshal([]byte(out), &c)
+	}
+	if err == nil {
+		_, err = a.outputEnv(ctx, env, "docker", mirrorArgs(name, c, env, args)...)
+	}
+	if err == nil {
+		err = waitFor(ctx, name, answers)
+	}
+	return err
+}
+
+// mirrorArgs are the arguments of docker run for the mirror name of a
+// container. env goes by name only: its values come from the
+// environment of docker run, as arguments show in ps.
+func mirrorArgs(name string, live inspected, env, args []string) []string {
+	run := []string{"run", "-d", "--name", name, "--network", "none"}
+	for _, setting := range env {
+		key, _, _ := strings.Cut(setting, "=")
+		run = append(run, "-e", key)
+	}
+	// --entrypoint takes one word: the rest of the entrypoint goes before
+	// the command. "" keeps an image's entrypoint out that the live
+	// container has not.
+	entrypoint := ""
+	command := slices.Concat(live.Config.Entrypoint, live.Config.Cmd, args)
+	if len(live.Config.Entrypoint) > 0 {
+		entrypoint, command = command[0], command[1:]
+	}
+	run = append(run, "--entrypoint", entrypoint, live.Image)
+	return append(run, command...)
+}
+
 // roomForCheck says Docker's disk has room to load a copy of size.
 func (a *apps) roomForCheck(ctx context.Context, size int64) error {
 	folder, err := a.output(ctx, "docker", "info", "-f", "{{.DockerRootDir}}")
@@ -81,11 +137,22 @@ func (a *apps) roomForCheck(ctx context.Context, size int64) error {
 	return room(strings.TrimSpace(folder), size)
 }
 
-// waitFor asks answers every two seconds, up to three minutes.
-func waitFor(ctx context.Context, answers func(context.Context) bool) error {
-	for try := 0; try < 90; try++ {
+// waitFor asks answers every two seconds, up to three minutes, while the
+// container runs. A container that stopped never answers, so that fails
+// at once. What it said last goes to the server's log.
+func waitFor(ctx context.Context, container string, answers func(context.Context) bool) error {
+	for try := 1; ; try++ {
 		if answers(ctx) {
 			return nil
+		}
+		running, err := exec.CommandContext(ctx, "docker", "inspect", "-f", "{{.State.Running}}", container).Output()
+		if (err != nil || strings.TrimSpace(string(running)) != "true") && ctx.Err() == nil {
+			logs, _ := exec.CommandContext(ctx, "docker", "logs", "--tail", "20", container).CombinedOutput()
+			slog.Error("a database container stopped", "container", container, "logs", string(logs))
+			return errors.New("its container stopped")
+		}
+		if try == 90 {
+			return errors.New("it did not answer in three minutes")
 		}
 		select {
 		case <-ctx.Done():
@@ -93,7 +160,6 @@ func waitFor(ctx context.Context, answers func(context.Context) bool) error {
 		case <-time.After(2 * time.Second):
 		}
 	}
-	return errors.New("it did not answer in three minutes")
 }
 
 // undoFile is where the state before the restore id is kept: a file in

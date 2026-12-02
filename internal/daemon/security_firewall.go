@@ -168,31 +168,88 @@ func installNft(ctx context.Context, out io.Writer) error {
 	return nil
 }
 
-// setFirewall loads rules, or takes moin's table away when rules is "".
-// The rules go into firewallFile too, which the boot unit loads. A table
-// that is loaded already with the same rules stays: a reload would lose
-// the knocks counted since the last read.
-func setFirewall(ctx context.Context, rules string) error {
-	if rules == "" {
-		return removeFirewall(ctx)
+// setFirewall makes the rules that rules gives the kernel's firewall, or
+// takes moin's table away when it gives "". It holds a lock across every
+// moin process on the server, so two never mix their rules, and rules
+// runs under it: what it reads of the config is what is saved right then.
+// When the kernel has the rules loaded already, they stay: a reload would
+// lose the knocks counted since the last read. Anything else loads them
+// again: other rules, a table someone changed or removed, or a boot copy
+// that is not theirs. force loads them in any case.
+func setFirewall(ctx context.Context, rules func() (string, error), force bool) error {
+	unlock, err := fileLock(firewallFile + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	text, err := rules()
+	if err != nil {
+		return err
+	}
+	if text == "" {
+		return dropFirewall(ctx)
 	}
 	nft, err := exec.LookPath("nft")
 	if err != nil {
 		return errNoNft
 	}
-	script := "table inet " + firewallTable + "\ndelete table inet " + firewallTable + "\n" + rules
-	if body, _ := os.ReadFile(firewallFile); string(body) == script && tableLoaded(ctx) {
-		return nil
-	}
-	command := exec.CommandContext(ctx, nft, "-f", "-")
-	command.Stdin = strings.NewReader(script)
-	if output, err := command.CombinedOutput(); err != nil {
-		return fmt.Errorf("firewall: %s", strings.TrimSpace(string(output)))
-	}
-	if err := writeWhole(firewallFile, []byte(script)); err != nil {
-		return err
+	if force || !firewallLoaded(ctx, text) {
+		command := exec.CommandContext(ctx, nft, "-f", "-")
+		command.Stdin = strings.NewReader(firewallScript(text))
+		if output, err := command.CombinedOutput(); err != nil {
+			return fmt.Errorf("firewall: %s", strings.TrimSpace(string(output)))
+		}
+		loaded, err := listFirewall(ctx)
+		if err != nil {
+			return err
+		}
+		if err := writeWhole(firewallFile, []byte(bootCopy(text, loaded))); err != nil {
+			return err
+		}
 	}
 	return installFirewallUnit(ctx, nft)
+}
+
+// firewallScript loads rules in one step: it makes moin's table, takes it
+// away and adds it again with rules. No packet ever sees half of it.
+func firewallScript(rules string) string {
+	return "table inet " + firewallTable + "\ndelete table inet " + firewallTable + "\n" + rules
+}
+
+// bootCopy is firewallFile, the copy of rules the boot unit loads. After
+// them come, as comments nft skips, the rules as the kernel showed them
+// right after it loaded them: nft writes them in its own words.
+func bootCopy(rules, loaded string) string {
+	var file strings.Builder
+	file.WriteString(firewallScript(rules))
+	file.WriteString("\n# What `nft list table inet " + firewallTable + "` showed right after these rules loaded.\n")
+	file.WriteString("# The daemon compares it with the kernel each round, and loads the rules again when they differ.\n")
+	for line := range strings.Lines(loaded) {
+		file.WriteString("# " + line)
+	}
+	return file.String()
+}
+
+// firewallLoaded says whether the kernel has rules loaded now, and
+// nothing else in moin's table: the boot copy holds rules, and what the
+// kernel shows now is what it showed right after it loaded them.
+func firewallLoaded(ctx context.Context, rules string) bool {
+	loaded, err := listFirewall(ctx)
+	if err != nil {
+		return false
+	}
+	body, _ := os.ReadFile(firewallFile)
+	return string(body) == bootCopy(rules, loaded)
+}
+
+// listFirewall is moin's table as the kernel has it now, in nft's words.
+// -s leaves out what changes by itself, like what the counters counted.
+func listFirewall(ctx context.Context) (string, error) {
+	out, err := exec.CommandContext(ctx, "nft", "-s", "list", "table", "inet", firewallTable).Output()
+	if err != nil {
+		return "", fmt.Errorf("list the firewall: %w", err)
+	}
+	return string(out), nil
 }
 
 // installFirewallUnit writes the boot unit once and enables it.
@@ -217,18 +274,36 @@ func installFirewallUnit(ctx context.Context, nft string) error {
 }
 
 // removeFirewall takes moin's table away, and the boot unit and the
-// rules file with it.
+// rules file with it. Without nft it can't tell whether the table is
+// loaded: where moin loaded one, that is an error, never "no firewall".
 func removeFirewall(ctx context.Context) error {
-	if _, err := os.Stat(firewallUnitFile); err == nil {
+	unlock, err := fileLock(firewallFile + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return dropFirewall(ctx)
+}
+
+// dropFirewall is removeFirewall, for setFirewall, which holds the lock.
+func dropFirewall(ctx context.Context) error {
+	nft, err := exec.LookPath("nft")
+	if err != nil {
+		if exists(firewallFile) || exists(firewallUnitFile) {
+			return fmt.Errorf("take the firewall down: %w", errNoNft)
+		}
+		return nil
+	}
+	if exists(firewallUnitFile) {
 		_ = exec.CommandContext(ctx, "systemctl", "disable", filepath.Base(firewallUnitFile)).Run()
 		_ = os.Remove(firewallUnitFile)
 		_ = exec.CommandContext(ctx, "systemctl", "daemon-reload").Run()
 	}
 	_ = os.Remove(firewallFile)
-	if exec.CommandContext(ctx, "nft", "list", "table", "inet", firewallTable).Run() != nil {
+	if exec.CommandContext(ctx, nft, "list", "table", "inet", firewallTable).Run() != nil {
 		return nil
 	}
-	if output, err := exec.CommandContext(ctx, "nft", "delete", "table", "inet", firewallTable).CombinedOutput(); err != nil {
+	if output, err := exec.CommandContext(ctx, nft, "delete", "table", "inet", firewallTable).CombinedOutput(); err != nil {
 		return fmt.Errorf("firewall: %s", strings.TrimSpace(string(output)))
 	}
 	return nil

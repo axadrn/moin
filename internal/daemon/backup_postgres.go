@@ -306,9 +306,9 @@ func (e *postgresEngine) waitForPostgres(ctx context.Context) (pgTarget, error) 
 	return pgTarget{}, err
 }
 
-// Check loads a copy into a throwaway container of the same image, which
-// has no network, and reads every row of every table. Then it removes the
-// container. Of the app's own Postgres it only reads its roles, without
+// Check loads a copy into a mirror of the app's Postgres, which has no
+// network, and reads every row of every table. Then it removes the
+// mirror. Of the app's own Postgres it only reads its roles, without
 // their passwords: a copy names them, as owners, in grants and policies,
 // but does not hold them.
 func (e *postgresEngine) Check(ctx context.Context, from source) error {
@@ -323,23 +323,14 @@ func (e *postgresEngine) Check(ctx context.Context, from source) error {
 	if err != nil {
 		return notChecked{err}
 	}
-	name, remove := e.b.apps.throwawayContainer(ctx, "check", e.app, e.database.Service)
-	// One a check that was cut off left.
-	remove()
-	defer remove()
-	check := pgTarget{container: name, image: t.image, user: t.user, database: "moin_check"}
-	// The image wants a password. It goes through the environment:
-	// arguments show in ps. The service's own command runs too, like
-	// postgres -c shared_preload_libraries=pgaudit, which a copy may need.
-	// One that needs a file of the service does not start here: the
+	// The image wants a password. The service's own command runs too,
+	// like postgres -c shared_preload_libraries=pgaudit, which a copy may
+	// need. One that needs a file of the service does not start here: the
 	// check then says it could not check, and the copy still goes up.
-	args := append([]string{"run", "-d", "--name", name, "--network", "none",
-		"-e", "POSTGRES_PASSWORD", "-e", "POSTGRES_USER=" + t.user, t.image}, t.command...)
-	_, err = e.b.apps.outputEnv(ctx, []string{"POSTGRES_PASSWORD=" + rand.Text()}, "docker", args...)
-	if err == nil {
-		err = waitFor(ctx, check.answers)
-	}
-	if err != nil {
+	name, remove := e.b.apps.throwawayContainer(ctx, "check", e.app, e.database.Service)
+	defer remove()
+	check := pgTarget{container: name, user: t.user, database: "moin_check"}
+	if err := e.b.apps.mirror(ctx, t.container, name, []string{"POSTGRES_PASSWORD=" + rand.Text(), "POSTGRES_USER=" + t.user}, check.answers); err != nil {
 		return notChecked{fmt.Errorf("start a Postgres for the check: %w", err)}
 	}
 	// Without ON_ERROR_STOP: a role the image made already is no problem.
