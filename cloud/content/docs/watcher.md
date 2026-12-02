@@ -31,7 +31,7 @@ Your own watcher is free and open source: run it on a small second server. moin 
 
 Whatever the daemons report. Nothing to set up.
 
-- your servers, and the version of moin on each
+- your servers, and the version of moin on each: outdated when a newer release is out
 - their apps, and the release that runs
 - the domains of each app
 - the backups, and the last restore check
@@ -325,6 +325,8 @@ You stay signed in for 30 days. A new password in the config signs everyone out.
 The pages are the same as in moin cloud. The overview shows what needs you first, one line per server, then each server, the alerts and the backups. A server's page shows what needs you there, each thing with its detail or the command that settles it, then its apps, their domains as seen from outside, its databases and its knocks. Alerts shows every outage and restore check.
 
 The pages load themselves again every minute. They run no script and load nothing from elsewhere.
+
+A server that runs an older moin says `outdated, newest v1.2.4` next to its version. Its page names `moin update`, then `moin update <server>`. It is not something that needs you. A watcher you run asks GitHub for the newest release once an hour. `MOIN_NO_UPDATE_CHECK=1` turns it off. [New versions](/docs/cli#new-versions)
 
 What needs you: a silent server, what a server sees wrong itself, an app that stopped, a domain that is down, a backup that fails. An app you stopped with `moin stop` is grey, not red, and its domains are not visited. `moin start` or a deploy brings it back.
 

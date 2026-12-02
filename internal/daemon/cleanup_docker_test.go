@@ -45,9 +45,9 @@ func TestCleanupDocker(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(release, "compose.json"), []byte(`{"services": {"web": {"image": "`+named+`"}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	a.writeImages("shop", []string{old, named, inContainer})
+	writeState(a.appFile("shop"), App{Images: []string{old, named, inContainer}})
 
-	a.cleanup(ctx)
+	a.cleanup(ctx, "")
 
 	exists := func(tag string) bool {
 		return exec.Command("docker", "image", "inspect", tag).Run() == nil
@@ -60,7 +60,8 @@ func TestCleanupDocker(t *testing.T) {
 			t.Errorf("%s was removed", tag)
 		}
 	}
-	if got := strings.Join(a.rememberedImages("shop"), ","); got != named+","+inContainer {
+	state, _ := a.load("shop")
+	if got := strings.Join(state.Images, ","); got != named+","+inContainer {
 		t.Errorf("remembered = %s", got)
 	}
 }

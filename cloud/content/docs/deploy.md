@@ -37,6 +37,7 @@ my-app · 3f2a9c1 → my-server
 ✓ building  9s
 ✓ starting  12s
 ✓ database /data/my-app.db (/var/lib/moin/apps/my-app/volumes/data/my-app.db)
+✓ waiting for the certificate  8s
 ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
   SQLite found. See its backups: moin backups --app my-app --server my-server
   Nobody watches my-server yet. If it dies at 3 a.m., your users tell you first.
@@ -46,6 +47,8 @@ my-app · 3f2a9c1 → my-server
 moin sends the last commit of the folder to `my-server`, over SSH. The server builds it and starts it as `my-app`. `--app` names the app, never the folder. A name is lowercase letters, digits and dashes.
 
 Every step shows a spinner while it runs, then a tick and how long it took. The output of Docker and of the build shows dimmed under the step. It goes away when the step is done, and stays when the step fails.
+
+An app is live when your browser trusts its address. On a new address, moin first waits for its HTTPS certificate from Let's Encrypt: `waiting for the certificate`. That takes a few seconds, a minute at most. Still none after a minute? The deploy is done all the same and says `No certificate yet for https://my-app.example.com. It comes by itself once its DNS points at this server.` With `--json`, those addresses are in `certificate_pending`. The next deploy does not wait for them again: it waits only for addresses the deploy before did not have.
 
 `my-server` is a server you added with `moin servers add`, which installs Docker and moin there. A server without moin stops the deploy and says so. [Get started](/docs/getting-started)
 
@@ -150,7 +153,7 @@ moin follow --app my-app --server my-server --branch main
   Whoever can push to main deploys to my-server. A deploy that fails alerts.
 ```
 
-- The server makes a deploy key, `/var/lib/moin/follow/my-app/key`. Only its public half leaves the server.
+- The server makes a deploy key, `/var/lib/moin/apps/my-app/deploy.key`. Only its public half leaves the server.
 - With `gh` logged in, moin adds it to the GitHub repo by itself. Else it prints the key, and you add it as a deploy key with write access off.
 - Every minute the server asks the repo for the newest commit of the branch. A new one is cloned and deployed like a deploy from your laptop.
 - Name the branch and the repo: `--branch main --repo git@github.com:you/my-app.git`. Without `--branch` it is `main`. Without `--repo` moin asks on a terminal. Nothing is read from your folder.
@@ -303,7 +306,33 @@ This works before the first deploy too. The first deploy starts with the env.
 
 They live in `/var/lib/moin/apps/<app>/app.env` on the server, readable only by root. They never pass through anything but your SSH connection.
 
-In `compose.yml`, `${NAME}` takes the value from there. Every service gets them, so it needs no `env_file` for them. A `compose.yml` with `env_file: .env`, where `.env` is kept out of git, fails the deploy before anything starts: moin says to send the values with `moin env push .env --app my-app --server my-server` and to make the line optional, `env_file: [{path: .env, required: false}]`.
+In `compose.yml`, `${NAME}` takes the value from there. Each service gets only what its `compose.yml` names, as in plain Docker Compose:
+
+```yaml
+services:
+  web:
+    build: .
+    environment:
+      STRIPE_KEY: ${STRIPE_KEY}
+      DATABASE_URL: postgres://app:${DB_PASSWORD}@db/app
+  worker:
+    build: .
+    environment:
+      - STRIPE_KEY
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+```
+
+- `STRIPE_KEY: ${STRIPE_KEY}` and the short `- STRIPE_KEY` both take the value from the env.
+- A service that names nothing gets nothing. Here `db` never sees `STRIPE_KEY`.
+- A `.env` in your repo fills `${NAME}` too. Where both have a name, the env of `moin env` wins.
+- `env_file: .env` gives a service that file of your repo, as it is in your commit.
+- An app without its own `compose.yml` runs as one service, `web`. It gets every env var. Only `PORT` and `DATA_DIR` stay what moin sets.
+- The main service of a [catalog](/docs/catalog) app gets every env var too, like its SMTP settings.
+
+A `compose.yml` with `env_file: .env`, where `.env` is kept out of git, fails the deploy before anything starts. moin says to send the values with `moin env push .env --app my-app --server my-server`, and to name each one in the service's `environment` instead.
 
 ## Domains
 
@@ -418,7 +447,7 @@ moin compose --app my-app --server my-server > compose.yml
 To run the app on any server with Docker:
 
 1. Save it as `compose.yml` in a folder, next to your repo's files when it builds from them.
-2. Put a `.env` next to it with your env vars, and the values of the `.env` in your repo if it has one. Docker fills `${NAME}` from it, and the app reads it too.
+2. Put a `.env` next to it with your env vars, and the values of the `.env` in your repo if it has one. Docker fills `${NAME}` from it. The main service of an app without its own `compose.yml`, or from the catalog, reads it too.
 3. Point your domains at the new server.
 4. Run `docker compose up -d`. It needs Docker Compose 2.23.1 or newer, for the routes in `configs`.
 

@@ -3,7 +3,6 @@ package daemon
 import (
 	"errors"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -51,7 +50,7 @@ func TestEnvVarSetKeepsTheOthers(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
 	os.MkdirAll(a.appDir("shop"), 0o700)
-	os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("2"), 0o600)
+	writeState(a.appFile("shop"), App{Current: 2})
 	if _, err := SetEnvHere(dir, "shop", "PORT=3000\n"); err != nil {
 		t.Fatal(err)
 	}

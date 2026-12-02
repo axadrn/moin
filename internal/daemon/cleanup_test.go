@@ -24,7 +24,7 @@ func TestUnusedImages(t *testing.T) {
 	}
 }
 
-// TestRememberImages: the images file grows with the images of the
+// TestRememberImages: the images in app.json grow with the images of the
 // releases, so the names survive prune.
 func TestRememberImages(t *testing.T) {
 	a := newApps(t.TempDir())
@@ -40,7 +40,8 @@ func TestRememberImages(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.rememberImages("shop")
-	if got, want := a.rememberedImages("shop"), []string{"moin-shop-web:1", "postgres:16"}; !reflect.DeepEqual(got, want) {
+	state, _ := a.load("shop")
+	if got, want := state.Images, []string{"moin-shop-web:1", "postgres:16"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("remembered = %v, want %v", got, want)
 	}
 }

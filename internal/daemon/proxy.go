@@ -3,7 +3,6 @@ package daemon
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -93,7 +92,7 @@ type routes struct {
 	// servers are the addresses of the service's containers, such as
 	// http://my-app-web-1:8080.
 	servers []string
-	// users are the lines of the app's password file, user:hash, none for
+	// users are the lines of the app's password, user:hash, none for
 	// an app without a password. Every router of the app asks for it.
 	users []string
 }
@@ -101,7 +100,7 @@ type routes struct {
 // appRoutes are the routes of an app that runs as the compose project
 // name: the main service with its domains and instant address, another
 // one with its own domains, on a router of its own and its own port.
-// users are the lines of the app's password file.
+// users are the lines of the app's password (passwordUsers).
 func appRoutes(app, name string, detected protocol.Detected, services map[string]any, users []string) []routes {
 	list := []routes{}
 	if len(detected.Domains) > 0 || detected.Instant != "" {
@@ -263,11 +262,7 @@ func (a *apps) writeRoutes(app string) error {
 		}
 		services, _ := config["services"].(map[string]any)
 		// A file it can't read keeps the routes as they are.
-		var detected protocol.Detected
-		body, err := os.ReadFile(filepath.Join(a.releaseDir(app, current), "detected.json"))
-		if err == nil {
-			err = json.Unmarshal(body, &detected)
-		}
+		release, err := readRelease(a.releaseDir(app, current))
 		if err != nil {
 			return err
 		}
@@ -275,7 +270,7 @@ func (a *apps) writeRoutes(app string) error {
 		if err != nil {
 			return err
 		}
-		list = appRoutes(app, a.projectOf(app), detected, services, users)
+		list = appRoutes(app, a.projectOf(app), release.Detected, services, users)
 	}
 	file := a.routesFile(app)
 	if len(list) == 0 {
@@ -320,6 +315,12 @@ func (a *apps) ensureProxy(ctx context.Context, logf func(string, ...any)) error
 	mode := "direct"
 	if a.proxyMode != nil {
 		mode = a.proxyMode()
+	}
+	// Without its config moin can't tell whether a tunnel brings the web.
+	// The proxy stays as it is: it opens no port by mistake.
+	if mode == "" {
+		_, _, err := loadSecurity(filepath.Dir(a.dir))
+		return fmt.Errorf("the proxy stays as it is: %v", err)
 	}
 	if _, err := a.output(ctx, "docker", "network", "inspect", proxyNetwork); err != nil {
 		_, err = a.output(ctx, "docker", "network", "create", proxyNetwork)
@@ -396,12 +397,12 @@ func (a *apps) serveWeb(ctx context.Context, logf func(string, ...any)) error {
 	if err := a.ensureProxy(ctx, logf); err != nil {
 		return err
 	}
-	state := filepath.Dir(a.dir)
-	if _, ok := loadServerFile(state); !ok {
-		return nil
+	config, set, err := loadSecurity(filepath.Dir(a.dir))
+	if err != nil || !set {
+		return err
 	}
-	s := newSecurity(state, a)
-	return setFirewall(ctx, firewallRules(s.file, s.web()))
+	s := &security{apps: a, config: config}
+	return setFirewall(ctx, firewallRules(s.config, s.web()))
 }
 
 // proxyFlags configures Traefik for the mode. In direct mode the HTTPS
