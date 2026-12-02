@@ -114,7 +114,7 @@ func (a *apps) readComposeConfig(ctx context.Context, app, src string) (config, 
 // composeConfig runs docker compose config on the compose file of a source.
 func (a *apps) composeConfig(ctx context.Context, app, src, mode string) (map[string]any, error) {
 	args := []string{"compose", "-p", project(app), "--project-directory", src, "-f", composePath(src)}
-	args = append(args, a.envArgs(app)...)
+	args = append(args, a.envArgs(app, src)...)
 	raw, err := a.output(ctx, "docker", append(args, "config", "--format", "json", mode)...)
 	if err != nil {
 		return nil, fmt.Errorf("compose.yml: %w", err)

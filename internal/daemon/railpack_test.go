@@ -3,6 +3,7 @@ package daemon
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -142,10 +143,11 @@ func TestSetEnv(t *testing.T) {
 	if _, err := a.setEnv(protocol.EnvSet{App: "../etc", Set: map[string]string{"A": "1"}}); err == nil {
 		t.Fatal("an app name outside the apps was taken")
 	}
-	if args := a.envArgs("shop"); len(args) != 2 || args[1] != a.envFile("shop") {
-		t.Fatalf("only the app's env fills ${NAME}: %v", args)
+	src := t.TempDir()
+	if err := os.WriteFile(filepath.Join(src, ".env"), nil, 0o644); err != nil {
+		t.Fatal(err)
 	}
-	if args := a.envArgs("blog"); len(args) != 2 || args[1] != os.DevNull {
-		t.Fatalf("an app without an env reads no .env of its repo: %v", args)
+	if args := a.envArgs("shop", src); len(args) != 4 || args[1] != filepath.Join(src, ".env") || args[3] != a.envFile("shop") {
+		t.Fatalf("the source's .env goes first: %v", args)
 	}
 }
