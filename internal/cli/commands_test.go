@@ -89,9 +89,9 @@ func TestCommandTableHasTheFlagsOfTheCode(t *testing.T) {
 // command from the table. Short flags are gone, but -h is --help.
 func TestUnknownFlag(t *testing.T) {
 	for args, want := range map[string]string{
-		"logs --app shop -f":          "-f does not exist for " + build.Name + " logs. Its flags:\n--follow --tail --app --server --json --help",
-		"restore --app shop --nope=1": "--nope does not exist for " + build.Name + " restore. Its flags:\n--to --db --from --key --app --server --yes --json --help",
-		"servers rm prod -y":          "-y does not exist for " + build.Name + " servers rm. Its flags:\n--help",
+		"logs --app shop -f":                  "-f does not exist for " + build.Name + " logs. Its flags:\n--follow --tail --app --server --json --help",
+		"backups restore --app shop --nope=1": "--nope does not exist for " + build.Name + " backups restore. Its flags:\n--to --db --from --key-file --app --server --yes --json --help",
+		"servers rm --server prod -y":         "-y does not exist for " + build.Name + " servers rm. Its flags:\n--server --yes --help",
 	} {
 		err := run(t.Context(), strings.Fields(args), strings.NewReader(""), new(strings.Builder))
 		if err == nil || err.Error() != want {

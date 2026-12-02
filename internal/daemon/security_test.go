@@ -164,8 +164,9 @@ esac
 
 // Without nft the firewall says what to install, not an empty error.
 func TestFirewallWithoutNftSaysWhatToInstall(t *testing.T) {
+	fakeFirewall(t)
 	t.Setenv("PATH", t.TempDir())
-	err := setFirewall(t.Context(), firewallRules(SecurityConfig{Firewall: true}, true))
+	err := setFirewall(t.Context(), fixedRules(firewallRules(SecurityConfig{Firewall: true}, true)), false)
 	if !errors.Is(err, errNoNft) {
 		t.Fatalf("err = %v, want errNoNft", err)
 	}
@@ -408,7 +409,7 @@ func TestProxyStaysWhenTheFileCannotBeRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	bin := fakeFirewall(t)
-	if err := newApps(t.TempDir()).ensureProxy(t.Context(), func(string, ...any) {}); err == nil || !strings.Contains(err.Error(), "the proxy stays as it is") {
+	if err := newApps(t.TempDir()).ensureProxy(t.Context(), "", func(string, ...any) {}); err == nil || !strings.Contains(err.Error(), "the proxy stays as it is") {
 		t.Fatalf("err = %v", err)
 	}
 	if log := readFile(filepath.Join(bin, "log")); log != "" {
@@ -557,5 +558,180 @@ func TestBrokenServerJSON(t *testing.T) {
 	}
 	if log := readFile(filepath.Join(bin, "log")); log != "" {
 		t.Fatalf("it acted:\n%s", log)
+	}
+}
+
+// fakeKernel is fakeFirewall with an nft that keeps what it loads, like
+// the kernel: nft -f loads the table, nft list shows it, with counts that
+// change on every call unless -s, nft delete takes it away. It returns
+// the folder of the logs, where table is what is loaded.
+func fakeKernel(t *testing.T) string {
+	t.Helper()
+	bin := fakeFirewall(t)
+	nft := `#!/bin/sh
+dir=$(dirname "$0")
+echo "nft $*" >> "$dir/log"
+stateless=
+if [ "$1" = "-s" ]; then stateless=yes; shift; fi
+case "$1" in
+-f) tail -n +3 > "$dir/table" ;;
+list) [ -f "$dir/table" ] || exit 1; cat "$dir/table"; [ -n "$stateless" ] || echo "# packets $(wc -l < "$dir/log") bytes 60" ;;
+delete) rm -f "$dir/table" ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(bin, "nft"), []byte(nft), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return bin
+}
+
+// The firewall loads the rules only when the kernel has others: changed,
+// gone, or a boot copy that is not theirs. Counts that change don't count.
+func TestFirewallLoadsOnlyWhatDiffers(t *testing.T) {
+	bin := fakeKernel(t)
+	loads := func() int { return strings.Count(readFile(filepath.Join(bin, "log")), "nft -f") }
+	rules := firewallRules(SecurityConfig{Firewall: true}, true)
+	set := func(rules string, want int, why string) {
+		t.Helper()
+		if err := setFirewall(t.Context(), fixedRules(rules), false); err != nil {
+			t.Fatalf("%s: %v", why, err)
+		}
+		if loads() != want {
+			t.Fatalf("%s: %d loads, want %d", why, loads(), want)
+		}
+	}
+	set(rules, 1, "the first round")
+	if boot := readFile(firewallFile); !strings.HasPrefix(boot, firewallScript(rules)) {
+		t.Fatalf("the boot copy:\n%s", boot)
+	}
+	set(rules, 1, "the same rules again")
+	// Someone changed the rules, and the input chain is still there.
+	table := filepath.Join(bin, "table")
+	os.WriteFile(table, []byte("table inet moin {\n\tchain input {\n\t}\n}\n"), 0o600)
+	set(rules, 2, "a changed table")
+	os.Remove(table)
+	set(rules, 3, "a table that is gone")
+	// A boot copy that still holds the rules, but not what the kernel has.
+	os.WriteFile(firewallFile, []byte(firewallScript(rules)), 0o600)
+	set(rules, 4, "a stale boot copy")
+	set(firewallRules(SecurityConfig{Firewall: true}, false), 5, "other rules")
+	if !firewallLoaded(t.Context(), firewallRules(SecurityConfig{Firewall: true}, false)) {
+		t.Fatal("the rules just loaded are not loaded")
+	}
+}
+
+// Without nft moin can't tell whether its table is loaded. Where it
+// loaded one, taking it down fails: it never counts as no firewall.
+func TestRemoveFirewallWithoutNft(t *testing.T) {
+	fakeFirewall(t)
+	t.Setenv("PATH", t.TempDir())
+	if err := removeFirewall(t.Context()); err != nil {
+		t.Fatalf("a server moin never closed: %v", err)
+	}
+	os.WriteFile(firewallFile, []byte("table inet moin {\n}\n"), 0o600)
+	if err := removeFirewall(t.Context()); !errors.Is(err, errNoNft) {
+		t.Fatalf("err = %v, want errNoNft", err)
+	}
+	if !exists(firewallFile) {
+		t.Fatal("the boot copy is gone, with the table maybe still loaded")
+	}
+	if err := unlockSSH(t.Context(), t.TempDir()); !errors.Is(err, errNoNft) {
+		t.Fatalf("unlock: %v, want errNoNft", err)
+	}
+}
+
+// confirm stops the guard only when the kernel has what the config says:
+// not after a save the rules never followed, not when the config can't
+// be read.
+func TestConfirmKeepsTheGuardUntilTheRulesAreLoaded(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	bin := fakeKernel(t)
+	fakeCommand(t, "tailscale", `echo '{"BackendState":"NeedsLogin"}'`)
+	dir := t.TempDir()
+	stopped := func() bool { return strings.Contains(readFile(filepath.Join(bin, "log")), "stop "+guardUnit) }
+	// Saved, but never loaded.
+	os.WriteFile(config, []byte("security:\n  ssh_on_tailscale: true\n  firewall: true\n"), 0o600)
+	if _, err := ConfirmHere(t.Context(), dir); err == nil || stopped() {
+		t.Fatalf("rules not loaded: err %v, stopped %v", err, stopped())
+	}
+	os.WriteFile(config, []byte("security:\n  firewall: true\ntypo: yes\n"), 0o600)
+	if _, err := ConfirmHere(t.Context(), dir); err == nil || stopped() {
+		t.Fatalf("a config that can't be read: err %v, stopped %v", err, stopped())
+	}
+	os.WriteFile(config, []byte("security:\n  ssh_on_tailscale: true\n  firewall: true\n"), 0o600)
+	if err := setFirewall(t.Context(), fixedRules(firewallRules(SecurityConfig{SSHOnTailscale: true, Firewall: true}, false)), false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ConfirmHere(t.Context(), dir); err != nil || !stopped() {
+		t.Fatalf("rules loaded: err %v, stopped %v", err, stopped())
+	}
+}
+
+// fixedRules gives rules to setFirewall.
+func fixedRules(rules string) func() (string, error) {
+	return func() (string, error) { return rules, nil }
+}
+
+// Only one moin process changes the firewall at a time: the next waits
+// for the lock.
+func TestFirewallWaitsForTheLock(t *testing.T) {
+	bin := fakeKernel(t)
+	unlock, err := fileLock(firewallFile + ".lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error)
+	go func() {
+		done <- setFirewall(t.Context(), fixedRules(firewallRules(SecurityConfig{Firewall: true}, true)), false)
+	}()
+	time.Sleep(200 * time.Millisecond)
+	if log := readFile(filepath.Join(bin, "log")); log != "" {
+		t.Fatalf("it ran while another held the lock:\n%s", log)
+	}
+	unlock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(readFile(filepath.Join(bin, "log")), "nft -f") {
+		t.Fatal("no load after the lock")
+	}
+}
+
+// moin unlock always loads its rules: also when the boot copy says they
+// are loaded, while the kernel still keeps port 22 closed.
+func TestUnlockAlwaysLoads(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	os.WriteFile(config, []byte("security:\n  ssh_on_tailscale: true\n  firewall: true\n"), 0o600)
+	bin := fakeKernel(t)
+	closed, open := firewallRules(SecurityConfig{SSHOnTailscale: true, Firewall: true}, false), firewallRules(SecurityConfig{Firewall: true}, false)
+	if err := setFirewall(t.Context(), fixedRules(closed), false); err != nil {
+		t.Fatal(err)
+	}
+	loaded, _ := listFirewall(t.Context())
+	os.WriteFile(firewallFile, []byte(bootCopy(open, loaded)), 0o600)
+	if err := unlockSSH(t.Context(), t.TempDir()); err != nil && !strings.Contains(err.Error(), "sshd") {
+		t.Fatal(err)
+	}
+	if table := readFile(filepath.Join(bin, "table")); !strings.Contains(table, "\t\ttcp dport 22 accept") {
+		t.Fatalf("port 22 stays closed:\n%s", table)
+	}
+}
+
+// The round reads the config again under the lock: what moin unlock saved
+// after the round began counts.
+func TestRoundReadsTheConfigAgain(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	os.WriteFile(config, []byte("security:\n  firewall: true\n"), 0o600)
+	bin := fakeKernel(t)
+	dir := t.TempDir()
+	s := &security{apps: newApps(dir), config: SecurityConfig{SSHOnTailscale: true, Firewall: true}}
+	if err := setFirewall(t.Context(), s.rulesNow, false); err != nil {
+		t.Fatal(err)
+	}
+	if table := readFile(filepath.Join(bin, "table")); !strings.Contains(table, "\t\ttcp dport 22 accept") {
+		t.Fatalf("the round closed port 22 from what it read before:\n%s", table)
 	}
 }

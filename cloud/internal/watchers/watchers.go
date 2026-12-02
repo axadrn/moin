@@ -157,7 +157,7 @@ func (ws *Watchers) of(id string) (*watcher.Watcher, error) {
 	}
 	w.Send = ws.mail(id, space.Mail)
 	w.SendReported = ws.reported(id)
-	w.Connect = func(server string) string { return build.Name + " watcher connect " + server }
+	w.Connect = func(server string) string { return build.Name + " watcher connect --server " + server }
 	w.SetLatest(ws.Latest)
 	ws.byWorkspace[id] = w
 	return w, nil

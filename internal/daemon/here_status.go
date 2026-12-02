@@ -1,10 +1,12 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/internal/build"
@@ -55,6 +57,20 @@ type AppStatus struct {
 	// VERSION, like latest or 2.15.1.
 	Catalog string `json:"catalog,omitempty"`
 	Version string `json:"version,omitempty"`
+	// Commit is the commit the live release runs, and Deployed when that
+	// release started. A deploy from a folder checks that the folder has
+	// this commit. "" for a release without one, like a catalog app.
+	Commit string `json:"commit,omitempty"`
+	// Folder is the folder of the repo the live release came from, like
+	// apps/web, or "." for the root of the repo. A deploy from a folder
+	// checks it is the same. "" for a release from before moin kept it.
+	Folder   string    `json:"folder,omitempty"`
+	Deployed time.Time `json:"deployed,omitzero"`
+	// Image is the image the live release runs, as you named it, "" for
+	// one moin built.
+	Image string `json:"image,omitempty"`
+	// Branch is the branch the app follows, "" when it follows none.
+	Branch string `json:"branch,omitempty"`
 }
 
 // StatusHere looks at every app on this server.
@@ -82,6 +98,7 @@ func StatusHere(ctx context.Context, dir string) Status {
 		status.Needs = append(backupKeyNeeds(config, statuses), backupNeeds(config, statuses)...)
 		status.Needs = append(status.Needs, tailnetStatusNeeds(ctx, dir, config.Name)...)
 		status.Needs = append(status.Needs, bucketNeeds(config)...)
+		status.Needs = append(status.Needs, goneScheduleNeeds(config, statuses)...)
 	}
 	published := a.published(ctx)
 	for _, app := range a.names() {
@@ -90,18 +107,26 @@ func StatusHere(ctx context.Context, dir string) Status {
 			continue
 		}
 		detected := a.live(app)
+		record := a.record(app, release)
 		entry := AppStatus{
 			Name:      app,
 			Release:   release,
 			Running:   a.running(ctx, app),
 			Addresses: a.addresses(detected),
 			Password:  a.hasPassword(app),
-			Catalog:   a.record(app, release).Catalog,
+			Catalog:   record.Catalog,
+			Commit:    record.Commit,
+			Folder:    record.Folder,
+			Deployed:  record.At,
+			Image:     record.Image,
+		}
+		if f, ok := a.following(app); ok {
+			entry.Branch = f.Branch
 		}
 		entry.Stopped = !entry.Running && a.stoppedOnPurpose(app)
 		for _, port := range published[app] {
 			if known {
-				status.Needs = append(status.Needs, Need{Text: app + ": " + port.Text(), Command: build.Name + " secure " + config.Name})
+				status.Needs = append(status.Needs, Need{Text: app + ": " + port.Text(), Command: serverCommand(config.Name, "secure")})
 			}
 		}
 		if entry.Catalog != "" {
@@ -125,9 +150,9 @@ func backupKeyNeeds(config Config, statuses map[string][]protocol.DatabaseBackup
 	case config.Bucket == nil && !copied:
 		return nil
 	case config.BackupKey == nil:
-		return []Need{{Text: config.Name + ": no backup key of yours. When the server is gone, nobody can read its copies.", Command: build.Name + " bucket key " + config.Name}}
+		return []Need{{Text: config.Name + ": no backup key of yours. When the server is gone, nobody can read its copies.", Command: serverCommand(config.Name, "backups", "set", "--new-key")}}
 	case !config.BackupKey.Confirmed:
-		return []Need{{Text: config.Name + ": your backup key is not confirmed. Without it nobody can read the copies when the server is gone.", Command: build.Name + " bucket confirm " + config.Name}}
+		return []Need{{Text: config.Name + ": your backup key is not confirmed. Without it nobody can read the copies when the server is gone.", Command: serverCommand(config.Name, "backups", "confirm")}}
 	}
 	return nil
 }
@@ -138,7 +163,37 @@ func bucketNeeds(config Config) []Need {
 	if config.Bucket == nil || config.Bucket.Locked {
 		return nil
 	}
-	return []Need{{Text: config.Name + ": the bucket is not locked. A hacked server could delete its copies.", Command: build.Name + " bucket " + config.Name, Soft: true}}
+	return []Need{{Text: config.Name + ": the bucket is not locked. A hacked server could delete its copies.", Command: serverCommand(config.Name, "backups"), Soft: true}}
+}
+
+// goneScheduleNeeds says, for each app with a database, that the server's
+// own schedule from before counts no more, while config.yml still has
+// one, with the command that sets it for the app. An app that set the
+// same values itself needs nothing.
+func goneScheduleNeeds(config Config, statuses map[string][]protocol.DatabaseBackup) []Need {
+	gone := config.Backups.Gone
+	if gone == (Schedule{}) {
+		return nil
+	}
+	var needs []Need
+	for _, app := range slices.Sorted(maps.Keys(statuses)) {
+		own := config.Backups.Apps[app]
+		var flags []string
+		if gone.Every != "" && own.Every == "" {
+			flags = append(flags, "--every", gone.Every)
+		}
+		if gone.Keep != "" && own.Keep == "" {
+			flags = append(flags, "--keep", gone.Keep)
+		}
+		if len(statuses[app]) == 0 || len(flags) == 0 {
+			continue
+		}
+		needs = append(needs, Need{
+			Text:    app + ": the server-wide backup schedule is no longer used. Set it per app.",
+			Command: strings.Join(append([]string{ourName, "backups", "set", "--app", app, "--server", cmp.Or(config.Name, "<server>")}, flags...), " "),
+		})
+	}
+	return needs
 }
 
 // backupNeeds says what the backups of the apps need: an app with a
@@ -154,7 +209,7 @@ func backupNeeds(config Config, statuses map[string][]protocol.DatabaseBackup) [
 		}
 		copied := slices.ContainsFunc(databases, func(database protocol.DatabaseBackup) bool { return database.CopiedAt != nil })
 		if config.Bucket == nil && !copied {
-			needs = append(needs, Need{Text: app + ": no backup yet.", Command: build.Name + " bucket set " + config.Name})
+			needs = append(needs, Need{Text: app + ": no backup yet.", Command: serverCommand(config.Name, "backups", "set", "--bucket", "<name>")})
 			continue
 		}
 		for _, database := range databases {

@@ -38,9 +38,14 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 		_ = exec.CommandContext(ctx, "systemctl", "daemon-reload").Run()
 	}
 
-	// The apps' projects and volumes are in app.json. It can go after the
-	// next release, like MoveToAppJSON.
 	if withApps {
+		// The firewall goes first, before anything is deleted: when it
+		// can't, moin stays, with its unlock.
+		if err := removeFirewall(ctx); err != nil {
+			return nil, err
+		}
+		// The apps' projects and volumes are in app.json. It can go after
+		// the next release, like MoveToAppJSON.
 		if err := MoveToAppJSON(dir); err != nil {
 			return nil, err
 		}
@@ -76,7 +81,9 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 		logf("removing the proxy, the tunnel and the firewall")
 		_, _ = a.output(ctx, "docker", "rm", "-f", proxyName)
 		_, _ = a.output(ctx, "docker", "network", "rm", proxyNetwork)
-		resetNetwork(ctx)
+		if err := resetNetwork(ctx); err != nil {
+			return nil, err
+		}
 		err = os.RemoveAll(dir)
 		if err != nil {
 			return nil, err
@@ -102,14 +109,19 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 			logf("port 22 is open to the internet again, and the firewall is off")
 		}
 		// The config stays, but a moin installed again later starts with
-		// nothing closed.
+		// nothing closed. It keeps the tunnel, which still carries the
+		// web: that moin keeps the proxy behind it, off ports 80 and 443.
 		whole, err := readConfig()
 		if err != nil {
 			return nil, fmt.Errorf("%w. Fix the file, then run this again, so it forgets what was closed", err)
 		}
 		if whole.Security != nil {
 			err := changeConfig(func(whole *Config) error {
-				whole.Security = nil
+				if whole.Security == nil || whole.Security.TunnelToken == "" {
+					whole.Security = nil
+				} else {
+					whole.Security = &SecurityConfig{TunnelToken: whole.Security.TunnelToken}
+				}
 				return nil
 			})
 			if err != nil {

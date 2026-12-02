@@ -25,8 +25,10 @@ const usageTagline = "your app on your server. Backups checked every day."
 // usageFooter is the end of the help, under the commands.
 const usageFooter = `A server is known by its own name, like web-1. moin servers add
 <user@host> adds it to this laptop. A command for one app names it, and
-its server: moin logs --app shop --server web-1. Every reading command
-takes --json. Every command shows its flags with --help.
+its server: moin logs --app shop --server web-1. A command for one
+server names it: moin secure --server web-1. On a list, --app and
+--server narrow it. Every reading command takes --json. Every command
+shows its flags with --help.
 
 Docs: https://moin.run/docs`
 
@@ -77,7 +79,6 @@ func printUsage(w io.Writer) {
 
 // Run runs one command and returns the exit code.
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	// SIGHUP too: a closed terminal still lets env edit remove its file.
 	ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 	defer stop()
 
@@ -184,16 +185,24 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	case "catalog":
 		return catalogList(ctx, rest, stdout)
 	case "backups":
-		return backups(ctx, rest, stdout)
+		return backups(ctx, rest, stdin, stdout)
 	case "backup":
-		if len(rest) > 0 && rest[0] == "download" {
-			return backupDownload(ctx, rest[1:], stdin, stdout)
+		if verb, _ := verbOf(rest, "app", "server", "to", "db", "out", "key-file"); verb == "download" {
+			return fmt.Errorf("%s backup download does not exist. Download a copy: `%s backups download --app <app> --server <server> --copy <copy>`", build.Name, build.Name)
 		}
-		return backUp(ctx, rest, stdout)
+		return fmt.Errorf("%s backup does not exist. A copy now: `%s backups add --app <app> --server <server>`", build.Name, build.Name)
 	case "restore":
-		return restore(ctx, rest, stdin, stdout)
+		return fmt.Errorf("%s restore does not exist. Go back to a copy: `%s backups restore --app <app> --server <server> --to <copy>`", build.Name, build.Name)
 	case "bucket":
-		return bucket(ctx, rest, stdin, stdout)
+		switch verb, _ := verbOf(rest, "server", "bucket", "endpoint", "region", "path", "access-key", "public"); verb {
+		case "set":
+			return fmt.Errorf("%s bucket set does not exist. Set the bucket: `%s backups set --server <server> --bucket <name>`", build.Name, build.Name)
+		case "key":
+			return fmt.Errorf("%s bucket key does not exist. A new backup key: `%s backups set --server <server> --new-key`. Or one you have: `%s backups set --server <server> --public-key <age1…>`", build.Name, build.Name, build.Name)
+		case "confirm":
+			return fmt.Errorf("%s bucket confirm does not exist. Confirm your backup key: `%s backups confirm --server <server>`", build.Name, build.Name)
+		}
+		return fmt.Errorf("%s bucket does not exist. Where the copies go: `%s backups --server <server>`", build.Name, build.Name)
 	case "alerts":
 		return alerts(ctx, rest, stdin, stdout)
 	case "secure":

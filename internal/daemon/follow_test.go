@@ -166,3 +166,18 @@ func TestValidBranch(t *testing.T) {
 		}
 	}
 }
+
+// The server refuses a repo address with a password or a token too,
+// without saying it.
+func TestFollowRefusesARepoWithASecret(t *testing.T) {
+	dir := t.TempDir()
+	a := newApps(dir)
+	if err := writeState(a.appFile("shop"), App{Current: 1}); err != nil {
+		t.Fatal(err)
+	}
+	for _, repo := range []string{"https://ada:s3cret@github.com/you/shop.git", "git:s3cret@github.com:you/shop.git", "", "-oProxyCommand=x"} {
+		if _, err := FollowHere(dir, "shop", repo, "main"); !errors.Is(err, ErrRepoWithSecret) {
+			t.Errorf("%q: %v, want ErrRepoWithSecret", repo, err)
+		}
+	}
+}

@@ -78,7 +78,7 @@ func newSite(config Config, dir string, now time.Time) (*site, error) {
 func Run(ctx context.Context, listen, configPath, dir string) error {
 	config, err := LoadConfig(configPath)
 	if errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("no config at %s yet. Make one with `%s watcher token <server> --url https://watcher.example.com`", configPath, build.Name)
+		return fmt.Errorf("no config at %s yet. Make one with `%s watcher token --server <server> --url https://watcher.example.com`", configPath, build.Name)
 	}
 	if err != nil {
 		return err

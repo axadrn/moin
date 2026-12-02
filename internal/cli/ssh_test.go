@@ -124,34 +124,6 @@ func TestDeployNeedsTheApp(t *testing.T) {
 	}
 }
 
-// TestEditUntilValid opens the editor again after a mistake and keeps the
-// fixed file.
-func TestEditUntilValid(t *testing.T) {
-	dir := t.TempDir()
-	editor := filepath.Join(dir, "editor.sh")
-	script := "#!/bin/sh\nif [ -e " + dir + "/once ]; then echo 'A=\"fixed\"' > \"$1\"; else touch " + dir + "/once; echo 'A=\"broken' > \"$1\"; fi\n"
-	if err := os.WriteFile(editor, []byte(script), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("EDITOR", editor)
-	got, err := editUntilValid(t.Context(), "shop", []byte("A=\"1\"\n"), strings.NewReader(""), io.Discard)
-	if err != nil || string(got) != "A=\"fixed\"\n" {
-		t.Errorf("got %q, %v", got, err)
-	}
-}
-
-// TestEditUntilValidGivesUp when the editor saves the same mistake again.
-func TestEditUntilValidGivesUp(t *testing.T) {
-	editor := filepath.Join(t.TempDir(), "editor.sh")
-	if err := os.WriteFile(editor, []byte("#!/bin/sh\necho 'A=\"broken' > \"$1\"\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("EDITOR", editor)
-	if _, err := editUntilValid(t.Context(), "shop", []byte("A=\"1\"\n"), strings.NewReader(""), io.Discard); err == nil {
-		t.Error("the same mistake twice: want an error")
-	}
-}
-
 // testLaptop gives the test a laptop of its own, which knows the servers
 // prod, my-server and web-1, each reached by its name.
 func testLaptop(t *testing.T) {
@@ -244,7 +216,7 @@ func TestSSHErrors(t *testing.T) {
 // to update the server: the CLI is most likely newer.
 func TestHereUsageSaysUpdate(t *testing.T) {
 	err := here(t.Context(), []string{"bucket", "what"}, strings.NewReader(""), io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "moin update <server>") {
+	if err == nil || !strings.Contains(err.Error(), "moin update --server <server>") {
 		t.Errorf("err = %v", err)
 	}
 }

@@ -15,8 +15,9 @@ import (
 	"github.com/axadrn/moin/internal/style"
 )
 
-// keys is `moin keys <server>`: the SSH keys that may log in as root,
-// which is who may run moin there. `keys add` and `keys rm` change them.
+// keys is `moin keys`: the SSH keys that may log in as root on each
+// server, which is who may run moin there. --server narrows it to one.
+// `keys add` and `keys rm` change them.
 func keys(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) > 0 && args[0] == "add" {
 		return addKey(ctx, args[1:], stdin, stdout)
@@ -24,43 +25,53 @@ func keys(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer)
 	if len(args) > 0 && args[0] == "rm" {
 		return removeKey(ctx, args[1:], stdin, stdout)
 	}
-	flags := newFlags("keys", "keys <server> [--json], or keys add <server> <file.pub>, or keys rm <server> <name>").withJSON()
+	flags := newFlags("keys", "keys [--server <server>] [--json], or keys add <file.pub> --server <server>, or keys rm <name> --server <server>").withServer().withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, _, err := flags.serverArgs(0)
+	list := []serverKeys{}
+	err := eachServer(ctx, flags, []string{"keys"}, func(server string, keys []daemon.Key) {
+		list = append(list, serverKeys{Server: server, Keys: keys})
+	})
 	if err != nil {
-		return err
-	}
-	var list []daemon.Key
-	if err := sshJSON(ctx, server, []string{"keys"}, nil, &list); err != nil {
 		return err
 	}
 	if flags.json() {
 		return printJSON(stdout, list)
 	}
-	rows := [][]string{}
-	for _, key := range list {
-		name := key.Comment
-		if name == "" {
-			name = badge(stdout, style.Muted.Render("no name"), "-")
-		}
-		rows = append(rows, []string{name, style.Muted.Render(key.Fingerprint)})
+	if len(list) == 0 {
+		fmt.Fprintln(stdout, "No servers yet.")
+		hint(stdout, "Add one:", build.Name+" servers add <user@host>")
+		return nil
 	}
-	table(stdout, []string{"NAME", "FINGERPRINT"}, rows)
-	fmt.Fprintln(stdout)
-	hint(stdout, "Each key may log in as root and run "+build.Name+". Add one with", build.Name+" keys add "+server+" anna.pub")
+	for _, each := range list {
+		fmt.Fprintln(stdout, style.Bold.Render(each.Server))
+		for _, key := range each.Keys {
+			name := key.Comment
+			if name == "" {
+				name = badge(stdout, style.Muted.Render("no name"), "-")
+			}
+			fmt.Fprintln(stdout, "  "+name+"  "+style.Muted.Render(key.Fingerprint))
+		}
+	}
+	hint(stdout, "Each key may log in as root and run "+build.Name+". Add one with", build.Name+" keys add anna.pub --server "+listedServer(list[0].Server, len(list)))
 	return nil
+}
+
+// serverKeys is the keys of one server, for `moin keys`.
+type serverKeys struct {
+	Server string       `json:"server"`
+	Keys   []daemon.Key `json:"keys"`
 }
 
 // addKey adds the public key in a .pub file. Left out, it is asked on a
 // terminal.
 func addKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("keys add", "keys add <server> <file.pub>")
+	flags := newFlags("keys add", "keys add <file.pub> --server <server>").withServer()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, rest, err := flags.serverArgs(1)
+	server, rest, err := serverFlags(flags, 1)
 	if err != nil {
 		return err
 	}
@@ -124,11 +135,11 @@ func isPublicKey(body []byte) bool {
 // removeKey removes a key by its name, the comment at its end, or its
 // fingerprint. The server refuses the key this session logged in with.
 func removeKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("keys rm", "keys rm <server> <name or fingerprint> [--yes]").withYes()
+	flags := newFlags("keys rm", "keys rm <name or fingerprint> --server <server> [--yes]").withServer().withYes()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, rest, err := flags.serverArgs(1)
+	server, rest, err := serverFlags(flags, 1)
 	if err != nil {
 		return err
 	}

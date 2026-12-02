@@ -1,6 +1,6 @@
 #!/bin/sh
 # moin.run's own script: it puts a release of the site on its server.
-# People who run moin never need it. They update with `moin update <server>`.
+# People who run moin never need it. They update with `moin update --server <server>`.
 #
 # On the server, as root: /opt/moin/update.sh [version]
 # Without a version it takes the newest release.

@@ -41,11 +41,9 @@ func newClickhouseEngine(b *backups, app string, database protocol.Database) *cl
 	return e
 }
 
-// clickhouseTarget is a running ClickHouse: its container and the exact
-// image it runs.
+// clickhouseTarget is a running ClickHouse: its container.
 type clickhouseTarget struct {
 	container string
-	image     string
 }
 
 // clickhouseOwn are the databases ClickHouse keeps for itself, as a list
@@ -53,8 +51,8 @@ type clickhouseTarget struct {
 const clickhouseOwn = `'system', 'INFORMATION_SCHEMA', 'information_schema'`
 
 func (e *clickhouseEngine) target(ctx context.Context) (clickhouseTarget, error) {
-	container, image, err := e.b.apps.serviceContainer(ctx, e.app, e.database.Service, "ClickHouse")
-	return clickhouseTarget{container: container, image: image}, err
+	container, err := e.b.apps.serviceContainer(ctx, e.app, e.database.Service, "ClickHouse")
+	return clickhouseTarget{container: container}, err
 }
 
 // sql runs statements in the container and returns their rows, tabs
@@ -174,7 +172,7 @@ func (t clickhouseTarget) databases(ctx context.Context) ([]string, error) {
 func (e *clickhouseEngine) replace(ctx context.Context, zip io.Reader) error {
 	t, err := e.target(ctx)
 	if err == nil {
-		err = waitFor(ctx, t.answers)
+		err = waitFor(ctx, t.container, t.answers)
 	}
 	if err != nil {
 		return err
@@ -211,10 +209,9 @@ func (e *clickhouseEngine) Size(ctx context.Context) (int64, error) {
 	return size, nil
 }
 
-// Check restores a copy in a throwaway container of the same image,
-// which has no network, and reads every row of every table. Then it
-// removes the container. Nothing of the check touches the app's own
-// ClickHouse.
+// Check restores a copy in a mirror of the app's ClickHouse, which has
+// no network, and reads every row of every table. Then it removes the
+// mirror. Nothing of the check touches the app's own ClickHouse.
 func (e *clickhouseEngine) Check(ctx context.Context, from source) error {
 	t, err := e.target(ctx)
 	if err == nil {
@@ -225,15 +222,9 @@ func (e *clickhouseEngine) Check(ctx context.Context, from source) error {
 		return notChecked{err}
 	}
 	name, remove := e.b.apps.throwawayContainer(ctx, "check", e.app, e.database.Service)
-	// One a check that was cut off left.
-	remove()
 	defer remove()
-	check := clickhouseTarget{container: name, image: t.image}
-	_, err = e.b.apps.output(ctx, "docker", "run", "-d", "--name", name, "--network", "none", t.image)
-	if err == nil {
-		err = waitFor(ctx, check.answers)
-	}
-	if err != nil {
+	check := clickhouseTarget{container: name}
+	if err := e.b.apps.mirror(ctx, t.container, name, nil, check.answers); err != nil {
 		return notChecked{fmt.Errorf("start a ClickHouse for the check: %w", err)}
 	}
 	if err := check.load(ctx, from.copy); err != nil {

@@ -48,8 +48,6 @@ import (
 //	  public: age1…
 //	  confirmed: true
 //	backups:
-//	  every: 1h
-//	  keep: 7d
 //	  apps:
 //	    my-app:
 //	      every: 15m
@@ -118,22 +116,24 @@ type BackupKey struct {
 	Confirmed bool   `yaml:"confirmed,omitempty" json:"confirmed"`
 }
 
-// Backups is how often the databases are copied and how long a copy is
-// kept: one schedule for the server, and one for each app that has its own.
+// Backups is how often the databases of each app are copied and how long
+// a copy is kept. An app without its own takes the default.
 type Backups struct {
-	Schedule `yaml:",inline"`
-	Apps     map[string]Schedule `yaml:"apps,omitempty"`
+	Apps map[string]Schedule `yaml:"apps,omitempty"`
+	// Gone is the server's own schedule from before each app had its own.
+	// It counts no more. It is read, so a config that still has it works.
+	Gone Schedule `yaml:",inline"`
 }
 
 // Schedule is how an app is backed up: a copy every Every, each kept
 // Keep. Both are a number and m, h or d, like 15m, 1h or 7d. An empty one
-// takes the server's, and that the default.
+// takes the default.
 type Schedule struct {
 	Every string `yaml:"every,omitempty"`
 	Keep  string `yaml:"keep,omitempty"`
 }
 
-// The schedule of a server nobody set one for, and the least it takes.
+// The schedule of an app nobody set one for, and the least it takes.
 const (
 	defaultEvery = time.Hour
 	defaultKeep  = 7 * day
@@ -158,13 +158,12 @@ func span(word string) (time.Duration, error) {
 // is too short for it is a mistake in the config (check).
 func (c Config) schedule(app string) (every, keep time.Duration) {
 	every, keep = defaultEvery, defaultKeep
-	for _, s := range []Schedule{c.Backups.Schedule, c.Backups.Apps[app]} {
-		if d, err := span(s.Every); err == nil {
-			every = d
-		}
-		if d, err := span(s.Keep); err == nil {
-			keep = d
-		}
+	own := c.Backups.Apps[app]
+	if d, err := span(own.Every); err == nil {
+		every = d
+	}
+	if d, err := span(own.Keep); err == nil {
+		keep = d
 	}
 	return every, keep
 }
@@ -172,11 +171,8 @@ func (c Config) schedule(app string) (every, keep time.Duration) {
 // check says what is wrong in the config, so a typo never changes how long
 // copies are kept without a word.
 func (c Config) check() error {
-	schedules := map[string]Schedule{"backups": c.Backups.Schedule}
 	for app, schedule := range c.Backups.Apps {
-		schedules["backups of "+app] = schedule
-	}
-	for where, schedule := range schedules {
+		where := "backups of " + app
 		for _, word := range []string{schedule.Every, schedule.Keep} {
 			if _, err := span(word); word != "" && err != nil {
 				return fmt.Errorf("%s: %w", where, err)

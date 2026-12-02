@@ -57,7 +57,7 @@ templ Server(p ServerProps) {
 			{ "Outdated, newest " + p.Server.Latest + ". On your laptop: " }
 			@components.InlineCode(build.Name + " update")
 			{ "then " }
-			@components.InlineCode(build.Name + " update " + p.Server.Name)
+			@components.InlineCode(build.Name + " update --server " + p.Server.Name)
 		</p>
 	}
 	if needs := p.Server.NeedsYou(); len(needs) > 0 {

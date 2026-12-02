@@ -72,9 +72,9 @@ my-app · 3f2a9c1 → my-server
 ✓ database postgres-db (Postgres, service db)
 ✓ waiting for the certificate  8s
 ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
-  Postgres found. No backup yet: moin bucket set my-server
+  Postgres found. No backup yet: moin backups set --server my-server --bucket <name>
   Nobody watches my-server yet. If it dies at 3 a.m., your users tell you first.
-  moin watcher connect my-server   30 days free. No card.
+  moin watcher connect --server my-server   30 days free. No card.
 ```
 
 `--app` names the app, never the folder.
@@ -93,7 +93,7 @@ moin looks at your folder, and builds it like this:
 
 Railpack says what it found, like `→ Railpack: Node 24.11.1, start: npm run start`, dimmed under the step.
 
-Without a compose file, your app listens on `PORT`, which is `8080`, on every address, not only `localhost`. A SQLite file goes in `DATA_DIR`, which is `/data`, so it is kept and backed up. Settings and secrets go in its env: `moin env edit --app my-app --server my-server`. [Docker and compose](/docs/basics/docker)
+Without a compose file, your app listens on `PORT`, which is `8080`, on every address, not only `localhost`. A SQLite file goes in `DATA_DIR`, which is `/data`, so it is kept and backed up. Settings and secrets go in its env: `moin env set <NAME> --app my-app --server my-server`. [Docker and compose](/docs/basics/docker)
 
 ## 6. Close public SSH
 
@@ -116,7 +116,7 @@ Where your domain lives, add an A record: `my-app` → `203.0.113.7`. HTTPS foll
 ## 8. Close the rest
 
 ```bash
-moin secure my-server
+moin secure --server my-server
 ```
 
 It asks for a Cloudflare Tunnel token. Paste it, and send `my-app.example.com` to `http://moin-traefik:8080` in the tunnel's Public Hostnames. Now no public TCP port is left. Enter without a token keeps the web on 80 and 443, and closes everything else. [Cloudflare Tunnel](/docs/basics/cloudflare-tunnel)
@@ -126,10 +126,10 @@ It asks for a Cloudflare Tunnel token. Paste it, and send `my-app.example.com` t
 Make a bucket at any S3-compatible provider, best not the one of your server. Then:
 
 ```bash
-moin bucket set my-server
+moin backups set --server my-server --bucket backups
 ```
 
-It asks for the endpoint, the bucket name, the access key and the secret key. Then it shows your backup key, once:
+It asks for the endpoint, the access key and the secret key. Then it shows your backup key, once:
 
 ```text
 ✓ my-server backs up to backups. The first copies come within a minute
@@ -152,17 +152,17 @@ Save it in your password manager first. Then paste it back. [What a backup is](/
 
 ```bash
 moin backups --app my-app --server my-server
-moin restore --app my-app --server my-server
+moin backups restore --app my-app --server my-server --to <copy>
 ```
 
-`moin backups` lists the copies, and the last daily restore check. The copy that check proved says `✓ checked`. `moin restore` lets you pick a copy, and keeps the data from before as an undo. Try it once now, on a quiet day. [Backups](/docs/backups#restore)
+`moin backups` lists the copies, and the last daily restore check. The copy that check proved says `✓ checked`. `moin backups restore` goes back to the copy you name, and keeps the data from before as an undo. Try it once now, on a quiet day. [Backups](/docs/backups#restore)
 
 ## 11. Someone who notices
 
 A dead server can't tell you it's dead. Let moin cloud watch it:
 
 ```bash
-moin watcher connect my-server
+moin watcher connect --server my-server
 ```
 
 The first time, the browser signs your laptop in.

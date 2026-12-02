@@ -124,7 +124,7 @@ var homeDeploy = []components.TerminalLine{
 	{Kind: "step", Text: "→ sending the source"},
 	{Kind: "step", Text: "→ building"},
 	{Kind: "done", Text: "✓ moin. my-app is live: https://my-app.203-0-113-7.sslip.io"},
-	{Kind: "hint", Text: "  Postgres found. No backup yet: moin bucket set my-server"},
+	{Kind: "hint", Text: "  Postgres found. No backup yet: moin backups set --server my-server --bucket <name>"},
 }
 
 // ---------------------------------------------------------------- lose nothing
@@ -156,7 +156,7 @@ var homeBackups = []components.TerminalLine{
 	{Text: "COPY                      TAKEN     SIZE"},
 	{Text: "20261127T070000Z-118204   12m ago   41 MB"},
 	{Text: "20261127T060000Z-730551   1h ago    41 MB"},
-	{Kind: "hint", Text: "  Go back to one with moin restore --app my-app --server my-server --to <copy>"},
+	{Kind: "hint", Text: "  Go back to one with moin backups restore --app my-app --server my-server --to <copy>"},
 }
 
 // homeChat is the watcher's chat in Telegram: two alerts, as the watcher

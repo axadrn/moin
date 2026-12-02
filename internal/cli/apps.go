@@ -20,7 +20,7 @@ import (
 )
 
 // apps is `moin apps`: every app on every server, the table of `moin`.
-// `moin apps rm` removes one.
+// --app and --server narrow it. `moin apps rm` removes one.
 func apps(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) > 0 && args[0] == "rm" {
 		return removeApp(ctx, args[1:], stdin, stdout)
@@ -333,10 +333,11 @@ func execCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	own, command := execArgs(args)
 	flags := newFlags("exec", "exec --app <app> --server <server> [--service web] -- <command> [args]").withApp()
 	service := flags.String("service", "", flags.does("service"))
+	// Before parse: a stop there prints the line with -- <command>.
+	flags.command = command
 	if err := flags.parse(own); err != nil {
 		return err
 	}
-	flags.command = command
 	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
 		return err
