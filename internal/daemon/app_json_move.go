@@ -27,12 +27,16 @@ func (a *apps) oldFollowDir(app string) string {
 }
 
 // MoveToAppJSON moves the small files of every app on this server into
-// its app.json, what it follows into its folder, and the small files of
-// each release into its release.json. The daemon runs it when it starts,
+// its app.json, what it follows into its folder, the small files of each
+// release into its release.json, and what the daemon remembered in its own
+// files into state.db. The daemon runs it when it starts,
 // and every `moin here` command first. When it fails, they stop: nothing
 // runs on files that moved only halfway. Nothing restarts, and no path
 // Docker or the proxy uses changes.
 func MoveToAppJSON(dir string) error {
+	if err := moveToStateDB(dir); err != nil {
+		return fmt.Errorf("move into state.db: %w", err)
+	}
 	a := newApps(dir)
 	for _, app := range a.names() {
 		if err := a.moveToAppJSON(app); err != nil {

@@ -185,9 +185,9 @@ func TestWatchCountsOutliveARestart(t *testing.T) {
 	// Nothing changed, nothing is written.
 	saved := again.saved
 	again.save()
-	info, _ := os.Stat(again.stateFile())
+	info, _ := os.Stat(filepath.Join(dir, stateFile))
 	again.save()
-	if after, _ := os.Stat(again.stateFile()); saved != nil || !after.ModTime().Equal(info.ModTime()) {
+	if after, _ := os.Stat(filepath.Join(dir, stateFile)); saved != nil || !after.ModTime().Equal(info.ModTime()) {
 		t.Error("the state is written again without a change")
 	}
 }
