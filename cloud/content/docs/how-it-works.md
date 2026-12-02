@@ -62,7 +62,7 @@ There is one way back, and you take it yourself: a restore. Your CLI asks the se
 1. Your laptop sends the committed source of the folder over SSH, as a tar file.
 2. The server builds it. With a `Dockerfile` or a `compose.yml`, from those. Without, moin builds it with [Railpack](https://railpack.com).
 3. It starts the new deploy and waits until it runs.
-4. It points your domains at it, with HTTPS from Let's Encrypt.
+4. The [proxy](/docs/basics/proxy) points your domains at it, with HTTPS from Let's Encrypt.
 5. If the new deploy does not come up, the one before runs again.
 
 No registry, no build on your laptop, no CI needed. Want a registry anyway? `moin deploy my-server --image ghcr.io/you/my-app:1.4` makes the server pull the image, and `moin registry set` logs it in to a private one. [Deploy](/docs/deploy#deploy-an-image-from-your-registry)
@@ -74,6 +74,8 @@ moin keeps its files in the four standard places of Linux, like k3s and Docker d
 Settings and data live apart. So removing moin can keep your settings, and your apps keep their data. [Remove moin](/docs/cli#remove-moin-from-a-server)
 
 The proxy sees only two folders: `traefik` and `routes`. [The proxy](/docs/security#the-proxy)
+
+Your team is the keys in `/root/.ssh/authorized_keys`. `moin keys add` and `moin keys rm` change it. [Teams](/docs/teams)
 
 The files marked secret hold keys or passwords. Only root can read them. [Where your secrets live](/docs/security#where-your-secrets-live) The config key by key: [Server config](/docs/config). Copies and undos: [Backups](/docs/backups#undo-a-restore).
 
@@ -137,7 +139,7 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
             └── railpack-*.json           Railpack's plan and findings (only built with Railpack)
 
 # Not moin's folders, but moin writes here too:
-/root/.ssh/authorized_keys                the SSH keys moin keys add lets in
+/root/.ssh/authorized_keys                your team: one line per SSH key that may log in as root. SSH's file
 /root/.docker/config.json                 secret: registry logins from moin registry set. Docker's file
 /var/lib/docker/volumes/                  the named volumes of your apps. Docker's own folder
 ```
