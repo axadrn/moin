@@ -185,7 +185,7 @@ func TestFinishImageDeployKeepsTheOtherImages(t *testing.T) {
 	start := protocol.DeployStart{App: "blog", Number: 4, Image: "ghcr.io/me/blog:abc"}
 	running := map[string]string{"web": "ghcr.io/me/blog:old", "worker": "moin-blog-worker:3", "redis": "redis:7"}
 	env := map[string]string{"KEY": "a$b"}
-	err := finish(&release{start: start, config: base, detected: protocol.Detected{Service: "web"}, running: running, composeJSON: file, envFile: "/state/apps/blog/app.env", env: env})
+	err := finish(&release{start: start, config: base, detected: protocol.Detected{Kind: "compose", Service: "web"}, running: running, composeJSON: file, envFile: "/state/apps/blog/app.env", env: env})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,10 +205,10 @@ func TestFinishImageDeployKeepsTheOtherImages(t *testing.T) {
 		t.Fatalf("compose.json holds an env value:\n%s", body)
 	}
 	web, worker, redis := config.Services["web"], config.Services["worker"], config.Services["redis"]
-	if web.Image != "ghcr.io/me/blog:abc" || web.Build != nil || !slices.Equal(web.EnvFile, []string{"/state/apps/blog/app.env"}) {
+	if web.Image != "ghcr.io/me/blog:abc" || web.Build != nil || web.EnvFile != nil {
 		t.Fatalf("web = %+v", web)
 	}
-	if worker.Image != "moin-blog-worker:3" || worker.Build != nil || len(worker.EnvFile) != 1 {
+	if worker.Image != "moin-blog-worker:3" || worker.Build != nil || worker.EnvFile != nil {
 		t.Fatalf("worker = %+v", worker)
 	}
 	if redis.Image != "redis:7" || redis.EnvFile != nil || redis.Restart != "unless-stopped" {
@@ -216,6 +216,51 @@ func TestFinishImageDeployKeepsTheOtherImages(t *testing.T) {
 	}
 	if builds(base) != true {
 		t.Fatal("finish changed the base")
+	}
+}
+
+// A service of your own compose.yml gets the env it names, like in plain
+// Docker Compose. The main service of a compose file moin made, for a repo
+// without one or from the catalog, reads the whole env file, and the PORT
+// moin set stays.
+func TestFinishEnv(t *testing.T) {
+	for _, kind := range []string{"compose", "dockerfile", "railpack", "image", "catalog"} {
+		base := map[string]any{"services": map[string]any{
+			"web": map[string]any{"image": "shop:1", "environment": map[string]any{"PORT": "8080", "KEY": "${KEY}"}},
+		}}
+		file := filepath.Join(t.TempDir(), "compose.json")
+		start := protocol.DeployStart{App: "shop", Number: 2}
+		release := &release{start: start, config: base, detected: protocol.Detected{Kind: kind, Service: "web"}, composeJSON: file, envFile: "/state/apps/shop/app.env", env: map[string]string{"KEY": "k3y-value", "PORT": "3000"}}
+		if kind == "catalog" {
+			// A catalog app's compose file is a compose.yml, from the catalog.
+			release.detected.Kind = "compose"
+			release.record = &recorder{DeployRecord: DeployRecord{Catalog: "umami"}}
+		}
+		err := finish(release)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var config struct {
+			Services map[string]struct {
+				Environment map[string]string `json:"environment"`
+				EnvFile     []string          `json:"env_file"`
+			} `json:"services"`
+		}
+		body, _ := os.ReadFile(file)
+		if err := json.Unmarshal(body, &config); err != nil {
+			t.Fatal(err)
+		}
+		web := config.Services["web"]
+		if web.Environment["PORT"] != "8080" || web.Environment["KEY"] != "${KEY}" {
+			t.Errorf("%s: environment = %v", kind, web.Environment)
+		}
+		want := []string{"/state/apps/shop/app.env"}
+		if kind == "compose" {
+			want = nil
+		}
+		if !slices.Equal(web.EnvFile, want) {
+			t.Errorf("%s: env_file = %v, want %v", kind, web.EnvFile, want)
+		}
 	}
 }
 

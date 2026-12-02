@@ -92,8 +92,8 @@ type release struct {
 	// running names the images of the running release by service, for a
 	// deploy without source.
 	running map[string]string
-	// envFile is the app's env file, which every release reads, and env
-	// the values in it when the deploy started.
+	// envFile is the app's env file, which fills ${NAME} of every release,
+	// and env the values in it when the deploy started.
 	envFile string
 	env     map[string]string
 	// logf writes a line to the deploy log.
@@ -259,10 +259,6 @@ func (a *apps) fetchSource(ctx context.Context, release *release) error {
 		err = catalogSource(start.Catalog, src)
 		if err == nil {
 			err = a.makeSecrets(start.App, start.Catalog)
-		}
-		// The release reads the env with the secrets just made.
-		if err == nil {
-			release.env, err = a.env(start.App)
 		}
 	} else {
 		err = unpackFile(start.SourceFile, src)

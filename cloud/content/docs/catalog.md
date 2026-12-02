@@ -37,7 +37,9 @@ The app knows its own address from the first start: in `APP_URL` and `APP_DOMAIN
 
 ## Like any app
 
-A catalog app is an ordinary app. Logs, env vars, domains, rollback, backups and the daily restore check all work the same.
+A catalog app is an ordinary app. Logs, env vars, domains, rollback, backups and the daily restore check all work the same. Its main service gets every env var, like the SMTP settings some apps need.
+
+The fixed settings in its compose file, all but `PORT`, are only defaults. `moin env set` changes one: `moin env set ENABLE_USER_REGISTRATION --app glitchtip --server my-server`, then `false`, closes sign-ups after your first account.
 
 ```bash
 moin domains add stats.example.com --app umami --server my-server
