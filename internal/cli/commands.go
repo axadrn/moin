@@ -50,6 +50,10 @@ var (
 		{"from", "<server>", "see the copies another server made, like one that is gone"},
 		flagApp, flagServer, flagJSON,
 	}
+	envSetFlags = []commandFlag{
+		{"file", "<file|->", "set each name of this .env file, - for stdin. Shows the names first"},
+		flagApp, flagServer, flagYes,
+	}
 	updateFlags = []commandFlag{
 		{"version", "<version>", "the catalog app's new version, like 2.15.1; left out, the newest images of the one it has"},
 		flagApp, flagServer,
@@ -90,9 +94,9 @@ var commandTable = []commandGroup{
 			flagApp, flagServer,
 		}},
 		{"env", "", "The names of the env vars, never a value", []commandFlag{flagApp, flagServer, flagJSON}},
-		{"env edit", "", "Change them in $EDITOR. The app restarts with them", []commandFlag{flagApp, flagServer}},
-		{"env push", "[file|-]", "Replace them with a .env file. Shows the names first", []commandFlag{flagApp, flagServer, flagYes}},
-		{"env set", "<NAME>", "Set one. The value is asked or read from stdin", []commandFlag{flagApp, flagServer}},
+		{"env set", "<NAME>", "Set one. The value is asked or read from stdin", envSetFlags},
+		{"env set", "--file <file|->", "Set each name of a .env file. The others stay", envSetFlags},
+		{"env rm", "<NAME>", "Remove one", []commandFlag{flagApp, flagServer, flagYes}},
 		{"domains", "", "The domains of the apps", []commandFlag{flagApp, flagServer, flagJSON}},
 		{"domains add", "<domain>", "Add one. The certificate follows by itself. --service api for another service", []commandFlag{
 			{"service", "<service>", "the service it reaches, the main one when left out"},

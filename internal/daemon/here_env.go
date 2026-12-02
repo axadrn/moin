@@ -43,42 +43,39 @@ func EnvNamesHere(dir, app string) ([]string, error) {
 	return slices.Sorted(maps.Keys(env)), nil
 }
 
-// EnvFileHere is the app's env as a .env text, values and all, for the
-// editor of `moin env edit` on your laptop.
-func EnvFileHere(dir, app string) (string, error) {
-	a := newApps(dir)
-	if err := checkAppName(app); err != nil {
-		return "", err
-	}
-	env, err := a.env(app)
-	if err != nil {
-		return "", err
-	}
-	return dotenv.Format(env), nil
-}
-
-// SetEnvHere replaces the app's env with the .env text and says what
-// changed, by name. The app takes it on its next start.
+// SetEnvHere sets each env var of the .env text and says what changed,
+// by name. Names not in the text stay. The app takes it on its next start.
 func SetEnvHere(dir, app, text string) (EnvSaved, error) {
-	next, err := dotenv.Parse(text)
+	set, err := dotenv.Parse(text)
 	if err != nil {
 		return EnvSaved{}, err
 	}
-	return newApps(dir).saveEnv(app, func(map[string]string) map[string]string { return next })
+	return newApps(dir).saveEnv(app, func(env map[string]string) { maps.Copy(env, set) })
 }
 
 // SetEnvVarHere sets one env var of the app, the others stay.
 func SetEnvVarHere(dir, app, name, value string) (EnvSaved, error) {
-	return newApps(dir).saveEnv(app, func(old map[string]string) map[string]string {
-		next := maps.Clone(old)
-		next[name] = value
-		return next
-	})
+	return newApps(dir).saveEnv(app, func(env map[string]string) { env[name] = value })
 }
 
-// saveEnv writes the env change makes of the one there is, when it
+// RemoveEnvVarHere removes one env var of the app, the others stay. An
+// app with neither env nor release is not on this server.
+func RemoveEnvVarHere(dir, app, name string) (EnvSaved, error) {
+	a := newApps(dir)
+	if err := checkAppName(app); err != nil {
+		return EnvSaved{}, err
+	}
+	if !exists(a.envFile(app)) {
+		if err := a.mustHave(app); err != nil {
+			return EnvSaved{}, err
+		}
+	}
+	return a.saveEnv(app, func(env map[string]string) { delete(env, name) })
+}
+
+// saveEnv writes the env after change changed a copy of it, when that
 // changes anything.
-func (a *apps) saveEnv(app string, change func(old map[string]string) map[string]string) (EnvSaved, error) {
+func (a *apps) saveEnv(app string, change func(env map[string]string)) (EnvSaved, error) {
 	if err := checkAppName(app); err != nil {
 		return EnvSaved{}, err
 	}
@@ -88,7 +85,8 @@ func (a *apps) saveEnv(app string, change func(old map[string]string) map[string
 	if err != nil {
 		return EnvSaved{}, err
 	}
-	next := change(old)
+	next := maps.Clone(old)
+	change(next)
 	for name := range next {
 		if !ValidEnvName(name) {
 			return EnvSaved{}, fmt.Errorf("%q is not an env name: letters, digits and _, like DATABASE_URL", name)

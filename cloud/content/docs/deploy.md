@@ -322,17 +322,17 @@ Settings and secrets of your app, like `DATABASE_URL`.
 
 ```bash
 moin env --app my-app --server my-server
-moin env edit --app my-app --server my-server
 moin env set API_KEY --app my-app --server my-server
-moin env push prod.env --app my-app --server my-server
+moin env set --file prod.env --app my-app --server my-server
+moin env rm API_KEY --app my-app --server my-server
 ```
 
 - `moin env --app my-app --server my-server` lists the names, never the values.
-- `moin env edit --app my-app --server my-server` opens your `$EDITOR` with the values, as a `.env` file. Save and close. The app restarts with them.
-- A mistake in the file? moin says what, and opens it again. Quit without saving to keep the env as it was.
-- The file lives in a folder only you can read, and is gone when the editor closes.
 - `moin env set API_KEY --app my-app --server my-server` sets one. moin asks for the value and does not show it. In a script, pipe it in: `echo "$API_KEY" | moin env set API_KEY --app my-app --server my-server`. The value is never an argument, where your shell history would keep it.
-- `moin env push prod.env --app my-app --server my-server` replaces the env with the file, `.env` when you leave it out. `-` reads it from stdin. It lists what changes by name, `+` added, `~` changed, `-` removed, and asks first. In a script, add `--yes`.
+- `moin env set --file prod.env --app my-app --server my-server` sets each name of the file. `--file -` reads it from stdin. The names not in the file stay. It shows the names it sets, never a value, and asks first. In a script, add `--yes`.
+- `moin env rm API_KEY --app my-app --server my-server` removes one. It asks first. In a script, add `--yes`.
+- A running app restarts with the new env.
+- moin never prints a value, and never writes one to a file on your laptop. Keep your own copy where you keep secrets, like a password manager.
 
 The env works before the first deploy too. An app that needs `DATABASE_URL` to start gets it first:
 
@@ -371,7 +371,7 @@ services:
 - An app without its own `compose.yml` runs as one service, `web`. It gets every env var. Only `PORT` and `DATA_DIR` stay what moin sets.
 - The main service of a [catalog](/docs/catalog) app gets every env var too, like its SMTP settings.
 
-A `compose.yml` with `env_file: .env`, where `.env` is kept out of git, fails the deploy before anything starts. moin says to send the values with `moin env push .env --app my-app --server my-server`, and to name each one in the service's `environment` instead.
+A `compose.yml` with `env_file: .env`, where `.env` is kept out of git, fails the deploy before anything starts. moin says to send the values with `moin env set --file .env --app my-app --server my-server`, and to name each one in the service's `environment` instead.
 
 ## Domains
 
@@ -486,7 +486,7 @@ moin compose --app my-app --server my-server > compose.yml
 To run the app on any server with Docker:
 
 1. Save it as `compose.yml` in a folder, next to your repo's files when it builds from them.
-2. Put a `.env` next to it with your env vars, and the values of the `.env` in your repo if it has one. Docker fills `${NAME}` from it. The main service of an app without its own `compose.yml`, or from the catalog, reads it too.
+2. Put a `.env` next to it with your env vars, from where you keep them, and the values of the `.env` in your repo if it has one. Docker fills `${NAME}` from it. The main service of an app without its own `compose.yml`, or from the catalog, reads it too.
 3. Point your domains at the new server.
 4. Run `docker compose up -d`. It needs Docker Compose 2.23.1 or newer, for the routes in `configs`.
 

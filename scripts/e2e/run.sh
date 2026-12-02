@@ -173,9 +173,6 @@ in_bucket() { echo "fs.ls /buckets/backups/prod/$shop/postgres-db/copies/" | ssh
 # of it, d being the JSON.
 json() { python3 -c "import json, sys; d = json.load(sys.stdin); print($1)"; }
 
-# pty runs a command on a terminal of its own, as a person would.
-pty() { python3 -c 'import pty, sys; sys.exit(pty.spawn(sys.argv[1:]) >> 8)' "$@"; }
-
 # git_app <test app> <name> makes a fresh git repository of a test app in
 # the work folder. The folder's name is the app's name.
 git_app() {
@@ -268,12 +265,18 @@ expect "moin --json is JSON with $shop" "$shop" sh -c "'$work/moin' --json | pyt
 expect "moin apps --json shows $shop on prod" '"prod"' moin apps --json
 expect "moin logs --app $shop shows the app's log" "visit /" moin logs --app "$shop" --server prod --tail 50
 expect "moin exec --app $shop runs a command in the app" "^db$" moin exec --app "$shop" --server prod -- printenv PGHOST
-printf '#!/bin/sh\necho GREETING=hello-e2e >> "$1"\n' >"$work/editor.sh" && chmod +x "$work/editor.sh"
-export EDITOR=$work/editor.sh
-expect "moin env edit --app $shop, in \$EDITOR on a terminal" "$shop" pty "$work/moin" env edit --app "$shop" --server prod
+printf 'GREETING=hello-e2e\n' >"$work/e2e.env"
+expect "moin env set --file sets GREETING of $shop" "adds GREETING" moin env set --file "$work/e2e.env" --app "$shop" --server prod --yes
+refuse "moin env set --file shows no value" "hello-e2e" moin env set --file "$work/e2e.env" --app "$shop" --server prod --yes
+expect "moin env set E2E_ONE takes its value from stdin" "adds E2E_ONE" sh -c "echo e2e-one | '$work/moin' env set E2E_ONE --app '$shop' --server prod"
+out=$(moin env rm E2E_ONE --app "$shop" --server prod 2>&1) && fail "moin env rm without a terminal and without --yes stops" "$out"
+expect "moin env rm E2E_ONE --yes removes it" "removes E2E_ONE" moin env rm E2E_ONE --app "$shop" --server prod --yes
+out=$(moin env edit --app "$shop" --server prod 2>&1) && fail "moin env edit is gone" "$out"
+said "it prints the new form" "env set --file <file\|-> --app <app> --server <server>"
 expect "moin env lists GREETING of $shop" "GREETING" moin env --app "$shop" --server prod
 expect "moin env alone lists every app" "$shop" moin env
 refuse "moin env shows no value" "hello-e2e" moin env --app "$shop" --server prod
+refuse "moin env rm removed E2E_ONE" "E2E_ONE" moin env --app "$shop" --server prod
 eventually 60 "$shop runs with the new env" "greeting=hello-e2e" get "$shop_url/"
 expect "moin domains add shop.example.com --app $shop" "shop.example.com" moin domains add shop.example.com --app "$shop" --server prod
 expect "moin domains lists it" "shop.example.com" moin domains --json

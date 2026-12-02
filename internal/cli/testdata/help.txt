@@ -17,9 +17,9 @@ Apps
   start                        Start a stopped app
   exec -- <command>            Run a command in the app's container
   env                          The names of the env vars, never a value
-  env edit                     Change them in $EDITOR. The app restarts with them
-  env push [file|-]            Replace them with a .env file. Shows the names first
   env set <NAME>               Set one. The value is asked or read from stdin
+  env set --file <file|->      Set each name of a .env file. The others stay
+  env rm <NAME>                Remove one
   domains                      The domains of the apps
   domains add <domain>         Add one. The certificate follows by itself. --service api for another service
   domains rm <domain>          Remove one
