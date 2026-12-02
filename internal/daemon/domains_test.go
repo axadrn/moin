@@ -142,7 +142,7 @@ func TestServiceDomains(t *testing.T) {
 	}
 	// A deploy fails when the service is gone, with the way out.
 	gone := map[string]any{"services": map[string]any{"web": map[string]any{"image": "shop:2"}}}
-	if err := finish(&release{start: protocol.DeployStart{App: "shop", Number: 2}, config: gone, detected: detected, composeJSON: file}); err == nil || !strings.Contains(err.Error(), "domains rm shop api.example.com") {
+	if err := finish(&release{start: protocol.DeployStart{App: "shop", Number: 2}, config: gone, detected: detected, composeJSON: file}); err == nil || !strings.Contains(err.Error(), "domains rm api.example.com --app shop --server ") {
 		t.Errorf("a gone service: %v", err)
 	}
 }

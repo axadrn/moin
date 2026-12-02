@@ -170,7 +170,7 @@ func RemoveRegistryHere(ctx context.Context, registry string) error {
 		return err
 	}
 	if !slices.ContainsFunc(list, func(each Registry) bool { return each.Registry == registry }) {
-		return fmt.Errorf("this server has no login for %s: see them with `%s registry <server>`", registry, build.Name)
+		return fmt.Errorf("this server has no login for %s: see them with `%s registry --server <server>`", registry, build.Name)
 	}
 	args := []string{"logout"}
 	if registry != dockerHub {

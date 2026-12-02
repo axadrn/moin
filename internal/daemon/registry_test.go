@@ -127,6 +127,9 @@ func TestFollowImageReplacesTheBranch(t *testing.T) {
 	if err != nil || f.Image != "" || f.Branch != "main" {
 		t.Fatalf("follow the branch again: %+v, %v", f, err)
 	}
+	if f, err := FollowingHere(dir, "shop"); err != nil || f.Branch != "main" || f.Repo != "git@example.com:ada/shop.git" {
+		t.Fatalf("what it follows: %+v, %v", f, err)
+	}
 
 	// `moin follow --off`: the follow and the deploy key go, the rest of
 	// app.json stays.
@@ -140,6 +143,12 @@ func TestFollowImageReplacesTheBranch(t *testing.T) {
 	}
 	if _, err := UnfollowHere(dir, "shop"); err == nil || !strings.Contains(err.Error(), "follows nothing") {
 		t.Fatalf("follow off twice: %v", err)
+	}
+	if f, err := FollowingHere(dir, "shop"); err != nil || f != (Follow{App: "shop"}) {
+		t.Fatalf("after rm it follows nothing: %+v, %v", f, err)
+	}
+	if _, err := FollowingHere(dir, "blog"); !errors.Is(err, ErrNoApp) {
+		t.Fatalf("no app: %v, want ErrNoApp", err)
 	}
 }
 

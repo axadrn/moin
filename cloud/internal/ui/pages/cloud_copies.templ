@@ -61,7 +61,7 @@ templ CloudCopies(p CloudCopiesProps) {
 			@components.Card(components.CardProps{Title: "No copies yet"}) {
 				@components.Empty() {
 					{ "A server sends one after each backup, once it has a bucket and reports here. Set the bucket from your laptop: " }
-					@components.InlineCode(brand.Name + " bucket set my-server")
+					@components.InlineCode(brand.Name + " bucket set --server my-server")
 				}
 			}
 		} else {
@@ -101,7 +101,7 @@ templ CloudCopies(p CloudCopiesProps) {
 		}
 		<p class="moin-small moin-muted">
 			{ "Your key opens them, moin cloud can't. Restore one from your laptop: " }
-			@components.InlineCode(brand.Name + " restore my-app")
+			@components.InlineCode(brand.Name + " backups restore --app my-app --server my-server --to <copy>")
 		</p>
 	}
 }

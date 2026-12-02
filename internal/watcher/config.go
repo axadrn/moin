@@ -87,7 +87,7 @@ func (c Config) check() error {
 			return err
 		}
 		if len(token) < 16 {
-			return fmt.Errorf("the token of %s is too short; make one with `%s watcher token %s`", name, build.Name, name)
+			return fmt.Errorf("the token of %s is too short; make one with `%s watcher token --server %s`", name, build.Name, name)
 		}
 		if other, ok := seen[token]; ok {
 			return fmt.Errorf("%s and %s have the same token", other, name)

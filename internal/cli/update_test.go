@@ -148,13 +148,55 @@ func TestWarnNewer(t *testing.T) {
 	}
 }
 
-// moin update with a name that is neither a server of the list nor an
-// app on one says how to add the server.
-func TestUpdateUnknownName(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	err := update(t.Context(), []string{"prod"}, io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "no app on your servers, and no server prod on this laptop") || !strings.Contains(err.Error(), "moin servers add <user@host>") {
-		t.Errorf("err = %v", err)
+// moin update with a word, as it took a server or a catalog app before,
+// says the new form. It never acts on it.
+func TestUpdateWord(t *testing.T) {
+	testLaptop(t)
+	for word, want := range map[string]string{
+		"prod":                  "moin update takes no word. The server is --server prod. Type: `moin update --server prod`",
+		"umami":                 "moin update takes no word. A server is --server, a catalog app is --app. Type: `moin update --server <server>` or `moin update --app <app> --server <server>`",
+		"umami --server prod":   "moin update takes no word. The app is a flag. Type: `moin update --app <app> --server prod`",
+		"prod --version 2.15.1": "moin update takes no word. The app is a flag. Type: `moin update --app <app> --server <server> --version <version>`",
+		"203.0.113.7":           "moin update takes no word. The server is a flag. Type: `moin update --server <server>`",
+	} {
+		if err := update(t.Context(), strings.Fields(word), io.Discard); err == nil || err.Error() != want {
+			t.Errorf("moin update %s:\n got %v\nwant %s", word, err, want)
+		}
+	}
+}
+
+// moin update --server updates that server: it asks for no app.
+func TestUpdateServerAsksForNoApp(t *testing.T) {
+	runs := fakeSSH(t, "")
+	err := update(t.Context(), []string{"--server", "prod"}, io.Discard)
+	if err != nil && strings.Contains(err.Error(), "app") {
+		t.Errorf("err = %v, want no question for an app", err)
+	}
+	if ran := readFile(t, runs); !strings.Contains(ran, "prod") {
+		t.Errorf("ssh ran %q, want it to reach prod", ran)
+	}
+}
+
+// An empty --app or --server, like a script's empty $SERVER, stops. It is
+// never read as left out: update would update something else.
+func TestEmptyFlagStops(t *testing.T) {
+	runs := fakeSSH(t, "")
+	for args, want := range map[string]string{
+		`update --app  --server web-1`:       "--app is empty. Type: `moin update --app <app> --server web-1`",
+		`update --server `:                   "--server is empty. Type: `moin update --server <server>`",
+		`logs --app shop --server `:          "--server is empty. Type: `moin logs --app shop --server <server>`",
+		`logs --app  --server hunter22`:      "--app is empty. Type: `moin logs --app <app> --server <server>`",
+		`exec --app  --server web-1 -- ls`:   "--app is empty. Type: `moin exec --app <app> --server web-1 -- <command>`",
+		`sql --tables --app  --server web-1`: "--app is empty. Type: `moin sql --app <app> --server web-1 --tables`",
+	} {
+		words := strings.Split(args, " ")
+		err := run(t.Context(), words, strings.NewReader(""), io.Discard)
+		if err == nil || err.Error() != want {
+			t.Errorf("moin %s:\n got %v\nwant %s", args, err, want)
+		}
+	}
+	if ran := readFile(t, runs); ran != "" {
+		t.Errorf("ssh ran %q, want nothing", ran)
 	}
 }
 
@@ -181,17 +223,17 @@ func TestKnownLatest(t *testing.T) {
 	}
 }
 
-// updateCommands update an older CLI first: `moin update <server>` puts
+// updateCommands update an older CLI first: `moin update --server <server>` puts
 // the CLI's version on the server.
 func TestUpdateCommands(t *testing.T) {
 	oldVersion := build.Version
 	t.Cleanup(func() { build.Version = oldVersion })
 	build.Version = "v1.1.0"
-	if got := strings.Join(updateCommands("server-1", "v1.2.0"), " && "); got != "moin update && moin update server-1" {
+	if got := strings.Join(updateCommands("server-1", "v1.2.0"), " && "); got != "moin update && moin update --server server-1" {
 		t.Errorf("older CLI: %q", got)
 	}
 	build.Version = "v1.2.0"
-	if got := strings.Join(updateCommands("server-1", "v1.2.0"), " && "); got != "moin update server-1" {
+	if got := strings.Join(updateCommands("server-1", "v1.2.0"), " && "); got != "moin update --server server-1" {
 		t.Errorf("newest CLI: %q", got)
 	}
 }

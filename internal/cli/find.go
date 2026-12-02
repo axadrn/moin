@@ -1,25 +1,26 @@
 package cli
 
 import (
+	"cmp"
 	"context"
-	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
-	"io"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/axadrn/moin/internal/build"
-	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/protocol"
 )
 
-// You name the app, moin finds its server: from any terminal tab. It
-// keeps which servers run which app in ~/.config/moin/apps.json, from
-// every deploy and every `moin`, and asks all your servers when the file
-// does not know or is wrong. The same app on two servers needs --server.
+// A command for one app names the app with --app and its server with
+// --server, written out, like `moin logs --app shop --server web-1`. A
+// command for one server names it with --server, like `moin secure
+// --server web-1`. moin never guesses either: not from the folder you are
+// in, not from your only server. A missing one stops with the command to
+// type and what there is to pick from. On a list both narrow it.
 
 // errNoApp is what a server answers when it does not run the app.
 var errNoApp = errors.New("the server does not run the app")
@@ -27,10 +28,16 @@ var errNoApp = errors.New("the server does not run the app")
 // noAppCode is the exit code of `moin here` for errNoApp.
 const noAppCode = 98
 
-// withServer adds --server, which names the server outright.
+// withServer adds --server, which names the server.
 func (f *flagSet) withServer() *flagSet {
 	f.serverFlag = f.String("server", "", flagServer.Does)
 	return f
+}
+
+// withApp adds --app and --server.
+func (f *flagSet) withApp() *flagSet {
+	f.appFlag = f.String("app", "", flagApp.Does)
+	return f.withServer()
 }
 
 // serverNamed is the server --server named, "" without it. parse made
@@ -42,19 +49,31 @@ func (f *flagSet) serverNamed() string {
 	return *f.serverFlag
 }
 
-// appArgs reads the app and the other arguments of an app command: the
-// app comes first and may be left out in its folder. others is how many
-// arguments come after it, like the domain of `domains add`.
-func appArgs(flags *flagSet, others int) (app string, rest []string, err error) {
-	switch flags.NArg() {
-	case others + 1:
-		app, rest = flags.Arg(0), flags.Args()[1:]
-		return app, rest, checkApp(app)
-	case others:
-		app, err = folderApp()
-		return app, flags.Args(), err
+// appNamed is the app --app named, "" without it.
+func (f *flagSet) appNamed() string {
+	if f.appFlag == nil {
+		return ""
 	}
-	return "", nil, flags.wrong()
+	return *f.appFlag
+}
+
+// appFlags is the app of a command for one app, and the words after the
+// command, at most words of them, like the domain of `domains add`.
+// --app and --server are both needed: without one it stops.
+func appFlags(ctx context.Context, flags *flagSet, words int) (app string, rest []string, err error) {
+	if flags.NArg() > words {
+		return "", nil, flags.extraWord(words)
+	}
+	app, server := flags.appNamed(), flags.serverNamed()
+	if app != "" {
+		if err := checkApp(app); err != nil {
+			return "", nil, err
+		}
+	}
+	if app == "" || server == "" {
+		return "", nil, missing(ctx, flags)
+	}
+	return app, flags.Args(), nil
 }
 
 // checkApp fails for a name that cannot be an app.
@@ -65,232 +84,390 @@ func checkApp(name string) error {
 	return nil
 }
 
-// onApp runs do on the server that runs app: the one --server names, else the
-// one apps.json knows, else the one that answers it runs the app. do runs
-// at most once on a server, so a command never runs twice.
-func onApp(ctx context.Context, flags *flagSet, app string, do func(server string) error) error {
-	if named := flags.serverNamed(); named != "" {
-		return notThere(do(named), named, app)
+// extraWord is a word too many, like the app of `moin logs shop`, as
+// moin took it before. It never acts: it says the command to type now.
+func (f *flagSet) extraWord(words int) error {
+	if f.NArg() > words+1 || f.appNamed() != "" || checkApp(f.Arg(0)) != nil {
+		return f.wrong()
 	}
-	known := knownServers(app)
-	if len(known) == 1 {
-		err := do(known[0])
-		if !errors.Is(err, errNoApp) {
-			return err
-		}
+	line := f.line("<app>", cmp.Or(f.serverNamed(), "<server>"), f.NArg()-1)
+	if words == 0 {
+		return fmt.Errorf("%s %s takes no word. The app is a flag. Type: `%s`", build.Name, f.Name(), line)
 	}
-	found, unreachable, err := findServers(ctx, app)
+	return fmt.Errorf("%s %s takes the app as a flag, not as a word. Type: `%s`", build.Name, f.Name(), line)
+}
+
+// missing stops a command for one app without --app or --server. It
+// says the command to type, with what was given, and what to pick from:
+// the apps on your servers, or the servers.
+func missing(ctx context.Context, flags *flagSet) error {
+	app, server := flags.appNamed(), flags.serverNamed()
+	line := flags.line(cmp.Or(app, "<app>"), cmp.Or(server, "<server>"), flags.NArg())
+	servers, err := loadServers()
 	if err != nil {
 		return err
 	}
-	switch {
-	case len(found) == 0:
-		return noServer{app, unreachable}
-	case len(found) > 1:
-		return twoServers(app, found)
-	case len(known) == 1 && found[0] == known[0]:
-		// It ran there already and found no app: the server changed its
-		// mind since. Do not run it twice.
-		return notThere(errNoApp, known[0], app)
+	if len(servers) == 0 {
+		return fmt.Errorf("no server yet. Add one: `%s servers add <user@host>`", build.Name)
 	}
-	return do(found[0])
-}
-
-// appServer is the server of app, also of an app no server runs yet: the
-// one --server names, else the one that runs it, else on a terminal the one you
-// pick from your servers. Without a terminal that is none.
-func appServer(ctx context.Context, flags *flagSet, app string, stdin io.Reader, none error) (string, error) {
-	if named := flags.serverNamed(); named != "" {
-		return named, nil
+	if server != "" {
+		servers = []string{server}
 	}
-	servers := knownServers(app)
-	if len(servers) != 1 {
-		found, _, err := findServers(ctx, app)
-		if err != nil {
-			return "", err
-		}
-		servers = found
-	}
-	switch len(servers) {
-	case 0:
-		if known, err := loadServers(); err == nil && len(known) > 0 && isTerminal(stdin) {
-			return pickServer(stdin, terminal(os.Stderr), known)
-		}
-		return "", none
-	case 1:
-		return servers[0], nil
-	}
-	return "", twoServers(app, servers)
-}
-
-// notThere turns errNoApp into words: which server does not run which app.
-func notThere(err error, server, app string) error {
-	if errors.Is(err, errNoApp) {
-		return notRunning{server, app}
-	}
-	return err
-}
-
-// notRunning is a server that does not run an app, in words. It is
-// errNoApp still.
-type notRunning struct{ server, app string }
-
-func (e notRunning) Error() string {
-	return fmt.Sprintf("%s does not run %s. See its apps with `%s apps`", e.server, e.app, build.Name)
-}
-
-func (e notRunning) Unwrap() error { return errNoApp }
-
-// findServers asks every server of your list which apps it runs, keeps
-// the answers, and returns the servers that run app and those that did
-// not answer.
-func findServers(ctx context.Context, app string) (found, unreachable []string, err error) {
-	servers, err := loadServers()
-	if err != nil {
-		return nil, nil, err
-	}
-	rows := askServers(ctx, servers)
-	rememberApps(rows)
-	for _, row := range rows {
+	var apps, names, runs, silent []string
+	for _, row := range askServers(ctx, servers) {
 		if row.err != nil {
-			unreachable = append(unreachable, row.server)
+			silent = append(silent, row.server)
 		}
 		for _, each := range row.status.Apps {
+			apps = append(apps, each.Name+" on "+row.server)
+			names = append(names, each.Name)
 			if each.Name == app {
-				found = append(found, row.server)
+				runs = append(runs, row.server)
 			}
 		}
 	}
-	return found, unreachable, nil
-}
-
-// twoServers asks you to pick one of the servers that run app.
-func twoServers(app string, servers []string) error {
-	return fmt.Errorf("%s runs on %s. Name one with --server, like --server %s", app, strings.Join(servers, " and "), servers[0])
-}
-
-// noServer is that no server of yours runs app, and which did not answer.
-type noServer struct {
-	app         string
-	unreachable []string
-}
-
-func (e noServer) Error() string {
-	text := fmt.Sprintf("none of your servers runs %s", e.app)
-	if len(e.unreachable) > 0 {
-		text += fmt.Sprintf(", as far as %s can tell: %s did not answer", build.Name, strings.Join(e.unreachable, " and "))
+	var why string
+	switch {
+	case app != "" && len(runs) > 0:
+		why = fmt.Sprintf("which server? Type: `%s`. %s runs on %s", line, app, strings.Join(runs, ", "))
+	case app != "":
+		why = fmt.Sprintf("which server? Type: `%s`. Yours: %s", line, strings.Join(servers, ", "))
+	case server != "" && len(names) > 0:
+		why = fmt.Sprintf("which app? Type: `%s`. Apps on %s: %s", line, server, strings.Join(names, ", "))
+	case server != "":
+		why = fmt.Sprintf("which app? Type: `%s`", line)
+	case len(apps) > 0:
+		why = fmt.Sprintf("%s %s needs --app and --server. Type: `%s`. Your apps: %s", build.Name, flags.Name(), line, strings.Join(apps, ", "))
+	default:
+		why = fmt.Sprintf("%s %s needs --app and --server. Type: `%s`", build.Name, flags.Name(), line)
 	}
-	return fmt.Sprintf("%s. Deploy it with `%s deploy <server>`, or add the server it runs on with `%s servers add <user@host>`", text, build.Name, build.Name)
+	if len(apps) == 0 && len(silent) == 0 && app == "" {
+		why += ". No app runs there yet"
+	}
+	if len(apps) == 0 && app == "" && server == "" {
+		why += ". Your servers: " + strings.Join(servers, ", ")
+	}
+	if len(silent) > 0 {
+		why += ". " + strings.Join(silent, ", ") + " did not answer"
+	}
+	return errors.New(why)
 }
 
-// appsFile keeps which servers run which app.
-func appsFile() (string, error) {
-	dir, err := configDir()
-	if err != nil {
-		return "", err
+// line is the command to type. It is built from the command's own
+// words, --app unless app is "", --server, and placeholders for
+// everything else, like <domain> or --db <name>: it never replays what
+// you typed, which may hold a secret. words is how many words came after
+// the command. A command for one server, app "", gets the words it needs.
+func (f *flagSet) line(app, server string, words int) string {
+	parts := append([]string{build.Name, f.Name()}, f.placeholders(words, app == "")...)
+	if app != "" {
+		if checkApp(app) != nil {
+			app = "<app>"
+		}
+		parts = append(parts, "--app", app)
 	}
-	return filepath.Join(dir, "apps.json"), nil
+	parts = append(parts, "--server", server)
+	f.Visit(func(each *flag.Flag) {
+		onOff, isOnOff := each.Value.(interface{ IsBoolFlag() bool })
+		switch {
+		case each.Name == "app" || each.Name == "server":
+		case isOnOff && onOff.IsBoolFlag():
+			if each.Value.String() == "true" {
+				parts = append(parts, "--"+each.Name)
+			}
+		default:
+			parts = append(parts, "--"+each.Name, f.valueOf(each.Name))
+		}
+	})
+	if len(f.command) > 0 {
+		parts = append(parts, "--", "<command>")
+	}
+	return strings.Join(parts, " ")
 }
 
-// loadApps reads apps.json: app name to servers. Empty when it is not
-// there or cannot be read: moin asks the servers then.
-func loadApps() map[string][]string {
-	apps := map[string][]string{}
-	file, err := appsFile()
-	if err != nil {
-		return apps
-	}
-	body, err := os.ReadFile(file)
-	if err == nil {
-		_ = json.Unmarshal(body, &apps)
-	}
-	return apps
-}
-
-// saveApps writes apps.json.
-func saveApps(apps map[string][]string) error {
-	file, err := appsFile()
-	if err != nil {
-		return err
-	}
-	body, err := json.MarshalIndent(apps, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
-		return err
-	}
-	return os.WriteFile(file, body, 0o600)
-}
-
-// knownServers are the servers apps.json says run app.
-func knownServers(app string) []string {
-	// Only servers of the servers file: a name from before may be gone.
-	names, _ := loadServers()
-	return slices.DeleteFunc(loadApps()[app], func(server string) bool { return !slices.Contains(names, server) })
-}
-
-// rememberApp notes that server runs app, after a deploy.
-func rememberApp(server, app string) {
-	apps := loadApps()
-	if !slices.Contains(apps[app], server) {
-		apps[app] = append(apps[app], server)
-		_ = saveApps(apps)
-	}
-}
-
-// forgetApp notes that server no longer runs app, after its removal.
-func forgetApp(server, app string) {
-	apps := loadApps()
-	apps[app] = slices.DeleteFunc(apps[app], func(s string) bool { return s == server })
-	if len(apps[app]) == 0 {
-		delete(apps, app)
-	}
-	_ = saveApps(apps)
-}
-
-// rememberApps keeps what the servers that answered run. A server that
-// did not answer keeps what was known of it.
-func rememberApps(rows []serverRow) {
-	apps := loadApps()
-	for _, row := range rows {
-		if row.err == nil {
-			updateApps(apps, row.server, row.status.Apps)
+// lineWith is line for a command for one app, with the flags it still
+// needs added, like --to <copy>. A flag that was given, empty, is in line
+// already: it is never added twice.
+func (f *flagSet) lineWith(app, server string, needs ...string) string {
+	line := f.line(app, server, 0)
+	for _, name := range needs {
+		given := false
+		f.Visit(func(each *flag.Flag) { given = given || each.Name == name })
+		if !given {
+			line += " --" + name + " " + f.valueOf(name)
 		}
 	}
-	_ = saveApps(apps)
+	return line
 }
 
-// updateApps sets in apps what server runs now: it drops the server from
-// the apps it no longer runs and adds it to the ones it does.
-func updateApps(apps map[string][]string, server string, running []daemon.AppStatus) {
-	for app, servers := range apps {
-		servers = slices.DeleteFunc(servers, func(s string) bool { return s == server })
+// placeholders stand for the words after the command, from the table of
+// commands, like <domain> or "<query>"; <…> where it has none. With fill,
+// fewer words than the command needs, like none for `keys rm`, get the
+// words it needs, so the line runs: `keys rm <name>`.
+func (f *flagSet) placeholders(words int, fill bool) []string {
+	var needs []string
+	for _, group := range commandTable {
+		for _, row := range group.Commands {
+			fields := strings.Fields(row.Args)
+			if row.Words != f.Name() || strings.HasPrefix(row.Args, "-") {
+				continue
+			}
+			if len(fields) == words {
+				return fields
+			}
+			if fill && len(fields) > words && needs == nil && !strings.HasPrefix(row.Args, "[") {
+				needs = fields
+			}
+		}
+	}
+	if needs != nil {
+		return needs
+	}
+	return slices.Repeat([]string{"<…>"}, words)
+}
+
+// valueOf stands for the value of a flag, from the table of commands,
+// like <name>; <…> where it has none.
+func (f *flagSet) valueOf(name string) string {
+	if row := f.row(); row != nil {
+		for _, each := range row.Flags {
+			if each.Name == name && each.Value != "" {
+				return each.Value
+			}
+		}
+	}
+	return "<…>"
+}
+
+// onApp runs do on the server --server names. A server that does not run
+// app stops with the servers that do.
+func onApp(ctx context.Context, flags *flagSet, app string, do func(server string) error) error {
+	server := flags.serverNamed()
+	err := do(server)
+	if !errors.Is(err, errNoApp) {
+		return err
+	}
+	others, _ := loadServers()
+	others = slices.DeleteFunc(others, func(each string) bool { return each == server })
+	var runs []string
+	for _, row := range askServers(ctx, others) {
+		for _, each := range row.status.Apps {
+			if each.Name == app {
+				runs = append(runs, row.server)
+			}
+		}
+	}
+	if len(runs) == 0 {
+		return fmt.Errorf("%s does not run %s, and no other server of yours does. See every app with `%s apps`", server, app, build.Name)
+	}
+	return fmt.Errorf("%s does not run %s. %s runs on %s. Type: `%s`", server, app, app, strings.Join(runs, ", "), flags.line(app, runs[0], flags.NArg()))
+}
+
+// eachApp runs do for each app of a list: the one --app and --server
+// name, else every app on your servers, or those --app or --server
+// narrow it to. A server that does not answer, and an app do fails
+// for, are said on stderr: the list shows the others. When no server
+// answered, or do failed for every app, it fails too: that is no empty
+// list.
+func eachApp(ctx context.Context, flags *flagSet, do func(server, app string) error) error {
+	if flags.NArg() > 0 {
+		return flags.extraWord(0)
+	}
+	app, server := flags.appNamed(), flags.serverNamed()
+	if app != "" {
+		if err := checkApp(app); err != nil {
+			return err
+		}
+	}
+	if app != "" && server != "" {
+		return onApp(ctx, flags, app, func(server string) error { return do(server, app) })
+	}
+	servers := []string{server}
+	if server == "" {
+		var err error
+		if servers, err = loadServers(); err != nil {
+			return err
+		}
+	}
+	answered, apps, failed := 0, 0, 0
+	for _, row := range askServers(ctx, servers) {
+		if row.err != nil {
+			printError(os.Stderr, row.err)
+			continue
+		}
+		answered++
+		for _, each := range row.status.Apps {
+			if app != "" && each.Name != app {
+				continue
+			}
+			apps++
+			if err := do(row.server, each.Name); err != nil {
+				failed++
+				printError(os.Stderr, fmt.Errorf("%s on %s: %w", each.Name, row.server, err))
+			}
+		}
+	}
+	if (answered == 0 && len(servers) > 0) || (apps > 0 && failed == apps) {
+		// It is said above, per server or per app.
+		return errReported
+	}
+	return nil
+}
+
+// listTarget is the --app and --server of a command a list hints at:
+// the one app it shows, or placeholders, never one of many.
+func listTarget(server, app string, many bool) string {
+	if many {
+		return "--app <app> --server <server>"
+	}
+	return "--app " + app + " --server " + server
+}
+
+// noApps is what a list says when it found no app: none yet, or none
+// that --app or --server name.
+func noApps(flags *flagSet, what string) string {
+	app, server := flags.appNamed(), flags.serverNamed()
+	switch {
+	case app != "" && server != "":
+		return fmt.Sprintf("%s does not run %s.", server, app)
+	case app != "":
+		return fmt.Sprintf("No server of yours runs %s.", app)
+	case server != "":
+		return fmt.Sprintf("%s runs no app yet, so no %s.", server, what)
+	}
+	return "No apps yet, so no " + what + "."
+}
+
+// serverFlags is the server of a command for one server, which --server
+// names, and the words after the command, at most words of them, like
+// the file of `keys add`. Without --server it stops with the command to
+// type and your servers.
+func serverFlags(flags *flagSet, words int) (server string, rest []string, err error) {
+	server = flags.serverNamed()
+	// A word that is a server, as moin took it before, also when the
+	// command takes a word there.
+	_, known := serverOf(flags.Arg(0))
+	if flags.NArg() > words || server == "" && known {
+		return "", nil, flags.serverWord(words)
+	}
+	if server == "" {
+		servers, err := loadServers()
+		if err != nil {
+			return "", nil, err
+		}
 		if len(servers) == 0 {
-			delete(apps, app)
-		} else {
-			apps[app] = servers
+			return "", nil, fmt.Errorf("no server yet. Add one: `%s servers add <user@host>`", build.Name)
 		}
+		return "", nil, fmt.Errorf("%s %s needs --server. Type: `%s`. Yours: %s", build.Name, flags.Name(), flags.line("", "<server>", flags.NArg()), strings.Join(servers, ", "))
 	}
-	for _, each := range running {
-		apps[each.Name] = append(apps[each.Name], server)
-	}
+	return server, flags.Args(), nil
 }
 
-// folderApp is the name of this folder, as the app it holds.
-func folderApp() (string, error) {
-	name, err := folderName()
+// noServerWord stops a command whose words are never a server, like the
+// url of `watcher connect`, when its first word is one: with --server
+// too, moin cannot tell which was meant, and never guesses.
+func noServerWord(flags *flagSet) error {
+	if _, known := serverOf(flags.Arg(0)); known && flags.serverNamed() != "" {
+		return flags.wrong()
+	}
+	return nil
+}
+
+// serverOf is the name of the server word is, by its name or by how
+// this laptop reaches it, and whether this laptop has it.
+func serverOf(word string) (string, bool) {
+	name, err := knownServer(word)
+	var other calledOther
+	if errors.As(err, &other) {
+		return other.name, true
+	}
+	return name, err == nil
+}
+
+// serverWord is the server as a word, like `moin secure web-1`, as moin
+// took it before. It never acts: it says the command to type now.
+// The word is named only when it is a server of this laptop, by its
+// name: anything else typed may hold a secret.
+func (f *flagSet) serverWord(words int) error {
+	if f.NArg() > words+1 || f.serverNamed() != "" {
+		return f.wrong()
+	}
+	server, known := serverOf(f.Arg(0))
+	what := "--server " + server
+	if !known {
+		server, what = "<server>", "a flag"
+	}
+	line := f.line("", server, f.NArg()-1)
+	if words == 0 {
+		return fmt.Errorf("%s %s takes no word. The server is %s. Type: `%s`", build.Name, f.Name(), what, line)
+	}
+	return fmt.Errorf("%s %s takes the server as %s, not as a word. Type: `%s`", build.Name, f.Name(), what, line)
+}
+
+// listedServer is the server a list of servers hints at: the one it
+// shows, or a placeholder, never one of many.
+func listedServer(first string, many int) string {
+	if many > 1 {
+		return "<server>"
+	}
+	return first
+}
+
+// listServers is the servers of a list: the one --server names, else
+// every server of this laptop.
+func listServers(flags *flagSet) ([]string, error) {
+	if flags.NArg() > 0 {
+		return nil, flags.serverWord(0)
+	}
+	if server := flags.serverNamed(); server != "" {
+		return []string{server}, nil
+	}
+	return loadServers()
+}
+
+// eachServer asks each server of a list `moin here <args>`, all at once,
+// and runs do with each answer, in the order of listServers. A server
+// that does not answer is said on stderr. One server may ask for a
+// password, several never do: their questions would fight over the
+// terminal.
+func eachServer[T any](ctx context.Context, flags *flagSet, args []string, do func(server string, answer T)) error {
+	servers, err := listServers(flags)
 	if err != nil {
-		return "", err
+		return err
 	}
-	if checkApp(name) != nil {
-		return "", fmt.Errorf("name the app, like `%s logs my-app`: this folder's name %q is not an app name", build.Name, name)
+	answers := make([]T, len(servers))
+	errs := make([]error, len(servers))
+	var wait sync.WaitGroup
+	for i, server := range servers {
+		wait.Go(func() {
+			if len(servers) == 1 {
+				errs[i] = sshJSON(ctx, server, args, nil, &answers[i])
+			} else {
+				errs[i] = quietJSON(ctx, server, args, &answers[i])
+			}
+		})
 	}
-	return name, nil
-}
-
-// folderName is the name of the folder you are in, in lowercase.
-func folderName() (string, error) {
-	dir, err := os.Getwd()
-	return strings.ToLower(filepath.Base(dir)), err
+	wait.Wait()
+	if len(servers) == 1 && errs[0] != nil {
+		// What the server said is on the screen already.
+		return errs[0]
+	}
+	answered := 0
+	for i, server := range servers {
+		if errors.As(errs[i], new(exitCode)) {
+			// moin on the server said why, but quietly: one server shows it.
+			errs[i] = fmt.Errorf("%s did not answer. See why: `%s`", server, flags.line("", server, 0))
+		}
+		if errs[i] != nil {
+			printError(os.Stderr, errs[i])
+			continue
+		}
+		answered++
+		do(server, answers[i])
+	}
+	if answered == 0 && len(servers) > 0 {
+		// No server answered, which is no empty list. It is said above.
+		return errReported
+	}
+	return nil
 }

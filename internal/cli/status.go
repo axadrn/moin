@@ -125,40 +125,71 @@ func knownServer(name string) (string, error) {
 	if len(names) > 0 {
 		yours = " Yours: " + strings.Join(names, ", ") + "."
 	}
-	return "", fmt.Errorf("no server %s on this laptop.%s Add it: `%s servers add <user@host>`", name, yours, build.Name)
+	// Never the word typed: it may hold a secret. Only your servers.
+	return "", fmt.Errorf("no server by that name on this laptop.%s Add it: `%s servers add <user@host>`", yours, build.Name)
 }
 
-// calledOther is a word for a server that this laptop calls by its name:
-// how it reaches it, or the word it went by before. flag: the word was
-// the value of --server, else the first server word.
+// calledOther is a value of --server that this laptop calls by another
+// name: how it reaches the server, or the word it went by before.
 type calledOther struct {
 	typed, name string
-	flag        bool
 }
 
 func (e calledOther) Error() string {
 	return fmt.Sprintf("%s is %s on this laptop", e.typed, e.name)
 }
 
-// line is the command as typed, with the server's name for the word: the
-// value of --server, or the first word that is it. Nothing after --.
+// line is the command to type, with the server's name. It is built from
+// the command's own words, --app and --server, and <…> for anything
+// else: it never replays what you typed, which may hold a secret, like a
+// token.
 func (e calledOther) line(args []string) string {
-	words := []string{build.Name}
-	done := false
-	for i, arg := range args {
-		switch {
-		case done || arg == "--":
-			done = true
-		case e.flag && (arg == "--server="+e.typed || arg == "-server="+e.typed):
-			arg, done = strings.TrimSuffix(arg, e.typed)+e.name, true
-		case e.flag && arg == e.typed && i > 0 && (args[i-1] == "--server" || args[i-1] == "-server"):
-			arg, done = e.name, true
-		case !e.flag && arg == e.typed:
-			arg, done = e.name, true
+	words := commandWords(args)
+	rest := args[len(words):]
+	parts := append([]string{build.Name}, words...)
+	app, others := "", 0
+	for i := 0; i < len(rest); i++ {
+		if rest[i] == "--" {
+			// What follows is a command's own, like exec's: never a flag.
+			others += len(rest) - i
+			break
 		}
-		words = append(words, arg)
+		name, value, hasValue := strings.Cut(strings.TrimLeft(rest[i], "-"), "=")
+		if !strings.HasPrefix(rest[i], "-") || (name != "app" && name != "server") {
+			others++
+			continue
+		}
+		if !hasValue && i+1 < len(rest) {
+			value = rest[i+1]
+			i++
+		}
+		if name == "app" && checkApp(value) == nil {
+			app = value
+		}
 	}
-	return strings.Join(words, " ")
+	if app != "" {
+		parts = append(parts, "--app", app)
+	}
+	parts = append(parts, "--server", e.name)
+	if others > 0 {
+		parts = append(parts, "<…>")
+	}
+	return strings.Join(parts, " ")
+}
+
+// commandWords are the first words of args that name a command of the
+// table, like keys rm.
+func commandWords(args []string) []string {
+	longest := 0
+	for _, group := range commandTable {
+		for _, row := range group.Commands {
+			fields := strings.Fields(row.Words)
+			if len(fields) > longest && len(args) >= len(fields) && slices.Equal(args[:len(fields)], fields) {
+				longest = len(fields)
+			}
+		}
+	}
+	return args[:longest]
 }
 
 // parseServers reads one server per line. Blank lines and # comments are
@@ -244,7 +275,7 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 	if len(args) > 0 && args[0] == "rm" {
 		return removeServerCommand(args[1:], stdin, stdout)
 	}
-	flags := newFlags("servers", "servers [--json], or servers add <user@host>, or servers rm <server>").withJSON()
+	flags := newFlags("servers", "servers [--json], or servers add <user@host>, or servers rm --server <server>").withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -256,7 +287,6 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 		return err
 	}
 	rows := askServers(ctx, list)
-	rememberApps(rows)
 	latest := knownLatest()
 	if flags.json() {
 		return printJSON(stdout, overviewJSON(rows, latest))
@@ -303,9 +333,9 @@ func outdatedLine(w io.Writer, server, latest string) string {
 // updates itself first.
 func updateCommands(server, latest string) []string {
 	if build.NewerVersion(latest, build.Version) {
-		return []string{build.Name + " update", build.Name + " update " + server}
+		return []string{build.Name + " update", build.Name + " update --server " + server}
 	}
-	return []string{build.Name + " update " + server}
+	return []string{build.Name + " update --server " + server}
 }
 
 // addServerCommand is `moin servers add <user@host|ip|tailnet name>`. It
@@ -364,7 +394,7 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 		return fmt.Errorf("the server calls itself %q, which cannot name a server. Fix name: in its /etc/%s/config.yml", status.Name, build.Name)
 	case tooOld:
 		// It has a name, but its moin does not say it.
-		return fmt.Errorf("%s runs %s %s, which does not say its name. Whoever has it on their laptop updates it first: `%s update <name>`. Then add it again: `%s servers add %s`", line.target, build.Name, info.version, build.Name, build.Name, line.target)
+		return fmt.Errorf("%s runs %s %s, which does not say its name. Whoever has it on their laptop updates it first: `%s update --server <name>`. Then add it again: `%s servers add %s`", line.target, build.Name, info.version, build.Name, build.Name, line.target)
 	case status.Name == "":
 		// A new server: it gets a name.
 		if *name, err = askName(line.target, *name, stdin, stdout); err != nil {
@@ -394,9 +424,8 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	if old != "" && old != line.name {
 		_ = forgetServer(old)
 	}
-	rememberApps([]serverRow{{server: line.name, status: status}})
 	if info.version == "" {
-		done(stdout, "%s runs %s now. Deploy an app from its folder: `%s deploy %s`", line.name, build.Name, build.Name, line.name)
+		done(stdout, "%s runs %s now. Deploy an app from its folder: `%s deploy --app <app> --server %s`", line.name, build.Name, build.Name, line.name)
 		return nil
 	}
 	done(stdout, "This is %s, with %s. `%s` shows it now", line.name, counted(len(status.Apps), "app"), build.Name)
@@ -425,20 +454,26 @@ func askName(target, given string, stdin io.Reader, stdout io.Writer) (string, e
 // name, one server, or a command could go to the wrong one.
 func nameFree(name, target string) error {
 	if line, ok := findServer(name); ok && line.target != target {
-		return fmt.Errorf("you have a server named %s already, at %s. Another server: give one a new name for your whole team, `%s servers rename <new-name> --server %s`. The same one at a new address: `%s servers rm %s` first", name, line.target, build.Name, name, build.Name, name)
+		return fmt.Errorf("you have a server named %s already, at %s. Another server: give one a new name for your whole team, `%s servers rename <new-name> --server %s`. The same one at a new address: `%s servers rm --server %s` first", name, line.target, build.Name, name, build.Name, name)
 	}
 	return nil
 }
 
-// removeServerCommand is `moin servers rm <server>`: moin forgets the
-// server. Nothing changes on it.
+// removeServerCommand is `moin servers rm --server <server>`: moin
+// forgets the server. Nothing changes on it.
 func removeServerCommand(args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("servers rm", "servers rm <server>")
+	flags := newFlags("servers rm", "servers rm --server <server> [--yes]").withServer().withYes()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, _, err := flags.serverArgs(stdin, 0)
+	server, _, err := serverFlags(flags, 0)
 	if err != nil {
+		return err
+	}
+	if !flags.yes() && !isTerminal(stdin) {
+		return fmt.Errorf("this forgets %s on this laptop. Without a terminal, add --yes. Type: `%s servers rm --server %s --yes`", server, build.Name, server)
+	}
+	if err := confirm(stdin, stdout, flags.yes(), "Forget "+server+" on this laptop?"); err != nil {
 		return err
 	}
 	if err := forgetServer(server); err != nil {
@@ -448,15 +483,12 @@ func removeServerCommand(args []string, stdin io.Reader, stdout io.Writer) error
 	return nil
 }
 
-// forgetServer takes server out of the servers file and apps.json.
+// forgetServer takes server out of the servers file.
 func forgetServer(server string) error {
 	lines, err := readServers()
 	if err != nil {
 		return err
 	}
-	apps := loadApps()
-	updateApps(apps, server, nil)
-	_ = saveApps(apps)
 	return writeServers(slices.DeleteFunc(lines, func(line serverLine) bool { return line.name == server }))
 }
 
@@ -476,14 +508,24 @@ type serverRow struct {
 }
 
 // overview is `moin` alone and `moin apps`: every server of the list and
-// its apps, asked in parallel, each with one SSH call.
+// its apps, asked in parallel, each with one SSH call. On `moin apps`,
+// --app and --server narrow it.
 func overview(ctx context.Context, name string, args []string, stdout io.Writer) error {
 	flags := newFlags(name, strings.TrimSpace(name+" [--json]")).withJSON()
+	if name == "apps" {
+		flags.usage = build.Name + " apps [--app <app>] [--server <server>] [--json]"
+		flags.withApp()
+	}
 	if err := flags.parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() > 0 {
 		return flags.wrong()
+	}
+	if app := flags.appNamed(); app != "" {
+		if err := checkApp(app); err != nil {
+			return err
+		}
 	}
 	servers, err := loadServers()
 	if err != nil {
@@ -493,11 +535,24 @@ func overview(ctx context.Context, name string, args []string, stdout io.Writer)
 		welcome(stdout)
 		return nil
 	}
+	if server := flags.serverNamed(); server != "" {
+		servers = []string{server}
+	}
 	rows := askServers(ctx, servers)
-	rememberApps(rows)
+	if app := flags.appNamed(); app != "" {
+		// Only the servers that run the app, and those that did not answer.
+		for index := range rows {
+			rows[index].status.Apps = slices.DeleteFunc(rows[index].status.Apps, func(each daemon.AppStatus) bool { return each.Name != app })
+		}
+		rows = slices.DeleteFunc(rows, func(row serverRow) bool { return row.err == nil && len(row.status.Apps) == 0 })
+	}
 	latest := knownLatest()
 	if flags.json() {
 		return printJSON(stdout, overviewJSON(rows, latest))
+	}
+	if len(rows) == 0 {
+		fmt.Fprintln(stdout, noApps(flags, "apps"))
+		return nil
 	}
 	printApps(stdout, rows)
 	printNeeds(stdout, rows, latest)
@@ -512,10 +567,10 @@ func welcome(w io.Writer) {
 	steps := [][3]string{
 		{"1", build.Name + " servers add <user@host>", "any server you can ssh to. It gets " + build.Name + " and a name"},
 		{"2", "cd my-app", "the app's folder, a git repository"},
-		{"3", build.Name + " deploy <name>", "your app, live, with its backups"},
+		{"3", build.Name + " deploy --app my-app --server <name>", "your app, live, with its backups"},
 	}
 	for _, step := range steps {
-		fmt.Fprintln(w, "  "+style.Muted.Render(step[0])+"  "+command(w, step[1])+strings.Repeat(" ", max(30-len(step[1]), 1))+style.Muted.Render(step[2]))
+		fmt.Fprintln(w, "  "+style.Muted.Render(step[0])+"  "+command(w, step[1])+strings.Repeat(" ", max(42-len(step[1]), 1))+style.Muted.Render(step[2]))
 	}
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, style.Muted.Render("All commands: ")+command(w, build.Name+" help")+style.Muted.Render("   Docs: https://moin.run/docs"))
@@ -535,9 +590,9 @@ func printNeeds(stdout io.Writer, rows []serverRow, latest string) {
 		for _, app := range row.status.Apps {
 			switch {
 			case app.Stopped:
-				lines = append(lines, style.Muted.Render(app.Name+" is stopped. Start it with ")+command(stdout, build.Name+" start "+app.Name))
+				lines = append(lines, style.Muted.Render(app.Name+" is stopped. Start it with ")+command(stdout, build.Name+" start --app "+app.Name+" --server "+row.server))
 			case !app.Running:
-				lines = append(lines, needLine(stdout, app.Name+" crashed. Its logs say why.", build.Name+" logs "+app.Name))
+				lines = append(lines, needLine(stdout, app.Name+" crashed. Its logs say why.", build.Name+" logs --app "+app.Name+" --server "+row.server))
 			}
 		}
 		for _, need := range row.status.Needs {
@@ -548,10 +603,10 @@ func printNeeds(stdout io.Writer, rows []serverRow, latest string) {
 			lines = append(lines, needLine(stdout, need.Text, need.Command))
 		}
 		if row.status.PublicSSH {
-			lines = append(lines, needLine(stdout, row.server+": port 22 is open to the internet.", build.Name+" secure "+row.server))
+			lines = append(lines, needLine(stdout, row.server+": port 22 is open to the internet.", build.Name+" secure --server "+row.server))
 		}
 		if len(row.status.Watchers) == 0 {
-			lines = append(lines, needLine(stdout, row.server+" reports to no watcher. Nobody notices when it is gone.", build.Name+" watcher connect "+row.server)+"\n  "+style.Muted.Render("Or run your own: https://moin.run/docs/watcher"))
+			lines = append(lines, needLine(stdout, row.server+" reports to no watcher. Nobody notices when it is gone.", build.Name+" watcher connect --server "+row.server)+"\n  "+style.Muted.Render("Or run your own: https://moin.run/docs/watcher"))
 		}
 		if build.NewerVersion(latest, row.status.Version) {
 			lines = append(lines, outdatedLine(stdout, row.server, latest))
@@ -607,7 +662,7 @@ func followNames(rows []serverRow) {
 		}
 		line.name = row.status.Name
 		if other, ok := findServer(line.name); ok {
-			printError(os.Stderr, fmt.Errorf("%s calls itself %s, and you have a server %s already, at %s. The same server twice? Forget one: `%s servers rm %s`", row.server, line.name, line.name, other.target, build.Name, row.server))
+			printError(os.Stderr, fmt.Errorf("%s calls itself %s, and you have a server %s already, at %s. The same server twice? Forget one: `%s servers rm --server %s`", row.server, line.name, line.name, other.target, build.Name, row.server))
 			continue
 		}
 		if err := saveServer(line); err != nil {

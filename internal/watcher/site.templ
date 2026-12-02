@@ -74,7 +74,7 @@ templ siteOverview(p OverviewProps) {
 			@components.Card(components.CardProps{Title: "No servers yet"}) {
 				@components.Empty() {
 					{ "Run " }
-					@components.InlineCode(build.Name + " watcher token <server>")
+					@components.InlineCode(build.Name + " watcher token --server <server>")
 					{ " on this watcher. Then run the line it prints on your laptop." }
 				}
 			}

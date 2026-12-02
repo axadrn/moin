@@ -72,7 +72,7 @@ A server behind NAT gets no instant address, like on AWS EC2, Google Cloud or Az
 ## Your own domain
 
 ```bash
-moin domains add my-app my-app.example.com
+moin domains add my-app.example.com --app my-app --server my-server
 ```
 
 ```text
@@ -88,4 +88,4 @@ Behind a Cloudflare Tunnel it goes the other way. The domain points at Cloudflar
 
 - **The browser finds no server.** `dig +short` shows nothing, or an old address. Check the record. Wait for the TTL.
 - **The browser warns about the certificate.** The name points at the server only since a moment. The certificate follows within a few minutes.
-- **The bare domain should work too.** Add an A record for `@` as well, and `moin domains add my-app example.com`.
+- **The bare domain should work too.** Add an A record for `@` as well, and `moin domains add example.com --app my-app --server my-server`.

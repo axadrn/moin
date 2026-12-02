@@ -13,7 +13,6 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/style"
-	"github.com/axadrn/moin/protocol"
 )
 
 // moin never updates itself or a server on its own. Once an hour at most
@@ -166,53 +165,56 @@ func writeCheck(file string, check updateCheck) {
 }
 
 // update is `moin update`, this CLI to the newest release, `moin update
-// <server>`, the server to this CLI's version, and `moin update <app>`, a
-// catalog app to the newest images of its version. A name of your servers
-// is the server.
+// --server <server>`, the server to this CLI's version, and `moin update
+// --app <app> --server <server>`, a catalog app to the newest images of
+// its version.
 func update(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("update", "update, update <server>, or update <app> [--version <version>] [--server <server>]").withServer()
+	flags := newFlags("update", "update, update --server <server>, or update --app <app> --server <server> [--version <version>]").withApp()
 	version := flags.String("version", "", flags.does("version"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	switch flags.NArg() {
-	case 0:
-		if *version != "" {
-			return flags.wrong()
-		}
-		path, err := os.Executable()
-		if err == nil {
-			path, err = filepath.EvalSymlinks(path)
-		}
+	if flags.NArg() > 0 {
+		return updateWord(flags, *version)
+	}
+	switch {
+	case flags.appNamed() != "" || *version != "":
+		app, _, err := appFlags(ctx, flags, 0)
 		if err != nil {
 			return err
 		}
-		return updateSelf(ctx, path, stdout)
-	case 1:
-		name := flags.Arg(0)
-		maybeServer := *version == "" && flags.serverNamed() == ""
-		var notServer error
-		if maybeServer {
-			server, err := knownServer(name)
-			if err == nil {
-				return updateServer(ctx, server, stdout)
-			}
-			// root@203.0.113.7 is no app: no need to ask the servers.
-			if errors.As(err, new(calledOther)) && !protocol.ValidAppName(name) {
-				return err
-			}
-			notServer = err
-		}
-		err := updateApp(ctx, flags, name, *version, stdout)
-		if maybeServer && errors.As(err, new(noServer)) {
-			if errors.As(notServer, new(calledOther)) {
-				return notServer
-			}
-			return fmt.Errorf("%s is no app on your servers, and %w", name, notServer)
-		}
+		return updateApp(ctx, flags, app, *version, stdout)
+	case flags.serverNamed() != "":
+		return updateServer(ctx, flags.serverNamed(), stdout)
+	}
+	path, err := os.Executable()
+	if err == nil {
+		path, err = filepath.EvalSymlinks(path)
+	}
+	if err != nil {
 		return err
 	}
-	return flags.wrong()
+	return updateSelf(ctx, path, stdout)
+}
+
+// updateWord stops `moin update` with a word, as it took a server or a
+// catalog app before. It never acts: it says the command to type now.
+func updateWord(flags *flagSet, version string) error {
+	word := flags.Arg(0)
+	_, known := serverOf(word)
+	switch {
+	case flags.NArg() > 1 || flags.appNamed() != "":
+		return flags.wrong()
+	case known && flags.serverNamed() == "" && version == "":
+		return flags.serverWord(0)
+	case flags.serverNamed() != "" || version != "":
+		// What only a catalog app takes: the word is the app.
+		return flags.extraWord(0)
+	case checkApp(word) != nil:
+		// Not an app, like 203.0.113.7: a server.
+		return flags.serverWord(0)
+	}
+	return fmt.Errorf("%s update takes no word. A server is --server, a catalog app is --app. Type: `%s update --server <server>` or `%s`", build.Name, build.Name, flags.line("<app>", "<server>", 0))
 }
 
 // updateApp deploys a catalog app again with the newest images of its

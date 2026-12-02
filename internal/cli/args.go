@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"flag"
 	"fmt"
@@ -21,9 +22,13 @@ import (
 type flagSet struct {
 	*flag.FlagSet
 	usage      string
+	appFlag    *string
 	serverFlag *string
 	yesFlag    *bool
 	jsonFlag   *bool
+	// command is what comes after -- for exec, shown at the end of the
+	// command to type.
+	command []string
 }
 
 // newFlags makes the flags of a command. name is the words of the command,
@@ -80,13 +85,27 @@ func (f *flagSet) parse(args []string) error {
 	if err := f.check(parseAnywhere(f.FlagSet, args), args); err != nil {
 		return err
 	}
+	// An empty --app or --server, like `--server "$SERVER"` with nothing
+	// in it, stops: it is never read as left out.
+	app, empty := "", ""
+	f.Visit(func(each *flag.Flag) {
+		if each.Name == "app" {
+			app = cmp.Or(each.Value.String(), "<app>")
+		}
+		if (each.Name == "app" || each.Name == "server") && each.Value.String() == "" {
+			empty = each.Name
+		}
+	})
+	if empty != "" {
+		// Only a server this laptop has is named.
+		server, known := serverOf(f.serverNamed())
+		if !known {
+			server = "<server>"
+		}
+		return fmt.Errorf("--%s is empty. Type: `%s`", empty, f.line(app, server, f.NArg()))
+	}
 	if f.serverFlag != nil && *f.serverFlag != "" {
 		_, err := knownServer(*f.serverFlag)
-		var other calledOther
-		if errors.As(err, &other) {
-			other.flag = true
-			return other
-		}
 		return err
 	}
 	return nil
@@ -147,42 +166,6 @@ func (f *flagSet) oneArg() (string, error) {
 		return "", f.wrong()
 	}
 	return f.Arg(0), nil
-}
-
-// serverArgs reads the arguments of a command on a server, like
-// `keys add my-server anna.pub`: the server first, one of this laptop's,
-// then at most others more. With no arguments at all, you pick the server
-// on a terminal from your servers. Without a terminal that is the usage
-// error.
-func (f *flagSet) serverArgs(stdin io.Reader, others int) (server string, rest []string, err error) {
-	if f.NArg() > others+1 {
-		return "", nil, f.wrong()
-	}
-	if f.NArg() > 0 {
-		server, err := knownServer(f.Arg(0))
-		return server, f.Args()[1:], err
-	}
-	if !isTerminal(stdin) {
-		return "", nil, f.wrong()
-	}
-	servers, err := loadServers()
-	if err != nil {
-		return "", nil, err
-	}
-	if len(servers) == 0 {
-		return "", nil, fmt.Errorf("you have no servers yet. Add one: `%s servers add <user@host>`", build.Name)
-	}
-	server, err = pickServer(stdin, terminal(os.Stderr), servers)
-	return server, nil, err
-}
-
-// pickServer asks which of your servers. With one, Enter takes it.
-func pickServer(stdin io.Reader, stdout io.Writer, servers []string) (string, error) {
-	suggested := ""
-	if len(servers) == 1 {
-		suggested = servers[0]
-	}
-	return pick(stdin, stdout, "Which server?", servers, suggested)
 }
 
 // pick shows the choices with a number each and asks for one, by its
@@ -308,4 +291,40 @@ func readSecret(stdin io.Reader) (string, error) {
 		_ = term.Restore(fd, echo)
 	}
 	return secret, err
+}
+
+// verbOf is the verb of a command like `password set`: the first word
+// that is no flag and no flag's value, so `password --app shop set` is
+// password set too. valued are the flags that take a value, like app.
+// rest is args without the verb. Without a word, verb is "".
+func verbOf(args []string, valued ...string) (verb string, rest []string) {
+	for index := 0; index < len(args); index++ {
+		arg := args[index]
+		name, isFlag := strings.CutPrefix(arg, "-")
+		switch {
+		case arg == "--":
+			return "", args
+		case isFlag && slices.Contains(valued, strings.TrimPrefix(name, "-")):
+			index++
+		case !isFlag:
+			return arg, slices.Delete(slices.Clone(args), index, index+1)
+		}
+	}
+	return "", args
+}
+
+// hasFlag reports whether args hold one of the flags names, like --off,
+// also as -off or --off=true, before a --.
+func hasFlag(args []string, names ...string) bool {
+	for _, arg := range args {
+		if arg == "--" {
+			return false
+		}
+		name, isFlag := strings.CutPrefix(arg, "-")
+		name, _, _ = strings.Cut(strings.TrimPrefix(name, "-"), "=")
+		if isFlag && slices.Contains(names, name) {
+			return true
+		}
+	}
+	return false
 }

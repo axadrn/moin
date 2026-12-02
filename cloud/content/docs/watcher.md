@@ -25,7 +25,7 @@ Every setup: deploys, backups restored every day, alerts while your server lives
 | Email alerts without your own mail server | no | no | yes |
 | Nothing to run, update or watch | yes | no | yes |
 
-Your own watcher is free and open source: run it on a small second server. moin cloud runs one for you, from $7 a month: `moin watcher connect my-server` and it is on.
+Your own watcher is free and open source: run it on a small second server. moin cloud runs one for you, from $7 a month: `moin watcher connect --server my-server` and it is on.
 
 ## What it knows
 
@@ -66,8 +66,8 @@ my-app.example.com is up again
 Alerts go to Telegram, Slack, Discord, a webhook or an email. Set them once per server, and they go everywhere:
 
 ```bash
-moin alerts add my-server telegram --token <bot token> --chat-id <chat id>
-moin alerts add my-server email --to ada@example.com --smtp smtp.example.com:587 --user alerts@example.com
+moin alerts add telegram --server my-server --token <bot token> --chat-id <chat id>
+moin alerts add email --server my-server --to ada@example.com --smtp smtp.example.com:587 --user alerts@example.com
 ```
 
 An email goes through your own SMTP server. moin asks for the password and does not show it. In a script, pipe it in. The SMTP server must offer STARTTLS, most do on port 587, or speak TLS from the start, as on port 465. Without TLS nothing is sent, so the password never travels in the clear. Is the user not an address? Add `--from alerts@example.com`.
@@ -134,7 +134,7 @@ Never on the server it watches. When that server dies, the watcher dies with it,
 
 - **A small second server.** The cheapest one your provider has is enough.
 - **Two servers that watch each other.** Best at two different providers.
-- **moin cloud.** We run one for you: `moin watcher connect my-server`. [moin cloud](/docs/cloud)
+- **moin cloud.** We run one for you: `moin watcher connect --server my-server`. [moin cloud](/docs/cloud)
 
 One watcher watches all your servers. A server can also report to two watchers, for safety.
 
@@ -151,7 +151,7 @@ curl -fsSL https://moin.run/cli.sh | sh
 **2. Make a token** for the server it watches. Name the server as you deploy to it, like `my-server`. `--url` is where your servers reach this watcher. Leave it out, and moin asks.
 
 ```bash
-moin watcher token my-server --url https://watcher.example.com
+moin watcher token --server my-server --url https://watcher.example.com
 ```
 
 The first time, there is no config yet. It prints one, and the line for your laptop:
@@ -165,14 +165,14 @@ servers:
 
 2. On your laptop, point my-server at this watcher:
 
-  moin watcher connect my-server https://watcher.example.com <a new token>
+  moin watcher connect https://watcher.example.com <a new token> --server my-server
 
 3. Alerts go where you send them, on your laptop:
 
-  moin alerts add my-server telegram
+  moin alerts add telegram --server my-server
 ```
 
-Do what it says: save the file, then `chmod 600`. The alerts come from my-server itself: `moin alerts add my-server …`.
+Do what it says: save the file, then `chmod 600`. The alerts come from my-server itself: `moin alerts add … --server my-server`.
 
 **3. Start the watcher:**
 
@@ -200,7 +200,7 @@ Then `systemctl enable --now moin-watcher`.
 **4. On your laptop**, paste the line from step 2:
 
 ```bash
-moin watcher connect my-server https://watcher.example.com <token>
+moin watcher connect https://watcher.example.com <token> --server my-server
 ```
 
 ```text
@@ -221,7 +221,7 @@ my-server   https://watcher.example.com
 On the watcher, make a token for it:
 
 ```bash
-moin watcher token staging --url https://watcher.example.com
+moin watcher token --server staging --url https://watcher.example.com
 ```
 
 The config is there now, so it prints one line for it:
@@ -233,11 +233,11 @@ The config is there now, so it prints one line for it:
 
 2. On your laptop, point staging at this watcher:
 
-  moin watcher connect staging https://watcher.example.com <a new token>
+  moin watcher connect https://watcher.example.com <a new token> --server staging
 
 3. Alerts go where you send them, on your laptop:
 
-  moin alerts add staging telegram
+  moin alerts add telegram --server staging
 ```
 
 The watcher reads its config when it starts. So restart it after a change: `systemctl restart moin-watcher`.
@@ -247,9 +247,9 @@ The watcher reads its config when it starts. So restart it after a change: `syst
 A token leaked? Make a new one. Four steps.
 
 1. On the watcher, delete the server's line in `/etc/moin/watcher.yml`.
-2. Make a new token: `moin watcher token my-server`.
+2. Make a new token: `moin watcher token --server my-server`.
 3. Put its line in the config. Restart the watcher: `systemctl restart moin-watcher`.
-4. On your laptop: `moin watcher connect my-server <url> <new token>`.
+4. On your laptop: `moin watcher connect <url> <new token> --server my-server`.
 
 The old token stops working with the restart.
 
@@ -326,18 +326,18 @@ The pages are the same as in moin cloud. The overview shows what needs you first
 
 The pages load themselves again every minute. They run no script and load nothing from elsewhere.
 
-A server that runs an older moin says `outdated, newest v1.2.4` next to its version. Its page names `moin update`, then `moin update <server>`. It is not something that needs you. A watcher you run asks GitHub for the newest release once an hour. `MOIN_NO_UPDATE_CHECK=1` turns it off. [New versions](/docs/cli#new-versions)
+A server that runs an older moin says `outdated, newest v1.2.4` next to its version. Its page names `moin update`, then `moin update --server <server>`. It is not something that needs you. A watcher you run asks GitHub for the newest release once an hour. `MOIN_NO_UPDATE_CHECK=1` turns it off. [New versions](/docs/cli#new-versions)
 
 What needs you: a silent server, what a server sees wrong itself, an app that stopped, a domain that is down, a backup that fails. An app you stopped with `moin stop` is grey, not red, and its domains are not visited. `moin start` or a deploy brings it back.
 
 ## See and change where a server reports
 
 ```bash
-moin watcher                                                    # each server's watchers
-moin watcher connect my-server https://watcher.example.com <token>
-moin watcher disconnect my-server https://watcher.example.com
-moin watcher connect my-server                                  # moin cloud
-moin watcher disconnect my-server                               # moin cloud
+moin watcher                                                                 # each server's watchers
+moin watcher connect https://watcher.example.com <token> --server my-server
+moin watcher disconnect https://watcher.example.com --server my-server
+moin watcher connect --server my-server                                      # moin cloud
+moin watcher disconnect --server my-server                                   # moin cloud
 ```
 
 Without an address, it is moin cloud. The first time, the browser signs your laptop in. `moin watcher` shows your plan of moin cloud too, under the table:

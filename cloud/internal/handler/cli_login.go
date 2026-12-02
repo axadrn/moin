@@ -11,7 +11,7 @@ import (
 	"github.com/axadrn/moin/cloud/internal/workspace"
 )
 
-// The sign-in of `moin watcher connect <server>`: the CLI starts a login and gets a code, opens
+// The sign-in of `moin watcher connect --server <server>`: the CLI starts a login and gets a code, opens
 // /cli?code=… in the browser, and waits. The browser signs in, shows the
 // same code, and one button allows it. Then the CLI gets its session.
 

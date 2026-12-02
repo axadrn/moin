@@ -302,7 +302,7 @@ func (m *model) askRestore() tea.Cmd {
 	p.picked = func(index int) {
 		chosen := copies[index]
 		if chosen.where != "" && chosen.where != "bucket" {
-			m.message = style.Warning.Render("!") + " Restore " + chosen.where + " copies with " + style.Accent.Render(fmt.Sprintf("%s restore %s --server %s --to %s", build.Name, key.app, key.server, chosen.id))
+			m.message = style.Warning.Render("!") + " Restore " + chosen.where + " copies with " + style.Accent.Render(fmt.Sprintf("%s backups restore --app %s --server %s --to %s", build.Name, key.app, key.server, chosen.id))
 			return
 		}
 		m.question = &question{
@@ -333,7 +333,7 @@ func (m *model) openAddress() tea.Cmd {
 	}
 	app, _ := m.appStatus(key)
 	if len(app.Addresses) == 0 {
-		m.message = failed(fmt.Sprintf("%s has no address yet. Add one with `%s domains add %s <domain>`", key.app, build.Name, key.app))
+		m.message = failed(fmt.Sprintf("%s has no address yet. Add one with `%s domains add <domain> --app %s --server %s`", key.app, build.Name, key.app, key.server))
 		return nil
 	}
 	address, open := app.Addresses[0], m.open
@@ -347,9 +347,10 @@ func (m *model) openAddress() tea.Cmd {
 
 // composeMsg is the compose file of an app, or why there is none.
 type composeMsg struct {
-	app  string
-	file string
-	err  error
+	app    string
+	server string
+	file   string
+	err    error
 }
 
 // askCompose asks the app's server for its compose file.
@@ -366,7 +367,7 @@ func (m *model) askCompose() tea.Cmd {
 		if err != nil {
 			err = errors.New(m.why(err, said.String()))
 		}
-		return composeMsg{app: key.app, file: file, err: err}
+		return composeMsg{app: key.app, server: key.server, file: file, err: err}
 	}
 }
 
@@ -385,7 +386,7 @@ func (m *model) gotCompose(msg composeMsg) tea.Cmd {
 	cmd := exec.Command(pager[0], pager[1:]...)
 	cmd.Stdin = strings.NewReader(msg.file)
 	return tea.ExecProcess(cmd, func(err error) tea.Msg {
-		return doneMsg{done: "Save it with " + build.Name + " compose " + msg.app + " > compose.yml", err: err}
+		return doneMsg{done: "Save it with " + build.Name + " compose --app " + msg.app + " --server " + msg.server + " > compose.yml", err: err}
 	})
 }
 
