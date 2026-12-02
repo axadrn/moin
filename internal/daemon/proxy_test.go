@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -291,4 +292,87 @@ func TestRunGivesTheLastLine(t *testing.T) {
 	if err := a.run(stopped, func(string, ...any) {}, nil, "pull"); err == nil || strings.Contains(err.Error(), "manifest") {
 		t.Errorf("a stopped run: %v", err)
 	}
+}
+
+// liveApp gives app a live release with a domain, whose routes the proxy
+// needs.
+func liveApp(t *testing.T, a *apps, app string) {
+	t.Helper()
+	dir := a.releaseDir(app, 1)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	saveJSON(filepath.Join(dir, "compose.json"), map[string]any{"services": map[string]any{"web": map[string]any{"image": app + ":1"}}})
+	writeRelease(t, dir, releaseJSON{Detected: protocol.Detected{Service: "web", Port: 8080, Domains: []string{app + ".example.com"}}})
+	if err := writeState(a.appFile(app), App{Current: 1, Project: app}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// proxyOff makes ensureProxy start a new proxy, with a docker that does
+// nothing.
+func proxyOff(t *testing.T, a *apps) {
+	t.Helper()
+	fakeCommand(t, "docker", "exit 0\n")
+	a.proxyMode = func() string { return "tunnel" }
+}
+
+// A new proxy writes each app's routes under its lock: it waits for a
+// command that holds it, like a removal or a new password.
+func TestEnsureProxyWaitsForTheAppsLock(t *testing.T) {
+	a := newApps(t.TempDir())
+	proxyOff(t, a)
+	liveApp(t, a, "shop")
+	unlock := a.lock("shop")
+	done := make(chan error)
+	go func() { done <- a.ensureProxy(t.Context(), "", t.Logf) }()
+	time.Sleep(100 * time.Millisecond)
+	if exists(a.routesFile("shop")) {
+		t.Fatal("the routes were written while another held the app's lock")
+	}
+	unlock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !exists(a.routesFile("shop")) {
+		t.Fatal("no routes after the lock was free")
+	}
+}
+
+// A deploy holds its app's lock when it starts the proxy. The proxy
+// writes that app's routes without taking the lock again, takes each
+// other free one in turn, and skips one another holds: it never waits
+// while it holds a lock.
+func TestEnsureProxyInsideADeploy(t *testing.T) {
+	a := newApps(t.TempDir())
+	proxyOff(t, a)
+	for _, app := range []string{"blog", "shop", "wiki"} {
+		liveApp(t, a, app)
+	}
+	deploy := a.lock("blog")
+	defer deploy()
+	other := a.lock("wiki")
+	defer other()
+	done := make(chan error)
+	go func() { done <- a.ensureProxy(t.Context(), "blog", t.Logf) }()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the proxy waits for a lock inside a deploy")
+	}
+	if !exists(a.routesFile("blog")) || !exists(a.routesFile("shop")) {
+		t.Error("the routes of the deploy's app or of a free app are missing")
+	}
+	if exists(a.routesFile("wiki")) {
+		t.Error("the routes of an app another holds were written")
+	}
+	// The lock of a free app was let go.
+	unlock, ok := tryFileLock(a.lockFile("shop"))
+	if !ok {
+		t.Fatal("the proxy kept the lock of shop")
+	}
+	unlock()
 }
