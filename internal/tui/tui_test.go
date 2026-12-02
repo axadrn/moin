@@ -525,7 +525,7 @@ func TestStoppedAppIsNotCrashedAndNotInNeeds(t *testing.T) {
 // its facts, with the newest and the command that updates it, within the
 // right pane of an 80-column terminal. One that runs the newest does not.
 func TestServerOutdated(t *testing.T) {
-	update := func(server string) []string { return []string{"moin update", "moin update " + server} }
+	update := func(server string) []string { return []string{"moin update", "moin update --server " + server} }
 	m := newModel(t.Context(), CLI{Servers: []string{"server-1", "server-2"}, Latest: "v1.0.0-beta.47", Update: update})
 	m.Update(statusMsg{server: "server-1", status: daemon.Status{Version: "v1.0.0-beta.40"}})
 	m.Update(statusMsg{server: "server-2", status: daemon.Status{Version: "v1.0.0-beta.47"}})
