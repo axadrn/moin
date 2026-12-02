@@ -46,15 +46,6 @@ func TestOldDaemon(t *testing.T) {
 	}
 }
 
-// TestServerName drops the user of user@host.
-func TestServerName(t *testing.T) {
-	for server, want := range map[string]string{"prod": "prod", "root@203.0.113.7": "203.0.113.7"} {
-		if got := serverName(server); got != want {
-			t.Errorf("serverName(%q) = %q, want %q", server, got, want)
-		}
-	}
-}
-
 // TestReleaseNumber reads v3 and 3, nothing else.
 func TestReleaseNumber(t *testing.T) {
 	for text, want := range map[string]int{"v3": 3, "12": 12} {
@@ -167,9 +158,20 @@ func TestEditUntilValidGivesUp(t *testing.T) {
 	}
 }
 
+// testLaptop gives the test a laptop of its own, which knows the servers
+// prod, my-server and web-1, each reached by its name.
+func testLaptop(t *testing.T) {
+	t.Helper()
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := writeServers([]serverLine{{"prod", "prod", ""}, {"my-server", "my-server", ""}, {"web-1", "web-1", ""}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // fakeSSH puts an ssh in PATH that notes its arguments, one line per
-// run, in the file it returns, and answers out.
+// run, in the file it returns, and answers out, on a test laptop.
 func fakeSSH(t *testing.T, out string) string {
+	testLaptop(t)
 	dir := t.TempDir()
 	runs := filepath.Join(dir, "runs")
 	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\nprintf '%s' '" + out + "'\n"
@@ -216,8 +218,9 @@ func TestUpdateStopsOnAnOldDaemon(t *testing.T) {
 	}
 }
 
-// failingSSH puts an ssh in PATH that exits with code.
+// failingSSH puts an ssh in PATH that exits with code, on a test laptop.
 func failingSSH(t *testing.T, code int) {
+	testLaptop(t)
 	dir := t.TempDir()
 	fake := "#!/bin/sh\nexit " + strconv.Itoa(code) + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755); err != nil {
@@ -233,7 +236,7 @@ func TestSSHErrors(t *testing.T) {
 	failingSSH(t, 127)
 	var answer any
 	err := sshJSON(t.Context(), "prod", []string{"bucket"}, nil, &answer)
-	if err == nil || err.Error() != "prod has no moin yet. Set it up with `moin deploy prod` or `moin servers add prod`" || unreachable(err) != "no moin" {
+	if err == nil || err.Error() != "prod has no moin yet. Set it up with `moin servers add prod`" || unreachable(err) != "no moin" {
 		t.Errorf("127: %v", err)
 	}
 	failingSSH(t, 255)

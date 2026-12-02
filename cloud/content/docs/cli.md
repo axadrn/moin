@@ -11,17 +11,18 @@ order: 1
 
 1. **Words without dashes are the command.** A list is a plural noun: `moin domains`. A change is a noun and a verb: `moin domains add`. An action is a verb: `moin deploy`.
 2. **Then what it acts on**: the app, the server, the domain. `moin domains add my-app my-app.example.com`.
-3. **Everything with `--` is optional.** Leave it out and the sensible thing happens. Only three have a short form: `-s` (`--server`), `-f` (`--follow`), `-y` (`--yes`).
+3. **Everything with `--` is optional.** Leave it out and the sensible thing happens. Every flag is a long word, like `--server` or `--yes`. The one short flag is `-h`, the same as `--help`. A flag that does not exist says so, with the flags the command has.
 
-Flags may come before or after the words: `moin logs my-app -f` is `moin logs -f my-app`.
+Flags may come before or after the words: `moin logs my-app --follow` is `moin logs --follow my-app`.
 
 ## Name the app from any folder
 
 You name the app: `moin logs my-app`. moin finds the server it runs on. In the app's folder you may leave the name out: `moin logs`.
 
-- The same app on two servers, like staging and production? moin asks for `-s production`. It never guesses.
-- A server is a name from your SSH config, like `my-server`, or `user@host`. If `ssh my-server` works, moin works.
-- moin keeps your servers in `~/.config/moin/servers`, one per line, and which app runs where in `~/.config/moin/apps.json`. On a miss, it asks every server.
+- The same app on two servers, like staging and production? moin asks for `--server production`. It never guesses.
+- A server is known by its own name, like `my-server`. The name lives on the server. `moin servers add <user@host>` adds it to this laptop, and only names this laptop has work. A word that only reaches a server, like `root@203.0.113.7`, stops and prints your command with the server's name.
+- moin keeps your servers in `~/.config/moin/servers`, one per line: the name, how this laptop reaches it with `ssh`, like `root@203.0.113.7`, and its tailnet address once `moin secure` closed public SSH. Which app runs where it keeps in `~/.config/moin/apps.json`. On a miss, it asks every server.
+- A server that got a new name on another laptop answers with it. The next `moin apps` or `moin servers` follows it, and says so in one line.
 
 ## Leave a value out
 
@@ -38,7 +39,7 @@ moin
 It has three tabs. The top line says which one is open and what needs you.
 
 - **Apps**: every app, by server, with its state and release. On the right: its address, its deploys and its backups.
-- **Servers**: every server, with its apps, its watchers, its SSH and its knocks.
+- **Servers**: every server, with its apps, its watchers, its SSH and its knocks. An outdated server says so, with `moin update <server>`.
 - **Backups**: every app with a database, its copies and the last restore check.
 
 Pick an app and press Enter: its logs, following. `esc` goes back.
@@ -60,7 +61,7 @@ Pick an app and press Enter: its logs, following. `esc` goes back.
 
 Each step that changes a server asks first, then shows a spinner. The same actions are the commands below. Deploy from the app's folder with `moin deploy`.
 
-Before your first deploy, `moin` shows three steps: `cd my-app`, `moin deploy <server>`, `moin`. Without a terminal, `moin` prints the table instead. So does `moin apps`.
+Before your first server, `moin` shows three steps: `moin servers add <user@host>`, `cd my-app`, `moin deploy <name>`. Without a terminal, `moin` prints the table instead. So does `moin apps`.
 
 ## Status
 
@@ -69,8 +70,8 @@ Before your first deploy, `moin` shows three steps: `cd my-app`, `moin deploy <s
 | `moin` | the terminal UI, or a table of every server and app, and what needs you |
 | `moin apps` | the table: every app on every server, its release, its state and its address |
 | `moin apps rm <app>` | remove the app: its containers, images, env and domains. Its volumes and copies stay. It asks first. [Remove an app](/docs/deploy#remove-an-app) |
-| `moin servers` | your servers, the moin version on each, and the watchers each one reports to |
-| `moin servers add <server>` | add a server you deployed to before, like on a new laptop. A server without moin gets it, after a yes, with no app: [a server without apps](/docs/security#a-server-without-apps). A first deploy adds it too |
+| `moin servers` | your servers, the moin version on each, and the watchers each one reports to. A server that runs an older moin than the newest release says `outdated`, with `moin update <server>` |
+| `moin servers add <user@host>` | add a server: `user@host`, an IP, a tailnet name or a name from your `~/.ssh/config`. A server with moin says its name. A new one gets moin, after a yes, and the name you type, or `--name my-server` in a script. It starts with no app: [a server without apps](/docs/security#a-server-without-apps) |
 | `moin servers rm <server>` | take a server off your list. Nothing changes on it |
 
 Under the table, `moin` says what needs you. Each thing is one line with a `!`, and under it the command that settles it:
@@ -92,7 +93,9 @@ my-server   my-app   v4       ● running   https://my-app.203-0-113-7.sslip.io
 - An app that crashed, an app with no backup yet, a daily check that did not prove today's copy, a backup key you have not made or confirmed.
 - A port an app publishes to the internet, past the proxy. Port 22 open to the internet, Tailscale that does not run, a Tailscale key that expires within two weeks.
 - A server that no watcher watches, or one that does not answer.
-- Muted: an app you stopped, with `moin start <app>`, and the knocks of the day. [Knocks](/docs/security#knocks)
+- Muted: an app you stopped, with `moin start <app>`, an outdated server, with `moin update <server>`, and the knocks of the day. [Knocks](/docs/security#knocks)
+
+With `--json`, each server has `latest`, the newest release moin knows, and `outdated`.
 
 In the terminal UI the same lines show on the Servers tab.
 
@@ -100,7 +103,7 @@ In the terminal UI the same lines show on the Servers tab.
 
 | Command | What it does |
 | --- | --- |
-| `moin deploy my-server` | the first deploy of the app in this folder, to `my-server`. Sets up moin there first |
+| `moin deploy my-server` | the first deploy of the app in this folder, to `my-server`, a server you added with `moin servers add` |
 | `moin deploy` | deploy again, to the server the app runs on |
 | `moin deploy my-server --image ghcr.io/you/my-app:1.4` | the server pulls this image from its registry instead of building. [Deploy an image](/docs/deploy#deploy-an-image-from-your-registry) |
 | `moin deploy my-server --image my-app:dev` | an image only your laptop has is sent over SSH |
@@ -109,18 +112,18 @@ In the terminal UI the same lines show on the Servers tab.
 | `moin deploy --no-copy` | deploy even when the copy of the databases just before it fails |
 | `moin deploys [app]` | every deploy of the app: from where, what it runs, how it ended, how long it took. [Every deploy](/docs/deploy#every-deploy) |
 | `moin deploys [app] v7` | what deploy v7 printed |
-| `moin rollback [app]` | pick an older release to run again. `--to v3` names it. Without a terminal, or with `-y`, the one before |
+| `moin rollback [app]` | pick an older release to run again. `--to v3` names it. Without a terminal, or with `--yes`, the one before |
 | `moin restart [app]` | start the live release again, with its env and domains as they are now |
 | `moin stop [app]` | stop the app. It stays stopped after a reboot, until `moin start`. Its data stays |
 | `moin start [app]` | start a stopped app |
-| `moin logs [app]` | the last 200 lines. `-f` follows them, `--tail 1000` shows more. `--json` prints them as a list of time, container and line |
+| `moin logs [app]` | the last 200 lines. `--follow` keeps printing new ones, `--tail 1000` shows more. `--json` prints them as a list of time, container and line |
 | `moin exec [app] -- <command>` | run one command in the app's container. `--service db` picks another service |
-| `moin follow [app] --branch main` | the server deploys each new commit of the branch, read with a deploy key. `--off` stops it. [Deploy from CI](/docs/deploy#deploy-from-ci) |
+| `moin follow [app] --branch main` | the server deploys each new commit of the branch, read with a deploy key. `--repo` names the repo when it is not this folder's origin. `--off` stops it. [Deploy from CI](/docs/deploy#deploy-from-ci) |
 | `moin follow [app] --image ghcr.io/you/my-app:main` | the server deploys each new image your CI pushes under the tag. `--off` stops it. [Deploy after your tests pass](/docs/deploy#deploy-after-your-tests-pass) |
 | `moin catalog` | the apps of the catalog |
 | `moin compose [app]` | the compose file moin runs, without a value of the env: `moin compose my-app > compose.yml`. [Run it elsewhere](/docs/deploy#run-it-elsewhere) |
 
-The first deploy to a server asks first: `Set up moin on my-server and deploy my-app? [y/N]`. In a script, add `-y`. [Deploy](/docs/deploy)
+`moin deploy` goes only to a server with moin. `moin servers add` sets one up. [Deploy](/docs/deploy)
 
 ## Env vars and domains
 
@@ -140,10 +143,10 @@ The first deploy to a server asks first: `Set up moin on my-server and deploy my
 
 | Command | What it does |
 | --- | --- |
-| `moin backups [app]` | the copies in your bucket and in moin cloud, one table with WHERE. The last restore check, and which copy it proved. Outside an app's folder: every app, or every app of `-s <server>` |
-| `moin backups [app] --every 1h --keep 30d` | how often the app is copied, and how long each copy stays. Give one or both. With `-s <server>` and no app: the server's schedule. [How often](/docs/backups#how-often) |
+| `moin backups [app]` | the copies in your bucket and in moin cloud, one table with WHERE. The last restore check, and which copy it proved. Outside an app's folder: every app, or every app of `--server <server>` |
+| `moin backups [app] --every 1h --keep 30d` | how often the app is copied, and how long each copy stays. Give one or both. With `--server <server>` and no app: the server's schedule. [How often](/docs/backups#how-often) |
 | `moin backup [app]` | a copy now |
-| `moin backup download [app]` | the newest copy as a file on your laptop, opened with your backup key, which moin asks for. `--to <copy>` another, `-o file` where, `--key-file` the key from a file. [Download a copy](/docs/backups#download-a-copy) |
+| `moin backup download [app]` | the newest copy as a file on your laptop, opened with your backup key, which moin asks for. `--to <copy>` another, `--out file` where, `--key-file` the key from a file. [Download a copy](/docs/backups#download-a-copy) |
 | `moin restore [app]` | pick a copy to go back to, from the bucket or moin cloud, or the undo of the last restore. A copy in moin cloud asks for your backup key |
 | `moin restore [app] --to <copy>` | the same, in a script: a copy from `moin backups`, a time like `2026-11-27T14:07` in UTC, `undo-…`, or `before-sql` |
 | `moin backups [app] --from <server>` | the copies another server made, like one that is gone |
@@ -156,7 +159,7 @@ The first deploy to a server asks first: `Set up moin on my-server and deploy my
 | `moin bucket key <server>` | a new backup key of yours. `--public age1…` takes one you have |
 | `moin bucket confirm <server>` | paste your backup key. moin opens a fresh copy with it, on your laptop |
 
-An app with several databases: `moin restore` asks which one, `--database <name>` names it.
+An app with several databases: `moin restore` asks which one, `--db <name>` names it.
 
 In a script, `moin bucket set` takes `--endpoint`, `--bucket` and `--access-key`, and reads the secret key from stdin. `--region` and `--path` are optional. Then confirm the key with `moin bucket confirm`. [Backups](/docs/backups#the-bucket)
 
@@ -189,8 +192,8 @@ In a script, `moin bucket set` takes `--endpoint`, `--bucket` and `--access-key`
 | `moin watcher connect <server> <url> <token>` | the server reports to a watcher you run |
 | `moin watcher disconnect <server> [url]` | the server stops reporting there. Without an address: moin cloud. It asks first |
 | `moin watcher logout` | sign this laptop out of moin cloud. The servers keep reporting. [Sessions](/docs/cloud#sessions) |
-| `moin watcher run` | run a watcher, on another machine than your servers |
-| `moin watcher token <server>` | on the watcher: a token for a server, and the exact line to paste on your laptop |
+| `moin watcher run` | run a watcher, on another machine than your servers. `--listen :8080` the address it listens on, `--config` its config file, `--dir` where it keeps what it knows |
+| `moin watcher token <server>` | on the watcher: a token for a server, and the exact line to paste on your laptop. `--url` the address daemons reach it at, `--config` its config file |
 
 [Watcher](/docs/watcher), [moin cloud](/docs/cloud)
 
@@ -204,7 +207,7 @@ In a script, `moin bucket set` takes `--endpoint`, `--bucket` and `--access-key`
 | `moin daemon uninstall` | on the server: remove moin. The apps keep running |
 | `moin daemon uninstall --apps` | on the server: remove moin and every app, with its data |
 | `moin version` | the version. `--json` prints it as JSON |
-| `moin help` | every command |
+| `moin help` | every command. `--json` prints them as a list, with their flags, for scripts and AI agents |
 
 ## Security
 
@@ -222,7 +225,7 @@ In a script, `moin bucket set` takes `--endpoint`, `--bucket` and `--access-key`
 Log in to the server, and run it there as root:
 
 ```bash
-ssh -t my-server
+ssh -t root@203.0.113.7
 moin daemon uninstall
 ```
 
@@ -237,16 +240,16 @@ moin daemon uninstall
 
 - Without `--apps`: the daemon goes, and with it the backups, the restore checks and the reports. The apps keep running, with their data and HTTPS.
 - Without `--apps`, what the apps follow goes too, with their deploy keys. A push deploys nothing, also after moin is installed again.
-- Without `--apps`, public port 22 opens again and the firewall goes: `moin unlock` goes with moin, so nothing may stay closed behind it.
+- Without `--apps`, public port 22 opens again and the firewall goes: `moin unlock` goes with moin, so nothing may stay closed behind it. The config forgets what was closed.
 - With `--apps`: every app goes too, with its data, its images, the proxy, the tunnel and the firewall. So do `/etc/moin/config.yml` and the server's backup key. Your own backup key still opens the copies in the bucket. This can't be undone.
 - Docker stays either way.
-- In a script, add `-y`.
+- In a script, add `--yes`.
 
 Then, on your laptop: `moin watcher disconnect my-server <url>` for each watcher, or it says the server went silent. And `moin servers rm my-server`.
 
 ## Asking first
 
-A command that deletes or replaces something asks first, like a restore, `moin sql --write`, `moin keys rm`, `moin registry rm` or `moin domains rm`. On a terminal you answer `y`. In a script it needs `-y`, or it stops.
+A command that deletes or replaces something asks first, like a restore, `moin sql --write`, `moin keys rm`, `moin registry rm` or `moin domains rm`. On a terminal you answer `y`. In a script it needs `--yes`, or it stops.
 
 ## For scripts: --json
 
@@ -261,20 +264,39 @@ moin backups my-app --json
 
 `moin deploy`, `moin rollback`, `moin backup` and `moin restore` take it too. Then the log goes to stderr, and stdout holds only the JSON.
 
-`moin logs --json` prints the lines there are. It takes no `-f`.
+`moin logs --json` prints the lines there are. It takes no `--follow`.
 
 A command that fails exits with a code other than 0, and says why. `moin exec` exits with the code of the command it ran.
 
 ## New versions
 
-Once a day, the CLI asks GitHub for the newest release. When one is out, it says so above the command: `moin v1.2.4 is out, you run v1.2.3.` It never updates by itself. [Updates](/docs/security#updates)
+Once an hour at most, the CLI asks GitHub for the newest release. When one is out, it says so after the command: `moin v1.2.4 is out, you run v1.2.3.` It never updates by itself. [Updates](/docs/security#updates)
+
+A server that runs an older moin than the newest release is outdated. `moin`, `moin servers`, the terminal UI and the watcher's pages say so, with `moin update <server>`. That puts your CLI's version on the server, so when your CLI is older too, `moin update` comes first.
+
+What it asks, exactly:
+
+- One request to `github.com/axadrn/moin/releases/latest`. GitHub answers with the newest version.
+- The CLI asks only for commands you run in a terminal. The daemon never asks.
+- It runs next to the command. When the command is done, moin waits a second at most, then drops a slow answer.
+- A watcher you run asks the same, once an hour, to mark outdated servers. moin cloud never asks: it knows the newest from its changelog.
+- moin sends nothing about you. GitHub sees what every web request shows, like your IP address. moin never sees it.
+
+Turn it off:
+
+```bash
+export MOIN_NO_UPDATE_CHECK=1
+```
+
+For a watcher you run, set it where it runs, like `Environment=MOIN_NO_UPDATE_CHECK=1` under `[Service]` in its systemd unit. Then no server is marked outdated. Hear about releases another way: the [changelog](/changelog) has an RSS feed, or on GitHub, Watch, then Custom, then Releases.
 
 ## AI agents
 
 There is no MCP server, and none is needed. AI coding agents like Claude Code, Codex and Cursor use the CLI like you do.
 
 - They read with `--json`.
-- Anything that deletes needs `-y`, so it shows in the agent's transcript.
+- `moin help --json` lists every command with its flags.
+- Anything that deletes needs `--yes`, so it shows in the agent's transcript.
 - They run with your SSH key, so they can do what you can. Give an agent what you would give a colleague. [moin for agents](/docs/agents)
 
 Put this in your project's `AGENTS.md` or `CLAUDE.md`:

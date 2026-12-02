@@ -39,12 +39,12 @@ There is one program, `moin`. The same file runs in three places.
 
 ## Commands go in
 
-`moin deploy my-server` is `ssh my-server`, then the work on the server. There is no service in between.
+`moin deploy my-server` is `ssh` to `my-server`, then the work on the server. There is no service in between.
 
 - Who can command your server: whoever can SSH to it as root. Nobody else.
 - moin opens no port for itself. After the first deploy, public SSH closes too, and SSH comes only over Tailscale. [Security](/docs/security)
 - moin runs as root on the server. For a user who is not root, it runs `sudo` by itself.
-- Your laptop keeps a list of the servers you deployed to, in `~/.config/moin/servers`. `moin` alone shows them. On a new laptop, `moin servers add my-server` puts one back.
+- Your laptop keeps a list of your servers, in `~/.config/moin/servers`: each server's name, and how this laptop reaches it with `ssh`, like `root@203.0.113.7`. The name itself lives on the server. `moin` alone shows them. On a new laptop, `moin servers add root@203.0.113.7` puts one back, with its name.
 
 ## Reports go out
 
@@ -84,12 +84,11 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
 ├── moin-firewall.service                 loads the firewall at boot (only once moin closes a port)
 └── moin-watcher.service                  runs your own watcher (only if you set one up)
 /etc/moin/                                the settings
-├── config.yml                            the server's config. secret: bucket key, alert and watcher tokens
+├── config.yml                            the server's config, and what is closed. secret: bucket key, tokens
 ├── backup.key                            secret: the server's own backup key
 ├── firewall.nft                          the firewall's rules (only once moin closes a port)
 └── watcher.yml                           your own watcher's config. secret: password, tokens (only on a watcher)
 /var/lib/moin/                            the data
-├── server.json                           what is closed: SSH, firewall, tunnel. secret: the tunnel token
 ├── state.db                              what moin remembers, in SQLite: the alerts that are open now, the last copy and check of each database, the knocks the firewall counted, each restore (written down before it starts)
 ├── locks/                                one change of an app at a time
 │   ├── my-app.lock                       held while a deploy or command changes my-app

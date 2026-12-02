@@ -19,10 +19,11 @@ import (
 	"github.com/axadrn/moin/internal/style"
 )
 
-// The CLI reaches a server the way `ssh <server>` does: the server is a
-// name from your ssh config, or user@host, with your keys and agent. moin
-// runs there as `moin here …`, as root, and does the work. Its data comes
-// back on stdout, what it says to people on stderr.
+// The CLI reaches a server by its name, the way `ssh <target>` does with
+// the target the servers file has for it, like root@203.0.113.7 or an
+// alias of your ssh config, with your keys and agent. moin runs there as
+// `moin here …`, as root, and does the work. Its data comes back on
+// stdout, what it says to people on stderr.
 
 // remoteBinary is where moin lives on a server.
 const remoteBinary = "/usr/local/bin/" + build.Name
@@ -58,20 +59,31 @@ func shellJoin(words []string) string {
 	return strings.Join(quoted, " ")
 }
 
-// sshCommand is ssh to server running line, at the address the servers
-// file has for it, when it has one. tty asks for a terminal on the
+// sshCommand is ssh to server running line: to its target, at its
+// address when the servers file has one. tty asks for a terminal on the
 // server, for exec on a terminal.
 func sshCommand(ctx context.Context, server, line string, tty bool) *exec.Cmd {
+	target, address := sshTarget(server)
 	args := []string{"-o", "ConnectTimeout=" + sshTimeout}
-	if address := serverAddress(server); address != "" {
+	if address != "" {
 		args = append(args, "-o", "HostName="+address)
 	}
 	if tty {
 		args = append(args, "-t")
 	}
-	// After --, a server name never reads as an option of ssh.
-	args = append(args, "--", server, line)
+	// After --, a target never reads as an option of ssh.
+	args = append(args, "--", target, line)
 	return exec.CommandContext(ctx, "ssh", args...)
+}
+
+// sshTarget is what ssh gets for server, and the address it dials instead:
+// from the line of the servers file named server. A word no line names,
+// as `servers add` gets it, is what ssh gets itself.
+func sshTarget(server string) (target, address string) {
+	if line, ok := findServer(server); ok {
+		return line.target, line.address
+	}
+	return server, ""
 }
 
 // sshRun runs line on server as root with stdin, stdout and stderr passed
@@ -133,8 +145,8 @@ const notFound = 127
 type noMoin string
 
 func (server noMoin) Error() string {
-	name := string(server)
-	return fmt.Sprintf("%s has no %s yet. Set it up with `%s deploy %s` or `%s servers add %s`", name, build.Name, build.Name, name, build.Name, name)
+	target, _ := sshTarget(string(server))
+	return fmt.Sprintf("%s has no %s yet. Set it up with `%s servers add %s`", string(server), build.Name, build.Name, target)
 }
 
 // unreachable is how a server that did not answer shows in a table.
@@ -156,7 +168,8 @@ func sshError(server string, err error) error {
 	}
 	switch exit.ExitCode() {
 	case 255:
-		return fmt.Errorf("cannot reach %s over SSH. Check that `ssh %s` works", server, server)
+		target, _ := sshTarget(server)
+		return fmt.Errorf("cannot reach %s over SSH. Check that `ssh %s` works", server, target)
 	case notFound:
 		return noMoin(server)
 	case noSudo:

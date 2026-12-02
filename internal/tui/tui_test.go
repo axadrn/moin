@@ -483,7 +483,7 @@ func TestCloudCopiesShowWithoutBucket(t *testing.T) {
 	// Picking a moin cloud copy points to the CLI restore (needs backup key).
 	press(m, "enter")
 	press(m, "enter")
-	if m.question != nil || !strings.Contains(m.message, "moin restore crm -s prod --to 20261129T050000Z-1") {
+	if m.question != nil || !strings.Contains(m.message, "moin restore crm --server prod --to 20261129T050000Z-1") {
 		t.Errorf("cloud copy pick = question:%v message:%q", m.question, m.message)
 	}
 }
@@ -518,5 +518,36 @@ func TestStoppedAppIsNotCrashedAndNotInNeeds(t *testing.T) {
 	view := m.View().Content
 	if !strings.Contains(view, "all good") || !strings.Contains(view, "stopped") || strings.Contains(view, "crashed") {
 		t.Errorf("stopped app treated as problem:\n%s", view)
+	}
+}
+
+// A server that runs an older moin than the newest release says so in
+// its facts, with the newest and the command that updates it, within the
+// right pane of an 80-column terminal. One that runs the newest does not.
+func TestServerOutdated(t *testing.T) {
+	update := func(server string) []string { return []string{"moin update", "moin update " + server} }
+	m := newModel(t.Context(), CLI{Servers: []string{"server-1", "server-2"}, Latest: "v1.0.0-beta.47", Update: update})
+	m.Update(statusMsg{server: "server-1", status: daemon.Status{Version: "v1.0.0-beta.40"}})
+	m.Update(statusMsg{server: "server-2", status: daemon.Status{Version: "v1.0.0-beta.47"}})
+	m.selectedServer = "server-1"
+	lines := m.serverFacts(m.theme(), 43)
+	facts := strings.Join(lines, "\n")
+	for _, want := range []string{"Outdated", "newest v1.0.0-beta.47", "moin update server-1"} {
+		if !strings.Contains(facts, want) {
+			t.Errorf("the facts of server-1 do not show %q:\n%s", want, facts)
+		}
+	}
+	// The CLI updates itself first, on a line of its own.
+	if !strings.Contains(lines[5], "moin update") || strings.Contains(lines[5], "server-1") {
+		t.Errorf("line 5 = %q, want moin update", lines[5])
+	}
+	for _, line := range lines[:7] {
+		if lipgloss.Width(line) > 43 {
+			t.Errorf("wider than the pane: %q", line)
+		}
+	}
+	m.selectedServer = "server-2"
+	if facts := strings.Join(m.serverFacts(m.theme(), 43), "\n"); strings.Contains(facts, "Outdated") {
+		t.Errorf("server-2 runs the newest and is outdated:\n%s", facts)
 	}
 }

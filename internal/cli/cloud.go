@@ -263,14 +263,11 @@ func trialDaysLeft(space cloudWorkspace, now time.Time) int {
 // token, and the server takes moin cloud as a watcher.
 func cloudConnect(ctx context.Context, server string, stdin io.Reader, stdout io.Writer) error {
 	var watcher daemon.Watcher
-	if _, err := cloudCall(ctx, stdin, stdout, http.MethodPost, "/api/cloud/servers", map[string]string{"name": serverName(server)}, &watcher); err != nil {
+	if _, err := cloudCall(ctx, stdin, stdout, http.MethodPost, "/api/cloud/servers", map[string]string{"name": server}, &watcher); err != nil {
 		return err
 	}
 	if err := sendJSON(ctx, server, watcher, "watchers", "connect"); err != nil {
 		return fmt.Errorf("%s waits for %s, but the server did not take the watcher: %w. Run it again", cloudName, server, err)
-	}
-	if err := addServer(server); err != nil {
-		return err
 	}
 	done(stdout, "%s reports to %s every minute", server, cloudName)
 	hint(stdout, "See it with", build.Name+" watcher")
@@ -284,7 +281,7 @@ func cloudDisconnect(ctx context.Context, server string, yes bool, stdin io.Read
 	if err := confirm(stdin, stdout, yes, question); err != nil {
 		return err
 	}
-	status, err := cloudCall(ctx, stdin, stdout, http.MethodDelete, "/api/cloud/servers/"+url.PathEscape(serverName(server)), nil, nil)
+	status, err := cloudCall(ctx, stdin, stdout, http.MethodDelete, "/api/cloud/servers/"+url.PathEscape(server), nil, nil)
 	if err != nil && status != http.StatusNotFound {
 		return err
 	}

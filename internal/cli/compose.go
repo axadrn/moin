@@ -14,7 +14,7 @@ import (
 // is, so `moin compose my-app > compose.yml` saves it, to run the app
 // anywhere.
 func compose(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("compose", "compose [app] [-s server] [--json]").withServer().withJSON()
+	flags := newFlags("compose", "compose [app] [--server <server>] [--json]").withServer().withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
