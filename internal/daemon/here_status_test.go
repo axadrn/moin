@@ -31,3 +31,16 @@ func TestBackupNeeds(t *testing.T) {
 		t.Fatalf("never proven: %+v", needs)
 	}
 }
+
+// The status says the name the server was given, and none for a server
+// without one: never its hostname, which the laptop would take as a name.
+func TestStatusSaysTheName(t *testing.T) {
+	useConfig(t, "name: web-1\n")
+	if got := StatusHere(t.Context(), t.TempDir()).Name; got != "web-1" {
+		t.Errorf("name = %q, want web-1", got)
+	}
+	useConfig(t, "")
+	if got := StatusHere(t.Context(), t.TempDir()).Name; got != "" {
+		t.Errorf("name = %q, want none", got)
+	}
+}

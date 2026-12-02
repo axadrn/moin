@@ -1,11 +1,11 @@
 ---
 title: "Server config"
-description: "/etc/moin/config.yml key by key. The server's name. Its watchers. Alerts. Bucket. Backup key. Backup schedule. Mounts. Server access."
+description: "/etc/moin/config.yml key by key. The server's name. Its watchers. Alerts. Bucket. Backup key. Backup schedule. Mounts. Server access. What is closed."
 group: "Reference"
 order: 2
 ---
 
-Each server has one config file: `/etc/moin/config.yml`. It says what the server is called, where it reports, where alerts go, where the copies go, and how often.
+Each server has one config file: `/etc/moin/config.yml`. It says what the server is called, where it reports, where alerts go, where the copies go, how often, and what is closed.
 
 You rarely write it by hand. The commands write it for you:
 
@@ -16,6 +16,7 @@ You rarely write it by hand. The commands write it for you:
 | `moin alerts add`, `moin alerts rm` | `alerts` |
 | `moin bucket set` | `bucket` |
 | `moin bucket key`, `moin bucket confirm` | `backup_key` |
+| `moin secure`, `moin unlock` | `security` |
 
 The backup schedule, `mounts` and `server_access` you set by hand: `ssh my-server`, then edit the file as root.
 
@@ -88,6 +89,13 @@ mounts:
 # Allow compose settings that reach beyond the app, like a privileged
 # container or the Docker socket. Off by default.
 server_access: false
+
+# What is closed. `moin secure my-server` writes it, `moin unlock` opens
+# port 22 again. Don't change it by hand.
+security:
+  ssh_on_tailscale: true    # public port 22 is closed
+  firewall: true            # every other port is closed too
+  tunnel_token: <token>     # the web comes through a Cloudflare Tunnel
 ```
 
 ## The rules
@@ -96,7 +104,7 @@ server_access: false
 - **A key moin does not know is an error.** So a typo never goes unnoticed. The daemon alerts `the config has a mistake`, and the last good config keeps working until it is fixed. Commands say it too.
 - **A change counts within a minute.** The daemon reads the file every minute. No restart.
 - **A command keeps your comments.** When `moin bucket set` or another command changes the file, the comments you wrote stay.
-- **Root only.** It holds the bucket's secret key, the alert tokens and passwords, and the watcher tokens. `moin bucket my-server` shows the bucket, never the secret.
+- **Root only.** It holds the bucket's secret key, the alert tokens and passwords, the watcher tokens, and the Cloudflare Tunnel token. `moin bucket my-server` shows the bucket, never the secret.
 
 ## backups
 
@@ -106,7 +114,7 @@ A time is a number and a unit: `m` minutes, `h` hours, `d` days. Like `15m`, `1h
 - `keep`: how long a copy stays in the bucket, counted from the newest copy. Default `7d`. Less than `1d` is an error. The three newest copies always stay, and so does the copy the last check restored.
 - `apps`: a schedule for one app. What it leaves out comes from the server's.
 
-`moin backups my-app --every 15m --keep 30d` sets an app's schedule, `moin backups -s my-server --every 6h` the server's. [How often](/docs/backups#how-often)
+`moin backups my-app --every 15m --keep 30d` sets an app's schedule, `moin backups --server my-server --every 6h` the server's. [How often](/docs/backups#how-often)
 
 The undo a restore leaves behind is kept just as long as the copies.
 
@@ -132,13 +140,22 @@ An app may mount its own folders, like `./data`, and its own named volumes. Noth
 - `mounts`: folders of the server an app may mount too, like `/mnt/media`.
 - `server_access: true`: allows every compose setting, also those that reach beyond the app, like `privileged` or `/var/run/docker.sock`. Every app on the server gets it. Turn it on only when you trust every app on the server.
 
+## security
+
+What is closed on the server. Without it, nothing is.
+
+- `ssh_on_tailscale`: public port 22 is closed. SSH comes only through your tailnet.
+- `firewall`: every other port is closed too, but 80 and 443 for the web.
+- `tunnel_token`: the web comes through a Cloudflare Tunnel, and 80 and 443 close too.
+
+Change it with `moin secure my-server`, not by hand: it checks first that you can still get in. When you replace the whole file, keep this block. The daemon puts back what it says every 5 minutes. While the file has a mistake, it closes nothing. [Security](/docs/security)
+
 ## Elsewhere on the server
 
 | Path | What |
 | --- | --- |
 | `/etc/moin/config.yml` | this file. `MOIN_CONFIG` points moin at another one |
 | `/etc/moin/backup.key` | the server's own backup key, next to this file. Root only |
-| `/var/lib/moin/server.json` | what is closed, and the Cloudflare Tunnel token. Root only |
 | `/var/lib/moin/` | the apps, their deploys and what the daemon knows |
 | `/root/.docker/config.json` | the logins of private registries, from `moin registry set`. Not moin's file: it is Docker's |
 | `/usr/local/bin/moin` | the program |

@@ -57,9 +57,9 @@ WantedBy=sysinit.target
 
 // openPorts are the ports the firewall lets in from everywhere. web
 // opens 80 and 443 (security.web).
-func openPorts(file serverFile, web bool) []string {
+func openPorts(config SecurityConfig, web bool) []string {
 	ports := []string{}
-	if !file.SSHOnTailscale {
+	if !config.SSHOnTailscale {
 		ports = append(ports, "22/tcp")
 	}
 	if web {
@@ -70,11 +70,11 @@ func openPorts(file serverFile, web bool) []string {
 	return append(ports, tailscalePort+"/udp")
 }
 
-// firewallRules is moin's nftables table for file, "" when nothing is
+// firewallRules is moin's nftables table for config, "" when nothing is
 // closed. web opens 80 and 443 (security.web). Each connection attempt it
 // drops on a well-known port counts under that port's name (knockPorts).
-func firewallRules(file serverFile, web bool) string {
-	if !file.SSHOnTailscale && !file.Firewall {
+func firewallRules(config SecurityConfig, web bool) string {
+	if !config.SSHOnTailscale && !config.Firewall {
 		return ""
 	}
 	var rules strings.Builder
@@ -84,7 +84,7 @@ func firewallRules(file serverFile, web bool) string {
 	}
 	rule := func(text string) { rules.WriteString("\t\t" + text + "\n") }
 	rules.WriteString("\tchain input {\n")
-	if !file.Firewall {
+	if !config.Firewall {
 		// Only SSH closes. Everything else comes in as before.
 		rule("type filter hook input priority filter; policy accept;")
 		rule("ct state established,related accept")
@@ -102,12 +102,12 @@ func firewallRules(file serverFile, web bool) string {
 	rule("ip6 nexthdr icmpv6 accept")
 	// The answer of the provider's DHCP server, for the address.
 	rule("udp sport 67 udp dport 68 accept")
-	if file.SSHOnTailscale {
+	if config.SSHOnTailscale {
 		// Your tailnet is yours: SSH on any port, and what else you run
 		// for it.
 		rule(fmt.Sprintf("iifname %q accept", tailnetInterface))
 	}
-	open := openPorts(file, web)
+	open := openPorts(config, web)
 	for _, port := range open {
 		number, protocol, _ := strings.Cut(port, "/")
 		rule(fmt.Sprintf("%s dport %s accept", protocol, number))
@@ -272,7 +272,7 @@ func (p PublishedPort) Text() string {
 // Behind moin's firewall only the tailnet reaches them, so there are none.
 func (a *apps) published(ctx context.Context) map[string][]PublishedPort {
 	found := map[string][]PublishedPort{}
-	if file, ok := loadServerFile(filepath.Dir(a.dir)); ok && file.Firewall && tableLoaded(ctx) {
+	if config, _, _ := loadSecurity(filepath.Dir(a.dir)); config.Firewall && tableLoaded(ctx) {
 		return found
 	}
 	out, err := a.output(ctx, "docker", "ps", "--filter", "label=com.docker.compose.project", "--format", `{{.Label "com.docker.compose.project"}} {{.Label "com.docker.compose.service"}} {{.Ports}}`)

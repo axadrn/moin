@@ -64,6 +64,9 @@ type Watcher struct {
 
 	mu    sync.Mutex
 	state *state
+	// latest is the newest release of moin. A server that runs an older
+	// one is outdated. "" while the watcher does not know.
+	latest string
 	// dirty is true when state changed since the last save.
 	dirty bool
 }
@@ -98,6 +101,15 @@ func (w *Watcher) SetServers(servers []string) {
 	w.servers = slices.Sorted(slices.Values(servers))
 	w.state.forget(w.servers, w.alerts, time.Now())
 	w.dirty = true
+}
+
+// SetLatest tells the watcher the newest release of moin, so its pages
+// mark a server that runs an older one as outdated. A watcher you run
+// asks GitHub for it, moin cloud reads its own changelog.
+func (w *Watcher) SetLatest(version string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.latest = version
 }
 
 // Receive keeps the report of a server. It refuses a report that names

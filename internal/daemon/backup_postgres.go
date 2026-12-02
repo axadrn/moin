@@ -3,6 +3,7 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -128,8 +129,8 @@ COMMIT;`, map[string]string{"live": live, "aside": aside, "built": built})
 
 // The databases moin makes all start with moin_, and are named after a
 // short hash of the database they are for, so they always fit Postgres's
-// 63 characters: moin_restore_<hash> (being built), moin_check_<hash>
-// (the daily check), moin_before_<id>_<hash> (an undo).
+// 63 characters: moin_restore_<hash> (being built) and
+// moin_before_<id>_<hash> (an undo).
 func moinName(what, database string) string {
 	sum := sha256.Sum256([]byte(database))
 	return "moin_" + what + "_" + hex.EncodeToString(sum[:4])
@@ -305,20 +306,48 @@ func (e *postgresEngine) waitForPostgres(ctx context.Context) (pgTarget, error) 
 	return pgTarget{}, err
 }
 
-// Check loads a copy into the throwaway database moin_check_<hash> and
-// reads every row of every table, then drops it.
+// Check loads a copy into a throwaway container of the same image, which
+// has no network, and reads every row of every table. Then it removes the
+// container. Of the app's own Postgres it only reads its roles, without
+// their passwords: a copy names them, as owners, in grants and policies,
+// but does not hold them.
 func (e *postgresEngine) Check(ctx context.Context, from source) error {
 	t, err := e.target(ctx)
+	if err == nil {
+		err = e.b.apps.roomForCheck(ctx, from.size)
+	}
+	var roles bytes.Buffer
+	if err == nil {
+		err = t.exec(ctx, nil, &roles, "pg_dumpall", "--roles-only", "--no-role-passwords", "-h", pgSocket, "-U", t.user)
+	}
 	if err != nil {
 		return notChecked{err}
 	}
-	check := t
-	check.database = moinName("check", t.database)
-	if err := pgRoom(ctx, t, from.size); err != nil {
-		return notChecked{err}
+	name, remove := e.b.apps.throwawayContainer(ctx, "check", e.app, e.database.Service)
+	// One a check that was cut off left.
+	remove()
+	defer remove()
+	check := pgTarget{container: name, image: t.image, user: t.user, database: "moin_check"}
+	// The image wants a password. It goes through the environment:
+	// arguments show in ps. The service's own command runs too, like
+	// postgres -c shared_preload_libraries=pgaudit, which a copy may need.
+	// One that needs a file of the service does not start here: the
+	// check then says it could not check, and the copy still goes up.
+	args := append([]string{"run", "-d", "--name", name, "--network", "none",
+		"-e", "POSTGRES_PASSWORD", "-e", "POSTGRES_USER=" + t.user, t.image}, t.command...)
+	_, err = e.b.apps.outputEnv(ctx, []string{"POSTGRES_PASSWORD=" + rand.Text()}, "docker", args...)
+	if err == nil {
+		err = waitFor(ctx, check.answers)
 	}
-	defer admin(context.WithoutCancel(ctx), t, `DROP DATABASE IF EXISTS :"db";`, map[string]string{"db": check.database})
-	if err := load(ctx, t, check.database, from.copy); err != nil {
+	if err != nil {
+		return notChecked{fmt.Errorf("start a Postgres for the check: %w", err)}
+	}
+	// Without ON_ERROR_STOP: a role the image made already is no problem.
+	err = check.exec(ctx, &roles, io.Discard, "psql", "-X", "-q", "-h", pgSocket, "-U", check.user, "-d", "template1")
+	if err != nil {
+		return notChecked{fmt.Errorf("make the roles for the check: %w", err)}
+	}
+	if err := load(ctx, check, check.database, from.copy); err != nil {
 		return err
 	}
 	_, err = check.psql(ctx, `DO $$ DECLARE t record; BEGIN

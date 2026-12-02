@@ -63,7 +63,7 @@ DNS homework is no fun before you know the app runs. So moin gives every app an 
 ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
 ```
 
-[sslip.io](https://sslip.io) is a public DNS service. A name with an IP in it answers with that IP. `my-app.203-0-113-7.sslip.io` is at `203.0.113.7`. No record to add. HTTPS works on it too.
+[sslip.io](https://sslip.io) is a public DNS service. A name with an IP in it answers with that IP. `my-app.203-0-113-7.sslip.io` is at `203.0.113.7`. No record to add. HTTPS works on it too: the first deploy waits for its certificate.
 
 It needs your server's IPv4 address and ports 80 and 443. Use it to try things. Use your own domain for real visitors.
 

@@ -112,42 +112,34 @@ func TestCheckTailnet(t *testing.T) {
 	}
 }
 
-// After secure, a server keeps its name in the list and in apps.json,
-// and moin connects to it at its tailnet address: every later ssh goes
-// there. An alias of the ssh config gets the line to change there.
+// After secure, a server keeps its name and target in the list, and moin
+// connects to it at its tailnet address: every later ssh goes there. An
+// alias of the ssh config gets the line to change there.
 func TestPointAt(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	saveServers([]string{"root@203.0.113.7", "prod"})
-	saveApps(map[string][]string{"my-app": {"root@203.0.113.7", "prod"}})
+	writeServers([]serverLine{{"web-1", "root@203.0.113.7", ""}, {"prod", "prod", ""}})
 	var out bytes.Buffer
-	if err := pointAt(&out, "root@203.0.113.7", "203.0.113.7", "web-1.example.ts.net"); err != nil {
+	if err := pointAt(&out, "web-1", "203.0.113.7", "web-1.example.ts.net"); err != nil {
 		t.Fatal(err)
 	}
-	if servers, _ := loadServers(); !slices.Equal(servers, []string{"root@203.0.113.7", "prod"}) {
+	if servers, _ := loadServers(); !slices.Equal(servers, []string{"web-1", "prod"}) {
 		t.Errorf("servers = %q", servers)
-	}
-	if apps := loadApps(); !slices.Equal(apps["my-app"], []string{"root@203.0.113.7", "prod"}) {
-		t.Errorf("apps = %q", apps)
 	}
 	if !strings.Contains(out.String(), "root@web-1.example.ts.net") {
 		t.Errorf("out = %q", out.String())
 	}
-	ssh := sshCommand(t.Context(), "root@203.0.113.7", "true", false)
+	ssh := sshCommand(t.Context(), "web-1", "true", false)
 	if !slices.Contains(ssh.Args, "HostName=web-1.example.ts.net") || ssh.Args[len(ssh.Args)-2] != "root@203.0.113.7" {
 		t.Errorf("ssh = %q", ssh.Args)
 	}
-	if address, _ := sshHostname(t.Context(), "root@203.0.113.7"); address != "web-1.example.ts.net" {
+	if address, _ := sshHostname(t.Context(), "web-1"); address != "web-1.example.ts.net" {
 		t.Errorf("ssh dials %q", address)
-	}
-	// Saving the list again keeps the address.
-	if err := addServer("new"); err != nil || serverAddress("root@203.0.113.7") != "web-1.example.ts.net" {
-		t.Errorf("address after add: %q, %v", serverAddress("root@203.0.113.7"), err)
 	}
 	out.Reset()
 	if err := pointAt(&out, "prod", "198.51.100.4", "prod.example.ts.net"); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "HostName prod.example.ts.net") || serverAddress("prod") != "prod.example.ts.net" {
+	if _, address := sshTarget("prod"); !strings.Contains(out.String(), "HostName prod.example.ts.net") || address != "prod.example.ts.net" {
 		t.Errorf("an alias: %q", out.String())
 	}
 }
@@ -174,6 +166,21 @@ func TestLaptopTailnet(t *testing.T) {
 // moin unlock on a laptop says it runs on the server.
 func TestUnlockOnALaptop(t *testing.T) {
 	t.Setenv("MOIN_STATE_DIR", filepath.Join(t.TempDir(), "none"))
+	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "none", "config.yml"))
+	err := unlock(t.Context(), nil, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "runs on the server") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+// A machine that is only a watcher has /etc/moin and /var/lib/moin too,
+// but no server config: unlock leaves its sshd alone.
+func TestUnlockOnAWatcher(t *testing.T) {
+	state, etc := t.TempDir(), t.TempDir()
+	os.MkdirAll(filepath.Join(state, "watcher"), 0o700)
+	os.WriteFile(filepath.Join(etc, "watcher.yml"), []byte("x"), 0o600)
+	t.Setenv("MOIN_STATE_DIR", state)
+	t.Setenv("MOIN_CONFIG", filepath.Join(etc, "config.yml"))
 	err := unlock(t.Context(), nil, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "runs on the server") {
 		t.Errorf("err = %v", err)

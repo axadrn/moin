@@ -21,12 +21,12 @@ import (
 // folder to the server, which builds and starts it. The first deploy to a
 // server sets moin up there; later ones go to where the app runs.
 func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("deploy", "deploy [server] [--image <image> | --catalog <name> [--domain <domain>]] [--app <name>] [--no-copy] [-y] [--json]").withServer().withYes().withJSON()
-	noCopy := flags.Bool("no-copy", false, "deploy without the copy of the databases just before it, when that copy fails")
-	image := flags.String("image", "", "run this image instead of building: the server pulls it, like ghcr.io/you/my-app:1.4, or one only this computer has, like my-app:dev, is sent")
-	catalogApp := flags.String("catalog", "", "deploy an app of the catalog, like umami, without a repo")
-	domain := flags.String("domain", "", "the catalog app's domain, set before it starts, like analytics.example.com")
-	appName := flags.String("app", "", "the app's name; default this folder's name, or the catalog app's")
+	flags := newFlags("deploy", "deploy [server] [--image <image> | --catalog <name> [--domain <domain>]] [--app <name>] [--no-copy] [--yes] [--json]").withServer().withYes().withJSON()
+	noCopy := flags.Bool("no-copy", false, flags.does("no-copy"))
+	image := flags.String("image", "", flags.does("image"))
+	catalogApp := flags.String("catalog", "", flags.does("catalog"))
+	domain := flags.String("domain", "", flags.does("domain"))
+	appName := flags.String("app", "", flags.does("app"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -70,7 +70,7 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		}
 	}
 	fmt.Fprintf(log, "%s · %s → %s\n", style.Bold.Render(app), from, server)
-	if err := setUp(ctx, server, app, flags.yes(), stdin, log); err != nil {
+	if err := setUpFirst(ctx, server, flags.yes(), stdin, log); err != nil {
 		return err
 	}
 	// In the list from now on, so `moin` shows the server even when this
@@ -244,6 +244,9 @@ func printLive(stdout io.Writer, result daemon.Result, server string, bucket boo
 	for _, address := range result.Addresses[1:] {
 		fmt.Fprintln(stdout, "  "+style.Muted.Render("also "+address))
 	}
+	for _, address := range result.CertificatePending {
+		fmt.Fprintln(stdout, "  "+style.Muted.Render("No certificate yet for "+address+". It comes by itself once its DNS points at this server."))
+	}
 	switch {
 	case len(result.Databases) == 0:
 	case !bucket:
@@ -319,10 +322,10 @@ func goArch(machine string) string {
 	return ""
 }
 
-// setUp installs Docker and moin on a server that lacks them, after a yes,
-// for the first deploy of app, or for no app. A server with another
-// version of moin gets a hint, never an update.
-func setUp(ctx context.Context, server, app string, yes bool, stdin io.Reader, stdout io.Writer) error {
+// setUpFirst sets a server up for its first deploy, after a yes, when it
+// lacks Docker or moin. A server with another version of moin gets a
+// hint, never an update.
+func setUpFirst(ctx context.Context, server string, yes bool, stdin io.Reader, stdout io.Writer) error {
 	info, err := probe(ctx, server)
 	if err != nil {
 		return err
@@ -334,17 +337,19 @@ func setUp(ctx context.Context, server, app string, yes bool, stdin io.Reader, s
 		warnOtherVersion(stdout, server, info.version)
 		return nil
 	}
-	if info.arch == "" {
-		return fmt.Errorf("%s is not a 64-bit Intel or ARM server, which %s needs", server, build.Name)
-	}
 	if info.version == "" && !daemon.ValidServerName(serverName(server)) {
 		return fmt.Errorf("the server calls itself %q for its backups and watchers, and that cannot be a name. Give it one in your ssh config, like Host my-server, and deploy to my-server", serverName(server))
 	}
-	question := fmt.Sprintf("Set up %s on %s and deploy %s?", build.Name, server, app)
-	if app == "" {
-		question = fmt.Sprintf("Set up %s on %s?", build.Name, server)
+	return setUp(ctx, server, serverName(server), info, yes, stdin, stdout)
+}
+
+// setUp gives a server what moin needs: Docker and moin, after a yes, and
+// the daemon, which takes name when the server has none yet.
+func setUp(ctx context.Context, server, name string, info serverInfo, yes bool, stdin io.Reader, stdout io.Writer) error {
+	if info.version == "" && info.arch == "" {
+		return fmt.Errorf("%s is not a 64-bit Intel or ARM server, which %s needs", server, build.Name)
 	}
-	if err := confirm(stdin, stdout, yes, question); err != nil {
+	if err := confirm(stdin, stdout, yes, fmt.Sprintf("Set up %s on %s?", build.Name, server)); err != nil {
 		return err
 	}
 	if !info.docker {
@@ -352,17 +357,16 @@ func setUp(ctx context.Context, server, app string, yes bool, stdin io.Reader, s
 			return fmt.Errorf("install Docker on %s: %w", server, err)
 		}
 	}
-	if info.version != "" {
-		return nil
-	}
-	err = task(stdout, "installing "+build.Name+" "+build.Version, func() error {
-		return installMoin(ctx, server, info.arch)
-	})
-	if err != nil {
-		return err
+	if info.version == "" {
+		err := task(stdout, "installing "+build.Name+" "+build.Version, func() error {
+			return installMoin(ctx, server, info.arch)
+		})
+		if err != nil {
+			return err
+		}
 	}
 	return task(stdout, "starting the daemon: backups, checks, reports", func() error {
-		return sshRun(ctx, server, hereLine("setup", serverName(server)), nil, io.Discard, os.Stderr)
+		return sshRun(ctx, server, hereLine("setup", name), nil, io.Discard, os.Stderr)
 	})
 }
 
@@ -378,7 +382,8 @@ func oldDaemon(version string) bool {
 // oldDaemonError says how to remove the daemon of an old release, which
 // takes no commands over SSH.
 func oldDaemonError(server, version string) error {
-	return fmt.Errorf("%s still runs the daemon of %s %s, which takes no commands over SSH. Remove it first, the apps keep running: ssh -t %s %s daemon uninstall. The Upgrade steps of beta.38 in the changelog say what follows", server, build.Name, version, server, build.Name)
+	target, _ := sshTarget(server)
+	return fmt.Errorf("%s still runs the daemon of %s %s, which takes no commands over SSH. Remove it first, the apps keep running: ssh -t %s %s daemon uninstall. The Upgrade steps of beta.38 in the changelog say what follows", server, build.Name, version, target, build.Name)
 }
 
 // serverName is the name the server gets on its own, for its backups and

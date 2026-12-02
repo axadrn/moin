@@ -32,7 +32,7 @@ func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 			return envSet(ctx, args[1:], stdin, stdout)
 		}
 	}
-	flags := newFlags("env", "env [app] [-s server] [--json], or env edit|push|set [app]").withServer().withJSON()
+	flags := newFlags("env", "env [app] [--server <server>] [--json], or env edit|push|set [app]").withServer().withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -62,15 +62,15 @@ func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 }
 
 // envServer is the server of the app's env: the one that runs it, or
-// before its first deploy the one -s names or you pick.
+// before its first deploy the one --server names or you pick.
 func envServer(ctx context.Context, flags *flagSet, app string, stdin io.Reader) (string, error) {
-	return appServer(ctx, flags, app, stdin, fmt.Errorf("no server runs %s yet. Name the one it goes to with -s, like -s my-server", app))
+	return appServer(ctx, flags, app, stdin, fmt.Errorf("no server runs %s yet. Name the one it goes to with --server, like --server my-server", app))
 }
 
 // envEdit opens $EDITOR with the app's env, values and all, then writes
 // what you saved back to the server and restarts the app with it.
 func envEdit(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("env edit", "env edit [app] [-s server]").withServer()
+	flags := newFlags("env edit", "env edit [app] [--server <server>]").withServer()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -115,7 +115,7 @@ func editEnv(ctx context.Context, server, app string, stdin io.Reader, stdout io
 // changes, by name, and asks first. One argument that is no app name,
 // like prod.env or -, is the file, for the app of this folder.
 func envPush(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("env push", "env push [app] [file|-] [-s server] [-y]").withServer().withYes()
+	flags := newFlags("env push", "env push [app] [file|-] [--server <server>] [--yes]").withServer().withYes()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -199,7 +199,7 @@ func printChange(stdout io.Writer, change dotenv.Change) {
 // at a prompt that does not show it, or comes on stdin. It is never an
 // argument, where the shell history and ps would see it.
 func envSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("env set", "env set [app] <NAME> [-s server]").withServer()
+	flags := newFlags("env set", "env set [app] <NAME> [--server <server>]").withServer()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
