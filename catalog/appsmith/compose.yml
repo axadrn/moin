@@ -4,6 +4,12 @@ services:
     expose: ["80"]
     environment:
       APPSMITH_DB_URL: ${APPSMITH_DB_URL:-mongodb://mongo:27017/appsmith?replicaSet=rs0}
+      # Saved credentials are encrypted with these. In moin's env, a
+      # restored copy of the database can still read them.
+      APPSMITH_ENCRYPTION_PASSWORD: ${APPSMITH_ENCRYPTION_PASSWORD}
+      APPSMITH_ENCRYPTION_SALT: ${APPSMITH_ENCRYPTION_SALT}
+      # The built-in Postgres stays off: with MongoDB nothing uses it.
+      APPSMITH_ENABLE_EMBEDDED_DB: ${APPSMITH_ENABLE_EMBEDDED_DB:-0}
     volumes:
       - ./data/appsmith:/appsmith-stacks
     depends_on:
