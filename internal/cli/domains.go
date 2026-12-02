@@ -12,18 +12,18 @@ import (
 	"github.com/axadrn/moin/internal/style"
 )
 
-// domains is `moin domains [app]`, and `moin domains add|rm [app]
-// <domain>`, which start the app again with its new domains, without a
-// build.
+// domains is `moin domains`, the app's domains, and `moin domains
+// add|rm <domain>`, which start the app again with its new domains,
+// without a build.
 func domains(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) > 0 && (args[0] == "add" || args[0] == "rm") {
 		return changeDomain(ctx, args[0], args[1:], stdin, stdout)
 	}
-	flags := newFlags("domains", "domains [app] [--server <server>] [--json], or domains add|rm [app] <domain> [--service <service>]").withServer().withJSON()
+	flags := newFlags("domains", "domains --app <app> --server <server> [--json], or domains add|rm <domain> --app <app> --server <server>").withApp().withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	app, _, err := appArgs(flags, 0)
+	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}
@@ -45,7 +45,7 @@ func domains(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 			}
 			fmt.Fprintln(stdout, line.Domain+"  "+style.Muted.Render("to the service "+line.Service))
 		}
-		hint(stdout, "Add one with", build.Name+" domains add "+app+" "+app+".example.com")
+		hint(stdout, "Add one with", build.Name+" domains add "+app+".example.com --app "+app+" --server "+server)
 		return nil
 	})
 }
@@ -54,7 +54,7 @@ func domains(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 // terminal. --service sends a new domain to another service than the main
 // one.
 func changeDomain(ctx context.Context, verb string, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("domains "+verb, "domains "+verb+" [app] <domain> [--server <server>]").withServer()
+	flags := newFlags("domains "+verb, "domains "+verb+" <domain> --app <app> --server <server>").withApp()
 	service := new(string)
 	if verb == "add" {
 		flags.usage += " [--service <service>]"
@@ -67,13 +67,7 @@ func changeDomain(ctx context.Context, verb string, args []string, stdin io.Read
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	// The domain may be left out, to be asked: an app name has no dot, a
-	// domain has one.
-	others := 1
-	if flags.NArg() < 2 && !strings.Contains(flags.Arg(0), ".") {
-		others = 0
-	}
-	app, rest, err := appArgs(flags, others)
+	app, rest, err := appFlags(ctx, flags, 1)
 	if err != nil {
 		return err
 	}

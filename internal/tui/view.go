@@ -401,7 +401,7 @@ func (m *model) sidePane(t theme, width int) []string {
 	switch {
 	case app.Stopped:
 		lines = append(lines, "")
-		lines = append(lines, wrapStyled(app.Name+" is stopped. Start it with "+build.Name+" start "+app.Name, width, lipgloss.NewStyle().Foreground(t.muted))...)
+		lines = append(lines, wrapStyled(app.Name+" is stopped. Start it with "+build.Name+" start --app "+app.Name+" --server "+m.selected.server, width, lipgloss.NewStyle().Foreground(t.muted))...)
 	case !app.Running:
 		lines = append(lines, "")
 		lines = append(lines, wrapPrefixed(style.Danger.Render(style.SymbolFailed+" "), "  ", app.Name+" crashed. Its logs say why: press enter", width, lipgloss.NewStyle())...)
@@ -410,7 +410,7 @@ func (m *model) sidePane(t theme, width int) []string {
 	addresses := app.Addresses
 	if len(addresses) == 0 {
 		lines = append(lines, fact(t, "Domain", t.mutedText("none yet")))
-		lines = append(lines, fact(t, "", style.Accent.Render(build.Name+" domains add "+app.Name+" <domain>")))
+		lines = append(lines, fact(t, "", style.Accent.Render(build.Name+" domains add <domain> --app "+app.Name+" --server "+m.selected.server)))
 	} else {
 		for index, address := range addresses {
 			label := "Domain"
@@ -500,7 +500,7 @@ func (m *model) emptyLines(t theme, width int) []string {
 		"",
 		t.mutedText("Deploy one from its folder:"),
 		"",
-		"  " + style.Accent.Render(build.Name+" deploy "+server),
+		"  " + style.Accent.Render(build.Name+" deploy --app my-app --server "+server),
 	}
 }
 
@@ -719,7 +719,7 @@ func (m *model) needs(server server) []daemon.Need {
 	}
 	for _, app := range server.status.Apps {
 		if !app.Running && !app.Stopped {
-			out = append(out, daemon.Need{Text: app.Name + " crashed.", Command: build.Name + " logs " + app.Name})
+			out = append(out, daemon.Need{Text: app.Name + " crashed.", Command: build.Name + " logs --app " + app.Name + " --server " + server.name})
 		}
 	}
 	return out
@@ -905,7 +905,7 @@ func helpLines(t theme) []string {
 	return append(lines, "",
 		t.mutedText("Each step that changes a server asks first."),
 		t.mutedText("Every server is asked again every "+human.Duration(refreshEvery)+"."),
-		t.mutedText("Deploy from the app's folder: ")+style.Accent.Render(build.Name+" deploy"),
+		t.mutedText("Deploy from the app's folder: ")+style.Accent.Render(build.Name+" deploy --app <app> --server <server>"),
 		t.mutedText("Everything else: ")+style.Accent.Render(build.Name+" help"))
 }
 

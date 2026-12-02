@@ -140,25 +140,64 @@ func (e calledOther) Error() string {
 	return fmt.Sprintf("%s is %s on this laptop", e.typed, e.name)
 }
 
-// line is the command as typed, with the server's name for the word: the
-// value of --server, or the first word that is it. Nothing after --.
+// line is the command to type, with the server's name. It is built from
+// the command's own words, --app and --server, or the server word, and
+// <…> for anything else: it never replays what you typed, which may
+// hold a secret, like a token.
 func (e calledOther) line(args []string) string {
-	words := []string{build.Name}
-	done := false
-	for i, arg := range args {
-		switch {
-		case done || arg == "--":
-			done = true
-		case e.flag && (arg == "--server="+e.typed || arg == "-server="+e.typed):
-			arg, done = strings.TrimSuffix(arg, e.typed)+e.name, true
-		case e.flag && arg == e.typed && i > 0 && (args[i-1] == "--server" || args[i-1] == "-server"):
-			arg, done = e.name, true
-		case !e.flag && arg == e.typed:
-			arg, done = e.name, true
+	words := commandWords(args)
+	rest := args[len(words):]
+	parts := append([]string{build.Name}, words...)
+	if !e.flag {
+		parts = append(parts, e.name)
+		if len(rest) > 1 {
+			parts = append(parts, "<…>")
 		}
-		words = append(words, arg)
+		return strings.Join(parts, " ")
 	}
-	return strings.Join(words, " ")
+	app, others := "", 0
+	for i := 0; i < len(rest); i++ {
+		if rest[i] == "--" {
+			// What follows is a command's own, like exec's: never a flag.
+			others += len(rest) - i
+			break
+		}
+		name, value, hasValue := strings.Cut(strings.TrimLeft(rest[i], "-"), "=")
+		if !strings.HasPrefix(rest[i], "-") || (name != "app" && name != "server") {
+			others++
+			continue
+		}
+		if !hasValue && i+1 < len(rest) {
+			value = rest[i+1]
+			i++
+		}
+		if name == "app" && checkApp(value) == nil {
+			app = value
+		}
+	}
+	if app != "" {
+		parts = append(parts, "--app", app)
+	}
+	parts = append(parts, "--server", e.name)
+	if others > 0 {
+		parts = append(parts, "<…>")
+	}
+	return strings.Join(parts, " ")
+}
+
+// commandWords are the first words of args that name a command of the
+// table, like keys rm.
+func commandWords(args []string) []string {
+	longest := 0
+	for _, group := range commandTable {
+		for _, row := range group.Commands {
+			fields := strings.Fields(row.Words)
+			if len(fields) > longest && len(args) >= len(fields) && slices.Equal(args[:len(fields)], fields) {
+				longest = len(fields)
+			}
+		}
+	}
+	return args[:longest]
 }
 
 // parseServers reads one server per line. Blank lines and # comments are
@@ -256,7 +295,6 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 		return err
 	}
 	rows := askServers(ctx, list)
-	rememberApps(rows)
 	latest := knownLatest()
 	if flags.json() {
 		return printJSON(stdout, overviewJSON(rows, latest))
@@ -394,9 +432,8 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	if old != "" && old != line.name {
 		_ = forgetServer(old)
 	}
-	rememberApps([]serverRow{{server: line.name, status: status}})
 	if info.version == "" {
-		done(stdout, "%s runs %s now. Deploy an app from its folder: `%s deploy %s`", line.name, build.Name, build.Name, line.name)
+		done(stdout, "%s runs %s now. Deploy an app from its folder: `%s deploy --app <app> --server %s`", line.name, build.Name, build.Name, line.name)
 		return nil
 	}
 	done(stdout, "This is %s, with %s. `%s` shows it now", line.name, counted(len(status.Apps), "app"), build.Name)
@@ -437,7 +474,7 @@ func removeServerCommand(args []string, stdin io.Reader, stdout io.Writer) error
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, _, err := flags.serverArgs(stdin, 0)
+	server, _, err := flags.serverArgs(0)
 	if err != nil {
 		return err
 	}
@@ -448,15 +485,12 @@ func removeServerCommand(args []string, stdin io.Reader, stdout io.Writer) error
 	return nil
 }
 
-// forgetServer takes server out of the servers file and apps.json.
+// forgetServer takes server out of the servers file.
 func forgetServer(server string) error {
 	lines, err := readServers()
 	if err != nil {
 		return err
 	}
-	apps := loadApps()
-	updateApps(apps, server, nil)
-	_ = saveApps(apps)
 	return writeServers(slices.DeleteFunc(lines, func(line serverLine) bool { return line.name == server }))
 }
 
@@ -494,7 +528,6 @@ func overview(ctx context.Context, name string, args []string, stdout io.Writer)
 		return nil
 	}
 	rows := askServers(ctx, servers)
-	rememberApps(rows)
 	latest := knownLatest()
 	if flags.json() {
 		return printJSON(stdout, overviewJSON(rows, latest))
@@ -512,10 +545,10 @@ func welcome(w io.Writer) {
 	steps := [][3]string{
 		{"1", build.Name + " servers add <user@host>", "any server you can ssh to. It gets " + build.Name + " and a name"},
 		{"2", "cd my-app", "the app's folder, a git repository"},
-		{"3", build.Name + " deploy <name>", "your app, live, with its backups"},
+		{"3", build.Name + " deploy --app my-app --server <name>", "your app, live, with its backups"},
 	}
 	for _, step := range steps {
-		fmt.Fprintln(w, "  "+style.Muted.Render(step[0])+"  "+command(w, step[1])+strings.Repeat(" ", max(30-len(step[1]), 1))+style.Muted.Render(step[2]))
+		fmt.Fprintln(w, "  "+style.Muted.Render(step[0])+"  "+command(w, step[1])+strings.Repeat(" ", max(42-len(step[1]), 1))+style.Muted.Render(step[2]))
 	}
 	fmt.Fprintln(w)
 	fmt.Fprintln(w, style.Muted.Render("All commands: ")+command(w, build.Name+" help")+style.Muted.Render("   Docs: https://moin.run/docs"))
@@ -535,9 +568,9 @@ func printNeeds(stdout io.Writer, rows []serverRow, latest string) {
 		for _, app := range row.status.Apps {
 			switch {
 			case app.Stopped:
-				lines = append(lines, style.Muted.Render(app.Name+" is stopped. Start it with ")+command(stdout, build.Name+" start "+app.Name))
+				lines = append(lines, style.Muted.Render(app.Name+" is stopped. Start it with ")+command(stdout, build.Name+" start --app "+app.Name+" --server "+row.server))
 			case !app.Running:
-				lines = append(lines, needLine(stdout, app.Name+" crashed. Its logs say why.", build.Name+" logs "+app.Name))
+				lines = append(lines, needLine(stdout, app.Name+" crashed. Its logs say why.", build.Name+" logs --app "+app.Name+" --server "+row.server))
 			}
 		}
 		for _, need := range row.status.Needs {

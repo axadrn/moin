@@ -226,48 +226,38 @@ func TestPrintCopiesGo(t *testing.T) {
 	}
 }
 
-// Outside the folder of an app, moin backups is every app; in it, that
-// app, without a question to every server first.
+// moin backups is every app on every server. --app and --server narrow
+// it, and the folder you are in never does.
 func TestBackupsOfEveryApp(t *testing.T) {
 	dir := t.TempDir()
 	runs := filepath.Join(dir, "runs")
 	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\ncase \"$*\" in\n" +
-		"*plain*) exit 98 ;;\n" +
-		"*\\'apps\\'*) echo '{\"version\": \"v1.0.0\", \"apps\": [{\"name\": \"blog\", \"release\": 1}]}' ;;\n" +
+		"*\\'apps\\'*) echo '{\"version\": \"v1.0.0\", \"apps\": [{\"name\": \"blog\", \"release\": 1}, {\"name\": \"shop\", \"release\": 1}]}' ;;\n" +
 		"*schedule*) echo '{\"every\": \"1h\", \"keep\": \"30d\"}' ;;\n" +
 		"*) echo '[]' ;;\nesac\n"
 	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
 	t.Setenv("PATH", dir)
 	testLaptop(t)
-	for _, folder := range []string{"blog", "plain"} {
-		os.Mkdir(filepath.Join(dir, folder), 0o755)
-	}
-	t.Chdir(filepath.Join(dir, "plain"))
-	var out strings.Builder
-	if err := backups(t.Context(), []string{"--server", "prod"}, &out); err != nil || !strings.Contains(out.String(), " on prod") {
-		t.Errorf("outside an app: %v\n%s", err, out.String())
-	}
+	os.Mkdir(filepath.Join(dir, "blog"), 0o755)
 	t.Chdir(filepath.Join(dir, "blog"))
-	os.Remove(runs)
+	var out strings.Builder
+	if err := backups(t.Context(), []string{"--server", "prod"}, &out); err != nil || !strings.Contains(out.String(), "blog") || !strings.Contains(out.String(), "shop") {
+		t.Errorf("every app, in the folder of blog: %v\n%s", err, out.String())
+	}
 	out.Reset()
-	if err := backups(t.Context(), []string{"--server", "prod"}, &out); err != nil || strings.Contains(out.String(), " on prod") || strings.Contains(readFile(t, runs), "'apps'") {
-		t.Errorf("in the folder of blog: %v\n%s\nran %s", err, out.String(), readFile(t, runs))
+	if err := backups(t.Context(), []string{"--app", "shop", "--server", "prod"}, &out); err != nil || strings.Contains(out.String(), "blog") || !strings.Contains(out.String(), "shop") {
+		t.Errorf("--app shop: %v\n%s", err, out.String())
 	}
 }
 
-// A hint names where the app is the way the command ran: --server, and --from
-// with --key.
-func TestWhereFlags(t *testing.T) {
-	testLaptop(t)
-	flags := newFlags("backups", "backups").withServer()
-	if err := flags.parse([]string{"--server", "web-1"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := whereFlags(flags, "prod"); got != " --server web-1 --from prod --key" {
+// A hint names the restore as it works when it is printed: --from with
+// --key for the copies of another server.
+func TestRestoreLine(t *testing.T) {
+	if got := restoreLine("shop", "web-1", "prod", "<copy>"); got != "moin restore --app shop --server web-1 --from prod --key --to <copy>" {
 		t.Errorf("got %q", got)
 	}
-	if got := whereFlags(newFlags("backups", "backups").withServer(), ""); got != "" {
-		t.Errorf("without flags: %q", got)
+	if got := restoreLine("shop", "web-1", "", "before-sql"); got != "moin restore --app shop --server web-1 --to before-sql" {
+		t.Errorf("got %q", got)
 	}
 }
 
@@ -275,8 +265,8 @@ func TestWhereFlags(t *testing.T) {
 // command that opens it.
 func TestRestoreNeedsYourKey(t *testing.T) {
 	failingSSH(t, needsKeyCode)
-	err := restore(t.Context(), []string{"shop", "--server", "web-1", "--from", "prod", "--to", "20261127T140000Z-482913", "--yes"}, strings.NewReader(""), io.Discard)
-	want := "Open it with your backup key: `moin restore shop --server web-1 --from prod --to 20261127T140000Z-482913 --key`"
+	err := restore(t.Context(), []string{"--app", "shop", "--server", "web-1", "--from", "prod", "--to", "20261127T140000Z-482913", "--yes"}, strings.NewReader(""), io.Discard)
+	want := "Open it with your backup key: `moin restore --app shop --server web-1 --from prod --key --to 20261127T140000Z-482913`"
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("err = %v", err)
 	}

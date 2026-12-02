@@ -111,22 +111,16 @@ func TestIsPublicKey(t *testing.T) {
 	}
 }
 
-// TestDeployedApp: --app, then the catalog app, then the folder.
-func TestDeployedApp(t *testing.T) {
-	t.Chdir(t.TempDir())
-	for _, test := range [][3]string{{"blog", "umami", "blog"}, {"", "umami", "umami"}} {
-		if got, err := deployedApp(test[0], test[1]); err != nil || got != test[2] {
-			t.Errorf("deployedApp(%q, %q) = %q, %v", test[0], test[1], got, err)
-		}
+// TestDeployNeedsTheApp: a catalog deploy names the app too. The folder
+// and the catalog never name it.
+func TestDeployNeedsTheApp(t *testing.T) {
+	runs := fakeSSH(t, `{"apps": []}`)
+	err := run(t.Context(), []string{"deploy", "--catalog", "umami", "--server", "prod"}, strings.NewReader(""), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "Type: `moin deploy --app <app> --server prod --catalog <name>`") {
+		t.Errorf("deploy --catalog umami: %v", err)
 	}
-	if _, err := deployedApp("Not_An_App", ""); err == nil {
-		t.Error("a bad --app: want an error")
-	}
-	folder := filepath.Join(t.TempDir(), "My_App")
-	os.Mkdir(folder, 0o755)
-	t.Chdir(folder)
-	if _, err := deployedApp("", ""); err == nil || !strings.Contains(err.Error(), "--app my-app") {
-		t.Errorf("a folder that is no app name: %v", err)
+	if ran := readFile(t, runs); strings.Contains(ran, "deploy") {
+		t.Errorf("it deployed: %q", ran)
 	}
 }
 

@@ -23,6 +23,9 @@ type DeployStart struct {
 	// SourceFile is a gzipped tar of the source on the server itself, which
 	// the CLI sent over SSH.
 	SourceFile string `json:"-"`
+	// Folder is the folder of the repo the source comes from, like
+	// apps/web, or "." for the root of the repo, for the record.
+	Folder string `json:"-"`
 	// Catalog deploys the catalog app of this name, such as umami: the
 	// daemon takes its compose file from the catalog built into it.
 	Catalog    string   `json:"catalog,omitempty"`

@@ -120,8 +120,8 @@ Each app runs in one or more containers. You see their names, their images and h
 With moin you seldom log in at all. The CLI on your laptop does it for you:
 
 ```bash
-moin logs my-app
-moin exec my-app -- sh
+moin logs --app my-app --server my-server
+moin exec --app my-app --server my-server -- sh
 ```
 
 `moin logs` shows the app's logs. `moin exec` runs a command in the app's container, here a shell. [Deploy](/docs/deploy#logs)

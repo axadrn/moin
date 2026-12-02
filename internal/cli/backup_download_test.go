@@ -44,16 +44,16 @@ func TestWritePlain(t *testing.T) {
 // a database without a copy gets a fresh one.
 func TestPickDownload(t *testing.T) {
 	database := protocol.DatabaseBackup{Database: "data/app.db", Copies: []protocol.Copy{{ID: "20261127T140000Z-2"}, {ID: "20261126T140000Z-1"}}}
-	if copy, err := pickDownload("my-app", database, ""); err != nil || copy != "20261127T140000Z-2" {
+	if copy, err := pickDownload("web-1", "my-app", database, ""); err != nil || copy != "20261127T140000Z-2" {
 		t.Errorf("the newest: %q, %v", copy, err)
 	}
-	if copy, err := pickDownload("my-app", database, "20261126T140000Z-1"); err != nil || copy != "20261126T140000Z-1" {
+	if copy, err := pickDownload("web-1", "my-app", database, "20261126T140000Z-1"); err != nil || copy != "20261126T140000Z-1" {
 		t.Errorf("an older one: %q, %v", copy, err)
 	}
-	if _, err := pickDownload("my-app", database, "nope"); err == nil || !strings.Contains(err.Error(), "backups my-app") {
+	if _, err := pickDownload("web-1", "my-app", database, "nope"); err == nil || !strings.Contains(err.Error(), "backups --app my-app --server web-1") {
 		t.Errorf("a copy the bucket does not have: %v", err)
 	}
-	if copy, err := pickDownload("my-app", protocol.DatabaseBackup{Database: "data/app.db"}, ""); err != nil || copy != "" {
+	if copy, err := pickDownload("web-1", "my-app", protocol.DatabaseBackup{Database: "data/app.db"}, ""); err != nil || copy != "" {
 		t.Errorf("no copy yet: %q, %v", copy, err)
 	}
 }

@@ -16,12 +16,12 @@ import (
 	"github.com/axadrn/moin/internal/style"
 )
 
-// follow is `moin follow [app] --branch main`: the server deploys each
+// follow is `moin follow --branch main`: the server deploys each
 // new commit of the branch, read with a deploy key made on the server.
-// `moin follow [app] --image ghcr.io/you/my-app:main` deploys each new
+// `moin follow --image ghcr.io/you/my-app:main` deploys each new
 // image under that tag instead. `--off` stops it.
 func follow(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("follow", "follow [app] [--branch main] [--repo <git url>] [--image <image>] [--off] [--server <server>]").withServer()
+	flags := newFlags("follow", "follow --app <app> --server <server> [--branch main] [--repo <git url>] [--image <image>] [--off]").withApp()
 	branch := flags.String("branch", "", flags.does("branch"))
 	repo := flags.String("repo", "", flags.does("repo"))
 	image := flags.String("image", "", flags.does("image"))
@@ -29,7 +29,7 @@ func follow(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	app, _, err := appArgs(flags, 0)
+	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}
@@ -42,16 +42,8 @@ func follow(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		}
 		return onApp(ctx, flags, app, func(server string) error { return startFollowImage(ctx, server, app, *image, stdout) })
 	}
-	// This folder says the branch and the repo, when it is the app's.
-	here, _ := folderApp()
-	if *branch == "" && here == app {
-		*branch, _ = gitOutput(ctx, "rev-parse", "--abbrev-ref", "HEAD")
-	}
-	if *branch == "" || *branch == "HEAD" {
+	if *branch == "" {
 		*branch = "main"
-	}
-	if *repo == "" && here == app {
-		*repo, _ = gitOutput(ctx, "remote", "get-url", "origin")
 	}
 	if *repo == "" {
 		if !isTerminal(stdin) {
@@ -102,7 +94,7 @@ func startFollow(ctx context.Context, server, app, repo, branch string, stdin io
 		if !errors.As(err, &said) {
 			printError(stdout, err)
 		}
-		hint(stdout, server+" tries again every minute, and alerts once while it cannot read it. Stop with", build.Name+" follow "+app+" --off")
+		hint(stdout, server+" tries again every minute, and alerts once while it cannot read it. Stop with", build.Name+" follow --off --app "+app+" --server "+server)
 		return errReported
 	}
 	done(stdout, "%s follows %s. It deploys %s within a minute, then each new commit", app, branch, check.Head[:min(len(check.Head), 7)])

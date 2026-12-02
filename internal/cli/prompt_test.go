@@ -86,35 +86,32 @@ func TestPick(t *testing.T) {
 			t.Errorf("pick %q = %q, %v, want %q", answer, got, err, want)
 		}
 	}
-	if got, err := pickServer(typed(""), io.Discard, []string{"my-server"}); err != nil || got != "my-server" {
-		t.Errorf("Enter with one server = %q, %v", got, err)
-	}
 	for _, answer := range []string{"", "9", "web-2"} {
-		if got, err := pickServer(typed(answer), io.Discard, []string{"my-server", "web-1"}); err == nil {
+		if got, err := pick(typed(answer), io.Discard, "Where?", alertKinds, ""); err == nil {
 			t.Errorf("pick %q = %q, want an error", answer, got)
 		}
 	}
 }
 
-// TestServerArgs: the server comes first. Left out without a terminal,
-// the error is the usage line.
+// TestServerArgs: the server comes first. Left out, moin stops with the
+// usage line and your servers. It never picks one.
 func TestServerArgs(t *testing.T) {
 	testLaptop(t)
 	flags := newFlags("keys add", "keys add <server> <file.pub>")
 	if err := flags.parse([]string{"my-server", "anna.pub"}); err != nil {
 		t.Fatal(err)
 	}
-	if server, rest, err := flags.serverArgs(strings.NewReader(""), 1); err != nil || server != "my-server" || len(rest) != 1 || rest[0] != "anna.pub" {
+	if server, rest, err := flags.serverArgs(1); err != nil || server != "my-server" || len(rest) != 1 || rest[0] != "anna.pub" {
 		t.Errorf("serverArgs = %q, %q, %v", server, rest, err)
 	}
-	if _, _, err := flags.serverArgs(strings.NewReader(""), 0); err == nil {
+	if _, _, err := flags.serverArgs(0); err == nil {
 		t.Error("one argument too many: want an error")
 	}
 	if err := flags.parse(nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := flags.serverArgs(strings.NewReader(""), 1); err == nil || !strings.Contains(err.Error(), "keys add <server>") {
-		t.Errorf("no server without a terminal = %v, want the usage line", err)
+	if _, _, err := flags.serverArgs(1); err == nil || !strings.Contains(err.Error(), "keys add <server>") || !strings.Contains(err.Error(), "Yours: prod, my-server, web-1") {
+		t.Errorf("no server = %v, want the usage line and the servers", err)
 	}
 }
 
@@ -138,7 +135,9 @@ func TestMissingWithoutTerminal(t *testing.T) {
 		{"alerts add email", func() error {
 			return addAlert(ctx, []string{"my-server", "email", "--to", "ada@example.com"}, strings.NewReader(""), io.Discard)
 		}, "--smtp"},
-		{"domains add", func() error { return changeDomain(ctx, "add", []string{"my-app"}, strings.NewReader(""), io.Discard) }, "<domain>"},
+		{"domains add", func() error {
+			return changeDomain(ctx, "add", []string{"--app", "my-app", "--server", "my-server"}, strings.NewReader(""), io.Discard)
+		}, "<domain>"},
 		{"watcher connect", func() error {
 			return watcherConnect(ctx, []string{"my-server", "https://watcher.example.com"}, strings.NewReader(""), io.Discard)
 		}, "no token"},

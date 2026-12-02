@@ -62,7 +62,7 @@ Then, every day:
 So "backed up" means: copied, restored and read. If that fails, you get an alert, and `moin` shows a `!` line.
 
 ```bash
-moin backups my-app
+moin backups --app my-app --server my-server
 ```
 
 ```text
@@ -90,7 +90,7 @@ A server that is broken into holds the key to its bucket. That key can delete co
 ## Restore
 
 ```bash
-moin restore my-app
+moin restore --app my-app --server my-server
 ```
 
 Pick a copy, and moin puts it back. It builds the database beside the live one, switches in one quick step, and keeps the old data as an undo. [Restore](/docs/backups#restore)

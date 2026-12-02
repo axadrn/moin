@@ -414,7 +414,7 @@ func (w *watch) problems(config Config, containers map[string]appContainers, sta
 			continue
 		}
 		if w.crashing(app, state.restarts) {
-			add("crash/"+app, app, app+" keeps crashing", fmt.Sprintf("Its containers restarted %d times. See why: %s logs %s", state.restarts, build.Name, app))
+			add("crash/"+app, app, app+" keeps crashing", fmt.Sprintf("Its containers restarted %d times. See why: %s", state.restarts, appCommand(app, "logs")))
 		}
 	}
 	if percent := diskPercent(w.apps.dir); w.diskFull(percent) {

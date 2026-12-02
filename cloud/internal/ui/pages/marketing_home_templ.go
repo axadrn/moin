@@ -356,7 +356,7 @@ func HomeHero() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = components.Terminal(components.TerminalProps{Title: "~/my-app — moin deploy my-server", Lines: homeDeploy, Play: true}).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = components.Terminal(components.TerminalProps{Title: "~/my-app — moin deploy --app my-app --server my-server", Lines: homeDeploy, Play: true}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -376,7 +376,7 @@ var homeDeploy = []components.TerminalLine{
 	{Kind: "step", Text: "→ installing Docker"},
 	{Kind: "step", Text: "→ installing moin"},
 	{Kind: "step", Text: "→ starting the daemon: backups, restore checks, reports"},
-	{Kind: "prompt", Text: "$ moin deploy my-server"},
+	{Kind: "prompt", Text: "$ moin deploy --app my-app --server my-server"},
 	{Text: "my-app · 3f2a9c1 → my-server"},
 	{Kind: "step", Text: "→ sending the source"},
 	{Kind: "step", Text: "→ building"},
@@ -417,7 +417,7 @@ func HomeLoseNothing() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = components.Terminal(components.TerminalProps{Title: "~ — moin backups my-app", Lines: homeBackups, Wrap: true}).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = components.Terminal(components.TerminalProps{Title: "~ — moin backups --app my-app --server my-server", Lines: homeBackups, Wrap: true}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -445,16 +445,17 @@ func HomeLoseNothing() templ.Component {
 	})
 }
 
-// homeBackups is `moin backups my-app`, as the CLI prints it, for an app
+// homeBackups is `moin backups --app my-app --server my-server`, as the CLI prints it, for an app
 // with two copies so far.
 var homeBackups = []components.TerminalLine{
-	{Kind: "prompt", Text: "$ moin backups my-app"},
+	{Kind: "prompt", Text: "$ moin backups --app my-app --server my-server"},
+	{Kind: "prompt", Text: "my-app on my-server"},
 	{Kind: "prompt", Text: "postgres-db"},
 	{Kind: "done", Text: "  ✓ Restore check 1h ago: the copy 20261127T060000Z-730551 restored and read fine"},
 	{Text: "COPY                      TAKEN     SIZE"},
 	{Text: "20261127T070000Z-118204   12m ago   41 MB"},
 	{Text: "20261127T060000Z-730551   1h ago    41 MB"},
-	{Kind: "hint", Text: "  Go back to one with moin restore my-app --to <copy>"},
+	{Kind: "hint", Text: "  Go back to one with moin restore --app my-app --server my-server --to <copy>"},
 }
 
 // homeChat is the watcher's chat in Telegram: two alerts, as the watcher
@@ -483,7 +484,7 @@ func homeChat() templ.Component {
 		var templ_7745c5c3_Var14 string
 		templ_7745c5c3_Var14, templ_7745c5c3_Err = templruntime.NewAttributeExpression(components.AssetURL("/assets/img/avatar.png")).ResolveURL(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 166, Col: 84}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 167, Col: 84}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var14)
 		if templ_7745c5c3_Err != nil {
@@ -496,7 +497,7 @@ func homeChat() templ.Component {
 		var templ_7745c5c3_Var15 string
 		templ_7745c5c3_Var15, templ_7745c5c3_Err = templ.JoinStringErrs(brand.Name)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 168, Col: 42}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 169, Col: 42}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var15))
 		if templ_7745c5c3_Err != nil {
@@ -556,7 +557,7 @@ func homeAlert(title, text, at string) templ.Component {
 		var templ_7745c5c3_Var17 string
 		templ_7745c5c3_Var17, templ_7745c5c3_Err = templ.JoinStringErrs(" " + title)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 185, Col: 16}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 186, Col: 16}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var17))
 		if templ_7745c5c3_Err != nil {
@@ -569,7 +570,7 @@ func homeAlert(title, text, at string) templ.Component {
 		var templ_7745c5c3_Var18 string
 		templ_7745c5c3_Var18, templ_7745c5c3_Err = templ.JoinStringErrs(text)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 187, Col: 28}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 188, Col: 28}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var18))
 		if templ_7745c5c3_Err != nil {
@@ -582,7 +583,7 @@ func homeAlert(title, text, at string) templ.Component {
 		var templ_7745c5c3_Var19 string
 		templ_7745c5c3_Var19, templ_7745c5c3_Err = templ.JoinStringErrs(at)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 187, Col: 59}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 188, Col: 59}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var19))
 		if templ_7745c5c3_Err != nil {
@@ -723,7 +724,7 @@ func homeRoads() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<svg class=\"moin-roads\" viewBox=\"0 0 960 220\" role=\"img\" aria-label=\"Your laptop sends commands to your server over SSH. The server sends reports to a watcher and copies to your bucket. Nothing goes back.\"><defs><marker id=\"road-arrow\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M0 0 10 5 0 10z\" fill=\"currentColor\"></path></marker></defs> <g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"10\" y=\"70\" width=\"190\" height=\"80\" rx=\"20\"></rect> <rect x=\"385\" y=\"70\" width=\"190\" height=\"80\" rx=\"20\" class=\"moin-roads-ink\"></rect> <rect x=\"760\" y=\"10\" width=\"190\" height=\"80\" rx=\"20\"></rect> <rect x=\"760\" y=\"130\" width=\"190\" height=\"80\" rx=\"20\"></rect> <path d=\"M200 110H377\" marker-end=\"url(#road-arrow)\"></path> <path d=\"M575 95C670 95 680 50 752 50\" marker-end=\"url(#road-arrow)\"></path> <path d=\"M575 125C670 125 680 170 752 170\" marker-end=\"url(#road-arrow)\"></path></g> <g fill=\"currentColor\" font-family=\"var(--font-sans)\" text-anchor=\"middle\"><text x=\"105\" y=\"106\" font-size=\"20\" font-weight=\"600\">your laptop</text> <text x=\"105\" y=\"130\" font-size=\"15\" class=\"moin-roads-muted\">moin deploy my-server</text> <text x=\"480\" y=\"106\" font-size=\"20\" font-weight=\"600\" class=\"moin-roads-ink-text\">your server</text> <text x=\"480\" y=\"130\" font-size=\"15\" class=\"moin-roads-ink-text\">apps, backups, checks</text> <text x=\"855\" y=\"46\" font-size=\"20\" font-weight=\"600\">watcher</text> <text x=\"855\" y=\"70\" font-size=\"15\" class=\"moin-roads-muted\">alerts you</text> <text x=\"855\" y=\"166\" font-size=\"20\" font-weight=\"600\">your bucket</text> <text x=\"855\" y=\"190\" font-size=\"15\" class=\"moin-roads-muted\">the copies</text> <text x=\"290\" y=\"96\" font-size=\"15\" class=\"moin-roads-muted\">ssh, your key</text> <text x=\"672\" y=\"40\" font-size=\"15\" class=\"moin-roads-muted\">reports</text> <text x=\"672\" y=\"200\" font-size=\"15\" class=\"moin-roads-muted\">copies</text></g></svg>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "<svg class=\"moin-roads\" viewBox=\"0 0 960 220\" role=\"img\" aria-label=\"Your laptop sends commands to your server over SSH. The server sends reports to a watcher and copies to your bucket. Nothing goes back.\"><defs><marker id=\"road-arrow\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M0 0 10 5 0 10z\" fill=\"currentColor\"></path></marker></defs> <g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"10\" y=\"70\" width=\"190\" height=\"80\" rx=\"20\"></rect> <rect x=\"385\" y=\"70\" width=\"190\" height=\"80\" rx=\"20\" class=\"moin-roads-ink\"></rect> <rect x=\"760\" y=\"10\" width=\"190\" height=\"80\" rx=\"20\"></rect> <rect x=\"760\" y=\"130\" width=\"190\" height=\"80\" rx=\"20\"></rect> <path d=\"M200 110H377\" marker-end=\"url(#road-arrow)\"></path> <path d=\"M575 95C670 95 680 50 752 50\" marker-end=\"url(#road-arrow)\"></path> <path d=\"M575 125C670 125 680 170 752 170\" marker-end=\"url(#road-arrow)\"></path></g> <g fill=\"currentColor\" font-family=\"var(--font-sans)\" text-anchor=\"middle\"><text x=\"105\" y=\"106\" font-size=\"20\" font-weight=\"600\">your laptop</text> <text x=\"105\" y=\"130\" font-size=\"15\" class=\"moin-roads-muted\">moin deploy</text> <text x=\"480\" y=\"106\" font-size=\"20\" font-weight=\"600\" class=\"moin-roads-ink-text\">your server</text> <text x=\"480\" y=\"130\" font-size=\"15\" class=\"moin-roads-ink-text\">apps, backups, checks</text> <text x=\"855\" y=\"46\" font-size=\"20\" font-weight=\"600\">watcher</text> <text x=\"855\" y=\"70\" font-size=\"15\" class=\"moin-roads-muted\">alerts you</text> <text x=\"855\" y=\"166\" font-size=\"20\" font-weight=\"600\">your bucket</text> <text x=\"855\" y=\"190\" font-size=\"15\" class=\"moin-roads-muted\">the copies</text> <text x=\"290\" y=\"96\" font-size=\"15\" class=\"moin-roads-muted\">ssh, your key</text> <text x=\"672\" y=\"40\" font-size=\"15\" class=\"moin-roads-muted\">reports</text> <text x=\"672\" y=\"200\" font-size=\"15\" class=\"moin-roads-muted\">copies</text></g></svg>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -749,7 +750,7 @@ func homeRoadsTall() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<svg class=\"moin-roads\" data-tall viewBox=\"0 0 360 430\" role=\"img\" aria-label=\"Your laptop sends commands to your server over SSH. The server sends reports to a watcher and copies to your bucket. Nothing goes back.\"><defs><marker id=\"road-arrow-tall\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M0 0 10 5 0 10z\" fill=\"currentColor\"></path></marker></defs> <g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"80\" y=\"10\" width=\"200\" height=\"80\" rx=\"20\"></rect> <rect x=\"80\" y=\"175\" width=\"200\" height=\"80\" rx=\"20\" class=\"moin-roads-ink\"></rect> <rect x=\"5\" y=\"340\" width=\"160\" height=\"80\" rx=\"20\"></rect> <rect x=\"195\" y=\"340\" width=\"160\" height=\"80\" rx=\"20\"></rect> <path d=\"M180 90V167\" marker-end=\"url(#road-arrow-tall)\"></path> <path d=\"M150 255C150 300 85 295 85 332\" marker-end=\"url(#road-arrow-tall)\"></path> <path d=\"M210 255C210 300 275 295 275 332\" marker-end=\"url(#road-arrow-tall)\"></path></g> <g fill=\"currentColor\" font-family=\"var(--font-sans)\" text-anchor=\"middle\"><text x=\"180\" y=\"46\" font-size=\"20\" font-weight=\"600\">your laptop</text> <text x=\"180\" y=\"70\" font-size=\"15\" class=\"moin-roads-muted\">moin deploy my-server</text> <text x=\"250\" y=\"134\" font-size=\"15\" class=\"moin-roads-muted\">ssh, your key</text> <text x=\"180\" y=\"211\" font-size=\"20\" font-weight=\"600\" class=\"moin-roads-ink-text\">your server</text> <text x=\"180\" y=\"235\" font-size=\"15\" class=\"moin-roads-ink-text\">apps, backups, checks</text> <text x=\"85\" y=\"376\" font-size=\"20\" font-weight=\"600\">watcher</text> <text x=\"85\" y=\"400\" font-size=\"15\" class=\"moin-roads-muted\">reports</text> <text x=\"275\" y=\"376\" font-size=\"20\" font-weight=\"600\">your bucket</text> <text x=\"275\" y=\"400\" font-size=\"15\" class=\"moin-roads-muted\">copies</text></g></svg>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<svg class=\"moin-roads\" data-tall viewBox=\"0 0 360 430\" role=\"img\" aria-label=\"Your laptop sends commands to your server over SSH. The server sends reports to a watcher and copies to your bucket. Nothing goes back.\"><defs><marker id=\"road-arrow-tall\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M0 0 10 5 0 10z\" fill=\"currentColor\"></path></marker></defs> <g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"80\" y=\"10\" width=\"200\" height=\"80\" rx=\"20\"></rect> <rect x=\"80\" y=\"175\" width=\"200\" height=\"80\" rx=\"20\" class=\"moin-roads-ink\"></rect> <rect x=\"5\" y=\"340\" width=\"160\" height=\"80\" rx=\"20\"></rect> <rect x=\"195\" y=\"340\" width=\"160\" height=\"80\" rx=\"20\"></rect> <path d=\"M180 90V167\" marker-end=\"url(#road-arrow-tall)\"></path> <path d=\"M150 255C150 300 85 295 85 332\" marker-end=\"url(#road-arrow-tall)\"></path> <path d=\"M210 255C210 300 275 295 275 332\" marker-end=\"url(#road-arrow-tall)\"></path></g> <g fill=\"currentColor\" font-family=\"var(--font-sans)\" text-anchor=\"middle\"><text x=\"180\" y=\"46\" font-size=\"20\" font-weight=\"600\">your laptop</text> <text x=\"180\" y=\"70\" font-size=\"15\" class=\"moin-roads-muted\">moin deploy</text> <text x=\"250\" y=\"134\" font-size=\"15\" class=\"moin-roads-muted\">ssh, your key</text> <text x=\"180\" y=\"211\" font-size=\"20\" font-weight=\"600\" class=\"moin-roads-ink-text\">your server</text> <text x=\"180\" y=\"235\" font-size=\"15\" class=\"moin-roads-ink-text\">apps, backups, checks</text> <text x=\"85\" y=\"376\" font-size=\"20\" font-weight=\"600\">watcher</text> <text x=\"85\" y=\"400\" font-size=\"15\" class=\"moin-roads-muted\">reports</text> <text x=\"275\" y=\"376\" font-size=\"20\" font-weight=\"600\">your bucket</text> <text x=\"275\" y=\"400\" font-size=\"15\" class=\"moin-roads-muted\">copies</text></g></svg>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -850,7 +851,7 @@ func HomeStory() templ.Component {
 			var templ_7745c5c3_Var28 string
 			templ_7745c5c3_Var28, templ_7745c5c3_Err = templ.JoinStringErrs(" ")
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 301, Col: 11}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 302, Col: 11}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var28))
 			if templ_7745c5c3_Err != nil {
@@ -863,7 +864,7 @@ func HomeStory() templ.Component {
 			var templ_7745c5c3_Var29 string
 			templ_7745c5c3_Var29, templ_7745c5c3_Err = templ.JoinStringErrs(brand.Name)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 305, Col: 212}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 306, Col: 212}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var29))
 			if templ_7745c5c3_Err != nil {
@@ -929,7 +930,7 @@ func HomeEnd() templ.Component {
 		var templ_7745c5c3_Var31 string
 		templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.JoinStringErrs(" ")
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 324, Col: 9}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 325, Col: 9}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var31))
 		if templ_7745c5c3_Err != nil {
@@ -962,7 +963,7 @@ func HomeEnd() templ.Component {
 		var templ_7745c5c3_Var32 string
 		templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(homeTrial)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 333, Col: 59}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 334, Col: 59}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
 		if templ_7745c5c3_Err != nil {
