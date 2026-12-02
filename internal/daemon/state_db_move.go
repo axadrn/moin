@@ -2,10 +2,13 @@ package daemon
 
 import (
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // The move from the files the daemon kept before state.db. It can go after
@@ -43,13 +46,31 @@ func moveToStateDB(dir string) error {
 	return nil
 }
 
-// moveRestores moves restores/<id>.json into the table restores.
+// moveRestores moves restores/<id>.json into the table restores. A file
+// another move took meanwhile is skipped.
 func moveRestores(tx *sql.Tx, dir string) error {
-	files, _ := filepath.Glob(filepath.Join(dir, "restores", "*.json"))
-	for _, file := range files {
+	entries, err := os.ReadDir(filepath.Join(dir, "restores"))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		file := filepath.Join(dir, "restores", entry.Name())
+		body, err := os.ReadFile(file)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
 		var mark restoreMark
-		if err := readOldFile(file, &mark); err != nil {
-			return fmt.Errorf("%w. It may be a restore that runs: fix the file, then run the command again", err)
+		if err == nil {
+			err = json.Unmarshal(body, &mark)
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w. It may be a restore that runs: fix the file, then run the command again", file, err)
 		}
 		if err := insertRestore(tx, mark); err != nil {
 			return err
@@ -96,7 +117,8 @@ func moveKnocks(tx *sql.Tx, dir string) error {
 	if !exists(file) {
 		return nil
 	}
-	old, err := sql.Open("sqlite", "file:"+file+"?_pragma=busy_timeout(5000)")
+	// mode=rw never makes a new knocks.db.
+	old, err := sql.Open("sqlite", "file:"+file+"?mode=rw&_pragma=busy_timeout(5000)")
 	if err != nil {
 		slog.Warn("knocks.db is left out", "error", err)
 		return nil
@@ -128,11 +150,14 @@ func moveKnocks(tx *sql.Tx, dir string) error {
 // readOldState reads the JSON file name in dir into value, and says
 // whether it did. One it cannot read is left out, with a line in the log.
 func readOldState(dir, name string, value any) bool {
-	file := filepath.Join(dir, name)
-	if !exists(file) {
+	body, err := os.ReadFile(filepath.Join(dir, name))
+	if errors.Is(err, os.ErrNotExist) {
 		return false
 	}
-	if err := readOldFile(file, value); err != nil {
+	if err == nil {
+		err = json.Unmarshal(body, value)
+	}
+	if err != nil {
 		slog.Warn(name+" is left out", "error", err)
 		return false
 	}
