@@ -1022,6 +1022,13 @@ func TestFollowRename(t *testing.T) {
 	if got, _ := os.ReadFile(path); !strings.Contains(string(got), "  \"web-2\": web-token-0123456789\n") {
 		t.Errorf("config =\n%s", got)
 	}
+	// A name YAML reads as nothing goes in quotes.
+	if err := renameInConfig(path, "shop-1", "null"); err != nil {
+		t.Fatal(err)
+	}
+	if config, err := LoadConfig(path); err != nil || config.Servers["null"] != "prod-token-0123456789" {
+		t.Errorf("after a rename to null: %+v, %v", config.Servers, err)
+	}
 	// A config the watcher cannot write keeps the report out: the server
 	// shows silent, and the log says why.
 	if err := os.Chmod(dir, 0o500); err != nil {
@@ -1043,6 +1050,8 @@ func TestRenameState(t *testing.T) {
 	w.state.Outages = append(w.state.Outages, outage{Server: "prod", From: t0})
 	w.state.Checks = append(w.state.Checks, check{Server: "prod", App: "shop", Database: "main", At: t0})
 	w.Rename("prod", "shop-1")
+	w.Rename("shop-1", "shop-1")
+	w.Rename("gone", "phantom")
 	if !slices.Equal(w.servers, []string{"shop-1", "web-1"}) || w.state.Outages[0].Server != "shop-1" || w.state.Checks[0].Server != "shop-1" || w.state.Domains["shop.example.com"].Server != "shop-1" {
 		t.Errorf("servers %v, state %+v", w.servers, w.state)
 	}

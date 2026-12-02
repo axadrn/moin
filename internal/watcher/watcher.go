@@ -105,6 +105,9 @@ func (w *Watcher) SetServers(servers []string) {
 func (w *Watcher) Rename(old, name string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
+	if old == name || !slices.Contains(w.servers, old) {
+		return
+	}
 	w.servers = slices.DeleteFunc(w.servers, func(server string) bool { return server == old || server == name })
 	w.servers = slices.Sorted(slices.Values(append(w.servers, name)))
 	w.state.rename(old, name)

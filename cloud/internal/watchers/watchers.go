@@ -214,7 +214,7 @@ func (ws *Watchers) Receive(token string, r report.Report) error {
 	// The token says which server this is. Its name is what it says,
 	// after `moin servers rename` a new one.
 	if r.Server != name {
-		if err := ws.rename(w, id, name, r.Server); err != nil {
+		if err := ws.rename(w, id, token, r.Server); err != nil {
 			return err
 		}
 		name = r.Server
@@ -228,19 +228,22 @@ func (ws *Watchers) Receive(token string, r report.Report) error {
 	return ws.store.StartTrial(id, time.Now())
 }
 
-// rename follows a server of workspace id that reports with a new name:
-// its row and its copies take the name, and its watcher moves all it
-// knows of it there. A name another server of the workspace has is
-// refused, so that server stays silent until one of the two changes.
-func (ws *Watchers) rename(w *watcher.Watcher, id, old, name string) error {
+// rename follows the server of token, of workspace id, which reports
+// with a new name: its row and its copies take the name, and its
+// watcher moves all it knows of it there. A name another server of the
+// workspace has is refused, so that server stays silent until one of
+// the two changes.
+func (ws *Watchers) rename(w *watcher.Watcher, id, token, name string) error {
 	if err := watcher.CheckName(name); err != nil {
 		return err
 	}
-	err := ws.store.RenameServer(id, old, name)
-	if errors.Is(err, workspace.ErrNameTaken) {
+	old, err := ws.store.RenameServer(token, name)
+	switch {
+	case errors.Is(err, workspace.ErrNotFound):
+		return ErrUnknownToken
+	case errors.Is(err, workspace.ErrNameTaken):
 		return fmt.Errorf("this token is for server %s, and another server of this workspace is called %s", old, name)
-	}
-	if err != nil {
+	case err != nil:
 		return err
 	}
 	w.Rename(old, name)

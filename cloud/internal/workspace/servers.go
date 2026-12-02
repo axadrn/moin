@@ -60,29 +60,37 @@ func (s *Store) ServerByToken(token string) (workspaceID, name string, err error
 // ErrNameTaken is a new name another server of the workspace has.
 var ErrNameTaken = errors.New("another server of this workspace has that name")
 
-// RenameServer gives a server of a workspace its new name, and its
-// copies with it, after `moin servers rename`. A name another server of
-// the workspace has is ErrNameTaken.
-func (s *Store) RenameServer(workspaceID, old, name string) error {
+// RenameServer gives the server of token its new name, and its copies
+// with it, after `moin servers rename`. It returns the name it had. A
+// name another server of the workspace has is ErrNameTaken.
+func (s *Store) RenameServer(token, name string) (old string, err error) {
 	tx, err := s.db.Begin()
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer tx.Rollback()
+	var workspaceID string
+	err = tx.QueryRow(`SELECT workspace_id, name FROM servers WHERE token_hash = ?`, hash(token)).Scan(&workspaceID, &old)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil || old == name {
+		return old, err
+	}
 	var taken int
 	if err := tx.QueryRow(`SELECT count(*) FROM servers WHERE workspace_id = ? AND name = ?`, workspaceID, name).Scan(&taken); err != nil {
-		return err
+		return old, err
 	}
 	if taken > 0 {
-		return ErrNameTaken
+		return old, ErrNameTaken
 	}
-	if _, err := tx.Exec(`UPDATE servers SET name = ? WHERE workspace_id = ? AND name = ?`, name, workspaceID, old); err != nil {
-		return err
+	if _, err := tx.Exec(`UPDATE servers SET name = ? WHERE token_hash = ?`, name, hash(token)); err != nil {
+		return old, err
 	}
 	if _, err := tx.Exec(`UPDATE copies SET server = ? WHERE workspace_id = ? AND server = ?`, name, workspaceID, old); err != nil {
-		return err
+		return old, err
 	}
-	return tx.Commit()
+	return old, tx.Commit()
 }
 
 // WatchedWorkspaces are the workspaces that have a server.

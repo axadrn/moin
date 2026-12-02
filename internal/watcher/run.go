@@ -192,8 +192,9 @@ func show(rw http.ResponseWriter, r *http.Request, page templ.Component) {
 // receive takes a report. The token names the server; an unknown token
 // gets 401. The answer is a status code and nothing a daemon could act on.
 func (s *site) receive(rw http.ResponseWriter, r *http.Request) {
-	name, ok := s.serverOf(r.Header.Get("Authorization"))
-	if !ok {
+	token, bearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	name, ok := s.serverOf(token)
+	if !bearer || !ok {
 		http.Error(rw, "unknown token", http.StatusUnauthorized)
 		return
 	}
@@ -204,32 +205,34 @@ func (s *site) receive(rw http.ResponseWriter, r *http.Request) {
 	}
 	// The token says which server this is. Its name is what it says.
 	if got.Server != name {
-		if err := s.rename(name, got.Server); err != nil {
+		if err := s.rename(token, got.Server); err != nil {
 			http.Error(rw, err.Error(), http.StatusBadRequest)
 			return
 		}
-		name = got.Server
 	}
-	if err := s.watcher.Receive(name, got); err != nil {
+	if err := s.watcher.Receive(got.Server, got); err != nil {
 		http.Error(rw, err.Error(), http.StatusBadRequest)
 		return
 	}
 	rw.WriteHeader(http.StatusNoContent)
 }
 
-// rename follows a server that reports with a new name, after `moin
-// servers rename`: its line in the config takes the new name, and the
-// watcher moves all it knows of it there. A name another server has here
-// is refused.
-func (s *site) rename(old, name string) error {
+// rename follows the server of token, which reports with a new name
+// after `moin servers rename`: its line in the config takes the name,
+// and the watcher moves all it knows of it there. A name another server
+// has here is refused.
+func (s *site) rename(token, name string) error {
 	if err := CheckName(name); err != nil {
 		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	token, ok := s.config.Servers[old]
-	if !ok {
-		// Another report of this server took the new name a moment ago.
+	// Looked up again: another report of it may have renamed it meanwhile.
+	old, ok := s.nameOf(token)
+	switch {
+	case !ok:
+		return errors.New("unknown token")
+	case old == name:
 		return nil
 	}
 	if _, taken := s.config.Servers[name]; taken {
@@ -246,15 +249,19 @@ func (s *site) rename(old, name string) error {
 	return nil
 }
 
-// serverOf is the server whose token the Authorization header carries.
-// Every token is compared, in constant time.
-func (s *site) serverOf(header string) (string, bool) {
-	token, ok := strings.CutPrefix(header, "Bearer ")
-	if !ok || token == "" {
-		return "", false
-	}
+// serverOf is the server whose token a report carries.
+func (s *site) serverOf(token string) (string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.nameOf(token)
+}
+
+// nameOf is the server of token, with s.mu held. Every token is
+// compared, in constant time.
+func (s *site) nameOf(token string) (string, bool) {
+	if token == "" {
+		return "", false
+	}
 	found := ""
 	for name, want := range s.config.Servers {
 		if subtle.ConstantTimeCompare([]byte(token), []byte(want)) == 1 {

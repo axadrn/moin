@@ -320,37 +320,51 @@ func untilTailnetWait(ctx context.Context, try func() bool) bool {
 }
 
 // tryTailnet opens a new SSH session to the server at its tailnet
-// address. That address stays when the server gets a new name, its
-// tailnet name does not. The server must show the host key it shows at
-// public, so it is the same machine. Then ssh keeps that key under the
-// address too, as it does for any new host. It returns the address.
+// address, for up to tailnetWait: a server that just joined takes a few
+// seconds to show up. It returns the address.
 func tryTailnet(ctx context.Context, server, public string, tailnet daemon.Tailnet) (string, error) {
-	reached := untilTailnetWait(ctx, func() bool {
-		return tailnetSSH(ctx, server, tailnet.IP, asRoot("true"), "-o", "HostKeyAlias="+public).Run() == nil &&
-			tailnetSSH(ctx, server, tailnet.IP, "true", "-o", "StrictHostKeyChecking=accept-new").Run() == nil
-	})
-	if !reached {
+	if !untilTailnetWait(ctx, func() bool { return sameServerAt(ctx, server, public, tailnet.IP) }) {
 		return "", tailnetBlocked(ctx, server, tailnet)
 	}
 	return tailnet.IP, nil
 }
 
+// sameServerAt opens one new SSH session to the server at address, its
+// tailnet address. That address stays when the server gets a new name,
+// its tailnet name does not. The server must show the host key it shows
+// at public, so it is the same machine. Then ssh keeps that key under the
+// address too, as it does for any new host.
+func sameServerAt(ctx context.Context, server, public, address string) bool {
+	return tailnetSSH(ctx, server, address, asRoot("true"), "-o", "HostKeyAlias="+public).Run() == nil &&
+		tailnetSSH(ctx, server, address, "true", "-o", "StrictHostKeyChecking=accept-new").Run() == nil
+}
+
 // tailnetAddress is the tailnet address of server, when ssh dials it by a
 // name in the tailnet, like its tailnet name: a new name of the server
-// changes that name, the address stays. moin tries a new SSH session to
-// the address first. It is "" when ssh dials no such name, or the
-// address does not answer: then err says why.
+// changes that name, the address stays. An IPv4 address comes first, like
+// 100.64.0.7. It is "" when ssh dials no such name, and err says so when
+// none of its addresses answers.
 func tailnetAddress(ctx context.Context, server string) (string, error) {
 	public, err := sshHostname(ctx, server)
 	if err != nil || net.ParseIP(public) != nil {
 		return "", nil
 	}
-	addresses, _ := net.LookupHost(public)
-	for _, address := range addresses {
-		ip, err := netip.ParseAddr(address)
-		if err == nil && (tailnetIPv4.Contains(ip) || tailnetIPv6.Contains(ip)) {
-			return tryTailnet(ctx, server, public, daemon.Tailnet{IP: ip.String()})
+	found, _ := net.LookupHost(public)
+	var addresses []string
+	for _, ranges := range []netip.Prefix{tailnetIPv4, tailnetIPv6} {
+		for _, address := range found {
+			if ip, err := netip.ParseAddr(address); err == nil && ranges.Contains(ip) {
+				addresses = append(addresses, ip.String())
+			}
 		}
+	}
+	for _, address := range addresses {
+		if sameServerAt(ctx, server, public, address) {
+			return address, nil
+		}
+	}
+	if len(addresses) > 0 {
+		return "", fmt.Errorf("%s does not answer at its tailnet address %s", server, addresses[0])
 	}
 	return "", nil
 }

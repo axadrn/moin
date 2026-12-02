@@ -132,7 +132,12 @@ func renameInConfig(path, old, name string) error {
 	if at > len(line) || !strings.HasPrefix(line[at:], old) {
 		return fmt.Errorf("%s: the name %s is not where it should be", path, old)
 	}
-	lines[key.Line-1] = line[:at] + name + line[at+len(old):]
+	written := name
+	if key.Style&(yaml.DoubleQuotedStyle|yaml.SingleQuotedStyle) == 0 && strings.EqualFold(name, "null") {
+		// Plain, YAML reads null as no name at all.
+		written = `"` + name + `"`
+	}
+	lines[key.Line-1] = line[:at] + written + line[at+len(old):]
 	temp := path + ".tmp"
 	if err := os.WriteFile(temp, []byte(strings.Join(lines, "")), 0o600); err != nil {
 		return err
