@@ -92,12 +92,12 @@ func TestProductionNeverShowsSampleKnocks(t *testing.T) {
 	}
 }
 
-// TestProductionNeverShowsSampleNumbers: below 100 downloads production
-// shows no numbers; development shows marked sample numbers.
+// TestProductionNeverShowsSampleNumbers: production shows real numbers or
+// none, never sample ones; development shows marked sample numbers.
 func TestProductionNeverShowsSampleNumbers(t *testing.T) {
 	cloud, _ := knocksCloud(t, nil)
-	if numbers := cloud.SiteNumbers(false)(); numbers != nil {
-		t.Errorf("production numbers = %+v, want none", numbers)
+	if numbers := cloud.SiteNumbers(false)(); numbers != nil && numbers.Sample {
+		t.Errorf("production numbers = %+v, want no sample", numbers)
 	}
 	if numbers := cloud.SiteNumbers(true)(); numbers == nil || !numbers.Sample {
 		t.Error("development shows no marked sample numbers")

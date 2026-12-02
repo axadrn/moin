@@ -148,13 +148,16 @@ func issuesWord(n int) string {
 }
 
 // reportedLine is the version of a server and when it last reported:
-// "v1.0.0 · 4m ago".
+// "v1.0.0 · 4m ago", with "outdated, newest v1.2.0" between them when a
+// newer release is out.
 func reportedLine(server ServerView) string {
 	switch {
 	case server.Reported == "":
 		return "No report yet"
 	case server.Version == "":
 		return server.Reported
+	case server.Outdated:
+		return server.Version + " · outdated, newest " + server.Latest + " · " + server.Reported
 	}
 	return server.Version + " · " + server.Reported
 }

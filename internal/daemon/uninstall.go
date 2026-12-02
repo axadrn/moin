@@ -69,7 +69,7 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 		logf("removing the proxy, the tunnel and the firewall")
 		_, _ = a.output(ctx, "docker", "rm", "-f", proxyName)
 		_, _ = a.output(ctx, "docker", "network", "rm", proxyNetwork)
-		resetNetwork(ctx, dir)
+		resetNetwork(ctx)
 		err = os.RemoveAll(dir)
 		if err != nil {
 			return nil, err
@@ -93,6 +93,21 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 				return nil, err
 			}
 			logf("port 22 is open to the internet again, and the firewall is off")
+		}
+		// The config stays, but a moin installed again later starts with
+		// nothing closed.
+		whole, err := readConfig()
+		if err != nil {
+			return nil, fmt.Errorf("%w. Fix the file, then run this again, so it forgets what was closed", err)
+		}
+		if whole.Security != nil {
+			err := changeConfig(func(whole *Config) error {
+				whole.Security = nil
+				return nil
+			})
+			if err != nil {
+				return nil, err
+			}
 		}
 		entries, _ := os.ReadDir(dir)
 		for _, entry := range entries {

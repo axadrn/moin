@@ -156,7 +156,7 @@ Log in there as root and run:
 
 It opens public port 22 again, and starts sshd if it is off. Then SSH works as on day one. The full path also works with `sudo`, which may not look in `/usr/local/bin`.
 
-It works even when `/var/lib/moin/server.json`, where moin keeps what is closed, is broken. Then moin can't tell what else is closed, so it takes its whole firewall down. Every port an app publishes, like a database on 5432, is open to the internet then too. Fix the file and run `moin unlock` once more.
+It works even when `/etc/moin/config.yml` has a mistake. Then moin can't tell what else is closed, so it takes its whole firewall down. Every port an app publishes, like a database on 5432, is open to the internet then too. Fix the file and run `moin unlock` once more.
 
 Otherwise no port opens by itself. Only the guard does, in the 2 minutes after a change that did not let you back in.
 
@@ -190,8 +190,9 @@ moin update my-server
 
 - `moin update` updates the CLI on your laptop.
 - `moin update my-server` puts that same version on the server, over SSH. Your apps keep running.
-- Once an hour at most the CLI asks GitHub for the newest release, and says so when one is out. You decide when. `MOIN_NO_UPDATE_CHECK=1` turns it off. [New versions](/docs/cli#new-versions)
+- Once an hour at most the CLI asks GitHub for the newest release, and says so when one is out. You decide when. A watcher you run asks GitHub the same, once an hour. `MOIN_NO_UPDATE_CHECK=1` turns it off, on your laptop and where the watcher runs. [New versions](/docs/cli#new-versions)
 - `moin deploy` says so when the server runs another version than your CLI. The watcher's pages show the version of each server.
+- A server that runs an older moin than the newest release is outdated. `moin servers`, the terminal UI and the watcher's pages say so.
 
 Each release is signed. moin checks the signature before it installs anything. The signing key never leaves a protected place in GitHub: only a release tag reaches it, and only after a maintainer approves.
 
@@ -247,9 +248,8 @@ On your server, and only there. Root only.
 | File | What is in it |
 | --- | --- |
 | `/var/lib/moin/apps/<app>/app.env` | the env vars of one app |
-| `/etc/moin/config.yml` | the bucket key, the alert tokens and SMTP passwords, the watcher tokens |
+| `/etc/moin/config.yml` | the bucket key, the alert tokens and SMTP passwords, the watcher tokens, the Cloudflare Tunnel token |
 | `/etc/moin/backup.key` | the server's own backup key, which opens its copies |
-| `/var/lib/moin/server.json` | the Cloudflare Tunnel token, and what is closed |
 | `/var/lib/moin/follow/<app>/key` | the read-only deploy key of an app that follows a branch |
 | `/root/.docker/config.json` | the logins of the private registries, from `moin registry set`. Mode 600 |
 

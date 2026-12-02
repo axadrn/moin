@@ -321,9 +321,8 @@ func (a *apps) ensureProxy(ctx context.Context, logf func(string, ...any)) error
 	if a.proxyMode != nil {
 		mode = a.proxyMode()
 	}
-	// When what is closed cannot be read, moin can't tell whether a
-	// tunnel brings the web. The proxy stays as it is: it opens no port by
-	// mistake.
+	// Without its config moin can't tell whether a tunnel brings the web.
+	// The proxy stays as it is: it opens no port by mistake.
 	if mode == "" {
 		_, _, err := loadSecurity(filepath.Dir(a.dir))
 		return fmt.Errorf("the proxy stays as it is: %v", err)
@@ -403,13 +402,12 @@ func (a *apps) serveWeb(ctx context.Context, logf func(string, ...any)) error {
 	if err := a.ensureProxy(ctx, logf); err != nil {
 		return err
 	}
-	state := filepath.Dir(a.dir)
-	file, set, err := loadSecurity(state)
+	config, set, err := loadSecurity(filepath.Dir(a.dir))
 	if err != nil || !set {
 		return err
 	}
-	s := &security{dir: state, apps: a, file: file}
-	return setFirewall(ctx, firewallRules(s.file, s.web()))
+	s := &security{apps: a, config: config}
+	return setFirewall(ctx, firewallRules(s.config, s.web()))
 }
 
 // proxyFlags configures Traefik for the mode. In direct mode the HTTPS

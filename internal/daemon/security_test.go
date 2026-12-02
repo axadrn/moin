@@ -14,28 +14,28 @@ import (
 
 // TestFirewallRules: what each switch closes, and what it leaves open.
 func TestFirewallRules(t *testing.T) {
-	if rules := firewallRules(serverFile{}, true); rules != "" {
+	if rules := firewallRules(SecurityConfig{}, true); rules != "" {
 		t.Fatalf("nothing closed, but rules:\n%s", rules)
 	}
 	syn := "tcp flags & (syn | ack) == syn"
 	cases := []struct {
 		name          string
-		file          serverFile
+		config        SecurityConfig
 		web           bool
 		want, unwants []string
 	}{
 		{
-			name: "ssh only",
-			file: serverFile{SSHOnTailscale: true},
+			name:   "ssh only",
+			config: SecurityConfig{SSHOnTailscale: true},
 			want: []string{"policy accept", "ct state established,related accept", "iif lo accept",
 				`iifname != "tailscale0" tcp dport 22 ` + syn + ` counter name knock_ssh drop`,
 				`iifname != "tailscale0" tcp dport 22 drop`},
 			unwants: []string{"policy drop", "dport 80", "dport 443", `name knock_other drop`, "chain forward"},
 		},
 		{
-			name: "firewall web direct ssh public",
-			file: serverFile{Firewall: true},
-			web:  true,
+			name:   "firewall web direct ssh public",
+			config: SecurityConfig{Firewall: true},
+			web:    true,
 			want: []string{"policy drop", "ct state established,related accept", "tcp dport 22 accept",
 				"tcp dport 80 accept", "tcp dport 443 accept", "udp dport 41641 accept",
 				`tcp dport { 23, 2323 } ` + syn + ` counter name knock_telnet drop`,
@@ -49,8 +49,8 @@ func TestFirewallRules(t *testing.T) {
 			unwants: []string{`knock_ssh drop`, `knock_http drop`, "\t\tiifname \"tailscale0\" accept"},
 		},
 		{
-			name: "firewall tunnel ssh on tailscale",
-			file: serverFile{Firewall: true, SSHOnTailscale: true, TunnelToken: "token"},
+			name:   "firewall tunnel ssh on tailscale",
+			config: SecurityConfig{Firewall: true, SSHOnTailscale: true, TunnelToken: "token"},
 			// SSH through the tailnet on any port: sshd may listen on
 			// another one.
 			want: []string{"policy drop", `iifname "tailscale0" accept`, "udp dport 41641 accept",
@@ -61,7 +61,7 @@ func TestFirewallRules(t *testing.T) {
 		},
 	}
 	for _, c := range cases {
-		rules := firewallRules(c.file, c.web)
+		rules := firewallRules(c.config, c.web)
 		for _, want := range c.want {
 			if !strings.Contains(rules, want) {
 				t.Errorf("%s: rules miss %q:\n%s", c.name, want, rules)
@@ -165,7 +165,7 @@ esac
 // Without nft the firewall says what to install, not an empty error.
 func TestFirewallWithoutNftSaysWhatToInstall(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
-	err := setFirewall(t.Context(), firewallRules(serverFile{Firewall: true}, true))
+	err := setFirewall(t.Context(), firewallRules(SecurityConfig{Firewall: true}, true))
 	if !errors.Is(err, errNoNft) {
 		t.Fatalf("err = %v, want errNoNft", err)
 	}
@@ -174,6 +174,7 @@ func TestFirewallWithoutNftSaysWhatToInstall(t *testing.T) {
 // SSH never closes on a server that is in no tailnet: you would be
 // locked out.
 func TestSecureNeedsATailnetToCloseSSH(t *testing.T) {
+	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	fakeCommand(t, "tailscale", `echo '{"BackendState":"NeedsLogin"}'`)
 	_, err := SecureHere(t.Context(), t.TempDir(), Secure{CloseSSH: true}, new(strings.Builder))
 	if err == nil || !strings.Contains(err.Error(), "no tailnet") {
@@ -185,6 +186,7 @@ func TestSecureNeedsATailnetToCloseSSH(t *testing.T) {
 // 22: Tailscale SSH may answer it. The CLI's new session over Tailscale
 // is the test. Without nft, it stops at the firewall, past the SSH check.
 func TestSecureClosesSSHWithoutSSHD(t *testing.T) {
+	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	bin := fakeCommand(t, "tailscale", `echo '{"BackendState":"Running","Self":{"DNSName":"my-server.tail0000.ts.net.","TailscaleIPs":["100.64.0.7"]}}'`)
 	t.Setenv("PATH", bin)
 	_, err := SecureHere(t.Context(), t.TempDir(), Secure{CloseSSH: true}, new(strings.Builder))
@@ -245,6 +247,7 @@ func TestTailnetNeeds(t *testing.T) {
 
 // A server that never closed SSH needs nothing from its tailnet.
 func TestTailnetNeedsOnlyWithSSHClosed(t *testing.T) {
+	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	fakeCommand(t, "tailscale", `echo '{"BackendState":"Stopped"}'`)
 	if needs := tailnetNeeds(t.Context(), t.TempDir(), time.Now()); len(needs) != 0 {
 		t.Fatalf("needs = %+v", needs)
@@ -266,17 +269,17 @@ func TestTokenLabel(t *testing.T) {
 func TestWebNeedsAnApp(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
-	s := &security{dir: dir, apps: a, file: serverFile{Firewall: true, SSHOnTailscale: true}}
+	s := &security{apps: a, config: SecurityConfig{Firewall: true, SSHOnTailscale: true}}
 	// Env set before the first deploy makes the app's folder, no release.
 	os.MkdirAll(a.appDir("shop"), 0o700)
-	if s.web() || strings.Contains(firewallRules(s.file, s.web()), "dport 443 accept") {
+	if s.web() || strings.Contains(firewallRules(s.config, s.web()), "dport 443 accept") {
 		t.Fatal("a server without apps opens 443")
 	}
 	os.MkdirAll(a.releaseDir("shop", 1), 0o700)
-	if !s.web() || !strings.Contains(firewallRules(s.file, s.web()), "tcp dport 443 accept") {
+	if !s.web() || !strings.Contains(firewallRules(s.config, s.web()), "tcp dport 443 accept") {
 		t.Fatal("the first deploy does not open 443")
 	}
-	s.file.TunnelToken = "token"
+	s.config.TunnelToken = "token"
 	if s.web() {
 		t.Fatal("behind a tunnel 443 opens")
 	}
@@ -319,15 +322,16 @@ func readFile(path string) string {
 	return string(body)
 }
 
-// moin unlock opens port 22 also when server.json cannot be read: then it
+// moin unlock opens port 22 also when config.yml cannot be read: then it
 // takes moin's firewall down whole, and starts sshd.
 func TestUnlockWithAFileThatCannotBeRead(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, serverConfigFile), []byte(`{"firewall":tr`), 0o600); err != nil {
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	if err := os.WriteFile(config, []byte("security:\n  ssh_on_tailscale: true\ntypo: yes\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	bin := fakeFirewall(t)
-	err := unlockSSH(t.Context(), dir)
+	err := unlockSSH(t.Context(), t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "Port 22 is open now") {
 		t.Fatalf("err = %v", err)
 	}
@@ -342,16 +346,18 @@ func TestUnlockWithAFileThatCannotBeRead(t *testing.T) {
 
 // moin unlock opens port 22, keeps the rest of the firewall, and saves it.
 func TestUnlockKeepsTheFirewall(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, serverConfigFile), []byte(`{"ssh_on_tailscale":true,"firewall":true}`), 0o600); err != nil {
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	if err := os.WriteFile(config, []byte("security:\n  ssh_on_tailscale: true\n  firewall: true\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	dir := t.TempDir()
 	bin := fakeFirewall(t)
 	// The fake nft fails on the rules, so only that is the error.
 	if err := unlockSSH(t.Context(), dir); err == nil || strings.Contains(err.Error(), "Port 22 is open now") {
 		t.Fatalf("err = %v", err)
 	}
-	if got, _, err := loadSecurity(dir); err != nil || got != (serverFile{Firewall: true}) {
+	if got, _, err := loadSecurity(dir); err != nil || got != (SecurityConfig{Firewall: true}) {
 		t.Fatalf("saved %+v, %v", got, err)
 	}
 	if rules := readFile(filepath.Join(bin, "rules")); !strings.Contains(rules, "policy drop") || !strings.Contains(rules, "\t\ttcp dport 22 accept") {
@@ -361,29 +367,32 @@ func TestUnlockKeepsTheFirewall(t *testing.T) {
 
 // moin unlock on a server that never closed anything writes nothing.
 func TestUnlockWritesNothingForNothing(t *testing.T) {
-	dir := t.TempDir()
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
 	fakeFirewall(t)
-	if err := unlockSSH(t.Context(), dir); err != nil {
+	if err := unlockSSH(t.Context(), t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
-	if exists(filepath.Join(dir, serverConfigFile)) {
-		t.Fatal("unlock wrote server.json")
+	if exists(config) {
+		t.Fatal("unlock wrote the config")
 	}
 }
 
-// The daemon closes nothing on a file it cannot read: not on the last
+// The daemon closes nothing on a config it cannot read: not on the last
 // one it knew, not on an empty one.
 func TestPutBackSecuritySkipsAFileThatCannotBeRead(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
 	bin := fakeFirewall(t)
 	dir := t.TempDir()
 	if err := putBackSecurity(t.Context(), dir, newApps(dir)); err != nil {
 		t.Fatalf("a server that closed nothing: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, serverConfigFile), []byte(`{"firewall":tr`), 0o600); err != nil {
+	if err := os.WriteFile(config, []byte("security:\n  firewall: true\ntypo: yes\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := putBackSecurity(t.Context(), dir, newApps(dir)); err == nil {
-		t.Fatal("no error for a file that cannot be read")
+		t.Fatal("no error for a config that cannot be read")
 	}
 	if log := readFile(filepath.Join(bin, "log")); log != "" {
 		t.Fatalf("it acted:\n%s", log)
@@ -393,12 +402,13 @@ func TestPutBackSecuritySkipsAFileThatCannotBeRead(t *testing.T) {
 // When what is closed cannot be read, the proxy stays as it is: no guess
 // ever starts it on ports 80 and 443 in place of the tunnel.
 func TestProxyStaysWhenTheFileCannotBeRead(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, serverConfigFile), []byte(`{"tunnel_token":"tok`), 0o600); err != nil {
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	if err := os.WriteFile(config, []byte("security:\n  tunnel_token: token\ntypo: yes\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	bin := fakeFirewall(t)
-	if err := newApps(dir).ensureProxy(t.Context(), func(string, ...any) {}); err == nil || !strings.Contains(err.Error(), "the proxy stays as it is") {
+	if err := newApps(t.TempDir()).ensureProxy(t.Context(), func(string, ...any) {}); err == nil || !strings.Contains(err.Error(), "the proxy stays as it is") {
 		t.Fatalf("err = %v", err)
 	}
 	if log := readFile(filepath.Join(bin, "log")); log != "" {
@@ -412,16 +422,140 @@ func TestSecureKeepsTheGuardWhenSavingFails(t *testing.T) {
 	if os.Geteuid() == 0 {
 		t.Skip("root writes into a read-only folder")
 	}
-	dir := t.TempDir()
-	os.Chmod(dir, 0o500)
-	t.Cleanup(func() { os.Chmod(dir, 0o700) })
+	folder := t.TempDir()
+	config := filepath.Join(folder, "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	if err := os.WriteFile(config, []byte("name: my-server\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configLockFile(), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	os.Chmod(folder, 0o500)
+	t.Cleanup(func() { os.Chmod(folder, 0o700) })
 	bin := fakeFirewall(t)
-	if _, err := SecureHere(t.Context(), dir, Secure{Firewall: true}, new(strings.Builder)); err == nil {
+	if _, err := SecureHere(t.Context(), t.TempDir(), Secure{Firewall: true}, new(strings.Builder)); err == nil {
 		t.Fatal("no error")
 	}
 	log := readFile(filepath.Join(bin, "log"))
 	_, after, armed := strings.Cut(log, "systemd-run")
 	if !armed || strings.Contains(after, "stop "+guardUnit) || strings.Contains(log, "nft -f") {
 		t.Fatalf("the guard went, or something closed:\n%s", log)
+	}
+}
+
+// What an older moin wrote to server.json moves into config.yml once.
+// The config keeps its other keys and comments, and a second move
+// changes nothing.
+func TestMoveServerJSON(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	if err := os.WriteFile(config, []byte("# my server\nname: my-server\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	old := filepath.Join(dir, "server.json")
+	if err := os.WriteFile(old, []byte(`{"ssh_on_tailscale":true,"firewall":true,"tunnel_token":"token"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// Before the move a reader fails closed, and writes nothing.
+	if _, _, err := loadSecurity(dir); err == nil || readFile(config) != "# my server\nname: my-server\n" {
+		t.Fatalf("a reader before the move: %v\n%s", err, readFile(config))
+	}
+	if err := moveServerJSON(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(old); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("server.json is still there: %v", err)
+	}
+	moved := readFile(config)
+	for _, want := range []string{"# my server", "name: my-server", "security:", "ssh_on_tailscale: true", "firewall: true", "tunnel_token: token"} {
+		if !strings.Contains(moved, want) {
+			t.Errorf("config misses %q:\n%s", want, moved)
+		}
+	}
+	if err := moveServerJSON(dir); err != nil || readFile(config) != moved {
+		t.Fatalf("the second move: %v\n%s", err, readFile(config))
+	}
+	// A server.json left over by a crash right after the move: the block
+	// in the config wins, it may have changed since.
+	if err := os.WriteFile(old, []byte(`{"firewall":false}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := moveServerJSON(dir); err != nil || readFile(config) != moved {
+		t.Fatalf("a leftover server.json: %v\n%s", err, readFile(config))
+	}
+	if _, err := os.Stat(old); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the leftover is still there: %v", err)
+	}
+	got, set, err := loadSecurity(dir)
+	if err != nil || !set || got != (SecurityConfig{SSHOnTailscale: true, Firewall: true, TunnelToken: "token"}) {
+		t.Fatalf("loadSecurity = %+v, %v, %v", got, set, err)
+	}
+}
+
+// A server that closed nothing has no security block, and one that
+// unlocked everything still has one: it closed something once.
+func TestSecuritySetWhenEmpty(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	dir := t.TempDir()
+	if _, set, err := loadSecurity(dir); set || err != nil {
+		t.Fatalf("no config: set %v, %v", set, err)
+	}
+	err := changeConfig(func(whole *Config) error {
+		whole.Security = &SecurityConfig{}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, set, err := loadSecurity(dir); !set || err != nil {
+		t.Fatalf("an empty block: set %v, %v\n%s", set, err, readFile(config))
+	}
+}
+
+// On a server that still has the server.json of an older moin, unlock
+// keeps the firewall it says, opens port 22, and moves the file with port
+// 22 open in one write.
+func TestUnlockMovesServerJSON(t *testing.T) {
+	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
+	dir := t.TempDir()
+	if err := os.WriteFile(serverJSON(dir), []byte(`{"ssh_on_tailscale":true,"firewall":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bin := fakeFirewall(t)
+	// The fake nft fails on the rules, so only that is the error.
+	if err := unlockSSH(t.Context(), dir); err == nil || strings.Contains(err.Error(), "Port 22 is open now") {
+		t.Fatalf("err = %v", err)
+	}
+	if rules := readFile(filepath.Join(bin, "rules")); !strings.Contains(rules, "policy drop") || !strings.Contains(rules, "\t\ttcp dport 22 accept") {
+		t.Errorf("rules:\n%s", rules)
+	}
+	if got, _, err := loadSecurity(dir); err != nil || got != (SecurityConfig{Firewall: true}) || exists(serverJSON(dir)) {
+		t.Fatalf("security = %+v, %v", got, err)
+	}
+}
+
+// A server.json that is broken stays where it is and closes nothing: the
+// daemon acts on no guess, and the error says what to do.
+func TestBrokenServerJSON(t *testing.T) {
+	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
+	dir := t.TempDir()
+	if err := os.WriteFile(serverJSON(dir), []byte(`{"firewall":tr`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bin := fakeFirewall(t)
+	if err := moveServerJSON(dir); err == nil || !strings.Contains(err.Error(), "Fix the JSON") {
+		t.Fatalf("err = %v", err)
+	}
+	if err := putBackSecurity(t.Context(), dir, newApps(dir)); err == nil {
+		t.Fatal("no error")
+	}
+	if !exists(serverJSON(dir)) {
+		t.Fatal("server.json is gone")
+	}
+	if log := readFile(filepath.Join(bin, "log")); log != "" {
+		t.Fatalf("it acted:\n%s", log)
 	}
 }

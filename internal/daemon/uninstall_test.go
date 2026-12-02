@@ -10,6 +10,11 @@ import (
 )
 
 func TestUninstallKeepsTheApps(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	if err := os.WriteFile(config, []byte("name: my-server\nsecurity: {}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	// A fake nft and systemctl: the real firewall and sshd stay alone.
 	fakeFirewall(t)
 	dir := t.TempDir()
@@ -37,10 +42,15 @@ func TestUninstallKeepsTheApps(t *testing.T) {
 	if len(kept) == 0 || !strings.Contains(kept[0], "shop") {
 		t.Errorf("kept %v, want the app shop first", kept)
 	}
+	// A moin installed again starts with nothing closed.
+	if body, _ := os.ReadFile(config); strings.Contains(string(body), "security") {
+		t.Errorf("the config still says what was closed:\n%s", body)
+	}
 }
 
 // Without --apps, port 22 opens wherever moin's firewall is.
 func TestUninstallOpensSSHBehindTheFirewall(t *testing.T) {
+	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	// The fake nft says moin's table is loaded.
 	bin := fakeFirewall(t)
 	if _, err := Uninstall(context.Background(), t.TempDir(), false, func(string, ...any) {}); err != nil {

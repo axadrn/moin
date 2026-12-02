@@ -44,6 +44,11 @@ const mailKind = "mail"
 
 // Watchers are the watchers of every workspace with a server.
 type Watchers struct {
+	// Latest is the newest release of moin, from moin.run's own
+	// changelog. Every watcher marks a server that runs an older one as
+	// outdated.
+	Latest string
+
 	store   *workspace.Store
 	counts  *counts.Counts
 	mailer  mailer.Mailer
@@ -153,6 +158,7 @@ func (ws *Watchers) of(id string) (*watcher.Watcher, error) {
 	w.Send = ws.mail(id, space.Mail)
 	w.SendReported = ws.reported(id)
 	w.Connect = func(server string) string { return build.Name + " watcher connect " + server }
+	w.SetLatest(ws.Latest)
 	ws.byWorkspace[id] = w
 	return w, nil
 }
