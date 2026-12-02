@@ -240,7 +240,7 @@ func shopWithSQLite(t *testing.T) (*backups, protocol.Database) {
 	database := protocol.Database{Path: "/data/app.db", HostPath: file}
 	release := a.releaseDir("shop", 1)
 	os.MkdirAll(release, 0o700)
-	saveJSON(filepath.Join(release, "detected.json"), protocol.Detected{Databases: []protocol.Database{database}})
+	writeRelease(t, release, releaseJSON{Detected: protocol.Detected{Databases: []protocol.Database{database}}})
 	writeState(a.appFile("shop"), App{Current: 1})
 	return a.backups, database
 }

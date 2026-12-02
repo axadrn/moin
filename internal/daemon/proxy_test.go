@@ -207,7 +207,7 @@ func TestWriteRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	saveJSON(filepath.Join(dir, "compose.json"), map[string]any{"services": map[string]any{"web": map[string]any{"image": "shop:1"}}})
-	saveJSON(filepath.Join(dir, "detected.json"), protocol.Detected{Service: "web", Port: 8080, Domains: []string{"shop.example.com"}})
+	writeRelease(t, dir, releaseJSON{Detected: protocol.Detected{Service: "web", Port: 8080, Domains: []string{"shop.example.com"}}})
 	writeState(a.appFile(app), App{Current: 1, Project: app, Password: &Password{User: "ada", Hash: "$2a$10$hash"}})
 	if err := a.writeRoutes(app); err != nil {
 		t.Fatal(err)
@@ -236,11 +236,15 @@ func TestWriteRoutes(t *testing.T) {
 		t.Errorf("no password, but:\n%s", body)
 	}
 	// A release it can't read keeps its routes.
-	os.WriteFile(filepath.Join(dir, "detected.json"), []byte("{"), 0o600)
+	os.WriteFile(filepath.Join(dir, "release.json"), []byte("{"), 0o600)
 	if err := a.writeRoutes(app); err == nil || !exists(a.routesFile(app)) {
-		t.Errorf("a broken detected.json: %v", err)
+		t.Errorf("a broken release.json: %v", err)
 	}
-	saveJSON(filepath.Join(dir, "detected.json"), protocol.Detected{Service: "web", Port: 8080})
+	os.Remove(filepath.Join(dir, "release.json"))
+	if err := a.writeRoutes(app); err == nil || !exists(a.routesFile(app)) {
+		t.Errorf("a missing release.json: %v", err)
+	}
+	writeRelease(t, dir, releaseJSON{Detected: protocol.Detected{Service: "web", Port: 8080}})
 	if err := a.writeRoutes(app); err != nil || exists(a.routesFile(app)) {
 		t.Errorf("an app without an address keeps its routes file: %v", err)
 	}

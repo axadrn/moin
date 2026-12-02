@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -116,7 +117,8 @@ func hasSource(start protocol.DeployStart) bool {
 // domains are read under the lock too, so a deploy that waited never
 // starts with a list older than app.json.
 // Every line goes to logf and to the release's deploy log, and the
-// release's record says how it ended (startRecord).
+// release's record says how it ended (startRecord). A failed deploy is
+// marked failed before it lets go of the lock.
 func (a *apps) runDeploy(ctx context.Context, deploy *protocol.DeployStart, logf func(string, ...any)) (_ protocol.Detected, err error) {
 	if !protocol.ValidAppName(deploy.App) || deploy.Number < 0 {
 		return protocol.Detected{}, errors.New("invalid app name or deploy number")
@@ -125,6 +127,11 @@ func (a *apps) runDeploy(ctx context.Context, deploy *protocol.DeployStart, logf
 	if deploy.Number == 0 {
 		deploy.Number = a.nextNumber(deploy.App)
 	}
+	defer func() {
+		if err != nil {
+			a.markFailed(deploy.App, deploy.Number)
+		}
+	}()
 	deploy.Domains = a.routing(deploy.App)
 	start := *deploy
 	record, err := a.startRecord(start, logf)
@@ -144,7 +151,10 @@ func (a *apps) runDeploy(ctx context.Context, deploy *protocol.DeployStart, logf
 	if err != nil {
 		return release.detected, err
 	}
-	saveJSON(filepath.Join(release.dir, "detected.json"), release.detected)
+	err = changeRelease(release.dir, func(r *releaseJSON) { r.Detected = release.detected })
+	if err != nil {
+		return release.detected, err
+	}
 	a.ownVolumes(ctx, release)
 	err = a.startRelease(ctx, release)
 	if err != nil {
@@ -155,8 +165,8 @@ func (a *apps) runDeploy(ctx context.Context, deploy *protocol.DeployStart, logf
 	return release.detected, nil
 }
 
-// newRelease fills the release's folder, which startRecord made, with
-// its kind for prune.
+// newRelease writes into the release's release.json, which startRecord
+// made, its kind for prune.
 func (a *apps) newRelease(start protocol.DeployStart, record *recorder) (*release, error) {
 	server, err := LoadConfig()
 	if err != nil {
@@ -167,7 +177,7 @@ func (a *apps) newRelease(start protocol.DeployStart, record *recorder) (*releas
 	if hasSource(start) || start.Image != "" {
 		kind = releaseBuild
 	}
-	err = os.WriteFile(filepath.Join(dir, "kind"), []byte(kind), 0o600)
+	err = changeRelease(dir, func(r *releaseJSON) { r.Kind = kind })
 	if err != nil {
 		return nil, err
 	}
@@ -492,7 +502,7 @@ func (a *apps) afterStart(ctx context.Context, release *release) {
 		release.detected.Databases = databases
 		release.detected.NoBackup = noBackup
 		release.detected.Caches = caches
-		writeErr := writeState(filepath.Join(release.dir, "detected.json"), release.detected)
+		writeErr := changeRelease(release.dir, func(r *releaseJSON) { r.Detected = release.detected })
 		if writeErr != nil {
 			release.logf("write down the databases: %s", writeErr)
 		}
@@ -658,23 +668,23 @@ func (a *apps) prune(ctx context.Context, app string) {
 	entries, _ := os.ReadDir(filepath.Join(a.appDir(app), "releases"))
 	current := a.current(app)
 	releases := []protocol.Release{}
+	failed := []int{}
 	for _, entry := range entries {
 		number, err := strconv.Atoi(entry.Name())
 		if err != nil {
 			continue
 		}
-		kind, _ := os.ReadFile(filepath.Join(a.releaseDir(app, number), "kind"))
-		if string(kind) == releaseFailed && number != current {
-			// A failed deploy keeps only its log and its record, as long as
-			// a release without a build would stay.
-			a.keepRecordOnly(app, number)
+		r, _ := readRelease(a.releaseDir(app, number))
+		kind := r.Kind
+		if kind == releaseFailed && number != current {
+			failed = append(failed, number)
 			releases = append(releases, protocol.Release{Number: number})
 			continue
 		}
-		build := string(kind) == releaseBuild
-		if len(kind) == 0 {
-			// A release from before the kind file: one with a source was a
-			// build. Keeping an old image deploy a little longer is harmless.
+		build := kind == releaseBuild
+		if kind == "" {
+			// A release from before its kind was kept: one with a source was
+			// a build. Keeping an old image deploy a little longer is harmless.
 			_, err := os.Stat(filepath.Join(a.releaseDir(app, number), "src"))
 			build = err == nil
 		}
@@ -684,8 +694,18 @@ func (a *apps) prune(ctx context.Context, app string) {
 	// An image deploy, a restart or a rollback runs from the source of an
 	// older release: its build, its env files and its mounts are there. That
 	// release stays while a kept one names it.
-	for _, number := range a.sourcesNamed(app, kept) {
+	named := a.sourcesNamed(app, kept)
+	for _, number := range named {
 		kept[number] = true
+	}
+	// A failed deploy keeps only its log and its record, as long as a
+	// release without a build would stay. One whose source a kept release
+	// names keeps it, like a release a broken file marked failed in the
+	// move to release.json.
+	for _, number := range failed {
+		if kept[number] && !slices.Contains(named, number) {
+			a.keepRecordOnly(app, number)
+		}
 	}
 	used := map[string]bool{}
 	for _, release := range releases {
@@ -711,21 +731,25 @@ func (a *apps) prune(ctx context.Context, app string) {
 }
 
 // sourcesNamed are the releases whose source the compose files of the
-// releases in numbers name, as releases/<n>/src.
+// releases in numbers name, as releases/<n>/src: compose.json for its
+// mounts and env files, and base.json for the build an image deploy or a
+// restart takes along, which compose.json leaves out.
 func (a *apps) sourcesNamed(app string, numbers map[int]bool) []int {
 	pattern := regexp.MustCompile(regexp.QuoteMeta(filepath.Join(a.appDir(app), "releases")+"/") + `([0-9]+)/src[/"]`)
 	found := []int{}
 	for number := range numbers {
-		body, _ := os.ReadFile(filepath.Join(a.releaseDir(app, number), "compose.json"))
-		for _, match := range pattern.FindAllStringSubmatch(string(body), -1) {
-			source, _ := strconv.Atoi(match[1])
-			found = append(found, source)
+		for _, name := range []string{"compose.json", "base.json"} {
+			body, _ := os.ReadFile(filepath.Join(a.releaseDir(app, number), name))
+			for _, match := range pattern.FindAllStringSubmatch(string(body), -1) {
+				source, _ := strconv.Atoi(match[1])
+				found = append(found, source)
+			}
 		}
 	}
 	return found
 }
 
-// The kind file of a release says what it brought: a build (source or
+// The kind of a release says what it brought: a build (source or
 // image), an apply without a build (restart, domains, rollback) or a failed
 // deploy. prune keeps releases by it.
 const (
@@ -735,6 +759,7 @@ const (
 )
 
 // markFailed marks the release of a failed deploy, unless it is running.
+// The caller holds the app's lock.
 func (a *apps) markFailed(app string, number int) {
 	if !protocol.ValidAppName(app) || number < 1 {
 		return
@@ -743,5 +768,5 @@ func (a *apps) markFailed(app string, number int) {
 	if _, err := os.Stat(release); err != nil || number == a.current(app) {
 		return
 	}
-	_ = os.WriteFile(filepath.Join(release, "kind"), []byte(releaseFailed), 0o600)
+	_ = changeRelease(release, func(r *releaseJSON) { r.Kind = releaseFailed })
 }
