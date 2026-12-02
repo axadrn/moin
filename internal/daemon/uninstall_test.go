@@ -10,6 +10,8 @@ import (
 )
 
 func TestUninstallKeepsTheApps(t *testing.T) {
+	// A fake nft and systemctl: the real firewall and sshd stay alone.
+	fakeFirewall(t)
 	dir := t.TempDir()
 	for _, file := range []string{"daemon.json", "server.json", "backup-targets.json", "apps/shop/volumes/data/app.db", "traefik/acme.json", "routes/shop.yml"} {
 		path := filepath.Join(dir, file)
@@ -34,5 +36,17 @@ func TestUninstallKeepsTheApps(t *testing.T) {
 	}
 	if len(kept) == 0 || !strings.Contains(kept[0], "shop") {
 		t.Errorf("kept %v, want the app shop first", kept)
+	}
+}
+
+// Without --apps, port 22 opens wherever moin's firewall is.
+func TestUninstallOpensSSHBehindTheFirewall(t *testing.T) {
+	// The fake nft says moin's table is loaded.
+	bin := fakeFirewall(t)
+	if _, err := Uninstall(context.Background(), t.TempDir(), false, func(string, ...any) {}); err != nil {
+		t.Fatal(err)
+	}
+	if log := readFile(filepath.Join(bin, "log")); !strings.Contains(log, "nft delete table inet "+firewallTable) {
+		t.Fatalf("the firewall stays:\n%s", log)
 	}
 }

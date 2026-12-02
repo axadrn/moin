@@ -86,8 +86,9 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 		_ = os.Remove(filepath.Dir(ConfigFile()))
 	} else {
 		// moin unlock goes with moin, so nothing may stay closed behind
-		// it: port 22 opens. The tunnel keeps carrying the web.
-		if file, _ := loadServerFile(dir); file.SSHOnTailscale || file.Firewall {
+		// it: port 22 opens wherever moin's firewall is. The tunnel keeps
+		// carrying the web.
+		if _, err := os.Stat(firewallFile); err == nil || tableLoaded(ctx) {
 			if err := OpenSSHHere(ctx); err != nil {
 				return nil, err
 			}
