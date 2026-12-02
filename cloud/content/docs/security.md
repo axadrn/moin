@@ -37,7 +37,7 @@ With Tailscale, your tailnet's rules decide too: who may reach the server at all
 
 ## SSH only over Tailscale
 
-A fresh server only answers SSH on public port 22. So the first deploy goes that way. Right after it, moin asks:
+A fresh server only answers SSH on public port 22. So `moin servers add` and the first deploy go that way. Right after it, moin asks:
 
 ```text
 ? Close public SSH, only Tailscale from now on? [Y/n]
@@ -102,7 +102,7 @@ After it, no public TCP port is left on the server.
 
 ### A server without apps
 
-A server can run moin with no app. Then moin is only there for the firewall, the knocks and the reports. `moin servers add my-server` sets it up. It starts no proxy. So nothing listens on 80 and 443. `moin secure my-server` closes public SSH. It closes every other port too. It does not ask about a tunnel, because nothing needs to come in. The first deploy starts the proxy. Then 80 and 443 open.
+A server can run moin with no app. Then moin is only there for the firewall, the knocks and the reports. `moin servers add root@203.0.113.7 --name my-server` sets it up. It starts no proxy. So nothing listens on 80 and 443. `moin secure my-server` closes public SSH. It closes every other port too. It does not ask about a tunnel, because nothing needs to come in. The first deploy starts the proxy. Then 80 and 443 open.
 
 ## The proxy
 

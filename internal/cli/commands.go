@@ -41,7 +41,7 @@ var (
 		{"domain", "<domain>", "the catalog app's domain, set before it starts, like analytics.example.com"},
 		{"app", "<name>", "the app's name; default this folder's name, or the catalog app's"},
 		{"no-copy", "", "deploy without the copy of the databases just before it, when that copy fails"},
-		flagServer, flagYes, flagJSON,
+		flagServer, flagJSON,
 	}
 	backupsFlags = []commandFlag{
 		{"every", "<1h>", "take a copy this often, like 15m, 1h or 1d"},

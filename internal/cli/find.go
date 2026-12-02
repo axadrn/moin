@@ -33,12 +33,13 @@ func (f *flagSet) withServer() *flagSet {
 	return f
 }
 
-// serverNamed is the server --server named, "" without it.
+// serverNamed is the server --server named, "" without it. parse made
+// sure this laptop has it.
 func (f *flagSet) serverNamed() string {
-	if f.serverFlag == nil || *f.serverFlag == "" {
+	if f.serverFlag == nil {
 		return ""
 	}
-	return savedServer(*f.serverFlag)
+	return *f.serverFlag
 }
 
 // appArgs reads the app and the other arguments of an app command: the
@@ -179,7 +180,7 @@ func (e noServer) Error() string {
 	if len(e.unreachable) > 0 {
 		text += fmt.Sprintf(", as far as %s can tell: %s did not answer", build.Name, strings.Join(e.unreachable, " and "))
 	}
-	return fmt.Sprintf("%s. Deploy it with `%s deploy <server>`, or add the server it runs on with `%s servers add <server>`", text, build.Name, build.Name)
+	return fmt.Sprintf("%s. Deploy it with `%s deploy <server>`, or add the server it runs on with `%s servers add <user@host>`", text, build.Name, build.Name)
 }
 
 // appsFile keeps which servers run which app.

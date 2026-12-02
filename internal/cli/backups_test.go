@@ -105,6 +105,7 @@ func TestCheckLineNamesTheProvenCopy(t *testing.T) {
 // goes to the server on ssh's stdin. It is never a flag, and never an
 // argument of ssh, which other users of a machine can see.
 func TestAddEmailAlert(t *testing.T) {
+	testLaptop(t)
 	dir := t.TempDir()
 	sent, runs := filepath.Join(dir, "sent"), filepath.Join(dir, "runs")
 	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\nread -r line\nprintf '%s' \"$line\" > " + sent + "\n"
@@ -141,6 +142,7 @@ func TestAddEmailAlert(t *testing.T) {
 // A webhook gets a secret that signs its posts. The server gets it on
 // stdin, never in ssh's arguments, and the CLI shows it once.
 func TestAddWebhookAlertSecret(t *testing.T) {
+	testLaptop(t)
 	dir := t.TempDir()
 	sent, runs := filepath.Join(dir, "sent"), filepath.Join(dir, "runs")
 	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\nread -r line\nprintf '%s' \"$line\" > " + sent + "\n"
@@ -236,7 +238,7 @@ func TestBackupsOfEveryApp(t *testing.T) {
 		"*) echo '[]' ;;\nesac\n"
 	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
 	t.Setenv("PATH", dir)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	testLaptop(t)
 	for _, folder := range []string{"blog", "plain"} {
 		os.Mkdir(filepath.Join(dir, folder), 0o755)
 	}
@@ -256,11 +258,12 @@ func TestBackupsOfEveryApp(t *testing.T) {
 // A hint names where the app is the way the command ran: --server, and --from
 // with --key.
 func TestWhereFlags(t *testing.T) {
+	testLaptop(t)
 	flags := newFlags("backups", "backups").withServer()
-	if err := flags.parse([]string{"--server", "new"}); err != nil {
+	if err := flags.parse([]string{"--server", "web-1"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := whereFlags(flags, "prod"); got != " --server new --from prod --key" {
+	if got := whereFlags(flags, "prod"); got != " --server web-1 --from prod --key" {
 		t.Errorf("got %q", got)
 	}
 	if got := whereFlags(newFlags("backups", "backups").withServer(), ""); got != "" {
@@ -271,10 +274,9 @@ func TestWhereFlags(t *testing.T) {
 // A copy another server made, restored without your key, gives the very
 // command that opens it.
 func TestRestoreNeedsYourKey(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	failingSSH(t, needsKeyCode)
-	err := restore(t.Context(), []string{"shop", "--server", "second", "--from", "prod", "--to", "20261127T140000Z-482913", "--yes"}, strings.NewReader(""), io.Discard)
-	want := "Open it with your backup key: `moin restore shop --server second --from prod --to 20261127T140000Z-482913 --key`"
+	err := restore(t.Context(), []string{"shop", "--server", "web-1", "--from", "prod", "--to", "20261127T140000Z-482913", "--yes"}, strings.NewReader(""), io.Discard)
+	want := "Open it with your backup key: `moin restore shop --server web-1 --from prod --to 20261127T140000Z-482913 --key`"
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("err = %v", err)
 	}

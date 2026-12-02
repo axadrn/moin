@@ -8,12 +8,12 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"time"
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/protocol"
 )
 
 // moin never updates itself or a server on its own. Once an hour at most
@@ -190,14 +190,25 @@ func update(ctx context.Context, args []string, stdout io.Writer) error {
 		return updateSelf(ctx, path, stdout)
 	case 1:
 		name := flags.Arg(0)
-		servers, _ := loadServers()
 		maybeServer := *version == "" && flags.serverNamed() == ""
-		if server := matchServer(servers, name); maybeServer && slices.Contains(servers, server) {
-			return updateServer(ctx, server, stdout)
+		var notServer error
+		if maybeServer {
+			server, err := knownServer(name)
+			if err == nil {
+				return updateServer(ctx, server, stdout)
+			}
+			// root@203.0.113.7 is no app: no need to ask the servers.
+			if errors.As(err, new(calledOther)) && !protocol.ValidAppName(name) {
+				return err
+			}
+			notServer = err
 		}
 		err := updateApp(ctx, flags, name, *version, stdout)
 		if maybeServer && errors.As(err, new(noServer)) {
-			return fmt.Errorf("%s is neither one of your servers nor an app on them. Add the server with `%s servers add %s`, then `%s update %s`", name, build.Name, name, build.Name, name)
+			if errors.As(notServer, new(calledOther)) {
+				return notServer
+			}
+			return fmt.Errorf("%s is no app on your servers, and %w", name, notServer)
 		}
 		return err
 	}
@@ -258,7 +269,7 @@ func updateServer(ctx context.Context, server string, stdout io.Writer) error {
 		return oldDaemonError(server, info.version)
 	}
 	if info.version == "" {
-		return fmt.Errorf("%s is not on %s yet. Set it up with `%s deploy %s`", build.Name, server, build.Name, server)
+		return noMoin(server)
 	}
 	if build.IsRelease(build.Version) && info.version == build.Version {
 		done(stdout, "%s runs %s %s already", server, build.Name, build.Version)
