@@ -88,16 +88,13 @@ func nameServer(name string) error {
 	})
 }
 
-// Renamed is what `moin servers rename` did: the server's new name, and
-// the former names whose folders in the bucket still hold copies.
+// Renamed is what `moin servers rename` did: the former names whose
+// folders in the bucket still hold copies, and why Tailscale kept the old
+// name, "" when it took the new one or the server is in no tailnet. The
+// rename itself counts.
 type Renamed struct {
-	Name        string   `json:"name"`
 	FormerNames []string `json:"former_names"`
-	// Tailnet is true when the server took the new name in its tailnet
-	// too. Tailscale says why the tailnet kept the old name, "" when it
-	// took the new one or the server is in none. The rename itself counts.
-	Tailnet   bool   `json:"tailnet,omitempty"`
-	Tailscale string `json:"tailscale,omitempty"`
+	Tailscale   string   `json:"tailscale,omitempty"`
 }
 
 // RenameServerHere gives the server a new name, for the whole team. New
@@ -109,7 +106,7 @@ func RenameServerHere(ctx context.Context, name string) (Renamed, error) {
 	if err := CheckServerName(name); err != nil {
 		return Renamed{}, err
 	}
-	renamed := Renamed{Name: name}
+	var renamed Renamed
 	err := changeConfig(func(config *Config) error {
 		// A server without a name in its config has its hostname as name,
 		// and its copies under it.
@@ -132,8 +129,6 @@ func RenameServerHere(ctx context.Context, name string) (Renamed, error) {
 	if state, _ := tailscaleStatus(ctx); state == "Running" {
 		if out, err := exec.CommandContext(ctx, "tailscale", "set", "--hostname="+name).CombinedOutput(); err != nil {
 			renamed.Tailscale = lastLine(string(out))
-		} else {
-			renamed.Tailnet = true
 		}
 	}
 	return renamed, nil

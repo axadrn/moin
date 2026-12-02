@@ -211,8 +211,8 @@ func TestTryTailnetTakesTheAddress(t *testing.T) {
 	if err := setAddress("web-1", "100.64.0.7"); err != nil {
 		t.Fatal(err)
 	}
-	if reach, err := tailnetAddress(t.Context(), "web-1"); reach != "" || err != nil {
-		t.Errorf("tailnetAddress = %q, %v", reach, err)
+	if reach := tailnetAddress(t.Context(), "web-1"); reach != "" {
+		t.Errorf("tailnetAddress = %q", reach)
 	}
 }
 

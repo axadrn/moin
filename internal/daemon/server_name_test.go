@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"io"
 	"os"
@@ -90,7 +91,7 @@ func TestRenameServerHere(t *testing.T) {
 }
 
 // The copies of a database are in every folder of the server: its name
-// and its former names. A copy in a former folder is read from there,
+// ("") and its former names. A copy in a former folder is read from there,
 // pruned like any other, and a former name whose folder has no copy left
 // goes from the config. A lock check's file is no copy.
 func TestFormerNames(t *testing.T) {
@@ -102,18 +103,18 @@ func TestFormerNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.load = LoadConfig
-	if got := b.folders(); !slices.Equal(got, []string{"web-2", "prod", "old"}) {
+	if got := b.folders(); !slices.Equal(got, []string{"", "prod", "old"}) {
 		t.Fatalf("folders %v", got)
 	}
 	now := time.Now().UTC()
-	put := func(server, app string, age time.Duration) string {
+	put := func(former, app string, age time.Duration) string {
 		id := protocol.NewCopyID(now.Add(-age))
-		_, folder, _ := b.where(app, database, server)
-		bucket.objects[*copyKey(folder, protocol.Copy{ID: id}, database)] = []byte(server)
+		_, folder, _ := b.where(app, database, former)
+		bucket.objects[*copyKey(folder, protocol.Copy{ID: id}, database)] = []byte(cmp.Or(former, "web-2"))
 		return id
 	}
 	for _, age := range []time.Duration{time.Hour, 2 * time.Hour, 3 * time.Hour} {
-		put("web-2", "shop", age)
+		put("", "shop", age)
 	}
 	inProd := put("prod", "shop", 5*day)
 	inOld := put("old", "shop", 5*day)
@@ -122,6 +123,9 @@ func TestFormerNames(t *testing.T) {
 	copies, err := b.copies(t.Context(), "shop", database)
 	if err != nil || len(copies) != 5 {
 		t.Fatalf("copies %+v, %v", copies, err)
+	}
+	if own := slices.IndexFunc(copies, func(copy protocol.Copy) bool { return copy.Folder != "" }); own != 3 {
+		t.Errorf("the copies of web-2/ say a folder: %+v", copies)
 	}
 	at := slices.IndexFunc(copies, func(copy protocol.Copy) bool { return copy.ID == inProd })
 	if at < 0 || copies[at].Folder != "prod" {

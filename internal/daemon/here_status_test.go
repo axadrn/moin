@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -43,21 +42,5 @@ func TestStatusSaysTheName(t *testing.T) {
 	useConfig(t, "")
 	if got := StatusHere(t.Context(), t.TempDir()).Name; got != "" {
 		t.Errorf("name = %q, want none", got)
-	}
-}
-
-// A name from before the strict rule works on, with one line that says
-// how to rename it. A name that fits has none.
-func TestStatusSaysRenameOnce(t *testing.T) {
-	want := Need{Text: "Web_1: rename it once.", Command: "moin servers rename <new-name> --server Web_1"}
-	useConfig(t, "name: Web_1\n")
-	if needs := StatusHere(t.Context(), t.TempDir()).Needs; !slices.Contains(needs, want) {
-		t.Errorf("needs %+v, want %+v", needs, want)
-	}
-	useConfig(t, "name: web-1\n")
-	for _, need := range StatusHere(t.Context(), t.TempDir()).Needs {
-		if strings.Contains(need.Command, "servers rename") {
-			t.Errorf("web-1 fits, and got %+v", need)
-		}
 	}
 }

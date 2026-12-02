@@ -133,9 +133,14 @@ func renameInConfig(path, old, name string) error {
 		return fmt.Errorf("%s: the name %s is not where it should be", path, old)
 	}
 	written := name
-	if key.Style&(yaml.DoubleQuotedStyle|yaml.SingleQuotedStyle) == 0 && strings.EqualFold(name, "null") {
-		// Plain, YAML reads null as no name at all.
-		written = `"` + name + `"`
+	if key.Style&(yaml.DoubleQuotedStyle|yaml.SingleQuotedStyle) == 0 {
+		// Plain, as YAML writes it: quoted when it reads as no string,
+		// like null or 123.
+		out, err := yaml.Marshal(name)
+		if err != nil {
+			return err
+		}
+		written = strings.TrimSuffix(string(out), "\n")
 	}
 	lines[key.Line-1] = line[:at] + written + line[at+len(old):]
 	temp := path + ".tmp"

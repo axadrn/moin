@@ -342,31 +342,22 @@ func sameServerAt(ctx context.Context, server, public, address string) bool {
 // tailnetAddress is the tailnet address of server, when ssh dials it by a
 // name in the tailnet, like its tailnet name: a new name of the server
 // changes that name, the address stays. An IPv4 address comes first, like
-// 100.64.0.7. It is "" when ssh dials no such name, and err says so when
-// none of its addresses answers.
-func tailnetAddress(ctx context.Context, server string) (string, error) {
+// 100.64.0.7. It is "" when ssh dials no such name, or the server does
+// not answer at its address.
+func tailnetAddress(ctx context.Context, server string) string {
 	public, err := sshHostname(ctx, server)
 	if err != nil || net.ParseIP(public) != nil {
-		return "", nil
+		return ""
 	}
 	found, _ := net.LookupHost(public)
-	var addresses []string
 	for _, ranges := range []netip.Prefix{tailnetIPv4, tailnetIPv6} {
 		for _, address := range found {
-			if ip, err := netip.ParseAddr(address); err == nil && ranges.Contains(ip) {
-				addresses = append(addresses, ip.String())
+			if ip, err := netip.ParseAddr(address); err == nil && ranges.Contains(ip) && sameServerAt(ctx, server, public, ip.String()) {
+				return ip.String()
 			}
 		}
 	}
-	for _, address := range addresses {
-		if sameServerAt(ctx, server, public, address) {
-			return address, nil
-		}
-	}
-	if len(addresses) > 0 {
-		return "", fmt.Errorf("%s does not answer at its tailnet address %s", server, addresses[0])
-	}
-	return "", nil
+	return ""
 }
 
 // confirmTailnet stops the guard on the server over a new session through

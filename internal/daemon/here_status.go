@@ -82,11 +82,6 @@ func StatusHere(ctx context.Context, dir string) Status {
 		status.Needs = append(status.Needs, tailnetStatusNeeds(ctx, dir, config.Name)...)
 		status.Needs = append(status.Needs, bucketNeeds(config)...)
 		status.Needs = append(status.Needs, goneScheduleNeeds(config, statuses)...)
-		// A name from before the strict rule works on. Tailscale shows
-		// another one.
-		if status.Name != "" && CheckServerName(status.Name) != nil {
-			status.Needs = append(status.Needs, Need{Text: config.Name + ": rename it once.", Command: serverCommand(config.Name, "servers", "rename", "<new-name>")})
-		}
 	}
 	published := a.published(ctx)
 	for _, app := range a.names() {

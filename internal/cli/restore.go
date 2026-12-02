@@ -40,8 +40,8 @@ const inBucket = "bucket"
 // bucketWhere is the WHERE of a copy in the server's bucket. A copy in
 // the folder of a name the server had before a rename says so:
 // "bucket · shop-server/".
-func bucketWhere(copy protocol.Copy, server string) string {
-	if copy.Folder == "" || copy.Folder == server {
+func bucketWhere(copy protocol.Copy) string {
+	if copy.Folder == "" {
 		return inBucket
 	}
 	return inBucket + " · " + copy.Folder + "/"
@@ -106,7 +106,7 @@ func listBackups(ctx context.Context, server, app, from string, said io.Writer) 
 	for _, database := range databases {
 		entry := databaseBackups{DatabaseBackup: database, Copies: []storedCopy{}}
 		for _, copy := range database.Copies {
-			entry.Copies = append(entry.Copies, storedCopy{ID: copy.ID, Where: bucketWhere(copy, cmp.Or(from, server)), At: copy.At, Size: copy.Size, Plain: copy.Plain, Database: database.Database})
+			entry.Copies = append(entry.Copies, storedCopy{ID: copy.ID, Where: bucketWhere(copy), At: copy.At, Size: copy.Size, Plain: copy.Plain, Database: database.Database})
 		}
 		entry.DatabaseBackup.Copies = nil
 		list = append(list, entry)

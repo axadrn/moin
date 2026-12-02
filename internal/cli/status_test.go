@@ -133,7 +133,7 @@ func TestServersAddOfAnOldMoin(t *testing.T) {
 // follows, with its target and address. A name that breaks the rule, or
 // one this laptop has, stops before the server.
 func TestServersRename(t *testing.T) {
-	runs := fakeSSH(t, `{"name": "web-2", "former_names": ["prod"], "tailnet": true}`)
+	runs := fakeSSH(t, `{"former_names": ["prod"]}`)
 	if err := setAddress("prod", "100.64.0.1"); err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestServersRename(t *testing.T) {
 	if args, _ := os.ReadFile(runs); !strings.Contains(string(args), "'servers' 'rename' 'web-2'") {
 		t.Errorf("ssh ran %q", args)
 	}
-	for _, want := range []string{"prod is called web-2 now, for your whole team", "in prod/ in the bucket, until they expire. New ones go to web-2/.", "One that reaches it by its old tailnet name adds it again"} {
+	for _, want := range []string{"prod is called web-2 now, for your whole team", "in prod/ in the bucket, until they expire. New ones go to web-2/."} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("printed no %q:\n%s", want, out.String())
 		}
@@ -172,19 +172,28 @@ func TestServersRename(t *testing.T) {
 
 // A server that answers with another name than this laptop's, as after a
 // rename on another laptop: the laptop follows, with one line.
-func TestFollowNames(t *testing.T) {
+func TestFollowName(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	if err := writeServers([]serverLine{{"web-1", "root@203.0.113.7", "100.64.0.1"}}); err != nil {
 		t.Fatal(err)
 	}
-	rows := []serverRow{{server: "web-1", status: daemon.Status{Name: "web-a"}}, {server: "other", status: daemon.Status{Name: "web-b"}}, {server: "web-1", status: daemon.Status{Name: "bad name"}}}
-	followNames(rows[2:])
-	followNames(rows[:2])
-	if line, ok := findServer("web-a"); !ok || line.target != "root@203.0.113.7" || line.address != "100.64.0.1" || rows[0].server != "web-a" {
-		t.Errorf("web-a = %+v, row %q", line, rows[0].server)
+	var said strings.Builder
+	for server, name := range map[string]string{"web-1": "bad name", "other": "web-b"} {
+		if got := followName(server, daemon.Status{Name: name}, &said); got != server {
+			t.Errorf("%s calls itself %q: followName = %q, want %q", server, name, got, server)
+		}
+	}
+	if got := followName("web-1", daemon.Status{Name: "web-a"}, &said); got != "web-a" {
+		t.Errorf("followName = %q, want web-a", got)
+	}
+	if line, ok := findServer("web-a"); !ok || line.target != "root@203.0.113.7" || line.address != "100.64.0.1" {
+		t.Errorf("web-a = %+v", line)
 	}
 	if names, _ := loadServers(); len(names) != 1 {
 		t.Errorf("servers = %q", names)
+	}
+	if !strings.Contains(said.String(), "web-1 is called web-a now. This laptop follows.") {
+		t.Errorf("said %q", said.String())
 	}
 }
 

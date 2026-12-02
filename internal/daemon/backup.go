@@ -248,27 +248,26 @@ func noBucket(server string) error {
 	return fmt.Errorf("%w: set one with `%s`", errNoBucket, serverCommand(server, "backups", "set", "--bucket", "<name>"))
 }
 
-// folders are the names of this server's folders in the bucket, where
-// its copies are: its name, where new copies go, then its former names,
-// whose copies stay until they expire. A restore from another server
-// reads only that one's.
+// folders are this server's folders in the bucket that hold its copies:
+// "" for the folder of its name, where new copies go, then the folders
+// of its former names, whose copies stay until they expire. A restore
+// from another server reads only that one's own.
 func (b *backups) folders() []string {
 	if b.other != "" {
-		return []string{b.other}
+		return []string{""}
 	}
-	config := b.config()
-	return append([]string{config.Name}, config.FormerNames...)
+	return append([]string{""}, b.config().FormerNames...)
 }
 
-// where is the bucket of a database and its folder in it, in the folder
-// of server, a name of folders. "" is the folder new copies go to.
-func (b *backups) where(app string, database protocol.Database, server string) (*Bucket, string, error) {
+// where is the bucket of a database and its folder in it, under former,
+// a former name of the server, or under its name for "".
+func (b *backups) where(app string, database protocol.Database, former string) (*Bucket, string, error) {
 	config, err := b.configNow()
 	if config.Bucket == nil {
 		// A config that never read well may have a bucket nobody knows of.
 		return nil, "", cmp.Or(err, noBucket(config.Name))
 	}
-	config.Name = cmp.Or(server, b.other, config.Name)
+	config.Name = cmp.Or(former, b.other, config.Name)
 	return config.Bucket, databaseKey(config, app, database.Path), nil
 }
 
@@ -488,7 +487,7 @@ func (b *backups) copyToFile(ctx context.Context, app string, database protocol.
 // upload puts the copy in file into the bucket as id, with a note of how
 // many bytes its database takes. It stops when no data moves.
 func (b *backups) upload(ctx context.Context, app string, database protocol.Database, id string, file *os.File, size int64) error {
-	bucket, folder, err := b.where(app, database, b.folders()[0])
+	bucket, folder, err := b.where(app, database, "")
 	if err != nil {
 		return err
 	}
@@ -570,8 +569,8 @@ func (b *backups) copies(ctx context.Context, app string, database protocol.Data
 	ctx, cancel := context.WithTimeout(ctx, listWait)
 	defer cancel()
 	copies := []protocol.Copy{}
-	for _, server := range b.folders() {
-		bucket, folder, err := b.where(app, database, server)
+	for _, former := range b.folders() {
+		bucket, folder, err := b.where(app, database, former)
 		if err != nil {
 			return nil, err
 		}
@@ -584,7 +583,7 @@ func (b *backups) copies(ctx context.Context, app string, database protocol.Data
 			for _, object := range page.Contents {
 				copy := copyOf(aws.ToString(object.Key), database)
 				if at, ok := protocol.CopyTime(copy.ID); ok {
-					copy.At, copy.Size, copy.Folder = at, aws.ToInt64(object.Size), server
+					copy.At, copy.Size, copy.Folder = at, aws.ToInt64(object.Size), former
 					copies = append(copies, copy)
 				}
 			}
@@ -876,7 +875,7 @@ func (b *backups) copyDue(ctx context.Context, app string, database protocol.Dat
 	if err != nil {
 		return err
 	}
-	return b.prune(ctx, app, database, append([]protocol.Copy{{ID: id, At: at, Folder: b.folders()[0]}}, copies...))
+	return b.prune(ctx, app, database, append([]protocol.Copy{{ID: id, At: at}}, copies...))
 }
 
 // cannotBackUp are the statuses of what looks like a database of the app

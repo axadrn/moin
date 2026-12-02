@@ -1022,12 +1022,16 @@ func TestFollowRename(t *testing.T) {
 	if got, _ := os.ReadFile(path); !strings.Contains(string(got), "  \"web-2\": web-token-0123456789\n") {
 		t.Errorf("config =\n%s", got)
 	}
-	// A name YAML reads as nothing goes in quotes.
-	if err := renameInConfig(path, "shop-1", "null"); err != nil {
-		t.Fatal(err)
-	}
-	if config, err := LoadConfig(path); err != nil || config.Servers["null"] != "prod-token-0123456789" {
-		t.Errorf("after a rename to null: %+v, %v", config.Servers, err)
+	// A name YAML reads as no string goes in quotes.
+	old := "shop-1"
+	for _, name := range []string{"null", "123", "true"} {
+		if err := renameInConfig(path, old, name); err != nil {
+			t.Fatal(err)
+		}
+		if config, err := LoadConfig(path); err != nil || config.Servers[name] != "prod-token-0123456789" {
+			t.Errorf("after a rename to %s: %+v, %v", name, config.Servers, err)
+		}
+		old = name
 	}
 	// A config the watcher cannot write keeps the report out: the server
 	// shows silent, and the log says why.

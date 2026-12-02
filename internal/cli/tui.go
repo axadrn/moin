@@ -23,6 +23,10 @@ func openTUI(ctx context.Context, stdout io.Writer) error {
 	return tui.Run(ctx, tui.CLI{
 		Servers: servers,
 		Status:  quietStatus,
+		// The list shows the new name: the screen has no room for the line.
+		Follow: func(server string, status daemon.Status) string {
+			return followName(server, status, io.Discard)
+		},
 		Logs: func(ctx context.Context, server, app string, out io.Writer) error {
 			return appLogs(ctx, server, app, 200, true, out, out)
 		},

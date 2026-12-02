@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -30,6 +31,9 @@ func (f *fake) cli() CLI {
 		Servers: []string{"prod", "web-1"},
 		Status: func(ctx context.Context, server string) (daemon.Status, error) {
 			return daemon.Status{}, nil
+		},
+		Follow: func(server string, status daemon.Status) string {
+			return cmp.Or(status.Name, server)
 		},
 		Logs: func(ctx context.Context, server, app string, out io.Writer) error {
 			fmt.Fprintln(out, "listening on :8080")
@@ -62,6 +66,13 @@ func (f *fake) cli() CLI {
 		},
 		Explain: func(err error) string { return err.Error() },
 	}
+}
+
+// onlyProd is the fake CLI with one server, prod.
+func onlyProd() CLI {
+	cli := (&fake{}).cli()
+	cli.Servers = []string{"prod"}
+	return cli
 }
 
 // start is the screen after prod answered with shop and blog, and web-1
@@ -158,6 +169,20 @@ func TestSelectionMovesAndStaysAtTheEnds(t *testing.T) {
 	press(m, "up")
 	if m.selected.app != "shop" {
 		t.Errorf("selected %q after two ups, want shop", m.selected.app)
+	}
+}
+
+// A server that answers with a new name, after a rename on another
+// laptop: the list follows, and the selection stays on its app.
+func TestAServerFollowsItsNewName(t *testing.T) {
+	m := start(t, &fake{})
+	press(m, "down")
+	m.Update(statusMsg{server: "prod", status: daemon.Status{Name: "web-2", Apps: []daemon.AppStatus{{Name: "shop"}, {Name: "blog"}}}})
+	if m.servers[0].name != "web-2" || m.selected != (appKey{"web-2", "blog"}) {
+		t.Errorf("server %q, selected %v, want web-2 and its blog", m.servers[0].name, m.selected)
+	}
+	if view := m.View().Content; strings.Contains(view, "prod") {
+		t.Errorf("the screen still shows prod:\n%s", view)
 	}
 }
 
@@ -396,7 +421,7 @@ func TestEveryLineFitsTheScreen(t *testing.T) {
 }
 
 func TestTheSelectedAppStaysOnTheScreen(t *testing.T) {
-	m := newModel(t.Context(), CLI{Servers: []string{"prod"}})
+	m := newModel(t.Context(), onlyProd())
 	m.height = 12
 	var apps []daemon.AppStatus
 	for i := range 30 {
@@ -415,7 +440,7 @@ func TestTheSelectedAppStaysOnTheScreen(t *testing.T) {
 }
 
 func TestWhatNeedsYouIsOnItsServer(t *testing.T) {
-	m := newModel(t.Context(), CLI{Servers: []string{"prod"}})
+	m := newModel(t.Context(), onlyProd())
 	m.width = 120
 	m.Update(statusMsg{server: "prod", status: daemon.Status{
 		PublicSSH: true,
@@ -435,7 +460,7 @@ func TestWhatNeedsYouIsOnItsServer(t *testing.T) {
 }
 
 func TestNoAppsSaysHowToDeploy(t *testing.T) {
-	m := newModel(t.Context(), CLI{Servers: []string{"prod"}})
+	m := newModel(t.Context(), onlyProd())
 	m.Update(statusMsg{server: "prod", status: daemon.Status{}})
 	if view := m.View().Content; !strings.Contains(view, "No apps yet") || !strings.Contains(view, "moin deploy --app my-app --server prod") {
 		t.Errorf("an empty server does not say how to deploy:\n%s", view)
@@ -489,7 +514,7 @@ func TestCloudCopiesShowWithoutBucket(t *testing.T) {
 }
 
 func TestLongNeedWrapsWithoutTruncation(t *testing.T) {
-	m := newModel(t.Context(), CLI{Servers: []string{"prod"}})
+	m := newModel(t.Context(), onlyProd())
 	m.width, m.height = 96, 28
 	m.Update(statusMsg{server: "prod", status: daemon.Status{
 		Needs: []daemon.Need{{
@@ -507,7 +532,7 @@ func TestLongNeedWrapsWithoutTruncation(t *testing.T) {
 }
 
 func TestStoppedAppIsNotCrashedAndNotInNeeds(t *testing.T) {
-	m := newModel(t.Context(), CLI{Servers: []string{"prod"}})
+	m := newModel(t.Context(), onlyProd())
 	m.width, m.height = 120, 24
 	m.Update(statusMsg{server: "prod", status: daemon.Status{
 		Apps: []daemon.AppStatus{
