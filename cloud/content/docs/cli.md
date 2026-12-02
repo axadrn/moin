@@ -14,7 +14,7 @@ order: 1
 3. **The app and its server are flags**: `--app my-app --server my-server`. Every command for one app needs both.
 4. **The other flags are optional.** Leave one out and the sensible thing happens. Every flag is a long word, like `--server` or `--yes`. The one short flag is `-h`, the same as `--help`. A flag that does not exist says so, with the flags the command has.
 
-Flags may come before or after the words: `moin domains add my-app.example.com --app my-app --server my-server` is `moin domains add --app my-app --server my-server my-app.example.com`.
+The verb comes right after the noun: `moin env set API_KEY --app my-app --server my-server`. Then flags may come before or after the value: `moin domains add my-app.example.com --app my-app --server my-server` is `moin domains add --app my-app --server my-server my-app.example.com`.
 
 ## Name the app and its server
 
