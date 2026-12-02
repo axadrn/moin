@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	// The SQLite driver, for database/sql.
 	_ "modernc.org/sqlite"
@@ -221,13 +222,18 @@ func (e *sqliteEngine) Restore(ctx context.Context, from source, id string) erro
 		root.Remove(aside)
 		return errors.Join(fmt.Errorf("keep the undo: %w; nothing changed", err), start())
 	}
-	// Opened while the app is stopped, so it is the old file for sure.
+	// Opened while the app is stopped, so it is the old file for sure, and
+	// its size is what the undo keeps.
 	old, err := root.Open(aside)
+	var oldInfo os.FileInfo
+	if err == nil {
+		defer old.Close()
+		oldInfo, err = old.Stat()
+	}
 	if err != nil {
 		root.Remove(aside)
 		return errors.Join(fmt.Errorf("keep the undo: %w; nothing changed", err), start())
 	}
-	defer old.Close()
 	if err := root.Rename(built, live); err != nil {
 		root.Remove(aside)
 		return errors.Join(fmt.Errorf("switch: %w; nothing changed", err), start())
@@ -241,16 +247,17 @@ func (e *sqliteEngine) Restore(ctx context.Context, from source, id string) erro
 	if err := start(); err != nil {
 		return fmt.Errorf("the restored data is in place, but %w", err)
 	}
-	if err := e.keep(root, aside, old, id); err != nil {
+	if err := e.keep(root, aside, old, oldInfo.Size(), id); err != nil {
 		slog.Warn("backup: the undo stays next to the database for now", "app", e.app, "database", e.database.Path, "error", err)
 	}
 	return nil
 }
 
 // keep gzips old, the file aside in root, into the undo of id, then
-// removes aside. The undo has its name only once it is whole and on the
-// disk.
-func (e *sqliteEngine) keep(root *os.Root, aside string, old io.Reader, id string) error {
+// removes aside. It reads size bytes, what old had when moin checked it:
+// the app may write to the file meanwhile. The undo has its name only
+// once it is whole and on the disk.
+func (e *sqliteEngine) keep(root *os.Root, aside string, old io.Reader, size int64, id string) error {
 	name := e.undoFile(id)
 	if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
 		return err
@@ -260,7 +267,7 @@ func (e *sqliteEngine) keep(root *os.Root, aside string, old io.Reader, id strin
 		return err
 	}
 	zipped := gzip.NewWriter(out)
-	_, err = io.Copy(zipped, old)
+	_, err = io.Copy(zipped, io.LimitReader(old, size))
 	err = errors.Join(err, zipped.Close(), out.Sync(), out.Close())
 	if err == nil {
 		err = os.Rename(name+".new", name)
@@ -359,12 +366,19 @@ func (e *sqliteEngine) Recover(ctx context.Context, mark restoreMark) (bool, err
 // keepUndos keeps as undos what restores left next to the database: the
 // old file of a restore whose keep failed or was cut off, or an undo an
 // older moin kept there. It never waits: ok is false when another holds
-// the app's lock, like a restore that runs, or a restore of the app is
-// written down as running, which recover ends first. err says what is
-// left next to the database, and why.
+// the app's lock, like a restore that runs, when a restore of the app is
+// written down as running, which recover ends first, or when the
+// database's folder cannot be read. err says what is left next to the
+// database, and why.
 func (e *sqliteEngine) keepUndos() (ok bool, err error) {
-	if len(e.asides()) == 0 {
-		return true, nil
+	root, live, err := e.folder()
+	if err != nil {
+		return false, nil
+	}
+	defer root.Close()
+	ids, err := asides(root, live)
+	if err != nil || len(ids) == 0 {
+		return err == nil, nil
 	}
 	if e.b.restoring(e.app) {
 		return false, nil
@@ -374,15 +388,11 @@ func (e *sqliteEngine) keepUndos() (ok bool, err error) {
 		return false, nil
 	}
 	defer unlock()
-	if e.b.restoring(e.app) {
+	if ids, err = asides(root, live); err != nil || e.b.restoring(e.app) {
 		return false, nil
 	}
-	root, _, err := e.folder()
-	if err != nil {
-		return true, err
-	}
-	defer root.Close()
-	for id, aside := range e.asides() {
+	for _, id := range ids {
+		aside := asideFile(live, id)
 		if keepErr := e.keepAside(root, aside, id); keepErr != nil {
 			err = errors.Join(err, fmt.Errorf("the data before the restore %s is %s until then: %w", id, filepath.Join(root.Name(), aside), keepErr))
 		}
@@ -390,32 +400,38 @@ func (e *sqliteEngine) keepUndos() (ok bool, err error) {
 	return true, err
 }
 
-// asides are the old files next to the database, app.db.moin-before-<id>,
-// by id.
-func (e *sqliteEngine) asides() map[string]string {
-	root, live, err := e.folder()
-	if err != nil {
-		return nil
+// asides are the ids of the old files next to live in root,
+// app.db.moin-before-<id>, oldest first. One from the future is none:
+// moin never wrote it.
+func asides(root *os.Root, live string) ([]string, error) {
+	entries, err := fs.ReadDir(root.FS(), filepath.ToSlash(filepath.Dir(live)))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
 	}
-	defer root.Close()
-	entries, _ := fs.ReadDir(root.FS(), filepath.ToSlash(filepath.Dir(live)))
-	asides := map[string]string{}
+	ids := []string{}
 	for _, entry := range entries {
 		id, ok := strings.CutPrefix(entry.Name(), asideFile(filepath.Base(live), ""))
-		if ok && protocol.ValidCopyID(id) {
-			asides[id] = filepath.Join(filepath.Dir(live), entry.Name())
+		if at, valid := protocol.CopyTime(id); ok && valid && !at.After(time.Now()) {
+			ids = append(ids, id)
 		}
 	}
-	return asides
+	return ids, err
 }
 
 // keepAside keeps the plain file aside in root as the undo of id. An
 // undo of id that is there already wins, so aside only goes. The app may
 // put anything in its folder, so aside is opened without waiting, and
-// checked once it is open.
+// must be the plain file it was before it was opened.
 func (e *sqliteEngine) keepAside(root *os.Root, aside, id string) error {
 	if exists(e.undoFile(id)) {
 		return removeIn(root, aside)
+	}
+	before, err := root.Lstat(aside)
+	if err != nil {
+		return err
+	}
+	if !before.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a plain file", aside)
 	}
 	old, err := root.OpenFile(aside, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
@@ -426,13 +442,13 @@ func (e *sqliteEngine) keepAside(root *os.Root, aside, id string) error {
 	if err != nil {
 		return err
 	}
-	if !info.Mode().IsRegular() {
-		return fmt.Errorf("%s is not a plain file", aside)
+	if !os.SameFile(before, info) {
+		return fmt.Errorf("%s changed while moin opened it", aside)
 	}
 	if err := room(e.b.apps.appDir(e.app), info.Size()); err != nil {
 		return err
 	}
-	return e.keep(root, aside, old, id)
+	return e.keep(root, aside, old, info.Size(), id)
 }
 
 // removeIn removes name in root; one that is gone already is fine.

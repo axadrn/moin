@@ -13,9 +13,8 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// The move from the small files an app had before app.json, a release
-// before release.json, and the undos a SQLite restore kept next to its
-// database. It can go after the next release.
+// The move from the small files an app had before app.json, and a
+// release before release.json. It can go after the next release.
 
 // oldAppFiles are the small files app.json replaces.
 var oldAppFiles = []string{"current", "deploying", "stopped", "project", "volumes.json", "images", "before-sql.json", "domains", "htpasswd"}
@@ -28,9 +27,8 @@ func (a *apps) oldFollowDir(app string) string {
 }
 
 // MoveToAppJSON moves the small files of every app on this server into
-// its app.json, what it follows into its folder, the small files of each
-// release into its release.json, and the undos of its SQLite databases
-// into its undos folder. The daemon runs it when it starts,
+// its app.json, what it follows into its folder, and the small files of
+// each release into its release.json. The daemon runs it when it starts,
 // and every `moin here` command first. When it fails, they stop: nothing
 // runs on files that moved only halfway. Nothing restarts, and no path
 // Docker or the proxy uses changes.
@@ -43,7 +41,6 @@ func MoveToAppJSON(dir string) error {
 		if err := a.moveToReleaseJSON(app); err != nil {
 			return fmt.Errorf("move the files of %s into release.json: %w", app, err)
 		}
-		a.moveSQLiteUndos(app)
 	}
 	// Every app moved. What is left in the follow folder is of an app
 	// that is gone.
@@ -351,20 +348,4 @@ func readOldFile(file string, value any) error {
 		return fmt.Errorf("%s: %w", file, err)
 	}
 	return nil
-}
-
-// moveSQLiteUndos moves the undos an older moin kept next to each SQLite
-// database into the app's undos folder (keepUndos), so the first command
-// after the update lists them. What it cannot move stays, with a line in
-// the log, and never stops the server: the backups' round tries again.
-func (a *apps) moveSQLiteUndos(app string) {
-	for _, database := range a.liveDatabases(app) {
-		if database.HostPath == "" {
-			continue
-		}
-		e := &sqliteEngine{b: a.backups, app: app, database: database}
-		if _, err := e.keepUndos(); err != nil {
-			slog.Warn("an undo stays next to its database", "app", app, "database", database.Path, "error", err)
-		}
-	}
 }

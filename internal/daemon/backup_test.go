@@ -84,20 +84,29 @@ func TestSQLiteRecover(t *testing.T) {
 // newSQLiteEngine is the engine of a SQLite database /data/app.db of the
 // app shop, in a folder of its own, apart from the app's folder.
 func newSQLiteEngine(t *testing.T) (*sqliteEngine, string) {
+	return newSQLiteEngineAt(t, "app.db")
+}
+
+// newSQLiteEngineAt is newSQLiteEngine with the database at name in its
+// folder.
+func newSQLiteEngineAt(t *testing.T, name string) (*sqliteEngine, string) {
 	folder := t.TempDir()
-	live := filepath.Join(folder, "app.db")
+	live := filepath.Join(folder, name)
+	os.MkdirAll(filepath.Dir(live), 0o700)
 	a := newApps(t.TempDir())
 	os.MkdirAll(a.appDir("shop"), 0o700)
-	return &sqliteEngine{b: a.backups, app: "shop", database: protocol.Database{Path: "/data/app.db", HostPath: live, HostFolder: folder}}, live
+	return &sqliteEngine{b: a.backups, app: "shop", database: protocol.Database{Path: filepath.Join("/data", name), HostPath: live, HostFolder: folder}}, live
 }
 
 // The round keeps what a restore left next to the database as its undo,
-// gzipped. An undo that is kept already wins. What it cannot keep stays,
-// with an alert that says why, until a round keeps it. A restore written
-// down as running is left for recover.
+// gzipped, also an undo an older moin kept there. An undo that is kept
+// already wins. What it cannot keep stays, with an alert that says why,
+// until a round keeps it. It never waits for the app's lock, and a
+// restore written down as running is left for recover. A name with [ ]
+// in it is a name, not a pattern.
 func TestKeepUndos(t *testing.T) {
 	const id, other = "20261107T140000Z-000001", "20261108T140000Z-000002"
-	e, live := newSQLiteEngine(t)
+	e, live := newSQLiteEngineAt(t, "sub/app[1].db")
 	b := e.b
 	writeState(b.apps.appFile("shop"), App{Current: 1})
 	os.MkdirAll(b.apps.releaseDir("shop", 1), 0o700)
@@ -120,12 +129,21 @@ func TestKeepUndos(t *testing.T) {
 	}
 	status := b.status(context.Background(), "shop", e.database, false)
 	problems := newWatch(b.apps).problems(Config{Name: "prod"}, nil, map[string][]protocol.DatabaseBackup{"shop": {status}})
-	if problem, ok := problems["undo/shop//data/app.db"]; !ok || problem.Text != undoError() {
+	if problem, ok := problems["undo/shop//data/sub/app[1].db"]; !ok || problem.Text != undoError() {
 		t.Fatalf("no alert: %+v", problems)
 	}
 
-	// While a restore is written down as running, nothing changes.
+	// The app's lock held by another, like a restore that runs: the
+	// round does not wait, and nothing changes.
 	os.Remove(blocker)
+	unlock, _ := tryFileLock(b.apps.lockFile("shop"))
+	b.keepUndos()
+	unlock()
+	if !exists(asideFile(live, id)) || undoError() == "" {
+		t.Fatal("the round kept an undo under another's lock")
+	}
+
+	// While a restore is written down as running, nothing changes.
 	mark := restoreMark{ID: "r1", App: "shop", Database: e.database.Path, Undo: other, State: protocol.RestoreRunning}
 	writeState(b.markFile(mark.ID), mark)
 	b.keepUndos()
@@ -150,6 +168,18 @@ func TestKeepUndos(t *testing.T) {
 	if got := gunzipped(t, e.undoFile(id)); got != "before" || exists(asideFile(live, id)) {
 		t.Fatalf("the undo holds %q", got)
 	}
+
+	// What the app put there with a time to come was never moin's.
+	future := protocol.NewCopyID(time.Now().Add(day))
+	os.WriteFile(asideFile(live, future), []byte("x"), 0o600)
+	// A link the app put there is no plain file, not even one to a
+	// plain file next to it.
+	os.Symlink(filepath.Base(live), asideFile(live, other))
+	b.keepUndos()
+	if exists(e.undoFile(future)) || exists(e.undoFile(other)) || !strings.Contains(undoError(), "not a plain file") {
+		t.Fatalf("future %v, link %v, error %q", exists(e.undoFile(future)), exists(e.undoFile(other)), undoError())
+	}
+	os.Remove(asideFile(live, other))
 
 	// What the app put there is no plain file: it never becomes an undo,
 	// and it never makes the round wait.
@@ -185,64 +215,6 @@ func TestSQLiteUndos(t *testing.T) {
 	}
 	if err := e.Drop(context.Background(), "20261101T140000Z-000009"); err != nil {
 		t.Fatalf("drop of one that is gone: %v", err)
-	}
-}
-
-// The move puts the undos an older moin kept next to a SQLite database
-// into the app's undos folder, gzipped, where moin backups lists them.
-// It never waits for the app's lock, and the file of a restore that was
-// cut off stays for its recovery.
-func TestMoveSQLiteUndos(t *testing.T) {
-	const old, cut = "20261107T140000Z-000001", "20261108T140000Z-000002"
-	dir, folder := t.TempDir(), t.TempDir()
-	a := newApps(dir)
-	// A name with [ ] in it is a name, not a pattern.
-	os.MkdirAll(filepath.Join(folder, "sub"), 0o700)
-	live := filepath.Join(folder, "sub", "app[1].db")
-	database := protocol.Database{Path: "/data/sub/app[1].db", HostPath: live, HostFolder: folder}
-	writeState(a.appFile("shop"), App{Current: 1})
-	os.MkdirAll(a.releaseDir("shop", 1), 0o700)
-	writeRelease(t, a.releaseDir("shop", 1), releaseJSON{Detected: protocol.Detected{Databases: []protocol.Database{database}}})
-	os.WriteFile(live, []byte("now"), 0o600)
-	os.WriteFile(asideFile(live, old), []byte("before"), 0o600)
-	e := &sqliteEngine{b: a.backups, app: "shop", database: database}
-
-	// The app's lock held by another, like a restore that runs: the move
-	// does not wait, and nothing moves.
-	unlock, _ := tryFileLock(a.lockFile("shop"))
-	if err := MoveToAppJSON(dir); err != nil {
-		t.Fatal(err)
-	}
-	unlock()
-	if !exists(asideFile(live, old)) || exists(e.undoFile(old)) {
-		t.Fatal("an undo moved under another's lock")
-	}
-	// A restore written down as running: nothing moves.
-	mark := restoreMark{ID: "r1", App: "shop", Database: database.Path, Undo: cut, State: protocol.RestoreRunning}
-	writeState(a.backups.markFile(mark.ID), mark)
-	if err := MoveToAppJSON(dir); err != nil {
-		t.Fatal(err)
-	}
-	if !exists(asideFile(live, old)) || exists(e.undoFile(old)) {
-		t.Fatal("an undo moved during a restore")
-	}
-
-	mark.State = protocol.RestoreDone
-	writeState(a.backups.markFile(mark.ID), mark)
-	if err := MoveToAppJSON(dir); err != nil {
-		t.Fatal(err)
-	}
-	if exists(asideFile(live, old)) {
-		t.Fatal("the old undo stayed next to the database")
-	}
-	if got := gunzipped(t, e.undoFile(old)); got != "before" {
-		t.Fatalf("the undo holds %q", got)
-	}
-	if undos, _ := e.Undos(context.Background()); len(undos) != 1 || undos[0].ID != old {
-		t.Fatalf("undos %+v", undos)
-	}
-	if body, _ := os.ReadFile(live); string(body) != "now" {
-		t.Fatalf("the live file is %q", body)
 	}
 }
 
