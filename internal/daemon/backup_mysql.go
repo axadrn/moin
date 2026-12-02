@@ -5,8 +5,6 @@ import (
 	"compress/gzip"
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -33,22 +31,20 @@ import (
 // It backs up the one database MYSQL_DATABASE or MARIADB_DATABASE names.
 //
 // MySQL cannot rename a database, so nothing is built beside the live
-// one. The check loads a copy into a throwaway container of the same
-// image. A restore dumps the live database into a file in the app's
-// folder on the server, the undo, and loads the copy over the live one.
-// When that fails, the undo goes back in.
+// one. The check loads a copy into a mirror of the service. A restore
+// dumps the live database into a file in the app's folder on the
+// server, the undo, and loads the copy over the live one. When that
+// fails, the undo goes back in.
 type mysqlEngine struct {
 	b        *backups
 	app      string
 	database protocol.Database
 }
 
-// mysqlTarget is a running MySQL or MariaDB: its container, the exact
-// image it runs and its database. host is "" for the socket, as in the
-// app's own container.
+// mysqlTarget is a running MySQL or MariaDB: its container and its
+// database. host is "" for the socket, as in the app's own container.
 type mysqlTarget struct {
 	container string
-	image     string
 	database  string
 	host      string
 }
@@ -80,24 +76,14 @@ var mysqlName = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_$-]{0,63}$`)
 // database its environment names.
 func (e *mysqlEngine) target(ctx context.Context) (mysqlTarget, error) {
 	a, app, service := e.b.apps, e.app, e.database.Service
-	if !protocol.ValidAppName(app) || !validService(service) {
-		return mysqlTarget{}, errors.New("invalid app or service name")
-	}
-	out, err := a.output(ctx, "docker", "ps", "-q", "--filter", "status=running",
-		"--filter", "label=com.docker.compose.project="+a.projectOf(app),
-		"--filter", "label=com.docker.compose.service="+service)
+	container, err := a.serviceContainer(ctx, app, service, "MySQL")
 	if err != nil {
 		return mysqlTarget{}, err
 	}
-	container, _, _ := strings.Cut(strings.TrimSpace(out), "\n")
-	if container == "" {
-		return mysqlTarget{}, fmt.Errorf("the MySQL service %s of %s is not running", service, app)
-	}
-	inspected, err := a.output(ctx, "docker", "inspect", "-f", "{{json .Config.Env}}\n{{.Image}}", container)
+	envJSON, err := a.output(ctx, "docker", "inspect", "-f", "{{json .Config.Env}}", container)
 	if err != nil {
 		return mysqlTarget{}, err
 	}
-	envJSON, image, _ := strings.Cut(strings.TrimSpace(inspected), "\n")
 	var env []string
 	_ = json.Unmarshal([]byte(envJSON), &env)
 	name := mysqlDatabase(env)
@@ -107,7 +93,7 @@ func (e *mysqlEngine) target(ctx context.Context) (mysqlTarget, error) {
 	if !mysqlName.MatchString(name) {
 		return mysqlTarget{}, fmt.Errorf("the database name of the MySQL service %s has letters moin does not take", service)
 	}
-	return mysqlTarget{container: container, image: strings.TrimSpace(image), database: name}, nil
+	return mysqlTarget{container: container, database: name}, nil
 }
 
 // mysqlDatabase reads the database the official images create:
@@ -250,69 +236,32 @@ func (e *mysqlEngine) Size(ctx context.Context) (int64, error) {
 	return size, nil
 }
 
-// Check loads a copy into a throwaway container of the same image and
-// reads every row of every table, then removes the container. Nothing of
-// the check touches the app's own MySQL.
+// Check loads a copy into a mirror of the app's MySQL, which has no
+// network, and reads every row of every table. Then it removes the
+// mirror. Nothing of the check touches the app's own MySQL.
 func (e *mysqlEngine) Check(ctx context.Context, from source) error {
 	t, err := e.target(ctx)
+	if err == nil {
+		err = e.b.apps.roomForCheck(ctx, from.size)
+	}
 	if err != nil {
 		return notChecked{err}
 	}
-	if folder, err := e.b.apps.output(ctx, "docker", "info", "-f", "{{.DockerRootDir}}"); err == nil {
-		if err := room(strings.TrimSpace(folder), from.size); err != nil {
-			return notChecked{err}
-		}
-	}
-	check, remove, err := e.throwaway(ctx, t)
-	if err != nil {
+	name, remove := e.b.apps.throwawayContainer(ctx, "check", e.app, e.database.Service)
+	defer remove()
+	// Over TCP: the image first runs a MySQL that only sets things up,
+	// and that one answers on the socket alone.
+	check := mysqlTarget{container: name, database: t.database, host: "127.0.0.1"}
+	// An empty database of the same name, and a root password of its own.
+	password := rand.Text()
+	env := []string{"MYSQL_ROOT_PASSWORD=" + password, "MARIADB_ROOT_PASSWORD=" + password, "MYSQL_DATABASE=" + t.database, "MARIADB_DATABASE=" + t.database}
+	if err := e.b.apps.mirror(ctx, t.container, name, env, check.answers); err != nil {
 		return notChecked{fmt.Errorf("start a MySQL for the check: %w", err)}
 	}
-	defer remove()
 	if err := check.load(ctx, from.copy); err != nil {
 		return err
 	}
 	return check.read(ctx)
-}
-
-// throwaway starts a container of the target's image with an empty
-// database of the same name, no network and a root password of its own,
-// and waits up to three minutes until it answers. remove takes it and
-// its data away.
-func (e *mysqlEngine) throwaway(ctx context.Context, t mysqlTarget) (check mysqlTarget, remove func(), err error) {
-	a := e.b.apps
-	sum := sha256.Sum256([]byte(e.app + "/" + e.database.Service))
-	name := tempName("check-" + hex.EncodeToString(sum[:4]))
-	remove = func() {
-		_, _ = a.output(context.WithoutCancel(ctx), "docker", "rm", "-f", "-v", name)
-	}
-	// One a check that was cut off left.
-	remove()
-	// The password goes through the environment: arguments show in ps.
-	password := rand.Text()
-	_, err = a.outputEnv(ctx, []string{"MYSQL_ROOT_PASSWORD=" + password, "MARIADB_ROOT_PASSWORD=" + password},
-		"docker", "run", "-d", "--name", name, "--network", "none",
-		"-e", "MYSQL_ROOT_PASSWORD", "-e", "MARIADB_ROOT_PASSWORD",
-		"-e", "MYSQL_DATABASE="+t.database, "-e", "MARIADB_DATABASE="+t.database, t.image)
-	if err != nil {
-		remove()
-		return mysqlTarget{}, nil, err
-	}
-	// Over TCP: the image first runs a MySQL that only sets things up,
-	// and that one answers on the socket alone.
-	check = mysqlTarget{container: name, image: t.image, database: t.database, host: "127.0.0.1"}
-	for try := 0; try < 90; try++ {
-		if check.answers(ctx) {
-			return check, remove, nil
-		}
-		select {
-		case <-ctx.Done():
-			remove()
-			return mysqlTarget{}, nil, ctx.Err()
-		case <-time.After(2 * time.Second):
-		}
-	}
-	remove()
-	return mysqlTarget{}, nil, errors.New("it did not answer in three minutes")
 }
 
 // read reads every row of every table of the database: CHECKSUM TABLE

@@ -263,7 +263,11 @@ Every deploy takes one too, just before the new release touches the data. If tha
 
 The first copy of each day is checked before it leaves the server. moin opens it with the server's key and restores it into a throwaway database on your server. It reads every page or every row. Then it drops it. Only then does the copy go up, the very bytes that were read.
 
-For Postgres, MySQL, MariaDB, MongoDB, ClickHouse and Redis the throwaway database runs in a container of its own, from the same image as yours, without a network. The check never touches your live database. moin removes the container when it is done. For Postgres it also runs your service's `command:`, like `postgres -c shared_preload_libraries=pgaudit`. Of your Postgres, the check only reads its roles, without their passwords: a copy uses them but does not hold them. The check needs Postgres 10 or newer. Older ones are backed up, not checked.
+For Postgres, MySQL, MariaDB, MongoDB, ClickHouse and Redis the check runs a mirror of your service. It is a container of its own on your server. It has the same image as yours. It runs the same `entrypoint:` and `command:`, like `postgres -c shared_preload_libraries=pgaudit`. moin asks Docker for them. So the mirror is set up like your live database. It has no network. It has none of your data and none of your `environment:`. Where the image wants a password, the mirror gets one of its own. The check never touches your live database. moin removes the mirror when it is done.
+
+A mirror that does not start stops the check at once. One that needs a file of your service, like a config file you mount, does not start. Then the check says it could not check. The copy still goes up.
+
+Of your Postgres, the check only reads its roles, without their passwords: a copy uses them but does not hold them. The check needs Postgres 10 or newer. Older ones are backed up, not checked.
 
 So "backed up" means: copied, restored and read. The check needs room on the disk for one more copy, for a while.
 

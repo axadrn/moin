@@ -34,7 +34,7 @@ func testBackupMongo(t *testing.T, image string) {
 	engine := newMongoEngine(test.b, app, database)
 	target, err := engine.target(test.ctx)
 	if err == nil {
-		err = waitFor(test.ctx, target.answers)
+		err = waitFor(test.ctx, target.container, target.answers)
 	}
 	if err != nil {
 		t.Fatal(err)
