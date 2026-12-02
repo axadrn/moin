@@ -381,7 +381,7 @@ var homeDeploy = []components.TerminalLine{
 	{Kind: "step", Text: "→ sending the source"},
 	{Kind: "step", Text: "→ building"},
 	{Kind: "done", Text: "✓ moin. my-app is live: https://my-app.203-0-113-7.sslip.io"},
-	{Kind: "hint", Text: "  Postgres found. No backup yet: moin bucket set --server my-server"},
+	{Kind: "hint", Text: "  Postgres found. No backup yet: moin backups set --server my-server --bucket <name>"},
 }
 
 // ---------------------------------------------------------------- lose nothing

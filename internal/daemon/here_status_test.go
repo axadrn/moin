@@ -13,7 +13,7 @@ import (
 func TestBackupNeeds(t *testing.T) {
 	shop := map[string][]protocol.DatabaseBackup{"shop": {{Database: "data/app.db"}}, "site": nil}
 	needs := backupNeeds(Config{Name: "prod"}, shop)
-	if len(needs) != 1 || needs[0].Text != "shop: no backup yet." || needs[0].Command != "moin bucket set --server prod" {
+	if len(needs) != 1 || needs[0].Text != "shop: no backup yet." || needs[0].Command != "moin backups set --bucket <name> --server prod" {
 		t.Fatalf("no bucket: %+v", needs)
 	}
 	withBucket := Config{Name: "prod", Bucket: &Bucket{}}

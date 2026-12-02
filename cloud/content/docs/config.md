@@ -14,11 +14,12 @@ You rarely write it by hand. The commands write it for you:
 | `moin servers add` | `name` |
 | `moin watcher connect`, `moin watcher disconnect` | `watchers`: moin cloud is one |
 | `moin alerts add`, `moin alerts rm` | `alerts` |
-| `moin bucket set` | `bucket` |
-| `moin bucket key`, `moin bucket confirm` | `backup_key` |
+| `moin backups set --bucket` | `bucket` |
+| `moin backups set --new-key`, `moin backups confirm` | `backup_key` |
+| `moin backups set --app … --every` | `backups` |
 | `moin secure`, `moin unlock` | `security` |
 
-The backup schedule, `mounts` and `server_access` you set by hand: `ssh my-server`, then edit the file as root.
+`mounts` and `server_access` you set by hand: `ssh my-server`, then edit the file as root.
 
 ## Every key
 
@@ -55,7 +56,7 @@ alerts:
     password: <the password of that user>
 
 # Where the copies go: any S3-compatible bucket.
-# `moin bucket set --server my-server` writes it, after a test file went in.
+# `moin backups set --server my-server --bucket backups` writes it, after a test file went in.
 bucket:
   endpoint: https://s3.example.com   # leave it out for AWS S3
   region: auto                       # default us-east-1
@@ -66,8 +67,8 @@ bucket:
   locked: true                       # the server writes it at each check
 
 # The public half of your backup key: every copy is encrypted for it.
-# `moin bucket key --server my-server` writes it, `moin bucket confirm --server my-server` sets
-# confirmed once your key opened a copy.
+# `moin backups set --server my-server --new-key` writes it, `moin backups confirm --server my-server`
+# sets confirmed once your key opened a copy.
 backup_key:
   public: age1…
   confirmed: true
@@ -101,8 +102,8 @@ security:
 - **Every key is optional.** A server without the file has no watcher, no alert and no bucket. Its name is then its hostname.
 - **A key moin does not know is an error.** So a typo never goes unnoticed. The daemon alerts `the config has a mistake`, and the last good config keeps working until it is fixed. Commands say it too.
 - **A change counts within a minute.** The daemon reads the file every minute. No restart.
-- **A command keeps your comments.** When `moin bucket set` or another command changes the file, the comments you wrote stay.
-- **Root only.** It holds the bucket's secret key, the alert tokens and passwords, the watcher tokens, and the Cloudflare Tunnel token. `moin bucket --server my-server` shows the bucket, never the secret.
+- **A command keeps your comments.** When `moin backups set` or another command changes the file, the comments you wrote stay.
+- **Root only.** It holds the bucket's secret key, the alert tokens and passwords, the watcher tokens, and the Cloudflare Tunnel token. `moin backups --server my-server` shows the bucket, never the secret.
 
 ## backups
 
@@ -123,7 +124,7 @@ The undo a restore leaves behind is kept just as long as the copies.
 - `region`: the bucket's region. Default `us-east-1`. Cloudflare R2 takes `auto`.
 - `bucket`, `access_key`, `secret_key`: needed, all three.
 - `path`: a folder in the bucket. Then copies go to `<path>/<server>/<app>/<database>/copies/`.
-- `locked`: the bucket refused to delete a fresh file at the last check. The server writes it, at `moin bucket set` and `moin bucket --server my-server`. [Lock your bucket](/docs/backups#lock-your-bucket)
+- `locked`: the bucket refused to delete a fresh file at the last check. The server writes it, at `moin backups set --bucket` and `moin backups --server my-server`. [Lock your bucket](/docs/backups#lock-your-bucket)
 
 ## backup_key
 

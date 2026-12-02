@@ -17,7 +17,7 @@ func TestPrintNeedsShowsWhatTheServerSaid(t *testing.T) {
 		PublicSSH: true,
 		Watchers:  []string{"https://watcher.example.com"},
 		Needs: []daemon.Need{
-			{Text: "shop: postgres has no backup yet.", Command: "moin bucket set --server prod"},
+			{Text: "shop: postgres has no backup yet.", Command: "moin backups set --bucket <name> --server prod"},
 			{Text: "shop: the restore check failed. The last proven copy is from November 26.", Command: "moin backups shop"},
 		},
 	}}}
@@ -25,7 +25,7 @@ func TestPrintNeedsShowsWhatTheServerSaid(t *testing.T) {
 	printNeeds(terminal(&out), rows, "")
 	for _, want := range []string{
 		"! prod: port 22 is open to the internet.\n  `moin secure --server prod`",
-		"! shop: postgres has no backup yet.\n  `moin bucket set --server prod`",
+		"! shop: postgres has no backup yet.\n  `moin backups set --bucket <name> --server prod`",
 		"The last proven copy is from November 26.\n  `moin backups shop`",
 	} {
 		if !strings.Contains(out.String(), want) {

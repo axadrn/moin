@@ -66,7 +66,7 @@ my-app · 3f2a9c1 → my-server
 ✓ database /data/my-app.db (/var/lib/moin/apps/my-app/volumes/data/my-app.db)
 ✓ waiting for the certificate  8s
 ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
-  SQLite found. No backup yet: moin bucket set --server my-server
+  SQLite found. No backup yet: moin backups set --server my-server --bucket <name>
   Nobody watches my-server yet. If it dies at 3 a.m., your users tell you first.
   moin watcher connect --server my-server   30 days free. No card.
 ```
@@ -112,10 +112,10 @@ Before your first server, `moin` shows three steps instead: `moin servers add <u
 moin finds SQLite, Postgres, MySQL, MariaDB, MongoDB, ClickHouse and Redis by itself. It needs a place to put the copies: a bucket, at any S3-compatible provider.
 
 ```bash
-moin bucket set --server my-server
+moin backups set --server my-server --bucket backups
 ```
 
-moin asks for the endpoint, the bucket's name, the access key and the secret key. The secret never lands in your shell history. The server tries the bucket first, and keeps it only when that works.
+moin asks for the endpoint, the access key and the secret key. The secret never lands in your shell history. The server tries the bucket first, and keeps it only when that works.
 
 ```text
 ✓ my-server backs up to backups. The first copies come within a minute

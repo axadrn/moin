@@ -131,7 +131,7 @@ func TestNameServer(t *testing.T) {
 	}
 }
 
-// moin bucket learns where the copies go: a server without a bucket whose
+// moin backups learns where the copies go: a server without a bucket whose
 // watcher takes copies has them there. A watcher you run yourself,
 // which answers 404, and one that is away take none.
 func TestCheckBucketWithoutABucket(t *testing.T) {
