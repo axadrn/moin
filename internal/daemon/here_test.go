@@ -39,17 +39,17 @@ func TestPreviousRelease(t *testing.T) {
 func TestKeys(t *testing.T) {
 	authorizedKeys = filepath.Join(t.TempDir(), "ssh", "authorized_keys")
 	ada := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDl4Zpt1qBxP0gT4yQ1yBf1c4aM0f6GmM1tK2f5vH2kQ ada@laptop"
-	key, err := AddKeyHere(ada + "\n")
+	key, err := AddKeyHere(ada+"\n", "ada")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if key.Comment != "ada@laptop" || !strings.HasPrefix(key.Fingerprint, "SHA256:") {
+	if key.Name != "ada" || !strings.HasPrefix(key.Fingerprint, "SHA256:") {
 		t.Errorf("key = %+v", key)
 	}
-	if _, err := AddKeyHere(ada); err == nil {
+	if _, err := AddKeyHere(ada, "ada"); err == nil {
 		t.Error("the same key twice: want an error")
 	}
-	if _, err := AddKeyHere("not a key"); err == nil {
+	if _, err := AddKeyHere("not a key", "bob"); err == nil {
 		t.Error("not a key: want an error")
 	}
 	optioned := `from="203.0.113.7" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPQ1nX3Lf2mZ0bQ4c8yK3sN5rT7uW9xY1zA2bC4dE6fG anna`
@@ -57,7 +57,7 @@ func TestKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	keys, err := KeysHere()
-	if err != nil || len(keys) != 2 || keys[1].Comment != "anna" {
+	if err != nil || len(keys) != 2 || keys[1].Name != "anna" {
 		t.Fatalf("keys = %+v, %v", keys, err)
 	}
 	if _, err := RemoveKeyHere(t.Context(), "bob", ""); err == nil {
@@ -65,5 +65,58 @@ func TestKeys(t *testing.T) {
 	}
 	if _, err := RemoveKeyHere(t.Context(), "anna", ""); err == nil {
 		t.Error("without knowing the session's key, moin removes none: want an error")
+	}
+}
+
+// TestKeyNames: a key's name is letters, digits, dots, dashes and
+// underscores, on one key only. A key added again gets the new name on
+// its line, with its options.
+func TestKeyNames(t *testing.T) {
+	authorizedKeys = filepath.Join(t.TempDir(), "authorized_keys")
+	ada := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDl4Zpt1qBxP0gT4yQ1yBf1c4aM0f6GmM1tK2f5vH2kQ ada@laptop"
+	anna := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPQ1nX3Lf2mZ0bQ4c8yK3sN5rT7uW9xY1zA2bC4dE6fG"
+	for _, name := range []string{"", "anna smith", "anna@laptop", "-anna", "anna/x"} {
+		if _, err := AddKeyHere(ada, name); err == nil {
+			t.Errorf("name %q: want an error", name)
+		}
+	}
+	if err := os.WriteFile(authorizedKeys, []byte(`from="203.0.113.7" `+ada), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AddKeyHere(ada, "ada.k_1-x"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AddKeyHere(anna, "ada.k_1-x"); err == nil || !strings.Contains(err.Error(), "taken") {
+		t.Errorf("a name that is taken: want an error, got %v", err)
+	}
+	if _, err := AddKeyHere(anna+" anna@laptop", "anna"); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := os.ReadFile(authorizedKeys)
+	want := `from="203.0.113.7" ` + strings.TrimSuffix(ada, " ada@laptop") + " ada.k_1-x\n" + anna + " anna\n"
+	if string(body) != want {
+		t.Errorf("authorized_keys =\n%s\nwant\n%s", body, want)
+	}
+}
+
+// TestRemoveKeyByAName: a name on two keys, written by hand, removes
+// none: it says to take one out by its fingerprint.
+func TestRemoveKeyByAName(t *testing.T) {
+	authorizedKeys = filepath.Join(t.TempDir(), "authorized_keys")
+	twins := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDl4Zpt1qBxP0gT4yQ1yBf1c4aM0f6GmM1tK2f5vH2kQ anna\n" +
+		"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPQ1nX3Lf2mZ0bQ4c8yK3sN5rT7uW9xY1zA2bC4dE6fG anna\n" +
+		"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPQ1nX3Lf2mZ0bQ4c8yK3sN5rT7uW9xY1zA2bC4dE6fH\n"
+	if err := os.WriteFile(authorizedKeys, []byte(twins), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err := RemoveKeyHere(t.Context(), "anna", "")
+	if err == nil || !strings.Contains(err.Error(), "2 keys are called anna") || !strings.Contains(err.Error(), "moin keys rm SHA256:") {
+		t.Errorf("a name on two keys: want an error with the fingerprint, got %v", err)
+	}
+	if _, err := RemoveKeyHere(t.Context(), "", ""); err == nil || !strings.Contains(err.Error(), "no key") {
+		t.Errorf("no name is no key, never the key without one: got %v", err)
+	}
+	if body, _ := os.ReadFile(authorizedKeys); string(body) != twins {
+		t.Error("authorized_keys changed")
 	}
 }

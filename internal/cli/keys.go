@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -25,7 +26,7 @@ func keys(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer)
 	if len(args) > 0 && args[0] == "rm" {
 		return removeKey(ctx, args[1:], stdin, stdout)
 	}
-	flags := newFlags("keys", "keys [--server <server>] [--json], or keys add <file.pub> --server <server>, or keys rm <name> --server <server>").withServer().withJSON()
+	flags := newFlags("keys", "keys [--server <server>] [--json], or keys add <file.pub> --name <person> --server <server>, or keys rm <name|fingerprint> --server <server>").withServer().withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -44,17 +45,24 @@ func keys(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer)
 		hint(stdout, "Add one:", build.Name+" servers add <user@host>")
 		return nil
 	}
+	unnamed := ""
 	for _, each := range list {
 		fmt.Fprintln(stdout, style.Bold.Render(each.Server))
 		for _, key := range each.Keys {
-			name := key.Comment
+			name := key.Name
 			if name == "" {
-				name = badge(stdout, style.Muted.Render("no name"), "-")
+				name = style.Muted.Render("unknown")
+				unnamed = cmp.Or(unnamed, each.Server)
 			}
 			fmt.Fprintln(stdout, "  "+name+"  "+style.Muted.Render(key.Fingerprint))
 		}
 	}
-	hint(stdout, "Each key may log in as root and run "+build.Name+". Add one with", build.Name+" keys add anna.pub --server "+listedServer(list[0].Server, len(list)))
+	if unnamed != "" {
+		// The same key added again gets the name, on the line it has.
+		hint(stdout, "A key without a name: add its file again with one.", build.Name+" keys add <file.pub> --name <person> --server "+unnamed)
+		return nil
+	}
+	hint(stdout, "Each key may log in as root and run "+build.Name+". Add one with", build.Name+" keys add anna.pub --name anna --server "+listedServer(list[0].Server, len(list)))
 	return nil
 }
 
@@ -64,10 +72,12 @@ type serverKeys struct {
 	Keys   []daemon.Key `json:"keys"`
 }
 
-// addKey adds the public key in a .pub file. Left out, it is asked on a
-// terminal.
+// addKey adds the public key in a .pub file, named after the person it
+// is for. The file and the name, left out, are asked on a terminal. The
+// key of a file added again gets the new name.
 func addKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("keys add", "keys add <file.pub> --server <server>").withServer()
+	flags := newFlags("keys add", "keys add <file.pub> --name <person> --server <server>").withServer()
+	name := flags.String("name", "", flags.does("name"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -90,8 +100,19 @@ func addKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err != nil || !isPublicKey(body) {
 		return fmt.Errorf("%s is not a public SSH key: pass the .pub file, like ~/.ssh/id_ed25519.pub, never the private key", file)
 	}
+	switch {
+	case *name == "" && !isTerminal(stdin):
+		return fmt.Errorf("a key needs a name, the person it is for: `%s keys add <file.pub> --name <person> --server %s`", build.Name, server)
+	case *name == "":
+		if *name, err = ask(stdin, stdout, "Whose key is it, like anna?", ""); err != nil {
+			return err
+		}
+	}
+	if !daemon.ValidKeyName(*name) {
+		return fmt.Errorf("%q cannot name a key: letters, digits, dots, dashes and underscores", *name)
+	}
 	var key daemon.Key
-	if err := sshJSON(ctx, server, []string{"keys", "add"}, bytes.NewReader(body), &key); err != nil {
+	if err := sshJSON(ctx, server, []string{"keys", "add", "--name", *name}, bytes.NewReader(body), &key); err != nil {
 		return err
 	}
 	done(stdout, "%s may log in to %s as root now", keyName(key), server)
@@ -135,7 +156,7 @@ func isPublicKey(body []byte) bool {
 // removeKey removes a key by its name, the comment at its end, or its
 // fingerprint. The server refuses the key this session logged in with.
 func removeKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("keys rm", "keys rm <name or fingerprint> --server <server> [--yes]").withServer().withYes()
+	flags := newFlags("keys rm", "keys rm <name|fingerprint> --server <server> [--yes]").withServer().withYes()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -162,13 +183,31 @@ func removeKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 		return err
 	}
 	done(stdout, "%s can no longer log in to %s", keyName(key), server)
+	printWhatToChange(stdout)
 	return nil
+}
+
+// printWhatToChange lists what a key that is out could read as root,
+// which no command takes back. The person may still have it.
+func printWhatToChange(stdout io.Writer) {
+	fmt.Fprintln(stdout, "  "+style.Muted.Render(build.Name+" cannot take back what this key could read. Change what matters:"))
+	for _, each := range []string{
+		"the env values of the apps",
+		"the bucket's secret key",
+		"your backup key",
+		"the registry and watcher tokens",
+		"their access to your tailnet",
+		"their " + cloudName + " sessions",
+	} {
+		fmt.Fprintln(stdout, "  "+style.Muted.Render("- "+each))
+	}
+	fmt.Fprintln(stdout, "  "+style.Muted.Render("How: https://moin.run/docs/teams#someone-leaves"))
 }
 
 // keyName is the name of a key, or its fingerprint when it has none.
 func keyName(key daemon.Key) string {
-	if key.Comment == "" {
+	if key.Name == "" {
 		return "The key " + key.Fingerprint
 	}
-	return key.Comment
+	return key.Name
 }

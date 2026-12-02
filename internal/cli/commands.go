@@ -161,8 +161,11 @@ var commandTable = []commandGroup{
 		{"servers", "", "Your servers and their watchers", []commandFlag{flagJSON}},
 		{"servers rm", "", "Forget one. Nothing changes on it", []commandFlag{flagServer, flagYes}},
 		{"keys", "", "The SSH keys that may log in as root", []commandFlag{flagServer, flagJSON}},
-		{"keys add", "<file.pub>", "Let one more key in", []commandFlag{flagServer}},
-		{"keys rm", "<name>", "Take a key out", []commandFlag{flagServer, flagYes}},
+		{"keys add", "<file.pub>", "Let one more key in, named after its person", []commandFlag{
+			{"name", "<person>", "who the key is for, like anna; one key per name. Asked on a terminal"},
+			flagServer,
+		}},
+		{"keys rm", "<name|fingerprint>", "Take a key out. Then it says what to change", []commandFlag{flagServer, flagYes}},
 		{"registry", "", "The registries it is logged in to for private images", []commandFlag{flagServer, flagJSON}},
 		{"registry set", "<registry> <user>", "Log it in. The token is asked", []commandFlag{flagServer}},
 		{"registry rm", "<registry>", "Log it out", []commandFlag{flagServer, flagYes}},

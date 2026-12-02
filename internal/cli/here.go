@@ -303,15 +303,23 @@ func hereDomains(ctx context.Context, dir string, args []string, stdout io.Write
 	return respond(stdout, value, err)
 }
 
-// hereKeys is `here keys`, `here keys add` with the key on stdin, and
-// `here keys rm <name> --session <$SSH_CONNECTION>`.
+// hereKeys is `here keys`, `here keys add --name <name>` with the key on
+// stdin, and `here keys rm <name> --session <$SSH_CONNECTION>`.
 func hereKeys(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) > 0 && args[0] == "add" {
+		flags := newFlags("here keys add", "here keys add --name <name>")
+		name := flags.String("name", "", "the key's name")
+		if err := flags.parse(args[1:]); err != nil {
+			return err
+		}
+		if flags.NArg() != 0 {
+			return flags.wrong()
+		}
 		line, err := io.ReadAll(io.LimitReader(stdin, 64<<10))
 		if err != nil {
 			return err
 		}
-		value, err := daemon.AddKeyHere(string(line))
+		value, err := daemon.AddKeyHere(string(line), *name)
 		return respond(stdout, value, err)
 	}
 	if len(args) > 0 && args[0] == "rm" {

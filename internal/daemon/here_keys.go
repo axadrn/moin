@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"slices"
 	"strings"
 
 	"github.com/axadrn/moin/internal/build"
@@ -16,17 +15,24 @@ import (
 
 // Who may run moin on a server is whoever can SSH to it as root: a team
 // is the keys in root's authorized_keys. `moin keys` edits that file.
+// A key's name is the comment at the end of its line.
 
 // authorizedKeys is root's file of SSH keys.
 var authorizedKeys = "/root/.ssh/authorized_keys"
 
-// Key is one SSH key that may log in as root.
+// Key is one SSH key that may log in as root. Name is "" for a key
+// without one.
 type Key struct {
 	Type        string `json:"type"`
-	Comment     string `json:"comment"`
+	Name        string `json:"name"`
 	Fingerprint string `json:"fingerprint"`
-	line        string
+	// head is the line without the name: options, type and key.
+	head string
 }
+
+// ValidKeyName reports whether name can name a key: the same rule as a
+// server's name, letters, digits, dots, dashes and underscores.
+func ValidKeyName(name string) bool { return serverName.MatchString(name) }
 
 // KeysHere lists the keys in root's authorized_keys.
 func KeysHere() ([]Key, error) {
@@ -46,8 +52,13 @@ func KeysHere() ([]Key, error) {
 	return keys, nil
 }
 
-// AddKeyHere adds one public key, a line of a .pub file.
-func AddKeyHere(line string) (Key, error) {
+// AddKeyHere adds one public key, a line of a .pub file, with name as
+// its comment. Each name is on one key only. A key that is there already
+// gets the new name: that is how a key from before gets one.
+func AddKeyHere(line, name string) (Key, error) {
+	if !ValidKeyName(name) {
+		return Key{}, fmt.Errorf("%q cannot name a key: letters, digits, dots, dashes and underscores", name)
+	}
 	key, ok := parseKey(line)
 	if !ok {
 		return Key{}, errors.New("that is not a public SSH key: pass the .pub file, like ~/.ssh/id_ed25519.pub")
@@ -56,18 +67,42 @@ func AddKeyHere(line string) (Key, error) {
 	if err != nil {
 		return Key{}, err
 	}
-	if slices.ContainsFunc(keys, func(k Key) bool { return k.Fingerprint == key.Fingerprint }) {
-		return Key{}, fmt.Errorf("the key %s is there already", key.Fingerprint)
+	for _, other := range keys {
+		if other.Name != name {
+			continue
+		}
+		if other.Fingerprint == key.Fingerprint {
+			return Key{}, fmt.Errorf("the key %s is there already, as %s", key.Fingerprint, name)
+		}
+		return Key{}, fmt.Errorf("the name %s is taken by the key %s: pick another with --name", name, other.Fingerprint)
 	}
-	body, _ := os.ReadFile(authorizedKeys)
-	text := string(body)
-	if text != "" && !strings.HasSuffix(text, "\n") {
-		text += "\n"
+	key.Name = name
+	body, err := os.ReadFile(authorizedKeys)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return Key{}, err
 	}
-	return key, writeWhole(authorizedKeys, []byte(text+key.line+"\n"))
+	// The key's line gets the name, with its options. A new key gets a
+	// line at the end.
+	var text strings.Builder
+	found := false
+	for each := range strings.Lines(string(body)) {
+		if old, ok := parseKey(each); ok && old.Fingerprint == key.Fingerprint {
+			text.WriteString(old.head + " " + name + "\n")
+			found = true
+			continue
+		}
+		text.WriteString(each)
+	}
+	if !found {
+		if text.Len() > 0 && !strings.HasSuffix(text.String(), "\n") {
+			text.WriteString("\n")
+		}
+		text.WriteString(key.head + " " + name + "\n")
+	}
+	return key, writeWhole(authorizedKeys, []byte(text.String()))
 }
 
-// RemoveKeyHere removes the key whose comment or fingerprint is match. It
+// RemoveKeyHere removes the key whose name or fingerprint is match. It
 // refuses the key this SSH session logged in with, so you never lock
 // yourself out. session is $SSH_CONNECTION of the session.
 func RemoveKeyHere(ctx context.Context, match, session string) (Key, error) {
@@ -77,7 +112,7 @@ func RemoveKeyHere(ctx context.Context, match, session string) (Key, error) {
 	}
 	var matches []Key
 	for _, key := range keys {
-		if key.Fingerprint == match || key.Comment == match {
+		if match != "" && (key.Fingerprint == match || key.Name == match) {
 			matches = append(matches, key)
 		}
 	}
@@ -85,7 +120,11 @@ func RemoveKeyHere(ctx context.Context, match, session string) (Key, error) {
 		return Key{}, fmt.Errorf("no key %q: see them with `%s keys --server <server>`", match, build.Name)
 	}
 	if len(matches) > 1 {
-		return Key{}, fmt.Errorf("%d keys are called %q: name the one to remove by its fingerprint", len(matches), match)
+		var fingerprints []string
+		for _, key := range matches {
+			fingerprints = append(fingerprints, key.Fingerprint)
+		}
+		return Key{}, fmt.Errorf("%d keys are called %s: %s. Take one out by its fingerprint: `%s keys rm %s --server <server>`", len(matches), match, strings.Join(fingerprints, ", "), build.Name, fingerprints[0])
 	}
 	key := matches[0]
 	own := sessionKey(ctx, session)
@@ -110,8 +149,8 @@ func RemoveKeyHere(ctx context.Context, match, session string) (Key, error) {
 }
 
 // parseKey reads one line of authorized_keys: options may come first,
-// then the type, the key and a comment. Blank lines and # comments are no
-// key.
+// then the type, the key and a comment, the key's name. Blank lines and #
+// comments are no key.
 func parseKey(line string) (Key, bool) {
 	line = strings.TrimSpace(line)
 	if line == "" || strings.HasPrefix(line, "#") {
@@ -129,9 +168,9 @@ func parseKey(line string) (Key, bool) {
 		sum := sha256.Sum256(blob)
 		return Key{
 			Type:        fields[i],
-			Comment:     strings.Join(fields[i+2:], " "),
+			Name:        strings.Join(fields[i+2:], " "),
 			Fingerprint: "SHA256:" + base64.RawStdEncoding.EncodeToString(sum[:]),
-			line:        line,
+			head:        strings.Join(fields[:i+2], " "),
 		}, true
 	}
 	return Key{}, false

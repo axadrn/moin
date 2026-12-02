@@ -24,13 +24,13 @@ Your team is the SSH keys on the server. Whoever has a key there is on the team.
 
 ```bash
 moin keys --server my-server
-moin keys add anna.pub --server my-server
-moin keys rm anna@laptop --server my-server
+moin keys add anna.pub --name anna --server my-server
+moin keys rm anna --server my-server
 ```
 
 - `moin keys --server my-server` lists the keys that may log in as root, by name and fingerprint. They are the lines of `/root/.ssh/authorized_keys`.
 - `moin keys add` adds a public key, from its `.pub` file. A private key never leaves your laptop: moin refuses one.
-- A key's name is the comment at its end, like `anna@laptop`. `moin keys rm` takes it by that name, or by its fingerprint. Anna can't log in from then on.
+- Every key gets a name, the person it is for. It is the comment at the end of its line. `moin keys rm` takes it by that name, or by its fingerprint. Anna can't log in from then on.
 - `moin keys rm` never takes out the key you are logged in with, so you can't lock yourself out.
 
 With Tailscale, your tailnet's rules decide too: who may reach the server at all. There are no moin accounts.

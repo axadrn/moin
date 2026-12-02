@@ -203,7 +203,7 @@ func (f *flagSet) lineWith(app, server string, needs ...string) string {
 // placeholders stand for the words after the command, from the table of
 // commands, like <domain> or "<query>"; <…> where it has none. With fill,
 // fewer words than the command needs, like none for `keys rm`, get the
-// words it needs, so the line runs: `keys rm <name>`.
+// words it needs, so the line runs: `keys rm <name|fingerprint>`.
 func (f *flagSet) placeholders(words int, fill bool) []string {
 	var needs []string
 	for _, group := range commandTable {

@@ -102,8 +102,8 @@ func TestServerFlags(t *testing.T) {
 	for typed, want := range map[string]string{
 		"keys add anna.pub":           "moin keys add needs --server. Type: `moin keys add <file.pub> --server <server>`. Yours: prod, my-server, web-1",
 		"keys add my-server anna.pub": "moin keys add takes the server as --server my-server, not as a word. Type: `moin keys add <file.pub> --server my-server`",
-		"keys rm web-1":               "moin keys rm takes the server as --server web-1, not as a word. Type: `moin keys rm <name> --server web-1`",
-		"keys rm":                     "moin keys rm needs --server. Type: `moin keys rm <name> --server <server>`. Yours: prod, my-server, web-1",
+		"keys rm web-1":               "moin keys rm takes the server as --server web-1, not as a word. Type: `moin keys rm <name|fingerprint> --server web-1`",
+		"keys rm":                     "moin keys rm needs --server. Type: `moin keys rm <name|fingerprint> --server <server>`. Yours: prod, my-server, web-1",
 		"registry rm web-1":           "moin registry rm takes the server as --server web-1, not as a word. Type: `moin registry rm <registry> --server web-1`",
 		"watcher disconnect web-1":    "moin watcher disconnect takes the server as --server web-1, not as a word. Type: `moin watcher disconnect --server web-1`",
 		"watcher connect web-1 https://w.example.com --server prod": "usage: `moin watcher connect [<url> <token>] --server <server>`",
@@ -125,7 +125,7 @@ func TestServerFlags(t *testing.T) {
 			t.Errorf("moin %s:\n got %v\nwant %s", typed, err, want)
 		}
 	}
-	flags := newFlags("keys add", "keys add <file.pub> --server <server>").withServer()
+	flags := newFlags("keys add", "keys add <file.pub> --name <person> --server <server>").withServer()
 	if err := flags.parse([]string{"anna.pub", "--server", "my-server"}); err != nil {
 		t.Fatal(err)
 	}

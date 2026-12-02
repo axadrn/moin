@@ -12,14 +12,33 @@ Your team is the SSH keys on the server. Whoever has a key there is on the team.
 A key logs in as root. So everyone with a key may do everything on that server: deploy, read env vars, restore, delete.
 
 ```bash
-moin keys --server my-server
-moin keys add anna.pub --server my-server
-moin keys rm anna@laptop --server my-server
+moin keys
+moin keys add anna.pub --name anna --server my-server
+moin keys rm anna --server my-server
 ```
 
-- `moin keys --server my-server` lists the keys, by name and fingerprint.
-- `moin keys add anna.pub --server my-server` lets Anna in.
-- `moin keys rm anna@laptop --server my-server` takes her out. She can't log in from then on. It asks first, and needs `--yes` in a script.
+- `moin keys` lists the keys of every server, by name and fingerprint. So you see where a person still is. `--server my-server` shows one.
+- `moin keys add anna.pub --name anna --server my-server` lets Anna in. Every key needs a name: letters, digits, dots, dashes and underscores. A name is on one key per server.
+- `moin keys rm anna --server my-server` takes her out. She can't log in from then on. It asks first, and needs `--yes` in a script.
+
+A key from before has no name. `moin keys` shows it as `unknown`. Add its `.pub` file again, with a name: `moin keys add anna.pub --name anna --server my-server`. The key stays as it is and gets the name.
+
+Two keys with the same name, from before? `moin keys rm` takes neither and prints their fingerprints. Take one out by its fingerprint: `moin keys rm SHA256:… --server my-server`.
+
+## Someone leaves
+
+`moin keys rm` takes the key out. What the person read as root stays read. moin can't take it back. Change what matters:
+
+1. Take the key out, on every server `moin keys` shows it on: `moin keys rm anna --server my-server`.
+2. The env values of the apps, like API keys and passwords: make new ones where they come from, then `moin env set <NAME> --app <app> --server my-server`.
+3. The bucket's secret key: make a new one at your provider, then `moin backups set --bucket <name> --server my-server`.
+4. Your backup key: `moin backups set --new-key --server my-server`. The server's own key opens its copies too, and root can read it. With a new secret key for the bucket, those copies are out of their reach. [Encryption](/docs/backups#encryption)
+5. Registry tokens: make a new one at the registry, then `moin registry set <registry> <user> --server my-server`.
+6. Watcher tokens: [Change a token](/docs/watcher#change-a-token).
+7. Tailscale: take the person out of your tailnet, in its admin console.
+8. moin cloud: sign their laptop out, under Settings on [moin.run/cloud](/cloud). [Sessions](/docs/cloud#sessions)
+
+`moin keys rm` prints this list too.
 
 ## Deploy without a key
 
