@@ -36,11 +36,9 @@ func newMongoEngine(b *backups, app string, database protocol.Database) *mongoEn
 	return e
 }
 
-// mongoTarget is a running MongoDB: its container and the exact image it
-// runs.
+// mongoTarget is a running MongoDB: its container.
 type mongoTarget struct {
 	container string
-	image     string
 }
 
 // mongoTool runs in the container: a tool of MongoDB with the rest of
@@ -73,8 +71,8 @@ const databases = () => db.adminCommand({listDatabases: 1}).databases.filter((d)
 var mongoOwn = []string{"--nsExclude", "admin.*", "--nsExclude", "config.*"}
 
 func (e *mongoEngine) target(ctx context.Context) (mongoTarget, error) {
-	container, image, err := e.b.apps.serviceContainer(ctx, e.app, e.database.Service, "MongoDB")
-	return mongoTarget{container: container, image: image}, err
+	container, err := e.b.apps.serviceContainer(ctx, e.app, e.database.Service, "MongoDB")
+	return mongoTarget{container: container}, err
 }
 
 // tool runs mongodump or mongorestore in the container, with stdin,
@@ -109,6 +107,19 @@ func (t mongoTarget) js(ctx context.Context, script string) (string, error) {
 // MongoDB that starts does not answer for a while.
 func (t mongoTarget) answers(ctx context.Context) bool {
 	return exec.CommandContext(ctx, "docker", "exec", t.container, "mongosh", "--quiet", "--norc", "--eval", mongoLogin+`db.runCommand({ping: 1})`).Run() == nil
+}
+
+// takesWrites says the MongoDB takes writes now. A member of a replica
+// set that has no config yet, like the mirror of one, takes none: it gets
+// a config with itself as the one member, as MongoDB's docs show. With
+// no network its host is 127.0.0.1. MongoDB names the set and the port.
+func (t mongoTarget) takesWrites(ctx context.Context) bool {
+	return exec.CommandContext(ctx, "docker", "exec", t.container, "mongosh", "--quiet", "--norc", "--eval", mongoLogin+`const hello = db.hello();
+if (hello.isreplicaset) {
+	const { replication, net } = db.serverCmdLineOpts().parsed;
+	rs.initiate({_id: replication.replSetName ?? replication.replSet, members: [{_id: 0, host: "127.0.0.1:" + (net?.port ?? 27017)}]});
+}
+if (!hello.isWritablePrimary) quit(1);`).Run() == nil
 }
 
 // mongoError turns the tools' stderr into one line: the kind of the first
@@ -153,7 +164,7 @@ func (t mongoTarget) load(ctx context.Context, archive io.Reader) error {
 func (e *mongoEngine) replace(ctx context.Context, archive io.Reader) error {
 	t, err := e.target(ctx)
 	if err == nil {
-		err = waitFor(ctx, t.answers)
+		err = waitFor(ctx, t.container, t.answers)
 	}
 	if err != nil {
 		return err
@@ -182,10 +193,9 @@ func (e *mongoEngine) Size(ctx context.Context) (int64, error) {
 	return size, nil
 }
 
-// Check loads a copy into a throwaway container of the same image, which
-// has no network, and reads every document of every collection. Then it
-// removes the container. Nothing of the check touches the app's own
-// MongoDB.
+// Check loads a copy into a mirror of the app's MongoDB, which has no
+// network, and reads every document of every collection. Then it removes
+// the mirror. Nothing of the check touches the app's own MongoDB.
 func (e *mongoEngine) Check(ctx context.Context, from source) error {
 	t, err := e.target(ctx)
 	if err == nil {
@@ -195,15 +205,9 @@ func (e *mongoEngine) Check(ctx context.Context, from source) error {
 		return notChecked{err}
 	}
 	name, remove := e.b.apps.throwawayContainer(ctx, "check", e.app, e.database.Service)
-	// One a check that was cut off left.
-	remove()
 	defer remove()
-	check := mongoTarget{container: name, image: t.image}
-	_, err = e.b.apps.output(ctx, "docker", "run", "-d", "--name", name, "--network", "none", t.image)
-	if err == nil {
-		err = waitFor(ctx, check.answers)
-	}
-	if err != nil {
+	check := mongoTarget{container: name}
+	if err := e.b.apps.mirror(ctx, t.container, name, nil, check.takesWrites); err != nil {
 		return notChecked{fmt.Errorf("start a MongoDB for the check: %w", err)}
 	}
 	if err := check.load(ctx, from.copy); err != nil {
