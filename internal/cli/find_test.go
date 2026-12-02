@@ -40,7 +40,7 @@ func TestAppAsAWord(t *testing.T) {
 		"apps rm shop --yes":                "moin apps rm takes no word. The app is a flag. Type: `moin apps rm --app <app> --server <server> --yes`",
 		"deploys shop v12":                  "moin deploys takes the app as a flag, not as a word. Type: `moin deploys v12 --app <app> --server <server>`",
 		"exec shop -- ls -la":               "moin exec takes no word. The app is a flag. Type: `moin exec --app <app> --server <server> -- <command>`",
-		"update shop":                       "A catalog app is a flag. Type: `moin update --app <app> --server <server>`",
+		"update shop":                       "a catalog app is --app. Type: `moin update --server <server>` or `moin update --app <app> --server <server>`",
 		"deploy prod":                       "moin deploy takes no word. The server is --server prod. Type: `moin deploy --app <app> --server prod`",
 	} {
 		err := run(t.Context(), strings.Fields(args), strings.NewReader(""), new(strings.Builder))
@@ -158,8 +158,8 @@ func TestServersFile(t *testing.T) {
 	}
 }
 
-// TestOnlyKnownServers: --server and a server word take only the names of
-// the servers file. Nothing is guessed: my-server is not root@my-server.
+// TestOnlyKnownServers: --server takes only the names of the servers
+// file. Nothing is guessed: my-server is not root@my-server.
 func TestOnlyKnownServers(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	if err := saveServer(serverLine{"web-1", "root@my-server", ""}); err != nil {
@@ -169,17 +169,14 @@ func TestOnlyKnownServers(t *testing.T) {
 	if err := flags.parse([]string{"--app", "shop", "--server", "web-1"}); err != nil || flags.serverNamed() != "web-1" {
 		t.Errorf("--server web-1: %q, %v", flags.serverNamed(), err)
 	}
-	want := "no server my-server on this laptop. Yours: web-1. Add it: `moin servers add <user@host>`"
+	want := "no server by that name on this laptop. Yours: web-1. Add it: `moin servers add <user@host>`"
 	flags = newFlags("logs", "logs").withApp()
 	if err := flags.parse([]string{"--app", "shop", "--server", "my-server"}); err == nil || err.Error() != want {
 		t.Errorf("--server my-server: %v", err)
 	}
-	flags = newFlags("secure", "secure <server>")
-	if err := flags.parse([]string{"my-server"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := flags.serverArgs(0); err == nil || err.Error() != want {
-		t.Errorf("secure my-server: %v", err)
+	flags = newFlags("secure", "secure --server <server>").withServer()
+	if err := flags.parse([]string{"--server", "my-server"}); err == nil || err.Error() != want {
+		t.Errorf("secure --server my-server: %v", err)
 	}
 }
 
@@ -204,15 +201,17 @@ func TestOldWordForAServer(t *testing.T) {
 		t.Errorf("said %q", stderr.String())
 	}
 	// Only the server is changed, never an app of the same word.
-	if got := (calledOther{typed: "shop", name: "web-1", flag: true}).line([]string{"logs", "shop", "--server", "shop"}); got != "moin logs --server web-1 <…>" {
+	if got := (calledOther{typed: "shop", name: "web-1"}).line([]string{"logs", "shop", "--server", "shop"}); got != "moin logs --server web-1 <…>" {
 		t.Errorf("flag: %q", got)
 	}
-	if got := (calledOther{typed: "prod", name: "web-1"}).line([]string{"keys", "rm", "prod", "prod"}); got != "moin keys rm web-1 <…>" {
-		t.Errorf("word: %q", got)
+	stderr.Reset()
+	Run([]string{"deploy", "prod"}, strings.NewReader(""), new(strings.Builder), &stderr)
+	if !strings.Contains(stderr.String(), "Type: `moin deploy --app <app> --server web-1`") {
+		t.Errorf("deploy said %q", stderr.String())
 	}
 	stderr.Reset()
 	Run([]string{"update", "root@203.0.113.7"}, strings.NewReader(""), new(strings.Builder), &stderr)
-	if !strings.Contains(stderr.String(), "Type: `moin update 203.0.113.7`") {
+	if !strings.Contains(stderr.String(), "Type: `moin update --server 203.0.113.7`") {
 		t.Errorf("update said %q", stderr.String())
 	}
 }
@@ -239,6 +238,17 @@ func TestStopsNeverPrintWhatYouTyped(t *testing.T) {
 		{"logs", secret, "--app", "shop", "--server", "root@prod"},
 		{"exec", "--app", "shop", "--server", "root@prod", "--", "--app", secret},
 		{"sql", "select '" + secret + "'", "--app", "shop"},
+		{"watcher", "connect", "https://watcher.example.com", secret},
+		{"watcher", "connect", "https://watcher.example.com", secret, "--server", "root@prod"},
+		{"watcher", "connect", "prod", "https://watcher.example.com", secret},
+		{"alerts", "add", "slack", "--url", "https://hooks.example.com/" + secret},
+		{"alerts", "add", "telegram", "--token", secret, "--server", "root@prod"},
+		{"registry", "set", "ghcr.io", "you", secret},
+		{"keys", "rm", secret},
+		{"update", secret},
+		{"watcher", "token", secret},
+		{"secure", "--server", secret},
+		{"logs", "--app", "shop", "--server", secret},
 	} {
 		var stdout, stderr strings.Builder
 		Run(args, strings.NewReader(""), &stdout, &stderr)

@@ -93,25 +93,44 @@ func TestPick(t *testing.T) {
 	}
 }
 
-// TestServerArgs: the server comes first. Left out, moin stops with the
-// usage line and your servers. It never picks one.
-func TestServerArgs(t *testing.T) {
+// TestServerFlags: a command for one server names it with --server. Left
+// out, moin stops with the command to type and your servers. A server as
+// a word, as moin took it before, stops with the new form. It never picks
+// one and never acts.
+func TestServerFlags(t *testing.T) {
 	testLaptop(t)
-	flags := newFlags("keys add", "keys add <server> <file.pub>")
-	if err := flags.parse([]string{"my-server", "anna.pub"}); err != nil {
+	for typed, want := range map[string]string{
+		"keys add anna.pub":           "moin keys add needs --server. Type: `moin keys add <file.pub> --server <server>`. Yours: prod, my-server, web-1",
+		"keys add my-server anna.pub": "moin keys add takes the server as --server my-server, not as a word. Type: `moin keys add <file.pub> --server my-server`",
+		"keys rm web-1":               "moin keys rm takes the server as --server web-1, not as a word. Type: `moin keys rm <name> --server web-1`",
+		"keys rm":                     "moin keys rm needs --server. Type: `moin keys rm <name> --server <server>`. Yours: prod, my-server, web-1",
+		"registry rm web-1":           "moin registry rm takes the server as --server web-1, not as a word. Type: `moin registry rm <registry> --server web-1`",
+		"watcher disconnect web-1":    "moin watcher disconnect takes the server as --server web-1, not as a word. Type: `moin watcher disconnect --server web-1`",
+		"watcher connect web-1 https://w.example.com --server prod": "usage: `moin watcher connect [<url> <token>] --server <server>`",
+		"registry rm web-1 --server prod":                           "usage: `moin registry rm <registry> --server <server> [--yes]`",
+		"watcher disconnect web-1 --server prod":                    "usage: `moin watcher disconnect [url] --server <server> [--yes]`",
+		"servers rm --server prod":                                  "this forgets prod on this laptop. Without a terminal, add --yes. Type: `moin servers rm --server prod --yes`",
+		"secure my-server":                                          "moin secure takes no word. The server is --server my-server. Type: `moin secure --server my-server`",
+		"secure web-9 --tunnel off":                                 "moin secure takes no word. The server is a flag. Type: `moin secure --server <server> --tunnel off`",
+		"registry set ghcr.io you":                                  "moin registry set needs --server. Type: `moin registry set <registry> <user> --server <server>`. Yours: prod, my-server, web-1",
+		"alerts add prod telegram --token secret-1":                 "moin alerts add takes the server as --server prod, not as a word. Type: `moin alerts add <kind> --server prod --token <bot-token>`",
+		"keys prod":       "moin keys takes no word. The server is --server prod. Type: `moin keys --server prod`",
+		"servers rm prod": "moin servers rm takes no word. The server is --server prod. Type: `moin servers rm --server prod`",
+		"watcher connect prod https://w.example.com secret-1": "moin watcher connect takes the server as --server prod, not as a word. Type: `moin watcher connect <url> <token> --server prod`",
+		"watcher connect https://w.example.com secret-1":      "moin watcher connect needs --server. Type: `moin watcher connect <url> <token> --server <server>`. Yours: prod, my-server, web-1",
+		"watcher token web-9":                                 "moin watcher token takes no word. The server is a flag. Type: `moin watcher token --server <server>`",
+	} {
+		err := run(t.Context(), strings.Fields(typed), strings.NewReader(""), new(strings.Builder))
+		if err == nil || err.Error() != want {
+			t.Errorf("moin %s:\n got %v\nwant %s", typed, err, want)
+		}
+	}
+	flags := newFlags("keys add", "keys add <file.pub> --server <server>").withServer()
+	if err := flags.parse([]string{"anna.pub", "--server", "my-server"}); err != nil {
 		t.Fatal(err)
 	}
-	if server, rest, err := flags.serverArgs(1); err != nil || server != "my-server" || len(rest) != 1 || rest[0] != "anna.pub" {
-		t.Errorf("serverArgs = %q, %q, %v", server, rest, err)
-	}
-	if _, _, err := flags.serverArgs(0); err == nil {
-		t.Error("one argument too many: want an error")
-	}
-	if err := flags.parse(nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := flags.serverArgs(1); err == nil || !strings.Contains(err.Error(), "keys add <server>") || !strings.Contains(err.Error(), "Yours: prod, my-server, web-1") {
-		t.Errorf("no server = %v, want the usage line and the servers", err)
+	if server, rest, err := serverFlags(flags, 1); err != nil || server != "my-server" || len(rest) != 1 || rest[0] != "anna.pub" {
+		t.Errorf("serverFlags = %q, %q, %v", server, rest, err)
 	}
 }
 
@@ -125,23 +144,27 @@ func TestMissingWithoutTerminal(t *testing.T) {
 		run  func() error
 		want string
 	}{
-		{"keys add", func() error { return addKey(ctx, []string{"my-server"}, strings.NewReader(""), io.Discard) }, "<file.pub>"},
-		{"keys", func() error { return keys(ctx, nil, strings.NewReader(""), io.Discard) }, "keys <server>"},
+		{"keys add", func() error { return addKey(ctx, []string{"--server", "my-server"}, strings.NewReader(""), io.Discard) }, "<file.pub>"},
+		{"alerts test", func() error { return testAlerts(ctx, nil, strings.NewReader(""), io.Discard) }, "alerts test --server <server>"},
 		{"registry set", func() error {
-			return setRegistry(ctx, []string{"my-server", "ghcr.io"}, strings.NewReader(""), io.Discard)
+			return setRegistry(ctx, []string{"ghcr.io", "--server", "my-server"}, strings.NewReader(""), io.Discard)
 		}, "<registry> <user>"},
-		{"alerts add", func() error { return addAlert(ctx, []string{"my-server"}, strings.NewReader(""), io.Discard) }, "telegram, slack"},
-		{"alerts add slack", func() error { return addAlert(ctx, []string{"my-server", "slack"}, strings.NewReader(""), io.Discard) }, "--url"},
+		{"alerts add", func() error {
+			return addAlert(ctx, []string{"--server", "my-server"}, strings.NewReader(""), io.Discard)
+		}, "telegram, slack"},
+		{"alerts add slack", func() error {
+			return addAlert(ctx, []string{"slack", "--server", "my-server"}, strings.NewReader(""), io.Discard)
+		}, "--url"},
 		{"alerts add email", func() error {
-			return addAlert(ctx, []string{"my-server", "email", "--to", "ada@example.com"}, strings.NewReader(""), io.Discard)
+			return addAlert(ctx, []string{"email", "--server", "my-server", "--to", "ada@example.com"}, strings.NewReader(""), io.Discard)
 		}, "--smtp"},
 		{"domains add", func() error {
 			return changeDomain(ctx, "add", []string{"--app", "my-app", "--server", "my-server"}, strings.NewReader(""), io.Discard)
 		}, "<domain>"},
 		{"watcher connect", func() error {
-			return watcherConnect(ctx, []string{"my-server", "https://watcher.example.com"}, strings.NewReader(""), io.Discard)
+			return watcherConnect(ctx, []string{"https://watcher.example.com", "--server", "my-server"}, strings.NewReader(""), io.Discard)
 		}, "no token"},
-		{"servers rm", func() error { return removeServerCommand(nil, strings.NewReader(""), io.Discard) }, "servers rm <server>"},
+		{"servers rm", func() error { return removeServerCommand(nil, strings.NewReader(""), io.Discard) }, "servers rm --server <server>"},
 	}
 	for _, c := range cases {
 		if err := c.run(); err == nil || !strings.Contains(err.Error(), c.want) {
@@ -226,13 +249,13 @@ func TestWatcherConnectReadsTheToken(t *testing.T) {
 	}
 	t.Setenv("PATH", dir)
 	testLaptop(t)
-	args := []string{"my-server", "https://watcher.example.com"}
+	args := []string{"https://watcher.example.com", "--server", "my-server"}
 	if err := watcherConnect(context.Background(), args, strings.NewReader("secret-token\n"), io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	var got daemon.Watcher
 	data, _ := os.ReadFile(sent)
-	if err := json.Unmarshal(data, &got); err != nil || got.URL != args[1] || got.Token != "secret-token" {
+	if err := json.Unmarshal(data, &got); err != nil || got.URL != args[0] || got.Token != "secret-token" {
 		t.Errorf("the server got %q: %v", data, err)
 	}
 	if ran, _ := os.ReadFile(runs); strings.Contains(string(ran), "secret-token") {
@@ -240,5 +263,26 @@ func TestWatcherConnectReadsTheToken(t *testing.T) {
 	}
 	if servers, _ := loadServers(); !slices.Contains(servers, "my-server") {
 		t.Errorf("the laptop knows %q, not my-server", servers)
+	}
+}
+
+// TestServerListsShowEveryServer: keys, registry and alerts without
+// --server show every server, each under its name. --server narrows it.
+func TestServerListsShowEveryServer(t *testing.T) {
+	fakeSSH(t, `["telegram 42"]`)
+	var out strings.Builder
+	if err := alerts(t.Context(), []string{"--json"}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	var list []serverAlerts
+	if err := json.Unmarshal([]byte(out.String()), &list); err != nil || len(list) != 3 || list[0].Server != "prod" || list[2].Alerts[0] != "telegram 42" {
+		t.Errorf("moin alerts --json = %s, %v", out.String(), err)
+	}
+	out.Reset()
+	if err := alerts(t.Context(), []string{"--server", "web-1", "--json"}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(out.String()), &list); err != nil || len(list) != 1 || list[0].Server != "web-1" {
+		t.Errorf("moin alerts --server web-1 --json = %s, %v", out.String(), err)
 	}
 }

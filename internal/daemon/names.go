@@ -39,3 +39,10 @@ func appCommand(app string, words ...string) string {
 	line := append([]string{ourName}, words...)
 	return strings.Join(append(line, "--app", app, "--server", cmp.Or(config.Name, "<server>")), " ")
 }
+
+// serverCommand is a command for the server named server, as you type it
+// on your laptop, like `moin secure --server web-1`.
+func serverCommand(server string, words ...string) string {
+	line := append([]string{ourName}, words...)
+	return strings.Join(append(line, "--server", cmp.Or(server, "<server>")), " ")
+}

@@ -244,7 +244,7 @@ func TestSSHErrors(t *testing.T) {
 // to update the server: the CLI is most likely newer.
 func TestHereUsageSaysUpdate(t *testing.T) {
 	err := here(t.Context(), []string{"bucket", "what"}, strings.NewReader(""), io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "moin update <server>") {
+	if err == nil || !strings.Contains(err.Error(), "moin update --server <server>") {
 		t.Errorf("err = %v", err)
 	}
 }

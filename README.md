@@ -15,7 +15,7 @@ moin backups --app my-app --server my-server  # the copies, and the last restore
 
 If `ssh root@203.0.113.7` works, moin works. No account, no dashboard, no Docker on your laptop.
 
-A watcher on another machine alerts you when a server goes silent. moin cloud is the watcher we run: `moin watcher connect my-server`. It keeps a copy of every database that a hacked server can't delete.
+A watcher on another machine alerts you when a server goes silent. moin cloud is the watcher we run: `moin watcher connect --server my-server`. It keeps a copy of every database that a hacked server can't delete.
 
 ## Documentation
 

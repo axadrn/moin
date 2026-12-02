@@ -82,7 +82,7 @@ func RemoveKeyHere(ctx context.Context, match, session string) (Key, error) {
 		}
 	}
 	if len(matches) == 0 {
-		return Key{}, fmt.Errorf("no key %q: see them with `%s keys <server>`", match, build.Name)
+		return Key{}, fmt.Errorf("no key %q: see them with `%s keys --server <server>`", match, build.Name)
 	}
 	if len(matches) > 1 {
 		return Key{}, fmt.Errorf("%d keys are called %q: name the one to remove by its fingerprint", len(matches), match)

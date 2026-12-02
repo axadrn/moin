@@ -163,7 +163,7 @@ marks() { sql "$@" 'SELECT count(*) FROM marks'; }
 # set_bucket <server> gives the server the bucket on second. out is what
 # moin printed, with your backup key in it.
 set_bucket() {
-    expect "moin bucket set $1" "$1 backs up to backups" sh -c "echo '$bucket_secret' | '$work/moin' bucket set $1 --endpoint http://$second_ip:8333 --bucket backups --access-key e2e-access"
+    expect "moin bucket set --server $1" "$1 backs up to backups" sh -c "echo '$bucket_secret' | '$work/moin' bucket set --server $1 --endpoint http://$second_ip:8333 --bucket backups --access-key e2e-access"
 }
 
 # in_bucket lists the files of prod's shop as they lie in the bucket.
@@ -289,8 +289,8 @@ set_bucket prod
 said "it shows your backup key, once" "Your backup key for prod. It is shown once"
 key=$(grep -oE 'AGE-SECRET-KEY-1[A-Z0-9]+' <<<"$out")
 [ -n "$key" ] || fail "the backup key is in what moin bucket set printed" "$out"
-expect "moin bucket prod says whether the bucket is locked" "locked" moin bucket prod
-refuse "moin bucket prod never shows the secret or your key" "$bucket_secret|AGE-SECRET-KEY" moin bucket prod --json
+expect "moin bucket --server prod says whether the bucket is locked" "locked" moin bucket --server prod
+refuse "moin bucket --server prod never shows the secret or your key" "$bucket_secret|AGE-SECRET-KEY" moin bucket --server prod --json
 expect "moin shows that the key is not confirmed" "your backup key is not confirmed" moin
 eventually 240 "the daemon took the first copy by itself" '"copies"' moin backups --app "$shop" --server prod --json
 sql 'CREATE TABLE marks (id serial); INSERT INTO marks DEFAULT VALUES' >/dev/null || fail "write a mark into Postgres"
@@ -315,8 +315,8 @@ refuse "and none of them plain" '\.dump$' in_bucket
 expect "what lies there is an age file, not a dump" "^age-encryption.org/v1" sh -c "ssh prod moin here bucket key send $shop --db postgres-db --copy $copy | head -c 21"
 eventually 240 "the daily check restored a copy with the server's key" '"checked_copy"' moin backups --app "$shop" --server prod --json
 refuse "the check found nothing wrong" '"check_error"' moin backups --app "$shop" --server prod --json
-expect "moin bucket confirm prod opens a fresh copy here, with your key" "Your key opens the copies of prod" sh -c "echo '$key' | '$work/moin' bucket confirm prod"
-expect "moin bucket prod says the key is confirmed" '"confirmed": *true' moin bucket prod --json
+expect "moin bucket confirm --server prod opens a fresh copy here, with your key" "Your key opens the copies of prod" sh -c "echo '$key' | '$work/moin' bucket confirm --server prod"
+expect "moin bucket --server prod says the key is confirmed" '"confirmed": *true' moin bucket --server prod --json
 refuse "moin no longer asks for it" "backup key" moin
 
 step "5. A watcher on second"
@@ -334,12 +334,13 @@ EOF
 eventually 120 "moin watcher run answers over HTTPS with its sign-in page" "password" get -L "$watcher_url/"
 expect "the watcher signs in with its password" "" get -o /dev/null -c "$work/watcher.cookies" -d "password=$watcher_password" "$watcher_url/login"
 grep -q moin-watcher "$work/watcher.cookies" || fail "the watcher sets its cookie on sign-in"
-line=$(ssh second moin watcher token prod --url "$watcher_url" | grep 'watcher connect prod')
-token=${line##* }
-[ -n "$token" ] || fail "moin watcher token prod prints the connect line" "$line"
-pass "moin watcher token prod prints: ${line/$token/<token>}"
+line=$(ssh second moin watcher token --server prod --url "$watcher_url" | grep 'watcher connect .* --server prod')
+# The line is: moin watcher connect <url> <token> --server prod
+token=$(printf '%s' "$line" | awk '{print $5}')
+[ -n "$token" ] || fail "moin watcher token --server prod prints the connect line" "$line"
+pass "moin watcher token --server prod prints: ${line/$token/<token>}"
 ssh second "printf 'servers:\n  prod: %s\n' $token >> /etc/moin/watcher.yml && systemctl restart moin-watcher"
-expect "moin watcher connect prod" "prod reports to $watcher_url" moin watcher connect prod "$watcher_url" "$token"
+expect "moin watcher connect --server prod" "prod reports to $watcher_url" moin watcher connect "$watcher_url" "$token" --server prod
 expect "moin servers shows the watcher" "${watcher_url#https://}" moin servers
 expect "moin watcher lists the watcher prod reports to" "${watcher_url#https://}" moin watcher
 expect "moin watcher --json lists it" "$watcher_url" moin watcher --json
@@ -360,11 +361,12 @@ cd "$work/$shop" || exit 1
 step "7. The team: keys, and a sudo user"
 ssh-keygen -q -t ed25519 -N '' -C anna@e2e -f "$work/anna"
 anna() { ssh -i "$work/anna" -o IdentitiesOnly=yes -o IdentityAgent=none prod true; }
-expect "moin keys add prod anna.pub" "anna@e2e may log in to prod" moin keys add prod "$work/anna.pub"
-expect "moin keys prod lists anna" "anna@e2e" moin keys prod --json
+expect "moin keys add anna.pub --server prod" "anna@e2e may log in to prod" moin keys add "$work/anna.pub" --server prod
+expect "moin keys --server prod lists anna" "anna@e2e" moin keys --server prod --json
+expect "moin keys without --server lists every server, each by name" '"server": *"prod"' moin keys --json
 anna || fail "anna logs in with her key"
 pass "anna logs in with her key"
-expect "moin keys rm prod anna@e2e" "anna@e2e can no longer log in" moin keys rm prod anna@e2e --yes
+expect "moin keys rm anna@e2e --server prod" "anna@e2e can no longer log in" moin keys rm anna@e2e --server prod --yes
 anna 2>/dev/null && fail "anna is out again"
 pass "anna is out again"
 ssh prod 'useradd -m -s /bin/bash ada && mkdir -p /home/ada/.ssh && cp /root/.ssh/authorized_keys /home/ada/.ssh/ && chown -R ada: /home/ada/.ssh && echo "ada ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ada'
@@ -375,7 +377,9 @@ ada_moin() { XDG_CONFIG_HOME=$work/config-ada timeout 900 "$work/moin" "$@"; }
 expect "ada adds prod as prod-ada: the server tells its name" "This is prod, with" ada_moin servers add prod-ada
 expect "ada, a sudo user, deploys $hello: moin deploy --app $hello --server prod" "$hello v[0-9]+ is live" ada_moin deploy --app "$hello" --server prod
 eventually 120 "hello answers over HTTPS" "hello from a sudo user" get "$hello_url/"
-expect "moin servers rm prod, on ada's laptop" "forgot prod" ada_moin servers rm prod
+refuse "moin servers rm prod, the server as a word, never acts" "forgot prod" ada_moin servers rm prod
+refuse "moin servers rm --server prod without a terminal and --yes forgets nothing" "forgot prod" ada_moin servers rm --server prod
+expect "moin servers rm --server prod --yes, on ada's laptop" "forgot prod" ada_moin servers rm --server prod --yes
 
 step "8. Images: a public one, a rollback"
 whoami=whoami-$run
@@ -403,10 +407,10 @@ push_tag() {
 }
 id1=$(push_tag main v1.10.2) || fail "push an image to the registry on second" "$id1"
 pass "an image is in the registry on second"
-expect "moin registry prod is logged in to none" "no registry" moin registry prod
-expect "moin registry set prod $registry $reg_user" "prod pulls from $registry as $reg_user" sh -c "echo '$reg_pass' | '$work/moin' registry set prod $registry $reg_user"
-expect "moin registry prod lists it" "$registry" moin registry prod --json
-refuse "moin registry prod never shows the token" "$reg_pass" moin registry prod --json
+expect "moin registry --server prod is logged in to none" "no registry" moin registry --server prod
+expect "moin registry set $registry $reg_user --server prod" "prod pulls from $registry as $reg_user" sh -c "echo '$reg_pass' | '$work/moin' registry set $registry $reg_user --server prod"
+expect "moin registry --server prod lists it" "$registry" moin registry --server prod --json
+refuse "moin registry never shows the token" "$reg_pass" moin registry --json
 reg_app=whoami-reg-$run
 reg_url=https://$reg_app.$(dashed "$prod_ip").sslip.io
 git_app whoami "$reg_app"
@@ -425,22 +429,22 @@ moved() { now=$(running) && [ "$now" != "$first" ] && echo "$now"; }
 eventually 180 "the server deployed the new image within 3 minutes" "^moin-$reg_app:" moved
 eventually 60 "the app answers after it" "Hostname:" get "$reg_url/"
 expect "moin follow --app $reg_app --off" "$reg_app" moin follow --app "$reg_app" --server prod --off
-expect "moin registry rm prod $registry" "prod is logged out of $registry" moin registry rm prod "$registry" --yes
+expect "moin registry rm $registry --server prod" "prod is logged out of $registry" moin registry rm "$registry" --server prod --yes
 cd "$work/$shop" || exit 1
 
 step "10. Alerts on the server itself, to a webhook on prod"
 # Plain http is allowed to this machine only, so the catcher runs on prod.
 ssh prod 'cat > /root/hook.py && systemd-run --unit e2e-hook python3 /root/hook.py 8098 /root/prod-hooks.log && touch /root/prod-hooks.log' <"$here/hook.py" >/dev/null 2>&1 || fail "start a webhook on prod"
 prod_hooks() { ssh prod cat /root/prod-hooks.log; }
-expect "moin alerts prod lists nobody" "alerts nobody" moin alerts prod
-expect "moin alerts add prod webhook sends a test alert" "A test alert went out" moin alerts add prod webhook --url http://127.0.0.1:8098/hook
+expect "moin alerts --server prod lists nobody" "Alerts nobody" moin alerts --server prod
+expect "moin alerts add webhook --server prod sends a test alert" "A test alert went out" moin alerts add webhook --server prod --url http://127.0.0.1:8098/hook
 eventually 30 "the webhook on prod got the test alert" "." prod_hooks
-expect "moin alerts prod lists the webhook" "webhook" moin alerts prod --json
+expect "moin alerts --server prod lists the webhook" "webhook" moin alerts --server prod --json
 ssh prod 'truncate -s 0 /root/prod-hooks.log'
-expect "moin alerts test prod" "." moin alerts test prod
+expect "moin alerts test --server prod" "." moin alerts test --server prod
 eventually 30 "the webhook got that one too" "." prod_hooks
-expect "moin alerts rm prod 1" "Removed alert 1" moin alerts rm prod 1 --yes
-refuse "moin alerts prod lists nothing" "webhook" moin alerts prod --json
+expect "moin alerts rm 1 --server prod" "Removed alert 1" moin alerts rm 1 --server prod --yes
+refuse "moin alerts --server prod lists nothing" "webhook" moin alerts --server prod --json
 ssh prod 'systemctl stop e2e-hook'
 
 step "11. prod is gone: its copy on another server, with only your key"
@@ -470,7 +474,7 @@ pass "second has the data of prod's copy: 1 mark"
 eventually 60 "$shop answers on second with them" "rows=" get "$second_shop_url/count"
 
 step "Coming, and added here when they land"
-skip "moin secure prod, then moin unlock from the console" "being built"
+skip "moin secure --server prod, then moin unlock from the console" "being built"
 skip "public SSH closed after the first deploy" "being built"
 skip "moin follow --app $shop --server prod --branch main" "being built"
 skip "a write-only copy at moin cloud" "being built"

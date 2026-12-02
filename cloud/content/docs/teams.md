@@ -12,14 +12,14 @@ Your team is the SSH keys on the server. Whoever has a key there is on the team.
 A key logs in as root. So everyone with a key may do everything on that server: deploy, read env vars, restore, delete.
 
 ```bash
-moin keys my-server
-moin keys add my-server anna.pub
-moin keys rm my-server anna@laptop
+moin keys --server my-server
+moin keys add anna.pub --server my-server
+moin keys rm anna@laptop --server my-server
 ```
 
-- `moin keys my-server` lists the keys, by name and fingerprint.
-- `moin keys add my-server anna.pub` lets Anna in.
-- `moin keys rm my-server anna@laptop` takes her out. She can't log in from then on. It asks first, and needs `--yes` in a script.
+- `moin keys --server my-server` lists the keys, by name and fingerprint.
+- `moin keys add anna.pub --server my-server` lets Anna in.
+- `moin keys rm anna@laptop --server my-server` takes her out. She can't log in from then on. It asks first, and needs `--yes` in a script.
 
 ## Deploy without a key
 

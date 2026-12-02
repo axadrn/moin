@@ -72,7 +72,7 @@ func TestCatalogAddress(t *testing.T) {
 	}
 }
 
-// TestUpdateApp: moin update <app> is for a catalog app, with a version
+// TestUpdateApp: moin update --app <app> --server <server> is for a catalog app, with a version
 // that can be an image tag.
 func TestUpdateApp(t *testing.T) {
 	dir := t.TempDir()

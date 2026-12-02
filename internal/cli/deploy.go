@@ -37,8 +37,8 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	}
 	if flags.NArg() == 1 && flags.serverNamed() == "" {
 		// The server as a word, as deploy took it before.
-		if server, err := knownServer(flags.Arg(0)); err == nil {
-			return fmt.Errorf("%s deploy takes no word. The server is --server %s. Type: `%s`", build.Name, server, flags.line(flags.appNamed(), server, 0))
+		if server, ok := serverOf(flags.Arg(0)); ok {
+			return fmt.Errorf("%s deploy takes no word. The server is --server %s. Type: `%s`", build.Name, server, flags.line(cmp.Or(flags.appNamed(), "<app>"), server, 0))
 		}
 	}
 	if *image != "" && *catalogApp != "" {
@@ -113,7 +113,7 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		if status, err := quietStatus(ctx, server); err == nil && len(status.Watchers) == 0 {
 			fmt.Fprintln(stdout)
 			fmt.Fprintln(stdout, "  "+style.Muted.Render("Nobody watches "+server+" yet. If it dies at 3 a.m., your users tell you first."))
-			fmt.Fprintln(stdout, "  "+command(stdout, build.Name+" watcher connect "+server)+"   "+style.Muted.Render("30 days free. No card."))
+			fmt.Fprintln(stdout, "  "+command(stdout, build.Name+" watcher connect --server "+server)+"   "+style.Muted.Render("30 days free. No card."))
 		}
 		return offerClose(ctx, server, stdin, stdout)
 	}
@@ -293,7 +293,7 @@ func printLive(stdout io.Writer, result daemon.Result, server string, bucket boo
 	switch {
 	case len(result.Databases) == 0:
 	case !bucket:
-		hint(stdout, strings.Join(result.Databases, " and ")+" found. No backup yet:", build.Name+" bucket set "+server)
+		hint(stdout, strings.Join(result.Databases, " and ")+" found. No backup yet:", build.Name+" bucket set --server "+server)
 	default:
 		hint(stdout, strings.Join(result.Databases, " and ")+" found. See its backups:", build.Name+" backups --app "+result.App+" --server "+server)
 	}
@@ -431,7 +431,7 @@ func warnOtherVersion(stdout io.Writer, server, version string) {
 		return
 	}
 	fmt.Fprintln(stdout, style.Warning.Render(fmt.Sprintf("%s runs %s %s, this CLI is %s.", server, build.Name, version, build.Version)))
-	hint(stdout, "Put this version there with", build.Name+" update "+server)
+	hint(stdout, "Put this version there with", build.Name+" update --server "+server)
 }
 
 // installMoin puts this CLI's version of moin on a server: for a release

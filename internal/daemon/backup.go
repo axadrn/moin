@@ -28,7 +28,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
 
-	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -296,7 +295,7 @@ var errNoBucket = errors.New("no bucket yet")
 
 // noBucket is errNoBucket with the command that sets one for server.
 func noBucket(server string) error {
-	return fmt.Errorf("%w: set one with `%s bucket set %s`", errNoBucket, build.Name, server)
+	return fmt.Errorf("%w: set one with `%s`", errNoBucket, serverCommand(server, "bucket", "set"))
 }
 
 // where is the bucket of a database and its folder in it.

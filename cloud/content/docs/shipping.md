@@ -58,7 +58,7 @@ If moin.run is down, only that number is missing. Nothing else needs moin.run.
 
 ## How moin.run goes live
 
-`cloud/deploy/update.sh` is moin.run's own script. If you run moin, you never need it: you update with `moin update <server>`, and a watcher of your own runs with `moin watcher run`.
+`cloud/deploy/update.sh` is moin.run's own script. If you run moin, you never need it: you update with `moin update --server <server>`, and a watcher of your own runs with `moin watcher run`.
 
 ### What GitHub does
 
@@ -190,7 +190,7 @@ It says what it found. The daily runs are in `journalctl -u restore-check`.
 Nothing updates by itself. Not the CLI, not a server, not a watcher.
 
 - `moin update` updates the CLI on your laptop, from the GitHub release, after it checked the signature.
-- `moin update my-server` puts that same version on the server, over SSH. The server downloads it, checks its signature, and restarts the daemon. Your apps keep running.
+- `moin update --server my-server` puts that same version on the server, over SSH. The server downloads it, checks its signature, and restarts the daemon. Your apps keep running.
 - Once an hour at most the CLI asks GitHub, and says when a new version is out. A server that runs an older one is marked outdated.
 
 What a release needs from you, if anything, is in its notes, under Upgrade. [Updates](/docs/security#updates)

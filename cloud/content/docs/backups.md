@@ -25,7 +25,7 @@ moin finds them by itself, also a database your app makes long after the deploy.
 The copies go into a bucket you own, at any S3-compatible provider: Cloudflare R2, AWS S3, Backblaze B2, Hetzner and others. Never through us.
 
 ```bash
-moin bucket set my-server
+moin bucket set --server my-server
 ```
 
 moin asks for the endpoint, the bucket's name, the access key and the secret key. The secret never lands in your shell history. The server writes a test file into the bucket. Only when that works does it keep the bucket. Then it tries to delete the file again, to see whether your bucket is [locked](#lock-your-bucket):
@@ -41,16 +41,16 @@ Right after, moin shows your backup key, once, and asks you to paste it back. [Y
 - In a script, pass `--endpoint`, `--bucket` and `--access-key`, and the secret key on stdin:
 
   ```bash
-  echo "$SECRET_KEY" | moin bucket set my-server --endpoint https://s3.example.com --bucket backups --access-key <access key>
+  echo "$SECRET_KEY" | moin bucket set --server my-server --endpoint https://s3.example.com --bucket backups --access-key <access key>
   ```
 
 - `--region` is the bucket's region, default `us-east-1`. `--path` is a folder in the bucket. Leave `--endpoint` out for AWS S3.
 - The key lives on the server, in `/etc/moin/config.yml`, readable only by root. [Server config](/docs/config#bucket)
-- `moin bucket my-server` shows what is set, never the secret. It checks the lock again, and `--json` says `"locked": true`.
+- `moin bucket --server my-server` shows what is set, never the secret. It checks the lock again, and `--json` says `"locked": true`.
 
-Without a bucket and without [moin cloud](#copies-to-moin-cloud), moin copies nothing. `moin bucket my-server` says so: `my-server has no bucket yet, and no watcher takes its copies. Nothing is backed up.` And `moin` shows a `!` line for each app with a database: `my-app: no backup yet.`
+Without a bucket and without [moin cloud](#copies-to-moin-cloud), moin copies nothing. `moin bucket --server my-server` says so: `my-server has no bucket yet, and no watcher takes its copies. Nothing is backed up.` And `moin` shows a `!` line for each app with a database: `my-app: no backup yet.`
 
-`moin bucket my-server` says where the copies go, your bucket, moin cloud or both, and when the daily check last restored a copy of every database:
+`moin bucket --server my-server` says where the copies go, your bucket, moin cloud or both, and when the daily check last restored a copy of every database:
 
 ```text
 The copies of my-server go to moin cloud. It has no bucket of its own.
@@ -62,7 +62,7 @@ The copies of my-server go to moin cloud. It has no bucket of its own.
 
 A hacker who takes your server has its keys to the bucket. With them, they could delete your copies too. A lock stops that. A locked bucket keeps every new file for some days, and nobody can delete it before. Not the server, not a hacker, not you.
 
-moin checks it for you. Without a lock, `moin bucket set` and `moin bucket my-server` say:
+moin checks it for you. Without a lock, `moin bucket set` and `moin bucket --server my-server` say:
 
 ```text
 ! Not locked: a hacked server could delete your copies.
@@ -73,7 +73,7 @@ That is a hint, not an error. Your backups work either way. `moin` shows it as a
 
 Lock for 7 days. That is how long moin keeps a copy. Keep copies longer in the [config](#how-often)? Lock for as long, not longer.
 
-Turn the lock on at your provider, below. Then run `moin bucket my-server`. It checks again:
+Turn the lock on at your provider, below. Then run `moin bucket --server my-server`. It checks again:
 
 ```text
 ✓ Locked: a hacked server can't delete your copies.
@@ -103,7 +103,7 @@ A lock needs a new bucket.
 6. Default retention: Enable. Mode: Compliance. 7 days. Save changes.
 7. Then Management, Create lifecycle rule. Apply it to all objects. Tick Permanently delete noncurrent versions of objects, after 1 day. Save. Without it, deleted copies stay hidden in the bucket and cost money.
 
-Then `moin bucket set my-server` with the new bucket.
+Then `moin bucket set --server my-server` with the new bucket.
 
 ### Backblaze B2
 
@@ -127,12 +127,12 @@ mc retention set --default compliance 7d local/backups
 No bucket of your own? With a paid [moin cloud](/docs/cloud#a-copy-your-server-cant-delete) workspace, the copies go there. With a bucket, they go to both.
 
 ```bash
-moin watcher connect my-server
-moin bucket key my-server
+moin watcher connect --server my-server
+moin bucket key --server my-server
 ```
 
 - **What goes**: every scheduled copy of every database, on the [schedule](#how-often).
-- **Encrypted with your key**: on the server, for the server's key and [your backup key](#your-backup-key). moin cloud can't read a copy. A restore from moin cloud needs your key, so make it first: `moin bucket key my-server`.
+- **Encrypted with your key**: on the server, for the server's key and [your backup key](#your-backup-key). moin cloud can't read a copy. A restore from moin cloud needs your key, so make it first: `moin bucket key --server my-server`.
 - **Proven first**: the first copy of each day is restored and read on your server before it leaves. A copy that does not restore is not uploaded. [The daily check](#the-daily-check)
 - **Out of reach**: your server can add a copy there. It can never read, list or delete one. Each stays 14 days.
 - **Restore**: `moin backups --app my-app --server my-server` lists them beside the copies in your bucket, WHERE says `moin cloud`. `moin restore --app my-app --server my-server` puts one back, also on a new server. [Restore from moin cloud](/docs/cloud#a-copy-your-server-cant-delete)
@@ -167,10 +167,10 @@ only this key reads the copies. Keep it in your password manager.
 
 To confirm it, moin takes a fresh copy of the server's smallest database. It fetches that copy as it lies in the bucket, and opens and reads it on your laptop, with the key you pasted. A server without a bucket, whose copies go to moin cloud, sends the fresh copy straight, encrypted as it would leave. Only then does the server note that you have the key.
 
-- Until you confirm it, `moin` shows a `!` line: `my-server: your backup key is not confirmed.` Confirm it later with `moin bucket confirm my-server`.
-- `moin bucket my-server` says whether every copy is encrypted for a key you confirmed, and shows its public half.
-- `moin bucket key my-server` makes a new key. The copies made so far only open with the old one, so it asks first.
-- One key for several servers: `moin bucket key staging --public age1…` with the public half of the key you have. `moin bucket production` shows it.
+- Until you confirm it, `moin` shows a `!` line: `my-server: your backup key is not confirmed.` Confirm it later with `moin bucket confirm --server my-server`.
+- `moin bucket --server my-server` says whether every copy is encrypted for a key you confirmed, and shows its public half.
+- `moin bucket key --server my-server` makes a new key. The copies made so far only open with the old one, so it asks first.
+- One key for several servers: `moin bucket key --server staging --public age1…` with the public half of the key you have. `moin bucket --server production` shows it.
 - Your key goes to the server only for a restore with `--key`, on stdin, never on a command line. The server uses it for that restore and writes it nowhere.
 
 ## See your backups
@@ -363,12 +363,12 @@ Your copies are in your bucket, and your backup key opens them. Add a new server
 moin servers add root@198.51.100.4 --name new
 cd my-app
 moin deploy --app my-app --server new
-moin bucket set new
+moin bucket set --server new
 moin backups --app my-app --server new --from my-server
 moin restore --app my-app --server new --from my-server --key
 ```
 
-- `moin bucket set new` takes the same bucket. Give it your old key with `moin bucket key new --public age1…`, or take a new one.
+- `moin bucket set --server new` takes the same bucket. Give it your old key with `moin bucket key --server new --public age1…`, or take a new one.
 - `--from my-server` reads the copies the server `my-server` made, under its name: in the bucket, and in moin cloud.
 - `--key` asks for your backup key. The new server's own key can't open the old copies.
 - In a script, name the copy with `--to <copy>`, pipe the key in, and add `--yes`.

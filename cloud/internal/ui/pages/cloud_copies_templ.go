@@ -297,7 +297,7 @@ func CloudCopies(p CloudCopiesProps) templ.Component {
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = components.InlineCode(brand.Name+" bucket set my-server").Render(ctx, templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = components.InlineCode(brand.Name+" bucket set --server my-server").Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}

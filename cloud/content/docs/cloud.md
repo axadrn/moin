@@ -12,7 +12,7 @@ moin cloud is a [watcher](/docs/watcher) we run for you, on our servers. Your ap
 Connect a server, on your laptop:
 
 ```bash
-moin watcher connect my-server
+moin watcher connect --server my-server
 ```
 
 The first time, it opens the browser. Sign in with GitHub or a link we send to your mail. No password. The page shows a code. Allow it when it is the one in your terminal.
@@ -28,11 +28,11 @@ Then my-server gets a token. From then on my-server reports to moin cloud. Conne
 
 The sign-in needs a terminal. In a script or from an agent, a laptop that is not signed in stops right away and says so. Sign in once on a terminal, then scripts work too.
 
-Alerts are set once, on the server: `moin alerts add my-server telegram`. Each report carries them, so moin cloud alerts there too, and sends a mail. [Watcher](/docs/watcher#alerts)
+Alerts are set once, on the server: `moin alerts add telegram --server my-server`. Each report carries them, so moin cloud alerts there too, and sends a mail. [Watcher](/docs/watcher#alerts)
 
 ```bash
 moin watcher                       # each server's watchers, your plan, trial days left, billing
-moin watcher disconnect my-server  # my-server no longer reports
+moin watcher disconnect --server my-server  # my-server no longer reports
 moin watcher logout                # this laptop signs out, the servers keep reporting
 ```
 
@@ -91,7 +91,7 @@ Your server holds the key to your own bucket. That key can delete copies, becaus
 So moin cloud keeps a copy, during the trial and with a subscription:
 
 - Each scheduled copy of every database goes to moin cloud. With your own bucket it goes there too, and moin cloud holds the second copy. Without one, moin cloud holds the only copy. [Copies to moin cloud](/docs/backups#copies-to-moin-cloud)
-- Encrypted on your server, for the server's key and [your backup key](/docs/backups#your-backup-key). moin cloud can't read it. Make your key with `moin bucket key my-server`: a restore needs it.
+- Encrypted on your server, for the server's key and [your backup key](/docs/backups#your-backup-key). moin cloud can't read it. Make your key with `moin bucket key --server my-server`: a restore needs it.
 - Proven before it leaves: the first copy of each day is restored and read on your server. A copy that does not restore is not uploaded.
 - Your server can add copies. It can never read, list, delete or overwrite one.
 - Each copy stays 14 days, then goes. The newest copy of a database always stays.
@@ -124,7 +124,7 @@ The copies lie in a Cloudflare R2 bucket with a 14-day lock. Inside it nobody de
 moin cloud is open source, in `cloud/` of the repo. To point the CLI at another one, like one on your laptop, set `MOIN_CLOUD_URL`:
 
 ```bash
-MOIN_CLOUD_URL=http://localhost:8090 moin watcher connect my-server
+MOIN_CLOUD_URL=http://localhost:8090 moin watcher connect --server my-server
 ```
 
 Without it the CLI talks to https://moin.run.

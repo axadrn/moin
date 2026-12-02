@@ -25,7 +25,8 @@ const usageTagline = "your app on your server. Backups checked every day."
 // usageFooter is the end of the help, under the commands.
 const usageFooter = `A server is known by its own name, like web-1. moin servers add
 <user@host> adds it to this laptop. A command for one app names it, and
-its server: moin logs --app shop --server web-1. On a list, --app and
+its server: moin logs --app shop --server web-1. A command for one
+server names it: moin secure --server web-1. On a list, --app and
 --server narrow it. Every reading command takes --json. Every command
 shows its flags with --help.
 

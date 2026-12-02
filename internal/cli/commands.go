@@ -30,7 +30,7 @@ type commandFlag struct {
 var (
 	flagJSON   = commandFlag{"json", "", "print JSON"}
 	flagApp    = commandFlag{"app", "<app>", "the app, like shop"}
-	flagServer = commandFlag{"server", "<server>", "the app's server, like web-1"}
+	flagServer = commandFlag{"server", "<server>", "the server, like web-1"}
 	flagYes    = commandFlag{"yes", "", "do it without asking"}
 )
 
@@ -143,28 +143,29 @@ var commandTable = []commandGroup{
 	}},
 	{"Servers", []commandRow{
 		{"servers", "", "Your servers and their watchers", []commandFlag{flagJSON}},
-		{"servers rm", "<server>", "Forget one. Nothing changes on it", nil},
-		{"keys", "<server>", "The SSH keys that may log in as root", []commandFlag{flagJSON}},
-		{"keys add", "<server> <file>", "Let one more key in", nil},
-		{"keys rm", "<server> <name>", "Take a key out", []commandFlag{flagYes}},
-		{"bucket", "<server>", "Where the backups go", []commandFlag{flagJSON}},
-		{"bucket set", "<server>", "Set it. Shows your backup key once", []commandFlag{
+		{"servers rm", "", "Forget one. Nothing changes on it", []commandFlag{flagServer, flagYes}},
+		{"keys", "", "The SSH keys that may log in as root", []commandFlag{flagServer, flagJSON}},
+		{"keys add", "<file.pub>", "Let one more key in", []commandFlag{flagServer}},
+		{"keys rm", "<name>", "Take a key out", []commandFlag{flagServer, flagYes}},
+		{"bucket", "", "Where the backups go", []commandFlag{flagServer, flagJSON}},
+		{"bucket set", "", "Set it. Shows your backup key once", []commandFlag{
 			{"bucket", "<name>", "the bucket's name"},
 			{"access-key", "<key>", "the access key ID"},
 			{"endpoint", "<url>", "the S3 endpoint, like https://s3.example.com; none for AWS"},
 			{"region", "<region>", "the region; default us-east-1"},
 			{"path", "<folder>", "a folder in the bucket for " + build.Name},
+			flagServer,
 		}},
-		{"bucket key", "<server>", "A new backup key or one you have", []commandFlag{
+		{"bucket key", "", "A new backup key or one you have", []commandFlag{
 			{"public", "<age1…>", "the public half of a backup key you already have, instead of a new one"},
-			flagYes,
+			flagServer, flagYes,
 		}},
-		{"bucket confirm", "<server>", "Paste your backup key to show you have it", nil},
-		{"registry", "<server>", "The registries it is logged in to for private images", []commandFlag{flagJSON}},
-		{"registry set", "<server> <registry> <user>", "Log it in. The token is asked", nil},
-		{"registry rm", "<server> <registry>", "Log it out", []commandFlag{flagYes}},
-		{"alerts", "<server>", "Where alerts go", []commandFlag{flagJSON}},
-		{"alerts add", "<server> <kind>", "telegram, slack, discord, webhook or email", []commandFlag{
+		{"bucket confirm", "", "Paste your backup key to show you have it", []commandFlag{flagServer}},
+		{"registry", "", "The registries it is logged in to for private images", []commandFlag{flagServer, flagJSON}},
+		{"registry set", "<registry> <user>", "Log it in. The token is asked", []commandFlag{flagServer}},
+		{"registry rm", "<registry>", "Log it out", []commandFlag{flagServer, flagYes}},
+		{"alerts", "", "Where alerts go", []commandFlag{flagServer, flagJSON}},
+		{"alerts add", "<kind>", "telegram, slack, discord, webhook or email", []commandFlag{
 			{"token", "<bot-token>", "the token of your Telegram bot"},
 			{"chat-id", "<id>", "the Telegram chat the alerts go to"},
 			{"url", "<url>", "the webhook URL of Slack, Discord or your own"},
@@ -172,30 +173,34 @@ var commandTable = []commandGroup{
 			{"smtp", "<host:port>", "the SMTP server that sends the emails, like smtp.example.com:587"},
 			{"user", "<user>", "the user at the SMTP server"},
 			{"from", "<address>", "who the emails are from, when the user is not an address"},
+			flagServer,
 		}},
-		{"alerts rm", "<server> <n>", "Remove one", []commandFlag{flagYes}},
-		{"alerts test", "<server>", "Send a test alert", nil},
-		{"secure", "<server>", "SSH only over Tailscale. A firewall for the rest", []commandFlag{
+		{"alerts rm", "<n>", "Remove one", []commandFlag{flagServer, flagYes}},
+		{"alerts test", "", "Send a test alert", []commandFlag{flagServer}},
+		{"secure", "", "SSH only over Tailscale. A firewall for the rest", []commandFlag{
 			{"tunnel", "off", "off: the web on ports 80 and 443 again, not through the tunnel"},
+			flagServer,
 		}},
-		{"knocks", "[server]", "What the firewall dropped, by port", []commandFlag{flagJSON}},
-		{"update", "[server]", "Update this CLI, or a server to this CLI's version", updateFlags},
+		{"knocks", "", "What the firewall dropped, by port", []commandFlag{flagServer, flagJSON}},
+		{"update", "", "Update this CLI to the newest release", updateFlags},
+		{"update", "--server <server>", "A server to this CLI's version", updateFlags},
 		{"update", "--app <app>", "A catalog app to its newest images. --version 2.15.1 picks one", updateFlags},
 	}},
 	{"Watcher", []commandRow{
 		{"watcher", "", "Each server's watchers. Your plan of " + cloudName, []commandFlag{flagJSON}},
-		{"watcher connect", "<server>", "The server reports to " + cloudName + ". Signs you in", nil},
-		{"watcher connect", "<server> <url> <token>", "Or to a watcher you run", nil},
-		{"watcher disconnect", "<server> [url]", "It no longer does", []commandFlag{flagYes}},
+		{"watcher connect", "", "The server reports to " + cloudName + ". Signs you in", []commandFlag{flagServer}},
+		{"watcher connect", "<url> <token>", "Or to a watcher you run", []commandFlag{flagServer}},
+		{"watcher disconnect", "[url]", "It no longer does", []commandFlag{flagServer, flagYes}},
 		{"watcher logout", "", "Sign this laptop out of " + cloudName, nil},
 		{"watcher run", "", "Run a watcher on another machine than your servers", []commandFlag{
 			{"listen", "<address>", "the address it listens on"},
 			{"config", "<file>", "the config file"},
 			{"dir", "<folder>", "where it keeps what it knows"},
 		}},
-		{"watcher token", "<server>", "On the watcher: the line that connects a server", []commandFlag{
+		{"watcher token", "", "On the watcher: the line that connects a server", []commandFlag{
 			{"url", "<url>", "the address daemons reach this watcher at; asked on a terminal"},
 			{"config", "<file>", "the config file"},
+			flagServer,
 		}},
 	}},
 	{"On the server", []commandRow{

@@ -39,38 +39,37 @@ Backups
 
 Servers
   servers                      Your servers and their watchers
-  servers rm <server>          Forget one. Nothing changes on it
-  keys <server>                The SSH keys that may log in as root
-  keys add <server> <file>     Let one more key in
-  keys rm <server> <name>      Take a key out
-  bucket <server>              Where the backups go
-  bucket set <server>          Set it. Shows your backup key once
-  bucket key <server>          A new backup key or one you have
-  bucket confirm <server>      Paste your backup key to show you have it
-  registry <server>            The registries it is logged in to for private images
-  registry set <server> <registry> <user>
+  servers rm                   Forget one. Nothing changes on it
+  keys                         The SSH keys that may log in as root
+  keys add <file.pub>          Let one more key in
+  keys rm <name>               Take a key out
+  bucket                       Where the backups go
+  bucket set                   Set it. Shows your backup key once
+  bucket key                   A new backup key or one you have
+  bucket confirm               Paste your backup key to show you have it
+  registry                     The registries it is logged in to for private images
+  registry set <registry> <user>
                                Log it in. The token is asked
-  registry rm <server> <registry>
-                               Log it out
-  alerts <server>              Where alerts go
-  alerts add <server> <kind>   telegram, slack, discord, webhook or email
-  alerts rm <server> <n>       Remove one
-  alerts test <server>         Send a test alert
-  secure <server>              SSH only over Tailscale. A firewall for the rest
-  knocks [server]              What the firewall dropped, by port
-  update [server]              Update this CLI, or a server to this CLI's version
+  registry rm <registry>       Log it out
+  alerts                       Where alerts go
+  alerts add <kind>            telegram, slack, discord, webhook or email
+  alerts rm <n>                Remove one
+  alerts test                  Send a test alert
+  secure                       SSH only over Tailscale. A firewall for the rest
+  knocks                       What the firewall dropped, by port
+  update                       Update this CLI to the newest release
+  update --server <server>     A server to this CLI's version
   update --app <app>           A catalog app to its newest images. --version 2.15.1 picks one
 
 Watcher
   watcher                      Each server's watchers. Your plan of moin cloud
-  watcher connect <server>     The server reports to moin cloud. Signs you in
-  watcher connect <server> <url> <token>
+  watcher connect              The server reports to moin cloud. Signs you in
+  watcher connect <url> <token>
                                Or to a watcher you run
-  watcher disconnect <server> [url]
-                               It no longer does
+  watcher disconnect [url]     It no longer does
   watcher logout               Sign this laptop out of moin cloud
   watcher run                  Run a watcher on another machine than your servers
-  watcher token <server>       On the watcher: the line that connects a server
+  watcher token                On the watcher: the line that connects a server
 
 On the server
   unlock                       Open port 22 again from your provider's console
@@ -81,7 +80,8 @@ On the server
 
 A server is known by its own name, like web-1. moin servers add
 <user@host> adds it to this laptop. A command for one app names it, and
-its server: moin logs --app shop --server web-1. On a list, --app and
+its server: moin logs --app shop --server web-1. A command for one
+server names it: moin secure --server web-1. On a list, --app and
 --server narrow it. Every reading command takes --json. Every command
 shows its flags with --help.
 

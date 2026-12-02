@@ -333,10 +333,11 @@ func execCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	own, command := execArgs(args)
 	flags := newFlags("exec", "exec --app <app> --server <server> [--service web] -- <command> [args]").withApp()
 	service := flags.String("service", "", flags.does("service"))
+	// Before parse: a stop there prints the line with -- <command>.
+	flags.command = command
 	if err := flags.parse(own); err != nil {
 		return err
 	}
-	flags.command = command
 	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
 		return err
