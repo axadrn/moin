@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"os/exec"
 	"strings"
@@ -44,7 +43,7 @@ func follow(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		if err := sshJSON(ctx, server, []string{"follow", "show", app}, nil, &f); err != nil {
 			return err
 		}
-		list = append(list, appFollow{Server: server, App: app, Repo: hideUserinfo(f.Repo), Branch: f.Branch, Image: f.Image, Problem: f.Problem})
+		list = append(list, appFollow{Server: server, App: app, Repo: shownRepo(f.Repo), Branch: f.Branch, Image: f.Image, Problem: f.Problem})
 		return nil
 	})
 	if err != nil {
@@ -104,11 +103,15 @@ func followSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 	if err := flags.parse(args); err != nil {
 		return err
 	}
+	*repo = strings.TrimSpace(*repo)
 	switch {
 	case *image != "" && (*repo != "" || *branch != ""):
 		return fmt.Errorf("follow set takes --image, or --repo and --branch, not both. Type: `%s`, or `%s`", followBranchLine, followImageLine)
 	case *image == "" && (*repo == "" || *branch == ""):
 		return fmt.Errorf("follow set needs --repo and --branch, or --image. Type: `%s`, or `%s`", followBranchLine, followImageLine)
+	}
+	if *image == "" && !daemon.ValidRepo(*repo) {
+		return daemon.ErrRepoWithSecret
 	}
 	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
@@ -118,7 +121,7 @@ func followSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 		return onApp(ctx, flags, app, func(server string) error { return startFollowImage(ctx, server, app, *image, stdout) })
 	}
 	return onApp(ctx, flags, app, func(server string) error {
-		return startFollow(ctx, server, app, sshRepo(*repo), *branch, stdin, stdout)
+		return startFollow(ctx, server, app, daemon.SSHRepo(*repo), *branch, stdin, stdout)
 	})
 }
 
@@ -148,7 +151,7 @@ func startFollow(ctx context.Context, server, app, repo, branch string, stdin io
 		return err
 	}
 	if !addDeployKey(ctx, server, repo, f.PublicKey, stdout) {
-		fmt.Fprintln(stdout, "Add this read-only deploy key to "+hideUserinfo(repo)+":")
+		fmt.Fprintln(stdout, "Add this read-only deploy key to "+shownRepo(repo)+":")
 		fmt.Fprintln(stdout)
 		fmt.Fprintln(stdout, "  "+f.PublicKey)
 		fmt.Fprintln(stdout)
@@ -216,49 +219,20 @@ func unfollow(ctx context.Context, server, app string, stdout io.Writer) error {
 		return nil
 	}
 	done(stdout, "%s no longer follows %s. The deploy key is gone from %s", app, f.Branch, server)
-	if owner := githubRepo(f.Repo); owner != "" {
+	if owner := githubRepo(shownRepo(f.Repo)); owner != "" {
 		fmt.Fprintln(stdout, "  "+style.Muted.Render("Remove it from the repo too: https://github.com/"+owner+"/settings/keys"))
 	}
 	return nil
 }
 
-// sshRepo is the address the server reads repo at. A deploy key only
-// works over SSH, so an HTTP(S) address becomes its SSH address, like
-// git@github.com:you/shop.git. A token or a password in the address is
-// dropped: it never reaches the server. Any other address stays.
-func sshRepo(repo string) string {
-	address, err := url.Parse(repo)
-	if err != nil || address.Host == "" {
-		// Like git@github.com:you/shop.git.
+// shownRepo is repo to print: as it is, or hidden when it is none of
+// the forms of a repo address without a password or a token, like one
+// saved before moin refused those.
+func shownRepo(repo string) string {
+	if repo == "" || daemon.ValidRepo(repo) {
 		return repo
 	}
-	if address.Scheme == "http" || address.Scheme == "https" {
-		path := strings.TrimSuffix(strings.Trim(address.Path, "/"), ".git")
-		if path != "" {
-			return "git@" + address.Hostname() + ":" + path + ".git"
-		}
-		address.User = nil
-	}
-	if _, password := address.User.Password(); password {
-		address.User = url.User(address.User.Username())
-	}
-	return address.String()
-}
-
-// hideUserinfo is repo to print: a password, or the user of an HTTP
-// address, which may be a token, shows as ***. A user alone, like the
-// git of ssh://git@github.com/you/shop.git, stays.
-func hideUserinfo(repo string) string {
-	address, err := url.Parse(repo)
-	if err != nil || address.User == nil {
-		return repo
-	}
-	_, password := address.User.Password()
-	if !password && address.Scheme != "http" && address.Scheme != "https" {
-		return repo
-	}
-	address.User = nil
-	return strings.Replace(address.String(), "://", "://***@", 1)
+	return "<hidden: it held a password or token>"
 }
 
 // githubRepo is owner/name of a repo on GitHub, "" for any other.
