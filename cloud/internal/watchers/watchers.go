@@ -55,6 +55,9 @@ type Watchers struct {
 	mu sync.Mutex
 	// byWorkspace are the watchers by workspace id, made when first needed.
 	byWorkspace map[string]*watcher.Watcher
+	// names makes one change of server names at a time, in the store
+	// and in a watcher together: a rename, or Changed.
+	names sync.Mutex
 }
 
 // New are the watchers of the workspaces in store. Each report adds to
@@ -237,13 +240,15 @@ func (ws *Watchers) rename(w *watcher.Watcher, id, token, name string) error {
 	if err := watcher.CheckName(name); err != nil {
 		return err
 	}
+	ws.names.Lock()
+	defer ws.names.Unlock()
 	old, err := ws.store.RenameServer(token, name)
 	switch {
 	case errors.Is(err, workspace.ErrNotFound):
 		return ErrUnknownToken
 	case errors.Is(err, workspace.ErrNameTaken):
 		return fmt.Errorf("this token is for server %s, and another server of this workspace is called %s", old, name)
-	case err != nil:
+	case err != nil || old == name:
 		return err
 	}
 	w.Rename(old, name)
@@ -253,6 +258,8 @@ func (ws *Watchers) rename(w *watcher.Watcher, id, token, name string) error {
 
 // Changed tells the watcher of a workspace that its servers changed.
 func (ws *Watchers) Changed(id string) error {
+	ws.names.Lock()
+	defer ws.names.Unlock()
 	w, err := ws.of(id)
 	if err != nil {
 		return err
