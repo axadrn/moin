@@ -287,7 +287,8 @@ alerts:
 
 - Only its owner may read it: `chmod 600`. Else the watcher does not start.
 - A key it does not know is an error.
-- A server's name here must be the server's own name, `name:` in its [config](/docs/config). `moin servers add` sets it. After `moin servers rename`, change it here too, and restart the watcher.
+- A server's name here is the server's own name, `name:` in its [config](/docs/config). `moin servers add` sets it.
+- The watcher knows a server by its token. After `moin servers rename`, the server reports with its new name, and the watcher follows: it writes the new name here itself. Only that name changes in the file. A name another server has here is refused, and that server shows silent.
 
 `moin watcher run` takes three flags:
 

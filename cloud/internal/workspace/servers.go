@@ -57,6 +57,34 @@ func (s *Store) ServerByToken(token string) (workspaceID, name string, err error
 	return workspaceID, name, err
 }
 
+// ErrNameTaken is a new name another server of the workspace has.
+var ErrNameTaken = errors.New("another server of this workspace has that name")
+
+// RenameServer gives a server of a workspace its new name, and its
+// copies with it, after `moin servers rename`. A name another server of
+// the workspace has is ErrNameTaken.
+func (s *Store) RenameServer(workspaceID, old, name string) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var taken int
+	if err := tx.QueryRow(`SELECT count(*) FROM servers WHERE workspace_id = ? AND name = ?`, workspaceID, name).Scan(&taken); err != nil {
+		return err
+	}
+	if taken > 0 {
+		return ErrNameTaken
+	}
+	if _, err := tx.Exec(`UPDATE servers SET name = ? WHERE workspace_id = ? AND name = ?`, name, workspaceID, old); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE copies SET server = ? WHERE workspace_id = ? AND server = ?`, name, workspaceID, old); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
 // WatchedWorkspaces are the workspaces that have a server.
 func (s *Store) WatchedWorkspaces() ([]string, error) {
 	rows, err := s.db.Query(`SELECT DISTINCT workspace_id FROM servers ORDER BY workspace_id`)

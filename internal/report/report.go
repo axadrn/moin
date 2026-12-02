@@ -26,7 +26,7 @@ const Path = "/report"
 
 // Report is the state of one server.
 type Report struct {
-	Server       string `json:"server"`        // the server's name, as the user called it at install
+	Server       string `json:"server"`        // the server's own name; a watcher knows the server by its token and shows this name
 	Version      string `json:"version"`       // moin version on the server
 	EverySeconds int    `json:"every_seconds"` // how often this daemon reports; silence = 3 × this, from 1 minute to 1 hour
 	Apps         []App  `json:"apps"`

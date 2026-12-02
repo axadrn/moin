@@ -211,6 +211,14 @@ func (ws *Watchers) Receive(token string, r report.Report) error {
 	if err != nil {
 		return err
 	}
+	// The token says which server this is. Its name is what it says,
+	// after `moin servers rename` a new one.
+	if r.Server != name {
+		if err := ws.rename(w, id, name, r.Server); err != nil {
+			return err
+		}
+		name = r.Server
+	}
 	if err := w.Receive(name, r); err != nil {
 		return err
 	}
@@ -218,6 +226,26 @@ func (ws *Watchers) Receive(token string, r report.Report) error {
 		slog.Error("count a report", "error", err)
 	}
 	return ws.store.StartTrial(id, time.Now())
+}
+
+// rename follows a server of workspace id that reports with a new name:
+// its row and its copies take the name, and its watcher moves all it
+// knows of it there. A name another server of the workspace has is
+// refused, so that server stays silent until one of the two changes.
+func (ws *Watchers) rename(w *watcher.Watcher, id, old, name string) error {
+	if err := watcher.CheckName(name); err != nil {
+		return err
+	}
+	err := ws.store.RenameServer(id, old, name)
+	if errors.Is(err, workspace.ErrNameTaken) {
+		return fmt.Errorf("this token is for server %s, and another server of this workspace is called %s", old, name)
+	}
+	if err != nil {
+		return err
+	}
+	w.Rename(old, name)
+	slog.Info("a server has a new name", "workspace", id, "server", old, "name", name)
+	return nil
 }
 
 // Changed tells the watcher of a workspace that its servers changed.

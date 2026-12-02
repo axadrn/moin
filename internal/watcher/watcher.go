@@ -100,6 +100,17 @@ func (w *Watcher) SetServers(servers []string) {
 	w.dirty = true
 }
 
+// Rename follows a server that has a new name, after `moin servers
+// rename`: all the watcher knows of it moves to the new name.
+func (w *Watcher) Rename(old, name string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.servers = slices.DeleteFunc(w.servers, func(server string) bool { return server == old || server == name })
+	w.servers = slices.Sorted(slices.Values(append(w.servers, name)))
+	w.state.rename(old, name)
+	w.dirty = true
+}
+
 // Receive keeps the report of a server. It refuses a report that names
 // another server, or one too big or with odd names.
 func (w *Watcher) Receive(server string, r report.Report) error {

@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/a-h/templ"
@@ -43,6 +44,8 @@ const DefaultDir = "/var/lib/" + build.Name + "/watcher"
 
 // site is a watcher with its config, served on its own.
 type site struct {
+	// mu guards config.Servers: a rename changes it.
+	mu      sync.Mutex
 	config  Config
 	watcher *Watcher
 	visitor *Visitor
@@ -199,11 +202,48 @@ func (s *site) receive(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "not a report", http.StatusBadRequest)
 		return
 	}
+	// The token says which server this is. Its name is what it says.
+	if got.Server != name {
+		if err := s.rename(name, got.Server); err != nil {
+			http.Error(rw, err.Error(), http.StatusBadRequest)
+			return
+		}
+		name = got.Server
+	}
 	if err := s.watcher.Receive(name, got); err != nil {
 		http.Error(rw, err.Error(), http.StatusBadRequest)
 		return
 	}
 	rw.WriteHeader(http.StatusNoContent)
+}
+
+// rename follows a server that reports with a new name, after `moin
+// servers rename`: its line in the config takes the new name, and the
+// watcher moves all it knows of it there. A name another server has here
+// is refused.
+func (s *site) rename(old, name string) error {
+	if err := CheckName(name); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	token, ok := s.config.Servers[old]
+	if !ok {
+		// Another report of this server took the new name a moment ago.
+		return nil
+	}
+	if _, taken := s.config.Servers[name]; taken {
+		return fmt.Errorf("this token is for server %s, and %s is another server here", old, name)
+	}
+	if err := renameInConfig(s.configPath, old, name); err != nil {
+		slog.Error("follow a renamed server", "server", old, "name", name, "error", err)
+		return fmt.Errorf("this watcher cannot write the new name %s into its config", name)
+	}
+	delete(s.config.Servers, old)
+	s.config.Servers[name] = token
+	s.watcher.Rename(old, name)
+	slog.Info("a server has a new name", "server", old, "name", name)
+	return nil
 }
 
 // serverOf is the server whose token the Authorization header carries.
@@ -213,6 +253,8 @@ func (s *site) serverOf(header string) (string, bool) {
 	if !ok || token == "" {
 		return "", false
 	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	found := ""
 	for name, want := range s.config.Servers {
 		if subtle.ConstantTimeCompare([]byte(token), []byte(want)) == 1 {

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -41,8 +42,8 @@ func TestReceiveAndMail(t *testing.T) {
 	if err := ws.Receive("wrong", report.Report{Server: "prod"}); !errors.Is(err, ErrUnknownToken) {
 		t.Errorf("a wrong token: %v", err)
 	}
-	if err := ws.Receive(token, report.Report{Server: "web-1"}); err == nil {
-		t.Error("took a report of another server")
+	if err := ws.Receive(token, report.Report{Server: "a b"}); err == nil {
+		t.Error("took a report with an odd name")
 	}
 	if err := ws.Receive(token, report.Report{Server: "prod", EverySeconds: 60}); err != nil {
 		t.Fatal(err)
@@ -61,6 +62,50 @@ func TestReceiveAndMail(t *testing.T) {
 	view, _ := ws.View(space.ID)
 	if len(view.Servers) != 1 || view.Servers[0].Name != "prod" {
 		t.Errorf("view = %+v", view)
+	}
+}
+
+// A server reports with a new name after `moin servers rename`: moin
+// cloud knows it by its token, and its row, its copies and its watcher
+// follow. A name another server of the workspace has is refused.
+func TestReceiveRenamed(t *testing.T) {
+	database, err := db.Open(filepath.Join(t.TempDir(), "cloud.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	store := workspace.NewStore(database)
+	ws := New(store, counts.New(database), &outbox{}, "https://cloud.example.com/", [32]byte{1})
+	space, _ := store.SignIn("ada@example.com")
+	token, _ := store.ConnectServer(space.ID, "prod")
+	if _, err := store.ConnectServer(space.ID, "web-1"); err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.Receive(token, report.Report{Server: "prod", EverySeconds: 60}); err != nil {
+		t.Fatal(err)
+	}
+	copy, err := store.NewCopy(workspace.Copy{WorkspaceID: space.ID, Server: "prod", App: "shop", Database: "main", MadeAt: time.Now(), Size: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.CopyDone(copy.ID, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := ws.Receive(token, report.Report{Server: "web-1", EverySeconds: 60}); err == nil || !strings.Contains(err.Error(), "another server of this workspace is called web-1") {
+		t.Errorf("took the name of another server: %v", err)
+	}
+	if err := ws.Receive(token, report.Report{Server: "shop-1", EverySeconds: 60}); err != nil {
+		t.Fatal(err)
+	}
+	if names, _ := store.ServerNames(space.ID); !slices.Equal(names, []string{"shop-1", "web-1"}) {
+		t.Errorf("servers = %v", names)
+	}
+	if copies, _ := store.Copies(space.ID, "shop-1", ""); len(copies) != 1 {
+		t.Errorf("copies of shop-1 = %+v", copies)
+	}
+	view, _ := ws.View(space.ID)
+	if len(view.Servers) != 2 || view.Servers[0].Name != "shop-1" || view.Servers[0].Reported == "" {
+		t.Errorf("view = %+v", view.Servers)
 	}
 }
 

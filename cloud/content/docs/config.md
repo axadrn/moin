@@ -26,7 +26,7 @@ You rarely write it by hand. The commands write it for you:
 # /etc/moin/config.yml. Root only: it holds the bucket's keys.
 
 # The server's name. Its copies live under it in the bucket, and
-# watchers know the server by it. `moin servers add` writes the name
+# watchers show it. `moin servers add` writes the name
 # you gave it, `moin servers rename` a new one. Lowercase letters,
 # digits and dashes, at most 63.
 name: my-server
