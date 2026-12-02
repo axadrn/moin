@@ -11,7 +11,7 @@ import (
 
 func TestUninstallKeepsTheApps(t *testing.T) {
 	dir := t.TempDir()
-	for _, file := range []string{"daemon.json", "server.json", "backup-targets.json", "apps/shop/volumes/data/app.db", "traefik/acme.json"} {
+	for _, file := range []string{"daemon.json", "server.json", "backup-targets.json", "apps/shop/volumes/data/app.db", "traefik/acme.json", "routes/shop.yml"} {
 		path := filepath.Join(dir, file)
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			t.Fatal(err)
@@ -29,8 +29,8 @@ func TestUninstallKeepsTheApps(t *testing.T) {
 	for _, entry := range entries {
 		left = append(left, entry.Name())
 	}
-	if !slices.Equal(left, []string{"apps", "traefik"}) {
-		t.Errorf("left %v, want apps and traefik", left)
+	if !slices.Equal(left, []string{"apps", "routes", "traefik"}) {
+		t.Errorf("left %v, want apps, routes and traefik", left)
 	}
 	if len(kept) == 0 || !strings.Contains(kept[0], "shop") {
 		t.Errorf("kept %v, want the app shop first", kept)

@@ -36,6 +36,32 @@ func TestPrintLiveWithoutADatabaseSaysNothingOfBackups(t *testing.T) {
 	}
 }
 
+// An address still without its certificate is named, with what it waits
+// for.
+func TestPrintLiveNamesTheAddressWithoutACertificate(t *testing.T) {
+	var out strings.Builder
+	result := daemon.Result{App: "shop", Release: 1, Addresses: []string{"https://shop.example.com", "https://shop.203-0-113-7.sslip.io"}, CertificatePending: []string{"https://shop.example.com"}}
+	printLive(terminal(&out), result, "prod", false)
+	want := "No certificate yet for https://shop.example.com. It comes by itself once its DNS points at this server."
+	if !strings.Contains(out.String(), want) || strings.Contains(out.String(), "for https://shop.203-0-113-7.sslip.io") {
+		t.Errorf("printLive wrote\n%s\nwant %q, and only for that address", out.String(), want)
+	}
+}
+
+// Without a terminal, as in CI, the deploy log leaves out "v1 is live":
+// the result says it, after the wait for the certificate.
+func TestDeployLogWithoutATerminalSaysLiveOnce(t *testing.T) {
+	var out strings.Builder
+	p := newProgress(&out, "sending the source")
+	for _, line := range []string{"starting", "v1 is live", "waiting for the certificate"} {
+		p.line(line)
+	}
+	p.end(false)
+	if text := out.String(); strings.Contains(text, "is live") || !strings.Contains(text, "waiting for the certificate") {
+		t.Errorf("the log says\n%s", text)
+	}
+}
+
 func TestNearCommand(t *testing.T) {
 	for typed, want := range map[string]string{"deplyo": "deploy", "lgos": "logs", "backpus": "backups", "restor": "restore", "zebra": ""} {
 		if got := nearCommand(typed); got != want {

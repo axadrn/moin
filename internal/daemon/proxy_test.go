@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"os/exec"
@@ -10,6 +11,10 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/axadrn/moin/protocol"
 )
 
 func TestProxyFlags(t *testing.T) {
@@ -32,20 +37,216 @@ func TestProxyFlags(t *testing.T) {
 	}
 }
 
-// TestRoutersLeaveTLSToTheEntrypoint: a router with a TLS section of its
-// own ignores the entrypoint's, certresolver included, so Let's Encrypt was
-// never asked for a new domain. The router sets none.
-func TestRoutersLeaveTLSToTheEntrypoint(t *testing.T) {
-	service := map[string]any{}
-	addRouters(map[string]any{}, service, routes{app: "shop", router: project("shop"), domains: []string{"shop.example.com"}, port: 8080})
-	labels, _ := service["labels"].(map[string]any)
-	if len(labels) == 0 {
-		t.Fatalf("no labels: %v", service)
+// TestRoutesFile: the routes file of an app with a domain and its www
+// domain, its instant address, a password and a second service with a
+// domain of its own, in two containers. Every router of the app asks for
+// the password; www redirects first.
+func TestRoutesFile(t *testing.T) {
+	detected := protocol.Detected{
+		Service:        "web",
+		Port:           8080,
+		Domains:        []string{"example.com", "www.example.com"},
+		Instant:        "shop.203-0-113-7.sslip.io",
+		ServiceDomains: map[string][]string{"api": {"api.example.com"}},
 	}
-	for key := range labels {
-		if strings.Contains(key, ".tls") {
-			t.Errorf("router label %s: it hides the entrypoint's certresolver", key)
+	services := map[string]any{
+		"web": map[string]any{"image": "shop:1"},
+		"api": map[string]any{"image": "shop-api:1", "expose": []any{"4000"}, "deploy": map[string]any{"replicas": float64(2)}},
+		"db":  map[string]any{"image": "postgres:17"},
+	}
+	body, err := routesYAML(appRoutes("shop", "shop", detected, services, []string{"moin:$2a$10$hash"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `http:
+    middlewares:
+        moin-shop-auth:
+            basicAuth:
+                users:
+                    - moin:$2a$10$hash
+        moin-shop-https:
+            redirectScheme:
+                permanent: true
+                scheme: https
+        moin-shop-svc-api-auth:
+            basicAuth:
+                users:
+                    - moin:$2a$10$hash
+        moin-shop-svc-api-https:
+            redirectScheme:
+                permanent: true
+                scheme: https
+        moin-shop-www:
+            redirectRegex:
+                permanent: true
+                regex: ^https?://www\.(example\.com)(:[0-9]+)?(/.*)?$
+                replacement: https://${1}${3}
+    routers:
+        moin-shop:
+            entryPoints:
+                - websecure
+            middlewares:
+                - moin-shop-www
+                - moin-shop-auth
+            rule: Host(` + "`example.com`) || Host(`www.example.com`)" + `
+            service: moin-shop
+        moin-shop-instant:
+            entryPoints:
+                - websecure
+            middlewares:
+                - moin-shop-auth
+            rule: Host(` + "`shop.203-0-113-7.sslip.io`)" + `
+            service: moin-shop
+        moin-shop-svc-api:
+            entryPoints:
+                - websecure
+            middlewares:
+                - moin-shop-svc-api-auth
+            rule: Host(` + "`api.example.com`)" + `
+            service: moin-shop-svc-api
+        moin-shop-svc-api-tunnel:
+            entryPoints:
+                - tunnel
+            middlewares:
+                - moin-shop-svc-api-https
+                - moin-shop-svc-api-auth
+            rule: Host(` + "`api.example.com`)" + `
+            service: moin-shop-svc-api
+        moin-shop-tunnel:
+            entryPoints:
+                - tunnel
+            middlewares:
+                - moin-shop-https
+                - moin-shop-www
+                - moin-shop-auth
+            rule: Host(` + "`example.com`) || Host(`www.example.com`)" + `
+            service: moin-shop
+    services:
+        moin-shop:
+            loadBalancer:
+                servers:
+                    - url: http://shop-web-1:8080
+        moin-shop-svc-api:
+            loadBalancer:
+                servers:
+                    - url: http://shop-api-1:4000
+                    - url: http://shop-api-2:4000
+`
+	if string(body) != want {
+		t.Errorf("the routes file:\n%s\nwant:\n%s", body, want)
+	}
+	// A router with a TLS section of its own ignores the entrypoint's,
+	// certresolver included, so Let's Encrypt was never asked for a new
+	// domain. No router sets one.
+	if strings.Contains(string(body), "tls") {
+		t.Errorf("a router sets TLS:\n%s", body)
+	}
+}
+
+// TestRoutesFileWithoutPassword: an app without a password asks for none,
+// and only the tunnel router has a middleware: it sends http to https.
+func TestRoutesFileWithoutPassword(t *testing.T) {
+	detected := protocol.Detected{Service: "web", Port: 3000, Domains: []string{"shop.example.net"}, Instant: "shop.203-0-113-7.sslip.io"}
+	http := routesOf(t, appRoutes("shop", "shop", detected, nil, nil))
+	if len(http["middlewares"]) != 1 || http["middlewares"]["moin-shop-https"] == nil {
+		t.Errorf("middlewares: %v", http["middlewares"])
+	}
+	for name, router := range http["routers"] {
+		if _, ok := router["middlewares"]; ok != (name == "moin-shop-tunnel") {
+			t.Errorf("%s: %v", name, router)
 		}
+	}
+	// An app with only its instant address has no router for domains.
+	only := routesOf(t, appRoutes("idea", "idea", protocol.Detected{Service: "web", Port: 8080, Instant: "idea.203-0-113-7.sslip.io"}, nil, nil))
+	if len(only["routers"]) != 1 || only["routers"]["moin-idea-instant"]["rule"] != "Host(`idea.203-0-113-7.sslip.io`)" {
+		t.Errorf("instant only: %v", only["routers"])
+	}
+	// Traefik refuses an empty part, and with it every file.
+	body, _ := routesYAML(appRoutes("idea", "idea", protocol.Detected{Service: "web", Port: 8080, Instant: "idea.203-0-113-7.sslip.io"}, nil, nil))
+	if strings.Contains(string(body), "{}") || strings.Contains(string(body), "middlewares") {
+		t.Errorf("instant only, an empty part:\n%s", body)
+	}
+	// A container_name is the container's one name.
+	if got := servers("shop", "web", map[string]any{"container_name": "shop-site"}, 80); fmt.Sprint(got) != "[http://shop-site:80]" {
+		t.Errorf("container_name: %v", got)
+	}
+	// A service with no container running still has one address.
+	if got := servers("shop", "api", map[string]any{"scale": float64(0)}, 80); fmt.Sprint(got) != "[http://shop-api-1:80]" {
+		t.Errorf("scale 0: %v", got)
+	}
+	// An app without an address has no routes.
+	if list := appRoutes("quiet", "quiet", protocol.Detected{Service: "web", Port: 8080}, nil, nil); len(list) != 0 {
+		t.Errorf("no address: %+v", list)
+	}
+}
+
+// routesOf is the routes file of list as the proxy reads it: routers,
+// middlewares and services by name.
+func routesOf(t *testing.T, list []routes) map[string]map[string]map[string]any {
+	t.Helper()
+	body, err := routesYAML(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		HTTP map[string]map[string]map[string]any `yaml:"http"`
+	}
+	if err := yaml.Unmarshal(body, &file); err != nil {
+		t.Fatal(err)
+	}
+	return file.HTTP
+}
+
+// TestWriteRoutes: the live release's routes go to the proxy's folder,
+// with the app's password; an app without an address has no file.
+func TestWriteRoutes(t *testing.T) {
+	a := newApps(filepath.Join(t.TempDir(), "apps"))
+	app := "shop"
+	dir := a.releaseDir(app, 1)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	saveJSON(filepath.Join(dir, "compose.json"), map[string]any{"services": map[string]any{"web": map[string]any{"image": "shop:1"}}})
+	saveJSON(filepath.Join(dir, "detected.json"), protocol.Detected{Service: "web", Port: 8080, Domains: []string{"shop.example.com"}})
+	os.WriteFile(filepath.Join(a.appDir(app), "current"), []byte("1"), 0o600)
+	os.WriteFile(filepath.Join(a.appDir(app), "project"), []byte(app), 0o600)
+	if err := writePassword(a.passwordFile(app), []byte("ada:$2a$10$hash\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.writeRoutes(app); err != nil {
+		t.Fatal(err)
+	}
+	// The proxy writes its own folder: the routes are outside it.
+	if a.routesFile(app) != filepath.Join(filepath.Dir(a.dir), "routes", "shop.yml") || strings.HasPrefix(a.routesFile(app), a.proxyDir()+string(filepath.Separator)) {
+		t.Errorf("the routes file is %s", a.routesFile(app))
+	}
+	body, err := os.ReadFile(a.routesFile(app))
+	if err != nil || !strings.Contains(string(body), "Host(`shop.example.com`)") || !strings.Contains(string(body), "ada:$2a$10$hash") || !strings.Contains(string(body), "http://shop-web-1:8080") {
+		t.Fatalf("the routes file: %v\n%s", err, body)
+	}
+	for _, file := range []string{a.passwordFile(app), a.routesFile(app)} {
+		if info, err := os.Stat(file); err != nil || info.Mode().Perm() != 0o600 {
+			t.Errorf("%s: %v %v", file, info, err)
+		}
+	}
+	// Without its password the app asks for none.
+	if err := writePassword(a.passwordFile(app), nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.writeRoutes(app); err != nil {
+		t.Fatal(err)
+	}
+	if body, _ := os.ReadFile(a.routesFile(app)); strings.Contains(string(body), "basicAuth") {
+		t.Errorf("no password, but:\n%s", body)
+	}
+	// A release it can't read keeps its routes.
+	os.WriteFile(filepath.Join(dir, "detected.json"), []byte("{"), 0o600)
+	if err := a.writeRoutes(app); err == nil || !exists(a.routesFile(app)) {
+		t.Errorf("a broken detected.json: %v", err)
+	}
+	saveJSON(filepath.Join(dir, "detected.json"), protocol.Detected{Service: "web", Port: 8080})
+	if err := a.writeRoutes(app); err != nil || exists(a.routesFile(app)) {
+		t.Errorf("an app without an address keeps its routes file: %v", err)
 	}
 }
 

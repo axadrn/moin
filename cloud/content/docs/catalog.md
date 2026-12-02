@@ -57,6 +57,6 @@ moin update umami --version 2.15.1
 
 ## Add an app
 
-Missing one? Open an [issue](https://github.com/axadrn/moin/issues), or send a pull request. An app is one folder, `catalog/<app>`, with two files: `app.md` says what the app is, `compose.yml` runs it. A test checks the rules. Look at any folder in [catalog/](https://github.com/axadrn/moin/tree/main/catalog) to start.
+Missing one? Open an [issue](https://github.com/axadrn/moin/issues) with its name and link. An app is one folder, `catalog/<app>`, with two files: `app.md` says what the app is, `compose.yml` runs it. A test checks the rules.
 
 Its image must run on `amd64` and `arm64`. Its database is Postgres in the same compose file, or SQLite under `./data`, so moin can back it up.

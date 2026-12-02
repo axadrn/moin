@@ -132,7 +132,7 @@ func CloudOverview(p CloudOverviewProps) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "\" class=\"moin-link\" target=\"_blank\" rel=\"noopener\">show your deploy, report a bug or get a pull request merged</a>. The year is yours.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 4, "\" class=\"moin-link\" target=\"_blank\" rel=\"noopener\">show your deploy or report a bug</a>. The year is yours.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

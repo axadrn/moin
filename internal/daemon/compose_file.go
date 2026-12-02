@@ -35,7 +35,9 @@ import (
 //   - app.env, which the app's services read, is .env, the file docker
 //     compose also fills ${NAME} from;
 //   - the instant address stays with moin: it names this server;
-//   - the proxy's network is the file's own, not external;
+//   - so does the password: its file is on this server;
+//   - the proxy's network is the file's own, not external, and its routes
+//     are a config of the file;
 //   - a service moin built builds again from ".". A Railpack build keeps
 //     the image moin built: its plan is not in the repo.
 //
@@ -88,8 +90,7 @@ func (a *apps) composeFile(app string, number int) (string, error) {
 		// The env names railpackSecrets handed its build, which is gone.
 		delete(config, "secrets")
 	}
-	dropPassword(app, config)
-	dropInstant(app, config)
+	routes := exportRoutes(app, config, detected)
 	config = takeAlong(config, a.serverPaths(app)).(map[string]any)
 	takeEnvFile(services)
 	held, err := a.secretIn(app, config)
@@ -99,7 +100,7 @@ func (a *apps) composeFile(app string, number int) (string, error) {
 	if held != "" {
 		return "", fmt.Errorf("it holds %s, so it stays on the server: deploy from source once to see it", held)
 	}
-	err = addProxy(config)
+	err = addProxy(app, config, routes)
 	if err != nil {
 		return "", err
 	}
@@ -114,8 +115,8 @@ const minSecret = 6
 // secretIn names the env value of the app the compose file config of the
 // release in dir holds, "" for none. It looks
 // everywhere but in the settings the deploy fills in on purpose
-// (takePlaces) and in the proxy's labels, which name the domains. A
-// deploy from before v1.0.0-beta.35 wrote the values into base.json, and
+// (takePlaces). The proxy, whose routes name the domains, comes after it.
+// A deploy from before v1.0.0-beta.35 wrote the values into base.json, and
 // a restart takes the compose file from there: such a file never leaves
 // the server.
 func (a *apps) secretIn(app string, config map[string]any) (string, error) {
@@ -148,12 +149,6 @@ func (a *apps) secretIn(app string, config map[string]any) (string, error) {
 		build, _ := service["build"].(map[string]any)
 		delete(build, "context")
 		delete(build, "dockerfile")
-		labels, _ := service["labels"].(map[string]any)
-		for key := range labels {
-			if strings.HasPrefix(key, "traefik.") {
-				delete(labels, key)
-			}
-		}
 	}
 	held := ""
 	sorted := slices.Sorted(maps.Keys(secrets))
@@ -209,41 +204,38 @@ func buildAgain(app, name string, service, baseService map[string]any, railpack 
 	}
 }
 
-// dropInstant takes the routers of the instant address out of the compose
-// file: it names this server's IP, so it stays with moin. A service the
-// proxy then routes nothing to leaves its network, and without any the
-// file has no proxy.
-func dropInstant(app string, config map[string]any) {
-	instant := "traefik.http.routers." + project(app) + "-instant."
-	routed := false
+// exportRoutes are the routes of the compose file: those of the domains.
+// The instant address names this server and the password's file is
+// here, so neither goes along. A service the proxy then reaches no more
+// leaves its network, and without any the file has no proxy. Traefik
+// labels stay behind: the proxy reads only its routes.
+func exportRoutes(app string, config map[string]any, detected protocol.Detected) []routes {
+	detected.Instant = ""
 	services, _ := config["services"].(map[string]any)
-	for _, item := range services {
+	projectName, _ := config["name"].(string)
+	list := appRoutes(app, projectName, detected, services, nil)
+	routed := map[string]bool{}
+	for _, item := range list {
+		routed[item.service] = true
+	}
+	for name, item := range services {
 		service, _ := item.(map[string]any)
+		networks, _ := service["networks"].(map[string]any)
+		if !routed[name] {
+			delete(networks, proxyNetwork)
+		}
 		labels, _ := service["labels"].(map[string]any)
-		hasRouter := false
-		for key := range labels {
-			if strings.HasPrefix(key, instant) {
-				delete(labels, key)
-			} else if strings.HasPrefix(key, "traefik.http.routers.") {
-				hasRouter = true
-			}
-		}
-		if hasRouter {
-			routed = true
-			continue
-		}
 		for key := range labels {
 			if strings.HasPrefix(key, "traefik.") {
 				delete(labels, key)
 			}
 		}
-		networks, _ := service["networks"].(map[string]any)
-		delete(networks, proxyNetwork)
 	}
-	if !routed {
+	if len(list) == 0 {
 		networks, _ := config["networks"].(map[string]any)
 		delete(networks, proxyNetwork)
 	}
+	return list
 }
 
 // serverPaths are the paths of an app on this server, and how the compose
@@ -327,14 +319,14 @@ func takeEnvFile(services map[string]any) {
 }
 
 // addProxy adds the proxy as moin runs it, on ports 80 and 443 with
-// certificates from Let's Encrypt, when a service of the app is on its
-// network.
-func addProxy(config map[string]any) error {
-	networks, _ := config["networks"].(map[string]any)
-	network, _ := networks[proxyNetwork].(map[string]any)
-	if network == nil {
+// certificates from Let's Encrypt, when the app has routes. They are a
+// config of the file, which compose puts in the proxy's routes folder.
+func addProxy(app string, config map[string]any, routes []routes) error {
+	if len(routes) == 0 {
 		return nil
 	}
+	networks, _ := config["networks"].(map[string]any)
+	network, _ := networks[proxyNetwork].(map[string]any)
 	delete(network, "external")
 	services, _ := config["services"].(map[string]any)
 	name := proxyService
@@ -344,7 +336,17 @@ func addProxy(config map[string]any) error {
 	if _, taken := services[name]; taken {
 		return fmt.Errorf("the app has services named %s and %s, so the proxy has no name: rename one", proxyService, proxyName)
 	}
-	volumes := []any{"/var/run/docker.sock:/var/run/docker.sock:ro", "./traefik:/data"}
+	body, err := routesYAML(routes)
+	if err != nil {
+		return err
+	}
+	configs, _ := config["configs"].(map[string]any)
+	if configs == nil {
+		configs = map[string]any{}
+		config["configs"] = configs
+	}
+	// compose reads $$ as $, as in the www redirect.
+	configs[project(app)+"-routes"] = map[string]any{"content": escape(string(body))}
 	command := []any{}
 	for _, flag := range proxyFlags("direct") {
 		command = append(command, flag)
@@ -353,7 +355,8 @@ func addProxy(config map[string]any) error {
 		"image":    proxyImage,
 		"command":  command,
 		"ports":    []any{"80:80", "443:443"},
-		"volumes":  volumes,
+		"volumes":  []any{"./traefik:/data"},
+		"configs":  []any{map[string]any{"source": project(app) + "-routes", "target": "/routes/" + app + ".yml"}},
 		"networks": []any{proxyNetwork},
 		"restart":  "unless-stopped",
 	}
