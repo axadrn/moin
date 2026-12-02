@@ -16,25 +16,32 @@ import (
 
 // The promises of backups against a real MongoDB: a copy, a restore, its
 // undo, a restore that was cut off, the daily check, and a broken copy
-// that must not pass it. Run like the other backup tests.
+// that must not pass it. One runs as the one member of a replica set, as
+// apps that watch changes need: its mirror sets itself up the same way.
+// Run like the other backup tests.
 func TestBackupMongo(t *testing.T) {
-	for _, image := range []string{"mongo:7", "mongo:8"} {
-		t.Run(image, func(t *testing.T) { testBackupMongo(t, image) })
+	login := map[string]any{"MONGO_INITDB_ROOT_USERNAME": "root", "MONGO_INITDB_ROOT_PASSWORD": "s3'cret\" x"}
+	for name, db := range map[string]map[string]any{
+		"mongo:7":             {"image": "mongo:7", "environment": login},
+		"mongo:8":             {"image": "mongo:8", "environment": login},
+		"mongo:8 replica set": {"image": "mongo:8", "command": []string{"mongod", "--replSet", "rs0"}},
+	} {
+		t.Run(name, func(t *testing.T) { testBackupMongo(t, db) })
 	}
 }
 
-func testBackupMongo(t *testing.T, image string) {
+func testBackupMongo(t *testing.T, db map[string]any) {
 	app := fmt.Sprintf("bk-mongo-%d", time.Now().UnixNano()%1e6)
 	compose := map[string]any{"services": map[string]any{
 		"web": map[string]any{"image": "alpine:latest", "command": []string{"sleep", "infinity"}, "init": true},
-		"db":  map[string]any{"image": image, "environment": map[string]string{"MONGO_INITDB_ROOT_USERNAME": "root", "MONGO_INITDB_ROOT_PASSWORD": "s3'cret\" x"}},
+		"db":  db,
 	}}
 	database := protocol.Database{Path: protocol.ServiceKey(protocol.DatabaseMongo, "db"), Kind: protocol.DatabaseMongo, Service: "db"}
 	test := newBackupTest(t, app, compose, database)
 	engine := newMongoEngine(test.b, app, database)
 	target, err := engine.target(test.ctx)
 	if err == nil {
-		err = waitFor(test.ctx, target.container, target.answers)
+		err = waitFor(test.ctx, target.container, target.takesWrites)
 	}
 	if err != nil {
 		t.Fatal(err)

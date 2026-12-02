@@ -109,6 +109,19 @@ func (t mongoTarget) answers(ctx context.Context) bool {
 	return exec.CommandContext(ctx, "docker", "exec", t.container, "mongosh", "--quiet", "--norc", "--eval", mongoLogin+`db.runCommand({ping: 1})`).Run() == nil
 }
 
+// takesWrites says the MongoDB takes writes now. A member of a replica
+// set that has no config yet, like the mirror of one, takes none: it gets
+// a config with itself as the one member, as MongoDB's docs show. With
+// no network its host is 127.0.0.1. MongoDB names the set and the port.
+func (t mongoTarget) takesWrites(ctx context.Context) bool {
+	return exec.CommandContext(ctx, "docker", "exec", t.container, "mongosh", "--quiet", "--norc", "--eval", mongoLogin+`const hello = db.hello();
+if (hello.isreplicaset) {
+	const { replication, net } = db.serverCmdLineOpts().parsed;
+	rs.initiate({_id: replication.replSetName ?? replication.replSet, members: [{_id: 0, host: "127.0.0.1:" + (net?.port ?? 27017)}]});
+}
+if (!hello.isWritablePrimary) quit(1);`).Run() == nil
+}
+
 // mongoError turns the tools' stderr into one line: the kind of the first
 // error. What follows it may quote the app's data, so none of it lands in
 // an alert or a report.
@@ -194,7 +207,7 @@ func (e *mongoEngine) Check(ctx context.Context, from source) error {
 	name, remove := e.b.apps.throwawayContainer(ctx, "check", e.app, e.database.Service)
 	defer remove()
 	check := mongoTarget{container: name}
-	if err := e.b.apps.mirror(ctx, t.container, name, nil, check.answers); err != nil {
+	if err := e.b.apps.mirror(ctx, t.container, name, nil, check.takesWrites); err != nil {
 		return notChecked{fmt.Errorf("start a MongoDB for the check: %w", err)}
 	}
 	if err := check.load(ctx, from.copy); err != nil {
