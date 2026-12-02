@@ -266,7 +266,22 @@ A command that fails exits with a code other than 0, and says why. `moin exec` e
 
 ## New versions
 
-Once a day, the CLI asks GitHub for the newest release. When one is out, it says so above the command: `moin v1.2.4 is out, you run v1.2.3.` It never updates by itself. [Updates](/docs/security#updates)
+Once an hour at most, the CLI asks GitHub for the newest release. When one is out, it says so after the command: `moin v1.2.4 is out, you run v1.2.3.` It never updates by itself. [Updates](/docs/security#updates)
+
+What it asks, exactly:
+
+- One request to `github.com/axadrn/moin/releases/latest`. GitHub answers with the newest version.
+- Only for commands you run in a terminal. The daemon and the watcher never ask.
+- It runs next to the command. When the command is done, moin waits a second at most, then drops a slow answer.
+- moin sends nothing about you. GitHub sees what every web request shows, like your IP address. moin never sees it.
+
+Turn it off:
+
+```bash
+export MOIN_NO_UPDATE_CHECK=1
+```
+
+Then hear about releases another way: the [changelog](/changelog) has an RSS feed, or on GitHub, Watch, then Custom, then Releases.
 
 ## AI agents
 
