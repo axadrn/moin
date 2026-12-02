@@ -286,19 +286,20 @@ func (w *watch) newReport(ctx context.Context, config Config, containers map[str
 
 // reportNeeds are the server-level needs that the CLI and TUI also show
 // under "Needs you", beyond alerts and per-database errors: an unconfirmed
-// or missing backup key, public SSH, and ports published past the proxy.
+// or missing backup key, a server-wide schedule that counts no more, public
+// SSH, and ports published past the proxy.
 func (w *watch) reportNeeds(ctx context.Context, config Config, statuses map[string][]protocol.DatabaseBackup) []report.Need {
 	if config.Name == "" {
 		return nil
 	}
 	var needs []report.Need
-	for _, need := range backupKeyNeeds(config, statuses) {
+	for _, need := range append(backupKeyNeeds(config, statuses), goneScheduleNeeds(config, statuses)...) {
 		needs = append(needs, report.Need{Text: need.Text, Command: need.Command})
 	}
 	if PublicSSHHere(ctx, filepath.Dir(w.apps.dir)) {
 		needs = append(needs, report.Need{
 			Text:    config.Name + ": port 22 is open to the internet.",
-			Command: build.Name + " secure " + config.Name,
+			Command: serverCommand(config.Name, "secure"),
 		})
 	}
 	published := w.apps.published(ctx)
@@ -309,7 +310,7 @@ func (w *watch) reportNeeds(ctx context.Context, config Config, statuses map[str
 		for _, port := range published[app] {
 			needs = append(needs, report.Need{
 				Text:    app + ": " + port.Text(),
-				Command: build.Name + " secure " + config.Name,
+				Command: serverCommand(config.Name, "secure"),
 			})
 		}
 	}
@@ -414,7 +415,7 @@ func (w *watch) problems(config Config, containers map[string]appContainers, sta
 			continue
 		}
 		if w.crashing(app, state.restarts) {
-			add("crash/"+app, app, app+" keeps crashing", fmt.Sprintf("Its containers restarted %d times. See why: %s logs %s", state.restarts, build.Name, app))
+			add("crash/"+app, app, app+" keeps crashing", fmt.Sprintf("Its containers restarted %d times. See why: %s", state.restarts, appCommand(app, "logs")))
 		}
 	}
 	if percent := diskPercent(w.apps.dir); w.diskFull(percent) {

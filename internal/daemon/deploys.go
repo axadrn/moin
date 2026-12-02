@@ -16,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -57,10 +56,13 @@ type DeployRecord struct {
 	Status string `json:"status"`
 	// Error is what a failed deploy failed with.
 	Error string `json:"error,omitempty"`
-	// Commit is the commit of the code the release runs. Image is the
-	// image of its main service as you named it, ImageID the start of
-	// Docker's ID of it. Catalog is the catalog app it runs.
+	// Commit is the commit of the code the release runs, and Folder the
+	// folder of the repo it came from, like apps/web, or "." for the root
+	// of the repo. Folder is "" for a release from before moin kept it.
+	// Image is the image of its main service as you named it, ImageID the
+	// start of Docker's ID of it. Catalog is the catalog app it runs.
 	Commit  string `json:"commit,omitempty"`
+	Folder  string `json:"folder,omitempty"`
 	Image   string `json:"image,omitempty"`
 	ImageID string `json:"image_id,omitempty"`
 	Catalog string `json:"catalog,omitempty"`
@@ -126,7 +128,7 @@ func DeployLogHere(dir, app string, number int) (DeployLog, error) {
 		return DeployLog{}, err
 	}
 	if !slices.Contains(numbers, number) {
-		return DeployLog{}, fmt.Errorf("v%d of %s is not on the server: see them with `%s deploys %s`", number, app, build.Name, app)
+		return DeployLog{}, fmt.Errorf("v%d of %s is not on the server: see them with `%s`", number, app, appCommand(app, "deploys"))
 	}
 	deploy := DeployLog{DeployRecord: a.record(app, number)}
 	deploy.Live = number == a.current(app)
@@ -221,10 +223,10 @@ func (a *apps) newRecord(start protocol.DeployStart) DeployRecord {
 	}
 	switch {
 	case start.SourceFile != "":
-		record.Commit = archiveCommit(start.SourceFile)
+		record.Commit, record.Folder = archiveCommit(start.SourceFile), start.Folder
 	case start.Catalog == "":
 		base := a.record(start.App, cmp.Or(start.FromNumber, a.current(start.App)))
-		record.Commit, record.Catalog = base.Commit, base.Catalog
+		record.Commit, record.Folder, record.Catalog = base.Commit, base.Folder, base.Catalog
 		if record.Image == "" {
 			record.Image, record.ImageID = base.Image, base.ImageID
 		}

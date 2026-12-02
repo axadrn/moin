@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,27 +10,36 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/style"
 )
 
-// deploy is `moin deploy [server]`: it sends the committed source of this
-// folder to the server, which builds and starts it. The server is one of
-// yours, with moin: `servers add` sets it up. Later deploys go to where
-// the app runs.
+// deploy is `moin deploy --app <app> --server <server>`: it sends the
+// last commit of this folder to the server, which builds and starts it as
+// the app. The server is one of yours, with moin: `servers add` sets it
+// up.
 func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("deploy", "deploy [server] [--image <image> | --catalog <name> [--domain <domain>]] [--app <name>] [--no-copy] [--json]").withServer().withJSON()
+	flags := newFlags("deploy", "deploy --app <app> --server <server> [--image <image> | --catalog <name> [--domain <domain>]] [--no-copy] [--force] [--json]").withApp().withJSON()
 	noCopy := flags.Bool("no-copy", false, flags.does("no-copy"))
+	force := flags.Bool("force", false, flags.does("force"))
 	image := flags.String("image", "", flags.does("image"))
 	catalogApp := flags.String("catalog", "", flags.does("catalog"))
 	domain := flags.String("domain", "", flags.does("domain"))
-	appName := flags.String("app", "", flags.does("app"))
 	if err := flags.parse(args); err != nil {
 		return err
+	}
+	if flags.NArg() == 1 && flags.serverNamed() == "" {
+		// The server as a word, as deploy took it before.
+		if server, ok := serverOf(flags.Arg(0)); ok {
+			return fmt.Errorf("%s deploy takes no word. The server is --server %s. Type: `%s`", build.Name, server, flags.line(cmp.Or(flags.appNamed(), "<app>"), server, 0))
+		}
 	}
 	if *image != "" && *catalogApp != "" {
 		return errors.New("deploy takes --image or --catalog, not both")
@@ -41,10 +51,11 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if _, ok := catalog.Compose(*catalogApp); *catalogApp != "" && !ok {
 		return fmt.Errorf("the catalog has no %s: see them with `%s catalog`", *catalogApp, build.Name)
 	}
-	app, err := deployedApp(*appName, *catalogApp)
+	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}
+	server := flags.serverNamed()
 	// With --json, stdout is for the JSON alone: the log goes to stderr.
 	log := stdout
 	if flags.json() {
@@ -53,10 +64,6 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	// What to send first: without a commit there is nothing to deploy,
 	// wherever it goes.
 	from, err := deploySource(ctx, *image, *catalogApp, log)
-	if err != nil {
-		return err
-	}
-	server, err := deployServer(ctx, flags, app, stdin)
 	if err != nil {
 		return err
 	}
@@ -74,15 +81,21 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err := checkServer(ctx, server, log); err != nil {
 		return err
 	}
-	// The app goes there: what the deploy says to do next, like `moin env
-	// push`, finds it even when this first deploy fails.
-	rememberApp(server, app)
+	// A deploy that sends this folder, its source or with --image its
+	// compose.yml, must move the app forward. --catalog sends nothing.
+	folder := ""
+	if *catalogApp == "" {
+		folder = repoFolder(ctx)
+		if err := forward(ctx, server, app, folder, *force, flags.line(app, server, 0)+" --force"); err != nil {
+			return err
+		}
+	}
 	if *image != "" {
 		if err := bringImage(ctx, server, *image, log); err != nil {
 			return err
 		}
 	}
-	result, err := runDeploy(ctx, server, app, *image, *catalogApp, *domain, *noCopy, log)
+	result, err := runDeploy(ctx, server, app, folder, *image, *catalogApp, *domain, *noCopy, log)
 	if err != nil {
 		return err
 	}
@@ -100,43 +113,11 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		if status, err := quietStatus(ctx, server); err == nil && len(status.Watchers) == 0 {
 			fmt.Fprintln(stdout)
 			fmt.Fprintln(stdout, "  "+style.Muted.Render("Nobody watches "+server+" yet. If it dies at 3 a.m., your users tell you first."))
-			fmt.Fprintln(stdout, "  "+command(stdout, build.Name+" watcher connect "+server)+"   "+style.Muted.Render("30 days free. No card."))
+			fmt.Fprintln(stdout, "  "+command(stdout, build.Name+" watcher connect --server "+server)+"   "+style.Muted.Render("30 days free. No card."))
 		}
 		return offerClose(ctx, server, stdin, stdout)
 	}
 	return nil
-}
-
-// deployedApp is the app's name: --app, else the catalog app's name, else
-// this folder's.
-func deployedApp(appName, catalogApp string) (string, error) {
-	if appName == "" && catalogApp != "" {
-		appName = catalogApp
-	}
-	if appName != "" {
-		return appName, checkApp(appName)
-	}
-	name, err := folderName()
-	if err != nil {
-		return "", err
-	}
-	if checkApp(name) != nil {
-		return "", fmt.Errorf("this folder's name %q is not an app name: lowercase letters, digits and dashes. Name the app with --app, like `%s deploy <server> --app my-app`", name, build.Name)
-	}
-	return name, nil
-}
-
-// deployServer is where the deploy goes: the server named, else the one
-// that runs the app already. The first deploy picks one of your servers
-// on a terminal.
-func deployServer(ctx context.Context, flags *flagSet, app string, stdin io.Reader) (string, error) {
-	if flags.NArg() > 1 {
-		return "", flags.wrong()
-	}
-	if flags.NArg() == 1 {
-		return knownServer(flags.Arg(0))
-	}
-	return appServer(ctx, flags, app, stdin, fmt.Errorf("where to? The first deploy of %s names the server: `%s deploy <server>`. A new one: `%s servers add <user@host>`", app, build.Name, build.Name))
 }
 
 // deploySource says what the deploy sends, like "3f2a9c1" or "catalog
@@ -173,9 +154,74 @@ func onRemote(ctx context.Context) (remote string, ok bool) {
 	return "", false
 }
 
+// repoFolder is the folder of the repo this deploy sends, like apps/web,
+// or "." for the root of the repo: git archive sends only the folder it
+// runs in.
+func repoFolder(ctx context.Context) string {
+	prefix, _ := gitOutput(ctx, "rev-parse", "--show-prefix")
+	return cmp.Or(strings.TrimSuffix(prefix, "/"), ".")
+}
+
+// forward stops a deploy of this folder that would not move the app
+// forward. The folder must have the commit that runs live: else it holds
+// another app's code, an older copy, or history that was rewritten, and
+// the deploy would replace the app with it. It must be the folder of the
+// repo the live release came from too: the apps of a monorepo share one
+// history, so only the folder tells them apart. A release from before
+// moin kept its folder is not checked for it. A live release without a
+// commit, of the catalog or an image, is replaced by no folder either.
+// --force, the command again, deploys anyway. An app that follows a
+// branch takes its code from there, never from a folder. A new app, and
+// a server that says none of this, have nothing to check.
+func forward(ctx context.Context, server, app, folder string, force bool, again string) error {
+	status, err := serverStatus(ctx, server)
+	if err != nil {
+		return err
+	}
+	index := slices.IndexFunc(status.Apps, func(each daemon.AppStatus) bool { return each.Name == app })
+	if index < 0 {
+		return nil
+	}
+	live := status.Apps[index]
+	if live.Branch != "" {
+		return fmt.Errorf("%s follows %s on %s. Push to deploy, or stop following first: `%s follow --app %s --server %s --off`", app, live.Branch, server, build.Name, app, server)
+	}
+	switch {
+	case force:
+		return nil
+	case live.Folder != "" && live.Folder != folder:
+		return fmt.Errorf("%s on %s was deployed from %s. This folder is %s. cd to %s, or: `%s`",
+			app, server, folderName(live.Folder), folderName(folder), folderName(live.Folder), again)
+	case live.Commit != "":
+		// No when HEAD does not build on it, and when git does not know it.
+		if exec.CommandContext(ctx, "git", "merge-base", "--is-ancestor", live.Commit, "HEAD").Run() == nil {
+			return nil
+		}
+		return fmt.Errorf("%s runs %s of %s, deployed %s. This folder does not have it: another app's code, an older copy, or history that was rewritten (rebase, squash, amend). git pull, or deploy the right folder. If you rewrote it on purpose: `%s`",
+			server, live.Commit[:min(len(live.Commit), 7)], app, human.Ago(live.Deployed, time.Now()), again)
+	case live.Catalog != "":
+		return fmt.Errorf("%s on %s runs the catalog app %s. Deploying this folder replaces it: `%s`", app, server, live.Catalog, again)
+	case live.Image != "":
+		return fmt.Errorf("%s on %s runs the image %s. Deploying this folder replaces it: `%s`", app, server, live.Image, again)
+	}
+	return nil
+}
+
+// folderName says a folder of the repo in words: "." is its root.
+func folderName(folder string) string {
+	if folder == "." {
+		return "the root of the repo"
+	}
+	return folder
+}
+
 // runDeploy runs the deploy on the server and shows its log as it comes.
-func runDeploy(ctx context.Context, server, app, image, catalogApp, domain string, noCopy bool, stdout io.Writer) (daemon.Result, error) {
+// folder is the folder of the repo the source comes from, for its record.
+func runDeploy(ctx context.Context, server, app, folder, image, catalogApp, domain string, noCopy bool, stdout io.Writer) (daemon.Result, error) {
 	args := []string{"deploy", app}
+	if folder != "" {
+		args = append(args, "--folder", folder)
+	}
 	if noCopy {
 		args = append(args, "--no-copy")
 	}
@@ -234,7 +280,7 @@ func hasBucket(ctx context.Context, server string) bool {
 func printLive(stdout io.Writer, result daemon.Result, server string, bucket bool) {
 	fmt.Fprintln(stdout)
 	if len(result.Addresses) == 0 {
-		done(stdout, "%s v%d runs. It has no domain yet: `%s domains add %s <domain>`", result.App, result.Release, build.Name, result.App)
+		done(stdout, "%s v%d runs. It has no domain yet: `%s domains add <domain> --app %s --server %s`", result.App, result.Release, build.Name, result.App, server)
 		return
 	}
 	done(stdout, "%s v%d is live: %s", result.App, result.Release, result.Addresses[0])
@@ -247,9 +293,9 @@ func printLive(stdout io.Writer, result daemon.Result, server string, bucket boo
 	switch {
 	case len(result.Databases) == 0:
 	case !bucket:
-		hint(stdout, strings.Join(result.Databases, " and ")+" found. No backup yet:", build.Name+" bucket set "+server)
+		hint(stdout, strings.Join(result.Databases, " and ")+" found. No backup yet:", build.Name+" backups set --server "+server+" --bucket <name>")
 	default:
-		hint(stdout, strings.Join(result.Databases, " and ")+" found. See its backups:", build.Name+" backups "+result.App)
+		hint(stdout, strings.Join(result.Databases, " and ")+" found. See its backups:", build.Name+" backups --app "+result.App+" --server "+server)
 	}
 }
 
@@ -385,7 +431,7 @@ func warnOtherVersion(stdout io.Writer, server, version string) {
 		return
 	}
 	fmt.Fprintln(stdout, style.Warning.Render(fmt.Sprintf("%s runs %s %s, this CLI is %s.", server, build.Name, version, build.Version)))
-	hint(stdout, "Put this version there with", build.Name+" update "+server)
+	hint(stdout, "Put this version there with", build.Name+" update --server "+server)
 }
 
 // installMoin puts this CLI's version of moin on a server: for a release

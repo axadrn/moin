@@ -29,9 +29,10 @@ import (
 //
 // compose.json is the user's compose.yml after `docker compose config`, with
 // each ${VAR} kept, image tags per release and the data mounts filled in;
-// the services that get the env read app.env. Every compose command on it
-// reads .env and app.env (composeArgs), so Docker fills in ${VAR} when it
-// starts the containers, and no file but app.env holds a value of the env.
+// the main service of a compose file moin made reads app.env (finish).
+// Every compose command on it reads .env and app.env (composeArgs), so
+// Docker fills in ${VAR} when it starts the containers, and no file but
+// app.env holds a value of the env.
 // Starting an old compose.json again is a rollback: same images, the env
 // as it is now.
 const (

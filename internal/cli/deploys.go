@@ -18,26 +18,22 @@ import (
 // deployName is a deploy as you name it on the command line, like v12.
 var deployName = regexp.MustCompile(`^v[0-9]+$`)
 
-// deploys is `moin deploys [app] [v12]`: the app's deploys, newest first,
-// each with where it came from, what it brought and how it ended. With a
-// deploy, what that deploy printed.
+// deploys is `moin deploys`: the deploys of every app, newest first,
+// each with where it came from, what it brought and how it ended. --app
+// and --server narrow it. `moin deploys v12 --app <app> --server <server>`
+// shows what that deploy printed.
 func deploys(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("deploys", "deploys [app] [v12] [--server <server>] [--json]").withServer().withJSON()
+	flags := newFlags("deploys", "deploys [--app <app>] [--server <server>] [--json], or deploys v12 --app <app> --server <server>").withApp().withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	rest := flags.Args()
-	number := 0
-	if n := len(rest); n > 0 && deployName.MatchString(rest[n-1]) {
-		number, _ = strconv.Atoi(strings.TrimPrefix(rest[n-1], "v"))
-		rest = rest[:n-1]
-	}
-	app, err := deploysApp(flags, rest)
-	if err != nil {
-		return err
-	}
-	return onApp(ctx, flags, app, func(server string) error {
-		if number > 0 {
+	if n := flags.NArg(); n > 0 && deployName.MatchString(flags.Arg(n-1)) {
+		app, rest, err := appFlags(ctx, flags, 1)
+		if err != nil {
+			return err
+		}
+		number, _ := strconv.Atoi(strings.TrimPrefix(rest[0], "v"))
+		return onApp(ctx, flags, app, func(server string) error {
 			var deploy daemon.DeployLog
 			if err := sshJSON(ctx, server, []string{"deploys", app, strconv.Itoa(number)}, nil, &deploy); err != nil {
 				return err
@@ -47,34 +43,46 @@ func deploys(ctx context.Context, args []string, stdout io.Writer) error {
 			}
 			printDeployLog(stdout, deploy)
 			return nil
-		}
-		var list []daemon.DeployRecord
-		if err := sshJSON(ctx, server, []string{"deploys", app}, nil, &list); err != nil {
+		})
+	}
+	list := []appDeploys{}
+	err := eachApp(ctx, flags, func(server, app string) error {
+		var records []daemon.DeployRecord
+		if err := sshJSON(ctx, server, []string{"deploys", app}, nil, &records); err != nil {
 			return err
 		}
-		if flags.json() {
-			return printJSON(stdout, list)
-		}
-		printDeploys(stdout, app, list, time.Now())
+		list = append(list, appDeploys{Server: server, App: app, Deploys: records})
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	if flags.json() {
+		return printJSON(stdout, list)
+	}
+	if len(list) == 0 {
+		fmt.Fprintln(stdout, noApps(flags, "deploys"))
+	}
+	for index, each := range list {
+		if index > 0 {
+			fmt.Fprintln(stdout)
+		}
+		fmt.Fprintln(stdout, style.Bold.Render(each.App)+style.Muted.Render(" on "+each.Server))
+		printDeploys(stdout, each.Server, each.App, each.Deploys, time.Now())
+	}
+	return nil
 }
 
-// deploysApp is the app of `moin deploys`: the one named, else this
-// folder's.
-func deploysApp(flags *flagSet, rest []string) (string, error) {
-	switch len(rest) {
-	case 0:
-		return folderApp()
-	case 1:
-		return rest[0], checkApp(rest[0])
-	}
-	return "", flags.wrong()
+// appDeploys is the deploys of one app on one server, for `moin deploys`.
+type appDeploys struct {
+	Server  string                `json:"server"`
+	App     string                `json:"app"`
+	Deploys []daemon.DeployRecord `json:"deploys"`
 }
 
 // printDeploys is the table of `moin deploys`. When the newest deploy
 // failed, it says how to read why.
-func printDeploys(stdout io.Writer, app string, list []daemon.DeployRecord, now time.Time) {
+func printDeploys(stdout io.Writer, server, app string, list []daemon.DeployRecord, now time.Time) {
 	rows := [][]string{}
 	for _, deploy := range list {
 		took := ""
@@ -85,7 +93,7 @@ func printDeploys(stdout io.Writer, app string, list []daemon.DeployRecord, now 
 	}
 	table(stdout, []string{"DEPLOY", "WHEN", "FROM", "WHAT", "STATE", "TOOK"}, rows)
 	if len(list) > 0 && list[0].Status == "failed" {
-		hint(stdout, "Why it failed:", fmt.Sprintf("%s deploys %s v%d", build.Name, app, list[0].Number))
+		hint(stdout, "Why it failed:", fmt.Sprintf("%s deploys v%d --app %s --server %s", build.Name, list[0].Number, app, server))
 	}
 }
 

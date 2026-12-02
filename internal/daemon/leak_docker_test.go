@@ -104,12 +104,12 @@ func TestNoEnvValueLeaks(t *testing.T) {
 		}
 		return string(out)
 	}
-	// The containers see the values: the app's env, the source's .env and
-	// the env_file of the source, filled in by Docker.
+	// The containers see the values they name: from the app's env, the
+	// source's .env and the env_file of the source, filled in by Docker.
 	seesValues := func(secret string) {
 		t.Helper()
 		web, worker := env("web"), env("worker")
-		for _, line := range []string{"POSTGRES_PASSWORD=" + secret, "DB_PASSWORD=" + secret, "DATABASE_URL=postgres://u:" + secret + "@db/x", "FROM_REPO=from-the-repo"} {
+		for _, line := range []string{"POSTGRES_PASSWORD=" + secret, "DATABASE_URL=postgres://u:" + secret + "@db/x", "FROM_REPO=from-the-repo"} {
 			if !strings.Contains(web, line+"\n") {
 				t.Errorf("web lacks %s:\n%s", line, web)
 			}
@@ -254,7 +254,6 @@ func TestRemoveWithoutVariable(t *testing.T) {
 	t.Cleanup(func() {
 		_ = exec.Command("docker", "compose", "-p", app, "down", "--volumes", "--remove-orphans").Run()
 	})
-	// Not on the main service: that one reads app.env itself.
 	compose := "services:\n  web:\n    image: busybox:latest\n    command: [\"sleep\", \"3600\"]\n  db:\n    image: busybox:latest\n    command: [\"sleep\", \"3600\"]\n    environment:\n      NEED: ${NEED:?set NEED}\n"
 	source := sourceFile(t, map[string]string{"compose.yml": compose})
 	var done deployDone

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -312,7 +313,7 @@ func (f *fakeBucket) put(b *backups, database protocol.Database, id string, body
 // the last check restored.
 func TestPruneKeepsTheNewestAndTheProven(t *testing.T) {
 	b, database := shopWithSQLite(t)
-	bucket := withFakeBucket(t, b, Config{Backups: Backups{Schedule: Schedule{Keep: "1d"}}})
+	bucket := withFakeBucket(t, b, Config{Backups: Backups{Apps: map[string]Schedule{"shop": {Keep: "1d"}}}})
 	now := time.Now().UTC()
 	ages := map[string]time.Duration{"jumped": -30 * day, "hour": time.Hour, "two hours": 2 * time.Hour, "three days": 3 * day, "proven": 4 * day, "five days": 5 * day}
 	ids := map[string]string{}
@@ -601,5 +602,44 @@ func TestExtraDatabase(t *testing.T) {
 	// POSTGRES_DB=postgres: it is the main one, already in the list.
 	if extraDatabase("postgres", "postgres") {
 		t.Error("the main database is no extra one")
+	}
+}
+
+// The check's database is a mirror of the live one: the image, the
+// entrypoint and the command docker inspect says, no network, and its own
+// settings by name only, as arguments show in ps.
+func TestMirrorArgs(t *testing.T) {
+	for _, test := range []struct {
+		inspect string
+		env     []string
+		args    []string
+		want    string
+	}{
+		{
+			inspect: `{"Image": "sha256:aa", "Config": {"Image": "postgres:17", "Entrypoint": ["docker-entrypoint.sh"], "Cmd": ["postgres", "-c", "shared_preload_libraries=pgaudit"]}}`,
+			env:     []string{"POSTGRES_PASSWORD=s3cret", "POSTGRES_USER=app"},
+			want:    "run -d --name check --network none -e POSTGRES_PASSWORD -e POSTGRES_USER --entrypoint docker-entrypoint.sh sha256:aa postgres -c shared_preload_libraries=pgaudit",
+		},
+		{
+			inspect: `{"Image": "sha256:bb", "Config": {"Entrypoint": ["sh", "-c", "exec redis-server \"$@\"", "sh"], "Cmd": ["--port", "6380"]}}`,
+			args:    []string{"--appendonly", "no"},
+			want:    "run -d --name check --network none --entrypoint sh sha256:bb -c exec redis-server \"$@\" sh --port 6380 --appendonly no",
+		},
+		{
+			inspect: `{"Image": "sha256:cc", "Config": {"Entrypoint": null, "Cmd": ["mongod", "--replSet", "rs0"]}}`,
+			want:    "run -d --name check --network none --entrypoint  sha256:cc mongod --replSet rs0",
+		},
+	} {
+		var live inspected
+		if err := json.Unmarshal([]byte(test.inspect), &live); err != nil {
+			t.Fatal(err)
+		}
+		args := mirrorArgs("check", live, test.env, test.args)
+		if got := strings.Join(args, " "); got != test.want {
+			t.Errorf("%s\n got %s\nwant %s", test.inspect, got, test.want)
+		}
+		if slices.ContainsFunc(args, func(arg string) bool { return strings.Contains(arg, "s3cret") }) {
+			t.Errorf("a password in the arguments: %q", args)
+		}
 	}
 }

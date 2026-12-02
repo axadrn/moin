@@ -61,15 +61,15 @@ It is one Docker container, `moin-traefik`. One for all apps of the server.
 
 You never touch it:
 
-- `moin domains add my-app my-app.example.com` adds a domain. The certificate follows by itself.
-- `moin password my-app` asks every visitor for a password.
-- `moin update my-server` brings a new proxy, when a release has one.
+- `moin domains add my-app.example.com --app my-app --server my-server` adds a domain. The certificate follows by itself.
+- `moin password set --app my-app --server my-server` asks every visitor for a password.
+- `moin update --server my-server` brings a new proxy, when a release has one.
 - A `traefik.` label in your `compose.yml` does nothing. The proxy reads only the routes moin writes.
 
 To see it, ask for the compose file of an app with a domain. The proxy is one service in it, with its routes:
 
 ```bash
-moin compose my-app
+moin compose --app my-app --server my-server
 ```
 
 Port 80 already taken, like by an nginx that came with the server? moin says so before it starts the proxy. [If it breaks](/docs/deploy#if-it-breaks)
@@ -81,7 +81,7 @@ The proxy needs 80 and 443 open to the internet. Bots knock there all day. A doo
 A Cloudflare Tunnel does that. The proxy gets its visitors through the tunnel. Ports 80 and 443 close.
 
 ```bash
-moin secure my-server
+moin secure --server my-server
 ```
 
 That is our advice, if Cloudflare may see your traffic. [Cloudflare Tunnel](/docs/basics/cloudflare-tunnel) · [Cloudflare Tunnel and the firewall](/docs/security#cloudflare-tunnel-and-the-firewall)

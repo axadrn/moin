@@ -47,7 +47,7 @@ The provider's snapshots help with some of these. They live at the same provider
 moin finds your SQLite, Postgres, MySQL, MariaDB, MongoDB, ClickHouse and Redis databases by itself. Once you give it a bucket, it copies each one every hour.
 
 ```bash
-moin bucket set my-server
+moin backups set --server my-server --bucket backups
 ```
 
 A bucket is storage for files, at any S3-compatible provider. Pick one at another provider than your server. That is the "far away".
@@ -62,7 +62,7 @@ Then, every day:
 So "backed up" means: copied, restored and read. If that fails, you get an alert, and `moin` shows a `!` line.
 
 ```bash
-moin backups my-app
+moin backups --app my-app --server my-server
 ```
 
 ```text
@@ -90,7 +90,7 @@ A server that is broken into holds the key to its bucket. That key can delete co
 ## Restore
 
 ```bash
-moin restore my-app
+moin backups restore --app my-app --server my-server --to <copy>
 ```
 
-Pick a copy, and moin puts it back. It builds the database beside the live one, switches in one quick step, and keeps the old data as an undo. [Restore](/docs/backups#restore)
+Name a copy from `moin backups`, and moin puts it back. It builds the database beside the live one, switches in one quick step, and keeps the old data as an undo. [Restore](/docs/backups#restore)

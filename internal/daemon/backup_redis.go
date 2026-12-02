@@ -27,12 +27,12 @@ import (
 // on the volume of the Redis for a moment, next to its data.
 //
 // Redis loads a dump only when it starts, and never over what it holds.
-// So the check and the restore start a second Redis of the same image
-// with the dump, in a throwaway container. The check asks that one how
-// many keys it has. The restore has the live Redis take everything from
-// it, as a replica does: Redis itself swaps its data and writes its own
-// files, the append only file too. Nothing stops, and no file of the
-// live Redis is touched by hand.
+// So the check starts a mirror of the service with the dump and asks it
+// how many keys it has. The restore starts a second Redis of the same
+// image with the dump, in a throwaway container, and has the live Redis
+// take everything from it, as a replica does: Redis itself swaps its
+// data and writes its own files, the append only file too. Nothing
+// stops, and no file of the live Redis is touched by hand.
 //
 // The restore is the one of overLive: the live data is kept as a dump on
 // the server, the undo, first.
@@ -62,16 +62,17 @@ const redisSidePort = "16399"
 
 func (e *redisEngine) target(ctx context.Context) (redisTarget, error) {
 	a := e.b.apps
-	container, image, err := a.serviceContainer(ctx, e.app, e.database.Service, "Redis")
+	container, err := a.serviceContainer(ctx, e.app, e.database.Service, "Redis")
 	if err != nil {
 		return redisTarget{}, err
 	}
-	out, err := a.output(ctx, "docker", "inspect", "-f", "{{json .Args}}", container)
+	out, err := a.output(ctx, "docker", "inspect", "-f", "{{.Image}} {{json .Args}}", container)
 	if err != nil {
 		return redisTarget{}, err
 	}
+	image, argsJSON, _ := strings.Cut(strings.TrimSpace(out), " ")
 	var args []string
-	_ = json.Unmarshal([]byte(out), &args)
+	_ = json.Unmarshal([]byte(argsJSON), &args)
 	return redisTarget{container: container, image: image, password: redisArg(args, "--requirepass"), port: redisArg(args, "--port")}, nil
 }
 
@@ -191,14 +192,14 @@ func (e *redisEngine) Size(ctx context.Context) (int64, error) {
 	return size, nil
 }
 
-// second starts a throwaway container of the target's image in network.
-// It only sleeps, until serve starts a Redis in it. what is "check" or
-// "restore". remove takes the container and its data away.
-func (e *redisEngine) second(ctx context.Context, t redisTarget, what, network string) (second redisTarget, remove func(), err error) {
-	name, remove := e.b.apps.throwawayContainer(ctx, what, e.app, e.database.Service)
+// second starts a throwaway container of the target's image in the
+// network of the live container. It only sleeps, until serve starts a
+// Redis in it. remove takes the container and its data away.
+func (e *redisEngine) second(ctx context.Context, t redisTarget) (second redisTarget, remove func(), err error) {
+	name, remove := e.b.apps.throwawayContainer(ctx, "restore", e.app, e.database.Service)
 	// One that was cut off left.
 	remove()
-	_, err = e.b.apps.output(ctx, "docker", "run", "-d", "--name", name, "--network", network, "--entrypoint", "sleep", t.image, "86400")
+	_, err = e.b.apps.output(ctx, "docker", "run", "-d", "--name", name, "--network", "container:"+t.container, "--entrypoint", "sleep", t.image, "86400")
 	if err != nil {
 		remove()
 		return redisTarget{}, nil, err
@@ -206,42 +207,53 @@ func (e *redisEngine) second(ctx context.Context, t redisTarget, what, network s
 	return redisTarget{container: name, image: t.image, port: redisSidePort}, remove, nil
 }
 
-// serve puts a gzipped dump into the throwaway container, has the image's
-// own redis-check-rdb read it, and starts a Redis there that loads it.
-// That Redis listens on 127.0.0.1 only and writes nothing to the disk.
-func (t redisTarget) serve(ctx context.Context, dump io.Reader) error {
+// redisExec runs docker exec with stdin. What it says goes to the
+// server's log only.
+func redisExec(ctx context.Context, stdin io.Reader, args ...string) error {
+	command := exec.CommandContext(ctx, "docker", append([]string{"exec", "-i"}, args...)...)
+	command.Stdin = stdin
+	out, err := command.CombinedOutput()
+	if err != nil {
+		slog.Error("redis: a command failed", "command", args, "output", string(out))
+	}
+	return err
+}
+
+// put writes a gzipped dump to /data/dump.rdb in the container.
+func (t redisTarget) put(ctx context.Context, dump io.Reader) error {
 	unzipped, err := gzip.NewReader(dump)
 	if err != nil {
 		return fmt.Errorf("the copy is not gzipped: %w", err)
 	}
-	run := func(stdin io.Reader, args ...string) error {
-		command := exec.CommandContext(ctx, "docker", append([]string{"exec", "-i"}, args...)...)
-		command.Stdin = stdin
-		out, err := command.CombinedOutput()
-		if err != nil {
-			slog.Error("redis: the second Redis", "command", args, "output", string(out))
-		}
-		return err
-	}
-	if err := run(unzipped, t.container, "sh", "-c", "cat > /data/dump.rdb"); err != nil {
+	if err := redisExec(ctx, unzipped, t.container, "sh", "-c", "cat > /data/dump.rdb"); err != nil {
 		return fmt.Errorf("write the dump: %w", err)
 	}
-	if err := run(nil, t.container, "redis-check-rdb", "/data/dump.rdb"); err != nil {
+	return nil
+}
+
+// serve puts a gzipped dump into the throwaway container, has the image's
+// own redis-check-rdb read it, and starts a Redis there that loads it.
+// That Redis listens on 127.0.0.1 only and writes nothing to the disk.
+func (t redisTarget) serve(ctx context.Context, dump io.Reader) error {
+	if err := t.put(ctx, dump); err != nil {
+		return err
+	}
+	if err := redisExec(ctx, nil, t.container, "redis-check-rdb", "/data/dump.rdb"); err != nil {
 		return errors.New("the copy is not a dump Redis reads")
 	}
-	if err := run(nil, "-d", t.container, "redis-server", "--port", t.port, "--bind", "127.0.0.1", "--dir", "/data", "--save", "", "--appendonly", "no"); err != nil {
+	if err := redisExec(ctx, nil, "-d", t.container, "redis-server", "--port", t.port, "--bind", "127.0.0.1", "--dir", "/data", "--save", "", "--appendonly", "no"); err != nil {
 		return fmt.Errorf("start a Redis with the dump: %w", err)
 	}
-	if err := waitFor(ctx, t.answers); err != nil {
+	if err := waitFor(ctx, t.container, t.answers); err != nil {
 		return fmt.Errorf("the Redis with the dump: %w", err)
 	}
 	return nil
 }
 
-// Check loads a copy into a second Redis of the same image, in a
-// throwaway container without a network, and asks it how many keys it
-// has: a Redis reads every key of a dump to load it. Then it removes the
-// container. Nothing of the check touches the app's own Redis.
+// Check loads a copy into a mirror of the app's Redis, which has no
+// network, and asks it how many keys it has: a Redis reads every key of
+// a dump to load it. Then it removes the mirror. Nothing of the check
+// touches the app's own Redis.
 func (e *redisEngine) Check(ctx context.Context, from source) error {
 	t, err := e.target(ctx)
 	if err == nil {
@@ -250,13 +262,30 @@ func (e *redisEngine) Check(ctx context.Context, from source) error {
 	if err != nil {
 		return notChecked{err}
 	}
-	check, remove, err := e.second(ctx, t, "check", "none")
-	if err != nil {
-		return notChecked{fmt.Errorf("start a container for the check: %w", err)}
-	}
+	name, remove := e.b.apps.throwawayContainer(ctx, "check", e.app, e.database.Service)
 	defer remove()
-	if err := check.serve(ctx, from.copy); err != nil {
+	// The mirror keeps the port and the password of the live Redis. It
+	// loads /data/dump.rdb, and no append only file, which it would load
+	// instead.
+	check := redisTarget{container: name, password: t.password, port: t.port}
+	err = e.b.apps.mirror(ctx, t.container, name, nil, check.answers, "--dir", "/data", "--dbfilename", "dump.rdb", "--appendonly", "no")
+	if err != nil {
+		return notChecked{fmt.Errorf("start a Redis for the check: %w", err)}
+	}
+	// It loads a dump only when it starts. So the dump goes in, and the
+	// mirror starts again, killed so it saves nothing over the dump.
+	if err := check.put(ctx, from.copy); err != nil {
 		return err
+	}
+	_, err = e.b.apps.output(ctx, "docker", "kill", name)
+	if err == nil {
+		_, err = e.b.apps.output(ctx, "docker", "start", name)
+	}
+	if err != nil {
+		return notChecked{fmt.Errorf("start the Redis for the check again: %w", err)}
+	}
+	if err := waitFor(ctx, name, check.answers); err != nil {
+		return fmt.Errorf("the Redis with the dump: %w", err)
 	}
 	_, err = check.ask(ctx, "DBSIZE")
 	return err
@@ -270,12 +299,12 @@ func (e *redisEngine) Check(ctx context.Context, from source) error {
 func (e *redisEngine) replace(ctx context.Context, dump io.Reader) error {
 	t, err := e.target(ctx)
 	if err == nil {
-		err = waitFor(ctx, t.answers)
+		err = waitFor(ctx, t.container, t.answers)
 	}
 	if err != nil {
 		return err
 	}
-	second, remove, err := e.second(ctx, t, "restore", "container:"+t.container)
+	second, remove, err := e.second(ctx, t)
 	if err != nil {
 		return fmt.Errorf("start a container for the restore: %w", err)
 	}

@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"github.com/axadrn/moin/catalog"
-	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -93,8 +92,8 @@ type release struct {
 	// running names the images of the running release by service, for a
 	// deploy without source.
 	running map[string]string
-	// envFile is the app's env file, which every release reads, and env
-	// the values in it when the deploy started.
+	// envFile is the app's env file, which fills ${NAME} of every release,
+	// and env the values in it when the deploy started.
 	envFile string
 	env     map[string]string
 	// logf writes a line to the deploy log.
@@ -261,10 +260,6 @@ func (a *apps) fetchSource(ctx context.Context, release *release) error {
 		if err == nil {
 			err = a.makeSecrets(start.App, start.Catalog)
 		}
-		// The release reads the env with the secrets just made.
-		if err == nil {
-			release.env, err = a.env(start.App)
-		}
 	} else {
 		err = unpackFile(start.SourceFile, src)
 	}
@@ -353,7 +348,7 @@ func (a *apps) writeCompose(ctx context.Context, release *release) error {
 	if !needsProxy(release.detected) {
 		return nil
 	}
-	err = a.serveWeb(ctx, release.logf)
+	err = a.serveWeb(ctx, release.start.App, release.logf)
 	if err != nil {
 		return fmt.Errorf("proxy: %w", err)
 	}
@@ -449,6 +444,21 @@ func (a *apps) startRelease(ctx context.Context, release *release) error {
 	return nil
 }
 
+// deployAgain is the deploy to type again: with its --catalog or its
+// --image, so it never sends a folder in their place. A deploy of a
+// follow or an update is no line of yours: it stays a template.
+func deployAgain(start protocol.DeployStart) string {
+	switch {
+	case start.Source == "follow" || start.Pull:
+		return ourName + " deploy …"
+	case start.Catalog != "":
+		return appCommand(start.App, "deploy") + " --catalog " + start.Catalog
+	case start.ImageName != "":
+		return appCommand(start.App, "deploy") + " --image " + start.ImageName
+	}
+	return appCommand(start.App, "deploy")
+}
+
 // copyDataBefore makes a copy of each database just before the new release
 // touches the data. Without that copy there is no deploy: the way back
 // would be missing. --no-copy deploys all the same. A rollback is the way
@@ -460,7 +470,7 @@ func (a *apps) copyDataBefore(ctx context.Context, release *release) error {
 	case err != nil && start.FromNumber > 0:
 		release.logf("the copy before this rollback failed: %s. It goes on without it", err)
 	case err != nil:
-		return fmt.Errorf("the copy before this deploy failed: %w. Deploy anyway: %s deploy … --no-copy", err, build.Name)
+		return fmt.Errorf("the copy before this deploy failed: %w. Deploy anyway: %s --no-copy", err, deployAgain(start))
 	case len(copies) > 0:
 		release.record.Copies = copies
 		release.logf("copied the data before v%d: %s", start.Number, strings.Join(copies, ", "))
@@ -646,7 +656,7 @@ func (a *apps) rebuildMissing(ctx context.Context, release *release) error {
 		source, _ := build["context"].(string)
 		_, err = os.Stat(source)
 		if source == "" || err != nil {
-			return fmt.Errorf("image %s of service %s is gone from the server, and so is the source to build it: deploy again with moin deploy", image, name)
+			return fmt.Errorf("image %s of service %s is gone from the server, and so is the source to build it: deploy again with %s", image, name, deployAgain(release.start))
 		}
 		release.logf("image %s of service %s is gone from the server: building it again from the kept source", image, name)
 		delete(release.running, name)

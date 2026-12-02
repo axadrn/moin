@@ -11,6 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -18,14 +20,14 @@ import (
 	"github.com/axadrn/moin/internal/build"
 )
 
-// `moin follow` makes the server deploy each new commit of a branch. The
+// `moin follow set` makes the server deploy each new commit of a branch. The
 // daemon asks the repo every minute, with `git ls-remote` and a read-only
 // deploy key made on the server. A new commit is cloned and deployed the
 // way a deploy from your laptop is. Each commit is tried once; a deploy
 // that fails alerts. CI needs no key to the server: whoever can push to
 // the branch deploys.
 //
-// `moin follow --image` follows a tag in a registry instead, like
+// `moin follow set --image` follows a tag in a registry instead, like
 // ghcr.io/ada/my-app:main. Every minute the daemon asks the registry for the
 // digest of the tag, and pulls only when it changed. A new image under the tag
 // runs with the compose file of the release that runs. Whoever can push
@@ -102,6 +104,18 @@ func (a *apps) removeDeployKey(app string) error {
 	return nil
 }
 
+// FollowingHere is what app follows: its repo and branch, or its image,
+// and the last problem. An app that follows nothing has neither.
+func FollowingHere(dir, app string) (Follow, error) {
+	a := newApps(dir)
+	if err := a.mustHave(app); err != nil {
+		return Follow{}, err
+	}
+	f, _ := a.following(app)
+	f.App = app
+	return f, nil
+}
+
 // FollowHere makes app follow branch of repo. It makes the deploy key
 // the first time and returns its public half.
 func FollowHere(dir, app, repo, branch string) (Follow, error) {
@@ -109,8 +123,8 @@ func FollowHere(dir, app, repo, branch string) (Follow, error) {
 	if err := a.mustHave(app); err != nil {
 		return Follow{}, err
 	}
-	if repo == "" || strings.HasPrefix(repo, "-") {
-		return Follow{}, fmt.Errorf("%q is not a git repo", repo)
+	if !ValidRepo(repo) {
+		return Follow{}, ErrRepoWithSecret
 	}
 	if !validBranch(branch) {
 		return Follow{}, fmt.Errorf("%q is not a branch name", branch)
@@ -221,6 +235,43 @@ func (a *apps) stopFollowing(app string) error {
 		}
 	}
 	return a.removeDeployKey(app)
+}
+
+// ErrRepoWithSecret is a repo address that is none of the forms of
+// ValidRepo. It never says the address: it may hold a password.
+var ErrRepoWithSecret = errors.New("A repo address takes no password or token: the server pulls with its own deploy key. Use https://host/owner/repo.")
+
+// The forms of a repo address without a password or a token in it:
+// https://host/owner/repo, ssh://user@host:port/owner/repo and
+// user@host:owner/repo. A user is a plain name, a host a name or an IPv6
+// address in brackets. Nothing in them starts with a dash.
+var (
+	repoUser  = `[A-Za-z0-9_][A-Za-z0-9._-]*`
+	repoHost  = `([A-Za-z0-9][A-Za-z0-9.-]*|\[[0-9A-Fa-f:.]+\])`
+	repoPath  = `([A-Za-z0-9._~][A-Za-z0-9._~/-]*)`
+	httpsRepo = regexp.MustCompile(`^https?://` + repoHost + `(?::[0-9]+)?/` + repoPath + `$`)
+	repoForms = []*regexp.Regexp{
+		httpsRepo,
+		regexp.MustCompile(`^ssh://(?:` + repoUser + `@)?` + repoHost + `(?::[0-9]+)?/` + repoPath + `$`),
+		regexp.MustCompile(`^` + repoUser + `@` + repoHost + `:` + repoPath + `$`),
+	}
+)
+
+// ValidRepo reports whether repo is an address of one of the forms
+// above. Any other may hold a password or a token, and is refused.
+func ValidRepo(repo string) bool {
+	return slices.ContainsFunc(repoForms, func(form *regexp.Regexp) bool { return form.MatchString(repo) })
+}
+
+// SSHRepo is the SSH address of a valid HTTPS one, like
+// git@github.com:you/shop.git for https://github.com/you/shop: a deploy
+// key only works over SSH. Any other address stays.
+func SSHRepo(repo string) string {
+	match := httpsRepo.FindStringSubmatch(repo)
+	if match == nil {
+		return repo
+	}
+	return "git@" + match[1] + ":" + strings.TrimSuffix(strings.TrimRight(match[2], "/"), ".git") + ".git"
 }
 
 // validBranch is a branch name git takes and no option.
@@ -416,7 +467,7 @@ func whyFailed(app string, result Result, err error) error {
 	if err == nil || result.Release == 0 {
 		return err
 	}
-	return fmt.Errorf("%w. Why: `%s deploys %s v%d`", err, build.Name, app, result.Release)
+	return fmt.Errorf("%w. Why: `%s`", err, appCommand(app, "deploys", fmt.Sprintf("v%d", result.Release)))
 }
 
 // git runs git with the app's deploy key and nothing to ask, and returns

@@ -23,6 +23,9 @@ type DeployStart struct {
 	// SourceFile is a gzipped tar of the source on the server itself, which
 	// the CLI sent over SSH.
 	SourceFile string `json:"-"`
+	// Folder is the folder of the repo the source comes from, like
+	// apps/web, or "." for the root of the repo, for the record.
+	Folder string `json:"-"`
 	// Catalog deploys the catalog app of this name, such as umami: the
 	// daemon takes its compose file from the catalog built into it.
 	Catalog    string   `json:"catalog,omitempty"`
@@ -33,7 +36,7 @@ type DeployStart struct {
 	// release starts: the way on when that copy fails.
 	NoCopy bool `json:"no_copy,omitempty"`
 	// Pull fetches the newest images of every service before the start,
-	// for `moin update <app>`.
+	// for `moin update --app <app> --server <server>`.
 	Pull bool `json:"pull,omitempty"`
 	// Source is where the deploy comes from, for its record: laptop,
 	// follow, catalog, rollback or apply.

@@ -137,7 +137,7 @@ func TestBackupKeyHere(t *testing.T) {
 		}
 		return said
 	}
-	if !strings.Contains(needs(), "bucket key prod") {
+	if !strings.Contains(needs(), "backups set --new-key --server prod") {
 		t.Fatalf("without a key: %q", needs())
 	}
 	yours, _ := age.GenerateX25519Identity()
@@ -148,7 +148,7 @@ func TestBackupKeyHere(t *testing.T) {
 	if err := SetBackupKeyHere(public); err != nil {
 		t.Fatal(err)
 	}
-	if key, err := BackupKeyHere(); err != nil || key.Public != public || key.Confirmed || !strings.Contains(needs(), "bucket confirm prod") {
+	if key, err := BackupKeyHere(); err != nil || key.Public != public || key.Confirmed || !strings.Contains(needs(), "backups confirm --server prod") {
 		t.Fatalf("a new key: %+v %v %q", key, err, needs())
 	}
 	other, _ := age.GenerateX25519Identity()
@@ -173,7 +173,7 @@ func TestBackupKeyHere(t *testing.T) {
 	}
 	at := time.Now()
 	copied := map[string][]protocol.DatabaseBackup{"shop": {{Database: "/data/app.db", CopiedAt: &at}}}
-	if got := backupKeyNeeds(Config{Name: "prod"}, copied); len(got) != 1 || got[0].Command != "moin bucket key prod" {
+	if got := backupKeyNeeds(Config{Name: "prod"}, copied); len(got) != 1 || got[0].Command != "moin backups set --new-key --server prod" {
 		t.Fatalf("without a bucket, with a copy at a watcher: %v", got)
 	}
 }

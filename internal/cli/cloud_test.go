@@ -86,17 +86,14 @@ func TestCopiesInCloud(t *testing.T) {
 	if copies := inCloud(ctx, "web-1", "prod", "shop", io.Discard); len(copies) != 2 {
 		t.Errorf("--from prod: %+v", copies)
 	}
-	if database, copy, err := pickCopy(ctx, "prod", "shop", "", "", "OLD", strings.NewReader(""), io.Discard); err != nil || database != "postgres-db" || copy.Where != cloudName {
-		t.Errorf("--to OLD: %s %+v, %v", database, copy, err)
+	if database, copy := pickCopy(ctx, "prod", "shop", "", "", "OLD"); database != "postgres-db" || copy.Where != cloudName {
+		t.Errorf("--to OLD: %s %+v", database, copy)
 	}
-	if _, copy, err := pickCopy(ctx, "prod", "shop", "postgres-db", "", "NEW", strings.NewReader(""), io.Discard); err != nil || copy.Where != inBucket {
-		t.Errorf("a copy of another database was picked: %+v, %v", copy, err)
+	if _, copy := pickCopy(ctx, "prod", "shop", "postgres-db", "", "NEW"); copy.Where != inBucket {
+		t.Errorf("a copy of another database was picked: %+v", copy)
 	}
-	if _, copy, err := pickCopy(ctx, "prod", "shop", "", "", "2026-11-27T14:07", strings.NewReader(""), io.Discard); err != nil || copy.Where != inBucket {
-		t.Errorf("a time is the bucket's: %+v, %v", copy, err)
-	}
-	if _, _, err := pickCopy(ctx, "prod", "shop", "", "", "", strings.NewReader(""), io.Discard); err == nil || !strings.Contains(err.Error(), "--to") {
-		t.Errorf("without a terminal: %v", err)
+	if _, copy := pickCopy(ctx, "prod", "shop", "", "", "2026-11-27T14:07"); copy.Where != inBucket {
+		t.Errorf("a time is the bucket's: %+v", copy)
 	}
 }
 

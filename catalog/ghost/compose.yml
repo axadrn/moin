@@ -4,11 +4,11 @@ services:
     expose: ["2368"]
     environment:
       url: ${APP_URL}
-      database__client: mysql
-      database__connection__host: db
-      database__connection__user: ghost
+      database__client: ${database__client:-mysql}
+      database__connection__host: ${database__connection__host:-db}
+      database__connection__user: ${database__connection__user:-ghost}
       database__connection__password: ${DB_PASSWORD}
-      database__connection__database: ghost
+      database__connection__database: ${database__connection__database:-ghost}
     volumes:
       - ./data/content:/var/lib/ghost/content
     depends_on:
@@ -23,8 +23,8 @@ services:
       retries: 30
     environment:
       MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
-      MYSQL_DATABASE: ghost
-      MYSQL_USER: ghost
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-ghost}
+      MYSQL_USER: ${MYSQL_USER:-ghost}
       MYSQL_PASSWORD: ${DB_PASSWORD}
     volumes:
       - ./data/mysql:/var/lib/mysql

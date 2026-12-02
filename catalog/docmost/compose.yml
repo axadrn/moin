@@ -6,7 +6,7 @@ services:
       APP_URL: ${APP_URL}
       APP_SECRET: ${APP_SECRET}
       DATABASE_URL: postgresql://docmost:${DB_PASSWORD}@db:5432/docmost?schema=public
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
     volumes:
       - ./data/storage:/app/data/storage
     depends_on:
@@ -24,8 +24,8 @@ services:
       timeout: 5s
       retries: 30
     environment:
-      POSTGRES_USER: docmost
+      POSTGRES_USER: ${POSTGRES_USER:-docmost}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: docmost
+      POSTGRES_DB: ${POSTGRES_DB:-docmost}
     volumes:
       - ./data/postgres:/var/lib/postgresql/data

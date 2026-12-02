@@ -30,7 +30,7 @@ Your server never accepts a connection from the internet. So ports 80 and 443 ca
 ## With moin
 
 ```bash
-moin secure my-server
+moin secure --server my-server
 ```
 
 It closes public SSH, then asks for the token of a tunnel. A server that runs a tunnel already keeps it, and moin does not ask. Make one in the Cloudflare dashboard: Networks, Tunnels, Create a tunnel, Cloudflared. The token is the long text after `--token`.
@@ -50,7 +50,7 @@ After that, no public TCP port is left on the server. The firewall drops the res
 The web comes into the tunnel only once it reaches Cloudflare. With a wrong token, it stays where it was. To take the web out again:
 
 ```bash
-moin secure my-server --tunnel off
+moin secure --server my-server --tunnel off
 ```
 
 It comes on ports 80 and 443 again.

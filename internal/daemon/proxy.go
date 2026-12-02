@@ -310,8 +310,9 @@ func joinProxyNetwork(config, service map[string]any, app string) {
 // runs an older image or another mode. In direct mode it takes 80 and 443;
 // in tunnel mode it publishes no port and cloudflared reaches it on the
 // tunnel entrypoint. MOIN_HTTP_PORT and MOIN_HTTPS_PORT move it off 80 and
-// 443 for development.
-func (a *apps) ensureProxy(ctx context.Context, logf func(string, ...any)) error {
+// 443 for development. locked is the app whose lock the caller holds, ""
+// for none.
+func (a *apps) ensureProxy(ctx context.Context, locked string, logf func(string, ...any)) error {
 	mode := "direct"
 	if a.proxyMode != nil {
 		mode = a.proxyMode()
@@ -349,10 +350,26 @@ func (a *apps) ensureProxy(ctx context.Context, logf func(string, ...any)) error
 			return err
 		}
 	}
+	// Each under the app's lock, one at a time. locked is the app whose
+	// lock the caller holds, a deploy's, "" for none. A caller that holds
+	// one waits for no other: an app whose lock another holds keeps its
+	// file, and whoever holds it writes the routes it changes.
 	for _, app := range a.names() {
+		unlock := func() {}
+		switch {
+		case app == locked:
+		case locked == "":
+			unlock = a.lock(app)
+		default:
+			var ok bool
+			if unlock, ok = tryFileLock(a.lockFile(app)); !ok {
+				continue
+			}
+		}
 		if err := a.writeRoutes(app); err != nil {
 			logf("the routes of %s: %s", app, err)
 		}
+		unlock()
 	}
 	if old {
 		_, _ = a.output(ctx, "docker", "rm", "-f", proxyName)
@@ -392,9 +409,10 @@ func portFree(port string) error {
 }
 
 // serveWeb starts the proxy for a deploy and, behind moin's firewall,
-// opens ports 80 and 443: the first app of a server opens them.
-func (a *apps) serveWeb(ctx context.Context, logf func(string, ...any)) error {
-	if err := a.ensureProxy(ctx, logf); err != nil {
+// opens ports 80 and 443: the first app of a server opens them. The
+// deploy holds the lock of app.
+func (a *apps) serveWeb(ctx context.Context, app string, logf func(string, ...any)) error {
+	if err := a.ensureProxy(ctx, app, logf); err != nil {
 		return err
 	}
 	config, set, err := loadSecurity(filepath.Dir(a.dir))
@@ -402,7 +420,7 @@ func (a *apps) serveWeb(ctx context.Context, logf func(string, ...any)) error {
 		return err
 	}
 	s := &security{apps: a, config: config}
-	return setFirewall(ctx, firewallRules(s.config, s.web()))
+	return setFirewall(ctx, s.rulesNow, false)
 }
 
 // proxyFlags configures Traefik for the mode. In direct mode the HTTPS

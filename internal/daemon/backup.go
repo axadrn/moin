@@ -28,7 +28,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
 
-	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -296,7 +295,7 @@ var errNoBucket = errors.New("no bucket yet")
 
 // noBucket is errNoBucket with the command that sets one for server.
 func noBucket(server string) error {
-	return fmt.Errorf("%w: set one with `%s bucket set %s`", errNoBucket, build.Name, server)
+	return fmt.Errorf("%w: set one with `%s`", errNoBucket, serverCommand(server, "backups", "set", "--bucket", "<name>"))
 }
 
 // where is the bucket of a database and its folder in it.
@@ -1220,7 +1219,7 @@ func (b *backups) lockRestore(ctx context.Context, app string, out io.Writer) (u
 // restoreFrom checks that what a restore goes back to is there: the copy
 // in the bucket, which it returns, or the undo on the server.
 func (b *backups) restoreFrom(ctx context.Context, request protocol.BackupRestore, database protocol.Database) (protocol.Copy, error) {
-	hint := fmt.Sprintf("See them with `%s backups %s`", build.Name, request.App)
+	hint := fmt.Sprintf("See them with `%s`", appCommand(request.App, "backups"))
 	switch {
 	case protocol.ValidCopyID(request.Copy):
 		copies, err := b.copies(ctx, request.App, database)

@@ -55,7 +55,7 @@ templ CatalogApp(entry catalog.Entry, similar []catalog.Entry, appURL string) {
 			<section class="moin-band">
 				@components.BandHead(components.BandHeadProps{Page: true, Icon: catalogIcon(entry, true), Title: entry.Name, Line: entry.Pitch})
 				<div class="moin-row" data-center>
-					@components.Command(components.CommandProps{Text: brand.Name + " deploy my-server --catalog " + entry.Slug})
+					@components.Command(components.CommandProps{Text: brand.Name + " deploy --app " + entry.Slug + " --server my-server --catalog " + entry.Slug})
 				</div>
 				if entry.Body != "" {
 					<article class="moin-narrow">

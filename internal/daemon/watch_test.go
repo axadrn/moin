@@ -313,7 +313,7 @@ func TestExecOnAStoppedApp(t *testing.T) {
 	os.MkdirAll(a.releaseDir("shop", 1), 0o700)
 	writeState(a.appFile("shop"), App{Current: 1, Stopped: true})
 	err := ExecHere(t.Context(), dir, "shop", "", false, []string{"ls"}, nil, io.Discard, io.Discard)
-	if err == nil || err.Error() != "shop is stopped. Start it with `moin start shop`" {
+	if err == nil || !strings.HasPrefix(err.Error(), "shop is stopped. Start it with `moin start --app shop --server ") {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -329,7 +329,7 @@ func TestReportNeedsBackupKey(t *testing.T) {
 	needs := w.reportNeeds(t.Context(), config, statuses)
 	found := false
 	for _, n := range needs {
-		if strings.Contains(n.Text, "backup key is not confirmed") && n.Command == "moin bucket confirm prod" {
+		if strings.Contains(n.Text, "backup key is not confirmed") && n.Command == "moin backups confirm --server prod" {
 			found = true
 		}
 	}
@@ -340,6 +340,36 @@ func TestReportNeedsBackupKey(t *testing.T) {
 	for _, n := range w.reportNeeds(t.Context(), config, statuses) {
 		if strings.Contains(n.Text, "backup key") {
 			t.Fatalf("confirmed backup key still in reportNeeds: %+v", n)
+		}
+	}
+}
+
+// A command a server prints names the app and the server, as you type
+// it on your laptop.
+func TestAppCommand(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "config.yml")
+	os.WriteFile(file, []byte("name: web-1\n"), 0o600)
+	t.Setenv("MOIN_CONFIG", file)
+	if got := appCommand("shop", "deploys", "v7"); got != "moin deploys v7 --app shop --server web-1" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// The deploy to type again keeps its catalog or its image: a folder never
+// takes their place. A follow or an update stays a template.
+func TestDeployAgain(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "config.yml")
+	os.WriteFile(file, []byte("name: web-1\n"), 0o600)
+	t.Setenv("MOIN_CONFIG", file)
+	for start, want := range map[*protocol.DeployStart]string{
+		{App: "shop"}:                                "moin deploy --app shop --server web-1",
+		{App: "umami", Catalog: "umami"}:             "moin deploy --app umami --server web-1 --catalog umami",
+		{App: "shop", ImageName: "shop:1.4"}:         "moin deploy --app shop --server web-1 --image shop:1.4",
+		{App: "umami", Catalog: "umami", Pull: true}: "moin deploy …",
+		{App: "shop", Source: "follow"}:              "moin deploy …",
+	} {
+		if got := deployAgain(*start); got != want {
+			t.Errorf("%+v: %q, want %q", *start, got, want)
 		}
 	}
 }

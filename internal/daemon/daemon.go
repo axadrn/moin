@@ -28,7 +28,7 @@ func StateDir() string {
 
 // securityEvery is how often the daemon checks that the server still has
 // the security `moin secure` set, and puts back what drifted.
-const securityEvery = 5 * time.Minute
+const securityEvery = time.Minute
 
 // Run runs the timers until ctx ends: backups and their daily check, the
 // cleanup of old images, the security of the server, and every minute a
@@ -58,7 +58,7 @@ func Run(ctx context.Context, dir string) error {
 	// The proxy as this version runs it, right after an update too.
 	if a.hasApps() {
 		logf := func(format string, args ...any) { slog.Info(fmt.Sprintf(format, args...)) }
-		if err := a.ensureProxy(ctx, logf); err != nil {
+		if err := a.ensureProxy(ctx, "", logf); err != nil {
 			slog.Error("proxy", "problem", err)
 		}
 	}

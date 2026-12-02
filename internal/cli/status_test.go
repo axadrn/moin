@@ -17,15 +17,15 @@ func TestPrintNeedsShowsWhatTheServerSaid(t *testing.T) {
 		PublicSSH: true,
 		Watchers:  []string{"https://watcher.example.com"},
 		Needs: []daemon.Need{
-			{Text: "shop: postgres has no backup yet.", Command: "moin bucket set prod"},
+			{Text: "shop: postgres has no backup yet.", Command: "moin backups set --bucket <name> --server prod"},
 			{Text: "shop: the restore check failed. The last proven copy is from November 26.", Command: "moin backups shop"},
 		},
 	}}}
 	var out strings.Builder
 	printNeeds(terminal(&out), rows, "")
 	for _, want := range []string{
-		"! prod: port 22 is open to the internet.\n  `moin secure prod`",
-		"! shop: postgres has no backup yet.\n  `moin bucket set prod`",
+		"! prod: port 22 is open to the internet.\n  `moin secure --server prod`",
+		"! shop: postgres has no backup yet.\n  `moin backups set --bucket <name> --server prod`",
 		"The last proven copy is from November 26.\n  `moin backups shop`",
 	} {
 		if !strings.Contains(out.String(), want) {
@@ -169,9 +169,9 @@ func TestPrintNeedsStoppedCrashedWatcher(t *testing.T) {
 	var out strings.Builder
 	printNeeds(terminal(&out), rows, "")
 	for _, want := range []string{
-		"blog is stopped. Start it with `moin start blog`",
-		"! shop crashed. Its logs say why.\n  `moin logs shop`",
-		"! prod reports to no watcher. Nobody notices when it is gone.\n  `moin watcher connect prod`\n  Or run your own: https://moin.run/docs/watcher",
+		"blog is stopped. Start it with `moin start --app blog --server prod`",
+		"! shop crashed. Its logs say why.\n  `moin logs --app shop --server prod`",
+		"! prod reports to no watcher. Nobody notices when it is gone.\n  `moin watcher connect --server prod`\n  Or run your own: https://moin.run/docs/watcher",
 	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("printNeeds wrote\n%s\nwant %q", out.String(), want)
@@ -184,6 +184,29 @@ func TestPrintNeedsStoppedCrashedWatcher(t *testing.T) {
 	printApps(&table, rows)
 	if !strings.Contains(table.String(), "stopped") || !strings.Contains(table.String(), "crashed") {
 		t.Errorf("apps:\n%s", table.String())
+	}
+}
+
+// TestAppsNarrowed: moin apps is every app; --app and --server narrow it.
+func TestAppsNarrowed(t *testing.T) {
+	runs := fakeSSH(t, `{"apps": [{"name": "shop"}, {"name": "blog"}]}`)
+	var out strings.Builder
+	if err := run(t.Context(), []string{"apps", "--app", "blog", "--server", "prod", "--json"}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), "shop") || !strings.Contains(out.String(), "blog") {
+		t.Errorf("--app blog shows:\n%s", out.String())
+	}
+	if ran := readFile(t, runs); strings.Count(ran, "\n") != 1 {
+		t.Errorf("--server prod asked more than prod:\n%s", ran)
+	}
+	out.Reset()
+	if err := run(t.Context(), []string{"apps", "--app", "wiki"}, strings.NewReader(""), &out); err != nil || out.String() != "No server of yours runs wiki.\n" {
+		t.Errorf("--app wiki: %v\n%s", err, out.String())
+	}
+	out.Reset()
+	if err := run(t.Context(), []string{"apps", "--app", "wiki", "--server", "prod"}, strings.NewReader(""), &out); err != nil || out.String() != "prod does not run wiki.\n" {
+		t.Errorf("--app wiki --server prod: %v\n%s", err, out.String())
 	}
 }
 
@@ -205,7 +228,7 @@ func TestServersOutdated(t *testing.T) {
 	if err := servers(t.Context(), nil, strings.NewReader(""), terminal(&out)); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"moin v1.0.0-beta.40 · outdated", "server-1 is outdated, newest v1.0.0-beta.47. Update it with `moin update server-1`"} {
+	for _, want := range []string{"moin v1.0.0-beta.40 · outdated", "server-1 is outdated, newest v1.0.0-beta.47. Update it with `moin update --server server-1`"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("moin servers wrote\n%s\nwant %q", out.String(), want)
 		}
@@ -239,7 +262,7 @@ func TestPrintNeedsOutdated(t *testing.T) {
 	}
 	var out strings.Builder
 	printNeeds(terminal(&out), rows, "v1.0.0-beta.47")
-	if !strings.Contains(out.String(), "server-1 is outdated, newest v1.0.0-beta.47. Update it with `moin update server-1`") || strings.Contains(out.String(), "server-2") {
+	if !strings.Contains(out.String(), "server-1 is outdated, newest v1.0.0-beta.47. Update it with `moin update --server server-1`") || strings.Contains(out.String(), "server-2") {
 		t.Errorf("printNeeds wrote\n%s", out.String())
 	}
 }

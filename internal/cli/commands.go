@@ -28,9 +28,11 @@ type commandFlag struct {
 
 // The flags many commands share.
 var (
-	flagJSON   = commandFlag{"json", "", "print JSON"}
-	flagServer = commandFlag{"server", "<server>", "the server, when the app runs on more than one"}
-	flagYes    = commandFlag{"yes", "", "do it without asking"}
+	flagKeyFile = commandFlag{"key-file", "<file|->", "a file with your backup key, - for stdin; else it is asked"}
+	flagJSON    = commandFlag{"json", "", "print JSON"}
+	flagApp     = commandFlag{"app", "<app>", "the app, like shop"}
+	flagServer  = commandFlag{"server", "<server>", "the server, like web-1"}
+	flagYes     = commandFlag{"yes", "", "do it without asking"}
 )
 
 // The flags of commands that show on more than one line.
@@ -39,19 +41,29 @@ var (
 		{"image", "<image>", "run this image instead of building: the server pulls it, like ghcr.io/you/my-app:1.4, or one only this computer has, like my-app:dev, is sent"},
 		{"catalog", "<name>", "deploy an app of the catalog, like umami, without a repo"},
 		{"domain", "<domain>", "the catalog app's domain, set before it starts, like analytics.example.com"},
-		{"app", "<name>", "the app's name; default this folder's name, or the catalog app's"},
 		{"no-copy", "", "deploy without the copy of the databases just before it, when that copy fails"},
-		flagServer, flagJSON,
+		{"force", "", "deploy even when this folder does not move the app forward: it lacks the live commit, it is another folder of the repo, or the app runs a catalog app or an image"},
+		flagApp, flagServer, flagJSON,
 	}
-	backupsFlags = []commandFlag{
-		{"every", "<1h>", "take a copy this often, like 15m, 1h or 1d"},
-		{"keep", "<30d>", "keep each copy this long, like 7d or 30d"},
-		{"from", "<server>", "see the copies another server made, like one that is gone"},
-		flagServer, flagJSON,
+	envSetFlags = []commandFlag{
+		{"file", "<file|->", "set each name of this .env file, - for stdin. Shows the names first"},
+		flagApp, flagServer, flagYes,
+	}
+	backupsSetFlags = []commandFlag{
+		{"every", "<1h>", "take a copy of the app this often, like 15m, 1h or 1d"},
+		{"keep", "<7d>", "keep each copy of the app this long, like 7d or 30d"},
+		{"bucket", "<name>", "the bucket's name"},
+		{"endpoint", "<url>", "the S3 endpoint, like https://s3.example.com; none for AWS"},
+		{"region", "<region>", "the region; default us-east-1"},
+		{"path", "<folder>", "a folder in the bucket for " + build.Name},
+		{"access-key", "<key>", "the access key ID"},
+		{"new-key", "", "a new backup key of yours, shown once on a terminal"},
+		{"public-key", "<age1…>", "the public half of a backup key you have, instead of a new one"},
+		flagApp, flagServer, flagYes,
 	}
 	updateFlags = []commandFlag{
 		{"version", "<version>", "the catalog app's new version, like 2.15.1; left out, the newest images of the one it has"},
-		flagServer,
+		flagApp, flagServer,
 	}
 )
 
@@ -65,105 +77,98 @@ var commandTable = []commandGroup{
 			{"name", "<name>", "the name of a new server, like web-1; asked on a terminal"},
 			flagYes,
 		}},
-		{"deploy", "<server>", "Deploy this folder. Name the server the first time", deployFlags},
+		{"deploy", "", "Deploy this folder's last commit as --app on --server", deployFlags},
 	}},
 	{"Apps", []commandRow{
-		{"deploy", "", "Deploy this folder again where it runs", deployFlags},
-		{"apps", "", "Every app on every server", []commandFlag{flagJSON}},
-		{"apps rm", "<app>", "Remove an app. Its volumes stay", []commandFlag{flagServer, flagYes}},
-		{"logs", "[app]", "The app's logs. --follow keeps them coming", []commandFlag{
+		{"apps", "", "Every app on every server", []commandFlag{flagApp, flagServer, flagJSON}},
+		{"apps rm", "", "Remove an app. Its volumes stay", []commandFlag{flagApp, flagServer, flagYes}},
+		{"logs", "", "The app's logs. --follow keeps them coming", []commandFlag{
 			{"follow", "", "keep printing new lines until Ctrl-C"},
 			{"tail", "<n>", "how many lines from the end"},
-			flagServer, flagJSON,
+			flagApp, flagServer, flagJSON,
 		}},
-		{"deploys", "[app]", "Its deploys: from where, what, how they ended", []commandFlag{flagServer, flagJSON}},
-		{"deploys", "[app] v12", "What deploy v12 printed", []commandFlag{flagServer, flagJSON}},
-		{"rollback", "[app]", "Go back to an older deploy", []commandFlag{
+		{"deploys", "", "The deploys: from where, what, how they ended", []commandFlag{flagApp, flagServer, flagJSON}},
+		{"deploys", "v12", "What deploy v12 printed", []commandFlag{flagApp, flagServer, flagJSON}},
+		{"rollback", "", "Go back to an older deploy", []commandFlag{
 			{"to", "<v3>", "the deploy to go back to, like v3; default the one before the live one"},
-			flagServer, flagYes, flagJSON,
+			flagApp, flagServer, flagYes, flagJSON,
 		}},
-		{"restart", "[app]", "Start the app again with its env and domains as now", []commandFlag{flagServer}},
-		{"stop", "[app]", "Stop the app until you start it", []commandFlag{flagServer}},
-		{"start", "[app]", "Start a stopped app", []commandFlag{flagServer}},
-		{"exec", "[app] -- <command>", "Run a command in the app's container", []commandFlag{
+		{"restart", "", "Start the app again with its env and domains as now", []commandFlag{flagApp, flagServer}},
+		{"stop", "", "Stop the app until you start it", []commandFlag{flagApp, flagServer}},
+		{"start", "", "Start a stopped app", []commandFlag{flagApp, flagServer}},
+		{"exec", "-- <command>", "Run a command in the app's container", []commandFlag{
 			{"service", "<service>", "the compose service to run it in; default the app's main service"},
-			flagServer,
+			flagApp, flagServer,
 		}},
-		{"env", "[app]", "The names of its env vars, never a value", []commandFlag{flagServer, flagJSON}},
-		{"env edit", "[app]", "Change them in $EDITOR. The app restarts with them", []commandFlag{flagServer}},
-		{"env push", "[app] [file|-]", "Replace them with a .env file. Shows the names first", []commandFlag{flagServer, flagYes}},
-		{"env set", "[app] <NAME>", "Set one. The value is asked or read from stdin", []commandFlag{flagServer}},
-		{"domains", "[app]", "The app's domains", []commandFlag{flagServer, flagJSON}},
-		{"domains add", "[app] <domain>", "Add one. The certificate follows by itself. --service api for another service", []commandFlag{
+		{"env", "", "The names of the env vars, never a value", []commandFlag{flagApp, flagServer, flagJSON}},
+		{"env set", "<NAME>", "Set one. The value is asked or read from stdin", envSetFlags},
+		{"env set", "--file <file|->", "Set each name of a .env file. The others stay", envSetFlags},
+		{"env rm", "<NAME>", "Remove one", []commandFlag{flagApp, flagServer, flagYes}},
+		{"domains", "", "The domains of the apps", []commandFlag{flagApp, flagServer, flagJSON}},
+		{"domains add", "<domain>", "Add one. The certificate follows by itself. --service api for another service", []commandFlag{
 			{"service", "<service>", "the service it reaches, the main one when left out"},
-			flagServer,
+			flagApp, flagServer,
 		}},
-		{"domains rm", "[app] <domain>", "Remove one", []commandFlag{flagServer, flagYes}},
-		{"password", "[app]", "Ask every visitor for a password. off ends it", []commandFlag{
+		{"domains rm", "<domain>", "Remove one", []commandFlag{flagApp, flagServer, flagYes}},
+		{"password", "", "Which apps ask visitors for a password, and the user", []commandFlag{flagApp, flagServer, flagJSON}},
+		{"password set", "", "Ask every visitor for a password. It is asked or read from stdin", []commandFlag{
 			{"user", "<name>", "the user visitors type with the password"},
-			flagServer,
+			flagApp, flagServer,
 		}},
-		{"sql", `[app] "<query>"`, "Ask its database. --tables lists its tables", []commandFlag{
+		{"password rm", "", "Let everyone in again", []commandFlag{flagApp, flagServer, flagYes}},
+		{"sql", `"<query>"`, "Ask its database. --tables lists its tables", []commandFlag{
 			{"db", "<name>", "the database, when the app has several"},
 			{"limit", "<n>", "the most rows to show"},
 			{"tables", "", "list the tables of the database"},
 			{"write", "", "let the statement change the data: " + build.Name + " asks first and takes a copy"},
 			{"no-copy", "", "with --write: no copy of the database before it"},
-			flagServer, flagYes, flagJSON,
+			flagApp, flagServer, flagYes, flagJSON,
 		}},
-		{"follow", "[app]", "Deploy each new commit of a branch or image of a tag", []commandFlag{
-			{"branch", "<branch>", "the branch to deploy; default the branch of this folder"},
-			{"repo", "<git url>", "the repo; default the origin of this folder"},
-			{"image", "<image>", "deploy each new image under this tag, like ghcr.io/you/my-app:main, instead of a branch"},
-			{"off", "", "stop following, and remove the deploy key from the server"},
-			flagServer,
+		{"follow", "", "What the apps follow: a branch or an image", []commandFlag{flagApp, flagServer, flagJSON}},
+		{"follow set", "", "Deploy each new commit of a branch, or each new image of a tag", []commandFlag{
+			{"repo", "<url>", "the repo, like git@github.com:you/shop.git"},
+			{"branch", "<name>", "the branch to deploy, like main"},
+			{"image", "<ref>", "deploy each new image under this tag instead, like ghcr.io/you/shop:main"},
+			flagApp, flagServer,
 		}},
-		{"compose", "[app]", "The compose file " + build.Name + " runs, to run it elsewhere", []commandFlag{flagServer, flagJSON}},
+		{"follow rm", "", "Stop following. The deploy key goes from the server", []commandFlag{flagApp, flagServer, flagYes}},
+		{"compose", "", "The compose file " + build.Name + " runs, to run it elsewhere", []commandFlag{flagApp, flagServer, flagJSON}},
 		{"catalog", "", "Open source apps to deploy with --catalog", []commandFlag{flagJSON}},
 	}},
 	{"Backups", []commandRow{
-		{"backups", "[app]", "The copies of its databases and the last check. No app: every app", backupsFlags},
-		{"backups", "[app] --every 1h", "How often a copy. --keep 30d how long. --server alone: the server's", backupsFlags},
-		{"backup", "[app]", "A copy into the bucket now", []commandFlag{flagServer, flagJSON}},
-		{"backup download", "[app]", "One copy, opened with your backup key, as a file", []commandFlag{
-			{"to", "<copy>", "the copy, see `" + build.Name + " backups`; default the newest"},
-			{"db", "<name>", "the database, when the app has several"},
-			{"out", "<file>", "the file to write, - for stdout; default like my-app-<copy>.db"},
-			{"key-file", "<file>", "a file with your backup key; else it is asked, or read from stdin"},
-			flagServer,
+		{"backups", "", "Where the copies go, the copies, the schedule and the last check", []commandFlag{
+			{"from", "<server>", "see the copies another server made, like one that is gone"},
+			flagApp, flagServer, flagJSON,
 		}},
-		{"restore", "[app]", "Go back to a copy. It can be undone", []commandFlag{
+		{"backups add", "", "A copy into the bucket now", []commandFlag{flagApp, flagServer, flagJSON}},
+		{"backups restore", "", "Go back to a copy. It can be undone", []commandFlag{
 			{"to", "<copy>", "a copy, a time in UTC, or an undo: see `" + build.Name + " backups`"},
 			{"db", "<name>", "the database, when the app has several"},
 			{"from", "<server>", "restore a copy another server made, like one that is gone"},
-			{"key", "", "open the copy with your backup key, which " + build.Name + " asks for: for a copy another server made"},
-			flagServer, flagYes, flagJSON,
+			flagKeyFile, flagApp, flagServer, flagYes, flagJSON,
 		}},
+		{"backups download", "", "One copy, opened with your backup key, as a file", []commandFlag{
+			{"copy", "<copy>", "the copy, see `" + build.Name + " backups`"},
+			{"db", "<name>", "the database, when the app has several"},
+			{"out", "<file|->", "the file to write, - for stdout; default like my-app-<copy>.db"},
+			flagKeyFile, flagApp, flagServer,
+		}},
+		{"backups set", "--every <1h>", "How often an app is copied. --keep 30d how long each copy stays", backupsSetFlags},
+		{"backups set", "--bucket <name>", "Where the server's copies go. The secret is asked or read from stdin", backupsSetFlags},
+		{"backups set", "--new-key", "A new backup key, shown once. Or --public-key age1… for one you have", backupsSetFlags},
+		{"backups confirm", "", "Paste your backup key to show you have it", []commandFlag{flagKeyFile, flagServer}},
 	}},
 	{"Servers", []commandRow{
 		{"servers", "", "Your servers and their watchers", []commandFlag{flagJSON}},
-		{"servers rm", "<server>", "Forget one. Nothing changes on it", nil},
-		{"keys", "<server>", "The SSH keys that may log in as root", []commandFlag{flagJSON}},
-		{"keys add", "<server> <file>", "Let one more key in", nil},
-		{"keys rm", "<server> <name>", "Take a key out", []commandFlag{flagYes}},
-		{"bucket", "<server>", "Where the backups go", []commandFlag{flagJSON}},
-		{"bucket set", "<server>", "Set it. Shows your backup key once", []commandFlag{
-			{"bucket", "<name>", "the bucket's name"},
-			{"access-key", "<key>", "the access key ID"},
-			{"endpoint", "<url>", "the S3 endpoint, like https://s3.example.com; none for AWS"},
-			{"region", "<region>", "the region; default us-east-1"},
-			{"path", "<folder>", "a folder in the bucket for " + build.Name},
-		}},
-		{"bucket key", "<server>", "A new backup key or one you have", []commandFlag{
-			{"public", "<age1…>", "the public half of a backup key you already have, instead of a new one"},
-			flagYes,
-		}},
-		{"bucket confirm", "<server>", "Paste your backup key to show you have it", nil},
-		{"registry", "<server>", "The registries it is logged in to for private images", []commandFlag{flagJSON}},
-		{"registry set", "<server> <registry> <user>", "Log it in. The token is asked", nil},
-		{"registry rm", "<server> <registry>", "Log it out", []commandFlag{flagYes}},
-		{"alerts", "<server>", "Where alerts go", []commandFlag{flagJSON}},
-		{"alerts add", "<server> <kind>", "telegram, slack, discord, webhook or email", []commandFlag{
+		{"servers rm", "", "Forget one. Nothing changes on it", []commandFlag{flagServer, flagYes}},
+		{"keys", "", "The SSH keys that may log in as root", []commandFlag{flagServer, flagJSON}},
+		{"keys add", "<file.pub>", "Let one more key in", []commandFlag{flagServer}},
+		{"keys rm", "<name>", "Take a key out", []commandFlag{flagServer, flagYes}},
+		{"registry", "", "The registries it is logged in to for private images", []commandFlag{flagServer, flagJSON}},
+		{"registry set", "<registry> <user>", "Log it in. The token is asked", []commandFlag{flagServer}},
+		{"registry rm", "<registry>", "Log it out", []commandFlag{flagServer, flagYes}},
+		{"alerts", "", "Where alerts go", []commandFlag{flagServer, flagJSON}},
+		{"alerts add", "<kind>", "telegram, slack, discord, webhook or email", []commandFlag{
 			{"token", "<bot-token>", "the token of your Telegram bot"},
 			{"chat-id", "<id>", "the Telegram chat the alerts go to"},
 			{"url", "<url>", "the webhook URL of Slack, Discord or your own"},
@@ -171,30 +176,34 @@ var commandTable = []commandGroup{
 			{"smtp", "<host:port>", "the SMTP server that sends the emails, like smtp.example.com:587"},
 			{"user", "<user>", "the user at the SMTP server"},
 			{"from", "<address>", "who the emails are from, when the user is not an address"},
+			flagServer,
 		}},
-		{"alerts rm", "<server> <n>", "Remove one", []commandFlag{flagYes}},
-		{"alerts test", "<server>", "Send a test alert", nil},
-		{"secure", "<server>", "SSH only over Tailscale. A firewall for the rest", []commandFlag{
+		{"alerts rm", "<n>", "Remove one", []commandFlag{flagServer, flagYes}},
+		{"alerts test", "", "Send a test alert", []commandFlag{flagServer}},
+		{"secure", "", "SSH only over Tailscale. A firewall for the rest", []commandFlag{
 			{"tunnel", "off", "off: the web on ports 80 and 443 again, not through the tunnel"},
+			flagServer,
 		}},
-		{"knocks", "[server]", "What the firewall dropped, by port", []commandFlag{flagJSON}},
-		{"update", "[server]", "Update this CLI, or a server to this CLI's version", updateFlags},
-		{"update", "<app>", "A catalog app to its newest images. --version 2.15.1 picks one", updateFlags},
+		{"knocks", "", "What the firewall dropped, by port", []commandFlag{flagServer, flagJSON}},
+		{"update", "", "Update this CLI to the newest release", updateFlags},
+		{"update", "--server <server>", "A server to this CLI's version", updateFlags},
+		{"update", "--app <app>", "A catalog app to its newest images. --version 2.15.1 picks one", updateFlags},
 	}},
 	{"Watcher", []commandRow{
 		{"watcher", "", "Each server's watchers. Your plan of " + cloudName, []commandFlag{flagJSON}},
-		{"watcher connect", "<server>", "The server reports to " + cloudName + ". Signs you in", nil},
-		{"watcher connect", "<server> <url> <token>", "Or to a watcher you run", nil},
-		{"watcher disconnect", "<server> [url]", "It no longer does", []commandFlag{flagYes}},
+		{"watcher connect", "", "The server reports to " + cloudName + ". Signs you in", []commandFlag{flagServer}},
+		{"watcher connect", "<url> <token>", "Or to a watcher you run", []commandFlag{flagServer}},
+		{"watcher disconnect", "[url]", "It no longer does", []commandFlag{flagServer, flagYes}},
 		{"watcher logout", "", "Sign this laptop out of " + cloudName, nil},
 		{"watcher run", "", "Run a watcher on another machine than your servers", []commandFlag{
 			{"listen", "<address>", "the address it listens on"},
 			{"config", "<file>", "the config file"},
 			{"dir", "<folder>", "where it keeps what it knows"},
 		}},
-		{"watcher token", "<server>", "On the watcher: the line that connects a server", []commandFlag{
+		{"watcher token", "", "On the watcher: the line that connects a server", []commandFlag{
 			{"url", "<url>", "the address daemons reach this watcher at; asked on a terminal"},
 			{"config", "<file>", "the config file"},
+			flagServer,
 		}},
 	}},
 	{"On the server", []commandRow{

@@ -7,9 +7,9 @@ services:
       BASE_URL: ${APP_URL}
       SECRET_KEY_BASE: ${SECRET_KEY}${SECRET_KEY_MORE}
       DATABASE_URL: postgres://plausible:${DB_PASSWORD}@db:5432/plausible
-      CLICKHOUSE_DATABASE_URL: http://events:8123/plausible_events
-      HTTP_PORT: "8000"
-      DISABLE_REGISTRATION: invite_only
+      CLICKHOUSE_DATABASE_URL: ${CLICKHOUSE_DATABASE_URL:-http://events:8123/plausible_events}
+      HTTP_PORT: "${HTTP_PORT:-8000}"
+      DISABLE_REGISTRATION: ${DISABLE_REGISTRATION:-invite_only}
     depends_on:
       db:
         condition: service_healthy
@@ -23,7 +23,7 @@ services:
       timeout: 5s
       retries: 30
     environment:
-      CLICKHOUSE_SKIP_USER_SETUP: "1"
+      CLICKHOUSE_SKIP_USER_SETUP: "${CLICKHOUSE_SKIP_USER_SETUP:-1}"
     ulimits:
       nofile:
         soft: 262144
@@ -38,8 +38,8 @@ services:
       timeout: 5s
       retries: 30
     environment:
-      POSTGRES_USER: plausible
+      POSTGRES_USER: ${POSTGRES_USER:-plausible}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: plausible
+      POSTGRES_DB: ${POSTGRES_DB:-plausible}
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
