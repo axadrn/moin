@@ -270,13 +270,14 @@ A command that fails exits with a code other than 0, and says why. `moin exec` e
 
 Once an hour at most, the CLI asks GitHub for the newest release. When one is out, it says so after the command: `moin v1.2.4 is out, you run v1.2.3.` It never updates by itself. [Updates](/docs/security#updates)
 
-A server that runs an older moin than the newest release is outdated. `moin`, `moin servers` and the terminal UI say so, with `moin update <server>`. That puts your CLI's version on the server, so when your CLI is older too, `moin update` comes first.
+A server that runs an older moin than the newest release is outdated. `moin`, `moin servers`, the terminal UI and the watcher's pages say so, with `moin update <server>`. That puts your CLI's version on the server, so when your CLI is older too, `moin update` comes first.
 
 What it asks, exactly:
 
 - One request to `github.com/axadrn/moin/releases/latest`. GitHub answers with the newest version.
-- Only for commands you run in a terminal. The daemon and the watcher never ask.
+- The CLI asks only for commands you run in a terminal. The daemon never asks.
 - It runs next to the command. When the command is done, moin waits a second at most, then drops a slow answer.
+- A watcher you run asks the same, once an hour, to mark outdated servers. moin cloud never asks: it knows the newest from its changelog.
 - moin sends nothing about you. GitHub sees what every web request shows, like your IP address. moin never sees it.
 
 Turn it off:
@@ -285,7 +286,7 @@ Turn it off:
 export MOIN_NO_UPDATE_CHECK=1
 ```
 
-Then no server is marked outdated. Hear about releases another way: the [changelog](/changelog) has an RSS feed, or on GitHub, Watch, then Custom, then Releases.
+For a watcher you run, set it where it runs, like `Environment=MOIN_NO_UPDATE_CHECK=1` under `[Service]` in its systemd unit. Then no server is marked outdated. Hear about releases another way: the [changelog](/changelog) has an RSS feed, or on GitHub, Watch, then Custom, then Releases.
 
 ## AI agents
 
