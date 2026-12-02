@@ -8,7 +8,6 @@ import (
 	"io"
 	"os"
 	"os/exec"
-	"regexp"
 	"strings"
 
 	"github.com/axadrn/moin/internal/build"
@@ -44,7 +43,7 @@ func follow(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		if err := sshJSON(ctx, server, []string{"follow", "show", app}, nil, &f); err != nil {
 			return err
 		}
-		list = append(list, appFollow{Server: server, App: app, Repo: f.Repo, Branch: f.Branch, Image: f.Image, Problem: f.Problem})
+		list = append(list, appFollow{Server: server, App: app, Repo: shownRepo(f.Repo), Branch: f.Branch, Image: f.Image, Problem: f.Problem})
 		return nil
 	})
 	if err != nil {
@@ -104,11 +103,15 @@ func followSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 	if err := flags.parse(args); err != nil {
 		return err
 	}
+	*repo = strings.TrimSpace(*repo)
 	switch {
 	case *image != "" && (*repo != "" || *branch != ""):
 		return fmt.Errorf("follow set takes --image, or --repo and --branch, not both. Type: `%s`, or `%s`", followBranchLine, followImageLine)
 	case *image == "" && (*repo == "" || *branch == ""):
 		return fmt.Errorf("follow set needs --repo and --branch, or --image. Type: `%s`, or `%s`", followBranchLine, followImageLine)
+	}
+	if *image == "" && !daemon.ValidRepo(*repo) {
+		return daemon.ErrRepoWithSecret
 	}
 	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
@@ -118,7 +121,7 @@ func followSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 		return onApp(ctx, flags, app, func(server string) error { return startFollowImage(ctx, server, app, *image, stdout) })
 	}
 	return onApp(ctx, flags, app, func(server string) error {
-		return startFollow(ctx, server, app, sshRepo(*repo), *branch, stdin, stdout)
+		return startFollow(ctx, server, app, daemon.SSHRepo(*repo), *branch, stdin, stdout)
 	})
 }
 
@@ -148,7 +151,7 @@ func startFollow(ctx context.Context, server, app, repo, branch string, stdin io
 		return err
 	}
 	if !addDeployKey(ctx, server, repo, f.PublicKey, stdout) {
-		fmt.Fprintln(stdout, "Add this read-only deploy key to "+repo+":")
+		fmt.Fprintln(stdout, "Add this read-only deploy key to "+shownRepo(repo)+":")
 		fmt.Fprintln(stdout)
 		fmt.Fprintln(stdout, "  "+f.PublicKey)
 		fmt.Fprintln(stdout)
@@ -216,23 +219,20 @@ func unfollow(ctx context.Context, server, app string, stdout io.Writer) error {
 		return nil
 	}
 	done(stdout, "%s no longer follows %s. The deploy key is gone from %s", app, f.Branch, server)
-	if owner := githubRepo(f.Repo); owner != "" {
+	if owner := githubRepo(shownRepo(f.Repo)); owner != "" {
 		fmt.Fprintln(stdout, "  "+style.Muted.Render("Remove it from the repo too: https://github.com/"+owner+"/settings/keys"))
 	}
 	return nil
 }
 
-// httpsRepo is a repo address over HTTPS, like https://github.com/you/my-app.
-var httpsRepo = regexp.MustCompile(`^https://([^/@]+)/(.+?)(\.git)?/?$`)
-
-// sshRepo is the SSH address of a repo given over HTTPS: a deploy key
-// only works over SSH. Any other address stays.
-func sshRepo(repo string) string {
-	match := httpsRepo.FindStringSubmatch(repo)
-	if match == nil {
+// shownRepo is repo to print: as it is, or hidden when it is none of
+// the forms of a repo address without a password or a token, like one
+// saved before moin refused those.
+func shownRepo(repo string) string {
+	if repo == "" || daemon.ValidRepo(repo) {
 		return repo
 	}
-	return "git@" + match[1] + ":" + match[2] + ".git"
+	return "<hidden: it held a password or token>"
 }
 
 // githubRepo is owner/name of a repo on GitHub, "" for any other.

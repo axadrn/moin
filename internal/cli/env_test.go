@@ -3,6 +3,8 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -282,5 +284,22 @@ func TestRemoveAppAsksFirst(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "volumes stay") {
 		t.Errorf("out = %q, want it to say the volumes stay", out.String())
+	}
+}
+
+// A list where every app failed, like against a server of another
+// version, fails too: it never says there is nothing.
+func TestListWhereEveryAppFailed(t *testing.T) {
+	testLaptop(t)
+	dir := t.TempDir()
+	fake := "#!/bin/sh\ncase \"$*\" in\n*apps*) echo '{\"apps\": [{\"name\": \"shop\"}, {\"name\": \"blog\"}]}' ;;\n*) exit 1 ;;\nesac\n"
+	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
+	t.Setenv("PATH", dir)
+	for name, list := range map[string]func(context.Context, []string, io.Reader, io.Writer) error{"env": env, "password": password, "follow": follow, "domains": domains} {
+		var out bytes.Buffer
+		err := list(context.Background(), []string{"--server", "prod", "--json"}, strings.NewReader(""), &out)
+		if !errors.Is(err, errReported) || out.Len() != 0 {
+			t.Errorf("%s: %v, out %q: want a failure and nothing on stdout", name, err, out.String())
+		}
 	}
 }

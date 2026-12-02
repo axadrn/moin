@@ -154,7 +154,7 @@ moin follow set --repo git@github.com:you/my-app.git --branch main --app my-app 
 - With `gh` logged in, moin adds it to the GitHub repo by itself. Else it prints the key, and you add it as a deploy key with write access off.
 - Every minute the server asks the repo for the newest commit of the branch. A new one is cloned and deployed like a deploy from your laptop.
 - Write out the repo and the branch, both. There is no default branch, and nothing is read from your folder.
-- The repo goes over SSH, and only over SSH. An `https://` address becomes its SSH address. git on the server may use no other way, so a repo address can't run a command or read a file there.
+- The repo goes over SSH, and only over SSH. An `https://` address becomes its SSH address. An address with a password or a token in it stops, without showing it: the server pulls with its own deploy key. git on the server may use no other way, so a repo address can't run a command or read a file there.
 - Each commit is tried once. A deploy that fails alerts once, with the command that shows its log, like `moin deploys v7 --app my-app --server my-server`. The next good one says it is over.
 - `moin follow` shows what each app follows, and the last problem.
 - `moin follow rm --app my-app --server my-server` stops it and removes the key from the server. It asks first. Remove the key from the repo too.

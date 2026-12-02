@@ -3,7 +3,9 @@ package daemon
 import (
 	"context"
 	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -121,6 +123,20 @@ func TestValidBranch(t *testing.T) {
 	for name, want := range map[string]bool{"main": true, "release/v2": true, "": false, "--upload-pack=x": false, "a..b": false, "a b": false} {
 		if validBranch(name) != want {
 			t.Errorf("validBranch(%q) = %v", name, !want)
+		}
+	}
+}
+
+// The server refuses a repo address with a password or a token too,
+// without saying it.
+func TestFollowRefusesARepoWithASecret(t *testing.T) {
+	dir := t.TempDir()
+	a := newApps(dir)
+	os.MkdirAll(a.appDir("shop"), 0o700)
+	os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("1"), 0o600)
+	for _, repo := range []string{"https://ada:s3cret@github.com/you/shop.git", "git:s3cret@github.com:you/shop.git", "", "-oProxyCommand=x"} {
+		if _, err := FollowHere(dir, "shop", repo, "main"); !errors.Is(err, ErrRepoWithSecret) {
+			t.Errorf("%q: %v, want ErrRepoWithSecret", repo, err)
 		}
 	}
 }

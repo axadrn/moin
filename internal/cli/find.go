@@ -251,7 +251,9 @@ func onApp(ctx context.Context, flags *flagSet, app string, do func(server strin
 // eachApp runs do for each app of a list: the one --app and --server
 // name, else every app on your servers, or those --app or --server
 // narrow it to. A server that does not answer, and an app do fails
-// for, are said on stderr: the list shows the others.
+// for, are said on stderr: the list shows the others. When no server
+// answered, or do failed for every app, it fails too: that is no empty
+// list.
 func eachApp(ctx context.Context, flags *flagSet, do func(server, app string) error) error {
 	if flags.NArg() > 0 {
 		return flags.extraWord(0)
@@ -272,7 +274,7 @@ func eachApp(ctx context.Context, flags *flagSet, do func(server, app string) er
 			return err
 		}
 	}
-	answered := 0
+	answered, apps, failed := 0, 0, 0
 	for _, row := range askServers(ctx, servers) {
 		if row.err != nil {
 			printError(os.Stderr, row.err)
@@ -283,13 +285,15 @@ func eachApp(ctx context.Context, flags *flagSet, do func(server, app string) er
 			if app != "" && each.Name != app {
 				continue
 			}
+			apps++
 			if err := do(row.server, each.Name); err != nil {
+				failed++
 				printError(os.Stderr, fmt.Errorf("%s on %s: %w", each.Name, row.server, err))
 			}
 		}
 	}
-	if answered == 0 && len(servers) > 0 {
-		// No server answered, which is no empty list. It is said above.
+	if (answered == 0 && len(servers) > 0) || (apps > 0 && failed == apps) {
+		// It is said above, per server or per app.
 		return errReported
 	}
 	return nil

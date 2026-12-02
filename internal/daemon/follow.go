@@ -12,6 +12,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -109,8 +111,8 @@ func FollowHere(dir, app, repo, branch string) (Follow, error) {
 	if err := newApps(dir).mustHave(app); err != nil {
 		return Follow{}, err
 	}
-	if repo == "" || strings.HasPrefix(repo, "-") {
-		return Follow{}, fmt.Errorf("%q is not a git repo", repo)
+	if !ValidRepo(repo) {
+		return Follow{}, ErrRepoWithSecret
 	}
 	if !validBranch(branch) {
 		return Follow{}, fmt.Errorf("%q is not a branch name", branch)
@@ -177,6 +179,43 @@ func UnfollowHere(dir, app string) (Follow, error) {
 		return Follow{}, fmt.Errorf("%s follows nothing", app)
 	}
 	return f, os.RemoveAll(followDir(dir, app))
+}
+
+// ErrRepoWithSecret is a repo address that is none of the forms of
+// ValidRepo. It never says the address: it may hold a password.
+var ErrRepoWithSecret = errors.New("A repo address takes no password or token: the server pulls with its own deploy key. Use https://host/owner/repo.")
+
+// The forms of a repo address without a password or a token in it:
+// https://host/owner/repo, ssh://user@host:port/owner/repo and
+// user@host:owner/repo. A user is a plain name, a host a name or an IPv6
+// address in brackets. Nothing in them starts with a dash.
+var (
+	repoUser  = `[A-Za-z0-9_][A-Za-z0-9._-]*`
+	repoHost  = `([A-Za-z0-9][A-Za-z0-9.-]*|\[[0-9A-Fa-f:.]+\])`
+	repoPath  = `([A-Za-z0-9._~][A-Za-z0-9._~/-]*)`
+	httpsRepo = regexp.MustCompile(`^https?://` + repoHost + `(?::[0-9]+)?/` + repoPath + `$`)
+	repoForms = []*regexp.Regexp{
+		httpsRepo,
+		regexp.MustCompile(`^ssh://(?:` + repoUser + `@)?` + repoHost + `(?::[0-9]+)?/` + repoPath + `$`),
+		regexp.MustCompile(`^` + repoUser + `@` + repoHost + `:` + repoPath + `$`),
+	}
+)
+
+// ValidRepo reports whether repo is an address of one of the forms
+// above. Any other may hold a password or a token, and is refused.
+func ValidRepo(repo string) bool {
+	return slices.ContainsFunc(repoForms, func(form *regexp.Regexp) bool { return form.MatchString(repo) })
+}
+
+// SSHRepo is the SSH address of a valid HTTPS one, like
+// git@github.com:you/shop.git for https://github.com/you/shop: a deploy
+// key only works over SSH. Any other address stays.
+func SSHRepo(repo string) string {
+	match := httpsRepo.FindStringSubmatch(repo)
+	if match == nil {
+		return repo
+	}
+	return "git@" + match[1] + ":" + strings.TrimSuffix(strings.TrimRight(match[2], "/"), ".git") + ".git"
 }
 
 // validBranch is a branch name git takes and no option.
