@@ -164,8 +164,9 @@ esac
 
 // Without nft the firewall says what to install, not an empty error.
 func TestFirewallWithoutNftSaysWhatToInstall(t *testing.T) {
+	fakeFirewall(t)
 	t.Setenv("PATH", t.TempDir())
-	err := setFirewall(t.Context(), firewallRules(SecurityConfig{Firewall: true}, true))
+	err := setFirewall(t.Context(), fixedRules(firewallRules(SecurityConfig{Firewall: true}, true)), false)
 	if !errors.Is(err, errNoNft) {
 		t.Fatalf("err = %v, want errNoNft", err)
 	}
@@ -561,18 +562,20 @@ func TestBrokenServerJSON(t *testing.T) {
 }
 
 // fakeKernel is fakeFirewall with an nft that keeps what it loads, like
-// the kernel: nft -f loads the table, nft list shows it with counts that
-// change on every call, nft delete takes it away. It returns the folder
-// of the logs, where table is what is loaded.
+// the kernel: nft -f loads the table, nft list shows it, with counts that
+// change on every call unless -s, nft delete takes it away. It returns
+// the folder of the logs, where table is what is loaded.
 func fakeKernel(t *testing.T) string {
 	t.Helper()
 	bin := fakeFirewall(t)
 	nft := `#!/bin/sh
 dir=$(dirname "$0")
 echo "nft $*" >> "$dir/log"
+stateless=
+if [ "$1" = "-s" ]; then stateless=yes; shift; fi
 case "$1" in
 -f) tail -n +3 > "$dir/table" ;;
-list) [ -f "$dir/table" ] || exit 1; cat "$dir/table"; echo "# packets $(wc -l < "$dir/log") bytes 60" ;;
+list) [ -f "$dir/table" ] || exit 1; cat "$dir/table"; [ -n "$stateless" ] || echo "# packets $(wc -l < "$dir/log") bytes 60" ;;
 delete) rm -f "$dir/table" ;;
 esac
 `
@@ -590,7 +593,7 @@ func TestFirewallLoadsOnlyWhatDiffers(t *testing.T) {
 	rules := firewallRules(SecurityConfig{Firewall: true}, true)
 	set := func(rules string, want int, why string) {
 		t.Helper()
-		if err := setFirewall(t.Context(), rules); err != nil {
+		if err := setFirewall(t.Context(), fixedRules(rules), false); err != nil {
 			t.Fatalf("%s: %v", why, err)
 		}
 		if loads() != want {
@@ -657,10 +660,78 @@ func TestConfirmKeepsTheGuardUntilTheRulesAreLoaded(t *testing.T) {
 		t.Fatalf("a config that can't be read: err %v, stopped %v", err, stopped())
 	}
 	os.WriteFile(config, []byte("security:\n  ssh_on_tailscale: true\n  firewall: true\n"), 0o600)
-	if err := setFirewall(t.Context(), firewallRules(SecurityConfig{SSHOnTailscale: true, Firewall: true}, false)); err != nil {
+	if err := setFirewall(t.Context(), fixedRules(firewallRules(SecurityConfig{SSHOnTailscale: true, Firewall: true}, false)), false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := ConfirmHere(t.Context(), dir); err != nil || !stopped() {
 		t.Fatalf("rules loaded: err %v, stopped %v", err, stopped())
+	}
+}
+
+// fixedRules gives rules to setFirewall.
+func fixedRules(rules string) func() (string, error) {
+	return func() (string, error) { return rules, nil }
+}
+
+// Only one moin process changes the firewall at a time: the next waits
+// for the lock.
+func TestFirewallWaitsForTheLock(t *testing.T) {
+	bin := fakeKernel(t)
+	unlock, err := fileLock(firewallFile + ".lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error)
+	go func() {
+		done <- setFirewall(t.Context(), fixedRules(firewallRules(SecurityConfig{Firewall: true}, true)), false)
+	}()
+	time.Sleep(200 * time.Millisecond)
+	if log := readFile(filepath.Join(bin, "log")); log != "" {
+		t.Fatalf("it ran while another held the lock:\n%s", log)
+	}
+	unlock()
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(readFile(filepath.Join(bin, "log")), "nft -f") {
+		t.Fatal("no load after the lock")
+	}
+}
+
+// moin unlock always loads its rules: also when the boot copy says they
+// are loaded, while the kernel still keeps port 22 closed.
+func TestUnlockAlwaysLoads(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	os.WriteFile(config, []byte("security:\n  ssh_on_tailscale: true\n  firewall: true\n"), 0o600)
+	bin := fakeKernel(t)
+	closed, open := firewallRules(SecurityConfig{SSHOnTailscale: true, Firewall: true}, false), firewallRules(SecurityConfig{Firewall: true}, false)
+	if err := setFirewall(t.Context(), fixedRules(closed), false); err != nil {
+		t.Fatal(err)
+	}
+	loaded, _ := listFirewall(t.Context())
+	os.WriteFile(firewallFile, []byte(bootCopy(open, loaded)), 0o600)
+	if err := unlockSSH(t.Context(), t.TempDir()); err != nil && !strings.Contains(err.Error(), "sshd") {
+		t.Fatal(err)
+	}
+	if table := readFile(filepath.Join(bin, "table")); !strings.Contains(table, "\t\ttcp dport 22 accept") {
+		t.Fatalf("port 22 stays closed:\n%s", table)
+	}
+}
+
+// The round reads the config again under the lock: what moin unlock saved
+// after the round began counts.
+func TestRoundReadsTheConfigAgain(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	os.WriteFile(config, []byte("security:\n  firewall: true\n"), 0o600)
+	bin := fakeKernel(t)
+	dir := t.TempDir()
+	s := &security{apps: newApps(dir), config: SecurityConfig{SSHOnTailscale: true, Firewall: true}}
+	if err := setFirewall(t.Context(), s.rulesNow, false); err != nil {
+		t.Fatal(err)
+	}
+	if table := readFile(filepath.Join(bin, "table")); !strings.Contains(table, "\t\ttcp dport 22 accept") {
+		t.Fatalf("the round closed port 22 from what it read before:\n%s", table)
 	}
 }

@@ -168,22 +168,34 @@ func installNft(ctx context.Context, out io.Writer) error {
 	return nil
 }
 
-// setFirewall makes rules the kernel's firewall, or takes moin's table
-// away when rules is "". When the kernel has them loaded already, they
-// stay: a reload would lose the knocks counted since the last read.
-// Anything else loads them again: other rules, a table someone changed or
-// removed, or a boot copy that is not theirs.
-func setFirewall(ctx context.Context, rules string) error {
-	if rules == "" {
-		return removeFirewall(ctx)
+// setFirewall makes the rules that rules gives the kernel's firewall, or
+// takes moin's table away when it gives "". It holds a lock across every
+// moin process on the server, so two never mix their rules, and rules
+// runs under it: what it reads of the config is what is saved right then.
+// When the kernel has the rules loaded already, they stay: a reload would
+// lose the knocks counted since the last read. Anything else loads them
+// again: other rules, a table someone changed or removed, or a boot copy
+// that is not theirs. force loads them in any case.
+func setFirewall(ctx context.Context, rules func() (string, error), force bool) error {
+	unlock, err := fileLock(firewallFile + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	text, err := rules()
+	if err != nil {
+		return err
+	}
+	if text == "" {
+		return dropFirewall(ctx)
 	}
 	nft, err := exec.LookPath("nft")
 	if err != nil {
 		return errNoNft
 	}
-	if !firewallLoaded(ctx, rules) {
+	if force || !firewallLoaded(ctx, text) {
 		command := exec.CommandContext(ctx, nft, "-f", "-")
-		command.Stdin = strings.NewReader(firewallScript(rules))
+		command.Stdin = strings.NewReader(firewallScript(text))
 		if output, err := command.CombinedOutput(); err != nil {
 			return fmt.Errorf("firewall: %s", strings.TrimSpace(string(output)))
 		}
@@ -191,7 +203,7 @@ func setFirewall(ctx context.Context, rules string) error {
 		if err != nil {
 			return err
 		}
-		if err := writeWhole(firewallFile, []byte(bootCopy(rules, loaded))); err != nil {
+		if err := writeWhole(firewallFile, []byte(bootCopy(text, loaded))); err != nil {
 			return err
 		}
 	}
@@ -230,17 +242,14 @@ func firewallLoaded(ctx context.Context, rules string) bool {
 	return string(body) == bootCopy(rules, loaded)
 }
 
-// counted is what a counter shows: it changes with every knock.
-var counted = regexp.MustCompile(`packets \d+ bytes \d+`)
-
-// listFirewall is moin's table as the kernel has it now, in nft's words,
-// with every counter at zero.
+// listFirewall is moin's table as the kernel has it now, in nft's words.
+// -s leaves out what changes by itself, like what the counters counted.
 func listFirewall(ctx context.Context) (string, error) {
-	out, err := exec.CommandContext(ctx, "nft", "list", "table", "inet", firewallTable).Output()
+	out, err := exec.CommandContext(ctx, "nft", "-s", "list", "table", "inet", firewallTable).Output()
 	if err != nil {
 		return "", fmt.Errorf("list the firewall: %w", err)
 	}
-	return counted.ReplaceAllString(string(out), "packets 0 bytes 0"), nil
+	return string(out), nil
 }
 
 // installFirewallUnit writes the boot unit once and enables it.
@@ -268,6 +277,16 @@ func installFirewallUnit(ctx context.Context, nft string) error {
 // rules file with it. Without nft it can't tell whether the table is
 // loaded: where moin loaded one, that is an error, never "no firewall".
 func removeFirewall(ctx context.Context) error {
+	unlock, err := fileLock(firewallFile + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	return dropFirewall(ctx)
+}
+
+// dropFirewall is removeFirewall, for setFirewall, which holds the lock.
+func dropFirewall(ctx context.Context) error {
 	nft, err := exec.LookPath("nft")
 	if err != nil {
 		if exists(firewallFile) || exists(firewallUnitFile) {

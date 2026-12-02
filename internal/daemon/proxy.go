@@ -402,7 +402,7 @@ func (a *apps) serveWeb(ctx context.Context, logf func(string, ...any)) error {
 		return err
 	}
 	s := &security{apps: a, config: config}
-	return setFirewall(ctx, firewallRules(s.config, s.web()))
+	return setFirewall(ctx, s.rulesNow, false)
 }
 
 // proxyFlags configures Traefik for the mode. In direct mode the HTTPS

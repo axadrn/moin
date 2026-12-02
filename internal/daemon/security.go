@@ -354,7 +354,10 @@ func unlockSSH(ctx context.Context, dir string) error {
 		s.config = *whole.Security
 	}
 	s.config.SSHOnTailscale = false
-	opened := errors.Join(setFirewall(ctx, firewallRules(s.config, s.web())), startSSHD(ctx))
+	// Always a load, never "loaded already": port 22 must open, whatever
+	// the boot copy says.
+	rules := func() (string, error) { return firewallRules(s.config, s.web()), nil }
+	opened := errors.Join(setFirewall(ctx, rules, true), startSSHD(ctx))
 
 	saved := read
 	// Nothing to save on a server that never closed anything.
@@ -414,19 +417,32 @@ func (s *security) apply(ctx context.Context) error {
 	return errors.Join(
 		proxy,
 		s.ensureTunnel(ctx, s.config.TunnelToken),
-		setFirewall(ctx, firewallRules(s.config, s.web())),
+		setFirewall(ctx, s.rulesNow, false),
 	)
+}
+
+// rulesNow reads the config again and gives its firewall rules. It runs
+// under the firewall's lock: what `moin secure` or `moin unlock` saved
+// while this round started the proxy and the tunnel counts.
+func (s *security) rulesNow() (string, error) {
+	config, _, err := loadSecurity(filepath.Dir(s.apps.dir))
+	if err != nil {
+		return "", err
+	}
+	s.config = config
+	return firewallRules(s.config, s.web()), nil
 }
 
 // resetNetwork takes down the firewall and the tunnel, for an uninstall
 // with the apps. What was closed goes with the config.
-func resetNetwork(ctx context.Context) {
+func resetNetwork(ctx context.Context) error {
 	if err := removeFirewall(ctx); err != nil {
-		slog.Error("remove the firewall", "error", err)
+		return err
 	}
 	if _, err := exec.LookPath("docker"); err == nil {
 		_ = exec.CommandContext(ctx, "docker", "rm", "-f", tunnelName).Run()
 	}
+	return nil
 }
 
 // OpenSSHHere opens port 22 for an uninstall that keeps the apps: moin

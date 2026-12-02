@@ -38,9 +38,14 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 		_ = exec.CommandContext(ctx, "systemctl", "daemon-reload").Run()
 	}
 
-	// The apps' projects and volumes are in app.json. It can go after the
-	// next release, like MoveToAppJSON.
 	if withApps {
+		// The firewall goes first, before anything is deleted: when it
+		// can't, moin stays, with its unlock.
+		if err := removeFirewall(ctx); err != nil {
+			return nil, err
+		}
+		// The apps' projects and volumes are in app.json. It can go after
+		// the next release, like MoveToAppJSON.
 		if err := MoveToAppJSON(dir); err != nil {
 			return nil, err
 		}
@@ -76,7 +81,9 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 		logf("removing the proxy, the tunnel and the firewall")
 		_, _ = a.output(ctx, "docker", "rm", "-f", proxyName)
 		_, _ = a.output(ctx, "docker", "network", "rm", proxyNetwork)
-		resetNetwork(ctx)
+		if err := resetNetwork(ctx); err != nil {
+			return nil, err
+		}
 		err = os.RemoveAll(dir)
 		if err != nil {
 			return nil, err

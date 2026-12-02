@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -103,5 +104,25 @@ func TestUninstallKeepsTheTunnel(t *testing.T) {
 	}
 	if mode := newApps(dir).proxyMode(); mode != "tunnel" {
 		t.Fatalf("the proxy of a moin installed again: %q", mode)
+	}
+}
+
+// With --apps but without nft, moin's firewall can't come down: the
+// uninstall stops before it deletes anything, so moin unlock stays.
+func TestUninstallWithAppsKeepsMoinWithoutNft(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	os.WriteFile(config, []byte("security:\n  ssh_on_tailscale: true\n"), 0o600)
+	bin := fakeFirewall(t)
+	os.Remove(filepath.Join(bin, "nft"))
+	t.Setenv("PATH", bin)
+	os.WriteFile(firewallFile, []byte("table inet moin {\n}\n"), 0o600)
+	dir := t.TempDir()
+	os.MkdirAll(filepath.Join(dir, "apps", "shop"), 0o700)
+	if _, err := Uninstall(context.Background(), dir, true, func(string, ...any) {}); !errors.Is(err, errNoNft) {
+		t.Fatalf("err = %v, want errNoNft", err)
+	}
+	if !exists(config) || !exists(filepath.Join(dir, "apps", "shop")) {
+		t.Fatal("it deleted something")
 	}
 }
