@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"crypto/ed25519"
+	"crypto/rand"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -98,6 +99,14 @@ func TestAddKeyTakesOnlyAPlainKey(t *testing.T) {
 		"ssh-ed25519\v" + blob,
 		"ssh-ed25519\x00" + blob,
 		"ssh-ed25519 " + blob[:20],
+		", " + keyB,
+		",,,,\t" + keyB,
+		"ssh-ed25519 \v" + blob,
+		"ssh-ed25519 \u00a0" + blob,
+		"ssh-ed25519\t" + blob,
+		"ssh-ed25519  " + blob,
+		"ssh-ed25519-cert-v01@openssh.com " + blob,
+		certificate(t),
 		"-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEA\n-----END OPENSSH PRIVATE KEY-----\n",
 	} {
 		if _, err := AddKeyHere(text, "bob"); err == nil {
@@ -178,6 +187,23 @@ func TestKeysTogether(t *testing.T) {
 	}
 }
 
+// certificate is an OpenSSH certificate of a new key, as its -cert.pub
+// file has it: ssh reads it as a key, but it is no plain key.
+func certificate(t *testing.T) string {
+	t.Helper()
+	public, private, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, _ := ssh.NewPublicKey(public)
+	signer, _ := ssh.NewSignerFromKey(private)
+	cert := &ssh.Certificate{Key: pub, CertType: ssh.UserCert, ValidBefore: ssh.CertTimeInfinity}
+	if err := cert.SignCert(rand.Reader, signer); err != nil {
+		t.Fatal(err)
+	}
+	return string(ssh.MarshalAuthorizedKey(cert))
+}
+
 // fakeJournal puts a journalctl in PATH that prints lines, as sshd's
 // lines in the journal.
 func fakeJournal(t *testing.T, lines ...string) {
@@ -186,7 +212,9 @@ func fakeJournal(t *testing.T, lines ...string) {
 	if err := os.WriteFile(filepath.Join(dir, "journal"), []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "journalctl"), []byte("#!/bin/sh\ncat "+filepath.Join(dir, "journal")+"\n"), 0o755); err != nil {
+	// Only sshd's own lines, as root, count.
+	script := "#!/bin/sh\ncase \"$*\" in *_UID=0*) cat " + filepath.Join(dir, "journal") + " ;; esac\n"
+	if err := os.WriteFile(filepath.Join(dir, "journalctl"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
@@ -206,6 +234,7 @@ func TestRemoveKey(t *testing.T) {
 	fakeJournal(t,
 		"Accepted publickey for root from 203.0.113.7 port 51234 ssh2: ED25519 "+fingerprintA,
 		"Accepted publickey for root from 203.0.113.8 port 40000 ssh2: ED25519 "+fingerprintB,
+		"Accepted publickey for root from 203.0.113.9 port 50000 ssh2: ED25519 "+fingerprintB,
 		"Accepted publickey for ada from 203.0.113.9 port 50000 ssh2: ED25519 "+fingerprintA,
 	)
 	testKeys(t, keyA+" ada\n# keep me\n"+keyB+" bob\nrestrict "+keyB+" bob-again\n")
@@ -213,7 +242,7 @@ func TestRemoveKey(t *testing.T) {
 		t.Errorf("the session's own key: got %v", err)
 	}
 	if _, err := RemoveKeyHere(t.Context(), "bob", sessionAda); err == nil || !strings.Contains(err.Error(), "cannot tell") {
-		t.Errorf("a sudo user's session is not root's: got %v", err)
+		t.Errorf("a sudo user's session, on a port root used before, is not root's: got %v", err)
 	}
 	if _, err := RemoveKeyHere(t.Context(), "", sessionA); err == nil || !strings.Contains(err.Error(), "no key") {
 		t.Errorf("no name is no key, never the key without one: got %v", err)

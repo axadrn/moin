@@ -43,21 +43,24 @@ func ValidKeyName(name string) bool { return serverName.MatchString(name) }
 // errNotAKey is the answer to anything but one plain public key.
 var errNotAKey = errors.New("that is not a public SSH key: pass the .pub file, like ~/.ssh/id_ed25519.pub")
 
-// PlainKey reads a .pub file: one line with the type, the key and maybe
-// a comment. Options, a word before the type, a type ssh does not know or
-// a second line stop: a key moin adds logs in as root, with no conditions
-// and nothing else on its line.
+// PlainKey reads a .pub file: one line with the type, a space, the key
+// and maybe a comment. Options, anything before the type, a type ssh does
+// not know, a certificate, a DSA key or a second line stop: a key moin
+// adds logs in as root, with no conditions and nothing else on its line.
 func PlainKey(text string) (Key, error) {
 	text = strings.TrimSpace(text)
-	if strings.ContainsAny(text, "\r\n") {
+	pub, comment, _, _, err := ssh.ParseAuthorizedKey([]byte(text))
+	if err != nil {
 		return Key{}, errNotAKey
 	}
-	pub, comment, options, _, err := ssh.ParseAuthorizedKey([]byte(text))
-	if err != nil || len(options) > 0 {
-		return Key{}, errNotAKey
-	}
-	// The line moin writes is ssh's own: the type and the key.
+	_, certificate := pub.(*ssh.Certificate)
+	// The line moin writes is ssh's own: the type and the key. The file
+	// must start with exactly that.
 	line := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub)))
+	plain := text == line || strings.HasPrefix(text, line+" ")
+	if certificate || pub.Type() == ssh.InsecureKeyAlgoDSA || !plain || strings.ContainsAny(text, "\r\n") {
+		return Key{}, errNotAKey
+	}
 	return Key{Type: pub.Type(), Name: comment, Fingerprint: ssh.FingerprintSHA256(pub), line: line}, nil
 }
 
@@ -232,14 +235,22 @@ func sessionKey(ctx context.Context, session string) string {
 	if len(fields) < 2 {
 		return ""
 	}
-	accepted := "Accepted publickey for root from " + fields[0] + " port " + fields[1] + " "
-	output, err := exec.CommandContext(ctx, "journalctl", "--no-pager", "-o", "cat", "-n", "5000", "-t", "sshd", "-t", "sshd-session").Output()
+	from := " from " + fields[0] + " port " + fields[1] + " "
+	// _UID=0: only sshd's own lines, as root. Anyone may log a line that
+	// calls itself sshd.
+	output, err := exec.CommandContext(ctx, "journalctl", "--no-pager", "-o", "cat", "-n", "5000", "_UID=0", "-t", "sshd", "-t", "sshd-session").Output()
 	if err != nil {
 		return ""
 	}
+	// The last login from this address and port counts: another user, or
+	// a password, on a port used again, is no root key.
 	own := ""
 	for line := range strings.Lines(string(output)) {
-		if strings.HasPrefix(line, accepted) {
+		if !strings.HasPrefix(line, "Accepted ") || !strings.Contains(line, from) {
+			continue
+		}
+		own = ""
+		if strings.HasPrefix(line, "Accepted publickey for root"+from) {
 			words := strings.Fields(line)
 			own = words[len(words)-1]
 		}
