@@ -27,15 +27,18 @@ func TestKeysList(t *testing.T) {
 // annaPub is a public key file, for keys add.
 const annaPub = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAGG731IogRs7r8X4vgdXNFC220RRhY21xST0T/5kGID anna@laptop\n"
 
-// fakeKeysSSH is a server for keys add: it answers list to `here keys`
-// and anna's key to `here keys set`. It returns the file of ssh's runs,
-// and the .pub file.
+// fakeKeysSSH is a server for keys add and rm: it answers list to `here
+// keys`, bob's key to `here keys set` and anna's to `here keys rm`. ssh -G
+// names the identity file id_own in the same folder. It returns the file
+// of ssh's runs, and the .pub file of anna.
 func fakeKeysSSH(t *testing.T, list string) (runs, file string) {
 	testLaptop(t)
 	dir := t.TempDir()
 	runs = filepath.Join(dir, "runs")
-	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\ncase \"$*\" in\n" +
+	fake := "#!/bin/sh\n[ \"$1\" = -G ] && echo 'identityfile " + filepath.Join(dir, "id_own") + "' && exit\n" +
+		"echo \"$@\" >> " + runs + "\ncase \"$*\" in\n" +
 		"*\"'keys' 'set'\"*) printf '%s' '{\"type\": \"ssh-ed25519\", \"name\": \"bob\", \"fingerprint\": \"SHA256:a\"}' ;;\n" +
+		"*\"'keys' 'rm'\"*) printf '%s' '{\"type\": \"ssh-ed25519\", \"name\": \"anna\", \"fingerprint\": \"SHA256:a\"}' ;;\n" +
 		"*) printf '%s' '" + list + "' ;;\nesac\n"
 	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755); err != nil {
 		t.Fatal(err)
@@ -122,9 +125,10 @@ func TestAddKeyRenames(t *testing.T) {
 }
 
 // TestRemoveKeySaysWhatToChange: after keys rm, moin says what the key
-// could read, which no command takes back.
+// could read, which no command takes back. The key goes by its
+// fingerprint.
 func TestRemoveKeySaysWhatToChange(t *testing.T) {
-	fakeSSH(t, `{"type": "ssh-ed25519", "name": "anna", "fingerprint": "SHA256:a"}`)
+	runs, _ := fakeKeysSSH(t, `[{"type": "ssh-ed25519", "name": "anna", "fingerprint": "SHA256:a"}]`)
 	var out strings.Builder
 	if err := run(t.Context(), []string{"keys", "rm", "anna", "--server", "prod", "--yes"}, strings.NewReader(""), terminal(&out)); err != nil {
 		t.Fatal(err)
@@ -134,13 +138,39 @@ func TestRemoveKeySaysWhatToChange(t *testing.T) {
 			t.Errorf("keys rm printed no %q:\n%s", want, out.String())
 		}
 	}
+	if args, _ := os.ReadFile(runs); !strings.Contains(string(args), "'keys' 'rm' 'SHA256:a'") {
+		t.Errorf("ssh ran %q, want the key's fingerprint", args)
+	}
+}
+
+// TestRemoveOwnKey: keys rm never removes a key this laptop logs in
+// with, by name or by fingerprint. It says so, and nothing reaches the
+// server.
+func TestRemoveOwnKey(t *testing.T) {
+	pub, err := daemon.PlainKey(annaPub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs, _ := fakeKeysSSH(t, `[{"type": "ssh-ed25519", "name": "anna", "fingerprint": "`+pub.Fingerprint+`"}]`)
+	if err := os.WriteFile(filepath.Join(filepath.Dir(runs), "id_own.pub"), []byte(annaPub), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"anna", pub.Fingerprint} {
+		err := run(t.Context(), []string{"keys", "rm", name, "--server", "prod", "--yes"}, strings.NewReader(""), new(strings.Builder))
+		if err == nil || !strings.Contains(err.Error(), "anna is your own key: this laptop logs in to prod with it. Take it out from another laptop") {
+			t.Errorf("keys rm %s: got %v", name, err)
+		}
+	}
+	if args, _ := os.ReadFile(runs); strings.Contains(string(args), "'rm'") {
+		t.Error("your own key reached the server to be removed")
+	}
 }
 
 // TestHereKeysTooLong: more than 64 KiB on stdin stops, and is never cut
 // off into a key.
 func TestHereKeysTooLong(t *testing.T) {
 	long := strings.NewReader(strings.Repeat("A", 64<<10+1))
-	err := hereKeys(t.Context(), []string{"set", "--name", "anna"}, long, new(strings.Builder))
+	err := hereKeys([]string{"set", "--name", "anna"}, long, new(strings.Builder))
 	if err == nil || !strings.Contains(err.Error(), "more than 64 KiB") {
 		t.Errorf("got %v", err)
 	}

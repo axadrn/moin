@@ -204,50 +204,14 @@ func certificate(t *testing.T) string {
 	return string(ssh.MarshalAuthorizedKey(cert))
 }
 
-// fakeJournal puts a journalctl in PATH that prints lines, as sshd's
-// lines in the journal.
-func fakeJournal(t *testing.T, lines ...string) {
-	t.Helper()
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "journal"), []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	// Only sshd's own lines, as root, count.
-	script := "#!/bin/sh\ncase \"$*\" in *_UID=0*) cat " + filepath.Join(dir, "journal") + " ;; esac\n"
-	if err := os.WriteFile(filepath.Join(dir, "journalctl"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir+":"+os.Getenv("PATH"))
-}
-
-// The SSH sessions of the tests: A logged in as root with key A, B with
-// key B, and ada, a sudo user, with key A.
-const (
-	sessionA   = "203.0.113.7 51234 203.0.113.1 22"
-	sessionB   = "203.0.113.8 40000 203.0.113.1 22"
-	sessionAda = "203.0.113.9 50000 203.0.113.1 22"
-)
-
-// TestRemoveKey: a key goes from every line it is on. The session's own
-// key and root's last key never go, and a line that is no key stays.
+// TestRemoveKey: a key goes from every line it is on. A line that is no
+// key stays.
 func TestRemoveKey(t *testing.T) {
-	fakeJournal(t,
-		"Accepted publickey for root from 203.0.113.7 port 51234 ssh2: ED25519 "+fingerprintA,
-		"Accepted publickey for root from 203.0.113.8 port 40000 ssh2: ED25519 "+fingerprintB,
-		"Accepted publickey for root from 203.0.113.9 port 50000 ssh2: ED25519 "+fingerprintB,
-		"Accepted publickey for ada from 203.0.113.9 port 50000 ssh2: ED25519 "+fingerprintA,
-	)
 	testKeys(t, keyA+" ada\n# keep me\n"+keyB+" bob\nrestrict "+keyB+" bob-again\n")
-	if _, err := RemoveKeyHere(t.Context(), "ada", sessionA); err == nil || !strings.Contains(err.Error(), "this SSH session logged in with that key") {
-		t.Errorf("the session's own key: got %v", err)
-	}
-	if _, err := RemoveKeyHere(t.Context(), "bob", sessionAda); err == nil || !strings.Contains(err.Error(), "cannot tell") {
-		t.Errorf("a sudo user's session, on a port root used before, is not root's: got %v", err)
-	}
-	if _, err := RemoveKeyHere(t.Context(), "", sessionA); err == nil || !strings.Contains(err.Error(), "no key") {
+	if _, err := RemoveKeyHere(""); err == nil || !strings.Contains(err.Error(), "no key") {
 		t.Errorf("no name is no key, never the key without one: got %v", err)
 	}
-	key, err := RemoveKeyHere(t.Context(), "bob", sessionA)
+	key, err := RemoveKeyHere("bob")
 	if err != nil || key.Fingerprint != fingerprintB {
 		t.Fatalf("key = %+v, %v", key, err)
 	}
@@ -256,18 +220,14 @@ func TestRemoveKey(t *testing.T) {
 	}
 }
 
-// TestTwoSessionsRemoveEachOther: A removes B, then B's session, still
-// open, tries to remove A. That would leave root with no key: it stops.
-func TestTwoSessionsRemoveEachOther(t *testing.T) {
-	fakeJournal(t,
-		"Accepted publickey for root from 203.0.113.7 port 51234 ssh2: ED25519 "+fingerprintA,
-		"Accepted publickey for root from 203.0.113.8 port 40000 ssh2: ED25519 "+fingerprintB,
-	)
+// TestRemoveKeyKeepsTheLast: root's last key never goes, also when two
+// people remove each other's key at once.
+func TestRemoveKeyKeepsTheLast(t *testing.T) {
 	testKeys(t, keyA+" ada\n"+keyB+" bob\n")
-	if _, err := RemoveKeyHere(t.Context(), "bob", sessionA); err != nil {
+	if _, err := RemoveKeyHere("bob"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RemoveKeyHere(t.Context(), "ada", sessionB); err == nil || !strings.Contains(err.Error(), "not in") {
+	if _, err := RemoveKeyHere("ada"); err == nil || !strings.Contains(err.Error(), "ada is root's last key") {
 		t.Errorf("the last key: got %v", err)
 	}
 	if got := readKeys(t); got != keyA+" ada\n" {
@@ -279,10 +239,9 @@ func TestTwoSessionsRemoveEachOther(t *testing.T) {
 // none. It lists both and says to take one out by its fingerprint, with
 // no command ready to run: the first line is not always the key meant.
 func TestRemoveKeyByAName(t *testing.T) {
-	fakeJournal(t, "Accepted publickey for root from 203.0.113.7 port 51234 ssh2: ED25519 SHA256:other")
-	twins := keyA + " anna\n" + keyB + " anna\n"
+	twins := keyA + " anna\n" + keyB + " anna\n" + keyC + " carl\n"
 	testKeys(t, twins)
-	_, err := RemoveKeyHere(t.Context(), "anna", sessionA)
+	_, err := RemoveKeyHere("anna")
 	if err == nil || !strings.Contains(err.Error(), "2 keys are called anna: ssh-ed25519 "+fingerprintA+", ssh-ed25519 "+fingerprintB) ||
 		!strings.Contains(err.Error(), "moin keys rm <fingerprint> --server <server>") || strings.Contains(err.Error(), "keys rm SHA256:") {
 		t.Errorf("a name on two keys: got %v", err)
@@ -295,11 +254,10 @@ func TestRemoveKeyByAName(t *testing.T) {
 // TestRemoveKeyInQuotes: the text of a key in another key's quoted
 // options is no key: removing it never touches that line.
 func TestRemoveKeyInQuotes(t *testing.T) {
-	fakeJournal(t, "Accepted publickey for root from 203.0.113.7 port 51234 ssh2: ED25519 "+fingerprintA)
 	body := keyA + " ada\n" + `command="echo ` + keyC + `" ` + keyB + " bob\n"
 	testKeys(t, body)
 	c, _ := PlainKey(keyC)
-	if _, err := RemoveKeyHere(t.Context(), c.Fingerprint, sessionA); err == nil || !strings.Contains(err.Error(), "no key") {
+	if _, err := RemoveKeyHere(c.Fingerprint); err == nil || !strings.Contains(err.Error(), "no key") {
 		t.Errorf("a key only in quotes: got %v", err)
 	}
 	if got := readKeys(t); got != body {

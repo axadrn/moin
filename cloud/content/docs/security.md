@@ -31,7 +31,7 @@ moin keys rm anna --server my-server
 - `moin keys --server my-server` lists the keys that may log in as root, by name and fingerprint. They are the lines of `/root/.ssh/authorized_keys`.
 - `moin keys add` adds a public key, from its `.pub` file. Only a plain key: no options, nothing else on its line. A private key never leaves your laptop: moin refuses one.
 - Every key gets a name, the person it is for. It is the comment at the end of its line. `moin keys rm` takes it by that name, or by its fingerprint. Anna can't log in from then on.
-- `moin keys rm` never takes out the key you are logged in with, so you can't lock yourself out, and root always keeps a key. It needs a login as root with a key. As a sudo user it removes none.
+- `moin keys rm` never takes out a key your laptop logs in with: the keys of your SSH agent and the `.pub` files ssh uses for that server. So you can't lock yourself out. Take your own key out from another laptop. And the server never takes out root's last key.
 - moin reads `/root/.ssh/authorized_keys` with ssh's own parser. A new name changes only the comment of that key's line. A removed key takes only its own lines. Every other line stays as it is.
 
 With Tailscale, your tailnet's rules decide too: who may reach the server at all. There are no moin accounts.

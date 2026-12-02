@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -171,7 +172,8 @@ func askKeyFile(stdin io.Reader, stdout io.Writer) (string, error) {
 }
 
 // removeKey removes a key by its name, the comment at its end, or its
-// fingerprint. The server refuses the key this session logged in with.
+// fingerprint. It never removes a key this laptop logs in with: you
+// would lock yourself out. The server keeps root's last key.
 func removeKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("keys rm", "keys rm <name|fingerprint> --server <server> [--yes]").withServer().withYes()
 	if err := flags.parse(args); err != nil {
@@ -185,23 +187,79 @@ func removeKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 		return flags.wrong()
 	}
 	name := rest[0]
-	if err := confirm(stdin, stdout, flags.yes(), fmt.Sprintf("Remove the key %s from %s? It can no longer log in.", name, server)); err != nil {
+	var keys []daemon.Key
+	if err := sshJSON(ctx, server, []string{"keys"}, nil, &keys); err != nil {
 		return err
 	}
-	// The session's own address comes from the server's shell: sudo would
-	// drop $SSH_CONNECTION.
-	line := hereLine("keys", "rm", name) + ` --session "$SSH_CONNECTION"`
-	out, err := sshOutput(ctx, server, line, nil)
-	if err != nil {
+	own := laptopKeys(ctx, server)
+	var matches []daemon.Key
+	for _, key := range keys {
+		if key.Fingerprint == name || key.Name == name {
+			if own[key.Fingerprint] {
+				return fmt.Errorf("%s is your own key: this laptop logs in to %s with it. Take it out from another laptop, with another key: `%s keys rm %s --server %s`", keyName(key), server, build.Name, key.Fingerprint, server)
+			}
+			matches = append(matches, key)
+		}
+	}
+	// One key: it goes by its fingerprint, so a name that changes on the
+	// way never takes another. More or none, the server says why.
+	if len(matches) == 1 {
+		name = matches[0].Fingerprint
+	}
+	if err := confirm(stdin, stdout, flags.yes(), fmt.Sprintf("Remove the key %s from %s? It can no longer log in.", rest[0], server)); err != nil {
 		return err
 	}
 	var key daemon.Key
-	if err := readAnswer(server, out, &key); err != nil {
+	if err := sshJSON(ctx, server, []string{"keys", "rm", name}, nil, &key); err != nil {
 		return err
 	}
 	done(stdout, "%s can no longer log in to %s", keyName(key), server)
 	printWhatToChange(stdout)
 	return nil
+}
+
+// laptopKeys are the fingerprints of the keys this laptop may log in to
+// server with: the keys of its SSH agent, and the .pub file of each
+// identity file ssh names for it.
+func laptopKeys(ctx context.Context, server string) map[string]bool {
+	home, _ := os.UserHomeDir()
+	expand := func(file string) string {
+		if rest, ok := strings.CutPrefix(file, "~/"); ok {
+			return filepath.Join(home, rest)
+		}
+		return file
+	}
+	// ssh -G prints the config ssh uses for server, without connecting.
+	target, address := sshTarget(server)
+	args := []string{"-G"}
+	if address != "" {
+		args = append(args, "-o", "HostName="+address)
+	}
+	config, _ := exec.CommandContext(ctx, "ssh", append(args, "--", target)...).Output()
+	var public strings.Builder
+	agent := exec.CommandContext(ctx, "ssh-add", "-L")
+	for line := range strings.Lines(string(config)) {
+		word, value, _ := strings.Cut(strings.TrimSpace(line), " ")
+		switch word {
+		case "identityfile":
+			body, _ := os.ReadFile(expand(value) + ".pub")
+			public.WriteString(string(body) + "\n")
+		case "identityagent":
+			// none, or SSH_AUTH_SOCK as it is.
+			if value != "none" && value != "SSH_AUTH_SOCK" && !strings.HasPrefix(value, "$") {
+				agent.Env = append(os.Environ(), "SSH_AUTH_SOCK="+expand(value))
+			}
+		}
+	}
+	listed, _ := agent.Output()
+	public.Write(listed)
+	own := map[string]bool{}
+	for line := range strings.Lines(public.String()) {
+		if key, err := daemon.PlainKey(line); err == nil {
+			own[key.Fingerprint] = true
+		}
+	}
+	return own
 }
 
 // printWhatToChange lists what a key that is out could read as root,

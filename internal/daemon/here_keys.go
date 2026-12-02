@@ -1,11 +1,10 @@
 package daemon
 
 import (
-	"context"
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"slices"
 	"strings"
 	"unicode"
@@ -166,10 +165,9 @@ func AddKeyHere(text, name string) (Key, error) {
 }
 
 // RemoveKeyHere removes the key whose name or fingerprint is match, on
-// every line it is on. The key this SSH session logged in with always
-// stays, so you never lock yourself out, and root always keeps a key.
-// session is $SSH_CONNECTION of the session.
-func RemoveKeyHere(ctx context.Context, match, session string) (Key, error) {
+// every line it is on. Root's last key never goes: that would leave no
+// way in. Your own key the CLI never sends.
+func RemoveKeyHere(match string) (Key, error) {
 	unlock, err := lockKeys()
 	if err != nil {
 		return Key{}, err
@@ -200,60 +198,18 @@ func RemoveKeyHere(ctx context.Context, match, session string) (Key, error) {
 		return Key{}, fmt.Errorf("%d keys are called %s: %s. Take out the one you mean by its fingerprint: `%s keys rm <fingerprint> --server <server>`", len(matches), match, strings.Join(each, ", "), build.Name)
 	}
 	key := matches[0]
-	own := sessionKey(ctx, session)
-	if own == "" {
-		return Key{}, errors.New("cannot tell which of root's keys this SSH session uses, so " + build.Name + " removes none. Log in as root with your key, or remove the line from " + authorizedKeys + " by hand")
-	}
-	if own == key.Fingerprint {
-		return Key{}, errors.New("this SSH session logged in with that key: remove it from another key's session")
-	}
 	var kept strings.Builder
-	ownStays := false
+	left := false
 	for _, each := range lines {
 		other, ok := keyOf(each)
 		if ok && other.Fingerprint == key.Fingerprint {
 			continue
 		}
-		ownStays = ownStays || ok && other.Fingerprint == own
+		left = left || ok
 		kept.WriteString(each)
 	}
-	// The session's own key must stay. When it is gone already, maybe
-	// taken out by another session, removing one more could leave root
-	// without a key.
-	if !ownStays {
-		return Key{}, errors.New("the key this SSH session logged in with is not in " + authorizedKeys + " any more, so " + build.Name + " removes none")
+	if !left {
+		return Key{}, fmt.Errorf("%s is root's last key: without it nobody could log in. Add another first: `%s keys add <file.pub> --name <person> --server <server>`", cmp.Or(key.Name, key.Fingerprint), build.Name)
 	}
 	return key, writeWhole(authorizedKeys, []byte(kept.String()))
-}
-
-// sessionKey is the fingerprint of the key the SSH session logged in
-// with as root, from sshd's line in the journal, like "Accepted publickey
-// for root from 203.0.113.7 port 51234 ssh2: ED25519 SHA256:…". "" when
-// it is not there, like for a sudo user.
-func sessionKey(ctx context.Context, session string) string {
-	fields := strings.Fields(session)
-	if len(fields) < 2 {
-		return ""
-	}
-	from := " from " + fields[0] + " port " + fields[1] + " "
-	// _UID=0: only sshd's own lines, as root. Anyone may log a line that
-	// calls itself sshd.
-	output, err := exec.CommandContext(ctx, "journalctl", "--no-pager", "-o", "cat", "-n", "5000", "_UID=0", "-t", "sshd", "-t", "sshd-session").Output()
-	if err != nil {
-		return ""
-	}
-	// The last login from this address and port counts: another user, or
-	// a password, on a port used again, is no root key.
-	own := ""
-	for line := range strings.Lines(string(output)) {
-		if !strings.HasPrefix(line, "Accepted ") || !strings.Contains(line, from) {
-			continue
-		}
-		own = ""
-		if strings.HasPrefix(line, "Accepted publickey for root"+from) {
-			words := strings.Fields(line)
-			own = words[len(words)-1]
-		}
-	}
-	return own
 }

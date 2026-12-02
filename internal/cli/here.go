@@ -111,7 +111,7 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	case "domains":
 		return hereDomains(ctx, dir, args, stdout)
 	case "keys":
-		return hereKeys(ctx, args, stdin, stdout)
+		return hereKeys(args, stdin, stdout)
 	case "update":
 		version, err := name()
 		if err != nil {
@@ -304,10 +304,10 @@ func hereDomains(ctx context.Context, dir string, args []string, stdout io.Write
 }
 
 // hereKeys is `here keys`, `here keys set --name <name>` with the key on
-// stdin, and `here keys rm <name> --session <$SSH_CONNECTION>`. A key
+// stdin, and `here keys rm <name|fingerprint>`. A key
 // comes with its name as "set", a word an older server does not know: it
 // stops instead of adding the key without the name.
-func hereKeys(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
+func hereKeys(args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) > 0 && args[0] == "set" {
 		flags := newFlags("here keys set", "here keys set --name <name>")
 		name := flags.String("name", "", "the key's name")
@@ -329,13 +329,12 @@ func hereKeys(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 		return respond(stdout, value, err)
 	}
 	if len(args) > 0 && args[0] == "rm" {
-		flags := newFlags("here keys rm", "here keys rm <name> --session <ssh connection>")
-		session := flags.String("session", "", "$SSH_CONNECTION")
+		flags := newFlags("here keys rm", "here keys rm <name|fingerprint>")
 		name, err := hereApp(flags, args[1:])
 		if err != nil {
 			return err
 		}
-		value, err := daemon.RemoveKeyHere(ctx, name, *session)
+		value, err := daemon.RemoveKeyHere(name)
 		return respond(stdout, value, err)
 	}
 	if len(args) > 0 && args[0] == "add" {
@@ -343,7 +342,7 @@ func hereKeys(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 		return fmt.Errorf("this server runs a newer %s than your laptop. Update yours: `%s update`. Then add the key with --name", build.Name, build.Name)
 	}
 	if len(args) > 0 {
-		return usageError("usage: here keys | set --name <name> | rm <name> --session <ssh connection>")
+		return usageError("usage: here keys | set --name <name> | rm <name|fingerprint>")
 	}
 	value, err := daemon.KeysHere()
 	return respond(stdout, value, err)
