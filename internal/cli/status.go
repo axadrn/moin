@@ -487,7 +487,12 @@ func renameServerCommand(ctx context.Context, args []string, stdout io.Writer) e
 	if err := sshJSON(ctx, server, []string{"tailnet"}, nil, &tailnet); err != nil {
 		return err
 	}
-	byTailnetName := tailnet.IP != "" && public != tailnet.IP && reachesTailnet(public, tailnet)
+	// What the server answered goes to ssh and the servers file: checked.
+	_, domain, named := strings.Cut(tailnet.Name, ".")
+	byTailnetName := false
+	if checked, err := checkTailnet(server, tailnet); err == nil && named && checked.Name != "" {
+		byTailnetName = public != "" && public != tailnet.IP && reachesTailnet(public, tailnet)
+	}
 	var renamed daemon.Renamed
 	if err := sshJSON(ctx, server, []string{"servers", "rename", name}, nil, &renamed); err != nil {
 		return err
@@ -499,7 +504,6 @@ func renameServerCommand(ctx context.Context, args []string, stdout io.Writer) e
 	}
 	done(stdout, "%s is called %s now, for your whole team", server, name)
 	if byTailnetName {
-		_, domain, _ := strings.Cut(tailnet.Name, ".")
 		reach, err := tryTailnet(ctx, name, public, daemon.Tailnet{Name: name + "." + domain, IP: tailnet.IP})
 		if err != nil {
 			return fmt.Errorf("this laptop reached %s by its old tailnet name, and does not reach it by the new one: %w", name, err)
@@ -513,6 +517,9 @@ func renameServerCommand(ctx context.Context, args []string, stdout io.Writer) e
 		fmt.Fprintln(stdout, "  "+style.Muted.Render("Copies from before stay where they are, in "+strings.Join(renamed.FormerNames, "/ and ")+"/ in the bucket, until they expire. New ones go to "+name+"/."))
 	}
 	fmt.Fprintln(stdout, "  "+style.Muted.Render("Other laptops follow on their next `"+build.Name+"`."))
+	if tailnet.IP != "" {
+		fmt.Fprintln(stdout, "  "+style.Muted.Render("One that reaches it by its old tailnet name adds it again: `"+build.Name+" servers rm --server "+server+"`, then `"+build.Name+" servers add <user>@<new tailnet name>`."))
+	}
 	return nil
 }
 

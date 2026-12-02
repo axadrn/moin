@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"io"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -65,6 +66,15 @@ func TestRenameServerHere(t *testing.T) {
 		}
 		if config.Name != c.name || !slices.Equal(config.FormerNames, c.former) || !slices.Equal(renamed.FormerNames, c.former) {
 			t.Errorf("after the rename to %s: name %s, former names %v and %v, want %v", c.name, config.Name, config.FormerNames, renamed.FormerNames, c.former)
+		}
+	}
+	// A server without a name takes the one of its hostname too.
+	if hostname, _ := os.Hostname(); CheckServerName(hostname) == nil {
+		if err := changeConfig(func(config *Config) error { config.Name, config.FormerNames = "", nil; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if renamed, err := RenameServerHere(t.Context(), hostname); err != nil || len(renamed.FormerNames) != 0 {
+			t.Errorf("an unnamed server named after its hostname: %+v, %v", renamed, err)
 		}
 	}
 	// Without a bucket no folder holds copies: no former name.

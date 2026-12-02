@@ -261,14 +261,14 @@ func (b *backups) folders() []string {
 }
 
 // where is the bucket of a database and its folder in it, in the folder
-// of server, a name of folders.
+// of server, a name of folders. "" is the folder new copies go to.
 func (b *backups) where(app string, database protocol.Database, server string) (*Bucket, string, error) {
 	config, err := b.configNow()
 	if config.Bucket == nil {
 		// A config that never read well may have a bucket nobody knows of.
 		return nil, "", cmp.Or(err, noBucket(config.Name))
 	}
-	config.Name = server
+	config.Name = cmp.Or(server, b.other, config.Name)
 	return config.Bucket, databaseKey(config, app, database.Path), nil
 }
 
@@ -656,7 +656,12 @@ func (b *backups) prune(ctx context.Context, app string, database protocol.Datab
 			err = errors.Join(err, e.Drop(ctx, undo.ID))
 		}
 	}
-	return errors.Join(err, undosErr, b.dropFormerNames(ctx))
+	// The copy worked: a former name that stays one round longer is no
+	// failure of it.
+	if dropErr := b.dropFormerNames(ctx); dropErr != nil {
+		slog.Warn("backup: could not look whether a former name's folder is empty", "error", dropErr)
+	}
+	return errors.Join(err, undosErr)
 }
 
 // dropFormerNames takes a former name of the server out of its config
@@ -666,6 +671,8 @@ func (b *backups) dropFormerNames(ctx context.Context) error {
 	if config.Bucket == nil {
 		return nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, listWait)
+	defer cancel()
 	for _, former := range config.FormerNames {
 		prefix := strings.Trim(path.Join(config.Bucket.Path, former), "/") + "/"
 		pages := s3.NewListObjectsV2Paginator(s3Client(config.Bucket), &s3.ListObjectsV2Input{Bucket: aws.String(config.Bucket.Bucket), Prefix: aws.String(prefix)})
@@ -676,7 +683,9 @@ func (b *backups) dropFormerNames(ctx context.Context) error {
 				return bucketError{err}
 			}
 			// Only copies count: the file of a lock check may stay.
-			left = slices.ContainsFunc(page.Contents, func(object types.Object) bool { return strings.Contains(aws.ToString(object.Key), "/copies/") })
+			left = slices.ContainsFunc(page.Contents, func(object types.Object) bool {
+				return strings.Contains(strings.TrimPrefix(aws.ToString(object.Key), prefix), "/copies/")
+			})
 		}
 		if left {
 			continue

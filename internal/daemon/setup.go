@@ -108,14 +108,14 @@ func RenameServerHere(ctx context.Context, name string) (Renamed, error) {
 	err := changeConfig(func(config *Config) error {
 		// A server without a name in its config has its hostname as name,
 		// and its copies under it.
-		old := named(*config).Name
-		if old == name {
+		if config.Name == name {
 			return fmt.Errorf("this server is called %s already", name)
 		}
+		old := named(*config).Name
 		config.Name = name
 		// A name it had before is its own folder again.
 		config.FormerNames = slices.DeleteFunc(config.FormerNames, func(former string) bool { return former == name })
-		if config.Bucket != nil && !slices.Contains(config.FormerNames, old) {
+		if config.Bucket != nil && old != "" && old != name && !slices.Contains(config.FormerNames, old) {
 			config.FormerNames = append(config.FormerNames, old)
 		}
 		renamed.FormerNames = config.FormerNames

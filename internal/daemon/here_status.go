@@ -84,7 +84,7 @@ func StatusHere(ctx context.Context, dir string) Status {
 		status.Needs = append(status.Needs, goneScheduleNeeds(config, statuses)...)
 		// A name from before the strict rule works on. Tailscale shows
 		// another one.
-		if CheckServerName(config.Name) != nil {
+		if status.Name != "" && CheckServerName(status.Name) != nil {
 			status.Needs = append(status.Needs, Need{Text: config.Name + ": rename it once.", Command: serverCommand(config.Name, "servers", "rename", "<new-name>")})
 		}
 	}
