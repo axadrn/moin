@@ -61,7 +61,7 @@ func TestKillCommandsWork(t *testing.T) {
 	if w.Code != 200 {
 		t.Fatal("status", w.Code)
 	}
-	commands := regexp.MustCompile(`deploy my-server --catalog ([a-z0-9-]+)`).FindAllStringSubmatch(body, -1)
+	commands := regexp.MustCompile(`deploy --app [a-z0-9-]+ --server my-server --catalog ([a-z0-9-]+)`).FindAllStringSubmatch(body, -1)
 	if len(commands) == 0 {
 		t.Fatal("no commands on the page")
 	}

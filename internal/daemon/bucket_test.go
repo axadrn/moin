@@ -95,7 +95,7 @@ func TestCheckBucket(t *testing.T) {
 // An unlocked bucket is a soft note in `moin`, a locked one none.
 func TestBucketNeeds(t *testing.T) {
 	needs := bucketNeeds(Config{Name: "prod", Bucket: &Bucket{}})
-	if len(needs) != 1 || !needs[0].Soft || needs[0].Command != "moin bucket prod" {
+	if len(needs) != 1 || !needs[0].Soft || needs[0].Command != "moin bucket --server prod" {
 		t.Fatalf("not locked: %+v", needs)
 	}
 	if needs := bucketNeeds(Config{Name: "prod", Bucket: &Bucket{Locked: true}}); len(needs) != 0 {

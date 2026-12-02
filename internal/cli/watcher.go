@@ -112,7 +112,7 @@ func watcherList(ctx context.Context, args []string, stdout io.Writer) error {
 		printCloud(stdout, *space)
 	case toCloud != "":
 		fmt.Fprintln(stdout)
-		hint(stdout, "Sign in to see your plan of "+cloudName+":", build.Name+" watcher connect "+toCloud)
+		hint(stdout, "Sign in to see your plan of "+cloudName+":", build.Name+" watcher connect --server "+toCloud)
 	}
 	return nil
 }
@@ -157,17 +157,20 @@ func printCloud(stdout io.Writer, space cloudWorkspace) {
 	}
 }
 
-// watcherConnect is `moin watcher connect <server> [<url> <token>]`: the
-// server reports to the watcher at url from now on. Without an address it
-// is moin cloud, and the browser signs this laptop in the first time. An
-// address without its token asks for the token without showing it, or
-// reads it from stdin.
+// watcherConnect is `moin watcher connect [<url> <token>] --server
+// <server>`: the server reports to the watcher at url from now on.
+// Without an address it is moin cloud, and the browser signs this laptop
+// in the first time. An address without its token asks for the token
+// without showing it, or reads it from stdin.
 func watcherConnect(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("watcher connect", "watcher connect <server> [<url> <token>]")
+	flags := newFlags("watcher connect", "watcher connect [<url> <token>] --server <server>").withServer()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, rest, err := flags.serverArgs(stdin, 2)
+	if err := noServerWord(flags); err != nil {
+		return err
+	}
+	server, rest, err := serverFlags(flags, 2)
 	if err != nil {
 		return err
 	}
@@ -187,14 +190,18 @@ func watcherConnect(ctx context.Context, args []string, stdin io.Reader, stdout 
 	return nil
 }
 
-// watcherDisconnect is `moin watcher disconnect <server> [url]`: the
-// server stops reporting there. Without an address it is moin cloud.
+// watcherDisconnect is `moin watcher disconnect [url] --server
+// <server>`: the server stops reporting there. Without an address it is
+// moin cloud.
 func watcherDisconnect(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("watcher disconnect", "watcher disconnect <server> [url] [--yes]").withYes()
+	flags := newFlags("watcher disconnect", "watcher disconnect [url] --server <server> [--yes]").withServer().withYes()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, rest, err := flags.serverArgs(stdin, 1)
+	if err := noServerWord(flags); err != nil {
+		return err
+	}
+	server, rest, err := serverFlags(flags, 1)
 	if err != nil {
 		return err
 	}
@@ -249,16 +256,26 @@ func askWatcherURL(stdin io.Reader, stdout io.Writer) (string, error) {
 // config, or a whole starter config when there is none yet, and the
 // command that points the server at this watcher.
 func watcherToken(args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("watcher token", "watcher token <server> [--url https://watcher.example.com] [--config "+watcher.DefaultConfig+"]")
+	flags := newFlags("watcher token", "watcher token --server <server> [--url https://watcher.example.com] [--config "+watcher.DefaultConfig+"]")
+	// Not withServer: the server is a name you type freely, this machine
+	// has no list of servers.
+	server := flags.String("server", "", flags.does("server"))
 	address := flags.String("url", "", flags.does("url"))
 	path := flags.String("config", watcher.DefaultConfig, flags.does("config"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	name, err := flags.oneArg()
-	if err != nil {
-		return err
+	name := *server
+	if flags.NArg() > 0 {
+		if flags.NArg() > 1 || name != "" {
+			return flags.wrong()
+		}
+		return fmt.Errorf("%s watcher token takes no word. The server is a flag. Type: `%s`", build.Name, flags.line("", "<server>", 0))
 	}
+	if name == "" {
+		return fmt.Errorf("%s watcher token needs --server: the name of the server this token is for, like web-1. Type: `%s`", build.Name, flags.line("", "<server>", 0))
+	}
+	var err error
 	if *address == "" {
 		*address, err = askWatcherURL(stdin, stdout)
 		if err != nil {
@@ -274,7 +291,7 @@ func watcherToken(args []string, stdin io.Reader, stdout io.Writer) error {
 		return err
 	}
 	if _, ok := config.Servers[name]; ok {
-		return fmt.Errorf("%s is in %s already. For a new token: delete its line there, run this again and restart the watcher.\nThen on your laptop: %s watcher connect %s <url> <new token>", name, *path, build.Name, name)
+		return fmt.Errorf("%s is in %s already. For a new token: delete its line there, run this again and restart the watcher.\nThen on your laptop: %s watcher connect <url> <new token> --server %s", name, *path, build.Name, name)
 	}
 	token := watcher.NewToken()
 	if fresh {
@@ -294,11 +311,11 @@ servers:
 	}
 	fmt.Fprintf(stdout, `2. On your laptop, point %s at this watcher:
 
-  %s watcher connect %s %s %s
+  %s watcher connect %s %s --server %s
 
 3. Alerts go where you send them, on your laptop:
 
-  %s alerts add %s telegram
-`, name, build.Name, name, *address, token, build.Name, name)
+  %s alerts add telegram --server %s
+`, name, build.Name, *address, token, name, build.Name, name)
 	return nil
 }

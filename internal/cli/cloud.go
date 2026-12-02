@@ -21,7 +21,7 @@ import (
 	"github.com/axadrn/moin/internal/style"
 )
 
-// moin cloud is the watcher we run. `moin watcher connect my-server` without
+// moin cloud is the watcher we run. `moin watcher connect --server my-server` without
 // an address has my-server report there: the browser signs this laptop in the
 // first time. The CLI talks to moin cloud over HTTPS with its session; it
 // never gives moin cloud a way to a server.
@@ -60,10 +60,10 @@ func cloudSessionFile() (string, error) {
 }
 
 // errNotSignedIn says how to sign in.
-var errNotSignedIn = fmt.Errorf("this laptop is not signed in to %s. `%s watcher connect <server>` signs it in", cloudName, build.Name)
+var errNotSignedIn = fmt.Errorf("this laptop is not signed in to %s. `%s watcher connect --server <server>` signs it in", cloudName, build.Name)
 
 // errSessionEnded is a session that moin cloud no longer knows.
-var errSessionEnded = fmt.Errorf("your session at %s ended. `%s watcher connect <server>` signs this laptop in again", cloudName, build.Name)
+var errSessionEnded = fmt.Errorf("your session at %s ended. `%s watcher connect --server <server>` signs this laptop in again", cloudName, build.Name)
 
 // loadCloudSession is the session for the moin cloud the CLI talks to.
 func loadCloudSession() (cloudSession, error) {
@@ -80,7 +80,7 @@ func loadCloudSession() (cloudSession, error) {
 		return session, err
 	}
 	if err := json.Unmarshal(data, &session); err != nil {
-		return session, fmt.Errorf("%s: %w. Remove it and sign in again with `%s watcher connect <server>`", file, err, build.Name)
+		return session, fmt.Errorf("%s: %w. Remove it and sign in again with `%s watcher connect --server <server>`", file, err, build.Name)
 	}
 	if session.URL != cloudURL() || session.Token == "" {
 		return session, errNotSignedIn

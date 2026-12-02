@@ -419,7 +419,7 @@ func TestWhatNeedsYouIsOnItsServer(t *testing.T) {
 	m.width = 120
 	m.Update(statusMsg{server: "prod", status: daemon.Status{
 		PublicSSH: true,
-		Needs:     []daemon.Need{{Text: "shop: postgres has no backup yet.", Command: "moin bucket set prod"}},
+		Needs:     []daemon.Need{{Text: "shop: postgres has no backup yet.", Command: "moin bucket set --server prod"}},
 		Apps:      []daemon.AppStatus{{Name: "shop", Release: 1, Running: true}},
 	}})
 	if !strings.Contains(m.View().Content, "2 things need you") {
@@ -427,7 +427,7 @@ func TestWhatNeedsYouIsOnItsServer(t *testing.T) {
 	}
 	press(m, "2")
 	view := m.View().Content
-	for _, want := range []string{"port 22 is open to the internet", "moin secure prod", "shop: postgres has no backup yet.", "moin bucket set prod"} {
+	for _, want := range []string{"port 22 is open to the internet", "moin secure --server prod", "shop: postgres has no backup yet.", "moin bucket set --server prod"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("the screen does not show %q:\n%s", want, view)
 		}
@@ -437,7 +437,7 @@ func TestWhatNeedsYouIsOnItsServer(t *testing.T) {
 func TestNoAppsSaysHowToDeploy(t *testing.T) {
 	m := newModel(t.Context(), CLI{Servers: []string{"prod"}})
 	m.Update(statusMsg{server: "prod", status: daemon.Status{}})
-	if view := m.View().Content; !strings.Contains(view, "No apps yet") || !strings.Contains(view, "moin deploy prod") {
+	if view := m.View().Content; !strings.Contains(view, "No apps yet") || !strings.Contains(view, "moin deploy --app my-app --server prod") {
 		t.Errorf("an empty server does not say how to deploy:\n%s", view)
 	}
 }
@@ -483,7 +483,7 @@ func TestCloudCopiesShowWithoutBucket(t *testing.T) {
 	// Picking a moin cloud copy points to the CLI restore (needs backup key).
 	press(m, "enter")
 	press(m, "enter")
-	if m.question != nil || !strings.Contains(m.message, "moin restore crm --server prod --to 20261129T050000Z-1") {
+	if m.question != nil || !strings.Contains(m.message, "moin backups restore --app crm --server prod --to 20261129T050000Z-1") {
 		t.Errorf("cloud copy pick = question:%v message:%q", m.question, m.message)
 	}
 }
@@ -494,12 +494,12 @@ func TestLongNeedWrapsWithoutTruncation(t *testing.T) {
 	m.Update(statusMsg{server: "prod", status: daemon.Status{
 		Needs: []daemon.Need{{
 			Text:    "prod: your backup key is not confirmed. Without it nobody can read the copies when the server is gone.",
-			Command: "moin bucket confirm prod",
+			Command: "moin bucket confirm --server prod",
 		}},
 		Apps: []daemon.AppStatus{{Name: "crm", Release: 1, Running: true}},
 	}})
 	view := m.View().Content
-	for _, want := range []string{"Needs you", "server is gone.", "moin bucket confirm prod"} {
+	for _, want := range []string{"Needs you", "server is gone.", "moin bucket confirm --server prod"} {
 		if !strings.Contains(view, want) {
 			t.Errorf("wrapped need missing %q:\n%s", want, view)
 		}
@@ -525,14 +525,14 @@ func TestStoppedAppIsNotCrashedAndNotInNeeds(t *testing.T) {
 // its facts, with the newest and the command that updates it, within the
 // right pane of an 80-column terminal. One that runs the newest does not.
 func TestServerOutdated(t *testing.T) {
-	update := func(server string) []string { return []string{"moin update", "moin update " + server} }
+	update := func(server string) []string { return []string{"moin update", "moin update --server " + server} }
 	m := newModel(t.Context(), CLI{Servers: []string{"server-1", "server-2"}, Latest: "v1.0.0-beta.47", Update: update})
 	m.Update(statusMsg{server: "server-1", status: daemon.Status{Version: "v1.0.0-beta.40"}})
 	m.Update(statusMsg{server: "server-2", status: daemon.Status{Version: "v1.0.0-beta.47"}})
 	m.selectedServer = "server-1"
 	lines := m.serverFacts(m.theme(), 43)
 	facts := strings.Join(lines, "\n")
-	for _, want := range []string{"Outdated", "newest v1.0.0-beta.47", "moin update server-1"} {
+	for _, want := range []string{"Outdated", "newest v1.0.0-beta.47", "moin update --server server-1"} {
 		if !strings.Contains(facts, want) {
 			t.Errorf("the facts of server-1 do not show %q:\n%s", want, facts)
 		}

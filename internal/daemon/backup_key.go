@@ -24,7 +24,7 @@ import (
 //     write copies for you and never read one with it.
 //
 // When the server is gone its key is gone with it, and yours opens the
-// copies: `moin restore … --key`.
+// copies: `moin backups restore … --key-file <file>`.
 
 // serverKeyFile is where the private half of the server's key lives, next
 // to the config.

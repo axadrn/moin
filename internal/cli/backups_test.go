@@ -113,7 +113,7 @@ func TestAddEmailAlert(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", dir)
-	args := []string{"prod", "email", "--to", "ada@example.com", "--smtp", "smtp.example.com:587", "--user", "alerts@example.com"}
+	args := []string{"email", "--server", "prod", "--to", "ada@example.com", "--smtp", "smtp.example.com:587", "--user", "alerts@example.com"}
 
 	if err := addAlert(context.Background(), args, strings.NewReader("secret-password\n"), io.Discard); err != nil {
 		t.Fatal(err)
@@ -151,7 +151,7 @@ func TestAddWebhookAlertSecret(t *testing.T) {
 	}
 	t.Setenv("PATH", dir)
 	var out strings.Builder
-	if err := addAlert(context.Background(), []string{"prod", "webhook", "--url", "https://hooks.example.com/moin"}, strings.NewReader(""), &out); err != nil {
+	if err := addAlert(context.Background(), []string{"webhook", "--server", "prod", "--url", "https://hooks.example.com/moin"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	var got alert.Destination
@@ -167,19 +167,13 @@ func TestAddWebhookAlertSecret(t *testing.T) {
 	}
 }
 
-// A Redis that is only a cache is listed with its note and nothing else,
-// and is no database to pick for a restore.
+// A Redis that is only a cache is listed with its note and nothing else.
 func TestCacheIsListedNotPicked(t *testing.T) {
 	cache := databaseBackups{DatabaseBackup: protocol.DatabaseBackup{Database: "redis-cache", Kind: "redis", Note: "cache, not backed up"}}
 	var out strings.Builder
 	printBackup(&out, cache, time.Now())
 	if got := out.String(); !strings.Contains(got, "redis-cache") || !strings.Contains(got, "cache, not backed up") || strings.Contains(got, "check") {
 		t.Errorf("the cache prints as\n%s", got)
-	}
-	database := databaseBackups{DatabaseBackup: protocol.DatabaseBackup{Database: "postgres-db"}}
-	picked, err := pickDatabase("shop", "", []databaseBackups{database, cache}, strings.NewReader(""), &out)
-	if err != nil || picked.Database != "postgres-db" {
-		t.Errorf("picked %q, %v", picked.Database, err)
 	}
 }
 
@@ -189,7 +183,7 @@ func TestCacheIsListedNotPicked(t *testing.T) {
 func TestKeyCopyFromAnOlderServer(t *testing.T) {
 	fakeSSH(t, `{"app": "shop", "database": "postgres-db", "postgres": true, "copy": ""}`)
 	_, err := keyCopy(context.Background(), "prod")
-	if err == nil || !strings.Contains(err.Error(), "update prod") {
+	if err == nil || !strings.Contains(err.Error(), "update --server prod") {
 		t.Fatalf("err = %v, want one that says to update prod", err)
 	}
 	fakeSSH(t, `{"app": "shop", "database": "postgres-db", "kind": "postgres", "copy": ""}`)
@@ -226,58 +220,138 @@ func TestPrintCopiesGo(t *testing.T) {
 	}
 }
 
-// Outside the folder of an app, moin backups is every app; in it, that
-// app, without a question to every server first.
+// moin backups is every app on every server. --app and --server narrow
+// it, and the folder you are in never does.
 func TestBackupsOfEveryApp(t *testing.T) {
 	dir := t.TempDir()
 	runs := filepath.Join(dir, "runs")
 	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\ncase \"$*\" in\n" +
-		"*plain*) exit 98 ;;\n" +
-		"*\\'apps\\'*) echo '{\"version\": \"v1.0.0\", \"apps\": [{\"name\": \"blog\", \"release\": 1}]}' ;;\n" +
+		"*\\'apps\\'*) echo '{\"version\": \"v1.0.0\", \"apps\": [{\"name\": \"blog\", \"release\": 1}, {\"name\": \"shop\", \"release\": 1}]}' ;;\n" +
 		"*schedule*) echo '{\"every\": \"1h\", \"keep\": \"30d\"}' ;;\n" +
 		"*) echo '[]' ;;\nesac\n"
 	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
 	t.Setenv("PATH", dir)
 	testLaptop(t)
-	for _, folder := range []string{"blog", "plain"} {
-		os.Mkdir(filepath.Join(dir, folder), 0o755)
-	}
-	t.Chdir(filepath.Join(dir, "plain"))
-	var out strings.Builder
-	if err := backups(t.Context(), []string{"--server", "prod"}, &out); err != nil || !strings.Contains(out.String(), " on prod") {
-		t.Errorf("outside an app: %v\n%s", err, out.String())
-	}
+	os.Mkdir(filepath.Join(dir, "blog"), 0o755)
 	t.Chdir(filepath.Join(dir, "blog"))
-	os.Remove(runs)
+	var out strings.Builder
+	if err := backups(t.Context(), []string{"--server", "prod"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "blog") || !strings.Contains(out.String(), "shop") {
+		t.Errorf("every app, in the folder of blog: %v\n%s", err, out.String())
+	}
 	out.Reset()
-	if err := backups(t.Context(), []string{"--server", "prod"}, &out); err != nil || strings.Contains(out.String(), " on prod") || strings.Contains(readFile(t, runs), "'apps'") {
-		t.Errorf("in the folder of blog: %v\n%s\nran %s", err, out.String(), readFile(t, runs))
+	if err := backups(t.Context(), []string{"--app", "shop", "--server", "prod"}, strings.NewReader(""), &out); err != nil || strings.Contains(out.String(), "blog") || !strings.Contains(out.String(), "shop") {
+		t.Errorf("--app shop: %v\n%s", err, out.String())
 	}
 }
 
-// A hint names where the app is the way the command ran: --server, and --from
-// with --key.
-func TestWhereFlags(t *testing.T) {
-	testLaptop(t)
-	flags := newFlags("backups", "backups").withServer()
-	if err := flags.parse([]string{"--server", "web-1"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := whereFlags(flags, "prod"); got != " --server web-1 --from prod --key" {
+// A hint names the restore as it works when it is printed: --from for
+// the copies of another server.
+func TestRestoreLine(t *testing.T) {
+	if got := restoreLine("shop", "web-1", "prod", "<copy>"); got != "moin backups restore --app shop --server web-1 --from prod --to <copy>" {
 		t.Errorf("got %q", got)
 	}
-	if got := whereFlags(newFlags("backups", "backups").withServer(), ""); got != "" {
-		t.Errorf("without flags: %q", got)
+	if got := restoreLine("shop", "web-1", "", "before-sql"); got != "moin backups restore --app shop --server web-1 --to before-sql" {
+		t.Errorf("got %q", got)
 	}
 }
 
-// A copy another server made, restored without your key, gives the very
-// command that opens it.
+// A copy another server made, restored without your key and off a
+// terminal, gives the very command that opens it.
 func TestRestoreNeedsYourKey(t *testing.T) {
 	failingSSH(t, needsKeyCode)
-	err := restore(t.Context(), []string{"shop", "--server", "web-1", "--from", "prod", "--to", "20261127T140000Z-482913", "--yes"}, strings.NewReader(""), io.Discard)
-	want := "Open it with your backup key: `moin restore shop --server web-1 --from prod --to 20261127T140000Z-482913 --key`"
+	err := backups(t.Context(), []string{"restore", "--app", "shop", "--server", "web-1", "--from", "prod", "--to", "20261127T140000Z-482913", "--yes"}, strings.NewReader(""), io.Discard)
+	want := "Open it with your backup key: `moin backups restore --app shop --server web-1 --from prod --to 20261127T140000Z-482913 --key-file <file|->`"
 	if err == nil || !strings.Contains(err.Error(), want) {
 		t.Errorf("err = %v", err)
+	}
+}
+
+// --key-file sends your key to the server on ssh's stdin, never as an
+// argument. - reads it from stdin, and a file may hold comments.
+func TestRestoreWithKeyFile(t *testing.T) {
+	key, _ := age.GenerateX25519Identity()
+	dir := t.TempDir()
+	sent, runs := filepath.Join(dir, "sent"), filepath.Join(dir, "runs")
+	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\nread -r line\nprintf '%s' \"$line\" > " + sent + "\necho '{\"database\": \"data/app.db\", \"to\": \"c1\", \"undo\": \"undo-u1\"}'\n"
+	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
+	t.Setenv("PATH", dir)
+	testLaptop(t)
+	file := filepath.Join(dir, "key.txt")
+	os.WriteFile(file, []byte("# created: 2026-12-01\n# public key: "+key.Recipient().String()+"\n"+key.String()+"\n"), 0o600)
+	for _, c := range []struct {
+		keyFile string
+		stdin   string
+	}{{file, ""}, {"-", key.String() + "\n"}} {
+		var out strings.Builder
+		args := []string{"restore", "--app", "shop", "--server", "web-1", "--from", "prod", "--to", "c1", "--key-file", c.keyFile, "--yes"}
+		if err := backups(t.Context(), args, strings.NewReader(c.stdin), &out); err != nil {
+			t.Fatalf("--key-file %s: %v", c.keyFile, err)
+		}
+		if got, _ := os.ReadFile(sent); strings.TrimSpace(string(got)) != key.String() {
+			t.Errorf("--key-file %s: the server got %q", c.keyFile, got)
+		}
+		if ran, _ := os.ReadFile(runs); strings.Contains(string(ran), key.String()) || !strings.Contains(string(ran), "'--key-stdin'") {
+			t.Errorf("--key-file %s: ssh ran with %q", c.keyFile, ran)
+		}
+		if !strings.Contains(out.String(), "moin backups restore --app shop --server web-1 --to undo-u1") {
+			t.Errorf("--key-file %s: said %q", c.keyFile, out.String())
+		}
+	}
+}
+
+// moin backups restore without --to lists the newest copies and stops
+// with the command to type. It never goes back to one by itself.
+func TestRestoreNeedsTo(t *testing.T) {
+	fakeSSH(t, `[{"database": "data/app.db", "copies": [{"id": "20261126T140000Z-1", "at": "2026-11-26T14:00:00Z"}, {"id": "20261127T140000Z-2", "at": "2026-11-27T14:00:00Z"}]}]`)
+	err := backups(t.Context(), []string{"restore", "--app", "shop", "--server", "web-1", "--yes"}, strings.NewReader(""), io.Discard)
+	want := "moin backups restore needs --to. Type: `moin backups restore --app shop --server web-1 --yes --to <copy>`. The newest copies of shop on web-1:\n  20261127T140000Z-2  bucket  data/app.db"
+	if err == nil || !strings.Contains(err.Error(), want) || strings.Index(err.Error(), "20261127T140000Z-2") > strings.Index(err.Error(), "20261126T140000Z-1") {
+		t.Errorf("err = %v", err)
+	}
+	// An empty --to, like --to "$COPY" with nothing in it, is named once.
+	err = backups(t.Context(), []string{"restore", "--app", "shop", "--server", "web-1", "--to", ""}, strings.NewReader(""), io.Discard)
+	if err == nil || strings.Count(err.Error(), "--to") != 2 {
+		t.Errorf("an empty --to: %v", err)
+	}
+	// --db lists the copies of that database only. --from names the
+	// server that made them.
+	fakeSSH(t, `[{"database": "data/app.db", "copies": [{"id": "20261127T140000Z-2", "at": "2026-11-27T14:00:00Z"}]}, {"database": "data/jobs.db", "copies": [{"id": "20261126T140000Z-3", "at": "2026-11-26T14:00:00Z"}]}]`)
+	err = backups(t.Context(), []string{"restore", "--app", "shop", "--server", "web-1", "--db", "data/jobs.db", "--from", "prod"}, strings.NewReader(""), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "The newest copies of shop that prod made:") || !strings.Contains(err.Error(), "20261126T140000Z-3") || strings.Contains(err.Error(), "20261127T140000Z-2") {
+		t.Errorf("--db and --from: %v", err)
+	}
+	err = backups(t.Context(), []string{"restore", "--app", "shop", "--server", "web-1", "--db", "data/typo.db"}, strings.NewReader(""), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "shop has no database data/typo.db") {
+		t.Errorf("a --db the app does not have: %v", err)
+	}
+	fakeSSH(t, `[{"database": "data/app.db", "copies": []}]`)
+	err = backups(t.Context(), []string{"restore", "--app", "shop", "--server", "web-1"}, strings.NewReader(""), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "has no copy yet. Take one: `moin backups add --app shop --server web-1`") {
+		t.Errorf("no copy yet: %v", err)
+	}
+}
+
+// The old words stop and print the new form, with placeholders only.
+// They never act: no server is asked.
+func TestOldBackupWordsStop(t *testing.T) {
+	runs := fakeSSH(t, `[]`)
+	for args, want := range map[string]string{
+		"backup --app shop --server web-1":                        "moin backup does not exist. A copy now: `moin backups add --app <app> --server <server>`",
+		"backup download --app shop --server web-1 --to c1":       "moin backup download does not exist. Download a copy: `moin backups download --app <app> --server <server> --copy <copy>`",
+		"backup --app shop download":                              "moin backup download does not exist",
+		"restore --app shop --server web-1 --to c1 --key":         "moin restore does not exist. Go back to a copy: `moin backups restore --app <app> --server <server> --to <copy>`",
+		"backups --app shop --server web-1 --every 1h":            "moin backups only shows now. Set the schedule: `moin backups set --app <app> --server <server> --every <1h> --keep <7d>`",
+		"backups --server web-1 --every 1d":                       "a server has no schedule of its own any more: each app has its own. Set one: `moin backups set --app <app> --server <server> --every <1h> --keep <7d>`",
+		"backups --keep=30d --app shop":                           "moin backups only shows now",
+		"backups download --app shop --server web-1 --to c1":      "--to does not exist for moin backups download",
+		"backups restore --app shop --server web-1 --to c1 --key": "--key does not exist for moin backups restore",
+	} {
+		err := run(t.Context(), strings.Fields(args), strings.NewReader(""), io.Discard)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("moin %s: %v, want %q", args, err, want)
+		}
+	}
+	if ran, _ := os.ReadFile(runs); len(ran) > 0 {
+		t.Errorf("an old word reached a server: %q", ran)
 	}
 }

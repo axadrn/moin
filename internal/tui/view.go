@@ -401,7 +401,7 @@ func (m *model) sidePane(t theme, width int) []string {
 	switch {
 	case app.Stopped:
 		lines = append(lines, "")
-		lines = append(lines, wrapStyled(app.Name+" is stopped. Start it with "+build.Name+" start "+app.Name, width, lipgloss.NewStyle().Foreground(t.muted))...)
+		lines = append(lines, wrapStyled(app.Name+" is stopped. Start it with "+build.Name+" start --app "+app.Name+" --server "+m.selected.server, width, lipgloss.NewStyle().Foreground(t.muted))...)
 	case !app.Running:
 		lines = append(lines, "")
 		lines = append(lines, wrapPrefixed(style.Danger.Render(style.SymbolFailed+" "), "  ", app.Name+" crashed. Its logs say why: press enter", width, lipgloss.NewStyle())...)
@@ -410,7 +410,7 @@ func (m *model) sidePane(t theme, width int) []string {
 	addresses := app.Addresses
 	if len(addresses) == 0 {
 		lines = append(lines, fact(t, "Domain", t.mutedText("none yet")))
-		lines = append(lines, fact(t, "", style.Accent.Render(build.Name+" domains add "+app.Name+" <domain>")))
+		lines = append(lines, fact(t, "", style.Accent.Render(build.Name+" domains add <domain> --app "+app.Name+" --server "+m.selected.server)))
 	} else {
 		for index, address := range addresses {
 			label := "Domain"
@@ -500,7 +500,7 @@ func (m *model) emptyLines(t theme, width int) []string {
 		"",
 		t.mutedText("Deploy one from its folder:"),
 		"",
-		"  " + style.Accent.Render(build.Name+" deploy "+server),
+		"  " + style.Accent.Render(build.Name+" deploy --app my-app --server "+server),
 	}
 }
 
@@ -546,7 +546,7 @@ func (m *model) serverFacts(t theme, width int) []string {
 	if len(status.Watchers) == 0 {
 		lines = append(lines,
 			fact(t, "Watchers", style.Warning.Render("none · nobody notices when it is gone")),
-			fact(t, "", style.Accent.Render(build.Name+" watcher connect "+server.name)))
+			fact(t, "", style.Accent.Render(build.Name+" watcher connect --server "+server.name)))
 	}
 	for index, watcher := range status.Watchers {
 		label := "Watchers"
@@ -558,7 +558,7 @@ func (m *model) serverFacts(t theme, width int) []string {
 	if status.PublicSSH {
 		lines = append(lines,
 			fact(t, "SSH", style.Danger.Render("port 22 is open to the internet")),
-			fact(t, "", style.Accent.Render(build.Name+" secure "+server.name)))
+			fact(t, "", style.Accent.Render(build.Name+" secure --server "+server.name)))
 	} else {
 		lines = append(lines, fact(t, "SSH", style.Success.Render(style.SymbolDone)+" only over Tailscale"))
 	}
@@ -608,7 +608,7 @@ func (m *model) backupFacts(t theme, key appKey, width int) []string {
 		}
 		switch {
 		case len(database.Copies) == 0 && database.CopiedAt != nil:
-			lines = append(lines, wrapStyled("Last copy "+human.Ago(*database.CopiedAt, now)+" (at a watcher). Sign in with "+build.Name+" watcher connect "+key.server+" to list them here.", width, lipgloss.NewStyle().Foreground(t.muted))...)
+			lines = append(lines, wrapStyled("Last copy "+human.Ago(*database.CopiedAt, now)+" (at a watcher). Sign in with "+build.Name+" watcher connect --server "+key.server+" to list them here.", width, lipgloss.NewStyle().Foreground(t.muted))...)
 			continue
 		case len(database.Copies) == 0:
 			lines = append(lines, style.Warning.Render("! no copy yet")+t.mutedText(" · c takes one now"))
@@ -703,7 +703,7 @@ func checkStateLines(t theme, database protocol.DatabaseBackup, now time.Time, w
 func serverNeeds(server server) []daemon.Need {
 	needs := slices.Clone(server.status.Needs)
 	if server.status.PublicSSH {
-		needs = append(needs, daemon.Need{Text: server.name + ": port 22 is open to the internet.", Command: build.Name + " secure " + server.name})
+		needs = append(needs, daemon.Need{Text: server.name + ": port 22 is open to the internet.", Command: build.Name + " secure --server " + server.name})
 	}
 	return needs
 }
@@ -719,7 +719,7 @@ func (m *model) needs(server server) []daemon.Need {
 	}
 	for _, app := range server.status.Apps {
 		if !app.Running && !app.Stopped {
-			out = append(out, daemon.Need{Text: app.Name + " crashed.", Command: build.Name + " logs " + app.Name})
+			out = append(out, daemon.Need{Text: app.Name + " crashed.", Command: build.Name + " logs --app " + app.Name + " --server " + server.name})
 		}
 	}
 	return out
@@ -905,7 +905,7 @@ func helpLines(t theme) []string {
 	return append(lines, "",
 		t.mutedText("Each step that changes a server asks first."),
 		t.mutedText("Every server is asked again every "+human.Duration(refreshEvery)+"."),
-		t.mutedText("Deploy from the app's folder: ")+style.Accent.Render(build.Name+" deploy"),
+		t.mutedText("Deploy from the app's folder: ")+style.Accent.Render(build.Name+" deploy --app <app> --server <server>"),
 		t.mutedText("Everything else: ")+style.Accent.Render(build.Name+" help"))
 }
 

@@ -313,7 +313,7 @@ func (f *fakeBucket) put(b *backups, database protocol.Database, id string, body
 // the last check restored.
 func TestPruneKeepsTheNewestAndTheProven(t *testing.T) {
 	b, database := shopWithSQLite(t)
-	bucket := withFakeBucket(t, b, Config{Backups: Backups{Schedule: Schedule{Keep: "1d"}}})
+	bucket := withFakeBucket(t, b, Config{Backups: Backups{Apps: map[string]Schedule{"shop": {Keep: "1d"}}}})
 	now := time.Now().UTC()
 	ages := map[string]time.Duration{"jumped": -30 * day, "hour": time.Hour, "two hours": 2 * time.Hour, "three days": 3 * day, "proven": 4 * day, "five days": 5 * day}
 	ids := map[string]string{}

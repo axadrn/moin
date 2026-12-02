@@ -46,7 +46,7 @@ func (c *Cloud) CopyDone(w http.ResponseWriter, r *http.Request) {
 }
 
 // CLICopies answers the copies in moin cloud that `moin backups` lists
-// and `moin restore` picks from.
+// and `moin backups restore` picks from.
 func (c *Cloud) CLICopies(w http.ResponseWriter, r *http.Request) {
 	space, ok := c.cliSession(w, r)
 	if !ok || !c.takesCopies(w) {

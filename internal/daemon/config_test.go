@@ -60,11 +60,12 @@ mounts: [/mnt/media]
 	if config.Name != "prod" || config.Watchers[0].Token != "t1" || config.Alerts[0].ChatID != "42" || config.Bucket.SecretKey != "secret" || config.Mounts[0] != "/mnt/media" {
 		t.Fatalf("config = %+v", config)
 	}
-	// An app takes what it sets and the server's schedule for the rest.
-	if every, keep := config.schedule("shop"); every != 15*time.Minute || keep != 30*day {
+	// An app takes what it sets and the default for the rest. The
+	// server's own schedule from before reads, and counts no more.
+	if every, keep := config.schedule("shop"); every != 15*time.Minute || keep != 7*day {
 		t.Errorf("shop: every %s, keep %s", every, keep)
 	}
-	if every, keep := config.schedule("blog"); every != day || keep != 30*day {
+	if every, keep := config.schedule("blog"); every != time.Hour || keep != 7*day {
 		t.Errorf("blog: every %s, keep %s", every, keep)
 	}
 }
@@ -87,9 +88,9 @@ func TestConfigDefaults(t *testing.T) {
 // long copies are kept without a word.
 func TestConfigMistakes(t *testing.T) {
 	for body, want := range map[string]string{
-		"backups: {keep: 7}":                          `"7" is not a time span`,
-		"backups: {every: 1w}":                        `"1w" is not a time span`,
-		"backups: {every: 1m}":                        "too often",
+		"backups: {apps: {shop: {keep: 7}}}":          `"7" is not a time span`,
+		"backups: {apps: {shop: {every: 1w}}}":        `"1w" is not a time span`,
+		"backups: {apps: {shop: {every: 1m}}}":        "too often",
 		"backups: {apps: {shop: {keep: forever}}}":    "backups of shop",
 		"bucket: {bucket: b}":                         "access_key and secret_key",
 		"watchers: [{token: t}]":                      "no url",
@@ -107,7 +108,7 @@ func TestConfigMistakes(t *testing.T) {
 // A typo in the config stops nothing: the last good config keeps working,
 // and the mistake is known.
 func TestAMistakeKeepsTheLastGoodConfig(t *testing.T) {
-	good := "name: prod\nbucket:\n  bucket: b\n  access_key: k\n  secret_key: s\nbackups:\n  keep: 30d\n"
+	good := "name: prod\nbucket:\n  bucket: b\n  access_key: k\n  secret_key: s\nbackups:\n  apps:\n    shop:\n      keep: 30d\n"
 	file := useConfig(t, good)
 	b := newBackups(newApps(t.TempDir()))
 	if !b.on() {
@@ -140,9 +141,9 @@ func TestAMistakeKeepsTheLastGoodConfig(t *testing.T) {
 // silently another schedule.
 func TestScheduleLimits(t *testing.T) {
 	for body, want := range map[string]string{
-		"backups:\n  every: 1m\n":                        "every 1m is too often",
-		"backups:\n  keep: 12h\n":                        "keep 12h is too short, the least is 1d",
-		"backups:\n  apps:\n    shop:\n      keep: 5m\n": "backups of shop: keep 5m is too short",
+		"backups:\n  apps:\n    shop:\n      every: 1m\n": "every 1m is too often",
+		"backups:\n  apps:\n    shop:\n      keep: 12h\n": "keep 12h is too short, the least is 1d",
+		"backups:\n  apps:\n    shop:\n      keep: 5m\n":  "backups of shop: keep 5m is too short",
 	} {
 		useConfig(t, body)
 		if _, err := LoadConfig(); err == nil || !strings.Contains(err.Error(), want) {

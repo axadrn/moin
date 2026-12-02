@@ -20,7 +20,7 @@ import (
 )
 
 // apps is `moin apps`: every app on every server, the table of `moin`.
-// `moin apps rm <app>` removes one.
+// --app and --server narrow it. `moin apps rm` removes one.
 func apps(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) > 0 && args[0] == "rm" {
 		return removeApp(ctx, args[1:], stdin, stdout)
@@ -28,19 +28,16 @@ func apps(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer)
 	return overview(ctx, "apps", args, stdout)
 }
 
-// removeApp is `moin apps rm <app>`: the app goes from its server, with
+// removeApp is `moin apps rm`: the app goes from its server, with
 // its containers, images, releases, env and domains. Its volumes stay,
 // with its data, and so do its copies. It asks first.
 func removeApp(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("apps rm", "apps rm <app> [--server <server>] [--yes]").withServer().withYes()
+	flags := newFlags("apps rm", "apps rm --app <app> --server <server> [--yes]").withApp().withYes()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	app, err := flags.oneArg()
+	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
-		return err
-	}
-	if err := checkApp(app); err != nil {
 		return err
 	}
 	return onApp(ctx, flags, app, func(server string) error {
@@ -54,22 +51,21 @@ func removeApp(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 		if err != nil {
 			return err
 		}
-		forgetApp(server, app)
 		done(stdout, "%s is gone from %s. Its volumes stay there, with its data: a new deploy of %s finds them", app, server, app)
 		return nil
 	})
 }
 
-// rollback is `moin rollback [app]`: an older release runs again, with
+// rollback is `moin rollback`: an older release runs again, with
 // the env and domains as they are now. On a terminal you pick it; --to v3
 // names it; without either, or with --yes, it is the release before.
 func rollback(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("rollback", "rollback [app] [--to v3] [--server <server>] [--yes] [--json]").withServer().withYes().withJSON()
+	flags := newFlags("rollback", "rollback --app <app> --server <server> [--to v3] [--yes] [--json]").withApp().withYes().withJSON()
 	to := flags.String("to", "", flags.does("to"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	app, _, err := appArgs(flags, 0)
+	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}
@@ -170,15 +166,15 @@ func releaseNumber(text string) (int, error) {
 	return number, nil
 }
 
-// restart is `moin restart|start|stop [app]`. Restart and start run the
+// restart is `moin restart|start|stop`. Restart and start run the
 // live release again, with the env and domains as they are now; stop
 // stops it until the next start.
 func restart(ctx context.Context, command string, args []string, stdout io.Writer) error {
-	flags := newFlags(command, command+" [app] [--server <server>]").withServer()
+	flags := newFlags(command, command+" --app <app> --server <server>").withApp()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	app, _, err := appArgs(flags, 0)
+	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}
@@ -187,7 +183,7 @@ func restart(ctx context.Context, command string, args []string, stdout io.Write
 			if err := sshRun(ctx, server, hereLine("stop", app), nil, io.Discard, os.Stderr); err != nil {
 				return err
 			}
-			done(stdout, "%s is stopped. It stays stopped after a reboot, until `%s start %s`", app, build.Name, app)
+			done(stdout, "%s is stopped. It stays stopped after a reboot, until `%s start --app %s --server %s`", app, build.Name, app, server)
 			return nil
 		}
 		result, err := restartApp(ctx, server, app, stdout)
@@ -205,10 +201,10 @@ func restartApp(ctx context.Context, server, app string, log io.Writer) (daemon.
 	return runRelease(ctx, server, []string{"restart", app}, nil, log, "starting "+app)
 }
 
-// logs is `moin logs [app] [--follow]`: the last lines of the app's
+// logs is `moin logs [--follow]`: the last lines of the app's
 // containers, and with --follow what they write from then on.
 func logs(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("logs", "logs [app] [--follow] [--tail 200] [--server <server>] [--json]").withServer().withJSON()
+	flags := newFlags("logs", "logs --app <app> --server <server> [--follow] [--tail 200] [--json]").withApp().withJSON()
 	tail := flags.Int("tail", 200, flags.does("tail"))
 	follow := flags.Bool("follow", false, flags.does("follow"))
 	if err := flags.parse(args); err != nil {
@@ -217,7 +213,7 @@ func logs(ctx context.Context, args []string, stdout io.Writer) error {
 	if flags.json() && *follow {
 		return errors.New("--json prints the lines there are, so it takes no --follow")
 	}
-	app, _, err := appArgs(flags, 0)
+	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}
@@ -320,7 +316,7 @@ func (l *lineWriter) flush() {
 	}
 }
 
-// execArgs splits `exec [app] [flags] -- <command…>` at the first "--":
+// execArgs splits `exec [flags] -- <command…>` at the first "--":
 // what comes before is moin's, what comes after is the command's own,
 // flags and all.
 func execArgs(args []string) (own, command []string) {
@@ -331,21 +327,23 @@ func execArgs(args []string) (own, command []string) {
 	return args[:cut], args[cut+1:]
 }
 
-// execCommand is `moin exec [app] -- <command>`: it runs a command in the
+// execCommand is `moin exec -- <command>`: it runs a command in the
 // app's container, on a terminal like a shell, and exits with its code.
 func execCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	own, command := execArgs(args)
-	flags := newFlags("exec", "exec [app] [--service web] [--server <server>] -- <command> [args]").withServer()
+	flags := newFlags("exec", "exec --app <app> --server <server> [--service web] -- <command> [args]").withApp()
 	service := flags.String("service", "", flags.does("service"))
+	// Before parse: a stop there prints the line with -- <command>.
+	flags.command = command
 	if err := flags.parse(own); err != nil {
 		return err
 	}
-	app, _, err := appArgs(flags, 0)
+	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}
 	if len(command) == 0 {
-		return fmt.Errorf("name the command after --, like `%s exec %s -- ls`", build.Name, app)
+		return fmt.Errorf("name the command after --, like `%s exec --app %s --server %s -- ls`", build.Name, app, flags.serverNamed())
 	}
 	tty := isTerminal(stdin)
 	line := []string{"exec", app}
