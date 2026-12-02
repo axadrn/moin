@@ -459,7 +459,7 @@ func removeServerCommand(args []string, stdin io.Reader, stdout io.Writer) error
 // renameServerCommand is `moin servers rename <new-name> --server
 // <server>`: a new name for the whole team. The server keeps it in its
 // config and in its tailnet, and this laptop follows. Other laptops
-// follow on their next `moin` (followNames).
+// follow on their next `moin servers` or `moin apps` (followNames).
 func renameServerCommand(ctx context.Context, args []string, stdout io.Writer) error {
 	flags := newFlags("servers rename", "servers rename <new-name> --server <server>").withServer()
 	if err := flags.parse(args); err != nil {
@@ -503,20 +503,26 @@ func renameServerCommand(ctx context.Context, args []string, stdout io.Writer) e
 		return err
 	}
 	done(stdout, "%s is called %s now, for your whole team", server, name)
-	if byTailnetName {
+	if renamed.Tailscale != "" {
+		fmt.Fprintln(stdout, style.Warning.Render("!")+" Tailscale kept its old name: "+renamed.Tailscale)
+	}
+	if byTailnetName && renamed.Tailscale == "" {
+		// The old tailnet name is gone: the same server, by its host key,
+		// at the new one.
 		reach, err := tryTailnet(ctx, name, public, daemon.Tailnet{Name: name + "." + domain, IP: tailnet.IP})
+		if err == nil {
+			err = setAddress(name, reach)
+		}
 		if err != nil {
-			return fmt.Errorf("this laptop reached %s by its old tailnet name, and does not reach it by the new one: %w", name, err)
+			fmt.Fprintln(stdout, style.Warning.Render("!")+" This laptop reached it by its old tailnet name, and does not reach it at the new one. Add it again: `"+build.Name+" servers rm --server "+name+"`, then `"+build.Name+" servers add <user>@"+tailnet.IP+"`")
+		} else {
+			fmt.Fprintln(stdout, "  "+style.Muted.Render(build.Name+" reaches "+name+" at "+reach+" from now on."))
 		}
-		if err := setAddress(name, reach); err != nil {
-			return err
-		}
-		fmt.Fprintln(stdout, "  "+style.Muted.Render(build.Name+" reaches "+name+" at "+reach+" from now on."))
 	}
 	if len(renamed.FormerNames) > 0 {
 		fmt.Fprintln(stdout, "  "+style.Muted.Render("Copies from before stay where they are, in "+strings.Join(renamed.FormerNames, "/ and ")+"/ in the bucket, until they expire. New ones go to "+name+"/."))
 	}
-	fmt.Fprintln(stdout, "  "+style.Muted.Render("Other laptops follow on their next `"+build.Name+"`."))
+	fmt.Fprintln(stdout, "  "+style.Muted.Render("Other laptops follow on their next `"+build.Name+" servers` or `"+build.Name+" apps`."))
 	if tailnet.IP != "" {
 		fmt.Fprintln(stdout, "  "+style.Muted.Render("One that reaches it by its old tailnet name adds it again: `"+build.Name+" servers rm --server "+server+"`, then `"+build.Name+" servers add <user>@<new tailnet name>`."))
 	}

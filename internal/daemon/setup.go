@@ -93,6 +93,9 @@ func nameServer(name string) error {
 type Renamed struct {
 	Name        string   `json:"name"`
 	FormerNames []string `json:"former_names"`
+	// Tailscale says why the tailnet kept the old name, "" when it took
+	// the new one or the server is in none. The rename itself counts.
+	Tailscale string `json:"tailscale,omitempty"`
 }
 
 // RenameServerHere gives the server a new name, for the whole team. New
@@ -125,9 +128,8 @@ func RenameServerHere(ctx context.Context, name string) (Renamed, error) {
 		return Renamed{}, err
 	}
 	if state, _ := tailscaleStatus(ctx); state == "Running" {
-		out, err := exec.CommandContext(ctx, "tailscale", "set", "--hostname="+name).CombinedOutput()
-		if err != nil {
-			return renamed, fmt.Errorf("the server is called %s now, but Tailscale kept its old name: %s", name, lastLine(string(out)))
+		if out, err := exec.CommandContext(ctx, "tailscale", "set", "--hostname="+name).CombinedOutput(); err != nil {
+			renamed.Tailscale = lastLine(string(out))
 		}
 	}
 	return renamed, nil
