@@ -133,7 +133,7 @@ func TestServersAddOfAnOldMoin(t *testing.T) {
 // follows, with its target and address. A name that breaks the rule, or
 // one this laptop has, stops before the server.
 func TestServersRename(t *testing.T) {
-	runs := fakeSSH(t, `{"name": "web-2", "former_names": ["prod"]}`)
+	runs := fakeSSH(t, `{"name": "web-2", "former_names": ["prod"], "tailnet": true}`)
 	if err := setAddress("prod", "100.64.0.1"); err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestServersRename(t *testing.T) {
 	if args, _ := os.ReadFile(runs); !strings.Contains(string(args), "'servers' 'rename' 'web-2'") {
 		t.Errorf("ssh ran %q", args)
 	}
-	for _, want := range []string{"prod is called web-2 now, for your whole team", "in prod/ in the bucket, until they expire. New ones go to web-2/."} {
+	for _, want := range []string{"prod is called web-2 now, for your whole team", "in prod/ in the bucket, until they expire. New ones go to web-2/.", "One that reaches it by its old tailnet name adds it again"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("printed no %q:\n%s", want, out.String())
 		}

@@ -392,6 +392,11 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	if info.version != "" {
 		warnOtherVersion(stdout, *name, info.version)
 	}
+	// A tailnet name changes with `servers rename`, the tailnet address
+	// stays: this laptop keeps the address.
+	if reach, _ := tailnetAddress(ctx, server); reach != "" {
+		line.address = reach
+	}
 	old := line.name
 	line.name = *name
 	if err := saveServer(line); err != nil {
@@ -479,19 +484,14 @@ func renameServerCommand(ctx context.Context, args []string, stdout io.Writer) e
 	if _, ok := findServer(name); ok {
 		return fmt.Errorf("you have a server named %s already. Pick another name", name)
 	}
-	// The rename changes the server's name in its tailnet. When ssh
-	// dials that name, this laptop follows to the new one. Asked first,
-	// while the old name still answers.
-	public, _ := sshHostname(ctx, server)
-	var tailnet daemon.Tailnet
-	if err := sshJSON(ctx, server, []string{"tailnet"}, nil, &tailnet); err != nil {
-		return err
-	}
-	// What the server answered goes to ssh and the servers file: checked.
-	_, domain, named := strings.Cut(tailnet.Name, ".")
-	byTailnetName := false
-	if checked, err := checkTailnet(server, tailnet); err == nil && named && checked.Name != "" {
-		byTailnetName = public != "" && public != tailnet.IP && reachesTailnet(public, tailnet)
+	// The rename changes the server's tailnet name, its tailnet address
+	// stays. When ssh dials it by that name, this laptop moves to the
+	// address first, while the old name still answers.
+	reach, unreached := tailnetAddress(ctx, server)
+	if reach != "" {
+		if err := setAddress(server, reach); err != nil {
+			return err
+		}
 	}
 	var renamed daemon.Renamed
 	if err := sshJSON(ctx, server, []string{"servers", "rename", name}, nil, &renamed); err != nil {
@@ -506,24 +506,17 @@ func renameServerCommand(ctx context.Context, args []string, stdout io.Writer) e
 	if renamed.Tailscale != "" {
 		fmt.Fprintln(stdout, style.Warning.Render("!")+" Tailscale kept its old name: "+renamed.Tailscale)
 	}
-	if byTailnetName && renamed.Tailscale == "" {
-		// The old tailnet name is gone: the same server, by its host key,
-		// at the new one.
-		reach, err := tryTailnet(ctx, name, public, daemon.Tailnet{Name: name + "." + domain, IP: tailnet.IP})
-		if err == nil {
-			err = setAddress(name, reach)
-		}
-		if err != nil {
-			fmt.Fprintln(stdout, style.Warning.Render("!")+" This laptop reached it by its old tailnet name, and does not reach it at the new one. Add it again: `"+build.Name+" servers rm --server "+name+"`, then `"+build.Name+" servers add <user>@"+tailnet.IP+"`")
-		} else {
-			fmt.Fprintln(stdout, "  "+style.Muted.Render(build.Name+" reaches "+name+" at "+reach+" from now on."))
-		}
+	if reach != "" {
+		fmt.Fprintln(stdout, "  "+style.Muted.Render(build.Name+" reaches "+name+" at "+reach+" from now on, its tailnet address."))
+	}
+	if unreached != nil && renamed.Tailnet {
+		fmt.Fprintln(stdout, style.Warning.Render("!")+" This laptop reached it by its old tailnet name, and not at its tailnet address. Add it again: `"+build.Name+" servers rm --server "+name+"`, then `"+build.Name+" servers add <user>@<new tailnet name>`")
 	}
 	if len(renamed.FormerNames) > 0 {
 		fmt.Fprintln(stdout, "  "+style.Muted.Render("Copies from before stay where they are, in "+strings.Join(renamed.FormerNames, "/ and ")+"/ in the bucket, until they expire. New ones go to "+name+"/."))
 	}
 	fmt.Fprintln(stdout, "  "+style.Muted.Render("Other laptops follow on their next `"+build.Name+" servers` or `"+build.Name+" apps`."))
-	if tailnet.IP != "" {
+	if renamed.Tailnet {
 		fmt.Fprintln(stdout, "  "+style.Muted.Render("One that reaches it by its old tailnet name adds it again: `"+build.Name+" servers rm --server "+server+"`, then `"+build.Name+" servers add <user>@<new tailnet name>`."))
 	}
 	return nil

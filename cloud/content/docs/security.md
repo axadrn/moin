@@ -54,13 +54,13 @@ Enter means yes. Each step shows as it runs: putting the server in your tailnet,
 5. moin prints the line for your `~/.ssh/config`. It never edits that file itself:
 
 ```text
-  moin reaches my-server at my-server.tail0000.ts.net from now on.
+  moin reaches my-server at 100.64.0.7 from now on.
   For ssh of your own, point my-server at the tailnet. In ~/.ssh/config, set:
     Host my-server
-      HostName my-server.tail0000.ts.net
+      HostName 100.64.0.7
 ```
 
-moin itself needs no line: it keeps the server's name and connects to it at its tailnet address, which `~/.config/moin/servers` keeps beside the name. A server you added by its address, like `root@203.0.113.7`, keeps working the same way. For ssh of your own, moin prints `ssh root@my-server.tail0000.ts.net`.
+moin itself needs no line: it keeps the server's name and connects to it at its tailnet address, which `~/.config/moin/servers` keeps beside the name. It is the address, not the tailnet name: the address stays when the server gets a new name. A server you added by its address, like `root@203.0.113.7`, keeps working the same way. For ssh of your own, moin prints `ssh root@100.64.0.7`.
 
 From then on, `moin deploy` goes over Tailscale. To the rest of the internet, port 22 is gone.
 
