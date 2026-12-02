@@ -126,7 +126,7 @@ func renameInConfig(path, old, name string) error {
 	lines := strings.SplitAfter(string(data), "\n")
 	line := lines[key.Line-1]
 	at := key.Column - 1
-	if key.Style != 0 {
+	if key.Style&(yaml.DoubleQuotedStyle|yaml.SingleQuotedStyle) != 0 {
 		at++ // after the quote
 	}
 	if at > len(line) || !strings.HasPrefix(line[at:], old) {
