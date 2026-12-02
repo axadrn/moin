@@ -157,3 +157,41 @@ func TestUpdateUnknownName(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// knownLatest is the newest release the check found, or this CLI's
+// version when it is newer, as right after `moin update`. Nothing with
+// the check turned off.
+func TestKnownLatest(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("MOIN_NO_UPDATE_CHECK", "")
+	oldVersion := build.Version
+	t.Cleanup(func() { build.Version = oldVersion })
+	file, _ := checkFile()
+	writeCheck(file, updateCheck{Checked: time.Now(), Latest: "v1.2.0"})
+
+	for version, want := range map[string]string{"dev": "v1.2.0", "v1.1.0": "v1.2.0", "v1.3.0": "v1.3.0"} {
+		build.Version = version
+		if got := knownLatest(); got != want {
+			t.Errorf("CLI %s: knownLatest = %q, want %q", version, got, want)
+		}
+	}
+	t.Setenv("MOIN_NO_UPDATE_CHECK", "1")
+	if got := knownLatest(); got != "" {
+		t.Errorf("knownLatest = %q with the check turned off", got)
+	}
+}
+
+// updateCommands update an older CLI first: `moin update <server>` puts
+// the CLI's version on the server.
+func TestUpdateCommands(t *testing.T) {
+	oldVersion := build.Version
+	t.Cleanup(func() { build.Version = oldVersion })
+	build.Version = "v1.1.0"
+	if got := strings.Join(updateCommands("server-1", "v1.2.0"), " && "); got != "moin update && moin update server-1" {
+		t.Errorf("older CLI: %q", got)
+	}
+	build.Version = "v1.2.0"
+	if got := strings.Join(updateCommands("server-1", "v1.2.0"), " && "); got != "moin update server-1" {
+		t.Errorf("newest CLI: %q", got)
+	}
+}
