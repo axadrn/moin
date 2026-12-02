@@ -9,16 +9,16 @@ import (
 	"github.com/axadrn/moin/internal/daemon"
 )
 
-// compose is `moin compose [app]`: the compose file moin runs for the app,
+// compose is `moin compose`: the compose file moin runs for the app,
 // with the proxy and without a value of the env. It goes to stdout as it
-// is, so `moin compose my-app > compose.yml` saves it, to run the app
+// is, so `moin compose --app my-app --server web-1 > compose.yml` saves it, to run the app
 // anywhere.
 func compose(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("compose", "compose [app] [--server <server>] [--json]").withServer().withJSON()
+	flags := newFlags("compose", "compose --app <app> --server <server> [--json]").withApp().withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	app, _, err := appArgs(flags, 0)
+	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}
@@ -34,7 +34,7 @@ func compose(ctx context.Context, args []string, stdout io.Writer) error {
 			return err
 		}
 		if isTTY(stdout) {
-			hint(stdout, "Save it with", build.Name+" compose "+app+" > compose.yml")
+			hint(stdout, "Save it with", build.Name+" compose --app "+app+" --server "+server+" > compose.yml")
 		}
 		return nil
 	})

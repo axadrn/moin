@@ -12,7 +12,6 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -427,7 +426,7 @@ func finish(release *release) error {
 	services, _ := config["services"].(map[string]any)
 	for name, domains := range detected.ServiceDomains {
 		if services[name] == nil {
-			return fmt.Errorf("%s is for the service %s, which the compose file no longer has: %s domains rm %s %s", domains[0], name, build.Name, release.start.App, domains[0])
+			return fmt.Errorf("%s is for the service %s, which the compose file no longer has: %s", domains[0], name, appCommand(release.start.App, "domains", "rm", domains[0]))
 		}
 	}
 	for name, item := range services {

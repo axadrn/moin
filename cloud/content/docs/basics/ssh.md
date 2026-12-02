@@ -81,7 +81,7 @@ Typing the IP each time is tiring. moin gives the server a short name of its own
 moin servers add root@203.0.113.7
 ```
 
-moin asks for the name, like `my-server`, and keeps it on the server. From then on every moin command takes the name: `moin deploy my-server`. A teammate who adds the same server gets the same name, without typing it.
+moin asks for the name, like `my-server`, and keeps it on the server. From then on every moin command takes the name: `moin deploy --app my-app --server my-server`. A teammate who adds the same server gets the same name, without typing it.
 
 moin reaches the server the way `ssh root@203.0.113.7` does, with the same keys and the same `~/.ssh/known_hosts`.
 
@@ -104,9 +104,9 @@ Then `moin servers add my-box`. `my-box` is only how this laptop reaches it. The
 Each person makes their own key on their own laptop. Never share one key.
 
 ```bash
-moin keys my-server
-moin keys add my-server anna.pub
-moin keys rm my-server anna@laptop
+moin keys --server my-server
+moin keys add anna.pub --server my-server
+moin keys rm anna@laptop --server my-server
 ```
 
 `moin keys add` takes Anna's public key, from her `.pub` file. A private key never leaves a laptop: moin refuses one. [The team](/docs/security#the-team)
@@ -114,5 +114,5 @@ moin keys rm my-server anna@laptop
 ## If it goes wrong
 
 - **`Permission denied (publickey)`.** The server does not know this key. Check that the `.pub` line is on the server, and that `IdentityFile` names the right file.
-- **Lost the laptop.** Take its key out from another laptop: `moin keys rm my-server ada@laptop`. Or in your provider's web console.
+- **Lost the laptop.** Take its key out from another laptop: `moin keys rm ada@laptop --server my-server`. Or in your provider's web console.
 - **The private key leaked.** Same: take it out now, and make a new one.

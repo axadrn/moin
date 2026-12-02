@@ -16,10 +16,10 @@ import (
 	"github.com/axadrn/moin/internal/style"
 )
 
-// registry is `moin registry <server>`: the registries the server is
-// logged in to, for images that are not public. `registry set` logs it
-// in, `registry rm` logs it out. The login is Docker's own, on the server
-// only.
+// registry is `moin registry`: the registries each server is logged in
+// to, for images that are not public. --server narrows it to one.
+// `registry set` logs a server in, `registry rm` logs it out. The login
+// is Docker's own, on the server only.
 func registry(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) > 0 && args[0] == "set" {
 		return setRegistry(ctx, args[1:], stdin, stdout)
@@ -27,43 +27,61 @@ func registry(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	if len(args) > 0 && args[0] == "rm" {
 		return removeRegistry(ctx, args[1:], stdin, stdout)
 	}
-	flags := newFlags("registry", "registry <server> [--json], or registry set <server> <registry> <user>, or registry rm <server> <registry>").withJSON()
+	flags := newFlags("registry", "registry [--server <server>] [--json], or registry set <registry> <user> --server <server>, or registry rm <registry> --server <server>").withServer().withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, _, err := flags.serverArgs(stdin, 0)
+	list := []serverRegistries{}
+	err := eachServer(ctx, flags, []string{"registry"}, func(server string, registries []daemon.Registry) {
+		if registries == nil {
+			// JSON says [] for none, never null.
+			registries = []daemon.Registry{}
+		}
+		list = append(list, serverRegistries{Server: server, Registries: registries})
+	})
 	if err != nil {
-		return err
-	}
-	var list []daemon.Registry
-	if err := sshJSON(ctx, server, []string{"registry"}, nil, &list); err != nil {
 		return err
 	}
 	if flags.json() {
 		return printJSON(stdout, list)
 	}
 	if len(list) == 0 {
-		fmt.Fprintln(stdout, style.Muted.Render(server+" is logged in to no registry. It pulls public images only."))
-		hint(stdout, "Log it in with", build.Name+" registry set "+server+" ghcr.io <user>")
+		fmt.Fprintln(stdout, "No servers yet.")
+		hint(stdout, "Add one:", build.Name+" servers add <user@host>")
 		return nil
 	}
-	rows := [][]string{}
 	for _, each := range list {
-		rows = append(rows, []string{each.Registry, each.User})
+		fmt.Fprintln(stdout, style.Bold.Render(each.Server))
+		if len(each.Registries) == 0 {
+			fmt.Fprintln(stdout, "  "+style.Muted.Render("Logged in to no registry. It pulls public images only."))
+		}
+		for _, login := range each.Registries {
+			fmt.Fprintln(stdout, "  "+login.Registry+"  "+style.Muted.Render("as "+login.User))
+		}
 	}
-	table(stdout, []string{"REGISTRY", "USER"}, rows)
+	hint(stdout, "Log one in with", build.Name+" registry set ghcr.io <user> --server "+listedServer(list[0].Server, len(list)))
 	return nil
+}
+
+// serverRegistries is the registries one server is logged in to, for
+// `moin registry`.
+type serverRegistries struct {
+	Server     string            `json:"server"`
+	Registries []daemon.Registry `json:"registries"`
 }
 
 // setRegistry logs the server in to a registry. The token is asked
 // without showing it, or read from stdin: never a flag, which would stay
 // in your shell's history.
 func setRegistry(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("registry set", "registry set <server> <registry> <user>, the token is asked or read from stdin")
+	flags := newFlags("registry set", "registry set <registry> <user> --server <server>, the token is asked or read from stdin").withServer()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, rest, err := flags.serverArgs(stdin, 2)
+	if err := noServerWord(flags); err != nil {
+		return err
+	}
+	server, rest, err := serverFlags(flags, 2)
 	if err != nil {
 		return err
 	}
@@ -121,11 +139,14 @@ func askLogin(rest []string, stdin io.Reader, stdout io.Writer) (daemon.Registry
 
 // removeRegistry logs the server out of a registry.
 func removeRegistry(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("registry rm", "registry rm <server> <registry> [--yes]").withYes()
+	flags := newFlags("registry rm", "registry rm <registry> --server <server> [--yes]").withServer().withYes()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, rest, err := flags.serverArgs(stdin, 1)
+	if err := noServerWord(flags); err != nil {
+		return err
+	}
+	server, rest, err := serverFlags(flags, 1)
 	if err != nil {
 		return err
 	}
@@ -151,7 +172,7 @@ func bringImage(ctx context.Context, server, image string, stdout io.Writer) err
 	pull := func() error {
 		why, err := pullImage(ctx, server, image)
 		if why != "" {
-			return fmt.Errorf("the image %s is in no registry %s can pull from, and not on this computer. Docker said: %s. A private registry needs a login: `%s registry set %s <registry> <user>`", image, server, why, build.Name, server)
+			return fmt.Errorf("the image %s is in no registry %s can pull from, and not on this computer. Docker said: %s. A private registry needs a login: `%s registry set <registry> <user> --server %s`", image, server, why, build.Name, server)
 		}
 		return err
 	}
@@ -193,7 +214,7 @@ func pullImage(ctx context.Context, server, image string) (why string, err error
 func startFollowImage(ctx context.Context, server, app, image string, stdout io.Writer) error {
 	body, _ := json.Marshal(map[string]string{"image": image})
 	var f daemon.Follow
-	if err := sshJSON(ctx, server, []string{"follow", app}, bytes.NewReader(body), &f); err != nil {
+	if err := sshJSON(ctx, server, []string{"follow", "set", app}, bytes.NewReader(body), &f); err != nil {
 		return err
 	}
 	var check struct {
@@ -206,7 +227,7 @@ func startFollowImage(ctx context.Context, server, app, image string, stdout io.
 		if !errors.As(err, &said) {
 			printError(stdout, err)
 		}
-		hint(stdout, server+" tries again every minute, and alerts once while it cannot pull it. A private registry needs a login:", build.Name+" registry set "+server+" <registry> <user>")
+		hint(stdout, server+" tries again every minute, and alerts once while it cannot pull it. A private registry needs a login:", build.Name+" registry set <registry> <user> --server "+server)
 		return errReported
 	}
 	id := strings.TrimPrefix(check.Head, "sha256:")

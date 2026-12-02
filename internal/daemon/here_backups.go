@@ -64,7 +64,7 @@ func BackupHere(ctx context.Context, dir, app string, out io.Writer) ([]Copied, 
 	b := a.backups
 	if !b.on() {
 		name := b.config().Name
-		return nil, fmt.Errorf("`%s backup` copies into a bucket, and %s has none: set one with `%s bucket set %s`. Without one, the copies on its schedule go to %s cloud, when it watches %s", build.Name, name, build.Name, name, build.Name, name)
+		return nil, fmt.Errorf("`%s backups add` copies into a bucket, and %s has none: set one with `%s`. Without one, the copies on its schedule go to %s cloud, when it watches %s", build.Name, name, serverCommand(name, "bucket", "set"), build.Name, name)
 	}
 	databases := b.databases(ctx, app)
 	if len(databases) == 0 {
@@ -159,7 +159,7 @@ func restoreHere(ctx context.Context, a *apps, r Restore, out io.Writer) (Restor
 	request := protocol.BackupRestore{ID: newRestoreID(), App: r.App, Database: database.Path}
 	if undo, ok := strings.CutPrefix(r.To, undoPrefix); ok {
 		if !protocol.ValidCopyID(undo) {
-			return Restored{}, fmt.Errorf("%q is not an undo. See them with `%s backups %s`", r.To, build.Name, r.App)
+			return Restored{}, fmt.Errorf("%q is not an undo. See them with `%s`", r.To, appCommand(r.App, "backups"))
 		}
 		request.Undo = undo
 	} else {
@@ -203,7 +203,7 @@ func (b *backups) copyFor(ctx context.Context, app string, database protocol.Dat
 		}
 	}
 	if err != nil {
-		return "", fmt.Errorf("%q is not a copy, a time like 2026-11-27T14:07 (UTC) or an undo. See them with `%s backups <app>`", to, build.Name)
+		return "", fmt.Errorf("%q is not a copy, a time like 2026-11-27T14:07 (UTC) or an undo. See them with `%s`", to, appCommand(app, "backups"))
 	}
 	copies, err := b.copies(ctx, app, database)
 	if err != nil {
@@ -476,7 +476,7 @@ func SendTestAlertHere(ctx context.Context) error {
 		return err
 	}
 	if len(config.Alerts) == 0 {
-		return errors.New("the server has no alerts yet: add one with `" + build.Name + " alerts add <server> …`")
+		return errors.New("the server has no alerts yet: add one with `" + serverCommand(config.Name, "alerts", "add", "<kind>") + "`")
 	}
 	var failed error
 	for _, destination := range config.Alerts {
@@ -511,7 +511,7 @@ func WatchersHere() ([]string, error) {
 // the error, and nothing is saved.
 func ConnectWatcherHere(ctx context.Context, dir string, watcher Watcher) error {
 	if watcher.Token == "" {
-		return errors.New("a watcher needs its token for this server: get it with `" + build.Name + " watcher token <server>` on the watcher")
+		return errors.New("a watcher needs its token for this server: get it with `" + build.Name + " watcher token --server <server>` on the watcher")
 	}
 	config, err := readConfig()
 	if err != nil {

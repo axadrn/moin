@@ -409,7 +409,7 @@ func TestProxyStaysWhenTheFileCannotBeRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	bin := fakeFirewall(t)
-	if err := newApps(t.TempDir()).ensureProxy(t.Context(), func(string, ...any) {}); err == nil || !strings.Contains(err.Error(), "the proxy stays as it is") {
+	if err := newApps(t.TempDir()).ensureProxy(t.Context(), "", func(string, ...any) {}); err == nil || !strings.Contains(err.Error(), "the proxy stays as it is") {
 		t.Fatalf("err = %v", err)
 	}
 	if log := readFile(filepath.Join(bin, "log")); log != "" {

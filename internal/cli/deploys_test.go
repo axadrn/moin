@@ -21,9 +21,9 @@ func TestPrintDeploys(t *testing.T) {
 		{Number: 1, At: now.Add(-3 * time.Hour)},
 	}
 	var out strings.Builder
-	printDeploys(&out, "shop", list, now)
+	printDeploys(&out, "web-1", "shop", list, now)
 	text := out.String()
-	for _, want := range []string{"v4", "follow", "3f2a9c1", "failed", "38s", "rollback to v1", "live", "shop:1.4 9b1c2d3", "no record", "deploys shop v4"} {
+	for _, want := range []string{"v4", "follow", "3f2a9c1", "failed", "38s", "rollback to v1", "live", "shop:1.4 9b1c2d3", "no record", "deploys v4 --app shop --server web-1"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in:\n%s", want, text)
 		}
@@ -49,7 +49,7 @@ func TestPrintDeployLog(t *testing.T) {
 // release before, without a question.
 func TestRollbackTakesYes(t *testing.T) {
 	failingSSH(t, 255)
-	err := rollback(t.Context(), []string{"shop", "--yes", "--server", "prod"}, strings.NewReader(""), &strings.Builder{})
+	err := rollback(t.Context(), []string{"--app", "shop", "--yes", "--server", "prod"}, strings.NewReader(""), &strings.Builder{})
 	if err == nil || strings.Contains(err.Error(), "unknown flag") || !strings.Contains(err.Error(), "cannot reach prod") {
 		t.Errorf("err = %v", err)
 	}
@@ -63,7 +63,7 @@ func TestLogsWithoutLines(t *testing.T) {
 	stderr := os.Stderr
 	os.Stderr = writer
 	var out strings.Builder
-	err := logs(t.Context(), []string{"shop", "--server", "prod"}, &out)
+	err := logs(t.Context(), []string{"--app", "shop", "--server", "prod"}, &out)
 	os.Stderr = stderr
 	writer.Close()
 	said, _ := io.ReadAll(reader)

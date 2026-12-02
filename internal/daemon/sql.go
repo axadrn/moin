@@ -24,9 +24,10 @@ import (
 // read-only, from the client in their own container. That stops a slip,
 // not you: the session is yours.
 //
-// A write first takes a copy of the database, the way `moin backup`
+// A write first takes a copy of the database, the way `moin backups add`
 // does, and notes it as before-sql. Then the statement runs in one
-// transaction. `moin restore <app> --to before-sql` goes back to the copy.
+// transaction. `moin backups restore --app <app> --server <server> --to
+// before-sql` goes back to the copy.
 
 // SQL is one `moin sql`. Database names the database, "" for an app that
 // has one. Tables asks for the tables instead of running Query. Limit is
@@ -483,7 +484,7 @@ type sqlNote struct {
 // changes it, and notes the copy as before-sql.
 func (b *backups) copyBeforeSQL(ctx context.Context, app string, database protocol.Database, out io.Writer) (string, error) {
 	if !b.on() {
-		return "", fmt.Errorf("a write takes a copy first, and this server has no bucket for it. Set one with `%s bucket set <server>`, or write without a copy: --no-copy", build.Name)
+		return "", fmt.Errorf("a write takes a copy first, and this server has no bucket for it. Set one with `%s bucket set --server <server>`, or write without a copy: --no-copy", build.Name)
 	}
 	fmt.Fprintf(out, "copying %s\n", database.Path)
 	id, err := b.copyNow(ctx, app, database)

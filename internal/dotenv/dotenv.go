@@ -13,7 +13,8 @@ import (
 )
 
 // Parse reads a .env text. Empty lines and lines starting with # are
-// skipped, "export " in front of a key is allowed. A value may be bare, in
+// skipped, "export " in front of a key is allowed. A key is letters,
+// digits and _, like DATABASE_URL. A value may be bare, in
 // single quotes (taken as it is) or in double quotes, where \n, \", \\
 // and \$ stand for a line break, a quote, a backslash and a dollar; \r for
 // a carriage return. An error names the line by its number only, never by
@@ -27,7 +28,7 @@ func Parse(text string) (map[string]string, error) {
 		}
 		key, value, ok := strings.Cut(strings.TrimPrefix(line, "export "), "=")
 		key = strings.TrimSpace(key)
-		if !ok || key == "" {
+		if !ok || !validKey(key) {
 			return nil, fmt.Errorf("line %d is not KEY=value", number+1)
 		}
 		if _, twice := env[key]; twice {
@@ -40,6 +41,19 @@ func Parse(text string) (map[string]string, error) {
 		env[key] = value
 	}
 	return env, nil
+}
+
+// validKey reports whether key can name an env var: letters, digits and
+// _, not starting with a digit, like DATABASE_URL.
+func validKey(key string) bool {
+	for index, char := range key {
+		letter := char == '_' || (char >= 'A' && char <= 'Z') || (char >= 'a' && char <= 'z')
+		digit := char >= '0' && char <= '9'
+		if !letter && !(digit && index > 0) {
+			return false
+		}
+	}
+	return key != ""
 }
 
 func unquote(value string) (string, error) {

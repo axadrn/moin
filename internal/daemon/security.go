@@ -412,7 +412,7 @@ func putBackSecurity(ctx context.Context, dir string, a *apps) error {
 func (s *security) apply(ctx context.Context) error {
 	var proxy error
 	if s.apps.hasApps() {
-		proxy = s.apps.ensureProxy(ctx, func(string, ...any) {})
+		proxy = s.apps.ensureProxy(ctx, "", func(string, ...any) {})
 	}
 	return errors.Join(
 		proxy,

@@ -58,7 +58,7 @@ func Run(ctx context.Context, dir string) error {
 	// The proxy as this version runs it, right after an update too.
 	if a.hasApps() {
 		logf := func(format string, args ...any) { slog.Info(fmt.Sprintf(format, args...)) }
-		if err := a.ensureProxy(ctx, logf); err != nil {
+		if err := a.ensureProxy(ctx, "", logf); err != nil {
 			slog.Error("proxy", "problem", err)
 		}
 	}

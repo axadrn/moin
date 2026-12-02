@@ -23,7 +23,7 @@ type catalogEntry struct {
 }
 
 // catalogList is `moin catalog`: the open source apps built into moin,
-// each deployed with `moin deploy <server> --catalog <name>`.
+// each deployed with `moin deploy --app <name> --server <server> --catalog <name>`.
 func catalogList(ctx context.Context, args []string, stdout io.Writer) error {
 	flags := newFlags("catalog", "catalog [--json]").withJSON()
 	if err := flags.parse(args); err != nil {
@@ -45,7 +45,7 @@ func catalogList(ctx context.Context, args []string, stdout io.Writer) error {
 	}
 	table(stdout, []string{"NAME", "WHAT", "ABOUT"}, rows)
 	fmt.Fprintln(stdout)
-	hint(stdout, "Deploy one with", build.Name+" deploy <server> --catalog umami")
+	hint(stdout, "Deploy one with", build.Name+" deploy --app umami --server <server> --catalog umami")
 	return nil
 }
 

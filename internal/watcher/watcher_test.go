@@ -219,8 +219,8 @@ func TestPages(t *testing.T) {
 	css := components.AssetURL("/assets/components/css/components.css")
 	pages := map[string][]string{
 		"/":              {"prod", "shop", "prod: 1 thing needs you", "web-1: 1 thing needs you", `href="/servers/prod"`, `href="/servers/web-1"`, "v1.0.0 · just now", "1 issue", "No report yet", css},
-		"/servers/prod":  {"prod", "shop.example.com", "main (sqlite)", "No copy of main in shop yet.", "moin bucket set prod", `href="/"`},
-		"/servers/web-1": {"no report yet", "No report yet.", "watcher connect web-1"},
+		"/servers/prod":  {"prod", "shop.example.com", "main (sqlite)", "No copy of main in shop yet.", "moin bucket set --server prod", `href="/"`},
+		"/servers/web-1": {"no report yet", "No report yet.", "watcher connect", "--server web-1"},
 		"/alerts":        {"Restore checks", `href="/"`},
 	}
 	for path, wants := range pages {
@@ -712,11 +712,11 @@ func TestServerProblemsAndStopped(t *testing.T) {
 	// Stopped by itself is a problem.
 	blog.Stopped = false
 	r = testReport(shop, blog)
-	r.Needs = []report.Need{{Text: "prod: your backup key is not confirmed.", Command: "moin bucket confirm prod"}}
+	r.Needs = []report.Need{{Text: "prod: your backup key is not confirmed.", Command: "moin bucket confirm --server prod"}}
 	if err := w.Receive("prod", r); err != nil {
 		t.Fatal(err)
 	}
-	if view := w.View(); strings.Join(view.NeedsYou, " | ") != "prod: Your backup key is not confirmed. On your laptop: moin bucket confirm prod | prod: blog crashed." || !view.Servers[0].Apps[0].OK || view.Servers[0].OK {
+	if view := w.View(); strings.Join(view.NeedsYou, " | ") != "prod: Your backup key is not confirmed. On your laptop: moin bucket confirm --server prod | prod: blog crashed." || !view.Servers[0].Apps[0].OK || view.Servers[0].OK {
 		t.Errorf("needs you = %q, ok = %v", view.NeedsYou, view.Servers[0].OK)
 	}
 	w.state.Servers["prod"].Silent = true
@@ -769,13 +769,13 @@ func TestSetServers(t *testing.T) {
 	if err := w.Receive("prod", testReport(shop)); err != nil {
 		t.Fatal(err)
 	}
-	w.Connect = func(server string) string { return "moin watcher connect " + server }
+	w.Connect = func(server string) string { return "moin watcher connect --server " + server }
 	w.SetServers([]string{"web-1"})
 	if len(w.state.Servers) != 0 || len(w.state.Domains) != 0 {
 		t.Errorf("prod is still known: %+v", w.state)
 	}
 	view := w.View()
-	if len(view.NeedsYou) != 1 || view.NeedsYou[0] != "web-1: No report yet. On your laptop: moin watcher connect web-1" {
+	if len(view.NeedsYou) != 1 || view.NeedsYou[0] != "web-1: No report yet. On your laptop: moin watcher connect --server web-1" {
 		t.Errorf("needs you = %v", view.NeedsYou)
 	}
 	if err := w.Receive("prod", testReport(shop)); err == nil {
@@ -967,7 +967,7 @@ func TestSendAllAtOnce(t *testing.T) {
 // A watcher without a config says how to make one.
 func TestRunWithoutAConfig(t *testing.T) {
 	err := Run(t.Context(), "127.0.0.1:0", filepath.Join(t.TempDir(), "watcher.yml"), t.TempDir())
-	if err == nil || !strings.Contains(err.Error(), "watcher token <server>") {
+	if err == nil || !strings.Contains(err.Error(), "watcher token --server <server>") {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -999,7 +999,7 @@ func TestOutdated(t *testing.T) {
 			t.Errorf("%s has no %q", path, want)
 		}
 	}
-	if page := get(h, "/servers/prod", cookie).Body.String(); !strings.Contains(page, "moin update</code> then <code") || !strings.Contains(page, "moin update prod</code>") {
+	if page := get(h, "/servers/prod", cookie).Body.String(); !strings.Contains(page, "moin update</code> then <code") || !strings.Contains(page, "moin update --server prod</code>") {
 		t.Error("the page of prod does not say how to update it")
 	}
 }
