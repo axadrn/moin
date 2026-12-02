@@ -404,7 +404,16 @@ func SendCopyHere(ctx context.Context, dir string, copy KeyCopy, out io.Writer) 
 	if copy.Copy == "" {
 		return b.copyEncrypted(ctx, b.engine(copy.App, database), out)
 	}
-	body, _, err := b.readCopy(ctx, copy.App, database, protocol.Copy{ID: copy.Copy})
+	// The copy may be in the folder of a former name.
+	copies, err := b.copies(ctx, copy.App, database)
+	if err != nil {
+		return err
+	}
+	found := slices.IndexFunc(copies, func(each protocol.Copy) bool { return each.ID == copy.Copy })
+	if found < 0 {
+		return fmt.Errorf("the copy %s of %s %w", copy.Copy, database.Path, errNoCopy)
+	}
+	body, _, err := b.readCopy(ctx, copy.App, database, copies[found])
 	if err != nil {
 		return err
 	}

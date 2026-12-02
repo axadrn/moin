@@ -301,7 +301,9 @@ func (m *model) askRestore() tea.Cmd {
 	}
 	p.picked = func(index int) {
 		chosen := copies[index]
-		if chosen.where != "" && chosen.where != "bucket" {
+		// A copy in the bucket, also in the folder of a former name
+		// ("bucket · shop-server/"), the server restores by itself.
+		if chosen.where != "" && !strings.HasPrefix(chosen.where, "bucket") {
 			m.message = style.Warning.Render("!") + " Restore " + chosen.where + " copies with " + style.Accent.Render(fmt.Sprintf("%s backups restore --app %s --server %s --to %s", build.Name, key.app, key.server, chosen.id))
 			return
 		}

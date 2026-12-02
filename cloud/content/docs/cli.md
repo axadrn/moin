@@ -81,8 +81,9 @@ Before your first server, `moin` shows three steps: `moin servers add <user@host
 | `moin apps` | the table: every app on every server, its release, its state and its address. `--app` and `--server` narrow it |
 | `moin apps rm --app <app> --server <server>` | remove the app: its containers, images, env and domains. Its volumes and copies stay. It asks first. [Remove an app](/docs/deploy#remove-an-app) |
 | `moin servers` | your servers, the moin version on each, and the watchers each one reports to. A server that runs an older moin than the newest release says `outdated`, with `moin update --server <server>` |
-| `moin servers add <user@host>` | add a server: `user@host`, an IP, a tailnet name or a name from your `~/.ssh/config`. A server with moin says its name. A new one gets moin, after a yes, and the name you type, or `--name my-server` in a script. It starts with no app: [a server without apps](/docs/security#a-server-without-apps) |
+| `moin servers add <user@host>` | add a server: `user@host`, an IP, a tailnet name or a name from your `~/.ssh/config`. Added by its tailnet name, moin keeps its tailnet address, `100.x.y.z`: it stays when the server gets a new name. A server with moin says its name. A new one gets moin, after a yes, and the name you type, or `--name my-server` in a script: lowercase letters, digits and dashes, at most 63. It starts with no app: [a server without apps](/docs/security#a-server-without-apps) |
 | `moin servers rm --server <server>` | take a server off your list. Nothing changes on it. It asks first |
+| `moin servers rename <new-name> --server <server>` | give a server a new name, for your whole team. It changes on the server, in Tailscale, at its watchers, in moin cloud and on this laptop. Other laptops follow the next time they run `moin`, `moin servers` or `moin apps`. Copies from before stay in the old name's folder in the bucket until they expire. [A new name](/docs/backups#a-new-name) |
 
 Under the table, `moin` says what needs you. Each thing is one line with a `!`, and under it the command that settles it:
 

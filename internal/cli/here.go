@@ -135,6 +135,12 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		}
 		value, err := daemon.UpdateAppHere(ctx, dir, app, *version, log)
 		return respond(stdout, value, err)
+	case "servers":
+		if len(args) != 2 || args[0] != "rename" {
+			return usageError("usage: here servers rename <new-name>")
+		}
+		value, err := daemon.RenameServerHere(ctx, args[1])
+		return respond(stdout, value, err)
 	case "setup":
 		server, err := name()
 		if err != nil {

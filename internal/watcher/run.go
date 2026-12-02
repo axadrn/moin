@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/a-h/templ"
@@ -45,6 +46,8 @@ const DefaultDir = "/var/lib/" + build.Name + "/watcher"
 
 // site is a watcher with its config, served on its own.
 type site struct {
+	// mu guards config.Servers: a rename changes it.
+	mu      sync.Mutex
 	config  Config
 	watcher *Watcher
 	visitor *Visitor
@@ -192,8 +195,9 @@ func show(rw http.ResponseWriter, r *http.Request, page templ.Component) {
 // receive takes a report. The token names the server; an unknown token
 // gets 401. The answer is a status code and nothing a daemon could act on.
 func (s *site) receive(rw http.ResponseWriter, r *http.Request) {
-	name, ok := s.serverOf(r.Header.Get("Authorization"))
-	if !ok {
+	token, bearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	name, ok := s.serverOf(token)
+	if !bearer || !ok {
 		http.Error(rw, "unknown token", http.StatusUnauthorized)
 		return
 	}
@@ -202,18 +206,63 @@ func (s *site) receive(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "not a report", http.StatusBadRequest)
 		return
 	}
-	if err := s.watcher.Receive(name, got); err != nil {
+	// The token says which server this is. Its name is what it says.
+	if got.Server != name {
+		if err := s.rename(token, got.Server); err != nil {
+			http.Error(rw, err.Error(), http.StatusBadRequest)
+			return
+		}
+	}
+	if err := s.watcher.Receive(got.Server, got); err != nil {
 		http.Error(rw, err.Error(), http.StatusBadRequest)
 		return
 	}
 	rw.WriteHeader(http.StatusNoContent)
 }
 
-// serverOf is the server whose token the Authorization header carries.
-// Every token is compared, in constant time.
-func (s *site) serverOf(header string) (string, bool) {
-	token, ok := strings.CutPrefix(header, "Bearer ")
-	if !ok || token == "" {
+// rename follows the server of token, which reports with a new name
+// after `moin servers rename`: its line in the config takes the name,
+// and the watcher moves all it knows of it there. A name another server
+// has here is refused.
+func (s *site) rename(token, name string) error {
+	if err := CheckName(name); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// Looked up again: another report of it may have renamed it meanwhile.
+	old, ok := s.nameOf(token)
+	switch {
+	case !ok:
+		return errors.New("unknown token")
+	case old == name:
+		return nil
+	}
+	if _, taken := s.config.Servers[name]; taken {
+		return fmt.Errorf("this token is for server %s, and %s is another server here", old, name)
+	}
+	if err := renameInConfig(s.configPath, old, name); err != nil {
+		slog.Error("follow a renamed server", "server", old, "name", name, "error", err)
+		return fmt.Errorf("this watcher cannot write the new name %s into its config", name)
+	}
+	delete(s.config.Servers, old)
+	s.config.Servers[name] = token
+	s.watcher.Rename(old, name)
+	slog.Info("a server has a new name", "server", old, "name", name)
+	return nil
+}
+
+// serverOf is the server whose token a report carries.
+func (s *site) serverOf(token string) (string, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.nameOf(token)
+}
+
+// nameOf is the server of token, with s.mu held. Every token is
+// compared, in constant time.
+func (s *site) nameOf(token string) (string, bool) {
+	if token == "" {
 		return "", false
 	}
 	found := ""

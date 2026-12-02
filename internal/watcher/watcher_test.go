@@ -972,6 +972,99 @@ func TestRunWithoutAConfig(t *testing.T) {
 	}
 }
 
+// A server that reports with a new name, after `moin servers rename`:
+// the watcher knows it by its token and follows. Its line in the config
+// takes the new name, the rest of the file stays as it was, and what the
+// watcher knew moves along. A name another server has stays refused.
+func TestFollowRename(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "watcher.yml")
+	text := "password: a-long-test-password\n# my servers\nservers:\n  prod: prod-token-0123456789 # the shop\n  \"web-1\": web-token-0123456789\n"
+	if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	config, err := LoadConfig(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := newSite(config, filepath.Join(dir, "state"), t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.configPath = path
+	h := s.routes()
+	if code := post(t, h, "prod-token-0123456789", `{"server":"prod","every_seconds":60,"apps":[{"name":"shop","running":true,"domains":["shop.example.com"]}]}`); code != http.StatusNoContent {
+		t.Fatalf("first report: %d", code)
+	}
+	if code := post(t, h, "prod-token-0123456789", `{"server":"web-1","every_seconds":60}`); code != http.StatusBadRequest {
+		t.Errorf("a name another server has: %d", code)
+	}
+	if code := post(t, h, "prod-token-0123456789", `{"server":"shop-1","every_seconds":60,"apps":[{"name":"shop","running":true,"domains":["shop.example.com"]}]}`); code != http.StatusNoContent {
+		t.Fatalf("report with a new name: %d", code)
+	}
+	got, _ := os.ReadFile(path)
+	if want := strings.Replace(text, "  prod:", "  shop-1:", 1); string(got) != want {
+		t.Errorf("config =\n%s\nwant\n%s", got, want)
+	}
+	if _, err := LoadConfig(path); err != nil {
+		t.Errorf("the config after the rename: %v", err)
+	}
+	state := s.watcher.state
+	if state.Servers["prod"] != nil || state.Servers["shop-1"] == nil || state.Domains["shop.example.com"].Server != "shop-1" {
+		t.Errorf("state = %+v", state)
+	}
+	if view := s.watcher.View(); len(view.Servers) != 2 || view.Servers[0].Name != "shop-1" {
+		t.Errorf("view = %+v", view.Servers)
+	}
+	// The quoted name renames too.
+	if code := post(t, h, "web-token-0123456789", `{"server":"web-2","every_seconds":60}`); code != http.StatusNoContent {
+		t.Fatalf("report of web-1 with a new name: %d", code)
+	}
+	if got, _ := os.ReadFile(path); !strings.Contains(string(got), "  \"web-2\": web-token-0123456789\n") {
+		t.Errorf("config =\n%s", got)
+	}
+	// A name YAML reads as no string goes in quotes.
+	old := "shop-1"
+	for _, name := range []string{"null", "123", "true"} {
+		if err := renameInConfig(path, old, name); err != nil {
+			t.Fatal(err)
+		}
+		if config, err := LoadConfig(path); err != nil || config.Servers[name] != "prod-token-0123456789" {
+			t.Errorf("after a rename to %s: %+v, %v", name, config.Servers, err)
+		}
+		old = name
+	}
+	// A config the watcher cannot write keeps the report out: the server
+	// shows silent, and the log says why.
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Chmod(dir, 0o700)
+	if code := post(t, h, "web-token-0123456789", `{"server":"web-3","every_seconds":60}`); code != http.StatusBadRequest && os.Getuid() != 0 {
+		t.Errorf("a config it cannot write: %d", code)
+	}
+}
+
+// Rename moves the history of a server to its new name.
+func TestRenameState(t *testing.T) {
+	w, err := New([]string{"prod", "web-1"}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.state.receive("prod", testReport(shop), t0)
+	w.state.Outages = append(w.state.Outages, outage{Server: "prod", From: t0})
+	w.state.Checks = append(w.state.Checks, check{Server: "prod", App: "shop", Database: "main", At: t0})
+	w.Rename("prod", "shop-1")
+	w.Rename("shop-1", "shop-1")
+	w.Rename("gone", "phantom")
+	if !slices.Equal(w.servers, []string{"shop-1", "web-1"}) || w.state.Outages[0].Server != "shop-1" || w.state.Checks[0].Server != "shop-1" || w.state.Domains["shop.example.com"].Server != "shop-1" {
+		t.Errorf("servers %v, state %+v", w.servers, w.state)
+	}
+	if err := w.Receive("shop-1", report.Report{Server: "shop-1"}); err != nil {
+		t.Error(err)
+	}
+}
+
 // A server that runs an older moin than the newest release is outdated:
 // both pages say so next to its version, the page of the server with the
 // command that updates it. It is not an issue that needs you. Before the

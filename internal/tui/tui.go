@@ -28,6 +28,9 @@ type CLI struct {
 	Update func(server string) []string
 	// Status asks one server what runs there, as `moin` does.
 	Status func(ctx context.Context, server string) (daemon.Status, error)
+	// Follow follows a server that answered with a new name, as `moin`
+	// does: it returns the name this laptop calls the server now.
+	Follow func(server string, status daemon.Status) string
 	// Logs writes the app's last lines and then what it writes, until ctx
 	// ends, as `moin logs --follow` does.
 	Logs func(ctx context.Context, server, app string, out io.Writer) error
