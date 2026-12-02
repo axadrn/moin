@@ -113,17 +113,17 @@ func listBackups(ctx context.Context, server, app, from string, said io.Writer) 
 	return list, nil
 }
 
-// restore is `moin restore [app]`: a database goes back to a copy, in the
+// restore is `moin restore`: a database goes back to a copy, in the
 // bucket or in moin cloud, and what it was before stays as an undo. On a
 // terminal it shows the copies and asks which one; a script names it with
 // --to. What it asks goes to stderr, so stdout holds only the answer of
 // --json.
 //
 // When a server is gone, its copies come back on a new one with your
-// backup key: `moin restore my-app --server new --from my-server --to <copy> --key`.
+// backup key: `moin restore --app my-app --server new --from my-server --to <copy> --key`.
 // A copy in moin cloud always asks for your backup key.
 func restore(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("restore", "restore [app] [--to <copy | 2026-11-27T14:07 | undo-…>] [--db <name>] [--from <server>] [--key] [--server <server>] [--yes] [--json]").withServer().withYes().withJSON()
+	flags := newFlags("restore", "restore --app <app> --server <server> [--to <copy | 2026-11-27T14:07 | undo-…>] [--db <name>] [--from <server>] [--key] [--yes] [--json]").withApp().withYes().withJSON()
 	to := flags.String("to", "", flags.does("to"))
 	database := flags.String("db", "", flags.does("db"))
 	from := flags.String("from", "", flags.does("from"))
@@ -131,7 +131,7 @@ func restore(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	app, _, err := appArgs(flags, 0)
+	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}
@@ -170,7 +170,11 @@ func restore(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 			}
 			restored, err = restoreCopy(ctx, server, app, name, chosen.ID, *from, key, os.Stderr)
 			if errors.Is(err, daemon.ErrNeedsYourKey) {
-				return fmt.Errorf("%w. Open it with your backup key: `%s restore %s%s%s --to %s --key`", err, build.Name, app, whereFlags(flags, ""), withFrom(*from), chosen.ID)
+				line := restoreLine(app, server, *from, chosen.ID)
+				if *from == "" {
+					line += " --key"
+				}
+				return fmt.Errorf("%w. Open it with your backup key: `%s`", err, line)
 			}
 			if err != nil {
 				return err
@@ -180,7 +184,7 @@ func restore(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 			return printJSON(stdout, restored)
 		}
 		done(stdout, "%s of %s is back at %s", restored.Database, app, restored.To)
-		hint(stdout, "Undo it with", build.Name+" restore "+app+whereFlags(flags, "")+" --to "+restored.Undo)
+		hint(stdout, "Undo it with", restoreLine(app, server, "", restored.Undo))
 		return nil
 	})
 }
@@ -238,7 +242,7 @@ func pickCopy(ctx context.Context, server, app, name, from, to string, stdin io.
 		return name, storedCopy{ID: to, Where: inBucket}, nil
 	}
 	if !isTerminal(stdin) {
-		return "", storedCopy{}, fmt.Errorf("say what to go back to with --to. See the copies with `%s backups %s`", build.Name, app)
+		return "", storedCopy{}, fmt.Errorf("say what to go back to with --to. See the copies with `%s backups --app %s --server %s`", build.Name, app, server)
 	}
 	databases, err := listBackups(ctx, server, app, from, os.Stderr)
 	if err != nil {
@@ -300,12 +304,4 @@ func hereCloudRestore(ctx context.Context, dir string, stdin io.Reader, stdout i
 	}
 	value, err := daemon.CloudRestoreHere(ctx, dir, restore, os.Stderr)
 	return respond(stdout, value, err)
-}
-
-// withFrom is the --from of a command, "" for none.
-func withFrom(from string) string {
-	if from == "" {
-		return ""
-	}
-	return " --from " + from
 }

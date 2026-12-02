@@ -88,7 +88,7 @@ templ Server(p ServerProps) {
 			if len(p.Server.Apps) == 0 {
 				@components.Empty() {
 					{ "No apps yet. Deploy one from your laptop: " }
-					@components.InlineCode(build.Name + " deploy " + p.Server.Name)
+					@components.InlineCode(build.Name + " deploy --app <app> --server " + p.Server.Name)
 				}
 			} else {
 				@components.Rows(components.RowsProps{Head: []string{"App", "Deploy", "Domains, from outside"}}) {

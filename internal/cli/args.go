@@ -21,9 +21,13 @@ import (
 type flagSet struct {
 	*flag.FlagSet
 	usage      string
+	appFlag    *string
 	serverFlag *string
 	yesFlag    *bool
 	jsonFlag   *bool
+	// command is what comes after -- for exec, shown at the end of the
+	// command to type.
+	command []string
 }
 
 // newFlags makes the flags of a command. name is the words of the command,
@@ -151,10 +155,8 @@ func (f *flagSet) oneArg() (string, error) {
 
 // serverArgs reads the arguments of a command on a server, like
 // `keys add my-server anna.pub`: the server first, one of this laptop's,
-// then at most others more. With no arguments at all, you pick the server
-// on a terminal from your servers. Without a terminal that is the usage
-// error.
-func (f *flagSet) serverArgs(stdin io.Reader, others int) (server string, rest []string, err error) {
+// then at most others more. Without a server it stops with your servers.
+func (f *flagSet) serverArgs(others int) (server string, rest []string, err error) {
 	if f.NArg() > others+1 {
 		return "", nil, f.wrong()
 	}
@@ -162,27 +164,14 @@ func (f *flagSet) serverArgs(stdin io.Reader, others int) (server string, rest [
 		server, err := knownServer(f.Arg(0))
 		return server, f.Args()[1:], err
 	}
-	if !isTerminal(stdin) {
-		return "", nil, f.wrong()
-	}
 	servers, err := loadServers()
 	if err != nil {
 		return "", nil, err
 	}
 	if len(servers) == 0 {
-		return "", nil, fmt.Errorf("you have no servers yet. Add one: `%s servers add <user@host>`", build.Name)
+		return "", nil, fmt.Errorf("no server yet. Add one: `%s servers add <user@host>`", build.Name)
 	}
-	server, err = pickServer(stdin, terminal(os.Stderr), servers)
-	return server, nil, err
-}
-
-// pickServer asks which of your servers. With one, Enter takes it.
-func pickServer(stdin io.Reader, stdout io.Writer, servers []string) (string, error) {
-	suggested := ""
-	if len(servers) == 1 {
-		suggested = servers[0]
-	}
-	return pick(stdin, stdout, "Which server?", servers, suggested)
+	return "", nil, fmt.Errorf("which server? Usage: `%s`. Yours: %s", f.usage, strings.Join(servers, ", "))
 }
 
 // pick shows the choices with a number each and asks for one, by its

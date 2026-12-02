@@ -15,7 +15,7 @@ import (
 func TestBackupsSchedule(t *testing.T) {
 	runs := fakeSSH(t, `{"app": "shop", "every": "15m", "keep": "30d", "own": true}`)
 	var out bytes.Buffer
-	if err := backups(context.Background(), []string{"shop", "--keep", "30d", "--server", "prod"}, &out); err != nil {
+	if err := backups(context.Background(), []string{"--app", "shop", "--keep", "30d", "--server", "prod"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "shop: a copy every 15m, each kept 30d") {

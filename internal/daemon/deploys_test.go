@@ -213,7 +213,7 @@ func TestKeepRecordOnly(t *testing.T) {
 // A deploy the server made on its own says where its log is.
 func TestWhyFailedNamesTheLog(t *testing.T) {
 	err := whyFailed("shop", Result{Release: 7}, errors.New("build: exit status 1"))
-	if err == nil || !strings.Contains(err.Error(), "deploys shop v7`") {
+	if err == nil || !strings.Contains(err.Error(), "deploys v7 --app shop --server ") {
 		t.Fatalf("%v", err)
 	}
 	if err := whyFailed("shop", Result{}, nil); err != nil {

@@ -169,7 +169,7 @@ func backupNeeds(config Config, statuses map[string][]protocol.DatabaseBackup) [
 			if at, ok := protocol.CopyTime(database.CheckedCopy); ok {
 				proven = "Last proven copy: " + at.UTC().Format("Jan 2 15:04 UTC") + "."
 			}
-			needs = append(needs, Need{Text: app + ": " + what + " is not proven. " + proven, Command: build.Name + " backups " + app})
+			needs = append(needs, Need{Text: app + ": " + what + " is not proven. " + proven, Command: build.Name + " backups --app " + app + " --server " + config.Name})
 		}
 	}
 	return needs

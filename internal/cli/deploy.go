@@ -17,19 +17,24 @@ import (
 	"github.com/axadrn/moin/internal/style"
 )
 
-// deploy is `moin deploy [server]`: it sends the committed source of this
-// folder to the server, which builds and starts it. The server is one of
-// yours, with moin: `servers add` sets it up. Later deploys go to where
-// the app runs.
+// deploy is `moin deploy --app <app> --server <server>`: it sends the
+// last commit of this folder to the server, which builds and starts it as
+// the app. The server is one of yours, with moin: `servers add` sets it
+// up.
 func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("deploy", "deploy [server] [--image <image> | --catalog <name> [--domain <domain>]] [--app <name>] [--no-copy] [--json]").withServer().withJSON()
+	flags := newFlags("deploy", "deploy --app <app> --server <server> [--image <image> | --catalog <name> [--domain <domain>]] [--no-copy] [--json]").withApp().withJSON()
 	noCopy := flags.Bool("no-copy", false, flags.does("no-copy"))
 	image := flags.String("image", "", flags.does("image"))
 	catalogApp := flags.String("catalog", "", flags.does("catalog"))
 	domain := flags.String("domain", "", flags.does("domain"))
-	appName := flags.String("app", "", flags.does("app"))
 	if err := flags.parse(args); err != nil {
 		return err
+	}
+	if flags.NArg() == 1 && flags.serverNamed() == "" {
+		// The server as a word, as deploy took it before.
+		if server, err := knownServer(flags.Arg(0)); err == nil {
+			return fmt.Errorf("%s deploy takes no word. The server is --server %s. Type: `%s`", build.Name, server, flags.line(flags.appNamed(), server, 0))
+		}
 	}
 	if *image != "" && *catalogApp != "" {
 		return errors.New("deploy takes --image or --catalog, not both")
@@ -41,10 +46,11 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if _, ok := catalog.Compose(*catalogApp); *catalogApp != "" && !ok {
 		return fmt.Errorf("the catalog has no %s: see them with `%s catalog`", *catalogApp, build.Name)
 	}
-	app, err := deployedApp(*appName, *catalogApp)
+	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}
+	server := flags.serverNamed()
 	// With --json, stdout is for the JSON alone: the log goes to stderr.
 	log := stdout
 	if flags.json() {
@@ -53,10 +59,6 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	// What to send first: without a commit there is nothing to deploy,
 	// wherever it goes.
 	from, err := deploySource(ctx, *image, *catalogApp, log)
-	if err != nil {
-		return err
-	}
-	server, err := deployServer(ctx, flags, app, stdin)
 	if err != nil {
 		return err
 	}
@@ -74,9 +76,6 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err := checkServer(ctx, server, log); err != nil {
 		return err
 	}
-	// The app goes there: what the deploy says to do next, like `moin env
-	// push`, finds it even when this first deploy fails.
-	rememberApp(server, app)
 	if *image != "" {
 		if err := bringImage(ctx, server, *image, log); err != nil {
 			return err
@@ -105,38 +104,6 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		return offerClose(ctx, server, stdin, stdout)
 	}
 	return nil
-}
-
-// deployedApp is the app's name: --app, else the catalog app's name, else
-// this folder's.
-func deployedApp(appName, catalogApp string) (string, error) {
-	if appName == "" && catalogApp != "" {
-		appName = catalogApp
-	}
-	if appName != "" {
-		return appName, checkApp(appName)
-	}
-	name, err := folderName()
-	if err != nil {
-		return "", err
-	}
-	if checkApp(name) != nil {
-		return "", fmt.Errorf("this folder's name %q is not an app name: lowercase letters, digits and dashes. Name the app with --app, like `%s deploy <server> --app my-app`", name, build.Name)
-	}
-	return name, nil
-}
-
-// deployServer is where the deploy goes: the server named, else the one
-// that runs the app already. The first deploy picks one of your servers
-// on a terminal.
-func deployServer(ctx context.Context, flags *flagSet, app string, stdin io.Reader) (string, error) {
-	if flags.NArg() > 1 {
-		return "", flags.wrong()
-	}
-	if flags.NArg() == 1 {
-		return knownServer(flags.Arg(0))
-	}
-	return appServer(ctx, flags, app, stdin, fmt.Errorf("where to? The first deploy of %s names the server: `%s deploy <server>`. A new one: `%s servers add <user@host>`", app, build.Name, build.Name))
 }
 
 // deploySource says what the deploy sends, like "3f2a9c1" or "catalog
@@ -234,7 +201,7 @@ func hasBucket(ctx context.Context, server string) bool {
 func printLive(stdout io.Writer, result daemon.Result, server string, bucket bool) {
 	fmt.Fprintln(stdout)
 	if len(result.Addresses) == 0 {
-		done(stdout, "%s v%d runs. It has no domain yet: `%s domains add %s <domain>`", result.App, result.Release, build.Name, result.App)
+		done(stdout, "%s v%d runs. It has no domain yet: `%s domains add <domain> --app %s --server %s`", result.App, result.Release, build.Name, result.App, server)
 		return
 	}
 	done(stdout, "%s v%d is live: %s", result.App, result.Release, result.Addresses[0])
@@ -249,7 +216,7 @@ func printLive(stdout io.Writer, result daemon.Result, server string, bucket boo
 	case !bucket:
 		hint(stdout, strings.Join(result.Databases, " and ")+" found. No backup yet:", build.Name+" bucket set "+server)
 	default:
-		hint(stdout, strings.Join(result.Databases, " and ")+" found. See its backups:", build.Name+" backups "+result.App)
+		hint(stdout, strings.Join(result.Databases, " and ")+" found. See its backups:", build.Name+" backups --app "+result.App+" --server "+server)
 	}
 }
 

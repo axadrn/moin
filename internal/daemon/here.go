@@ -173,7 +173,7 @@ func ExecHere(ctx context.Context, dir, app, service string, tty bool, argv []st
 		return errors.New("no command")
 	}
 	if a.stoppedOnPurpose(app) {
-		return fmt.Errorf("%s is stopped. Start it with `%s start %s`", app, build.Name, app)
+		return fmt.Errorf("%s is stopped. Start it with `%s`", app, appCommand(app, "start"))
 	}
 	detected := a.live(app)
 	if service == "" {
@@ -330,7 +330,7 @@ func UpdateAppHere(ctx context.Context, dir, app, version string, out io.Writer)
 	}
 	name := a.record(app, a.current(app)).Catalog
 	if name == "" {
-		return Result{}, fmt.Errorf("%s is not an app of the catalog. Deploy its new version with `%s deploy`", app, build.Name)
+		return Result{}, fmt.Errorf("%s is not an app of the catalog. Deploy its new version with `%s`", app, appCommand(app, "deploy"))
 	}
 	if version != "" && !versionPattern.MatchString(version) {
 		return Result{}, fmt.Errorf("%q is not a version, like 2.15.1 or latest", version)

@@ -3,39 +3,39 @@
 Start
   moin                         Every server. Every app. What needs you
   servers add <user@host>      Add a server. A new one gets moin and a name
-  deploy <server>              Deploy this folder. Name the server the first time
+  deploy                       Deploy this folder's last commit as --app on --server
 
 Apps
-  deploy                       Deploy this folder again where it runs
   apps                         Every app on every server
-  apps rm <app>                Remove an app. Its volumes stay
-  logs [app]                   The app's logs. --follow keeps them coming
-  deploys [app]                Its deploys: from where, what, how they ended
-  deploys [app] v12            What deploy v12 printed
-  rollback [app]               Go back to an older deploy
-  restart [app]                Start the app again with its env and domains as now
-  stop [app]                   Stop the app until you start it
-  start [app]                  Start a stopped app
-  exec [app] -- <command>      Run a command in the app's container
-  env [app]                    The names of its env vars, never a value
-  env edit [app]               Change them in $EDITOR. The app restarts with them
-  env push [app] [file|-]      Replace them with a .env file. Shows the names first
-  env set [app] <NAME>         Set one. The value is asked or read from stdin
-  domains [app]                The app's domains
-  domains add [app] <domain>   Add one. The certificate follows by itself. --service api for another service
-  domains rm [app] <domain>    Remove one
-  password [app]               Ask every visitor for a password. off ends it
-  sql [app] "<query>"          Ask its database. --tables lists its tables
-  follow [app]                 Deploy each new commit of a branch or image of a tag
-  compose [app]                The compose file moin runs, to run it elsewhere
+  apps rm                      Remove an app. Its volumes stay
+  logs                         The app's logs. --follow keeps them coming
+  deploys                      Its deploys: from where, what, how they ended
+  deploys v12                  What deploy v12 printed
+  rollback                     Go back to an older deploy
+  restart                      Start the app again with its env and domains as now
+  stop                         Stop the app until you start it
+  start                        Start a stopped app
+  exec -- <command>            Run a command in the app's container
+  env                          The names of its env vars, never a value
+  env edit                     Change them in $EDITOR. The app restarts with them
+  env push [file|-]            Replace them with a .env file. Shows the names first
+  env set <NAME>               Set one. The value is asked or read from stdin
+  domains                      The app's domains
+  domains add <domain>         Add one. The certificate follows by itself. --service api for another service
+  domains rm <domain>          Remove one
+  password                     Ask every visitor for a password
+  password off                 Let everyone in again
+  sql "<query>"                Ask its database. --tables lists its tables
+  follow                       Deploy each new commit of a branch or image of a tag
+  compose                      The compose file moin runs, to run it elsewhere
   catalog                      Open source apps to deploy with --catalog
 
 Backups
-  backups [app]                The copies of its databases and the last check. No app: every app
-  backups [app] --every 1h     How often a copy. --keep 30d how long. --server alone: the server's
-  backup [app]                 A copy into the bucket now
-  backup download [app]        One copy, opened with your backup key, as a file
-  restore [app]                Go back to a copy. It can be undone
+  backups                      The copies of the databases and the last check. No flags: every app
+  backups --every 1h           How often a copy. --keep 30d how long. --server alone: the server's
+  backup                       A copy into the bucket now
+  backup download              One copy, opened with your backup key, as a file
+  restore                      Go back to a copy. It can be undone
 
 Servers
   servers                      Your servers and their watchers
@@ -59,7 +59,7 @@ Servers
   secure <server>              SSH only over Tailscale. A firewall for the rest
   knocks [server]              What the firewall dropped, by port
   update [server]              Update this CLI, or a server to this CLI's version
-  update <app>                 A catalog app to its newest images. --version 2.15.1 picks one
+  update --app <app>           A catalog app to its newest images. --version 2.15.1 picks one
 
 Watcher
   watcher                      Each server's watchers. Your plan of moin cloud
@@ -80,8 +80,8 @@ On the server
   help                         Show this help
 
 A server is known by its own name, like web-1. moin servers add
-<user@host> adds it to this laptop. Leave the app out in its folder. When
-it runs on two servers, add --server web-1. Every reading command takes
---json. Every command shows its flags with --help.
+<user@host> adds it to this laptop. A command for one app names it, and
+its server: moin logs --app shop --server web-1. Every reading command
+takes --json. Every command shows its flags with --help.
 
 Docs: https://moin.run/docs

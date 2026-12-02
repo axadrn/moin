@@ -16,7 +16,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -126,7 +125,7 @@ func DeployLogHere(dir, app string, number int) (DeployLog, error) {
 		return DeployLog{}, err
 	}
 	if !slices.Contains(numbers, number) {
-		return DeployLog{}, fmt.Errorf("v%d of %s is not on the server: see them with `%s deploys %s`", number, app, build.Name, app)
+		return DeployLog{}, fmt.Errorf("v%d of %s is not on the server: see them with `%s`", number, app, appCommand(app, "deploys"))
 	}
 	deploy := DeployLog{DeployRecord: a.record(app, number)}
 	deploy.Live = number == a.current(app)

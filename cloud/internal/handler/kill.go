@@ -48,7 +48,7 @@ func KillSwaps(prices []service.Price, entries []catalog.Entry) []pages.KillSwap
 			}
 			swap.Name = entries[at].Name
 			swap.Href = "/catalog/" + price.App
-			swap.Command = brand.Name + " deploy my-server --catalog " + price.App
+			swap.Command = brand.Name + " deploy --app " + price.App + " --server my-server --catalog " + price.App
 		}
 		swaps = append(swaps, swap)
 	}

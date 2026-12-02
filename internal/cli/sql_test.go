@@ -12,7 +12,7 @@ import (
 func TestPasswordComesOnStdin(t *testing.T) {
 	runs, stdin := fakeServer(t, "", `{"app":"shop","release":4,"addresses":["https://shop.example.com"]}`)
 	var out bytes.Buffer
-	if err := password(context.Background(), []string{"shop", "--user", "ada", "--server", "prod"}, strings.NewReader("open sesame\n"), &out); err != nil {
+	if err := password(context.Background(), []string{"--app", "shop", "--user", "ada", "--server", "prod"}, strings.NewReader("open sesame\n"), &out); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, stdin); got != "open sesame" {
@@ -29,7 +29,7 @@ func TestPasswordComesOnStdin(t *testing.T) {
 // TestPasswordNeedsOne: without a password nothing runs.
 func TestPasswordNeedsOne(t *testing.T) {
 	runs, _ := fakeServer(t, "", "")
-	err := password(context.Background(), []string{"shop", "--server", "prod"}, strings.NewReader("\n"), &bytes.Buffer{})
+	err := password(context.Background(), []string{"--app", "shop", "--server", "prod"}, strings.NewReader("\n"), &bytes.Buffer{})
 	if err == nil || readFile(t, runs) != "" {
 		t.Fatalf("err = %v, ran %q: want a refusal", err, readFile(t, runs))
 	}
@@ -39,7 +39,7 @@ func TestPasswordNeedsOne(t *testing.T) {
 func TestPasswordOff(t *testing.T) {
 	runs, _ := fakeServer(t, "", `{"app":"shop","release":5,"addresses":[]}`)
 	var out bytes.Buffer
-	if err := password(context.Background(), []string{"off", "shop", "--server", "prod"}, strings.NewReader(""), &out); err != nil {
+	if err := password(context.Background(), []string{"off", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	if ran := readFile(t, runs); !strings.Contains(ran, "here password shop --off") {
@@ -57,7 +57,7 @@ func TestSQLShowsTheRows(t *testing.T) {
 	runs, stdin := fakeServer(t, "", answer)
 	query := `SELECT id, body FROM notes WHERE body <> 'it''s'`
 	var out bytes.Buffer
-	if err := sqlCommand(context.Background(), []string{"shop", query, "--limit", "2", "--server", "prod"}, strings.NewReader(""), &out); err != nil {
+	if err := sqlCommand(context.Background(), []string{query, "--app", "shop", "--limit", "2", "--server", "prod"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, stdin); got != query {
@@ -71,7 +71,7 @@ func TestSQLShowsTheRows(t *testing.T) {
 		t.Errorf("out = %q", out.String())
 	}
 	out.Reset()
-	if err := sqlCommand(context.Background(), []string{"shop", query, "--server", "prod", "--json"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), `"a\nb"`) || !strings.Contains(out.String(), "null") {
+	if err := sqlCommand(context.Background(), []string{query, "--app", "shop", "--server", "prod", "--json"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), `"a\nb"`) || !strings.Contains(out.String(), "null") {
 		t.Errorf("json = %q, %v", out.String(), err)
 	}
 }
@@ -80,7 +80,7 @@ func TestSQLShowsTheRows(t *testing.T) {
 func TestSQLTables(t *testing.T) {
 	runs, _ := fakeServer(t, "", `{"database":"/data/app.db","columns":["table"],"rows":[["notes"]],"rows_affected":0}`)
 	var out bytes.Buffer
-	if err := sqlCommand(context.Background(), []string{"shop", "--tables", "--server", "prod"}, strings.NewReader(""), &out); err != nil {
+	if err := sqlCommand(context.Background(), []string{"--app", "shop", "--tables", "--server", "prod"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	if ran := readFile(t, runs); !strings.Contains(ran, "here sql shop --limit 200 --tables") {
@@ -97,18 +97,18 @@ func TestSQLWriteAsksFirst(t *testing.T) {
 	answer := `{"database":"postgres-db","columns":[],"rows":[],"rows_affected":2,"copy":"20261127T140700Z-482913"}`
 	runs, _ := fakeServer(t, "", answer)
 	statement := "UPDATE notes SET body = 'x'"
-	err := sqlCommand(context.Background(), []string{"shop", statement, "--write", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{})
+	err := sqlCommand(context.Background(), []string{statement, "--app", "shop", "--write", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "--yes") || readFile(t, runs) != "" {
 		t.Fatalf("err = %v, ran %q: want a question first", err, readFile(t, runs))
 	}
 	var out bytes.Buffer
-	if err := sqlCommand(context.Background(), []string{"shop", statement, "--write", "--yes", "--server", "prod"}, strings.NewReader(""), &out); err != nil {
+	if err := sqlCommand(context.Background(), []string{statement, "--app", "shop", "--write", "--yes", "--server", "prod"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	if ran := readFile(t, runs); !strings.Contains(ran, "here sql shop --limit 200 --write") || strings.Contains(ran, "--no-copy") {
 		t.Errorf("ssh ran %q", ran)
 	}
-	if !strings.Contains(out.String(), "2 rows changed in postgres-db of shop") || !strings.Contains(out.String(), "restore shop --server prod --to before-sql") {
+	if !strings.Contains(out.String(), "2 rows changed in postgres-db of shop") || !strings.Contains(out.String(), "restore --app shop --server prod --to before-sql") {
 		t.Errorf("out = %q", out.String())
 	}
 }
@@ -117,7 +117,7 @@ func TestSQLWriteAsksFirst(t *testing.T) {
 // database, it names the flag.
 func TestSQLSeveralDatabases(t *testing.T) {
 	fakeServer(t, "", `{"columns":null,"rows":null,"rows_affected":0,"choose":["/data/app.db","postgres-db"]}`)
-	err := sqlCommand(context.Background(), []string{"shop", "SELECT 1", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{})
+	err := sqlCommand(context.Background(), []string{"SELECT 1", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "--db /data/app.db") || !strings.Contains(err.Error(), "postgres-db") {
 		t.Fatalf("err = %v, want the databases and the flag", err)
 	}

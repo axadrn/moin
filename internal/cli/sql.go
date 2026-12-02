@@ -13,14 +13,14 @@ import (
 	"github.com/axadrn/moin/internal/style"
 )
 
-// sqlCommand is `moin sql [app] "<query>"`: one query on a database of
-// the app, the rows as a table. `moin sql [app] --tables` lists its
+// sqlCommand is `moin sql "<query>"`: one query on a database of
+// the app, the rows as a table. `moin sql --tables` lists its
 // tables. It reads only. With --write the statement may change the data:
 // moin shows it, asks, takes a copy of the database, then runs it in one
 // transaction and says how to undo it. What it asks goes to stderr, so
 // stdout holds only the rows, or the answer of --json.
 func sqlCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("sql", `sql [app] "<query>" [--db <name>] [--limit 200] [--write] [--server <server>] [--yes] [--json], or sql [app] --tables`).withServer().withYes().withJSON()
+	flags := newFlags("sql", `sql "<query>" --app <app> --server <server> [--db <name>] [--limit 200] [--write] [--yes] [--json], or sql --tables --app <app> --server <server>`).withApp().withYes().withJSON()
 	tables := flags.Bool("tables", false, flags.does("tables"))
 	database := flags.String("db", "", flags.does("db"))
 	limit := flags.Int("limit", daemon.SQLLimit, flags.does("limit"))
@@ -29,17 +29,16 @@ func sqlCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	others := 1
+	words := 1
 	if *tables {
-		others = 0
+		words = 0
 	}
-	if !*tables && flags.NArg() == 1 && checkApp(flags.Arg(0)) == nil {
-		// One word is an app, not a query.
-		return fmt.Errorf("say what to ask %s: `%s sql %s \"SELECT …\"`, or its tables with --tables", flags.Arg(0), build.Name, flags.Arg(0))
-	}
-	app, rest, err := appArgs(flags, others)
+	app, rest, err := appFlags(ctx, flags, words)
 	if err != nil {
 		return err
+	}
+	if len(rest) < words {
+		return fmt.Errorf("say what to ask %s: `%s sql \"SELECT …\" --app %s --server %s`, or its tables with --tables", app, build.Name, app, flags.serverNamed())
 	}
 	line := []string{"sql", app, "--limit", strconv.Itoa(*limit)}
 	query := ""
@@ -85,7 +84,7 @@ func sqlCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 		if *write && !*tables {
 			done(stdout, "%s changed in %s of %s", counted(result.Affected, "row"), result.Database, app)
 			if result.Copy != "" {
-				hint(stdout, "Undo it with", build.Name+" restore "+app+whereFlags(flags, "")+" --to "+daemon.BeforeSQL)
+				hint(stdout, "Undo it with", restoreLine(app, server, "", daemon.BeforeSQL))
 			}
 			return nil
 		}
