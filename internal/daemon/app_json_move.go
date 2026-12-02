@@ -16,11 +16,18 @@ import (
 // oldAppFiles are the small files app.json replaces.
 var oldAppFiles = []string{"current", "deploying", "stopped", "project", "volumes.json", "images", "before-sql.json", "domains", "htpasswd"}
 
+// oldFollowDir is the folder of what an app followed, outside its own:
+// follow.json, the deploy key as key and key.pub, known_hosts, and the
+// clones of a deploy.
+func (a *apps) oldFollowDir(app string) string {
+	return filepath.Join(filepath.Dir(a.dir), "follow", app)
+}
+
 // MoveToAppJSON moves the small files of every app on this server into
-// its app.json. The daemon runs it when it starts, and every `moin here`
-// command first. When it fails, they stop: nothing runs on files that
-// moved only halfway. Nothing restarts, and no path Docker or the proxy
-// uses changes.
+// its app.json, and what it follows into its folder. The daemon runs it
+// when it starts, and every `moin here` command first. When it fails,
+// they stop: nothing runs on files that moved only halfway. Nothing
+// restarts, and no path Docker or the proxy uses changes.
 func MoveToAppJSON(dir string) error {
 	a := newApps(dir)
 	for _, app := range a.names() {
@@ -28,18 +35,22 @@ func MoveToAppJSON(dir string) error {
 			return fmt.Errorf("move the files of %s into app.json: %w", app, err)
 		}
 	}
-	return nil
+	// Every app moved. What is left in the follow folder is of an app
+	// that is gone.
+	return os.RemoveAll(filepath.Join(dir, "follow"))
 }
 
 // moveToAppJSON writes what the old files of the app say into its
-// app.json, then deletes them, under the app's lock. When app.json is
-// there already it wins, and old files are leftovers, with two
+// app.json, moves the deploy key and known_hosts into the app's folder,
+// then deletes the old files, under the app's lock. When app.json is
+// there already it wins, and old files are leftovers, with three
 // exceptions. A higher number in current is of a deploy an older moin
 // finished after the move, which runs now: its current, stopped and
-// project win. And domains or a password app.json has none of come from
-// the old files, so an app.json from before they moved into it keeps no
-// app open to everyone. Running it twice changes nothing. A file it
-// cannot read stops it, and nothing is lost: the next run tries again.
+// project win. Domains or a password app.json has none of come from the
+// old files, so an app.json from before they moved into it keeps no app
+// open to everyone. And a follow app.json has none of comes from
+// follow.json. Running it twice changes nothing. A file it cannot read
+// stops it, and nothing is lost: the next run tries again.
 func (a *apps) moveToAppJSON(app string) error {
 	if !a.hasOldFiles(app) {
 		return nil
@@ -71,18 +82,33 @@ func (a *apps) moveToAppJSON(app string) error {
 			if state.Password == nil {
 				state.Password = old.Password
 			}
+			if state.Follow == nil {
+				state.Follow = old.Follow
+			}
 			return nil
 		})
 	}
 	if err != nil {
 		return err
 	}
+	// The deploy key and the host key move into the app's folder, unless
+	// it has its own already.
+	follow := a.oldFollowDir(app)
+	for from, to := range map[string]string{"key": a.deployKey(app), "known_hosts": a.knownHosts(app)} {
+		if _, err := os.Lstat(to); err == nil {
+			continue
+		}
+		if err := os.Rename(filepath.Join(follow, from), to); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
 	for _, name := range oldAppFiles {
 		if err := os.Remove(filepath.Join(a.appDir(app), name)); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return err
 		}
 	}
-	return nil
+	// The rest of the follow folder goes: follow.json, key.pub, clones.
+	return os.RemoveAll(follow)
 }
 
 func (a *apps) hasOldFiles(app string) bool {
@@ -92,7 +118,8 @@ func (a *apps) hasOldFiles(app string) bool {
 			return true
 		}
 	}
-	return false
+	_, err := os.Lstat(a.oldFollowDir(app))
+	return !errors.Is(err, os.ErrNotExist)
 }
 
 // readOldFiles reads the old files of the app into an App. deploying
@@ -149,6 +176,19 @@ func (a *apps) readOldFiles(app string) (App, error) {
 		default:
 			state.Domains = append(state.Domains, Domain{Domain: fields[0], Service: fields[1]})
 		}
+	}
+	// follow.json is what the app follows. One it cannot read stops the
+	// move: the app would stop following without a word.
+	followJSON := filepath.Join(a.oldFollowDir(app), "follow.json")
+	body, err = os.ReadFile(followJSON)
+	switch {
+	case err == nil:
+		state.Follow = &Follow{}
+		if err := json.Unmarshal(body, state.Follow); err != nil {
+			return state, fmt.Errorf("%s: %w. Fix it, or delete its folder to follow nothing, then run the command again", followJSON, err)
+		}
+	case !errors.Is(err, os.ErrNotExist):
+		return state, err
 	}
 	// htpasswd has one line, user:hash. Anything else, an empty file
 	// too, stops the move: an app moin cannot tell the password of must

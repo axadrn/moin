@@ -1285,7 +1285,7 @@ func (b *backups) recoverRestore(ctx context.Context, mark restoreMark) {
 // removeOldTemp removes what copies and checks that were cut off left in
 // the daemon's own folder, once it is a day old: nothing takes that long.
 // The daemon runs it when it starts, before it follows any branch, so the
-// clones a stopped daemon left in follow/<app>/deploy-… go too.
+// clones of a branch a stopped daemon left go too, however young.
 func (a *apps) removeOldTemp() {
 	entries, _ := os.ReadDir(a.tempDir())
 	for _, entry := range entries {
@@ -1293,7 +1293,7 @@ func (a *apps) removeOldTemp() {
 			_ = os.RemoveAll(filepath.Join(a.tempDir(), entry.Name()))
 		}
 	}
-	clones, _ := filepath.Glob(filepath.Join(followDir(filepath.Dir(a.dir), "*"), "deploy-*"))
+	clones, _ := filepath.Glob(filepath.Join(a.tempDir(), tempName("clone-*")))
 	for _, clone := range clones {
 		_ = os.RemoveAll(clone)
 	}

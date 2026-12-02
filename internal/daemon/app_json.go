@@ -28,6 +28,8 @@ type App struct {
 	Domains []Domain `json:"domains,omitempty"`
 	// Password is the user and the hash of its password, nil without one.
 	Password *Password `json:"password,omitempty"`
+	// Follow is the branch or the image it follows, nil without one.
+	Follow *Follow `json:"follow,omitempty"`
 }
 
 func (a *apps) appFile(app string) string { return filepath.Join(a.appDir(app), "app.json") }
