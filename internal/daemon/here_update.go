@@ -120,8 +120,16 @@ func UpdateHere(ctx context.Context, version string) error {
 		return err
 	}
 	// try-restart leaves a daemon alone that does not run; a server
-	// without one has nothing to restart.
-	_ = exec.CommandContext(ctx, "systemctl", "try-restart", build.Name+"-daemon").Run()
+	// without one has nothing to restart. An old daemon must not keep
+	// running next to files the new moin moved, so a failed restart is
+	// an error.
+	if !exists(unitFile) {
+		return nil
+	}
+	out, err := exec.CommandContext(ctx, "systemctl", "try-restart", build.Name+"-daemon").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("the new %s is in place, but its daemon did not restart: %s. Restart it on the server with `systemctl restart %s-daemon`", build.Name, strings.TrimSpace(string(out)), build.Name)
+	}
 	return nil
 }
 

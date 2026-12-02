@@ -115,7 +115,7 @@ func Badge(status Status, text string) string {
 
 // steps are how the daemon's own deploy log lines start (logf in
 // internal/daemon/apps.go); every other line is tool output.
-var steps = []string{"downloading the source", "pulling ", "detected ", "building", "starting", "rolling back to ", "database ", "health check ", "deploy failed: "}
+var steps = []string{"downloading the source", "pulling ", "detected ", "building", "starting", "rolling back to ", "database ", "health check ", "waiting for the certificate", "deploy failed: "}
 
 // LogLine sorts a deploy log line. Steps are what the daemon says ("building",
 // "health check …"); everything else is tool output such as docker build

@@ -66,7 +66,7 @@ func TestDeploysListOldReleasesWithoutARecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeRecord(t, a, "shop", DeployRecord{Number: 2, Source: "follow", Status: deployOK, Commit: "3f2a9c1e0b4d5f6a7b8c9d0e1f2a3b4c5d6e7f8a"})
-	if err := os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("2"), 0o600); err != nil {
+	if err := writeState(a.appFile("shop"), App{Current: 2}); err != nil {
 		t.Fatal(err)
 	}
 	list, err := DeploysHere(dir, "shop")
@@ -89,15 +89,15 @@ func TestDeploysListOldReleasesWithoutARecord(t *testing.T) {
 // code of the release it starts from: its record says which.
 func TestARecordWithoutNewCodeTakesItFromItsRelease(t *testing.T) {
 	a := newApps(t.TempDir())
-	writeRecord(t, a, "shop", DeployRecord{Number: 2, Commit: "aaaaaaa", Image: "ghcr.io/ada/shop:1.4", ImageID: "9b1c2d3e4f5a"})
+	writeRecord(t, a, "shop", DeployRecord{Number: 2, Commit: "aaaaaaa", Folder: "apps/shop", Image: "ghcr.io/ada/shop:1.4", ImageID: "9b1c2d3e4f5a"})
 	writeRecord(t, a, "shop", DeployRecord{Number: 3, Commit: "bbbbbbb"})
-	if err := os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("3"), 0o600); err != nil {
+	if err := writeState(a.appFile("shop"), App{Current: 3}); err != nil {
 		t.Fatal(err)
 	}
 	rollback := a.newStart("shop")
 	rollback.Source, rollback.FromNumber, rollback.Number = "rollback", 2, 4
 	record := a.newRecord(rollback)
-	if record.Commit != "aaaaaaa" || record.Image != "ghcr.io/ada/shop:1.4" || record.ImageID != "9b1c2d3e4f5a" || record.From != 2 || record.Status != deployRunning {
+	if record.Commit != "aaaaaaa" || record.Folder != "apps/shop" || record.Image != "ghcr.io/ada/shop:1.4" || record.ImageID != "9b1c2d3e4f5a" || record.From != 2 || record.Status != deployRunning {
 		t.Errorf("rollback %+v", record)
 	}
 	restart := a.newStart("shop")
@@ -113,7 +113,8 @@ func TestARecordWithoutNewCodeTakesItFromItsRelease(t *testing.T) {
 	}
 }
 
-// The source git archive sends carries its commit, and the record reads it.
+// The source git archive sends carries its commit, and the record reads
+// it. The folder of the repo it came from comes with the deploy.
 func TestArchiveCommit(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -138,6 +139,12 @@ func TestArchiveCommit(t *testing.T) {
 	git("archive", "--format=tar.gz", "--output="+archive, "HEAD")
 	if got, want := archiveCommit(archive), git("rev-parse", "HEAD"); got != want {
 		t.Fatalf("commit %q, want %q", got, want)
+	}
+	a := newApps(t.TempDir())
+	start := a.newStart("shop")
+	start.Number, start.SourceFile, start.Folder = 1, archive, "apps/web"
+	if record := a.newRecord(start); record.Commit != git("rev-parse", "HEAD") || record.Folder != "apps/web" {
+		t.Fatalf("record %+v", record)
 	}
 	plain := filepath.Join(t.TempDir(), "plain.tar.gz")
 	if err := os.WriteFile(plain, tarball(t, map[string]string{"main.go": "package main\n"}), 0o600); err != nil {
@@ -191,7 +198,7 @@ func TestKeepRecordOnly(t *testing.T) {
 	a := newApps(t.TempDir())
 	writeRecord(t, a, "shop", DeployRecord{Number: 3, Status: deployFailed})
 	release := a.releaseDir("shop", 3)
-	for _, name := range []string{"deploy.log", "kind", "compose.json", "src/main.go"} {
+	for _, name := range []string{"deploy.log", "base.json", "compose.json", "src/main.go"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(release, name)), 0o700); err != nil {
 			t.Fatal(err)
 		}
@@ -205,7 +212,7 @@ func TestKeepRecordOnly(t *testing.T) {
 	for _, entry := range entries {
 		names = append(names, entry.Name())
 	}
-	if strings.Join(names, " ") != "deploy.json deploy.log kind" {
+	if strings.Join(names, " ") != "deploy.log release.json" {
 		t.Fatalf("left %v", names)
 	}
 }
@@ -226,7 +233,5 @@ func TestWhyFailedNamesTheLog(t *testing.T) {
 
 func writeRecord(t *testing.T, a *apps, app string, record DeployRecord) {
 	t.Helper()
-	if err := writeState(filepath.Join(a.releaseDir(app, record.Number), "deploy.json"), record); err != nil {
-		t.Fatal(err)
-	}
+	writeRelease(t, a.releaseDir(app, record.Number), releaseJSON{Deploy: &record})
 }

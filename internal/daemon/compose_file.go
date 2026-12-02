@@ -2,11 +2,9 @@ package daemon
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"math"
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -32,8 +30,8 @@ import (
 //     file, so ./config stays ./config;
 //   - the data folders moin moved to the app's volumes folder are where
 //     the repo's compose file put them, such as ./data;
-//   - app.env, which the app's services read, is .env, the file docker
-//     compose also fills ${NAME} from;
+//   - app.env, which the main service of a compose file moin made reads,
+//     is .env, the file docker compose also fills ${NAME} from;
 //   - the instant address stays with moin: it names this server;
 //   - so does the password: its file is on this server;
 //   - the proxy's network is the file's own, not external, and its routes
@@ -74,9 +72,8 @@ func (a *apps) composeFile(app string, number int) (string, error) {
 		return "", err
 	}
 	base, _ := readJSON(filepath.Join(dir, "base.json"))
-	var detected protocol.Detected
-	body, _ := os.ReadFile(filepath.Join(dir, "detected.json"))
-	_ = json.Unmarshal(body, &detected)
+	release, _ := readRelease(dir)
+	detected := release.Detected
 
 	config["name"] = a.projectOf(app)
 	services, _ := config["services"].(map[string]any)
@@ -92,7 +89,6 @@ func (a *apps) composeFile(app string, number int) (string, error) {
 	}
 	routes := exportRoutes(app, config, detected)
 	config = takeAlong(config, a.serverPaths(app)).(map[string]any)
-	takeEnvFile(services)
 	held, err := a.secretIn(app, config)
 	if err != nil {
 		return "", err
@@ -290,32 +286,6 @@ func takeAlong(value any, paths serverPaths) any {
 		}
 	}
 	return value
-}
-
-// takeEnvFile names each env file of a service once: the source's .env and
-// app.env are both .env now.
-func takeEnvFile(services map[string]any) {
-	for _, item := range services {
-		service, _ := item.(map[string]any)
-		files, _ := service["env_file"].([]any)
-		if files == nil {
-			continue
-		}
-		seen := map[string]bool{}
-		kept := []any{}
-		for _, file := range files {
-			path, _ := file.(string)
-			if entry, ok := file.(map[string]any); ok {
-				path, _ = entry["path"].(string)
-			}
-			if seen[filepath.Clean(path)] {
-				continue
-			}
-			seen[filepath.Clean(path)] = true
-			kept = append(kept, file)
-		}
-		service["env_file"] = kept
-	}
 }
 
 // addProxy adds the proxy as moin runs it, on ports 80 and 443 with

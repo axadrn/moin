@@ -58,8 +58,8 @@ func newBackupTest(t *testing.T, app string, compose map[string]any, database pr
 	release := test.a.releaseDir(app, 1)
 	os.MkdirAll(release, 0o700)
 	saveJSON(filepath.Join(release, "compose.json"), compose)
-	saveJSON(filepath.Join(release, "detected.json"), protocol.Detected{Databases: []protocol.Database{database}})
-	os.WriteFile(filepath.Join(test.a.appDir(app), "current"), []byte("1"), 0o600)
+	writeRelease(t, release, releaseJSON{Detected: protocol.Detected{Databases: []protocol.Database{database}}})
+	writeState(test.a.appFile(app), App{Current: 1})
 	composeJSON := test.a.composeJSON(app)
 	down := func() { exec.Command("docker", "compose", "-p", project(app), "-f", composeJSON, "down", "-v").Run() }
 	down()
@@ -370,7 +370,8 @@ func testBackupPostgres(t *testing.T, image string) {
 	app := fmt.Sprintf("bk-pg-%d", time.Now().UnixNano()%1e6)
 	compose := map[string]any{"services": map[string]any{
 		"web": map[string]any{"image": "alpine:latest", "command": []string{"sleep", "infinity"}, "init": true},
-		"db":  map[string]any{"image": image, "environment": map[string]string{"POSTGRES_USER": "app", "POSTGRES_DB": "shop", "POSTGRES_PASSWORD": "secret"}},
+		"db": map[string]any{"image": image, "environment": map[string]string{"POSTGRES_USER": "app", "POSTGRES_DB": "shop", "POSTGRES_PASSWORD": "secret"},
+			"command": []string{"postgres", "-c", "shared_preload_libraries=pg_stat_statements"}},
 	}}
 	database := protocol.Database{Path: protocol.PostgresKey("db"), Kind: protocol.DatabasePostgres, Service: "db"}
 	test := newBackupTest(t, app, compose, database)
@@ -398,6 +399,13 @@ func testBackupPostgres(t *testing.T, image string) {
 	rows := func() string { return sql(`SELECT coalesce(string_agg(body, ',' ORDER BY id), '') FROM notes;`) }
 	sql(`CREATE TABLE notes (id serial PRIMARY KEY, body text); INSERT INTO notes (body) VALUES ('a'), ('b');`)
 	sql(`CREATE ROLE keeper; ALTER DATABASE shop OWNER TO keeper;`)
+	// A table, a grant and a policy of a role that only the app's Postgres
+	// has: the check loads them all the same.
+	sql(`CREATE TABLE tags (name text); ALTER TABLE tags OWNER TO keeper; GRANT SELECT ON notes TO keeper;
+ALTER TABLE tags ENABLE ROW LEVEL SECURITY; CREATE POLICY readers ON tags TO keeper USING (true);`)
+	// A view that works only with the service's own command, which loads
+	// pg_stat_statements: the check runs that command too.
+	sql(`CREATE EXTENSION pg_stat_statements; CREATE MATERIALIZED VIEW statements AS SELECT count(*) FROM pg_stat_statements;`)
 	test.b.tick(test.ctx)
 	first := test.copies()[0]
 	sql(`INSERT INTO notes (body) VALUES ('c');`)
@@ -449,8 +457,18 @@ func testBackupPostgres(t *testing.T, image string) {
 		t.Fatalf("back to the second copy: %q", got)
 	}
 
+	// The daily check passes a good copy in a container of its own: it
+	// leaves no container, and makes no database in the app's Postgres.
+	databases := func() string { return sql(`SELECT string_agg(datname, ',' ORDER BY datname) FROM pg_database;`) }
+	had := databases()
 	if why := test.check(); why != "" {
 		t.Fatalf("the check failed: %s", why)
+	}
+	if out, _ := exec.Command("docker", "ps", "-a", "-q", "--filter", "name="+tempName("check-")).Output(); len(bytes.TrimSpace(out)) != 0 {
+		t.Fatalf("the check left its container: %s", out)
+	}
+	if after := databases(); after != had {
+		t.Fatalf("the check changed the databases of the app's Postgres: %s, before %s", after, had)
 	}
 	test.putBroken()
 	if why := test.check(); !strings.Contains(why, "did not restore") {
@@ -594,7 +612,7 @@ func (test *backupTest) encryptedForBoth(copy protocol.Copy) {
 func (test *backupTest) killed() restoreMark {
 	test.t.Helper()
 	mark := restoreMark{ID: fmt.Sprintf("r%d", time.Now().UnixNano()), App: test.app, Database: test.database.Path, Undo: protocol.NewCopyID(time.Now()), State: protocol.RestoreRunning}
-	if err := writeState(test.b.markFile(mark.ID), mark); err != nil {
+	if err := test.b.writeRestore(mark); err != nil {
 		test.t.Fatal(err)
 	}
 	return mark
