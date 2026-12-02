@@ -51,16 +51,28 @@ type serverFile struct {
 	TunnelToken string `json:"tunnel_token,omitempty"`
 }
 
-// loadServerFile reads server.json from dir. ok is false when there is
-// none.
-func loadServerFile(dir string) (serverFile, bool) {
-	var file serverFile
+// loadSecurity reads server.json from dir. set is false when the server
+// never closed anything. An error says the file cannot be read: then
+// nobody knows what is closed, and nothing may act on it.
+func loadSecurity(dir string) (file serverFile, set bool, err error) {
 	body, err := os.ReadFile(filepath.Join(dir, serverConfigFile))
-	if err != nil {
-		return file, false
+	if errors.Is(err, os.ErrNotExist) {
+		return serverFile{}, false, nil
 	}
-	err = json.Unmarshal(body, &file)
-	return file, err == nil
+	if err == nil {
+		err = json.Unmarshal(body, &file)
+	}
+	if err != nil {
+		return serverFile{}, false, fmt.Errorf("%s: %w", filepath.Join(dir, serverConfigFile), err)
+	}
+	return file, true, nil
+}
+
+// ServerHere says whether this machine is a server moin may have closed:
+// it has a server config, moin's firewall, or what moin closed. A machine
+// that is only a watcher has none of them.
+func ServerHere(ctx context.Context, dir string) bool {
+	return exists(ConfigFile()) || exists(firewallFile) || tableLoaded(ctx) || exists(filepath.Join(dir, serverConfigFile))
 }
 
 // security is what is closed on this server, and the apps it closes
@@ -69,11 +81,6 @@ type security struct {
 	dir  string
 	apps *apps
 	file serverFile
-}
-
-func newSecurity(dir string, a *apps) *security {
-	file, _ := loadServerFile(dir)
-	return &security{dir: dir, apps: a, file: file}
 }
 
 // save writes server.json whole, 0600.
@@ -141,7 +148,7 @@ func (s *security) web() bool {
 // PublicSSHHere says whether port 22 of this server is open to the
 // internet, for the red line in `moin`.
 func PublicSSHHere(ctx context.Context, dir string) bool {
-	file, _ := loadServerFile(dir)
+	file, _, _ := loadSecurity(dir)
 	return publicSSH(ctx, file)
 }
 
@@ -177,7 +184,11 @@ func SecureHere(ctx context.Context, dir string, change Secure, out io.Writer) (
 	if err := installNft(ctx, out); err != nil {
 		return Security{}, err
 	}
-	s := newSecurity(dir, newApps(dir))
+	file, _, err := loadSecurity(dir)
+	if err != nil {
+		return Security{}, err
+	}
+	s := &security{dir: dir, apps: newApps(dir), file: file}
 	if change.TunnelToken != "" {
 		fmt.Fprintln(out, "starting the Cloudflare Tunnel")
 		if err := s.ensureTunnel(ctx, change.TunnelToken); err != nil {
@@ -196,13 +207,17 @@ func SecureHere(ctx context.Context, dir string, change Secure, out io.Writer) (
 	if err := armGuard(ctx); err != nil {
 		return s.now(ctx), fmt.Errorf("set the guard that opens port 22 again: %w. Nothing closed", err)
 	}
+	before := s.file
 	s.file.SSHOnTailscale = s.file.SSHOnTailscale || change.CloseSSH
 	s.file.Firewall = s.file.Firewall || change.Firewall
 	if err := s.save(); err != nil {
+		// The guard stays: the file may be saved already, though the
+		// save failed after it, and the daemon would close what it says.
+		s.file = before
 		return s.now(ctx), err
 	}
 	s.apps.proxyMode = s.proxyMode
-	err := s.apply(ctx)
+	err = s.apply(ctx)
 	return s.now(ctx), err
 }
 
@@ -229,37 +244,47 @@ func ConfirmHere(ctx context.Context, dir string) (Security, error) {
 			return Security{}, fmt.Errorf("stop the guard: %s", lastLine(string(output)))
 		}
 	}
-	return newSecurity(dir, newApps(dir)).now(ctx), nil
+	file, _, _ := loadSecurity(dir)
+	s := &security{dir: dir, apps: newApps(dir), file: file}
+	return s.now(ctx), nil
 }
 
 // UnlockHere opens public port 22 again, and starts sshd if it is off.
-// It is the way back in, typed in your provider's web console. Each step
-// runs, even when one before failed.
+// It is the way back in, typed in your provider's web console.
 func UnlockHere(ctx context.Context, dir string) error {
 	if os.Geteuid() != 0 {
 		return errors.New("run it as root: sudo " + installedPath + " unlock")
 	}
-	s := newSecurity(dir, newApps(dir))
+	return unlockSSH(ctx, dir)
+}
+
+// unlockSSH is UnlockHere. Port 22 opens first: also when what is closed
+// cannot be read, then moin does not know what else is closed and takes
+// its firewall down whole. Only then it saves.
+func unlockSSH(ctx context.Context, dir string) error {
+	file, set, read := loadSecurity(dir)
+	s := &security{dir: dir, apps: newApps(dir), file: file}
 	s.file.SSHOnTailscale = false
-	saved := s.save()
-	if saved != nil {
-		saved = fmt.Errorf("write %s: %w. Port 22 opens now, but the daemon closes it again within 5 minutes", serverConfigFile, saved)
+	opened := errors.Join(setFirewall(ctx, firewallRules(s.file, s.web())), startSSHD(ctx))
+	saved := read
+	// Nothing to save on a server that never closed anything.
+	if saved == nil && set {
+		saved = s.save()
 	}
-	return errors.Join(saved, setFirewall(ctx, firewallRules(s.file, s.web())), startSSHD(ctx))
+	if saved != nil {
+		saved = fmt.Errorf("save what is closed: %w. Port 22 is open now, but moin may close it again while the file still says so: fix it, then run %s unlock once more", saved, installedPath)
+	}
+	return errors.Join(opened, saved)
 }
 
 // keepSecurity puts back what is closed, now and every securityEvery:
-// after a reboot, or when someone removed the rules. A server that never
-// closed anything is left alone.
+// after a reboot, or when someone removed the rules.
 func keepSecurity(ctx context.Context, dir string, a *apps) {
 	ticker := time.NewTicker(securityEvery)
 	defer ticker.Stop()
 	for {
-		if _, ok := loadServerFile(dir); ok {
-			s := newSecurity(dir, a)
-			if err := s.apply(ctx); err != nil {
-				slog.Error("security", "problem", err)
-			}
+		if err := putBackSecurity(ctx, dir, a); err != nil {
+			slog.Error("security", "problem", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -267,6 +292,18 @@ func keepSecurity(ctx context.Context, dir string, a *apps) {
 		case <-ticker.C:
 		}
 	}
+}
+
+// putBackSecurity makes the server match server.json once. A server that
+// never closed anything is left alone. So is one whose file cannot be
+// read this round: it acts on nothing it does not know.
+func putBackSecurity(ctx context.Context, dir string, a *apps) error {
+	file, set, err := loadSecurity(dir)
+	if err != nil || !set {
+		return err
+	}
+	s := &security{dir: dir, apps: a, file: file}
+	return s.apply(ctx)
 }
 
 // apply makes the server match server.json: the proxy in its mode, once

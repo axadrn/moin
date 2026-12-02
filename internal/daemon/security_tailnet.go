@@ -89,7 +89,7 @@ type tailnetNeed struct{ key, title, text, command string }
 // Tailscale running, and a key that does not expire soon. Without
 // either, SSH to it stops.
 func tailnetNeeds(ctx context.Context, dir string, now time.Time) []tailnetNeed {
-	file, _ := loadServerFile(dir)
+	file, _, _ := loadSecurity(dir)
 	if !file.SSHOnTailscale {
 		return nil
 	}
