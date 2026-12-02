@@ -154,7 +154,7 @@ In the tables below, `…` stands for `--app <app> --server <server>`, which eve
 
 | Command | What it does |
 | --- | --- |
-| `moin backups` | on top, where the copies of each server go: its bucket (never the secret), whether that is locked, moin cloud, and whether your backup key is confirmed. Then the copies of every app, in your bucket and in moin cloud, one table with WHERE. Each app's schedule, the last restore check, and which copy it proved. `--app` and `--server` narrow it. It never changes anything |
+| `moin backups` | on top, where the copies of each server it shows go: its bucket (never the secret), whether that is locked, moin cloud, and whether your backup key is confirmed. Then the copies of every app, in your bucket and in moin cloud, one table with WHERE. Each app's schedule, the last restore check, and which copy it proved. `--app` and `--server` narrow it. It changes no setting. It only checks the bucket's lock again |
 | `moin backups … --from <server>` | the copies another server made, like one that is gone |
 | `moin backups add …` | a copy now |
 | `moin backups restore … --to <copy>` | go back to a copy from `moin backups`, a time like `2026-11-27T14:07` in UTC, `undo-…`, or `before-sql`. From the bucket or moin cloud. It asks first, and keeps the data from before as an undo. Without `--to` it lists the newest copies and stops |
@@ -271,7 +271,7 @@ moin --json
 moin backups --app my-app --server my-server --json
 ```
 
-A list is always a list, also with one entry. `moin backups --json` has `servers`, one entry per server with where its copies go and your backup key, and `apps`, one entry per app with its server, schedule and databases. `moin domains --json`, `moin env --json` and `moin deploys --json` have one per app too, each with its server and app. `moin keys --json`, `moin registry --json`, `moin alerts --json` and `moin knocks --json` have one per server.
+A list is always a list, also with one entry. `moin backups --json` has `servers`, one entry per server it shows with where its copies go and your backup key, and `apps`, one entry per app with its server, schedule and databases. `moin domains --json`, `moin env --json` and `moin deploys --json` have one per app too, each with its server and app. `moin keys --json`, `moin registry --json`, `moin alerts --json` and `moin knocks --json` have one per server.
 
 `moin deploy`, `moin rollback`, `moin backups add` and `moin backups restore` take it too. Then the log goes to stderr, and stdout holds only the JSON.
 

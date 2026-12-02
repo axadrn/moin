@@ -228,6 +228,8 @@ func TestBackupsOfEveryApp(t *testing.T) {
 	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\ncase \"$*\" in\n" +
 		"*\\'apps\\'*) echo '{\"version\": \"v1.0.0\", \"apps\": [{\"name\": \"blog\", \"release\": 1}, {\"name\": \"shop\", \"release\": 1}]}' ;;\n" +
 		"*schedule*) echo '{\"every\": \"1h\", \"keep\": \"30d\"}' ;;\n" +
+		"*\\'check\\'*) echo '{\"copies_to\": []}' ;;\n" +
+		"*\\'key\\'*) echo 'null' ;;\n" +
 		"*) echo '[]' ;;\nesac\n"
 	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
 	t.Setenv("PATH", dir)
@@ -476,5 +478,23 @@ func TestBackupsShowsWhereCopiesGo(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(out.String()), &list); err != nil || len(list.Servers) != 1 || list.Servers[0].Bucket == nil || !list.Servers[0].Bucket.Locked || list.Servers[0].BackupKey.Public != "age1abc" || len(list.Apps) != 1 {
 		t.Errorf("--json = %s, %v", out.String(), err)
+	}
+}
+
+// moin backups fails when no server says where its copies go: --json
+// never says "servers": [] with exit 0 for a check that failed.
+func TestBackupsFailsWithoutWhereCopiesGo(t *testing.T) {
+	dir := t.TempDir()
+	fake := "#!/bin/sh\ncase \"$*\" in\n" +
+		"*\\'apps\\'*) echo '{\"version\": \"v1.0.0\", \"apps\": [{\"name\": \"shop\", \"release\": 1}]}' ;;\n" +
+		"*schedule*) echo '{\"app\": \"shop\", \"every\": \"1h\", \"keep\": \"7d\"}' ;;\n" +
+		"*\\'check\\'*) echo 'the config has a mistake' >&2; exit 1 ;;\n" +
+		"*) echo '[]' ;;\nesac\n"
+	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
+	t.Setenv("PATH", dir)
+	testLaptop(t)
+	var out strings.Builder
+	if err := backups(t.Context(), []string{"--server", "prod", "--json"}, strings.NewReader(""), &out); err == nil || out.Len() > 0 {
+		t.Errorf("err = %v, printed %q", err, out.String())
 	}
 }

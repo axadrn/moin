@@ -24,6 +24,7 @@ import (
 	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/style"
 	"github.com/axadrn/moin/protocol"
+	"golang.org/x/term"
 )
 
 // Backups, and the parts of a server's config the CLI changes: the bucket,
@@ -49,7 +50,7 @@ const shownCopies = 10
 // and whether your backup key is confirmed. Then how often each app is
 // copied, the copies of its databases, in the bucket and at the watchers
 // that take copies (restore.go), the last daily check and the copy it
-// proved. --app and --server narrow it. A list never changes anything:
+// proved. --app and --server narrow it. A list changes no setting:
 // `moin backups add`, `restore`, `download`, `set` and `confirm` do.
 func backups(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	switch verb, rest := verbOf(args, "app", "server", "from", "to", "db", "copy", "out", "key-file", "every", "keep", "endpoint", "region", "bucket", "path", "access-key", "public-key"); verb {
@@ -70,7 +71,7 @@ func backups(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 		}
 		return fmt.Errorf("%s backups only shows now. Set the schedule: `%s backups set --app <app> --server <server> --every <1h> --keep <7d>`", build.Name, build.Name)
 	}
-	flags := newFlags("backups", "backups [--app <app>] [--server <server>] [--from <server>] [--json], or backups add|download|restore|set --app <app> --server <server>").withApp().withJSON()
+	flags := newFlags("backups", "backups [--app <app>] [--server <server>] [--from <server>] [--json], or backups add|download|restore|set|confirm").withApp().withJSON()
 	from := flags.String("from", "", flags.does("from"))
 	if err := flags.parse(args); err != nil {
 		return err
@@ -222,6 +223,10 @@ func printBackups(ctx context.Context, flags *flagSet, from string, stdout io.Wr
 			continue
 		}
 		tops = append(tops, each)
+	}
+	if len(servers) > 0 && len(tops) == 0 {
+		// No server said where its copies go. It is said above.
+		return errReported
 	}
 	if flags.json() {
 		return printJSON(stdout, struct {
@@ -513,9 +518,11 @@ func setBackupKey(ctx context.Context, flags *flagSet, server, public string, st
 }
 
 // shows reports whether a new backup key may be shown: only to a person
-// at a terminal, never into a script's log.
+// at a terminal, never into a script's log or a file. stdout is asked
+// itself, not its colors, which CLICOLOR_FORCE turns on for a pipe too.
 func shows(stdin io.Reader, stdout io.Writer) bool {
-	return isTerminal(stdin) && isTTY(stdout)
+	file, ok := raw(stdout).(*os.File)
+	return isTerminal(stdin) && ok && term.IsTerminal(int(file.Fd()))
 }
 
 // newBackupKey gives server a backup key of yours: public, or a new one

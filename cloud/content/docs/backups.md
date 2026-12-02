@@ -211,7 +211,7 @@ It lists the newest 10 copies. `--json` lists them all. A copy from before every
 
 ## How often
 
-A copy every hour, each kept for 7 days. The three newest copies always stay, and so does the copy the last check restored. `moin backups --app my-app --server my-server` shows the schedule on its first line. Each app has its own. Set another one:
+A copy every hour, each kept for 7 days. The three newest copies always stay, and so does the copy the last check restored. `moin backups --app my-app --server my-server` shows the schedule under the app's name. Each app has its own. Set another one:
 
 ```bash
 moin backups set --app my-app --server my-server --every 15m --keep 30d
