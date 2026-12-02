@@ -20,6 +20,7 @@ moin keys rm my-server anna@laptop
 - `moin keys my-server` lists the keys, by name and fingerprint.
 - `moin keys add my-server anna.pub` lets Anna in.
 - `moin keys rm my-server anna@laptop` takes her out. She can't log in from then on. It asks first, and needs `-y` in a script.
+- A key is root. So what they could read before, like env vars, they may have kept. Removing the key does not take that back.
 
 ## Deploy without a key
 
