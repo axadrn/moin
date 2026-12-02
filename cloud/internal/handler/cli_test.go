@@ -34,8 +34,8 @@ func TestCLIScriptHasTheReleaseKeys(t *testing.T) {
 
 // When cli.sh puts moin in a folder that is not on PATH, it prints the
 // one line that fixes it, for the system and the shell of the user. bash
-// on a Mac runs as a login shell: it reads ~/.bash_profile, or ~/.profile
-// when there is none.
+// on a Mac runs as a login shell: it reads the first of ~/.bash_profile,
+// ~/.bash_login and ~/.profile.
 func TestCLIScriptPathLine(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	CLIScript("https://moin.example.com")(recorder, httptest.NewRequest("GET", "/cli.sh", nil))
@@ -62,6 +62,10 @@ func TestCLIScriptPathLine(t *testing.T) {
 	if err := os.WriteFile(withBashProfile+"/.bash_profile", nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	withBashLogin := t.TempDir()
+	if err := os.WriteFile(withBashLogin+"/.bash_login", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	for _, test := range []struct{ home, os, shell, want string }{
 		{home, "linux", "/bin/zsh", export(home, "~/.zshrc")},
 		{home, "darwin", "/bin/zsh", export(home, "~/.zshrc")},
@@ -69,6 +73,7 @@ func TestCLIScriptPathLine(t *testing.T) {
 		{withBashProfile, "linux", "/usr/bin/bash", export(withBashProfile, "~/.bashrc")},
 		{home, "darwin", "/bin/bash", export(home, "~/.profile")},
 		{withBashProfile, "darwin", "/bin/bash", export(withBashProfile, "~/.bash_profile")},
+		{withBashLogin, "darwin", "/bin/bash", export(withBashLogin, "~/.bash_login")},
 		{home, "darwin", "/opt/homebrew/bin/fish", `fish_add_path "` + home + `/.local/bin"`},
 		{home, "linux", "/usr/bin/fish", `fish_add_path "` + home + `/.local/bin"`},
 		{home, "linux", "/bin/sh", export(home, "~/.profile")},

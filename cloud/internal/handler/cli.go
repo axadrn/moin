@@ -80,11 +80,13 @@ case ":$PATH:" in
 			*/fish) line="fish_add_path \"$dir\"" ;;
 			*/zsh) line="echo '$export_line' >> ~/.zshrc" ;;
 			darwin*/bash)
-				# Terminal on a Mac opens login shells. bash reads
-				# ~/.bash_profile then, or ~/.profile when there is none.
+				# Terminal on a Mac opens login shells. bash reads the
+				# first of ~/.bash_profile, ~/.bash_login and ~/.profile.
 				rc='~/.profile'
 				if [ -f "$HOME/.bash_profile" ]; then
 					rc='~/.bash_profile'
+				elif [ -f "$HOME/.bash_login" ]; then
+					rc='~/.bash_login'
 				fi
 				line="echo '$export_line' >> $rc"
 				;;
