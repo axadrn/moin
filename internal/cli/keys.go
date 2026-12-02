@@ -8,13 +8,9 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
-	"os/user"
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"golang.org/x/crypto/ssh"
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
@@ -175,8 +171,8 @@ func askKeyFile(stdin io.Reader, stdout io.Writer) (string, error) {
 }
 
 // removeKey removes a key by its name, the comment at its end, or its
-// fingerprint. It never removes a key this laptop logs in with: you
-// would lock yourself out. The server keeps root's last key.
+// fingerprint. It asks first and names the key. The server keeps
+// root's last key.
 func removeKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("keys rm", "keys rm <name|fingerprint> --server <server> [--yes]").withServer().withYes()
 	if err := flags.parse(args); err != nil {
@@ -205,10 +201,6 @@ func removeKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 			matches = append(matches, key)
 		}
 	}
-	own, err := laptopKeys(ctx, server)
-	if err != nil {
-		return err
-	}
 	switch {
 	case len(matches) == 0:
 		return fmt.Errorf("%s has no key %q: see them with `%s keys --server %s`", server, name, build.Name, server)
@@ -218,10 +210,13 @@ func removeKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 			each = append(each, key.Type+" "+key.Fingerprint)
 		}
 		return fmt.Errorf("%d keys are called %s: %s. Take out the one you mean by its fingerprint: `%s keys rm <fingerprint> --server %s`", len(matches), name, strings.Join(each, ", "), build.Name, server)
-	case own[matches[0].Fingerprint]:
-		return fmt.Errorf("%s is your own key: this laptop logs in to %s with it. Take it out from another laptop, with another key: `%s keys rm %s --server %s`", keyName(matches[0]), server, build.Name, matches[0].Fingerprint, server)
 	}
-	if err := confirm(stdin, stdout, flags.yes(), fmt.Sprintf("Remove the key %s from %s? It can no longer log in.", name, server)); err != nil {
+	// The question names the key, also when you typed its fingerprint.
+	what := matches[0].Fingerprint
+	if matches[0].Name != "" {
+		what = matches[0].Name + " (" + what + ")"
+	}
+	if err := confirm(stdin, stdout, flags.yes(), fmt.Sprintf("Remove the key %s from %s? It can no longer log in.", what, server)); err != nil {
 		return err
 	}
 	// It goes by its fingerprint: a name that changes on the way never
@@ -233,102 +228,6 @@ func removeKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 	done(stdout, "%s can no longer log in to %s", keyName(key), server)
 	printWhatToChange(stdout)
 	return nil
-}
-
-// laptopKeys are the fingerprints of the keys this laptop may log in to
-// server with: each identity file ssh names for it, and the keys of the
-// agent ssh asks. When ssh cannot say, it is an error: never a guess.
-func laptopKeys(ctx context.Context, server string) (map[string]bool, error) {
-	// ssh -G prints the config ssh uses for server, without connecting.
-	target, address := sshTarget(server)
-	args := []string{"-G"}
-	if address != "" {
-		args = append(args, "-o", "HostName="+address)
-	}
-	config, err := exec.CommandContext(ctx, "ssh", append(args, "--", target)...).Output()
-	if err != nil {
-		return nil, fmt.Errorf("ssh -G %s cannot say which keys this laptop logs in with, so %s removes none: %w", target, build.Name, err)
-	}
-	var files []string
-	var agent, remoteUser, host string
-	for line := range strings.Lines(string(config)) {
-		word, value, _ := strings.Cut(strings.TrimSpace(line), " ")
-		switch word {
-		case "identityfile":
-			files = append(files, value)
-		case "identityagent":
-			agent = value
-		case "user":
-			remoteUser = value
-		case "hostname":
-			host = value
-		}
-	}
-	// ssh -G leaves ~/ and these tokens of a path as they are written.
-	home, _ := os.UserHomeDir()
-	localUser := ""
-	if me, err := user.Current(); err == nil {
-		localUser = me.Username
-	}
-	tokens := strings.NewReplacer("%d", home, "%u", localUser, "%r", remoteUser, "%h", host, "%%", "%")
-	expand := func(path string) string {
-		path = tokens.Replace(path)
-		if rest, ok := strings.CutPrefix(path, "~/"); ok {
-			return filepath.Join(home, rest)
-		}
-		return path
-	}
-	var keys []ssh.PublicKey
-	// read takes the public keys of text, and says whether it had one.
-	read := func(text []byte) bool {
-		had := false
-		for line := range strings.Lines(string(text)) {
-			if pub, _, _, _, err := ssh.ParseAuthorizedKey([]byte(line)); err == nil {
-				keys = append(keys, pub)
-				had = true
-			}
-		}
-		return had
-	}
-	for _, file := range files {
-		if file == "none" {
-			continue
-		}
-		file = strings.TrimSuffix(expand(file), ".pub")
-		if body, err := os.ReadFile(file + ".pub"); err == nil && read(body) {
-			continue
-		}
-		// No .pub file: the private key knows its public half.
-		// ssh-keygen says it, also for a security key.
-		if out, err := exec.CommandContext(ctx, "ssh-keygen", "-y", "-P", "", "-f", file).Output(); err == nil && read(out) {
-			continue
-		}
-		// Behind a passphrase, the file still names its public half.
-		body, _ := os.ReadFile(file)
-		_, err := ssh.ParsePrivateKey(body)
-		var locked *ssh.PassphraseMissingError
-		if errors.As(err, &locked) && locked.PublicKey != nil {
-			keys = append(keys, locked.PublicKey)
-		}
-	}
-	// The agent: SSH_AUTH_SOCK, or the one the config names.
-	if agent != "none" {
-		list := exec.CommandContext(ctx, "ssh-add", "-L")
-		socket := agent
-		if name, ok := strings.CutPrefix(agent, "$"); ok {
-			socket = os.Getenv(name)
-		}
-		if socket != "" && socket != "SSH_AUTH_SOCK" {
-			list.Env = append(os.Environ(), "SSH_AUTH_SOCK="+expand(socket))
-		}
-		listed, _ := list.Output()
-		read(listed)
-	}
-	own := map[string]bool{}
-	for _, key := range keys {
-		own[ssh.FingerprintSHA256(key)] = true
-	}
-	return own, nil
 }
 
 // printWhatToChange lists what a key that is out could read as root,

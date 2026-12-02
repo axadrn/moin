@@ -1,15 +1,10 @@
 package cli
 
 import (
-	"crypto/ed25519"
-	"encoding/pem"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"golang.org/x/crypto/ssh"
 
 	"github.com/axadrn/moin/internal/daemon"
 )
@@ -33,16 +28,13 @@ func TestKeysList(t *testing.T) {
 const annaPub = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAGG731IogRs7r8X4vgdXNFC220RRhY21xST0T/5kGID anna@laptop\n"
 
 // fakeKeysSSH is a server for keys add and rm: it answers list to `here
-// keys`, bob's key to `here keys set` and anna's to `here keys rm`. The
-// folder is the home: ssh -G names the identity file %d/id_own and the
-// agent $MOIN_TEST_SOCK, whose ssh-add lists agent.pub at agent.sock. It
+// keys`, bob's key to `here keys set` and anna's to `here keys rm`. It
 // returns the file of ssh's runs, and the .pub file of anna.
 func fakeKeysSSH(t *testing.T, list string) (runs, file string) {
 	testLaptop(t)
 	dir := t.TempDir()
 	runs = filepath.Join(dir, "runs")
-	fake := "#!/bin/sh\n[ \"$1\" = -G ] && [ -n \"$MOIN_TEST_G_FAILS\" ] && exit 255\n" +
-		"[ \"$1\" = -G ] && echo 'identityfile %d/id_own' && echo 'identityagent $MOIN_TEST_SOCK' && exit\n" +
+	fake := "#!/bin/sh\n" +
 		"echo \"$@\" >> " + runs + "\ncase \"$*\" in\n" +
 		"*\"'keys' 'set'\"*) printf '%s' '{\"type\": \"ssh-ed25519\", \"name\": \"bob\", \"fingerprint\": \"SHA256:a\"}' ;;\n" +
 		"*\"'keys' 'rm'\"*) printf '%s' '{\"type\": \"ssh-ed25519\", \"name\": \"anna\", \"fingerprint\": \"SHA256:a\"}' ;;\n" +
@@ -50,19 +42,7 @@ func fakeKeysSSH(t *testing.T, list string) (runs, file string) {
 	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	agent := "#!/bin/sh\n[ \"$SSH_AUTH_SOCK\" = " + filepath.Join(dir, "agent.sock") + " ] && read -r line < " + filepath.Join(dir, "agent.pub") + " && echo \"$line\"\nexit 0\n"
-	if err := os.WriteFile(filepath.Join(dir, "ssh-add"), []byte(agent), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	// The real ssh-keygen reads private keys.
-	if keygen, err := exec.LookPath("ssh-keygen"); err == nil {
-		if err := os.Symlink(keygen, filepath.Join(dir, "ssh-keygen")); err != nil {
-			t.Fatal(err)
-		}
-	}
 	t.Setenv("PATH", dir)
-	t.Setenv("HOME", dir)
-	t.Setenv("MOIN_TEST_SOCK", filepath.Join(dir, "agent.sock"))
 	file = filepath.Join(dir, "anna.pub")
 	if err := os.WriteFile(file, []byte(annaPub), 0o600); err != nil {
 		t.Fatal(err)
@@ -143,11 +123,18 @@ func TestAddKeyRenames(t *testing.T) {
 	}
 }
 
-// TestRemoveKeySaysWhatToChange: after keys rm, moin says what the key
-// could read, which no command takes back. The key goes by its
-// fingerprint.
+// TestRemoveKeySaysWhatToChange: keys rm asks first and names the key,
+// also by its fingerprint. After it, moin says what the key could read,
+// which no command takes back. The key goes by its fingerprint.
 func TestRemoveKeySaysWhatToChange(t *testing.T) {
 	runs, _ := fakeKeysSSH(t, `[{"type": "ssh-ed25519", "name": "anna", "fingerprint": "SHA256:a"}]`)
+	err := run(t.Context(), []string{"keys", "rm", "SHA256:a", "--server", "prod"}, strings.NewReader(""), new(strings.Builder))
+	if err == nil || !strings.Contains(err.Error(), "Remove the key anna (SHA256:a) from prod? It can no longer log in.") {
+		t.Errorf("keys rm without --yes: got %v", err)
+	}
+	if args, _ := os.ReadFile(runs); strings.Contains(string(args), "'rm'") {
+		t.Error("a key went without a yes")
+	}
 	var out strings.Builder
 	if err := run(t.Context(), []string{"keys", "rm", "anna", "--server", "prod", "--yes"}, strings.NewReader(""), terminal(&out)); err != nil {
 		t.Fatal(err)
@@ -159,73 +146,6 @@ func TestRemoveKeySaysWhatToChange(t *testing.T) {
 	}
 	if args, _ := os.ReadFile(runs); !strings.Contains(string(args), "'keys' 'rm' 'SHA256:a'") {
 		t.Errorf("ssh ran %q, want the key's fingerprint", args)
-	}
-}
-
-// TestRemoveOwnKey: keys rm never removes a key this laptop logs in
-// with, by name or by fingerprint: from the .pub file of an identity
-// file, from the private key when there is no .pub file, or from the
-// agent the config names. It says so, and nothing reaches the server.
-func TestRemoveOwnKey(t *testing.T) {
-	pub, err := daemon.PlainKey(annaPub)
-	if err != nil {
-		t.Fatal(err)
-	}
-	public, private, err := ed25519.GenerateKey(nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	block, err := ssh.MarshalPrivateKey(private, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	locked, err := ssh.MarshalPrivateKeyWithPassphrase(private, "", []byte("secret"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	sshPublic, _ := ssh.NewPublicKey(public)
-	privateOnly := ssh.FingerprintSHA256(sshPublic)
-	for _, c := range []struct {
-		where, file, body, fingerprint string
-	}{
-		{"the .pub file", "id_own.pub", annaPub, pub.Fingerprint},
-		{"the private key", "id_own", string(pem.EncodeToMemory(block)), privateOnly},
-		{"the private key behind a passphrase", "id_own", string(pem.EncodeToMemory(locked)), privateOnly},
-		{"the agent", "agent.pub", annaPub, pub.Fingerprint},
-	} {
-		runs, _ := fakeKeysSSH(t, `[{"type": "ssh-ed25519", "name": "anna", "fingerprint": "`+c.fingerprint+`"}]`)
-		if err := os.WriteFile(filepath.Join(filepath.Dir(runs), c.file), []byte(c.body), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		// An empty .pub file next to a private key: the private key counts.
-		if c.file == "id_own" {
-			if err := os.WriteFile(filepath.Join(filepath.Dir(runs), "id_own.pub"), nil, 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}
-		for _, name := range []string{"anna", c.fingerprint} {
-			err := run(t.Context(), []string{"keys", "rm", name, "--server", "prod", "--yes"}, strings.NewReader(""), new(strings.Builder))
-			if err == nil || !strings.Contains(err.Error(), "anna is your own key: this laptop logs in to prod with it. Take it out from another laptop") {
-				t.Errorf("%s, keys rm %s: got %v", c.where, name, err)
-			}
-		}
-		if args, _ := os.ReadFile(runs); strings.Contains(string(args), "'rm'") {
-			t.Errorf("%s: your own key reached the server to be removed", c.where)
-		}
-	}
-}
-
-// TestRemoveKeyWhenSSHCannotSay: when ssh -G fails, moin cannot tell
-// which keys are yours, and removes none.
-func TestRemoveKeyWhenSSHCannotSay(t *testing.T) {
-	runs, _ := fakeKeysSSH(t, `[{"type": "ssh-ed25519", "name": "anna", "fingerprint": "SHA256:a"}]`)
-	t.Setenv("MOIN_TEST_G_FAILS", "1")
-	err := run(t.Context(), []string{"keys", "rm", "anna", "--server", "prod", "--yes"}, strings.NewReader(""), new(strings.Builder))
-	if err == nil || !strings.Contains(err.Error(), "removes none") {
-		t.Errorf("got %v", err)
-	}
-	if args, _ := os.ReadFile(runs); strings.Contains(string(args), "'rm'") {
-		t.Error("a key went without knowing yours")
 	}
 }
 
