@@ -4,7 +4,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -20,9 +19,7 @@ var oldStateFiles = []string{"alerts.json", "backups.json", "knocks.db", "knocks
 // moveToStateDB moves what the old files in the daemon's folder dir say
 // into state.db, in one step, then deletes them. What state.db has wins,
 // so running it twice changes nothing. A file it cannot read is left out,
-// with a line in the log, and goes too. Only a restore it cannot read
-// stops the move: it may be one that runs, which the daemon has to end
-// after a crash.
+// with a line in the log, and goes too, as the daemon before skipped it.
 func moveToStateDB(dir string) error {
 	if !hasAny(dir, oldStateFiles) {
 		return nil
@@ -46,8 +43,7 @@ func moveToStateDB(dir string) error {
 	return nil
 }
 
-// moveRestores moves restores/<id>.json into the table restores. A file
-// another move took meanwhile is skipped.
+// moveRestores moves restores/<id>.json into the table restores.
 func moveRestores(tx *sql.Tx, dir string) error {
 	entries, err := os.ReadDir(filepath.Join(dir, "restores"))
 	if errors.Is(err, os.ErrNotExist) {
@@ -60,17 +56,9 @@ func moveRestores(tx *sql.Tx, dir string) error {
 		if !strings.HasSuffix(entry.Name(), ".json") {
 			continue
 		}
-		file := filepath.Join(dir, "restores", entry.Name())
-		body, err := os.ReadFile(file)
-		if errors.Is(err, os.ErrNotExist) {
-			continue
-		}
 		var mark restoreMark
-		if err == nil {
-			err = json.Unmarshal(body, &mark)
-		}
-		if err != nil {
-			return fmt.Errorf("%s: %w. It may be a restore that runs: fix the file, then run the command again", file, err)
+		if !readOldState(dir, filepath.Join("restores", entry.Name()), &mark) {
+			continue
 		}
 		if err := insertRestore(tx, mark); err != nil {
 			return err

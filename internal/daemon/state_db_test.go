@@ -106,11 +106,17 @@ func writeOldState(t *testing.T, name, body string) {
 	}
 }
 
-// An old file the move cannot read is left out, with a line in the log.
-// Only a restore it cannot read stops it, and nothing goes.
+// An old file the move cannot read is left out, with a line in the log,
+// and goes. The others move.
 func TestMoveToStateDBWithBrokenFiles(t *testing.T) {
 	dir := t.TempDir()
 	log := journal(t)
+	writeOldStateFiles(t, dir)
+	writeOldState(t, filepath.Join(dir, "restores", "r3.json"), "broken")
+	if err := MoveToAppJSON(dir); err != nil {
+		t.Fatal(err)
+	}
+	checkMovedState(t, dir)
 	for _, name := range []string{"alerts.json", "backups.json", "knocks.db"} {
 		writeOldState(t, filepath.Join(dir, name), "broken")
 	}
@@ -120,26 +126,35 @@ func TestMoveToStateDBWithBrokenFiles(t *testing.T) {
 	if hasAny(dir, oldStateFiles) {
 		t.Fatal("old files are left")
 	}
-	for _, name := range []string{"alerts.json", "backups.json", "knocks.db"} {
+	checkMovedState(t, dir)
+	for _, name := range []string{"restores/r3.json", "alerts.json", "backups.json", "knocks.db"} {
 		if !strings.Contains(log.String(), name+" is left out") {
 			t.Errorf("no line in the log for %s: %s", name, log.String())
 		}
 	}
+}
 
+// The daemon that starts and a command over SSH move at once: the old
+// files move once, and nothing is lost or doubled.
+func TestMoveToStateDBTwiceAtOnce(t *testing.T) {
+	dir := t.TempDir()
 	writeOldStateFiles(t, dir)
-	writeOldState(t, filepath.Join(dir, "restores", "r3.json"), "broken")
-	err := MoveToAppJSON(dir)
-	if err == nil || !strings.Contains(err.Error(), "r3.json") || !strings.Contains(err.Error(), "may be a restore that runs") {
-		t.Fatalf("a broken restore: %v", err)
+	var wg sync.WaitGroup
+	errs := make(chan error, 8)
+	for range 8 {
+		wg.Go(func() { errs <- MoveToAppJSON(dir) })
 	}
-	for _, name := range oldStateFiles[:3] {
-		if !exists(filepath.Join(dir, name)) {
-			t.Errorf("%s went, though the move stopped", name)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatal(err)
 		}
 	}
-	if marks := newApps(dir).backups.marks(); len(marks) != 0 {
-		t.Errorf("half a move is written down: %+v", marks)
+	if hasAny(dir, oldStateFiles) {
+		t.Fatal("old files are left")
 	}
+	checkMovedState(t, dir)
 }
 
 // A restore is written down before it starts. A daemon that starts after

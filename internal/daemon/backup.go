@@ -1309,6 +1309,9 @@ func (b *backups) marks() []restoreMark {
 		}
 		marks = append(marks, mark)
 	}
+	if err := rows.Err(); err != nil {
+		slog.Error("backup: read the restores", "error", err)
+	}
 	rows.Close()
 	for _, id := range old {
 		if _, err := db.Exec(`DELETE FROM restores WHERE id = ?`, id); err != nil {
