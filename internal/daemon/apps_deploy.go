@@ -68,8 +68,15 @@ func (a *apps) endDeploy(ctx context.Context, app string, number int) {
 	}
 	a.markFailed(app, number)
 	slog.Warn("a deploy stopped before it was live", "app", app, "number", number)
-	if current > 0 && a.compose(ctx, app, a.composeJSON(app), func(string, ...any) {}, "up", "-d", "--remove-orphans") == nil {
+	if current == 0 {
+		return
+	}
+	_ = a.leaveProject(ctx, a.projectOf(app))
+	if a.compose(ctx, app, a.composeJSON(app), func(string, ...any) {}, "up", "-d", "--remove-orphans") == nil {
 		slog.Info("the release before it is running again", "app", app, "number", current)
+	}
+	if err := a.connectProxy(ctx); err != nil {
+		slog.Warn("connect the proxy", "app", app, "error", err)
 	}
 }
 
@@ -492,7 +499,11 @@ func (a *apps) startPreviousAgain(ctx context.Context, release *release, previou
 	release.logf("starting v%d again", previous)
 	previousFile := filepath.Join(a.releaseDir(start.App, previous), "compose.json")
 	_ = a.pinFile(ctx, start, previousFile)
+	_ = a.leaveProject(ctx, a.projectOf(start.App))
 	rollbackErr := a.compose(ctx, start.App, previousFile, release.logf, "up", "-d", "--remove-orphans")
+	if err := a.connectProxy(ctx); err != nil {
+		release.logf("connect the proxy: %s", err)
+	}
 	if rollbackErr != nil {
 		stop()
 		return startErr
@@ -547,9 +558,17 @@ func (a *apps) start(ctx context.Context, app, composeJSON string, detected prot
 	if recreate {
 		args = append(args, "--force-recreate")
 	}
+	// compose may make a network of the app anew: the proxy steps off them
+	// for the up and joins them again after.
+	if err := a.leaveProject(ctx, a.projectOf(app)); err != nil {
+		return fmt.Errorf("start: %w", err)
+	}
 	err := a.compose(ctx, app, composeJSON, logf, args...)
 	if err != nil {
 		return fmt.Errorf("start: %w", err)
+	}
+	if err := a.connectProxy(ctx); err != nil {
+		return fmt.Errorf("connect the proxy: %w", err)
 	}
 	// A process that crashes right after starting passes --wait without a
 	// healthcheck, and with its restart policy it may even be running again

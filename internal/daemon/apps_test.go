@@ -354,14 +354,8 @@ func TestRouteDomains(t *testing.T) {
 	if detected.Domains[0] != "blog.example.com" {
 		t.Fatalf("detected = %+v", detected)
 	}
-	config := map[string]any{"services": map[string]any{"web": map[string]any{"image": "x"}}}
-	service := config["services"].(map[string]any)["web"].(map[string]any)
-	routeService(&release{start: protocol.DeployStart{App: "blog"}, detected: detected}, config, "web", service)
 	if rule := routesOf(t, appRoutes("blog", "blog", detected, nil, nil))["routers"]["moin-blog"]["rule"]; rule != "Host(`blog.example.com`) || Host(`www.blog.example.com`)" {
 		t.Fatalf("rule = %v", rule)
-	}
-	if _, ok := service["networks"].(map[string]any)[proxyNetwork]; !ok {
-		t.Fatal("the main service is not on the proxy network")
 	}
 	if _, err := route("blog", protocol.Detected{}, &protocol.Domains{Domains: []string{"not a domain"}}); err == nil {
 		t.Fatal("a bad domain must fail")
@@ -380,7 +374,7 @@ func TestStartKeepsTheCrashInTheDeployLog(t *testing.T) {
 
 	var lines []string
 	logf := func(format string, args ...any) { lines = append(lines, fmt.Sprintf(format, args...)) }
-	a := &apps{}
+	a := newApps(t.TempDir())
 	err := a.start(context.Background(), "blog", "compose.yaml", protocol.Detected{Service: "web"}, false, logf)
 	if err == nil || !strings.Contains(err.Error(), "see the deploy log") {
 		t.Fatalf("err = %v", err)

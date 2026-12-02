@@ -31,6 +31,8 @@ func TestAppRoom(t *testing.T) {
 		releasesDir: filepath.Join(appDir, "releases"),
 		volumes:     []string{"moin-web_cache"},
 		project:     "web",
+		// The proxy routes to a service on default.
+		proxyNetworks: []string{"default"},
 	}
 	service := func(settings map[string]any) map[string]any {
 		return map[string]any{"services": map[string]any{"web": settings}}
@@ -60,10 +62,10 @@ func TestAppRoom(t *testing.T) {
 			}}},
 			"volumes": map[string]any{"cache": map[string]any{"name": "moin-web_cache"}},
 		}, ""},
-		{"app network and the proxy", map[string]any{"services": map[string]any{"web": map[string]any{"image": "nginx"}},
+		{"app networks", map[string]any{"services": map[string]any{"web": map[string]any{"image": "nginx"}},
 			"networks": map[string]any{
-				"default":    map[string]any{"name": "web_default"},
-				proxyNetwork: map[string]any{"name": proxyNetwork, "external": true},
+				"default": map[string]any{"name": "web_default"},
+				"back":    map[string]any{"name": "web_back", "internal": true},
 			}}, ""},
 		{"build from the source", service(map[string]any{"build": map[string]any{
 			"context": src, "dockerfile": "../railpack-plan.json", "args": map[string]any{"A": "1"},
@@ -109,14 +111,18 @@ func TestAppRoom(t *testing.T) {
 		{"network named like another", map[string]any{"networks": map[string]any{"default": map[string]any{"name": "shop_default"}}}, "not the app's"},
 		{"own subnet", map[string]any{"networks": map[string]any{"default": map[string]any{"name": "web_default", "ipam": map[string]any{"config": []any{map[string]any{"subnet": "10.0.0.0/8"}}}}}}, "ipam is not allowed"},
 		{"macvlan", map[string]any{"networks": map[string]any{"default": map[string]any{"name": "web_default", "driver": "macvlan"}}}, "driver macvlan"},
-		{"on the proxy's network", service(map[string]any{"image": "nginx", "networks": map[string]any{"default": nil, proxyNetwork: map[string]any{}}}), ""},
-		{"a name on the proxy's network", service(map[string]any{"image": "nginx", "networks": map[string]any{proxyNetwork: map[string]any{"aliases": []any{"shop-web-1"}}}}), "aliases is not allowed"},
-		{"an address on the proxy's network", service(map[string]any{"image": "nginx", "networks": map[string]any{proxyNetwork: map[string]any{"ipv4_address": "172.18.0.9"}}}), "ipv4_address is not allowed"},
-		{"the proxy's network by another name", map[string]any{"networks": map[string]any{"web": map[string]any{"name": proxyNetwork, "external": true}}}, "name it " + proxyNetwork},
-		{"a container's name on the proxy's network", map[string]any{"services": map[string]any{"shop-web-1": map[string]any{"image": "nginx", "networks": map[string]any{proxyNetwork: nil}}}}, "rename the service"},
-		{"the proxy's name on its network", map[string]any{"services": map[string]any{proxyName: map[string]any{"image": "nginx", "networks": map[string]any{proxyNetwork: nil}}}}, "rename the service"},
-		{"such a name on its own network", map[string]any{"services": map[string]any{"web-1": map[string]any{"image": "nginx", "networks": map[string]any{"default": nil}}}}, ""},
-		{"an alias on its own network", service(map[string]any{"image": "nginx", "networks": map[string]any{"default": map[string]any{"aliases": []any{"api"}}}}), ""},
+		// The proxy's network is the proxy's and cloudflared's alone.
+		{"the proxy's network", map[string]any{"networks": map[string]any{proxyNetwork: map[string]any{"name": proxyNetwork, "external": true}}}, "the proxy's network is the proxy's alone"},
+		{"the proxy's network by another name", map[string]any{"networks": map[string]any{"web": map[string]any{"name": proxyNetwork, "external": true}}}, "the proxy's network is the proxy's alone"},
+		{"the proxy's network as the app's own", map[string]any{"networks": map[string]any{proxyNetwork: map[string]any{"name": proxyNetwork}}}, "the proxy's network is the proxy's alone"},
+		// On a network the proxy joins, a service takes no other name.
+		{"an alias where the proxy is", service(map[string]any{"image": "nginx", "networks": map[string]any{"default": map[string]any{"aliases": []any{"shop-web-1"}}}}), "aliases are not allowed"},
+		{"a container's name where the proxy is", map[string]any{"services": map[string]any{"shop-web-1": map[string]any{"image": "nginx", "networks": map[string]any{"default": nil}}}}, "rename the service"},
+		{"a container's name on default by itself", map[string]any{"services": map[string]any{"shop-web-1": map[string]any{"image": "nginx"}}}, "rename the service"},
+		{"the proxy's name where the proxy is", map[string]any{"services": map[string]any{proxyName: map[string]any{"image": "nginx"}}}, "rename the service"},
+		{"an address where the proxy is", service(map[string]any{"image": "nginx", "networks": map[string]any{"default": map[string]any{"ipv4_address": "172.30.0.9"}}}), ""},
+		{"such a name on a network the proxy does not join", map[string]any{"services": map[string]any{"web-1": map[string]any{"image": "nginx", "networks": map[string]any{"back": nil}}}}, ""},
+		{"an alias on a network the proxy does not join", service(map[string]any{"image": "nginx", "networks": map[string]any{"back": map[string]any{"aliases": []any{"api"}}}}), ""},
 		{"secret from a file", map[string]any{"secrets": map[string]any{"s": map[string]any{"file": "/var/run/docker.sock"}}}, "file is not allowed"},
 		{"config from a file", map[string]any{"configs": map[string]any{"c": map[string]any{"file": "/etc/shadow"}}}, "file is not allowed"},
 		{"build context of the server", service(map[string]any{"build": map[string]any{"context": "/root"}}), "context /root"},

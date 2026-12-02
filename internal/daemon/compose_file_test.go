@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,12 +124,13 @@ func TestComposeFileRunsAnywhere(t *testing.T) {
 
 	var file struct {
 		Services map[string]struct {
-			Image   string            `yaml:"image"`
-			Build   map[string]any    `yaml:"build"`
-			EnvFile []any             `yaml:"env_file"`
-			Labels  map[string]string `yaml:"labels"`
-			Volumes []any             `yaml:"volumes"`
-			Ports   []any             `yaml:"ports"`
+			Image    string            `yaml:"image"`
+			Build    map[string]any    `yaml:"build"`
+			EnvFile  []any             `yaml:"env_file"`
+			Labels   map[string]string `yaml:"labels"`
+			Volumes  []any             `yaml:"volumes"`
+			Ports    []any             `yaml:"ports"`
+			Networks any               `yaml:"networks"`
 		} `yaml:"services"`
 		Networks map[string]map[string]any `yaml:"networks"`
 	}
@@ -155,8 +157,9 @@ func TestComposeFileRunsAnywhere(t *testing.T) {
 	if proxy.Image != proxyImage || len(proxy.Ports) != 2 || !strings.Contains(text, "certificatesresolvers.le.acme") {
 		t.Errorf("the proxy is not as moin runs it: %+v", proxy)
 	}
-	if file.Networks[proxyNetwork]["name"] != proxyNetwork {
-		t.Errorf("the proxy network is %v", file.Networks[proxyNetwork])
+	// The proxy is on the network of the service it routes to.
+	if fmt.Sprint(proxy.Networks) != "[default]" || strings.Contains(text, proxyNetwork) || strings.Contains(text, "forwardedheaders") {
+		t.Errorf("the proxy's networks are %v:\n%s", proxy.Networks, text)
 	}
 }
 

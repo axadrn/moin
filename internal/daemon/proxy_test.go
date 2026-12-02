@@ -19,17 +19,19 @@ import (
 )
 
 func TestProxyFlags(t *testing.T) {
-	direct := strings.Join(proxyFlags("direct"), " ")
-	for _, want := range []string{"--entrypoints.websecure.http.tls.certresolver=le", "--certificatesresolvers.le.acme.httpchallenge=true", "--entrypoints." + tunnelEntrypoint + ".address"} {
+	direct := strings.Join(proxyFlags("direct", "172.18.0.0/16"), " ")
+	for _, want := range []string{"--entrypoints.websecure.http.tls.certresolver=le", "--certificatesresolvers.le.acme.httpchallenge=true", "--entrypoints." + tunnelEntrypoint + ".address",
+		// Forwarded headers count from the proxy's own network alone.
+		"--entrypoints." + tunnelEntrypoint + ".forwardedheaders.trustedips=172.18.0.0/16"} {
 		if !strings.Contains(direct, want) {
 			t.Errorf("direct flags miss %q: %s", want, direct)
 		}
 	}
 	// Behind a tunnel Let's Encrypt can't reach the server, so asking it
 	// for certificates only fails, again and again.
-	tunnel := proxyFlags("tunnel")
+	tunnel := proxyFlags("tunnel", "")
 	for _, flag := range tunnel {
-		if strings.Contains(flag, "certresolver") || strings.Contains(flag, "certificatesresolvers") {
+		if strings.Contains(flag, "certresolver") || strings.Contains(flag, "certificatesresolvers") || strings.Contains(flag, "forwardedheaders") {
 			t.Errorf("tunnel flags hold %q", flag)
 		}
 	}
