@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -53,6 +54,7 @@ func TestAppArgs(t *testing.T) {
 // TestServerFlag: --server names the server, before or after
 // the app.
 func TestServerFlag(t *testing.T) {
+	testLaptop(t)
 	for _, args := range [][]string{{"shop", "--server", "prod"}, {"--server", "prod", "shop"}} {
 		flags := newFlags("logs", "logs [app]").withServer()
 		if err := flags.parse(args); err != nil {
@@ -131,33 +133,62 @@ func TestServersFile(t *testing.T) {
 	}
 }
 
-// TestShortServerName: my-server means the saved root@my-server, when it
-// is the only one with that host. Any other name stays as typed.
-func TestShortServerName(t *testing.T) {
-	servers := []string{"root@my-server", "my-other", "root@web-1", "deploy@web-1"}
-	for name, want := range map[string]string{
-		"my-server":      "root@my-server",
-		"root@my-server": "root@my-server",
-		"my-other":       "my-other",
-		"web-1":          "web-1",
-		"ada@my-server":  "ada@my-server",
-		"new-server":     "new-server",
-	} {
-		if got := matchServer(servers, name); got != want {
-			t.Errorf("matchServer(%q) = %q, want %q", name, got, want)
+// TestOnlyKnownServers: --server and a server word take only the names of
+// the servers file. Nothing is guessed: my-server is not root@my-server.
+func TestOnlyKnownServers(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := saveServer(serverLine{"web-1", "root@my-server", ""}); err != nil {
+		t.Fatal(err)
+	}
+	flags := newFlags("logs", "logs [app]").withServer()
+	if err := flags.parse([]string{"shop", "--server", "web-1"}); err != nil || flags.serverNamed() != "web-1" {
+		t.Errorf("--server web-1: %q, %v", flags.serverNamed(), err)
+	}
+	want := "no server my-server on this laptop. Yours: web-1. Add it: `moin servers add <user@host>`"
+	flags = newFlags("logs", "logs [app]").withServer()
+	if err := flags.parse([]string{"shop", "--server", "my-server"}); err == nil || err.Error() != want {
+		t.Errorf("--server my-server: %v", err)
+	}
+	flags = newFlags("secure", "secure <server>")
+	if err := flags.parse([]string{"my-server"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := flags.serverArgs(strings.NewReader(""), 0); err == nil || err.Error() != want {
+		t.Errorf("secure my-server: %v", err)
+	}
+}
+
+// A word that is how this laptop reaches a server, like root@203.0.113.7
+// from before for 203.0.113.7, stops with the command as typed, with the
+// server's name. It never acts.
+func TestOldWordForAServer(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := writeServers([]serverLine{{"203.0.113.7", "root@203.0.113.7", ""}, {"web-1", "prod", ""}}); err != nil {
+		t.Fatal(err)
+	}
+	for typed, name := range map[string]string{"root@203.0.113.7": "203.0.113.7", "prod": "web-1", "root@web-1": "web-1"} {
+		_, err := knownServer(typed)
+		var other calledOther
+		if !errors.As(err, &other) || other.name != name {
+			t.Errorf("%s: %v", typed, err)
 		}
 	}
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	if err := addServer("root@my-server"); err != nil {
-		t.Fatal(err)
+	var stderr strings.Builder
+	Run([]string{"logs", "shop", "--server", "root@203.0.113.7"}, strings.NewReader(""), new(strings.Builder), &stderr)
+	if !strings.Contains(stderr.String(), "root@203.0.113.7 is 203.0.113.7 on this laptop. Type: `moin logs shop --server 203.0.113.7`") {
+		t.Errorf("said %q", stderr.String())
 	}
-	flags := newFlags("secure", "secure <server>").withServer()
-	if err := flags.parse([]string{"my-server", "--server", "my-server"}); err != nil {
-		t.Fatal(err)
+	// Only the server is changed, never an app of the same word.
+	if got := (calledOther{typed: "shop", name: "web-1", flag: true}).line([]string{"logs", "shop", "--server", "shop"}); got != "moin logs shop --server web-1" {
+		t.Errorf("flag: %q", got)
 	}
-	server, _, err := flags.serverArgs(strings.NewReader(""), 0)
-	if err != nil || server != "root@my-server" || flags.serverNamed() != "root@my-server" {
-		t.Errorf("server %q, --server %q, err %v", server, flags.serverNamed(), err)
+	if got := (calledOther{typed: "prod", name: "web-1"}).line([]string{"keys", "rm", "prod", "prod"}); got != "moin keys rm web-1 prod" {
+		t.Errorf("word: %q", got)
+	}
+	stderr.Reset()
+	Run([]string{"update", "root@203.0.113.7"}, strings.NewReader(""), new(strings.Builder), &stderr)
+	if !strings.Contains(stderr.String(), "Type: `moin update 203.0.113.7`") {
+		t.Errorf("update said %q", stderr.String())
 	}
 }
 

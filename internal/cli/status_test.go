@@ -149,6 +149,15 @@ func TestFollowNames(t *testing.T) {
 	}
 }
 
+// A deploy goes only to a server with moin: servers add sets one up.
+func TestDeployNeedsMoin(t *testing.T) {
+	fakeSSH(t, "x86_64\n")
+	err := checkServer(t.Context(), "prod", io.Discard)
+	if err == nil || err.Error() != "prod has no moin yet. Set it up with `moin servers add prod`" {
+		t.Errorf("err = %v", err)
+	}
+}
+
 // An app you stopped is a muted note with how to start it; one that does
 // not run without that crashed. A server without a watcher names the
 // command anyone can run.

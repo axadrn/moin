@@ -47,6 +47,7 @@ watcher_password=e2e-watcher-password
 bucket_secret=e2e-bucket-secret
 
 # ssh prod, ssh prod-ada and ssh second, for moin and for this script.
+# moin adds prod as root@<its IP>, and second by its alias.
 cat >"$work/ssh_config" <<EOF
 Host prod
   HostName $prod_ip
@@ -221,24 +222,30 @@ aarch64) arch=arm64 ;;
 esac
 server_moin=$work/moin
 if [ "linux/$arch" = "$(cd "$repo" && go env GOOS)/$(cd "$repo" && go env GOARCH)" ]; then
-    pass "the servers are linux/$arch, like this machine: the first deploy installs this moin"
+    pass "the servers are linux/$arch, like this machine: moin servers add installs this moin"
 else
     # A dev build installs only itself, so a server of another kind gets
-    # its build, and its daemon, before the first deploy.
+    # its build before moin servers add, which then starts its daemon.
     server_moin=$work/moin-linux-$arch
     (cd "$repo" && GOOS=linux GOARCH=$arch go build -o "$server_moin" ./cmd/moin) || fail "build moin for linux/$arch"
     ssh prod 'cat > /usr/local/bin/moin && chmod 755 /usr/local/bin/moin' <"$server_moin"
-    ssh prod 'curl -fsSL https://get.docker.com | sh >/dev/null 2>&1 && moin here setup prod' ||
-        fail "set up moin on prod by hand"
-    pass "the servers are linux/$arch: moin and its daemon are on prod before the first deploy"
+    ssh prod 'curl -fsSL https://get.docker.com | sh >/dev/null 2>&1' ||
+        fail "put moin on prod by hand"
+    pass "the servers are linux/$arch: moin is on prod before moin servers add"
 fi
 prepare_second >"$work/second.log" 2>&1 &
 second_pid=$!
 
-step "1. A first deploy of $shop, with Postgres, from a fresh git repository"
+step "1. A new server, and a first deploy of $shop, with Postgres, from a fresh git repository"
 git_app shop "$shop"
 cd "$work/$shop" || exit 1
-expect "moin deploy prod sets up moin and deploys" "$shop v[0-9]+ is live: $shop_url" moin deploy prod --yes
+out=$(moin deploy prod 2>&1) && fail "moin deploy to a server this laptop does not know stops" "$out"
+said "moin deploy to a server this laptop does not know says how to add it" "servers add <user@host>"
+out=$(moin servers add "root@$prod_ip" 2>&1) && fail "moin servers add without a terminal and without --name stops" "$out"
+said "a new server gets no name made up: moin asks for --name" "servers add root@$prod_ip --name <name>"
+expect "moin servers add root@$prod_ip --name prod sets up moin" "prod runs moin now|This is prod" moin servers add "root@$prod_ip" --name prod --yes
+expect "the servers file keeps the name and how to reach it" "^prod root@$prod_ip -$" cat "$XDG_CONFIG_HOME/moin/servers"
+expect "moin deploy prod deploys" "$shop v[0-9]+ is live: $shop_url" moin deploy prod
 said "the deploy found Postgres and points at its backups" "Postgres found. No backup yet"
 eventually 180 "$shop answers on its instant address, over HTTPS" "shop v1 .*rows=[0-9]+" get "$shop_url/"
 expect "$shop wrote a row in Postgres" "^[1-9][0-9]*$" rows
@@ -336,7 +343,7 @@ eventually 150 "and that prod reports again" "prod reports again" hooks
 
 step "6. An app of the catalog"
 cd "$work" || exit 1
-expect "moin deploy prod --catalog it-tools --app $tools" "$tools v[0-9]+ is live" moin deploy prod --catalog it-tools --app "$tools" --yes
+expect "moin deploy prod --catalog it-tools --app $tools" "$tools v[0-9]+ is live" moin deploy prod --catalog it-tools --app "$tools"
 eventually 120 "it-tools answers over HTTPS" "<html|<!DOCTYPE" get "$tools_url/"
 cd "$work/$shop" || exit 1
 
@@ -353,18 +360,21 @@ pass "anna is out again"
 ssh prod 'useradd -m -s /bin/bash ada && mkdir -p /home/ada/.ssh && cp /root/.ssh/authorized_keys /home/ada/.ssh/ && chown -R ada: /home/ada/.ssh && echo "ada ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ada'
 git_app hello "$hello"
 cd "$work/$hello" || exit 1
-expect "ada, a sudo user, deploys $hello: moin deploy prod-ada" "$hello v[0-9]+ is live" moin deploy prod-ada --yes
+# ada is a teammate: her own laptop, her own user on prod.
+ada_moin() { XDG_CONFIG_HOME=$work/config-ada timeout 900 "$work/moin" "$@"; }
+expect "ada adds prod as prod-ada: the server tells its name" "This is prod, with" ada_moin servers add prod-ada
+expect "ada, a sudo user, deploys $hello: moin deploy prod" "$hello v[0-9]+ is live" ada_moin deploy prod
 eventually 120 "hello answers over HTTPS" "hello from a sudo user" get "$hello_url/"
-expect "moin servers rm prod-ada" "forgot prod-ada" moin servers rm prod-ada
+expect "moin servers rm prod, on ada's laptop" "forgot prod" ada_moin servers rm prod
 
 step "8. Images: a public one, a rollback"
 whoami=whoami-$run
 whoami_url=https://$whoami.$(dashed "$prod_ip").sslip.io
 git_app whoami "$whoami"
 cd "$work/$whoami" || exit 1
-expect "moin deploy prod --image traefik/whoami:v1.10.2" "$whoami v[0-9]+ is live" moin deploy prod --image traefik/whoami:v1.10.2 --yes
+expect "moin deploy prod --image traefik/whoami:v1.10.2" "$whoami v[0-9]+ is live" moin deploy prod --image traefik/whoami:v1.10.2
 eventually 120 "the public image answers over HTTPS" "Hostname:" get "$whoami_url/"
-expect "moin deploy prod --image traefik/whoami:v1.10.3" "$whoami v[0-9]+ is live" moin deploy prod --image traefik/whoami:v1.10.3 --yes
+expect "moin deploy prod --image traefik/whoami:v1.10.3" "$whoami v[0-9]+ is live" moin deploy prod --image traefik/whoami:v1.10.3
 eventually 60 "the new image answers" "Hostname:" get "$whoami_url/"
 expect "moin rollback $whoami" "$whoami" moin rollback $whoami
 eventually 60 "the old image answers after the rollback" "Hostname:" get "$whoami_url/"
@@ -392,7 +402,7 @@ reg_url=https://$reg_app.$(dashed "$prod_ip").sslip.io
 git_app whoami "$reg_app"
 cd "$work/$reg_app" || exit 1
 ref=$registry/e2e/whoami:main
-expect "moin deploy prod --image $ref" "$reg_app v[0-9]+ is live" moin deploy prod --image "$ref" --yes
+expect "moin deploy prod --image $ref" "$reg_app v[0-9]+ is live" moin deploy prod --image "$ref"
 eventually 120 "the app from the private registry answers" "Hostname:" get "$reg_url/"
 running() { ssh prod "docker inspect --format '{{.Config.Image}}' \$(docker ps -q --filter name=$reg_app | head -1)"; }
 expect "the app runs the image of the registry, built by moin" "^moin-$reg_app:" running
@@ -429,10 +439,8 @@ cd "$work/$shop" || exit 1
 ssh prod 'systemctl stop moin-daemon && rm /etc/moin/backup.key'
 pass "prod's key is gone: only yours opens its copies now"
 ssh second 'systemctl stop moin-watcher && docker rm -f proxy' >/dev/null
-if [ "$server_moin" != "$work/moin" ]; then
-    ssh second moin here setup second || fail "set up moin on second by hand"
-fi
-expect "moin deploy second puts $shop on a server that never had it" "$shop v[0-9]+ is live" moin deploy second --yes
+expect "moin servers add second --name second starts its daemon" "This is second" moin servers add second --name second --yes
+expect "moin deploy second puts $shop on a server that never had it" "$shop v[0-9]+ is live" moin deploy second
 set_bucket second
 other=$(grep -oE 'AGE-SECRET-KEY-1[A-Z0-9]+' <<<"$out")
 expect "moin backups $shop --server second --from prod lists prod's copies" "$copy" moin backups $shop --server second --from prod

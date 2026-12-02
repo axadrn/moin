@@ -8,14 +8,14 @@ order: 10
 No server yet. No idea where to start. This page takes you from nothing to a live app with checked backups, step by step. Every step links to the page that explains it.
 
 ```text
-rent → key → install → deploy → close SSH → domain → secure → bucket → restore → watch
+rent → key → install → add the server → deploy → close SSH → domain → secure → bucket → restore → watch
 ```
 
 ## 1. Rent a server
 
 At a provider like Hetzner or DigitalOcean, make a server: Ubuntu LTS, 2 vCPU, 4 GB, with an IPv4 address. Paste your public key in the form, from step 2. Note its IP, here `203.0.113.7`. [What is a server](/docs/basics/servers)
 
-## 2. A key and a name
+## 2. A key
 
 On your laptop, if you have no key yet:
 
@@ -24,15 +24,7 @@ ssh-keygen -t ed25519 -C "ada@laptop"
 cat ~/.ssh/id_ed25519.pub
 ```
 
-Then name the server in `~/.ssh/config`:
-
-```text
-Host my-server
-  HostName 203.0.113.7
-  User root
-```
-
-Check it: `ssh my-server`, type `yes` once, then `exit`. [SSH and keys](/docs/basics/ssh)
+Check it: `ssh root@203.0.113.7`, type `yes` once, then `exit`. [SSH and keys](/docs/basics/ssh)
 
 ## 3. Install moin
 
@@ -44,7 +36,24 @@ curl -fsSL https://moin.run/cli.sh | sh
 
 It installs `moin` only when the release's signature checks out. [Get started](/docs/getting-started)
 
-## 4. Deploy
+## 4. Add the server
+
+```bash
+moin servers add root@203.0.113.7
+```
+
+```text
+? Name for this server, like web-1? my-server
+? Set up moin on root@203.0.113.7? [y/N] y
+✓ installing Docker  41s
+✓ installing moin v1.2.3  1s
+✓ starting the daemon: backups, checks, reports  1s
+✓ my-server runs moin now. Deploy an app from its folder: moin deploy my-server
+```
+
+It installs Docker and moin on the server. That takes about two minutes. From now on the server is `my-server`, in every command.
+
+## 5. Deploy
 
 Your app must be in git, with a commit. moin sends what is committed.
 
@@ -55,10 +64,6 @@ moin deploy my-server
 
 ```text
 my-app · 3f2a9c1 → my-server
-? Set up moin on my-server? [y/N] y
-✓ installing Docker  41s
-✓ installing moin v1.2.3  1s
-✓ starting the daemon: backups, checks, reports  1s
 ✓ sending the source
 ✓ starting the proxy on ports 80 and 443
 ✓ detected compose, service web on port 3000
@@ -72,7 +77,7 @@ my-app · 3f2a9c1 → my-server
   moin watcher connect my-server   30 days free. No card.
 ```
 
-The first time it installs Docker and moin on the server. That takes about two minutes. The app is named after the folder.
+The app is named after the folder.
 
 moin looks at your folder, and builds it like this:
 
@@ -90,7 +95,7 @@ Railpack says what it found, like `→ Railpack: Node 24.11.1, start: npm run st
 
 Without a compose file, your app listens on `PORT`, which is `8080`, on every address, not only `localhost`. A SQLite file goes in `DATA_DIR`, which is `/data`, so it is kept and backed up. Settings and secrets go in its env: `moin env edit my-app`. [Docker and compose](/docs/basics/docker)
 
-## 5. Close public SSH
+## 6. Close public SSH
 
 Right after the first deploy, moin asks:
 
@@ -98,9 +103,9 @@ Right after the first deploy, moin asks:
 ? Close public SSH, only Tailscale from now on? [Y/n]
 ```
 
-Install Tailscale on your laptop first, and log in. Then press Enter. moin puts the server in your tailnet, tries SSH over it, and only then closes port 22. moin connects over Tailscale from then on. It prints the new `HostName` for your own `ssh` in `~/.ssh/config`. [Tailscale](/docs/basics/tailscale)
+Install Tailscale on your laptop first, and log in. Then press Enter. moin puts the server in your tailnet, tries SSH over it, and only then closes port 22. moin connects over Tailscale from then on. For `ssh` of your own, it prints the new way in. [Tailscale](/docs/basics/tailscale)
 
-## 6. A domain
+## 7. A domain
 
 ```bash
 moin domains add my-app my-app.example.com
@@ -108,7 +113,7 @@ moin domains add my-app my-app.example.com
 
 Where your domain lives, add an A record: `my-app` → `203.0.113.7`. HTTPS follows by itself. [Domains and DNS](/docs/basics/dns)
 
-## 7. Close the rest
+## 8. Close the rest
 
 ```bash
 moin secure my-server
@@ -116,7 +121,7 @@ moin secure my-server
 
 It asks for a Cloudflare Tunnel token. Paste it, and send `my-app.example.com` to `http://moin-traefik:8080` in the tunnel's Public Hostnames. Now no public TCP port is left. Enter without a token keeps the web on 80 and 443, and closes everything else. [Cloudflare Tunnel](/docs/basics/cloudflare-tunnel)
 
-## 8. A bucket and your key
+## 9. A bucket and your key
 
 Make a bucket at any S3-compatible provider, best not the one of your server. Then:
 
@@ -143,7 +148,7 @@ when my-server is gone, only this key opens its copies.
 
 Save it in your password manager first. Then paste it back. [What a backup is](/docs/basics/backups)
 
-## 9. See a backup and restore it
+## 10. See a backup and restore it
 
 ```bash
 moin backups my-app
@@ -152,7 +157,7 @@ moin restore my-app
 
 `moin backups` lists the copies, and the last daily restore check. The copy that check proved says `✓ checked`. `moin restore` lets you pick a copy, and keeps the data from before as an undo. Try it once now, on a quiet day. [Backups](/docs/backups#restore)
 
-## 10. Someone who notices
+## 11. Someone who notices
 
 A dead server can't tell you it's dead. Let moin cloud watch it:
 

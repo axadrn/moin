@@ -36,7 +36,11 @@ func knocks(ctx context.Context, args []string, stdout io.Writer) error {
 		}
 		servers = list
 	case 1:
-		servers = []string{savedServer(flags.Arg(0))}
+		server, err := knownServer(flags.Arg(0))
+		if err != nil {
+			return err
+		}
+		servers = []string{server}
 	default:
 		return flags.wrong()
 	}

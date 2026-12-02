@@ -287,7 +287,7 @@ alerts:
 
 - Only its owner may read it: `chmod 600`. Else the watcher does not start.
 - A key it does not know is an error.
-- A server's name here must be the server's own name, `name:` in its [config](/docs/config). The first deploy sets that to your SSH alias.
+- A server's name here must be the server's own name, `name:` in its [config](/docs/config). `moin servers add` sets it.
 
 `moin watcher run` takes three flags:
 
