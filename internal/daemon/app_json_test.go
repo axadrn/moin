@@ -128,6 +128,108 @@ func TestMoveToAppJSON(t *testing.T) {
 	}
 }
 
+// TestMoveFollowIntoTheAppFolder: follow.json goes into app.json, the
+// deploy key and known_hosts into the app's folder, and the follow
+// folder goes.
+func TestMoveFollowIntoTheAppFolder(t *testing.T) {
+	dir := t.TempDir()
+	a := newApps(dir)
+	writeOld(t, a, "shop", map[string]string{"current": "7\n"})
+	writeFollow(t, a, "shop", map[string]string{
+		"follow.json":     `{"app":"shop","repo":"git@example.com:ada/shop.git","branch":"main","commit":"aaa1111","problem":"shop: the deploy of aaa1111 from main failed"}`,
+		"key":             "private key",
+		"key.pub":         "ssh-ed25519 AAAA moin shop",
+		"known_hosts":     "example.com ssh-ed25519 AAAA\n",
+		"deploy-1/src/go": "a clone a stopped deploy left",
+	})
+	// An app that is gone left its follow folder behind.
+	writeFollow(t, a, "gone", map[string]string{"follow.json": `{"image":"ghcr.io/ada/gone:main"}`})
+
+	if err := MoveToAppJSON(dir); err != nil {
+		t.Fatal(err)
+	}
+	want := App{Current: 7, Follow: &Follow{Repo: "git@example.com:ada/shop.git", Branch: "main", Commit: "aaa1111", Problem: "shop: the deploy of aaa1111 from main failed"}}
+	if got, err := a.load("shop"); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("shop = %+v %v, want %+v", got, err, want)
+	}
+	if key, err := os.ReadFile(a.deployKey("shop")); string(key) != "private key" {
+		t.Errorf("deploy.key = %q %v", key, err)
+	}
+	if info, err := os.Stat(a.deployKey("shop")); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("deploy.key: %v %v", info, err)
+	}
+	if hosts, _ := os.ReadFile(a.knownHosts("shop")); string(hosts) != "example.com ssh-ed25519 AAAA\n" {
+		t.Errorf("known_hosts = %q", hosts)
+	}
+	if exists(filepath.Join(dir, "follow")) || exists(a.deployKey("shop")+".pub") {
+		t.Error("the follow folder or key.pub stayed")
+	}
+
+	// Twice changes nothing.
+	before, _ := os.ReadFile(a.appFile("shop"))
+	if err := MoveToAppJSON(dir); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := os.ReadFile(a.appFile("shop")); string(after) != string(before) {
+		t.Errorf("the second move changed app.json: %s", after)
+	}
+
+	// Leftovers, like from a move that stopped halfway: app.json and the
+	// deploy key in the app's folder win.
+	writeFollow(t, a, "shop", map[string]string{"follow.json": `{"image":"ghcr.io/ada/shop:main"}`, "key": "an older key"})
+	if err := MoveToAppJSON(dir); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := a.load("shop"); !reflect.DeepEqual(got, want) {
+		t.Errorf("after leftovers: %+v", got)
+	}
+	if key, _ := os.ReadFile(a.deployKey("shop")); string(key) != "private key" || exists(a.oldFollowDir("shop")) {
+		t.Errorf("after leftovers the deploy key is %q, the follow folder %v", key, exists(a.oldFollowDir("shop")))
+	}
+
+	// An app.json from before the follow moved into it takes it.
+	writeFollow(t, a, "blog", map[string]string{"follow.json": `{"image":"ghcr.io/ada/blog:main","image_id":"sha256:abc"}`})
+	if err := writeState(a.appFile("blog"), App{Current: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if err := MoveToAppJSON(dir); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := a.load("blog"); !reflect.DeepEqual(got, App{Current: 2, Follow: &Follow{Image: "ghcr.io/ada/blog:main", ImageID: "sha256:abc"}}) {
+		t.Errorf("blog = %+v", got)
+	}
+
+	// A follow.json it cannot read stops the move, and nothing is
+	// deleted or moved.
+	for _, body := range []string{"{", "[]"} {
+		writeOld(t, a, "wiki", map[string]string{"current": "1"})
+		writeFollow(t, a, "wiki", map[string]string{"follow.json": body, "key": "wiki key"})
+		if err := MoveToAppJSON(dir); err == nil || !strings.Contains(err.Error(), "follow.json") {
+			t.Errorf("follow.json %q: %v", body, err)
+		}
+		if exists(a.appFile("wiki")) || exists(a.deployKey("wiki")) || !exists(filepath.Join(a.oldFollowDir("wiki"), "key")) {
+			t.Errorf("follow.json %q: a failed move wrote app.json or moved the key", body)
+		}
+		os.RemoveAll(a.appDir("wiki"))
+		os.RemoveAll(a.oldFollowDir("wiki"))
+	}
+}
+
+// writeFollow writes the files of the follow folder of app, as an
+// older moin had them.
+func writeFollow(t *testing.T, a *apps, app string, files map[string]string) {
+	t.Helper()
+	for name, body := range files {
+		name = filepath.Join(a.oldFollowDir(app), name)
+		if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func writeOld(t *testing.T, a *apps, app string, files map[string]string) {
 	t.Helper()
 	if err := os.MkdirAll(a.appDir(app), 0o700); err != nil {

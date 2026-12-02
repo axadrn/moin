@@ -149,7 +149,8 @@ func (a *apps) remove(ctx context.Context, app string) error {
 	// Its containers are gone. The names of its volumes stay with the
 	// volumes, and its images stay listed, as before app.json. Its
 	// domains and its password go: nothing runs that reads them, and a
-	// domain is free for another app.
+	// domain is free for another app. What it follows goes too, so no
+	// push brings the app back.
 	err = a.change(app, func(state *App) error {
 		*state = App{Volumes: state.Volumes, Images: state.Images}
 		return nil
@@ -160,9 +161,8 @@ func (a *apps) remove(ctx context.Context, app string) error {
 	// Its env and its routes go with it too.
 	_ = os.Remove(a.routesFile(app))
 	_ = os.Remove(a.envFile(app))
-	// And the branch or image it follows, with its deploy key: no push brings the
-	// app back.
-	_ = os.RemoveAll(followDir(filepath.Dir(a.dir), app))
+	// And the deploy key of the branch it followed.
+	_ = a.removeDeployKey(app)
 	return nil
 }
 

@@ -116,6 +116,16 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 				return nil, err
 			}
 		}
+		// What the apps follow goes with moin, with the deploy keys: a
+		// moin installed again later does not deploy a push by itself.
+		for _, app := range appNames {
+			unlock := a.lock(app)
+			err := a.stopFollowing(app)
+			unlock()
+			if err != nil {
+				return nil, err
+			}
+		}
 		entries, _ := os.ReadDir(dir)
 		for _, entry := range entries {
 			// The apps keep their data, and the proxy its certificates

@@ -60,3 +60,26 @@ func TestUninstallOpensSSHBehindTheFirewall(t *testing.T) {
 		t.Fatalf("the firewall stays:\n%s", log)
 	}
 }
+
+// What an app follows goes with moin, with its deploy key: a moin
+// installed again later deploys no push by itself.
+func TestUninstallStopsFollowing(t *testing.T) {
+	dir := t.TempDir()
+	a := newApps(dir)
+	if err := writeState(a.appFile("shop"), App{Current: 3, Follow: &Follow{Repo: "git@example.com:ada/shop.git", Branch: "main"}}); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(a.deployKey("shop"), []byte("key"), 0o600)
+	os.WriteFile(a.knownHosts("shop"), []byte("example.com ssh-ed25519 AAAA\n"), 0o600)
+	// An app that follows nothing gets no app.json from it.
+	os.MkdirAll(a.appDir("blog"), 0o700)
+	if _, err := Uninstall(context.Background(), dir, false, func(string, ...any) {}); err != nil {
+		t.Fatal(err)
+	}
+	if state, _ := a.load("shop"); state.Follow != nil || state.Current != 3 {
+		t.Errorf("shop after the uninstall: %+v", state)
+	}
+	if exists(a.deployKey("shop")) || exists(a.knownHosts("shop")) || exists(a.appFile("blog")) {
+		t.Error("the deploy key or its host key stayed, or blog got an app.json")
+	}
+}
