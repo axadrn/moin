@@ -8,9 +8,11 @@ import (
 	"maps"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -318,6 +320,13 @@ func (a *apps) ensureProxy(ctx context.Context, locked string, logf func(string,
 	if err != nil {
 		return err
 	}
+	if strings.TrimSpace(subnets) == "" {
+		return fmt.Errorf("the network %s has no subnet, so the proxy could not tell the tunnel from an app", proxyNetwork)
+	}
+	// Its own network is its gateway. Joining an app's network would
+	// otherwise move the gateway, and Docker would drop every open
+	// connection of every app.
+	network := "name=" + proxyNetwork + ",gw-priority=1"
 	data := a.proxyDir()
 	routesDir := a.routesDir()
 	// Its certificates in /data, the routes read-only: only the daemon
@@ -326,12 +335,16 @@ func (a *apps) ensureProxy(ctx context.Context, locked string, logf func(string,
 	// A proxy on an older image or with other mounts or flags is replaced,
 	// so proxy updates reach every server. A label holds a hash of them.
 	flags := proxyFlags(mode, strings.Join(strings.Fields(subnets), ","))
-	setup := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(append(slices.Clone(mounts), flags...), "\n"))))[:12]
+	setup := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(append(append([]string{network}, mounts...), flags...), "\n"))))[:12]
 	running, err := a.output(ctx, "docker", "inspect", "-f", "{{.State.Running}} {{.Config.Image}} {{index .Config.Labels \""+labelMode+"\"}} {{index .Config.Labels \""+labelSetup+"\"}}", proxyName)
 	if err == nil && strings.TrimSpace(running) == "true "+proxyImage+" "+mode+" "+setup {
 		return nil
 	}
 	old := err == nil
+	// Before the old proxy goes: one that can't start keeps it.
+	if err := checkDocker(ctx); err != nil {
+		return err
+	}
 	// The new proxy finds the routes of every app, also of an app deployed
 	// before it. They are written before the old proxy goes.
 	for _, folder := range []string{data, routesDir} {
@@ -364,7 +377,7 @@ func (a *apps) ensureProxy(ctx context.Context, locked string, logf func(string,
 		_, _ = a.output(ctx, "docker", "rm", "-f", proxyName)
 	}
 	args := []string{"run", "-d", "--name", proxyName, "--restart", "unless-stopped",
-		"--network", proxyNetwork, "--label", labelMode + "=" + mode, "--label", labelSetup + "=" + setup}
+		"--network", network, "--label", labelMode + "=" + mode, "--label", labelSetup + "=" + setup}
 	if mode == "direct" {
 		httpPort, httpsPort := envOr("HTTP_PORT", "80"), envOr("HTTPS_PORT", "443")
 		for _, port := range []string{httpPort, httpsPort} {
@@ -385,6 +398,24 @@ func (a *apps) ensureProxy(ctx context.Context, locked string, logf func(string,
 	}
 	// A new proxy is on its own network alone: it joins the apps' again.
 	return a.connectProxy(ctx)
+}
+
+// minDocker is the oldest Docker moin runs on. Docker 28 brought
+// gw-priority, which keeps the proxy's gateway on its own network.
+const minDocker = 28
+
+// checkDocker fails on a Docker older than minDocker.
+func checkDocker(ctx context.Context) error {
+	out, err := exec.CommandContext(ctx, "docker", "version", "--format", "{{.Server.Version}}").Output()
+	if err != nil {
+		return fmt.Errorf("ask Docker for its version: %w", err)
+	}
+	version := strings.TrimSpace(string(out))
+	major, _, _ := strings.Cut(version, ".")
+	if number, err := strconv.Atoi(major); err != nil || number < minDocker {
+		return fmt.Errorf("this server runs Docker %s, and %s needs Docker %d or newer. Update Docker on the server with `curl -fsSL https://get.docker.com | sh`", version, build.Name, minDocker)
+	}
+	return nil
 }
 
 // portFree fails when another program listens on port of this server,

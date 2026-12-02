@@ -2,10 +2,9 @@ package daemon
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"maps"
-	"os"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -96,9 +95,10 @@ func (a *apps) proxyNetworksOf(app string) []string {
 	return names
 }
 
-// proxyLockFile keeps the changes of the proxy's networks in a row, across
-// the daemon and every command over SSH. An app name never starts with a
-// dot.
+// proxyLockFile keeps connectProxy and downProject in a row, across the
+// daemon and every command over SSH: no connect comes between the proxy
+// leaving a project's networks and compose down. An app name never starts
+// with a dot.
 func (a *apps) proxyLockFile() string { return a.lockFile(".proxy") }
 
 // connectProxy connects the proxy to the network of each service it routes
@@ -125,15 +125,16 @@ func (a *apps) connectProxy(ctx context.Context) error {
 			want[name] = true
 		}
 	}
+	joined := strings.Fields(on)
 	var errs []error
-	for _, name := range strings.Fields(on) {
+	for _, name := range joined {
 		if !want[name] {
 			_, err := a.output(ctx, "docker", "network", "disconnect", name, proxyName)
 			errs = append(errs, err)
 		}
 	}
 	for _, name := range strings.Fields(there) {
-		if want[name] && !slices.Contains(strings.Fields(on), name) {
+		if want[name] && !slices.Contains(joined, name) {
 			_, err := a.output(ctx, "docker", "network", "connect", name, proxyName)
 			errs = append(errs, err)
 		}
@@ -141,10 +142,43 @@ func (a *apps) connectProxy(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// leaveProject takes the proxy off the networks of a compose project.
-// Docker removes no network a container is still on, and compose removes
-// one on down, and on up when its settings changed. connectProxy brings
-// the proxy back after an up.
+// upApp runs compose up with args on a compose file of an app, which
+// routes as detected says. compose makes a network anew when its settings
+// changed, and Docker removes none a container is still on. So when the
+// file changes the app's networks, or those the proxy joins, the proxy
+// steps off them first. Else it stays on them and keeps serving. The
+// caller connects the proxy once the file is the app's live one
+// (connectProxy).
+func (a *apps) upApp(ctx context.Context, app, composeJSON string, detected protocol.Detected, logf func(string, ...any), args ...string) error {
+	if a.changesNetworks(app, composeJSON, detected) {
+		if err := a.leaveProject(ctx, a.projectOf(app)); err != nil {
+			return err
+		}
+	}
+	return a.compose(ctx, app, composeJSON, logf, args...)
+}
+
+// changesNetworks reports whether a compose file of an app has other
+// networks than its live release, or the proxy joins others for it. It
+// does without a live release.
+func (a *apps) changesNetworks(app, composeJSON string, detected protocol.Detected) bool {
+	if a.current(app) == 0 {
+		return true
+	}
+	live, err := readJSON(a.composeJSON(app))
+	if err != nil {
+		return true
+	}
+	next, err := readJSON(composeJSON)
+	if err != nil {
+		return true
+	}
+	return !reflect.DeepEqual(live["networks"], next["networks"]) ||
+		!slices.Equal(proxyNetworks(live, a.live(app)), proxyNetworks(next, detected))
+}
+
+// leaveProject takes the proxy off the networks of a compose project:
+// Docker removes no network a container is still on.
 func (a *apps) leaveProject(ctx context.Context, name string) error {
 	networks, err := a.output(ctx, "docker", "network", "ls", "--filter", "label=com.docker.compose.project="+name, "--format", "{{.Name}}")
 	if err != nil {
@@ -170,60 +204,4 @@ func (a *apps) downProject(ctx context.Context, name string, args ...string) err
 	}
 	_, err = a.output(ctx, "docker", append([]string{"compose", "-p", name, "down"}, args...)...)
 	return err
-}
-
-// leaveProxyNetwork moves the apps an older moin put on the proxy's
-// network off it, right after an update: the compose file of each live
-// release leaves it, the proxy joins the apps' own networks, and then
-// every container but the proxy and cloudflared leaves the proxy's
-// network. It can go after the next release.
-func (a *apps) leaveProxyNetwork(ctx context.Context) error {
-	for _, app := range a.names() {
-		unlock := a.lock(app)
-		err := leaveInFile(a.composeJSON(app))
-		unlock()
-		if err != nil {
-			return err
-		}
-	}
-	if err := a.connectProxy(ctx); err != nil {
-		return err
-	}
-	containers, err := a.output(ctx, "docker", "network", "inspect", "-f", "{{range .Containers}}{{.Name}} {{end}}", proxyNetwork)
-	if err != nil {
-		return nil
-	}
-	var errs []error
-	for _, container := range strings.Fields(containers) {
-		if container != proxyName && container != tunnelName {
-			_, err := a.output(ctx, "docker", "network", "disconnect", proxyNetwork, container)
-			errs = append(errs, err)
-		}
-	}
-	return errors.Join(errs...)
-}
-
-// leaveInFile takes the proxy's network out of a compose file moin runs,
-// when it is in it.
-func leaveInFile(composeJSON string) error {
-	config, err := readJSON(composeJSON)
-	if err != nil {
-		return nil
-	}
-	top, _ := config["networks"].(map[string]any)
-	if _, ok := top[proxyNetwork]; !ok {
-		return nil
-	}
-	delete(top, proxyNetwork)
-	services, _ := config["services"].(map[string]any)
-	for _, item := range services {
-		service, _ := item.(map[string]any)
-		networks, _ := service["networks"].(map[string]any)
-		delete(networks, proxyNetwork)
-	}
-	body, err := json.MarshalIndent(config, "", "  ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(composeJSON, body, 0o600)
 }

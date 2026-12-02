@@ -126,7 +126,7 @@ An app stays in its own room. It may mount its own folders, like `./data`, and i
 Each app has its own network. Apps share none. The proxy joins the network of each service with a domain. So one app reaches another only through the proxy: on its domain, with HTTPS and its password.
 
 - **`moin-proxy` is the proxy's own network.** An app can't join it.
-- **No other names where the proxy is.** On a network the proxy joins, `aliases` are refused. So is a service name that ends like a container's, such as `web-1`. Else one app could catch another app's traffic.
+- **No other names where the proxy is.** On a network the proxy joins, `aliases` are refused. So is a service name or a `hostname` that ends like a container's, such as `web-1`. Else one app could catch another app's traffic.
 
 ## Deploy an image from your registry
 

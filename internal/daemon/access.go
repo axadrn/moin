@@ -141,6 +141,12 @@ type appRoom struct {
 // containerLike is a name that ends like a container's, such as web-1.
 var containerLike = regexp.MustCompile(`-[0-9]+$`)
 
+// containerName reports whether name could be a container the proxy dials:
+// one that ends like a container's, the proxy's or the tunnel's.
+func containerName(name string) bool {
+	return name == proxyName || name == tunnelName || containerLike.MatchString(name)
+}
+
 // beyondTheApp says why the server refuses a compose setting.
 const beyondTheApp = "this reaches beyond the app, so the server refuses it"
 
@@ -343,9 +349,11 @@ func (r appRoom) checkService(name string, service map[string]any) string {
 	}
 	// The proxy finds a service by its container name, on every network
 	// of every app it joins. There no service takes another name, or it
-	// could catch another app's routes: no aliases, and compose names it
-	// by the service's name too, which must not look like a container's.
+	// could catch another app's routes: no aliases. compose names it by
+	// the service's name too, and Docker by its hostname: neither may look
+	// like a container's.
 	networks, _ := service["networks"].(map[string]any)
+	hostname, _ := service["hostname"].(string)
 	for _, key := range serviceNetworks(service) {
 		if !slices.Contains(r.proxyNetworks, key) {
 			continue
@@ -354,8 +362,11 @@ func (r appRoom) checkService(name string, service map[string]any) string {
 		if _, found := setting["aliases"]; found {
 			return "networks " + key + ": aliases are not allowed on a network the proxy joins"
 		}
-		if name == proxyName || name == tunnelName || containerLike.MatchString(name) {
+		if containerName(name) {
 			return "its name " + name + " is a container's name on " + key + ", which the proxy joins: rename the service"
+		}
+		if containerName(hostname) {
+			return "its hostname " + hostname + " is a container's name on " + key + ", which the proxy joins: change it"
 		}
 	}
 	sysctls, _ := service["sysctls"].(map[string]any)

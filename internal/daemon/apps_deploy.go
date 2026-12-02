@@ -71,8 +71,7 @@ func (a *apps) endDeploy(ctx context.Context, app string, number int) {
 	if current == 0 {
 		return
 	}
-	_ = a.leaveProject(ctx, a.projectOf(app))
-	if a.compose(ctx, app, a.composeJSON(app), func(string, ...any) {}, "up", "-d", "--remove-orphans") == nil {
+	if a.upApp(ctx, app, a.composeJSON(app), a.live(app), func(string, ...any) {}, "up", "-d", "--remove-orphans") == nil {
 		slog.Info("the release before it is running again", "app", app, "number", current)
 	}
 	if err := a.connectProxy(ctx); err != nil {
@@ -444,6 +443,11 @@ func (a *apps) startRelease(ctx context.Context, release *release) error {
 	if err != nil {
 		return err
 	}
+	// The proxy joins the networks of the release that is current now.
+	err = a.connectProxy(ctx)
+	if err != nil {
+		return fmt.Errorf("connect the proxy: %w", err)
+	}
 	err = a.writeRoutes(start.App)
 	if err != nil {
 		return fmt.Errorf("write the routes of the proxy: %w", err)
@@ -499,8 +503,7 @@ func (a *apps) startPreviousAgain(ctx context.Context, release *release, previou
 	release.logf("starting v%d again", previous)
 	previousFile := filepath.Join(a.releaseDir(start.App, previous), "compose.json")
 	_ = a.pinFile(ctx, start, previousFile)
-	_ = a.leaveProject(ctx, a.projectOf(start.App))
-	rollbackErr := a.compose(ctx, start.App, previousFile, release.logf, "up", "-d", "--remove-orphans")
+	rollbackErr := a.upApp(ctx, start.App, previousFile, a.live(start.App), release.logf, "up", "-d", "--remove-orphans")
 	if err := a.connectProxy(ctx); err != nil {
 		release.logf("connect the proxy: %s", err)
 	}
@@ -558,17 +561,9 @@ func (a *apps) start(ctx context.Context, app, composeJSON string, detected prot
 	if recreate {
 		args = append(args, "--force-recreate")
 	}
-	// compose may make a network of the app anew: the proxy steps off them
-	// for the up and joins them again after.
-	if err := a.leaveProject(ctx, a.projectOf(app)); err != nil {
-		return fmt.Errorf("start: %w", err)
-	}
-	err := a.compose(ctx, app, composeJSON, logf, args...)
+	err := a.upApp(ctx, app, composeJSON, detected, logf, args...)
 	if err != nil {
 		return fmt.Errorf("start: %w", err)
-	}
-	if err := a.connectProxy(ctx); err != nil {
-		return fmt.Errorf("connect the proxy: %w", err)
 	}
 	// A process that crashes right after starting passes --wait without a
 	// healthcheck, and with its restart policy it may even be running again

@@ -315,7 +315,11 @@ func liveApp(t *testing.T, a *apps, app string) {
 // nothing.
 func proxyOff(t *testing.T, a *apps) {
 	t.Helper()
-	fakeCommand(t, "docker", "exit 0\n")
+	fakeCommand(t, "docker", `case "$*" in
+version*) echo 29.1.2 ;;
+"network inspect -f"*) echo 172.18.0.0/16 ;;
+esac
+`)
 	a.proxyMode = func() string { return "tunnel" }
 }
 
