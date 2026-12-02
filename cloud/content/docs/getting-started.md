@@ -51,6 +51,7 @@ my-app · 3f2a9c1 → my-server
 ✓ building  9s
 ✓ starting  12s
 ✓ database /data/my-app.db (/var/lib/moin/apps/my-app/volumes/data/my-app.db)
+✓ waiting for the certificate  8s
 ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
   SQLite found. No backup yet: moin bucket set my-server
   Nobody watches my-server yet. If it dies at 3 a.m., your users tell you first.
