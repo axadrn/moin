@@ -61,4 +61,4 @@ moin update --app umami --server my-server --version 2.15.1
 
 Missing one? Open an [issue](https://github.com/axadrn/moin/issues) with its name and link. An app is one folder, `catalog/<app>`, with two files: `app.md` says what the app is, `compose.yml` runs it. A test checks the rules.
 
-Its image must run on `amd64` and `arm64`. Its database is Postgres in the same compose file, or SQLite under `./data`, so moin can back it up.
+Its image must run on `amd64` and `arm64`. Its database is its own service in the same compose file. It runs the official image of Postgres, MySQL, MariaDB, MongoDB or ClickHouse. Or it is SQLite under `./data`. Then moin can back it up. A database inside the app's own container gets no copies.
