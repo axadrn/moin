@@ -410,9 +410,7 @@ func TestPruneKeepsBuildsAndTheRestartsAfterThem(t *testing.T) {
 		case number > 6:
 			kind = releaseApply
 		}
-		if err := os.WriteFile(filepath.Join(release, "kind"), []byte(kind), 0o600); err != nil {
-			t.Fatal(err)
-		}
+		writeRelease(t, release, releaseJSON{Kind: kind})
 	}
 	if err := writeState(a.appFile("blog"), App{Current: 13}); err != nil {
 		t.Fatal(err)
@@ -556,7 +554,7 @@ func TestPruneKeepsNamedSources(t *testing.T) {
 		}
 		compose := `{"services": {"web": {"image": "ghcr.io/me/shop:` + strconv.Itoa(number) + `", "env_file": ["` + source + `/web.env"]}}}`
 		os.WriteFile(filepath.Join(dir, "compose.json"), []byte(compose), 0o600)
-		os.WriteFile(filepath.Join(dir, "kind"), []byte(releaseBuild), 0o600)
+		writeRelease(t, dir, releaseJSON{Kind: releaseBuild})
 	}
 	if err := os.MkdirAll(source, 0o755); err != nil {
 		t.Fatal(err)
@@ -568,5 +566,24 @@ func TestPruneKeepsNamedSources(t *testing.T) {
 	}
 	if _, err := os.Stat(a.releaseDir(app, 2)); err == nil {
 		t.Fatal("a release nobody names is still there")
+	}
+	// A release marked failed, like one a broken file marked in the move
+	// to release.json, keeps the source a kept release names.
+	writeRelease(t, a.releaseDir(app, 1), releaseJSON{Kind: releaseFailed})
+	a.prune(context.Background(), app)
+	if _, err := os.Stat(source); err != nil {
+		t.Fatalf("the source of a failed release a kept one names is gone: %v", err)
+	}
+	// A restart's compose.json leaves the build out, its base.json keeps
+	// it: the source stays for a build again.
+	for number := 3; number <= protocol.KeepReleases+2; number++ {
+		dir := a.releaseDir(app, number)
+		compose := `{"services": {"web": {"image": "ghcr.io/me/shop:` + strconv.Itoa(number) + `"}}}`
+		os.WriteFile(filepath.Join(dir, "compose.json"), []byte(compose), 0o600)
+		os.WriteFile(filepath.Join(dir, "base.json"), []byte(`{"services": {"web": {"build": {"context": "`+source+`"}}}}`), 0o600)
+	}
+	a.prune(context.Background(), app)
+	if _, err := os.Stat(source); err != nil {
+		t.Fatalf("the source a kept base.json names is gone: %v", err)
 	}
 }

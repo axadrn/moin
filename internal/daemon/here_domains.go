@@ -73,7 +73,7 @@ func AddDomainHere(ctx context.Context, dir, app, domain, service string, out io
 		return Result{}, fmt.Errorf("%s belongs to %s already", domain, owner)
 	}
 	if service != "" {
-		detected, _ := a.live(app)
+		detected := a.live(app)
 		services := a.services(app)
 		if !slices.Contains(services, service) {
 			return Result{}, fmt.Errorf("%s has no service %s, only %s", app, service, strings.Join(services, ", "))

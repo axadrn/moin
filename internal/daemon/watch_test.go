@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -242,7 +241,7 @@ func TestReport(t *testing.T) {
 	a := newApps(t.TempDir())
 	release := a.releaseDir("shop", 2)
 	os.MkdirAll(release, 0o700)
-	saveJSON(filepath.Join(release, "detected.json"), protocol.Detected{Domains: []string{"shop.example.com"}, Instant: "shop.203-0-113-7.sslip.io"})
+	writeRelease(t, release, releaseJSON{Detected: protocol.Detected{Domains: []string{"shop.example.com"}, Instant: "shop.203-0-113-7.sslip.io"}})
 	writeState(a.appFile("shop"), App{Current: 2})
 	copied := time.Date(2026, 11, 27, 14, 0, 0, 0, time.UTC)
 	statuses := map[string][]protocol.DatabaseBackup{"shop": {{Database: "/data/app.db", CopiedAt: &copied, CheckedAt: &copied, CheckedCopy: "20261127T140000Z-000001"}}}
@@ -290,7 +289,7 @@ func TestTunnelHidesTheInstantAddress(t *testing.T) {
 	a := newApps(t.TempDir())
 	os.MkdirAll(a.releaseDir("shop", 1), 0o700)
 	writeState(a.appFile("shop"), App{Current: 1})
-	saveJSON(filepath.Join(a.releaseDir("shop", 1), "detected.json"), protocol.Detected{Domains: []string{"shop.example.com"}, Instant: "shop.203-0-113-7.sslip.io"})
+	writeRelease(t, a.releaseDir("shop", 1), releaseJSON{Detected: protocol.Detected{Domains: []string{"shop.example.com"}, Instant: "shop.203-0-113-7.sslip.io"}})
 	w := newWatch(a)
 	a.proxyMode = func() string { return "direct" }
 	if got := strings.Join(w.reportApp("shop", appContainers{}, nil).Domains, " "); got != "shop.example.com shop.203-0-113-7.sslip.io" {
@@ -300,8 +299,7 @@ func TestTunnelHidesTheInstantAddress(t *testing.T) {
 	if got := strings.Join(w.reportApp("shop", appContainers{}, nil).Domains, " "); got != "shop.example.com" {
 		t.Fatalf("tunnel: domains = %q", got)
 	}
-	detected, _ := a.live("shop")
-	if got := strings.Join(a.addresses(detected), " "); got != "https://shop.example.com" {
+	if got := strings.Join(a.addresses(a.live("shop")), " "); got != "https://shop.example.com" {
 		t.Fatalf("tunnel: addresses = %q", got)
 	}
 }

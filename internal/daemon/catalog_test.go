@@ -82,7 +82,7 @@ func TestUpdateApp(t *testing.T) {
 	if _, err := UpdateAppHere(context.Background(), dir, "shop", "", io.Discard); err == nil || !strings.Contains(err.Error(), "not an app of the catalog") {
 		t.Errorf("your own app: %v", err)
 	}
-	os.WriteFile(filepath.Join(a.releaseDir("shop", 1), "deploy.json"), []byte(`{"number":1,"catalog":"umami"}`), 0o600)
+	writeRelease(t, a.releaseDir("shop", 1), releaseJSON{Deploy: &DeployRecord{Number: 1, Catalog: "umami"}})
 	for _, version := range []string{"2.15 ; rm", "-x", "a\nb"} {
 		if _, err := UpdateAppHere(context.Background(), dir, "shop", version, io.Discard); err == nil || !strings.Contains(err.Error(), "not a version") {
 			t.Errorf("%q: %v", version, err)

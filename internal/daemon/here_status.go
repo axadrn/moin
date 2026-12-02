@@ -89,7 +89,7 @@ func StatusHere(ctx context.Context, dir string) Status {
 		if release == 0 {
 			continue
 		}
-		detected, _ := a.live(app)
+		detected := a.live(app)
 		entry := AppStatus{
 			Name:      app,
 			Release:   release,

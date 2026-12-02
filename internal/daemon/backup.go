@@ -828,7 +828,7 @@ func (b *backups) copyDue(ctx context.Context, app string, database protocol.Dat
 // but moin cannot back up. Every surface shows them as a problem.
 func (b *backups) cannotBackUp(app string) []protocol.DatabaseBackup {
 	statuses := []protocol.DatabaseBackup{}
-	detected, _ := b.apps.live(app)
+	detected := b.apps.live(app)
 	for _, database := range detected.NoBackup {
 		statuses = append(statuses, protocol.DatabaseBackup{Database: database.Path, Kind: database.Kind, Error: noBackupText})
 	}
@@ -840,7 +840,7 @@ func (b *backups) cannotBackUp(app string) []protocol.DatabaseBackup {
 // `moin backups` shows them.
 func (b *backups) caches(app string) []protocol.DatabaseBackup {
 	statuses := []protocol.DatabaseBackup{}
-	detected, _ := b.apps.live(app)
+	detected := b.apps.live(app)
 	for _, cache := range detected.Caches {
 		statuses = append(statuses, protocol.DatabaseBackup{Database: cache.Path, Kind: cache.Kind, Note: cacheText})
 	}
