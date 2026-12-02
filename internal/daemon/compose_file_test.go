@@ -27,7 +27,7 @@ func composeRelease(t *testing.T, a *apps, config map[string]any, detected proto
 		t.Fatal(err)
 	}
 	// The project the app runs as, as switchProject wrote it.
-	if err := os.WriteFile(filepath.Join(a.appDir(app), "project"), []byte(app), 0o600); err != nil {
+	if err := writeState(a.appFile(app), App{Project: app}); err != nil {
 		t.Fatal(err)
 	}
 	routed, err := route(app, detected, start.Domains)
@@ -45,7 +45,7 @@ func composeRelease(t *testing.T, a *apps, config map[string]any, detected proto
 	pinNames(pinned, app, app, func(volume string) string { return "moin-0123abcd-" + volume })
 	saveJSON(release.composeJSON, pinned)
 	saveJSON(filepath.Join(release.dir, "base.json"), release.config)
-	saveJSON(filepath.Join(release.dir, "detected.json"), release.detected)
+	writeRelease(t, release.dir, releaseJSON{Detected: release.detected})
 	return a.composeFile(app, 2)
 }
 
@@ -139,8 +139,8 @@ func TestComposeFileRunsAnywhere(t *testing.T) {
 	if web.Image != "" || web.Build["context"] != "." {
 		t.Errorf("web does not build from the folder of the file: %+v", web)
 	}
-	if len(web.EnvFile) != 1 {
-		t.Errorf("web reads %v, not one .env", web.EnvFile)
+	if len(web.EnvFile) != 1 || file.Services["db"].EnvFile != nil {
+		t.Errorf("web reads %v, not its one .env, or db reads %v", web.EnvFile, file.Services["db"].EnvFile)
 	}
 	mounts, _ := json.Marshal(web.Volumes)
 	for _, want := range []string{`"source":"./data"`, `"source":"./config"`} {
@@ -161,13 +161,14 @@ func TestComposeFileRunsAnywhere(t *testing.T) {
 }
 
 // TestComposeFileWithoutDomains has no proxy, and the Dockerfile moin
-// wrote into the compose file of a Go repo stays in it.
+// wrote into the compose file of a Go repo stays in it. Its one service
+// reads the env from .env.
 func TestComposeFileWithoutDomains(t *testing.T) {
 	a := newApps(t.TempDir())
 	src := filepath.Join(a.releaseDir("my-app", 2), "src")
 	config := map[string]any{"services": map[string]any{"web": map[string]any{"build": map[string]any{"context": src, "dockerfile_inline": goDockerfile(src, []byte("go 1.26\n"))}}}}
 	text := mustCompose(t, a, config, protocol.Detected{Kind: "go", Service: "web", Port: 8080}, protocol.DeployStart{}, nil)
-	if strings.Contains(text, "traefik") || strings.Contains(text, proxyNetwork) || !strings.Contains(text, "dockerfile_inline: |") || !strings.Contains(text, "FROM golang:1.26-bookworm") {
+	if strings.Contains(text, "traefik") || strings.Contains(text, proxyNetwork) || !strings.Contains(text, "dockerfile_inline: |") || !strings.Contains(text, "FROM golang:1.26-bookworm") || !strings.Contains(text, "env_file:\n      - .env\n") {
 		t.Errorf("the compose file of a Go app without domains:\n%s", text)
 	}
 }
@@ -252,7 +253,7 @@ func TestComposeFileLeavesTheInstantAddress(t *testing.T) {
 	detected := protocol.Detected{Kind: "compose", Service: "web", Port: 8080}
 	instant := protocol.Domains{Instant: "sslip.io", InstantIP: "203.0.113.7"}
 	text := mustCompose(t, a, webBuild(src), detected, protocol.DeployStart{Domains: &instant}, nil)
-	detectedFile, _ := os.ReadFile(filepath.Join(a.releaseDir("my-app", 2), "detected.json"))
+	detectedFile, _ := os.ReadFile(filepath.Join(a.releaseDir("my-app", 2), "release.json"))
 	if !strings.Contains(string(detectedFile), "203-0-113-7.sslip.io") {
 		t.Fatalf("the release has no instant address:\n%s", detectedFile)
 	}
@@ -270,7 +271,7 @@ func TestComposeFileLeavesTheInstantAddress(t *testing.T) {
 // server, so the compose file asks for none. The www redirect stays.
 func TestComposeFileLeavesThePassword(t *testing.T) {
 	a := newApps(t.TempDir())
-	if err := writePassword(a.passwordFile("my-app"), []byte("ada:$2a$10$hash\n")); err != nil {
+	if err := writeState(a.appFile("my-app"), App{Password: &Password{User: "ada", Hash: "$2a$10$hash"}}); err != nil {
 		t.Fatal(err)
 	}
 	src := filepath.Join(a.releaseDir("my-app", 2), "src")

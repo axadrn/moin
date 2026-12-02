@@ -133,7 +133,7 @@ func TestFindNewDatabases(t *testing.T) {
 	if err := os.MkdirAll(release, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("1"), 0o600); err != nil {
+	if err := writeState(a.appFile("shop"), App{Current: 1}); err != nil {
 		t.Fatal(err)
 	}
 	compose := `{"services":{"web":{"image":"web:1","volumes":[{"type":"bind","source":"` + data + `","target":"/data"}]},` +
@@ -141,9 +141,7 @@ func TestFindNewDatabases(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(release, "compose.json"), []byte(compose), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(release, "detected.json"), []byte(`{"kind":"compose","databases":[]}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	writeRelease(t, release, releaseJSON{Detected: protocol.Detected{Kind: "compose"}})
 	ctx := context.Background()
 	if _, changed := a.findNewDatabases(ctx, "shop"); changed {
 		t.Fatal("nothing is there yet")

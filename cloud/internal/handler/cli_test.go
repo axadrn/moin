@@ -33,7 +33,9 @@ func TestCLIScriptHasTheReleaseKeys(t *testing.T) {
 }
 
 // When cli.sh puts moin in a folder that is not on PATH, it prints the
-// one line that fixes it, for the shell of the user.
+// one line that fixes it, for the system and the shell of the user. bash
+// on a Mac runs as a login shell: it reads the first of ~/.bash_profile,
+// ~/.bash_login and ~/.profile.
 func TestCLIScriptPathLine(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	CLIScript("https://moin.example.com")(recorder, httptest.NewRequest("GET", "/cli.sh", nil))
@@ -43,22 +45,46 @@ func TestCLIScriptPathLine(t *testing.T) {
 		t.Fatalf("no PATH check in the script:\n%s", script)
 	}
 	hint := script[start:end]
-	run := func(path, shell string) string {
-		cmd := exec.Command("sh", "-c", "dir=\"$HOME/.local/bin\"\n"+hint)
-		cmd.Env = []string{"HOME=/home/ada", "PATH=" + path, "SHELL=" + shell}
+	run := func(home, path, system, shell string) string {
+		cmd := exec.Command("sh", "-c", "dir=\"$HOME/.local/bin\"\nos="+system+"\n"+hint)
+		cmd.Env = []string{"HOME=" + home, "PATH=" + path, "SHELL=" + shell}
 		out, err := cmd.Output()
 		if err != nil {
-			t.Fatalf("%s: %v", shell, err)
+			t.Fatalf("%s %s: %v", system, shell, err)
 		}
 		return string(out)
 	}
-	for shell, rc := range map[string]string{"/bin/zsh": "~/.zshrc", "/usr/bin/bash": "~/.bashrc", "/bin/sh": "~/.profile", "": "~/.profile"} {
-		want := `echo 'export PATH="/home/ada/.local/bin:$PATH"' >> ` + rc + "\n"
-		if out := run("/usr/bin:/bin", shell); !strings.Contains(out, want) || !strings.Contains(out, "open a new terminal") {
-			t.Errorf("%q: %q, want %q", shell, out, want)
+	export := func(home, rc string) string {
+		return `echo 'export PATH="` + home + `/.local/bin:$PATH"' >> ` + rc
+	}
+	home := t.TempDir()
+	withBashProfile := t.TempDir()
+	if err := os.WriteFile(withBashProfile+"/.bash_profile", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	withBashLogin := t.TempDir()
+	if err := os.WriteFile(withBashLogin+"/.bash_login", nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct{ home, os, shell, want string }{
+		{home, "linux", "/bin/zsh", export(home, "~/.zshrc")},
+		{home, "darwin", "/bin/zsh", export(home, "~/.zshrc")},
+		{home, "linux", "/usr/bin/bash", export(home, "~/.bashrc")},
+		{withBashProfile, "linux", "/usr/bin/bash", export(withBashProfile, "~/.bashrc")},
+		{home, "darwin", "/bin/bash", export(home, "~/.profile")},
+		{withBashProfile, "darwin", "/bin/bash", export(withBashProfile, "~/.bash_profile")},
+		{withBashLogin, "darwin", "/bin/bash", export(withBashLogin, "~/.bash_login")},
+		{home, "darwin", "/opt/homebrew/bin/fish", `fish_add_path "` + home + `/.local/bin"`},
+		{home, "linux", "/usr/bin/fish", `fish_add_path "` + home + `/.local/bin"`},
+		{home, "linux", "/bin/sh", export(home, "~/.profile")},
+		{home, "linux", "", export(home, "~/.profile")},
+	} {
+		out := run(test.home, "/usr/bin:/bin", test.os, test.shell)
+		if !strings.Contains(out, "\n  "+test.want+"\n") || !strings.Contains(out, "open a new terminal") {
+			t.Errorf("%s %q: %q, want %q", test.os, test.shell, out, test.want)
 		}
 	}
-	if out := run("/home/ada/.local/bin:/usr/bin", "/bin/zsh"); out != "" {
+	if out := run(home, home+"/.local/bin:/usr/bin", "linux", "/bin/zsh"); out != "" {
 		t.Errorf("on PATH already: %q", out)
 	}
 }

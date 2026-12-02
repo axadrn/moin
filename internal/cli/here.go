@@ -43,6 +43,14 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	dir := daemon.StateDir()
 	log := os.Stderr
 	verb, args := args[0], args[1:]
+	// An app's small files from an older moin move into its app.json
+	// first. Never before an update, which may bring the fix for a move
+	// that fails. It can go after the next release.
+	if verb != "update" {
+		if err := daemon.MoveToAppJSON(dir); err != nil {
+			return err
+		}
+	}
 	// name is the one argument of a here command without flags, like the
 	// app of `here stop my-app`.
 	name := func() (string, error) { return hereApp(newFlags("here "+verb, "here "+verb+" <name>"), args) }

@@ -157,6 +157,11 @@ func (e calledOther) line(args []string) string {
 	}
 	app, others := "", 0
 	for i := 0; i < len(rest); i++ {
+		if rest[i] == "--" {
+			// What follows is a command's own, like exec's: never a flag.
+			others += len(rest) - i
+			break
+		}
 		name, value, hasValue := strings.Cut(strings.TrimLeft(rest[i], "-"), "=")
 		if !strings.HasPrefix(rest[i], "-") || (name != "app" && name != "server") {
 			others++
@@ -290,8 +295,9 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 		return err
 	}
 	rows := askServers(ctx, list)
+	latest := knownLatest()
 	if flags.json() {
-		return printJSON(stdout, overviewJSON(rows))
+		return printJSON(stdout, overviewJSON(rows, latest))
 	}
 	if len(rows) == 0 {
 		fmt.Fprintln(stdout, "No servers yet.")
@@ -299,6 +305,7 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 		return nil
 	}
 	lines := [][]string{}
+	var outdated []string
 	for _, row := range rows {
 		if row.err != nil {
 			lines = append(lines, []string{style.Bold.Render(row.server), badge(stdout, style.Badge(style.StatusFailed, unreachable(row.err)), unreachable(row.err)), "", style.Muted.Render(explain(row.err))})
@@ -308,10 +315,35 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 		if len(row.status.Watchers) > 0 {
 			watchers = strings.Join(row.status.Watchers, " ")
 		}
-		lines = append(lines, []string{style.Bold.Render(row.server), build.Name + " " + row.status.Version, strconv.Itoa(len(row.status.Apps)), watchers})
+		runs := build.Name + " " + row.status.Version
+		if build.NewerVersion(latest, row.status.Version) {
+			runs = style.Muted.Render(runs + " · outdated")
+			outdated = append(outdated, outdatedLine(stdout, row.server, latest))
+		}
+		lines = append(lines, []string{style.Bold.Render(row.server), runs, strconv.Itoa(len(row.status.Apps)), watchers})
 	}
 	table(stdout, []string{"SERVER", "RUNS", "APPS", "WATCHERS"}, lines)
+	if len(outdated) > 0 {
+		fmt.Fprintln(stdout)
+		fmt.Fprintln(stdout, strings.Join(outdated, "\n"))
+	}
 	return nil
+}
+
+// outdatedLine says that server runs an older moin than latest, the
+// newest release, and how to update it.
+func outdatedLine(w io.Writer, server, latest string) string {
+	return style.Muted.Render(server+" is outdated, newest "+latest+". Update it with ") + command(w, strings.Join(updateCommands(server, latest), " && "))
+}
+
+// updateCommands update server to latest, in their order. `moin update
+// <server>` puts this CLI's version there, so a CLI older than latest
+// updates itself first.
+func updateCommands(server, latest string) []string {
+	if build.NewerVersion(latest, build.Version) {
+		return []string{build.Name + " update", build.Name + " update " + server}
+	}
+	return []string{build.Name + " update " + server}
 }
 
 // addServerCommand is `moin servers add <user@host|ip|tailnet name>`. It
@@ -496,11 +528,12 @@ func overview(ctx context.Context, name string, args []string, stdout io.Writer)
 		return nil
 	}
 	rows := askServers(ctx, servers)
+	latest := knownLatest()
 	if flags.json() {
-		return printJSON(stdout, overviewJSON(rows))
+		return printJSON(stdout, overviewJSON(rows, latest))
 	}
 	printApps(stdout, rows)
-	printNeeds(stdout, rows)
+	printNeeds(stdout, rows, latest)
 	return nil
 }
 
@@ -523,9 +556,9 @@ func welcome(w io.Writer) {
 
 // printNeeds says under the table what needs you, one thing each: a
 // server that does not answer, an app that does not run, a server open
-// to the internet or watched by nobody. The command that settles it
-// follows on the next line.
-func printNeeds(stdout io.Writer, rows []serverRow) {
+// to the internet, watched by nobody or older than latest, the newest
+// release. The command that settles it follows on the next line.
+func printNeeds(stdout io.Writer, rows []serverRow, latest string) {
 	var lines []string
 	for _, row := range rows {
 		if row.err != nil {
@@ -552,6 +585,9 @@ func printNeeds(stdout io.Writer, rows []serverRow) {
 		}
 		if len(row.status.Watchers) == 0 {
 			lines = append(lines, needLine(stdout, row.server+" reports to no watcher. Nobody notices when it is gone.", build.Name+" watcher connect "+row.server)+"\n  "+style.Muted.Render("Or run your own: https://moin.run/docs/watcher"))
+		}
+		if build.NewerVersion(latest, row.status.Version) {
+			lines = append(lines, outdatedLine(stdout, row.server, latest))
 		}
 		if row.status.KnocksToday > 0 {
 			lines = append(lines, style.Muted.Render(row.server+": "+human.Knocks(row.status.KnocksToday)))
@@ -654,10 +690,14 @@ func printApps(stdout io.Writer, rows []serverRow) {
 	table(stdout, []string{"SERVER", "APP", "DEPLOY", "STATE", "DOMAIN"}, lines)
 }
 
-// serverJSON is one server in `moin --json`.
+// serverJSON is one server in `moin --json`. Latest is the newest
+// release moin knows, "" when it does not; Outdated is true when the
+// server runs an older one.
 type serverJSON struct {
 	Server   string             `json:"server"`
 	Version  string             `json:"version,omitempty"`
+	Latest   string             `json:"latest"`
+	Outdated bool               `json:"outdated"`
 	Error    string             `json:"error,omitempty"`
 	Apps     []daemon.AppStatus `json:"apps"`
 	Watchers []string           `json:"watchers"`
@@ -666,11 +706,12 @@ type serverJSON struct {
 	KnocksToday int64 `json:"knocks_today"`
 }
 
-// overviewJSON is the table of `moin` for scripts.
-func overviewJSON(rows []serverRow) []serverJSON {
+// overviewJSON is the table of `moin` for scripts, with latest, the
+// newest release.
+func overviewJSON(rows []serverRow, latest string) []serverJSON {
 	list := []serverJSON{}
 	for _, row := range rows {
-		entry := serverJSON{Server: row.server, Version: row.status.Version, Apps: row.status.Apps, Watchers: row.status.Watchers, PublicSSH: row.status.PublicSSH, KnocksToday: row.status.KnocksToday}
+		entry := serverJSON{Server: row.server, Version: row.status.Version, Latest: latest, Outdated: build.NewerVersion(latest, row.status.Version), Apps: row.status.Apps, Watchers: row.status.Watchers, PublicSSH: row.status.PublicSSH, KnocksToday: row.status.KnocksToday}
 		if row.err != nil {
 			entry.Error = explain(row.err)
 		}

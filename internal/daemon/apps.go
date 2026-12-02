@@ -19,20 +19,20 @@ import (
 //
 //	app.env                    the app's env, the values as they are now, 0600
 //	releases/<n>/src           the source of deploy n
+//	releases/<n>/base.json     the compose file as moin read it
 //	releases/<n>/compose.json  the compose project moin runs, 0600
 //	releases/<n>/.env          a copy of the source's .env, when it has one
-//	releases/<n>/kind          build, apply or failed, for prune
+//	releases/<n>/release.json  its kind, its record and what moin found (releaseJSON)
 //	releases/<n>/deploy.log    what the deploy printed (deploys.go)
-//	releases/<n>/deploy.json   its record: from where, what, how it ended
-//	current                    the number of the running release
-//	stopped                    there while the app is stopped on purpose
+//	app.json                   what moin knows about the app (App)
 //	volumes/                   bind mounts that are not part of the repo
 //
 // compose.json is the user's compose.yml after `docker compose config`, with
 // each ${VAR} kept, image tags per release and the data mounts filled in;
-// the services that get the env read app.env. Every compose command on it
-// reads .env and app.env (composeArgs), so Docker fills in ${VAR} when it
-// starts the containers, and no file but app.env holds a value of the env.
+// the main service of a compose file moin made reads app.env (finish).
+// Every compose command on it reads .env and app.env (composeArgs), so
+// Docker fills in ${VAR} when it starts the containers, and no file but
+// app.env holds a value of the env.
 // Starting an old compose.json again is a rollback: same images, the env
 // as it is now.
 const (
@@ -60,9 +60,16 @@ type apps struct {
 func newApps(dir string) *apps {
 	a := &apps{dir: filepath.Join(dir, "apps"), locks: map[string]*sync.Mutex{}}
 	a.backups = newBackups(a)
-	// The tunnel is in server.json, read each time, so a change by
-	// another command counts at once.
-	a.proxyMode = func() string { return newSecurity(dir, a).proxyMode() }
+	// The tunnel is in the config, read each time, so a change by
+	// another command counts at once. "" when the config cannot be read.
+	a.proxyMode = func() string {
+		config, _, err := loadSecurity(dir)
+		if err != nil {
+			return ""
+		}
+		s := &security{apps: a, config: config}
+		return s.proxyMode()
+	}
 	return a
 }
 
@@ -103,9 +110,8 @@ func (a *apps) releaseDir(app string, number int) string {
 }
 
 func (a *apps) current(app string) int {
-	body, _ := os.ReadFile(filepath.Join(a.appDir(app), "current"))
-	number, _ := strconv.Atoi(strings.TrimSpace(string(body)))
-	return number
+	state, _ := a.load(app)
+	return state.Current
 }
 
 // logs returns the last lines of every container of the app.
@@ -141,20 +147,23 @@ func (a *apps) remove(ctx context.Context, app string) error {
 		return err
 	}
 	_ = os.RemoveAll(filepath.Join(a.appDir(app), "releases"))
-	_ = os.Remove(filepath.Join(a.appDir(app), "current"))
-	// Its containers are gone; volumes.json stays with the volumes.
-	_ = os.Remove(filepath.Join(a.appDir(app), "project"))
-	// Its env, its domains, its password and its routes go with it:
-	// nothing runs that reads them, and a domain is free for another app.
+	// Its containers are gone. The names of its volumes stay with the
+	// volumes, and its images stay listed, as before app.json. Its
+	// domains and its password go: nothing runs that reads them, and a
+	// domain is free for another app. What it follows goes too, so no
+	// push brings the app back.
+	err = a.change(app, func(state *App) error {
+		*state = App{Volumes: state.Volumes, Images: state.Images}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	// Its env and its routes go with it too.
 	_ = os.Remove(a.routesFile(app))
 	_ = os.Remove(a.envFile(app))
-	_ = os.Remove(a.domainsFile(app))
-	_ = os.Remove(a.passwordFile(app))
-	_ = os.Remove(a.beforeSQLFile(app))
-	_ = os.Remove(a.stoppedFile(app))
-	// And the branch or image it follows, with its deploy key: no push brings the
-	// app back.
-	_ = os.RemoveAll(followDir(filepath.Dir(a.dir), app))
+	// And the deploy key of the branch it followed.
+	_ = a.removeDeployKey(app)
 	return nil
 }
 
@@ -174,16 +183,16 @@ func (a *apps) stop(ctx context.Context, app string) error {
 	}
 	// Stopped on purpose: the watchers show it as stopped, not as a
 	// problem, until a deploy starts it again.
-	return os.WriteFile(a.stoppedFile(app), nil, 0o600)
+	return a.change(app, func(state *App) error {
+		state.Stopped = true
+		return nil
+	})
 }
-
-// stoppedFile is there while the app is stopped on purpose.
-func (a *apps) stoppedFile(app string) string { return filepath.Join(a.appDir(app), "stopped") }
 
 // stoppedOnPurpose says whether `moin stop` stopped the app.
 func (a *apps) stoppedOnPurpose(app string) bool {
-	_, err := os.Stat(a.stoppedFile(app))
-	return err == nil
+	state, _ := a.load(app)
+	return state.Stopped
 }
 
 // composeJSON is the compose.json moin runs for the app's live deploy.
@@ -191,18 +200,15 @@ func (a *apps) composeJSON(app string) string {
 	return filepath.Join(a.releaseDir(app, a.current(app)), "compose.json")
 }
 
-// live is what moin found in an app's live deploy, and the file it is
-// in. The file is "" before the first deploy.
-func (a *apps) live(app string) (protocol.Detected, string) {
+// live is what moin found in an app's live deploy, nothing before the
+// first.
+func (a *apps) live(app string) protocol.Detected {
 	current := a.current(app)
 	if current == 0 {
-		return protocol.Detected{}, ""
+		return protocol.Detected{}
 	}
-	file := filepath.Join(a.releaseDir(app, current), "detected.json")
-	var detected protocol.Detected
-	body, _ := os.ReadFile(file)
-	_ = json.Unmarshal(body, &detected)
-	return detected, file
+	release, _ := readRelease(a.releaseDir(app, current))
+	return release.Detected
 }
 
 func saveJSON(path string, value any) {

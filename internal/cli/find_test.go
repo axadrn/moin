@@ -237,6 +237,7 @@ func TestStopsNeverPrintWhatYouTyped(t *testing.T) {
 		{"env", "set", "--app", "shop", "--", "-FOO=" + secret},
 		{"env", "set", "--app", "shop", "--server", "prod", "--", "-FOO=" + secret},
 		{"logs", secret, "--app", "shop", "--server", "root@prod"},
+		{"exec", "--app", "shop", "--server", "root@prod", "--", "--app", secret},
 		{"sql", "select '" + secret + "'", "--app", "shop"},
 	} {
 		var stdout, stderr strings.Builder

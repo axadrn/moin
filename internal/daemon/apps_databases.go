@@ -234,19 +234,31 @@ func isSQLite(path string) bool {
 
 // liveDatabases are the databases of an app's live deploy.
 func (a *apps) liveDatabases(app string) []protocol.Database {
-	detected, _ := a.live(app)
-	return detected.Databases
+	return a.live(app).Databases
 }
 
 // findNewDatabases looks again in an app's live deploy: an app may create
 // its SQLite file long after it started. It only adds: a folder that is
 // gone for a moment must not end the backups of what was in it. It says
-// whether something changed.
+// whether something changed. It writes under the app's lock, and skips an
+// app whose lock another holds: a deploy looks itself, and the next
+// minute looks again.
 func (a *apps) findNewDatabases(ctx context.Context, app string) (protocol.Detected, bool) {
-	detected, file := a.live(app)
-	if file == "" {
-		return detected, false
+	unlock, ok := tryFileLock(a.lockFile(app))
+	if !ok {
+		return a.live(app), false
 	}
+	defer unlock()
+	current := a.current(app)
+	if current == 0 {
+		return protocol.Detected{}, false
+	}
+	dir := a.releaseDir(app, current)
+	release, err := readRelease(dir)
+	if err != nil {
+		return protocol.Detected{}, false
+	}
+	detected := release.Detected
 	databases, noBackup, caches, err := a.scanDatabases(ctx, a.composeJSON(app))
 	if err != nil {
 		return detected, false
@@ -260,7 +272,7 @@ func (a *apps) findNewDatabases(ctx context.Context, app string) (protocol.Detec
 		}
 	}
 	if changed {
-		if err := writeState(file, detected); err != nil {
+		if err := changeRelease(dir, func(r *releaseJSON) { r.Detected = detected }); err != nil {
 			return detected, false
 		}
 	}

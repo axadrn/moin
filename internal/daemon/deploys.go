@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"cmp"
 	"compress/gzip"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -23,9 +22,9 @@ import (
 // Every deploy keeps what it printed and a small record of it in the
 // folder of its release, for `moin deploys`:
 //
-//	releases/<n>/deploy.log   its lines as it prints them, the last MB of them
-//	releases/<n>/deploy.json  its record: where it came from, what it
-//	                          brought, how it ended
+//	releases/<n>/deploy.log    its lines as it prints them, the last MB of them
+//	releases/<n>/release.json  its record, under deploy: where it came
+//	                           from, what it brought, how it ended
 //
 // A deploy from your laptop, of a branch or an image the server follows,
 // of the catalog, a rollback and a restart all keep them. The log is
@@ -158,13 +157,13 @@ func (a *apps) deployed(app string) ([]int, error) {
 // records has only its number and the time of its folder.
 func (a *apps) record(app string, number int) DeployRecord {
 	dir := a.releaseDir(app, number)
-	var record DeployRecord
-	body, err := os.ReadFile(filepath.Join(dir, "deploy.json"))
-	if err == nil && json.Unmarshal(body, &record) == nil {
+	release, err := readRelease(dir)
+	if err == nil && release.Deploy != nil {
+		record := *release.Deploy
 		record.Number = number
 		return record
 	}
-	record = DeployRecord{Number: number}
+	record := DeployRecord{Number: number}
 	if info, err := os.Stat(dir); err == nil {
 		record.At = info.ModTime()
 	}
@@ -175,10 +174,10 @@ func (a *apps) record(app string, number int) DeployRecord {
 // writes a line to out, the terminal of whoever deploys, and to the log.
 type recorder struct {
 	DeployRecord
-	// file is the record's deploy.json.
-	file string
-	log  *os.File
-	out  func(string, ...any)
+	// dir is the folder of the release, with its release.json.
+	dir string
+	log *os.File
+	out func(string, ...any)
 }
 
 func (r *recorder) logf(format string, args ...any) {
@@ -198,8 +197,8 @@ func (a *apps) startRecord(start protocol.DeployStart, out func(string, ...any))
 	if err != nil {
 		return nil, err
 	}
-	r := &recorder{DeployRecord: a.newRecord(start), file: filepath.Join(dir, "deploy.json"), log: log, out: out}
-	if err := writeState(r.file, r.DeployRecord); err != nil {
+	r := &recorder{DeployRecord: a.newRecord(start), dir: dir, log: log, out: out}
+	if err := r.save(); err != nil {
 		log.Close()
 		return nil, err
 	}
@@ -247,9 +246,15 @@ func (r *recorder) end(err error) {
 	}
 	r.log.Close()
 	trimLog(r.log.Name(), maxDeployLog)
-	if err := writeState(r.file, r.DeployRecord); err != nil {
-		slog.Warn("write the deploy's record", "file", r.file, "error", err)
+	if err := r.save(); err != nil {
+		slog.Warn("write the deploy's record", "folder", r.dir, "error", err)
 	}
+}
+
+// save writes the record into the release's release.json.
+func (r *recorder) save() error {
+	record := r.DeployRecord
+	return changeRelease(r.dir, func(release *releaseJSON) { release.Deploy = &record })
 }
 
 // stopped writes into the record of a deploy whose command stopped how it
@@ -264,7 +269,8 @@ func (a *apps) stopped(app string, number int, live bool) {
 	if !live {
 		record.Status, record.Error = deployFailed, "the deploy stopped before it was live"
 	}
-	if err := writeState(filepath.Join(a.releaseDir(app, number), "deploy.json"), record); err != nil {
+	err := changeRelease(a.releaseDir(app, number), func(release *releaseJSON) { release.Deploy = &record })
+	if err != nil {
 		slog.Warn("write the deploy's record", "app", app, "number", number, "error", err)
 	}
 }
@@ -322,13 +328,13 @@ func archiveCommit(path string) string {
 }
 
 // keepRecordOnly removes all of a failed release but what says why it
-// failed: its log, its record and its kind.
+// failed: its log, and its release.json with its record and its kind.
 func (a *apps) keepRecordOnly(app string, number int) {
 	dir := a.releaseDir(app, number)
 	entries, _ := os.ReadDir(dir)
 	for _, entry := range entries {
 		switch entry.Name() {
-		case "deploy.log", "deploy.json", "kind":
+		case "deploy.log", "release.json":
 		default:
 			_ = os.RemoveAll(filepath.Join(dir, entry.Name()))
 		}

@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -55,13 +54,8 @@ func TestStatusSaysTheLiveCommit(t *testing.T) {
 	a := newApps(dir)
 	at := time.Date(2026, 11, 30, 14, 2, 0, 0, time.UTC)
 	commit := strings.Repeat("a1b2c3d4", 5)
-	if err := writeState(filepath.Join(a.releaseDir("blog", 2), "deploy.json"), DeployRecord{Number: 2, At: at, Status: deployOK, Commit: commit, Folder: "apps/blog", Image: "ghcr.io/you/blog:main"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := writeWhole(filepath.Join(a.appDir("blog"), "current"), []byte("2\n")); err != nil {
-		t.Fatal(err)
-	}
-	if err := saveFollow(dir, Follow{App: "blog", Repo: "git@github.com:you/blog.git", Branch: "main"}); err != nil {
+	writeRelease(t, a.releaseDir("blog", 2), releaseJSON{Deploy: &DeployRecord{Number: 2, At: at, Status: deployOK, Commit: commit, Folder: "apps/blog", Image: "ghcr.io/you/blog:main"}})
+	if err := writeState(a.appFile("blog"), App{Current: 2, Follow: &Follow{Repo: "git@github.com:you/blog.git", Branch: "main"}}); err != nil {
 		t.Fatal(err)
 	}
 	apps := StatusHere(t.Context(), dir).Apps
