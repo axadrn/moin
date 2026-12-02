@@ -540,7 +540,7 @@ func (m *model) serverFacts(t theme, width int) []string {
 		fact(t, "Apps", apps),
 	}
 	if build.NewerVersion(m.cli.Latest, status.Version) {
-		lines = append(lines, fact(t, "Outdated", style.Warning.Render("newest "+m.cli.Latest)))
+		lines = append(lines, fact(t, "Outdated", style.Muted.Render("newest "+m.cli.Latest)))
 		for _, command := range m.cli.Update(server.name) {
 			lines = append(lines, fact(t, "", style.Accent.Render(command)))
 		}
