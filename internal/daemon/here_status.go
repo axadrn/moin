@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"slices"
@@ -164,7 +165,7 @@ func goneScheduleNeeds(config Config, statuses map[string][]protocol.DatabaseBac
 		}
 		needs = append(needs, Need{
 			Text:    app + ": the server-wide backup schedule is no longer used. Set it per app.",
-			Command: appCommand(app, "backups", "set") + " " + strings.Join(flags, " "),
+			Command: strings.Join(append([]string{ourName, "backups", "set", "--app", app, "--server", cmp.Or(config.Name, "<server>")}, flags...), " "),
 		})
 	}
 	return needs
