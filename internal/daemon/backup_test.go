@@ -427,11 +427,16 @@ func TestCopiesAndRestoresWaitForEachOther(t *testing.T) {
 	}
 	restoring()
 	mark := restoreMark{ID: "r1", App: "shop", Database: database.Path, State: protocol.RestoreRunning}
-	writeState(b.markFile(mark.ID), mark)
+	if err := b.writeRestore(mark); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := b.copyNow(context.Background(), "shop", database); err == nil {
 		t.Fatal("a copy after a restore that was cut off, before it was tidied")
 	}
-	os.Remove(b.markFile(mark.ID))
+	mark.State = protocol.RestoreDone
+	if err := b.writeRestore(mark); err != nil {
+		t.Fatal(err)
+	}
 
 	copying, ok := tryLock(b.restoreLock("shop"), syscall.LOCK_SH)
 	alsoCopying, ok2 := tryLock(b.restoreLock("shop"), syscall.LOCK_SH)

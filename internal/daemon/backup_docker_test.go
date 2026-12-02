@@ -594,7 +594,7 @@ func (test *backupTest) encryptedForBoth(copy protocol.Copy) {
 func (test *backupTest) killed() restoreMark {
 	test.t.Helper()
 	mark := restoreMark{ID: fmt.Sprintf("r%d", time.Now().UnixNano()), App: test.app, Database: test.database.Path, Undo: protocol.NewCopyID(time.Now()), State: protocol.RestoreRunning}
-	if err := writeState(test.b.markFile(mark.ID), mark); err != nil {
+	if err := test.b.writeRestore(mark); err != nil {
 		test.t.Fatal(err)
 	}
 	return mark
