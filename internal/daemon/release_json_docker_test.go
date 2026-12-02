@@ -20,7 +20,7 @@ import (
 
 // TestRollbackAfterTheMoveDocker: two releases written as an older moin
 // wrote them move into release.json, and a rollback to the first runs it
-// again. The .env of the repo fills nothing.
+// again, with the .env of its repo.
 func TestRollbackAfterTheMoveDocker(t *testing.T) {
 	ctx := context.Background()
 	defer func(stable, window time.Duration) { stableFor, startWindow = stable, window }(stableFor, startWindow)
@@ -45,7 +45,7 @@ func TestRollbackAfterTheMoveDocker(t *testing.T) {
 	}
 
 	// Each release as an older moin left it: deploy.json, detected.json,
-	// kind and a copy of the repo's .env, no release.json.
+	// kind, no release.json. The copy of the repo's .env stays.
 	for _, number := range []int{1, 2} {
 		release := a.releaseDir(app, number)
 		r, err := readRelease(release)
@@ -56,7 +56,7 @@ func TestRollbackAfterTheMoveDocker(t *testing.T) {
 			body, _ := json.Marshal(value)
 			writeOldRelease(t, a, app, number, map[string]string{name: string(body)})
 		}
-		writeOldRelease(t, a, app, number, map[string]string{"kind": r.Kind, ".env": "REPO_VAR=from-the-repo\n"})
+		writeOldRelease(t, a, app, number, map[string]string{"kind": r.Kind})
 		if err := os.Remove(filepath.Join(release, "release.json")); err != nil {
 			t.Fatal(err)
 		}
@@ -74,7 +74,7 @@ func TestRollbackAfterTheMoveDocker(t *testing.T) {
 		t.Fatalf("the rollback = %+v, current v%d", result, a.current(app))
 	}
 	env, err := exec.Command("docker", "exec", app+"-web-1", "env").CombinedOutput()
-	if err != nil || !strings.Contains(string(env), "VERSION=one\n") || !strings.Contains(string(env), "FROM_REPO=unset\n") {
+	if err != nil || !strings.Contains(string(env), "VERSION=one\n") || !strings.Contains(string(env), "FROM_REPO=from-the-repo\n") {
 		t.Fatalf("the rollback does not run v1: %v\n%s", err, env)
 	}
 	if record := a.record(app, 3); record.Status != deployOK || record.From != 1 || record.Source != "rollback" {

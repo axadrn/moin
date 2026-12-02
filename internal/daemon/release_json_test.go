@@ -9,8 +9,8 @@ import (
 )
 
 // TestMoveToReleaseJSON: deploy.json, detected.json and kind of each
-// release become its release.json, the copy of the repo's .env goes, and
-// the files a tool reads stay. A rollback finds the releases as before.
+// release become its release.json, and the files a tool reads and the
+// copy of the repo's .env stay. A rollback finds the releases as before.
 func TestMoveToReleaseJSON(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
@@ -51,10 +51,10 @@ func TestMoveToReleaseJSON(t *testing.T) {
 	if a.hasOldReleaseFiles("shop") {
 		t.Fatal("old files are left")
 	}
-	if exists(filepath.Join(a.releaseDir("shop", 6), "release.json")) || exists(filepath.Join(a.releaseDir("shop", 6), ".env")) {
-		t.Error("a release with only a .env got a release.json, or kept the .env")
+	if exists(filepath.Join(a.releaseDir("shop", 6), "release.json")) || !exists(filepath.Join(a.releaseDir("shop", 6), ".env")) {
+		t.Error("a release with only a .env got a release.json, or lost the .env")
 	}
-	for _, name := range []string{"base.json", "compose.json", "deploy.log", "release.json"} {
+	for _, name := range []string{".env", "base.json", "compose.json", "deploy.log", "release.json"} {
 		if !exists(filepath.Join(a.releaseDir("shop", 1), name)) {
 			t.Errorf("v1 lost %s", name)
 		}
@@ -91,7 +91,7 @@ func TestMoveToReleaseJSON(t *testing.T) {
 	}
 
 	// Leftovers, like from a move that stopped halfway: release.json wins.
-	writeOldRelease(t, a, "shop", 1, map[string]string{"detected.json": `{"service":"api"}`, "kind": "failed", ".env": "X=1\n"})
+	writeOldRelease(t, a, "shop", 1, map[string]string{"detected.json": `{"service":"api"}`, "kind": "failed"})
 	if err := MoveToAppJSON(dir); err != nil {
 		t.Fatal(err)
 	}

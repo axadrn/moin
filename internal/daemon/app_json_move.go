@@ -225,12 +225,8 @@ func (a *apps) readOldFiles(app string) (App, error) {
 	return state, nil
 }
 
-// oldRecordFiles are the small files release.json replaces.
-var oldRecordFiles = []string{"deploy.json", "detected.json", "kind"}
-
-// oldReleaseFiles are the files the move deletes: those, and the copy of
-// the repo's .env, which moin no longer reads.
-var oldReleaseFiles = []string{"deploy.json", "detected.json", "kind", ".env"}
+// oldReleaseFiles are the small files release.json replaces.
+var oldReleaseFiles = []string{"deploy.json", "detected.json", "kind"}
 
 // moveToReleaseJSON writes what the old files of each release of the app
 // say into its release.json, then deletes them, under the app's lock.
@@ -287,7 +283,7 @@ func moveRelease(dir string, live bool) error {
 		// release.json wins: the old files are leftovers.
 	case !errors.Is(err, os.ErrNotExist):
 		return err
-	case hasAny(dir, oldRecordFiles):
+	case hasAny(dir, oldReleaseFiles):
 		release, err := readOldReleaseFiles(dir, live)
 		if err != nil {
 			return err

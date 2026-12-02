@@ -209,6 +209,10 @@ func (a *apps) rollBack(ctx context.Context, release *release) error {
 		release.start.Image = release.detected.Image
 	}
 	release.detected.Image = release.start.Image
+	err = copyIfThere(filepath.Join(old, ".env"), filepath.Join(release.dir, ".env"))
+	if err != nil {
+		return err
+	}
 	saveJSON(filepath.Join(release.dir, "base.json"), release.config)
 	// An old release may come from before a rule, or its files may have
 	// changed since: writeCompose checks it as a new one.
@@ -267,8 +271,26 @@ func (a *apps) fetchSource(ctx context.Context, release *release) error {
 	if err != nil {
 		return err
 	}
+	// The source's .env fills ${VAR} of the compose file too, when the
+	// containers start: it goes next to compose.json (envArgs).
+	err = copyIfThere(filepath.Join(src, ".env"), filepath.Join(release.dir, ".env"))
+	if err != nil {
+		return err
+	}
 	release.config, release.detected, err = a.resolve(ctx, start.App, src, start.Image)
 	return err
+}
+
+// copyIfThere copies the file from to to, 0600, when from is there.
+func copyIfThere(from, to string) error {
+	body, err := os.ReadFile(from)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	return writeWhole(to, body)
 }
 
 // catalogSource writes the compose file of the catalog app into src, from
@@ -294,6 +316,10 @@ func (a *apps) reuseRunningRelease(ctx context.Context, release *release) error 
 	}
 	dir := a.releaseDir(release.start.App, current)
 	err := loadBase(release, dir)
+	if err != nil {
+		return err
+	}
+	err = copyIfThere(filepath.Join(dir, ".env"), filepath.Join(release.dir, ".env"))
 	if err != nil {
 		return err
 	}
