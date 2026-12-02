@@ -2,8 +2,12 @@ package daemon
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/axadrn/moin/protocol"
 )
 
 // The CLI sets the schedule of one app. The comments in the config stay,
@@ -43,5 +47,34 @@ func TestScheduleHere(t *testing.T) {
 	}
 	if strings.Contains(string(body), "blog") {
 		t.Errorf("a refused schedule was written:\n%s", body)
+	}
+}
+
+// While config.yml still has the server's own schedule from before,
+// each app with a database that does not set those values itself gets a
+// ! line with the command that sets them. The old values never count.
+func TestGoneScheduleNeeds(t *testing.T) {
+	useConfig(t, "name: web-1\nbackups:\n  every: 1d\n  keep: 30d\n  apps:\n    blog:\n      keep: 14d\n    docs:\n      every: 1d\n      keep: 30d\n")
+	config, err := readConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	database := []protocol.DatabaseBackup{{Database: "/data/app.db"}}
+	statuses := map[string][]protocol.DatabaseBackup{"shop": database, "blog": database, "docs": database, "web": nil}
+	needs := goneScheduleNeeds(config, statuses)
+	want := []Need{
+		{Text: "blog: the server-wide backup schedule is no longer used. Set it per app.", Command: "moin backups set --app blog --server web-1 --every 1d"},
+		{Text: "shop: the server-wide backup schedule is no longer used. Set it per app.", Command: "moin backups set --app shop --server web-1 --every 1d --keep 30d"},
+	}
+	if !slices.Equal(needs, want) {
+		t.Errorf("needs = %+v", needs)
+	}
+	if every, keep := config.schedule("shop"); every != time.Hour || keep != 7*day {
+		t.Errorf("the old values count: every %s, keep %s", every, keep)
+	}
+	useConfig(t, "name: web-1\n")
+	config, _ = readConfig()
+	if needs := goneScheduleNeeds(config, statuses); needs != nil {
+		t.Errorf("without the old schedule: %+v", needs)
 	}
 }
