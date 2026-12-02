@@ -149,10 +149,15 @@ func TestHereFollowNeedsItsVerb(t *testing.T) {
 // never reach the server, and one kept from before prints as ***.
 func TestRepoNeverShowsAToken(t *testing.T) {
 	for repo, want := range map[string]string{
-		"https://ada:ghp_secret@github.com/you/shop.git": "git@github.com:you/shop.git",
-		"https://ghp_secret@github.com/you/shop":         "git@github.com:you/shop.git",
-		"http://ada:secret@git.example.com/you/shop.git": "git@git.example.com:you/shop.git",
-		"git@github.com:you/shop.git":                    "git@github.com:you/shop.git",
+		"https://ada:ghp_secret@github.com/you/shop.git":  "git@github.com:you/shop.git",
+		"https://ghp_secret@github.com/you/shop":          "git@github.com:you/shop.git",
+		"http://ada:secret@git.example.com/you/shop.git":  "git@git.example.com:you/shop.git",
+		"HTTPS://ada:p@ss@github.com/you/shop.git":        "git@github.com:you/shop.git",
+		"https://ada:token@git.example.com:8443/you/shop": "git@git.example.com:you/shop.git",
+		"https://ada:token@github.com/":                   "https://github.com/",
+		"ssh://git:secret@git.example.com/you/shop.git":   "ssh://git@git.example.com/you/shop.git",
+		"ssh://git@github.com/you/shop.git":               "ssh://git@github.com/you/shop.git",
+		"git@github.com:you/shop.git":                     "git@github.com:you/shop.git",
 	} {
 		if got := sshRepo(repo); got != want {
 			t.Errorf("sshRepo(%s) = %q, want %q", repo, got, want)

@@ -9,7 +9,6 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"regexp"
 	"strings"
 
 	"github.com/axadrn/moin/internal/build"
@@ -223,20 +222,27 @@ func unfollow(ctx context.Context, server, app string, stdout io.Writer) error {
 	return nil
 }
 
-// httpsRepo is a repo address over HTTPS or HTTP, like
-// https://github.com/you/my-app, maybe with a user and a token before
-// an @.
-var httpsRepo = regexp.MustCompile(`^https?://(?:[^/@]*@)?([^/@]+)/(.+?)(\.git)?/?$`)
-
-// sshRepo is the SSH address of a repo given over HTTPS: a deploy key
-// only works over SSH. A user and a token in it are dropped: they never
-// reach the server. Any other address stays.
+// sshRepo is the address the server reads repo at. A deploy key only
+// works over SSH, so an HTTP(S) address becomes its SSH address, like
+// git@github.com:you/shop.git. A token or a password in the address is
+// dropped: it never reaches the server. Any other address stays.
 func sshRepo(repo string) string {
-	match := httpsRepo.FindStringSubmatch(repo)
-	if match == nil {
+	address, err := url.Parse(repo)
+	if err != nil || address.Host == "" {
+		// Like git@github.com:you/shop.git.
 		return repo
 	}
-	return "git@" + match[1] + ":" + match[2] + ".git"
+	if address.Scheme == "http" || address.Scheme == "https" {
+		path := strings.TrimSuffix(strings.Trim(address.Path, "/"), ".git")
+		if path != "" {
+			return "git@" + address.Hostname() + ":" + path + ".git"
+		}
+		address.User = nil
+	}
+	if _, password := address.User.Password(); password {
+		address.User = url.User(address.User.Username())
+	}
+	return address.String()
 }
 
 // hideUserinfo is repo to print: a password, or the user of an HTTP
