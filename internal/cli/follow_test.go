@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -99,7 +100,7 @@ func TestFollowShowsWhat(t *testing.T) {
 	if !strings.Contains(out.String(), "the branch main of git@github.com:you/shop.git") {
 		t.Errorf("out = %q", out.String())
 	}
-	if ran := readFile(t, runs); strings.TrimSpace(ran) == "" || strings.Contains(ran, "set") || strings.Contains(ran, "rm") {
+	if ran := readFile(t, runs); !strings.Contains(ran, "here follow show shop") || strings.Contains(ran, "set") || strings.Contains(ran, " rm") {
 		t.Errorf("ssh ran %q", ran)
 	}
 	out.Reset()
@@ -130,5 +131,16 @@ func TestFollowOldFormsAreGone(t *testing.T) {
 	}
 	if readFile(t, runs) != "" {
 		t.Error("ssh ran")
+	}
+}
+
+// TestHereFollowNeedsItsVerb: the old `here follow <app>`, which set the
+// follow from stdin, is a usage error now, never a read.
+func TestHereFollowNeedsItsVerb(t *testing.T) {
+	for _, args := range [][]string{{"shop"}, {"off", "shop"}} {
+		err := hereFollow(context.Background(), args, strings.NewReader(`{"image":"ghcr.io/you/shop:main"}`), &bytes.Buffer{})
+		if !errors.As(err, new(usageError)) {
+			t.Errorf("here follow %q: %v, want a usage error", args, err)
+		}
 	}
 }

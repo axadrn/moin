@@ -23,7 +23,7 @@ import (
 // them work before the app's first deploy, so it starts with its env.
 func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	// `env --server web-1 set API_KEY` is env set too.
-	switch verb, rest := verbOf(args, "--app", "--server", "--file"); verb {
+	switch verb, rest := verbOf(args, "app", "server", "file"); verb {
 	case "set":
 		return envSet(ctx, rest, stdin, stdout)
 	case "rm":

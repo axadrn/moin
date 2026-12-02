@@ -22,7 +22,7 @@ import (
 // server. `moin follow set --image <ref>` deploys each new image under
 // that tag instead. `moin follow rm` stops it.
 func follow(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	switch verb, rest := verbOf(args, "--app", "--server", "--repo", "--branch", "--image"); verb {
+	switch verb, rest := verbOf(args, "app", "server", "repo", "branch", "image"); verb {
 	case "set":
 		return followSet(ctx, rest, stdin, stdout)
 	case "rm":
@@ -41,7 +41,7 @@ func follow(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	list := []appFollow{}
 	err := eachApp(ctx, flags, func(server, app string) error {
 		var f daemon.Follow
-		if err := sshJSON(ctx, server, []string{"follow", app}, nil, &f); err != nil {
+		if err := sshJSON(ctx, server, []string{"follow", "show", app}, nil, &f); err != nil {
 			return err
 		}
 		list = append(list, appFollow{Server: server, App: app, Repo: f.Repo, Branch: f.Branch, Image: f.Image, Problem: f.Problem})
@@ -245,14 +245,16 @@ func githubRepo(repo string) string {
 	return ""
 }
 
-// hereFollow is `here follow <app>`, what it follows, `here follow set
-// <app>` with the repo and the branch, or the image, as JSON on stdin,
-// `here follow check <app>` and `here follow rm <app>`.
+// hereFollow is `here follow show <app>`, what it follows, `here follow
+// set <app>` with the repo and the branch, or the image, as JSON on
+// stdin, `here follow check <app>` and `here follow rm <app>`. Each has
+// its verb, so a CLI and a server of different versions never take one
+// for another.
 func hereFollow(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	dir := daemon.StateDir()
 	switch {
-	case len(args) == 1:
-		f, err := daemon.FollowingHere(dir, args[0])
+	case len(args) == 2 && args[0] == "show":
+		f, err := daemon.FollowingHere(dir, args[1])
 		return respond(stdout, f, err)
 	case len(args) == 2 && args[0] == "set":
 		var want struct{ Repo, Branch, Image string }
@@ -272,5 +274,5 @@ func hereFollow(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 		f, err := daemon.UnfollowHere(dir, args[1])
 		return respond(stdout, f, err)
 	}
-	return usageError("usage: here follow <app> | set <app> | check <app> | rm <app>")
+	return usageError("usage: here follow show|set|check|rm <app>")
 }

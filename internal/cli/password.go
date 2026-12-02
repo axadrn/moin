@@ -19,7 +19,7 @@ import (
 // in again. Both start the app again, without a build. The password is
 // typed at a hidden prompt or comes on stdin, never on the command line.
 func password(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	switch verb, rest := verbOf(args, "--app", "--server", "--user"); verb {
+	switch verb, rest := verbOf(args, "app", "server", "user"); verb {
 	case "set":
 		return passwordSet(ctx, rest, stdin, stdout)
 	case "rm":
@@ -39,7 +39,7 @@ func password(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 		var answer struct {
 			User string `json:"user"`
 		}
-		if err := sshJSON(ctx, server, []string{"password", app}, nil, &answer); err != nil {
+		if err := sshJSON(ctx, server, []string{"password", "show", app}, nil, &answer); err != nil {
 			return err
 		}
 		list = append(list, appPassword{Server: server, App: app, Password: answer.User != "", User: answer.User})
@@ -158,11 +158,15 @@ func readPassword(stdin io.Reader, stdout io.Writer, app string) (string, error)
 	return typed[0], nil
 }
 
-// herePassword is `here password <app>`, the user of its password, ""
-// for none, `here password set <app> [--user name]`, with the password
-// on stdin, and `here password rm <app>`.
+// herePassword is `here password show <app>`, the user of its password,
+// "" for none, `here password set <app> [--user name]`, with the password
+// on stdin, and `here password rm <app>`. Each has its verb, so a CLI and
+// a server of different versions never take one for another.
 func herePassword(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
 	switch {
+	case len(args) == 2 && args[0] == "show":
+		user, err := daemon.PasswordUserHere(dir, args[1])
+		return respond(stdout, map[string]string{"user": user}, err)
 	case len(args) >= 2 && args[0] == "set":
 		flags := newFlags("here password set", "here password set <app> [--user name]")
 		user := flags.String("user", "", "the user")
@@ -184,10 +188,5 @@ func herePassword(ctx context.Context, dir string, args []string, stdin io.Reade
 		value, err := daemon.RemovePasswordHere(ctx, dir, app, os.Stderr)
 		return respond(stdout, value, err)
 	}
-	app, err := hereApp(newFlags("here password", "here password <app>"), args)
-	if err != nil {
-		return err
-	}
-	user, err := daemon.PasswordUserHere(dir, app)
-	return respond(stdout, map[string]string{"user": user}, err)
+	return usageError("usage: here password show|set|rm <app>")
 }

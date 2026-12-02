@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"testing"
 )
@@ -71,7 +72,7 @@ func TestPasswordShowsTheUser(t *testing.T) {
 	if !strings.Contains(out.String(), "The user is ada") || !strings.Contains(out.String(), "password set --app shop --server prod") {
 		t.Errorf("out = %q", out.String())
 	}
-	if ran := readFile(t, runs); !strings.Contains(ran, "here password shop") || strings.Contains(ran, "set") {
+	if ran := readFile(t, runs); !strings.Contains(ran, "here password show shop") || strings.Contains(ran, "set") {
 		t.Errorf("ssh ran %q", ran)
 	}
 	out.Reset()
@@ -101,5 +102,34 @@ func TestPasswordOldFormsAreGone(t *testing.T) {
 	}
 	if readFile(t, runs) != "" {
 		t.Error("ssh ran")
+	}
+}
+
+// TestHerePasswordNeedsItsVerb: the server takes the old form of a CLI
+// of another version for no other command: it is a usage error, which
+// says to update both.
+func TestHerePasswordNeedsItsVerb(t *testing.T) {
+	for _, args := range [][]string{{"shop", "--user", "moin"}, {"shop", "--off"}, {"shop"}} {
+		err := herePassword(context.Background(), t.TempDir(), args, strings.NewReader("open sesame\n"), &bytes.Buffer{})
+		if !errors.As(err, new(usageError)) {
+			t.Errorf("here password %q: %v, want a usage error", args, err)
+		}
+	}
+}
+
+// TestVerbOf: the verb is the first word that is no flag's value, with
+// one dash or two.
+func TestVerbOf(t *testing.T) {
+	for args, want := range map[string]string{
+		"set --app shop":            "set",
+		"--app shop set":            "set",
+		"-app set rm --server prod": "rm",
+		"--app=shop rm":             "rm",
+		"--app shop --server prod":  "",
+		"--app shop -- set":         "",
+	} {
+		if verb, _ := verbOf(strings.Fields(args), "app", "server"); verb != want {
+			t.Errorf("%s: %q, want %q", args, verb, want)
+		}
 	}
 }

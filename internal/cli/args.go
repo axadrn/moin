@@ -295,17 +295,18 @@ func readSecret(stdin io.Reader) (string, error) {
 
 // verbOf is the verb of a command like `password set`: the first word
 // that is no flag and no flag's value, so `password --app shop set` is
-// password set too. valued are the flags that take a value, like --app.
+// password set too. valued are the flags that take a value, like app.
 // rest is args without the verb. Without a word, verb is "".
 func verbOf(args []string, valued ...string) (verb string, rest []string) {
 	for index := 0; index < len(args); index++ {
 		arg := args[index]
+		name, isFlag := strings.CutPrefix(arg, "-")
 		switch {
 		case arg == "--":
 			return "", args
-		case slices.Contains(valued, arg):
+		case isFlag && slices.Contains(valued, strings.TrimPrefix(name, "-")):
 			index++
-		case !strings.HasPrefix(arg, "-"):
+		case !isFlag:
 			return arg, slices.Delete(slices.Clone(args), index, index+1)
 		}
 	}
