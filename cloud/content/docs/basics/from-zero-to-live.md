@@ -152,10 +152,10 @@ Save it in your password manager first. Then paste it back. [What a backup is](/
 
 ```bash
 moin backups --app my-app --server my-server
-moin restore --app my-app --server my-server
+moin backups restore --app my-app --server my-server --to <copy>
 ```
 
-`moin backups` lists the copies, and the last daily restore check. The copy that check proved says `✓ checked`. `moin restore` lets you pick a copy, and keeps the data from before as an undo. Try it once now, on a quiet day. [Backups](/docs/backups#restore)
+`moin backups` lists the copies, and the last daily restore check. The copy that check proved says `✓ checked`. `moin backups restore` goes back to the copy you name, and keeps the data from before as an undo. Try it once now, on a quiet day. [Backups](/docs/backups#restore)
 
 ## 11. Someone who notices
 

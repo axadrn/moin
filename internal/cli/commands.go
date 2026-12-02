@@ -28,10 +28,11 @@ type commandFlag struct {
 
 // The flags many commands share.
 var (
-	flagJSON   = commandFlag{"json", "", "print JSON"}
-	flagApp    = commandFlag{"app", "<app>", "the app, like shop"}
-	flagServer = commandFlag{"server", "<server>", "the server, like web-1"}
-	flagYes    = commandFlag{"yes", "", "do it without asking"}
+	flagKeyFile = commandFlag{"key-file", "<file|->", "a file with your backup key, - for stdin; else it is asked"}
+	flagJSON    = commandFlag{"json", "", "print JSON"}
+	flagApp     = commandFlag{"app", "<app>", "the app, like shop"}
+	flagServer  = commandFlag{"server", "<server>", "the server, like web-1"}
+	flagYes     = commandFlag{"yes", "", "do it without asking"}
 )
 
 // The flags of commands that show on more than one line.
@@ -42,12 +43,6 @@ var (
 		{"domain", "<domain>", "the catalog app's domain, set before it starts, like analytics.example.com"},
 		{"no-copy", "", "deploy without the copy of the databases just before it, when that copy fails"},
 		{"force", "", "deploy even when this folder does not move the app forward: it lacks the live commit, it is another folder of the repo, or the app runs a catalog app or an image"},
-		flagApp, flagServer, flagJSON,
-	}
-	backupsFlags = []commandFlag{
-		{"every", "<1h>", "take a copy this often, like 15m, 1h or 1d"},
-		{"keep", "<30d>", "keep each copy this long, like 7d or 30d"},
-		{"from", "<server>", "see the copies another server made, like one that is gone"},
 		flagApp, flagServer, flagJSON,
 	}
 	envSetFlags = []commandFlag{
@@ -129,22 +124,27 @@ var commandTable = []commandGroup{
 		{"catalog", "", "Open source apps to deploy with --catalog", []commandFlag{flagJSON}},
 	}},
 	{"Backups", []commandRow{
-		{"backups", "", "The copies of the databases and the last check", backupsFlags},
-		{"backups", "--every 1h", "How often a copy. --keep 30d how long. --server alone: the server's", backupsFlags},
-		{"backup", "", "A copy into the bucket now", []commandFlag{flagApp, flagServer, flagJSON}},
-		{"backup download", "", "One copy, opened with your backup key, as a file", []commandFlag{
-			{"to", "<copy>", "the copy, see `" + build.Name + " backups`; default the newest"},
-			{"db", "<name>", "the database, when the app has several"},
-			{"out", "<file>", "the file to write, - for stdout; default like my-app-<copy>.db"},
-			{"key-file", "<file>", "a file with your backup key; else it is asked, or read from stdin"},
-			flagApp, flagServer,
+		{"backups", "", "The copies of the databases, the schedule and the last check", []commandFlag{
+			{"from", "<server>", "see the copies another server made, like one that is gone"},
+			flagApp, flagServer, flagJSON,
 		}},
-		{"restore", "", "Go back to a copy. It can be undone", []commandFlag{
+		{"backups add", "", "A copy into the bucket now", []commandFlag{flagApp, flagServer, flagJSON}},
+		{"backups restore", "", "Go back to a copy. It can be undone", []commandFlag{
 			{"to", "<copy>", "a copy, a time in UTC, or an undo: see `" + build.Name + " backups`"},
 			{"db", "<name>", "the database, when the app has several"},
 			{"from", "<server>", "restore a copy another server made, like one that is gone"},
-			{"key", "", "open the copy with your backup key, which " + build.Name + " asks for: for a copy another server made"},
-			flagApp, flagServer, flagYes, flagJSON,
+			flagKeyFile, flagApp, flagServer, flagYes, flagJSON,
+		}},
+		{"backups download", "", "One copy, opened with your backup key, as a file", []commandFlag{
+			{"copy", "<copy>", "the copy, see `" + build.Name + " backups`"},
+			{"db", "<name>", "the database, when the app has several"},
+			{"out", "<file|->", "the file to write, - for stdout; default like my-app-<copy>.db"},
+			flagKeyFile, flagApp, flagServer,
+		}},
+		{"backups set", "", "How often the app is copied, and how long each copy stays", []commandFlag{
+			{"every", "<1h>", "take a copy this often, like 15m, 1h or 1d"},
+			{"keep", "<7d>", "keep each copy this long, like 7d or 30d"},
+			flagApp, flagServer,
 		}},
 	}},
 	{"Servers", []commandRow{

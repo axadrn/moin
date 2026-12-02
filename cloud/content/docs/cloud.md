@@ -98,12 +98,12 @@ So moin cloud keeps a copy, during the trial and with a subscription:
 
 ```bash
 moin backups --app my-app --server my-server  # the copies of my-app, in your bucket and in moin cloud
-moin restore --app my-app --server my-server  # put my-app back to one
+moin backups restore --app my-app --server my-server --to <copy>  # put my-app back to one
 ```
 
-`moin backups --app my-app --server my-server` shows every copy in one table. WHERE says where it is: `bucket` or `moin cloud`. `moin restore --app my-app --server my-server` asks which one. Enter takes the newest. A copy in moin cloud asks for your backup key. In a script, name the copy with `--to <copy>` and pass `--yes`.
+`moin backups --app my-app --server my-server` shows every copy in one table. WHERE says where it is: `bucket` or `moin cloud`. `moin backups restore` names the copy with `--to`. A copy in moin cloud asks for your backup key, or reads it with `--key-file`. In a script, pass `--yes`.
 
-It works for a server that is gone, too. Set up a new one, deploy my-app there, then `moin restore --app my-app --server new --from my-server --key`. The old server's key is gone with it, so your backup key opens the copy. Like every restore, it keeps the data from before as an undo: `moin restore --app my-app --server new --to undo-…`.
+It works for a server that is gone, too. Set up a new one, deploy my-app there, then `moin backups restore --app my-app --server new --from my-server --to <copy>`. The old server's key is gone with it, so your backup key opens the copy. Like every restore, it keeps the data from before as an undo: `moin backups restore --app my-app --server new --to undo-…`.
 
 ### How it works
 
