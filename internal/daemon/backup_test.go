@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
 	"database/sql"
 	"errors"
@@ -39,40 +40,148 @@ func TestBackupFile(t *testing.T) {
 	}
 }
 
-// After a crash the undo tells: a second name of the live file means the
-// switch never happened, and it goes; another file means it did. A half
-// built restore goes.
+// After a crash the old file's second name tells: a second name of the
+// live file means the switch never happened, and it goes; another file
+// means it did, and it goes into the undo in the app's undos folder. A
+// half built restore goes.
 func TestSQLiteRecover(t *testing.T) {
 	const id = "20261107T140000Z-000001"
+	newEngine := func(t *testing.T) (*sqliteEngine, string) {
+		folder := t.TempDir()
+		live := filepath.Join(folder, "app.db")
+		return &sqliteEngine{b: newBackups(newApps(t.TempDir())), app: "shop", database: protocol.Database{Path: "/data/app.db", HostPath: live, HostFolder: folder}}, live
+	}
 	for _, switched := range []bool{false, true} {
-		dir := t.TempDir()
-		live := filepath.Join(dir, "app.db")
+		e, live := newEngine(t)
 		os.WriteFile(live, []byte("before"), 0o600)
 		os.WriteFile(live+".moin-restore", []byte("half"), 0o600)
-		os.Link(live, undoFile(live, id))
+		os.Link(live, asideFile(live, id))
 		if switched {
 			os.Rename(live+".moin-restore", live)
 		}
-		e := &sqliteEngine{b: newBackups(newApps(dir)), database: protocol.Database{HostPath: live}}
 		got, err := e.Recover(context.Background(), restoreMark{Undo: id})
 		if err != nil || got != switched {
 			t.Fatalf("switched %v: Recover says %v, %v", switched, got, err)
 		}
-		if exists(undoFile(live, id)) != switched || exists(live+".moin-restore") || !exists(live) {
-			t.Errorf("switched %v: undo %v, built %v", switched, exists(undoFile(live, id)), exists(live+".moin-restore"))
+		if exists(asideFile(live, id)) || exists(live+".moin-restore") || !exists(live) {
+			t.Errorf("switched %v: aside %v, built %v", switched, exists(asideFile(live, id)), exists(live+".moin-restore"))
+		}
+		if exists(e.undoFile(id)) != switched {
+			t.Fatalf("switched %v: undo %v", switched, exists(e.undoFile(id)))
+		}
+		if switched {
+			if got := gunzipped(t, e.undoFile(id)); got != "before" {
+				t.Fatalf("the undo holds %q", got)
+			}
 		}
 	}
-	// No live file, the undo there: the undo goes back.
-	dir := t.TempDir()
-	live := filepath.Join(dir, "app.db")
-	os.WriteFile(undoFile(live, id), []byte("before"), 0o600)
-	e := &sqliteEngine{b: newBackups(newApps(dir)), database: protocol.Database{HostPath: live}}
+	// The switch happened and the undo is kept already: switched.
+	e, live := newEngine(t)
+	os.WriteFile(live, []byte("after"), 0o600)
+	os.MkdirAll(filepath.Dir(e.undoFile(id)), 0o700)
+	os.WriteFile(e.undoFile(id), []byte("kept"), 0o600)
+	if got, err := e.Recover(context.Background(), restoreMark{Undo: id}); err != nil || !got {
+		t.Fatalf("undo kept: %v %v", got, err)
+	}
+	// No live file, the old one there: it goes back.
+	e, live = newEngine(t)
+	os.WriteFile(asideFile(live, id), []byte("before"), 0o600)
 	if got, err := e.Recover(context.Background(), restoreMark{Undo: id}); err != nil || got {
 		t.Fatalf("no live file: %v %v", got, err)
 	}
 	if body, _ := os.ReadFile(live); string(body) != "before" {
 		t.Fatalf("the live file is %q", body)
 	}
+}
+
+// A SQLite database lists its undos from the app's undos folder, newest
+// first, like every other database, and drops them there. One half
+// written is no undo.
+func TestSQLiteUndos(t *testing.T) {
+	a := newApps(t.TempDir())
+	e := &sqliteEngine{b: a.backups, app: "shop", database: protocol.Database{Path: "/data/app.db", HostPath: "/x/app.db"}}
+	folder := filepath.Join(a.appDir("shop"), "undos", "data~app.db")
+	if filepath.Dir(e.undoFile("x")) != folder {
+		t.Fatalf("the undos are in %s", filepath.Dir(e.undoFile("x")))
+	}
+	os.MkdirAll(folder, 0o700)
+	for _, name := range []string{"20261107T140000Z-000001.db.gz", "20261108T140000Z-000002.db.gz", "20261109T140000Z-000003.db.gz.new", "notes.txt"} {
+		os.WriteFile(filepath.Join(folder, name), []byte("x"), 0o600)
+	}
+	undos, err := e.Undos(context.Background())
+	if err != nil || len(undos) != 2 || undos[0].ID != "20261108T140000Z-000002" || undos[1].ID != "20261107T140000Z-000001" || undos[0].Size != 1 {
+		t.Fatalf("undos %+v %v", undos, err)
+	}
+	if err := e.Drop(context.Background(), undos[1].ID); err != nil || exists(e.undoFile(undos[1].ID)) {
+		t.Fatalf("drop: %v", err)
+	}
+	if err := e.Drop(context.Background(), "20261101T140000Z-000009"); err != nil {
+		t.Fatalf("drop of one that is gone: %v", err)
+	}
+}
+
+// The move puts the undos an older moin kept next to a SQLite database
+// into the app's undos folder, gzipped, where moin backups lists them.
+// The file of a restore that was cut off stays for its recovery.
+func TestMoveSQLiteUndos(t *testing.T) {
+	const old, cut = "20261107T140000Z-000001", "20261108T140000Z-000002"
+	dir, folder := t.TempDir(), t.TempDir()
+	a := newApps(dir)
+	live := filepath.Join(folder, "app.db")
+	database := protocol.Database{Path: "/data/app.db", HostPath: live, HostFolder: folder}
+	writeState(a.appFile("shop"), App{Current: 1})
+	os.MkdirAll(a.releaseDir("shop", 1), 0o700)
+	writeRelease(t, a.releaseDir("shop", 1), releaseJSON{Detected: protocol.Detected{Databases: []protocol.Database{database}}})
+	os.WriteFile(live, []byte("now"), 0o600)
+	os.WriteFile(asideFile(live, old), []byte("before"), 0o600)
+	e := &sqliteEngine{b: a.backups, app: "shop", database: database}
+
+	// A restore written down as running: nothing moves.
+	mark := restoreMark{ID: "r1", App: "shop", Database: database.Path, Undo: cut, State: protocol.RestoreRunning}
+	writeState(a.backups.markFile(mark.ID), mark)
+	if err := MoveToAppJSON(dir); err != nil {
+		t.Fatal(err)
+	}
+	if !exists(asideFile(live, old)) || exists(e.undoFile(old)) {
+		t.Fatal("an undo moved during a restore")
+	}
+
+	mark.State = protocol.RestoreDone
+	writeState(a.backups.markFile(mark.ID), mark)
+	if err := MoveToAppJSON(dir); err != nil {
+		t.Fatal(err)
+	}
+	if exists(asideFile(live, old)) {
+		t.Fatal("the old undo stayed next to the database")
+	}
+	if got := gunzipped(t, e.undoFile(old)); got != "before" {
+		t.Fatalf("the undo holds %q", got)
+	}
+	if undos, _ := e.Undos(context.Background()); len(undos) != 1 || undos[0].ID != old {
+		t.Fatalf("undos %+v", undos)
+	}
+	if body, _ := os.ReadFile(live); string(body) != "now" {
+		t.Fatalf("the live file is %q", body)
+	}
+}
+
+// gunzipped is what the gzipped file name holds.
+func gunzipped(t *testing.T, name string) string {
+	t.Helper()
+	file, err := os.Open(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	unzipped, err := gzip.NewReader(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(unzipped)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(body)
 }
 
 // Copy IDs are sorted by time, apart within one second, and the old

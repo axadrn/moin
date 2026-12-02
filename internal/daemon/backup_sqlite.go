@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -24,9 +26,10 @@ import (
 // database, gzipped into the bucket, the temp file deleted at once.
 //
 // What moin puts next to app.db all starts with app.db.moin-:
-// app.db.moin-restore (being built), app.db.moin-before-<id> (an undo).
-// Copies and checks are made in the daemon's own folder, which no app can
-// reach.
+// app.db.moin-restore (being built), app.db.moin-before-<id> (the old
+// file during a restore's switch). Copies and checks are made in the
+// daemon's own folder, which no app can reach, and so are the undos:
+// apps/<app>/undos/<database>/<id>.db.gz.
 //
 // The folder of app.db belongs to the app, which can leave links there.
 // So every file the daemon writes, renames or removes next to app.db goes
@@ -160,32 +163,39 @@ func fileSize(name string) int64 {
 	return info.Size()
 }
 
-// Restore builds app.db.moin-restore and checks it, or takes the undo
-// app.db.moin-before-<undo>. With the app stopped and the live file's log
-// folded in, it links the live file as app.db.moin-before-<id>, the undo,
-// and renames the built file over it: one atomic step, the old file
-// before it, the new one after, never none.
+// Restore builds app.db.moin-restore from a copy or an undo and checks
+// it. With the app stopped and the live file's log folded in, it links
+// the live file as app.db.moin-before-<id> and renames the built file
+// over it: one atomic step, the old file before it, the new one after,
+// never none. Both names are in one folder, so the step stays atomic on
+// any disk. Once the app runs again, the old file goes into the undo of
+// id, in the app's undos folder, which may be on another disk.
 func (e *sqliteEngine) Restore(ctx context.Context, from source, id string) error {
 	root, live, err := e.folder()
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	aside, built := undoFile(live, id), live+".moin-restore"
 	if from.undo != "" {
-		built = undoFile(live, from.undo)
-		if _, err := root.Lstat(built); err != nil {
+		file, err := os.Open(e.undoFile(from.undo))
+		if err != nil {
 			return fmt.Errorf("there is no state before the restore %s: it is older than the app keeps", from.undo)
 		}
-	} else {
-		defer removeDatabase(root, built)
-		if err := e.buildChecked(ctx, root, from, built); err != nil {
-			return err
-		}
+		defer file.Close()
+		from.copy, from.size = file, fileSize(file.Name())
+	}
+	aside, built := asideFile(live, id), live+".moin-restore"
+	defer removeDatabase(root, built)
+	if err := e.buildChecked(ctx, root, from, built); err != nil {
+		return err
 	}
 	info, err := root.Lstat(live)
-	if _, asideErr := root.Lstat(aside); err != nil || !info.Mode().IsRegular() || asideErr == nil {
+	if _, asideErr := root.Lstat(aside); err != nil || !info.Mode().IsRegular() || asideErr == nil || exists(e.undoFile(id)) {
 		return errors.New("the live file is missing, is not a plain file, or an undo has its name; nothing changed")
+	}
+	// The undo is kept in the app's folder.
+	if err := room(e.b.apps.appDir(e.app), info.Size()); err != nil {
+		return fmt.Errorf("%w; nothing changed", err)
 	}
 	if err := errors.Join(root.Chmod(built, info.Mode().Perm()), syncIn(root, built)); err != nil {
 		return err
@@ -204,15 +214,59 @@ func (e *sqliteEngine) Restore(ctx context.Context, from source, id string) erro
 		root.Remove(aside)
 		return errors.Join(fmt.Errorf("keep the undo: %w; nothing changed", err), start())
 	}
+	// Opened while the app is stopped, so it is the old file for sure.
+	old, err := root.Open(aside)
+	if err != nil {
+		root.Remove(aside)
+		return errors.Join(fmt.Errorf("keep the undo: %w; nothing changed", err), start())
+	}
+	defer old.Close()
 	if err := root.Rename(built, live); err != nil {
 		root.Remove(aside)
 		return errors.Join(fmt.Errorf("switch: %w; nothing changed", err), start())
 	}
 	_ = syncIn(root, filepath.Dir(live))
-	if err := start(); err != nil {
-		return fmt.Errorf("the restored data is in place, but %w", err)
+	startErr := start()
+	keepErr := e.keep(root, aside, old, id)
+	if keepErr == nil && from.undo != "" {
+		// An undo it went back to is used up, like every engine's.
+		_ = os.Remove(e.undoFile(from.undo))
+	}
+	switch {
+	case startErr != nil:
+		return fmt.Errorf("the restored data is in place, but %w", startErr)
+	case keepErr != nil:
+		return fmt.Errorf("the restored data is in place, but keep the undo: %w. The data from before is %s", keepErr, filepath.Join(root.Name(), aside))
 	}
 	return nil
+}
+
+// keep gzips old, the file aside in root, into the undo of id, then
+// removes aside. The undo has its name only once it is whole and on the
+// disk.
+func (e *sqliteEngine) keep(root *os.Root, aside string, old io.Reader, id string) error {
+	name := e.undoFile(id)
+	if err := os.MkdirAll(filepath.Dir(name), 0o700); err != nil {
+		return err
+	}
+	out, err := os.OpenFile(name+".new", os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	zipped := gzip.NewWriter(out)
+	_, err = io.Copy(zipped, old)
+	err = errors.Join(err, zipped.Close(), out.Sync(), out.Close())
+	if err == nil {
+		err = os.Rename(name+".new", name)
+	}
+	if err == nil {
+		err = syncFile(filepath.Dir(name))
+	}
+	if err != nil {
+		_ = os.Remove(name + ".new")
+		return err
+	}
+	return root.Remove(aside)
 }
 
 // buildChecked builds the restored database into built in root, without
@@ -235,7 +289,16 @@ func (e *sqliteEngine) buildChecked(ctx context.Context, root *os.Root, from sou
 	return nil
 }
 
-func undoFile(live, id string) string { return live + ".moin-before-" + id }
+// asideFile is the old file's second name next to live during a
+// restore's switch, until it is in the undo of id.
+func asideFile(live, id string) string { return live + ".moin-before-" + id }
+
+// undoFile is where the state before the restore id is kept: a gzipped
+// SQLite file in the app's folder on the server, which no app mounts,
+// named like a copy.
+func (e *sqliteEngine) undoFile(id string) string {
+	return filepath.Join(e.b.apps.appDir(e.app), "undos", databaseName(e.database.Path), id+".db.gz")
+}
 
 // gunzipCopy writes the gzipped copy of from to out.
 func gunzipCopy(from source, out io.Writer) error {
@@ -247,26 +310,31 @@ func gunzipCopy(from source, out io.Writer) error {
 	return err
 }
 
-// Recover tells from the undo whether the switch happened. It also
-// removes what was half built.
+// Recover tells from the old file's second name whether the switch
+// happened, and keeps the undo if that was cut off. It also removes what
+// was half built.
 func (e *sqliteEngine) Recover(ctx context.Context, mark restoreMark) (bool, error) {
 	root, live, err := e.folder()
 	if err != nil {
 		return false, err
 	}
 	defer root.Close()
-	aside := undoFile(live, mark.Undo)
-	if mark.From == "" {
-		defer removeDatabase(root, live+".moin-restore")
-	}
+	defer removeDatabase(root, live+".moin-restore")
+	_ = os.Remove(e.undoFile(mark.Undo) + ".new")
+	aside := asideFile(live, mark.Undo)
 	asideInfo, err := root.Lstat(aside)
 	if err != nil {
-		// No undo: the switch never began.
-		return false, nil
+		// No second name: the switch never began, or it happened and
+		// the undo is kept.
+		switched := exists(e.undoFile(mark.Undo))
+		if switched && mark.From != "" {
+			_ = os.Remove(e.undoFile(mark.From))
+		}
+		return switched, nil
 	}
 	liveInfo, err := root.Lstat(live)
 	if err != nil {
-		// No live file: the undo is the only one, it goes back.
+		// No live file: the old one is the only one, it goes back.
 		return false, root.Rename(aside, live)
 	}
 	if os.SameFile(liveInfo, asideInfo) {
@@ -274,8 +342,35 @@ func (e *sqliteEngine) Recover(ctx context.Context, mark restoreMark) (bool, err
 		root.Remove(aside)
 		return false, nil
 	}
-	// Another file: the switch happened.
+	// Another file: the switch happened. The old file goes into the undo.
+	// When that fails it stays where it is, and the move of old undos
+	// keeps it later.
+	if err := e.keepAside(root, aside, mark.Undo); err != nil {
+		slog.Warn("backup: keep the undo of a restore that was cut off", "app", e.app, "database", e.database.Path, "error", err)
+	} else if mark.From != "" {
+		_ = os.Remove(e.undoFile(mark.From))
+	}
 	return true, nil
+}
+
+// keepAside keeps the plain file aside in root as the undo of id.
+func (e *sqliteEngine) keepAside(root *os.Root, aside, id string) error {
+	info, err := root.Lstat(aside)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%s is not a plain file", aside)
+	}
+	if err := room(e.b.apps.appDir(e.app), info.Size()); err != nil {
+		return err
+	}
+	old, err := root.Open(aside)
+	if err != nil {
+		return err
+	}
+	defer old.Close()
+	return e.keep(root, aside, old, id)
 }
 
 // Check unpacks a copy in the daemon's own folder and runs SQLite's
@@ -297,33 +392,26 @@ func (e *sqliteEngine) Check(ctx context.Context, from source) error {
 	return integrityCheck(ctx, file)
 }
 
+// Undos are the undo files of the database, newest first.
 func (e *sqliteEngine) Undos(ctx context.Context) ([]protocol.Copy, error) {
-	root, live, err := e.folder()
-	if err != nil {
-		return nil, err
-	}
-	defer root.Close()
-	files, err := filepath.Glob(filepath.Join(root.Name(), undoFile(live, "*")))
+	files, _ := filepath.Glob(e.undoFile("*"))
 	undos := []protocol.Copy{}
-	for index := len(files) - 1; index >= 0; index-- {
-		name, _ := filepath.Rel(root.Name(), files[index])
-		id := strings.TrimPrefix(name, undoFile(live, ""))
-		at, ok := protocol.CopyTime(id)
-		if info, statErr := root.Lstat(name); ok && statErr == nil && info.Mode().IsRegular() {
-			undos = append(undos, protocol.Copy{ID: id, At: at, Size: info.Size()})
+	for _, file := range files {
+		id := strings.TrimSuffix(filepath.Base(file), ".db.gz")
+		if at, ok := protocol.CopyTime(id); ok {
+			undos = append(undos, protocol.Copy{ID: id, At: at, Size: fileSize(file)})
 		}
 	}
-	return undos, err
+	slices.SortFunc(undos, func(a, b protocol.Copy) int { return strings.Compare(b.ID, a.ID) })
+	return undos, nil
 }
 
 func (e *sqliteEngine) Drop(ctx context.Context, id string) error {
-	root, live, err := e.folder()
-	if err != nil {
-		return err
+	err := os.Remove(e.undoFile(id))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
 	}
-	defer root.Close()
-	removeDatabase(root, undoFile(live, id))
-	return nil
+	return err
 }
 
 // matchOwnerOf gives the database name in root and its -wal and -shm files

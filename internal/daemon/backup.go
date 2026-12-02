@@ -267,9 +267,14 @@ func (b *backups) where(app string, database protocol.Database) (*Bucket, string
 // container with ~ for /, like data~app.db, postgres-db or
 // postgres-db~analytics.
 func databaseKey(config Config, app, database string) string {
-	// Each / becomes ~, so /data/app.db and /data-app.db never share one.
-	name := strings.NewReplacer("%", "%25", "~", "%7E", "/", "~").Replace(strings.Trim(database, "/"))
-	return strings.Trim(path.Join(config.Bucket.Path, config.Name, app, name), "/")
+	return strings.Trim(path.Join(config.Bucket.Path, config.Name, app, databaseName(database)), "/")
+}
+
+// databaseName is a database as one folder name: its path in the
+// container with ~ for /, like data~app.db. Each / becomes ~, so
+// /data/app.db and /data-app.db never share one.
+func databaseName(database string) string {
+	return strings.NewReplacer("%", "%25", "~", "%7E", "/", "~").Replace(strings.Trim(database, "/"))
 }
 
 // copyKey is where a copy lives in its bucket.

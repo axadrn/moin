@@ -253,10 +253,17 @@ func TestBackupSQLite(t *testing.T) {
 	if got := rows(); got != "a,b" || !test.running() {
 		t.Fatalf("after the restore: %q, running %v", got, test.running())
 	}
-	// Undo, exact.
+	// Undo, exact. The undo is in the app's undos folder, and nothing of
+	// the restore is left next to the database.
 	undos, _ := test.b.engine(app, test.database).Undos(test.ctx)
 	if len(undos) != 1 {
 		t.Fatalf("undos %+v", undos)
+	}
+	if undo := filepath.Join(test.a.appDir(app), "undos", "data~app.db", undos[0].ID+".db.gz"); !exists(undo) {
+		t.Fatalf("no undo %s", undo)
+	}
+	if leftovers, _ := filepath.Glob(live + ".moin-*"); len(leftovers) != 0 {
+		t.Fatalf("left next to the database: %v", leftovers)
 	}
 	if state := test.restore(protocol.BackupRestore{Undo: undos[0].ID}); state.State != protocol.RestoreDone {
 		t.Fatalf("undo: %+v", state)
@@ -279,8 +286,8 @@ func TestBackupSQLite(t *testing.T) {
 		if when == "after" && state.State != protocol.RestoreDone || when == "before" && (state.State != protocol.RestoreFailed || !strings.Contains(state.Error, "as it was before")) {
 			t.Fatalf("crash %s: %+v", when, state)
 		}
-		if exists(live + ".moin-restore") {
-			t.Fatalf("crash %s left the restore", when)
+		if leftovers, _ := filepath.Glob(live + ".moin-*"); len(leftovers) != 0 {
+			t.Fatalf("crash %s left %v", when, leftovers)
 		}
 	}
 	// Two copies in one second never overwrite each other.
@@ -625,7 +632,7 @@ func (test *backupTest) killedDuringSQLiteRestore(copy string, switched bool) re
 		test.t.Fatal(err)
 	}
 	mark := test.killed()
-	if err := os.Link(live, undoFile(live, mark.Undo)); err != nil {
+	if err := os.Link(live, asideFile(live, mark.Undo)); err != nil {
 		test.t.Fatal(err)
 	}
 	if switched {

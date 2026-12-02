@@ -110,9 +110,10 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
         ├── app.env                       secret: the app's env vars
         ├── deploy.key                    secret: the read-only deploy key (only for a branch it follows)
         ├── known_hosts                   the git host's key, from the first fetch (only for a branch it follows)
-        ├── undos/<service>/              a database before a restore: MySQL, MongoDB, ClickHouse, Redis
+        ├── undos/                        each database before a restore. Postgres keeps its own inside Postgres
+        │   ├── db/<id>.sql.gz            a MySQL, MongoDB, ClickHouse or Redis service, by its name, like db
+        │   └── data~my-app.db/<id>.db.gz a SQLite database, named by its path in the app with ~ for /
         ├── volumes/                      the folders your compose file mounts, like ./data
-        │   └── …/<db>.moin-before-<id>   a SQLite database before a restore, next to it
         └── releases/<n>/                 one folder per deploy
             ├── src/                      your source, as sent or cloned
             ├── base.json                 your compose file, as moin read it
