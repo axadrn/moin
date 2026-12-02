@@ -120,7 +120,9 @@ func addKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		return err
 	}
 	at := slices.IndexFunc(keys, func(key daemon.Key) bool { return key.Fingerprint == pub.Fingerprint })
-	if at >= 0 && keys[at].Name != "" && keys[at].Name != *name {
+	// A name another key has stops on the server, without a question.
+	taken := slices.ContainsFunc(keys, func(key daemon.Key) bool { return key.Name == *name && key.Fingerprint != pub.Fingerprint })
+	if at >= 0 && !taken && keys[at].Name != "" && keys[at].Name != *name {
 		if err := confirm(stdin, stdout, flags.yes(), fmt.Sprintf("%s is on %s already, as %s. Call it %s from now on?", pub.Fingerprint, server, keys[at].Name, *name)); err != nil {
 			return err
 		}

@@ -92,10 +92,22 @@ func TestKeyNames(t *testing.T) {
 	if _, err := AddKeyHere(anna+" anna@laptop", "anna"); err != nil {
 		t.Fatal(err)
 	}
+	if _, err := AddKeyHere("garbage\n"+anna, "carl"); err == nil {
+		t.Error("two lines: want an error, never a stray line in authorized_keys")
+	}
 	body, _ := os.ReadFile(authorizedKeys)
 	want := `command="echo  hi" ` + strings.TrimSuffix(ada, " ada@laptop") + " ada.k_1-x\n" + anna + " anna\n"
 	if string(body) != want {
 		t.Errorf("authorized_keys =\n%s\nwant\n%s", body, want)
+	}
+}
+
+// TestParseKeyHead: the head ends after the key, also when the key's
+// text is in a word before it too.
+func TestParseKeyHead(t *testing.T) {
+	key, ok := ParseKey("ssh-ed25519 ed25 anna")
+	if !ok || key.head != "ssh-ed25519 ed25" || key.Name != "anna" {
+		t.Errorf("key = %+v, %v", key, ok)
 	}
 }
 

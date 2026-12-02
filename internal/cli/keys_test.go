@@ -102,6 +102,12 @@ func TestAddKeyRenames(t *testing.T) {
 	if want := "The key anna@laptop (" + pub.Fingerprint + ") is now called bob"; !strings.Contains(out.String(), want) {
 		t.Errorf("keys add printed %q, want %q", out.String(), want)
 	}
+	// A name another key has: no question, the server says it is taken.
+	runs, file = fakeKeysSSH(t, `[{"type": "ssh-ed25519", "name": "anna@laptop", "fingerprint": "`+pub.Fingerprint+`"}, {"type": "ssh-ed25519", "name": "bob", "fingerprint": "SHA256:b"}]`)
+	_ = run(t.Context(), []string{"keys", "add", file, "--name", "bob", "--server", "prod"}, strings.NewReader(""), new(strings.Builder))
+	if args, _ := os.ReadFile(runs); !strings.Contains(string(args), "'set'") {
+		t.Error("a taken name asked first, instead of the server saying it is taken")
+	}
 	_, file = fakeKeysSSH(t, `[{"type": "ssh-ed25519", "name": "", "fingerprint": "`+pub.Fingerprint+`"}]`)
 	out.Reset()
 	if err := run(t.Context(), []string{"keys", "add", file, "--name", "bob", "--server", "prod"}, strings.NewReader(""), terminal(&out)); err != nil {

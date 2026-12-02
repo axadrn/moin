@@ -149,11 +149,15 @@ func RemoveKeyHere(ctx context.Context, match, session string) (Key, error) {
 // Blank lines and # comments are no key.
 func ParseKey(line string) (Key, bool) {
 	line = strings.TrimSpace(line)
-	if line == "" || strings.HasPrefix(line, "#") {
+	if line == "" || strings.HasPrefix(line, "#") || strings.ContainsAny(line, "\r\n") {
 		return Key{}, false
 	}
 	fields := strings.Fields(line)
+	// end is where the field read last ends in line, so the head keeps
+	// the options as they are written.
+	end := 0
 	for i := 0; i+1 < len(fields); i++ {
+		end += strings.Index(line[end:], fields[i]) + len(fields[i])
 		if !isKeyType(fields[i]) {
 			continue
 		}
@@ -166,7 +170,7 @@ func ParseKey(line string) (Key, bool) {
 			Type:        fields[i],
 			Name:        strings.Join(fields[i+2:], " "),
 			Fingerprint: "SHA256:" + base64.RawStdEncoding.EncodeToString(sum[:]),
-			head:        line[:strings.Index(line, fields[i+1])+len(fields[i+1])],
+			head:        line[:end+strings.Index(line[end:], fields[i+1])+len(fields[i+1])],
 		}, true
 	}
 	return Key{}, false
