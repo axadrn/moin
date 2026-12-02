@@ -84,7 +84,7 @@ func backups(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 // 1h --keep 30d`: how often the app is copied, and how long each copy is
 // kept. Each app has its own. What is not given stays.
 func backupsSet(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("backups set", "backups set --app <app> --server <server> [--every <1h>] [--keep <7d>] [--json]").withApp().withJSON()
+	flags := newFlags("backups set", "backups set --app <app> --server <server> [--every <1h>] [--keep <7d>]").withApp()
 	var set daemon.Schedule
 	flags.StringVar(&set.Every, "every", "", flags.does("every"))
 	flags.StringVar(&set.Keep, "keep", "", flags.does("keep"))
@@ -96,15 +96,12 @@ func backupsSet(ctx context.Context, args []string, stdout io.Writer) error {
 		return err
 	}
 	if set == (daemon.Schedule{}) {
-		return fmt.Errorf("%s backups set needs --every or --keep, or both. Type: `%s --every <1h> --keep <7d>`", build.Name, flags.line(app, flags.serverNamed(), 0))
+		return fmt.Errorf("%s backups set needs --every or --keep, or both. Type: `%s`", build.Name, flags.lineWith(app, flags.serverNamed(), "every", "keep"))
 	}
 	return onApp(ctx, flags, app, func(server string) error {
 		schedule, err := backupSchedule(ctx, server, app, set)
 		if err != nil {
 			return err
-		}
-		if flags.json() {
-			return printJSON(stdout, schedule)
 		}
 		done(stdout, "%s: a copy every %s, each kept %s. It counts within a minute", app, schedule.Every, schedule.Keep)
 		return nil

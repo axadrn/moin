@@ -53,7 +53,7 @@ func backupsDownload(ctx context.Context, args []string, stdin io.Reader, stdout
 				}
 				list = append(list, entry)
 			}
-			return needsCopy(flags, "--copy", app, server, list)
+			return needsCopy(flags, "copy", app, server, "", *name, list)
 		}
 		backup, err := databaseOf(flags, app, server, databases, *name, *copy)
 		if err != nil {
@@ -95,7 +95,7 @@ func databaseOf(flags *flagSet, app, server string, databases []protocol.Databas
 	case 1:
 		return found[0], nil
 	}
-	return protocol.DatabaseBackup{}, fmt.Errorf("%s has the copy %s in more than one database. Name one: `%s --copy %s --db <name>`", app, copy, flags.line(app, server, 0), copy)
+	return protocol.DatabaseBackup{}, fmt.Errorf("%s has the copy %s in more than one database. Name one: `%s`", app, copy, flags.lineWith(app, server, "db"))
 }
 
 // yourKey is your backup key: from file, from stdin for -, or else asked

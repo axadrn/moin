@@ -145,7 +145,7 @@ func backupsRestore(ctx context.Context, args []string, stdin io.Reader, stdout 
 			if err != nil {
 				return err
 			}
-			return needsCopy(flags, "--to", app, server, databases)
+			return needsCopy(flags, "to", app, server, *from, *database, databases)
 		}
 		name, chosen := pickCopy(ctx, server, app, *database, *from, *to)
 		question := fmt.Sprintf("Put the data of %s back to %s?", app, chosen.ID)
@@ -198,22 +198,34 @@ func backupsRestore(ctx context.Context, args []string, stdin io.Reader, stdout 
 	})
 }
 
-// needsCopy stops a command that needs a copy, named by flag: it says the
-// command to type, and lists the newest copies to name.
-func needsCopy(flags *flagSet, flag, app, server string, databases []databaseBackups) error {
+// needsCopy stops a command that needs a copy, named by the flag need:
+// it says the command to type, and lists the newest copies to name, of
+// the database name names, or of every one. from names the server that
+// made them, "" for server.
+func needsCopy(flags *flagSet, need, app, server, from, name string, databases []databaseBackups) error {
 	var copies []storedCopy
 	for _, database := range databases {
-		copies = append(copies, database.Copies...)
+		if name == "" || database.Database == name {
+			copies = append(copies, database.Copies...)
+		}
+	}
+	line := flags.lineWith(app, server, need)
+	if len(copies) == 0 && from != "" {
+		return fmt.Errorf("%s %s needs --%s, and %s made no copy of %s that %s can find. Type: `%s`", build.Name, flags.Name(), need, from, app, server, line)
 	}
 	if len(copies) == 0 {
-		return fmt.Errorf("%s %s needs %s, and %s on %s has no copy yet. Take one: `%s backups add --app %s --server %s`", build.Name, flags.Name(), flag, app, server, build.Name, app, server)
+		return fmt.Errorf("%s %s needs --%s, and %s on %s has no copy yet. Take one: `%s backups add --app %s --server %s`", build.Name, flags.Name(), need, app, server, build.Name, app, server)
 	}
 	slices.SortStableFunc(copies, func(a, b storedCopy) int { return b.At.Compare(a.At) })
 	lines := ""
 	for _, copy := range copies[:min(len(copies), 5)] {
 		lines += fmt.Sprintf("\n  %s  %s  %s  %s", copy.ID, copy.Where, copy.Database, human.Ago(copy.At, time.Now()))
 	}
-	return fmt.Errorf("%s %s needs %s. Type: `%s %s <copy>`. The newest copies of %s on %s:%s", build.Name, flags.Name(), flag, flags.line(app, server, 0), flag, app, server, lines)
+	where := "on " + server
+	if from != "" {
+		where = "that " + from + " made"
+	}
+	return fmt.Errorf("%s %s needs --%s. Type: `%s`. The newest copies of %s %s:%s", build.Name, flags.Name(), need, line, app, where, lines)
 }
 
 // restoreCopy puts a database of app back to the copy to in the bucket,

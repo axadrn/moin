@@ -308,6 +308,18 @@ func TestRestoreNeedsTo(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), want) || strings.Index(err.Error(), "20261127T140000Z-2") > strings.Index(err.Error(), "20261126T140000Z-1") {
 		t.Errorf("err = %v", err)
 	}
+	// An empty --to, like --to "$COPY" with nothing in it, is named once.
+	err = backups(t.Context(), []string{"restore", "--app", "shop", "--server", "web-1", "--to", ""}, strings.NewReader(""), io.Discard)
+	if err == nil || strings.Count(err.Error(), "--to") != 2 {
+		t.Errorf("an empty --to: %v", err)
+	}
+	// --db lists the copies of that database only. --from names the
+	// server that made them.
+	fakeSSH(t, `[{"database": "data/app.db", "copies": [{"id": "20261127T140000Z-2", "at": "2026-11-27T14:00:00Z"}]}, {"database": "data/jobs.db", "copies": [{"id": "20261126T140000Z-3", "at": "2026-11-26T14:00:00Z"}]}]`)
+	err = backups(t.Context(), []string{"restore", "--app", "shop", "--server", "web-1", "--db", "data/jobs.db", "--from", "prod"}, strings.NewReader(""), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "The newest copies of shop that prod made:") || !strings.Contains(err.Error(), "20261126T140000Z-3") || strings.Contains(err.Error(), "20261127T140000Z-2") {
+		t.Errorf("--db and --from: %v", err)
+	}
 	fakeSSH(t, `[{"database": "data/app.db", "copies": []}]`)
 	err = backups(t.Context(), []string{"restore", "--app", "shop", "--server", "web-1"}, strings.NewReader(""), io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "has no copy yet. Take one: `moin backups add --app shop --server web-1`") {

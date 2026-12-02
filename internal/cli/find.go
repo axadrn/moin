@@ -185,6 +185,21 @@ func (f *flagSet) line(app, server string, words int) string {
 	return strings.Join(parts, " ")
 }
 
+// lineWith is line for a command for one app, with the flags it still
+// needs added, like --to <copy>. A flag that was given, empty, is in line
+// already: it is never added twice.
+func (f *flagSet) lineWith(app, server string, needs ...string) string {
+	line := f.line(app, server, 0)
+	for _, name := range needs {
+		given := false
+		f.Visit(func(each *flag.Flag) { given = given || each.Name == name })
+		if !given {
+			line += " --" + name + " " + f.valueOf(name)
+		}
+	}
+	return line
+}
+
 // placeholders stand for the words after the command, from the table of
 // commands, like <domain> or "<query>"; <…> where it has none. With fill,
 // fewer words than the command needs, like none for `keys rm`, get the

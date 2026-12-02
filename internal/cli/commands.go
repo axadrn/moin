@@ -143,7 +143,7 @@ var commandTable = []commandGroup{
 		{"backups set", "", "How often the app is copied, and how long each copy stays", []commandFlag{
 			{"every", "<1h>", "take a copy this often, like 15m, 1h or 1d"},
 			{"keep", "<7d>", "keep each copy this long, like 7d or 30d"},
-			flagApp, flagServer, flagJSON,
+			flagApp, flagServer,
 		}},
 	}},
 	{"Servers", []commandRow{
