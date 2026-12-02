@@ -90,7 +90,7 @@ A server that is broken into holds the key to its bucket. That key can delete co
 ## Restore
 
 ```bash
-moin restore --app my-app --server my-server
+moin backups restore --app my-app --server my-server --to <copy>
 ```
 
-Pick a copy, and moin puts it back. It builds the database beside the live one, switches in one quick step, and keeps the old data as an undo. [Restore](/docs/backups#restore)
+Name a copy from `moin backups`, and moin puts it back. It builds the database beside the live one, switches in one quick step, and keeps the old data as an undo. [Restore](/docs/backups#restore)

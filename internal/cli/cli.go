@@ -185,14 +185,14 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	case "catalog":
 		return catalogList(ctx, rest, stdout)
 	case "backups":
-		return backups(ctx, rest, stdout)
+		return backups(ctx, rest, stdin, stdout)
 	case "backup":
-		if len(rest) > 0 && rest[0] == "download" {
-			return backupDownload(ctx, rest[1:], stdin, stdout)
+		if verb, _ := verbOf(rest, "app", "server", "to", "db", "out", "key-file"); verb == "download" {
+			return fmt.Errorf("%s backup download does not exist. Download a copy: `%s backups download --app <app> --server <server> --copy <copy>`", build.Name, build.Name)
 		}
-		return backUp(ctx, rest, stdout)
+		return fmt.Errorf("%s backup does not exist. A copy now: `%s backups add --app <app> --server <server>`", build.Name, build.Name)
 	case "restore":
-		return restore(ctx, rest, stdin, stdout)
+		return fmt.Errorf("%s restore does not exist. Go back to a copy: `%s backups restore --app <app> --server <server> --to <copy>`", build.Name, build.Name)
 	case "bucket":
 		return bucket(ctx, rest, stdin, stdout)
 	case "alerts":

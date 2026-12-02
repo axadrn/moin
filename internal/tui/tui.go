@@ -33,10 +33,10 @@ type CLI struct {
 	Restart func(ctx context.Context, server, app string, log io.Writer) (daemon.Result, error)
 	// Rollback runs an older release again, as `moin rollback --to`.
 	Rollback func(ctx context.Context, server, app string, number int, log io.Writer) (daemon.Result, error)
-	// Backup takes a copy of the app's databases now, as `moin backup`.
+	// Backup takes a copy of the app's databases now, as `moin backups add`.
 	Backup func(ctx context.Context, server, app string, said io.Writer) ([]daemon.Copied, error)
 	// Restore puts a database of the app back to a copy, as `moin
-	// restore --to`.
+	// backups restore --to`.
 	Restore func(ctx context.Context, server, app, database, to string, said io.Writer) (daemon.Restored, error)
 	// Compose is the compose file moin runs for the app, as `moin
 	// compose`.

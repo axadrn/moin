@@ -71,7 +71,7 @@ moin checks it for you. Without a lock, `moin bucket set` and `moin bucket --ser
 
 That is a hint, not an error. Your backups work either way. `moin` shows it as a grey line: `my-server: the bucket is not locked.`
 
-Lock for 7 days. That is how long moin keeps a copy. Keep copies longer in the [config](#how-often)? Lock for as long, not longer.
+Lock for 7 days. That is how long moin keeps a copy. Keep an app's copies longer with [`moin backups set`](#how-often)? Lock for as long, not longer.
 
 Turn the lock on at your provider, below. Then run `moin bucket --server my-server`. It checks again:
 
@@ -135,9 +135,9 @@ moin bucket key --server my-server
 - **Encrypted with your key**: on the server, for the server's key and [your backup key](#your-backup-key). moin cloud can't read a copy. A restore from moin cloud needs your key, so make it first: `moin bucket key --server my-server`.
 - **Proven first**: the first copy of each day is restored and read on your server before it leaves. A copy that does not restore is not uploaded. [The daily check](#the-daily-check)
 - **Out of reach**: your server can add a copy there. It can never read, list or delete one. Each stays 14 days.
-- **Restore**: `moin backups --app my-app --server my-server` lists them beside the copies in your bucket, WHERE says `moin cloud`. `moin restore --app my-app --server my-server` puts one back, also on a new server. [Restore from moin cloud](/docs/cloud#a-copy-your-server-cant-delete)
+- **Restore**: `moin backups --app my-app --server my-server` lists them beside the copies in your bucket, WHERE says `moin cloud`. `moin backups restore --app my-app --server my-server --to <copy>` puts one back, also on a new server. [Restore from moin cloud](/docs/cloud#a-copy-your-server-cant-delete)
 
-Without a bucket there is no copy before a deploy, and no `moin backup`: it copies into your bucket. `moin backups` and `moin restore` work with the copies in moin cloud too, and `moin bucket confirm` confirms your key with a fresh copy.
+Without a bucket there is no copy before a deploy, and no `moin backups add`: it copies into your bucket. `moin backups` and `moin backups restore` work with the copies in moin cloud too, and `moin bucket confirm` confirms your key with a fresh copy.
 
 ## Encryption
 
@@ -171,7 +171,7 @@ To confirm it, moin takes a fresh copy of the server's smallest database. It fet
 - `moin bucket --server my-server` says whether every copy is encrypted for a key you confirmed, and shows its public half.
 - `moin bucket key --server my-server` makes a new key. The copies made so far only open with the old one, so it asks first.
 - One key for several servers: `moin bucket key --server staging --public age1…` with the public half of the key you have. `moin bucket --server production` shows it.
-- Your key goes to the server only for a restore with `--key`, on stdin, never on a command line. The server uses it for that restore and writes it nowhere.
+- Your key goes to the server only for a restore that needs it, on stdin, never on a command line. The server uses it for that restore and writes it nowhere.
 
 ## See your backups
 
@@ -185,14 +185,14 @@ Every database of the app, its copies, the last restore check, and which copy th
 
 ```text
 my-app on my-server
-A copy every 1h, each kept 7d. The server's schedule.
+A copy every 1h, each kept 7d.
 
 /data/my-app.db
   ✓ Checked 3h ago: the copy marked checked restored and read fine
 COPY                      WHERE    TAKEN    SIZE
 20261127T140000Z-118204   bucket   7m ago   2.1 MB
 20261127T130000Z-482913   bucket   1h ago   2.1 MB   ✓ checked
-  Go back to one with moin restore --app my-app --server my-server --to <copy>
+  Go back to one with moin backups restore --app my-app --server my-server --to <copy>
 ```
 
 A SQLite database is named by its path in the container. Every other database by its service, like `postgres-db`, `mysql-db`, `mongo-db`, `clickhouse-events` or `redis-queue`.
@@ -201,25 +201,21 @@ It lists the newest 10 copies. `--json` lists them all. A copy from before every
 
 ## How often
 
-A copy every hour, each kept for 7 days. The three newest copies always stay, and so does the copy the last check restored. `moin backups --app my-app --server my-server` shows the schedule on its first line. Set another one for one app, or for the server:
+A copy every hour, each kept for 7 days. The three newest copies always stay, and so does the copy the last check restored. `moin backups --app my-app --server my-server` shows the schedule on its first line. Each app has its own. Set another one:
 
 ```bash
-moin backups --app my-app --server my-server --every 15m --keep 30d
-moin backups --server my-server --every 6h
+moin backups set --app my-app --server my-server --every 15m --keep 30d
 ```
 
 - `--every` takes a copy that often: 5 minutes at least, like `15m`, `1h` or `1d`.
 - `--keep` keeps each copy that long: 1 day at least, like `7d` or `30d`.
 - Give one of them, and the other stays as it is.
-- With `--server` and no app, it is the server's schedule. Every app without its own takes it.
 - It counts within a minute. Nothing restarts.
 
-Both land in the server's [config](/docs/config#backups), next to the comments you wrote there:
+It lands in the server's [config](/docs/config#backups), next to the comments you wrote there:
 
 ```yaml
 backups:
-  every: 1h
-  keep: 7d
   apps:
     my-app:
       every: 15m
@@ -250,7 +246,7 @@ Each makes a clean copy while your app keeps running.
 A copy on the spot, before something risky:
 
 ```bash
-moin backup --app my-app --server my-server
+moin backups add --app my-app --server my-server
 ```
 
 ```text
@@ -268,7 +264,7 @@ For MySQL, MariaDB, MongoDB, ClickHouse and Redis the throwaway database runs in
 
 So "backed up" means: copied, restored and read. The check needs room on the disk for one more copy, for a while.
 
-A database copied less often than once a day: on the days between, moin restores its newest copy from your bucket. The copy before a deploy and one from `moin backup` go up right away, without the check.
+A database copied less often than once a day: on the days between, moin restores its newest copy from your bucket. The copy before a deploy and one from `moin backups add` go up right away, without the check.
 
 If it fails:
 
@@ -281,10 +277,18 @@ If it fails:
 ## Restore
 
 ```bash
-moin restore --app my-app --server my-server
+moin backups restore --app my-app --server my-server --to 20261127T130000Z-482913
 ```
 
-moin lists the copies, and you pick one: `? Go back to which copy? [20261127T140000Z-118204]`. Enter takes the newest. In a script, name it: `--to` takes a copy from `moin backups --app my-app --server my-server`, or a time in UTC like `--to 2026-11-27T14:07`. Then moin takes the newest copy at or before it. An app with several databases: moin asks which one, or `--db <name>` names it.
+`--to` names what to go back to, always: a copy from `moin backups --app my-app --server my-server`, or a time in UTC like `--to 2026-11-27T14:07`. Then moin takes the newest copy at or before it. Without `--to`, moin lists the newest copies and stops, with the command to type:
+
+```text
+✗ moin backups restore needs --to. Type: moin backups restore --app my-app --server my-server --to <copy>. The newest copies of my-app on my-server:
+  20261127T140000Z-118204  bucket  /data/my-app.db  7m ago
+  20261127T130000Z-482913  bucket  /data/my-app.db  1h ago
+```
+
+An app with several databases: `--db <name>` names one.
 
 A restore never changes your data in place:
 
@@ -302,18 +306,18 @@ A restore replaces live data, so moin asks first. Scripts pass `--yes`.
 ? Put the data of my-app back to 20261127T130000Z-482913? The app stops for a moment. [y/N] y
 restoring /data/my-app.db to 20261127T130000Z-482913
 ✓ /data/my-app.db of my-app is back at 20261127T130000Z-482913
-  Undo it with moin restore --app my-app --server my-server --to undo-20261127T150000Z-382601
+  Undo it with moin backups restore --app my-app --server my-server --to undo-20261127T150000Z-382601
 ```
 
 ## Undo a restore
 
 ```bash
-moin restore --app my-app --server my-server
+moin backups restore --app my-app --server my-server --to undo-20261127T150000Z-382601
 ```
 
-Every restore keeps the data from right before it. `moin backups --app my-app --server my-server` lists it as `undo-…`, `before a restore`, with WHERE `server`. In a script it is `--to undo-…`. Going back to it is a restore too, so you can undo the undo.
+Every restore keeps the data from right before it. `moin backups --app my-app --server my-server` lists it as `undo-…`, `before a restore`, with WHERE `server`. Going back to it is a restore too, so you can undo the undo.
 
-An undo stays as long as the copies do: 7 days, unless the [config](/docs/config#backups) says otherwise.
+An undo stays as long as the copies do: 7 days, unless [`moin backups set --keep`](#how-often) says otherwise.
 
 ## Look at your data
 
@@ -345,13 +349,13 @@ moin sql "UPDATE users SET plan = 'pro' WHERE id = 42" --app my-app --server my-
 copying postgres-db
 running the statement
 ✓ 1 row changed in postgres-db of my-app
-  Undo it with moin restore --app my-app --server my-server --to before-sql
+  Undo it with moin backups restore --app my-app --server my-server --to before-sql
 ```
 
 1. moin shows the statement and asks. Scripts pass `--yes`.
-2. It takes a copy of the database into your bucket, like `moin backup`.
+2. It takes a copy of the database into your bucket, like `moin backups add`.
 3. It runs the statement in one transaction. If it fails, nothing changed. One exception: MySQL and MariaDB keep a `CREATE`, `ALTER` or `DROP` right away.
-4. `moin restore --app my-app --server my-server --to before-sql` goes back to the copy from before your last write. It is a restore: what the app wrote since goes too.
+4. `moin backups restore --app my-app --server my-server --to before-sql` goes back to the copy from before your last write. It is a restore: what the app wrote since goes too.
 
 A server without a bucket has no place for the copy. Set one, or write without a copy: `--no-copy`.
 
@@ -365,30 +369,31 @@ cd my-app
 moin deploy --app my-app --server new
 moin bucket set --server new
 moin backups --app my-app --server new --from my-server
-moin restore --app my-app --server new --from my-server --key
+moin backups restore --app my-app --server new --from my-server --to <copy>
 ```
 
 - `moin bucket set --server new` takes the same bucket. Give it your old key with `moin bucket key --server new --public age1…`, or take a new one.
 - `--from my-server` reads the copies the server `my-server` made, under its name: in the bucket, and in moin cloud.
-- `--key` asks for your backup key. The new server's own key can't open the old copies.
-- In a script, name the copy with `--to <copy>`, pipe the key in, and add `--yes`.
+- The new server's own key can't open the old copies, so moin asks for your backup key. `--key-file key.txt` reads it from a file, `--key-file -` from stdin.
+- In a script, add `--key-file` and `--yes`.
 
 With [moin cloud](/docs/cloud#a-copy-your-server-cant-delete), the same commands show and restore the copy your server could not delete. Its WHERE is `moin cloud`, and it always asks for your backup key.
 
 ## Download a copy
 
 ```bash
-moin backup download --app my-app --server my-server
+moin backups download --app my-app --server my-server --copy 20261127T140000Z-118204
 ```
 
-The newest copy of the app's database comes to your laptop as a file you can open: `my-app-20261127T140000Z-118204.db`.
+The copy comes to your laptop as a file you can open: `my-app-20261127T140000Z-118204.db`.
 
+- `--copy` names the copy, always: one from `moin backups`. Without it, moin lists the newest copies and stops, like a restore.
 - The server sends the copy as it lies in the bucket, encrypted, over SSH. Your backup key opens it on your laptop. It never goes to the server, and no link is made.
 - What you get: a SQLite file, a Postgres dump (`.dump`, for `pg_restore`), a gzipped MySQL dump (`.sql.gz`), a gzipped MongoDB archive (`.archive.gz`), a ClickHouse zip (`.zip`), or a gzipped Redis snapshot (`.rdb.gz`).
-- `--to <copy>` takes another copy from `moin backups`. `--db <name>` picks one when the app has several.
+- The copy names its database. `--db <name>` narrows it to one.
 - `--out file` names the file. `--out -` writes it to stdout.
-- moin asks for your backup key and does not show it. `--key-file key.txt` reads it from a file. A script pipes it in.
-- A server without a bucket sends a fresh copy instead.
+- moin asks for your backup key and does not show it. `--key-file key.txt` reads it from a file, `--key-file -` from stdin.
+- Only copies in the bucket download.
 
 ## Your copies without moin
 

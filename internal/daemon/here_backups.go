@@ -64,7 +64,7 @@ func BackupHere(ctx context.Context, dir, app string, out io.Writer) ([]Copied, 
 	b := a.backups
 	if !b.on() {
 		name := b.config().Name
-		return nil, fmt.Errorf("`%s backup` copies into a bucket, and %s has none: set one with `%s`. Without one, the copies on its schedule go to %s cloud, when it watches %s", build.Name, name, serverCommand(name, "bucket", "set"), build.Name, name)
+		return nil, fmt.Errorf("`%s backups add` copies into a bucket, and %s has none: set one with `%s`. Without one, the copies on its schedule go to %s cloud, when it watches %s", build.Name, name, serverCommand(name, "bucket", "set"), build.Name, name)
 	}
 	databases := b.databases(ctx, app)
 	if len(databases) == 0 {

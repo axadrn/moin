@@ -294,18 +294,18 @@ refuse "moin bucket --server prod never shows the secret or your key" "$bucket_s
 expect "moin shows that the key is not confirmed" "your backup key is not confirmed" moin
 eventually 240 "the daemon took the first copy by itself" '"copies"' moin backups --app "$shop" --server prod --json
 sql 'CREATE TABLE marks (id serial); INSERT INTO marks DEFAULT VALUES' >/dev/null || fail "write a mark into Postgres"
-copy=$(moin backup --app "$shop" --server prod --json | json 'd[0]["copy"]')
-[ -n "$copy" ] || fail "moin backup $shop made a copy" "no copy in its --json"
-pass "moin backup $shop made the copy $copy, with 1 mark in Postgres"
+copy=$(moin backups add --app "$shop" --server prod --json | json 'd[0]["copy"]')
+[ -n "$copy" ] || fail "moin backups add --app $shop made a copy" "no copy in its --json"
+pass "moin backups add --app $shop made the copy $copy, with 1 mark in Postgres"
 sql 'INSERT INTO marks DEFAULT VALUES; INSERT INTO marks DEFAULT VALUES' >/dev/null
 [ "$(marks)" = 3 ] || fail "two more marks after the copy" "$(marks) marks"
 pass "two more marks after the copy: 3"
 expect "moin backups --app $shop lists the copy" "$copy" moin backups --app "$shop" --server prod
-undo=$(moin restore --app "$shop" --server prod --to "$copy" --yes --json | json 'd["undo"]')
-[ "$(marks)" = 1 ] || fail "moin restore $shop --to $copy" "$(marks) marks, the copy had 1"
-pass "moin restore $shop --to $copy: 1 mark, as in the copy"
+undo=$(moin backups restore --app "$shop" --server prod --to "$copy" --yes --json | json 'd["undo"]')
+[ "$(marks)" = 1 ] || fail "moin backups restore --app $shop --to $copy" "$(marks) marks, the copy had 1"
+pass "moin backups restore --app $shop --to $copy: 1 mark, as in the copy"
 eventually 60 "$shop answers after the restore" "rows=" get "$shop_url/count"
-expect "moin restore --app $shop --to $undo" "is back at" moin restore --app "$shop" --server prod --to "$undo" --yes
+expect "moin backups restore --app $shop --to $undo" "is back at" moin backups restore --app "$shop" --server prod --to "$undo" --yes
 [ "$(marks)" = 3 ] || fail "the undo brought the marks back" "$(marks) marks, before the restore there were 3"
 pass "the undo brought the marks back: 3"
 
@@ -460,16 +460,16 @@ set_bucket second
 other=$(grep -oE 'AGE-SECRET-KEY-1[A-Z0-9]+' <<<"$out")
 expect "moin backups --app $shop --server second --from prod lists prod's copies" "$copy" moin backups --app "$shop" --server second --from prod
 [ "$(marks --server second 2>/dev/null)" = "" ] || fail "$shop on second starts without prod's data"
-if out=$(moin restore --app "$shop" --server second --from prod --to "$copy" --yes 2>&1); then
+if out=$(moin backups restore --app "$shop" --server second --from prod --to "$copy" --yes </dev/null 2>&1); then
     fail "second cannot open prod's copy by itself" "the restore worked without your key:" "$out"
 fi
-said "second cannot open prod's copy by itself, and says how" "Open it with your backup key: .?moin restore --app $shop --server second --from prod --key --to $copy"
-if out=$(echo "$other" | moin restore --app "$shop" --server second --from prod --to "$copy" --key --yes 2>&1); then
+said "second cannot open prod's copy by itself, and says how" "Open it with your backup key: .?moin backups restore --app $shop --server second --from prod --to $copy --key-file"
+if out=$(echo "$other" | moin backups restore --app "$shop" --server second --from prod --to "$copy" --key-file - --yes 2>&1); then
     fail "another backup key opens nothing" "the restore worked with the key of second:" "$out"
 fi
 [ "$(marks --server second 2>/dev/null)" = "" ] || fail "a restore that could not open the copy changed nothing" "$(marks --server second) marks"
 eventually 60 "another key opens nothing, nothing changed and $shop still runs" "^[0-9]+$" sql --server second 'SELECT count(*) FROM visits'
-expect "moin restore --app $shop --server second --from prod --to $copy --key, with your key" "is back at $copy" sh -c "echo '$key' | '$work/moin' restore --app $shop --server second --from prod --to $copy --key --yes"
+expect "moin backups restore --app $shop --server second --from prod --to $copy --key-file -, with your key" "is back at $copy" sh -c "echo '$key' | '$work/moin' backups restore --app $shop --server second --from prod --to $copy --key-file - --yes"
 [ "$(marks --server second)" = 1 ] || fail "second has the data of prod's copy" "$(marks --server second) marks, the copy had 1"
 pass "second has the data of prod's copy: 1 mark"
 eventually 60 "$shop answers on second with them" "rows=" get "$second_shop_url/count"

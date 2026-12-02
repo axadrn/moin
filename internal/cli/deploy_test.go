@@ -37,7 +37,7 @@ func TestPrintLiveWithoutADatabaseSaysNothingOfBackups(t *testing.T) {
 }
 
 func TestNearCommand(t *testing.T) {
-	for typed, want := range map[string]string{"deplyo": "deploy", "lgos": "logs", "backpus": "backups", "restor": "restore", "zebra": ""} {
+	for typed, want := range map[string]string{"deplyo": "deploy", "lgos": "logs", "backpus": "backups", "bakcups": "backups", "zebra": ""} {
 		if got := nearCommand(typed); got != want {
 			t.Errorf("nearCommand(%q) = %q, want %q", typed, got, want)
 		}

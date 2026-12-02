@@ -34,11 +34,11 @@ Apps
   catalog                      Open source apps to deploy with --catalog
 
 Backups
-  backups                      The copies of the databases and the last check
-  backups --every 1h           How often a copy. --keep 30d how long. --server alone: the server's
-  backup                       A copy into the bucket now
-  backup download              One copy, opened with your backup key, as a file
-  restore                      Go back to a copy. It can be undone
+  backups                      The copies of the databases, the schedule and the last check
+  backups add                  A copy into the bucket now
+  backups restore              Go back to a copy. It can be undone
+  backups download             One copy, opened with your backup key, as a file
+  backups set                  How often the app is copied, and how long each copy stays
 
 Servers
   servers                      Your servers and their watchers

@@ -19,13 +19,15 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/protocol"
 )
 
 // Where the copies are: in the server's bucket, and in moin cloud for a
 // paid workspace. After each scheduled copy the server sends the same
 // copy there, encrypted with your backup key, where it can't delete it.
-// `moin backups` lists them in one table, `moin restore` puts one back.
+// `moin backups` lists them in one table, `moin backups restore` puts one
+// back.
 //
 // A copy in moin cloud comes back like this: moin cloud gives this laptop
 // an address to download it from, for a few minutes, and the laptop hands
@@ -113,21 +115,22 @@ func listBackups(ctx context.Context, server, app, from string, said io.Writer) 
 	return list, nil
 }
 
-// restore is `moin restore`: a database goes back to a copy, in the
-// bucket or in moin cloud, and what it was before stays as an undo. On a
-// terminal it shows the copies and asks which one; a script names it with
-// --to. What it asks goes to stderr, so stdout holds only the answer of
-// --json.
+// backupsRestore is `moin backups restore`: a database goes back to a
+// copy, in the bucket or in moin cloud, and what it was before stays as
+// an undo. --to names the copy, always: without it, it lists the newest
+// copies and stops. What it asks goes to stderr, so stdout holds only the
+// answer of --json.
 //
 // When a server is gone, its copies come back on a new one with your
-// backup key: `moin restore --app my-app --server new --from my-server --to <copy> --key`.
-// A copy in moin cloud always asks for your backup key.
-func restore(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("restore", "restore --app <app> --server <server> [--to <copy | 2026-11-27T14:07 | undo-…>] [--db <name>] [--from <server>] [--key] [--yes] [--json]").withApp().withYes().withJSON()
+// backup key: `moin backups restore --app my-app --server new --from
+// my-server --to <copy> --key-file key.txt`. A copy in moin cloud always
+// needs your backup key.
+func backupsRestore(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
+	flags := newFlags("backups restore", "backups restore --app <app> --server <server> --to <copy | 2026-11-27T14:07 | undo-…> [--db <name>] [--from <server>] [--key-file <file|->] [--yes] [--json]").withApp().withYes().withJSON()
 	to := flags.String("to", "", flags.does("to"))
 	database := flags.String("db", "", flags.does("db"))
 	from := flags.String("from", "", flags.does("from"))
-	withKey := flags.Bool("key", false, flags.does("key"))
+	keyFile := flags.String("key-file", "", flags.does("key-file"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -137,10 +140,14 @@ func restore(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 	}
 	prompts := terminal(os.Stderr)
 	return onApp(ctx, flags, app, func(server string) error {
-		name, chosen, err := pickCopy(ctx, server, app, *database, *from, *to, stdin, prompts)
-		if err != nil {
-			return err
+		if *to == "" {
+			databases, err := listBackups(ctx, server, app, *from, os.Stderr)
+			if err != nil {
+				return err
+			}
+			return needsCopy(flags, "--to", app, server, databases)
 		}
+		name, chosen := pickCopy(ctx, server, app, *database, *from, *to)
 		question := fmt.Sprintf("Put the data of %s back to %s?", app, chosen.ID)
 		if chosen.Where == cloudName {
 			question = fmt.Sprintf("Put the data of %s back to the copy %s in %s, taken %s?", app, chosen.ID, chosen.Where, chosen.At.UTC().Format("Jan 2 15:04 UTC"))
@@ -149,32 +156,34 @@ func restore(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 			return err
 		}
 		var restored daemon.Restored
-		switch {
-		case chosen.Where == cloudName:
-			key, err := askBackupKey(stdin, prompts, "Your backup key:")
+		if chosen.Where == cloudName {
+			key, err := yourKey(*keyFile, stdin, prompts)
 			if err != nil {
 				return err
 			}
-			restored, err = restoreFromCloud(ctx, server, app, name, chosen, key)
-			if err != nil {
+			if restored, err = restoreFromCloud(ctx, server, app, name, chosen, key); err != nil {
 				return err
 			}
-		default:
-			var key io.Reader
-			if *withKey {
-				secret, err := askBackupKey(stdin, prompts, "Your backup key:")
-				if err != nil {
+		} else {
+			// The server opens its own copies with its own key. Yours is
+			// sent when you give it, or when the server needs it: for a
+			// copy another server made.
+			var key *age.X25519Identity
+			if *keyFile != "" {
+				if key, err = yourKey(*keyFile, stdin, prompts); err != nil {
 					return err
 				}
-				key = strings.NewReader(secret.String() + "\n")
 			}
 			restored, err = restoreCopy(ctx, server, app, name, chosen.ID, *from, key, os.Stderr)
-			if errors.Is(err, daemon.ErrNeedsYourKey) {
-				line := restoreLine(app, server, *from, chosen.ID)
-				if *from == "" {
-					line += " --key"
+			if errors.Is(err, daemon.ErrNeedsYourKey) && isTerminal(stdin) {
+				// Nothing changed: ask for your key, and go again.
+				if key, err = yourKey("", stdin, prompts); err != nil {
+					return err
 				}
-				return fmt.Errorf("%w. Open it with your backup key: `%s`", err, line)
+				restored, err = restoreCopy(ctx, server, app, name, chosen.ID, *from, key, os.Stderr)
+			}
+			if errors.Is(err, daemon.ErrNeedsYourKey) {
+				return fmt.Errorf("%w. Open it with your backup key: `%s --key-file <file|->`", err, restoreLine(app, server, *from, chosen.ID))
 			}
 			if err != nil {
 				return err
@@ -189,17 +198,37 @@ func restore(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 	})
 }
 
+// needsCopy stops a command that needs a copy, named by flag: it says the
+// command to type, and lists the newest copies to name.
+func needsCopy(flags *flagSet, flag, app, server string, databases []databaseBackups) error {
+	var copies []storedCopy
+	for _, database := range databases {
+		copies = append(copies, database.Copies...)
+	}
+	if len(copies) == 0 {
+		return fmt.Errorf("%s %s needs %s, and %s on %s has no copy yet. Take one: `%s backups add --app %s --server %s`", build.Name, flags.Name(), flag, app, server, build.Name, app, server)
+	}
+	slices.SortStableFunc(copies, func(a, b storedCopy) int { return b.At.Compare(a.At) })
+	lines := ""
+	for _, copy := range copies[:min(len(copies), 5)] {
+		lines += fmt.Sprintf("\n  %s  %s  %s  %s", copy.ID, copy.Where, copy.Database, human.Ago(copy.At, time.Now()))
+	}
+	return fmt.Errorf("%s %s needs %s. Type: `%s %s <copy>`. The newest copies of %s on %s:%s", build.Name, flags.Name(), flag, flags.line(app, server, 0), flag, app, server, lines)
+}
+
 // restoreCopy puts a database of app back to the copy to in the bucket,
 // on server. from names the server that made the copy, "" for this one.
-// A key goes to the server on stdin, never on a command line: the server
-// opens the copy with it and writes it nowhere.
-func restoreCopy(ctx context.Context, server, app, database, to, from string, key io.Reader, said io.Writer) (daemon.Restored, error) {
+// key, when there is one, goes to the server on stdin, never on a command
+// line: the server opens the copy with it and writes it nowhere.
+func restoreCopy(ctx context.Context, server, app, database, to, from string, key *age.X25519Identity, said io.Writer) (daemon.Restored, error) {
 	line := []string{"restore", app, "--to", to, "--db", database, "--from", from}
+	var stdin io.Reader
 	if key != nil {
 		line = append(line, "--key-stdin")
+		stdin = strings.NewReader(key.String() + "\n")
 	}
 	var restored daemon.Restored
-	err := sshAnswer(ctx, server, line, key, said, &restored)
+	err := sshAnswer(ctx, server, line, stdin, said, &restored)
 	return restored, err
 }
 
@@ -227,71 +256,16 @@ func restoreFromCloud(ctx context.Context, server, app, database string, chosen 
 	return restored, err
 }
 
-// pickCopy is the database and the copy to go back to. A copy named to is
-// looked for in moin cloud first; one it doesn't keep, a time or an undo
-// is the server's. Without to it shows every copy of the app's
-// database on a terminal and asks which one; Enter takes the newest. An
-// app with several databases is asked which one first.
-func pickCopy(ctx context.Context, server, app, name, from, to string, stdin io.Reader, stdout io.Writer) (database string, chosen storedCopy, err error) {
-	if to != "" {
-		for _, copy := range inCloud(ctx, server, from, app, os.Stderr) {
-			if copy.ID == to && (name == "" || copy.Database == name) {
-				return copy.Database, copy, nil
-			}
-		}
-		return name, storedCopy{ID: to, Where: inBucket}, nil
-	}
-	if !isTerminal(stdin) {
-		return "", storedCopy{}, fmt.Errorf("say what to go back to with --to. See the copies with `%s backups --app %s --server %s`", build.Name, app, server)
-	}
-	databases, err := listBackups(ctx, server, app, from, os.Stderr)
-	if err != nil {
-		return "", storedCopy{}, err
-	}
-	backup, err := pickDatabase(app, name, databases, stdin, stdout)
-	if err != nil {
-		return "", storedCopy{}, err
-	}
-	if len(backup.Copies) == 0 {
-		return "", storedCopy{}, fmt.Errorf("%s of %s has no copy to go back to yet", backup.Database, app)
-	}
-	printBackup(stdout, backup, time.Now())
-	id, err := ask(stdin, stdout, "Go back to which copy?", backup.Copies[0].ID)
-	if err != nil {
-		return "", storedCopy{}, err
-	}
-	for _, copy := range backup.Copies {
-		if copy.ID == id {
-			return backup.Database, copy, nil
+// pickCopy is the database and the copy to go back to. A copy named to
+// is looked for in moin cloud first; one it doesn't keep, a time or an
+// undo is the server's.
+func pickCopy(ctx context.Context, server, app, name, from, to string) (database string, chosen storedCopy) {
+	for _, copy := range inCloud(ctx, server, from, app, os.Stderr) {
+		if copy.ID == to && (name == "" || copy.Database == name) {
+			return copy.Database, copy
 		}
 	}
-	return backup.Database, storedCopy{ID: id, Where: inBucket}, nil
-}
-
-// pickDatabase is the database named name, the app's only one, or the
-// one you pick.
-func pickDatabase(app, name string, databases []databaseBackups, stdin io.Reader, stdout io.Writer) (databaseBackups, error) {
-	// A cache is listed with a note only: it is no database to pick.
-	databases = slices.DeleteFunc(slices.Clone(databases), func(database databaseBackups) bool { return database.Note != "" })
-	if len(databases) == 0 {
-		return databaseBackups{}, fmt.Errorf("%s has no database %s can copy", app, build.Name)
-	}
-	if name == "" && len(databases) > 1 {
-		for _, database := range databases {
-			fmt.Fprintln(stdout, "  "+database.Database)
-		}
-		var err error
-		name, err = ask(stdin, stdout, "Which database?", databases[0].Database)
-		if err != nil {
-			return databaseBackups{}, err
-		}
-	}
-	for _, database := range databases {
-		if database.Database == name || name == "" {
-			return database, nil
-		}
-	}
-	return databaseBackups{}, fmt.Errorf("%s has no database %s", app, name)
+	return name, storedCopy{ID: to, Where: inBucket}
 }
 
 // hereCloudRestore is `moin here cloud-restore` on the server: the

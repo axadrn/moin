@@ -71,15 +71,13 @@ backup_key:
   public: age1…
   confirmed: true
 
-# How often each database is copied, and how long a copy is kept.
-# `moin backups --app my-app --server my-server --every 15m --keep 30d` writes it.
+# How often each app's databases are copied, and how long a copy is kept.
+# `moin backups set --app my-app --server my-server --every 15m --keep 30d` writes it.
 backups:
-  every: 1h        # default 1h, at least 5m
-  keep: 7d         # default 7d, at least 1d
-  apps:            # an app with its own schedule
+  apps:
     my-app:
-      every: 15m
-      keep: 30d
+      every: 15m   # default 1h, at least 5m
+      keep: 30d    # default 7d, at least 1d
 
 # Folders of the server an app may mount, besides its own.
 mounts:
@@ -102,11 +100,12 @@ server_access: false
 
 A time is a number and a unit: `m` minutes, `h` hours, `d` days. Like `15m`, `1h`, `7d`.
 
+- `apps`: the schedule of each app, under its name. An app that is not there copies every hour and keeps each copy 7 days.
 - `every`: how often a copy is taken. Default `1h`. Less than `5m` is an error.
 - `keep`: how long a copy stays in the bucket, counted from the newest copy. Default `7d`. Less than `1d` is an error. The three newest copies always stay, and so does the copy the last check restored.
-- `apps`: a schedule for one app. What it leaves out comes from the server's.
+- A server has no schedule of its own. An `every` or `keep` right under `backups`, from before each app had its own, counts no more.
 
-`moin backups --app my-app --server my-server --every 15m --keep 30d` sets an app's schedule, `moin backups --server my-server --every 6h` the server's. [How often](/docs/backups#how-often)
+`moin backups set --app my-app --server my-server --every 15m --keep 30d` sets an app's schedule. [How often](/docs/backups#how-often)
 
 The undo a restore leaves behind is kept just as long as the copies.
 

@@ -47,44 +47,77 @@ const shownCopies = 10
 // backups is `moin backups`: how often each app is copied, the copies of
 // its databases, in the bucket and at the watchers that take copies
 // (restore.go), the last daily check and the copy it proved. --app and
-// --server narrow it. --every and --keep change how often and how long,
-// for the app --app and --server name; with --server alone, for the
-// server, which every app without its own takes.
-func backups(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("backups", "backups [--app <app>] [--server <server>] [--from <server>] [--json], or backups --every 1h [--keep 30d] --app <app> --server <server>").withApp().withJSON()
+// --server narrow it. A list never changes anything: `moin backups add`,
+// `restore`, `download` and `set` do.
+func backups(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
+	switch verb, rest := verbOf(args, "app", "server", "from", "to", "db", "copy", "out", "key-file", "every", "keep"); verb {
+	case "add":
+		return backupsAdd(ctx, rest, stdout)
+	case "download":
+		return backupsDownload(ctx, rest, stdin, stdout)
+	case "restore":
+		return backupsRestore(ctx, rest, stdin, stdout)
+	case "set":
+		return backupsSet(ctx, rest, stdout)
+	}
+	if hasFlag(args, "every", "keep") {
+		if !hasFlag(args, "app") {
+			return fmt.Errorf("%s backups only shows now, and a server has no schedule of its own any more: each app has its own. Set one: `%s backups set --app <app> --server <server> --every <1h> --keep <7d>`", build.Name, build.Name)
+		}
+		return fmt.Errorf("%s backups only shows now. Set the schedule: `%s backups set --app <app> --server <server> --every <1h> --keep <7d>`", build.Name, build.Name)
+	}
+	flags := newFlags("backups", "backups [--app <app>] [--server <server>] [--from <server>] [--json], or backups add|download|restore|set --app <app> --server <server>").withApp().withJSON()
 	from := flags.String("from", "", flags.does("from"))
+	if err := flags.parse(args); err != nil {
+		return err
+	}
+	if *from != "" {
+		// The copies of another server are of one app.
+		if _, _, err := appFlags(ctx, flags, 0); err != nil {
+			return err
+		}
+	}
+	return printBackups(ctx, flags, *from, stdout)
+}
+
+// backupsSet is `moin backups set --app <app> --server <server> --every
+// 1h --keep 30d`: how often the app is copied, and how long each copy is
+// kept. Each app has its own. What is not given stays.
+func backupsSet(ctx context.Context, args []string, stdout io.Writer) error {
+	flags := newFlags("backups set", "backups set --app <app> --server <server> [--every <1h>] [--keep <7d>] [--json]").withApp().withJSON()
 	var set daemon.Schedule
 	flags.StringVar(&set.Every, "every", "", flags.does("every"))
 	flags.StringVar(&set.Keep, "keep", "", flags.does("keep"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	changes := set != (daemon.Schedule{})
-	if changes && flags.NArg() == 0 && flags.appNamed() == "" && flags.serverNamed() != "" {
-		return printSchedule(ctx, flags, flags.serverNamed(), "", set, stdout)
+	app, _, err := appFlags(ctx, flags, 0)
+	if err != nil {
+		return err
 	}
-	if changes || *from != "" {
-		// A change, and the copies of another server, are of one app.
-		app, _, err := appFlags(ctx, flags, 0)
+	if set == (daemon.Schedule{}) {
+		return fmt.Errorf("%s backups set needs --every or --keep, or both. Type: `%s --every <1h> --keep <7d>`", build.Name, flags.line(app, flags.serverNamed(), 0))
+	}
+	return onApp(ctx, flags, app, func(server string) error {
+		schedule, err := backupSchedule(ctx, server, app, set)
 		if err != nil {
 			return err
 		}
-		if changes {
-			return onApp(ctx, flags, app, func(server string) error {
-				return printSchedule(ctx, flags, server, app, set, stdout)
-			})
+		if flags.json() {
+			return printJSON(stdout, schedule)
 		}
-	}
-	return printBackups(ctx, flags, *from, stdout)
+		done(stdout, "%s: a copy every %s, each kept %s. It counts within a minute", app, schedule.Every, schedule.Keep)
+		return nil
+	})
 }
 
 // restoreLine is the restore of app on server to the copy to, with
-// --from and --key for a copy another server made. A hint with it works
-// as it is printed.
+// --from for a copy another server made. A hint with it works as it is
+// printed.
 func restoreLine(app, server, from, to string) string {
-	line := build.Name + " restore --app " + app + " --server " + server
+	line := build.Name + " backups restore --app " + app + " --server " + server
 	if from != "" {
-		line += " --from " + from + " --key"
+		line += " --from " + from
 	}
 	return line + " --to " + to
 }
@@ -114,7 +147,7 @@ func printAppBackups(stdout io.Writer, backup appBackup) {
 		fmt.Fprintln(stdout, backup.App+" has no database "+build.Name+" can copy: no SQLite file on a volume, no Postgres, MySQL, MariaDB, MongoDB, ClickHouse or Redis service.")
 		return
 	}
-	fmt.Fprintln(stdout, scheduleLine(backup.Schedule))
+	fmt.Fprintln(stdout, "A copy every "+backup.Schedule.Every+", each kept "+backup.Schedule.Keep+".")
 	fmt.Fprintln(stdout)
 	for _, database := range backup.Databases {
 		printBackup(stdout, database, time.Now())
@@ -162,42 +195,11 @@ func printBackups(ctx context.Context, flags *flagSet, from string, stdout io.Wr
 }
 
 // backupSchedule is how often app is copied on server and how long each
-// copy is kept, "" for the server's own. What set names changes first.
+// copy is kept. What set names changes first.
 func backupSchedule(ctx context.Context, server, app string, set daemon.Schedule) (daemon.BackupSchedule, error) {
 	var schedule daemon.BackupSchedule
-	args := []string{"schedule", "--every", set.Every, "--keep", set.Keep}
-	if app != "" {
-		args = append(args, app)
-	}
-	err := sshJSON(ctx, server, args, nil, &schedule)
+	err := sshJSON(ctx, server, []string{"schedule", "--every", set.Every, "--keep", set.Keep, app}, nil, &schedule)
 	return schedule, err
-}
-
-// printSchedule changes the schedule of app on server, or the server's
-// for "", and shows it.
-func printSchedule(ctx context.Context, flags *flagSet, server, app string, set daemon.Schedule, stdout io.Writer) error {
-	schedule, err := backupSchedule(ctx, server, app, set)
-	if err != nil {
-		return err
-	}
-	if flags.json() {
-		return printJSON(stdout, schedule)
-	}
-	if app == "" {
-		done(stdout, "%s takes a copy every %s and keeps each %s. Apps with their own schedule keep it", server, schedule.Every, schedule.Keep)
-		return nil
-	}
-	done(stdout, "%s: a copy every %s, each kept %s. It counts within a minute", app, schedule.Every, schedule.Keep)
-	return nil
-}
-
-// scheduleLine says how often an app is copied, and whose schedule it is.
-func scheduleLine(schedule daemon.BackupSchedule) string {
-	whose := "The server's schedule."
-	if schedule.Own {
-		whose = "Its own schedule."
-	}
-	return "A copy every " + schedule.Every + ", each kept " + schedule.Keep + ". " + style.Muted.Render(whose)
 }
 
 // appBackups is how the databases of app are backed up: the copies, the
@@ -271,9 +273,9 @@ func checkLine(database protocol.DatabaseBackup, now time.Time) string {
 	return style.Success.Render(style.SymbolDone) + " Checked " + human.Ago(*database.CheckedAt, now) + ": the copy marked checked restored and read fine"
 }
 
-// backUp is `moin backup`: a copy of the app's databases now.
-func backUp(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("backup", "backup --app <app> --server <server> [--json]").withApp().withJSON()
+// backupsAdd is `moin backups add`: a copy of the app's databases now.
+func backupsAdd(ctx context.Context, args []string, stdout io.Writer) error {
+	flags := newFlags("backups add", "backups add --app <app> --server <server> [--json]").withApp().withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}

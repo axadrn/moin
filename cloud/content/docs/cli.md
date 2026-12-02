@@ -154,23 +154,22 @@ In the tables below, `…` stands for `--app <app> --server <server>`, which eve
 
 | Command | What it does |
 | --- | --- |
-| `moin backups` | the copies of every app, in your bucket and in moin cloud, one table with WHERE. The last restore check, and which copy it proved. `--app` and `--server` narrow it |
-| `moin backups … --every 1h --keep 30d` | how often the app is copied, and how long each copy stays. Give one or both. With `--server <server>` and no `--app`: the server's schedule. [How often](/docs/backups#how-often) |
-| `moin backup …` | a copy now |
-| `moin backup download …` | the newest copy as a file on your laptop, opened with your backup key, which moin asks for. `--to <copy>` another, `--out file` where, `--key-file` the key from a file. [Download a copy](/docs/backups#download-a-copy) |
-| `moin restore …` | pick a copy to go back to, from the bucket or moin cloud, or the undo of the last restore. A copy in moin cloud asks for your backup key |
-| `moin restore … --to <copy>` | the same, in a script: a copy from `moin backups`, a time like `2026-11-27T14:07` in UTC, `undo-…`, or `before-sql` |
+| `moin backups` | the copies of every app, in your bucket and in moin cloud, one table with WHERE. Each app's schedule, the last restore check, and which copy it proved. `--app` and `--server` narrow it. It never changes anything |
 | `moin backups … --from <server>` | the copies another server made, like one that is gone |
-| `moin restore … --from <server> --key` | restore one of them. moin asks for your backup key |
+| `moin backups add …` | a copy now |
+| `moin backups restore … --to <copy>` | go back to a copy from `moin backups`, a time like `2026-11-27T14:07` in UTC, `undo-…`, or `before-sql`. From the bucket or moin cloud. It asks first, and keeps the data from before as an undo. Without `--to` it lists the newest copies and stops |
+| `moin backups restore … --from <server> --to <copy>` | restore a copy another server made. It needs your backup key: `--key-file key.txt`, `--key-file -` for stdin, or else it is asked |
+| `moin backups download … --copy <copy>` | one copy as a file on your laptop, opened with your backup key. `--out file` where, `--out -` stdout, `--key-file` the key from a file. Without `--copy` it lists the newest copies and stops. [Download a copy](/docs/backups#download-a-copy) |
+| `moin backups set … --every 1h --keep 30d` | how often the app is copied, and how long each copy stays. Give one or both. Each app has its own: every hour, kept 7 days, until you set it. [How often](/docs/backups#how-often) |
 | `moin sql "<query>" …` | the rows of a query on the app's database. It only reads. `--limit 200` rows at most, `--db <name>` when the app has several. [Look at your data](/docs/backups#look-at-your-data) |
 | `moin sql --tables …` | the tables of the database |
-| `moin sql "<statement>" --write …` | change the data. moin shows the statement, asks, takes a copy, then runs it in one transaction. Undo it with `moin restore --app <app> --server <server> --to before-sql` |
+| `moin sql "<statement>" --write …` | change the data. moin shows the statement, asks, takes a copy, then runs it in one transaction. Undo it with `moin backups restore --app <app> --server <server> --to before-sql` |
 | `moin bucket --server <server>` | where the copies go, the bucket (never its secret) and moin cloud, the last good daily check, and whether your backup key is confirmed |
 | `moin bucket set --server <server>` | set the bucket. moin asks for each value, then shows your backup key once |
 | `moin bucket key --server <server>` | a new backup key of yours. `--public age1…` takes one you have |
 | `moin bucket confirm --server <server>` | paste your backup key. moin opens a fresh copy with it, on your laptop |
 
-An app with several databases: `moin restore` asks which one, `--db <name>` names it.
+An app with several databases: `--db <name>` names one.
 
 In a script, `moin bucket set` takes `--endpoint`, `--bucket` and `--access-key`, and reads the secret key from stdin. `--region` and `--path` are optional. Then confirm the key with `moin bucket confirm`. [Backups](/docs/backups#the-bucket)
 
@@ -272,7 +271,7 @@ moin backups --app my-app --server my-server --json
 
 A list is always a list, also with one entry. `moin backups --json` has one entry per app with its server, schedule and databases. `moin domains --json`, `moin env --json` and `moin deploys --json` have one per app too, each with its server and app. `moin keys --json`, `moin registry --json`, `moin alerts --json` and `moin knocks --json` have one per server.
 
-`moin deploy`, `moin rollback`, `moin backup` and `moin restore` take it too. Then the log goes to stderr, and stdout holds only the JSON.
+`moin deploy`, `moin rollback`, `moin backups add` and `moin backups restore` take it too. Then the log goes to stderr, and stdout holds only the JSON.
 
 `moin logs --json` prints the lines there are. It takes no `--follow`.
 
