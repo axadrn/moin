@@ -320,6 +320,10 @@ func TestRestoreNeedsTo(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "The newest copies of shop that prod made:") || !strings.Contains(err.Error(), "20261126T140000Z-3") || strings.Contains(err.Error(), "20261127T140000Z-2") {
 		t.Errorf("--db and --from: %v", err)
 	}
+	err = backups(t.Context(), []string{"restore", "--app", "shop", "--server", "web-1", "--db", "data/typo.db"}, strings.NewReader(""), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "shop has no database data/typo.db") {
+		t.Errorf("a --db the app does not have: %v", err)
+	}
 	fakeSSH(t, `[{"database": "data/app.db", "copies": []}]`)
 	err = backups(t.Context(), []string{"restore", "--app", "shop", "--server", "web-1"}, strings.NewReader(""), io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "has no copy yet. Take one: `moin backups add --app shop --server web-1`") {

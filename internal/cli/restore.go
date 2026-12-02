@@ -204,17 +204,21 @@ func backupsRestore(ctx context.Context, args []string, stdin io.Reader, stdout 
 // made them, "" for server.
 func needsCopy(flags *flagSet, need, app, server, from, name string, databases []databaseBackups) error {
 	var copies []storedCopy
+	known := name == ""
 	for _, database := range databases {
 		if name == "" || database.Database == name {
+			known = true
 			copies = append(copies, database.Copies...)
 		}
 	}
 	line := flags.lineWith(app, server, need)
-	if len(copies) == 0 && from != "" {
-		return fmt.Errorf("%s %s needs --%s, and %s made no copy of %s that %s can find. Type: `%s`", build.Name, flags.Name(), need, from, app, server, line)
-	}
-	if len(copies) == 0 {
-		return fmt.Errorf("%s %s needs --%s, and %s on %s has no copy yet. Take one: `%s backups add --app %s --server %s`", build.Name, flags.Name(), need, app, server, build.Name, app, server)
+	switch {
+	case !known:
+		return fmt.Errorf("%s has no database %s. See them with `%s backups --app %s --server %s`", app, name, build.Name, app, server)
+	case len(copies) == 0 && from != "":
+		return fmt.Errorf("%s %s needs --%s, and %s made no copy of %s that %s can find. Type: `%s`", build.Name, flags.Name(), need, from, cmp.Or(name, app), server, line)
+	case len(copies) == 0:
+		return fmt.Errorf("%s %s needs --%s, and %s on %s has no copy yet. Take one: `%s backups add --app %s --server %s`", build.Name, flags.Name(), need, cmp.Or(name, app), server, build.Name, app, server)
 	}
 	slices.SortStableFunc(copies, func(a, b storedCopy) int { return b.At.Compare(a.At) })
 	lines := ""
