@@ -105,7 +105,7 @@ func DeployHere(ctx context.Context, dir string, d Deploy, out io.Writer) (Resul
 		}
 		start.Image, start.ImageName = image, d.Image
 	}
-	before, _ := a.live(d.App)
+	before := a.live(d.App)
 	result, err := a.deployHere(ctx, start, out)
 	if err != nil {
 		return result, err
