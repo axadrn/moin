@@ -37,6 +37,13 @@ func Run(ctx context.Context, dir string) error {
 	if _, err := LoadConfig(); err != nil {
 		return err
 	}
+	// What an older moin closed moves into the config before anything
+	// reads it, right after an update. When it can't, the daemon still
+	// runs: it closes and opens nothing, and alerts (watch.look). It can
+	// go with moveServerJSON.
+	if err := moveServerJSON(dir); err != nil {
+		slog.Error("security", "problem", err)
+	}
 	a := newApps(dir)
 	// What a command that stopped left behind ends first: a restore's
 	// switch is one step, so the database is whole.

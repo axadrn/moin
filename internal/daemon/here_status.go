@@ -62,9 +62,9 @@ func StatusHere(ctx context.Context, dir string) Status {
 		status.Watchers = watchers
 	}
 	status.PublicSSH = PublicSSHHere(ctx, dir)
-	// Without what is closed the server can't tell whether a tunnel runs.
-	if file, _, err := loadSecurity(dir); err == nil {
-		tunnel := file.TunnelToken != ""
+	// Without its config the server can't tell whether a tunnel runs.
+	if closed, _, err := loadSecurity(dir); err == nil {
+		tunnel := closed.TunnelToken != ""
 		status.Tunnel = &tunnel
 	}
 	status.KnocksToday = knocksToday(dir)
