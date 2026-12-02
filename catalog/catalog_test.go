@@ -29,7 +29,8 @@ func TestTheBinaryHoldsTheCatalog(t *testing.T) {
 
 // TestEnvValuesAreDefaults: every value under environment uses a
 // variable, like ${ALLOW_SIGNUP:-false}, so our value is only the default
-// and moin env set changes it. A fixed value would always win.
+// and moin env set changes it. A fixed value would always win. Only PORT
+// stays fixed: moin routes to it.
 func TestEnvValuesAreDefaults(t *testing.T) {
 	folders, _ := fs.ReadDir(Files, ".")
 	for _, folder := range folders {
@@ -55,7 +56,7 @@ func TestEnvValuesAreDefaults(t *testing.T) {
 				}
 			}
 			for key, value := range environment {
-				if value == nil {
+				if value == nil || key == "PORT" {
 					continue // KEY: alone passes the env var on as it is
 				}
 				if text, ok := value.(string); !ok || !strings.Contains(text, "${") {

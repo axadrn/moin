@@ -5,7 +5,7 @@ services:
     # The image's user cannot write to the data folder moin mounts.
     user: root
     environment:
-      PORT: "${PORT:-3000}"
+      PORT: "3000"
       APP_URL: ${APP_URL}
       DATABASE_TYPE: ${DATABASE_TYPE:-postgres}
       DATABASE_HOST: ${DATABASE_HOST:-db}
