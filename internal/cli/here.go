@@ -334,6 +334,10 @@ func hereKeys(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 		value, err := daemon.RemoveKeyHere(ctx, name, *session)
 		return respond(stdout, value, err)
 	}
+	if len(args) > 0 && args[0] == "add" {
+		// A moin on a laptop from before names no key.
+		return fmt.Errorf("this server runs a newer %s than your laptop. Update yours: `%s update`. Then add the key with --name", build.Name, build.Name)
+	}
 	if len(args) > 0 {
 		return usageError("usage: here keys | set --name <name> | rm <name> --session <ssh connection>")
 	}

@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/axadrn/moin/internal/daemon"
 )
 
 // TestKeysList: moin keys lists every server's keys by name. A key
@@ -22,15 +24,35 @@ func TestKeysList(t *testing.T) {
 	}
 }
 
+// annaPub is a public key file, for keys add.
+const annaPub = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPQ1nX3Lf2mZ0bQ4c8yK3sN5rT7uW9xY1zA2bC4dE6fG anna@laptop\n"
+
+// fakeKeysSSH is a server for keys add: it answers list to `here keys`
+// and anna's key to `here keys set`. It returns the file of ssh's runs,
+// and the .pub file.
+func fakeKeysSSH(t *testing.T, list string) (runs, file string) {
+	testLaptop(t)
+	dir := t.TempDir()
+	runs = filepath.Join(dir, "runs")
+	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\ncase \"$*\" in\n" +
+		"*\"'keys' 'set'\"*) printf '%s' '{\"type\": \"ssh-ed25519\", \"name\": \"bob\", \"fingerprint\": \"SHA256:a\"}' ;;\n" +
+		"*) printf '%s' '" + list + "' ;;\nesac\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	file = filepath.Join(dir, "anna.pub")
+	if err := os.WriteFile(file, []byte(annaPub), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return runs, file
+}
+
 // TestAddKeyNeedsAName: keys add stops without a name, and with one that
 // cannot name a key, before it reaches the server. The name goes to the
 // server with the key.
 func TestAddKeyNeedsAName(t *testing.T) {
-	runs := fakeSSH(t, `{"type": "ssh-ed25519", "name": "anna", "fingerprint": "SHA256:a"}`)
-	file := filepath.Join(t.TempDir(), "anna.pub")
-	if err := os.WriteFile(file, []byte("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPQ1nX3Lf2mZ0bQ4c8yK3sN5rT7uW9xY1zA2bC4dE6fG anna@laptop\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	runs, file := fakeKeysSSH(t, `[]`)
 	for _, c := range []struct {
 		args []string
 		want string
@@ -48,14 +70,45 @@ func TestAddKeyNeedsAName(t *testing.T) {
 		t.Error("a key without a fitting name reached the server")
 	}
 	var out strings.Builder
-	if err := run(t.Context(), []string{"keys", "add", file, "--name", "anna", "--server", "prod"}, strings.NewReader(""), terminal(&out)); err != nil {
+	if err := run(t.Context(), []string{"keys", "add", file, "--name", "bob", "--server", "prod"}, strings.NewReader(""), terminal(&out)); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "anna may log in to prod as root now") {
+	if !strings.Contains(out.String(), "bob may log in to prod as root now") {
 		t.Errorf("keys add printed %q", out.String())
 	}
-	if args, _ := os.ReadFile(runs); !strings.Contains(string(args), "'keys' 'set' '--name' 'anna'") {
+	if args, _ := os.ReadFile(runs); !strings.Contains(string(args), "'keys' 'set' '--name' 'bob'") {
 		t.Errorf("ssh ran %q, want the name with the key", args)
+	}
+}
+
+// TestAddKeyRenames: a key on the server already gets the new name, and
+// moin says so. One that has a name asks first: in a script it needs
+// --yes, or nothing changes.
+func TestAddKeyRenames(t *testing.T) {
+	pub, _ := daemon.ParseKey(annaPub)
+	named := `[{"type": "ssh-ed25519", "name": "anna@laptop", "fingerprint": "` + pub.Fingerprint + `"}]`
+	runs, file := fakeKeysSSH(t, named)
+	err := run(t.Context(), []string{"keys", "add", file, "--name", "bob", "--server", "prod"}, strings.NewReader(""), new(strings.Builder))
+	if err == nil || !strings.Contains(err.Error(), "as anna@laptop. Call it bob from now on? Answer it on a terminal, or add --yes") {
+		t.Errorf("renaming a named key without --yes: got %v", err)
+	}
+	if args, _ := os.ReadFile(runs); strings.Contains(string(args), "'set'") {
+		t.Error("the key was renamed without a yes")
+	}
+	var out strings.Builder
+	if err := run(t.Context(), []string{"keys", "add", file, "--name", "bob", "--server", "prod", "--yes"}, strings.NewReader(""), terminal(&out)); err != nil {
+		t.Fatal(err)
+	}
+	if want := "The key anna@laptop (" + pub.Fingerprint + ") is now called bob"; !strings.Contains(out.String(), want) {
+		t.Errorf("keys add printed %q, want %q", out.String(), want)
+	}
+	_, file = fakeKeysSSH(t, `[{"type": "ssh-ed25519", "name": "", "fingerprint": "`+pub.Fingerprint+`"}]`)
+	out.Reset()
+	if err := run(t.Context(), []string{"keys", "add", file, "--name", "bob", "--server", "prod"}, strings.NewReader(""), terminal(&out)); err != nil {
+		t.Fatalf("a key without a name gets one without a question: %v", err)
+	}
+	if want := "The key " + pub.Fingerprint + " is now called bob"; !strings.Contains(out.String(), want) {
+		t.Errorf("keys add printed %q, want %q", out.String(), want)
 	}
 }
 

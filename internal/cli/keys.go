@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/axadrn/moin/internal/build"
@@ -74,9 +75,10 @@ type serverKeys struct {
 
 // addKey adds the public key in a .pub file, named after the person it
 // is for. The file and the name, left out, are asked on a terminal. The
-// key of a file added again gets the new name.
+// key of a file added again gets the new name; one that has a name asks
+// first.
 func addKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("keys add", "keys add <file.pub> --name <person> --server <server>").withServer()
+	flags := newFlags("keys add", "keys add <file.pub> --name <person> --server <server> [--yes]").withServer().withYes()
 	name := flags.String("name", "", flags.does("name"))
 	if err := flags.parse(args); err != nil {
 		return err
@@ -97,7 +99,8 @@ func addKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		}
 	}
 	body, err := os.ReadFile(file)
-	if err != nil || !isPublicKey(body) {
+	pub, ok := daemon.ParseKey(string(body))
+	if err != nil || !isPublicKey(body) || !ok {
 		return fmt.Errorf("%s is not a public SSH key: pass the .pub file, like ~/.ssh/id_ed25519.pub, never the private key", file)
 	}
 	switch {
@@ -111,9 +114,28 @@ func addKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if !daemon.ValidKeyName(*name) {
 		return fmt.Errorf("%q cannot name a key: letters, digits, dots, dashes and underscores", *name)
 	}
+	// The key may be on the server already: then it gets the new name.
+	var keys []daemon.Key
+	if err := sshJSON(ctx, server, []string{"keys"}, nil, &keys); err != nil {
+		return err
+	}
+	at := slices.IndexFunc(keys, func(key daemon.Key) bool { return key.Fingerprint == pub.Fingerprint })
+	if at >= 0 && keys[at].Name != "" && keys[at].Name != *name {
+		if err := confirm(stdin, stdout, flags.yes(), fmt.Sprintf("%s is on %s already, as %s. Call it %s from now on?", pub.Fingerprint, server, keys[at].Name, *name)); err != nil {
+			return err
+		}
+	}
 	var key daemon.Key
 	if err := sshJSON(ctx, server, []string{"keys", "set", "--name", *name}, bytes.NewReader(body), &key); err != nil {
 		return err
+	}
+	if at >= 0 {
+		was := pub.Fingerprint
+		if keys[at].Name != "" {
+			was = keys[at].Name + " (" + pub.Fingerprint + ")"
+		}
+		done(stdout, "The key %s is now called %s", was, key.Name)
+		return nil
 	}
 	done(stdout, "%s may log in to %s as root now", keyName(key), server)
 	return nil

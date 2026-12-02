@@ -393,11 +393,11 @@ pass "anna is out again"
 cut -d' ' -f1,2 "$work/bob.pub" | ssh prod 'cat >> /root/.ssh/authorized_keys'
 expect "a key without a name shows unknown, with the command that names it" "unknown.*SHA256:" moin keys --server prod
 said "the command names it" "keys add <file.pub> --name <person> --server prod"
-expect "moin keys add bob.pub --name bob gives the key a name" "bob may log in to prod" moin keys add "$work/bob.pub" --name bob --server prod
+expect "moin keys add bob.pub --name bob gives the key a name, and says so" "The key SHA256:.* is now called bob" moin keys add "$work/bob.pub" --name bob --server prod
 expect "moin keys lists bob by name" '"name": *"bob"' moin keys --server prod --json
 echo "$(cut -d' ' -f1,2 "$work/anna.pub") bob" | ssh prod 'cat >> /root/.ssh/authorized_keys'
 out=$(moin keys rm bob --server prod --yes 2>&1) && fail "two keys called bob, written by hand: moin keys rm bob stops" "$out"
-said "it says to take one out by its fingerprint" "keys rm SHA256:"
+said "it lists both keys and says to take one out by its fingerprint" "ssh-ed25519 SHA256:.*keys rm <fingerprint>"
 expect "moin keys rm <fingerprint> takes anna's key out" "can no longer log in" moin keys rm "$(fingerprint "$work/anna.pub")" --server prod --yes
 expect "moin keys rm bob takes bob out" "bob can no longer log in" moin keys rm bob --server prod --yes
 ssh prod 'useradd -m -s /bin/bash ada && mkdir -p /home/ada/.ssh && cp /root/.ssh/authorized_keys /home/ada/.ssh/ && chown -R ada: /home/ada/.ssh && echo "ada ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ada'

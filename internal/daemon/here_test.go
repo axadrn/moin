@@ -110,8 +110,10 @@ func TestRemoveKeyByAName(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := RemoveKeyHere(t.Context(), "anna", "")
-	if err == nil || !strings.Contains(err.Error(), "2 keys are called anna") || !strings.Contains(err.Error(), "moin keys rm SHA256:") {
-		t.Errorf("a name on two keys: want an error with the fingerprint, got %v", err)
+	// Both with their type, and no command ready to run: the first line
+	// is not always the key meant.
+	if err == nil || !strings.Contains(err.Error(), "2 keys are called anna: ssh-ed25519 SHA256:") || !strings.Contains(err.Error(), "moin keys rm <fingerprint> --server <server>") || strings.Contains(err.Error(), "keys rm SHA256:") {
+		t.Errorf("a name on two keys: want both fingerprints and a placeholder, got %v", err)
 	}
 	if _, err := RemoveKeyHere(t.Context(), "", ""); err == nil || !strings.Contains(err.Error(), "no key") {
 		t.Errorf("no name is no key, never the key without one: got %v", err)

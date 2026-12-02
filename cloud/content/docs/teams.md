@@ -21,9 +21,9 @@ moin keys rm anna --server my-server
 - `moin keys add anna.pub --name anna --server my-server` lets Anna in. Every key needs a name: letters, digits, dots, dashes and underscores. A name is on one key per server.
 - `moin keys rm anna --server my-server` takes her out. She can't log in from then on. It asks first, and needs `--yes` in a script.
 
-A key from before keeps the comment at its end, like `anna@laptop`, as its name. One without a comment shows as `unknown`. Add its `.pub` file again, with a name: `moin keys add anna.pub --name anna --server my-server`. The key stays as it is and gets the name.
+A key from before keeps the comment at its end, like `anna@laptop`, as its name. One without a comment shows as `unknown`. Add its `.pub` file again, with a name: `moin keys add anna.pub --name anna --server my-server`. The key stays as it is and gets the name, and moin says so. A key that has a name already asks first, and needs `--yes` in a script.
 
-Two keys with the same name, from before? `moin keys rm` takes neither and prints their fingerprints. Take one out by its fingerprint: `moin keys rm SHA256:… --server my-server`.
+Two keys with the same name, from before? `moin keys rm` takes neither and prints their types and fingerprints. Take out the one you mean by its fingerprint: `moin keys rm <fingerprint> --server my-server`.
 
 ## Someone leaves
 

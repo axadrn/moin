@@ -46,7 +46,7 @@ func KeysHere() ([]Key, error) {
 	}
 	keys := []Key{}
 	for line := range strings.Lines(string(body)) {
-		if key, ok := parseKey(line); ok {
+		if key, ok := ParseKey(line); ok {
 			keys = append(keys, key)
 		}
 	}
@@ -60,24 +60,10 @@ func AddKeyHere(line, name string) (Key, error) {
 	if !ValidKeyName(name) {
 		return Key{}, fmt.Errorf("%q cannot name a key: letters, digits, dots, dashes and underscores", name)
 	}
-	key, ok := parseKey(line)
+	key, ok := ParseKey(line)
 	if !ok {
 		return Key{}, errors.New("that is not a public SSH key: pass the .pub file, like ~/.ssh/id_ed25519.pub")
 	}
-	keys, err := KeysHere()
-	if err != nil {
-		return Key{}, err
-	}
-	for _, other := range keys {
-		if other.Name != name {
-			continue
-		}
-		if other.Fingerprint == key.Fingerprint {
-			return Key{}, fmt.Errorf("the key %s is there already, as %s", key.Fingerprint, name)
-		}
-		return Key{}, fmt.Errorf("the name %s is taken by the key %s: pick another with --name", name, other.Fingerprint)
-	}
-	key.Name = name
 	body, err := os.ReadFile(authorizedKeys)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Key{}, err
@@ -87,13 +73,20 @@ func AddKeyHere(line, name string) (Key, error) {
 	var text strings.Builder
 	found := false
 	for each := range strings.Lines(string(body)) {
-		if old, ok := parseKey(each); ok && old.Fingerprint == key.Fingerprint {
+		old, ok := ParseKey(each)
+		switch {
+		case ok && old.Name == name && old.Fingerprint == key.Fingerprint:
+			return Key{}, fmt.Errorf("the key %s is there already, as %s", key.Fingerprint, name)
+		case ok && old.Name == name:
+			return Key{}, fmt.Errorf("the name %s is taken by the key %s: pick another with --name", name, old.Fingerprint)
+		case ok && old.Fingerprint == key.Fingerprint:
 			text.WriteString(old.head + " " + name + "\n")
 			found = true
-			continue
+		default:
+			text.WriteString(each)
 		}
-		text.WriteString(each)
 	}
+	key.Name = name
 	if !found {
 		if text.Len() > 0 && !strings.HasSuffix(text.String(), "\n") {
 			text.WriteString("\n")
@@ -123,11 +116,11 @@ func RemoveKeyHere(ctx context.Context, match, session string) (Key, error) {
 		return Key{}, fmt.Errorf("no key %q: see them with `%s keys --server <server>`", match, build.Name)
 	}
 	if len(matches) > 1 {
-		var fingerprints []string
+		var each []string
 		for _, key := range matches {
-			fingerprints = append(fingerprints, key.Fingerprint)
+			each = append(each, key.Type+" "+key.Fingerprint)
 		}
-		return Key{}, fmt.Errorf("%d keys are called %s: %s. Take one out by its fingerprint: `%s keys rm %s --server <server>`", len(matches), match, strings.Join(fingerprints, ", "), build.Name, fingerprints[0])
+		return Key{}, fmt.Errorf("%d keys are called %s: %s. Take out the one you mean by its fingerprint: `%s keys rm <fingerprint> --server <server>`", len(matches), match, strings.Join(each, ", "), build.Name)
 	}
 	key := matches[0]
 	own := sessionKey(ctx, session)
@@ -143,7 +136,7 @@ func RemoveKeyHere(ctx context.Context, match, session string) (Key, error) {
 	}
 	var kept strings.Builder
 	for line := range strings.Lines(string(body)) {
-		if parsed, ok := parseKey(line); ok && parsed.Fingerprint == key.Fingerprint {
+		if parsed, ok := ParseKey(line); ok && parsed.Fingerprint == key.Fingerprint {
 			continue
 		}
 		kept.WriteString(line)
@@ -151,10 +144,10 @@ func RemoveKeyHere(ctx context.Context, match, session string) (Key, error) {
 	return key, writeWhole(authorizedKeys, []byte(kept.String()))
 }
 
-// parseKey reads one line of authorized_keys: options may come first,
-// then the type, the key and a comment, the key's name. Blank lines and #
-// comments are no key.
-func parseKey(line string) (Key, bool) {
+// ParseKey reads one line of authorized_keys or of a .pub file: options
+// may come first, then the type, the key and a comment, the key's name.
+// Blank lines and # comments are no key.
+func ParseKey(line string) (Key, bool) {
 	line = strings.TrimSpace(line)
 	if line == "" || strings.HasPrefix(line, "#") {
 		return Key{}, false
