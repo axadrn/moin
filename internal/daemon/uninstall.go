@@ -38,6 +38,13 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 		_ = exec.CommandContext(ctx, "systemctl", "daemon-reload").Run()
 	}
 
+	// The apps' projects and volumes are in app.json. It can go after the
+	// next release, like MoveToAppJSON.
+	if withApps {
+		if err := MoveToAppJSON(dir); err != nil {
+			return nil, err
+		}
+	}
 	a := newApps(dir)
 	appNames := a.names()
 	_, err := exec.LookPath("docker")

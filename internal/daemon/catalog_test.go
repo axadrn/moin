@@ -78,7 +78,7 @@ func TestUpdateApp(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
 	os.MkdirAll(a.releaseDir("shop", 1), 0o700)
-	os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("1"), 0o600)
+	writeState(a.appFile("shop"), App{Current: 1})
 	if _, err := UpdateAppHere(context.Background(), dir, "shop", "", io.Discard); err == nil || !strings.Contains(err.Error(), "not an app of the catalog") {
 		t.Errorf("your own app: %v", err)
 	}

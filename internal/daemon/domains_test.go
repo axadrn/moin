@@ -83,7 +83,7 @@ func TestServiceDomains(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
 	os.MkdirAll(a.releaseDir("shop", 1), 0o700)
-	os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("1"), 0o600)
+	writeState(a.appFile("shop"), App{Current: 1})
 	os.WriteFile(a.domainsFile("shop"), []byte("shop.example.com\napi.example.com api\n"), 0o600)
 	routing := a.routing("shop")
 	routing.InstantIP = ""

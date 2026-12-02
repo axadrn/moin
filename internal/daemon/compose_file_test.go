@@ -27,7 +27,7 @@ func composeRelease(t *testing.T, a *apps, config map[string]any, detected proto
 		t.Fatal(err)
 	}
 	// The project the app runs as, as switchProject wrote it.
-	if err := os.WriteFile(filepath.Join(a.appDir(app), "project"), []byte(app), 0o600); err != nil {
+	if err := writeState(a.appFile(app), App{Project: app}); err != nil {
 		t.Fatal(err)
 	}
 	routed, err := route(app, detected, start.Domains)

@@ -208,8 +208,7 @@ func TestWriteRoutes(t *testing.T) {
 	}
 	saveJSON(filepath.Join(dir, "compose.json"), map[string]any{"services": map[string]any{"web": map[string]any{"image": "shop:1"}}})
 	saveJSON(filepath.Join(dir, "detected.json"), protocol.Detected{Service: "web", Port: 8080, Domains: []string{"shop.example.com"}})
-	os.WriteFile(filepath.Join(a.appDir(app), "current"), []byte("1"), 0o600)
-	os.WriteFile(filepath.Join(a.appDir(app), "project"), []byte(app), 0o600)
+	writeState(a.appFile(app), App{Current: 1, Project: app})
 	if err := writePassword(a.passwordFile(app), []byte("ada:$2a$10$hash\n")); err != nil {
 		t.Fatal(err)
 	}
