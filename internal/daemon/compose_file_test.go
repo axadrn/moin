@@ -270,7 +270,7 @@ func TestComposeFileLeavesTheInstantAddress(t *testing.T) {
 // server, so the compose file asks for none. The www redirect stays.
 func TestComposeFileLeavesThePassword(t *testing.T) {
 	a := newApps(t.TempDir())
-	if err := writePassword(a.passwordFile("my-app"), []byte("ada:$2a$10$hash\n")); err != nil {
+	if err := writeState(a.appFile("my-app"), App{Password: &Password{User: "ada", Hash: "$2a$10$hash"}}); err != nil {
 		t.Fatal(err)
 	}
 	src := filepath.Join(a.releaseDir("my-app", 2), "src")

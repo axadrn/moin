@@ -208,10 +208,7 @@ func TestWriteRoutes(t *testing.T) {
 	}
 	saveJSON(filepath.Join(dir, "compose.json"), map[string]any{"services": map[string]any{"web": map[string]any{"image": "shop:1"}}})
 	saveJSON(filepath.Join(dir, "detected.json"), protocol.Detected{Service: "web", Port: 8080, Domains: []string{"shop.example.com"}})
-	writeState(a.appFile(app), App{Current: 1, Project: app})
-	if err := writePassword(a.passwordFile(app), []byte("ada:$2a$10$hash\n")); err != nil {
-		t.Fatal(err)
-	}
+	writeState(a.appFile(app), App{Current: 1, Project: app, Password: &Password{User: "ada", Hash: "$2a$10$hash"}})
 	if err := a.writeRoutes(app); err != nil {
 		t.Fatal(err)
 	}
@@ -223,13 +220,13 @@ func TestWriteRoutes(t *testing.T) {
 	if err != nil || !strings.Contains(string(body), "Host(`shop.example.com`)") || !strings.Contains(string(body), "ada:$2a$10$hash") || !strings.Contains(string(body), "http://shop-web-1:8080") {
 		t.Fatalf("the routes file: %v\n%s", err, body)
 	}
-	for _, file := range []string{a.passwordFile(app), a.routesFile(app)} {
+	for _, file := range []string{a.appFile(app), a.routesFile(app)} {
 		if info, err := os.Stat(file); err != nil || info.Mode().Perm() != 0o600 {
 			t.Errorf("%s: %v %v", file, info, err)
 		}
 	}
 	// Without its password the app asks for none.
-	if err := writePassword(a.passwordFile(app), nil); err != nil {
+	if err := writeState(a.appFile(app), App{Current: 1, Project: app}); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.writeRoutes(app); err != nil {

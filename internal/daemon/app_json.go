@@ -7,7 +7,8 @@ import (
 	"path/filepath"
 )
 
-// App is what moin knows about an app, in apps/<app>/app.json. Every
+// App is what moin knows about an app, in apps/<app>/app.json, a file
+// only root reads: it holds the hash of the app's password. Every
 // write holds the app's lock (apps.lock) and replaces the file whole
 // (change), so two writers never lose each other's change.
 type App struct {
@@ -23,6 +24,10 @@ type App struct {
 	Images []string `json:"images,omitempty"`
 	// BeforeSQL is the copy taken before the last `moin sql --write`.
 	BeforeSQL *sqlNote `json:"before_sql,omitempty"`
+	// Domains are its domains, each with the service it reaches.
+	Domains []Domain `json:"domains,omitempty"`
+	// Password is the user and the hash of its password, nil without one.
+	Password *Password `json:"password,omitempty"`
 }
 
 func (a *apps) appFile(app string) string { return filepath.Join(a.appDir(app), "app.json") }

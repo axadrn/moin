@@ -112,7 +112,9 @@ func hasSource(start protocol.DeployStart) bool {
 // it, then follow its databases and clean up. A deploy without a number
 // gets the next one here, once it holds the app's lock: two deploys at
 // once, like one from your laptop and one of a branch the server follows,
-// never take the same number, and neither wipes the other's release.
+// never take the same number, and neither wipes the other's release. The
+// domains are read under the lock too, so a deploy that waited never
+// starts with a list older than app.json.
 // Every line goes to logf and to the release's deploy log, and the
 // release's record says how it ended (startRecord).
 func (a *apps) runDeploy(ctx context.Context, deploy *protocol.DeployStart, logf func(string, ...any)) (_ protocol.Detected, err error) {
@@ -123,6 +125,7 @@ func (a *apps) runDeploy(ctx context.Context, deploy *protocol.DeployStart, logf
 	if deploy.Number == 0 {
 		deploy.Number = a.nextNumber(deploy.App)
 	}
+	deploy.Domains = a.routing(deploy.App)
 	start := *deploy
 	record, err := a.startRecord(start, logf)
 	if err != nil {
