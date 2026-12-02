@@ -333,41 +333,11 @@ func TestRestoreNeedsTo(t *testing.T) {
 	}
 }
 
-// The old words stop and print the new form, with placeholders only.
-// They never act: no server is asked.
-func TestOldBackupWordsStop(t *testing.T) {
-	runs := fakeSSH(t, `[]`)
-	for args, want := range map[string]string{
-		"backup --app shop --server web-1":                        "moin backup does not exist. A copy now: `moin backups add --app <app> --server <server>`",
-		"backup download --app shop --server web-1 --to c1":       "moin backup download does not exist. Download a copy: `moin backups download --app <app> --server <server> --copy <copy>`",
-		"backup --app shop download":                              "moin backup download does not exist",
-		"restore --app shop --server web-1 --to c1 --key":         "moin restore does not exist. Go back to a copy: `moin backups restore --app <app> --server <server> --to <copy>`",
-		"backups --app shop --server web-1 --every 1h":            "moin backups only shows now. Set the schedule: `moin backups set --app <app> --server <server> --every <1h> --keep <7d>`",
-		"backups --server web-1 --every 1d":                       "a server has no schedule of its own any more: each app has its own. Set one: `moin backups set --app <app> --server <server> --every <1h> --keep <7d>`",
-		"backups --keep=30d --app shop":                           "moin backups only shows now",
-		"backups download --app shop --server web-1 --to c1":      "--to does not exist for moin backups download",
-		"backups restore --app shop --server web-1 --to c1 --key": "--key does not exist for moin backups restore",
-	} {
-		err := run(t.Context(), strings.Fields(args), strings.NewReader(""), io.Discard)
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("moin %s: %v, want %q", args, err, want)
-		}
-	}
-	if ran, _ := os.ReadFile(runs); len(ran) > 0 {
-		t.Errorf("an old word reached a server: %q", ran)
-	}
-}
-
-// The old bucket words stop and print the new form, with placeholders
-// only. They never act: no server is asked.
-func TestOldBucketWordsStop(t *testing.T) {
+// backups set changes one thing at a time and stops on what does not
+// fit, with placeholders only. A stop never acts: no server is asked.
+func TestBackupsSetStops(t *testing.T) {
 	runs := fakeSSH(t, `{}`)
 	for args, want := range map[string]string{
-		"bucket --server web-1":                                "moin bucket does not exist. Where the copies go: `moin backups --server <server>`",
-		"bucket set --server web-1 --bucket b --access-key k":  "moin bucket set does not exist. Set the bucket: `moin backups set --server <server> --bucket <name>`",
-		"bucket key --server web-1":                            "moin bucket key does not exist. A new backup key: `moin backups set --server <server> --new-key`",
-		"bucket --server web-1 key --public age1x":             "Or one you have: `moin backups set --server <server> --public-key <age1…>`",
-		"bucket confirm --server web-1":                        "moin bucket confirm does not exist. Confirm your backup key: `moin backups confirm --server <server>`",
 		"backups set --server web-1 --bucket b --every 1h":     "changes one thing at a time",
 		"backups set --server web-1 --new-key --public-key a":  "changes one thing at a time",
 		"backups set --server web-1 --bucket b --new-key":      "Only --public-key may come with --bucket",
@@ -376,7 +346,6 @@ func TestOldBucketWordsStop(t *testing.T) {
 		"backups set --server web-1":                           "moin backups set needs what to set",
 		"backups set --server web-1 --public-key not-a-key":    "--public-key is not the public half of a backup key",
 		"backups set --server web-1 --new-key":                 "a new backup key is shown only on a terminal. Or give one you have: `moin backups set --server web-1 --public-key <age1…>`",
-		"backups confirm web-1":                                "moin backups confirm takes no word. The server is --server web-1",
 	} {
 		err := run(t.Context(), strings.Fields(args), strings.NewReader(""), io.Discard)
 		if err == nil || !strings.Contains(err.Error(), want) {

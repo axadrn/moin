@@ -46,8 +46,6 @@ bucket:
   access_key: key
   secret_key: secret
 backups:
-  every: 1d
-  keep: 30d
   apps:
     shop:
       every: 15m
@@ -60,8 +58,7 @@ mounts: [/mnt/media]
 	if config.Name != "prod" || config.Watchers[0].Token != "t1" || config.Alerts[0].ChatID != "42" || config.Bucket.SecretKey != "secret" || config.Mounts[0] != "/mnt/media" {
 		t.Fatalf("config = %+v", config)
 	}
-	// An app takes what it sets and the default for the rest. The
-	// server's own schedule from before reads, and counts no more.
+	// An app takes what it sets and the default for the rest.
 	if every, keep := config.schedule("shop"); every != 15*time.Minute || keep != 7*day {
 		t.Errorf("shop: every %s, keep %s", every, keep)
 	}
@@ -88,14 +85,14 @@ func TestConfigDefaults(t *testing.T) {
 // long copies are kept without a word.
 func TestConfigMistakes(t *testing.T) {
 	for body, want := range map[string]string{
-		"backups: {apps: {shop: {keep: 7}}}":          `"7" is not a time span`,
-		"backups: {apps: {shop: {every: 1w}}}":        `"1w" is not a time span`,
-		"backups: {apps: {shop: {every: 1m}}}":        "too often",
-		"backups: {apps: {shop: {keep: forever}}}":    "backups of shop",
-		"bucket: {bucket: b}":                         "access_key and secret_key",
-		"watchers: [{token: t}]":                      "no url",
-		"name: [":                                     "config.yml",
-		"backups: {every: 1h, keeps: 7d}\nname: prod": "field keeps not found",
+		"backups: {apps: {shop: {keep: 7}}}":         `"7" is not a time span`,
+		"backups: {apps: {shop: {every: 1w}}}":       `"1w" is not a time span`,
+		"backups: {apps: {shop: {every: 1m}}}":       "too often",
+		"backups: {apps: {shop: {keep: forever}}}":   "backups of shop",
+		"bucket: {bucket: b}":                        "access_key and secret_key",
+		"watchers: [{token: t}]":                     "no url",
+		"name: [":                                    "config.yml",
+		"backups: {apps: {}, keeps: 7d}\nname: prod": "field keeps not found",
 	} {
 		useConfig(t, body)
 		_, err := LoadConfig()
@@ -150,7 +147,7 @@ func TestScheduleLimits(t *testing.T) {
 			t.Errorf("%q: %v", body, err)
 		}
 	}
-	useConfig(t, "backups:\n  every: 5m\n  keep: 1d\n")
+	useConfig(t, "backups:\n  apps:\n    shop:\n      every: 5m\n      keep: 1d\n")
 	if _, err := LoadConfig(); err != nil {
 		t.Errorf("the least of both: %v", err)
 	}

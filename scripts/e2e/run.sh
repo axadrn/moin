@@ -261,8 +261,6 @@ step "2. Everyday work on $shop"
 sed -i 's/"v1"/"v2"/' index.js && commit v2
 out=$(moin deploy --app "$shop" 2>&1) && fail "moin deploy without --server stops: moin never picks a server" "$out"
 said "it prints the command to type, and where $shop runs" "moin deploy --app $shop --server <server>.*$shop runs on prod"
-out=$(moin logs "$shop" 2>&1) && fail "the app as a word stops: it never acts" "$out"
-said "it prints the new form" "The app is a flag. Type: .?moin logs --app <app> --server <server>"
 expect "moin deploy --app $shop --server prod deploys v2" "$shop v[0-9]+ is live" moin deploy --app "$shop" --server prod
 eventually 60 "v2 answers" "shop v2" get "$shop_url/"
 git clone -q "$work/$shop" "$work/old-$shop" && git -C "$work/old-$shop" reset -q --hard HEAD~1
@@ -279,8 +277,6 @@ refuse "moin env set --file shows no value" "hello-e2e" moin env set --file "$wo
 expect "moin env set E2E_ONE takes its value from stdin" "adds E2E_ONE" sh -c "echo e2e-one | '$work/moin' env set E2E_ONE --app '$shop' --server prod"
 out=$(moin env rm E2E_ONE --app "$shop" --server prod 2>&1) && fail "moin env rm without a terminal and without --yes stops" "$out"
 expect "moin env rm E2E_ONE --yes removes it" "removes E2E_ONE" moin env rm E2E_ONE --app "$shop" --server prod --yes
-out=$(moin env edit --app "$shop" --server prod 2>&1) && fail "moin env edit is gone" "$out"
-said "it prints the new form" "env set --file <file\|-> --app <app> --server <server>"
 expect "moin env lists GREETING of $shop" "GREETING" moin env --app "$shop" --server prod
 expect "moin env alone lists every app" "$shop" moin env
 refuse "moin env shows no value" "hello-e2e" moin env --app "$shop" --server prod

@@ -99,7 +99,7 @@ my-app · 9e8d7c6 → my-server
 
 - A deploy from before moin kept the folder has none. Then only the commit is checked. The next deploy keeps the folder.
 - Two apps from the same folder, like a staging and a production app, share it all. The check lets both deploy. That is on purpose.
-- An app that [follows a branch](#deploy-from-ci) takes no deploy from a folder, not even with `--force`: `my-app follows main on my-server. Push to deploy, or stop following first: moin follow --app my-app --server my-server --off`.
+- An app that [follows a branch](#deploy-from-ci) takes no deploy from a folder, not even with `--force`: `my-app follows main on my-server. Push to deploy, or stop following first: moin follow rm --app my-app --server my-server`.
 
 ## What moin reads from compose.yml
 

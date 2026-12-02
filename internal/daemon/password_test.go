@@ -62,10 +62,10 @@ func TestPasswordUserHere(t *testing.T) {
 	}
 }
 
-// TestFailedPasswordOffKeepsIt: when the deploy of `password off` fails,
+// TestFailedPasswordRmKeepsIt: when the deploy of `password rm` fails,
 // the password stays, in app.json and in the routes: the app never opens
 // by mistake.
-func TestFailedPasswordOffKeepsIt(t *testing.T) {
+func TestFailedPasswordRmKeepsIt(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
 	password := &Password{User: "ada", Hash: "$2a$10$hash"}
@@ -78,7 +78,7 @@ func TestFailedPasswordOffKeepsIt(t *testing.T) {
 		t.Fatalf("the deploy did not fail:\n%s", log.String())
 	}
 	if state, _ := a.load("shop"); state.Password == nil || *state.Password != *password {
-		t.Errorf("the password is %+v after a failed password off", state.Password)
+		t.Errorf("the password is %+v after a failed password rm", state.Password)
 	}
 	if users, err := a.passwordUsers("shop"); err != nil || len(users) != 1 {
 		t.Errorf("the routes would ask with %v, %v", users, err)

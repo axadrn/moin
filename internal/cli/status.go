@@ -96,9 +96,7 @@ func findServer(name string) (serverLine, bool) {
 }
 
 // knownServer is name when this laptop has a server of that name. Any
-// other word stops: moin never takes it as a host to try. A word that is
-// how this laptop reaches one, like root@203.0.113.7 for 203.0.113.7,
-// stops with that server's name.
+// other word stops: moin never takes it as a host to try.
 func knownServer(name string) (string, error) {
 	lines, err := readServers()
 	if err != nil {
@@ -111,85 +109,12 @@ func knownServer(name string) (string, error) {
 	if slices.Contains(names, name) {
 		return name, nil
 	}
-	// The target first: only then user@ and the name, like root@web-1.
-	_, host, found := strings.Cut(name, "@")
-	for _, matches := range []func(serverLine) bool{
-		func(line serverLine) bool { return line.target == name },
-		func(line serverLine) bool { return found && host == line.name },
-	} {
-		if index := slices.IndexFunc(lines, matches); index >= 0 {
-			return "", calledOther{typed: name, name: lines[index].name}
-		}
-	}
 	yours := ""
 	if len(names) > 0 {
 		yours = " Yours: " + strings.Join(names, ", ") + "."
 	}
 	// Never the word typed: it may hold a secret. Only your servers.
 	return "", fmt.Errorf("no server by that name on this laptop.%s Add it: `%s servers add <user@host>`", yours, build.Name)
-}
-
-// calledOther is a value of --server that this laptop calls by another
-// name: how it reaches the server, or the word it went by before.
-type calledOther struct {
-	typed, name string
-}
-
-func (e calledOther) Error() string {
-	return fmt.Sprintf("%s is %s on this laptop", e.typed, e.name)
-}
-
-// line is the command to type, with the server's name. It is built from
-// the command's own words, --app and --server, and <…> for anything
-// else: it never replays what you typed, which may hold a secret, like a
-// token.
-func (e calledOther) line(args []string) string {
-	words := commandWords(args)
-	rest := args[len(words):]
-	parts := append([]string{build.Name}, words...)
-	app, others := "", 0
-	for i := 0; i < len(rest); i++ {
-		if rest[i] == "--" {
-			// What follows is a command's own, like exec's: never a flag.
-			others += len(rest) - i
-			break
-		}
-		name, value, hasValue := strings.Cut(strings.TrimLeft(rest[i], "-"), "=")
-		if !strings.HasPrefix(rest[i], "-") || (name != "app" && name != "server") {
-			others++
-			continue
-		}
-		if !hasValue && i+1 < len(rest) {
-			value = rest[i+1]
-			i++
-		}
-		if name == "app" && checkApp(value) == nil {
-			app = value
-		}
-	}
-	if app != "" {
-		parts = append(parts, "--app", app)
-	}
-	parts = append(parts, "--server", e.name)
-	if others > 0 {
-		parts = append(parts, "<…>")
-	}
-	return strings.Join(parts, " ")
-}
-
-// commandWords are the first words of args that name a command of the
-// table, like keys rm.
-func commandWords(args []string) []string {
-	longest := 0
-	for _, group := range commandTable {
-		for _, row := range group.Commands {
-			fields := strings.Fields(row.Words)
-			if len(fields) > longest && len(args) >= len(fields) && slices.Equal(args[:len(fields)], fields) {
-				longest = len(fields)
-			}
-		}
-	}
-	return args[:longest]
 }
 
 // parseServers reads one server per line. Blank lines and # comments are

@@ -62,7 +62,7 @@ func (f *flagSet) appNamed() string {
 // --app and --server are both needed: without one it stops.
 func appFlags(ctx context.Context, flags *flagSet, words int) (app string, rest []string, err error) {
 	if flags.NArg() > words {
-		return "", nil, flags.extraWord(words)
+		return "", nil, flags.wrong()
 	}
 	app, server := flags.appNamed(), flags.serverNamed()
 	if app != "" {
@@ -82,19 +82,6 @@ func checkApp(name string) error {
 		return fmt.Errorf("%q is not an app name: lowercase letters, digits and dashes", name)
 	}
 	return nil
-}
-
-// extraWord is a word too many, like the app of `moin logs shop`, as
-// moin took it before. It never acts: it says the command to type now.
-func (f *flagSet) extraWord(words int) error {
-	if f.NArg() > words+1 || f.appNamed() != "" || checkApp(f.Arg(0)) != nil {
-		return f.wrong()
-	}
-	line := f.line("<app>", cmp.Or(f.serverNamed(), "<server>"), f.NArg()-1)
-	if words == 0 {
-		return fmt.Errorf("%s %s takes no word. The app is a flag. Type: `%s`", build.Name, f.Name(), line)
-	}
-	return fmt.Errorf("%s %s takes the app as a flag, not as a word. Type: `%s`", build.Name, f.Name(), line)
 }
 
 // missing stops a command for one app without --app or --server. It
@@ -271,7 +258,7 @@ func onApp(ctx context.Context, flags *flagSet, app string, do func(server strin
 // list.
 func eachApp(ctx context.Context, flags *flagSet, do func(server, app string) error) error {
 	if flags.NArg() > 0 {
-		return flags.extraWord(0)
+		return flags.wrong()
 	}
 	app, server := flags.appNamed(), flags.serverNamed()
 	if app != "" {
@@ -343,13 +330,10 @@ func noApps(flags *flagSet, what string) string {
 // the file of `keys add`. Without --server it stops with the command to
 // type and your servers.
 func serverFlags(flags *flagSet, words int) (server string, rest []string, err error) {
-	server = flags.serverNamed()
-	// A word that is a server, as moin took it before, also when the
-	// command takes a word there.
-	_, known := serverOf(flags.Arg(0))
-	if flags.NArg() > words || server == "" && known {
-		return "", nil, flags.serverWord(words)
+	if flags.NArg() > words {
+		return "", nil, flags.wrong()
 	}
+	server = flags.serverNamed()
 	if server == "" {
 		servers, err := loadServers()
 		if err != nil {
@@ -361,47 +345,6 @@ func serverFlags(flags *flagSet, words int) (server string, rest []string, err e
 		return "", nil, fmt.Errorf("%s %s needs --server. Type: `%s`. Yours: %s", build.Name, flags.Name(), flags.line("", "<server>", flags.NArg()), strings.Join(servers, ", "))
 	}
 	return server, flags.Args(), nil
-}
-
-// noServerWord stops a command whose words are never a server, like the
-// url of `watcher connect`, when its first word is one: with --server
-// too, moin cannot tell which was meant, and never guesses.
-func noServerWord(flags *flagSet) error {
-	if _, known := serverOf(flags.Arg(0)); known && flags.serverNamed() != "" {
-		return flags.wrong()
-	}
-	return nil
-}
-
-// serverOf is the name of the server word is, by its name or by how
-// this laptop reaches it, and whether this laptop has it.
-func serverOf(word string) (string, bool) {
-	name, err := knownServer(word)
-	var other calledOther
-	if errors.As(err, &other) {
-		return other.name, true
-	}
-	return name, err == nil
-}
-
-// serverWord is the server as a word, like `moin secure web-1`, as moin
-// took it before. It never acts: it says the command to type now.
-// The word is named only when it is a server of this laptop, by its
-// name: anything else typed may hold a secret.
-func (f *flagSet) serverWord(words int) error {
-	if f.NArg() > words+1 || f.serverNamed() != "" {
-		return f.wrong()
-	}
-	server, known := serverOf(f.Arg(0))
-	what := "--server " + server
-	if !known {
-		server, what = "<server>", "a flag"
-	}
-	line := f.line("", server, f.NArg()-1)
-	if words == 0 {
-		return fmt.Errorf("%s %s takes no word. The server is %s. Type: `%s`", build.Name, f.Name(), what, line)
-	}
-	return fmt.Errorf("%s %s takes the server as %s, not as a word. Type: `%s`", build.Name, f.Name(), what, line)
 }
 
 // listedServer is the server a list of servers hints at: the one it
@@ -417,7 +360,7 @@ func listedServer(first string, many int) string {
 // every server of this laptop.
 func listServers(flags *flagSet) ([]string, error) {
 	if flags.NArg() > 0 {
-		return nil, flags.serverWord(0)
+		return nil, flags.wrong()
 	}
 	if server := flags.serverNamed(); server != "" {
 		return []string{server}, nil

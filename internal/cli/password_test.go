@@ -86,11 +86,12 @@ func TestPasswordShowsTheUser(t *testing.T) {
 	}
 }
 
-// TestPasswordOldFormsStop: the verb comes first. Old forms get the
-// usage error every command has and reach no server.
-func TestPasswordOldFormsStop(t *testing.T) {
+// TestPasswordVerbComesFirst: the verb comes right after password. A
+// word that is no verb, or a verb after the flags, gets the usage error
+// every command has and reaches no server.
+func TestPasswordVerbComesFirst(t *testing.T) {
 	runs, _ := fakeServer(t, "")
-	for _, args := range []string{"off --app shop --server prod", "--app shop --server prod --user ada", "--app shop --server prod set"} {
+	for _, args := range []string{"nope --app shop --server prod", "--app shop --server prod set"} {
 		err := password(context.Background(), strings.Fields(args), strings.NewReader("open sesame\n"), &bytes.Buffer{})
 		if !errors.As(err, new(usageError)) {
 			t.Errorf("%s: %v, want a usage error", args, err)
@@ -101,11 +102,11 @@ func TestPasswordOldFormsStop(t *testing.T) {
 	}
 }
 
-// TestHerePasswordNeedsItsVerb: the server takes the old form of a CLI
-// of another version for no other command: it is a usage error, which
-// says to update both.
+// TestHerePasswordNeedsItsVerb: on the server, a password command
+// without its verb is a usage error, which says to update both. A CLI of
+// another version never sets or removes a password by mistake.
 func TestHerePasswordNeedsItsVerb(t *testing.T) {
-	for _, args := range [][]string{{"shop", "--user", "moin"}, {"shop", "--off"}, {"shop"}} {
+	for _, args := range [][]string{{"shop", "--user", "moin"}, {"shop"}} {
 		err := herePassword(context.Background(), t.TempDir(), args, strings.NewReader("open sesame\n"), &bytes.Buffer{})
 		if !errors.As(err, new(usageError)) {
 			t.Errorf("here password %q: %v, want a usage error", args, err)

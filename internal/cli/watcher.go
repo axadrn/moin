@@ -167,9 +167,6 @@ func watcherConnect(ctx context.Context, args []string, stdin io.Reader, stdout 
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	if err := noServerWord(flags); err != nil {
-		return err
-	}
 	server, rest, err := serverFlags(flags, 2)
 	if err != nil {
 		return err
@@ -196,9 +193,6 @@ func watcherConnect(ctx context.Context, args []string, stdin io.Reader, stdout 
 func watcherDisconnect(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("watcher disconnect", "watcher disconnect [url] --server <server> [--yes]").withServer().withYes()
 	if err := flags.parse(args); err != nil {
-		return err
-	}
-	if err := noServerWord(flags); err != nil {
 		return err
 	}
 	server, rest, err := serverFlags(flags, 1)
@@ -267,10 +261,7 @@ func watcherToken(args []string, stdin io.Reader, stdout io.Writer) error {
 	}
 	name := *server
 	if flags.NArg() > 0 {
-		if flags.NArg() > 1 || name != "" {
-			return flags.wrong()
-		}
-		return fmt.Errorf("%s watcher token takes no word. The server is a flag. Type: `%s`", build.Name, flags.line("", "<server>", 0))
+		return flags.wrong()
 	}
 	if name == "" {
 		return fmt.Errorf("%s watcher token needs --server: the name of the server this token is for, like web-1. Type: `%s`", build.Name, flags.line("", "<server>", 0))

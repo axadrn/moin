@@ -364,10 +364,6 @@ func hereKeys(args []string, stdin io.Reader, stdout io.Writer) error {
 		value, err := daemon.RemoveKeyHere(name)
 		return respond(stdout, value, err)
 	}
-	if len(args) > 0 && args[0] == "add" {
-		// A moin on a laptop from before names no key.
-		return fmt.Errorf("this server runs a newer %s than your laptop. Update yours: `%s update`. Then add the key with --name", build.Name, build.Name)
-	}
 	if len(args) > 0 {
 		return usageError("usage: here keys | set --name <name> | rename <name|fingerprint> <new-name> | rm <name|fingerprint>")
 	}

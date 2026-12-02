@@ -148,23 +148,6 @@ func TestWarnNewer(t *testing.T) {
 	}
 }
 
-// moin update with a word, as it took a server or a catalog app before,
-// says the new form. It never acts on it.
-func TestUpdateWord(t *testing.T) {
-	testLaptop(t)
-	for word, want := range map[string]string{
-		"prod":                  "moin update takes no word. The server is --server prod. Type: `moin update --server prod`",
-		"umami":                 "moin update takes no word. A server is --server, a catalog app is --app. Type: `moin update --server <server>` or `moin update --app <app> --server <server>`",
-		"umami --server prod":   "moin update takes no word. The app is a flag. Type: `moin update --app <app> --server prod`",
-		"prod --version 2.15.1": "moin update takes no word. The app is a flag. Type: `moin update --app <app> --server <server> --version <version>`",
-		"203.0.113.7":           "moin update takes no word. The server is a flag. Type: `moin update --server <server>`",
-	} {
-		if err := update(t.Context(), strings.Fields(word), io.Discard); err == nil || err.Error() != want {
-			t.Errorf("moin update %s:\n got %v\nwant %s", word, err, want)
-		}
-	}
-}
-
 // moin update --server updates that server: it asks for no app.
 func TestUpdateServerAsksForNoApp(t *testing.T) {
 	runs := fakeSSH(t, "")
