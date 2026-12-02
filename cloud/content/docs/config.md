@@ -148,7 +148,7 @@ What is closed on the server. Without it, nothing is.
 - `firewall`: every other port is closed too, but 80 and 443 for the web.
 - `tunnel_token`: the web comes through a Cloudflare Tunnel, and 80 and 443 close too.
 
-Change it with `moin secure --server my-server`, not by hand: it checks first that you can still get in. When you replace the whole file, keep this block. The daemon puts back what it says every 5 minutes. While the file has a mistake, it closes nothing. [Security](/docs/security)
+Change it with `moin secure --server my-server`, not by hand: it checks first that you can still get in. When you replace the whole file, keep this block. The daemon puts back what it says every minute. While the file has a mistake, it closes nothing. [Security](/docs/security)
 
 ## Elsewhere on the server
 

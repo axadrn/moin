@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log/slog"
 	"os/exec"
@@ -22,12 +21,10 @@ import (
 // image trusts. No password leaves the container and the daemon links no
 // Postgres driver.
 
-// pgTarget is a running Postgres service: its container, the exact image
-// it runs with its command, its user and database.
+// pgTarget is a running Postgres service: its container, its user and
+// database.
 type pgTarget struct {
 	container string
-	image     string
-	command   []string
 	user      string
 	database  string
 }
@@ -35,35 +32,19 @@ type pgTarget struct {
 // postgres finds the running container of a Postgres service of an app,
 // with the user and database its environment names.
 func (a *apps) postgres(ctx context.Context, app string, database protocol.Database) (pgTarget, error) {
-	if !protocol.ValidAppName(app) || !validService(database.Service) {
-		return pgTarget{}, errors.New("invalid app or service name")
-	}
-	out, err := a.output(ctx, "docker", "ps", "-q", "--filter", "status=running",
-		"--filter", "label=com.docker.compose.project="+a.projectOf(app),
-		"--filter", "label=com.docker.compose.service="+database.Service)
+	container, err := a.serviceContainer(ctx, app, database.Service, "Postgres")
 	if err != nil {
 		return pgTarget{}, err
 	}
-	container, _, _ := strings.Cut(strings.TrimSpace(out), "\n")
-	if container == "" {
-		return pgTarget{}, fmt.Errorf("the Postgres service %s of %s is %w", database.Service, app, errPostgresDown)
-	}
-	inspected, err := a.output(ctx, "docker", "inspect", "-f", "{{json .Config.Env}}\n{{.Image}}\n{{json .Config.Cmd}}", container)
+	envJSON, err := a.output(ctx, "docker", "inspect", "-f", "{{json .Config.Env}}", container)
 	if err != nil {
 		return pgTarget{}, err
 	}
-	envJSON, rest, _ := strings.Cut(strings.TrimSpace(inspected), "\n")
-	image, commandJSON, _ := strings.Cut(rest, "\n")
-	var env, command []string
+	var env []string
 	_ = json.Unmarshal([]byte(envJSON), &env)
-	_ = json.Unmarshal([]byte(commandJSON), &command)
 	user, name := pgNames(env)
-	return pgTarget{container: container, image: strings.TrimSpace(image), command: command, user: user, database: name}, nil
+	return pgTarget{container: container, user: user, database: name}, nil
 }
-
-// errPostgresDown is a Postgres service that is not running, such as one
-// that restarts over and over.
-var errPostgresDown = errors.New("not running")
 
 // pgNames reads the user and database the official image creates:
 // POSTGRES_USER, default postgres, and POSTGRES_DB, default the user.

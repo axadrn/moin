@@ -31,8 +31,9 @@ import (
 // opens port 22 again, and one that works stays.
 //
 // Otherwise only `moin unlock`, typed on the server, opens port 22 again.
-// The daemon puts the rules back when they are gone, and a boot unit loads
-// them before the network comes up.
+// Each round the daemon compares the rules the kernel has with the ones
+// the config asks for, and loads them again when they differ. A boot unit
+// loads them before the network comes up.
 const (
 	// guardUnit runs `moin unlock` when the CLI does not stop it in time.
 	guardUnit  = build.Name + "-unlock-guard"
@@ -305,16 +306,25 @@ func armGuard(ctx context.Context) error {
 
 // ConfirmHere stops the guard and says what is closed now. The CLI runs
 // it over a new SSH session through the tailnet: what closed lets you in,
-// so it may stay. When the guard ran out already, port 22 is open again,
-// and the answer says so.
+// so it may stay. It proves only what the kernel has loaded now, and the
+// daemon puts back what the config says. So the guard stops only when the
+// two are the same: not when the config can't be read, or says more than
+// is loaded, as after a save that failed. When the guard ran out already,
+// port 22 is open again, and the answer says so.
 func ConfirmHere(ctx context.Context, dir string) (Security, error) {
+	config, _, err := loadSecurity(dir)
+	if err != nil {
+		return Security{}, fmt.Errorf("%w. The guard stays: within 2 minutes port 22 opens again", err)
+	}
+	s := &security{apps: newApps(dir), config: config}
+	if rules := firewallRules(s.config, s.web()); rules != "" && !firewallLoaded(ctx, rules) {
+		return Security{}, fmt.Errorf("the firewall is not what %s says. The guard stays: within 2 minutes port 22 opens again", ConfigFile())
+	}
 	if exec.CommandContext(ctx, "systemctl", "is-active", "--quiet", guardUnit+".timer").Run() == nil {
 		if output, err := exec.CommandContext(ctx, "systemctl", "stop", guardUnit+".timer").CombinedOutput(); err != nil {
 			return Security{}, fmt.Errorf("stop the guard: %s", lastLine(string(output)))
 		}
 	}
-	config, _, _ := loadSecurity(dir)
-	s := &security{apps: newApps(dir), config: config}
 	return s.now(ctx), nil
 }
 
@@ -344,7 +354,10 @@ func unlockSSH(ctx context.Context, dir string) error {
 		s.config = *whole.Security
 	}
 	s.config.SSHOnTailscale = false
-	opened := errors.Join(setFirewall(ctx, firewallRules(s.config, s.web())), startSSHD(ctx))
+	// Always a load, never "loaded already": port 22 must open, whatever
+	// the boot copy says.
+	rules := func() (string, error) { return firewallRules(s.config, s.web()), nil }
+	opened := errors.Join(setFirewall(ctx, rules, true), startSSHD(ctx))
 
 	saved := read
 	// Nothing to save on a server that never closed anything.
@@ -362,7 +375,7 @@ func unlockSSH(ctx context.Context, dir string) error {
 }
 
 // keepSecurity puts back what is closed, now and every securityEvery:
-// after a reboot, or when someone removed the rules.
+// after a reboot, or when someone changed or removed the rules.
 func keepSecurity(ctx context.Context, dir string, a *apps) {
 	ticker := time.NewTicker(securityEvery)
 	defer ticker.Stop()
@@ -404,19 +417,32 @@ func (s *security) apply(ctx context.Context) error {
 	return errors.Join(
 		proxy,
 		s.ensureTunnel(ctx, s.config.TunnelToken),
-		setFirewall(ctx, firewallRules(s.config, s.web())),
+		setFirewall(ctx, s.rulesNow, false),
 	)
+}
+
+// rulesNow reads the config again and gives its firewall rules. It runs
+// under the firewall's lock: what `moin secure` or `moin unlock` saved
+// while this round started the proxy and the tunnel counts.
+func (s *security) rulesNow() (string, error) {
+	config, _, err := loadSecurity(filepath.Dir(s.apps.dir))
+	if err != nil {
+		return "", err
+	}
+	s.config = config
+	return firewallRules(s.config, s.web()), nil
 }
 
 // resetNetwork takes down the firewall and the tunnel, for an uninstall
 // with the apps. What was closed goes with the config.
-func resetNetwork(ctx context.Context) {
+func resetNetwork(ctx context.Context) error {
 	if err := removeFirewall(ctx); err != nil {
-		slog.Error("remove the firewall", "error", err)
+		return err
 	}
 	if _, err := exec.LookPath("docker"); err == nil {
 		_ = exec.CommandContext(ctx, "docker", "rm", "-f", tunnelName).Run()
 	}
+	return nil
 }
 
 // OpenSSHHere opens port 22 for an uninstall that keeps the apps: moin
