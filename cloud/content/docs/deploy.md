@@ -301,7 +301,33 @@ No server runs the app yet, so name the one it goes to with `-s`. On a terminal 
 
 They live in `/var/lib/moin/apps/<app>/app.env` on the server, readable only by root. They never pass through anything but your SSH connection.
 
-In `compose.yml`, `${NAME}` takes the value from there. Every service gets them, so it needs no `env_file` for them. A `compose.yml` with `env_file: .env`, where `.env` is kept out of git, fails the deploy before anything starts: moin says to send the values with `moin env push my-app .env` and to make the line optional, `env_file: [{path: .env, required: false}]`.
+In `compose.yml`, `${NAME}` takes the value from there. Each service gets only what its `compose.yml` names, as in plain Docker Compose:
+
+```yaml
+services:
+  web:
+    build: .
+    environment:
+      STRIPE_KEY: ${STRIPE_KEY}
+      DATABASE_URL: postgres://app:${DB_PASSWORD}@db/app
+  worker:
+    build: .
+    environment:
+      - STRIPE_KEY
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+```
+
+- `STRIPE_KEY: ${STRIPE_KEY}` and the short `- STRIPE_KEY` both take the value from the env.
+- A service that names nothing gets nothing. Here `db` never sees `STRIPE_KEY`.
+- A `.env` in your repo fills `${NAME}` too. Where both have a name, the env of `moin env` wins.
+- `env_file: .env` gives a service that file of your repo, as it is in your commit.
+- An app without its own `compose.yml` runs as one service, `web`. It gets every env var. Only `PORT` and `DATA_DIR` stay what moin sets.
+- The main service of a [catalog](/docs/catalog) app gets every env var too, like its SMTP settings.
+
+A `compose.yml` with `env_file: .env`, where `.env` is kept out of git, fails the deploy before anything starts. moin says to send the values with `moin env push my-app .env`, and to name each one in the service's `environment` instead.
 
 ## Domains
 
@@ -416,7 +442,7 @@ moin compose my-app > compose.yml
 To run the app on any server with Docker:
 
 1. Save it as `compose.yml` in a folder, next to your repo's files when it builds from them.
-2. Put a `.env` next to it with your env vars, and the values of the `.env` in your repo if it has one. Docker fills `${NAME}` from it, and the app reads it too.
+2. Put a `.env` next to it with your env vars, and the values of the `.env` in your repo if it has one. Docker fills `${NAME}` from it. The main service of an app without its own `compose.yml`, or from the catalog, reads it too.
 3. Point your domains at the new server.
 4. Run `docker compose up -d`. It needs Docker Compose 2.23.1 or newer, for the routes in `configs`.
 

@@ -139,8 +139,8 @@ func TestComposeFileRunsAnywhere(t *testing.T) {
 	if web.Image != "" || web.Build["context"] != "." {
 		t.Errorf("web does not build from the folder of the file: %+v", web)
 	}
-	if len(web.EnvFile) != 1 {
-		t.Errorf("web reads %v, not one .env", web.EnvFile)
+	if len(web.EnvFile) != 1 || file.Services["db"].EnvFile != nil {
+		t.Errorf("web reads %v, not its one .env, or db reads %v", web.EnvFile, file.Services["db"].EnvFile)
 	}
 	mounts, _ := json.Marshal(web.Volumes)
 	for _, want := range []string{`"source":"./data"`, `"source":"./config"`} {
@@ -161,13 +161,14 @@ func TestComposeFileRunsAnywhere(t *testing.T) {
 }
 
 // TestComposeFileWithoutDomains has no proxy, and the Dockerfile moin
-// wrote into the compose file of a Go repo stays in it.
+// wrote into the compose file of a Go repo stays in it. Its one service
+// reads the env from .env.
 func TestComposeFileWithoutDomains(t *testing.T) {
 	a := newApps(t.TempDir())
 	src := filepath.Join(a.releaseDir("my-app", 2), "src")
 	config := map[string]any{"services": map[string]any{"web": map[string]any{"build": map[string]any{"context": src, "dockerfile_inline": goDockerfile(src, []byte("go 1.26\n"))}}}}
 	text := mustCompose(t, a, config, protocol.Detected{Kind: "go", Service: "web", Port: 8080}, protocol.DeployStart{}, nil)
-	if strings.Contains(text, "traefik") || strings.Contains(text, proxyNetwork) || !strings.Contains(text, "dockerfile_inline: |") || !strings.Contains(text, "FROM golang:1.26-bookworm") {
+	if strings.Contains(text, "traefik") || strings.Contains(text, proxyNetwork) || !strings.Contains(text, "dockerfile_inline: |") || !strings.Contains(text, "FROM golang:1.26-bookworm") || !strings.Contains(text, "env_file:\n      - .env\n") {
 		t.Errorf("the compose file of a Go app without domains:\n%s", text)
 	}
 }

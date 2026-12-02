@@ -37,7 +37,7 @@ The app knows its own address from the first start: in `APP_URL` and `APP_DOMAIN
 
 ## Like any app
 
-A catalog app is an ordinary app. Logs, env vars, domains, rollback, backups and the daily restore check all work the same.
+A catalog app is an ordinary app. Logs, env vars, domains, rollback, backups and the daily restore check all work the same. Its main service gets every env var, like the SMTP settings some apps need.
 
 ```bash
 moin domains add umami stats.example.com
