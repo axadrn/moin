@@ -54,7 +54,7 @@ func TestAddKeyNeedsAName(t *testing.T) {
 	if !strings.Contains(out.String(), "anna may log in to prod as root now") {
 		t.Errorf("keys add printed %q", out.String())
 	}
-	if args, _ := os.ReadFile(runs); !strings.Contains(string(args), "'keys' 'add' '--name' 'anna'") {
+	if args, _ := os.ReadFile(runs); !strings.Contains(string(args), "'keys' 'set' '--name' 'anna'") {
 		t.Errorf("ssh ran %q, want the name with the key", args)
 	}
 }

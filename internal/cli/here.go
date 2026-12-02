@@ -303,11 +303,13 @@ func hereDomains(ctx context.Context, dir string, args []string, stdout io.Write
 	return respond(stdout, value, err)
 }
 
-// hereKeys is `here keys`, `here keys add --name <name>` with the key on
-// stdin, and `here keys rm <name> --session <$SSH_CONNECTION>`.
+// hereKeys is `here keys`, `here keys set --name <name>` with the key on
+// stdin, and `here keys rm <name> --session <$SSH_CONNECTION>`. A key
+// comes with its name as "set", a word an older server does not know: it
+// stops instead of adding the key without the name.
 func hereKeys(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	if len(args) > 0 && args[0] == "add" {
-		flags := newFlags("here keys add", "here keys add --name <name>")
+	if len(args) > 0 && args[0] == "set" {
+		flags := newFlags("here keys set", "here keys set --name <name>")
 		name := flags.String("name", "", "the key's name")
 		if err := flags.parse(args[1:]); err != nil {
 			return err
@@ -331,6 +333,9 @@ func hereKeys(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 		}
 		value, err := daemon.RemoveKeyHere(ctx, name, *session)
 		return respond(stdout, value, err)
+	}
+	if len(args) > 0 {
+		return usageError("usage: here keys | set --name <name> | rm <name> --session <ssh connection>")
 	}
 	value, err := daemon.KeysHere()
 	return respond(stdout, value, err)

@@ -80,7 +80,7 @@ func TestKeyNames(t *testing.T) {
 			t.Errorf("name %q: want an error", name)
 		}
 	}
-	if err := os.WriteFile(authorizedKeys, []byte(`from="203.0.113.7" `+ada), 0o600); err != nil {
+	if err := os.WriteFile(authorizedKeys, []byte(`command="echo  hi" `+ada), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := AddKeyHere(ada, "ada.k_1-x"); err != nil {
@@ -93,7 +93,7 @@ func TestKeyNames(t *testing.T) {
 		t.Fatal(err)
 	}
 	body, _ := os.ReadFile(authorizedKeys)
-	want := `from="203.0.113.7" ` + strings.TrimSuffix(ada, " ada@laptop") + " ada.k_1-x\n" + anna + " anna\n"
+	want := `command="echo  hi" ` + strings.TrimSuffix(ada, " ada@laptop") + " ada.k_1-x\n" + anna + " anna\n"
 	if string(body) != want {
 		t.Errorf("authorized_keys =\n%s\nwant\n%s", body, want)
 	}
@@ -118,5 +118,13 @@ func TestRemoveKeyByAName(t *testing.T) {
 	}
 	if body, _ := os.ReadFile(authorizedKeys); string(body) != twins {
 		t.Error("authorized_keys changed")
+	}
+	// One key on two lines is one key, never two of the same name.
+	once := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDl4Zpt1qBxP0gT4yQ1yBf1c4aM0f6GmM1tK2f5vH2kQ anna\n"
+	if err := os.WriteFile(authorizedKeys, []byte(once+once), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RemoveKeyHere(t.Context(), "anna", ""); err == nil || strings.Contains(err.Error(), "keys are called") {
+		t.Errorf("one key on two lines: want it found once, got %v", err)
 	}
 }

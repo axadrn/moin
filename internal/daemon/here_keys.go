@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 
 	"github.com/axadrn/moin/internal/build"
@@ -110,9 +111,11 @@ func RemoveKeyHere(ctx context.Context, match, session string) (Key, error) {
 	if err != nil {
 		return Key{}, err
 	}
+	// A key on two lines is one key: both lines go.
 	var matches []Key
 	for _, key := range keys {
-		if match != "" && (key.Fingerprint == match || key.Name == match) {
+		same := func(other Key) bool { return other.Fingerprint == key.Fingerprint }
+		if match != "" && (key.Fingerprint == match || key.Name == match) && !slices.ContainsFunc(matches, same) {
 			matches = append(matches, key)
 		}
 	}
@@ -170,7 +173,7 @@ func parseKey(line string) (Key, bool) {
 			Type:        fields[i],
 			Name:        strings.Join(fields[i+2:], " "),
 			Fingerprint: "SHA256:" + base64.RawStdEncoding.EncodeToString(sum[:]),
-			head:        strings.Join(fields[:i+2], " "),
+			head:        line[:strings.Index(line, fields[i+1])+len(fields[i+1])],
 		}, true
 	}
 	return Key{}, false

@@ -112,7 +112,7 @@ func addKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		return fmt.Errorf("%q cannot name a key: letters, digits, dots, dashes and underscores", *name)
 	}
 	var key daemon.Key
-	if err := sshJSON(ctx, server, []string{"keys", "add", "--name", *name}, bytes.NewReader(body), &key); err != nil {
+	if err := sshJSON(ctx, server, []string{"keys", "set", "--name", *name}, bytes.NewReader(body), &key); err != nil {
 		return err
 	}
 	done(stdout, "%s may log in to %s as root now", keyName(key), server)
