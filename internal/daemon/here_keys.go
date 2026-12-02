@@ -165,8 +165,9 @@ func AddKeyHere(text, name string) (Key, error) {
 }
 
 // RemoveKeyHere removes the key whose name or fingerprint is match, on
-// every line it is on. Root's last key never goes: that would leave no
-// way in. Your own key the CLI never sends.
+// every line it is on. Root keeps at least one plain key, as moin adds
+// them: a line with options, a DSA key or a certificate may not let
+// anyone in. The CLI never sends a key of its own laptop.
 func RemoveKeyHere(match string) (Key, error) {
 	unlock, err := lockKeys()
 	if err != nil {
@@ -205,11 +206,13 @@ func RemoveKeyHere(match string) (Key, error) {
 		if ok && other.Fingerprint == key.Fingerprint {
 			continue
 		}
-		left = left || ok
+		if _, err := PlainKey(each); err == nil {
+			left = true
+		}
 		kept.WriteString(each)
 	}
 	if !left {
-		return Key{}, fmt.Errorf("%s is root's last key: without it nobody could log in. Add another first: `%s keys add <file.pub> --name <person> --server <server>`", cmp.Or(key.Name, key.Fingerprint), build.Name)
+		return Key{}, fmt.Errorf("%s is root's last plain key: without it nobody may be able to log in. Add another first: `%s keys add <file.pub> --name <person> --server <server>`", cmp.Or(key.Name, key.Fingerprint), build.Name)
 	}
 	return key, writeWhole(authorizedKeys, []byte(kept.String()))
 }

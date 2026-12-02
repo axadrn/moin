@@ -9,9 +9,12 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/user"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"golang.org/x/crypto/ssh"
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
@@ -187,30 +190,40 @@ func removeKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 		return flags.wrong()
 	}
 	name := rest[0]
+	if name == "" {
+		return flags.wrong()
+	}
 	var keys []daemon.Key
 	if err := sshJSON(ctx, server, []string{"keys"}, nil, &keys); err != nil {
 		return err
 	}
-	own := laptopKeys(ctx, server)
+	// A key on two lines is one key.
 	var matches []daemon.Key
 	for _, key := range keys {
-		if key.Fingerprint == name || key.Name == name {
-			if own[key.Fingerprint] {
-				return fmt.Errorf("%s is your own key: this laptop logs in to %s with it. Take it out from another laptop, with another key: `%s keys rm %s --server %s`", keyName(key), server, build.Name, key.Fingerprint, server)
-			}
+		same := func(other daemon.Key) bool { return other.Fingerprint == key.Fingerprint }
+		if (key.Fingerprint == name || key.Name == name) && !slices.ContainsFunc(matches, same) {
 			matches = append(matches, key)
 		}
 	}
-	// One key: it goes by its fingerprint, so a name that changes on the
-	// way never takes another. More or none, the server says why.
-	if len(matches) == 1 {
-		name = matches[0].Fingerprint
+	switch {
+	case len(matches) == 0:
+		return fmt.Errorf("%s has no key %q: see them with `%s keys --server %s`", server, name, build.Name, server)
+	case len(matches) > 1:
+		var each []string
+		for _, key := range matches {
+			each = append(each, key.Type+" "+key.Fingerprint)
+		}
+		return fmt.Errorf("%d keys are called %s: %s. Take out the one you mean by its fingerprint: `%s keys rm <fingerprint> --server %s`", len(matches), name, strings.Join(each, ", "), build.Name, server)
+	case laptopKeys(ctx, server)[matches[0].Fingerprint]:
+		return fmt.Errorf("%s is your own key: this laptop logs in to %s with it. Take it out from another laptop, with another key: `%s keys rm %s --server %s`", keyName(matches[0]), server, build.Name, matches[0].Fingerprint, server)
 	}
-	if err := confirm(stdin, stdout, flags.yes(), fmt.Sprintf("Remove the key %s from %s? It can no longer log in.", rest[0], server)); err != nil {
+	if err := confirm(stdin, stdout, flags.yes(), fmt.Sprintf("Remove the key %s from %s? It can no longer log in.", name, server)); err != nil {
 		return err
 	}
+	// It goes by its fingerprint: a name that changes on the way never
+	// takes another key.
 	var key daemon.Key
-	if err := sshJSON(ctx, server, []string{"keys", "rm", name}, nil, &key); err != nil {
+	if err := sshJSON(ctx, server, []string{"keys", "rm", matches[0].Fingerprint}, nil, &key); err != nil {
 		return err
 	}
 	done(stdout, "%s can no longer log in to %s", keyName(key), server)
@@ -219,16 +232,9 @@ func removeKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 }
 
 // laptopKeys are the fingerprints of the keys this laptop may log in to
-// server with: the keys of its SSH agent, and the .pub file of each
-// identity file ssh names for it.
+// server with: each identity file ssh names for it, and the keys of the
+// agent ssh asks.
 func laptopKeys(ctx context.Context, server string) map[string]bool {
-	home, _ := os.UserHomeDir()
-	expand := func(file string) string {
-		if rest, ok := strings.CutPrefix(file, "~/"); ok {
-			return filepath.Join(home, rest)
-		}
-		return file
-	}
 	// ssh -G prints the config ssh uses for server, without connecting.
 	target, address := sshTarget(server)
 	args := []string{"-G"}
@@ -236,28 +242,80 @@ func laptopKeys(ctx context.Context, server string) map[string]bool {
 		args = append(args, "-o", "HostName="+address)
 	}
 	config, _ := exec.CommandContext(ctx, "ssh", append(args, "--", target)...).Output()
-	var public strings.Builder
-	agent := exec.CommandContext(ctx, "ssh-add", "-L")
+	var files []string
+	var agent, remoteUser, host string
 	for line := range strings.Lines(string(config)) {
 		word, value, _ := strings.Cut(strings.TrimSpace(line), " ")
 		switch word {
 		case "identityfile":
-			body, _ := os.ReadFile(expand(value) + ".pub")
-			public.WriteString(string(body) + "\n")
+			files = append(files, value)
 		case "identityagent":
-			// none, or SSH_AUTH_SOCK as it is.
-			if value != "none" && value != "SSH_AUTH_SOCK" && !strings.HasPrefix(value, "$") {
-				agent.Env = append(os.Environ(), "SSH_AUTH_SOCK="+expand(value))
+			agent = value
+		case "user":
+			remoteUser = value
+		case "hostname":
+			host = value
+		}
+	}
+	// ssh -G leaves ~/ and these tokens of a path as they are written.
+	home, _ := os.UserHomeDir()
+	localUser := ""
+	if me, err := user.Current(); err == nil {
+		localUser = me.Username
+	}
+	tokens := strings.NewReplacer("%d", home, "%u", localUser, "%r", remoteUser, "%h", host, "%%", "%")
+	expand := func(path string) string {
+		path = tokens.Replace(path)
+		if rest, ok := strings.CutPrefix(path, "~/"); ok {
+			return filepath.Join(home, rest)
+		}
+		return path
+	}
+	var keys []ssh.PublicKey
+	read := func(text []byte) {
+		for line := range strings.Lines(string(text)) {
+			if pub, _, _, _, err := ssh.ParseAuthorizedKey([]byte(line)); err == nil {
+				keys = append(keys, pub)
 			}
 		}
 	}
-	listed, _ := agent.Output()
-	public.Write(listed)
-	own := map[string]bool{}
-	for line := range strings.Lines(public.String()) {
-		if key, err := daemon.PlainKey(line); err == nil {
-			own[key.Fingerprint] = true
+	for _, file := range files {
+		if file == "none" {
+			continue
 		}
+		file = strings.TrimSuffix(expand(file), ".pub")
+		if body, err := os.ReadFile(file + ".pub"); err == nil {
+			read(body)
+			continue
+		}
+		// No .pub file: the private key knows its public half, also
+		// behind a passphrase.
+		body, _ := os.ReadFile(file)
+		signer, err := ssh.ParsePrivateKey(body)
+		var locked *ssh.PassphraseMissingError
+		switch {
+		case err == nil:
+			keys = append(keys, signer.PublicKey())
+		case errors.As(err, &locked) && locked.PublicKey != nil:
+			keys = append(keys, locked.PublicKey)
+		}
+	}
+	// The agent: SSH_AUTH_SOCK, or the one the config names.
+	if agent != "none" {
+		list := exec.CommandContext(ctx, "ssh-add", "-L")
+		socket := agent
+		if name, ok := strings.CutPrefix(agent, "$"); ok {
+			socket = os.Getenv(name)
+		}
+		if socket != "" && socket != "SSH_AUTH_SOCK" {
+			list.Env = append(os.Environ(), "SSH_AUTH_SOCK="+expand(socket))
+		}
+		listed, _ := list.Output()
+		read(listed)
+	}
+	own := map[string]bool{}
+	for _, key := range keys {
+		own[ssh.FingerprintSHA256(key)] = true
 	}
 	return own
 }

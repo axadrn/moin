@@ -1,10 +1,14 @@
 package cli
 
 import (
+	"crypto/ed25519"
+	"encoding/pem"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"golang.org/x/crypto/ssh"
 
 	"github.com/axadrn/moin/internal/daemon"
 )
@@ -28,14 +32,15 @@ func TestKeysList(t *testing.T) {
 const annaPub = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAGG731IogRs7r8X4vgdXNFC220RRhY21xST0T/5kGID anna@laptop\n"
 
 // fakeKeysSSH is a server for keys add and rm: it answers list to `here
-// keys`, bob's key to `here keys set` and anna's to `here keys rm`. ssh -G
-// names the identity file id_own in the same folder. It returns the file
-// of ssh's runs, and the .pub file of anna.
+// keys`, bob's key to `here keys set` and anna's to `here keys rm`. The
+// folder is the home: ssh -G names the identity file %d/id_own and the
+// agent $MOIN_TEST_SOCK, whose ssh-add lists agent.pub at agent.sock. It
+// returns the file of ssh's runs, and the .pub file of anna.
 func fakeKeysSSH(t *testing.T, list string) (runs, file string) {
 	testLaptop(t)
 	dir := t.TempDir()
 	runs = filepath.Join(dir, "runs")
-	fake := "#!/bin/sh\n[ \"$1\" = -G ] && echo 'identityfile " + filepath.Join(dir, "id_own") + "' && exit\n" +
+	fake := "#!/bin/sh\n[ \"$1\" = -G ] && echo 'identityfile %d/id_own' && echo 'identityagent $MOIN_TEST_SOCK' && exit\n" +
 		"echo \"$@\" >> " + runs + "\ncase \"$*\" in\n" +
 		"*\"'keys' 'set'\"*) printf '%s' '{\"type\": \"ssh-ed25519\", \"name\": \"bob\", \"fingerprint\": \"SHA256:a\"}' ;;\n" +
 		"*\"'keys' 'rm'\"*) printf '%s' '{\"type\": \"ssh-ed25519\", \"name\": \"anna\", \"fingerprint\": \"SHA256:a\"}' ;;\n" +
@@ -43,7 +48,13 @@ func fakeKeysSSH(t *testing.T, list string) (runs, file string) {
 	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755); err != nil {
 		t.Fatal(err)
 	}
+	agent := "#!/bin/sh\n[ \"$SSH_AUTH_SOCK\" = " + filepath.Join(dir, "agent.sock") + " ] && read -r line < " + filepath.Join(dir, "agent.pub") + " && echo \"$line\"\nexit 0\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh-add"), []byte(agent), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("PATH", dir)
+	t.Setenv("HOME", dir)
+	t.Setenv("MOIN_TEST_SOCK", filepath.Join(dir, "agent.sock"))
 	file = filepath.Join(dir, "anna.pub")
 	if err := os.WriteFile(file, []byte(annaPub), 0o600); err != nil {
 		t.Fatal(err)
@@ -144,25 +155,70 @@ func TestRemoveKeySaysWhatToChange(t *testing.T) {
 }
 
 // TestRemoveOwnKey: keys rm never removes a key this laptop logs in
-// with, by name or by fingerprint. It says so, and nothing reaches the
-// server.
+// with, by name or by fingerprint: from the .pub file of an identity
+// file, from the private key when there is no .pub file, or from the
+// agent the config names. It says so, and nothing reaches the server.
 func TestRemoveOwnKey(t *testing.T) {
 	pub, err := daemon.PlainKey(annaPub)
 	if err != nil {
 		t.Fatal(err)
 	}
-	runs, _ := fakeKeysSSH(t, `[{"type": "ssh-ed25519", "name": "anna", "fingerprint": "`+pub.Fingerprint+`"}]`)
-	if err := os.WriteFile(filepath.Join(filepath.Dir(runs), "id_own.pub"), []byte(annaPub), 0o600); err != nil {
+	public, private, err := ed25519.GenerateKey(nil)
+	if err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"anna", pub.Fingerprint} {
+	block, err := ssh.MarshalPrivateKey(private, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sshPublic, _ := ssh.NewPublicKey(public)
+	privateOnly := ssh.FingerprintSHA256(sshPublic)
+	for _, c := range []struct {
+		where, file, body, fingerprint string
+	}{
+		{"the .pub file", "id_own.pub", annaPub, pub.Fingerprint},
+		{"the private key", "id_own", string(pem.EncodeToMemory(block)), privateOnly},
+		{"the agent", "agent.pub", annaPub, pub.Fingerprint},
+	} {
+		runs, _ := fakeKeysSSH(t, `[{"type": "ssh-ed25519", "name": "anna", "fingerprint": "`+c.fingerprint+`"}]`)
+		if err := os.WriteFile(filepath.Join(filepath.Dir(runs), c.file), []byte(c.body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for _, name := range []string{"anna", c.fingerprint} {
+			err := run(t.Context(), []string{"keys", "rm", name, "--server", "prod", "--yes"}, strings.NewReader(""), new(strings.Builder))
+			if err == nil || !strings.Contains(err.Error(), "anna is your own key: this laptop logs in to prod with it. Take it out from another laptop") {
+				t.Errorf("%s, keys rm %s: got %v", c.where, name, err)
+			}
+		}
+		if args, _ := os.ReadFile(runs); strings.Contains(string(args), "'rm'") {
+			t.Errorf("%s: your own key reached the server to be removed", c.where)
+		}
+	}
+}
+
+// TestRemoveKeyNeedsOneKey: an empty name, a name of no key and a name
+// of two keys stop on the laptop. One key on two lines is one key, and
+// goes by its fingerprint.
+func TestRemoveKeyNeedsOneKey(t *testing.T) {
+	runs, _ := fakeKeysSSH(t, `[{"type": "ssh-ed25519", "name": "", "fingerprint": "SHA256:x"}, {"type": "ssh-ed25519", "name": "anna", "fingerprint": "SHA256:b"}, {"type": "ssh-ed25519", "name": "anna", "fingerprint": "SHA256:c"}, {"type": "ssh-ed25519", "name": "carl", "fingerprint": "SHA256:a"}, {"type": "ssh-ed25519", "name": "carl", "fingerprint": "SHA256:a"}]`)
+	for name, want := range map[string]string{
+		"":     "usage:",
+		"bob":  `prod has no key "bob"`,
+		"anna": "2 keys are called anna: ssh-ed25519 SHA256:b, ssh-ed25519 SHA256:c. Take out the one you mean by its fingerprint: `moin keys rm <fingerprint> --server prod`",
+	} {
 		err := run(t.Context(), []string{"keys", "rm", name, "--server", "prod", "--yes"}, strings.NewReader(""), new(strings.Builder))
-		if err == nil || !strings.Contains(err.Error(), "anna is your own key: this laptop logs in to prod with it. Take it out from another laptop") {
-			t.Errorf("keys rm %s: got %v", name, err)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("keys rm %q: got %v, want %s", name, err, want)
 		}
 	}
 	if args, _ := os.ReadFile(runs); strings.Contains(string(args), "'rm'") {
-		t.Error("your own key reached the server to be removed")
+		t.Error("a name that is not one key reached the server")
+	}
+	if err := run(t.Context(), []string{"keys", "rm", "carl", "--server", "prod", "--yes"}, strings.NewReader(""), new(strings.Builder)); err != nil {
+		t.Fatal(err)
+	}
+	if args, _ := os.ReadFile(runs); !strings.Contains(string(args), "'keys' 'rm' 'SHA256:a'") {
+		t.Errorf("ssh ran %q, want carl's fingerprint", args)
 	}
 }
 

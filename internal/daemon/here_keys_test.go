@@ -227,11 +227,21 @@ func TestRemoveKeyKeepsTheLast(t *testing.T) {
 	if _, err := RemoveKeyHere("bob"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RemoveKeyHere("ada"); err == nil || !strings.Contains(err.Error(), "ada is root's last key") {
+	if _, err := RemoveKeyHere("ada"); err == nil || !strings.Contains(err.Error(), "ada is root's last plain key") {
 		t.Errorf("the last key: got %v", err)
 	}
 	if got := readKeys(t); got != keyA+" ada\n" {
 		t.Errorf("authorized_keys = %q", got)
+	}
+	// A line with options or a certificate may let nobody in: the plain
+	// key stays.
+	rest := "restrict " + keyB + " bob\n" + certificate(t)
+	testKeys(t, keyA+" ada\n"+rest)
+	if _, err := RemoveKeyHere("ada"); err == nil || !strings.Contains(err.Error(), "ada is root's last plain key") {
+		t.Errorf("the last plain key: got %v", err)
+	}
+	if _, err := RemoveKeyHere("bob"); err != nil {
+		t.Errorf("a key with options goes while a plain key stays: %v", err)
 	}
 }
 
