@@ -21,7 +21,7 @@ One branch, one small thing. Everyone, maintainers too:
 3. A maintainer reviews it.
 4. A squash merge: one commit on `main`.
 
-Merging ships nothing. The change only lands on `main`. [Contributing](https://github.com/axadrn/moin/blob/main/CONTRIBUTING.md)
+Merging ships nothing. The change only lands on `main`.
 
 ## What ships what
 
