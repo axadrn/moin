@@ -19,16 +19,13 @@ import (
 // in again. Both start the app again, without a build. The password is
 // typed at a hidden prompt or comes on stdin, never on the command line.
 func password(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	switch verb, rest := verbOf(args, "app", "server", "user"); verb {
-	case "set":
-		return passwordSet(ctx, rest, stdin, stdout)
-	case "rm":
-		return passwordRm(ctx, rest, stdin, stdout)
-	case "off":
-		return fmt.Errorf("%s password off does not exist. Let everyone in again: `%s password rm --app <app> --server <server>`", build.Name, build.Name)
-	}
-	if hasFlag(args, "user") {
-		return fmt.Errorf("%s password only shows the password's user now. Set one: `%s password set --app <app> --server <server> --user <name>`", build.Name, build.Name)
+	if len(args) > 0 {
+		switch args[0] {
+		case "set":
+			return passwordSet(ctx, args[1:], stdin, stdout)
+		case "rm":
+			return passwordRm(ctx, args[1:], stdin, stdout)
+		}
 	}
 	flags := newFlags("password", "password [--app <app>] [--server <server>] [--json], or password set|rm --app <app> --server <server>").withApp().withJSON()
 	if err := flags.parse(args); err != nil {

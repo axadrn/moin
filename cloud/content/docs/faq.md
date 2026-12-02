@@ -63,7 +63,7 @@ Yes, all of it: Apache-2.0, at [github.com/axadrn/moin](https://github.com/axadr
 
 ## Can I contribute?
 
-Yes. Open an issue first, then a pull request. Your contribution comes in under the same license, Apache-2.0. [CONTRIBUTING.md](https://github.com/axadrn/moin/blob/main/CONTRIBUTING.md).
+Open an issue: a bug report, an idea, a question. We don't take pull requests from outside. The maintainer writes the code. [Open an issue](https://github.com/axadrn/moin/issues)
 
 ## Why the name?
 

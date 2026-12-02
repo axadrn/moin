@@ -31,8 +31,11 @@ import (
 // the server, which replaces the build of the main service. Catalog
 // deploys an app of the catalog built into this binary, without source.
 type Deploy struct {
-	App     string
-	Source  io.Reader
+	App    string
+	Source io.Reader
+	// Folder is the folder of the repo the source comes from, like
+	// apps/web, or "." for the root of the repo.
+	Folder  string
 	Image   string
 	Catalog string
 	// Domain is one more domain for a catalog app, set before it starts,
@@ -59,9 +62,14 @@ type Result struct {
 	// PublicAddresses are the server's own addresses on the internet,
 	// where a new domain points: after `domains add` only.
 	PublicAddresses []string `json:"public_addresses,omitempty"`
+	// CertificatePending are the addresses whose certificate from Let's
+	// Encrypt had not come when the deploy ended: after a deploy only.
+	CertificatePending []string `json:"certificate_pending,omitempty"`
 }
 
 // DeployHere deploys d on this server and writes the deploy log to out.
+// Then, with the app's lock let go, it waits for the certificates of its
+// new addresses: you open the address right after.
 func DeployHere(ctx context.Context, dir string, d Deploy, out io.Writer) (Result, error) {
 	if !protocol.ValidAppName(d.App) {
 		return Result{}, fmt.Errorf("%q is not a valid app name: lowercase letters, digits and dashes", d.App)
@@ -78,9 +86,8 @@ func DeployHere(ctx context.Context, dir string, d Deploy, out io.Writer) (Resul
 			if err := a.addDomainLine(d.App, d.Domain); err != nil {
 				return Result{}, err
 			}
-			start.Domains = a.routing(d.App)
 		}
-		if err := a.catalogEnv(d.App, start.Domains); err != nil {
+		if err := a.catalogEnv(d.App, a.routing(d.App)); err != nil {
 			return Result{}, err
 		}
 		start.Catalog = d.Catalog
@@ -91,7 +98,7 @@ func DeployHere(ctx context.Context, dir string, d Deploy, out io.Writer) (Resul
 			return Result{}, err
 		}
 		defer os.Remove(file)
-		start.SourceFile = file
+		start.SourceFile, start.Folder = file, d.Folder
 		start.Source = "laptop"
 	}
 	if d.Image != "" {
@@ -101,7 +108,14 @@ func DeployHere(ctx context.Context, dir string, d Deploy, out io.Writer) (Resul
 		}
 		start.Image, start.ImageName = image, d.Image
 	}
-	return a.deployHere(ctx, start, out)
+	before := a.live(d.App)
+	result, err := a.deployHere(ctx, start, out)
+	if err != nil {
+		return result, err
+	}
+	logf := func(format string, args ...any) { fmt.Fprintf(out, format+"\n", args...) }
+	result.CertificatePending = a.waitForNewCertificates(ctx, before, result.Addresses, verifyCertificate, logf)
+	return result, nil
 }
 
 // ApplyHere starts the app's running release again with the env and the
@@ -164,7 +178,7 @@ func ExecHere(ctx context.Context, dir, app, service string, tty bool, argv []st
 	if a.stoppedOnPurpose(app) {
 		return fmt.Errorf("%s is stopped. Start it with `%s`", app, appCommand(app, "start"))
 	}
-	detected, _ := a.live(app)
+	detected := a.live(app)
 	if service == "" {
 		service = detected.Service
 	}
@@ -179,15 +193,14 @@ func ExecHere(ctx context.Context, dir, app, service string, tty bool, argv []st
 	return runTo(ctx, stdout, stderr, stdin, "docker", args...)
 }
 
-// newStart is a deploy of app with its domains, an apply until the caller
-// says where it comes from. It gets its number when it has the app's
+// newStart is a deploy of app, an apply until the caller says where it
+// comes from. It gets its number and its domains when it has the app's
 // lock (runDeploy).
 func (a *apps) newStart(app string) protocol.DeployStart {
 	return protocol.DeployStart{
 		DeployID: newDeployID(),
 		App:      app,
 		Source:   "apply",
-		Domains:  a.routing(app),
 	}
 }
 
@@ -197,7 +210,6 @@ func (a *apps) deployHere(ctx context.Context, start protocol.DeployStart, out i
 	logf := func(format string, args ...any) { fmt.Fprintf(out, format+"\n", args...) }
 	detected, err := a.runDeploy(ctx, &start, logf)
 	if err != nil {
-		a.markFailed(start.App, start.Number)
 		return Result{App: start.App, Release: start.Number}, err
 	}
 	result := Result{App: start.App, Release: start.Number, From: start.FromNumber, Addresses: a.addresses(detected)}

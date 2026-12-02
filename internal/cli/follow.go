@@ -21,17 +21,13 @@ import (
 // server. `moin follow set --image <ref>` deploys each new image under
 // that tag instead. `moin follow rm` stops it.
 func follow(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	switch verb, rest := verbOf(args, "app", "server", "repo", "branch", "image"); verb {
-	case "set":
-		return followSet(ctx, rest, stdin, stdout)
-	case "rm":
-		return followRm(ctx, rest, stdin, stdout)
-	}
-	if hasFlag(args, "off") {
-		return fmt.Errorf("%s follow --off does not exist. Stop following: `%s follow rm --app <app> --server <server>`", build.Name, build.Name)
-	}
-	if hasFlag(args, "repo", "branch", "image") {
-		return fmt.Errorf("%s follow only shows what apps follow now. Follow a branch: `%s`. Or an image: `%s`", build.Name, followBranchLine, followImageLine)
+	if len(args) > 0 {
+		switch args[0] {
+		case "set":
+			return followSet(ctx, args[1:], stdin, stdout)
+		case "rm":
+			return followRm(ctx, args[1:], stdin, stdout)
+		}
 	}
 	flags := newFlags("follow", "follow [--app <app>] [--server <server>] [--json], or follow set|rm --app <app> --server <server>").withApp().withJSON()
 	if err := flags.parse(args); err != nil {

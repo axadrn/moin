@@ -33,7 +33,7 @@ func TestFollowSetBranch(t *testing.T) {
 func TestFollowSetImage(t *testing.T) {
 	runs, stdin := fakeServer(t, `{"app":"shop","image":"ghcr.io/you/shop:main","head":"sha256:9b1c2d3e4f5a6b7c"}`)
 	var out bytes.Buffer
-	if err := follow(context.Background(), []string{"--app", "shop", "set", "--image", "ghcr.io/you/shop:main", "--server", "prod"}, strings.NewReader(""), &out); err != nil {
+	if err := follow(context.Background(), []string{"set", "--app", "shop", "--image", "ghcr.io/you/shop:main", "--server", "prod"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, stdin); !strings.Contains(got, `"image":"ghcr.io/you/shop:main"`) {
@@ -116,19 +116,19 @@ func TestFollowShowsWhat(t *testing.T) {
 	}
 }
 
-// TestFollowOldFormsAreGone: --off and the flags of follow set on the
-// list stop with the new form and reach no server.
-func TestFollowOldFormsAreGone(t *testing.T) {
+// TestFollowOldFormsStop: the verb comes first. Old forms get the usage
+// error every command has, without a value in it, and reach no server.
+func TestFollowOldFormsStop(t *testing.T) {
 	runs, _ := fakeServer(t, "")
-	for args, want := range map[string]string{
-		"--app shop --server prod --off":                              "follow rm --app <app> --server <server>",
-		"--app shop --server prod --branch main":                      "follow set --repo <url> --branch <name> --app <app> --server <server>",
-		"--app shop --server prod --repo git@github.com:you/shop.git": "follow set --repo <url> --branch <name> --app <app> --server <server>",
-		"--app shop --server prod --image=ghcr.io/you/shop:main":      "follow set --image <ref> --app <app> --server <server>",
+	for _, args := range []string{
+		"--app shop --server prod --off",
+		"--app shop --server prod --repo git@github.com:you/shop.git --branch main",
+		"--app shop --server prod set --image=ghcr.io/you/shop:main",
+		"off --app shop --server prod",
 	} {
 		err := follow(context.Background(), strings.Fields(args), strings.NewReader(""), &bytes.Buffer{})
-		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "you/shop") {
-			t.Errorf("%s: %v, want %q", args, err, want)
+		if !errors.As(err, new(usageError)) || strings.Contains(err.Error(), "you/shop") {
+			t.Errorf("%s: %v, want a usage error", args, err)
 		}
 	}
 	if readFile(t, runs) != "" {

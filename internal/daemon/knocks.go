@@ -3,24 +3,21 @@ package daemon
 import (
 	"cmp"
 	"context"
-	"database/sql"
 	"encoding/json"
 	"log/slog"
 	"os/exec"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/axadrn/moin/internal/report"
-	_ "modernc.org/sqlite"
 )
 
 // A knock is a connection attempt from the internet that moin's firewall
 // drops. Bots try every new server within minutes: SSH, databases, admin
 // pages. The firewall counts each knock under the name of its port. Every
 // minute the daemon reads the counters, sets them back to zero in the
-// same step, and adds what they said to knocks.db. Minutes older than two
+// same step, and adds what they said to state.db. Minutes older than two
 // days fold into one row per day.
 
 // knockPorts are the ports knocks are counted by: report.KnockPorts, one
@@ -42,8 +39,6 @@ func knockNames() []string {
 // knockCounter is the name of the firewall's counter for a knock name:
 // knock_node_red for node-red. nftables takes no quotes there.
 func knockCounter(name string) string { return "knock_" + strings.ReplaceAll(name, "-", "_") }
-
-const knocksFile = "knocks.db"
 
 // countKnocks reads the firewall's counters every minute until ctx ends.
 func countKnocks(ctx context.Context, dir string) {
@@ -105,21 +100,9 @@ func parseCounters(out []byte) (map[string]int64, error) {
 	return counters, nil
 }
 
-// openKnocks opens knocks.db and makes its table: the count of each name
-// per minute, or per day for the days before yesterday. A day's row
-// stands on the first minute of the day, in UTC.
-func openKnocks(dir string) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, knocksFile)+"?_pragma=busy_timeout(5000)")
-	if err != nil {
-		return nil, err
-	}
-	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS knocks (minute INTEGER, name TEXT, count INTEGER, PRIMARY KEY (minute, name))`)
-	if err != nil {
-		db.Close()
-		return nil, err
-	}
-	return db, nil
-}
+// The knocks table of state.db holds the count of each name per minute,
+// or per day for the days before yesterday. A day's row stands on the
+// first minute of the day, in UTC.
 
 // minutesPerDay is how many minutes a day has, for the day rows.
 const minutesPerDay = 24 * 60
@@ -127,7 +110,7 @@ const minutesPerDay = 24 * 60
 // saveKnocks adds the knocks counted since the last read to the minute
 // of at, and folds the minutes older than two days into their days.
 func saveKnocks(dir string, at time.Time, counts map[string]int64) error {
-	db, err := openKnocks(dir)
+	db, err := openState(dir)
 	if err != nil {
 		return err
 	}
@@ -194,7 +177,7 @@ func KnocksHere(dir string) (Knocks, error) {
 // the server's clock has them.
 func countKnocksAt(dir string, now time.Time) (Knocks, error) {
 	knocks := Knocks{All: KnockCount{Name: "all"}, Names: []KnockCount{}}
-	db, err := openKnocks(dir)
+	db, err := openState(dir)
 	if err != nil {
 		return knocks, err
 	}

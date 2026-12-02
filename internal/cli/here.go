@@ -43,6 +43,14 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	dir := daemon.StateDir()
 	log := os.Stderr
 	verb, args := args[0], args[1:]
+	// An app's small files from an older moin move into its app.json
+	// first. Never before an update, which may bring the fix for a move
+	// that fails. It can go after the next release.
+	if verb != "update" {
+		if err := daemon.MoveToAppJSON(dir); err != nil {
+			return err
+		}
+	}
 	// name is the one argument of a here command without flags, like the
 	// app of `here stop my-app`.
 	name := func() (string, error) { return hereApp(newFlags("here "+verb, "here "+verb+" <name>"), args) }
@@ -208,8 +216,9 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 // hereDeploy reads the source of a deploy from stdin, unless it is an app
 // of the catalog.
 func hereDeploy(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("here deploy", "here deploy <app> [--image <image>] [--catalog <name> [--domain <domain>]] [--no-copy]")
+	flags := newFlags("here deploy", "here deploy <app> [--folder <folder>] [--image <image>] [--catalog <name> [--domain <domain>]] [--no-copy]")
 	noCopy := flags.Bool("no-copy", false, "no copy of the databases before it")
+	folder := flags.String("folder", "", "the folder of the repo the source comes from")
 	image := flags.String("image", "", "a loaded image")
 	catalogApp := flags.String("catalog", "", "an app of the catalog")
 	domain := flags.String("domain", "", "the catalog app's domain")
@@ -217,7 +226,7 @@ func hereDeploy(ctx context.Context, dir string, args []string, stdin io.Reader,
 	if err != nil {
 		return err
 	}
-	deploy := daemon.Deploy{App: app, Image: *image, Catalog: *catalogApp, Domain: *domain, NoCopy: *noCopy}
+	deploy := daemon.Deploy{App: app, Folder: *folder, Image: *image, Catalog: *catalogApp, Domain: *domain, NoCopy: *noCopy}
 	if *catalogApp == "" {
 		deploy.Source = stdin
 	}

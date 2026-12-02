@@ -16,11 +16,13 @@ addresses, personal details.
 - A change that adds, renames or removes a file moin keeps on a server updates the tree under Files on the server in `cloud/content/docs/how-it-works.md`, in the same pull request.
 - A server never updates by itself: `moin update --server <server>` updates it, when the user runs it. That update never needs a step by hand. When a release needs something before or after it, like stopping apps, `moin update --server <server>` does it.
 - `internal/report` is the contract between a daemon and its watchers. Change it in a way old daemons keep working.
-- The license is explained once, in the FAQ of the docs. `LICENSE` is the text. The README, the FAQ and `CONTRIBUTING.md` name it, so a contributor knows the license of their work; everywhere else says "open source" without a license name.
+- The license is explained once, in the FAQ of the docs. `LICENSE` is the text. The README and the FAQ name it; everywhere else says "open source" without a license name.
 - The product name lives only in `internal/build.Name`. One exception: the site's CSS and JS in `cloud/assets/`, whose `moin-` classes have no Go to ask.
 - Words: one thing, one word, in every layer: server, app, deploy, backup, bucket, check, daemon, watcher, moin cloud. Not "hub", "node", "host", "control plane", or "agent" for the daemon.
 - Standard library first. Current dependencies of the binary: Bubble Tea v2, Lip Gloss v2, `colorprofile`, `x/term`, `x/crypto` for the bcrypt hash of an app's password and to read `authorized_keys` with ssh's own parser, the AWS S3 SDK for the bucket, `filippo.io/age` to encrypt the copies, `modernc.org/sqlite` for backups and data, `yaml.v3`, with which the daemon reads a compose file before Docker does, and templ for the pages of the watcher, built from the components in `internal/ui/components` that the site uses too. The site adds goldmark. Add one only when the standard library does not solve it well.
 - Keep it small and direct. No interfaces with one implementation, no frameworks.
+- Every write to an app's files on a server holds that app's lock, `/var/lib/moin/locks/<app>.lock`. No exception, also not for a round of the daemon.
+- Hold one app's lock at a time, never two. A step that touches every app takes each lock in turn: lock, write, unlock, next app.
 - Formatted (`cd cloud && task fmt`, a test checks it), `go vet ./...` clean.
 - How a change ships, from the pull request to the release, is in `cloud/content/docs/shipping.md`, the one source for it. Change how moin ships and change that page in the same pull request.
 - Every change goes through a pull request, from maintainers too. Nobody pushes to `main`; GitHub blocks it. One small thing per branch, CI green, a maintainer reviews it to the best of their knowledge, with AI where it helps, then a squash merge: the pull request's title and description become the one commit on `main`.

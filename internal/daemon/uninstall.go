@@ -38,6 +38,13 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 		_ = exec.CommandContext(ctx, "systemctl", "daemon-reload").Run()
 	}
 
+	// The apps' projects and volumes are in app.json. It can go after the
+	// next release, like MoveToAppJSON.
+	if withApps {
+		if err := MoveToAppJSON(dir); err != nil {
+			return nil, err
+		}
+	}
 	a := newApps(dir)
 	appNames := a.names()
 	_, err := exec.LookPath("docker")
@@ -69,7 +76,7 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 		logf("removing the proxy, the tunnel and the firewall")
 		_, _ = a.output(ctx, "docker", "rm", "-f", proxyName)
 		_, _ = a.output(ctx, "docker", "network", "rm", proxyNetwork)
-		resetNetwork(ctx, dir)
+		resetNetwork(ctx)
 		err = os.RemoveAll(dir)
 		if err != nil {
 			return nil, err
@@ -86,12 +93,38 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 		_ = os.Remove(filepath.Dir(ConfigFile()))
 	} else {
 		// moin unlock goes with moin, so nothing may stay closed behind
-		// it: port 22 opens. The tunnel keeps carrying the web.
-		if file, _ := loadServerFile(dir); file.SSHOnTailscale || file.Firewall {
+		// it: port 22 opens wherever moin's firewall is. The tunnel keeps
+		// carrying the web.
+		if _, err := os.Stat(firewallFile); err == nil || tableLoaded(ctx) {
 			if err := OpenSSHHere(ctx); err != nil {
 				return nil, err
 			}
 			logf("port 22 is open to the internet again, and the firewall is off")
+		}
+		// The config stays, but a moin installed again later starts with
+		// nothing closed.
+		whole, err := readConfig()
+		if err != nil {
+			return nil, fmt.Errorf("%w. Fix the file, then run this again, so it forgets what was closed", err)
+		}
+		if whole.Security != nil {
+			err := changeConfig(func(whole *Config) error {
+				whole.Security = nil
+				return nil
+			})
+			if err != nil {
+				return nil, err
+			}
+		}
+		// What the apps follow goes with moin, with the deploy keys: a
+		// moin installed again later does not deploy a push by itself.
+		for _, app := range appNames {
+			unlock := a.lock(app)
+			err := a.stopFollowing(app)
+			unlock()
+			if err != nil {
+				return nil, err
+			}
 		}
 		entries, _ := os.ReadDir(dir)
 		for _, entry := range entries {

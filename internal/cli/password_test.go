@@ -50,7 +50,7 @@ func TestPasswordRmAsksFirst(t *testing.T) {
 		t.Fatalf("err = %v, ran %q: want a question first", err, readFile(t, runs))
 	}
 	var out bytes.Buffer
-	if err := password(context.Background(), []string{"--app", "shop", "rm", "--server", "prod", "--yes"}, strings.NewReader(""), &out); err != nil {
+	if err := password(context.Background(), []string{"rm", "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	if ran := readFile(t, runs); !strings.Contains(ran, "here password rm shop") {
@@ -86,18 +86,14 @@ func TestPasswordShowsTheUser(t *testing.T) {
 	}
 }
 
-// TestPasswordOldFormsAreGone: password off and --user on the list stop
-// with the new form and reach no server.
-func TestPasswordOldFormsAreGone(t *testing.T) {
+// TestPasswordOldFormsStop: the verb comes first. Old forms get the
+// usage error every command has and reach no server.
+func TestPasswordOldFormsStop(t *testing.T) {
 	runs, _ := fakeServer(t, "")
-	for args, want := range map[string]string{
-		"off --app shop --server prod":               "password rm --app <app> --server <server>",
-		"--app shop --server prod --user ada":        "password set --app <app> --server <server> --user <name>",
-		"--app shop --server prod --user=ada --json": "password set --app <app> --server <server> --user <name>",
-	} {
+	for _, args := range []string{"off --app shop --server prod", "--app shop --server prod --user ada", "--app shop --server prod set"} {
 		err := password(context.Background(), strings.Fields(args), strings.NewReader("open sesame\n"), &bytes.Buffer{})
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: %v, want %q", args, err, want)
+		if !errors.As(err, new(usageError)) {
+			t.Errorf("%s: %v, want a usage error", args, err)
 		}
 	}
 	if readFile(t, runs) != "" {
@@ -113,23 +109,6 @@ func TestHerePasswordNeedsItsVerb(t *testing.T) {
 		err := herePassword(context.Background(), t.TempDir(), args, strings.NewReader("open sesame\n"), &bytes.Buffer{})
 		if !errors.As(err, new(usageError)) {
 			t.Errorf("here password %q: %v, want a usage error", args, err)
-		}
-	}
-}
-
-// TestVerbOf: the verb is the first word that is no flag's value, with
-// one dash or two.
-func TestVerbOf(t *testing.T) {
-	for args, want := range map[string]string{
-		"set --app shop":            "set",
-		"--app shop set":            "set",
-		"-app set rm --server prod": "rm",
-		"--app=shop rm":             "rm",
-		"--app shop --server prod":  "",
-		"--app shop -- set":         "",
-	} {
-		if verb, _ := verbOf(strings.Fields(args), "app", "server"); verb != want {
-			t.Errorf("%s: %q, want %q", args, verb, want)
 		}
 	}
 }

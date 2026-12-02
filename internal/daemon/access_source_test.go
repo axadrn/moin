@@ -37,7 +37,8 @@ func TestRefuseIncludes(t *testing.T) {
 }
 
 // An env file that must be there and is not in the commit is an error
-// that says how to send it. One that may be missing is fine.
+// that says how to send its values and name them. One that may be missing
+// is fine.
 func TestMissingEnvFile(t *testing.T) {
 	src := t.TempDir()
 	envFile := filepath.Join(src, ".env")
@@ -47,7 +48,7 @@ func TestMissingEnvFile(t *testing.T) {
 		}}}
 	}
 	err := checkSourceFiles("shop", src, config(true))
-	if err == nil || !strings.Contains(err.Error(), "moin env set --file .env --app shop --server ") {
+	if err == nil || !strings.Contains(err.Error(), "moin env set --file .env --app shop --server ") || !strings.Contains(err.Error(), "API_KEY: ${API_KEY}") {
 		t.Errorf("missing: %v", err)
 	}
 	if err := checkSourceFiles("shop", src, config(false)); err != nil {
