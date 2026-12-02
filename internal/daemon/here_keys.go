@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"cmp"
+	"crypto/rsa"
 	"errors"
 	"fmt"
 	"os"
@@ -44,15 +45,22 @@ var errNotAKey = errors.New("that is not a public SSH key: pass the .pub file, l
 
 // PlainKey reads a .pub file: one line with the type, a space, the key
 // and maybe a comment. Options, anything before the type, a type ssh does
-// not know, a certificate, a DSA key or a second line stop: a key moin
-// adds logs in as root, with no conditions and nothing else on its line.
+// not know, a certificate, a DSA key, an RSA key sshd refuses or a second
+// line stop: a key moin adds logs in as root, with no conditions and
+// nothing else on its line.
 func PlainKey(text string) (Key, error) {
-	text = strings.TrimSpace(text)
+	// sshd skips only spaces and tabs before a key.
+	text = strings.TrimRight(strings.TrimLeft(text, " \t"), " \t\r\n")
 	pub, comment, _, _, err := ssh.ParseAuthorizedKey([]byte(text))
 	if err != nil {
 		return Key{}, errNotAKey
 	}
 	_, certificate := pub.(*ssh.Certificate)
+	if crypto, ok := pub.(ssh.CryptoPublicKey); ok {
+		if rsaKey, ok := crypto.CryptoPublicKey().(*rsa.PublicKey); ok && rsaKey.N.BitLen() < 1024 {
+			return Key{}, errNotAKey
+		}
+	}
 	// The line moin writes is ssh's own: the type and the key. The file
 	// must start with exactly that.
 	line := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub)))
@@ -86,6 +94,15 @@ func withName(key Key, name string) (string, bool) {
 	line = strings.TrimRightFunc(strings.TrimSuffix(line, key.Name), unicode.IsSpace) + " " + name
 	again, ok := keyOf(line)
 	return line, ok && again.Fingerprint == key.Fingerprint && again.Name == name
+}
+
+// KeyIs reports whether match names key: its fingerprint, or its name.
+// A fingerprint is never read as a name, and "" names no key.
+func KeyIs(key Key, match string) bool {
+	if strings.HasPrefix(match, "SHA256:") {
+		return key.Fingerprint == match
+	}
+	return match != "" && key.Name == match
 }
 
 // lockKeys holds the lock of authorized_keys while moin changes it, so
@@ -184,7 +201,7 @@ func RemoveKeyHere(match string) (Key, error) {
 	for _, each := range lines {
 		key, ok := keyOf(each)
 		same := func(other Key) bool { return other.Fingerprint == key.Fingerprint }
-		if ok && match != "" && (key.Fingerprint == match || key.Name == match) && !slices.ContainsFunc(matches, same) {
+		if ok && KeyIs(key, match) && !slices.ContainsFunc(matches, same) {
 			matches = append(matches, key)
 		}
 	}

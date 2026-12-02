@@ -201,9 +201,13 @@ func removeKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 	var matches []daemon.Key
 	for _, key := range keys {
 		same := func(other daemon.Key) bool { return other.Fingerprint == key.Fingerprint }
-		if (key.Fingerprint == name || key.Name == name) && !slices.ContainsFunc(matches, same) {
+		if daemon.KeyIs(key, name) && !slices.ContainsFunc(matches, same) {
 			matches = append(matches, key)
 		}
+	}
+	own, err := laptopKeys(ctx, server)
+	if err != nil {
+		return err
 	}
 	switch {
 	case len(matches) == 0:
@@ -214,7 +218,7 @@ func removeKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 			each = append(each, key.Type+" "+key.Fingerprint)
 		}
 		return fmt.Errorf("%d keys are called %s: %s. Take out the one you mean by its fingerprint: `%s keys rm <fingerprint> --server %s`", len(matches), name, strings.Join(each, ", "), build.Name, server)
-	case laptopKeys(ctx, server)[matches[0].Fingerprint]:
+	case own[matches[0].Fingerprint]:
 		return fmt.Errorf("%s is your own key: this laptop logs in to %s with it. Take it out from another laptop, with another key: `%s keys rm %s --server %s`", keyName(matches[0]), server, build.Name, matches[0].Fingerprint, server)
 	}
 	if err := confirm(stdin, stdout, flags.yes(), fmt.Sprintf("Remove the key %s from %s? It can no longer log in.", name, server)); err != nil {
@@ -233,15 +237,18 @@ func removeKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 
 // laptopKeys are the fingerprints of the keys this laptop may log in to
 // server with: each identity file ssh names for it, and the keys of the
-// agent ssh asks.
-func laptopKeys(ctx context.Context, server string) map[string]bool {
+// agent ssh asks. When ssh cannot say, it is an error: never a guess.
+func laptopKeys(ctx context.Context, server string) (map[string]bool, error) {
 	// ssh -G prints the config ssh uses for server, without connecting.
 	target, address := sshTarget(server)
 	args := []string{"-G"}
 	if address != "" {
 		args = append(args, "-o", "HostName="+address)
 	}
-	config, _ := exec.CommandContext(ctx, "ssh", append(args, "--", target)...).Output()
+	config, err := exec.CommandContext(ctx, "ssh", append(args, "--", target)...).Output()
+	if err != nil {
+		return nil, fmt.Errorf("ssh -G %s cannot say which keys this laptop logs in with, so %s removes none: %w", target, build.Name, err)
+	}
 	var files []string
 	var agent, remoteUser, host string
 	for line := range strings.Lines(string(config)) {
@@ -272,31 +279,35 @@ func laptopKeys(ctx context.Context, server string) map[string]bool {
 		return path
 	}
 	var keys []ssh.PublicKey
-	read := func(text []byte) {
+	// read takes the public keys of text, and says whether it had one.
+	read := func(text []byte) bool {
+		had := false
 		for line := range strings.Lines(string(text)) {
 			if pub, _, _, _, err := ssh.ParseAuthorizedKey([]byte(line)); err == nil {
 				keys = append(keys, pub)
+				had = true
 			}
 		}
+		return had
 	}
 	for _, file := range files {
 		if file == "none" {
 			continue
 		}
 		file = strings.TrimSuffix(expand(file), ".pub")
-		if body, err := os.ReadFile(file + ".pub"); err == nil {
-			read(body)
+		if body, err := os.ReadFile(file + ".pub"); err == nil && read(body) {
 			continue
 		}
-		// No .pub file: the private key knows its public half, also
-		// behind a passphrase.
+		// No .pub file: the private key knows its public half.
+		// ssh-keygen says it, also for a security key.
+		if out, err := exec.CommandContext(ctx, "ssh-keygen", "-y", "-P", "", "-f", file).Output(); err == nil && read(out) {
+			continue
+		}
+		// Behind a passphrase, the file still names its public half.
 		body, _ := os.ReadFile(file)
-		signer, err := ssh.ParsePrivateKey(body)
+		_, err := ssh.ParsePrivateKey(body)
 		var locked *ssh.PassphraseMissingError
-		switch {
-		case err == nil:
-			keys = append(keys, signer.PublicKey())
-		case errors.As(err, &locked) && locked.PublicKey != nil:
+		if errors.As(err, &locked) && locked.PublicKey != nil {
 			keys = append(keys, locked.PublicKey)
 		}
 	}
@@ -317,7 +328,7 @@ func laptopKeys(ctx context.Context, server string) map[string]bool {
 	for _, key := range keys {
 		own[ssh.FingerprintSHA256(key)] = true
 	}
-	return own
+	return own, nil
 }
 
 // printWhatToChange lists what a key that is out could read as root,

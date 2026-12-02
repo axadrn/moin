@@ -235,7 +235,7 @@ func TestRemoveKeyKeepsTheLast(t *testing.T) {
 	}
 	// A line with options or a certificate may let nobody in: the plain
 	// key stays.
-	rest := "restrict " + keyB + " bob\n" + certificate(t)
+	rest := "restrict " + keyB + " bob\n" + certificate(t) + "\v" + keyC + " carl\n"
 	testKeys(t, keyA+" ada\n"+rest)
 	if _, err := RemoveKeyHere("ada"); err == nil || !strings.Contains(err.Error(), "ada is root's last plain key") {
 		t.Errorf("the last plain key: got %v", err)
@@ -258,6 +258,22 @@ func TestRemoveKeyByAName(t *testing.T) {
 	}
 	if got := readKeys(t); got != twins {
 		t.Errorf("authorized_keys changed: %q", got)
+	}
+}
+
+// TestRemoveKeyByFingerprint: a fingerprint is never read as a name,
+// also when an old key's comment looks like one.
+func TestRemoveKeyByFingerprint(t *testing.T) {
+	testKeys(t, keyA+" "+fingerprintB+"\n"+keyB+" bob\n"+keyC+" carl\n")
+	key, err := RemoveKeyHere(fingerprintB)
+	if err != nil || key.Name != "bob" {
+		t.Fatalf("key = %+v, %v", key, err)
+	}
+	if got := readKeys(t); got != keyA+" "+fingerprintB+"\n"+keyC+" carl\n" {
+		t.Errorf("authorized_keys = %q", got)
+	}
+	if _, err := RemoveKeyHere(fingerprintB); err == nil || !strings.Contains(err.Error(), "no key") {
+		t.Errorf("a fingerprint that is gone matches no comment: got %v", err)
 	}
 }
 
