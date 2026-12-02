@@ -101,14 +101,23 @@ func TestFollowImageReplacesTheBranch(t *testing.T) {
 	if err := os.MkdirAll(a.appDir("shop"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("1"), 0o600); err != nil {
+	if err := writeState(a.appFile("shop"), App{Current: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := FollowHere(dir, "shop", "git@example.com:ada/shop.git", "main"); err != nil {
+	f, err := FollowHere(dir, "shop", "git@example.com:ada/shop.git", "main")
+	if err != nil {
 		t.Fatal(err)
 	}
-	f, err := FollowImageHere(dir, "shop", "ghcr.io/ada/shop:main")
-	if err != nil || f.Image != "ghcr.io/ada/shop:main" || f.Branch != "" || exists(filepath.Join(followDir(dir, "shop"), "key")) {
+	// The public half is read from the key, and not kept.
+	info, err := os.Stat(a.deployKey("shop"))
+	if err != nil || info.Mode().Perm() != 0o600 || !strings.HasPrefix(f.PublicKey, "ssh-ed25519 ") || exists(a.deployKey("shop")+".pub") {
+		t.Fatalf("the deploy key: %v %v, public %q", info, err, f.PublicKey)
+	}
+	if got, _ := a.following("shop"); got.Branch != "main" || got.PublicKey != "" {
+		t.Fatalf("app.json follows %+v", got)
+	}
+	f, err = FollowImageHere(dir, "shop", "ghcr.io/ada/shop:main")
+	if err != nil || f.Image != "ghcr.io/ada/shop:main" || f.Branch != "" || exists(a.deployKey("shop")) {
 		t.Fatalf("follow the image: %+v, %v", f, err)
 	}
 	if _, err := FollowImageHere(dir, "shop", "--all-tags"); err == nil {
@@ -121,8 +130,19 @@ func TestFollowImageReplacesTheBranch(t *testing.T) {
 	if f, err := FollowingHere(dir, "shop"); err != nil || f.Branch != "main" || f.Repo != "git@example.com:ada/shop.git" {
 		t.Fatalf("what it follows: %+v, %v", f, err)
 	}
-	if _, err := UnfollowHere(dir, "shop"); err != nil {
-		t.Fatal(err)
+
+	// `moin follow --off`: the follow and the deploy key go, the rest of
+	// app.json stays.
+	os.WriteFile(a.knownHosts("shop"), []byte("example.com ssh-ed25519 AAAA\n"), 0o600)
+	f, err = UnfollowHere(dir, "shop")
+	if err != nil || f.Branch != "main" || f.Repo != "git@example.com:ada/shop.git" {
+		t.Fatalf("follow off: %+v, %v", f, err)
+	}
+	if _, ok := a.following("shop"); ok || exists(a.deployKey("shop")) || exists(a.knownHosts("shop")) || a.current("shop") != 1 {
+		t.Fatal("after follow off the follow, the deploy key or its host key stayed, or current changed")
+	}
+	if _, err := UnfollowHere(dir, "shop"); err == nil || !strings.Contains(err.Error(), "follows nothing") {
+		t.Fatalf("follow off twice: %v", err)
 	}
 	if f, err := FollowingHere(dir, "shop"); err != nil || f != (Follow{App: "shop"}) {
 		t.Fatalf("after rm it follows nothing: %+v, %v", f, err)

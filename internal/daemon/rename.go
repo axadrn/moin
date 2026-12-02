@@ -5,23 +5,22 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/axadrn/moin/protocol"
 )
 
 // An app lives in its folder, its name. Its Compose project is its name
-// too, so docker ps shows my-app-web-1; the project file in the folder
-// says which one runs. Its named volumes have fixed names, kept in
-// volumes.json: moin-<folder>_<volume>. Its networks follow the project.
+// too, so docker ps shows my-app-web-1; app.json says which one runs. Its
+// named volumes have fixed names, kept in app.json:
+// moin-<folder>_<volume>. Its networks follow the project.
 
-// projectOf is the Compose project the app runs as: the project file, or
-// for an app from before renames moin-<folder>.
+// projectOf is the Compose project the app runs as: the one in app.json,
+// or for an app from before renames moin-<folder>.
 func (a *apps) projectOf(app string) string {
-	body, _ := os.ReadFile(filepath.Join(a.appDir(app), "project"))
-	if name := strings.TrimSpace(string(body)); protocol.ValidAppName(name) {
-		return name
+	state, _ := a.load(app)
+	if protocol.ValidAppName(state.Project) {
+		return state.Project
 	}
 	return project(app)
 }
@@ -44,32 +43,36 @@ func (a *apps) switchProject(ctx context.Context, app, name string, logf func(st
 	if _, err := a.output(ctx, "docker", "compose", "-p", old, "down", "--remove-orphans"); err != nil {
 		return fmt.Errorf("stop the containers of %s: %w", old, err)
 	}
-	return os.WriteFile(filepath.Join(a.appDir(app), "project"), []byte(name), 0o600)
+	return a.change(app, func(state *App) error {
+		state.Project = name
+		return nil
+	})
 }
 
 // volumeName is the fixed name of a named volume of the app, chosen once
-// and kept in volumes.json: the name compose gave it before renames.
+// and kept in app.json: the name compose gave it before renames. Only a
+// deploy calls it, which holds the app's lock.
 func (a *apps) volumeName(app, volume string) string {
-	file := filepath.Join(a.appDir(app), "volumes.json")
-	names := map[string]string{}
-	body, _ := os.ReadFile(file)
-	_ = json.Unmarshal(body, &names)
-	if name := names[volume]; name != "" {
+	state, _ := a.load(app)
+	if name := state.Volumes[volume]; name != "" {
 		return name
 	}
 	name := project(app) + "_" + volume
-	names[volume] = name
-	saveJSON(file, names)
+	_ = a.change(app, func(state *App) error {
+		if state.Volumes == nil {
+			state.Volumes = map[string]string{}
+		}
+		state.Volumes[volume] = name
+		return nil
+	})
 	return name
 }
 
 // volumeNames are the fixed names of the app's named volumes.
 func (a *apps) volumeNames(app string) []string {
-	names := map[string]string{}
-	body, _ := os.ReadFile(filepath.Join(a.appDir(app), "volumes.json"))
-	_ = json.Unmarshal(body, &names)
+	state, _ := a.load(app)
 	var out []string
-	for _, name := range names {
+	for _, name := range state.Volumes {
 		out = append(out, name)
 	}
 	return out

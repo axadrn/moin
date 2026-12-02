@@ -37,7 +37,9 @@ The app knows its own address from the first start: in `APP_URL` and `APP_DOMAIN
 
 ## Like any app
 
-A catalog app is an ordinary app. Logs, env vars, domains, rollback, backups and the daily restore check all work the same.
+A catalog app is an ordinary app. Logs, env vars, domains, rollback, backups and the daily restore check all work the same. Its main service gets every env var, like the SMTP settings some apps need.
+
+The fixed settings in its compose file, all but `PORT`, are only defaults. `moin env set` changes one: `moin env set ENABLE_USER_REGISTRATION --app glitchtip --server my-server`, then `false`, closes sign-ups after your first account.
 
 ```bash
 moin domains add stats.example.com --app umami --server my-server
@@ -57,6 +59,6 @@ moin update --app umami --server my-server --version 2.15.1
 
 ## Add an app
 
-Missing one? Open an [issue](https://github.com/axadrn/moin/issues), or send a pull request. An app is one folder, `catalog/<app>`, with two files: `app.md` says what the app is, `compose.yml` runs it. A test checks the rules. Look at any folder in [catalog/](https://github.com/axadrn/moin/tree/main/catalog) to start.
+Missing one? Open an [issue](https://github.com/axadrn/moin/issues) with its name and link. An app is one folder, `catalog/<app>`, with two files: `app.md` says what the app is, `compose.yml` runs it. A test checks the rules.
 
 Its image must run on `amd64` and `arm64`. Its database is Postgres in the same compose file, or SQLite under `./data`, so moin can back it up.
