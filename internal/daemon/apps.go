@@ -21,6 +21,7 @@ import (
 //	releases/<n>/src           the source of deploy n
 //	releases/<n>/base.json     the compose file as moin read it
 //	releases/<n>/compose.json  the compose project moin runs, 0600
+//	releases/<n>/.env          a copy of the source's .env, when it has one
 //	releases/<n>/release.json  its kind, its record and what moin found (releaseJSON)
 //	releases/<n>/deploy.log    what the deploy printed (deploys.go)
 //	app.json                   what moin knows about the app (App)
@@ -29,8 +30,8 @@ import (
 // compose.json is the user's compose.yml after `docker compose config`, with
 // each ${VAR} kept, image tags per release and the data mounts filled in;
 // the services that get the env read app.env. Every compose command on it
-// reads app.env (composeArgs), so Docker fills in ${VAR} when it starts
-// the containers, and no file but app.env holds a value of the env.
+// reads .env and app.env (composeArgs), so Docker fills in ${VAR} when it
+// starts the containers, and no file but app.env holds a value of the env.
 // Starting an old compose.json again is a rollback: same images, the env
 // as it is now.
 const (
