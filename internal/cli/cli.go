@@ -19,130 +19,60 @@ import (
 	"github.com/axadrn/moin/internal/style"
 )
 
-const usage = `moin: your app on your server. Backups checked every day.
+// usageTagline is the first line of the help, after the name.
+const usageTagline = "your app on your server. Backups checked every day."
 
-Start
-  moin                         Every server. Every app. What needs you
-  deploy <server>              Deploy this folder. Name the server the first time
-
-Apps
-  deploy                       Deploy this folder again where it runs
-  apps                         Every app on every server
-  apps rm <app>                Remove an app. Its volumes stay
-  logs [app]                   The app's logs. -f follows them
-  deploys [app]                Its deploys: from where, what, how they ended
-  deploys [app] v12            What deploy v12 printed
-  rollback [app]               Go back to an older deploy
-  restart [app]                Start the app again with its env and domains as now
-  stop [app]                   Stop the app until you start it
-  start [app]                  Start a stopped app
-  exec [app] -- <command>      Run a command in the app's container
-  env [app]                    The names of its env vars, never a value
-  env edit [app]               Change them in $EDITOR. The app restarts with them
-  env push [app] [file|-]      Replace them with a .env file. Shows the names first
-  env set [app] <NAME>         Set one. The value is asked or read from stdin
-  domains [app]                The app's domains
-  domains add [app] <domain>   Add one. The certificate follows by itself. --service api for another service
-  domains rm [app] <domain>    Remove one
-  password [app]               Ask every visitor for a password. off ends it
-  sql [app] "<query>"          Ask its database. --tables lists its tables
-  follow [app]                 Deploy each new commit of a branch or image of a tag
-  compose [app]                The compose file moin runs, to run it elsewhere
-  catalog                      Open source apps to deploy with --catalog
-
-Backups
-  backups [app]                The copies of its databases and the last check. No app: every app
-  backups [app] --every 1h     How often a copy. --keep 30d how long. -s alone: the server's
-  backup [app]                 A copy into the bucket now
-  backup download [app]        One copy, opened with your backup key, as a file
-  restore [app]                Go back to a copy. It can be undone
-
-Servers
-  servers                      Your servers and their watchers
-  servers add <server>         Add one you deployed to before. Sets moin up on a new one, with no app
-  servers rm <server>          Forget one. Nothing changes on it
-  keys <server>                The SSH keys that may log in as root
-  keys add <server> <file>     Let one more key in
-  keys rm <server> <name>      Take a key out
-  bucket <server>              Where the backups go
-  bucket set <server>          Set it. Shows your backup key once
-  bucket key <server>          A new backup key or one you have
-  bucket confirm <server>      Paste your backup key to show you have it
-  registry <server>            The registries it is logged in to for private images
-  registry set <server> <registry> <user>  Log it in. The token is asked
-  registry rm <server> <registry>  Log it out
-  alerts <server>              Where alerts go
-  alerts add <server> <kind>   telegram, slack, discord, webhook or email
-  alerts rm <server> <n>       Remove one
-  alerts test <server>         Send a test alert
-  secure <server>              SSH only over Tailscale. A firewall for the rest
-  knocks [server]              What the firewall dropped, by port
-  update [server]              Update this CLI, or a server to this CLI's version
-  update <app>                 A catalog app to its newest images. --version 2.15.1 picks one
-
-Watcher
-  watcher                      Each server's watchers. Your plan of moin cloud
-  watcher connect <server>     The server reports to moin cloud. Signs you in
-  watcher connect <server> <url> <token>  Or to a watcher you run
-  watcher disconnect <server> [url]  It no longer does
-  watcher logout               Sign this laptop out of moin cloud
-  watcher run                  Run a watcher on another machine than your servers
-  watcher token <server>       On the watcher: the line that connects a server
-
-On the server
-  unlock                       Open port 22 again from your provider's console
-  daemon uninstall             Remove moin. The apps keep running
-
-  version                      Show the version
-  help                         Show this help
-
-A server is a name from your ssh config, like my-server, or user@host. If
+// usageFooter is the end of the help, under the commands.
+const usageFooter = `A server is a name from your ssh config, like my-server, or user@host. If
 ssh my-server works, moin works. Leave the app out in its folder. When it
 runs on two servers, add -s production. Every reading command takes --json.
 Every command shows its flags with --help.
 
-Docs: https://moin.run/docs
-`
+Docs: https://moin.run/docs`
 
 // usageColumn is where the descriptions of the help start. A longer
 // command gets its description on the next line.
 const usageColumn = 31
 
-// printUsage writes the help: section names bold, commands in one
-// column, descriptions muted after it.
+// help is `moin help`: the help, or with --json the table of commands.
+func help(args []string, stdout io.Writer) error {
+	flags := newFlags("help", "help [--json]").withJSON()
+	if err := flags.parse(args); err != nil {
+		return err
+	}
+	if flags.json() {
+		return printJSON(stdout, commandTable)
+	}
+	printUsage(stdout)
+	return nil
+}
+
+// printUsage writes the help from the table of commands: group names
+// bold, commands in one column, descriptions muted after it.
 func printUsage(w io.Writer) {
-	for index, line := range strings.Split(strings.TrimRight(usage, "\n"), "\n") {
-		name, description, ok := usageEntry(line)
-		switch {
-		case index == 0:
-			fmt.Fprintln(w, style.Mark.Render(build.Name)+"  "+strings.TrimPrefix(line, build.Name+": "))
-		case ok && len(name)+2 >= usageColumn:
-			fmt.Fprintln(w, "  "+name)
-			fmt.Fprintln(w, strings.Repeat(" ", usageColumn)+style.Muted.Render(description))
-		case ok:
-			fmt.Fprintln(w, "  "+name+strings.Repeat(" ", usageColumn-2-len(name))+style.Muted.Render(description))
-		case isHeading(line):
-			fmt.Fprintln(w, style.Bold.Render(line))
-		default:
-			fmt.Fprintln(w, style.Muted.Render(line))
+	fmt.Fprintln(w, style.Mark.Render(build.Name)+"  "+usageTagline)
+	for _, group := range commandTable {
+		fmt.Fprintln(w)
+		if group.Name != "" {
+			fmt.Fprintln(w, style.Bold.Render(group.Name))
+		}
+		for _, row := range group.Commands {
+			name := strings.TrimSpace(row.Words + " " + row.Args)
+			if name == "" {
+				name = build.Name
+			}
+			if len(name)+2 >= usageColumn {
+				fmt.Fprintln(w, "  "+name)
+				fmt.Fprintln(w, strings.Repeat(" ", usageColumn)+style.Muted.Render(row.Does))
+				continue
+			}
+			fmt.Fprintln(w, "  "+name+strings.Repeat(" ", usageColumn-2-len(name))+style.Muted.Render(row.Does))
 		}
 	}
-}
-
-// isHeading reports whether a line of the usage is a section name, like
-// "Apps" or "On the server".
-func isHeading(line string) bool {
-	return line != "" && !strings.HasPrefix(line, " ") && !strings.ContainsAny(line, ":.,")
-}
-
-// usageEntry splits an indented line of the usage into the command and what
-// it does, at the first two spaces.
-func usageEntry(line string) (name, description string, ok bool) {
-	if !strings.HasPrefix(line, "  ") {
-		return "", "", false
+	fmt.Fprintln(w)
+	for line := range strings.Lines(usageFooter) {
+		fmt.Fprintln(w, style.Muted.Render(strings.TrimSuffix(line, "\n")))
 	}
-	name, description, ok = strings.Cut(strings.TrimPrefix(line, "  "), "  ")
-	return name, strings.TrimSpace(description), ok
 }
 
 // Run runs one command and returns the exit code.
@@ -153,7 +83,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	stdout, stderr = terminal(stdout), terminal(stderr)
 	if checksUpdates(args) && isTTY(stderr) {
-		warnNewer(ctx, stderr)
+		defer warnNewer(stderr, askNewer(ctx))
 	}
 	err := run(ctx, args, stdin, stdout)
 	onServer := len(args) > 0 && args[0] == "here"
@@ -190,7 +120,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 }
 
 // checksUpdates reports whether the command looks for a newer release
-// first: the commands you type on your laptop, not those of a server or
+// too: the commands you type on your laptop, not those of a server or
 // a watcher.
 func checksUpdates(args []string) bool {
 	if len(args) == 0 {
@@ -215,8 +145,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	command, rest := args[0], args[1:]
 	switch command {
 	case "help", "-h", "--help":
-		printUsage(stdout)
-		return nil
+		return help(rest, stdout)
 	case "version", "--version":
 		return version(rest, stdout)
 	case "update":
@@ -291,14 +220,15 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 // away from typed, like deploy for deplyo, or "" when none is.
 func nearCommand(typed string) string {
 	best, bestDistance := "", 3
-	for line := range strings.Lines(usage) {
-		name, _, ok := usageEntry(strings.TrimRight(line, "\n"))
-		if !ok || name == build.Name {
-			continue
-		}
-		command, _, _ := strings.Cut(name, " ")
-		if distance := typos(typed, command); distance < bestDistance {
-			best, bestDistance = command, distance
+	for _, group := range commandTable {
+		for _, row := range group.Commands {
+			command, _, _ := strings.Cut(row.Words, " ")
+			if command == "" {
+				continue
+			}
+			if distance := typos(typed, command); distance < bestDistance {
+				best, bestDistance = command, distance
+			}
 		}
 	}
 	return best
