@@ -60,9 +60,16 @@ type apps struct {
 func newApps(dir string) *apps {
 	a := &apps{dir: filepath.Join(dir, "apps"), locks: map[string]*sync.Mutex{}}
 	a.backups = newBackups(a)
-	// The tunnel is in server.json, read each time, so a change by
-	// another command counts at once.
-	a.proxyMode = func() string { return newSecurity(dir, a).proxyMode() }
+	// The tunnel is in the config, read each time, so a change by
+	// another command counts at once. "" when the config cannot be read.
+	a.proxyMode = func() string {
+		config, _, err := loadSecurity(dir)
+		if err != nil {
+			return ""
+		}
+		s := &security{apps: a, config: config}
+		return s.proxyMode()
+	}
 	return a
 }
 
