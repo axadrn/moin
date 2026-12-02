@@ -3,6 +3,6 @@ services:
     image: freshrss/freshrss:${VERSION}
     expose: ["80"]
     environment:
-      CRON_MIN: "*/20"
+      CRON_MIN: "${CRON_MIN:-*/20}"
     volumes:
       - ./data:/var/www/FreshRSS/data

@@ -3,12 +3,12 @@ services:
     image: ghcr.io/requarks/wiki:${VERSION}
     expose: ["3000"]
     environment:
-      DB_TYPE: postgres
-      DB_HOST: db
-      DB_PORT: "5432"
-      DB_USER: wikijs
+      DB_TYPE: ${DB_TYPE:-postgres}
+      DB_HOST: ${DB_HOST:-db}
+      DB_PORT: "${DB_PORT:-5432}"
+      DB_USER: ${DB_USER:-wikijs}
       DB_PASS: ${DB_PASSWORD}
-      DB_NAME: wikijs
+      DB_NAME: ${DB_NAME:-wikijs}
     depends_on:
       db:
         condition: service_healthy
@@ -20,8 +20,8 @@ services:
       timeout: 5s
       retries: 30
     environment:
-      POSTGRES_USER: wikijs
+      POSTGRES_USER: ${POSTGRES_USER:-wikijs}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: wikijs
+      POSTGRES_DB: ${POSTGRES_DB:-wikijs}
     volumes:
       - ./data/postgres:/var/lib/postgresql/data

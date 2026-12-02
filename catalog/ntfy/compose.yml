@@ -4,7 +4,7 @@ services:
     expose: ["80"]
     command: serve
     environment:
-      NTFY_CACHE_FILE: /var/cache/ntfy/cache.db
-      NTFY_BEHIND_PROXY: "true"
+      NTFY_CACHE_FILE: ${NTFY_CACHE_FILE:-/var/cache/ntfy/cache.db}
+      NTFY_BEHIND_PROXY: "${NTFY_BEHIND_PROXY:-true}"
     volumes:
       - ./data:/var/cache/ntfy
