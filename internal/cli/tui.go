@@ -20,8 +20,11 @@ func openTUI(ctx context.Context, stdout io.Writer) error {
 	if len(servers) == 0 {
 		return overview(ctx, "", nil, stdout)
 	}
+	latest := knownLatest()
 	return tui.Run(ctx, tui.CLI{
 		Servers: servers,
+		Latest:  latest,
+		Update:  func(server string) []string { return updateCommands(server, latest) },
 		Status:  quietStatus,
 		// The list shows the new name: the screen has no room for the line.
 		Follow: func(server string, status daemon.Status) string {

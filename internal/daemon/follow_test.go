@@ -3,9 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -96,7 +94,7 @@ func TestFollowReadsOnlyOverSSH(t *testing.T) {
 	if out, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("git init: %s", out)
 	}
-	fw := newFollower(&apps{}, t.TempDir())
+	fw := newFollower(newApps(t.TempDir()))
 	_, err := fw.head(t.Context(), Follow{App: "shop", Repo: "file://" + repo, Branch: "main"})
 	if err == nil || !strings.Contains(err.Error(), "not allowed") {
 		t.Fatalf("a file:// repo: %v", err)
@@ -119,6 +117,48 @@ func TestFollowTriesAgainWhenTheDeployGotNoCommit(t *testing.T) {
 	}
 }
 
+// A round writes what it found into app.json under the app's lock: a
+// change another command made meanwhile stays. A follow that changed
+// meanwhile is not overwritten.
+func TestFollowRoundSavesUnderTheLock(t *testing.T) {
+	a := newApps(t.TempDir())
+	branch := &Follow{Repo: "git@example.com:ada/shop.git", Branch: "main"}
+	if err := writeState(a.appFile("shop"), App{Current: 1, Follow: branch}); err != nil {
+		t.Fatal(err)
+	}
+	// change is what another command does while the round deploys.
+	change := func(edit func(*App)) {
+		defer a.lock("shop")()
+		if err := a.change("shop", func(state *App) error { edit(state); return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fake := &fakeFollower{head: "aaa1111"}
+	fw := fake.follower()
+	fw.apps = a
+	fw.deploy = func(context.Context, Follow) (string, error) {
+		change(func(state *App) { state.Current = 2 })
+		return fake.head, nil
+	}
+	fw.round(t.Context())
+	state, _ := a.load("shop")
+	if state.Current != 2 || state.Follow == nil || state.Follow.Commit != "aaa1111" || state.Follow.Branch != "main" {
+		t.Fatalf("after the round: %+v %+v", state, state.Follow)
+	}
+
+	// The app follows an image now, set while the round deployed.
+	fake.head = "bbb2222"
+	fw.deploy = func(context.Context, Follow) (string, error) {
+		change(func(state *App) { state.Follow = &Follow{Image: "ghcr.io/ada/shop:main"} })
+		return fake.head, nil
+	}
+	fw.round(t.Context())
+	state, _ = a.load("shop")
+	if state.Follow == nil || *state.Follow != (Follow{Image: "ghcr.io/ada/shop:main"}) {
+		t.Fatalf("the round overwrote the new follow: %+v", state.Follow)
+	}
+}
+
 func TestValidBranch(t *testing.T) {
 	for name, want := range map[string]bool{"main": true, "release/v2": true, "": false, "--upload-pack=x": false, "a..b": false, "a b": false} {
 		if validBranch(name) != want {
@@ -132,8 +172,9 @@ func TestValidBranch(t *testing.T) {
 func TestFollowRefusesARepoWithASecret(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
-	os.MkdirAll(a.appDir("shop"), 0o700)
-	os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("1"), 0o600)
+	if err := writeState(a.appFile("shop"), App{Current: 1}); err != nil {
+		t.Fatal(err)
+	}
 	for _, repo := range []string{"https://ada:s3cret@github.com/you/shop.git", "git:s3cret@github.com:you/shop.git", "", "-oProxyCommand=x"} {
 		if _, err := FollowHere(dir, "shop", repo, "main"); !errors.Is(err, ErrRepoWithSecret) {
 			t.Errorf("%q: %v, want ErrRepoWithSecret", repo, err)

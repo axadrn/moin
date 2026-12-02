@@ -3,12 +3,12 @@ services:
     image: twentycrm/twenty:${VERSION}
     expose: ["3000"]
     environment: &env
-      NODE_PORT: "3000"
+      NODE_PORT: "${NODE_PORT:-3000}"
       SERVER_URL: ${APP_URL}
       APP_SECRET: ${APP_SECRET}
       PG_DATABASE_URL: postgres://twenty:${DB_PASSWORD}@db:5432/twenty
-      REDIS_URL: redis://redis:6379
-      STORAGE_TYPE: local
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      STORAGE_TYPE: ${STORAGE_TYPE:-local}
     volumes:
       - ./data/storage:/app/packages/twenty-server/.local-storage
     depends_on:
@@ -21,8 +21,8 @@ services:
     command: ["yarn", "worker:prod"]
     environment:
       <<: *env
-      DISABLE_DB_MIGRATIONS: "true"
-      DISABLE_CRON_JOBS_REGISTRATION: "true"
+      DISABLE_DB_MIGRATIONS: "${DISABLE_DB_MIGRATIONS:-true}"
+      DISABLE_CRON_JOBS_REGISTRATION: "${DISABLE_CRON_JOBS_REGISTRATION:-true}"
     volumes:
       - ./data/storage:/app/packages/twenty-server/.local-storage
     depends_on:
@@ -40,8 +40,8 @@ services:
       timeout: 5s
       retries: 30
     environment:
-      POSTGRES_USER: twenty
+      POSTGRES_USER: ${POSTGRES_USER:-twenty}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: twenty
+      POSTGRES_DB: ${POSTGRES_DB:-twenty}
     volumes:
       - ./data/postgres:/var/lib/postgresql/data

@@ -15,7 +15,7 @@ func TestPreviousRelease(t *testing.T) {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		_ = os.WriteFile(filepath.Join(dir, "kind"), []byte(kind), 0o600)
+		writeRelease(t, dir, releaseJSON{Kind: kind})
 		_ = os.WriteFile(filepath.Join(dir, "compose.json"), []byte(`{"services": {"web": {"image": "`+image+`"}}}`), 0o600)
 	}
 	release(1, releaseBuild, "shop:1")

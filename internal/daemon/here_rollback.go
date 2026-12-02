@@ -87,8 +87,8 @@ func (a *apps) previousRelease(app string, current int) int {
 // has its compose file and did not fail.
 func (a *apps) canRunAgain(app string, number int) bool {
 	dir := a.releaseDir(app, number)
-	kind, _ := os.ReadFile(filepath.Join(dir, "kind"))
-	return exists(filepath.Join(dir, "compose.json")) && string(kind) != releaseFailed
+	release, _ := readRelease(dir)
+	return exists(filepath.Join(dir, "compose.json")) && release.Kind != releaseFailed
 }
 
 // images are the images a release runs, as one sorted line.

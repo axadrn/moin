@@ -49,6 +49,8 @@ Servers
   servers rename <new-name>    A new name for the whole team. Old copies stay where they are
   keys                         The SSH keys that may log in as root
   keys add <file.pub>          Let one more key in, named after its person
+  keys rename <name|fingerprint> <new-name>
+                               Give a key another name
   keys rm <name|fingerprint>   Take a key out. Then it says what to change
   registry                     The registries it is logged in to for private images
   registry set <registry> <user>

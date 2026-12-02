@@ -126,20 +126,22 @@ func TestAddKeyTakesOnlyAPlainKey(t *testing.T) {
 	}
 }
 
-// TestAddKeyRenames: a key that is there already gets the new name. Its
-// options stay exactly as written, also quoted ones with spaces and the
-// text of another key, and every other line stays byte for byte.
-func TestAddKeyRenames(t *testing.T) {
+// TestRenameKey: a key gets a new name by its name or its fingerprint.
+// Only its comment changes: its options stay exactly as written, also
+// quoted ones with spaces and the text of another key, the line reads
+// back as the same key, and every other line stays byte for byte.
+func TestRenameKey(t *testing.T) {
 	options := `command="echo  ` + keyC + ` hi",no-pty `
 	before := "# the team\n" +
 		"this line is no key\n" +
 		options + keyA + " ada@laptop\n" +
 		"  " + keyB + "\r\n"
 	testKeys(t, before)
-	if _, err := AddKeyHere(keyA, "ada"); err != nil {
-		t.Fatal(err)
+	key, err := RenameKeyHere("ada@laptop", "ada")
+	if err != nil || key.Name != "ada" || key.Fingerprint != fingerprintA {
+		t.Fatalf("key = %+v, %v", key, err)
 	}
-	if _, err := AddKeyHere(keyB+" bob@laptop", "bob"); err != nil {
+	if _, err := RenameKeyHere(fingerprintB, "bob"); err != nil {
 		t.Fatal(err)
 	}
 	want := "# the team\n" +
@@ -150,16 +152,64 @@ func TestAddKeyRenames(t *testing.T) {
 		t.Errorf("authorized_keys =\n%q\nwant\n%q", got, want)
 	}
 	keys, err := KeysHere()
-	if err != nil || len(keys) != 2 || keys[0].Fingerprint != fingerprintA || keys[1].Fingerprint != fingerprintB {
-		t.Fatalf("keys = %+v, %v: the key in the quotes is no key", keys, err)
+	if err != nil || len(keys) != 2 || keys[0].Fingerprint != fingerprintA || keys[0].Name != "ada" || keys[1].Fingerprint != fingerprintB || keys[1].Name != "bob" {
+		t.Fatalf("keys = %+v, %v: the lines read back as other keys", keys, err)
 	}
-	// The key in the quotes is no key of its own: it is not added as
-	// one that is there already.
+	// The key in the quotes is no key of its own: adding it adds a line.
 	if _, err := AddKeyHere(keyC, "carl"); err != nil {
 		t.Fatal(err)
 	}
 	if got := readKeys(t); got != want+keyC+" carl\n" {
 		t.Errorf("authorized_keys = %q", got)
+	}
+}
+
+// TestRenameKeyStops: a new name another key has, a name on two keys,
+// a key that is not there and a name that cannot be one change nothing.
+// A fingerprint is never read as a name.
+func TestRenameKeyStops(t *testing.T) {
+	body := keyA + " " + fingerprintB + "\n" + keyB + " anna\n" + keyC + " anna\n"
+	testKeys(t, body)
+	for _, c := range []struct{ match, name, want string }{
+		{fingerprintA, "anna", "the name anna is taken by the key " + fingerprintB},
+		{"anna", "zed", "2 keys are called anna: ssh-ed25519 " + fingerprintB + ", ssh-ed25519 "},
+		{"anna", "zed", "moin keys rename <fingerprint> <new-name> --server <server>"},
+		{"nobody", "zed", `no key "nobody"`},
+		{"", "zed", `no key ""`},
+		{fingerprintA, "anna smith", `"anna smith" cannot name a key`},
+		{fingerprintA, "", `"" cannot name a key`},
+	} {
+		if _, err := RenameKeyHere(c.match, c.name); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("rename %q to %q: got %v, want %s", c.match, c.name, err, c.want)
+		}
+	}
+	if got := readKeys(t); got != body {
+		t.Fatalf("authorized_keys changed: %q", got)
+	}
+	key, err := RenameKeyHere(fingerprintB, "bob")
+	if err != nil || key.Fingerprint != fingerprintB {
+		t.Fatalf("key = %+v, %v", key, err)
+	}
+	if got := readKeys(t); got != keyA+" "+fingerprintB+"\n"+keyB+" bob\n"+keyC+" anna\n" {
+		t.Errorf("authorized_keys = %q", got)
+	}
+}
+
+// TestAddKeyThereAlready: a key that is there already stops, also with
+// another name, and nothing changes.
+func TestAddKeyThereAlready(t *testing.T) {
+	body := `no-pty ` + keyA + " ada\n" + keyB + "\n"
+	testKeys(t, body)
+	for text, want := range map[string]string{
+		keyA + " ada@laptop": "the key " + fingerprintA + " is there already, as ada",
+		keyB:                 "the key " + fingerprintB + " is there already, as unknown",
+	} {
+		if _, err := AddKeyHere(text, "zed"); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: got %v, want %s", text, err, want)
+		}
+	}
+	if got := readKeys(t); got != body {
+		t.Errorf("authorized_keys changed: %q", got)
 	}
 }
 

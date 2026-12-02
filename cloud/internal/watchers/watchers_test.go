@@ -334,3 +334,25 @@ func TestTailnetWebhookLeftOut(t *testing.T) {
 		t.Errorf("the saved state = %s, %v", state, err)
 	}
 }
+
+// moin cloud marks a server that runs an older moin than the newest
+// release, which it knows from its own changelog.
+func TestOutdated(t *testing.T) {
+	database, err := db.Open(filepath.Join(t.TempDir(), "cloud.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	store := workspace.NewStore(database)
+	ws := New(store, counts.New(database), &outbox{}, "https://cloud.example.com", [32]byte{1})
+	ws.Latest = "v1.2.0"
+	space, _ := store.SignIn("ada@example.com")
+	token, _ := store.ConnectServer(space.ID, "prod")
+	if err := ws.Receive(token, report.Report{Server: "prod", Version: "v1.0.0", EverySeconds: 60}); err != nil {
+		t.Fatal(err)
+	}
+	view, _ := ws.View(space.ID)
+	if len(view.Servers) != 1 || !view.Servers[0].Outdated || view.Servers[0].Latest != "v1.2.0" {
+		t.Errorf("view = %+v, want prod outdated", view)
+	}
+}

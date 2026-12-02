@@ -394,7 +394,7 @@ func laptopTailnet(ctx context.Context) error {
 	var self thisComputer
 	out, err := exec.CommandContext(ctx, "tailscale", "status", "--self", "--peers=false", "--json").Output()
 	if err != nil || json.Unmarshal(out, &self) != nil || self.BackendState != "Running" {
-		return errors.New("this computer needs Tailscale first, logged in, with its `tailscale` command. Get it at https://tailscale.com/download")
+		return errors.New("this computer needs Tailscale first, logged in, with its `tailscale` command. Get it at https://tailscale.com/download. On a Mac, the Tailscale app adds the command: Settings, CLI integration, Install Now")
 	}
 	return nil
 }
@@ -521,7 +521,9 @@ func unlock(ctx context.Context, args []string, stdout io.Writer) error {
 	if err := noArguments("unlock", args); err != nil {
 		return err
 	}
-	if _, err := os.Stat(daemon.StateDir()); err != nil {
+	// Only on a server: a machine that is only a watcher keeps its sshd
+	// as it is.
+	if !daemon.ServerHere(ctx, daemon.StateDir()) {
 		return fmt.Errorf("%s unlock runs on the server, not here: type `sudo %s unlock` in your provider's web console of the server", build.Name, remoteBinary)
 	}
 	if err := daemon.UnlockHere(ctx, daemon.StateDir()); err != nil {

@@ -39,7 +39,7 @@ func TestPublished(t *testing.T) {
 	// moin shows it as a need, with the server's own name in the command,
 	// and without a config there is no name for one.
 	os.MkdirAll(a.releaseDir(app, 1), 0o700)
-	os.WriteFile(filepath.Join(a.appDir(app), "current"), []byte("1"), 0o600)
+	writeState(a.appFile(app), App{Current: 1})
 	state := filepath.Dir(a.dir)
 	useConfig(t, "name: prod\n")
 	if needs := needsText(StatusHere(ctx, state)); !strings.Contains(needs, app+": web publishes port") || !strings.Contains(needs, "moin secure --server prod") {

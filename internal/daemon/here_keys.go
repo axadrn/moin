@@ -113,25 +113,16 @@ func lockKeys() (unlock func(), err error) {
 
 // KeysHere lists the keys in root's authorized_keys.
 func KeysHere() ([]Key, error) {
-	body, err := os.ReadFile(authorizedKeys)
-	if errors.Is(err, os.ErrNotExist) {
-		return []Key{}, nil
-	}
+	_, keys, err := readKeyLines()
 	if err != nil {
 		return nil, err
 	}
-	keys := []Key{}
-	for line := range strings.Lines(string(body)) {
-		if key, ok := keyOf(line); ok {
-			keys = append(keys, key)
-		}
-	}
-	return keys, nil
+	return append([]Key{}, keys...), nil
 }
 
 // AddKeyHere adds one plain public key, the line of a .pub file, with
 // name as its comment. Each name is on one key only. A key that is there
-// already gets the new name: that is how a key from before gets one.
+// already stops: `moin keys rename` gives it another name.
 func AddKeyHere(text, name string) (Key, error) {
 	if !ValidKeyName(name) {
 		return Key{}, fmt.Errorf("%q cannot name a key: letters, digits, dots, dashes and underscores", name)
@@ -149,36 +140,103 @@ func AddKeyHere(text, name string) (Key, error) {
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Key{}, err
 	}
-	// The key's line gets the name. A new key gets a line at the end.
-	// Every other line stays as it is.
-	var kept strings.Builder
-	found := false
 	for each := range strings.Lines(string(body)) {
 		old, ok := keyOf(each)
 		switch {
-		case ok && old.Name == name && old.Fingerprint == key.Fingerprint:
-			return Key{}, fmt.Errorf("the key %s is there already, as %s", key.Fingerprint, name)
+		case ok && old.Fingerprint == key.Fingerprint:
+			return Key{}, fmt.Errorf("the key %s is there already, as %s", key.Fingerprint, cmp.Or(old.Name, "unknown"))
 		case ok && old.Name == name:
 			return Key{}, fmt.Errorf("the name %s is taken by the key %s: pick another with --name", name, old.Fingerprint)
-		case ok && old.Fingerprint == key.Fingerprint:
-			line, ok := withName(old, name)
-			if !ok {
-				return Key{}, fmt.Errorf("%s cannot rename the line of %s in %s. Change its comment there by hand", build.Name, key.Fingerprint, authorizedKeys)
-			}
-			kept.WriteString(line + "\n")
-			found = true
-		default:
-			kept.WriteString(each)
 		}
 	}
-	if !found {
-		if kept.Len() > 0 && !strings.HasSuffix(kept.String(), "\n") {
-			kept.WriteString("\n")
+	// A new key gets a line at the end. Every other line stays as it is.
+	kept := string(body)
+	if kept != "" && !strings.HasSuffix(kept, "\n") {
+		kept += "\n"
+	}
+	key.Name = name
+	return key, writeWhole(authorizedKeys, []byte(kept+key.line+" "+name+"\n"))
+}
+
+// RenameKeyHere gives the key that match names, by its name or its
+// fingerprint, a new name. Only the comment of its lines changes. Each
+// name is on one key only.
+func RenameKeyHere(match, name string) (Key, error) {
+	if !ValidKeyName(name) {
+		return Key{}, fmt.Errorf("%q cannot name a key: letters, digits, dots, dashes and underscores", name)
+	}
+	unlock, err := lockKeys()
+	if err != nil {
+		return Key{}, err
+	}
+	defer unlock()
+	lines, keys, err := readKeyLines()
+	if err != nil {
+		return Key{}, err
+	}
+	key, err := FindKey(keys, match, "<server>", "rename <fingerprint> <new-name>")
+	if err != nil {
+		return Key{}, err
+	}
+	if i := slices.IndexFunc(keys, func(other Key) bool { return other.Name == name && other.Fingerprint != key.Fingerprint }); i >= 0 {
+		return Key{}, fmt.Errorf("the name %s is taken by the key %s: pick another", name, keys[i].Fingerprint)
+	}
+	var kept strings.Builder
+	for _, each := range lines {
+		old, ok := keyOf(each)
+		if !ok || old.Fingerprint != key.Fingerprint {
+			kept.WriteString(each)
+			continue
 		}
-		kept.WriteString(key.line + " " + name + "\n")
+		line, ok := withName(old, name)
+		if !ok {
+			return Key{}, fmt.Errorf("%s cannot rename the line of %s in %s. Change its comment there by hand", build.Name, key.Fingerprint, authorizedKeys)
+		}
+		kept.WriteString(line + "\n")
 	}
 	key.Name = name
 	return key, writeWhole(authorizedKeys, []byte(kept.String()))
+}
+
+// readKeyLines reads authorized_keys: every line as it is written, and
+// the keys on them.
+func readKeyLines() (lines []string, keys []Key, err error) {
+	body, err := os.ReadFile(authorizedKeys)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, nil, err
+	}
+	lines = slices.Collect(strings.Lines(string(body)))
+	for _, each := range lines {
+		if key, ok := keyOf(each); ok {
+			keys = append(keys, key)
+		}
+	}
+	return lines, keys, nil
+}
+
+// FindKey is the one key that match names, by its name or its
+// fingerprint. A key on two lines is one key. No key and two keys stop:
+// two are listed, and how is the command that takes one by its
+// fingerprint, like "rm <fingerprint>".
+func FindKey(keys []Key, match, server, how string) (Key, error) {
+	var found []Key
+	for _, key := range keys {
+		same := func(other Key) bool { return other.Fingerprint == key.Fingerprint }
+		if KeyIs(key, match) && !slices.ContainsFunc(found, same) {
+			found = append(found, key)
+		}
+	}
+	switch len(found) {
+	case 1:
+		return found[0], nil
+	case 0:
+		return Key{}, fmt.Errorf("%s has no key %q: see them with `%s keys --server %s`", server, match, build.Name, server)
+	}
+	var each []string
+	for _, key := range found {
+		each = append(each, key.Type+" "+key.Fingerprint)
+	}
+	return Key{}, fmt.Errorf("%d keys are called %s: %s. Pick the one you mean by its fingerprint: `%s keys %s --server %s`", len(found), match, strings.Join(each, ", "), build.Name, how, server)
 }
 
 // RemoveKeyHere removes the key whose name or fingerprint is match, on
@@ -191,31 +249,14 @@ func RemoveKeyHere(match string) (Key, error) {
 		return Key{}, err
 	}
 	defer unlock()
-	body, err := os.ReadFile(authorizedKeys)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	lines, keys, err := readKeyLines()
+	if err != nil {
 		return Key{}, err
 	}
-	lines := slices.Collect(strings.Lines(string(body)))
-	// A key on two lines is one key.
-	var matches []Key
-	for _, each := range lines {
-		key, ok := keyOf(each)
-		same := func(other Key) bool { return other.Fingerprint == key.Fingerprint }
-		if ok && KeyIs(key, match) && !slices.ContainsFunc(matches, same) {
-			matches = append(matches, key)
-		}
+	key, err := FindKey(keys, match, "<server>", "rm <fingerprint>")
+	if err != nil {
+		return Key{}, err
 	}
-	if len(matches) == 0 {
-		return Key{}, fmt.Errorf("no key %q: see them with `%s keys --server <server>`", match, build.Name)
-	}
-	if len(matches) > 1 {
-		var each []string
-		for _, key := range matches {
-			each = append(each, key.Type+" "+key.Fingerprint)
-		}
-		return Key{}, fmt.Errorf("%d keys are called %s: %s. Take out the one you mean by its fingerprint: `%s keys rm <fingerprint> --server <server>`", len(matches), match, strings.Join(each, ", "), build.Name)
-	}
-	key := matches[0]
 	var kept strings.Builder
 	left := false
 	for _, each := range lines {

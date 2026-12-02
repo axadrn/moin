@@ -20,6 +20,12 @@ import (
 type CLI struct {
 	// Servers are the servers of your list, in its order.
 	Servers []string
+	// Latest is the newest release, as `moin` knows it. A server that
+	// runs an older one is outdated. "" when moin does not know.
+	Latest string
+	// Update are the commands that update a server to Latest, in their
+	// order, as `moin servers` names them.
+	Update func(server string) []string
 	// Status asks one server what runs there, as `moin` does.
 	Status func(ctx context.Context, server string) (daemon.Status, error)
 	// Follow follows a server that answered with a new name, as `moin`

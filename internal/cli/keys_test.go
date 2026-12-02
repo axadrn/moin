@@ -17,7 +17,7 @@ func TestKeysList(t *testing.T) {
 	if err := run(t.Context(), []string{"keys"}, strings.NewReader(""), terminal(&out)); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"prod\n", "web-1\n", "anna  SHA256:a", "unknown  SHA256:b", "moin keys add <file.pub> --name <person> --server prod"} {
+	for _, want := range []string{"prod\n", "web-1\n", "anna  SHA256:a", "unknown  SHA256:b", "moin keys rename <fingerprint> <name> --server prod"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("moin keys printed no %q:\n%s", want, out.String())
 		}
@@ -27,8 +27,9 @@ func TestKeysList(t *testing.T) {
 // annaPub is a public key file, for keys add.
 const annaPub = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAGG731IogRs7r8X4vgdXNFC220RRhY21xST0T/5kGID anna@laptop\n"
 
-// fakeKeysSSH is a server for keys add and rm: it answers list to `here
-// keys`, bob's key to `here keys set` and anna's to `here keys rm`. It
+// fakeKeysSSH is a server for keys add, rename and rm: it answers list
+// to `here keys`, bob's key to `here keys set` and `here keys rename`,
+// and anna's to `here keys rm`. It
 // returns the file of ssh's runs, and the .pub file of anna.
 func fakeKeysSSH(t *testing.T, list string) (runs, file string) {
 	testLaptop(t)
@@ -36,7 +37,7 @@ func fakeKeysSSH(t *testing.T, list string) (runs, file string) {
 	runs = filepath.Join(dir, "runs")
 	fake := "#!/bin/sh\n" +
 		"echo \"$@\" >> " + runs + "\ncase \"$*\" in\n" +
-		"*\"'keys' 'set'\"*) printf '%s' '{\"type\": \"ssh-ed25519\", \"name\": \"bob\", \"fingerprint\": \"SHA256:a\"}' ;;\n" +
+		"*\"'keys' 'set'\"*|*\"'keys' 'rename'\"*) printf '%s' '{\"type\": \"ssh-ed25519\", \"name\": \"bob\", \"fingerprint\": \"SHA256:a\"}' ;;\n" +
 		"*\"'keys' 'rm'\"*) printf '%s' '{\"type\": \"ssh-ed25519\", \"name\": \"anna\", \"fingerprint\": \"SHA256:a\"}' ;;\n" +
 		"*) printf '%s' '" + list + "' ;;\nesac\n"
 	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755); err != nil {
@@ -83,43 +84,70 @@ func TestAddKeyNeedsAName(t *testing.T) {
 	}
 }
 
-// TestAddKeyRenames: a key on the server already gets the new name, and
-// moin says so. One that has a name asks first: in a script it needs
-// --yes, or nothing changes.
-func TestAddKeyRenames(t *testing.T) {
+// TestAddKeyThereAlready: a key on the server already stops, names it,
+// and changes nothing. One without a name gets the command that names
+// it, with placeholders.
+func TestAddKeyThereAlready(t *testing.T) {
 	pub, err := daemon.PlainKey(annaPub)
 	if err != nil {
 		t.Fatal(err)
 	}
-	named := `[{"type": "ssh-ed25519", "name": "anna@laptop", "fingerprint": "` + pub.Fingerprint + `"}]`
-	runs, file := fakeKeysSSH(t, named)
-	err = run(t.Context(), []string{"keys", "add", file, "--name", "bob", "--server", "prod"}, strings.NewReader(""), new(strings.Builder))
-	if err == nil || !strings.Contains(err.Error(), "as anna@laptop. Call it bob from now on? Answer it on a terminal, or add --yes") {
-		t.Errorf("renaming a named key without --yes: got %v", err)
+	for name, want := range map[string]string{
+		"anna": "that key is on prod already, as anna",
+		"":     "that key is on prod already, as unknown. Name it: `moin keys rename <fingerprint> <name> --server prod`",
+	} {
+		runs, file := fakeKeysSSH(t, `[{"type": "ssh-ed25519", "name": "`+name+`", "fingerprint": "`+pub.Fingerprint+`"}]`)
+		err := run(t.Context(), []string{"keys", "add", file, "--name", "bob", "--server", "prod"}, strings.NewReader(""), new(strings.Builder))
+		if err == nil || err.Error() != want {
+			t.Errorf("a key named %q there already: got %v, want %s", name, err, want)
+		}
+		if args, _ := os.ReadFile(runs); strings.Contains(string(args), "'set'") {
+			t.Error("a key there already reached the server")
+		}
 	}
-	if args, _ := os.ReadFile(runs); strings.Contains(string(args), "'set'") {
-		t.Error("the key was renamed without a yes")
+}
+
+// TestRenameKey: keys rename takes a key by its name or its fingerprint,
+// sends its fingerprint with the new name, and says what it was called.
+func TestRenameKey(t *testing.T) {
+	list := `[{"type": "ssh-ed25519", "name": "anna", "fingerprint": "SHA256:a"}]`
+	for _, match := range []string{"anna", "SHA256:a"} {
+		runs, _ := fakeKeysSSH(t, list)
+		var out strings.Builder
+		if err := run(t.Context(), []string{"keys", "rename", match, "bob", "--server", "prod"}, strings.NewReader(""), terminal(&out)); err != nil {
+			t.Fatal(err)
+		}
+		if want := "The key anna (SHA256:a) is now called bob"; !strings.Contains(out.String(), want) {
+			t.Errorf("keys rename %s printed %q, want %q", match, out.String(), want)
+		}
+		if args, _ := os.ReadFile(runs); !strings.Contains(string(args), "'keys' 'rename' 'SHA256:a' 'bob'") {
+			t.Errorf("ssh ran %q, want the fingerprint and the new name", args)
+		}
 	}
-	var out strings.Builder
-	if err := run(t.Context(), []string{"keys", "add", file, "--name", "bob", "--server", "prod", "--yes"}, strings.NewReader(""), terminal(&out)); err != nil {
-		t.Fatal(err)
+}
+
+// TestRenameKeyNeedsOneKey: a name that cannot name a key, a key that
+// is not there and a name of two keys stop on the laptop. Two keys are
+// listed, with a placeholder for the fingerprint.
+func TestRenameKeyNeedsOneKey(t *testing.T) {
+	runs, _ := fakeKeysSSH(t, `[{"type": "ssh-ed25519", "name": "anna", "fingerprint": "SHA256:b"}, {"type": "ssh-rsa", "name": "anna", "fingerprint": "SHA256:c"}, {"type": "ssh-ed25519", "name": "carl", "fingerprint": "SHA256:a"}]`)
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"carl", "carl smith"}, `"carl smith" cannot name a key`},
+		{[]string{"bob", "zed"}, `prod has no key "bob"`},
+		{[]string{"SHA256:z", "zed"}, `prod has no key "SHA256:z"`},
+		{[]string{"anna", "zed"}, "2 keys are called anna: ssh-ed25519 SHA256:b, ssh-rsa SHA256:c. Pick the one you mean by its fingerprint: `moin keys rename <fingerprint> <new-name> --server prod`"},
+		{[]string{"carl"}, "usage:"},
+	} {
+		err := run(t.Context(), append([]string{"keys", "rename", "--server", "prod"}, c.args...), strings.NewReader(""), new(strings.Builder))
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("keys rename %q: got %v, want %s", c.args, err, c.want)
+		}
 	}
-	if want := "The key anna@laptop (" + pub.Fingerprint + ") is now called bob"; !strings.Contains(out.String(), want) {
-		t.Errorf("keys add printed %q, want %q", out.String(), want)
-	}
-	// A name another key has: no question, the server says it is taken.
-	runs, file = fakeKeysSSH(t, `[{"type": "ssh-ed25519", "name": "anna@laptop", "fingerprint": "`+pub.Fingerprint+`"}, {"type": "ssh-ed25519", "name": "bob", "fingerprint": "SHA256:b"}]`)
-	_ = run(t.Context(), []string{"keys", "add", file, "--name", "bob", "--server", "prod"}, strings.NewReader(""), new(strings.Builder))
-	if args, _ := os.ReadFile(runs); !strings.Contains(string(args), "'set'") {
-		t.Error("a taken name asked first, instead of the server saying it is taken")
-	}
-	_, file = fakeKeysSSH(t, `[{"type": "ssh-ed25519", "name": "", "fingerprint": "`+pub.Fingerprint+`"}]`)
-	out.Reset()
-	if err := run(t.Context(), []string{"keys", "add", file, "--name", "bob", "--server", "prod"}, strings.NewReader(""), terminal(&out)); err != nil {
-		t.Fatalf("a key without a name gets one without a question: %v", err)
-	}
-	if want := "The key " + pub.Fingerprint + " is now called bob"; !strings.Contains(out.String(), want) {
-		t.Errorf("keys add printed %q, want %q", out.String(), want)
+	if args, _ := os.ReadFile(runs); strings.Contains(string(args), "'rename'") {
+		t.Error("a rename that is not one key reached the server")
 	}
 }
 
@@ -157,7 +185,7 @@ func TestRemoveKeyNeedsOneKey(t *testing.T) {
 	for name, want := range map[string]string{
 		"":     "usage:",
 		"bob":  `prod has no key "bob"`,
-		"anna": "2 keys are called anna: ssh-ed25519 SHA256:b, ssh-ed25519 SHA256:c. Take out the one you mean by its fingerprint: `moin keys rm <fingerprint> --server prod`",
+		"anna": "2 keys are called anna: ssh-ed25519 SHA256:b, ssh-ed25519 SHA256:c. Pick the one you mean by its fingerprint: `moin keys rm <fingerprint> --server prod`",
 	} {
 		err := run(t.Context(), []string{"keys", "rm", name, "--server", "prod", "--yes"}, strings.NewReader(""), new(strings.Builder))
 		if err == nil || !strings.Contains(err.Error(), want) {

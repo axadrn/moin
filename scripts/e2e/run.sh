@@ -265,6 +265,9 @@ out=$(moin logs "$shop" 2>&1) && fail "the app as a word stops: it never acts" "
 said "it prints the new form" "The app is a flag. Type: .?moin logs --app <app> --server <server>"
 expect "moin deploy --app $shop --server prod deploys v2" "$shop v[0-9]+ is live" moin deploy --app "$shop" --server prod
 eventually 60 "v2 answers" "shop v2" get "$shop_url/"
+git clone -q "$work/$shop" "$work/old-$shop" && git -C "$work/old-$shop" reset -q --hard HEAD~1
+out=$(cd "$work/old-$shop" && moin deploy --app "$shop" --server prod 2>&1) && fail "a folder without the live commit does not deploy: a deploy only moves forward" "$out"
+said "it says the folder does not have the live commit, and names --force" "This folder does not have it.*--force"
 expect "moin shows prod and $shop" "$shop" moin
 expect "moin --json is JSON with $shop" "$shop" sh -c "'$work/moin' --json | python3 -m json.tool"
 expect "moin apps --json shows $shop on prod" '"prod"' moin apps --json
@@ -392,8 +395,10 @@ anna 2>/dev/null && fail "anna is out again"
 pass "anna is out again"
 cut -d' ' -f1,2 "$work/bob.pub" | ssh prod 'cat >> /root/.ssh/authorized_keys'
 expect "a key without a name shows unknown, with the command that names it" "unknown.*SHA256:" moin keys --server prod
-said "the command names it" "keys add <file.pub> --name <person> --server prod"
-expect "moin keys add bob.pub --name bob gives the key a name, and says so" "The key SHA256:.* is now called bob" moin keys add "$work/bob.pub" --name bob --server prod
+said "the command names it" "keys rename <fingerprint> <name> --server prod"
+out=$(moin keys add "$work/bob.pub" --name bob --server prod 2>&1) && fail "moin keys add of a key that is there stops" "$out"
+said "it says the key is there" "on prod already, as unknown"
+expect "moin keys rename <fingerprint> bob gives the key a name, and says so" "The key SHA256:.* is now called bob" moin keys rename "$(fingerprint "$work/bob.pub")" bob --server prod
 expect "moin keys lists bob by name" '"name": *"bob"' moin keys --server prod --json
 echo "$(cut -d' ' -f1,2 "$work/anna.pub") bob" | ssh prod 'cat >> /root/.ssh/authorized_keys'
 out=$(moin keys rm bob --server prod --yes 2>&1) && fail "two keys called bob, written by hand: moin keys rm bob stops" "$out"

@@ -43,6 +43,10 @@ type ServerView struct {
 	// Knocks are what the server's firewall dropped, as its last report
 	// said; nil while it counted none.
 	Knocks *report.Knocks
+	// Outdated is true when the server runs an older moin than Latest,
+	// the newest release. Latest is empty when it is not.
+	Outdated bool
+	Latest   string
 }
 
 // AppView is one app of a server. Stopped is true while it is stopped
@@ -126,6 +130,9 @@ func (w *Watcher) serverView(name string, now time.Time) ServerView {
 		return ServerView{Name: name, State: "no report yet", Problem: &Need{What: "No report yet.", Command: w.Connect(name)}}
 	}
 	server := ServerView{Name: name, Version: srv.Report.Version, State: "last report " + ago(now, srv.Received), Reported: human.Ago(srv.Received, now), Knocks: srv.Report.Knocks}
+	if build.NewerVersion(w.latest, srv.Report.Version) {
+		server.Outdated, server.Latest = true, w.latest
+	}
 	// What a silent server said last is old: the silence says more.
 	if srv.Silent {
 		server.Silent = true

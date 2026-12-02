@@ -120,7 +120,7 @@ func TestFollowImageFromARegistry(t *testing.T) {
 		t.Fatal(err)
 	}
 	var alerts []alert.Message
-	fw := newFollower(a, dir)
+	fw := newFollower(a)
 	fw.alert = func(_ context.Context, message alert.Message) { alerts = append(alerts, message) }
 	f = fw.look(ctx, f)
 	if f.ImageID != pulled.ID || a.current(app) != 2 {

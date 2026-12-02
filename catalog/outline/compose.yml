@@ -7,11 +7,11 @@ services:
       SECRET_KEY: ${SECRET_KEY_HEX}
       UTILS_SECRET: ${UTILS_SECRET_HEX}
       DATABASE_URL: postgres://outline:${DB_PASSWORD}@db:5432/outline
-      PGSSLMODE: disable
-      REDIS_URL: redis://redis:6379
-      FILE_STORAGE: local
-      FILE_STORAGE_LOCAL_ROOT_DIR: /var/lib/outline/data
-      FORCE_HTTPS: "false"
+      PGSSLMODE: ${PGSSLMODE:-disable}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      FILE_STORAGE: ${FILE_STORAGE:-local}
+      FILE_STORAGE_LOCAL_ROOT_DIR: ${FILE_STORAGE_LOCAL_ROOT_DIR:-/var/lib/outline/data}
+      FORCE_HTTPS: "${FORCE_HTTPS:-false}"
     user: root
     volumes:
       - ./data/files:/var/lib/outline/data
@@ -30,8 +30,8 @@ services:
       timeout: 5s
       retries: 30
     environment:
-      POSTGRES_USER: outline
+      POSTGRES_USER: ${POSTGRES_USER:-outline}
       POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: outline
+      POSTGRES_DB: ${POSTGRES_DB:-outline}
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
