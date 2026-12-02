@@ -134,7 +134,7 @@ var Competitors = []Competitor{
 		Slug: "dokploy",
 		Name: "Dokploy",
 		Read: "December 2, 2026",
-		Lead: "Dokploy is a dashboard that connects to your servers over SSH with a key. It does more: it rents out servers and runs sandboxes for AI agents. " + brand.Name + " has no dashboard: only who has SSH can command your server.",
+		Lead: "Dokploy is a dashboard that reaches your servers over SSH. It also rents out servers. " + brand.Name + " has no dashboard: only who has SSH can command your server.",
 		Line: "A dashboard that connects to your servers with an SSH key.",
 		Cells: []Cell{
 			no("Whoever runs Dokploy", "It connects over SSH with a key, often as root. Dokploy Cloud does it from its own control plane.", "https://docs.dokploy.com/docs/core/cloud"),
