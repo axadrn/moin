@@ -89,10 +89,7 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
 ├── firewall.nft                          the firewall's rules (only once moin closes a port)
 └── watcher.yml                           your own watcher's config. secret: password, tokens (only on a watcher)
 /var/lib/moin/                            the data
-├── alerts.json                           the alerts that are open now
-├── backups.json                          the last copy and check of each database
-├── knocks.db                             the knocks the firewall counted
-├── restores/<id>.json                    each restore, written down before it starts
+├── state.db                              what moin remembers, in SQLite: the alerts that are open now, the last copy and check of each database, the knocks the firewall counted, each restore (written down before it starts)
 ├── locks/                                one change of an app at a time
 │   ├── my-app.lock                       held while a deploy or command changes my-app
 │   └── my-app.restore                    held while my-app restores or makes a copy

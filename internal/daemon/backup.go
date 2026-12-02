@@ -3,6 +3,7 @@ package daemon
 import (
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -89,7 +90,7 @@ const (
 // backups runs the schedule of every database on the server. The daemon
 // has one for its timers; each `moin here …` over SSH has its own for one
 // command. What they share is on the disk: the config, the state the
-// daemon writes down (stateFile) and the lock of a restore.
+// daemon writes down in state.db and the lock of a restore.
 type backups struct {
 	apps *apps
 	// load reads the server's config: the file, or what a test set.
@@ -161,30 +162,79 @@ func (b *backups) config() Config {
 	return config
 }
 
-// stateFile is where the daemon writes down what it knows of each
-// database, so a restart forgets no check and `moin backups` can show it.
-func (b *backups) stateFile() string {
-	return filepath.Join(filepath.Dir(b.apps.dir), "backups.json")
-}
+// stateDir is the daemon's folder, with state.db: the daemon writes down
+// what it knows of each database there, so a restart forgets no check and
+// `moin backups` can show it.
+func (b *backups) stateDir() string { return filepath.Dir(b.apps.dir) }
 
 func (b *backups) loadStates() {
+	states, err := readStates(b.stateDir())
+	if err != nil {
+		slog.Error("backup: read the state", "error", err)
+		return
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	body, _ := os.ReadFile(b.stateFile())
-	states := map[string]*state{}
-	if json.Unmarshal(body, &states) == nil {
-		b.states = states
-	}
+	b.states = states
 }
 
 // saveStates writes the states down. Only the daemon does.
 func (b *backups) saveStates() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	body, _ := json.Marshal(b.states)
-	if err := writeWhole(b.stateFile(), body); err != nil {
+	if err := writeStates(b.stateDir(), b.states); err != nil {
 		slog.Error("backup: write down the state", "error", err)
 	}
+}
+
+// readStates reads the state of each database from state.db.
+func readStates(dir string) (map[string]*state, error) {
+	db, err := openState(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	rows, err := db.Query(`SELECT database, last_copy, copy_error, bucket_down, failing_since, checked_at, check_error, checked_copy, cloud_tried, cloud_error, cloud_failing_since FROM backups`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	states := map[string]*state{}
+	for rows.Next() {
+		var database string
+		s := &state{}
+		err := rows.Scan(&database, &s.LastCopy, &s.CopyError, &s.BucketDown, &s.FailingSince, &s.CheckedAt, &s.CheckError, &s.CheckedCopy, &s.CloudTried, &s.CloudError, &s.CloudFailingSince)
+		if err != nil {
+			return nil, err
+		}
+		states[database] = s
+	}
+	return states, rows.Err()
+}
+
+// writeStates writes the state of each database into state.db, in one
+// step, in place of what was there.
+func writeStates(dir string, states map[string]*state) error {
+	return changeState(dir, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`DELETE FROM backups`); err != nil {
+			return err
+		}
+		for database, s := range states {
+			if err := insertState(tx, database, s); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// insertState puts the state of one database into the table backups. A
+// row that is there already stays.
+func insertState(tx *sql.Tx, database string, s *state) error {
+	_, err := tx.Exec(`INSERT OR IGNORE INTO backups (database, last_copy, copy_error, bucket_down, failing_since, checked_at, check_error, checked_copy, cloud_tried, cloud_error, cloud_failing_since)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		database, s.LastCopy, s.CopyError, s.BucketDown, s.FailingSince, s.CheckedAt, s.CheckError, s.CheckedCopy, s.CloudTried, s.CloudError, s.CloudFailingSince)
+	return err
 }
 
 func (b *backups) engine(app string, database protocol.Database) engine {
@@ -1078,10 +1128,10 @@ func (b *backups) one(app, name string) (protocol.Database, error) {
 	return protocol.Database{}, fmt.Errorf("no database %s in %s", name, app)
 }
 
-// restoreMark is a restore in restores/<id>.json in the daemon's folder,
-// written whole before anything changes, so a start after a crash knows
-// it ran. Undo names the state before, which it leaves; From the undo it
-// goes back to, if it does.
+// restoreMark is a restore in the table restores of state.db, written
+// down before anything changes, so a start after a crash knows it ran.
+// Undo names the state before, which it leaves; From the undo it goes
+// back to, if it does.
 type restoreMark struct {
 	ID         string     `json:"id"`
 	App        string     `json:"app"`
@@ -1094,10 +1144,6 @@ type restoreMark struct {
 }
 
 var restoreID = regexp.MustCompile(`^[A-Za-z0-9-]{1,64}$`)
-
-func (b *backups) markFile(id string) string {
-	return filepath.Join(filepath.Dir(b.apps.dir), "restores", id+".json")
-}
 
 // restoreLock is the file a restore of app holds locked alone while it
 // runs, and every copy of the app shares while it runs: a restore waits
@@ -1131,7 +1177,7 @@ func (b *backups) restore(ctx context.Context, request protocol.BackupRestore, o
 		return "", err
 	}
 	mark := restoreMark{ID: request.ID, App: request.App, Database: database.Path, Undo: protocol.NewCopyID(time.Now()), From: request.Undo, State: protocol.RestoreRunning}
-	if err := writeState(b.markFile(mark.ID), mark); err != nil {
+	if err := b.writeRestore(mark); err != nil {
 		return "", fmt.Errorf("write the restore down: %w", err)
 	}
 	// A deploy that holds the lock ends first.
@@ -1209,26 +1255,68 @@ func (b *backups) finish(mark restoreMark, err error) {
 	if err != nil {
 		mark.State, mark.Error = protocol.RestoreFailed, err.Error()
 	}
-	if err := writeState(b.markFile(mark.ID), mark); err != nil {
+	if err := b.writeRestore(mark); err != nil {
 		slog.Error("backup: write down how a restore ended", "id", mark.ID, "error", err)
 	}
 	slog.Info("backup: restore", "app", mark.App, "database", mark.Database, "state", mark.State, "error", mark.Error)
 }
 
-// marks are the restores written down; one week of them.
+// writeRestore writes a restore down in state.db, in place of how it
+// stood before. It is on the disk when it returns.
+func (b *backups) writeRestore(mark restoreMark) error {
+	return changeState(b.stateDir(), func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`DELETE FROM restores WHERE id = ?`, mark.ID); err != nil {
+			return err
+		}
+		return insertRestore(tx, mark)
+	})
+}
+
+// insertRestore puts a restore into the table restores. A row with its
+// ID that is there already stays.
+func insertRestore(tx *sql.Tx, mark restoreMark) error {
+	_, err := tx.Exec(`INSERT OR IGNORE INTO restores (id, app, database, undo, from_undo, state, error, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		mark.ID, mark.App, mark.Database, mark.Undo, mark.From, mark.State, mark.Error, mark.FinishedAt)
+	return err
+}
+
+// marks are the restores written down; one week of them. The older ones
+// go.
 func (b *backups) marks() []restoreMark {
-	files, _ := filepath.Glob(b.markFile("*"))
 	marks := []restoreMark{}
-	for _, file := range files {
+	db, err := openState(b.stateDir())
+	if err != nil {
+		slog.Error("backup: read the restores", "error", err)
+		return marks
+	}
+	defer db.Close()
+	rows, err := db.Query(`SELECT id, app, database, undo, from_undo, state, error, finished_at FROM restores`)
+	if err != nil {
+		slog.Error("backup: read the restores", "error", err)
+		return marks
+	}
+	defer rows.Close()
+	old := []string{}
+	for rows.Next() {
 		var mark restoreMark
-		if body, err := os.ReadFile(file); err != nil || json.Unmarshal(body, &mark) != nil {
+		if err := rows.Scan(&mark.ID, &mark.App, &mark.Database, &mark.Undo, &mark.From, &mark.State, &mark.Error, &mark.FinishedAt); err != nil {
+			slog.Error("backup: read a restore", "error", err)
 			continue
 		}
 		if mark.FinishedAt != nil && time.Since(*mark.FinishedAt) > 7*day {
-			os.Remove(file)
+			old = append(old, mark.ID)
 			continue
 		}
 		marks = append(marks, mark)
+	}
+	if err := rows.Err(); err != nil {
+		slog.Error("backup: read the restores", "error", err)
+	}
+	rows.Close()
+	for _, id := range old {
+		if _, err := db.Exec(`DELETE FROM restores WHERE id = ?`, id); err != nil {
+			slog.Error("backup: forget an old restore", "id", id, "error", err)
+		}
 	}
 	return marks
 }
