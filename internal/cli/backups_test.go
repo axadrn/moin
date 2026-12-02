@@ -504,7 +504,7 @@ func TestBackupsShowsCopiesWithoutWhereCopiesGo(t *testing.T) {
 	os.WriteFile(apps, []byte(`{"version": "v1.0.0", "apps": [{"name": "shop", "release": 1}]}`), 0o600)
 	fake := "#!/bin/sh\ncase \"$*\" in\n" +
 		"*\\'apps\\'*) cat " + apps + " ;;\n" +
-		"*schedule*) echo '{\"app\": \"shop\", \"every\": \"1h\", \"keep\": \"7d\"}' ;;\n" +
+		"*schedule*) echo 'the config has a mistake' >&2; exit 1 ;;\n" +
 		"*\\'check\\'*) echo 'the config has a mistake' >&2; exit 1 ;;\n" +
 		"*\\'backups\\'*) echo '[{\"database\": \"data/app.db\", \"copies\": [{\"id\": \"20261127T140000Z-2\", \"at\": \"2026-11-27T14:00:00Z\"}]}]' ;;\n" +
 		"*) echo '[]' ;;\nesac\n"
@@ -519,5 +519,21 @@ func TestBackupsShowsCopiesWithoutWhereCopiesGo(t *testing.T) {
 	out.Reset()
 	if err := backups(t.Context(), []string{"--server", "prod", "--json"}, strings.NewReader(""), &out); err == nil || out.Len() > 0 {
 		t.Errorf("nothing to show: err = %v, printed %q", err, out.String())
+	}
+}
+
+// --bucket with --public-key on a server that has a key asks first, before
+// anything changes: without --yes and a terminal, the bucket stays too.
+func TestSetBucketAsksBeforeAnotherKey(t *testing.T) {
+	key, _ := age.GenerateX25519Identity()
+	runs := fakeSSH(t, `{"public": "`+key.Recipient().String()+`"}`)
+	other, _ := age.GenerateX25519Identity()
+	args := []string{"set", "--server", "web-1", "--bucket", "b", "--access-key", "k", "--public-key", other.Recipient().String()}
+	err := backups(t.Context(), args, strings.NewReader("the-secret\n"), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "add --yes") {
+		t.Errorf("err = %v", err)
+	}
+	if ran, _ := os.ReadFile(runs); strings.Contains(string(ran), "'bucket' 'set'") {
+		t.Errorf("the bucket changed before the question: %q", ran)
 	}
 }

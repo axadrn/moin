@@ -171,8 +171,10 @@ type appBackup struct {
 func loadAppBackups(ctx context.Context, server, app, from string) (appBackup, error) {
 	backup := appBackup{Server: server, App: app}
 	var err error
+	// A server that cannot read its config, like one with a typo in it,
+	// still lists the copies: you may need one just then.
 	if backup.Schedule, err = backupSchedule(ctx, server, app, daemon.Schedule{}); err != nil {
-		return backup, err
+		printError(os.Stderr, fmt.Errorf("%s on %s: %w", app, server, err))
 	}
 	backup.Databases, err = listBackups(ctx, server, app, from, os.Stderr)
 	return backup, err
@@ -184,8 +186,10 @@ func printAppBackups(stdout io.Writer, backup appBackup) {
 		fmt.Fprintln(stdout, backup.App+" has no database "+build.Name+" can copy: no SQLite file on a volume, no Postgres, MySQL, MariaDB, MongoDB, ClickHouse or Redis service.")
 		return
 	}
-	fmt.Fprintln(stdout, "A copy every "+backup.Schedule.Every+", each kept "+backup.Schedule.Keep+".")
-	fmt.Fprintln(stdout)
+	if backup.Schedule.Every != "" {
+		fmt.Fprintln(stdout, "A copy every "+backup.Schedule.Every+", each kept "+backup.Schedule.Keep+".")
+		fmt.Fprintln(stdout)
+	}
 	for _, database := range backup.Databases {
 		printBackup(stdout, database, time.Now())
 	}
@@ -511,12 +515,16 @@ func setBackupKey(ctx context.Context, flags *flagSet, server, public string, st
 		return err
 	}
 	if has != nil {
-		question := fmt.Sprintf("%s has a backup key of yours. Take another from now on? The copies made so far only open with the old one.", server)
-		if err := confirm(stdin, stdout, flags.yes(), question); err != nil {
+		if err := confirm(stdin, stdout, flags.yes(), replaceKey(server)); err != nil {
 			return err
 		}
 	}
 	return newBackupKey(ctx, server, public, stdin, stdout)
+}
+
+// replaceKey is the question before a server takes another backup key.
+func replaceKey(server string) string {
+	return server + " has a backup key of yours. Take another from now on? The copies made so far only open with the old one."
 }
 
 // shows reports whether a new backup key may be shown: only to a person
@@ -748,7 +756,16 @@ func setBucket(ctx context.Context, flags *flagSet, server string, bucket daemon
 	if _, err := age.ParseX25519Recipient(public); public != "" && err != nil {
 		return errors.New("--public-key is not the public half of a backup key: one starts with age1")
 	}
-	var err error
+	has, err := backupKey(ctx, server)
+	if err != nil {
+		return err
+	}
+	if public != "" && has != nil {
+		// Asked before anything changes: no is no, for the bucket too.
+		if err := confirm(stdin, stdout, flags.yes(), replaceKey(server)); err != nil {
+			return err
+		}
+	}
 	if isTerminal(stdin) {
 		err = askBucket(&bucket, stdin, stdout)
 	} else {
@@ -772,13 +789,12 @@ func setBucket(ctx context.Context, flags *flagSet, server string, bucket daemon
 	hint(stdout, "See them with", build.Name+" backups --server "+server)
 	printLock(stdout, saved.Locked)
 	if public != "" {
-		return setBackupKey(ctx, flags, server, public, stdin, stdout)
+		return newBackupKey(ctx, server, public, stdin, stdout)
 	}
 	// Every copy is encrypted: a server that has no backup key of yours
 	// gets one now. A new key is shown only on a terminal.
-	has, err := backupKey(ctx, server)
-	if err != nil || has != nil {
-		return err
+	if has != nil {
+		return nil
 	}
 	if !shows(stdin, stdout) {
 		fmt.Fprintln(stdout, style.Warning.Render("!")+" No backup key of yours yet: when "+server+" is gone, nobody can read its copies.")
