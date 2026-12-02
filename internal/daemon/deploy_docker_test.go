@@ -39,7 +39,6 @@ func deployTo(ctx context.Context, a *apps, start protocol.DeployStart, send fun
 	if err != nil {
 		done.Error = err.Error()
 		logf("deploy failed: %s", err)
-		a.markFailed(start.App, start.Number)
 	} else {
 		done.OK = true
 		var fileErr error

@@ -345,7 +345,7 @@ func (b *backups) restoreFile(ctx context.Context, app string, database protocol
 	}
 	defer unlockRestore()
 	mark := restoreMark{ID: newRestoreID(), App: app, Database: database.Path, Undo: protocol.NewCopyID(time.Now()), State: protocol.RestoreRunning}
-	if err := writeState(b.markFile(mark.ID), mark); err != nil {
+	if err := b.writeRestore(mark); err != nil {
 		return "", fmt.Errorf("write the restore down: %w", err)
 	}
 	// A deploy that holds the lock ends first.

@@ -4,11 +4,12 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
-	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -66,9 +67,9 @@ type watch struct {
 	saved []byte
 }
 
-// watchState is what a watch writes down: the open problems, and what it
-// counts to tell that one goes on. A daemon that starts again alerts
-// nothing twice and calls nothing over that is not.
+// watchState is what a watch writes down in state.db: the open problems,
+// and what it counts to tell that one goes on. A daemon that starts again
+// alerts nothing twice and calls nothing over that is not.
 type watchState struct {
 	Open     map[string]alert.Message `json:"open"`
 	Restarts map[string][]int         `json:"restarts"`
@@ -77,36 +78,88 @@ type watchState struct {
 
 // newWatch reads what an earlier daemon wrote down.
 func newWatch(a *apps) *watch {
-	w := &watch{apps: a}
-	state := watchState{}
-	body, _ := os.ReadFile(w.stateFile())
-	_ = json.Unmarshal(body, &state)
-	w.open, w.restarts, w.missed = state.Open, state.Restarts, state.Missed
-	if w.open == nil {
-		w.open = map[string]alert.Message{}
-	}
-	if w.restarts == nil {
-		w.restarts = map[string][]int{}
+	w := &watch{apps: a, open: map[string]alert.Message{}, restarts: map[string][]int{}}
+	if err := w.read(); err != nil {
+		slog.Error("read the open alerts", "error", err)
 	}
 	return w
 }
 
-// stateFile is where the watch writes down what it knows.
-func (w *watch) stateFile() string {
-	return filepath.Join(filepath.Dir(w.apps.dir), "alerts.json")
+// stateDir is the daemon's folder, with state.db.
+func (w *watch) stateDir() string { return filepath.Dir(w.apps.dir) }
+
+// read reads the open alerts and the counts from state.db.
+func (w *watch) read() error {
+	db, err := openState(w.stateDir())
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	rows, err := db.Query(`SELECT key, event, server, app, title, text, ok FROM alerts`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var key string
+		var message alert.Message
+		if err := rows.Scan(&key, &message.Event, &message.Server, &message.App, &message.Title, &message.Text, &message.OK); err != nil {
+			return err
+		}
+		w.open[key] = message
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	var restarts string
+	err = db.QueryRow(`SELECT restarts, missed FROM watch`).Scan(&restarts, &w.missed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal([]byte(restarts), &w.restarts); err != nil || w.restarts == nil {
+		w.restarts = map[string][]int{}
+		return err
+	}
+	return nil
 }
 
 // save writes down what the watch knows, when it changed.
 func (w *watch) save() {
-	body, _ := json.Marshal(watchState{Open: w.open, Restarts: w.restarts, Missed: w.missed})
+	state := watchState{Open: w.open, Restarts: w.restarts, Missed: w.missed}
+	body, _ := json.Marshal(state)
 	if bytes.Equal(body, w.saved) {
 		return
 	}
-	if err := writeWhole(w.stateFile(), body); err != nil {
+	err := changeState(w.stateDir(), func(tx *sql.Tx) error { return insertWatch(tx, state) })
+	if err != nil {
 		slog.Error("write down the open alerts", "error", err)
 		return
 	}
 	w.saved = body
+}
+
+// insertWatch puts state into the tables alerts and watch, in place of
+// what was there.
+func insertWatch(tx *sql.Tx, state watchState) error {
+	if _, err := tx.Exec(`DELETE FROM alerts`); err != nil {
+		return err
+	}
+	for key, message := range state.Open {
+		_, err := tx.Exec(`INSERT INTO alerts (key, event, server, app, title, text, ok) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			key, message.Event, message.Server, message.App, message.Title, message.Text, message.OK)
+		if err != nil {
+			return err
+		}
+	}
+	restarts, _ := json.Marshal(state.Restarts)
+	if _, err := tx.Exec(`DELETE FROM watch`); err != nil {
+		return err
+	}
+	_, err := tx.Exec(`INSERT INTO watch (restarts, missed) VALUES (?, ?)`, string(restarts), state.Missed)
+	return err
 }
 
 // loop looks at the server every minute until ctx ends.
@@ -135,6 +188,11 @@ func (w *watch) look(ctx context.Context) {
 	if mistake != nil {
 		slog.Error("the config has a mistake: the last good one keeps working", "error", mistake)
 		problems["config"] = alert.Message{Server: config.Name, Title: "the config has a mistake", Text: mistake.Error() + ". Nothing changed: the last good config keeps working."}
+	}
+	// What is closed sits in the config too, or in an older moin's
+	// server.json that could not move.
+	if _, _, err := loadSecurity(filepath.Dir(w.apps.dir)); err != nil && mistake == nil {
+		problems["security"] = alert.Message{Server: config.Name, Title: "what is closed cannot be read", Text: err.Error() + ". Nothing closes or opens until it is fixed."}
 	}
 	maps.Copy(problems, tailnetAlerts(ctx, filepath.Dir(w.apps.dir), config.Name))
 	w.report(ctx, config, containers, statuses, problems)
@@ -269,7 +327,7 @@ func (w *watch) send(ctx context.Context, config Config, watcher Watcher) error 
 
 // reportApp is one app in a report.
 func (w *watch) reportApp(app string, containers appContainers, statuses []protocol.DatabaseBackup) report.App {
-	detected, _ := w.apps.live(app)
+	detected := w.apps.live(app)
 	a := report.App{Name: app, Release: w.apps.current(app), Running: containers.running, Domains: w.apps.reachable(detected), Databases: []report.Database{}}
 	a.Stopped = !a.Running && w.apps.stoppedOnPurpose(app)
 	for _, status := range statuses {

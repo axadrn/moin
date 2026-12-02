@@ -7,47 +7,31 @@ import (
 	"io"
 	"maps"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/axadrn/moin/protocol"
 )
 
-// An app's domains live on the server in apps/<app>/domains, one per line.
-// A line is a domain, or a domain and the service it reaches, like
-// "api.example.com api". Without a service it reaches the main one. Every
-// deploy reads them; the instant address comes on top.
+// An app's domains live on the server in its app.json. Each is a domain,
+// and the service it reaches, like api.example.com for api. Without a
+// service it reaches the main one. Every deploy reads them; the instant
+// address comes on top.
 
-// Domain is one line of the file: a domain, and the service it reaches,
-// "" for the main one.
+// Domain is one of the app's domains, and the service it reaches, "" for
+// the main one.
 type Domain struct {
 	Domain  string `json:"domain"`
 	Service string `json:"service,omitempty"`
 }
 
-// domainsFile is the file of the app's domains.
-func (a *apps) domainsFile(app string) string { return filepath.Join(a.appDir(app), "domains") }
-
-// domainList are the lines of the app's file, none when it has no file.
+// domainList are the app's domains, none when it has none.
 func (a *apps) domainList(app string) []Domain {
-	body, _ := os.ReadFile(a.domainsFile(app))
-	list := []Domain{}
-	for _, line := range strings.Split(string(body), "\n") {
-		fields := strings.Fields(line)
-		if len(fields) == 0 {
-			continue
-		}
-		domain := Domain{Domain: fields[0]}
-		if len(fields) > 1 {
-			domain.Service = fields[1]
-		}
-		list = append(list, domain)
-	}
-	return list
+	state, _ := a.load(app)
+	return append([]Domain{}, state.Domains...)
 }
 
-// routing is what a deploy learns from the file: the main service's
+// routing is what a deploy learns from the domains: the main service's
 // domains, and the other services' by service.
 func (a *apps) routing(app string) *protocol.Domains {
 	routing := &protocol.Domains{Instant: "sslip.io", InstantIP: firstIPv4()}
@@ -75,7 +59,7 @@ func DomainsHere(dir, app string) ([]Domain, error) {
 
 // AddDomainHere gives the app one more domain and starts it with it, without
 // a build. The domain reaches service, "" for the main one. When that
-// fails, the domains stay as they were.
+// fails, the domain goes again.
 func AddDomainHere(ctx context.Context, dir, app, domain, service string, out io.Writer) (Result, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
@@ -89,7 +73,7 @@ func AddDomainHere(ctx context.Context, dir, app, domain, service string, out io
 		return Result{}, fmt.Errorf("%s belongs to %s already", domain, owner)
 	}
 	if service != "" {
-		detected, _ := a.live(app)
+		detected := a.live(app)
 		services := a.services(app)
 		if !slices.Contains(services, service) {
 			return Result{}, fmt.Errorf("%s has no service %s, only %s", app, service, strings.Join(services, ", "))
@@ -98,7 +82,13 @@ func AddDomainHere(ctx context.Context, dir, app, domain, service string, out io
 			service = ""
 		}
 	}
-	result, err := a.changeDomains(ctx, app, append(a.domainList(app), Domain{Domain: domain, Service: service}), out)
+	if err := a.addDomain(app, Domain{Domain: domain, Service: service}); err != nil {
+		return Result{}, err
+	}
+	result, err := a.applyDomains(ctx, app, out, func() error {
+		_, err := a.removeDomain(app, domain)
+		return err
+	})
 	result.PublicAddresses = publicAddresses()
 	return result, err
 }
@@ -117,62 +107,77 @@ func (a *apps) addDomainLine(app, domain string) error {
 	if owner != "" {
 		return fmt.Errorf("%s belongs to %s already", domain, owner)
 	}
-	if err := os.MkdirAll(a.appDir(app), 0o700); err != nil {
-		return err
-	}
-	return a.writeDomains(app, append(a.domainList(app), Domain{Domain: domain}))
+	return a.addDomain(app, Domain{Domain: domain})
 }
 
 // RemoveDomainHere takes a domain off the app and starts it without it.
+// When that fails, the domain comes back.
 func RemoveDomainHere(ctx context.Context, dir, app, domain string, out io.Writer) (Result, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
 		return Result{}, err
 	}
 	domain = strings.ToLower(strings.TrimSpace(domain))
-	list := a.domainList(app)
-	rest := slices.DeleteFunc(slices.Clone(list), func(line Domain) bool { return line.Domain == domain })
-	if len(rest) == len(list) {
-		return Result{}, fmt.Errorf("%s has no domain %s", app, domain)
-	}
-	return a.changeDomains(ctx, app, rest, out)
-}
-
-// changeDomains writes the new list and applies it. A catalog app's
-// APP_URL and APP_DOMAIN follow its first domain while they are still its
-// instant address. A failed deploy puts the old list and env back, as the
-// old release runs again.
-func (a *apps) changeDomains(ctx context.Context, app string, list []Domain, out io.Writer) (Result, error) {
-	old, _ := os.ReadFile(a.domainsFile(app))
-	oldEnv, _ := os.ReadFile(a.envFile(app))
-	if err := a.writeDomains(app, list); err != nil {
+	removed, err := a.removeDomain(app, domain)
+	if err != nil {
 		return Result{}, err
 	}
-	start := a.newStart(app)
+	return a.applyDomains(ctx, app, out, func() error { return a.addDomain(app, removed) })
+}
+
+// addDomain adds one domain to the app's app.json, under the app's lock,
+// so a second `domains add` at the same time keeps both.
+func (a *apps) addDomain(app string, line Domain) error {
+	defer a.lock(app)()
+	return a.change(app, func(state *App) error {
+		for _, have := range state.Domains {
+			if have.Domain == line.Domain {
+				return fmt.Errorf("%s belongs to %s already", line.Domain, app)
+			}
+		}
+		state.Domains = append(state.Domains, line)
+		return nil
+	})
+}
+
+// removeDomain takes one domain off the app's app.json, under the app's
+// lock, and says what it was.
+func (a *apps) removeDomain(app, domain string) (Domain, error) {
+	defer a.lock(app)()
+	var removed Domain
+	err := a.change(app, func(state *App) error {
+		i := slices.IndexFunc(state.Domains, func(line Domain) bool { return line.Domain == domain })
+		if i < 0 {
+			return fmt.Errorf("%s has no domain %s", app, domain)
+		}
+		removed = state.Domains[i]
+		state.Domains = slices.Delete(state.Domains, i, i+1)
+		return nil
+	})
+	return removed, err
+}
+
+// applyDomains starts the app with its domains as they are now. A
+// catalog app's APP_URL and APP_DOMAIN follow its first domain while
+// they are still its instant address. A failed deploy runs undo and puts
+// the old env back, as the old release runs again.
+func (a *apps) applyDomains(ctx context.Context, app string, out io.Writer, undo func() error) (Result, error) {
+	oldEnv, _ := os.ReadFile(a.envFile(app))
 	catalogApp := a.record(app, a.current(app)).Catalog != ""
 	if catalogApp {
-		if err := a.catalogEnv(app, start.Domains); err != nil {
-			_ = writeWhole(a.domainsFile(app), old)
+		if err := a.catalogEnv(app, a.routing(app)); err != nil {
+			_ = undo()
 			return Result{}, err
 		}
 	}
-	result, err := a.deployHere(ctx, start, out)
+	result, err := a.deployHere(ctx, a.newStart(app), out)
 	if err != nil {
-		_ = writeWhole(a.domainsFile(app), old)
+		_ = undo()
 		if catalogApp {
 			_ = writeWhole(a.envFile(app), oldEnv)
 		}
 	}
 	return result, err
-}
-
-// writeDomains writes the app's domains file, one line each.
-func (a *apps) writeDomains(app string, list []Domain) error {
-	lines := ""
-	for _, line := range list {
-		lines += strings.TrimSpace(line.Domain+" "+line.Service) + "\n"
-	}
-	return writeWhole(a.domainsFile(app), []byte(lines))
 }
 
 // domainOwner is the app on this server that has domain, "" for none.

@@ -192,8 +192,8 @@ func TestSQLDatabase(t *testing.T) {
 		if err := os.MkdirAll(a.releaseDir("shop", 1), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		saveJSON(filepath.Join(a.releaseDir("shop", 1), "detected.json"), protocol.Detected{Databases: databases})
-		if err := os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("1"), 0o600); err != nil {
+		writeRelease(t, a.releaseDir("shop", 1), releaseJSON{Detected: protocol.Detected{Databases: databases}})
+		if err := writeState(a.appFile("shop"), App{Current: 1}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -235,7 +235,7 @@ func TestBeforeSQLNote(t *testing.T) {
 		t.Fatal("an app without a write has a before-sql")
 	}
 	note := sqlNote{Database: "postgres-db", Copy: "20261127T140700Z-482913"}
-	if err := writeState(a.beforeSQLFile("shop"), note); err != nil {
+	if err := writeState(a.appFile("shop"), App{BeforeSQL: &note}); err != nil {
 		t.Fatal(err)
 	}
 	database, copy, err := a.beforeSQLCopy("shop")

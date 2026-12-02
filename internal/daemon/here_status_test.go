@@ -44,3 +44,22 @@ func TestStatusSaysTheName(t *testing.T) {
 		t.Errorf("name = %q, want none", got)
 	}
 }
+
+// The status says the commit the live release runs, the folder of the
+// repo it came from, when it started, and the branch the app follows: a
+// deploy from a folder checks them.
+func TestStatusSaysTheLiveCommit(t *testing.T) {
+	useConfig(t, "name: web-1\n")
+	dir := t.TempDir()
+	a := newApps(dir)
+	at := time.Date(2026, 11, 30, 14, 2, 0, 0, time.UTC)
+	commit := strings.Repeat("a1b2c3d4", 5)
+	writeRelease(t, a.releaseDir("blog", 2), releaseJSON{Deploy: &DeployRecord{Number: 2, At: at, Status: deployOK, Commit: commit, Folder: "apps/blog", Image: "ghcr.io/you/blog:main"}})
+	if err := writeState(a.appFile("blog"), App{Current: 2, Follow: &Follow{Repo: "git@github.com:you/blog.git", Branch: "main"}}); err != nil {
+		t.Fatal(err)
+	}
+	apps := StatusHere(t.Context(), dir).Apps
+	if len(apps) != 1 || apps[0].Commit != commit || apps[0].Folder != "apps/blog" || !apps[0].Deployed.Equal(at) || apps[0].Branch != "main" || apps[0].Image != "ghcr.io/you/blog:main" {
+		t.Fatalf("apps = %+v", apps)
+	}
+}
