@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -9,11 +10,14 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/style"
 )
 
@@ -22,8 +26,9 @@ import (
 // the app. The server is one of yours, with moin: `servers add` sets it
 // up.
 func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("deploy", "deploy --app <app> --server <server> [--image <image> | --catalog <name> [--domain <domain>]] [--no-copy] [--json]").withApp().withJSON()
+	flags := newFlags("deploy", "deploy --app <app> --server <server> [--image <image> | --catalog <name> [--domain <domain>]] [--no-copy] [--force] [--json]").withApp().withJSON()
 	noCopy := flags.Bool("no-copy", false, flags.does("no-copy"))
+	force := flags.Bool("force", false, flags.does("force"))
 	image := flags.String("image", "", flags.does("image"))
 	catalogApp := flags.String("catalog", "", flags.does("catalog"))
 	domain := flags.String("domain", "", flags.does("domain"))
@@ -76,12 +81,21 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err := checkServer(ctx, server, log); err != nil {
 		return err
 	}
+	// A deploy that sends this folder, its source or with --image its
+	// compose.yml, must move the app forward. --catalog sends nothing.
+	folder := ""
+	if *catalogApp == "" {
+		folder = repoFolder(ctx)
+		if err := forward(ctx, server, app, folder, *force, flags.line(app, server, 0)+" --force"); err != nil {
+			return err
+		}
+	}
 	if *image != "" {
 		if err := bringImage(ctx, server, *image, log); err != nil {
 			return err
 		}
 	}
-	result, err := runDeploy(ctx, server, app, *image, *catalogApp, *domain, *noCopy, log)
+	result, err := runDeploy(ctx, server, app, folder, *image, *catalogApp, *domain, *noCopy, log)
 	if err != nil {
 		return err
 	}
@@ -140,9 +154,74 @@ func onRemote(ctx context.Context) (remote string, ok bool) {
 	return "", false
 }
 
+// repoFolder is the folder of the repo this deploy sends, like apps/web,
+// or "." for the root of the repo: git archive sends only the folder it
+// runs in.
+func repoFolder(ctx context.Context) string {
+	prefix, _ := gitOutput(ctx, "rev-parse", "--show-prefix")
+	return cmp.Or(strings.TrimSuffix(prefix, "/"), ".")
+}
+
+// forward stops a deploy of this folder that would not move the app
+// forward. The folder must have the commit that runs live: else it holds
+// another app's code, an older copy, or history that was rewritten, and
+// the deploy would replace the app with it. It must be the folder of the
+// repo the live release came from too: the apps of a monorepo share one
+// history, so only the folder tells them apart. A release from before
+// moin kept its folder is not checked for it. A live release without a
+// commit, of the catalog or an image, is replaced by no folder either.
+// --force, the command again, deploys anyway. An app that follows a
+// branch takes its code from there, never from a folder. A new app, and
+// a server that says none of this, have nothing to check.
+func forward(ctx context.Context, server, app, folder string, force bool, again string) error {
+	status, err := serverStatus(ctx, server)
+	if err != nil {
+		return err
+	}
+	index := slices.IndexFunc(status.Apps, func(each daemon.AppStatus) bool { return each.Name == app })
+	if index < 0 {
+		return nil
+	}
+	live := status.Apps[index]
+	if live.Branch != "" {
+		return fmt.Errorf("%s follows %s on %s. Push to deploy, or stop following first: `%s follow --app %s --server %s --off`", app, live.Branch, server, build.Name, app, server)
+	}
+	switch {
+	case force:
+		return nil
+	case live.Folder != "" && live.Folder != folder:
+		return fmt.Errorf("%s on %s was deployed from %s. This folder is %s. cd to %s, or: `%s`",
+			app, server, folderName(live.Folder), folderName(folder), folderName(live.Folder), again)
+	case live.Commit != "":
+		// No when HEAD does not build on it, and when git does not know it.
+		if exec.CommandContext(ctx, "git", "merge-base", "--is-ancestor", live.Commit, "HEAD").Run() == nil {
+			return nil
+		}
+		return fmt.Errorf("%s runs %s of %s, deployed %s. This folder does not have it: another app's code, an older copy, or history that was rewritten (rebase, squash, amend). git pull, or deploy the right folder. If you rewrote it on purpose: `%s`",
+			server, live.Commit[:min(len(live.Commit), 7)], app, human.Ago(live.Deployed, time.Now()), again)
+	case live.Catalog != "":
+		return fmt.Errorf("%s on %s runs the catalog app %s. Deploying this folder replaces it: `%s`", app, server, live.Catalog, again)
+	case live.Image != "":
+		return fmt.Errorf("%s on %s runs the image %s. Deploying this folder replaces it: `%s`", app, server, live.Image, again)
+	}
+	return nil
+}
+
+// folderName says a folder of the repo in words: "." is its root.
+func folderName(folder string) string {
+	if folder == "." {
+		return "the root of the repo"
+	}
+	return folder
+}
+
 // runDeploy runs the deploy on the server and shows its log as it comes.
-func runDeploy(ctx context.Context, server, app, image, catalogApp, domain string, noCopy bool, stdout io.Writer) (daemon.Result, error) {
+// folder is the folder of the repo the source comes from, for its record.
+func runDeploy(ctx context.Context, server, app, folder, image, catalogApp, domain string, noCopy bool, stdout io.Writer) (daemon.Result, error) {
 	args := []string{"deploy", app}
+	if folder != "" {
+		args = append(args, "--folder", folder)
+	}
 	if noCopy {
 		args = append(args, "--no-copy")
 	}

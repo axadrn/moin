@@ -31,8 +31,11 @@ import (
 // the server, which replaces the build of the main service. Catalog
 // deploys an app of the catalog built into this binary, without source.
 type Deploy struct {
-	App     string
-	Source  io.Reader
+	App    string
+	Source io.Reader
+	// Folder is the folder of the repo the source comes from, like
+	// apps/web, or "." for the root of the repo.
+	Folder  string
 	Image   string
 	Catalog string
 	// Domain is one more domain for a catalog app, set before it starts,
@@ -95,7 +98,7 @@ func DeployHere(ctx context.Context, dir string, d Deploy, out io.Writer) (Resul
 			return Result{}, err
 		}
 		defer os.Remove(file)
-		start.SourceFile = file
+		start.SourceFile, start.Folder = file, d.Folder
 		start.Source = "laptop"
 	}
 	if d.Image != "" {

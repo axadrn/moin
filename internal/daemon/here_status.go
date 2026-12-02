@@ -5,6 +5,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/internal/build"
@@ -55,6 +56,20 @@ type AppStatus struct {
 	// VERSION, like latest or 2.15.1.
 	Catalog string `json:"catalog,omitempty"`
 	Version string `json:"version,omitempty"`
+	// Commit is the commit the live release runs, and Deployed when that
+	// release started. A deploy from a folder checks that the folder has
+	// this commit. "" for a release without one, like a catalog app.
+	Commit string `json:"commit,omitempty"`
+	// Folder is the folder of the repo the live release came from, like
+	// apps/web, or "." for the root of the repo. A deploy from a folder
+	// checks it is the same. "" for a release from before moin kept it.
+	Folder   string    `json:"folder,omitempty"`
+	Deployed time.Time `json:"deployed,omitzero"`
+	// Image is the image the live release runs, as you named it, "" for
+	// one moin built.
+	Image string `json:"image,omitempty"`
+	// Branch is the branch the app follows, "" when it follows none.
+	Branch string `json:"branch,omitempty"`
 }
 
 // StatusHere looks at every app on this server.
@@ -90,13 +105,21 @@ func StatusHere(ctx context.Context, dir string) Status {
 			continue
 		}
 		detected := a.live(app)
+		record := a.record(app, release)
 		entry := AppStatus{
 			Name:      app,
 			Release:   release,
 			Running:   a.running(ctx, app),
 			Addresses: a.addresses(detected),
 			Password:  a.hasPassword(app),
-			Catalog:   a.record(app, release).Catalog,
+			Catalog:   record.Catalog,
+			Commit:    record.Commit,
+			Folder:    record.Folder,
+			Deployed:  record.At,
+			Image:     record.Image,
+		}
+		if f, ok := a.following(app); ok {
+			entry.Branch = f.Branch
 		}
 		entry.Stopped = !entry.Running && a.stoppedOnPurpose(app)
 		for _, port := range published[app] {

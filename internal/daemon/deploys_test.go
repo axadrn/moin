@@ -89,7 +89,7 @@ func TestDeploysListOldReleasesWithoutARecord(t *testing.T) {
 // code of the release it starts from: its record says which.
 func TestARecordWithoutNewCodeTakesItFromItsRelease(t *testing.T) {
 	a := newApps(t.TempDir())
-	writeRecord(t, a, "shop", DeployRecord{Number: 2, Commit: "aaaaaaa", Image: "ghcr.io/ada/shop:1.4", ImageID: "9b1c2d3e4f5a"})
+	writeRecord(t, a, "shop", DeployRecord{Number: 2, Commit: "aaaaaaa", Folder: "apps/shop", Image: "ghcr.io/ada/shop:1.4", ImageID: "9b1c2d3e4f5a"})
 	writeRecord(t, a, "shop", DeployRecord{Number: 3, Commit: "bbbbbbb"})
 	if err := writeState(a.appFile("shop"), App{Current: 3}); err != nil {
 		t.Fatal(err)
@@ -97,7 +97,7 @@ func TestARecordWithoutNewCodeTakesItFromItsRelease(t *testing.T) {
 	rollback := a.newStart("shop")
 	rollback.Source, rollback.FromNumber, rollback.Number = "rollback", 2, 4
 	record := a.newRecord(rollback)
-	if record.Commit != "aaaaaaa" || record.Image != "ghcr.io/ada/shop:1.4" || record.ImageID != "9b1c2d3e4f5a" || record.From != 2 || record.Status != deployRunning {
+	if record.Commit != "aaaaaaa" || record.Folder != "apps/shop" || record.Image != "ghcr.io/ada/shop:1.4" || record.ImageID != "9b1c2d3e4f5a" || record.From != 2 || record.Status != deployRunning {
 		t.Errorf("rollback %+v", record)
 	}
 	restart := a.newStart("shop")
@@ -113,7 +113,8 @@ func TestARecordWithoutNewCodeTakesItFromItsRelease(t *testing.T) {
 	}
 }
 
-// The source git archive sends carries its commit, and the record reads it.
+// The source git archive sends carries its commit, and the record reads
+// it. The folder of the repo it came from comes with the deploy.
 func TestArchiveCommit(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -138,6 +139,12 @@ func TestArchiveCommit(t *testing.T) {
 	git("archive", "--format=tar.gz", "--output="+archive, "HEAD")
 	if got, want := archiveCommit(archive), git("rev-parse", "HEAD"); got != want {
 		t.Fatalf("commit %q, want %q", got, want)
+	}
+	a := newApps(t.TempDir())
+	start := a.newStart("shop")
+	start.Number, start.SourceFile, start.Folder = 1, archive, "apps/web"
+	if record := a.newRecord(start); record.Commit != git("rev-parse", "HEAD") || record.Folder != "apps/web" {
+		t.Fatalf("record %+v", record)
 	}
 	plain := filepath.Join(t.TempDir(), "plain.tar.gz")
 	if err := os.WriteFile(plain, tarball(t, map[string]string{"main.go": "package main\n"}), 0o600); err != nil {
