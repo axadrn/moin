@@ -21,11 +21,11 @@ import (
 // `moin follow [app] --image ghcr.io/you/my-app:main` deploys each new
 // image under that tag instead. `--off` stops it.
 func follow(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("follow", "follow [app] [--branch main] [--repo <git url>] [--image <image>] [--off] [-s server]").withServer()
-	branch := flags.String("branch", "", "the branch to deploy; default the branch of this folder")
-	repo := flags.String("repo", "", "the repo; default the origin of this folder")
-	image := flags.String("image", "", "deploy each new image under this tag, like ghcr.io/you/my-app:main, instead of a branch")
-	off := flags.Bool("off", false, "stop following, and remove the deploy key from the server")
+	flags := newFlags("follow", "follow [app] [--branch main] [--repo <git url>] [--image <image>] [--off] [--server <server>]").withServer()
+	branch := flags.String("branch", "", flags.does("branch"))
+	repo := flags.String("repo", "", flags.does("repo"))
+	image := flags.String("image", "", flags.does("image"))
+	off := flags.Bool("off", false, flags.does("off"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}

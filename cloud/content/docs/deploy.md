@@ -7,7 +7,7 @@ order: 1
 
 A deploy puts one version of your app on your server. Each deploy makes a release with a number: v1, v2, v3.
 
-Commands about an app name the app: `moin logs my-app`. moin knows on which server it runs. In the app's folder you may leave the name out: `moin logs`. The same app on two servers, like staging and production? Add `-s production`.
+Commands about an app name the app: `moin logs my-app`. moin knows on which server it runs. In the app's folder you may leave the name out: `moin logs`. The same app on two servers, like staging and production? Add `--server production`.
 
 ## Six ways to deploy
 
@@ -37,6 +37,7 @@ my-app · 3f2a9c1 → my-server
 ✓ building  9s
 ✓ starting  12s
 ✓ database /data/my-app.db (/var/lib/moin/apps/my-app/volumes/data/my-app.db)
+✓ waiting for the certificate  8s
 ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
   SQLite found. See its backups: moin backups my-app
   Nobody watches my-server yet. If it dies at 3 a.m., your users tell you first.
@@ -47,7 +48,9 @@ moin sends the committed source of the folder to `my-server`, over SSH. The serv
 
 Every step shows a spinner while it runs, then a tick and how long it took. The output of Docker and of the build shows dimmed under the step. It goes away when the step is done, and stays when the step fails.
 
-The first deploy to a server asks first, then installs Docker and moin there: `Set up moin on my-server and deploy my-app? [y/N]`. In a script, add `-y`.
+An app is live when your browser trusts its address. On a new address, moin first waits for its HTTPS certificate from Let's Encrypt: `waiting for the certificate`. That takes a few seconds, a minute at most. Still none after a minute? The deploy is done all the same and says `No certificate yet for https://my-app.example.com. It comes by itself once its DNS points at this server.` With `--json`, those addresses are in `certificate_pending`. The next deploy does not wait for them again: it waits only for addresses the deploy before did not have.
+
+The first deploy to a server asks first, then installs Docker and moin there: `Set up moin on my-server and deploy my-app? [y/N]`. In a script, add `--yes`.
 
 The next time, `moin deploy` is enough: it deploys to the server the app runs on. On two servers, like staging and production, name the one: `moin deploy production`.
 
@@ -267,7 +270,7 @@ moin apps rm my-app
 ✓ my-app is gone from my-server. Its volumes stay there, with its data: a new deploy of my-app finds them
 ```
 
-- It asks first. In a script, add `-y`.
+- It asks first. In a script, add `--yes`.
 - Its containers, images, releases, env vars and domains go. So does what it follows, with its deploy key.
 - Its volumes stay, with the data. Deploy an app of the same name again and it finds them.
 - Its copies in the bucket stay too. No new ones are made.
@@ -288,16 +291,16 @@ moin env push my-app prod.env
 - A mistake in the file? moin says what, and opens it again. Quit without saving to keep the env as it was.
 - The file lives in a folder only you can read, and is gone when the editor closes.
 - `moin env set my-app API_KEY` sets one. moin asks for the value and does not show it. In a script, pipe it in: `echo "$API_KEY" | moin env set my-app API_KEY`. The value is never an argument, where your shell history would keep it.
-- `moin env push my-app prod.env` replaces the env with the file, `.env` when you leave it out. `-` reads it from stdin. In the app's folder, `moin env push prod.env` is enough: a name with a dot is a file, not an app. It lists what changes by name, `+` added, `~` changed, `-` removed, and asks first. In a script, add `-y`.
+- `moin env push my-app prod.env` replaces the env with the file, `.env` when you leave it out. `-` reads it from stdin. In the app's folder, `moin env push prod.env` is enough: a name with a dot is a file, not an app. It lists what changes by name, `+` added, `~` changed, `-` removed, and asks first. In a script, add `--yes`.
 
 The env works before the first deploy too. An app that needs `DATABASE_URL` to start gets it first:
 
 ```bash
-moin env set my-app DATABASE_URL -s my-server
+moin env set my-app DATABASE_URL --server my-server
 moin deploy my-server
 ```
 
-No server runs the app yet, so name the one it goes to with `-s`. On a terminal moin asks instead. The first deploy starts with the env.
+No server runs the app yet, so name the one it goes to with `--server`. On a terminal moin asks instead. The first deploy starts with the env.
 
 They live in `/var/lib/moin/apps/<app>/app.env` on the server, readable only by root. They never pass through anything but your SSH connection.
 
@@ -328,7 +331,7 @@ moin domains my-app
 moin domains rm my-app www.my-app.example.com
 ```
 
-`moin domains my-app` lists them. `moin domains rm` asks first, because visitors there get no answer. In a script, add `-y`.
+`moin domains my-app` lists them. `moin domains rm` asks first, because visitors there get no answer. In a script, add `--yes`.
 
 Add `example.com` and `www.example.com` both, and www redirects to `example.com` for good. The path and the query stay. `example.com` serves the app.
 
@@ -378,13 +381,13 @@ A [watcher](/docs/watcher) counts the 401 as up: the app answered.
 
 ```bash
 moin logs my-app
-moin logs my-app -f
+moin logs my-app --follow
 moin logs my-app --tail 1000
 ```
 
-The last 200 lines of the app. `-f` follows them as they come, until Ctrl-C.
+The last 200 lines of the app. `--follow` prints new ones as they come, until Ctrl-C.
 
-`moin logs my-app --json` prints them as a list, each with its time, its container and the line. It takes no `-f`.
+`moin logs my-app --json` prints them as a list, each with its time, its container and the line. It takes no `--follow`.
 
 Logs never fill the disk. Each service keeps three files of 10 MB, the oldest goes. A service with its own `logging:` keeps it, with the `json-file` or `local` driver. Another driver would send the logs off the server, so it needs `server_access: true` in the [config](/docs/config).
 

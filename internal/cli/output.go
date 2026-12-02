@@ -245,10 +245,13 @@ func (p *progress) line(raw string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if !p.tty {
-		if isStep {
-			fmt.Fprintln(p.w, style.Step(text))
-		} else {
+		switch {
+		case !isStep:
 			fmt.Fprintln(p.w, "    "+style.Noise(text))
+		case !strings.HasSuffix(text, " is live"):
+			// "v2 is live" the result says, with the address, after the
+			// wait for a new address's certificate.
+			fmt.Fprintln(p.w, style.Step(text))
 		}
 		return
 	}

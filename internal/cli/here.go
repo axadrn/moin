@@ -26,7 +26,7 @@ func here(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer)
 	}
 	err := hereCommand(ctx, args, stdin, stdout)
 	if errors.As(err, new(usageError)) {
-		return fmt.Errorf("%w. The CLI may be newer than %s %s on this server: put its version here with `%s update <server>`", err, build.Name, build.Version, build.Name)
+		return fmt.Errorf("%w. This CLI and %s %s on this server run different versions. Update both: `%s update`, then `%s update <server>`", err, build.Name, build.Version, build.Name, build.Name)
 	}
 	return err
 }
@@ -168,9 +168,9 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		value, err := daemon.ScheduleHere(flags.Arg(0), set)
 		return respond(stdout, value, err)
 	case "restore":
-		flags := newFlags("here restore", "here restore <app> --to <copy|time|undo-…> [--database <name>] [--from <server>] [--key-stdin]")
+		flags := newFlags("here restore", "here restore <app> --to <copy|time|undo-…> [--db <name>] [--from <server>] [--key-stdin]")
 		to := flags.String("to", "", "what to go back to")
-		database := flags.String("database", "", "the database")
+		database := flags.String("db", "", "the database")
 		from := flags.String("from", "", "another server's copies")
 		keyOnStdin := flags.Bool("key-stdin", false, "your backup key comes on stdin")
 		app, err := hereApp(flags, args)

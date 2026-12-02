@@ -21,7 +21,7 @@ One branch, one small thing. Everyone, maintainers too:
 3. A maintainer reviews it.
 4. A squash merge: one commit on `main`.
 
-Merging ships nothing. The change only lands on `main`. [Contributing](https://github.com/axadrn/moin/blob/main/CONTRIBUTING.md)
+Merging ships nothing. The change only lands on `main`.
 
 ## What ships what
 
@@ -191,7 +191,7 @@ Nothing updates by itself. Not the CLI, not a server, not a watcher.
 
 - `moin update` updates the CLI on your laptop, from the GitHub release, after it checked the signature.
 - `moin update my-server` puts that same version on the server, over SSH. The server downloads it, checks its signature, and restarts the daemon. Your apps keep running.
-- Once a day the CLI says when a new version is out.
+- Once an hour at most the CLI asks GitHub, and says when a new version is out. A server that runs an older one is marked outdated.
 
 What a release needs from you, if anything, is in its notes, under Upgrade. [Updates](/docs/security#updates)
 

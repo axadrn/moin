@@ -59,9 +59,14 @@ type Result struct {
 	// PublicAddresses are the server's own addresses on the internet,
 	// where a new domain points: after `domains add` only.
 	PublicAddresses []string `json:"public_addresses,omitempty"`
+	// CertificatePending are the addresses whose certificate from Let's
+	// Encrypt had not come when the deploy ended: after a deploy only.
+	CertificatePending []string `json:"certificate_pending,omitempty"`
 }
 
 // DeployHere deploys d on this server and writes the deploy log to out.
+// Then, with the app's lock let go, it waits for the certificates of its
+// new addresses: you open the address right after.
 func DeployHere(ctx context.Context, dir string, d Deploy, out io.Writer) (Result, error) {
 	if !protocol.ValidAppName(d.App) {
 		return Result{}, fmt.Errorf("%q is not a valid app name: lowercase letters, digits and dashes", d.App)
@@ -100,7 +105,14 @@ func DeployHere(ctx context.Context, dir string, d Deploy, out io.Writer) (Resul
 		}
 		start.Image, start.ImageName = image, d.Image
 	}
-	return a.deployHere(ctx, start, out)
+	before, _ := a.live(d.App)
+	result, err := a.deployHere(ctx, start, out)
+	if err != nil {
+		return result, err
+	}
+	logf := func(format string, args ...any) { fmt.Fprintf(out, format+"\n", args...) }
+	result.CertificatePending = a.waitForNewCertificates(ctx, before, result.Addresses, verifyCertificate, logf)
+	return result, nil
 }
 
 // ApplyHere starts the app's running release again with the env and the

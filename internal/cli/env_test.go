@@ -44,7 +44,7 @@ func readFile(t *testing.T, name string) string {
 // would stay in the shell history, so moin refuses it and runs nothing.
 func TestEnvSetNeverTakesTheValueAsAnArgument(t *testing.T) {
 	runs, _ := fakeServer(t, "", "")
-	err := envSet(context.Background(), []string{"shop", "API_KEY=hunter22", "-s", "prod"}, strings.NewReader(""), &bytes.Buffer{})
+	err := envSet(context.Background(), []string{"shop", "API_KEY=hunter22", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "never goes on the command line") || strings.Contains(err.Error(), "hunter22") {
 		t.Fatalf("err = %v, want a refusal without the value", err)
 	}
@@ -58,7 +58,7 @@ func TestEnvSetNeverTakesTheValueAsAnArgument(t *testing.T) {
 func TestEnvSetBeforeTheFirstDeploy(t *testing.T) {
 	runs, stdin := fakeServer(t, "", `{"added":["API_KEY"],"replaced":[],"removed":[],"live":false}`)
 	var out bytes.Buffer
-	if err := envSet(context.Background(), []string{"shop", "API_KEY", "-s", "prod"}, strings.NewReader("hunter22\n"), &out); err != nil {
+	if err := envSet(context.Background(), []string{"shop", "API_KEY", "--server", "prod"}, strings.NewReader("hunter22\n"), &out); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, stdin); got != "hunter22" {
@@ -83,7 +83,7 @@ func TestEnvPushShowsTheNamesAndAsks(t *testing.T) {
 	text := "PORT=3000\nAPI_KEY=hunter22\n"
 	os.WriteFile(file, []byte(text), 0o600)
 	var out bytes.Buffer
-	err := envPush(context.Background(), []string{"shop", file, "-s", "prod"}, strings.NewReader(""), &out)
+	err := envPush(context.Background(), []string{"shop", file, "--server", "prod"}, strings.NewReader(""), &out)
 	if err == nil || !strings.Contains(err.Error(), "--yes") {
 		t.Fatalf("err = %v, want it to ask for --yes", err)
 	}
@@ -93,7 +93,7 @@ func TestEnvPushShowsTheNamesAndAsks(t *testing.T) {
 	if strings.Contains(readFile(t, runs), "env set") {
 		t.Fatal("it set the env without a yes")
 	}
-	if err := envPush(context.Background(), []string{"shop", file, "-s", "prod", "-y"}, strings.NewReader(""), &out); err != nil {
+	if err := envPush(context.Background(), []string{"shop", file, "--server", "prod", "--yes"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, stdin); got != text {
@@ -101,12 +101,12 @@ func TestEnvPushShowsTheNamesAndAsks(t *testing.T) {
 	}
 }
 
-// TestEnvOfAnAppNoServerRuns: without a terminal, moin names -s.
+// TestEnvOfAnAppNoServerRuns: without a terminal, moin names --server.
 func TestEnvOfAnAppNoServerRuns(t *testing.T) {
 	fakeServer(t, "", "")
 	err := env(context.Background(), []string{"new-app"}, strings.NewReader(""), &bytes.Buffer{})
-	if err == nil || !strings.Contains(err.Error(), "-s") {
-		t.Errorf("err = %v, want it to name -s", err)
+	if err == nil || !strings.Contains(err.Error(), "--server") {
+		t.Errorf("err = %v, want it to name --server", err)
 	}
 }
 
@@ -114,14 +114,14 @@ func TestEnvOfAnAppNoServerRuns(t *testing.T) {
 func TestCompose(t *testing.T) {
 	fakeServer(t, "", `{"app":"shop","release":3,"compose":"name: moin-shop\n"}`)
 	var out bytes.Buffer
-	if err := compose(context.Background(), []string{"shop", "-s", "prod"}, &out); err != nil {
+	if err := compose(context.Background(), []string{"shop", "--server", "prod"}, &out); err != nil {
 		t.Fatal(err)
 	}
 	if out.String() != "name: moin-shop\n" {
 		t.Errorf("out = %q, want the file alone", out.String())
 	}
 	out.Reset()
-	if err := compose(context.Background(), []string{"shop", "-s", "prod", "--json"}, &out); err != nil || !strings.Contains(out.String(), `"release": 3`) {
+	if err := compose(context.Background(), []string{"shop", "--server", "prod", "--json"}, &out); err != nil || !strings.Contains(out.String(), `"release": 3`) {
 		t.Errorf("json = %q, %v", out.String(), err)
 	}
 }
@@ -136,7 +136,7 @@ func TestRemoveAppAsksFirst(t *testing.T) {
 		t.Fatalf("err = %v, ran %q: want a question first", err, readFile(t, runs))
 	}
 	var out bytes.Buffer
-	if err := removeApp(context.Background(), []string{"shop", "-y"}, strings.NewReader(""), &out); err != nil {
+	if err := removeApp(context.Background(), []string{"shop", "--yes"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(readFile(t, runs), "here rm shop") {
@@ -158,7 +158,7 @@ func TestEnvPushFileInTheAppsFolder(t *testing.T) {
 	os.Mkdir(dir, 0o755)
 	t.Chdir(dir)
 	os.WriteFile("prod.env", []byte("API_KEY=1\n"), 0o600)
-	if err := envPush(context.Background(), []string{"prod.env", "-s", "prod", "-y"}, strings.NewReader(""), &bytes.Buffer{}); err != nil {
+	if err := envPush(context.Background(), []string{"prod.env", "--server", "prod", "--yes"}, strings.NewReader(""), &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(readFile(t, runs), "env set shop") || readFile(t, stdin) != "API_KEY=1\n" {
@@ -168,14 +168,14 @@ func TestEnvPushFileInTheAppsFolder(t *testing.T) {
 
 // TestEnvPushAfterAFailedFirstDeploy: the deploy noted where the app goes,
 // so the env push it tells you to run finds the server, off a terminal
-// and without -s, before the app ever ran.
+// and without --server, before the app ever ran.
 func TestEnvPushAfterAFailedFirstDeploy(t *testing.T) {
 	runs, stdin := fakeServer(t, ``, `{"added":["API_KEY"],"replaced":[],"removed":[],"live":false}`)
 	rememberApp("prod", "shop")
 	file := filepath.Join(t.TempDir(), ".env")
 	os.WriteFile(file, []byte("API_KEY=1\n"), 0o600)
 	var out bytes.Buffer
-	if err := envPush(context.Background(), []string{"shop", file, "-y"}, strings.NewReader(""), &out); err != nil {
+	if err := envPush(context.Background(), []string{"shop", file, "--yes"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(readFile(t, runs), "env set shop") || readFile(t, stdin) != "API_KEY=1\n" || !strings.Contains(out.String(), "first deploy") {
