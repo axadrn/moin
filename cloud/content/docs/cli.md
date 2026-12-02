@@ -126,8 +126,10 @@ In the tables below, `…` stands for `--app <app> --server <server>`, which eve
 | `moin start …` | start a stopped app |
 | `moin logs …` | the last 200 lines. `--follow` keeps printing new ones, `--tail 1000` shows more. `--json` prints them as a list of time, container and line |
 | `moin exec … -- <command>` | run one command in the app's container. `--service db` picks another service |
-| `moin follow … --branch main --repo <git url>` | the server deploys each new commit of the branch, read with a deploy key. Without `--branch`: `main`. Without `--repo` it is asked. `--off` stops it. [Deploy from CI](/docs/deploy#deploy-from-ci) |
-| `moin follow … --image ghcr.io/you/my-app:main` | the server deploys each new image your CI pushes under the tag. `--off` stops it. [Deploy after your tests pass](/docs/deploy#deploy-after-your-tests-pass) |
+| `moin follow` | what every app follows: a branch, an image, or nothing, and the last problem. `--app` and `--server` narrow it |
+| `moin follow set --repo <url> --branch <name> …` | the server deploys each new commit of the branch, read with a deploy key. Both written out: no default branch, nothing read from your folder. [Deploy from CI](/docs/deploy#deploy-from-ci) |
+| `moin follow set --image <ref> …` | the server deploys each new image your CI pushes under the tag, like `ghcr.io/you/my-app:main`. [Deploy after your tests pass](/docs/deploy#deploy-after-your-tests-pass) |
+| `moin follow rm …` | stop following, and remove the deploy key from the server. It asks first |
 | `moin catalog` | the apps of the catalog |
 | `moin compose …` | the compose file moin runs, without a value of the env: `moin compose --app my-app --server my-server > compose.yml`. [Run it elsewhere](/docs/deploy#run-it-elsewhere) |
 
@@ -144,8 +146,9 @@ In the tables below, `…` stands for `--app <app> --server <server>`, which eve
 | `moin domains` | the domains of every app. `--app` and `--server` narrow it |
 | `moin domains add <domain> …` | add a domain, with HTTPS. `--service api` sends it to another service than the main one |
 | `moin domains rm <domain> …` | remove one. It asks first |
-| `moin password …` | every visitor needs a user and a password. The password is asked without showing it, or read from stdin. `--user <name>` names the user. [Password](/docs/deploy#password) |
-| `moin password off …` | everyone gets in again |
+| `moin password` | which apps ask visitors for a password, and the user. Never the password. `--app` and `--server` narrow it |
+| `moin password set …` | every visitor needs a user and a password. The password is asked without showing it, or read from stdin. `--user <name>` names the user, `moin` when left out. [Password](/docs/deploy#password) |
+| `moin password rm …` | everyone gets in again. It asks first |
 
 ## Backups
 

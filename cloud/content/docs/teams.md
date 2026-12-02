@@ -26,12 +26,12 @@ moin keys rm anna@laptop --server my-server
 Not everyone needs root. A designer or a contractor may only need to ship.
 
 1. Give them push rights on the GitHub repo.
-2. Turn on `moin follow` for the app: `moin follow --app my-app --server my-server --branch main`.
+2. Turn on `moin follow` for the app: `moin follow set --repo git@github.com:you/my-app.git --branch main --app my-app --server my-server`.
 3. Protect the branch on GitHub. Pull request, review, then merge.
 
 Now a merge to `main` deploys to the server within a minute. The person never gets a key. Whoever can push to that branch can deploy, so protect it. [Deploy from CI](/docs/deploy#deploy-from-ci)
 
-Does your CI build an image? `moin follow --app my-app --server my-server --image ghcr.io/you/my-app:main` deploys each image it pushes. CI gets no key to the server either. [Deploy after your tests pass](/docs/deploy#deploy-after-your-tests-pass)
+Does your CI build an image? `moin follow set --image ghcr.io/you/my-app:main --app my-app --server my-server` deploys each image it pushes. CI gets no key to the server either. [Deploy after your tests pass](/docs/deploy#deploy-after-your-tests-pass)
 
 ## Why no roles per key
 

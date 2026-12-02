@@ -214,7 +214,7 @@ func pullImage(ctx context.Context, server, image string) (why string, err error
 func startFollowImage(ctx context.Context, server, app, image string, stdout io.Writer) error {
 	body, _ := json.Marshal(map[string]string{"image": image})
 	var f daemon.Follow
-	if err := sshJSON(ctx, server, []string{"follow", app}, bytes.NewReader(body), &f); err != nil {
+	if err := sshJSON(ctx, server, []string{"follow", "set", app}, bytes.NewReader(body), &f); err != nil {
 		return err
 	}
 	var check struct {

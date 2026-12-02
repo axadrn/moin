@@ -22,27 +22,14 @@ import (
 // A value never leaves the server again: no command prints one. All of
 // them work before the app's first deploy, so it starts with its env.
 func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	// The verb is the first word that is no flag and no flag's value:
 	// `env --server web-1 set API_KEY` is env set too.
-	for index := 0; index < len(args); index++ {
-		arg := args[index]
-		if arg == "--app" || arg == "--server" || arg == "--file" {
-			index++
-			continue
-		}
-		if strings.HasPrefix(arg, "-") {
-			continue
-		}
-		rest := slices.Delete(slices.Clone(args), index, index+1)
-		switch arg {
-		case "set":
-			return envSet(ctx, rest, stdin, stdout)
-		case "rm":
-			return envRm(ctx, rest, stdin, stdout)
-		case "edit", "push":
-			return fmt.Errorf("%s env %s does not exist. Set them from a file: `%s env set --file <file|-> --app <app> --server <server>`. Remove one: `%s env rm <NAME> --app <app> --server <server>`", build.Name, arg, build.Name, build.Name)
-		}
-		break
+	switch verb, rest := verbOf(args, "--app", "--server", "--file"); verb {
+	case "set":
+		return envSet(ctx, rest, stdin, stdout)
+	case "rm":
+		return envRm(ctx, rest, stdin, stdout)
+	case "edit", "push":
+		return fmt.Errorf("%s env %s does not exist. Set them from a file: `%s env set --file <file|-> --app <app> --server <server>`. Remove one: `%s env rm <NAME> --app <app> --server <server>`", build.Name, verb, build.Name, build.Name)
 	}
 	flags := newFlags("env", "env [--app <app>] [--server <server>] [--json], or env set|rm <NAME> --app <app> --server <server>").withApp().withJSON()
 	if err := flags.parse(args); err != nil {

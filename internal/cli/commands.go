@@ -102,11 +102,12 @@ var commandTable = []commandGroup{
 			flagApp, flagServer,
 		}},
 		{"domains rm", "<domain>", "Remove one", []commandFlag{flagApp, flagServer, flagYes}},
-		{"password", "", "Ask every visitor for a password", []commandFlag{
+		{"password", "", "Which apps ask visitors for a password, and the user", []commandFlag{flagApp, flagServer, flagJSON}},
+		{"password set", "", "Ask every visitor for a password. It is asked or read from stdin", []commandFlag{
 			{"user", "<name>", "the user visitors type with the password"},
 			flagApp, flagServer,
 		}},
-		{"password off", "", "Let everyone in again", []commandFlag{flagApp, flagServer}},
+		{"password rm", "", "Let everyone in again", []commandFlag{flagApp, flagServer, flagYes}},
 		{"sql", `"<query>"`, "Ask its database. --tables lists its tables", []commandFlag{
 			{"db", "<name>", "the database, when the app has several"},
 			{"limit", "<n>", "the most rows to show"},
@@ -115,13 +116,14 @@ var commandTable = []commandGroup{
 			{"no-copy", "", "with --write: no copy of the database before it"},
 			flagApp, flagServer, flagYes, flagJSON,
 		}},
-		{"follow", "", "Deploy each new commit of a branch or image of a tag", []commandFlag{
-			{"branch", "<branch>", "the branch to deploy; default main"},
-			{"repo", "<git url>", "the repo, like git@github.com:you/shop.git; asked on a terminal"},
-			{"image", "<image>", "deploy each new image under this tag, like ghcr.io/you/my-app:main, instead of a branch"},
-			{"off", "", "stop following, and remove the deploy key from the server"},
+		{"follow", "", "What the apps follow: a branch or an image", []commandFlag{flagApp, flagServer, flagJSON}},
+		{"follow set", "", "Deploy each new commit of a branch, or each new image of a tag", []commandFlag{
+			{"repo", "<url>", "the repo, like git@github.com:you/shop.git"},
+			{"branch", "<name>", "the branch to deploy, like main"},
+			{"image", "<ref>", "deploy each new image under this tag instead, like ghcr.io/you/shop:main"},
 			flagApp, flagServer,
 		}},
+		{"follow rm", "", "Stop following. The deploy key goes from the server", []commandFlag{flagApp, flagServer, flagYes}},
 		{"compose", "", "The compose file " + build.Name + " runs, to run it elsewhere", []commandFlag{flagApp, flagServer, flagJSON}},
 		{"catalog", "", "Open source apps to deploy with --catalog", []commandFlag{flagJSON}},
 	}},

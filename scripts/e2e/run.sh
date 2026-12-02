@@ -421,14 +421,15 @@ eventually 120 "the app from the private registry answers" "Hostname:" get "$reg
 running() { ssh prod "docker inspect --format '{{.Config.Image}}' \$(docker ps -q --filter name=$reg_app | head -1)"; }
 expect "the app runs the image of the registry, built by moin" "^moin-$reg_app:" running
 first=$(running)
-expect "moin follow --app $reg_app --image $ref" "$reg_app follows $ref" moin follow --app "$reg_app" --server prod --image "$ref"
+expect "moin follow set --image $ref --app $reg_app" "$reg_app follows $ref" moin follow set --image "$ref" --app "$reg_app" --server prod
+expect "moin follow --app $reg_app shows the image" "$ref" moin follow --app "$reg_app" --server prod --json
 id2=$(push_tag main v1.10.3) || fail "push a new image under the same tag" "$id2"
 [ "$id1" != "$id2" ] || fail "the second image differs from the first"
 pass "a new image lies under the tag main"
 moved() { now=$(running) && [ "$now" != "$first" ] && echo "$now"; }
 eventually 180 "the server deployed the new image within 3 minutes" "^moin-$reg_app:" moved
 eventually 60 "the app answers after it" "Hostname:" get "$reg_url/"
-expect "moin follow --app $reg_app --off" "$reg_app" moin follow --app "$reg_app" --server prod --off
+expect "moin follow rm --app $reg_app" "$reg_app no longer follows" moin follow rm --app "$reg_app" --server prod --yes
 expect "moin registry rm $registry --server prod" "prod is logged out of $registry" moin registry rm "$registry" --server prod --yes
 cd "$work/$shop" || exit 1
 
@@ -476,7 +477,7 @@ eventually 60 "$shop answers on second with them" "rows=" get "$second_shop_url/
 step "Coming, and added here when they land"
 skip "moin secure --server prod, then moin unlock from the console" "being built"
 skip "public SSH closed after the first deploy" "being built"
-skip "moin follow --app $shop --server prod --branch main" "being built"
+skip "moin follow set --repo <url> --branch main --app $shop --server prod" "being built"
 skip "a write-only copy at moin cloud" "being built"
 
 echo

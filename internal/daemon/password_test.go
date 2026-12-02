@@ -1,6 +1,9 @@
 package daemon
 
 import (
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -35,5 +38,25 @@ func TestPasswordUser(t *testing.T) {
 		if got := passwordUser.MatchString(user); got != want {
 			t.Errorf("%q: %v, want %v", user, got, want)
 		}
+	}
+}
+
+// TestPasswordUserHere says the user of an app's password, "" for an
+// app without one, and never the hash.
+func TestPasswordUserHere(t *testing.T) {
+	dir := t.TempDir()
+	a := newApps(dir)
+	if _, err := PasswordUserHere(dir, "shop"); !errors.Is(err, ErrNoApp) {
+		t.Fatalf("no app: %v, want ErrNoApp", err)
+	}
+	os.MkdirAll(a.appDir("shop"), 0o700)
+	os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("1"), 0o600)
+	if user, err := PasswordUserHere(dir, "shop"); user != "" || err != nil {
+		t.Fatalf("no password: %q, %v", user, err)
+	}
+	line, _ := passwordLine("ada", "open sesame")
+	os.WriteFile(a.passwordFile("shop"), []byte(line), 0o600)
+	if user, err := PasswordUserHere(dir, "shop"); user != "ada" || err != nil {
+		t.Fatalf("a password: %q, %v, want ada", user, err)
 	}
 }

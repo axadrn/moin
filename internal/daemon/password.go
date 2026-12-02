@@ -60,6 +60,21 @@ func SetPasswordHere(ctx context.Context, dir, app, user, password string, out i
 	return a.changePassword(ctx, app, []byte(line), out)
 }
 
+// PasswordUserHere is the user of the app's password, "" for an app
+// without one. The hash never leaves the server.
+func PasswordUserHere(dir, app string) (string, error) {
+	a := newApps(dir)
+	if err := a.mustHave(app); err != nil {
+		return "", err
+	}
+	users, err := a.passwordUsers(app)
+	if err != nil || len(users) == 0 {
+		return "", err
+	}
+	user, _, _ := strings.Cut(users[0], ":")
+	return user, nil
+}
+
 // RemovePasswordHere lets every visitor in again and starts the app
 // without its password.
 func RemovePasswordHere(ctx context.Context, dir, app string, out io.Writer) (Result, error) {

@@ -19,14 +19,14 @@ import (
 	"github.com/axadrn/moin/internal/build"
 )
 
-// `moin follow` makes the server deploy each new commit of a branch. The
+// `moin follow set` makes the server deploy each new commit of a branch. The
 // daemon asks the repo every minute, with `git ls-remote` and a read-only
 // deploy key made on the server. A new commit is cloned and deployed the
 // way a deploy from your laptop is. Each commit is tried once; a deploy
 // that fails alerts. CI needs no key to the server: whoever can push to
 // the branch deploys.
 //
-// `moin follow --image` follows a tag in a registry instead, like
+// `moin follow set --image` follows a tag in a registry instead, like
 // ghcr.io/ada/my-app:main. Every minute the daemon asks the registry for the
 // digest of the tag, and pulls only when it changed. A new image under the tag
 // runs with the compose file of the release that runs. Whoever can push
@@ -88,6 +88,19 @@ func loadFollow(dir, app string) (Follow, error) {
 func saveFollow(dir string, f Follow) error {
 	f.PublicKey = ""
 	return writeState(filepath.Join(followDir(dir, f.App), "follow.json"), f)
+}
+
+// FollowingHere is what app follows: its repo and branch, or its image,
+// and the last problem. An app that follows nothing has neither.
+func FollowingHere(dir, app string) (Follow, error) {
+	if err := newApps(dir).mustHave(app); err != nil {
+		return Follow{}, err
+	}
+	f, err := loadFollow(dir, app)
+	if errors.Is(err, os.ErrNotExist) {
+		return Follow{App: app}, nil
+	}
+	return f, err
 }
 
 // FollowHere makes app follow branch of repo. It makes the deploy key
