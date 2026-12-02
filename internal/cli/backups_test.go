@@ -363,18 +363,20 @@ func TestOldBackupWordsStop(t *testing.T) {
 func TestOldBucketWordsStop(t *testing.T) {
 	runs := fakeSSH(t, `{}`)
 	for args, want := range map[string]string{
-		"bucket --server web-1":                               "moin bucket does not exist. Where the copies go: `moin backups --server <server>`",
-		"bucket set --server web-1 --bucket b --access-key k": "moin bucket set does not exist. Set the bucket: `moin backups set --server <server> --bucket <name>`",
-		"bucket key --server web-1":                           "moin bucket key does not exist. A new backup key: `moin backups set --server <server> --new-key`",
-		"bucket --server web-1 key --public age1x":            "Or one you have: `moin backups set --server <server> --public-key <age1…>`",
-		"bucket confirm --server web-1":                       "moin bucket confirm does not exist. Confirm your backup key: `moin backups confirm --server <server>`",
-		"backups set --server web-1 --bucket b --every 1h":    "changes one thing at a time",
-		"backups set --server web-1 --new-key --public-key a": "changes one thing at a time",
-		"backups set --app shop --server web-1 --bucket b":    "the bucket and the backup key are the server's, not an app's",
-		"backups set --server web-1":                          "moin backups set needs what to set",
-		"backups set --server web-1 --public-key not-a-key":   "--public-key is not the public half of a backup key",
-		"backups set --server web-1 --new-key":                "a new backup key is shown only on a terminal. Or give one you have: `moin backups set --server web-1 --public-key <age1…>`",
-		"backups confirm web-1":                               "moin backups confirm takes no word. The server is --server web-1",
+		"bucket --server web-1":                                "moin bucket does not exist. Where the copies go: `moin backups --server <server>`",
+		"bucket set --server web-1 --bucket b --access-key k":  "moin bucket set does not exist. Set the bucket: `moin backups set --server <server> --bucket <name>`",
+		"bucket key --server web-1":                            "moin bucket key does not exist. A new backup key: `moin backups set --server <server> --new-key`",
+		"bucket --server web-1 key --public age1x":             "Or one you have: `moin backups set --server <server> --public-key <age1…>`",
+		"bucket confirm --server web-1":                        "moin bucket confirm does not exist. Confirm your backup key: `moin backups confirm --server <server>`",
+		"backups set --server web-1 --bucket b --every 1h":     "changes one thing at a time",
+		"backups set --server web-1 --new-key --public-key a":  "changes one thing at a time",
+		"backups set --server web-1 --bucket b --new-key":      "Only --public-key may come with --bucket",
+		"backups set --server web-1 --bucket b --public-key x": "--public-key is not the public half of a backup key",
+		"backups set --app shop --server web-1 --bucket b":     "the bucket and the backup key are the server's, not an app's",
+		"backups set --server web-1":                           "moin backups set needs what to set",
+		"backups set --server web-1 --public-key not-a-key":    "--public-key is not the public half of a backup key",
+		"backups set --server web-1 --new-key":                 "a new backup key is shown only on a terminal. Or give one you have: `moin backups set --server web-1 --public-key <age1…>`",
+		"backups confirm web-1":                                "moin backups confirm takes no word. The server is --server web-1",
 	} {
 		err := run(t.Context(), strings.Fields(args), strings.NewReader(""), io.Discard)
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -418,6 +420,18 @@ func TestSetBucketWithoutATerminal(t *testing.T) {
 	said := out.String()
 	if !strings.Contains(said, "web-1 backs up to b") || !strings.Contains(said, "moin backups set --server web-1 --new-key") || strings.Contains(said, "AGE-SECRET-KEY") {
 		t.Errorf("said %q", said)
+	}
+	// With --public-key, a script sets the bucket and your key at once.
+	key, _ := age.GenerateX25519Identity()
+	out.Reset()
+	if err := backups(t.Context(), append(args, "--public-key", key.Recipient().String()), strings.NewReader("the-secret\n"), &out); err != nil {
+		t.Fatal(err)
+	}
+	if ran, _ := os.ReadFile(runs); !strings.Contains(string(ran), "'bucket' 'key' 'set'") {
+		t.Errorf("no key was sent: ssh ran %q", ran)
+	}
+	if said := out.String(); !strings.Contains(said, "web-1 backs up to b") || !strings.Contains(said, "moin backups confirm --server web-1") || strings.Contains(said, "--new-key") {
+		t.Errorf("with --public-key said %q", said)
 	}
 }
 
@@ -481,20 +495,29 @@ func TestBackupsShowsWhereCopiesGo(t *testing.T) {
 	}
 }
 
-// moin backups fails when no server says where its copies go: --json
-// never says "servers": [] with exit 0 for a check that failed.
-func TestBackupsFailsWithoutWhereCopiesGo(t *testing.T) {
+// A server that cannot say where its copies go, like one with a typo in
+// its config, still shows the copies of its apps, and the error on
+// stderr. With nothing at all to show, moin backups fails.
+func TestBackupsShowsCopiesWithoutWhereCopiesGo(t *testing.T) {
 	dir := t.TempDir()
+	apps := filepath.Join(dir, "apps")
+	os.WriteFile(apps, []byte(`{"version": "v1.0.0", "apps": [{"name": "shop", "release": 1}]}`), 0o600)
 	fake := "#!/bin/sh\ncase \"$*\" in\n" +
-		"*\\'apps\\'*) echo '{\"version\": \"v1.0.0\", \"apps\": [{\"name\": \"shop\", \"release\": 1}]}' ;;\n" +
+		"*\\'apps\\'*) cat " + apps + " ;;\n" +
 		"*schedule*) echo '{\"app\": \"shop\", \"every\": \"1h\", \"keep\": \"7d\"}' ;;\n" +
 		"*\\'check\\'*) echo 'the config has a mistake' >&2; exit 1 ;;\n" +
+		"*\\'backups\\'*) echo '[{\"database\": \"data/app.db\", \"copies\": [{\"id\": \"20261127T140000Z-2\", \"at\": \"2026-11-27T14:00:00Z\"}]}]' ;;\n" +
 		"*) echo '[]' ;;\nesac\n"
 	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
-	t.Setenv("PATH", dir)
+	t.Setenv("PATH", dir+":/usr/bin:/bin")
 	testLaptop(t)
 	var out strings.Builder
+	if err := backups(t.Context(), []string{"--app", "shop", "--server", "prod"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "20261127T140000Z-2") {
+		t.Errorf("the copies with a typo in the config: %v\n%s", err, out.String())
+	}
+	os.WriteFile(apps, []byte(`{"version": "v1.0.0", "apps": []}`), 0o600)
+	out.Reset()
 	if err := backups(t.Context(), []string{"--server", "prod", "--json"}, strings.NewReader(""), &out); err == nil || out.Len() > 0 {
-		t.Errorf("err = %v, printed %q", err, out.String())
+		t.Errorf("nothing to show: err = %v, printed %q", err, out.String())
 	}
 }

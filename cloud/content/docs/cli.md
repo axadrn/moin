@@ -171,9 +171,9 @@ In the tables below, `…` stands for `--app <app> --server <server>`, which eve
 
 An app with several databases: `--db <name>` names one.
 
-`moin backups set` changes one thing at a time: an app's schedule, the bucket or the backup key.
+`moin backups set` changes one thing at a time: an app's schedule, the bucket or the backup key. Only `--public-key` may come with `--bucket`.
 
-In a script, `moin backups set --bucket` takes `--endpoint` and `--access-key` too, and reads the secret key from stdin. `--region` and `--path` are optional. A script never sees a new backup key: give it one you have with `--public-key`, then confirm it with `moin backups confirm --key-file`. [Backups](/docs/backups#the-bucket)
+In a script, `moin backups set --bucket` takes `--endpoint` and `--access-key` too, and reads the secret key from stdin. `--region` and `--path` are optional. A script never sees a new backup key: give the server one you have with `--public-key`, in the same call, then confirm it with `moin backups confirm --key-file`. [Backups](/docs/backups#the-bucket)
 
 ## The team and alerts
 

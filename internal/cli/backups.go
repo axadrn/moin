@@ -107,8 +107,8 @@ func backupsSet(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	}
 	schedule, setsBucket, setsKey := set != (daemon.Schedule{}), bucket != (daemon.Bucket{}), *newKey || *public != ""
 	switch {
-	case schedule && (setsBucket || setsKey), setsBucket && setsKey, *newKey && *public != "":
-		return fmt.Errorf("%s backups set changes one thing at a time: an app's schedule, the bucket or the backup key. Type them one after the other", build.Name)
+	case schedule && (setsBucket || setsKey), setsBucket && *newKey, *newKey && *public != "":
+		return fmt.Errorf("%s backups set changes one thing at a time: an app's schedule, the bucket or the backup key. Only --public-key may come with --bucket. Type them one after the other", build.Name)
 	case flags.appNamed() != "" && (setsBucket || setsKey):
 		return fmt.Errorf("the bucket and the backup key are the server's, not an app's. Leave --app out: `%s backups set --server %s …`", build.Name, cmp.Or(flags.serverNamed(), "<server>"))
 	case schedule || flags.appNamed() != "":
@@ -120,7 +120,7 @@ func backupsSet(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	}
 	switch {
 	case setsBucket:
-		return setBucket(ctx, server, bucket, stdin, stdout)
+		return setBucket(ctx, flags, server, bucket, *public, stdin, stdout)
 	case setsKey:
 		return setBackupKey(ctx, flags, server, *public, stdin, stdout)
 	}
@@ -224,8 +224,10 @@ func printBackups(ctx context.Context, flags *flagSet, from string, stdout io.Wr
 		}
 		tops = append(tops, each)
 	}
-	if len(servers) > 0 && len(tops) == 0 {
-		// No server said where its copies go. It is said above.
+	if len(servers) > 0 && len(tops) == 0 && len(all) == 0 {
+		// Nothing to show at all: why is said above. A server that could
+		// not say where its copies go, like one with a typo in its
+		// config, still shows its copies.
 		return errReported
 	}
 	if flags.json() {
@@ -739,9 +741,13 @@ func hereBucketKey(ctx context.Context, args []string, stdin io.Reader, stdout i
 // setBucket is `moin backups set --server <server> --bucket <name>`. On
 // a terminal it asks for what no flag gave, and always for the secret
 // key, which a script pipes in. The server keeps the bucket only when a
-// test file went in and out. A server without a backup key of yours gets
-// one, shown once on a terminal (newBackupKey).
-func setBucket(ctx context.Context, server string, bucket daemon.Bucket, stdin io.Reader, stdout io.Writer) error {
+// test file went in and out. public, from --public-key, is your backup
+// key for it, so a script sets both in one call. Else a server without a
+// backup key of yours gets one, shown once on a terminal (newBackupKey).
+func setBucket(ctx context.Context, flags *flagSet, server string, bucket daemon.Bucket, public string, stdin io.Reader, stdout io.Writer) error {
+	if _, err := age.ParseX25519Recipient(public); public != "" && err != nil {
+		return errors.New("--public-key is not the public half of a backup key: one starts with age1")
+	}
 	var err error
 	if isTerminal(stdin) {
 		err = askBucket(&bucket, stdin, stdout)
@@ -765,6 +771,9 @@ func setBucket(ctx context.Context, server string, bucket daemon.Bucket, stdin i
 	done(stdout, "%s backs up to %s. The first copies come within a minute", server, bucket.Bucket)
 	hint(stdout, "See them with", build.Name+" backups --server "+server)
 	printLock(stdout, saved.Locked)
+	if public != "" {
+		return setBackupKey(ctx, flags, server, public, stdin, stdout)
+	}
 	// Every copy is encrypted: a server that has no backup key of yours
 	// gets one now. A new key is shown only on a terminal.
 	has, err := backupKey(ctx, server)

@@ -44,7 +44,7 @@ Right after, moin shows your backup key, once, and asks you to paste it back. [Y
   echo "$SECRET_KEY" | moin backups set --server my-server --endpoint https://s3.example.com --bucket backups --access-key <access key>
   ```
 
-  A script never sees a new backup key. Give the server one you have: `moin backups set --server my-server --public-key age1…`.
+  A script never sees a new backup key. Give the server one you have in the same call: add `--public-key age1…`.
 
 - `--region` is the bucket's region, default `us-east-1`. `--path` is a folder in the bucket. Leave `--endpoint` out for AWS S3.
 - The key lives on the server, in `/etc/moin/config.yml`, readable only by root. [Server config](/docs/config#bucket)
