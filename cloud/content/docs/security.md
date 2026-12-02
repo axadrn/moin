@@ -95,7 +95,7 @@ After it, no public TCP port is left on the server.
 - Cloudflare sees the web traffic it carries. That is the trade.
 - The instant address, `*.sslip.io`, needs ports 80 and 443. Behind the tunnel, use your own domain.
 - Your provider may have a cloud firewall in front of the server. moin does not touch it.
-- Every 5 minutes the daemon compares the firewall with `/etc/moin/config.yml`. When they differ, it loads the rules again. Someone changed or removed them? They are back within 5 minutes.
+- Every minute the daemon compares the firewall with `/etc/moin/config.yml`. When they differ, it loads the rules again. Someone changed or removed them? They are back within a minute.
 - `/etc/moin/firewall.nft` is a copy of the rules for boot. It loads them before the network comes up.
 - Ports your apps publish, like `5432` in a `compose.yml`, are closed to the internet too. Your tailnet still reaches them. Without a tunnel, 80 and 443 stay open for the web.
 - The tunnel takes the web only once it reaches Cloudflare. With a wrong token, the web stays where it was.
