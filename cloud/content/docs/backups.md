@@ -264,7 +264,7 @@ Every deploy takes one too, just before the new release touches the data. If tha
 
 The first copy of each day is checked before it leaves the server. moin opens it with the server's key and restores it into a throwaway database on your server. It reads every page or every row. Then it drops it. Only then does the copy go up, the very bytes that were read.
 
-For MySQL, MariaDB, MongoDB, ClickHouse and Redis the throwaway database runs in a container of its own, from the same image as yours, without a network. The check never touches your live database. moin removes the container when it is done.
+For Postgres, MySQL, MariaDB, MongoDB, ClickHouse and Redis the throwaway database runs in a container of its own, from the same image as yours, without a network. The check never touches your live database. moin removes the container when it is done. For Postgres it also runs your service's `command:`, like `postgres -c shared_preload_libraries=pgaudit`. Of your Postgres, the check only reads its roles, without their passwords: a copy uses them but does not hold them. The check needs Postgres 10 or newer. Older ones are backed up, not checked.
 
 So "backed up" means: copied, restored and read. The check needs room on the disk for one more copy, for a while.
 

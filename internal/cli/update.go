@@ -6,10 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/axadrn/moin/internal/build"
@@ -17,11 +15,16 @@ import (
 	"github.com/axadrn/moin/internal/style"
 )
 
-// moin never updates itself or a server on its own. Once a day it asks
-// GitHub for the newest release and says so loudly when there is one.
+// moin never updates itself or a server on its own. Once an hour at most
+// it asks GitHub for the newest release and says so loudly when there is
+// one. MOIN_NO_UPDATE_CHECK=1 turns it off.
 
 // checkEvery is how often moin asks for a newer release.
-const checkEvery = 24 * time.Hour
+const checkEvery = time.Hour
+
+// answerWait is how long moin waits for GitHub's answer once the command
+// is done. A slower answer is dropped.
+const answerWait = time.Second
 
 // updateCheck is what the last check found, kept in ~/.config/moin.
 type updateCheck struct {
@@ -48,20 +51,37 @@ func version(args []string, stdout io.Writer) error {
 	return nil
 }
 
-// warnNewer prints a warning on stderr when a newer release is out. It
-// asks GitHub at most once a day and never holds a command up for long.
-func warnNewer(ctx context.Context, stderr io.Writer) {
-	if !build.IsRelease(build.Version) {
+// askNewer starts the check for a newer release next to the command, so
+// the command does not wait for it. nil when this CLI does not check: a
+// build of your own, or MOIN_NO_UPDATE_CHECK set.
+func askNewer(ctx context.Context) <-chan string {
+	if !build.IsRelease(build.Version) || build.Getenv("NO_UPDATE_CHECK") != "" {
+		return nil
+	}
+	latest := make(chan string, 1)
+	go func() { latest <- latestRelease(ctx, time.Now()) }()
+	return latest
+}
+
+// warnNewer prints a warning on stderr, after the command, when the check
+// found a newer release. It waits for the answer at most answerWait.
+func warnNewer(stderr io.Writer, latest <-chan string) {
+	if latest == nil {
 		return
 	}
-	latest := latestRelease(ctx, time.Now())
-	if !build.NewerVersion(latest, build.Version) {
+	var version string
+	select {
+	case version = <-latest:
+	case <-time.After(answerWait):
 		return
 	}
-	fmt.Fprintln(stderr, style.Warning.Bold(true).Render(fmt.Sprintf("%s %s is out, you run %s.", build.Name, latest, build.Version)))
-	fmt.Fprintln(stderr, "  "+style.Muted.Render("What is new: "+releasePage(latest)))
-	hint(stderr, "Update this CLI with", build.Name+" update")
+	if !build.NewerVersion(version, build.Version) {
+		return
+	}
 	fmt.Fprintln(stderr)
+	fmt.Fprintln(stderr, style.Warning.Bold(true).Render(fmt.Sprintf("%s %s is out, you run %s.", build.Name, version, build.Version)))
+	fmt.Fprintln(stderr, "  "+style.Muted.Render("What is new: "+releasePage(version)))
+	hint(stderr, "Update this CLI with", build.Name+" update")
 }
 
 // releasePage is the release notes of version on GitHub.
@@ -69,8 +89,8 @@ func releasePage(version string) string {
 	return build.Releases + "/tag/" + version
 }
 
-// latestRelease is the newest release, from the check of today or a new
-// one. "" when it cannot tell.
+// latestRelease is the newest release, from the check of this hour or a
+// new one. "" when it cannot tell.
 func latestRelease(ctx context.Context, now time.Time) string {
 	file, err := checkFile()
 	if err != nil {
@@ -80,18 +100,39 @@ func latestRelease(ctx context.Context, now time.Time) string {
 	if !checkDue(last, now) {
 		return last.Latest
 	}
+	// Kept before asking: offline, or when the command ends before the
+	// answer, moin asks again in an hour, not on every command.
+	writeCheck(file, updateCheck{Checked: now, Latest: last.Latest})
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	latest, err := askGitHub(ctx)
+	latest, err := build.AskLatest(ctx)
 	if err != nil {
-		// Asked again tomorrow, not on every command while offline.
-		latest = last.Latest
+		return last.Latest
 	}
 	writeCheck(file, updateCheck{Checked: now, Latest: latest})
 	return latest
 }
 
-// checkDue reports whether the last check is a day old or more.
+// knownLatest is the newest release the last check found, without
+// asking, or this CLI's version when it is newer, as right after `moin
+// update`. A server that runs an older one is outdated. "" when a build
+// of your own has no check yet, or MOIN_NO_UPDATE_CHECK is set: then no
+// server is outdated.
+func knownLatest() string {
+	if build.Getenv("NO_UPDATE_CHECK") != "" {
+		return ""
+	}
+	latest := ""
+	if file, err := checkFile(); err == nil {
+		latest = readCheck(file).Latest
+	}
+	if build.IsRelease(build.Version) && !build.NewerVersion(latest, build.Version) {
+		return build.Version
+	}
+	return latest
+}
+
+// checkDue reports whether the last check is an hour old or more.
 func checkDue(last updateCheck, now time.Time) bool {
 	return now.Sub(last.Checked) >= checkEvery || last.Checked.After(now)
 }
@@ -115,32 +156,12 @@ func readCheck(file string) updateCheck {
 	return check
 }
 
-// writeCheck keeps a check for the next day.
+// writeCheck keeps a check for the next hour.
 func writeCheck(file string, check updateCheck) {
 	body, _ := json.Marshal(check)
 	if os.MkdirAll(filepath.Dir(file), 0o700) == nil {
 		_ = os.WriteFile(file, body, 0o600)
 	}
-}
-
-// askGitHub reads the newest release from where GitHub redirects its
-// latest release page to, like …/releases/tag/v1.2.3.
-func askGitHub(ctx context.Context) (string, error) {
-	request, err := http.NewRequestWithContext(ctx, http.MethodHead, build.Releases+"/latest", nil)
-	if err != nil {
-		return "", err
-	}
-	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	response, err := client.Do(request)
-	if err != nil {
-		return "", err
-	}
-	response.Body.Close()
-	_, latest, ok := strings.Cut(response.Header.Get("Location"), "/releases/tag/")
-	if !ok || !build.IsRelease(latest) {
-		return "", errors.New("GitHub named no release")
-	}
-	return latest, nil
 }
 
 // update is `moin update`, this CLI to the newest release, `moin update
@@ -206,7 +227,7 @@ func updateApp(ctx context.Context, flags *flagSet, app, version string, stdout 
 // takes the time it needs.
 func updateSelf(ctx context.Context, path string, stdout io.Writer) error {
 	asking, cancel := context.WithTimeout(ctx, 10*time.Second)
-	latest, err := askGitHub(asking)
+	latest, err := build.AskLatest(asking)
 	cancel()
 	if err != nil {
 		return fmt.Errorf("cannot tell the newest release: %w. See %s", err, build.Releases+"/latest")

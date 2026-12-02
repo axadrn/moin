@@ -48,7 +48,7 @@ moin
 It has three tabs. The top line says which one is open and what needs you.
 
 - **Apps**: every app, by server, with its state and release. On the right: its address, its deploys and its backups.
-- **Servers**: every server, with its apps, its watchers, its SSH and its knocks.
+- **Servers**: every server, with its apps, its watchers, its SSH and its knocks. An outdated server says so, with `moin update <server>`.
 - **Backups**: every app with a database, its copies and the last restore check.
 
 Pick an app and press Enter: its logs, following. `esc` goes back.
@@ -79,7 +79,7 @@ Before your first server, `moin` shows three steps: `moin servers add <user@host
 | `moin` | the terminal UI, or a table of every server and app, and what needs you |
 | `moin apps` | the table: every app on every server, its release, its state and its address |
 | `moin apps rm --app <app> --server <server>` | remove the app: its containers, images, env and domains. Its volumes and copies stay. It asks first. [Remove an app](/docs/deploy#remove-an-app) |
-| `moin servers` | your servers, the moin version on each, and the watchers each one reports to |
+| `moin servers` | your servers, the moin version on each, and the watchers each one reports to. A server that runs an older moin than the newest release says `outdated`, with `moin update <server>` |
 | `moin servers add <user@host>` | add a server: `user@host`, an IP, a tailnet name or a name from your `~/.ssh/config`. A server with moin says its name. A new one gets moin, after a yes, and the name you type, or `--name my-server` in a script. It starts with no app: [a server without apps](/docs/security#a-server-without-apps) |
 | `moin servers rm <server>` | take a server off your list. Nothing changes on it |
 
@@ -102,7 +102,9 @@ my-server   my-app   v4       ● running   https://my-app.203-0-113-7.sslip.io
 - An app that crashed, an app with no backup yet, a daily check that did not prove today's copy, a backup key you have not made or confirmed.
 - A port an app publishes to the internet, past the proxy. Port 22 open to the internet, Tailscale that does not run, a Tailscale key that expires within two weeks.
 - A server that no watcher watches, or one that does not answer.
-- Muted: an app you stopped, with `moin start --app <app> --server <server>`, and the knocks of the day. [Knocks](/docs/security#knocks)
+- Muted: an app you stopped, with `moin start --app <app> --server <server>`, an outdated server, with `moin update <server>`, and the knocks of the day. [Knocks](/docs/security#knocks)
+
+With `--json`, each server has `latest`, the newest release moin knows, and `outdated`.
 
 In the terminal UI the same lines show on the Servers tab.
 
@@ -246,7 +248,7 @@ moin daemon uninstall
 ```
 
 - Without `--apps`: the daemon goes, and with it the backups, the restore checks and the reports. The apps keep running, with their data and HTTPS.
-- Without `--apps`, public port 22 opens again and the firewall goes: `moin unlock` goes with moin, so nothing may stay closed behind it.
+- Without `--apps`, public port 22 opens again and the firewall goes: `moin unlock` goes with moin, so nothing may stay closed behind it. The config forgets what was closed.
 - With `--apps`: every app goes too, with its data, its images, the proxy, the tunnel and the firewall. So do `/etc/moin/config.yml` and the server's backup key. Your own backup key still opens the copies in the bucket. This can't be undone.
 - Docker stays either way.
 - In a script, add `--yes`.
@@ -276,7 +278,25 @@ A command that fails exits with a code other than 0, and says why. `moin exec` e
 
 ## New versions
 
-Once a day, the CLI asks GitHub for the newest release. When one is out, it says so above the command: `moin v1.2.4 is out, you run v1.2.3.` It never updates by itself. [Updates](/docs/security#updates)
+Once an hour at most, the CLI asks GitHub for the newest release. When one is out, it says so after the command: `moin v1.2.4 is out, you run v1.2.3.` It never updates by itself. [Updates](/docs/security#updates)
+
+A server that runs an older moin than the newest release is outdated. `moin`, `moin servers`, the terminal UI and the watcher's pages say so, with `moin update <server>`. That puts your CLI's version on the server, so when your CLI is older too, `moin update` comes first.
+
+What it asks, exactly:
+
+- One request to `github.com/axadrn/moin/releases/latest`. GitHub answers with the newest version.
+- The CLI asks only for commands you run in a terminal. The daemon never asks.
+- It runs next to the command. When the command is done, moin waits a second at most, then drops a slow answer.
+- A watcher you run asks the same, once an hour, to mark outdated servers. moin cloud never asks: it knows the newest from its changelog.
+- moin sends nothing about you. GitHub sees what every web request shows, like your IP address. moin never sees it.
+
+Turn it off:
+
+```bash
+export MOIN_NO_UPDATE_CHECK=1
+```
+
+For a watcher you run, set it where it runs, like `Environment=MOIN_NO_UPDATE_CHECK=1` under `[Service]` in its systemd unit. Then no server is marked outdated. Hear about releases another way: the [changelog](/changelog) has an RSS feed, or on GitHub, Watch, then Custom, then Releases.
 
 ## AI agents
 

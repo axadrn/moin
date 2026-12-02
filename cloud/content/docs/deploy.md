@@ -37,6 +37,7 @@ my-app · 3f2a9c1 → my-server
 ✓ building  9s
 ✓ starting  12s
 ✓ database /data/my-app.db (/var/lib/moin/apps/my-app/volumes/data/my-app.db)
+✓ waiting for the certificate  8s
 ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
   SQLite found. See its backups: moin backups --app my-app --server my-server
   Nobody watches my-server yet. If it dies at 3 a.m., your users tell you first.
@@ -46,6 +47,8 @@ my-app · 3f2a9c1 → my-server
 moin sends the last commit of the folder to `my-server`, over SSH. The server builds it and starts it as `my-app`. `--app` names the app, never the folder. A name is lowercase letters, digits and dashes.
 
 Every step shows a spinner while it runs, then a tick and how long it took. The output of Docker and of the build shows dimmed under the step. It goes away when the step is done, and stays when the step fails.
+
+An app is live when your browser trusts its address. On a new address, moin first waits for its HTTPS certificate from Let's Encrypt: `waiting for the certificate`. That takes a few seconds, a minute at most. Still none after a minute? The deploy is done all the same and says `No certificate yet for https://my-app.example.com. It comes by itself once its DNS points at this server.` With `--json`, those addresses are in `certificate_pending`. The next deploy does not wait for them again: it waits only for addresses the deploy before did not have.
 
 `my-server` is a server you added with `moin servers add`, which installs Docker and moin there. A server without moin stops the deploy and says so. [Get started](/docs/getting-started)
 

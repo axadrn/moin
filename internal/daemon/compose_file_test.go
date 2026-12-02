@@ -27,7 +27,7 @@ func composeRelease(t *testing.T, a *apps, config map[string]any, detected proto
 		t.Fatal(err)
 	}
 	// The project the app runs as, as switchProject wrote it.
-	if err := os.WriteFile(filepath.Join(a.appDir(app), "project"), []byte(app), 0o600); err != nil {
+	if err := writeState(a.appFile(app), App{Project: app}); err != nil {
 		t.Fatal(err)
 	}
 	routed, err := route(app, detected, start.Domains)
@@ -270,7 +270,7 @@ func TestComposeFileLeavesTheInstantAddress(t *testing.T) {
 // server, so the compose file asks for none. The www redirect stays.
 func TestComposeFileLeavesThePassword(t *testing.T) {
 	a := newApps(t.TempDir())
-	if err := writePassword(a.passwordFile("my-app"), []byte("ada:$2a$10$hash\n")); err != nil {
+	if err := writeState(a.appFile("my-app"), App{Password: &Password{User: "ada", Hash: "$2a$10$hash"}}); err != nil {
 		t.Fatal(err)
 	}
 	src := filepath.Join(a.releaseDir("my-app", 2), "src")

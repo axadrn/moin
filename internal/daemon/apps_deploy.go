@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -18,52 +17,56 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// deployNote is the file "deploying" in an app's folder, there from the
-// start of a deploy to its end. One that is there while nobody holds the
-// app's lock is of a deploy whose command stopped, like one whose SSH
-// connection broke.
-type deployNote struct {
-	ID     string `json:"id"`
-	Number int    `json:"number"`
-}
-
-func (a *apps) noteFile(app string) string { return filepath.Join(a.appDir(app), "deploying") }
-
-// recoverDeploys ends the deploys a stopped command left running. The
-// daemon runs it when it starts and every minute.
+// recoverDeploys ends the deploys a stopped command left running, like one
+// whose SSH connection broke: the record of the app's newest deploy still
+// says running, and nobody holds the app's lock. The daemon runs it when
+// it starts and every minute.
 func (a *apps) recoverDeploys(ctx context.Context) {
-	notes, _ := filepath.Glob(a.noteFile("*"))
-	for _, file := range notes {
-		app := filepath.Base(filepath.Dir(file))
+	for _, app := range a.names() {
+		if a.deploying(app) == 0 {
+			continue
+		}
 		unlock, ok := tryFileLock(a.lockFile(app))
 		if !ok {
 			// The deploy still runs.
 			continue
 		}
-		var note deployNote
-		if body, err := os.ReadFile(file); err == nil && json.Unmarshal(body, &note) == nil {
-			a.endDeploy(ctx, app, note)
+		if number := a.deploying(app); number > 0 {
+			a.endDeploy(ctx, app, number)
 		}
-		os.Remove(file)
 		unlock()
 	}
+}
+
+// deploying is the number of the app's newest deploy while its record says
+// it runs, else 0.
+func (a *apps) deploying(app string) int {
+	numbers := a.releases(app)
+	if len(numbers) == 0 {
+		return 0
+	}
+	newest := numbers[len(numbers)-1]
+	if a.record(app, newest).Status != deployRunning {
+		return 0
+	}
+	return newest
 }
 
 // endDeploy ends a deploy whose command stopped. If it got as far as
 // being the current version, it worked. If not, the current version
 // starts again, as after any failed deploy.
-func (a *apps) endDeploy(ctx context.Context, app string, note deployNote) {
+func (a *apps) endDeploy(ctx context.Context, app string, number int) {
 	current := a.current(app)
-	a.stopped(app, note.Number, current == note.Number)
+	a.stopped(app, number, current == number)
 	// It may have stopped before it wrote the routes of the live release.
 	if err := a.writeRoutes(app); err != nil {
 		slog.Warn("write the routes of the proxy", "app", app, "error", err)
 	}
-	if current == note.Number {
+	if current == number {
 		return
 	}
-	a.markFailed(app, note.Number)
-	slog.Warn("a deploy stopped before it was live", "app", app, "number", note.Number)
+	a.markFailed(app, number)
+	slog.Warn("a deploy stopped before it was live", "app", app, "number", number)
 	if current > 0 && a.compose(ctx, app, a.composeJSON(app), func(string, ...any) {}, "up", "-d", "--remove-orphans") == nil {
 		slog.Info("the release before it is running again", "app", app, "number", current)
 	}
@@ -108,7 +111,9 @@ func hasSource(start protocol.DeployStart) bool {
 // it, then follow its databases and clean up. A deploy without a number
 // gets the next one here, once it holds the app's lock: two deploys at
 // once, like one from your laptop and one of a branch the server follows,
-// never take the same number, and neither wipes the other's release.
+// never take the same number, and neither wipes the other's release. The
+// domains are read under the lock too, so a deploy that waited never
+// starts with a list older than app.json.
 // Every line goes to logf and to the release's deploy log, and the
 // release's record says how it ended (startRecord).
 func (a *apps) runDeploy(ctx context.Context, deploy *protocol.DeployStart, logf func(string, ...any)) (_ protocol.Detected, err error) {
@@ -119,12 +124,8 @@ func (a *apps) runDeploy(ctx context.Context, deploy *protocol.DeployStart, logf
 	if deploy.Number == 0 {
 		deploy.Number = a.nextNumber(deploy.App)
 	}
+	deploy.Domains = a.routing(deploy.App)
 	start := *deploy
-	note := a.noteFile(start.App)
-	if err := writeState(note, deployNote{ID: start.DeployID, Number: start.Number}); err != nil {
-		return protocol.Detected{}, fmt.Errorf("write the deploy down: %w", err)
-	}
-	defer os.Remove(note)
 	record, err := a.startRecord(start, logf)
 	if err != nil {
 		return protocol.Detected{}, fmt.Errorf("start the deploy log: %w", err)
@@ -412,12 +413,21 @@ func (a *apps) startRelease(ctx context.Context, release *release) error {
 	}
 	release.logf("starting")
 	// A deploy starts an app that was stopped on purpose.
-	_ = os.Remove(a.stoppedFile(start.App))
+	err = a.change(start.App, func(state *App) error {
+		state.Stopped = false
+		return nil
+	})
+	if err != nil {
+		return err
+	}
 	err = a.start(ctx, start.App, release.composeJSON, release.detected, restart, release.logf)
 	if err != nil {
 		return a.startPreviousAgain(ctx, release, previous, err)
 	}
-	err = os.WriteFile(filepath.Join(a.appDir(start.App), "current"), []byte(strconv.Itoa(start.Number)), 0o600)
+	err = a.change(start.App, func(state *App) error {
+		state.Current = start.Number
+		return nil
+	})
 	if err != nil {
 		return err
 	}
@@ -503,7 +513,7 @@ func (a *apps) afterStart(ctx context.Context, release *release) {
 	}
 	logDatabases(release.detected, release.logf)
 	a.prune(ctx, release.start.App)
-	a.cleanup(ctx)
+	a.cleanup(ctx, release.start.App)
 }
 
 // logDatabases tells the deploy log what moin backs up and what it cannot.
@@ -656,7 +666,7 @@ func (a *apps) pull(ctx context.Context, release *release) error {
 var imagePattern = regexp.MustCompile(`"image": "([^"]+)"`)
 
 // prune keeps the newest releases and the images they use. The images of
-// the releases it removes stay in the images file for cleanup.
+// the releases it removes stay in app.json for the cleanup.
 func (a *apps) prune(ctx context.Context, app string) {
 	a.rememberImages(app)
 	entries, _ := os.ReadDir(filepath.Join(a.appDir(app), "releases"))

@@ -59,7 +59,7 @@ func TestCatalogAddress(t *testing.T) {
 		t.Fatalf("domain: %v", env)
 	}
 	a.setEnv(protocol.EnvSet{App: "umami", Set: map[string]string{"APP_URL": "https://mine.example.com"}})
-	os.WriteFile(a.domainsFile("umami"), []byte("other.example.com\n"), 0o600)
+	writeState(a.appFile("umami"), App{Domains: []Domain{{Domain: "other.example.com"}}})
 	a.catalogEnv("umami", a.routing("umami"))
 	env, _ = a.env("umami")
 	if env["APP_URL"] != "https://mine.example.com" || env["APP_DOMAIN"] != "stats.example.com" {
@@ -78,7 +78,7 @@ func TestUpdateApp(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
 	os.MkdirAll(a.releaseDir("shop", 1), 0o700)
-	os.WriteFile(filepath.Join(a.appDir("shop"), "current"), []byte("1"), 0o600)
+	writeState(a.appFile("shop"), App{Current: 1})
 	if _, err := UpdateAppHere(context.Background(), dir, "shop", "", io.Discard); err == nil || !strings.Contains(err.Error(), "not an app of the catalog") {
 		t.Errorf("your own app: %v", err)
 	}
