@@ -99,8 +99,11 @@ func addKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		}
 	}
 	body, err := os.ReadFile(file)
-	pub, ok := daemon.ParseKey(string(body))
-	if err != nil || !isPublicKey(body) || !ok {
+	if err != nil {
+		return err
+	}
+	pub, err := daemon.PlainKey(string(body))
+	if err != nil {
 		return fmt.Errorf("%s is not a public SSH key: pass the .pub file, like ~/.ssh/id_ed25519.pub, never the private key", file)
 	}
 	switch {
@@ -165,16 +168,6 @@ func askKeyFile(stdin io.Reader, stdout io.Writer) (string, error) {
 		file = filepath.Join(home, rest)
 	}
 	return file, nil
-}
-
-// isPublicKey reports whether body looks like a .pub file: one line that
-// starts with a key type. A private key never leaves this computer.
-func isPublicKey(body []byte) bool {
-	line := strings.TrimSpace(string(body))
-	if strings.Contains(line, "\n") {
-		return false
-	}
-	return strings.HasPrefix(line, "ssh-") || strings.HasPrefix(line, "ecdsa-") || strings.HasPrefix(line, "sk-")
 }
 
 // removeKey removes a key by its name, the comment at its end, or its

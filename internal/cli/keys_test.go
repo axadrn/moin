@@ -25,7 +25,7 @@ func TestKeysList(t *testing.T) {
 }
 
 // annaPub is a public key file, for keys add.
-const annaPub = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPQ1nX3Lf2mZ0bQ4c8yK3sN5rT7uW9xY1zA2bC4dE6fG anna@laptop\n"
+const annaPub = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAGG731IogRs7r8X4vgdXNFC220RRhY21xST0T/5kGID anna@laptop\n"
 
 // fakeKeysSSH is a server for keys add: it answers list to `here keys`
 // and anna's key to `here keys set`. It returns the file of ssh's runs,
@@ -85,10 +85,13 @@ func TestAddKeyNeedsAName(t *testing.T) {
 // moin says so. One that has a name asks first: in a script it needs
 // --yes, or nothing changes.
 func TestAddKeyRenames(t *testing.T) {
-	pub, _ := daemon.ParseKey(annaPub)
+	pub, err := daemon.PlainKey(annaPub)
+	if err != nil {
+		t.Fatal(err)
+	}
 	named := `[{"type": "ssh-ed25519", "name": "anna@laptop", "fingerprint": "` + pub.Fingerprint + `"}]`
 	runs, file := fakeKeysSSH(t, named)
-	err := run(t.Context(), []string{"keys", "add", file, "--name", "bob", "--server", "prod"}, strings.NewReader(""), new(strings.Builder))
+	err = run(t.Context(), []string{"keys", "add", file, "--name", "bob", "--server", "prod"}, strings.NewReader(""), new(strings.Builder))
 	if err == nil || !strings.Contains(err.Error(), "as anna@laptop. Call it bob from now on? Answer it on a terminal, or add --yes") {
 		t.Errorf("renaming a named key without --yes: got %v", err)
 	}
@@ -130,5 +133,15 @@ func TestRemoveKeySaysWhatToChange(t *testing.T) {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("keys rm printed no %q:\n%s", want, out.String())
 		}
+	}
+}
+
+// TestHereKeysTooLong: more than 64 KiB on stdin stops, and is never cut
+// off into a key.
+func TestHereKeysTooLong(t *testing.T) {
+	long := strings.NewReader(strings.Repeat("A", 64<<10+1))
+	err := hereKeys(t.Context(), []string{"set", "--name", "anna"}, long, new(strings.Builder))
+	if err == nil || !strings.Contains(err.Error(), "more than 64 KiB") {
+		t.Errorf("got %v", err)
 	}
 }

@@ -2,14 +2,15 @@ package daemon
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"slices"
 	"strings"
+	"unicode"
+
+	"golang.org/x/crypto/ssh"
 
 	"github.com/axadrn/moin/internal/build"
 )
@@ -17,6 +18,9 @@ import (
 // Who may run moin on a server is whoever can SSH to it as root: a team
 // is the keys in root's authorized_keys. `moin keys` edits that file.
 // A key's name is the comment at the end of its line.
+//
+// The file decides who is root, so moin reads it with ssh's own parser,
+// changes only what it must, and keeps every other line byte for byte.
 
 // authorizedKeys is root's file of SSH keys.
 var authorizedKeys = "/root/.ssh/authorized_keys"
@@ -27,13 +31,66 @@ type Key struct {
 	Type        string `json:"type"`
 	Name        string `json:"name"`
 	Fingerprint string `json:"fingerprint"`
-	// head is the line without the name: options, type and key.
-	head string
+	// line is the key's line in authorized_keys, or a new key's line
+	// without a name.
+	line string
 }
 
 // ValidKeyName reports whether name can name a key: the same rule as a
 // server's name, letters, digits, dots, dashes and underscores.
 func ValidKeyName(name string) bool { return serverName.MatchString(name) }
+
+// errNotAKey is the answer to anything but one plain public key.
+var errNotAKey = errors.New("that is not a public SSH key: pass the .pub file, like ~/.ssh/id_ed25519.pub")
+
+// PlainKey reads a .pub file: one line with the type, the key and maybe
+// a comment. Options, a word before the type, a type ssh does not know or
+// a second line stop: a key moin adds logs in as root, with no conditions
+// and nothing else on its line.
+func PlainKey(text string) (Key, error) {
+	text = strings.TrimSpace(text)
+	if strings.ContainsAny(text, "\r\n") {
+		return Key{}, errNotAKey
+	}
+	pub, comment, options, _, err := ssh.ParseAuthorizedKey([]byte(text))
+	if err != nil || len(options) > 0 {
+		return Key{}, errNotAKey
+	}
+	// The line moin writes is ssh's own: the type and the key.
+	line := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub)))
+	return Key{Type: pub.Type(), Name: comment, Fingerprint: ssh.FingerprintSHA256(pub), line: line}, nil
+}
+
+// keyOf reads one line of authorized_keys with ssh's parser: options
+// may come first, then the type, the key and a comment, the key's name.
+// A line it cannot read, like a # comment, is no key.
+func keyOf(line string) (Key, bool) {
+	pub, comment, _, _, err := ssh.ParseAuthorizedKey([]byte(line))
+	if err != nil {
+		return Key{}, false
+	}
+	return Key{Type: pub.Type(), Name: comment, Fingerprint: ssh.FingerprintSHA256(pub), line: line}, true
+}
+
+// withName is the key's line with name as its comment. The options, the
+// type and the key stay as they are written. ok is false when the new
+// line would not read back as the same key with that name: then nothing
+// changes.
+func withName(key Key, name string) (string, bool) {
+	line := strings.TrimRightFunc(key.line, unicode.IsSpace)
+	if strings.ContainsAny(line, "\r\n") || !strings.HasSuffix(line, key.Name) {
+		return "", false
+	}
+	line = strings.TrimRightFunc(strings.TrimSuffix(line, key.Name), unicode.IsSpace) + " " + name
+	again, ok := keyOf(line)
+	return line, ok && again.Fingerprint == key.Fingerprint && again.Name == name
+}
+
+// lockKeys holds the lock of authorized_keys while moin changes it, so
+// two commands at once never undo each other.
+func lockKeys() (unlock func(), err error) {
+	return fileLock(authorizedKeys + ".lock")
+}
 
 // KeysHere lists the keys in root's authorized_keys.
 func KeysHere() ([]Key, error) {
@@ -46,69 +103,86 @@ func KeysHere() ([]Key, error) {
 	}
 	keys := []Key{}
 	for line := range strings.Lines(string(body)) {
-		if key, ok := ParseKey(line); ok {
+		if key, ok := keyOf(line); ok {
 			keys = append(keys, key)
 		}
 	}
 	return keys, nil
 }
 
-// AddKeyHere adds one public key, a line of a .pub file, with name as
-// its comment. Each name is on one key only. A key that is there already
-// gets the new name: that is how a key from before gets one.
-func AddKeyHere(line, name string) (Key, error) {
+// AddKeyHere adds one plain public key, the line of a .pub file, with
+// name as its comment. Each name is on one key only. A key that is there
+// already gets the new name: that is how a key from before gets one.
+func AddKeyHere(text, name string) (Key, error) {
 	if !ValidKeyName(name) {
 		return Key{}, fmt.Errorf("%q cannot name a key: letters, digits, dots, dashes and underscores", name)
 	}
-	key, ok := ParseKey(line)
-	if !ok {
-		return Key{}, errors.New("that is not a public SSH key: pass the .pub file, like ~/.ssh/id_ed25519.pub")
+	key, err := PlainKey(text)
+	if err != nil {
+		return Key{}, err
 	}
+	unlock, err := lockKeys()
+	if err != nil {
+		return Key{}, err
+	}
+	defer unlock()
 	body, err := os.ReadFile(authorizedKeys)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Key{}, err
 	}
-	// The key's line gets the name, with its options. A new key gets a
-	// line at the end.
-	var text strings.Builder
+	// The key's line gets the name. A new key gets a line at the end.
+	// Every other line stays as it is.
+	var kept strings.Builder
 	found := false
 	for each := range strings.Lines(string(body)) {
-		old, ok := ParseKey(each)
+		old, ok := keyOf(each)
 		switch {
 		case ok && old.Name == name && old.Fingerprint == key.Fingerprint:
 			return Key{}, fmt.Errorf("the key %s is there already, as %s", key.Fingerprint, name)
 		case ok && old.Name == name:
 			return Key{}, fmt.Errorf("the name %s is taken by the key %s: pick another with --name", name, old.Fingerprint)
 		case ok && old.Fingerprint == key.Fingerprint:
-			text.WriteString(old.head + " " + name + "\n")
+			line, ok := withName(old, name)
+			if !ok {
+				return Key{}, fmt.Errorf("%s cannot rename the line of %s in %s. Change its comment there by hand", build.Name, key.Fingerprint, authorizedKeys)
+			}
+			kept.WriteString(line + "\n")
 			found = true
 		default:
-			text.WriteString(each)
+			kept.WriteString(each)
 		}
+	}
+	if !found {
+		if kept.Len() > 0 && !strings.HasSuffix(kept.String(), "\n") {
+			kept.WriteString("\n")
+		}
+		kept.WriteString(key.line + " " + name + "\n")
 	}
 	key.Name = name
-	if !found {
-		if text.Len() > 0 && !strings.HasSuffix(text.String(), "\n") {
-			text.WriteString("\n")
-		}
-		text.WriteString(key.head + " " + name + "\n")
-	}
-	return key, writeWhole(authorizedKeys, []byte(text.String()))
+	return key, writeWhole(authorizedKeys, []byte(kept.String()))
 }
 
-// RemoveKeyHere removes the key whose name or fingerprint is match. It
-// refuses the key this SSH session logged in with, so you never lock
-// yourself out. session is $SSH_CONNECTION of the session.
+// RemoveKeyHere removes the key whose name or fingerprint is match, on
+// every line it is on. The key this SSH session logged in with always
+// stays, so you never lock yourself out, and root always keeps a key.
+// session is $SSH_CONNECTION of the session.
 func RemoveKeyHere(ctx context.Context, match, session string) (Key, error) {
-	keys, err := KeysHere()
+	unlock, err := lockKeys()
 	if err != nil {
 		return Key{}, err
 	}
-	// A key on two lines is one key: both lines go.
+	defer unlock()
+	body, err := os.ReadFile(authorizedKeys)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return Key{}, err
+	}
+	lines := slices.Collect(strings.Lines(string(body)))
+	// A key on two lines is one key.
 	var matches []Key
-	for _, key := range keys {
+	for _, each := range lines {
+		key, ok := keyOf(each)
 		same := func(other Key) bool { return other.Fingerprint == key.Fingerprint }
-		if match != "" && (key.Fingerprint == match || key.Name == match) && !slices.ContainsFunc(matches, same) {
+		if ok && match != "" && (key.Fingerprint == match || key.Name == match) && !slices.ContainsFunc(matches, same) {
 			matches = append(matches, key)
 		}
 	}
@@ -125,78 +199,47 @@ func RemoveKeyHere(ctx context.Context, match, session string) (Key, error) {
 	key := matches[0]
 	own := sessionKey(ctx, session)
 	if own == "" {
-		return Key{}, errors.New("cannot tell which key this SSH session uses, so " + build.Name + " removes none. Remove the line from " + authorizedKeys + " by hand")
+		return Key{}, errors.New("cannot tell which of root's keys this SSH session uses, so " + build.Name + " removes none. Log in as root with your key, or remove the line from " + authorizedKeys + " by hand")
 	}
 	if own == key.Fingerprint {
 		return Key{}, errors.New("this SSH session logged in with that key: remove it from another key's session")
 	}
-	body, err := os.ReadFile(authorizedKeys)
-	if err != nil {
-		return Key{}, err
-	}
 	var kept strings.Builder
-	for line := range strings.Lines(string(body)) {
-		if parsed, ok := ParseKey(line); ok && parsed.Fingerprint == key.Fingerprint {
+	ownStays := false
+	for _, each := range lines {
+		other, ok := keyOf(each)
+		if ok && other.Fingerprint == key.Fingerprint {
 			continue
 		}
-		kept.WriteString(line)
+		ownStays = ownStays || ok && other.Fingerprint == own
+		kept.WriteString(each)
+	}
+	// The session's own key must stay. When it is gone already, maybe
+	// taken out by another session, removing one more could leave root
+	// without a key.
+	if !ownStays {
+		return Key{}, errors.New("the key this SSH session logged in with is not in " + authorizedKeys + " any more, so " + build.Name + " removes none")
 	}
 	return key, writeWhole(authorizedKeys, []byte(kept.String()))
 }
 
-// ParseKey reads one line of authorized_keys or of a .pub file: options
-// may come first, then the type, the key and a comment, the key's name.
-// Blank lines and # comments are no key.
-func ParseKey(line string) (Key, bool) {
-	line = strings.TrimSpace(line)
-	if line == "" || strings.HasPrefix(line, "#") || strings.ContainsAny(line, "\r\n") {
-		return Key{}, false
-	}
-	fields := strings.Fields(line)
-	// end is where the field read last ends in line, so the head keeps
-	// the options as they are written.
-	end := 0
-	for i := 0; i+1 < len(fields); i++ {
-		end += strings.Index(line[end:], fields[i]) + len(fields[i])
-		if !isKeyType(fields[i]) {
-			continue
-		}
-		blob, err := base64.StdEncoding.DecodeString(fields[i+1])
-		if err != nil {
-			return Key{}, false
-		}
-		sum := sha256.Sum256(blob)
-		return Key{
-			Type:        fields[i],
-			Name:        strings.Join(fields[i+2:], " "),
-			Fingerprint: "SHA256:" + base64.RawStdEncoding.EncodeToString(sum[:]),
-			head:        line[:end+strings.Index(line[end:], fields[i+1])+len(fields[i+1])],
-		}, true
-	}
-	return Key{}, false
-}
-
-// isKeyType reports whether word is an SSH key type, like ssh-ed25519.
-func isKeyType(word string) bool {
-	return strings.HasPrefix(word, "ssh-") || strings.HasPrefix(word, "ecdsa-sha2-") || strings.HasPrefix(word, "sk-")
-}
-
-// sessionKey is the fingerprint of the key the SSH session logged in with,
-// from sshd's line in the journal, like "Accepted publickey for root from
-// 203.0.113.7 port 51234 ssh2: ED25519 SHA256:…". "" when it is not there.
+// sessionKey is the fingerprint of the key the SSH session logged in
+// with as root, from sshd's line in the journal, like "Accepted publickey
+// for root from 203.0.113.7 port 51234 ssh2: ED25519 SHA256:…". "" when
+// it is not there, like for a sudo user.
 func sessionKey(ctx context.Context, session string) string {
 	fields := strings.Fields(session)
 	if len(fields) < 2 {
 		return ""
 	}
-	from := " from " + fields[0] + " port " + fields[1] + " "
+	accepted := "Accepted publickey for root from " + fields[0] + " port " + fields[1] + " "
 	output, err := exec.CommandContext(ctx, "journalctl", "--no-pager", "-o", "cat", "-n", "5000", "-t", "sshd", "-t", "sshd-session").Output()
 	if err != nil {
 		return ""
 	}
 	own := ""
 	for line := range strings.Lines(string(output)) {
-		if strings.HasPrefix(line, "Accepted publickey ") && strings.Contains(line, from) {
+		if strings.HasPrefix(line, accepted) {
 			words := strings.Fields(line)
 			own = words[len(words)-1]
 		}

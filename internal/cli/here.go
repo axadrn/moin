@@ -317,9 +317,13 @@ func hereKeys(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 		if flags.NArg() != 0 {
 			return flags.wrong()
 		}
-		line, err := io.ReadAll(io.LimitReader(stdin, 64<<10))
+		// A public key is far shorter. More stops, and is never cut off.
+		line, err := io.ReadAll(io.LimitReader(stdin, 64<<10+1))
 		if err != nil {
 			return err
+		}
+		if len(line) > 64<<10 {
+			return errors.New("more than 64 KiB on stdin: that is not a public SSH key")
 		}
 		value, err := daemon.AddKeyHere(string(line), *name)
 		return respond(stdout, value, err)
