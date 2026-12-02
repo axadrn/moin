@@ -118,11 +118,11 @@ func TestCopyKey(t *testing.T) {
 	a := newApps(t.TempDir())
 	os.MkdirAll(a.appDir("shop"), 0o700)
 	b := newBackups(a)
-	if _, _, err := b.where("shop", protocol.Database{Path: "/data/app.db"}); err == nil {
+	if _, _, err := b.where("shop", protocol.Database{Path: "/data/app.db"}, "prod"); err == nil {
 		t.Fatal("a folder without a bucket")
 	}
 	b.configure(Config{Name: "prod", Bucket: &Bucket{Bucket: "b", Path: "moin"}})
-	_, folder, err := b.where("shop", protocol.Database{Path: "/data/app.db"})
+	_, folder, err := b.where("shop", protocol.Database{Path: "/data/app.db"}, "prod")
 	if err != nil || folder != "moin/prod/shop/data~app.db" {
 		t.Fatalf("folder %q %v", folder, err)
 	}
@@ -302,7 +302,7 @@ func withFakeBucket(t *testing.T, b *backups, config Config) *fakeBucket {
 
 // put puts body into the fake bucket as the copy id of database.
 func (f *fakeBucket) put(b *backups, database protocol.Database, id string, body []byte) {
-	_, folder, _ := b.where("shop", database)
+	_, folder, _ := b.where("shop", database, b.folders()[0])
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.objects[*copyKey(folder, protocol.Copy{ID: id}, database)] = body

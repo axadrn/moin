@@ -46,6 +46,7 @@ Backups
 Servers
   servers                      Your servers and their watchers
   servers rm                   Forget one. Nothing changes on it
+  servers rename <new-name>    A new name for the whole team. Old copies stay where they are
   keys                         The SSH keys that may log in as root
   keys add <file.pub>          Let one more key in, named after its person
   keys rm <name|fingerprint>   Take a key out. Then it says what to change

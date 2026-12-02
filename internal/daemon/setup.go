@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 
 	"github.com/axadrn/moin/internal/build"
 )
@@ -51,18 +52,32 @@ func SetUpHere(ctx context.Context, name string) error {
 }
 
 // serverName is a name a server can have: it names the server's folder
-// in the bucket and the server at its watchers.
+// in the bucket and the server at its watchers. A name from before the
+// strict rule (newServerName) keeps working.
 var serverName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
 
+// newServerName is a name moin gives a server: lowercase letters, digits
+// and dashes, at most 63, like a DNS label. So Tailscale shows the same
+// name.
+var newServerName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// CheckServerName says why name cannot be the new name of a server.
+func CheckServerName(name string) error {
+	if !newServerName.MatchString(name) {
+		return fmt.Errorf("%q cannot name a server: lowercase letters, digits and dashes, at most 63, starting and ending with a letter or digit", name)
+	}
+	return nil
+}
+
 // nameServer writes name into the config of a server that has no name.
-// A name it has stays: its backups live under it in the bucket.
+// A name it has stays: `moin servers rename` changes it.
 func nameServer(name string) error {
 	config, err := readConfig()
 	if err != nil || config.Name != "" {
 		return err
 	}
-	if !serverName.MatchString(name) {
-		return fmt.Errorf("%q cannot name a server: letters, digits, dots, dashes and underscores", name)
+	if err := CheckServerName(name); err != nil {
+		return err
 	}
 	return changeConfig(func(config *Config) error {
 		// A name another command gave it meanwhile stays.
@@ -71,4 +86,49 @@ func nameServer(name string) error {
 		}
 		return nil
 	})
+}
+
+// Renamed is what `moin servers rename` did: the server's new name, and
+// the former names whose folders in the bucket still hold copies.
+type Renamed struct {
+	Name        string   `json:"name"`
+	FormerNames []string `json:"former_names"`
+}
+
+// RenameServerHere gives the server a new name, for the whole team. New
+// copies go to the folder of the new name. A bucket has no rename, and a
+// locked copy can't move: the old name goes to former_names, and its
+// copies stay where they are until they expire. In a tailnet the server
+// takes the new name there too.
+func RenameServerHere(ctx context.Context, name string) (Renamed, error) {
+	if err := CheckServerName(name); err != nil {
+		return Renamed{}, err
+	}
+	renamed := Renamed{Name: name}
+	err := changeConfig(func(config *Config) error {
+		// A server without a name in its config has its hostname as name,
+		// and its copies under it.
+		old := named(*config).Name
+		if old == name {
+			return fmt.Errorf("this server is called %s already", name)
+		}
+		config.Name = name
+		// A name it had before is its own folder again.
+		config.FormerNames = slices.DeleteFunc(config.FormerNames, func(former string) bool { return former == name })
+		if config.Bucket != nil && !slices.Contains(config.FormerNames, old) {
+			config.FormerNames = append(config.FormerNames, old)
+		}
+		renamed.FormerNames = config.FormerNames
+		return nil
+	})
+	if err != nil {
+		return Renamed{}, err
+	}
+	if state, _ := tailscaleStatus(ctx); state == "Running" {
+		out, err := exec.CommandContext(ctx, "tailscale", "set", "--hostname="+name).CombinedOutput()
+		if err != nil {
+			return renamed, fmt.Errorf("the server is called %s now, but Tailscale kept its old name: %s", name, lastLine(string(out)))
+		}
+	}
+	return renamed, nil
 }

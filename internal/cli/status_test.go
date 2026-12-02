@@ -129,6 +129,47 @@ func TestServersAddOfAnOldMoin(t *testing.T) {
 	}
 }
 
+// moin servers rename sends the new name to the server and this laptop
+// follows, with its target and address. A name that breaks the rule, or
+// one this laptop has, stops before the server.
+func TestServersRename(t *testing.T) {
+	runs := fakeSSH(t, `{"name": "web-2", "former_names": ["prod"]}`)
+	if err := setAddress("prod", "100.64.0.1"); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{
+		"Web_2":  `"Web_2" cannot name a server: lowercase letters, digits and dashes`,
+		"web-1":  "you have a server named web-1 already",
+		"web-2.": "cannot name a server",
+	} {
+		err := servers(t.Context(), []string{"rename", name, "--server", "prod"}, strings.NewReader(""), io.Discard)
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("rename to %q: got %v, want %s", name, err, want)
+		}
+	}
+	if _, err := os.Stat(runs); err == nil {
+		t.Error("a name that does not fit reached the server")
+	}
+	var out strings.Builder
+	if err := servers(t.Context(), []string{"rename", "web-2", "--server", "prod"}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	if args, _ := os.ReadFile(runs); !strings.Contains(string(args), "'servers' 'rename' 'web-2'") {
+		t.Errorf("ssh ran %q", args)
+	}
+	for _, want := range []string{"prod is called web-2 now, for your whole team", "in prod/ in the bucket, until they expire. New ones go to web-2/."} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("printed no %q:\n%s", want, out.String())
+		}
+	}
+	if line, ok := findServer("web-2"); !ok || line.target != "prod" || line.address != "100.64.0.1" {
+		t.Errorf("web-2 = %+v", line)
+	}
+	if _, ok := findServer("prod"); ok {
+		t.Error("this laptop still has prod")
+	}
+}
+
 // A server that answers with another name than this laptop's, as after a
 // rename on another laptop: the laptop follows, with one line.
 func TestFollowNames(t *testing.T) {

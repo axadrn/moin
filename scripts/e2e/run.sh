@@ -506,6 +506,19 @@ expect "moin backups restore --app $shop --server second --from prod --to $copy 
 pass "second has the data of prod's copy: 1 mark"
 eventually 60 "$shop answers on second with them" "rows=" get "$second_shop_url/count"
 
+step "12. second gets a new name, its copies from before stay"
+if out=$(moin servers rename Web_2 --server second 2>&1); then
+    fail "moin servers rename takes no name with capitals or _" "$out"
+fi
+said "moin servers rename says what a name is" "lowercase letters, digits and dashes"
+before=$(moin backups add --app "$shop" --server second --json | json 'd[0]["copy"]')
+[ -n "$before" ] || fail "moin backups add --app $shop --server second made a copy" "no copy in its --json"
+pass "second has the copy $before under its old name"
+expect "moin servers rename web-2 --server second" "second is called web-2 now" moin servers rename web-2 --server second
+expect "the server keeps its old name in former_names" "former_names" ssh second cat /etc/moin/config.yml
+expect "moin backups --app $shop --server web-2 lists the copy from before, in second/" "bucket · second/" moin backups --app "$shop" --server web-2
+expect "moin backups restore --app $shop --server web-2 takes the copy from before" "is back at $before" moin backups restore --app "$shop" --server web-2 --to "$before" --yes
+
 step "Coming, and added here when they land"
 skip "moin secure --server prod, then moin unlock from the console" "being built"
 skip "public SSH closed after the first deploy" "being built"
