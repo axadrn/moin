@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/axadrn/moin/internal/build"
 )
 
 // TestChangelogFormat keeps every release in the release notes format of
@@ -131,5 +133,9 @@ func TestChangelogReleases(t *testing.T) {
 	}
 	if !releases[0].Date.After(releases[len(releases)-1].Date) && releases[0].Date != releases[len(releases)-1].Date {
 		t.Errorf("not newest first: %v … %v", releases[0].Date, releases[len(releases)-1].Date)
+	}
+	// moin cloud marks servers older than the newest as outdated.
+	if !build.IsRelease(releases[0].Version) {
+		t.Errorf("the newest version %q is not a release", releases[0].Version)
 	}
 }

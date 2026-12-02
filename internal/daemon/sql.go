@@ -4,14 +4,11 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
-	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -482,10 +479,6 @@ type sqlNote struct {
 	Copy     string `json:"copy"`
 }
 
-func (a *apps) beforeSQLFile(app string) string {
-	return filepath.Join(a.appDir(app), BeforeSQL+".json")
-}
-
 // copyBeforeSQL copies a database into the bucket before a statement
 // changes it, and notes the copy as before-sql.
 func (b *backups) copyBeforeSQL(ctx context.Context, app string, database protocol.Database, out io.Writer) (string, error) {
@@ -497,14 +490,18 @@ func (b *backups) copyBeforeSQL(ctx context.Context, app string, database protoc
 	if err != nil {
 		return "", fmt.Errorf("the copy before the write failed, so nothing ran: %w", err)
 	}
-	return id, writeState(b.apps.beforeSQLFile(app), sqlNote{Database: database.Path, Copy: id})
+	defer b.apps.lock(app)()
+	return id, b.apps.change(app, func(state *App) error {
+		state.BeforeSQL = &sqlNote{Database: database.Path, Copy: id}
+		return nil
+	})
 }
 
 // beforeSQLCopy is the database and the copy that before-sql names.
 func (a *apps) beforeSQLCopy(app string) (database, copy string, err error) {
-	var note sqlNote
-	body, _ := os.ReadFile(a.beforeSQLFile(app))
-	if json.Unmarshal(body, &note) != nil || !protocol.ValidCopyID(note.Copy) {
+	state, _ := a.load(app)
+	note := state.BeforeSQL
+	if note == nil || !protocol.ValidCopyID(note.Copy) {
 		return "", "", fmt.Errorf("%s has no %s: no `%s sql --write` took a copy of it yet", app, BeforeSQL, build.Name)
 	}
 	return note.Database, note.Copy, nil

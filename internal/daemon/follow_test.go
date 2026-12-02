@@ -94,7 +94,7 @@ func TestFollowReadsOnlyOverSSH(t *testing.T) {
 	if out, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("git init: %s", out)
 	}
-	fw := newFollower(&apps{}, t.TempDir())
+	fw := newFollower(newApps(t.TempDir()))
 	_, err := fw.head(t.Context(), Follow{App: "shop", Repo: "file://" + repo, Branch: "main"})
 	if err == nil || !strings.Contains(err.Error(), "not allowed") {
 		t.Fatalf("a file:// repo: %v", err)
@@ -114,6 +114,48 @@ func TestFollowTriesAgainWhenTheDeployGotNoCommit(t *testing.T) {
 	f = fw.look(t.Context(), f)
 	if f.Commit != "" || len(fake.deployed) != 2 || len(fake.alerts) != 1 {
 		t.Fatalf("after two failed clones: %+v, deployed %q, alerts %+v", f, fake.deployed, fake.alerts)
+	}
+}
+
+// A round writes what it found into app.json under the app's lock: a
+// change another command made meanwhile stays. A follow that changed
+// meanwhile is not overwritten.
+func TestFollowRoundSavesUnderTheLock(t *testing.T) {
+	a := newApps(t.TempDir())
+	branch := &Follow{Repo: "git@example.com:ada/shop.git", Branch: "main"}
+	if err := writeState(a.appFile("shop"), App{Current: 1, Follow: branch}); err != nil {
+		t.Fatal(err)
+	}
+	// change is what another command does while the round deploys.
+	change := func(edit func(*App)) {
+		defer a.lock("shop")()
+		if err := a.change("shop", func(state *App) error { edit(state); return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fake := &fakeFollower{head: "aaa1111"}
+	fw := fake.follower()
+	fw.apps = a
+	fw.deploy = func(context.Context, Follow) (string, error) {
+		change(func(state *App) { state.Current = 2 })
+		return fake.head, nil
+	}
+	fw.round(t.Context())
+	state, _ := a.load("shop")
+	if state.Current != 2 || state.Follow == nil || state.Follow.Commit != "aaa1111" || state.Follow.Branch != "main" {
+		t.Fatalf("after the round: %+v %+v", state, state.Follow)
+	}
+
+	// The app follows an image now, set while the round deployed.
+	fake.head = "bbb2222"
+	fw.deploy = func(context.Context, Follow) (string, error) {
+		change(func(state *App) { state.Follow = &Follow{Image: "ghcr.io/ada/shop:main"} })
+		return fake.head, nil
+	}
+	fw.round(t.Context())
+	state, _ = a.load("shop")
+	if state.Follow == nil || *state.Follow != (Follow{Image: "ghcr.io/ada/shop:main"}) {
+		t.Fatalf("the round overwrote the new follow: %+v", state.Follow)
 	}
 }
 
