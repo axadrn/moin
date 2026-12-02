@@ -2,7 +2,7 @@
 title: "Domains and DNS"
 description: "A domain is a name. DNS is the phone book that turns it into your server's address. A, AAAA and CNAME records. The address moin gives you first."
 group: "Basics"
-order: 7
+order: 8
 ---
 
 Your server has an address: `203.0.113.7`. Nobody wants to type that. People type a name: `my-app.example.com`.

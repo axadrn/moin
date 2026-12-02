@@ -2,7 +2,7 @@
 title: "What a backup is"
 description: "A backup you never restored is a hope. The 3-2-1 idea in plain words. What moin does: a check every day. Your own key. A copy at moin cloud."
 group: "Basics"
-order: 9
+order: 10
 ---
 
 A backup is a copy of your data, somewhere else. When the original breaks, the copy brings it back.

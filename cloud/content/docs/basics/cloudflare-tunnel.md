@@ -2,7 +2,7 @@
 title: "Cloudflare Tunnel"
 description: "Visitors reach your app. Your server has no open web port. How a Cloudflare Tunnel works. What Cloudflare sees. When to use one."
 group: "Basics"
-order: 6
+order: 7
 ---
 
 Your app needs visitors. Visitors need a door. Usually that is port 80 and 443, open to the whole internet.
@@ -41,7 +41,7 @@ Then, in the tunnel's Public Hostnames, send each domain to:
 http://moin-traefik:8080
 ```
 
-That is moin's proxy on your server. It knows which app answers which domain.
+That is moin's [proxy](/docs/basics/proxy) on your server. It knows which app answers which domain.
 
 A visitor on `http://` goes to `https://`, path and query kept. moin does that on the server. Cloudflare can do it one step earlier: in the dashboard, your domain, SSL/TLS, Edge Certificates, Always Use HTTPS, on.
 
