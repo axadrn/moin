@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -354,61 +353,18 @@ func readOldFile(file string, value any) error {
 	return nil
 }
 
-// moveSQLiteUndos moves what a SQLite restore kept next to the database,
-// app.db.moin-before-<id>, into the undo of id in the app's undos folder,
-// under the app's lock. It never waits: an app whose lock another holds,
-// like a restore that runs, is left for the next run, and so is one with
-// a restore that was cut off, until it is recovered. A file it cannot
-// move stays, with a line in the log, and never stops the server.
+// moveSQLiteUndos moves the undos an older moin kept next to each SQLite
+// database into the app's undos folder (keepUndos), so the first command
+// after the update lists them. What it cannot move stays, with a line in
+// the log, and never stops the server: the backups' round tries again.
 func (a *apps) moveSQLiteUndos(app string) {
 	for _, database := range a.liveDatabases(app) {
 		if database.HostPath == "" {
 			continue
 		}
 		e := &sqliteEngine{b: a.backups, app: app, database: database}
-		if len(e.oldUndos()) == 0 || a.backups.restoring(app) {
-			continue
-		}
-		unlock, ok := tryFileLock(a.lockFile(app))
-		if !ok {
-			continue
-		}
-		if !a.backups.restoring(app) {
-			for id, aside := range e.oldUndos() {
-				if err := e.moveUndo(aside, id); err != nil {
-					slog.Warn("an undo stays next to its database", "app", app, "database", database.Path, "undo", id, "error", err)
-				}
-			}
-		}
-		unlock()
-	}
-}
-
-// oldUndos are the files next to the database that hold an undo, by its
-// id.
-func (e *sqliteEngine) oldUndos() map[string]string {
-	root, live, err := e.folder()
-	if err != nil {
-		return nil
-	}
-	defer root.Close()
-	entries, _ := fs.ReadDir(root.FS(), filepath.ToSlash(filepath.Dir(live)))
-	undos := map[string]string{}
-	for _, entry := range entries {
-		id, ok := strings.CutPrefix(entry.Name(), asideFile(filepath.Base(live), ""))
-		if ok && protocol.ValidCopyID(id) {
-			undos[id] = filepath.Join(filepath.Dir(live), entry.Name())
+		if _, err := e.keepUndos(); err != nil {
+			slog.Warn("an undo stays next to its database", "app", app, "database", database.Path, "error", err)
 		}
 	}
-	return undos
-}
-
-// moveUndo keeps the file aside next to the database as the undo of id.
-func (e *sqliteEngine) moveUndo(aside, id string) error {
-	root, _, err := e.folder()
-	if err != nil {
-		return err
-	}
-	defer root.Close()
-	return e.keepAside(root, aside, id)
 }

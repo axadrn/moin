@@ -263,6 +263,9 @@ func printBackup(stdout io.Writer, database databaseBackups, now time.Time) {
 	if database.CloudError != "" {
 		fmt.Fprintln(stdout, "  "+style.Danger.Render(style.SymbolFailed)+" No watcher took the last copy: "+database.CloudError)
 	}
+	if database.UndoError != "" {
+		fmt.Fprintln(stdout, "  "+style.Danger.Render(style.SymbolFailed)+" The undo of a restore is not kept yet: "+database.UndoError)
+	}
 	rows := [][]string{}
 	for index, copy := range database.Copies {
 		if index == shownCopies {

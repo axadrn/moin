@@ -344,6 +344,9 @@ func (w *watch) problems(config Config, containers map[string]appContainers, sta
 			if status.CloudFailingSince != nil && time.Since(*status.CloudFailingSince) > cloudLate {
 				add("cloud-copy/"+app+"/"+status.Database, app, fmt.Sprintf("%s: no watcher took a copy of %s for a day", app, status.Database), status.CloudError)
 			}
+			if status.UndoError != "" {
+				add("undo/"+app+"/"+status.Database, app, fmt.Sprintf("%s: the undo of a restore of %s is not kept", app, status.Database), status.UndoError)
+			}
 			if status.CheckedAt != nil && config.Bucket != nil && time.Since(*status.CheckedAt) > checkLate {
 				add("check-late/"+app+"/"+status.Database, app, fmt.Sprintf("%s: the restore check of %s is late", app, status.Database), "The last one ran "+status.CheckedAt.UTC().Format("Jan 2 15:04 UTC")+". One should run every day.")
 			}

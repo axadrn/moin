@@ -135,6 +135,9 @@ type state struct {
 	// server with a bucket, and CloudFailingSince since when none did.
 	CloudError        string    `json:"cloud_error,omitempty"`
 	CloudFailingSince time.Time `json:"cloud_failing_since,omitzero"`
+	// UndoError says why the state before a restore is not kept as its
+	// undo yet (keepUndos).
+	UndoError string `json:"undo_error,omitempty"`
 }
 
 func newBackups(a *apps) *backups {
@@ -671,11 +674,13 @@ func (b *backups) loop(ctx context.Context) {
 	}
 }
 
-// tick ends the restores a stopped command left, takes the copies and
-// runs the checks that are due, and writes down how it went. The restores
-// come first and wait for no copy: their app is stopped.
+// tick ends the restores a stopped command left, keeps their undos,
+// takes the copies and runs the checks that are due, and writes down how
+// it went. The restores come first and wait for no copy: their app is
+// stopped.
 func (b *backups) tick(ctx context.Context) {
 	b.recover(ctx)
+	b.keepUndos()
 	if !b.ticking.TryLock() {
 		return
 	}
@@ -690,6 +695,36 @@ func (b *backups) tick(ctx context.Context) {
 			b.checkIfDue(ctx, app, database)
 			b.saveStates()
 		}
+	}
+}
+
+// keepUndos keeps as undos what restores left next to every SQLite
+// database, and notes what is still there: an alert says why, like a
+// disk that is too full. The next round tries again.
+func (b *backups) keepUndos() {
+	changed := false
+	for _, app := range b.apps.names() {
+		for _, database := range b.apps.liveDatabases(app) {
+			if database.HostPath == "" {
+				continue
+			}
+			ok, err := (&sqliteEngine{b: b, app: app, database: database}).keepUndos()
+			if !ok {
+				continue
+			}
+			why := ""
+			if err != nil {
+				why = err.Error()
+			}
+			b.mu.Lock()
+			if s := b.state(app, database); s.UndoError != why {
+				s.UndoError, changed = why, true
+			}
+			b.mu.Unlock()
+		}
+	}
+	if changed {
+		b.saveStates()
 	}
 }
 
@@ -872,6 +907,7 @@ func (b *backups) status(ctx context.Context, app string, database protocol.Data
 	if b.on() && s.CloudError != "" {
 		status.CloudError, status.CloudFailingSince = s.CloudError, &s.CloudFailingSince
 	}
+	status.UndoError = s.UndoError
 	switch {
 	// A server without a bucket may still have its copies at a watcher:
 	// until a copy was due and none took it (CloudTried), it is no need.

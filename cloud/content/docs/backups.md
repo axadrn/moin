@@ -312,7 +312,9 @@ moin restore my-app
 
 Every restore keeps the data from right before it. `moin backups my-app` lists it as `undo-…`, `before a restore`, with WHERE `server`. In a script it is `--to undo-…`. Going back to it is a restore too, so you can undo the undo.
 
-The undo lives on the server in the app's folder, `/var/lib/moin/apps/my-app/undos/`, one folder per database. No app mounts it. A SQLite undo is gzipped into it once the app runs again. So the database can sit on any disk. Postgres keeps its undo inside Postgres. [Files on the server](/docs/how-it-works#files-on-the-server)
+The undo lives on the server in the app's folder, `/var/lib/moin/apps/my-app/undos/`, one folder per database. No app mounts it. Postgres keeps its undo inside Postgres. [Files on the server](/docs/how-it-works#files-on-the-server)
+
+A SQLite undo is gzipped into that folder once the app runs again. So the database can sit on any disk. Before it starts, a SQLite restore needs room on the disk of `/var/lib/moin` for the whole database unzipped, plus 512 MB. Without it, nothing changes and moin says how much is free. If keeping the undo still fails, the restore is done all the same. The data from before stays next to the database, and you get an alert: `<app>: the undo of a restore of <database> is not kept`, with what to free. `moin backups my-app` shows it too. moin tries again every minute.
 
 An undo stays as long as the copies do: 7 days, unless the [config](/docs/config#backups) says otherwise.
 

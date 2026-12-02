@@ -17,7 +17,8 @@ const (
 // says why it failed. Error says what keeps the backup from working, and
 // BucketDown that it is the bucket, not this database. CloudError says
 // why no watcher that takes copies took the last one of a server with a
-// bucket, and CloudFailingSince since when none did.
+// bucket, and CloudFailingSince since when none did. UndoError says why
+// the state before a restore is not kept as its undo yet.
 type DatabaseBackup struct {
 	Database   string     `json:"database"`
 	Kind       string     `json:"kind,omitempty"`
@@ -36,6 +37,7 @@ type DatabaseBackup struct {
 
 	CloudError        string     `json:"cloud_error,omitempty"`
 	CloudFailingSince *time.Time `json:"cloud_failing_since,omitempty"`
+	UndoError         string     `json:"undo_error,omitempty"`
 }
 
 // Copy is one copy of a database in the bucket or at a watcher, or one

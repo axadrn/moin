@@ -47,7 +47,7 @@ Two kinds of alerts, from two places. Each problem alerts once when it starts, a
 
 | Who alerts | What |
 | --- | --- |
-| the daemon, on your server, while it lives | a backup that fails, a copy that did not restore, a restore check that is late, a bucket that takes no backups, an app that keeps crashing, a disk that is 90% full, a mistake in the config, Tailscale that does not run or a key that expires soon, a deploy of a followed branch that fails, no watcher reachable |
+| the daemon, on your server, while it lives | a backup that fails, a copy that did not restore, a restore check that is late, an undo of a restore that is not kept, a bucket that takes no backups, an app that keeps crashing, a disk that is 90% full, a mistake in the config, Tailscale that does not run or a key that expires soon, a deploy of a followed branch that fails, no watcher reachable |
 | the watcher, from outside | a server that stopped reporting, a domain that is down from outside |
 
 The watcher's alerts read like this:
@@ -109,6 +109,7 @@ A webhook gets each alert as a JSON `POST`:
 | `check` | a copy did not restore |
 | `check-late` | the restore check is late |
 | `cloud-copy` | moin cloud took no copy for a day |
+| `undo` | the undo of a SQLite restore is not kept yet, like on a full disk |
 | `deploy` | a deploy of a followed branch or image failed |
 | `config` | the config has a mistake |
 | `tailnet` | Tailscale does not run, or its key expires soon |

@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -168,7 +170,9 @@ func fileSize(name string) int64 {
 // over it: one atomic step, the old file before it, the new one after,
 // never none. Both names are in one folder, so the step stays atomic on
 // any disk. Once the app runs again, the old file goes into the undo of
-// id, in the app's undos folder, which may be on another disk.
+// id, in the app's undos folder, which may be on another disk. When that
+// fails, the restore is done all the same: the old file stays next to
+// the database, and the backups' round keeps it (keepUndos).
 func (e *sqliteEngine) Restore(ctx context.Context, from source, id string) error {
 	root, live, err := e.folder()
 	if err != nil {
@@ -229,17 +233,16 @@ func (e *sqliteEngine) Restore(ctx context.Context, from source, id string) erro
 		return errors.Join(fmt.Errorf("switch: %w; nothing changed", err), start())
 	}
 	_ = syncIn(root, filepath.Dir(live))
-	startErr := start()
-	keepErr := e.keep(root, aside, old, id)
-	if keepErr == nil && from.undo != "" {
-		// An undo it went back to is used up, like every engine's.
+	if from.undo != "" {
+		// An undo it went back to is used up, like every engine's: it is
+		// live now.
 		_ = os.Remove(e.undoFile(from.undo))
 	}
-	if keepErr != nil {
-		keepErr = fmt.Errorf("keep the undo: %w. The data from before is %s", keepErr, filepath.Join(root.Name(), aside))
-	}
-	if err := errors.Join(startErr, keepErr); err != nil {
+	if err := start(); err != nil {
 		return fmt.Errorf("the restored data is in place, but %w", err)
+	}
+	if err := e.keep(root, aside, old, id); err != nil {
+		slog.Warn("backup: the undo stays next to the database for now", "app", e.app, "database", e.database.Path, "error", err)
 	}
 	return nil
 }
@@ -345,16 +348,65 @@ func (e *sqliteEngine) Recover(ctx context.Context, mark restoreMark) (bool, err
 		root.Remove(aside)
 		return false, nil
 	}
-	// Another file: the switch happened. The old file goes into the undo.
-	// When that fails, the restore stays written down as running and the
-	// next round tries again.
-	if err := e.keepAside(root, aside, mark.Undo); err != nil {
-		return true, fmt.Errorf("keep the undo: %w", err)
-	}
+	// Another file: the switch happened. The old file goes into the undo
+	// once the app runs again (keepUndos).
 	if mark.From != "" {
 		_ = os.Remove(e.undoFile(mark.From))
 	}
 	return true, nil
+}
+
+// keepUndos keeps as undos what restores left next to the database: the
+// old file of a restore whose keep failed or was cut off, or an undo an
+// older moin kept there. It never waits: ok is false when another holds
+// the app's lock, like a restore that runs, or a restore of the app is
+// written down as running, which recover ends first. err says what is
+// left next to the database, and why.
+func (e *sqliteEngine) keepUndos() (ok bool, err error) {
+	if len(e.asides()) == 0 {
+		return true, nil
+	}
+	if e.b.restoring(e.app) {
+		return false, nil
+	}
+	unlock, locked := tryFileLock(e.b.apps.lockFile(e.app))
+	if !locked {
+		return false, nil
+	}
+	defer unlock()
+	if e.b.restoring(e.app) {
+		return false, nil
+	}
+	root, _, err := e.folder()
+	if err != nil {
+		return true, err
+	}
+	defer root.Close()
+	for id, aside := range e.asides() {
+		if keepErr := e.keepAside(root, aside, id); keepErr != nil {
+			err = errors.Join(err, fmt.Errorf("the data before the restore %s is %s until then: %w", id, filepath.Join(root.Name(), aside), keepErr))
+		}
+	}
+	return true, err
+}
+
+// asides are the old files next to the database, app.db.moin-before-<id>,
+// by id.
+func (e *sqliteEngine) asides() map[string]string {
+	root, live, err := e.folder()
+	if err != nil {
+		return nil
+	}
+	defer root.Close()
+	entries, _ := fs.ReadDir(root.FS(), filepath.ToSlash(filepath.Dir(live)))
+	asides := map[string]string{}
+	for _, entry := range entries {
+		id, ok := strings.CutPrefix(entry.Name(), asideFile(filepath.Base(live), ""))
+		if ok && protocol.ValidCopyID(id) {
+			asides[id] = filepath.Join(filepath.Dir(live), entry.Name())
+		}
+	}
+	return asides
 }
 
 // keepAside keeps the plain file aside in root as the undo of id. An

@@ -290,6 +290,39 @@ func TestBackupSQLite(t *testing.T) {
 			t.Fatalf("crash %s left %v", when, leftovers)
 		}
 	}
+	// The undo cannot be kept: the restore is done all the same, the data
+	// from before stays next to the database, and the round keeps it
+	// once the way is free.
+	undosFolder := filepath.Join(test.a.appDir(app), "undos", "data~app.db")
+	held := undosFolder + ".held"
+	if err := os.Rename(undosFolder, held); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(undosFolder, []byte("in the way"), 0o600)
+	before := rows()
+	if state := test.restore(protocol.BackupRestore{Copy: first.ID}); state.State != protocol.RestoreDone || rows() != "a,b" || !test.running() {
+		t.Fatalf("restore with no room for the undo: %+v %q", state, rows())
+	}
+	if leftovers, _ := filepath.Glob(live + ".moin-before-*"); len(leftovers) != 1 {
+		t.Fatalf("the data from before is not next to the database: %v", leftovers)
+	}
+	test.b.keepUndos()
+	if status := test.b.status(test.ctx, app, test.database, false); status.UndoError == "" {
+		t.Fatal("no undo error")
+	}
+	os.Remove(undosFolder)
+	os.Rename(held, undosFolder)
+	test.b.keepUndos()
+	if leftovers, _ := filepath.Glob(live + ".moin-*"); len(leftovers) != 0 {
+		t.Fatalf("left next to the database: %v", leftovers)
+	}
+	undos, _ = test.b.engine(app, test.database).Undos(test.ctx)
+	if state := test.restore(protocol.BackupRestore{Undo: undos[0].ID}); state.State != protocol.RestoreDone || rows() != before {
+		t.Fatalf("undo of the restore with no room: %+v %q", state, rows())
+	}
+	if status := test.b.status(test.ctx, app, test.database, false); status.UndoError != "" {
+		t.Fatalf("the undo error stayed: %s", status.UndoError)
+	}
 	// Two copies in one second never overwrite each other.
 	at := time.Now().UTC().Truncate(time.Second)
 	one, err1 := test.b.copy(test.ctx, app, test.database, protocol.NewCopyID(at))
@@ -640,7 +673,9 @@ func (test *backupTest) killedDuringSQLiteRestore(copy string, switched bool) re
 			test.t.Fatal(err)
 		}
 	}
+	// As the round does: recover, then keep the undo.
 	test.b.recover(test.ctx)
+	test.b.keepUndos()
 	return test.stateOf(mark.ID)
 }
 
