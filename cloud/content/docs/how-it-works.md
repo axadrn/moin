@@ -111,10 +111,8 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
 └── apps/
     ├── .tmp/                             uploads and copies on their way, removed when done
     └── my-app/
-        ├── app.json                      what moin knows about it: live deploy, stopped, project, volumes, images
+        ├── app.json                      what moin knows about it: live deploy, stopped, project, volumes, images, domains, the hash of its password
         ├── app.env                       secret: the app's env vars
-        ├── domains                       its domains, and the service each one reaches
-        ├── htpasswd                      the hash of its password (only with a password)
         ├── undos/<service>/              a database before a restore: MySQL, MongoDB, ClickHouse, Redis
         ├── volumes/                      the folders your compose file mounts, like ./data
         │   └── …/<db>.moin-before-<id>   a SQLite database before a restore, next to it

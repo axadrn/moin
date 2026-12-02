@@ -19,15 +19,15 @@ func TestRemoveStopsFollowing(t *testing.T) {
 	}
 	os.WriteFile(filepath.Join(followDir(dir, "gone-app"), "key"), []byte("key"), 0o600)
 	os.WriteFile(a.envFile("gone-app"), []byte("A=b\n"), 0o600)
-	os.WriteFile(a.domainsFile("gone-app"), []byte("gone.example.com\n"), 0o600)
+	writeState(a.appFile("gone-app"), App{Domains: []Domain{{Domain: "gone.example.com"}}, Password: &Password{User: "ada", Hash: "$2a$10$hash"}})
 	if err := a.remove(t.Context(), "gone-app"); err != nil {
 		t.Fatal(err)
 	}
 	if exists(followDir(dir, "gone-app")) || exists(a.releaseDir("gone-app", 1)) {
 		t.Fatal("the follow or the releases stayed")
 	}
-	if exists(a.envFile("gone-app")) || exists(a.domainsFile("gone-app")) {
-		t.Fatal("the env or the domains stayed: another app could not take the domain")
+	if state, _ := a.load("gone-app"); exists(a.envFile("gone-app")) || len(state.Domains) > 0 || state.Password != nil {
+		t.Fatal("the env, the domains or the password stayed: another app could not take the domain")
 	}
 	if _, err := loadFollow(dir, "gone-app"); err == nil {
 		t.Fatal("the app still follows its branch")
