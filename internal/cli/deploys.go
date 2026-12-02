@@ -22,7 +22,7 @@ var deployName = regexp.MustCompile(`^v[0-9]+$`)
 // each with where it came from, what it brought and how it ended. With a
 // deploy, what that deploy printed.
 func deploys(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("deploys", "deploys [app] [v12] [-s server] [--json]").withServer().withJSON()
+	flags := newFlags("deploys", "deploys [app] [v12] [--server <server>] [--json]").withServer().withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}

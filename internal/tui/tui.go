@@ -29,7 +29,7 @@ type CLI struct {
 	// Status asks one server what runs there, as `moin` does.
 	Status func(ctx context.Context, server string) (daemon.Status, error)
 	// Logs writes the app's last lines and then what it writes, until ctx
-	// ends, as `moin logs -f` does.
+	// ends, as `moin logs --follow` does.
 	Logs func(ctx context.Context, server, app string, out io.Writer) error
 	// Backups is how the app's databases are backed up, as `moin backups`.
 	Backups func(ctx context.Context, server, app string, said io.Writer) ([]protocol.DatabaseBackup, error)

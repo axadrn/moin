@@ -170,8 +170,8 @@ func writeCheck(file string, check updateCheck) {
 // catalog app to the newest images of its version. A name of your servers
 // is the server.
 func update(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("update", "update, update <server>, or update <app> [--version <version>] [-s server]").withServer()
-	version := flags.String("version", "", "the catalog app's new version, like 2.15.1; left out, the newest images of the one it has")
+	flags := newFlags("update", "update, update <server>, or update <app> [--version <version>] [--server <server>]").withServer()
+	version := flags.String("version", "", flags.does("version"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}

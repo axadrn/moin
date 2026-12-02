@@ -50,10 +50,10 @@ func TestAppArgs(t *testing.T) {
 	}
 }
 
-// TestServerFlag: -s and --server name the same server, before or after
+// TestServerFlag: --server names the server, before or after
 // the app.
 func TestServerFlag(t *testing.T) {
-	for _, args := range [][]string{{"shop", "-s", "prod"}, {"--server", "prod", "shop"}} {
+	for _, args := range [][]string{{"shop", "--server", "prod"}, {"--server", "prod", "shop"}} {
 		flags := newFlags("logs", "logs [app]").withServer()
 		if err := flags.parse(args); err != nil {
 			t.Fatal(err)
@@ -126,12 +126,12 @@ func TestShortServerName(t *testing.T) {
 		t.Fatal(err)
 	}
 	flags := newFlags("secure", "secure <server>").withServer()
-	if err := flags.parse([]string{"my-server", "-s", "my-server"}); err != nil {
+	if err := flags.parse([]string{"my-server", "--server", "my-server"}); err != nil {
 		t.Fatal(err)
 	}
 	server, _, err := flags.serverArgs(strings.NewReader(""), 0)
 	if err != nil || server != "root@my-server" || flags.serverNamed() != "root@my-server" {
-		t.Errorf("server %q, -s %q, err %v", server, flags.serverNamed(), err)
+		t.Errorf("server %q, --server %q, err %v", server, flags.serverNamed(), err)
 	}
 }
 
@@ -144,11 +144,11 @@ func TestTwoServersNeedsS(t *testing.T) {
 	ran := ""
 	err := onApp(t.Context(), flags, "shop", func(server string) error { ran = server; return nil })
 	if err == nil || ran != "" {
-		t.Fatalf("ran on %q, err %v: want an error that asks for -s", ran, err)
+		t.Fatalf("ran on %q, err %v: want an error that asks for --server", ran, err)
 	}
 	*flags.serverFlag = "staging"
 	if err := onApp(t.Context(), flags, "shop", func(server string) error { ran = server; return nil }); err != nil || ran != "staging" {
-		t.Errorf("with -s staging ran on %q, %v", ran, err)
+		t.Errorf("with --server staging ran on %q, %v", ran, err)
 	}
 }
 
