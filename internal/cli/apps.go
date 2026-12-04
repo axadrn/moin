@@ -42,16 +42,33 @@ func removeApp(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 	}
 	return onApp(ctx, flags, app, func(server string) error {
 		question := fmt.Sprintf("Remove %s from %s? Its containers, images, env and domains go. Its volumes and its copies stay.", app, server)
+		var networks []string
+		for _, network := range networksOf(ctx, server) {
+			if slices.ContainsFunc(network.Apps, func(each daemon.NetworkApp) bool { return each.App == app }) {
+				networks = append(networks, network.Name)
+			}
+		}
+		if len(networks) > 0 {
+			question += " It leaves the networks " + strings.Join(networks, ", ") + "."
+		}
 		if err := confirm(stdin, stdout, flags.yes(), question); err != nil {
 			return err
 		}
+		var gone []string
 		err := task(stdout, "removing "+app, func() error {
-			return sshRun(ctx, server, hereLine("rm", app), nil, io.Discard, os.Stderr)
+			out, err := sshOutput(ctx, server, hereLine("rm", app), nil)
+			if err == nil && len(out) > 0 {
+				err = readAnswer(server, out, &gone)
+			}
+			return err
 		})
 		if err != nil {
 			return err
 		}
 		done(stdout, "%s is gone from %s. Its volumes stay there, with its data: a new deploy of %s finds them", app, server, app)
+		for _, network := range gone {
+			done(stdout, "Removed the network %s: no app is on it", network)
+		}
 		return nil
 	})
 }

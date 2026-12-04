@@ -574,7 +574,7 @@ func TestPruneKeepsBuildsAndTheRestartsAfterThem(t *testing.T) {
 func TestStartWaitsForTheHealthcheck(t *testing.T) {
 	calls := filepath.Join(t.TempDir(), "calls")
 	fakeCommand(t, "docker", "echo \"$*\" >> "+calls+"\ncase \"$*\" in\n*\" up \"*) echo \"container blog-web-1 is unhealthy\" >&2; exit 1 ;;\nesac\n")
-	a := &apps{}
+	a := newApps(t.TempDir())
 	err := a.start(context.Background(), "blog", "compose.json", protocol.Detected{Service: "web"}, false, func(string, ...any) {})
 	if err == nil || !strings.HasPrefix(err.Error(), "start: ") {
 		t.Fatalf("err = %v, want the failed start", err)

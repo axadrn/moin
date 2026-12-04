@@ -108,7 +108,7 @@ func TestRemoveDisconnectsTheProxyFirst(t *testing.T) {
 	calls := fakeNetworkDocker(t, map[string]string{
 		"network ls --filter label=com.docker.compose.project=shop": "shop_default shop_back",
 	})
-	if err := a.remove(t.Context(), "shop"); err != nil {
+	if _, err := a.remove(t.Context(), "shop"); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{

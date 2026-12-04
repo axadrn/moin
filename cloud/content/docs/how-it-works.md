@@ -73,7 +73,7 @@ moin keeps its files in the four standard places of Linux, like k3s and Docker d
 
 Settings and data live apart. So removing moin can keep your settings, and your apps keep their data. [Remove moin](/docs/cli#remove-moin-from-a-server)
 
-Each app has its own network. Apps can't reach each other inside the server. The proxy joins the network of each app with a domain, and brings the web in. [The proxy](/docs/security#the-proxy)
+Each app has its own network. Apps can't reach each other inside the server, unless you put them on a network with `moin networks add`. [Several apps on one server](/docs/deploy#several-apps-on-one-server) The proxy joins the network of each app with a domain, and brings the web in. It never joins a network you made. [The proxy](/docs/security#the-proxy)
 
 The proxy sees only two folders: `traefik` and `routes`.
 

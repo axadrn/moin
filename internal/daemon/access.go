@@ -264,6 +264,10 @@ func (r appRoom) checkNetwork(key string, value any) string {
 	if network["driver"] != nil && network["driver"] != "bridge" {
 		return fmt.Sprintf("driver %v", network["driver"])
 	}
+	// The label of the networks that connect apps, which moin makes.
+	if labels, _ := network["labels"].(map[string]any); labels[labelNetwork] != nil {
+		return "the label " + labelNetwork + " is " + ourName + "'s: leave it out"
+	}
 	// The proxy's network is for the proxy and cloudflared alone. The
 	// proxy joins the app's network by itself.
 	if name == proxyNetwork {

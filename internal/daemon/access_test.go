@@ -111,6 +111,7 @@ func TestAppRoom(t *testing.T) {
 		{"network named like another", map[string]any{"networks": map[string]any{"default": map[string]any{"name": "shop_default"}}}, "not the app's"},
 		{"own subnet", map[string]any{"networks": map[string]any{"default": map[string]any{"name": "web_default", "ipam": map[string]any{"config": []any{map[string]any{"subnet": "10.0.0.0/8"}}}}}}, "ipam is not allowed"},
 		{"macvlan", map[string]any{"networks": map[string]any{"default": map[string]any{"name": "web_default", "driver": "macvlan"}}}, "driver macvlan"},
+		{"moin's network label", map[string]any{"networks": map[string]any{"default": map[string]any{"name": "web_default", "labels": map[string]any{labelNetwork: "true"}}}}, "the label " + labelNetwork},
 		// The proxy's network is the proxy's and cloudflared's alone.
 		{"the proxy's network", map[string]any{"networks": map[string]any{proxyNetwork: map[string]any{"name": proxyNetwork, "external": true}}}, "the proxy's network is the proxy's alone"},
 		{"the proxy's network by another name", map[string]any{"networks": map[string]any{"web": map[string]any{"name": proxyNetwork, "external": true}}}, "the proxy's network is the proxy's alone"},

@@ -81,6 +81,12 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 		logf("removing the proxy, the tunnel and the firewall")
 		_, _ = a.output(ctx, "docker", "rm", "-f", proxyName)
 		_, _ = a.output(ctx, "docker", "network", "rm", proxyNetwork)
+		// The networks of moin's that connected the apps.
+		networks, _ := a.ourNetworks(ctx)
+		for _, network := range networks {
+			logf("removing the network %s", network)
+			_, _ = a.output(ctx, "docker", "network", "rm", network)
+		}
 		if err := resetNetwork(ctx); err != nil {
 			return nil, err
 		}

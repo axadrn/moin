@@ -95,7 +95,8 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		if err != nil {
 			return err
 		}
-		return daemon.RemoveHere(ctx, dir, app)
+		value, err := daemon.RemoveHere(ctx, dir, app)
+		return respond(stdout, value, err)
 	case "compose":
 		app, err := name()
 		if err != nil {
@@ -118,6 +119,8 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		return hereEnv(ctx, dir, args, stdin, stdout)
 	case "domains":
 		return hereDomains(ctx, dir, args, stdout)
+	case "networks":
+		return hereNetworks(ctx, dir, args, stdout)
 	case "keys":
 		return hereKeys(args, stdin, stdout)
 	case "update":
@@ -315,6 +318,24 @@ func hereDomains(ctx context.Context, dir string, args []string, stdout io.Write
 		return usageError("usage: here domains <app> | add <app> <domain> [service] | rm <app> <domain>")
 	}
 	value, err := daemon.DomainsHere(dir, args[0])
+	return respond(stdout, value, err)
+}
+
+// hereNetworks is `here networks`, `here networks add <app> <name>
+// [service]` and `here networks rm <app> <name> [service]`.
+func hereNetworks(ctx context.Context, dir string, args []string, stdout io.Writer) error {
+	if (len(args) == 3 || len(args) == 4) && (args[0] == "add" || args[0] == "rm") {
+		service := ""
+		if len(args) == 4 {
+			service = args[3]
+		}
+		value, err := daemon.ChangeNetworkHere(ctx, dir, args[0] == "add", args[1], args[2], service)
+		return respond(stdout, value, err)
+	}
+	if len(args) != 0 {
+		return usageError("usage: here networks | add <app> <name> [service] | rm <app> <name> [service]")
+	}
+	value, err := daemon.NetworksHere(dir)
 	return respond(stdout, value, err)
 }
 

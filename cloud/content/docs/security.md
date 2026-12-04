@@ -121,9 +121,9 @@ The proxy takes the web traffic of every app, on ports 80 and 443 or from the tu
 
 The proxy also keeps your apps apart:
 
-- Each app has its own network. Apps share none.
-- The proxy joins the network of each service with a domain. It is the only container in more than one app's network.
-- So one app reaches another only like a visitor does: on its domain, with HTTPS and its password. Never straight to a port, never to its database.
+- Each app has its own network. Apps share one only when you put them on it, with `moin networks add`. There each answers only to its app's name. [Several apps on one server](/docs/deploy#several-apps-on-one-server)
+- The proxy joins the network of each service with a domain. It never joins a network of `moin networks`.
+- So an app reaches another only like a visitor does, on its domain, with HTTPS and its password. Unless both are on one network: then it reaches every port of the other.
 - The proxy's own network, `moin-proxy`, holds only the proxy and the tunnel. No app can join it.
 - Only the tunnel can tell the proxy how a visitor came, like `https`. An app that tries is not believed.
 

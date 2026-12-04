@@ -111,6 +111,15 @@ var commandTable = []commandGroup{
 			flagApp, flagServer,
 		}},
 		{"domains rm", "<domain>", "Remove one", []commandFlag{flagApp, flagServer, flagYes}},
+		{"networks", "", "The networks that connect apps on a server", []commandFlag{flagServer, flagJSON}},
+		{"networks add", "<name>", "Put the app on one. The apps there reach it by its name", []commandFlag{
+			{"service", "<service>", "the service on it, the main one when left out"},
+			flagApp, flagServer,
+		}},
+		{"networks rm", "<name>", "Take the app off one. For the last app it asks first: the network goes", []commandFlag{
+			{"service", "<service>", "the service on it, the main one when left out"},
+			flagApp, flagServer, flagYes,
+		}},
 		{"password", "", "Which apps ask visitors for a password, and the user", []commandFlag{flagApp, flagServer, flagJSON}},
 		{"password set", "", "Ask every visitor for a password. It is asked or read from stdin", []commandFlag{
 			{"user", "<name>", "the user visitors type with the password"},

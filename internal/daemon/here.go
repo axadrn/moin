@@ -141,11 +141,11 @@ func StopHere(ctx context.Context, dir, app string) error {
 
 // RemoveHere removes the app from this server: its containers, images,
 // releases, env, domains and what it follows. Its volumes stay, and so
-// do its copies in the bucket.
-func RemoveHere(ctx context.Context, dir, app string) error {
+// do its copies in the bucket. It names the networks that went with it.
+func RemoveHere(ctx context.Context, dir, app string) ([]string, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
-		return err
+		return nil, err
 	}
 	return a.remove(ctx, app)
 }
