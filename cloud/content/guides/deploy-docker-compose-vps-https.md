@@ -93,8 +93,8 @@ Pin a version like `1.4.2` instead of `latest`. Then you know what runs, and goi
 
 This is a real deploy, and many apps run like this for years. But it leaves a few things to you:
 
-- **Backups.** The database lives on one disk. See [How to back up Postgres and SQLite in Docker and test the restore](/guides/a-backup-you-never-restored).
-- **Security.** Port 22 is open to the world. See [How to run a VPS with no open ports](/guides/your-server-needs-no-open-port).
+- **Backups.** The database lives on one disk. See [How to back up Postgres and SQLite in Docker and test the restore](/guides/postgres-sqlite-docker-backup-restore).
+- **Security.** Port 22 is open to the world. See [How to run a VPS with no open ports](/guides/vps-no-open-ports).
 - **Knowing it is down.** Nothing tells you when the app stops answering.
 - **Going back.** If `1.4.3` breaks, you SSH in and fix it by hand.
 
