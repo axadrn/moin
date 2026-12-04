@@ -7,7 +7,7 @@ order: 1
 
 A deploy puts one version of your app on your server. Each deploy makes a release with a number: v1, v2, v3.
 
-Commands about an app name the app and its server: `moin logs --app my-app --server my-server`. moin never guesses either, not from your folder and not from your only server. Leave one out and moin prints the command to type, with what you can pick from. [CLI](/docs/cli#name-the-app-and-its-server)
+Commands about an app name the app and its server: `moin logs --app my-app --server my-server`. moin never guesses either from your folder. Leave one out on a terminal and moin asks. In a script it prints the command to type, with what you can pick from. [CLI](/docs/cli#name-the-app-and-its-server)
 
 ## Six ways to deploy
 
@@ -45,6 +45,20 @@ my-app · 3f2a9c1 → my-server
 ```
 
 moin sends the last commit of the folder to `my-server`, over SSH. The server builds it and starts it as `my-app`. `--app` names the app, never the folder. A name is lowercase letters, digits and dashes.
+
+Forgot `--app` or `--server`? On a terminal, `moin deploy` asks, like Vercel:
+
+```text
+✓ Server  my-server
+? Which app?
+▌ + New app
+  shop      ● running
+```
+
+- `+ New app` asks for its name. The name of your folder is typed in already. Change it, or press `enter`. With `--image`, it is the last part of the image. With `--catalog`, the catalog app's name.
+- Pick an app in the list, and the deploy updates it: `✓ App     shop (update)`.
+- Type the name of an app that is there already, and moin says so. `enter` once more updates it. moin never does that silently.
+- At the end moin shows the whole command: `moin deploy --app my-app --server my-server`. [When you leave out --server or --app](/docs/cli#when-you-leave-out---server-or---app)
 
 Every step shows a spinner while it runs, then a tick and how long it took. The output of Docker and of the build shows dimmed under the step. It goes away when the step is done, and stays when the step fails.
 

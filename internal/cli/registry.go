@@ -78,7 +78,7 @@ func setRegistry(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, rest, err := serverFlags(flags, 2)
+	server, rest, err := serverFlags(ctx, flags, 2)
 	if err != nil {
 		return err
 	}
@@ -140,7 +140,7 @@ func removeRegistry(ctx context.Context, args []string, stdin io.Reader, stdout 
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, rest, err := serverFlags(flags, 1)
+	server, rest, err := serverFlags(ctx, flags, 1)
 	if err != nil {
 		return err
 	}

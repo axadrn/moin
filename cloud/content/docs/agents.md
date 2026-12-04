@@ -10,7 +10,7 @@ AI coding agents like Claude Code, Codex and Cursor use moin the way you do. The
 ## What an agent needs
 
 - **`--json`**: every reading command takes it and prints JSON, not a table. `moin --json`, `moin apps --json`, `moin backups --app my-app --server my-server --json`.
-- **`--app` and `--server`**: every command for one app names both. moin never guesses. A missing one stops with the exact command to type, and what to pick from.
+- **`--app` and `--server`**: every command for one app names both. moin never guesses. A missing one stops with the exact command to type, and what to pick from. On a terminal moin asks instead. An agent that runs in a real terminal should turn that off once: `moin config set --picker off`.
 - **`--yes`**: a command that deletes or replaces something asks first. An agent has no terminal, so without `--yes` it stops. With `--yes`, the step shows in the transcript, and you can see it.
 - **Exit codes**: `0` is good. Anything else is a failure, and the command says why. `moin exec` exits with the code of the command it ran.
 - **Quiet stdout**: with `--json`, `moin deploy`, `moin rollback`, `moin backups add` and `moin backups restore` send their log to stderr. stdout holds only the JSON.

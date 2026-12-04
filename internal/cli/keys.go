@@ -84,7 +84,7 @@ func addKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, rest, err := serverFlags(flags, 1)
+	server, rest, err := serverFlags(ctx, flags, 1)
 	if err != nil {
 		return err
 	}
@@ -168,7 +168,7 @@ func removeKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, rest, err := serverFlags(flags, 1)
+	server, rest, err := serverFlags(ctx, flags, 1)
 	if err != nil {
 		return err
 	}
@@ -208,7 +208,7 @@ func renameKey(ctx context.Context, args []string, stdout io.Writer) error {
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, rest, err := serverFlags(flags, 2)
+	server, rest, err := serverFlags(ctx, flags, 2)
 	if err != nil {
 		return err
 	}

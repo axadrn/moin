@@ -220,6 +220,9 @@ var commandTable = []commandGroup{
 		}},
 	}},
 	{"", []commandRow{
+		{"config set", "--picker off", "Never ask for a missing --app or --server", []commandFlag{
+			{"picker", "<on|off>", "on a terminal, ask for a missing --app or --server; on by default"},
+		}},
 		{"version", "", "Show the version", []commandFlag{flagJSON}},
 		{"help", "", "Show this help", []commandFlag{flagJSON}},
 	}},

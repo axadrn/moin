@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -45,6 +46,8 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if _, ok := catalog.Compose(*catalogApp); *catalogApp != "" && !ok {
 		return fmt.Errorf("the catalog has no %s: see them with `%s catalog`", *catalogApp, build.Name)
 	}
+	suggested := newAppName(*image, *catalogApp)
+	flags.newApp = &suggested
 	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
 		return err
@@ -112,6 +115,29 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		return offerClose(ctx, server, stdin, stdout)
 	}
 	return nil
+}
+
+// newAppName is the name the picker suggests for a new app: the
+// catalog app's name, the last part of the image, like my-app of
+// ghcr.io/you/my-app:1.4, or the name of this folder. It is cleaned to
+// the rule of app names, and may still be empty.
+func newAppName(image, catalogApp string) string {
+	name := catalogApp
+	if image != "" {
+		name, _, _ = strings.Cut(image, "@")
+		name = name[strings.LastIndex(name, "/")+1:]
+		name, _, _ = strings.Cut(name, ":")
+	} else if catalogApp == "" {
+		folder, _ := os.Getwd()
+		name = filepath.Base(folder)
+	}
+	clean := []rune(strings.ToLower(name))
+	for index, letter := range clean {
+		if (letter < 'a' || letter > 'z') && (letter < '0' || letter > '9') {
+			clean[index] = '-'
+		}
+	}
+	return strings.Trim(string(clean[:min(len(clean), 63)]), "-")
 }
 
 // deploySource says what the deploy sends, like "3f2a9c1" or "catalog

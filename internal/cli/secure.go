@@ -71,7 +71,7 @@ func secure(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, _, err := serverFlags(flags, 0)
+	server, _, err := serverFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}

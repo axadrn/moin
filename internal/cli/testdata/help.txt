@@ -80,14 +80,15 @@ On the server
   unlock                       Open port 22 again from your provider's console
   daemon uninstall             Remove moin. The apps keep running
 
+  config set --picker off      Never ask for a missing --app or --server
   version                      Show the version
   help                         Show this help
 
 A server is known by its own name, like web-1. moin servers add
 <user@host> adds it to this laptop. A command for one app names it, and
 its server: moin logs --app shop --server web-1. A command for one
-server names it: moin secure --server web-1. On a list, --app and
---server narrow it. Every reading command takes --json. Every command
-shows its flags with --help.
+server names it: moin secure --server web-1. Left out on a terminal,
+moin asks. On a list, --app and --server narrow it. Every reading
+command takes --json. Every command shows its flags with --help.
 
 Docs: https://moin.run/docs
