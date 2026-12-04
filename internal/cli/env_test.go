@@ -180,32 +180,12 @@ func TestEnvRmAsksFirst(t *testing.T) {
 	}
 }
 
-// TestEnvEditAndPushAreGone: they stop with the new form and reach no
-// server.
-func TestEnvEditAndPushAreGone(t *testing.T) {
-	runs, _ := fakeServer(t, "")
-	for _, args := range [][]string{{"edit", "--app", "shop", "--server", "prod"}, {"push", "prod.env", "--app", "shop", "--server", "prod", "--yes"}} {
-		err := env(context.Background(), args, strings.NewReader("API_KEY=hunter22\n"), &bytes.Buffer{})
-		if err == nil || !strings.Contains(err.Error(), "does not exist") || !strings.Contains(err.Error(), "env set --file <file|-> --app <app> --server <server>") || !strings.Contains(err.Error(), "env rm <NAME>") {
-			t.Errorf("%q: %v, want the new form", args, err)
-		}
-	}
-	if readFile(t, runs) != "" {
-		t.Error("ssh ran")
-	}
-}
-
-// TestEnvNamesTheApp: moin env names the app and its server. The app as
-// a word stops with the new form.
+// TestEnvNamesTheApp: moin env names the app and its server.
 func TestEnvNamesTheApp(t *testing.T) {
 	fakeServer(t, `["API_KEY"]`)
 	var out bytes.Buffer
 	if err := env(context.Background(), []string{"--app", "shop", "--server", "prod"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "API_KEY") {
 		t.Errorf("err = %v, out %q", err, out.String())
-	}
-	err := env(context.Background(), []string{"new-app"}, strings.NewReader(""), &bytes.Buffer{})
-	if err == nil || !strings.Contains(err.Error(), "The app is a flag") {
-		t.Errorf("err = %v, want the new form", err)
 	}
 }
 

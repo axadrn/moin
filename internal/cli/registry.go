@@ -78,9 +78,6 @@ func setRegistry(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	if err := noServerWord(flags); err != nil {
-		return err
-	}
 	server, rest, err := serverFlags(flags, 2)
 	if err != nil {
 		return err
@@ -141,9 +138,6 @@ func askLogin(rest []string, stdin io.Reader, stdout io.Writer) (daemon.Registry
 func removeRegistry(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("registry rm", "registry rm <registry> --server <server> [--yes]").withServer().withYes()
 	if err := flags.parse(args); err != nil {
-		return err
-	}
-	if err := noServerWord(flags); err != nil {
 		return err
 	}
 	server, rest, err := serverFlags(flags, 1)

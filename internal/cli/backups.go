@@ -53,23 +53,19 @@ const shownCopies = 10
 // proved. --app and --server narrow it. A list changes no setting:
 // `moin backups add`, `restore`, `download`, `set` and `confirm` do.
 func backups(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	switch verb, rest := verbOf(args, "app", "server", "from", "to", "db", "copy", "out", "key-file", "every", "keep", "endpoint", "region", "bucket", "path", "access-key", "public-key"); verb {
-	case "add":
-		return backupsAdd(ctx, rest, stdout)
-	case "download":
-		return backupsDownload(ctx, rest, stdin, stdout)
-	case "restore":
-		return backupsRestore(ctx, rest, stdin, stdout)
-	case "set":
-		return backupsSet(ctx, rest, stdin, stdout)
-	case "confirm":
-		return backupsConfirm(ctx, rest, stdin, stdout)
-	}
-	if hasFlag(args, "every", "keep") {
-		if !hasFlag(args, "app") {
-			return fmt.Errorf("%s backups only shows now, and a server has no schedule of its own any more: each app has its own. Set one: `%s backups set --app <app> --server <server> --every <1h> --keep <7d>`", build.Name, build.Name)
+	if len(args) > 0 {
+		switch args[0] {
+		case "add":
+			return backupsAdd(ctx, args[1:], stdout)
+		case "download":
+			return backupsDownload(ctx, args[1:], stdin, stdout)
+		case "restore":
+			return backupsRestore(ctx, args[1:], stdin, stdout)
+		case "set":
+			return backupsSet(ctx, args[1:], stdin, stdout)
+		case "confirm":
+			return backupsConfirm(ctx, args[1:], stdin, stdout)
 		}
-		return fmt.Errorf("%s backups only shows now. Set the schedule: `%s backups set --app <app> --server <server> --every <1h> --keep <7d>`", build.Name, build.Name)
 	}
 	flags := newFlags("backups", "backups [--app <app>] [--server <server>] [--from <server>] [--json], or backups add|download|restore|set|confirm").withApp().withJSON()
 	from := flags.String("from", "", flags.does("from"))

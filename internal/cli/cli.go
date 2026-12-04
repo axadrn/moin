@@ -90,7 +90,6 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	onServer := len(args) > 0 && args[0] == "here"
 	var help helpError
 	var code exitCode
-	var other calledOther
 	switch {
 	case err == nil, errors.Is(err, flag.ErrHelp):
 		return 0
@@ -115,8 +114,6 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		// Quiet: the CLI says it, with the command as you typed it.
 		return needsKeyCode
 	case errors.Is(err, errReported):
-	case errors.As(err, &other):
-		printError(stderr, fmt.Errorf("%w. Type: `%s`", other, other.line(args)))
 	default:
 		printError(stderr, err)
 	}
@@ -186,23 +183,6 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		return catalogList(ctx, rest, stdout)
 	case "backups":
 		return backups(ctx, rest, stdin, stdout)
-	case "backup":
-		if verb, _ := verbOf(rest, "app", "server", "to", "db", "out", "key-file"); verb == "download" {
-			return fmt.Errorf("%s backup download does not exist. Download a copy: `%s backups download --app <app> --server <server> --copy <copy>`", build.Name, build.Name)
-		}
-		return fmt.Errorf("%s backup does not exist. A copy now: `%s backups add --app <app> --server <server>`", build.Name, build.Name)
-	case "restore":
-		return fmt.Errorf("%s restore does not exist. Go back to a copy: `%s backups restore --app <app> --server <server> --to <copy>`", build.Name, build.Name)
-	case "bucket":
-		switch verb, _ := verbOf(rest, "server", "bucket", "endpoint", "region", "path", "access-key", "public"); verb {
-		case "set":
-			return fmt.Errorf("%s bucket set does not exist. Set the bucket: `%s backups set --server <server> --bucket <name>`", build.Name, build.Name)
-		case "key":
-			return fmt.Errorf("%s bucket key does not exist. A new backup key: `%s backups set --server <server> --new-key`. Or one you have: `%s backups set --server <server> --public-key <age1…>`", build.Name, build.Name, build.Name)
-		case "confirm":
-			return fmt.Errorf("%s bucket confirm does not exist. Confirm your backup key: `%s backups confirm --server <server>`", build.Name, build.Name)
-		}
-		return fmt.Errorf("%s bucket does not exist. Where the copies go: `%s backups --server <server>`", build.Name, build.Name)
 	case "alerts":
 		return alerts(ctx, rest, stdin, stdout)
 	case "secure":

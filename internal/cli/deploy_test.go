@@ -226,7 +226,7 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 		{name: "over an image without a commit", folder: shop, app: daemon.AppStatus{Name: "blog", Release: 2, Image: "ghcr.io/you/blog:main"}, args: []string{"--image", "traefik/whoami"}, stop: "blog on web-1 runs the image ghcr.io/you/blog:main. Deploying this folder replaces it: `" + build.Name + " deploy --app blog --server web-1 --image <image> --force`"},
 		{name: "the first deploy", folder: shop, app: daemon.AppStatus{Name: "other"}},
 		{name: "an old server that says no commit", folder: shop, app: daemon.AppStatus{Name: "blog", Release: 2}},
-		{name: "a followed app", folder: blog, app: daemon.AppStatus{Name: "blog", Release: 2, Commit: live, Branch: "main"}, args: []string{"--force"}, stop: "blog follows main on web-1. Push to deploy, or stop following first: `" + build.Name + " follow --app blog --server web-1 --off`"},
+		{name: "a followed app", folder: blog, app: daemon.AppStatus{Name: "blog", Release: 2, Commit: live, Branch: "main"}, args: []string{"--force"}, stop: "blog follows main on web-1. Push to deploy, or stop following first: `" + build.Name + " follow rm --app blog --server web-1`"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			os.Remove(runs)

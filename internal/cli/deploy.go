@@ -35,12 +35,6 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	if flags.NArg() == 1 && flags.serverNamed() == "" {
-		// The server as a word, as deploy took it before.
-		if server, ok := serverOf(flags.Arg(0)); ok {
-			return fmt.Errorf("%s deploy takes no word. The server is --server %s. Type: `%s`", build.Name, server, flags.line(cmp.Or(flags.appNamed(), "<app>"), server, 0))
-		}
-	}
 	if *image != "" && *catalogApp != "" {
 		return errors.New("deploy takes --image or --catalog, not both")
 	}
@@ -184,7 +178,7 @@ func forward(ctx context.Context, server, app, folder string, force bool, again 
 	}
 	live := status.Apps[index]
 	if live.Branch != "" {
-		return fmt.Errorf("%s follows %s on %s. Push to deploy, or stop following first: `%s follow --app %s --server %s --off`", app, live.Branch, server, build.Name, app, server)
+		return fmt.Errorf("%s follows %s on %s. Push to deploy, or stop following first: `%s follow rm --app %s --server %s`", app, live.Branch, server, build.Name, app, server)
 	}
 	switch {
 	case force:

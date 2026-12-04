@@ -107,7 +107,7 @@ func passwordHash(password string) (string, error) {
 // changePassword sets the app's password, or removes it for nil, and
 // starts the app with it. Closing goes first, opening goes last: a new
 // password is saved, and in the routes, before the deploy, so the app
-// never runs open while it waits; `password off` clears it only after
+// never runs open while it waits; `password rm` clears it only after
 // the deploy worked. A failed deploy leaves the password on, either way.
 func (a *apps) changePassword(ctx context.Context, app string, password *Password, out io.Writer) (Result, error) {
 	if password != nil {

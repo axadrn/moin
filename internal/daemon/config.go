@@ -125,9 +125,6 @@ type BackupKey struct {
 // a copy is kept. An app without its own takes the default.
 type Backups struct {
 	Apps map[string]Schedule `yaml:"apps,omitempty"`
-	// Gone is the server's own schedule from before each app had its own.
-	// It counts no more. It is read, so a config that still has it works.
-	Gone Schedule `yaml:",inline"`
 }
 
 // Schedule is how an app is backed up: a copy every Every, each kept

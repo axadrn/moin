@@ -94,31 +94,16 @@ func TestPick(t *testing.T) {
 }
 
 // TestServerFlags: a command for one server names it with --server. Left
-// out, moin stops with the command to type and your servers. A server as
-// a word, as moin took it before, stops with the new form. It never picks
-// one and never acts.
+// out, moin stops with the command to type and your servers. It never
+// picks one and never acts.
 func TestServerFlags(t *testing.T) {
 	testLaptop(t)
 	for typed, want := range map[string]string{
-		"keys add anna.pub":           "moin keys add needs --server. Type: `moin keys add <file.pub> --server <server>`. Yours: prod, my-server, web-1",
-		"keys add my-server anna.pub": "moin keys add takes the server as --server my-server, not as a word. Type: `moin keys add <file.pub> --server my-server`",
-		"keys rm web-1":               "moin keys rm takes the server as --server web-1, not as a word. Type: `moin keys rm <name|fingerprint> --server web-1`",
-		"keys rm":                     "moin keys rm needs --server. Type: `moin keys rm <name|fingerprint> --server <server>`. Yours: prod, my-server, web-1",
-		"registry rm web-1":           "moin registry rm takes the server as --server web-1, not as a word. Type: `moin registry rm <registry> --server web-1`",
-		"watcher disconnect web-1":    "moin watcher disconnect takes the server as --server web-1, not as a word. Type: `moin watcher disconnect --server web-1`",
-		"watcher connect web-1 https://w.example.com --server prod": "usage: `moin watcher connect [<url> <token>] --server <server>`",
-		"registry rm web-1 --server prod":                           "usage: `moin registry rm <registry> --server <server> [--yes]`",
-		"watcher disconnect web-1 --server prod":                    "usage: `moin watcher disconnect [url] --server <server> [--yes]`",
-		"servers rm --server prod":                                  "this forgets prod on this laptop. Without a terminal, add --yes. Type: `moin servers rm --server prod --yes`",
-		"secure my-server":                                          "moin secure takes no word. The server is --server my-server. Type: `moin secure --server my-server`",
-		"secure web-9 --tunnel off":                                 "moin secure takes no word. The server is a flag. Type: `moin secure --server <server> --tunnel off`",
-		"registry set ghcr.io you":                                  "moin registry set needs --server. Type: `moin registry set <registry> <user> --server <server>`. Yours: prod, my-server, web-1",
-		"alerts add prod telegram --token secret-1":                 "moin alerts add takes the server as --server prod, not as a word. Type: `moin alerts add <kind> --server prod --token <bot-token>`",
-		"keys prod":       "moin keys takes no word. The server is --server prod. Type: `moin keys --server prod`",
-		"servers rm prod": "moin servers rm takes no word. The server is --server prod. Type: `moin servers rm --server prod`",
-		"watcher connect prod https://w.example.com secret-1": "moin watcher connect takes the server as --server prod, not as a word. Type: `moin watcher connect <url> <token> --server prod`",
-		"watcher connect https://w.example.com secret-1":      "moin watcher connect needs --server. Type: `moin watcher connect <url> <token> --server <server>`. Yours: prod, my-server, web-1",
-		"watcher token web-9":                                 "moin watcher token takes no word. The server is a flag. Type: `moin watcher token --server <server>`",
+		"keys add anna.pub":        "moin keys add needs --server. Type: `moin keys add <file.pub> --server <server>`. Yours: prod, my-server, web-1",
+		"keys rm":                  "moin keys rm needs --server. Type: `moin keys rm <name|fingerprint> --server <server>`. Yours: prod, my-server, web-1",
+		"servers rm --server prod": "this forgets prod on this laptop. Without a terminal, add --yes. Type: `moin servers rm --server prod --yes`",
+		"registry set ghcr.io you": "moin registry set needs --server. Type: `moin registry set <registry> <user> --server <server>`. Yours: prod, my-server, web-1",
+		"watcher connect https://w.example.com secret-1": "moin watcher connect needs --server. Type: `moin watcher connect <url> <token> --server <server>`. Yours: prod, my-server, web-1",
 	} {
 		err := run(t.Context(), strings.Fields(typed), strings.NewReader(""), new(strings.Builder))
 		if err == nil || err.Error() != want {

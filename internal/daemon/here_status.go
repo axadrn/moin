@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"cmp"
 	"context"
 	"maps"
 	"slices"
@@ -98,7 +97,6 @@ func StatusHere(ctx context.Context, dir string) Status {
 		status.Needs = append(backupKeyNeeds(config, statuses), backupNeeds(config, statuses)...)
 		status.Needs = append(status.Needs, tailnetStatusNeeds(ctx, dir, config.Name)...)
 		status.Needs = append(status.Needs, bucketNeeds(config)...)
-		status.Needs = append(status.Needs, goneScheduleNeeds(config, statuses)...)
 	}
 	published := a.published(ctx)
 	for _, app := range a.names() {
@@ -164,36 +162,6 @@ func bucketNeeds(config Config) []Need {
 		return nil
 	}
 	return []Need{{Text: config.Name + ": the bucket is not locked. A hacked server could delete its copies.", Command: serverCommand(config.Name, "backups"), Soft: true}}
-}
-
-// goneScheduleNeeds says, for each app with a database, that the server's
-// own schedule from before counts no more, while config.yml still has
-// one, with the command that sets it for the app. An app that set the
-// same values itself needs nothing.
-func goneScheduleNeeds(config Config, statuses map[string][]protocol.DatabaseBackup) []Need {
-	gone := config.Backups.Gone
-	if gone == (Schedule{}) {
-		return nil
-	}
-	var needs []Need
-	for _, app := range slices.Sorted(maps.Keys(statuses)) {
-		own := config.Backups.Apps[app]
-		var flags []string
-		if gone.Every != "" && own.Every == "" {
-			flags = append(flags, "--every", gone.Every)
-		}
-		if gone.Keep != "" && own.Keep == "" {
-			flags = append(flags, "--keep", gone.Keep)
-		}
-		if len(statuses[app]) == 0 || len(flags) == 0 {
-			continue
-		}
-		needs = append(needs, Need{
-			Text:    app + ": the server-wide backup schedule is no longer used. Set it per app.",
-			Command: strings.Join(append([]string{ourName, "backups", "set", "--app", app, "--server", cmp.Or(config.Name, "<server>")}, flags...), " "),
-		})
-	}
-	return needs
 }
 
 // backupNeeds says what the backups of the apps need: an app with a
