@@ -137,7 +137,7 @@ A dead server can't tell you it's dead. A watcher on another machine notices. Se
 moin domains add my-app.example.com --app my-app --server my-server
 ```
 
-Where you bought the domain, add an A record: `my-app.example.com` to your server's IP. HTTPS comes by itself once the DNS points at the server. [Deploy](/docs/deploy#domains)
+It makes a new deploy of the app, with the domain. Where you bought the domain, add an A record: `my-app.example.com` to your server's IP. HTTPS comes by itself once the DNS points at the server. [Deploy](/docs/deploy#domains)
 
 ## If something breaks
 
