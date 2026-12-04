@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -27,6 +30,13 @@ func press(p *picker, keys ...string) tea.Cmd {
 		_, cmd = p.Update(msg)
 	}
 	return cmd
+}
+
+// soon is a context that ends a picker a test forgot to answer.
+func soon(t *testing.T) context.Context {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	t.Cleanup(cancel)
+	return ctx
 }
 
 func servers3() *picker {
@@ -96,10 +106,11 @@ func TestNoPickerWithoutTerminal(t *testing.T) {
 	}
 }
 
-// Your only server is taken without a question, and the whole command
-// is shown, to type the next time.
-func TestPickerOnlyServer(t *testing.T) {
-	testLaptop(t)
+// Your only server is asked too, one row: moin never picks on its own.
+// What enter picked is shown, and the whole command, to type the next
+// time.
+func TestPickerOneServerAsks(t *testing.T) {
+	fakeSSH(t, `{"apps": [{"name": "shop"}]}`)
 	if err := writeServers([]serverLine{{"web-1", "web-1", ""}}); err != nil {
 		t.Fatal(err)
 	}
@@ -108,12 +119,36 @@ func TestPickerOnlyServer(t *testing.T) {
 	if err := flags.parse([]string{"anna"}); err != nil {
 		t.Fatal(err)
 	}
-	server, rest, err := serverFlags(withTerminal(t.Context(), strings.NewReader(""), terminal(&out)), flags, 1)
+	server, rest, err := serverFlags(withTerminal(soon(t), strings.NewReader("\r"), terminal(&out)), flags, 1)
 	if err != nil || server != "web-1" || len(rest) != 1 {
 		t.Fatalf("serverFlags = %q, %q, %v", server, rest, err)
 	}
-	if want := "✓ Server  web-1\n→ `moin keys rm <name|fingerprint> --server web-1`\n"; out.String() != want {
-		t.Errorf("said %q, want %q", out.String(), want)
+	// esc picks nothing: it asked, and took no server on its own.
+	flags = newFlags("keys rm", "keys rm").withServer()
+	_ = flags.parse([]string{"anna"})
+	if _, _, err := serverFlags(withTerminal(soon(t), strings.NewReader("\x1b"), terminal(new(strings.Builder))), flags, 1); !errors.Is(err, errReported) {
+		t.Errorf("one server, esc: %v, want nothing picked", err)
+	}
+	if want := "✓ Server  web-1\n→ `moin keys rm <name|fingerprint> --server web-1`\n"; !strings.HasSuffix(out.String(), want) {
+		t.Errorf("said %q, want it to end with %q", out.String(), want)
+	}
+}
+
+// --yes skips only the question before a removal. It never picks: the
+// server is still asked, and esc runs nothing.
+func TestPickerYesStillAsks(t *testing.T) {
+	runs := fakeSSH(t, `{"apps": [{"name": "shop"}]}`)
+	if err := writeServers([]serverLine{{"web-1", "web-1", ""}}); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	ctx := withTerminal(soon(t), strings.NewReader("\x1b"), terminal(&out))
+	err := run(ctx, []string{"apps", "rm", "--app", "shop", "--yes"}, strings.NewReader(""), &out)
+	if !errors.Is(err, errReported) || !strings.Contains(out.String(), "Nothing picked. Nothing ran.") {
+		t.Errorf("apps rm --yes: %v\n%s", err, out.String())
+	}
+	if ran := readFile(t, runs); strings.Contains(ran, "'rm'") {
+		t.Errorf("it removed: ssh ran %q", ran)
 	}
 }
 

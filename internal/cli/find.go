@@ -21,10 +21,10 @@ import (
 // --server, written out, like `moin logs --app shop --server web-1`. A
 // command for one server names it with --server, like `moin secure
 // --server web-1`. moin never guesses either from the folder you are in.
-// On a terminal a missing one is asked, with the picker; your only server
-// is taken without a question. Without a terminal it stops with the
-// command to type and what there is to pick from. On a list both narrow
-// it.
+// On a terminal a missing one is asked, with the picker, also when there
+// is one choice: moin never picks on its own. Without a terminal it stops
+// with the command to type and what there is to pick from. On a list both
+// narrow it.
 
 // errNoApp is what a server answers when it does not run the app.
 var errNoApp = errors.New("the server does not run the app")
@@ -118,19 +118,13 @@ func missing(ctx context.Context, flags *flagSet) error {
 }
 
 // pickMissing asks for the server, then for the app on it, each when it
-// is missing, and sets the flags. Your only server, or the only one
-// that runs --app, is taken without a question. At the end it writes the
-// whole command, to type the next time. A server without apps stops.
+// is missing, and sets the flags. It always asks, also with one choice:
+// moin never picks on its own. At the end it writes the whole command,
+// to type the next time. A server without apps stops.
 func pickMissing(ctx context.Context, on tty, flags *flagSet, rows []serverRow) error {
 	app := flags.appNamed()
 	if flags.serverNamed() == "" {
-		runs := slices.DeleteFunc(slices.Clone(rows), func(row serverRow) bool {
-			return !slices.ContainsFunc(row.status.Apps, func(each daemon.AppStatus) bool { return each.Name == app })
-		})
-		if len(runs) > 0 {
-			rows = runs
-		}
-		server, err := pickServer(ctx, on, rows)
+		server, err := pickServer(ctx, on, rows, app)
 		if err != nil {
 			return err
 		}
@@ -156,18 +150,17 @@ func pickMissing(ctx context.Context, on tty, flags *flagSet, rows []serverRow) 
 	return nil
 }
 
-// pickServer asks which server, each with how many apps it runs. The
-// only one is taken without a question.
-func pickServer(ctx context.Context, on tty, rows []serverRow) (string, error) {
-	if len(rows) == 1 {
-		on.picked("Server", rows[0].server)
-		return rows[0].server, nil
-	}
+// pickServer asks which server, each with how many apps it runs, or
+// "runs shop" where it runs app. It asks also with one server.
+func pickServer(ctx context.Context, on tty, rows []serverRow, app string) (string, error) {
 	var choices []choice
 	for _, row := range rows {
 		hint := style.Muted.Render(counted(len(row.status.Apps), "app"))
-		if row.err != nil {
+		switch {
+		case row.err != nil:
 			hint = style.Danger.Render(unreachable(row.err))
+		case slices.ContainsFunc(row.status.Apps, func(each daemon.AppStatus) bool { return each.Name == app }):
+			hint = style.Muted.Render("runs " + app)
 		}
 		choices = append(choices, choice{row.server, hint})
 	}
@@ -427,11 +420,7 @@ func serverFlags(ctx context.Context, flags *flagSet, words int) (server string,
 			return "", nil, err
 		}
 		if ok {
-			rows := []serverRow{{server: servers[0]}}
-			if len(servers) > 1 {
-				rows = askServers(ctx, servers)
-			}
-			if server, err = pickServer(ctx, on, rows); err != nil {
+			if server, err = pickServer(ctx, on, askServers(ctx, servers), ""); err != nil {
 				return "", nil, err
 			}
 			_ = flags.Set("server", server)
