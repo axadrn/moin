@@ -142,7 +142,7 @@ func (a *apps) remove(ctx context.Context, app string) error {
 	// By the project's name only: compose finds the containers, networks
 	// and images by their labels and reads no compose file, so a ${VAR}
 	// the env no longer has cannot stop the removal.
-	_, err := a.output(ctx, "docker", "compose", "-p", a.projectOf(app), "down", "--rmi", "all", "--remove-orphans")
+	err := a.downProject(ctx, a.projectOf(app), "--rmi", "all", "--remove-orphans")
 	if err != nil {
 		return err
 	}

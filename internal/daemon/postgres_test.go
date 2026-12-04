@@ -77,6 +77,17 @@ func TestDatabasesFindsPostgres(t *testing.T) {
 	if len(noBackup) != 0 {
 		t.Errorf("cannot back up %+v", noBackup)
 	}
+
+	// A pinned image says what it runs by the name in base.json.
+	pinned := `{"services":{"db":{"image":"moin-shop:3f2a9c1e0b4d"}}}`
+	if err := os.WriteFile(composeJSON, []byte(pinned), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	saveJSON(filepath.Join(dir, "base.json"), map[string]any{"services": map[string]any{"db": map[string]any{"image": "postgres:17"}}})
+	found, _, _, err = a.scanDatabases(context.Background(), composeJSON)
+	if err != nil || len(found) != 1 || found[0].Path != "postgres-db" {
+		t.Errorf("pinned: found %+v, %v", found, err)
+	}
 }
 
 func TestPgNames(t *testing.T) {

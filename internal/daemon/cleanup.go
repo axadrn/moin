@@ -42,7 +42,8 @@ func (a *apps) rememberImages(app string) {
 }
 
 // releaseImages are the images the releases on disk name, kept or not yet
-// pruned, so a deploy in flight keeps its images.
+// pruned, so a deploy in flight keeps its images: the pins of compose.json
+// and the tags of base.json they came from.
 func (a *apps) releaseImages(app string) []string {
 	images := []string{}
 	entries, _ := os.ReadDir(filepath.Join(a.appDir(app), "releases"))
@@ -51,10 +52,11 @@ func (a *apps) releaseImages(app string) []string {
 		if err != nil {
 			continue
 		}
-		body, _ := os.ReadFile(filepath.Join(a.releaseDir(app, number), "compose.json"))
-		for _, match := range imagePattern.FindAllStringSubmatch(string(body), -1) {
-			if !slices.Contains(images, match[1]) {
-				images = append(images, match[1])
+		for _, file := range []string{"compose.json", "base.json"} {
+			for _, image := range imagesIn(filepath.Join(a.releaseDir(app, number), file)) {
+				if image != "" && !slices.Contains(images, image) {
+					images = append(images, image)
+				}
 			}
 		}
 	}

@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
@@ -114,22 +113,13 @@ func TestServiceDomains(t *testing.T) {
 	if err := finish(&release{start: protocol.DeployStart{App: "shop", Number: 1}, config: config, detected: detected, composeJSON: file}); err != nil {
 		t.Fatal(err)
 	}
-	// Both services join the proxy's network; db, with no address, does not.
-	var written struct {
-		Services map[string]struct {
-			Networks map[string]any `json:"networks"`
-		} `json:"services"`
-		Networks map[string]map[string]any `json:"networks"`
-	}
+	// No service joins the proxy's network: the proxy joins the app's.
 	body, _ := os.ReadFile(file)
-	json.Unmarshal(body, &written)
-	for service, want := range map[string]bool{"web": true, "api": true, "db": false} {
-		if _, ok := written.Services[service].Networks[proxyNetwork]; ok != want {
-			t.Errorf("%s on the proxy network: %v", service, written.Services[service].Networks)
-		}
+	if strings.Contains(string(body), proxyNetwork) {
+		t.Errorf("the compose file holds the proxy's network: %s", body)
 	}
-	if written.Networks["default"]["name"] != "moin-shop_default" || written.Networks[proxyNetwork]["external"] != true {
-		t.Errorf("networks: %v", written.Networks)
+	if keys := proxyNetworks(config, detected); fmt.Sprint(keys) != "[default]" {
+		t.Errorf("the proxy joins %v", keys)
 	}
 	api := routesOf(t, appRoutes("shop", "shop", detected, config["services"].(map[string]any), nil))["services"]["moin-shop-svc-api"]
 	if fmt.Sprint(api) != "map[loadBalancer:map[servers:[map[url:http://shop-api-1:4000]]]]" {

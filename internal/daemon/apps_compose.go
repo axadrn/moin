@@ -385,18 +385,19 @@ func loadBase(release *release, dir string) error {
 	detected.Databases = nil
 	release.config = config
 	release.detected = detected
-	release.running = imagesOfRelease(dir)
+	release.running = imagesIn(filepath.Join(dir, "compose.json"))
 	return nil
 }
 
-// imagesOfRelease names the image of every service of the release in dir.
-func imagesOfRelease(dir string) map[string]string {
+// imagesIn names the image of every service of a compose file, like a
+// release's compose.json or base.json.
+func imagesIn(file string) map[string]string {
 	var composed struct {
 		Services map[string]struct {
 			Image string `json:"image"`
 		} `json:"services"`
 	}
-	body, _ := os.ReadFile(filepath.Join(dir, "compose.json"))
+	body, _ := os.ReadFile(file)
 	_ = json.Unmarshal(body, &composed)
 	images := map[string]string{}
 	for name, service := range composed.Services {
@@ -405,10 +406,8 @@ func imagesOfRelease(dir string) map[string]string {
 	return images
 }
 
-// finish writes compose.json for a release: built services get an image tag
-// per deploy, or keep their running image when there is no source; the main
-// service runs start.Image when set; the services with an address join the
-// proxy's network; every service restarts unless stopped and keeps its logs
+// finish writes compose.json for a release: each service gets its image
+// (setImage); every service restarts unless stopped and keeps its logs
 // small, unless it says otherwise. release.config stays as it is.
 //
 // The env fills ${NAME} of the compose file (composeArgs). A service of
@@ -445,7 +444,6 @@ func finish(release *release) error {
 		if service["logging"] == nil {
 			service["logging"] = logRotation()
 		}
-		routeService(release, config, name, service)
 	}
 	body, err := json.MarshalIndent(config, "", "  ")
 	if err != nil {
@@ -475,32 +473,29 @@ func copyConfig(base map[string]any) (map[string]any, error) {
 	return config, nil
 }
 
-// setImage says which image a service runs in this release.
+// setImage says which image a service runs in this release: the main one
+// runs start.Image when set; a restart, an image deploy and a rollback
+// run each service's image of the release they start from; a service
+// that builds here gets an image tag per deploy. Any other keeps the
+// image its compose file names, which pinImages pins once it is pulled.
 func setImage(release *release, name string, service map[string]any) {
 	isMain := name == release.detected.Service
-	isBuilt := service["build"] != nil
 	switch {
 	case isMain && release.start.Image != "":
-		delete(service, "build")
-		service["image"] = release.start.Image
-	case isBuilt && release.running[name] != "":
-		delete(service, "build")
-		service["image"] = release.running[name]
-	case isBuilt:
+		runImage(service, release.start.Image)
+	case release.running[name] != "":
+		runImage(service, release.running[name])
+	case service["build"] != nil:
 		service["image"] = fmt.Sprintf("%s-%s:%d", project(release.start.App), name, release.start.Number)
 	}
 }
 
-// routeService puts a service on the proxy's network when it has an
-// address: the main service with its domains or instant address, another
-// one with its own domains. Its routes go to the proxy once the
-// release runs (writeRoutes).
-func routeService(release *release, config map[string]any, name string, service map[string]any) {
-	detected := release.detected
-	main := name == detected.Service && (len(detected.Domains) > 0 || detected.Instant != "")
-	if main || len(detected.ServiceDomains[name]) > 0 {
-		joinProxyNetwork(config, service, release.start.App)
-	}
+// runImage makes a service run image, which is on the server already:
+// nothing to build, nothing to pull.
+func runImage(service map[string]any, image string) {
+	delete(service, "build")
+	delete(service, "pull_policy")
+	service["image"] = image
 }
 
 // escape keeps compose from interpolating a value.

@@ -1007,7 +1007,17 @@ func askAlert(destination *alert.Destination, stdin io.Reader, stdout io.Writer)
 		if *each.value != "" {
 			continue
 		}
-		answer, err := ask(stdin, stdout, "The "+each.flag+" for "+destination.Kind+":", "")
+		question := "The " + each.flag + " for " + destination.Kind + ":"
+		var answer string
+		var err error
+		if each.flag == "token" {
+			// A token on screen ends up in screenshots: it is read hidden.
+			fmt.Fprint(stdout, style.Warning.Render("?")+" "+question+" ")
+			answer, err = readSecret(stdin)
+			fmt.Fprintln(stdout)
+		} else {
+			answer, err = ask(stdin, stdout, question, "")
+		}
 		if err != nil {
 			return err
 		}

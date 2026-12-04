@@ -5,10 +5,13 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -316,6 +319,105 @@ func TestRestartRebuildsMissingImages(t *testing.T) {
 	}
 }
 
+// fakeDocker puts a docker first on PATH that writes each call to a log
+// and gives every image the ID sha256 of its name, but ghcr.io/me/api:main
+// until something pulled it. It returns the log.
+func fakeDocker(t *testing.T) string {
+	t.Helper()
+	bin := t.TempDir()
+	log := filepath.Join(bin, "calls")
+	script := `#!/bin/sh
+echo "$*" >> ` + log + `
+for last; do :; done
+case "$*" in
+image\ inspect*)
+	if [ "$last" = ghcr.io/me/api:main ] && ! grep -q " pull " ` + log + `; then exit 1; fi
+	echo "sha256:$(printf %s "$last" | sha256sum | cut -c1-64)" ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return log
+}
+
+// pinOf is the pin fakeDocker's image gets: moin-blog and the start of
+// its ID.
+func pinOf(image string) string {
+	sum := sha256.Sum256([]byte(image))
+	return "moin-blog:" + hex.EncodeToString(sum[:])[:12]
+}
+
+// Every service that does not build here runs its image by its content,
+// pulled first when it is not on the server or says pull_policy: always.
+// The main image a deploy brought and the built one stay, and base.json
+// keeps the tags.
+func TestPinImagesPinsEveryService(t *testing.T) {
+	calls := fakeDocker(t)
+	base := map[string]any{"services": map[string]any{
+		"web":    map[string]any{"image": "ghcr.io/me/blog:main"},
+		"worker": map[string]any{"build": map[string]any{"context": "."}},
+		"api":    map[string]any{"image": "ghcr.io/me/api:main"},
+		"db":     map[string]any{"image": "postgres:17"},
+		"cache":  map[string]any{"image": "redis:8", "pull_policy": "always"},
+	}}
+	a := newApps(t.TempDir())
+	release := &release{start: protocol.DeployStart{App: "blog", Number: 2, Image: "moin-blog:0a1b2c3d4e5f"}, config: base,
+		detected: protocol.Detected{Kind: "compose", Service: "web"}, composeJSON: filepath.Join(t.TempDir(), "compose.json"), logf: t.Logf}
+	if err := finish(release); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.pinImages(context.Background(), release); err != nil {
+		t.Fatal(err)
+	}
+	images := imagesIn(release.composeJSON)
+	want := map[string]string{"web": "moin-blog:0a1b2c3d4e5f", "worker": "moin-blog-worker:2", "api": pinOf("ghcr.io/me/api:main"), "db": pinOf("postgres:17"), "cache": pinOf("redis:8")}
+	if !reflect.DeepEqual(images, want) {
+		t.Errorf("images %v, want %v", images, want)
+	}
+	if body, _ := os.ReadFile(release.composeJSON); strings.Contains(string(body), "pull_policy") {
+		t.Errorf("a pinned image still pulls:\n%s", body)
+	}
+	log, _ := os.ReadFile(calls)
+	if !strings.Contains(string(log), "pull api cache\n") || strings.Count(string(log), " pull ") != 1 {
+		t.Errorf("pulled other than api and cache:\n%s", log)
+	}
+	if db, _ := base["services"].(map[string]any)["db"].(map[string]any); db["image"] != "postgres:17" {
+		t.Errorf("the base lost its tag: %v", db)
+	}
+}
+
+// A restart and a rollback run the images of the release they start from,
+// pulled and pinned already: no pull, no new pin.
+func TestRestartKeepsThePins(t *testing.T) {
+	calls := fakeDocker(t)
+	base := map[string]any{"services": map[string]any{
+		"web":    map[string]any{"build": map[string]any{"context": "."}},
+		"api":    map[string]any{"image": "ghcr.io/me/api:main", "pull_policy": "always"},
+		"db":     map[string]any{"image": "postgres:17"},
+		"new-db": map[string]any{"image": "postgres:18"},
+	}}
+	running := map[string]string{"web": "moin-blog-web:3", "api": "moin-blog:111111111111", "db": "moin-blog:222222222222"}
+	a := newApps(t.TempDir())
+	release := &release{start: protocol.DeployStart{App: "blog", Number: 5}, config: base, running: running,
+		detected: protocol.Detected{Kind: "compose", Service: "web"}, composeJSON: filepath.Join(t.TempDir(), "compose.json"), logf: t.Logf}
+	if err := finish(release); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.pinImages(context.Background(), release); err != nil {
+		t.Fatal(err)
+	}
+	// A service the release before did not have gets its image pinned.
+	want := map[string]string{"web": "moin-blog-web:3", "api": "moin-blog:111111111111", "db": "moin-blog:222222222222", "new-db": pinOf("postgres:18")}
+	if images := imagesIn(release.composeJSON); !reflect.DeepEqual(images, want) {
+		t.Errorf("images %v, want %v", images, want)
+	}
+	if log, _ := os.ReadFile(calls); strings.Contains(string(log), " pull ") || strings.Count(string(log), "tag ") != 1 {
+		t.Errorf("docker calls:\n%s", log)
+	}
+}
+
 // Every service keeps its logs small, unless it sets its own logging.
 func TestFinishRotatesLogs(t *testing.T) {
 	own := map[string]any{"driver": "local"}
@@ -354,14 +456,8 @@ func TestRouteDomains(t *testing.T) {
 	if detected.Domains[0] != "blog.example.com" {
 		t.Fatalf("detected = %+v", detected)
 	}
-	config := map[string]any{"services": map[string]any{"web": map[string]any{"image": "x"}}}
-	service := config["services"].(map[string]any)["web"].(map[string]any)
-	routeService(&release{start: protocol.DeployStart{App: "blog"}, detected: detected}, config, "web", service)
 	if rule := routesOf(t, appRoutes("blog", "blog", detected, nil, nil))["routers"]["moin-blog"]["rule"]; rule != "Host(`blog.example.com`) || Host(`www.blog.example.com`)" {
 		t.Fatalf("rule = %v", rule)
-	}
-	if _, ok := service["networks"].(map[string]any)[proxyNetwork]; !ok {
-		t.Fatal("the main service is not on the proxy network")
 	}
 	if _, err := route("blog", protocol.Detected{}, &protocol.Domains{Domains: []string{"not a domain"}}); err == nil {
 		t.Fatal("a bad domain must fail")
@@ -380,7 +476,7 @@ func TestStartKeepsTheCrashInTheDeployLog(t *testing.T) {
 
 	var lines []string
 	logf := func(format string, args ...any) { lines = append(lines, fmt.Sprintf(format, args...)) }
-	a := &apps{}
+	a := newApps(t.TempDir())
 	err := a.start(context.Background(), "blog", "compose.yaml", protocol.Detected{Service: "web"}, false, logf)
 	if err == nil || !strings.Contains(err.Error(), "see the deploy log") {
 		t.Fatalf("err = %v", err)
