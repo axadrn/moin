@@ -276,7 +276,7 @@ func TestRemoveWithoutVariable(t *testing.T) {
 	if err := a.stop(ctx, app); err == nil {
 		t.Fatal("stop ran without the variable it needs")
 	}
-	if err := a.remove(ctx, app); err != nil {
+	if _, err := a.remove(ctx, app); err != nil {
 		t.Fatalf("remove: %v", err)
 	}
 	for _, list := range [][]string{{"ps", "-a"}, {"network", "ls"}} {

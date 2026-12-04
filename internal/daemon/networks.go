@@ -3,21 +3,18 @@ package daemon
 import (
 	"context"
 	"fmt"
-	"io"
 	"slices"
 	"strings"
 )
 
 // A network of moin's connects apps on one server, like shop for
-// shop-api and shop-db. It is a setting of the app, like its domains, in
-// its app.json: never a line of its compose file. Each service on it
-// answers there to its app's name only: the main one as shop-api, another
-// as shop-api-db. compose would also give it its service's name there,
-// and web or db of one app would answer for another's, so compose never
-// sees these networks: moin connects each container itself, after compose
-// made it and before it starts (upApp). moin makes a network when its
-// first app joins and removes it when its last leaves. The proxy never
-// joins one.
+// shop-api and shop-db. It is a setting of the app in its app.json, like
+// its domains, never a line of its compose file. A service on it answers
+// there only to its app's name: the main one as shop-api, another as
+// shop-api-db. compose would add the service's own name, and db of one
+// app would answer for another's, so compose never sees these networks:
+// moin connects the containers itself, on `networks add` right away, and
+// on every up before they start (upApp). The proxy never joins one.
 
 // Network is a network of moin's the app is on, and its service there,
 // "" for the main one.
@@ -40,68 +37,26 @@ type NetworkApp struct {
 	Answers string `json:"answers"`
 }
 
-// NetworkChange is what `networks add` or `networks rm` did: the
-// service that joined or left a network, the name it answers to there,
-// and whether moin made the network for it or removed it after it.
+// NetworkChange is what `networks add` or `networks rm` did: the service
+// and its name there, whether moin made the network or removed it, and
+// whether the app is stopped.
 type NetworkChange struct {
 	Service string `json:"service"`
 	Answers string `json:"answers"`
 	Made    bool   `json:"made,omitempty"`
 	Gone    bool   `json:"gone,omitempty"`
+	Stopped bool   `json:"stopped,omitempty"`
 }
 
 // labelNetwork marks a Docker network moin made for apps.
 const labelNetwork = ourName + ".network"
 
-// reservedNetworks are names Docker or moin use for networks of their own.
-var reservedNetworks = []string{"default", "bridge", "host", "none", proxyNetwork}
-
-// checkNetworkName fails for a name a network of moin's cannot have. Like
-// an app's name, it has no _, so it never is a network compose names
-// <project>_<key>.
-func checkNetworkName(name string) error {
-	if err := checkAppName(name); err != nil {
-		return fmt.Errorf("%q is not a network name: lowercase letters, digits and dashes", name)
-	}
-	if slices.Contains(reservedNetworks, name) {
-		return fmt.Errorf("%s is a network of Docker or %s: pick another name", name, ourName)
-	}
-	return nil
-}
-
-// answersTo is the name a service of the app answers to on a network: the
-// app's name for the main one, app-service for another.
+// answersTo is the name a service of the app answers to on a network.
 func answersTo(app string, line Network) string {
 	if line.Service == "" {
 		return app
 	}
 	return app + "-" + line.Service
-}
-
-// networkList are the networks of moin's the app is on.
-func (a *apps) networkList(app string) []Network {
-	state, _ := a.load(app)
-	return append([]Network{}, state.Networks...)
-}
-
-// NetworksHere lists the networks of moin's on this server, each with its
-// apps, stopped ones too.
-func NetworksHere(dir string) ([]NetworkApps, error) {
-	a := newApps(dir)
-	list := []NetworkApps{}
-	for _, app := range a.names() {
-		main := a.live(app).Service
-		for _, line := range a.networkList(app) {
-			i := slices.IndexFunc(list, func(each NetworkApps) bool { return each.Name == line.Name })
-			if i < 0 {
-				list = append(list, NetworkApps{Name: line.Name})
-				i = len(list) - 1
-			}
-			list[i].Apps = append(list[i].Apps, NetworkApp{App: app, Service: serviceOf(line.Service, main), Answers: answersTo(app, line)})
-		}
-	}
-	slices.SortFunc(list, func(x, y NetworkApps) int { return strings.Compare(x.Name, y.Name) })
-	return list, nil
 }
 
 // serviceOf is the service of a network line: its own, or main for "".
@@ -112,122 +67,125 @@ func serviceOf(service, main string) string {
 	return service
 }
 
-// AddNetworkHere puts a service of the app on a network of moin's, the
-// main one for "", and starts the app with it, without a build. When that
-// fails, the app leaves the network again.
-func AddNetworkHere(ctx context.Context, dir, app, name, service string, out io.Writer) (Result, error) {
+// networkList are the networks of moin's the app is on.
+func (a *apps) networkList(app string) []Network {
+	state, _ := a.load(app)
+	return state.Networks
+}
+
+// NetworksHere lists the networks of moin's on this server, each with its
+// apps, stopped ones too.
+func NetworksHere(dir string) ([]NetworkApps, error) {
+	a := newApps(dir)
+	list := []NetworkApps{}
+	for _, app := range a.names() {
+		for _, line := range a.networkList(app) {
+			i := slices.IndexFunc(list, func(each NetworkApps) bool { return each.Name == line.Name })
+			if i < 0 {
+				list = append(list, NetworkApps{Name: line.Name})
+				i = len(list) - 1
+			}
+			list[i].Apps = append(list[i].Apps, NetworkApp{App: app, Service: serviceOf(line.Service, a.live(app).Service), Answers: answersTo(app, line)})
+		}
+	}
+	slices.SortFunc(list, func(x, y NetworkApps) int { return strings.Compare(x.Name, y.Name) })
+	return list, nil
+}
+
+// ChangeNetworkHere puts a service of the app on a network of moin's with
+// add, or takes it off, the main one for "". Its containers connect or
+// disconnect right away; nothing restarts. moin makes the network before
+// anything else, so one it cannot make changes nothing, and removes it
+// with its last app. When a container fails, everything goes back.
+func ChangeNetworkHere(ctx context.Context, dir string, add bool, app, name, service string) (NetworkChange, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
-		return Result{}, err
+		return NetworkChange{}, err
 	}
-	if err := checkNetworkName(name); err != nil {
-		return Result{}, err
+	main := a.live(app).Service
+	if service == main {
+		service = ""
 	}
-	service, err := a.networkService(app, service)
-	if err != nil {
-		return Result{}, err
+	if services := a.services(app); service != "" && !slices.Contains(services, service) {
+		return NetworkChange{}, fmt.Errorf("%s has no service %s, only %s", app, service, strings.Join(services, ", "))
 	}
 	line := Network{Name: name, Service: service}
-	answers := answersTo(app, line)
-	if len(answers) > 63 {
-		return Result{}, fmt.Errorf("%s is longer than a name may be on a network, 63 letters: pick a shorter service name", answers)
+	change := NetworkChange{Service: serviceOf(service, main), Answers: answersTo(app, line), Stopped: a.stoppedOnPurpose(app)}
+	// The app's lock, then the networks', as a deploy takes them.
+	defer a.lock(app)()
+	unlock, err := fileLock(a.networksLockFile())
+	if err != nil {
+		return change, err
 	}
-	// Docker names each container like <app>-<service>-1, on every
-	// network it is on.
-	if containerLike.MatchString(answers) {
-		return Result{}, fmt.Errorf("%s ends like the name of a container, so it cannot be a name on a network", answers)
+	defer unlock()
+	old := a.networkList(app)
+	lines := slices.DeleteFunc(slices.Clone(old), func(each Network) bool { return each == line })
+	if add {
+		if err := a.checkJoin(app, line); err != nil {
+			return change, err
+		}
+		ours, err := a.ourNetworks(ctx)
+		if err != nil {
+			return change, err
+		}
+		if change.Made = !slices.Contains(ours, name); change.Made {
+			if _, err := a.output(ctx, "docker", "network", "create", "--label", labelNetwork+"=true", name); err != nil {
+				return change, fmt.Errorf("make the network %s: %w", name, err)
+			}
+		}
+		lines = append(lines, line)
+	} else if len(lines) == len(old) {
+		return change, fmt.Errorf("%s is not on %s as %s", app, name, change.Answers)
+	}
+	write := func(lines []Network) error {
+		return a.change(app, func(state *App) error {
+			state.Networks = lines
+			return nil
+		})
+	}
+	err = write(lines)
+	if err == nil {
+		err = a.joinLocked(ctx, app, main)
+	}
+	if err != nil {
+		_ = write(old)
+		_ = a.joinLocked(ctx, app, main)
+		if change.Made {
+			_, _ = a.output(ctx, "docker", "network", "rm", name)
+		}
+		return change, fmt.Errorf("the containers of %s could not change their networks, so nothing changed: %w", app, err)
+	}
+	change.Gone = !add && len(a.pruneLocked(ctx, []Network{line})) > 0
+	return change, nil
+}
+
+// checkJoin fails for a line the app cannot join: a name that is not one
+// of a network, the proxy's, one that ends like a container's, which
+// Docker names <app>-<service>-1 on every network, or one an app answers
+// to there already.
+func (a *apps) checkJoin(app string, line Network) error {
+	answers := answersTo(app, line)
+	switch {
+	case checkAppName(line.Name) != nil:
+		return fmt.Errorf("%q is not a network name: lowercase letters, digits and dashes", line.Name)
+	case line.Name == proxyNetwork:
+		return fmt.Errorf("%s is the proxy's network: pick another name", line.Name)
+	case containerLike.MatchString(answers):
+		return fmt.Errorf("%s ends like the name of a container, so it cannot be a name on a network", answers)
 	}
 	for _, other := range a.names() {
 		for _, have := range a.networkList(other) {
-			if have.Name == name && other != app && answersTo(other, have) == answers {
-				return Result{}, fmt.Errorf("%s of %s answers to %s on %s already", serviceOf(have.Service, "the main service"), other, answers, name)
+			if have.Name == line.Name && answersTo(other, have) == answers {
+				return fmt.Errorf("%s answers to %s on %s already", other, answers, line.Name)
 			}
 		}
 	}
-	err = a.changeNetworks(app, func(lines []Network) ([]Network, error) {
-		if slices.Contains(lines, line) {
-			return nil, fmt.Errorf("%s is on %s already, as %s", app, name, answers)
-		}
-		return append(lines, line), nil
-	})
-	if err != nil {
-		return Result{}, err
-	}
-	ours, err := a.ourNetworks(ctx)
-	if err != nil {
-		return Result{}, err
-	}
-	result, err := a.deployHere(ctx, a.newStart(app), out)
-	if err != nil {
-		_ = a.changeNetworks(app, func(lines []Network) ([]Network, error) {
-			return slices.DeleteFunc(lines, func(each Network) bool { return each == line }), nil
-		})
-		a.pruneNetworks(ctx)
-		return result, err
-	}
-	result.Network = &NetworkChange{Service: serviceOf(service, a.live(app).Service), Answers: answers, Made: !slices.Contains(ours, name)}
-	return result, nil
-}
-
-// RemoveNetworkHere takes a service of the app off a network of moin's,
-// the main one for "", and starts the app without it. A network no app is
-// on any more goes. When the start fails, the app stays on it.
-func RemoveNetworkHere(ctx context.Context, dir, app, name, service string, out io.Writer) (Result, error) {
-	a := newApps(dir)
-	if err := a.mustHave(app); err != nil {
-		return Result{}, err
-	}
-	service, err := a.networkService(app, service)
-	if err != nil {
-		return Result{}, err
-	}
-	line := Network{Name: name, Service: service}
-	err = a.changeNetworks(app, func(lines []Network) ([]Network, error) {
-		if !slices.Contains(lines, line) {
-			return nil, fmt.Errorf("%s is not on %s as %s", app, name, answersTo(app, line))
-		}
-		return slices.DeleteFunc(lines, func(each Network) bool { return each == line }), nil
-	})
-	if err != nil {
-		return Result{}, err
-	}
-	result, err := a.deployHere(ctx, a.newStart(app), out)
-	if err != nil {
-		_ = a.changeNetworks(app, func(lines []Network) ([]Network, error) { return append(lines, line), nil })
-		return result, err
-	}
-	gone := a.pruneNetworks(ctx)
-	result.Network = &NetworkChange{Service: serviceOf(service, a.live(app).Service), Answers: answersTo(app, line), Gone: slices.Contains(gone, name)}
-	return result, nil
-}
-
-// networkService is the service of a network line: "" for the main one,
-// also when it is named, else one the app's live compose file has.
-func (a *apps) networkService(app, service string) (string, error) {
-	if service == "" || service == a.live(app).Service {
-		return "", nil
-	}
-	services := a.services(app)
-	if !slices.Contains(services, service) {
-		return "", fmt.Errorf("%s has no service %s, only %s", app, service, strings.Join(services, ", "))
-	}
-	return service, nil
-}
-
-// changeNetworks changes the networks in the app's app.json, under the
-// app's lock.
-func (a *apps) changeNetworks(app string, edit func([]Network) ([]Network, error)) error {
-	defer a.lock(app)()
-	return a.change(app, func(state *App) error {
-		lines, err := edit(state.Networks)
-		state.Networks = lines
-		return err
-	})
+	return nil
 }
 
 // checkNetworks fails for a release whose compose file lacks a service
-// of the app's networks, or gives one a hostname of its own: Docker names
-// a container by its hostname too, on every network it is on.
+// of the app's networks, or names one itself: Docker names a container by
+// its hostname and its container_name too, on every network it is on.
 func (a *apps) checkNetworks(release *release) error {
 	app := release.start.App
 	services, _ := release.config["services"].(map[string]any)
@@ -237,31 +195,26 @@ func (a *apps) checkNetworks(release *release) error {
 		if !ok {
 			return fmt.Errorf("%s is on the network %s with the service %s, which the compose file no longer has: %s", app, line.Name, name, appCommand(app, "networks", "rm", line.Name, "--service", name))
 		}
-		if hostname, _ := service["hostname"].(string); hostname != "" && hostname != answersTo(app, line) {
-			return fmt.Errorf("service %s: its hostname %s would be a name on the network %s too: leave it out", name, hostname, line.Name)
+		for _, key := range []string{"hostname", "container_name"} {
+			if value, _ := service[key].(string); value != "" && value != answersTo(app, line) {
+				return fmt.Errorf("service %s: its %s %s would be a name on the network %s too: leave it out", name, key, value, line.Name)
+			}
 		}
 	}
 	return nil
 }
 
-// networksLockFile keeps joinNetworks and pruneNetworks in a row, across
-// the daemon and every command over SSH: no network goes while an app
-// joins it. An app name never starts with a dot.
+// networksLockFile keeps every change of the networks of moin's in a
+// row, across the daemon and every command over SSH. An app name never
+// starts with a dot.
 func (a *apps) networksLockFile() string { return a.lockFile(".networks") }
 
-// joinNetworks puts each container of the app on the networks of moin's
-// its service is on, under the name it answers to there, and takes it off
-// the others of moin's. It makes a network that is not there yet. main is
-// the main service of the compose file the containers run.
-func (a *apps) joinNetworks(ctx context.Context, app, main string) error {
+// joinLocked puts each container of the app on the networks of moin's its
+// service is on, under its name there, and takes it off the others of
+// moin's. main is the main service of the containers' compose file. The
+// caller holds the networks' lock.
+func (a *apps) joinLocked(ctx context.Context, app, main string) error {
 	lines := a.networkList(app)
-	if len(lines) > 0 {
-		unlock, err := fileLock(a.networksLockFile())
-		if err != nil {
-			return err
-		}
-		defer unlock()
-	}
 	ours, err := a.ourNetworks(ctx)
 	if err != nil || len(lines) == 0 && len(ours) == 0 {
 		return err
@@ -269,44 +222,39 @@ func (a *apps) joinNetworks(ctx context.Context, app, main string) error {
 	containers, err := a.output(ctx, "docker", "ps", "-a",
 		"--filter", "label=com.docker.compose.project="+a.projectOf(app),
 		"--filter", "label=com.docker.compose.oneoff=False",
-		"--format", `{{.Names}} {{.Label "com.docker.compose.service"}} {{.Networks}}`)
+		"--format", `{{.Names}} {{.Label "com.docker.compose.service"}}`)
 	if err != nil {
 		return err
 	}
 	for _, row := range strings.Split(strings.TrimSpace(containers), "\n") {
-		fields := strings.Fields(row)
-		if len(fields) < 2 {
+		container, service, ok := strings.Cut(row, " ")
+		if !ok {
 			continue
 		}
-		container, service, on := fields[0], fields[1], []string{}
-		if len(fields) > 2 {
-			on = strings.Split(fields[2], ",")
+		// Each network it is on, as name=aliases.
+		inspect, err := a.output(ctx, "docker", "inspect", "-f", `{{range $k, $v := .NetworkSettings.Networks}}{{$k}}={{join $v.Aliases ","}} {{end}}`, container)
+		if err != nil {
+			return err
 		}
-		want := map[string]string{}
+		on, want := strings.Fields(inspect), []string{}
 		for _, line := range lines {
 			if serviceOf(line.Service, main) == service {
-				want[line.Name] = answersTo(app, line)
+				want = append(want, line.Name+"="+answersTo(app, line))
 			}
 		}
-		for _, name := range on {
-			if slices.Contains(ours, name) && want[name] == "" {
+		for _, each := range on {
+			// On one under another name, it connects again.
+			if name, _, _ := strings.Cut(each, "="); slices.Contains(ours, name) && !slices.Contains(want, each) {
 				if _, err := a.output(ctx, "docker", "network", "disconnect", name, container); err != nil {
 					return err
 				}
 			}
 		}
-		for name, answers := range want {
-			if slices.Contains(on, name) {
-				continue
-			}
-			if !slices.Contains(ours, name) {
-				if err := a.makeNetwork(ctx, name); err != nil {
+		for _, each := range want {
+			if name, answers, _ := strings.Cut(each, "="); !slices.Contains(on, each) {
+				if _, err := a.output(ctx, "docker", "network", "connect", "--alias", answers, name, container); err != nil {
 					return err
 				}
-				ours = append(ours, name)
-			}
-			if _, err := a.output(ctx, "docker", "network", "connect", "--alias", answers, name, container); err != nil {
-				return err
 			}
 		}
 	}
@@ -319,33 +267,10 @@ func (a *apps) ourNetworks(ctx context.Context) ([]string, error) {
 	return strings.Fields(names), err
 }
 
-// makeNetwork makes a network of moin's. A network of that name moin did
-// not make stops it.
-func (a *apps) makeNetwork(ctx context.Context, name string) error {
-	all, err := a.output(ctx, "docker", "network", "ls", "--format", "{{.Name}}")
-	if err != nil {
-		return err
-	}
-	if slices.Contains(strings.Fields(all), name) {
-		return fmt.Errorf("a network %s that %s did not make is on this server: pick another name", name, ourName)
-	}
-	_, err = a.output(ctx, "docker", "network", "create", "--label", labelNetwork+"=true", name)
-	return err
-}
-
-// pruneNetworks removes each network of moin's no app is on any more,
-// stopped apps too, and names those it removed. Docker removes none a
-// container is still on.
-func (a *apps) pruneNetworks(ctx context.Context) []string {
-	unlock, err := fileLock(a.networksLockFile())
-	if err != nil {
-		return nil
-	}
-	defer unlock()
-	ours, err := a.ourNetworks(ctx)
-	if err != nil {
-		return nil
-	}
+// pruneLocked removes each network of lines no app is on any more,
+// stopped apps too, and names those it removed. The caller holds the
+// networks' lock.
+func (a *apps) pruneLocked(ctx context.Context, lines []Network) []string {
 	used := map[string]bool{}
 	for _, app := range a.names() {
 		for _, line := range a.networkList(app) {
@@ -353,10 +278,10 @@ func (a *apps) pruneNetworks(ctx context.Context) []string {
 		}
 	}
 	var gone []string
-	for _, name := range ours {
-		if !used[name] {
-			if _, err := a.output(ctx, "docker", "network", "rm", name); err == nil {
-				gone = append(gone, name)
+	for _, line := range lines {
+		if !used[line.Name] && !slices.Contains(gone, line.Name) {
+			if _, err := a.output(ctx, "docker", "network", "rm", line.Name); err == nil {
+				gone = append(gone, line.Name)
 			}
 		}
 	}

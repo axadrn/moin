@@ -62,10 +62,10 @@ type serverNetworks struct {
 	Networks []daemon.NetworkApps `json:"networks"`
 }
 
-// changeNetwork puts a service of an app on a network, or takes it off.
-// Without --service it is the main one. It says which service it was,
-// and when moin made the network or removed it. Taking the last app off
-// removes the network, so that asks first.
+// changeNetwork puts a service of an app on a network, or takes it off,
+// right away, without a restart. Without --service it is the main one. It
+// says which service it was, and when moin made the network or removed
+// it. Taking the last app off removes the network, so that asks first.
 func changeNetwork(ctx context.Context, verb string, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("networks "+verb, "networks "+verb+" <name> --app <app> --server <server> [--service <service>]").withApp()
 	service := flags.String("service", "", flags.does("service"))
@@ -85,8 +85,8 @@ func changeNetwork(ctx context.Context, verb string, args []string, stdin io.Rea
 	}
 	name := rest[0]
 	return onApp(ctx, flags, app, func(server string) error {
-		if verb == "rm" {
-			if err := confirmLastApp(ctx, server, app, name, stdin, stdout, flags.yes()); err != nil {
+		if verb == "rm" && lastOn(networksOf(ctx, server), app, name) {
+			if err := confirm(stdin, stdout, flags.yes(), fmt.Sprintf("%s is the last app on %s. Take it off and remove the network %s?", app, name, name)); err != nil {
 				return err
 			}
 		}
@@ -94,40 +94,41 @@ func changeNetwork(ctx context.Context, verb string, args []string, stdin io.Rea
 		if *service != "" {
 			command = append(command, *service)
 		}
-		result, err := runRelease(ctx, server, command, nil, stdout, "starting "+app+" with its networks")
-		if err != nil {
+		var change daemon.NetworkChange
+		if err := sshJSON(ctx, server, command, nil, &change); err != nil {
 			return err
-		}
-		change := result.Network
-		if change == nil {
-			return fmt.Errorf("%s answered without what it did: update it with `%s update --server %s`", server, build.Name, server)
 		}
 		if change.Made {
 			done(stdout, "Made the network %s on %s", name, server)
 		}
 		if verb == "add" {
 			done(stdout, "%s is on %s, its service %s. The apps there reach it as %s", app, name, change.Service, change.Answers)
-			return nil
+		} else {
+			done(stdout, "%s is off %s, its service %s", app, name, change.Service)
 		}
-		done(stdout, "%s is off %s, its service %s", app, name, change.Service)
+		if change.Stopped {
+			fmt.Fprintln(stdout, "  "+style.Muted.Render(app+" is stopped. The change holds when it starts."))
+		}
 		if change.Gone {
-			done(stdout, "%s had no app left, so it is gone", name)
+			done(stdout, "Removed the network %s: no app is on it", name)
 		}
 		return nil
 	})
 }
 
-// confirmLastApp asks before the last app leaves a network, which removes
-// the network. Another app's leaving asks nothing.
-func confirmLastApp(ctx context.Context, server, app, name string, stdin io.Reader, stdout io.Writer, yes bool) error {
+// networksOf are the networks of a server, none when it does not answer.
+func networksOf(ctx context.Context, server string) []daemon.NetworkApps {
 	var list []daemon.NetworkApps
-	if err := sshJSON(ctx, server, []string{"networks"}, nil, &list); err != nil {
-		return err
-	}
+	_ = quietJSON(ctx, server, []string{"networks"}, &list)
+	return list
+}
+
+// lastOn reports whether the app is all there is on a network.
+func lastOn(list []daemon.NetworkApps, app, name string) bool {
 	for _, network := range list {
-		if network.Name == name && len(network.Apps) == 1 && network.Apps[0].App == app {
-			return confirm(stdin, stdout, yes, fmt.Sprintf("%s is the last app on %s. Take it off and remove the network %s?", app, name, name))
+		if network.Name == name {
+			return len(network.Apps) == 1 && network.Apps[0].App == app
 		}
 	}
-	return nil
+	return false
 }

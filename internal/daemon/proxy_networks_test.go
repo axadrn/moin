@@ -108,7 +108,7 @@ func TestRemoveDisconnectsTheProxyFirst(t *testing.T) {
 	calls := fakeNetworkDocker(t, map[string]string{
 		"network ls --filter label=com.docker.compose.project=shop": "shop_default shop_back",
 	})
-	if err := a.remove(t.Context(), "shop"); err != nil {
+	if _, err := a.remove(t.Context(), "shop"); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
@@ -116,7 +116,6 @@ func TestRemoveDisconnectsTheProxyFirst(t *testing.T) {
 		"network disconnect shop_default " + proxyName,
 		"network disconnect shop_back " + proxyName,
 		"compose -p shop down --rmi all --remove-orphans",
-		"network ls --filter label=" + labelNetwork + " --format {{.Name}}",
 	}
 	if got := readCalls(t, calls); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("calls:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

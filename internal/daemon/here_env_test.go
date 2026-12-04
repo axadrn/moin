@@ -110,7 +110,7 @@ func TestComposeAndRemoveNeedARelease(t *testing.T) {
 	if _, err := ComposeHere(dir, "new-app"); !errors.Is(err, ErrNoApp) {
 		t.Errorf("compose = %v, want ErrNoApp", err)
 	}
-	if err := RemoveHere(t.Context(), dir, "new-app"); !errors.Is(err, ErrNoApp) {
+	if _, err := RemoveHere(t.Context(), dir, "new-app"); !errors.Is(err, ErrNoApp) {
 		t.Errorf("rm = %v, want ErrNoApp", err)
 	}
 }

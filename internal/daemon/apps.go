@@ -133,18 +133,20 @@ func (a *apps) logs(ctx context.Context, request protocol.LogsRequest) (protocol
 
 // remove stops the app and deletes its containers, images and releases. The
 // volumes stay, so the data survives. Its backups stop; what is in the
-// bucket stays there.
-func (a *apps) remove(ctx context.Context, app string) error {
+// bucket stays there. It leaves its networks, and names those no app is
+// on any more, which go.
+func (a *apps) remove(ctx context.Context, app string) ([]string, error) {
 	if !protocol.ValidAppName(app) {
-		return errors.New("invalid app name")
+		return nil, errors.New("invalid app name")
 	}
 	defer a.lock(app)()
+	networks := a.networkList(app)
 	// By the project's name only: compose finds the containers, networks
 	// and images by their labels and reads no compose file, so a ${VAR}
 	// the env no longer has cannot stop the removal.
 	err := a.downProject(ctx, a.projectOf(app), "--rmi", "all", "--remove-orphans")
 	if err != nil {
-		return err
+		return nil, err
 	}
 	_ = os.RemoveAll(filepath.Join(a.appDir(app), "releases"))
 	// Its containers are gone. The names of its volumes stay with the
@@ -157,16 +159,21 @@ func (a *apps) remove(ctx context.Context, app string) error {
 		return nil
 	})
 	if err != nil {
-		return err
+		return nil, err
 	}
 	// It left its networks with its containers. One no app is on goes.
-	a.pruneNetworks(ctx)
+	unlock, err := fileLock(a.networksLockFile())
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	gone := a.pruneLocked(ctx, networks)
 	// Its env and its routes go with it too.
 	_ = os.Remove(a.routesFile(app))
 	_ = os.Remove(a.envFile(app))
 	// And the deploy key of the branch it followed.
 	_ = a.removeDeployKey(app)
-	return nil
+	return gone, nil
 }
 
 // stop stops the containers of the app's current release. Their restart

@@ -95,7 +95,8 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		if err != nil {
 			return err
 		}
-		return daemon.RemoveHere(ctx, dir, app)
+		value, err := daemon.RemoveHere(ctx, dir, app)
+		return respond(stdout, value, err)
 	case "compose":
 		app, err := name()
 		if err != nil {
@@ -328,11 +329,7 @@ func hereNetworks(ctx context.Context, dir string, args []string, stdout io.Writ
 		if len(args) == 4 {
 			service = args[3]
 		}
-		change := daemon.AddNetworkHere
-		if args[0] == "rm" {
-			change = daemon.RemoveNetworkHere
-		}
-		value, err := change(ctx, dir, args[1], args[2], service, os.Stderr)
+		value, err := daemon.ChangeNetworkHere(ctx, dir, args[0] == "add", args[1], args[2], service)
 		return respond(stdout, value, err)
 	}
 	if len(args) != 0 {

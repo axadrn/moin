@@ -321,7 +321,7 @@ moin apps rm --app my-app --server my-server
 
 - It asks first. In a script, add `--yes`.
 - Its containers, images, releases, env vars and domains go. So does what it follows, with its deploy key.
-- It leaves its [networks](#several-apps-on-one-server). A network no app is on any more goes.
+- It leaves its [networks](#several-apps-on-one-server). It names them when it asks. A network no app is on any more goes, and it says so.
 - Its volumes stay, with the data. Deploy an app of the same name again and it finds them.
 - Its copies in the bucket stay too. No new ones are made.
 
@@ -431,10 +431,8 @@ moin networks add shop --app shop-db --server my-server
 ```
 
 ```text
-✓ starting shop-api with its networks  3s
 ✓ Made the network shop on my-server
 ✓ shop-api is on shop, its service web. The apps there reach it as shop-api
-✓ starting shop-db with its networks  3s
 ✓ shop-db is on shop, its service db. The apps there reach it as shop-db
 ```
 
@@ -442,7 +440,7 @@ Now `shop-api` reaches the database at `shop-db:5432`. Any other app can't.
 
 - **What**: a network connects apps on one server. You pick its name, like `shop`.
 - **Where**: it is a setting of the app, like its domains. Not a line in your `compose.yml`. The app keeps it on every deploy, rollback and restart.
-- **What happens**: the app starts again on the network, without a build. moin makes the network when its first app joins, and removes it when its last app leaves. It says both.
+- **What happens**: the app's containers join right away. Nothing restarts. moin makes the network when its first app joins, and removes it when its last app leaves. It says both. A stopped app joins when it starts.
 - **Its name there**: without `--service`, the main service joins and answers to the app's name, like `shop-db`. Another service joins with `--service`, and answers to the app's name and its own, like `shop-api-worker` for `--service worker`. The output names the service that joined. No other name works there, so `web` or `db` of one app never answers for another.
 - **Everything else stays**: the service is still on its own app's network too. Its domains still work.
 
@@ -455,15 +453,14 @@ moin networks rm shop --app shop-db --server my-server
 
 ```text
 ? shop-db is the last app on shop. Take it off and remove the network shop? [y/N] y
-✓ starting shop-db with its networks  3s
 ✓ shop-db is off shop, its service db
-✓ shop had no app left, so it is gone
+✓ Removed the network shop: no app is on it
 ```
 
 - **One server**: a network lives on one server. Apps on two servers talk over their [domains](#domains).
-- **Your compose file stays out**: `networks` with `external: true` in a `compose.yml` is refused. So is a `hostname` on a service on a network, other than its name there.
+- **Your compose file stays out**: `networks` with `external: true` in a `compose.yml` is refused. So is a `hostname` or a `container_name` on a service on a network, other than its name there.
 - **The proxy stays out**: it never joins one of these networks. Visitors reach an app only on its domains.
-- **Every app on it reaches every port of the others**: put only the apps on it that need each other. The database password still guards the database.
+- **Every app on it reaches every port of the others**: put only the apps on it that need each other. The database password still guards the database. A [password](#password) of the app does not: it guards only its domains.
 - **Backups stay with the app that runs the database**: `shop-db` has the copies, also of what `shop-api` wrote there.
 - **Names like the apps' own**: lowercase letters, digits and dashes. `default`, `bridge`, `host`, `none` and `moin-proxy` are taken.
 

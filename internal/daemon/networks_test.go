@@ -1,8 +1,6 @@
 package daemon
 
 import (
-	"io"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -10,21 +8,6 @@ import (
 
 	"github.com/axadrn/moin/protocol"
 )
-
-// TestNetworkNames: a network has a name like an app's, and none Docker
-// or moin use. None has _, so none is a network compose named.
-func TestNetworkNames(t *testing.T) {
-	for _, name := range []string{"shop", "shop-2", "a"} {
-		if err := checkNetworkName(name); err != nil {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-	for _, name := range []string{"", "default", "bridge", "host", "none", proxyNetwork, "shop_default", "Shop", "-shop", "shop.db"} {
-		if checkNetworkName(name) == nil {
-			t.Errorf("%q is taken as a network name", name)
-		}
-	}
-}
 
 // onNetworks writes the networks of an app into its app.json.
 func onNetworks(t *testing.T, a *apps, app string, lines ...Network) {
@@ -47,8 +30,43 @@ func withServices(t *testing.T, a *apps, app string, services ...string) {
 	saveJSON(filepath.Join(a.releaseDir(app, 1), "compose.json"), map[string]any{"services": config})
 }
 
-// TestAddNetworkRefuses: what AddNetworkHere stops at before the app
-// starts again, with app.json as it was.
+// fakeContainers is a docker of one container per app, <app>-web-1 of
+// the service web on <app>_default and on the networks of on, and the
+// networks of moin's ours. Calls that match fail fail. It returns the
+// log of the calls.
+func fakeContainers(t *testing.T, ours, on, fail string) string {
+	t.Helper()
+	calls := filepath.Join(t.TempDir(), "calls")
+	if fail == "" {
+		fail = "never"
+	}
+	fakeCommand(t, "docker", `echo "$*" >> `+calls+`
+case "$*" in
+`+fail+`) exit 1 ;;
+"network ls --filter label=`+labelNetwork+`"*) printf '%s\n' `+ours+` ;;
+"ps -a --filter label=com.docker.compose.project="*) echo "${4#label=com.docker.compose.project=}-web-1 web" ;;
+"inspect -f"*) echo "${4%-web-1}_default= `+on+`" ;;
+esac
+`)
+	return calls
+}
+
+// changes are the calls that change networks.
+func changes(t *testing.T, calls string) []string {
+	t.Helper()
+	list := []string{}
+	for _, call := range readCalls(t, calls) {
+		for _, verb := range []string{"network create", "network rm", "network connect", "network disconnect"} {
+			if strings.HasPrefix(call, verb) {
+				list = append(list, call)
+			}
+		}
+	}
+	return list
+}
+
+// TestAddNetworkRefuses: what ChangeNetworkHere stops at, with app.json and
+// Docker as they were.
 func TestAddNetworkRefuses(t *testing.T) {
 	a := newApps(t.TempDir())
 	for _, app := range []string{"shop-api", "shop-api-db", "shop", "web"} {
@@ -57,17 +75,21 @@ func TestAddNetworkRefuses(t *testing.T) {
 	withServices(t, a, "shop-api", "web", "db", "worker-1")
 	withServices(t, a, "shop", "web", "api-db")
 	onNetworks(t, a, "shop-api", Network{Name: "shop", Service: "db"})
+	calls := fakeContainers(t, "shop", "", `"network create"*`)
 	for _, test := range []struct{ app, name, service, says string }{
-		{"shop-api", "default", "", "a network of Docker or moin"},
+		{"shop-api", proxyNetwork, "", "the proxy's network"},
 		{"shop-api", "shop_default", "", "not a network name"},
+		{"shop-api", "Shop", "", "not a network name"},
 		{"shop-api", "shop", "cache", "has no service cache, only db, web, worker-1"},
-		{"shop-api", "shop", "db", "is on shop already, as shop-api-db"},
+		{"shop-api", "shop", "db", "shop-api answers to shop-api-db on shop already"},
 		{"shop-api", "shop", "worker-1", "ends like the name of a container"},
-		{"shop-api-db", "shop", "", "db of shop-api answers to shop-api-db on shop already"},
-		{"shop", "shop", "api-db", "answers to shop-api-db on shop already"},
+		{"shop-api-db", "shop", "", "shop-api answers to shop-api-db on shop already"},
+		{"shop", "shop", "api-db", "shop-api answers to shop-api-db on shop already"},
 		{"gone", "shop", "", "no such app"},
+		// A network moin cannot make, like one of Docker's own.
+		{"web", "bridge", "", "make the network bridge"},
 	} {
-		_, err := AddNetworkHere(t.Context(), filepath.Dir(a.dir), test.app, test.name, test.service, io.Discard)
+		_, err := ChangeNetworkHere(t.Context(), filepath.Dir(a.dir), true, test.app, test.name, test.service)
 		if err == nil || !strings.Contains(err.Error(), test.says) {
 			t.Errorf("%s on %s, service %q: %v, want %q", test.app, test.name, test.service, err, test.says)
 		}
@@ -75,27 +97,91 @@ func TestAddNetworkRefuses(t *testing.T) {
 	if lines := a.networkList("shop-api"); !slices.Equal(lines, []Network{{Name: "shop", Service: "db"}}) {
 		t.Errorf("app.json changed: %v", lines)
 	}
-	if lines := a.networkList("shop"); len(lines) > 0 {
-		t.Errorf("app.json changed: %v", lines)
+	for _, app := range []string{"shop", "web", "shop-api-db"} {
+		if lines := a.networkList(app); len(lines) > 0 {
+			t.Errorf("app.json of %s changed: %v", app, lines)
+		}
 	}
-	// The main service named is the main service: shop-api-db and shop-api
-	// would both be shop-api-db on shop.
-	if service, err := a.networkService("shop-api", "web"); service != "" || err != nil {
-		t.Errorf("the main service by its name: %q, %v", service, err)
+	if got := changes(t, calls); !slices.Equal(got, []string{"network create --label " + labelNetwork + "=true bridge"}) {
+		t.Errorf("changes: %v", got)
 	}
 }
 
-// TestRemoveNetworkRefuses: rm takes off only what is on.
-func TestRemoveNetworkRefuses(t *testing.T) {
+// TestAddNetwork: the first app makes the network and joins it right
+// away, the next joins it, and nothing restarts. A container that cannot
+// join puts it all back.
+func TestAddNetwork(t *testing.T) {
 	a := newApps(t.TempDir())
+	dir := filepath.Dir(a.dir)
 	liveApp(t, a, "shop-api")
-	onNetworks(t, a, "shop-api", Network{Name: "shop"})
-	_, err := RemoveNetworkHere(t.Context(), filepath.Dir(a.dir), "shop-api", "other", "", io.Discard)
-	if err == nil || !strings.Contains(err.Error(), "shop-api is not on other as shop-api") {
+	liveApp(t, a, "shop-db")
+	calls := fakeContainers(t, "", "", "")
+	change, err := ChangeNetworkHere(t.Context(), dir, true, "shop-api", "shop", "web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if change != (NetworkChange{Service: "web", Answers: "shop-api", Made: true}) {
+		t.Errorf("change = %+v", change)
+	}
+	want := []string{"network create --label " + labelNetwork + "=true shop", "network connect --alias shop-api shop shop-api-web-1"}
+	if got := changes(t, calls); !slices.Equal(got, want) {
+		t.Errorf("changes %v, want %v", got, want)
+	}
+	if got := readCalls(t, calls); slices.ContainsFunc(got, func(call string) bool { return strings.HasPrefix(call, "compose") }) {
+		t.Errorf("it restarted: %v", got)
+	}
+
+	calls = fakeContainers(t, "shop", "", "")
+	if change, err := ChangeNetworkHere(t.Context(), dir, true, "shop-db", "shop", ""); err != nil || change.Made {
+		t.Errorf("the second app: %+v, %v", change, err)
+	}
+	if got := changes(t, calls); !slices.Equal(got, []string{"network connect --alias shop-db shop shop-db-web-1"}) {
+		t.Errorf("changes: %v", got)
+	}
+
+	liveApp(t, a, "blog")
+	calls = fakeContainers(t, "shop", "", `"network connect"*`)
+	if _, err := ChangeNetworkHere(t.Context(), dir, true, "blog", "other", ""); err == nil || !strings.Contains(err.Error(), "nothing changed") {
 		t.Errorf("err = %v", err)
 	}
-	if lines := a.networkList("shop-api"); len(lines) != 1 {
-		t.Errorf("app.json changed: %v", lines)
+	if lines := a.networkList("blog"); len(lines) > 0 {
+		t.Errorf("app.json kept %v", lines)
+	}
+	if got := changes(t, calls); !slices.Contains(got, "network rm other") {
+		t.Errorf("the network it made stays: %v", got)
+	}
+}
+
+// TestRemoveNetwork: an app leaves right away. The network stays while an
+// app is on it, stopped ones too, and goes with the last.
+func TestRemoveNetwork(t *testing.T) {
+	a := newApps(t.TempDir())
+	dir := filepath.Dir(a.dir)
+	liveApp(t, a, "shop-api")
+	liveApp(t, a, "shop-db")
+	onNetworks(t, a, "shop-api", Network{Name: "shop"})
+	onNetworks(t, a, "shop-db", Network{Name: "shop"})
+	if err := a.change("shop-db", func(state *App) error { state.Stopped = true; return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ChangeNetworkHere(t.Context(), dir, false, "shop-api", "other", ""); err == nil || !strings.Contains(err.Error(), "shop-api is not on other as shop-api") {
+		t.Errorf("err = %v", err)
+	}
+	calls := fakeContainers(t, "shop", "shop=shop-api", "")
+	change, err := ChangeNetworkHere(t.Context(), dir, false, "shop-api", "shop", "")
+	if err != nil || change.Gone {
+		t.Errorf("not the last: %+v, %v", change, err)
+	}
+	if got := changes(t, calls); !slices.Equal(got, []string{"network disconnect shop shop-api-web-1"}) {
+		t.Errorf("changes: %v", got)
+	}
+	calls = fakeContainers(t, "shop", "shop=shop-db", "")
+	change, err = ChangeNetworkHere(t.Context(), dir, false, "shop-db", "shop", "")
+	if err != nil || !change.Gone || !change.Stopped {
+		t.Errorf("the last: %+v, %v", change, err)
+	}
+	if got := changes(t, calls); !slices.Equal(got, []string{"network disconnect shop shop-db-web-1", "network rm shop"}) {
+		t.Errorf("changes: %v", got)
 	}
 }
 
@@ -128,70 +214,26 @@ func TestNetworksHere(t *testing.T) {
 	}
 }
 
-// TestJoinNetworks: each container joins the networks of its service,
-// under its app's name there, made when missing, and leaves those of
-// moin's it is no longer on. The app's own networks stay.
+// TestJoinNetworks: a container joins the networks of its service under
+// its app's name there, connects again when it is on one under another
+// name, and leaves those of moin's it is no longer on. The app's own
+// networks stay.
 func TestJoinNetworks(t *testing.T) {
 	a := newApps(t.TempDir())
 	liveApp(t, a, "shop-api")
-	onNetworks(t, a, "shop-api", Network{Name: "shop"}, Network{Name: "new"}, Network{Name: "shop", Service: "worker"})
-	calls := fakeNetworkDocker(t, map[string]string{
-		"network ls --filter label=" + labelNetwork: "shop old",
-		"network ls --format":                       "bridge shop old shop-api_default",
-		"ps -a":                                     "'shop-api-web-1 web shop-api_default,old' 'shop-api-worker-1 worker shop-api_default,shop' 'shop-api-db-1 db shop-api_default'",
-	})
-	if err := a.joinNetworks(t.Context(), "shop-api", "web"); err != nil {
+	onNetworks(t, a, "shop-api", Network{Name: "shop"}, Network{Name: "admin"}, Network{Name: "new"}, Network{Name: "jobs", Service: "worker"})
+	calls := fakeContainers(t, "'shop admin new old jobs'", "shop=shop-api admin=db old=shop-api", "")
+	if err := a.joinLocked(t.Context(), "shop-api", "web"); err != nil {
 		t.Fatal(err)
 	}
-	changes := []string{}
-	for _, call := range readCalls(t, calls) {
-		if strings.HasPrefix(call, "network connect") || strings.HasPrefix(call, "network disconnect") || strings.HasPrefix(call, "network create") {
-			changes = append(changes, call)
-		}
-	}
-	slices.Sort(changes)
 	want := []string{
-		"network connect --alias shop-api new shop-api-web-1",
-		"network connect --alias shop-api shop shop-api-web-1",
-		"network create --label " + labelNetwork + "=true new",
+		"network disconnect admin shop-api-web-1",
 		"network disconnect old shop-api-web-1",
+		"network connect --alias shop-api admin shop-api-web-1",
+		"network connect --alias shop-api new shop-api-web-1",
 	}
-	if !slices.Equal(changes, want) {
-		t.Errorf("changes:\n%s\nwant:\n%s", strings.Join(changes, "\n"), strings.Join(want, "\n"))
-	}
-
-	// A network of that name moin did not make stops it.
-	fakeNetworkDocker(t, map[string]string{
-		"network ls --format": "new",
-		"ps -a":               "'shop-api-web-1 web shop-api_default'",
-	})
-	if err := a.joinNetworks(t.Context(), "shop-api", "web"); err == nil || !strings.Contains(err.Error(), "did not make") {
-		t.Errorf("err = %v", err)
-	}
-}
-
-// TestPruneNetworks: a network goes with its last app, stopped apps
-// count, and Docker's own and the apps' networks stay.
-func TestPruneNetworks(t *testing.T) {
-	a := newApps(t.TempDir())
-	liveApp(t, a, "shop-api")
-	liveApp(t, a, "shop-db")
-	onNetworks(t, a, "shop-db", Network{Name: "shop"})
-	if err := a.change("shop-db", func(state *App) error { state.Stopped = true; return nil }); err != nil {
-		t.Fatal(err)
-	}
-	calls := fakeNetworkDocker(t, map[string]string{"network ls --filter label=" + labelNetwork: "shop left"})
-	if gone := a.pruneNetworks(t.Context()); !slices.Equal(gone, []string{"left"}) {
-		t.Errorf("says gone %v, want left", gone)
-	}
-	removed := []string{}
-	for _, call := range readCalls(t, calls) {
-		if strings.HasPrefix(call, "network rm") {
-			removed = append(removed, call)
-		}
-	}
-	if !slices.Equal(removed, []string{"network rm left"}) {
-		t.Errorf("removed %v, want only left", removed)
+	if got := changes(t, calls); !slices.Equal(got, want) {
+		t.Errorf("changes:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
 
@@ -201,10 +243,7 @@ func TestUpAppJoinsBeforeTheStart(t *testing.T) {
 	a := newApps(t.TempDir())
 	liveApp(t, a, "shop-api")
 	onNetworks(t, a, "shop-api", Network{Name: "shop"})
-	calls := fakeNetworkDocker(t, map[string]string{
-		"network ls --filter label=" + labelNetwork: "shop",
-		"ps -a": "'shop-api-web-1 web shop-api_default'",
-	})
+	calls := fakeContainers(t, "shop", "", "")
 	if err := a.upApp(t.Context(), "shop-api", a.composeJSON("shop-api"), a.live("shop-api"), t.Logf, "up", "-d", "--remove-orphans", "--force-recreate"); err != nil {
 		t.Fatal(err)
 	}
@@ -228,23 +267,24 @@ func TestUpAppJoinsBeforeTheStart(t *testing.T) {
 }
 
 // TestCheckNetworks: a deploy keeps a service of the app's networks, and
-// gives it no hostname but its name there.
+// gives it no hostname or container_name but its name there.
 func TestCheckNetworks(t *testing.T) {
 	a := newApps(t.TempDir())
 	liveApp(t, a, "shop-api")
 	onNetworks(t, a, "shop-api", Network{Name: "shop", Service: "db"})
 	for _, test := range []struct {
-		hostname, says string
-		gone           bool
+		key, value, says string
+		gone             bool
 	}{
-		{"", "", false},
-		{"shop-api-db", "", false},
-		{"shop-api", "its hostname shop-api would be a name on the network shop", false},
-		{"", "the service db, which the compose file no longer has", true},
+		{"", "", "", false},
+		{"hostname", "shop-api-db", "", false},
+		{"hostname", "shop-api", "its hostname shop-api would be a name on the network shop", false},
+		{"container_name", "shop-db", "its container_name shop-db would be a name on the network shop", false},
+		{"", "", "the service db, which the compose file no longer has", true},
 	} {
 		db := map[string]any{"image": "postgres:17"}
-		if test.hostname != "" {
-			db["hostname"] = test.hostname
+		if test.key != "" {
+			db[test.key] = test.value
 		}
 		services := map[string]any{"web": map[string]any{"image": "web"}, "db": db}
 		if test.gone {
@@ -253,25 +293,28 @@ func TestCheckNetworks(t *testing.T) {
 		release := &release{start: protocol.DeployStart{App: "shop-api"}, config: map[string]any{"services": services}, detected: protocol.Detected{Service: "web"}}
 		err := a.checkNetworks(release)
 		if test.says == "" && err != nil || test.says != "" && (err == nil || !strings.Contains(err.Error(), test.says)) {
-			t.Errorf("hostname %q, gone %v: %v, want %q", test.hostname, test.gone, err, test.says)
+			t.Errorf("%s %q, gone %v: %v, want %q", test.key, test.value, test.gone, err, test.says)
 		}
 	}
 }
 
 // TestRemoveLeavesTheNetworks: apps rm takes the app off its networks,
-// and one no app is on goes.
+// and names the one no app is on any more, which goes. Others stay.
 func TestRemoveLeavesTheNetworks(t *testing.T) {
 	a := newApps(t.TempDir())
 	liveApp(t, a, "shop-api")
-	onNetworks(t, a, "shop-api", Network{Name: "shop"})
-	calls := fakeNetworkDocker(t, map[string]string{"network ls --filter label=" + labelNetwork: "shop"})
-	if err := a.remove(t.Context(), "shop-api"); err != nil {
-		t.Fatal(err)
+	liveApp(t, a, "shop-db")
+	onNetworks(t, a, "shop-api", Network{Name: "shop"}, Network{Name: "admin"})
+	onNetworks(t, a, "shop-db", Network{Name: "shop"})
+	calls := fakeContainers(t, "'shop admin unused'", "", "")
+	gone, err := a.remove(t.Context(), "shop-api")
+	if err != nil || !slices.Equal(gone, []string{"admin"}) {
+		t.Errorf("gone %v, %v", gone, err)
 	}
-	if got := readCalls(t, calls); got[len(got)-1] != "network rm shop" {
-		t.Errorf("calls: %v", got)
+	if got := changes(t, calls); !slices.Equal(got, []string{"network rm admin"}) {
+		t.Errorf("changes: %v", got)
 	}
-	if body, _ := os.ReadFile(a.appFile("shop-api")); strings.Contains(string(body), "shop\"") {
-		t.Errorf("app.json: %s", body)
+	if lines := a.networkList("shop-api"); len(lines) > 0 {
+		t.Errorf("app.json: %v", lines)
 	}
 }

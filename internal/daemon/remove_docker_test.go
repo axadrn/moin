@@ -21,7 +21,7 @@ func TestRemoveStopsFollowing(t *testing.T) {
 		Password: &Password{User: "ada", Hash: "$2a$10$hash"},
 		Follow:   &Follow{Repo: "git@example.com:ada/gone-app.git", Branch: "main"},
 	})
-	if err := a.remove(t.Context(), "gone-app"); err != nil {
+	if _, err := a.remove(t.Context(), "gone-app"); err != nil {
 		t.Fatal(err)
 	}
 	if exists(a.deployKey("gone-app")) || exists(a.knownHosts("gone-app")) || exists(a.releaseDir("gone-app", 1)) {

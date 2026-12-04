@@ -161,8 +161,8 @@ A deploy only moves forward. Before it sends your folder, moin asks the server w
 | Command | What it does |
 | --- | --- |
 | `moin networks` | the networks of every server, each with its apps and the names they answer to there. `--server` narrows it |
-| `moin networks add <name> …` | put the app's main service on a network. moin makes the network with its first app, and says so. The apps there reach it by its name, like `shop-db`. `--service worker` puts another service on it, as `shop-db-worker`. [Several apps on one server](/docs/deploy#several-apps-on-one-server) |
-| `moin networks rm <name> …` | take the app off. The network goes with its last app: then it asks first, and says so |
+| `moin networks add <name> …` | put the app's main service on a network, right away. Nothing restarts. moin makes the network with its first app, and says so. The apps there reach it by its name, like `shop-db`. `--service worker` puts another service on it, as `shop-db-worker`. [Several apps on one server](/docs/deploy#several-apps-on-one-server) |
+| `moin networks rm <name> …` | take the app off, right away. The network goes with its last app: then it asks first, and says so |
 
 ## Backups
 
@@ -268,7 +268,7 @@ moin daemon uninstall
 - Without `--apps`: the daemon goes, and with it the backups, the restore checks and the reports. The apps keep running, with their data and HTTPS.
 - Without `--apps`, what the apps follow goes too, with their deploy keys. A push deploys nothing, also after moin is installed again.
 - Without `--apps`, public port 22 opens again and the firewall goes: `moin unlock` goes with moin, so nothing may stay closed behind it. The config forgets what was closed. It keeps the tunnel, which still carries the web. So a moin installed again keeps the web in the tunnel too.
-- With `--apps`: every app goes too, with its data, its images, its networks, the proxy, the tunnel and the firewall. So do `/etc/moin/config.yml` and the server's backup key. Your own backup key still opens the copies in the bucket. This can't be undone. The firewall goes first. When it can't, nothing else goes, and `moin unlock` stays.
+- With `--apps`: every app goes too, with its data, its images, its networks (it names each), the proxy, the tunnel and the firewall. So do `/etc/moin/config.yml` and the server's backup key. Your own backup key still opens the copies in the bucket. This can't be undone. The firewall goes first. When it can't, nothing else goes, and `moin unlock` stays.
 - Docker stays either way.
 - In a script, add `--yes`.
 

@@ -153,7 +153,7 @@ func (a *apps) connectProxy(ctx context.Context) error {
 //
 // An app on networks of moin's has compose make its containers first,
 // without starting them, so each is on its networks before it starts
-// (joinNetworks): one that reaches a database there at its start finds
+// (joinLocked): one that reaches a database there at its start finds
 // it.
 func (a *apps) upApp(ctx context.Context, app, composeJSON string, detected protocol.Detected, logf func(string, ...any), args ...string) error {
 	if a.changesNetworks(app, composeJSON, detected) {
@@ -174,7 +174,13 @@ func (a *apps) upApp(ctx context.Context, app, composeJSON string, detected prot
 		// Made anew once is enough.
 		args = slices.DeleteFunc(slices.Clone(args), func(arg string) bool { return arg == "--force-recreate" })
 	}
-	if err := a.joinNetworks(ctx, app, detected.Service); err != nil {
+	unlock, err := fileLock(a.networksLockFile())
+	if err != nil {
+		return err
+	}
+	err = a.joinLocked(ctx, app, detected.Service)
+	unlock()
+	if err != nil {
 		return fmt.Errorf("networks: %w", err)
 	}
 	return a.compose(ctx, app, composeJSON, logf, args...)

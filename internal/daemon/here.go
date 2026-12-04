@@ -65,9 +65,6 @@ type Result struct {
 	// CertificatePending are the addresses whose certificate from Let's
 	// Encrypt had not come when the deploy ended: after a deploy only.
 	CertificatePending []string `json:"certificate_pending,omitempty"`
-	// Network is what `networks add` and `networks rm` did: the service
-	// that joined or left, and whether the network was made or went.
-	Network *NetworkChange `json:"network,omitempty"`
 }
 
 // DeployHere deploys d on this server and writes the deploy log to out.
@@ -144,11 +141,11 @@ func StopHere(ctx context.Context, dir, app string) error {
 
 // RemoveHere removes the app from this server: its containers, images,
 // releases, env, domains and what it follows. Its volumes stay, and so
-// do its copies in the bucket.
-func RemoveHere(ctx context.Context, dir, app string) error {
+// do its copies in the bucket. It names the networks that went with it.
+func RemoveHere(ctx context.Context, dir, app string) ([]string, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
-		return err
+		return nil, err
 	}
 	return a.remove(ctx, app)
 }
