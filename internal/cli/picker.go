@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -65,17 +66,22 @@ type choice struct {
 	hint string
 }
 
-// choose asks question, with label the word of the line it shrinks to,
-// like Server, and returns the name picked. esc, Ctrl-C and a stop of
+// choose asks p's question, with label the word of the line it shrinks
+// to, like Server, and returns the name picked. esc, Ctrl-C and a stop of
 // any kind pick nothing, and nothing runs.
-func (t tty) choose(ctx context.Context, label, question string, choices []choice) (string, error) {
-	p := &picker{question: question, choices: choices}
+func (t tty) choose(ctx context.Context, label string, p *picker) (string, error) {
 	program := tea.NewProgram(p, tea.WithContext(ctx), tea.WithInput(t.in), tea.WithOutput(raw(t.out)))
 	if _, err := program.Run(); err != nil || ctx.Err() != nil || p.picked == "" {
 		fmt.Fprintln(t.out, style.Muted.Render("Nothing picked. Nothing ran."))
 		return "", errReported
 	}
-	t.picked(label, p.picked)
+	name := p.picked
+	if p.newApp && p.isNew {
+		name += style.Muted.Render(" (new)")
+	} else if p.newApp {
+		name += style.Muted.Render(" (update)")
+	}
+	t.picked(label, name)
 	return p.picked, nil
 }
 
@@ -89,8 +95,12 @@ func (t tty) picked(label, name string) {
 // scrolls.
 const pickerRows = 8
 
+// newAppRow is the first row of a question with newApp.
+const newAppRow = "+ New app"
+
 // picker is one question: its choices, what is typed to filter them,
-// and the row the cursor is on.
+// and the row the cursor is on. With newApp, as for a deploy, the first
+// row is "+ New app", which asks for its name, with suggest typed in.
 type picker struct {
 	question string
 	choices  []choice
@@ -99,12 +109,27 @@ type picker struct {
 	picked   string
 	// done is true once enter picked or esc stopped.
 	done bool
+
+	newApp  bool
+	suggest string
+	// naming is true while the name of the new app is typed into name.
+	naming bool
+	name   string
+	// problem says what is wrong with the name. taken is a name of an app
+	// there already: enter once more updates it.
+	problem string
+	taken   string
+	// isNew is true when the app picked is a new one.
+	isNew bool
 }
 
 func (p *picker) Init() tea.Cmd { return nil }
 
 func (p *picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if key, ok := msg.(tea.KeyPressMsg); ok {
+		if p.naming {
+			return p, p.typeName(key)
+		}
 		return p, p.press(key)
 	}
 	return p, nil
@@ -121,6 +146,10 @@ func (p *picker) press(key tea.KeyPressMsg) tea.Cmd {
 		if len(shown) == 0 {
 			return nil
 		}
+		if p.newApp && p.cursor == 0 {
+			p.naming, p.name = true, p.suggest
+			return nil
+		}
 		p.picked, p.done = shown[p.cursor].name, true
 		return tea.Quit
 	case "up":
@@ -128,10 +157,8 @@ func (p *picker) press(key tea.KeyPressMsg) tea.Cmd {
 	case "down":
 		p.cursor = max(min(p.cursor+1, len(shown)-1), 0)
 	case "backspace":
-		if p.filter != "" {
-			p.filter = string([]rune(p.filter)[:len([]rune(p.filter))-1])
-			p.cursor = 0
-		}
+		p.filter = dropLast(p.filter)
+		p.cursor = 0
 	default:
 		if key.Text != "" {
 			p.filter += key.Text
@@ -141,9 +168,52 @@ func (p *picker) press(key tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
-// shown are the choices whose name has what is typed.
+// typeName handles one key while the name of a new app is typed. enter
+// takes a good name; a name of an app there already takes a second enter,
+// and then updates it.
+func (p *picker) typeName(key tea.KeyPressMsg) tea.Cmd {
+	switch key.String() {
+	case "esc", "ctrl+c":
+		p.done = true
+		return tea.Quit
+	case "enter":
+		if err := checkApp(p.name); err != nil {
+			p.problem = err.Error()
+			return nil
+		}
+		exists := slices.ContainsFunc(p.choices, func(each choice) bool { return each.name == p.name })
+		if exists && p.taken != p.name {
+			p.taken = p.name
+			p.problem = p.name + " runs there already. enter again updates it, or type another name"
+			return nil
+		}
+		p.picked, p.isNew, p.done = p.name, !exists, true
+		return tea.Quit
+	case "backspace":
+		p.name = dropLast(p.name)
+	default:
+		if key.Text == "" {
+			return nil
+		}
+		p.name += key.Text
+	}
+	p.problem, p.taken = "", ""
+	return nil
+}
+
+// dropLast is text without its last letter.
+func dropLast(text string) string {
+	runes := []rune(text)
+	return string(runes[:max(len(runes)-1, 0)])
+}
+
+// shown are the choices whose name has what is typed, after "+ New app"
+// with newApp.
 func (p *picker) shown() []choice {
 	var shown []choice
+	if p.newApp {
+		shown = append(shown, choice{name: newAppRow})
+	}
 	for _, each := range p.choices {
 		if strings.Contains(each.name, strings.ToLower(p.filter)) {
 			shown = append(shown, each)
@@ -152,11 +222,20 @@ func (p *picker) shown() []choice {
 	return shown
 }
 
-// View is the question, the filter, and the rows around the cursor. A
-// picked question leaves nothing: choose writes its one line.
+// View is the question, the filter, and the rows around the cursor, or
+// the name of the new app being typed. A picked question leaves nothing:
+// choose writes its one line.
 func (p *picker) View() tea.View {
 	if p.done {
 		return tea.NewView("")
+	}
+	if p.naming {
+		lines := []string{style.Warning.Render("?") + " " + style.Bold.Render("Name of the new app?") + " " + p.name + style.Mark.UnsetPadding().Render(" ")}
+		if p.problem != "" {
+			lines = append(lines, "  "+style.Warning.Render(p.problem))
+		}
+		lines = append(lines, style.Dim.Render("enter ok  esc stop"))
+		return tea.NewView(strings.Join(lines, "\n"))
 	}
 	lines := []string{style.Warning.Render("?") + " " + style.Bold.Render(p.question) + " " + p.filter}
 	shown := p.shown()

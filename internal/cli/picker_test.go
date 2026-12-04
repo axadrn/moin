@@ -227,3 +227,80 @@ func TestPickerFollowsRename(t *testing.T) {
 		t.Errorf("app %q on %q, %v; want shop on web-9", app, flags.serverNamed(), err)
 	}
 }
+
+func deployApps() *picker {
+	return &picker{question: "Which app?", newApp: true, suggest: "my-folder", choices: []choice{{"shop", ""}, {"blog", ""}}}
+}
+
+// A deploy's question starts with "+ New app". It asks for the name,
+// with the suggestion typed in: enter takes it as a new app.
+func TestPickerNewApp(t *testing.T) {
+	p := deployApps()
+	if shown := p.shown(); len(shown) != 3 || shown[0].name != newAppRow {
+		t.Fatalf("shown %v, want + New app first", shown)
+	}
+	press(p, "enter")
+	if !p.naming || p.name != "my-folder" || !strings.Contains(p.View().Content, "Name of the new app?") || !strings.Contains(p.View().Content, " my-folder") {
+		t.Fatalf("naming %v, name %q:\n%s", p.naming, p.name, p.View().Content)
+	}
+	press(p, "backspace", "backspace", "backspace", "backspace", "backspace", "backspace", "a", "p", "p", "enter")
+	if !p.done || p.picked != "my-app" || !p.isNew {
+		t.Errorf("picked %q, new %v, want the new app my-app", p.picked, p.isNew)
+	}
+	// An app in the list is an update.
+	p = deployApps()
+	press(p, "down", "enter")
+	if p.picked != "shop" || p.isNew {
+		t.Errorf("picked %q, new %v, want an update of shop", p.picked, p.isNew)
+	}
+}
+
+// A name that breaks the rule is said and asked again. A name of an app
+// there already is said, and only a second enter updates it.
+func TestPickerNewAppName(t *testing.T) {
+	p := deployApps()
+	press(p, "enter", "X", "enter")
+	if p.done || !strings.Contains(p.View().Content, "is not an app name") {
+		t.Errorf("a bad name: done %v\n%s", p.done, p.View().Content)
+	}
+	p = deployApps()
+	press(p, "enter")
+	p.name = "shop"
+	press(p, "enter")
+	if p.done || !strings.Contains(p.View().Content, "shop runs there already") {
+		t.Fatalf("a taken name: done %v\n%s", p.done, p.View().Content)
+	}
+	press(p, "enter")
+	if !p.done || p.picked != "shop" || p.isNew {
+		t.Errorf("enter again: picked %q, new %v, want an update of shop", p.picked, p.isNew)
+	}
+	p = deployApps()
+	if press(p, "enter", "esc"); !p.done || p.picked != "" {
+		t.Errorf("esc while naming: picked %q", p.picked)
+	}
+}
+
+// The suggested name comes from the catalog app, the image or the
+// folder, cleaned to the rule of app names.
+func TestNewAppName(t *testing.T) {
+	for image, want := range map[string]string{
+		"ghcr.io/you/my-app:1.4":        "my-app",
+		"registry.example.com:5000/Web": "web",
+		"my_app@sha256:abc":             "my-app",
+	} {
+		if got := newAppName(image, ""); got != want {
+			t.Errorf("newAppName(%q) = %q, want %q", image, got, want)
+		}
+	}
+	if got := newAppName("", "umami"); got != "umami" {
+		t.Errorf("catalog: %q", got)
+	}
+	t.Chdir(filepath.Join(t.TempDir()))
+	if err := os.Mkdir("My Shop!", 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir("My Shop!")
+	if got := newAppName("", ""); got != "my-shop" {
+		t.Errorf("folder: %q, want my-shop", got)
+	}
+}

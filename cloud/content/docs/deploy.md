@@ -46,6 +46,20 @@ my-app · 3f2a9c1 → my-server
 
 moin sends the last commit of the folder to `my-server`, over SSH. The server builds it and starts it as `my-app`. `--app` names the app, never the folder. A name is lowercase letters, digits and dashes.
 
+Forgot `--app` or `--server`? On a terminal, `moin deploy` asks, like Vercel:
+
+```text
+✓ Server  my-server
+? Which app?
+▌ + New app
+  shop      ● running
+```
+
+- `+ New app` asks for its name. The name of your folder is typed in already. Change it, or press `enter`. With `--image`, it is the last part of the image. With `--catalog`, the catalog app's name.
+- Pick an app in the list, and the deploy updates it: `✓ App     shop (update)`.
+- Type the name of an app that is there already, and moin says so. `enter` once more updates it. moin never does that silently.
+- At the end moin shows the whole command: `moin deploy --app my-app --server my-server`. [When you leave out --server or --app](/docs/cli#when-you-leave-out---server-or---app)
+
 Every step shows a spinner while it runs, then a tick and how long it took. The output of Docker and of the build shows dimmed under the step. It goes away when the step is done, and stays when the step fails.
 
 An app is live when your browser trusts its address. On a new address, moin first waits for its HTTPS certificate from Let's Encrypt: `waiting for the certificate`. That takes a few seconds, a minute at most. Still none after a minute? The deploy is done all the same and says `No certificate yet for https://my-app.example.com. It comes by itself once its DNS points at this server.` With `--json`, those addresses are in `certificate_pending`. The next deploy does not wait for them again: it waits only for addresses the deploy before did not have.

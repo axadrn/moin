@@ -140,14 +140,17 @@ func pickMissing(ctx context.Context, on tty, flags *flagSet, rows []serverRow) 
 	}
 	if app == "" {
 		row := rows[0]
-		if row.err != nil || len(row.status.Apps) == 0 {
+		if row.err != nil || (len(row.status.Apps) == 0 && flags.newApp == nil) {
 			return stopMissing(flags, []string{row.server}, rows)
 		}
-		var choices []choice
-		for _, each := range row.status.Apps {
-			choices = append(choices, choice{each.Name, appState(on.out, each)})
+		question := &picker{question: "Which app?", newApp: flags.newApp != nil}
+		if flags.newApp != nil {
+			question.suggest = *flags.newApp
 		}
-		picked, err := on.choose(ctx, "App", "Which app?", choices)
+		for _, each := range row.status.Apps {
+			question.choices = append(question.choices, choice{each.Name, appState(on.out, each)})
+		}
+		picked, err := on.choose(ctx, "App", question)
 		if err != nil {
 			return err
 		}
@@ -171,7 +174,7 @@ func pickServer(ctx context.Context, on tty, rows []serverRow, app string) (stri
 		}
 		choices = append(choices, choice{row.server, hint})
 	}
-	return on.choose(ctx, "Server", "Which server?", choices)
+	return on.choose(ctx, "Server", &picker{question: "Which server?", choices: choices})
 }
 
 // stopMissing is the stop of a command for one app without --app or
@@ -431,7 +434,7 @@ func serverFlags(ctx context.Context, flags *flagSet, words int) (server string,
 			for _, name := range servers {
 				choices = append(choices, choice{name: name})
 			}
-			if server, err = on.choose(ctx, "Server", "Which server?", choices); err != nil {
+			if server, err = on.choose(ctx, "Server", &picker{question: "Which server?", choices: choices}); err != nil {
 				return "", nil, err
 			}
 			_ = flags.Set("server", server)

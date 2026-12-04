@@ -46,7 +46,7 @@ You typed `moin logs` and forgot which app. On a terminal, moin asks. One questi
 ```
 
 - `↑` `↓` move. Type a few letters to make a long list short. `enter` picks. `esc` stops, and nothing runs.
-- Then it asks which app, with its state: running, stopped or crashed.
+- Then it asks which app, with its state: running, stopped or crashed. `moin deploy` adds `+ New app` on top. It asks for the name, with your folder's name typed in. [Deploy your code](/docs/deploy#deploy-your-code)
 - moin always asks, even with one choice. Then the list has one row, and `enter` picks it. moin never picks on its own.
 - A question you answered shrinks to one line. At the end moin shows the whole command. Next time you can type it right away. Other values you typed show as placeholders there, like `<domain>`, so a secret never shows:
 

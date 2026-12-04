@@ -26,6 +26,10 @@ type flagSet struct {
 	serverFlag *string
 	yesFlag    *bool
 	jsonFlag   *bool
+	// newApp is the name a new app gets in the picker, suggested, for a
+	// command that makes one: deploy. Its "Which app?" starts with
+	// "+ New app". nil for every other command.
+	newApp *string
 	// command is what comes after -- for exec, shown at the end of the
 	// command to type.
 	command []string
