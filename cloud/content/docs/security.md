@@ -1,6 +1,6 @@
 ---
 title: "Security"
-description: "Who can command your server. SSH only over Tailscale. Tailnet Lock. Cloudflare Tunnel. The firewall. The proxy. The way back in. Updates you run yourself."
+description: "Who can command your server. SSH only over Tailscale. Tailnet Lock. Cloudflare Tunnel. The firewall. The way back in. Updates. What moin encrypts."
 group: "Servers and data"
 order: 2
 ---
@@ -253,6 +253,37 @@ What a watcher holds:
 Then they are root on it, as you are. They can read its apps, its data and its env vars. They can also use its bucket key, and that key can delete copies.
 
 That is why moin cloud keeps a second copy the server can only add to, never delete. [moin cloud](/docs/cloud#a-copy-your-server-cant-delete)
+
+## What moin encrypts, and with what
+
+Crypto comes in three kinds:
+
+- **A mailbox.** Anyone drops a letter in with the public key. Only the private key opens it. SSH, age, the key exchange of TLS and every signature work like this.
+- **A safe with one key.** The same key locks and opens it. AES and ChaCha20 work like this.
+- **A meat grinder.** It turns anything into a fingerprint, and nothing turns it back. bcrypt, SHA-256 and HMAC, a fingerprint with a secret in it, work like this.
+
+A quantum computer could one day open the mailbox kind. Safes and grinders hold.
+
+| Where | What for | With what | Safe against quantum computers? |
+| --- | --- | --- | --- |
+| Backups | every copy, in your bucket and in moin cloud | [age](https://age-encryption.org): the copy locked with ChaCha20-Poly1305, its own key sealed with ML-KEM-768 and X25519. [Encryption](/docs/backups#encryption) | yes |
+| Releases | that a download is ours | an Ed25519 signature, checked by moin and by `ssh-keygen` | not yet. It waits until OpenSSH and Go can check an ML-DSA signature |
+| Downloads | that a file is whole | SHA-256 sums of each release, and of the Railpack moin fetches | yes |
+| SSH | your commands to the server | the `ssh` of your system. With sshd, [OpenSSH 9.0](https://www.openssh.org/txt/release-9.0) and newer pick sntrup761x25519, [10.0](https://www.openssh.org/txt/release-10.0) and newer mlkem768x25519. Tailscale SSH offers mlkem768x25519 first, from [Go's SSH](https://github.com/golang/crypto/blob/v0.59.0/ssh/common.go) | depends on your ssh |
+| Tailscale | the private network to your server | [WireGuard](https://www.wireguard.com/protocol/): Curve25519, ChaCha20-Poly1305 | not yet |
+| TLS moin makes | reports to watchers, copies to your bucket and moin cloud, the CLI to moin cloud and GitHub, webhook alerts. Email alerts over SMTP with STARTTLS | Go's TLS as it comes, which offers X25519MLKEM768 first | depends on the other side |
+| Your apps' HTTPS | visitors on ports 80 and 443 | Traefik 3.6, with [Go's TLS as it comes](https://github.com/traefik/traefik/blob/v3.6.25/pkg/tls/tlsmanager.go), X25519MLKEM768 first. Certificates from Let's Encrypt, signed with [RSA 4096](https://doc.traefik.io/traefik/reference/install-configuration/tls/certificate-resolvers/acme/) | the key exchange depends on the browser. The certificates: not yet |
+| Cloudflare Tunnel | the web of your apps through Cloudflare | cloudflared [prefers X25519MLKEM768](https://github.com/cloudflare/cloudflared/blob/2026.9.3/crypto/doc.go) to Cloudflare, with a classic fallback | yes, unless it falls back |
+| moin cloud | what its watcher knows of your servers, like their names and your alert channels | AES-256-GCM. The key is not in the database | yes |
+| moin cloud | sign-in links, sessions, the tokens of your servers | random, and kept only as a SHA-256 fingerprint | yes |
+| App password | the password page in front of an app | a bcrypt hash. Never the password | yes |
+| Watcher | its sign-in cookie | HMAC-SHA256, with a key from your password | yes |
+| Webhook alerts | that an alert comes from your watcher | an HMAC-SHA256 signature | yes |
+| Deploy key | a branch moin follows, read only | an Ed25519 key, made with `ssh-keygen` | not yet |
+| Secrets on your server | env vars, the config, keys | plain files that only root can read, [below](#where-your-secrets-live). moin does not encrypt them on top | nothing to break |
+| Random values | keys, tokens, passwords moin makes | Go's `crypto/rand` | yes |
+
+moin uses the crypto that Go or the tool brings, as it comes. Nothing is made by hand.
 
 ## Where your secrets live
 

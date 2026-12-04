@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"filippo.io/age"
@@ -46,7 +47,7 @@ import (
 //	  access_key: …
 //	  secret_key: …
 //	backup_key:
-//	  public: age1…
+//	  public: age1pq1…
 //	  confirmed: true
 //	backups:
 //	  apps:
@@ -190,9 +191,11 @@ func (c Config) check() error {
 	if b := c.Bucket; b != nil && (b.Bucket == "" || b.AccessKey == "" || b.SecretKey == "") {
 		return errors.New("bucket: it needs bucket, access_key and secret_key")
 	}
+	// age's error quotes what it read: a secret pasted here stays out of
+	// the log.
 	if c.BackupKey != nil {
-		if _, err := age.ParseX25519Recipient(c.BackupKey.Public); err != nil {
-			return fmt.Errorf("backup_key: public is not the public half of a backup key, like age1…: %w", err)
+		if _, err := age.ParseHybridRecipient(c.BackupKey.Public); err != nil {
+			return errors.New("backup_key: public is not the public half of a post-quantum backup key, like age1pq1…")
 		}
 	}
 	for _, watcher := range c.Watchers {
@@ -235,6 +238,12 @@ func readConfig() (Config, error) {
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&config); err != nil && !errors.Is(err, io.EOF) {
 		return Config{}, fmt.Errorf("%s: %w", ConfigFile(), err)
+	}
+	// Your backup key of the old kind, X25519 alone, counts as none: every
+	// copy is for post-quantum keys now, and `moin` asks for a new one.
+	// The next change of the config drops it. It can go with MoveToAppJSON.
+	if key := config.BackupKey; key != nil && strings.HasPrefix(key.Public, "age1") && !strings.HasPrefix(key.Public, "age1pq1") {
+		config.BackupKey = nil
 	}
 	if err := config.check(); err != nil {
 		return Config{}, fmt.Errorf("%s: %w", ConfigFile(), err)

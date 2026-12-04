@@ -277,9 +277,9 @@ func CloudRestoreHere(ctx context.Context, dir string, r CloudRestore, out io.Wr
 		return Restored{}, err
 	}
 	b := a.backups
-	key, err := age.ParseX25519Identity(strings.TrimSpace(r.Key))
+	key, err := age.ParseHybridIdentity(strings.TrimSpace(r.Key))
 	if err != nil {
-		return Restored{}, errors.New("this is not a backup key: one starts with AGE-SECRET-KEY-1")
+		return Restored{}, errors.New("this is not a backup key: one starts with AGE-SECRET-KEY-PQ-1")
 	}
 	b.key = key
 	database, err := b.one(r.App, r.Database)

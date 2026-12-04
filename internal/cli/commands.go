@@ -58,11 +58,12 @@ var (
 		{"path", "<folder>", "a folder in the bucket for " + build.Name},
 		{"access-key", "<key>", "the access key ID"},
 		{"new-key", "", "a new backup key of yours, shown once on a terminal"},
-		{"public-key", "<age1…>", "the public half of a backup key you have, instead of a new one"},
+		{"public-key", "<age1pq1…>", "the public half of a backup key you have, instead of a new one"},
 		flagApp, flagServer, flagYes,
 	}
 	updateFlags = []commandFlag{
 		{"version", "<version>", "the catalog app's new version, like 2.15.1; left out, the newest images of the one it has"},
+		{"public-key", "<age1pq1…>", "the public half of a post-quantum backup key you have, for a server with none or one of the old kind"},
 		flagApp, flagServer,
 	}
 )
@@ -155,7 +156,7 @@ var commandTable = []commandGroup{
 		}},
 		{"backups set", "--every <1h>", "How often an app is copied. --keep 30d how long each copy stays", backupsSetFlags},
 		{"backups set", "--bucket <name>", "Where the server's copies go. The secret is asked or read from stdin", backupsSetFlags},
-		{"backups set", "--new-key", "A new backup key, shown once. Or --public-key age1… for one you have", backupsSetFlags},
+		{"backups set", "--new-key", "A new backup key, shown once. Or --public-key age1pq1… for one you have", backupsSetFlags},
 		{"backups confirm", "", "Paste your backup key to show you have it", []commandFlag{flagKeyFile, flagServer}},
 	}},
 	{"Servers", []commandRow{

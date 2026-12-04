@@ -22,8 +22,8 @@ import (
 // nothing of the database.
 func TestEncryptForTheServerAndForYou(t *testing.T) {
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
-	yours, _ := age.GenerateX25519Identity()
-	stranger, _ := age.GenerateX25519Identity()
+	yours, _ := age.GenerateHybridIdentity()
+	stranger, _ := age.GenerateHybridIdentity()
 	b := newBackups(newApps(t.TempDir()))
 	b.configure(Config{Name: "prod", BackupKey: &BackupKey{Public: yours.Recipient().String()}})
 	secret := []byte("SQLite format 3, and the names of every customer")
@@ -100,8 +100,8 @@ func TestEncryptWithoutYourKey(t *testing.T) {
 // The server's key is made once, for root only, and stays the same.
 func TestServerKey(t *testing.T) {
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
-	if _, err := serverKey(); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("a key before the first copy: %v", err)
+	if key, err := serverKey(); key != nil || err != nil {
+		t.Fatalf("a key before the first copy: %v %v", key, err)
 	}
 	first, err := makeServerKey()
 	if err != nil {
@@ -115,12 +115,36 @@ func TestServerKey(t *testing.T) {
 	if err != nil || info.Mode().Perm() != 0o600 || filepath.Base(serverKeyFile()) != "backup.key" {
 		t.Fatalf("%s: %v %v", serverKeyFile(), info, err)
 	}
-	if left, _ := filepath.Glob(serverKeyFile() + ".*"); len(left) != 0 {
+	if left, _ := filepath.Glob(serverKeyFile() + ".new-*"); len(left) != 0 {
 		t.Fatalf("left over: %v", left)
+	}
+	// A key of the old kind, X25519 alone, gives way to a post-quantum one.
+	old, _ := age.GenerateX25519Identity()
+	os.WriteFile(serverKeyFile(), []byte(old.String()+"\n"), 0o600)
+	third, err := makeServerKey()
+	if body, _ := os.ReadFile(serverKeyFile()); err != nil || third.String() == first.String() || string(body) != third.String()+"\n" {
+		t.Fatalf("the key of the old kind: %q %v", body, err)
 	}
 	os.WriteFile(serverKeyFile(), []byte("not a key"), 0o600)
 	if _, err := makeServerKey(); err == nil {
 		t.Fatal("a broken key file was replaced without a word")
+	}
+}
+
+// Your key of the old kind in the config counts as none: the daemon
+// runs, and `moin` asks for a new one.
+func TestOldBackupKeyInTheConfig(t *testing.T) {
+	old, _ := age.GenerateX25519Identity()
+	useConfig(t, "name: prod\nbucket:\n  bucket: b\n  access_key: k\n  secret_key: s\nbackup_key:\n  public: "+old.Recipient().String()+"\n  confirmed: true\n")
+	config, err := LoadConfig()
+	if err != nil || config.BackupKey != nil {
+		t.Fatalf("%+v %v", config.BackupKey, err)
+	}
+	if needs := backupKeyNeeds(config, nil); len(needs) != 1 || needs[0].Command != "moin backups set --new-key --server prod" {
+		t.Fatalf("needs: %v", needs)
+	}
+	if err := SetBackupKeyHere(old.Recipient().String()); err == nil {
+		t.Fatal("took a new key of the old kind")
 	}
 }
 
@@ -140,7 +164,7 @@ func TestBackupKeyHere(t *testing.T) {
 	if !strings.Contains(needs(), "backups set --new-key --server prod") {
 		t.Fatalf("without a key: %q", needs())
 	}
-	yours, _ := age.GenerateX25519Identity()
+	yours, _ := age.GenerateHybridIdentity()
 	public := yours.Recipient().String()
 	if err := SetBackupKeyHere("age1nope"); err == nil {
 		t.Fatal("kept a key that is none")
@@ -151,7 +175,7 @@ func TestBackupKeyHere(t *testing.T) {
 	if key, err := BackupKeyHere(); err != nil || key.Public != public || key.Confirmed || !strings.Contains(needs(), "backups confirm --server prod") {
 		t.Fatalf("a new key: %+v %v %q", key, err, needs())
 	}
-	other, _ := age.GenerateX25519Identity()
+	other, _ := age.GenerateHybridIdentity()
 	if err := ConfirmBackupKeyHere(other.Recipient().String()); err == nil {
 		t.Fatal("confirmed another key")
 	}
@@ -183,7 +207,7 @@ func TestBackupKeyHere(t *testing.T) {
 func TestSendCopyWithoutABucket(t *testing.T) {
 	journal(t)
 	b, database := shopWithSQLite(t)
-	yours, _ := age.GenerateX25519Identity()
+	yours, _ := age.GenerateHybridIdentity()
 	if err := SetBackupKeyHere(yours.Recipient().String()); err != nil {
 		t.Fatal(err)
 	}

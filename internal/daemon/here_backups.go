@@ -114,10 +114,10 @@ type Restore struct {
 	Key      string
 }
 
-// ErrNeedsYourKey is a restore without your key of a copy another server
-// made: the key of this one does not open it, and nothing changed. The
-// CLI says the command that opens it, which it knows as you typed it.
-var ErrNeedsYourKey = errors.New("the key of this server does not open the copy: another server made it. Nothing changed")
+// ErrNeedsYourKey is a restore without your key of a copy the server's key
+// does not open. It says no why, which moin cannot know. The CLI says the
+// command that opens it, which it knows as you typed it.
+var ErrNeedsYourKey = errors.New("this key does not open the copy")
 
 // Restored is how a restore ended: what the database went back to, and the
 // undo that brings back what it was before.
@@ -146,9 +146,9 @@ func restoreHere(ctx context.Context, a *apps, r Restore, out io.Writer) (Restor
 	b := a.backups
 	b.other = r.From
 	if r.Key != "" {
-		key, err := age.ParseX25519Identity(strings.TrimSpace(r.Key))
+		key, err := age.ParseHybridIdentity(strings.TrimSpace(r.Key))
 		if err != nil {
-			return Restored{}, errors.New("this is not a backup key: one starts with AGE-SECRET-KEY-1")
+			return Restored{}, errors.New("this is not a backup key: one starts with AGE-SECRET-KEY-PQ-1")
 		}
 		b.key = key
 	}

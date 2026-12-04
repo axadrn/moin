@@ -169,7 +169,7 @@ set_bucket() {
 }
 
 # new_key prints a new backup key, made with age as a script would.
-new_key() { "$work/age-keygen" 2>/dev/null | grep '^AGE-SECRET-KEY-1'; }
+new_key() { "$work/age-keygen" -pq 2>/dev/null | grep '^AGE-SECRET-KEY-PQ-1'; }
 
 # public_of <key> prints the public half of a backup key.
 public_of() { echo "$1" | "$work/age-keygen" -y; }

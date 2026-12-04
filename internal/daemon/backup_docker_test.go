@@ -39,7 +39,7 @@ type backupTest struct {
 	bucket   *Bucket
 	database protocol.Database
 	// yours is your backup key: every copy is encrypted for it too.
-	yours *age.X25519Identity
+	yours *age.HybridIdentity
 }
 
 func newBackupTest(t *testing.T, app string, compose map[string]any, database protocol.Database) *backupTest {
@@ -70,7 +70,7 @@ func newBackupTest(t *testing.T, app string, compose map[string]any, database pr
 	// A folder of its own in the bucket for every run.
 	test.bucket = &Bucket{Endpoint: endpoint, Region: "us-east-1", Bucket: "moin-test", Path: fmt.Sprintf("run-%d", time.Now().UnixNano()), AccessKey: "x", SecretKey: "y"}
 	_, _ = s3Client(test.bucket).CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String("moin-test")})
-	yours, _ := age.GenerateX25519Identity()
+	yours, _ := age.GenerateHybridIdentity()
 	test.yours = yours
 	test.b.configure(Config{Name: "prod", Bucket: test.bucket, BackupKey: &BackupKey{Public: yours.Recipient().String()}, Backups: Backups{Apps: map[string]Schedule{app: {Every: "15m", Keep: "1d"}}}})
 	t.Cleanup(func() { test.b.configure(Config{}) })
@@ -592,7 +592,7 @@ func (test *backupTest) encryptedForBoth(copy protocol.Copy) {
 	if err != nil {
 		test.t.Fatal(err)
 	}
-	stranger, _ := age.GenerateX25519Identity()
+	stranger, _ := age.GenerateHybridIdentity()
 	for name, key := range map[string]age.Identity{"the server's key": server, "your key": test.yours} {
 		plain, err := DecryptCopy(bytes.NewReader(raw), key)
 		if err != nil {

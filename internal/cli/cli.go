@@ -150,7 +150,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	case "version", "--version":
 		return version(rest, stdout)
 	case "update":
-		return update(ctx, rest, stdout)
+		return update(ctx, rest, stdin, stdout)
 	case "servers":
 		return servers(ctx, rest, stdin, stdout)
 	case "deploy":

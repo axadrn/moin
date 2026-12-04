@@ -44,7 +44,7 @@ Right after, moin shows your backup key, once, and asks you to paste it back. [Y
   echo "$SECRET_KEY" | moin backups set --server my-server --endpoint https://s3.example.com --bucket backups --access-key <access key>
   ```
 
-  A script never sees a new backup key. Give the server one you have in the same call: add `--public-key age1…`.
+  A script never sees a new backup key. Give the server one you have in the same call: add `--public-key age1pq1…`.
 
 - `--region` is the bucket's region, default `us-east-1`. `--path` is a folder in the bucket. Leave `--endpoint` out for AWS S3.
 - The key lives on the server, in `/etc/moin/config.yml`, readable only by root. [Server config](/docs/config#bucket)
@@ -58,7 +58,7 @@ Without a bucket and without [moin cloud](#copies-to-moin-cloud), moin copies no
 my-server
 The copies of my-server go to moin cloud. It has no bucket of its own.
 ✓ The daily check last restored a copy of every database 3h ago.
-✓ Every copy is encrypted for your backup key, which you confirmed: age1…
+✓ Every copy is encrypted for your backup key, which you confirmed: age1pq1…
 ```
 
 ## Lock your bucket
@@ -144,14 +144,27 @@ Without a bucket there is no copy before a deploy, and no `moin backups add`: it
 
 ## Encryption
 
-Every copy is encrypted on the server before it leaves, with [age](https://age-encryption.org). Your bucket only ever holds encrypted copies.
+Every copy is encrypted on the server before it leaves, with [age](https://age-encryption.org) and post-quantum keys. Your bucket only ever holds encrypted copies.
+
+A post-quantum key is two keys in one: ML-KEM-768, made to hold against a quantum computer, and X25519, the classic one. To open a copy without the key, someone has to break both. So a copy taken today stays closed, even for someone who keeps it until such a computer exists.
 
 Each copy opens with either of two keys:
 
 - **The server's key.** The server makes it before its first copy, in `/etc/moin/backup.key`, root only. The daily check and a restore open the copies with it.
-- **Your backup key.** It is made on your laptop and shown to you once. The server only gets its public half, `age1…`. With it, the server can write copies for you, but never read one.
+- **Your backup key.** It is made on your laptop and shown to you once. The server only gets its public half, `age1pq1…`. With it, the server can write copies for you, but never read one.
 
 When the server is gone, its key is gone with it. Then only your key opens its copies. So keep it in your password manager.
+
+Everything else moin encrypts: [What moin encrypts, and with what](/docs/security#what-moin-encrypts-and-with-what).
+
+### Keys from before
+
+Before post-quantum keys, both keys were X25519 alone: your key started with `AGE-SECRET-KEY-1`, its public half with `age1`. moin now opens only copies made with post-quantum keys.
+
+- `moin update --server my-server` makes your new key with you, on a terminal, right after the update. It is shown once, and you paste it back, as below. In the few seconds between the update and your new key, a copy is for the server's key alone.
+- In a script, give it one you have: `moin update --server my-server --public-key age1pq1…`. Without either, it stops before anything changes. The same line runs again as it is: a server that has the key just updates.
+- The server's own key is new too. Its old one is gone, so moin no longer opens a copy from before. Take a fresh backup right after the update: `moin backups add --app my-app --server my-server`.
+- A copy from before opens only by hand, with your old key and the `age` tool: `age -d -i old-key.txt <copy>`, as in [your copies without moin](#your-copies-without-moin). Keep your old key until those copies expire.
 
 ## Your backup key
 
@@ -162,7 +175,7 @@ Your backup key for my-server. It is shown once.
 Every copy is encrypted before it leaves the server. When the server is gone,
 only this key reads the copies. Keep it in your password manager.
 
-  AGE-SECRET-KEY-1…
+  AGE-SECRET-KEY-PQ-1…
 
 ? Paste your backup key, to confirm that you have it:
 ✓ Your key opens the copies of my-server: it read the copy 20261127T140000Z-118204 of /data/my-app.db from the bucket to the end
@@ -174,7 +187,7 @@ To confirm it, moin takes a fresh copy of the server's smallest database. It fet
 - `moin backups --server my-server` says on top whether every copy is encrypted for a key you confirmed, and shows its public half.
 - `moin backups set --server my-server --new-key` makes a new key. The copies made so far only open with the old one, so it asks first.
 - A new key is shown only on a terminal, never in a script's log. Without one, moin stops.
-- One key for several servers: `moin backups set --server staging --public-key age1…` with the public half of the key you have. `moin backups --server production` shows it.
+- One key for several servers: `moin backups set --server staging --public-key age1pq1…` with the public half of the key you have. `moin backups --server production` shows it.
 - Your key goes to the server only for a restore that needs it, on stdin, never on a command line. The server uses it for that restore and writes it nowhere.
 
 ## See your backups
@@ -192,7 +205,7 @@ my-server
 BUCKET    ENDPOINT                 REGION   PATH   ACCESS KEY
 backups   https://s3.example.com   auto     moin   AKIA…
 ✓ Locked: a hacked server can't delete your copies.
-✓ Every copy is encrypted for your backup key, which you confirmed: age1…
+✓ Every copy is encrypted for your backup key, which you confirmed: age1pq1…
 
 my-app on my-server
 A copy every 1h, each kept 7d.
@@ -386,7 +399,7 @@ moin backups --app my-app --server new --from my-server
 moin backups restore --app my-app --server new --from my-server --to <copy>
 ```
 
-- `moin backups set --server new --bucket backups` takes the same bucket. Give it your old key with `moin backups set --server new --public-key age1…`, or take a new one.
+- `moin backups set --server new --bucket backups` takes the same bucket. Give it the key of your other server with `moin backups set --server new --public-key age1pq1…`, or take a new one.
 - `--from my-server` reads the copies the server `my-server` made, under its name: in the bucket, and in moin cloud.
 - The new server's own key can't open the old copies, so moin asks for your backup key. `--key-file key.txt` reads it from a file, `--key-file -` from stdin.
 - In a script, add `--key-file` and `--yes`.
@@ -423,7 +436,7 @@ A bucket can't rename a folder, and a locked copy can't move. So nothing moves:
 
 ## Your copies without moin
 
-The copies of a database are in `<path>/<server>/<app>/<database>/copies/` in your bucket. Each is an [age](https://age-encryption.org) file. Put your backup key in a file, `key.txt`, and open a copy with the `age` tool:
+The copies of a database are in `<path>/<server>/<app>/<database>/copies/` in your bucket. Each is an [age](https://age-encryption.org) file. Put your backup key in a file, `key.txt`, and open a copy with the `age` tool, version 1.3 or newer:
 
 ```bash
 age -d -i key.txt 20261127T140000Z-118204.db.gz.age | gunzip > my-app.db

@@ -21,7 +21,7 @@ import (
 
 // encryptedCopy is body as a copy lies in the bucket: gzipped for SQLite,
 // and encrypted for key.
-func encryptedCopy(t *testing.T, body string, zipped bool, key *age.X25519Identity) []byte {
+func encryptedCopy(t *testing.T, body string, zipped bool, key *age.HybridIdentity) []byte {
 	t.Helper()
 	var copy bytes.Buffer
 	encrypted, err := age.Encrypt(&copy, key.Recipient())
@@ -42,8 +42,8 @@ func encryptedCopy(t *testing.T, body string, zipped bool, key *age.X25519Identi
 // Confirming your key opens a copy on your laptop: it passes only with
 // the key the copy was made for, on a copy that is whole and a database.
 func TestOpenCopy(t *testing.T) {
-	yours, _ := age.GenerateX25519Identity()
-	other, _ := age.GenerateX25519Identity()
+	yours, _ := age.GenerateHybridIdentity()
+	other, _ := age.GenerateHybridIdentity()
 	rows := strings.Repeat("rows ", 20000)
 	sqlite := encryptedCopy(t, sqliteStart+rows, true, yours)
 	postgres := encryptedCopy(t, postgresStart+rows, false, yours)
@@ -73,7 +73,7 @@ func TestOpenCopy(t *testing.T) {
 	if err := openCopy(bytes.NewReader(encryptedCopy(t, "an error page that is long enough", true, yours)), "mysql", yours); err == nil {
 		t.Error("gzipped text that is no database passed")
 	}
-	if err := openCopy(bytes.NewReader(sqlite), "", other); err == nil || !strings.Contains(err.Error(), "the key does not open this copy") {
+	if err := openCopy(bytes.NewReader(sqlite), "", other); err == nil || !strings.Contains(err.Error(), "this key does not open the copy") {
 		t.Errorf("another key: %v", err)
 	}
 	if err := openCopy(bytes.NewReader(sqlite[:len(sqlite)/2]), "", yours); err == nil {
@@ -271,7 +271,7 @@ func TestRestoreNeedsYourKey(t *testing.T) {
 // --key-file sends your key to the server on ssh's stdin, never as an
 // argument. - reads it from stdin, and a file may hold comments.
 func TestRestoreWithKeyFile(t *testing.T) {
-	key, _ := age.GenerateX25519Identity()
+	key, _ := age.GenerateHybridIdentity()
 	dir := t.TempDir()
 	sent, runs := filepath.Join(dir, "sent"), filepath.Join(dir, "runs")
 	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\nread -r line\nprintf '%s' \"$line\" > " + sent + "\necho '{\"database\": \"data/app.db\", \"to\": \"c1\", \"undo\": \"undo-u1\"}'\n"
@@ -341,11 +341,11 @@ func TestBackupsSetStops(t *testing.T) {
 		"backups set --server web-1 --bucket b --every 1h":     "changes one thing at a time",
 		"backups set --server web-1 --new-key --public-key a":  "changes one thing at a time",
 		"backups set --server web-1 --bucket b --new-key":      "Only --public-key may come with --bucket",
-		"backups set --server web-1 --bucket b --public-key x": "--public-key is not the public half of a backup key",
+		"backups set --server web-1 --bucket b --public-key x": "--public-key is not the public half of a post-quantum backup key",
 		"backups set --app shop --server web-1 --bucket b":     "the bucket and the backup key are the server's, not an app's",
 		"backups set --server web-1":                           "moin backups set needs what to set",
-		"backups set --server web-1 --public-key not-a-key":    "--public-key is not the public half of a backup key",
-		"backups set --server web-1 --new-key":                 "a new backup key is shown only on a terminal. Or give one you have: `moin backups set --server web-1 --public-key <age1…>`",
+		"backups set --server web-1 --public-key not-a-key":    "--public-key is not the public half of a post-quantum backup key",
+		"backups set --server web-1 --new-key":                 "a new backup key is shown only on a terminal. Or give one you have: `moin backups set --server web-1 --public-key <age1pq1…>`",
 	} {
 		err := run(t.Context(), strings.Fields(args), strings.NewReader(""), io.Discard)
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -391,7 +391,7 @@ func TestSetBucketWithoutATerminal(t *testing.T) {
 		t.Errorf("said %q", said)
 	}
 	// With --public-key, a script sets the bucket and your key at once.
-	key, _ := age.GenerateX25519Identity()
+	key, _ := age.GenerateHybridIdentity()
 	out.Reset()
 	if err := backups(t.Context(), append(args, "--public-key", key.Recipient().String()), strings.NewReader("the-secret\n"), &out); err != nil {
 		t.Fatal(err)
@@ -407,7 +407,7 @@ func TestSetBucketWithoutATerminal(t *testing.T) {
 // --public-key gives the server a key you have. Off a terminal it says
 // to confirm it, and a server that has a key needs --yes first.
 func TestSetPublicKey(t *testing.T) {
-	key, _ := age.GenerateX25519Identity()
+	key, _ := age.GenerateHybridIdentity()
 	public := key.Recipient().String()
 	runs := fakeSSH(t, `null`)
 	var out strings.Builder
@@ -494,9 +494,9 @@ func TestBackupsShowsCopiesWithoutWhereCopiesGo(t *testing.T) {
 // --bucket with --public-key on a server that has a key asks first, before
 // anything changes: without --yes and a terminal, the bucket stays too.
 func TestSetBucketAsksBeforeAnotherKey(t *testing.T) {
-	key, _ := age.GenerateX25519Identity()
+	key, _ := age.GenerateHybridIdentity()
 	runs := fakeSSH(t, `{"public": "`+key.Recipient().String()+`"}`)
-	other, _ := age.GenerateX25519Identity()
+	other, _ := age.GenerateHybridIdentity()
 	args := []string{"set", "--server", "web-1", "--bucket", "b", "--access-key", "k", "--public-key", other.Recipient().String()}
 	err := backups(t.Context(), args, strings.NewReader("the-secret\n"), io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "add --yes") {

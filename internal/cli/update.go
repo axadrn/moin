@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/axadrn/moin/internal/build"
@@ -168,13 +169,17 @@ func writeCheck(file string, check updateCheck) {
 // --server <server>`, the server to this CLI's version, and `moin update
 // --app <app> --server <server>`, a catalog app to the newest images of
 // its version.
-func update(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("update", "update, update --server <server>, or update --app <app> --server <server> [--version <version>]").withApp()
+func update(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
+	flags := newFlags("update", "update, update --server <server> [--public-key <age1pq1…>], or update --app <app> --server <server> [--version <version>]").withApp()
 	version := flags.String("version", "", flags.does("version"))
+	public := flags.String("public-key", "", flags.does("public-key"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() > 0 {
+		return flags.wrong()
+	}
+	if *public != "" && (flags.serverNamed() == "" || flags.appNamed() != "") {
 		return flags.wrong()
 	}
 	switch {
@@ -185,7 +190,7 @@ func update(ctx context.Context, args []string, stdout io.Writer) error {
 		}
 		return updateApp(ctx, flags, app, *version, stdout)
 	case flags.serverNamed() != "":
-		return updateServer(ctx, flags.serverNamed(), stdout)
+		return updateServer(ctx, flags.serverNamed(), *public, stdin, stdout)
 	}
 	path, err := os.Executable()
 	if err == nil {
@@ -241,8 +246,9 @@ func updateSelf(ctx context.Context, path string, stdout io.Writer) error {
 
 // updateServer puts this CLI's version of moin on a server. A release is
 // downloaded by the server itself and checked there; a build of your own
-// is copied over.
-func updateServer(ctx context.Context, server string, stdout io.Writer) error {
+// is copied over. A server whose backup key of yours is of the old kind
+// gets a post-quantum one right after (newKeyFor).
+func updateServer(ctx context.Context, server, public string, stdin io.Reader, stdout io.Writer) error {
 	info, err := probe(ctx, server)
 	if err != nil {
 		return err
@@ -253,22 +259,77 @@ func updateServer(ctx context.Context, server string, stdout io.Writer) error {
 	if info.version == "" {
 		return noMoin(server)
 	}
-	if build.IsRelease(build.Version) && info.version == build.Version {
-		done(stdout, "%s runs %s %s already", server, build.Name, build.Version)
-		return nil
-	}
 	if build.NewerVersion(info.version, build.Version) {
 		return fmt.Errorf("%s runs %s, newer than this CLI. Update the CLI first with `%s update`", server, info.version, build.Name)
 	}
-	step(stdout, "putting %s %s on %s, it runs %s now", build.Name, build.Version, server, info.version)
-	if build.IsRelease(build.Version) {
-		err = sshRun(ctx, server, hereLine("update", build.Version), nil, io.Discard, os.Stderr)
-	} else {
-		err = installMoin(ctx, server, info.arch)
-	}
-	if err != nil {
+	if err := checkPublicKey(server, public); err != nil {
 		return err
 	}
-	done(stdout, "%s runs %s %s", server, build.Name, build.Version)
-	return nil
+	terminal := shows(stdin, stdout)
+	// Asked before the update, so a stop changes nothing. A server that
+	// can't answer is asked again after it.
+	has, asked := backupKey(ctx, server)
+	needs := false
+	if asked == nil {
+		if needs, err = newKeyFor(server, has, public, terminal); err != nil {
+			return err
+		}
+	}
+	if build.IsRelease(build.Version) && info.version == build.Version {
+		done(stdout, "%s runs %s %s already", server, build.Name, build.Version)
+	} else {
+		step(stdout, "putting %s %s on %s, it runs %s now", build.Name, build.Version, server, info.version)
+		if build.IsRelease(build.Version) {
+			err = sshRun(ctx, server, hereLine("update", build.Version), nil, io.Discard, os.Stderr)
+		} else {
+			err = installMoin(ctx, server, info.arch)
+		}
+		if err != nil {
+			return err
+		}
+		done(stdout, "%s runs %s %s", server, build.Name, build.Version)
+	}
+	if asked != nil {
+		if has, err = backupKey(ctx, server); err != nil {
+			return err
+		}
+		if needs, err = newKeyFor(server, has, public, terminal); err != nil {
+			return err
+		}
+	}
+	if !needs {
+		return nil
+	}
+	if oldKey(has) {
+		fmt.Fprintln(stdout, style.Warning.Render("!")+" "+server+" encrypts its copies with post-quantum keys from now on, so your backup key is new too.")
+		fmt.Fprintln(stdout, "  The copies made so far open only by hand, with `age -d -i <your old key>`. Keep it until they expire.")
+	}
+	return newBackupKey(ctx, server, public, stdin, stdout)
+}
+
+// newKeyFor says whether the update gives server a backup key of yours:
+// a new one in place of one of the old kind, or public, from
+// --public-key, for a server with none or one of the old kind. A server
+// that has public already needs nothing, so a script runs again as it
+// is. It stops when a new key can't be shown, without a terminal, and
+// when public is not the key the server has.
+func newKeyFor(server string, has *daemon.BackupKey, public string, terminal bool) (bool, error) {
+	old := oldKey(has)
+	switch {
+	case public != "" && has != nil && has.Public == public:
+		return false, nil
+	case public != "" && has != nil && !old:
+		return false, fmt.Errorf("%s has another backup key of yours. Take this one with `%s backups set --server %s --public-key <age1pq1…>`", server, build.Name, server)
+	case public != "":
+		return true, nil
+	case old && !terminal:
+		return false, fmt.Errorf("%s encrypts its copies with post-quantum keys from now on, so it needs a new backup key of yours. Update it on a terminal, which makes one and shows it once. Or make one with `age-keygen -pq` and give its public half: `%s update --server %s --public-key <age1pq1…>`", server, build.Name, server)
+	}
+	return old, nil
+}
+
+// oldKey says the server has a backup key of yours of the old kind, X25519
+// alone, as a server before this version answers it.
+func oldKey(has *daemon.BackupKey) bool {
+	return has != nil && !strings.HasPrefix(has.Public, "age1pq1")
 }
