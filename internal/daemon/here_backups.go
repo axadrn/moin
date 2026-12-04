@@ -117,7 +117,7 @@ type Restore struct {
 // ErrNeedsYourKey is a restore without your key of a copy the server's key
 // does not open. It says no why, which moin cannot know. The CLI says the
 // command that opens it, which it knows as you typed it.
-var ErrNeedsYourKey = errors.New("this key does not open the copy")
+var ErrNeedsYourKey = errors.New("the server's key does not open this copy")
 
 // Restored is how a restore ended: what the database went back to, and the
 // undo that brings back what it was before.
