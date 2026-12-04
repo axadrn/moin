@@ -2,7 +2,7 @@
 title: "Tailscale"
 description: "A private network of your own devices. Why SSH should only come over it. Tailnet Lock. The one rule a server needs. Key expiry."
 group: "Basics"
-order: 5
+order: 6
 ---
 
 Tailscale builds a private network of your own devices. Your laptop, your phone, your servers. That network is your tailnet.
@@ -35,10 +35,10 @@ So moin moves SSH there. Right after the first deploy, it asks:
 Enter means yes. moin puts the server in your tailnet. It opens a new SSH session over Tailscale. Only when that works does port 22 close to the internet. Then it prints the new line for `~/.ssh/config`:
 
 ```text
-  moin reaches my-server at my-server.tail0000.ts.net from now on.
+  moin reaches my-server at 100.64.0.7 from now on.
   For ssh of your own, point my-server at the tailnet. In ~/.ssh/config, set:
     Host my-server
-      HostName my-server.tail0000.ts.net
+      HostName 100.64.0.7
 ```
 
 moin never edits that file itself. You change `HostName`, and `ssh my-server` goes over Tailscale from then on. moin itself needs no line: it connects to the server at its tailnet address from then on, under the name you gave it. [SSH only over Tailscale](/docs/security#ssh-only-over-tailscale)

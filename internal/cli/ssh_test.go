@@ -97,20 +97,6 @@ func TestPickRelease(t *testing.T) {
 	}
 }
 
-// TestIsPublicKey takes one line of a .pub file, never a private key.
-func TestIsPublicKey(t *testing.T) {
-	for body, want := range map[string]bool{
-		"ssh-ed25519 AAAAC3Nz ada@laptop\n":                           true,
-		"ecdsa-sha2-nistp256 AAAAE2 ada\n":                            true,
-		"-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEA\n": false,
-		"ssh-ed25519 AAAA a\nssh-ed25519 BBBB b\n":                    false,
-	} {
-		if got := isPublicKey([]byte(body)); got != want {
-			t.Errorf("isPublicKey(%q) = %v, want %v", body, got, want)
-		}
-	}
-}
-
 // TestDeployNeedsTheApp: a catalog deploy names the app too. The folder
 // and the catalog never name it.
 func TestDeployNeedsTheApp(t *testing.T) {

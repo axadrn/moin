@@ -78,7 +78,7 @@ Your app is live, with HTTPS. On a fresh server both steps take about two minute
 1. `moin servers add` installed Docker and moin on the server, once, and gave it its name.
 2. `moin deploy` logged in to `my-server` over SSH, with your key.
 3. It sent the last commit of the folder, as the app `my-app`. Changes you did not commit stay on your laptop.
-4. The server built the app and started it.
+4. The server built the app and started it, behind the [proxy](/docs/basics/proxy) on ports 80 and 443.
 5. It gave the app an address that needs no DNS: `https://my-app.203-0-113-7.sslip.io`. Not on a server behind NAT, like on AWS EC2, Google Cloud or Azure: there, add a domain with `moin domains add my-app.example.com --app my-app --server my-server`. [Your own domain](/docs/basics/dns#your-own-domain)
 
 `--app` names the app, `--server` the server. moin never takes either from your folder. The next release is the same command.

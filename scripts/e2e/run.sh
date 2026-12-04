@@ -377,15 +377,34 @@ cd "$work/$shop" || exit 1
 
 step "7. The team: keys, and a sudo user"
 ssh-keygen -q -t ed25519 -N '' -C anna@e2e -f "$work/anna"
+ssh-keygen -q -t ed25519 -N '' -C bob@e2e -f "$work/bob"
 anna() { ssh -i "$work/anna" -o IdentitiesOnly=yes -o IdentityAgent=none prod true; }
-expect "moin keys add anna.pub --server prod" "anna@e2e may log in to prod" moin keys add "$work/anna.pub" --server prod
-expect "moin keys --server prod lists anna" "anna@e2e" moin keys --server prod --json
+fingerprint() { ssh-keygen -lf "$1" | cut -d' ' -f2; }
+out=$(moin keys add "$work/anna.pub" --server prod 2>&1) && fail "moin keys add without --name stops" "$out"
+said "it says to name the key" "--name <person>"
+expect "moin keys add anna.pub --name anna --server prod" "anna may log in to prod" moin keys add "$work/anna.pub" --name anna --server prod
+out=$(moin keys add "$work/bob.pub" --name anna --server prod 2>&1) && fail "a name on a second key stops" "$out"
+said "it says the name is taken" "taken"
+expect "moin keys --server prod lists anna by name" '"name": *"anna"' moin keys --server prod --json
 expect "moin keys without --server lists every server, each by name" '"server": *"prod"' moin keys --json
 anna || fail "anna logs in with her key"
 pass "anna logs in with her key"
-expect "moin keys rm anna@e2e --server prod" "anna@e2e can no longer log in" moin keys rm anna@e2e --server prod --yes
+expect "moin keys rm anna --server prod" "anna can no longer log in" moin keys rm anna --server prod --yes
+said "it lists what to change" "the bucket's secret key"
 anna 2>/dev/null && fail "anna is out again"
 pass "anna is out again"
+cut -d' ' -f1,2 "$work/bob.pub" | ssh prod 'cat >> /root/.ssh/authorized_keys'
+expect "a key without a name shows unknown, with the command that names it" "unknown.*SHA256:" moin keys --server prod
+said "the command names it" "keys rename <fingerprint> <name> --server prod"
+out=$(moin keys add "$work/bob.pub" --name bob --server prod 2>&1) && fail "moin keys add of a key that is there stops" "$out"
+said "it says the key is there" "on prod already, as unknown"
+expect "moin keys rename <fingerprint> bob gives the key a name, and says so" "The key SHA256:.* is now called bob" moin keys rename "$(fingerprint "$work/bob.pub")" bob --server prod
+expect "moin keys lists bob by name" '"name": *"bob"' moin keys --server prod --json
+echo "$(cut -d' ' -f1,2 "$work/anna.pub") bob" | ssh prod 'cat >> /root/.ssh/authorized_keys'
+out=$(moin keys rm bob --server prod --yes 2>&1) && fail "two keys called bob, written by hand: moin keys rm bob stops" "$out"
+said "it lists both keys and says to take one out by its fingerprint" "ssh-ed25519 SHA256:.*keys rm <fingerprint>"
+expect "moin keys rm <fingerprint> takes anna's key out" "can no longer log in" moin keys rm "$(fingerprint "$work/anna.pub")" --server prod --yes
+expect "moin keys rm bob takes bob out" "bob can no longer log in" moin keys rm bob --server prod --yes
 ssh prod 'useradd -m -s /bin/bash ada && mkdir -p /home/ada/.ssh && cp /root/.ssh/authorized_keys /home/ada/.ssh/ && chown -R ada: /home/ada/.ssh && echo "ada ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ada'
 git_app hello "$hello"
 cd "$work/$hello" || exit 1
@@ -491,6 +510,19 @@ expect "moin backups restore --app $shop --server second --from prod --to $copy 
 [ "$(marks --server second)" = 1 ] || fail "second has the data of prod's copy" "$(marks --server second) marks, the copy had 1"
 pass "second has the data of prod's copy: 1 mark"
 eventually 60 "$shop answers on second with them" "rows=" get "$second_shop_url/count"
+
+step "12. second gets a new name, its copies from before stay"
+if out=$(moin servers rename Web_2 --server second 2>&1); then
+    fail "moin servers rename takes no name with capitals or _" "$out"
+fi
+said "moin servers rename says what a name is" "lowercase letters, digits and dashes"
+before=$(moin backups add --app "$shop" --server second --json | json 'd[0]["copy"]')
+[ -n "$before" ] || fail "moin backups add --app $shop --server second made a copy" "no copy in its --json"
+pass "second has the copy $before under its old name"
+expect "moin servers rename web-2 --server second" "second is called web-2 now" moin servers rename web-2 --server second
+expect "the server keeps its old name in former_names" "former_names" ssh second cat /etc/moin/config.yml
+expect "moin backups --app $shop --server web-2 lists the copy from before, in second/" "bucket · second/" moin backups --app "$shop" --server web-2
+expect "moin backups restore --app $shop --server web-2 takes the copy from before" "is back at $before" moin backups restore --app "$shop" --server web-2 --to "$before" --yes
 
 step "Coming, and added here when they land"
 skip "moin secure --server prod, then moin unlock from the console" "being built"

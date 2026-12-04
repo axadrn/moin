@@ -26,6 +26,8 @@ The first time, it opens the browser. Sign in with GitHub or a link we send to y
 
 Then my-server gets a token. From then on my-server reports to moin cloud. Connect every server the same way.
 
+moin cloud knows a server by its token, and shows the name it reports. After `moin servers rename`, the new name shows, with its copies, from its next report. A name another server of your workspace has is refused: that server shows silent until one of the two has another name.
+
 The sign-in needs a terminal. In a script or from an agent, a laptop that is not signed in stops right away and says so. Sign in once on a terminal, then scripts work too.
 
 Alerts are set once, on the server: `moin alerts add telegram --server my-server`. Each report carries them, so moin cloud alerts there too, and sends a mail. [Watcher](/docs/watcher#alerts)

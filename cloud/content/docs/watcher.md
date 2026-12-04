@@ -70,6 +70,8 @@ moin alerts add telegram --server my-server --token <bot token> --chat-id <chat 
 moin alerts add email --server my-server --to ada@example.com --smtp smtp.example.com:587 --user alerts@example.com
 ```
 
+Leave out `--token`, and moin asks for it and does not show it.
+
 An email goes through your own SMTP server. moin asks for the password and does not show it. In a script, pipe it in. The SMTP server must offer STARTTLS, most do on port 587, or speak TLS from the start, as on port 465. Without TLS nothing is sent, so the password never travels in the clear. Is the user not an address? Add `--from alerts@example.com`.
 
 - The daemon on my-server alerts there while it lives.
@@ -287,7 +289,8 @@ alerts:
 
 - Only its owner may read it: `chmod 600`. Else the watcher does not start.
 - A key it does not know is an error.
-- A server's name here must be the server's own name, `name:` in its [config](/docs/config). `moin servers add` sets it.
+- A server's name here is the server's own name, `name:` in its [config](/docs/config). `moin servers add` sets it.
+- The watcher knows a server by its token. After `moin servers rename`, the server reports with its new name, and the watcher follows: it writes the new name here itself. Only that name changes in the file. A name another server has here is refused, and that server shows silent.
 
 `moin watcher run` takes three flags:
 

@@ -2,7 +2,7 @@
 title: "From zero to live"
 description: "One tutorial. Start to end. Rent a server. Log in with a key. Deploy your app. Add a domain. Close every port. Back it up. Restore it."
 group: "Basics"
-order: 10
+order: 11
 ---
 
 No server yet. No idea where to start. This page takes you from nothing to a live app with checked backups, step by step. Every step links to the page that explains it.

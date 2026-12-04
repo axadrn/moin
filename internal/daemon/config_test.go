@@ -122,7 +122,7 @@ func TestAMistakeKeepsTheLastGoodConfig(t *testing.T) {
 	if _, keep := config.schedule("shop"); config.Bucket == nil || keep != 30*day || !b.on() {
 		t.Fatalf("the last good config is gone: %+v", config)
 	}
-	if _, _, err := b.where("shop", protocol.Database{Path: "/data/app.db"}); err != nil {
+	if _, _, err := b.where("shop", protocol.Database{Path: "/data/app.db"}, "prod"); err != nil {
 		t.Fatalf("copies stop: %v", err)
 	}
 	os.WriteFile(file, []byte(good), 0o600)
@@ -132,7 +132,7 @@ func TestAMistakeKeepsTheLastGoodConfig(t *testing.T) {
 	// A command that never read a good config says the mistake, not "no bucket".
 	os.WriteFile(file, []byte("bucket: [\n"), 0o600)
 	fresh := newBackups(newApps(t.TempDir()))
-	if _, _, err := fresh.where("shop", protocol.Database{Path: "/data/app.db"}); err == nil || errors.Is(err, errNoBucket) {
+	if _, _, err := fresh.where("shop", protocol.Database{Path: "/data/app.db"}, "prod"); err == nil || errors.Is(err, errNoBucket) {
 		t.Fatalf("a config that never read: %v", err)
 	}
 }

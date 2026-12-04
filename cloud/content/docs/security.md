@@ -24,14 +24,17 @@ Your team is the SSH keys on the server. Whoever has a key there is on the team.
 
 ```bash
 moin keys --server my-server
-moin keys add anna.pub --server my-server
-moin keys rm anna@laptop --server my-server
+moin keys add anna.pub --name anna --server my-server
+moin keys rm anna --server my-server
 ```
 
 - `moin keys --server my-server` lists the keys that may log in as root, by name and fingerprint. They are the lines of `/root/.ssh/authorized_keys`.
-- `moin keys add` adds a public key, from its `.pub` file. A private key never leaves your laptop: moin refuses one.
-- A key's name is the comment at its end, like `anna@laptop`. `moin keys rm` takes it by that name, or by its fingerprint. Anna can't log in from then on.
-- `moin keys rm` never takes out the key you are logged in with, so you can't lock yourself out.
+- `moin keys add` adds a public key, from its `.pub` file. Only a plain key: no options, nothing else on its line. A private key never leaves your laptop: moin refuses one.
+- Every key gets a name, the person it is for. It is the comment at the end of its line. `moin keys rm` takes it by that name, or by its fingerprint. Anna can't log in from then on.
+- The name is only a label. Anyone with a key on the server can rename any key: `moin keys rename anna anna-work --server my-server`. The fingerprint is what really names a key.
+- `moin keys rm` asks first and names the key. It can take out your own key too. Then this laptop can't log in any more: your VPS provider's console lets you back in.
+- The server always keeps one plain key for root, a line with just the type, the key and a name, as `moin keys add` writes it. A line with options, a DSA key or a certificate may let nobody in, so it does not count.
+- moin reads `/root/.ssh/authorized_keys` with ssh's own parser. A new name changes only the comment of that key's line. A removed key takes only its own lines. Every other line stays as it is.
 
 With Tailscale, your tailnet's rules decide too: who may reach the server at all. There are no moin accounts.
 
@@ -52,13 +55,13 @@ Enter means yes. Each step shows as it runs: putting the server in your tailnet,
 5. moin prints the line for your `~/.ssh/config`. It never edits that file itself:
 
 ```text
-  moin reaches my-server at my-server.tail0000.ts.net from now on.
+  moin reaches my-server at 100.64.0.7 from now on.
   For ssh of your own, point my-server at the tailnet. In ~/.ssh/config, set:
     Host my-server
-      HostName my-server.tail0000.ts.net
+      HostName 100.64.0.7
 ```
 
-moin itself needs no line: it keeps the server's name and connects to it at its tailnet address, which `~/.config/moin/servers` keeps beside the name. A server you added by its address, like `root@203.0.113.7`, keeps working the same way. For ssh of your own, moin prints `ssh root@my-server.tail0000.ts.net`.
+moin itself needs no line: it keeps the server's name and connects to it at its tailnet address, which `~/.config/moin/servers` keeps beside the name. It is the address, not the tailnet name: the address stays when the server gets a new name. A server you added by its address, like `root@203.0.113.7`, keeps working the same way. For ssh of your own, moin prints `ssh root@100.64.0.7`.
 
 From then on, `moin deploy` goes over Tailscale. To the rest of the internet, port 22 is gone.
 

@@ -43,7 +43,7 @@ No. moin backs up databases: SQLite, Postgres, MySQL, MariaDB, MongoDB, ClickHou
 
 ## Can my team deploy?
 
-Everyone whose SSH key may log in as root can. `moin keys add anna.pub --server my-server`. [The team](/docs/security#the-team)
+Everyone whose SSH key may log in as root can. `moin keys add anna.pub --name anna --server my-server`. [The team](/docs/security#the-team)
 
 ## Can an AI agent use it?
 

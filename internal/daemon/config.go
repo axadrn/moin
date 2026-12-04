@@ -25,6 +25,7 @@ import (
 // MOIN_CONFIG overrides it.
 //
 //	name: my-server
+//	former_names: [shop-server]
 //	watchers:
 //	  - url: https://watcher.example.com
 //	    token: …
@@ -68,11 +69,15 @@ func ConfigFile() string {
 
 // Config is the config file of a server.
 type Config struct {
-	// Name is the server's name, as the user called it: the SSH alias.
-	Name     string              `yaml:"name,omitempty"`
-	Watchers []Watcher           `yaml:"watchers,omitempty"`
-	Alerts   []alert.Destination `yaml:"alerts,omitempty"`
-	Bucket   *Bucket             `yaml:"bucket,omitempty"`
+	// Name is the server's own name: what your whole team calls it.
+	Name string `yaml:"name,omitempty"`
+	// FormerNames are names the server had before `moin servers rename`.
+	// Their folders in the bucket may still hold copies (folders). Only
+	// moin writes them.
+	FormerNames []string            `yaml:"former_names,omitempty"`
+	Watchers    []Watcher           `yaml:"watchers,omitempty"`
+	Alerts      []alert.Destination `yaml:"alerts,omitempty"`
+	Bucket      *Bucket             `yaml:"bucket,omitempty"`
 	// BackupKey is your key for the copies (backup_key.go).
 	BackupKey *BackupKey `yaml:"backup_key,omitempty"`
 	Backups   Backups    `yaml:"backups,omitempty"`

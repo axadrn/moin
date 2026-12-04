@@ -290,7 +290,7 @@ func plainHostname(name string) bool {
 // A server that just joined takes a few seconds to show up.
 const tailnetWait = 60 * time.Second
 
-// tailnetSSH is ssh to server at reach, a tailnet name or address, in a
+// tailnetSSH is ssh to server at reach, its tailnet address, in a
 // new session of its own: never through a connection ssh keeps open to
 // the public address, and with nothing to ask.
 func tailnetSSH(ctx context.Context, server, reach, line string, options ...string) *exec.Cmd {
@@ -319,32 +319,45 @@ func untilTailnetWait(ctx context.Context, try func() bool) bool {
 	}
 }
 
-// tryTailnet opens a new SSH session to the server over the tailnet: its
-// name, else its address. The server must show the host key it shows on
-// its public address, so it is the same machine. Then ssh keeps that key
-// under the tailnet name too, as it does for any new host. It returns
-// what reached the server.
+// tryTailnet opens a new SSH session to the server at its tailnet
+// address, for up to tailnetWait: a server that just joined takes a few
+// seconds to show up. It returns the address.
 func tryTailnet(ctx context.Context, server, public string, tailnet daemon.Tailnet) (string, error) {
-	reached := ""
-	untilTailnetWait(ctx, func() bool {
-		for _, reach := range []string{tailnet.Name, tailnet.IP} {
-			if reach == "" {
-				continue
-			}
-			if tailnetSSH(ctx, server, reach, asRoot("true"), "-o", "HostKeyAlias="+public).Run() != nil {
-				continue
-			}
-			if tailnetSSH(ctx, server, reach, "true", "-o", "StrictHostKeyChecking=accept-new").Run() == nil {
-				reached = reach
-				return true
+	if !untilTailnetWait(ctx, func() bool { return sameServerAt(ctx, server, public, tailnet.IP) }) {
+		return "", tailnetBlocked(ctx, server, tailnet)
+	}
+	return tailnet.IP, nil
+}
+
+// sameServerAt opens one new SSH session to the server at address, its
+// tailnet address. That address stays when the server gets a new name,
+// its tailnet name does not. The server must show the host key it shows
+// at public, so it is the same machine. Then ssh keeps that key under the
+// address too, as it does for any new host.
+func sameServerAt(ctx context.Context, server, public, address string) bool {
+	return tailnetSSH(ctx, server, address, asRoot("true"), "-o", "HostKeyAlias="+public).Run() == nil &&
+		tailnetSSH(ctx, server, address, "true", "-o", "StrictHostKeyChecking=accept-new").Run() == nil
+}
+
+// tailnetAddress is the tailnet address of server, when ssh dials it by a
+// name in the tailnet, like its tailnet name: a new name of the server
+// changes that name, the address stays. An IPv4 address comes first, like
+// 100.64.0.7. It is "" when ssh dials no such name, or the server does
+// not answer at its address.
+func tailnetAddress(ctx context.Context, server string) string {
+	public, err := sshHostname(ctx, server)
+	if err != nil || net.ParseIP(public) != nil {
+		return ""
+	}
+	found, _ := net.LookupHost(public)
+	for _, ranges := range []netip.Prefix{tailnetIPv4, tailnetIPv6} {
+		for _, address := range found {
+			if ip, err := netip.ParseAddr(address); err == nil && ranges.Contains(ip) && sameServerAt(ctx, server, public, ip.String()) {
+				return ip.String()
 			}
 		}
-		return false
-	})
-	if reached != "" {
-		return reached, nil
 	}
-	return "", tailnetBlocked(ctx, server, tailnet)
+	return ""
 }
 
 // confirmTailnet stops the guard on the server over a new session through

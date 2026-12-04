@@ -3,7 +3,6 @@ package daemon
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 )
 
@@ -32,38 +31,5 @@ func TestPreviousRelease(t *testing.T) {
 	}
 	if got := a.releasesText("shop"); got != "v1, v2, v4, v5" {
 		t.Errorf("releases = %q", got)
-	}
-}
-
-// TestKeys reads, adds and refuses keys in authorized_keys.
-func TestKeys(t *testing.T) {
-	authorizedKeys = filepath.Join(t.TempDir(), "ssh", "authorized_keys")
-	ada := "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDl4Zpt1qBxP0gT4yQ1yBf1c4aM0f6GmM1tK2f5vH2kQ ada@laptop"
-	key, err := AddKeyHere(ada + "\n")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if key.Comment != "ada@laptop" || !strings.HasPrefix(key.Fingerprint, "SHA256:") {
-		t.Errorf("key = %+v", key)
-	}
-	if _, err := AddKeyHere(ada); err == nil {
-		t.Error("the same key twice: want an error")
-	}
-	if _, err := AddKeyHere("not a key"); err == nil {
-		t.Error("not a key: want an error")
-	}
-	optioned := `from="203.0.113.7" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPQ1nX3Lf2mZ0bQ4c8yK3sN5rT7uW9xY1zA2bC4dE6fG anna`
-	if err := os.WriteFile(authorizedKeys, []byte("# team\n"+ada+"\n"+optioned+"\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	keys, err := KeysHere()
-	if err != nil || len(keys) != 2 || keys[1].Comment != "anna" {
-		t.Fatalf("keys = %+v, %v", keys, err)
-	}
-	if _, err := RemoveKeyHere(t.Context(), "bob", ""); err == nil {
-		t.Error("removing a key that is not there: want an error")
-	}
-	if _, err := RemoveKeyHere(t.Context(), "anna", ""); err == nil {
-		t.Error("without knowing the session's key, moin removes none: want an error")
 	}
 }

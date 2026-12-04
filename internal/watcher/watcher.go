@@ -103,6 +103,20 @@ func (w *Watcher) SetServers(servers []string) {
 	w.dirty = true
 }
 
+// Rename follows a server that has a new name, after `moin servers
+// rename`: all the watcher knows of it moves to the new name.
+func (w *Watcher) Rename(old, name string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if old == name || !slices.Contains(w.servers, old) {
+		return
+	}
+	w.servers = slices.DeleteFunc(w.servers, func(server string) bool { return server == old || server == name })
+	w.servers = slices.Sorted(slices.Values(append(w.servers, name)))
+	w.state.rename(old, name)
+	w.dirty = true
+}
+
 // SetLatest tells the watcher the newest release of moin, so its pages
 // mark a server that runs an older one as outdated. A watcher you run
 // asks GitHub for it, moin cloud reads its own changelog.

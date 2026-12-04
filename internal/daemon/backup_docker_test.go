@@ -131,7 +131,7 @@ func (test *backupTest) running() bool {
 // encrypted as every copy is.
 func (test *backupTest) putBroken() {
 	test.t.Helper()
-	_, folder, _ := test.b.where(test.app, test.database)
+	_, folder, _ := test.b.where(test.app, test.database, test.b.folders()[0])
 	key := folder + "/" + protocol.CopyFile(protocol.NewCopyID(time.Now().Add(time.Minute)), test.database.Kind, false)
 	var body bytes.Buffer
 	encrypted, err := test.b.encrypt(&body)
@@ -229,7 +229,7 @@ func TestBackupSQLite(t *testing.T) {
 
 	// Retention: a copy older than the app keeps goes, a plain one from
 	// before copies were encrypted too, but never the newest ones.
-	_, folder, _ := test.b.where(app, test.database)
+	_, folder, _ := test.b.where(app, test.database, test.b.folders()[0])
 	old := time.Now().Add(-3 * day).UTC().Format(protocol.CopyIDLayout)
 	s3Client(test.bucket).PutObject(test.ctx, &s3.PutObjectInput{Bucket: aws.String("moin-test"), Key: aws.String(folder + "/" + protocol.CopyFile(old, "", true)), Body: strings.NewReader("old")})
 	if listed := test.copies(); listed[len(listed)-1].ID != old || !listed[len(listed)-1].Plain {
