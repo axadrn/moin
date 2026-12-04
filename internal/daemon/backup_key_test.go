@@ -53,7 +53,7 @@ func TestEncryptForTheServerAndForYou(t *testing.T) {
 	}
 	// The server is gone, and its key with it: yours opens the copy.
 	os.Remove(serverKeyFile())
-	if _, err := open(b); !errors.Is(err, errWrongKey) {
+	if _, err := open(b); !errors.Is(err, errNoServerKey) {
 		t.Fatalf("a server without a key: %v", err)
 	}
 	b.key = yours

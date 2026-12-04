@@ -94,6 +94,10 @@ func (b *backups) encrypt(w io.Writer) (io.WriteCloser, error) {
 // errWrongKey is a copy that was encrypted for other keys.
 var errWrongKey = errors.New("this key does not open the copy")
 
+// errNoServerKey is a server without its own key: only yours opens its
+// copies.
+var errNoServerKey = errors.New("this server has no backup key")
+
 // decrypt opens a copy as it lies in the bucket: with the server's key, or
 // with the key a restore brought. A plain copy, from before every copy was
 // encrypted, is read as it is.
@@ -108,7 +112,7 @@ func (b *backups) decrypt(copy protocol.Copy, body io.Reader) (io.Reader, error)
 			return nil, fmt.Errorf("the server's backup key: %w", err)
 		}
 		if server == nil {
-			return nil, fmt.Errorf("this server has no backup key, so %w", errWrongKey)
+			return nil, errNoServerKey
 		}
 		key = server
 	}

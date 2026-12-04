@@ -170,7 +170,7 @@ func restoreHere(ctx context.Context, a *apps, r Restore, out io.Writer) (Restor
 	}
 	fmt.Fprintf(out, "restoring %s to %s\n", database.Path, cmp.Or(request.Copy, r.To))
 	undo, err := b.restore(ctx, request, out)
-	if errors.Is(err, errWrongKey) && r.Key == "" {
+	if (errors.Is(err, errWrongKey) || errors.Is(err, errNoServerKey)) && r.Key == "" {
 		return Restored{}, ErrNeedsYourKey
 	}
 	if err != nil {
