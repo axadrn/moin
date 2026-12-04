@@ -37,7 +37,8 @@ import (
 //   - the proxy is a service of the file, on the networks of the services
 //     it routes to, and its routes are a config of the file;
 //   - a service moin built builds again from ".". A Railpack build keeps
-//     the image moin built: its plan is not in the repo.
+//     the image moin built: its plan is not in the repo;
+//   - an image moin pinned names the tag it came from, like postgres:17.
 //
 // Keys are in a stable order, so the same release gives the same file.
 
@@ -81,6 +82,12 @@ func (a *apps) composeFile(app string, number int) (string, error) {
 	for name, item := range services {
 		service, _ := item.(map[string]any)
 		baseService, _ := baseServices[name].(map[string]any)
+		// A pinned image is on this server only: the file names the tag
+		// it came from. The image a deploy brought stays as it ran.
+		image, _ := service["image"].(string)
+		if tag, _ := baseService["image"].(string); tag != "" && image != detected.Image && strings.HasPrefix(image, project(app)+":") {
+			service["image"] = tag
+		}
 		buildAgain(app, name, service, baseService, detected.Kind == "railpack")
 	}
 	if detected.Kind == "railpack" {

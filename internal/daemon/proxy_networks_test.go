@@ -37,9 +37,9 @@ func TestProxyNetworks(t *testing.T) {
 	}
 }
 
-// fakeDocker answers the docker commands of the proxy's networks with
+// fakeNetworkDocker answers the docker commands of the proxy's networks with
 // answers, by the start of their arguments, and writes down every call.
-func fakeDocker(t *testing.T, answers map[string]string) string {
+func fakeNetworkDocker(t *testing.T, answers map[string]string) string {
 	t.Helper()
 	calls := filepath.Join(t.TempDir(), "calls")
 	script := "echo \"$*\" >> " + calls + "\ncase \"$*\" in\n"
@@ -68,7 +68,7 @@ func TestConnectProxy(t *testing.T) {
 		"services": map[string]any{"web": map[string]any{"image": "api:1", "networks": map[string]any{"front": nil}}},
 		"networks": map[string]any{"front": map[string]any{"name": "api_front"}},
 	})
-	calls := fakeDocker(t, map[string]string{
+	calls := fakeNetworkDocker(t, map[string]string{
 		"inspect -f":          "'" + proxyNetwork + " shop_default gone_default'",
 		"network ls --format": proxyNetwork + " shop_default blog_default api_default api_front gone_default other",
 	})
@@ -91,7 +91,7 @@ func TestConnectProxy(t *testing.T) {
 	}
 
 	// Without a proxy there is nothing to connect.
-	calls = fakeDocker(t, map[string]string{"inspect": "x; exit 1"})
+	calls = fakeNetworkDocker(t, map[string]string{"inspect": "x; exit 1"})
 	if err := a.connectProxy(t.Context()); err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestConnectProxy(t *testing.T) {
 func TestRemoveDisconnectsTheProxyFirst(t *testing.T) {
 	a := newApps(t.TempDir())
 	liveApp(t, a, "shop")
-	calls := fakeDocker(t, map[string]string{
+	calls := fakeNetworkDocker(t, map[string]string{
 		"network ls --filter label=com.docker.compose.project=shop": "shop_default shop_back",
 	})
 	if err := a.remove(t.Context(), "shop"); err != nil {
@@ -133,7 +133,7 @@ func TestLeaveProxyNetwork(t *testing.T) {
 		"services": map[string]any{"web": map[string]any{"image": "shop:1", "networks": map[string]any{"default": nil, proxyNetwork: nil}}},
 		"networks": map[string]any{"default": map[string]any{"name": "shop_default"}, proxyNetwork: map[string]any{"name": proxyNetwork, "external": true}},
 	})
-	calls := fakeDocker(t, map[string]string{
+	calls := fakeNetworkDocker(t, map[string]string{
 		"inspect -f":          proxyNetwork,
 		"network ls --format": proxyNetwork + " shop_default",
 		"network inspect -f {{range .Containers}}": proxyName + " " + tunnelName + " shop-web-1",
@@ -182,7 +182,7 @@ func TestUpAppStepsOffOnlyForNewNetworks(t *testing.T) {
 		{"no address any more", map[string]any{"services": map[string]any{"web": map[string]any{"image": "shop:2"}}}, protocol.Detected{Service: "web"}, true},
 	} {
 		saveJSON(next, test.config)
-		calls := fakeDocker(t, map[string]string{"network ls --filter": "shop_default"})
+		calls := fakeNetworkDocker(t, map[string]string{"network ls --filter": "shop_default"})
 		if err := a.upApp(t.Context(), "shop", next, test.detected, t.Logf, "up", "-d"); err != nil {
 			t.Fatal(err)
 		}

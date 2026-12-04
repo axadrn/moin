@@ -99,7 +99,10 @@ func TestComposeFileRunsAnywhere(t *testing.T) {
 		"networks": map[string]any{"default": map[string]any{"name": "moin-my-app_default"}},
 	}
 	domains := &protocol.Domains{Domains: []string{"example.com", "www.example.com"}}
-	text := mustCompose(t, a, config, protocol.Detected{Kind: "compose", Service: "web", Port: 8080}, protocol.DeployStart{Domains: domains}, nil)
+	// db runs its pinned image, which is on this server only: the file
+	// names its tag.
+	pins := map[string]string{"db": "moin-my-app:3f2a9c1e0b4d"}
+	text := mustCompose(t, a, config, protocol.Detected{Kind: "compose", Service: "web", Port: 8080}, protocol.DeployStart{Domains: domains}, pins)
 
 	for _, leak := range []string{dir, "s3cret-value", "external"} {
 		if strings.Contains(text, leak) {

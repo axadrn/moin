@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -48,8 +49,12 @@ func (a *apps) scanDatabases(ctx context.Context, composeJSON string) (databases
 			}
 		}
 	}
+	// compose.json names an image by its pin, base.json by the name that
+	// says what it runs, like postgres:17.
+	named := imagesIn(filepath.Join(filepath.Dir(composeJSON), "base.json"))
 	for _, name := range names {
 		service := config.Services[name]
+		service.Image = cmp.Or(named[name], service.Image)
 		if postgresImage(service.Image) {
 			databases = append(databases, protocol.Database{Path: protocol.PostgresKey(name), Kind: protocol.DatabasePostgres, Service: name})
 			continue
