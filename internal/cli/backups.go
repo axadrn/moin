@@ -110,7 +110,7 @@ func backupsSet(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	case schedule || flags.appNamed() != "":
 		return setSchedule(ctx, flags, set, stdout)
 	}
-	server, _, err := serverFlags(flags, 0)
+	server, _, err := serverFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}
@@ -568,7 +568,7 @@ func backupsConfirm(ctx context.Context, args []string, stdin io.Reader, stdout 
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, _, err := serverFlags(flags, 0)
+	server, _, err := serverFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}
@@ -920,7 +920,7 @@ func addAlert(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, rest, err := serverFlags(flags, 1)
+	server, rest, err := serverFlags(ctx, flags, 1)
 	if err != nil {
 		return err
 	}
@@ -1062,7 +1062,7 @@ func removeAlert(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, rest, err := serverFlags(flags, 1)
+	server, rest, err := serverFlags(ctx, flags, 1)
 	if err != nil {
 		return err
 	}
@@ -1086,7 +1086,7 @@ func testAlerts(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, _, err := serverFlags(flags, 0)
+	server, _, err := serverFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}

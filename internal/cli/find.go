@@ -12,15 +12,19 @@ import (
 	"sync"
 
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/style"
 	"github.com/axadrn/moin/protocol"
 )
 
 // A command for one app names the app with --app and its server with
 // --server, written out, like `moin logs --app shop --server web-1`. A
 // command for one server names it with --server, like `moin secure
-// --server web-1`. moin never guesses either: not from the folder you are
-// in, not from your only server. A missing one stops with the command to
-// type and what there is to pick from. On a list both narrow it.
+// --server web-1`. moin never guesses either from the folder you are in.
+// On a terminal a missing one is asked, with the picker; your only server
+// is taken without a question. Without a terminal it stops with the
+// command to type and what there is to pick from. On a list both narrow
+// it.
 
 // errNoApp is what a server answers when it does not run the app.
 var errNoApp = errors.New("the server does not run the app")
@@ -59,7 +63,8 @@ func (f *flagSet) appNamed() string {
 
 // appFlags is the app of a command for one app, and the words after the
 // command, at most words of them, like the domain of `domains add`.
-// --app and --server are both needed: without one it stops.
+// --app and --server are both needed: a missing one is asked on a
+// terminal, else it stops.
 func appFlags(ctx context.Context, flags *flagSet, words int) (app string, rest []string, err error) {
 	if flags.NArg() > words {
 		return "", nil, flags.wrong()
@@ -71,9 +76,11 @@ func appFlags(ctx context.Context, flags *flagSet, words int) (app string, rest 
 		}
 	}
 	if app == "" || server == "" {
-		return "", nil, missing(ctx, flags)
+		if err := missing(ctx, flags); err != nil {
+			return "", nil, err
+		}
 	}
-	return app, flags.Args(), nil
+	return flags.appNamed(), flags.Args(), nil
 }
 
 // checkApp fails for a name that cannot be an app.
@@ -84,12 +91,11 @@ func checkApp(name string) error {
 	return nil
 }
 
-// missing stops a command for one app without --app or --server. It
-// says the command to type, with what was given, and what to pick from:
-// the apps on your servers, or the servers.
+// missing is for a command for one app without --app or --server. On a
+// terminal it asks for them, and sets the flags. Else it stops, and says
+// the command to type, with what was given, and what to pick from: the
+// apps on your servers, or the servers.
 func missing(ctx context.Context, flags *flagSet) error {
-	app, server := flags.appNamed(), flags.serverNamed()
-	line := flags.line(cmp.Or(app, "<app>"), cmp.Or(server, "<server>"), flags.NArg())
 	servers, err := loadServers()
 	if err != nil {
 		return err
@@ -97,11 +103,85 @@ func missing(ctx context.Context, flags *flagSet) error {
 	if len(servers) == 0 {
 		return fmt.Errorf("no server yet. Add one: `%s servers add <user@host>`", build.Name)
 	}
-	if server != "" {
+	if server := flags.serverNamed(); server != "" {
 		servers = []string{server}
 	}
+	rows := askServers(ctx, servers)
+	on, ok, err := asking(ctx)
+	if err != nil {
+		return err
+	}
+	if ok {
+		return pickMissing(ctx, on, flags, rows)
+	}
+	return stopMissing(flags, servers, rows)
+}
+
+// pickMissing asks for the server, then for the app on it, each when it
+// is missing, and sets the flags. Your only server, or the only one
+// that runs --app, is taken without a question. At the end it writes the
+// whole command, to type the next time. A server without apps stops.
+func pickMissing(ctx context.Context, on tty, flags *flagSet, rows []serverRow) error {
+	app := flags.appNamed()
+	if flags.serverNamed() == "" {
+		runs := slices.DeleteFunc(slices.Clone(rows), func(row serverRow) bool {
+			return !slices.ContainsFunc(row.status.Apps, func(each daemon.AppStatus) bool { return each.Name == app })
+		})
+		if len(runs) > 0 {
+			rows = runs
+		}
+		server, err := pickServer(ctx, on, rows)
+		if err != nil {
+			return err
+		}
+		_ = flags.Set("server", server)
+		rows = slices.DeleteFunc(rows, func(row serverRow) bool { return row.server != server })
+	}
+	if app == "" {
+		row := rows[0]
+		if row.err != nil || len(row.status.Apps) == 0 {
+			return stopMissing(flags, []string{row.server}, rows)
+		}
+		var choices []choice
+		for _, each := range row.status.Apps {
+			choices = append(choices, choice{each.Name, appState(on.out, each)})
+		}
+		picked, err := on.choose(ctx, "App", "Which app?", choices)
+		if err != nil {
+			return err
+		}
+		_ = flags.Set("app", picked)
+	}
+	step(on.out, "`%s`", flags.line(flags.appNamed(), flags.serverNamed(), flags.NArg()))
+	return nil
+}
+
+// pickServer asks which server, each with how many apps it runs. The
+// only one is taken without a question.
+func pickServer(ctx context.Context, on tty, rows []serverRow) (string, error) {
+	if len(rows) == 1 {
+		on.picked("Server", rows[0].server)
+		return rows[0].server, nil
+	}
+	var choices []choice
+	for _, row := range rows {
+		hint := style.Muted.Render(counted(len(row.status.Apps), "app"))
+		if row.err != nil {
+			hint = style.Danger.Render(unreachable(row.err))
+		}
+		choices = append(choices, choice{row.server, hint})
+	}
+	return on.choose(ctx, "Server", "Which server?", choices)
+}
+
+// stopMissing is the stop of a command for one app without --app or
+// --server: the command to type, with what was given, and what to pick
+// from, of the servers and what they answered.
+func stopMissing(flags *flagSet, servers []string, rows []serverRow) error {
+	app, server := flags.appNamed(), flags.serverNamed()
+	line := flags.line(cmp.Or(app, "<app>"), cmp.Or(server, "<server>"), flags.NArg())
 	var apps, names, runs, silent []string
-	for _, row := range askServers(ctx, servers) {
+	for _, row := range rows {
 		if row.err != nil {
 			silent = append(silent, row.server)
 		}
@@ -327,9 +407,9 @@ func noApps(flags *flagSet, what string) string {
 
 // serverFlags is the server of a command for one server, which --server
 // names, and the words after the command, at most words of them, like
-// the file of `keys add`. Without --server it stops with the command to
-// type and your servers.
-func serverFlags(flags *flagSet, words int) (server string, rest []string, err error) {
+// the file of `keys add`. Without --server it is asked on a terminal.
+// Else it stops with the command to type and your servers.
+func serverFlags(ctx context.Context, flags *flagSet, words int) (server string, rest []string, err error) {
 	if flags.NArg() > words {
 		return "", nil, flags.wrong()
 	}
@@ -341,6 +421,22 @@ func serverFlags(flags *flagSet, words int) (server string, rest []string, err e
 		}
 		if len(servers) == 0 {
 			return "", nil, fmt.Errorf("no server yet. Add one: `%s servers add <user@host>`", build.Name)
+		}
+		on, ok, err := asking(ctx)
+		if err != nil {
+			return "", nil, err
+		}
+		if ok {
+			rows := []serverRow{{server: servers[0]}}
+			if len(servers) > 1 {
+				rows = askServers(ctx, servers)
+			}
+			if server, err = pickServer(ctx, on, rows); err != nil {
+				return "", nil, err
+			}
+			_ = flags.Set("server", server)
+			step(on.out, "`%s`", flags.line("", server, flags.NArg()))
+			return server, flags.Args(), nil
 		}
 		return "", nil, fmt.Errorf("%s %s needs --server. Type: `%s`. Yours: %s", build.Name, flags.Name(), flags.line("", "<server>", flags.NArg()), strings.Join(servers, ", "))
 	}

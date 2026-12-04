@@ -7,7 +7,7 @@ order: 1
 
 A deploy puts one version of your app on your server. Each deploy makes a release with a number: v1, v2, v3.
 
-Commands about an app name the app and its server: `moin logs --app my-app --server my-server`. moin never guesses either, not from your folder and not from your only server. Leave one out and moin prints the command to type, with what you can pick from. [CLI](/docs/cli#name-the-app-and-its-server)
+Commands about an app name the app and its server: `moin logs --app my-app --server my-server`. moin never guesses either from your folder. Leave one out on a terminal and moin asks. In a script it prints the command to type, with what you can pick from. [CLI](/docs/cli#name-the-app-and-its-server)
 
 ## Six ways to deploy
 

@@ -198,7 +198,7 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 		return addServerCommand(ctx, args[1:], stdin, stdout)
 	}
 	if len(args) > 0 && args[0] == "rm" {
-		return removeServerCommand(args[1:], stdin, stdout)
+		return removeServerCommand(ctx, args[1:], stdin, stdout)
 	}
 	if len(args) > 0 && args[0] == "rename" {
 		return renameServerCommand(ctx, args[1:], stdout)
@@ -391,12 +391,12 @@ func nameFree(name, target string) error {
 
 // removeServerCommand is `moin servers rm --server <server>`: moin
 // forgets the server. Nothing changes on it.
-func removeServerCommand(args []string, stdin io.Reader, stdout io.Writer) error {
+func removeServerCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("servers rm", "servers rm --server <server> [--yes]").withServer().withYes()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, _, err := serverFlags(flags, 0)
+	server, _, err := serverFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}
@@ -422,7 +422,7 @@ func renameServerCommand(ctx context.Context, args []string, stdout io.Writer) e
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, rest, err := serverFlags(flags, 1)
+	server, rest, err := serverFlags(ctx, flags, 1)
 	if err != nil {
 		return err
 	}

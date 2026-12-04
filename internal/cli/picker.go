@@ -1,0 +1,170 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/axadrn/moin/internal/style"
+)
+
+// The picker asks for a missing --server or --app on a terminal, one
+// question under the other, like gh: ↑↓ move, typing filters, enter
+// picks, esc stops. A picked question shrinks to one line, like
+// "✓ Server  web-1". Scripts, CI, AI agents and pipes have no terminal,
+// and get the stop with the command to type.
+
+// tty is the terminal people type and read on: the picker asks there. Run
+// puts it in the context when stdin and stdout are a terminal.
+type tty struct {
+	in  io.Reader
+	out io.Writer
+}
+
+type terminalKey struct{}
+
+// withTerminal is ctx with the terminal the picker asks on.
+func withTerminal(ctx context.Context, in io.Reader, out io.Writer) context.Context {
+	return context.WithValue(ctx, terminalKey{}, tty{in, out})
+}
+
+// asking is the terminal the picker asks on, or false without one, or
+// with the picker turned off.
+func asking(ctx context.Context) (tty, bool, error) {
+	on, ok := ctx.Value(terminalKey{}).(tty)
+	if !ok {
+		return tty{}, false, nil
+	}
+	setting, err := readSetting("picker")
+	return on, setting != "off", err
+}
+
+// choice is one row of a question: what is picked, like web-1, and a
+// hint after it, styled, like "3 apps".
+type choice struct {
+	name string
+	hint string
+}
+
+// choose asks question, with label the word of the line it shrinks to,
+// like Server, and returns the name picked. esc and Ctrl-C pick nothing,
+// and nothing runs.
+func (t tty) choose(ctx context.Context, label, question string, choices []choice) (string, error) {
+	p := &picker{question: question, choices: choices}
+	program := tea.NewProgram(p, tea.WithContext(ctx), tea.WithInput(t.in), tea.WithOutput(raw(t.out)))
+	if _, err := program.Run(); err != nil {
+		return "", err
+	}
+	if p.picked == "" {
+		fmt.Fprintln(t.out, style.Muted.Render("Nothing picked. Nothing ran."))
+		return "", errReported
+	}
+	t.picked(label, p.picked)
+	return p.picked, nil
+}
+
+// picked writes the line a picked question shrinks to: ✓ Server  web-1.
+// The names start in one column, under each other.
+func (t tty) picked(label, name string) {
+	fmt.Fprintln(t.out, style.Success.Render(style.SymbolDone)+" "+style.Muted.Render(fmt.Sprintf("%-6s", label))+"  "+style.Bold.Render(name))
+}
+
+// pickerRows is how many rows a question shows at once. A longer list
+// scrolls.
+const pickerRows = 8
+
+// picker is one question: its choices, what is typed to filter them,
+// and the row the cursor is on.
+type picker struct {
+	question string
+	choices  []choice
+	filter   string
+	cursor   int
+	picked   string
+	stopped  bool
+}
+
+func (p *picker) Init() tea.Cmd { return nil }
+
+func (p *picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if key, ok := msg.(tea.KeyPressMsg); ok {
+		return p, p.press(key)
+	}
+	return p, nil
+}
+
+// press handles one key.
+func (p *picker) press(key tea.KeyPressMsg) tea.Cmd {
+	shown := p.shown()
+	switch key.String() {
+	case "esc", "ctrl+c":
+		p.stopped = true
+		return tea.Quit
+	case "enter":
+		if len(shown) == 0 {
+			return nil
+		}
+		p.picked = shown[p.cursor].name
+		return tea.Quit
+	case "up":
+		p.cursor = max(p.cursor-1, 0)
+	case "down":
+		p.cursor = max(min(p.cursor+1, len(shown)-1), 0)
+	case "backspace":
+		if p.filter != "" {
+			p.filter = string([]rune(p.filter)[:len([]rune(p.filter))-1])
+			p.cursor = 0
+		}
+	default:
+		if key.Text != "" {
+			p.filter += key.Text
+			p.cursor = 0
+		}
+	}
+	return nil
+}
+
+// shown are the choices whose name has what is typed.
+func (p *picker) shown() []choice {
+	var shown []choice
+	for _, each := range p.choices {
+		if strings.Contains(each.name, strings.ToLower(p.filter)) {
+			shown = append(shown, each)
+		}
+	}
+	return shown
+}
+
+// View is the question, the filter, and the rows around the cursor. A
+// picked question leaves nothing: choose writes its one line.
+func (p *picker) View() tea.View {
+	if p.picked != "" || p.stopped {
+		return tea.NewView("")
+	}
+	lines := []string{style.Warning.Render("?") + " " + style.Bold.Render(p.question) + " " + p.filter}
+	shown := p.shown()
+	widest := 0
+	for _, each := range shown {
+		widest = max(widest, len(each.name))
+	}
+	first := max(p.cursor-pickerRows+1, 0)
+	for index := first; index < min(first+pickerRows, len(shown)); index++ {
+		each := shown[index]
+		row := "  " + each.name
+		if index == p.cursor {
+			row = style.SymbolSelected + " " + style.Bold.Render(each.name)
+		}
+		lines = append(lines, row+strings.Repeat(" ", widest-len(each.name)+2)+each.hint)
+	}
+	if len(shown) == 0 {
+		lines = append(lines, style.Muted.Render("  nothing has "+p.filter))
+	}
+	keys := "↑↓ move  enter pick  esc stop"
+	if len(p.choices) > pickerRows {
+		keys += "  type to filter"
+	}
+	lines = append(lines, style.Dim.Render(keys))
+	return tea.NewView(strings.Join(lines, "\n"))
+}

@@ -18,9 +18,10 @@ The verb comes right after the noun: `moin env set API_KEY --app my-app --server
 
 ## Name the app and its server
 
-Every command for one app names it with `--app` and its server with `--server`: `moin logs --app my-app --server my-server`. A command for one server names it with `--server`: `moin secure --server my-server`. moin never guesses either. Not from the folder you are in, and not from your only server.
+Every command for one app names it with `--app` and its server with `--server`: `moin logs --app my-app --server my-server`. A command for one server names it with `--server`: `moin secure --server my-server`. moin never guesses either from the folder you are in.
 
-- Leave one out and moin stops. It prints the command to type, with what you gave, and what you can pick from:
+- Leave one out on a terminal and moin asks. [When you leave out --server or --app](#when-you-leave-out---server-or---app)
+- Leave one out in a script, CI or an AI agent, with no terminal, and moin stops. It prints the command to type, with what you gave, and what you can pick from:
 
   ```text
   ✗ which app? Type: `moin logs --app <app> --server my-server`. Apps on my-server: my-app, blog
@@ -34,9 +35,41 @@ Every command for one app names it with `--app` and its server with `--server`: 
 - moin keeps your servers in `~/.config/moin/servers`, one per line: the name, how this laptop reaches it with `ssh`, like `root@203.0.113.7`, and its tailnet address once `moin secure` closed public SSH. Which app runs where, your servers know. moin asks them.
 - A server that got a new name on another laptop answers with it. The next `moin apps` or `moin servers` follows it, and says so in one line.
 
+## When you leave out --server or --app
+
+You typed `moin logs` and forgot which app. On a terminal, moin asks. One question at a time, like this:
+
+```text
+? Which server?
+▌ web-1  3 apps
+  web-2  1 app
+```
+
+- `↑` `↓` move. Type a few letters to make a long list short. `enter` picks. `esc` stops, and nothing runs.
+- Then it asks which app, with its state: running, stopped or crashed.
+- A question you answered shrinks to one line. At the end moin shows the whole command. Next time you can type it right away:
+
+  ```text
+  ✓ Server  web-1
+  ✓ App     shop
+  → moin logs --app shop --server web-1
+  ```
+
+- You have only one server? Then moin takes it without a question.
+- A command that removes something still asks `y/N` after the picks.
+- Scripts, CI, pipes and AI agents have no terminal. They never see a question. They get the stop with the command to type, as above.
+
+Don't want to be asked? Turn it off:
+
+```bash
+moin config set --picker off
+```
+
+Then a missing `--server` or `--app` stops, also on a terminal. `moin config set --picker on` turns it on again. It is the one line `picker off` in `~/.config/moin/config`, a file you may edit by hand too.
+
 ## Leave a value out
 
-The app and the server are never asked: moin stops and prints the command. Other values are asked on a terminal: a list to pick from, like an alert kind or a database, or a question, like the key file, the domain or the watcher token. In scripts, pass the flags. Without a terminal moin stops and names the one to pass.
+The app and the server are asked with the picker, above. Other values are asked on a terminal: a list to pick from, like an alert kind or a database, or a question, like the key file, the domain or the watcher token. In scripts, pass the flags. Without a terminal moin stops and names the one to pass.
 
 ## The terminal UI
 

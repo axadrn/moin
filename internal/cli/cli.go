@@ -26,9 +26,9 @@ const usageTagline = "your app on your server. Backups checked every day."
 const usageFooter = `A server is known by its own name, like web-1. moin servers add
 <user@host> adds it to this laptop. A command for one app names it, and
 its server: moin logs --app shop --server web-1. A command for one
-server names it: moin secure --server web-1. On a list, --app and
---server narrow it. Every reading command takes --json. Every command
-shows its flags with --help.
+server names it: moin secure --server web-1. Left out on a terminal,
+moin asks. On a list, --app and --server narrow it. Every reading
+command takes --json. Every command shows its flags with --help.
 
 Docs: https://moin.run/docs`
 
@@ -83,6 +83,9 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	defer stop()
 
 	stdout, stderr = terminal(stdout), terminal(stderr)
+	if isTerminal(stdin) && isTTY(stdout) {
+		ctx = withTerminal(ctx, stdin, stdout)
+	}
 	if checksUpdates(args) && isTTY(stderr) {
 		defer warnNewer(stderr, askNewer(ctx))
 	}
@@ -197,6 +200,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		return knocks(ctx, rest, stdout)
 	case "watcher":
 		return watcherCommand(ctx, rest, stdin, stdout)
+	case "config":
+		return configCommand(rest, stdout)
 	case "here":
 		return here(ctx, rest, stdin, stdout)
 	case "daemon":

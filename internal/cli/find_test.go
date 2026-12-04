@@ -44,9 +44,9 @@ func TestAWordTooMany(t *testing.T) {
 	}
 }
 
-// A missing --app or --server stops with the command to type, filled in
-// with what was given, and what to pick from. moin never picks, not even
-// your only server.
+// Without a terminal, a missing --app or --server stops with the command
+// to type, filled in with what was given, and what to pick from. moin
+// never picks, not even your only server.
 func TestMissingAppOrServer(t *testing.T) {
 	fakeSSH(t, `{"apps": [{"name": "shop"}, {"name": "blog"}]}`)
 	for args, want := range map[string]string{

@@ -94,8 +94,8 @@ func TestPick(t *testing.T) {
 }
 
 // TestServerFlags: a command for one server names it with --server. Left
-// out, moin stops with the command to type and your servers. It never
-// picks one and never acts.
+// out without a terminal, moin stops with the command to type and your
+// servers. It never picks one and never acts.
 func TestServerFlags(t *testing.T) {
 	testLaptop(t)
 	for typed, want := range map[string]string{
@@ -114,7 +114,7 @@ func TestServerFlags(t *testing.T) {
 	if err := flags.parse([]string{"anna.pub", "--server", "my-server"}); err != nil {
 		t.Fatal(err)
 	}
-	if server, rest, err := serverFlags(flags, 1); err != nil || server != "my-server" || len(rest) != 1 || rest[0] != "anna.pub" {
+	if server, rest, err := serverFlags(t.Context(), flags, 1); err != nil || server != "my-server" || len(rest) != 1 || rest[0] != "anna.pub" {
 		t.Errorf("serverFlags = %q, %q, %v", server, rest, err)
 	}
 }
@@ -149,7 +149,7 @@ func TestMissingWithoutTerminal(t *testing.T) {
 		{"watcher connect", func() error {
 			return watcherConnect(ctx, []string{"https://watcher.example.com", "--server", "my-server"}, strings.NewReader(""), io.Discard)
 		}, "no token"},
-		{"servers rm", func() error { return removeServerCommand(nil, strings.NewReader(""), io.Discard) }, "servers rm --server <server>"},
+		{"servers rm", func() error { return removeServerCommand(ctx, nil, strings.NewReader(""), io.Discard) }, "servers rm --server <server>"},
 	}
 	for _, c := range cases {
 		if err := c.run(); err == nil || !strings.Contains(err.Error(), c.want) {
