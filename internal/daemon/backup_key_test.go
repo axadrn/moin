@@ -56,11 +56,11 @@ func TestEncryptForTheServerAndForYou(t *testing.T) {
 	if _, err := open(b); !errors.Is(err, errWrongKey) {
 		t.Fatalf("a server without a key: %v", err)
 	}
-	b.keys = []age.Identity{yours}
+	b.key = yours
 	if got, err := open(b); err != nil || got != string(secret) {
 		t.Fatalf("your key: %q %v", got, err)
 	}
-	b.keys = []age.Identity{stranger}
+	b.key = stranger
 	if _, err := open(b); !errors.Is(err, errWrongKey) {
 		t.Fatalf("a stranger's key: %v", err)
 	}
@@ -118,78 +118,33 @@ func TestServerKey(t *testing.T) {
 	if left, _ := filepath.Glob(serverKeyFile() + ".new-*"); len(left) != 0 {
 		t.Fatalf("left over: %v", left)
 	}
+	// A key of the old kind, X25519 alone, gives way to a post-quantum one.
+	old, _ := age.GenerateX25519Identity()
+	os.WriteFile(serverKeyFile(), []byte(old.String()+"\n"), 0o600)
+	third, err := makeServerKey()
+	if body, _ := os.ReadFile(serverKeyFile()); err != nil || third.String() == first.String() || string(body) != third.String()+"\n" {
+		t.Fatalf("the key of the old kind: %q %v", body, err)
+	}
 	os.WriteFile(serverKeyFile(), []byte("not a key"), 0o600)
 	if _, err := makeServerKey(); err == nil {
 		t.Fatal("a broken key file was replaced without a word")
 	}
 }
 
-// A server and a key of yours from before post-quantum keys: the daemon
-// runs on, the server's old key stays and opens the old copies, new
-// copies are post-quantum, for the server alone until you make a new key,
-// and `moin` says so. Your old key still opens the old copies.
-func TestKeysOfTheOldKind(t *testing.T) {
-	useConfig(t, "name: prod\nbucket:\n  bucket: b\n  access_key: k\n  secret_key: s\n")
-	oldServer, _ := age.GenerateX25519Identity()
-	oldYours, _ := age.GenerateX25519Identity()
-	os.WriteFile(serverKeyFile(), []byte(oldServer.String()+"\n"), 0o600)
-	if err := changeConfig(func(config *Config) error {
-		config.BackupKey = &BackupKey{Public: oldYours.Recipient().String(), Confirmed: true}
-		return nil
-	}); err != nil {
-		t.Fatal(err)
-	}
+// Your key of the old kind in the config counts as none: the daemon
+// runs, and `moin` asks for a new one.
+func TestOldBackupKeyInTheConfig(t *testing.T) {
+	old, _ := age.GenerateX25519Identity()
+	useConfig(t, "name: prod\nbucket:\n  bucket: b\n  access_key: k\n  secret_key: s\nbackup_key:\n  public: "+old.Recipient().String()+"\n  confirmed: true\n")
 	config, err := LoadConfig()
-	if err != nil || !config.BackupKey.Old() {
-		t.Fatalf("a config with a key of the old kind: %+v %v", config.BackupKey, err)
+	if err != nil || config.BackupKey != nil {
+		t.Fatalf("%+v %v", config.BackupKey, err)
 	}
-	var before bytes.Buffer
-	w, _ := age.Encrypt(&before, oldServer.Recipient(), oldYours.Recipient())
-	w.Write([]byte("old rows"))
-	w.Close()
-
-	b := newBackups(newApps(t.TempDir()))
-	b.configure(config)
-	var after bytes.Buffer
-	w, err = b.encrypt(&after)
-	if err != nil {
-		t.Fatal(err)
-	}
-	w.Write([]byte("new rows"))
-	w.Close()
-	if !bytes.Contains(after.Bytes(), []byte("-> mlkem768x25519 ")) || bytes.Contains(after.Bytes(), []byte("-> X25519 ")) {
-		t.Fatalf("a new copy is not post-quantum alone: %q", after.Bytes()[:200])
-	}
-	if body, _ := os.ReadFile(serverKeyFile()); !strings.HasPrefix(string(body), oldServer.String()+"\n") || strings.Count(string(body), "\n") != 2 {
-		t.Fatal("the server's old key did not stay on its first line")
-	}
-	for copy, want := range map[*bytes.Buffer]string{&before: "old rows", &after: "new rows"} {
-		plain, err := b.decrypt(protocol.Copy{}, bytes.NewReader(copy.Bytes()))
-		if body, _ := io.ReadAll(plain); err != nil || string(body) != want {
-			t.Fatalf("the server's keys: %q %v", body, err)
-		}
-	}
-	// A key file with your old key and your new one, as age-keygen writes
-	// them: both count.
-	newYours, _ := age.GenerateHybridIdentity()
-	yours, err := ParseBackupKeys("# created: today\n " + oldYours.String() + "\n\n" + newYours.String() + "\n")
-	if err != nil || len(yours) != 2 {
-		t.Fatalf("your keys: %d %v", len(yours), err)
-	}
-	if _, err := DecryptCopy(bytes.NewReader(before.Bytes()), yours...); err != nil {
-		t.Fatalf("your old key, an old copy: %v", err)
-	}
-	if _, err := DecryptCopy(bytes.NewReader(after.Bytes()), yours...); !errors.Is(err, errWrongKey) {
-		t.Fatalf("your keys, a copy for the server alone: %v", err)
-	}
-	if needs := backupKeyNeeds(config, nil); len(needs) != 1 || !strings.Contains(needs[0].Text, "old kind") || needs[0].Command != "moin update --server prod" {
+	if needs := backupKeyNeeds(config, nil); len(needs) != 1 || needs[0].Command != "moin backups set --new-key --server prod" {
 		t.Fatalf("needs: %v", needs)
 	}
-	if err := SetBackupKeyHere(oldYours.Recipient().String()); err == nil {
+	if err := SetBackupKeyHere(old.Recipient().String()); err == nil {
 		t.Fatal("took a new key of the old kind")
-	}
-	if _, err := ParseBackupKeys("AGE-SECRET-KEY-1NOPE"); err == nil {
-		t.Fatal("read a key that is none")
 	}
 }
 

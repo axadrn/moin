@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/axadrn/moin/internal/build"
@@ -319,9 +320,9 @@ func updateServer(ctx context.Context, server, public string, stdin io.Reader, s
 	if !needs {
 		return nil
 	}
-	if has != nil && has.Old() {
+	if oldKey(has) {
 		fmt.Fprintln(stdout, style.Warning.Render("!")+" "+server+" encrypts its copies with post-quantum keys from now on, so your backup key is new too.")
-		fmt.Fprintln(stdout, "  The copies made so far still open with your old key. Keep it until they expire.")
+		fmt.Fprintln(stdout, "  The copies made so far open only by hand, with `age -d -i <your old key>`. Keep it until they expire.")
 	}
 	return newBackupKey(ctx, server, public, stdin, stdout)
 }
@@ -333,7 +334,7 @@ func updateServer(ctx context.Context, server, public string, stdin io.Reader, s
 // is. It stops when a new key can't be shown, without a terminal, and
 // when public is not the key the server has.
 func newKeyFor(server string, has *daemon.BackupKey, public string, terminal bool) (bool, error) {
-	old := has != nil && has.Old()
+	old := oldKey(has)
 	switch {
 	case public != "" && has != nil && has.Public == public:
 		return false, nil
@@ -345,4 +346,10 @@ func newKeyFor(server string, has *daemon.BackupKey, public string, terminal boo
 		return false, fmt.Errorf("%s encrypts its copies with post-quantum keys from now on, so it needs a new backup key of yours. Update it on a terminal, which makes one and shows it once. Or make one with `age-keygen -pq` and give its public half: `%s update --server %s --public-key <age1pq1…>`", server, build.Name, server)
 	}
 	return old, nil
+}
+
+// oldKey says the server has a backup key of yours of the old kind, X25519
+// alone, as a server before this version answers it.
+func oldKey(has *daemon.BackupKey) bool {
+	return has != nil && !strings.HasPrefix(has.Public, "age1pq1")
 }

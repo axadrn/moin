@@ -157,12 +157,12 @@ When the server is gone, its key is gone with it. Then only your key opens its c
 
 ### Keys from before
 
-Before post-quantum keys, both keys were X25519 alone: your key started with `AGE-SECRET-KEY-1`, its public half with `age1`. age does not mix the two kinds in one copy.
+Before post-quantum keys, both keys were X25519 alone: your key started with `AGE-SECRET-KEY-1`, its public half with `age1`. moin now opens only copies made with post-quantum keys.
 
-- `moin update --server my-server` makes your new key with you, on a terminal, right after the update. It is shown once, and you paste it back, as below. In the few seconds between the update and your new key, a copy is for the server's key alone. In a script, give it one you have: `moin update --server my-server --public-key age1pq1…`. Without either, it stops before anything changes. The same line runs again as it is: a server that has the key just updates.
-- The server keeps its old key in `/etc/moin/backup.key`, next to the new one. The daily check and a restore open the old copies with it.
-- The copies made before open with your old key. Keep it until they expire. `--key-file` and the paste take either kind, and a key file may hold both, one per line.
-- A server that still has your old key encrypts new copies for its own key alone. `moin` shows a `!` line until you make a new one with `moin update --server my-server`: `my-server: your backup key is of the old kind.`
+- `moin update --server my-server` makes your new key with you, on a terminal, right after the update. It is shown once, and you paste it back, as below. In the few seconds between the update and your new key, a copy is for the server's key alone.
+- In a script, give it one you have: `moin update --server my-server --public-key age1pq1…`. Without either, it stops before anything changes. The same line runs again as it is: a server that has the key just updates.
+- The server's own key is new too. Its old one is gone, so moin no longer opens a copy from before. Take a fresh backup right after the update: `moin backups add --app my-app --server my-server`.
+- A copy from before opens only by hand, with your old key and the `age` tool: `age -d -i old-key.txt <copy>`, as in [your copies without moin](#your-copies-without-moin). Keep your old key until those copies expire.
 
 ## Your backup key
 

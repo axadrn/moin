@@ -94,9 +94,6 @@ func TestCloudCopySQLite(t *testing.T) {
 	exec(`INSERT INTO notes (body) VALUES ('c')`)
 
 	restore := CloudRestore{App: app, Database: "/data/app.db", Copy: "C1", URL: cloud.URL + "/bucket/C1"}
-	// The server's own key opens its copies too. Without it, as on a new
-	// server, only your key does.
-	os.Rename(serverKeyFile(), serverKeyFile()+".away")
 	other, _ := age.GenerateHybridIdentity()
 	restore.Key = other.String()
 	if _, err := CloudRestoreHere(context.Background(), filepath.Dir(test.a.dir), restore, io.Discard); err == nil || rows() != "a,b,c" {
@@ -106,12 +103,6 @@ func TestCloudCopySQLite(t *testing.T) {
 	restored, err := CloudRestoreHere(context.Background(), filepath.Dir(test.a.dir), restore, io.Discard)
 	if err != nil || rows() != "a,b" || !strings.HasPrefix(restored.Undo, undoPrefix) || restored.To != "C1" {
 		t.Fatalf("restored %+v, %v, rows %s", restored, err, rows())
-	}
-	os.Rename(serverKeyFile()+".away", serverKeyFile())
-	exec(`INSERT INTO notes (body) VALUES ('d')`)
-	restore.Key = other.String()
-	if _, err := CloudRestoreHere(context.Background(), filepath.Dir(test.a.dir), restore, io.Discard); err != nil || rows() != "a,b" {
-		t.Fatalf("with the server's key: %v, rows %s", err, rows())
 	}
 	if !test.running() {
 		t.Error("the app did not start again")

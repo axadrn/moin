@@ -325,7 +325,7 @@ func TestReportNeedsBackupKey(t *testing.T) {
 	w := newWatch(newApps(dir))
 	copied := time.Now()
 	statuses := map[string][]protocol.DatabaseBackup{"shop": {{Database: "/data/app.db", CopiedAt: &copied}}}
-	config := Config{Name: "prod", BackupKey: &BackupKey{Public: "age1pq1test", Confirmed: false}}
+	config := Config{Name: "prod", BackupKey: &BackupKey{Public: "age1test", Confirmed: false}}
 	needs := w.reportNeeds(t.Context(), config, statuses)
 	found := false
 	for _, n := range needs {

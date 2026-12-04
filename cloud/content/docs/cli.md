@@ -221,7 +221,7 @@ In a script, `moin backups set --bucket` takes `--endpoint` and `--access-key` t
 | Command | What it does |
 | --- | --- |
 | `moin update` | update the CLI on your laptop to the newest release |
-| `moin update --server <server>` | put the version of your CLI on the server. A server with a backup key of the old kind gets a new one, shown once on a terminal, or `--public-key age1pq1…` for one you have. [Keys from before](/docs/backups#keys-from-before) |
+| `moin update --server <server>` | put the version of your CLI on the server. A server with a backup key from before gets a new one, shown once on a terminal, or `--public-key age1pq1…` for one you have. [Keys from before](/docs/backups#keys-from-before) |
 | `moin update --app <app> --server <server>` | a [catalog](/docs/catalog#update-one) app to the newest images of its version, after a copy of its databases. `--version 2.15.1` picks one |
 | `moin daemon uninstall` | on the server: remove moin. The apps keep running |
 | `moin daemon uninstall --apps` | on the server: remove moin and every app, with its data |

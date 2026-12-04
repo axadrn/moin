@@ -186,12 +186,9 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		}
 		restore := daemon.Restore{App: app, To: *to, Database: *database, From: *from}
 		if *keyOnStdin {
-			// One key per line: your new key and your old one, say.
-			body, err := io.ReadAll(io.LimitReader(stdin, 64<<10))
-			if err != nil {
+			if restore.Key, err = readLine(stdin); err != nil {
 				return err
 			}
-			restore.Key = string(body)
 		}
 		value, err := daemon.RestoreHere(ctx, dir, restore, log)
 		return respond(stdout, value, err)

@@ -25,12 +25,6 @@ import (
 //
 // When the server is gone its key is gone with it, and yours opens the
 // copies: `moin backups restore … --key-file <file>`.
-//
-// Keys of the old kind, X25519 alone, still open the copies made with
-// them: backup.key keeps the server's old key on its first line, and a
-// restore takes your old key too. age never mixes the two kinds in one
-// copy, so a copy is not encrypted for your key while it is of the old
-// kind, and `moin` says so (backupKeyNeeds).
 
 // serverKeyFile is where the private half of the server's key lives, next
 // to the config.
@@ -38,39 +32,28 @@ func serverKeyFile() string {
 	return filepath.Join(filepath.Dir(ConfigFile()), "backup.key")
 }
 
-// serverKeys reads the server's keys: the post-quantum one, and the one
-// of the old kind, when it has one from before.
-func serverKeys() ([]age.Identity, error) {
-	file, err := os.Open(serverKeyFile())
+// serverKey reads the server's key, nil when it has none yet. A key of
+// the old kind, X25519 alone, counts as none: makeServerKey puts a
+// post-quantum one in its place.
+func serverKey() (*age.HybridIdentity, error) {
+	body, err := os.ReadFile(serverKeyFile())
+	text := strings.TrimSpace(string(body))
+	if errors.Is(err, os.ErrNotExist) || strings.HasPrefix(text, "AGE-SECRET-KEY-1") {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
-	keys, err := age.ParseIdentities(file)
+	key, err := age.ParseHybridIdentity(text)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", serverKeyFile(), err)
+		return nil, fmt.Errorf("%s holds no backup key", serverKeyFile())
 	}
-	return keys, nil
+	return key, nil
 }
 
-// serverKey is the server's post-quantum key, nil when it has none yet.
-func serverKey() (*age.HybridIdentity, error) {
-	keys, err := serverKeys()
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	for _, key := range keys {
-		if key, ok := key.(*age.HybridIdentity); ok {
-			return key, nil
-		}
-	}
-	return nil, err
-}
-
-// makeServerKey reads the server's post-quantum key, and makes it when
-// there is none yet: before the first copy, or next to the key of the old
-// kind, which stays for the copies made with it. One command at a time
-// makes it, so two at once end with the same key.
+// makeServerKey reads the server's key, and makes it when there is none
+// yet: before the first copy. One command at a time makes it, so two at
+// once end with the same key.
 func makeServerKey() (*age.HybridIdentity, error) {
 	if key, err := serverKey(); key != nil || err != nil {
 		return key, err
@@ -83,15 +66,11 @@ func makeServerKey() (*age.HybridIdentity, error) {
 	if key, err := serverKey(); key != nil || err != nil {
 		return key, err
 	}
-	old, err := os.ReadFile(serverKeyFile())
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return nil, err
-	}
 	key, err := age.GenerateHybridIdentity()
 	if err != nil {
 		return nil, err
 	}
-	return key, writeWhole(serverKeyFile(), append(old, key.String()+"\n"...))
+	return key, writeWhole(serverKeyFile(), []byte(key.String()+"\n"))
 }
 
 // encrypt wraps w: what goes in comes out encrypted for the server's key
@@ -102,7 +81,7 @@ func (b *backups) encrypt(w io.Writer) (io.WriteCloser, error) {
 		return nil, fmt.Errorf("the server's backup key: %w", err)
 	}
 	keys := []age.Recipient{server.Recipient()}
-	if yours := b.config().BackupKey; yours != nil && !yours.Old() {
+	if yours := b.config().BackupKey; yours != nil {
 		key, err := age.ParseHybridRecipient(yours.Public)
 		if err != nil {
 			return nil, fmt.Errorf("your backup key in the config: %w", err)
@@ -110,21 +89,6 @@ func (b *backups) encrypt(w io.Writer) (io.WriteCloser, error) {
 		keys = append(keys, key)
 	}
 	return age.Encrypt(w, keys...)
-}
-
-// ParseBackupKeys reads your backup keys, one per line: post-quantum
-// ones, and ones of the old kind, which open the copies made with them.
-// Lines that start with # are comments, like those age-keygen writes.
-func ParseBackupKeys(text string) ([]age.Identity, error) {
-	var lines []string
-	for line := range strings.Lines(text) {
-		lines = append(lines, strings.TrimSpace(line))
-	}
-	keys, err := age.ParseIdentities(strings.NewReader(strings.Join(lines, "\n")))
-	if err != nil {
-		return nil, errors.New("this is not a backup key: one starts with AGE-SECRET-KEY-PQ-1, or AGE-SECRET-KEY-1 for one of the old kind")
-	}
-	return keys, nil
 }
 
 // errWrongKey is a copy that was encrypted for other keys.
@@ -137,23 +101,24 @@ func (b *backups) decrypt(copy protocol.Copy, body io.Reader) (io.Reader, error)
 	if copy.Plain {
 		return body, nil
 	}
-	if len(b.keys) > 0 {
-		return DecryptCopy(body, b.keys...)
+	key := b.key
+	if key == nil {
+		server, err := serverKey()
+		if err != nil {
+			return nil, fmt.Errorf("the server's backup key: %w", err)
+		}
+		if server == nil {
+			return nil, fmt.Errorf("this server has no backup key, so %w", errWrongKey)
+		}
+		key = server
 	}
-	keys, err := serverKeys()
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, fmt.Errorf("this server has no backup key, so %w", errWrongKey)
-	}
-	if err != nil {
-		return nil, fmt.Errorf("the server's backup key: %w", err)
-	}
-	return DecryptCopy(body, keys...)
+	return DecryptCopy(body, key)
 }
 
-// DecryptCopy opens an encrypted copy with one of keys. The CLI opens one
-// on your laptop with yours, to prove your key.
-func DecryptCopy(body io.Reader, keys ...age.Identity) (io.Reader, error) {
-	plain, err := age.Decrypt(body, keys...)
+// DecryptCopy opens an encrypted copy with key. The CLI opens one on your
+// laptop with it, to prove your key.
+func DecryptCopy(body io.Reader, key age.Identity) (io.Reader, error) {
+	plain, err := age.Decrypt(body, key)
 	var wrong *age.NoIdentityMatchError
 	if errors.As(err, &wrong) {
 		return nil, errWrongKey

@@ -377,8 +377,8 @@ func backupNow(ctx context.Context, server, app string, said io.Writer) ([]daemo
 }
 
 // askBackupKey reads your backup key: typed or pasted on a terminal,
-// without showing it, or one line from a pipe. It answers it checked.
-func askBackupKey(stdin io.Reader, stdout io.Writer, question string) (string, error) {
+// without showing it, or one line from a pipe.
+func askBackupKey(stdin io.Reader, stdout io.Writer, question string) (*age.HybridIdentity, error) {
 	if isTerminal(stdin) {
 		fmt.Fprint(stdout, style.Warning.Render("?")+" "+question+" ")
 	}
@@ -387,12 +387,13 @@ func askBackupKey(stdin io.Reader, stdout io.Writer, question string) (string, e
 		fmt.Fprintln(stdout)
 	}
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	if _, err := daemon.ParseBackupKeys(secret); err != nil {
-		return "", err
+	key, err := age.ParseHybridIdentity(strings.TrimSpace(secret))
+	if err != nil {
+		return nil, errors.New("that is not a backup key: one starts with AGE-SECRET-KEY-PQ-1")
 	}
-	return secret, nil
+	return key, nil
 }
 
 // ask asks one question on a terminal. Enter takes suggested, when there
@@ -445,9 +446,6 @@ func printServerBackups(stdout io.Writer, each serverBackups) {
 	case key == nil:
 		fmt.Fprintln(stdout, style.Danger.Render("✗")+" No backup key of yours: when "+server+" is gone, nobody can read its copies.")
 		hint(stdout, "Make one with", build.Name+" backups set --server "+server+" --new-key")
-	case key.Old():
-		fmt.Fprintln(stdout, style.Danger.Render("✗")+" Your backup key is of the old kind: new copies open only with the server's key.")
-		hint(stdout, "Make a new one with", build.Name+" update --server "+server)
 	case !key.Confirmed:
 		fmt.Fprintln(stdout, style.Warning.Render("!")+" You did not confirm your backup key yet: "+shortKey(key.Public))
 		hint(stdout, "Confirm it with", build.Name+" backups confirm --server "+server)
@@ -456,8 +454,8 @@ func printServerBackups(stdout io.Writer, each serverBackups) {
 	}
 }
 
-// shortKey is the start and the end of the public half of a backup key:
-// a post-quantum one is near 2,000 characters long. --json has it whole.
+// shortKey is the start and the end of the public half of a backup key,
+// which is near 2,000 characters long. --json has it whole.
 func shortKey(public string) string {
 	if len(public) <= 40 {
 		return public
@@ -609,29 +607,19 @@ func confirmBackupKey(ctx context.Context, server, keyFile string, stdin io.Read
 	if err != nil {
 		return err
 	}
-	switch {
-	case has == nil:
+	if has == nil {
 		return fmt.Errorf("%s has no backup key of yours yet: make one with `%s backups set --server %s --new-key`", server, build.Name, server)
-	case has.Old():
-		return fmt.Errorf("%s has a backup key of the old kind. Make a new one with `%s update --server %s`", server, build.Name, server)
 	}
-	text := ""
+	var key *age.HybridIdentity
 	if keyFile == "" {
-		text, err = askBackupKey(stdin, stdout, "Paste your backup key, to confirm that you have it:")
+		key, err = askBackupKey(stdin, stdout, "Paste your backup key, to confirm that you have it:")
 	} else {
-		text, err = yourKey(keyFile, stdin, stdout)
+		key, err = yourKey(keyFile, stdin, stdout)
 	}
 	if err != nil {
 		return err
 	}
-	keys, _ := daemon.ParseBackupKeys(text)
-	var key age.Identity
-	for _, each := range keys {
-		if hybrid, ok := each.(*age.HybridIdentity); ok && hybrid.Recipient().String() == has.Public {
-			key = hybrid
-		}
-	}
-	if key == nil {
+	if key.Recipient().String() != has.Public {
 		return fmt.Errorf("this is not the backup key of %s. Its public half is %s", server, shortKey(has.Public))
 	}
 	copy, err := keyCopy(ctx, server)
@@ -1041,7 +1029,17 @@ func askAlert(destination *alert.Destination, stdin io.Reader, stdout io.Writer)
 		if *each.value != "" {
 			continue
 		}
-		answer, err := ask(stdin, stdout, "The "+each.flag+" for "+destination.Kind+":", "")
+		question := "The " + each.flag + " for " + destination.Kind + ":"
+		var answer string
+		var err error
+		if each.flag == "token" {
+			// A token on screen ends up in screenshots: it is read hidden.
+			fmt.Fprint(stdout, style.Warning.Render("?")+" "+question+" ")
+			answer, err = readSecret(stdin)
+			fmt.Fprintln(stdout)
+		} else {
+			answer, err = ask(stdin, stdout, question, "")
+		}
 		if err != nil {
 			return err
 		}

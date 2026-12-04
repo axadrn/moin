@@ -111,9 +111,9 @@ type backups struct {
 	// other names another server, whose copies in the bucket are read
 	// instead of this one's: a restore of what a server that is gone copied.
 	other string
-	// keys open the copies instead of the server's own key, when a restore
+	// key opens the copies instead of the server's own key, when a restore
 	// brought yours.
-	keys []age.Identity
+	key age.Identity
 }
 
 // state is what the daemon knows of one database: its newest copy, why

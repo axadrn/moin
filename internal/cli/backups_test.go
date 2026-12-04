@@ -274,7 +274,7 @@ func TestRestoreWithKeyFile(t *testing.T) {
 	key, _ := age.GenerateHybridIdentity()
 	dir := t.TempDir()
 	sent, runs := filepath.Join(dir, "sent"), filepath.Join(dir, "runs")
-	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\nwhile IFS= read -r line; do printf '%s\\n' \"$line\" >> " + sent + "; done\necho '{\"database\": \"data/app.db\", \"to\": \"c1\", \"undo\": \"undo-u1\"}'\n"
+	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\nread -r line\nprintf '%s' \"$line\" > " + sent + "\necho '{\"database\": \"data/app.db\", \"to\": \"c1\", \"undo\": \"undo-u1\"}'\n"
 	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
 	t.Setenv("PATH", dir)
 	testLaptop(t)
@@ -289,7 +289,7 @@ func TestRestoreWithKeyFile(t *testing.T) {
 		if err := backups(t.Context(), args, strings.NewReader(c.stdin), &out); err != nil {
 			t.Fatalf("--key-file %s: %v", c.keyFile, err)
 		}
-		if got, _ := os.ReadFile(sent); !strings.Contains(string(got), key.String()) {
+		if got, _ := os.ReadFile(sent); strings.TrimSpace(string(got)) != key.String() {
 			t.Errorf("--key-file %s: the server got %q", c.keyFile, got)
 		}
 		if ran, _ := os.ReadFile(runs); strings.Contains(string(ran), key.String()) || !strings.Contains(string(ran), "'--key-stdin'") {
@@ -465,7 +465,7 @@ func TestBackupsShowsWhereCopiesGo(t *testing.T) {
 	fake := "#!/bin/sh\ncase \"$*\" in\n" +
 		"*\\'apps\\'*) echo '{\"version\": \"v1.0.0\", \"apps\": [{\"name\": \"shop\", \"release\": 1}]}' ;;\n" +
 		"*\\'check\\'*) echo '{\"bucket\": \"b\", \"access_key\": \"k\", \"locked\": true, \"copies_to\": []}' ;;\n" +
-		"*\\'key\\'*) echo '{\"public\": \"age1pq1abc\", \"confirmed\": false}' ;;\n" +
+		"*\\'key\\'*) echo '{\"public\": \"age1abc\", \"confirmed\": false}' ;;\n" +
 		"*schedule*) echo '{\"app\": \"shop\", \"every\": \"1h\", \"keep\": \"7d\"}' ;;\n" +
 		"*\\'backups\\'*) echo '[{\"database\": \"data/app.db\"}]' ;;\n" +
 		"*) echo '[]' ;;\nesac\n"
@@ -477,7 +477,7 @@ func TestBackupsShowsWhereCopiesGo(t *testing.T) {
 		t.Fatal(err)
 	}
 	said := out.String()
-	for _, want := range []string{"prod", "Locked", "You did not confirm your backup key yet: age1pq1abc", "moin backups confirm --server prod", "shop", "A copy every 1h, each kept 7d."} {
+	for _, want := range []string{"prod", "Locked", "You did not confirm your backup key yet: age1abc", "moin backups confirm --server prod", "shop", "A copy every 1h, each kept 7d."} {
 		if !strings.Contains(said, want) {
 			t.Errorf("no %q in\n%s", want, said)
 		}
@@ -490,7 +490,7 @@ func TestBackupsShowsWhereCopiesGo(t *testing.T) {
 		Servers []serverBackups `json:"servers"`
 		Apps    []appBackup     `json:"apps"`
 	}
-	if err := json.Unmarshal([]byte(out.String()), &list); err != nil || len(list.Servers) != 1 || list.Servers[0].Bucket == nil || !list.Servers[0].Bucket.Locked || list.Servers[0].BackupKey.Public != "age1pq1abc" || len(list.Apps) != 1 {
+	if err := json.Unmarshal([]byte(out.String()), &list); err != nil || len(list.Servers) != 1 || list.Servers[0].Bucket == nil || !list.Servers[0].Bucket.Locked || list.Servers[0].BackupKey.Public != "age1abc" || len(list.Apps) != 1 {
 		t.Errorf("--json = %s, %v", out.String(), err)
 	}
 }

@@ -60,15 +60,14 @@ func backupsDownload(ctx context.Context, args []string, stdin io.Reader, stdout
 		if err != nil {
 			return err
 		}
-		text, err := yourKey(*keyFile, stdin, prompts)
+		key, err := yourKey(*keyFile, stdin, prompts)
 		if err != nil {
 			return err
 		}
-		keys, _ := daemon.ParseBackupKeys(text)
 		file := cmp.Or(*out, downloadName(app, backup.Database, len(databases) > 1, *copy, backup.Kind))
 		var size int64
 		err = task(prompts, "Downloading the copy "+*copy+" of "+backup.Database, func() error {
-			size, err = downloadCopy(ctx, server, app, backup.Database, *copy, backup.Kind, keys, file, stdout)
+			size, err = downloadCopy(ctx, server, app, backup.Database, *copy, backup.Kind, key, file, stdout)
 			return err
 		})
 		if err != nil || file == "-" {
@@ -100,10 +99,9 @@ func databaseOf(flags *flagSet, app, server string, databases []protocol.Databas
 	return protocol.DatabaseBackup{}, fmt.Errorf("%s has the copy %s in more than one database. Name one: `%s`", app, copy, flags.lineWith(app, server, "db"))
 }
 
-// yourKey is your backup key, or several, one per line: from file, from
-// stdin for -, or else asked without showing it, or one line from a
-// pipe. It answers the text, checked: it goes to the server as it is.
-func yourKey(file string, stdin io.Reader, prompts io.Writer) (string, error) {
+// yourKey is your backup key: from file, from stdin for -, or else asked
+// without showing it, or one line from a pipe.
+func yourKey(file string, stdin io.Reader, prompts io.Writer) (*age.HybridIdentity, error) {
 	if file == "" {
 		return askBackupKey(stdin, prompts, "Your backup key:")
 	}
@@ -115,12 +113,15 @@ func yourKey(file string, stdin io.Reader, prompts io.Writer) (string, error) {
 		body, err = os.ReadFile(file)
 	}
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	if _, err := daemon.ParseBackupKeys(string(body)); err != nil {
-		return "", errors.New("--key-file holds no backup key: one starts with AGE-SECRET-KEY-PQ-1, or AGE-SECRET-KEY-1 for one of the old kind")
+	// A key file may hold comments too, like the one age-keygen writes.
+	for line := range strings.Lines(string(body)) {
+		if key, err := age.ParseHybridIdentity(strings.TrimSpace(line)); err == nil {
+			return key, nil
+		}
 	}
-	return string(body), nil
+	return nil, errors.New("--key-file holds no backup key: one starts with AGE-SECRET-KEY-PQ-1")
 }
 
 // downloadName is the file a copy lands in by default, like
@@ -148,9 +149,9 @@ func downloadExtension(kind string) string {
 }
 
 // downloadCopy fetches a copy over SSH, the way `backups confirm` does,
-// opens it with one of keys and writes it to file: whole or not at all. "-" is
+// opens it with key and writes it to file: whole or not at all. "-" is
 // stdout. It answers the bytes written.
-func downloadCopy(ctx context.Context, server, app, database, copy, kind string, keys []age.Identity, file string, stdout io.Writer) (int64, error) {
+func downloadCopy(ctx context.Context, server, app, database, copy, kind string, key age.Identity, file string, stdout io.Writer) (int64, error) {
 	reader, writer := io.Pipe()
 	defer reader.Close()
 	go func() {
@@ -158,7 +159,7 @@ func downloadCopy(ctx context.Context, server, app, database, copy, kind string,
 		writer.CloseWithError(sshRun(ctx, server, line, nil, writer, os.Stderr))
 	}()
 	if file == "-" {
-		return writePlain(reader, kind, keys, raw(stdout))
+		return writePlain(reader, kind, key, raw(stdout))
 	}
 	part := file + ".part"
 	target, err := os.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
@@ -166,18 +167,18 @@ func downloadCopy(ctx context.Context, server, app, database, copy, kind string,
 		return 0, err
 	}
 	defer os.Remove(part)
-	size, err := writePlain(reader, kind, keys, target)
+	size, err := writePlain(reader, kind, key, target)
 	if err := cmp.Or(err, target.Close()); err != nil {
 		return 0, err
 	}
 	return size, os.Rename(part, file)
 }
 
-// writePlain decrypts a copy with one of keys and writes what it holds
-// to w: a SQLite copy unzipped, a dump as it is. age checks every chunk
-// on the way, so a copy cut short or changed fails.
-func writePlain(encrypted io.Reader, kind string, keys []age.Identity, w io.Writer) (int64, error) {
-	plain, err := daemon.DecryptCopy(encrypted, keys...)
+// writePlain decrypts a copy with key and writes what it holds to w: a
+// SQLite copy unzipped, a dump as it is. age checks every chunk on the
+// way, so a copy cut short or changed fails.
+func writePlain(encrypted io.Reader, kind string, key age.Identity, w io.Writer) (int64, error) {
+	plain, err := daemon.DecryptCopy(encrypted, key)
 	if err != nil {
 		return 0, err
 	}

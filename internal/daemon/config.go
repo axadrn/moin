@@ -122,13 +122,6 @@ type BackupKey struct {
 	Confirmed bool   `yaml:"confirmed,omitempty" json:"confirmed"`
 }
 
-// Old says the key is of the old kind, X25519 alone, age1… without pq1:
-// a copy can't be encrypted for it next to the post-quantum key of the
-// server (backup_key.go).
-func (k BackupKey) Old() bool {
-	return strings.HasPrefix(k.Public, "age1") && !strings.HasPrefix(k.Public, "age1pq1")
-}
-
 // Backups is how often the databases of each app are copied and how long
 // a copy is kept. An app without its own takes the default.
 type Backups struct {
@@ -201,11 +194,11 @@ func (c Config) check() error {
 	if b := c.Bucket; b != nil && (b.Bucket == "" || b.AccessKey == "" || b.SecretKey == "") {
 		return errors.New("bucket: it needs bucket, access_key and secret_key")
 	}
-	if c.BackupKey != nil && !c.BackupKey.Old() {
-		// age's error quotes what it read: a secret pasted here stays out
-		// of the log.
+	// age's error quotes what it read: a secret pasted here stays out of
+	// the log.
+	if c.BackupKey != nil {
 		if _, err := age.ParseHybridRecipient(c.BackupKey.Public); err != nil {
-			return errors.New("backup_key: public is not the public half of a backup key, like age1pq1…")
+			return errors.New("backup_key: public is not the public half of a post-quantum backup key, like age1pq1…")
 		}
 	}
 	for _, watcher := range c.Watchers {
@@ -248,6 +241,12 @@ func readConfig() (Config, error) {
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&config); err != nil && !errors.Is(err, io.EOF) {
 		return Config{}, fmt.Errorf("%s: %w", ConfigFile(), err)
+	}
+	// Your backup key of the old kind, X25519 alone, counts as none: every
+	// copy is for post-quantum keys now, and `moin` asks for a new one.
+	// The next change of the config drops it. It can go with MoveToAppJSON.
+	if key := config.BackupKey; key != nil && strings.HasPrefix(key.Public, "age1") && !strings.HasPrefix(key.Public, "age1pq1") {
+		config.BackupKey = nil
 	}
 	if err := config.check(); err != nil {
 		return Config{}, fmt.Errorf("%s: %w", ConfigFile(), err)

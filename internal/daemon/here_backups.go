@@ -146,11 +146,11 @@ func restoreHere(ctx context.Context, a *apps, r Restore, out io.Writer) (Restor
 	b := a.backups
 	b.other = r.From
 	if r.Key != "" {
-		keys, err := ParseBackupKeys(r.Key)
+		key, err := age.ParseHybridIdentity(strings.TrimSpace(r.Key))
 		if err != nil {
-			return Restored{}, err
+			return Restored{}, errors.New("this is not a backup key: one starts with AGE-SECRET-KEY-PQ-1")
 		}
-		b.keys = keys
+		b.key = key
 	}
 	database, err := b.one(r.App, r.Database)
 	if err != nil {
@@ -337,9 +337,6 @@ func BackupKeyHere() (*BackupKey, error) {
 // SetBackupKeyHere makes public the public half of your backup key: every
 // copy from now on is encrypted for it. A new key is not confirmed.
 func SetBackupKeyHere(public string) error {
-	if _, err := age.ParseHybridRecipient(public); err != nil {
-		return errors.New("this is not the public half of a post-quantum backup key, like age1pq1…")
-	}
 	return changeConfig(func(config *Config) error {
 		if config.BackupKey == nil || config.BackupKey.Public != public {
 			config.BackupKey = &BackupKey{Public: public}

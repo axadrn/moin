@@ -248,7 +248,7 @@ That is why moin cloud keeps a second copy the server can only add to, never del
 
 ## What moin encrypts, and with what
 
-- **Backups**: every new copy, on the server, before it leaves. With [age](https://age-encryption.org) and post-quantum keys: ML-KEM-768 and X25519 together. [Encryption](/docs/backups#encryption). Copies from before stay X25519 alone: [Keys from before](/docs/backups#keys-from-before)
+- **Backups**: every new copy, on the server, before it leaves. With [age](https://age-encryption.org) and post-quantum keys: ML-KEM-768 and X25519 together. [Encryption](/docs/backups#encryption). Copies from before open only by hand: [Keys from before](/docs/backups#keys-from-before)
 - **Releases**: signed with Ed25519. That is not post-quantum yet. It waits until OpenSSH and Go can check an ML-DSA signature, so `ssh-keygen` still checks it by hand.
 - **SSH**: moin runs the `ssh` of your system. Its key exchange is what your ssh and the server's agree on, sshd or Tailscale SSH. OpenSSH 9.0 and newer pick a post-quantum one.
 - **TLS that moin makes**: HTTPS for reports to watchers, copies to your bucket and moin cloud, the CLI to moin cloud and GitHub, and webhook alerts. SMTP with STARTTLS for email alerts. They use Go's TLS as it comes, which offers X25519MLKEM768 first. It is post-quantum when the other side speaks it too.

@@ -151,8 +151,6 @@ func backupKeyNeeds(config Config, statuses map[string][]protocol.DatabaseBackup
 		return nil
 	case config.BackupKey == nil:
 		return []Need{{Text: config.Name + ": no backup key of yours. When the server is gone, nobody can read its copies.", Command: serverCommand(config.Name, "backups", "set", "--new-key")}}
-	case config.BackupKey.Old():
-		return []Need{{Text: config.Name + ": your backup key is of the old kind. New copies open only with the server's key until you make a new one.", Command: serverCommand(config.Name, "update")}}
 	case !config.BackupKey.Confirmed:
 		return []Need{{Text: config.Name + ": your backup key is not confirmed. Without it nobody can read the copies when the server is gone.", Command: serverCommand(config.Name, "backups", "confirm")}}
 	}
