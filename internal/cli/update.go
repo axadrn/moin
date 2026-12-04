@@ -265,6 +265,15 @@ func updateServer(ctx context.Context, server, public string, stdin io.Reader, s
 	if err := checkPublicKey(server, public); err != nil {
 		return err
 	}
+	// An older Docker stops the update before it changes anything: the
+	// new daemon could not start its proxy.
+	docker, err := sshOutput(ctx, server, shellJoin([]string{"docker", "version", "--format", "{{.Server.Version}}"}), nil)
+	if err != nil {
+		return err
+	}
+	if err := daemon.CheckDockerVersion(strings.TrimSpace(string(docker))); err != nil {
+		return err
+	}
 	terminal := shows(stdin, stdout)
 	// Asked before the update, so a stop changes nothing. A server that
 	// can't answer is asked again after it.

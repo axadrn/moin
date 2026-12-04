@@ -410,7 +410,11 @@ func checkDocker(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("ask Docker for its version: %w", err)
 	}
-	version := strings.TrimSpace(string(out))
+	return CheckDockerVersion(strings.TrimSpace(string(out)))
+}
+
+// CheckDockerVersion fails on a version of Docker older than minDocker.
+func CheckDockerVersion(version string) error {
 	major, _, _ := strings.Cut(version, ".")
 	if number, err := strconv.Atoi(major); err != nil || number < minDocker {
 		return fmt.Errorf("this server runs Docker %s, and %s needs Docker %d or newer. Update Docker on the server with `curl -fsSL https://get.docker.com | sh`", version, build.Name, minDocker)

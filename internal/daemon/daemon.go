@@ -59,10 +59,11 @@ func Run(ctx context.Context, dir string) error {
 	// the networks of the apps it routes to.
 	if a.hasApps() {
 		logf := func(format string, args ...any) { slog.Info(fmt.Sprintf(format, args...)) }
+		// The apps move off the old proxy's network only when the new
+		// proxy runs, so they never lose it.
 		if err := a.ensureProxy(ctx, "", logf); err != nil {
 			slog.Error("proxy", "problem", err)
-		}
-		if err := a.leaveProxyNetwork(ctx); err != nil {
+		} else if err := a.leaveProxyNetwork(ctx); err != nil {
 			slog.Error("proxy", "problem", err)
 		}
 	}
