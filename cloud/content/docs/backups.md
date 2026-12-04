@@ -155,6 +155,8 @@ Each copy opens with either of two keys:
 
 When the server is gone, its key is gone with it. Then only your key opens its copies. So keep it in your password manager.
 
+Everything else moin encrypts: [What moin encrypts, and with what](/docs/security#what-moin-encrypts-and-with-what).
+
 ### Keys from before
 
 Before post-quantum keys, both keys were X25519 alone: your key started with `AGE-SECRET-KEY-1`, its public half with `age1`. moin now opens only copies made with post-quantum keys.
