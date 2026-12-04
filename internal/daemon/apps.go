@@ -159,6 +159,8 @@ func (a *apps) remove(ctx context.Context, app string) error {
 	if err != nil {
 		return err
 	}
+	// It left its networks with its containers. One no app is on goes.
+	a.pruneNetworks(ctx)
 	// Its env and its routes go with it too.
 	_ = os.Remove(a.routesFile(app))
 	_ = os.Remove(a.envFile(app))

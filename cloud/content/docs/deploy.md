@@ -123,7 +123,7 @@ services:
 
 An app stays in its own room. It may mount its own folders, like `./data`, and its own named volumes. A setting that reaches beyond the app, like `privileged: true` or a mount of the Docker socket, is refused, and the deploy says why. The server's [config](/docs/config#mounts-and-server_access) can allow more.
 
-Each app has its own network. Apps share none. The proxy joins the network of each service with a domain. So one app reaches another only through the proxy: on its domain, with HTTPS and its password.
+Each app has its own network. The proxy joins the network of each service with a domain. So one app reaches another through the proxy: on its domain, with HTTPS and its password. Or straight, on a network you put both on: [Several apps on one server](#several-apps-on-one-server).
 
 - **`moin-proxy` is the proxy's own network.** An app can't join it.
 - **No other names where the proxy is.** On a network the proxy joins, `aliases` are refused. So is a service name or a `hostname` that ends like a container's, such as `web-1`. Else one app could catch another app's traffic.
@@ -301,7 +301,7 @@ moin stop --app my-app --server my-server
 moin start --app my-app --server my-server
 ```
 
-A restart starts the live release again, with the env vars and domains as they are now. `moin start` does the same for a stopped app. A stopped app stays stopped, also after a reboot, and keeps its data.
+A restart starts the live release again, with the env vars, domains and networks as they are now. `moin start` does the same for a stopped app. A stopped app stays stopped, also after a reboot, and keeps its data.
 
 You stopped it on purpose, so nothing alerts. The watcher shows it grey, not as a problem. `moin start` or a deploy ends that.
 
@@ -321,6 +321,7 @@ moin apps rm --app my-app --server my-server
 
 - It asks first. In a script, add `--yes`.
 - Its containers, images, releases, env vars and domains go. So does what it follows, with its deploy key.
+- It leaves its [networks](#several-apps-on-one-server). A network no app is on any more goes.
 - Its volumes stay, with the data. Deploy an app of the same name again and it finds them.
 - Its copies in the bucket stay too. No new ones are made.
 
@@ -420,6 +421,52 @@ moin domains add api.my-app.example.com --app my-app --server my-server --servic
 
 The domain goes to that service, on its own port: the first of its `ports` or `expose`, else its env `PORT`, else 8080. `moin domains` shows which service each domain reaches. `moin domains rm` takes it off like any other.
 
+## Several apps on one server
+
+Each app is alone on the server. To let two apps talk, put both on a network. Like an API and its database, deployed as two apps:
+
+```bash
+moin networks add shop --app shop-api --server my-server
+moin networks add shop --app shop-db --server my-server
+```
+
+```text
+✓ starting shop-api with its networks  3s
+✓ Made the network shop on my-server
+✓ shop-api is on shop, its service web. The apps there reach it as shop-api
+✓ starting shop-db with its networks  3s
+✓ shop-db is on shop, its service db. The apps there reach it as shop-db
+```
+
+Now `shop-api` reaches the database at `shop-db:5432`. Any other app can't.
+
+- **What**: a network connects apps on one server. You pick its name, like `shop`.
+- **Where**: it is a setting of the app, like its domains. Not a line in your `compose.yml`. The app keeps it on every deploy, rollback and restart.
+- **What happens**: the app starts again on the network, without a build. moin makes the network when its first app joins, and removes it when its last app leaves. It says both.
+- **Its name there**: without `--service`, the main service joins and answers to the app's name, like `shop-db`. Another service joins with `--service`, and answers to the app's name and its own, like `shop-api-worker` for `--service worker`. The output names the service that joined. No other name works there, so `web` or `db` of one app never answers for another.
+- **Everything else stays**: the service is still on its own app's network too. Its domains still work.
+
+```bash
+moin networks --server my-server
+moin networks rm shop --app shop-db --server my-server
+```
+
+`moin networks` lists each network with its apps and their names. `moin networks rm` takes the app off. When it is the last app there, the network goes with it, so it asks first. In a script, add `--yes`.
+
+```text
+? shop-db is the last app on shop. Take it off and remove the network shop? [y/N] y
+✓ starting shop-db with its networks  3s
+✓ shop-db is off shop, its service db
+✓ shop had no app left, so it is gone
+```
+
+- **One server**: a network lives on one server. Apps on two servers talk over their [domains](#domains).
+- **Your compose file stays out**: `networks` with `external: true` in a `compose.yml` is refused. So is a `hostname` on a service on a network, other than its name there.
+- **The proxy stays out**: it never joins one of these networks. Visitors reach an app only on its domains.
+- **Every app on it reaches every port of the others**: put only the apps on it that need each other. The database password still guards the database.
+- **Backups stay with the app that runs the database**: `shop-db` has the copies, also of what `shop-api` wrote there.
+- **Names like the apps' own**: lowercase letters, digits and dashes. `default`, `bridge`, `host`, `none` and `moin-proxy` are taken.
+
 ## Password
 
 Keep visitors out of an app, like a staging site or an admin tool without a login of its own:
@@ -509,6 +556,8 @@ For several apps on one server, keep the proxy of one file:
 3. Let the proxy you kept into that app. Its network is the app's name and `_default`, like `shop_default`. Add it to the proxy's `networks`. Add it to the `networks` at the end of the file too, with `external: true`.
 
 The apps stay apart. Only the proxy reaches each of them.
+
+The file has no [networks](#several-apps-on-one-server) of moin's: they are a setting of the app on the server. To keep two apps talking elsewhere, make a network with `docker network create shop`. Add it to the service's `networks` with an alias, like `aliases: [shop-db]`, and at the end of the file with `external: true`.
 
 What changed on the way out:
 

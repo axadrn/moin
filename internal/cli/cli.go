@@ -173,6 +173,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		return env(ctx, rest, stdin, stdout)
 	case "domains":
 		return domains(ctx, rest, stdin, stdout)
+	case "networks":
+		return networks(ctx, rest, stdin, stdout)
 	case "password":
 		return password(ctx, rest, stdin, stdout)
 	case "sql":

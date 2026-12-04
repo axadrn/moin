@@ -26,6 +26,9 @@ type App struct {
 	BeforeSQL *sqlNote `json:"before_sql,omitempty"`
 	// Domains are its domains, each with the service it reaches.
 	Domains []Domain `json:"domains,omitempty"`
+	// Networks are the networks of moin's it is on, each with its service
+	// there.
+	Networks []Network `json:"networks,omitempty"`
 	// Password is the user and the hash of its password, nil without one.
 	Password *Password `json:"password,omitempty"`
 	// Follow is the branch or the image it follows, nil without one.

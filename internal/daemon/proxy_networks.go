@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
@@ -149,11 +150,32 @@ func (a *apps) connectProxy(ctx context.Context) error {
 // steps off them first. Else it stays on them and keeps serving. The
 // caller connects the proxy once the file is the app's live one
 // (connectProxy).
+//
+// An app on networks of moin's has compose make its containers first,
+// without starting them, so each is on its networks before it starts
+// (joinNetworks): one that reaches a database there at its start finds
+// it.
 func (a *apps) upApp(ctx context.Context, app, composeJSON string, detected protocol.Detected, logf func(string, ...any), args ...string) error {
 	if a.changesNetworks(app, composeJSON, detected) {
 		if err := a.leaveProject(ctx, a.projectOf(app)); err != nil {
 			return err
 		}
+	}
+	if len(a.networkList(app)) > 0 {
+		create := []string{"up", "--no-start"}
+		for _, flag := range []string{"--remove-orphans", "--force-recreate"} {
+			if slices.Contains(args, flag) {
+				create = append(create, flag)
+			}
+		}
+		if err := a.compose(ctx, app, composeJSON, logf, create...); err != nil {
+			return err
+		}
+		// Made anew once is enough.
+		args = slices.DeleteFunc(slices.Clone(args), func(arg string) bool { return arg == "--force-recreate" })
+	}
+	if err := a.joinNetworks(ctx, app, detected.Service); err != nil {
+		return fmt.Errorf("networks: %w", err)
 	}
 	return a.compose(ctx, app, composeJSON, logf, args...)
 }

@@ -29,7 +29,7 @@ Every command for one app names it with `--app` and its server with `--server`: 
 - A word the command does not take, like `moin logs my-app`, stops with the command's usage. It never acts.
 - An empty `--app` or `--server`, like `--server "$SERVER"` with nothing in `$SERVER`, stops too. It is never read as left out.
 - A command moin prints for you is built from the command's own words, `--app`, `--server` and placeholders like `<domain>`. It never repeats what you typed, which may hold a secret. Only a server this laptop has is named.
-- A list shows everything without flags: `moin apps`, `moin domains`, `moin env`, `moin deploys`, `moin backups`, `moin keys`, `moin registry`, `moin alerts`, `moin knocks`. `--app` and `--server` narrow it.
+- A list shows everything without flags: `moin apps`, `moin domains`, `moin networks`, `moin env`, `moin deploys`, `moin backups`, `moin keys`, `moin registry`, `moin alerts`, `moin knocks`. `--app` and `--server` narrow it.
 - A server is known by its own name, like `my-server`. The name lives on the server. `moin servers add <user@host>` adds it to this laptop, and only names this laptop has work. Any other word stops, with the names this laptop has.
 - moin keeps your servers in `~/.config/moin/servers`, one per line: the name, how this laptop reaches it with `ssh`, like `root@203.0.113.7`, and its tailnet address once `moin secure` closed public SSH. Which app runs where, your servers know. moin asks them.
 - A server that got a new name on another laptop answers with it. The next `moin apps` or `moin servers` follows it, and says so in one line.
@@ -156,6 +156,14 @@ A deploy only moves forward. Before it sends your folder, moin asks the server w
 | `moin password set …` | every visitor needs a user and a password. The password is asked without showing it, or read from stdin. `--user <name>` names the user, `moin` when left out. [Password](/docs/deploy#password) |
 | `moin password rm …` | everyone gets in again. It asks first |
 
+## Networks
+
+| Command | What it does |
+| --- | --- |
+| `moin networks` | the networks of every server, each with its apps and the names they answer to there. `--server` narrows it |
+| `moin networks add <name> …` | put the app's main service on a network. moin makes the network with its first app, and says so. The apps there reach it by its name, like `shop-db`. `--service worker` puts another service on it, as `shop-db-worker`. [Several apps on one server](/docs/deploy#several-apps-on-one-server) |
+| `moin networks rm <name> …` | take the app off. The network goes with its last app: then it asks first, and says so |
+
 ## Backups
 
 | Command | What it does |
@@ -260,7 +268,7 @@ moin daemon uninstall
 - Without `--apps`: the daemon goes, and with it the backups, the restore checks and the reports. The apps keep running, with their data and HTTPS.
 - Without `--apps`, what the apps follow goes too, with their deploy keys. A push deploys nothing, also after moin is installed again.
 - Without `--apps`, public port 22 opens again and the firewall goes: `moin unlock` goes with moin, so nothing may stay closed behind it. The config forgets what was closed. It keeps the tunnel, which still carries the web. So a moin installed again keeps the web in the tunnel too.
-- With `--apps`: every app goes too, with its data, its images, the proxy, the tunnel and the firewall. So do `/etc/moin/config.yml` and the server's backup key. Your own backup key still opens the copies in the bucket. This can't be undone. The firewall goes first. When it can't, nothing else goes, and `moin unlock` stays.
+- With `--apps`: every app goes too, with its data, its images, its networks, the proxy, the tunnel and the firewall. So do `/etc/moin/config.yml` and the server's backup key. Your own backup key still opens the copies in the bucket. This can't be undone. The firewall goes first. When it can't, nothing else goes, and `moin unlock` stays.
 - Docker stays either way.
 - In a script, add `--yes`.
 
@@ -279,7 +287,7 @@ moin --json
 moin backups --app my-app --server my-server --json
 ```
 
-A list is always a list, also with one entry. `moin backups --json` has `servers`, one entry per server it shows with where its copies go and your backup key, and `apps`, one entry per app with its server, schedule and databases. `moin domains --json`, `moin env --json` and `moin deploys --json` have one per app too, each with its server and app. `moin keys --json`, `moin registry --json`, `moin alerts --json` and `moin knocks --json` have one per server.
+A list is always a list, also with one entry. `moin backups --json` has `servers`, one entry per server it shows with where its copies go and your backup key, and `apps`, one entry per app with its server, schedule and databases. `moin domains --json`, `moin env --json` and `moin deploys --json` have one per app too, each with its server and app. `moin networks --json`, `moin keys --json`, `moin registry --json`, `moin alerts --json` and `moin knocks --json` have one per server.
 
 `moin deploy`, `moin rollback`, `moin backups add` and `moin backups restore` take it too. Then the log goes to stderr, and stdout holds only the JSON.
 

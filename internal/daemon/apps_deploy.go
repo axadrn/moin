@@ -351,6 +351,10 @@ func (a *apps) writeCompose(ctx context.Context, release *release) error {
 	if err != nil {
 		return err
 	}
+	err = a.checkNetworks(release)
+	if err != nil {
+		return err
+	}
 	// Before anything builds or starts: the file as it will run.
 	err = a.checkCompose(release)
 	if err != nil {

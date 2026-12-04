@@ -23,6 +23,9 @@ Apps
   domains                      The domains of the apps
   domains add <domain>         Add one. The certificate follows by itself. --service api for another service
   domains rm <domain>          Remove one
+  networks                     The networks that connect apps on a server
+  networks add <name>          Put the app on one. The apps there reach it by its name
+  networks rm <name>           Take the app off one. For the last app it asks first: the network goes
   password                     Which apps ask visitors for a password, and the user
   password set                 Ask every visitor for a password. It is asked or read from stdin
   password rm                  Let everyone in again

@@ -59,7 +59,7 @@ Your first deploy starts it. You see it in the steps:
 
 It is one Docker container, `moin-traefik`. One for all apps of the server.
 
-Each app has its own network. The proxy joins the network of each app with a domain. So apps reach each other only through the proxy, like any visitor. [The proxy](/docs/security#the-proxy)
+Each app has its own network. The proxy joins the network of each app with a domain. So apps reach each other through the proxy, like any visitor, or on a network you put them on with `moin networks add`. [The proxy](/docs/security#the-proxy)
 
 You never touch it:
 

@@ -65,6 +65,9 @@ type Result struct {
 	// CertificatePending are the addresses whose certificate from Let's
 	// Encrypt had not come when the deploy ended: after a deploy only.
 	CertificatePending []string `json:"certificate_pending,omitempty"`
+	// Network is what `networks add` and `networks rm` did: the service
+	// that joined or left, and whether the network was made or went.
+	Network *NetworkChange `json:"network,omitempty"`
 }
 
 // DeployHere deploys d on this server and writes the deploy log to out.
