@@ -63,7 +63,7 @@ var (
 	}
 	updateFlags = []commandFlag{
 		{"version", "<version>", "the catalog app's new version, like 2.15.1; left out, the newest images of the one it has"},
-		{"public-key", "<age1pq1…>", "the public half of a post-quantum backup key you have, for a server whose key is of the old kind"},
+		{"public-key", "<age1pq1…>", "the public half of a post-quantum backup key you have, for a server with none or one of the old kind"},
 		flagApp, flagServer,
 	}
 )

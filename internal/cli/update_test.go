@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/daemon"
 )
 
 // fakeReleases points build.Releases at url for one test.
@@ -235,5 +236,36 @@ func TestUpdateCommands(t *testing.T) {
 	build.Version = "v1.2.0"
 	if got := strings.Join(updateCommands("server-1", "v1.2.0"), " && "); got != "moin update --server server-1" {
 		t.Errorf("newest CLI: %q", got)
+	}
+}
+
+// The backup key at an update: a server with a key of the old kind gets
+// a new one, made on a terminal or given with --public-key, else the
+// update stops before anything changes. A script that runs again with
+// the same --public-key just updates.
+func TestNewKeyFor(t *testing.T) {
+	old := &daemon.BackupKey{Public: "age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq"}
+	pq := &daemon.BackupKey{Public: "age1pq1this"}
+	for _, c := range []struct {
+		name     string
+		has      *daemon.BackupKey
+		public   string
+		terminal bool
+		needs    bool
+		stops    string
+	}{
+		{"old key, on a terminal", old, "", true, true, ""},
+		{"old key, no terminal", old, "", false, false, "update --server prod --public-key <age1pq1…>"},
+		{"old key, --public-key", old, "age1pq1this", false, true, ""},
+		{"again, the same --public-key", pq, "age1pq1this", false, false, ""},
+		{"again, another --public-key", pq, "age1pq1that", false, false, "backups set --server prod --public-key"},
+		{"again, no --public-key", pq, "", false, false, ""},
+		{"no key", nil, "", false, false, ""},
+		{"no key, --public-key", nil, "age1pq1this", false, true, ""},
+	} {
+		needs, err := newKeyFor("prod", c.has, c.public, c.terminal)
+		if needs != c.needs || (err == nil) != (c.stops == "") || err != nil && !strings.Contains(err.Error(), c.stops) {
+			t.Errorf("%s: needs %v, %v", c.name, needs, err)
+		}
 	}
 }

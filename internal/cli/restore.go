@@ -176,7 +176,7 @@ func backupsRestore(ctx context.Context, args []string, stdin io.Reader, stdout 
 			// The server opens its own copies with its own key. Yours is
 			// sent when you give it, or when the server needs it: for a
 			// copy another server made.
-			var key daemon.PrivateKey
+			key := ""
 			if *keyFile != "" {
 				if key, err = yourKey(*keyFile, stdin, prompts); err != nil {
 					return err
@@ -244,12 +244,12 @@ func needsCopy(flags *flagSet, need, app, server, from, name string, databases [
 // on server. from names the server that made the copy, "" for this one.
 // key, when there is one, goes to the server on stdin, never on a command
 // line: the server opens the copy with it and writes it nowhere.
-func restoreCopy(ctx context.Context, server, app, database, to, from string, key daemon.PrivateKey, said io.Writer) (daemon.Restored, error) {
+func restoreCopy(ctx context.Context, server, app, database, to, from string, key string, said io.Writer) (daemon.Restored, error) {
 	line := []string{"restore", app, "--to", to, "--db", database, "--from", from}
 	var stdin io.Reader
-	if key != nil {
+	if key != "" {
 		line = append(line, "--key-stdin")
-		stdin = strings.NewReader(key.String() + "\n")
+		stdin = strings.NewReader(key)
 	}
 	var restored daemon.Restored
 	err := sshAnswer(ctx, server, line, stdin, said, &restored)
@@ -260,7 +260,7 @@ func restoreCopy(ctx context.Context, server, app, database, to, from string, ke
 // moin cloud gives an address to download it from; the address
 // and your key go to the server on stdin, never on a command line. The
 // server uses the key for this restore only.
-func restoreFromCloud(ctx context.Context, server, app, database string, chosen storedCopy, key daemon.PrivateKey) (daemon.Restored, error) {
+func restoreFromCloud(ctx context.Context, server, app, database string, chosen storedCopy, key string) (daemon.Restored, error) {
 	session, err := loadCloudSession()
 	if err != nil {
 		return daemon.Restored{}, err
@@ -271,7 +271,7 @@ func restoreFromCloud(ctx context.Context, server, app, database string, chosen 
 	if _, err := session.call(ctx, http.MethodPost, "/api/cloud/copies/"+url.PathEscape(chosen.ID)+"/download", nil, &download); err != nil {
 		return daemon.Restored{}, err
 	}
-	body, err := json.Marshal(daemon.CloudRestore{App: app, Database: database, Copy: chosen.ID, URL: download.URL, Key: key.String()})
+	body, err := json.Marshal(daemon.CloudRestore{App: app, Database: database, Copy: chosen.ID, URL: download.URL, Key: key})
 	if err != nil {
 		return daemon.Restored{}, err
 	}

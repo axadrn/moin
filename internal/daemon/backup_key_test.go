@@ -56,11 +56,11 @@ func TestEncryptForTheServerAndForYou(t *testing.T) {
 	if _, err := open(b); !errors.Is(err, errWrongKey) {
 		t.Fatalf("a server without a key: %v", err)
 	}
-	b.key = yours
+	b.keys = []age.Identity{yours}
 	if got, err := open(b); err != nil || got != string(secret) {
 		t.Fatalf("your key: %q %v", got, err)
 	}
-	b.key = stranger
+	b.keys = []age.Identity{stranger}
 	if _, err := open(b); !errors.Is(err, errWrongKey) {
 		t.Fatalf("a stranger's key: %v", err)
 	}
@@ -169,23 +169,26 @@ func TestKeysOfTheOldKind(t *testing.T) {
 			t.Fatalf("the server's keys: %q %v", body, err)
 		}
 	}
-	yours, err := ParseBackupKey(" " + oldYours.String() + "\n")
-	if err != nil {
-		t.Fatal(err)
+	// A key file with your old key and your new one, as age-keygen writes
+	// them: both count.
+	newYours, _ := age.GenerateHybridIdentity()
+	yours, err := ParseBackupKeys("# created: today\n " + oldYours.String() + "\n\n" + newYours.String() + "\n")
+	if err != nil || len(yours) != 2 {
+		t.Fatalf("your keys: %d %v", len(yours), err)
 	}
-	if _, err := DecryptCopy(bytes.NewReader(before.Bytes()), yours); err != nil {
+	if _, err := DecryptCopy(bytes.NewReader(before.Bytes()), yours...); err != nil {
 		t.Fatalf("your old key, an old copy: %v", err)
 	}
-	if _, err := DecryptCopy(bytes.NewReader(after.Bytes()), yours); !errors.Is(err, errWrongKey) {
-		t.Fatalf("your old key, a new copy: %v", err)
+	if _, err := DecryptCopy(bytes.NewReader(after.Bytes()), yours...); !errors.Is(err, errWrongKey) {
+		t.Fatalf("your keys, a copy for the server alone: %v", err)
 	}
-	if needs := backupKeyNeeds(config, nil); len(needs) != 1 || !strings.Contains(needs[0].Text, "old kind") || needs[0].Command != "moin backups set --new-key --server prod" {
+	if needs := backupKeyNeeds(config, nil); len(needs) != 1 || !strings.Contains(needs[0].Text, "old kind") || needs[0].Command != "moin update --server prod" {
 		t.Fatalf("needs: %v", needs)
 	}
 	if err := SetBackupKeyHere(oldYours.Recipient().String()); err == nil {
 		t.Fatal("took a new key of the old kind")
 	}
-	if _, err := ParseBackupKey("AGE-SECRET-KEY-1NOPE"); err == nil {
+	if _, err := ParseBackupKeys("AGE-SECRET-KEY-1NOPE"); err == nil {
 		t.Fatal("read a key that is none")
 	}
 }

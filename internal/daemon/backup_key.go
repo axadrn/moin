@@ -91,8 +91,7 @@ func makeServerKey() (*age.HybridIdentity, error) {
 	if err != nil {
 		return nil, err
 	}
-	body := strings.TrimSpace(string(old)) + "\n" + key.String() + "\n"
-	return key, writeWhole(serverKeyFile(), []byte(strings.TrimLeft(body, "\n")))
+	return key, writeWhole(serverKeyFile(), append(old, key.String()+"\n"...))
 }
 
 // encrypt wraps w: what goes in comes out encrypted for the server's key
@@ -113,24 +112,19 @@ func (b *backups) encrypt(w io.Writer) (io.WriteCloser, error) {
 	return age.Encrypt(w, keys...)
 }
 
-// PrivateKey is the private half of a backup key of yours, of either
-// kind: it opens copies, and String writes it as you keep it.
-type PrivateKey interface {
-	age.Identity
-	String() string
-}
-
-// ParseBackupKey reads your backup key: a post-quantum one, or one of the
-// old kind, which opens the copies made with it.
-func ParseBackupKey(text string) (PrivateKey, error) {
-	text = strings.TrimSpace(text)
-	if key, err := age.ParseHybridIdentity(text); err == nil {
-		return key, nil
+// ParseBackupKeys reads your backup keys, one per line: post-quantum
+// ones, and ones of the old kind, which open the copies made with them.
+// Lines that start with # are comments, like those age-keygen writes.
+func ParseBackupKeys(text string) ([]age.Identity, error) {
+	var lines []string
+	for line := range strings.Lines(text) {
+		lines = append(lines, strings.TrimSpace(line))
 	}
-	if key, err := age.ParseX25519Identity(text); err == nil {
-		return key, nil
+	keys, err := age.ParseIdentities(strings.NewReader(strings.Join(lines, "\n")))
+	if err != nil {
+		return nil, errors.New("this is not a backup key: one starts with AGE-SECRET-KEY-PQ-1, or AGE-SECRET-KEY-1 for one of the old kind")
 	}
-	return nil, errors.New("this is not a backup key: one starts with AGE-SECRET-KEY-PQ-1, or AGE-SECRET-KEY-1 for one of the old kind")
+	return keys, nil
 }
 
 // errWrongKey is a copy that was encrypted for other keys.
@@ -143,8 +137,8 @@ func (b *backups) decrypt(copy protocol.Copy, body io.Reader) (io.Reader, error)
 	if copy.Plain {
 		return body, nil
 	}
-	if b.key != nil {
-		return DecryptCopy(body, b.key)
+	if len(b.keys) > 0 {
+		return DecryptCopy(body, b.keys...)
 	}
 	keys, err := serverKeys()
 	if errors.Is(err, os.ErrNotExist) {

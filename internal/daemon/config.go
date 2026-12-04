@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"filippo.io/age"
@@ -121,12 +122,11 @@ type BackupKey struct {
 	Confirmed bool   `yaml:"confirmed,omitempty" json:"confirmed"`
 }
 
-// Old says the key is of the old kind, X25519 alone, age1… without pq:
+// Old says the key is of the old kind, X25519 alone, age1… without pq1:
 // a copy can't be encrypted for it next to the post-quantum key of the
 // server (backup_key.go).
 func (k BackupKey) Old() bool {
-	_, err := age.ParseX25519Recipient(k.Public)
-	return err == nil
+	return strings.HasPrefix(k.Public, "age1") && !strings.HasPrefix(k.Public, "age1pq1")
 }
 
 // Backups is how often the databases of each app are copied and how long
@@ -202,8 +202,10 @@ func (c Config) check() error {
 		return errors.New("bucket: it needs bucket, access_key and secret_key")
 	}
 	if c.BackupKey != nil && !c.BackupKey.Old() {
+		// age's error quotes what it read: a secret pasted here stays out
+		// of the log.
 		if _, err := age.ParseHybridRecipient(c.BackupKey.Public); err != nil {
-			return fmt.Errorf("backup_key: public is not the public half of a backup key, like age1pq1…: %w", err)
+			return errors.New("backup_key: public is not the public half of a backup key, like age1pq1…")
 		}
 	}
 	for _, watcher := range c.Watchers {

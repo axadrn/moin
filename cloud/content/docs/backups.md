@@ -159,10 +159,10 @@ When the server is gone, its key is gone with it. Then only your key opens its c
 
 Before post-quantum keys, both keys were X25519 alone: your key started with `AGE-SECRET-KEY-1`, its public half with `age1`. age does not mix the two kinds in one copy.
 
-- `moin update --server my-server` makes your new key with you, on a terminal, right after the update. It is shown once, and you paste it back, as below. In a script, give it one you have: `moin update --server my-server --public-key age1pq1…`. Without either, it stops before anything changes.
+- `moin update --server my-server` makes your new key with you, on a terminal, right after the update. It is shown once, and you paste it back, as below. In the few seconds between the update and your new key, a copy is for the server's key alone. In a script, give it one you have: `moin update --server my-server --public-key age1pq1…`. Without either, it stops before anything changes. The same line runs again as it is: a server that has the key just updates.
 - The server keeps its old key in `/etc/moin/backup.key`, next to the new one. The daily check and a restore open the old copies with it.
-- The copies made before open with your old key. Keep it until they expire. `--key-file` and the paste take either kind.
-- A server that still has your old key encrypts new copies for its own key alone. `moin` shows a `!` line until you make a new one: `my-server: your backup key is of the old kind.`
+- The copies made before open with your old key. Keep it until they expire. `--key-file` and the paste take either kind, and a key file may hold both, one per line.
+- A server that still has your old key encrypts new copies for its own key alone. `moin` shows a `!` line until you make a new one with `moin update --server my-server`: `my-server: your backup key is of the old kind.`
 
 ## Your backup key
 
@@ -397,7 +397,7 @@ moin backups --app my-app --server new --from my-server
 moin backups restore --app my-app --server new --from my-server --to <copy>
 ```
 
-- `moin backups set --server new --bucket backups` takes the same bucket. Give it your old key with `moin backups set --server new --public-key age1pq1…`, or take a new one.
+- `moin backups set --server new --bucket backups` takes the same bucket. Give it the key of your other server with `moin backups set --server new --public-key age1pq1…`, or take a new one.
 - `--from my-server` reads the copies the server `my-server` made, under its name: in the bucket, and in moin cloud.
 - The new server's own key can't open the old copies, so moin asks for your backup key. `--key-file key.txt` reads it from a file, `--key-file -` from stdin.
 - In a script, add `--key-file` and `--yes`.

@@ -377,8 +377,8 @@ func backupNow(ctx context.Context, server, app string, said io.Writer) ([]daemo
 }
 
 // askBackupKey reads your backup key: typed or pasted on a terminal,
-// without showing it, or one line from a pipe.
-func askBackupKey(stdin io.Reader, stdout io.Writer, question string) (daemon.PrivateKey, error) {
+// without showing it, or one line from a pipe. It answers it checked.
+func askBackupKey(stdin io.Reader, stdout io.Writer, question string) (string, error) {
 	if isTerminal(stdin) {
 		fmt.Fprint(stdout, style.Warning.Render("?")+" "+question+" ")
 	}
@@ -387,9 +387,12 @@ func askBackupKey(stdin io.Reader, stdout io.Writer, question string) (daemon.Pr
 		fmt.Fprintln(stdout)
 	}
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	return daemon.ParseBackupKey(secret)
+	if _, err := daemon.ParseBackupKeys(secret); err != nil {
+		return "", err
+	}
+	return secret, nil
 }
 
 // ask asks one question on a terminal. Enter takes suggested, when there
@@ -444,13 +447,22 @@ func printServerBackups(stdout io.Writer, each serverBackups) {
 		hint(stdout, "Make one with", build.Name+" backups set --server "+server+" --new-key")
 	case key.Old():
 		fmt.Fprintln(stdout, style.Danger.Render("✗")+" Your backup key is of the old kind: new copies open only with the server's key.")
-		hint(stdout, "Make a new one with", build.Name+" backups set --server "+server+" --new-key")
+		hint(stdout, "Make a new one with", build.Name+" update --server "+server)
 	case !key.Confirmed:
-		fmt.Fprintln(stdout, style.Warning.Render("!")+" You did not confirm your backup key yet: "+key.Public)
+		fmt.Fprintln(stdout, style.Warning.Render("!")+" You did not confirm your backup key yet: "+shortKey(key.Public))
 		hint(stdout, "Confirm it with", build.Name+" backups confirm --server "+server)
 	default:
-		fmt.Fprintln(stdout, style.Success.Render("✓")+" Every copy is encrypted for your backup key, which you confirmed: "+key.Public)
+		fmt.Fprintln(stdout, style.Success.Render("✓")+" Every copy is encrypted for your backup key, which you confirmed: "+shortKey(key.Public))
 	}
+}
+
+// shortKey is the start and the end of the public half of a backup key:
+// a post-quantum one is near 2,000 characters long. --json has it whole.
+func shortKey(public string) string {
+	if len(public) <= 40 {
+		return public
+	}
+	return public[:20] + "…" + public[len(public)-12:]
 }
 
 // printCopiesGo says where the copies of server go, the bucket and the
@@ -597,20 +609,30 @@ func confirmBackupKey(ctx context.Context, server, keyFile string, stdin io.Read
 	if err != nil {
 		return err
 	}
-	if has == nil || has.Old() {
-		return fmt.Errorf("%s has no post-quantum backup key of yours yet: make one with `%s backups set --server %s --new-key`", server, build.Name, server)
+	switch {
+	case has == nil:
+		return fmt.Errorf("%s has no backup key of yours yet: make one with `%s backups set --server %s --new-key`", server, build.Name, server)
+	case has.Old():
+		return fmt.Errorf("%s has a backup key of the old kind. Make a new one with `%s update --server %s`", server, build.Name, server)
 	}
-	var key daemon.PrivateKey
+	text := ""
 	if keyFile == "" {
-		key, err = askBackupKey(stdin, stdout, "Paste your backup key, to confirm that you have it:")
+		text, err = askBackupKey(stdin, stdout, "Paste your backup key, to confirm that you have it:")
 	} else {
-		key, err = yourKey(keyFile, stdin, stdout)
+		text, err = yourKey(keyFile, stdin, stdout)
 	}
 	if err != nil {
 		return err
 	}
-	if hybrid, ok := key.(*age.HybridIdentity); !ok || hybrid.Recipient().String() != has.Public {
-		return fmt.Errorf("this is not the backup key of %s. Its public half is %s", server, has.Public)
+	keys, _ := daemon.ParseBackupKeys(text)
+	var key age.Identity
+	for _, each := range keys {
+		if hybrid, ok := each.(*age.HybridIdentity); ok && hybrid.Recipient().String() == has.Public {
+			key = hybrid
+		}
+	}
+	if key == nil {
+		return fmt.Errorf("this is not the backup key of %s. Its public half is %s", server, shortKey(has.Public))
 	}
 	copy, err := keyCopy(ctx, server)
 	if err != nil {

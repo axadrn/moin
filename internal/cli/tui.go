@@ -39,7 +39,7 @@ func openTUI(ctx context.Context, stdout io.Writer) error {
 		Rollback: rollBack,
 		Backup:   backupNow,
 		Restore: func(ctx context.Context, server, app, database, to string, said io.Writer) (daemon.Restored, error) {
-			return restoreCopy(ctx, server, app, database, to, "", nil, said)
+			return restoreCopy(ctx, server, app, database, to, "", "", said)
 		},
 		Compose: func(ctx context.Context, server, app string, said io.Writer) (string, error) {
 			file, err := appCompose(ctx, server, app, said)

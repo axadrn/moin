@@ -146,11 +146,11 @@ func restoreHere(ctx context.Context, a *apps, r Restore, out io.Writer) (Restor
 	b := a.backups
 	b.other = r.From
 	if r.Key != "" {
-		key, err := ParseBackupKey(r.Key)
+		keys, err := ParseBackupKeys(r.Key)
 		if err != nil {
 			return Restored{}, err
 		}
-		b.key = key
+		b.keys = keys
 	}
 	database, err := b.one(r.App, r.Database)
 	if err != nil {

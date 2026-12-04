@@ -266,8 +266,7 @@ func updateSelf(ctx context.Context, path string, stdout io.Writer) error {
 // updateServer puts this CLI's version of moin on a server. A release is
 // downloaded by the server itself and checked there; a build of your own
 // is copied over. A server whose backup key of yours is of the old kind
-// gets a post-quantum one right after: public, or a new one shown once
-// on a terminal. Without either it stops before anything changes.
+// gets a post-quantum one right after (newKeyFor).
 func updateServer(ctx context.Context, server, public string, stdin io.Reader, stdout io.Writer) error {
 	info, err := probe(ctx, server)
 	if err != nil {
@@ -285,16 +284,15 @@ func updateServer(ctx context.Context, server, public string, stdin io.Reader, s
 	if err := checkPublicKey(server, public); err != nil {
 		return err
 	}
-	has, err := backupKey(ctx, server)
-	if err != nil {
-		return err
-	}
-	old := has != nil && has.Old()
-	switch {
-	case public != "" && !old:
-		return fmt.Errorf("%s has no backup key of the old kind. Set your key with `%s backups set --server %s --public-key <age1pq1…>`", server, build.Name, server)
-	case old && public == "" && !shows(stdin, stdout):
-		return fmt.Errorf("%s encrypts its copies with post-quantum keys from now on, so it needs a new backup key of yours. Update it on a terminal, which makes one and shows it once. Or make one with `age-keygen -pq` and give its public half: `%s update --server %s --public-key <age1pq1…>`", server, build.Name, server)
+	terminal := shows(stdin, stdout)
+	// Asked before the update, so a stop changes nothing. A server that
+	// can't answer is asked again after it.
+	has, asked := backupKey(ctx, server)
+	needs := false
+	if asked == nil {
+		if needs, err = newKeyFor(server, has, public, terminal); err != nil {
+			return err
+		}
 	}
 	if build.IsRelease(build.Version) && info.version == build.Version {
 		done(stdout, "%s runs %s %s already", server, build.Name, build.Version)
@@ -310,10 +308,41 @@ func updateServer(ctx context.Context, server, public string, stdin io.Reader, s
 		}
 		done(stdout, "%s runs %s %s", server, build.Name, build.Version)
 	}
-	if !old {
+	if asked != nil {
+		if has, err = backupKey(ctx, server); err != nil {
+			return err
+		}
+		if needs, err = newKeyFor(server, has, public, terminal); err != nil {
+			return err
+		}
+	}
+	if !needs {
 		return nil
 	}
-	fmt.Fprintln(stdout, style.Warning.Render("!")+" "+server+" encrypts its copies with post-quantum keys from now on, so your backup key is new too.")
-	fmt.Fprintln(stdout, "  The copies made so far still open with your old key. Keep it until they expire.")
+	if has != nil && has.Old() {
+		fmt.Fprintln(stdout, style.Warning.Render("!")+" "+server+" encrypts its copies with post-quantum keys from now on, so your backup key is new too.")
+		fmt.Fprintln(stdout, "  The copies made so far still open with your old key. Keep it until they expire.")
+	}
 	return newBackupKey(ctx, server, public, stdin, stdout)
+}
+
+// newKeyFor says whether the update gives server a backup key of yours:
+// a new one in place of one of the old kind, or public, from
+// --public-key, for a server with none or one of the old kind. A server
+// that has public already needs nothing, so a script runs again as it
+// is. It stops when a new key can't be shown, without a terminal, and
+// when public is not the key the server has.
+func newKeyFor(server string, has *daemon.BackupKey, public string, terminal bool) (bool, error) {
+	old := has != nil && has.Old()
+	switch {
+	case public != "" && has != nil && has.Public == public:
+		return false, nil
+	case public != "" && has != nil && !old:
+		return false, fmt.Errorf("%s has another backup key of yours. Take this one with `%s backups set --server %s --public-key <age1pq1…>`", server, build.Name, server)
+	case public != "":
+		return true, nil
+	case old && !terminal:
+		return false, fmt.Errorf("%s encrypts its copies with post-quantum keys from now on, so it needs a new backup key of yours. Update it on a terminal, which makes one and shows it once. Or make one with `age-keygen -pq` and give its public half: `%s update --server %s --public-key <age1pq1…>`", server, build.Name, server)
+	}
+	return old, nil
 }

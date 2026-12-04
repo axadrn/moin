@@ -8,6 +8,7 @@ import (
 
 	"filippo.io/age"
 
+	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -26,17 +27,27 @@ func TestWritePlain(t *testing.T) {
 		{protocol.DatabasePostgres, false, postgresStart + rows},
 	} {
 		var out bytes.Buffer
-		size, err := writePlain(bytes.NewReader(encryptedCopy(t, c.body, c.zipped, yours)), c.kind, yours, &out)
+		size, err := writePlain(bytes.NewReader(encryptedCopy(t, c.body, c.zipped, yours)), c.kind, []age.Identity{yours}, &out)
 		if err != nil || out.String() != c.body || size != int64(len(c.body)) {
 			t.Errorf("kind %q: %d bytes, %v", c.kind, size, err)
 		}
 	}
 	sqlite := encryptedCopy(t, sqliteStart+rows, true, yours)
-	if _, err := writePlain(bytes.NewReader(sqlite), "", other, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "does not open") {
+	if _, err := writePlain(bytes.NewReader(sqlite), "", []age.Identity{other}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "does not open") {
 		t.Errorf("another key: %v", err)
 	}
-	if _, err := writePlain(bytes.NewReader(sqlite[:len(sqlite)/2]), "", yours, &bytes.Buffer{}); err == nil {
+	if _, err := writePlain(bytes.NewReader(sqlite[:len(sqlite)/2]), "", []age.Identity{yours}, &bytes.Buffer{}); err == nil {
 		t.Error("half a copy passed")
+	}
+	// A key file with another key and yours, and comments: one opens it.
+	file := "# created: today\n" + other.String() + "\n  " + yours.String() + "\n"
+	text, err := yourKey("-", strings.NewReader(file), io.Discard)
+	keys, _ := daemon.ParseBackupKeys(text)
+	if _, werr := writePlain(bytes.NewReader(sqlite), "", keys, &bytes.Buffer{}); err != nil || text != file || len(keys) != 2 || werr != nil {
+		t.Errorf("a key file with two keys: %d keys, %v %v", len(keys), err, werr)
+	}
+	if _, err := yourKey("-", strings.NewReader("# only a comment\n"), io.Discard); err == nil {
+		t.Error("a key file without a key passed")
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	neturl "net/url"
 	"os"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -275,11 +276,11 @@ func CloudRestoreHere(ctx context.Context, dir string, r CloudRestore, out io.Wr
 		return Restored{}, err
 	}
 	b := a.backups
-	key, err := ParseBackupKey(r.Key)
+	keys, err := ParseBackupKeys(r.Key)
 	if err != nil {
 		return Restored{}, err
 	}
-	b.key = key
+	b.keys = keys
 	database, err := b.one(r.App, r.Database)
 	if err != nil {
 		return Restored{}, err
@@ -348,9 +349,15 @@ func (b *backups) restoreFile(ctx context.Context, app string, database protocol
 	}
 	// A deploy that holds the lock ends first.
 	unlock := b.apps.lock(app)
+	// A copy made while your key was of the old kind is for the server's
+	// key alone: it opens with yours or with the server's.
+	keys := b.keys
+	if server, err := serverKeys(); err == nil {
+		keys = append(slices.Clone(keys), server...)
+	}
 	from := source{}
 	if _, err = file.Seek(0, io.SeekStart); err == nil {
-		from.copy, err = DecryptCopy(file, b.key)
+		from.copy, err = DecryptCopy(file, keys...)
 	}
 	if err == nil {
 		err = b.engine(app, database).Restore(ctx, from, mark.Undo)
