@@ -40,10 +40,20 @@ CREATE TABLE IF NOT EXISTS restores (id TEXT PRIMARY KEY, app TEXT, database TEX
 // tables. A transaction takes the write lock when it begins (immediate),
 // so two writers wait for each other instead of failing. Times are
 // written in SQLite's own format, and read back as times.
+//
+// The first open makes the file and turns on WAL, which SQLite does not
+// wait for: two processes that open a new state.db at once fail with
+// "database is locked". So the opening runs under a file lock, across
+// the daemon and every command over SSH.
 func openState(dir string) (*sql.DB, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
+	unlock, err := fileLock(filepath.Join(dir, stateFile+".lock"))
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
 	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, stateFile)+
 		"?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_txlock=immediate&_time_format=sqlite")
 	if err != nil {

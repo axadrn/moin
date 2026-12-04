@@ -16,7 +16,7 @@ func TestSessionList(t *testing.T) {
 	browser, _ := s.StartSession(space.ID, "browser")
 	cli, _ := s.StartSession(space.ID, "cli")
 	stranger, _ := s.StartSession(other.ID, "browser")
-	if _, err := s.db.Exec(`UPDATE sessions SET last_used = ? WHERE token_hash = ?`, time.Now().Add(-time.Hour).Unix(), hash(browser)); err != nil {
+	if _, err := s.db.Exec(`UPDATE sessions SET last_used = ? WHERE workspace_id = ?`, time.Now().Add(-time.Hour).Unix(), space.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.SessionWorkspace(browser); err != nil {
