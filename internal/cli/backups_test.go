@@ -264,7 +264,7 @@ func TestRestoreNeedsYourKey(t *testing.T) {
 	failingSSH(t, needsKeyCode)
 	err := backups(t.Context(), []string{"restore", "--app", "shop", "--server", "web-1", "--from", "prod", "--to", "20261127T140000Z-482913", "--yes"}, strings.NewReader(""), io.Discard)
 	want := "Open it with your backup key: `moin backups restore --app shop --server web-1 --from prod --to 20261127T140000Z-482913 --key-file <file|->`"
-	if err == nil || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "`age -d -i <old key file> <copy>`") {
+	if err == nil || !strings.HasPrefix(err.Error(), "the server's key does not open this copy. ") || !strings.Contains(err.Error(), want) || !strings.Contains(err.Error(), "`age -d -i <old key file> <copy>`") {
 		t.Errorf("err = %v", err)
 	}
 }
