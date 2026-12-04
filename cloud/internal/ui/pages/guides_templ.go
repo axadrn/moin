@@ -17,9 +17,9 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// Blog is /blog: every post, newest first. The posts are about the work
-// around moin: deploying, servers, backups and security.
-func Blog(posts []service.BlogPost) templ.Component {
+// Guides is /guides: every guide, newest first. Each one is the steps for
+// one thing people search for: deploying, servers, backups and security.
+func Guides(guides []service.Guide) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -52,15 +52,11 @@ func Blog(posts []service.BlogPost) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Page: true, Title: "Blog", Line: "Short posts on running your own apps."}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Page: true, Title: "Guides", Line: "Step by step on your own server."}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = blogList(posts).Render(ctx, templ_7745c5c3_Buffer)
-			if templ_7745c5c3_Err != nil {
-				return templ_7745c5c3_Err
-			}
-			templ_7745c5c3_Err = components.More(components.MoreProps{Href: "/blog.xml", Text: "Follow with RSS"}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = guideList(guides).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -71,9 +67,9 @@ func Blog(posts []service.BlogPost) templ.Component {
 			return nil
 		})
 		templ_7745c5c3_Err = layouts.Home(layouts.SEOProps{
-			Title:       "Blog",
-			Description: "Deploying, servers, backups and security. Short posts on running your own apps, from the people who build " + brand.Name + ".",
-			Path:        "/blog",
+			Title:       "Guides",
+			Description: "Deploying, servers, backups and security. Step by step guides to running your own apps, from the people who build " + brand.Name + ".",
+			Path:        "/guides",
 		}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
@@ -82,9 +78,9 @@ func Blog(posts []service.BlogPost) templ.Component {
 	})
 }
 
-// BlogPost is one post: its title, its date, the text, then the other
-// posts and the way in.
-func BlogPost(post service.BlogPost, posts []service.BlogPost) templ.Component {
+// Guide is one guide: its title, its date, the steps, then the other
+// guides and the way in.
+func Guide(guide service.Guide, guides []service.Guide) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -113,7 +109,7 @@ func BlogPost(post service.BlogPost, posts []service.BlogPost) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templ.Raw(blogJSONLD(post, ctxkeys.RenderConfig(ctx).AppURL)).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = templ.Raw(guideJSONLD(guide, ctxkeys.RenderConfig(ctx).AppURL)).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -121,7 +117,7 @@ func BlogPost(post service.BlogPost, posts []service.BlogPost) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Page: true, Title: post.Title, Line: post.Date.Format("January 2, 2006")}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Page: true, Title: guide.Title, Line: guide.Date.Format("January 2, 2006")}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -129,7 +125,7 @@ func BlogPost(post service.BlogPost, posts []service.BlogPost) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = components.Prose(components.ProseProps{HTML: post.HTML}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = components.Prose(components.ProseProps{HTML: guide.HTML}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -137,20 +133,20 @@ func BlogPost(post service.BlogPost, posts []service.BlogPost) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			if others := blogOthers(posts, post.Slug, 3); len(others) > 0 {
+			if others := guideOthers(guides, guide.Slug, 3); len(others) > 0 {
 				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<section class=\"moin-band\">")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Title: "From the blog.", Line: "Short posts on running your own apps."}).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Title: "More guides.", Line: "Step by step on your own server."}).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = blogList(others).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = guideList(others).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = components.More(components.MoreProps{Href: "/blog", Text: "See all"}).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = components.More(components.MoreProps{Href: "/guides", Text: "See all"}).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -170,9 +166,9 @@ func BlogPost(post service.BlogPost, posts []service.BlogPost) templ.Component {
 			return nil
 		})
 		templ_7745c5c3_Err = layouts.Home(layouts.SEOProps{
-			Title:       post.Title,
-			Description: post.Description,
-			Path:        "/blog/" + post.Slug,
+			Title:       guide.Title,
+			Description: guide.Description,
+			Path:        "/guides/" + guide.Slug,
 		}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var4), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
@@ -181,7 +177,7 @@ func BlogPost(post service.BlogPost, posts []service.BlogPost) templ.Component {
 	})
 }
 
-func blogList(posts []service.BlogPost) templ.Component {
+func guideList(guides []service.Guide) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -222,8 +218,8 @@ func blogList(posts []service.BlogPost) templ.Component {
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				for _, post := range posts {
-					templ_7745c5c3_Err = components.Item(components.ItemProps{Href: "/blog/" + post.Slug, Name: post.Title, Note: post.Date.Format("January 2, 2006")}).Render(ctx, templ_7745c5c3_Buffer)
+				for _, guide := range guides {
+					templ_7745c5c3_Err = components.Item(components.ItemProps{Href: "/guides/" + guide.Slug, Name: guide.Title, Note: guide.Date.Format("January 2, 2006")}).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -244,12 +240,12 @@ func blogList(posts []service.BlogPost) templ.Component {
 	})
 }
 
-// blogOthers are up to n posts other than this one, newest first.
-func blogOthers(posts []service.BlogPost, slug string, n int) []service.BlogPost {
-	var others []service.BlogPost
-	for _, post := range posts {
-		if post.Slug != slug && len(others) < n {
-			others = append(others, post)
+// guideOthers are up to n guides other than this one, newest first.
+func guideOthers(guides []service.Guide, slug string, n int) []service.Guide {
+	var others []service.Guide
+	for _, guide := range guides {
+		if guide.Slug != slug && len(others) < n {
+			others = append(others, guide)
 		}
 	}
 	return others

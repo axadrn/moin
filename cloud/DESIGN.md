@@ -192,6 +192,6 @@ short subtitle.
 
 Who speaks:
 
-- Blog: Axel writes it, as "I", with his name as the author.
-- Site and docs: the product and the reader. "moin does …", "your server". No "I", no "we".
+- The story on the home page: Axel, as "I".
+- Site, docs and guides: the product and the reader. "moin does …", "your server". No "I", no "we".
 - "We" only where the company promises or answers for something: moin cloud, privacy, terms, prices, "we can't read your backups".

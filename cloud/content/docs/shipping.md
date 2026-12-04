@@ -28,7 +28,7 @@ Merging ships nothing. The change only lands on `main`.
 | What changed | What ships it | Who gets it |
 | --- | --- | --- |
 | Only the repository: `AGENTS.md`, tests, workflows | nothing, the merge is enough | nobody |
-| The site: docs, blog, landing | a **release**, then its owner rolls it out | moin.run |
+| The site: docs, guides, landing | a **release**, then its owner rolls it out | moin.run |
 | What `moin` does: a feature or a fix | a **release** | everyone who updates |
 
 A release has a version, like `v1.0.0-beta.38`, and its notes in the [changelog](/changelog). The tag `v…` starts it. Only a release goes live, on moin.run too.

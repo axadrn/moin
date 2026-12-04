@@ -50,10 +50,10 @@ func (h *SEOHandler) Sitemap(w http.ResponseWriter, _ *http.Request) {
 	for _, competitor := range compare.Competitors {
 		pages = append(pages, service.SitemapPage{Path: "/compare/" + competitor.Slug})
 	}
-	if posts, err := service.BlogPosts(h.files); err == nil && len(posts) > 0 {
-		pages = append(pages, service.SitemapPage{Path: "/blog", Changed: posts[0].Date})
-		for _, post := range posts {
-			pages = append(pages, service.SitemapPage{Path: "/blog/" + post.Slug, Changed: post.Date})
+	if guides, err := service.Guides(h.files); err == nil && len(guides) > 0 {
+		pages = append(pages, service.SitemapPage{Path: "/guides", Changed: guides[0].Date})
+		for _, guide := range guides {
+			pages = append(pages, service.SitemapPage{Path: "/guides/" + guide.Slug, Changed: guide.Date})
 		}
 	}
 	changelog := service.SitemapPage{Path: "/changelog"}
@@ -69,7 +69,7 @@ func (h *SEOHandler) Sitemap(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(content)
 }
 
-// LLMs is llms.txt: its text from content/, then every docs page, post,
+// LLMs is llms.txt: its text from content/, then every docs page, guide,
 // catalog app and comparison as a link.
 func (h *SEOHandler) LLMs(w http.ResponseWriter, r *http.Request) {
 	content, err := fs.ReadFile(h.files, "llms.txt")
@@ -88,10 +88,10 @@ func (h *SEOHandler) LLMs(w http.ResponseWriter, r *http.Request) {
 	for _, page := range docs {
 		fmt.Fprintf(w, "- [%s](%s/docs/%s.md): %s\n", page.Title, h.baseURL, page.Slug, page.Description)
 	}
-	if posts, err := service.BlogPosts(h.files); err == nil && len(posts) > 0 {
-		fmt.Fprint(w, "\n## Blog\n\n")
-		for _, post := range posts {
-			fmt.Fprintf(w, "- [%s](%s/blog/%s): %s\n", post.Title, h.baseURL, post.Slug, post.Description)
+	if guides, err := service.Guides(h.files); err == nil && len(guides) > 0 {
+		fmt.Fprint(w, "\n## Guides\n\n")
+		for _, guide := range guides {
+			fmt.Fprintf(w, "- [%s](%s/guides/%s): %s\n", guide.Title, h.baseURL, guide.Slug, guide.Description)
 		}
 	}
 	fmt.Fprint(w, "\n## Catalog\n\n")

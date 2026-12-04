@@ -95,6 +95,6 @@ var brandVoice = []struct {
 	{"Short sentences. No commas in titles.", "Deploy anything. Lose nothing.", "Deploy anything, and never lose a thing again!"},
 	{"One idea per line.", "Your server updates when you say so.", "Updates are manual, signed and safe, so nothing breaks."},
 	{"Plain words.", brand.Name + " restores a backup every day.", "Leverage automated restore verification workflows."},
-	{"“I” in the blog.", "I built " + brand.Name + " and named it after home.", "The team is excited to announce our journey."},
+	{"“I” only in the story.", "I built " + brand.Name + " and named it after home.", "The team is excited to announce our journey."},
 	{"“We” only for the company.", "We can't read your backups.", "We deploy your app to your server."},
 }

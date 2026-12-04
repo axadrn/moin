@@ -1,0 +1,75 @@
+package pages
+
+import (
+	"github.com/axadrn/moin/cloud/internal/brand"
+	"github.com/axadrn/moin/cloud/internal/ctxkeys"
+	"github.com/axadrn/moin/cloud/internal/service"
+	"github.com/axadrn/moin/cloud/internal/ui/layouts"
+	"github.com/axadrn/moin/internal/ui/components"
+)
+
+// Guides is /guides: every guide, newest first. Each one is the steps for
+// one thing people search for: deploying, servers, backups and security.
+templ Guides(guides []service.Guide) {
+	@layouts.Home(layouts.SEOProps{
+		Title:       "Guides",
+		Description: "Deploying, servers, backups and security. Step by step guides to running your own apps, from the people who build " + brand.Name + ".",
+		Path:        "/guides",
+	}) {
+		<main class="moin-page">
+			<section class="moin-band">
+				@components.BandHead(components.BandHeadProps{Page: true, Title: "Guides", Line: "Step by step on your own server."})
+				@guideList(guides)
+			</section>
+		</main>
+	}
+}
+
+// Guide is one guide: its title, its date, the steps, then the other
+// guides and the way in.
+templ Guide(guide service.Guide, guides []service.Guide) {
+	@layouts.Home(layouts.SEOProps{
+		Title:       guide.Title,
+		Description: guide.Description,
+		Path:        "/guides/" + guide.Slug,
+	}) {
+		@templ.Raw(guideJSONLD(guide, ctxkeys.RenderConfig(ctx).AppURL))
+		<main class="moin-page">
+			<section class="moin-band">
+				@components.BandHead(components.BandHeadProps{Page: true, Title: guide.Title, Line: guide.Date.Format("January 2, 2006")})
+				<article class="moin-narrow">
+					@components.Prose(components.ProseProps{HTML: guide.HTML})
+				</article>
+			</section>
+			if others := guideOthers(guides, guide.Slug, 3); len(others) > 0 {
+				<section class="moin-band">
+					@components.BandHead(components.BandHeadProps{Title: "More guides.", Line: "Step by step on your own server."})
+					@guideList(others)
+					@components.More(components.MoreProps{Href: "/guides", Text: "See all"})
+				</section>
+			}
+			@HomeEnd()
+		</main>
+	}
+}
+
+templ guideList(guides []service.Guide) {
+	@components.Card(components.CardProps{}) {
+		@components.List() {
+			for _, guide := range guides {
+				@components.Item(components.ItemProps{Href: "/guides/" + guide.Slug, Name: guide.Title, Note: guide.Date.Format("January 2, 2006")})
+			}
+		}
+	}
+}
+
+// guideOthers are up to n guides other than this one, newest first.
+func guideOthers(guides []service.Guide, slug string, n int) []service.Guide {
+	var others []service.Guide
+	for _, guide := range guides {
+		if guide.Slug != slug && len(others) < n {
+			others = append(others, guide)
+		}
+	}
+	return others
+}

@@ -43,16 +43,16 @@ func homeJSONLD(appURL string) string {
 	})
 }
 
-// blogJSONLD says what a post is, who wrote it and when.
-func blogJSONLD(post service.BlogPost, appURL string) string {
+// guideJSONLD says what a guide is, who wrote it and when.
+func guideJSONLD(guide service.Guide, appURL string) string {
 	return jsonLD(map[string]any{
 		"@context":         "https://schema.org",
-		"@type":            "BlogPosting",
-		"headline":         post.Title,
-		"description":      post.Description,
-		"datePublished":    post.Date.Format("2006-01-02"),
-		"url":              appURL + "/blog/" + post.Slug,
-		"mainEntityOfPage": appURL + "/blog/" + post.Slug,
+		"@type":            "TechArticle",
+		"headline":         guide.Title,
+		"description":      guide.Description,
+		"datePublished":    guide.Date.Format("2006-01-02"),
+		"url":              appURL + "/guides/" + guide.Slug,
+		"mainEntityOfPage": appURL + "/guides/" + guide.Slug,
 		"author":           map[string]any{"@type": "Person", "name": "Axel Adrian", "url": "https://x.com/axadrn"},
 		"publisher":        map[string]any{"@type": "Organization", "name": brand.Name, "url": appURL},
 	})

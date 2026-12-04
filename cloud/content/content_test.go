@@ -13,7 +13,7 @@ import (
 // files that start with an underscore too.
 func TestTheBinaryHoldsTheTexts(t *testing.T) {
 	texts := FS(false)
-	for _, name := range []string{"blog/your-server-needs-no-open-port.md", "changelog.md", "llms.txt", "prices.json", "docs/getting-started.md", "legal/terms.md"} {
+	for _, name := range []string{"guides/your-server-needs-no-open-port.md", "changelog.md", "llms.txt", "prices.json", "docs/getting-started.md", "legal/terms.md"} {
 		if _, err := fs.Stat(texts, name); err != nil {
 			t.Error(err)
 		}
@@ -25,7 +25,7 @@ func TestTheBinaryHoldsTheTexts(t *testing.T) {
 var docsLink = regexp.MustCompile(`\]\(/docs/([a-z0-9/-]+)(?:\.md)?(?:#([a-z0-9-]+))?\)`)
 
 // TestDocsLinksLeadSomewhere: every link to a docs page, from the docs, the
-// blog, the legal pages and llms.txt, names a page that exists, and a heading
+// guides, the legal pages and llms.txt, names a page that exists, and a heading
 // of it that exists.
 func TestDocsLinksLeadSomewhere(t *testing.T) {
 	texts := FS(false)

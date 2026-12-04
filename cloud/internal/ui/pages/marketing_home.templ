@@ -14,11 +14,11 @@ import (
 // deploy; how nothing gets lost; real posts that say the problem; the
 // knocks the site's own server dropped, as proof; zero trust, how nobody
 // gets in; the others; the numbers we have; the three ways to run moin,
-// with their prices; the latest posts of the blog; the story; the way in.
+// with their prices; the newest guides; the story; the way in.
 // Every part shows a real thing moin prints, sends or counts. posts are
 // the posts from X, knocks the site's own server's (nil: none), numbers
-// what moin counted, blog the newest posts of the blog.
-templ Home(posts []tweets.Tweet, knocks *HomeKnocks, numbers *HomeNumbers, blog []service.BlogPost) {
+// what moin counted, guides the newest guides.
+templ Home(posts []tweets.Tweet, knocks *HomeKnocks, numbers *HomeNumbers, guides []service.Guide) {
 	@layouts.Home(layouts.SEOProps{
 		Title:       "Deploy anything. Lose nothing.",
 		Description: brand.Description,
@@ -43,8 +43,8 @@ templ Home(posts []tweets.Tweet, knocks *HomeKnocks, numbers *HomeNumbers, blog 
 					@homeNumbers(*numbers)
 				}
 				@HomePricing()
-				if len(blog) > 0 {
-					@homeBlog(blog)
+				if len(guides) > 0 {
+					@homeGuides(guides)
 				}
 				@HomeStory()
 				@HomeEnd()
@@ -276,12 +276,12 @@ templ homeRoadsTall() {
 	</svg>
 }
 
-// homeBlog is the newest posts of the blog, as the list /blog shows.
-templ homeBlog(posts []service.BlogPost) {
-	<section id="blog" class="moin-band">
-		@components.BandHead(components.BandHeadProps{Title: "From the blog.", Line: "Short posts on running your own apps."})
-		@blogList(posts)
-		@components.More(components.MoreProps{Href: "/blog", Text: "All posts"})
+// homeGuides is the newest guides, as the list /guides shows.
+templ homeGuides(guides []service.Guide) {
+	<section id="guides" class="moin-band">
+		@components.BandHead(components.BandHeadProps{Title: "Guides.", Line: "Step by step on your own server."})
+		@guideList(guides)
+		@components.More(components.MoreProps{Href: "/guides", Text: "All guides"})
 	</section>
 }
 

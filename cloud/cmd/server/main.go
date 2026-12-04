@@ -1,4 +1,4 @@
-// The site at moin.run: the landing page, the docs, the blog, the
+// The site at moin.run: the landing page, the docs, the guides, the
 // changelog, the catalog and the legal pages, and moin cloud.
 package main
 

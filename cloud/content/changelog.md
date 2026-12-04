@@ -226,7 +226,7 @@ November 28, 2026
 **In short:** moin runs without a hub now: you deploy over your own SSH, public SSH closes after the first deploy, and every backup is encrypted, checked every day and kept where a hacked server can't delete it.
 
 ### Why
-The hub was the one place every server trusted. Whoever took it over could reach every server behind it. Now commands go one way: from your laptop to your server, over SSH, with your key. Reports go one way: from your server to a watcher. Nothing in between holds a key. The story: [Why I deleted the hub](/blog/why-i-deleted-the-hub).
+The hub was the one place every server trusted. Whoever took it over could reach every server behind it. Now commands go one way: from your laptop to your server, over SSH, with your key. Reports go one way: from your server to a watcher. Nothing in between holds a key. The story: [Why I deleted the hub](https://axeladrian.com/blog/why-i-deleted-the-hub).
 
 ### New
 - **Deploy over SSH**: `moin deploy my-server` sends the committed code of this folder to your server, and the server builds it. If `ssh my-server` works, it works. (#171)
