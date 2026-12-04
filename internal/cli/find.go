@@ -106,15 +106,19 @@ func missing(ctx context.Context, flags *flagSet) error {
 	if server := flags.serverNamed(); server != "" {
 		servers = []string{server}
 	}
-	rows := askServers(ctx, servers)
 	on, ok, err := asking(ctx)
 	if err != nil {
 		return err
 	}
-	if ok {
-		return pickMissing(ctx, on, flags, rows)
+	if !ok {
+		return stopMissing(flags, servers, askServers(ctx, servers))
 	}
-	return stopMissing(flags, servers, rows)
+	var rows []serverRow
+	_ = task(on.out, "asking your servers", func() error {
+		rows = askServers(ctx, servers)
+		return nil
+	})
+	return pickMissing(ctx, on, flags, rows)
 }
 
 // pickMissing asks for the server, then for the app on it, each when it
@@ -123,7 +127,10 @@ func missing(ctx context.Context, flags *flagSet) error {
 // to type the next time. A server without apps stops.
 func pickMissing(ctx context.Context, on tty, flags *flagSet, rows []serverRow) error {
 	app := flags.appNamed()
-	if flags.serverNamed() == "" {
+	if flags.serverNamed() != "" {
+		// The name it answered with, when it got a new one.
+		_ = flags.Set("server", rows[0].server)
+	} else {
 		server, err := pickServer(ctx, on, rows, app)
 		if err != nil {
 			return err
@@ -420,7 +427,11 @@ func serverFlags(ctx context.Context, flags *flagSet, words int) (server string,
 			return "", nil, err
 		}
 		if ok {
-			if server, err = pickServer(ctx, on, askServers(ctx, servers), ""); err != nil {
+			var choices []choice
+			for _, name := range servers {
+				choices = append(choices, choice{name: name})
+			}
+			if server, err = on.choose(ctx, "Server", "Which server?", choices); err != nil {
 				return "", nil, err
 			}
 			_ = flags.Set("server", server)

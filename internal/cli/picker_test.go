@@ -3,6 +3,8 @@ package cli
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -71,16 +73,16 @@ func TestPickerFilters(t *testing.T) {
 		t.Errorf("web, down: picked %q, want web-2", p.picked)
 	}
 	p = servers3()
-	if press(p, "x", "enter"); p.picked != "" || p.stopped {
-		t.Errorf("enter on nothing: picked %q, stopped %v, want it to wait", p.picked, p.stopped)
+	if press(p, "x", "enter"); p.picked != "" || p.done {
+		t.Errorf("enter on nothing: picked %q, done %v, want it to wait", p.picked, p.done)
 	}
 }
 
 // esc stops: nothing is picked, and the question leaves nothing behind.
 func TestPickerEsc(t *testing.T) {
 	p := servers3()
-	if cmd := press(p, "down", "esc"); cmd == nil || p.picked != "" || !p.stopped {
-		t.Errorf("esc: picked %q, stopped %v", p.picked, p.stopped)
+	if cmd := press(p, "down", "esc"); cmd == nil || p.picked != "" || !p.done {
+		t.Errorf("esc: picked %q, done %v", p.picked, p.done)
 	}
 	if view := p.View().Content; view != "" {
 		t.Errorf("a stopped picker shows %q", view)
@@ -152,21 +154,76 @@ func TestPickerYesStillAsks(t *testing.T) {
 	}
 }
 
-// `moin config set --picker` writes the one line, and keeps the others.
+// `moin config set --picker` writes its one line, and keeps the others.
+// A picker line that is not on or off stops, and names the file.
 func TestConfigSet(t *testing.T) {
 	testLaptop(t)
+	file, _ := settingsFile()
+	if err := os.WriteFile(file, []byte("# mine\ncolor never\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	var out strings.Builder
 	for _, value := range []string{"off", "on", "off"} {
 		if err := configCommand([]string{"set", "--picker", value}, &out); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if got, _ := readSetting("picker"); got != "off" {
-		t.Errorf("picker = %q, want off", got)
+	if got := readFile(t, file); got != "# mine\ncolor never\npicker off\n" {
+		t.Errorf("the file is %q", got)
 	}
 	for _, args := range [][]string{nil, {"set"}, {"set", "--picker", "maybe"}, {"get", "--picker", "on"}} {
 		if err := configCommand(args, &out); err == nil {
 			t.Errorf("moin config %q: want an error", args)
 		}
+	}
+	ctx := withTerminal(t.Context(), strings.NewReader(""), &out)
+	for _, line := range []string{"picker of\n", "picker\n", "picker off now\n"} {
+		if err := os.WriteFile(file, []byte(line), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := asking(ctx); err == nil || !strings.Contains(err.Error(), file) {
+			t.Errorf("%q: %v, want an error that names the file", line, err)
+		}
+	}
+}
+
+// The picker asks only when stdin and stdout are the terminal itself:
+// CLICOLOR_FORCE makes colors, never a terminal of a file. CI never asks.
+func TestCanAsk(t *testing.T) {
+	testLaptop(t)
+	t.Setenv("CLICOLOR_FORCE", "1")
+	t.Setenv("CI", "")
+	file, err := os.Create(filepath.Join(t.TempDir(), "out.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	stdout := terminal(file)
+	if !isTTY(stdout) {
+		t.Skip("colorprofile no longer says a forced file is a terminal")
+	}
+	if canAsk(os.Stdin, stdout) {
+		t.Error("stdout is a file: the picker must not ask")
+	}
+	var out strings.Builder
+	if code := Run([]string{"keys", "rm", "anna"}, os.Stdin, file, &out); code != 1 || !strings.Contains(out.String(), "needs --server") {
+		t.Errorf("logs into a file: exit %d, %s", code, out.String())
+	}
+}
+
+// A server that got a new name on another laptop answers with it. The
+// command then runs on the new name, the one this laptop follows.
+func TestPickerFollowsRename(t *testing.T) {
+	fakeSSH(t, `{"name": "web-9", "apps": [{"name": "shop"}]}`)
+	if err := writeServers([]serverLine{{"web-1", "web-1", ""}}); err != nil {
+		t.Fatal(err)
+	}
+	flags := newFlags("logs", "logs").withApp()
+	if err := flags.parse([]string{"--server", "web-1"}); err != nil {
+		t.Fatal(err)
+	}
+	app, _, err := appFlags(withTerminal(soon(t), strings.NewReader("\r"), terminal(new(strings.Builder))), flags, 0)
+	if err != nil || app != "shop" || flags.serverNamed() != "web-9" {
+		t.Errorf("app %q on %q, %v; want shop on web-9", app, flags.serverNamed(), err)
 	}
 }

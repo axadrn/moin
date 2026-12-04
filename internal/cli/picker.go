@@ -4,9 +4,11 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/style"
 )
 
@@ -17,13 +19,21 @@ import (
 // and get the stop with the command to type.
 
 // tty is the terminal people type and read on: the picker asks there. Run
-// puts it in the context when stdin and stdout are a terminal.
+// puts it in the context when canAsk says so.
 type tty struct {
 	in  io.Reader
 	out io.Writer
 }
 
 type terminalKey struct{}
+
+// canAsk reports whether the picker may ask: stdin and stdout are both a
+// terminal, the files themselves, whatever CLICOLOR_FORCE says, and CI
+// is not set.
+func canAsk(stdin io.Reader, stdout io.Writer) bool {
+	out, ok := raw(stdout).(*os.File)
+	return ok && isTerminal(stdin) && isTerminal(out) && os.Getenv("CI") == ""
+}
 
 // withTerminal is ctx with the terminal the picker asks on.
 func withTerminal(ctx context.Context, in io.Reader, out io.Writer) context.Context {
@@ -37,8 +47,15 @@ func asking(ctx context.Context) (tty, bool, error) {
 	if !ok {
 		return tty{}, false, nil
 	}
-	setting, err := readSetting("picker")
-	return on, setting != "off", err
+	setting, set, err := readSetting("picker")
+	if err != nil {
+		return tty{}, false, err
+	}
+	if set && setting != "on" && setting != "off" {
+		file, _ := settingsFile()
+		return tty{}, false, fmt.Errorf("%s says picker %q: on or off. Fix it: `%s config set --picker off`", file, setting, build.Name)
+	}
+	return on, setting != "off", nil
 }
 
 // choice is one row of a question: what is picked, like web-1, and a
@@ -49,15 +66,12 @@ type choice struct {
 }
 
 // choose asks question, with label the word of the line it shrinks to,
-// like Server, and returns the name picked. esc and Ctrl-C pick nothing,
-// and nothing runs.
+// like Server, and returns the name picked. esc, Ctrl-C and a stop of
+// any kind pick nothing, and nothing runs.
 func (t tty) choose(ctx context.Context, label, question string, choices []choice) (string, error) {
 	p := &picker{question: question, choices: choices}
 	program := tea.NewProgram(p, tea.WithContext(ctx), tea.WithInput(t.in), tea.WithOutput(raw(t.out)))
-	if _, err := program.Run(); err != nil {
-		return "", err
-	}
-	if p.picked == "" {
+	if _, err := program.Run(); err != nil || ctx.Err() != nil || p.picked == "" {
 		fmt.Fprintln(t.out, style.Muted.Render("Nothing picked. Nothing ran."))
 		return "", errReported
 	}
@@ -83,7 +97,8 @@ type picker struct {
 	filter   string
 	cursor   int
 	picked   string
-	stopped  bool
+	// done is true once enter picked or esc stopped.
+	done bool
 }
 
 func (p *picker) Init() tea.Cmd { return nil }
@@ -100,13 +115,13 @@ func (p *picker) press(key tea.KeyPressMsg) tea.Cmd {
 	shown := p.shown()
 	switch key.String() {
 	case "esc", "ctrl+c":
-		p.stopped = true
+		p.done = true
 		return tea.Quit
 	case "enter":
 		if len(shown) == 0 {
 			return nil
 		}
-		p.picked = shown[p.cursor].name
+		p.picked, p.done = shown[p.cursor].name, true
 		return tea.Quit
 	case "up":
 		p.cursor = max(p.cursor-1, 0)
@@ -140,7 +155,7 @@ func (p *picker) shown() []choice {
 // View is the question, the filter, and the rows around the cursor. A
 // picked question leaves nothing: choose writes its one line.
 func (p *picker) View() tea.View {
-	if p.picked != "" || p.stopped {
+	if p.done {
 		return tea.NewView("")
 	}
 	lines := []string{style.Warning.Render("?") + " " + style.Bold.Render(p.question) + " " + p.filter}

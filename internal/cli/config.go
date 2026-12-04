@@ -9,7 +9,7 @@ import (
 )
 
 // settingsFile is the settings of this laptop, one per line, a name and
-// its value, like git's config. You may edit it by hand:
+// its value. You may edit it by hand:
 //
 //	picker off
 func settingsFile() (string, error) {
@@ -20,22 +20,26 @@ func settingsFile() (string, error) {
 	return filepath.Join(dir, "config"), nil
 }
 
-// readSetting is the value of one setting, "" when it is not set.
-func readSetting(name string) (string, error) {
+// readSetting is the value of one setting, and whether it is set: the
+// words after its name.
+func readSetting(name string) (value string, set bool, err error) {
 	file, err := settingsFile()
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	body, err := os.ReadFile(file)
 	if errors.Is(err, os.ErrNotExist) {
-		return "", nil
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
 	}
 	for line := range strings.Lines(string(body)) {
-		if fields := strings.Fields(line); len(fields) == 2 && fields[0] == name {
-			return fields[1], err
+		if fields := strings.Fields(line); len(fields) > 0 && fields[0] == name {
+			return strings.Join(fields[1:], " "), true, nil
 		}
 	}
-	return "", err
+	return "", false, nil
 }
 
 // writeSetting sets one setting. The other lines stay as they are.

@@ -83,7 +83,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	defer stop()
 
 	stdout, stderr = terminal(stdout), terminal(stderr)
-	if isTerminal(stdin) && isTTY(stdout) {
+	if canAsk(stdin, stdout) {
 		ctx = withTerminal(ctx, stdin, stdout)
 	}
 	if checksUpdates(args) && isTTY(stderr) {

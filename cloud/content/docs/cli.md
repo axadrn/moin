@@ -48,7 +48,7 @@ You typed `moin logs` and forgot which app. On a terminal, moin asks. One questi
 - `↑` `↓` move. Type a few letters to make a long list short. `enter` picks. `esc` stops, and nothing runs.
 - Then it asks which app, with its state: running, stopped or crashed.
 - moin always asks, even with one choice. Then the list has one row, and `enter` picks it. moin never picks on its own.
-- A question you answered shrinks to one line. At the end moin shows the whole command. Next time you can type it right away:
+- A question you answered shrinks to one line. At the end moin shows the whole command. Next time you can type it right away. Other values you typed show as placeholders there, like `<domain>`, so a secret never shows:
 
   ```text
   ✓ Server  web-1
@@ -57,7 +57,7 @@ You typed `moin logs` and forgot which app. On a terminal, moin asks. One questi
   ```
 
 - A command that removes something still asks `y/N` after the picks. `--yes` skips only that `y/N`. It never picks a server or an app for you.
-- Scripts, CI, pipes and AI agents have no terminal. They never see a question. They get the stop with the command to type, as above.
+- moin asks only when you type into a terminal and it prints to one. A script, a pipe, a file like `moin logs > out.txt`, or a run with `CI` set gets no question. It gets the stop with the command to type, as above. An AI agent that runs in a real terminal should turn the picker off once.
 
 Don't want to be asked? Turn it off:
 
@@ -65,7 +65,7 @@ Don't want to be asked? Turn it off:
 moin config set --picker off
 ```
 
-Then a missing `--server` or `--app` stops, also on a terminal. `moin config set --picker on` turns it on again. It is the one line `picker off` in `~/.config/moin/config`, a file you may edit by hand too.
+Then a missing `--server` or `--app` stops, also on a terminal. `moin config set --picker on` turns it on again. It is the one line `picker off` in `~/.config/moin/config`, a file you may edit by hand too. A `picker` line that says something else than `on` or `off` stops every command that would ask, and names the file.
 
 ## Leave a value out
 
@@ -258,6 +258,7 @@ In a script, `moin backups set --bucket` takes `--endpoint` and `--access-key` t
 | `moin update --app <app> --server <server>` | a [catalog](/docs/catalog#update-one) app to the newest images of its version, after a copy of its databases. `--version 2.15.1` picks one |
 | `moin daemon uninstall` | on the server: remove moin. The apps keep running |
 | `moin daemon uninstall --apps` | on the server: remove moin and every app, with its data |
+| `moin config set --picker <on\|off>` | on this laptop: ask for a missing `--app` or `--server` on a terminal, or stop with the command. On by default |
 | `moin version` | the version. `--json` prints it as JSON |
 | `moin help` | every command. `--json` prints them as a list, with their flags, for scripts and AI agents |
 
