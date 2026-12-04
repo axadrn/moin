@@ -59,6 +59,8 @@ Your first deploy starts it. You see it in the steps:
 
 It is one Docker container, `moin-traefik`. One for all apps of the server.
 
+Each app has its own network. The proxy joins the network of each app with a domain. So apps reach each other only through the proxy, like any visitor. [The proxy](/docs/security#the-proxy)
+
 You never touch it:
 
 - `moin domains add my-app.example.com --app my-app --server my-server` adds a domain. The certificate follows by itself.

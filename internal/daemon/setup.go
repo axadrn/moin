@@ -28,8 +28,12 @@ WantedBy=multi-user.target
 
 // SetUpHere makes this server run the daemon: it writes name, the name
 // you call the server, into the config when it has none yet, and installs
-// and starts the systemd unit. Running it again changes nothing.
+// and starts the systemd unit. It needs Docker 28 or newer (checkDocker).
+// Running it again changes nothing.
 func SetUpHere(ctx context.Context, name string) error {
+	if err := checkDocker(ctx); err != nil {
+		return err
+	}
 	if err := nameServer(name); err != nil {
 		return err
 	}

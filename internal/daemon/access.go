@@ -103,7 +103,7 @@ var mountKeys = map[string]string{
 var topKeys = map[string]string{
 	"name":     "the project's name",
 	"services": "the services",
-	"networks": "checked: the app's own networks, and the proxy's",
+	"networks": "checked: the app's own networks",
 	"volumes":  "checked: the app's own named volumes",
 	"configs":  "checked: written in the compose file or from env",
 	"secrets":  "checked: written in the compose file or from env",
@@ -133,10 +133,19 @@ type appRoom struct {
 	// inside one of them could be swapped for a link to anywhere while the
 	// deploy starts.
 	writable []string
+	// proxyNetworks are the app's networks the proxy joins, by their key
+	// (proxyNetworks).
+	proxyNetworks []string
 }
 
 // containerLike is a name that ends like a container's, such as web-1.
 var containerLike = regexp.MustCompile(`-[0-9]+$`)
+
+// containerName reports whether name could be a container the proxy dials:
+// one that ends like a container's, the proxy's or the tunnel's.
+func containerName(name string) bool {
+	return name == proxyName || name == tunnelName || containerLike.MatchString(name)
+}
 
 // beyondTheApp says why the server refuses a compose setting.
 const beyondTheApp = "this reaches beyond the app, so the server refuses it"
@@ -187,6 +196,8 @@ func (a *apps) roomOf(release *release, config map[string]any) appRoom {
 		volumes:     a.volumeNames(app),
 		project:     release.start.App,
 		envFile:     a.envFile(app),
+		// Routed as this release says, after route.
+		proxyNetworks: proxyNetworks(config, release.detected),
 	}
 	for _, folder := range release.server.Mounts {
 		room.mounts = append(room.mounts, resolved(folder))
@@ -238,8 +249,7 @@ func (r appRoom) check(config map[string]any) string {
 	return ""
 }
 
-// checkNetwork allows the app's own networks, named as moin names them, and
-// the proxy's.
+// checkNetwork allows the app's own networks, named as moin names them.
 func (r appRoom) checkNetwork(key string, value any) string {
 	network, _ := value.(map[string]any)
 	name, _ := network["name"].(string)
@@ -254,16 +264,13 @@ func (r appRoom) checkNetwork(key string, value any) string {
 	if network["driver"] != nil && network["driver"] != "bridge" {
 		return fmt.Sprintf("driver %v", network["driver"])
 	}
-	// The only network of another project an app joins is the proxy's,
-	// under its own name, so checkService sees every service on it.
+	// The proxy's network is for the proxy and cloudflared alone. The
+	// proxy joins the app's network by itself.
+	if name == proxyNetwork {
+		return "the proxy's network is the proxy's alone: leave it out, the proxy joins the app's network by itself"
+	}
 	if network["external"] == true {
-		if name != proxyNetwork {
-			return "joins " + name + ", which is not the app's"
-		}
-		if key != proxyNetwork {
-			return "joins " + proxyNetwork + " as " + key + ": name it " + proxyNetwork
-		}
-		return ""
+		return "joins " + name + ", which is not the app's"
 	}
 	if name != r.project+"_"+key {
 		return "the name " + name + " is not the app's"
@@ -340,16 +347,26 @@ func (r appRoom) checkService(name string, service map[string]any) string {
 	if driver := logging["driver"]; driver != nil && driver != "json-file" && driver != "local" {
 		return fmt.Sprintf("logging driver %v is not allowed", driver)
 	}
-	// The proxy finds a service by its container name: on the proxy's
-	// network it takes no other name or address. compose names it there
-	// by the service's name too, which must not look like a container's.
+	// The proxy finds a service by its container name, on every network
+	// of every app it joins. There no service takes another name, or it
+	// could catch another app's routes: no aliases. compose names it by
+	// the service's name too, and Docker by its hostname: neither may look
+	// like a container's.
 	networks, _ := service["networks"].(map[string]any)
-	if setting, onProxy := networks[proxyNetwork]; onProxy {
-		if reason := onlyKeys(setting); reason != "" {
-			return "networks " + proxyNetwork + ": " + reason
+	hostname, _ := service["hostname"].(string)
+	for _, key := range serviceNetworks(service) {
+		if !slices.Contains(r.proxyNetworks, key) {
+			continue
 		}
-		if name == proxyName || name == tunnelName || containerLike.MatchString(name) {
-			return "its name " + name + " is a container's name on " + proxyNetwork + ": rename the service"
+		setting, _ := networks[key].(map[string]any)
+		if _, found := setting["aliases"]; found {
+			return "networks " + key + ": aliases are not allowed on a network the proxy joins"
+		}
+		if containerName(name) {
+			return "its name " + name + " is a container's name on " + key + ", which the proxy joins: rename the service"
+		}
+		if containerName(hostname) {
+			return "its hostname " + hostname + " is a container's name on " + key + ", which the proxy joins: change it"
 		}
 	}
 	sysctls, _ := service["sysctls"].(map[string]any)

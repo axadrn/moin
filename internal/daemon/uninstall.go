@@ -63,7 +63,7 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 			// The project it runs as, and the one from before renames
 			// with the volumes compose named after it.
 			for _, name := range []string{a.projectOf(app), project(app)} {
-				_, err := a.output(ctx, "docker", "compose", "-p", name, "down", "--volumes", "--rmi", "all", "--remove-orphans")
+				err := a.downProject(ctx, name, "--volumes", "--rmi", "all", "--remove-orphans")
 				if err != nil {
 					return nil, fmt.Errorf("remove %s: %w", app, err)
 				}

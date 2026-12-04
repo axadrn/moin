@@ -98,9 +98,9 @@ func (f *flagSet) parse(args []string) error {
 	})
 	if empty != "" {
 		// Only a server this laptop has is named.
-		server, known := serverOf(f.serverNamed())
-		if !known {
-			server = "<server>"
+		server := "<server>"
+		if _, err := knownServer(f.serverNamed()); err == nil {
+			server = f.serverNamed()
 		}
 		return fmt.Errorf("--%s is empty. Type: `%s`", empty, f.line(app, server, f.NArg()))
 	}
@@ -291,40 +291,4 @@ func readSecret(stdin io.Reader) (string, error) {
 		_ = term.Restore(fd, echo)
 	}
 	return secret, err
-}
-
-// verbOf is the verb of a command like `password set`: the first word
-// that is no flag and no flag's value, so `password --app shop set` is
-// password set too. valued are the flags that take a value, like app.
-// rest is args without the verb. Without a word, verb is "".
-func verbOf(args []string, valued ...string) (verb string, rest []string) {
-	for index := 0; index < len(args); index++ {
-		arg := args[index]
-		name, isFlag := strings.CutPrefix(arg, "-")
-		switch {
-		case arg == "--":
-			return "", args
-		case isFlag && slices.Contains(valued, strings.TrimPrefix(name, "-")):
-			index++
-		case !isFlag:
-			return arg, slices.Delete(slices.Clone(args), index, index+1)
-		}
-	}
-	return "", args
-}
-
-// hasFlag reports whether args hold one of the flags names, like --off,
-// also as -off or --off=true, before a --.
-func hasFlag(args []string, names ...string) bool {
-	for _, arg := range args {
-		if arg == "--" {
-			return false
-		}
-		name, isFlag := strings.CutPrefix(arg, "-")
-		name, _, _ = strings.Cut(strings.TrimPrefix(name, "-"), "=")
-		if isFlag && slices.Contains(names, name) {
-			return true
-		}
-	}
-	return false
 }

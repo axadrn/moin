@@ -116,15 +116,14 @@ func TestFollowShowsWhat(t *testing.T) {
 	}
 }
 
-// TestFollowOldFormsStop: the verb comes first. Old forms get the usage
-// error every command has, without a value in it, and reach no server.
-func TestFollowOldFormsStop(t *testing.T) {
+// TestFollowVerbComesFirst: the verb comes right after follow. A word
+// that is no verb, or a verb after the flags, gets the usage error every
+// command has, without a value in it, and reaches no server.
+func TestFollowVerbComesFirst(t *testing.T) {
 	runs, _ := fakeServer(t, "")
 	for _, args := range []string{
-		"--app shop --server prod --off",
-		"--app shop --server prod --repo git@github.com:you/shop.git --branch main",
 		"--app shop --server prod set --image=ghcr.io/you/shop:main",
-		"off --app shop --server prod",
+		"nope --app shop --server prod",
 	} {
 		err := follow(context.Background(), strings.Fields(args), strings.NewReader(""), &bytes.Buffer{})
 		if !errors.As(err, new(usageError)) || strings.Contains(err.Error(), "you/shop") {
@@ -136,10 +135,10 @@ func TestFollowOldFormsStop(t *testing.T) {
 	}
 }
 
-// TestHereFollowNeedsItsVerb: the old `here follow <app>`, which set the
-// follow from stdin, is a usage error now, never a read.
+// TestHereFollowNeedsItsVerb: on the server, a follow command without
+// its verb is a usage error, never a read of stdin.
 func TestHereFollowNeedsItsVerb(t *testing.T) {
-	for _, args := range [][]string{{"shop"}, {"off", "shop"}} {
+	for _, args := range [][]string{{"shop"}, {"nope", "shop"}} {
 		err := hereFollow(context.Background(), args, strings.NewReader(`{"image":"ghcr.io/you/shop:main"}`), &bytes.Buffer{})
 		if !errors.As(err, new(usageError)) {
 			t.Errorf("here follow %q: %v, want a usage error", args, err)

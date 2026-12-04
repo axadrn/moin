@@ -29,31 +29,18 @@ func TestAppFlags(t *testing.T) {
 	}
 }
 
-// The app as a word, as moin took it before, never acts: it stops with
-// the command to type now.
-func TestAppAsAWord(t *testing.T) {
+// A word a command does not take stops with the command's usage, the
+// same for every command, and never acts.
+func TestAWordTooMany(t *testing.T) {
 	runs := fakeSSH(t, `{"apps": [{"name": "shop"}]}`)
-	for args, want := range map[string]string{
-		"logs shop":                         "moin logs takes no word. The app is a flag. Type: `moin logs --app <app> --server <server>`",
-		"logs shop --server prod --tail 5":  "moin logs takes no word. The app is a flag. Type: `moin logs --app <app> --server prod --tail <n>`",
-		"domains add shop shop.example.com": "moin domains add takes the app as a flag, not as a word. Type: `moin domains add <domain> --app <app> --server <server>`",
-		"apps rm shop --yes":                "moin apps rm takes no word. The app is a flag. Type: `moin apps rm --app <app> --server <server> --yes`",
-		"deploys shop v12":                  "moin deploys takes the app as a flag, not as a word. Type: `moin deploys v12 --app <app> --server <server>`",
-		"exec shop -- ls -la":               "moin exec takes no word. The app is a flag. Type: `moin exec --app <app> --server <server> -- <command>`",
-		"update shop":                       "a catalog app is --app. Type: `moin update --server <server>` or `moin update --app <app> --server <server>`",
-		"deploy prod":                       "moin deploy takes no word. The server is --server prod. Type: `moin deploy --app <app> --server prod`",
-	} {
+	for _, args := range []string{"logs nope", "logs nope --app shop --server prod", "deploy nope", "apps rm nope --yes", "update nope", "secure nope", "env nope", "backups nope"} {
 		err := run(t.Context(), strings.Fields(args), strings.NewReader(""), new(strings.Builder))
-		if err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("moin %s: %v\nwant %q", args, err, want)
+		if !errors.As(err, new(usageError)) {
+			t.Errorf("moin %s: %v, want a usage error", args, err)
 		}
 	}
-	err := run(t.Context(), []string{"sql", "shop", "select 1", "--server", "prod"}, strings.NewReader(""), new(strings.Builder))
-	if err == nil || !strings.Contains(err.Error(), "Type: `moin sql \"<query>\" --app <app> --server prod`") {
-		t.Errorf("moin sql shop 'select 1': %v", err)
-	}
 	if ran := readFile(t, runs); ran != "" {
-		t.Errorf("an old form acted: ssh ran %q", ran)
+		t.Errorf("a word too many acted: ssh ran %q", ran)
 	}
 }
 
@@ -180,42 +167,6 @@ func TestOnlyKnownServers(t *testing.T) {
 	}
 }
 
-// A word that is how this laptop reaches a server, like root@203.0.113.7
-// from before for 203.0.113.7, stops with the command as typed, with the
-// server's name. It never acts.
-func TestOldWordForAServer(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	if err := writeServers([]serverLine{{"203.0.113.7", "root@203.0.113.7", ""}, {"web-1", "prod", ""}}); err != nil {
-		t.Fatal(err)
-	}
-	for typed, name := range map[string]string{"root@203.0.113.7": "203.0.113.7", "prod": "web-1", "root@web-1": "web-1"} {
-		_, err := knownServer(typed)
-		var other calledOther
-		if !errors.As(err, &other) || other.name != name {
-			t.Errorf("%s: %v", typed, err)
-		}
-	}
-	var stderr strings.Builder
-	Run([]string{"logs", "--app", "shop", "--server", "root@203.0.113.7"}, strings.NewReader(""), new(strings.Builder), &stderr)
-	if !strings.Contains(stderr.String(), "root@203.0.113.7 is 203.0.113.7 on this laptop. Type: `moin logs --app shop --server 203.0.113.7`") {
-		t.Errorf("said %q", stderr.String())
-	}
-	// Only the server is changed, never an app of the same word.
-	if got := (calledOther{typed: "shop", name: "web-1"}).line([]string{"logs", "shop", "--server", "shop"}); got != "moin logs --server web-1 <…>" {
-		t.Errorf("flag: %q", got)
-	}
-	stderr.Reset()
-	Run([]string{"deploy", "prod"}, strings.NewReader(""), new(strings.Builder), &stderr)
-	if !strings.Contains(stderr.String(), "Type: `moin deploy --app <app> --server web-1`") {
-		t.Errorf("deploy said %q", stderr.String())
-	}
-	stderr.Reset()
-	Run([]string{"update", "root@203.0.113.7"}, strings.NewReader(""), new(strings.Builder), &stderr)
-	if !strings.Contains(stderr.String(), "Type: `moin update --server 203.0.113.7`") {
-		t.Errorf("update said %q", stderr.String())
-	}
-}
-
 // No stop ever prints a secret you typed, wherever it stands: a stop
 // prints a command built from the command's own words and placeholders.
 func TestStopsNeverPrintWhatYouTyped(t *testing.T) {
@@ -243,8 +194,6 @@ func TestStopsNeverPrintWhatYouTyped(t *testing.T) {
 		{"env", "set", "API_KEY", secret, "--file", "-", "--app", "shop", "--server", "prod"},
 		{"env", "rm", "API_KEY=" + secret, "--app", "shop", "--server", "prod", "--yes"},
 		{"env", "rm", secret, "--app", "shop"},
-		{"env", "edit", secret, "--server", "prod"},
-		{"env", "push", secret, "--app", "shop", "--server", "prod", "--yes"},
 		{"logs", secret, "--app", "shop", "--server", "root@prod"},
 		{"exec", "--app", "shop", "--server", "root@prod", "--", "--app", secret},
 		{"sql", "select '" + secret + "'", "--app", "shop"},

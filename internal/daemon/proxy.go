@@ -8,9 +8,11 @@ import (
 	"maps"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -21,8 +23,9 @@ import (
 )
 
 // Every server runs one Traefik container for all apps. It takes 80 and
-// 443, gets certificates from Let's Encrypt and sends HTTP to HTTPS. Apps
-// join its network. The proxy has no Docker access. It writes only its own
+// 443, gets certificates from Let's Encrypt and sends HTTP to HTTPS. It
+// joins the network of each app it routes to (connectProxy); apps share no
+// network. The proxy has no Docker access. It writes only its own
 // folder, and reads the routes the daemon writes for each app, read-only
 // (writeRoutes).
 const proxyImage = "traefik:v3.6"
@@ -127,8 +130,8 @@ func appRoutes(app, name string, detected protocol.Detected, services map[string
 	return list
 }
 
-// servers are the addresses of the containers of a service on the
-// proxy's network: its container_name, else the names compose gives them,
+// servers are the addresses of the containers of a service on its
+// network, which the proxy joins: its container_name, else the names compose gives them,
 // <project>-<service>-<n>, one for each of its scale or deploy.replicas.
 func servers(name, service string, fields map[string]any, port int) []string {
 	if container, _ := fields["container_name"].(string); container != "" {
@@ -287,25 +290,6 @@ func (a *apps) writeRoutes(app string) error {
 	return writeWhole(file, body)
 }
 
-// joinProxyNetwork puts a service on the proxy's network, next to its own.
-func joinProxyNetwork(config, service map[string]any, app string) {
-	networks, _ := service["networks"].(map[string]any)
-	if networks == nil {
-		networks = map[string]any{"default": nil}
-	}
-	// Settings of its own there stay, for the check to see.
-	if _, ok := networks[proxyNetwork]; !ok {
-		networks[proxyNetwork] = nil
-	}
-	service["networks"] = networks
-	top, _ := config["networks"].(map[string]any)
-	if top == nil {
-		top = map[string]any{"default": map[string]any{"name": project(app) + "_default"}}
-	}
-	top[proxyNetwork] = map[string]any{"name": proxyNetwork, "external": true}
-	config["networks"] = top
-}
-
 // ensureProxy starts the shared Traefik container when it does not run,
 // runs an older image or another mode. In direct mode it takes 80 and 443;
 // in tunnel mode it publishes no port and cloudflared reaches it on the
@@ -329,6 +313,20 @@ func (a *apps) ensureProxy(ctx context.Context, locked string, logf func(string,
 			return err
 		}
 	}
+	// The proxy and cloudflared alone are on the proxy's network. Forwarded
+	// headers count only from there: an app reaches the proxy from its own
+	// network and can't fake how a visitor came.
+	subnets, err := a.output(ctx, "docker", "network", "inspect", "-f", "{{range .IPAM.Config}}{{.Subnet}} {{end}}", proxyNetwork)
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(subnets) == "" {
+		return fmt.Errorf("the network %s has no subnet, so the proxy could not tell the tunnel from an app", proxyNetwork)
+	}
+	// Its own network is its gateway. Joining an app's network would
+	// otherwise move the gateway, and Docker would drop every open
+	// connection of every app.
+	network := "name=" + proxyNetwork + ",gw-priority=1"
 	data := a.proxyDir()
 	routesDir := a.routesDir()
 	// Its certificates in /data, the routes read-only: only the daemon
@@ -336,13 +334,17 @@ func (a *apps) ensureProxy(ctx context.Context, locked string, logf func(string,
 	mounts := []string{"-v", data + ":/data", "-v", routesDir + ":/routes:ro"}
 	// A proxy on an older image or with other mounts or flags is replaced,
 	// so proxy updates reach every server. A label holds a hash of them.
-	flags := proxyFlags(mode)
-	setup := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(append(slices.Clone(mounts), flags...), "\n"))))[:12]
+	flags := proxyFlags(mode, strings.Join(strings.Fields(subnets), ","))
+	setup := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(append(append([]string{network}, mounts...), flags...), "\n"))))[:12]
 	running, err := a.output(ctx, "docker", "inspect", "-f", "{{.State.Running}} {{.Config.Image}} {{index .Config.Labels \""+labelMode+"\"}} {{index .Config.Labels \""+labelSetup+"\"}}", proxyName)
 	if err == nil && strings.TrimSpace(running) == "true "+proxyImage+" "+mode+" "+setup {
 		return nil
 	}
 	old := err == nil
+	// Before the old proxy goes: one that can't start keeps it.
+	if err := checkDocker(ctx); err != nil {
+		return err
+	}
 	// The new proxy finds the routes of every app, also of an app deployed
 	// before it. They are written before the old proxy goes.
 	for _, folder := range []string{data, routesDir} {
@@ -375,7 +377,7 @@ func (a *apps) ensureProxy(ctx context.Context, locked string, logf func(string,
 		_, _ = a.output(ctx, "docker", "rm", "-f", proxyName)
 	}
 	args := []string{"run", "-d", "--name", proxyName, "--restart", "unless-stopped",
-		"--network", proxyNetwork, "--label", labelMode + "=" + mode, "--label", labelSetup + "=" + setup}
+		"--network", network, "--label", labelMode + "=" + mode, "--label", labelSetup + "=" + setup}
 	if mode == "direct" {
 		httpPort, httpsPort := envOr("HTTP_PORT", "80"), envOr("HTTPS_PORT", "443")
 		for _, port := range []string{httpPort, httpsPort} {
@@ -391,8 +393,29 @@ func (a *apps) ensureProxy(ctx context.Context, locked string, logf func(string,
 	args = append(args, mounts...)
 	args = append(args, proxyImage)
 	args = append(args, flags...)
-	_, err = a.output(ctx, "docker", args...)
-	return err
+	if _, err := a.output(ctx, "docker", args...); err != nil {
+		return err
+	}
+	// A new proxy is on its own network alone: it joins the apps' again.
+	return a.connectProxy(ctx)
+}
+
+// minDocker is the oldest Docker moin runs on. Docker 28 brought
+// gw-priority, which keeps the proxy's gateway on its own network.
+const minDocker = 28
+
+// checkDocker fails on a Docker older than minDocker.
+func checkDocker(ctx context.Context) error {
+	out, err := exec.CommandContext(ctx, "docker", "version", "--format", "{{.Server.Version}}").Output()
+	if err != nil {
+		return fmt.Errorf("ask Docker for its version: %w", err)
+	}
+	version := strings.TrimSpace(string(out))
+	major, _, _ := strings.Cut(version, ".")
+	if number, err := strconv.Atoi(major); err != nil || number < minDocker {
+		return fmt.Errorf("this server runs Docker %s, and %s needs Docker %d or newer. Update Docker on the server with `curl -fsSL https://get.docker.com | sh`", version, build.Name, minDocker)
+	}
+	return nil
 }
 
 // portFree fails when another program listens on port of this server,
@@ -426,21 +449,24 @@ func (a *apps) serveWeb(ctx context.Context, app string, logf func(string, ...an
 // proxyFlags configures Traefik for the mode. In direct mode the HTTPS
 // entrypoint gets its certificates from Let's Encrypt. In tunnel mode
 // Cloudflare serves HTTPS and no port is open, so Let's Encrypt could never
-// reach the server: nothing asks it.
-func proxyFlags(mode string) []string {
+// reach the server: nothing asks it. trusted are the subnets of the proxy's
+// network, "" for none.
+func proxyFlags(mode, trusted string) []string {
 	flags := []string{
 		// The routes of the apps, a file each (writeRoutes). A new file
 		// counts at once.
 		"--providers.file.directory=/routes",
 		"--entrypoints." + tunnelEntrypoint + ".address=:" + tunnelPort,
-		// Only cloudflared and the apps on this server reach the tunnel
-		// entrypoint. Its X-Forwarded-Proto is kept, so the -https
-		// middleware sees how the visitor came.
-		"--entrypoints." + tunnelEntrypoint + ".forwardedheaders.insecure=true",
 		"--entrypoints.web.address=:80",
 		"--entrypoints.web.http.redirections.entrypoint.to=websecure",
 		"--entrypoints.web.http.redirections.entrypoint.scheme=https",
 		"--entrypoints.websecure.address=:443",
+	}
+	// cloudflared sends from the proxy's network. Its X-Forwarded-Proto is
+	// kept, so the -https middleware sees how the visitor came. An app
+	// that sends one from its own network is not believed.
+	if trusted != "" {
+		flags = append(flags, "--entrypoints."+tunnelEntrypoint+".forwardedheaders.trustedips="+trusted)
 	}
 	if mode == "tunnel" {
 		return flags

@@ -28,8 +28,6 @@ func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 			return envSet(ctx, args[1:], stdin, stdout)
 		case "rm":
 			return envRm(ctx, args[1:], stdin, stdout)
-		case "edit", "push":
-			return fmt.Errorf("%s env %s does not exist. Set them from a file: `%s env set --file <file|-> --app <app> --server <server>`. Remove one: `%s env rm <NAME> --app <app> --server <server>`", build.Name, args[0], build.Name, build.Name)
 		}
 	}
 	flags := newFlags("env", "env [--app <app>] [--server <server>] [--json], or env set|rm <NAME> --app <app> --server <server>").withApp().withJSON()

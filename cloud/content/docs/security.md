@@ -119,6 +119,14 @@ The proxy takes the web traffic of every app, on ports 80 and 443 or from the tu
 - An app's password is in that file as a bcrypt hash. Never the password.
 - It never sees the env vars or the data of your apps.
 
+The proxy also keeps your apps apart:
+
+- Each app has its own network. Apps share none.
+- The proxy joins the network of each service with a domain. It is the only container in more than one app's network.
+- So one app reaches another only like a visitor does: on its domain, with HTTPS and its password. Never straight to a port, never to its database.
+- The proxy's own network, `moin-proxy`, holds only the proxy and the tunnel. No app can join it.
+- Only the tunnel can tell the proxy how a visitor came, like `https`. An app that tries is not believed.
+
 ## Knocks
 
 Bots try every new server within minutes: SSH, databases, admin pages. Each connection attempt is a knock. Once public SSH is closed, moin's firewall drops them, and counts each one under the name of its port.

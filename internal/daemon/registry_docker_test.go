@@ -222,3 +222,66 @@ func TestPrivateRegistry(t *testing.T) {
 		t.Fatal("a pull after the logout worked")
 	}
 }
+
+// Every service runs its image by its content, not only the main one. A
+// tag that moves on the server changes no release: a restart and a
+// rollback run the image that ran, and only a deploy takes the new one.
+func TestRollbackRunsTheImageThatRan(t *testing.T) {
+	ctx := context.Background()
+	t.Setenv("DOCKER_CONFIG", t.TempDir())
+	suffix := make([]byte, 3)
+	_, _ = rand.Read(suffix)
+	app := "pintest-" + hex.EncodeToString(suffix)
+	defer func(stable, window time.Duration) { stableFor, startWindow = stable, window }(stableFor, startWindow)
+	stableFor, startWindow = time.Second, 20*time.Second
+
+	image := startRegistry(t, "") + "/ada/api:main"
+	pushVersion(t, image, "1")
+	dir := t.TempDir()
+	a := newApps(dir)
+	t.Cleanup(func() {
+		_ = exec.Command("docker", "compose", "-p", a.projectOf(app), "down", "--volumes", "--remove-orphans").Run()
+		_ = exec.Command("sh", "-c", "docker image rm "+image+" $(docker image ls --format '{{.Repository}}:{{.Tag}}' --filter reference="+project(app)+")").Run()
+	})
+	compose := "services:\n  web:\n    image: alpine:latest\n    command: [\"sleep\", \"3600\"]\n  api:\n    image: " + image + "\n    command: [\"sleep\", \"3600\"]\n"
+	var log strings.Builder
+	deploy := func(start protocol.DeployStart) {
+		t.Helper()
+		if _, err := a.deployHere(ctx, start, &log); err != nil {
+			t.Fatalf("v%d: %v\n%s", a.current(app)+1, err, log.String())
+		}
+	}
+	fromSource := func() protocol.DeployStart {
+		start := a.newStart(app)
+		start.SourceFile = sourceFile(t, map[string]string{"compose.yml": compose})
+		return start
+	}
+	version := func() string {
+		t.Helper()
+		return strings.TrimSpace(testDocker(t, "", "inspect", "-f", `{{index .Config.Labels "version"}} {{.Config.Image}}`, a.projectOf(app)+"-api-1"))
+	}
+
+	deploy(fromSource())
+	first := version()
+	if !strings.HasPrefix(first, "1 "+project(app)+":") {
+		t.Fatalf("v1 runs api %q, want version 1 by its pin\n%s", first, log.String())
+	}
+
+	// The tag moves on the server. A restart runs the same image.
+	pushVersion(t, image, "2")
+	testDocker(t, "", "pull", "-q", image)
+	deploy(a.newStart(app))
+	if got := version(); got != first {
+		t.Fatalf("the restart runs api %q, want %q", got, first)
+	}
+
+	// A deploy takes the tag as it is now, a rollback the image that ran.
+	deploy(fromSource())
+	if got := version(); !strings.HasPrefix(got, "2 ") {
+		t.Fatalf("v3 runs api %q, want version 2", got)
+	}
+	deploy(protocol.DeployStart{DeployID: "back", App: app, FromNumber: 1, Source: "rollback", Domains: a.routing(app)})
+	if got := version(); got != first {
+		t.Fatalf("the rollback to v1 runs api %q, want %q", got, first)
+	}
+}

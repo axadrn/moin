@@ -2,20 +2,15 @@ package daemon
 
 import (
 	"os"
-	"slices"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/axadrn/moin/protocol"
 )
 
 // The CLI sets the schedule of one app. The comments in the config stay,
-// and what is too short is refused. The server's own schedule from before
-// still reads, and counts no more.
+// and what is too short is refused.
 func TestScheduleHere(t *testing.T) {
 	file := useConfig(t, `backups:
-  every: 6h
   # The shop changes all day.
   apps:
     shop:
@@ -50,31 +45,36 @@ func TestScheduleHere(t *testing.T) {
 	}
 }
 
-// While config.yml still has the server's own schedule from before,
-// each app with a database that does not set those values itself gets a
-// ! line with the command that sets them. The old values never count.
-func TestGoneScheduleNeeds(t *testing.T) {
-	useConfig(t, "name: web-1\nbackups:\n  every: 1d\n  keep: 30d\n  apps:\n    blog:\n      keep: 14d\n    docs:\n      every: 1d\n      keep: 30d\n")
+// The server's own schedule from before, right under backups, goes from
+// config.yml once: the config does not know it any more. Comments and
+// the schedules of the apps stay.
+func TestDropServerSchedule(t *testing.T) {
+	file := useConfig(t, "# Our server.\nname: web-1\nbackups:\n  every: 1d\n  keep: 30d # a month\n  # The blog changes little.\n  apps:\n    blog:\n      keep: 14d\n")
+	for range 2 {
+		if err := dropServerSchedule(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	body, _ := os.ReadFile(file)
+	for _, gone := range []string{"every", "30d", "a month"} {
+		if strings.Contains(string(body), gone) {
+			t.Errorf("%q is still in the config:\n%s", gone, body)
+		}
+	}
+	for _, kept := range []string{"# Our server.", "# The blog changes little.", "keep: 14d"} {
+		if !strings.Contains(string(body), kept) {
+			t.Errorf("%q is not in the config:\n%s", kept, body)
+		}
+	}
 	config, err := readConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
-	database := []protocol.DatabaseBackup{{Database: "/data/app.db"}}
-	statuses := map[string][]protocol.DatabaseBackup{"shop": database, "blog": database, "docs": database, "web": nil}
-	needs := goneScheduleNeeds(config, statuses)
-	want := []Need{
-		{Text: "blog: the server-wide backup schedule is no longer used. Set it per app.", Command: "moin backups set --app blog --server web-1 --every 1d"},
-		{Text: "shop: the server-wide backup schedule is no longer used. Set it per app.", Command: "moin backups set --app shop --server web-1 --every 1d --keep 30d"},
-	}
-	if !slices.Equal(needs, want) {
-		t.Errorf("needs = %+v", needs)
-	}
 	if every, keep := config.schedule("shop"); every != time.Hour || keep != 7*day {
-		t.Errorf("the old values count: every %s, keep %s", every, keep)
+		t.Errorf("shop: every %s, keep %s", every, keep)
 	}
 	useConfig(t, "name: web-1\n")
-	config, _ = readConfig()
-	if needs := goneScheduleNeeds(config, statuses); needs != nil {
-		t.Errorf("without the old schedule: %+v", needs)
+	if err := dropServerSchedule(); err != nil {
+		t.Errorf("a config without it: %v", err)
 	}
 }
