@@ -1,6 +1,6 @@
 # moin site
 
-The website at moin.run: the landing page, the docs, the blog, the
+The website at moin.run: the landing page, the docs, the guides, the
 changelog, the catalog, the comparisons and the legal pages. No database,
 no sign-in.
 

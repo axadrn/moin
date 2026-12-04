@@ -1,5 +1,5 @@
 ---
-title: "Your server needs no open port"
+title: "How to run a VPS with no open ports"
 description: "Close every inbound port on your VPS. Still deploy. Still SSH in. Still serve your apps. With Tailscale and a Cloudflare Tunnel and one firewall rule."
 date: "2026-11-25"
 ---
@@ -79,6 +79,6 @@ Or don't publish at all. Containers in one compose file reach each other by name
 
 ## How moin does it
 
-moin itself needs no open port: it comes in over your SSH, and reports go out. Soon [moin](/) does these steps for you too. After the first deploy it will close public SSH, so you reach the server only over Tailscale. `moin secure --server my-server` will add the Cloudflare Tunnel and the firewall.
+moin itself needs no open port: it comes in over your SSH, and reports go out. [moin](/) does these steps for you too. After the first deploy it asks to close public SSH, so you reach the server only over Tailscale. `moin secure --server my-server` adds the Cloudflare Tunnel and the firewall.
 
-[Security](/docs/security) has the whole picture.
+[Security](/docs/security) has the whole picture. How one server ended up like this, as a story: [PHP2Shell, Tailworm and My Server Without Open Ports](https://axeladrian.com/blog/no-open-ports).

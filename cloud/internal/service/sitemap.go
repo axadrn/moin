@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// SitemapPage is one address in sitemap.xml. Only the blog and the
+// SitemapPage is one address in sitemap.xml. Only the guides and the
 // changelog have a date: search engines ignore one that is always today.
 type SitemapPage struct {
 	Path    string

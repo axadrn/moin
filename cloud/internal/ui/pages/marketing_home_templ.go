@@ -23,11 +23,11 @@ import (
 // deploy; how nothing gets lost; real posts that say the problem; the
 // knocks the site's own server dropped, as proof; zero trust, how nobody
 // gets in; the others; the numbers we have; the three ways to run moin,
-// with their prices; the latest posts of the blog; the story; the way in.
+// with their prices; the newest guides; the story; the way in.
 // Every part shows a real thing moin prints, sends or counts. posts are
 // the posts from X, knocks the site's own server's (nil: none), numbers
-// what moin counted, blog the newest posts of the blog.
-func Home(posts []tweets.Tweet, knocks *HomeKnocks, numbers *HomeNumbers, blog []service.BlogPost) templ.Component {
+// what moin counted, guides the newest guides.
+func Home(posts []tweets.Tweet, knocks *HomeKnocks, numbers *HomeNumbers, guides []service.Guide) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -114,8 +114,8 @@ func Home(posts []tweets.Tweet, knocks *HomeKnocks, numbers *HomeNumbers, blog [
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			if len(blog) > 0 {
-				templ_7745c5c3_Err = homeBlog(blog).Render(ctx, templ_7745c5c3_Buffer)
+			if len(guides) > 0 {
+				templ_7745c5c3_Err = homeGuides(guides).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -758,8 +758,8 @@ func homeRoadsTall() templ.Component {
 	})
 }
 
-// homeBlog is the newest posts of the blog, as the list /blog shows.
-func homeBlog(posts []service.BlogPost) templ.Component {
+// homeGuides is the newest guides, as the list /guides shows.
+func homeGuides(guides []service.Guide) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -776,19 +776,19 @@ func homeBlog(posts []service.BlogPost) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "<section id=\"blog\" class=\"moin-band\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "<section id=\"guides\" class=\"moin-band\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Title: "From the blog.", Line: "Short posts on running your own apps."}).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Title: "Guides.", Line: "Step by step on your own server."}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = blogList(posts).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = guideList(guides).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = components.More(components.MoreProps{Href: "/blog", Text: "All posts"}).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = components.More(components.MoreProps{Href: "/guides", Text: "All guides"}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

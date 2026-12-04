@@ -11,9 +11,10 @@ import (
 	"github.com/axadrn/moin/cloud/internal/markdown"
 )
 
-// BlogPost is one article of the blog: a Markdown file in blog/, named
-// after its address, with its title, description and date on top.
-type BlogPost struct {
+// Guide is one guide: the steps for one thing people search for, a
+// Markdown file in guides/, named after its address, with its title,
+// description and date on top.
+type Guide struct {
 	Slug        string
 	Title       string
 	Description string
@@ -21,15 +22,15 @@ type BlogPost struct {
 	HTML        string
 }
 
-// BlogPosts reads blog/ in files, newest first. A file without a title, a
-// description or a date stops the site, so no post goes out half done.
-func BlogPosts(files fs.FS) ([]BlogPost, error) {
-	names, err := fs.Glob(files, "blog/*.md")
+// Guides reads guides/ in files, newest first. A file without a title, a
+// description or a date stops the site, so no guide goes out half done.
+func Guides(files fs.FS) ([]Guide, error) {
+	names, err := fs.Glob(files, "guides/*.md")
 	if err != nil {
 		return nil, err
 	}
 	parser := markdown.NewParser()
-	posts := make([]BlogPost, 0, len(names))
+	guides := make([]Guide, 0, len(names))
 	for _, name := range names {
 		source, err := fs.ReadFile(files, name)
 		if err != nil {
@@ -47,7 +48,7 @@ func BlogPosts(files fs.FS) ([]BlogPost, error) {
 		if err != nil || text("title") == "" || text("description") == "" {
 			return nil, fmt.Errorf("%s needs a title, a description and a date like 2026-11-25", name)
 		}
-		posts = append(posts, BlogPost{
+		guides = append(guides, Guide{
 			Slug:        strings.TrimSuffix(path.Base(name), ".md"),
 			Title:       text("title"),
 			Description: text("description"),
@@ -55,16 +56,16 @@ func BlogPosts(files fs.FS) ([]BlogPost, error) {
 			HTML:        string(html),
 		})
 	}
-	slices.SortFunc(posts, func(a, b BlogPost) int { return b.Date.Compare(a.Date) })
-	return posts, nil
+	slices.SortFunc(guides, func(a, b Guide) int { return b.Date.Compare(a.Date) })
+	return guides, nil
 }
 
-// BlogPostBySlug is one post, or false.
-func BlogPostBySlug(posts []BlogPost, slug string) (BlogPost, bool) {
-	for _, post := range posts {
-		if post.Slug == slug {
-			return post, true
+// GuideBySlug is one guide, or false.
+func GuideBySlug(guides []Guide, slug string) (Guide, bool) {
+	for _, guide := range guides {
+		if guide.Slug == slug {
+			return guide, true
 		}
 	}
-	return BlogPost{}, false
+	return Guide{}, false
 }

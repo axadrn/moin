@@ -1,6 +1,6 @@
 # AGENTS.md
 
-This is the website at moin.run: the landing page, the docs, the blog, the
+This is the website at moin.run: the landing page, the docs, the guides, the
 changelog, the catalog, the comparisons and the legal pages. It is moin
 cloud too: sign-in by GitHub or a mail link, one workspace per mail, a
 watcher per workspace that servers report to, billing through Stripe,
@@ -37,7 +37,7 @@ source of truth.
 - `internal/routes`: which handler answers which address, and the
   middleware around all of them.
 - `internal/handler`: reads the request, renders the page.
-- `internal/service`: reads the texts of `content/`: docs, blog,
+- `internal/service`: reads the texts of `content/`: docs, guides,
   changelog, roadmap, legal pages, sitemap.
 - `internal/db`: opens the SQLite file of moin cloud and runs the
   migrations in `internal/db/migrations`.

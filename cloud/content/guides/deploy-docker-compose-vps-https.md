@@ -1,5 +1,5 @@
 ---
-title: "Deploy a Docker Compose app to a VPS"
+title: "How to deploy a Docker Compose app to a VPS with HTTPS"
 description: "From a fresh VPS to your app live on HTTPS. Step by step. Docker. Your compose.yml. Caddy for certificates. Updates."
 date: "2026-11-25"
 ---
@@ -93,8 +93,8 @@ Pin a version like `1.4.2` instead of `latest`. Then you know what runs, and goi
 
 This is a real deploy, and many apps run like this for years. But it leaves a few things to you:
 
-- **Backups.** The database lives on one disk. See [A backup you never restored is not a backup](/blog/a-backup-you-never-restored).
-- **Security.** Port 22 is open to the world. See [Your server needs no open port](/blog/your-server-needs-no-open-port).
+- **Backups.** The database lives on one disk. See [How to back up Postgres and SQLite in Docker and test the restore](/guides/postgres-sqlite-docker-backup-restore).
+- **Security.** Port 22 is open to the world. See [How to run a VPS with no open ports](/guides/vps-no-open-ports).
 - **Knowing it is down.** Nothing tells you when the app stops answering.
 - **Going back.** If `1.4.3` breaks, you SSH in and fix it by hand.
 

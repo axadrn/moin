@@ -1,5 +1,5 @@
 ---
-title: "A backup you never restored is not a backup"
+title: "How to back up Postgres and SQLite in Docker and test the restore"
 description: "Back up Postgres and SQLite in Docker the safe way. Then prove the copy restores. The commands. How to run the check every day."
 date: "2026-11-25"
 ---
