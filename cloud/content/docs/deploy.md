@@ -121,7 +121,12 @@ services:
 - **Its data**: `volumes`. moin keeps them outside each deploy, so a new deploy finds the same data.
 - **Not Traefik labels**: a `traefik.` label does nothing. The proxy reads only the routes moin writes, from your [domains](#domains).
 
-An app stays in its own room. It may mount its own folders, like `./data`, and its own named volumes. A setting that reaches beyond the app, like `privileged: true` or a mount of the Docker socket, is refused, and the deploy says why. On the proxy's network, `moin-proxy`, a service takes no name or address of its own: `aliases`, `ipv4_address` and `ipv6_address` are refused there, and so is a service name that ends like a container's, such as `web-1`. The server's [config](/docs/config#mounts-and-server_access) can allow more.
+An app stays in its own room. It may mount its own folders, like `./data`, and its own named volumes. A setting that reaches beyond the app, like `privileged: true` or a mount of the Docker socket, is refused, and the deploy says why. The server's [config](/docs/config#mounts-and-server_access) can allow more.
+
+Each app has its own network. Apps share none. The proxy joins the network of each service with a domain. So one app reaches another only through the proxy: on its domain, with HTTPS and its password.
+
+- **`moin-proxy` is the proxy's own network.** An app can't join it.
+- **No other names where the proxy is.** On a network the proxy joins, `aliases` are refused. So is a service name or a `hostname` that ends like a container's, such as `web-1`. Else one app could catch another app's traffic.
 
 ## Deploy an image from your registry
 
@@ -495,7 +500,15 @@ To run the app on any server with Docker:
 
 The proxy takes ports 80 and 443 and gets the certificates from Let's Encrypt, as on your server. It does that also when your server gets its traffic through a [Cloudflare Tunnel](/docs/basics/cloudflare-tunnel).
 
-Each file brings its own proxy. Its routes are in the file too, under `configs`. For several apps on one server, keep the proxy of one file. From each other file, move the routes over: the entry under `configs`, and its line in the proxy's `configs`. Then delete that proxy, and write `external: true` under `moin-proxy` in its `networks`.
+Each file brings its own proxy. It is on the network of the services it routes to, `default`. Its routes are in the file too, under `configs`.
+
+For several apps on one server, keep the proxy of one file:
+
+1. From each other file, move the routes over: the entry under `configs`, and its line in the proxy's `configs`.
+2. Delete the proxy of that file.
+3. Let the proxy you kept into that app. Its network is the app's name and `_default`, like `shop_default`. Add it to the proxy's `networks`. Add it to the `networks` at the end of the file too, with `external: true`.
+
+The apps stay apart. Only the proxy reaches each of them.
 
 What changed on the way out:
 

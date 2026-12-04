@@ -40,7 +40,7 @@ func (a *apps) switchProject(ctx context.Context, app, name string, logf func(st
 		}
 	}
 	logf("the containers take the name %s", name)
-	if _, err := a.output(ctx, "docker", "compose", "-p", old, "down", "--remove-orphans"); err != nil {
+	if err := a.downProject(ctx, old, "--remove-orphans"); err != nil {
 		return fmt.Errorf("stop the containers of %s: %w", old, err)
 	}
 	return a.change(app, func(state *App) error {

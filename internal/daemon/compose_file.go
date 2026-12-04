@@ -34,8 +34,8 @@ import (
 //     is .env, the file docker compose also fills ${NAME} from;
 //   - the instant address stays with moin: it names this server;
 //   - so does the password: its file is on this server;
-//   - the proxy's network is the file's own, not external, and its routes
-//     are a config of the file;
+//   - the proxy is a service of the file, on the networks of the services
+//     it routes to, and its routes are a config of the file;
 //   - a service moin built builds again from ".". A Railpack build keeps
 //     the image moin built: its plan is not in the repo;
 //   - an image moin pinned names the tag it came from, like postgres:17.
@@ -209,34 +209,21 @@ func buildAgain(app, name string, service, baseService map[string]any, railpack 
 
 // exportRoutes are the routes of the compose file: those of the domains.
 // The instant address names this server and the password's file is
-// here, so neither goes along. A service the proxy then reaches no more
-// leaves its network, and without any the file has no proxy. Traefik
-// labels stay behind: the proxy reads only its routes.
+// here, so neither goes along. Without any the file has no proxy.
+// Traefik labels stay behind: the proxy reads only its routes.
 func exportRoutes(app string, config map[string]any, detected protocol.Detected) []routes {
 	detected.Instant = ""
 	services, _ := config["services"].(map[string]any)
 	projectName, _ := config["name"].(string)
 	list := appRoutes(app, projectName, detected, services, nil)
-	routed := map[string]bool{}
-	for _, item := range list {
-		routed[item.service] = true
-	}
-	for name, item := range services {
+	for _, item := range services {
 		service, _ := item.(map[string]any)
-		networks, _ := service["networks"].(map[string]any)
-		if !routed[name] {
-			delete(networks, proxyNetwork)
-		}
 		labels, _ := service["labels"].(map[string]any)
 		for key := range labels {
 			if strings.HasPrefix(key, "traefik.") {
 				delete(labels, key)
 			}
 		}
-	}
-	if len(list) == 0 {
-		networks, _ := config["networks"].(map[string]any)
-		delete(networks, proxyNetwork)
 	}
 	return list
 }
@@ -296,16 +283,21 @@ func takeAlong(value any, paths serverPaths) any {
 }
 
 // addProxy adds the proxy as moin runs it, on ports 80 and 443 with
-// certificates from Let's Encrypt, when the app has routes. They are a
-// config of the file, which compose puts in the proxy's routes folder.
+// certificates from Let's Encrypt, when the app has routes, on the networks
+// of the services it routes to. The routes are a config of the file, which
+// compose puts in the proxy's routes folder.
 func addProxy(app string, config map[string]any, routes []routes) error {
 	if len(routes) == 0 {
 		return nil
 	}
-	networks, _ := config["networks"].(map[string]any)
-	network, _ := networks[proxyNetwork].(map[string]any)
-	delete(network, "external")
 	services, _ := config["services"].(map[string]any)
+	networks := []any{}
+	for _, item := range routes {
+		service, _ := services[item.service].(map[string]any)
+		if key := proxyNetworkOf(service); !slices.Contains(networks, any(key)) {
+			networks = append(networks, key)
+		}
+	}
 	name := proxyService
 	if _, taken := services[name]; taken {
 		name = proxyName
@@ -325,7 +317,7 @@ func addProxy(app string, config map[string]any, routes []routes) error {
 	// compose reads $$ as $, as in the www redirect.
 	configs[project(app)+"-routes"] = map[string]any{"content": escape(string(body))}
 	command := []any{}
-	for _, flag := range proxyFlags("direct") {
+	for _, flag := range proxyFlags("direct", "") {
 		command = append(command, flag)
 	}
 	services[name] = map[string]any{
@@ -334,7 +326,7 @@ func addProxy(app string, config map[string]any, routes []routes) error {
 		"ports":    []any{"80:80", "443:443"},
 		"volumes":  []any{"./traefik:/data"},
 		"configs":  []any{map[string]any{"source": project(app) + "-routes", "target": "/routes/" + app + ".yml"}},
-		"networks": []any{proxyNetwork},
+		"networks": networks,
 		"restart":  "unless-stopped",
 	}
 	return nil
