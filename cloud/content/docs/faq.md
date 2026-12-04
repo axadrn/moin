@@ -21,7 +21,7 @@ No. moin cloud is the one part with an account. [moin cloud](/docs/cloud)
 
 Not on your laptop. moin installs Docker on the server. Only an image you built on your laptop needs Docker there: `moin deploy --app my-app --server my-server --image my-app:dev` sends it.
 
-A server that has Docker already needs Docker 28 or newer. `moin servers add` says so when it is older.
+A server that has Docker already needs Docker 28 or newer. `moin servers add` and `moin update --server` say so when it is older, and change nothing.
 
 ## Which servers work?
 

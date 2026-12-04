@@ -170,6 +170,23 @@ func TestUpdateStopsOnAnOldDaemon(t *testing.T) {
 	}
 }
 
+// TestUpdateStopsOnAnOldDocker: a server with a Docker older than moin
+// needs gets Docker's message, and nothing is put on it.
+func TestUpdateStopsOnAnOldDocker(t *testing.T) {
+	runs := fakeSSH(t, "")
+	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\ncase \"$*\" in *version*--format*) echo 27.5.1 ;; *) printf 'x86_64\\ndocker\\n" + build.Name + " dev\\n' ;; esac\n"
+	if err := os.WriteFile(filepath.Join(filepath.Dir(runs), "ssh"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	err := updateServer(t.Context(), "prod", "", nil, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "Docker 27.5.1") {
+		t.Fatalf("err = %v, want the Docker message", err)
+	}
+	if n := strings.Count(readFile(t, runs), "\n"); n != 2 {
+		t.Errorf("ssh ran %d times, want the look and the Docker version only", n)
+	}
+}
+
 // failingSSH puts an ssh in PATH that exits with code, on a test laptop.
 func failingSSH(t *testing.T, code int) {
 	testLaptop(t)
