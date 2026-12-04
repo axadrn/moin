@@ -94,7 +94,7 @@ func TestCloudCopySQLite(t *testing.T) {
 	exec(`INSERT INTO notes (body) VALUES ('c')`)
 
 	restore := CloudRestore{App: app, Database: "/data/app.db", Copy: "C1", URL: cloud.URL + "/bucket/C1"}
-	other, _ := age.GenerateX25519Identity()
+	other, _ := age.GenerateHybridIdentity()
 	restore.Key = other.String()
 	if _, err := CloudRestoreHere(context.Background(), filepath.Dir(test.a.dir), restore, io.Discard); err == nil || rows() != "a,b,c" {
 		t.Fatalf("another key: %v, rows %s", err, rows())

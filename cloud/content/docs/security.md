@@ -1,6 +1,6 @@
 ---
 title: "Security"
-description: "Who can command your server. SSH only over Tailscale. Tailnet Lock. Cloudflare Tunnel. The firewall. The proxy. The way back in. Updates you run yourself."
+description: "Who can command your server. SSH only over Tailscale. Tailnet Lock. Cloudflare Tunnel. The firewall. The proxy. The way back in. Updates you run yourself. What moin encrypts."
 group: "Servers and data"
 order: 2
 ---
@@ -245,6 +245,15 @@ What a watcher holds:
 Then they are root on it, as you are. They can read its apps, its data and its env vars. They can also use its bucket key, and that key can delete copies.
 
 That is why moin cloud keeps a second copy the server can only add to, never delete. [moin cloud](/docs/cloud#a-copy-your-server-cant-delete)
+
+## What moin encrypts, and with what
+
+- **Backups**: every copy, on the server, before it leaves. With [age](https://age-encryption.org) and post-quantum keys: ML-KEM-768 and X25519 together. [Encryption](/docs/backups#encryption)
+- **Releases**: signed with Ed25519. That is not post-quantum yet. It waits until OpenSSH and Go can check an ML-DSA signature, so `ssh-keygen` still checks it by hand.
+- **SSH**: moin runs the `ssh` of your system. Its key exchange is what your OpenSSH and the server's agree on. OpenSSH 9.0 and newer pick a post-quantum one.
+- **HTTPS that moin makes**: reports to watchers, copies to your bucket and moin cloud, the CLI to moin cloud and GitHub, alerts by webhook and email. They use Go's TLS as it comes, which offers X25519MLKEM768 first. It is post-quantum when the other side speaks it too.
+- **moin cloud**: what its watcher knows of your servers, like their names and your alert channels, is saved encrypted with AES-256-GCM. The key is not in the database. The copies come encrypted from your server, and moin cloud has no key to them.
+- **Secrets on your server**: plain files that only root can read, below. moin does not encrypt them on top. An app's password is kept only as a bcrypt hash.
 
 ## Where your secrets live
 

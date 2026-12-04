@@ -75,7 +75,7 @@ bucket:
 # `moin backups set --server my-server --new-key` writes it, `moin backups confirm --server my-server`
 # sets confirmed once your key opened a copy.
 backup_key:
-  public: age1…
+  public: age1pq1…
   confirmed: true
 
 # How often each app's databases are copied, and how long a copy is kept.
@@ -133,7 +133,7 @@ The undo a restore leaves behind is kept just as long as the copies.
 
 ## backup_key
 
-- `public`: the public half of your backup key, `age1…`. Every copy is encrypted for it, and for the server's own key in `/etc/moin/backup.key`.
+- `public`: the public half of your backup key, `age1pq1…`, a post-quantum key. Every copy is encrypted for it, and for the server's own key in `/etc/moin/backup.key`. A key of the old kind, `age1…` without `pq1`, still loads, but no copy is encrypted for it. [Keys from before](/docs/backups#keys-from-before)
 - `confirmed`: you showed that you have the private half, by opening a copy with it. Until then `moin` shows a `!` line: `my-server: your backup key is not confirmed.`
 
 The private half is never on the server. [Your backup key](/docs/backups#your-backup-key)

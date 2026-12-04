@@ -90,7 +90,7 @@ func backups(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 // each copy is kept, with --app; the server's bucket; or your backup key
 // for the server.
 func backupsSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("backups set", "backups set --app <app> --server <server> [--every <1h>] [--keep <7d>], or backups set --server <server> --bucket <name> [--endpoint <url>] [--region <region>] [--path <folder>] [--access-key <key>], or backups set --server <server> --new-key|--public-key <age1…> [--yes]").withApp().withYes()
+	flags := newFlags("backups set", "backups set --app <app> --server <server> [--every <1h>] [--keep <7d>], or backups set --server <server> --bucket <name> [--endpoint <url>] [--region <region>] [--path <folder>] [--access-key <key>], or backups set --server <server> --new-key|--public-key <age1pq1…> [--yes]").withApp().withYes()
 	var set daemon.Schedule
 	flags.StringVar(&set.Every, "every", "", flags.does("every"))
 	flags.StringVar(&set.Keep, "keep", "", flags.does("keep"))
@@ -378,7 +378,7 @@ func backupNow(ctx context.Context, server, app string, said io.Writer) ([]daemo
 
 // askBackupKey reads your backup key: typed or pasted on a terminal,
 // without showing it, or one line from a pipe.
-func askBackupKey(stdin io.Reader, stdout io.Writer, question string) (*age.X25519Identity, error) {
+func askBackupKey(stdin io.Reader, stdout io.Writer, question string) (daemon.PrivateKey, error) {
 	if isTerminal(stdin) {
 		fmt.Fprint(stdout, style.Warning.Render("?")+" "+question+" ")
 	}
@@ -389,11 +389,7 @@ func askBackupKey(stdin io.Reader, stdout io.Writer, question string) (*age.X255
 	if err != nil {
 		return nil, err
 	}
-	key, err := age.ParseX25519Identity(strings.TrimSpace(secret))
-	if err != nil {
-		return nil, errors.New("that is not a backup key: one starts with AGE-SECRET-KEY-1")
-	}
-	return key, nil
+	return daemon.ParseBackupKey(secret)
 }
 
 // ask asks one question on a terminal. Enter takes suggested, when there
@@ -446,6 +442,9 @@ func printServerBackups(stdout io.Writer, each serverBackups) {
 	case key == nil:
 		fmt.Fprintln(stdout, style.Danger.Render("✗")+" No backup key of yours: when "+server+" is gone, nobody can read its copies.")
 		hint(stdout, "Make one with", build.Name+" backups set --server "+server+" --new-key")
+	case key.Old():
+		fmt.Fprintln(stdout, style.Danger.Render("✗")+" Your backup key is of the old kind: new copies open only with the server's key.")
+		hint(stdout, "Make a new one with", build.Name+" backups set --server "+server+" --new-key")
 	case !key.Confirmed:
 		fmt.Fprintln(stdout, style.Warning.Render("!")+" You did not confirm your backup key yet: "+key.Public)
 		hint(stdout, "Confirm it with", build.Name+" backups confirm --server "+server)
@@ -505,10 +504,10 @@ func backupKey(ctx context.Context, server string) (*daemon.BackupKey, error) {
 // server, instead. A server that has a key asks first.
 func setBackupKey(ctx context.Context, flags *flagSet, server, public string, stdin io.Reader, stdout io.Writer) error {
 	if public == "" && !shows(stdin, stdout) {
-		return fmt.Errorf("a new backup key is shown only on a terminal. Or give one you have: `%s backups set --server %s --public-key <age1…>`", build.Name, server)
+		return fmt.Errorf("a new backup key is shown only on a terminal. Or give one you have: `%s backups set --server %s --public-key <age1pq1…>`", build.Name, server)
 	}
-	if _, err := age.ParseX25519Recipient(public); public != "" && err != nil {
-		return errors.New("--public-key is not the public half of a backup key: one starts with age1")
+	if err := checkPublicKey(server, public); err != nil {
+		return err
 	}
 	has, err := backupKey(ctx, server)
 	if err != nil {
@@ -520,6 +519,15 @@ func setBackupKey(ctx context.Context, flags *flagSet, server, public string, st
 		}
 	}
 	return newBackupKey(ctx, server, public, stdin, stdout)
+}
+
+// checkPublicKey checks a key from --public-key: the public half of a
+// post-quantum backup key, or none.
+func checkPublicKey(server, public string) error {
+	if _, err := age.ParseHybridRecipient(public); public != "" && err != nil {
+		return fmt.Errorf("--public-key is not the public half of a post-quantum backup key, which starts with age1pq1. Make one with `%s backups set --server %s --new-key`, or with `age-keygen -pq`", build.Name, server)
+	}
+	return nil
 }
 
 // replaceKey is the question before a server takes another backup key.
@@ -539,7 +547,7 @@ func shows(stdin io.Reader, stdout io.Writer) bool {
 // that is shown once. On a terminal you confirm it right away.
 func newBackupKey(ctx context.Context, server, public string, stdin io.Reader, stdout io.Writer) error {
 	if public == "" {
-		key, err := age.GenerateX25519Identity()
+		key, err := age.GenerateHybridIdentity()
 		if err != nil {
 			return err
 		}
@@ -589,10 +597,10 @@ func confirmBackupKey(ctx context.Context, server, keyFile string, stdin io.Read
 	if err != nil {
 		return err
 	}
-	if has == nil {
-		return fmt.Errorf("%s has no backup key of yours yet: make one with `%s backups set --server %s --new-key`", server, build.Name, server)
+	if has == nil || has.Old() {
+		return fmt.Errorf("%s has no post-quantum backup key of yours yet: make one with `%s backups set --server %s --new-key`", server, build.Name, server)
 	}
-	var key *age.X25519Identity
+	var key daemon.PrivateKey
 	if keyFile == "" {
 		key, err = askBackupKey(stdin, stdout, "Paste your backup key, to confirm that you have it:")
 	} else {
@@ -601,7 +609,7 @@ func confirmBackupKey(ctx context.Context, server, keyFile string, stdin io.Read
 	if err != nil {
 		return err
 	}
-	if key.Recipient().String() != has.Public {
+	if hybrid, ok := key.(*age.HybridIdentity); !ok || hybrid.Recipient().String() != has.Public {
 		return fmt.Errorf("this is not the backup key of %s. Its public half is %s", server, has.Public)
 	}
 	copy, err := keyCopy(ctx, server)
@@ -753,8 +761,8 @@ func hereBucketKey(ctx context.Context, args []string, stdin io.Reader, stdout i
 // key for it, so a script sets both in one call. Else a server without a
 // backup key of yours gets one, shown once on a terminal (newBackupKey).
 func setBucket(ctx context.Context, flags *flagSet, server string, bucket daemon.Bucket, public string, stdin io.Reader, stdout io.Writer) error {
-	if _, err := age.ParseX25519Recipient(public); public != "" && err != nil {
-		return errors.New("--public-key is not the public half of a backup key: one starts with age1")
+	if err := checkPublicKey(server, public); err != nil {
+		return err
 	}
 	has, err := backupKey(ctx, server)
 	if err != nil {
@@ -799,7 +807,7 @@ func setBucket(ctx context.Context, flags *flagSet, server string, bucket daemon
 	if !shows(stdin, stdout) {
 		fmt.Fprintln(stdout, style.Warning.Render("!")+" No backup key of yours yet: when "+server+" is gone, nobody can read its copies.")
 		hint(stdout, "Make one on a terminal with", build.Name+" backups set --server "+server+" --new-key")
-		hint(stdout, "Or give one you have:", build.Name+" backups set --server "+server+" --public-key <age1…>")
+		hint(stdout, "Or give one you have:", build.Name+" backups set --server "+server+" --public-key <age1pq1…>")
 		return nil
 	}
 	return newBackupKey(ctx, server, "", stdin, stdout)

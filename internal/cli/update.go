@@ -168,14 +168,18 @@ func writeCheck(file string, check updateCheck) {
 // --server <server>`, the server to this CLI's version, and `moin update
 // --app <app> --server <server>`, a catalog app to the newest images of
 // its version.
-func update(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("update", "update, update --server <server>, or update --app <app> --server <server> [--version <version>]").withApp()
+func update(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
+	flags := newFlags("update", "update, update --server <server> [--public-key <age1pq1…>], or update --app <app> --server <server> [--version <version>]").withApp()
 	version := flags.String("version", "", flags.does("version"))
+	public := flags.String("public-key", "", flags.does("public-key"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() > 0 {
 		return updateWord(flags, *version)
+	}
+	if *public != "" && (flags.serverNamed() == "" || flags.appNamed() != "") {
+		return flags.wrong()
 	}
 	switch {
 	case flags.appNamed() != "" || *version != "":
@@ -185,7 +189,7 @@ func update(ctx context.Context, args []string, stdout io.Writer) error {
 		}
 		return updateApp(ctx, flags, app, *version, stdout)
 	case flags.serverNamed() != "":
-		return updateServer(ctx, flags.serverNamed(), stdout)
+		return updateServer(ctx, flags.serverNamed(), *public, stdin, stdout)
 	}
 	path, err := os.Executable()
 	if err == nil {
@@ -261,8 +265,10 @@ func updateSelf(ctx context.Context, path string, stdout io.Writer) error {
 
 // updateServer puts this CLI's version of moin on a server. A release is
 // downloaded by the server itself and checked there; a build of your own
-// is copied over.
-func updateServer(ctx context.Context, server string, stdout io.Writer) error {
+// is copied over. A server whose backup key of yours is of the old kind
+// gets a post-quantum one right after: public, or a new one shown once
+// on a terminal. Without either it stops before anything changes.
+func updateServer(ctx context.Context, server, public string, stdin io.Reader, stdout io.Writer) error {
 	info, err := probe(ctx, server)
 	if err != nil {
 		return err
@@ -273,22 +279,41 @@ func updateServer(ctx context.Context, server string, stdout io.Writer) error {
 	if info.version == "" {
 		return noMoin(server)
 	}
-	if build.IsRelease(build.Version) && info.version == build.Version {
-		done(stdout, "%s runs %s %s already", server, build.Name, build.Version)
-		return nil
-	}
 	if build.NewerVersion(info.version, build.Version) {
 		return fmt.Errorf("%s runs %s, newer than this CLI. Update the CLI first with `%s update`", server, info.version, build.Name)
 	}
-	step(stdout, "putting %s %s on %s, it runs %s now", build.Name, build.Version, server, info.version)
-	if build.IsRelease(build.Version) {
-		err = sshRun(ctx, server, hereLine("update", build.Version), nil, io.Discard, os.Stderr)
-	} else {
-		err = installMoin(ctx, server, info.arch)
+	if err := checkPublicKey(server, public); err != nil {
+		return err
 	}
+	has, err := backupKey(ctx, server)
 	if err != nil {
 		return err
 	}
-	done(stdout, "%s runs %s %s", server, build.Name, build.Version)
-	return nil
+	old := has != nil && has.Old()
+	switch {
+	case public != "" && !old:
+		return fmt.Errorf("%s has no backup key of the old kind. Set your key with `%s backups set --server %s --public-key <age1pq1…>`", server, build.Name, server)
+	case old && public == "" && !shows(stdin, stdout):
+		return fmt.Errorf("%s encrypts its copies with post-quantum keys from now on, so it needs a new backup key of yours. Update it on a terminal, which makes one and shows it once. Or make one with `age-keygen -pq` and give its public half: `%s update --server %s --public-key <age1pq1…>`", server, build.Name, server)
+	}
+	if build.IsRelease(build.Version) && info.version == build.Version {
+		done(stdout, "%s runs %s %s already", server, build.Name, build.Version)
+	} else {
+		step(stdout, "putting %s %s on %s, it runs %s now", build.Name, build.Version, server, info.version)
+		if build.IsRelease(build.Version) {
+			err = sshRun(ctx, server, hereLine("update", build.Version), nil, io.Discard, os.Stderr)
+		} else {
+			err = installMoin(ctx, server, info.arch)
+		}
+		if err != nil {
+			return err
+		}
+		done(stdout, "%s runs %s %s", server, build.Name, build.Version)
+	}
+	if !old {
+		return nil
+	}
+	fmt.Fprintln(stdout, style.Warning.Render("!")+" "+server+" encrypts its copies with post-quantum keys from now on, so your backup key is new too.")
+	fmt.Fprintln(stdout, "  The copies made so far still open with your old key. Keep it until they expire.")
+	return newBackupKey(ctx, server, public, stdin, stdout)
 }

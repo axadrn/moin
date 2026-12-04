@@ -160,7 +160,7 @@ func TestQuietJSONNeverAsks(t *testing.T) {
 // here`, so update says how to remove it and runs nothing more.
 func TestUpdateStopsOnAnOldDaemon(t *testing.T) {
 	runs := fakeSSH(t, "x86_64\ndocker\n"+build.Name+" v1.0.0-beta.37\n")
-	err := updateServer(context.Background(), "prod", io.Discard)
+	err := updateServer(context.Background(), "prod", "", nil, io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "daemon uninstall") {
 		t.Fatalf("err = %v, want the uninstall hint", err)
 	}

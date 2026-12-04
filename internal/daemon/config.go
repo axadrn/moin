@@ -46,7 +46,7 @@ import (
 //	  access_key: …
 //	  secret_key: …
 //	backup_key:
-//	  public: age1…
+//	  public: age1pq1…
 //	  confirmed: true
 //	backups:
 //	  apps:
@@ -121,6 +121,14 @@ type BackupKey struct {
 	Confirmed bool   `yaml:"confirmed,omitempty" json:"confirmed"`
 }
 
+// Old says the key is of the old kind, X25519 alone, age1… without pq:
+// a copy can't be encrypted for it next to the post-quantum key of the
+// server (backup_key.go).
+func (k BackupKey) Old() bool {
+	_, err := age.ParseX25519Recipient(k.Public)
+	return err == nil
+}
+
 // Backups is how often the databases of each app are copied and how long
 // a copy is kept. An app without its own takes the default.
 type Backups struct {
@@ -193,9 +201,9 @@ func (c Config) check() error {
 	if b := c.Bucket; b != nil && (b.Bucket == "" || b.AccessKey == "" || b.SecretKey == "") {
 		return errors.New("bucket: it needs bucket, access_key and secret_key")
 	}
-	if c.BackupKey != nil {
-		if _, err := age.ParseX25519Recipient(c.BackupKey.Public); err != nil {
-			return fmt.Errorf("backup_key: public is not the public half of a backup key, like age1…: %w", err)
+	if c.BackupKey != nil && !c.BackupKey.Old() {
+		if _, err := age.ParseHybridRecipient(c.BackupKey.Public); err != nil {
+			return fmt.Errorf("backup_key: public is not the public half of a backup key, like age1pq1…: %w", err)
 		}
 	}
 	for _, watcher := range c.Watchers {

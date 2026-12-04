@@ -172,7 +172,7 @@ A deploy only moves forward. Before it sends your folder, moin asks the server w
 | `moin sql "<statement>" --write …` | change the data. moin shows the statement, asks, takes a copy, then runs it in one transaction. Undo it with `moin backups restore --app <app> --server <server> --to before-sql` |
 | `moin backups set --server <server> --bucket <name>` | set the server's bucket. moin asks for what you left out, and the secret key. Then it shows your backup key once, on a terminal |
 | `moin backups set --server <server> --new-key` | a new backup key of yours, shown once, only on a terminal. It asks first when the server has one |
-| `moin backups set --server <server> --public-key age1…` | a backup key you have, like the one of your other server |
+| `moin backups set --server <server> --public-key age1pq1…` | a backup key you have, like the one of your other server |
 | `moin backups confirm --server <server>` | paste your backup key, or give it with `--key-file`. moin opens a fresh copy with it, on your laptop |
 
 An app with several databases: `--db <name>` names one.
@@ -221,7 +221,7 @@ In a script, `moin backups set --bucket` takes `--endpoint` and `--access-key` t
 | Command | What it does |
 | --- | --- |
 | `moin update` | update the CLI on your laptop to the newest release |
-| `moin update --server <server>` | put the version of your CLI on the server |
+| `moin update --server <server>` | put the version of your CLI on the server. A server with a backup key of the old kind gets a new one, shown once on a terminal, or `--public-key age1pq1…` for one you have. [Keys from before](/docs/backups#keys-from-before) |
 | `moin update --app <app> --server <server>` | a [catalog](/docs/catalog#update-one) app to the newest images of its version, after a copy of its databases. `--version 2.15.1` picks one |
 | `moin daemon uninstall` | on the server: remove moin. The apps keep running |
 | `moin daemon uninstall --apps` | on the server: remove moin and every app, with its data |

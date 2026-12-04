@@ -15,8 +15,6 @@ import (
 	"strings"
 	"time"
 
-	"filippo.io/age"
-
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/human"
@@ -178,7 +176,7 @@ func backupsRestore(ctx context.Context, args []string, stdin io.Reader, stdout 
 			// The server opens its own copies with its own key. Yours is
 			// sent when you give it, or when the server needs it: for a
 			// copy another server made.
-			var key *age.X25519Identity
+			var key daemon.PrivateKey
 			if *keyFile != "" {
 				if key, err = yourKey(*keyFile, stdin, prompts); err != nil {
 					return err
@@ -246,7 +244,7 @@ func needsCopy(flags *flagSet, need, app, server, from, name string, databases [
 // on server. from names the server that made the copy, "" for this one.
 // key, when there is one, goes to the server on stdin, never on a command
 // line: the server opens the copy with it and writes it nowhere.
-func restoreCopy(ctx context.Context, server, app, database, to, from string, key *age.X25519Identity, said io.Writer) (daemon.Restored, error) {
+func restoreCopy(ctx context.Context, server, app, database, to, from string, key daemon.PrivateKey, said io.Writer) (daemon.Restored, error) {
 	line := []string{"restore", app, "--to", to, "--db", database, "--from", from}
 	var stdin io.Reader
 	if key != nil {
@@ -262,7 +260,7 @@ func restoreCopy(ctx context.Context, server, app, database, to, from string, ke
 // moin cloud gives an address to download it from; the address
 // and your key go to the server on stdin, never on a command line. The
 // server uses the key for this restore only.
-func restoreFromCloud(ctx context.Context, server, app, database string, chosen storedCopy, key *age.X25519Identity) (daemon.Restored, error) {
+func restoreFromCloud(ctx context.Context, server, app, database string, chosen storedCopy, key daemon.PrivateKey) (daemon.Restored, error) {
 	session, err := loadCloudSession()
 	if err != nil {
 		return daemon.Restored{}, err

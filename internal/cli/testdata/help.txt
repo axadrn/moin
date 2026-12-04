@@ -40,7 +40,7 @@ Backups
   backups download             One copy, opened with your backup key, as a file
   backups set --every <1h>     How often an app is copied. --keep 30d how long each copy stays
   backups set --bucket <name>  Where the server's copies go. The secret is asked or read from stdin
-  backups set --new-key        A new backup key, shown once. Or --public-key age1… for one you have
+  backups set --new-key        A new backup key, shown once. Or --public-key age1pq1… for one you have
   backups confirm              Paste your backup key to show you have it
 
 Servers

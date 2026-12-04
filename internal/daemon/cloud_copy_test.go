@@ -372,7 +372,7 @@ func TestACopyThatDoesNotRestoreIsNotUploaded(t *testing.T) {
 	bucket := withFakeBucket(t, b, Config{Watchers: []Watcher{cloud.watcher}})
 	ctx := context.Background()
 	// A key that does not open the copy: it cannot be restored.
-	b.key, _ = age.GenerateX25519Identity()
+	b.key, _ = age.GenerateHybridIdentity()
 	b.copyIfDue(ctx, "shop", database)
 	if len(bucket.objects) != 0 || len(cloud.started) != 0 || len(cloud.uploaded) != 0 {
 		t.Fatalf("a copy that did not restore: the bucket has %d, moin cloud %d", len(bucket.objects), len(cloud.uploaded))
@@ -404,7 +404,7 @@ func TestACopyThatDoesNotRestoreIsNotUploaded(t *testing.T) {
 		t.Fatalf("the copy after: %+v", status)
 	}
 	// One proven copy a day: the next one today goes up as it is.
-	b.key, _ = age.GenerateX25519Identity()
+	b.key, _ = age.GenerateHybridIdentity()
 	b.mu.Lock()
 	b.state("shop", database).LastCopy = time.Time{}
 	b.mu.Unlock()

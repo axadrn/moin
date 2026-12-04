@@ -17,8 +17,6 @@ import (
 	"syscall"
 	"time"
 
-	"filippo.io/age"
-
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/report"
 	"github.com/axadrn/moin/protocol"
@@ -277,9 +275,9 @@ func CloudRestoreHere(ctx context.Context, dir string, r CloudRestore, out io.Wr
 		return Restored{}, err
 	}
 	b := a.backups
-	key, err := age.ParseX25519Identity(strings.TrimSpace(r.Key))
+	key, err := ParseBackupKey(r.Key)
 	if err != nil {
-		return Restored{}, errors.New("this is not a backup key: one starts with AGE-SECRET-KEY-1")
+		return Restored{}, err
 	}
 	b.key = key
 	database, err := b.one(r.App, r.Database)

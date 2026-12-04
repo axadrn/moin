@@ -153,7 +153,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	case "version", "--version":
 		return version(rest, stdout)
 	case "update":
-		return update(ctx, rest, stdout)
+		return update(ctx, rest, stdin, stdout)
 	case "servers":
 		return servers(ctx, rest, stdin, stdout)
 	case "deploy":
@@ -198,7 +198,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		case "set":
 			return fmt.Errorf("%s bucket set does not exist. Set the bucket: `%s backups set --server <server> --bucket <name>`", build.Name, build.Name)
 		case "key":
-			return fmt.Errorf("%s bucket key does not exist. A new backup key: `%s backups set --server <server> --new-key`. Or one you have: `%s backups set --server <server> --public-key <age1…>`", build.Name, build.Name, build.Name)
+			return fmt.Errorf("%s bucket key does not exist. A new backup key: `%s backups set --server <server> --new-key`. Or one you have: `%s backups set --server <server> --public-key <age1pq1…>`", build.Name, build.Name, build.Name)
 		case "confirm":
 			return fmt.Errorf("%s bucket confirm does not exist. Confirm your backup key: `%s backups confirm --server <server>`", build.Name, build.Name)
 		}

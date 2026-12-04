@@ -15,6 +15,7 @@ import (
 	"filippo.io/age"
 
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/protocol"
 )
@@ -100,7 +101,7 @@ func databaseOf(flags *flagSet, app, server string, databases []protocol.Databas
 
 // yourKey is your backup key: from file, from stdin for -, or else asked
 // without showing it, or one line from a pipe.
-func yourKey(file string, stdin io.Reader, prompts io.Writer) (*age.X25519Identity, error) {
+func yourKey(file string, stdin io.Reader, prompts io.Writer) (daemon.PrivateKey, error) {
 	if file == "" {
 		return askBackupKey(stdin, prompts, "Your backup key:")
 	}
@@ -116,11 +117,11 @@ func yourKey(file string, stdin io.Reader, prompts io.Writer) (*age.X25519Identi
 	}
 	// A key file may hold comments too, like the one age-keygen writes.
 	for line := range strings.Lines(string(body)) {
-		if key, err := age.ParseX25519Identity(strings.TrimSpace(line)); err == nil {
+		if key, err := daemon.ParseBackupKey(line); err == nil {
 			return key, nil
 		}
 	}
-	return nil, errors.New("--key-file holds no backup key: one starts with AGE-SECRET-KEY-1")
+	return nil, errors.New("--key-file holds no backup key: one starts with AGE-SECRET-KEY-PQ-1, or AGE-SECRET-KEY-1 for one of the old kind")
 }
 
 // downloadName is the file a copy lands in by default, like

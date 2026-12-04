@@ -159,7 +159,7 @@ func TestUpdateWord(t *testing.T) {
 		"prod --version 2.15.1": "moin update takes no word. The app is a flag. Type: `moin update --app <app> --server <server> --version <version>`",
 		"203.0.113.7":           "moin update takes no word. The server is a flag. Type: `moin update --server <server>`",
 	} {
-		if err := update(t.Context(), strings.Fields(word), io.Discard); err == nil || err.Error() != want {
+		if err := update(t.Context(), strings.Fields(word), nil, io.Discard); err == nil || err.Error() != want {
 			t.Errorf("moin update %s:\n got %v\nwant %s", word, err, want)
 		}
 	}
@@ -168,7 +168,7 @@ func TestUpdateWord(t *testing.T) {
 // moin update --server updates that server: it asks for no app.
 func TestUpdateServerAsksForNoApp(t *testing.T) {
 	runs := fakeSSH(t, "")
-	err := update(t.Context(), []string{"--server", "prod"}, io.Discard)
+	err := update(t.Context(), []string{"--server", "prod"}, nil, io.Discard)
 	if err != nil && strings.Contains(err.Error(), "app") {
 		t.Errorf("err = %v, want no question for an app", err)
 	}

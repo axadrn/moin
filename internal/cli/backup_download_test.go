@@ -14,8 +14,8 @@ import (
 // A downloaded copy is the plain database: SQLite unzipped, a dump as it
 // is. Another key or half a copy writes nothing usable and fails.
 func TestWritePlain(t *testing.T) {
-	yours, _ := age.GenerateX25519Identity()
-	other, _ := age.GenerateX25519Identity()
+	yours, _ := age.GenerateHybridIdentity()
+	other, _ := age.GenerateHybridIdentity()
 	rows := strings.Repeat("rows ", 20000)
 	for _, c := range []struct {
 		kind   string
