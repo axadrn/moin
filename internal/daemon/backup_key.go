@@ -92,7 +92,7 @@ func (b *backups) encrypt(w io.Writer) (io.WriteCloser, error) {
 }
 
 // errWrongKey is a copy that was encrypted for other keys.
-var errWrongKey = errors.New("the key does not open this copy")
+var errWrongKey = errors.New("this key does not open the copy")
 
 // decrypt opens a copy as it lies in the bucket: with the server's key, or
 // with the key a restore brought. A plain copy, from before every copy was
