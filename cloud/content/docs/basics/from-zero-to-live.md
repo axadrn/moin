@@ -143,7 +143,7 @@ when my-server is gone, only this key opens its copies.
   AGE-SECRET-KEY-PQ-1…
 
 ? Paste your backup key, to confirm that you have it:
-✓ Your key opens the copies of my-server: it read the copy 20261127T140000Z-118204 of postgres-db from the bucket to the end
+✓ Your key opens every copy of my-server
 ```
 
 Save it in your password manager first. Then paste it back. [What a backup is](/docs/basics/backups)

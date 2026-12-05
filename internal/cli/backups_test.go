@@ -197,6 +197,50 @@ func TestKeyCopyFromAnOlderServer(t *testing.T) {
 	}
 }
 
+// A pasted key from before post-quantum keys is named as your old key.
+// Anything else is no backup key.
+func TestAskBackupKey(t *testing.T) {
+	old, _ := age.GenerateX25519Identity()
+	if _, err := askBackupKey(strings.NewReader(old.String()+"\n"), io.Discard, ""); err == nil || err.Error() != "that is your old key. moin needs the new one, it starts with AGE-SECRET-KEY-PQ-1" {
+		t.Errorf("an old key: %v", err)
+	}
+	if _, err := askBackupKey(strings.NewReader("hunter2\n"), io.Discard, ""); err == nil || err.Error() != "that is not a backup key: one starts with AGE-SECRET-KEY-PQ-1" {
+		t.Errorf("no key: %v", err)
+	}
+	key, _ := age.GenerateHybridIdentity()
+	if got, err := askBackupKey(strings.NewReader(key.String()+"\n"), io.Discard, ""); err != nil || got.String() != key.String() {
+		t.Errorf("your key: %v", err)
+	}
+}
+
+// One copy proves your key, so the confirm speaks for every copy of the
+// server and names no database.
+func TestConfirmBackupKeySaysEveryCopy(t *testing.T) {
+	testLaptop(t)
+	key, _ := age.GenerateHybridIdentity()
+	dir := t.TempDir()
+	copy := filepath.Join(dir, "copy")
+	if err := os.WriteFile(copy, encryptedCopy(t, sqliteStart+"rows", true, key), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fake := "#!/bin/sh\ncase \"$*\" in\n" +
+		"*send*) /bin/cat " + copy + " ;;\n" +
+		"*\\'copy\\'*) echo '{\"app\": \"shop\", \"database\": \"/app/data/shop.db\", \"kind\": \"\", \"copy\": \"\"}' ;;\n" +
+		"*\\'confirm\\'*) ;;\n" +
+		"*) echo '{\"public\": \"" + key.Recipient().String() + "\"}' ;;\nesac\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	var out strings.Builder
+	if err := confirmBackupKey(t.Context(), "web-1", "", strings.NewReader(key.String()+"\n"), &out); err != nil {
+		t.Fatal(err)
+	}
+	if said := out.String(); !strings.Contains(said, "Your key opens every copy of web-1") || strings.Contains(said, "shop.db") {
+		t.Errorf("said %q", said)
+	}
+}
+
 // moin backups says where the copies go: a server whose copies go only to
 // moin cloud is backed up, without a bucket.
 func TestPrintCopiesGo(t *testing.T) {
