@@ -256,13 +256,18 @@ That is why moin cloud keeps a second copy the server can only add to, never del
 
 ## What moin encrypts, and with what
 
-Crypto comes in three kinds:
+Almost all crypto is built from four building blocks:
 
-- **A mailbox.** Anyone drops a letter in with the public key. Only the private key opens it. SSH, age, the key exchange of TLS and every signature work like this.
-- **A safe with one key.** The same key locks and opens it. AES and ChaCha20 work like this.
-- **A meat grinder.** It turns anything into a fingerprint, and nothing turns it back. bcrypt, SHA-256 and HMAC, a fingerprint with a secret in it, work like this.
+| The picture | Its real name | Usually used for | What moin uses it for |
+| --- | --- | --- | --- |
+| **A mailbox.** Anyone drops a letter in with the public key. Only the private key opens it. | Asymmetric crypto: a public key you share, and a private key you keep | Agreeing on a key with someone you never met. Signing: only the private key can sign, and anyone with the public key can check it | SSH and Tailscale, backups with age (a tool that encrypts files), the key exchange of HTTPS, the signature on each release |
+| **A safe with one key.** The same key locks and opens it. | Symmetric crypto: AES, ChaCha20 | Encrypting lots of data fast | The content of each backup copy, what a watcher knows in moin cloud, and the data over SSH, Tailscale and HTTPS once a key is agreed |
+| **A meat grinder.** It turns anything into a fingerprint, called a hash. Nothing turns it back. | A hash: SHA-256, bcrypt. HMAC is a fingerprint with a secret in it | Storing passwords. Checking that nothing was changed | The tokens moin cloud keeps, the app password, the watcher's sign-in cookie, the signature on webhook alerts, the sums of each download |
+| **A die nobody can predict.** Real chance. | Cryptographic random numbers: Go's `crypto/rand` | Making keys and tokens | Every key, token and password moin makes |
 
-A quantum computer could one day open the mailbox kind. Safes and grinders hold.
+There are more kinds, built for special jobs. Secret sharing splits a key, so that any two of three people can open it together. A zero-knowledge proof shows you know something without saying what. Homomorphic encryption computes on data that stays encrypted. moin uses none of them.
+
+A quantum computer could one day open the mailbox kind. The other three hold.
 
 | Where | What for | With what | Safe against quantum computers? |
 | --- | --- | --- | --- |
@@ -274,7 +279,7 @@ A quantum computer could one day open the mailbox kind. Safes and grinders hold.
 | TLS moin makes | reports to watchers, copies to your bucket and moin cloud, the CLI to moin cloud and GitHub, webhook alerts. Email alerts over SMTP with STARTTLS | Go's TLS as it comes, which offers X25519MLKEM768 first | depends on the other side |
 | Your apps' HTTPS | visitors on ports 80 and 443 | Traefik 3.6, with [Go's TLS as it comes](https://github.com/traefik/traefik/blob/v3.6.25/pkg/tls/tlsmanager.go), X25519MLKEM768 first. Certificates from Let's Encrypt, signed with [RSA 4096](https://doc.traefik.io/traefik/reference/install-configuration/tls/certificate-resolvers/acme/) | the key exchange depends on the browser. The certificates: not yet |
 | Cloudflare Tunnel | the web of your apps through Cloudflare | cloudflared [prefers X25519MLKEM768](https://github.com/cloudflare/cloudflared/blob/2026.9.3/crypto/doc.go) to Cloudflare, with a classic fallback | yes, unless it falls back |
-| moin cloud | what its watcher knows of your servers, like their names and your alert channels | AES-256-GCM. The key is not in the database | yes |
+| moin cloud | what its watcher knows, like your alert channels | AES-256-GCM. The key is not in the database | yes |
 | moin cloud | sign-in links, sessions, the tokens of your servers | random, and kept only as a SHA-256 fingerprint | yes |
 | App password | the password page in front of an app | a bcrypt hash. Never the password | yes |
 | Watcher | its sign-in cookie | HMAC-SHA256, with a key from your password | yes |
@@ -284,6 +289,10 @@ A quantum computer could one day open the mailbox kind. Safes and grinders hold.
 | Random values | keys, tokens, passwords moin makes | Go's `crypto/rand` | yes |
 
 moin uses the crypto that Go or the tool brings, as it comes. Nothing is made by hand.
+
+moin cloud keeps some things plain, not encrypted: your email, the IDs of your payment at Stripe, the names of your servers, apps and databases, and the times and sizes of your copies.
+
+Litestream, a tool that copies a database to a bucket with every change, copies moin cloud's own database to a private bucket. That copy has no key of its own today, because Litestream 0.5 removed its encryption. So the plain things above are readable in it. What a watcher knows stays AES-256-GCM in it, and the tokens stay fingerprints. The copy gets encrypted once Litestream can again ([#323](https://github.com/axadrn/moin/issues/323)).
 
 ## Where your secrets live
 
