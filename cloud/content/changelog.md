@@ -5,7 +5,7 @@ description: What shipped in moin, newest first.
 
 ## v1.0.0-beta.48
 
-December 4, 2026
+December 5, 2026
 
 **In short:** One way to type every command, post-quantum backup keys, and apps that stay apart until you connect them: a big update, so read Upgrade first.
 
