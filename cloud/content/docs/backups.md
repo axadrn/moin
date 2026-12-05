@@ -161,7 +161,7 @@ Everything else moin encrypts: [What moin encrypts, and with what](/docs/securit
 
 Before post-quantum keys, both keys were X25519 alone: your key started with `AGE-SECRET-KEY-1`, its public half with `age1`. moin now opens only copies made with post-quantum keys.
 
-- `moin update --server my-server` makes your new key with you, on a terminal, right after the update. It is shown once, and you paste it back, as below. In the few seconds between the update and your new key, a copy is for the server's key alone.
+- `moin update --server my-server` makes your new key with you, on a terminal, right after the update. It is shown once, and you paste it back, as below. Paste the old one by mistake and moin says so: `that is your old key`. In the few seconds between the update and your new key, a copy is for the server's key alone.
 - In a script, give it one you have: `moin update --server my-server --public-key age1pq1…`. Without either, it stops before anything changes. The same line runs again as it is: a server that has the key just updates.
 - The server's own key is new too. Its old one is gone, so moin no longer opens a copy from before. Take a fresh backup right after the update: `moin backups add --app my-app --server my-server`.
 - A copy from before opens only by hand, with your old key and the `age` tool: `age -d -i old-key.txt <copy>`, as in [your copies without moin](#your-copies-without-moin). Keep your old key until those copies expire.
@@ -178,7 +178,7 @@ only this key reads the copies. Keep it in your password manager.
   AGE-SECRET-KEY-PQ-1…
 
 ? Paste your backup key, to confirm that you have it:
-✓ Your key opens the copies of my-server: it read the copy 20261127T140000Z-118204 of /data/my-app.db from the bucket to the end
+✓ Your key opens every copy of my-server
 ```
 
 To confirm it, moin takes a fresh copy of the server's smallest database. It fetches that copy as it lies in the bucket, and opens and reads it on your laptop, with the key you pasted. A server without a bucket, whose copies go to moin cloud, sends the fresh copy straight, encrypted as it would leave. Only then does the server note that you have the key.

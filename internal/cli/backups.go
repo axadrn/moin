@@ -373,7 +373,8 @@ func backupNow(ctx context.Context, server, app string, said io.Writer) ([]daemo
 }
 
 // askBackupKey reads your backup key: typed or pasted on a terminal,
-// without showing it, or one line from a pipe.
+// without showing it, or one line from a pipe. A key from before
+// post-quantum keys is named as your old key.
 func askBackupKey(stdin io.Reader, stdout io.Writer, question string) (*age.HybridIdentity, error) {
 	if isTerminal(stdin) {
 		fmt.Fprint(stdout, style.Warning.Render("?")+" "+question+" ")
@@ -385,7 +386,11 @@ func askBackupKey(stdin io.Reader, stdout io.Writer, question string) (*age.Hybr
 	if err != nil {
 		return nil, err
 	}
-	key, err := age.ParseHybridIdentity(strings.TrimSpace(secret))
+	secret = strings.TrimSpace(secret)
+	if strings.HasPrefix(secret, "AGE-SECRET-KEY-1") {
+		return nil, errors.New("that is your old key. Paste the new one shown above, it starts with AGE-SECRET-KEY-PQ-1")
+	}
+	key, err := age.ParseHybridIdentity(secret)
 	if err != nil {
 		return nil, errors.New("that is not a backup key: one starts with AGE-SECRET-KEY-PQ-1")
 	}
@@ -634,11 +639,7 @@ func confirmBackupKey(ctx context.Context, server, keyFile string, stdin io.Read
 		done(stdout, "This is the backup key of %s. It has no database to copy yet", server)
 		return nil
 	}
-	if copy.Copy == "" {
-		done(stdout, "Your key opens the copies of %s: it read a fresh copy of %s to the end", server, copy.Database)
-		return nil
-	}
-	done(stdout, "Your key opens the copies of %s: it read the copy %s of %s from the bucket to the end", server, copy.Copy, copy.Database)
+	done(stdout, "Your key opens every copy of %s", server)
 	return nil
 }
 

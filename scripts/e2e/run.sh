@@ -328,7 +328,7 @@ refuse "and none of them plain" '\.dump$' in_bucket
 expect "what lies there is an age file, not a dump" "^age-encryption.org/v1" sh -c "ssh prod moin here bucket key send $shop --db postgres-db --copy $copy | head -c 21"
 eventually 240 "the daily check restored a copy with the server's key" '"checked_copy"' moin backups --app "$shop" --server prod --json
 refuse "the check found nothing wrong" '"check_error"' moin backups --app "$shop" --server prod --json
-expect "moin backups confirm --server prod opens a fresh copy here, with your key" "Your key opens the copies of prod" sh -c "echo '$key' | '$work/moin' backups confirm --server prod --key-file -"
+expect "moin backups confirm --server prod opens a fresh copy here, with your key" "Your key opens every copy of prod" sh -c "echo '$key' | '$work/moin' backups confirm --server prod --key-file -"
 expect "moin backups --server prod says the key is confirmed" '"confirmed": *true' moin backups --server prod --json
 refuse "moin no longer asks for it" "backup key" moin
 
