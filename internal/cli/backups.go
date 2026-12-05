@@ -388,7 +388,7 @@ func askBackupKey(stdin io.Reader, stdout io.Writer, question string) (*age.Hybr
 	}
 	secret = strings.TrimSpace(secret)
 	if strings.HasPrefix(secret, "AGE-SECRET-KEY-1") {
-		return nil, errors.New("that is your old key. Paste the new one shown above, it starts with AGE-SECRET-KEY-PQ-1")
+		return nil, fmt.Errorf("that is your old key. %s needs the new one, it starts with AGE-SECRET-KEY-PQ-1", build.Name)
 	}
 	key, err := age.ParseHybridIdentity(secret)
 	if err != nil {

@@ -201,7 +201,7 @@ func TestKeyCopyFromAnOlderServer(t *testing.T) {
 // Anything else is no backup key.
 func TestAskBackupKey(t *testing.T) {
 	old, _ := age.GenerateX25519Identity()
-	if _, err := askBackupKey(strings.NewReader(old.String()+"\n"), io.Discard, ""); err == nil || err.Error() != "that is your old key. Paste the new one shown above, it starts with AGE-SECRET-KEY-PQ-1" {
+	if _, err := askBackupKey(strings.NewReader(old.String()+"\n"), io.Discard, ""); err == nil || err.Error() != "that is your old key. moin needs the new one, it starts with AGE-SECRET-KEY-PQ-1" {
 		t.Errorf("an old key: %v", err)
 	}
 	if _, err := askBackupKey(strings.NewReader("hunter2\n"), io.Discard, ""); err == nil || err.Error() != "that is not a backup key: one starts with AGE-SECRET-KEY-PQ-1" {
