@@ -158,6 +158,8 @@ Litestream backs up the database. It runs on its own, next to the site. moin pla
 - A full snapshot goes there once a day.
 - A restore can go back seven days.
 
+Every update starts Litestream again, so it reads the `litestream.yml` of the new release.
+
 A fresh server has no database. Before the site starts, `update.sh` asks Litestream to bring it back from the bucket. With a database there, it does nothing.
 
 ### The daily restore check
