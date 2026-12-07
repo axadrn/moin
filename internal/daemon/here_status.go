@@ -32,6 +32,9 @@ type Status struct {
 	KnocksToday int64 `json:"knocks_today"`
 }
 
+// NoWatcher is what moin says of a server no watcher watches.
+const NoWatcher = "none: nobody notices when it is gone"
+
 // Need is one thing that needs you, and the command that settles it.
 type Need struct {
 	Text    string `json:"text"`
@@ -70,6 +73,18 @@ type AppStatus struct {
 	Image string `json:"image,omitempty"`
 	// Branch is the branch the app follows, "" when it follows none.
 	Branch string `json:"branch,omitempty"`
+}
+
+// State is how the app runs, in one word: running, stopped by you, or
+// crashed.
+func (a AppStatus) State() string {
+	switch {
+	case a.Running:
+		return "running"
+	case a.Stopped:
+		return "stopped"
+	}
+	return "crashed"
 }
 
 // StatusHere looks at every app on this server.

@@ -13,6 +13,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/human"
+	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -65,6 +67,12 @@ func (f *fake) cli() CLI {
 			return daemon.Restored{Database: database, To: to, Undo: "undo-1"}, nil
 		},
 		Explain: func(err error) string { return err.Error() },
+		Check: func(database protocol.DatabaseBackup, now time.Time) string {
+			if database.CheckedAt == nil {
+				return "No check yet."
+			}
+			return "✓ Checked " + human.Ago(*database.CheckedAt, now) + ": restored and read fine"
+		},
 	}
 }
 
@@ -104,6 +112,26 @@ func press(m *model, key string) tea.Cmd {
 	}
 	_, cmd := m.Update(msg)
 	return cmd
+}
+
+// picker is the picker open in a window, or nil.
+func picker(m *model) *terminal.Picker {
+	if m.asking == nil {
+		return nil
+	}
+	p, _ := m.asking.part.(*terminal.Picker)
+	return p
+}
+
+// question is the yes-or-no question open in a window, or "".
+func question(m *model) string {
+	if m.asking == nil {
+		return ""
+	}
+	if c, ok := m.asking.part.(*terminal.Confirm); ok {
+		return c.Question
+	}
+	return ""
 }
 
 // run runs cmd and gives each message it returns to the model, the way
@@ -225,11 +253,11 @@ func TestRestartAsksFirst(t *testing.T) {
 	f := &fake{}
 	m := start(t, f)
 	press(m, "r")
-	if m.question == nil || !strings.Contains(m.View().Content, "Restart shop") {
+	if m.asking == nil || !strings.Contains(m.View().Content, "Restart shop") {
 		t.Fatal("r restarts without asking")
 	}
 	press(m, "n")
-	if m.question != nil || len(f.restarted) > 0 || !strings.Contains(m.message, "Nothing changed") {
+	if m.asking != nil || len(f.restarted) > 0 || !strings.Contains(m.message, "Nothing changed") {
 		t.Fatalf("n restarted: %v, message %q", f.restarted, m.message)
 	}
 	press(m, "r")
@@ -269,7 +297,7 @@ func TestOneActionAtATime(t *testing.T) {
 	m.action = &action{what: "restarting shop"}
 	press(m, "r")
 	press(m, "b")
-	if m.question != nil || m.picker != nil || m.action.what != "restarting shop" {
+	if m.asking != nil || m.action.what != "restarting shop" {
 		t.Error("a second action started while one runs")
 	}
 }
@@ -278,13 +306,13 @@ func TestRollbackPicksTheReleaseBefore(t *testing.T) {
 	f := &fake{releases: []daemon.Release{{DeployRecord: daemon.DeployRecord{Number: 3, Live: true}}, {DeployRecord: daemon.DeployRecord{Number: 2}, Before: true}, {DeployRecord: daemon.DeployRecord{Number: 1}}}}
 	m := start(t, f)
 	run(m, press(m, "b"))
-	if m.picker == nil || m.picker.cursor != 1 {
-		t.Fatalf("picker = %+v, want it on v2", m.picker)
+	if p := picker(m); p == nil || p.Cursor != 1 {
+		t.Fatalf("picker = %+v, want it on v2", p)
 	}
 	press(m, "down")
 	press(m, "enter")
-	if m.question == nil || !strings.Contains(m.question.text, "v1") {
-		t.Fatalf("question = %+v, want one about v1", m.question)
+	if q := question(m); !strings.Contains(q, "v1") {
+		t.Fatalf("question = %q, want one about v1", q)
 	}
 	run(m, press(m, "y"))
 	if len(f.rolledBack) != 1 || f.rolledBack[0] != "prod/shop v1" {
@@ -298,8 +326,8 @@ func TestRollbackPicksTheReleaseBefore(t *testing.T) {
 func TestRollbackWithoutAnOlderRelease(t *testing.T) {
 	m := start(t, &fake{releases: []daemon.Release{{DeployRecord: daemon.DeployRecord{Number: 1, Live: true}}}})
 	run(m, press(m, "b"))
-	if m.picker != nil || !strings.Contains(m.message, "no older deploy") {
-		t.Errorf("picker %v, message %q", m.picker, m.message)
+	if m.asking != nil || !strings.Contains(m.message, "no older deploy") {
+		t.Errorf("asking %v, message %q", m.asking, m.message)
 	}
 }
 
@@ -308,8 +336,8 @@ func TestEscClosesThePicker(t *testing.T) {
 	m := start(t, f)
 	run(m, press(m, "b"))
 	press(m, "esc")
-	if m.picker != nil || m.question != nil {
-		t.Error("esc left the picker open")
+	if m.asking != nil || !strings.Contains(m.message, "Nothing picked") {
+		t.Errorf("esc left the picker open, or said %q", m.message)
 	}
 }
 
@@ -318,13 +346,13 @@ func TestRestorePicksACopyAndAsks(t *testing.T) {
 	m := start(t, f)
 	run(m, press(m, "3"))
 	press(m, "enter")
-	if m.picker == nil || m.picker.cursor != 0 {
-		t.Fatalf("picker = %+v, want it on the newest copy", m.picker)
+	if p := picker(m); p == nil || p.Cursor != 0 {
+		t.Fatalf("picker = %+v, want it on the newest copy", p)
 	}
 	press(m, "down")
 	press(m, "enter")
-	if m.question == nil || !strings.Contains(m.question.text, "c1") {
-		t.Fatalf("question = %+v, want one about c1", m.question)
+	if q := question(m); !strings.Contains(q, "c1") {
+		t.Fatalf("question = %q, want one about c1", q)
 	}
 	run(m, press(m, "y"))
 	if len(f.restored) != 1 || f.restored[0] != "prod/shop postgres c1" {
@@ -508,8 +536,8 @@ func TestCloudCopiesShowWithoutBucket(t *testing.T) {
 	// Picking a moin cloud copy points to the CLI restore (needs backup key).
 	press(m, "enter")
 	press(m, "enter")
-	if m.question != nil || !strings.Contains(m.message, "moin backups restore --app crm --server prod --to 20261129T050000Z-1") {
-		t.Errorf("cloud copy pick = question:%v message:%q", m.question, m.message)
+	if m.asking != nil || !strings.Contains(m.message, "moin backups restore --app crm --server prod --to 20261129T050000Z-1") {
+		t.Errorf("cloud copy pick = asking:%v message:%q", m.asking, m.message)
 	}
 }
 
@@ -557,7 +585,7 @@ func TestServerOutdated(t *testing.T) {
 	m.Update(statusMsg{server: "server-1", status: daemon.Status{Version: "v1.0.0-beta.40"}})
 	m.Update(statusMsg{server: "server-2", status: daemon.Status{Version: "v1.0.0-beta.47"}})
 	m.selectedServer = "server-1"
-	lines := m.serverFacts(m.theme(), 43)
+	lines := m.serverFacts(43)
 	facts := strings.Join(lines, "\n")
 	for _, want := range []string{"Outdated", "newest v1.0.0-beta.47", "moin update --server server-1"} {
 		if !strings.Contains(facts, want) {
@@ -574,7 +602,7 @@ func TestServerOutdated(t *testing.T) {
 		}
 	}
 	m.selectedServer = "server-2"
-	if facts := strings.Join(m.serverFacts(m.theme(), 43), "\n"); strings.Contains(facts, "Outdated") {
+	if facts := strings.Join(m.serverFacts(43), "\n"); strings.Contains(facts, "Outdated") {
 		t.Errorf("server-2 runs the newest and is outdated:\n%s", facts)
 	}
 }

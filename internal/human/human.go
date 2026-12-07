@@ -5,6 +5,7 @@ package human
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -81,4 +82,17 @@ func Knocks(today int64) string {
 		return "1 knock today, dropped"
 	}
 	return Count(today) + " knocks today, all dropped"
+}
+
+// Counted is a number of things in words: "1 app", "3 apps", "2 copies",
+// "2 keys".
+func Counted[N int | int64](n N, thing string) string {
+	switch {
+	case n == 1:
+	case strings.HasSuffix(thing, "y") && !strings.ContainsAny(thing[len(thing)-2:len(thing)-1], "aeiou"):
+		thing = strings.TrimSuffix(thing, "y") + "ies"
+	default:
+		thing += "s"
+	}
+	return fmt.Sprintf("%d %s", n, thing)
 }

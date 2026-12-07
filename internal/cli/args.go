@@ -8,11 +8,10 @@ import (
 	"io"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/axadrn/moin/internal/build"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 	"golang.org/x/term"
 )
 
@@ -172,28 +171,6 @@ func (f *flagSet) oneArg() (string, error) {
 	return f.Arg(0), nil
 }
 
-// pick shows the choices with a number each and asks for one, by its
-// number or its name. Enter takes suggested, when there is one.
-func pick(stdin io.Reader, stdout io.Writer, question string, choices []string, suggested string) (string, error) {
-	for index, choice := range choices {
-		fmt.Fprintln(stdout, "  "+style.Muted.Render(strconv.Itoa(index+1))+"  "+choice)
-	}
-	answer, err := ask(stdin, stdout, question, suggested)
-	if err != nil {
-		return "", err
-	}
-	if number, err := strconv.Atoi(answer); err == nil && number >= 1 && number <= len(choices) {
-		return choices[number-1], nil
-	}
-	if slices.Contains(choices, answer) {
-		return answer, nil
-	}
-	if answer == "" {
-		return "", errors.New("nothing picked, nothing changed")
-	}
-	return "", fmt.Errorf("%q is not in the list: type its number or its name", answer)
-}
-
 // helpError carries the help of a command: Run prints it and exits with 0.
 type helpError struct{ flags *flagSet }
 
@@ -201,26 +178,20 @@ func (h helpError) Error() string { return "help" }
 
 // print writes the usage line and the flags.
 func (h helpError) print(w io.Writer) {
-	fmt.Fprintln(w, style.Bold.Render("Usage")+"  "+h.flags.usage)
+	fmt.Fprintln(w, terminal.Bold.Render("Usage")+"  "+h.flags.usage)
 	rows := [][]string{}
 	h.flags.VisitAll(func(each *flag.Flag) {
 		text := each.Usage
 		if each.DefValue != "" && each.DefValue != "false" && each.DefValue != "0" {
 			text += " (default " + each.DefValue + ")"
 		}
-		rows = append(rows, []string{"  --" + each.Name, style.Muted.Render(text)})
+		rows = append(rows, []string{"  --" + each.Name, terminal.Muted.Render(text)})
 	})
 	if len(rows) == 0 {
 		return
 	}
 	fmt.Fprintln(w)
-	widest := 0
-	for _, row := range rows {
-		widest = max(widest, len(row[0]))
-	}
-	for _, row := range rows {
-		fmt.Fprintln(w, row[0]+strings.Repeat(" ", widest-len(row[0])+2)+row[1])
-	}
+	fmt.Fprintln(w, terminal.Table(nil, rows, 0))
 }
 
 // parseAnywhere parses flags before and after the arguments, so
@@ -251,48 +222,4 @@ func parseAnywhere(flags *flag.FlagSet, args []string) error {
 func isTerminal(r io.Reader) bool {
 	file, ok := r.(*os.File)
 	return ok && term.IsTerminal(int(file.Fd()))
-}
-
-// confirm asks before a destructive step. --yes skips the question; without
-// a terminal and without --yes it refuses, so a script never removes
-// something by accident.
-func confirm(stdin io.Reader, stdout io.Writer, yes bool, question string) error {
-	if yes {
-		return nil
-	}
-	if !isTerminal(stdin) {
-		return fmt.Errorf("%s Answer it on a terminal, or add --yes", question)
-	}
-	fmt.Fprint(stdout, style.Warning.Render("?")+" "+question+" "+style.Muted.Render("[y/N]")+" ")
-	answer, err := readLine(stdin)
-	if err != nil {
-		return err
-	}
-	switch strings.ToLower(answer) {
-	case "y", "yes":
-		return nil
-	}
-	fmt.Fprintln(stdout, style.Muted.Render("Nothing changed."))
-	return errReported
-}
-
-// readSecret reads one line without echo from a terminal, or plainly from
-// a pipe. Ctrl-C stops the wait and turns the echo back on.
-func readSecret(stdin io.Reader) (string, error) {
-	if !isTerminal(stdin) {
-		return readLine(stdin)
-	}
-	fd := int(stdin.(*os.File).Fd())
-	echo, err := term.GetState(fd)
-	if err != nil {
-		return "", err
-	}
-	secret, err := untilStopped(func() (string, error) {
-		secret, err := term.ReadPassword(fd)
-		return strings.TrimSpace(string(secret)), err
-	})
-	if errors.Is(err, errStopped) {
-		_ = term.Restore(fd, echo)
-	}
-	return secret, err
 }

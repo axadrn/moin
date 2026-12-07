@@ -13,7 +13,8 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/human"
+	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -143,14 +144,7 @@ func pickMissing(ctx context.Context, on tty, flags *flagSet, rows []serverRow) 
 		if row.err != nil || (len(row.status.Apps) == 0 && flags.newApp == nil) {
 			return stopMissing(flags, []string{row.server}, rows)
 		}
-		question := &picker{question: "Which app?", newApp: flags.newApp != nil}
-		if flags.newApp != nil {
-			question.suggest = *flags.newApp
-		}
-		for _, each := range row.status.Apps {
-			question.choices = append(question.choices, choice{each.Name, appState(on.out, each)})
-		}
-		picked, err := on.choose(ctx, "App", question)
+		picked, err := pickApp(ctx, on, row.status.Apps, flags.newApp)
 		if err != nil {
 			return err
 		}
@@ -163,18 +157,62 @@ func pickMissing(ctx context.Context, on tty, flags *flagSet, rows []serverRow) 
 // pickServer asks which server, each with how many apps it runs, or
 // "runs shop" where it runs app. It asks also with one server.
 func pickServer(ctx context.Context, on tty, rows []serverRow, app string) (string, error) {
-	var choices []choice
+	var choices []terminal.Choice
 	for _, row := range rows {
-		hint := style.Muted.Render(counted(len(row.status.Apps), "app"))
+		hint := terminal.Muted.Render(human.Counted(len(row.status.Apps), "app"))
 		switch {
 		case row.err != nil:
-			hint = style.Danger.Render(unreachable(row.err))
+			hint = terminal.Danger.Render(unreachable(row.err))
 		case slices.ContainsFunc(row.status.Apps, func(each daemon.AppStatus) bool { return each.Name == app }):
-			hint = style.Muted.Render("runs " + app)
+			hint = terminal.Muted.Render("runs " + app)
 		}
-		choices = append(choices, choice{row.server, hint})
+		choices = append(choices, terminal.Choice{Name: row.server, Hint: hint})
 	}
-	return on.choose(ctx, "Server", &picker{question: "Which server?", choices: choices})
+	index, err := on.pick(ctx, "Which server?", choices, 0)
+	if err != nil {
+		return "", err
+	}
+	return choices[index].Name, nil
+}
+
+// newAppRow is the first row of the apps a deploy asks for.
+const newAppRow = "+ New app"
+
+// pickApp asks which of apps. With newApp, as for a deploy, the first
+// row is "+ New app", which asks for its name, with newApp typed in. A
+// name of an app there already asks whether to update it.
+func pickApp(ctx context.Context, on tty, apps []daemon.AppStatus, newApp *string) (string, error) {
+	var choices []terminal.Choice
+	if newApp != nil {
+		choices = append(choices, terminal.Choice{Name: newAppRow})
+	}
+	for _, each := range apps {
+		choices = append(choices, terminal.Choice{Name: each.Name, Hint: appState(on.out, each)})
+	}
+	index, err := on.pick(ctx, "Which app?", choices, 0)
+	if err != nil {
+		return "", err
+	}
+	if choices[index].Name != newAppRow {
+		return choices[index].Name, nil
+	}
+	name := *newApp
+	for {
+		if name, err = on.input(ctx, "Name of the new app?", name); err != nil {
+			return "", err
+		}
+		if err := checkApp(name); err != nil {
+			warn(on.out, err.Error())
+			continue
+		}
+		if !slices.ContainsFunc(apps, func(each daemon.AppStatus) bool { return each.Name == name }) {
+			return name, nil
+		}
+		update := &terminal.Confirm{Question: name + " runs there already. Update it?"}
+		if err := on.ask(ctx, update); err != nil || update.Yes {
+			return name, err
+		}
+	}
 }
 
 // stopMissing is the stop of a command for one app without --app or
@@ -430,13 +468,15 @@ func serverFlags(ctx context.Context, flags *flagSet, words int) (server string,
 			return "", nil, err
 		}
 		if ok {
-			var choices []choice
+			var choices []terminal.Choice
 			for _, name := range servers {
-				choices = append(choices, choice{name: name})
+				choices = append(choices, terminal.Choice{Name: name})
 			}
-			if server, err = on.choose(ctx, "Server", &picker{question: "Which server?", choices: choices}); err != nil {
+			index, err := on.pick(ctx, "Which server?", choices, 0)
+			if err != nil {
 				return "", nil, err
 			}
+			server = servers[index]
 			_ = flags.Set("server", server)
 			step(on.out, "`%s`", flags.line("", server, flags.NArg()))
 			return server, flags.Args(), nil

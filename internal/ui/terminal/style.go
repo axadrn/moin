@@ -1,24 +1,23 @@
-// Package style is the look of moin in the terminal: the brand and status
-// colors, symbols and text styles, so a status looks the same everywhere.
-package style
+// Package terminal is the look of moin in the terminal, for the CLI and
+// the TUI alike: the colors, symbols and text styles, and the parts built
+// from them, one per job: the questions (picker, input, confirm), the
+// lines that say how something went, tables, rows, keys and the spinner.
+// It is the terminal's sibling of the site's kit in internal/ui/components.
+package terminal
 
 import (
+	"image/color"
 	"strings"
 	"time"
 
 	"charm.land/lipgloss/v2"
 )
 
-// Colors carry status only; the brand is monochrome, like the web UI. The
-// accent is bold text in the terminal's own foreground color, so it works
-// on light and dark terminals.
+// The grays follow the terminal's background, light or dark: SetDark
+// sets them. Line is a hairline rule, Border the frame of a window.
 var (
-	Live    = lipgloss.Color("#3FCF7A")
-	Running = lipgloss.Color("#F2B544")
-	Failed  = lipgloss.Color("#FF5A4E")
-	Idle    = lipgloss.Color("#8A8A8A")
-	Faint   = lipgloss.Color("#5E5E5E")
-	Ink     = lipgloss.Color("#141414")
+	Line   color.Color
+	Border color.Color
 )
 
 // Symbols. Status symbols always come with a word, never alone.
@@ -29,24 +28,38 @@ const (
 	SymbolIdle    = "○"
 	SymbolDone    = "✓"
 	SymbolStep    = "→"
+	SymbolWarn    = "!"
 	// SymbolSelected marks the selected row of a list.
 	SymbolSelected = "▌"
 )
 
-// Spinner is the running symbol turning, for waits on a terminal.
-var Spinner = []string{"◐", "◓", "◑", "◒"}
-
-// Text styles.
+// Text styles. Colors carry status only, green, amber and red; the brand
+// is monochrome, like the web UI. The accent is bold text in the
+// terminal's own foreground color, so it works on light and dark
+// terminals. Muted and Dim are set by SetDark.
 var (
 	Bold    = lipgloss.NewStyle().Bold(true)
-	Muted   = lipgloss.NewStyle().Foreground(Idle)
-	Dim     = lipgloss.NewStyle().Foreground(Faint)
+	Muted   lipgloss.Style
+	Dim     lipgloss.Style
 	Accent  = lipgloss.NewStyle().Bold(true)
 	Mark    = lipgloss.NewStyle().Reverse(true).Bold(true).Padding(0, 1)
-	Success = lipgloss.NewStyle().Foreground(Live)
-	Warning = lipgloss.NewStyle().Foreground(Running)
-	Danger  = lipgloss.NewStyle().Foreground(Failed)
+	Success = lipgloss.NewStyle().Foreground(lipgloss.Color("#3FCF7A"))
+	Warning = lipgloss.NewStyle().Foreground(lipgloss.Color("#F2B544"))
+	Danger  = lipgloss.NewStyle().Foreground(lipgloss.Color("#FF5A4E"))
 )
+
+func init() { SetDark(true) }
+
+// SetDark sets the grays for a dark or a light background. The CLI asks
+// the terminal once, the TUI hears it from Bubble Tea. Until then they
+// are the ones for dark, which most terminals have.
+func SetDark(dark bool) {
+	pick := lipgloss.LightDark(dark)
+	Muted = lipgloss.NewStyle().Foreground(pick(lipgloss.Color("#52525b"), lipgloss.Color("#a1a1aa")))
+	Dim = lipgloss.NewStyle().Foreground(pick(lipgloss.Color("#a1a1aa"), lipgloss.Color("#52525b")))
+	Line = pick(lipgloss.Color("#e4e4e7"), lipgloss.Color("#27272a"))
+	Border = pick(lipgloss.Color("#d4d4d8"), lipgloss.Color("#3f3f46"))
+}
 
 // Status kinds map every status word of servers, apps and deploys to one look.
 type Status int
@@ -63,18 +76,19 @@ const (
 	StatusDone
 )
 
-// StatusOf maps a status word to its kind: online, live and succeeded are
-// live; running and deploying are running; waiting waits; failed and offline
-// are failed; everything else is idle.
+// StatusOf maps a status word to its kind: online, live, succeeded and a
+// running app are live; deploying is running; waiting waits; failed,
+// offline, crashed and unreachable are failed; everything else, like a
+// stopped app, is idle.
 func StatusOf(word string) Status {
 	switch word {
-	case "online", "live", "succeeded":
+	case "online", "live", "succeeded", "running":
 		return StatusLive
-	case "running", "deploying":
+	case "deploying":
 		return StatusRunning
 	case "waiting":
 		return StatusWaiting
-	case "failed", "offline":
+	case "failed", "offline", "crashed", "unreachable":
 		return StatusFailed
 	}
 	return StatusIdle
@@ -113,6 +127,11 @@ func Badge(status Status, text string) string {
 	return Of(status).Render(Symbol(status) + " " + text)
 }
 
+// State is the badge of a status word, like "● running" for an app.
+func State(word string) string {
+	return Badge(StatusOf(word), word)
+}
+
 // steps are how the daemon's own deploy log lines start (logf in
 // internal/daemon/apps.go); every other line is tool output.
 var steps = []string{"downloading the source", "pulling ", "detected ", "building", "starting", "rolling back to ", "database ", "health check ", "waiting for the certificate", "deploy failed: "}
@@ -141,15 +160,6 @@ func Noise(text string) string {
 		return Danger.Render(text)
 	}
 	return Dim.Render(text)
-}
-
-// Step renders a step of the daemon: the arrow muted, the text plain, a
-// failure in the failed color.
-func Step(text string) string {
-	if strings.HasPrefix(text, "deploy failed") {
-		return Danger.Render(SymbolFailed + " " + text)
-	}
-	return Muted.Render(SymbolStep) + " " + text
 }
 
 // SplitAppLog splits a line of an app's logs, as docker compose logs

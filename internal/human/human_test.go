@@ -73,3 +73,24 @@ func TestDuration(t *testing.T) {
 		}
 	}
 }
+
+func TestCounted(t *testing.T) {
+	for _, test := range []struct {
+		n    int
+		want string
+	}{
+		{0, "0 copies"},
+		{1, "1 copy"},
+		{2, "2 copies"},
+	} {
+		if got := Counted(test.n, "copy"); got != test.want {
+			t.Errorf("Counted(%d) = %q, want %q", test.n, got, test.want)
+		}
+	}
+	if Counted(1, "app") != "1 app" || Counted(2, "app") != "2 apps" || Counted(int64(0), "row") != "0 rows" {
+		t.Error("Counted apps and rows")
+	}
+	if got := Counted(2, "key"); got != "2 keys" {
+		t.Errorf("Counted(2 keys) = %q", got)
+	}
+}

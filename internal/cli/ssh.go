@@ -16,7 +16,7 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 // The CLI reaches a server by its name, the way `ssh <target>` does with
@@ -115,7 +115,7 @@ func sshLog(ctx context.Context, server, line string, stdin io.Reader, stdout io
 		scanner := bufio.NewScanner(reader)
 		scanner.Buffer(make([]byte, 64*1024), 1024*1024)
 		for scanner.Scan() {
-			if message, ok := strings.CutPrefix(scanner.Text(), style.SymbolFailed+" "); ok {
+			if message, ok := strings.CutPrefix(scanner.Text(), terminal.SymbolFailed+" "); ok {
 				failure = message
 				continue
 			}

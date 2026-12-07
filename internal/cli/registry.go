@@ -13,7 +13,7 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 // registry is `moin registry`: the registries each server is logged in
@@ -46,17 +46,16 @@ func registry(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 		return printJSON(stdout, list)
 	}
 	if len(list) == 0 {
-		fmt.Fprintln(stdout, "No servers yet.")
-		hint(stdout, "Add one:", build.Name+" servers add <user@host>")
+		noServers(stdout)
 		return nil
 	}
 	for _, each := range list {
-		fmt.Fprintln(stdout, style.Bold.Render(each.Server))
+		fmt.Fprintln(stdout, terminal.Heading(each.Server, ""))
 		if len(each.Registries) == 0 {
-			fmt.Fprintln(stdout, "  "+style.Muted.Render("Logged in to no registry. It pulls public images only."))
+			note(stdout, "Logged in to no registry. It pulls public images only.")
 		}
 		for _, login := range each.Registries {
-			fmt.Fprintln(stdout, "  "+login.Registry+"  "+style.Muted.Render("as "+login.User))
+			fmt.Fprintln(stdout, terminal.Item(login.Registry, "as "+login.User))
 		}
 	}
 	hint(stdout, "Log one in with", build.Name+" registry set ghcr.io <user> --server "+listedServer(list[0].Server, len(list)))
@@ -83,23 +82,18 @@ func setRegistry(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		return err
 	}
 	var login daemon.Registry
+	on, ok := onTerminal(ctx)
 	switch {
 	case len(rest) == 2:
 		login = daemon.Registry{Registry: rest[0], User: rest[1]}
-	case !isTerminal(stdin):
+	case !ok:
 		return flags.wrong()
 	default:
-		if login, err = askLogin(rest, stdin, stdout); err != nil {
+		if login, err = askLogin(ctx, on, rest); err != nil {
 			return err
 		}
 	}
-	if isTerminal(stdin) {
-		fmt.Fprint(stdout, style.Warning.Render("?")+" Token of "+login.User+" at "+login.Registry+": ")
-	}
-	token, err := readSecret(stdin)
-	if isTerminal(stdin) {
-		fmt.Fprintln(stdout)
-	}
+	token, err := readSecret(ctx, stdin, "Token of "+login.User+" at "+login.Registry+":")
 	if err != nil {
 		return err
 	}
@@ -111,21 +105,21 @@ func setRegistry(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		return err
 	}
 	done(stdout, "%s pulls from %s as %s now", server, login.Registry, login.User)
-	fmt.Fprintln(stdout, "  "+style.Muted.Render("The token is on "+server+" only, in root's Docker config."))
+	note(stdout, "The token is on "+server+" only, in root's Docker config.")
 	return nil
 }
 
 // askLogin asks for the registry and the user that rest leaves out.
 // Enter takes ghcr.io.
-func askLogin(rest []string, stdin io.Reader, stdout io.Writer) (daemon.Registry, error) {
+func askLogin(ctx context.Context, on tty, rest []string) (daemon.Registry, error) {
 	var login daemon.Registry
 	var err error
 	if len(rest) > 0 {
 		login.Registry = rest[0]
-	} else if login.Registry, err = ask(stdin, stdout, "Registry:", "ghcr.io"); err != nil {
+	} else if login.Registry, err = on.input(ctx, "Registry:", "ghcr.io"); err != nil {
 		return login, err
 	}
-	if login.User, err = ask(stdin, stdout, "User at "+login.Registry+":", ""); err != nil {
+	if login.User, err = on.input(ctx, "User at "+login.Registry+":", ""); err != nil {
 		return login, err
 	}
 	if login.User == "" {
@@ -148,7 +142,7 @@ func removeRegistry(ctx context.Context, args []string, stdin io.Reader, stdout 
 		return flags.wrong()
 	}
 	name := rest[0]
-	if err := confirm(stdin, stdout, flags.yes(), fmt.Sprintf("Log %s out of %s? It can no longer pull private images from it.", server, name)); err != nil {
+	if err := confirm(ctx, flags.yes(), fmt.Sprintf("Log %s out of %s? It can no longer pull private images from it.", server, name)); err != nil {
 		return err
 	}
 	if _, err := sshOutput(ctx, server, hereLine("registry", "rm", name), nil); err != nil {
@@ -199,7 +193,7 @@ func pullImage(ctx context.Context, server, image string) (why string, err error
 	if !errors.As(err, &refused) {
 		return "", err
 	}
-	why = strings.TrimSpace(strings.TrimPrefix(strings.Join(strings.Fields(said.String()), " "), style.SymbolFailed))
+	why = strings.TrimSpace(strings.TrimPrefix(strings.Join(strings.Fields(said.String()), " "), terminal.SymbolFailed))
 	return cmp.Or(strings.TrimSuffix(why, "."), err.Error()), nil
 }
 
@@ -226,7 +220,7 @@ func startFollowImage(ctx context.Context, server, app, image string, stdout io.
 	}
 	id := strings.TrimPrefix(check.Head, "sha256:")
 	done(stdout, "%s follows %s. It deploys %s within a minute, then each new image under that tag", app, image, id[:min(len(id), 12)])
-	fmt.Fprintln(stdout, "  "+style.Muted.Render("Whoever can push to "+image+" deploys to "+server+". A deploy that fails alerts."))
+	note(stdout, "Whoever can push to "+image+" deploys to "+server+". A deploy that fails alerts.")
 	return nil
 }
 

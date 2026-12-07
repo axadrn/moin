@@ -10,7 +10,7 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 // password is `moin password`, which apps ask every visitor for a user
@@ -52,11 +52,11 @@ func password(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 		fmt.Fprintln(stdout, noApps(flags, "passwords"))
 	}
 	for _, each := range list {
-		fmt.Fprintln(stdout, style.Bold.Render(each.App)+style.Muted.Render(" on "+each.Server))
+		fmt.Fprintln(stdout, terminal.Heading(each.App, " on "+each.Server))
 		if each.Password {
 			fmt.Fprintln(stdout, "  asks every visitor for a password. The user is "+each.User)
 		} else {
-			fmt.Fprintln(stdout, "  "+style.Muted.Render("No password. Everyone gets in."))
+			note(stdout, "No password. Everyone gets in.")
 		}
 	}
 	if len(list) > 0 {
@@ -87,7 +87,7 @@ func passwordSet(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	if err != nil {
 		return err
 	}
-	secret, err := readPassword(stdin, stdout, app)
+	secret, err := readPassword(ctx, stdin, app)
 	if err != nil {
 		return err
 	}
@@ -96,7 +96,7 @@ func passwordSet(ctx context.Context, args []string, stdin io.Reader, stdout io.
 			return err
 		}
 		done(stdout, "%s asks every visitor for a password now. The user is %s", app, *user)
-		fmt.Fprintln(stdout, "  "+style.Muted.Render("Webhooks and API clients of "+app+" need it too, like https://"+*user+":<password>@"+app+".example.com."))
+		note(stdout, "Webhooks and API clients of "+app+" need it too, like https://"+*user+":<password>@"+app+".example.com.")
 		hint(stdout, "Let everyone in again with", build.Name+" password rm --app "+app+" --server "+server)
 		return nil
 	})
@@ -113,7 +113,7 @@ func passwordRm(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	if err != nil {
 		return err
 	}
-	if err := confirm(stdin, stdout, flags.yes(), fmt.Sprintf("Let everyone into %s on %s, without a password?", app, flags.serverNamed())); err != nil {
+	if err := confirm(ctx, flags.yes(), fmt.Sprintf("Let everyone into %s on %s, without a password?", app, flags.serverNamed())); err != nil {
 		return err
 	}
 	return onApp(ctx, flags, app, func(server string) error {
@@ -127,7 +127,7 @@ func passwordRm(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 
 // readPassword asks for the app's new password twice without showing it,
 // or reads all of stdin, without the line break at its end.
-func readPassword(stdin io.Reader, stdout io.Writer, app string) (string, error) {
+func readPassword(ctx context.Context, stdin io.Reader, app string) (string, error) {
 	if !isTerminal(stdin) {
 		body, err := io.ReadAll(io.LimitReader(stdin, 4<<10))
 		secret := strings.TrimRight(string(body), "\r\n")
@@ -138,9 +138,7 @@ func readPassword(stdin io.Reader, stdout io.Writer, app string) (string, error)
 	}
 	var typed [2]string
 	for index, question := range []string{"Password for " + app + ":", "Once more:"} {
-		fmt.Fprint(stdout, style.Warning.Render("?")+" "+question+" ")
-		secret, err := readSecret(stdin)
-		fmt.Fprintln(stdout)
+		secret, err := readSecret(ctx, stdin, question)
 		if err != nil {
 			return "", err
 		}

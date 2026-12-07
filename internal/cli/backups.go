@@ -22,7 +22,7 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/human"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
 	"golang.org/x/term"
 )
@@ -246,7 +246,7 @@ func printBackups(ctx context.Context, flags *flagSet, from string, stdout io.Wr
 		return nil
 	}
 	for _, backup := range all {
-		fmt.Fprintln(stdout, style.Bold.Render(backup.App)+style.Muted.Render(" on "+backup.Server))
+		fmt.Fprintln(stdout, terminal.Heading(backup.App, " on "+backup.Server))
 		printAppBackups(stdout, backup)
 		fmt.Fprintln(stdout)
 	}
@@ -288,23 +288,23 @@ func backupsFrom(ctx context.Context, server, app, from string, stderr io.Writer
 // printBackup shows how one database is backed up: the last check and
 // the copies, where each is, the one the check restored marked.
 func printBackup(stdout io.Writer, database databaseBackups, now time.Time) {
-	fmt.Fprintln(stdout, style.Bold.Render(database.Database))
+	fmt.Fprintln(stdout, terminal.Heading(database.Database, ""))
 	if database.Note != "" {
-		fmt.Fprintln(stdout, "  "+style.Muted.Render(database.Note))
+		note(stdout, database.Note)
 		fmt.Fprintln(stdout)
 		return
 	}
 	if database.Error != "" {
-		fmt.Fprintln(stdout, "  "+style.Danger.Render(style.SymbolFailed)+" "+commands(stdout, database.Error))
+		fmt.Fprintln(stdout, "  "+terminal.Failed(commands(stdout, database.Error)))
 	}
 	fmt.Fprintln(stdout, "  "+checkLine(database.DatabaseBackup, now))
 	if database.CloudError != "" {
-		fmt.Fprintln(stdout, "  "+style.Danger.Render(style.SymbolFailed)+" No watcher took the last copy: "+database.CloudError)
+		fmt.Fprintln(stdout, "  "+terminal.Failed("No watcher took the last copy: "+database.CloudError))
 	}
 	rows := [][]string{}
 	for index, copy := range database.Copies {
 		if index == shownCopies {
-			rows = append(rows, []string{style.Muted.Render(fmt.Sprintf("and %d older, see --json", len(database.Copies)-shownCopies)), "", "", "", ""})
+			rows = append(rows, []string{terminal.Muted.Render(fmt.Sprintf("and %d older, see --json", len(database.Copies)-shownCopies)), "", "", "", ""})
 			break
 		}
 		size := human.Size(float64(copy.Size))
@@ -313,12 +313,12 @@ func printBackup(stdout io.Writer, database databaseBackups, now time.Time) {
 		}
 		note := ""
 		if copy.ID == database.CheckedCopy && database.CheckError == "" {
-			note = badge(stdout, style.Success.Render(style.SymbolDone+" checked"), "checked")
+			note = badge(stdout, terminal.Success.Render(terminal.SymbolDone+" checked"), "checked")
 		}
 		rows = append(rows, []string{copy.ID, copy.Where, human.Ago(copy.At, now), size, note})
 	}
 	for _, undo := range database.Undos {
-		rows = append(rows, []string{"undo-" + undo.ID, "server", human.Ago(undo.At, now), "", style.Muted.Render("before a restore")})
+		rows = append(rows, []string{"undo-" + undo.ID, "server", human.Ago(undo.At, now), "", terminal.Muted.Render("before a restore")})
 	}
 	if len(rows) > 0 {
 		fmt.Fprintln(stdout)
@@ -331,13 +331,13 @@ func printBackup(stdout io.Writer, database databaseBackups, now time.Time) {
 func checkLine(database protocol.DatabaseBackup, now time.Time) string {
 	switch {
 	case database.CheckedAt == nil:
-		return style.Muted.Render("No check yet. Once a day the newest copy is restored and read.")
+		return terminal.Muted.Render("No check yet. Once a day the newest copy is restored and read.")
 	case database.CheckError != "" && database.CheckedCopy != "":
-		return style.Danger.Render(style.SymbolFailed) + " Checked " + human.Ago(*database.CheckedAt, now) + ": " + database.CheckError + ". The last copy that restored fine: " + database.CheckedCopy
+		return terminal.Failed("Checked " + human.Ago(*database.CheckedAt, now) + ": " + database.CheckError + ". The last copy that restored fine: " + database.CheckedCopy)
 	case database.CheckError != "":
-		return style.Danger.Render(style.SymbolFailed) + " Checked " + human.Ago(*database.CheckedAt, now) + ": " + database.CheckError + ". No copy restored fine yet"
+		return terminal.Failed("Checked " + human.Ago(*database.CheckedAt, now) + ": " + database.CheckError + ". No copy restored fine yet")
 	}
-	return style.Success.Render(style.SymbolDone) + " Checked " + human.Ago(*database.CheckedAt, now) + ": the copy marked checked restored and read fine"
+	return terminal.Done("Checked " + human.Ago(*database.CheckedAt, now) + ": the copy marked checked restored and read fine")
 }
 
 // backupsAdd is `moin backups add`: a copy of the app's databases now.
@@ -375,18 +375,11 @@ func backupNow(ctx context.Context, server, app string, said io.Writer) ([]daemo
 // askBackupKey reads your backup key: typed or pasted on a terminal,
 // without showing it, or one line from a pipe. A key from before
 // post-quantum keys is named as your old key.
-func askBackupKey(stdin io.Reader, stdout io.Writer, question string) (*age.HybridIdentity, error) {
-	if isTerminal(stdin) {
-		fmt.Fprint(stdout, style.Warning.Render("?")+" "+question+" ")
-	}
-	secret, err := readSecret(stdin)
-	if isTerminal(stdin) {
-		fmt.Fprintln(stdout)
-	}
+func askBackupKey(ctx context.Context, stdin io.Reader, question string) (*age.HybridIdentity, error) {
+	secret, err := readSecret(ctx, stdin, question)
 	if err != nil {
 		return nil, err
 	}
-	secret = strings.TrimSpace(secret)
 	if strings.HasPrefix(secret, "AGE-SECRET-KEY-1") {
 		return nil, fmt.Errorf("that is your old key. %s needs the new one, it starts with AGE-SECRET-KEY-PQ-1", build.Name)
 	}
@@ -395,23 +388,6 @@ func askBackupKey(stdin io.Reader, stdout io.Writer, question string) (*age.Hybr
 		return nil, errors.New("that is not a backup key: one starts with AGE-SECRET-KEY-PQ-1")
 	}
 	return key, nil
-}
-
-// ask asks one question on a terminal. Enter takes suggested, when there
-// is one.
-func ask(stdin io.Reader, stdout io.Writer, question, suggested string) (string, error) {
-	fmt.Fprint(stdout, style.Warning.Render("?")+" "+question+" ")
-	if suggested != "" {
-		fmt.Fprint(stdout, style.Muted.Render("["+suggested+"]")+" ")
-	}
-	answer, err := readLine(stdin)
-	if err != nil {
-		return "", err
-	}
-	if answer == "" {
-		return suggested, nil
-	}
-	return answer, nil
 }
 
 // serverBackups is where the copies of one server go and your backup
@@ -438,20 +414,20 @@ func loadServerBackups(ctx context.Context, server string) (serverBackups, error
 // every copy is encrypted for a backup key of yours that you confirmed.
 func printServerBackups(stdout io.Writer, each serverBackups) {
 	server, key := each.Server, each.BackupKey
-	fmt.Fprintln(stdout, style.Bold.Render(server))
+	fmt.Fprintln(stdout, terminal.Heading(server, ""))
 	printCopiesGo(stdout, server, each.BucketCheck)
 	if each.Bucket == nil && len(each.CopiesTo) == 0 {
 		return
 	}
 	switch {
 	case key == nil:
-		fmt.Fprintln(stdout, style.Danger.Render("✗")+" No backup key of yours: when "+server+" is gone, nobody can read its copies.")
+		fmt.Fprintln(stdout, terminal.Failed("No backup key of yours: when "+server+" is gone, nobody can read its copies."))
 		hint(stdout, "Make one with", build.Name+" backups set --server "+server+" --new-key")
 	case !key.Confirmed:
-		fmt.Fprintln(stdout, style.Warning.Render("!")+" You did not confirm your backup key yet: "+shortKey(key.Public))
+		fmt.Fprintln(stdout, terminal.Warn("You did not confirm your backup key yet: "+shortKey(key.Public)))
 		hint(stdout, "Confirm it with", build.Name+" backups confirm --server "+server)
 	default:
-		fmt.Fprintln(stdout, style.Success.Render("✓")+" Every copy is encrypted for your backup key, which you confirmed: "+shortKey(key.Public))
+		fmt.Fprintln(stdout, terminal.Done("Every copy is encrypted for your backup key, which you confirmed: "+shortKey(key.Public)))
 	}
 }
 
@@ -484,7 +460,7 @@ func printCopiesGo(stdout io.Writer, server string, check daemon.BucketCheck) {
 	if bucket := check.Bucket; bucket != nil {
 		table(stdout, []string{"BUCKET", "ENDPOINT", "REGION", "PATH", "ACCESS KEY"}, [][]string{{bucket.Bucket, bucket.Endpoint, bucket.Region, bucket.Path, bucket.AccessKey}})
 		if check.Error != "" {
-			fmt.Fprintln(stdout, style.Danger.Render(style.SymbolFailed)+" "+server+" could not write to the bucket just now: "+check.Error)
+			fmt.Fprintln(stdout, terminal.Failed(server+" could not write to the bucket just now: "+check.Error))
 		} else {
 			printLock(stdout, bucket.Locked)
 		}
@@ -496,7 +472,7 @@ func printCopiesGo(stdout io.Writer, server string, check daemon.BucketCheck) {
 		fmt.Fprintln(stdout, "The copies also go to "+strings.Join(takers, " and ")+".")
 	}
 	if check.Checked != nil {
-		fmt.Fprintln(stdout, style.Success.Render("✓")+" The daily check last restored a copy of every database "+human.Ago(*check.Checked, time.Now())+".")
+		fmt.Fprintln(stdout, terminal.Done("The daily check last restored a copy of every database "+human.Ago(*check.Checked, time.Now())+"."))
 	}
 }
 
@@ -525,7 +501,7 @@ func setBackupKey(ctx context.Context, flags *flagSet, server, public string, st
 		return err
 	}
 	if has != nil {
-		if err := confirm(stdin, stdout, flags.yes(), replaceKey(server)); err != nil {
+		if err := confirm(ctx, flags.yes(), replaceKey(server)); err != nil {
 			return err
 		}
 	}
@@ -564,7 +540,7 @@ func newBackupKey(ctx context.Context, server, public string, stdin io.Reader, s
 		}
 		public = key.Recipient().String()
 		fmt.Fprintln(stdout)
-		fmt.Fprintln(stdout, style.Bold.Render("Your backup key for "+server+". It is shown once."))
+		fmt.Fprintln(stdout, terminal.Bold.Render("Your backup key for "+server+". It is shown once."))
 		fmt.Fprintln(stdout, "Every copy is encrypted before it leaves the server. When the server is gone,")
 		fmt.Fprintln(stdout, "only this key reads the copies. Keep it in your password manager.")
 		fmt.Fprintln(stdout)
@@ -574,7 +550,7 @@ func newBackupKey(ctx context.Context, server, public string, stdin io.Reader, s
 	if err := sendJSON(ctx, server, daemon.BackupKey{Public: public}, "bucket", "key", "set"); err != nil {
 		return err
 	}
-	if !isTerminal(stdin) {
+	if _, ok := onTerminal(ctx); !ok {
 		hint(stdout, "Confirm that you have it with", build.Name+" backups confirm --server "+server)
 		return nil
 	}
@@ -613,9 +589,9 @@ func confirmBackupKey(ctx context.Context, server, keyFile string, stdin io.Read
 	}
 	var key *age.HybridIdentity
 	if keyFile == "" {
-		key, err = askBackupKey(stdin, stdout, "Paste your backup key, to confirm that you have it:")
+		key, err = askBackupKey(ctx, stdin, "Paste your backup key, to confirm that you have it:")
 	} else {
-		key, err = yourKey(keyFile, stdin, stdout)
+		key, err = yourKey(ctx, keyFile, stdin)
 	}
 	if err != nil {
 		return err
@@ -777,14 +753,14 @@ func setBucket(ctx context.Context, flags *flagSet, server string, bucket daemon
 	}
 	if public != "" && has != nil {
 		// Asked before anything changes: no is no, for the bucket too.
-		if err := confirm(stdin, stdout, flags.yes(), replaceKey(server)); err != nil {
+		if err := confirm(ctx, flags.yes(), replaceKey(server)); err != nil {
 			return err
 		}
 	}
-	if isTerminal(stdin) {
-		err = askBucket(&bucket, stdin, stdout)
+	if on, ok := onTerminal(ctx); ok {
+		err = askBucket(ctx, on, &bucket)
 	} else {
-		bucket.SecretKey, err = readLine(stdin)
+		bucket.SecretKey, err = readSecret(ctx, stdin, "")
 	}
 	if err != nil {
 		return err
@@ -812,7 +788,7 @@ func setBucket(ctx context.Context, flags *flagSet, server string, bucket daemon
 		return nil
 	}
 	if !shows(stdin, stdout) {
-		fmt.Fprintln(stdout, style.Warning.Render("!")+" No backup key of yours yet: when "+server+" is gone, nobody can read its copies.")
+		fmt.Fprintln(stdout, terminal.Warn("No backup key of yours yet: when "+server+" is gone, nobody can read its copies."))
 		hint(stdout, "Make one on a terminal with", build.Name+" backups set --server "+server+" --new-key")
 		hint(stdout, "Or give one you have:", build.Name+" backups set --server "+server+" --public-key <age1pq1…>")
 		return nil
@@ -825,16 +801,16 @@ func setBucket(ctx context.Context, flags *flagSet, server string, bucket daemon
 // one is no failure, only less safe.
 func printLock(w io.Writer, locked bool) {
 	if locked {
-		fmt.Fprintln(w, style.Success.Render(style.SymbolDone)+" Locked: a hacked server can't delete your copies.")
+		fmt.Fprintln(w, terminal.Done("Locked: a hacked server can't delete your copies."))
 		return
 	}
-	fmt.Fprintln(w, style.Warning.Render("!")+" Not locked: a hacked server could delete your copies.")
-	fmt.Fprintln(w, "  "+style.Muted.Render("Turn on a lock: https://moin.run/docs/backups#lock-your-bucket"))
+	fmt.Fprintln(w, terminal.Warn("Not locked: a hacked server could delete your copies."))
+	note(w, "Turn on a lock: https://moin.run/docs/backups#lock-your-bucket")
 }
 
 // askBucket asks on a terminal for what the flags left empty, and for the
 // secret key without showing it.
-func askBucket(bucket *daemon.Bucket, stdin io.Reader, stdout io.Writer) error {
+func askBucket(ctx context.Context, on tty, bucket *daemon.Bucket) error {
 	questions := []struct {
 		value    *string
 		question string
@@ -847,15 +823,13 @@ func askBucket(bucket *daemon.Bucket, stdin io.Reader, stdout io.Writer) error {
 		if *q.value != "" {
 			continue
 		}
-		answer, err := ask(stdin, stdout, q.question, "")
+		answer, err := on.input(ctx, q.question, "")
 		if err != nil {
 			return err
 		}
 		*q.value = answer
 	}
-	fmt.Fprint(stdout, style.Warning.Render("?")+" Secret key: ")
-	secret, err := readSecret(stdin)
-	fmt.Fprintln(stdout)
+	secret, err := on.secret(ctx, "Secret key:")
 	bucket.SecretKey = secret
 	return err
 }
@@ -894,17 +868,16 @@ func alerts(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		return printJSON(stdout, list)
 	}
 	if len(list) == 0 {
-		fmt.Fprintln(stdout, "No servers yet.")
-		hint(stdout, "Add one:", build.Name+" servers add <user@host>")
+		noServers(stdout)
 		return nil
 	}
 	for _, each := range list {
-		fmt.Fprintln(stdout, style.Bold.Render(each.Server))
+		fmt.Fprintln(stdout, terminal.Heading(each.Server, ""))
 		if len(each.Alerts) == 0 {
-			fmt.Fprintln(stdout, "  "+style.Muted.Render("Alerts nobody yet: what goes wrong only shows in its log."))
+			note(stdout, "Alerts nobody yet: what goes wrong only shows in its log.")
 		}
 		for index, name := range each.Alerts {
-			fmt.Fprintln(stdout, "  "+style.Muted.Render(strconv.Itoa(index+1))+"  "+name)
+			fmt.Fprintln(stdout, "  "+terminal.Muted.Render(strconv.Itoa(index+1))+"  "+name)
 		}
 	}
 	hint(stdout, "Add one with", build.Name+" alerts add telegram --server "+listedServer(list[0].Server, len(list)))
@@ -946,8 +919,8 @@ func addAlert(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	if len(rest) == 1 {
 		destination.Kind = rest[0]
 	}
-	if isTerminal(stdin) {
-		err = askAlert(&destination, stdin, stdout)
+	if on, ok := onTerminal(ctx); ok {
+		err = askAlert(ctx, on, &destination)
 	} else {
 		err = checkAlert(destination)
 	}
@@ -955,9 +928,12 @@ func addAlert(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 		return err
 	}
 	if destination.Kind == "email" {
-		password, err := askSecret(stdin, stdout, "Password of "+destination.User+" at "+destination.SMTP+":", "password")
+		password, err := readSecret(ctx, stdin, "Password of "+destination.User+" at "+destination.SMTP+":")
 		if err != nil {
 			return err
+		}
+		if password == "" {
+			return errors.New("no password, nothing changed. Type it when asked, or pipe it in")
 		}
 		destination.Password = password
 	}
@@ -1011,13 +987,17 @@ func checkAlert(destination alert.Destination) error {
 
 // askAlert asks on a terminal for the kind and the values the flags left
 // out. An email may name who it is from; Enter skips that.
-func askAlert(destination *alert.Destination, stdin io.Reader, stdout io.Writer) error {
+func askAlert(ctx context.Context, on tty, destination *alert.Destination) error {
 	if destination.Kind == "" {
-		kind, err := pick(stdin, stdout, "Where do alerts go?", alertKinds, "")
+		var kinds []terminal.Choice
+		for _, kind := range alertKinds {
+			kinds = append(kinds, terminal.Choice{Name: kind})
+		}
+		index, err := on.pick(ctx, "Where do alerts go?", kinds, 0)
 		if err != nil {
 			return err
 		}
-		destination.Kind = kind
+		destination.Kind = alertKinds[index]
 	}
 	if !slices.Contains(alertKinds, destination.Kind) {
 		return fmt.Errorf("alerts go to %s, not %s", strings.Join(alertKinds, ", "), destination.Kind)
@@ -1031,11 +1011,9 @@ func askAlert(destination *alert.Destination, stdin io.Reader, stdout io.Writer)
 		var err error
 		if each.flag == "token" {
 			// A token on screen ends up in screenshots: it is read hidden.
-			fmt.Fprint(stdout, style.Warning.Render("?")+" "+question+" ")
-			answer, err = readSecret(stdin)
-			fmt.Fprintln(stdout)
+			answer, err = on.secret(ctx, question)
 		} else {
-			answer, err = ask(stdin, stdout, question, "")
+			answer, err = on.input(ctx, question, "")
 		}
 		if err != nil {
 			return err
@@ -1046,33 +1024,13 @@ func askAlert(destination *alert.Destination, stdin io.Reader, stdout io.Writer)
 		*each.value = answer
 	}
 	if destination.Kind == "email" && destination.From == "" {
-		from, err := ask(stdin, stdout, "From address, Enter skips:", "")
+		from, err := on.input(ctx, "From address, Enter skips:", "")
 		if err != nil {
 			return err
 		}
 		destination.From = from
 	}
 	return nil
-}
-
-// askSecret asks for a password or token without showing it on a
-// terminal, or reads it as one line from a pipe. name says what it is in
-// the error when there is none.
-func askSecret(stdin io.Reader, stdout io.Writer, question, name string) (string, error) {
-	if isTerminal(stdin) {
-		fmt.Fprint(stdout, style.Warning.Render("?")+" "+question+" ")
-	}
-	secret, err := readSecret(stdin)
-	if isTerminal(stdin) {
-		fmt.Fprintln(stdout)
-	}
-	if err != nil {
-		return "", err
-	}
-	if secret == "" {
-		return "", fmt.Errorf("no %s, nothing changed. Type it when asked, or pipe it in", name)
-	}
-	return secret, nil
 }
 
 // removeAlert is `moin alerts rm <n> --server <server>`, n as `moin alerts` lists it.
@@ -1089,7 +1047,7 @@ func removeAlert(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		return flags.wrong()
 	}
 	number := rest[0]
-	if err := confirm(stdin, stdout, flags.yes(), fmt.Sprintf("Remove alert %s from %s?", number, server)); err != nil {
+	if err := confirm(ctx, flags.yes(), fmt.Sprintf("Remove alert %s from %s?", number, server)); err != nil {
 		return err
 	}
 	if err := sshRun(ctx, server, hereLine("alerts", "rm", number), nil, io.Discard, os.Stderr); err != nil {

@@ -24,7 +24,7 @@ func TestPrintLiveSaysWhatTheBackupsNeed(t *testing.T) {
 		{true, "See its backups: `moin backups --app shop --server prod`", "No backup yet"},
 	} {
 		var out strings.Builder
-		printLive(terminal(&out), result, "prod", test.bucket)
+		printLive(colors(&out), result, "prod", test.bucket)
 		if !strings.Contains(out.String(), test.want) || strings.Contains(out.String(), test.not) {
 			t.Errorf("bucket %v: printLive wrote\n%s\nwant %q, not %q", test.bucket, out.String(), test.want, test.not)
 		}
@@ -33,7 +33,7 @@ func TestPrintLiveSaysWhatTheBackupsNeed(t *testing.T) {
 
 func TestPrintLiveWithoutADatabaseSaysNothingOfBackups(t *testing.T) {
 	var out strings.Builder
-	printLive(terminal(&out), daemon.Result{App: "shop", Release: 1, Addresses: []string{"https://shop.example.com"}}, "prod", false)
+	printLive(colors(&out), daemon.Result{App: "shop", Release: 1, Addresses: []string{"https://shop.example.com"}}, "prod", false)
 	if strings.Contains(out.String(), "backup") {
 		t.Errorf("printLive wrote\n%s\nwant nothing about backups", out.String())
 	}
@@ -44,7 +44,7 @@ func TestPrintLiveWithoutADatabaseSaysNothingOfBackups(t *testing.T) {
 func TestPrintLiveNamesTheAddressWithoutACertificate(t *testing.T) {
 	var out strings.Builder
 	result := daemon.Result{App: "shop", Release: 1, Addresses: []string{"https://shop.example.com", "https://shop.203-0-113-7.sslip.io"}, CertificatePending: []string{"https://shop.example.com"}}
-	printLive(terminal(&out), result, "prod", false)
+	printLive(colors(&out), result, "prod", false)
 	want := "No certificate yet for https://shop.example.com. It comes by itself once its DNS points at this server."
 	if !strings.Contains(out.String(), want) || strings.Contains(out.String(), "for https://shop.203-0-113-7.sslip.io") {
 		t.Errorf("printLive wrote\n%s\nwant %q, and only for that address", out.String(), want)

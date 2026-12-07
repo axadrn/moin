@@ -9,7 +9,7 @@ import (
 
 	"github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/internal/build"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 // catalogEntry is one app of the catalog, from its app.md.
@@ -41,7 +41,7 @@ func catalogList(ctx context.Context, args []string, stdout io.Writer) error {
 	}
 	rows := [][]string{}
 	for _, entry := range entries {
-		rows = append(rows, []string{style.Bold.Render(entry.Name), entry.Category, style.Muted.Render(entry.Pitch)})
+		rows = append(rows, []string{terminal.Bold.Render(entry.Name), entry.Category, terminal.Muted.Render(entry.Pitch)})
 	}
 	table(stdout, []string{"NAME", "WHAT", "ABOUT"}, rows)
 	fmt.Fprintln(stdout)

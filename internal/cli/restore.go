@@ -148,7 +148,7 @@ func backupsRestore(ctx context.Context, args []string, stdin io.Reader, stdout 
 	if err != nil {
 		return err
 	}
-	prompts := terminal(os.Stderr)
+	ctx = onStderr(ctx, stdin)
 	return onApp(ctx, flags, app, func(server string) error {
 		if *to == "" {
 			databases, err := listBackups(ctx, server, app, *from, os.Stderr)
@@ -162,12 +162,12 @@ func backupsRestore(ctx context.Context, args []string, stdin io.Reader, stdout 
 		if chosen.Where == cloudName {
 			question = fmt.Sprintf("Put the data of %s back to the copy %s in %s, taken %s?", app, chosen.ID, chosen.Where, chosen.At.UTC().Format("Jan 2 15:04 UTC"))
 		}
-		if err := confirm(stdin, prompts, flags.yes(), question+" The app stops for a moment."); err != nil {
+		if err := confirm(ctx, flags.yes(), question+" The app stops for a moment."); err != nil {
 			return err
 		}
 		var restored daemon.Restored
 		if chosen.Where == cloudName {
-			key, err := yourKey(*keyFile, stdin, prompts)
+			key, err := yourKey(ctx, *keyFile, stdin)
 			if err != nil {
 				return err
 			}
@@ -180,14 +180,14 @@ func backupsRestore(ctx context.Context, args []string, stdin io.Reader, stdout 
 			// copy another server made.
 			var key *age.HybridIdentity
 			if *keyFile != "" {
-				if key, err = yourKey(*keyFile, stdin, prompts); err != nil {
+				if key, err = yourKey(ctx, *keyFile, stdin); err != nil {
 					return err
 				}
 			}
 			restored, err = restoreCopy(ctx, server, app, name, chosen.ID, *from, key, os.Stderr)
-			if errors.Is(err, daemon.ErrNeedsYourKey) && isTerminal(stdin) {
+			if _, ok := onTerminal(ctx); ok && errors.Is(err, daemon.ErrNeedsYourKey) {
 				// Nothing changed: ask for your key, and go again.
-				if key, err = yourKey("", stdin, prompts); err != nil {
+				if key, err = yourKey(ctx, "", stdin); err != nil {
 					return err
 				}
 				restored, err = restoreCopy(ctx, server, app, name, chosen.ID, *from, key, os.Stderr)

@@ -12,7 +12,7 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/human"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 // deployName is a deploy as you name it on the command line, like v12.
@@ -67,7 +67,7 @@ func deploys(ctx context.Context, args []string, stdout io.Writer) error {
 		if index > 0 {
 			fmt.Fprintln(stdout)
 		}
-		fmt.Fprintln(stdout, style.Bold.Render(each.App)+style.Muted.Render(" on "+each.Server))
+		fmt.Fprintln(stdout, terminal.Heading(each.App, " on "+each.Server))
 		printDeploys(stdout, each.Server, each.App, each.Deploys, time.Now())
 	}
 	return nil
@@ -100,7 +100,7 @@ func printDeploys(stdout io.Writer, server, app string, list []daemon.DeployReco
 // printDeployLog prints what a deploy printed, after a line that says
 // what it was.
 func printDeployLog(stdout io.Writer, deploy daemon.DeployLog) {
-	line := []string{style.Bold.Render("v" + strconv.Itoa(deploy.Number))}
+	line := []string{terminal.Bold.Render("v" + strconv.Itoa(deploy.Number))}
 	for _, part := range []string{deployFrom(deploy.DeployRecord), deploy.What(), deployState(stdout, deploy.DeployRecord)} {
 		if part != "" {
 			line = append(line, part)
@@ -108,7 +108,7 @@ func printDeployLog(stdout io.Writer, deploy daemon.DeployLog) {
 	}
 	fmt.Fprintln(stdout, strings.Join(line, " · "))
 	if deploy.Log == "" {
-		fmt.Fprintln(stdout, style.Muted.Render("No log. Deploys keep one since beta.39."))
+		fmt.Fprintln(stdout, terminal.Muted.Render("No log. Deploys keep one since beta.39."))
 		return
 	}
 	fmt.Fprint(stdout, deploy.Log)
@@ -128,13 +128,13 @@ func deployFrom(deploy daemon.DeployRecord) string {
 func deployState(w io.Writer, deploy daemon.DeployRecord) string {
 	switch {
 	case deploy.Live:
-		return badge(w, style.Badge(style.StatusLive, "live"), "live")
+		return badge(w, terminal.State("live"), "live")
 	case deploy.Status == "failed":
-		return badge(w, style.Badge(style.StatusFailed, "failed"), "failed")
+		return badge(w, terminal.State("failed"), "failed")
 	case deploy.Status == "running":
-		return badge(w, style.Badge(style.StatusRunning, "running"), "running")
+		return badge(w, terminal.Badge(terminal.StatusRunning, "running"), "running")
 	case deploy.Status == "":
-		return style.Muted.Render("no record")
+		return terminal.Muted.Render("no record")
 	}
 	return deploy.Status
 }

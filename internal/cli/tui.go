@@ -46,6 +46,7 @@ func openTUI(ctx context.Context, stdout io.Writer) error {
 			return file.Compose, err
 		},
 		Explain: explain,
+		Check:   checkLine,
 	})
 }
 

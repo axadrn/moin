@@ -18,7 +18,7 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 // Closing a server. A fresh server answers SSH on public port 22, so the
@@ -41,19 +41,20 @@ func offerClose(ctx context.Context, server string, stdin io.Reader, stdout io.W
 	}
 	fmt.Fprintln(stdout)
 	if err := laptopTailnet(ctx); err != nil {
-		fmt.Fprintln(stdout, style.Warning.Render("!")+" Port 22 of "+server+" is open to the internet. To close it, "+commands(stdout, err.Error()))
+		fmt.Fprintln(stdout, terminal.Warn("Port 22 of "+server+" is open to the internet. To close it, "+commands(stdout, err.Error())))
 		hint(stdout, "Then:", build.Name+" secure --server "+server)
 		return nil
 	}
-	if !isTerminal(stdin) {
+	on, ok := onTerminal(ctx)
+	if !ok {
 		hint(stdout, "Port 22 of "+server+" is open to the internet. Close it, SSH only over Tailscale:", build.Name+" secure --server "+server)
 		return nil
 	}
-	yes, err := askYes(stdin, stdout, "Close public SSH, only Tailscale from now on?")
-	if err != nil {
+	closeSSH := &terminal.Confirm{Question: "Close public SSH, only Tailscale from now on?"}
+	if err := on.ask(ctx, closeSSH); err != nil {
 		return err
 	}
-	if !yes {
+	if !closeSSH.Yes {
 		hint(stdout, "Port 22 stays open to the internet. Close it later with", build.Name+" secure --server "+server)
 		return nil
 	}
@@ -95,11 +96,11 @@ func secure(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	// for: 80 and 443 stay closed until its first deploy.
 	token := ""
 	if len(status.Apps) == 0 {
-		fmt.Fprintln(stdout, style.Muted.Render(server+" has no apps yet, so ports 80 and 443 stay closed. Its first deploy opens them."))
+		fmt.Fprintln(stdout, terminal.Muted.Render(server+" has no apps yet, so ports 80 and 443 stay closed. Its first deploy opens them."))
 	} else if status.Tunnel != nil && *status.Tunnel {
 		// An empty token leaves the running tunnel as it is.
-		fmt.Fprintln(stdout, style.Muted.Render(server+" keeps its Cloudflare Tunnel."))
-	} else if token, err = askTunnelToken(stdin, stdout); err != nil {
+		fmt.Fprintln(stdout, terminal.Muted.Render(server+" keeps its Cloudflare Tunnel."))
+	} else if token, err = askTunnelToken(ctx, stdin, stdout); err != nil {
 		return err
 	}
 	return lockDown(ctx, server, daemon.Secure{CloseSSH: true, Firewall: true, TunnelToken: token}, stdin, stdout)
@@ -108,16 +109,12 @@ func secure(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 // askTunnelToken asks for the token of a Cloudflare Tunnel on a terminal,
 // and reads it from stdin without one. Empty keeps the web on ports 80
 // and 443.
-func askTunnelToken(stdin io.Reader, stdout io.Writer) (string, error) {
-	if !isTerminal(stdin) {
-		return readLine(stdin)
+func askTunnelToken(ctx context.Context, stdin io.Reader, stdout io.Writer) (string, error) {
+	if _, ok := onTerminal(ctx); ok {
+		fmt.Fprintln(stdout, terminal.Muted.Render("A Cloudflare Tunnel brings the web to the server, so ports 80 and 443 can close too."))
+		fmt.Fprintln(stdout, terminal.Muted.Render("Make one at https://one.dash.cloudflare.com: Networks, Tunnels, Create a tunnel, Cloudflared."))
 	}
-	fmt.Fprintln(stdout, style.Muted.Render("A Cloudflare Tunnel brings the web to the server, so ports 80 and 443 can close too."))
-	fmt.Fprintln(stdout, style.Muted.Render("Make one at https://one.dash.cloudflare.com: Networks, Tunnels, Create a tunnel, Cloudflared."))
-	fmt.Fprint(stdout, style.Warning.Render("?")+" Its token, the long text after --token, or Enter to keep the web on 80 and 443: ")
-	token, err := readSecret(stdin)
-	fmt.Fprintln(stdout)
-	return token, err
+	return readSecret(ctx, stdin, "Its token, the long text after --token, or Enter to keep the web on 80 and 443:")
 }
 
 // lockDown makes change on the server. It first makes sure a new SSH
@@ -155,7 +152,7 @@ func lockDown(ctx context.Context, server string, change daemon.Secure, stdin io
 	step(stdout, "trying one more new SSH session over Tailscale, with the ports closed")
 	now, err := confirmTailnet(ctx, server, reach)
 	if err != nil {
-		fmt.Fprintln(stdout, style.Warning.Render("!")+" No new SSH session over Tailscale came through. Within 2 minutes "+server+" opens port 22 again by itself.")
+		fmt.Fprintln(stdout, terminal.Warn("No new SSH session over Tailscale came through. Within 2 minutes "+server+" opens port 22 again by itself."))
 		return errors.Join(failed, err)
 	}
 	// The name checked above, not the one of a second answer.
@@ -184,11 +181,11 @@ func reachesTailnet(public string, tailnet daemon.Tailnet) bool {
 func printSecurity(stdout io.Writer, server string, change daemon.Secure, now daemon.Security) {
 	switch {
 	case now.PublicSSH && change.CloseSSH:
-		fmt.Fprintln(stdout, style.Warning.Render("!")+" Port 22 of "+server+" is still open to the internet.")
+		fmt.Fprintln(stdout, terminal.Warn("Port 22 of "+server+" is still open to the internet."))
 	case now.PublicSSH:
 	default:
 		if address := answersSSH(now.PublicAddresses); address != "" {
-			fmt.Fprintln(stdout, style.Warning.Render("!")+" "+address+" still answers on port 22 from here. Check it with `"+build.Name+"`.")
+			fmt.Fprintln(stdout, terminal.Warn(address+" still answers on port 22 from here. Check it with `"+build.Name+"`."))
 		} else if now.SSHOnTailscale {
 			done(stdout, "Public port 22 is closed. %s answers SSH only over Tailscale", server)
 		}
@@ -202,19 +199,19 @@ func printSecurity(stdout io.Writer, server string, change daemon.Secure, now da
 		}
 		done(stdout, "The firewall is on. Open to the internet: %s", open)
 		if len(apps) > 0 {
-			fmt.Fprintln(stdout, "  "+style.Muted.Render("Apps publish "+strings.Join(apps, ", ")+". Only your tailnet reaches them."))
+			note(stdout, "Apps publish "+strings.Join(apps, ", ")+". Only your tailnet reaches them.")
 		}
 	} else if len(apps) > 0 {
-		fmt.Fprintln(stdout, style.Warning.Render("!")+" Apps publish "+strings.Join(apps, ", ")+" to the internet. Close them with `"+build.Name+" secure --server "+server+"`.")
+		fmt.Fprintln(stdout, terminal.Warn("Apps publish "+strings.Join(apps, ", ")+" to the internet. Close them with `"+build.Name+" secure --server "+server+"`."))
 	}
 	if now.Tunnel {
-		fmt.Fprintln(stdout, "  "+style.Muted.Render("In the tunnel's Public Hostnames, send each domain to http://"+build.Name+"-traefik:8080."))
+		note(stdout, "In the tunnel's Public Hostnames, send each domain to http://"+build.Name+"-traefik:8080.")
 	}
 	if !now.SSHOnTailscale {
 		return
 	}
 	if !now.Tailnet.KeyExpiry.IsZero() {
-		fmt.Fprintln(stdout, "  "+style.Muted.Render("Its Tailscale key expires on "+now.Tailnet.KeyExpiry.Local().Format("January 2")+", then SSH stops. "+daemon.KeyExpiryHint(now.Tailnet.Name)))
+		note(stdout, "Its Tailscale key expires on "+now.Tailnet.KeyExpiry.Local().Format("January 2")+", then SSH stops. "+daemon.KeyExpiryHint(now.Tailnet.Name))
 	}
 	hint(stdout, "Locked out one day? In your provider's web console:", remoteBinary+" unlock")
 }
@@ -235,14 +232,12 @@ func joinTailnet(ctx context.Context, server string, stdin io.Reader, stdout io.
 		return tailnet, fmt.Errorf("%w. Then `%s secure --server %s`. Nothing changed on %s", err, build.Name, server, server)
 	}
 	key := ""
-	if isTerminal(stdin) {
-		fmt.Fprintln(stdout, style.Muted.Render(server+" joins your tailnet, your own private network. Keys: https://login.tailscale.com/admin/settings/keys"))
-		fmt.Fprint(stdout, style.Warning.Render("?")+" A Tailscale auth key, or Enter to log in with a link: ")
+	if on, ok := onTerminal(ctx); ok {
+		fmt.Fprintln(stdout, terminal.Muted.Render(server+" joins your tailnet, your own private network. Keys: https://login.tailscale.com/admin/settings/keys"))
 		var err error
-		if key, err = readSecret(stdin); err != nil {
+		if key, err = on.secret(ctx, "A Tailscale auth key, or Enter to log in with a link:"); err != nil {
 			return tailnet, err
 		}
-		fmt.Fprintln(stdout)
 	}
 	step(stdout, "putting %s in your tailnet", server)
 	if err := sshJSON(ctx, server, []string{"tailnet", "up"}, strings.NewReader(key), &tailnet); err != nil {
@@ -448,13 +443,13 @@ func pointAt(stdout io.Writer, server, public, reach string) error {
 	if _, after, found := strings.Cut(target, "@"); found {
 		host = after
 	}
-	fmt.Fprintln(stdout, "  "+style.Muted.Render(build.Name+" reaches "+server+" at "+reach+" from now on."))
+	note(stdout, build.Name+" reaches "+server+" at "+reach+" from now on.")
 	// A target that is the address itself is no alias of your ssh config.
 	if host == public {
-		fmt.Fprintln(stdout, "  "+style.Muted.Render("For ssh of your own: ")+command(stdout, strings.TrimSuffix(target, host)+reach))
+		fmt.Fprintln(stdout, terminal.Hint("For ssh of your own:", command(stdout, strings.TrimSuffix(target, host)+reach)))
 		return nil
 	}
-	fmt.Fprintln(stdout, "  "+style.Muted.Render("For ssh of your own, point "+host+" at the tailnet. In ~/.ssh/config, set:"))
+	note(stdout, "For ssh of your own, point "+host+" at the tailnet. In ~/.ssh/config, set:")
 	fmt.Fprintln(stdout, "    Host "+host)
 	fmt.Fprintln(stdout, "      HostName "+reach)
 	return nil
@@ -499,20 +494,6 @@ func portAnswers(host, port string) bool {
 	}
 	conn.Close()
 	return true
-}
-
-// askYes asks a question that Enter answers with yes.
-func askYes(stdin io.Reader, stdout io.Writer, question string) (bool, error) {
-	fmt.Fprint(stdout, style.Warning.Render("?")+" "+question+" "+style.Muted.Render("[Y/n]")+" ")
-	answer, err := readLine(stdin)
-	if err != nil {
-		return false, err
-	}
-	switch strings.ToLower(answer) {
-	case "", "y", "yes":
-		return true, nil
-	}
-	return false, nil
 }
 
 // unlock is `moin unlock`, typed on the server in your provider's web

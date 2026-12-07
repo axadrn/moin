@@ -14,7 +14,7 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/dotenv"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 // env is `moin env`, the names of the env vars of every app, `moin env
@@ -57,12 +57,12 @@ func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		fmt.Fprintln(stdout, noApps(flags, "env vars"))
 	}
 	for _, each := range list {
-		fmt.Fprintln(stdout, style.Bold.Render(each.App)+style.Muted.Render(" on "+each.Server))
+		fmt.Fprintln(stdout, terminal.Heading(each.App, " on "+each.Server))
 		if len(each.Names) == 0 {
-			fmt.Fprintln(stdout, "  "+style.Muted.Render("No env vars."))
+			note(stdout, "No env vars.")
 		}
 		for _, name := range each.Names {
-			fmt.Fprintln(stdout, "  "+name)
+			fmt.Fprintln(stdout, terminal.Item(name, ""))
 		}
 	}
 	if len(list) > 0 {
@@ -114,7 +114,7 @@ func envSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		return err
 	}
 	server := flags.serverNamed()
-	value, err := readEnvValue(stdin, stdout, name)
+	value, err := readEnvValue(ctx, stdin, name)
 	if err != nil {
 		return err
 	}
@@ -154,9 +154,9 @@ func envSetFile(ctx context.Context, flags *flagSet, app, file string, stdin io.
 	server := flags.serverNamed()
 	fmt.Fprintln(stdout, "Sets these env vars of "+app+" on "+server+". The others stay:")
 	for _, name := range slices.Sorted(maps.Keys(set)) {
-		fmt.Fprintln(stdout, "  "+name)
+		fmt.Fprintln(stdout, terminal.Item(name, ""))
 	}
-	if err := confirm(stdin, stdout, flags.yes(), "Set them?"); err != nil {
+	if err := confirm(ctx, flags.yes(), "Set them?"); err != nil {
 		return err
 	}
 	var saved daemon.EnvSaved
@@ -185,7 +185,7 @@ func envRm(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer
 		return err
 	}
 	server := flags.serverNamed()
-	if err := confirm(stdin, stdout, flags.yes(), fmt.Sprintf("Remove %s from the env of %s on %s?", name, app, server)); err != nil {
+	if err := confirm(ctx, flags.yes(), fmt.Sprintf("Remove %s from the env of %s on %s?", name, app, server)); err != nil {
 		return err
 	}
 	return onApp(ctx, flags, app, func(server string) error {
@@ -228,12 +228,10 @@ func hasValue(args []string) bool {
 
 // readEnvValue asks for the value of name without showing it, or reads
 // all of stdin, without the line break at its end.
-func readEnvValue(stdin io.Reader, stdout io.Writer, name string) (string, error) {
+func readEnvValue(ctx context.Context, stdin io.Reader, name string) (string, error) {
 	var value string
 	if isTerminal(stdin) {
-		fmt.Fprint(stdout, style.Warning.Render("?")+" Value of "+name+": ")
-		typed, err := readSecret(stdin)
-		fmt.Fprintln(stdout)
+		typed, err := readSecret(ctx, stdin, "Value of "+name+":")
 		if err != nil {
 			return "", err
 		}
@@ -255,7 +253,7 @@ func readEnvValue(stdin io.Reader, stdout io.Writer, name string) (string, error
 // it. Before its first deploy the env waits for that deploy.
 func startWithEnv(ctx context.Context, server, app string, saved daemon.EnvSaved, stdout io.Writer) error {
 	if saved.None() {
-		fmt.Fprintln(stdout, style.Muted.Render("Nothing changed."))
+		fmt.Fprintln(stdout, terminal.Muted.Render("Nothing changed."))
 		return nil
 	}
 	if !saved.Live {

@@ -9,7 +9,7 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 // domains is `moin domains`, the domains of every app, and `moin domains
@@ -42,16 +42,16 @@ func domains(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 		fmt.Fprintln(stdout, noApps(flags, "domains"))
 	}
 	for _, each := range list {
-		fmt.Fprintln(stdout, style.Bold.Render(each.App)+style.Muted.Render(" on "+each.Server))
+		fmt.Fprintln(stdout, terminal.Heading(each.App, " on "+each.Server))
 		if len(each.Domains) == 0 {
-			fmt.Fprintln(stdout, "  "+style.Muted.Render("No domains yet, only its instant address."))
+			note(stdout, "No domains yet, only its instant address.")
 		}
 		for _, line := range each.Domains {
 			if line.Service == "" {
-				fmt.Fprintln(stdout, "  "+line.Domain)
+				fmt.Fprintln(stdout, terminal.Item(line.Domain, ""))
 				continue
 			}
-			fmt.Fprintln(stdout, "  "+line.Domain+"  "+style.Muted.Render("to the service "+line.Service))
+			fmt.Fprintln(stdout, terminal.Item(line.Domain, "to the service "+line.Service))
 		}
 	}
 	if len(list) > 0 {
@@ -89,13 +89,14 @@ func changeDomain(ctx context.Context, verb string, args []string, stdin io.Read
 		return err
 	}
 	var domain string
+	on, ok := onTerminal(ctx)
 	switch {
 	case len(rest) == 1:
 		domain = rest[0]
-	case !isTerminal(stdin):
+	case !ok:
 		return flags.wrong()
 	default:
-		if domain, err = ask(stdin, stdout, "Domain, like "+app+".example.com:", ""); err != nil {
+		if domain, err = on.input(ctx, "Domain, like "+app+".example.com:", ""); err != nil {
 			return err
 		}
 		if domain == "" {
@@ -103,7 +104,7 @@ func changeDomain(ctx context.Context, verb string, args []string, stdin io.Read
 		}
 	}
 	if verb == "rm" {
-		if err := confirm(stdin, stdout, flags.yes(), fmt.Sprintf("Take %s off %s? Visitors there get no answer.", domain, app)); err != nil {
+		if err := confirm(ctx, flags.yes(), fmt.Sprintf("Take %s off %s? Visitors there get no answer.", domain, app)); err != nil {
 			return err
 		}
 	}
@@ -125,7 +126,7 @@ func changeDomain(ctx context.Context, verb string, args []string, stdin io.Read
 		} else {
 			done(stdout, "%s answers on https://%s", app, domain)
 		}
-		fmt.Fprintln(stdout, "  "+style.Muted.Render(dnsLine(domain, server, result.PublicAddresses)))
+		note(stdout, dnsLine(domain, server, result.PublicAddresses))
 		return nil
 	})
 }

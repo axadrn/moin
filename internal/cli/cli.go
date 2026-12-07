@@ -14,9 +14,10 @@ import (
 	"strings"
 	"syscall"
 
+	"charm.land/lipgloss/v2"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 // usageTagline is the first line of the help, after the name.
@@ -52,11 +53,11 @@ func help(args []string, stdout io.Writer) error {
 // printUsage writes the help from the table of commands: group names
 // bold, commands in one column, descriptions muted after it.
 func printUsage(w io.Writer) {
-	fmt.Fprintln(w, style.Mark.Render(build.Name)+"  "+usageTagline)
+	fmt.Fprintln(w, terminal.Mark.Render(build.Name)+"  "+usageTagline)
 	for _, group := range commandTable {
 		fmt.Fprintln(w)
 		if group.Name != "" {
-			fmt.Fprintln(w, style.Bold.Render(group.Name))
+			fmt.Fprintln(w, terminal.Heading(group.Name, ""))
 		}
 		for _, row := range group.Commands {
 			name := strings.TrimSpace(row.Words + " " + row.Args)
@@ -64,16 +65,16 @@ func printUsage(w io.Writer) {
 				name = build.Name
 			}
 			if len(name)+2 >= usageColumn {
-				fmt.Fprintln(w, "  "+name)
-				fmt.Fprintln(w, strings.Repeat(" ", usageColumn)+style.Muted.Render(row.Does))
+				fmt.Fprintln(w, terminal.Item(name, ""))
+				fmt.Fprintln(w, terminal.Pad("", usageColumn)+terminal.Muted.Render(row.Does))
 				continue
 			}
-			fmt.Fprintln(w, "  "+name+strings.Repeat(" ", usageColumn-2-len(name))+style.Muted.Render(row.Does))
+			fmt.Fprintln(w, "  "+terminal.Pad(name, usageColumn-2)+terminal.Muted.Render(row.Does))
 		}
 	}
 	fmt.Fprintln(w)
 	for line := range strings.Lines(usageFooter) {
-		fmt.Fprintln(w, style.Muted.Render(strings.TrimSuffix(line, "\n")))
+		fmt.Fprintln(w, terminal.Muted.Render(strings.TrimSuffix(line, "\n")))
 	}
 }
 
@@ -82,9 +83,11 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 	defer stop()
 
-	stdout, stderr = terminal(stdout), terminal(stderr)
+	stdout, stderr = colors(stdout), colors(stderr)
 	if canAsk(stdin, stdout) {
 		ctx = withTerminal(ctx, stdin, stdout)
+		// The grays follow the terminal's background, light or dark.
+		terminal.SetDark(lipgloss.HasDarkBackground(stdin.(*os.File), raw(stdout).(*os.File)))
 	}
 	if checksUpdates(args) && isTTY(stderr) {
 		defer warnNewer(stderr, askNewer(ctx))
@@ -339,7 +342,7 @@ func uninstallDaemon(ctx context.Context, dir string, args []string, stdin io.Re
 	if *withApps {
 		question = "Remove " + build.Name + " and every app on this server with its data? This cannot be undone."
 	}
-	if err := confirm(stdin, stdout, flags.yes(), question); err != nil {
+	if err := confirm(ctx, flags.yes(), question); err != nil {
 		return err
 	}
 	kept, err := daemon.Uninstall(ctx, dir, *withApps, func(format string, args ...any) { step(stdout, format, args...) })
@@ -348,7 +351,7 @@ func uninstallDaemon(ctx context.Context, dir string, args []string, stdin io.Re
 	}
 	done(stdout, "%s is removed from this server", build.Name)
 	if len(kept) > 0 {
-		fmt.Fprintln(stdout, "  "+style.Muted.Render("Still here: "+strings.Join(kept, "; ")+"."))
+		note(stdout, "Still here: "+strings.Join(kept, "; ")+".")
 	}
 	if !*withApps {
 		hint(stdout, "Remove the apps and their data too, as root, with", build.Name+" daemon uninstall --apps")

@@ -49,15 +49,15 @@ moin sends the last commit of the folder to `my-server`, over SSH. The server bu
 Forgot `--app` or `--server`? On a terminal, `moin deploy` asks, like Vercel:
 
 ```text
-✓ Server  my-server
+✓ Which server? my-server
 ? Which app?
 ▌ + New app
   shop      ● running
 ```
 
 - `+ New app` asks for its name. The name of your folder is typed in already. Change it, or press `enter`. With `--image`, it is the last part of the image. With `--catalog`, the catalog app's name.
-- Pick an app in the list, and the deploy updates it: `✓ App     shop (update)`.
-- Type the name of an app that is there already, and moin says so. `enter` once more updates it. moin never does that silently.
+- Pick an app in the list, and the deploy updates it: `✓ Which app? shop`.
+- Type the name of an app that is there already, and moin asks whether to update it. `y` updates it. moin never does that silently.
 - At the end moin shows the whole command: `moin deploy --app my-app --server my-server`. [When you leave out --server or --app](/docs/cli#when-you-leave-out---server-or---app)
 
 Every step shows a spinner while it runs, then a tick and how long it took. The output of Docker and of the build shows dimmed under the step. It goes away when the step is done, and stays when the step fails.
@@ -174,7 +174,7 @@ moin registry set ghcr.io you --server my-server
 ```
 
 ```text
-? Token of you at ghcr.io:
+✓ Token of you at ghcr.io: hidden
 ✓ my-server pulls from ghcr.io as you now
   The token is on my-server only, in root's Docker config.
 ```
@@ -289,14 +289,20 @@ v4       1d ago    follow           my-app:main 0a1b2c3   ok         25s
 moin rollback --app my-app --server my-server
 ```
 
-moin lists the releases, and you pick one. Enter takes the one before the live one. In a script: `--to v3`, or nothing for the one before.
+moin asks which release, the cursor on the one before the live one. `enter` takes it. In a script: `--to v3`, or nothing for the one before.
 
 ```text
-DEPLOY   WHEN     WHAT      STATE
-v4       1m ago   e4d5f6a   ● live
-v2       1m ago   3f2a9c1   the one before
-v1       2m ago   0a1b2c3
-? Go back to which deploy? [v2]
+? Go back to which deploy?
+  v4  1m ago  e4d5f6a  ● live
+▌ v2  1m ago  3f2a9c1  the one before
+  v1  2m ago  0a1b2c3
+↑↓ move · enter pick · esc stop
+```
+
+Once picked, the question shrinks to one line, and the rollback runs:
+
+```text
+✓ Go back to which deploy? v2
 ✓ rolling back my-app
 ✓ rolling back to v2
 ✓ starting  22s
@@ -328,7 +334,7 @@ moin apps rm --app my-app --server my-server
 ```
 
 ```text
-? Remove my-app from my-server? Its containers, images, env and domains go. Its volumes and its copies stay. [y/N] y
+✓ Remove my-app from my-server? Its containers, images, env and domains go. Its volumes and its copies stay. yes
 ✓ removing my-app  3s
 ✓ my-app is gone from my-server. Its volumes stay there, with its data: a new deploy of my-app finds them
 ```
@@ -466,7 +472,7 @@ moin networks rm shop --app shop-db --server my-server
 `moin networks` lists each network with its apps and their names. `moin networks rm` takes the app off. When it is the last app there, the network goes with it, so it asks first. In a script, add `--yes`.
 
 ```text
-? shop-db is the last app on shop. Take it off and remove the network shop? [y/N] y
+✓ shop-db is the last app on shop. Take it off and remove the network shop? yes
 ✓ shop-db is off shop, its service db
 ✓ Removed the network shop: no app is on it
 ```
@@ -487,8 +493,8 @@ moin password set --app my-app --server my-server
 ```
 
 ```text
-? Password for my-app:
-? Once more:
+✓ Password for my-app: hidden
+✓ Once more: hidden
 ✓ starting my-app with its password  4s
 ✓ my-app asks every visitor for a password now. The user is moin
 ```

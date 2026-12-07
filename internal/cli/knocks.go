@@ -10,7 +10,7 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/human"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 // knocksJSON is one server in `moin knocks --json`.
@@ -57,20 +57,20 @@ func knocks(ctx context.Context, args []string, stdout io.Writer) error {
 		return printJSON(stdout, results)
 	}
 	if len(results) == 0 {
-		fmt.Fprintln(stdout, "No servers yet.")
+		noServers(stdout)
 		return nil
 	}
 	for i, result := range results {
 		if i > 0 {
 			fmt.Fprintln(stdout)
 		}
-		fmt.Fprintln(stdout, style.Bold.Render(result.Server))
+		fmt.Fprintln(stdout, terminal.Heading(result.Server, ""))
 		switch {
 		case result.Error != "":
-			fmt.Fprintln(stdout, "  "+style.Muted.Render(result.Error))
+			note(stdout, result.Error)
 			continue
 		case result.Knocks.All.Total == 0:
-			fmt.Fprintln(stdout, "  "+style.Muted.Render("No knocks counted. The firewall counts them once public SSH is closed."))
+			note(stdout, "No knocks counted. The firewall counts them once public SSH is closed.")
 			hint(stdout, "Close it:", build.Name+" secure --server "+result.Server)
 			continue
 		}
@@ -79,7 +79,7 @@ func knocks(ctx context.Context, args []string, stdout io.Writer) error {
 			rows = append(rows, []string{count.Name, human.Count(count.Hour), human.Count(count.Today), human.Count(count.Week), human.Count(count.Year), human.Count(count.Total), strconv.FormatFloat(count.PerMinute, 'f', 1, 64)})
 		}
 		table(stdout, []string{"PORT", "HOUR", "TODAY", "7 DAYS", "YEAR", "TOTAL", "PER MINUTE"}, rows)
-		fmt.Fprintln(stdout, style.Muted.Render("Connection attempts, all dropped. Counted since "+result.Knocks.Since.Local().Format("January 2, 2006")+"."))
+		fmt.Fprintln(stdout, terminal.Muted.Render("Connection attempts, all dropped. Counted since "+result.Knocks.Since.Local().Format("January 2, 2006")+"."))
 	}
 	return nil
 }

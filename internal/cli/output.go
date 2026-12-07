@@ -11,19 +11,18 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
-	"github.com/axadrn/moin/internal/human"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/charmbracelet/colorprofile"
 	"golang.org/x/term"
 )
 
-// terminal wraps stdout and stderr: colors only on a terminal without
+// colors wraps stdout and stderr: colors only on a terminal without
 // NO_COLOR, plain text for pipes and CI.
-func terminal(w io.Writer) io.Writer {
+func colors(w io.Writer) io.Writer {
 	return colorprofile.NewWriter(w, os.Environ())
 }
 
-// raw is w without terminal's writer, which takes out or changes colors a
+// raw is w without the writer of colors, which takes out or changes colors a
 // terminal cannot show. Bytes from a server, like a copy, the output of
 // exec or an app's logs, go out through it as they are.
 func raw(w io.Writer) io.Writer {
@@ -49,7 +48,7 @@ func hasColor(w io.Writer) bool {
 // terminal, in backticks everywhere else.
 func command(w io.Writer, text string) string {
 	if hasColor(w) {
-		return style.Accent.Render(text)
+		return terminal.Accent.Render(text)
 	}
 	return "`" + text + "`"
 }
@@ -72,18 +71,33 @@ func commands(w io.Writer, message string) string {
 
 // done writes a result: ✓ and the text.
 func done(w io.Writer, format string, args ...any) {
-	fmt.Fprintln(w, style.Success.Render(style.SymbolDone)+" "+commands(w, fmt.Sprintf(format, args...)))
+	fmt.Fprintln(w, terminal.Done(commands(w, fmt.Sprintf(format, args...))))
 }
 
 // step writes a step: → and the text.
 func step(w io.Writer, format string, args ...any) {
-	fmt.Fprintln(w, style.Muted.Render(style.SymbolStep)+" "+commands(w, fmt.Sprintf(format, args...)))
+	fmt.Fprintln(w, terminal.Step(commands(w, fmt.Sprintf(format, args...))))
+}
+
+// warn writes what needs you: ! and the text.
+func warn(w io.Writer, text string) {
+	fmt.Fprintln(w, terminal.Warn(commands(w, text)))
+}
+
+// note writes a quiet line, indented under a result.
+func note(w io.Writer, text string) {
+	fmt.Fprintln(w, terminal.Note(text))
 }
 
 // hint writes the next thing to do, indented under a result, with the
 // command in the accent.
 func hint(w io.Writer, lead, next string) {
-	fmt.Fprintln(w, "  "+style.Muted.Render(lead)+" "+command(w, next))
+	fmt.Fprintln(w, terminal.Hint(lead, command(w, next)))
+}
+
+// noServers says there is no server yet, and how to add one.
+func noServers(w io.Writer) {
+	noServers(w)
 }
 
 // errReported is an error whose message is already on the screen.
@@ -94,27 +108,15 @@ var errReported = errors.New("reported")
 func printError(w io.Writer, err error) {
 	message := commands(w, explain(err))
 	if isTTY(w) {
-		lines := strings.Split(lipgloss.NewStyle().Width(terminalWidth()-2).Render(message), "\n")
-		for index := range lines {
-			lines[index] = strings.TrimRight(lines[index], " ")
-		}
-		message = strings.Join(lines, "\n  ")
+		message = strings.Join(terminal.Wrap(message, terminalWidth()-2), "\n  ")
 	}
-	fmt.Fprintln(w, style.Danger.Render(style.SymbolFailed)+" "+message)
+	fmt.Fprintln(w, terminal.Failed(message))
 }
 
 // explain is what an error says. It is never capitalized: it may start
 // with the name of a server, an app or a domain, which are lowercase.
 func explain(err error) string {
 	return err.Error()
-}
-
-// counted is a number of things in words: 1 app, 3 apps.
-func counted[N int | int64](count N, thing string) string {
-	if count == 1 {
-		return "1 " + thing
-	}
-	return fmt.Sprintf("%d %ss", count, thing)
 }
 
 // printJSON writes value as indented JSON, for --json.
@@ -124,41 +126,14 @@ func printJSON(w io.Writer, value any) error {
 	return encoder.Encode(value)
 }
 
-// table writes aligned columns. The header is muted on a terminal; cells may
-// carry colors. On a terminal the last column is cut to its width, so a
-// row never wraps.
+// table writes aligned columns under a muted header. On a terminal the
+// last column is cut to its width, so a row never wraps.
 func table(w io.Writer, header []string, rows [][]string) {
-	widths := make([]int, len(header))
-	for _, row := range append([][]string{header}, rows...) {
-		for column, cell := range row {
-			widths[column] = max(widths[column], lipgloss.Width(cell))
-		}
-	}
-	room := 0
+	width := 0
 	if isTTY(w) {
-		room = terminalWidth()
-		for _, width := range widths[:len(widths)-1] {
-			room -= width + 3
-		}
+		width = terminalWidth()
 	}
-	line := func(row []string) string {
-		cells := make([]string, len(row))
-		for column, cell := range row {
-			if column == len(row)-1 {
-				if room > 10 {
-					cell = clip(cell, room)
-				}
-				cells[column] = cell
-				continue
-			}
-			cells[column] = cell + strings.Repeat(" ", widths[column]-lipgloss.Width(cell))
-		}
-		return strings.Join(cells, "   ")
-	}
-	fmt.Fprintln(w, style.Muted.Render(line(header)))
-	for _, row := range rows {
-		fmt.Fprintln(w, line(row))
-	}
+	fmt.Fprintln(w, terminal.Table(header, rows, width))
 }
 
 // badge is a colored status with its symbol on a terminal, the plain word in
@@ -212,7 +187,7 @@ const (
 func newProgress(w io.Writer, current string) *progress {
 	p := &progress{w: w, tty: isTTY(w), current: current, since: time.Now(), stop: make(chan struct{}), stopped: make(chan struct{})}
 	if !p.tty {
-		fmt.Fprintln(w, style.Step(current))
+		fmt.Fprintln(w, terminal.Step(current))
 		close(p.stopped)
 		return p
 	}
@@ -238,7 +213,7 @@ func newProgress(w io.Writer, current string) *progress {
 
 // line takes one line of the log.
 func (p *progress) line(raw string) {
-	text, isStep := style.LogLine(raw)
+	text, isStep := terminal.LogLine(raw)
 	if text == "" {
 		return
 	}
@@ -247,11 +222,11 @@ func (p *progress) line(raw string) {
 	if !p.tty {
 		switch {
 		case !isStep:
-			fmt.Fprintln(p.w, "    "+style.Noise(text))
+			fmt.Fprintln(p.w, "    "+terminal.Noise(text))
 		case !strings.HasSuffix(text, " is live"):
 			// "v2 is live" the result says, with the address, after the
 			// wait for a new address's certificate.
-			fmt.Fprintln(p.w, style.Step(text))
+			fmt.Fprintln(p.w, terminal.Step(text))
 		}
 		return
 	}
@@ -267,7 +242,7 @@ func (p *progress) line(raw string) {
 		p.finish(false)
 	case strings.HasPrefix(text, "deploy failed"):
 		p.finish(true)
-		fmt.Fprintln(p.w, style.Step(text))
+		fmt.Fprintln(p.w, terminal.Step(text))
 	default:
 		p.finish(false)
 		p.current, p.since = text, time.Now()
@@ -281,17 +256,14 @@ func (p *progress) finish(failed bool) {
 	if p.current == "" {
 		return
 	}
-	took := ""
-	if since := time.Since(p.since); since >= time.Second {
-		took = style.Muted.Render("  " + human.Duration(since))
-	}
+	took := terminal.Took(time.Since(p.since))
 	if failed {
 		for _, line := range p.tail {
-			fmt.Fprintln(p.w, "    "+style.Noise(clip(line, max(terminalWidth()-5, 10))))
+			fmt.Fprintln(p.w, "    "+terminal.Noise(terminal.Fit(line, max(terminalWidth()-5, 10))))
 		}
-		fmt.Fprintln(p.w, style.Danger.Render(style.SymbolFailed)+" "+p.current+took)
+		fmt.Fprintln(p.w, terminal.Failed(p.current+took))
 	} else {
-		fmt.Fprintln(p.w, style.Success.Render(style.SymbolDone)+" "+p.current+took)
+		fmt.Fprintln(p.w, terminal.Done(p.current+took))
 	}
 	p.current, p.tail = "", nil
 }
@@ -304,14 +276,10 @@ func (p *progress) draw() {
 	}
 	// One row each: a wrapped line would not clear.
 	width := terminalWidth()
-	frame := style.Spinner[p.frame%len(style.Spinner)]
-	took := ""
-	if since := time.Since(p.since); since >= time.Second {
-		took = "  " + human.Duration(since)
-	}
-	lines := []string{style.Warning.Render(frame) + " " + clip(p.current, max(width-2-len(took), 10)) + style.Muted.Render(took)}
+	took := terminal.Took(time.Since(p.since))
+	lines := []string{terminal.Warning.Render(terminal.Spinner(p.frame)) + " " + terminal.Fit(p.current, max(width-2-lipgloss.Width(took), 10)) + took}
 	for _, line := range p.tail[max(len(p.tail)-liveLines, 0):] {
-		lines = append(lines, "    "+style.Dim.Render(clip(line, max(width-5, 10))))
+		lines = append(lines, "    "+terminal.Dim.Render(terminal.Fit(line, max(width-5, 10))))
 	}
 	fmt.Fprint(p.w, strings.Join(lines, "\n"))
 	p.drawn = len(lines)
@@ -347,12 +315,4 @@ func terminalWidth() int {
 		return columns
 	}
 	return 80
-}
-
-// clip cuts text to width cells and ends it with … when it was longer.
-func clip(text string, width int) string {
-	if lipgloss.Width(text) <= width {
-		return text
-	}
-	return lipgloss.NewStyle().MaxWidth(width-1).Render(text) + "…"
 }

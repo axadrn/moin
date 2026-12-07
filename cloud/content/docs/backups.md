@@ -177,7 +177,7 @@ only this key reads the copies. Keep it in your password manager.
 
   AGE-SECRET-KEY-PQ-1…
 
-? Paste your backup key, to confirm that you have it:
+✓ Paste your backup key, to confirm that you have it: hidden
 ✓ Your key opens every copy of my-server
 ```
 
@@ -330,7 +330,7 @@ A MongoDB restore replaces every database of the service but `admin` and `config
 A restore replaces live data, so moin asks first. Scripts pass `--yes`.
 
 ```text
-? Put the data of my-app back to 20261127T130000Z-482913? The app stops for a moment. [y/N] y
+✓ Put the data of my-app back to 20261127T130000Z-482913? The app stops for a moment. yes
 restoring /data/my-app.db to 20261127T130000Z-482913
 ✓ /data/my-app.db of my-app is back at 20261127T130000Z-482913
   Undo it with moin backups restore --app my-app --server my-server --to undo-20261127T150000Z-382601
@@ -372,7 +372,7 @@ moin sql "UPDATE users SET plan = 'pro' WHERE id = 42" --app my-app --server my-
 
 ```text
   UPDATE users SET plan = 'pro' WHERE id = 42
-? Run this on my-app? moin takes a copy of the database first. [y/N] y
+✓ Run this on my-app? moin takes a copy of the database first. yes
 copying postgres-db
 running the statement
 ✓ 1 row changed in postgres-db of my-app

@@ -8,6 +8,7 @@ package tui
 import (
 	"context"
 	"io"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/axadrn/moin/internal/daemon"
@@ -52,6 +53,9 @@ type CLI struct {
 	Compose func(ctx context.Context, server, app string, said io.Writer) (string, error)
 	// Explain turns an error into the sentence the CLI shows.
 	Explain func(error) string
+	// Check says how the last daily check of a database went, as `moin
+	// backups` says it.
+	Check func(database protocol.DatabaseBackup, now time.Time) string
 }
 
 // Run shows the terminal UI until you quit it.

@@ -7,7 +7,7 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 // networks is `moin networks`, the networks of each server with their
@@ -36,19 +36,18 @@ func networks(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 		return printJSON(stdout, list)
 	}
 	if len(list) == 0 {
-		fmt.Fprintln(stdout, "No servers yet.")
-		hint(stdout, "Add one:", build.Name+" servers add <user@host>")
+		noServers(stdout)
 		return nil
 	}
 	for _, each := range list {
-		fmt.Fprintln(stdout, style.Bold.Render(each.Server))
+		fmt.Fprintln(stdout, terminal.Heading(each.Server, ""))
 		if len(each.Networks) == 0 {
-			fmt.Fprintln(stdout, "  "+style.Muted.Render("No networks. Each app is on its own."))
+			note(stdout, "No networks. Each app is on its own.")
 		}
 		for _, network := range each.Networks {
-			fmt.Fprintln(stdout, "  "+network.Name)
+			fmt.Fprintln(stdout, terminal.Item(network.Name, ""))
 			for _, app := range network.Apps {
-				fmt.Fprintln(stdout, "    "+app.Answers+"  "+style.Muted.Render(app.App+", service "+app.Service))
+				fmt.Fprintln(stdout, "    "+app.Answers+"  "+terminal.Muted.Render(app.App+", service "+app.Service))
 			}
 		}
 	}
@@ -86,7 +85,7 @@ func changeNetwork(ctx context.Context, verb string, args []string, stdin io.Rea
 	name := rest[0]
 	return onApp(ctx, flags, app, func(server string) error {
 		if verb == "rm" && lastOn(networksOf(ctx, server), app, name) {
-			if err := confirm(stdin, stdout, flags.yes(), fmt.Sprintf("%s is the last app on %s. Take it off and remove the network %s?", app, name, name)); err != nil {
+			if err := confirm(ctx, flags.yes(), fmt.Sprintf("%s is the last app on %s. Take it off and remove the network %s?", app, name, name)); err != nil {
 				return err
 			}
 		}
@@ -107,7 +106,7 @@ func changeNetwork(ctx context.Context, verb string, args []string, stdin io.Rea
 			done(stdout, "%s is off %s, its service %s", app, name, change.Service)
 		}
 		if change.Stopped {
-			fmt.Fprintln(stdout, "  "+style.Muted.Render(app+" is stopped. The change holds when it starts."))
+			note(stdout, app+" is stopped. The change holds when it starts.")
 		}
 		if change.Gone {
 			done(stdout, "Removed the network %s: no app is on it", name)

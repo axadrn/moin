@@ -15,30 +15,15 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/human"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-// question is a y/n question before a step that changes a server.
-type question struct {
+// asking is a question of the kit open in a window: its title, the
+// part, and what runs once it is answered.
+type asking struct {
 	title string
-	text  string
-	// yes is what runs on y.
-	yes func() tea.Cmd
-}
-
-// picker lets you pick one row, like the release a rollback goes back
-// to or the copy a restore goes back to.
-type picker struct {
-	title  string
-	rows   []pickerRow
-	cursor int
-	// picked is what happens with the row you pick.
-	picked func(index int)
-}
-
-// pickerRow is one row of a picker: what it is, when, and a note.
-type pickerRow struct {
-	name, when, note string
+	part  terminal.Part
+	then  func() tea.Cmd
 }
 
 // stepMsg is one line an action's log said, and how to read the next.
@@ -56,33 +41,37 @@ type doneMsg struct {
 	said string
 }
 
-// answer handles a key while a question is open: y runs it, any other
-// key changes nothing.
-func (m *model) answer(key string) tea.Cmd {
-	asked := m.question
-	m.question = nil
-	if key == "y" || key == "Y" {
-		return asked.yes()
+// answer passes a key to the open question. Once it is answered, what
+// it asked for runs; stopped, it says that nothing ran.
+func (m *model) answer(key tea.KeyPressMsg) tea.Cmd {
+	asked := m.asking
+	asked.part.Update(key)
+	if !asked.part.Done() {
+		return nil
 	}
-	m.message = style.Muted.Render("Nothing changed.")
-	return nil
+	m.asking = nil
+	if asked.part.Stopped() {
+		m.message = asked.part.Line()
+		return nil
+	}
+	return asked.then()
 }
 
-// pick handles a key in a picker.
-func (m *model) pick(key string) tea.Cmd {
-	p := m.picker
-	switch key {
-	case "up", "k":
-		p.cursor = max(p.cursor-1, 0)
-	case "down", "j":
-		p.cursor = min(p.cursor+1, len(p.rows)-1)
-	case "enter":
-		m.picker = nil
-		p.picked(p.cursor)
-	case "esc", "q":
-		m.picker = nil
-	}
-	return nil
+// confirm opens a yes-or-no question; yes runs.
+func (m *model) confirm(title, question string, yes func() tea.Cmd) {
+	c := &terminal.Confirm{Question: question}
+	m.asking = &asking{title: title, part: c, then: func() tea.Cmd {
+		if !c.Yes {
+			m.message = c.Line()
+			return nil
+		}
+		return yes()
+	}}
+}
+
+// pick opens a picker; picked gets the index of the choice picked.
+func (m *model) pick(title string, p *terminal.Picker, picked func(index int) tea.Cmd) {
+	m.asking = &asking{title: title, part: p, then: func() tea.Cmd { return picked(p.Picked()) }}
 }
 
 // ready says whether a new action may start: one runs at a time.
@@ -125,7 +114,7 @@ func (m *model) gotStep(msg stepMsg) tea.Cmd {
 		return msg.next
 	}
 	m.action.said = append(m.action.said, msg.line)
-	if text, isStep := style.LogLine(msg.line); isStep {
+	if text, isStep := terminal.LogLine(msg.line); isStep {
 		m.action.step = text
 	}
 	return msg.next
@@ -139,15 +128,15 @@ func (m *model) gotDone(msg doneMsg) tea.Cmd {
 		said += strings.Join(m.action.said, "\n")
 		took := time.Since(m.action.since)
 		m.action = nil
-		if msg.err == nil && took >= time.Second {
-			msg.done += style.Muted.Render("  " + human.Duration(took))
+		if msg.err == nil {
+			msg.done += terminal.Took(took)
 		}
 	}
 	if msg.err != nil {
-		m.message = failed(m.why(msg.err, said))
+		m.message = terminal.Failed(m.why(msg.err, said))
 		return nil
 	}
-	m.message = succeeded(msg.done)
+	m.message = terminal.Done(msg.done)
 	if msg.key.server == "" {
 		return nil
 	}
@@ -161,11 +150,7 @@ func (m *model) askRestart() tea.Cmd {
 	if !ok {
 		return nil
 	}
-	m.question = &question{
-		title: "Restart " + key.app,
-		text:  fmt.Sprintf("%s on %s stops for a moment and starts again, with its env and domains as they are now.", key.app, key.server),
-		yes:   func() tea.Cmd { return m.restart(key) },
-	}
+	m.confirm("Restart "+key.app, fmt.Sprintf("%s on %s stops for a moment and starts again, with its env and domains as they are now. Restart it?", key.app, key.server), func() tea.Cmd { return m.restart(key) })
 	return nil
 }
 
@@ -187,44 +172,40 @@ func (m *model) askRollback() tea.Cmd {
 	}
 	known := m.facts[key]
 	if known == nil || !known.loaded {
-		m.message = style.Muted.Render("Asking " + key.server + " for the releases of " + key.app + ". Press b again in a moment.")
+		m.message = terminal.Muted.Render("Asking " + key.server + " for the releases of " + key.app + ". Press b again in a moment.")
 		return m.askFacts()
 	}
 	if known.err != "" {
-		m.message = failed(known.err)
+		m.message = terminal.Failed(known.err)
 		return nil
 	}
-	p := &picker{title: "Go back to which deploy of " + key.app + "?", cursor: -1}
+	p := &terminal.Picker{Question: "Go back to which deploy of " + key.app + "?", Cursor: -1}
 	now := time.Now()
 	for index, release := range known.releases {
-		// The code it runs, then live or the one before.
-		notes := []string{}
+		// When, the code it runs, then live or the one before.
+		hint := []string{human.Ago(release.At, now)}
 		if what := release.What(); what != "" {
-			notes = append(notes, style.Muted.Render(what))
+			hint = append(hint, terminal.Muted.Render(what))
 		}
 		switch {
 		case release.Live:
-			notes = append(notes, style.Success.Render(style.SymbolLive+" live"))
+			hint = append(hint, terminal.State("live"))
 		case release.Before:
-			notes = append(notes, style.Muted.Render("the one before"))
-			p.cursor = index
+			hint = append(hint, terminal.Muted.Render("the one before"))
+			p.Cursor = index
 		}
-		p.rows = append(p.rows, pickerRow{name: releaseName(release.Number), when: human.Ago(release.At, now), note: strings.Join(notes, "  ")})
+		p.Choices = append(p.Choices, terminal.Choice{Name: releaseName(release.Number), Hint: strings.Join(hint, "  ")})
 	}
-	if p.cursor < 0 {
-		m.message = failed(key.app + " has no older deploy to go back to")
+	if p.Cursor < 0 {
+		m.message = terminal.Failed(key.app + " has no older deploy to go back to")
 		return nil
 	}
 	releases := known.releases
-	p.picked = func(index int) {
+	m.pick("Roll back "+key.app, p, func(index int) tea.Cmd {
 		number := releases[index].Number
-		m.question = &question{
-			title: "Roll back " + key.app,
-			text:  fmt.Sprintf("Go back to %s of %s? It runs with the env and domains as they are now.", releaseName(number), key.app),
-			yes:   func() tea.Cmd { return m.rollback(key, number) },
-		}
-	}
-	m.picker = p
+		m.confirm("Roll back "+key.app, fmt.Sprintf("Go back to %s of %s? It runs with the env and domains as they are now.", releaseName(number), key.app), func() tea.Cmd { return m.rollback(key, number) })
+		return nil
+	})
 	return nil
 }
 
@@ -243,11 +224,7 @@ func (m *model) askBackup() tea.Cmd {
 	if !ok {
 		return nil
 	}
-	m.question = &question{
-		title: "Back up " + key.app,
-		text:  fmt.Sprintf("Take a copy of every database of %s now? The app keeps running.", key.app),
-		yes:   func() tea.Cmd { return m.backup(key) },
-	}
+	m.confirm("Back up "+key.app, fmt.Sprintf("Take a copy of every database of %s now? The app keeps running.", key.app), func() tea.Cmd { return m.backup(key) })
 	return nil
 }
 
@@ -274,12 +251,12 @@ func (m *model) askRestore() tea.Cmd {
 	}
 	known := m.facts[key]
 	if known == nil || !known.loaded {
-		m.message = style.Muted.Render("Asking " + key.server + " for the copies of " + key.app + ". Press enter again in a moment.")
+		m.message = terminal.Muted.Render("Asking " + key.server + " for the copies of " + key.app + ". Press enter again in a moment.")
 		return m.askFacts()
 	}
 	type copyOf struct{ database, id, where string }
 	var copies []copyOf
-	p := &picker{title: "Put the data of " + key.app + " back to which copy?"}
+	p := &terminal.Picker{Question: "Put the data of " + key.app + " back to which copy?"}
 	now := time.Now()
 	for _, database := range known.backups {
 		for _, copy := range database.Copies {
@@ -288,32 +265,28 @@ func (m *model) askRestore() tea.Cmd {
 			if copy.Where != "" {
 				details += "  " + copy.Where
 			}
-			p.rows = append(p.rows, pickerRow{name: copy.ID, when: human.Ago(copy.At, now), note: style.Muted.Render(details)})
+			p.Choices = append(p.Choices, terminal.Choice{Name: copy.ID, Hint: human.Ago(copy.At, now) + "  " + terminal.Muted.Render(details)})
 		}
 		for _, undo := range database.Undos {
 			copies = append(copies, copyOf{database.Database, "undo-" + undo.ID, ""})
-			p.rows = append(p.rows, pickerRow{name: "undo-" + undo.ID, when: human.Ago(undo.At, now), note: style.Muted.Render(database.Database + "  before a restore")})
+			p.Choices = append(p.Choices, terminal.Choice{Name: "undo-" + undo.ID, Hint: human.Ago(undo.At, now) + "  " + terminal.Muted.Render(database.Database+"  before a restore")})
 		}
 	}
 	if len(copies) == 0 {
-		m.message = failed(key.app + " has no copy to go back to yet. Take one with c")
+		m.message = terminal.Failed(key.app + " has no copy to go back to yet. Take one with c")
 		return nil
 	}
-	p.picked = func(index int) {
+	m.pick("Restore "+key.app, p, func(index int) tea.Cmd {
 		chosen := copies[index]
 		// A copy in the bucket, also in the folder of a former name
 		// ("bucket · shop-server/"), the server restores by itself.
 		if chosen.where != "" && !strings.HasPrefix(chosen.where, "bucket") {
-			m.message = style.Warning.Render("!") + " Restore " + chosen.where + " copies with " + style.Accent.Render(fmt.Sprintf("%s backups restore --app %s --server %s --to %s", build.Name, key.app, key.server, chosen.id))
-			return
+			m.message = terminal.Warn("Restore " + chosen.where + " copies with " + terminal.Accent.Render(fmt.Sprintf("%s backups restore --app %s --server %s --to %s", build.Name, key.app, key.server, chosen.id)))
+			return nil
 		}
-		m.question = &question{
-			title: "Restore " + key.app,
-			text:  fmt.Sprintf("Put %s of %s back to %s? The app stops for a moment. You can undo it.", chosen.database, key.app, chosen.id),
-			yes:   func() tea.Cmd { return m.restore(key, chosen.database, chosen.id) },
-		}
-	}
-	m.picker = p
+		m.confirm("Restore "+key.app, fmt.Sprintf("Put %s of %s back to %s? The app stops for a moment. You can undo it.", chosen.database, key.app, chosen.id), func() tea.Cmd { return m.restore(key, chosen.database, chosen.id) })
+		return nil
+	})
 	return nil
 }
 
@@ -335,7 +308,7 @@ func (m *model) openAddress() tea.Cmd {
 	}
 	app, _ := m.appStatus(key)
 	if len(app.Addresses) == 0 {
-		m.message = failed(fmt.Sprintf("%s has no address yet. Add one with `%s domains add <domain> --app %s --server %s`", key.app, build.Name, key.app, key.server))
+		m.message = terminal.Failed(fmt.Sprintf("%s has no address yet. Add one with `%s domains add <domain> --app %s --server %s`", key.app, build.Name, key.app, key.server))
 		return nil
 	}
 	address, open := app.Addresses[0], m.open
@@ -361,7 +334,7 @@ func (m *model) askCompose() tea.Cmd {
 	if !ok {
 		return nil
 	}
-	m.message = style.Muted.Render("Asking " + key.server + " for the compose file of " + key.app + ".")
+	m.message = terminal.Muted.Render("Asking " + key.server + " for the compose file of " + key.app + ".")
 	compose, ctx := m.cli.Compose, m.ctx
 	return func() tea.Msg {
 		var said bytes.Buffer
@@ -377,7 +350,7 @@ func (m *model) askCompose() tea.Cmd {
 // comes back when you quit it.
 func (m *model) gotCompose(msg composeMsg) tea.Cmd {
 	if msg.err != nil {
-		m.message = failed(msg.err.Error())
+		m.message = terminal.Failed(msg.err.Error())
 		return nil
 	}
 	m.message = ""
@@ -390,14 +363,6 @@ func (m *model) gotCompose(msg composeMsg) tea.Cmd {
 	return tea.ExecProcess(cmd, func(err error) tea.Msg {
 		return doneMsg{done: "Save it with " + build.Name + " compose --app " + msg.app + " --server " + msg.server + " > compose.yml", err: err}
 	})
-}
-
-func succeeded(text string) string {
-	return style.Success.Render(style.SymbolDone) + " " + text
-}
-
-func failed(text string) string {
-	return style.Danger.Render(style.SymbolFailed) + " " + text
 }
 
 // releaseName is a release as people write it, like v3.

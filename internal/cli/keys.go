@@ -14,7 +14,7 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 // keys is `moin keys`: the SSH keys that may log in as root on each
@@ -45,20 +45,19 @@ func keys(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer)
 		return printJSON(stdout, list)
 	}
 	if len(list) == 0 {
-		fmt.Fprintln(stdout, "No servers yet.")
-		hint(stdout, "Add one:", build.Name+" servers add <user@host>")
+		noServers(stdout)
 		return nil
 	}
 	unnamed := ""
 	for _, each := range list {
-		fmt.Fprintln(stdout, style.Bold.Render(each.Server))
+		fmt.Fprintln(stdout, terminal.Heading(each.Server, ""))
 		for _, key := range each.Keys {
 			name := key.Name
 			if name == "" {
-				name = style.Muted.Render("unknown")
+				name = terminal.Muted.Render("unknown")
 				unnamed = cmp.Or(unnamed, each.Server)
 			}
-			fmt.Fprintln(stdout, "  "+name+"  "+style.Muted.Render(key.Fingerprint))
+			fmt.Fprintln(stdout, terminal.Item(name, key.Fingerprint))
 		}
 	}
 	if unnamed != "" {
@@ -89,13 +88,14 @@ func addKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		return err
 	}
 	var file string
+	on, ok := onTerminal(ctx)
 	switch {
 	case len(rest) == 1:
 		file = rest[0]
-	case !isTerminal(stdin):
+	case !ok:
 		return flags.wrong()
 	default:
-		if file, err = askKeyFile(stdin, stdout); err != nil {
+		if file, err = askKeyFile(ctx, on); err != nil {
 			return err
 		}
 	}
@@ -108,10 +108,10 @@ func addKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		return fmt.Errorf("%s is not a public SSH key: pass the .pub file, like ~/.ssh/id_ed25519.pub, never the private key", file)
 	}
 	switch {
-	case *name == "" && !isTerminal(stdin):
+	case *name == "" && !ok:
 		return fmt.Errorf("a key needs a name, the person it is for: `%s keys add <file.pub> --name <person> --server %s`", build.Name, server)
 	case *name == "":
-		if *name, err = ask(stdin, stdout, "Whose key is it, like anna?", ""); err != nil {
+		if *name, err = on.input(ctx, "Whose key is it, like anna?", ""); err != nil {
 			return err
 		}
 	}
@@ -138,7 +138,7 @@ func addKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 
 // askKeyFile asks for the .pub file. Enter takes ~/.ssh/id_ed25519.pub,
 // when it is there. A path that starts with ~/ is in your home folder.
-func askKeyFile(stdin io.Reader, stdout io.Writer) (string, error) {
+func askKeyFile(ctx context.Context, on tty) (string, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
@@ -147,7 +147,7 @@ func askKeyFile(stdin io.Reader, stdout io.Writer) (string, error) {
 	if _, err := os.Stat(filepath.Join(home, ".ssh", "id_ed25519.pub")); err != nil {
 		suggested = ""
 	}
-	file, err := ask(stdin, stdout, "Public key file:", suggested)
+	file, err := on.input(ctx, "Public key file:", suggested)
 	if err != nil {
 		return "", err
 	}
@@ -188,7 +188,7 @@ func removeKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 		return err
 	}
 	// The question names the key, also when you typed its fingerprint.
-	if err := confirm(stdin, stdout, flags.yes(), fmt.Sprintf("Remove the key %s from %s? It can no longer log in.", keyWithFingerprint(key), server)); err != nil {
+	if err := confirm(ctx, flags.yes(), fmt.Sprintf("Remove the key %s from %s? It can no longer log in.", keyWithFingerprint(key), server)); err != nil {
 		return err
 	}
 	// It goes by its fingerprint: a name that changes on the way never
@@ -248,7 +248,7 @@ func keyWithFingerprint(key daemon.Key) string {
 // printWhatToChange lists what a key that is out could read as root,
 // which no command takes back. The person may still have it.
 func printWhatToChange(stdout io.Writer) {
-	fmt.Fprintln(stdout, "  "+style.Muted.Render(build.Name+" cannot take back what this key could read. Change what matters:"))
+	note(stdout, build.Name+" cannot take back what this key could read. Change what matters:")
 	for _, each := range []string{
 		"the env values of the apps",
 		"the bucket's secret key",
@@ -257,9 +257,9 @@ func printWhatToChange(stdout io.Writer) {
 		"their access to your tailnet",
 		"their " + cloudName + " sessions",
 	} {
-		fmt.Fprintln(stdout, "  "+style.Muted.Render("- "+each))
+		note(stdout, "- "+each)
 	}
-	fmt.Fprintln(stdout, "  "+style.Muted.Render("How: https://moin.run/docs/teams#someone-leaves"))
+	note(stdout, "How: https://moin.run/docs/teams#someone-leaves")
 }
 
 // keyName is the name of a key, or its fingerprint when it has none.

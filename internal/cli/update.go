@@ -13,7 +13,7 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 // moin never updates itself or a server on its own. Once an hour at most
@@ -80,8 +80,8 @@ func warnNewer(stderr io.Writer, latest <-chan string) {
 		return
 	}
 	fmt.Fprintln(stderr)
-	fmt.Fprintln(stderr, style.Warning.Bold(true).Render(fmt.Sprintf("%s %s is out, you run %s.", build.Name, version, build.Version)))
-	fmt.Fprintln(stderr, "  "+style.Muted.Render("What is new: "+releasePage(version)))
+	fmt.Fprintln(stderr, terminal.Warning.Bold(true).Render(fmt.Sprintf("%s %s is out, you run %s.", build.Name, version, build.Version)))
+	note(stderr, "What is new: "+releasePage(version))
 	hint(stderr, "Update this CLI with", build.Name+" update")
 }
 
@@ -275,13 +275,13 @@ func updateServer(ctx context.Context, server, public string, stdin io.Reader, s
 	if err := daemon.CheckDockerVersion(strings.TrimSpace(string(docker))); err != nil {
 		return err
 	}
-	terminal := shows(stdin, stdout)
+	shown := shows(stdin, stdout)
 	// Asked before the update, so a stop changes nothing. A server that
 	// can't answer is asked again after it.
 	has, asked := backupKey(ctx, server)
 	needs := false
 	if asked == nil {
-		if needs, err = newKeyFor(server, has, public, terminal); err != nil {
+		if needs, err = newKeyFor(server, has, public, shown); err != nil {
 			return err
 		}
 	}
@@ -298,7 +298,7 @@ func updateServer(ctx context.Context, server, public string, stdin io.Reader, s
 		if has, err = backupKey(ctx, server); err != nil {
 			return err
 		}
-		if needs, err = newKeyFor(server, has, public, terminal); err != nil {
+		if needs, err = newKeyFor(server, has, public, shown); err != nil {
 			return err
 		}
 	}
@@ -306,7 +306,7 @@ func updateServer(ctx context.Context, server, public string, stdin io.Reader, s
 		return nil
 	}
 	if oldKey(has) {
-		fmt.Fprintln(stdout, style.Warning.Render("!")+" "+server+" encrypts its copies with post-quantum keys from now on, so your backup key is new too.")
+		fmt.Fprintln(stdout, terminal.Warn(server+" encrypts its copies with post-quantum keys from now on, so your backup key is new too."))
 		fmt.Fprintln(stdout, "  The copies made so far open only by hand, with `age -d -i <your old key>`. Keep it until they expire.")
 	}
 	return newBackupKey(ctx, server, public, stdin, stdout)
@@ -318,7 +318,7 @@ func updateServer(ctx context.Context, server, public string, stdin io.Reader, s
 // that has public already needs nothing, so a script runs again as it
 // is. It stops when a new key can't be shown, without a terminal, and
 // when public is not the key the server has.
-func newKeyFor(server string, has *daemon.BackupKey, public string, terminal bool) (bool, error) {
+func newKeyFor(server string, has *daemon.BackupKey, public string, shown bool) (bool, error) {
 	old := oldKey(has)
 	switch {
 	case public != "" && has != nil && has.Public == public:
@@ -327,7 +327,7 @@ func newKeyFor(server string, has *daemon.BackupKey, public string, terminal boo
 		return false, fmt.Errorf("%s has another backup key of yours. Take this one with `%s backups set --server %s --public-key <age1pq1…>`", server, build.Name, server)
 	case public != "":
 		return true, nil
-	case old && !terminal:
+	case old && !shown:
 		return false, fmt.Errorf("%s encrypts its copies with post-quantum keys from now on, so it needs a new backup key of yours. Update it on a terminal, which makes one and shows it once. Or make one with `age-keygen -pq` and give its public half: `%s update --server %s --public-key <age1pq1…>`", server, build.Name, server)
 	}
 	return old, nil
