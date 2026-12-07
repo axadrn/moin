@@ -18,7 +18,9 @@ services:
 
   # Streams data/cloud.db to its own bucket, with the env vars of
   # litestream.yml. Root, like cloud, so both open the same files. It
-  # starts once cloud runs healthy, so the database is there.
+  # starts once cloud runs healthy, so the database is there, and starts
+  # again with every new cloud, so it reads the litestream.yml of the
+  # release.
   litestream:
     image: litestream/litestream:0.5.18
     restart: unless-stopped
@@ -30,3 +32,4 @@ services:
     depends_on:
       cloud:
         condition: service_healthy
+        restart: true

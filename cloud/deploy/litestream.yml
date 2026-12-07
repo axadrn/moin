@@ -18,3 +18,7 @@ dbs:
 snapshot:
   interval: 24h
   retention: 168h
+
+# Litestream cleans up its small files every 5 minutes, not every 15
+# seconds. Each cleanup lists the bucket, and R2 bills every list.
+l0-retention-check-interval: 5m
