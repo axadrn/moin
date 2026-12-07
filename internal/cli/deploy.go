@@ -508,7 +508,7 @@ func installScript(body []byte) string {
 		`trap 'rm -f "$new"' EXIT`,
 		"mkdir -p " + shellJoin([]string{path.Dir(remoteBinary)}),
 		`cat > "$new"`,
-		`printf '%s  %s\n' ` + shellJoin([]string{hex.EncodeToString(sum[:])}) + ` "$new" | sha256sum -c >/dev/null || { echo "the upload arrived incomplete, nothing changed" >&2; exit 1; }`,
+		`printf '%s  %s\n' ` + shellJoin([]string{hex.EncodeToString(sum[:])}) + ` "$new" | sha256sum -c >/dev/null 2>&1 || { echo "the upload arrived incomplete, nothing changed" >&2; exit 1; }`,
 		`chmod 755 "$new"`,
 		`got=$("$new" version | head -n 1)`,
 		`[ "$got" = "$want" ] || { echo "the new binary says $got, not $want, nothing changed" >&2; exit 1; }`,
