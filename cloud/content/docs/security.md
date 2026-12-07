@@ -216,10 +216,18 @@ How that works, in short:
 - The signature proves that list is ours. Only our private key can make it. Every moin checks it with the public key built into it.
 - So: the signature proves the list, the list names the hash, the hash proves the file. A file that does not match the signed list is never installed.
 
+How a server gets moin, with `moin servers add` and `moin update --server my-server`:
+
+- The CLI downloads the release for the server, checks its signature and its hash.
+- It sends the file to the server over SSH, with that hash.
+- The server checks the hash again before it swaps the file. So a cut-off upload is never installed.
+- The server runs the new file once. It must say the version of your CLI. Only then it replaces the old one and restarts the daemon.
+- The server never reaches GitHub for an update. SSH is all it needs.
+
 The files:
 
 - Every download comes from the GitHub release: the binaries, `SHA256SUMS`, and two signatures of it.
-- `SHA256SUMS.sig` is for `moin update` and `moin update --server my-server`. They check it themselves.
+- `SHA256SUMS.sig` is for the CLI. It checks it itself, for `moin update` and before it sends moin to a server.
 - `SHA256SUMS.sshsig` is for `cli.sh`. It checks it with `ssh-keygen`, which every Mac and Linux has. It needs OpenSSH 8.1 or newer: `ssh -V` says which.
 - Both are made with the same key. A second key, the spare, is kept offline. moin trusts both the same. So the spare can take over when the first key is lost, but it cannot block a stolen one. That takes a new release without the stolen key.
 

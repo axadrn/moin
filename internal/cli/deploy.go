@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -479,17 +482,42 @@ func moinFor(ctx context.Context, arch string) ([]byte, error) {
 	return os.ReadFile(self)
 }
 
-// sendBinary writes body to the server as its moin, checks that it runs,
-// and restarts the daemon when one runs.
+// sendBinary puts body on the server as its moin and restarts the daemon
+// when it has one.
 func sendBinary(ctx context.Context, server string, body []byte) error {
-	script := "set -e; mkdir -p /usr/local/bin; cat > " + remoteBinary + ".new; chmod 755 " + remoteBinary + ".new; " +
-		remoteBinary + ".new version >/dev/null; mv " + remoteBinary + ".new " + remoteBinary + "; " +
-		"systemctl try-restart " + build.Name + "-daemon 2>/dev/null || true"
-	err := sshRun(ctx, server, shellJoin([]string{"sh", "-c", script}), bytes.NewReader(body), io.Discard, os.Stderr)
+	err := sshRun(ctx, server, shellJoin([]string{"sh", "-c", installScript(body)}), bytes.NewReader(body), io.Discard, os.Stderr)
 	if err != nil {
 		return fmt.Errorf("put %s on %s: %w", build.Name, server, err)
 	}
 	return nil
+}
+
+// installScript is what a server runs to take body from stdin as its moin,
+// one step a line. The server checks the SHA-256 of what arrived, so a cut
+// off upload never gets installed, and that the new binary runs and says
+// it is this version. Only then it moves it over the old one. It uses
+// plain sh tools, never a here command, so a server of any version takes
+// it.
+func installScript(body []byte) string {
+	sum := sha256.Sum256(body)
+	unit := build.Name + "-daemon"
+	return strings.Join([]string{
+		"set -e",
+		"new=" + shellJoin([]string{remoteBinary + ".new"}),
+		"want=" + shellJoin([]string{build.Name + " " + build.Version}),
+		`trap 'rm -f "$new"' EXIT`,
+		"mkdir -p " + shellJoin([]string{path.Dir(remoteBinary)}),
+		`cat > "$new"`,
+		`printf '%s  %s\n' ` + shellJoin([]string{hex.EncodeToString(sum[:])}) + ` "$new" | sha256sum -c >/dev/null || { echo "the upload arrived incomplete, nothing changed" >&2; exit 1; }`,
+		`chmod 755 "$new"`,
+		`got=$("$new" version | head -n 1)`,
+		`[ "$got" = "$want" ] || { echo "the new binary says $got, not $want, nothing changed" >&2; exit 1; }`,
+		"sync",
+		`mv "$new" ` + shellJoin([]string{remoteBinary}),
+		"if [ -f " + shellJoin([]string{"/etc/systemd/system/" + unit + ".service"}) + " ]; then",
+		"\tsystemctl try-restart " + shellJoin([]string{unit}) + ` || { echo "the new binary is in place, but its daemon did not restart: run systemctl restart ` + unit + `" >&2; exit 1; }`,
+		"fi",
+	}, "\n") + "\n"
 }
 
 // gitOutput runs git in this folder and returns what it printed.

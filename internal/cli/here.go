@@ -44,12 +44,10 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	log := os.Stderr
 	verb, args := args[0], args[1:]
 	// An app's small files from an older moin move into its app.json
-	// first. Never before an update, which may bring the fix for a move
-	// that fails. It can go after the next release.
-	if verb != "update" {
-		if err := daemon.MoveToAppJSON(dir); err != nil {
-			return err
-		}
+	// first. An update never runs this: the CLI sends the new binary
+	// without a here command. It can go after the next release.
+	if err := daemon.MoveToAppJSON(dir); err != nil {
+		return err
 	}
 	// name is the one argument of a here command without flags, like the
 	// app of `here stop my-app`.
@@ -123,12 +121,6 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		return hereNetworks(ctx, dir, args, stdout)
 	case "keys":
 		return hereKeys(args, stdin, stdout)
-	case "update":
-		version, err := name()
-		if err != nil {
-			return err
-		}
-		return daemon.UpdateHere(ctx, version)
 	case "update-app":
 		flags := newFlags("here update-app", "here update-app <app> [--version <version>]")
 		version := flags.String("version", "", "the version, like 2.15.1")

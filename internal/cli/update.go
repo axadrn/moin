@@ -244,10 +244,11 @@ func updateSelf(ctx context.Context, path string, stdout io.Writer) error {
 	return nil
 }
 
-// updateServer puts this CLI's version of moin on a server. A release is
-// downloaded by the server itself and checked there; a build of your own
-// is copied over. A server whose backup key of yours is of the old kind
-// gets a post-quantum one right after (newKeyFor).
+// updateServer puts this CLI's version of moin on a server, the way a
+// setup does (installMoin): the CLI downloads and checks a release, or
+// takes a build of your own, and sends it over SSH. A server whose backup
+// key of yours is of the old kind gets a post-quantum one right after
+// (newKeyFor).
 func updateServer(ctx context.Context, server, public string, stdin io.Reader, stdout io.Writer) error {
 	info, err := probe(ctx, server)
 	if err != nil {
@@ -288,12 +289,7 @@ func updateServer(ctx context.Context, server, public string, stdin io.Reader, s
 		done(stdout, "%s runs %s %s already", server, build.Name, build.Version)
 	} else {
 		step(stdout, "putting %s %s on %s, it runs %s now", build.Name, build.Version, server, info.version)
-		if build.IsRelease(build.Version) {
-			err = sshRun(ctx, server, hereLine("update", build.Version), nil, io.Discard, os.Stderr)
-		} else {
-			err = installMoin(ctx, server, info.arch)
-		}
-		if err != nil {
+		if err := installMoin(ctx, server, info.arch); err != nil {
 			return err
 		}
 		done(stdout, "%s runs %s %s", server, build.Name, build.Version)
