@@ -12,6 +12,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -39,6 +40,9 @@ type CLI struct {
 	Backups func(ctx context.Context, server, app string, said io.Writer) ([]protocol.DatabaseBackup, error)
 	// Releases are the releases a rollback can go back to.
 	Releases func(ctx context.Context, server, app string, said io.Writer) ([]daemon.Release, error)
+	// ReleaseChoices are the rows of the picker of releases, as `moin
+	// rollback` shows them, and the row of the one before, or -1.
+	ReleaseChoices func(releases []daemon.Release, now time.Time) ([]terminal.Choice, int)
 	// Restart runs the live release again, as `moin restart`.
 	Restart func(ctx context.Context, server, app string, log io.Writer) (daemon.Result, error)
 	// Rollback runs an older release again, as `moin rollback --to`.

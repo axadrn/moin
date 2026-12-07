@@ -277,7 +277,7 @@ func (p *progress) draw() {
 	// One row each: a wrapped line would not clear.
 	width := terminalWidth()
 	took := terminal.Took(time.Since(p.since))
-	lines := []string{terminal.Warning.Render(terminal.Spinner(p.frame)) + " " + terminal.Fit(p.current, max(width-2-lipgloss.Width(took), 10)) + took}
+	lines := []string{terminal.Spinner(p.frame) + " " + terminal.Fit(p.current, max(width-2-lipgloss.Width(took), 10)) + took}
 	for _, line := range p.tail[max(len(p.tail)-liveLines, 0):] {
 		lines = append(lines, "    "+terminal.Dim.Render(terminal.Fit(line, max(width-5, 10))))
 	}

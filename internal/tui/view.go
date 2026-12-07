@@ -2,7 +2,6 @@ package tui
 
 import (
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -128,15 +127,15 @@ func (m *model) summary() string {
 	}
 	switch {
 	case down > 0:
-		return terminal.Danger.Render(terminal.SymbolFailed + " " + human.Counted(down, "server") + " unreachable")
+		return terminal.Badge(terminal.StatusFailed, human.Counted(down, "server")+" unreachable")
 	case needs == 1:
-		return terminal.Warning.Render(terminal.SymbolWarn + " 1 thing needs you")
+		return terminal.Badge(terminal.StatusWarn, "1 thing needs you")
 	case needs > 1:
-		return terminal.Warning.Render(terminal.SymbolWarn + " " + strconv.Itoa(needs) + " things need you")
+		return terminal.Badge(terminal.StatusWarn, strconv.Itoa(needs)+" things need you")
 	case asking > 0:
-		return terminal.Warning.Render(m.spinner() + " asking " + human.Counted(asking, "server"))
+		return terminal.Busy(m.frame, "asking "+human.Counted(asking, "server"))
 	}
-	return terminal.Success.Render(terminal.SymbolDone + " all good")
+	return terminal.Badge(terminal.StatusOK, "all good")
 }
 
 // tabs are the names of the three views with their counts, the open one
@@ -256,9 +255,9 @@ func (m *model) listLines(width int) []listRow {
 		head := terminal.Muted.Bold(true).Render(server.name)
 		switch {
 		case !server.answered:
-			head += "  " + terminal.Warning.Render(m.spinner())
+			head += "  " + terminal.Spinner(m.frame)
 		case server.err != nil:
-			head += "  " + terminal.Danger.Render(terminal.SymbolFailed+" unreachable")
+			head += "  " + terminal.Badge(terminal.StatusFailed, "unreachable")
 		}
 		if len(rows) > 0 {
 			rows = append(rows, listRow{})
@@ -276,7 +275,7 @@ func (m *model) listLines(width int) []listRow {
 			state := appState(app) + "  " + terminal.Dim.Render(releaseName(app.Release))
 			switch {
 			case m.action != nil && m.action.key == key:
-				state = terminal.Warning.Render(m.spinner() + " " + m.action.verb)
+				state = terminal.Busy(m.frame, m.action.verb)
 			case m.tab == backupsTab:
 				state = m.backupChip(key)
 			}
@@ -298,11 +297,11 @@ func (m *model) serverRows(width int) []listRow {
 		state := terminal.Badge(terminal.StatusLive, "online") + "  " + terminal.Muted.Render(human.Counted(len(server.status.Apps), "app"))
 		switch {
 		case !server.answered:
-			state = terminal.Warning.Render(m.spinner() + " asking")
+			state = terminal.Busy(m.frame, "asking")
 		case server.err != nil:
 			state = terminal.Badge(terminal.StatusFailed, "unreachable")
 		case len(m.needs(server)) > 0:
-			state = terminal.Warning.Render(terminal.SymbolWarn+" needs you") + "  " + terminal.Muted.Render(human.Counted(len(server.status.Apps), "app"))
+			state = terminal.Badge(terminal.StatusWarn, "needs you") + "  " + terminal.Muted.Render(human.Counted(len(server.status.Apps), "app"))
 		}
 		rows = append(rows, m.row(server.name == m.selectedServer, terminal.Pad(terminal.Fit(server.name, nameWidth), nameWidth)+"  "+state, width))
 	}
@@ -389,7 +388,7 @@ func (m *model) sidePane(width int) []string {
 	lines = append(lines, fact("Deploys", m.releasesLine(known)))
 	switch {
 	case known == nil || !known.loaded:
-		lines = append(lines, fact("Backups", terminal.Warning.Render(m.spinner())+" "+terminal.Muted.Render("asking")))
+		lines = append(lines, fact("Backups", terminal.Busy(m.frame, "asking")))
 	case known.err != "":
 		lines = append(lines, fact("Backups", terminal.Failed(known.err)))
 	case len(known.backups) == 0:
@@ -410,7 +409,7 @@ func (m *model) sidePane(width int) []string {
 		}
 	}
 	server, _ := m.serverNamed(m.selected.server)
-	return append(lines, needSection(serverNeeds(server), width)...)
+	return append(lines, needSection(server.status.AllNeeds(server.name), width)...)
 }
 
 // deployedAgo says when the live release was deployed, from the facts.
@@ -430,7 +429,7 @@ func (m *model) deployedAgo(known *facts) string {
 func (m *model) releasesLine(known *facts) string {
 	switch {
 	case known == nil || !known.loaded:
-		return terminal.Warning.Render(m.spinner()) + " " + terminal.Muted.Render("asking")
+		return terminal.Busy(m.frame, "asking")
 	case known.err != "":
 		return terminal.Failed(known.err)
 	}
@@ -450,7 +449,7 @@ func (m *model) releasesLine(known *facts) string {
 func (m *model) emptyLines(width int) []string {
 	for _, server := range m.servers {
 		if !server.answered {
-			return []string{terminal.Warning.Render(m.spinner()) + " Asking your servers what runs there."}
+			return []string{terminal.Spinner(m.frame) + " Asking your servers what runs there."}
 		}
 	}
 	server := "<server>"
@@ -474,7 +473,7 @@ func (m *model) serverFacts(width int) []string {
 	case !ok:
 		return nil
 	case !server.answered:
-		return []string{terminal.Bold.Render(server.name), rule(width), "", terminal.Warning.Render(m.spinner()) + " Asking " + server.name + "."}
+		return []string{terminal.Bold.Render(server.name), rule(width), "", terminal.Spinner(m.frame) + " Asking " + server.name + "."}
 	case server.err != nil:
 		lines := []string{
 			terminal.Bold.Render(server.name) + "   " + terminal.Badge(terminal.StatusFailed, "unreachable"),
@@ -520,10 +519,10 @@ func (m *model) serverFacts(width int) []string {
 	}
 	if status.PublicSSH {
 		lines = append(lines,
-			fact("SSH", terminal.Danger.Render("port 22 is open to the internet")),
+			fact("SSH", terminal.Badge(terminal.StatusFailed, "port 22 is open to the internet")),
 			fact("", terminal.Accent.Render(build.Name+" secure --server "+server.name)))
 	} else {
-		lines = append(lines, fact("SSH", terminal.Success.Render(terminal.SymbolDone)+" only over Tailscale"))
+		lines = append(lines, fact("SSH", terminal.Done("only over Tailscale")))
 	}
 	knocks := terminal.Muted.Render("none today")
 	if status.KnocksToday > 0 {
@@ -544,7 +543,7 @@ func (m *model) backupFacts(key appKey, width int) []string {
 	}
 	switch {
 	case known == nil || !known.loaded:
-		return append(head, terminal.Warning.Render(m.spinner())+" Asking "+key.server+" for the copies of "+key.app+".")
+		return append(head, terminal.Spinner(m.frame)+" Asking "+key.server+" for the copies of "+key.app+".")
 	case known.err != "":
 		return append(head, wrapPrefixed(terminal.Failed(""), "  ", known.err, width, lipgloss.NewStyle())...)
 	case len(known.backups) == 0:
@@ -574,7 +573,7 @@ func (m *model) backupFacts(key appKey, width int) []string {
 			lines = append(lines, wrapStyled("Last copy "+human.Ago(*database.CopiedAt, now)+" (at a watcher). Sign in with "+build.Name+" watcher connect --server "+key.server+" to list them here.", width, terminal.Muted)...)
 			continue
 		case len(database.Copies) == 0:
-			lines = append(lines, terminal.Warn("no copy yet")+terminal.Muted.Render(" · c takes one now"))
+			lines = append(lines, terminal.Badge(terminal.StatusWarn, "no copy yet")+terminal.Muted.Render(" · c takes one now"))
 			continue
 		}
 		lines = append(lines, "")
@@ -588,7 +587,7 @@ func (m *model) backupFacts(key appKey, width int) []string {
 				meta = append(meta, terminal.Dim.Render(copy.Where))
 			}
 			if copy.ID == database.CheckedCopy && database.CheckError == "" {
-				meta = append(meta, terminal.Success.Render(terminal.SymbolDone+" checked"))
+				meta = append(meta, terminal.Badge(terminal.StatusOK, "checked"))
 			}
 			rows = append(rows, []string{"  " + copy.ID, human.Ago(copy.At, now), strings.Join(meta, "  ")})
 		}
@@ -609,7 +608,7 @@ func (m *model) backupChip(key appKey) string {
 	known := m.facts[key]
 	switch {
 	case known == nil || !known.loaded:
-		return terminal.Warning.Render(m.spinner())
+		return terminal.Spinner(m.frame)
 	case known.err != "":
 		return terminal.Badge(terminal.StatusFailed, "unknown")
 	case len(known.backups) == 0:
@@ -633,15 +632,15 @@ func backupState(database protocol.DatabaseBackup, now time.Time) string {
 	case database.CheckError != "":
 		return terminal.Badge(terminal.StatusFailed, "check failed")
 	case len(database.Copies) == 0 && database.CopiedAt == nil:
-		return terminal.Warning.Render(terminal.SymbolWarn + " no copy yet")
+		return terminal.Badge(terminal.StatusWarn, "no copy yet")
 	case database.CheckedAt == nil && len(database.Copies) > 0:
 		return terminal.Muted.Render(fmt.Sprintf("%s, newest %s", human.Counted(len(database.Copies), "copy"), human.Ago(database.Copies[0].At, now)))
 	case database.CheckedAt == nil:
 		return terminal.Muted.Render("copied " + human.Ago(*database.CopiedAt, now))
 	case len(database.Copies) == 0:
-		return terminal.Success.Render(terminal.SymbolDone + " checked " + human.Ago(*database.CheckedAt, now))
+		return terminal.Badge(terminal.StatusOK, "checked "+human.Ago(*database.CheckedAt, now))
 	}
-	return terminal.Success.Render(terminal.SymbolDone+" checked "+human.Ago(*database.CheckedAt, now)) + terminal.Muted.Render(" · "+human.Counted(len(database.Copies), "copy"))
+	return terminal.Badge(terminal.StatusOK, "checked "+human.Ago(*database.CheckedAt, now)) + terminal.Muted.Render(" · "+human.Counted(len(database.Copies), "copy"))
 }
 
 // checkStateLines says how the last daily restore check went, as the
@@ -654,29 +653,13 @@ func (m *model) checkStateLines(database protocol.DatabaseBackup, now time.Time,
 	return lines
 }
 
-// serverNeeds are what on a server needs you, each with the command
-// that settles it: what the server says, and port 22 open to the
-// internet.
-func serverNeeds(server server) []daemon.Need {
-	needs := slices.Clone(server.status.Needs)
-	if server.status.PublicSSH {
-		needs = append(needs, daemon.Need{Text: server.name + ": port 22 is open to the internet.", Command: build.Name + " secure --server " + server.name})
-	}
-	return needs
-}
-
-// needs are the actionable problems on a server that raise the header
-// count: server needs (excluding soft hints) plus crashed apps.
+// needs are the problems on a server that raise the count of what
+// needs you: all but the soft notes.
 func (m *model) needs(server server) []daemon.Need {
 	var out []daemon.Need
-	for _, need := range serverNeeds(server) {
+	for _, need := range server.status.AllNeeds(server.name) {
 		if !need.Soft {
 			out = append(out, need)
-		}
-	}
-	for _, app := range server.status.Apps {
-		if !app.Running && !app.Stopped {
-			out = append(out, daemon.Need{Text: app.Name + " crashed.", Command: build.Name + " logs --app " + app.Name + " --server " + server.name})
 		}
 	}
 	return out
@@ -720,7 +703,7 @@ func (m *model) logsView(cw, rows int) []string {
 	logRoom := max(rows-2, 1)
 	logs := app.logs[max(len(app.logs)-logRoom, 0):]
 	if len(logs) == 0 && app.logsEnded == "" {
-		lines = append(lines, terminal.Warning.Render(m.spinner())+" "+terminal.Muted.Render("waiting for the first line"))
+		lines = append(lines, terminal.Spinner(m.frame)+" "+terminal.Muted.Render("waiting for the first line"))
 	}
 	for _, line := range logs {
 		lines = append(lines, terminal.Fit(terminal.AppLog(line), cw))
@@ -769,7 +752,7 @@ func (m *model) statusLine() string {
 	if m.action == nil {
 		return m.message
 	}
-	text := terminal.Warning.Render(m.spinner()) + " " + m.action.what
+	text := terminal.Spinner(m.frame) + " " + m.action.what
 	if m.action.step != "" {
 		text += terminal.Muted.Render(" · " + m.action.step)
 	}
@@ -855,11 +838,6 @@ func wrapPrefixed(prefix, indent, text string, width int, s lipgloss.Style) []st
 		out[i] = lead + s.Render(line)
 	}
 	return out
-}
-
-// spinner is the running symbol, turning.
-func (m *model) spinner() string {
-	return terminal.Spinner(m.frame)
 }
 
 // appState is how an app runs, as in the CLI's table.

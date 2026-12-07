@@ -56,6 +56,7 @@ Forgot `--app` or `--server`? On a terminal, `moin deploy` asks, like Vercel:
 ```
 
 - `+ New app` asks for its name. The name of your folder is typed in already. Change it, or press `enter`. With `--image`, it is the last part of the image. With `--catalog`, the catalog app's name.
+- `+ New app` stays in the list while you type. Type a name no app has, press `enter`, and that name is typed in for the new app.
 - Pick an app in the list, and the deploy updates it: `✓ Which app? shop`.
 - Type the name of an app that is there already, and moin asks whether to update it. `y` updates it. moin never does that silently.
 - At the end moin shows the whole command: `moin deploy --app my-app --server my-server`. [When you leave out --server or --app](/docs/cli#when-you-leave-out---server-or---app)

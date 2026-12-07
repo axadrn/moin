@@ -74,6 +74,10 @@ const (
 	StatusWaiting
 	// StatusDone is a deploy that succeeded but is no longer live.
 	StatusDone
+	// StatusOK is all good, like a backup that restored fine.
+	StatusOK
+	// StatusWarn needs you, like a database with no copy yet.
+	StatusWarn
 )
 
 // StatusOf maps a status word to its kind: online, live, succeeded and a
@@ -103,8 +107,10 @@ func Symbol(status Status) string {
 		return SymbolRunning
 	case StatusFailed:
 		return SymbolFailed
-	case StatusDone:
+	case StatusDone, StatusOK:
 		return SymbolDone
+	case StatusWarn:
+		return SymbolWarn
 	}
 	return SymbolIdle
 }
@@ -112,9 +118,9 @@ func Symbol(status Status) string {
 // Of is the text style of a status kind.
 func Of(status Status) lipgloss.Style {
 	switch status {
-	case StatusLive:
+	case StatusLive, StatusOK:
 		return Success
-	case StatusRunning, StatusWaiting:
+	case StatusRunning, StatusWaiting, StatusWarn:
 		return Warning
 	case StatusFailed:
 		return Danger

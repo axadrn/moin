@@ -571,22 +571,16 @@ func printNeeds(stdout io.Writer, rows []serverRow, latest string) {
 			continue
 		}
 		for _, app := range row.status.Apps {
-			switch {
-			case app.Stopped:
+			if app.Stopped {
 				lines = append(lines, terminal.Muted.Render(app.Name+" is stopped. Start it with ")+command(stdout, build.Name+" start --app "+app.Name+" --server "+row.server))
-			case !app.Running:
-				lines = append(lines, needLine(stdout, app.Name+" crashed. Its logs say why.", build.Name+" logs --app "+app.Name+" --server "+row.server))
 			}
 		}
-		for _, need := range row.status.Needs {
+		for _, need := range row.status.AllNeeds(row.server) {
 			if need.Soft {
 				lines = append(lines, terminal.Muted.Render(need.Text)+"\n  "+command(stdout, need.Command))
 				continue
 			}
 			lines = append(lines, needLine(stdout, need.Text, need.Command))
-		}
-		if row.status.PublicSSH {
-			lines = append(lines, needLine(stdout, row.server+": port 22 is open to the internet.", build.Name+" secure --server "+row.server))
 		}
 		if len(row.status.Watchers) == 0 {
 			lines = append(lines, needLine(stdout, row.server+" reports to no watcher. Nobody notices when it is gone.", build.Name+" watcher connect --server "+row.server)+"\n  "+terminal.Muted.Render("Or run your own: https://moin.run/docs/watcher"))

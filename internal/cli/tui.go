@@ -33,11 +33,12 @@ func openTUI(ctx context.Context, stdout io.Writer) error {
 		Logs: func(ctx context.Context, server, app string, out io.Writer) error {
 			return appLogs(ctx, server, app, 200, true, out, out)
 		},
-		Backups:  tuiBackups,
-		Releases: appReleases,
-		Restart:  restartApp,
-		Rollback: rollBack,
-		Backup:   backupNow,
+		Backups:        tuiBackups,
+		Releases:       appReleases,
+		ReleaseChoices: releaseChoices,
+		Restart:        restartApp,
+		Rollback:       rollBack,
+		Backup:         backupNow,
 		Restore: func(ctx context.Context, server, app, database, to string, said io.Writer) (daemon.Restored, error) {
 			return restoreCopy(ctx, server, app, database, to, "", nil, said)
 		},

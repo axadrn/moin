@@ -159,8 +159,9 @@ func TestPickerFollowsRename(t *testing.T) {
 }
 
 // A deploy's question starts with "+ New app". It asks for the name,
-// with the suggestion typed in: enter takes it as a new app. An app in
-// the list is an update.
+// with the suggestion typed in: enter takes it as a new app. A name
+// typed that matches no app is the suggestion then. An app in the list
+// is an update.
 func TestPickAppNew(t *testing.T) {
 	apps := []daemon.AppStatus{{Name: "shop", Running: true}, {Name: "blog", Running: true}}
 	suggest := "my-folder"
@@ -171,6 +172,7 @@ func TestPickAppNew(t *testing.T) {
 		{[]string{"", ""}, "my-folder"},
 		{[]string{"", "\x7f\x7f\x7f\x7f\x7f\x7fapp"}, "my-app"},
 		{[]string{"shop"}, "shop"},
+		{[]string{"blogx", ""}, "blogx"},
 	} {
 		got, err := pickApp(soon(t), on(test.typed...), apps, &suggest)
 		if err != nil || got != test.want {

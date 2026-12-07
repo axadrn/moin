@@ -87,6 +87,24 @@ func (a AppStatus) State() string {
 	return "crashed"
 }
 
+// AllNeeds is everything on the server that needs you, each with the
+// command that settles it, for the CLI and the TUI alike: an app that
+// crashed, what the daemon says, and port 22 open to the internet.
+// server is the name the laptop calls it.
+func (s Status) AllNeeds(server string) []Need {
+	var needs []Need
+	for _, app := range s.Apps {
+		if app.State() == "crashed" {
+			needs = append(needs, Need{Text: app.Name + " crashed. Its logs say why.", Command: build.Name + " logs --app " + app.Name + " --server " + server})
+		}
+	}
+	needs = append(needs, s.Needs...)
+	if s.PublicSSH {
+		needs = append(needs, Need{Text: server + ": port 22 is open to the internet.", Command: build.Name + " secure --server " + server})
+	}
+	return needs
+}
+
 // StatusHere looks at every app on this server.
 func StatusHere(ctx context.Context, dir string) Status {
 	a := newApps(dir)

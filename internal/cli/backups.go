@@ -313,7 +313,7 @@ func printBackup(stdout io.Writer, database databaseBackups, now time.Time) {
 		}
 		note := ""
 		if copy.ID == database.CheckedCopy && database.CheckError == "" {
-			note = badge(stdout, terminal.Success.Render(terminal.SymbolDone+" checked"), "checked")
+			note = badge(stdout, terminal.Badge(terminal.StatusOK, "checked"), "checked")
 		}
 		rows = append(rows, []string{copy.ID, copy.Where, human.Ago(copy.At, now), size, note})
 	}

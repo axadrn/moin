@@ -26,6 +26,9 @@ func TestLines(t *testing.T) {
 		{State("crashed"), "✗ crashed"},
 		{State("stopped"), "○ stopped"},
 		{Spinner(5), "◓"},
+		{Busy(5, "asking"), "◓ asking"},
+		{Badge(StatusOK, "checked"), "✓ checked"},
+		{Badge(StatusWarn, "no copy yet"), "! no copy yet"},
 		{Took(500 * time.Millisecond), ""},
 		{Took(3 * time.Second), "  3s"},
 	} {

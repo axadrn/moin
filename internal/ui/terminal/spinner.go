@@ -9,10 +9,16 @@ import (
 // frames are the running symbol, turning.
 var frames = []string{"◐", "◓", "◑", "◒"}
 
-// Spinner is the running symbol at frame, for waits on a terminal. The
-// caller counts the frames, about ten a second.
+// Spinner is the running symbol at frame, in the running color, for
+// waits on a terminal. The caller counts the frames, about ten a second.
 func Spinner(frame int) string {
-	return frames[frame%len(frames)]
+	return Warning.Render(frames[frame%len(frames)])
+}
+
+// Busy is the badge of something running, with its turning symbol at
+// frame, like "◐ asking".
+func Busy(frame int, text string) string {
+	return Warning.Render(frames[frame%len(frames)] + " " + text)
 }
 
 // Took is how long something took, muted, after its line. Under a second

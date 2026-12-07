@@ -147,12 +147,26 @@ func rollBack(ctx context.Context, server, app string, number int, log io.Writer
 // pickRelease asks which release to go back to, the cursor on the one
 // before the live one.
 func pickRelease(ctx context.Context, on tty, app string, releases []daemon.Release, now time.Time) (int, error) {
-	cursor := -1
-	var choices []terminal.Choice
+	choices, cursor := releaseChoices(releases, now)
+	if cursor < 0 {
+		return 0, fmt.Errorf("%s has no older deploy to go back to", app)
+	}
+	index, err := on.pick(ctx, "Go back to which deploy?", choices, cursor)
+	if err != nil {
+		return 0, err
+	}
+	return releases[index].Number, nil
+}
+
+// releaseChoices are the rows of a picker of releases, in the CLI and
+// the TUI alike: each with when, the code it runs, and live or the one
+// before. cursor is the row of the one before, or -1 when there is none.
+func releaseChoices(releases []daemon.Release, now time.Time) (choices []terminal.Choice, cursor int) {
+	cursor = -1
 	for index, release := range releases {
 		hint := []string{human.Ago(release.At, now)}
 		if what := release.What(); what != "" {
-			hint = append(hint, release.What())
+			hint = append(hint, what)
 		}
 		switch {
 		case release.Live:
@@ -163,14 +177,7 @@ func pickRelease(ctx context.Context, on tty, app string, releases []daemon.Rele
 		}
 		choices = append(choices, terminal.Choice{Name: "v" + strconv.Itoa(release.Number), Hint: strings.Join(hint, "  ")})
 	}
-	if cursor < 0 {
-		return 0, fmt.Errorf("%s has no older deploy to go back to", app)
-	}
-	index, err := on.pick(ctx, "Go back to which deploy?", choices, cursor)
-	if err != nil {
-		return 0, err
-	}
-	return releases[index].Number, nil
+	return choices, cursor
 }
 
 // releaseNumber reads a release like v3 or 3.

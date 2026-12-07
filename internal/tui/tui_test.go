@@ -50,6 +50,17 @@ func (f *fake) cli() CLI {
 		Releases: func(ctx context.Context, server, app string, said io.Writer) ([]daemon.Release, error) {
 			return f.releases, nil
 		},
+		ReleaseChoices: func(releases []daemon.Release, now time.Time) ([]terminal.Choice, int) {
+			cursor := -1
+			var choices []terminal.Choice
+			for index, release := range releases {
+				if release.Before {
+					cursor = index
+				}
+				choices = append(choices, terminal.Choice{Name: releaseName(release.Number)})
+			}
+			return choices, cursor
+		},
 		Restart: func(ctx context.Context, server, app string, log io.Writer) (daemon.Result, error) {
 			f.restarted = append(f.restarted, server+"/"+app)
 			return daemon.Result{App: app, Release: 4}, nil

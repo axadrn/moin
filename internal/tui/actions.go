@@ -179,23 +179,8 @@ func (m *model) askRollback() tea.Cmd {
 		m.message = terminal.Failed(known.err)
 		return nil
 	}
-	p := &terminal.Picker{Question: "Go back to which deploy of " + key.app + "?", Cursor: -1}
-	now := time.Now()
-	for index, release := range known.releases {
-		// When, the code it runs, then live or the one before.
-		hint := []string{human.Ago(release.At, now)}
-		if what := release.What(); what != "" {
-			hint = append(hint, terminal.Muted.Render(what))
-		}
-		switch {
-		case release.Live:
-			hint = append(hint, terminal.State("live"))
-		case release.Before:
-			hint = append(hint, terminal.Muted.Render("the one before"))
-			p.Cursor = index
-		}
-		p.Choices = append(p.Choices, terminal.Choice{Name: releaseName(release.Number), Hint: strings.Join(hint, "  ")})
-	}
+	p := &terminal.Picker{Question: "Go back to which deploy of " + key.app + "?"}
+	p.Choices, p.Cursor = m.cli.ReleaseChoices(known.releases, time.Now())
 	if p.Cursor < 0 {
 		m.message = terminal.Failed(key.app + " has no older deploy to go back to")
 		return nil

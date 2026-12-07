@@ -179,25 +179,28 @@ func pickServer(ctx context.Context, on tty, rows []serverRow, app string) (stri
 const newAppRow = "+ New app"
 
 // pickApp asks which of apps. With newApp, as for a deploy, the first
-// row is "+ New app", which asks for its name, with newApp typed in. A
-// name of an app there already asks whether to update it.
+// row is "+ New app", which the filter never hides. It asks for the
+// name, with newApp typed in, or what was typed when it matched no app.
+// A name of an app there already asks whether to update it.
 func pickApp(ctx context.Context, on tty, apps []daemon.AppStatus, newApp *string) (string, error) {
 	var choices []terminal.Choice
 	if newApp != nil {
-		choices = append(choices, terminal.Choice{Name: newAppRow})
+		choices = append(choices, terminal.Choice{Name: newAppRow, Always: true})
 	}
 	for _, each := range apps {
 		choices = append(choices, terminal.Choice{Name: each.Name, Hint: appState(on.out, each)})
 	}
-	index, err := on.pick(ctx, "Which app?", choices, 0)
-	if err != nil {
+	p := &terminal.Picker{Question: "Which app?", Choices: choices}
+	if err := on.ask(ctx, p); err != nil {
 		return "", err
 	}
-	if choices[index].Name != newAppRow {
-		return choices[index].Name, nil
+	if picked := choices[p.Picked()]; picked.Name != newAppRow {
+		return picked.Name, nil
 	}
-	name := *newApp
+	// A name typed that matches no app is the new app's name.
+	name := cmp.Or(p.Typed(), *newApp)
 	for {
+		var err error
 		if name, err = on.input(ctx, "Name of the new app?", name); err != nil {
 			return "", err
 		}

@@ -139,6 +139,8 @@ Every status shows as a colored dot or symbol plus a word, everywhere:
 | live | ● | online, live, the live deploy |
 | running | ◐ (animated where possible) | running, deploying |
 | done | ✓ muted | a deploy that succeeded but is no longer live |
+| ok | ✓ | all good, a backup that restored fine |
+| warn | ! | needs you, no copy yet |
 | failed | ✗ | failed, offline |
 | idle | ○ | new, unknown |
 
@@ -148,8 +150,8 @@ The TUI and the CLI draw everything from `internal/ui/terminal`, the
 terminal's sibling of the site's kit: the status colors as hex, the symbols
 above, `terminal.Badge` and `terminal.State`, and one part per job: the
 questions (`Picker`, `Input`, `Confirm`), the lines (`Done`, `Failed`,
-`Warn`, `Step`, `Hint`, `Note`, `Heading`, `Item`), `Table`, `Row`, `Keys`
-and `Spinner`. The CLI asks a question inline and shrinks it to one line;
+`Warn`, `Step`, `Hint`, `Note`, `Heading`, `Item`), `Table`, `Row`, `Keys`,
+`Spinner` and `Busy`. The CLI asks a question inline and shrinks it to one line;
 the TUI shows the very same part in a window. The accent is bold text and the
 brand mark reverse video, and the grays follow the terminal's background, so
 it works on light and dark terminals. Colors only when stdout is a terminal
