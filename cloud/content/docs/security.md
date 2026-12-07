@@ -209,10 +209,19 @@ moin update --server my-server
 
 Each release is signed. moin checks the signature before it installs anything. The signing key never leaves a protected place in GitHub: only a release tag reaches it, and only after a maintainer approves.
 
+How that works, in short:
+
+- A hash is the fingerprint of a file. Change one bit, and it is a different hash.
+- `SHA256SUMS` lists the hash of every file of a release.
+- The signature proves that list is ours. Only our private key can make it. Every moin checks it with the public key built into it.
+- So: the signature proves the list, the list names the hash, the hash proves the file. A file that does not match the signed list is never installed.
+
+The files:
+
 - Every download comes from the GitHub release: the binaries, `SHA256SUMS`, and two signatures of it.
 - `SHA256SUMS.sig` is for `moin update` and `moin update --server my-server`. They check it themselves.
 - `SHA256SUMS.sshsig` is for `cli.sh`. It checks it with `ssh-keygen`, which every Mac and Linux has. It needs OpenSSH 8.1 or newer: `ssh -V` says which.
-- Both are made with the same key. A spare key, kept offline, may sign one day instead.
+- Both are made with the same key. A second key, the spare, is kept offline. moin trusts both the same. So the spare can take over when the first key is lost, but it cannot block a stolen one. That takes a new release without the stolen key.
 
 Check a download by hand, the way `cli.sh` does:
 
