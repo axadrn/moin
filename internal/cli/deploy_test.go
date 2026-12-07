@@ -264,3 +264,54 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 		})
 	}
 }
+
+// TestInstallScript runs the script a server runs to take a new moin, in
+// a folder of the test in place of the server's: it installs what arrived
+// whole and says this version, and changes nothing otherwise.
+func TestInstallScript(t *testing.T) {
+	for _, tool := range []string{"sh", "sha256sum"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skip(tool + " is not here")
+		}
+	}
+	good := "#!/bin/sh\necho '" + build.Name + " " + build.Version + "'\n"
+	other := "#!/bin/sh\necho '" + build.Name + " v0.0.1'\n"
+	for _, test := range []struct {
+		name, body, sent string
+		ok               bool
+	}{
+		{"whole", good, good, true},
+		{"cut off", good, good[:len(good)/2], false},
+		{"another version", other, other, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			binary := filepath.Join(dir, "bin", build.Name)
+			if err := os.MkdirAll(filepath.Dir(binary), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(binary, []byte("old"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			script := strings.ReplaceAll(installScript([]byte(test.body)), remoteBinary, binary)
+			script = strings.ReplaceAll(script, "/etc/systemd/system/", dir+"/")
+			// Quoted as sendBinary sends it, through the login shell.
+			cmd := exec.Command("sh", "-c", shellJoin([]string{"sh", "-c", script}))
+			cmd.Stdin = strings.NewReader(test.sent)
+			out, err := cmd.CombinedOutput()
+			if (err == nil) != test.ok {
+				t.Fatalf("the script ended with %v, want ok %v:\n%s", err, test.ok, out)
+			}
+			want := "old"
+			if test.ok {
+				want = test.body
+			}
+			if got, _ := os.ReadFile(binary); string(got) != want {
+				t.Errorf("the binary is %q, want %q", got, want)
+			}
+			if _, err := os.Stat(binary + ".new"); !os.IsNotExist(err) {
+				t.Errorf("%s.new is still there: %v", binary, err)
+			}
+		})
+	}
+}
