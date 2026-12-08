@@ -80,7 +80,7 @@ func warnNewer(stderr io.Writer, latest <-chan string) {
 		return
 	}
 	fmt.Fprintln(stderr)
-	fmt.Fprintln(stderr, terminal.Warning.Bold(true).Render(fmt.Sprintf("%s %s is out, you run %s.", build.Name, version, build.Version)))
+	warn(stderr, fmt.Sprintf("%s %s is out, you run %s.", build.Name, version, build.Version))
 	note(stderr, "What is new: "+releasePage(version))
 	hint(stderr, "Update this CLI with", build.Name+" update")
 }

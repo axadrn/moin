@@ -151,11 +151,12 @@ terminal's sibling of the site's kit: the status colors as hex, the symbols
 above, `terminal.Badge` and `terminal.State`, and one part per job: the
 questions (`Picker`, `Input`, `Confirm`), the lines (`Done`, `Failed`,
 `Warn`, `Step`, `Hint`, `Note`, `Heading`, `Item`), `Table`, `Row`, `Keys`,
-`Spinner` and `Busy`. The CLI asks a question inline and shrinks it to one line;
-the TUI shows the very same part in a window. The accent is bold text and the
-brand mark reverse video, and the grays follow the terminal's background, so
-it works on light and dark terminals. Colors only when stdout is a terminal
-and `NO_COLOR` is unset; CI logs stay plain text.
+`Spinner` and `Busy`, and `Spread` and `Hang` for a line's layout. The CLI
+asks a question inline and shrinks it to one line; the TUI shows the very
+same part in a window. The accent is bold text and the brand mark reverse
+video. The CLI's grays read on light and dark backgrounds alike; the TUI's
+follow its background. Colors only when stdout is a terminal and `NO_COLOR`
+is unset; CI logs stay plain text.
 
 CLI output: one line per fact, the result last. `✓` for done, `✗` with the
 reason for failures, `→` for steps, logs indented and dimmed, the next command

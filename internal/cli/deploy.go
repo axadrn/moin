@@ -453,7 +453,7 @@ func warnOtherVersion(stdout io.Writer, server, version string) {
 	if version == build.Version || !build.IsRelease(version) || !build.IsRelease(build.Version) {
 		return
 	}
-	fmt.Fprintln(stdout, terminal.Warning.Render(fmt.Sprintf("%s runs %s %s, this CLI is %s.", server, build.Name, version, build.Version)))
+	warn(stdout, fmt.Sprintf("%s runs %s %s, this CLI is %s.", server, build.Name, version, build.Version))
 	hint(stdout, "Put this version there with", build.Name+" update --server "+server)
 }
 

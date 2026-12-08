@@ -13,11 +13,24 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// The grays follow the terminal's background, light or dark: SetDark
-// sets them. Line is a hairline rule, Border the frame of a window.
+// Line is a hairline rule, Border the frame of a window. Both are grays,
+// set with Muted and Dim.
 var (
 	Line   color.Color
 	Border color.Color
+)
+
+// gray is one gray of the palette in three shades: for a light
+// background, one that reads on either, and for a dark background.
+type gray struct{ light, either, dark string }
+
+// The grays. The CLI keeps the shades that read on either background;
+// the TUI hears its background from Bubble Tea and picks with SetDark.
+var (
+	mutedGray  = gray{"#52525b", "#71717a", "#a1a1aa"}
+	dimGray    = gray{"#a1a1aa", "#71717a", "#52525b"}
+	lineGray   = gray{"#e4e4e7", "#71717a", "#27272a"}
+	borderGray = gray{"#d4d4d8", "#71717a", "#3f3f46"}
 )
 
 // Symbols. Status symbols always come with a word, never alone.
@@ -36,7 +49,7 @@ const (
 // Text styles. Colors carry status only, green, amber and red; the brand
 // is monochrome, like the web UI. The accent is bold text in the
 // terminal's own foreground color, so it works on light and dark
-// terminals. Muted and Dim are set by SetDark.
+// terminals. Muted and Dim are grays: SetDark changes them.
 var (
 	Bold    = lipgloss.NewStyle().Bold(true)
 	Muted   lipgloss.Style
@@ -48,17 +61,25 @@ var (
 	Danger  = lipgloss.NewStyle().Foreground(lipgloss.Color("#FF5A4E"))
 )
 
-func init() { SetDark(true) }
+func init() { setGrays(func(g gray) string { return g.either }) }
 
-// SetDark sets the grays for a dark or a light background. The CLI asks
-// the terminal once, the TUI hears it from Bubble Tea. Until then they
-// are the ones for dark, which most terminals have.
+// SetDark sets the grays for a dark or a light background, for the TUI,
+// which hears it from Bubble Tea.
 func SetDark(dark bool) {
-	pick := lipgloss.LightDark(dark)
-	Muted = lipgloss.NewStyle().Foreground(pick(lipgloss.Color("#52525b"), lipgloss.Color("#a1a1aa")))
-	Dim = lipgloss.NewStyle().Foreground(pick(lipgloss.Color("#a1a1aa"), lipgloss.Color("#52525b")))
-	Line = pick(lipgloss.Color("#e4e4e7"), lipgloss.Color("#27272a"))
-	Border = pick(lipgloss.Color("#d4d4d8"), lipgloss.Color("#3f3f46"))
+	setGrays(func(g gray) string {
+		if dark {
+			return g.dark
+		}
+		return g.light
+	})
+}
+
+// setGrays sets every gray to the shade that shade picks of it.
+func setGrays(shade func(gray) string) {
+	Muted = lipgloss.NewStyle().Foreground(lipgloss.Color(shade(mutedGray)))
+	Dim = lipgloss.NewStyle().Foreground(lipgloss.Color(shade(dimGray)))
+	Line = lipgloss.Color(shade(lineGray))
+	Border = lipgloss.Color(shade(borderGray))
 }
 
 // Status kinds map every status word of servers, apps and deploys to one look.

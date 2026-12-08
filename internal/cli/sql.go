@@ -84,7 +84,7 @@ func sqlCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 			return printJSON(stdout, result)
 		}
 		if *write && !*tables {
-			done(stdout, "%s changed in %s of %s", human.Counted(result.Affected, "row"), result.Database, app)
+			done(stdout, "%s changed in %s of %s", human.Counted(result.Affected, "row", "rows"), result.Database, app)
 			if result.Copy != "" {
 				hint(stdout, "Undo it with", restoreLine(app, server, "", daemon.BeforeSQL))
 			}
@@ -150,7 +150,7 @@ func printRows(stdout io.Writer, result daemon.SQLResult) {
 	}
 	table(stdout, result.Columns, rows)
 	if result.More {
-		fmt.Fprintln(stdout, terminal.Muted.Render("Only the first "+human.Counted(len(result.Rows), "row")+". More with --limit, all of every value with --json."))
+		fmt.Fprintln(stdout, terminal.Muted.Render("Only the first "+human.Counted(len(result.Rows), "row", "rows")+". More with --limit, all of every value with --json."))
 	}
 }
 

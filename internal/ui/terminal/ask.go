@@ -32,10 +32,12 @@ func Ask(ctx context.Context, in io.Reader, out io.Writer, part Part) error {
 	switch {
 	case ctx.Err() != nil:
 		return ctx.Err()
+	case err != nil:
+		return err
 	case !part.Done() || part.Stopped():
 		return ErrStopped
 	}
-	return err
+	return nil
 }
 
 // asking runs a part until it is done.

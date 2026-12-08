@@ -360,7 +360,7 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 		done(stdout, "%s runs %s now. Deploy an app from its folder: `%s deploy --app <app> --server %s`", line.name, build.Name, build.Name, line.name)
 		return nil
 	}
-	done(stdout, "This is %s, with %s. `%s` shows it now", line.name, human.Counted(len(status.Apps), "app"), build.Name)
+	done(stdout, "This is %s, with %s. `%s` shows it now", line.name, human.Counted(len(status.Apps), "app", "apps"), build.Name)
 	return nil
 }
 

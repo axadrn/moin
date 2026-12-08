@@ -316,3 +316,14 @@ func TestPrintNeedsOutdated(t *testing.T) {
 		t.Errorf("printNeeds wrote\n%s", out.String())
 	}
 }
+
+// With no servers, each list says so and how to add one.
+func TestNoServers(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, command := range []string{"keys", "servers", "alerts", "networks", "registry", "knocks", "watcher"} {
+		var out strings.Builder
+		if code := Run([]string{command}, strings.NewReader(""), &out, io.Discard); code != 0 || !strings.Contains(out.String(), "No servers yet.") {
+			t.Errorf("%s: exit %d, said %q", command, code, out.String())
+		}
+	}
+}

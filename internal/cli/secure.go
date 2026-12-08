@@ -50,8 +50,9 @@ func offerClose(ctx context.Context, server string, stdin io.Reader, stdout io.W
 		hint(stdout, "Port 22 of "+server+" is open to the internet. Close it, SSH only over Tailscale:", build.Name+" secure --server "+server)
 		return nil
 	}
+	// The deploy worked: esc is a no, like n.
 	closeSSH := &terminal.Confirm{Question: "Close public SSH, only Tailscale from now on?"}
-	if err := on.ask(ctx, closeSSH); err != nil {
+	if err := on.ask(ctx, closeSSH); err != nil && ctx.Err() != nil {
 		return err
 	}
 	if !closeSSH.Yes {

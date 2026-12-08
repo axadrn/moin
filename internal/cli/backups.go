@@ -877,7 +877,7 @@ func alerts(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 			note(stdout, "Alerts nobody yet: what goes wrong only shows in its log.")
 		}
 		for index, name := range each.Alerts {
-			fmt.Fprintln(stdout, "  "+terminal.Muted.Render(strconv.Itoa(index+1))+"  "+name)
+			fmt.Fprintln(stdout, terminal.Item(strconv.Itoa(index+1)+"  "+name, ""))
 		}
 	}
 	hint(stdout, "Add one with", build.Name+" alerts add telegram --server "+listedServer(list[0].Server, len(list)))

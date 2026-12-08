@@ -74,6 +74,7 @@ func TestDuration(t *testing.T) {
 	}
 }
 
+// One for 1, many for every other number.
 func TestCounted(t *testing.T) {
 	for _, test := range []struct {
 		n    int
@@ -83,14 +84,11 @@ func TestCounted(t *testing.T) {
 		{1, "1 copy"},
 		{2, "2 copies"},
 	} {
-		if got := Counted(test.n, "copy"); got != test.want {
+		if got := Counted(test.n, "copy", "copies"); got != test.want {
 			t.Errorf("Counted(%d) = %q, want %q", test.n, got, test.want)
 		}
 	}
-	if Counted(1, "app") != "1 app" || Counted(2, "app") != "2 apps" || Counted(int64(0), "row") != "0 rows" {
-		t.Error("Counted apps and rows")
-	}
-	if got := Counted(2, "key"); got != "2 keys" {
-		t.Errorf("Counted(2 keys) = %q", got)
+	if got := Counted(int64(1), "row", "rows"); got != "1 row" {
+		t.Errorf("Counted(int64) = %q", got)
 	}
 }

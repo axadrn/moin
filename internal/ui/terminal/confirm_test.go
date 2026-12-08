@@ -25,4 +25,8 @@ func TestConfirm(t *testing.T) {
 	if press(c, "x"); c.Done() {
 		t.Error("x answered the question")
 	}
+	added := &Confirm{Question: "Is it added?", No: "Not added yet."}
+	if press(added, "n"); plain(added.Line()) != "Not added yet." {
+		t.Errorf("a no with its own line: %q", plain(added.Line()))
+	}
 }

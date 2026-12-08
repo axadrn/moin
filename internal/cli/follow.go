@@ -62,7 +62,7 @@ func follow(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 			note(stdout, "Follows nothing. You deploy it.")
 		}
 		if each.Problem != "" {
-			fmt.Fprintln(stdout, "  "+terminal.Warning.Render(each.Problem))
+			fmt.Fprintln(stdout, terminal.Item(terminal.Warn(each.Problem), ""))
 		}
 	}
 	if len(list) > 0 {
@@ -155,11 +155,11 @@ func startFollow(ctx context.Context, server, app, repo, branch string, stdin io
 			fmt.Fprintln(stdout, terminal.Muted.Render("On GitHub: https://github.com/"+owner+"/settings/keys/new. Leave Allow write access off."))
 		}
 		if on, ok := onTerminal(ctx); ok {
-			added := &terminal.Confirm{Question: "Is it added?"}
-			if err := on.ask(ctx, added); err != nil {
-				return err
-			}
-			if !added.Yes {
+			// The server follows already: a no only means it cannot read
+			// the repo yet.
+			added := &terminal.Confirm{Question: "Is it added?", No: "Not added yet."}
+			if err := on.ask(ctx, added); err != nil || !added.Yes {
+				tryAgain(stdout, server, app)
 				return errReported
 			}
 		}
@@ -174,12 +174,18 @@ func startFollow(ctx context.Context, server, app, repo, branch string, stdin io
 		if !errors.As(err, &said) {
 			printError(stdout, err)
 		}
-		hint(stdout, server+" tries again every minute, and alerts once while it cannot read it. Stop with", build.Name+" follow rm --app "+app+" --server "+server)
+		tryAgain(stdout, server, app)
 		return errReported
 	}
 	done(stdout, "%s follows %s. It deploys %s within a minute, then each new commit", app, branch, check.Head[:min(len(check.Head), 7)])
 	note(stdout, "Whoever can push to "+branch+" deploys to "+server+". A deploy that fails alerts.")
 	return nil
+}
+
+// tryAgain says that the server keeps trying to read the repo, and how
+// to stop it.
+func tryAgain(stdout io.Writer, server, app string) {
+	hint(stdout, server+" tries again every minute, and alerts once while it cannot read it. Stop with", build.Name+" follow rm --app "+app+" --server "+server)
 }
 
 // addDeployKey adds the key to the repo with gh, when gh is installed

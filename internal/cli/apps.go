@@ -82,15 +82,15 @@ func rollback(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	if err := flags.parse(args); err != nil {
 		return err
 	}
+	// With --json, stdout is for the JSON alone: the questions and the
+	// log go to stderr.
+	log := stdout
+	if flags.json() {
+		ctx, log = onStderr(ctx, stdin), colors(os.Stderr)
+	}
 	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
 		return err
-	}
-	// With --json, stdout is for the JSON alone: the picker and the log go
-	// to stderr.
-	log := stdout
-	if flags.json() {
-		log = colors(os.Stderr)
 	}
 	return onApp(ctx, flags, app, func(server string) error {
 		number, err := rollbackTarget(ctx, server, app, *to, flags.yes())

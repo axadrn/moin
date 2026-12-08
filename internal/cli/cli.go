@@ -14,7 +14,6 @@ import (
 	"strings"
 	"syscall"
 
-	"charm.land/lipgloss/v2"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/ui/terminal"
@@ -86,8 +85,6 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	stdout, stderr = colors(stdout), colors(stderr)
 	if canAsk(stdin, stdout) {
 		ctx = withTerminal(ctx, stdin, stdout)
-		// The grays follow the terminal's background, light or dark.
-		terminal.SetDark(lipgloss.HasDarkBackground(stdin.(*os.File), raw(stdout).(*os.File)))
 	}
 	if checksUpdates(args) && isTTY(stderr) {
 		defer warnNewer(stderr, askNewer(ctx))

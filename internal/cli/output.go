@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/charmbracelet/colorprofile"
 	"golang.org/x/term"
@@ -97,7 +98,8 @@ func hint(w io.Writer, lead, next string) {
 
 // noServers says there is no server yet, and how to add one.
 func noServers(w io.Writer) {
-	noServers(w)
+	fmt.Fprintln(w, "No servers yet.")
+	hint(w, "Add one:", build.Name+" servers add <user@host>")
 }
 
 // errReported is an error whose message is already on the screen.
@@ -106,11 +108,11 @@ var errReported = errors.New("reported")
 // printError writes an error as ✗ and a sentence that says what to do.
 // On a terminal it wraps at spaces, never in a word.
 func printError(w io.Writer, err error) {
-	message := commands(w, explain(err))
+	width := 0
 	if isTTY(w) {
-		message = strings.Join(terminal.Wrap(message, terminalWidth()-2), "\n  ")
+		width = terminalWidth()
 	}
-	fmt.Fprintln(w, terminal.Failed(message))
+	fmt.Fprintln(w, strings.Join(terminal.Hang(terminal.Failed(""), commands(w, explain(err)), width), "\n"))
 }
 
 // explain is what an error says. It is never capitalized: it may start

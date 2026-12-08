@@ -47,7 +47,7 @@ func networks(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 		for _, network := range each.Networks {
 			fmt.Fprintln(stdout, terminal.Item(network.Name, ""))
 			for _, app := range network.Apps {
-				fmt.Fprintln(stdout, "    "+app.Answers+"  "+terminal.Muted.Render(app.App+", service "+app.Service))
+				fmt.Fprintln(stdout, "  "+terminal.Item(app.Answers, app.App+", service "+app.Service))
 			}
 		}
 	}

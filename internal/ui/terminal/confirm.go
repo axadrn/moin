@@ -1,12 +1,18 @@
 package terminal
 
-import tea "charm.land/bubbletea/v2"
+import (
+	"cmp"
+
+	tea "charm.land/bubbletea/v2"
+)
 
 // Confirm asks yes or no before a step that changes something. y says
-// yes; n and enter say no; esc stops.
+// yes; n and enter say no; esc stops. No is the line a no or a stop
+// leaves, "Nothing changed." when it is empty.
 type Confirm struct {
 	Question string
 	Yes      bool
+	No       string
 
 	answered bool
 	stopped  bool
@@ -38,11 +44,10 @@ func (c *Confirm) View() tea.View {
 	return tea.NewView(question(c.Question) + " " + Muted.Render("[y/N]"))
 }
 
-// Line is what the question leaves: ✓ and the question on yes, else that
-// nothing changed.
+// Line is what the question leaves: ✓ and the question on yes, else No.
 func (c *Confirm) Line() string {
 	if !c.Yes {
-		return Muted.Render("Nothing changed.")
+		return Muted.Render(cmp.Or(c.No, "Nothing changed."))
 	}
 	return answered(c.Question, Bold.Render("yes"))
 }

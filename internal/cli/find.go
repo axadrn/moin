@@ -159,7 +159,7 @@ func pickMissing(ctx context.Context, on tty, flags *flagSet, rows []serverRow) 
 func pickServer(ctx context.Context, on tty, rows []serverRow, app string) (string, error) {
 	var choices []terminal.Choice
 	for _, row := range rows {
-		hint := terminal.Muted.Render(human.Counted(len(row.status.Apps), "app"))
+		hint := terminal.Muted.Render(human.Counted(len(row.status.Apps), "app", "apps"))
 		switch {
 		case row.err != nil:
 			hint = terminal.Danger.Render(unreachable(row.err))
