@@ -224,7 +224,7 @@ func (p *progress) line(raw string) {
 	if !p.tty {
 		switch {
 		case !isStep:
-			fmt.Fprintln(p.w, "    "+terminal.Noise(text))
+			fmt.Fprintln(p.w, toolLine(text, 0))
 		case !strings.HasSuffix(text, " is live"):
 			// "v2 is live" the result says, with the address, after the
 			// wait for a new address's certificate.
@@ -261,7 +261,7 @@ func (p *progress) finish(failed bool) {
 	took := terminal.Took(time.Since(p.since))
 	if failed {
 		for _, line := range p.tail {
-			fmt.Fprintln(p.w, "    "+terminal.Noise(terminal.Fit(line, max(terminalWidth()-5, 10))))
+			fmt.Fprintln(p.w, toolLine(line, terminalWidth()))
 		}
 		fmt.Fprintln(p.w, terminal.Failed(p.current+took))
 	} else {
@@ -281,10 +281,19 @@ func (p *progress) draw() {
 	took := terminal.Took(time.Since(p.since))
 	lines := []string{terminal.Spinner(p.frame) + " " + terminal.Fit(p.current, max(width-2-lipgloss.Width(took), 10)) + took}
 	for _, line := range p.tail[max(len(p.tail)-liveLines, 0):] {
-		lines = append(lines, "    "+terminal.Dim.Render(terminal.Fit(line, max(width-5, 10))))
+		lines = append(lines, toolLine(line, width))
 	}
 	fmt.Fprint(p.w, strings.Join(lines, "\n"))
 	p.drawn = len(lines)
+}
+
+// toolLine is one line of tool output under a step, indented, as Noise
+// shows it. With a width it is cut to fit in one row.
+func toolLine(line string, width int) string {
+	if width > 0 {
+		line = terminal.Fit(line, max(width-5, 10))
+	}
+	return "    " + terminal.Noise(line)
 }
 
 // clear removes what draw wrote; the caller holds mu.
