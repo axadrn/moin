@@ -18,7 +18,7 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 // moin cloud is the watcher we run. `moin watcher connect --server my-server` without
@@ -184,7 +184,7 @@ func cloudSignIn(ctx context.Context, stdout io.Writer) (cloudSession, error) {
 	if _, err := session.call(ctx, http.MethodPost, "/api/cli/login", nil, &login); err != nil {
 		return session, err
 	}
-	step(stdout, "Sign in to %s in the browser, and allow the code %s: %s", cloudName, style.Bold.Render(login.Code), login.URL)
+	step(stdout, "Sign in to %s in the browser, and allow the code %s: %s", cloudName, terminal.Bold.Render(login.Code), login.URL)
 	// The browser opens only a page of moin cloud, never another address
 	// or scheme an answer names.
 	if strings.HasPrefix(login.URL, session.URL+"/") {
@@ -278,7 +278,7 @@ func cloudConnect(ctx context.Context, server string, stdin io.Reader, stdout io
 // reporting there.
 func cloudDisconnect(ctx context.Context, server string, yes bool, stdin io.Reader, stdout io.Writer) error {
 	question := fmt.Sprintf("Stop watching %s in %s? Nobody gets a mail when it goes silent.", server, cloudName)
-	if err := confirm(stdin, stdout, yes, question); err != nil {
+	if err := confirm(ctx, yes, question); err != nil {
 		return err
 	}
 	status, err := cloudCall(ctx, stdin, stdout, http.MethodDelete, "/api/cloud/servers/"+url.PathEscape(server), nil, nil)
@@ -314,7 +314,7 @@ func cloudLogout(ctx context.Context, stdout io.Writer) error {
 	}
 	done(stdout, "This laptop is signed out of %s. Your servers keep reporting", cloudName)
 	if ended != nil && !errors.Is(ended, errSessionEnded) {
-		fmt.Fprintln(stdout, style.Warning.Render("!")+" "+ended.Error())
+		fmt.Fprintln(stdout, terminal.Warn(ended.Error()))
 		hint(stdout, "Sign the session out there on", session.URL+"/cloud/settings")
 	}
 	return nil

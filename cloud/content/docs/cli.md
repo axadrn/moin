@@ -43,6 +43,7 @@ You typed `moin logs` and forgot which app. On a terminal, moin asks. One questi
 ? Which server?
 ▌ web-1  3 apps
   web-2  1 app
+↑↓ move · enter pick · esc stop
 ```
 
 - `↑` `↓` move. Type a few letters to make a long list short. `enter` picks. `esc` stops, and nothing runs.
@@ -51,12 +52,12 @@ You typed `moin logs` and forgot which app. On a terminal, moin asks. One questi
 - A question you answered shrinks to one line. At the end moin shows the whole command. Next time you can type it right away. Other values you typed show as placeholders there, like `<domain>`, so a secret never shows:
 
   ```text
-  ✓ Server  web-1
-  ✓ App     shop
+  ✓ Which server? web-1
+  ✓ Which app? shop
   → moin logs --app shop --server web-1
   ```
 
-- A command that removes something still asks `y/N` after the picks. `--yes` skips only that `y/N`. It never picks a server or an app for you.
+- A command that removes something still asks `y/N` after the picks: `y` says yes, `n` or `enter` say no. `--yes` skips only that `y/N`. It never picks a server or an app for you.
 - moin asks only when you type into a terminal and it prints to one. A script, a pipe, a file like `moin logs > out.txt`, or a run with `CI` set gets no question. It gets the stop with the command to type, as above. An AI agent that runs in a real terminal should turn the picker off once.
 
 Don't want to be asked? Turn it off:
@@ -69,7 +70,7 @@ Then a missing `--server` or `--app` stops, also on a terminal. `moin config set
 
 ## Leave a value out
 
-The app and the server are asked with the picker, above. Other values are asked on a terminal: a list to pick from, like an alert kind or a database, or a question, like the key file, the domain or the watcher token. In scripts, pass the flags. Without a terminal moin stops and names the one to pass.
+The app and the server are asked with the picker, above. Other values are asked on a terminal, the same way: a list to pick from, like an alert kind, a database or the deploy to go back to, or a question, like the key file, the domain or the watcher token. A secret, like a token or a password, never shows as you type or paste it. In scripts, pass the flags. Without a terminal moin stops and names the one to pass.
 
 ## The terminal UI
 
@@ -102,7 +103,7 @@ Pick an app and press Enter: its logs, following. `esc` goes back.
 | `?` | the keys. Any key closes them |
 | `q` | quit |
 
-Each step that changes a server asks first, then shows a spinner. The same actions are the commands below. Deploy from the app's folder with `moin deploy --app my-app --server my-server`.
+Each step that changes a server asks first, in a window, with the same questions as the CLI: a list picks with `↑` `↓`, typing and `enter`; yes or no takes `y` or `n`. `esc` stops. Then it shows a spinner. The same actions are the commands below. Deploy from the app's folder with `moin deploy --app my-app --server my-server`.
 
 Before your first server, `moin` shows three steps: `moin servers add <user@host>`, `cd my-app`, `moin deploy --app my-app --server <name>`. Without a terminal, `moin` prints the table instead. So does `moin apps`.
 
@@ -291,7 +292,7 @@ moin daemon uninstall
 ```
 
 ```text
-? Remove moin from this server? The apps keep running. [y/N] y
+✓ Remove moin from this server? The apps keep running. yes
 → stopping the moin-daemon service
 → removing /usr/local/bin/moin
 ✓ moin is removed from this server

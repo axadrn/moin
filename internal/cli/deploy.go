@@ -22,7 +22,7 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/human"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 // deploy is `moin deploy --app <app> --server <server>`: it sends the
@@ -59,7 +59,7 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	// With --json, stdout is for the JSON alone: the log goes to stderr.
 	log := stdout
 	if flags.json() {
-		log = terminal(os.Stderr)
+		log = colors(os.Stderr)
 	}
 	// What to send first: without a commit there is nothing to deploy,
 	// wherever it goes.
@@ -74,10 +74,10 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		upstream, ok := onRemote(ctx)
 		pushed = &ok
 		if upstream != "" && !ok && !flags.json() {
-			fmt.Fprintln(log, style.Warning.Render("!")+" "+from+" is not on "+upstream+" yet. Deploying it anyway.")
+			fmt.Fprintln(log, terminal.Warn(from+" is not on "+upstream+" yet. Deploying it anyway."))
 		}
 	}
-	fmt.Fprintf(log, "%s · %s → %s\n", style.Bold.Render(app), from, server)
+	fmt.Fprintf(log, "%s · %s → %s\n", terminal.Bold.Render(app), from, server)
 	if err := checkServer(ctx, server, log); err != nil {
 		return err
 	}
@@ -107,13 +107,13 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	}
 	printLive(stdout, result, server, len(result.Databases) == 0 || hasBucket(ctx, server))
 	for _, port := range result.Published {
-		fmt.Fprintln(stdout, style.Warning.Render("!")+" "+port.Text()+".")
+		fmt.Fprintln(stdout, terminal.Warn(port.Text()+"."))
 	}
 	if result.Release == 1 {
 		if status, err := quietStatus(ctx, server); err == nil && len(status.Watchers) == 0 {
 			fmt.Fprintln(stdout)
-			fmt.Fprintln(stdout, "  "+style.Muted.Render("Nobody watches "+server+" yet. If it dies at 3 a.m., your users tell you first."))
-			fmt.Fprintln(stdout, "  "+command(stdout, build.Name+" watcher connect --server "+server)+"   "+style.Muted.Render("30 days free. No card."))
+			note(stdout, "Nobody watches "+server+" yet. If it dies at 3 a.m., your users tell you first.")
+			fmt.Fprintln(stdout, "  "+command(stdout, build.Name+" watcher connect --server "+server)+"   "+terminal.Muted.Render("30 days free. No card."))
 		}
 		return offerClose(ctx, server, stdin, stdout)
 	}
@@ -158,7 +158,7 @@ func deploySource(ctx context.Context, image, catalogApp string, stdout io.Write
 		return "", errors.New("deploy sends the committed source of this folder: run it in a git repository with a commit, or deploy an app of the catalog with --catalog")
 	}
 	if dirty, _ := gitOutput(ctx, "status", "--porcelain"); dirty != "" {
-		fmt.Fprintln(stdout, style.Muted.Render("Changes that are not committed stay here: "+build.Name+" sends "+commit+"."))
+		fmt.Fprintln(stdout, terminal.Muted.Render("Changes that are not committed stay here: "+build.Name+" sends "+commit+"."))
 	}
 	if image != "" {
 		return commit + " with image " + image, nil
@@ -308,10 +308,10 @@ func printLive(stdout io.Writer, result daemon.Result, server string, bucket boo
 	}
 	done(stdout, "%s v%d is live: %s", result.App, result.Release, result.Addresses[0])
 	for _, address := range result.Addresses[1:] {
-		fmt.Fprintln(stdout, "  "+style.Muted.Render("also "+address))
+		note(stdout, "also "+address)
 	}
 	for _, address := range result.CertificatePending {
-		fmt.Fprintln(stdout, "  "+style.Muted.Render("No certificate yet for "+address+". It comes by itself once its DNS points at this server."))
+		note(stdout, "No certificate yet for "+address+". It comes by itself once its DNS points at this server.")
 	}
 	switch {
 	case len(result.Databases) == 0:
@@ -411,7 +411,7 @@ func setUp(ctx context.Context, server, name string, info serverInfo, yes bool, 
 	if info.version == "" && info.arch == "" {
 		return fmt.Errorf("%s is not a 64-bit Intel or ARM server, which %s needs", server, build.Name)
 	}
-	if err := confirm(stdin, stdout, yes, fmt.Sprintf("Set up %s on %s?", build.Name, server)); err != nil {
+	if err := confirm(ctx, yes, fmt.Sprintf("Set up %s on %s?", build.Name, server)); err != nil {
 		return err
 	}
 	if !info.docker {
@@ -453,7 +453,7 @@ func warnOtherVersion(stdout io.Writer, server, version string) {
 	if version == build.Version || !build.IsRelease(version) || !build.IsRelease(build.Version) {
 		return
 	}
-	fmt.Fprintln(stdout, style.Warning.Render(fmt.Sprintf("%s runs %s %s, this CLI is %s.", server, build.Name, version, build.Version)))
+	warn(stdout, fmt.Sprintf("%s runs %s %s, this CLI is %s.", server, build.Name, version, build.Version))
 	hint(stdout, "Put this version there with", build.Name+" update --server "+server)
 }
 

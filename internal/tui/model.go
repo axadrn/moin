@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -27,7 +28,6 @@ type model struct {
 	open func(url string) error
 
 	width, height int
-	isDark        bool
 	tab           tab
 
 	servers []server
@@ -45,9 +45,9 @@ type model struct {
 	// one is dropped.
 	screens int
 
-	picker   *picker
-	question *question
-	help     bool
+	// asking is the question open in a window, nil when none is.
+	asking *asking
+	help   bool
 
 	// action is what runs now, like a restart. Nothing else starts while
 	// it runs.
@@ -98,7 +98,7 @@ type action struct {
 }
 
 func newModel(ctx context.Context, cli CLI) *model {
-	m := &model{ctx: ctx, cli: cli, open: openBrowser, width: 80, height: 24, isDark: true, facts: map[appKey]*facts{}}
+	m := &model{ctx: ctx, cli: cli, open: openBrowser, width: 80, height: 24, facts: map[appKey]*facts{}}
 	for _, name := range cli.Servers {
 		m.servers = append(m.servers, server{name: name})
 	}
@@ -117,8 +117,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 	case tea.BackgroundColorMsg:
-		m.isDark = msg.IsDark()
+		terminal.SetDark(msg.IsDark())
 	case tea.KeyPressMsg:
+		if m.asking != nil && msg.String() != "ctrl+c" {
+			return m, m.answer(msg)
+		}
 		return m, m.pressed(msg.String())
 	case tickMsg:
 		return m, tea.Batch(m.askAll(), m.askFacts(), tick())

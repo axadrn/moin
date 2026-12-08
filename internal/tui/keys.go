@@ -4,17 +4,13 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// pressed handles one key. A question or a picker takes the keys while
-// it is open; then the help; then the logs or the lists.
+// pressed handles one key: the help takes it while it is open, then the
+// logs or the lists. An open question takes the keys before (Update).
 func (m *model) pressed(key string) tea.Cmd {
 	if key == "ctrl+c" {
 		return m.quit()
 	}
 	switch {
-	case m.question != nil:
-		return m.answer(key)
-	case m.picker != nil:
-		return m.pick(key)
 	case m.help:
 		m.help = false
 		return nil

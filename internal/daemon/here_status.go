@@ -32,6 +32,9 @@ type Status struct {
 	KnocksToday int64 `json:"knocks_today"`
 }
 
+// NoWatcher is what moin says of a server no watcher watches.
+const NoWatcher = "none: nobody notices when it is gone"
+
 // Need is one thing that needs you, and the command that settles it.
 type Need struct {
 	Text    string `json:"text"`
@@ -70,6 +73,36 @@ type AppStatus struct {
 	Image string `json:"image,omitempty"`
 	// Branch is the branch the app follows, "" when it follows none.
 	Branch string `json:"branch,omitempty"`
+}
+
+// State is how the app runs, in one word: running, stopped by you, or
+// crashed.
+func (a AppStatus) State() string {
+	switch {
+	case a.Running:
+		return "running"
+	case a.Stopped:
+		return "stopped"
+	}
+	return "crashed"
+}
+
+// AllNeeds is everything on the server that needs you, each with the
+// command that settles it, for the CLI and the TUI alike: an app that
+// crashed, what the daemon says, and port 22 open to the internet.
+// server is the name the laptop calls it.
+func (s Status) AllNeeds(server string) []Need {
+	var needs []Need
+	for _, app := range s.Apps {
+		if app.State() == "crashed" {
+			needs = append(needs, Need{Text: app.Name + " crashed. Its logs say why.", Command: build.Name + " logs --app " + app.Name + " --server " + server})
+		}
+	}
+	needs = append(needs, s.Needs...)
+	if s.PublicSSH {
+		needs = append(needs, Need{Text: server + ": port 22 is open to the internet.", Command: build.Name + " secure --server " + server})
+	}
+	return needs
 }
 
 // StatusHere looks at every app on this server.

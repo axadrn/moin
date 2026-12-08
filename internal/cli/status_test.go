@@ -22,7 +22,7 @@ func TestPrintNeedsShowsWhatTheServerSaid(t *testing.T) {
 		},
 	}}}
 	var out strings.Builder
-	printNeeds(terminal(&out), rows, "")
+	printNeeds(colors(&out), rows, "")
 	for _, want := range []string{
 		"! prod: port 22 is open to the internet.\n  `moin secure --server prod`",
 		"! shop: postgres has no backup yet.\n  `moin backups set --bucket <name> --server prod`",
@@ -217,7 +217,7 @@ func TestPrintNeedsStoppedCrashedWatcher(t *testing.T) {
 		{Name: "shop", Release: 7},
 	}}}}
 	var out strings.Builder
-	printNeeds(terminal(&out), rows, "")
+	printNeeds(colors(&out), rows, "")
 	for _, want := range []string{
 		"blog is stopped. Start it with `moin start --app blog --server prod`",
 		"! shop crashed. Its logs say why.\n  `moin logs --app shop --server prod`",
@@ -275,7 +275,7 @@ func TestServersOutdated(t *testing.T) {
 	writeCheck(file, updateCheck{Checked: time.Now(), Latest: "v1.0.0-beta.47"})
 
 	var out strings.Builder
-	if err := servers(t.Context(), nil, strings.NewReader(""), terminal(&out)); err != nil {
+	if err := servers(t.Context(), nil, strings.NewReader(""), colors(&out)); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"moin v1.0.0-beta.40 · outdated", "server-1 is outdated, newest v1.0.0-beta.47. Update it with `moin update --server server-1`"} {
@@ -295,7 +295,7 @@ func TestServersOutdated(t *testing.T) {
 
 	t.Setenv("MOIN_NO_UPDATE_CHECK", "1")
 	out.Reset()
-	if err := servers(t.Context(), nil, strings.NewReader(""), terminal(&out)); err != nil {
+	if err := servers(t.Context(), nil, strings.NewReader(""), colors(&out)); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(out.String(), "outdated") {
@@ -311,8 +311,19 @@ func TestPrintNeedsOutdated(t *testing.T) {
 		{server: "server-2", status: daemon.Status{Version: "v1.0.0-beta.47", Watchers: []string{"https://watcher.example.com"}}},
 	}
 	var out strings.Builder
-	printNeeds(terminal(&out), rows, "v1.0.0-beta.47")
+	printNeeds(colors(&out), rows, "v1.0.0-beta.47")
 	if !strings.Contains(out.String(), "server-1 is outdated, newest v1.0.0-beta.47. Update it with `moin update --server server-1`") || strings.Contains(out.String(), "server-2") {
 		t.Errorf("printNeeds wrote\n%s", out.String())
+	}
+}
+
+// With no servers, each list says so and how to add one.
+func TestNoServers(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	for _, command := range []string{"keys", "servers", "alerts", "networks", "registry", "knocks", "watcher"} {
+		var out strings.Builder
+		if code := Run([]string{command}, strings.NewReader(""), &out, io.Discard); code != 0 || !strings.Contains(out.String(), "No servers yet.") {
+			t.Errorf("%s: exit %d, said %q", command, code, out.String())
+		}
 	}
 }

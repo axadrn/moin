@@ -17,7 +17,7 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/human"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 // statusTimeout is how long `moin` waits for all servers together.
@@ -220,27 +220,26 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 		return printJSON(stdout, overviewJSON(rows, latest))
 	}
 	if len(rows) == 0 {
-		fmt.Fprintln(stdout, "No servers yet.")
-		hint(stdout, "Add one:", build.Name+" servers add <user@host>")
+		noServers(stdout)
 		return nil
 	}
 	lines := [][]string{}
 	var outdated []string
 	for _, row := range rows {
 		if row.err != nil {
-			lines = append(lines, []string{style.Bold.Render(row.server), badge(stdout, style.Badge(style.StatusFailed, unreachable(row.err)), unreachable(row.err)), "", style.Muted.Render(explain(row.err))})
+			lines = append(lines, []string{terminal.Bold.Render(row.server), badge(stdout, terminal.Badge(terminal.StatusFailed, unreachable(row.err)), unreachable(row.err)), "", terminal.Muted.Render(explain(row.err))})
 			continue
 		}
-		watchers := style.Warning.Render("none: nobody notices when it is gone")
+		watchers := terminal.Warning.Render(daemon.NoWatcher)
 		if len(row.status.Watchers) > 0 {
 			watchers = strings.Join(row.status.Watchers, " ")
 		}
 		runs := build.Name + " " + row.status.Version
 		if build.NewerVersion(latest, row.status.Version) {
-			runs = style.Muted.Render(runs + " · outdated")
+			runs = terminal.Muted.Render(runs + " · outdated")
 			outdated = append(outdated, outdatedLine(stdout, row.server, latest))
 		}
-		lines = append(lines, []string{style.Bold.Render(row.server), runs, strconv.Itoa(len(row.status.Apps)), watchers})
+		lines = append(lines, []string{terminal.Bold.Render(row.server), runs, strconv.Itoa(len(row.status.Apps)), watchers})
 	}
 	table(stdout, []string{"SERVER", "RUNS", "APPS", "WATCHERS"}, lines)
 	if len(outdated) > 0 {
@@ -253,7 +252,7 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 // outdatedLine says that server runs an older moin than latest, the
 // newest release, and how to update it.
 func outdatedLine(w io.Writer, server, latest string) string {
-	return style.Muted.Render(server+" is outdated, newest "+latest+". Update it with ") + command(w, strings.Join(updateCommands(server, latest), " && "))
+	return terminal.Muted.Render(server+" is outdated, newest "+latest+". Update it with ") + command(w, strings.Join(updateCommands(server, latest), " && "))
 }
 
 // updateCommands update server to latest, in their order. `moin update
@@ -325,7 +324,7 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 		return fmt.Errorf("%s runs %s %s, which does not say its name. Whoever has it on their laptop updates it first: `%s update --server <name>`. Then add it again: `%s servers add %s`", line.target, build.Name, info.version, build.Name, build.Name, line.target)
 	case status.Name == "":
 		// A new server: it gets a name.
-		if *name, err = askName(line.target, *name, stdin, stdout); err != nil {
+		if *name, err = askName(ctx, line.target, *name); err != nil {
 			return err
 		}
 	case *name != "" && *name != status.Name:
@@ -361,19 +360,20 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 		done(stdout, "%s runs %s now. Deploy an app from its folder: `%s deploy --app <app> --server %s`", line.name, build.Name, build.Name, line.name)
 		return nil
 	}
-	done(stdout, "This is %s, with %s. `%s` shows it now", line.name, counted(len(status.Apps), "app"), build.Name)
+	done(stdout, "This is %s, with %s. `%s` shows it now", line.name, human.Counted(len(status.Apps), "app", "apps"), build.Name)
 	return nil
 }
 
 // askName is the name of a new server: given, or asked on a terminal.
 // Without a terminal it stops with the command that names it.
-func askName(target, given string, stdin io.Reader, stdout io.Writer) (string, error) {
-	if given == "" && !isTerminal(stdin) {
+func askName(ctx context.Context, target, given string) (string, error) {
+	on, ok := onTerminal(ctx)
+	if given == "" && !ok {
 		return "", fmt.Errorf("the new server needs a name: `%s servers add %s --name <name>`", build.Name, target)
 	}
 	if given == "" {
 		var err error
-		if given, err = ask(stdin, stdout, "Name for this server, like web-1?", ""); err != nil {
+		if given, err = on.input(ctx, "Name for this server, like web-1?", ""); err != nil {
 			return "", err
 		}
 	}
@@ -400,10 +400,10 @@ func removeServerCommand(ctx context.Context, args []string, stdin io.Reader, st
 	if err != nil {
 		return err
 	}
-	if !flags.yes() && !isTerminal(stdin) {
+	if _, ok := onTerminal(ctx); !flags.yes() && !ok {
 		return fmt.Errorf("this forgets %s on this laptop. Without a terminal, add --yes. Type: `%s servers rm --server %s --yes`", server, build.Name, server)
 	}
-	if err := confirm(stdin, stdout, flags.yes(), "Forget "+server+" on this laptop?"); err != nil {
+	if err := confirm(ctx, flags.yes(), "Forget "+server+" on this laptop?"); err != nil {
 		return err
 	}
 	if err := forgetServer(server); err != nil {
@@ -456,15 +456,15 @@ func renameServerCommand(ctx context.Context, args []string, stdout io.Writer) e
 	}
 	done(stdout, "%s is called %s now, for your whole team", server, name)
 	if renamed.Tailscale != "" {
-		fmt.Fprintln(stdout, style.Warning.Render("!")+" Tailscale kept its old name: "+renamed.Tailscale)
+		fmt.Fprintln(stdout, terminal.Warn("Tailscale kept its old name: "+renamed.Tailscale))
 	}
 	if reach != "" {
-		fmt.Fprintln(stdout, "  "+style.Muted.Render(build.Name+" reaches "+name+" at "+reach+" from now on, its tailnet address."))
+		note(stdout, build.Name+" reaches "+name+" at "+reach+" from now on, its tailnet address.")
 	}
 	if len(renamed.FormerNames) > 0 {
-		fmt.Fprintln(stdout, "  "+style.Muted.Render("Copies from before stay where they are, in "+strings.Join(renamed.FormerNames, "/ and ")+"/ in the bucket, until they expire. New ones go to "+name+"/."))
+		note(stdout, "Copies from before stay where they are, in "+strings.Join(renamed.FormerNames, "/ and ")+"/ in the bucket, until they expire. New ones go to "+name+"/.")
 	}
-	fmt.Fprintln(stdout, "  "+style.Muted.Render("Other laptops follow the next time they run `"+build.Name+"`, `"+build.Name+" servers` or `"+build.Name+" apps`."))
+	note(stdout, "Other laptops follow the next time they run `"+build.Name+"`, `"+build.Name+" servers` or `"+build.Name+" apps`.")
 	return nil
 }
 
@@ -547,18 +547,16 @@ func overview(ctx context.Context, name string, args []string, stdout io.Writer)
 // welcome is `moin` before the first server: what moin is, and the
 // three steps to an app on a server.
 func welcome(w io.Writer) {
-	fmt.Fprintln(w, style.Mark.Render(build.Name)+"  your app on your server. Backups checked every day.")
+	fmt.Fprintln(w, terminal.Mark.Render(build.Name)+"  your app on your server. Backups checked every day.")
 	fmt.Fprintln(w)
-	steps := [][3]string{
-		{"1", build.Name + " servers add <user@host>", "any server you can ssh to. It gets " + build.Name + " and a name"},
-		{"2", "cd my-app", "the app's folder, a git repository"},
-		{"3", build.Name + " deploy --app my-app --server <name>", "your app, live, with its backups"},
+	steps := [][]string{
+		{"  " + terminal.Muted.Render("1"), command(w, build.Name+" servers add <user@host>"), terminal.Muted.Render("any server you can ssh to. It gets " + build.Name + " and a name")},
+		{"  " + terminal.Muted.Render("2"), command(w, "cd my-app"), terminal.Muted.Render("the app's folder, a git repository")},
+		{"  " + terminal.Muted.Render("3"), command(w, build.Name+" deploy --app my-app --server <name>"), terminal.Muted.Render("your app, live, with its backups")},
 	}
-	for _, step := range steps {
-		fmt.Fprintln(w, "  "+style.Muted.Render(step[0])+"  "+command(w, step[1])+strings.Repeat(" ", max(42-len(step[1]), 1))+style.Muted.Render(step[2]))
-	}
+	fmt.Fprintln(w, terminal.Table(nil, steps, 0))
 	fmt.Fprintln(w)
-	fmt.Fprintln(w, style.Muted.Render("All commands: ")+command(w, build.Name+" help")+style.Muted.Render("   Docs: https://moin.run/docs"))
+	fmt.Fprintln(w, terminal.Muted.Render("All commands: ")+command(w, build.Name+" help")+terminal.Muted.Render("   Docs: https://moin.run/docs"))
 }
 
 // printNeeds says under the table what needs you, one thing each: a
@@ -569,35 +567,29 @@ func printNeeds(stdout io.Writer, rows []serverRow, latest string) {
 	var lines []string
 	for _, row := range rows {
 		if row.err != nil {
-			lines = append(lines, style.Danger.Render(style.SymbolFailed)+" "+commands(stdout, explain(row.err)))
+			lines = append(lines, terminal.Failed(commands(stdout, explain(row.err))))
 			continue
 		}
 		for _, app := range row.status.Apps {
-			switch {
-			case app.Stopped:
-				lines = append(lines, style.Muted.Render(app.Name+" is stopped. Start it with ")+command(stdout, build.Name+" start --app "+app.Name+" --server "+row.server))
-			case !app.Running:
-				lines = append(lines, needLine(stdout, app.Name+" crashed. Its logs say why.", build.Name+" logs --app "+app.Name+" --server "+row.server))
+			if app.Stopped {
+				lines = append(lines, terminal.Muted.Render(app.Name+" is stopped. Start it with ")+command(stdout, build.Name+" start --app "+app.Name+" --server "+row.server))
 			}
 		}
-		for _, need := range row.status.Needs {
+		for _, need := range row.status.AllNeeds(row.server) {
 			if need.Soft {
-				lines = append(lines, style.Muted.Render(need.Text)+"\n  "+command(stdout, need.Command))
+				lines = append(lines, terminal.Muted.Render(need.Text)+"\n  "+command(stdout, need.Command))
 				continue
 			}
 			lines = append(lines, needLine(stdout, need.Text, need.Command))
 		}
-		if row.status.PublicSSH {
-			lines = append(lines, needLine(stdout, row.server+": port 22 is open to the internet.", build.Name+" secure --server "+row.server))
-		}
 		if len(row.status.Watchers) == 0 {
-			lines = append(lines, needLine(stdout, row.server+" reports to no watcher. Nobody notices when it is gone.", build.Name+" watcher connect --server "+row.server)+"\n  "+style.Muted.Render("Or run your own: https://moin.run/docs/watcher"))
+			lines = append(lines, needLine(stdout, row.server+" reports to no watcher. Nobody notices when it is gone.", build.Name+" watcher connect --server "+row.server)+"\n  "+terminal.Muted.Render("Or run your own: https://moin.run/docs/watcher"))
 		}
 		if build.NewerVersion(latest, row.status.Version) {
 			lines = append(lines, outdatedLine(stdout, row.server, latest))
 		}
 		if row.status.KnocksToday > 0 {
-			lines = append(lines, style.Muted.Render(row.server+": "+human.Knocks(row.status.KnocksToday)))
+			lines = append(lines, terminal.Muted.Render(row.server+": "+human.Knocks(row.status.KnocksToday)))
 		}
 	}
 	if len(lines) == 0 {
@@ -612,7 +604,7 @@ func printNeeds(stdout io.Writer, rows []serverRow, latest string) {
 // needLine is one thing that needs you, in amber, and the command that
 // settles it under it.
 func needLine(w io.Writer, text, next string) string {
-	return style.Warning.Render("!") + " " + text + "\n  " + command(w, next)
+	return terminal.Warn(text + "\n  " + command(w, next))
 }
 
 // askServers asks every server at once and waits for all, at most
@@ -659,7 +651,7 @@ func followName(server string, status daemon.Status, said io.Writer) string {
 		return server
 	}
 	_ = forgetServer(server)
-	fmt.Fprintln(said, style.Muted.Render(server+" is called "+line.name+" now. This laptop follows."))
+	fmt.Fprintln(said, terminal.Muted.Render(server+" is called "+line.name+" now. This laptop follows."))
 	return line.name
 }
 
@@ -679,22 +671,22 @@ func printApps(stdout io.Writer, rows []serverRow) {
 	lines := [][]string{}
 	for _, row := range rows {
 		if row.err != nil {
-			lines = append(lines, []string{style.Bold.Render(row.server), "", "", badge(stdout, style.Badge(style.StatusFailed, unreachable(row.err)), unreachable(row.err)), ""})
+			lines = append(lines, []string{terminal.Bold.Render(row.server), "", "", badge(stdout, terminal.Badge(terminal.StatusFailed, unreachable(row.err)), unreachable(row.err)), ""})
 			continue
 		}
 		if len(row.status.Apps) == 0 {
-			lines = append(lines, []string{style.Bold.Render(row.server), style.Muted.Render("no apps"), "", "", ""})
+			lines = append(lines, []string{terminal.Bold.Render(row.server), terminal.Muted.Render("no apps"), "", "", ""})
 		}
 		for _, app := range row.status.Apps {
 			domain := strings.Join(app.Addresses, " ")
 			if app.Password {
-				domain += "  " + style.Muted.Render("password on")
+				domain += "  " + terminal.Muted.Render("password on")
 			}
 			deploy := "v" + strconv.Itoa(app.Release)
 			if app.Catalog != "" {
-				deploy += "  " + style.Muted.Render(app.Catalog+" "+app.Version)
+				deploy += "  " + terminal.Muted.Render(app.Catalog+" "+app.Version)
 			}
-			lines = append(lines, []string{style.Bold.Render(row.server), app.Name, deploy, appState(stdout, app), domain})
+			lines = append(lines, []string{terminal.Bold.Render(row.server), app.Name, deploy, appState(stdout, app), domain})
 		}
 	}
 	table(stdout, []string{"SERVER", "APP", "DEPLOY", "STATE", "DOMAIN"}, lines)

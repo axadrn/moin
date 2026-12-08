@@ -10,7 +10,8 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/human"
+	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 // sqlCommand is `moin sql "<query>"`: one query on a database of
@@ -54,7 +55,8 @@ func sqlCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	default:
 		query = rest[0]
 	}
-	prompts := terminal(os.Stderr)
+	ctx = onStderr(ctx, stdin)
+	prompts := colors(os.Stderr)
 	return onApp(ctx, flags, app, func(server string) error {
 		if *write && !*tables {
 			fmt.Fprintln(prompts, "  "+strings.ReplaceAll(strings.TrimSpace(query), "\n", "\n  "))
@@ -62,7 +64,7 @@ func sqlCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 			if *noCopy {
 				question = fmt.Sprintf("Run this on %s, without a copy of the database first?", app)
 			}
-			if err := confirm(stdin, prompts, flags.yes(), question); err != nil {
+			if err := confirm(ctx, flags.yes(), question); err != nil {
 				return err
 			}
 		}
@@ -70,7 +72,7 @@ func sqlCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 		if err == nil && len(result.Choose) > 0 {
 			// The app has several databases, and nothing ran yet.
 			var chosen string
-			if chosen, err = chooseDatabase(app, result.Choose, stdin, prompts); err != nil {
+			if chosen, err = chooseDatabase(ctx, app, result.Choose); err != nil {
 				return err
 			}
 			result, err = askSQL(ctx, server, line, chosen, query)
@@ -82,7 +84,7 @@ func sqlCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 			return printJSON(stdout, result)
 		}
 		if *write && !*tables {
-			done(stdout, "%s changed in %s of %s", counted(result.Affected, "row"), result.Database, app)
+			done(stdout, "%s changed in %s of %s", human.Counted(result.Affected, "row", "rows"), result.Database, app)
 			if result.Copy != "" {
 				hint(stdout, "Undo it with", restoreLine(app, server, "", daemon.BeforeSQL))
 			}
@@ -106,11 +108,20 @@ func askSQL(ctx context.Context, server string, line []string, database, query s
 
 // chooseDatabase asks which of the app's databases, on a terminal.
 // Without one it names the flag.
-func chooseDatabase(app string, databases []string, stdin io.Reader, stdout io.Writer) (string, error) {
-	if !isTerminal(stdin) {
+func chooseDatabase(ctx context.Context, app string, databases []string) (string, error) {
+	on, ok := onTerminal(ctx)
+	if !ok {
 		return "", fmt.Errorf("%s has several databases: %s. Name one with --db, like --db %s", app, strings.Join(databases, ", "), databases[0])
 	}
-	return pick(stdin, stdout, "Which database?", databases, databases[0])
+	var choices []terminal.Choice
+	for _, database := range databases {
+		choices = append(choices, terminal.Choice{Name: database})
+	}
+	index, err := on.pick(ctx, "Which database?", choices, 0)
+	if err != nil {
+		return "", err
+	}
+	return databases[index], nil
 }
 
 // cellWidth is how wide a value shows in the table. --json has all of it.
@@ -120,7 +131,7 @@ const cellWidth = 60
 // value cut, a line break in a value as a space.
 func printRows(stdout io.Writer, result daemon.SQLResult) {
 	if len(result.Rows) == 0 {
-		fmt.Fprintln(stdout, style.Muted.Render("No rows."))
+		fmt.Fprintln(stdout, terminal.Muted.Render("No rows."))
 		return
 	}
 	rows := [][]string{}
@@ -130,16 +141,16 @@ func printRows(stdout io.Writer, result daemon.SQLResult) {
 			switch {
 			case index >= len(row):
 			case row[index] == nil:
-				cells[index] = style.Muted.Render("NULL")
+				cells[index] = terminal.Muted.Render("NULL")
 			default:
-				cells[index] = clip(strings.Join(strings.Fields(*row[index]), " "), cellWidth)
+				cells[index] = terminal.Fit(strings.Join(strings.Fields(*row[index]), " "), cellWidth)
 			}
 		}
 		rows = append(rows, cells)
 	}
 	table(stdout, result.Columns, rows)
 	if result.More {
-		fmt.Fprintln(stdout, style.Muted.Render("Only the first "+counted(len(result.Rows), "row")+". More with --limit, all of every value with --json."))
+		fmt.Fprintln(stdout, terminal.Muted.Render("Only the first "+human.Counted(len(result.Rows), "row", "rows")+". More with --limit, all of every value with --json."))
 	}
 }
 

@@ -43,8 +43,8 @@ moin servers add root@203.0.113.7
 ```
 
 ```text
-? Name for this server, like web-1? my-server
-? Set up moin on root@203.0.113.7? [y/N] y
+✓ Name for this server, like web-1? my-server
+✓ Set up moin on root@203.0.113.7? yes
 ✓ installing Docker  41s
 ✓ installing moin v1.2.3  1s
 ✓ starting the daemon: backups, checks, reports  1s
@@ -100,10 +100,10 @@ Without a compose file, your app listens on `PORT`, which is `8080`, on every ad
 Right after the first deploy, moin asks:
 
 ```text
-? Close public SSH, only Tailscale from now on? [Y/n]
+? Close public SSH, only Tailscale from now on? [y/N]
 ```
 
-Install Tailscale on your laptop first, and log in. Then press Enter. moin puts the server in your tailnet, tries SSH over it, and only then closes port 22. moin connects over Tailscale from then on. For `ssh` of your own, it prints the new way in. [Tailscale](/docs/basics/tailscale)
+Install Tailscale on your laptop first, and log in. Then press `y`. moin puts the server in your tailnet, tries SSH over it, and only then closes port 22. moin connects over Tailscale from then on. For `ssh` of your own, it prints the new way in. [Tailscale](/docs/basics/tailscale)
 
 ## 7. A domain
 
@@ -142,7 +142,7 @@ when my-server is gone, only this key opens its copies.
 
   AGE-SECRET-KEY-PQ-1…
 
-? Paste your backup key, to confirm that you have it:
+✓ Paste your backup key, to confirm that you have it: hidden
 ✓ Your key opens every copy of my-server
 ```
 

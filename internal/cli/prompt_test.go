@@ -12,7 +12,6 @@ import (
 	"strings"
 	"syscall"
 	"testing"
-	"testing/iotest"
 	"time"
 
 	"github.com/axadrn/moin/internal/alert"
@@ -72,24 +71,43 @@ func TestReadLineReadsTheAnswer(t *testing.T) {
 	}
 }
 
-// typed is what you type on a terminal, line by line: each question reads
-// its own line and no more.
-func typed(lines ...string) io.Reader {
-	return iotest.OneByteReader(strings.NewReader(strings.Join(lines, "\n") + "\n"))
+// typed is what a person types into the questions of a terminal, one
+// answer per question, each ended with enter. Each read gives the next
+// answer, then the end, which ends that question's input, so no question
+// reads the answer of the next.
+func typed(answers ...string) io.Reader {
+	return &turns{answers: answers}
 }
 
-// TestPick: a choice is picked by its number or its name, Enter takes the
-// suggested one, anything else is an error.
-func TestPick(t *testing.T) {
-	for answer, want := range map[string]string{"2": "slack", "email": "email"} {
-		if got, err := pick(typed(answer), io.Discard, "Where?", alertKinds, ""); err != nil || got != want {
-			t.Errorf("pick %q = %q, %v, want %q", answer, got, err, want)
-		}
+type turns struct {
+	answers []string
+	ended   bool
+}
+
+func (t *turns) Read(b []byte) (int, error) {
+	if t.ended || len(t.answers) == 0 {
+		t.ended = false
+		return 0, io.EOF
 	}
-	for _, answer := range []string{"", "9", "web-2"} {
-		if got, err := pick(typed(answer), io.Discard, "Where?", alertKinds, ""); err == nil {
-			t.Errorf("pick %q = %q, want an error", answer, got)
-		}
+	n := copy(b, t.answers[0]+"\r")
+	t.answers, t.ended = t.answers[1:], true
+	return n, nil
+}
+
+// on is a terminal where typed is typed.
+func on(answers ...string) tty {
+	return tty{typed(answers...), io.Discard}
+}
+
+// TestChooseDatabase: on a terminal the database is picked from the
+// list; without one, moin names --db.
+func TestChooseDatabase(t *testing.T) {
+	ctx := withTerminal(t.Context(), typed("audit"), io.Discard)
+	if got, err := chooseDatabase(ctx, "shop", []string{"main", "audit"}); err != nil || got != "audit" {
+		t.Errorf("chooseDatabase = %q, %v, want audit", got, err)
+	}
+	if _, err := chooseDatabase(t.Context(), "shop", []string{"main", "audit"}); err == nil || !strings.Contains(err.Error(), "--db main") {
+		t.Errorf("no terminal: %v, want the flag to pass", err)
 	}
 }
 
@@ -162,40 +180,40 @@ func TestMissingWithoutTerminal(t *testing.T) {
 // the flags left out. Who an email is from is a question Enter skips.
 func TestAskAlert(t *testing.T) {
 	var telegram alert.Destination
-	if err := askAlert(&telegram, typed("1", "123:abc", "-42"), io.Discard); err != nil {
+	if err := askAlert(t.Context(), on("telegram", "123:abc", "-42"), &telegram); err != nil {
 		t.Fatal(err)
 	}
 	if want := (alert.Destination{Kind: "telegram", Token: "123:abc", ChatID: "-42"}); telegram != want {
 		t.Errorf("telegram = %+v, want %+v", telegram, want)
 	}
 	email := alert.Destination{Kind: "email", To: "ada@example.com"}
-	if err := askAlert(&email, typed("smtp.example.com:587", "ada", ""), io.Discard); err != nil {
+	if err := askAlert(t.Context(), on("smtp.example.com:587", "ada", ""), &email); err != nil {
 		t.Fatal(err)
 	}
 	if want := (alert.Destination{Kind: "email", To: "ada@example.com", SMTP: "smtp.example.com:587", User: "ada"}); email != want {
 		t.Errorf("email = %+v, want %+v", email, want)
 	}
 	email = alert.Destination{Kind: "email", To: "ada@example.com", SMTP: "smtp.example.com:587", User: "ada"}
-	if err := askAlert(&email, typed("alerts@example.com"), io.Discard); err != nil || email.From != "alerts@example.com" {
+	if err := askAlert(t.Context(), on("alerts@example.com"), &email); err != nil || email.From != "alerts@example.com" {
 		t.Errorf("from = %q, %v", email.From, err)
 	}
-	if err := askAlert(&alert.Destination{Kind: "pager"}, typed(), io.Discard); err == nil {
+	if err := askAlert(t.Context(), on(), &alert.Destination{Kind: "pager"}); err == nil {
 		t.Error("an unknown kind: want an error")
 	}
-	if err := askAlert(&alert.Destination{Kind: "slack"}, typed(""), io.Discard); err == nil {
+	if err := askAlert(t.Context(), on(""), &alert.Destination{Kind: "slack"}); err == nil {
 		t.Error("no url: want an error")
 	}
 }
 
 // TestAskLogin: the registry is asked, Enter takes ghcr.io, then the user.
 func TestAskLogin(t *testing.T) {
-	if got, err := askLogin(nil, typed("", "ada"), io.Discard); err != nil || got != (daemon.Registry{Registry: "ghcr.io", User: "ada"}) {
+	if got, err := askLogin(t.Context(), on("", "ada"), nil); err != nil || got != (daemon.Registry{Registry: "ghcr.io", User: "ada"}) {
 		t.Errorf("askLogin = %+v, %v", got, err)
 	}
-	if got, err := askLogin([]string{"registry.example.com"}, typed("ada"), io.Discard); err != nil || got != (daemon.Registry{Registry: "registry.example.com", User: "ada"}) {
+	if got, err := askLogin(t.Context(), on("ada"), []string{"registry.example.com"}); err != nil || got != (daemon.Registry{Registry: "registry.example.com", User: "ada"}) {
 		t.Errorf("askLogin with the registry = %+v, %v", got, err)
 	}
-	if _, err := askLogin(nil, typed("", ""), io.Discard); err == nil {
+	if _, err := askLogin(t.Context(), on("", ""), nil); err == nil {
 		t.Error("no user: want an error")
 	}
 }
@@ -205,10 +223,10 @@ func TestAskLogin(t *testing.T) {
 func TestAskKeyFile(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	if _, err := askKeyFile(typed(""), io.Discard); err == nil {
+	if _, err := askKeyFile(t.Context(), on("")); err == nil {
 		t.Error("Enter without a key: want an error")
 	}
-	if got, err := askKeyFile(typed("~/anna.pub"), io.Discard); err != nil || got != filepath.Join(home, "anna.pub") {
+	if got, err := askKeyFile(t.Context(), on("~/anna.pub")); err != nil || got != filepath.Join(home, "anna.pub") {
 		t.Errorf("~/anna.pub = %q, %v", got, err)
 	}
 	key := filepath.Join(home, ".ssh", "id_ed25519.pub")
@@ -218,7 +236,7 @@ func TestAskKeyFile(t *testing.T) {
 	if err := os.WriteFile(key, []byte("ssh-ed25519 AAAA ada@example.com\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := askKeyFile(typed(""), io.Discard); err != nil || got != key {
+	if got, err := askKeyFile(t.Context(), on("")); err != nil || got != key {
 		t.Errorf("Enter = %q, %v, want %q", got, err, key)
 	}
 }

@@ -15,7 +15,7 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/human"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/internal/watcher"
 )
 
@@ -31,7 +31,7 @@ func watcherCommand(ctx context.Context, args []string, stdin io.Reader, stdout 
 	case "run":
 		return watcherRun(ctx, args[1:])
 	case "token":
-		return watcherToken(args[1:], stdin, stdout)
+		return watcherToken(ctx, args[1:], stdout)
 	case "connect":
 		return watcherConnect(ctx, args[1:], stdin, stdout)
 	case "disconnect":
@@ -101,8 +101,7 @@ func watcherList(ctx context.Context, args []string, stdout io.Writer) error {
 		}{servers, space})
 	}
 	if len(servers) == 0 {
-		fmt.Fprintln(stdout, "No servers yet.")
-		hint(stdout, "Add one:", build.Name+" servers add <user@host>")
+		noServers(stdout)
 	} else {
 		printWatchers(stdout, servers)
 	}
@@ -122,10 +121,10 @@ func printWatchers(stdout io.Writer, servers []serverWatchers) {
 	rows := [][]string{}
 	for _, server := range servers {
 		if server.Error != "" {
-			rows = append(rows, []string{style.Bold.Render(server.Server), style.Muted.Render(server.Error)})
+			rows = append(rows, []string{terminal.Bold.Render(server.Server), terminal.Muted.Render(server.Error)})
 			continue
 		}
-		watchers := style.Warning.Render("none: nobody notices when it is gone")
+		watchers := terminal.Warning.Render(daemon.NoWatcher)
 		if len(server.Watchers) > 0 {
 			names := []string{}
 			for _, address := range server.Watchers {
@@ -136,7 +135,7 @@ func printWatchers(stdout io.Writer, servers []serverWatchers) {
 			}
 			watchers = strings.Join(names, ", ")
 		}
-		rows = append(rows, []string{style.Bold.Render(server.Server), watchers})
+		rows = append(rows, []string{terminal.Bold.Render(server.Server), watchers})
 	}
 	table(stdout, []string{"SERVER", "WATCHERS"}, rows)
 }
@@ -148,12 +147,12 @@ func printCloud(stdout io.Writer, space cloudWorkspace) {
 	if space.TrialDaysLeft > 0 {
 		plan = fmt.Sprintf("Trial, %d days left", space.TrialDaysLeft)
 	}
-	fmt.Fprintln(stdout, style.Bold.Render(cloudName)+"  "+space.Mail+"  "+style.Muted.Render(plan))
+	fmt.Fprintln(stdout, terminal.Bold.Render(cloudName)+"  "+space.Mail+"  "+terminal.Muted.Render(plan))
 	if space.Status == "paid" || space.Storage > 0 {
-		fmt.Fprintln(stdout, style.Muted.Render("Copies: "+human.Size(float64(space.Storage))+" of "+human.Size(float64(space.StorageLimit))))
+		fmt.Fprintln(stdout, terminal.Muted.Render("Copies: "+human.Size(float64(space.Storage))+" of "+human.Size(float64(space.StorageLimit))))
 	}
 	if space.Billing != "" {
-		fmt.Fprintln(stdout, style.Muted.Render("Billing: "+space.Billing))
+		fmt.Fprintln(stdout, terminal.Muted.Render("Billing: "+space.Billing))
 	}
 }
 
@@ -177,8 +176,10 @@ func watcherConnect(ctx context.Context, args []string, stdin io.Reader, stdout 
 	to := daemon.Watcher{URL: rest[0]}
 	if len(rest) == 2 {
 		to.Token = rest[1]
-	} else if to.Token, err = askSecret(stdin, stdout, "Token of "+to.URL+":", "token"); err != nil {
+	} else if to.Token, err = readSecret(ctx, stdin, "Token of "+to.URL+":"); err != nil {
 		return err
+	} else if to.Token == "" {
+		return errors.New("no token, nothing changed. Type it when asked, or pipe it in")
 	}
 	if err := sendJSON(ctx, server, to, "watchers", "connect"); err != nil {
 		return err
@@ -207,7 +208,7 @@ func watcherDisconnect(ctx context.Context, args []string, stdin io.Reader, stdo
 		return cloudDisconnect(ctx, server, flags.yes(), stdin, stdout)
 	}
 	question := fmt.Sprintf("Stop the reports of %s to %s? That watcher will say the server is silent.", server, address)
-	if err := confirm(stdin, stdout, flags.yes(), question); err != nil {
+	if err := confirm(ctx, flags.yes(), question); err != nil {
 		return err
 	}
 	if err := sshRun(ctx, server, hereLine("watchers", "disconnect", address), nil, io.Discard, os.Stderr); err != nil {
@@ -234,12 +235,12 @@ func watcherRun(ctx context.Context, args []string) error {
 
 // askWatcherURL asks for the watcher's own address, which it cannot know:
 // on a terminal, or else an error that names --url.
-func askWatcherURL(stdin io.Reader, stdout io.Writer) (string, error) {
-	if !isTerminal(stdin) {
+func askWatcherURL(ctx context.Context) (string, error) {
+	on, ok := onTerminal(ctx)
+	if !ok {
 		return "", errors.New("name the address daemons reach this watcher at with --url, like --url https://watcher.example.com")
 	}
-	fmt.Fprint(stdout, style.Warning.Render("?")+" The address daemons reach this watcher at, like https://watcher.example.com: ")
-	address, err := readLine(stdin)
+	address, err := on.input(ctx, "The address daemons reach this watcher at, like https://watcher.example.com:", "")
 	if err == nil && address == "" {
 		err = errors.New("no address, so no token. Name it with --url")
 	}
@@ -249,7 +250,7 @@ func askWatcherURL(stdin io.Reader, stdout io.Writer) (string, error) {
 // watcherToken prints a new token for a server: the line for the watcher's
 // config, or a whole starter config when there is none yet, and the
 // command that points the server at this watcher.
-func watcherToken(args []string, stdin io.Reader, stdout io.Writer) error {
+func watcherToken(ctx context.Context, args []string, stdout io.Writer) error {
 	flags := newFlags("watcher token", "watcher token --server <server> [--url https://watcher.example.com] [--config "+watcher.DefaultConfig+"]")
 	// Not withServer: the server is a name you type freely, this machine
 	// has no list of servers.
@@ -268,7 +269,7 @@ func watcherToken(args []string, stdin io.Reader, stdout io.Writer) error {
 	}
 	var err error
 	if *address == "" {
-		*address, err = askWatcherURL(stdin, stdout)
+		*address, err = askWatcherURL(ctx)
 		if err != nil {
 			return err
 		}

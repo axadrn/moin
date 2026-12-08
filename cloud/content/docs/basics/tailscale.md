@@ -29,10 +29,10 @@ SSH on public port 22 is the door every bot knocks on. Over Tailscale, that door
 So moin moves SSH there. Right after the first deploy, it asks:
 
 ```text
-? Close public SSH, only Tailscale from now on? [Y/n]
+? Close public SSH, only Tailscale from now on? [y/N]
 ```
 
-Enter means yes. moin puts the server in your tailnet. It opens a new SSH session over Tailscale. Only when that works does port 22 close to the internet. Then it prints the new line for `~/.ssh/config`:
+Press `y` for yes. moin puts the server in your tailnet. It opens a new SSH session over Tailscale. Only when that works does port 22 close to the internet. Then it prints the new line for `~/.ssh/config`:
 
 ```text
   moin reaches my-server at 100.64.0.7 from now on.

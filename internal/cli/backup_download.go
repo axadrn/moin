@@ -39,7 +39,8 @@ func backupsDownload(ctx context.Context, args []string, stdin io.Reader, stdout
 	if err != nil {
 		return err
 	}
-	prompts := terminal(os.Stderr)
+	ctx = onStderr(ctx, stdin)
+	prompts := colors(os.Stderr)
 	return onApp(ctx, flags, app, func(server string) error {
 		databases, err := appBackups(ctx, server, app, os.Stderr)
 		if err != nil {
@@ -60,7 +61,7 @@ func backupsDownload(ctx context.Context, args []string, stdin io.Reader, stdout
 		if err != nil {
 			return err
 		}
-		key, err := yourKey(*keyFile, stdin, prompts)
+		key, err := yourKey(ctx, *keyFile, stdin)
 		if err != nil {
 			return err
 		}
@@ -101,9 +102,9 @@ func databaseOf(flags *flagSet, app, server string, databases []protocol.Databas
 
 // yourKey is your backup key: from file, from stdin for -, or else asked
 // without showing it, or one line from a pipe.
-func yourKey(file string, stdin io.Reader, prompts io.Writer) (*age.HybridIdentity, error) {
+func yourKey(ctx context.Context, file string, stdin io.Reader) (*age.HybridIdentity, error) {
 	if file == "" {
-		return askBackupKey(stdin, prompts, "Your backup key:")
+		return askBackupKey(ctx, stdin, "Your backup key:")
 	}
 	var body []byte
 	var err error

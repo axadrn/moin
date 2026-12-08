@@ -43,10 +43,10 @@ With Tailscale, your tailnet's rules decide too: who may reach the server at all
 A fresh server only answers SSH on public port 22. So `moin servers add` and the first deploy go that way. Right after it, moin asks:
 
 ```text
-? Close public SSH, only Tailscale from now on? [Y/n]
+? Close public SSH, only Tailscale from now on? [y/N]
 ```
 
-Enter means yes. Each step shows as it runs: putting the server in your tailnet, a new SSH session over Tailscale, closing the ports, one more session. Then:
+Press `y` for yes. Each step shows as it runs: putting the server in your tailnet, a new SSH session over Tailscale, closing the ports, one more session. Then:
 
 1. moin puts the server in your tailnet, your own private network. Paste a Tailscale auth key, or press Enter for a link to log in.
 2. It opens a new SSH session over Tailscale. The server must show the same host key as on its public address.

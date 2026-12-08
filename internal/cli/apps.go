@@ -16,7 +16,7 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/human"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 // apps is `moin apps`: every app on every server, the table of `moin`.
@@ -51,7 +51,7 @@ func removeApp(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 		if len(networks) > 0 {
 			question += " It leaves the networks " + strings.Join(networks, ", ") + "."
 		}
-		if err := confirm(stdin, stdout, flags.yes(), question); err != nil {
+		if err := confirm(ctx, flags.yes(), question); err != nil {
 			return err
 		}
 		var gone []string
@@ -82,18 +82,18 @@ func rollback(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	if err := flags.parse(args); err != nil {
 		return err
 	}
+	// With --json, stdout is for the JSON alone: the questions and the
+	// log go to stderr.
+	log := stdout
+	if flags.json() {
+		ctx, log = onStderr(ctx, stdin), colors(os.Stderr)
+	}
 	app, _, err := appFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}
-	// With --json, stdout is for the JSON alone: the picker and the log go
-	// to stderr.
-	log := stdout
-	if flags.json() {
-		log = terminal(os.Stderr)
-	}
 	return onApp(ctx, flags, app, func(server string) error {
-		number, err := rollbackTarget(ctx, server, app, *to, flags.yes(), stdin, log)
+		number, err := rollbackTarget(ctx, server, app, *to, flags.yes())
 		if err != nil {
 			return err
 		}
@@ -112,18 +112,19 @@ func rollback(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 // rollbackTarget is the release to go back to: --to, else the one you
 // pick on a terminal, else 0, the one before, which the server finds.
 // yes takes the one before without asking.
-func rollbackTarget(ctx context.Context, server, app, to string, yes bool, stdin io.Reader, stdout io.Writer) (int, error) {
+func rollbackTarget(ctx context.Context, server, app, to string, yes bool) (int, error) {
 	if to != "" {
 		return releaseNumber(to)
 	}
-	if yes || !isTerminal(stdin) {
+	on, ok := onTerminal(ctx)
+	if yes || !ok {
 		return 0, nil
 	}
 	releases, err := appReleases(ctx, server, app, os.Stderr)
 	if err != nil {
 		return 0, err
 	}
-	return pickRelease(stdin, stdout, app, releases, time.Now())
+	return pickRelease(ctx, on, app, releases, time.Now())
 }
 
 // appReleases are the releases of app that can run again, newest first.
@@ -143,35 +144,40 @@ func rollBack(ctx context.Context, server, app string, number int, log io.Writer
 	return runRelease(ctx, server, command, nil, log, "rolling back "+app)
 }
 
-// pickRelease shows the releases and asks which one. Enter takes the one
+// pickRelease asks which release to go back to, the cursor on the one
 // before the live one.
-func pickRelease(stdin io.Reader, stdout io.Writer, app string, releases []daemon.Release, now time.Time) (int, error) {
-	suggested := 0
-	rows := [][]string{}
-	for _, release := range releases {
-		note := ""
-		switch {
-		case release.Live:
-			note = badge(stdout, style.Badge(style.StatusLive, "live"), "live")
-		case release.Before:
-			note = style.Muted.Render("the one before")
-			suggested = release.Number
-		}
-		rows = append(rows, []string{"v" + strconv.Itoa(release.Number), human.Ago(release.At, now), release.What(), note})
-	}
-	if suggested == 0 {
+func pickRelease(ctx context.Context, on tty, app string, releases []daemon.Release, now time.Time) (int, error) {
+	choices, cursor := releaseChoices(releases, now)
+	if cursor < 0 {
 		return 0, fmt.Errorf("%s has no older deploy to go back to", app)
 	}
-	table(stdout, []string{"DEPLOY", "WHEN", "WHAT", "STATE"}, rows)
-	fmt.Fprint(stdout, style.Warning.Render("?")+" Go back to which deploy? "+style.Muted.Render("[v"+strconv.Itoa(suggested)+"]")+" ")
-	answer, err := readLine(stdin)
+	index, err := on.pick(ctx, "Go back to which deploy?", choices, cursor)
 	if err != nil {
 		return 0, err
 	}
-	if answer == "" {
-		return suggested, nil
+	return releases[index].Number, nil
+}
+
+// releaseChoices are the rows of a picker of releases, in the CLI and
+// the TUI alike: each with when, the code it runs, and live or the one
+// before. cursor is the row of the one before, or -1 when there is none.
+func releaseChoices(releases []daemon.Release, now time.Time) (choices []terminal.Choice, cursor int) {
+	cursor = -1
+	for index, release := range releases {
+		hint := []string{human.Ago(release.At, now)}
+		if what := release.What(); what != "" {
+			hint = append(hint, what)
+		}
+		switch {
+		case release.Live:
+			hint = append(hint, terminal.State("live"))
+		case release.Before:
+			hint = append(hint, terminal.Muted.Render("the one before"))
+			cursor = index
+		}
+		choices = append(choices, terminal.Choice{Name: "v" + strconv.Itoa(release.Number), Hint: strings.Join(hint, "  ")})
 	}
-	return releaseNumber(answer)
+	return choices, cursor
 }
 
 // releaseNumber reads a release like v3 or 3.
@@ -246,7 +252,7 @@ func logs(ctx context.Context, args []string, stdout io.Writer) error {
 		// container dimmed; in a pipe the lines stay as they come.
 		out := raw(stdout)
 		if isTTY(stdout) {
-			pretty := &lineWriter{w: stdout, format: style.AppLog}
+			pretty := &lineWriter{w: stdout, format: terminal.AppLog}
 			defer pretty.flush()
 			out = pretty
 		}
@@ -257,7 +263,7 @@ func logs(ctx context.Context, args []string, stdout io.Writer) error {
 			return nil
 		}
 		if err == nil && written.n == 0 {
-			fmt.Fprintln(os.Stderr, style.Muted.Render(app+" has written no log lines yet."))
+			fmt.Fprintln(os.Stderr, terminal.Muted.Render(app+" has written no log lines yet."))
 		}
 		return err
 	})
@@ -298,7 +304,7 @@ type logLine struct {
 func logLines(text string) []logLine {
 	lines := []logLine{}
 	for raw := range strings.Lines(text) {
-		container, stamp, rest := style.SplitAppLog(raw)
+		container, stamp, rest := terminal.SplitAppLog(raw)
 		lines = append(lines, logLine{Time: stamp, Container: container, Line: rest})
 	}
 	return lines
@@ -385,14 +391,7 @@ func execCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	})
 }
 
-// appState is how an app runs, in words and with its color on a terminal:
-// running, stopped by you, or crashed.
+// appState is how an app runs, in a word with its color on a terminal.
 func appState(w io.Writer, app daemon.AppStatus) string {
-	switch {
-	case app.Running:
-		return badge(w, style.Badge(style.StatusLive, "running"), "running")
-	case app.Stopped:
-		return badge(w, style.Badge(style.StatusIdle, "stopped"), "stopped")
-	}
-	return badge(w, style.Badge(style.StatusFailed, "crashed"), "crashed")
+	return badge(w, terminal.State(app.State()), app.State())
 }

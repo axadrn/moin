@@ -12,7 +12,7 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
-	"github.com/axadrn/moin/internal/style"
+	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 // follow is `moin follow`, what each app follows: a branch or an image.
@@ -52,17 +52,17 @@ func follow(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		fmt.Fprintln(stdout, noApps(flags, "follows"))
 	}
 	for _, each := range list {
-		fmt.Fprintln(stdout, style.Bold.Render(each.App)+style.Muted.Render(" on "+each.Server))
+		fmt.Fprintln(stdout, terminal.Heading(each.App, " on "+each.Server))
 		switch {
 		case each.Image != "":
 			fmt.Fprintln(stdout, "  the image "+each.Image)
 		case each.Branch != "":
 			fmt.Fprintln(stdout, "  the branch "+each.Branch+" of "+each.Repo)
 		default:
-			fmt.Fprintln(stdout, "  "+style.Muted.Render("Follows nothing. You deploy it."))
+			note(stdout, "Follows nothing. You deploy it.")
 		}
 		if each.Problem != "" {
-			fmt.Fprintln(stdout, "  "+style.Warning.Render(each.Problem))
+			fmt.Fprintln(stdout, terminal.Item(terminal.Warn(each.Problem), ""))
 		}
 	}
 	if len(list) > 0 {
@@ -132,7 +132,7 @@ func followRm(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	if err != nil {
 		return err
 	}
-	if err := confirm(stdin, stdout, flags.yes(), fmt.Sprintf("Stop %s on %s from following? You deploy it yourself then.", app, flags.serverNamed())); err != nil {
+	if err := confirm(ctx, flags.yes(), fmt.Sprintf("Stop %s on %s from following? You deploy it yourself then.", app, flags.serverNamed())); err != nil {
 		return err
 	}
 	return onApp(ctx, flags, app, func(server string) error { return unfollow(ctx, server, app, stdout) })
@@ -149,15 +149,18 @@ func startFollow(ctx context.Context, server, app, repo, branch string, stdin io
 	if !addDeployKey(ctx, server, repo, f.PublicKey, stdout) {
 		fmt.Fprintln(stdout, "Add this read-only deploy key to "+shownRepo(repo)+":")
 		fmt.Fprintln(stdout)
-		fmt.Fprintln(stdout, "  "+f.PublicKey)
+		fmt.Fprintln(stdout, terminal.Item(f.PublicKey, ""))
 		fmt.Fprintln(stdout)
 		if owner := githubRepo(repo); owner != "" {
-			fmt.Fprintln(stdout, style.Muted.Render("On GitHub: https://github.com/"+owner+"/settings/keys/new. Leave Allow write access off."))
+			fmt.Fprintln(stdout, terminal.Muted.Render("On GitHub: https://github.com/"+owner+"/settings/keys/new. Leave Allow write access off."))
 		}
-		if isTerminal(stdin) {
-			fmt.Fprint(stdout, style.Warning.Render("?")+" Press Enter when it is added ")
-			if _, err := readLine(stdin); err != nil {
-				return err
+		if on, ok := onTerminal(ctx); ok {
+			// The server follows already: a no only means it cannot read
+			// the repo yet.
+			added := &terminal.Confirm{Question: "Is it added?", No: "Not added yet."}
+			if err := on.ask(ctx, added); err != nil || !added.Yes {
+				tryAgain(stdout, server, app)
+				return errReported
 			}
 		}
 	}
@@ -171,12 +174,18 @@ func startFollow(ctx context.Context, server, app, repo, branch string, stdin io
 		if !errors.As(err, &said) {
 			printError(stdout, err)
 		}
-		hint(stdout, server+" tries again every minute, and alerts once while it cannot read it. Stop with", build.Name+" follow rm --app "+app+" --server "+server)
+		tryAgain(stdout, server, app)
 		return errReported
 	}
 	done(stdout, "%s follows %s. It deploys %s within a minute, then each new commit", app, branch, check.Head[:min(len(check.Head), 7)])
-	fmt.Fprintln(stdout, "  "+style.Muted.Render("Whoever can push to "+branch+" deploys to "+server+". A deploy that fails alerts."))
+	note(stdout, "Whoever can push to "+branch+" deploys to "+server+". A deploy that fails alerts.")
 	return nil
+}
+
+// tryAgain says that the server keeps trying to read the repo, and how
+// to stop it.
+func tryAgain(stdout io.Writer, server, app string) {
+	hint(stdout, server+" tries again every minute, and alerts once while it cannot read it. Stop with", build.Name+" follow rm --app "+app+" --server "+server)
 }
 
 // addDeployKey adds the key to the repo with gh, when gh is installed
@@ -198,7 +207,7 @@ func addDeployKey(ctx context.Context, server, repo, key string, stdout io.Write
 	step(stdout, "adding a read-only deploy key to %s with gh", owner)
 	add := exec.CommandContext(ctx, "gh", "repo", "deploy-key", "add", file.Name(), "--repo", owner, "--title", build.Name+" on "+server)
 	if out, err := add.CombinedOutput(); err != nil {
-		fmt.Fprintln(stdout, style.Muted.Render("gh did not add it: "+strings.TrimSpace(string(out))))
+		fmt.Fprintln(stdout, terminal.Muted.Render("gh did not add it: "+strings.TrimSpace(string(out))))
 		return false
 	}
 	return true
@@ -216,7 +225,7 @@ func unfollow(ctx context.Context, server, app string, stdout io.Writer) error {
 	}
 	done(stdout, "%s no longer follows %s. The deploy key is gone from %s", app, f.Branch, server)
 	if owner := githubRepo(shownRepo(f.Repo)); owner != "" {
-		fmt.Fprintln(stdout, "  "+style.Muted.Render("Remove it from the repo too: https://github.com/"+owner+"/settings/keys"))
+		note(stdout, "Remove it from the repo too: https://github.com/"+owner+"/settings/keys")
 	}
 	return nil
 }

@@ -26,11 +26,11 @@ func TestExecArgs(t *testing.T) {
 func TestRawKeepsBytes(t *testing.T) {
 	data := []byte("PGDMP\x1b[31m\x00\xff\x1b]8;;x\x07\x9b2J")
 	var colored, plain bytes.Buffer
-	terminal(&colored).Write(data)
+	colors(&colored).Write(data)
 	if bytes.Equal(colored.Bytes(), data) {
 		t.Fatal("the writer for colors left the bytes as they are; the test shows nothing")
 	}
-	raw(terminal(&plain)).Write(data)
+	raw(colors(&plain)).Write(data)
 	if !bytes.Equal(plain.Bytes(), data) {
 		t.Errorf("raw wrote %q, want %q", plain.Bytes(), data)
 	}

@@ -14,7 +14,7 @@ import (
 func TestKeysList(t *testing.T) {
 	fakeSSH(t, `[{"type": "ssh-ed25519", "name": "anna", "fingerprint": "SHA256:a"}, {"type": "ssh-ed25519", "name": "", "fingerprint": "SHA256:b"}]`)
 	var out strings.Builder
-	if err := run(t.Context(), []string{"keys"}, strings.NewReader(""), terminal(&out)); err != nil {
+	if err := run(t.Context(), []string{"keys"}, strings.NewReader(""), colors(&out)); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"prod\n", "web-1\n", "anna  SHA256:a", "unknown  SHA256:b", "moin keys rename <fingerprint> <name> --server prod"} {
@@ -73,7 +73,7 @@ func TestAddKeyNeedsAName(t *testing.T) {
 		t.Error("a key without a fitting name reached the server")
 	}
 	var out strings.Builder
-	if err := run(t.Context(), []string{"keys", "add", file, "--name", "bob", "--server", "prod"}, strings.NewReader(""), terminal(&out)); err != nil {
+	if err := run(t.Context(), []string{"keys", "add", file, "--name", "bob", "--server", "prod"}, strings.NewReader(""), colors(&out)); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "bob may log in to prod as root now") {
@@ -114,7 +114,7 @@ func TestRenameKey(t *testing.T) {
 	for _, match := range []string{"anna", "SHA256:a"} {
 		runs, _ := fakeKeysSSH(t, list)
 		var out strings.Builder
-		if err := run(t.Context(), []string{"keys", "rename", match, "bob", "--server", "prod"}, strings.NewReader(""), terminal(&out)); err != nil {
+		if err := run(t.Context(), []string{"keys", "rename", match, "bob", "--server", "prod"}, strings.NewReader(""), colors(&out)); err != nil {
 			t.Fatal(err)
 		}
 		if want := "The key anna (SHA256:a) is now called bob"; !strings.Contains(out.String(), want) {
@@ -164,7 +164,7 @@ func TestRemoveKeySaysWhatToChange(t *testing.T) {
 		t.Error("a key went without a yes")
 	}
 	var out strings.Builder
-	if err := run(t.Context(), []string{"keys", "rm", "anna", "--server", "prod", "--yes"}, strings.NewReader(""), terminal(&out)); err != nil {
+	if err := run(t.Context(), []string{"keys", "rm", "anna", "--server", "prod", "--yes"}, strings.NewReader(""), colors(&out)); err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"anna can no longer log in to prod", "the env values", "the bucket's secret key", "your backup key", "the registry and watcher tokens", "tailnet", "moin cloud", "docs/teams#someone-leaves"} {

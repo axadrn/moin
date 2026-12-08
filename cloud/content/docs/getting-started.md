@@ -37,8 +37,8 @@ moin servers add root@203.0.113.7
 `root@203.0.113.7` is how you reach the server with `ssh`: `user@host`, an IP, a tailnet name, or a name from your `~/.ssh/config`. If `ssh root@203.0.113.7` works, this works.
 
 ```text
-? Name for this server, like web-1? my-server
-? Set up moin on root@203.0.113.7? [y/N] y
+✓ Name for this server, like web-1? my-server
+✓ Set up moin on root@203.0.113.7? yes
 ✓ installing Docker  41s
 ✓ installing moin v1.2.3  1s
 ✓ starting the daemon: backups, checks, reports  1s
@@ -90,10 +90,10 @@ Install Tailscale on your laptop first, and log in: [tailscale.com/download](htt
 Right after the first deploy, moin asks:
 
 ```text
-? Close public SSH, only Tailscale from now on? [Y/n]
+? Close public SSH, only Tailscale from now on? [y/N]
 ```
 
-Press Enter. moin puts the server in your tailnet, your own private network. It makes sure a new SSH session over Tailscale works, and only then closes port 22 to the internet. If you can't get back in within 2 minutes, port 22 opens again by itself.
+Press `y`. moin puts the server in your tailnet, your own private network. It makes sure a new SSH session over Tailscale works, and only then closes port 22 to the internet. If you can't get back in within 2 minutes, port 22 opens again by itself.
 
 moin connects to `my-server` at its tailnet address from then on. For `ssh` of your own, it prints the new way in. From then on, nobody on the internet can reach port 22. [Security](/docs/security#ssh-only-over-tailscale)
 
