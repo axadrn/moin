@@ -65,7 +65,7 @@ Yes, all of it: Apache-2.0, at [github.com/axadrn/moin](https://github.com/axadr
 
 ## Can I contribute?
 
-Open an issue: a bug report, an idea, a question. We don't take pull requests from outside. The maintainer writes the code. [Open an issue](https://github.com/axadrn/moin/issues)
+Open an issue: a bug report, an idea, a question. Pull requests are welcome after a yes in an issue. See [CONTRIBUTING.md](https://github.com/axadrn/moin/blob/main/CONTRIBUTING.md). [Open an issue](https://github.com/axadrn/moin/issues)
 
 ## Why the name?
 
