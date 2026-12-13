@@ -3,6 +3,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"embed"
 	"fmt"
@@ -71,18 +72,41 @@ func migrate(database *sql.DB) error {
 	return nil
 }
 
-// run runs one migration and counts it, all or nothing.
+// run runs one migration and counts it, all or nothing. A migration may
+// rebuild a table the way SQLite's docs say: with foreign keys off, so
+// dropping the old table deletes nothing else. Before the commit, a check
+// makes sure every link still holds.
 func run(database *sql.DB, text string, number int) error {
-	tx, err := database.Begin()
+	ctx := context.Background()
+	conn, err := database.Conn(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+		return err
+	}
+	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(text); err != nil {
+	if _, err := tx.ExecContext(ctx, text); err != nil {
 		return err
 	}
-	if _, err := tx.Exec("PRAGMA user_version = " + strconv.Itoa(number)); err != nil {
+	var broken int
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM pragma_foreign_key_check").Scan(&broken); err != nil {
 		return err
 	}
-	return tx.Commit()
+	if broken > 0 {
+		return fmt.Errorf("%d rows point to a row that is not there", broken)
+	}
+	if _, err := tx.ExecContext(ctx, "PRAGMA user_version = "+strconv.Itoa(number)); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	_, err = conn.ExecContext(ctx, "PRAGMA foreign_keys = ON")
+	return err
 }

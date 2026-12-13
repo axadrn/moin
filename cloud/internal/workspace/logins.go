@@ -94,7 +94,7 @@ func (s *Store) FinishCLILogin(secret string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return s.StartSession(workspace.ID, "cli")
+	return s.StartSession(workspace.OwnerID, "cli")
 }
 
 // codeLetters are the letters of a code: no vowels, so a code never

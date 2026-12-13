@@ -57,7 +57,8 @@ func TestReportAndTotals(t *testing.T) {
 	}
 	defer database.Close()
 	c := New(database)
-	if _, err := database.Exec(`INSERT INTO workspaces (id, mail, created) VALUES ('w1', 'ada@example.com', 0);
+	if _, err := database.Exec(`INSERT INTO users (id, mail, created) VALUES ('u1', 'ada@example.com', 0);
+		INSERT INTO workspaces (id, owner_id, created) VALUES ('w1', 'u1', 0);
 		INSERT INTO servers (id, workspace_id, name, token_hash, created) VALUES ('s1', 'w1', 'prod', 'h1', 0), ('s2', 'w1', 'web-1', 'h2', 0)`); err != nil {
 		t.Fatal(err)
 	}

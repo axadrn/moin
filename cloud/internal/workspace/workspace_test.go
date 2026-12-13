@@ -25,11 +25,11 @@ func testStore(t *testing.T) *Store {
 func TestSignIn(t *testing.T) {
 	s := testStore(t)
 	first, err := s.SignIn(" Ada@Example.com")
-	if err != nil || first.Mail != "ada@example.com" || first.Status != "trial" || !first.TrialEnds.IsZero() {
+	if err != nil || first.OwnerID == "" || first.Mail != "ada@example.com" || first.Status != "trial" || !first.TrialEnds.IsZero() {
 		t.Fatalf("first = %+v, %v", first, err)
 	}
 	again, err := s.SignIn("ada@example.com")
-	if err != nil || again.ID != first.ID {
+	if err != nil || again.ID != first.ID || again.OwnerID != first.OwnerID {
 		t.Fatalf("again = %+v, %v", again, err)
 	}
 	for _, bad := range []string{"", "ada", "Ada <ada@example.com>", "ada@example.com, bob@example.com"} {
@@ -43,7 +43,7 @@ func TestSignIn(t *testing.T) {
 func TestSessions(t *testing.T) {
 	s := testStore(t)
 	space, _ := s.SignIn("ada@example.com")
-	token, err := s.StartSession(space.ID, "browser")
+	token, err := s.StartSession(space.OwnerID, "browser")
 	if err != nil || len(token) < 26 {
 		t.Fatalf("token %q, %v", token, err)
 	}
@@ -63,7 +63,7 @@ func TestSessions(t *testing.T) {
 	if _, err := s.SessionWorkspace(token); !errors.Is(err, ErrNotFound) {
 		t.Errorf("an old session: %v", err)
 	}
-	token, _ = s.StartSession(space.ID, "cli")
+	token, _ = s.StartSession(space.OwnerID, "cli")
 	if err := s.EndSession(token); err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +155,7 @@ func TestServers(t *testing.T) {
 func TestDeleteWorkspace(t *testing.T) {
 	s := testStore(t)
 	space, _ := s.SignIn("ada@example.com")
-	session, _ := s.StartSession(space.ID, "browser")
+	session, _ := s.StartSession(space.OwnerID, "browser")
 	token, _ := s.ConnectServer(space.ID, "prod")
 	if _, err := s.NewMailLink("ada@example.com"); err != nil {
 		t.Fatal(err)
@@ -173,6 +173,12 @@ func TestDeleteWorkspace(t *testing.T) {
 	if err := s.db.QueryRow(`SELECT count(*) FROM logins`).Scan(&logins); err != nil || logins != 0 {
 		t.Errorf("logins left: %d, %v", logins, err)
 	}
+	for _, table := range []string{"users", "subscriptions"} {
+		var left int
+		if err := s.db.QueryRow(`SELECT count(*) FROM ` + table).Scan(&left); err != nil || left != 0 {
+			t.Errorf("%s left: %d, %v", table, left, err)
+		}
+	}
 	if err := s.DeleteWorkspace(space.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("deleted twice: %v", err)
 	}
@@ -185,7 +191,7 @@ func TestStartTrial(t *testing.T) {
 	start := time.Unix(1_800_000_000, 0)
 	ada, _ := s.SignIn("ada@example.com")
 	backer, _ := s.SignIn("bob@example.com")
-	if _, err := s.db.Exec(`UPDATE workspaces SET trial_days = 365 WHERE id = ?`, backer.ID); err != nil {
+	if _, err := s.db.Exec(`UPDATE subscriptions SET trial_days = 365 WHERE workspace_id = ?`, backer.ID); err != nil {
 		t.Fatal(err)
 	}
 	for space, days := range map[string]int{ada.ID: 30, backer.ID: 365} {

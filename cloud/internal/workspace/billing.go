@@ -16,7 +16,7 @@ func (s *Store) ByStripeCustomer(customer string) (Workspace, error) {
 	if customer == "" {
 		return Workspace{}, ErrNotFound
 	}
-	return s.one(`SELECT `+columns+` FROM workspaces WHERE stripe_customer = ? ORDER BY created LIMIT 1`, customer)
+	return s.one(`SELECT `+columns+` FROM `+from+` WHERE subscriptions.stripe_customer = ? ORDER BY workspaces.created LIMIT 1`, customer)
 }
 
 // SetBilling keeps what Stripe says of a workspace's subscription. The
@@ -26,8 +26,8 @@ func (s *Store) SetBilling(id string, b Billing) error {
 	if !b.PaidUntil.IsZero() {
 		paidUntil = b.PaidUntil.Unix()
 	}
-	_, err := s.db.Exec(`UPDATE workspaces SET status = ?, stripe_customer = ?, stripe_subscription = ?, paid_until = ?,
-		ended = CASE WHEN ? = 'ended' THEN coalesce(ended, ?) END WHERE id = ?`,
+	_, err := s.db.Exec(`UPDATE subscriptions SET status = ?, stripe_customer = ?, stripe_subscription = ?, paid_until = ?,
+		ended = CASE WHEN ? = 'ended' THEN coalesce(ended, ?) END WHERE workspace_id = ?`,
 		b.Status, b.Customer, b.Subscription, paidUntil, b.Status, time.Now().Unix(), id)
 	return err
 }

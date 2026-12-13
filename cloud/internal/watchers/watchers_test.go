@@ -129,7 +129,7 @@ func TestTrialOver(t *testing.T) {
 	if len(*mails) != 1 || !strings.Contains((*mails)[0].Subject, "ends in 5 days") {
 		t.Fatalf("mails = %+v", *mails)
 	}
-	if _, err := database.Exec(`UPDATE workspaces SET trial_ends = ?`, time.Now().Add(-time.Minute).Unix()); err != nil {
+	if _, err := database.Exec(`UPDATE subscriptions SET trial_ends = ?`, time.Now().Add(-time.Minute).Unix()); err != nil {
 		t.Fatal(err)
 	}
 	ws.mailTrials(t.Context())

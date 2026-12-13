@@ -104,10 +104,10 @@ func (s *Store) CopiesMadeBetween(workspaceID, server, app, database string, fro
 //     than grace ago, or that is gone
 func (s *Store) Due(now time.Time, keep, grace time.Duration) ([]Copy, error) {
 	rows, err := s.db.Query(`SELECT `+copyColumns+` FROM copies
-		LEFT JOIN workspaces ON workspaces.id = copies.workspace_id
-		WHERE workspaces.id IS NULL
-		OR (workspaces.status = 'ended' AND workspaces.ended <= ?)
-		OR (workspaces.status = 'trial' AND workspaces.trial_ends <= ?)
+		LEFT JOIN subscriptions ON subscriptions.workspace_id = copies.workspace_id
+		WHERE subscriptions.workspace_id IS NULL
+		OR (subscriptions.status = 'ended' AND subscriptions.ended <= ?)
+		OR (subscriptions.status = 'trial' AND subscriptions.trial_ends <= ?)
 		OR (copies.state = 'uploading' AND copies.created <= ?)
 		OR (copies.state = 'done' AND copies.created <= ? AND copies.id != (
 			SELECT newest.id FROM copies AS newest
