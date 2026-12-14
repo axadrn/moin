@@ -14,8 +14,8 @@ const (
 // minute at most, not on every request.
 const usedEvery = time.Minute
 
-// Session is a browser or a CLI (Kind) signed in to a workspace. ID names
-// it on the settings page: the hash of its token, which signs nothing in.
+// Session is a browser or a CLI (Kind) signed in as a user. ID names it
+// on the settings page: the hash of its token, which signs nothing in.
 // This is the session that asks.
 type Session struct {
 	ID       string
@@ -25,28 +25,29 @@ type Session struct {
 	This     bool
 }
 
-// StartSession signs a browser or a CLI (kind) in to a workspace, and
-// returns its token.
-func (s *Store) StartSession(workspaceID, kind string) (string, error) {
+// StartSession signs a browser or a CLI (kind) in as userID, and returns
+// its token.
+func (s *Store) StartSession(userID, kind string) (string, error) {
 	lasts := browserSession
 	if kind == "cli" {
 		lasts = cliSession
 	}
 	token := newToken()
 	now := time.Now()
-	_, err := s.db.Exec(`INSERT INTO sessions (token_hash, workspace_id, kind, expires, created, last_used) VALUES (?, ?, ?, ?, ?, ?)`,
-		hash(token), workspaceID, kind, now.Add(lasts).Unix(), now.Unix(), now.Unix())
+	_, err := s.db.Exec(`INSERT INTO sessions (token_hash, user_id, kind, expires, created, last_used) VALUES (?, ?, ?, ?, ?, ?)`,
+		hash(token), userID, kind, now.Add(lasts).Unix(), now.Unix(), now.Unix())
 	return token, err
 }
 
-// SessionWorkspace is the workspace a session token signed in to. It
-// writes down that the session was used.
+// SessionWorkspace is the workspace of the user a session token signed
+// in. It writes down that the session was used.
 func (s *Store) SessionWorkspace(token string) (Workspace, error) {
 	if token == "" {
 		return Workspace{}, ErrNotFound
 	}
 	now := time.Now()
-	space, err := s.one(`SELECT `+columns+` FROM sessions JOIN workspaces ON workspaces.id = sessions.workspace_id
+	space, err := s.one(`SELECT `+columns+` FROM `+from+`
+		JOIN sessions ON sessions.user_id = users.id
 		WHERE sessions.token_hash = ? AND sessions.expires > ?`, hash(token), now.Unix())
 	if err != nil {
 		return space, err
@@ -56,11 +57,11 @@ func (s *Store) SessionWorkspace(token string) (Workspace, error) {
 	return space, err
 }
 
-// Sessions are the sessions of a workspace that have not ended, the one
-// used last first. current is the token of the session that asks.
-func (s *Store) Sessions(workspaceID, current string) ([]Session, error) {
+// Sessions are the sessions of a user that have not ended, the one used
+// last first. current is the token of the session that asks.
+func (s *Store) Sessions(userID, current string) ([]Session, error) {
 	rows, err := s.db.Query(`SELECT token_hash, kind, created, last_used FROM sessions
-		WHERE workspace_id = ? AND expires > ? ORDER BY last_used DESC, created DESC`, workspaceID, time.Now().Unix())
+		WHERE user_id = ? AND expires > ? ORDER BY last_used DESC, created DESC`, userID, time.Now().Unix())
 	if err != nil {
 		return nil, err
 	}
@@ -85,15 +86,15 @@ func (s *Store) EndSession(token string) error {
 	return err
 }
 
-// EndSessionOf signs out the session id of a workspace. A session of
-// another workspace stays.
-func (s *Store) EndSessionOf(workspaceID, id string) error {
-	_, err := s.db.Exec(`DELETE FROM sessions WHERE workspace_id = ? AND token_hash = ?`, workspaceID, id)
+// EndSessionOf signs out the session id of a user. A session of another
+// user stays.
+func (s *Store) EndSessionOf(userID, id string) error {
+	_, err := s.db.Exec(`DELETE FROM sessions WHERE user_id = ? AND token_hash = ?`, userID, id)
 	return err
 }
 
-// EndSessions signs out every browser and every CLI of a workspace.
-func (s *Store) EndSessions(workspaceID string) error {
-	_, err := s.db.Exec(`DELETE FROM sessions WHERE workspace_id = ?`, workspaceID)
+// EndSessions signs out every browser and every CLI of a user.
+func (s *Store) EndSessions(userID string) error {
+	_, err := s.db.Exec(`DELETE FROM sessions WHERE user_id = ?`, userID)
 	return err
 }

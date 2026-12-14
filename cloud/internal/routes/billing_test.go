@@ -214,8 +214,9 @@ func TestWebhookSignature(t *testing.T) {
 // price moin no longer sells. Another product of the account counts not.
 func TestWebhookOldCustomer(t *testing.T) {
 	server, _, _, fake, store, database := billingSite(t)
-	_, err := database.Exec(`INSERT INTO workspaces (id, mail, status, stripe_customer, stripe_subscription, created)
-		VALUES ('old-1', 'grace@example.com', 'ended', 'cus_old', 'sub_old', 1)`)
+	_, err := database.Exec(`INSERT INTO users (id, mail, created) VALUES ('old-1', 'grace@example.com', 1);
+		INSERT INTO workspaces (id, owner_id, created) VALUES ('old-1', 'old-1', 1);
+		INSERT INTO subscriptions (workspace_id, status, stripe_customer, stripe_subscription) VALUES ('old-1', 'ended', 'cus_old', 'sub_old')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,8 +242,9 @@ func TestWebhookOldCustomer(t *testing.T) {
 // keeps their customer in Stripe.
 func TestSubscribeCoupon(t *testing.T) {
 	server, browser, mails, fake, _, database := billingSite(t)
-	_, err := database.Exec(`INSERT INTO workspaces (id, mail, status, stripe_customer, coupon, created)
-		VALUES ('old-2', 'grace@example.com', 'trial', 'cus_old', 'EARLY50', 1)`)
+	_, err := database.Exec(`INSERT INTO users (id, mail, created) VALUES ('old-2', 'grace@example.com', 1);
+		INSERT INTO workspaces (id, owner_id, created) VALUES ('old-2', 'old-2', 1);
+		INSERT INTO subscriptions (workspace_id, status, stripe_customer, coupon) VALUES ('old-2', 'trial', 'cus_old', 'EARLY50')`)
 	if err != nil {
 		t.Fatal(err)
 	}

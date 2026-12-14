@@ -72,7 +72,7 @@ func (c *Cloud) startSession(w http.ResponseWriter, r *http.Request, mail, next 
 		renderError(w, "sign in", err)
 		return
 	}
-	token, err := c.store.StartSession(space.ID, "browser")
+	token, err := c.store.StartSession(space.OwnerID, "browser")
 	if err != nil {
 		renderError(w, "start a session", err)
 		return

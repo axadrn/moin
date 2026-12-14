@@ -41,8 +41,8 @@ source of truth.
   changelog, roadmap, legal pages, sitemap.
 - `internal/db`: opens the SQLite file of moin cloud and runs the
   migrations in `internal/db/migrations`.
-- `internal/workspace`: workspaces, sessions, logins and servers in the
-  database.
+- `internal/workspace`: users, workspaces, subscriptions, sessions, logins
+  and servers in the database.
 - `internal/watchers`: one watcher of `internal/watcher` per workspace,
   fed by `POST /report`. Alerts go out by mail, during the 30-day trial
   that the first report starts, and while the workspace pays.

@@ -1,6 +1,6 @@
-// Package workspace keeps the workspaces of moin cloud in the database:
-// who signed in, their sessions, the logins that wait, and the servers
-// that report. A workspace's mail is its account.
+// Package workspace keeps the users, workspaces, subscriptions,
+// sessions, logins and servers of moin cloud in the database. A user
+// signs in; a workspace is what they own and pay for.
 package workspace
 
 import (
@@ -19,9 +19,12 @@ import (
 // was used.
 var ErrNotFound = errors.New("not found")
 
-// Workspace is one customer of moin cloud.
+// Workspace is one customer's workspace in moin cloud.
 type Workspace struct {
-	ID   string
+	ID string
+	// OwnerID is the user who owns the workspace.
+	OwnerID string
+	// Mail is the owner's mail: where every mail of the workspace goes.
 	Mail string
 	// Status is trial, paid or ended.
 	Status string
@@ -82,29 +85,58 @@ func CleanMail(text string) (string, error) {
 	return address, nil
 }
 
-// SignIn is the workspace of mail. The first sign-in with a mail makes it.
+// SignIn is the workspace of mail. The first sign-in with a mail makes
+// the user, their workspace and its subscription.
 func (s *Store) SignIn(mail string) (Workspace, error) {
 	mail, err := CleanMail(mail)
 	if err != nil {
 		return Workspace{}, err
 	}
-	_, err = s.db.Exec(`INSERT INTO workspaces (id, mail, created) VALUES (?, ?, ?) ON CONFLICT (mail) DO NOTHING`,
-		newToken(), mail, time.Now().Unix())
+	now := time.Now().Unix()
+	tx, err := s.db.Begin()
 	if err != nil {
 		return Workspace{}, err
 	}
-	return s.one(`SELECT `+columns+` FROM workspaces WHERE mail = ?`, mail)
+	defer tx.Rollback()
+	if _, err := tx.Exec(`INSERT INTO users (id, mail, created) VALUES (?, ?, ?) ON CONFLICT (mail) DO NOTHING`,
+		newToken(), mail, now); err != nil {
+		return Workspace{}, err
+	}
+	var userID string
+	if err := tx.QueryRow(`SELECT id FROM users WHERE mail = ?`, mail).Scan(&userID); err != nil {
+		return Workspace{}, err
+	}
+	if _, err := tx.Exec(`INSERT INTO workspaces (id, owner_id, created) VALUES (?, ?, ?) ON CONFLICT (owner_id) DO NOTHING`,
+		newToken(), userID, now); err != nil {
+		return Workspace{}, err
+	}
+	var workspaceID string
+	if err := tx.QueryRow(`SELECT id FROM workspaces WHERE owner_id = ?`, userID).Scan(&workspaceID); err != nil {
+		return Workspace{}, err
+	}
+	if _, err := tx.Exec(`INSERT INTO subscriptions (workspace_id) VALUES (?) ON CONFLICT DO NOTHING`, workspaceID); err != nil {
+		return Workspace{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Workspace{}, err
+	}
+	return s.Workspace(workspaceID)
 }
 
 // Workspace is the workspace with id.
 func (s *Store) Workspace(id string) (Workspace, error) {
-	return s.one(`SELECT `+columns+` FROM workspaces WHERE id = ?`, id)
+	return s.one(`SELECT `+columns+` FROM `+from+` WHERE workspaces.id = ?`, id)
 }
 
-// columns are what one reads into a Workspace.
-const columns = `workspaces.id, workspaces.mail, workspaces.status, workspaces.trial_days, coalesce(workspaces.trial_ends, 0),
-	coalesce(workspaces.paid_until, 0), coalesce(workspaces.coupon, ''),
-	coalesce(workspaces.stripe_customer, ''), coalesce(workspaces.stripe_subscription, '')`
+// columns and from are what one reads into a Workspace.
+const (
+	columns = `workspaces.id, workspaces.owner_id, users.mail, subscriptions.status, subscriptions.trial_days,
+		coalesce(subscriptions.trial_ends, 0), coalesce(subscriptions.paid_until, 0), coalesce(subscriptions.coupon, ''),
+		coalesce(subscriptions.stripe_customer, ''), coalesce(subscriptions.stripe_subscription, '')`
+	from = `workspaces
+		JOIN users ON users.id = workspaces.owner_id
+		JOIN subscriptions ON subscriptions.workspace_id = workspaces.id`
+)
 
 // one reads one workspace.
 func (s *Store) one(query string, args ...any) (Workspace, error) {
@@ -119,7 +151,7 @@ func (s *Store) one(query string, args ...any) (Workspace, error) {
 func scanWorkspace(row interface{ Scan(...any) error }, more ...any) (Workspace, error) {
 	var w Workspace
 	var trialEnds, paidUntil int64
-	err := row.Scan(append([]any{&w.ID, &w.Mail, &w.Status, &w.TrialDays, &trialEnds, &paidUntil, &w.Coupon, &w.StripeCustomer, &w.StripeSubscription}, more...)...)
+	err := row.Scan(append([]any{&w.ID, &w.OwnerID, &w.Mail, &w.Status, &w.TrialDays, &trialEnds, &paidUntil, &w.Coupon, &w.StripeCustomer, &w.StripeSubscription}, more...)...)
 	w.TrialEnds, w.PaidUntil = unix(trialEnds), unix(paidUntil)
 	return w, err
 }
@@ -128,23 +160,28 @@ func scanWorkspace(row interface{ Scan(...any) error }, more ...any) (Workspace,
 // the first report of its first server does. It lasts the workspace's
 // trial days.
 func (s *Store) StartTrial(id string, start time.Time) error {
-	_, err := s.db.Exec(`UPDATE workspaces SET trial_ends = ? + trial_days * 86400 WHERE id = ? AND status = 'trial' AND trial_ends IS NULL`, start.Unix(), id)
+	_, err := s.db.Exec(`UPDATE subscriptions SET trial_ends = ? + trial_days * 86400 WHERE workspace_id = ? AND status = 'trial' AND trial_ends IS NULL`, start.Unix(), id)
 	return err
 }
 
-// DeleteWorkspace deletes a workspace with its sessions, servers and
-// their tokens, and the logins of its mail.
+// DeleteWorkspace deletes a workspace with its subscription, its servers
+// and their tokens, the user who owns it with their sessions, and the
+// logins of their mail.
 func (s *Store) DeleteWorkspace(id string) error {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	var mail string
-	if err := tx.QueryRow(`DELETE FROM workspaces WHERE id = ? RETURNING mail`, id).Scan(&mail); err != nil {
+	var ownerID string
+	if err := tx.QueryRow(`DELETE FROM workspaces WHERE id = ? RETURNING owner_id`, id).Scan(&ownerID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
+		return err
+	}
+	var mail string
+	if err := tx.QueryRow(`DELETE FROM users WHERE id = ? RETURNING mail`, ownerID).Scan(&mail); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(`DELETE FROM logins WHERE mail = ?`, mail); err != nil {
@@ -162,9 +199,9 @@ type TrialMail struct {
 
 // TrialMailsDue are the trial mails due at now, at most one per workspace.
 func (s *Store) TrialMailsDue(now time.Time) ([]TrialMail, error) {
-	rows, err := s.db.Query(`SELECT `+columns+`, CASE WHEN trial_ends <= ? THEN 30 ELSE 25 END FROM workspaces
-		WHERE status = 'trial' AND trial_ends IS NOT NULL
-		AND ((trial_ends <= ? AND trial_mails < 30) OR (trial_ends - ? <= ? AND trial_mails < 25))`,
+	rows, err := s.db.Query(`SELECT `+columns+`, CASE WHEN subscriptions.trial_ends <= ? THEN 30 ELSE 25 END FROM `+from+`
+		WHERE subscriptions.status = 'trial' AND subscriptions.trial_ends IS NOT NULL
+		AND ((subscriptions.trial_ends <= ? AND subscriptions.trial_mails < 30) OR (subscriptions.trial_ends - ? <= ? AND subscriptions.trial_mails < 25))`,
 		now.Unix(), now.Unix(), int64((5 * 24 * time.Hour).Seconds()), now.Unix())
 	if err != nil {
 		return nil, err
@@ -184,7 +221,7 @@ func (s *Store) TrialMailsDue(now time.Time) ([]TrialMail, error) {
 
 // TrialMailSent notes that the trial mail of day went out.
 func (s *Store) TrialMailSent(id string, day int) error {
-	_, err := s.db.Exec(`UPDATE workspaces SET trial_mails = ? WHERE id = ?`, day, id)
+	_, err := s.db.Exec(`UPDATE subscriptions SET trial_mails = ? WHERE workspace_id = ?`, day, id)
 	return err
 }
 

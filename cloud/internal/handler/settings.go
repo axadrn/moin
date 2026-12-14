@@ -31,7 +31,7 @@ func (c *Cloud) sessions(w http.ResponseWriter, r *http.Request, space workspace
 	if cookie, err := r.Cookie(sessionCookie); err == nil {
 		current = cookie.Value
 	}
-	sessions, err := c.store.Sessions(space.ID, current)
+	sessions, err := c.store.Sessions(space.OwnerID, current)
 	if err != nil {
 		renderError(w, "list the sessions", err)
 		return nil, false
@@ -55,10 +55,10 @@ func (c *Cloud) EndSessions(w http.ResponseWriter, r *http.Request) {
 	this := id == "all"
 	var err error
 	if this {
-		err = c.store.EndSessions(space.ID)
+		err = c.store.EndSessions(space.OwnerID)
 	} else {
 		this = slices.ContainsFunc(sessions, func(s workspace.Session) bool { return s.ID == id && s.This })
-		err = c.store.EndSessionOf(space.ID, id)
+		err = c.store.EndSessionOf(space.OwnerID, id)
 	}
 	if err != nil {
 		renderError(w, "sign a session out", err)

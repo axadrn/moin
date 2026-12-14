@@ -64,7 +64,7 @@ func TestCopyRoundTrip(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	space, _ := store.SignIn("ada@example.com")
-	session, _ := store.StartSession(space.ID, "cli")
+	session, _ := store.StartSession(space.OwnerID, "cli")
 	token, _ := store.ConnectServer(space.ID, "prod")
 	body := []byte("age-encryption.org/v1 and the copy")
 	start := map[string]any{"app": "shop", "database": "/data/app.db", "made_at": time.Now().UTC(), "size": len(body)}
