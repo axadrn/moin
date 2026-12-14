@@ -23,10 +23,11 @@ import (
 )
 
 const (
-	// The most a report may hold: apps, and domains and databases per app.
+	// The most a report may hold: apps, and domains, databases and checks per app.
 	maxApps      = 100
 	maxDomains   = 50
 	maxDatabases = 20
+	maxChecks    = 50
 	// maxAlerts is how many alert destinations a report may hold, and
 	// maxAlertField how long all of one may be, its URL or token.
 	maxAlerts     = 10
@@ -345,6 +346,12 @@ func checkReport(r *report.Report) error {
 				return fmt.Errorf("%q of %s is not a database name", db.Name, app.Name)
 			}
 			db.Error = clip(db.Error, maxError)
+			if len(db.Checks) > maxChecks {
+				return fmt.Errorf("%s of %s has more than %d checks", db.Name, app.Name, maxChecks)
+			}
+			for k := range db.Checks {
+				db.Checks[k].Error = clip(db.Checks[k].Error, maxError)
+			}
 		}
 	}
 	return nil

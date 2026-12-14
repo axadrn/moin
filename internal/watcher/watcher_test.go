@@ -156,8 +156,9 @@ func TestSyncDomains(t *testing.T) {
 	}
 }
 
-// View.Checks comes from the last reports: every database whose
-// LastCheck is not zero, newest first.
+// View.Checks comes from the last reports: every database's Checks
+// newest first over all servers, and LastCheck alone for a report from
+// an old daemon without Checks.
 func TestViewChecks(t *testing.T) {
 	w, err := New([]string{"prod", "web-1"}, nil, testDB(t), "")
 	if err != nil {
@@ -165,12 +166,19 @@ func TestViewChecks(t *testing.T) {
 	}
 	app1 := shop
 	app1.Databases = []report.Database{
-		{Name: "main", Kind: "postgres", LastCheck: t0, CheckOK: true, CheckedCopy: t0.Add(-time.Hour)},
-		{Name: "cache", Kind: "redis"}, // zero LastCheck: omitted
+		{
+			Name: "main", Kind: "postgres", LastCheck: t0.Add(3 * time.Hour), CheckOK: true, CheckedCopy: t0.Add(2 * time.Hour),
+			Checks: []report.Check{
+				{At: t0.Add(3 * time.Hour), OK: true, Copy: t0.Add(2 * time.Hour)},
+				{At: t0, OK: false, Copy: t0.Add(-time.Hour), Error: "corrupt dump"},
+			},
+		},
+		{Name: "cache", Kind: "redis"}, // no checks and zero LastCheck: omitted
 	}
 	if err := w.Receive("prod", testReport(app1)); err != nil {
 		t.Fatal(err)
 	}
+	// Old daemon: no Checks slice, only LastCheck.
 	app2 := report.App{
 		Name:    "blog",
 		Running: true,
@@ -183,14 +191,17 @@ func TestViewChecks(t *testing.T) {
 		t.Fatal(err)
 	}
 	checks := w.View().Checks
-	if len(checks) != 2 {
-		t.Fatalf("checks = %+v, want 2", checks)
+	if len(checks) != 3 {
+		t.Fatalf("checks = %+v, want 3", checks)
 	}
-	if checks[0].Server != "web-1" || checks[0].OK || !strings.Contains(checks[0].Result, "No table users.") {
+	if checks[0].Server != "prod" || !checks[0].OK || checks[0].Result != "Restored." {
 		t.Errorf("newest check = %+v", checks[0])
 	}
-	if checks[1].Server != "prod" || !checks[1].OK || checks[1].Result != "Restored." {
-		t.Errorf("older check = %+v", checks[1])
+	if checks[1].Server != "web-1" || checks[1].OK || !strings.Contains(checks[1].Result, "No table users.") {
+		t.Errorf("middle check (old daemon) = %+v", checks[1])
+	}
+	if checks[2].Server != "prod" || checks[2].OK || !strings.Contains(checks[2].Result, "Corrupt dump.") {
+		t.Errorf("oldest check = %+v", checks[2])
 	}
 }
 
@@ -550,12 +561,19 @@ func TestReportLimits(t *testing.T) {
 			t.Errorf("took app name %q", name)
 		}
 	}
-	r := testReport(report.App{Name: "shop", Databases: []report.Database{{Name: "data/app.db", Error: strings.Repeat("ü", 300)}}})
+	r := testReport(report.App{Name: "shop", Databases: []report.Database{{
+		Name:   "data/app.db",
+		Error:  strings.Repeat("ü", 300),
+		Checks: []report.Check{{At: t0, OK: false, Error: strings.Repeat("ü", 300)}},
+	}}})
 	if err := checkReport(&r); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.Apps[0].Databases[0].Error; len(got) > maxError+len("…") || !utf8.ValidString(got) {
 		t.Errorf("error not cut: %d bytes", len(got))
+	}
+	if got := r.Apps[0].Databases[0].Checks[0].Error; len(got) > maxError+len("…") || !utf8.ValidString(got) {
+		t.Errorf("check error not cut: %d bytes", len(got))
 	}
 	r = testReport()
 	r.Problems = make([]string, maxProblems+1)

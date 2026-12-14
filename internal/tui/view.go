@@ -565,32 +565,43 @@ func (m *model) backupFacts(key appKey, width int) []string {
 		switch {
 		case len(database.Copies) == 0 && database.CopiedAt != nil:
 			lines = append(lines, terminal.Wrap(terminal.Muted.Render("Last copy "+human.Ago(*database.CopiedAt, now)+" (at a watcher). Sign in with "+build.Name+" watcher connect --server "+key.server+" to list them here."), width)...)
-			continue
 		case len(database.Copies) == 0:
 			lines = append(lines, terminal.Badge(terminal.StatusWarn, "no copy yet")+terminal.Muted.Render(" · c takes one now"))
-			continue
-		}
-		lines = append(lines, "")
-		var rows [][]string
-		for _, copy := range database.Copies[:min(len(database.Copies), 6)] {
-			var meta []string
-			if copy.Size > 0 {
-				meta = append(meta, terminal.Muted.Render(human.Size(float64(copy.Size))))
+		default:
+			lines = append(lines, "")
+			var rows [][]string
+			for _, copy := range database.Copies[:min(len(database.Copies), 6)] {
+				var meta []string
+				if copy.Size > 0 {
+					meta = append(meta, terminal.Muted.Render(human.Size(float64(copy.Size))))
+				}
+				if copy.Where != "" {
+					meta = append(meta, terminal.Dim.Render(copy.Where))
+				}
+				if copy.ID == database.CheckedCopy && database.CheckError == "" {
+					meta = append(meta, terminal.Badge(terminal.StatusOK, "checked"))
+				}
+				rows = append(rows, []string{"  " + copy.ID, human.Ago(copy.At, now), strings.Join(meta, "  ")})
 			}
-			if copy.Where != "" {
-				meta = append(meta, terminal.Dim.Render(copy.Where))
+			for _, undo := range database.Undos {
+				rows = append(rows, []string{"  undo-" + undo.ID, human.Ago(undo.At, now), terminal.Muted.Render("before a restore")})
 			}
-			if copy.ID == database.CheckedCopy && database.CheckError == "" {
-				meta = append(meta, terminal.Badge(terminal.StatusOK, "checked"))
+			lines = append(lines, strings.Split(terminal.Table(nil, rows, width), "\n")...)
+			if older := len(database.Copies) - 6; older > 0 {
+				lines = append(lines, terminal.Note(fmt.Sprintf("and %d older · enter to restore", older)))
 			}
-			rows = append(rows, []string{"  " + copy.ID, human.Ago(copy.At, now), strings.Join(meta, "  ")})
 		}
-		for _, undo := range database.Undos {
-			rows = append(rows, []string{"  undo-" + undo.ID, human.Ago(undo.At, now), terminal.Muted.Render("before a restore")})
-		}
-		lines = append(lines, strings.Split(terminal.Table(nil, rows, width), "\n")...)
-		if older := len(database.Copies) - 6; older > 0 {
-			lines = append(lines, terminal.Note(fmt.Sprintf("and %d older · enter to restore", older)))
+		if len(database.Checks) > 0 {
+			lines = append(lines, "")
+			checks := make([][]string, 0, len(database.Checks))
+			for _, c := range database.Checks {
+				result := terminal.Badge(terminal.StatusOK, "restored")
+				if c.Error != "" {
+					result = terminal.Badge(terminal.StatusFailed, c.Error)
+				}
+				checks = append(checks, []string{"  " + human.Ago(c.At, now), c.Copy, result})
+			}
+			lines = append(lines, strings.Split(terminal.Table([]string{"  CHECKED", "COPY", "RESULT"}, checks, width), "\n")...)
 		}
 	}
 	return lines

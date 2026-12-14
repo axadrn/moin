@@ -177,6 +177,42 @@ func TestCacheIsListedNotPicked(t *testing.T) {
 	}
 }
 
+// printBackup shows the checks table under the copies table when there
+// are checks, and leaves it out when there are none.
+func TestPrintBackupShowsChecks(t *testing.T) {
+	now := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
+	checked := now.Add(-3 * time.Hour)
+	db := databaseBackups{
+		DatabaseBackup: protocol.DatabaseBackup{
+			Database:    "/data/app.db",
+			CheckedAt:   &checked,
+			CheckedCopy: "20261214T060000Z-730551",
+			Checks: []protocol.Check{
+				{At: checked, Copy: "20261214T060000Z-730551"},
+				{At: now.Add(-24 * time.Hour), Copy: "20261213T060000Z-118204", Error: "did not restore: corrupt"},
+			},
+		},
+		Copies: []storedCopy{
+			{ID: "20261214T060000Z-730551", Where: inBucket, At: checked, Size: 1024},
+		},
+	}
+	var out strings.Builder
+	printBackup(&out, db, now)
+	got := out.String()
+	for _, want := range []string{"CHECKED", "COPY", "RESULT", "3h ago", "20261214T060000Z-730551", "restored", "24h ago", "20261213T060000Z-118204", "did not restore: corrupt"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %q in\n%s", want, got)
+		}
+	}
+
+	db.Checks = nil
+	out.Reset()
+	printBackup(&out, db, now)
+	if strings.Contains(out.String(), "CHECKED") {
+		t.Errorf("empty checks still printed table:\n%s", out.String())
+	}
+}
+
 // TestKeyCopyFromAnOlderServer: a server before the kinds of databases
 // answers "postgres", not "kind". The CLI says to update it, and does not
 // read a Postgres copy as a SQLite file.

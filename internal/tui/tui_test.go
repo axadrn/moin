@@ -617,3 +617,37 @@ func TestServerOutdated(t *testing.T) {
 		t.Errorf("server-2 runs the newest and is outdated:\n%s", facts)
 	}
 }
+
+func TestBackupFactsShowsChecks(t *testing.T) {
+	checked := time.Now().Add(-3 * time.Hour)
+	f := &fake{}
+	cli := f.cli()
+	cli.Servers = []string{"prod"}
+	cli.Backups = func(ctx context.Context, server, app string, said io.Writer) ([]protocol.DatabaseBackup, error) {
+		return []protocol.DatabaseBackup{{
+			Database:    "/data/shop.db",
+			Kind:        "sqlite",
+			CopiedAt:    &checked,
+			CheckedAt:   &checked,
+			CheckedCopy: "20261214T060000Z-730551",
+			Copies:      []protocol.Copy{{ID: "20261214T060000Z-730551", At: checked, Size: 1024, Where: "bucket"}},
+			Checks: []protocol.Check{
+				{At: checked, Copy: "20261214T060000Z-730551"},
+				{At: checked.Add(-24 * time.Hour), Copy: "20261213T060000Z-118204", Error: "did not restore: corrupt"},
+			},
+		}}, nil
+	}
+	m := newModel(t.Context(), cli)
+	m.width, m.height = 120, 30
+	_, facts := m.Update(statusMsg{server: "prod", status: daemon.Status{
+		Apps: []daemon.AppStatus{{Name: "shop", Release: 1, Running: true}},
+	}})
+	run(m, facts)
+	press(m, "3")
+	view := m.View().Content
+	for _, want := range []string{"CHECKED", "20261214T060000Z-730551", "restored", "20261213T060000Z-118204", "did not restore: corrupt"} {
+		if !strings.Contains(view, want) {
+			t.Errorf("backups tab missing %q:\n%s", want, view)
+		}
+	}
+}

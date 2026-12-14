@@ -324,7 +324,23 @@ func printBackup(stdout io.Writer, database databaseBackups, now time.Time) {
 		fmt.Fprintln(stdout)
 		table(stdout, []string{"COPY", "WHERE", "TAKEN", "SIZE", ""}, rows)
 	}
+	if len(database.Checks) > 0 {
+		checks := make([][]string, 0, len(database.Checks))
+		for _, c := range database.Checks {
+			checks = append(checks, []string{human.Ago(c.At, now), c.Copy, checkResult(stdout, c)})
+		}
+		fmt.Fprintln(stdout)
+		table(stdout, []string{"CHECKED", "COPY", "RESULT"}, checks)
+	}
 	fmt.Fprintln(stdout)
+}
+
+// checkResult is how one restore check ended, for the checks table.
+func checkResult(w io.Writer, c protocol.Check) string {
+	if c.Error == "" {
+		return badge(w, terminal.Badge(terminal.StatusOK, "restored"), "restored")
+	}
+	return badge(w, terminal.Badge(terminal.StatusFailed, c.Error), c.Error)
 }
 
 // checkLine says how the last daily check of a database went.

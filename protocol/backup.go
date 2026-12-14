@@ -28,7 +28,9 @@ type DatabaseBackup struct {
 	CheckError string     `json:"check_error,omitempty"`
 	// CheckedCopy is the copy the last check that worked restored.
 	CheckedCopy string `json:"checked_copy,omitempty"`
-	Error       string `json:"error,omitempty"`
+	// Checks are the last 10 checks, newest first.
+	Checks []Check `json:"checks,omitempty"`
+	Error  string  `json:"error,omitempty"`
 	// Note says why a service that looks like a database has no backup
 	// and needs none: a Redis that is only a cache. Nothing else is set.
 	Note       string `json:"note,omitempty"`
@@ -36,6 +38,13 @@ type DatabaseBackup struct {
 
 	CloudError        string     `json:"cloud_error,omitempty"`
 	CloudFailingSince *time.Time `json:"cloud_failing_since,omitempty"`
+}
+
+// Check is one restore check of a database: when, which copy, and why it failed ("" when it restored).
+type Check struct {
+	At    time.Time `json:"at"`
+	Copy  string    `json:"copy"`
+	Error string    `json:"error,omitempty"`
 }
 
 // Copy is one copy of a database in the bucket or at a watcher, or one

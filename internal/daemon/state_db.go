@@ -15,8 +15,6 @@ import (
 // WAL lets them read while one writes. A write is on the disk when it
 // returns (synchronous FULL), so a restore that is written down is found
 // after a crash.
-//
-// The history of the server comes next, as a table of its own here.
 
 const stateFile = "state.db"
 
@@ -26,12 +24,15 @@ const stateFile = "state.db"
 //     restarts of each app in the last looks, as JSON, and the reports in
 //     a row no watcher took
 //   - backups: the last copy and check of each database
+//   - checks: every restore check of each database
 //   - knocks: the knocks the firewall counted, per minute or per day
 //   - restores: each restore, written down before it starts
 const stateTables = `
 CREATE TABLE IF NOT EXISTS alerts (key TEXT PRIMARY KEY, event TEXT, server TEXT, app TEXT, title TEXT, text TEXT, ok INTEGER);
 CREATE TABLE IF NOT EXISTS watch (restarts TEXT, missed INTEGER);
 CREATE TABLE IF NOT EXISTS backups (database TEXT PRIMARY KEY, last_copy DATETIME, copy_error TEXT, bucket_down INTEGER, failing_since DATETIME, checked_at DATETIME, check_error TEXT, checked_copy TEXT, cloud_tried DATETIME, cloud_error TEXT, cloud_failing_since DATETIME);
+CREATE TABLE IF NOT EXISTS checks (database TEXT, at DATETIME, copy TEXT, error TEXT);
+CREATE INDEX IF NOT EXISTS checks_database ON checks (database, at);
 CREATE TABLE IF NOT EXISTS knocks (minute INTEGER, name TEXT, count INTEGER, PRIMARY KEY (minute, name));
 CREATE TABLE IF NOT EXISTS restores (id TEXT PRIMARY KEY, app TEXT, database TEXT, undo TEXT, from_undo TEXT, state TEXT, error TEXT, finished_at DATETIME);
 `

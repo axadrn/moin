@@ -269,13 +269,19 @@ func (b *backups) otherServices(app, service string) []string {
 	return others
 }
 
+// stateKey is the key of a database in state.db: its file on the server,
+// or its app, service and name.
+func stateKey(app string, database protocol.Database) string {
+	if database.Service != "" {
+		return app + "/" + database.Service + "/" + database.Name
+	}
+	return database.HostPath
+}
+
 // state is the state of a database, by its file or its app and service.
 // The caller holds the lock.
 func (b *backups) state(app string, database protocol.Database) *state {
-	k := database.HostPath
-	if database.Service != "" {
-		k = app + "/" + database.Service + "/" + database.Name
-	}
+	k := stateKey(app, database)
 	if b.states[k] == nil {
 		b.states[k] = &state{}
 	}
@@ -951,6 +957,33 @@ func (b *backups) caches(app string) []protocol.DatabaseBackup {
 	return statuses
 }
 
+// shownChecks is how many recent restore checks status carries.
+const shownChecks = 10
+
+// readChecks reads the last shownChecks restore checks of database from
+// state.db, newest first.
+func readChecks(dir, database string) ([]protocol.Check, error) {
+	db, err := openState(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	rows, err := db.Query(`SELECT at, copy, error FROM checks WHERE database = ? ORDER BY at DESC LIMIT ?`, database, shownChecks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var checks []protocol.Check
+	for rows.Next() {
+		var c protocol.Check
+		if err := rows.Scan(&c.At, &c.Copy, &c.Error); err != nil {
+			return nil, err
+		}
+		checks = append(checks, c)
+	}
+	return checks, rows.Err()
+}
+
 // failGrace is how long copies may fail before it is a problem: a bucket
 // that is away for a moment is none.
 const failGrace = 10 * time.Minute
@@ -967,6 +1000,11 @@ func (b *backups) status(ctx context.Context, app string, database protocol.Data
 	}
 	if !s.CheckedAt.IsZero() {
 		status.CheckedAt, status.CheckError, status.CheckedCopy = &s.CheckedAt, s.CheckError, s.CheckedCopy
+	}
+	if checks, err := readChecks(b.stateDir(), stateKey(app, database)); err != nil {
+		slog.Error("backup: read the checks", "error", err)
+	} else {
+		status.Checks = checks
 	}
 	if b.on() && s.CloudError != "" {
 		status.CloudError, status.CloudFailingSince = s.CloudError, &s.CloudFailingSince
@@ -1047,20 +1085,34 @@ func (b *backups) noteCheck(app string, database protocol.Database, id string, c
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	s := b.state(app, database)
+	// reason is why the check failed, without the copy: the checks table
+	// has the copy in a column of its own.
 	s.CheckedAt, s.CheckError = time.Now().UTC(), ""
+	reason := ""
 	switch {
 	case err == nil:
 		s.CheckedCopy = id
 		slog.Info("backup: the check restored the copy", "app", app, "database", database.Path, "copy", id)
-		return
 	case cut:
+		reason = "could not read it: " + shortS3(err)
 		s.CheckError = "could not read the copy " + id + ": " + shortS3(err)
 	case errors.As(err, new(notChecked)):
+		reason = "could not check it: " + err.Error()
 		s.CheckError = "could not check the copy " + id + ": " + err.Error()
 	default:
+		reason = "did not restore: " + err.Error()
 		s.CheckError = "the copy " + id + " did not restore: " + err.Error()
 	}
-	slog.Error("backup: the check failed", "app", app, "database", database.Path, "copy", id, "error", err)
+	if err != nil {
+		slog.Error("backup: the check failed", "app", app, "database", database.Path, "copy", id, "error", err)
+	}
+	if err := changeState(b.stateDir(), func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO checks (database, at, copy, error) VALUES (?, ?, ?, ?)`,
+			stateKey(app, database), s.CheckedAt, id, reason)
+		return err
+	}); err != nil {
+		slog.Error("backup: write down the check", "error", err)
+	}
 }
 
 // checkCopy opens a copy with the server's key, restores it into a

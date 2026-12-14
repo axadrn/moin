@@ -202,7 +202,7 @@ A deploy only moves forward. Before it sends your folder, moin asks the server w
 
 | Command | What it does |
 | --- | --- |
-| `moin backups` | on top, where the copies of each server it shows go: its bucket (never the secret), whether that is locked, moin cloud, and whether your backup key is confirmed. Then the copies of every app, in your bucket and in moin cloud, one table with WHERE. Each app's schedule, the last restore check, and which copy it proved. `--app` and `--server` narrow it. It changes no setting. It only checks the bucket's lock again |
+| `moin backups` | on top, where the copies of each server it shows go: its bucket (never the secret), whether that is locked, moin cloud, and whether your backup key is confirmed. Then the copies of every app, in your bucket and in moin cloud, one table with WHERE. Each app's schedule, the last 10 restore checks, and which copy each proved. `--app` and `--server` narrow it. It changes no setting. It only checks the bucket's lock again |
 | `moin backups … --from <server>` | the copies another server made, like one that is gone |
 | `moin backups add …` | a copy now |
 | `moin backups restore … --to <copy>` | go back to a copy from `moin backups`, a time like `2026-11-27T14:07` in UTC, `undo-…`, or `before-sql`. From the bucket or moin cloud. It asks first, and keeps the data from before as an undo. Without `--to` it lists the newest copies and stops |

@@ -384,6 +384,62 @@ func TestCheckTellsABrokenReadFromABrokenCopy(t *testing.T) {
 	}
 }
 
+// noteCheck writes each check to state.db (ok and failed), and status
+// returns the last 10, newest first, even when more are stored.
+func TestCheckHistory(t *testing.T) {
+	journal(t)
+	b, database := shopWithSQLite(t)
+	b.noteCheck("shop", database, "20261213T060000Z-000001", false, nil)
+	time.Sleep(time.Millisecond)
+	b.noteCheck("shop", database, "20261214T060000Z-000002", false, errors.New("corrupt"))
+
+	got := b.status(context.Background(), "shop", database, false).Checks
+	if len(got) != 2 {
+		t.Fatalf("checks = %+v, want 2", got)
+	}
+	if got[0].Copy != "20261214T060000Z-000002" || got[0].Error != "did not restore: corrupt" {
+		t.Errorf("newest check = %+v", got[0])
+	}
+	if got[1].Copy != "20261213T060000Z-000001" || got[1].Error != "" {
+		t.Errorf("older check = %+v", got[1])
+	}
+
+	// 12 rows stored for another database: status returns the newest 10.
+	pg := protocol.Database{Path: "postgres-db", Kind: protocol.DatabasePostgres, Service: "postgres-db", Name: "shop"}
+	base := time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC)
+	err := changeState(b.stateDir(), func(tx *sql.Tx) error {
+		for i := range 12 {
+			at := base.Add(time.Duration(i) * day)
+			id := fmt.Sprintf("202612%02dT060000Z-%06d", i+1, i+1)
+			checkErr := ""
+			if i == 10 {
+				checkErr = "did not restore: broken"
+			}
+			if _, err := tx.Exec(`INSERT INTO checks (database, at, copy, error) VALUES (?, ?, ?, ?)`,
+				stateKey("shop", pg), at, id, checkErr); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pgChecks := b.status(context.Background(), "shop", pg, false).Checks
+	if len(pgChecks) != shownChecks {
+		t.Fatalf("len(pgChecks) = %d, want %d", len(pgChecks), shownChecks)
+	}
+	if pgChecks[0].Copy != "20261212T060000Z-000012" || pgChecks[0].Error != "" || !pgChecks[0].At.Equal(base.Add(11*day)) {
+		t.Errorf("pgChecks[0] = %+v", pgChecks[0])
+	}
+	if pgChecks[1].Copy != "20261211T060000Z-000011" || !strings.Contains(pgChecks[1].Error, "broken") {
+		t.Errorf("pgChecks[1] = %+v", pgChecks[1])
+	}
+	if pgChecks[9].Copy != "20261203T060000Z-000003" {
+		t.Errorf("pgChecks[9] = %+v, want 3rd (oldest of the last 10)", pgChecks[9])
+	}
+}
+
 // A copy that fails at the bucket is the bucket's problem, one that fails
 // at the database is the database's, and a deploy stops at either.
 func TestCopyFailsAtTheBucketOrTheDatabase(t *testing.T) {
