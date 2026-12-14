@@ -3,6 +3,26 @@ title: Changelog
 description: What shipped in moin, newest first.
 ---
 
+## v1.0.0-beta.49
+
+December 14, 2026
+
+**In short:** Your server keeps every restore check, a watcher saves no secrets anymore, and every question in the CLI and the terminal UI looks the same.
+
+### New
+- **Check history**: `moin backups --app <app> --server <server>` shows the last 10 restore checks of each database, and which copy each proved. The terminal UI and the watcher's pages show them too. [Backups](/docs/backups#see-your-backups) (#348)
+
+### Changed
+- **One look for every question**: The CLI and the terminal UI ask the same way. Every yes or no is one key. A secret takes a paste. The alert kind, the database of `moin sql` and the deploy of `moin rollback` are picked from a list.
+- **Updates over SSH**: `moin update --server <server>` sends moin to the server over SSH, like `moin servers add` does. The server never needs to reach GitHub.
+- **A watcher saves no secrets**: Your own watcher and moin cloud keep the alert channels only in memory. Your own watcher keeps what it knows in `watcher.db`. [If a watcher is hacked](/docs/security#if-a-watcher-is-hacked) (#346)
+- **Confirming your backup key**: It says your key opens every copy of the server. An old key you paste is named as your old key. (#322)
+
+### Upgrade
+1. `moin update` updates the CLI.
+2. `moin update --server <server>` updates each server.
+3. Your own watcher starts fresh: it forgets the outages from before.
+
 ## v1.0.0-beta.48
 
 December 5, 2026
