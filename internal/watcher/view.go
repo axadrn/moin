@@ -129,10 +129,23 @@ func (w *Watcher) view(now time.Time) View {
 		}
 		for _, app := range srv.Report.Apps {
 			for _, db := range app.Databases {
+				if len(db.Checks) > 0 {
+					for _, c := range db.Checks {
+						if c.At.IsZero() {
+							continue
+						}
+						checks = append(checks, check{at: c.At, view: checkLine(name, app.Name, db.Name, c)})
+					}
+					continue
+				}
 				if db.LastCheck.IsZero() {
 					continue
 				}
-				checks = append(checks, check{at: db.LastCheck, view: checkLine(name, app.Name, db)})
+				c := report.Check{At: db.LastCheck, OK: db.CheckOK, Copy: db.CheckedCopy}
+				if !db.CheckOK {
+					c.Error = db.Error
+				}
+				checks = append(checks, check{at: c.At, view: checkLine(name, app.Name, db.Name, c)})
 			}
 		}
 	}
@@ -331,16 +344,15 @@ func outageLine(o outage, now time.Time) OutageView {
 	return line
 }
 
-// checkLine is the last restore check of one database, newest first on
-// the page.
-func checkLine(server, app string, db report.Database) CheckView {
-	line := CheckView{Server: server, What: databaseName(db.Name, app) + " on " + server, At: clock(db.LastCheck), OK: db.CheckOK}
-	if db.CheckOK {
+// checkLine is one restore check of a database, newest first on the page.
+func checkLine(server, app, database string, c report.Check) CheckView {
+	line := CheckView{Server: server, What: databaseName(database, app) + " on " + server, At: clock(c.At), OK: c.OK}
+	if c.OK {
 		line.Result = "Restored."
 	} else {
 		line.Result = "Failed."
-		if db.Error != "" {
-			line.Result += " " + sentence(db.Error)
+		if c.Error != "" {
+			line.Result += " " + sentence(c.Error)
 		}
 	}
 	return line

@@ -196,7 +196,7 @@ To confirm it, moin takes a fresh copy of the server's smallest database. It fet
 moin backups --app my-app --server my-server
 ```
 
-On top, where the copies of the server go, and your backup key. Then every database of the app, its copies, the last restore check, and which copy that check proved: it says `✓ checked`, or `checked` off a terminal. WHERE says where a copy lies: `bucket` or `moin cloud`. After a [rename](#a-new-name), a copy from before says `bucket · shop-server/`: it lies in the folder of the old name.
+On top, where the copies of the server go, and your backup key. Then every database of the app, its copies, the last 10 restore checks, and which copy the last check proved: it says `✓ checked`, or `checked` off a terminal. WHERE says where a copy lies: `bucket` or `moin cloud`. After a [rename](#a-new-name), a copy from before says `bucket · shop-server/`: it lies in the folder of the old name.
 
 `moin backups` alone shows every app on every server, each under its name and server. `--app` and `--server` narrow it: `moin backups --server my-server` shows the apps of one server.
 
@@ -212,9 +212,15 @@ A copy every 1h, each kept 7d.
 
 /data/my-app.db
   ✓ Checked 3h ago: the copy marked checked restored and read fine
+
 COPY                      WHERE    TAKEN    SIZE
 20261127T140000Z-118204   bucket   7m ago   2.1 MB
 20261127T130000Z-482913   bucket   1h ago   2.1 MB   ✓ checked
+
+CHECKED   COPY                      RESULT
+3h ago    20261127T130000Z-482913   ✓ restored
+27h ago   20261126T130000Z-730551   ✓ restored
+
   Go back to one with moin backups restore --app my-app --server my-server --to <copy>
 ```
 

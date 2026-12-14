@@ -64,6 +64,27 @@ func TestAlertsOptional(t *testing.T) {
 	}
 }
 
+// A report from an old daemon without checks still decodes cleanly, and
+// a database with no checks omits the field.
+func TestChecksOptional(t *testing.T) {
+	var old Report
+	raw := `{"server":"prod","version":"v1.0.0","every_seconds":60,"apps":[{"name":"shop","running":true,"databases":[{"name":"main","kind":"postgres","last_check":"2026-12-14T06:00:00Z","check_ok":true,"checked_copy":"2026-12-14T05:00:00Z"}]}]}`
+	if err := json.Unmarshal([]byte(raw), &old); err != nil {
+		t.Fatal(err)
+	}
+	if len(old.Apps) != 1 || len(old.Apps[0].Databases) != 1 {
+		t.Fatalf("old = %+v", old)
+	}
+	db := old.Apps[0].Databases[0]
+	if !db.CheckOK || db.LastCheck.IsZero() || db.Checks != nil {
+		t.Errorf("db = %+v", db)
+	}
+	body, _ := json.Marshal(old)
+	if strings.Contains(string(body), `"checks"`) {
+		t.Errorf("database without checks wrote %s", body)
+	}
+}
+
 func TestSendNotOK(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unknown token", http.StatusUnauthorized)

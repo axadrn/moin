@@ -373,6 +373,15 @@ func reportDatabase(status protocol.DatabaseBackup) report.Database {
 		d.CheckOK = status.CheckError == ""
 	}
 	d.CheckedCopy, _ = protocol.CopyTime(status.CheckedCopy)
+	for _, c := range status.Checks {
+		copyAt, _ := protocol.CopyTime(c.Copy)
+		d.Checks = append(d.Checks, report.Check{
+			At:    c.At,
+			OK:    c.Error == "",
+			Copy:  copyAt,
+			Error: c.Error,
+		})
+	}
 	d.Error = cmp.Or(d.Error, status.CheckError, status.CloudError)
 	return d
 }

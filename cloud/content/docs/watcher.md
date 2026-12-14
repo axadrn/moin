@@ -34,7 +34,7 @@ Whatever the daemons report. Nothing to set up.
 - your servers, and the version of moin on each: outdated when a newer release is out
 - their apps, and the release that runs
 - the domains of each app
-- the backups, and the last restore check
+- the backups, and the last 10 restore checks
 - what the server sees wrong itself: a disk almost full, an app that keeps crashing, a restore check that is late
 - an app you stopped with `moin stop`: grey, not a problem
 - the knocks of the day: connection attempts the firewall dropped
@@ -325,7 +325,7 @@ Open the watcher's address. Type the password from its config. That's it.
 
 You stay signed in for 30 days. A new password in the config signs everyone out. Sign out is at the top of every page. Over HTTPS the sign-in only travels over HTTPS. Behind a proxy, the proxy says so with `X-Forwarded-Proto: https`. Caddy does that by itself.
 
-The pages are the same as in moin cloud. The overview shows what needs you first, one line per server, then each server, the alerts and the backups. A server's page shows what needs you there, each thing with its detail or the command that settles it, then its apps, their domains as seen from outside, its databases and its knocks. Alerts shows every outage and the last restore check of each database.
+The pages are the same as in moin cloud. The overview shows what needs you first, one line per server, then each server, the alerts and the backups. A server's page shows what needs you there, each thing with its detail or the command that settles it, then its apps, their domains as seen from outside, its databases and its knocks. Alerts shows every outage and the last 10 restore checks of each database.
 
 The pages load themselves again every minute. They run no script and load nothing from elsewhere.
 

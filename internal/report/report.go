@@ -104,7 +104,19 @@ type Database struct {
 	LastCheck   time.Time `json:"last_check,omitzero"`   // the last restore check that ran
 	CheckOK     bool      `json:"check_ok"`              // whether that check restored the copy
 	CheckedCopy time.Time `json:"checked_copy,omitzero"` // which copy the last good check proved
-	Error       string    `json:"error,omitempty"`
+	// Checks are the last 10 restore checks, newest first. A daemon
+	// before this field sends none.
+	Checks []Check `json:"checks,omitempty"`
+	Error  string  `json:"error,omitempty"`
+}
+
+// Check is one restore check of a database: when it ran, whether it
+// restored the copy, which copy, and why it failed when it did.
+type Check struct {
+	At    time.Time `json:"at"`
+	OK    bool      `json:"ok"`
+	Copy  time.Time `json:"copy,omitzero"`
+	Error string    `json:"error,omitempty"`
 }
 
 var client = &http.Client{

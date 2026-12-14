@@ -245,7 +245,14 @@ func TestReport(t *testing.T) {
 	writeRelease(t, release, releaseJSON{Detected: protocol.Detected{Domains: []string{"shop.example.com"}, Instant: "shop.203-0-113-7.sslip.io"}})
 	writeState(a.appFile("shop"), App{Current: 2})
 	copied := time.Date(2026, 11, 27, 14, 0, 0, 0, time.UTC)
-	statuses := map[string][]protocol.DatabaseBackup{"shop": {{Database: "/data/app.db", CopiedAt: &copied, CheckedAt: &copied, CheckedCopy: "20261127T140000Z-000001"}}}
+	failedAt := copied.Add(-day)
+	statuses := map[string][]protocol.DatabaseBackup{"shop": {{
+		Database: "/data/app.db", CopiedAt: &copied, CheckedAt: &copied, CheckedCopy: "20261127T140000Z-000001",
+		Checks: []protocol.Check{
+			{At: copied, Copy: "20261127T140000Z-000001"},
+			{At: failedAt, Copy: "20261126T140000Z-000002", Error: "did not restore: broken"},
+		},
+	}}}
 
 	w := newWatch(a)
 	chat := alert.Destination{Kind: "telegram", Token: "123:test", ChatID: "42"}
@@ -274,6 +281,9 @@ func TestReport(t *testing.T) {
 	database := app.Databases[0]
 	if database.Kind != "sqlite" || !database.LastCopy.Equal(copied) || !database.CheckOK || !database.CheckedCopy.Equal(copied) {
 		t.Fatalf("database = %+v", database)
+	}
+	if len(database.Checks) != 2 || !database.Checks[0].OK || !database.Checks[0].Copy.Equal(copied) || database.Checks[1].OK || !strings.Contains(database.Checks[1].Error, "broken") {
+		t.Fatalf("database.Checks = %+v", database.Checks)
 	}
 	watcher.Close()
 	w.report(context.Background(), config, nil, nil, nil)
