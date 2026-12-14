@@ -2,6 +2,7 @@ package watchers
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +19,7 @@ import (
 	"github.com/axadrn/moin/cloud/internal/workspace"
 	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/internal/report"
+	"github.com/axadrn/moin/internal/watcher"
 )
 
 type outbox []mailer.Message
@@ -27,15 +29,25 @@ func (o *outbox) Send(_ context.Context, m mailer.Message) error {
 	return nil
 }
 
-func TestReceiveAndMail(t *testing.T) {
+func testDB(t *testing.T) *sql.DB {
+	t.Helper()
 	database, err := db.Open(filepath.Join(t.TempDir(), "cloud.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer database.Close()
+	if err := watcher.MakeTables(database); err != nil {
+		database.Close()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { database.Close() })
+	return database
+}
+
+func TestReceiveAndMail(t *testing.T) {
+	database := testDB(t)
 	store := workspace.NewStore(database)
 	mails := &outbox{}
-	ws := New(store, counts.New(database), mails, "https://cloud.example.com/", [32]byte{1})
+	ws := New(store, counts.New(database), mails, "https://cloud.example.com/")
 	space, _ := store.SignIn("ada@example.com")
 	token, _ := store.ConnectServer(space.ID, "prod")
 
@@ -69,13 +81,9 @@ func TestReceiveAndMail(t *testing.T) {
 // cloud knows it by its token, and its row, its copies and its watcher
 // follow. A name another server of the workspace has is refused.
 func TestReceiveRenamed(t *testing.T) {
-	database, err := db.Open(filepath.Join(t.TempDir(), "cloud.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer database.Close()
+	database := testDB(t)
 	store := workspace.NewStore(database)
-	ws := New(store, counts.New(database), &outbox{}, "https://cloud.example.com/", [32]byte{1})
+	ws := New(store, counts.New(database), &outbox{}, "https://cloud.example.com/")
 	space, _ := store.SignIn("ada@example.com")
 	token, _ := store.ConnectServer(space.ID, "prod")
 	if _, err := store.ConnectServer(space.ID, "web-1"); err != nil {
@@ -112,14 +120,10 @@ func TestReceiveRenamed(t *testing.T) {
 // After the trial, unpaid, reports count but alerts are dropped; the
 // trial mails go out once each.
 func TestTrialOver(t *testing.T) {
-	database, err := db.Open(filepath.Join(t.TempDir(), "cloud.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer database.Close()
+	database := testDB(t)
 	store := workspace.NewStore(database)
 	mails := &outbox{}
-	ws := New(store, counts.New(database), mails, "https://cloud.example.com", [32]byte{1})
+	ws := New(store, counts.New(database), mails, "https://cloud.example.com")
 	space, _ := store.SignIn("ada@example.com")
 	if err := store.StartTrial(space.ID, time.Now().Add(-26*24*time.Hour)); err != nil {
 		t.Fatal(err)
@@ -146,88 +150,42 @@ func TestTrialOver(t *testing.T) {
 	}
 }
 
-// What a watcher knows holds the alert destinations of its servers. It
-// is saved encrypted, opens with the same key only, and only as the
-// state of its own workspace.
-func TestStateEncrypted(t *testing.T) {
-	database, err := db.Open(filepath.Join(t.TempDir(), "cloud.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer database.Close()
+// Each watcher saves its reports, domains and outages in the database
+// without alert channels, and loads them back on restart.
+func TestStateSavedWithoutSecrets(t *testing.T) {
+	database := testDB(t)
 	store := workspace.NewStore(database)
-	ws := New(store, counts.New(database), &outbox{}, "https://cloud.example.com", [32]byte{1})
+	ws := New(store, counts.New(database), &outbox{}, "https://cloud.example.com")
 	space, _ := store.SignIn("ada@example.com")
 	token, _ := store.ConnectServer(space.ID, "prod")
 	chat := report.Alert{Kind: "telegram", Token: "123:secret-bot-token", ChatID: "42"}
-	if err := ws.Receive(token, report.Report{Server: "prod", EverySeconds: 60, Alerts: []report.Alert{chat}}); err != nil {
+	if err := ws.Receive(token, report.Report{Server: "prod", Version: "v1.0.0", EverySeconds: 60, Alerts: []report.Alert{chat}}); err != nil {
 		t.Fatal(err)
 	}
 	ws.save()
-	sealed, _ := store.WatcherState(space.ID)
-	for _, plain := range []string{"secret-bot-token", "telegram", "prod"} {
-		if len(sealed) == 0 || strings.Contains(string(sealed), plain) {
-			t.Fatalf("the saved state shows %q: %q", plain, sealed)
+	var saved string
+	if err := database.QueryRow(`SELECT report FROM reports WHERE workspace_id = ? AND server = 'prod'`, space.ID).Scan(&saved); err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{`"alerts"`, "secret-bot-token", "telegram"} {
+		if strings.Contains(saved, secret) {
+			t.Fatalf("saved report contains %s: %s", secret, saved)
 		}
 	}
-	state, err := ws.open(space.ID, sealed)
-	if err != nil || !strings.Contains(string(state), "secret-bot-token") {
-		t.Fatalf("open = %s, %v", state, err)
-	}
-	if _, err := ws.open("another-workspace", sealed); err == nil {
-		t.Error("the state opened as another workspace's")
-	}
 
-	// After a restart with the same key the watcher knows its server.
-	again := New(store, counts.New(database), &outbox{}, "https://cloud.example.com", [32]byte{1})
-	if view, err := again.View(space.ID); err != nil || len(view.Servers) != 1 || view.Servers[0].Name != "prod" {
+	// After a restart the watcher knows its server.
+	again := New(store, counts.New(database), &outbox{}, "https://cloud.example.com")
+	if view, err := again.View(space.ID); err != nil || len(view.Servers) != 1 || view.Servers[0].Name != "prod" || view.Servers[0].Version != "v1.0.0" {
 		t.Errorf("view = %+v, %v", view, err)
-	}
-}
-
-// A saved state that does not open, like a plain one from before states
-// were encrypted, does not stop the site: that watcher starts with
-// nothing, and the next save is encrypted.
-func TestPlainStateDropped(t *testing.T) {
-	database, err := db.Open(filepath.Join(t.TempDir(), "cloud.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer database.Close()
-	store := workspace.NewStore(database)
-	space, _ := store.SignIn("ada@example.com")
-	token, _ := store.ConnectServer(space.ID, "prod")
-	plain := `{"servers":{"prod":{"report":{"server":"prod","version":"v0.9.0"}}}}`
-	if err := store.SaveWatcherState(space.ID, []byte(plain)); err != nil {
-		t.Fatal(err)
-	}
-	ws := New(store, counts.New(database), &outbox{}, "https://cloud.example.com", [32]byte{1})
-	if err := ws.Load(); err != nil {
-		t.Fatalf("a plain state stopped the site: %v", err)
-	}
-	if view, err := ws.View(space.ID); err != nil || len(view.Servers) != 1 || view.Servers[0].Version != "" {
-		t.Errorf("view = %+v, %v", view, err)
-	}
-	if err := ws.Receive(token, report.Report{Server: "prod", Version: "v1.0.0", EverySeconds: 60}); err != nil {
-		t.Fatal(err)
-	}
-	ws.save()
-	sealed, _ := store.WatcherState(space.ID)
-	if state, err := ws.open(space.ID, sealed); err != nil || !strings.Contains(string(state), "v1.0.0") {
-		t.Errorf("the next save: %s, %v", state, err)
 	}
 }
 
 // An alert of a report goes to public https addresses only: a webhook at
 // a private address is refused before anything is sent, and so is http.
 func TestPrivateWebhookRefused(t *testing.T) {
-	database, err := db.Open(filepath.Join(t.TempDir(), "cloud.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer database.Close()
+	database := testDB(t)
 	store := workspace.NewStore(database)
-	ws := New(store, counts.New(database), &outbox{}, "https://cloud.example.com", [32]byte{1})
+	ws := New(store, counts.New(database), &outbox{}, "https://cloud.example.com")
 	space, _ := store.SignIn("ada@example.com")
 	if err := store.StartTrial(space.ID, time.Now()); err != nil {
 		t.Fatal(err)
@@ -269,16 +227,12 @@ func (m *together) Send(ctx context.Context, _ mailer.Message) error {
 // Every workspace is ticked at the same time: one whose alerts go out
 // slowly does not hold up the alerts of the others.
 func TestTickAtOnce(t *testing.T) {
-	database, err := db.Open(filepath.Join(t.TempDir(), "cloud.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer database.Close()
+	database := testDB(t)
 	store := workspace.NewStore(database)
 	mails := &together{}
 	mails.arrived.Add(2)
-	ws := New(store, counts.New(database), mails, "https://cloud.example.com", [32]byte{1})
-	unsent := `{"unsent":[{"to":{"kind":"mail"},"message":{"title":"prod stopped reporting"}}]}`
+	ws := New(store, counts.New(database), mails, "https://cloud.example.com")
+	now := time.Now().Unix()
 	for _, mail := range []string{"ada@example.com", "grace@example.com"} {
 		space, _ := store.SignIn(mail)
 		if _, err := store.ConnectServer(space.ID, "prod"); err != nil {
@@ -287,7 +241,14 @@ func TestTickAtOnce(t *testing.T) {
 		if err := store.StartTrial(space.ID, time.Now()); err != nil {
 			t.Fatal(err)
 		}
-		if err := store.SaveWatcherState(space.ID, ws.seal(space.ID, []byte(unsent))); err != nil {
+		if _, err := database.Exec(`INSERT INTO reports (workspace_id, server, report, received, silent)
+			VALUES (?, 'prod', '{"server":"prod","every_seconds":60,"apps":[{"name":"shop","running":true,"domains":["shop.example.com"]}]}', ?, 0)`,
+			space.ID, now); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := database.Exec(`INSERT INTO domains (workspace_id, domain, server, app, down, against, turning, since, reason, alerted, visited)
+			VALUES (?, 'shop.example.com', 'prod', 'shop', 1, 0, ?, ?, 'connection refused', 0, ?)`,
+			space.ID, now, now, now); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -295,12 +256,10 @@ func TestTickAtOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	ws.tick(t.Context())
-	for id, w := range ws.all() {
-		var saved string
-		w.Save(func(state []byte) error { saved = string(state); return nil })
-		if strings.Contains(saved, "stopped reporting") {
-			t.Errorf("the alert of workspace %s did not go out: one tick waited for the other", id)
-		}
+	ws.save()
+	var alerted int
+	if err := database.QueryRow(`SELECT count(*) FROM domains WHERE alerted = 1`).Scan(&alerted); err != nil || alerted != 2 {
+		t.Errorf("alerted domains = %d, %v", alerted, err)
 	}
 }
 
@@ -309,13 +268,9 @@ func TestTickAtOnce(t *testing.T) {
 // `moin alerts add`. So no alert to it is kept and tried again every few
 // seconds, in the way of the ones that can go out.
 func TestTailnetWebhookLeftOut(t *testing.T) {
-	database, err := db.Open(filepath.Join(t.TempDir(), "cloud.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer database.Close()
+	database := testDB(t)
 	store := workspace.NewStore(database)
-	ws := New(store, counts.New(database), &outbox{}, "https://cloud.example.com", [32]byte{1})
+	ws := New(store, counts.New(database), &outbox{}, "https://cloud.example.com")
 	space, _ := store.SignIn("ada@example.com")
 	token, _ := store.ConnectServer(space.ID, "prod")
 	alerts := []report.Alert{
@@ -326,25 +281,30 @@ func TestTailnetWebhookLeftOut(t *testing.T) {
 	if err := ws.Receive(token, report.Report{Server: "prod", EverySeconds: 60, Alerts: alerts}); err != nil {
 		t.Fatal(err)
 	}
-	ws.tick(t.Context())
+	w, err := ws.of(space.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	last, _, ok := w.Last("prod")
+	if !ok || len(last.Alerts) != 1 || last.Alerts[0].URL != "https://hooks.example.com/services/x" {
+		t.Errorf("in-memory alerts = %+v, ok=%v", last.Alerts, ok)
+	}
 	ws.save()
-	sealed, _ := store.WatcherState(space.ID)
-	state, err := ws.open(space.ID, sealed)
-	if err != nil || strings.Contains(string(state), "100.101.102.103") || !strings.Contains(string(state), "hooks.example.com") {
-		t.Errorf("the saved state = %s, %v", state, err)
+	var saved string
+	if err := database.QueryRow(`SELECT report FROM reports WHERE workspace_id = ? AND server = 'prod'`, space.ID).Scan(&saved); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(saved, "100.101.102.103") || strings.Contains(saved, "hooks.example.com") {
+		t.Errorf("saved report holds alert channels: %s", saved)
 	}
 }
 
 // moin cloud marks a server that runs an older moin than the newest
 // release, which it knows from its own changelog.
 func TestOutdated(t *testing.T) {
-	database, err := db.Open(filepath.Join(t.TempDir(), "cloud.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer database.Close()
+	database := testDB(t)
 	store := workspace.NewStore(database)
-	ws := New(store, counts.New(database), &outbox{}, "https://cloud.example.com", [32]byte{1})
+	ws := New(store, counts.New(database), &outbox{}, "https://cloud.example.com")
 	ws.Latest = "v1.2.0"
 	space, _ := store.SignIn("ada@example.com")
 	token, _ := store.ConnectServer(space.ID, "prod")

@@ -252,15 +252,14 @@ You want `Good "moin-release" signature`, then `OK` next to the binary. On a Mac
 A watcher only listens. If someone takes it over:
 
 - **They see** the names of your servers and apps, your domains, and when backups and checks ran.
-- **They get** your alert channels: the Telegram bot token and chat, the Slack, Discord or webhook addresses, and for an email the SMTP server, user and password you set with `moin alerts add`. A watcher holds them so it can alert you when the server can't.
-- **They can** post to those channels, and send mail as that SMTP user. Nothing more: a channel reaches no server. So give email alerts an SMTP user of their own, one that can only send. Make a new bot token, webhook or SMTP password, then `moin alerts rm` the old one and `moin alerts add` the new.
+- **They see** your alert channels as reports come in: the Telegram bot token and chat, the Slack, Discord or webhook addresses, and for an email the SMTP server, user and password you set with `moin alerts add`. A watcher holds them only in memory so it can alert you when the server can't, never on disk or in a database. A stolen database or backup holds none.
+- **They can** post to those channels, and send mail as that SMTP user. Nothing more: a channel reaches no server. So give moin channels of their own: a bot, a webhook, an SMTP user that can only send. Make a new bot token, webhook or SMTP password, then `moin alerts rm` the old one and `moin alerts add` the new.
 - **They can** silence its alerts. So run two watchers, best at two providers.
 - **They can't** reach any server. A daemon sends reports out, and acts on nothing that comes back. The one exception is the upload address of a copy, above: the most a false one gets is an encrypted copy.
 
 What a watcher holds:
 
-- **Your own watcher** keeps the channels in its state file, `/var/lib/moin/watcher/state.json`. Only its owner may read it.
-- **moin cloud** keeps them encrypted at rest, with AES-GCM. The key is not in the database.
+- **Your own watcher and moin cloud** keep alert channels only in memory, from the last report, never on disk or in a database. A stolen database or backup holds none. After a restart, alerts go to the watcher's own channel until the server reports again.
 - **Both** send a server's alerts only to public addresses: a webhook over `https://`, an email through a public SMTP server. They follow no redirect. A report can't make a watcher knock on its own network.
 - **An email** goes out only after the SMTP server turned on TLS with STARTTLS. Without it nothing is sent, the password least of all.
 - **On the way**, a report goes only over HTTPS, or inside your tailnet.
@@ -278,7 +277,7 @@ Almost all crypto is built from four building blocks:
 | The picture | Its real name | Usually used for | What moin uses it for |
 | --- | --- | --- | --- |
 | **A mailbox.** Anyone drops a letter in with the public key. Only the private key opens it. | Asymmetric crypto: a public key you share, and a private key you keep | Agreeing on a key with someone you never met. Signing: only the private key can sign, and anyone with the public key can check it | SSH and Tailscale, backups with age (a tool that encrypts files), the key exchange of HTTPS, the signature on each release |
-| **A safe with one key.** The same key locks and opens it. | Symmetric crypto: AES, ChaCha20 | Encrypting lots of data fast | The content of each backup copy, what a watcher knows in moin cloud, and the data over SSH, Tailscale and HTTPS once a key is agreed |
+| **A safe with one key.** The same key locks and opens it. | Symmetric crypto: AES, ChaCha20 | Encrypting lots of data fast | The content of each backup copy, and the data over SSH, Tailscale and HTTPS once a key is agreed |
 | **A meat grinder.** It turns anything into a fingerprint, called a hash. Nothing turns it back. | A hash: SHA-256, bcrypt. HMAC is a fingerprint with a secret in it | Storing passwords. Checking that nothing was changed | The tokens moin cloud keeps, the app password, the watcher's sign-in cookie, the signature on webhook alerts, the sums of each download |
 | **A die nobody can predict.** Real chance. | Cryptographic random numbers: Go's `crypto/rand` | Making keys and tokens | Every key, token and password moin makes |
 
@@ -296,7 +295,6 @@ A quantum computer could one day open the mailbox kind. The other three hold.
 | TLS moin makes | reports to watchers, copies to your bucket and moin cloud, the CLI to moin cloud and GitHub, webhook alerts. Email alerts over SMTP with STARTTLS | Go's TLS as it comes, which offers X25519MLKEM768 first | depends on the other side |
 | Your apps' HTTPS | visitors on ports 80 and 443 | Traefik 3.6, with [Go's TLS as it comes](https://github.com/traefik/traefik/blob/v3.6.25/pkg/tls/tlsmanager.go), X25519MLKEM768 first. Certificates from Let's Encrypt, signed with [RSA 4096](https://doc.traefik.io/traefik/reference/install-configuration/tls/certificate-resolvers/acme/) | the key exchange depends on the browser. The certificates: not yet |
 | Cloudflare Tunnel | the web of your apps through Cloudflare | cloudflared [prefers X25519MLKEM768](https://github.com/cloudflare/cloudflared/blob/2026.9.3/crypto/doc.go) to Cloudflare, with a classic fallback | yes, unless it falls back |
-| moin cloud | what its watcher knows, like your alert channels | AES-256-GCM. The key is not in the database | yes |
 | moin cloud | sign-in links, sessions, the tokens of your servers | random, and kept only as a SHA-256 fingerprint | yes |
 | App password | the password page in front of an app | a bcrypt hash. Never the password | yes |
 | Watcher | its sign-in cookie | HMAC-SHA256, with a key from your password | yes |
@@ -307,9 +305,9 @@ A quantum computer could one day open the mailbox kind. The other three hold.
 
 moin uses the crypto that Go or the tool brings, as it comes. Nothing is made by hand.
 
-moin cloud keeps some things plain, not encrypted: your email, the IDs of your payment at Stripe, the names of your servers, apps and databases, and the times and sizes of your copies.
+moin cloud keeps some things plain, not encrypted: your email, the IDs of your payment at Stripe, the names of your servers, apps and databases, the last reports (without alert channels), domains, outages, and the times and sizes of your copies.
 
-Litestream, a tool that copies a database to a bucket with every change, copies moin cloud's own database to a private bucket. That copy has no key of its own today, because Litestream 0.5 removed its encryption. So the plain things above are readable in it. What a watcher knows stays AES-256-GCM in it, and the tokens stay fingerprints. The copy gets encrypted once Litestream can again ([#323](https://github.com/axadrn/moin/issues/323)).
+Litestream, a tool that copies a database to a bucket with every change, copies moin cloud's own database to a private bucket. That copy has no key of its own today, because Litestream 0.5 removed its encryption. So the plain things above are readable in it. No alert channel is in the database, and the tokens stay fingerprints. The copy gets encrypted once Litestream can again ([#323](https://github.com/axadrn/moin/issues/323)).
 
 ## Where your secrets live
 

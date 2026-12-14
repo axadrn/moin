@@ -2,7 +2,7 @@ package watcher
 
 import (
 	"context"
-	"encoding/json"
+	"database/sql"
 	"errors"
 	"net"
 	"net/http"
@@ -25,6 +25,16 @@ import (
 )
 
 var t0 = time.Date(2026, 11, 3, 10, 0, 0, 0, time.UTC)
+
+func testDB(t *testing.T) *sql.DB {
+	t.Helper()
+	db, err := openDB(filepath.Join(t.TempDir(), "watcher.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	return db
+}
 
 func TestSilent(t *testing.T) {
 	started := t0.Add(-time.Hour)
@@ -127,7 +137,7 @@ func TestAlertsOnce(t *testing.T) {
 	if len(got) != 1 || got[0].Title != "shop.example.com is up again" || !got[0].OK || got[0].App != "shop" {
 		t.Fatalf("alerts when up = %+v", got)
 	}
-	if len(s.Outages) != 2 || s.Outages[0].To.IsZero() || s.Outages[1].To.IsZero() {
+	if len(s.Outages) != 2 || s.Outages[0].Ended.IsZero() || s.Outages[1].Ended.IsZero() {
 		t.Errorf("outages = %+v, want two that ended", s.Outages)
 	}
 }
@@ -146,20 +156,41 @@ func TestSyncDomains(t *testing.T) {
 	}
 }
 
-// A restore check goes into the history once, when it is new.
-func TestReceiveChecks(t *testing.T) {
-	s := newState()
-	app := shop
-	app.Databases = []report.Database{{Name: "main", Kind: "postgres", LastCheck: t0, CheckOK: true, CheckedCopy: t0.Add(-time.Hour)}}
-	s.receive("prod", testReport(app), t0)
-	s.receive("prod", testReport(app), t0.Add(time.Minute))
-	if len(s.Checks) != 1 || !s.Checks[0].OK {
-		t.Fatalf("checks = %+v", s.Checks)
+// View.Checks comes from the last reports: every database whose
+// LastCheck is not zero, newest first.
+func TestViewChecks(t *testing.T) {
+	w, err := New([]string{"prod", "web-1"}, nil, testDB(t), "")
+	if err != nil {
+		t.Fatal(err)
 	}
-	app.Databases = []report.Database{{Name: "main", Kind: "postgres", LastCheck: t0.Add(24 * time.Hour), Error: "no table users"}}
-	s.receive("prod", testReport(app), t0.Add(24*time.Hour))
-	if len(s.Checks) != 2 || s.Checks[1].OK || s.Checks[1].Error != "no table users" {
-		t.Fatalf("checks = %+v", s.Checks)
+	app1 := shop
+	app1.Databases = []report.Database{
+		{Name: "main", Kind: "postgres", LastCheck: t0, CheckOK: true, CheckedCopy: t0.Add(-time.Hour)},
+		{Name: "cache", Kind: "redis"}, // zero LastCheck: omitted
+	}
+	if err := w.Receive("prod", testReport(app1)); err != nil {
+		t.Fatal(err)
+	}
+	app2 := report.App{
+		Name:    "blog",
+		Running: true,
+		Databases: []report.Database{
+			{Name: "blog", Kind: "sqlite", LastCheck: t0.Add(2 * time.Hour), CheckOK: false, Error: "no table users"},
+		},
+	}
+	r2 := report.Report{Server: "web-1", Version: "v1.0.0", EverySeconds: 60, Apps: []report.App{app2}}
+	if err := w.Receive("web-1", r2); err != nil {
+		t.Fatal(err)
+	}
+	checks := w.View().Checks
+	if len(checks) != 2 {
+		t.Fatalf("checks = %+v, want 2", checks)
+	}
+	if checks[0].Server != "web-1" || checks[0].OK || !strings.Contains(checks[0].Result, "No table users.") {
+		t.Errorf("newest check = %+v", checks[0])
+	}
+	if checks[1].Server != "prod" || !checks[1].OK || checks[1].Result != "Restored." {
+		t.Errorf("older check = %+v", checks[1])
 	}
 }
 
@@ -170,6 +201,7 @@ func testSite(t *testing.T) *site {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { s.db.Close() })
 	return s
 }
 
@@ -314,6 +346,7 @@ func TestSignIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { other.db.Close() })
 	if signedIn(cookie, other.routes()) {
 		t.Error("a cookie of the old password signs in")
 	}
@@ -362,27 +395,44 @@ func signIn(t *testing.T, h http.Handler, password string) *http.Cookie {
 	return cookies[0]
 }
 
-// The state survives a restart, and a server gone from the config is forgotten.
+// The state survives a restart in watcher.db, an old state.json is
+// removed on start, and a server gone from the config is forgotten.
 func TestStateSaved(t *testing.T) {
 	dir := t.TempDir()
+	oldState := filepath.Join(dir, "state.json")
+	if err := os.WriteFile(oldState, []byte(`{"servers":{"prod":{}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	config := Config{Password: "x", Servers: map[string]string{"prod": "prod-token-0123456789"}}
 	s, err := newSite(config, dir, t0)
 	if err != nil {
 		t.Fatal(err)
 	}
+	if _, err := os.Stat(oldState); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("old state.json was not removed: %v", err)
+	}
 	post(t, s.routes(), "prod-token-0123456789", `{"server":"prod","apps":[{"name":"shop","running":true,"domains":["shop.example.com"]}]}`)
 	s.watcher.Tick(t.Context())
 	s.save()
-	if _, err := os.Stat(filepath.Join(dir, "state.json")); err != nil {
+	s.db.Close()
+	if _, err := os.Stat(filepath.Join(dir, "watcher.db")); err != nil {
 		t.Fatal(err)
 	}
 	again, err := newSite(config, dir, t0)
-	if err != nil || again.watcher.state.Servers["prod"] == nil {
-		t.Fatalf("after restart: %v, %+v", err, again.watcher.state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer again.db.Close()
+	if again.watcher.state.Servers["prod"] == nil {
+		t.Fatalf("after restart: %+v", again.watcher.state)
 	}
 	gone, err := newSite(Config{Password: "x"}, dir, t0)
-	if err != nil || len(gone.watcher.state.Servers) != 0 || len(gone.watcher.state.Domains) != 0 {
-		t.Fatalf("after removal from config: %v, %+v", err, gone.watcher.state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer gone.db.Close()
+	if len(gone.watcher.state.Servers) != 0 || len(gone.watcher.state.Domains) != 0 {
+		t.Fatalf("after removal from config: %+v", gone.watcher.state)
 	}
 }
 
@@ -431,23 +481,24 @@ func TestLoadConfig(t *testing.T) {
 func TestRestartKeepsSilence(t *testing.T) {
 	dir := t.TempDir()
 	config := Config{Password: "x", Servers: map[string]string{"prod": "prod-token-0123456789"}}
-	s := newState()
-	s.receive("prod", testReport(), t0)
-	if got := s.alerts(t0, t0.Add(4*time.Minute)); len(got) != 1 {
-		t.Fatalf("alerts = %v, want the silence", got)
-	}
-	saved, err := json.Marshal(s)
+	first, err := newSite(config, dir, t0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "state.json"), saved, 0o600); err != nil {
-		t.Fatal(err)
+	first.watcher.state.receive("prod", testReport(), t0)
+	if got := first.watcher.state.alerts(t0, t0.Add(4*time.Minute)); len(got) != 1 {
+		t.Fatalf("alerts = %v, want the silence", got)
 	}
+	first.watcher.dirty = true
+	first.save()
+	first.db.Close()
+
 	restart := t0.Add(time.Hour)
 	restarted, err := newSite(config, dir, restart)
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer restarted.db.Close()
 	w := restarted.watcher
 	for _, at := range []time.Duration{time.Minute, 4 * time.Minute} {
 		if got := w.state.alerts(restart, restart.Add(at)); len(got) != 0 {
@@ -534,6 +585,7 @@ func TestUnsentAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer s.db.Close()
 	w := s.watcher
 	w.state.receive("prod", testReport(), time.Now().Add(-10*time.Minute))
 	w.Tick(t.Context())
@@ -559,37 +611,19 @@ func TestDomainOwner(t *testing.T) {
 // The history drops the oldest outage that ended, never an open one.
 func TestOutagesKeepOpen(t *testing.T) {
 	s := newState()
-	s.addOutage(outage{Server: "prod", From: t0})
+	s.addOutage(outage{Server: "prod", Started: t0})
 	for i := range kept {
-		s.addOutage(outage{Server: "web-1", From: t0, To: t0.Add(time.Duration(i+1) * time.Minute)})
+		s.addOutage(outage{Server: "web-1", Started: t0, Ended: t0.Add(time.Duration(i+1) * time.Minute)})
 	}
-	if len(s.Outages) != kept || s.Outages[0].Server != "prod" || !s.Outages[0].To.IsZero() {
+	if len(s.Outages) != kept || s.Outages[0].Server != "prod" || !s.Outages[0].Ended.IsZero() {
 		t.Errorf("outages: %d, first %+v", len(s.Outages), s.Outages[0])
-	}
-}
-
-// A state file that is not JSON says how to start over.
-func TestCorruptState(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(filepath.Join(dir, "state.json"), []byte("{"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := newSite(Config{}, dir, t0); err == nil || !strings.Contains(err.Error(), "Delete it to start fresh") {
-		t.Errorf("err = %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "state.json"), []byte(`{"servers":null,"domains":null}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	s, err := newSite(Config{}, dir, t0)
-	if err != nil || s.watcher.state.Servers == nil || s.watcher.state.Domains == nil {
-		t.Errorf("null maps: %v", err)
 	}
 }
 
 // Receive takes a report only of a server the watcher watches, under its
 // own name.
 func TestReceive(t *testing.T) {
-	w, err := New([]string{"prod"}, nil, nil)
+	w, err := New([]string{"prod"}, nil, testDB(t), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -611,44 +645,81 @@ func TestReceive(t *testing.T) {
 	}
 }
 
-// What Save hands out, New takes back; Save writes only what changed, and
-// tries again after a failed write.
+// Save writes servers (without alert channels), domains and outages to
+// the three tables, and New loads them back. Unsent alerts and alert
+// channels are never written.
 func TestSaveAndNew(t *testing.T) {
-	w, err := New([]string{"prod"}, nil, nil)
+	db := testDB(t)
+	w, err := newAt([]string{"prod"}, nil, db, "w1", t0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var saved []byte
-	writes := 0
-	write := func(data []byte) error { writes++; saved = data; return nil }
-	if err := w.Save(write); err != nil || writes != 0 {
-		t.Fatalf("saved nothing new: %d writes, %v", writes, err)
-	}
-	if err := w.Receive("prod", testReport(shop)); err != nil {
+	if err := w.Save(); err != nil {
 		t.Fatal(err)
 	}
-	if err := w.Save(func([]byte) error { return os.ErrPermission }); err == nil {
-		t.Fatal("a failed write is no error")
+	var count int
+	if err := db.QueryRow(`SELECT count(*) FROM reports`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("saved nothing new: %d rows, %v", count, err)
 	}
-	if err := w.Save(write); err != nil || writes != 1 {
-		t.Fatalf("after the failed write: %d writes, %v", writes, err)
+
+	chat := report.Alert{Kind: "telegram", Token: "123:secret-bot-token", ChatID: "42"}
+	r := testReport(shop)
+	r.Alerts = []report.Alert{chat}
+	w.state.receive("prod", r, t0)
+	d := w.state.Domains["shop.example.com"]
+	for i := range 3 {
+		d.visited(false, "connection refused", t0.Add(time.Duration(i+1)*time.Minute))
 	}
-	if err := w.Save(write); err != nil || writes != 1 {
-		t.Fatalf("saved twice: %d writes, %v", writes, err)
+	w.state.alerts(t0, t0.Add(3*time.Minute))
+	w.state.Unsent = []unsent{{To: chat, Message: alert.Message{Title: "shop.example.com is down"}}}
+	w.dirty = true
+	if err := w.Save(); err != nil {
+		t.Fatal(err)
 	}
-	again, err := New([]string{"prod"}, nil, saved)
-	if err != nil || again.state.Servers["prod"] == nil || again.state.Domains["shop.example.com"] == nil {
-		t.Fatalf("New from saved: %v, %+v", err, again.state)
+	// Memory keeps the alert channels after Save.
+	if len(w.state.Servers["prod"].Report.Alerts) != 1 {
+		t.Fatalf("memory lost alert channels: %+v", w.state.Servers["prod"].Report.Alerts)
 	}
-	if _, err := New(nil, nil, []byte("{")); err == nil {
-		t.Error("took a state that is not JSON")
+	// The reports table holds no alert channels at all.
+	var raw string
+	if err := db.QueryRow(`SELECT report FROM reports WHERE workspace_id = 'w1' AND server = 'prod'`).Scan(&raw); err != nil {
+		t.Fatal(err)
+	}
+	for _, secret := range []string{`"alerts"`, "secret-bot-token", "telegram"} {
+		if strings.Contains(raw, secret) {
+			t.Errorf("reports.report contains %s: %s", secret, raw)
+		}
+	}
+
+	again, err := newAt([]string{"prod"}, nil, db, "w1", t0.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := again.state.Servers["prod"]
+	if srv == nil || !srv.Received.Equal(t0) || len(srv.Report.Apps) != 1 || len(srv.Report.Alerts) != 0 {
+		t.Fatalf("loaded server = %+v", srv)
+	}
+	loadedDomain := again.state.Domains["shop.example.com"]
+	if loadedDomain == nil || !loadedDomain.Down || !loadedDomain.Alerted || loadedDomain.Reason != "connection refused" || !loadedDomain.Since.Equal(t0.Add(time.Minute)) || !loadedDomain.Visited.Equal(t0.Add(3*time.Minute)) {
+		t.Fatalf("loaded domain = %+v", loadedDomain)
+	}
+	if len(again.state.Outages) != 1 || again.state.Outages[0].Domain != "shop.example.com" || !again.state.Outages[0].Started.Equal(t0.Add(time.Minute)) || !again.state.Outages[0].Ended.IsZero() {
+		t.Fatalf("loaded outages = %+v", again.state.Outages)
+	}
+	if len(again.state.Unsent) != 0 {
+		t.Fatalf("unsent was loaded: %+v", again.state.Unsent)
+	}
+	// Another workspace sees none of w1's rows.
+	other, err := New([]string{"prod"}, nil, db, "w2")
+	if err != nil || len(other.state.Servers) != 0 || len(other.state.Domains) != 0 || len(other.state.Outages) != 0 {
+		t.Fatalf("other workspace = %+v, %v", other.state, err)
 	}
 }
 
 // moin cloud sends its own kind of alert, like mail, through Send.
 func TestOwnSend(t *testing.T) {
 	mail := alert.Destination{Kind: "mail", URL: "mailto:ada@example.com"}
-	w, err := newAt([]string{"prod"}, []alert.Destination{mail}, nil, t0.Add(-time.Hour))
+	w, err := newAt([]string{"prod"}, []alert.Destination{mail}, testDB(t), "", t0.Add(-time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -684,7 +755,7 @@ func TestVisitorAtOnce(t *testing.T) {
 // the silence says more. An app stopped on purpose is grey, not red, and
 // its domains are not visited.
 func TestServerProblemsAndStopped(t *testing.T) {
-	w, err := New([]string{"prod"}, nil, nil)
+	w, err := New([]string{"prod"}, nil, testDB(t), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -762,7 +833,7 @@ func TestNeedShape(t *testing.T) {
 }
 
 func TestSetServers(t *testing.T) {
-	w, err := New([]string{"prod"}, nil, nil)
+	w, err := New([]string{"prod"}, nil, testDB(t), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -789,7 +860,7 @@ func TestSetServers(t *testing.T) {
 func TestReportAlerts(t *testing.T) {
 	own := alert.Destination{Kind: "webhook", URL: "https://own.example.com/hook"}
 	chat := alert.Destination{Kind: "telegram", Token: "123:test", ChatID: "42"}
-	w, err := newAt([]string{"prod", "web-1"}, []alert.Destination{own}, nil, t0.Add(-time.Hour))
+	w, err := newAt([]string{"prod", "web-1"}, []alert.Destination{own}, testDB(t), "", t0.Add(-time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -859,7 +930,7 @@ func TestReportedGoesPublicOnly(t *testing.T) {
 	hook := alert.Destination{Kind: "webhook", URL: inside.URL + "/hook"}
 	down := unsent{To: hook, Message: alert.Message{Server: "prod", Title: "prod stopped reporting"}}
 
-	reported, err := New([]string{"prod"}, nil, nil)
+	reported, err := New([]string{"prod"}, nil, testDB(t), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -869,7 +940,7 @@ func TestReportedGoesPublicOnly(t *testing.T) {
 		t.Errorf("a reported destination inside: %d calls, %d unsent", calls, len(reported.state.Unsent))
 	}
 
-	own, err := New([]string{"prod"}, []alert.Destination{hook}, nil)
+	own, err := New([]string{"prod"}, []alert.Destination{hook}, testDB(t), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -929,7 +1000,7 @@ func TestSendAllAtOnce(t *testing.T) {
 	slow := alert.Destination{Kind: "webhook", URL: "https://slow.example.com/hook"}
 	fast := alert.Destination{Kind: "webhook", URL: "https://fast.example.com/hook"}
 	dead := alert.Destination{Kind: "webhook", URL: "https://dead.example.com/hook"}
-	w, err := New([]string{"prod"}, []alert.Destination{slow, fast, dead}, nil)
+	w, err := New([]string{"prod"}, []alert.Destination{slow, fast, dead}, testDB(t), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -991,6 +1062,7 @@ func TestFollowRename(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer s.db.Close()
 	s.configPath = path
 	h := s.routes()
 	if code := post(t, h, "prod-token-0123456789", `{"server":"prod","every_seconds":60,"apps":[{"name":"shop","running":true,"domains":["shop.example.com"]}]}`); code != http.StatusNoContent {
@@ -1047,17 +1119,16 @@ func TestFollowRename(t *testing.T) {
 
 // Rename moves the history of a server to its new name.
 func TestRenameState(t *testing.T) {
-	w, err := New([]string{"prod", "web-1"}, nil, nil)
+	w, err := New([]string{"prod", "web-1"}, nil, testDB(t), "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	w.state.receive("prod", testReport(shop), t0)
-	w.state.Outages = append(w.state.Outages, outage{Server: "prod", From: t0})
-	w.state.Checks = append(w.state.Checks, check{Server: "prod", App: "shop", Database: "main", At: t0})
+	w.state.Outages = append(w.state.Outages, outage{Server: "prod", Started: t0})
 	w.Rename("prod", "shop-1")
 	w.Rename("shop-1", "shop-1")
 	w.Rename("gone", "phantom")
-	if !slices.Equal(w.servers, []string{"shop-1", "web-1"}) || w.state.Outages[0].Server != "shop-1" || w.state.Checks[0].Server != "shop-1" || w.state.Domains["shop.example.com"].Server != "shop-1" {
+	if !slices.Equal(w.servers, []string{"shop-1", "web-1"}) || w.state.Outages[0].Server != "shop-1" || w.state.Domains["shop.example.com"].Server != "shop-1" {
 		t.Errorf("servers %v, state %+v", w.servers, w.state)
 	}
 	if err := w.Receive("shop-1", report.Report{Server: "shop-1"}); err != nil {

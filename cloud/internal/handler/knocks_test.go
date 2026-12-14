@@ -16,6 +16,7 @@ import (
 	"github.com/axadrn/moin/cloud/internal/watchers"
 	"github.com/axadrn/moin/cloud/internal/workspace"
 	"github.com/axadrn/moin/internal/report"
+	"github.com/axadrn/moin/internal/watcher"
 )
 
 // knocksCloud is moin cloud on a fresh database with one workspace and
@@ -27,9 +28,13 @@ func knocksCloud(t *testing.T, knocks *report.Knocks) (*Cloud, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := watcher.MakeTables(database); err != nil {
+		database.Close()
+		t.Fatal(err)
+	}
 	t.Cleanup(func() { database.Close() })
 	store := workspace.NewStore(database)
-	watching := watchers.New(store, counts.New(database), mailer.Log{}, "http://site.test", [32]byte{})
+	watching := watchers.New(store, counts.New(database), mailer.Log{}, "http://site.test")
 	space, err := store.SignIn("ada@example.com")
 	if err != nil {
 		t.Fatal(err)

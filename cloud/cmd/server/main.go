@@ -28,6 +28,7 @@ import (
 	"github.com/axadrn/moin/cloud/internal/watchers"
 	"github.com/axadrn/moin/cloud/internal/workspace"
 	"github.com/axadrn/moin/internal/dotenv"
+	"github.com/axadrn/moin/internal/watcher"
 )
 
 func main() {
@@ -72,12 +73,15 @@ func run() error {
 		return err
 	}
 	defer database.Close()
+	if err := watcher.MakeTables(database); err != nil {
+		return err
+	}
 	store := workspace.NewStore(database)
 	mail := mailer.New(cfg.CloudflareAccountID, cfg.CloudflareAPIToken, cfg.EmailFrom, cfg.CloudflareAPIURL)
 	if _, logs := mail.(mailer.Log); logs && !cfg.Development {
 		slog.Warn("no CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN: mails go to the log, not to people")
 	}
-	watching := watchers.New(store, counts.New(database), mail, cfg.AppURL, cfg.SecretsKey)
+	watching := watchers.New(store, counts.New(database), mail, cfg.AppURL)
 	// moin cloud knows the newest release from its own changelog: it never
 	// asks GitHub.
 	releases, err := service.ChangelogReleases(content.FS(cfg.Development))

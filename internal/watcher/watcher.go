@@ -2,7 +2,7 @@ package watcher
 
 import (
 	"context"
-	"encoding/json"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -61,6 +61,9 @@ type Watcher struct {
 	// started is when this watcher began to watch: silence before it does
 	// not count.
 	started time.Time
+	// db and workspace are where Save writes the three tables.
+	db        *sql.DB
+	workspace string
 
 	mu    sync.Mutex
 	state *state
@@ -71,21 +74,31 @@ type Watcher struct {
 	dirty bool
 }
 
-// New is a watcher of servers that alerts to alerts. saved is what Save
-// wrote before, or nothing for a watcher that knows nothing yet. What it
-// knew of servers no longer in the list is forgotten.
-func New(servers []string, alerts []alert.Destination, saved []byte) (*Watcher, error) {
-	return newAt(servers, alerts, saved, time.Now())
+// New is a watcher of servers that alerts to alerts. It loads what
+// workspace saved before in db. What it knew of servers no longer in the
+// list is forgotten.
+func New(servers []string, alerts []alert.Destination, db *sql.DB, workspace string) (*Watcher, error) {
+	return newAt(servers, alerts, db, workspace, time.Now())
 }
 
 // newAt is New, started at now.
-func newAt(servers []string, alerts []alert.Destination, saved []byte, now time.Time) (*Watcher, error) {
-	s, err := parseState(saved)
+func newAt(servers []string, alerts []alert.Destination, db *sql.DB, workspace string, now time.Time) (*Watcher, error) {
+	s, err := loadState(db, workspace)
 	if err != nil {
-		return nil, fmt.Errorf("the saved state is not what a watcher saves: %w", err)
+		return nil, fmt.Errorf("load watcher state: %w", err)
 	}
 	s.forget(servers, alerts, now)
-	return &Watcher{Send: alert.Send, SendReported: SendPublic, Connect: connectLine, servers: slices.Sorted(slices.Values(servers)), alerts: slices.Clone(alerts), started: now, state: s}, nil
+	return &Watcher{
+		Send:         alert.Send,
+		SendReported: SendPublic,
+		Connect:      connectLine,
+		servers:      slices.Sorted(slices.Values(servers)),
+		alerts:       slices.Clone(alerts),
+		started:      now,
+		db:           db,
+		workspace:    workspace,
+		state:        s,
+	}, nil
 }
 
 // connectLine is how a server is connected to a watcher you run.
@@ -126,6 +139,17 @@ func (w *Watcher) SetLatest(version string) {
 	w.latest = version
 }
 
+// Last is the last report of server and when it came.
+func (w *Watcher) Last(server string) (report.Report, time.Time, bool) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	srv := w.state.Servers[server]
+	if srv == nil {
+		return report.Report{}, time.Time{}, false
+	}
+	return srv.Report, srv.Received, true
+}
+
 // Receive keeps the report of a server. It refuses a report that names
 // another server, or one too big or with odd names.
 func (w *Watcher) Receive(server string, r report.Report) error {
@@ -150,7 +174,8 @@ func (w *Watcher) Receive(server string, r report.Report) error {
 // the alerts a destination did not take. Call it every few seconds.
 func (w *Watcher) Tick(ctx context.Context) {
 	w.mu.Lock()
-	for _, m := range w.state.alerts(w.started, time.Now()) {
+	alerts := w.state.alerts(w.started, time.Now())
+	for _, m := range alerts {
 		slog.Info("alert", "server", m.Server, "app", m.App, "title", m.Title)
 		for _, d := range w.state.destinations(m.Server, w.alerts) {
 			w.state.Unsent = append(w.state.Unsent, unsent{To: d, Message: m})
@@ -166,7 +191,7 @@ func (w *Watcher) Tick(ctx context.Context) {
 	defer w.mu.Unlock()
 	w.state.Unsent = append(failed, w.state.Unsent...)
 	w.state.Unsent = w.state.Unsent[max(0, len(w.state.Unsent)-kept):]
-	w.dirty = w.dirty || len(todo) > 0
+	w.dirty = w.dirty || len(alerts) > 0
 }
 
 // sendAll sends each alert and returns the ones that did not go out.
@@ -251,19 +276,15 @@ func (w *Watcher) Visit(ctx context.Context, visitor *Visitor) {
 	w.dirty = true
 }
 
-// Save hands what the watcher knows to write, as bytes, when it changed
-// since the last save. When write fails, the next Save tries again.
-func (w *Watcher) Save(write func([]byte) error) error {
+// Save writes the watcher's state to its three tables when it changed
+// since the last save. When saving fails, the next Save tries again.
+func (w *Watcher) Save() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if !w.dirty {
 		return nil
 	}
-	data, err := json.MarshalIndent(w.state, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := write(data); err != nil {
+	if err := saveState(w.db, w.workspace, w.state); err != nil {
 		return err
 	}
 	w.dirty = false

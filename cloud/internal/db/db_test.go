@@ -67,6 +67,38 @@ func TestMigrateUsers(t *testing.T) {
 	}
 }
 
+// Migrating from version 3 to 4 drops workspaces.watcher_state and the
+// report columns on servers without losing workspaces or servers.
+func TestMigrateWatcherTables(t *testing.T) {
+	database := openAt(t, "001_cloud.sql", "002_sessions.sql", "003_users.sql")
+	if _, err := database.Exec(`
+		INSERT INTO users (id, mail, created) VALUES ('u1', 'ada@example.com', 100);
+		INSERT INTO workspaces (id, owner_id, watcher_state, created) VALUES ('w1', 'u1', X'0102', 100);
+		INSERT INTO servers (id, workspace_id, name, token_hash, created, last_report, apps, releases, knocks)
+		VALUES ('s1', 'w1', 'prod', 'srv_hash', 100, 200, 2, '{"shop":3}', 40);
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(database); err != nil {
+		t.Fatal(err)
+	}
+	var name, tokenHash string
+	if err := database.QueryRow(`SELECT name, token_hash FROM servers WHERE workspace_id = 'w1'`).Scan(&name, &tokenHash); err != nil || name != "prod" || tokenHash != "srv_hash" {
+		t.Fatalf("server = %q %q, %v", name, tokenHash, err)
+	}
+	for _, query := range []string{
+		`SELECT watcher_state FROM workspaces`,
+		`SELECT last_report FROM servers`,
+		`SELECT apps FROM servers`,
+		`SELECT releases FROM servers`,
+		`SELECT knocks FROM servers`,
+	} {
+		if _, err := database.Query(query); err == nil {
+			t.Errorf("%s still worked after migration 004", query)
+		}
+	}
+}
+
 // A migration that leaves a row pointing to nothing fails, and nothing
 // of it stays.
 func TestMigrationChecksLinks(t *testing.T) {

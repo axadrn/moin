@@ -117,8 +117,28 @@ func (w *Watcher) view(now time.Time) View {
 	for _, o := range slices.Backward(w.state.Outages) {
 		v.Outages = append(v.Outages, outageLine(o, now))
 	}
-	for _, c := range slices.Backward(w.state.Checks) {
-		v.Checks = append(v.Checks, checkLine(c))
+	type check struct {
+		at   time.Time
+		view CheckView
+	}
+	var checks []check
+	for _, name := range w.servers {
+		srv := w.state.Servers[name]
+		if srv == nil {
+			continue
+		}
+		for _, app := range srv.Report.Apps {
+			for _, db := range app.Databases {
+				if db.LastCheck.IsZero() {
+					continue
+				}
+				checks = append(checks, check{at: db.LastCheck, view: checkLine(name, app.Name, db)})
+			}
+		}
+	}
+	slices.SortStableFunc(checks, func(a, b check) int { return b.at.Compare(a.at) })
+	for _, c := range checks {
+		v.Checks = append(v.Checks, c.view)
 	}
 	return v
 }
@@ -302,24 +322,25 @@ func outageLine(o outage, now time.Time) OutageView {
 	if o.Domain != "" {
 		what = o.Domain + " down (" + o.App + " on " + o.Server + ")"
 	}
-	line := OutageView{Server: o.Server, What: what, From: clock(o.From), Reason: shortReason(o.Reason, o.Domain), Open: o.To.IsZero()}
+	line := OutageView{Server: o.Server, What: what, From: clock(o.Started), Reason: shortReason(o.Reason, o.Domain), Open: o.Ended.IsZero()}
 	if line.Open {
-		line.Lasted = spoken(now.Sub(o.From)) + " so far"
+		line.Lasted = spoken(now.Sub(o.Started)) + " so far"
 	} else {
-		line.Lasted = spoken(o.To.Sub(o.From))
+		line.Lasted = spoken(o.Ended.Sub(o.Started))
 	}
 	return line
 }
 
-// checkLine is one restore check, newest first on the page.
-func checkLine(c check) CheckView {
-	line := CheckView{Server: c.Server, What: databaseName(c.Database, c.App) + " on " + c.Server, At: clock(c.At), OK: c.OK}
-	if c.OK {
+// checkLine is the last restore check of one database, newest first on
+// the page.
+func checkLine(server, app string, db report.Database) CheckView {
+	line := CheckView{Server: server, What: databaseName(db.Name, app) + " on " + server, At: clock(db.LastCheck), OK: db.CheckOK}
+	if db.CheckOK {
 		line.Result = "Restored."
 	} else {
 		line.Result = "Failed."
-		if c.Error != "" {
-			line.Result += " " + sentence(c.Error)
+		if db.Error != "" {
+			line.Result += " " + sentence(db.Error)
 		}
 	}
 	return line

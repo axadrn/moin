@@ -1,12 +1,14 @@
 package counts
 
 import (
+	"encoding/json"
 	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/axadrn/moin/cloud/internal/db"
 	"github.com/axadrn/moin/internal/report"
+	"github.com/axadrn/moin/internal/watcher"
 )
 
 func apps(releases map[string]int) []report.App {
@@ -19,34 +21,31 @@ func apps(releases map[string]int) []report.App {
 
 func TestDeltas(t *testing.T) {
 	knocks := func(total int64) *report.Knocks { return &report.Knocks{Total: total} }
+	prev := func(r report.Report) *report.Report { return &r }
 	cases := []struct {
 		name            string
-		before          Last
+		before          *report.Report
 		report          report.Report
 		deploys, knocks int64
 	}{
-		{"first report: each app once, all knocks", Last{}, report.Report{Apps: apps(map[string]int{"shop": 7, "blog": 2}), Knocks: knocks(40)}, 2, 40},
-		{"first report, an app never deployed", Last{}, report.Report{Apps: apps(map[string]int{"shop": 0})}, 0, 0},
-		{"nothing new", Last{Releases: map[string]int{"shop": 7}, Knocks: 40}, report.Report{Apps: apps(map[string]int{"shop": 7}), Knocks: knocks(40)}, 0, 0},
-		{"a jump counts each release", Last{Releases: map[string]int{"shop": 7}, Knocks: 40}, report.Report{Apps: apps(map[string]int{"shop": 10}), Knocks: knocks(45)}, 3, 5},
-		{"a rollback is no deploy", Last{Releases: map[string]int{"shop": 7}}, report.Report{Apps: apps(map[string]int{"shop": 5})}, 0, 0},
-		{"a new app counts once", Last{Releases: map[string]int{"shop": 7}}, report.Report{Apps: apps(map[string]int{"shop": 7, "blog": 4})}, 1, 0},
-		{"a lower total is a reset", Last{Knocks: 900}, report.Report{Knocks: knocks(12)}, 0, 12},
-		{"no knocks in the report keeps the total", Last{Knocks: 900}, report.Report{}, 0, 0},
-		{"a huge jump counts at most maxDeploys", Last{Releases: map[string]int{"shop": 7}}, report.Report{Apps: apps(map[string]int{"shop": 2_000_000_000})}, maxDeploys, 0},
-		{"a negative release counts nothing", Last{Releases: map[string]int{"shop": 7}}, report.Report{Apps: apps(map[string]int{"shop": -5})}, 0, 0},
-		{"huge knocks count at most maxKnocks", Last{}, report.Report{Knocks: knocks(9e18)}, 0, maxKnocks},
-		{"negative knocks count nothing", Last{Knocks: 40}, report.Report{Knocks: knocks(-9e18)}, 0, 0},
+		{"first report counts nothing", nil, report.Report{Apps: apps(map[string]int{"shop": 7, "blog": 2}), Knocks: knocks(40)}, 0, 0},
+		{"nothing new", prev(report.Report{Apps: apps(map[string]int{"shop": 7}), Knocks: knocks(40)}), report.Report{Apps: apps(map[string]int{"shop": 7}), Knocks: knocks(40)}, 0, 0},
+		{"a jump counts each release", prev(report.Report{Apps: apps(map[string]int{"shop": 7}), Knocks: knocks(40)}), report.Report{Apps: apps(map[string]int{"shop": 10}), Knocks: knocks(45)}, 3, 5},
+		{"a rollback is no deploy", prev(report.Report{Apps: apps(map[string]int{"shop": 7})}), report.Report{Apps: apps(map[string]int{"shop": 5})}, 0, 0},
+		{"a new app counts once", prev(report.Report{Apps: apps(map[string]int{"shop": 7})}), report.Report{Apps: apps(map[string]int{"shop": 7, "blog": 4})}, 1, 0},
+		{"a new app never deployed counts nothing", prev(report.Report{}), report.Report{Apps: apps(map[string]int{"shop": 0})}, 0, 0},
+		{"a lower total is a reset", prev(report.Report{Knocks: knocks(900)}), report.Report{Knocks: knocks(12)}, 0, 12},
+		{"no knocks in the report counts no knocks", prev(report.Report{Knocks: knocks(900)}), report.Report{}, 0, 0},
+		{"a huge jump counts at most maxDeploys", prev(report.Report{Apps: apps(map[string]int{"shop": 7})}), report.Report{Apps: apps(map[string]int{"shop": 2_000_000_000})}, maxDeploys, 0},
+		{"a negative release counts nothing", prev(report.Report{Apps: apps(map[string]int{"shop": 7})}), report.Report{Apps: apps(map[string]int{"shop": -5})}, 0, 0},
+		{"huge knocks count at most maxKnocks", prev(report.Report{}), report.Report{Knocks: knocks(9e18)}, 0, maxKnocks},
+		{"negative knocks count nothing", prev(report.Report{Knocks: knocks(40)}), report.Report{Knocks: knocks(-9e18)}, 0, 0},
 	}
 	for _, c := range cases {
-		deploys, knocked, _ := Deltas(c.before, c.report)
+		deploys, knocked := Deltas(c.before, c.report)
 		if deploys != c.deploys || knocked != c.knocks {
 			t.Errorf("%s: deploys %d, knocks %d, want %d, %d", c.name, deploys, knocked, c.deploys, c.knocks)
 		}
-	}
-	_, _, after := Deltas(Last{Knocks: 900}, report.Report{})
-	if after.Knocks != 900 {
-		t.Errorf("after a report without knocks: %d", after.Knocks)
 	}
 }
 
@@ -56,20 +55,26 @@ func TestReportAndTotals(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer database.Close()
-	c := New(database)
-	if _, err := database.Exec(`INSERT INTO users (id, mail, created) VALUES ('u1', 'ada@example.com', 0);
-		INSERT INTO workspaces (id, owner_id, created) VALUES ('w1', 'u1', 0);
-		INSERT INTO servers (id, workspace_id, name, token_hash, created) VALUES ('s1', 'w1', 'prod', 'h1', 0), ('s2', 'w1', 'web-1', 'h2', 0)`); err != nil {
+	if err := watcher.MakeTables(database); err != nil {
 		t.Fatal(err)
 	}
-	now := time.Now()
+	c := New(database)
+	now := time.Now().UTC()
 	lastYear := time.Date(now.Year()-1, 6, 1, 12, 0, 0, 0, time.UTC)
+
 	first := report.Report{Server: "prod", Apps: apps(map[string]int{"shop": 3}), Knocks: &report.Knocks{Total: 100}}
-	if err := c.Report("w1", "prod", first, lastYear); err != nil {
+	if err := c.Report(nil, time.Time{}, first, lastYear); err != nil {
 		t.Fatal(err)
 	}
 	second := report.Report{Server: "prod", Apps: apps(map[string]int{"shop": 5, "blog": 1}), Knocks: &report.Knocks{Total: 130}}
-	if err := c.Report("w1", "prod", second, now); err != nil {
+	if err := c.Report(&first, lastYear, second, now); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.Exec(`INSERT INTO reports (workspace_id, server, report, received, silent) VALUES ('w1', 'prod', ?, ?, 0)`, string(raw), now.Unix()); err != nil {
 		t.Fatal(err)
 	}
 	totals, err := c.Totals(now)
@@ -77,8 +82,8 @@ func TestReportAndTotals(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := Totals{
-		Deploys: Period{Month: 3, Year: 3, Total: 4},
-		Knocks:  Period{Month: 30, Year: 30, Total: 130},
+		Deploys: Period{Month: 3, Year: 3, Total: 3},
+		Knocks:  Period{Month: 30, Year: 30, Total: 30},
 		Servers: 1, Apps: 2,
 	}
 	if totals != want {
@@ -91,16 +96,16 @@ func TestReportAndTotals(t *testing.T) {
 	// A report right after the last one counts nothing; the next in time
 	// counts what it held.
 	third := report.Report{Server: "prod", Apps: apps(map[string]int{"shop": 6, "blog": 1}), Knocks: &report.Knocks{Total: 140}}
-	if err := c.Report("w1", "prod", third, now.Add(time.Second)); err != nil {
+	if err := c.Report(&second, now, third, now.Add(time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	if soon, _ := c.Totals(now); soon.Deploys.Total != 4 || soon.Knocks.Total != 130 {
+	if soon, _ := c.Totals(now); soon.Deploys.Total != 3 || soon.Knocks.Total != 30 {
 		t.Errorf("a report too soon counted: %+v", soon)
 	}
-	if err := c.Report("w1", "prod", third, now.Add(time.Minute)); err != nil {
+	if err := c.Report(&second, now, third, now.Add(time.Minute)); err != nil {
 		t.Fatal(err)
 	}
-	if later, _ := c.Totals(now.Add(time.Minute)); later.Deploys.Total != 5 || later.Knocks.Total != 140 {
+	if later, _ := c.Totals(now.Add(time.Minute)); later.Deploys.Total != 4 || later.Knocks.Total != 40 {
 		t.Errorf("the report after the gap: %+v", later)
 	}
 }

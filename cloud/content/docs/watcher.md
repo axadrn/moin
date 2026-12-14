@@ -325,7 +325,7 @@ Open the watcher's address. Type the password from its config. That's it.
 
 You stay signed in for 30 days. A new password in the config signs everyone out. Sign out is at the top of every page. Over HTTPS the sign-in only travels over HTTPS. Behind a proxy, the proxy says so with `X-Forwarded-Proto: https`. Caddy does that by itself.
 
-The pages are the same as in moin cloud. The overview shows what needs you first, one line per server, then each server, the alerts and the backups. A server's page shows what needs you there, each thing with its detail or the command that settles it, then its apps, their domains as seen from outside, its databases and its knocks. Alerts shows every outage and restore check.
+The pages are the same as in moin cloud. The overview shows what needs you first, one line per server, then each server, the alerts and the backups. A server's page shows what needs you there, each thing with its detail or the command that settles it, then its apps, their domains as seen from outside, its databases and its knocks. Alerts shows every outage and the last restore check of each database.
 
 The pages load themselves again every minute. They run no script and load nothing from elsewhere.
 
@@ -359,7 +359,7 @@ A server with no watcher is yellow in `moin` too. Without a plan to pay, the tri
 
 ## If it is hacked
 
-Someone who takes over a watcher sees your server and app names, your domains, and when backups ran. They get your alert channels, so they can post to them, and send mail as your SMTP user. A webhook's secret too, so they can sign a post. Make a new bot token, webhook or SMTP password, and `moin alerts add` it. They can silence its alerts. They can't reach any server: the daemon acts on nothing a watcher answers, but the upload address of a copy, and that only gets an encrypted copy. Run two watchers, and one hacked watcher can't silence you.
+Someone who takes over a running watcher sees your server and app names, your domains, and when backups ran. As reports come in, they see your alert channels too. So they can post to them, send mail as your SMTP user, and sign a webhook post. A watcher keeps the channels in memory only, never on disk. A stolen database or backup holds none. Give moin channels of its own: a bot, a webhook, an SMTP user that can only send. After a hack, make a new bot token, webhook or SMTP password, and `moin alerts add` it. They can silence its alerts. They can't reach any server: the daemon acts on nothing a watcher answers, but the upload address of a copy, and that only gets an encrypted copy. Run two watchers, and one hacked watcher can't silence you.
 
 ## If it breaks
 
