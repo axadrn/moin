@@ -9,12 +9,17 @@ import (
 	"time"
 
 	"github.com/axadrn/moin/cloud/internal/db"
+	"github.com/axadrn/moin/internal/watcher"
 )
 
 func testStore(t *testing.T) *Store {
 	t.Helper()
 	database, err := db.Open(filepath.Join(t.TempDir(), "cloud.db"))
 	if err != nil {
+		t.Fatal(err)
+	}
+	if err := watcher.MakeTables(database); err != nil {
+		database.Close()
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { database.Close() })
@@ -151,14 +156,26 @@ func TestServers(t *testing.T) {
 	}
 }
 
-// Deleting a workspace takes its sessions, servers and logins with it.
+// Deleting a workspace takes its sessions, servers, watcher rows and logins with it.
 func TestDeleteWorkspace(t *testing.T) {
 	s := testStore(t)
 	space, _ := s.SignIn("ada@example.com")
+	other, _ := s.SignIn("bob@example.com")
 	session, _ := s.StartSession(space.OwnerID, "browser")
 	token, _ := s.ConnectServer(space.ID, "prod")
 	if _, err := s.NewMailLink("ada@example.com"); err != nil {
 		t.Fatal(err)
+	}
+	for _, id := range []string{space.ID, other.ID} {
+		for _, query := range []string{
+			`INSERT INTO reports (workspace_id, server, report, received, silent) VALUES (?, 'prod', '{}', 100, 0)`,
+			`INSERT INTO domains (workspace_id, domain, server, app, down, against, turning, since, reason, alerted, visited) VALUES (?, 'shop.example.com', 'prod', 'shop', 0, 0, 0, 100, '', 0, 100)`,
+			`INSERT INTO outages (workspace_id, server, app, domain, started, ended, reason) VALUES (?, 'prod', '', '', 100, 0, '')`,
+		} {
+			if _, err := s.db.Exec(query, id); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 	if err := s.DeleteWorkspace(space.ID); err != nil {
 		t.Fatal(err)
@@ -173,9 +190,18 @@ func TestDeleteWorkspace(t *testing.T) {
 	if err := s.db.QueryRow(`SELECT count(*) FROM logins`).Scan(&logins); err != nil || logins != 0 {
 		t.Errorf("logins left: %d, %v", logins, err)
 	}
+	for _, table := range []string{"reports", "domains", "outages"} {
+		var left int
+		if err := s.db.QueryRow(`SELECT count(*) FROM `+table+` WHERE workspace_id = ?`, space.ID).Scan(&left); err != nil || left != 0 {
+			t.Errorf("%s left for deleted workspace: %d, %v", table, left, err)
+		}
+		if err := s.db.QueryRow(`SELECT count(*) FROM `+table+` WHERE workspace_id = ?`, other.ID).Scan(&left); err != nil || left != 1 {
+			t.Errorf("%s for other workspace: %d, %v", table, left, err)
+		}
+	}
 	for _, table := range []string{"users", "subscriptions"} {
 		var left int
-		if err := s.db.QueryRow(`SELECT count(*) FROM ` + table).Scan(&left); err != nil || left != 0 {
+		if err := s.db.QueryRow(`SELECT count(*) FROM ` + table).Scan(&left); err != nil || left != 1 {
 			t.Errorf("%s left: %d, %v", table, left, err)
 		}
 	}

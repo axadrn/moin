@@ -26,6 +26,7 @@ import (
 	"github.com/axadrn/moin/cloud/internal/stripe"
 	"github.com/axadrn/moin/cloud/internal/watchers"
 	"github.com/axadrn/moin/cloud/internal/workspace"
+	"github.com/axadrn/moin/internal/watcher"
 )
 
 const webhookSecret = "whsec_test"
@@ -87,12 +88,16 @@ func billingSite(t *testing.T) (*httptest.Server, *http.Client, *outbox, *fakeSt
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := watcher.MakeTables(database); err != nil {
+		database.Close()
+		t.Fatal(err)
+	}
 	t.Cleanup(func() { database.Close() })
 	store := workspace.NewStore(database)
 	mails := &outbox{}
 	server := httptest.NewUnstartedServer(nil)
 	appURL := "http://" + server.Listener.Addr().String()
-	cloud := handler.NewCloud(store, watchers.New(store, counts.New(database), mails, appURL, [32]byte{}), mails, github.New("", "", "", ""), appURL, false)
+	cloud := handler.NewCloud(store, watchers.New(store, counts.New(database), mails, appURL), mails, github.New("", "", "", ""), appURL, false)
 	cloud.Stripe = stripe.New(stripe.Settings{
 		SecretKey: "sk_test", WebhookSecret: webhookSecret, API: stripeServer.URL,
 		Product: "prod_cloud", Monthly: "price_monthly", Yearly: "price_yearly",

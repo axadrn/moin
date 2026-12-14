@@ -5,7 +5,6 @@ package counts
 
 import (
 	"database/sql"
-	"encoding/json"
 	"time"
 
 	"github.com/axadrn/moin/internal/report"
@@ -100,30 +99,30 @@ func (c *Counts) Totals(now time.Time) (Totals, error) {
 			return t, err
 		}
 	}
-	err := c.db.QueryRow(`SELECT count(*), coalesce(sum(apps), 0) FROM servers WHERE last_report > ?`,
+	err := c.db.QueryRow(`SELECT count(*), coalesce(sum(json_array_length(report, '$.apps')), 0) FROM reports WHERE received > ?`,
 		now.Add(-liveFor).Unix()).Scan(&t.Servers, &t.Apps)
 	return t, err
-}
-
-// Last is what the counts keep of a server's last report.
-type Last struct {
-	Releases map[string]int
-	Knocks   int64
 }
 
 // Deltas are what a report adds to the counts after the report before:
 // each increase of an app's release number is a deploy, and a new app
 // counts its first release once. Knocks are the increase of the total;
-// a lower total is a reset, and the new total counts. Before a server's
-// first report every app is new and its knocks are all new. A negative
-// number counts as 0, an app adds at most maxDeploys and a report at
-// most maxKnocks.
-func Deltas(before Last, r report.Report) (deploys, knocks int64, after Last) {
-	after = Last{Releases: map[string]int{}}
+// a lower total is a reset, and the new total counts. The first report
+// of a server (before is nil) counts nothing: it only sets where
+// counting starts, so a watcher that starts fresh never counts old
+// deploys or knocks twice. A negative number counts as 0, an app adds
+// at most maxDeploys and a report at most maxKnocks.
+func Deltas(before *report.Report, r report.Report) (deploys, knocks int64) {
+	if before == nil {
+		return 0, 0
+	}
+	releases := make(map[string]int, len(before.Apps))
+	for _, app := range before.Apps {
+		releases[app.Name] = max(app.Release, 0)
+	}
 	for _, app := range r.Apps {
 		release := max(app.Release, 0)
-		after.Releases[app.Name] = release
-		was, ok := before.Releases[app.Name]
+		was, ok := releases[app.Name]
 		switch {
 		case !ok && release > 0:
 			deploys++
@@ -132,56 +131,40 @@ func Deltas(before Last, r report.Report) (deploys, knocks int64, after Last) {
 		}
 	}
 	if r.Knocks != nil {
-		after.Knocks = max(r.Knocks.Total, 0)
-	} else {
-		after.Knocks = before.Knocks
+		now := max(r.Knocks.Total, 0)
+		var was int64
+		if before.Knocks != nil {
+			was = max(before.Knocks.Total, 0)
+		}
+		if now >= was {
+			knocks = now - was
+		} else {
+			knocks = now
+		}
 	}
-	switch {
-	case after.Knocks >= before.Knocks:
-		knocks = after.Knocks - before.Knocks
-	default:
-		knocks = after.Knocks
-	}
-	return deploys, min(knocks, maxKnocks), after
+	return deploys, min(knocks, maxKnocks)
 }
 
-// Report counts the report of a server of a workspace, received at now,
-// and keeps what it said for the next one. A report less than reportGap
-// after the last one changes nothing; the next one counts it.
-func (c *Counts) Report(workspaceID, server string, r report.Report, now time.Time) error {
+// Report counts what r adds after the report before, which came at at.
+// The first report of a server (before is nil) counts nothing, and a
+// report less than reportGap after the one before counts nothing.
+func (c *Counts) Report(before *report.Report, at time.Time, r report.Report, now time.Time) error {
+	if before == nil || now.Sub(at) < reportGap {
+		return nil
+	}
+	deploys, knocked := Deltas(before, r)
+	if deploys == 0 && knocked == 0 {
+		return nil
+	}
 	tx, err := c.db.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	var before Last
-	var releases string
-	var last int64
-	err = tx.QueryRow(`SELECT releases, coalesce(knocks, 0), coalesce(last_report, 0) FROM servers WHERE workspace_id = ? AND name = ?`,
-		workspaceID, server).Scan(&releases, &before.Knocks, &last)
-	if err != nil {
-		return err
-	}
-	if now.Sub(time.Unix(last, 0)) < reportGap {
-		return nil
-	}
-	if err := json.Unmarshal([]byte(releases), &before.Releases); err != nil {
-		return err
-	}
-	deploys, knocked, after := Deltas(before, r)
 	if err := add(tx, now, Deploys, deploys); err != nil {
 		return err
 	}
 	if err := add(tx, now, Knocks, knocked); err != nil {
-		return err
-	}
-	data, err := json.Marshal(after.Releases)
-	if err != nil {
-		return err
-	}
-	_, err = tx.Exec(`UPDATE servers SET last_report = ?, apps = ?, releases = ?, knocks = ? WHERE workspace_id = ? AND name = ?`,
-		now.Unix(), len(r.Apps), string(data), after.Knocks, workspaceID, server)
-	if err != nil {
 		return err
 	}
 	return tx.Commit()

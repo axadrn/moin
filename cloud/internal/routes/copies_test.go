@@ -23,6 +23,7 @@ import (
 	"github.com/axadrn/moin/cloud/internal/handler"
 	"github.com/axadrn/moin/cloud/internal/watchers"
 	"github.com/axadrn/moin/cloud/internal/workspace"
+	"github.com/axadrn/moin/internal/watcher"
 )
 
 // A moin cloud without a bucket takes no copies, and says so.
@@ -48,12 +49,16 @@ func TestCopyRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := watcher.MakeTables(database); err != nil {
+		database.Close()
+		t.Fatal(err)
+	}
 	t.Cleanup(func() { database.Close() })
 	store := workspace.NewStore(database)
 	mails := &outbox{}
 	server := httptest.NewUnstartedServer(nil)
 	appURL := "http://" + server.Listener.Addr().String()
-	cloud := handler.NewCloud(store, watchers.New(store, counts.New(database), mails, appURL, [32]byte{}), mails, github.New("", "", "", ""), appURL, false)
+	cloud := handler.NewCloud(store, watchers.New(store, counts.New(database), mails, appURL), mails, github.New("", "", "", ""), appURL, false)
 	cloud.Copies = copies.New(store, copies.NewBucket(endpoint, "copies-test", "test", "test"), mails, appURL)
 	site, err := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: appURL}}, cloud)
 	if err != nil {

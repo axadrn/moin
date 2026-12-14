@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/subtle"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,7 +27,7 @@ import (
 )
 
 // This file is `moin watcher run`: one Watcher, its config file, its
-// state file, and a small site: reports in, the pages out.
+// database, and a small site: reports in, the pages out.
 
 const (
 	// checkEvery is how often the watcher looks for silent servers.
@@ -51,30 +52,46 @@ type site struct {
 	config  Config
 	watcher *Watcher
 	visitor *Visitor
-	// statePath is the file the watcher's state is saved in.
-	statePath string
+	db      *sql.DB
 	// key signs the sign-in cookie. It is made from the password.
 	key []byte
 	// configPath is where the config is, for the sign-in to say.
 	configPath string
 }
 
-// newSite loads what the watcher knew from dir.
+// openDB opens watcher.db at path and creates its tables.
+func openDB(path string) (*sql.DB, error) {
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
+	if err != nil {
+		return nil, err
+	}
+	if err := MakeTables(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
+}
+
+// newSite opens watcher.db in dir and loads what the watcher knew.
 func newSite(config Config, dir string, now time.Time) (*site, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	path := filepath.Join(dir, "state.json")
-	saved, err := os.ReadFile(path)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	// Old state.json held alert channels in clear text; remove it on start.
+	if err := os.Remove(filepath.Join(dir, "state.json")); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	db, err := openDB(filepath.Join(dir, "watcher.db"))
+	if err != nil {
 		return nil, err
 	}
 	servers := slices.Sorted(maps.Keys(config.Servers))
-	w, err := newAt(servers, config.Alerts, saved, now)
+	w, err := newAt(servers, config.Alerts, db, "", now)
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w. Delete it to start fresh", path, err)
+		db.Close()
+		return nil, err
 	}
-	return &site{config: config, watcher: w, visitor: NewVisitor(visitsAtOnce), statePath: path, key: signKey(config.Password)}, nil
+	return &site{config: config, watcher: w, visitor: NewVisitor(visitsAtOnce), db: db, key: signKey(config.Password)}, nil
 }
 
 // Run serves reports and the pages on listen, and alerts, until ctx ends.
@@ -90,6 +107,7 @@ func Run(ctx context.Context, listen, configPath, dir string) error {
 	if err != nil {
 		return err
 	}
+	defer s.db.Close()
 	s.configPath = configPath
 	listener, err := net.Listen("tcp", listen)
 	if err != nil {
@@ -103,8 +121,17 @@ func Run(ctx context.Context, listen, configPath, dir string) error {
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    16 << 10,
 	}
-	go s.loop(ctx)
-	go s.askLatest(ctx)
+	loopCtx, stopLoop := context.WithCancel(ctx)
+	loopDone := make(chan struct{})
+	go func() {
+		defer close(loopDone)
+		s.loop(loopCtx)
+	}()
+	defer func() {
+		stopLoop()
+		<-loopDone
+	}()
+	go s.askLatest(loopCtx)
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
@@ -318,16 +345,9 @@ func (s *site) askLatest(ctx context.Context) {
 	}
 }
 
-// save writes the state file whole, or not at all, when it changed.
+// save writes the watcher's state to watcher.db when it changed.
 func (s *site) save() {
-	err := s.watcher.Save(func(data []byte) error {
-		temp := s.statePath + ".tmp"
-		if err := os.WriteFile(temp, data, 0o600); err != nil {
-			return err
-		}
-		return os.Rename(temp, s.statePath)
-	})
-	if err != nil {
+	if err := s.watcher.Save(); err != nil {
 		slog.Error("save state", "error", err)
 	}
 }

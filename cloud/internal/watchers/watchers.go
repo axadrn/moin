@@ -1,15 +1,13 @@
 // Package watchers is the watcher moin cloud runs: one watcher of
 // internal/watcher per workspace, all fed by POST /report, all visiting
 // domains through one Visitor with a cap. Alerts go to the workspace's
-// mail and where each server's report says. What a watcher knows holds
-// those destinations, so it is saved encrypted.
+// mail and where each server's report says. Each watcher saves its
+// reports, domains and outages in the database; alert channels stay in
+// memory only.
 package watchers
 
 import (
 	"context"
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -54,8 +52,6 @@ type Watchers struct {
 	mailer  mailer.Mailer
 	visitor *watcher.Visitor
 	appURL  string
-	// sealer encrypts what a watcher knows before it is saved: AES-GCM.
-	sealer cipher.AEAD
 
 	mu sync.Mutex
 	// byWorkspace are the watchers by workspace id, made when first needed.
@@ -66,46 +62,16 @@ type Watchers struct {
 }
 
 // New are the watchers of the workspaces in store. Each report adds to
-// counts. Alerts go out through mailer, with a link to appURL. What each
-// watcher knows is saved encrypted with key.
-func New(store *workspace.Store, counts *counts.Counts, mailer mailer.Mailer, appURL string, key [32]byte) *Watchers {
-	// A key of 32 bytes is always one AES and GCM take.
-	block, _ := aes.NewCipher(key[:])
-	sealer, _ := cipher.NewGCM(block)
+// counts. Alerts go out through mailer, with a link to appURL.
+func New(store *workspace.Store, counts *counts.Counts, mailer mailer.Mailer, appURL string) *Watchers {
 	return &Watchers{
 		store:       store,
 		counts:      counts,
 		mailer:      mailer,
 		visitor:     watcher.NewVisitor(visitsAtOnce),
 		appURL:      strings.TrimRight(appURL, "/"),
-		sealer:      sealer,
 		byWorkspace: map[string]*watcher.Watcher{},
 	}
-}
-
-// seal encrypts what the watcher of workspace id knows: a fresh nonce,
-// then the ciphertext. The id is sealed in, so one workspace's state
-// never opens as another's.
-func (ws *Watchers) seal(id string, state []byte) []byte {
-	nonce := make([]byte, ws.sealer.NonceSize())
-	rand.Read(nonce)
-	return ws.sealer.Seal(nonce, nonce, state, []byte(id))
-}
-
-// open decrypts what seal made. Nothing saved stays nothing.
-func (ws *Watchers) open(id string, sealed []byte) ([]byte, error) {
-	if len(sealed) == 0 {
-		return nil, nil
-	}
-	size := ws.sealer.NonceSize()
-	if len(sealed) < size {
-		return nil, errors.New("the saved watcher state is too short")
-	}
-	state, err := ws.sealer.Open(nil, sealed[:size], sealed[size:], []byte(id))
-	if err != nil {
-		return nil, errors.New("the saved watcher state does not open with SECRETS_KEY")
-	}
-	return state, nil
 }
 
 // Counts are the counts the reports add to, for the landing page.
@@ -144,17 +110,7 @@ func (ws *Watchers) of(id string) (*watcher.Watcher, error) {
 	if err != nil {
 		return nil, err
 	}
-	sealed, err := ws.store.WatcherState(id)
-	if err != nil {
-		return nil, err
-	}
-	// A state that does not open, like one saved before states were
-	// encrypted, is dropped: the next reports build it again.
-	saved, err := ws.open(id, sealed)
-	if err != nil {
-		slog.Warn("starting the watcher with nothing saved", "workspace", id, "error", err)
-	}
-	w, err := watcher.New(servers, []alert.Destination{{Kind: mailKind}}, saved)
+	w, err := watcher.New(servers, []alert.Destination{{Kind: mailKind}}, ws.store.DB(), id)
 	if err != nil {
 		return nil, fmt.Errorf("workspace %s: %w", id, err)
 	}
@@ -228,13 +184,19 @@ func (ws *Watchers) Receive(token string, r report.Report) error {
 		}
 		name = r.Server
 	}
+	before, at, hadOne := w.Last(name)
 	if err := w.Receive(name, r); err != nil {
 		return err
 	}
-	if err := ws.counts.Report(id, name, r, time.Now()); err != nil {
+	var prev *report.Report
+	if hadOne {
+		prev = &before
+	}
+	now := time.Now()
+	if err := ws.counts.Report(prev, at, r, now); err != nil {
 		slog.Error("count a report", "error", err)
 	}
-	return ws.store.StartTrial(id, time.Now())
+	return ws.store.StartTrial(id, now)
 }
 
 // rename follows the server of token, of workspace id, which reports
@@ -351,8 +313,7 @@ func (ws *Watchers) visit(ctx context.Context) {
 // save keeps what every watcher knows, when it changed.
 func (ws *Watchers) save() {
 	for id, w := range ws.all() {
-		err := w.Save(func(state []byte) error { return ws.store.SaveWatcherState(id, ws.seal(id, state)) })
-		if err != nil {
+		if err := w.Save(); err != nil {
 			slog.Error("save watcher state", "workspace", id, "error", err)
 		}
 	}

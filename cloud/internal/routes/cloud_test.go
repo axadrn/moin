@@ -22,6 +22,7 @@ import (
 	"github.com/axadrn/moin/cloud/internal/mailer"
 	"github.com/axadrn/moin/cloud/internal/watchers"
 	"github.com/axadrn/moin/cloud/internal/workspace"
+	"github.com/axadrn/moin/internal/watcher"
 )
 
 // outbox keeps the mails a test sends.
@@ -54,13 +55,17 @@ func testCloud(t *testing.T, appURL string, mails *outbox) *handler.Cloud {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := watcher.MakeTables(database); err != nil {
+		database.Close()
+		t.Fatal(err)
+	}
 	t.Cleanup(func() { database.Close() })
 	store := workspace.NewStore(database)
 	var send mailer.Mailer = mailer.Log{}
 	if mails != nil {
 		send = mails
 	}
-	return handler.NewCloud(store, watchers.New(store, counts.New(database), send, appURL, [32]byte{}), send, github.New("", "", "", ""), appURL, false)
+	return handler.NewCloud(store, watchers.New(store, counts.New(database), send, appURL), send, github.New("", "", "", ""), appURL, false)
 }
 
 // testSite is the site with moin cloud, served on a test server, and a

@@ -1,7 +1,6 @@
 package watcher
 
 import (
-	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
@@ -21,102 +20,72 @@ const (
 	// domain goes down or comes back: a restart or a short hiccup changes
 	// nothing.
 	inARow = 3
-	// kept is how many outages, restore checks and unsent alerts the
-	// state keeps.
+	// kept is how many outages and unsent alerts the state keeps.
 	kept = 100
 )
 
-// state is all a watcher knows. It is saved as JSON.
+// state is all a watcher knows. Servers, Domains and Outages are saved in
+// the three tables; Unsent stays in memory only.
 type state struct {
-	Servers map[string]*server `json:"servers"`
+	Servers map[string]*server
 	// Domains are the domains of running apps, by name.
-	Domains map[string]*domain `json:"domains"`
-	// Outages and Checks are the history, oldest first.
-	Outages []outage `json:"outages"`
-	Checks  []check  `json:"checks"`
+	Domains map[string]*domain
+	// Outages is the history, oldest first.
+	Outages []outage
 	// Unsent are alerts a destination did not take yet; each check tries
-	// them again.
-	Unsent []unsent `json:"unsent"`
+	// them again. Memory only, never saved.
+	Unsent []unsent
 }
 
 // unsent is one alert for one destination.
 type unsent struct {
-	To      alert.Destination `json:"to"`
-	Message alert.Message     `json:"message"`
+	To      alert.Destination
+	Message alert.Message
 }
 
 // server is the newest report of a server and when it came.
 type server struct {
-	Report   report.Report `json:"report"`
-	Received time.Time     `json:"received,omitzero"`
+	Report   report.Report
+	Received time.Time
 	// Silent is true from the alert that the server stopped reporting to
 	// the one that it is back.
-	Silent bool `json:"silent"`
+	Silent bool
 }
 
 // domain is one domain the watcher visits from outside.
 type domain struct {
-	Server string `json:"server"`
-	App    string `json:"app"`
+	Server string
+	App    string
 	// Down is what three visits in a row said.
-	Down bool `json:"down"`
+	Down bool
 	// Against counts the visits in a row that say the opposite of Down,
 	// and Turning is when the first of them ran.
-	Against int       `json:"against"`
-	Turning time.Time `json:"turning,omitzero"`
+	Against int
+	Turning time.Time
 	// Since is when Down last changed.
-	Since time.Time `json:"since,omitzero"`
+	Since time.Time
 	// Reason is why the last failed visit failed.
-	Reason string `json:"reason"`
+	Reason string
 	// Alerted is true from the down alert to the up alert.
-	Alerted bool `json:"alerted"`
+	Alerted bool
 	// Visited is when the last visit ran; zero before the first.
-	Visited time.Time `json:"visited,omitzero"`
+	Visited time.Time
 }
 
 // outage is a server that stopped reporting (Domain is "") or a domain
-// that was down. To is zero while it lasts.
+// that was down. Ended is zero while it lasts.
 type outage struct {
-	Server string    `json:"server"`
-	App    string    `json:"app,omitempty"`
-	Domain string    `json:"domain,omitempty"`
-	From   time.Time `json:"from"`
-	To     time.Time `json:"to,omitzero"`
-	Reason string    `json:"reason,omitempty"`
-}
-
-// check is one restore check a daemon reported.
-type check struct {
-	Server   string    `json:"server"`
-	App      string    `json:"app"`
-	Database string    `json:"database"`
-	At       time.Time `json:"at"`
-	OK       bool      `json:"ok"`
-	Copy     time.Time `json:"copy,omitzero"`
-	Error    string    `json:"error,omitempty"`
+	Server  string
+	App     string
+	Domain  string
+	Started time.Time
+	Ended   time.Time
+	Reason  string
 }
 
 // newState is a watcher that knows nothing yet.
 func newState() *state {
 	return &state{Servers: map[string]*server{}, Domains: map[string]*domain{}}
-}
-
-// parseState reads a state saved before; nothing saved is an empty state.
-func parseState(saved []byte) (*state, error) {
-	s := newState()
-	if len(saved) == 0 {
-		return s, nil
-	}
-	if err := json.Unmarshal(saved, s); err != nil {
-		return nil, err
-	}
-	if s.Servers == nil {
-		s.Servers = map[string]*server{}
-	}
-	if s.Domains == nil {
-		s.Domains = map[string]*domain{}
-	}
-	return s, nil
 }
 
 // forget drops what the watcher no longer watches: servers with their
@@ -164,11 +133,6 @@ func (s *state) rename(old, name string) {
 			s.Outages[i].Server = name
 		}
 	}
-	for i := range s.Checks {
-		if s.Checks[i].Server == old {
-			s.Checks[i].Server = name
-		}
-	}
 }
 
 // destinations are where an alert about server goes: where its last
@@ -186,40 +150,16 @@ func (s *state) destinations(server string, own []alert.Destination) []alert.Des
 	return out
 }
 
-// receive keeps a report of server name, received at now: its restore
-// checks go into the history, its domains are visited from now on.
+// receive keeps a report of server name, received at now; its domains
+// are visited from now on.
 func (s *state) receive(name string, r report.Report, now time.Time) {
 	before := s.Servers[name]
 	if before == nil {
 		before = &server{}
 		s.Servers[name] = before
 	}
-	for _, app := range r.Apps {
-		for _, db := range app.Databases {
-			if db.LastCheck.IsZero() || !db.LastCheck.After(lastCheck(before.Report, app.Name, db.Name)) {
-				continue
-			}
-			s.Checks = append(s.Checks, check{Server: name, App: app.Name, Database: db.Name, At: db.LastCheck, OK: db.CheckOK, Copy: db.CheckedCopy, Error: db.Error})
-		}
-	}
-	s.Checks = s.Checks[max(0, len(s.Checks)-kept):]
 	before.Report, before.Received = r, now
 	s.syncDomains(now)
-}
-
-// lastCheck is when the restore check of one database last ran, in r.
-func lastCheck(r report.Report, app, database string) time.Time {
-	for _, a := range r.Apps {
-		if a.Name != app {
-			continue
-		}
-		for _, db := range a.Databases {
-			if db.Name == database {
-				return db.LastCheck
-			}
-		}
-	}
-	return time.Time{}
 }
 
 // syncDomains visits the domains of the running apps of every server, and
@@ -329,7 +269,7 @@ func (s *state) serverAlert(name string, started, now time.Time) (alert.Message,
 	quiet := silent(srv.Received, started, now, srv.Report.EverySeconds)
 	if quiet && !srv.Silent {
 		srv.Silent = true
-		s.addOutage(outage{Server: name, From: srv.Received})
+		s.addOutage(outage{Server: name, Started: srv.Received})
 		return alert.Message{
 			Event:  "silent",
 			Server: name,
@@ -356,7 +296,7 @@ func (s *state) domainAlert(name string, now time.Time) (alert.Message, bool) {
 	srv := s.Servers[d.Server]
 	if d.Down && !d.Alerted && srv != nil && !srv.Silent {
 		d.Alerted = true
-		s.addOutage(outage{Server: d.Server, App: d.App, Domain: name, From: d.Since, Reason: d.Reason})
+		s.addOutage(outage{Server: d.Server, App: d.App, Domain: name, Started: d.Since, Reason: d.Reason})
 		return alert.Message{
 			Event: "down", Server: d.Server, App: d.App,
 			Title: name + " is down",
@@ -377,7 +317,7 @@ func (s *state) domainAlert(name string, now time.Time) (alert.Message, bool) {
 func (s *state) addOutage(o outage) {
 	s.Outages = append(s.Outages, o)
 	for len(s.Outages) > kept {
-		i := slices.IndexFunc(s.Outages, func(o outage) bool { return !o.To.IsZero() })
+		i := slices.IndexFunc(s.Outages, func(o outage) bool { return !o.Ended.IsZero() })
 		if i < 0 {
 			return
 		}
@@ -390,9 +330,9 @@ func (s *state) addOutage(o outage) {
 func (s *state) end(server, domain string, now time.Time) time.Time {
 	for i := len(s.Outages) - 1; i >= 0; i-- {
 		o := &s.Outages[i]
-		if o.Server == server && o.Domain == domain && o.To.IsZero() {
-			o.To = now
-			return o.From
+		if o.Server == server && o.Domain == domain && o.Ended.IsZero() {
+			o.Ended = now
+			return o.Started
 		}
 	}
 	return now

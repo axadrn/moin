@@ -37,6 +37,53 @@ There is one program, `moin`. The same file runs in three places.
 | the server | `moin daemon` runs the timers: backups, the daily restore check, a report to the watchers every minute, alerts, the branches and images apps follow, the count of knocks, and a daily cleanup of old images. It takes no commands. Its systemd service is `moin-daemon`. |
 | another server | `moin watcher run`, if you run your own. [Watcher](/docs/watcher) |
 
+## Who has what
+
+```text
+your laptop
+  │ ssh, your key: commands
+  ▼
+server ──── locked copies ─────▶ your bucket, or moin cloud
+  │   └──── alerts while alive ─▶ Telegram, Slack, Discord, webhook, email
+  │
+  │ a report every minute
+  ▼
+watcher (yours, or moin cloud)
+  └──── server silent, domain down ─▶ Telegram, Slack, Discord, webhook, email
+```
+
+**Your laptop** has your SSH key and the list of your servers. Signed in to moin cloud, it has a session too.
+
+**Your server** has your apps, their data and their env vars. It has the bucket key, the alert channels and the watcher tokens. It has its own backup key, and the public half of yours. It takes commands over SSH, and from nobody else.
+
+**Your bucket** gets locked copies. It can't open one: only the server's key and yours can.
+
+**A watcher** gets a report every minute: the names of servers, apps and databases, domains, backup times, problems, knocks. And the alert channels, so it can alert you when the server can't. It keeps the channels in memory only. It visits your domains from outside.
+
+- It never gets your app data, env vars, databases or backup key.
+- It never sends anything to a server.
+
+**moin cloud** is a watcher, plus your account, billing and locked copies. It gets your mail and your Stripe IDs too. It never gets your SSH key or your backup key, and never reaches a server.
+
+### Every table
+
+A watcher keeps three tables. The same in your own watcher's `watcher.db` and in moin cloud:
+
+- `reports`: the last report of each server, without its alert channels. When it came. Whether the server is silent.
+- `domains`: each domain it visits. Up or down, since when, and why.
+- `outages`: each time a server went silent or a domain was down. From, to, and why.
+
+moin cloud adds its own:
+
+- `users`: who signs in. A mail.
+- `sessions`: each browser and CLI signed in. Only a fingerprint of its token.
+- `logins`: sign-in links and CLI codes that wait. Only fingerprints.
+- `workspaces`: what a user owns. One each.
+- `subscriptions`: the trial and the Stripe subscription of a workspace.
+- `servers`: the servers that may report. Only a fingerprint of each token.
+- `copies`: the locked copies it keeps. Server, app, database, time and size.
+- `counts`: deploys and knocks per day, for the landing page. No customer in it.
+
 ## Commands go in
 
 `moin deploy --app my-app --server my-server` is `ssh` to `my-server`, then the work on the server. There is no service in between.
@@ -56,6 +103,21 @@ Every minute the daemon tells each watcher what it sees: the apps, their domains
 ## The way back
 
 There is one way back, and you take it yourself: a restore. Your CLI asks the server to fetch a copy from the bucket and put it back. From moin cloud, your CLI gets a download address and hands it to the server over SSH, with your backup key. [Backups](/docs/backups#restore)
+
+## When a server dies
+
+Safe:
+
+- your code, in git
+- your backups, in your bucket or moin cloud
+- its last report and its outages, on the watcher
+
+Gone:
+
+- the logs
+- the env vars. Keep a copy in your password manager.
+
+To come back: a new server, `moin deploy`, `moin backups restore`. [When the server is gone](/docs/backups#when-the-server-is-gone)
 
 ## What a deploy does
 
@@ -102,7 +164,7 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
 │   └── acme.json                         the HTTPS certificates. secret: their private keys
 ├── routes/                               the proxy reads it, read-only
 │   └── my-app.yml                        my-app's domains and password hash, written by moin
-├── watcher/state.json                    your own watcher's state. secret: alert channels (only on a watcher)
+├── watcher/watcher.db                    your own watcher's memory, in SQLite: each server's last report, the domains, the outages (only on a watcher)
 └── apps/
     ├── .tmp/                             uploads, copies and clones on their way, removed when done
     └── my-app/
