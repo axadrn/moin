@@ -39,6 +39,13 @@ Not to start. Every app answers at an address that needs no DNS, like `https://m
 
 On your server, under `/var/lib/moin/apps/<app>/volumes`, and in Docker's named volumes. The copies are in your bucket.
 
+## Can a hacked server delete my backups?
+
+Yes, unless your bucket is locked. Your server holds the key to your bucket, and that key can delete. Two ways out:
+
+- Lock your bucket. moin checks it and says `Locked`. [Lock your bucket](/docs/backups#lock-your-bucket)
+- Use moin cloud. It keeps a copy your server can't delete, for 14 days. [A copy your server can't delete](/docs/cloud#a-copy-your-server-cant-delete)
+
 ## Does moin back up my files?
 
 No. moin backs up databases: SQLite, Postgres, MySQL, MariaDB, MongoDB, ClickHouse and Redis. [Backups](/docs/backups)
