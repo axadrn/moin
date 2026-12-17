@@ -21,8 +21,6 @@ A watcher on another machine alerts you when a server goes silent. moin cloud is
 
 Everything else is in the docs: [moin.run/docs](https://moin.run/docs).
 
-News on X: [@usemoin](https://x.com/usemoin).
-
 ## License
 
 Open source, all of it, under [Apache-2.0](LICENSE): [what it covers](https://moin.run/docs/faq#is-moin-open-source). Bugs, ideas, questions: [CONTRIBUTING.md](CONTRIBUTING.md). The name and the logo: [TRADEMARKS.md](TRADEMARKS.md).
