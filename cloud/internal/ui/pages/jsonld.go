@@ -38,7 +38,7 @@ func homeJSONLD(appURL string) string {
 			"url":      appURL,
 			"logo":     appURL + components.AssetURL("/assets/img/logo.svg"),
 			"email":    brand.SupportEmail,
-			"sameAs":   []string{layouts.GitHubURL, layouts.XURL},
+			"sameAs":   []string{layouts.GitHubURL},
 		},
 	})
 }

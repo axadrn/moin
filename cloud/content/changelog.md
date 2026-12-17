@@ -3,6 +3,18 @@ title: Changelog
 description: What shipped in moin, newest first.
 ---
 
+## v1.0.0-beta.50
+
+December 17, 2026
+
+**In short:** moin's account on X is gone, so moin.run no longer links to it.
+
+### Removed
+- **moin on X**: The account is deleted. News come in this changelog and on [GitHub](https://github.com/axadrn/moin/releases).
+
+### Upgrade
+Nothing to do. Only moin.run changed. `moin update` is the same as beta.49.
+
 ## v1.0.0-beta.49
 
 December 14, 2026
@@ -465,7 +477,6 @@ Someone who breaks into a hub should find nothing worth stealing. This release m
 - **The rules. Written down.**: A new server gets `/etc/moin/rules` with every rule and its value. (#137)
 - **GitHub App in one click**: A self-hosted hub creates its GitHub App with one button. (#138)
 - **A blog**: Guides on servers, backups and deploys at `/blog`. (#128)
-- **moin on X**: News at [@usemoin](https://x.com/usemoin). (#146)
 
 ### Changed
 - **$7 a month or $49 a year**: Hosted moin, everything unlimited. The 30 free days start when your first server connects, not at sign-up. (#132)
