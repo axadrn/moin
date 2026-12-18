@@ -309,7 +309,7 @@ func updateServer(ctx context.Context, server string, info serverInfo, stdin io.
 }
 
 func replaceOldKey(ctx context.Context, server, version string, stdin io.Reader, stdout io.Writer) error {
-	if !shows(stdin, stdout) {
+	if !shows(ctx, stdin, stdout) {
 		return fmt.Errorf("%s has a backup key of the old kind in %s, and %s %s refuses that line. Update it on a terminal: `%s server update --server %s` makes a new key and shows it once", server, daemon.DefaultConfigFile, build.Name, build.Version, build.Name, server)
 	}
 	warn(stdout, fmt.Sprintf("%s has a backup key of the old kind in %s. %s %s refuses that line.", server, daemon.DefaultConfigFile, build.Name, build.Version))

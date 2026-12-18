@@ -38,8 +38,8 @@ func (m *model) View() tea.View {
 	bodyRows := max(m.height-5, 3)
 
 	var body []string
-	if m.app != nil {
-		body = m.logsView(cw, bodyRows)
+	if m.run != nil {
+		body = m.outputView(cw, bodyRows)
 	} else {
 		body = m.splitBody(cw, bodyRows)
 	}
@@ -67,7 +67,7 @@ func (m *model) View() tea.View {
 	}
 	lines = append(lines[:2+bodyRows],
 		padSide+rule(cw),
-		padSide+m.statusLine(),
+		padSide+m.statusLine(cw),
 		padSide+m.keys(cw),
 	)
 	for len(lines) < m.height {
@@ -116,7 +116,7 @@ func (m *model) tabs() string {
 	parts := make([]string, 0, len(tabNames))
 	for index, name := range tabNames {
 		number := terminal.Dim.Render(" " + strconv.Itoa(counts[index]))
-		if tab(index) == m.tab && m.app == nil {
+		if tab(index) == m.tab {
 			parts = append(parts, lipgloss.NewStyle().Bold(true).Underline(true).Render(name)+terminal.Muted.Render(" "+strconv.Itoa(counts[index])))
 			continue
 		}
@@ -238,10 +238,7 @@ func (m *model) listLines(width int) []listRow {
 			key := appKey{server.name, app.Name}
 			name := terminal.Pad(terminal.Fit(app.Name, nameWidth), nameWidth)
 			state := appState(app) + "  " + terminal.Dim.Render(releaseName(app.Release))
-			switch {
-			case m.action != nil && m.action.key == key:
-				state = terminal.Busy(m.frame, m.action.verb)
-			case m.tab == backupsTab:
+			if m.tab == backupsTab {
 				state = m.backupChip(key)
 			}
 			rows = append(rows, m.row(key == m.selected, name+"  "+state, width))
@@ -322,10 +319,10 @@ func (m *model) sidePane(width int) []string {
 	switch {
 	case app.Stopped:
 		lines = append(lines, "")
-		lines = append(lines, terminal.Wrap(terminal.Muted.Render(app.Name+" is stopped. Start it with "+build.Name+" app start --app "+app.Name+" --server "+m.selected.server), width)...)
+		lines = append(lines, terminal.Wrap(terminal.Muted.Render(app.Name+" is stopped. Start it with ctrl+k, app start"), width)...)
 	case !app.Running:
 		lines = append(lines, "")
-		lines = append(lines, terminal.Hang(terminal.Failed(""), app.Name+" crashed. Its logs say why: press enter", width)...)
+		lines = append(lines, terminal.Hang(terminal.Failed(""), app.Name+" crashed. Its logs say why: press l", width)...)
 	}
 	lines = append(lines, "", fact("Server", m.selected.server))
 	addresses := app.Addresses
@@ -338,7 +335,7 @@ func (m *model) sidePane(width int) []string {
 			if index > 0 {
 				label = ""
 			}
-			lines = append(lines, fact(label, address))
+			lines = append(lines, fact(label, lipgloss.NewStyle().Hyperlink(address).Render(address)))
 		}
 	}
 	if app.Password {
@@ -630,39 +627,71 @@ func needSection(needs []daemon.Need, width int) []string {
 	return lines
 }
 
-func (m *model) logsView(cw, rows int) []string {
-	app := m.app
-	state := terminal.Badge(terminal.StatusLive, "following")
-	if app.logsEnded != "" {
-		state = terminal.Muted.Render(app.logsEnded)
+func (m *model) outputView(cw, rows int) []string {
+	r := m.run
+	state := terminal.Busy(m.frame, "running") + terminal.Took(time.Since(r.since))
+	switch {
+	case r.ended && r.failed:
+		state = terminal.Badge(terminal.StatusFailed, "failed")
+	case r.ended:
+		state = terminal.Badge(terminal.StatusOK, "done")
 	}
-	title := terminal.Heading(app.key.app, " on "+app.key.server+" · logs")
-	lines := []string{terminal.Spread(title, state, cw), rule(cw)}
-	logRoom := max(rows-2, 1)
-	logs := app.logs[max(len(app.logs)-logRoom, 0):]
-	if len(logs) == 0 && app.logsEnded == "" {
-		lines = append(lines, terminal.Spinner(m.frame)+" "+terminal.Muted.Render("waiting for the first line"))
+	lines := []string{terminal.Spread(terminal.Accent.Render(r.line), state, cw), rule(cw)}
+	var body []string
+	for _, line := range r.lines {
+		body = append(body, terminal.Wrap(outputLine(line), cw)...)
 	}
-	for _, line := range logs {
-		lines = append(lines, terminal.Fit(terminal.AppLog(line), cw))
+	if len(body) == 0 && !r.ended {
+		body = []string{terminal.Spinner(m.frame) + " " + terminal.Muted.Render("waiting for the first line")}
+	}
+	room := max(rows-2, 1)
+	if r.ended {
+		room = max(room-2, 1)
+	}
+	end := max(len(body)-r.scroll, 0)
+	lines = append(lines, body[max(end-room, 0):end]...)
+	if r.ended {
+		for len(lines) < rows-2 {
+			lines = append(lines, "")
+		}
+		lines = append(lines, "", r.result())
 	}
 	return lines
 }
 
+func outputLine(line string) string {
+	if _, stamp, _ := terminal.SplitAppLog(line); stamp != "" {
+		return terminal.AppLog(line)
+	}
+	symbol, text, _ := strings.Cut(line, " ")
+	switch symbol {
+	case terminal.SymbolDone:
+		return terminal.Done(text)
+	case terminal.SymbolFailed:
+		return terminal.Failed(text)
+	case terminal.SymbolWarn:
+		return terminal.Warn(text)
+	case terminal.SymbolStep:
+		return terminal.Step(text)
+	}
+	return line
+}
+
 func (m *model) overlay() string {
-	width := min(m.width-4, 72)
+	width := min(m.width-4, 96)
 	if width < 20 {
 		return ""
 	}
 	switch {
 	case m.asking != nil:
-		var lines []string
-		for line := range strings.Lines(m.asking.part.View().Content) {
-			lines = append(lines, terminal.Wrap(strings.TrimSuffix(line, "\n"), width-4)...)
+		question, rows, _ := strings.Cut(m.asking.part.View().Content, "\n")
+		lines := terminal.Wrap(question, width-4)
+		if rows != "" {
+			lines = append(lines, strings.Split(rows, "\n")...)
 		}
 		return modal(m.asking.title, lines, width)
 	case m.help:
-		return modal("Keys", helpLines(), width)
+		return modal("Keys", m.helpLines(), width)
 	}
 	return ""
 }
@@ -682,63 +711,36 @@ func modal(title string, lines []string, width int) string {
 		Render(strings.Join(content, "\n"))
 }
 
-func (m *model) statusLine() string {
-	if m.action == nil {
+func (m *model) statusLine(width int) string {
+	if m.asking != nil || m.help {
 		return m.message
 	}
-	text := terminal.Spinner(m.frame) + " " + m.action.what
-	if m.action.step != "" {
-		text += terminal.Muted.Render(" · " + m.action.step)
-	}
-	return text + terminal.Took(time.Since(m.action.since))
+	return terminal.Spread(m.message, footer(0, globalKeys), width)
 }
 
 func (m *model) keys(width int) string {
-	var pairs []string
 	switch {
 	case m.asking != nil:
-		return ""
+		return terminal.Keys(width, m.asking.part.Keys()...)
 	case m.help:
-		pairs = []string{"any key", "closes the help"}
-	case m.app != nil:
-		pairs = []string{"esc", "back", "r", "restart", "b", "rollback", "o", "open", "q", "quit"}
-	case m.tab == serversTab:
-		pairs = []string{"↑↓", "select", "enter", "its apps", "tab", "next", "?", "help", "q", "quit"}
-	case m.tab == backupsTab:
-		pairs = []string{"↑↓", "select", "enter", "restore", "c", "copy now", "tab", "next", "?", "help", "q", "quit"}
-	default:
-		pairs = []string{"↑↓", "select", "enter", "logs", "r", "restart", "b", "rollback", "o", "open", "tab", "next", "?", "help", "q", "quit"}
-		if _, ok := m.current(); !ok {
-			pairs = []string{"tab", "next", "?", "help", "q", "quit"}
-		}
+		return terminal.Keys(width, "any key", "closes the help")
 	}
-	return terminal.Keys(width, pairs...)
+	return footer(width, m.mode())
 }
 
-func helpLines() []string {
-	keys := [][2]string{
-		{"↑ ↓  j k", "select"},
-		{"tab  ← →  1 2 3", "switch the tab"},
-		{"enter", "open the row"},
-		{"esc  ←", "back from the logs"},
-		{"r", "restart the app"},
-		{"b", "go back to an older deploy"},
-		{"c", "copy the app's databases now"},
-		{"R", "put a database back to a copy"},
-		{"C", "the compose file " + build.Name + " runs, in your pager"},
-		{"o", "open the app's domain in your browser"},
-		{"q", "quit"},
-	}
-	rows := make([][]string, 0, len(keys))
-	for _, key := range keys {
-		rows = append(rows, []string{terminal.Bold.Render(key[0]), terminal.Muted.Render(key[1])})
+func (m *model) helpLines() []string {
+	var rows [][]string
+	for _, each := range []mode{m.mode(), globalKeys} {
+		rows = append(rows, []string{terminal.Bold.Render(each.name), ""})
+		for _, key := range each.keys {
+			rows = append(rows, []string{"  " + key.label, terminal.Muted.Render(key.does)})
+		}
 	}
 	lines := strings.Split(terminal.Table(nil, rows, 0), "\n")
 	return append(lines, "",
-		terminal.Muted.Render("Each step that changes a server asks first."),
-		terminal.Muted.Render("Every server is asked again every "+human.Duration(refreshEvery)+"."),
-		terminal.Muted.Render("Deploy from the app's folder: ")+terminal.Accent.Render(build.Name+" app deploy --app <app> --server <server>"),
-		terminal.Muted.Render("Everything else: ")+terminal.Accent.Render(build.Name+" help"))
+		terminal.Muted.Render("ctrl+k lists every command of "+build.Name+"."),
+		terminal.Muted.Render("Each one shows its command line first. Enter runs it."),
+		terminal.Muted.Render("Every server is asked again every "+human.Duration(refreshEvery)+"."))
 }
 
 func fact(label, value string) string {
@@ -747,4 +749,8 @@ func fact(label, value string) string {
 
 func appState(app daemon.AppStatus) string {
 	return terminal.State(app.State())
+}
+
+func releaseName(number int) string {
+	return "v" + strconv.Itoa(number)
 }

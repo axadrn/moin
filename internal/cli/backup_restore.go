@@ -20,6 +20,7 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/human"
+	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -103,7 +104,11 @@ func backupsRestore(ctx context.Context, c *Call) error {
 			if err != nil {
 				return err
 			}
-			return needsCopy(c, "to", app, server, from, database, databases)
+			picked, err := needCopy(ctx, c, "to", app, server, from, database, databases)
+			if err != nil {
+				return err
+			}
+			to, database = picked.ID, picked.Database
 		}
 		name, chosen := pickCopy(ctx, server, app, database, from, to)
 		question := fmt.Sprintf("Put the data of %s back to %s?", app, chosen.ID)
@@ -151,6 +156,40 @@ func backupsRestore(ctx context.Context, c *Call) error {
 		hint(stdout, "Undo it with", restoreLine(app, server, "", restored.Undo))
 		return nil
 	})
+}
+
+func needCopy(ctx context.Context, c *Call, need, app, server, from, name string, databases []databaseBackups) (storedCopy, error) {
+	on, ok := onTerminal(ctx)
+	var copies []storedCopy
+	for _, database := range databases {
+		if name != "" && database.Database != name {
+			continue
+		}
+		copies = append(copies, database.Copies...)
+		for _, undo := range database.Undos {
+			if need == "to" {
+				copies = append(copies, storedCopy{ID: "undo-" + undo.ID, Where: "before a restore", At: undo.At, Database: database.Database})
+			}
+		}
+	}
+	if !ok || len(copies) == 0 {
+		return storedCopy{}, needsCopy(c, need, app, server, from, name, databases)
+	}
+	slices.SortStableFunc(copies, func(a, b storedCopy) int { return b.At.Compare(a.At) })
+	var choices []terminal.Choice
+	now := time.Now()
+	for _, copy := range copies {
+		details := []string{copy.Database, copy.Where}
+		if copy.Size > 0 {
+			details = append(details, human.Size(float64(copy.Size)))
+		}
+		choices = append(choices, terminal.Choice{Name: copy.ID, Hint: human.Ago(copy.At, now) + "  " + terminal.Muted.Render(strings.Join(details, "  "))})
+	}
+	index, err := on.pick(ctx, "Which copy?", choices, 0)
+	if err != nil {
+		return storedCopy{}, err
+	}
+	return copies[index], nil
 }
 
 func needsCopy(c *Call, need, app, server, from, name string, databases []databaseBackups) error {

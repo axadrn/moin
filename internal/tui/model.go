@@ -21,9 +21,8 @@ const (
 var tabNames = []string{"Apps", "Servers", "Backups"}
 
 type model struct {
-	ctx  context.Context
-	cli  CLI
-	open func(url string) error
+	ctx context.Context
+	cli CLI
 
 	width, height int
 	tab           tab
@@ -33,15 +32,20 @@ type model struct {
 	selectedServer string
 	facts          map[appKey]*facts
 
-	app     *appScreen
-	screens int
-
 	asking *asking
 	help   bool
 
-	action  *action
+	run     *run
+	runs    int
 	message string
 	frame   int
+}
+
+type asking struct {
+	title string
+	part  terminal.Part
+	then  func() tea.Cmd
+	run   *run
 }
 
 type server struct {
@@ -64,17 +68,8 @@ type facts struct {
 	asked    time.Time
 }
 
-type action struct {
-	key   appKey
-	verb  string
-	what  string
-	step  string
-	since time.Time
-	said  []string
-}
-
 func newModel(ctx context.Context, cli CLI) *model {
-	m := &model{ctx: ctx, cli: cli, open: openBrowser, width: 80, height: 24, facts: map[appKey]*facts{}}
+	m := &model{ctx: ctx, cli: cli, width: 80, height: 24, facts: map[appKey]*facts{}}
 	for _, name := range cli.Servers {
 		m.servers = append(m.servers, server{name: name})
 	}
@@ -94,8 +89,15 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width, m.height = msg.Width, msg.Height
 	case tea.BackgroundColorMsg:
 		terminal.SetDark(msg.IsDark())
+	case tea.PasteMsg:
+		if m.asking != nil {
+			return m, m.answer(msg)
+		}
 	case tea.KeyPressMsg:
-		if m.asking != nil && msg.String() != "ctrl+c" {
+		if msg.String() == "ctrl+c" {
+			return m, m.quit()
+		}
+		if m.asking != nil {
 			return m, m.answer(msg)
 		}
 		return m, m.pressed(msg.String())
@@ -109,18 +111,28 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.askFacts()
 	case factsMsg:
 		m.gotFacts(msg)
-	case logLineMsg:
-		return m, m.gotLogLine(msg)
-	case logsEndMsg:
-		m.gotLogsEnd(msg)
-	case stepMsg:
-		return m, m.gotStep(msg)
-	case doneMsg:
-		return m, m.gotDone(msg)
-	case composeMsg:
-		return m, m.gotCompose(msg)
+	case outputMsg:
+		return m, m.gotOutput(msg)
+	case questionMsg:
+		return m, m.gotQuestion(msg)
+	case endedMsg:
+		return m, m.gotEnded(msg)
 	}
 	return m, nil
+}
+
+func (m *model) ask(title string, part terminal.Part, then func() tea.Cmd) {
+	m.asking = &asking{title: title, part: part, then: then}
+}
+
+func (m *model) answer(msg tea.Msg) tea.Cmd {
+	asked := m.asking
+	asked.part.Update(msg)
+	if !asked.part.Done() {
+		return nil
+	}
+	m.asking = nil
+	return asked.then()
 }
 
 func (m *model) apps() []appKey {
@@ -159,12 +171,9 @@ func (m *model) serverNamed(name string) (server, bool) {
 	return server{}, false
 }
 
-func (m *model) current() (appKey, bool) {
-	if m.app != nil {
-		return m.app.key, true
-	}
+func (m *model) selection() (appKey, bool) {
 	if m.tab == serversTab {
-		return appKey{}, false
+		return appKey{server: m.selectedServer}, m.selectedServer != ""
 	}
 	_, ok := m.appStatus(m.selected)
 	return m.selected, ok

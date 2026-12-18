@@ -40,6 +40,9 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if canAsk(stdin, stdout) {
 		ctx = withTerminal(ctx, stdin, stdout)
 	}
+	if asks := openWire(); asks != nil {
+		ctx = context.WithValue(ctx, terminalKey{}, tty{out: stdout, wire: asks})
+	}
 	if checksUpdates(args) && isTTY(stderr) {
 		defer warnNewer(stderr, askNewer(ctx))
 	}

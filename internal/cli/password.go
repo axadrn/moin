@@ -101,7 +101,7 @@ func passwordRm(ctx context.Context, c *Call) error {
 }
 
 func readPassword(ctx context.Context, stdin io.Reader, app string) (string, error) {
-	if !isTerminal(stdin) {
+	if _, asks := onTerminal(ctx); !asks && !isTerminal(stdin) {
 		body, err := io.ReadAll(io.LimitReader(stdin, 4<<10))
 		secret := strings.TrimRight(string(body), "\r\n")
 		if err == nil && secret == "" {

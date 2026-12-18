@@ -20,8 +20,9 @@ import (
 )
 
 type tty struct {
-	in  io.Reader
-	out io.Writer
+	in   io.Reader
+	out  io.Writer
+	wire *wire
 }
 
 type terminalKey struct{}
@@ -32,15 +33,16 @@ func canAsk(stdin io.Reader, stdout io.Writer) bool {
 }
 
 func withTerminal(ctx context.Context, in io.Reader, out io.Writer) context.Context {
-	return context.WithValue(ctx, terminalKey{}, tty{in, out})
+	return context.WithValue(ctx, terminalKey{}, tty{in: in, out: out})
 }
 
 func onStderr(ctx context.Context, stdin io.Reader) context.Context {
-	stderr := colors(os.Stderr)
-	if !canAsk(stdin, stderr) {
+	on, _ := onTerminal(ctx)
+	on.in, on.out = stdin, colors(os.Stderr)
+	if on.wire == nil && !canAsk(stdin, on.out) {
 		return context.WithValue(ctx, terminalKey{}, nil)
 	}
-	return withTerminal(ctx, stdin, stderr)
+	return context.WithValue(ctx, terminalKey{}, on)
 }
 
 func onTerminal(ctx context.Context) (tty, bool) {
@@ -49,7 +51,12 @@ func onTerminal(ctx context.Context) (tty, bool) {
 }
 
 func (t tty) ask(ctx context.Context, part terminal.Part) error {
-	err := terminal.Ask(ctx, t.in, raw(t.out), part)
+	var err error
+	if t.wire != nil {
+		err = t.wire.ask(part)
+	} else {
+		err = terminal.Ask(ctx, t.in, raw(t.out), part)
+	}
 	fmt.Fprintln(t.out, part.Line())
 	if err != nil {
 		return errReported

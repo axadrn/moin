@@ -81,24 +81,36 @@ It has three tabs. The top line says which one is open and what needs you.
 - **Servers**: every server, with its apps, whether moin cloud watches it and its SSH. An outdated server says so, with `moin update`.
 - **Backups**: every app with a database, its copies and the last restore check.
 
-Pick an app and press Enter: its logs, following. `esc` goes back.
+The terminal UI runs the CLI. Every action is a command of the table below, run by the same `moin` in the background:
 
-| Key | What it does |
-| --- | --- |
-| `↑` `↓`, or `k` `j` | select |
-| `tab`, `←` `→`, or `1` `2` `3` | switch the tab: Apps, Servers, Backups |
-| `enter` | an app: its logs. A server: its apps. A copy: restore it |
-| `esc`, `backspace`, or `←` | back from the logs |
-| `r` | restart the app, after you say `y` |
-| `b` | go back to an older deploy: pick one, then say `y` |
-| `c` | a copy of the app's databases now |
-| `R` | put a database back to a copy: pick one, then say `y` |
-| `o` | open the app's address in your browser |
-| `C` | the compose file moin runs, in your `$PAGER` |
-| `?` | the keys. Any key closes them |
-| `q` | quit |
+1. A key or `ctrl+k` picks the command. The selected app and its server are filled in.
+2. A window shows the exact command line. Its optional flags are listed under it: pick one to set it. `enter` on Run runs it.
+3. The output shows as it comes, with a spinner. Every question the command asks shows in a window, the same as on the CLI: a list, a question, a hidden secret or a `y/N`. A secret goes to the command, never into its command line.
+4. A clear result line. The data loads again at once. Output worth reading, or an error, stays until `esc`.
 
-Each step that changes a server asks first, in a window, with the same questions as the CLI: a list picks with `↑` `↓`, typing and `enter`. Yes or no takes `y` or `n`. `esc` stops. Then it shows a spinner. The same actions are the commands below. Deploy from the app's folder with `moin app deploy --app my-app --server my-server`.
+`ctrl+k` lists every command, with what it does. Type to filter, `enter` picks one. The logs follow until `esc`. `app sql` and `app exec` ask for the query or the command in a field first. Nothing takes over the screen: no shell, no pager.
+
+Each view shows its own keys on the bottom line. The keys that work everywhere sit on the line above.
+
+| Key | Where | What it does |
+| --- | --- | --- |
+| `1` `2` `3` | everywhere | the tab: Apps, Servers, Backups |
+| `ctrl+k` | everywhere | every command |
+| `?` | everywhere | the keys of this view. Any key closes them |
+| `q` | everywhere | quit |
+| `↑` `↓` | a tab | select |
+| `l` | Apps | the app's logs, following: `moin app logs --follow` |
+| `r` | Apps | restart it: `moin app restart` |
+| `b` | Apps | go back to an older deploy: `moin app rollback` |
+| `d` | Apps | its domains: `moin domain` |
+| `n` | Apps | the networks of its server: `moin network` |
+| `enter` | Servers | its apps |
+| `enter` | Backups | put a database back to a copy: `moin backup restore` |
+| `c` | Backups | a copy now: `moin backup add` |
+| `↑` `↓` | output | scroll |
+| `esc` | output | stop the command, or back once it ended |
+
+A domain on the Apps tab is a link: most terminals open it with a click.
 
 Before your first server, `moin` shows three steps: `moin server add <user@host>`, `cd my-app`, `moin app deploy --app my-app --server <name>`. Without a terminal, `moin` prints the table instead. So does `moin app`.
 
