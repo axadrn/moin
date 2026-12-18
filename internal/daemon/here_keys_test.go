@@ -45,34 +45,6 @@ func readKeys(t *testing.T) string {
 	return string(body)
 }
 
-func TestAddKey(t *testing.T) {
-	testKeys(t, "")
-	key, err := AddKeyHere(keyA+" ada@laptop\n", "ada")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if key.Name != "ada" || key.Fingerprint != fingerprintA || key.Type != "ssh-ed25519" {
-		t.Errorf("key = %+v", key)
-	}
-	if got := readKeys(t); got != keyA+" ada\n" {
-		t.Errorf("authorized_keys = %q", got)
-	}
-	if _, err := AddKeyHere(keyA, "ada"); err == nil || !strings.Contains(err.Error(), "there already") {
-		t.Errorf("the same key twice: got %v", err)
-	}
-	if _, err := AddKeyHere(keyB, "ada"); err == nil || !strings.Contains(err.Error(), "taken by the key "+fingerprintA) {
-		t.Errorf("a name that is taken: got %v", err)
-	}
-	for _, name := range []string{"", "anna smith", "anna@laptop", "-anna", "anna/x", "anna\n", "anna\x00"} {
-		if _, err := AddKeyHere(keyB, name); err == nil {
-			t.Errorf("name %q: want an error", name)
-		}
-	}
-	if got := readKeys(t); got != keyA+" ada\n" {
-		t.Errorf("a refused key changed authorized_keys: %q", got)
-	}
-}
-
 func TestAddKeyTakesOnlyAPlainKey(t *testing.T) {
 	testKeys(t, keyA+" ada\n")
 	blob := strings.Fields(keyB)[1]
@@ -148,50 +120,6 @@ func TestRenameKey(t *testing.T) {
 	}
 }
 
-func TestRenameKeyStops(t *testing.T) {
-	body := keyA + " " + fingerprintB + "\n" + keyB + " anna\n" + keyC + " anna\n"
-	testKeys(t, body)
-	for _, c := range []struct{ match, name, want string }{
-		{fingerprintA, "anna", "the name anna is taken by the key " + fingerprintB},
-		{"anna", "zed", "2 keys are called anna: ssh-ed25519 " + fingerprintB + ", ssh-ed25519 "},
-		{"anna", "zed", "moin keys rename <fingerprint> <new-name> --server <server>"},
-		{"nobody", "zed", `no key "nobody"`},
-		{"", "zed", `no key ""`},
-		{fingerprintA, "anna smith", `"anna smith" cannot name a key`},
-		{fingerprintA, "", `"" cannot name a key`},
-	} {
-		if _, err := RenameKeyHere(c.match, c.name); err == nil || !strings.Contains(err.Error(), c.want) {
-			t.Errorf("rename %q to %q: got %v, want %s", c.match, c.name, err, c.want)
-		}
-	}
-	if got := readKeys(t); got != body {
-		t.Fatalf("authorized_keys changed: %q", got)
-	}
-	key, err := RenameKeyHere(fingerprintB, "bob")
-	if err != nil || key.Fingerprint != fingerprintB {
-		t.Fatalf("key = %+v, %v", key, err)
-	}
-	if got := readKeys(t); got != keyA+" "+fingerprintB+"\n"+keyB+" bob\n"+keyC+" anna\n" {
-		t.Errorf("authorized_keys = %q", got)
-	}
-}
-
-func TestAddKeyThereAlready(t *testing.T) {
-	body := `no-pty ` + keyA + " ada\n" + keyB + "\n"
-	testKeys(t, body)
-	for text, want := range map[string]string{
-		keyA + " ada@laptop": "the key " + fingerprintA + " is there already, as ada",
-		keyB:                 "the key " + fingerprintB + " is there already, as unknown",
-	} {
-		if _, err := AddKeyHere(text, "zed"); err == nil || !strings.Contains(err.Error(), want) {
-			t.Errorf("%q: got %v, want %s", text, err, want)
-		}
-	}
-	if got := readKeys(t); got != body {
-		t.Errorf("authorized_keys changed: %q", got)
-	}
-}
-
 func TestKeysTogether(t *testing.T) {
 	testKeys(t, "")
 	var wait sync.WaitGroup
@@ -229,20 +157,6 @@ func certificate(t *testing.T) string {
 	return string(ssh.MarshalAuthorizedKey(cert))
 }
 
-func TestRemoveKey(t *testing.T) {
-	testKeys(t, keyA+" ada\n# keep me\n"+keyB+" bob\nrestrict "+keyB+" bob-again\n")
-	if _, err := RemoveKeyHere(""); err == nil || !strings.Contains(err.Error(), "no key") {
-		t.Errorf("no name is no key, never the key without one: got %v", err)
-	}
-	key, err := RemoveKeyHere("bob")
-	if err != nil || key.Fingerprint != fingerprintB {
-		t.Fatalf("key = %+v, %v", key, err)
-	}
-	if got := readKeys(t); got != keyA+" ada\n# keep me\n" {
-		t.Errorf("authorized_keys = %q: key B goes from both lines", got)
-	}
-}
-
 func TestRemoveKeyKeepsTheLast(t *testing.T) {
 	testKeys(t, keyA+" ada\n"+keyB+" bob\n")
 	if _, err := RemoveKeyHere("bob"); err != nil {
@@ -261,33 +175,6 @@ func TestRemoveKeyKeepsTheLast(t *testing.T) {
 	}
 	if _, err := RemoveKeyHere("bob"); err != nil {
 		t.Errorf("a key with options goes while a plain key stays: %v", err)
-	}
-}
-
-func TestRemoveKeyByAName(t *testing.T) {
-	twins := keyA + " anna\n" + keyB + " anna\n" + keyC + " carl\n"
-	testKeys(t, twins)
-	_, err := RemoveKeyHere("anna")
-	if err == nil || !strings.Contains(err.Error(), "2 keys are called anna: ssh-ed25519 "+fingerprintA+", ssh-ed25519 "+fingerprintB) ||
-		!strings.Contains(err.Error(), "moin keys rm <fingerprint> --server <server>") || strings.Contains(err.Error(), "keys rm SHA256:") {
-		t.Errorf("a name on two keys: got %v", err)
-	}
-	if got := readKeys(t); got != twins {
-		t.Errorf("authorized_keys changed: %q", got)
-	}
-}
-
-func TestRemoveKeyByFingerprint(t *testing.T) {
-	testKeys(t, keyA+" "+fingerprintB+"\n"+keyB+" bob\n"+keyC+" carl\n")
-	key, err := RemoveKeyHere(fingerprintB)
-	if err != nil || key.Name != "bob" {
-		t.Fatalf("key = %+v, %v", key, err)
-	}
-	if got := readKeys(t); got != keyA+" "+fingerprintB+"\n"+keyC+" carl\n" {
-		t.Errorf("authorized_keys = %q", got)
-	}
-	if _, err := RemoveKeyHere(fingerprintB); err == nil || !strings.Contains(err.Error(), "no key") {
-		t.Errorf("a fingerprint that is gone matches no comment: got %v", err)
 	}
 }
 

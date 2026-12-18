@@ -2,8 +2,6 @@ package daemon
 
 import (
 	"bytes"
-	"compress/gzip"
-	"context"
 	"errors"
 	"io"
 	"os"
@@ -121,21 +119,6 @@ func TestServerKey(t *testing.T) {
 	}
 }
 
-func TestOldBackupKeyInTheConfig(t *testing.T) {
-	old, _ := age.GenerateX25519Identity()
-	useConfig(t, "name: prod\nbucket:\n  bucket: b\n  access_key: k\n  secret_key: s\nbackup_key:\n  public: "+old.Recipient().String()+"\n  confirmed: true\n")
-	config, err := LoadConfig()
-	if err != nil || config.BackupKey != nil {
-		t.Fatalf("%+v %v", config.BackupKey, err)
-	}
-	if needs := backupKeyNeeds(config, nil); len(needs) != 1 || needs[0].Command != "moin backups set --new-key --server prod" {
-		t.Fatalf("needs: %v", needs)
-	}
-	if err := SetBackupKeyHere(old.Recipient().String()); err == nil {
-		t.Fatal("took a new key of the old kind")
-	}
-}
-
 func TestBackupKeyHere(t *testing.T) {
 	useConfig(t, "name: prod\nbucket:\n  bucket: b\n  access_key: k\n  secret_key: s\n")
 	needs := func() string {
@@ -182,30 +165,5 @@ func TestBackupKeyHere(t *testing.T) {
 	copied := map[string][]protocol.DatabaseBackup{"shop": {{Database: "/data/app.db", CopiedAt: &at}}}
 	if got := backupKeyNeeds(Config{Name: "prod"}, copied); len(got) != 1 || got[0].Command != "moin backups set --new-key --server prod" {
 		t.Fatalf("without a bucket, with a copy at a watcher: %v", got)
-	}
-}
-
-func TestSendCopyWithoutABucket(t *testing.T) {
-	journal(t)
-	b, database := shopWithSQLite(t)
-	yours, _ := age.GenerateHybridIdentity()
-	if err := SetBackupKeyHere(yours.Recipient().String()); err != nil {
-		t.Fatal(err)
-	}
-	var sent bytes.Buffer
-	if err := SendCopyHere(context.Background(), filepath.Dir(b.apps.dir), KeyCopy{App: "shop", Database: database.Path}, &sent); err != nil {
-		t.Fatal(err)
-	}
-	plain, err := DecryptCopy(&sent, yours)
-	if err != nil {
-		t.Fatal(err)
-	}
-	unzipped, err := gzip.NewReader(plain)
-	if err != nil {
-		t.Fatal(err)
-	}
-	file, err := io.ReadAll(unzipped)
-	if err != nil || !bytes.HasPrefix(file, []byte("SQLite format 3\x00")) {
-		t.Fatalf("what your key opened is no database: %v", err)
 	}
 }

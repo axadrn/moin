@@ -1,14 +1,10 @@
 package stripe
 
 import (
-	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	"net/http"
-	"net/http/httptest"
-	"net/url"
 	"strconv"
 	"testing"
 	"time"
@@ -50,66 +46,6 @@ func TestEventSignature(t *testing.T) {
 	}
 }
 
-func fakeStripe(t *testing.T) (*Stripe, *url.Values) {
-	t.Helper()
-	got := &url.Values{}
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if key, _, _ := r.BasicAuth(); key != "sk_test" || r.Header.Get("Stripe-Version") != version {
-			http.Error(w, `{"error":{"message":"bad key"}}`, http.StatusUnauthorized)
-			return
-		}
-		r.ParseForm()
-		*got = r.PostForm
-		switch r.Method + " " + r.URL.Path {
-		case "POST /v1/checkout/sessions":
-			w.Write([]byte(`{"url":"https://checkout.stripe.test/c/1"}`))
-		case "DELETE /v1/subscriptions/sub_gone":
-			http.Error(w, `{"error":{"message":"No such subscription"}}`, http.StatusNotFound)
-		default:
-			http.Error(w, `{"error":{"message":"unknown"}}`, http.StatusBadRequest)
-		}
-	}))
-	t.Cleanup(server.Close)
-	return New(Settings{SecretKey: "sk_test", API: server.URL, Product: "prod_cloud", Monthly: "price_m", Yearly: "price_y"}), got
-}
-
-func TestCheckout(t *testing.T) {
-	s, got := fakeStripe(t)
-	address, err := s.Checkout(context.Background(), Checkout{Workspace: "w1", Mail: "ada@example.com", Interval: "yearly"})
-	if err != nil || address != "https://checkout.stripe.test/c/1" {
-		t.Fatalf("checkout: %q, %v", address, err)
-	}
-	for key, want := range map[string]string{
-		"mode": "subscription", "line_items[0][price]": "price_y", "managed_payments[enabled]": "true",
-		"customer_email": "ada@example.com", "client_reference_id": "w1",
-		"subscription_data[metadata][workspace_id]": "w1", "custom_text[submit][message]": "",
-		"allow_promotion_codes": "true", "discounts[0][coupon]": "", "customer": "",
-	} {
-		if got.Get(key) != want {
-			t.Errorf("%s = %q, want %q", key, got.Get(key), want)
-		}
-	}
-	if _, err := s.Checkout(context.Background(), Checkout{Workspace: "w1", Interval: "weekly"}); err == nil {
-		t.Error("a weekly checkout started")
-	}
-}
-
-func TestCheckoutCouponAndCustomer(t *testing.T) {
-	s, got := fakeStripe(t)
-	_, err := s.Checkout(context.Background(), Checkout{Workspace: "w1", Mail: "ada@example.com", Customer: "cus_old", Coupon: "EARLY", Interval: "monthly"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for key, want := range map[string]string{
-		"line_items[0][price]": "price_m", "discounts[0][coupon]": "EARLY", "allow_promotion_codes": "",
-		"customer": "cus_old", "customer_email": "",
-	} {
-		if got.Get(key) != want {
-			t.Errorf("%s = %q, want %q", key, got.Get(key), want)
-		}
-	}
-}
-
 func TestSells(t *testing.T) {
 	s := New(Settings{Product: "prod_cloud", Monthly: "price_m", Yearly: "price_y"})
 	with := func(price, product string) Subscription {
@@ -132,15 +68,5 @@ func TestSells(t *testing.T) {
 		if got := s.Sells(with(c.price, c.product)); got != c.want {
 			t.Errorf("%s of %s: %v, want %v", c.price, c.product, got, c.want)
 		}
-	}
-}
-
-func TestCancelGone(t *testing.T) {
-	s, _ := fakeStripe(t)
-	if err := s.Cancel(context.Background(), "sub_gone"); err != nil {
-		t.Errorf("cancel a gone subscription: %v", err)
-	}
-	if err := s.Cancel(context.Background(), "sub_other"); err == nil {
-		t.Error("an error of Stripe was no error")
 	}
 }

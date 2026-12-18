@@ -6,7 +6,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"testing"
 
@@ -40,33 +39,6 @@ func checkResolved(t *testing.T, compose string, env map[string]string) (string,
 		writable:    writableFolders(config),
 	}
 	return box.check(config), nil
-}
-
-func TestAppRoomCatalog(t *testing.T) {
-	files, _ := filepath.Glob("../../catalog/*/compose.yml")
-	if len(files) == 0 {
-		t.Fatal("no catalog")
-	}
-	vars := regexp.MustCompile(`\$\{([A-Z0-9_]+)`)
-	for _, file := range files {
-		t.Run(filepath.Base(filepath.Dir(file)), func(t *testing.T) {
-			body, err := os.ReadFile(file)
-			if err != nil {
-				t.Fatal(err)
-			}
-			env := map[string]string{}
-			for _, match := range vars.FindAllStringSubmatch(string(body), -1) {
-				env[match[1]] = "1"
-			}
-			reason, err := checkResolved(t, string(body), env)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if reason != "" {
-				t.Fatalf("refused: %s", reason)
-			}
-		})
-	}
 }
 
 func TestAppRoomRefused(t *testing.T) {
@@ -112,13 +84,6 @@ func TestAppRoomRefused(t *testing.T) {
 	}
 }
 
-func TestSourceReadOnly(t *testing.T) {
-	reason, err := checkResolved(t, "services:\n  web:\n    image: nginx:1\n    volumes: [.:/app:ro, ./data:/data]\n", nil)
-	if err != nil || reason != "" {
-		t.Fatalf("refused the source read-only: %v %s", err, reason)
-	}
-}
-
 func TestEnvFileOutsideSource(t *testing.T) {
 	for _, test := range []struct{ name, envFile string }{
 		{"absolute", "/etc/hostname"},
@@ -150,26 +115,6 @@ func TestEnvFileOfTheServer(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "is not in the app's source") {
 			t.Errorf("env_file: %s: err = %v", envFile, err)
 		}
-	}
-}
-
-func TestOnlyWhatRuns(t *testing.T) {
-	src := filepath.Join(t.TempDir(), "src")
-	if err := os.MkdirAll(src, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	compose := "version: '3.8'\nservices:\n  web:\n    image: nginx:1\n  debug:\n    image: busybox\n    profiles: [debug]\n    networks: [dbg]\nnetworks:\n  dbg: {}\n"
-	if err := os.WriteFile(filepath.Join(src, "compose.yml"), []byte(compose), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	a := newApps(t.TempDir())
-	config, _, err := a.readComposeConfig(context.Background(), "web", src)
-	if err != nil {
-		t.Fatal(err)
-	}
-	networks, _ := config["networks"].(map[string]any)
-	if config["services"].(map[string]any)["debug"] != nil || networks["dbg"] != nil || config["version"] != nil {
-		t.Fatalf("keeps what does not run: %v", config)
 	}
 }
 

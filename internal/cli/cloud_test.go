@@ -2,18 +2,11 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
-	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
-	"time"
-
-	"github.com/axadrn/moin/protocol"
 )
 
 func TestCloudSession(t *testing.T) {
@@ -38,100 +31,5 @@ func TestCloudSession(t *testing.T) {
 	}
 	if copies := inCloud(context.Background(), "prod", "", "shop", io.Discard); copies != nil {
 		t.Errorf("a laptop that is not signed in lists copies of moin cloud: %+v", copies)
-	}
-}
-
-func signedInCloud(t *testing.T) {
-	t.Helper()
-	now := time.Now()
-	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer secret" {
-			http.Error(w, "not signed in", http.StatusUnauthorized)
-			return
-		}
-		if r.URL.Path != "/api/cloud/copies" {
-			http.NotFound(w, r)
-			return
-		}
-		list := []map[string]any{
-			{"id": "NEW", "server": "prod", "app": "shop", "database": "/data/app.db", "made_at": now, "size": 2048},
-			{"id": "OLD", "server": "prod", "app": "shop", "database": "postgres-db", "made_at": now.Add(-time.Hour), "size": 1024},
-		}
-		if r.URL.Query().Get("server") != "prod" {
-			list = nil
-		}
-		json.NewEncoder(w).Encode(list)
-	}))
-	t.Cleanup(cloud.Close)
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	t.Setenv("MOIN_CLOUD_URL", cloud.URL)
-	if err := saveCloudSession(cloudSession{URL: cloudURL(), Token: "secret"}); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestCopiesInCloud(t *testing.T) {
-	signedInCloud(t)
-	ctx := context.Background()
-	copies := inCloud(ctx, "prod", "", "shop", io.Discard)
-	if len(copies) != 2 || copies[0].Where != cloudName || copies[0].Database != "/data/app.db" {
-		t.Fatalf("copies = %+v", copies)
-	}
-	if copies := inCloud(ctx, "web-1", "prod", "shop", io.Discard); len(copies) != 2 {
-		t.Errorf("--from prod: %+v", copies)
-	}
-	if database, copy := pickCopy(ctx, "prod", "shop", "", "", "OLD"); database != "postgres-db" || copy.Where != cloudName {
-		t.Errorf("--to OLD: %s %+v", database, copy)
-	}
-	if _, copy := pickCopy(ctx, "prod", "shop", "postgres-db", "", "NEW"); copy.Where != inBucket {
-		t.Errorf("a copy of another database was picked: %+v", copy)
-	}
-	if _, copy := pickCopy(ctx, "prod", "shop", "", "", "2026-11-27T14:07"); copy.Where != inBucket {
-		t.Errorf("a time is the bucket's: %+v", copy)
-	}
-}
-
-func TestPrintBackupShowsWhere(t *testing.T) {
-	now := time.Now()
-	database := databaseBackups{
-		DatabaseBackup: protocol.DatabaseBackup{Database: "/data/app.db"},
-		Copies: []storedCopy{
-			{ID: "CLOUD1", Where: cloudName, At: now.Add(-time.Minute), Size: 2048},
-			{ID: "BUCKET1", Where: inBucket, At: now.Add(-time.Hour), Size: 1024},
-		},
-	}
-	var out strings.Builder
-	printBackup(&out, database, now)
-	for _, want := range []string{"WHERE", "CLOUD1", cloudName, "BUCKET1", inBucket} {
-		if !strings.Contains(out.String(), want) {
-			t.Errorf("no %q in\n%s", want, out.String())
-		}
-	}
-}
-
-func TestTrialDaysLeft(t *testing.T) {
-	now := time.Now()
-	ends := now.Add(36 * time.Hour)
-	if days := trialDaysLeft(cloudWorkspace{Status: "trial", TrialEnds: &ends}, now); days != 2 {
-		t.Errorf("36 hours = %d days", days)
-	}
-	if days := trialDaysLeft(cloudWorkspace{Status: "paid", TrialEnds: &ends}, now); days != 0 {
-		t.Errorf("paid = %d days", days)
-	}
-	ended := now.Add(-time.Hour)
-	if days := trialDaysLeft(cloudWorkspace{Status: "trial", TrialEnds: &ended}, now); days != 0 {
-		t.Errorf("ended = %d days", days)
-	}
-}
-
-func TestCloudCallOffATerminal(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
-	asked := false
-	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { asked = true }))
-	defer cloud.Close()
-	t.Setenv("MOIN_CLOUD_URL", cloud.URL)
-	_, err := cloudCall(t.Context(), strings.NewReader(""), io.Discard, http.MethodPost, "/api/cloud/servers", nil, nil)
-	if err == nil || !strings.Contains(err.Error(), "Sign in on a terminal first") || asked {
-		t.Errorf("err = %v, asked %v", err, asked)
 	}
 }

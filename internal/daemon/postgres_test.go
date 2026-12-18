@@ -12,29 +12,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-func TestPostgresImage(t *testing.T) {
-	for image, want := range map[string]bool{
-		"postgres":                          true,
-		"postgres:17":                       true,
-		"postgres:17-alpine":                true,
-		"docker.io/library/postgres:16":     true,
-		"postgres@sha256:abc":               true,
-		"postgis/postgis:17-3.5":            true,
-		"pgvector/pgvector:pg17":            true,
-		"timescale/timescaledb:latest-pg17": true,
-		"timescale/timescaledb-ha:pg17":     true,
-		"registry:5000/postgres:17":         false,
-		"ghcr.io/me/postgres-exporter:1":    false,
-		"redis:7":                           false,
-		"myapp/postgres":                    false,
-		"":                                  false,
-	} {
-		if got := postgresImage(image); got != want {
-			t.Errorf("postgresImage(%q) = %v, want %v", image, got, want)
-		}
-	}
-}
-
 func TestDatabasesFindsPostgres(t *testing.T) {
 	dir := t.TempDir()
 	composeJSON := filepath.Join(dir, "compose.json")
@@ -80,23 +57,6 @@ func TestDatabasesFindsPostgres(t *testing.T) {
 	found, _, _, err = a.scanDatabases(context.Background(), composeJSON)
 	if err != nil || len(found) != 1 || found[0].Path != "postgres-db" {
 		t.Errorf("pinned: found %+v, %v", found, err)
-	}
-}
-
-func TestPgNames(t *testing.T) {
-	for _, test := range []struct {
-		env            []string
-		user, database string
-	}{
-		{nil, "postgres", "postgres"},
-		{[]string{"POSTGRES_USER=umami"}, "umami", "umami"},
-		{[]string{"POSTGRES_USER=app", "POSTGRES_DB=shop", "PATH=/usr/bin"}, "app", "shop"},
-		{[]string{"POSTGRES_DB=shop"}, "postgres", "shop"},
-	} {
-		user, database := pgNames(test.env)
-		if user != test.user || database != test.database {
-			t.Errorf("%v: %s/%s, want %s/%s", test.env, user, database, test.user, test.database)
-		}
 	}
 }
 

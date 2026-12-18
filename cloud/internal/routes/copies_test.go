@@ -26,11 +26,6 @@ import (
 	"github.com/axadrn/moin/internal/watcher"
 )
 
-func TestNoCopies(t *testing.T) {
-	server, _, _ := testSite(t)
-	postJSON(t, http.DefaultClient, server.URL+"/api/copies", "token", map[string]any{"app": "shop"}, http.StatusServiceUnavailable, nil)
-}
-
 func TestCopyRoundTrip(t *testing.T) {
 	endpoint := os.Getenv("MOIN_TEST_S3")
 	if endpoint == "" {

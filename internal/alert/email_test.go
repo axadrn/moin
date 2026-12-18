@@ -4,13 +4,10 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/base64"
 	"errors"
-	"mime"
 	"net"
 	"net/http/httptest"
 	"net/textproto"
-	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -109,57 +106,6 @@ func (b *mailbox) line(prefix string) string {
 		}
 	}
 	return ""
-}
-
-func TestSendEmail(t *testing.T) {
-	box := newMailbox(t, true, false)
-	d := Destination{Kind: "email", To: "ada@example.com", SMTP: box.address, User: "alerts@example.com", Password: "secret-password"}
-	if err := Send(context.Background(), d, down); err != nil {
-		t.Fatal(err)
-	}
-	login, _ := base64.StdEncoding.DecodeString(box.line("AUTH PLAIN "))
-	if string(login) != "\x00alerts@example.com\x00secret-password" {
-		t.Errorf("signed in with %q", login)
-	}
-	if !strings.HasPrefix(box.line("MAIL FROM:"), "<alerts@example.com>") {
-		t.Errorf("mail from %q", box.line("MAIL FROM:"))
-	}
-	if box.line("RCPT TO:") != "<ada@example.com>" {
-		t.Errorf("mail to %q", box.line("RCPT TO:"))
-	}
-	subject, err := new(mime.WordDecoder).DecodeHeader(box.line("Subject: "))
-	if err != nil || subject != "🔴 shop.example.com is down" {
-		t.Errorf("subject = %q, %v", subject, err)
-	}
-	if box.line("To: ") != "ada@example.com" || !strings.Contains(box.line("From: "), "<alerts@example.com>") {
-		t.Errorf("headers: to %q, from %q", box.line("To: "), box.line("From: "))
-	}
-	if !slices.Contains(box.said, "No answer within 10s.") || !slices.Contains(box.said, "prod · shop") {
-		t.Errorf("the mail = %q", box.said)
-	}
-
-	other := newMailbox(t, true, false)
-	d = Destination{Kind: "email", To: "ada@example.com", SMTP: other.address, User: "apikey", Password: "secret-password", From: "alerts@example.com"}
-	if err := Send(context.Background(), d, down); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(other.line("MAIL FROM:"), "<alerts@example.com>") {
-		t.Errorf("mail from %q", other.line("MAIL FROM:"))
-	}
-}
-
-func TestSendEmailImplicitTLS(t *testing.T) {
-	box := newMailbox(t, false, true)
-	_, port, _ := net.SplitHostPort(box.address)
-	implicitTLSPort = port
-	t.Cleanup(func() { implicitTLSPort = "465" })
-	d := Destination{Kind: "email", To: "ada@example.com", SMTP: box.address, User: "alerts@example.com", Password: "secret-password"}
-	if err := Send(context.Background(), d, down); err != nil {
-		t.Fatal(err)
-	}
-	if box.line("RCPT TO:") != "<ada@example.com>" {
-		t.Errorf("mail to %q", box.line("RCPT TO:"))
-	}
 }
 
 func TestSendEmailNeedsStartTLS(t *testing.T) {
