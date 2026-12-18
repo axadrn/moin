@@ -1,27 +1,28 @@
 package pages
 
 import (
-	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/counts"
+	"strconv"
+
+	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/ui/components"
-	"strconv"
 )
 
 type HomeNumbers struct {
 	Stars     string
 	Downloads int64
-	Totals    counts.Totals
+	Totals    model.Totals
 	Sample    bool
 }
 
 type numberRow struct {
 	Name   string
-	Period counts.Period
+	Period model.Period
 }
 
-func numberRows(t counts.Totals) []numberRow {
+func numberRows(t model.Totals) []numberRow {
 	var rows []numberRow
 	for _, row := range []numberRow{
 		{"Deploys", t.Deploys},
@@ -55,7 +56,7 @@ templ homeNumbers(n HomeNumbers) {
 			}
 			if n.Totals.Servers > 0 {
 				@components.Stat(components.StatProps{Label: "Servers", Value: strconv.FormatInt(n.Totals.Servers, 10)}) {
-					On { brand.Name } cloud, with { strconv.FormatInt(n.Totals.Apps, 10) } apps.
+					On { build.Name } cloud, with { strconv.FormatInt(n.Totals.Apps, 10) } apps.
 				}
 			}
 			for _, row := range rows {
