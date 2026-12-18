@@ -554,7 +554,7 @@ moin app compose --app my-app --server my-server > compose.yml
 - It holds no value of your env. Every `${NAME}` stays as you wrote it. The settings the deploy filled in show the value they ran with: `image`, `ports`, `expose`, `volumes`, `user`, the env `PORT` and the paths of a `build`.
 - Before the server sends it, it checks the file for every env value of 6 characters or more. A file that holds one stays on the server.
 - It is the file of the live deploy. `--json` gives the app, the release and the file.
-- In the terminal UI, `C` shows it in your `$PAGER`.
+- In the terminal UI, `C` shows it.
 
 To run the app on any server with Docker:
 

@@ -39,6 +39,18 @@ func (p *Picker) Stopped() bool { return p.stopped }
 
 func (p *Picker) Init() tea.Cmd { return nil }
 
+func (p *Picker) Keys() []string {
+	keys := []string{"↑↓", "move", "enter", "pick", "esc", "stop"}
+	if len(p.Choices) > pickerRows {
+		keys = append(keys, "type", "to filter")
+	}
+	return keys
+}
+
+func (p *Picker) Answer() Answer { return Answer{Stopped: p.stopped, Picked: p.picked, Text: p.filter} }
+
+func (p *Picker) Take(a Answer) { p.stopped, p.picked, p.filter = a.Stopped, a.Picked, a.Text }
+
 func (p *Picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	key, ok := msg.(tea.KeyPressMsg)
 	if !ok || p.Done() {
@@ -113,11 +125,6 @@ func (p *Picker) View() tea.View {
 	if len(shown) == 0 {
 		lines = append(lines, Note("nothing has "+p.filter))
 	}
-	keys := []string{"↑↓", "move", "enter", "pick", "esc", "stop"}
-	if len(p.Choices) > pickerRows {
-		keys = append(keys, "type", "to filter")
-	}
-	lines = append(lines, Keys(0, keys...))
 	return tea.NewView(strings.Join(lines, "\n"))
 }
 

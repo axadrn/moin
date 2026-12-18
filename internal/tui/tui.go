@@ -7,31 +7,53 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/axadrn/moin/internal/daemon"
-	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
 )
 
 type CLI struct {
-	Servers        []string
-	Latest         string
-	Status         func(ctx context.Context, server string) (daemon.Status, error)
-	Logs           func(ctx context.Context, server, app string, out io.Writer) error
-	Backups        func(ctx context.Context, server, app string, said io.Writer) ([]protocol.DatabaseBackup, error)
-	Releases       func(ctx context.Context, server, app string, said io.Writer) ([]daemon.Release, error)
-	ReleaseChoices func(releases []daemon.Release, now time.Time) ([]terminal.Choice, int)
-	Restart        func(ctx context.Context, server, app string, log io.Writer) (daemon.Result, error)
-	Rollback       func(ctx context.Context, server, app string, number int, log io.Writer) (daemon.Result, error)
-	Backup         func(ctx context.Context, server, app string, said io.Writer) ([]daemon.Copied, error)
-	Restore        func(ctx context.Context, server, app, database, to string, said io.Writer) (daemon.Restored, error)
-	Compose        func(ctx context.Context, server, app string, said io.Writer) (string, error)
-	Explain        func(error) string
-	Unreachable    func(error) string
-	Check          func(database protocol.DatabaseBackup, now time.Time) string
+	Binary      string
+	Commands    []Command
+	Servers     []string
+	Latest      string
+	Status      func(ctx context.Context, server string) (daemon.Status, error)
+	Backups     func(ctx context.Context, server, app string, said io.Writer) ([]protocol.DatabaseBackup, error)
+	Releases    func(ctx context.Context, server, app string, said io.Writer) ([]daemon.Release, error)
+	Explain     func(error) string
+	Unreachable func(error) string
+	Check       func(database protocol.DatabaseBackup, now time.Time) string
+}
+
+type Command struct {
+	Words  []string
+	Does   string
+	Asks   []Ask
+	Flags  []Flag
+	Reads  bool
+	Review bool
+}
+
+type Ask struct {
+	Question string
+	Value    string
+	Split    bool
+}
+
+type Flag struct {
+	Name  string
+	Value string
+	Does  string
 }
 
 func Run(ctx context.Context, cli CLI) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	_, err := tea.NewProgram(newModel(ctx, cli), tea.WithContext(ctx)).Run()
+	m := newModel(ctx, cli)
+	_, err := tea.NewProgram(m, tea.WithContext(ctx)).Run()
+	for _, r := range []*run{m.run, m.background} {
+		if r != nil {
+			m.drop(r)
+			<-r.exited
+		}
+	}
 	return err
 }

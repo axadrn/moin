@@ -16,7 +16,7 @@ import (
 )
 
 var followThing = Thing{Name: "follow", Does: "Deploy by itself on each new commit or image", Actions: []Action{
-	{Does: "What the apps follow: a branch or an image", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: follow},
+	{Reads: true, Does: "What the apps follow: a branch or an image", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: follow},
 	{Name: "add", Needs: []string{"app", "server"}, Does: "Deploy each new commit of a branch, or each new image of a tag", Flags: []Flag{
 		{"repo", "<url>", "the repo, like git@github.com:you/shop.git"},
 		{"branch", "<name>", "the branch to deploy, like main"},

@@ -81,24 +81,50 @@ It has three tabs. The top line says which one is open and what needs you.
 - **Servers**: every server, with its apps, whether moin cloud watches it and its SSH. An outdated server says so, with `moin update`.
 - **Backups**: every app with a database, its copies and the last restore check.
 
-Pick an app and press Enter: its logs, following. `esc` goes back.
+The terminal UI runs the CLI. Every action is a command of the table below, run by the same `moin` in the background:
 
-| Key | What it does |
-| --- | --- |
-| `↑` `↓`, or `k` `j` | select |
-| `tab`, `←` `→`, or `1` `2` `3` | switch the tab: Apps, Servers, Backups |
-| `enter` | an app: its logs. A server: its apps. A copy: restore it |
-| `esc`, `backspace`, or `←` | back from the logs |
-| `r` | restart the app, after you say `y` |
-| `b` | go back to an older deploy: pick one, then say `y` |
-| `c` | a copy of the app's databases now |
-| `R` | put a database back to a copy: pick one, then say `y` |
-| `o` | open the app's address in your browser |
-| `C` | the compose file moin runs, in your `$PAGER` |
-| `?` | the keys. Any key closes them |
-| `q` | quit |
+1. A key or `ctrl+k` picks the command. The selected app and its server are filled in.
+2. A command that only reads runs at once, like the logs. A command that changes something and does not ask first, like a restart, shows its exact command line in a window: `enter` on Run runs it. From `ctrl+k`, the window also lists the optional flags: pick one to set it.
+3. The output shows as it comes, with a spinner. Every question the command asks shows in a window, the same as on the CLI: a list, a question, a hidden secret or a `y/N`. A secret goes to the command, never into its command line.
+4. A clear result line. The data loads again at once. Only a run with nothing but step lines and no error closes on its own. Anything else, like a key it shows once, stays until `esc`. After an action started from the logs, the logs come back.
 
-Each step that changes a server asks first, in a window, with the same questions as the CLI: a list picks with `↑` `↓`, typing and `enter`. Yes or no takes `y` or `n`. `esc` stops. Then it shows a spinner. The same actions are the commands below. Deploy from the app's folder with `moin app deploy --app my-app --server my-server`.
+`esc` always goes back and never stops anything. A change keeps running when you go back: the status line shows it, and its row says what it does. You can look around and read meanwhile, like the logs. Until it ends, no other change starts. A question of a change shows only while you watch it. Out of sight, its row and the status line say it waits for you, and `w` shows the change with its question. So does a change that ends with output worth reading. `q` while a change runs asks first.
+
+`ctrl+k` lists every command, with what it does. Type to filter, `enter` picks one. The logs follow until `esc`. `app sql` and `app exec` ask for the query or the command in a field first, split into words like a shell does. Nothing takes over the screen: no shell, no pager. So `-` for stdout or stdin, like `--out -`, is for the CLI only.
+
+Each view shows its own keys at the bottom, then the keys that work everywhere. `/` finds text in any output, the logs too: type it, `enter` jumps to the newest line with it, `n` to the one before, `esc` clears the find. When no line has it, the find stays open and says so.
+
+| Key | Where | What it does |
+| --- | --- | --- |
+| `ctrl+k` | everywhere | every command |
+| `?` | everywhere | the keys of this view. Any key closes them |
+| `q` or `ctrl+c` | everywhere | quit. While a change runs, it asks first |
+| `w` | while a change runs out of sight | show it, with its question |
+| `1` `2` `3` | a tab | the tab: Apps, Servers, Backups |
+| `tab`, `→` or `l` | a tab | the next tab |
+| `shift+tab`, `←` or `h` | a tab | the tab before |
+| `↑` `↓`, or `k` `j` | a tab | select |
+| `enter` | Apps | the app's logs, following |
+| `enter` | Servers | its apps |
+| `enter` | Backups | put a database back to a copy: `moin backup restore` |
+| `r` | an app | restart it: `moin app restart` |
+| `b` | an app | go back to an older deploy: `moin app rollback` |
+| `d` | an app | its domains: `moin domain` |
+| `n` | an app | the networks of its server: `moin network` |
+| `o` | an app | open its address in your browser |
+| `c` | an app | a copy of its databases now: `moin backup add` |
+| `R` | an app | put a database back to a copy: `moin backup restore` |
+| `C` | an app | the compose file moin runs: `moin app compose` |
+| `↑` `↓`, `k` `j`, `pgup` `pgdown` | output | scroll |
+| `/` | output | find text |
+| `n` | output, after a find | the next line with it |
+| `esc` or `backspace` | output, after a find | clear the find |
+| `←` or `h` | output, after a find | clear the find and go back |
+| `esc`, `backspace`, `←` or `h` | output that reads, or ended | back. A read stops |
+| `esc`, `backspace`, `←` or `h` | output of a running change | back. The change keeps running |
+| `ctrl+c` | output of a running change | stop watching, like `ctrl+c` on the CLI. The change goes on on the server |
+
+The keys of an app work on the Apps and Backups tabs and in the output, for the selected app. While a change runs, the ones that change something wait for it.
 
 Before your first server, `moin` shows three steps: `moin server add <user@host>`, `cd my-app`, `moin app deploy --app my-app --server <name>`. Without a terminal, `moin` prints the table instead. So does `moin app`.
 

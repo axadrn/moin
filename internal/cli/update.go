@@ -25,7 +25,7 @@ var updateThing = Thing{Name: "update", Does: "Update this CLI, then every serve
 }}
 
 var versionThing = Thing{Name: "version", Does: "Show the version", Actions: []Action{
-	{Does: "Show the version", Flags: []Flag{flagJSON}, Run: version},
+	{Reads: true, Does: "Show the version", Flags: []Flag{flagJSON}, Run: version},
 }}
 
 const checkEvery = time.Hour
@@ -165,6 +165,9 @@ func update(ctx context.Context, c *Call) error {
 	}
 	next := exec.CommandContext(ctx, path, "update")
 	next.Stdin, next.Stdout, next.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if on, _ := onTerminal(ctx); on.wire != nil {
+		on.wire.pass(next)
+	}
 	err = next.Run()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
@@ -309,7 +312,7 @@ func updateServer(ctx context.Context, server string, info serverInfo, stdin io.
 }
 
 func replaceOldKey(ctx context.Context, server, version string, stdin io.Reader, stdout io.Writer) error {
-	if !shows(stdin, stdout) {
+	if !shows(ctx, stdin, stdout) {
 		return fmt.Errorf("%s has a backup key of the old kind in %s, and %s %s refuses that line. Update it on a terminal: `%s server update --server %s` makes a new key and shows it once", server, daemon.DefaultConfigFile, build.Name, build.Version, build.Name, server)
 	}
 	warn(stdout, fmt.Sprintf("%s has a backup key of the old kind in %s. %s %s refuses that line.", server, daemon.DefaultConfigFile, build.Name, build.Version))

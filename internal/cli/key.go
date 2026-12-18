@@ -15,7 +15,7 @@ import (
 )
 
 var keyThing = Thing{Name: "key", Does: "The SSH keys that may log in as root", Actions: []Action{
-	{Does: "The SSH keys that may log in as root", Flags: []Flag{flagServer, flagJSON}, Run: keys},
+	{Reads: true, Does: "The SSH keys that may log in as root", Flags: []Flag{flagServer, flagJSON}, Run: keys},
 	{Name: "add", Args: "<file.pub>", Asks: []Ask{{"Which public key file?", "~/.ssh/id_ed25519.pub"}}, Needs: []string{"server"}, Does: "Let one more key in, named after its person", Flags: []Flag{
 		{"name", "<person>", "who the key is for, like anna; one key per name. Asked on a terminal"},
 		flagServer,

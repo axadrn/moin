@@ -20,6 +20,12 @@ func (c *Confirm) Stopped() bool { return c.stopped }
 
 func (c *Confirm) Init() tea.Cmd { return nil }
 
+func (c *Confirm) Keys() []string { return []string{"y", "yes", "n", "no", "esc", "stop"} }
+
+func (c *Confirm) Answer() Answer { return Answer{Stopped: c.stopped, Yes: c.Yes} }
+
+func (c *Confirm) Take(a Answer) { c.stopped, c.answered, c.Yes = a.Stopped, !a.Stopped, a.Yes }
+
 func (c *Confirm) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	key, ok := msg.(tea.KeyPressMsg)
 	if !ok || c.Done() {
