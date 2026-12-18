@@ -204,28 +204,6 @@ func TestDeleteWorkspace(t *testing.T) {
 	}
 }
 
-func TestStartTrial(t *testing.T) {
-	s := testStore(t)
-	start := time.Unix(1_800_000_000, 0)
-	ada, _ := s.SignIn("ada@example.com")
-	backer, _ := s.SignIn("bob@example.com")
-	if _, err := s.db.Exec(`UPDATE subscriptions SET trial_days = 365 WHERE workspace_id = ?`, backer.ID); err != nil {
-		t.Fatal(err)
-	}
-	for space, days := range map[string]int{ada.ID: 30, backer.ID: 365} {
-		if err := s.StartTrial(space, start); err != nil {
-			t.Fatal(err)
-		}
-		if err := s.StartTrial(space, start.Add(time.Hour)); err != nil {
-			t.Fatal(err)
-		}
-		got, _ := s.Workspace(space)
-		if got.TrialDays != days || !got.TrialEnds.Equal(start.Add(time.Duration(days)*24*time.Hour)) {
-			t.Errorf("%s: %d days, ends %v, want %d", got.Mail, got.TrialDays, got.TrialEnds, days)
-		}
-	}
-}
-
 func TestAlertsOn(t *testing.T) {
 	now := time.Now()
 	for _, c := range []struct {

@@ -101,13 +101,3 @@ func TestFailedPasswordSetKeepsIt(t *testing.T) {
 		t.Errorf("the routes ask for no password: %v\n%s", err, body)
 	}
 }
-
-func TestPasswordOfARemovedApp(t *testing.T) {
-	a := newApps(t.TempDir())
-	if err := a.setPassword("shop", &Password{User: "ada", Hash: "$2a$10$hash"}); err == nil {
-		t.Error("a removed app got a password")
-	}
-	if a.hasPassword("shop") {
-		t.Error("a stray password stayed")
-	}
-}

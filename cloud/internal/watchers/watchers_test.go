@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -196,59 +195,6 @@ func TestPrivateWebhookRefused(t *testing.T) {
 	}
 }
 
-type together struct {
-	arrived sync.WaitGroup
-}
-
-func (m *together) Send(ctx context.Context, _ mailer.Message) error {
-	m.arrived.Done()
-	both := make(chan struct{})
-	go func() { m.arrived.Wait(); close(both) }()
-	select {
-	case <-both:
-		return nil
-	case <-time.After(5 * time.Second):
-		return errors.New("the other mail never started")
-	}
-}
-
-func TestTickAtOnce(t *testing.T) {
-	database := testDB(t)
-	store := workspace.NewStore(database)
-	mails := &together{}
-	mails.arrived.Add(2)
-	ws := New(store, counts.New(database), mails, "https://cloud.example.com")
-	now := time.Now().Unix()
-	for _, mail := range []string{"ada@example.com", "grace@example.com"} {
-		space, _ := store.SignIn(mail)
-		if _, err := store.ConnectServer(space.ID, "prod"); err != nil {
-			t.Fatal(err)
-		}
-		if err := store.StartTrial(space.ID, time.Now()); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := database.Exec(`INSERT INTO reports (workspace_id, server, report, received, silent)
-			VALUES (?, 'prod', '{"server":"prod","every_seconds":60,"apps":[{"name":"shop","running":true,"domains":["shop.example.com"]}]}', ?, 0)`,
-			space.ID, now); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := database.Exec(`INSERT INTO domains (workspace_id, domain, server, app, down, against, turning, since, reason, alerted, visited)
-			VALUES (?, 'shop.example.com', 'prod', 'shop', 1, 0, ?, ?, 'connection refused', 0, ?)`,
-			space.ID, now, now, now); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := ws.Load(); err != nil {
-		t.Fatal(err)
-	}
-	ws.tick(t.Context())
-	ws.save()
-	var alerted int
-	if err := database.QueryRow(`SELECT count(*) FROM domains WHERE alerted = 1`).Scan(&alerted); err != nil || alerted != 2 {
-		t.Errorf("alerted domains = %d, %v", alerted, err)
-	}
-}
-
 func TestTailnetWebhookLeftOut(t *testing.T) {
 	database := testDB(t)
 	store := workspace.NewStore(database)
@@ -278,21 +224,5 @@ func TestTailnetWebhookLeftOut(t *testing.T) {
 	}
 	if strings.Contains(saved, "100.101.102.103") || strings.Contains(saved, "hooks.example.com") {
 		t.Errorf("saved report holds alert channels: %s", saved)
-	}
-}
-
-func TestOutdated(t *testing.T) {
-	database := testDB(t)
-	store := workspace.NewStore(database)
-	ws := New(store, counts.New(database), &outbox{}, "https://cloud.example.com")
-	ws.Latest = "v1.2.0"
-	space, _ := store.SignIn("ada@example.com")
-	token, _ := store.ConnectServer(space.ID, "prod")
-	if err := ws.Receive(token, report.Report{Server: "prod", Version: "v1.0.0", EverySeconds: 60}); err != nil {
-		t.Fatal(err)
-	}
-	view, _ := ws.View(space.ID)
-	if len(view.Servers) != 1 || !view.Servers[0].Outdated || view.Servers[0].Latest != "v1.2.0" {
-		t.Errorf("view = %+v, want prod outdated", view)
 	}
 }

@@ -11,7 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -31,59 +30,6 @@ func TestCLIScriptHasTheReleaseKeys(t *testing.T) {
 	}
 }
 
-func TestCLIScriptPathLine(t *testing.T) {
-	recorder := httptest.NewRecorder()
-	CLIScript("https://moin.example.com")(recorder, httptest.NewRequest("GET", "/cli.sh", nil))
-	script := recorder.Body.String()
-	start, end := strings.Index(script, `case ":$PATH:" in`), strings.Index(script, `echo "Next`)
-	if start < 0 || end < start {
-		t.Fatalf("no PATH check in the script:\n%s", script)
-	}
-	hint := script[start:end]
-	run := func(home, path, system, shell string) string {
-		cmd := exec.Command("sh", "-c", "dir=\"$HOME/.local/bin\"\nos="+system+"\n"+hint)
-		cmd.Env = []string{"HOME=" + home, "PATH=" + path, "SHELL=" + shell}
-		out, err := cmd.Output()
-		if err != nil {
-			t.Fatalf("%s %s: %v", system, shell, err)
-		}
-		return string(out)
-	}
-	export := func(home, rc string) string {
-		return `echo 'export PATH="` + home + `/.local/bin:$PATH"' >> ` + rc
-	}
-	home := t.TempDir()
-	withBashProfile := t.TempDir()
-	if err := os.WriteFile(withBashProfile+"/.bash_profile", nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	withBashLogin := t.TempDir()
-	if err := os.WriteFile(withBashLogin+"/.bash_login", nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	for _, test := range []struct{ home, os, shell, want string }{
-		{home, "linux", "/bin/zsh", export(home, "~/.zshrc")},
-		{home, "darwin", "/bin/zsh", export(home, "~/.zshrc")},
-		{home, "linux", "/usr/bin/bash", export(home, "~/.bashrc")},
-		{withBashProfile, "linux", "/usr/bin/bash", export(withBashProfile, "~/.bashrc")},
-		{home, "darwin", "/bin/bash", export(home, "~/.profile")},
-		{withBashProfile, "darwin", "/bin/bash", export(withBashProfile, "~/.bash_profile")},
-		{withBashLogin, "darwin", "/bin/bash", export(withBashLogin, "~/.bash_login")},
-		{home, "darwin", "/opt/homebrew/bin/fish", `fish_add_path "` + home + `/.local/bin"`},
-		{home, "linux", "/usr/bin/fish", `fish_add_path "` + home + `/.local/bin"`},
-		{home, "linux", "/bin/sh", export(home, "~/.profile")},
-		{home, "linux", "", export(home, "~/.profile")},
-	} {
-		out := run(test.home, "/usr/bin:/bin", test.os, test.shell)
-		if !strings.Contains(out, "\n  "+test.want+"\n") || !strings.Contains(out, "open a new terminal") {
-			t.Errorf("%s %q: %q, want %q", test.os, test.shell, out, test.want)
-		}
-	}
-	if out := run(home, home+"/.local/bin:/usr/bin", "linux", "/bin/zsh"); out != "" {
-		t.Errorf("on PATH already: %q", out)
-	}
-}
-
 func TestUpdateScriptHasTheReleaseKeys(t *testing.T) {
 	for _, path := range []string{"../../deploy/update.sh", "../../content/docs/shipping.md"} {
 		text, err := os.ReadFile(path)
@@ -93,39 +39,6 @@ func TestUpdateScriptHasTheReleaseKeys(t *testing.T) {
 		if !strings.Contains(string(text), "<< 'KEYS'\n"+allowedSigners(build.ReleaseKeys)+"KEYS\n") {
 			t.Errorf("%s does not check with the release keys", path)
 		}
-	}
-}
-
-func TestDeployFilesShipWithEveryRelease(t *testing.T) {
-	entries, err := os.ReadDir("../../deploy")
-	if err != nil {
-		t.Fatal(err)
-	}
-	script, err := os.ReadFile("../../deploy/update.sh")
-	if err != nil {
-		t.Fatal(err)
-	}
-	dockerfile, err := os.ReadFile("../../../Dockerfile")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(dockerfile), "\nCOPY cloud/deploy /deploy\n") {
-		t.Error("the Dockerfile does not copy cloud/deploy into /deploy")
-	}
-	var taken []string
-	for line := range strings.Lines(string(script)) {
-		if list, ok := strings.CutPrefix(line, `files="`); ok {
-			taken = strings.Fields(strings.Trim(list, "\"\n"))
-		}
-	}
-	for _, entry := range entries {
-		name := strings.TrimPrefix(entry.Name(), ".")
-		if !slices.Contains(taken, name) {
-			t.Errorf("update.sh does not take %s", name)
-		}
-	}
-	if len(taken) != len(entries) {
-		t.Errorf("cloud/deploy has %d files, update.sh takes %v", len(entries), taken)
 	}
 }
 

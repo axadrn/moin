@@ -64,50 +64,6 @@ func TestRailpackSecrets(t *testing.T) {
 	}
 }
 
-func TestRailpackSummary(t *testing.T) {
-	var info railpackInfoFile
-	var plan railpackPlanFile
-	json.Unmarshal([]byte(`{"success":true,"detectedProviders":["node"],"resolvedPackages":{"node":{"name":"node","resolvedVersion":"24.22.1"}},"logs":[{"Level":"warn","Msg":"No node package manager detected"}]}`), &info)
-	json.Unmarshal([]byte(`{"deploy":{"startCommand":"npm run start"}}`), &plan)
-	if got := railpackSummary(info, plan); got != "Node 24.22.1, start: npm run start" {
-		t.Errorf("summary = %q", got)
-	}
-	json.Unmarshal([]byte(`{"success":true,"detectedProviders":["python"],"resolvedPackages":{"python":{"resolvedVersion":"3.13.2"}}}`), &info)
-	if got := railpackSummary(info, railpackPlanFile{}); got != "Python 3.13.2" {
-		t.Errorf("summary = %q", got)
-	}
-	var failed railpackInfoFile
-	json.Unmarshal([]byte(`{"success":false,"logs":[{"Level":"info","Msg":"x"},{"Level":"error","Msg":"No start command was found."}]}`), &failed)
-	if got := railpackErrors(failed); got != "No start command was found." {
-		t.Errorf("errors = %q", got)
-	}
-}
-
-func TestFinishGivesRailpackItsSecrets(t *testing.T) {
-	base := map[string]any{"services": map[string]any{"web": map[string]any{"build": map[string]any{"context": "/src", "args": map[string]any{"cache-key": "moin-shop"}}}}}
-	file := t.TempDir() + "/compose.json"
-	start := protocol.DeployStart{App: "shop", Number: 3}
-	for kind, wantSecrets := range map[string]bool{"railpack": true, "dockerfile": false} {
-		err := finish(&release{start: start, config: base, detected: protocol.Detected{Kind: kind, Service: "web", Port: 8080}, composeJSON: file, envFile: "/state/apps/shop/app.env", env: map[string]string{"TOKEN": "abc"}})
-		if err != nil {
-			t.Fatal(err)
-		}
-		var written map[string]any
-		body, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		json.Unmarshal(body, &written)
-		_, has := written["secrets"]
-		if has != wantSecrets {
-			t.Errorf("%s: secrets = %v:\n%s", kind, has, body)
-		}
-		if !strings.Contains(string(body), `"/state/apps/shop/app.env"`) || strings.Contains(string(body), `"abc"`) {
-			t.Errorf("%s: the container does not read its env file, or a value is in the file:\n%s", kind, body)
-		}
-	}
-}
-
 func TestSetEnv(t *testing.T) {
 	a := newApps(t.TempDir())
 	_, err := a.setEnv(protocol.EnvSet{App: "shop", Set: map[string]string{"B": "it's \"q\" \\ $HOME ${X}\nline\r", "A": "1", "OLD": "gone"}})

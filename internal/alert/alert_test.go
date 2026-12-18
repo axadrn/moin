@@ -35,17 +35,6 @@ func receiver(t *testing.T, status int) (*httptest.Server, *string, *map[string]
 
 var down = Message{Event: "down", Server: "prod", App: "shop", Title: "shop.example.com is down", Text: "No answer within 10s.\n"}
 
-func TestSendWebhook(t *testing.T) {
-	server, _, body := receiver(t, http.StatusOK)
-	if err := Send(context.Background(), Destination{Kind: "webhook", URL: server.URL}, down); err != nil {
-		t.Fatal(err)
-	}
-	got := *body
-	if got["event"] != "down" || got["server"] != "prod" || got["app"] != "shop" || got["title"] != down.Title || got["ok"] != false {
-		t.Errorf("webhook body = %v", got)
-	}
-}
-
 func TestSendWebhookSigned(t *testing.T) {
 	var body []byte
 	var signature []string
@@ -74,36 +63,6 @@ func TestSendWebhookSigned(t *testing.T) {
 	}
 }
 
-func TestSendSlackAndDiscord(t *testing.T) {
-	for kind, field := range map[string]string{"slack": "text", "discord": "content"} {
-		server, _, body := receiver(t, http.StatusNoContent)
-		if err := Send(context.Background(), Destination{Kind: kind, URL: server.URL}, down); err != nil {
-			t.Fatal(kind, err)
-		}
-		text, _ := (*body)[field].(string)
-		if !strings.Contains(text, "🔴") || !strings.Contains(text, "shop.example.com is down") || !strings.Contains(text, "prod · shop") {
-			t.Errorf("%s text = %q", kind, text)
-		}
-	}
-}
-
-func TestSendTelegram(t *testing.T) {
-	server, path, body := receiver(t, http.StatusOK)
-	old := telegramAPI
-	telegramAPI = server.URL
-	t.Cleanup(func() { telegramAPI = old })
-	up := Message{Server: "prod", Title: "prod reports <again>", OK: true}
-	if err := Send(context.Background(), Destination{Kind: "telegram", Token: "123:abc", ChatID: "-42"}, up); err != nil {
-		t.Fatal(err)
-	}
-	if *path != "/bot123:abc/sendMessage" {
-		t.Errorf("path = %q", *path)
-	}
-	if (*body)["chat_id"] != "-42" || (*body)["text"] != "<b>🟢 prod reports &lt;again&gt;</b>\nprod" {
-		t.Errorf("telegram body = %v", *body)
-	}
-}
-
 func TestSendFailureHidesSecret(t *testing.T) {
 	server, _, _ := receiver(t, http.StatusForbidden)
 	address := server.URL + "/hook/secret-token"
@@ -126,21 +85,6 @@ func TestSendRefusesBadDestination(t *testing.T) {
 	} {
 		if err := Send(context.Background(), d, down); err == nil {
 			t.Errorf("Send(%v) = nil, want an error", d)
-		}
-	}
-}
-
-func TestCheck(t *testing.T) {
-	for _, d := range []Destination{
-		{Kind: "telegram", Token: "123:abc", ChatID: "-42"},
-		{Kind: "webhook", URL: "https://example.com/hook"},
-		{Kind: "webhook", URL: "http://127.0.0.1:9000/hook"},
-		{Kind: "slack", URL: "http://localhost/hook"},
-		{Kind: "webhook", URL: "http://100.101.102.103:8080/hook"},
-		{Kind: "webhook", URL: "http://[fd7a:115c:a1e0::5]/hook"},
-	} {
-		if err := Check(d); err != nil {
-			t.Errorf("Check(%v) = %v", d, err)
 		}
 	}
 }

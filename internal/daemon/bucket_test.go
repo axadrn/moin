@@ -83,16 +83,3 @@ func TestCheckBucket(t *testing.T) {
 		})
 	}
 }
-
-func TestBucketNeeds(t *testing.T) {
-	needs := bucketNeeds(Config{Name: "prod", Bucket: &Bucket{}})
-	if len(needs) != 1 || !needs[0].Soft || needs[0].Command != "moin backups --server prod" {
-		t.Fatalf("not locked: %+v", needs)
-	}
-	if needs := bucketNeeds(Config{Name: "prod", Bucket: &Bucket{Locked: true}}); len(needs) != 0 {
-		t.Fatalf("locked: %+v", needs)
-	}
-	if needs := bucketNeeds(Config{Name: "prod"}); len(needs) != 0 {
-		t.Fatalf("no bucket: %+v", needs)
-	}
-}

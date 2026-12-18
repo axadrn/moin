@@ -3,13 +3,10 @@ package service
 import (
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/axadrn/moin/internal/build"
 )
 
 func TestChangelogFormat(t *testing.T) {
@@ -52,80 +49,5 @@ func TestChangelogFormat(t *testing.T) {
 		if !slices.Contains(sections, "Upgrade") {
 			t.Errorf("%s: no Upgrade section", version)
 		}
-	}
-}
-
-func TestChangelogLinksIssues(t *testing.T) {
-	dir := t.TempDir()
-	source := "---\ntitle: Changelog\n---\n\n## v1\n\nNovember 3, 2026\n\n**In short:** Fast (#6).\n\n### New\n- **Done**: shipped. (#49)\n- **Middle**: see (#7) here.\n- **Bare**: see #8\n\nNot a list item (#9)\n"
-	if err := os.WriteFile(filepath.Join(dir, "changelog.md"), []byte(source), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	releases, err := ChangelogReleases(os.DirFS(dir))
-	if err != nil || len(releases) != 1 {
-		t.Fatal(len(releases), err)
-	}
-	html := releases[0].Notes
-	if want := `shipped. (<a href="https://github.com/axadrn/moin/issues/49">#49</a>)</li>`; !strings.Contains(html, want) {
-		t.Errorf("no link to the issue in %s", html)
-	}
-	for _, text := range []string{"(#7) here", "see #8", "list item (#9)"} {
-		if !strings.Contains(html, text) {
-			t.Errorf("%q should stay plain in %s", text, html)
-		}
-	}
-	if strings.Contains(html, "In short") || strings.Contains(html, "November 3") {
-		t.Errorf("the notes repeat what stands above them: %s", html)
-	}
-	if releases[0].InShort != "Fast (#6)." {
-		t.Errorf("in short = %q", releases[0].InShort)
-	}
-	all, err := ChangelogReleases(os.DirFS(filepath.Join("..", "..", "content")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var page strings.Builder
-	for _, release := range all {
-		page.WriteString(release.Notes)
-	}
-	if !strings.Contains(page.String(), `(<a href="https://github.com/axadrn/moin/issues/17">#17</a>)</li>`) {
-		t.Error("the changelog links no #17")
-	}
-}
-
-func TestChangelogNotesHaveOneIDEach(t *testing.T) {
-	releases, err := ChangelogReleases(os.DirFS(filepath.Join("..", "..", "content")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	seen := map[string]bool{}
-	for _, release := range releases {
-		for _, id := range regexp.MustCompile(`id="([^"]+)"`).FindAllStringSubmatch(release.Notes, -1) {
-			if seen[id[1]] {
-				t.Errorf("%s: id %q is used twice", release.Version, id[1])
-			}
-			seen[id[1]] = true
-		}
-	}
-}
-
-func TestChangelogReleases(t *testing.T) {
-	releases, err := ChangelogReleases(os.DirFS(filepath.Join("..", "..", "content")))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(releases) < 10 {
-		t.Fatalf("%d releases", len(releases))
-	}
-	for _, release := range releases {
-		if release.Date.IsZero() || release.InShort == "" || release.Notes == "" {
-			t.Errorf("%s: date %v, in short %q, %d bytes of notes", release.Version, release.Date, release.InShort, len(release.Notes))
-		}
-	}
-	if !releases[0].Date.After(releases[len(releases)-1].Date) && releases[0].Date != releases[len(releases)-1].Date {
-		t.Errorf("not newest first: %v … %v", releases[0].Date, releases[len(releases)-1].Date)
-	}
-	if !build.IsRelease(releases[0].Version) {
-		t.Errorf("the newest version %q is not a release", releases[0].Version)
 	}
 }

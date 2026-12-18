@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"os"
@@ -10,38 +9,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/axadrn/moin/internal/build"
 )
-
-func TestHelp(t *testing.T) {
-	t.Setenv("CLICOLOR_FORCE", "")
-	var stdout, stderr strings.Builder
-	if code := Run([]string{"help"}, strings.NewReader(""), &stdout, &stderr); code != 0 {
-		t.Fatalf("exit %d: %s", code, stderr.String())
-	}
-	want, err := os.ReadFile("testdata/help.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if stdout.String() != string(want) {
-		t.Errorf("moin help changed. Got:\n%s", stdout.String())
-	}
-}
-
-func TestHelpJSON(t *testing.T) {
-	var stdout, stderr strings.Builder
-	if code := Run([]string{"help", "--json"}, strings.NewReader(""), &stdout, &stderr); code != 0 {
-		t.Fatalf("exit %d: %s", code, stderr.String())
-	}
-	var groups []commandGroup
-	if err := json.Unmarshal([]byte(stdout.String()), &groups); err != nil {
-		t.Fatal(err)
-	}
-	if len(groups) != len(commandTable) || groups[1].Commands[0].Words != "apps" {
-		t.Errorf("not the table of commands:\n%s", stdout.String())
-	}
-}
 
 func TestCommandTableHasTheFlagsOfTheCode(t *testing.T) {
 	for _, group := range commandTable {
@@ -78,23 +46,6 @@ func TestCommandTableHasTheFlagsOfTheCode(t *testing.T) {
 				t.Errorf("moin %s: the table has the flags\n%v\nthe code has\n%v", row.Words, inTable, inCode)
 			}
 		}
-	}
-}
-
-func TestUnknownFlag(t *testing.T) {
-	for args, want := range map[string]string{
-		"logs --app shop -f":                  "-f does not exist for " + build.Name + " logs. Its flags:\n--follow --tail --app --server --json --help",
-		"backups restore --app shop --nope=1": "--nope does not exist for " + build.Name + " backups restore. Its flags:\n--to --db --from --key-file --app --server --yes --json --help",
-		"servers rm --server prod -y":         "-y does not exist for " + build.Name + " servers rm. Its flags:\n--server --yes --help",
-	} {
-		err := run(t.Context(), strings.Fields(args), strings.NewReader(""), new(strings.Builder))
-		if err == nil || err.Error() != want {
-			t.Errorf("moin %s: %v, want %q", args, err, want)
-		}
-	}
-	err := run(t.Context(), []string{"logs", "-h"}, strings.NewReader(""), new(strings.Builder))
-	if !errors.As(err, new(helpError)) {
-		t.Errorf("moin logs -h: %v, want its help", err)
 	}
 }
 

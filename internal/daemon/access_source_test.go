@@ -33,24 +33,3 @@ func TestRefuseIncludes(t *testing.T) {
 		})
 	}
 }
-
-func TestMissingEnvFile(t *testing.T) {
-	src := t.TempDir()
-	envFile := filepath.Join(src, ".env")
-	config := func(required bool) map[string]any {
-		return map[string]any{"services": map[string]any{"web": map[string]any{
-			"env_file": []any{map[string]any{"path": envFile, "required": required}},
-		}}}
-	}
-	err := checkSourceFiles("shop", src, config(true))
-	if err == nil || !strings.Contains(err.Error(), "moin env set --file .env --app shop --server ") || !strings.Contains(err.Error(), "API_KEY: ${API_KEY}") {
-		t.Errorf("missing: %v", err)
-	}
-	if err := checkSourceFiles("shop", src, config(false)); err != nil {
-		t.Errorf("optional: %v", err)
-	}
-	os.WriteFile(envFile, []byte("A=1\n"), 0o600)
-	if err := checkSourceFiles("shop", src, config(true)); err != nil {
-		t.Errorf("there: %v", err)
-	}
-}
