@@ -70,7 +70,10 @@ func readServers() ([]serverLine, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
-	return parseServers(string(body)), err
+	if err != nil {
+		return nil, err
+	}
+	return parseServers(file, string(body))
 }
 
 func loadServers() ([]string, error) {
@@ -110,33 +113,27 @@ func knownServer(name string) (string, error) {
 	return "", fmt.Errorf("no server by that name on this laptop.%s Add it: `%s server add <user@host>`", yours, build.Name)
 }
 
-func parseServers(text string) []serverLine {
+func parseServers(file, text string) ([]serverLine, error) {
 	var lines []serverLine
+	number := 0
 	for each := range strings.Lines(text) {
+		number++
 		fields := strings.Fields(each)
 		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
 			continue
 		}
-		line := serverLine{name: fields[0], target: fields[0]}
-		switch len(fields) {
-		case 1, 2:
-			if _, host, found := strings.Cut(fields[0], "@"); found {
-				line.name = host
-			}
-			if len(fields) == 2 {
-				line.address = fields[1]
-			}
-		default:
-			line.target = fields[1]
-			if fields[2] != "-" {
-				line.address = fields[2]
-			}
+		if len(fields) != 3 {
+			return nil, fmt.Errorf("%s line %d has the old form `%s`. Remove that line, then add the server again: `%s server add %s`", file, number, strings.Join(fields, " "), build.Name, fields[0])
+		}
+		line := serverLine{name: fields[0], target: fields[1]}
+		if fields[2] != "-" {
+			line.address = fields[2]
 		}
 		if !slices.ContainsFunc(lines, func(old serverLine) bool { return old.name == line.name }) {
 			lines = append(lines, line)
 		}
 	}
-	return lines
+	return lines, nil
 }
 
 func saveServer(line serverLine) error {
