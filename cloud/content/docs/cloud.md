@@ -102,6 +102,22 @@ my-app.example.com is up again
 - **Down**: three visits in a row fail, one a minute. A visit fails on a 5xx, a timeout, a refused connection or a bad certificate. Any other answer is up: a redirect too, and the 401 of an app with a [password](/docs/deploy#password).
 - A domain of a silent server does not alert on its own. The silence says more.
 
+A failed visit says why, and ends with a code: the step it failed at. The alert, the page and every outage show it:
+
+```text
+my-app.example.com is down
+No good answer from outside since 2026-12-09 10:04 UTC: connected, no answer within 10s (answer).
+```
+
+| Code | The visit | Example |
+| --- | --- | --- |
+| `dns` | found no address for the domain | `DNS has no address for my-app.example.com` |
+| `private` | found a private address, and does not go there | `the domain points at a private address` |
+| `connect` | got no connection | `connection refused` |
+| `tls` | got no HTTPS: no handshake, or a certificate that is not valid | `the HTTPS certificate is not valid` |
+| `answer` | was connected, and got no answer | `connected, no answer within 10s` |
+| `status` | got a 5xx | `HTTP 502` |
+
 Alerts go to Telegram, Slack, Discord, a webhook or an email. Set them once per server, and they go everywhere:
 
 ```bash
