@@ -270,16 +270,16 @@ moin app history --app my-app --server my-server
 
 ```text
 my-app on my-server
-DEPLOY   WHEN      FROM             WHAT                  STATE      TOOK
-v7       2m ago    follow           3f2a9c1               ✗ failed   41s
-v6       1h ago    rollback to v4   my-app:main 0a1b2c3   ● live     12s
-v5       3h ago    laptop           e4d5f6a               ok         1m 38s
-v4       1d ago    follow           my-app:main 0a1b2c3   ok         25s
+DEPLOY   WHEN     FROM             STATE      TOOK     WHAT
+v7       2m ago   follow           ✗ failed   41s      3f2a9c1 Add image upload
+v6       1h ago   rollback to v4   ● live     12s      my-app:main 0a1b2c3
+v5       3h ago   laptop           ok         1m 38s   e4d5f6a Fix the login form
+v4       1d ago   follow           ok         25s      my-app:main 0a1b2c3
   Why it failed: moin app history v7 --app my-app --server my-server
 ```
 
 - FROM says where it came from: `laptop`, `follow`, `catalog`, a rollback, or `apply` for a restart, a start or new env and domains.
-- WHAT is the code it runs: the commit, the image with the start of its ID, or the catalog app.
+- WHAT is the code it runs: the commit and the first line of its message, the image with the start of its ID, or the catalog app. A long line is cut to fit the terminal.
 - `moin app history v7 --app my-app --server my-server` prints what v7 printed, line by line, also when nobody watched it, like a deploy of a branch the server follows, or one whose SSH connection broke.
 - `moin app history` alone shows the deploys of every app on every server. `--app` and `--server` narrow it.
 - `--json` prints a list, one entry per app with its server and its deploys, or with `v7` the record and its log. The record also names the copies of the databases taken just before.
@@ -296,9 +296,9 @@ moin asks which release, the cursor on the one before the live one. `enter` take
 
 ```text
 ? Go back to which deploy?
-  v4  1m ago  e4d5f6a  ● live
-▌ v2  1m ago  3f2a9c1  the one before
-  v1  2m ago  0a1b2c3
+  v4  1m ago  e4d5f6a Fix the login form  ● live
+▌ v2  1m ago  3f2a9c1 Add image upload  the one before
+  v1  2m ago  0a1b2c3 First version
 ↑↓ move · enter pick · esc stop
 ```
 

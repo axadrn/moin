@@ -317,6 +317,51 @@ func TestBackupSQLite(t *testing.T) {
 	}
 }
 
+func TestBackupBeforeCatalogUpdate(t *testing.T) {
+	defer func(stable, window time.Duration) { stableFor, startWindow = stable, window }(stableFor, startWindow)
+	stableFor, startWindow = time.Second, 30*time.Second
+	dir := t.TempDir()
+	os.Chmod(dir, 0o777)
+	live := filepath.Join(dir, "app.db")
+	app := fmt.Sprintf("bk-update-%d", time.Now().UnixNano()%1e6)
+	compose := map[string]any{"services": map[string]any{"web": map[string]any{"image": "alpine:latest", "command": []string{"sleep", "infinity"}, "init": true}}}
+	database := protocol.Database{Path: "/data/app.db", HostPath: live}
+	test := newBackupTest(t, app, compose, database)
+	t.Cleanup(func() { exec.Command("docker", "compose", "-p", app, "down", "--volumes", "--remove-orphans").Run() })
+	db, err := sql.Open("sqlite", "file:"+live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT); INSERT INTO notes (body) VALUES ('a')`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	start := test.a.newStart(app)
+	start.Number, start.Source, start.Catalog, start.Pull = 2, "catalog", "umami", true
+	record, err := test.a.startRecord(start, func(string, ...any) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, err := test.a.newRelease(start, record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saveJSON(release.composeJSON, compose)
+	release.detected = protocol.Detected{Service: "web", Databases: []protocol.Database{database}}
+	if err := changeRelease(release.dir, func(r *releaseJSON) { r.Detected = release.detected }); err != nil {
+		t.Fatal(err)
+	}
+	before := len(test.copies())
+	if err := test.a.startRelease(test.ctx, test.b, release); err != nil {
+		t.Fatal(err)
+	}
+	if len(test.copies()) != before+1 || len(release.record.Copies) != 1 {
+		t.Fatalf("the update of a catalog app made no copy of its database before it: %v", release.record.Copies)
+	}
+}
+
 func TestBackupPostgres(t *testing.T) {
 	for _, image := range []string{"postgres:17", "postgres:17-alpine"} {
 		t.Run(image, func(t *testing.T) { testBackupPostgres(t, image) })
