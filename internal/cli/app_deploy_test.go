@@ -64,7 +64,7 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", fake+string(os.PathListSeparator)+os.Getenv("PATH"))
-	testLaptop(t)
+	testComputer(t)
 
 	runsBlog := daemon.AppStatus{Name: "blog", Release: 2, Commit: live, Deployed: time.Now().Add(-2 * time.Hour)}
 	fromFolder := func(folder string) daemon.AppStatus {

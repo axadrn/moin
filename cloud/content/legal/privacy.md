@@ -43,7 +43,7 @@ Your light or dark theme stays in your browser's local storage and is never sent
 
 ## The moin program
 
-`moin` runs on your laptop and your servers. It talks to your servers over SSH, with your key, and to moin cloud, if you connect a server. It sends us nothing: no usage counts, no names, no addresses. Downloading or updating it is a download from the site or from GitHub, like any other. Your apps, their files, their databases, their env vars and their backups never pass through us, unless you connect a server to moin cloud (see below).
+`moin` runs on your computer and your servers. It talks to your servers over SSH, with your key, and to moin cloud, if you connect a server. It sends us nothing: no usage counts, no names, no addresses. Downloading or updating it is a download from the site or from GitHub, like any other. Your apps, their files, their databases, their env vars and their backups never pass through us, unless you connect a server to moin cloud (see below).
 
 If your apps hold personal data of other people, you are the controller for that data.
 

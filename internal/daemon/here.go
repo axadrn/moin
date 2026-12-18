@@ -74,7 +74,7 @@ func DeployHere(ctx context.Context, dir string, d Deploy, out io.Writer) (Resul
 		}
 		defer os.Remove(file)
 		start.SourceFile, start.Folder, start.Message = file, d.Folder, d.Message
-		start.Source = "laptop"
+		start.Source = "computer"
 	}
 	if d.Image != "" {
 		image, err := a.pinImage(ctx, d.App, d.Image)

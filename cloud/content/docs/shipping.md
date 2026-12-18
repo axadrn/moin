@@ -105,7 +105,7 @@ GitHub never touches the server. Nothing goes live when a release comes out.
 
 ### What its owner types
 
-One command, from the owner's laptop:
+One command, from the owner's computer:
 
 ```bash
 tailscale ssh root@<server> /opt/moin/update.sh v1.0.0-beta.43
@@ -242,7 +242,7 @@ The mail goes through Cloudflare Email Sending, with the env vars the site alrea
 
 The copies in the bucket are not encrypted. So only the server holds a key to the bucket. GitHub holds none, not even one that only reads.
 
-To run the check by hand, from the owner's laptop:
+To run the check by hand, from the owner's computer:
 
 ```bash
 tailscale ssh root@<server> /opt/moin/restore-check.sh
@@ -272,7 +272,7 @@ NODE_PATH="$HOME/.cache/brand/node_modules" node scripts/brand/build.cjs
 
 Nothing updates by itself. Not the CLI, not a server.
 
-- `moin update` updates the CLI on your laptop, from the GitHub release, after it checked the signature.
+- `moin update` updates the CLI on your computer, from the GitHub release, after it checked the signature.
 - Then it puts that same version on every server. The CLI downloads it, checks its signature, and sends it over SSH. The server checks its hash before it swaps the file, then restarts the daemon. Your apps keep running.
 - `moin server update --server my-server` updates only that one server.
 - Once an hour at most the CLI asks GitHub, and says when a new version is out. A server that runs an older one is marked outdated.

@@ -17,10 +17,10 @@ At a provider like Hetzner or DigitalOcean, make a server: Ubuntu LTS, 2 vCPU, 4
 
 ## 2. A key
 
-On your laptop, if you have no key yet:
+On your computer, if you have no key yet:
 
 ```bash
-ssh-keygen -t ed25519 -C "ada@laptop"
+ssh-keygen -t ed25519 -C "ada@computer"
 cat ~/.ssh/id_ed25519.pub
 ```
 
@@ -28,7 +28,7 @@ Check it: `ssh root@203.0.113.7`, type `yes` once, then `exit`. [SSH and keys](/
 
 ## 3. Install moin
 
-On your laptop:
+On your computer:
 
 ```bash
 curl -fsSL https://moin.run/cli.sh | sh
@@ -103,7 +103,7 @@ Right after the first deploy, moin asks:
 ? Close public SSH, only Tailscale from now on? [y/N]
 ```
 
-Install Tailscale on your laptop first, and log in. Then press `y`. moin puts the server in your tailnet, tries SSH over it, and only then closes port 22. moin connects over Tailscale from then on. For `ssh` of your own, it prints the new way in. [Tailscale](/docs/basics/tailscale)
+Install Tailscale on your computer first, and log in. Then press `y`. moin puts the server in your tailnet, tries SSH over it, and only then closes port 22. moin connects over Tailscale from then on. For `ssh` of your own, it prints the new way in. [Tailscale](/docs/basics/tailscale)
 
 ## 7. A domain
 
@@ -165,7 +165,7 @@ A dead server can't tell you it's dead. Let moin cloud watch it:
 moin cloud connect --server my-server
 ```
 
-The first time, the browser signs your laptop in.
+The first time, the browser signs your computer in.
 
 ```text
 → Sign in to moin cloud in the browser, and allow the code K7QF-92MD: https://moin.run/cli?code=K7QF-92MD
