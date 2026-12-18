@@ -15,21 +15,21 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-func follow(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	if len(args) > 0 {
-		switch args[0] {
-		case "set":
-			return followSet(ctx, args[1:], stdin, stdout)
-		case "rm":
-			return followRm(ctx, args[1:], stdin, stdout)
-		}
-	}
-	flags := newFlags("follow", "follow [--app <app>] [--server <server>] [--json], or follow set|rm --app <app> --server <server>").withApp().withJSON()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
+var followThing = Thing{Name: "follow", Does: "Deploy by itself on each new commit or image", Actions: []Action{
+	{Does: "What the apps follow: a branch or an image", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: follow},
+	{Name: "set", Does: "Deploy each new commit of a branch, or each new image of a tag", Flags: []Flag{
+		{"repo", "<url>", "the repo, like git@github.com:you/shop.git"},
+		{"branch", "<name>", "the branch to deploy, like main"},
+		{"image", "<ref>", "deploy each new image under this tag instead, like ghcr.io/you/shop:main"},
+		flagApp, flagServer,
+	}, Run: followSet},
+	{Name: "rm", Does: "Stop following. The deploy key goes from the server", Flags: []Flag{flagApp, flagServer, flagYes}, Run: followRm},
+}}
+
+func follow(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
 	list := []appFollow{}
-	err := eachApp(ctx, flags, func(server, app string) error {
+	err := eachApp(ctx, c, func(server, app string) error {
 		var f daemon.Follow
 		if err := sshJSON(ctx, server, []string{"follow", "show", app}, nil, &f); err != nil {
 			return err
@@ -40,11 +40,11 @@ func follow(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err != nil {
 		return err
 	}
-	if flags.json() {
+	if c.JSON() {
 		return printJSON(stdout, list)
 	}
 	if len(list) == 0 {
-		fmt.Fprintln(stdout, noApps(flags, "follows"))
+		fmt.Fprintln(stdout, noApps(c, "follows"))
 	}
 	for _, each := range list {
 		fmt.Fprintln(stdout, terminal.Heading(each.App, " on "+each.Server))
@@ -80,49 +80,42 @@ var (
 	followImageLine  = build.Name + " follow set --image <ref> --app <app> --server <server>"
 )
 
-func followSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("follow set", "follow set --repo <url> --branch <name> --app <app> --server <server>, or follow set --image <ref> --app <app> --server <server>").withApp()
-	repo := flags.String("repo", "", flags.does("repo"))
-	branch := flags.String("branch", "", flags.does("branch"))
-	image := flags.String("image", "", flags.does("image"))
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	*repo = strings.TrimSpace(*repo)
+func followSet(ctx context.Context, c *Call) error {
+	stdin, stdout := c.Stdin, c.Stdout
+	repo := strings.TrimSpace(c.Flag("repo"))
+	branch := c.Flag("branch")
+	image := c.Flag("image")
 	switch {
-	case *image != "" && (*repo != "" || *branch != ""):
+	case image != "" && (repo != "" || branch != ""):
 		return fmt.Errorf("follow set takes --image, or --repo and --branch, not both. Type: `%s`, or `%s`", followBranchLine, followImageLine)
-	case *image == "" && (*repo == "" || *branch == ""):
+	case image == "" && (repo == "" || branch == ""):
 		return fmt.Errorf("follow set needs --repo and --branch, or --image. Type: `%s`, or `%s`", followBranchLine, followImageLine)
 	}
-	if *image == "" && !daemon.ValidRepo(*repo) {
+	if image == "" && !daemon.ValidRepo(repo) {
 		return daemon.ErrRepoWithSecret
 	}
-	app, _, err := appFlags(ctx, flags, 0)
+	app, _, err := appFlags(ctx, c, 0)
 	if err != nil {
 		return err
 	}
-	if *image != "" {
-		return onApp(ctx, flags, app, func(server string) error { return startFollowImage(ctx, server, app, *image, stdout) })
+	if image != "" {
+		return onApp(ctx, c, app, func(server string) error { return startFollowImage(ctx, server, app, image, stdout) })
 	}
-	return onApp(ctx, flags, app, func(server string) error {
-		return startFollow(ctx, server, app, daemon.SSHRepo(*repo), *branch, stdin, stdout)
+	return onApp(ctx, c, app, func(server string) error {
+		return startFollow(ctx, server, app, daemon.SSHRepo(repo), branch, stdin, stdout)
 	})
 }
 
-func followRm(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("follow rm", "follow rm --app <app> --server <server> [--yes]").withApp().withYes()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	app, _, err := appFlags(ctx, flags, 0)
+func followRm(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
+	app, _, err := appFlags(ctx, c, 0)
 	if err != nil {
 		return err
 	}
-	if err := confirm(ctx, flags.yes(), fmt.Sprintf("Stop %s on %s from following? You deploy it yourself then.", app, flags.serverNamed())); err != nil {
+	if err := confirm(ctx, c.Yes(), fmt.Sprintf("Stop %s on %s from following? You deploy it yourself then.", app, c.Server())); err != nil {
 		return err
 	}
-	return onApp(ctx, flags, app, func(server string) error { return unfollow(ctx, server, app, stdout) })
+	return onApp(ctx, c, app, func(server string) error { return unfollow(ctx, server, app, stdout) })
 }
 
 func startFollow(ctx context.Context, server, app, repo, branch string, stdin io.Reader, stdout io.Writer) error {

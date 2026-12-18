@@ -17,25 +17,25 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-func keys(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	if len(args) > 0 && args[0] == "add" {
-		return addKey(ctx, args[1:], stdin, stdout)
-	}
-	if len(args) > 0 && args[0] == "rm" {
-		return removeKey(ctx, args[1:], stdin, stdout)
-	}
-	flags := newFlags("keys", "keys [--server <server>] [--json], or keys add <file.pub> --name <person> --server <server>, or keys rm <name|fingerprint> --server <server>").withServer().withJSON()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
+var keysThing = Thing{Name: "keys", Does: "The SSH keys that may log in as root", Actions: []Action{
+	{Does: "The SSH keys that may log in as root", Flags: []Flag{flagServer, flagJSON}, Run: keys},
+	{Name: "add", Args: "<file.pub>", Does: "Let one more key in, named after its person", Flags: []Flag{
+		{"name", "<person>", "who the key is for, like anna; one key per name. Asked on a terminal"},
+		flagServer,
+	}, Run: addKey},
+	{Name: "rm", Args: "<name|fingerprint>", Does: "Take a key out. Then it says what to change", Flags: []Flag{flagServer, flagYes}, Run: removeKey},
+}}
+
+func keys(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
 	list := []serverKeys{}
-	err := eachServer(ctx, flags, []string{"keys"}, func(server string, keys []daemon.Key) {
+	err := eachServer(ctx, c, []string{"keys"}, func(server string, keys []daemon.Key) {
 		list = append(list, serverKeys{Server: server, Keys: keys})
 	})
 	if err != nil {
 		return err
 	}
-	if flags.json() {
+	if c.JSON() {
 		return printJSON(stdout, list)
 	}
 	if len(list) == 0 {
@@ -67,13 +67,10 @@ type serverKeys struct {
 	Keys   []daemon.Key `json:"keys"`
 }
 
-func addKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("keys add", "keys add <file.pub> --name <person> --server <server>").withServer()
-	name := flags.String("name", "", flags.does("name"))
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	server, rest, err := serverFlags(ctx, flags, 1)
+func addKey(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
+	name := c.Flag("name")
+	server, rest, err := serverFlags(ctx, c, 1)
 	if err != nil {
 		return err
 	}
@@ -83,7 +80,7 @@ func addKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	case len(rest) == 1:
 		file = rest[0]
 	case !ok:
-		return flags.wrong()
+		return c.wrong()
 	default:
 		if file, err = askKeyFile(ctx, on); err != nil {
 			return err
@@ -98,15 +95,15 @@ func addKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		return fmt.Errorf("%s is not a public SSH key: pass the .pub file, like ~/.ssh/id_ed25519.pub, never the private key", file)
 	}
 	switch {
-	case *name == "" && !ok:
+	case name == "" && !ok:
 		return fmt.Errorf("a key needs a name, the person it is for: `%s keys add <file.pub> --name <person> --server %s`", build.Name, server)
-	case *name == "":
-		if *name, err = on.input(ctx, "Whose key is it, like anna?", ""); err != nil {
+	case name == "":
+		if name, err = on.input(ctx, "Whose key is it, like anna?", ""); err != nil {
 			return err
 		}
 	}
-	if !daemon.ValidKeyName(*name) {
-		return fmt.Errorf("%q cannot name a key: letters, digits, dots, dashes and underscores", *name)
+	if !daemon.ValidKeyName(name) {
+		return fmt.Errorf("%q cannot name a key: letters, digits, dots, dashes and underscores", name)
 	}
 	var keys []daemon.Key
 	if err := sshJSON(ctx, server, []string{"keys"}, nil, &keys); err != nil {
@@ -119,7 +116,7 @@ func addKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		return fmt.Errorf("that key is on %s already, as %s", server, keys[at].Name)
 	}
 	var key daemon.Key
-	if err := sshJSON(ctx, server, []string{"keys", "set", "--name", *name}, bytes.NewReader(body), &key); err != nil {
+	if err := sshJSON(ctx, server, []string{"keys", "set", "--name", name}, bytes.NewReader(body), &key); err != nil {
 		return err
 	}
 	done(stdout, "%s may log in to %s as root now", keyName(key), server)
@@ -148,21 +145,18 @@ func askKeyFile(ctx context.Context, on tty) (string, error) {
 	return file, nil
 }
 
-func removeKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("keys rm", "keys rm <name|fingerprint> --server <server> [--yes]").withServer().withYes()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	server, rest, err := serverFlags(ctx, flags, 1)
+func removeKey(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
+	server, rest, err := serverFlags(ctx, c, 1)
 	if err != nil {
 		return err
 	}
 	if len(rest) != 1 {
-		return flags.wrong()
+		return c.wrong()
 	}
 	name := rest[0]
 	if name == "" {
-		return flags.wrong()
+		return c.wrong()
 	}
 	var keys []daemon.Key
 	if err := sshJSON(ctx, server, []string{"keys"}, nil, &keys); err != nil {
@@ -172,7 +166,7 @@ func removeKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 	if err != nil {
 		return err
 	}
-	if err := confirm(ctx, flags.yes(), fmt.Sprintf("Remove the key %s from %s? It can no longer log in.", keyWithFingerprint(key), server)); err != nil {
+	if err := confirm(ctx, c.Yes(), fmt.Sprintf("Remove the key %s from %s? It can no longer log in.", keyWithFingerprint(key), server)); err != nil {
 		return err
 	}
 	if err := sshJSON(ctx, server, []string{"keys", "rm", key.Fingerprint}, nil, &key); err != nil {

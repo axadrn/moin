@@ -119,7 +119,7 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 			}
 			t.Chdir(filepath.Join(folder, test.sub))
 			args := append([]string{"--app", "blog", "--server", "web-1"}, test.args...)
-			err := deploy(t.Context(), args, strings.NewReader(""), io.Discard)
+			err := run(t.Context(), append([]string{"deploy"}, args...), strings.NewReader(""), io.Discard)
 			ran, _ := os.ReadFile(runs)
 			deployed := strings.Contains(string(ran), "deploy")
 			if test.stop == "" {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"strings"
 
 	"github.com/axadrn/moin/internal/build"
@@ -12,16 +11,19 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-func domains(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	if len(args) > 0 && (args[0] == "add" || args[0] == "rm") {
-		return changeDomain(ctx, args[0], args[1:], stdin, stdout)
-	}
-	flags := newFlags("domains", "domains [--app <app>] [--server <server>] [--json], or domains add|rm <domain> --app <app> --server <server>").withApp().withJSON()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
+var domainsThing = Thing{Name: "domains", Does: "The domains of the apps", Actions: []Action{
+	{Does: "The domains of the apps", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: domains},
+	{Name: "add", Args: "<domain>", Does: "Add one. The certificate follows by itself. --service api for another service", Flags: []Flag{
+		{"service", "<service>", "the service it reaches, the main one when left out"},
+		flagApp, flagServer,
+	}, Run: addDomain},
+	{Name: "rm", Args: "<domain>", Does: "Remove one", Flags: []Flag{flagApp, flagServer, flagYes}, Run: removeDomain},
+}}
+
+func domains(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
 	list := []appDomains{}
-	err := eachApp(ctx, flags, func(server, app string) error {
+	err := eachApp(ctx, c, func(server, app string) error {
 		var domains []daemon.Domain
 		if err := sshJSON(ctx, server, []string{"domains", app}, nil, &domains); err != nil {
 			return err
@@ -32,11 +34,11 @@ func domains(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 	if err != nil {
 		return err
 	}
-	if flags.json() {
+	if c.JSON() {
 		return printJSON(stdout, list)
 	}
 	if len(list) == 0 {
-		fmt.Fprintln(stdout, noApps(flags, "domains"))
+		fmt.Fprintln(stdout, noApps(c, "domains"))
 	}
 	for _, each := range list {
 		fmt.Fprintln(stdout, terminal.Heading(each.App, " on "+each.Server))
@@ -63,21 +65,18 @@ type appDomains struct {
 	Domains []daemon.Domain `json:"domains"`
 }
 
-func changeDomain(ctx context.Context, verb string, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("domains "+verb, "domains "+verb+" <domain> --app <app> --server <server>").withApp()
-	service := new(string)
-	if verb == "add" {
-		flags.usage += " [--service <service>]"
-		service = flags.String("service", "", flags.does("service"))
-	}
-	if verb == "rm" {
-		flags.usage += " [--yes]"
-		flags.withYes()
-	}
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	app, rest, err := appFlags(ctx, flags, 1)
+func addDomain(ctx context.Context, c *Call) error {
+	return changeDomain(ctx, c, "add")
+}
+
+func removeDomain(ctx context.Context, c *Call) error {
+	return changeDomain(ctx, c, "rm")
+}
+
+func changeDomain(ctx context.Context, c *Call, verb string) error {
+	stdout := c.Stdout
+	service := c.Flag("service")
+	app, rest, err := appFlags(ctx, c, 1)
 	if err != nil {
 		return err
 	}
@@ -87,7 +86,7 @@ func changeDomain(ctx context.Context, verb string, args []string, stdin io.Read
 	case len(rest) == 1:
 		domain = rest[0]
 	case !ok:
-		return flags.wrong()
+		return c.wrong()
 	default:
 		if domain, err = on.input(ctx, "Domain, like "+app+".example.com:", ""); err != nil {
 			return err
@@ -97,14 +96,14 @@ func changeDomain(ctx context.Context, verb string, args []string, stdin io.Read
 		}
 	}
 	if verb == "rm" {
-		if err := confirm(ctx, flags.yes(), fmt.Sprintf("Take %s off %s? Visitors there get no answer.", domain, app)); err != nil {
+		if err := confirm(ctx, c.Yes(), fmt.Sprintf("Take %s off %s? Visitors there get no answer.", domain, app)); err != nil {
 			return err
 		}
 	}
-	return onApp(ctx, flags, app, func(server string) error {
+	return onApp(ctx, c, app, func(server string) error {
 		command := []string{"domains", verb, app, domain}
-		if *service != "" {
-			command = append(command, *service)
+		if service != "" {
+			command = append(command, service)
 		}
 		result, err := runRelease(ctx, server, command, nil, stdout, "starting "+app+" with its domains")
 		if err != nil {
@@ -114,8 +113,8 @@ func changeDomain(ctx context.Context, verb string, args []string, stdin io.Read
 			done(stdout, "%s no longer answers on %s", app, domain)
 			return nil
 		}
-		if *service != "" {
-			done(stdout, "%s answers on https://%s, its service %s", app, domain, *service)
+		if service != "" {
+			done(stdout, "%s answers on https://%s, its service %s", app, domain, service)
 		} else {
 			done(stdout, "%s answers on https://%s", app, domain)
 		}

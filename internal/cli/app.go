@@ -19,23 +19,56 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-func apps(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	if len(args) > 0 && args[0] == "rm" {
-		return removeApp(ctx, args[1:], stdin, stdout)
-	}
-	return overview(ctx, "apps", args, stdout)
-}
+var appsThing = Thing{Name: "apps", Does: "The apps on your servers", Actions: []Action{
+	{Does: "Every app on every server", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: overview},
+	{Name: "rm", Does: "Remove an app. Its volumes stay", Flags: []Flag{flagApp, flagServer, flagYes}, Run: removeApp},
+}}
 
-func removeApp(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("apps rm", "apps rm --app <app> --server <server> [--yes]").withApp().withYes()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	app, _, err := appFlags(ctx, flags, 0)
+var logsThing = Thing{Name: "logs", Does: "The app's logs", Actions: []Action{
+	{Does: "The app's logs. --follow keeps them coming", Flags: []Flag{
+		{"follow", "", "keep printing new lines until Ctrl-C"},
+		{"tail", "<n>", "how many lines from the end; default 200"},
+		flagApp, flagServer, flagJSON,
+	}, Run: logs},
+}}
+
+var rollbackThing = Thing{Name: "rollback", Does: "Go back to an older deploy", Actions: []Action{
+	{Does: "Go back to an older deploy", Flags: []Flag{
+		{"to", "<v3>", "the deploy to go back to, like v3; default the one before the live one"},
+		flagApp, flagServer, flagYes, flagJSON,
+	}, Run: rollback},
+}}
+
+var restartThing = Thing{Name: "restart", Does: "Start the app again", Actions: []Action{
+	{Does: "Start the app again with its env and domains as now", Flags: []Flag{flagApp, flagServer}, Run: restart},
+}}
+
+var stopThing = Thing{Name: "stop", Does: "Stop the app", Actions: []Action{
+	{Does: "Stop the app until you start it", Flags: []Flag{flagApp, flagServer}, Run: stop},
+}}
+
+var startThing = Thing{Name: "start", Does: "Start a stopped app", Actions: []Action{
+	{Does: "Start a stopped app", Flags: []Flag{flagApp, flagServer}, Run: restart},
+}}
+
+var execThing = Thing{Name: "exec", Does: "Run a command in the app", Actions: []Action{
+	{Args: "-- <command>", Does: "Run a command in the app's container", Flags: []Flag{
+		{"service", "<service>", "the compose service to run it in; default the app's main service"},
+		flagApp, flagServer,
+	}, Run: execCommand},
+}}
+
+var composeThing = Thing{Name: "compose", Does: "The app's compose file", Actions: []Action{
+	{Does: "The compose file " + build.Name + " runs, to run it elsewhere", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: compose},
+}}
+
+func removeApp(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
+	app, _, err := appFlags(ctx, c, 0)
 	if err != nil {
 		return err
 	}
-	return onApp(ctx, flags, app, func(server string) error {
+	return onApp(ctx, c, app, func(server string) error {
 		question := fmt.Sprintf("Remove %s from %s? Its containers, images, env and domains go. Its volumes and its copies stay.", app, server)
 		var networks []string
 		for _, network := range networksOf(ctx, server) {
@@ -46,7 +79,7 @@ func removeApp(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 		if len(networks) > 0 {
 			question += " It leaves the networks " + strings.Join(networks, ", ") + "."
 		}
-		if err := confirm(ctx, flags.yes(), question); err != nil {
+		if err := confirm(ctx, c.Yes(), question); err != nil {
 			return err
 		}
 		var gone []string
@@ -68,22 +101,19 @@ func removeApp(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 	})
 }
 
-func rollback(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("rollback", "rollback --app <app> --server <server> [--to v3] [--yes] [--json]").withApp().withYes().withJSON()
-	to := flags.String("to", "", flags.does("to"))
-	if err := flags.parse(args); err != nil {
-		return err
-	}
+func rollback(ctx context.Context, c *Call) error {
+	stdin, stdout := c.Stdin, c.Stdout
+	to := c.Flag("to")
 	log := stdout
-	if flags.json() {
+	if c.JSON() {
 		ctx, log = onStderr(ctx, stdin), colors(os.Stderr)
 	}
-	app, _, err := appFlags(ctx, flags, 0)
+	app, _, err := appFlags(ctx, c, 0)
 	if err != nil {
 		return err
 	}
-	return onApp(ctx, flags, app, func(server string) error {
-		number, err := rollbackTarget(ctx, server, app, *to, flags.yes())
+	return onApp(ctx, c, app, func(server string) error {
+		number, err := rollbackTarget(ctx, server, app, to, c.Yes())
 		if err != nil {
 			return err
 		}
@@ -91,7 +121,7 @@ func rollback(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 		if err != nil {
 			return err
 		}
-		if flags.json() {
+		if c.JSON() {
 			return printJSON(stdout, result)
 		}
 		done(stdout, "%s runs v%d again, as v%d", app, result.From, result.Release)
@@ -167,23 +197,13 @@ func releaseNumber(text string) (int, error) {
 	return number, nil
 }
 
-func restart(ctx context.Context, command string, args []string, stdout io.Writer) error {
-	flags := newFlags(command, command+" --app <app> --server <server>").withApp()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	app, _, err := appFlags(ctx, flags, 0)
+func restart(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
+	app, _, err := appFlags(ctx, c, 0)
 	if err != nil {
 		return err
 	}
-	return onApp(ctx, flags, app, func(server string) error {
-		if command == "stop" {
-			if err := sshRun(ctx, server, hereLine("stop", app), nil, io.Discard, os.Stderr); err != nil {
-				return err
-			}
-			done(stdout, "%s is stopped. It stays stopped after a reboot, until `%s start --app %s --server %s`", app, build.Name, app, server)
-			return nil
-		}
+	return onApp(ctx, c, app, func(server string) error {
 		result, err := restartApp(ctx, server, app, stdout)
 		if err != nil {
 			return err
@@ -193,28 +213,43 @@ func restart(ctx context.Context, command string, args []string, stdout io.Write
 	})
 }
 
+func stop(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
+	app, _, err := appFlags(ctx, c, 0)
+	if err != nil {
+		return err
+	}
+	return onApp(ctx, c, app, func(server string) error {
+		if err := sshRun(ctx, server, hereLine("stop", app), nil, io.Discard, os.Stderr); err != nil {
+			return err
+		}
+		done(stdout, "%s is stopped. It stays stopped after a reboot, until `%s start --app %s --server %s`", app, build.Name, app, server)
+		return nil
+	})
+}
+
 func restartApp(ctx context.Context, server, app string, log io.Writer) (daemon.Result, error) {
 	return runRelease(ctx, server, []string{"restart", app}, nil, log, "starting "+app)
 }
 
-func logs(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("logs", "logs --app <app> --server <server> [--follow] [--tail 200] [--json]").withApp().withJSON()
-	tail := flags.Int("tail", 200, flags.does("tail"))
-	follow := flags.Bool("follow", false, flags.does("follow"))
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	if flags.json() && *follow {
-		return errors.New("--json prints the lines there are, so it takes no --follow")
-	}
-	app, _, err := appFlags(ctx, flags, 0)
+func logs(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
+	tail, err := c.Int("tail", 200)
 	if err != nil {
 		return err
 	}
-	return onApp(ctx, flags, app, func(server string) error {
-		if flags.json() {
+	follow := c.On("follow")
+	if c.JSON() && follow {
+		return errors.New("--json prints the lines there are, so it takes no --follow")
+	}
+	app, _, err := appFlags(ctx, c, 0)
+	if err != nil {
+		return err
+	}
+	return onApp(ctx, c, app, func(server string) error {
+		if c.JSON() {
 			var out strings.Builder
-			if err := appLogs(ctx, server, app, *tail, false, &out, os.Stderr); err != nil {
+			if err := appLogs(ctx, server, app, tail, false, &out, os.Stderr); err != nil {
 				return err
 			}
 			return printJSON(stdout, logLines(out.String()))
@@ -226,7 +261,7 @@ func logs(ctx context.Context, args []string, stdout io.Writer) error {
 			out = pretty
 		}
 		written := &counter{w: out}
-		err := appLogs(ctx, server, app, *tail, *follow, written, os.Stderr)
+		err := appLogs(ctx, server, app, tail, follow, written, os.Stderr)
 		if ctx.Err() != nil {
 			return nil
 		}
@@ -306,31 +341,26 @@ func execArgs(args []string) (own, command []string) {
 	return args[:cut], args[cut+1:]
 }
 
-func execCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	own, command := execArgs(args)
-	flags := newFlags("exec", "exec --app <app> --server <server> [--service web] -- <command> [args]").withApp()
-	service := flags.String("service", "", flags.does("service"))
-	flags.command = command
-	if err := flags.parse(own); err != nil {
-		return err
-	}
-	app, _, err := appFlags(ctx, flags, 0)
+func execCommand(ctx context.Context, c *Call) error {
+	stdin, stdout := c.Stdin, c.Stdout
+	service := c.Flag("service")
+	app, _, err := appFlags(ctx, c, len(c.Args))
 	if err != nil {
 		return err
 	}
-	if len(command) == 0 {
-		return fmt.Errorf("name the command after --, like `%s exec --app %s --server %s -- ls`", build.Name, app, flags.serverNamed())
+	if len(c.Args) == 0 {
+		return fmt.Errorf("name the command after --, like `%s exec --app %s --server %s -- ls`", build.Name, app, c.Server())
 	}
 	tty := isTerminal(stdin)
 	line := []string{"exec", app}
-	if *service != "" {
-		line = append(line, "--service", *service)
+	if service != "" {
+		line = append(line, "--service", service)
 	}
 	if tty {
 		line = append(line, "--tty")
 	}
-	line = append(append(line, "--"), command...)
-	return onApp(ctx, flags, app, func(server string) error {
+	line = append(append(line, "--"), c.Args...)
+	return onApp(ctx, c, app, func(server string) error {
 		cmd := sshCommand(ctx, server, asRoot(hereLine(line...)), tty)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, raw(stdout), os.Stderr
 		err := cmd.Run()
@@ -344,4 +374,34 @@ func execCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 
 func appState(w io.Writer, app daemon.AppStatus) string {
 	return badge(w, terminal.State(app.State()), app.State())
+}
+
+func compose(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
+	app, _, err := appFlags(ctx, c, 0)
+	if err != nil {
+		return err
+	}
+	return onApp(ctx, c, app, func(server string) error {
+		file, err := appCompose(ctx, server, app, os.Stderr)
+		if err != nil {
+			return err
+		}
+		if c.JSON() {
+			return printJSON(stdout, file)
+		}
+		if _, err := io.WriteString(raw(stdout), file.Compose); err != nil {
+			return err
+		}
+		if isTTY(stdout) {
+			hint(stdout, "Save it with", build.Name+" compose --app "+app+" --server "+server+" > compose.yml")
+		}
+		return nil
+	})
+}
+
+func appCompose(ctx context.Context, server, app string, said io.Writer) (daemon.Compose, error) {
+	var file daemon.Compose
+	err := sshAnswer(ctx, server, []string{"compose", app}, nil, said, &file)
+	return file, err
 }

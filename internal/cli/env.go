@@ -17,21 +17,19 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	if len(args) > 0 {
-		switch args[0] {
-		case "set":
-			return envSet(ctx, args[1:], stdin, stdout)
-		case "rm":
-			return envRm(ctx, args[1:], stdin, stdout)
-		}
-	}
-	flags := newFlags("env", "env [--app <app>] [--server <server>] [--json], or env set|rm <NAME> --app <app> --server <server>").withApp().withJSON()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
+var envThing = Thing{Name: "env", Does: "The app's env vars", Actions: []Action{
+	{Does: "The names of the env vars, never a value", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: env},
+	{Name: "set", Args: "<NAME>", Does: "Set one. The value is asked or read from stdin. --file sets each name of a .env file, the others stay", Flags: []Flag{
+		{"file", "<file|->", "set each name of this .env file, - for stdin. Shows the names first"},
+		flagApp, flagServer, flagYes,
+	}, Run: envSet},
+	{Name: "rm", Args: "<NAME>", Does: "Remove one", Flags: []Flag{flagApp, flagServer, flagYes}, Run: envRm},
+}}
+
+func env(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
 	list := []appEnv{}
-	err := eachApp(ctx, flags, func(server, app string) error {
+	err := eachApp(ctx, c, func(server, app string) error {
 		var names []string
 		if err := sshJSON(ctx, server, []string{"env", app}, nil, &names); err != nil {
 			return err
@@ -45,11 +43,11 @@ func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	if err != nil {
 		return err
 	}
-	if flags.json() {
+	if c.JSON() {
 		return printJSON(stdout, list)
 	}
 	if len(list) == 0 {
-		fmt.Fprintln(stdout, noApps(flags, "env vars"))
+		fmt.Fprintln(stdout, noApps(c, "env vars"))
 	}
 	for _, each := range list {
 		fmt.Fprintln(stdout, terminal.Heading(each.App, " on "+each.Server))
@@ -72,34 +70,31 @@ type appEnv struct {
 	Names  []string `json:"names"`
 }
 
-func envSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	if hasValue(args) {
+func envSet(ctx context.Context, c *Call) error {
+	stdin, stdout := c.Stdin, c.Stdout
+	if hasValue(c.Args) {
 		return fmt.Errorf("the value never goes on the command line, where your shell history keeps it. Type it when %s asks, or pipe it in: `echo \"$VALUE\" | %s env set NAME --app <app> --server <server>`", build.Name, build.Name)
 	}
-	flags := newFlags("env set", "env set <NAME> --app <app> --server <server>, or env set --file <file|-> --app <app> --server <server> [--yes]").withApp().withYes()
-	file := flags.String("file", "", flags.does("file"))
-	if err := flags.parse(args); err != nil {
-		return err
-	}
+	file := c.Flag("file")
 	words := 1
-	if *file != "" {
+	if file != "" {
 		words = 0
 	}
-	app, rest, err := appFlags(ctx, flags, words)
+	app, rest, err := appFlags(ctx, c, words)
 	if err != nil {
 		return err
 	}
-	if *file != "" {
-		return envSetFile(ctx, flags, app, *file, stdin, stdout)
+	if file != "" {
+		return envSetFile(ctx, c, app, file, stdin, stdout)
 	}
 	if len(rest) == 0 {
-		return flags.wrong()
+		return c.wrong()
 	}
 	name, err := envName(rest[0])
 	if err != nil {
 		return err
 	}
-	server := flags.serverNamed()
+	server := c.Server()
 	value, err := readEnvValue(ctx, stdin, name)
 	if err != nil {
 		return err
@@ -111,7 +106,7 @@ func envSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	return startWithEnv(ctx, server, app, saved, stdout)
 }
 
-func envSetFile(ctx context.Context, flags *flagSet, app, file string, stdin io.Reader, stdout io.Writer) error {
+func envSetFile(ctx context.Context, c *Call, app, file string, stdin io.Reader, stdout io.Writer) error {
 	reader := stdin
 	if file != "-" {
 		opened, err := os.Open(file)
@@ -135,12 +130,12 @@ func envSetFile(ctx context.Context, flags *flagSet, app, file string, stdin io.
 	if len(set) == 0 {
 		return fmt.Errorf("%s has no env vars, nothing changed", file)
 	}
-	server := flags.serverNamed()
+	server := c.Server()
 	fmt.Fprintln(stdout, "Sets these env vars of "+app+" on "+server+". The others stay:")
 	for _, name := range slices.Sorted(maps.Keys(set)) {
 		fmt.Fprintln(stdout, terminal.Item(name, ""))
 	}
-	if err := confirm(ctx, flags.yes(), "Set them?"); err != nil {
+	if err := confirm(ctx, c.Yes(), "Set them?"); err != nil {
 		return err
 	}
 	var saved daemon.EnvSaved
@@ -150,27 +145,24 @@ func envSetFile(ctx context.Context, flags *flagSet, app, file string, stdin io.
 	return startWithEnv(ctx, server, app, saved, stdout)
 }
 
-func envRm(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("env rm", "env rm <NAME> --app <app> --server <server> [--yes]").withApp().withYes()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	app, rest, err := appFlags(ctx, flags, 1)
+func envRm(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
+	app, rest, err := appFlags(ctx, c, 1)
 	if err != nil {
 		return err
 	}
 	if len(rest) == 0 {
-		return flags.wrong()
+		return c.wrong()
 	}
 	name, err := envName(rest[0])
 	if err != nil {
 		return err
 	}
-	server := flags.serverNamed()
-	if err := confirm(ctx, flags.yes(), fmt.Sprintf("Remove %s from the env of %s on %s?", name, app, server)); err != nil {
+	server := c.Server()
+	if err := confirm(ctx, c.Yes(), fmt.Sprintf("Remove %s from the env of %s on %s?", name, app, server)); err != nil {
 		return err
 	}
-	return onApp(ctx, flags, app, func(server string) error {
+	return onApp(ctx, c, app, func(server string) error {
 		var saved daemon.EnvSaved
 		if err := sshJSON(ctx, server, []string{"env", "rm", app, name}, nil, &saved); err != nil {
 			return err
@@ -191,17 +183,7 @@ func envName(word string) (string, error) {
 }
 
 func hasValue(args []string) bool {
-	words := false
-	for _, arg := range args {
-		if arg == "--" {
-			words = true
-			continue
-		}
-		if (words || !strings.HasPrefix(arg, "-")) && strings.Contains(arg, "=") {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(args, func(arg string) bool { return strings.Contains(arg, "=") })
 }
 
 func readEnvValue(ctx context.Context, stdin io.Reader, name string) (string, error) {

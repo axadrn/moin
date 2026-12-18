@@ -1,9 +1,6 @@
 package cli
 
 import (
-	"context"
-	"errors"
-	"flag"
 	"os"
 	"regexp"
 	"slices"
@@ -11,39 +8,22 @@ import (
 	"testing"
 )
 
-func TestCommandTableHasTheFlagsOfTheCode(t *testing.T) {
-	for _, group := range commandTable {
-		for _, row := range group.Commands {
-			args := append(strings.Fields(row.Words), "--help")
-			err := run(context.Background(), args, strings.NewReader(""), new(strings.Builder))
-			if row.Words == "" {
-				err = overview(context.Background(), "", []string{"--help"}, new(strings.Builder))
+func TestEveryCommandAnswersHelp(t *testing.T) {
+	for _, thing := range things {
+		if thing.Does == "" {
+			t.Errorf("moin %s: the thing says nothing in Does", thing.Name)
+		}
+		for _, action := range thing.Actions {
+			words := strings.Fields(thing.Name + " " + action.Name)
+			if action.Does == "" {
+				t.Errorf("moin %s: the action says nothing in Does", strings.Join(words, " "))
 			}
-			var help helpError
-			if !errors.As(err, &help) {
-				t.Errorf("moin %s --help: %v, want its help", row.Words, err)
-				continue
-			}
-			var inCode []commandFlag
-			help.flags.VisitAll(func(each *flag.Flag) {
-				value := "<value>"
-				if isBool, ok := each.Value.(interface{ IsBoolFlag() bool }); ok && isBool.IsBoolFlag() {
-					value = ""
+			for _, asks := range []string{"--help", "-h"} {
+				var stdout, stderr strings.Builder
+				code := Run(append(words, asks), strings.NewReader(""), &stdout, &stderr)
+				if code != 0 || !strings.Contains(stdout.String(), action.Does) {
+					t.Errorf("moin %s %s: exit %d, said %q %q", strings.Join(words, " "), asks, code, stdout.String(), stderr.String())
 				}
-				inCode = append(inCode, commandFlag{each.Name, value, each.Usage})
-			})
-			var inTable []commandFlag
-			for _, each := range row.Flags {
-				if each.Value != "" {
-					each.Value = "<value>"
-				}
-				inTable = append(inTable, each)
-			}
-			byName := func(a, b commandFlag) int { return strings.Compare(a.Name, b.Name) }
-			slices.SortFunc(inCode, byName)
-			slices.SortFunc(inTable, byName)
-			if !slices.Equal(inCode, inTable) {
-				t.Errorf("moin %s: the table has the flags\n%v\nthe code has\n%v", row.Words, inTable, inCode)
 			}
 		}
 	}
@@ -59,15 +39,16 @@ func TestCommandTableMatchesTheDocs(t *testing.T) {
 	for _, line := range regexp.MustCompile(`(?m)^[ \t]*(moin(?: .*)?)$`).FindAllStringSubmatch(docs, -1) {
 		shown = append(shown, line)
 	}
-	for _, group := range commandTable {
-		for _, row := range group.Commands {
-			if !slices.ContainsFunc(shown, func(match []string) bool { return startsWith(strings.Fields(match[1])[1:], row.Words) }) {
-				t.Errorf("cli.md shows no `moin %s`", row.Words)
+	for _, thing := range things {
+		for _, action := range thing.Actions {
+			words := strings.TrimSpace(thing.Name + " " + action.Name)
+			if !slices.ContainsFunc(shown, func(match []string) bool { return startsWith(strings.Fields(match[1])[1:], words) }) {
+				t.Errorf("cli.md shows no `moin %s`", words)
 			}
-			for _, each := range row.Flags {
+			for _, each := range action.Flags {
 				named := regexp.MustCompile(`(^|[^a-z0-9-])--` + each.Name + `($|[^a-z0-9-])`)
 				if !named.MatchString(docs) {
-					t.Errorf("cli.md does not name --%s of moin %s", each.Name, row.Words)
+					t.Errorf("cli.md does not name --%s of moin %s", each.Name, words)
 				}
 			}
 		}
@@ -79,16 +60,17 @@ func TestCommandTableMatchesTheDocs(t *testing.T) {
 			continue
 		}
 		longest, flags := -1, []string{}
-		for _, group := range commandTable {
-			for _, row := range group.Commands {
-				words := len(strings.Fields(row.Words))
-				if !startsWith(typed, row.Words) || words < longest {
+		for _, thing := range things {
+			for _, action := range thing.Actions {
+				words := strings.TrimSpace(thing.Name + " " + action.Name)
+				count := len(strings.Fields(words))
+				if !startsWith(typed, words) || count < longest {
 					continue
 				}
-				if words > longest {
-					longest, flags = words, nil
+				if count > longest {
+					longest, flags = count, nil
 				}
-				for _, each := range row.Flags {
+				for _, each := range action.Flags {
 					flags = append(flags, "--"+each.Name)
 				}
 			}

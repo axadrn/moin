@@ -5,7 +5,7 @@ group: "Reference"
 order: 1
 ---
 
-`moin` is one program. On your laptop it is the CLI and the terminal UI. On a server it does the work. `moin help` lists every command, and every command shows its flags with `--help`.
+`moin` is one program. On your laptop it is the CLI and the terminal UI. On a server it does the work. `moin help` lists every command. Add `--help` to any command: after `moin backups` it lists what backups do, after `moin backups restore` it shows the flags.
 
 ## One pattern
 

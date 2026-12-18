@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -13,21 +14,19 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-func password(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	if len(args) > 0 {
-		switch args[0] {
-		case "set":
-			return passwordSet(ctx, args[1:], stdin, stdout)
-		case "rm":
-			return passwordRm(ctx, args[1:], stdin, stdout)
-		}
-	}
-	flags := newFlags("password", "password [--app <app>] [--server <server>] [--json], or password set|rm --app <app> --server <server>").withApp().withJSON()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
+var passwordThing = Thing{Name: "password", Does: "A password in front of an app", Actions: []Action{
+	{Does: "Which apps ask visitors for a password, and the user", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: password},
+	{Name: "set", Does: "Ask every visitor for a password. It is asked or read from stdin", Flags: []Flag{
+		{"user", "<name>", "the user visitors type with the password; default " + daemon.PasswordUser},
+		flagApp, flagServer,
+	}, Run: passwordSet},
+	{Name: "rm", Does: "Let everyone in again", Flags: []Flag{flagApp, flagServer, flagYes}, Run: passwordRm},
+}}
+
+func password(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
 	list := []appPassword{}
-	err := eachApp(ctx, flags, func(server, app string) error {
+	err := eachApp(ctx, c, func(server, app string) error {
 		var answer struct {
 			User string `json:"user"`
 		}
@@ -40,11 +39,11 @@ func password(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	if err != nil {
 		return err
 	}
-	if flags.json() {
+	if c.JSON() {
 		return printJSON(stdout, list)
 	}
 	if len(list) == 0 {
-		fmt.Fprintln(stdout, noApps(flags, "passwords"))
+		fmt.Fprintln(stdout, noApps(c, "passwords"))
 	}
 	for _, each := range list {
 		fmt.Fprintln(stdout, terminal.Heading(each.App, " on "+each.Server))
@@ -67,13 +66,10 @@ type appPassword struct {
 	User     string `json:"user,omitempty"`
 }
 
-func passwordSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("password set", "password set --app <app> --server <server> [--user <name>]").withApp()
-	user := flags.String("user", daemon.PasswordUser, flags.does("user"))
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	app, _, err := appFlags(ctx, flags, 0)
+func passwordSet(ctx context.Context, c *Call) error {
+	stdin, stdout := c.Stdin, c.Stdout
+	user := cmp.Or(c.Flag("user"), daemon.PasswordUser)
+	app, _, err := appFlags(ctx, c, 0)
 	if err != nil {
 		return err
 	}
@@ -81,30 +77,27 @@ func passwordSet(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	if err != nil {
 		return err
 	}
-	return onApp(ctx, flags, app, func(server string) error {
-		if _, err := runRelease(ctx, server, []string{"password", "set", app, "--user", *user}, strings.NewReader(secret), stdout, "starting "+app+" with its password"); err != nil {
+	return onApp(ctx, c, app, func(server string) error {
+		if _, err := runRelease(ctx, server, []string{"password", "set", app, "--user", user}, strings.NewReader(secret), stdout, "starting "+app+" with its password"); err != nil {
 			return err
 		}
-		done(stdout, "%s asks every visitor for a password now. The user is %s", app, *user)
-		note(stdout, "Webhooks and API clients of "+app+" need it too, like https://"+*user+":<password>@"+app+".example.com.")
+		done(stdout, "%s asks every visitor for a password now. The user is %s", app, user)
+		note(stdout, "Webhooks and API clients of "+app+" need it too, like https://"+user+":<password>@"+app+".example.com.")
 		hint(stdout, "Let everyone in again with", build.Name+" password rm --app "+app+" --server "+server)
 		return nil
 	})
 }
 
-func passwordRm(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("password rm", "password rm --app <app> --server <server> [--yes]").withApp().withYes()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	app, _, err := appFlags(ctx, flags, 0)
+func passwordRm(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
+	app, _, err := appFlags(ctx, c, 0)
 	if err != nil {
 		return err
 	}
-	if err := confirm(ctx, flags.yes(), fmt.Sprintf("Let everyone into %s on %s, without a password?", app, flags.serverNamed())); err != nil {
+	if err := confirm(ctx, c.Yes(), fmt.Sprintf("Let everyone into %s on %s, without a password?", app, c.Server())); err != nil {
 		return err
 	}
-	return onApp(ctx, flags, app, func(server string) error {
+	return onApp(ctx, c, app, func(server string) error {
 		if _, err := runRelease(ctx, server, []string{"password", "rm", app}, nil, stdout, "starting "+app+" without its password"); err != nil {
 			return err
 		}
@@ -145,7 +138,7 @@ func herePassword(ctx context.Context, dir string, args []string, stdin io.Reade
 		user, err := daemon.PasswordUserHere(dir, args[1])
 		return respond(stdout, map[string]string{"user": user}, err)
 	case len(args) >= 2 && args[0] == "set":
-		flags := newFlags("here password set", "here password set <app> [--user name]")
+		flags := newHereFlags("here password set", "here password set <app> [--user name]")
 		user := flags.String("user", "", "the user")
 		app, err := hereApp(flags, args[1:])
 		if err != nil {
@@ -158,7 +151,7 @@ func herePassword(ctx context.Context, dir string, args []string, stdin io.Reade
 		value, err := daemon.SetPasswordHere(ctx, dir, app, *user, strings.TrimRight(string(secret), "\r\n"), os.Stderr)
 		return respond(stdout, value, err)
 	case len(args) == 2 && args[0] == "rm":
-		app, err := hereApp(newFlags("here password rm", "here password rm <app>"), args[1:])
+		app, err := hereApp(newHereFlags("here password rm", "here password rm <app>"), args[1:])
 		if err != nil {
 			return err
 		}

@@ -3,9 +3,7 @@ package cli
 import (
 	"bytes"
 	"compress/gzip"
-	"context"
 	"encoding/json"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,7 +11,6 @@ import (
 
 	"filippo.io/age"
 
-	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/internal/daemon"
 )
 
@@ -78,67 +75,6 @@ func TestOpenCopy(t *testing.T) {
 	}
 }
 
-func TestAddEmailAlert(t *testing.T) {
-	testLaptop(t)
-	dir := t.TempDir()
-	sent, runs := filepath.Join(dir, "sent"), filepath.Join(dir, "runs")
-	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\nread -r line\nprintf '%s' \"$line\" > " + sent + "\n"
-	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir)
-	args := []string{"email", "--server", "prod", "--to", "ada@example.com", "--smtp", "smtp.example.com:587", "--user", "alerts@example.com"}
-
-	if err := addAlert(context.Background(), args, strings.NewReader("secret-password\n"), io.Discard); err != nil {
-		t.Fatal(err)
-	}
-	var got alert.Destination
-	data, _ := os.ReadFile(sent)
-	if err := json.Unmarshal(data, &got); err != nil {
-		t.Fatalf("the server got %q: %v", data, err)
-	}
-	want := alert.Destination{Kind: "email", To: "ada@example.com", SMTP: "smtp.example.com:587", User: "alerts@example.com", Password: "secret-password"}
-	if got != want {
-		t.Errorf("the server got %+v, want %+v", got, want)
-	}
-	if ran, _ := os.ReadFile(runs); strings.Contains(string(ran), "secret-password") || !strings.Contains(string(ran), "'alerts' 'add'") {
-		t.Errorf("ssh ran with %q", ran)
-	}
-
-	if err := addAlert(context.Background(), args, strings.NewReader(""), io.Discard); err == nil {
-		t.Error("an email alert without a password: want an error")
-	}
-	if err := addAlert(context.Background(), append(args, "--password", "secret-password"), strings.NewReader(""), io.Discard); err == nil {
-		t.Error("--password is a flag: want an error")
-	}
-}
-
-func TestAddWebhookAlertSecret(t *testing.T) {
-	testLaptop(t)
-	dir := t.TempDir()
-	sent, runs := filepath.Join(dir, "sent"), filepath.Join(dir, "runs")
-	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\nread -r line\nprintf '%s' \"$line\" > " + sent + "\n"
-	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir)
-	var out strings.Builder
-	if err := addAlert(context.Background(), []string{"webhook", "--server", "prod", "--url", "https://hooks.example.com/moin"}, strings.NewReader(""), &out); err != nil {
-		t.Fatal(err)
-	}
-	var got alert.Destination
-	data, _ := os.ReadFile(sent)
-	if err := json.Unmarshal(data, &got); err != nil {
-		t.Fatalf("the server got %q: %v", data, err)
-	}
-	if got.Kind != "webhook" || len(got.Secret) < 20 || !strings.Contains(out.String(), got.Secret) {
-		t.Errorf("the server got %+v, the CLI said %q", got, out.String())
-	}
-	if ran, _ := os.ReadFile(runs); strings.Contains(string(ran), got.Secret) {
-		t.Errorf("ssh ran with the secret: %q", ran)
-	}
-}
-
 func TestRestoreWithKeyFile(t *testing.T) {
 	key, _ := age.GenerateHybridIdentity()
 	dir := t.TempDir()
@@ -155,7 +91,7 @@ func TestRestoreWithKeyFile(t *testing.T) {
 	}{{file, ""}, {"-", key.String() + "\n"}} {
 		var out strings.Builder
 		args := []string{"restore", "--app", "shop", "--server", "web-1", "--from", "prod", "--to", "c1", "--key-file", c.keyFile, "--yes"}
-		if err := backups(t.Context(), args, strings.NewReader(c.stdin), &out); err != nil {
+		if err := run(t.Context(), append([]string{"backups"}, args...), strings.NewReader(c.stdin), &out); err != nil {
 			t.Fatalf("--key-file %s: %v", c.keyFile, err)
 		}
 		if got, _ := os.ReadFile(sent); strings.TrimSpace(string(got)) != key.String() {
@@ -181,7 +117,7 @@ func TestSetBucketWithoutATerminal(t *testing.T) {
 	testLaptop(t)
 	var out strings.Builder
 	args := []string{"set", "--server", "web-1", "--bucket", "b", "--access-key", "k", "--endpoint", "https://s3.example.com"}
-	if err := backups(t.Context(), args, strings.NewReader("the-secret\n"), &out); err != nil {
+	if err := run(t.Context(), append([]string{"backups"}, args...), strings.NewReader("the-secret\n"), &out); err != nil {
 		t.Fatal(err)
 	}
 	var got daemon.Bucket
@@ -198,7 +134,7 @@ func TestSetBucketWithoutATerminal(t *testing.T) {
 	}
 	key, _ := age.GenerateHybridIdentity()
 	out.Reset()
-	if err := backups(t.Context(), append(args, "--public-key", key.Recipient().String()), strings.NewReader("the-secret\n"), &out); err != nil {
+	if err := run(t.Context(), append([]string{"backups"}, append(args, "--public-key", key.Recipient().String())...), strings.NewReader("the-secret\n"), &out); err != nil {
 		t.Fatal(err)
 	}
 	if ran, _ := os.ReadFile(runs); !strings.Contains(string(ran), "'bucket' 'key' 'set'") {

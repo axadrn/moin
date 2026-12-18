@@ -16,19 +16,16 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-func registry(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	if len(args) > 0 && args[0] == "set" {
-		return setRegistry(ctx, args[1:], stdin, stdout)
-	}
-	if len(args) > 0 && args[0] == "rm" {
-		return removeRegistry(ctx, args[1:], stdin, stdout)
-	}
-	flags := newFlags("registry", "registry [--server <server>] [--json], or registry set <registry> <user> --server <server>, or registry rm <registry> --server <server>").withServer().withJSON()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
+var registryThing = Thing{Name: "registry", Does: "Logins to registries for private images", Actions: []Action{
+	{Does: "The registries it is logged in to for private images", Flags: []Flag{flagServer, flagJSON}, Run: registry},
+	{Name: "set", Args: "<registry> <user>", Does: "Log it in. The token is asked", Flags: []Flag{flagServer}, Run: setRegistry},
+	{Name: "rm", Args: "<registry>", Does: "Log it out", Flags: []Flag{flagServer, flagYes}, Run: removeRegistry},
+}}
+
+func registry(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
 	list := []serverRegistries{}
-	err := eachServer(ctx, flags, []string{"registry"}, func(server string, registries []daemon.Registry) {
+	err := eachServer(ctx, c, []string{"registry"}, func(server string, registries []daemon.Registry) {
 		if registries == nil {
 			registries = []daemon.Registry{}
 		}
@@ -37,7 +34,7 @@ func registry(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	if err != nil {
 		return err
 	}
-	if flags.json() {
+	if c.JSON() {
 		return printJSON(stdout, list)
 	}
 	if len(list) == 0 {
@@ -62,12 +59,9 @@ type serverRegistries struct {
 	Registries []daemon.Registry `json:"registries"`
 }
 
-func setRegistry(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("registry set", "registry set <registry> <user> --server <server>, the token is asked or read from stdin").withServer()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	server, rest, err := serverFlags(ctx, flags, 2)
+func setRegistry(ctx context.Context, c *Call) error {
+	stdin, stdout := c.Stdin, c.Stdout
+	server, rest, err := serverFlags(ctx, c, 2)
 	if err != nil {
 		return err
 	}
@@ -77,7 +71,7 @@ func setRegistry(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	case len(rest) == 2:
 		login = daemon.Registry{Registry: rest[0], User: rest[1]}
 	case !ok:
-		return flags.wrong()
+		return c.wrong()
 	default:
 		if login, err = askLogin(ctx, on, rest); err != nil {
 			return err
@@ -116,20 +110,17 @@ func askLogin(ctx context.Context, on tty, rest []string) (daemon.Registry, erro
 	return login, nil
 }
 
-func removeRegistry(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("registry rm", "registry rm <registry> --server <server> [--yes]").withServer().withYes()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	server, rest, err := serverFlags(ctx, flags, 1)
+func removeRegistry(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
+	server, rest, err := serverFlags(ctx, c, 1)
 	if err != nil {
 		return err
 	}
 	if len(rest) != 1 {
-		return flags.wrong()
+		return c.wrong()
 	}
 	name := rest[0]
-	if err := confirm(ctx, flags.yes(), fmt.Sprintf("Log %s out of %s? It can no longer pull private images from it.", server, name)); err != nil {
+	if err := confirm(ctx, c.Yes(), fmt.Sprintf("Log %s out of %s? It can no longer pull private images from it.", server, name)); err != nil {
 		return err
 	}
 	if _, err := sshOutput(ctx, server, hereLine("registry", "rm", name), nil); err != nil {

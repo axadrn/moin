@@ -90,39 +90,36 @@ func listBackups(ctx context.Context, server, app, from string, said io.Writer) 
 	return list, nil
 }
 
-func backupsRestore(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("backups restore", "backups restore --app <app> --server <server> --to <copy | 2026-11-27T14:07 | undo-…> [--db <name>] [--from <server>] [--key-file <file|->] [--yes] [--json]").withApp().withYes().withJSON()
-	to := flags.String("to", "", flags.does("to"))
-	database := flags.String("db", "", flags.does("db"))
-	from := flags.String("from", "", flags.does("from"))
-	keyFile := flags.String("key-file", "", flags.does("key-file"))
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	app, _, err := appFlags(ctx, flags, 0)
+func backupsRestore(ctx context.Context, c *Call) error {
+	stdin, stdout := c.Stdin, c.Stdout
+	to := c.Flag("to")
+	database := c.Flag("db")
+	from := c.Flag("from")
+	keyFile := c.Flag("key-file")
+	app, _, err := appFlags(ctx, c, 0)
 	if err != nil {
 		return err
 	}
 	ctx = onStderr(ctx, stdin)
-	return onApp(ctx, flags, app, func(server string) error {
-		if *to == "" {
-			databases, err := listBackups(ctx, server, app, *from, os.Stderr)
+	return onApp(ctx, c, app, func(server string) error {
+		if to == "" {
+			databases, err := listBackups(ctx, server, app, from, os.Stderr)
 			if err != nil {
 				return err
 			}
-			return needsCopy(flags, "to", app, server, *from, *database, databases)
+			return needsCopy(c, "to", app, server, from, database, databases)
 		}
-		name, chosen := pickCopy(ctx, server, app, *database, *from, *to)
+		name, chosen := pickCopy(ctx, server, app, database, from, to)
 		question := fmt.Sprintf("Put the data of %s back to %s?", app, chosen.ID)
 		if chosen.Where == cloudName {
 			question = fmt.Sprintf("Put the data of %s back to the copy %s in %s, taken %s?", app, chosen.ID, chosen.Where, chosen.At.UTC().Format("Jan 2 15:04 UTC"))
 		}
-		if err := confirm(ctx, flags.yes(), question+" The app stops for a moment."); err != nil {
+		if err := confirm(ctx, c.Yes(), question+" The app stops for a moment."); err != nil {
 			return err
 		}
 		var restored daemon.Restored
 		if chosen.Where == cloudName {
-			key, err := yourKey(ctx, *keyFile, stdin)
+			key, err := yourKey(ctx, keyFile, stdin)
 			if err != nil {
 				return err
 			}
@@ -131,26 +128,26 @@ func backupsRestore(ctx context.Context, args []string, stdin io.Reader, stdout 
 			}
 		} else {
 			var key *age.HybridIdentity
-			if *keyFile != "" {
-				if key, err = yourKey(ctx, *keyFile, stdin); err != nil {
+			if keyFile != "" {
+				if key, err = yourKey(ctx, keyFile, stdin); err != nil {
 					return err
 				}
 			}
-			restored, err = restoreCopy(ctx, server, app, name, chosen.ID, *from, key, os.Stderr)
+			restored, err = restoreCopy(ctx, server, app, name, chosen.ID, from, key, os.Stderr)
 			if _, ok := onTerminal(ctx); ok && errors.Is(err, daemon.ErrNeedsYourKey) {
 				if key, err = yourKey(ctx, "", stdin); err != nil {
 					return err
 				}
-				restored, err = restoreCopy(ctx, server, app, name, chosen.ID, *from, key, os.Stderr)
+				restored, err = restoreCopy(ctx, server, app, name, chosen.ID, from, key, os.Stderr)
 			}
 			if errors.Is(err, daemon.ErrNeedsYourKey) {
-				return fmt.Errorf("%w. Open it with your backup key: `%s --key-file <file|->`. A copy from before post-quantum keys opens only by hand, with your old key: `age -d -i <old key file> <copy>`", err, restoreLine(app, server, *from, chosen.ID))
+				return fmt.Errorf("%w. Open it with your backup key: `%s --key-file <file|->`. A copy from before post-quantum keys opens only by hand, with your old key: `age -d -i <old key file> <copy>`", err, restoreLine(app, server, from, chosen.ID))
 			}
 			if err != nil {
 				return err
 			}
 		}
-		if flags.json() {
+		if c.JSON() {
 			return printJSON(stdout, restored)
 		}
 		done(stdout, "%s of %s is back at %s", restored.Database, app, restored.To)
@@ -159,7 +156,7 @@ func backupsRestore(ctx context.Context, args []string, stdin io.Reader, stdout 
 	})
 }
 
-func needsCopy(flags *flagSet, need, app, server, from, name string, databases []databaseBackups) error {
+func needsCopy(c *Call, need, app, server, from, name string, databases []databaseBackups) error {
 	var copies []storedCopy
 	known := name == ""
 	for _, database := range databases {
@@ -168,14 +165,14 @@ func needsCopy(flags *flagSet, need, app, server, from, name string, databases [
 			copies = append(copies, database.Copies...)
 		}
 	}
-	line := flags.lineWith(app, server, need)
+	line := c.lineWith(app, server, need)
 	switch {
 	case !known:
 		return fmt.Errorf("%s has no database %s. See them with `%s backups --app %s --server %s`", app, name, build.Name, app, server)
 	case len(copies) == 0 && from != "":
-		return fmt.Errorf("%s %s needs --%s, and %s made no copy of %s that %s can find. Type: `%s`", build.Name, flags.Name(), need, from, cmp.Or(name, app), server, line)
+		return fmt.Errorf("%s %s needs --%s, and %s made no copy of %s that %s can find. Type: `%s`", build.Name, c.name, need, from, cmp.Or(name, app), server, line)
 	case len(copies) == 0:
-		return fmt.Errorf("%s %s needs --%s, and %s on %s has no copy yet. Take one: `%s backups add --app %s --server %s`", build.Name, flags.Name(), need, cmp.Or(name, app), server, build.Name, app, server)
+		return fmt.Errorf("%s %s needs --%s, and %s on %s has no copy yet. Take one: `%s backups add --app %s --server %s`", build.Name, c.name, need, cmp.Or(name, app), server, build.Name, app, server)
 	}
 	slices.SortStableFunc(copies, func(a, b storedCopy) int { return b.At.Compare(a.At) })
 	lines := ""
@@ -186,7 +183,7 @@ func needsCopy(flags *flagSet, need, app, server, from, name string, databases [
 	if from != "" {
 		where = "that " + from + " made"
 	}
-	return fmt.Errorf("%s %s needs --%s. Type: `%s`. The newest copies of %s %s:%s", build.Name, flags.Name(), need, line, app, where, lines)
+	return fmt.Errorf("%s %s needs --%s. Type: `%s`. The newest copies of %s %s:%s", build.Name, c.name, need, line, app, where, lines)
 }
 
 func restoreCopy(ctx context.Context, server, app, database, to, from string, key *age.HybridIdentity, said io.Writer) (daemon.Restored, error) {

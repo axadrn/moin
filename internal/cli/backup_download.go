@@ -20,27 +20,24 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-func backupsDownload(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("backups download", "backups download --app <app> --server <server> --copy <copy> [--db <name>] [--out <file|->] [--key-file <file|->]").withApp()
-	copy := flags.String("copy", "", flags.does("copy"))
-	name := flags.String("db", "", flags.does("db"))
-	out := flags.String("out", "", flags.does("out"))
-	keyFile := flags.String("key-file", "", flags.does("key-file"))
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	app, _, err := appFlags(ctx, flags, 0)
+func backupsDownload(ctx context.Context, c *Call) error {
+	stdin, stdout := c.Stdin, c.Stdout
+	copy := c.Flag("copy")
+	name := c.Flag("db")
+	out := c.Flag("out")
+	keyFile := c.Flag("key-file")
+	app, _, err := appFlags(ctx, c, 0)
 	if err != nil {
 		return err
 	}
 	ctx = onStderr(ctx, stdin)
 	prompts := colors(os.Stderr)
-	return onApp(ctx, flags, app, func(server string) error {
+	return onApp(ctx, c, app, func(server string) error {
 		databases, err := appBackups(ctx, server, app, os.Stderr)
 		if err != nil {
 			return err
 		}
-		if *copy == "" {
+		if copy == "" {
 			list := []databaseBackups{}
 			for _, database := range databases {
 				entry := databaseBackups{DatabaseBackup: database}
@@ -49,20 +46,20 @@ func backupsDownload(ctx context.Context, args []string, stdin io.Reader, stdout
 				}
 				list = append(list, entry)
 			}
-			return needsCopy(flags, "copy", app, server, "", *name, list)
+			return needsCopy(c, "copy", app, server, "", name, list)
 		}
-		backup, err := databaseOf(flags, app, server, databases, *name, *copy)
+		backup, err := databaseOf(c, app, server, databases, name, copy)
 		if err != nil {
 			return err
 		}
-		key, err := yourKey(ctx, *keyFile, stdin)
+		key, err := yourKey(ctx, keyFile, stdin)
 		if err != nil {
 			return err
 		}
-		file := cmp.Or(*out, downloadName(app, backup.Database, len(databases) > 1, *copy, backup.Kind))
+		file := cmp.Or(out, downloadName(app, backup.Database, len(databases) > 1, copy, backup.Kind))
 		var size int64
-		err = task(prompts, "Downloading the copy "+*copy+" of "+backup.Database, func() error {
-			size, err = downloadCopy(ctx, server, app, backup.Database, *copy, backup.Kind, key, file, stdout)
+		err = task(prompts, "Downloading the copy "+copy+" of "+backup.Database, func() error {
+			size, err = downloadCopy(ctx, server, app, backup.Database, copy, backup.Kind, key, file, stdout)
 			return err
 		})
 		if err != nil || file == "-" {
@@ -73,7 +70,7 @@ func backupsDownload(ctx context.Context, args []string, stdin io.Reader, stdout
 	})
 }
 
-func databaseOf(flags *flagSet, app, server string, databases []protocol.DatabaseBackup, name, copy string) (protocol.DatabaseBackup, error) {
+func databaseOf(c *Call, app, server string, databases []protocol.DatabaseBackup, name, copy string) (protocol.DatabaseBackup, error) {
 	var found []protocol.DatabaseBackup
 	for _, database := range databases {
 		if name != "" && database.Database != name {
@@ -89,7 +86,7 @@ func databaseOf(flags *flagSet, app, server string, databases []protocol.Databas
 	case 1:
 		return found[0], nil
 	}
-	return protocol.DatabaseBackup{}, fmt.Errorf("%s has the copy %s in more than one database. Name one: `%s`", app, copy, flags.lineWith(app, server, "db"))
+	return protocol.DatabaseBackup{}, fmt.Errorf("%s has the copy %s in more than one database. Name one: `%s`", app, copy, c.lineWith(app, server, "db"))
 }
 
 func yourKey(ctx context.Context, file string, stdin io.Reader) (*age.HybridIdentity, error) {

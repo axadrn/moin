@@ -6,156 +6,213 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/axadrn/moin/internal/build"
-	"github.com/axadrn/moin/internal/ui/terminal"
 	"golang.org/x/term"
 )
 
-type flagSet struct {
-	*flag.FlagSet
-	usage      string
-	appFlag    *string
-	serverFlag *string
-	yesFlag    *bool
-	jsonFlag   *bool
-	newApp     *string
-	command    []string
+type Call struct {
+	Args   []string
+	Stdin  io.Reader
+	Stdout io.Writer
+	name   string
+	action Action
+	flags  map[string]string
+	newApp *string
 }
 
-func newFlags(name, usage string) *flagSet {
-	flags := flag.NewFlagSet(name, flag.ContinueOnError)
-	flags.SetOutput(io.Discard)
-	return &flagSet{FlagSet: flags, usage: build.Name + " " + usage}
-}
-
-func (f *flagSet) row() *commandRow {
-	for _, group := range commandTable {
-		for index, row := range group.Commands {
-			if row.Words == f.Name() {
-				return &group.Commands[index]
-			}
+func parse(thing Thing, action Action, args []string, stdin io.Reader, stdout io.Writer) (*Call, error) {
+	c := &Call{Stdin: stdin, Stdout: stdout, name: strings.TrimSpace(thing.Name + " " + action.Name), action: action, flags: map[string]string{}}
+	set := flag.NewFlagSet(c.name, flag.ContinueOnError)
+	set.SetOutput(io.Discard)
+	for _, each := range action.Flags {
+		if each.Value == "" {
+			set.Bool(each.Name, false, each.Does)
+		} else {
+			set.String(each.Name, "", each.Does)
 		}
 	}
-	return nil
-}
-
-func (f *flagSet) does(name string) string {
-	if row := f.row(); row != nil {
-		for _, each := range row.Flags {
-			if each.Name == name {
-				return each.Does
-			}
-		}
+	if err := parseAnywhere(set, args); err != nil {
+		return c, c.flagError(err, args)
 	}
-	return ""
+	set.Visit(func(each *flag.Flag) { c.flags[each.Name] = each.Value.String() })
+	c.Args = set.Args()
+	return c, c.check()
 }
 
-func (f *flagSet) withYes() *flagSet {
-	f.yesFlag = f.Bool("yes", false, flagYes.Does)
-	return f
-}
-
-func (f *flagSet) withJSON() *flagSet {
-	f.jsonFlag = f.Bool("json", false, flagJSON.Does)
-	return f
-}
-
-func (f *flagSet) parse(args []string) error {
-	if err := f.check(parseAnywhere(f.FlagSet, args), args); err != nil {
-		return err
+func (c *Call) check() error {
+	for _, name := range []string{"server", "app"} {
+		if value, given := c.flags[name]; !given || value != "" {
+			continue
+		}
+		app, server := "", "<server>"
+		if _, given := c.flags["app"]; given {
+			app = cmp.Or(c.App(), "<app>")
+		}
+		if _, err := knownServer(c.Server()); err == nil {
+			server = c.Server()
+		}
+		return fmt.Errorf("--%s is empty. Type: `%s`", name, c.line(app, server, len(c.Args)))
 	}
-	app, empty := "", ""
-	f.Visit(func(each *flag.Flag) {
-		if each.Name == "app" {
-			app = cmp.Or(each.Value.String(), "<app>")
-		}
-		if (each.Name == "app" || each.Name == "server") && each.Value.String() == "" {
-			empty = each.Name
-		}
-	})
-	if empty != "" {
-		server := "<server>"
-		if _, err := knownServer(f.serverNamed()); err == nil {
-			server = f.serverNamed()
-		}
-		return fmt.Errorf("--%s is empty. Type: `%s`", empty, f.line(app, server, f.NArg()))
-	}
-	if f.serverFlag != nil && *f.serverFlag != "" {
-		_, err := knownServer(*f.serverFlag)
+	if c.Server() != "" {
+		_, err := knownServer(c.Server())
 		return err
 	}
 	return nil
 }
 
-func (f *flagSet) check(err error, args []string) error {
+func (c *Call) flagError(err error, args []string) error {
 	if errors.Is(err, flag.ErrHelp) {
-		return helpError{f}
-	}
-	if err == nil {
-		return nil
+		return err
 	}
 	name, unknown := strings.CutPrefix(err.Error(), "flag provided but not defined: ")
 	if !unknown {
-		return usageError(fmt.Sprintf("%s. Usage: `%s`", err, f.usage))
+		return usageError(fmt.Sprintf("%s. Usage: `%s`", err, c.usage()))
 	}
 	if slices.ContainsFunc(args, func(arg string) bool { return arg == "-"+name || strings.HasPrefix(arg, "-"+name+"=") }) {
 		name = "-" + name
 	}
-	row := f.row()
-	if row == nil {
-		return usageError(name + " does not exist")
-	}
 	var names []string
-	for _, each := range row.Flags {
+	for _, each := range c.action.Flags {
 		names = append(names, "--"+each.Name)
 	}
 	names = append(names, "--help")
-	command := strings.TrimSpace(build.Name + " " + row.Words)
-	return usageError(fmt.Sprintf("%s does not exist for %s. Its flags:\n%s", name, command, strings.Join(names, " ")))
+	return usageError(fmt.Sprintf("%s does not exist for %s. Its flags:\n%s", name, strings.TrimSpace(build.Name+" "+c.name), strings.Join(names, " ")))
 }
 
-func (f *flagSet) wrong() error {
-	return usageError(fmt.Sprintf("usage: `%s`", f.usage))
+func (c *Call) Flag(name string) string { return c.flags[name] }
+
+func (c *Call) On(name string) bool { return c.flags[name] == "true" }
+
+func (c *Call) Int(name string, fallback int) (int, error) {
+	text, given := c.flags[name]
+	if !given {
+		return fallback, nil
+	}
+	number, err := strconv.Atoi(text)
+	if err != nil {
+		return 0, usageError(fmt.Sprintf("--%s takes a number. Usage: `%s`", name, c.usage()))
+	}
+	return number, nil
+}
+
+func (c *Call) App() string { return c.flags["app"] }
+
+func (c *Call) Server() string { return c.flags["server"] }
+
+func (c *Call) Yes() bool { return c.On("yes") }
+
+func (c *Call) JSON() bool { return c.On("json") }
+
+func (c *Call) set(name, value string) { c.flags[name] = value }
+
+func (c *Call) given(name string) bool {
+	_, given := c.flags[name]
+	return given
+}
+
+func (c *Call) usage() string {
+	parts := []string{build.Name}
+	if c.name != "" {
+		parts = append(parts, c.name)
+	}
+	args, last := c.action.Args, ""
+	if strings.HasPrefix(args, "-") {
+		args, last = "", args
+	}
+	if args != "" {
+		parts = append(parts, args)
+	}
+	for _, each := range c.action.Flags {
+		parts = append(parts, "[--"+strings.TrimSpace(each.Name+" "+each.Value)+"]")
+	}
+	if last != "" {
+		parts = append(parts, last)
+	}
+	return strings.Join(parts, " ")
+}
+
+func (c *Call) wrong() error {
+	return usageError(fmt.Sprintf("usage: `%s`", c.usage()))
 }
 
 type usageError string
 
 func (e usageError) Error() string { return string(e) }
 
-func (f *flagSet) yes() bool { return f.yesFlag != nil && *f.yesFlag }
-
-func (f *flagSet) json() bool { return f.jsonFlag != nil && *f.jsonFlag }
-
-func (f *flagSet) oneArg() (string, error) {
-	if f.NArg() != 1 {
-		return "", f.wrong()
+func (c *Call) oneArg() (string, error) {
+	if len(c.Args) != 1 {
+		return "", c.wrong()
 	}
-	return f.Arg(0), nil
+	return c.Args[0], nil
 }
 
-type helpError struct{ flags *flagSet }
-
-func (h helpError) Error() string { return "help" }
-
-func (h helpError) print(w io.Writer) {
-	fmt.Fprintln(w, terminal.Bold.Render("Usage")+"  "+h.flags.usage)
-	rows := [][]string{}
-	h.flags.VisitAll(func(each *flag.Flag) {
-		text := each.Usage
-		if each.DefValue != "" && each.DefValue != "false" && each.DefValue != "0" {
-			text += " (default " + each.DefValue + ")"
+func (c *Call) line(app, server string, words int) string {
+	parts := append([]string{build.Name, c.name}, c.placeholders(words, app == "")...)
+	if app != "" {
+		if checkApp(app) != nil {
+			app = "<app>"
 		}
-		rows = append(rows, []string{"  --" + each.Name, terminal.Muted.Render(text)})
-	})
-	if len(rows) == 0 {
-		return
+		parts = append(parts, "--app", app)
 	}
-	fmt.Fprintln(w)
-	fmt.Fprintln(w, terminal.Table(nil, rows, 0))
+	parts = append(parts, "--server", server)
+	for _, name := range slices.Sorted(maps.Keys(c.flags)) {
+		switch {
+		case name == "app" || name == "server":
+		case c.isSwitch(name):
+			if c.On(name) {
+				parts = append(parts, "--"+name)
+			}
+		default:
+			parts = append(parts, "--"+name, c.valueOf(name))
+		}
+	}
+	if strings.HasPrefix(c.action.Args, "-") {
+		parts = append(parts, strings.Fields(c.action.Args)...)
+	}
+	return strings.Join(parts, " ")
+}
+
+func (c *Call) lineWith(app, server string, needs ...string) string {
+	line := c.line(app, server, 0)
+	for _, name := range needs {
+		if !c.given(name) {
+			line += " --" + name + " " + c.valueOf(name)
+		}
+	}
+	return line
+}
+
+func (c *Call) placeholders(words int, fill bool) []string {
+	args := c.action.Args
+	fields := strings.Fields(strings.Trim(args, "[]"))
+	switch {
+	case strings.HasPrefix(args, "-"):
+		return nil
+	case len(fields) == words:
+		return fields
+	case fill && len(fields) > words && !strings.HasPrefix(args, "["):
+		return fields
+	}
+	return slices.Repeat([]string{"<…>"}, words)
+}
+
+func (c *Call) isSwitch(name string) bool {
+	return slices.ContainsFunc(c.action.Flags, func(each Flag) bool { return each.Name == name && each.Value == "" })
+}
+
+func (c *Call) valueOf(name string) string {
+	for _, each := range c.action.Flags {
+		if each.Name == name && each.Value != "" {
+			return each.Value
+		}
+	}
+	return "<…>"
 }
 
 func parseAnywhere(flags *flag.FlagSet, args []string) error {

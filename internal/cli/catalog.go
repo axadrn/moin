@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"fmt"
-	"io"
 	"io/fs"
 	"strings"
 
@@ -11,6 +10,10 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
+
+var catalogThing = Thing{Name: "catalog", Does: "Open source apps to deploy", Actions: []Action{
+	{Does: "Open source apps to deploy with --catalog", Flags: []Flag{flagJSON}, Run: catalogList},
+}}
 
 type catalogEntry struct {
 	Name     string `json:"name"`
@@ -21,19 +24,16 @@ type catalogEntry struct {
 	Login    string `json:"login,omitempty"`
 }
 
-func catalogList(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("catalog", "catalog [--json]").withJSON()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	if flags.NArg() > 0 {
-		return flags.wrong()
+func catalogList(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
+	if len(c.Args) > 0 {
+		return c.wrong()
 	}
 	entries, err := catalogEntries()
 	if err != nil {
 		return err
 	}
-	if flags.json() {
+	if c.JSON() {
 		return printJSON(stdout, entries)
 	}
 	rows := [][]string{}

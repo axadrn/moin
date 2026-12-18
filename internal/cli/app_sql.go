@@ -14,36 +14,47 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-func sqlCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("sql", `sql "<query>" --app <app> --server <server> [--db <name>] [--limit 200] [--write] [--yes] [--json], or sql --tables --app <app> --server <server>`).withApp().withYes().withJSON()
-	tables := flags.Bool("tables", false, flags.does("tables"))
-	database := flags.String("db", "", flags.does("db"))
-	limit := flags.Int("limit", daemon.SQLLimit, flags.does("limit"))
-	write := flags.Bool("write", false, flags.does("write"))
-	noCopy := flags.Bool("no-copy", false, flags.does("no-copy"))
-	if err := flags.parse(args); err != nil {
+var sqlThing = Thing{Name: "sql", Does: "Ask the app's database", Actions: []Action{
+	{Args: `"<query>"`, Does: "Ask its database. --tables lists its tables", Flags: []Flag{
+		{"db", "<name>", "the database, when the app has several"},
+		{"limit", "<n>", "the most rows to show; default " + strconv.Itoa(daemon.SQLLimit)},
+		{"tables", "", "list the tables of the database"},
+		{"write", "", "let the statement change the data: " + build.Name + " asks first and takes a copy"},
+		{"no-copy", "", "with --write: no copy of the database before it"},
+		flagApp, flagServer, flagYes, flagJSON,
+	}, Run: sqlCommand},
+}}
+
+func sqlCommand(ctx context.Context, c *Call) error {
+	stdin, stdout := c.Stdin, c.Stdout
+	tables := c.On("tables")
+	database := c.Flag("db")
+	limit, err := c.Int("limit", daemon.SQLLimit)
+	if err != nil {
 		return err
 	}
+	write := c.On("write")
+	noCopy := c.On("no-copy")
 	words := 1
-	if *tables {
+	if tables {
 		words = 0
 	}
-	app, rest, err := appFlags(ctx, flags, words)
+	app, rest, err := appFlags(ctx, c, words)
 	if err != nil {
 		return err
 	}
 	if len(rest) < words {
-		return fmt.Errorf("say what to ask %s: `%s sql \"SELECT …\" --app %s --server %s`, or its tables with --tables", app, build.Name, app, flags.serverNamed())
+		return fmt.Errorf("say what to ask %s: `%s sql \"SELECT …\" --app %s --server %s`, or its tables with --tables", app, build.Name, app, c.Server())
 	}
-	line := []string{"sql", app, "--limit", strconv.Itoa(*limit)}
+	line := []string{"sql", app, "--limit", strconv.Itoa(limit)}
 	query := ""
 	switch {
-	case *tables:
+	case tables:
 		line = append(line, "--tables")
-	case *write:
+	case write:
 		query = rest[0]
 		line = append(line, "--write")
-		if *noCopy {
+		if noCopy {
 			line = append(line, "--no-copy")
 		}
 	default:
@@ -51,18 +62,18 @@ func sqlCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	}
 	ctx = onStderr(ctx, stdin)
 	prompts := colors(os.Stderr)
-	return onApp(ctx, flags, app, func(server string) error {
-		if *write && !*tables {
+	return onApp(ctx, c, app, func(server string) error {
+		if write && !tables {
 			fmt.Fprintln(prompts, "  "+strings.ReplaceAll(strings.TrimSpace(query), "\n", "\n  "))
 			question := fmt.Sprintf("Run this on %s? %s takes a copy of the database first.", app, build.Name)
-			if *noCopy {
+			if noCopy {
 				question = fmt.Sprintf("Run this on %s, without a copy of the database first?", app)
 			}
-			if err := confirm(ctx, flags.yes(), question); err != nil {
+			if err := confirm(ctx, c.Yes(), question); err != nil {
 				return err
 			}
 		}
-		result, err := askSQL(ctx, server, line, *database, query)
+		result, err := askSQL(ctx, server, line, database, query)
 		if err == nil && len(result.Choose) > 0 {
 			var chosen string
 			if chosen, err = chooseDatabase(ctx, app, result.Choose); err != nil {
@@ -73,10 +84,10 @@ func sqlCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 		if err != nil {
 			return err
 		}
-		if flags.json() {
+		if c.JSON() {
 			return printJSON(stdout, result)
 		}
-		if *write && !*tables {
+		if write && !tables {
 			done(stdout, "%s changed in %s of %s", human.Counted(result.Affected, "row", "rows"), result.Database, app)
 			if result.Copy != "" {
 				hint(stdout, "Undo it with", restoreLine(app, server, "", daemon.BeforeSQL))
@@ -141,7 +152,7 @@ func printRows(stdout io.Writer, result daemon.SQLResult) {
 }
 
 func hereSQL(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("here sql", "here sql <app> [--db <name>] [--limit 200] [--tables] [--write] [--no-copy]")
+	flags := newHereFlags("here sql", "here sql <app> [--db <name>] [--limit 200] [--tables] [--write] [--no-copy]")
 	request := daemon.SQL{}
 	flags.StringVar(&request.Database, "db", "", "the database")
 	flags.IntVar(&request.Limit, "limit", daemon.SQLLimit, "the most rows")

@@ -5,20 +5,17 @@ import (
 	"cmp"
 	"compress/gzip"
 	"context"
-	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
 	"filippo.io/age"
 
-	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/human"
@@ -26,6 +23,39 @@ import (
 	"github.com/axadrn/moin/protocol"
 	"golang.org/x/term"
 )
+
+var backupsThing = Thing{Name: "backups", Does: "Copies of the app's databases, checked every day", Actions: []Action{
+	{Does: "Where the copies go, the copies, the schedule and the last check", Flags: []Flag{
+		{"from", "<server>", "see the copies another server made, like one that is gone"},
+		flagApp, flagServer, flagJSON,
+	}, Run: backups},
+	{Name: "add", Does: "A copy into the bucket now", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: backupsAdd},
+	{Name: "restore", Does: "Go back to a copy. It can be undone", Flags: []Flag{
+		{"to", "<copy>", "a copy, a time in UTC, or an undo: see `" + build.Name + " backups`"},
+		{"db", "<name>", "the database, when the app has several"},
+		{"from", "<server>", "restore a copy another server made, like one that is gone"},
+		flagKeyFile, flagApp, flagServer, flagYes, flagJSON,
+	}, Run: backupsRestore},
+	{Name: "download", Does: "One copy, opened with your backup key, as a file", Flags: []Flag{
+		{"copy", "<copy>", "the copy, see `" + build.Name + " backups`"},
+		{"db", "<name>", "the database, when the app has several"},
+		{"out", "<file|->", "the file to write, - for stdout; default like my-app-<copy>.db"},
+		flagKeyFile, flagApp, flagServer,
+	}, Run: backupsDownload},
+	{Name: "set", Does: "An app's schedule with --every and --keep, the server's bucket with --bucket, or a backup key with --new-key", Flags: []Flag{
+		{"every", "<1h>", "take a copy of the app this often, like 15m, 1h or 1d"},
+		{"keep", "<7d>", "keep each copy of the app this long, like 7d or 30d"},
+		{"bucket", "<name>", "the bucket's name; the secret is asked or read from stdin"},
+		{"endpoint", "<url>", "the S3 endpoint, like https://s3.example.com; none for AWS"},
+		{"region", "<region>", "the region; default us-east-1"},
+		{"path", "<folder>", "a folder in the bucket for " + build.Name},
+		{"access-key", "<key>", "the access key ID"},
+		{"new-key", "", "a new backup key of yours, shown once on a terminal"},
+		{"public-key", "<age1pq1…>", "the public half of a backup key you have, instead of a new one"},
+		flagApp, flagServer, flagYes,
+	}, Run: backupsSet},
+	{Name: "confirm", Does: "Paste your backup key to show you have it", Flags: []Flag{flagKeyFile, flagServer}, Run: backupsConfirm},
+}}
 
 func sendJSON(ctx context.Context, server string, value any, args ...string) error {
 	body, err := json.Marshal(value)
@@ -38,81 +68,53 @@ func sendJSON(ctx context.Context, server string, value any, args ...string) err
 
 const shownCopies = 10
 
-func backups(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	if len(args) > 0 {
-		switch args[0] {
-		case "add":
-			return backupsAdd(ctx, args[1:], stdout)
-		case "download":
-			return backupsDownload(ctx, args[1:], stdin, stdout)
-		case "restore":
-			return backupsRestore(ctx, args[1:], stdin, stdout)
-		case "set":
-			return backupsSet(ctx, args[1:], stdin, stdout)
-		case "confirm":
-			return backupsConfirm(ctx, args[1:], stdin, stdout)
-		}
-	}
-	flags := newFlags("backups", "backups [--app <app>] [--server <server>] [--from <server>] [--json], or backups add|download|restore|set|confirm").withApp().withJSON()
-	from := flags.String("from", "", flags.does("from"))
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	if *from != "" {
-		if _, _, err := appFlags(ctx, flags, 0); err != nil {
+func backups(ctx context.Context, c *Call) error {
+	from := c.Flag("from")
+	if from != "" {
+		if _, _, err := appFlags(ctx, c, 0); err != nil {
 			return err
 		}
 	}
-	return printBackups(ctx, flags, *from, stdout)
+	return printBackups(ctx, c, from, c.Stdout)
 }
 
-func backupsSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("backups set", "backups set --app <app> --server <server> [--every <1h>] [--keep <7d>], or backups set --server <server> --bucket <name> [--endpoint <url>] [--region <region>] [--path <folder>] [--access-key <key>], or backups set --server <server> --new-key|--public-key <age1pq1…> [--yes]").withApp().withYes()
-	var set daemon.Schedule
-	flags.StringVar(&set.Every, "every", "", flags.does("every"))
-	flags.StringVar(&set.Keep, "keep", "", flags.does("keep"))
-	var bucket daemon.Bucket
-	flags.StringVar(&bucket.Bucket, "bucket", "", flags.does("bucket"))
-	flags.StringVar(&bucket.Endpoint, "endpoint", "", flags.does("endpoint"))
-	flags.StringVar(&bucket.Region, "region", "", flags.does("region"))
-	flags.StringVar(&bucket.Path, "path", "", flags.does("path"))
-	flags.StringVar(&bucket.AccessKey, "access-key", "", flags.does("access-key"))
-	newKey := flags.Bool("new-key", false, flags.does("new-key"))
-	public := flags.String("public-key", "", flags.does("public-key"))
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	schedule, setsBucket, setsKey := set != (daemon.Schedule{}), bucket != (daemon.Bucket{}), *newKey || *public != ""
+func backupsSet(ctx context.Context, c *Call) error {
+	stdin, stdout := c.Stdin, c.Stdout
+	set := daemon.Schedule{Every: c.Flag("every"), Keep: c.Flag("keep")}
+	bucket := daemon.Bucket{Bucket: c.Flag("bucket"), Endpoint: c.Flag("endpoint"), Region: c.Flag("region"), Path: c.Flag("path"), AccessKey: c.Flag("access-key")}
+	newKey := c.On("new-key")
+	public := c.Flag("public-key")
+	schedule, setsBucket, setsKey := set != (daemon.Schedule{}), bucket != (daemon.Bucket{}), newKey || public != ""
 	switch {
-	case schedule && (setsBucket || setsKey), setsBucket && *newKey, *newKey && *public != "":
+	case schedule && (setsBucket || setsKey), setsBucket && newKey, newKey && public != "":
 		return fmt.Errorf("%s backups set changes one thing at a time: an app's schedule, the bucket or the backup key. Only --public-key may come with --bucket. Type them one after the other", build.Name)
-	case flags.appNamed() != "" && (setsBucket || setsKey):
-		return fmt.Errorf("the bucket and the backup key are the server's, not an app's. Leave --app out: `%s backups set --server %s …`", build.Name, cmp.Or(flags.serverNamed(), "<server>"))
-	case schedule || flags.appNamed() != "":
-		return setSchedule(ctx, flags, set, stdout)
+	case c.App() != "" && (setsBucket || setsKey):
+		return fmt.Errorf("the bucket and the backup key are the server's, not an app's. Leave --app out: `%s backups set --server %s …`", build.Name, cmp.Or(c.Server(), "<server>"))
+	case schedule || c.App() != "":
+		return setSchedule(ctx, c, set, stdout)
 	}
-	server, _, err := serverFlags(ctx, flags, 0)
+	server, _, err := serverFlags(ctx, c, 0)
 	if err != nil {
 		return err
 	}
 	switch {
 	case setsBucket:
-		return setBucket(ctx, flags, server, bucket, *public, stdin, stdout)
+		return setBucket(ctx, c, server, bucket, public, stdin, stdout)
 	case setsKey:
-		return setBackupKey(ctx, flags, server, *public, stdin, stdout)
+		return setBackupKey(ctx, c, server, public, stdin, stdout)
 	}
 	return fmt.Errorf("%s backups set needs what to set. An app's schedule: `%s backups set --app <app> --server %s --every <1h> --keep <7d>`. The bucket: `%s backups set --server %s --bucket <name>`. Your backup key: `%s backups set --server %s --new-key`", build.Name, build.Name, server, build.Name, server, build.Name, server)
 }
 
-func setSchedule(ctx context.Context, flags *flagSet, set daemon.Schedule, stdout io.Writer) error {
-	app, _, err := appFlags(ctx, flags, 0)
+func setSchedule(ctx context.Context, c *Call, set daemon.Schedule, stdout io.Writer) error {
+	app, _, err := appFlags(ctx, c, 0)
 	if err != nil {
 		return err
 	}
 	if set == (daemon.Schedule{}) {
-		return fmt.Errorf("%s backups set needs --every or --keep, or both. Type: `%s`", build.Name, flags.lineWith(app, flags.serverNamed(), "every", "keep"))
+		return fmt.Errorf("%s backups set needs --every or --keep, or both. Type: `%s`", build.Name, c.lineWith(app, c.Server(), "every", "keep"))
 	}
-	return onApp(ctx, flags, app, func(server string) error {
+	return onApp(ctx, c, app, func(server string) error {
 		schedule, err := backupSchedule(ctx, server, app, set)
 		if err != nil {
 			return err
@@ -161,13 +163,13 @@ func printAppBackups(stdout io.Writer, backup appBackup) {
 	}
 }
 
-func printBackups(ctx context.Context, flags *flagSet, from string, stdout io.Writer) error {
+func printBackups(ctx context.Context, c *Call, from string, stdout io.Writer) error {
 	all := []appBackup{}
 	var servers []string
-	if server := flags.serverNamed(); server != "" {
+	if server := c.Server(); server != "" {
 		servers = append(servers, server)
 	}
-	err := eachApp(ctx, flags, func(server, app string) error {
+	err := eachApp(ctx, c, func(server, app string) error {
 		backup, err := loadAppBackups(ctx, server, app, from)
 		if err != nil {
 			return err
@@ -193,7 +195,7 @@ func printBackups(ctx context.Context, flags *flagSet, from string, stdout io.Wr
 	if len(servers) > 0 && len(tops) == 0 && len(all) == 0 {
 		return errReported
 	}
-	if flags.json() {
+	if c.JSON() {
 		return printJSON(stdout, struct {
 			Servers []serverBackups `json:"servers"`
 			Apps    []appBackup     `json:"apps"`
@@ -204,7 +206,7 @@ func printBackups(ctx context.Context, flags *flagSet, from string, stdout io.Wr
 		fmt.Fprintln(stdout)
 	}
 	if len(all) == 0 {
-		fmt.Fprintln(stdout, noApps(flags, "backups"))
+		fmt.Fprintln(stdout, noApps(c, "backups"))
 		hint(stdout, "Deploy one with", build.Name+" deploy --app <app> --server <server>")
 		return nil
 	}
@@ -302,21 +304,18 @@ func checkLine(database protocol.DatabaseBackup, now time.Time) string {
 	return terminal.Done("Checked " + human.Ago(*database.CheckedAt, now) + ": the copy marked checked restored and read fine")
 }
 
-func backupsAdd(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("backups add", "backups add --app <app> --server <server> [--json]").withApp().withJSON()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	app, _, err := appFlags(ctx, flags, 0)
+func backupsAdd(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
+	app, _, err := appFlags(ctx, c, 0)
 	if err != nil {
 		return err
 	}
-	return onApp(ctx, flags, app, func(server string) error {
+	return onApp(ctx, c, app, func(server string) error {
 		copied, err := backupNow(ctx, server, app, os.Stderr)
 		if err != nil {
 			return err
 		}
-		if flags.json() {
+		if c.JSON() {
 			return printJSON(stdout, copied)
 		}
 		for _, copy := range copied {
@@ -421,7 +420,7 @@ func backupKey(ctx context.Context, server string) (*daemon.BackupKey, error) {
 	return key, err
 }
 
-func setBackupKey(ctx context.Context, flags *flagSet, server, public string, stdin io.Reader, stdout io.Writer) error {
+func setBackupKey(ctx context.Context, c *Call, server, public string, stdin io.Reader, stdout io.Writer) error {
 	if public == "" && !shows(stdin, stdout) {
 		return fmt.Errorf("a new backup key is shown only on a terminal. Or give one you have: `%s backups set --server %s --public-key <age1pq1…>`", build.Name, server)
 	}
@@ -433,7 +432,7 @@ func setBackupKey(ctx context.Context, flags *flagSet, server, public string, st
 		return err
 	}
 	if has != nil {
-		if err := confirm(ctx, flags.yes(), replaceKey(server)); err != nil {
+		if err := confirm(ctx, c.Yes(), replaceKey(server)); err != nil {
 			return err
 		}
 	}
@@ -481,17 +480,12 @@ func newBackupKey(ctx context.Context, server, public string, stdin io.Reader, s
 	return confirmBackupKey(ctx, server, "", stdin, stdout)
 }
 
-func backupsConfirm(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("backups confirm", "backups confirm --server <server> [--key-file <file|->]").withServer()
-	keyFile := flags.String("key-file", "", flags.does("key-file"))
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	server, _, err := serverFlags(ctx, flags, 0)
+func backupsConfirm(ctx context.Context, c *Call) error {
+	server, _, err := serverFlags(ctx, c, 0)
 	if err != nil {
 		return err
 	}
-	return confirmBackupKey(ctx, server, *keyFile, stdin, stdout)
+	return confirmBackupKey(ctx, server, c.Flag("key-file"), c.Stdin, c.Stdout)
 }
 
 func confirmBackupKey(ctx context.Context, server, keyFile string, stdin io.Reader, stdout io.Writer) error {
@@ -618,7 +612,7 @@ func hereBucketKey(ctx context.Context, args []string, stdin io.Reader, stdout i
 		copy, err := daemon.KeyCopyHere(ctx, daemon.StateDir(), os.Stderr)
 		return respond(stdout, copy, err)
 	case "send":
-		flags := newFlags("here bucket key send", "here bucket key send <app> --db <name> [--copy <id>]")
+		flags := newHereFlags("here bucket key send", "here bucket key send <app> --db <name> [--copy <id>]")
 		database := flags.String("db", "", "the database")
 		copy := flags.String("copy", "", "the copy")
 		app, err := hereApp(flags, args[1:])
@@ -630,7 +624,7 @@ func hereBucketKey(ctx context.Context, args []string, stdin io.Reader, stdout i
 	return usageError("usage: here bucket key [set|confirm|copy|send]")
 }
 
-func setBucket(ctx context.Context, flags *flagSet, server string, bucket daemon.Bucket, public string, stdin io.Reader, stdout io.Writer) error {
+func setBucket(ctx context.Context, c *Call, server string, bucket daemon.Bucket, public string, stdin io.Reader, stdout io.Writer) error {
 	if err := checkPublicKey(server, public); err != nil {
 		return err
 	}
@@ -639,7 +633,7 @@ func setBucket(ctx context.Context, flags *flagSet, server string, bucket daemon
 		return err
 	}
 	if public != "" && has != nil {
-		if err := confirm(ctx, flags.yes(), replaceKey(server)); err != nil {
+		if err := confirm(ctx, c.Yes(), replaceKey(server)); err != nil {
 			return err
 		}
 	}
@@ -711,203 +705,4 @@ func askBucket(ctx context.Context, on tty, bucket *daemon.Bucket) error {
 	secret, err := on.secret(ctx, "Secret key:")
 	bucket.SecretKey = secret
 	return err
-}
-
-func alerts(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	verb := ""
-	if len(args) > 0 {
-		verb = args[0]
-	}
-	switch verb {
-	case "add":
-		return addAlert(ctx, args[1:], stdin, stdout)
-	case "rm":
-		return removeAlert(ctx, args[1:], stdin, stdout)
-	}
-	flags := newFlags("alerts", "alerts [--server <server>] [--json]").withServer().withJSON()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	list := []serverAlerts{}
-	err := eachServer(ctx, flags, []string{"alerts"}, func(server string, names []string) {
-		if names == nil {
-			names = []string{}
-		}
-		list = append(list, serverAlerts{Server: server, Alerts: names})
-	})
-	if err != nil {
-		return err
-	}
-	if flags.json() {
-		return printJSON(stdout, list)
-	}
-	if len(list) == 0 {
-		noServers(stdout)
-		return nil
-	}
-	for _, each := range list {
-		fmt.Fprintln(stdout, terminal.Heading(each.Server, ""))
-		if len(each.Alerts) == 0 {
-			note(stdout, "Alerts nobody yet: what goes wrong only shows in its log.")
-		}
-		for index, name := range each.Alerts {
-			fmt.Fprintln(stdout, terminal.Item(strconv.Itoa(index+1)+"  "+name, ""))
-		}
-	}
-	hint(stdout, "Add one with", build.Name+" alerts add telegram --server "+listedServer(list[0].Server, len(list)))
-	return nil
-}
-
-type serverAlerts struct {
-	Server string   `json:"server"`
-	Alerts []string `json:"alerts"`
-}
-
-func addAlert(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("alerts add", "alerts add <kind> --server <server>: telegram [--token <bot-token>] [--chat-id <id>], or slack|discord|webhook [--url <url>], or email [--to <address>] [--smtp <host:port>] [--user <user>] [--from <address>], the password is asked or read from stdin").withServer()
-	var destination alert.Destination
-	flags.StringVar(&destination.Token, "token", "", flags.does("token"))
-	flags.StringVar(&destination.ChatID, "chat-id", "", flags.does("chat-id"))
-	flags.StringVar(&destination.URL, "url", "", flags.does("url"))
-	flags.StringVar(&destination.To, "to", "", flags.does("to"))
-	flags.StringVar(&destination.SMTP, "smtp", "", flags.does("smtp"))
-	flags.StringVar(&destination.User, "user", "", flags.does("user"))
-	flags.StringVar(&destination.From, "from", "", flags.does("from"))
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	server, rest, err := serverFlags(ctx, flags, 1)
-	if err != nil {
-		return err
-	}
-	if len(rest) == 1 {
-		destination.Kind = rest[0]
-	}
-	if on, ok := onTerminal(ctx); ok {
-		err = askAlert(ctx, on, &destination)
-	} else {
-		err = checkAlert(destination)
-	}
-	if err != nil {
-		return err
-	}
-	if destination.Kind == "email" {
-		password, err := readSecret(ctx, stdin, "Password of "+destination.User+" at "+destination.SMTP+":")
-		if err != nil {
-			return err
-		}
-		if password == "" {
-			return errors.New("no password, nothing changed. Type it when asked, or pipe it in")
-		}
-		destination.Password = password
-	}
-	if destination.Kind == "webhook" {
-		destination.Secret = rand.Text()
-	}
-	if err := sendJSON(ctx, server, destination, "alerts", "add"); err != nil {
-		return err
-	}
-	done(stdout, "A test alert went out. %s alerts %s from now on", server, destination.Kind)
-	if destination.Secret != "" {
-		fmt.Fprintln(stdout, "Its signing secret, shown only now: "+destination.Secret)
-		fmt.Fprintln(stdout, "Every post carries "+alert.SignatureHeader+": sha256= and the hex HMAC-SHA256 of the body with it.")
-	}
-	return nil
-}
-
-var alertKinds = []string{"telegram", "slack", "discord", "webhook", "email"}
-
-type alertValue struct {
-	flag  string
-	value *string
-}
-
-func alertValues(destination *alert.Destination) []alertValue {
-	switch destination.Kind {
-	case "telegram":
-		return []alertValue{{"token", &destination.Token}, {"chat-id", &destination.ChatID}}
-	case "email":
-		return []alertValue{{"to", &destination.To}, {"smtp", &destination.SMTP}, {"user", &destination.User}}
-	}
-	return []alertValue{{"url", &destination.URL}}
-}
-
-func checkAlert(destination alert.Destination) error {
-	if !slices.Contains(alertKinds, destination.Kind) {
-		return fmt.Errorf("name where alerts go: %s, like `%s alerts add telegram --server my-server`", strings.Join(alertKinds, ", "), build.Name)
-	}
-	for _, each := range alertValues(&destination) {
-		if *each.value == "" {
-			return fmt.Errorf("%s alerts need --%s", destination.Kind, each.flag)
-		}
-	}
-	return nil
-}
-
-func askAlert(ctx context.Context, on tty, destination *alert.Destination) error {
-	if destination.Kind == "" {
-		var kinds []terminal.Choice
-		for _, kind := range alertKinds {
-			kinds = append(kinds, terminal.Choice{Name: kind})
-		}
-		index, err := on.pick(ctx, "Where do alerts go?", kinds, 0)
-		if err != nil {
-			return err
-		}
-		destination.Kind = alertKinds[index]
-	}
-	if !slices.Contains(alertKinds, destination.Kind) {
-		return fmt.Errorf("alerts go to %s, not %s", strings.Join(alertKinds, ", "), destination.Kind)
-	}
-	for _, each := range alertValues(destination) {
-		if *each.value != "" {
-			continue
-		}
-		question := "The " + each.flag + " for " + destination.Kind + ":"
-		var answer string
-		var err error
-		if each.flag == "token" {
-			answer, err = on.secret(ctx, question)
-		} else {
-			answer, err = on.input(ctx, question, "")
-		}
-		if err != nil {
-			return err
-		}
-		if answer == "" {
-			return fmt.Errorf("no %s, nothing changed", each.flag)
-		}
-		*each.value = answer
-	}
-	if destination.Kind == "email" && destination.From == "" {
-		from, err := on.input(ctx, "From address, Enter skips:", "")
-		if err != nil {
-			return err
-		}
-		destination.From = from
-	}
-	return nil
-}
-
-func removeAlert(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("alerts rm", "alerts rm <n> --server <server> [--yes]").withServer().withYes()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	server, rest, err := serverFlags(ctx, flags, 1)
-	if err != nil {
-		return err
-	}
-	if len(rest) != 1 {
-		return flags.wrong()
-	}
-	number := rest[0]
-	if err := confirm(ctx, flags.yes(), fmt.Sprintf("Remove alert %s from %s?", number, server)); err != nil {
-		return err
-	}
-	if err := sshRun(ctx, server, hereLine("alerts", "rm", number), nil, io.Discard, os.Stderr); err != nil {
-		return err
-	}
-	done(stdout, "Removed alert %s from %s", number, server)
-	return nil
 }

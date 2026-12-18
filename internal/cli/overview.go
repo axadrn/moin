@@ -1,0 +1,162 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/ui/terminal"
+)
+
+var overviewThing = Thing{Name: "", Does: "Every server. Every app. What needs you", Actions: []Action{
+	{Does: "Every server. Every app. What needs you", Flags: []Flag{flagJSON}, Run: overview},
+}}
+
+func overview(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
+	if len(c.Args) > 0 {
+		return c.wrong()
+	}
+	if app := c.App(); app != "" {
+		if err := checkApp(app); err != nil {
+			return err
+		}
+	}
+	servers, err := loadServers()
+	if err != nil {
+		return err
+	}
+	if len(servers) == 0 && !c.JSON() {
+		welcome(stdout)
+		return nil
+	}
+	if server := c.Server(); server != "" {
+		servers = []string{server}
+	}
+	rows := askServers(ctx, servers)
+	if app := c.App(); app != "" {
+		for index := range rows {
+			rows[index].status.Apps = slices.DeleteFunc(rows[index].status.Apps, func(each daemon.AppStatus) bool { return each.Name != app })
+		}
+		rows = slices.DeleteFunc(rows, func(row serverRow) bool { return row.err == nil && len(row.status.Apps) == 0 })
+	}
+	latest := knownLatest()
+	if c.JSON() {
+		return printJSON(stdout, overviewJSON(rows, latest))
+	}
+	if len(rows) == 0 {
+		fmt.Fprintln(stdout, noApps(c, "apps"))
+		return nil
+	}
+	printApps(stdout, rows)
+	printNeeds(stdout, rows, latest)
+	return nil
+}
+
+func welcome(w io.Writer) {
+	fmt.Fprintln(w, terminal.Mark.Render(build.Name)+"  your app on your server. Backups checked every day.")
+	fmt.Fprintln(w)
+	steps := [][]string{
+		{"  " + terminal.Muted.Render("1"), command(w, build.Name+" servers add <user@host>"), terminal.Muted.Render("any server you can ssh to. It gets " + build.Name + " and a name")},
+		{"  " + terminal.Muted.Render("2"), command(w, "cd my-app"), terminal.Muted.Render("the app's folder, a git repository")},
+		{"  " + terminal.Muted.Render("3"), command(w, build.Name+" deploy --app my-app --server <name>"), terminal.Muted.Render("your app, live, with its backups")},
+	}
+	fmt.Fprintln(w, terminal.Table(nil, steps, 0))
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, terminal.Muted.Render("All commands: ")+command(w, build.Name+" help")+terminal.Muted.Render("   Docs: https://moin.run/docs"))
+}
+
+func printNeeds(stdout io.Writer, rows []serverRow, latest string) {
+	var lines []string
+	for _, row := range rows {
+		if row.err != nil {
+			lines = append(lines, terminal.Failed(commands(stdout, explain(row.err))))
+			continue
+		}
+		for _, app := range row.status.Apps {
+			if app.Stopped {
+				lines = append(lines, terminal.Muted.Render(app.Name+" is stopped. Start it with ")+command(stdout, build.Name+" start --app "+app.Name+" --server "+row.server))
+			}
+		}
+		for _, need := range row.status.AllNeeds(row.server) {
+			if need.Soft {
+				lines = append(lines, terminal.Muted.Render(need.Text)+"\n  "+command(stdout, need.Command))
+				continue
+			}
+			lines = append(lines, needLine(stdout, need.Text, need.Command))
+		}
+		if !row.status.Cloud {
+			lines = append(lines, needLine(stdout, row.server+" reports to no watcher. Nobody notices when it is gone.", build.Name+" watcher connect --server "+row.server))
+		}
+		if build.NewerVersion(latest, row.status.Version) {
+			lines = append(lines, outdatedLine(stdout, row.server, latest))
+		}
+	}
+	if len(lines) == 0 {
+		return
+	}
+	fmt.Fprintln(stdout)
+	for _, line := range lines {
+		fmt.Fprintln(stdout, line)
+	}
+}
+
+func needLine(w io.Writer, text, next string) string {
+	return terminal.Warn(text + "\n  " + command(w, next))
+}
+
+func printApps(stdout io.Writer, rows []serverRow) {
+	lines := [][]string{}
+	for _, row := range rows {
+		if row.err != nil {
+			lines = append(lines, []string{terminal.Bold.Render(row.server), "", "", badge(stdout, terminal.Badge(terminal.StatusFailed, unreachable(row.err)), unreachable(row.err)), ""})
+			continue
+		}
+		if len(row.status.Apps) == 0 {
+			lines = append(lines, []string{terminal.Bold.Render(row.server), terminal.Muted.Render("no apps"), "", "", ""})
+		}
+		for _, app := range row.status.Apps {
+			domain := strings.Join(app.Addresses, " ")
+			if app.Password {
+				domain += "  " + terminal.Muted.Render("password on")
+			}
+			deploy := "v" + strconv.Itoa(app.Release)
+			if app.Catalog != "" {
+				deploy += "  " + terminal.Muted.Render(app.Catalog+" "+app.Version)
+			}
+			lines = append(lines, []string{terminal.Bold.Render(row.server), app.Name, deploy, appState(stdout, app), domain})
+		}
+	}
+	table(stdout, []string{"SERVER", "APP", "DEPLOY", "STATE", "DOMAIN"}, lines)
+}
+
+type serverJSON struct {
+	Server    string             `json:"server"`
+	Version   string             `json:"version,omitempty"`
+	Latest    string             `json:"latest"`
+	Outdated  bool               `json:"outdated"`
+	Error     string             `json:"error,omitempty"`
+	Apps      []daemon.AppStatus `json:"apps"`
+	Cloud     bool               `json:"cloud"`
+	PublicSSH bool               `json:"public_ssh"`
+}
+
+func overviewJSON(rows []serverRow, latest string) []serverJSON {
+	list := []serverJSON{}
+	for _, row := range rows {
+		entry := serverJSON{Server: row.server, Version: row.status.Version, Latest: latest, Outdated: build.NewerVersion(latest, row.status.Version), Apps: row.status.Apps, Cloud: row.status.Cloud, PublicSSH: row.status.PublicSSH}
+		if row.err != nil {
+			entry.Error = explain(row.err)
+		}
+		if entry.Apps == nil {
+			entry.Apps = []daemon.AppStatus{}
+		}
+		list = append(list, entry)
+	}
+	return list
+}

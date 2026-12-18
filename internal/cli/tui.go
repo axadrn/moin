@@ -15,7 +15,7 @@ func openTUI(ctx context.Context, stdout io.Writer) error {
 		return err
 	}
 	if len(servers) == 0 {
-		return overview(ctx, "", nil, stdout)
+		return overview(ctx, &Call{Stdout: stdout})
 	}
 	latest := knownLatest()
 	return tui.Run(ctx, tui.CLI{
