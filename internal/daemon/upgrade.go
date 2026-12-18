@@ -8,12 +8,20 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/axadrn/moin/internal/build"
 )
 
 func UpgradeHere(ctx context.Context, dir string, out io.Writer) error {
 	a := newApps(dir)
 	var failed []error
+	if err := moveCloudConfig(); err != nil {
+		failed = append(failed, fmt.Errorf("move the cloud config in %s: %w", ConfigFile(), err))
+	}
 	var moved []string
 	for _, app := range a.names() {
 		if err := a.moveDeploys(app, out); err != nil {
@@ -119,4 +127,74 @@ func replaceInFile(path, from, to string) error {
 		return nil
 	}
 	return writeWhole(path, bytes.ReplaceAll(body, []byte(from), []byte(to)))
+}
+
+func moveCloudConfig() error {
+	file := ConfigFile()
+	if _, err := os.Stat(file); errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	unlock, err := fileLock(configLockFile())
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	body, err := os.ReadFile(file)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var doc yaml.Node
+	if err := yaml.Unmarshal(body, &doc); err != nil {
+		return err
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) != 1 || doc.Content[0].Kind != yaml.MappingNode {
+		return nil
+	}
+	root := doc.Content[0]
+	watchersAt, hasCloud := -1, false
+	for i := 0; i+1 < len(root.Content); i += 2 {
+		switch root.Content[i].Value {
+		case "watchers":
+			watchersAt = i
+		case "cloud":
+			hasCloud = true
+		}
+	}
+	if watchersAt < 0 {
+		return nil
+	}
+	var found *yaml.Node
+	if !hasCloud {
+		found = matchingCloudEntry(root.Content[watchersAt+1])
+	}
+	if found != nil {
+		root.Content[watchersAt].Value = "cloud"
+		root.Content[watchersAt+1] = found
+	} else {
+		root.Content = slices.Delete(root.Content, watchersAt, watchersAt+2)
+	}
+	updated, err := yaml.Marshal(&doc)
+	if err != nil {
+		return err
+	}
+	return writeWhole(file, updated)
+}
+
+func matchingCloudEntry(list *yaml.Node) *yaml.Node {
+	if list.Kind != yaml.SequenceNode {
+		return nil
+	}
+	for _, item := range list.Content {
+		if item.Kind != yaml.MappingNode {
+			continue
+		}
+		var entry Cloud
+		if item.Decode(&entry) == nil && strings.TrimRight(entry.URL, "/") == build.CloudURL() {
+			return item
+		}
+	}
+	return nil
 }

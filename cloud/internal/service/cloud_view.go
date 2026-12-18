@@ -109,13 +109,8 @@ func databaseName(name, app string) string {
 	return name + " in " + app
 }
 
-<<<<<<< HEAD:cloud/internal/service/cloud_view.go
 func (w *WorkspaceCloud) appView(server string, app report.App, now time.Time) model.AppView {
-	a := model.AppView{Name: app.Name, State: "v" + strconv.Itoa(app.Release) + " running"}
-=======
-func (w *Watcher) appView(server string, app report.App, now time.Time) model.AppView {
 	a := model.AppView{Name: app.Name, State: "v" + strconv.Itoa(app.Deploy) + " running"}
->>>>>>> origin/main:cloud/internal/service/watcher_view.go
 	switch {
 	case app.Running:
 	case app.Stopped:

@@ -85,7 +85,7 @@ func TestOneWordPerThing(t *testing.T) {
 	pattern := regexp.MustCompile(`(^|[^\w.-])(hub|control plane|watchers?)([^\w.-]|$)`)
 	fset := token.NewFileSet()
 	for _, path := range trackedFiles(t, "*.go") {
-		if strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, "_templ.go") || path == "cloud/internal/model/compare.go" {
+		if strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, "_templ.go") || path == "cloud/internal/model/compare.go" || path == "internal/daemon/upgrade.go" {
 			continue
 		}
 		file, err := parser.ParseFile(fset, path, nil, 0)

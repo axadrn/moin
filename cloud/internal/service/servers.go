@@ -50,7 +50,7 @@ func (s *Store) ServerByToken(token string) (workspaceID, name string, err error
 	return workspaceID, name, err
 }
 
-func (s *Store) WatchedWorkspaces() ([]string, error) {
+func (s *Store) CloudWorkspaces() ([]string, error) {
 	rows, err := s.db.Query(`SELECT DISTINCT workspace_id FROM servers ORDER BY workspace_id`)
 	if err != nil {
 		return nil, err

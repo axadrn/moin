@@ -54,7 +54,7 @@ func (c *Cloud) Counts() *Counts {
 }
 
 func (c *Cloud) Load() error {
-	ids, err := c.store.WatchedWorkspaces()
+	ids, err := c.store.CloudWorkspaces()
 	if err != nil {
 		return err
 	}

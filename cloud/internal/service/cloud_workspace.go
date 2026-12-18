@@ -81,9 +81,6 @@ func tooOld(version string) bool {
 	return build.NewerVersion(oldestReport, version)
 }
 
-<<<<<<< HEAD:cloud/internal/service/cloud_workspace.go
-func (w *WorkspaceCloud) SetServers(servers []string) {
-=======
 func trimOld(r report.Report) report.Report {
 	if !tooOld(r.Version) {
 		return r
@@ -91,8 +88,7 @@ func trimOld(r report.Report) report.Report {
 	return report.Report{Server: r.Server, Version: r.Version, EverySeconds: r.EverySeconds, Needs: []report.Need{{Text: "Outdated", Command: build.Name + " update"}}}
 }
 
-func (w *Watcher) SetServers(servers []string) {
->>>>>>> origin/main:cloud/internal/service/watcher.go
+func (w *WorkspaceCloud) SetServers(servers []string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.servers = slices.Sorted(slices.Values(servers))

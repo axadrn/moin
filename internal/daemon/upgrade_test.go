@@ -7,10 +7,13 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/axadrn/moin/internal/build"
 )
 
 func oldLayout(t *testing.T, a *apps, app string) string {
 	t.Helper()
+	useConfig(t, "")
 	old := a.oldDeploysDir(app)
 	for _, number := range []int{1, 2} {
 		folder := filepath.Join(old, strconv.Itoa(number))
@@ -121,5 +124,56 @@ func TestMountsFromTheOldFolder(t *testing.T) {
 		if got := mountsFrom(sources, old); got != want {
 			t.Errorf("mountsFrom(%q) = %v, want %v", sources, got, want)
 		}
+	}
+}
+
+func TestUpgradeMovesCloudConfig(t *testing.T) {
+	t.Setenv(build.Env("CLOUD_URL"), "https://cloud.example.com")
+	file := useConfig(t, strings.Join([]string{
+		"# server config",
+		"name: web-1",
+		"# cloud reporting",
+		"watchers:",
+		"  - url: https://other.example.com",
+		"    token: a",
+		"  - url: https://cloud.example.com/",
+		"    token: b",
+		"alerts:",
+		"  - kind: telegram",
+		"    token: bot-token",
+		`    chat_id: "12345"`,
+		"",
+	}, "\n"))
+	for range 2 {
+		if err := UpgradeHere(t.Context(), t.TempDir(), io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	config, err := readConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := Cloud{URL: "https://cloud.example.com/", Token: "b"}
+	if config.Name != "web-1" || config.Cloud == nil || *config.Cloud != want {
+		t.Fatalf("config = %+v, want web-1 and %+v", config, want)
+	}
+	if len(config.Alerts) != 1 || config.Alerts[0].Kind != "telegram" || config.Alerts[0].Token != "bot-token" || config.Alerts[0].ChatID != "12345" {
+		t.Fatalf("alerts = %+v, want the telegram alert kept", config.Alerts)
+	}
+	body, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(body), "watchers") || !strings.Contains(string(body), "# server config") || !strings.Contains(string(body), "# cloud reporting") {
+		t.Fatalf("config.yml after upgrade:\n%s", body)
+	}
+
+	useConfig(t, "watchers:\n  - url: https://other.example.com\n    token: a\n")
+	if err := UpgradeHere(t.Context(), t.TempDir(), io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	config, err = readConfig()
+	if err != nil || config.Cloud != nil {
+		t.Fatalf("other watcher left cloud = %+v, %v", config.Cloud, err)
 	}
 }
