@@ -2,7 +2,7 @@
 title: "Roadmap"
 description: "What moin does today. What comes next. What comes later. No dates."
 group: "Reference"
-order: 5
+order: 6
 ---
 
 moin is in beta. It runs real sites today. There are no dates.
@@ -19,7 +19,7 @@ moin is in beta. It runs real sites today. There are no dates.
 - **`--json`** on every reading command, for scripts and AI agents. [CLI](/docs/cli)
 - **`moin follow`**: the server watches a branch and deploys each new commit. CI needs no key to your server. [Deploy from CI](/docs/deploy#deploy-from-ci)
 - **Encrypted backups**: each copy encrypted on the server before it leaves, for the server's key and for yours. [Encryption](/docs/backups#encryption)
-- **Security**: public SSH closes after the first deploy, only Tailscale from then on. Cloudflare Tunnel and a firewall with `moin secure`. [Security](/docs/security)
+- **Security**: public SSH closes after the first deploy, only Tailscale from then on. Cloudflare Tunnel and a firewall with `moin server secure`. [Security](/docs/security)
 - **A copy your server can't delete**, at moin cloud. [moin cloud](/docs/cloud#a-copy-your-server-cant-delete)
 
 ## Later

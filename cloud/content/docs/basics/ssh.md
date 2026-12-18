@@ -1,6 +1,6 @@
 ---
 title: "SSH and keys"
-description: "SSH is how your laptop logs in to your server. Make a key. Give the server its public half. moin servers add gives it a name."
+description: "SSH is how your laptop logs in to your server. Make a key. Give the server its public half. moin server add gives it a name."
 group: "Basics"
 order: 3
 ---
@@ -78,10 +78,10 @@ Type `yes`. SSH notes the server's own key in `~/.ssh/known_hosts`. Next time, i
 Typing the IP each time is tiring. moin gives the server a short name of its own, once, when you add it:
 
 ```bash
-moin servers add root@203.0.113.7
+moin server add root@203.0.113.7
 ```
 
-moin asks for the name, like `my-server`, and keeps it on the server. From then on every moin command takes the name: `moin deploy --app my-app --server my-server`. A teammate who adds the same server gets the same name, without typing it.
+moin asks for the name, like `my-server`, and keeps it on the server. From then on every moin command takes the name: `moin app deploy --app my-app --server my-server`. A teammate who adds the same server gets the same name, without typing it.
 
 moin reaches the server the way `ssh root@203.0.113.7` does, with the same keys and the same `~/.ssh/known_hosts`.
 
@@ -97,22 +97,22 @@ Host my-box
   IdentityFile ~/.ssh/work_ed25519
 ```
 
-Then `moin servers add my-box`. `my-box` is only how this laptop reaches it. The server keeps the name moin asks for.
+Then `moin server add my-box`. `my-box` is only how this laptop reaches it. The server keeps the name moin asks for.
 
 ## More people. More keys.
 
 Each person makes their own key on their own laptop. Never share one key.
 
 ```bash
-moin keys --server my-server
-moin keys add anna.pub --name anna --server my-server
-moin keys rm anna --server my-server
+moin key --server my-server
+moin key add anna.pub --name anna --server my-server
+moin key rm anna --server my-server
 ```
 
-`moin keys add` takes Anna's public key, from her `.pub` file, and her name. A private key never leaves a laptop: moin refuses one. [The team](/docs/security#the-team)
+`moin key add` takes Anna's public key, from her `.pub` file, and her name. A private key never leaves a laptop: moin refuses one. [The team](/docs/security#the-team)
 
 ## If it goes wrong
 
 - **`Permission denied (publickey)`.** The server does not know this key. Check that the `.pub` line is on the server, and that `IdentityFile` names the right file.
-- **Lost the laptop.** Take its key out from another laptop: `moin keys rm ada --server my-server`. Or in your provider's web console.
+- **Lost the laptop.** Take its key out from another laptop: `moin key rm ada --server my-server`. Or in your provider's web console.
 - **The private key leaked.** Same: take it out now, and make a new one.

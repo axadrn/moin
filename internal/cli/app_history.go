@@ -15,13 +15,9 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var deploysThing = Thing{Name: "deploys", Does: "The app's deploys", Actions: []Action{
-	{Args: "[v12]", Does: "The deploys: from where, what, how they ended. With v12: what deploy v12 printed", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: deploys},
-}}
-
 var deployName = regexp.MustCompile(`^v[0-9]+$`)
 
-func deploys(ctx context.Context, c *Call) error {
+func history(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
 	if n := len(c.Args); n > 0 && deployName.MatchString(c.Args[n-1]) {
 		app, rest, err := appFlags(ctx, c, 1)
@@ -86,7 +82,7 @@ func printDeploys(stdout io.Writer, server, app string, list []daemon.DeployReco
 	}
 	table(stdout, []string{"DEPLOY", "WHEN", "FROM", "WHAT", "STATE", "TOOK"}, rows)
 	if len(list) > 0 && list[0].Status == "failed" {
-		hint(stdout, "Why it failed:", fmt.Sprintf("%s deploys v%d --app %s --server %s", build.Name, list[0].Number, app, server))
+		hint(stdout, "Why it failed:", fmt.Sprintf("%s app history v%d --app %s --server %s", build.Name, list[0].Number, app, server))
 	}
 }
 

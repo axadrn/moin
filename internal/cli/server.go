@@ -20,13 +20,21 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var serversThing = Thing{Name: "servers", Does: "The servers this laptop knows", Actions: []Action{
+var serverThing = Thing{Name: "server", Does: "Your servers", Actions: []Action{
 	{Does: "Your servers, and if " + cloudName + " watches them", Flags: []Flag{flagJSON}, Run: listServersCommand},
 	{Name: "add", Args: "<user@host>", Does: "Add a server. A new one gets " + build.Name + " and a name", Flags: []Flag{
 		{"name", "<name>", "the name of a new server, like web-1; asked on a terminal"},
 		flagYes,
 	}, Run: addServer},
 	{Name: "rm", Does: "Forget one. Nothing changes on it", Flags: []Flag{flagServer, flagYes}, Run: removeServer},
+	{Name: "secure", Does: "SSH only over Tailscale. A firewall for the rest", Flags: []Flag{
+		{"tunnel", "off", "off: the web on ports 80 and 443 again, not through the tunnel"},
+		flagServer,
+	}, Run: secure},
+	{Name: "update", Does: "Update a server to this CLI's version", Flags: []Flag{
+		{"public-key", "<age1pq1…>", "the public half of a post-quantum backup key you have, for a server with none or one of the old kind"},
+		flagServer,
+	}, Run: updateServerCommand},
 }}
 
 const statusTimeout = 15 * time.Second
@@ -102,7 +110,7 @@ func knownServer(name string) (string, error) {
 	if len(names) > 0 {
 		yours = " Yours: " + strings.Join(names, ", ") + "."
 	}
-	return "", fmt.Errorf("no server by that name on this laptop.%s Add it: `%s servers add <user@host>`", yours, build.Name)
+	return "", fmt.Errorf("no server by that name on this laptop.%s Add it: `%s server add <user@host>`", yours, build.Name)
 }
 
 func parseServers(text string) []serverLine {
@@ -222,9 +230,9 @@ func outdatedLine(w io.Writer, server, latest string) string {
 
 func updateCommands(server, latest string) []string {
 	if build.NewerVersion(latest, build.Version) {
-		return []string{build.Name + " update", build.Name + " update --server " + server}
+		return []string{build.Name + " update", build.Name + " server update --server " + server}
 	}
-	return []string{build.Name + " update --server " + server}
+	return []string{build.Name + " server update --server " + server}
 }
 
 func addServer(ctx context.Context, c *Call) error {
@@ -242,7 +250,7 @@ func addServer(ctx context.Context, c *Call) error {
 	if index := slices.IndexFunc(lines, func(each serverLine) bool { return each.target == word }); index >= 0 {
 		line, server = lines[index], lines[index].name
 	} else if known, ok := findServer(word); ok {
-		return fmt.Errorf("%s is the name of a server here, reached at %s. Add another server by its address: `%s servers add <user@host>`", word, known.target, build.Name)
+		return fmt.Errorf("%s is the name of a server here, reached at %s. Add another server by its address: `%s server add <user@host>`", word, known.target, build.Name)
 	}
 	info, err := probe(ctx, server)
 	if err != nil {
@@ -267,13 +275,13 @@ func addServer(ctx context.Context, c *Call) error {
 	case status.Name != "" && !daemon.ValidServerName(status.Name):
 		return fmt.Errorf("the server calls itself %q, which cannot name a server. Fix name: in its /etc/%s/config.yml", status.Name, build.Name)
 	case tooOld:
-		return fmt.Errorf("%s runs %s %s, which does not say its name. Whoever has it on their laptop updates it first: `%s update --server <name>`. Then add it again: `%s servers add %s`", line.target, build.Name, info.version, build.Name, build.Name, line.target)
+		return fmt.Errorf("%s runs %s %s, which does not say its name. Whoever has it on their laptop updates it first: `%s server update --server <name>`. Then add it again: `%s server add %s`", line.target, build.Name, info.version, build.Name, build.Name, line.target)
 	case status.Name == "":
 		if name, err = askName(ctx, line.target, name); err != nil {
 			return err
 		}
 	case name != "" && name != status.Name:
-		return fmt.Errorf("this server is called %s. Its name stays: `%s servers add %s` without --name", status.Name, build.Name, line.target)
+		return fmt.Errorf("this server is called %s. Its name stays: `%s server add %s` without --name", status.Name, build.Name, line.target)
 	default:
 		name = status.Name
 	}
@@ -300,7 +308,7 @@ func addServer(ctx context.Context, c *Call) error {
 		_ = forgetServer(old)
 	}
 	if info.version == "" {
-		done(stdout, "%s runs %s now. Deploy an app from its folder: `%s deploy --app <app> --server %s`", line.name, build.Name, build.Name, line.name)
+		done(stdout, "%s runs %s now. Deploy an app from its folder: `%s app deploy --app <app> --server %s`", line.name, build.Name, build.Name, line.name)
 		return nil
 	}
 	done(stdout, "This is %s, with %s. `%s` shows it now", line.name, human.Counted(len(status.Apps), "app", "apps"), build.Name)
@@ -310,7 +318,7 @@ func addServer(ctx context.Context, c *Call) error {
 func askName(ctx context.Context, target, given string) (string, error) {
 	on, ok := onTerminal(ctx)
 	if given == "" && !ok {
-		return "", fmt.Errorf("the new server needs a name: `%s servers add %s --name <name>`", build.Name, target)
+		return "", fmt.Errorf("the new server needs a name: `%s server add %s --name <name>`", build.Name, target)
 	}
 	if given == "" {
 		var err error
@@ -323,7 +331,7 @@ func askName(ctx context.Context, target, given string) (string, error) {
 
 func nameFree(name, target string) error {
 	if line, ok := findServer(name); ok && line.target != target {
-		return fmt.Errorf("you have a server named %s already, at %s. The same one at a new address: `%s servers rm --server %s` first. Another server: add it with another name", name, line.target, build.Name, name)
+		return fmt.Errorf("you have a server named %s already, at %s. The same one at a new address: `%s server rm --server %s` first. Another server: add it with another name", name, line.target, build.Name, name)
 	}
 	return nil
 }
@@ -335,7 +343,7 @@ func removeServer(ctx context.Context, c *Call) error {
 		return err
 	}
 	if _, ok := onTerminal(ctx); !c.Yes() && !ok {
-		return fmt.Errorf("this forgets %s on this laptop. Without a terminal, add --yes. Type: `%s servers rm --server %s --yes`", server, build.Name, server)
+		return fmt.Errorf("this forgets %s on this laptop. Without a terminal, add --yes. Type: `%s server rm --server %s --yes`", server, build.Name, server)
 	}
 	if err := confirm(ctx, c.Yes(), "Forget "+server+" on this laptop?"); err != nil {
 		return err

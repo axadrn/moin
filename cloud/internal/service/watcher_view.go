@@ -173,7 +173,7 @@ func databaseLine(server, app string, db report.Database, now time.Time) model.L
 	line := model.LineView{Name: db.Name + " (" + db.Kind + ")", State: copied + " " + proven}
 	what := databaseName(db.Name, app)
 	if db.LastCopy.IsZero() {
-		line.Problem = &model.Need{What: "No copy of " + what + " yet.", Command: build.Name + " backups set --server " + server + " --bucket <name>"}
+		line.Problem = &model.Need{What: "No copy of " + what + " yet.", Command: build.Name + " backup set --server " + server + " --bucket <name>"}
 	}
 	if !db.LastCheck.IsZero() && !db.CheckOK {
 		line.State = "Restore check failed " + ago(now, db.LastCheck) + ". " + copied
