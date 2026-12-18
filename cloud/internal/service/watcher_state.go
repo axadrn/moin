@@ -45,6 +45,7 @@ type domain struct {
 	Against int
 	Turning time.Time
 	Since   time.Time
+	Code    string
 	Reason  string
 	Alerted bool
 	Visited time.Time
@@ -56,6 +57,7 @@ type outage struct {
 	Domain  string
 	Started time.Time
 	Ended   time.Time
+	Code    string
 	Reason  string
 }
 
@@ -162,10 +164,11 @@ func later(a, b time.Time) time.Time {
 	return b
 }
 
-func (d *domain) visited(up bool, reason string, at time.Time) {
+func (d *domain) visited(code, reason string, at time.Time) {
 	d.Visited = at
+	up := code == ""
 	if !up {
-		d.Reason = reason
+		d.Code, d.Reason = code, reason
 	}
 	if up != d.Down {
 		d.Against = 0
@@ -222,11 +225,11 @@ func (s *state) domainAlert(name string, now time.Time) (alert.Message, bool) {
 	srv := s.Servers[d.Server]
 	if d.Down && !d.Alerted && srv != nil && !srv.Silent {
 		d.Alerted = true
-		s.addOutage(outage{Server: d.Server, App: d.App, Domain: name, Started: d.Since, Reason: d.Reason})
+		s.addOutage(outage{Server: d.Server, App: d.App, Domain: name, Started: d.Since, Code: d.Code, Reason: d.Reason})
 		return alert.Message{
 			Event: "down", Server: d.Server, App: d.App,
 			Title: name + " is down",
-			Text: "No good answer from outside since " + clock(d.Since) + ": " + d.Reason + ".\n" +
+			Text: "No good answer from outside since " + clock(d.Since) + ": " + withCode(d.Reason, d.Code) + ".\n" +
 				d.Server + " still reports, so look at the app: " + build.Name + " app logs --app " + d.App + " --server " + d.Server,
 		}, true
 	}
@@ -276,6 +279,13 @@ func appsOf(r report.Report) string {
 	return "\nApps on it: " + strings.Join(names, ", ") + more + "."
 }
 
+func withCode(reason, code string) string {
+	if code == "" {
+		return reason
+	}
+	return reason + " (" + code + ")"
+}
+
 func clock(t time.Time) string { return t.UTC().Format("2006-01-02 15:04 UTC") }
 
 func spoken(d time.Duration) string {
@@ -321,7 +331,7 @@ func loadState(db *sql.DB, workspace string) (*state, error) {
 		return nil, err
 	}
 
-	drows, err := db.Query(`SELECT domain, server, app, down, against, turning, since, reason, alerted, visited FROM domains WHERE workspace_id = ?`, workspace)
+	drows, err := db.Query(`SELECT domain, server, app, down, against, turning, since, code, reason, alerted, visited FROM domains WHERE workspace_id = ?`, workspace)
 	if err != nil {
 		return nil, err
 	}
@@ -331,7 +341,7 @@ func loadState(db *sql.DB, workspace string) (*state, error) {
 		var d domain
 		var down, alerted int
 		var turning, since, visited int64
-		if err := drows.Scan(&name, &d.Server, &d.App, &down, &d.Against, &turning, &since, &d.Reason, &alerted, &visited); err != nil {
+		if err := drows.Scan(&name, &d.Server, &d.App, &down, &d.Against, &turning, &since, &d.Code, &d.Reason, &alerted, &visited); err != nil {
 			return nil, err
 		}
 		d.Down = down != 0
@@ -345,7 +355,7 @@ func loadState(db *sql.DB, workspace string) (*state, error) {
 		return nil, err
 	}
 
-	orows, err := db.Query(`SELECT server, app, domain, started, ended, reason FROM outages WHERE workspace_id = ? ORDER BY id`, workspace)
+	orows, err := db.Query(`SELECT server, app, domain, started, ended, code, reason FROM outages WHERE workspace_id = ? ORDER BY id`, workspace)
 	if err != nil {
 		return nil, err
 	}
@@ -353,7 +363,7 @@ func loadState(db *sql.DB, workspace string) (*state, error) {
 	for orows.Next() {
 		var o outage
 		var started, ended int64
-		if err := orows.Scan(&o.Server, &o.App, &o.Domain, &started, &ended, &o.Reason); err != nil {
+		if err := orows.Scan(&o.Server, &o.App, &o.Domain, &started, &ended, &o.Code, &o.Reason); err != nil {
 			return nil, err
 		}
 		o.Started = fromUnix(started)
@@ -396,14 +406,14 @@ func saveState(db *sql.DB, workspace string, s *state) error {
 	}
 	for _, name := range slices.Sorted(maps.Keys(s.Domains)) {
 		d := s.Domains[name]
-		if _, err := tx.Exec(`INSERT INTO domains (workspace_id, domain, server, app, down, against, turning, since, reason, alerted, visited) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			workspace, name, d.Server, d.App, toInt(d.Down), d.Against, toUnix(d.Turning), toUnix(d.Since), d.Reason, toInt(d.Alerted), toUnix(d.Visited)); err != nil {
+		if _, err := tx.Exec(`INSERT INTO domains (workspace_id, domain, server, app, down, against, turning, since, code, reason, alerted, visited) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			workspace, name, d.Server, d.App, toInt(d.Down), d.Against, toUnix(d.Turning), toUnix(d.Since), d.Code, d.Reason, toInt(d.Alerted), toUnix(d.Visited)); err != nil {
 			return err
 		}
 	}
 	for _, o := range s.Outages {
-		if _, err := tx.Exec(`INSERT INTO outages (workspace_id, server, app, domain, started, ended, reason) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			workspace, o.Server, o.App, o.Domain, toUnix(o.Started), toUnix(o.Ended), o.Reason); err != nil {
+		if _, err := tx.Exec(`INSERT INTO outages (workspace_id, server, app, domain, started, ended, code, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			workspace, o.Server, o.App, o.Domain, toUnix(o.Started), toUnix(o.Ended), o.Code, o.Reason); err != nil {
 			return err
 		}
 	}
