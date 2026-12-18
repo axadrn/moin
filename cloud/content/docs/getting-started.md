@@ -103,7 +103,7 @@ moin connects to `my-server` at its tailnet address from then on. For `ssh` of y
 moin
 ```
 
-On a terminal, this opens the terminal UI: three tabs, Apps, Servers and Backups, live. Pick an app and press `l` for its logs. `ctrl+k` runs any command, `1` `2` `3` switch the tab, `?` shows the keys, `q` quits. Under the tabs moin says what needs you, with the command that settles it. [The terminal UI](/docs/cli#the-terminal-ui)
+On a terminal, this opens the terminal UI: three tabs, Apps, Servers and Backups, live. Pick an app and press Enter for its logs. `ctrl+k` runs any command, `1` `2` `3` switch the tab, `?` shows the keys, `q` quits. Under the tabs moin says what needs you, with the command that settles it. [The terminal UI](/docs/cli#the-terminal-ui)
 
 Before your first server, `moin` shows three steps instead: `moin server add <user@host>`, `cd my-app`, `moin app deploy --app <app> --server <name>`.
 

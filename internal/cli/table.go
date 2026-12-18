@@ -13,6 +13,7 @@ type Action struct {
 	Args  string                                   `json:"args,omitempty"`
 	Asks  []Ask                                    `json:"asks,omitempty"`
 	Needs []string                                 `json:"needs,omitempty"`
+	Reads bool                                     `json:"reads,omitempty"`
 	Does  string                                   `json:"does"`
 	Flags []Flag                                   `json:"flags,omitempty"`
 	Check func(c *Call) error                      `json:"-"`
@@ -60,5 +61,5 @@ var things = []Thing{
 }
 
 var helpThing = Thing{Name: "help", Does: "Show this help", Actions: []Action{
-	{Does: "Show this help", Flags: []Flag{flagJSON}},
+	{Reads: true, Does: "Show this help", Flags: []Flag{flagJSON}},
 }}

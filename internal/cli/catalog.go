@@ -12,7 +12,7 @@ import (
 )
 
 var catalogThing = Thing{Name: "catalog", Does: "Open source apps to deploy", Actions: []Action{
-	{Does: "Open source apps to deploy with --catalog", Flags: []Flag{flagJSON}, Run: catalogList},
+	{Reads: true, Does: "Open source apps to deploy with --catalog", Flags: []Flag{flagJSON}, Run: catalogList},
 }}
 
 type catalogEntry struct {

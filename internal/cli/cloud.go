@@ -23,7 +23,7 @@ import (
 )
 
 var cloudThing = Thing{Name: "cloud", Does: "Servers that report to " + cloudName, Actions: []Action{
-	{Does: "Which servers report to " + cloudName + ". Your plan", Flags: []Flag{flagJSON}, Run: watcherList},
+	{Reads: true, Does: "Which servers report to " + cloudName + ". Your plan", Flags: []Flag{flagJSON}, Run: watcherList},
 	{Name: "connect", Needs: []string{"server"}, Does: "The server reports to " + cloudName + ". Signs you in", Flags: []Flag{flagServer}, Run: watcherConnect},
 	{Name: "disconnect", Needs: []string{"server"}, Does: "It no longer does", Flags: []Flag{flagServer, flagYes}, Run: watcherDisconnect},
 	{Name: "logout", Does: "Sign this laptop out of " + cloudName, Run: watcherLogout},

@@ -35,10 +35,11 @@ func (m *model) View() tea.View {
 		padSide + m.header(cw),
 		padSide + rule(cw),
 	}
-	bodyRows := max(m.height-5, 3)
+	foot := append([]string{rule(cw), m.statusLine()}, m.keys(cw)...)
+	bodyRows := max(m.height-2-len(foot), 3)
 
 	var body []string
-	if m.run != nil {
+	if m.shown() {
 		body = m.outputView(cw, bodyRows)
 	} else {
 		body = m.splitBody(cw, bodyRows)
@@ -65,11 +66,10 @@ func (m *model) View() tea.View {
 	for len(lines) < 2+bodyRows {
 		lines = append(lines, "")
 	}
-	lines = append(lines[:2+bodyRows],
-		padSide+rule(cw),
-		padSide+m.statusLine(cw),
-		padSide+m.keys(cw),
-	)
+	lines = lines[:2+bodyRows]
+	for _, line := range foot {
+		lines = append(lines, padSide+line)
+	}
 	for len(lines) < m.height {
 		lines = append(lines, "")
 	}
@@ -238,7 +238,10 @@ func (m *model) listLines(width int) []listRow {
 			key := appKey{server.name, app.Name}
 			name := terminal.Pad(terminal.Fit(app.Name, nameWidth), nameWidth)
 			state := appState(app) + "  " + terminal.Dim.Render(releaseName(app.Release))
-			if m.tab == backupsTab {
+			switch {
+			case m.changing() && m.run.job.flags["app"] == key.app && m.run.job.flags["server"] == key.server:
+				state = terminal.Busy(m.frame, m.run.job.command.Words[len(m.run.job.command.Words)-1])
+			case m.tab == backupsTab:
 				state = m.backupChip(key)
 			}
 			rows = append(rows, m.row(key == m.selected, name+"  "+state, width))
@@ -711,21 +714,25 @@ func modal(title string, lines []string, width int) string {
 		Render(strings.Join(content, "\n"))
 }
 
-func (m *model) statusLine(width int) string {
-	if m.asking != nil || m.help {
+func (m *model) statusLine() string {
+	if m.run == nil || !m.run.hidden {
 		return m.message
 	}
-	return terminal.Spread(m.message, footer(0, globalKeys), width)
+	line := terminal.Spinner(m.frame) + " " + m.run.line
+	if said := m.run.lines; len(said) > 0 {
+		line += terminal.Muted.Render(" · " + said[len(said)-1])
+	}
+	return line + terminal.Took(time.Since(m.run.since))
 }
 
-func (m *model) keys(width int) string {
+func (m *model) keys(width int) []string {
 	switch {
 	case m.asking != nil:
-		return terminal.Keys(width, m.asking.part.Keys()...)
+		return terminal.KeyLines(width, m.asking.part.Keys()...)
 	case m.help:
-		return terminal.Keys(width, "any key", "closes the help")
+		return terminal.KeyLines(width, "any key", "closes the help")
 	}
-	return footer(width, m.mode())
+	return footer(width, m.mode(), globalKeys)
 }
 
 func (m *model) helpLines() []string {

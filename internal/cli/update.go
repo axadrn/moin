@@ -25,7 +25,7 @@ var updateThing = Thing{Name: "update", Does: "Update this CLI, then every serve
 }}
 
 var versionThing = Thing{Name: "version", Does: "Show the version", Actions: []Action{
-	{Does: "Show the version", Flags: []Flag{flagJSON}, Run: version},
+	{Reads: true, Does: "Show the version", Flags: []Flag{flagJSON}, Run: version},
 }}
 
 const checkEvery = time.Hour

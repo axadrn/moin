@@ -59,6 +59,18 @@ func TestTheTUIRunsEveryCommand(t *testing.T) {
 	}
 }
 
+func TestOnlyReadingCommandsRunWithoutAReview(t *testing.T) {
+	reading := []string{"", "server", "app", "app history", "app logs", "app sql", "app compose", "env", "domain", "network", "password", "follow", "catalog", "backup", "backup download", "key", "registry", "alert", "cloud", "version", "help"}
+	for _, thing := range things {
+		for _, action := range thing.Actions {
+			name := strings.TrimSpace(thing.Name + " " + action.Name)
+			if action.Reads != slices.Contains(reading, name) {
+				t.Errorf("moin %s: Reads is %v. A command that changes nothing reads, every other one does not", name, action.Reads)
+			}
+		}
+	}
+}
+
 func TestTheTUIAnswersOnTheWire(t *testing.T) {
 	runs, _ := fakeServer(t, "")
 	questions, asked := io.Pipe()

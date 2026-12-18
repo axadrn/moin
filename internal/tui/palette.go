@@ -13,6 +13,7 @@ type job struct {
 	command Command
 	words   []string
 	flags   map[string]string
+	review  bool
 }
 
 func (m *model) openPalette() tea.Cmd {
@@ -24,7 +25,7 @@ func (m *model) openPalette() tea.Cmd {
 		if p.Stopped() {
 			return nil
 		}
-		return m.prepare(m.cli.Commands[p.Picked()], nil)
+		return m.prepare(m.cli.Commands[p.Picked()], nil, true)
 	})
 	return nil
 }
@@ -47,11 +48,15 @@ func (m *model) runLine(line string) tea.Cmd {
 		return nil
 	}
 	command := m.cli.Commands[found]
-	return m.prepare(command, words[len(command.Words):])
+	return m.prepare(command, words[len(command.Words):], false)
 }
 
-func (m *model) prepare(command Command, preset []string) tea.Cmd {
-	j := &job{command: command, flags: map[string]string{}}
+func (m *model) prepare(command Command, preset []string, palette bool) tea.Cmd {
+	m.message = ""
+	j := &job{command: command, flags: map[string]string{}, review: command.Review}
+	if palette {
+		j.review = j.review || slices.ContainsFunc(command.Flags, func(flag Flag) bool { return flag.Name != "app" && flag.Name != "server" })
+	}
 	key, _ := m.selection()
 	for _, flag := range command.Flags {
 		switch {
@@ -68,8 +73,11 @@ func (m *model) prepare(command Command, preset []string) tea.Cmd {
 }
 
 func (m *model) askWord(j *job, index int) tea.Cmd {
-	if index == len(j.command.Asks) {
+	if index == len(j.command.Asks) && j.review {
 		return m.review(j, 0)
+	}
+	if index == len(j.command.Asks) {
+		return m.launch(j)
 	}
 	ask := j.command.Asks[index]
 	i := &terminal.Input{Question: ask.Question, Value: ask.Value}
@@ -101,7 +109,7 @@ func (m *model) review(j *job, cursor int) tea.Cmd {
 			return nil
 		}
 		if p.Picked() == 0 {
-			return m.launch(j.args())
+			return m.launch(j)
 		}
 		return m.change(j, p.Picked())
 	})

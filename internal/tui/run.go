@@ -18,6 +18,8 @@ import (
 
 type run struct {
 	id      int
+	job     *job
+	back    *job
 	line    string
 	cancel  func()
 	events  chan tea.Msg
@@ -27,6 +29,7 @@ type run struct {
 	took    time.Duration
 	ended   bool
 	failed  bool
+	hidden  bool
 	scroll  int
 }
 
@@ -45,12 +48,29 @@ type endedMsg struct {
 	err error
 }
 
-func (m *model) launch(args []string) tea.Cmd {
+func (m *model) changing() bool {
+	return m.run != nil && !m.run.ended && !m.run.job.command.Reads
+}
+
+func (m *model) shown() bool {
+	return m.run != nil && !m.run.hidden
+}
+
+func (m *model) launch(j *job) tea.Cmd {
+	if m.changing() {
+		m.message = terminal.Warn(m.run.line + " still runs. Wait for it, or stop it with esc")
+		return nil
+	}
+	var back *job
+	if m.run != nil && m.run.job.command.Reads {
+		back = m.run.job
+	}
 	m.closeRun()
 	m.runs++
 	ctx, cancel := context.WithCancel(m.ctx)
-	r := &run{id: m.runs, line: shellLine(args), cancel: cancel, events: make(chan tea.Msg), since: time.Now()}
-	m.run, m.message = r, ""
+	args := j.args()
+	r := &run{id: m.runs, job: j, back: back, line: shellLine(args), cancel: cancel, events: make(chan tea.Msg), since: time.Now()}
+	m.run = r
 	output, outputDone, err := os.Pipe()
 	if err != nil {
 		return r.fail(err)
@@ -169,12 +189,20 @@ func (m *model) gotEnded(msg endedMsg) tea.Cmd {
 		m.asking = nil
 	}
 	stopped := r.failed && !slices.ContainsFunc(r.lines, func(line string) bool { return strings.HasPrefix(line, terminal.SymbolFailed+" ") })
-	if stopped || !r.failed && quiet(r.lines) {
+	var back tea.Cmd
+	switch {
+	case stopped || !r.failed && quiet(r.lines):
 		m.message = r.result()
-		m.closeRun()
+		if r.hidden {
+			m.closeRun()
+		} else {
+			back = m.leave()
+		}
+	case r.hidden:
+		r.hidden = false
 	}
 	m.facts = map[appKey]*facts{}
-	return tea.Batch(m.askAll(), m.askFacts())
+	return tea.Batch(m.askAll(), m.askFacts(), back)
 }
 
 func quiet(lines []string) bool {
@@ -204,6 +232,15 @@ func (r *run) result() string {
 		return terminal.Muted.Render(last)
 	}
 	return terminal.Done("Done.") + terminal.Took(r.took)
+}
+
+func (m *model) leave() tea.Cmd {
+	back := m.run.back
+	m.closeRun()
+	if back == nil {
+		return nil
+	}
+	return m.launch(back)
 }
 
 func (m *model) closeRun() {

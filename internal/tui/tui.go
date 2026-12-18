@@ -24,10 +24,12 @@ type CLI struct {
 }
 
 type Command struct {
-	Words []string
-	Does  string
-	Asks  []Ask
-	Flags []Flag
+	Words  []string
+	Does   string
+	Asks   []Ask
+	Flags  []Flag
+	Reads  bool
+	Review bool
 }
 
 type Ask struct {

@@ -25,7 +25,7 @@ import (
 )
 
 var backupThing = Thing{Name: "backup", Does: "Backups of the app's databases, checked every day", Actions: []Action{
-	{Does: "Where the copies go, the copies, the schedule and the last check", Flags: []Flag{
+	{Reads: true, Does: "Where the copies go, the copies, the schedule and the last check", Flags: []Flag{
 		{"from", "<server>", "see the copies another server made, like one that is gone"},
 		flagApp, flagServer, flagJSON,
 	}, Run: backups},
@@ -36,7 +36,7 @@ var backupThing = Thing{Name: "backup", Does: "Backups of the app's databases, c
 		{"from", "<server>", "restore a copy another server made, like one that is gone"},
 		flagKeyFile, flagApp, flagServer, flagYes, flagJSON,
 	}, Run: backupsRestore},
-	{Name: "download", Needs: []string{"app", "server"}, Does: "One copy, opened with your backup key, as a file", Flags: []Flag{
+	{Name: "download", Reads: true, Needs: []string{"app", "server"}, Does: "One copy, opened with your backup key, as a file", Flags: []Flag{
 		{"copy", "<copy>", "the copy, see `" + build.Name + " backup`"},
 		{"db", "<name>", "the database, when the app has several"},
 		{"out", "<file|->", "the file to write, - for stdout; default like my-app-<copy>.db"},

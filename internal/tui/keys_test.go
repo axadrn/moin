@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -10,13 +11,15 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
+var arrows = map[string]string{"up": "↑", "down": "↓", "left": "←", "right": "→"}
+
 func TestEveryModeShowsItsOwnKeys(t *testing.T) {
 	var global []string
 	for _, key := range globalKeys.keys {
 		global = append(global, key.keys...)
 	}
 	for _, each := range append(modes, globalKeys) {
-		shown := footer(0, each)
+		shown := strings.Join(footer(0, each), " ")
 		var used []string
 		for _, key := range each.keys {
 			if !strings.Contains(shown, key.label) || !strings.Contains(shown, key.does) {
@@ -29,7 +32,7 @@ func TestEveryModeShowsItsOwnKeys(t *testing.T) {
 				if each.name != globalKeys.name && slices.Contains(global, pressed) {
 					t.Errorf("%s: %s is a global key too", each.name, pressed)
 				}
-				if !strings.Contains(key.label, strings.NewReplacer("up", "↑", "down", "↓").Replace(pressed)) {
+				if !strings.Contains(key.label, cmp.Or(arrows[pressed], pressed)) {
 					t.Errorf("%s: the label %q does not show %s", each.name, key.label, pressed)
 				}
 				used = append(used, pressed)

@@ -84,33 +84,41 @@ It has three tabs. The top line says which one is open and what needs you.
 The terminal UI runs the CLI. Every action is a command of the table below, run by the same `moin` in the background:
 
 1. A key or `ctrl+k` picks the command. The selected app and its server are filled in.
-2. A window shows the exact command line. Its optional flags are listed under it: pick one to set it. `enter` on Run runs it.
+2. A command that only reads runs at once, like the logs. A command that changes something and does not ask first, like a restart, shows its exact command line in a window: `enter` on Run runs it. From `ctrl+k`, the window also lists the optional flags: pick one to set it.
 3. The output shows as it comes, with a spinner. Every question the command asks shows in a window, the same as on the CLI: a list, a question, a hidden secret or a `y/N`. A secret goes to the command, never into its command line.
-4. A clear result line. The data loads again at once. Output worth reading, or an error, stays until `esc`.
+4. A clear result line. The data loads again at once. Output worth reading, or an error, stays until `esc`. After an action started from the logs, the logs come back.
+
+A change keeps running when you switch the tab: the status line shows it, and its row says what it does. Its questions still show. Until it ends, no other command starts.
 
 `ctrl+k` lists every command, with what it does. Type to filter, `enter` picks one. The logs follow until `esc`. `app sql` and `app exec` ask for the query or the command in a field first. Nothing takes over the screen: no shell, no pager.
 
-Each view shows its own keys on the bottom line. The keys that work everywhere sit on the line above.
+Each view shows its own keys at the bottom, then the keys that work everywhere.
 
 | Key | Where | What it does |
 | --- | --- | --- |
 | `1` `2` `3` | everywhere | the tab: Apps, Servers, Backups |
+| `tab` or `→` | everywhere | the next tab |
+| `shift+tab`, `←` or `h` | everywhere | the tab before |
 | `ctrl+k` | everywhere | every command |
 | `?` | everywhere | the keys of this view. Any key closes them |
 | `q` | everywhere | quit |
-| `↑` `↓` | a tab | select |
-| `l` | Apps | the app's logs, following: `moin app logs --follow` |
-| `r` | Apps | restart it: `moin app restart` |
-| `b` | Apps | go back to an older deploy: `moin app rollback` |
-| `d` | Apps | its domains: `moin domain` |
-| `n` | Apps | the networks of its server: `moin network` |
+| `↑` `↓`, or `k` `j` | a tab | select |
+| `enter` | Apps | the app's logs, following |
 | `enter` | Servers | its apps |
 | `enter` | Backups | put a database back to a copy: `moin backup restore` |
-| `c` | Backups | a copy now: `moin backup add` |
-| `↑` `↓` | output | scroll |
-| `esc` | output | stop the command, or back once it ended |
+| `l` | an app | its logs, following: `moin app logs --follow` |
+| `r` | an app | restart it: `moin app restart` |
+| `b` | an app | go back to an older deploy: `moin app rollback` |
+| `d` | an app | its domains: `moin domain` |
+| `n` | an app | the networks of its server: `moin network` |
+| `o` | an app | open its address in your browser |
+| `c` | an app | a copy of its databases now: `moin backup add` |
+| `R` | an app | put a database back to a copy: `moin backup restore` |
+| `C` | an app | the compose file moin runs: `moin app compose` |
+| `↑` `↓`, `k` `j`, `pgup` `pgdown` | output | scroll |
+| `esc` or `backspace` | output | stop the command, or back once it ended |
 
-A domain on the Apps tab is a link: most terminals open it with a click.
+The keys of an app work on the Apps and Backups tabs and in the output, for the selected app.
 
 Before your first server, `moin` shows three steps: `moin server add <user@host>`, `cd my-app`, `moin app deploy --app my-app --server <name>`. Without a terminal, `moin` prints the table instead. So does `moin app`.
 

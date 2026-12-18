@@ -18,7 +18,7 @@ import (
 )
 
 var envThing = Thing{Name: "env", Does: "The app's env vars", Actions: []Action{
-	{Does: "The names of the env vars, never a value", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: env},
+	{Reads: true, Does: "The names of the env vars, never a value", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: env},
 	{Name: "set", Args: "[<NAME>]", Asks: []Ask{{"Which env var?", ""}}, Needs: []string{"app", "server"}, Does: "Set one. The value is asked or read from stdin. --file sets each name of a .env file, the others stay", Flags: []Flag{
 		{"file", "<file|->", "set each name of this .env file, - for stdin. Shows the names first"},
 		flagApp, flagServer, flagYes,

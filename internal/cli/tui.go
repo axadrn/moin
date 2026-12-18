@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/axadrn/moin/internal/tui"
@@ -40,7 +41,8 @@ func tuiCommands() []tui.Command {
 	var commands []tui.Command
 	for _, thing := range things {
 		for _, action := range thing.Actions {
-			command := tui.Command{Words: strings.Fields(thing.Name + " " + action.Name), Does: action.Does}
+			command := tui.Command{Words: strings.Fields(thing.Name + " " + action.Name), Does: action.Does, Reads: action.Reads}
+			command.Review = !action.Reads && !slices.Contains(action.Flags, flagYes)
 			for _, flag := range action.Flags {
 				if flag != flagJSON && flag != flagYes {
 					command.Flags = append(command.Flags, tui.Flag{Name: flag.Name, Value: flag.Value, Does: flag.Does})
