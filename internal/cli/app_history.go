@@ -78,9 +78,9 @@ func printDeploys(stdout io.Writer, server, app string, list []daemon.DeployReco
 		if !deploy.Ended.IsZero() {
 			took = human.Duration(deploy.Ended.Sub(deploy.At))
 		}
-		rows = append(rows, []string{"v" + strconv.Itoa(deploy.Number), human.Ago(deploy.At, now), deployFrom(deploy), deploy.What(), deployState(stdout, deploy), took})
+		rows = append(rows, []string{"v" + strconv.Itoa(deploy.Number), human.Ago(deploy.At, now), deployFrom(deploy), deployState(stdout, deploy), took, deploy.What()})
 	}
-	table(stdout, []string{"DEPLOY", "WHEN", "FROM", "WHAT", "STATE", "TOOK"}, rows)
+	table(stdout, []string{"DEPLOY", "WHEN", "FROM", "STATE", "TOOK", "WHAT"}, rows)
 	if len(list) > 0 && list[0].Status == "failed" {
 		hint(stdout, "Why it failed:", fmt.Sprintf("%s app history v%d --app %s --server %s", build.Name, list[0].Number, app, server))
 	}
