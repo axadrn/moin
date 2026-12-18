@@ -50,38 +50,6 @@ func (s *Store) ServerByToken(token string) (workspaceID, name string, err error
 	return workspaceID, name, err
 }
 
-var ErrNameTaken = errors.New("another server of this workspace has that name")
-
-func (s *Store) RenameServer(token, name string) (old string, err error) {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return "", err
-	}
-	defer tx.Rollback()
-	var workspaceID string
-	err = tx.QueryRow(`SELECT workspace_id, name FROM servers WHERE token_hash = ?`, hash(token)).Scan(&workspaceID, &old)
-	if errors.Is(err, sql.ErrNoRows) {
-		return "", ErrNotFound
-	}
-	if err != nil || old == name {
-		return old, err
-	}
-	var taken int
-	if err := tx.QueryRow(`SELECT count(*) FROM servers WHERE workspace_id = ? AND name = ?`, workspaceID, name).Scan(&taken); err != nil {
-		return old, err
-	}
-	if taken > 0 {
-		return old, ErrNameTaken
-	}
-	if _, err := tx.Exec(`UPDATE servers SET name = ? WHERE token_hash = ?`, name, hash(token)); err != nil {
-		return old, err
-	}
-	if _, err := tx.Exec(`UPDATE copies SET server = ? WHERE workspace_id = ? AND server = ?`, name, workspaceID, old); err != nil {
-		return old, err
-	}
-	return old, tx.Commit()
-}
-
 func (s *Store) WatchedWorkspaces() ([]string, error) {
 	rows, err := s.db.Query(`SELECT DISTINCT workspace_id FROM servers ORDER BY workspace_id`)
 	if err != nil {

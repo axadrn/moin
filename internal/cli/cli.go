@@ -183,8 +183,6 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		return knocks(ctx, rest, stdout)
 	case "watcher":
 		return watcherCommand(ctx, rest, stdin, stdout)
-	case "config":
-		return configCommand(rest, stdout)
 	case "here":
 		return here(ctx, rest, stdin, stdout)
 	case "daemon":

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"regexp"
-	"strings"
 
 	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/internal/build"
@@ -77,63 +76,6 @@ func (c Config) check() error {
 func CheckName(name string) error {
 	if !serverName.MatchString(name) {
 		return fmt.Errorf("%q is not a server name: letters, digits, dots, dashes, underscores and @", name)
-	}
-	return nil
-}
-
-func renameInConfig(path, old, name string) error {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	var doc yaml.Node
-	if err := yaml.Unmarshal(data, &doc); err != nil {
-		return fmt.Errorf("%s: %w", path, err)
-	}
-	key := serverKey(&doc, old)
-	if key == nil {
-		return fmt.Errorf("%s has no server %s", path, old)
-	}
-	lines := strings.SplitAfter(string(data), "\n")
-	line := lines[key.Line-1]
-	at := key.Column - 1
-	if key.Style&(yaml.DoubleQuotedStyle|yaml.SingleQuotedStyle) != 0 {
-		at++
-	}
-	if at > len(line) || !strings.HasPrefix(line[at:], old) {
-		return fmt.Errorf("%s: the name %s is not where it should be", path, old)
-	}
-	written := name
-	if key.Style&(yaml.DoubleQuotedStyle|yaml.SingleQuotedStyle) == 0 {
-		out, err := yaml.Marshal(name)
-		if err != nil {
-			return err
-		}
-		written = strings.TrimSuffix(string(out), "\n")
-	}
-	lines[key.Line-1] = line[:at] + written + line[at+len(old):]
-	temp := path + ".tmp"
-	if err := os.WriteFile(temp, []byte(strings.Join(lines, "")), 0o600); err != nil {
-		return err
-	}
-	return os.Rename(temp, path)
-}
-
-func serverKey(doc *yaml.Node, old string) *yaml.Node {
-	if len(doc.Content) == 0 {
-		return nil
-	}
-	root := doc.Content[0]
-	for i := 0; i+1 < len(root.Content); i += 2 {
-		if root.Content[i].Value != "servers" {
-			continue
-		}
-		servers := root.Content[i+1]
-		for j := 0; j+1 < len(servers.Content); j += 2 {
-			if servers.Content[j].Value == old {
-				return servers.Content[j]
-			}
-		}
 	}
 	return nil
 }

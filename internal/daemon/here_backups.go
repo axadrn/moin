@@ -403,23 +403,6 @@ func RemoveAlertHere(number int) error {
 	})
 }
 
-func SendTestAlertHere(ctx context.Context) error {
-	config, err := LoadConfig()
-	if err != nil {
-		return err
-	}
-	if len(config.Alerts) == 0 {
-		return errors.New("the server has no alerts yet: add one with `" + serverCommand(config.Name, "alerts", "add", "<kind>") + "`")
-	}
-	var failed error
-	for _, destination := range config.Alerts {
-		if err := alert.Send(ctx, destination, testAlert(config)); err != nil {
-			failed = errors.Join(failed, fmt.Errorf("%s: %w", alertName(destination), err))
-		}
-	}
-	return failed
-}
-
 func testAlert(config Config) alert.Message {
 	return alert.Message{Event: "test", Server: config.Name, Title: "a test alert from " + config.Name, Text: "Alerts from this server reach you here.", OK: true}
 }

@@ -8,7 +8,6 @@ import (
 	"os"
 	"slices"
 	"strings"
-	"unicode"
 
 	"golang.org/x/crypto/ssh"
 
@@ -54,16 +53,6 @@ func keyOf(line string) (Key, bool) {
 		return Key{}, false
 	}
 	return Key{Type: pub.Type(), Name: comment, Fingerprint: ssh.FingerprintSHA256(pub), line: line}, true
-}
-
-func withName(key Key, name string) (string, bool) {
-	line := strings.TrimRightFunc(key.line, unicode.IsSpace)
-	if strings.ContainsAny(line, "\r\n") || !strings.HasSuffix(line, key.Name) {
-		return "", false
-	}
-	line = strings.TrimRightFunc(strings.TrimSuffix(line, key.Name), unicode.IsSpace) + " " + name
-	again, ok := keyOf(line)
-	return line, ok && again.Fingerprint == key.Fingerprint && again.Name == name
 }
 
 func KeyIs(key Key, match string) bool {
@@ -117,43 +106,6 @@ func AddKeyHere(text, name string) (Key, error) {
 	}
 	key.Name = name
 	return key, writeWhole(authorizedKeys, []byte(kept+key.line+" "+name+"\n"))
-}
-
-func RenameKeyHere(match, name string) (Key, error) {
-	if !ValidKeyName(name) {
-		return Key{}, fmt.Errorf("%q cannot name a key: letters, digits, dots, dashes and underscores", name)
-	}
-	unlock, err := lockKeys()
-	if err != nil {
-		return Key{}, err
-	}
-	defer unlock()
-	lines, keys, err := readKeyLines()
-	if err != nil {
-		return Key{}, err
-	}
-	key, err := FindKey(keys, match, "<server>", "rename <fingerprint> <new-name>")
-	if err != nil {
-		return Key{}, err
-	}
-	if i := slices.IndexFunc(keys, func(other Key) bool { return other.Name == name && other.Fingerprint != key.Fingerprint }); i >= 0 {
-		return Key{}, fmt.Errorf("the name %s is taken by the key %s: pick another", name, keys[i].Fingerprint)
-	}
-	var kept strings.Builder
-	for _, each := range lines {
-		old, ok := keyOf(each)
-		if !ok || old.Fingerprint != key.Fingerprint {
-			kept.WriteString(each)
-			continue
-		}
-		line, ok := withName(old, name)
-		if !ok {
-			return Key{}, fmt.Errorf("%s cannot rename the line of %s in %s. Change its comment there by hand", build.Name, key.Fingerprint, authorizedKeys)
-		}
-		kept.WriteString(line + "\n")
-	}
-	key.Name = name
-	return key, writeWhole(authorizedKeys, []byte(kept.String()))
 }
 
 func readKeyLines() (lines []string, keys []Key, err error) {

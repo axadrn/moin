@@ -21,13 +21,10 @@ func keys(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer)
 	if len(args) > 0 && args[0] == "add" {
 		return addKey(ctx, args[1:], stdin, stdout)
 	}
-	if len(args) > 0 && args[0] == "rename" {
-		return renameKey(ctx, args[1:], stdout)
-	}
 	if len(args) > 0 && args[0] == "rm" {
 		return removeKey(ctx, args[1:], stdin, stdout)
 	}
-	flags := newFlags("keys", "keys [--server <server>] [--json], or keys add <file.pub> --name <person> --server <server>, or keys rename <name|fingerprint> <new-name> --server <server>, or keys rm <name|fingerprint> --server <server>").withServer().withJSON()
+	flags := newFlags("keys", "keys [--server <server>] [--json], or keys add <file.pub> --name <person> --server <server>, or keys rm <name|fingerprint> --server <server>").withServer().withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -58,7 +55,7 @@ func keys(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer)
 		}
 	}
 	if unnamed != "" {
-		hint(stdout, "A key without a name: give it one.", build.Name+" keys rename <fingerprint> <name> --server "+unnamed)
+		hint(stdout, "A key without a name: take it out, then add it again with --name.", build.Name+" keys rm <fingerprint> --server "+unnamed)
 		return nil
 	}
 	hint(stdout, "Each key may log in as root and run "+build.Name+". Add one with", build.Name+" keys add anna.pub --name anna --server "+listedServer(list[0].Server, len(list)))
@@ -117,7 +114,7 @@ func addKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	}
 	if at := slices.IndexFunc(keys, func(key daemon.Key) bool { return key.Fingerprint == pub.Fingerprint }); at >= 0 {
 		if keys[at].Name == "" {
-			return fmt.Errorf("that key is on %s already, as unknown. Name it: `%s keys rename <fingerprint> <name> --server %s`", server, build.Name, server)
+			return fmt.Errorf("that key is on %s already, as unknown. To name it, take it out first: `%s keys rm <fingerprint> --server %s`, then add it again", server, build.Name, server)
 		}
 		return fmt.Errorf("that key is on %s already, as %s", server, keys[at].Name)
 	}
@@ -183,38 +180,6 @@ func removeKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 	}
 	done(stdout, "%s can no longer log in to %s", keyName(key), server)
 	printWhatToChange(stdout)
-	return nil
-}
-
-func renameKey(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("keys rename", "keys rename <name|fingerprint> <new-name> --server <server>").withServer()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	server, rest, err := serverFlags(ctx, flags, 2)
-	if err != nil {
-		return err
-	}
-	if len(rest) != 2 || rest[0] == "" {
-		return flags.wrong()
-	}
-	name := rest[1]
-	if !daemon.ValidKeyName(name) {
-		return fmt.Errorf("%q cannot name a key: letters, digits, dots, dashes and underscores", name)
-	}
-	var keys []daemon.Key
-	if err := sshJSON(ctx, server, []string{"keys"}, nil, &keys); err != nil {
-		return err
-	}
-	key, err := daemon.FindKey(keys, rest[0], server, "rename <fingerprint> <new-name>")
-	if err != nil {
-		return err
-	}
-	was := keyWithFingerprint(key)
-	if err := sshJSON(ctx, server, []string{"keys", "rename", key.Fingerprint, name}, nil, &key); err != nil {
-		return err
-	}
-	done(stdout, "The key %s is now called %s", was, key.Name)
 	return nil
 }
 

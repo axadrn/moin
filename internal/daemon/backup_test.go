@@ -113,7 +113,7 @@ func withFakeBucket(t *testing.T, b *backups, config Config) *fakeBucket {
 }
 
 func (f *fakeBucket) put(b *backups, database protocol.Database, id string, body []byte) {
-	_, folder, _ := b.where("shop", database, b.folders()[0])
+	_, folder, _ := b.where("shop", database)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.objects[*copyKey(folder, protocol.Copy{ID: id}, database)] = body

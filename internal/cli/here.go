@@ -117,12 +117,6 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		}
 		value, err := daemon.UpdateAppHere(ctx, dir, app, *version, log)
 		return respond(stdout, value, err)
-	case "servers":
-		if len(args) != 2 || args[0] != "rename" {
-			return usageError("usage: here servers rename <new-name>")
-		}
-		value, err := daemon.RenameServerHere(ctx, args[1])
-		return respond(stdout, value, err)
 	case "setup":
 		server, err := name()
 		if err != nil {
@@ -323,17 +317,6 @@ func hereKeys(args []string, stdin io.Reader, stdout io.Writer) error {
 		value, err := daemon.AddKeyHere(string(line), *name)
 		return respond(stdout, value, err)
 	}
-	if len(args) > 0 && args[0] == "rename" {
-		flags := newFlags("here keys rename", "here keys rename <name|fingerprint> <new-name>")
-		if err := flags.parse(args[1:]); err != nil {
-			return err
-		}
-		if flags.NArg() != 2 {
-			return flags.wrong()
-		}
-		value, err := daemon.RenameKeyHere(flags.Arg(0), flags.Arg(1))
-		return respond(stdout, value, err)
-	}
 	if len(args) > 0 && args[0] == "rm" {
 		flags := newFlags("here keys rm", "here keys rm <name|fingerprint>")
 		name, err := hereApp(flags, args[1:])
@@ -344,7 +327,7 @@ func hereKeys(args []string, stdin io.Reader, stdout io.Writer) error {
 		return respond(stdout, value, err)
 	}
 	if len(args) > 0 {
-		return usageError("usage: here keys | set --name <name> | rename <name|fingerprint> <new-name> | rm <name|fingerprint>")
+		return usageError("usage: here keys | set --name <name> | rm <name|fingerprint>")
 	}
 	value, err := daemon.KeysHere()
 	return respond(stdout, value, err)
@@ -412,10 +395,8 @@ func hereAlerts(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 			return fmt.Errorf("%q is not the number of an alert: see them with `%s alerts --server <server>`", args[1], build.Name)
 		}
 		return daemon.RemoveAlertHere(number)
-	case len(args) == 1 && args[0] == "test":
-		return daemon.SendTestAlertHere(ctx)
 	}
-	return usageError("usage: here alerts [add | rm <n> | test]")
+	return usageError("usage: here alerts [add | rm <n>]")
 }
 
 func hereWatchers(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {

@@ -228,19 +228,12 @@ func noBucket(server string) error {
 	return fmt.Errorf("%w: set one with `%s`", errNoBucket, serverCommand(server, "backups", "set", "--bucket", "<name>"))
 }
 
-func (b *backups) folders() []string {
-	if b.other != "" {
-		return []string{""}
-	}
-	return append([]string{""}, b.config().FormerNames...)
-}
-
-func (b *backups) where(app string, database protocol.Database, former string) (*Bucket, string, error) {
+func (b *backups) where(app string, database protocol.Database) (*Bucket, string, error) {
 	config, err := b.configNow()
 	if config.Bucket == nil {
 		return nil, "", cmp.Or(err, noBucket(config.Name))
 	}
-	config.Name = cmp.Or(former, b.other, config.Name)
+	config.Name = cmp.Or(b.other, config.Name)
 	return config.Bucket, databaseKey(config, app, database.Path), nil
 }
 
@@ -413,7 +406,7 @@ func (b *backups) copyToFile(ctx context.Context, app string, database protocol.
 }
 
 func (b *backups) upload(ctx context.Context, app string, database protocol.Database, id string, file *os.File, size int64) error {
-	bucket, folder, err := b.where(app, database, "")
+	bucket, folder, err := b.where(app, database)
 	if err != nil {
 		return err
 	}
@@ -481,24 +474,22 @@ const listWait = 15 * time.Second
 func (b *backups) copies(ctx context.Context, app string, database protocol.Database) ([]protocol.Copy, error) {
 	ctx, cancel := context.WithTimeout(ctx, listWait)
 	defer cancel()
+	bucket, folder, err := b.where(app, database)
+	if err != nil {
+		return nil, err
+	}
 	copies := []protocol.Copy{}
-	for _, former := range b.folders() {
-		bucket, folder, err := b.where(app, database, former)
+	pages := s3.NewListObjectsV2Paginator(s3Client(bucket), &s3.ListObjectsV2Input{Bucket: aws.String(bucket.Bucket), Prefix: aws.String(folder + "/copies/")})
+	for pages.HasMorePages() {
+		page, err := pages.NextPage(ctx)
 		if err != nil {
-			return nil, err
+			return nil, bucketError{err}
 		}
-		pages := s3.NewListObjectsV2Paginator(s3Client(bucket), &s3.ListObjectsV2Input{Bucket: aws.String(bucket.Bucket), Prefix: aws.String(folder + "/copies/")})
-		for pages.HasMorePages() {
-			page, err := pages.NextPage(ctx)
-			if err != nil {
-				return nil, bucketError{err}
-			}
-			for _, object := range page.Contents {
-				copy := copyOf(aws.ToString(object.Key), database)
-				if at, ok := protocol.CopyTime(copy.ID); ok {
-					copy.At, copy.Size, copy.Folder = at, aws.ToInt64(object.Size), former
-					copies = append(copies, copy)
-				}
+		for _, object := range page.Contents {
+			copy := copyOf(aws.ToString(object.Key), database)
+			if at, ok := protocol.CopyTime(copy.ID); ok {
+				copy.At, copy.Size = at, aws.ToInt64(object.Size)
+				copies = append(copies, copy)
 			}
 		}
 	}
@@ -509,7 +500,7 @@ func (b *backups) copies(ctx context.Context, app string, database protocol.Data
 var errNoCopy = errors.New("is not in the bucket")
 
 func (b *backups) readCopy(ctx context.Context, app string, database protocol.Database, copy protocol.Copy) (io.ReadCloser, int64, error) {
-	bucket, folder, err := b.where(app, database, copy.Folder)
+	bucket, folder, err := b.where(app, database)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -526,7 +517,7 @@ func (b *backups) readCopy(ctx context.Context, app string, database protocol.Da
 }
 
 func (b *backups) deleteCopy(ctx context.Context, app string, database protocol.Database, copy protocol.Copy) error {
-	bucket, folder, err := b.where(app, database, copy.Folder)
+	bucket, folder, err := b.where(app, database)
 	if err != nil {
 		return err
 	}
@@ -558,44 +549,7 @@ func (b *backups) prune(ctx context.Context, app string, database protocol.Datab
 			err = errors.Join(err, e.Drop(ctx, undo.ID))
 		}
 	}
-	if dropErr := b.dropFormerNames(ctx); dropErr != nil {
-		slog.Warn("backup: could not look whether a former name's folder is empty", "error", dropErr)
-	}
 	return errors.Join(err, undosErr)
-}
-
-func (b *backups) dropFormerNames(ctx context.Context) error {
-	config := b.config()
-	if config.Bucket == nil {
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(ctx, listWait)
-	defer cancel()
-	for _, former := range config.FormerNames {
-		prefix := strings.Trim(path.Join(config.Bucket.Path, former), "/") + "/"
-		pages := s3.NewListObjectsV2Paginator(s3Client(config.Bucket), &s3.ListObjectsV2Input{Bucket: aws.String(config.Bucket.Bucket), Prefix: aws.String(prefix)})
-		left := false
-		for pages.HasMorePages() && !left {
-			page, err := pages.NextPage(ctx)
-			if err != nil {
-				return bucketError{err}
-			}
-			left = slices.ContainsFunc(page.Contents, func(object types.Object) bool {
-				return strings.Contains(strings.TrimPrefix(aws.ToString(object.Key), prefix), "/copies/")
-			})
-		}
-		if left {
-			continue
-		}
-		err := changeConfig(func(config *Config) error {
-			config.FormerNames = slices.DeleteFunc(config.FormerNames, func(name string) bool { return name == former })
-			return nil
-		})
-		if err != nil {
-			return err
-		}
-	}
-	return nil
 }
 
 func (b *backups) loop(ctx context.Context) {

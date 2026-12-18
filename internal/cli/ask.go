@@ -27,22 +27,6 @@ func withTerminal(ctx context.Context, in io.Reader, out io.Writer) context.Cont
 	return context.WithValue(ctx, terminalKey{}, tty{in, out})
 }
 
-func asking(ctx context.Context) (tty, bool, error) {
-	on, ok := onTerminal(ctx)
-	if !ok {
-		return tty{}, false, nil
-	}
-	setting, set, err := readSetting("picker")
-	if err != nil {
-		return tty{}, false, err
-	}
-	if set && setting != "on" && setting != "off" {
-		file, _ := settingsFile()
-		return tty{}, false, fmt.Errorf("%s says picker %q: on or off. Fix it: `%s config set --picker off`", file, setting, build.Name)
-	}
-	return on, setting != "off", nil
-}
-
 func onStderr(ctx context.Context, stdin io.Reader) context.Context {
 	stderr := colors(os.Stderr)
 	if !canAsk(stdin, stderr) {
