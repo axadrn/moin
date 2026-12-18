@@ -52,10 +52,10 @@ func newBackupTest(t *testing.T, app string, compose map[string]any, database pr
 	writeRelease(t, release, releaseJSON{Detected: protocol.Detected{Databases: []protocol.Database{database}}})
 	writeState(test.a.appFile(app), App{Current: 1})
 	composeJSON := test.a.composeJSON(app)
-	down := func() { exec.Command("docker", "compose", "-p", project(app), "-f", composeJSON, "down", "-v").Run() }
+	down := func() { exec.Command("docker", "compose", "-p", app, "-f", composeJSON, "down", "-v").Run() }
 	down()
 	t.Cleanup(down)
-	if out, err := exec.CommandContext(ctx, "docker", "compose", "-p", project(app), "-f", composeJSON, "up", "-d").CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(ctx, "docker", "compose", "-p", app, "-f", composeJSON, "up", "-d").CombinedOutput(); err != nil {
 		t.Fatalf("compose up: %v %s", err, out)
 	}
 	test.bucket = &Bucket{Endpoint: endpoint, Region: "us-east-1", Bucket: "moin-test", Path: fmt.Sprintf("run-%d", time.Now().UnixNano()), AccessKey: "x", SecretKey: "y"}
@@ -108,14 +108,14 @@ func (test *backupTest) stateOf(id string) restoreMark {
 }
 
 func (test *backupTest) running() bool {
-	out, _ := exec.Command("docker", "compose", "-p", project(test.app), "-f", test.a.composeJSON(test.app), "ps", "-a", "--format", "{{.State}}").Output()
+	out, _ := exec.Command("docker", "compose", "-p", test.app, "-f", test.a.composeJSON(test.app), "ps", "-a", "--format", "{{.State}}").Output()
 	return len(strings.Fields(string(out))) > 0 && !strings.Contains(string(out), "exited")
 }
 
 func (test *backupTest) putBroken() {
 	test.t.Helper()
 	_, folder, _ := test.b.where(test.app, test.database)
-	key := folder + "/" + protocol.CopyFile(protocol.NewCopyID(time.Now().Add(time.Minute)), test.database.Kind, false)
+	key := folder + "/" + protocol.CopyFile(protocol.NewCopyID(time.Now().Add(time.Minute)), test.database.Kind)
 	var body bytes.Buffer
 	encrypted, err := test.b.encrypt(&body)
 	if err != nil {
@@ -184,7 +184,7 @@ func TestBackupSQLite(t *testing.T) {
 
 	write(`INSERT INTO notes (body) VALUES ('a'), ('b')`)
 	test.b.tick(test.ctx)
-	if copies := test.copies(); len(copies) != 1 || copies[0].Plain {
+	if copies := test.copies(); len(copies) != 1 {
 		t.Fatalf("the first copy: %+v", copies)
 	}
 	if status := test.b.status(test.ctx, app, test.database, false); status.CheckedCopy != test.copies()[0].ID || status.CheckError != "" {
@@ -203,10 +203,10 @@ func TestBackupSQLite(t *testing.T) {
 	second := test.copyNow()
 
 	_, folder, _ := test.b.where(app, test.database)
-	old := time.Now().Add(-3 * day).UTC().Format(protocol.CopyIDLayout)
-	s3Client(test.bucket).PutObject(test.ctx, &s3.PutObjectInput{Bucket: aws.String("moin-test"), Key: aws.String(folder + "/" + protocol.CopyFile(old, "", true)), Body: strings.NewReader("old")})
-	if listed := test.copies(); listed[len(listed)-1].ID != old || !listed[len(listed)-1].Plain {
-		t.Fatalf("a plain copy from before is not listed: %+v", listed)
+	old := protocol.NewCopyID(time.Now().Add(-3 * day))
+	s3Client(test.bucket).PutObject(test.ctx, &s3.PutObjectInput{Bucket: aws.String("moin-test"), Key: aws.String(folder + "/" + protocol.CopyFile(old, test.database.Kind)), Body: strings.NewReader("old")})
+	if listed := test.copies(); listed[len(listed)-1].ID != old {
+		t.Fatalf("an old copy is not listed: %+v", listed)
 	}
 	write(`INSERT INTO notes (body) VALUES ('d')`)
 	third := test.copyNow()
@@ -541,7 +541,7 @@ func mustCopy(t *testing.T, test *backupTest, id string) source {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { body.Close() })
-	plain, err := test.b.decrypt(copy, body)
+	plain, err := test.b.decrypt(body)
 	if err != nil {
 		t.Fatal(err)
 	}

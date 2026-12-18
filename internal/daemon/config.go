@@ -187,9 +187,6 @@ func readConfig() (Config, error) {
 	if err := decoder.Decode(&config); err != nil && !errors.Is(err, io.EOF) {
 		return Config{}, fmt.Errorf("%s: %w", ConfigFile(), err)
 	}
-	if key := config.BackupKey; key != nil && strings.HasPrefix(key.Public, "age1") && !strings.HasPrefix(key.Public, "age1pq1") {
-		config.BackupKey = nil
-	}
 	if err := config.check(); err != nil {
 		return Config{}, fmt.Errorf("%s: %w", ConfigFile(), err)
 	}

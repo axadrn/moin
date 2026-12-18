@@ -58,7 +58,6 @@ func tuiBackups(ctx context.Context, server, app string, said io.Writer) ([]prot
 				ID:    copy.ID,
 				At:    copy.At,
 				Size:  copy.Size,
-				Plain: copy.Plain,
 				Where: copy.Where,
 			})
 		}

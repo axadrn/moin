@@ -268,17 +268,17 @@ func (a *apps) published(ctx context.Context) map[string][]PublishedPort {
 	if err != nil {
 		return found
 	}
-	apps := map[string]string{}
+	apps := map[string]bool{}
 	for _, app := range a.names() {
-		apps[a.projectOf(app)] = app
+		apps[app] = true
 	}
 	for line := range strings.Lines(out) {
 		fields := strings.SplitN(strings.TrimSpace(line), " ", 3)
-		if len(fields) < 3 || apps[fields[0]] == "" {
+		if len(fields) < 3 || !apps[fields[0]] {
 			continue
 		}
 		for _, port := range outsidePorts(fields[2]) {
-			found[apps[fields[0]]] = append(found[apps[fields[0]]], PublishedPort{Service: fields[1], Port: port})
+			found[fields[0]] = append(found[fields[0]], PublishedPort{Service: fields[1], Port: port})
 		}
 	}
 	return found

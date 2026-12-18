@@ -186,7 +186,7 @@ func (a *apps) rollBack(ctx context.Context, release *release) error {
 }
 
 func (a *apps) prepareRelease(ctx context.Context, release *release) error {
-	pull := release.start.Image != "" && !strings.HasPrefix(release.start.Image, project(release.start.App)+":")
+	pull := release.start.Image != "" && !strings.HasPrefix(release.start.Image, prefixed(release.start.App)+":")
 	err := a.fetch(ctx, release)
 	if err != nil {
 		return err
@@ -354,12 +354,8 @@ func (a *apps) startRelease(ctx context.Context, b *backups, release *release) e
 			return err
 		}
 	}
-	err := a.switchProject(ctx, start.App, start.App, release.logf)
-	if err != nil {
-		return err
-	}
 	release.logf("starting")
-	err = a.change(start.App, func(state *App) error {
+	err := a.change(start.App, func(state *App) error {
 		state.Stopped = false
 		return nil
 	})
@@ -581,7 +577,7 @@ func (a *apps) pinImages(ctx context.Context, release *release) error {
 		service, _ := services[name].(map[string]any)
 		built, _ := base[name].(map[string]any)
 		image, _ := service["image"].(string)
-		if image == "" || built["build"] != nil || strings.HasPrefix(image, project(app)+":") {
+		if image == "" || built["build"] != nil || strings.HasPrefix(image, prefixed(app)+":") {
 			continue
 		}
 		pin = append(pin, name)
@@ -668,7 +664,7 @@ func (a *apps) prune(ctx context.Context, app string) {
 			used[image[1]] = true
 		}
 	}
-	images, err := a.output(ctx, "docker", "image", "ls", "--format", "{{.Repository}}:{{.Tag}}", "--filter", "reference="+project(app)+"-*")
+	images, err := a.output(ctx, "docker", "image", "ls", "--format", "{{.Repository}}:{{.Tag}}", "--filter", "reference="+prefixed(app)+"-*")
 	if err != nil {
 		return
 	}

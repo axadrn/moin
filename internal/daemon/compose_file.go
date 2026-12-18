@@ -43,14 +43,14 @@ func (a *apps) composeFile(app string, number int) (string, error) {
 	release, _ := readRelease(dir)
 	detected := release.Detected
 
-	config["name"] = a.projectOf(app)
+	config["name"] = app
 	services, _ := config["services"].(map[string]any)
 	baseServices, _ := base["services"].(map[string]any)
 	for name, item := range services {
 		service, _ := item.(map[string]any)
 		baseService, _ := baseServices[name].(map[string]any)
 		image, _ := service["image"].(string)
-		if tag, _ := baseService["image"].(string); tag != "" && image != detected.Image && strings.HasPrefix(image, project(app)+":") {
+		if tag, _ := baseService["image"].(string); tag != "" && image != detected.Image && strings.HasPrefix(image, prefixed(app)+":") {
 			service["image"] = tag
 		}
 		buildAgain(app, name, service, baseService, detected.Kind == "railpack")
@@ -137,7 +137,7 @@ func walkStrings(value any, see func(string)) {
 
 func buildAgain(app, name string, service, baseService map[string]any, railpack bool) {
 	image, _ := service["image"].(string)
-	built := image == "" || strings.HasPrefix(image, project(app)+"-"+name+":")
+	built := image == "" || strings.HasPrefix(image, prefixed(app)+"-"+name+":")
 	build, _ := service["build"].(map[string]any)
 	if build == nil {
 		build, _ = baseService["build"].(map[string]any)
@@ -158,8 +158,7 @@ func buildAgain(app, name string, service, baseService map[string]any, railpack 
 func exportRoutes(app string, config map[string]any, detected protocol.Detected) []routes {
 	detected.Instant = ""
 	services, _ := config["services"].(map[string]any)
-	projectName, _ := config["name"].(string)
-	list := appRoutes(app, projectName, detected, services, nil)
+	list := appRoutes(app, detected, services, nil)
 	for _, item := range services {
 		service, _ := item.(map[string]any)
 		labels, _ := service["labels"].(map[string]any)
@@ -247,7 +246,7 @@ func addProxy(app string, config map[string]any, routes []routes) error {
 		configs = map[string]any{}
 		config["configs"] = configs
 	}
-	configs[project(app)+"-routes"] = map[string]any{"content": escape(string(body))}
+	configs[prefixed(app)+"-routes"] = map[string]any{"content": escape(string(body))}
 	command := []any{}
 	for _, flag := range proxyFlags("direct", "") {
 		command = append(command, flag)
@@ -257,7 +256,7 @@ func addProxy(app string, config map[string]any, routes []routes) error {
 		"command":  command,
 		"ports":    []any{"80:80", "443:443"},
 		"volumes":  []any{"./traefik:/data"},
-		"configs":  []any{map[string]any{"source": project(app) + "-routes", "target": "/routes/" + app + ".yml"}},
+		"configs":  []any{map[string]any{"source": prefixed(app) + "-routes", "target": "/routes/" + app + ".yml"}},
 		"networks": networks,
 		"restart":  "unless-stopped",
 	}
