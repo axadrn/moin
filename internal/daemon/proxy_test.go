@@ -24,6 +24,9 @@ func liveApp(t *testing.T, a *apps, app string) {
 
 func inTunnelMode(t *testing.T) {
 	t.Helper()
+	if os.Geteuid() == 0 {
+		t.Skip("changes the firewall")
+	}
 	config := filepath.Join(t.TempDir(), "config.yml")
 	t.Setenv("MOIN_CONFIG", config)
 	if err := os.WriteFile(config, []byte("security:\n  tunnel_token: token\n"), 0o600); err != nil {
