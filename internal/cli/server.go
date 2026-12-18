@@ -114,23 +114,12 @@ func parseServers(text string) []serverLine {
 	var lines []serverLine
 	for each := range strings.Lines(text) {
 		fields := strings.Fields(each)
-		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
+		if len(fields) < 3 || strings.HasPrefix(fields[0], "#") {
 			continue
 		}
-		line := serverLine{name: fields[0], target: fields[0]}
-		switch len(fields) {
-		case 1, 2:
-			if _, host, found := strings.Cut(fields[0], "@"); found {
-				line.name = host
-			}
-			if len(fields) == 2 {
-				line.address = fields[1]
-			}
-		default:
-			line.target = fields[1]
-			if fields[2] != "-" {
-				line.address = fields[2]
-			}
+		line := serverLine{name: fields[0], target: fields[1]}
+		if fields[2] != "-" {
+			line.address = fields[2]
 		}
 		if !slices.ContainsFunc(lines, func(old serverLine) bool { return old.name == line.name }) {
 			lines = append(lines, line)

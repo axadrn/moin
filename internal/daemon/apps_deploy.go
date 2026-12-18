@@ -629,18 +629,12 @@ func (a *apps) prune(ctx context.Context, app string) {
 			continue
 		}
 		r, _ := readRelease(a.releaseDir(app, number))
-		kind := r.Kind
-		if kind == releaseFailed && number != current {
+		if r.Kind == releaseFailed && number != current {
 			failed = append(failed, number)
 			releases = append(releases, protocol.Release{Number: number})
 			continue
 		}
-		build := kind == releaseBuild
-		if kind == "" {
-			_, err := os.Stat(filepath.Join(a.releaseDir(app, number), "src"))
-			build = err == nil
-		}
-		releases = append(releases, protocol.Release{Number: number, Build: build})
+		releases = append(releases, protocol.Release{Number: number, Build: r.Kind == releaseBuild})
 	}
 	kept := protocol.KeptReleases(releases, current)
 	named := a.sourcesNamed(app, kept)

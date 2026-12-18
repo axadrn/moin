@@ -105,14 +105,13 @@ my-app · 9e8d7c6 → my-server
 - A shallow clone, like the one CI makes by default, may not have the live commit either. Fetch the full history: `git fetch --unshallow`.
 - `--image` sends your folder's `compose.yml` and settings, so it is checked too. `--catalog` sends nothing from your folder: it is not checked.
 - An app that runs a catalog app or an image without a commit is replaced by no folder: `my-app on my-server runs the catalog app umami. Deploying this folder replaces it`. `--force` replaces it.
-- A new app, and a server with a moin from before this check, have nothing to check.
+- A new app has nothing to check.
 - The folder must be the same too. All apps of a monorepo share one history, so the commit alone can't tell them apart. The folder can:
 
 ```text
 ✗ admin on my-server was deployed from apps/admin. This folder is apps/web. cd to apps/admin, or: `moin app deploy --app admin --server my-server --force`
 ```
 
-- A deploy from before moin kept the folder has none. Then only the commit is checked. The next deploy keeps the folder.
 - Two apps from the same folder, like a staging and a production app, share it all. The check lets both deploy. That is on purpose.
 - An app that [follows a branch](#deploy-from-ci) takes no deploy from a folder, not even with `--force`: `my-app follows main on my-server. Push to deploy, or stop following first: moin follow rm --app my-app --server my-server`.
 
@@ -282,7 +281,6 @@ v4       1d ago   follow           ok         25s      my-app:main 0a1b2c3
 - `moin app history` alone shows the deploys of every app on every server. `--app` and `--server` narrow it.
 - `--json` prints a list, one entry per app with its server and its deploys, or with `v7` the record and its log. The record also names the copies of the databases taken just before.
 - Each deploy keeps the last MB of its log, on the server, next to its release. A failed one keeps its log as long as the releases around it stay.
-- Releases from before beta.39 show `no record`.
 
 ## Roll back
 

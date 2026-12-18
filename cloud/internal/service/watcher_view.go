@@ -42,23 +42,12 @@ func (w *Watcher) view(now time.Time) model.WatcherView {
 		}
 		for _, app := range srv.Report.Apps {
 			for _, db := range app.Databases {
-				if len(db.Checks) > 0 {
-					for _, c := range db.Checks {
-						if c.At.IsZero() {
-							continue
-						}
-						checks = append(checks, check{at: c.At, view: checkLine(name, app.Name, db.Name, c)})
+				for _, c := range db.Checks {
+					if c.At.IsZero() {
+						continue
 					}
-					continue
+					checks = append(checks, check{at: c.At, view: checkLine(name, app.Name, db.Name, c)})
 				}
-				if db.LastCheck.IsZero() {
-					continue
-				}
-				c := report.Check{At: db.LastCheck, OK: db.CheckOK, Copy: db.CheckedCopy}
-				if !db.CheckOK {
-					c.Error = db.Error
-				}
-				checks = append(checks, check{at: c.At, view: checkLine(name, app.Name, db.Name, c)})
 			}
 		}
 	}
