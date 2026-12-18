@@ -33,7 +33,6 @@ Every command for one app names it with `--app` and its server with `--server`: 
 - A list shows everything without flags: `moin apps`, `moin domains`, `moin networks`, `moin env`, `moin deploys`, `moin backups`, `moin keys`, `moin registry`, `moin alerts`. `--app` and `--server` narrow it.
 - A server is known by its own name, like `my-server`. The name lives on the server. `moin servers add <user@host>` adds it to this laptop, and only names this laptop has work. Any other word stops, with the names this laptop has.
 - moin keeps your servers in `~/.config/moin/servers`, one per line: the name, how this laptop reaches it with `ssh`, like `root@203.0.113.7`, and its tailnet address once `moin secure` closed public SSH. Which app runs where, your servers know. moin asks them.
-- A server that got a new name on another laptop answers with it. The next `moin apps` or `moin servers` follows it, and says so in one line.
 
 ## When you leave out --server or --app
 
@@ -58,15 +57,7 @@ You typed `moin logs` and forgot which app. On a terminal, moin asks. One questi
   ```
 
 - A command that removes something still asks `y/N` after the picks: `y` says yes, `n` or `enter` say no. `--yes` skips only that `y/N`. It never picks a server or an app for you.
-- moin asks only when you type into a terminal and it prints to one. A script, a pipe, a file like `moin logs > out.txt`, or a run with `CI` set gets no question. It gets the stop with the command to type, as above. An AI agent that runs in a real terminal should turn the picker off once.
-
-Don't want to be asked? Turn it off:
-
-```bash
-moin config set --picker off
-```
-
-Then a missing `--server` or `--app` stops, also on a terminal. `moin config set --picker on` turns it on again. It is the one line `picker off` in `~/.config/moin/config`, a file you may edit by hand too. A `picker` line that says something else than `on` or `off` stops every command that would ask, and names the file.
+- moin asks only when you type into a terminal and it prints to one. A script, a pipe, a file like `moin logs > out.txt`, or a run with `CI` set gets no question. It gets the stop with the command to type, as above. An AI agent that runs in a real terminal sets `CI=1`.
 
 ## Leave a value out
 
@@ -115,9 +106,8 @@ Before your first server, `moin` shows three steps: `moin servers add <user@host
 | `moin apps` | the table: every app on every server, its release, its state and its address. `--app` and `--server` narrow it |
 | `moin apps rm --app <app> --server <server>` | remove the app: its containers, images, env and domains. Its volumes and copies stay. It asks first. [Remove an app](/docs/deploy#remove-an-app) |
 | `moin servers` | your servers, the moin version on each, and whether it reports to moin cloud. A server that runs an older moin than the newest release says `outdated`, with `moin update --server <server>` |
-| `moin servers add <user@host>` | add a server: `user@host`, an IP, a tailnet name or a name from your `~/.ssh/config`. Added by its tailnet name, moin keeps its tailnet address, `100.x.y.z`: it stays when the server gets a new name. A server with moin says its name. A new one gets moin, after a yes, and the name you type, or `--name my-server` in a script: lowercase letters, digits and dashes, at most 63. It starts with no app: [a server without apps](/docs/security#a-server-without-apps) |
+| `moin servers add <user@host>` | add a server: `user@host`, an IP, a tailnet name or a name from your `~/.ssh/config`. Added by its tailnet name, moin keeps its tailnet address, `100.x.y.z`: it stays when the tailnet name changes. A server with moin says its name. A new one gets moin, after a yes, and the name you type, or `--name my-server` in a script: lowercase letters, digits and dashes, at most 63. The name is chosen once and stays. It starts with no app: [a server without apps](/docs/security#a-server-without-apps) |
 | `moin servers rm --server <server>` | take a server off your list. Nothing changes on it. It asks first |
-| `moin servers rename <new-name> --server <server>` | give a server a new name, for your whole team. It changes on the server, in Tailscale, in moin cloud and on this laptop. Other laptops follow the next time they run `moin`, `moin servers` or `moin apps`. Copies from before stay in the old name's folder in the bucket until they expire. [A new name](/docs/backups#a-new-name) |
 
 Under the table, `moin` says what needs you. Each thing is one line with a `!`, and under it the command that settles it:
 
@@ -228,7 +218,6 @@ In a script, `moin backups set --bucket` takes `--endpoint` and `--access-key` t
 | --- | --- |
 | `moin keys` | the SSH keys that may log in as root on each server, by name: your team. `--server` narrows it to one |
 | `moin keys add <file.pub> --name <person> --server <server>` | let one more key in. `--name` is who it is for, one key per name. A key that is there already stops |
-| `moin keys rename <name\|fingerprint> <new-name> --server <server>` | give a key another name. Only its name changes |
 | `moin keys rm <name\|fingerprint> --server <server>` | take a key out, by its name or its fingerprint. Then it lists what to change |
 | `moin registry` | the registries each server is logged in to, for private images. Never a token. `--server` narrows it to one |
 | `moin registry set <registry> <user> --server <server>` | log the server in. The token is asked, or read from stdin |
@@ -239,7 +228,6 @@ In a script, `moin backups set --bucket` takes `--endpoint` and `--access-key` t
 | `moin alerts add webhook --server <server> --url …` | alerts as JSON to your own URL, signed. Prints the signing secret once. [Webhooks](/docs/cloud#webhooks) |
 | `moin alerts add email --server <server> --to … --smtp host:port --user …` | alerts by email, through your SMTP server (STARTTLS, or TLS on port 465). The password is asked, or read from stdin. `--from` when the user is not an address |
 | `moin alerts rm <n> --server <server>` | remove one, by its number in `moin alerts` |
-| `moin alerts test --server <server>` | send a test alert to each |
 
 `moin alerts add` sends a test alert first, and keeps it only when that went out. [Security](/docs/security#the-team)
 
@@ -263,7 +251,6 @@ In a script, `moin backups set --bucket` takes `--endpoint` and `--access-key` t
 | `moin update --app <app> --server <server>` | a [catalog](/docs/catalog#update-one) app to the newest images of its version, after a copy of its databases. `--version 2.15.1` picks one |
 | `moin daemon uninstall` | on the server: remove moin. The apps keep running |
 | `moin daemon uninstall --apps` | on the server: remove moin and every app, with its data |
-| `moin config set --picker <on\|off>` | on this laptop: ask for a missing `--app` or `--server` on a terminal, or stop with the command. On by default |
 | `moin version` | the version. `--json` prints it as JSON |
 | `moin help` | every command. `--json` prints them as a list, with their flags, for scripts and AI agents |
 

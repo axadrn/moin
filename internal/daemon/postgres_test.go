@@ -15,12 +15,12 @@ import (
 func TestDatabasesFindsPostgres(t *testing.T) {
 	dir := t.TempDir()
 	composeJSON := filepath.Join(dir, "compose.json")
-	body := `{"services":{"web":{"image":"moin-shop-web:1"},"db":{"image":"postgres:17"},"cache":{"image":"redis:7"},"queue":{"image":"docker.io/valkey/valkey:9","volumes":[{"type":"volume","source":"queue","target":"/data"}]},"legacy":{"image":"mysql:8"},"wiki":{"image":"docker.io/library/mariadb:11"},"docs":{"image":"mongo:8"},"events":{"image":"clickhouse/clickhouse-server:24.12-alpine"},"analytics":{"image":"docker.io/library/postgres:16"}}}`
+	body := `{"services":{"web":{"image":"moin-shop-web:1"},"db":{"image":"postgres:17"},"legacy":{"image":"mysql:8"},"wiki":{"image":"docker.io/library/mariadb:11"},"docs":{"image":"mongo:8"},"events":{"image":"clickhouse/clickhouse-server:24.12-alpine"},"analytics":{"image":"docker.io/library/postgres:16"}}}`
 	if err := os.WriteFile(composeJSON, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	a := newApps(dir)
-	found, noBackup, caches, err := a.scanDatabases(context.Background(), composeJSON)
+	found, noBackup, err := a.scanDatabases(context.Background(), composeJSON)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +30,6 @@ func TestDatabasesFindsPostgres(t *testing.T) {
 		{Path: "mongo-docs", Kind: "mongo", Service: "docs"},
 		{Path: "clickhouse-events", Kind: "clickhouse", Service: "events"},
 		{Path: "mysql-legacy", Kind: "mysql", Service: "legacy"},
-		{Path: "redis-queue", Kind: "redis", Service: "queue"},
 		{Path: "mysql-wiki", Kind: "mysql", Service: "wiki"},
 	}
 	if !reflect.DeepEqual(found, want) {
@@ -38,12 +37,6 @@ func TestDatabasesFindsPostgres(t *testing.T) {
 	}
 	if protocol.CopyFile("x", found[0].Kind, false) != "copies/x.dump.age" || protocol.CopyFile("x", found[4].Kind, false) != "copies/x.sql.gz.age" || protocol.CopyFile("x", found[3].Kind, false) != "copies/x.zip.age" || protocol.CopyFile("x", found[2].Kind, false) != "copies/x.archive.gz.age" || protocol.CopyFile("x", "", true) != "copies/x.db.gz" {
 		t.Error("copy file endings")
-	}
-	if protocol.CopyFile("x", found[5].Kind, false) != "copies/x.rdb.gz.age" {
-		t.Error("the ending of a Redis copy")
-	}
-	if len(caches) != 1 || caches[0].Path != "redis-cache" {
-		t.Errorf("caches %+v", caches)
 	}
 	if len(noBackup) != 0 {
 		t.Errorf("cannot back up %+v", noBackup)
@@ -54,7 +47,7 @@ func TestDatabasesFindsPostgres(t *testing.T) {
 		t.Fatal(err)
 	}
 	saveJSON(filepath.Join(dir, "base.json"), map[string]any{"services": map[string]any{"db": map[string]any{"image": "postgres:17"}}})
-	found, _, _, err = a.scanDatabases(context.Background(), composeJSON)
+	found, _, err = a.scanDatabases(context.Background(), composeJSON)
 	if err != nil || len(found) != 1 || found[0].Path != "postgres-db" {
 		t.Errorf("pinned: found %+v, %v", found, err)
 	}

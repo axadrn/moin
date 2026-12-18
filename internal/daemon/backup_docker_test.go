@@ -114,7 +114,7 @@ func (test *backupTest) running() bool {
 
 func (test *backupTest) putBroken() {
 	test.t.Helper()
-	_, folder, _ := test.b.where(test.app, test.database, test.b.folders()[0])
+	_, folder, _ := test.b.where(test.app, test.database)
 	key := folder + "/" + protocol.CopyFile(protocol.NewCopyID(time.Now().Add(time.Minute)), test.database.Kind, false)
 	var body bytes.Buffer
 	encrypted, err := test.b.encrypt(&body)
@@ -202,7 +202,7 @@ func TestBackupSQLite(t *testing.T) {
 	write(`INSERT INTO notes (body) VALUES ('c')`)
 	second := test.copyNow()
 
-	_, folder, _ := test.b.where(app, test.database, test.b.folders()[0])
+	_, folder, _ := test.b.where(app, test.database)
 	old := time.Now().Add(-3 * day).UTC().Format(protocol.CopyIDLayout)
 	s3Client(test.bucket).PutObject(test.ctx, &s3.PutObjectInput{Bucket: aws.String("moin-test"), Key: aws.String(folder + "/" + protocol.CopyFile(old, "", true)), Body: strings.NewReader("old")})
 	if listed := test.copies(); listed[len(listed)-1].ID != old || !listed[len(listed)-1].Plain {

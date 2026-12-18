@@ -23,9 +23,6 @@ func openTUI(ctx context.Context, stdout io.Writer) error {
 		Latest:  latest,
 		Update:  func(server string) []string { return updateCommands(server, latest) },
 		Status:  quietStatus,
-		Follow: func(server string, status daemon.Status) string {
-			return followName(server, status, io.Discard)
-		},
 		Logs: func(ctx context.Context, server, app string, out io.Writer) error {
 			return appLogs(ctx, server, app, 200, true, out, out)
 		},
@@ -54,9 +51,6 @@ func tuiBackups(ctx context.Context, server, app string, said io.Writer) ([]prot
 	}
 	out := make([]protocol.DatabaseBackup, 0, len(list))
 	for _, entry := range list {
-		if entry.Note != "" {
-			continue
-		}
 		db := entry.DatabaseBackup
 		db.Copies = make([]protocol.Copy, 0, len(entry.Copies))
 		for _, copy := range entry.Copies {

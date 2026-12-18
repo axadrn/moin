@@ -17,9 +17,6 @@ const (
 	keyA = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAGG731IogRs7r8X4vgdXNFC220RRhY21xST0T/5kGID"
 	keyB = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEz6qEWfIDIxJHCYuGX8usKw3JB9mVGTR6P3fNfYKIdo"
 	keyC = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHT3sRGWwRDUfLOxE6v00qit2GOr2Rwm3fm1NGd6XDVV"
-
-	fingerprintA = "SHA256:VgiT5IH3W1FWIeTCA0Hl5HLdCoKUF9ipQlYaleSdBso"
-	fingerprintB = "SHA256:PZ4UwDrHD6R0d29ZqKd6rOb4xSD51qJ9IlQ1qtD0q1U"
 )
 
 func testKeys(t *testing.T, body string) string {
@@ -83,39 +80,6 @@ func TestAddKeyTakesOnlyAPlainKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got := readKeys(t); got != keyA+" ada\n"+keyB+" bob\n" {
-		t.Errorf("authorized_keys = %q", got)
-	}
-}
-
-func TestRenameKey(t *testing.T) {
-	options := `command="echo  ` + keyC + ` hi",no-pty `
-	before := "# the team\n" +
-		"this line is no key\n" +
-		options + keyA + " ada@laptop\n" +
-		"  " + keyB + "\r\n"
-	testKeys(t, before)
-	key, err := RenameKeyHere("ada@laptop", "ada")
-	if err != nil || key.Name != "ada" || key.Fingerprint != fingerprintA {
-		t.Fatalf("key = %+v, %v", key, err)
-	}
-	if _, err := RenameKeyHere(fingerprintB, "bob"); err != nil {
-		t.Fatal(err)
-	}
-	want := "# the team\n" +
-		"this line is no key\n" +
-		options + keyA + " ada\n" +
-		"  " + keyB + " bob\n"
-	if got := readKeys(t); got != want {
-		t.Errorf("authorized_keys =\n%q\nwant\n%q", got, want)
-	}
-	keys, err := KeysHere()
-	if err != nil || len(keys) != 2 || keys[0].Fingerprint != fingerprintA || keys[0].Name != "ada" || keys[1].Fingerprint != fingerprintB || keys[1].Name != "bob" {
-		t.Fatalf("keys = %+v, %v: the lines read back as other keys", keys, err)
-	}
-	if _, err := AddKeyHere(keyC, "carl"); err != nil {
-		t.Fatal(err)
-	}
-	if got := readKeys(t); got != want+keyC+" carl\n" {
 		t.Errorf("authorized_keys = %q", got)
 	}
 }

@@ -11,7 +11,7 @@ You rarely write it by hand. The commands write it for you:
 
 | Command | Writes |
 | --- | --- |
-| `moin servers add`, `moin servers rename` | `name`, `former_names` |
+| `moin servers add` | `name` |
 | `moin watcher connect`, `moin watcher disconnect` | `watchers`: moin cloud's address and this server's token |
 | `moin alerts add`, `moin alerts rm` | `alerts` |
 | `moin backups set --bucket` | `bucket` |
@@ -27,15 +27,9 @@ You rarely write it by hand. The commands write it for you:
 # /etc/moin/config.yml. Root only: it holds the bucket's keys.
 
 # The server's name. Its copies live under it in the bucket, and
-# moin cloud shows it. `moin servers add` writes the name
-# you gave it, `moin servers rename` a new one. Lowercase letters,
-# digits and dashes, at most 63.
+# moin cloud shows it. `moin servers add` writes the name you gave it,
+# once. It stays. Lowercase letters, digits and dashes, at most 63.
 name: my-server
-
-# Names it had before a rename, written only by moin. Their folders in
-# the bucket keep the copies from before, until they expire. Then moin
-# takes the name out.
-former_names: [shop-server]
 
 # moin cloud, which this server reports to every minute.
 # `moin watcher connect --server my-server` writes it.

@@ -11,7 +11,6 @@ type Detected struct {
 	Port           int                 `json:"port"`
 	Databases      []Database          `json:"databases"`
 	NoBackup       []Database          `json:"no_backup,omitempty"`
-	Caches         []Database          `json:"caches,omitempty"`
 }
 
 type Database struct {
@@ -36,15 +35,17 @@ func (d Database) MySQL() bool { return d.Kind == DatabaseMySQL }
 func MySQLKey(service string) string { return "mysql-" + service }
 
 const (
+	DatabaseSQLite     = ""
 	DatabaseMongo      = "mongo"
 	DatabaseClickHouse = "clickhouse"
-	DatabaseRedis      = "redis"
 )
 
 func ServiceKey(kind, service string) string { return kind + "-" + service }
 
 func (d Database) Engine() string {
 	switch d.Kind {
+	case DatabaseSQLite:
+		return "SQLite"
 	case DatabasePostgres:
 		return "Postgres"
 	case DatabaseMySQL:
@@ -53,8 +54,14 @@ func (d Database) Engine() string {
 		return "MongoDB"
 	case DatabaseClickHouse:
 		return "ClickHouse"
-	case DatabaseRedis:
-		return "Redis"
 	}
-	return "SQLite"
+	return ""
+}
+
+func (d Database) BackedUp() bool {
+	switch d.Kind {
+	case DatabaseSQLite, DatabasePostgres, DatabaseMySQL, DatabaseMongo, DatabaseClickHouse:
+		return true
+	}
+	return false
 }

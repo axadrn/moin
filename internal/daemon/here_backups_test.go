@@ -31,9 +31,6 @@ func TestAlertsHere(t *testing.T) {
 	if err != nil || len(names) != 1 || strings.Contains(names[0], "secret-path") || !strings.HasPrefix(names[0], "webhook ") {
 		t.Fatalf("names = %q, %v", names, err)
 	}
-	if err := SendTestAlertHere(context.Background()); err != nil {
-		t.Fatal(err)
-	}
 	if err := RemoveAlertHere(2); err == nil {
 		t.Fatal("removed an alert that is not there")
 	}

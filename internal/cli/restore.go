@@ -25,13 +25,6 @@ import (
 
 const inBucket = "bucket"
 
-func bucketWhere(copy protocol.Copy) string {
-	if copy.Folder == "" {
-		return inBucket
-	}
-	return inBucket + " · " + copy.Folder + "/"
-}
-
 type storedCopy struct {
 	ID       string    `json:"id"`
 	Where    string    `json:"where"`
@@ -78,7 +71,7 @@ func listBackups(ctx context.Context, server, app, from string, said io.Writer) 
 	for _, database := range databases {
 		entry := databaseBackups{DatabaseBackup: database, Copies: []storedCopy{}}
 		for _, copy := range database.Copies {
-			entry.Copies = append(entry.Copies, storedCopy{ID: copy.ID, Where: bucketWhere(copy), At: copy.At, Size: copy.Size, Plain: copy.Plain, Database: database.Database})
+			entry.Copies = append(entry.Copies, storedCopy{ID: copy.ID, Where: inBucket, At: copy.At, Size: copy.Size, Plain: copy.Plain, Database: database.Database})
 		}
 		entry.DatabaseBackup.Copies = nil
 		list = append(list, entry)
