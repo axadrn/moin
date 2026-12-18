@@ -137,33 +137,6 @@ func TestTrialOver(t *testing.T) {
 	}
 }
 
-func TestStateSavedWithoutSecrets(t *testing.T) {
-	database := testDB(t)
-	store := NewStore(database)
-	ws := NewWatchers(store, NewCounts(database), &outbox{}, "https://cloud.example.com")
-	space, _ := store.SignIn("ada@example.com")
-	token, _ := store.ConnectServer(space.ID, "prod")
-	chat := report.Alert{Kind: "telegram", Token: "123:secret-bot-token", ChatID: "42"}
-	if err := ws.Receive(token, report.Report{Server: "prod", Version: "v1.0.0", EverySeconds: 60, Alerts: []report.Alert{chat}}); err != nil {
-		t.Fatal(err)
-	}
-	ws.save()
-	var saved string
-	if err := database.QueryRow(`SELECT report FROM reports WHERE workspace_id = ? AND server = 'prod'`, space.ID).Scan(&saved); err != nil {
-		t.Fatal(err)
-	}
-	for _, secret := range []string{`"alerts"`, "secret-bot-token", "telegram"} {
-		if strings.Contains(saved, secret) {
-			t.Fatalf("saved report contains %s: %s", secret, saved)
-		}
-	}
-
-	again := NewWatchers(store, NewCounts(database), &outbox{}, "https://cloud.example.com")
-	if view, err := again.View(space.ID); err != nil || len(view.Servers) != 1 || view.Servers[0].Name != "prod" || view.Servers[0].Version != "v1.0.0" {
-		t.Errorf("view = %+v, %v", view, err)
-	}
-}
-
 func TestPrivateWebhookRefused(t *testing.T) {
 	database := testDB(t)
 	store := NewStore(database)

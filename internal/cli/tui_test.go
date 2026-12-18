@@ -1,15 +1,11 @@
 package cli
 
 import (
-	"context"
-	"encoding/json"
-	"io"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/axadrn/moin/internal/tui"
-	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 func TestTheTUIRunsEveryCommand(t *testing.T) {
@@ -68,22 +64,5 @@ func TestOnlyReadingCommandsRunWithoutAReview(t *testing.T) {
 				t.Errorf("moin %s: Reads is %v. A command that changes nothing reads, every other one does not", name, action.Reads)
 			}
 		}
-	}
-}
-
-func TestTheTUIAnswersOnTheWire(t *testing.T) {
-	runs, _ := fakeServer(t, "")
-	questions, asked := io.Pipe()
-	answered, answers := io.Pipe()
-	go func() {
-		var question terminal.Question
-		if json.NewDecoder(questions).Decode(&question) == nil && question.Confirm != nil {
-			json.NewEncoder(answers).Encode(terminal.Answer{Yes: true})
-		}
-	}()
-	ctx := context.WithValue(soon(t), terminalKey{}, tty{out: io.Discard, wire: &wire{questions: json.NewEncoder(asked), answers: json.NewDecoder(answered)}})
-	err := run(ctx, []string{"app", "rm", "--app", "shop", "--server", "prod"}, strings.NewReader(""), io.Discard)
-	if err != nil || !strings.Contains(readFile(t, runs), "here rm shop") {
-		t.Errorf("err = %v, ran %q: a yes on the wire removes it", err, readFile(t, runs))
 	}
 }

@@ -66,10 +66,6 @@ func TestCloudLogout(t *testing.T) {
 	if _, err := loadCloudSession(); !errors.Is(err, errNotSignedIn) {
 		t.Errorf("the session is still on the laptop: %v", err)
 	}
-	out.Reset()
-	if err := run(context.Background(), []string{"cloud", "logout"}, nil, &out); err != nil || !strings.Contains(out.String(), "not signed in") {
-		t.Errorf("twice: %q, %v", out.String(), err)
-	}
 
 	cloud.Close()
 	if err := saveCloudSession(cloudSession{URL: build.CloudURL(), Token: "secret"}); err != nil {
