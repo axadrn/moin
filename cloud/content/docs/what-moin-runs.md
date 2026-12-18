@@ -39,21 +39,21 @@ Where a step says "Go code", it has no shell command. moin does it itself.
 
 | `moin command` | What it does | What runs, natively |
 | --- | --- | --- |
-| `moin app` | Lists apps and their state | Server: `docker compose -p moin-my-app ps --status running --quiet`, reads `app.json` |
-| `moin app deploy` | Deploys this folder's last commit | Your computer: `git archive --format=tar.gz HEAD`, sent over `ssh`. Server: unpacks to `apps/my-app/releases/<n>/src`, resolves and writes `releases/<n>/compose.json` (Go code and `docker compose config`, from your compose file, Dockerfile, Go module or Railpack), copies databases before updating a live app, `docker compose -p moin-my-app -f … build`, `docker compose -p moin-my-app -f … up -d --remove-orphans --wait --wait-timeout 120`, connects `moin-traefik`, writes `/var/lib/moin/routes/my-app.yml` |
+| `moin app` | Lists apps and their state | Server: `docker compose -p my-app ps --status running --quiet`, reads `app.json` |
+| `moin app deploy` | Deploys this folder's last commit | Your computer: `git archive --format=tar.gz HEAD`, sent over `ssh`. Server: unpacks to `apps/my-app/releases/<n>/src`, resolves and writes `releases/<n>/compose.json` (Go code and `docker compose config`, from your compose file, Dockerfile, Go module or Railpack), copies databases before updating a live app, `docker compose -p my-app -f … build`, `docker compose -p my-app -f … up -d --remove-orphans --wait --wait-timeout 120`, connects `moin-traefik`, writes `/var/lib/moin/routes/my-app.yml` |
 | `moin app deploy --image ghcr.io/you/my-app:1.4` | Runs an image, builds nothing | Server: `docker pull --quiet -- <image>` when in a registry; for a local image, your computer runs `docker save -- <image>` piped over `ssh` into `docker load` on the server. Then `docker tag` to pin it and the same `up -d --remove-orphans --wait --wait-timeout 120` |
-| `moin app deploy --catalog umami` | Runs a catalog app | Server: writes the catalog's `compose.yml` to `releases/<n>/src`, pulls missing images with `docker compose -p moin-my-app -f … pull`, then `up -d --remove-orphans --wait --wait-timeout 120 --force-recreate` |
-| `moin app rm` | Removes the app, keeps its volumes | Server: disconnects `moin-traefik` from the app's networks, `docker compose -p moin-my-app down --rmi all --remove-orphans`, deletes `releases/`, `routes/my-app.yml`, `app.env` and the deploy key, prunes unused moin networks |
-| `moin app logs` | Prints the logs | Server: `docker compose -p moin-my-app logs --no-color --timestamps --tail 200` (`--follow` adds `--follow`) |
+| `moin app deploy --catalog umami` | Runs a catalog app | Server: writes the catalog's `compose.yml` to `releases/<n>/src`, pulls missing images with `docker compose -p my-app -f … pull`, then `up -d --remove-orphans --wait --wait-timeout 120 --force-recreate` |
+| `moin app rm` | Removes the app, keeps its volumes | Server: disconnects `moin-traefik` from the app's networks, `docker compose -p my-app down --rmi all --remove-orphans`, deletes `releases/`, `routes/my-app.yml`, `app.env` and the deploy key, prunes unused moin networks |
+| `moin app logs` | Prints the logs | Server: `docker compose -p my-app logs --no-color --timestamps --tail 200` (`--follow` adds `--follow`) |
 | `moin app history` | Lists the deploys | Server: reads `releases/<n>/release.json` (and `releases/<n>/deploy.log` for one deploy). Go code, no shell command |
-| `moin app rollback` | Goes back to an older deploy | Server: starts a new deploy from `releases/<old>/base.json` and its pinned images, copies databases first, runs `docker compose -p moin-my-app -f … up -d --remove-orphans --wait --wait-timeout 120`, rewrites `routes/my-app.yml` |
-| `moin app stop` | Stops the app | Server: `docker compose -p moin-my-app -f … stop`. Sets `stopped: true` in `app.json` |
-| `moin app start` | Starts a stopped app | Server: a new deploy of the live release: rewrites `compose.json` and runs `docker compose -p moin-my-app -f … up -d --remove-orphans --wait --wait-timeout 120 --force-recreate` |
+| `moin app rollback` | Goes back to an older deploy | Server: starts a new deploy from `releases/<old>/base.json` and its pinned images, copies databases first, runs `docker compose -p my-app -f … up -d --remove-orphans --wait --wait-timeout 120`, rewrites `routes/my-app.yml` |
+| `moin app stop` | Stops the app | Server: `docker compose -p my-app -f … stop`. Sets `stopped: true` in `app.json` |
+| `moin app start` | Starts a stopped app | Server: a new deploy of the live release: rewrites `compose.json` and runs `docker compose -p my-app -f … up -d --remove-orphans --wait --wait-timeout 120 --force-recreate` |
 | `moin app restart` | Starts it again with env and domains as now | Same as `moin app start` |
-| `moin app exec -- <command>` | Runs a command in the container | Server: `docker compose -p moin-my-app -f … exec [-T] <service> <command>` |
+| `moin app exec -- <command>` | Runs a command in the container | Server: `docker compose -p my-app -f … exec [-T] <service> <command>` |
 | `moin app sql "<query>"` | Asks the app's database | Server: Postgres `docker exec -i <container> psql …` (read-only transaction), MySQL/MariaDB `docker exec -i <container> mariadb` or `mysql` (read-only session), SQLite Go code opens the file read-only. Output is capped (200 rows, 16 MiB). `--write` runs in a transaction and takes a backup first |
 | `moin app compose` | Prints the compose file moin runs | Server: reads `releases/<n>/compose.json` and `base.json`, rewrites server paths to relative ones and adds Traefik when there are domains. Go code. Run it yourself with `docker compose up -d` |
-| `moin app update` | Updates a catalog app | Server: sets the version in `app.env` when `--version` is given, then `docker compose -p moin-my-app -f … pull` and `up -d --remove-orphans --wait --wait-timeout 120 --force-recreate` |
+| `moin app update` | Updates a catalog app | Server: sets the version in `app.env` when `--version` is given, then `docker compose -p my-app -f … pull` and `up -d --remove-orphans --wait --wait-timeout 120 --force-recreate` |
 
 ## env
 
@@ -155,6 +155,6 @@ Where a step says "Go code", it has no shell command. moin does it itself.
 | --- | --- | --- |
 | `moin daemon unlock` | Opens port 22 again | Server, as root: rewrites the firewall with `nft -f -` without the SSH-only-over-Tailscale rule, runs `systemctl enable --now ssh.service` (or `sshd.service`) when nothing listens on port 22, clears `ssh_on_tailscale` in `/etc/moin/config.yml` |
 | `moin daemon uninstall` | Removes moin, apps keep running | Server, as root: `systemctl disable --now moin-daemon`, deletes `/etc/systemd/system/moin-daemon.service`, `systemctl daemon-reload`, removes the firewall (`nft delete table inet moin` and `moin-firewall.service`) and starts `ssh.service`/`sshd.service` if needed, deletes deploy keys and `/usr/local/bin/moin` |
-| `moin daemon uninstall --apps` | Removes apps, data, proxy, firewall too | Server, as root: the same, plus `docker compose -p moin-my-app down --volumes --rmi all --remove-orphans` and `docker volume rm -f` per app, `docker rm -f moin-traefik moin-cloudflared`, `docker network rm moin-proxy` and moin networks, deletes `/var/lib/moin`, `/etc/moin/config.yml` and `/etc/moin/backup.key` |
+| `moin daemon uninstall --apps` | Removes apps, data, proxy, firewall too | Server, as root: the same, plus `docker compose -p my-app down --volumes --rmi all --remove-orphans` and `docker volume rm -f` per app, `docker rm -f moin-traefik moin-cloudflared`, `docker network rm moin-proxy` and moin networks, deletes `/var/lib/moin`, `/etc/moin/config.yml` and `/etc/moin/backup.key` |
 
 Commands this page does not list are not shortcuts for anything native.
