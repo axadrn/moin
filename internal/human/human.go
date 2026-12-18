@@ -64,13 +64,6 @@ func Count(n int64) string {
 	return digits
 }
 
-func Knocks(today int64) string {
-	if today == 1 {
-		return "1 knock today, dropped"
-	}
-	return Count(today) + " knocks today, all dropped"
-}
-
 func Counted[N int | int64](n N, one, many string) string {
 	if n == 1 {
 		return fmt.Sprintf("%d %s", n, one)

@@ -4,7 +4,6 @@ import (
 	"strconv"
 
 	"github.com/axadrn/moin/internal/build"
-	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
@@ -114,7 +113,6 @@ templ Server(p ServerProps) {
 			}
 		}
 		@alertsCard(p.Outages, 5, p.Base+"/alerts")
-		@serverKnocks(p.Server)
 	}
 }
 
@@ -161,9 +159,6 @@ templ overviewStats(s summary) {
 				default:
 					@components.Status(components.StatusProps{State: components.StateDone, Text: "copied and proven"})
 			}
-		}
-		@components.Stat(components.StatProps{Label: "Knocks today", Value: human.Count(s.KnocksToday)}) {
-			<span class="moin-digits">{ human.Count(s.KnocksYr) } this year</span>
 		}
 	}
 }
@@ -273,27 +268,5 @@ templ checkRows(checks []CheckView) {
 			}
 		}
 		{ children... }
-	}
-}
-
-templ serverKnocks(server ServerView) {
-	@components.Card(components.CardProps{Title: "Knocks"}) {
-		if server.Knocks == nil {
-			@components.Empty() {
-				None yet. The firewall counts every knock on a closed port.
-			}
-		} else {
-			@components.Values() {
-				@components.Value(components.ValueProps{Name: "Today"}) {
-					<span class="moin-digits">{ human.Count(server.Knocks.Today) }</span>
-				}
-				@components.Value(components.ValueProps{Name: "This year"}) {
-					<span class="moin-digits">{ human.Count(server.Knocks.Year) }</span>
-				}
-			}
-			if bars := KnockBars(*server.Knocks, 5); len(bars) > 0 {
-				@components.Bars(components.BarsProps{Rows: bars})
-			}
-		}
 	}
 }

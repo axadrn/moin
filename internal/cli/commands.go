@@ -188,7 +188,6 @@ var commandTable = []commandGroup{
 			{"tunnel", "off", "off: the web on ports 80 and 443 again, not through the tunnel"},
 			flagServer,
 		}},
-		{"knocks", "", "What the firewall dropped, by port", []commandFlag{flagServer, flagJSON}},
 		{"update", "", "Update this CLI to the newest release", updateFlags},
 		{"update", "--server <server>", "A server to this CLI's version", updateFlags},
 		{"update", "--app <app>", "A catalog app to its newest images. --version 2.15.1 picks one", updateFlags},

@@ -13,14 +13,13 @@ import (
 )
 
 type Status struct {
-	Name        string      `json:"name"`
-	Version     string      `json:"version"`
-	Apps        []AppStatus `json:"apps"`
-	Watchers    []string    `json:"watchers"`
-	Needs       []Need      `json:"needs,omitempty"`
-	PublicSSH   bool        `json:"public_ssh"`
-	Tunnel      *bool       `json:"tunnel"`
-	KnocksToday int64       `json:"knocks_today"`
+	Name      string      `json:"name"`
+	Version   string      `json:"version"`
+	Apps      []AppStatus `json:"apps"`
+	Watchers  []string    `json:"watchers"`
+	Needs     []Need      `json:"needs,omitempty"`
+	PublicSSH bool        `json:"public_ssh"`
+	Tunnel    *bool       `json:"tunnel"`
 }
 
 const NoWatcher = "none: nobody notices when it is gone"
@@ -82,7 +81,6 @@ func StatusHere(ctx context.Context, dir string) Status {
 		tunnel := closed.TunnelToken != ""
 		status.Tunnel = &tunnel
 	}
-	status.KnocksToday = knocksToday(dir)
 	config, err := readConfig()
 	status.Name = config.Name
 	config = named(config)

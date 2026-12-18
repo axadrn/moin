@@ -34,7 +34,7 @@ There is one program, `moin`. The same file runs in three places.
 | Where | What it does |
 | --- | --- |
 | your laptop | `moin deploy --app my-app --server my-server` and every other command. It logs in to the server over SSH and runs `moin` there. |
-| the server | `moin daemon` runs the timers: backups, the daily restore check, a report to the watchers every minute, alerts, the branches and images apps follow, the count of knocks, and a daily cleanup of old images. It takes no commands. Its systemd service is `moin-daemon`. |
+| the server | `moin daemon` runs the timers: backups, the daily restore check, a report to the watchers every minute, alerts, the branches and images apps follow, and a daily cleanup of old images. It takes no commands. Its systemd service is `moin-daemon`. |
 | another server | `moin watcher run`, if you run your own. [Watcher](/docs/watcher) |
 
 ## Who has what
@@ -58,7 +58,7 @@ watcher (yours, or moin cloud)
 
 **Your bucket** gets locked copies. It can't open one: only the server's key and yours can.
 
-**A watcher** gets a report every minute: the names of servers, apps and databases, domains, backup times, problems, knocks. And the alert channels, so it can alert you when the server can't. It keeps the channels in memory only. It visits your domains from outside.
+**A watcher** gets a report every minute: the names of servers, apps and databases, domains, backup times and problems. And the alert channels, so it can alert you when the server can't. It keeps the channels in memory only. It visits your domains from outside.
 
 - It never gets your app data, env vars, databases or backup key.
 - It never sends anything to a server.
@@ -82,7 +82,7 @@ moin cloud adds its own:
 - `subscriptions`: the trial and the Stripe subscription of a workspace.
 - `servers`: the servers that may report. Only a fingerprint of each token.
 - `copies`: the locked copies it keeps. Server, app, database, time and size.
-- `counts`: deploys and knocks per day, for the landing page. No customer in it.
+- `counts`: deploys per day, for the landing page. No customer in it.
 
 ## Commands go in
 
@@ -95,7 +95,7 @@ moin cloud adds its own:
 
 ## Reports go out
 
-Every minute the daemon tells each watcher what it sees: the apps, their domains, the backups, the last restore check and the knocks of the day. The watcher answers with a status code, and the daemon acts on nothing in it.
+Every minute the daemon tells each watcher what it sees: the apps, their domains, the backups and the last restore check. The watcher answers with a status code, and the daemon acts on nothing in it.
 
 - The daemon alerts what it sees while it lives: a backup that failed, a check that failed, an app that crashes, a full disk.
 - A watcher alerts what a dead server can't: that it went silent, or that a domain is down from outside.
@@ -155,7 +155,7 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
 ├── firewall.nft                          the firewall's rules, for boot (only once moin closes a port)
 └── watcher.yml                           your own watcher's config. secret: password, tokens (only on a watcher)
 /var/lib/moin/                            the data
-├── state.db                              what moin remembers, in SQLite: the alerts that are open now, the last copy and check of each database, every restore check, the knocks the firewall counted, each restore (written down before it starts)
+├── state.db                              what moin remembers, in SQLite: the alerts that are open now, the last copy and check of each database, every restore check, each restore (written down before it starts)
 ├── locks/                                one change of an app at a time
 │   ├── my-app.lock                       held while a deploy or command changes my-app
 │   └── my-app.restore                    held while my-app restores or makes a copy
