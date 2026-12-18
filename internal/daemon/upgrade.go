@@ -16,6 +16,9 @@ import (
 func UpgradeHere(ctx context.Context, dir string, out io.Writer) error {
 	a := newApps(dir)
 	var failed []error
+	if err := moveProblems(dir); err != nil {
+		failed = append(failed, fmt.Errorf("move the open problems: %w", err))
+	}
 	var moved []string
 	for _, app := range a.names() {
 		if err := a.moveDeploys(app, out); err != nil {
@@ -126,10 +129,30 @@ func replaceInFile(path, from, to string) error {
 	return writeWhole(path, bytes.ReplaceAll(body, []byte(from), []byte(to)))
 }
 
+func moveProblems(dir string) error {
+	return changeState(dir, func(tx *sql.Tx) error {
+		var found int
+		if err := tx.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'alerts'`).Scan(&found); err != nil {
+			return err
+		}
+		if found == 0 {
+			return nil
+		}
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO problems (key, event, server, app, title, text, ok) SELECT key, event, server, app, title, text, ok FROM alerts`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`DROP TABLE alerts`)
+		return err
+	})
+}
+
 func renameBackupData(dir string, a *apps, out io.Writer) error {
 	var failed []error
 	if err := renameBackupColumns(dir); err != nil {
 		failed = append(failed, fmt.Errorf("rename backup columns in %s: %w", stateFile, err))
+	}
+	if err := renameBackupProblems(dir); err != nil {
+		failed = append(failed, fmt.Errorf("rename backup problems in %s: %w", stateFile, err))
 	}
 	for _, app := range a.names() {
 		if err := a.renameBackupKeys(app, out); err != nil {
@@ -140,52 +163,47 @@ func renameBackupData(dir string, a *apps, out io.Writer) error {
 }
 
 func renameBackupColumns(dir string) error {
-	path := filepath.Join(dir, stateFile)
-	if !exists(path) {
+	if !exists(filepath.Join(dir, stateFile)) {
 		return nil
 	}
-	unlock, err := fileLock(path + ".lock")
-	if err != nil {
-		return err
-	}
-	defer unlock()
-	db, err := sql.Open("sqlite", "file:"+path+
-		"?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_txlock=immediate&_time_format=sqlite")
-	if err != nil {
-		return err
-	}
-	defer db.Close()
-	tx, err := db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	renames := []struct{ table, from, to string }{
-		{"backups", "last_copy", "last_backup"},
-		{"backups", "copy_error", "backup_error"},
-		{"backups", "checked_copy", "checked_backup"},
-		{"checks", "copy", "backup"},
-	}
-	for _, r := range renames {
-		hasFrom, err := hasColumn(tx, r.table, r.from)
-		if err != nil {
+	return changeState(dir, func(tx *sql.Tx) error {
+		renames := []struct{ table, from, to string }{
+			{"backups", "last_copy", "last_backup"},
+			{"backups", "copy_error", "backup_error"},
+			{"backups", "checked_copy", "checked_backup"},
+			{"checks", "copy", "backup"},
+		}
+		for _, r := range renames {
+			hasFrom, err := hasColumn(tx, r.table, r.from)
+			if err != nil {
+				return err
+			}
+			if !hasFrom {
+				continue
+			}
+			hasTo, err := hasColumn(tx, r.table, r.to)
+			if err != nil {
+				return err
+			}
+			if hasTo {
+				continue
+			}
+			if _, err := tx.Exec("ALTER TABLE " + r.table + " RENAME COLUMN " + r.from + " TO " + r.to); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func renameBackupProblems(dir string) error {
+	return changeState(dir, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO problems (key, event, server, app, title, text, ok) SELECT 'cloud-backup/' || substr(key, length('cloud-copy/') + 1), 'cloud-backup', server, app, title, text, ok FROM problems WHERE key GLOB 'cloud-copy/*'`); err != nil {
 			return err
 		}
-		if !hasFrom {
-			continue
-		}
-		hasTo, err := hasColumn(tx, r.table, r.to)
-		if err != nil {
-			return err
-		}
-		if hasTo {
-			continue
-		}
-		if _, err := tx.Exec("ALTER TABLE " + r.table + " RENAME COLUMN " + r.from + " TO " + r.to); err != nil {
-			return err
-		}
-	}
-	return tx.Commit()
+		_, err := tx.Exec(`DELETE FROM problems WHERE key GLOB 'cloud-copy/*'`)
+		return err
+	})
 }
 
 func hasColumn(tx *sql.Tx, table, column string) (bool, error) {

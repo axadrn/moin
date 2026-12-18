@@ -53,7 +53,7 @@ type watchState struct {
 func newWatch(a *apps, b *backups) *watch {
 	w := &watch{apps: a, backups: b, open: map[string]alert.Message{}, restarts: map[string][]int{}}
 	if err := w.read(); err != nil {
-		slog.Error("read the open alerts", "error", err)
+		slog.Error("read the open problems", "error", err)
 	}
 	return w
 }
@@ -66,7 +66,7 @@ func (w *watch) read() error {
 		return err
 	}
 	defer db.Close()
-	rows, err := db.Query(`SELECT key, event, server, app, title, text, ok FROM alerts`)
+	rows, err := db.Query(`SELECT key, event, server, app, title, text, ok FROM problems`)
 	if err != nil {
 		return err
 	}
@@ -105,18 +105,18 @@ func (w *watch) save() {
 	}
 	err := changeState(w.stateDir(), func(tx *sql.Tx) error { return insertWatch(tx, state) })
 	if err != nil {
-		slog.Error("write down the open alerts", "error", err)
+		slog.Error("write down the open problems", "error", err)
 		return
 	}
 	w.saved = body
 }
 
 func insertWatch(tx *sql.Tx, state watchState) error {
-	if _, err := tx.Exec(`DELETE FROM alerts`); err != nil {
+	if _, err := tx.Exec(`DELETE FROM problems`); err != nil {
 		return err
 	}
 	for key, message := range state.Open {
-		_, err := tx.Exec(`INSERT INTO alerts (key, event, server, app, title, text, ok) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		_, err := tx.Exec(`INSERT INTO problems (key, event, server, app, title, text, ok) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			key, message.Event, message.Server, message.App, message.Title, message.Text, message.OK)
 		if err != nil {
 			return err
@@ -156,8 +156,8 @@ func (w *watch) look(ctx context.Context) {
 	if _, _, err := loadSecurity(); err != nil && mistake == nil {
 		problems["security"] = alert.Message{Server: config.Name, Title: "what is closed cannot be read", Text: err.Error() + ". Nothing closes or opens until it is fixed."}
 	}
-	maps.Copy(problems, tailnetAlerts(ctx, config.Name))
-	maps.Copy(problems, w.apps.certificateAlerts(ctx, config.Name))
+	maps.Copy(problems, tailnetProblems(ctx, config.Name))
+	maps.Copy(problems, w.apps.certificateProblems(ctx, config.Name))
 	w.report(ctx, config, containers, statuses, problems)
 	w.alert(ctx, config, problems)
 	w.save()

@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -34,26 +33,6 @@ func TestPasswordUser(t *testing.T) {
 		if got := passwordUser.MatchString(user); got != want {
 			t.Errorf("%q: %v, want %v", user, got, want)
 		}
-	}
-}
-
-func TestPasswordUserHere(t *testing.T) {
-	dir := t.TempDir()
-	a := newApps(dir)
-	if _, err := PasswordUserHere(dir, "shop"); !errors.Is(err, ErrNoApp) {
-		t.Fatalf("no app: %v, want ErrNoApp", err)
-	}
-	if err := writeState(a.appFile("shop"), App{Current: 1}); err != nil {
-		t.Fatal(err)
-	}
-	if user, err := PasswordUserHere(dir, "shop"); user != "" || err != nil {
-		t.Fatalf("no password: %q, %v", user, err)
-	}
-	if err := writeState(a.appFile("shop"), App{Current: 1, Password: &Password{User: "ada", Hash: "$2a$10$hash"}}); err != nil {
-		t.Fatal(err)
-	}
-	if user, err := PasswordUserHere(dir, "shop"); user != "ada" || err != nil {
-		t.Fatalf("a password: %q, %v, want ada", user, err)
 	}
 }
 

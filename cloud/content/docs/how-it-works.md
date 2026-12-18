@@ -150,7 +150,7 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
 ├── backup.key                            secret: the server's own backup key
 └── firewall.nft                          the firewall's rules, for boot (only once moin closes a port)
 /var/lib/moin/                            the data
-├── state.db                              what moin remembers, in SQLite: the alerts that are open now, the last backup and check of each database, every restore check, each restore (written down before it starts)
+├── state.db                              what moin remembers, in SQLite: the problems that are open now, the last backup and check of each database, every restore check, each restore (written down before it starts)
 ├── locks/                                one change of an app at a time
 │   ├── my-app.lock                       held while a deploy or command changes my-app
 │   └── my-app.restore                    held while my-app restores or makes a backup

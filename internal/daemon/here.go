@@ -61,7 +61,7 @@ func DeployHere(ctx context.Context, dir string, d Deploy, out io.Writer) (Resul
 				return Result{}, err
 			}
 		}
-		if err := a.catalogEnv(d.App, a.routing(d.App)); err != nil {
+		if err := a.catalogEnv(d.App, a.domains(d.App)); err != nil {
 			return Result{}, err
 		}
 		start.Catalog = d.Catalog

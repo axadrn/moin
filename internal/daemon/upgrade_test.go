@@ -3,6 +3,7 @@ package daemon
 import (
 	"database/sql"
 	"io"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
@@ -10,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/axadrn/moin/internal/alert"
 )
 
 func oldLayout(t *testing.T, a *apps, app string) string {
@@ -127,7 +130,59 @@ func TestMountsFromTheOldFolder(t *testing.T) {
 	}
 }
 
+func TestUpgradeMovesTheOpenProblems(t *testing.T) {
+	dir := t.TempDir()
+	old, err := sql.Open("sqlite", "file:"+filepath.Join(dir, stateFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Exec(`CREATE TABLE alerts (key TEXT PRIMARY KEY, event TEXT, server TEXT, app TEXT, title TEXT, text TEXT, ok INTEGER)`); err != nil {
+		old.Close()
+		t.Fatal(err)
+	}
+	_, err = old.Exec(`INSERT INTO alerts (key, event, server, app, title, text, ok) VALUES (?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?)`,
+		"certificate/example.com", "certificate", "server-1", "shop", "the certificate of example.com runs out", "t", 0,
+		"cloud-copy/shop//data/app.db", "cloud-copy", "server-1", "shop", "shop: moin cloud took no copy of /data/app.db for a day", "err", 0)
+	if err != nil {
+		old.Close()
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := UpgradeHere(t.Context(), dir, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := newWatch(newApps(dir), nil)
+	got, ok := w.open["certificate/example.com"]
+	if !ok || got.Title != "the certificate of example.com runs out" || got.App != "shop" {
+		t.Fatalf("open = %+v, want the certificate problem for shop", w.open)
+	}
+	cloudProblem, ok := w.open["cloud-backup/shop//data/app.db"]
+	if !ok || cloudProblem.Event != "cloud-backup" || cloudProblem.App != "shop" {
+		t.Fatalf("open = %+v, want renamed cloud-backup problem", w.open)
+	}
+	if _, oldKey := w.open["cloud-copy/shop//data/app.db"]; oldKey {
+		t.Fatalf("old cloud-copy key is still open: %+v", w.open)
+	}
+	db, err := openState(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var left int
+	if err := db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'alerts'`).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	if left != 0 {
+		t.Errorf("alerts table is still there")
+	}
+}
+
 func TestUpgradeRenamesBackupData(t *testing.T) {
+	journal(t)
 	dir := t.TempDir()
 	a := newApps(dir)
 	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
@@ -137,9 +192,15 @@ func TestUpgradeRenamesBackupData(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`
+		CREATE TABLE problems (key TEXT PRIMARY KEY, event TEXT, server TEXT, app TEXT, title TEXT, text TEXT, ok INTEGER);
 		CREATE TABLE backups (database TEXT PRIMARY KEY, last_copy DATETIME, copy_error TEXT, bucket_down INTEGER, failing_since DATETIME, checked_at DATETIME, check_error TEXT, checked_copy TEXT, cloud_tried DATETIME, cloud_error TEXT, cloud_failing_since DATETIME);
 		CREATE TABLE checks (database TEXT, at DATETIME, copy TEXT, error TEXT);
 	`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO problems (key, event, server, app, title, text, ok) VALUES (?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?)`,
+		"cloud-copy/shop//data/app.db", "cloud-copy", "prod", "shop", "shop: moin cloud took no copy of /data/app.db for a day", "bucket full", 0,
+		"disk", "disk", "prod", "", "the disk is 95% full", "full", 0); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO backups (database, last_copy, copy_error, bucket_down, failing_since, checked_at, check_error, checked_copy, cloud_tried, cloud_error, cloud_failing_since) VALUES (?, ?, ?, 0, ?, ?, '', ?, ?, '', ?)`,
@@ -192,5 +253,28 @@ func TestUpgradeRenamesBackupData(t *testing.T) {
 	database, backup, err := a.beforeSQLBackup("shop")
 	if err != nil || database != "/data/app.db" || backup != "20261201T100000Z-222222" {
 		t.Fatalf("beforeSQLBackup = %q, %q, %v", database, backup, err)
+	}
+
+	w := newWatch(a, nil)
+	if got, ok := w.open["cloud-backup/shop//data/app.db"]; !ok || got.Event != "cloud-backup" {
+		t.Fatalf("open = %+v, want renamed cloud-backup problem", w.open)
+	}
+	if _, ok := w.open["cloud-copy/shop//data/app.db"]; ok {
+		t.Fatalf("old cloud-copy key is still open: %+v", w.open)
+	}
+	if _, ok := w.open["disk"]; !ok {
+		t.Fatalf("unrelated problem lost: %+v", w.open)
+	}
+	hook := &webhook{}
+	server := httptest.NewServer(hook)
+	defer server.Close()
+	config := Config{Name: "prod", Alerts: []alert.Destination{{Kind: "webhook", URL: server.URL}}}
+	stillOpen := map[string]alert.Message{
+		"cloud-backup/shop//data/app.db": {Server: "prod", App: "shop", Title: "shop: moin cloud took no backup of /data/app.db for a day", Text: "bucket full"},
+		"disk":                           {Server: "prod", Title: "the disk is 95% full", Text: "full"},
+	}
+	w.alert(t.Context(), config, stillOpen)
+	if len(hook.got) != 0 {
+		t.Fatalf("false alerts after upgrade: %+v", hook.got)
 	}
 }

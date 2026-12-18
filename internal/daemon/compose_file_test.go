@@ -21,11 +21,11 @@ func composeDeploy(t *testing.T, a *apps, config map[string]any, detected protoc
 	if err := writeState(a.appFile(app), App{}); err != nil {
 		t.Fatal(err)
 	}
-	routed, err := route(app, detected, start.Domains)
+	withDomains, err := setDomains(app, detected, start.Domains)
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.detected = routed
+	d.detected = withDomains
 	if err := finish(d); err != nil {
 		t.Fatal(err)
 	}
