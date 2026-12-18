@@ -348,7 +348,7 @@ func (a *apps) build(ctx context.Context, release *release, pull bool) error {
 func (a *apps) startRelease(ctx context.Context, b *backups, release *release) error {
 	start := release.start
 	previous := a.current(start.App)
-	restart := start.SourceFile == "" && start.Image == "" && start.FromNumber == 0
+	restart := !hasSource(start) && start.Image == "" && start.FromNumber == 0
 	if previous > 0 && !restart && !start.NoCopy {
 		if err := a.copyDataBefore(ctx, b, release); err != nil {
 			return err

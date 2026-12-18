@@ -98,7 +98,7 @@ Where a step says "Go code", it has no shell command. moin does it itself.
 | `moin command` | What it does | What runs, natively |
 | --- | --- | --- |
 | `moin alert` | Lists where alerts go | Server: reads `alerts:` in `/etc/moin/config.yml`. Go code |
-| `moin alert add telegram` | Adds a channel, sends a test | Server: sends a test first (one HTTPS POST to Telegram, Slack, Discord or your webhook, or one SMTP mail with TLS/STARTTLS), then writes `alerts:` in `/etc/moin/config.yml`. Go code |
+| `moin alert add telegram` | Adds a channel, sends a test | Your computer, on a terminal without `--chat-id`: asks Telegram's `getMe` and `getUpdates` with the token, for the chat. Server: sends a test first (one HTTPS POST to Telegram, Slack, Discord or your webhook, or one SMTP mail with TLS/STARTTLS), then writes `alerts:` in `/etc/moin/config.yml`. Go code |
 | `moin alert rm 1` | Removes one | Server: removes the entry from `alerts:` in `/etc/moin/config.yml`. Go code |
 
 ## key
