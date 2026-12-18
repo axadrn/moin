@@ -15,10 +15,10 @@ var arrows = map[string]string{"up": "↑", "down": "↓", "left": "←", "right
 
 func TestEveryModeShowsItsOwnKeys(t *testing.T) {
 	var global []string
-	for _, key := range globalKeys.keys {
+	for _, key := range append(globalKeys.keys, backgroundKeys.keys...) {
 		global = append(global, key.keys...)
 	}
-	for _, each := range append(modes, globalKeys) {
+	for _, each := range append(modes, globalKeys, backgroundKeys) {
 		shown := strings.Join(footer(0, each), " ")
 		var used []string
 		for _, key := range each.keys {
@@ -29,7 +29,7 @@ func TestEveryModeShowsItsOwnKeys(t *testing.T) {
 				if slices.Contains(used, pressed) {
 					t.Errorf("%s: %s is used twice", each.name, pressed)
 				}
-				if each.name != globalKeys.name && slices.Contains(global, pressed) {
+				if each.name != globalKeys.name && each.name != backgroundKeys.name && slices.Contains(global, pressed) {
 					t.Errorf("%s: %s is a global key too", each.name, pressed)
 				}
 				if !strings.Contains(key.label, cmp.Or(arrows[pressed], pressed)) {

@@ -54,6 +54,9 @@ var (
 		{[]string{"?"}, "?", "help", func(m *model, _ string) tea.Cmd { m.help = true; return nil }},
 		{[]string{"q"}, "q", "quit", func(m *model, _ string) tea.Cmd { return m.quit() }},
 	}}
+	backgroundKeys = mode{"While a change runs out of sight", []key{
+		{[]string{"w"}, "w", "watch the change", (*model).watchChange},
+	}}
 	appsMode = mode{"Apps", slices.Concat([]key{
 		selectKey,
 		{[]string{"enter"}, "enter", "logs", shortcut(0)},
@@ -70,8 +73,8 @@ var (
 	changingMode = mode{"While it changes something", []key{
 		scrollKey,
 		findKey,
-		{[]string{"esc", "backspace"}, "esc backspace", "stop watching", (*model).stopWatching},
-		{[]string{"left", "h"}, "← h", "back, it keeps running", (*model).backKey},
+		{[]string{"esc", "backspace", "left", "h"}, "esc backspace ← h", "back, it keeps running", (*model).backKey},
+		{[]string{"ctrl+c"}, "ctrl+c", "stop watching", (*model).stopWatching},
 	}}
 	endedMode = mode{"After a command", slices.Concat([]key{scrollKey, findKey, backKey}, appKeys)}
 	foundMode = mode{"After a find", []key{
@@ -79,6 +82,7 @@ var (
 		findKey,
 		{[]string{"n"}, "n", "next match", (*model).nextMatch},
 		{[]string{"esc", "backspace"}, "esc backspace", "clear the find", (*model).clearFind},
+		{[]string{"left", "h"}, "← h", "back", func(m *model, pressed string) tea.Cmd { m.clearFind(pressed); return m.backKey(pressed) }},
 	}}
 	modes = []mode{appsMode, serversMode, backupsMode, readingMode, changingMode, endedMode, foundMode}
 )
@@ -105,15 +109,27 @@ func (m *model) mode() mode {
 	return appsMode
 }
 
+func (m *model) keyTables() []mode {
+	if m.background != nil {
+		return []mode{m.mode(), backgroundKeys, globalKeys}
+	}
+	return []mode{m.mode(), globalKeys}
+}
+
 func (m *model) pressed(pressed string) tea.Cmd {
 	if m.help {
 		m.help = false
 		return nil
 	}
-	for _, each := range append(m.mode().keys, globalKeys.keys...) {
-		if slices.Contains(each.keys, pressed) {
-			return each.do(m, pressed)
+	for _, table := range m.keyTables() {
+		for _, each := range table.keys {
+			if slices.Contains(each.keys, pressed) {
+				return each.do(m, pressed)
+			}
 		}
+	}
+	if pressed == "ctrl+c" {
+		return m.quit()
 	}
 	return nil
 }
@@ -228,8 +244,7 @@ func (m *model) nextMatch(string) tea.Cmd {
 			return nil
 		}
 	}
-	m.message = terminal.Warn("No line has " + r.find)
-	r.find, r.found = "", -1
+	r.found = -1
 	return nil
 }
 
@@ -238,6 +253,27 @@ func (m *model) clearFind(string) tea.Cmd {
 	return nil
 }
 
+func (m *model) watchChange(string) tea.Cmd {
+	r := m.background
+	if m.run != nil && m.run.job.command.Reads {
+		r.back = m.run.job
+	}
+	m.closeRun()
+	m.run, m.background = r, nil
+	m.askPending()
+	return nil
+}
+
 func (m *model) quit() tea.Cmd {
-	return tea.Quit
+	if m.changeRun() == nil {
+		return tea.Quit
+	}
+	sure := &terminal.Confirm{Question: "A change is still running. Quit and stop watching? It goes on on the server."}
+	m.ask("Quit", sure, func() tea.Cmd {
+		if sure.Yes {
+			return tea.Quit
+		}
+		return nil
+	})
+	return nil
 }

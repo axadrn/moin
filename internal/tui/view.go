@@ -240,6 +240,8 @@ func (m *model) listLines(width int) []listRow {
 			name := terminal.Pad(terminal.Fit(app.Name, nameWidth), nameWidth)
 			state := appState(app) + "  " + terminal.Dim.Render(releaseName(app.Release))
 			switch {
+			case change != nil && change.job.flags["app"] == key.app && change.job.flags["server"] == key.server && len(change.pending) > 0:
+				state = terminal.Badge(terminal.StatusWarn, "waits for you")
 			case change != nil && change.job.flags["app"] == key.app && change.job.flags["server"] == key.server:
 				state = terminal.Busy(m.frame, change.job.command.Words[len(change.job.command.Words)-1])
 			case m.tab == backupsTab:
@@ -642,6 +644,9 @@ func (m *model) outputView(pad string, cw, rows int) []string {
 	case r.ended:
 		state = terminal.Badge(terminal.StatusOK, "done")
 	}
+	if r.find != "" && r.found < 0 {
+		state = terminal.Warn("No line has " + r.find)
+	}
 	lines := []string{pad + terminal.Spread(terminal.Accent.Render(r.line), state, cw), pad + rule(cw)}
 	room := max(rows-2, 1)
 	if r.ended {
@@ -737,6 +742,12 @@ func (m *model) statusLine() string {
 	if r == nil {
 		return m.message
 	}
+	if r.ended {
+		return r.result() + terminal.Muted.Render(" · w shows it")
+	}
+	if len(r.pending) > 0 {
+		return terminal.Warn(r.line + " waits for you. Press w")
+	}
 	line := terminal.Spinner(m.frame) + " " + r.line
 	if said := r.lines; len(said) > 0 {
 		line += terminal.Muted.Render(" · " + said[len(said)-1])
@@ -751,12 +762,12 @@ func (m *model) keys(width int) []string {
 	case m.help:
 		return terminal.KeyLines(width, "any key", "closes the help")
 	}
-	return footer(width, m.mode(), globalKeys)
+	return footer(width, m.keyTables()...)
 }
 
 func (m *model) helpLines() []string {
 	var rows [][]string
-	for _, each := range []mode{m.mode(), globalKeys} {
+	for _, each := range m.keyTables() {
 		rows = append(rows, []string{terminal.Bold.Render(each.name), ""})
 		for _, key := range each.keys {
 			rows = append(rows, []string{"  " + key.label, terminal.Muted.Render(key.does)})

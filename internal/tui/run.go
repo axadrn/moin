@@ -60,7 +60,7 @@ func (r *run) changes() bool {
 }
 
 func (m *model) changeRun() *run {
-	if m.background != nil {
+	if m.background != nil && !m.background.ended {
 		return m.background
 	}
 	if m.run != nil && m.run.changes() {
@@ -84,6 +84,9 @@ func (m *model) busy(command Command) bool {
 
 func (m *model) leaveRun() {
 	if m.run != nil && m.run.changes() {
+		if m.background != nil {
+			m.drop(m.background)
+		}
 		m.background, m.run = m.run, nil
 		return
 	}
@@ -246,9 +249,6 @@ func (m *model) gotQuestion(msg questionMsg) tea.Cmd {
 
 func (m *model) askPending() {
 	r := m.run
-	if r == nil || len(r.pending) == 0 {
-		r = m.background
-	}
 	if m.asking != nil || r == nil || len(r.pending) == 0 {
 		return
 	}
@@ -276,9 +276,6 @@ func (m *model) gotEnded(msg endedMsg) tea.Cmd {
 		m.message = r.result()
 		m.drop(r)
 		m.background = nil
-	case r == m.background:
-		m.closeRun()
-		m.run, m.background = r, nil
 	case r.err == nil && quiet(r.lines):
 		m.message = r.result()
 		back = m.leave()

@@ -95,9 +95,6 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, m.answer(msg)
 		}
 	case tea.KeyPressMsg:
-		if msg.String() == "ctrl+c" {
-			return m, m.quit()
-		}
 		if m.asking != nil {
 			return m, m.answer(msg)
 		}
