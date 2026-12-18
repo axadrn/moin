@@ -141,7 +141,7 @@ In the terminal UI the same lines show on the Servers tab.
 | `moin server rm` | Take a server off your list. Nothing changes on it. It asks first (`--yes` in a script). | `moin server rm --server web-1` |
 | `moin server secure` | SSH only over Tailscale. The web through a Cloudflare Tunnel. A firewall for the rest. [Security](/docs/security) | `moin server secure --server web-1` |
 | `moin server secure --tunnel off` | The web on ports 80 and 443 again. Not through the tunnel. | `moin server secure --tunnel off --server web-1` |
-| `moin server update` | Put this CLI's version on the server. A server with a backup key from before gets a new one, shown once on a terminal, or `--public-key age1pq1…` for one you have. [Keys from before](/docs/backups#keys-from-before) A server older than v1.0.0-beta.48 is too old for it: download moin v1.0.0-beta.48 from [GitHub](https://github.com/axadrn/moin/releases/tag/v1.0.0-beta.48), run its `update --server <server>`, then `moin server update --server <server>` again. Do not uninstall moin or add the server again. | `moin server update --server web-1` |
+| `moin server update` | Put this CLI's version on the server. It stops before anything changes when the server still has a backup key from before v1.0.0-beta.48, and says what to run. A server older than v1.0.0-beta.48 is too old for it: download moin v1.0.0-beta.48 from [GitHub](https://github.com/axadrn/moin/releases/tag/v1.0.0-beta.48), run its `update --server <server>`, then `moin server update --server <server>` again. Do not uninstall moin or add the server again. | `moin server update --server web-1` |
 
 ## app
 
