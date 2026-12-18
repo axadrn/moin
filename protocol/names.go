@@ -13,7 +13,7 @@ func ValidAppName(name string) bool { return appName.MatchString(name) }
 
 const CopyIDLayout = "20060102T150405Z"
 
-var copyID = regexp.MustCompile(`^\d{8}T\d{6}Z(-\d{6})?$`)
+var copyID = regexp.MustCompile(`^\d{8}T\d{6}Z-\d{6}$`)
 
 func NewCopyID(at time.Time) string {
 	return at.UTC().Format(CopyIDLayout) + "-" + fmt.Sprintf("%06d", 1+rand.IntN(999999))
