@@ -9,29 +9,29 @@ const (
 )
 
 type DatabaseBackup struct {
-	Database    string     `json:"database"`
-	Kind        string     `json:"kind,omitempty"`
-	CopiedAt    *time.Time `json:"copied_at,omitempty"`
-	Copies      []Copy     `json:"copies,omitempty"`
-	Undos       []Copy     `json:"undos,omitempty"`
-	CheckedAt   *time.Time `json:"checked_at,omitempty"`
-	CheckError  string     `json:"check_error,omitempty"`
-	CheckedCopy string     `json:"checked_copy,omitempty"`
-	Checks      []Check    `json:"checks,omitempty"`
-	Error       string     `json:"error,omitempty"`
-	BucketDown  bool       `json:"bucket_down,omitempty"`
+	Database      string     `json:"database"`
+	Kind          string     `json:"kind,omitempty"`
+	BackedUpAt    *time.Time `json:"backed_up_at,omitempty"`
+	Backups       []Backup   `json:"backups,omitempty"`
+	Undos         []Backup   `json:"undos,omitempty"`
+	CheckedAt     *time.Time `json:"checked_at,omitempty"`
+	CheckError    string     `json:"check_error,omitempty"`
+	CheckedBackup string     `json:"checked_backup,omitempty"`
+	Checks        []Check    `json:"checks,omitempty"`
+	Error         string     `json:"error,omitempty"`
+	BucketDown    bool       `json:"bucket_down,omitempty"`
 
 	CloudError        string     `json:"cloud_error,omitempty"`
 	CloudFailingSince *time.Time `json:"cloud_failing_since,omitempty"`
 }
 
 type Check struct {
-	At    time.Time `json:"at"`
-	Copy  string    `json:"copy"`
-	Error string    `json:"error,omitempty"`
+	At     time.Time `json:"at"`
+	Backup string    `json:"backup"`
+	Error  string    `json:"error,omitempty"`
 }
 
-type Copy struct {
+type Backup struct {
 	ID    string    `json:"id"`
 	At    time.Time `json:"at"`
 	Size  int64     `json:"size"`
@@ -42,13 +42,13 @@ type BackupRestore struct {
 	ID       string `json:"id"`
 	App      string `json:"app"`
 	Database string `json:"database,omitempty"`
-	Copy     string `json:"copy,omitempty"`
+	Backup   string `json:"backup,omitempty"`
 	Undo     string `json:"undo,omitempty"`
 }
 
 const Encrypted = ".age"
 
-func CopyFile(id, kind string) string {
+func BackupFile(id, kind string) string {
 	name := "copies/" + id + ".db.gz"
 	switch kind {
 	case DatabasePostgres:

@@ -354,7 +354,7 @@ func (m *model) sidePane(width int) []string {
 	case known.err != "":
 		lines = append(lines, fact("Backups", terminal.Failed(known.err)))
 	case len(known.backups) == 0:
-		lines = append(lines, fact("Backups", terminal.Muted.Render("no database to copy")))
+		lines = append(lines, fact("Backups", terminal.Muted.Render("no database to back up")))
 	default:
 		for index, database := range known.backups {
 			label := "Backups"
@@ -488,11 +488,11 @@ func (m *model) backupFacts(key appKey, width int) []string {
 	}
 	switch {
 	case known == nil || !known.loaded:
-		return append(head, terminal.Spinner(m.frame)+" Asking "+key.server+" for the copies of "+key.app+".")
+		return append(head, terminal.Spinner(m.frame)+" Asking "+key.server+" for the backups of "+key.app+".")
 	case known.err != "":
 		return append(head, terminal.Hang(terminal.Failed(""), known.err, width)...)
 	case len(known.backups) == 0:
-		msg := key.app + " has no database " + build.Name + " can copy: no SQLite file on a volume, no Postgres, MySQL, MariaDB, MongoDB or ClickHouse service."
+		msg := key.app + " has no database " + build.Name + " can back up: no SQLite file on a volume, no Postgres, MySQL, MariaDB, MongoDB or ClickHouse service."
 		return append(head, terminal.Wrap(terminal.Muted.Render(msg), width)...)
 	}
 	now := time.Now()
@@ -514,31 +514,31 @@ func (m *model) backupFacts(key appKey, width int) []string {
 			lines = append(lines, terminal.Hang(terminal.Warn(""), build.Name+" cloud: "+database.CloudError, width)...)
 		}
 		switch {
-		case len(database.Copies) == 0 && database.CopiedAt != nil:
-			lines = append(lines, terminal.Wrap(terminal.Muted.Render("Last copy "+human.Ago(*database.CopiedAt, now)+" (at "+build.Name+" cloud). Sign in with "+build.Name+" cloud connect --server "+key.server+" to list them here."), width)...)
-		case len(database.Copies) == 0:
-			lines = append(lines, terminal.Badge(terminal.StatusWarn, "no copy yet")+terminal.Muted.Render(" · c takes one now"))
+		case len(database.Backups) == 0 && database.BackedUpAt != nil:
+			lines = append(lines, terminal.Wrap(terminal.Muted.Render("Last backup "+human.Ago(*database.BackedUpAt, now)+" (at "+build.Name+" cloud). Sign in with "+build.Name+" cloud connect --server "+key.server+" to list them here."), width)...)
+		case len(database.Backups) == 0:
+			lines = append(lines, terminal.Badge(terminal.StatusWarn, "no backup yet")+terminal.Muted.Render(" · c takes one now"))
 		default:
 			lines = append(lines, "")
 			var rows [][]string
-			for _, copy := range database.Copies[:min(len(database.Copies), 6)] {
+			for _, backup := range database.Backups[:min(len(database.Backups), 6)] {
 				var meta []string
-				if copy.Size > 0 {
-					meta = append(meta, terminal.Muted.Render(human.Size(float64(copy.Size))))
+				if backup.Size > 0 {
+					meta = append(meta, terminal.Muted.Render(human.Size(float64(backup.Size))))
 				}
-				if copy.Where != "" {
-					meta = append(meta, terminal.Dim.Render(copy.Where))
+				if backup.Where != "" {
+					meta = append(meta, terminal.Dim.Render(backup.Where))
 				}
-				if copy.ID == database.CheckedCopy && database.CheckError == "" {
+				if backup.ID == database.CheckedBackup && database.CheckError == "" {
 					meta = append(meta, terminal.Badge(terminal.StatusOK, "checked"))
 				}
-				rows = append(rows, []string{"  " + copy.ID, human.Ago(copy.At, now), strings.Join(meta, "  ")})
+				rows = append(rows, []string{"  " + backup.ID, human.Ago(backup.At, now), strings.Join(meta, "  ")})
 			}
 			for _, undo := range database.Undos {
 				rows = append(rows, []string{"  undo-" + undo.ID, human.Ago(undo.At, now), terminal.Muted.Render("before a restore")})
 			}
 			lines = append(lines, strings.Split(terminal.Table(nil, rows, width), "\n")...)
-			if older := len(database.Copies) - 6; older > 0 {
+			if older := len(database.Backups) - 6; older > 0 {
 				lines = append(lines, terminal.Note(fmt.Sprintf("and %d older · enter to restore", older)))
 			}
 		}
@@ -550,9 +550,9 @@ func (m *model) backupFacts(key appKey, width int) []string {
 				if c.Error != "" {
 					result = terminal.Badge(terminal.StatusFailed, c.Error)
 				}
-				checks = append(checks, []string{"  " + human.Ago(c.At, now), c.Copy, result})
+				checks = append(checks, []string{"  " + human.Ago(c.At, now), c.Backup, result})
 			}
-			lines = append(lines, strings.Split(terminal.Table([]string{"  CHECKED", "COPY", "RESULT"}, checks, width), "\n")...)
+			lines = append(lines, strings.Split(terminal.Table([]string{"  CHECKED", "BACKUP", "RESULT"}, checks, width), "\n")...)
 		}
 	}
 	return lines
@@ -584,16 +584,16 @@ func backupState(database protocol.DatabaseBackup, now time.Time) string {
 		return terminal.Badge(terminal.StatusFailed, "backup failed")
 	case database.CheckError != "":
 		return terminal.Badge(terminal.StatusFailed, "check failed")
-	case len(database.Copies) == 0 && database.CopiedAt == nil:
-		return terminal.Badge(terminal.StatusWarn, "no copy yet")
-	case database.CheckedAt == nil && len(database.Copies) > 0:
-		return terminal.Muted.Render(fmt.Sprintf("%s, newest %s", human.Counted(len(database.Copies), "copy", "copies"), human.Ago(database.Copies[0].At, now)))
+	case len(database.Backups) == 0 && database.BackedUpAt == nil:
+		return terminal.Badge(terminal.StatusWarn, "no backup yet")
+	case database.CheckedAt == nil && len(database.Backups) > 0:
+		return terminal.Muted.Render(fmt.Sprintf("%s, newest %s", human.Counted(len(database.Backups), "backup", "backups"), human.Ago(database.Backups[0].At, now)))
 	case database.CheckedAt == nil:
-		return terminal.Muted.Render("copied " + human.Ago(*database.CopiedAt, now))
-	case len(database.Copies) == 0:
+		return terminal.Muted.Render("backed up " + human.Ago(*database.BackedUpAt, now))
+	case len(database.Backups) == 0:
 		return terminal.Badge(terminal.StatusOK, "checked "+human.Ago(*database.CheckedAt, now))
 	}
-	return terminal.Badge(terminal.StatusOK, "checked "+human.Ago(*database.CheckedAt, now)) + terminal.Muted.Render(" · "+human.Counted(len(database.Copies), "copy", "copies"))
+	return terminal.Badge(terminal.StatusOK, "checked "+human.Ago(*database.CheckedAt, now)) + terminal.Muted.Render(" · "+human.Counted(len(database.Backups), "backup", "backups"))
 }
 
 func (m *model) checkStateLines(database protocol.DatabaseBackup, now time.Time, width int) []string {

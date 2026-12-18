@@ -276,7 +276,7 @@ func (w *watch) reportApp(app string, containers appContainers, statuses []proto
 	return a
 }
 
-var shownByDatabase = []string{"backup", "bucket", "check", "cloud-copy", "cloud"}
+var shownByDatabase = []string{"backup", "bucket", "check", "cloud-backup", "cloud"}
 
 func reportProblems(problems map[string]alert.Message) []string {
 	var titles []string
@@ -299,21 +299,21 @@ func reportDatabase(status protocol.DatabaseBackup) report.Database {
 	if d.Kind == "" {
 		d.Kind = "sqlite"
 	}
-	if status.CopiedAt != nil {
-		d.LastCopy = *status.CopiedAt
+	if status.BackedUpAt != nil {
+		d.LastBackup = *status.BackedUpAt
 	}
 	if status.CheckedAt != nil {
 		d.LastCheck = *status.CheckedAt
 		d.CheckOK = status.CheckError == ""
 	}
-	d.CheckedCopy, _ = protocol.CopyTime(status.CheckedCopy)
+	d.CheckedBackup, _ = protocol.BackupTime(status.CheckedBackup)
 	for _, c := range status.Checks {
-		copyAt, _ := protocol.CopyTime(c.Copy)
+		backupAt, _ := protocol.BackupTime(c.Backup)
 		d.Checks = append(d.Checks, report.Check{
-			At:    c.At,
-			OK:    c.Error == "",
-			Copy:  copyAt,
-			Error: c.Error,
+			At:     c.At,
+			OK:     c.Error == "",
+			Backup: backupAt,
+			Error:  c.Error,
 		})
 	}
 	d.Error = cmp.Or(d.Error, status.CheckError, status.CloudError)
@@ -339,7 +339,7 @@ func (w *watch) problems(config Config, containers map[string]appContainers, sta
 				add("check/"+app+"/"+status.Database, app, fmt.Sprintf("%s: the restore check of %s failed", app, status.Database), status.CheckError)
 			}
 			if status.CloudFailingSince != nil && time.Since(*status.CloudFailingSince) > cloudLate {
-				add("cloud-copy/"+app+"/"+status.Database, app, fmt.Sprintf("%s: %s cloud took no copy of %s for a day", app, build.Name, status.Database), status.CloudError)
+				add("cloud-backup/"+app+"/"+status.Database, app, fmt.Sprintf("%s: %s cloud took no backup of %s for a day", app, build.Name, status.Database), status.CloudError)
 			}
 			if status.CheckedAt != nil && config.Bucket != nil && time.Since(*status.CheckedAt) > checkLate {
 				add("check-late/"+app+"/"+status.Database, app, fmt.Sprintf("%s: the restore check of %s is late", app, status.Database), "The last one ran "+human.Date(*status.CheckedAt)+". One should run every day.")

@@ -51,7 +51,7 @@ func testSQL(t *testing.T, image string, database protocol.Database, environment
 	for deadline := time.Now().Add(3 * time.Minute); ; time.Sleep(time.Second) {
 		_, err := ask(SQL{Query: "SELECT 1"})
 		if err == nil {
-			if _, err = ask(SQL{Query: "CREATE TABLE notes (id INT PRIMARY KEY, body TEXT)", Write: true, NoCopy: true}); err == nil {
+			if _, err = ask(SQL{Query: "CREATE TABLE notes (id INT PRIMARY KEY, body TEXT)", Write: true, NoBackup: true}); err == nil {
 				break
 			}
 		}
@@ -59,8 +59,8 @@ func testSQL(t *testing.T, image string, database protocol.Database, environment
 			t.Fatal(err)
 		}
 	}
-	changed, err := ask(SQL{Query: "INSERT INTO notes VALUES (1, 'a, \"b\"\nc <d> & e'), (2, NULL), (3, '');", Write: true, NoCopy: true})
-	if err != nil || changed.Affected != 3 || changed.Copy != "" {
+	changed, err := ask(SQL{Query: "INSERT INTO notes VALUES (1, 'a, \"b\"\nc <d> & e'), (2, NULL), (3, '');", Write: true, NoBackup: true})
+	if err != nil || changed.Affected != 3 || changed.Backup != "" {
 		t.Fatalf("the insert: %+v %v", changed, err)
 	}
 
@@ -99,13 +99,13 @@ func testSQL(t *testing.T, image string, database protocol.Database, environment
 	}
 
 	changed, err = ask(SQL{Query: "UPDATE notes SET body = 'x' WHERE id < 3;", Write: true})
-	if err != nil || changed.Affected != 2 || !protocol.ValidCopyID(changed.Copy) {
+	if err != nil || changed.Affected != 2 || !protocol.ValidBackupID(changed.Backup) {
 		t.Fatalf("the update: %+v %v", changed, err)
 	}
-	if noted, copy, err := test.a.beforeSQLCopy(app); err != nil || noted != database.Path || copy != changed.Copy {
-		t.Fatalf("before-sql = %s %s %v", noted, copy, err)
+	if noted, backup, err := test.a.beforeSQLBackup(app); err != nil || noted != database.Path || backup != changed.Backup {
+		t.Fatalf("before-sql = %s %s %v", noted, backup, err)
 	}
-	if _, err := ask(SQL{Query: "DELETE FROM notes; INSERT INTO nowhere VALUES (1)", Write: true, NoCopy: true}); err == nil {
+	if _, err := ask(SQL{Query: "DELETE FROM notes; INSERT INTO nowhere VALUES (1)", Write: true, NoBackup: true}); err == nil {
 		t.Fatal("a statement on a table that is not there worked")
 	}
 	if got, want := rows("SELECT body FROM notes ORDER BY id"), [][]string{{"x"}, {"x"}, {""}}; !reflect.DeepEqual(got, want) {

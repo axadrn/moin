@@ -32,7 +32,7 @@ moin's proxy ends HTTPS and passes the request on. Tell Laravel to trust it, so 
 
 Only the proxy reaches the app. It publishes no port.
 
-The server builds with the lowest PHP your `composer.json` allows. Laravel allows 8.3, but `composer.lock` may need the PHP of your computer. `php -v` shows it. For 8.4:
+Railpack takes the PHP version from `require.php` in `composer.json`, the lowest one it allows. Make that the PHP of your computer, which `php -v` shows. For 8.4:
 
 ```bash
 composer require php:^8.4
@@ -72,5 +72,5 @@ The first start makes `/data/database.sqlite` and runs your migrations.
 ## What you have
 
 - Laravel's welcome page on HTTPS, at an address that needs no DNS. Your own domain: `moin domain add my-app.example.com --app my-app --server my-server`.
-- One SQLite file, found by moin on its own. Give the server a bucket once, and it is copied every hour and one copy is restored every day: `moin backup set --server my-server --bucket backups`. [Backups](/docs/backups)
+- One SQLite file, found by moin on its own. Give the server a bucket once, and it is backed up every hour and one backup is restored every day: `moin backup set --server my-server --bucket backups`. [Backups](/docs/backups)
 - The next deploy is the same command. A bad one goes back with `moin app rollback --app my-app --server my-server`.

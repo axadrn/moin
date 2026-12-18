@@ -74,18 +74,18 @@ func tuiBackups(ctx context.Context, server, app string, said io.Writer) ([]prot
 	out := make([]protocol.DatabaseBackup, 0, len(list))
 	for _, entry := range list {
 		db := entry.DatabaseBackup
-		db.Copies = make([]protocol.Copy, 0, len(entry.Copies))
-		for _, copy := range entry.Copies {
-			db.Copies = append(db.Copies, protocol.Copy{
-				ID:    copy.ID,
-				At:    copy.At,
-				Size:  copy.Size,
-				Where: copy.Where,
+		db.Backups = make([]protocol.Backup, 0, len(entry.Backups))
+		for _, backup := range entry.Backups {
+			db.Backups = append(db.Backups, protocol.Backup{
+				ID:    backup.ID,
+				At:    backup.At,
+				Size:  backup.Size,
+				Where: backup.Where,
 			})
 		}
-		if len(db.Copies) > 0 && (db.CopiedAt == nil || db.Copies[0].At.After(*db.CopiedAt)) {
-			newest := db.Copies[0].At
-			db.CopiedAt = &newest
+		if len(db.Backups) > 0 && (db.BackedUpAt == nil || db.Backups[0].At.After(*db.BackedUpAt)) {
+			newest := db.Backups[0].At
+			db.BackedUpAt = &newest
 		}
 		out = append(out, db)
 	}

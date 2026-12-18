@@ -218,7 +218,7 @@ func TestAlertsOn(t *testing.T) {
 	}
 }
 
-func TestCopiesOn(t *testing.T) {
+func TestBackupsOn(t *testing.T) {
 	now := time.Now()
 	for _, c := range []struct {
 		w    model.Workspace
@@ -232,8 +232,8 @@ func TestCopiesOn(t *testing.T) {
 		{model.Workspace{Status: "paid", TrialDays: 30}, true},
 		{model.Workspace{Status: "ended", TrialDays: 365}, false},
 	} {
-		if got := c.w.CopiesOn(now); got != c.want {
-			t.Errorf("%+v: copies on = %v", c.w, got)
+		if got := c.w.BackupsOn(now); got != c.want {
+			t.Errorf("%+v: backups on = %v", c.w, got)
 		}
 	}
 }

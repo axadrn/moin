@@ -20,8 +20,8 @@ var homeCloudRows = []string{
 	"You hear when your server dies",
 	"Uptime checks every minute, instead of UptimeRobot",
 	"What happened, on your phone",
-	"A copy a hacked server can't delete",
-	"Off-site copies without a bucket to set up",
+	"A backup a hacked server can't delete",
+	"Off-site backups without a bucket to set up",
 	"Email alerts without your own mail server",
 }
 

@@ -151,7 +151,7 @@ func (c *Cloud) applySubscription(ctx context.Context, sub service.Subscription,
 	slog.Info("plan changed", "workspace", space.ID, "status", status, "subscription", sub.ID)
 	if space.Status == "paid" && status == "ended" {
 		c.mail(ctx, space.Mail, "Your "+build.Name+" cloud subscription ended",
-			"Your subscription of "+build.Name+" cloud ended. Your servers still report, but no alert goes out, and no new copy of a backup is taken.\n\n"+
+			"Your subscription of "+build.Name+" cloud ended. Your servers still report, but no alert goes out, and no new backup is taken.\n\n"+
 				"Subscribe again: "+c.appURL+"/cloud")
 	}
 	return nil

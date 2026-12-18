@@ -117,7 +117,7 @@ templ HomeLoseNothing() {
 				@homeChat()
 			</div>
 		</div>
-		<p class="moin-lead moin-center">Your server holds the keys to your backups. If it gets hacked, they can go too. <a href="/docs/cloud#a-copy-your-server-cant-delete" class="moin-link">{ build.Name } cloud keeps a copy it can't delete.</a></p>
+		<p class="moin-lead moin-center">Your server holds the keys to your backups. If it gets hacked, they can go too. <a href="/docs/cloud#a-backup-your-server-cant-delete" class="moin-link">{ build.Name } cloud keeps a backup it can't delete.</a></p>
 		@components.More(components.MoreProps{Href: "/docs/backups", Text: "How backups work"})
 	</section>
 }
@@ -126,11 +126,11 @@ var homeBackups = []components.TerminalLine{
 	{Kind: "prompt", Text: "$ moin backup --app my-app --server my-server"},
 	{Kind: "prompt", Text: "my-app on my-server"},
 	{Kind: "prompt", Text: "postgres-db"},
-	{Kind: "done", Text: "  ✓ Restore check 1h ago: the copy 20261127T060000Z-730551 restored and read fine"},
-	{Text: "COPY                      TAKEN     SIZE"},
+	{Kind: "done", Text: "  ✓ Restore check 1h ago: the backup 20261127T060000Z-730551 restored and read fine"},
+	{Text: "BACKUP                    TAKEN     SIZE"},
 	{Text: "20261127T070000Z-118204   12m ago   41 MB"},
 	{Text: "20261127T060000Z-730551   1h ago    41 MB"},
-	{Kind: "hint", Text: "  Go back to one with moin backup restore --app my-app --server my-server --to <copy>"},
+	{Kind: "hint", Text: "  Go back to one with moin backup restore --app my-app --server my-server --to <backup>"},
 }
 
 templ homeChat() {
@@ -143,7 +143,7 @@ templ homeChat() {
 			</span>
 		</figcaption>
 		<div class="moin-chat-messages">
-			@homeAlert("my-app: the restore check of postgres-db failed", "the copy 20261127T000000Z-904417 did not restore: pg_restore: pg_restore: error: could not read from input file: end of file\nprod · my-app", "00:04")
+			@homeAlert("my-app: the restore check of postgres-db failed", "the backup 20261127T000000Z-904417 did not restore: pg_restore: pg_restore: error: could not read from input file: end of file\nprod · my-app", "00:04")
 			@homeAlert("my-server stopped reporting", "No report since Nov 27, 2026, 03:12 UTC. The server, its network or moin on it is down.\nApps on it: my-app.\nLook: ssh my-server, or the console of your provider.\nprod", "03:16")
 		</div>
 	</figure>
@@ -179,7 +179,7 @@ templ HomeNobodyGetsIn() {
 }
 
 templ homeRoads() {
-	<svg class="moin-roads" viewBox="0 0 960 220" role="img" aria-label={ "Your laptop sends commands to your server over SSH. The server sends reports to " + build.Name + " cloud and copies to your bucket. Nothing goes back." }>
+	<svg class="moin-roads" viewBox="0 0 960 220" role="img" aria-label={ "Your laptop sends commands to your server over SSH. The server sends reports to " + build.Name + " cloud and backups to your bucket. Nothing goes back." }>
 		<defs>
 			<marker id="road-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
 				<path d="M0 0 10 5 0 10z" fill="currentColor"></path>
@@ -202,16 +202,16 @@ templ homeRoads() {
 			<text x="855" y="46" font-size="20" font-weight="600">{ build.Name + " cloud" }</text>
 			<text x="855" y="70" font-size="15" class="moin-roads-muted">alerts you</text>
 			<text x="855" y="166" font-size="20" font-weight="600">your bucket</text>
-			<text x="855" y="190" font-size="15" class="moin-roads-muted">the copies</text>
+			<text x="855" y="190" font-size="15" class="moin-roads-muted">the backups</text>
 			<text x="290" y="96" font-size="15" class="moin-roads-muted">ssh, your key</text>
 			<text x="672" y="40" font-size="15" class="moin-roads-muted">reports</text>
-			<text x="672" y="200" font-size="15" class="moin-roads-muted">copies</text>
+			<text x="672" y="200" font-size="15" class="moin-roads-muted">backups</text>
 		</g>
 	</svg>
 }
 
 templ homeRoadsTall() {
-	<svg class="moin-roads" data-tall viewBox="0 0 360 430" role="img" aria-label={ "Your laptop sends commands to your server over SSH. The server sends reports to " + build.Name + " cloud and copies to your bucket. Nothing goes back." }>
+	<svg class="moin-roads" data-tall viewBox="0 0 360 430" role="img" aria-label={ "Your laptop sends commands to your server over SSH. The server sends reports to " + build.Name + " cloud and backups to your bucket. Nothing goes back." }>
 		<defs>
 			<marker id="road-arrow-tall" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
 				<path d="M0 0 10 5 0 10z" fill="currentColor"></path>
@@ -235,7 +235,7 @@ templ homeRoadsTall() {
 			<text x="85" y="376" font-size="20" font-weight="600">{ build.Name + " cloud" }</text>
 			<text x="85" y="400" font-size="15" class="moin-roads-muted">reports</text>
 			<text x="275" y="376" font-size="20" font-weight="600">your bucket</text>
-			<text x="275" y="400" font-size="15" class="moin-roads-muted">copies</text>
+			<text x="275" y="400" font-size="15" class="moin-roads-muted">backups</text>
 		</g>
 	</svg>
 }

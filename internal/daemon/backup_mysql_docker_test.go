@@ -71,20 +71,20 @@ INSERT INTO notes (body, picture) VALUES ('a', UNHEX('00FF27225C0A')), ('b', NUL
 	}
 
 	test.b.tick(test.ctx)
-	first := test.copies()[0]
+	first := test.list()[0]
 	test.b.saveStates()
-	if status := newBackups(test.a).status(test.ctx, app, database, false); status.CheckError != "" || status.CheckedCopy != first.ID {
-		t.Fatalf("the first copy was not checked before its upload: %+v", status)
+	if status := newBackups(test.a).status(test.ctx, app, database, false); status.CheckError != "" || status.CheckedBackup != first.ID {
+		t.Fatalf("the first backup was not checked before its upload: %+v", status)
 	}
 	sql(`INSERT INTO notes (body) VALUES ('c');`)
-	second := test.copyNow()
+	second := test.backupNow()
 	test.encryptedForBoth(second)
 
-	from := mustCopy(t, test, second.ID)
+	from := mustBackup(t, test, second.ID)
 	if from.size == 0 {
-		t.Fatal("the copy carries no note of its size")
+		t.Fatal("the backup carries no note of its size")
 	}
-	unzipped, err := gzip.NewReader(from.copy)
+	unzipped, err := gzip.NewReader(from.backup)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,12 +94,12 @@ INSERT INTO notes (body, picture) VALUES ('a', UNHEX('00FF27225C0A')), ('b', NUL
 	}
 	for _, part := range []string{"CREATE TABLE `notes`", "count_notes", "noted", "tidy", "short"} {
 		if !bytes.Contains(dump, []byte(part)) {
-			t.Fatalf("the copy has no %s", part)
+			t.Fatalf("the backup has no %s", part)
 		}
 	}
 
-	if state := test.restore(protocol.BackupRestore{Copy: first.ID}); state.State != protocol.RestoreDone {
-		t.Fatalf("restore to the first copy: %+v", state)
+	if state := test.restore(protocol.BackupRestore{Backup: first.ID}); state.State != protocol.RestoreDone {
+		t.Fatalf("restore to the first backup: %+v", state)
 	}
 	if got := rows(); got != "a,b" || !test.running() {
 		t.Fatalf("after the restore: %q, running %v", got, test.running())
@@ -137,12 +137,12 @@ INSERT INTO notes (body, picture) VALUES ('a', UNHEX('00FF27225C0A')), ('b', NUL
 	}
 
 	test.putBroken()
-	broken := test.copies()[0]
-	if state := test.restore(protocol.BackupRestore{Copy: broken.ID}); state.State != protocol.RestoreFailed || !strings.Contains(state.Error, "as it was before") {
-		t.Fatalf("restore to a broken copy: %+v", state)
+	broken := test.list()[0]
+	if state := test.restore(protocol.BackupRestore{Backup: broken.ID}); state.State != protocol.RestoreFailed || !strings.Contains(state.Error, "as it was before") {
+		t.Fatalf("restore to a broken backup: %+v", state)
 	}
 	if got := rows(); got != "a,b,c" || !test.running() {
-		t.Fatalf("after the restore to a broken copy: %q, running %v", got, test.running())
+		t.Fatalf("after the restore to a broken backup: %q, running %v", got, test.running())
 	}
 
 	for _, step := range []string{"before", "halfway"} {
@@ -170,7 +170,7 @@ INSERT INTO notes (body, picture) VALUES ('a', UNHEX('00FF27225C0A')), ('b', NUL
 	}
 
 	if why := test.check(); !strings.Contains(why, "did not restore") {
-		t.Fatalf("a broken copy passed the check: %q", why)
+		t.Fatalf("a broken backup passed the check: %q", why)
 	}
 	if listed, err := test.listed(); err != nil || len(listed) != 1 || listed[0].Database != "mysql-db" || listed[0].Kind != "mysql" {
 		t.Fatalf("listed %+v %v", listed, err)

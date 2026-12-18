@@ -21,13 +21,13 @@ import (
 	"github.com/axadrn/moin/cloud/internal/service"
 )
 
-func TestCopyRoundTrip(t *testing.T) {
+func TestBackupRoundTrip(t *testing.T) {
 	endpoint := os.Getenv("MOIN_TEST_S3")
 	if endpoint == "" {
 		t.Skip("set MOIN_TEST_S3 to an S3 endpoint")
 	}
 	client := s3.New(s3.Options{Region: "auto", Credentials: credentials.NewStaticCredentialsProvider("test", "test", ""), BaseEndpoint: aws.String(endpoint), UsePathStyle: true})
-	_, _ = client.CreateBucket(context.Background(), &s3.CreateBucketInput{Bucket: aws.String("copies-test")})
+	_, _ = client.CreateBucket(context.Background(), &s3.CreateBucketInput{Bucket: aws.String("backups-test")})
 
 	database, err := db.Open(filepath.Join(t.TempDir(), "cloud.db"))
 	if err != nil {
@@ -39,7 +39,7 @@ func TestCopyRoundTrip(t *testing.T) {
 	server := httptest.NewUnstartedServer(nil)
 	appURL := "http://" + server.Listener.Addr().String()
 	cloud := handler.NewCloud(store, service.NewCloud(store, service.NewCounts(database), mails, appURL), mails, service.NewGitHub("", "", "", ""), appURL, false)
-	cloud.Copies = service.NewBackups(store, service.NewBucket(endpoint, "copies-test", "test", "test"), mails, appURL)
+	cloud.Backups = service.NewBackups(store, service.NewBucket(endpoint, "backups-test", "test", "test"), mails, appURL)
 	site, err := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: appURL}}, cloud)
 	if err != nil {
 		t.Fatal(err)
@@ -51,42 +51,42 @@ func TestCopyRoundTrip(t *testing.T) {
 	space, _ := store.SignIn("ada@example.com")
 	session, _ := store.StartSession(space.OwnerID, "cli")
 	token, _ := store.ConnectServer(space.ID, "prod")
-	body := []byte("age-encryption.org/v1 and the copy")
+	body := []byte("age-encryption.org/v1 and the backup")
 	start := map[string]any{"app": "shop", "database": "/data/app.db", "made_at": time.Now().UTC(), "size": len(body)}
 
-	postJSON(t, http.DefaultClient, server.URL+"/api/copies", "wrong", start, http.StatusUnauthorized, nil)
+	postJSON(t, http.DefaultClient, server.URL+"/api/backups", "wrong", start, http.StatusUnauthorized, nil)
 	if err := store.StartTrial(space.ID, time.Now().Add(-31*24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	postJSON(t, http.DefaultClient, server.URL+"/api/copies", token, start, http.StatusPaymentRequired, nil)
-	postJSON(t, http.DefaultClient, server.URL+"/api/copies", token, map[string]any{}, http.StatusPaymentRequired, nil)
+	postJSON(t, http.DefaultClient, server.URL+"/api/backups", token, start, http.StatusPaymentRequired, nil)
+	postJSON(t, http.DefaultClient, server.URL+"/api/backups", token, map[string]any{}, http.StatusPaymentRequired, nil)
 	if err := store.SetBilling(space.ID, service.Billing{Status: "paid"}); err != nil {
 		t.Fatal(err)
 	}
-	postJSON(t, http.DefaultClient, server.URL+"/api/copies", token, map[string]any{"app": "shop"}, http.StatusBadRequest, nil)
+	postJSON(t, http.DefaultClient, server.URL+"/api/backups", token, map[string]any{"app": "shop"}, http.StatusBadRequest, nil)
 	var upload struct{ ID, URL string }
-	postJSON(t, http.DefaultClient, server.URL+"/api/copies", token, start, http.StatusCreated, &upload)
-	postJSON(t, http.DefaultClient, server.URL+"/api/copies", token, start, http.StatusTooManyRequests, nil)
-	postJSON(t, http.DefaultClient, server.URL+"/api/copies/"+upload.ID+"/done", token, nil, http.StatusConflict, nil)
+	postJSON(t, http.DefaultClient, server.URL+"/api/backups", token, start, http.StatusCreated, &upload)
+	postJSON(t, http.DefaultClient, server.URL+"/api/backups", token, start, http.StatusTooManyRequests, nil)
+	postJSON(t, http.DefaultClient, server.URL+"/api/backups/"+upload.ID+"/done", token, nil, http.StatusConflict, nil)
 
 	request, _ := http.NewRequest(http.MethodPut, upload.URL, bytes.NewReader(body))
 	request.Header.Set("If-None-Match", "*")
 	if response, err := http.DefaultClient.Do(request); err != nil || response.StatusCode != http.StatusOK {
 		t.Fatalf("upload: %v %v", err, response.Status)
 	}
-	postJSON(t, http.DefaultClient, server.URL+"/api/copies/"+upload.ID+"/done", token, nil, http.StatusNoContent, nil)
+	postJSON(t, http.DefaultClient, server.URL+"/api/backups/"+upload.ID+"/done", token, nil, http.StatusNoContent, nil)
 
 	var list []struct {
 		ID, Server, App, Database string
 		Size                      int64
 	}
-	getJSON(t, server.URL+"/api/cloud/copies?server=prod&app=shop", session, &list)
+	getJSON(t, server.URL+"/api/cloud/backups?server=prod&app=shop", session, &list)
 	if len(list) != 1 || list[0].ID != upload.ID || list[0].Server != "prod" || list[0].Size != int64(len(body)) {
-		t.Fatalf("copies = %+v", list)
+		t.Fatalf("backups = %+v", list)
 	}
 	var download struct{ URL string }
-	postJSON(t, http.DefaultClient, server.URL+"/api/cloud/copies/"+upload.ID+"/download", session, nil, http.StatusOK, &download)
-	postJSON(t, http.DefaultClient, server.URL+"/api/cloud/copies/nothing/download", session, nil, http.StatusNotFound, nil)
+	postJSON(t, http.DefaultClient, server.URL+"/api/cloud/backups/"+upload.ID+"/download", session, nil, http.StatusOK, &download)
+	postJSON(t, http.DefaultClient, server.URL+"/api/cloud/backups/nothing/download", session, nil, http.StatusNotFound, nil)
 	response, err := http.Get(download.URL)
 	if err != nil {
 		t.Fatal(err)

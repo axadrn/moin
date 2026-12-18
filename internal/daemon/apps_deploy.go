@@ -349,8 +349,8 @@ func (a *apps) startDeploy(ctx context.Context, b *backups, d *deployRun) error 
 	start := d.start
 	previous := a.current(start.App)
 	restart := !hasSource(start) && start.Image == "" && start.FromNumber == 0
-	if previous > 0 && !restart && !start.NoCopy {
-		if err := a.copyDataBefore(ctx, b, d); err != nil {
+	if previous > 0 && !restart && !start.NoBackup {
+		if err := a.backupDataBefore(ctx, b, d); err != nil {
 			return err
 		}
 	}
@@ -396,17 +396,17 @@ func deployAgain(start protocol.DeployStart) string {
 	return appCommand(start.App, "app", "deploy")
 }
 
-func (a *apps) copyDataBefore(ctx context.Context, b *backups, d *deployRun) error {
+func (a *apps) backupDataBefore(ctx context.Context, b *backups, d *deployRun) error {
 	start := d.start
-	copies, err := b.copyBefore(ctx, start.App)
+	list, err := b.backupBefore(ctx, start.App)
 	switch {
 	case err != nil && start.FromNumber > 0:
-		d.logf("the copy before this rollback failed: %s. It goes on without it", err)
+		d.logf("the backup before this rollback failed: %s. It goes on without it", err)
 	case err != nil:
-		return fmt.Errorf("the copy before this deploy failed: %w. Deploy anyway: %s --no-copy", err, deployAgain(start))
-	case len(copies) > 0:
-		d.record.Copies = copies
-		d.logf("copied the data before v%d: %s", start.Number, strings.Join(copies, ", "))
+		return fmt.Errorf("the backup before this deploy failed: %w. Deploy anyway: %s --no-backup", err, deployAgain(start))
+	case len(list) > 0:
+		d.record.Backups = list
+		d.logf("backed up the data before v%d: %s", start.Number, strings.Join(list, ", "))
 	}
 	return nil
 }

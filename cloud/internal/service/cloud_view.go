@@ -152,20 +152,20 @@ func shortReason(reason, domain string) string {
 }
 
 func databaseLine(server, app string, db report.Database, now time.Time) model.LineView {
-	copied, proven := "No copy yet.", "Restore not proven yet."
-	if !db.LastCopy.IsZero() {
-		copied = "Copied " + ago(now, db.LastCopy) + "."
+	backedUp, proven := "No backup yet.", "Restore not proven yet."
+	if !db.LastBackup.IsZero() {
+		backedUp = "Backed up " + ago(now, db.LastBackup) + "."
 	}
-	if !db.CheckedCopy.IsZero() {
-		proven = "Restore proven " + ago(now, db.CheckedCopy) + "."
+	if !db.CheckedBackup.IsZero() {
+		proven = "Restore proven " + ago(now, db.CheckedBackup) + "."
 	}
-	line := model.LineView{Name: db.Name + " (" + db.Kind + ")", State: copied + " " + proven}
+	line := model.LineView{Name: db.Name + " (" + db.Kind + ")", State: backedUp + " " + proven}
 	what := databaseName(db.Name, app)
-	if db.LastCopy.IsZero() {
-		line.Problem = &model.Need{What: "No copy of " + what + " yet.", Command: build.Name + " backup set --server " + server + " --bucket <name>"}
+	if db.LastBackup.IsZero() {
+		line.Problem = &model.Need{What: "No backup of " + what + " yet.", Command: build.Name + " backup set --server " + server + " --bucket <name>"}
 	}
 	if !db.LastCheck.IsZero() && !db.CheckOK {
-		line.State = "Restore check failed " + ago(now, db.LastCheck) + ". " + copied
+		line.State = "Restore check failed " + ago(now, db.LastCheck) + ". " + backedUp
 		line.Problem = &model.Need{What: "The restore check of " + what + " failed " + ago(now, db.LastCheck) + "."}
 	}
 	if db.Error != "" {

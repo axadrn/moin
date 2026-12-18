@@ -62,29 +62,29 @@ func testBackupClickhouse(t *testing.T, image string, environment map[string]str
 	}
 
 	test.b.tick(test.ctx)
-	first := test.copies()[0]
+	first := test.list()[0]
 	test.b.saveStates()
-	if status := newBackups(test.a).status(test.ctx, app, database, false); status.CheckError != "" || status.CheckedCopy != first.ID {
-		t.Fatalf("the first copy was not checked before its upload: %+v", status)
+	if status := newBackups(test.a).status(test.ctx, app, database, false); status.CheckError != "" || status.CheckedBackup != first.ID {
+		t.Fatalf("the first backup was not checked before its upload: %+v", status)
 	}
 	sql("INSERT INTO shop.notes VALUES (3, 'c'); CREATE DATABASE later; CREATE TABLE later.things (id UInt64) ENGINE = MergeTree ORDER BY id;")
-	second := test.copyNow()
+	second := test.backupNow()
 	test.encryptedForBoth(second)
 
-	from := mustCopy(t, test, second.ID)
+	from := mustBackup(t, test, second.ID)
 	if from.size == 0 {
-		t.Fatal("the copy carries no note of its size")
+		t.Fatal("the backup carries no note of its size")
 	}
 	start := make([]byte, 4)
-	if _, err := from.copy.Read(start); err != nil || string(start) != "PK\x03\x04" {
-		t.Fatalf("the copy is no zip: %q %v", start, err)
+	if _, err := from.backup.Read(start); err != nil || string(start) != "PK\x03\x04" {
+		t.Fatalf("the backup is no zip: %q %v", start, err)
 	}
 	if out, _ := exec.Command("docker", "exec", target.container, "ls", "/var/lib/clickhouse/backups").Output(); len(bytes.TrimSpace(out)) != 0 {
-		t.Fatalf("a copy left its zip in the ClickHouse: %s", out)
+		t.Fatalf("a backup left its zip in the ClickHouse: %s", out)
 	}
 
-	if state := test.restore(protocol.BackupRestore{Copy: first.ID}); state.State != protocol.RestoreDone {
-		t.Fatalf("restore to the first copy: %+v", state)
+	if state := test.restore(protocol.BackupRestore{Backup: first.ID}); state.State != protocol.RestoreDone {
+		t.Fatalf("restore to the first backup: %+v", state)
 	}
 	if got := rows(); got != "a,b" || !test.running() {
 		t.Fatalf("after the restore: %q, running %v", got, test.running())
@@ -115,12 +115,12 @@ func testBackupClickhouse(t *testing.T, image string, environment map[string]str
 	}
 
 	test.putBroken()
-	broken := test.copies()[0]
-	if state := test.restore(protocol.BackupRestore{Copy: broken.ID}); state.State != protocol.RestoreFailed || !strings.Contains(state.Error, "as it was before") {
-		t.Fatalf("restore to a broken copy: %+v", state)
+	broken := test.list()[0]
+	if state := test.restore(protocol.BackupRestore{Backup: broken.ID}); state.State != protocol.RestoreFailed || !strings.Contains(state.Error, "as it was before") {
+		t.Fatalf("restore to a broken backup: %+v", state)
 	}
 	if got := rows(); got != "a,b,c" || !test.running() {
-		t.Fatalf("after the restore to a broken copy: %q, running %v", got, test.running())
+		t.Fatalf("after the restore to a broken backup: %q, running %v", got, test.running())
 	}
 
 	for _, step := range []string{"before", "halfway"} {
@@ -148,7 +148,7 @@ func testBackupClickhouse(t *testing.T, image string, environment map[string]str
 	}
 
 	if why := test.check(); !strings.Contains(why, "did not restore") {
-		t.Fatalf("a broken copy passed the check: %q", why)
+		t.Fatalf("a broken backup passed the check: %q", why)
 	}
 	if listed, err := test.listed(); err != nil || len(listed) != 1 || listed[0].Database != "clickhouse-events" || listed[0].Kind != "clickhouse" {
 		t.Fatalf("listed %+v %v", listed, err)

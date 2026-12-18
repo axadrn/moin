@@ -66,7 +66,7 @@ volumes:
 ```
 
 - Set `DB_ROOT_PASSWORD` too: `moin env set DB_ROOT_PASSWORD --app my-app --server my-server`. moin logs in as root.
-- moin backs up the database `MYSQL_DATABASE` names. Without it, there is no copy.
+- moin backs up the database `MYSQL_DATABASE` names. Without it, there is no backup.
 - `moin app sql` reads it.
 
 ## MariaDB
@@ -93,9 +93,9 @@ volumes:
   db:
 ```
 
-- moin backs up every database of the service in one copy.
+- moin backs up every database of the service in one backup.
 - `moin app sql` reads SQLite, Postgres and MySQL only. Use the shell of MongoDB: `moin app exec --app my-app --server my-server --service db -- mongosh -u root -p`.
-- Writes during a copy can land in one collection and miss another. [Limits](/docs/backups#limits)
+- Writes during a backup can land in one collection and miss another. [Limits](/docs/backups#limits)
 
 ## ClickHouse
 
@@ -119,7 +119,7 @@ volumes:
 ```
 
 - Port 9000 is ClickHouse's own protocol. A client over HTTP takes `http://db:8123`.
-- moin backs up every database of the service in one copy. Its disk needs room for one copy, for a moment.
+- moin backs up every database of the service in one backup. Its disk needs room for one backup, for a moment.
 - `moin app sql` reads SQLite, Postgres and MySQL only. Use the client of ClickHouse: `moin app exec --app my-app --server my-server --service db -- clickhouse-client`.
 - One ClickHouse server, no cluster with replicated tables. [Limits](/docs/backups#limits)
 
@@ -131,10 +131,10 @@ No service. Put the file in a folder the app mounts, like `./data:/data`. moin b
 
 moin does not back them up. They hold a cache or a queue, which your app fills again. [What moin backs up](/docs/backups#what-moin-backs-up)
 
-## See the copies
+## See the backups
 
 ```bash
 moin backup --app my-app --server my-server
 ```
 
-It lists each database moin found, and its copies. No bucket yet? [The bucket](/docs/backups#the-bucket)
+It lists each database moin found, and its backups. No bucket yet? [The bucket](/docs/backups#the-bucket)

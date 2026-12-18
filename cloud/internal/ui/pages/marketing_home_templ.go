@@ -401,20 +401,20 @@ func HomeLoseNothing() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "</div></div><p class=\"moin-lead moin-center\">Your server holds the keys to your backups. If it gets hacked, they can go too. <a href=\"/docs/cloud#a-copy-your-server-cant-delete\" class=\"moin-link\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "</div></div><p class=\"moin-lead moin-center\">Your server holds the keys to your backups. If it gets hacked, they can go too. <a href=\"/docs/cloud#a-backup-your-server-cant-delete\" class=\"moin-link\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var13 string
 		templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(build.Name)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 120, Col: 198}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 120, Col: 200}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, " cloud keeps a copy it can't delete.</a></p>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, " cloud keeps a backup it can't delete.</a></p>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -434,11 +434,11 @@ var homeBackups = []components.TerminalLine{
 	{Kind: "prompt", Text: "$ moin backup --app my-app --server my-server"},
 	{Kind: "prompt", Text: "my-app on my-server"},
 	{Kind: "prompt", Text: "postgres-db"},
-	{Kind: "done", Text: "  ✓ Restore check 1h ago: the copy 20261127T060000Z-730551 restored and read fine"},
-	{Text: "COPY                      TAKEN     SIZE"},
+	{Kind: "done", Text: "  ✓ Restore check 1h ago: the backup 20261127T060000Z-730551 restored and read fine"},
+	{Text: "BACKUP                    TAKEN     SIZE"},
 	{Text: "20261127T070000Z-118204   12m ago   41 MB"},
 	{Text: "20261127T060000Z-730551   1h ago    41 MB"},
-	{Kind: "hint", Text: "  Go back to one with moin backup restore --app my-app --server my-server --to <copy>"},
+	{Kind: "hint", Text: "  Go back to one with moin backup restore --app my-app --server my-server --to <backup>"},
 }
 
 func homeChat() templ.Component {
@@ -501,7 +501,7 @@ func homeChat() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = homeAlert("my-app: the restore check of postgres-db failed", "the copy 20261127T000000Z-904417 did not restore: pg_restore: pg_restore: error: could not read from input file: end of file\nprod · my-app", "00:04").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = homeAlert("my-app: the restore check of postgres-db failed", "the backup 20261127T000000Z-904417 did not restore: pg_restore: pg_restore: error: could not read from input file: end of file\nprod · my-app", "00:04").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -716,9 +716,9 @@ func homeRoads() templ.Component {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var26 string
-		templ_7745c5c3_Var26, templ_7745c5c3_Err = templruntime.NewAttributeExpression("Your laptop sends commands to your server over SSH. The server sends reports to " + build.Name + " cloud and copies to your bucket. Nothing goes back.").Resolve(ctx)
+		templ_7745c5c3_Var26, templ_7745c5c3_Err = templruntime.NewAttributeExpression("Your laptop sends commands to your server over SSH. The server sends reports to " + build.Name + " cloud and backups to your bucket. Nothing goes back.").Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 182, Col: 223}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 182, Col: 224}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var26)
 		if templ_7745c5c3_Err != nil {
@@ -737,7 +737,7 @@ func homeRoads() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "</text> <text x=\"855\" y=\"70\" font-size=\"15\" class=\"moin-roads-muted\">alerts you</text> <text x=\"855\" y=\"166\" font-size=\"20\" font-weight=\"600\">your bucket</text> <text x=\"855\" y=\"190\" font-size=\"15\" class=\"moin-roads-muted\">the copies</text> <text x=\"290\" y=\"96\" font-size=\"15\" class=\"moin-roads-muted\">ssh, your key</text> <text x=\"672\" y=\"40\" font-size=\"15\" class=\"moin-roads-muted\">reports</text> <text x=\"672\" y=\"200\" font-size=\"15\" class=\"moin-roads-muted\">copies</text></g></svg>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 35, "</text> <text x=\"855\" y=\"70\" font-size=\"15\" class=\"moin-roads-muted\">alerts you</text> <text x=\"855\" y=\"166\" font-size=\"20\" font-weight=\"600\">your bucket</text> <text x=\"855\" y=\"190\" font-size=\"15\" class=\"moin-roads-muted\">the backups</text> <text x=\"290\" y=\"96\" font-size=\"15\" class=\"moin-roads-muted\">ssh, your key</text> <text x=\"672\" y=\"40\" font-size=\"15\" class=\"moin-roads-muted\">reports</text> <text x=\"672\" y=\"200\" font-size=\"15\" class=\"moin-roads-muted\">backups</text></g></svg>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -767,9 +767,9 @@ func homeRoadsTall() templ.Component {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var29 string
-		templ_7745c5c3_Var29, templ_7745c5c3_Err = templruntime.NewAttributeExpression("Your laptop sends commands to your server over SSH. The server sends reports to " + build.Name + " cloud and copies to your bucket. Nothing goes back.").Resolve(ctx)
+		templ_7745c5c3_Var29, templ_7745c5c3_Err = templruntime.NewAttributeExpression("Your laptop sends commands to your server over SSH. The server sends reports to " + build.Name + " cloud and backups to your bucket. Nothing goes back.").Resolve(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 214, Col: 233}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 214, Col: 234}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var29)
 		if templ_7745c5c3_Err != nil {
@@ -788,7 +788,7 @@ func homeRoadsTall() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "</text> <text x=\"85\" y=\"400\" font-size=\"15\" class=\"moin-roads-muted\">reports</text> <text x=\"275\" y=\"376\" font-size=\"20\" font-weight=\"600\">your bucket</text> <text x=\"275\" y=\"400\" font-size=\"15\" class=\"moin-roads-muted\">copies</text></g></svg>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 38, "</text> <text x=\"85\" y=\"400\" font-size=\"15\" class=\"moin-roads-muted\">reports</text> <text x=\"275\" y=\"376\" font-size=\"20\" font-weight=\"600\">your bucket</text> <text x=\"275\" y=\"400\" font-size=\"15\" class=\"moin-roads-muted\">backups</text></g></svg>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

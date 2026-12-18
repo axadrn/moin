@@ -503,7 +503,7 @@ func catalogBackup(entry model.CatalogEntry) string {
 	if !entry.BackedUp() {
 		return ""
 	}
-	return build.Name + " copies its " + entry.DatabaseName() + " database into your own bucket on a schedule. Every day it checks that a copy restores."
+	return build.Name + " backs up its " + entry.DatabaseName() + " database into your own bucket on a schedule. Every day it checks that a backup restores."
 }
 
 func catalogDescription(entry model.CatalogEntry) string {

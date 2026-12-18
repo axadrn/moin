@@ -150,7 +150,7 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		return daemon.SetUpHere(ctx, server)
 	case "backups":
 		flags := newHereFlags("here backups", "here backups <app> [--from <server>]")
-		from := flags.String("from", "", "another server's copies")
+		from := flags.String("from", "", "another server's backups")
 		app, err := hereApp(flags, args)
 		if err != nil {
 			return err
@@ -167,7 +167,7 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	case "schedule":
 		flags := newHereFlags("here schedule", "here schedule <app> [--every 1h] [--keep 7d]")
 		var set daemon.Schedule
-		flags.StringVar(&set.Every, "every", "", "a copy this often")
+		flags.StringVar(&set.Every, "every", "", "a backup this often")
 		flags.StringVar(&set.Keep, "keep", "", "each kept this long")
 		app, err := hereApp(flags, args)
 		if err != nil {
@@ -176,10 +176,10 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		value, err := daemon.ScheduleHere(app, set)
 		return respond(stdout, value, err)
 	case "restore":
-		flags := newHereFlags("here restore", "here restore <app> --to <copy|time|undo-…> [--db <name>] [--from <server>] [--key-stdin]")
+		flags := newHereFlags("here restore", "here restore <app> --to <backup|time|undo-…> [--db <name>] [--from <server>] [--key-stdin]")
 		to := flags.String("to", "", "what to go back to")
 		database := flags.String("db", "", "the database")
-		from := flags.String("from", "", "another server's copies")
+		from := flags.String("from", "", "another server's backups")
 		keyOnStdin := flags.Bool("key-stdin", false, "your backup key comes on stdin")
 		app, err := hereApp(flags, args)
 		if err != nil {
@@ -218,8 +218,8 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 }
 
 func hereDeploy(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newHereFlags("here deploy", "here deploy <app> [--folder <folder>] [--image <image>] [--catalog <name> [--domain <domain>]] [--no-copy] [--message <message>]")
-	noCopy := flags.Bool("no-copy", false, "no copy of the databases before it")
+	flags := newHereFlags("here deploy", "here deploy <app> [--folder <folder>] [--image <image>] [--catalog <name> [--domain <domain>]] [--no-backup] [--message <message>]")
+	noBackup := flags.Bool("no-backup", false, "no backup of the databases before it")
 	folder := flags.String("folder", "", "the folder of the repo the source comes from")
 	image := flags.String("image", "", "a loaded image")
 	catalogApp := flags.String("catalog", "", "an app of the catalog")
@@ -229,7 +229,7 @@ func hereDeploy(ctx context.Context, dir string, args []string, stdin io.Reader,
 	if err != nil {
 		return err
 	}
-	deploy := daemon.Deploy{App: app, Folder: *folder, Message: *message, Image: *image, Catalog: *catalogApp, Domain: *domain, NoCopy: *noCopy}
+	deploy := daemon.Deploy{App: app, Folder: *folder, Message: *message, Image: *image, Catalog: *catalogApp, Domain: *domain, NoBackup: *noBackup}
 	if *catalogApp == "" {
 		deploy.Source = stdin
 	}

@@ -1,6 +1,6 @@
 ---
 title: "How to deploy a SvelteKit app with SQLite to your own server"
-description: "From sv create to a live app with HTTPS. Drizzle and SQLite in a volume. Backed up every day. One script and one env var."
+description: "From sv create to a live app with HTTPS. Drizzle and SQLite in a volume. Backed up every day. Migrations in git, applied on start."
 group: "Starters"
 date: "2026-12-18"
 ---
@@ -22,23 +22,21 @@ git init
 
 You write no `Dockerfile`. The server builds the app with [Railpack](https://railpack.com). It sees `adapter-auto`, builds a Node server, and starts it with `node build`. That server listens on the port moin gives it, in `PORT`.
 
-## 2. Make the tables on start
+## 2. Run migrations on start
 
-Drizzle makes its tables with `drizzle-kit push`. Let the server do that on each start, with a `start` script:
-
-```bash
-npm pkg set scripts.start="drizzle-kit push --force && node build"
-```
-
-- `push` makes the file and its tables, and changes them to match your schema.
-- `--force` answers its questions, as nobody is there to type. It also says yes to a change that drops data, and drops every table your schema does not name. Check a schema change on your computer first.
-
-Commit it:
+Make the first migration on your computer. It writes the SQL for your schema to `drizzle/`. The server applies new migrations on each start. Commit the migration and the script:
 
 ```bash
+npm run db:generate
+npm pkg set scripts.start="drizzle-kit migrate && node build"
 git add -A
 git commit -m "Deploy with moin"
 ```
+
+- `generate` turns each schema change into a SQL file. You read it and commit it.
+- `migrate` applies only the files the database has not seen. It changes nothing else.
+
+A schema change later is `npm run db:generate`, commit, deploy.
 
 ## 3. Point the database at the data folder
 
@@ -68,5 +66,5 @@ moin app deploy --app my-app --server my-server
 ## What you have
 
 - Your app on HTTPS, at an address that needs no DNS. Your own domain: `moin domain add my-app.example.com --app my-app --server my-server`.
-- One SQLite file, found by moin on its own. Give the server a bucket once, and it is copied every hour and one copy is restored every day: `moin backup set --server my-server --bucket backups`. [Backups](/docs/backups)
+- One SQLite file, found by moin on its own. Give the server a bucket once, and it is backed up every hour and one backup is restored every day: `moin backup set --server my-server --bucket backups`. [Backups](/docs/backups)
 - The next deploy is the same command. A bad one goes back with `moin app rollback --app my-app --server my-server`.

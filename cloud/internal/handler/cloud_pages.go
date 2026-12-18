@@ -11,7 +11,7 @@ import (
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
-const copiesShown = 20
+const backupsShown = 20
 
 func (c *Cloud) page(w http.ResponseWriter, r *http.Request) (model.Workspace, pages.Cloud, bool) {
 	space, ok := c.signedIn(r)
@@ -74,42 +74,42 @@ func (c *Cloud) AlertsPage(w http.ResponseWriter, r *http.Request) {
 	render(w, r, pages.CloudAlerts(pages.CloudAlertsProps{Cloud: frame, View: view}))
 }
 
-func (c *Cloud) CopiesPage(w http.ResponseWriter, r *http.Request) {
+func (c *Cloud) BackupsPage(w http.ResponseWriter, r *http.Request) {
 	space, frame, ok := c.page(w, r)
 	if !ok {
 		return
 	}
 	server := r.URL.Query().Get("server")
-	every, err := c.store.Copies(space.ID, "", "")
+	every, err := c.store.Backups(space.ID, "", "")
 	if err != nil {
-		renderError(w, "list the copies", err)
+		renderError(w, "list the backups", err)
 		return
 	}
 	stored, err := c.store.Storage(space.ID)
 	if err != nil {
-		renderError(w, "the storage of the copies", err)
+		renderError(w, "the storage of the backups", err)
 		return
 	}
-	props := pages.CloudCopiesProps{Cloud: frame, Stored: stored, Limit: service.StorageLimit(space), Keep: service.KeepBackups, Server: server}
+	props := pages.CloudBackupsProps{Cloud: frame, Stored: stored, Limit: service.StorageLimit(space), Keep: service.KeepBackups, Server: server}
 	for _, one := range every {
 		if !slices.Contains(props.Servers, one.Server) {
 			props.Servers = append(props.Servers, one.Server)
 		}
 		if server == "" || one.Server == server {
-			props.Copies = append(props.Copies, one)
+			props.Backups = append(props.Backups, one)
 		}
 	}
 	slices.Sort(props.Servers)
-	props.All = len(props.Copies)
-	if !r.URL.Query().Has("all") && len(props.Copies) > copiesShown {
-		props.Copies = props.Copies[:copiesShown]
+	props.All = len(props.Backups)
+	if !r.URL.Query().Has("all") && len(props.Backups) > backupsShown {
+		props.Backups = props.Backups[:backupsShown]
 		query := url.Values{"all": {""}}
 		if server != "" {
 			query.Set("server", server)
 		}
-		props.More = "/cloud/copies?" + query.Encode()
+		props.More = "/cloud/backups?" + query.Encode()
 	}
-	render(w, r, pages.CloudCopies(props))
+	render(w, r, pages.CloudBackups(props))
 }
 
 func (c *Cloud) PlanPage(w http.ResponseWriter, r *http.Request) {
@@ -124,7 +124,7 @@ func (c *Cloud) PlanPage(w http.ResponseWriter, r *http.Request) {
 	}
 	stored, err := c.store.Storage(space.ID)
 	if err != nil {
-		renderError(w, "the storage of the copies", err)
+		renderError(w, "the storage of the backups", err)
 		return
 	}
 	render(w, r, pages.CloudPlan(pages.CloudPlanProps{Cloud: frame, Servers: len(servers), Stored: stored, Limit: service.StorageLimit(space)}))

@@ -128,11 +128,11 @@ found() {
 ask() { moin app sql "$@" --app "$app" --server "$server" --json | json 'd["rows"][0][0]'; }
 
 keeps() {
-    local db=$1 write=$2 read=$3 copy
+    local db=$1 write=$2 read=$3 backup
     expect "a row goes into $db" "1 row changed" moin app sql "$write" --db "$db" --write --yes --app "$app" --server "$server"
-    copy=$(moin backup add --app "$app" --server "$server" --json 2>/dev/null | json 'd[0]["copy"]')
-    [ -n "$copy" ] || fail "moin backup add --app $app made a copy"
-    expect "moin backup add --app $app: the copy $copy lies in the bucket" "$copy" moin backup --app "$app" --server "$server"
+    backup=$(moin backup add --app "$app" --server "$server" --json 2>/dev/null | json 'd[0]["backup"]')
+    [ -n "$backup" ] || fail "moin backup add --app $app made a backup"
+    expect "moin backup add --app $app: the backup $backup lies in the bucket" "$backup" moin backup --app "$app" --server "$server"
     git commit -q --allow-empty -m v2
     deploy
     [ "$(ask "$read" --db "$db")" = 1 ] || fail "the row is still there after the next deploy" "$(ask "$read" --db "$db" 2>&1)"
@@ -230,8 +230,11 @@ sveltekit_starter() {
     cd "$app" || exit 1
     quiet npx -y sv@latest add drizzle="database:sqlite+client:better-sqlite3" --install npm
     git init -q
-    quiet npm pkg set scripts.start="drizzle-kit push --force && node build"
+    quiet npm run db:generate
+    quiet npm pkg set scripts.start="drizzle-kit migrate && node build"
     commit "Deploy with moin"
+    git ls-files drizzle | grep -q '\.sql$' || fail "npm run db:generate wrote a migration into git"
+    pass "npm run db:generate wrote a migration into git"
     expect "moin env set DATABASE_URL" "DATABASE_URL" sh -c "echo /data/local.db | moin env set DATABASE_URL --app $app --server $server"
     expect "moin env set PROTOCOL_HEADER" "PROTOCOL_HEADER" sh -c "echo x-forwarded-proto | moin env set PROTOCOL_HEADER --app $app --server $server"
     expect "moin env set HOST_HEADER" "HOST_HEADER" sh -c "echo x-forwarded-host | moin env set HOST_HEADER --app $app --server $server"

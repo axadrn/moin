@@ -31,7 +31,7 @@ func PlanOf(space model.Workspace, now time.Time, sells bool) Plan {
 	switch {
 	case space.Status == "paid":
 		plan.Name, plan.State = "Paid", components.StateLive
-		plan.Text = "Alerts and copies are on. Invoices, the card and cancel are in Billing."
+		plan.Text = "Alerts and backups are on. Invoices, the card and cancel are in Billing."
 		if !space.PaidUntil.IsZero() {
 			plan.Note = "until " + human.Day(space.PaidUntil)
 			plan.Text = "Paid until " + human.Day(space.PaidUntil) + ". " + plan.Text
@@ -42,11 +42,11 @@ func PlanOf(space model.Workspace, now time.Time, sells bool) Plan {
 		if space.Status == "trial" {
 			plan.Note = "trial ended " + human.Day(space.TrialEnds)
 		}
-		plan.Text = "Your servers still report, and this page still shows them. Nobody gets a mail when one goes silent, and no new copy is taken."
+		plan.Text = "Your servers still report, and this page still shows them. Nobody gets a mail when one goes silent, and no new backup is taken."
 	case space.TrialDays > 30:
 		plan.Name, plan.State = "Free year", components.StateLive
 		plan.Note = "starts with the first report"
-		plan.Text = "A year with alerts and copies, from the first report. Then $49 a year. The launch price stays yours."
+		plan.Text = "A year with alerts and backups, from the first report. Then $49 a year. The launch price stays yours."
 		if !space.TrialEnds.IsZero() {
 			plan.Note = "until " + human.Day(space.TrialEnds)
 			plan.Text = "Free until " + human.Day(space.TrialEnds) + ". Then $49 a year. The launch price stays yours."
@@ -54,11 +54,11 @@ func PlanOf(space model.Workspace, now time.Time, sells bool) Plan {
 	case space.TrialEnds.IsZero():
 		plan.Name, plan.State = "Trial", components.StateIdle
 		plan.Note = "starts with the first report"
-		plan.Text = strconv.Itoa(space.TrialDays) + " days with alerts and copies, from the first report. 5 GB of copies during the trial. No card needed."
+		plan.Text = strconv.Itoa(space.TrialDays) + " days with alerts and backups, from the first report. 5 GB of backups during the trial. No card needed."
 	default:
 		plan.Name, plan.State = "Trial", components.StateIdle
 		plan.Note = daysLeft(space.TrialEnds.Sub(now))
-		plan.Text = "Alerts and copies are on until " + human.Day(space.TrialEnds) + ". 5 GB of copies during the trial. No card needed."
+		plan.Text = "Alerts and backups are on until " + human.Day(space.TrialEnds) + ". 5 GB of backups during the trial. No card needed."
 	}
 	return plan
 }

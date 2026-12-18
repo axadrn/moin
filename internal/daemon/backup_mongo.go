@@ -107,7 +107,7 @@ func mongoError(tool, stderr string, err error) error {
 	return fmt.Errorf("%s: %w", tool, err)
 }
 
-func (e *mongoEngine) Copy(ctx context.Context, w io.Writer) error { return e.dump(ctx, w) }
+func (e *mongoEngine) Backup(ctx context.Context, w io.Writer) error { return e.dump(ctx, w) }
 
 func (e *mongoEngine) dump(ctx context.Context, w io.Writer) error {
 	t, err := e.target(ctx)
@@ -165,7 +165,7 @@ func (e *mongoEngine) Check(ctx context.Context, from source) error {
 	if err := e.b.apps.mirror(ctx, t.container, name, nil, check.takesWrites); err != nil {
 		return notChecked{fmt.Errorf("start a MongoDB for the check: %w", err)}
 	}
-	if err := check.load(ctx, from.copy); err != nil {
+	if err := check.load(ctx, from.backup); err != nil {
 		return err
 	}
 	_, err = check.js(ctx, mongoRead)
@@ -176,6 +176,6 @@ const mongoRead = `for (const d of databases()) {
 	const database = db.getSiblingDB(d.name);
 	for (const collection of database.getCollectionInfos({type: "collection"})) {
 		database.getCollection(collection.name).find().itcount();
-		if (!database.runCommand({validate: collection.name}).valid) throw new Error("a collection of the copy does not read");
+		if (!database.runCommand({validate: collection.name}).valid) throw new Error("a collection of the backup does not read");
 	}
 }`

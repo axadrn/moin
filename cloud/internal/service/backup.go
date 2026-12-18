@@ -26,12 +26,12 @@ const (
 )
 
 var (
-	ErrNotPaid        = errors.New("copies come with a paid plan of " + build.Name + " cloud")
-	ErrFull           = errors.New("the storage for copies is full")
-	ErrTooOften       = errors.New("another copy of this database was made within 50 minutes: one an hour per database")
-	ErrNotUploaded    = errors.New("the copy is not in the bucket: upload it first")
-	ErrBackupNotFound = errors.New("no such copy")
-	ErrNotACopy       = errors.New("not a copy")
+	ErrNotPaid        = errors.New("backups come with a paid plan of " + build.Name + " cloud")
+	ErrFull           = errors.New("the storage for backups is full")
+	ErrTooOften       = errors.New("another backup of this database was made within 50 minutes: one an hour per database")
+	ErrNotUploaded    = errors.New("the backup is not in the bucket: upload it first")
+	ErrBackupNotFound = errors.New("no such backup")
+	ErrNotABackup     = errors.New("not a backup")
 )
 
 type Backups struct {
@@ -64,7 +64,7 @@ func (c *Backups) Start(ctx context.Context, token string, r BackupRequest) (Bac
 		return BackupUpload{}, err
 	}
 	now := time.Now()
-	if !space.CopiesOn(now) {
+	if !space.BackupsOn(now) {
 		return BackupUpload{}, ErrNotPaid
 	}
 	if err := r.check(now); err != nil {
@@ -72,11 +72,11 @@ func (c *Backups) Start(ctx context.Context, token string, r BackupRequest) (Bac
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	near, err := c.store.CopiesMadeBetween(space.ID, server, r.App, r.Database, r.MadeAt.Add(-every), r.MadeAt.Add(every))
+	near, err := c.store.BackupsMadeBetween(space.ID, server, r.App, r.Database, r.MadeAt.Add(-every), r.MadeAt.Add(every))
 	if err != nil {
 		return BackupUpload{}, err
 	}
-	all, err := c.store.CopiesSince(space.ID, now.Add(-time.Hour))
+	all, err := c.store.BackupsSince(space.ID, now.Add(-time.Hour))
 	if err != nil {
 		return BackupUpload{}, err
 	}
@@ -89,18 +89,18 @@ func (c *Backups) Start(ctx context.Context, token string, r BackupRequest) (Bac
 	}
 	if used+r.Size > StorageLimit(space) {
 		c.mailFull(ctx, space, now)
-		return BackupUpload{}, fmt.Errorf("%w, %s: old copies go after 14 days, then new ones fit", ErrFull, storageText(space))
+		return BackupUpload{}, fmt.Errorf("%w, %s: old backups go after 14 days, then new ones fit", ErrFull, storageText(space))
 	}
-	copy, err := c.store.NewCopy(model.Backup{WorkspaceID: space.ID, Server: server, App: r.App, Database: r.Database, MadeAt: r.MadeAt, Size: r.Size})
+	backup, err := c.store.NewBackup(model.Backup{WorkspaceID: space.ID, Server: server, App: r.App, Database: r.Database, MadeAt: r.MadeAt, Size: r.Size})
 	if err != nil {
 		return BackupUpload{}, err
 	}
-	address, err := c.bucket.UploadURL(ctx, copy.Key(), r.Size)
+	address, err := c.bucket.UploadURL(ctx, backup.Key(), r.Size)
 	if err != nil {
 		return BackupUpload{}, err
 	}
-	slog.Info("copy: upload starts", "workspace", space.ID, "server", server, "app", r.App, "copy", copy.ID, "size", r.Size)
-	return BackupUpload{ID: copy.ID, URL: address}, nil
+	slog.Info("backup: upload starts", "workspace", space.ID, "server", server, "app", r.App, "backup", backup.ID, "size", r.Size)
+	return BackupUpload{ID: backup.ID, URL: address}, nil
 }
 
 func StorageLimit(space model.Workspace) int64 {
@@ -120,15 +120,15 @@ func storageText(space model.Workspace) string {
 func (r BackupRequest) check(now time.Time) error {
 	switch {
 	case !protocol.ValidAppName(r.App):
-		return fmt.Errorf("%w: %q is not an app", ErrNotACopy, r.App)
+		return fmt.Errorf("%w: %q is not an app", ErrNotABackup, r.App)
 	case r.Database == "" || len(r.Database) > 200 || strings.ContainsFunc(r.Database, unicode.IsControl):
-		return fmt.Errorf("%w: %q is not a database", ErrNotACopy, r.Database)
+		return fmt.Errorf("%w: %q is not a database", ErrNotABackup, r.Database)
 	case r.MadeAt.IsZero():
-		return fmt.Errorf("%w: it needs the time it was made", ErrNotACopy)
+		return fmt.Errorf("%w: it needs the time it was made", ErrNotABackup)
 	case r.MadeAt.After(now.Add(time.Hour)):
-		return fmt.Errorf("%w: it was made at %s, in the future", ErrNotACopy, r.MadeAt.UTC().Format(time.RFC3339))
+		return fmt.Errorf("%w: it was made at %s, in the future", ErrNotABackup, r.MadeAt.UTC().Format(time.RFC3339))
 	case r.Size <= 0 || r.Size > BackupStorage:
-		return fmt.Errorf("%w: %d bytes do not fit", ErrNotACopy, r.Size)
+		return fmt.Errorf("%w: %d bytes do not fit", ErrNotABackup, r.Size)
 	}
 	return nil
 }
@@ -138,22 +138,22 @@ func (c *Backups) Done(ctx context.Context, token, id string) error {
 	if err != nil {
 		return err
 	}
-	copy, err := c.store.CopyOf(space.ID, id)
-	if errors.Is(err, ErrNotFound) || err == nil && copy.Server != server {
+	backup, err := c.store.BackupOf(space.ID, id)
+	if errors.Is(err, ErrNotFound) || err == nil && backup.Server != server {
 		return ErrBackupNotFound
 	}
-	if err != nil || copy.State == "done" {
+	if err != nil || backup.State == "done" {
 		return err
 	}
-	size, err := c.bucket.Size(ctx, copy.Key())
+	size, err := c.bucket.Size(ctx, backup.Key())
 	if errors.Is(err, errMissing) {
 		return ErrNotUploaded
 	}
 	if err != nil {
 		return err
 	}
-	slog.Info("copy: done", "workspace", space.ID, "server", server, "copy", id, "size", size)
-	return c.store.CopyDone(id, size)
+	slog.Info("backup: done", "workspace", space.ID, "server", server, "backup", id, "size", size)
+	return c.store.BackupDone(id, size)
 }
 
 func (c *Backups) server(token string) (model.Workspace, string, error) {
@@ -169,18 +169,18 @@ func (c *Backups) server(token string) (model.Workspace, string, error) {
 }
 
 func (c *Backups) List(workspaceID, server, app string) ([]model.Backup, error) {
-	return c.store.Copies(workspaceID, server, app)
+	return c.store.Backups(workspaceID, server, app)
 }
 
 func (c *Backups) DownloadURL(ctx context.Context, workspaceID, id string) (string, error) {
-	copy, err := c.store.CopyOf(workspaceID, id)
-	if errors.Is(err, ErrNotFound) || err == nil && copy.State != "done" {
+	backup, err := c.store.BackupOf(workspaceID, id)
+	if errors.Is(err, ErrNotFound) || err == nil && backup.State != "done" {
 		return "", ErrBackupNotFound
 	}
 	if err != nil {
 		return "", err
 	}
-	return c.bucket.DownloadURL(ctx, copy.Key())
+	return c.bucket.DownloadURL(ctx, backup.Key())
 }
 
 func (c *Backups) Prune(ctx context.Context, now time.Time) error {
@@ -188,15 +188,15 @@ func (c *Backups) Prune(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	for _, copy := range due {
-		err := c.bucket.Delete(ctx, copy.Key())
+	for _, backup := range due {
+		err := c.bucket.Delete(ctx, backup.Key())
 		if errors.Is(err, errLocked) {
 			continue
 		}
 		if err != nil {
-			return fmt.Errorf("delete the copy %s: %w", copy.ID, err)
+			return fmt.Errorf("delete the backup %s: %w", backup.ID, err)
 		}
-		if err := c.store.DeleteCopy(copy.ID); err != nil {
+		if err := c.store.DeleteBackup(backup.ID); err != nil {
 			return err
 		}
 	}
@@ -208,7 +208,7 @@ func (c *Backups) Run(ctx context.Context) {
 	defer ticker.Stop()
 	for {
 		if err := c.Prune(ctx, time.Now()); err != nil {
-			slog.Error("copy: prune", "error", err)
+			slog.Error("backup: prune", "error", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -225,10 +225,10 @@ func (c *Backups) mailFull(ctx context.Context, space model.Workspace, now time.
 	}
 	message := Mail{
 		To:      space.Mail,
-		Subject: "Your " + build.Name + " cloud storage for copies is full",
-		Text: fmt.Sprintf("Your servers sent %s cloud all the copies it keeps for your workspace: %s. "+
-			"No new copy goes in until old ones end, 14 days after they came. No old copy is deleted for it.\n\n"+
-			"Your servers still copy to your own bucket.\n\nSee the copies: %s backup --app <app> --server <server>\n%s/cloud",
+		Subject: "Your " + build.Name + " cloud storage for backups is full",
+		Text: fmt.Sprintf("Your servers sent %s cloud all the backups it keeps for your workspace: %s. "+
+			"No new backup goes in until old ones end, 14 days after they came. No old backup is deleted for it.\n\n"+
+			"Your servers still back up to your own bucket.\n\nSee the backups: %s backup --app <app> --server <server>\n%s/cloud",
 			build.Name, storageText(space), build.Name, c.appURL),
 	}
 	if err := c.mailer.Send(ctx, message); err != nil {
@@ -236,79 +236,79 @@ func (c *Backups) mailFull(ctx context.Context, space model.Workspace, now time.
 	}
 }
 
-func (s *Store) NewCopy(c model.Backup) (model.Backup, error) {
+func (s *Store) NewBackup(c model.Backup) (model.Backup, error) {
 	c.ID, c.State = newToken(), "uploading"
-	_, err := s.db.Exec(`INSERT INTO copies (id, workspace_id, server, app, database, made_at, size, state, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	_, err := s.db.Exec(`INSERT INTO backups (id, workspace_id, server, app, database, made_at, size, state, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		c.ID, c.WorkspaceID, c.Server, c.App, c.Database, c.MadeAt.Unix(), c.Size, c.State, time.Now().Unix())
 	return c, err
 }
 
-func (s *Store) CopyOf(workspaceID, id string) (model.Backup, error) {
-	c, err := scanCopy(s.db.QueryRow(`SELECT `+copyColumns+` FROM copies WHERE workspace_id = ? AND id = ?`, workspaceID, id))
+func (s *Store) BackupOf(workspaceID, id string) (model.Backup, error) {
+	c, err := scanBackup(s.db.QueryRow(`SELECT `+backupColumns+` FROM backups WHERE workspace_id = ? AND id = ?`, workspaceID, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, ErrNotFound
 	}
 	return c, err
 }
 
-func (s *Store) CopyDone(id string, size int64) error {
-	_, err := s.db.Exec(`UPDATE copies SET state = 'done', size = ? WHERE id = ?`, size, id)
+func (s *Store) BackupDone(id string, size int64) error {
+	_, err := s.db.Exec(`UPDATE backups SET state = 'done', size = ? WHERE id = ?`, size, id)
 	return err
 }
 
-func (s *Store) Copies(workspaceID, server, app string) ([]model.Backup, error) {
-	rows, err := s.db.Query(`SELECT `+copyColumns+` FROM copies WHERE workspace_id = ? AND state = 'done'
+func (s *Store) Backups(workspaceID, server, app string) ([]model.Backup, error) {
+	rows, err := s.db.Query(`SELECT `+backupColumns+` FROM backups WHERE workspace_id = ? AND state = 'done'
 		AND (? = '' OR server = ?) AND (? = '' OR app = ?) ORDER BY made_at DESC, id`,
 		workspaceID, server, server, app, app)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	copies := []model.Backup{}
+	backups := []model.Backup{}
 	for rows.Next() {
-		c, err := scanCopy(rows)
+		c, err := scanBackup(rows)
 		if err != nil {
 			return nil, err
 		}
-		copies = append(copies, c)
+		backups = append(backups, c)
 	}
-	return copies, rows.Err()
+	return backups, rows.Err()
 }
 
 func (s *Store) Storage(workspaceID string) (int64, error) {
 	var used int64
-	err := s.db.QueryRow(`SELECT coalesce(sum(size), 0) FROM copies WHERE workspace_id = ?`, workspaceID).Scan(&used)
+	err := s.db.QueryRow(`SELECT coalesce(sum(size), 0) FROM backups WHERE workspace_id = ?`, workspaceID).Scan(&used)
 	return used, err
 }
 
-func (s *Store) CopiesSince(workspaceID string, since time.Time) (int, error) {
+func (s *Store) BackupsSince(workspaceID string, since time.Time) (int, error) {
 	var n int
-	err := s.db.QueryRow(`SELECT count(*) FROM copies WHERE workspace_id = ? AND created > ?`,
+	err := s.db.QueryRow(`SELECT count(*) FROM backups WHERE workspace_id = ? AND created > ?`,
 		workspaceID, since.Unix()).Scan(&n)
 	return n, err
 }
 
-func (s *Store) CopiesMadeBetween(workspaceID, server, app, database string, from, to time.Time) (int, error) {
+func (s *Store) BackupsMadeBetween(workspaceID, server, app, database string, from, to time.Time) (int, error) {
 	var n int
-	err := s.db.QueryRow(`SELECT count(*) FROM copies WHERE workspace_id = ? AND server = ? AND app = ? AND database = ?
+	err := s.db.QueryRow(`SELECT count(*) FROM backups WHERE workspace_id = ? AND server = ? AND app = ? AND database = ?
 		AND made_at > ? AND made_at < ?`,
 		workspaceID, server, app, database, from.Unix(), to.Unix()).Scan(&n)
 	return n, err
 }
 
 func (s *Store) Due(now time.Time, keep, grace time.Duration) ([]model.Backup, error) {
-	rows, err := s.db.Query(`SELECT `+copyColumns+` FROM copies
-		LEFT JOIN subscriptions ON subscriptions.workspace_id = copies.workspace_id
+	rows, err := s.db.Query(`SELECT `+backupColumns+` FROM backups
+		LEFT JOIN subscriptions ON subscriptions.workspace_id = backups.workspace_id
 		WHERE subscriptions.workspace_id IS NULL
 		OR (subscriptions.status = 'ended' AND subscriptions.ended <= ?)
 		OR (subscriptions.status = 'trial' AND subscriptions.trial_ends <= ?)
-		OR (copies.state = 'uploading' AND copies.created <= ?)
-		OR (copies.state = 'done' AND copies.created <= ? AND copies.id != (
-			SELECT newest.id FROM copies AS newest
-			WHERE newest.workspace_id = copies.workspace_id AND newest.server = copies.server
-			AND newest.app = copies.app AND newest.database = copies.database AND newest.state = 'done'
+		OR (backups.state = 'uploading' AND backups.created <= ?)
+		OR (backups.state = 'done' AND backups.created <= ? AND backups.id != (
+			SELECT newest.id FROM backups AS newest
+			WHERE newest.workspace_id = backups.workspace_id AND newest.server = backups.server
+			AND newest.app = backups.app AND newest.database = backups.database AND newest.state = 'done'
 			ORDER BY newest.made_at DESC, newest.id LIMIT 1))
-		ORDER BY copies.created`,
+		ORDER BY backups.created`,
 		now.Add(-grace).Unix(), now.Add(-grace).Unix(), now.Add(-24*time.Hour).Unix(), now.Add(-keep).Unix())
 	if err != nil {
 		return nil, err
@@ -316,7 +316,7 @@ func (s *Store) Due(now time.Time, keep, grace time.Duration) ([]model.Backup, e
 	defer rows.Close()
 	due := []model.Backup{}
 	for rows.Next() {
-		c, err := scanCopy(rows)
+		c, err := scanBackup(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -325,8 +325,8 @@ func (s *Store) Due(now time.Time, keep, grace time.Duration) ([]model.Backup, e
 	return due, rows.Err()
 }
 
-func (s *Store) DeleteCopy(id string) error {
-	_, err := s.db.Exec(`DELETE FROM copies WHERE id = ?`, id)
+func (s *Store) DeleteBackup(id string) error {
+	_, err := s.db.Exec(`DELETE FROM backups WHERE id = ?`, id)
 	return err
 }
 
@@ -340,9 +340,9 @@ func (s *Store) StorageMailDue(workspaceID string, now time.Time) (bool, error) 
 	return n == 1, err
 }
 
-const copyColumns = `copies.id, copies.workspace_id, copies.server, copies.app, copies.database, copies.made_at, copies.size, copies.state`
+const backupColumns = `backups.id, backups.workspace_id, backups.server, backups.app, backups.database, backups.made_at, backups.size, backups.state`
 
-func scanCopy(row interface{ Scan(...any) error }) (model.Backup, error) {
+func scanBackup(row interface{ Scan(...any) error }) (model.Backup, error) {
 	var c model.Backup
 	var madeAt int64
 	err := row.Scan(&c.ID, &c.WorkspaceID, &c.Server, &c.App, &c.Database, &madeAt, &c.Size, &c.State)

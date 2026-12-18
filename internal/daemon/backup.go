@@ -34,19 +34,19 @@ import (
 )
 
 type engine interface {
-	Copy(ctx context.Context, w io.Writer) error
+	Backup(ctx context.Context, w io.Writer) error
 	Restore(ctx context.Context, from source, id string) error
 	Recover(ctx context.Context, mark restoreMark) (switched bool, err error)
 	Check(ctx context.Context, from source) error
 	Size(ctx context.Context) (int64, error)
-	Undos(ctx context.Context) ([]protocol.Copy, error)
+	Undos(ctx context.Context) ([]protocol.Backup, error)
 	Drop(ctx context.Context, id string) error
 }
 
 type source struct {
-	copy io.Reader
-	undo string
-	size int64
+	backup io.Reader
+	undo   string
+	size   int64
 }
 
 const (
@@ -73,13 +73,13 @@ type backups struct {
 }
 
 type state struct {
-	LastCopy          time.Time `json:"last_copy,omitzero"`
-	CopyError         string    `json:"copy_error,omitempty"`
+	LastBackup        time.Time `json:"last_backup,omitzero"`
+	BackupError       string    `json:"backup_error,omitempty"`
 	BucketDown        bool      `json:"bucket_down,omitempty"`
 	FailingSince      time.Time `json:"failing_since,omitzero"`
 	CheckedAt         time.Time `json:"checked_at,omitzero"`
 	CheckError        string    `json:"check_error,omitempty"`
-	CheckedCopy       string    `json:"checked_copy,omitempty"`
+	CheckedBackup     string    `json:"checked_backup,omitempty"`
 	CloudTried        time.Time `json:"cloud_tried,omitzero"`
 	CloudError        string    `json:"cloud_error,omitempty"`
 	CloudFailingSince time.Time `json:"cloud_failing_since,omitzero"`
@@ -133,7 +133,7 @@ func readStates(dir string) (map[string]*state, error) {
 		return nil, err
 	}
 	defer db.Close()
-	rows, err := db.Query(`SELECT database, last_copy, copy_error, bucket_down, failing_since, checked_at, check_error, checked_copy, cloud_tried, cloud_error, cloud_failing_since FROM backups`)
+	rows, err := db.Query(`SELECT database, last_backup, backup_error, bucket_down, failing_since, checked_at, check_error, checked_backup, cloud_tried, cloud_error, cloud_failing_since FROM backups`)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +142,7 @@ func readStates(dir string) (map[string]*state, error) {
 	for rows.Next() {
 		var database string
 		s := &state{}
-		err := rows.Scan(&database, &s.LastCopy, &s.CopyError, &s.BucketDown, &s.FailingSince, &s.CheckedAt, &s.CheckError, &s.CheckedCopy, &s.CloudTried, &s.CloudError, &s.CloudFailingSince)
+		err := rows.Scan(&database, &s.LastBackup, &s.BackupError, &s.BucketDown, &s.FailingSince, &s.CheckedAt, &s.CheckError, &s.CheckedBackup, &s.CloudTried, &s.CloudError, &s.CloudFailingSince)
 		if err != nil {
 			return nil, err
 		}
@@ -166,9 +166,9 @@ func writeStates(dir string, states map[string]*state) error {
 }
 
 func insertState(tx *sql.Tx, database string, s *state) error {
-	_, err := tx.Exec(`INSERT OR IGNORE INTO backups (database, last_copy, copy_error, bucket_down, failing_since, checked_at, check_error, checked_copy, cloud_tried, cloud_error, cloud_failing_since)
+	_, err := tx.Exec(`INSERT OR IGNORE INTO backups (database, last_backup, backup_error, bucket_down, failing_since, checked_at, check_error, checked_backup, cloud_tried, cloud_error, cloud_failing_since)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		database, s.LastCopy, s.CopyError, s.BucketDown, s.FailingSince, s.CheckedAt, s.CheckError, s.CheckedCopy, s.CloudTried, s.CloudError, s.CloudFailingSince)
+		database, s.LastBackup, s.BackupError, s.BucketDown, s.FailingSince, s.CheckedAt, s.CheckError, s.CheckedBackup, s.CloudTried, s.CloudError, s.CloudFailingSince)
 	return err
 }
 
@@ -244,12 +244,12 @@ func databaseKey(config Config, app, database string) string {
 	return strings.Trim(path.Join(config.Bucket.Path, config.Name, app, name), "/")
 }
 
-func copyKey(folder, id string, database protocol.Database) *string {
-	return aws.String(folder + "/" + protocol.CopyFile(id, database.Kind))
+func backupKey(folder, id string, database protocol.Database) *string {
+	return aws.String(folder + "/" + protocol.BackupFile(id, database.Kind))
 }
 
-func copyID(key string, database protocol.Database) string {
-	return strings.TrimSuffix(path.Base(key), path.Base(protocol.CopyFile("", database.Kind)))
+func backupID(key string, database protocol.Database) string {
+	return strings.TrimSuffix(path.Base(key), path.Base(protocol.BackupFile("", database.Kind)))
 }
 
 type bucketError struct{ err error }
@@ -282,24 +282,24 @@ func (r *remember) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func (b *backups) copy(ctx context.Context, app string, database protocol.Database, id string) (string, error) {
-	return b.copyTo(ctx, app, database, id, false)
+func (b *backups) backup(ctx context.Context, app string, database protocol.Database, id string) (string, error) {
+	return b.backupTo(ctx, app, database, id, false)
 }
 
-var errNoTaker = errors.New("no bucket, and " + build.Name + " cloud takes no copies")
+var errNoTaker = errors.New("no bucket, and " + build.Name + " cloud takes no backups")
 
-var errNotRestored = errors.New("the copy did not restore, so it was not uploaded")
+var errNotRestored = errors.New("the backup did not restore, so it was not uploaded")
 
 type notChecked struct{ err error }
 
 func (e notChecked) Error() string { return e.err.Error() }
 func (e notChecked) Unwrap() error { return e.err }
 
-func (b *backups) copyTo(ctx context.Context, app string, database protocol.Database, id string, scheduled bool) (string, error) {
+func (b *backups) backupTo(ctx context.Context, app string, database protocol.Database, id string, scheduled bool) (string, error) {
 	config, mistake := b.configNow()
 	var cloud *Cloud
 	if scheduled {
-		cloud = takingCopies(ctx, config.Cloud)
+		cloud = takingBackups(ctx, config.Cloud)
 	}
 	if config.Bucket == nil && cloud == nil {
 		if scheduled && config.Cloud != nil {
@@ -307,9 +307,9 @@ func (b *backups) copyTo(ctx context.Context, app string, database protocol.Data
 		}
 		return "", cmp.Or(mistake, noBucket(config.Name))
 	}
-	file, size, err := b.copyToFile(ctx, app, database)
+	file, size, err := b.backupToFile(ctx, app, database)
 	if err != nil {
-		return "", fmt.Errorf("copy %s: %w", database.Path, err)
+		return "", fmt.Errorf("back up %s: %w", database.Path, err)
 	}
 	defer os.Remove(file.Name())
 	defer file.Close()
@@ -321,21 +321,21 @@ func (b *backups) copyTo(ctx context.Context, app string, database protocol.Data
 			}
 			b.noteCheck(app, database, id, false, err)
 			if !errors.As(err, new(notChecked)) {
-				return "", fmt.Errorf("copy %s: %w", database.Path, errNotRestored)
+				return "", fmt.Errorf("back up %s: %w", database.Path, errNotRestored)
 			}
 			check = false
 		}
 	}
 	if config.Bucket != nil {
 		if err := b.upload(ctx, app, database, id, file, size); err != nil {
-			return "", fmt.Errorf("copy %s: %w", database.Path, err)
+			return "", fmt.Errorf("back up %s: %w", database.Path, err)
 		}
 	}
 	var cloudErr error
 	if cloud != nil {
 		cloudErr = b.toCloud(ctx, app, database, id, file, *cloud)
 		if cloudErr != nil && config.Bucket == nil {
-			return "", fmt.Errorf("copy %s: %w", database.Path, cloudErr)
+			return "", fmt.Errorf("back up %s: %w", database.Path, cloudErr)
 		}
 	}
 	if scheduled {
@@ -344,10 +344,10 @@ func (b *backups) copyTo(ctx context.Context, app string, database protocol.Data
 	if check {
 		b.noteCheck(app, database, id, false, nil)
 	}
-	at, _ := protocol.CopyTime(id)
+	at, _ := protocol.BackupTime(id)
 	b.mu.Lock()
-	if s := b.state(app, database); at.After(s.LastCopy) {
-		s.LastCopy = at
+	if s := b.state(app, database); at.After(s.LastBackup) {
+		s.LastBackup = at
 	}
 	b.mu.Unlock()
 	return id, nil
@@ -367,7 +367,7 @@ func (b *backups) noteCloud(app string, database protocol.Database, err error) {
 	s.CloudError = err.Error()
 }
 
-func (b *backups) copyToFile(ctx context.Context, app string, database protocol.Database) (*os.File, int64, error) {
+func (b *backups) backupToFile(ctx context.Context, app string, database protocol.Database) (*os.File, int64, error) {
 	engine := b.engine(app, database)
 	size, err := engine.Size(ctx)
 	if err != nil {
@@ -376,18 +376,18 @@ func (b *backups) copyToFile(ctx context.Context, app string, database protocol.
 	if err := os.MkdirAll(b.apps.tempDir(), 0o700); err != nil {
 		return nil, 0, err
 	}
-	file, err := os.CreateTemp(b.apps.tempDir(), tempName("copy-*.age"))
+	file, err := os.CreateTemp(b.apps.tempDir(), tempName("backup-*.age"))
 	if err != nil {
 		return nil, 0, err
 	}
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
 	reader, writer := io.Pipe()
-	go func() { writer.CloseWithError(b.copyEncrypted(ctx, engine, writer)) }()
+	go func() { writer.CloseWithError(b.backupEncrypted(ctx, engine, writer)) }()
 	body, stopWatching := stopWhenStuck(reader, firstDataLimit(size), stallLimit, stop)
 	defer stopWatching()
 	_, err = io.Copy(file, body)
-	reader.CloseWithError(errors.New("the copy ended"))
+	reader.CloseWithError(errors.New("the backup ended"))
 	if stuck := context.Cause(ctx); stuck != nil {
 		err = stuck
 	}
@@ -417,7 +417,7 @@ func (b *backups) upload(ctx context.Context, app string, database protocol.Data
 	uploader := manager.NewUploader(s3Client(bucket), func(u *manager.Uploader) { u.PartSize, u.Concurrency = 32<<20, 2 })
 	_, err = uploader.Upload(ctx, &s3.PutObjectInput{
 		Bucket:   aws.String(bucket.Bucket),
-		Key:      copyKey(folder, id, database),
+		Key:      backupKey(folder, id, database),
 		Body:     body,
 		Metadata: map[string]string{sizeNote: strconv.FormatInt(size, 10)},
 	})
@@ -430,12 +430,12 @@ func (b *backups) upload(ctx context.Context, app string, database protocol.Data
 	return nil
 }
 
-func (b *backups) copyEncrypted(ctx context.Context, engine engine, w io.Writer) error {
+func (b *backups) backupEncrypted(ctx context.Context, engine engine, w io.Writer) error {
 	encrypted, err := b.encrypt(w)
 	if err != nil {
 		return err
 	}
-	if err := engine.Copy(ctx, encrypted); err != nil {
+	if err := engine.Backup(ctx, encrypted); err != nil {
 		return err
 	}
 	return encrypted.Close()
@@ -468,14 +468,14 @@ func stopWhenStuck(reader io.Reader, first, limit time.Duration, stop context.Ca
 
 const listWait = 15 * time.Second
 
-func (b *backups) copies(ctx context.Context, app string, database protocol.Database) ([]protocol.Copy, error) {
+func (b *backups) list(ctx context.Context, app string, database protocol.Database) ([]protocol.Backup, error) {
 	ctx, cancel := context.WithTimeout(ctx, listWait)
 	defer cancel()
 	bucket, folder, err := b.where(app, database)
 	if err != nil {
 		return nil, err
 	}
-	copies := []protocol.Copy{}
+	list := []protocol.Backup{}
 	pages := s3.NewListObjectsV2Paginator(s3Client(bucket), &s3.ListObjectsV2Input{Bucket: aws.String(bucket.Bucket), Prefix: aws.String(folder + "/copies/")})
 	for pages.HasMorePages() {
 		page, err := pages.NextPage(ctx)
@@ -483,59 +483,59 @@ func (b *backups) copies(ctx context.Context, app string, database protocol.Data
 			return nil, bucketError{err}
 		}
 		for _, object := range page.Contents {
-			id := copyID(aws.ToString(object.Key), database)
-			if at, ok := protocol.CopyTime(id); ok {
-				copies = append(copies, protocol.Copy{ID: id, At: at, Size: aws.ToInt64(object.Size)})
+			id := backupID(aws.ToString(object.Key), database)
+			if at, ok := protocol.BackupTime(id); ok {
+				list = append(list, protocol.Backup{ID: id, At: at, Size: aws.ToInt64(object.Size)})
 			}
 		}
 	}
-	slices.SortFunc(copies, func(x, y protocol.Copy) int { return y.At.Compare(x.At) })
-	return copies, nil
+	slices.SortFunc(list, func(x, y protocol.Backup) int { return y.At.Compare(x.At) })
+	return list, nil
 }
 
-var errNoCopy = errors.New("is not in the bucket")
+var errNoBackup = errors.New("is not in the bucket")
 
-func (b *backups) readCopy(ctx context.Context, app string, database protocol.Database, copy protocol.Copy) (io.ReadCloser, int64, error) {
+func (b *backups) readBackup(ctx context.Context, app string, database protocol.Database, backup protocol.Backup) (io.ReadCloser, int64, error) {
 	bucket, folder, err := b.where(app, database)
 	if err != nil {
 		return nil, 0, err
 	}
-	object, err := s3Client(bucket).GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(bucket.Bucket), Key: copyKey(folder, copy.ID, database)})
+	object, err := s3Client(bucket).GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(bucket.Bucket), Key: backupKey(folder, backup.ID, database)})
 	var gone *types.NoSuchKey
 	if errors.As(err, &gone) {
-		return nil, 0, fmt.Errorf("the copy %s of %s %w", copy.ID, database.Path, errNoCopy)
+		return nil, 0, fmt.Errorf("the backup %s of %s %w", backup.ID, database.Path, errNoBackup)
 	}
 	if err != nil {
-		return nil, 0, fmt.Errorf("the copy %s of %s: %w", copy.ID, database.Path, bucketError{err})
+		return nil, 0, fmt.Errorf("the backup %s of %s: %w", backup.ID, database.Path, bucketError{err})
 	}
 	size, _ := strconv.ParseInt(object.Metadata[sizeNote], 10, 64)
 	return object.Body, size, nil
 }
 
-func (b *backups) deleteCopy(ctx context.Context, app string, database protocol.Database, copy protocol.Copy) error {
+func (b *backups) deleteBackup(ctx context.Context, app string, database protocol.Database, backup protocol.Backup) error {
 	bucket, folder, err := b.where(app, database)
 	if err != nil {
 		return err
 	}
-	_, err = s3Client(bucket).DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(bucket.Bucket), Key: copyKey(folder, copy.ID, database)})
+	_, err = s3Client(bucket).DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(bucket.Bucket), Key: backupKey(folder, backup.ID, database)})
 	return err
 }
 
 const keepNewest = 3
 
-func (b *backups) prune(ctx context.Context, app string, database protocol.Database, copies []protocol.Copy) error {
-	if len(copies) == 0 {
+func (b *backups) prune(ctx context.Context, app string, database protocol.Database, list []protocol.Backup) error {
+	if len(list) == 0 {
 		return nil
 	}
 	_, keep := b.config().schedule(app)
-	before := copies[0].At.Add(-keep)
+	before := list[0].At.Add(-keep)
 	b.mu.Lock()
-	proven := b.state(app, database).CheckedCopy
+	proven := b.state(app, database).CheckedBackup
 	b.mu.Unlock()
 	var err error
-	for index, copy := range copies {
-		if index >= keepNewest && copy.ID != proven && copy.At.Before(before) {
-			err = errors.Join(err, b.deleteCopy(ctx, app, database, copy))
+	for index, backup := range list {
+		if index >= keepNewest && backup.ID != proven && backup.At.Before(before) {
+			err = errors.Join(err, b.deleteBackup(ctx, app, database, backup))
 		}
 	}
 	e := b.engine(app, database)
@@ -576,14 +576,14 @@ func (b *backups) tick(ctx context.Context) {
 	}
 	for app, databases := range b.running(ctx) {
 		for _, database := range databases {
-			b.copyIfDue(ctx, app, database)
+			b.backupIfDue(ctx, app, database)
 			b.checkIfDue(ctx, app, database)
 			b.saveStates()
 		}
 	}
 }
 
-func (b *backups) copyIfDue(ctx context.Context, app string, database protocol.Database) {
+func (b *backups) backupIfDue(ctx context.Context, app string, database protocol.Database) {
 	unlock, ok := tryLock(b.restoreLock(app), syscall.LOCK_SH)
 	if !ok {
 		return
@@ -593,11 +593,11 @@ func (b *backups) copyIfDue(ctx context.Context, app string, database protocol.D
 		return
 	}
 	b.mu.Lock()
-	copied, tried := b.state(app, database).LastCopy, b.state(app, database).CloudTried
+	backedUp, tried := b.state(app, database).LastBackup, b.state(app, database).CloudTried
 	checked, checkFailed := b.state(app, database).CheckedAt, b.state(app, database).CheckError != ""
 	b.mu.Unlock()
 	due, _ := b.config().schedule(app)
-	if time.Since(copied) < due && !copied.After(time.Now()) {
+	if time.Since(backedUp) < due && !backedUp.After(time.Now()) {
 		return
 	}
 	if !b.on() && time.Since(tried) < min(due, cloudAgain) && !tried.After(time.Now()) {
@@ -606,7 +606,7 @@ func (b *backups) copyIfDue(ctx context.Context, app string, database protocol.D
 	if checkFailed && time.Since(checked) < checkAgain && !checked.After(time.Now()) {
 		return
 	}
-	err := b.copyDue(ctx, app, database, due)
+	err := b.backupDue(ctx, app, database, due)
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	s := b.state(app, database)
@@ -614,23 +614,23 @@ func (b *backups) copyIfDue(ctx context.Context, app string, database protocol.D
 		s.CloudTried = time.Now().UTC()
 	}
 	if errors.Is(err, errNotRestored) {
-		slog.Error("backup: the copy did not restore and was not uploaded", "app", app, "database", database.Path)
+		slog.Error("backup: the backup did not restore and was not uploaded", "app", app, "database", database.Path)
 		return
 	}
 	if errors.Is(err, errNoTaker) {
-		s.CopyError, s.BucketDown, s.FailingSince = "", false, time.Time{}
+		s.BackupError, s.BucketDown, s.FailingSince = "", false, time.Time{}
 		return
 	}
 	if err == nil {
-		s.CopyError, s.BucketDown, s.FailingSince = "", false, time.Time{}
+		s.BackupError, s.BucketDown, s.FailingSince = "", false, time.Time{}
 		return
 	}
-	slog.Error("backup: the copy failed", "app", app, "database", database.Path, "error", err)
-	if s.CopyError == "" {
+	slog.Error("backup: the backup failed", "app", app, "database", database.Path, "error", err)
+	if s.BackupError == "" {
 		s.FailingSince = time.Now().UTC()
 	}
 	var down bucketError
-	s.CopyError, s.BucketDown = err.Error(), errors.As(err, &down)
+	s.BackupError, s.BucketDown = err.Error(), errors.As(err, &down)
 }
 
 const cloudAgain = time.Hour
@@ -664,30 +664,30 @@ func (b *backups) searchDatabases(ctx context.Context) {
 	}
 }
 
-func (b *backups) copyDue(ctx context.Context, app string, database protocol.Database, due time.Duration) error {
+func (b *backups) backupDue(ctx context.Context, app string, database protocol.Database, due time.Duration) error {
 	if !b.on() {
-		_, err := b.copyTo(ctx, app, database, protocol.NewCopyID(time.Now()), true)
+		_, err := b.backupTo(ctx, app, database, protocol.NewBackupID(time.Now()), true)
 		return err
 	}
-	copies, err := b.copies(ctx, app, database)
+	list, err := b.list(ctx, app, database)
 	if err != nil {
-		return fmt.Errorf("copy %s: %w", database.Path, err)
+		return fmt.Errorf("back up %s: %w", database.Path, err)
 	}
-	for len(copies) > 0 && copies[0].At.After(time.Now()) {
-		copies = copies[1:]
+	for len(list) > 0 && list[0].At.After(time.Now()) {
+		list = list[1:]
 	}
-	if len(copies) > 0 && time.Since(copies[0].At) < due {
+	if len(list) > 0 && time.Since(list[0].At) < due {
 		b.mu.Lock()
-		b.state(app, database).LastCopy = copies[0].At
+		b.state(app, database).LastBackup = list[0].At
 		b.mu.Unlock()
 		return nil
 	}
 	at := time.Now().UTC().Truncate(time.Second)
-	id, err := b.copyTo(ctx, app, database, protocol.NewCopyID(at), true)
+	id, err := b.backupTo(ctx, app, database, protocol.NewBackupID(at), true)
 	if err != nil {
 		return err
 	}
-	return b.prune(ctx, app, database, append([]protocol.Copy{{ID: id, At: at}}, copies...))
+	return b.prune(ctx, app, database, append([]protocol.Backup{{ID: id, At: at}}, list...))
 }
 
 func (b *backups) cannotBackUp(app string) []protocol.DatabaseBackup {
@@ -707,7 +707,7 @@ func readChecks(dir, database string) ([]protocol.Check, error) {
 		return nil, err
 	}
 	defer db.Close()
-	rows, err := db.Query(`SELECT at, copy, error FROM checks WHERE database = ? ORDER BY at DESC LIMIT ?`, database, shownChecks)
+	rows, err := db.Query(`SELECT at, backup, error FROM checks WHERE database = ? ORDER BY at DESC LIMIT ?`, database, shownChecks)
 	if err != nil {
 		return nil, err
 	}
@@ -715,7 +715,7 @@ func readChecks(dir, database string) ([]protocol.Check, error) {
 	var checks []protocol.Check
 	for rows.Next() {
 		var c protocol.Check
-		if err := rows.Scan(&c.At, &c.Copy, &c.Error); err != nil {
+		if err := rows.Scan(&c.At, &c.Backup, &c.Error); err != nil {
 			return nil, err
 		}
 		checks = append(checks, c)
@@ -730,11 +730,11 @@ func (b *backups) status(ctx context.Context, app string, database protocol.Data
 	b.mu.Lock()
 	s := *b.state(app, database)
 	b.mu.Unlock()
-	if !s.LastCopy.IsZero() {
-		status.CopiedAt = &s.LastCopy
+	if !s.LastBackup.IsZero() {
+		status.BackedUpAt = &s.LastBackup
 	}
 	if !s.CheckedAt.IsZero() {
-		status.CheckedAt, status.CheckError, status.CheckedCopy = &s.CheckedAt, s.CheckError, s.CheckedCopy
+		status.CheckedAt, status.CheckError, status.CheckedBackup = &s.CheckedAt, s.CheckError, s.CheckedBackup
 	}
 	if checks, err := readChecks(b.stateDir(), stateKey(app, database)); err != nil {
 		slog.Error("backup: read the checks", "error", err)
@@ -745,32 +745,32 @@ func (b *backups) status(ctx context.Context, app string, database protocol.Data
 		status.CloudError, status.CloudFailingSince = s.CloudError, &s.CloudFailingSince
 	}
 	switch {
-	case !b.on() && s.LastCopy.IsZero() && s.CopyError == "" && (b.config().Cloud == nil || !s.CloudTried.IsZero()):
+	case !b.on() && s.LastBackup.IsZero() && s.BackupError == "" && (b.config().Cloud == nil || !s.CloudTried.IsZero()):
 		status.Error = noBucket(b.config().Name).Error()
-	case s.CopyError != "" && time.Since(s.FailingSince) > failGrace:
-		status.Error, status.BucketDown = s.CopyError, s.BucketDown
-	case b.late(app, s.LastCopy):
-		status.Error = "the copies are late: the newest is from " + human.Date(s.LastCopy)
+	case s.BackupError != "" && time.Since(s.FailingSince) > failGrace:
+		status.Error, status.BucketDown = s.BackupError, s.BucketDown
+	case b.late(app, s.LastBackup):
+		status.Error = "the backups are late: the newest is from " + human.Date(s.LastBackup)
 	}
 	if full && b.on() {
-		copies, err := b.copies(ctx, app, database)
+		list, err := b.list(ctx, app, database)
 		if err != nil {
 			status.Error = err.Error()
 		}
-		if status.Copies = copies; len(copies) > 0 {
-			status.CopiedAt = &copies[0].At
+		if status.Backups = list; len(list) > 0 {
+			status.BackedUpAt = &list[0].At
 		}
 		status.Undos, _ = b.engine(app, database).Undos(ctx)
 	}
 	return status
 }
 
-func (b *backups) late(app string, copied time.Time) bool {
-	if copied.IsZero() {
+func (b *backups) late(app string, backedUp time.Time) bool {
+	if backedUp.IsZero() {
 		return false
 	}
 	every, _ := b.config().schedule(app)
-	return time.Since(copied) > max(2*every, every+time.Hour)
+	return time.Since(backedUp) > max(2*every, every+time.Hour)
 }
 
 func (b *backups) statuses(ctx context.Context) map[string][]protocol.DatabaseBackup {
@@ -785,17 +785,17 @@ func (b *backups) statuses(ctx context.Context) map[string][]protocol.DatabaseBa
 }
 
 func (b *backups) check(ctx context.Context, app string, database protocol.Database) {
-	copies, err := b.copies(ctx, app, database)
-	if err != nil || len(copies) == 0 {
+	list, err := b.list(ctx, app, database)
+	if err != nil || len(list) == 0 {
 		return
 	}
-	newest := copies[0]
+	newest := list[0]
 	cut, err := b.checkOnce(ctx, app, database, newest)
 	if cut {
-		slog.Warn("backup: reading the copy for the check broke, once more", "app", app, "database", database.Path, "copy", newest.ID, "error", err)
+		slog.Warn("backup: reading the backup for the check broke, once more", "app", app, "database", database.Path, "backup", newest.ID, "error", err)
 		cut, err = b.checkOnce(ctx, app, database, newest)
 	}
-	if errors.Is(err, errNoCopy) || ctx.Err() != nil {
+	if errors.Is(err, errNoBackup) || ctx.Err() != nil {
 		return
 	}
 	b.noteCheck(app, database, newest.ID, cut, err)
@@ -809,23 +809,23 @@ func (b *backups) noteCheck(app string, database protocol.Database, id string, c
 	reason := ""
 	switch {
 	case err == nil:
-		s.CheckedCopy = id
-		slog.Info("backup: the check restored the copy", "app", app, "database", database.Path, "copy", id)
+		s.CheckedBackup = id
+		slog.Info("backup: the check restored the backup", "app", app, "database", database.Path, "backup", id)
 	case cut:
 		reason = "could not read it: " + shortS3(err)
-		s.CheckError = "could not read the copy " + id + ": " + shortS3(err)
+		s.CheckError = "could not read the backup " + id + ": " + shortS3(err)
 	case errors.As(err, new(notChecked)):
 		reason = "could not check it: " + err.Error()
-		s.CheckError = "could not check the copy " + id + ": " + err.Error()
+		s.CheckError = "could not check the backup " + id + ": " + err.Error()
 	default:
 		reason = "did not restore: " + err.Error()
-		s.CheckError = "the copy " + id + " did not restore: " + err.Error()
+		s.CheckError = "the backup " + id + " did not restore: " + err.Error()
 	}
 	if err != nil {
-		slog.Error("backup: the check failed", "app", app, "database", database.Path, "copy", id, "error", err)
+		slog.Error("backup: the check failed", "app", app, "database", database.Path, "backup", id, "error", err)
 	}
 	if err := changeState(b.stateDir(), func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO checks (database, at, copy, error) VALUES (?, ?, ?, ?)`,
+		_, err := tx.Exec(`INSERT INTO checks (database, at, backup, error) VALUES (?, ?, ?, ?)`,
 			stateKey(app, database), s.CheckedAt, id, reason)
 		return err
 	}); err != nil {
@@ -833,33 +833,33 @@ func (b *backups) noteCheck(app string, database protocol.Database, id string, c
 	}
 }
 
-func (b *backups) checkCopy(ctx context.Context, app string, database protocol.Database, body io.Reader, size int64) error {
+func (b *backups) checkBackup(ctx context.Context, app string, database protocol.Database, body io.Reader, size int64) error {
 	plain, err := b.decrypt(body)
 	if err != nil {
 		return err
 	}
-	return b.engine(app, database).Check(ctx, source{copy: plain, size: size})
+	return b.engine(app, database).Check(ctx, source{backup: plain, size: size})
 }
 
 func (b *backups) checkFile(ctx context.Context, app string, database protocol.Database, file *os.File, size int64) error {
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	return b.checkCopy(ctx, app, database, file, size)
+	return b.checkBackup(ctx, app, database, file, size)
 }
 
-func (b *backups) checkOnce(ctx context.Context, app string, database protocol.Database, copy protocol.Copy) (cut bool, err error) {
+func (b *backups) checkOnce(ctx context.Context, app string, database protocol.Database, backup protocol.Backup) (cut bool, err error) {
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
-	body, size, err := b.readCopy(ctx, app, database, copy)
+	body, size, err := b.readBackup(ctx, app, database, backup)
 	if err != nil {
-		return !errors.Is(err, errNoCopy), err
+		return !errors.Is(err, errNoBackup), err
 	}
 	defer body.Close()
 	fromBucket := &remember{reader: body}
 	watched, stopWatching := stopWhenStuck(fromBucket, stallLimit, stallLimit, stop)
 	defer stopWatching()
-	err = b.checkCopy(ctx, app, database, &untilEnd{reader: watched, done: stopWatching}, size)
+	err = b.checkBackup(ctx, app, database, &untilEnd{reader: watched, done: stopWatching}, size)
 	if stuck := context.Cause(ctx); stuck != nil {
 		return true, stuck
 	}
@@ -882,13 +882,13 @@ func (u *untilEnd) Read(p []byte) (int, error) {
 	return n, err
 }
 
-func (b *backups) copyBefore(ctx context.Context, app string) ([]string, error) {
+func (b *backups) backupBefore(ctx context.Context, app string) ([]string, error) {
 	if b == nil || !b.on() {
 		return nil, nil
 	}
 	var ids []string
 	for _, database := range b.databases(ctx, app) {
-		id, err := b.copy(ctx, app, database, protocol.NewCopyID(time.Now()))
+		id, err := b.backup(ctx, app, database, protocol.NewBackupID(time.Now()))
 		if err != nil {
 			return ids, err
 		}
@@ -965,11 +965,11 @@ func (b *backups) restore(ctx context.Context, request protocol.BackupRestore, o
 		return "", err
 	}
 	defer unlockRestore()
-	copy, err := b.restoreFrom(ctx, request, database)
+	backup, err := b.restoreFrom(ctx, request, database)
 	if err != nil {
 		return "", err
 	}
-	mark := restoreMark{ID: request.ID, App: request.App, Database: database.Path, Undo: protocol.NewCopyID(time.Now()), From: request.Undo, State: protocol.RestoreRunning}
+	mark := restoreMark{ID: request.ID, App: request.App, Database: database.Path, Undo: protocol.NewBackupID(time.Now()), From: request.Undo, State: protocol.RestoreRunning}
 	if err := b.writeRestore(mark); err != nil {
 		return "", fmt.Errorf("write the restore down: %w", err)
 	}
@@ -977,9 +977,9 @@ func (b *backups) restore(ctx context.Context, request protocol.BackupRestore, o
 	from := source{undo: request.Undo}
 	if request.Undo == "" {
 		var body io.ReadCloser
-		if body, from.size, err = b.readCopy(ctx, request.App, database, copy); err == nil {
+		if body, from.size, err = b.readBackup(ctx, request.App, database, backup); err == nil {
 			defer body.Close()
-			from.copy, err = b.decrypt(body)
+			from.backup, err = b.decrypt(body)
 		}
 	}
 	if err == nil {
@@ -996,7 +996,7 @@ func (b *backups) lockRestore(ctx context.Context, app string, out io.Writer) (u
 			return unlock, nil
 		}
 		if !said {
-			fmt.Fprintf(out, "waiting for a copy or another restore of %s to end\n", app)
+			fmt.Fprintf(out, "waiting for a backup or another restore of %s to end\n", app)
 			said = true
 		}
 		select {
@@ -1007,33 +1007,33 @@ func (b *backups) lockRestore(ctx context.Context, app string, out io.Writer) (u
 	}
 }
 
-func (b *backups) restoreFrom(ctx context.Context, request protocol.BackupRestore, database protocol.Database) (protocol.Copy, error) {
+func (b *backups) restoreFrom(ctx context.Context, request protocol.BackupRestore, database protocol.Database) (protocol.Backup, error) {
 	hint := fmt.Sprintf("See them with `%s`", appCommand(request.App, "backup"))
 	switch {
-	case protocol.ValidCopyID(request.Copy):
-		copies, err := b.copies(ctx, request.App, database)
+	case protocol.ValidBackupID(request.Backup):
+		list, err := b.list(ctx, request.App, database)
 		if err != nil {
-			return protocol.Copy{}, err
+			return protocol.Backup{}, err
 		}
-		for _, copy := range copies {
-			if copy.ID == request.Copy {
-				return copy, nil
+		for _, backup := range list {
+			if backup.ID == request.Backup {
+				return backup, nil
 			}
 		}
-		return protocol.Copy{}, fmt.Errorf("%s has no copy %s. %s", database.Path, request.Copy, hint)
-	case protocol.ValidCopyID(request.Undo):
+		return protocol.Backup{}, fmt.Errorf("%s has no backup %s. %s", database.Path, request.Backup, hint)
+	case protocol.ValidBackupID(request.Undo):
 		undos, err := b.engine(request.App, database).Undos(ctx)
 		if err != nil {
-			return protocol.Copy{}, err
+			return protocol.Backup{}, err
 		}
 		for _, undo := range undos {
 			if undo.ID == request.Undo {
-				return protocol.Copy{}, nil
+				return protocol.Backup{}, nil
 			}
 		}
-		return protocol.Copy{}, fmt.Errorf("%s has no undo %s%s. %s", database.Path, undoPrefix, request.Undo, hint)
+		return protocol.Backup{}, fmt.Errorf("%s has no undo %s%s. %s", database.Path, undoPrefix, request.Undo, hint)
 	}
-	return protocol.Copy{}, errors.New("pick a copy or an undo to go back to. " + hint)
+	return protocol.Backup{}, errors.New("pick a backup or an undo to go back to. " + hint)
 }
 
 func (b *backups) finish(mark restoreMark, err error) {

@@ -109,7 +109,7 @@ Before your first server, `moin` shows three steps instead: `moin server add <us
 
 ## 6. Back it up
 
-moin finds SQLite, Postgres, MySQL, MariaDB, MongoDB and ClickHouse by itself. It needs a place to put the copies: a bucket, at any S3-compatible provider.
+moin finds SQLite, Postgres, MySQL, MariaDB, MongoDB and ClickHouse by itself. It needs a place to put the backups: a bucket, at any S3-compatible provider.
 
 ```bash
 moin backup set --server my-server --bucket backups
@@ -118,14 +118,14 @@ moin backup set --server my-server --bucket backups
 moin asks for the endpoint, the access key and the secret key. The secret never lands in your shell history. The server tries the bucket first, and keeps it only when that works.
 
 ```text
-✓ my-server backs up to backups. The first copies come within a minute
+✓ my-server backs up to backups. The first backups come within a minute
   See them with moin backup --server my-server
-✓ Locked: a hacked server can't delete your copies.
+✓ Locked: a hacked server can't delete your backups.
 ```
 
-Then moin shows your backup key, once. Every copy is encrypted for it. Put it in your password manager, and paste it back: moin opens a fresh copy with it, to prove it works. When the server is gone, only this key opens its copies.
+Then moin shows your backup key, once. Every backup is encrypted for it. Put it in your password manager, and paste it back: moin opens a fresh backup with it, to prove it works. When the server is gone, only this key opens its backups.
 
-From then on it copies every database every hour, and every day it restores the newest copy and reads it. [Backups](/docs/backups)
+From then on it backs up every database every hour, and every day it restores the newest backup and reads it. [Backups](/docs/backups)
 
 ## 7. Watch it
 

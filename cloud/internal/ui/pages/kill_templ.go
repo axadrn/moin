@@ -167,7 +167,7 @@ func Kill(swaps []KillSwap, apps int) templ.Component {
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, " cloud adds uptime checks every minute, alerts and a copy a hacked server can't delete. Your server is extra.</p><p class=\"moin-text moin-muted moin-center\">Prices checked ")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, " cloud adds uptime checks every minute, alerts and a backup a hacked server can't delete. Your server is extra.</p><p class=\"moin-text moin-muted moin-center\">Prices checked ")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
