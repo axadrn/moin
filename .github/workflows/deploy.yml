@@ -34,8 +34,12 @@ jobs:
     if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
     uses: ./.github/workflows/ci.yml
 
+  backups:
+    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
+    uses: ./.github/workflows/backups.yml
+
   box:
-    needs: test
+    needs: [test, backups]
     runs-on: ubuntu-24.04
     permissions:
       contents: read

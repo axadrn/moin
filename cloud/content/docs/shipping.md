@@ -17,7 +17,7 @@ change → pull request → main → release → GitHub, signed → moin update,
 One branch, one small thing. Everyone, maintainers too:
 
 1. A pull request. Nobody pushes to `main`.
-2. CI turns green.
+2. CI turns green. The backup tests against real databases run on a pull request only when it changes backup code, and always before every release.
 3. A maintainer reviews it.
 4. A squash merge: one commit on `main`.
 
