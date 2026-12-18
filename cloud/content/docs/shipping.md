@@ -21,7 +21,25 @@ One branch, one small thing. Everyone, maintainers too:
 3. A maintainer reviews it.
 4. A squash merge: one commit on `main`.
 
+A pull request:
+
+- The title and commits follow Conventional Commits: `feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`, with an optional scope like `feat(cli):`. A short first line. Then a sentence or two of why when it helps.
+- The description is plain text: `-` lists and backticks. No bold, headings or tables. It becomes the commit on `main`.
+- No AI attribution: no `Co-Authored-By` for a tool, no "Generated with" line.
+- It closes an issue with `Fixes #N` once in the description. Commits on the branch may mention `#N` without "Fixes".
+
 Merging ships nothing. The change only lands on `main`.
+
+## How we test
+
+We test what protects users: backups and restores against real databases, secrets, security, and docs that match the code. A fixed bug gets one test or lint so it stays fixed.
+
+- Locally: `go build ./... && go vet ./... && go test` on the packages you changed.
+- On a pull request: CI runs every test with the race detector. The backup tests against real databases run only when the pull request changes backup code.
+- Before every release: every test, plus `scripts/e2e/run.sh`. It runs the whole product on two throwaway servers in one command, about 10 minutes.
+- A change to the layout every page of the site uses: check it in Chromium and WebKit, at phone and desktop width.
+
+Whole environments run on throwaway servers (`scripts/test-servers.sh`), never on your own machine. Remove what you start.
 
 ## What ships what
 
@@ -35,7 +53,9 @@ A release has a version, like `v1.0.0-beta.38`, and its notes in the [changelog]
 
 ## A release
 
-1. The notes go into the changelog, then the tag.
+Small releases: one finished thing is one tag. `main` is always releasable; unfinished work stays on a branch.
+
+1. `scripts/e2e/run.sh` passes. The notes go into the changelog, then the tag.
 2. The Deploy workflow tests and builds the `moin` binaries and the image of the site.
 3. It waits until a maintainer approves the run in GitHub.
 4. `SHA256SUMS` lists the binaries and the image of the site, by its digest. The image holds the deploy files of moin.run, in `/deploy`.
@@ -49,6 +69,15 @@ The image of the site is first pushed as `candidate-<commit>`. It gets its versi
 Run by hand on `main` (Actions, Deploy, Run workflow), the workflow only tests and builds the image `main-<commit>`. Nothing runs it. On another branch it does nothing.
 
 Each job gets only the rights it needs. The job that holds the signing key runs no action but checkout.
+
+### The release notes
+
+- The notes are the GitHub release and the newest section of `cloud/content/changelog.md`: `## v…`, the date like `November 3, 2026`, then the notes. `/changelog` shows them. A test checks the format.
+- First line: `**In short:**` and one sentence. What is new and why to update.
+- Sections in this order, empty ones left out: `### New` (what you can do now), `### Changed` (what behaves differently, everything that could surprise), `### Fixed` (what was broken and works now), `### Removed` (what is gone, and what to use instead), `### Upgrade` (always there: the exact command; one line, or a short numbered list when it needs several steps).
+- A big turning point may add a short `### Why` under the first line.
+- One bullet per thing: `- **Name**: one sentence of what the user gets.` Commands in backticks. A bullet that has an issue ends with `(#N)`. No issue is made just for a note.
+- Plain words a developer who has never seen moin's internals knows. What the user sees. Never internals, backstory or commit hashes.
 
 ## Where moin.run runs
 

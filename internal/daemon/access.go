@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/axadrn/moin/internal/build"
 )
 
 var serviceKeys = map[string]string{
@@ -20,7 +22,7 @@ var serviceKeys = map[string]string{
 	"env_file":          "checked: the app's env file and files of its source",
 	"working_dir":       "its folder inside the container",
 	"user":              "the user inside the container",
-	"healthcheck":       "how moin sees it is up",
+	"healthcheck":       "how " + build.Name + " sees it is up",
 	"depends_on":        "which services start first",
 	"restart":           "start again after a crash",
 	"labels":            "labels",

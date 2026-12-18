@@ -10,7 +10,6 @@ import (
 	"sync"
 	"time"
 
-	"charm.land/lipgloss/v2"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/charmbracelet/colorprofile"
@@ -230,7 +229,7 @@ func (p *progress) draw() {
 	}
 	width := terminalWidth()
 	took := terminal.Took(time.Since(p.since))
-	lines := []string{terminal.Spinner(p.frame) + " " + terminal.Fit(p.current, max(width-2-lipgloss.Width(took), 10)) + took}
+	lines := []string{terminal.Spinner(p.frame) + " " + terminal.Fit(p.current, max(width-2-terminal.Width(took), 10)) + took}
 	for _, line := range p.tail[max(len(p.tail)-liveLines, 0):] {
 		lines = append(lines, toolLine(line, width))
 	}

@@ -6,6 +6,10 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
+func Width(text string) int {
+	return lipgloss.Width(text)
+}
+
 func Fit(text string, width int) string {
 	switch {
 	case width <= 0:

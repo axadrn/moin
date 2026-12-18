@@ -519,7 +519,7 @@ func (m *model) backupFacts(key appKey, width int) []string {
 			lines = append(lines, terminal.Hang(terminal.Failed(""), database.Error, width)...)
 		}
 		if database.CloudError != "" {
-			lines = append(lines, terminal.Hang(terminal.Warn(""), "moin cloud: "+database.CloudError, width)...)
+			lines = append(lines, terminal.Hang(terminal.Warn(""), build.Name+" cloud: "+database.CloudError, width)...)
 		}
 		switch {
 		case len(database.Copies) == 0 && database.CopiedAt != nil:
@@ -736,7 +736,7 @@ func helpLines() []string {
 		{"b", "go back to an older deploy"},
 		{"c", "copy the app's databases now"},
 		{"R", "put a database back to a copy"},
-		{"C", "the compose file moin runs, in your pager"},
+		{"C", "the compose file " + build.Name + " runs, in your pager"},
 		{"o", "open the app's domain in your browser"},
 		{"q", "quit"},
 	}

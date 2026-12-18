@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/axadrn/moin/cloud/internal/copies"
+	"github.com/axadrn/moin/internal/build"
 )
 
 func (c *Cloud) StartCopy(w http.ResponseWriter, r *http.Request) {
@@ -66,7 +67,7 @@ func (c *Cloud) CLIDownload(w http.ResponseWriter, r *http.Request) {
 
 func (c *Cloud) takesCopies(w http.ResponseWriter) bool {
 	if c.Copies == nil {
-		http.Error(w, "this moin cloud takes no copies", http.StatusServiceUnavailable)
+		http.Error(w, "this "+build.Name+" cloud takes no copies", http.StatusServiceUnavailable)
 		return false
 	}
 	return true

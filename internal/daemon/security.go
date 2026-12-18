@@ -265,7 +265,7 @@ func unlockSSH(ctx context.Context, dir string) error {
 		})
 	}
 	if saved != nil {
-		saved = fmt.Errorf("save %s: %w. Port 22 is open now, but moin may close it again while the file still says so: fix it, then run %s unlock once more", ConfigFile(), saved, installedPath)
+		saved = fmt.Errorf("save %s: %w. Port 22 is open now, but %s may close it again while the file still says so: fix it, then run %s unlock once more", ConfigFile(), saved, build.Name, installedPath)
 	}
 	return errors.Join(opened, saved)
 }

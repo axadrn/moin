@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -100,7 +101,7 @@ func (t redisTarget) answers(ctx context.Context) bool {
 
 func redisError(stderr string, err error) error {
 	if strings.Contains(stderr, "NOAUTH") || strings.Contains(stderr, "WRONGPASS") {
-		return errors.New("Redis did not let moin in: moin reads the password from --requirepass in the command of the service, or from REDISCLI_AUTH in its environment")
+		return errors.New("Redis did not let " + build.Name + " in: " + build.Name + " reads the password from --requirepass in the command of the service, or from REDISCLI_AUTH in its environment")
 	}
 	lines := strings.Split(strings.TrimSpace(stderr), "\n")
 	if last := strings.TrimSpace(lines[len(lines)-1]); last != "" {

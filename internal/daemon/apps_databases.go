@@ -14,10 +14,11 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/protocol"
 )
 
-const noBackupText = "moin cannot back up this database"
+const noBackupText = build.Name + " cannot back up this database"
 
 const cacheText = "cache, not backed up"
 

@@ -10,6 +10,7 @@ import (
 	"github.com/axadrn/moin/cloud/internal/copies"
 	"github.com/axadrn/moin/cloud/internal/watchers"
 	"github.com/axadrn/moin/cloud/internal/workspace"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/report"
 	"github.com/axadrn/moin/internal/watcher"
 )
@@ -57,7 +58,7 @@ func (c *Cloud) cliSession(w http.ResponseWriter, r *http.Request) (workspace.Wo
 	token, _ := bearer(r)
 	space, err := c.store.SessionWorkspace(token)
 	if err != nil {
-		http.Error(w, "not signed in: run moin watcher connect --server <server>", http.StatusUnauthorized)
+		http.Error(w, "not signed in: run "+build.Name+" watcher connect --server <server>", http.StatusUnauthorized)
 		return space, false
 	}
 	return space, true
@@ -130,7 +131,7 @@ func (c *Cloud) DisconnectServer(w http.ResponseWriter, r *http.Request) {
 	}
 	err := c.store.DisconnectServer(space.ID, r.PathValue("name"))
 	if notFound(err) {
-		http.Error(w, "no server "+r.PathValue("name")+" in moin cloud", http.StatusNotFound)
+		http.Error(w, "no server "+r.PathValue("name")+" in "+build.Name+" cloud", http.StatusNotFound)
 		return
 	}
 	if err == nil {

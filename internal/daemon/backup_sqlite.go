@@ -14,6 +14,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/protocol"
 )
@@ -92,7 +93,7 @@ func plainDatabase(database protocol.Database) error {
 		return err
 	}
 	if !info.Mode().IsRegular() {
-		return fmt.Errorf("%s is not a plain file any more, so moin leaves it alone", database.Path)
+		return fmt.Errorf("%s is not a plain file any more, so %s leaves it alone", database.Path, build.Name)
 	}
 	return nil
 }

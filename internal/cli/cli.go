@@ -19,11 +19,11 @@ import (
 
 const usageTagline = "your app on your server. Backups checked every day."
 
-const usageFooter = `A server is known by its own name, like web-1. moin servers add
+const usageFooter = `A server is known by its own name, like web-1. ` + build.Name + ` servers add
 <user@host> adds it to this laptop. A command for one app names it, and
-its server: moin logs --app shop --server web-1. A command for one
-server names it: moin secure --server web-1. Left out on a terminal,
-moin asks. On a list, --app and --server narrow it. Every reading
+its server: ` + build.Name + ` logs --app shop --server web-1. A command for one
+server names it: ` + build.Name + ` secure --server web-1. Left out on a terminal,
+` + build.Name + ` asks. On a list, --app and --server narrow it. Every reading
 command takes --json. Every command shows its flags with --help.
 
 Docs: https://moin.run/docs`

@@ -55,7 +55,7 @@ func BackupHere(ctx context.Context, dir, app string, out io.Writer) ([]Copied, 
 	}
 	databases := b.databases(ctx, app)
 	if len(databases) == 0 {
-		return nil, fmt.Errorf("%s has no database moin can copy", app)
+		return nil, fmt.Errorf("%s has no database %s can copy", app, build.Name)
 	}
 	copied := []Copied{}
 	for _, database := range databases {
@@ -201,7 +201,7 @@ func SetBucketHere(ctx context.Context, bucket Bucket) (*Bucket, error) {
 		return nil, err
 	}
 	if bucket.Locked, err = checkBucket(ctx, named(config)); err != nil {
-		return nil, fmt.Errorf("moin could not write to the bucket with these keys: %s", shortS3(err))
+		return nil, fmt.Errorf("%s could not write to the bucket with these keys: %s", build.Name, shortS3(err))
 	}
 	err = changeConfig(func(config *Config) error {
 		config.Bucket = &bucket
