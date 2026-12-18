@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,11 +17,8 @@ import (
 	"github.com/axadrn/moin/internal/daemon"
 )
 
-var updateThing = Thing{Name: "update", Does: "Update this CLI, a server or a catalog app", Actions: []Action{
-	{Does: "Update this CLI to the newest release. --server <server> a server to this CLI's version. --app <app> a catalog app to its newest images, --version 2.15.1 picks one", Flags: []Flag{
-		{"version", "<version>", "the catalog app's new version, like 2.15.1; left out, the newest images of the one it has"},
-		flagApp, flagServer,
-	}, Run: update},
+var updateThing = Thing{Name: "update", Does: "Update this CLI", Actions: []Action{
+	{Does: "Update this CLI to the newest release", Run: update},
 }}
 
 var versionThing = Thing{Name: "version", Does: "Show the version", Actions: []Action{
@@ -145,19 +144,8 @@ func writeCheck(file string, check updateCheck) {
 
 func update(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
-	version := c.Flag("version")
 	if len(c.Args) > 0 {
 		return c.wrong()
-	}
-	switch {
-	case c.App() != "" || version != "":
-		app, _, err := appFlags(ctx, c, 0)
-		if err != nil {
-			return err
-		}
-		return updateApp(ctx, c, app, version, stdout)
-	case c.Server() != "":
-		return updateServer(ctx, c.Server(), stdout)
 	}
 	path, err := os.Executable()
 	if err == nil {
@@ -167,6 +155,22 @@ func update(ctx context.Context, c *Call) error {
 		return err
 	}
 	return updateSelf(ctx, path, stdout)
+}
+
+func updateServerCommand(ctx context.Context, c *Call) error {
+	server, _, err := serverFlags(ctx, c, 0)
+	if err != nil {
+		return err
+	}
+	return updateServer(ctx, server, c.Stdout)
+}
+
+func updateAppCommand(ctx context.Context, c *Call) error {
+	app, _, err := appFlags(ctx, c, 0)
+	if err != nil {
+		return err
+	}
+	return updateApp(ctx, c, app, c.Flag("version"), c.Stdout)
 }
 
 func updateApp(ctx context.Context, c *Call, app, version string, stdout io.Writer) error {
@@ -214,7 +218,7 @@ func updateServer(ctx context.Context, server string, stdout io.Writer) error {
 		return err
 	}
 	if build.IsRelease(info.version) && build.NewerVersion(oldestServer, info.version) {
-		return fmt.Errorf("%s runs %s %s, too old to update from here. Download %s %s from %s/tag/%s, run its `update --server %s`, then run `%s update --server %s` again with this CLI. Do not uninstall %s or add the server again", server, build.Name, info.version, build.Name, oldestServer, build.Releases, oldestServer, server, build.Name, server, build.Name)
+		return fmt.Errorf("%s runs %s %s, too old to update from here. Download %s %s from %s/tag/%s, run its `update --server %s`, then run `%s server update --server %s` again with this CLI. Do not uninstall %s or add the server again", server, build.Name, info.version, build.Name, oldestServer, build.Releases, oldestServer, server, build.Name, server, build.Name)
 	}
 	if info.version == "" {
 		return noMoin(server)
@@ -233,10 +237,34 @@ func updateServer(ctx context.Context, server string, stdout io.Writer) error {
 		done(stdout, "%s runs %s %s already", server, build.Name, build.Version)
 		return nil
 	}
+	if err := checkOldKeys(ctx, server); err != nil {
+		return err
+	}
 	step(stdout, "putting %s %s on %s, it runs %s now", build.Name, build.Version, server, info.version)
 	if err := installMoin(ctx, server, info.arch); err != nil {
 		return err
 	}
 	done(stdout, "%s runs %s %s", server, build.Name, build.Version)
+	return nil
+}
+
+var serverKeyFile = path.Join(path.Dir(daemon.DefaultConfigFile), "backup.key")
+
+func oldKeysLine(config, serverKey string) string {
+	return shellJoin([]string{"sh", "-c", "grep -s 'public:.*age1' " + shellJoin([]string{config}) + " | grep -qv age1pq1 && echo backup_key; grep -qs '^AGE-SECRET-KEY-1' " + shellJoin([]string{serverKey}) + " && echo server_key; true"})
+}
+
+func checkOldKeys(ctx context.Context, server string) error {
+	out, err := sshOutput(ctx, server, oldKeysLine(daemon.DefaultConfigFile, serverKeyFile), nil)
+	if err != nil {
+		return err
+	}
+	found := strings.Fields(string(out))
+	if slices.Contains(found, "backup_key") {
+		return fmt.Errorf("%s still has a backup key of the old kind. Run `%s backup set --server %s --new-key` first, then update again", server, build.Name, server)
+	}
+	if slices.Contains(found, "server_key") {
+		return fmt.Errorf("%s still has a server backup key of the old kind in %s. It opens only copies from before %s. Move it away on the server, like `sudo mv %s /root/backup.key.old`, then update again. The next copy makes a new one", server, serverKeyFile, oldestServer, serverKeyFile)
+	}
 	return nil
 }

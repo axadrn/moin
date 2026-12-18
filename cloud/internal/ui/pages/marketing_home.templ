@@ -86,24 +86,24 @@ templ HomeHero() {
 			</div>
 		</div>
 		<div class="moin-page">
-			@components.Terminal(components.TerminalProps{Title: "~/my-app — moin deploy --app my-app --server my-server", Lines: homeDeploy, Play: true})
+			@components.Terminal(components.TerminalProps{Title: "~/my-app — moin app deploy --app my-app --server my-server", Lines: homeDeploy, Play: true})
 		</div>
 	</section>
 }
 
 var homeDeploy = []components.TerminalLine{
-	{Kind: "prompt", Text: "$ moin servers add root@203.0.113.7"},
+	{Kind: "prompt", Text: "$ moin server add root@203.0.113.7"},
 	{Kind: "ask", Text: "? Name for this server, like web-1? my-server"},
 	{Kind: "ask", Text: "? Set up moin on root@203.0.113.7? [y/N] y"},
 	{Kind: "step", Text: "→ installing Docker"},
 	{Kind: "step", Text: "→ installing moin"},
 	{Kind: "step", Text: "→ starting the daemon: backups, restore checks, reports"},
-	{Kind: "prompt", Text: "$ moin deploy --app my-app --server my-server"},
+	{Kind: "prompt", Text: "$ moin app deploy --app my-app --server my-server"},
 	{Text: "my-app · 3f2a9c1 → my-server"},
 	{Kind: "step", Text: "→ sending the source"},
 	{Kind: "step", Text: "→ building"},
 	{Kind: "done", Text: "✓ moin. my-app is live: https://my-app.203-0-113-7.sslip.io"},
-	{Kind: "hint", Text: "  Postgres found. No backup yet: moin backups set --server my-server --bucket <name>"},
+	{Kind: "hint", Text: "  Postgres found. No backup yet: moin backup set --server my-server --bucket <name>"},
 }
 
 templ HomeLoseNothing() {
@@ -111,7 +111,7 @@ templ HomeLoseNothing() {
 		@components.BandHead(components.BandHeadProps{Title: "Lose nothing.", Line: "Every day, moin restores a backup. And proves it."})
 		<div class="moin-grid" data-fit style="--min: 24rem">
 			<div class="moin-stack" data-gap="3" data-fill>
-				@components.Terminal(components.TerminalProps{Title: "~ — moin backups --app my-app --server my-server", Lines: homeBackups, Wrap: true})
+				@components.Terminal(components.TerminalProps{Title: "~ — moin backup --app my-app --server my-server", Lines: homeBackups, Wrap: true})
 			</div>
 			<div class="moin-stack" data-gap="3" data-fill>
 				@homeChat()
@@ -123,14 +123,14 @@ templ HomeLoseNothing() {
 }
 
 var homeBackups = []components.TerminalLine{
-	{Kind: "prompt", Text: "$ moin backups --app my-app --server my-server"},
+	{Kind: "prompt", Text: "$ moin backup --app my-app --server my-server"},
 	{Kind: "prompt", Text: "my-app on my-server"},
 	{Kind: "prompt", Text: "postgres-db"},
 	{Kind: "done", Text: "  ✓ Restore check 1h ago: the copy 20261127T060000Z-730551 restored and read fine"},
 	{Text: "COPY                      TAKEN     SIZE"},
 	{Text: "20261127T070000Z-118204   12m ago   41 MB"},
 	{Text: "20261127T060000Z-730551   1h ago    41 MB"},
-	{Kind: "hint", Text: "  Go back to one with moin backups restore --app my-app --server my-server --to <copy>"},
+	{Kind: "hint", Text: "  Go back to one with moin backup restore --app my-app --server my-server --to <copy>"},
 }
 
 templ homeChat() {
@@ -196,7 +196,7 @@ templ homeRoads() {
 		</g>
 		<g fill="currentColor" font-family="var(--font-sans)" text-anchor="middle">
 			<text x="105" y="106" font-size="20" font-weight="600">your laptop</text>
-			<text x="105" y="130" font-size="15" class="moin-roads-muted">moin deploy</text>
+			<text x="105" y="130" font-size="15" class="moin-roads-muted">moin app deploy</text>
 			<text x="480" y="106" font-size="20" font-weight="600" class="moin-roads-ink-text">your server</text>
 			<text x="480" y="130" font-size="15" class="moin-roads-ink-text">apps, backups, checks</text>
 			<text x="855" y="46" font-size="20" font-weight="600">watcher</text>
@@ -228,7 +228,7 @@ templ homeRoadsTall() {
 		</g>
 		<g fill="currentColor" font-family="var(--font-sans)" text-anchor="middle">
 			<text x="180" y="46" font-size="20" font-weight="600">your laptop</text>
-			<text x="180" y="70" font-size="15" class="moin-roads-muted">moin deploy</text>
+			<text x="180" y="70" font-size="15" class="moin-roads-muted">moin app deploy</text>
 			<text x="250" y="134" font-size="15" class="moin-roads-muted">ssh, your key</text>
 			<text x="180" y="211" font-size="20" font-weight="600" class="moin-roads-ink-text">your server</text>
 			<text x="180" y="235" font-size="15" class="moin-roads-ink-text">apps, backups, checks</text>

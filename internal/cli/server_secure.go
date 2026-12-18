@@ -21,17 +21,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var secureThing = Thing{Name: "secure", Does: "Lock a server down", Actions: []Action{
-	{Does: "SSH only over Tailscale. A firewall for the rest", Flags: []Flag{
-		{"tunnel", "off", "off: the web on ports 80 and 443 again, not through the tunnel"},
-		flagServer,
-	}, Run: secure},
-}}
-
-var unlockThing = Thing{Name: "unlock", Does: "Open port 22 again, on the server", Actions: []Action{
-	{Does: "Open port 22 again from your provider's console", Run: unlock},
-}}
-
 func offerClose(ctx context.Context, server string, stdin io.Reader, stdout io.Writer) error {
 	status, err := serverStatus(ctx, server)
 	if err != nil || !status.PublicSSH {
@@ -40,12 +29,12 @@ func offerClose(ctx context.Context, server string, stdin io.Reader, stdout io.W
 	fmt.Fprintln(stdout)
 	if err := laptopTailnet(ctx); err != nil {
 		fmt.Fprintln(stdout, terminal.Warn("Port 22 of "+server+" is open to the internet. To close it, "+commands(stdout, err.Error())))
-		hint(stdout, "Then:", build.Name+" secure --server "+server)
+		hint(stdout, "Then:", build.Name+" server secure --server "+server)
 		return nil
 	}
 	on, ok := onTerminal(ctx)
 	if !ok {
-		hint(stdout, "Port 22 of "+server+" is open to the internet. Close it, SSH only over Tailscale:", build.Name+" secure --server "+server)
+		hint(stdout, "Port 22 of "+server+" is open to the internet. Close it, SSH only over Tailscale:", build.Name+" server secure --server "+server)
 		return nil
 	}
 	closeSSH := &terminal.Confirm{Question: "Close public SSH, only Tailscale from now on?"}
@@ -53,7 +42,7 @@ func offerClose(ctx context.Context, server string, stdin io.Reader, stdout io.W
 		return err
 	}
 	if !closeSSH.Yes {
-		hint(stdout, "Port 22 stays open to the internet. Close it later with", build.Name+" secure --server "+server)
+		hint(stdout, "Port 22 stays open to the internet. Close it later with", build.Name+" server secure --server "+server)
 		return nil
 	}
 	return lockDown(ctx, server, daemon.Secure{CloseSSH: true}, stdin, stdout)
@@ -170,7 +159,7 @@ func printSecurity(stdout io.Writer, server string, change daemon.Secure, now da
 			note(stdout, "Apps publish "+strings.Join(apps, ", ")+". Only your tailnet reaches them.")
 		}
 	} else if len(apps) > 0 {
-		fmt.Fprintln(stdout, terminal.Warn("Apps publish "+strings.Join(apps, ", ")+" to the internet. Close them with `"+build.Name+" secure --server "+server+"`."))
+		fmt.Fprintln(stdout, terminal.Warn("Apps publish "+strings.Join(apps, ", ")+" to the internet. Close them with `"+build.Name+" server secure --server "+server+"`."))
 	}
 	if now.Tunnel {
 		note(stdout, "In the tunnel's Public Hostnames, send each domain to http://"+build.Name+"-traefik:8080.")
@@ -181,7 +170,7 @@ func printSecurity(stdout io.Writer, server string, change daemon.Secure, now da
 	if !now.Tailnet.KeyExpiry.IsZero() {
 		note(stdout, "Its Tailscale key expires on "+now.Tailnet.KeyExpiry.Local().Format("January 2")+", then SSH stops. "+daemon.KeyExpiryHint(now.Tailnet.Name))
 	}
-	hint(stdout, "Locked out one day? In your provider's web console:", remoteBinary+" unlock")
+	hint(stdout, "Locked out one day? In your provider's web console:", remoteBinary+" daemon unlock")
 }
 
 func joinTailnet(ctx context.Context, server string, stdin io.Reader, stdout io.Writer) (daemon.Tailnet, error) {
@@ -193,7 +182,7 @@ func joinTailnet(ctx context.Context, server string, stdin io.Reader, stdout io.
 		return checkTailnet(server, tailnet)
 	}
 	if err := laptopTailnet(ctx); err != nil {
-		return tailnet, fmt.Errorf("%w. Then `%s secure --server %s`. Nothing changed on %s", err, build.Name, server, server)
+		return tailnet, fmt.Errorf("%w. Then `%s server secure --server %s`. Nothing changed on %s", err, build.Name, server, server)
 	}
 	key := ""
 	if on, ok := onTerminal(ctx); ok {
@@ -328,7 +317,7 @@ func tailnetBlocked(ctx context.Context, server string, tailnet daemon.Tailnet) 
 	var self thisComputer
 	out, err := exec.CommandContext(ctx, "tailscale", "status", "--self", "--peers=false", "--json").Output()
 	if err != nil || json.Unmarshal(out, &self) != nil || self.BackendState != "Running" {
-		return fmt.Errorf("this computer does not reach %s over Tailscale. Turn Tailscale on here, in the same tailnet, then `%s secure --server %s`. Public SSH stays open", server, build.Name, server)
+		return fmt.Errorf("this computer does not reach %s over Tailscale. Turn Tailscale on here, in the same tailnet, then `%s server secure --server %s`. Public SSH stays open", server, build.Name, server)
 	}
 	return errors.New(tailnetRulesFix(server, tailnet, self))
 }
@@ -349,7 +338,7 @@ func tailnetRulesFix(server string, tailnet daemon.Tailnet, self thisComputer) s
     "tagOwners": {"tag:server": ["autogroup:admin"]},
     "grants": [{"src": ["%s"], "dst": ["tag:server"], "ip": ["tcp:22"]}]
   Then give the server the tag: Machines, %s, the ⋯ menu, Edit ACL tags, tag:server.
-  Then run %s secure --server %s again`, server, source, machine, build.Name, server)
+  Then run %s server secure --server %s again`, server, source, machine, build.Name, server)
 }
 
 func pointAt(stdout io.Writer, server, public, reach string) error {
@@ -414,13 +403,13 @@ func unlock(ctx context.Context, c *Call) error {
 		return c.wrong()
 	}
 	if !daemon.ServerHere(ctx) {
-		return fmt.Errorf("%s unlock runs on the server, not here: type `sudo %s unlock` in your provider's web console of the server", build.Name, remoteBinary)
+		return fmt.Errorf("%s daemon unlock runs on the server, not here: type `sudo %s daemon unlock` in your provider's web console of the server", build.Name, remoteBinary)
 	}
 	if err := daemon.UnlockHere(ctx, daemon.StateDir()); err != nil {
 		return err
 	}
 	done(stdout, "Port 22 is open to the internet again. SSH works as on day one")
-	hint(stdout, "Close it again from your laptop with", build.Name+" secure --server <server>")
+	hint(stdout, "Close it again from your laptop with", build.Name+" server secure --server <server>")
 	return nil
 }
 

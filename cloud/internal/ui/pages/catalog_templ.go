@@ -178,7 +178,7 @@ func CatalogApp(entry model.CatalogEntry, similar []model.CatalogEntry, appURL s
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = components.Command(components.CommandProps{Text: build.Name + " deploy --app " + entry.Slug + " --server my-server --catalog " + entry.Slug}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = components.Command(components.CommandProps{Text: build.Name + " app deploy --app " + entry.Slug + " --server my-server --catalog " + entry.Slug}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

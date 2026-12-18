@@ -82,7 +82,7 @@ func databaseOf(c *Call, app, server string, databases []protocol.DatabaseBackup
 	}
 	switch len(found) {
 	case 0:
-		return protocol.DatabaseBackup{}, fmt.Errorf("the bucket has no copy %s of %s. Only copies in the bucket download. See them with `%s backups --app %s --server %s`", copy, cmp.Or(name, app), build.Name, app, server)
+		return protocol.DatabaseBackup{}, fmt.Errorf("the bucket has no copy %s of %s. Only copies in the bucket download. See them with `%s backup --app %s --server %s`", copy, cmp.Or(name, app), build.Name, app, server)
 	case 1:
 		return found[0], nil
 	}

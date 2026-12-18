@@ -62,9 +62,9 @@ func welcome(w io.Writer) {
 	fmt.Fprintln(w, terminal.Mark.Render(build.Name)+"  your app on your server. Backups checked every day.")
 	fmt.Fprintln(w)
 	steps := [][]string{
-		{"  " + terminal.Muted.Render("1"), command(w, build.Name+" servers add <user@host>"), terminal.Muted.Render("any server you can ssh to. It gets " + build.Name + " and a name")},
+		{"  " + terminal.Muted.Render("1"), command(w, build.Name+" server add <user@host>"), terminal.Muted.Render("any server you can ssh to. It gets " + build.Name + " and a name")},
 		{"  " + terminal.Muted.Render("2"), command(w, "cd my-app"), terminal.Muted.Render("the app's folder, a git repository")},
-		{"  " + terminal.Muted.Render("3"), command(w, build.Name+" deploy --app my-app --server <name>"), terminal.Muted.Render("your app, live, with its backups")},
+		{"  " + terminal.Muted.Render("3"), command(w, build.Name+" app deploy --app my-app --server <name>"), terminal.Muted.Render("your app, live, with its backups")},
 	}
 	fmt.Fprintln(w, terminal.Table(nil, steps, 0))
 	fmt.Fprintln(w)
@@ -80,7 +80,7 @@ func printNeeds(stdout io.Writer, rows []serverRow, latest string) {
 		}
 		for _, app := range row.status.Apps {
 			if app.Stopped {
-				lines = append(lines, terminal.Muted.Render(app.Name+" is stopped. Start it with ")+command(stdout, build.Name+" start --app "+app.Name+" --server "+row.server))
+				lines = append(lines, terminal.Muted.Render(app.Name+" is stopped. Start it with ")+command(stdout, build.Name+" app start --app "+app.Name+" --server "+row.server))
 			}
 		}
 		for _, need := range row.status.AllNeeds(row.server) {
@@ -91,7 +91,7 @@ func printNeeds(stdout io.Writer, rows []serverRow, latest string) {
 			lines = append(lines, needLine(stdout, need.Text, need.Command))
 		}
 		if !row.status.Cloud {
-			lines = append(lines, needLine(stdout, row.server+" reports to no watcher. Nobody notices when it is gone.", build.Name+" watcher connect --server "+row.server))
+			lines = append(lines, needLine(stdout, row.server+" does not report to "+cloudName+". Nobody notices when it is gone.", build.Name+" cloud connect --server "+row.server))
 		}
 		if build.NewerVersion(latest, row.status.Version) {
 			lines = append(lines, outdatedLine(stdout, row.server, latest))

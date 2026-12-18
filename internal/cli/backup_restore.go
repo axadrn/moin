@@ -140,7 +140,7 @@ func backupsRestore(ctx context.Context, c *Call) error {
 				restored, err = restoreCopy(ctx, server, app, name, chosen.ID, from, key, os.Stderr)
 			}
 			if errors.Is(err, daemon.ErrNeedsYourKey) {
-				return fmt.Errorf("%w. Open it with your backup key: `%s --key-file <file|->`", err, restoreLine(app, server, from, chosen.ID))
+				return fmt.Errorf("%w. Open it with your backup key: `%s --key-file <file|->`. A copy from before post-quantum keys opens only by hand, with your old key: `age -d -i <old key file> <copy>`", err, restoreLine(app, server, from, chosen.ID))
 			}
 			if err != nil {
 				return err
@@ -167,11 +167,11 @@ func needsCopy(c *Call, need, app, server, from, name string, databases []databa
 	line := c.lineWith(app, server, need)
 	switch {
 	case !known:
-		return fmt.Errorf("%s has no database %s. See them with `%s backups --app %s --server %s`", app, name, build.Name, app, server)
+		return fmt.Errorf("%s has no database %s. See them with `%s backup --app %s --server %s`", app, name, build.Name, app, server)
 	case len(copies) == 0 && from != "":
 		return fmt.Errorf("%s %s needs --%s, and %s made no copy of %s that %s can find. Type: `%s`", build.Name, c.name, need, from, cmp.Or(name, app), server, line)
 	case len(copies) == 0:
-		return fmt.Errorf("%s %s needs --%s, and %s on %s has no copy yet. Take one: `%s backups add --app %s --server %s`", build.Name, c.name, need, cmp.Or(name, app), server, build.Name, app, server)
+		return fmt.Errorf("%s %s needs --%s, and %s on %s has no copy yet. Take one: `%s backup add --app %s --server %s`", build.Name, c.name, need, cmp.Or(name, app), server, build.Name, app, server)
 	}
 	slices.SortStableFunc(copies, func(a, b storedCopy) int { return b.At.Compare(a.At) })
 	lines := ""

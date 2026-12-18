@@ -1,6 +1,6 @@
 ---
 title: "Get started"
-description: "From a fresh server to a live app in about two minutes. Two commands: moin servers add, then moin deploy."
+description: "From a fresh server to a live app in about two minutes. Two commands: moin server add, then moin app deploy."
 group: "Start"
 order: 1
 ---
@@ -31,7 +31,7 @@ The check needs `ssh-keygen` from OpenSSH 8.1 or newer. Every Mac has it, and so
 ## 2. Add your server
 
 ```bash
-moin servers add root@203.0.113.7
+moin server add root@203.0.113.7
 ```
 
 `root@203.0.113.7` is how you reach the server with `ssh`: `user@host`, an IP, a tailnet name, or a name from your `~/.ssh/config`. If `ssh root@203.0.113.7` works, this works.
@@ -42,7 +42,7 @@ moin servers add root@203.0.113.7
 ✓ installing Docker  41s
 ✓ installing moin v1.2.3  1s
 ✓ starting the daemon: backups, checks, reports  1s
-✓ my-server runs moin now. Deploy an app from its folder: moin deploy --app <app> --server my-server
+✓ my-server runs moin now. Deploy an app from its folder: moin app deploy --app <app> --server my-server
 ```
 
 The name lives on the server. Every command takes it, never the IP. A teammate who adds the same server gets the same name, without typing it. In a script: `--name my-server --yes`.
@@ -53,7 +53,7 @@ Go to your app's folder and deploy to your server:
 
 ```bash
 cd my-app
-moin deploy --app my-app --server my-server
+moin app deploy --app my-app --server my-server
 ```
 
 ```text
@@ -66,20 +66,20 @@ my-app · 3f2a9c1 → my-server
 ✓ database /data/my-app.db (/var/lib/moin/apps/my-app/volumes/data/my-app.db)
 ✓ waiting for the certificate  8s
 ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
-  SQLite found. No backup yet: moin backups set --server my-server --bucket <name>
+  SQLite found. No backup yet: moin backup set --server my-server --bucket <name>
   Nobody watches my-server yet. If it dies at 3 a.m., your users tell you first.
-  moin watcher connect --server my-server   30 days free. No card.
+  moin cloud connect --server my-server   30 days free. No card.
 ```
 
 Your app is live, with HTTPS. On a fresh server both steps take about two minutes. Most of it is installing Docker. Each step shows a spinner while it runs, then a tick and how long it took. What Docker and the build print shows dimmed under the step, and stays only when a step fails.
 
 ## What happened
 
-1. `moin servers add` installed Docker and moin on the server, once, and gave it its name.
-2. `moin deploy` logged in to `my-server` over SSH, with your key.
+1. `moin server add` installed Docker and moin on the server, once, and gave it its name.
+2. `moin app deploy` logged in to `my-server` over SSH, with your key.
 3. It sent the last commit of the folder, as the app `my-app`. Changes you did not commit stay on your laptop.
 4. The server built the app and started it, behind the [proxy](/docs/basics/proxy) on ports 80 and 443.
-5. It gave the app an address that needs no DNS: `https://my-app.203-0-113-7.sslip.io`. Not on a server behind NAT, like on AWS EC2, Google Cloud or Azure: there, add a domain with `moin domains add my-app.example.com --app my-app --server my-server`. [Your own domain](/docs/basics/dns#your-own-domain)
+5. It gave the app an address that needs no DNS: `https://my-app.203-0-113-7.sslip.io`. Not on a server behind NAT, like on AWS EC2, Google Cloud or Azure: there, add a domain with `moin domain add my-app.example.com --app my-app --server my-server`. [Your own domain](/docs/basics/dns#your-own-domain)
 
 `--app` names the app, `--server` the server. moin never takes either from your folder. The next release is the same command.
 
@@ -105,21 +105,21 @@ moin
 
 On a terminal, this opens the terminal UI: three tabs, Apps, Servers and Backups, live. Pick an app and press Enter for its logs. `tab` goes to the next tab, `?` shows the keys, `q` quits. Under the tabs moin says what needs you, with the command that settles it. [The terminal UI](/docs/cli#the-terminal-ui)
 
-Before your first server, `moin` shows three steps instead: `moin servers add <user@host>`, `cd my-app`, `moin deploy --app <app> --server <name>`.
+Before your first server, `moin` shows three steps instead: `moin server add <user@host>`, `cd my-app`, `moin app deploy --app <app> --server <name>`.
 
 ## 6. Back it up
 
 moin finds SQLite, Postgres, MySQL, MariaDB, MongoDB and ClickHouse by itself. It needs a place to put the copies: a bucket, at any S3-compatible provider.
 
 ```bash
-moin backups set --server my-server --bucket backups
+moin backup set --server my-server --bucket backups
 ```
 
 moin asks for the endpoint, the access key and the secret key. The secret never lands in your shell history. The server tries the bucket first, and keeps it only when that works.
 
 ```text
 ✓ my-server backs up to backups. The first copies come within a minute
-  See them with moin backups --server my-server
+  See them with moin backup --server my-server
 ✓ Locked: a hacked server can't delete your copies.
 ```
 
@@ -129,12 +129,12 @@ From then on it copies every database every hour, and every day it restores the 
 
 ## 7. Watch it
 
-A dead server can't tell you it's dead. moin cloud notices: `moin watcher connect --server my-server`. Without it, point an uptime monitor, like UptimeRobot, at your domains. [moin cloud](/docs/cloud)
+A dead server can't tell you it's dead. moin cloud notices: `moin cloud connect --server my-server`. Without it, point an uptime monitor, like UptimeRobot, at your domains. [moin cloud](/docs/cloud)
 
 ## 8. Add your domain
 
 ```bash
-moin domains add my-app.example.com --app my-app --server my-server
+moin domain add my-app.example.com --app my-app --server my-server
 ```
 
 It makes a new deploy of the app, with the domain. Where you bought the domain, add an A record: `my-app.example.com` to your server's IP. HTTPS comes by itself once the DNS points at the server. [Deploy](/docs/deploy#domains)
@@ -145,6 +145,6 @@ It makes a new deploy of the app, with the domain. Where you bought the domain, 
 - **You log in as a user, not as root.** moin runs `sudo` for you. It needs sudo without a password.
 - **The build fails.** moin shows why. The live release keeps running.
 - **The new deploy does not start.** moin says why, and the deploy before it runs again.
-- **Setting up fails halfway.** Run `moin servers add root@203.0.113.7` again. What is installed already stays.
+- **Setting up fails halfway.** Run `moin server add root@203.0.113.7` again. What is installed already stays.
 - **`cli.sh` says the signature does not check out.** `ssh -V` shows your OpenSSH. Older than 8.1? Update it, then run `cli.sh` again.
-- **Locked out after closing SSH.** In your provider's web console, run `/usr/local/bin/moin unlock`. [The way back in](/docs/security#the-way-back-in)
+- **Locked out after closing SSH.** In your provider's web console, run `/usr/local/bin/moin daemon unlock`. [The way back in](/docs/security#the-way-back-in)

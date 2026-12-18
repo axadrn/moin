@@ -7,18 +7,18 @@ order: 1
 
 A deploy puts one version of your app on your server. Each deploy makes a release with a number: v1, v2, v3.
 
-Commands about an app name the app and its server: `moin logs --app my-app --server my-server`. moin never guesses either from your folder. Leave one out on a terminal and moin asks. In a script it prints the command to type, with what you can pick from. [CLI](/docs/cli#name-the-app-and-its-server)
+Commands about an app name the app and its server: `moin app logs --app my-app --server my-server`. moin never guesses either from your folder. Leave one out on a terminal and moin asks. In a script it prints the command to type, with what you can pick from. [CLI](/docs/cli#name-the-app-and-its-server)
 
 ## Six ways to deploy
 
 | You have | Command | Who builds |
 | --- | --- | --- |
-| A commit in your folder | `moin deploy --app my-app --server my-server` | the server |
-| A branch on GitHub or GitLab | `moin follow set --repo <url> --branch main --app my-app --server my-server` | the server, on each new commit |
-| An image in your registry | `moin deploy --app my-app --server my-server --image ghcr.io/you/my-app:1.4` | your CI. The server pulls it |
-| A tag your CI pushes | `moin follow set --image ghcr.io/you/my-app:main --app my-app --server my-server` | your CI. The server pulls each new image |
-| An app from the [catalog](/docs/catalog) | `moin deploy --app umami --server my-server --catalog umami` | nobody. The image is ready |
-| An image on your laptop | `moin deploy --app my-app --server my-server --image my-app:dev` | your laptop. moin sends it over SSH |
+| A commit in your folder | `moin app deploy --app my-app --server my-server` | the server |
+| A branch on GitHub or GitLab | `moin follow add --repo <url> --branch main --app my-app --server my-server` | the server, on each new commit |
+| An image in your registry | `moin app deploy --app my-app --server my-server --image ghcr.io/you/my-app:1.4` | your CI. The server pulls it |
+| A tag your CI pushes | `moin follow add --image ghcr.io/you/my-app:main --app my-app --server my-server` | your CI. The server pulls each new image |
+| An app from the [catalog](/docs/catalog) | `moin app deploy --app umami --server my-server --catalog umami` | nobody. The image is ready |
+| An image on your laptop | `moin app deploy --app my-app --server my-server --image my-app:dev` | your laptop. moin sends it over SSH |
 
 Every way ends the same: a release with a number, its log, a rollback, and a copy of the databases just before it.
 
@@ -27,7 +27,7 @@ Every way ends the same: a release with a number, its log, a rollback, and a cop
 In your app's folder:
 
 ```bash
-moin deploy --app my-app --server my-server
+moin app deploy --app my-app --server my-server
 ```
 
 ```text
@@ -39,14 +39,14 @@ my-app · 3f2a9c1 → my-server
 ✓ database /data/my-app.db (/var/lib/moin/apps/my-app/volumes/data/my-app.db)
 ✓ waiting for the certificate  8s
 ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
-  SQLite found. See its backups: moin backups --app my-app --server my-server
+  SQLite found. See its backups: moin backup --app my-app --server my-server
   Nobody watches my-server yet. If it dies at 3 a.m., your users tell you first.
-  moin watcher connect --server my-server   30 days free. No card.
+  moin cloud connect --server my-server   30 days free. No card.
 ```
 
 moin sends the last commit of the folder to `my-server`, over SSH. The server builds it and starts it as `my-app`. `--app` names the app, never the folder. A name is lowercase letters, digits and dashes.
 
-Forgot `--app` or `--server`? On a terminal, `moin deploy` asks, like Vercel:
+Forgot `--app` or `--server`? On a terminal, `moin app deploy` asks, like Vercel:
 
 ```text
 ✓ Which server? my-server
@@ -59,15 +59,15 @@ Forgot `--app` or `--server`? On a terminal, `moin deploy` asks, like Vercel:
 - `+ New app` stays in the list while you type. Type a name no app has, press `enter`, and that name is typed in for the new app.
 - Pick an app in the list, and the deploy updates it: `✓ Which app? shop`.
 - Type the name of an app that is there already, and moin asks whether to update it. `y` updates it. moin never does that silently.
-- At the end moin shows the whole command: `moin deploy --app my-app --server my-server`. [When you leave out --server or --app](/docs/cli#when-you-leave-out---server-or---app)
+- At the end moin shows the whole command: `moin app deploy --app my-app --server my-server`. [When you leave out --server or --app](/docs/cli#when-you-leave-out---server-or---app)
 
 Every step shows a spinner while it runs, then a tick and how long it took. The output of Docker and of the build shows dimmed under the step. It goes away when the step is done, and stays when the step fails.
 
 An app is live when your browser trusts its address. On a new address, moin first waits for its HTTPS certificate from Let's Encrypt: `waiting for the certificate`. That takes a few seconds, a minute at most. Still none after a minute? The deploy is done all the same and says `No certificate yet for https://my-app.example.com. It comes by itself once its DNS points at this server.` With `--json`, those addresses are in `certificate_pending`. The next deploy does not wait for them again: it waits only for addresses the deploy before did not have.
 
-`my-server` is a server you added with `moin servers add`, which installs Docker and moin there. A server without moin stops the deploy and says so. [Get started](/docs/getting-started)
+`my-server` is a server you added with `moin server add`, which installs Docker and moin there. A server without moin stops the deploy and says so. [Get started](/docs/getting-started)
 
-The next time is the same command: it replaces the release that runs. On two servers, like staging and production, each deploy names one: `moin deploy --app my-app --server production`.
+The next time is the same command: it replaces the release that runs. On two servers, like staging and production, each deploy names one: `moin app deploy --app my-app --server production`.
 
 - Changes you did not commit stay on your laptop. moin says so: `Changes that are not committed stay here: moin sends 3f2a9c1.` Commit first.
 - A commit you did not push deploys too. On a branch that tracks a remote, moin says so: `! 3f2a9c1 is not on origin yet. Deploying it anyway.` With `--json`, the result says `"pushed": false`.
@@ -83,7 +83,7 @@ One repo. Many apps. Each in its own folder, like `apps/web` and `apps/admin`. G
 
 ```bash
 cd apps/web
-moin deploy --app web --server my-server
+moin app deploy --app web --server my-server
 ```
 
 - moin sends only this folder. Not the rest of the repo.
@@ -97,7 +97,7 @@ Before moin sends your folder, it asks the server two things: which commit runs 
 
 ```text
 my-app · 9e8d7c6 → my-server
-✗ my-server runs 3f2a9c1 of my-app, deployed 2h ago. This folder does not have it: another app's code, an older copy, or history that was rewritten (rebase, squash, amend). git pull, or deploy the right folder. If you rewrote it on purpose: `moin deploy --app my-app --server my-server --force`
+✗ my-server runs 3f2a9c1 of my-app, deployed 2h ago. This folder does not have it: another app's code, an older copy, or history that was rewritten (rebase, squash, amend). git pull, or deploy the right folder. If you rewrote it on purpose: `moin app deploy --app my-app --server my-server --force`
 ```
 
 - `git pull` brings the live commit into your folder. Then deploy again.
@@ -109,7 +109,7 @@ my-app · 9e8d7c6 → my-server
 - The folder must be the same too. All apps of a monorepo share one history, so the commit alone can't tell them apart. The folder can:
 
 ```text
-✗ admin on my-server was deployed from apps/admin. This folder is apps/web. cd to apps/admin, or: `moin deploy --app admin --server my-server --force`
+✗ admin on my-server was deployed from apps/admin. This folder is apps/web. cd to apps/admin, or: `moin app deploy --app admin --server my-server --force`
 ```
 
 - A deploy from before moin kept the folder has none. Then only the commit is checked. The next deploy keeps the folder.
@@ -131,7 +131,7 @@ services:
 
 - **The service that gets the traffic**: the only one, else the only one moin builds, else the one named `web`.
 - **Its port**: from `ports` or `expose`. Else its env `PORT`, then `EXPOSE` in the `Dockerfile`, then 8080.
-- **`ports` opens the internet**: `ports: ["8000:8000"]` lets anyone reach port 8000 of the server, past the proxy, without HTTPS or a [password](#password). The deploy and `moin` say so, with a `!` line for each port. Use `expose: ["8000"]` instead, the proxy needs nothing more. Or bind it to the server, `127.0.0.1:8000:8000`. Behind the firewall of `moin secure`, only your tailnet reaches it.
+- **`ports` opens the internet**: `ports: ["8000:8000"]` lets anyone reach port 8000 of the server, past the proxy, without HTTPS or a [password](#password). The deploy and `moin` say so, with a `!` line for each port. Use `expose: ["8000"]` instead, the proxy needs nothing more. Or bind it to the server, `127.0.0.1:8000:8000`. Behind the firewall of `moin server secure`, only your tailnet reaches it.
 - **When it is ready**: its `healthcheck`, if it has one. It must also run 10 seconds without a restart.
 - **Its data**: `volumes`. moin keeps them outside each deploy, so a new deploy finds the same data.
 - **Not Traefik labels**: a `traefik.` label does nothing. The proxy reads only the routes moin writes, from your [domains](#domains).
@@ -146,7 +146,7 @@ Each app has its own network. The proxy joins the network of each service with a
 ## Deploy an image from your registry
 
 ```bash
-moin deploy --app my-app --server my-server --image ghcr.io/you/my-app:1.4
+moin app deploy --app my-app --server my-server --image ghcr.io/you/my-app:1.4
 ```
 
 ```text
@@ -171,7 +171,7 @@ The server pulls the image and runs it. It builds nothing.
 A public image needs nothing. For a private one, log the server in once:
 
 ```bash
-moin registry set ghcr.io you --server my-server
+moin registry add ghcr.io you --server my-server
 ```
 
 ```text
@@ -180,7 +180,7 @@ moin registry set ghcr.io you --server my-server
   The token is on my-server only, in root's Docker config.
 ```
 
-- moin asks for the token and does not show it. In a script, pipe it in: `echo "$TOKEN" | moin registry set ghcr.io you --server my-server`. It is never a flag.
+- moin asks for the token and does not show it. In a script, pipe it in: `echo "$TOKEN" | moin registry add ghcr.io you --server my-server`. It is never a flag.
 - Give the token read access only. On GitHub: a personal access token with `read:packages`.
 - The server asks the registry right away. A wrong token is refused, and nothing is kept.
 - It is a plain `docker login` as root. The login lives in `/root/.docker/config.json` on the server, for root only. Your laptop keeps nothing.
@@ -191,7 +191,7 @@ moin registry set ghcr.io you --server my-server
 ## Deploy an image from your laptop
 
 ```bash
-moin deploy --app my-app --server my-server --image my-app:dev
+moin app deploy --app my-app --server my-server --image my-app:dev
 ```
 
 moin sends the image you built on your laptop. The server builds nothing. This one needs Docker on your laptop.
@@ -203,7 +203,7 @@ The image on your laptop is what gets deployed. The server pulls it only when th
 The server pulls. CI needs no key to your server.
 
 ```bash
-moin follow set --repo git@github.com:you/my-app.git --branch main --app my-app --server my-server
+moin follow add --repo git@github.com:you/my-app.git --branch main --app my-app --server my-server
 ```
 
 ```text
@@ -217,7 +217,7 @@ moin follow set --repo git@github.com:you/my-app.git --branch main --app my-app 
 - Every minute the server asks the repo for the newest commit of the branch. A new one is cloned and deployed like a deploy from your laptop.
 - Write out the repo and the branch, both. There is no default branch, and nothing is read from your folder.
 - The repo goes over SSH, and only over SSH. An `https://` address becomes its SSH address. An address with a password or a token in it stops, without showing it: the server pulls with its own deploy key. git on the server may use no other way, so a repo address can't run a command or read a file there.
-- Each commit is tried once. A deploy that fails alerts once, with the command that shows its log, like `moin deploys v7 --app my-app --server my-server`. The next good one says it is over.
+- Each commit is tried once. A deploy that fails alerts once, with the command that shows its log, like `moin app history v7 --app my-app --server my-server`. The next good one says it is over.
 - `moin follow` shows what each app follows, and the last problem.
 - `moin follow rm --app my-app --server my-server` stops it and removes the key from the server. It asks first. Remove the key from the repo too.
 
@@ -228,7 +228,7 @@ Whoever can push to that branch can deploy, so pick the branch with care.
 A branch deploys every commit, green or not. To deploy only what passed, let CI build the image and let the server follow its tag:
 
 ```bash
-moin follow set --image ghcr.io/you/my-app:main --app my-app --server my-server
+moin follow add --image ghcr.io/you/my-app:main --app my-app --server my-server
 ```
 
 ```text
@@ -254,7 +254,7 @@ In CI, after the tests, build and push. With GitHub Actions:
 - CI holds no key to your server. It pushes an image, as it does anyway. The server only goes out, to the registry.
 - Every minute the server asks the registry whether the tag has a new image, with a HEAD request that Docker Hub does not count as a pull. Only a new one is pulled and deployed.
 - Each image is tried once. A deploy that fails alerts once, and the next good one says it is over. The release before it keeps running.
-- The app must be deployed once before it follows. The `compose.yml` and the settings stay those of your last `moin deploy`. To change them, deploy from your laptop again.
+- The app must be deployed once before it follows. The `compose.yml` and the settings stay those of your last `moin app deploy`. To change them, deploy from your laptop again.
 - A private image needs the server's login first: [Private registries](#private-registries).
 - An app follows a branch or an image, not both. `moin follow rm --app my-app --server my-server` stops it.
 
@@ -263,7 +263,7 @@ Whoever can push to that tag can deploy, so guard the registry like the server.
 ## Every deploy
 
 ```bash
-moin deploys --app my-app --server my-server
+moin app history --app my-app --server my-server
 ```
 
 ```text
@@ -273,13 +273,13 @@ v7       2m ago    follow           3f2a9c1               ✗ failed   41s
 v6       1h ago    rollback to v4   my-app:main 0a1b2c3   ● live     12s
 v5       3h ago    laptop           e4d5f6a               ok         1m 38s
 v4       1d ago    follow           my-app:main 0a1b2c3   ok         25s
-  Why it failed: moin deploys v7 --app my-app --server my-server
+  Why it failed: moin app history v7 --app my-app --server my-server
 ```
 
 - FROM says where it came from: `laptop`, `follow`, `catalog`, a rollback, or `apply` for a restart, a start or new env and domains.
 - WHAT is the code it runs: the commit, the image with the start of its ID, or the catalog app.
-- `moin deploys v7 --app my-app --server my-server` prints what v7 printed, line by line, also when nobody watched it, like a deploy of a branch the server follows, or one whose SSH connection broke.
-- `moin deploys` alone shows the deploys of every app on every server. `--app` and `--server` narrow it.
+- `moin app history v7 --app my-app --server my-server` prints what v7 printed, line by line, also when nobody watched it, like a deploy of a branch the server follows, or one whose SSH connection broke.
+- `moin app history` alone shows the deploys of every app on every server. `--app` and `--server` narrow it.
 - `--json` prints a list, one entry per app with its server and its deploys, or with `v7` the record and its log. The record also names the copies of the databases taken just before.
 - Each deploy keeps the last MB of its log, on the server, next to its release. A failed one keeps its log as long as the releases around it stay.
 - Releases from before beta.39 show `no record`.
@@ -287,7 +287,7 @@ v4       1d ago    follow           my-app:main 0a1b2c3   ok         25s
 ## Roll back
 
 ```bash
-moin rollback --app my-app --server my-server
+moin app rollback --app my-app --server my-server
 ```
 
 moin asks which release, the cursor on the one before the live one. `enter` takes it. In a script: `--to v3`, or nothing for the one before.
@@ -317,21 +317,21 @@ Every deploy keeps the image of every service, by its content, not by its tag. S
 ## Restart. Stop. Start.
 
 ```bash
-moin restart --app my-app --server my-server
-moin stop --app my-app --server my-server
-moin start --app my-app --server my-server
+moin app restart --app my-app --server my-server
+moin app stop --app my-app --server my-server
+moin app start --app my-app --server my-server
 ```
 
-A restart starts the live release again, with the env vars, domains and networks as they are now. `moin start` does the same for a stopped app. A stopped app stays stopped, also after a reboot, and keeps its data.
+A restart starts the live release again, with the env vars, domains and networks as they are now. `moin app start` does the same for a stopped app. A stopped app stays stopped, also after a reboot, and keeps its data.
 
-You stopped it on purpose, so nothing alerts. moin cloud shows it grey, not as a problem. `moin start` or a deploy ends that.
+You stopped it on purpose, so nothing alerts. moin cloud shows it grey, not as a problem. `moin app start` or a deploy ends that.
 
-`moin apps` lists every app on every server, with its live release.
+`moin app` lists every app on every server, with its live release.
 
 ## Remove an app
 
 ```bash
-moin apps rm --app my-app --server my-server
+moin app rm --app my-app --server my-server
 ```
 
 ```text
@@ -368,7 +368,7 @@ The env works before the first deploy too. An app that needs `DATABASE_URL` to s
 
 ```bash
 moin env set DATABASE_URL --app my-app --server my-server
-moin deploy --app my-app --server my-server
+moin app deploy --app my-app --server my-server
 ```
 
 This works before the first deploy too. The first deploy starts with the env.
@@ -412,7 +412,7 @@ A server behind NAT gets none, like on AWS EC2, Google Cloud or Azure. It does n
 Add your own domain:
 
 ```bash
-moin domains add my-app.example.com --app my-app --server my-server
+moin domain add my-app.example.com --app my-app --server my-server
 ```
 
 ```text
@@ -424,11 +424,11 @@ moin domains add my-app.example.com --app my-app --server my-server
 Where you bought the domain, add an A record: the domain to your server's IPv4 address. If the server has IPv6, add an AAAA record too. HTTPS comes by itself, from Let's Encrypt, once the DNS points at the server.
 
 ```bash
-moin domains --app my-app --server my-server
-moin domains rm www.my-app.example.com --app my-app --server my-server
+moin domain --app my-app --server my-server
+moin domain rm www.my-app.example.com --app my-app --server my-server
 ```
 
-`moin domains --app my-app --server my-server` lists them. `moin domains rm` asks first, because visitors there get no answer. In a script, add `--yes`.
+`moin domain --app my-app --server my-server` lists them. `moin domain rm` asks first, because visitors there get no answer. In a script, add `--yes`.
 
 Add `example.com` and `www.example.com` both, and www redirects to `example.com` for good. The path and the query stay. `example.com` serves the app.
 
@@ -437,18 +437,18 @@ Add `example.com` and `www.example.com` both, and www redirects to `example.com`
 A domain reaches the main service: the one moin found in your compose file. Another service can get one too, like an API next to the web app:
 
 ```bash
-moin domains add api.my-app.example.com --app my-app --server my-server --service api
+moin domain add api.my-app.example.com --app my-app --server my-server --service api
 ```
 
-The domain goes to that service, on its own port: the first of its `ports` or `expose`, else its env `PORT`, else 8080. `moin domains` shows which service each domain reaches. `moin domains rm` takes it off like any other.
+The domain goes to that service, on its own port: the first of its `ports` or `expose`, else its env `PORT`, else 8080. `moin domain` shows which service each domain reaches. `moin domain rm` takes it off like any other.
 
 ## Several apps on one server
 
 Each app is alone on the server. To let two apps talk, put both on a network. Like an API and its database, deployed as two apps:
 
 ```bash
-moin networks add shop --app shop-api --server my-server
-moin networks add shop --app shop-db --server my-server
+moin network add shop --app shop-api --server my-server
+moin network add shop --app shop-db --server my-server
 ```
 
 ```text
@@ -466,11 +466,11 @@ Now `shop-api` reaches the database at `shop-db:5432`. Any other app can't.
 - **Everything else stays**: the service is still on its own app's network too. Its domains still work.
 
 ```bash
-moin networks --server my-server
-moin networks rm shop --app shop-db --server my-server
+moin network --server my-server
+moin network rm shop --app shop-db --server my-server
 ```
 
-`moin networks` lists each network with its apps and their names. `moin networks rm` takes the app off. When it is the last app there, the network goes with it, so it asks first. In a script, add `--yes`.
+`moin network` lists each network with its apps and their names. `moin network rm` takes the app off. When it is the last app there, the network goes with it, so it asks first. In a script, add `--yes`.
 
 ```text
 ✓ shop-db is the last app on shop. Take it off and remove the network shop? yes
@@ -505,7 +505,7 @@ moin password set --app my-app --server my-server
 - moin asks for the password and does not show it. A script pipes it in: `echo "$PASSWORD" | moin password set --app my-app --server my-server`. It never goes on the command line.
 - The server keeps a bcrypt hash of it, in a file only root reads. Never the password.
 - Run it again for a new password. The app restarts, without a build.
-- `moin password` shows which apps ask for a password, and the user. Never the password. `moin apps` shows `password on` next to the app too.
+- `moin password` shows which apps ask for a password, and the user. Never the password. `moin app` shows `password on` next to the app too.
 
 ```bash
 moin password rm --app my-app --server my-server
@@ -520,14 +520,14 @@ Webhooks and API clients of the app need the password too. They send it as HTTP 
 ## Logs
 
 ```bash
-moin logs --app my-app --server my-server
-moin logs --app my-app --server my-server --follow
-moin logs --app my-app --server my-server --tail 1000
+moin app logs --app my-app --server my-server
+moin app logs --app my-app --server my-server --follow
+moin app logs --app my-app --server my-server --tail 1000
 ```
 
 The last 200 lines of the app. `--follow` prints new ones as they come, until Ctrl-C.
 
-`moin logs --app my-app --server my-server --json` prints them as a list, each with its time, its container and the line. It takes no `--follow`.
+`moin app logs --app my-app --server my-server --json` prints them as a list, each with its time, its container and the line. It takes no `--follow`.
 
 Logs never fill the disk. Each service keeps three files of 10 MB, the oldest goes. A service with its own `logging:` keeps it, with the `json-file` or `local` driver. Another driver would send the logs off the server, so it needs `server_access: true` in the [config](/docs/config).
 
@@ -536,19 +536,19 @@ Logs never fill the disk. Each service keeps three files of 10 MB, the oldest go
 A one-off command in the app's container, like a migration:
 
 ```bash
-moin exec --app my-app --server my-server -- bin/rails db:migrate
+moin app exec --app my-app --server my-server -- bin/rails db:migrate
 ```
 
-Everything after `--` is the command. It runs once and prints what it prints. On a terminal it gets a terminal, so a shell works: `moin exec --app my-app --server my-server -- sh`. moin exits with the command's exit code.
+Everything after `--` is the command. It runs once and prints what it prints. On a terminal it gets a terminal, so a shell works: `moin app exec --app my-app --server my-server -- sh`. moin exits with the command's exit code.
 
-It runs in the app's main service. Another one: `moin exec --app my-app --server my-server --service db -- psql -U postgres`.
+It runs in the app's main service. Another one: `moin app exec --app my-app --server my-server --service db -- psql -U postgres`.
 
 ## Run it elsewhere
 
-`moin compose` prints the compose file moin runs for the app: your services, plus the proxy that serves your domains with HTTPS. It is your way out. Nothing in it needs moin.
+`moin app compose` prints the compose file moin runs for the app: your services, plus the proxy that serves your domains with HTTPS. It is your way out. Nothing in it needs moin.
 
 ```bash
-moin compose --app my-app --server my-server > compose.yml
+moin app compose --app my-app --server my-server > compose.yml
 ```
 
 - It holds no value of your env. Every `${NAME}` stays as you wrote it. The settings the deploy filled in show the value they ran with: `image`, `ports`, `expose`, `volumes`, `user`, the env `PORT` and the paths of a `build`.
@@ -587,8 +587,8 @@ What changed on the way out:
 
 ## If it breaks
 
-- **The build fails.** moin shows the build output. The live release keeps running. `moin deploys v7 --app my-app --server my-server` shows it again later.
-- **The new release does not come up.** moin starts the release before it again, and shows the app's last logs. `moin logs --app my-app --server my-server` shows more.
-- **A bad deploy is live.** `moin rollback --app my-app --server my-server`.
+- **The build fails.** moin shows the build output. The live release keeps running. `moin app history v7 --app my-app --server my-server` shows it again later.
+- **The new release does not come up.** moin starts the release before it again, and shows the app's last logs. `moin app logs --app my-app --server my-server` shows more.
+- **A bad deploy is live.** `moin app rollback --app my-app --server my-server`.
 - **Port 80 of this server is taken.** Another web server, like nginx, Apache or Caddy, came with the server. moin says so before it starts its proxy. Stop it, like `systemctl disable --now nginx`, then deploy again.
 - **`✗ start: …`.** The line after `start:` is Docker's own reason, like a port that another app publishes already.

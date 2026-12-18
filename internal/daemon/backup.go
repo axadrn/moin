@@ -226,7 +226,7 @@ func (b *backups) on() bool { return b.config().Bucket != nil }
 var errNoBucket = errors.New("no bucket yet")
 
 func noBucket(server string) error {
-	return fmt.Errorf("%w: set one with `%s`", errNoBucket, serverCommand(server, "backups", "set", "--bucket", "<name>"))
+	return fmt.Errorf("%w: set one with `%s`", errNoBucket, serverCommand(server, "backup", "set", "--bucket", "<name>"))
 }
 
 func (b *backups) where(app string, database protocol.Database) (*Bucket, string, error) {
@@ -1007,7 +1007,7 @@ func (b *backups) lockRestore(ctx context.Context, app string, out io.Writer) (u
 }
 
 func (b *backups) restoreFrom(ctx context.Context, request protocol.BackupRestore, database protocol.Database) (protocol.Copy, error) {
-	hint := fmt.Sprintf("See them with `%s`", appCommand(request.App, "backups"))
+	hint := fmt.Sprintf("See them with `%s`", appCommand(request.App, "backup"))
 	switch {
 	case protocol.ValidCopyID(request.Copy):
 		copies, err := b.copies(ctx, request.App, database)
