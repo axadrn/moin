@@ -21,7 +21,7 @@ import (
 
 var appThing = Thing{Name: "app", Does: "The apps on your servers", Actions: []Action{
 	{Does: "Every app on every server", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: overview},
-	{Name: "deploy", Does: "Deploy this folder's last commit as --app on --server", Flags: []Flag{
+	{Name: "deploy", Needs: []string{"server"}, Does: "Deploy this folder's last commit as --app on --server", Flags: []Flag{
 		{"image", "<image>", "run this image instead of building: the server pulls it, like ghcr.io/you/my-app:1.4, or one only this computer has, like my-app:dev, is sent"},
 		{"catalog", "<name>", "deploy an app of the catalog, like umami, without a repo"},
 		{"domain", "<domain>", "the catalog app's domain, set before it starts, like analytics.example.com"},
@@ -30,23 +30,23 @@ var appThing = Thing{Name: "app", Does: "The apps on your servers", Actions: []A
 		flagApp, flagServer, flagJSON,
 	}, Run: deploy},
 	{Name: "history", Args: "[v12]", Does: "The deploys: from where, what, how they ended. With v12: what deploy v12 printed", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: history},
-	{Name: "logs", Does: "The app's logs. --follow keeps them coming", Flags: []Flag{
+	{Name: "logs", Needs: []string{"app", "server"}, Does: "The app's logs. --follow keeps them coming", Flags: []Flag{
 		{"follow", "", "keep printing new lines until Ctrl-C"},
 		{"tail", "<n>", "how many lines from the end; default 200"},
 		flagApp, flagServer, flagJSON,
 	}, Run: logs},
-	{Name: "rollback", Does: "Go back to an older deploy", Flags: []Flag{
+	{Name: "rollback", Needs: []string{"app", "server"}, Does: "Go back to an older deploy", Flags: []Flag{
 		{"to", "<v3>", "the deploy to go back to, like v3; default the one before the live one"},
 		flagApp, flagServer, flagYes, flagJSON,
 	}, Run: rollback},
-	{Name: "restart", Does: "Start the app again with its env and domains as now", Flags: []Flag{flagApp, flagServer}, Run: restart},
-	{Name: "stop", Does: "Stop the app until you start it", Flags: []Flag{flagApp, flagServer}, Run: stop},
-	{Name: "start", Does: "Start a stopped app", Flags: []Flag{flagApp, flagServer}, Run: restart},
-	{Name: "exec", Args: "-- <command>", Does: "Run a command in the app's container", Flags: []Flag{
+	{Name: "restart", Needs: []string{"app", "server"}, Does: "Start the app again with its env and domains as now", Flags: []Flag{flagApp, flagServer}, Run: restart},
+	{Name: "stop", Needs: []string{"app", "server"}, Does: "Stop the app until you start it", Flags: []Flag{flagApp, flagServer}, Run: stop},
+	{Name: "start", Needs: []string{"app", "server"}, Does: "Start a stopped app", Flags: []Flag{flagApp, flagServer}, Run: restart},
+	{Name: "exec", Args: "-- <command>", Needs: []string{"app", "server"}, Does: "Run a command in the app's container", Flags: []Flag{
 		{"service", "<service>", "the compose service to run it in; default the app's main service"},
 		flagApp, flagServer,
 	}, Run: execCommand},
-	{Name: "sql", Args: `"<query>"`, Does: "Ask its database. --tables lists its tables", Flags: []Flag{
+	{Name: "sql", Args: `["<query>"]`, Needs: []string{"app", "server"}, Does: "Ask its database. --tables lists its tables", Flags: []Flag{
 		{"db", "<name>", "the database, when the app has several"},
 		{"limit", "<n>", "the most rows to show; default " + strconv.Itoa(daemon.SQLLimit)},
 		{"tables", "", "list the tables of the database"},
@@ -54,20 +54,17 @@ var appThing = Thing{Name: "app", Does: "The apps on your servers", Actions: []A
 		{"no-copy", "", "with --write: no copy of the database before it"},
 		flagApp, flagServer, flagYes, flagJSON,
 	}, Run: sqlCommand},
-	{Name: "compose", Does: "The compose file " + build.Name + " runs, to run it elsewhere", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: compose},
-	{Name: "update", Does: "Update a catalog app to its newest images. --version 2.15.1 picks one", Flags: []Flag{
+	{Name: "compose", Needs: []string{"app", "server"}, Does: "The compose file " + build.Name + " runs, to run it elsewhere", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: compose},
+	{Name: "update", Needs: []string{"app", "server"}, Does: "Update a catalog app to its newest images. --version 2.15.1 picks one", Flags: []Flag{
 		{"version", "<version>", "the catalog app's new version, like 2.15.1; left out, the newest images of the one it has"},
 		flagApp, flagServer,
 	}, Run: updateAppCommand},
-	{Name: "rm", Does: "Remove an app. Its volumes stay", Flags: []Flag{flagApp, flagServer, flagYes}, Run: removeApp},
+	{Name: "rm", Needs: []string{"app", "server"}, Does: "Remove an app. Its volumes stay", Flags: []Flag{flagApp, flagServer, flagYes}, Run: removeApp},
 }}
 
 func removeApp(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
-	app, _, err := appFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	app := c.App()
 	return onApp(ctx, c, app, func(server string) error {
 		question := fmt.Sprintf("Remove %s from %s? Its containers, images, env and domains go. Its volumes and its copies stay.", app, server)
 		var networks []string
@@ -108,10 +105,7 @@ func rollback(ctx context.Context, c *Call) error {
 	if c.JSON() {
 		ctx, log = onStderr(ctx, stdin), colors(os.Stderr)
 	}
-	app, _, err := appFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	app := c.App()
 	return onApp(ctx, c, app, func(server string) error {
 		number, err := rollbackTarget(ctx, server, app, to, c.Yes())
 		if err != nil {
@@ -199,10 +193,7 @@ func releaseNumber(text string) (int, error) {
 
 func restart(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
-	app, _, err := appFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	app := c.App()
 	return onApp(ctx, c, app, func(server string) error {
 		result, err := restartApp(ctx, server, app, stdout)
 		if err != nil {
@@ -215,10 +206,7 @@ func restart(ctx context.Context, c *Call) error {
 
 func stop(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
-	app, _, err := appFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	app := c.App()
 	return onApp(ctx, c, app, func(server string) error {
 		if err := sshRun(ctx, server, hereLine("stop", app), nil, io.Discard, os.Stderr); err != nil {
 			return err
@@ -242,10 +230,7 @@ func logs(ctx context.Context, c *Call) error {
 	if c.JSON() && follow {
 		return errors.New("--json prints the lines there are, so it takes no --follow")
 	}
-	app, _, err := appFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	app := c.App()
 	return onApp(ctx, c, app, func(server string) error {
 		if c.JSON() {
 			var out strings.Builder
@@ -344,10 +329,7 @@ func execArgs(args []string) (own, command []string) {
 func execCommand(ctx context.Context, c *Call) error {
 	stdin, stdout := c.Stdin, c.Stdout
 	service := c.Flag("service")
-	app, _, err := appFlags(ctx, c, len(c.Args))
-	if err != nil {
-		return err
-	}
+	app := c.App()
 	if len(c.Args) == 0 {
 		return fmt.Errorf("name the command after --, like `%s app exec --app %s --server %s -- ls`", build.Name, app, c.Server())
 	}
@@ -378,10 +360,7 @@ func appState(w io.Writer, app daemon.AppStatus) string {
 
 func compose(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
-	app, _, err := appFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	app := c.App()
 	return onApp(ctx, c, app, func(server string) error {
 		file, err := appCompose(ctx, server, app, os.Stderr)
 		if err != nil {

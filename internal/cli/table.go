@@ -11,6 +11,7 @@ type Thing struct {
 type Action struct {
 	Name  string                                   `json:"name"`
 	Args  string                                   `json:"args,omitempty"`
+	Needs []string                                 `json:"needs,omitempty"`
 	Does  string                                   `json:"does"`
 	Flags []Flag                                   `json:"flags,omitempty"`
 	Run   func(ctx context.Context, c *Call) error `json:"-"`

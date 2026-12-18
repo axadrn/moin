@@ -20,11 +20,11 @@ var deployName = regexp.MustCompile(`^v[0-9]+$`)
 func history(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
 	if n := len(c.Args); n > 0 && deployName.MatchString(c.Args[n-1]) {
-		app, rest, err := appFlags(ctx, c, 1)
+		app, err := needApp(ctx, c)
 		if err != nil {
 			return err
 		}
-		number, _ := strconv.Atoi(strings.TrimPrefix(rest[0], "v"))
+		number, _ := strconv.Atoi(strings.TrimPrefix(c.Args[0], "v"))
 		return onApp(ctx, c, app, func(server string) error {
 			var deploy daemon.DeployLog
 			if err := sshJSON(ctx, server, []string{"deploys", app, strconv.Itoa(number)}, nil, &deploy); err != nil {

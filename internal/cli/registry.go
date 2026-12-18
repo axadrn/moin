@@ -18,8 +18,8 @@ import (
 
 var registryThing = Thing{Name: "registry", Does: "Logins to registries for private images", Actions: []Action{
 	{Does: "The registries it is logged in to for private images", Flags: []Flag{flagServer, flagJSON}, Run: registry},
-	{Name: "add", Args: "<registry> <user>", Does: "Log it in. The token is asked", Flags: []Flag{flagServer}, Run: setRegistry},
-	{Name: "rm", Args: "<registry>", Does: "Log it out", Flags: []Flag{flagServer, flagYes}, Run: removeRegistry},
+	{Name: "add", Args: "<registry> <user>", Needs: []string{"server"}, Does: "Log it in. The token is asked", Flags: []Flag{flagServer}, Run: setRegistry},
+	{Name: "rm", Args: "<registry>", Needs: []string{"server"}, Does: "Log it out", Flags: []Flag{flagServer, flagYes}, Run: removeRegistry},
 }}
 
 func registry(ctx context.Context, c *Call) error {
@@ -61,22 +61,8 @@ type serverRegistries struct {
 
 func setRegistry(ctx context.Context, c *Call) error {
 	stdin, stdout := c.Stdin, c.Stdout
-	server, rest, err := serverFlags(ctx, c, 2)
-	if err != nil {
-		return err
-	}
-	var login daemon.Registry
-	on, ok := onTerminal(ctx)
-	switch {
-	case len(rest) == 2:
-		login = daemon.Registry{Registry: rest[0], User: rest[1]}
-	case !ok:
-		return c.wrong()
-	default:
-		if login, err = askLogin(ctx, on, rest); err != nil {
-			return err
-		}
-	}
+	server := c.Server()
+	login := daemon.Registry{Registry: c.Args[0], User: c.Args[1]}
 	token, err := readSecret(ctx, stdin, "Token of "+login.User+" at "+login.Registry+":")
 	if err != nil {
 		return err
@@ -93,33 +79,9 @@ func setRegistry(ctx context.Context, c *Call) error {
 	return nil
 }
 
-func askLogin(ctx context.Context, on tty, rest []string) (daemon.Registry, error) {
-	var login daemon.Registry
-	var err error
-	if len(rest) > 0 {
-		login.Registry = rest[0]
-	} else if login.Registry, err = on.input(ctx, "Registry:", "ghcr.io"); err != nil {
-		return login, err
-	}
-	if login.User, err = on.input(ctx, "User at "+login.Registry+":", ""); err != nil {
-		return login, err
-	}
-	if login.User == "" {
-		return login, errors.New("no user, nothing changed")
-	}
-	return login, nil
-}
-
 func removeRegistry(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
-	server, rest, err := serverFlags(ctx, c, 1)
-	if err != nil {
-		return err
-	}
-	if len(rest) != 1 {
-		return c.wrong()
-	}
-	name := rest[0]
+	server, name := c.Server(), c.Args[0]
 	if err := confirm(ctx, c.Yes(), fmt.Sprintf("Log %s out of %s? It can no longer pull private images from it.", server, name)); err != nil {
 		return err
 	}

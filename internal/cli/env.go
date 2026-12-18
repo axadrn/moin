@@ -19,11 +19,11 @@ import (
 
 var envThing = Thing{Name: "env", Does: "The app's env vars", Actions: []Action{
 	{Does: "The names of the env vars, never a value", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: env},
-	{Name: "set", Args: "<NAME>", Does: "Set one. The value is asked or read from stdin. --file sets each name of a .env file, the others stay", Flags: []Flag{
+	{Name: "set", Args: "[<NAME>]", Does: "Set one. The value is asked or read from stdin. --file sets each name of a .env file, the others stay", Flags: []Flag{
 		{"file", "<file|->", "set each name of this .env file, - for stdin. Shows the names first"},
 		flagApp, flagServer, flagYes,
 	}, Run: envSet},
-	{Name: "rm", Args: "<NAME>", Does: "Remove one", Flags: []Flag{flagApp, flagServer, flagYes}, Run: envRm},
+	{Name: "rm", Args: "<NAME>", Needs: []string{"app", "server"}, Does: "Remove one", Flags: []Flag{flagApp, flagServer, flagYes}, Run: envRm},
 }}
 
 func env(ctx context.Context, c *Call) error {
@@ -80,17 +80,17 @@ func envSet(ctx context.Context, c *Call) error {
 	if file != "" {
 		words = 0
 	}
-	app, rest, err := appFlags(ctx, c, words)
+	if len(c.Args) != words {
+		return c.wrong()
+	}
+	app, err := needApp(ctx, c)
 	if err != nil {
 		return err
 	}
 	if file != "" {
 		return envSetFile(ctx, c, app, file, stdin, stdout)
 	}
-	if len(rest) == 0 {
-		return c.wrong()
-	}
-	name, err := envName(rest[0])
+	name, err := envName(c.Args[0])
 	if err != nil {
 		return err
 	}
@@ -147,14 +147,8 @@ func envSetFile(ctx context.Context, c *Call, app, file string, stdin io.Reader,
 
 func envRm(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
-	app, rest, err := appFlags(ctx, c, 1)
-	if err != nil {
-		return err
-	}
-	if len(rest) == 0 {
-		return c.wrong()
-	}
-	name, err := envName(rest[0])
+	app := c.App()
+	name, err := envName(c.Args[0])
 	if err != nil {
 		return err
 	}

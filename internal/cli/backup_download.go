@@ -26,10 +26,7 @@ func backupsDownload(ctx context.Context, c *Call) error {
 	name := c.Flag("db")
 	out := c.Flag("out")
 	keyFile := c.Flag("key-file")
-	app, _, err := appFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	app := c.App()
 	ctx = onStderr(ctx, stdin)
 	prompts := colors(os.Stderr)
 	return onApp(ctx, c, app, func(server string) error {

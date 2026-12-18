@@ -28,10 +28,10 @@ func sqlCommand(ctx context.Context, c *Call) error {
 	if tables {
 		words = 0
 	}
-	app, rest, err := appFlags(ctx, c, words)
-	if err != nil {
-		return err
+	if len(c.Args) > words {
+		return c.wrong()
 	}
+	app, rest := c.App(), c.Args
 	if len(rest) < words {
 		return fmt.Errorf("say what to ask %s: `%s app sql \"SELECT …\" --app %s --server %s`, or its tables with --tables", app, build.Name, app, c.Server())
 	}

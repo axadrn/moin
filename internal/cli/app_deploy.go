@@ -43,7 +43,7 @@ func deploy(ctx context.Context, c *Call) error {
 	}
 	suggested := newAppName(image, catalogApp)
 	c.newApp = &suggested
-	app, _, err := appFlags(ctx, c, 0)
+	app, err := needApp(ctx, c)
 	if err != nil {
 		return err
 	}
