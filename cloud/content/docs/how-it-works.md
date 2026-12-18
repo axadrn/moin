@@ -169,12 +169,12 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
         ├── undos/<service>/              a database before a restore: MySQL, MongoDB, ClickHouse
         ├── volumes/                      the folders your compose file mounts, like ./data
         │   └── …/<db>.moin-before-<id>   a SQLite database before a restore, next to it
-        └── releases/<n>/                 one folder per deploy
+        └── deploys/<n>/                  one folder per deploy
             ├── src/                      your source, as sent or cloned
             ├── .env                      the .env of your source, if it has one
             ├── base.json                 your compose file, as moin read it
             ├── compose.json              the compose file that runs
-            ├── release.json              where the deploy came from and how it ended, what moin found, what the cleanup keeps
+            ├── deploy.json               where the deploy came from and how it ended, what moin found, what the cleanup keeps
             ├── deploy.log                the deploy's log
             └── railpack-*.json           Railpack's plan and findings (only built with Railpack)
 

@@ -44,8 +44,8 @@ func TestTwoDeploysTakeTwoNumbers(t *testing.T) {
 	time.Sleep(100 * time.Millisecond)
 	unlock()
 	wait.Wait()
-	if got := a.releases("shop"); !slices.Equal(got, []int{1, 2}) {
-		t.Fatalf("releases %v, want 1 and 2", got)
+	if got := a.deploys("shop"); !slices.Equal(got, []int{1, 2}) {
+		t.Fatalf("deploys %v, want 1 and 2", got)
 	}
 }
 
@@ -55,9 +55,9 @@ func shopWithSQLite(t *testing.T) (*backups, protocol.Database) {
 	a := newApps(t.TempDir())
 	file, _ := sqliteDatabase(t)
 	database := protocol.Database{Path: "/data/app.db", HostPath: file}
-	release := a.releaseDir("shop", 1)
-	os.MkdirAll(release, 0o700)
-	writeRelease(t, release, releaseJSON{Detected: protocol.Detected{Databases: []protocol.Database{database}}})
+	deploy := a.deployDir("shop", 1)
+	os.MkdirAll(deploy, 0o700)
+	writeDeploy(t, deploy, deployJSON{Detected: protocol.Detected{Databases: []protocol.Database{database}}})
 	writeState(a.appFile("shop"), App{Current: 1})
 	return newBackups(a), database
 }
@@ -244,9 +244,9 @@ func TestMirrorArgs(t *testing.T) {
 	}
 }
 
-func writeRelease(t *testing.T, dir string, release releaseJSON) {
+func writeDeploy(t *testing.T, dir string, deploy deployJSON) {
 	t.Helper()
-	if err := writeState(filepath.Join(dir, "release.json"), release); err != nil {
+	if err := writeState(filepath.Join(dir, "deploy.json"), deploy); err != nil {
 		t.Fatal(err)
 	}
 }

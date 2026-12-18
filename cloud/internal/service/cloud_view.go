@@ -109,14 +109,19 @@ func databaseName(name, app string) string {
 	return name + " in " + app
 }
 
+<<<<<<< HEAD:cloud/internal/service/cloud_view.go
 func (w *WorkspaceCloud) appView(server string, app report.App, now time.Time) model.AppView {
 	a := model.AppView{Name: app.Name, State: "v" + strconv.Itoa(app.Release) + " running"}
+=======
+func (w *Watcher) appView(server string, app report.App, now time.Time) model.AppView {
+	a := model.AppView{Name: app.Name, State: "v" + strconv.Itoa(app.Deploy) + " running"}
+>>>>>>> origin/main:cloud/internal/service/watcher_view.go
 	switch {
 	case app.Running:
 	case app.Stopped:
-		a.State, a.Stopped = "v"+strconv.Itoa(app.Release)+" stopped on purpose", true
+		a.State, a.Stopped = "v"+strconv.Itoa(app.Deploy)+" stopped on purpose", true
 	default:
-		a.State = "v" + strconv.Itoa(app.Release) + " crashed"
+		a.State = "v" + strconv.Itoa(app.Deploy) + " crashed"
 		a.Problem = &model.Need{What: app.Name + " crashed."}
 	}
 	a.OK = a.Problem == nil

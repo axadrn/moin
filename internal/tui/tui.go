@@ -11,16 +11,16 @@ import (
 )
 
 type CLI struct {
-	Binary      string
-	Commands    []Command
-	Servers     []string
-	Latest      string
-	Status      func(ctx context.Context, server string) (daemon.Status, error)
-	Backups     func(ctx context.Context, server, app string, said io.Writer) ([]protocol.DatabaseBackup, error)
-	Releases    func(ctx context.Context, server, app string, said io.Writer) ([]daemon.Release, error)
-	Explain     func(error) string
-	Unreachable func(error) string
-	Check       func(database protocol.DatabaseBackup, now time.Time) string
+	Binary          string
+	Commands        []Command
+	Servers         []string
+	Latest          string
+	Status          func(ctx context.Context, server string) (daemon.Status, error)
+	Backups         func(ctx context.Context, server, app string, said io.Writer) ([]protocol.DatabaseBackup, error)
+	RollbackDeploys func(ctx context.Context, server, app string, said io.Writer) ([]daemon.RollbackDeploy, error)
+	Explain         func(error) string
+	Unreachable     func(error) string
+	Check           func(database protocol.DatabaseBackup, now time.Time) string
 }
 
 type Command struct {

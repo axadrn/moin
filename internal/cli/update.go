@@ -228,11 +228,11 @@ func updateApp(ctx context.Context, c *Call, app, version string, stdout io.Writ
 		command = append(command, "--version", version)
 	}
 	return onApp(ctx, c, app, func(server string) error {
-		result, err := runRelease(ctx, server, command, nil, stdout, "updating "+app)
+		result, err := streamDeploy(ctx, server, command, nil, stdout, "updating "+app)
 		if err != nil {
 			return err
 		}
-		done(stdout, "%s runs v%d", app, result.Release)
+		done(stdout, "%s runs v%d", app, result.Deploy)
 		return nil
 	})
 }
@@ -279,6 +279,9 @@ func updateServer(ctx context.Context, server string, info serverInfo, stdin io.
 		return err
 	}
 	if build.IsRelease(build.Version) && info.version == build.Version {
+		if err := sshRun(ctx, server, hereLine("upgrade"), nil, io.Discard, os.Stderr); err != nil {
+			return fmt.Errorf("%s runs %s %s, but moving its apps to their new folders failed: the lines above say why", server, build.Name, build.Version)
+		}
 		done(stdout, "%s runs %s %s already", server, build.Name, build.Version)
 		return nil
 	}

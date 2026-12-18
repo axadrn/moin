@@ -37,7 +37,7 @@ We test what protects users: backups and restores against real databases, secret
 - Locally: `go build ./... && go vet ./... && go test` on the packages you changed.
 - On a pull request: CI runs every test with the race detector. The backup tests against real databases run only when the pull request changes backup code.
 - Before every release: every test, plus `scripts/e2e/run.sh`. It runs the whole product on two throwaway servers in one command, about 10 minutes.
-- Then it follows each starter guide as written, about 20 minutes more. `scripts/e2e/starters.sh` does that alone too, on one server. A starter whose tool is missing on your machine, like `rails`, is skipped, and says so. `E2E_STARTERS=0` leaves them out.
+- Then it follows each starter guide as written, about 25 minutes more. Two more throwaway servers: one is your computer, the other your server. The computer gets each framework's tools the way its docs say, and this `moin`. Then it runs each guide's commands and deploys to the server. Nothing depends on your own machine, and nothing is skipped. `scripts/e2e/starters.sh` does that alone too. `E2E_STARTERS=0` leaves them out.
 - A change to the layout every page of the site uses: check it in Chromium and WebKit, at phone and desktop width.
 
 Whole environments run on throwaway servers (`scripts/test-servers.sh`), never on your own machine. Remove what you start.
