@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -30,44 +31,6 @@ Docs: https://moin.run/docs`
 
 const usageColumn = 31
 
-func help(args []string, stdout io.Writer) error {
-	flags := newFlags("help", "help [--json]").withJSON()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	if flags.json() {
-		return printJSON(stdout, commandTable)
-	}
-	printUsage(stdout)
-	return nil
-}
-
-func printUsage(w io.Writer) {
-	fmt.Fprintln(w, terminal.Mark.Render(build.Name)+"  "+usageTagline)
-	for _, group := range commandTable {
-		fmt.Fprintln(w)
-		if group.Name != "" {
-			fmt.Fprintln(w, terminal.Heading(group.Name, ""))
-		}
-		for _, row := range group.Commands {
-			name := strings.TrimSpace(row.Words + " " + row.Args)
-			if name == "" {
-				name = build.Name
-			}
-			if len(name)+2 >= usageColumn {
-				fmt.Fprintln(w, terminal.Item(name, ""))
-				fmt.Fprintln(w, terminal.Pad("", usageColumn)+terminal.Muted.Render(row.Does))
-				continue
-			}
-			fmt.Fprintln(w, "  "+terminal.Pad(name, usageColumn-2)+terminal.Muted.Render(row.Does))
-		}
-	}
-	fmt.Fprintln(w)
-	for line := range strings.Lines(usageFooter) {
-		fmt.Fprintln(w, terminal.Muted.Render(strings.TrimSuffix(line, "\n")))
-	}
-}
-
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 	defer stop()
@@ -81,13 +44,9 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	err := run(ctx, args, stdin, stdout)
 	onServer := len(args) > 0 && args[0] == "here"
-	var help helpError
 	var code exitCode
 	switch {
-	case err == nil, errors.Is(err, flag.ErrHelp):
-		return 0
-	case errors.As(err, &help):
-		help.print(stdout)
+	case err == nil:
 		return 0
 	case errors.Is(err, errStopped):
 		fmt.Fprintln(stderr)
@@ -122,85 +81,101 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	if len(args) == 0 && isTTY(stdout) && isTerminal(stdin) {
 		return openTUI(ctx, stdout)
 	}
-	if len(args) == 0 || strings.HasPrefix(args[0], "--json") {
-		return overview(ctx, "", args, stdout)
+	if len(args) > 0 {
+		switch args[0] {
+		case "here":
+			return here(ctx, args[1:], stdin, stdout)
+		case "daemon":
+			if len(args) == 1 {
+				return daemon.Run(ctx, daemon.StateDir())
+			}
+		case "-h", "--help":
+			args = append([]string{helpThing.Name}, args[1:]...)
+		case "--version":
+			args = append([]string{versionThing.Name}, args[1:]...)
+		}
 	}
-	command, rest := args[0], args[1:]
-	switch command {
-	case "help", "-h", "--help":
-		return help(rest, stdout)
-	case "version", "--version":
-		return version(rest, stdout)
-	case "update":
-		return update(ctx, rest, stdin, stdout)
-	case "servers":
-		return servers(ctx, rest, stdin, stdout)
-	case "deploy":
-		return deploy(ctx, rest, stdin, stdout)
-	case "apps":
-		return apps(ctx, rest, stdin, stdout)
-	case "compose":
-		return compose(ctx, rest, stdout)
-	case "deploys":
-		return deploys(ctx, rest, stdout)
-	case "rollback":
-		return rollback(ctx, rest, stdin, stdout)
-	case "restart", "start", "stop":
-		return restart(ctx, command, rest, stdout)
-	case "logs":
-		return logs(ctx, rest, stdout)
-	case "exec":
-		return execCommand(ctx, rest, stdin, stdout)
-	case "env":
-		return env(ctx, rest, stdin, stdout)
-	case "domains":
-		return domains(ctx, rest, stdin, stdout)
-	case "networks":
-		return networks(ctx, rest, stdin, stdout)
-	case "password":
-		return password(ctx, rest, stdin, stdout)
-	case "sql":
-		return sqlCommand(ctx, rest, stdin, stdout)
-	case "keys":
-		return keys(ctx, rest, stdin, stdout)
-	case "catalog":
-		return catalogList(ctx, rest, stdout)
-	case "backups":
-		return backups(ctx, rest, stdin, stdout)
-	case "alerts":
-		return alerts(ctx, rest, stdin, stdout)
-	case "secure":
-		return secure(ctx, rest, stdin, stdout)
-	case "unlock":
-		return unlock(ctx, rest, stdout)
-	case "follow":
-		return follow(ctx, rest, stdin, stdout)
-	case "registry":
-		return registry(ctx, rest, stdin, stdout)
-	case "watcher":
-		return watcherCommand(ctx, rest, stdin, stdout)
-	case "here":
-		return here(ctx, rest, stdin, stdout)
-	case "daemon":
-		return daemonCommand(ctx, rest, stdin, stdout)
+	thing, rest, err := findThing(args)
+	if err != nil {
+		return err
 	}
-	if near := nearCommand(command); near != "" {
-		return fmt.Errorf("unknown command %q. Did you mean `%s %s`?", command, build.Name, near)
+	alone := len(thing.Actions) == 1 && thing.Actions[0].Name == ""
+	if len(rest) > 0 && (rest[0] == "-h" || rest[0] == "--help") && !alone {
+		printThing(stdout, thing)
+		return nil
 	}
-	return fmt.Errorf("unknown command %q. Run `%s help` for all of them", command, build.Name)
+	action, rest, err := findAction(thing, rest)
+	if err != nil {
+		return err
+	}
+	c, err := parse(thing, action, rest, stdin, stdout)
+	if errors.Is(err, flag.ErrHelp) {
+		printAction(stdout, c)
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if thing.Name == helpThing.Name {
+		return help(c)
+	}
+	return action.Run(ctx, c)
 }
 
-func nearCommand(typed string) string {
+func findThing(args []string) (Thing, []string, error) {
+	name := ""
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		name, args = args[0], args[1:]
+	}
+	var names []string
+	for _, thing := range things {
+		if thing.Name == name {
+			return thing, args, nil
+		}
+		names = append(names, thing.Name)
+	}
+	if near := nearest(name, names); near != "" {
+		return Thing{}, nil, fmt.Errorf("unknown command %q. Did you mean `%s %s`?", name, build.Name, near)
+	}
+	return Thing{}, nil, fmt.Errorf("unknown command %q. Run `%s help` for all of them", name, build.Name)
+}
+
+func findAction(thing Thing, args []string) (Action, []string, error) {
+	if len(args) > 0 && args[0] != "" {
+		for _, action := range thing.Actions {
+			if action.Name == args[0] {
+				return action, args[1:], nil
+			}
+		}
+	}
+	list := slices.IndexFunc(thing.Actions, func(action Action) bool { return action.Name == "" })
+	typed := len(args) > 0 && !strings.HasPrefix(args[0], "-")
+	if list >= 0 && (!typed || thing.Actions[list].Args != "" || len(thing.Actions) == 1) {
+		return thing.Actions[list], args, nil
+	}
+	var names []string
+	for _, action := range thing.Actions {
+		if action.Name != "" {
+			names = append(names, action.Name)
+		}
+	}
+	command := build.Name + " " + thing.Name
+	if typed {
+		if near := nearest(args[0], names); near != "" {
+			return Action{}, nil, fmt.Errorf("`%s` has no such action. Did you mean `%s %s`?", command, command, near)
+		}
+	}
+	return Action{}, nil, fmt.Errorf("`%s` takes %s. See them with `%s --help`", command, strings.Join(names, ", "), command)
+}
+
+func nearest(typed string, names []string) string {
 	best, bestDistance := "", 3
-	for _, group := range commandTable {
-		for _, row := range group.Commands {
-			command, _, _ := strings.Cut(row.Words, " ")
-			if command == "" {
-				continue
-			}
-			if distance := typos(typed, command); distance < bestDistance {
-				best, bestDistance = command, distance
-			}
+	for _, name := range names {
+		if name == "" {
+			continue
+		}
+		if distance := typos(typed, name); distance < bestDistance {
+			best, bestDistance = name, distance
 		}
 	}
 	return best
@@ -230,15 +205,60 @@ func typos(a, b string) int {
 	return row[len(b)]
 }
 
-func noArguments(command string, args []string) error {
-	flags := newFlags(command, command)
-	if err := flags.parse(args); err != nil {
-		return err
+func help(c *Call) error {
+	if c.JSON() {
+		return printJSON(c.Stdout, things)
 	}
-	if flags.NArg() > 0 {
-		return flags.wrong()
+	fmt.Fprintln(c.Stdout, terminal.Mark.Render(build.Name)+"  "+usageTagline)
+	for index, thing := range things {
+		if index == 0 || len(thing.Actions) > 1 || len(things[index-1].Actions) > 1 {
+			fmt.Fprintln(c.Stdout)
+		}
+		printActions(c.Stdout, thing)
+	}
+	fmt.Fprintln(c.Stdout)
+	for line := range strings.Lines(usageFooter) {
+		fmt.Fprintln(c.Stdout, terminal.Muted.Render(strings.TrimSuffix(line, "\n")))
 	}
 	return nil
+}
+
+func printThing(w io.Writer, thing Thing) {
+	fmt.Fprintln(w, terminal.Bold.Render(strings.TrimSpace(build.Name+" "+thing.Name))+"  "+thing.Does)
+	fmt.Fprintln(w)
+	printActions(w, thing)
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, terminal.Muted.Render("The flags of each: "+strings.TrimSpace(build.Name+" "+thing.Name)+" <action> --help"))
+}
+
+func printActions(w io.Writer, thing Thing) {
+	for _, action := range thing.Actions {
+		name := strings.TrimSpace(strings.Join([]string{thing.Name, action.Name, action.Args}, " "))
+		name = strings.Join(strings.Fields(name), " ")
+		if name == "" {
+			name = build.Name
+		}
+		if len(name)+2 >= usageColumn {
+			fmt.Fprintln(w, terminal.Item(name, ""))
+			fmt.Fprintln(w, terminal.Pad("", usageColumn)+terminal.Muted.Render(action.Does))
+			continue
+		}
+		fmt.Fprintln(w, "  "+terminal.Pad(name, usageColumn-2)+terminal.Muted.Render(action.Does))
+	}
+}
+
+func printAction(w io.Writer, c *Call) {
+	fmt.Fprintln(w, terminal.Bold.Render("Usage")+"  "+c.usage())
+	fmt.Fprintln(w, "       "+c.action.Does)
+	rows := [][]string{}
+	for _, each := range c.action.Flags {
+		rows = append(rows, []string{"  --" + strings.TrimSpace(each.Name+" "+each.Value), terminal.Muted.Render(each.Does)})
+	}
+	if len(rows) == 0 {
+		return
+	}
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, terminal.Table(nil, rows, 0))
 }
 
 var stopSignals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP}
@@ -273,45 +293,4 @@ func untilStopped(read func() (string, error)) (string, error) {
 	case <-stopped.Done():
 		return "", errStopped
 	}
-}
-
-func daemonCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	dir := daemon.StateDir()
-	if len(args) > 0 && args[0] == "uninstall" {
-		return uninstallDaemon(ctx, dir, args[1:], stdin, stdout)
-	}
-	if err := noArguments("daemon", args); err != nil {
-		return err
-	}
-	return daemon.Run(ctx, dir)
-}
-
-func uninstallDaemon(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("daemon uninstall", "daemon uninstall [--apps] [--yes]").withYes()
-	withApps := flags.Bool("apps", false, flags.does("apps"))
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	if flags.NArg() > 0 {
-		return flags.wrong()
-	}
-	question := "Remove " + build.Name + " from this server? The apps keep running."
-	if *withApps {
-		question = "Remove " + build.Name + " and every app on this server with its data? This cannot be undone."
-	}
-	if err := confirm(ctx, flags.yes(), question); err != nil {
-		return err
-	}
-	kept, err := daemon.Uninstall(ctx, dir, *withApps, func(format string, args ...any) { step(stdout, format, args...) })
-	if err != nil {
-		return err
-	}
-	done(stdout, "%s is removed from this server", build.Name)
-	if len(kept) > 0 {
-		note(stdout, "Still here: "+strings.Join(kept, "; ")+".")
-	}
-	if !*withApps {
-		hint(stdout, "Remove the apps and their data too, as root, with", build.Name+" daemon uninstall --apps")
-	}
-	return nil
 }

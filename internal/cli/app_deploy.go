@@ -25,45 +25,53 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("deploy", "deploy --app <app> --server <server> [--image <image> | --catalog <name> [--domain <domain>]] [--no-copy] [--force] [--json]").withApp().withJSON()
-	noCopy := flags.Bool("no-copy", false, flags.does("no-copy"))
-	force := flags.Bool("force", false, flags.does("force"))
-	image := flags.String("image", "", flags.does("image"))
-	catalogApp := flags.String("catalog", "", flags.does("catalog"))
-	domain := flags.String("domain", "", flags.does("domain"))
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	if *image != "" && *catalogApp != "" {
+var deployThing = Thing{Name: "deploy", Does: "Deploy an app", Actions: []Action{
+	{Does: "Deploy this folder's last commit as --app on --server", Flags: []Flag{
+		{"image", "<image>", "run this image instead of building: the server pulls it, like ghcr.io/you/my-app:1.4, or one only this computer has, like my-app:dev, is sent"},
+		{"catalog", "<name>", "deploy an app of the catalog, like umami, without a repo"},
+		{"domain", "<domain>", "the catalog app's domain, set before it starts, like analytics.example.com"},
+		{"no-copy", "", "deploy without the copy of the databases just before it, when that copy fails"},
+		{"force", "", "deploy even when this folder does not move the app forward: it lacks the live commit, it is another folder of the repo, or the app runs a catalog app or an image"},
+		flagApp, flagServer, flagJSON,
+	}, Run: deploy},
+}}
+
+func deploy(ctx context.Context, c *Call) error {
+	stdin, stdout := c.Stdin, c.Stdout
+	noCopy := c.On("no-copy")
+	force := c.On("force")
+	image := c.Flag("image")
+	catalogApp := c.Flag("catalog")
+	domain := c.Flag("domain")
+	if image != "" && catalogApp != "" {
 		return errors.New("deploy takes --image or --catalog, not both")
 	}
-	if *domain != "" && *catalogApp == "" {
+	if domain != "" && catalogApp == "" {
 		return fmt.Errorf("--domain goes with --catalog. Give your own app a domain with `%s domains add`", build.Name)
 	}
-	if _, ok := catalog.Compose(*catalogApp); *catalogApp != "" && !ok {
-		return fmt.Errorf("the catalog has no %s: see them with `%s catalog`", *catalogApp, build.Name)
+	if _, ok := catalog.Compose(catalogApp); catalogApp != "" && !ok {
+		return fmt.Errorf("the catalog has no %s: see them with `%s catalog`", catalogApp, build.Name)
 	}
-	suggested := newAppName(*image, *catalogApp)
-	flags.newApp = &suggested
-	app, _, err := appFlags(ctx, flags, 0)
+	suggested := newAppName(image, catalogApp)
+	c.newApp = &suggested
+	app, _, err := appFlags(ctx, c, 0)
 	if err != nil {
 		return err
 	}
-	server := flags.serverNamed()
+	server := c.Server()
 	log := stdout
-	if flags.json() {
+	if c.JSON() {
 		log = colors(os.Stderr)
 	}
-	from, err := deploySource(ctx, *image, *catalogApp, log)
+	from, err := deploySource(ctx, image, catalogApp, log)
 	if err != nil {
 		return err
 	}
 	var pushed *bool
-	if *image == "" && *catalogApp == "" {
+	if image == "" && catalogApp == "" {
 		upstream, ok := onRemote(ctx)
 		pushed = &ok
-		if upstream != "" && !ok && !flags.json() {
+		if upstream != "" && !ok && !c.JSON() {
 			fmt.Fprintln(log, terminal.Warn(from+" is not on "+upstream+" yet. Deploying it anyway."))
 		}
 	}
@@ -72,22 +80,22 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		return err
 	}
 	folder := ""
-	if *catalogApp == "" {
+	if catalogApp == "" {
 		folder = repoFolder(ctx)
-		if err := forward(ctx, server, app, folder, *force, flags.line(app, server, 0)+" --force"); err != nil {
+		if err := forward(ctx, server, app, folder, force, c.line(app, server, 0)+" --force"); err != nil {
 			return err
 		}
 	}
-	if *image != "" {
-		if err := bringImage(ctx, server, *image, log); err != nil {
+	if image != "" {
+		if err := bringImage(ctx, server, image, log); err != nil {
 			return err
 		}
 	}
-	result, err := runDeploy(ctx, server, app, folder, *image, *catalogApp, *domain, *noCopy, log)
+	result, err := runDeploy(ctx, server, app, folder, image, catalogApp, domain, noCopy, log)
 	if err != nil {
 		return err
 	}
-	if flags.json() {
+	if c.JSON() {
 		return printJSON(stdout, struct {
 			daemon.Result
 			Pushed *bool `json:"pushed,omitempty"`

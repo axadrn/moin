@@ -146,31 +146,35 @@ func TestCommandTableShapes(t *testing.T) {
 	if code := cli.Run([]string{"help", "--json"}, strings.NewReader(""), &stdout, &stderr); code != 0 {
 		t.Fatalf("help --json exited %d: %s", code, stderr.String())
 	}
-	var groups []struct {
-		Commands []struct {
-			Words string `json:"words"`
+	var things []struct {
+		Name    string `json:"name"`
+		Does    string `json:"does"`
+		Actions []struct {
+			Name  string `json:"name"`
 			Args  string `json:"args"`
+			Does  string `json:"does"`
 			Flags []struct {
 				Name string `json:"name"`
 			} `json:"flags"`
-		} `json:"commands"`
+		} `json:"actions"`
 	}
-	if err := json.Unmarshal([]byte(stdout.String()), &groups); err != nil {
+	if err := json.Unmarshal([]byte(stdout.String()), &things); err != nil {
 		t.Fatal(err)
 	}
 	destructive := []string{"rollback", "backups restore", "watcher disconnect", "daemon uninstall"}
 	nonReading := []string{"rollback", "restart", "stop", "start", "exec", "secure", "update", "unlock"}
-	for _, group := range groups {
-		for _, row := range group.Commands {
-			flags := make(map[string]bool, len(row.Flags))
-			for _, flag := range row.Flags {
+	for _, thing := range things {
+		for _, action := range thing.Actions {
+			words := strings.TrimSpace(thing.Name + " " + action.Name)
+			flags := make(map[string]bool, len(action.Flags))
+			for _, flag := range action.Flags {
 				flags[flag.Name] = true
 			}
-			if (strings.HasSuffix(row.Words, " rm") || slices.Contains(destructive, row.Words)) && !flags["yes"] {
-				t.Errorf("%s %s: a destructive command takes --yes", row.Words, row.Args)
+			if (strings.HasSuffix(words, " rm") || slices.Contains(destructive, words)) && !flags["yes"] {
+				t.Errorf("%s %s: a destructive command takes --yes", words, action.Args)
 			}
-			if !strings.Contains(row.Words, " ") && !slices.Contains(nonReading, row.Words) && !flags["json"] {
-				t.Errorf("%q %s: a reading command takes --json", row.Words, row.Args)
+			if !strings.Contains(words, " ") && !slices.Contains(nonReading, words) && !flags["json"] {
+				t.Errorf("%q %s: a reading command takes --json", words, action.Args)
 			}
 		}
 	}

@@ -16,6 +16,18 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
+var updateThing = Thing{Name: "update", Does: "Update this CLI, a server or a catalog app", Actions: []Action{
+	{Does: "Update this CLI to the newest release. --server <server> a server to this CLI's version. --app <app> a catalog app to its newest images, --version 2.15.1 picks one", Flags: []Flag{
+		{"version", "<version>", "the catalog app's new version, like 2.15.1; left out, the newest images of the one it has"},
+		{"public-key", "<age1pq1…>", "the public half of a post-quantum backup key you have, for a server with none or one of the old kind"},
+		flagApp, flagServer,
+	}, Run: update},
+}}
+
+var versionThing = Thing{Name: "version", Does: "Show the version", Actions: []Action{
+	{Does: "Show the version", Flags: []Flag{flagJSON}, Run: version},
+}}
+
 const checkEvery = time.Hour
 
 const answerWait = time.Second
@@ -25,15 +37,12 @@ type updateCheck struct {
 	Latest  string    `json:"latest"`
 }
 
-func version(args []string, stdout io.Writer) error {
-	flags := newFlags("version", "version [--json]").withJSON()
-	if err := flags.parse(args); err != nil {
-		return err
+func version(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
+	if len(c.Args) > 0 {
+		return c.wrong()
 	}
-	if flags.NArg() > 0 {
-		return flags.wrong()
-	}
-	if flags.json() {
+	if c.JSON() {
 		return printJSON(stdout, struct {
 			Version string `json:"version"`
 		}{build.Version})
@@ -136,28 +145,25 @@ func writeCheck(file string, check updateCheck) {
 	}
 }
 
-func update(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("update", "update, update --server <server> [--public-key <age1pq1…>], or update --app <app> --server <server> [--version <version>]").withApp()
-	version := flags.String("version", "", flags.does("version"))
-	public := flags.String("public-key", "", flags.does("public-key"))
-	if err := flags.parse(args); err != nil {
-		return err
+func update(ctx context.Context, c *Call) error {
+	stdin, stdout := c.Stdin, c.Stdout
+	version := c.Flag("version")
+	public := c.Flag("public-key")
+	if len(c.Args) > 0 {
+		return c.wrong()
 	}
-	if flags.NArg() > 0 {
-		return flags.wrong()
-	}
-	if *public != "" && (flags.serverNamed() == "" || flags.appNamed() != "") {
-		return flags.wrong()
+	if public != "" && (c.Server() == "" || c.App() != "") {
+		return c.wrong()
 	}
 	switch {
-	case flags.appNamed() != "" || *version != "":
-		app, _, err := appFlags(ctx, flags, 0)
+	case c.App() != "" || version != "":
+		app, _, err := appFlags(ctx, c, 0)
 		if err != nil {
 			return err
 		}
-		return updateApp(ctx, flags, app, *version, stdout)
-	case flags.serverNamed() != "":
-		return updateServer(ctx, flags.serverNamed(), *public, stdin, stdout)
+		return updateApp(ctx, c, app, version, stdout)
+	case c.Server() != "":
+		return updateServer(ctx, c.Server(), public, stdin, stdout)
 	}
 	path, err := os.Executable()
 	if err == nil {
@@ -169,12 +175,12 @@ func update(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	return updateSelf(ctx, path, stdout)
 }
 
-func updateApp(ctx context.Context, flags *flagSet, app, version string, stdout io.Writer) error {
+func updateApp(ctx context.Context, c *Call, app, version string, stdout io.Writer) error {
 	command := []string{"update-app", app}
 	if version != "" {
 		command = append(command, "--version", version)
 	}
-	return onApp(ctx, flags, app, func(server string) error {
+	return onApp(ctx, c, app, func(server string) error {
 		result, err := runRelease(ctx, server, command, nil, stdout, "updating "+app)
 		if err != nil {
 			return err

@@ -37,12 +37,12 @@ func readFile(t *testing.T, name string) string {
 func TestEnvSetNeverTakesTheValueAsAnArgument(t *testing.T) {
 	runs, _ := fakeServer(t, "")
 	for _, args := range [][]string{{"API_KEY=hunter22", "--app", "shop"}, {"shop", "API_KEY=hunter22", "--server", "prod"}, {"API_KEY=hunter22", "--app", "shop", "--server", "root@prod"}} {
-		err := envSet(context.Background(), args, strings.NewReader(""), &bytes.Buffer{})
+		err := run(context.Background(), append([]string{"env", "set"}, args...), strings.NewReader(""), &bytes.Buffer{})
 		if err == nil || strings.Contains(err.Error(), "hunter22") {
 			t.Errorf("%q: %v, want a refusal without the value", args, err)
 		}
 	}
-	err := envSet(context.Background(), []string{"API_KEY=hunter22", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{})
+	err := run(context.Background(), []string{"env", "set", "API_KEY=hunter22", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "never goes on the command line") || strings.Contains(err.Error(), "hunter22") {
 		t.Fatalf("err = %v, want a refusal without the value", err)
 	}
@@ -54,7 +54,7 @@ func TestEnvSetNeverTakesTheValueAsAnArgument(t *testing.T) {
 func TestEnvSetBeforeTheFirstDeploy(t *testing.T) {
 	runs, stdin := fakeServer(t, `{"added":["API_KEY"],"replaced":[],"removed":[],"live":false}`)
 	var out bytes.Buffer
-	if err := envSet(context.Background(), []string{"API_KEY", "--app", "shop", "--server", "prod"}, strings.NewReader("hunter22\n"), &out); err != nil {
+	if err := run(context.Background(), []string{"env", "set", "API_KEY", "--app", "shop", "--server", "prod"}, strings.NewReader("hunter22\n"), &out); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, stdin); got != "hunter22" {
@@ -74,7 +74,7 @@ func TestEnvSetFromAFile(t *testing.T) {
 	text := "PORT=3000\nAPI_KEY=hunter22\n"
 	os.WriteFile(file, []byte(text), 0o600)
 	var out bytes.Buffer
-	err := envSet(context.Background(), []string{"--file", file, "--app", "shop", "--server", "prod"}, strings.NewReader(""), &out)
+	err := run(context.Background(), []string{"env", "set", "--file", file, "--app", "shop", "--server", "prod"}, strings.NewReader(""), &out)
 	if err == nil || !strings.Contains(err.Error(), "--yes") || strings.Contains(err.Error(), "hunter22") {
 		t.Fatalf("err = %v, want it to ask for --yes", err)
 	}
@@ -85,7 +85,7 @@ func TestEnvSetFromAFile(t *testing.T) {
 		t.Fatal("it reached the server without a yes")
 	}
 	out.Reset()
-	if err := env(context.Background(), []string{"set", "--file", file, "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader(""), &out); err != nil {
+	if err := run(context.Background(), []string{"env", "set", "--file", file, "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, stdin); got != text {
@@ -101,12 +101,12 @@ func TestEnvSetFromAFile(t *testing.T) {
 
 func TestEnvSetFromStdin(t *testing.T) {
 	_, stdin := fakeServer(t, `{"added":["API_KEY"],"replaced":[],"removed":[],"live":false}`)
-	err := envSet(context.Background(), []string{"--file", "-", "--app", "shop", "--server", "prod"}, strings.NewReader("API_KEY=hunter22\n"), &bytes.Buffer{})
+	err := run(context.Background(), []string{"env", "set", "--file", "-", "--app", "shop", "--server", "prod"}, strings.NewReader("API_KEY=hunter22\n"), &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "--yes") {
 		t.Fatalf("err = %v, want it to ask for --yes", err)
 	}
 	var out bytes.Buffer
-	if err := envSet(context.Background(), []string{"--file", "-", "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader("API_KEY=hunter22\n"), &out); err != nil {
+	if err := run(context.Background(), []string{"env", "set", "--file", "-", "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader("API_KEY=hunter22\n"), &out); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, stdin); got != "API_KEY=hunter22\n" {
@@ -124,13 +124,13 @@ func TestEnvSetNameOrFile(t *testing.T) {
 		{"API_KEY", "--file", "-", "--app", "shop"},
 		{"shop", "--file", "-", "--server", "prod"},
 	} {
-		err := envSet(context.Background(), args, strings.NewReader("API_KEY=hunter22\n"), &bytes.Buffer{})
+		err := run(context.Background(), append([]string{"env", "set"}, args...), strings.NewReader("API_KEY=hunter22\n"), &bytes.Buffer{})
 		if err == nil || strings.Contains(err.Error(), "hunter22") {
 			t.Errorf("%q: %v, want a stop", args, err)
 		}
 	}
 	var out bytes.Buffer
-	err := envSet(context.Background(), []string{"--file", "-", "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader("https://ada:hunter22@example.com/?a=b\n"), &out)
+	err := run(context.Background(), []string{"env", "set", "--file", "-", "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader("https://ada:hunter22@example.com/?a=b\n"), &out)
 	if err == nil || strings.Contains(err.Error()+out.String(), "hunter22") {
 		t.Errorf("a line that is no KEY=value: %v, out %q", err, out.String())
 	}
@@ -141,12 +141,12 @@ func TestEnvSetNameOrFile(t *testing.T) {
 
 func TestRemoveAppAsksFirst(t *testing.T) {
 	runs, _ := fakeServer(t, "")
-	err := removeApp(context.Background(), []string{"--app", "shop", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{})
+	err := run(context.Background(), []string{"apps", "rm", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "--yes") || strings.Contains(readFile(t, runs), "here rm") {
 		t.Fatalf("err = %v, ran %q: want a question first", err, readFile(t, runs))
 	}
 	var out bytes.Buffer
-	if err := removeApp(context.Background(), []string{"--app", "shop", "--server", "prod", "--yes"}, strings.NewReader(""), &out); err != nil {
+	if err := run(context.Background(), []string{"apps", "rm", "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(readFile(t, runs), "here rm shop") {

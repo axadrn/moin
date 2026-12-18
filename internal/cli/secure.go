@@ -21,6 +21,17 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
+var secureThing = Thing{Name: "secure", Does: "Lock a server down", Actions: []Action{
+	{Does: "SSH only over Tailscale. A firewall for the rest", Flags: []Flag{
+		{"tunnel", "off", "off: the web on ports 80 and 443 again, not through the tunnel"},
+		flagServer,
+	}, Run: secure},
+}}
+
+var unlockThing = Thing{Name: "unlock", Does: "Open port 22 again, on the server", Actions: []Action{
+	{Does: "Open port 22 again from your provider's console", Run: unlock},
+}}
+
 func offerClose(ctx context.Context, server string, stdin io.Reader, stdout io.Writer) error {
 	status, err := serverStatus(ctx, server)
 	if err != nil || !status.PublicSSH {
@@ -48,24 +59,21 @@ func offerClose(ctx context.Context, server string, stdin io.Reader, stdout io.W
 	return lockDown(ctx, server, daemon.Secure{CloseSSH: true}, stdin, stdout)
 }
 
-func secure(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("secure", "secure --server <server> [--tunnel off]").withServer()
-	tunnel := flags.String("tunnel", "", flags.does("tunnel"))
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	server, _, err := serverFlags(ctx, flags, 0)
+func secure(ctx context.Context, c *Call) error {
+	stdin, stdout := c.Stdin, c.Stdout
+	tunnel := c.Flag("tunnel")
+	server, _, err := serverFlags(ctx, c, 0)
 	if err != nil {
 		return err
 	}
-	if *tunnel != "" && *tunnel != "off" {
-		return fmt.Errorf("--tunnel takes only off: %s", flags.usage)
+	if tunnel != "" && tunnel != "off" {
+		return fmt.Errorf("--tunnel takes only off: %s", c.usage())
 	}
 	status, err := serverStatus(ctx, server)
 	if err != nil {
 		return err
 	}
-	if *tunnel == "off" {
+	if tunnel == "off" {
 		if status.Tunnel != nil && !*status.Tunnel {
 			done(stdout, "%s has no tunnel: the web is on ports 80 and 443 already", server)
 			return nil
@@ -400,9 +408,10 @@ func portAnswers(host, port string) bool {
 	return true
 }
 
-func unlock(ctx context.Context, args []string, stdout io.Writer) error {
-	if err := noArguments("unlock", args); err != nil {
-		return err
+func unlock(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
+	if len(c.Args) > 0 {
+		return c.wrong()
 	}
 	if !daemon.ServerHere(ctx) {
 		return fmt.Errorf("%s unlock runs on the server, not here: type `sudo %s unlock` in your provider's web console of the server", build.Name, remoteBinary)

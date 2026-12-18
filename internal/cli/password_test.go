@@ -10,7 +10,7 @@ import (
 func TestPasswordSetComesOnStdin(t *testing.T) {
 	runs, stdin := fakeServer(t, `{"app":"shop","release":4,"addresses":["https://shop.example.com"]}`)
 	var out bytes.Buffer
-	if err := password(context.Background(), []string{"set", "--app", "shop", "--user", "ada", "--server", "prod"}, strings.NewReader("open sesame\n"), &out); err != nil {
+	if err := run(context.Background(), []string{"password", "set", "--app", "shop", "--user", "ada", "--server", "prod"}, strings.NewReader("open sesame\n"), &out); err != nil {
 		t.Fatal(err)
 	}
 	if got := readFile(t, stdin); got != "open sesame" {
@@ -26,11 +26,11 @@ func TestPasswordSetComesOnStdin(t *testing.T) {
 
 func TestPasswordSetNeedsOne(t *testing.T) {
 	runs, _ := fakeServer(t, "")
-	err := password(context.Background(), []string{"set", "--app", "shop", "--server", "prod"}, strings.NewReader("\n"), &bytes.Buffer{})
+	err := run(context.Background(), []string{"password", "set", "--app", "shop", "--server", "prod"}, strings.NewReader("\n"), &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "password set --app <app> --server <server>") || readFile(t, runs) != "" {
 		t.Fatalf("err = %v, ran %q: want a refusal", err, readFile(t, runs))
 	}
-	err = password(context.Background(), []string{"set", "--app", "shop"}, strings.NewReader("open sesame\n"), &bytes.Buffer{})
+	err = run(context.Background(), []string{"password", "set", "--app", "shop"}, strings.NewReader("open sesame\n"), &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "password set --app shop --server <server>") {
 		t.Errorf("err = %v, want the command to type", err)
 	}

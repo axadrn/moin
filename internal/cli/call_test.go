@@ -10,17 +10,15 @@ func TestOnlyKnownServers(t *testing.T) {
 	if err := saveServer(serverLine{"web-1", "root@my-server", ""}); err != nil {
 		t.Fatal(err)
 	}
-	flags := newFlags("logs", "logs").withApp()
-	if err := flags.parse([]string{"--app", "shop", "--server", "web-1"}); err != nil || flags.serverNamed() != "web-1" {
-		t.Errorf("--server web-1: %q, %v", flags.serverNamed(), err)
+	c, err := parse(logsThing, logsThing.Actions[0], []string{"--app", "shop", "--server", "web-1"}, nil, nil)
+	if err != nil || c.Server() != "web-1" {
+		t.Errorf("--server web-1: %q, %v", c.Server(), err)
 	}
 	want := "no server by that name on this laptop. Yours: web-1. Add it: `moin servers add <user@host>`"
-	flags = newFlags("logs", "logs").withApp()
-	if err := flags.parse([]string{"--app", "shop", "--server", "my-server"}); err == nil || err.Error() != want {
+	if _, err = parse(logsThing, logsThing.Actions[0], []string{"--app", "shop", "--server", "my-server"}, nil, nil); err == nil || err.Error() != want {
 		t.Errorf("--server my-server: %v", err)
 	}
-	flags = newFlags("secure", "secure --server <server>").withServer()
-	if err := flags.parse([]string{"--server", "my-server"}); err == nil || err.Error() != want {
+	if _, err = parse(secureThing, secureThing.Actions[0], []string{"--server", "my-server"}, nil, nil); err == nil || err.Error() != want {
 		t.Errorf("secure --server my-server: %v", err)
 	}
 }

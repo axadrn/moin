@@ -20,6 +20,15 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
+var serversThing = Thing{Name: "servers", Does: "The servers this laptop knows", Actions: []Action{
+	{Does: "Your servers, and if " + cloudName + " watches them", Flags: []Flag{flagJSON}, Run: listServersCommand},
+	{Name: "add", Args: "<user@host>", Does: "Add a server. A new one gets " + build.Name + " and a name", Flags: []Flag{
+		{"name", "<name>", "the name of a new server, like web-1; asked on a terminal"},
+		flagYes,
+	}, Run: addServer},
+	{Name: "rm", Does: "Forget one. Nothing changes on it", Flags: []Flag{flagServer, flagYes}, Run: removeServer},
+}}
+
 const statusTimeout = 15 * time.Second
 
 func configDir() (string, error) {
@@ -163,19 +172,10 @@ func writeServers(lines []serverLine) error {
 	return os.WriteFile(file, []byte(text.String()), 0o600)
 }
 
-func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	if len(args) > 0 && args[0] == "add" {
-		return addServerCommand(ctx, args[1:], stdin, stdout)
-	}
-	if len(args) > 0 && args[0] == "rm" {
-		return removeServerCommand(ctx, args[1:], stdin, stdout)
-	}
-	flags := newFlags("servers", "servers [--json], or servers add <user@host>, or servers rm --server <server>").withJSON()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	if flags.NArg() > 0 {
-		return flags.wrong()
+func listServersCommand(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
+	if len(c.Args) > 0 {
+		return c.wrong()
 	}
 	list, err := loadServers()
 	if err != nil {
@@ -183,7 +183,7 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 	}
 	rows := askServers(ctx, list)
 	latest := knownLatest()
-	if flags.json() {
+	if c.JSON() {
 		return printJSON(stdout, overviewJSON(rows, latest))
 	}
 	if len(rows) == 0 {
@@ -227,13 +227,10 @@ func updateCommands(server, latest string) []string {
 	return []string{build.Name + " update --server " + server}
 }
 
-func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("servers add", "servers add <user@host|ip|tailnet name> [--name <name>] [--yes]").withYes()
-	name := flags.String("name", "", flags.does("name"))
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	word, err := flags.oneArg()
+func addServer(ctx context.Context, c *Call) error {
+	stdin, stdout := c.Stdin, c.Stdout
+	name := c.Flag("name")
+	word, err := c.oneArg()
 	if err != nil {
 		return err
 	}
@@ -272,30 +269,30 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	case tooOld:
 		return fmt.Errorf("%s runs %s %s, which does not say its name. Whoever has it on their laptop updates it first: `%s update --server <name>`. Then add it again: `%s servers add %s`", line.target, build.Name, info.version, build.Name, build.Name, line.target)
 	case status.Name == "":
-		if *name, err = askName(ctx, line.target, *name); err != nil {
+		if name, err = askName(ctx, line.target, name); err != nil {
 			return err
 		}
-	case *name != "" && *name != status.Name:
+	case name != "" && name != status.Name:
 		return fmt.Errorf("this server is called %s. Its name stays: `%s servers add %s` without --name", status.Name, build.Name, line.target)
 	default:
-		*name = status.Name
+		name = status.Name
 	}
-	if err := nameFree(*name, line.target); err != nil {
+	if err := nameFree(name, line.target); err != nil {
 		return err
 	}
 	if !info.docker || status.Name == "" {
-		if err := setUp(ctx, server, *name, info, flags.yes(), stdin, stdout); err != nil {
+		if err := setUp(ctx, server, name, info, c.Yes(), stdin, stdout); err != nil {
 			return err
 		}
 	}
 	if info.version != "" {
-		warnOtherVersion(stdout, *name, info.version)
+		warnOtherVersion(stdout, name, info.version)
 	}
 	if reach := tailnetAddress(ctx, server); reach != "" {
 		line.address = reach
 	}
 	old := line.name
-	line.name = *name
+	line.name = name
 	if err := saveServer(line); err != nil {
 		return err
 	}
@@ -331,19 +328,16 @@ func nameFree(name, target string) error {
 	return nil
 }
 
-func removeServerCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("servers rm", "servers rm --server <server> [--yes]").withServer().withYes()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	server, _, err := serverFlags(ctx, flags, 0)
+func removeServer(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
+	server, _, err := serverFlags(ctx, c, 0)
 	if err != nil {
 		return err
 	}
-	if _, ok := onTerminal(ctx); !flags.yes() && !ok {
+	if _, ok := onTerminal(ctx); !c.Yes() && !ok {
 		return fmt.Errorf("this forgets %s on this laptop. Without a terminal, add --yes. Type: `%s servers rm --server %s --yes`", server, build.Name, server)
 	}
-	if err := confirm(ctx, flags.yes(), "Forget "+server+" on this laptop?"); err != nil {
+	if err := confirm(ctx, c.Yes(), "Forget "+server+" on this laptop?"); err != nil {
 		return err
 	}
 	if err := forgetServer(server); err != nil {
@@ -373,106 +367,6 @@ type serverRow struct {
 	err    error
 }
 
-func overview(ctx context.Context, name string, args []string, stdout io.Writer) error {
-	flags := newFlags(name, strings.TrimSpace(name+" [--json]")).withJSON()
-	if name == "apps" {
-		flags.usage = build.Name + " apps [--app <app>] [--server <server>] [--json]"
-		flags.withApp()
-	}
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	if flags.NArg() > 0 {
-		return flags.wrong()
-	}
-	if app := flags.appNamed(); app != "" {
-		if err := checkApp(app); err != nil {
-			return err
-		}
-	}
-	servers, err := loadServers()
-	if err != nil {
-		return err
-	}
-	if len(servers) == 0 && !flags.json() {
-		welcome(stdout)
-		return nil
-	}
-	if server := flags.serverNamed(); server != "" {
-		servers = []string{server}
-	}
-	rows := askServers(ctx, servers)
-	if app := flags.appNamed(); app != "" {
-		for index := range rows {
-			rows[index].status.Apps = slices.DeleteFunc(rows[index].status.Apps, func(each daemon.AppStatus) bool { return each.Name != app })
-		}
-		rows = slices.DeleteFunc(rows, func(row serverRow) bool { return row.err == nil && len(row.status.Apps) == 0 })
-	}
-	latest := knownLatest()
-	if flags.json() {
-		return printJSON(stdout, overviewJSON(rows, latest))
-	}
-	if len(rows) == 0 {
-		fmt.Fprintln(stdout, noApps(flags, "apps"))
-		return nil
-	}
-	printApps(stdout, rows)
-	printNeeds(stdout, rows, latest)
-	return nil
-}
-
-func welcome(w io.Writer) {
-	fmt.Fprintln(w, terminal.Mark.Render(build.Name)+"  your app on your server. Backups checked every day.")
-	fmt.Fprintln(w)
-	steps := [][]string{
-		{"  " + terminal.Muted.Render("1"), command(w, build.Name+" servers add <user@host>"), terminal.Muted.Render("any server you can ssh to. It gets " + build.Name + " and a name")},
-		{"  " + terminal.Muted.Render("2"), command(w, "cd my-app"), terminal.Muted.Render("the app's folder, a git repository")},
-		{"  " + terminal.Muted.Render("3"), command(w, build.Name+" deploy --app my-app --server <name>"), terminal.Muted.Render("your app, live, with its backups")},
-	}
-	fmt.Fprintln(w, terminal.Table(nil, steps, 0))
-	fmt.Fprintln(w)
-	fmt.Fprintln(w, terminal.Muted.Render("All commands: ")+command(w, build.Name+" help")+terminal.Muted.Render("   Docs: https://moin.run/docs"))
-}
-
-func printNeeds(stdout io.Writer, rows []serverRow, latest string) {
-	var lines []string
-	for _, row := range rows {
-		if row.err != nil {
-			lines = append(lines, terminal.Failed(commands(stdout, explain(row.err))))
-			continue
-		}
-		for _, app := range row.status.Apps {
-			if app.Stopped {
-				lines = append(lines, terminal.Muted.Render(app.Name+" is stopped. Start it with ")+command(stdout, build.Name+" start --app "+app.Name+" --server "+row.server))
-			}
-		}
-		for _, need := range row.status.AllNeeds(row.server) {
-			if need.Soft {
-				lines = append(lines, terminal.Muted.Render(need.Text)+"\n  "+command(stdout, need.Command))
-				continue
-			}
-			lines = append(lines, needLine(stdout, need.Text, need.Command))
-		}
-		if !row.status.Cloud {
-			lines = append(lines, needLine(stdout, row.server+" reports to no watcher. Nobody notices when it is gone.", build.Name+" watcher connect --server "+row.server))
-		}
-		if build.NewerVersion(latest, row.status.Version) {
-			lines = append(lines, outdatedLine(stdout, row.server, latest))
-		}
-	}
-	if len(lines) == 0 {
-		return
-	}
-	fmt.Fprintln(stdout)
-	for _, line := range lines {
-		fmt.Fprintln(stdout, line)
-	}
-}
-
-func needLine(w io.Writer, text, next string) string {
-	return terminal.Warn(text + "\n  " + command(w, next))
-}
-
 func askServers(ctx context.Context, servers []string) []serverRow {
 	ctx, cancel := context.WithTimeout(ctx, statusTimeout)
 	defer cancel()
@@ -495,55 +389,4 @@ func quietStatus(ctx context.Context, server string) (daemon.Status, error) {
 		return daemon.Status{}, errors.New("no answer in time")
 	}
 	return status, err
-}
-
-func printApps(stdout io.Writer, rows []serverRow) {
-	lines := [][]string{}
-	for _, row := range rows {
-		if row.err != nil {
-			lines = append(lines, []string{terminal.Bold.Render(row.server), "", "", badge(stdout, terminal.Badge(terminal.StatusFailed, unreachable(row.err)), unreachable(row.err)), ""})
-			continue
-		}
-		if len(row.status.Apps) == 0 {
-			lines = append(lines, []string{terminal.Bold.Render(row.server), terminal.Muted.Render("no apps"), "", "", ""})
-		}
-		for _, app := range row.status.Apps {
-			domain := strings.Join(app.Addresses, " ")
-			if app.Password {
-				domain += "  " + terminal.Muted.Render("password on")
-			}
-			deploy := "v" + strconv.Itoa(app.Release)
-			if app.Catalog != "" {
-				deploy += "  " + terminal.Muted.Render(app.Catalog+" "+app.Version)
-			}
-			lines = append(lines, []string{terminal.Bold.Render(row.server), app.Name, deploy, appState(stdout, app), domain})
-		}
-	}
-	table(stdout, []string{"SERVER", "APP", "DEPLOY", "STATE", "DOMAIN"}, lines)
-}
-
-type serverJSON struct {
-	Server    string             `json:"server"`
-	Version   string             `json:"version,omitempty"`
-	Latest    string             `json:"latest"`
-	Outdated  bool               `json:"outdated"`
-	Error     string             `json:"error,omitempty"`
-	Apps      []daemon.AppStatus `json:"apps"`
-	Cloud     bool               `json:"cloud"`
-	PublicSSH bool               `json:"public_ssh"`
-}
-
-func overviewJSON(rows []serverRow, latest string) []serverJSON {
-	list := []serverJSON{}
-	for _, row := range rows {
-		entry := serverJSON{Server: row.server, Version: row.status.Version, Latest: latest, Outdated: build.NewerVersion(latest, row.status.Version), Apps: row.status.Apps, Cloud: row.status.Cloud, PublicSSH: row.status.PublicSSH}
-		if row.err != nil {
-			entry.Error = explain(row.err)
-		}
-		if entry.Apps == nil {
-			entry.Apps = []daemon.AppStatus{}
-		}
-		list = append(list, entry)
-	}
-	return list
 }

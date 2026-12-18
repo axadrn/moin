@@ -15,25 +15,26 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
+var deploysThing = Thing{Name: "deploys", Does: "The app's deploys", Actions: []Action{
+	{Args: "[v12]", Does: "The deploys: from where, what, how they ended. With v12: what deploy v12 printed", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: deploys},
+}}
+
 var deployName = regexp.MustCompile(`^v[0-9]+$`)
 
-func deploys(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("deploys", "deploys [--app <app>] [--server <server>] [--json], or deploys v12 --app <app> --server <server>").withApp().withJSON()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	if n := flags.NArg(); n > 0 && deployName.MatchString(flags.Arg(n-1)) {
-		app, rest, err := appFlags(ctx, flags, 1)
+func deploys(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
+	if n := len(c.Args); n > 0 && deployName.MatchString(c.Args[n-1]) {
+		app, rest, err := appFlags(ctx, c, 1)
 		if err != nil {
 			return err
 		}
 		number, _ := strconv.Atoi(strings.TrimPrefix(rest[0], "v"))
-		return onApp(ctx, flags, app, func(server string) error {
+		return onApp(ctx, c, app, func(server string) error {
 			var deploy daemon.DeployLog
 			if err := sshJSON(ctx, server, []string{"deploys", app, strconv.Itoa(number)}, nil, &deploy); err != nil {
 				return err
 			}
-			if flags.json() {
+			if c.JSON() {
 				return printJSON(stdout, deploy)
 			}
 			printDeployLog(stdout, deploy)
@@ -41,7 +42,7 @@ func deploys(ctx context.Context, args []string, stdout io.Writer) error {
 		})
 	}
 	list := []appDeploys{}
-	err := eachApp(ctx, flags, func(server, app string) error {
+	err := eachApp(ctx, c, func(server, app string) error {
 		var records []daemon.DeployRecord
 		if err := sshJSON(ctx, server, []string{"deploys", app}, nil, &records); err != nil {
 			return err
@@ -52,11 +53,11 @@ func deploys(ctx context.Context, args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if flags.json() {
+	if c.JSON() {
 		return printJSON(stdout, list)
 	}
 	if len(list) == 0 {
-		fmt.Fprintln(stdout, noApps(flags, "deploys"))
+		fmt.Fprintln(stdout, noApps(c, "deploys"))
 	}
 	for index, each := range list {
 		if index > 0 {
@@ -126,7 +127,7 @@ func deployState(w io.Writer, deploy daemon.DeployRecord) string {
 }
 
 func hereDeploys(dir string, args []string, stdout io.Writer) error {
-	flags := newFlags("here deploys", "here deploys <app> [n]")
+	flags := newHereFlags("here deploys", "here deploys <app> [n]")
 	if err := flags.parse(args); err != nil {
 		return err
 	}

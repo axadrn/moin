@@ -36,7 +36,7 @@ func TestRepoNeverShowsAToken(t *testing.T) {
 	} {
 		runs, _ := fakeServer(t, `{"app":"shop","head":"3f2a9c1"}`)
 		var out bytes.Buffer
-		err := follow(context.Background(), []string{"set", "--repo", repo, "--branch", "main", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &out)
+		err := run(context.Background(), []string{"follow", "set", "--repo", repo, "--branch", "main", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &out)
 		if !errors.Is(err, daemon.ErrRepoWithSecret) || strings.Contains(err.Error()+out.String(), secret) || readFile(t, runs) != "" {
 			t.Errorf("%q: %v, out %q, ran %q: want a refusal that never shows it", repo, err, out.String(), readFile(t, runs))
 		}
@@ -54,7 +54,7 @@ func TestRepoNeverShowsAToken(t *testing.T) {
 		"git@[2001:db8::1]:you/shop.git":          "git@[2001:db8::1]:you/shop.git",
 	} {
 		_, stdin := fakeServer(t, `{"app":"shop","head":"3f2a9c1"}`)
-		if err := follow(context.Background(), []string{"set", "--repo", repo, "--branch", "main", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{}); err != nil {
+		if err := run(context.Background(), []string{"follow", "set", "--repo", repo, "--branch", "main", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{}); err != nil {
 			t.Errorf("%q: %v", repo, err)
 		}
 		if got := readFile(t, stdin); !strings.Contains(got, `"repo":"`+want+`"`) {
@@ -63,7 +63,7 @@ func TestRepoNeverShowsAToken(t *testing.T) {
 	}
 	fakeServer(t, `{"app":"shop","repo":"https://ada:`+secret+`@github.com/you/shop.git","branch":"main"}`)
 	var out bytes.Buffer
-	if err := follow(context.Background(), []string{"--app", "shop", "--server", "prod", "--json"}, strings.NewReader(""), &out); err != nil || strings.Contains(out.String(), secret) || !strings.Contains(out.String(), "<hidden: it held a password or token>") {
+	if err := run(context.Background(), []string{"follow", "--app", "shop", "--server", "prod", "--json"}, strings.NewReader(""), &out); err != nil || strings.Contains(out.String(), secret) || !strings.Contains(out.String(), "<hidden: it held a password or token>") {
 		t.Errorf("the list: %v, %s", err, out.String())
 	}
 }

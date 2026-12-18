@@ -18,8 +18,16 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
+
+var watcherThing = Thing{Name: "watcher", Does: "Servers that report to " + cloudName, Actions: []Action{
+	{Does: "Which servers report to " + cloudName + ". Your plan", Flags: []Flag{flagJSON}, Run: watcherList},
+	{Name: "connect", Does: "The server reports to " + cloudName + ". Signs you in", Flags: []Flag{flagServer}, Run: watcherConnect},
+	{Name: "disconnect", Does: "It no longer does", Flags: []Flag{flagServer, flagYes}, Run: watcherDisconnect},
+	{Name: "logout", Does: "Sign this laptop out of " + cloudName, Run: watcherLogout},
+}}
 
 const cloudName = build.Name + " cloud"
 
@@ -263,4 +271,116 @@ func cloudLogout(ctx context.Context, stdout io.Writer) error {
 		hint(stdout, "Sign the session out there on", session.URL+"/cloud/settings")
 	}
 	return nil
+}
+
+type serverWatchers struct {
+	Server string `json:"server"`
+	Cloud  bool   `json:"cloud"`
+	Error  string `json:"error,omitempty"`
+}
+
+func watcherList(ctx context.Context, c *Call) error {
+	stdout := c.Stdout
+	if len(c.Args) > 0 {
+		return c.wrong()
+	}
+	list, err := loadServers()
+	if err != nil {
+		return err
+	}
+	servers := []serverWatchers{}
+	toCloud := ""
+	for _, row := range askServers(ctx, list) {
+		server := serverWatchers{Server: row.server, Cloud: row.status.Cloud}
+		if row.err != nil {
+			server.Error = explain(row.err)
+		}
+		if server.Cloud {
+			toCloud = row.server
+		}
+		servers = append(servers, server)
+	}
+	var space *cloudWorkspace
+	if session, err := loadCloudSession(); err == nil {
+		space = &cloudWorkspace{}
+		if _, err := session.call(ctx, http.MethodGet, "/api/cloud", nil, space); err != nil {
+			printError(os.Stderr, err)
+			space = nil
+		} else {
+			space.TrialDaysLeft = trialDaysLeft(*space, time.Now())
+		}
+	}
+	if c.JSON() {
+		return printJSON(stdout, struct {
+			Servers []serverWatchers `json:"servers"`
+			Cloud   *cloudWorkspace  `json:"cloud"`
+		}{servers, space})
+	}
+	if len(servers) == 0 {
+		noServers(stdout)
+	} else {
+		printWatchers(stdout, servers)
+	}
+	switch {
+	case space != nil:
+		fmt.Fprintln(stdout)
+		printCloud(stdout, *space)
+	case toCloud != "":
+		fmt.Fprintln(stdout)
+		hint(stdout, "Sign in to see your plan of "+cloudName+":", build.Name+" watcher connect --server "+toCloud)
+	}
+	return nil
+}
+
+func printWatchers(stdout io.Writer, servers []serverWatchers) {
+	rows := [][]string{}
+	for _, server := range servers {
+		if server.Error != "" {
+			rows = append(rows, []string{terminal.Bold.Render(server.Server), terminal.Muted.Render(server.Error)})
+			continue
+		}
+		watcher := terminal.Warning.Render(daemon.NoWatcher)
+		if server.Cloud {
+			watcher = cloudName
+		}
+		rows = append(rows, []string{terminal.Bold.Render(server.Server), watcher})
+	}
+	table(stdout, []string{"SERVER", "WATCHER"}, rows)
+}
+
+func printCloud(stdout io.Writer, space cloudWorkspace) {
+	plan := space.Plan
+	if space.TrialDaysLeft > 0 {
+		plan = fmt.Sprintf("Trial, %d days left", space.TrialDaysLeft)
+	}
+	fmt.Fprintln(stdout, terminal.Bold.Render(cloudName)+"  "+space.Mail+"  "+terminal.Muted.Render(plan))
+	if space.Status == "paid" || space.Storage > 0 {
+		fmt.Fprintln(stdout, terminal.Muted.Render("Copies: "+human.Size(float64(space.Storage))+" of "+human.Size(float64(space.StorageLimit))))
+	}
+	if space.Billing != "" {
+		fmt.Fprintln(stdout, terminal.Muted.Render("Billing: "+space.Billing))
+	}
+}
+
+func watcherConnect(ctx context.Context, c *Call) error {
+	server, _, err := serverFlags(ctx, c, 0)
+	if err != nil {
+		return err
+	}
+	return cloudConnect(ctx, server, c.Stdin, c.Stdout)
+}
+
+func watcherDisconnect(ctx context.Context, c *Call) error {
+	server, _, err := serverFlags(ctx, c, 0)
+	if err != nil {
+		return err
+	}
+	return cloudDisconnect(ctx, server, c.Yes(), c.Stdin, c.Stdout)
+}
+
+func watcherLogout(ctx context.Context, c *Call) error {
+	if len(c.Args) > 0 {
+		return c.wrong()
+	}
+	return cloudLogout(ctx, c.Stdout)
 }

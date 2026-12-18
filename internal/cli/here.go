@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -16,6 +17,35 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 )
+
+type hereFlags struct {
+	*flag.FlagSet
+	usage string
+}
+
+func newHereFlags(name, usage string) *hereFlags {
+	flags := flag.NewFlagSet(name, flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	return &hereFlags{FlagSet: flags, usage: build.Name + " " + usage}
+}
+
+func (f *hereFlags) parse(args []string) error {
+	if err := parseAnywhere(f.FlagSet, args); err != nil {
+		return usageError(fmt.Sprintf("%s. Usage: `%s`", err, f.usage))
+	}
+	return nil
+}
+
+func (f *hereFlags) wrong() error {
+	return usageError(fmt.Sprintf("usage: `%s`", f.usage))
+}
+
+func (f *hereFlags) oneArg() (string, error) {
+	if f.NArg() != 1 {
+		return "", f.wrong()
+	}
+	return f.Arg(0), nil
+}
 
 func here(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) == 0 {
@@ -35,14 +65,14 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	dir := daemon.StateDir()
 	log := os.Stderr
 	verb, args := args[0], args[1:]
-	name := func() (string, error) { return hereApp(newFlags("here "+verb, "here "+verb+" <name>"), args) }
+	name := func() (string, error) { return hereApp(newHereFlags("here "+verb, "here "+verb+" <name>"), args) }
 	switch verb {
 	case "apps":
 		return printJSON(stdout, daemon.StatusHere(ctx, dir))
 	case "deploy":
 		return hereDeploy(ctx, dir, args, stdin, stdout)
 	case "rollback":
-		flags := newFlags("here rollback", "here rollback <app> [--to 3]")
+		flags := newHereFlags("here rollback", "here rollback <app> [--to 3]")
 		to := flags.Int("to", 0, "the release")
 		app, err := hereApp(flags, args)
 		if err != nil {
@@ -87,7 +117,7 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		value, err := daemon.ComposeHere(dir, app)
 		return respond(stdout, value, err)
 	case "logs":
-		flags := newFlags("here logs", "here logs <app> [--tail 200] [--follow]")
+		flags := newHereFlags("here logs", "here logs <app> [--tail 200] [--follow]")
 		tail := flags.Int("tail", 200, "lines")
 		follow := flags.Bool("follow", false, "follow")
 		app, err := hereApp(flags, args)
@@ -106,7 +136,7 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	case "keys":
 		return hereKeys(args, stdin, stdout)
 	case "update-app":
-		flags := newFlags("here update-app", "here update-app <app> [--version <version>]")
+		flags := newHereFlags("here update-app", "here update-app <app> [--version <version>]")
 		version := flags.String("version", "", "the version, like 2.15.1")
 		app, err := hereApp(flags, args)
 		if err != nil {
@@ -121,7 +151,7 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		}
 		return daemon.SetUpHere(ctx, server)
 	case "backups":
-		flags := newFlags("here backups", "here backups <app> [--from <server>]")
+		flags := newHereFlags("here backups", "here backups <app> [--from <server>]")
 		from := flags.String("from", "", "another server's copies")
 		app, err := hereApp(flags, args)
 		if err != nil {
@@ -137,7 +167,7 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		value, err := daemon.BackupHere(ctx, dir, app, log)
 		return respond(stdout, value, err)
 	case "schedule":
-		flags := newFlags("here schedule", "here schedule <app> [--every 1h] [--keep 7d]")
+		flags := newHereFlags("here schedule", "here schedule <app> [--every 1h] [--keep 7d]")
 		var set daemon.Schedule
 		flags.StringVar(&set.Every, "every", "", "a copy this often")
 		flags.StringVar(&set.Keep, "keep", "", "each kept this long")
@@ -148,7 +178,7 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		value, err := daemon.ScheduleHere(app, set)
 		return respond(stdout, value, err)
 	case "restore":
-		flags := newFlags("here restore", "here restore <app> --to <copy|time|undo-…> [--db <name>] [--from <server>] [--key-stdin]")
+		flags := newHereFlags("here restore", "here restore <app> --to <copy|time|undo-…> [--db <name>] [--from <server>] [--key-stdin]")
 		to := flags.String("to", "", "what to go back to")
 		database := flags.String("db", "", "the database")
 		from := flags.String("from", "", "another server's copies")
@@ -190,7 +220,7 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 }
 
 func hereDeploy(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("here deploy", "here deploy <app> [--folder <folder>] [--image <image>] [--catalog <name> [--domain <domain>]] [--no-copy]")
+	flags := newHereFlags("here deploy", "here deploy <app> [--folder <folder>] [--image <image>] [--catalog <name> [--domain <domain>]] [--no-copy]")
 	noCopy := flags.Bool("no-copy", false, "no copy of the databases before it")
 	folder := flags.String("folder", "", "the folder of the repo the source comes from")
 	image := flags.String("image", "", "a loaded image")
@@ -210,7 +240,7 @@ func hereDeploy(ctx context.Context, dir string, args []string, stdin io.Reader,
 
 func hereExec(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
 	own, command := execArgs(args)
-	flags := newFlags("here exec", "here exec <app> [--service web] [--tty] -- <command>")
+	flags := newHereFlags("here exec", "here exec <app> [--service web] [--tty] -- <command>")
 	service := flags.String("service", "", "the service")
 	tty := flags.Bool("tty", false, "a terminal")
 	app, err := hereApp(flags, own)
@@ -293,7 +323,7 @@ func hereNetworks(ctx context.Context, dir string, args []string, stdout io.Writ
 
 func hereKeys(args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) > 0 && args[0] == "set" {
-		flags := newFlags("here keys set", "here keys set --name <name>")
+		flags := newHereFlags("here keys set", "here keys set --name <name>")
 		name := flags.String("name", "", "the key's name")
 		if err := flags.parse(args[1:]); err != nil {
 			return err
@@ -312,7 +342,7 @@ func hereKeys(args []string, stdin io.Reader, stdout io.Writer) error {
 		return respond(stdout, value, err)
 	}
 	if len(args) > 0 && args[0] == "rm" {
-		flags := newFlags("here keys rm", "here keys rm <name|fingerprint>")
+		flags := newHereFlags("here keys rm", "here keys rm <name|fingerprint>")
 		name, err := hereApp(flags, args[1:])
 		if err != nil {
 			return err
@@ -327,7 +357,7 @@ func hereKeys(args []string, stdin io.Reader, stdout io.Writer) error {
 	return respond(stdout, value, err)
 }
 
-func hereApp(flags *flagSet, args []string) (string, error) {
+func hereApp(flags *hereFlags, args []string) (string, error) {
 	if err := flags.parse(args); err != nil {
 		return "", err
 	}
