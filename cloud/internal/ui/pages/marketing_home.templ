@@ -243,7 +243,7 @@ templ homeRoadsTall() {
 templ homeGuides(guides []model.Guide) {
 	<section id="guides" class="moin-band">
 		@components.BandHead(components.BandHeadProps{Title: "Guides.", Line: "Step by step on your own server."})
-		@guideList(guides)
+		@guideList("", guides)
 		@components.More(components.MoreProps{Href: "/guides", Text: "All guides"})
 	</section>
 }

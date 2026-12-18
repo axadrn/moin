@@ -15,7 +15,7 @@ func Guides(files fs.FS) http.HandlerFunc {
 			renderError(w, "guides unavailable", err)
 			return
 		}
-		render(w, r, pages.Guides(guides))
+		render(w, r, pages.Guides(service.GuideGroups(guides)))
 	}
 }
 
