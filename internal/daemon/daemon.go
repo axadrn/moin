@@ -46,7 +46,6 @@ func Run(ctx context.Context, dir string) error {
 	go a.cleanups(ctx)
 	go keepSecurity(ctx, dir, a)
 	go newFollower(a).loop(ctx)
-	go countKnocks(ctx, dir)
 	newWatch(a).loop(ctx)
 	return nil
 }

@@ -13,7 +13,6 @@ func TestFirewallRules(t *testing.T) {
 	if rules := firewallRules(SecurityConfig{}, true); rules != "" {
 		t.Fatalf("nothing closed, but rules:\n%s", rules)
 	}
-	syn := "tcp flags & (syn | ack) == syn"
 	cases := []struct {
 		name          string
 		config        SecurityConfig
@@ -24,9 +23,8 @@ func TestFirewallRules(t *testing.T) {
 			name:   "ssh only",
 			config: SecurityConfig{SSHOnTailscale: true},
 			want: []string{"policy accept", "ct state established,related accept", "iif lo accept",
-				`iifname != "tailscale0" tcp dport 22 ` + syn + ` counter name knock_ssh drop`,
 				`iifname != "tailscale0" tcp dport 22 drop`},
-			unwants: []string{"policy drop", "dport 80", "dport 443", `name knock_other drop`, "chain forward"},
+			unwants: []string{"policy drop", "dport 80", "dport 443", "counter", "chain forward"},
 		},
 		{
 			name:   "firewall web direct ssh public",
@@ -34,23 +32,18 @@ func TestFirewallRules(t *testing.T) {
 			web:    true,
 			want: []string{"policy drop", "ct state established,related accept", "tcp dport 22 accept",
 				"tcp dport 80 accept", "tcp dport 443 accept", "udp dport 41641 accept",
-				`tcp dport { 23, 2323 } ` + syn + ` counter name knock_telnet drop`,
-				`tcp dport 5432 ` + syn + ` counter name knock_postgres drop`,
-				syn + ` counter name knock_other drop`,
 				"type filter hook forward priority filter - 1; policy accept;",
 				"ct status dnat ct original proto-dst { 80, 443 } accept",
 				`ct status dnat iifname "tailscale0" accept`,
 				"ct status dnat drop"},
-			unwants: []string{`knock_ssh drop`, `knock_http drop`, "\t\tiifname \"tailscale0\" accept"},
+			unwants: []string{"counter", "\t\tiifname \"tailscale0\" accept"},
 		},
 		{
 			name:   "firewall tunnel ssh on tailscale",
 			config: SecurityConfig{Firewall: true, SSHOnTailscale: true, TunnelToken: "token"},
 			want: []string{"policy drop", `iifname "tailscale0" accept`, "udp dport 41641 accept",
-				`tcp dport 22 ` + syn + ` counter name knock_ssh drop`,
-				`tcp dport { 80, 443 } ` + syn + ` counter name knock_http drop`,
 				"ct status dnat drop"},
-			unwants: []string{"tcp dport 80 accept", "tcp dport 443 accept", "\t\ttcp dport 22 accept", "proto-dst { 80, 443 }"},
+			unwants: []string{"tcp dport 80 accept", "tcp dport 443 accept", "\t\ttcp dport 22 accept", "proto-dst { 80, 443 }", "counter"},
 		},
 	}
 	for _, c := range cases {
@@ -63,11 +56,6 @@ func TestFirewallRules(t *testing.T) {
 		for _, unwant := range c.unwants {
 			if strings.Contains(rules, unwant) {
 				t.Errorf("%s: rules have %q:\n%s", c.name, unwant, rules)
-			}
-		}
-		for _, name := range knockNames() {
-			if !strings.Contains(rules, "\tcounter "+knockCounter(name)+" {") {
-				t.Errorf("%s: no counter for %s", c.name, name)
 			}
 		}
 		if path := os.Getenv("MOIN_WRITE_RULES"); path != "" {

@@ -179,8 +179,6 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		return follow(ctx, rest, stdin, stdout)
 	case "registry":
 		return registry(ctx, rest, stdin, stdout)
-	case "knocks":
-		return knocks(ctx, rest, stdout)
 	case "watcher":
 		return watcherCommand(ctx, rest, stdin, stdout)
 	case "config":

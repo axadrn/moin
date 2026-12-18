@@ -222,7 +222,6 @@ func (w *watch) report(ctx context.Context, config Config, containers map[string
 
 func (w *watch) newReport(ctx context.Context, config Config, containers map[string]appContainers, statuses map[string][]protocol.DatabaseBackup, problems map[string]alert.Message) report.Report {
 	r := report.Report{Server: config.Name, Version: build.Version, EverySeconds: int(watchEvery.Seconds()), Apps: []report.App{}}
-	r.Knocks = knocksReport(filepath.Dir(w.apps.dir))
 	r.Alerts = config.Alerts
 	r.Problems = reportProblems(problems)
 	r.Needs = w.reportNeeds(ctx, config, statuses)

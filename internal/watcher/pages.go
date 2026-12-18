@@ -1,24 +1,20 @@
 package watcher
 
 import (
-	"cmp"
 	"slices"
 	"strconv"
 	"strings"
 
-	"github.com/axadrn/moin/internal/human"
-	"github.com/axadrn/moin/internal/report"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
 type summary struct {
-	Servers, Silent       int
-	Apps, Stopped         int
-	StoppedOnPurpose      int
-	Databases, Fine       int
-	Domains, Up           int
-	KnocksToday, KnocksYr int64
-	FirstRed              string
+	Servers, Silent  int
+	Apps, Stopped    int
+	StoppedOnPurpose int
+	Databases, Fine  int
+	Domains, Up      int
+	FirstRed         string
 }
 
 func summarize(servers []ServerView) summary {
@@ -36,8 +32,6 @@ func summarize(servers []ServerView) summary {
 		s.Fine += c.Fine
 		s.Domains += c.Domains
 		s.Up += c.Up
-		s.KnocksToday += c.KnocksToday
-		s.KnocksYr += c.KnocksYr
 		if s.FirstRed == "" {
 			s.FirstRed = c.FirstRed
 		}
@@ -47,9 +41,6 @@ func summarize(servers []ServerView) summary {
 
 func serverCount(server ServerView) summary {
 	s := summary{Servers: 1}
-	if server.Knocks != nil {
-		s.KnocksToday, s.KnocksYr = server.Knocks.Today, server.Knocks.Year
-	}
 	for _, app := range server.Apps {
 		s.Apps++
 		if app.Problem != nil {
@@ -215,39 +206,6 @@ func databasesOf(server ServerView) []database {
 		}
 	}
 	return out
-}
-
-func KnockBars(k report.Knocks, n int) []components.BarRow {
-	type knock struct {
-		bar   components.BarRow
-		count int64
-	}
-	var knocks []knock
-	for name, count := range k.TodayByName {
-		bar := components.BarRow{Label: "Other ports", Value: human.Count(count)}
-		if k.Today > 0 {
-			bar.Share = count * 100 / k.Today
-		}
-		for _, port := range report.KnockPorts {
-			if port.Name == name {
-				bar.Label = port.Label
-				var numbers []string
-				for _, number := range port.Ports {
-					numbers = append(numbers, strconv.Itoa(number))
-				}
-				bar.Note = strings.Join(numbers, ", ")
-			}
-		}
-		knocks = append(knocks, knock{bar, count})
-	}
-	slices.SortFunc(knocks, func(a, b knock) int {
-		return cmp.Or(cmp.Compare(b.count, a.count), cmp.Compare(a.bar.Label, b.bar.Label))
-	})
-	var bars []components.BarRow
-	for _, top := range first(knocks, n) {
-		bars = append(bars, top.bar)
-	}
-	return bars
 }
 
 func (v View) ServerPage(name string) (p ServerProps, ok bool) {

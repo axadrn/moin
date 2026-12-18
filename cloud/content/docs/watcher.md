@@ -37,7 +37,6 @@ Whatever the daemons report. Nothing to set up.
 - the backups, and the last 10 restore checks
 - what the server sees wrong itself: a disk almost full, an app that keeps crashing, a restore check that is late
 - an app you stopped with `moin stop`: grey, not a problem
-- the knocks of the day: connection attempts the firewall dropped
 
 It has a few small pages that show it all: what is fine, what needs you, the outages. The same pages as moin cloud. Nothing on them changes a server.
 
@@ -78,7 +77,7 @@ An email goes through your own SMTP server. moin asks for the password and does 
 - Each report carries them to my-server's watchers. So a watcher alerts there too, when my-server goes silent or a domain is down.
 - Your own watcher and moin cloud do the same. moin cloud also sends a mail to your account.
 - A report only goes over HTTPS, or inside your tailnet. So the tokens never travel in the clear.
-- A watcher sends a server's alerts only to public addresses: a webhook over `https://`, an email through a public SMTP server. It follows no redirect. So a hacked server can't make it knock on its own network.
+- A watcher sends a server's alerts only to public addresses: a webhook over `https://`, an email through a public SMTP server. It follows no redirect. So a hacked server can't make it reach its own network.
 - A webhook or an SMTP server inside your tailnet? Put it in the watcher's own [config](#its-config). What you wrote there goes anywhere.
 
 [CLI](/docs/cli#the-team-and-alerts)
@@ -325,7 +324,7 @@ Open the watcher's address. Type the password from its config. That's it.
 
 You stay signed in for 30 days. A new password in the config signs everyone out. Sign out is at the top of every page. Over HTTPS the sign-in only travels over HTTPS. Behind a proxy, the proxy says so with `X-Forwarded-Proto: https`. Caddy does that by itself.
 
-The pages are the same as in moin cloud. The overview shows what needs you first, one line per server, then each server, the alerts and the backups. A server's page shows what needs you there, each thing with its detail or the command that settles it, then its apps, their domains as seen from outside, its databases and its knocks. Alerts shows every outage and the last 10 restore checks of each database.
+The pages are the same as in moin cloud. The overview shows what needs you first, one line per server, then each server, the alerts and the backups. A server's page shows what needs you there, each thing with its detail or the command that settles it, then its apps, their domains as seen from outside, and its databases. Alerts shows every outage and the last 10 restore checks of each database.
 
 The pages load themselves again every minute. They run no script and load nothing from elsewhere.
 

@@ -87,9 +87,7 @@ Docker Compose starts it. `update.sh` runs Compose, not moin. So moin.run never 
 
 Its traffic comes in through a Cloudflare Tunnel. No port is open.
 
-The server also runs moin's daemon, as [a server without apps](/docs/security#a-server-without-apps). The daemon keeps the firewall shut. It counts the knocks. It reports them. The knocks on the home page are those.
-
-If moin.run is down, only that number is missing. Nothing else needs moin.run.
+No moin runs on it. The provider's firewall keeps every port shut. It lets in only Tailscale, UDP port 41641, and ping. The owner reaches the server with `tailscale ssh`.
 
 ## How moin.run goes live
 
@@ -161,7 +159,6 @@ The preflight of step 6 stops a missing or wrong env var. Then the running site 
 | `DOMAIN` | The site's address, without `https://`. `compose.yml` makes `APP_URL` of it. |
 | `COMPOSE_FILE` | `compose.yml:compose.tunnel.yml`, to run the site behind the tunnel. |
 | `TUNNEL_TOKEN` | The Cloudflare Tunnel's token, for `cloudflared` in `compose.tunnel.yml`. |
-| `KNOCKS_SERVER` | The server whose knocks the home page counts: `<workspace id>/<server name>`. |
 | `EMAIL_FROM` | The sender of every mail. `restore-check.sh` mails its owner here too. |
 | `CLOUDFLARE_ACCOUNT_ID` | The Cloudflare account that sends the mail. |
 | `CLOUDFLARE_API_TOKEN` | A Cloudflare API token that may send mail. |

@@ -25,7 +25,6 @@ type Report struct {
 	Version      string   `json:"version"`
 	EverySeconds int      `json:"every_seconds"`
 	Apps         []App    `json:"apps"`
-	Knocks       *Knocks  `json:"knocks,omitempty"`
 	Alerts       []Alert  `json:"alerts,omitempty"`
 	Problems     []string `json:"problems,omitempty"`
 	Needs        []Need   `json:"needs,omitempty"`
@@ -47,13 +46,6 @@ type Alert struct {
 	Password string `yaml:"password,omitempty" json:"password,omitempty"`
 	From     string `yaml:"from,omitempty" json:"from,omitempty"`
 	Secret   string `yaml:"secret,omitempty" json:"secret,omitempty"`
-}
-
-type Knocks struct {
-	Today       int64            `json:"today"`
-	Year        int64            `json:"year"`
-	Total       int64            `json:"total"`
-	TodayByName map[string]int64 `json:"today_by_name"`
 }
 
 type App struct {

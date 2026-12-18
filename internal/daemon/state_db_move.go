@@ -17,7 +17,7 @@ func moveToStateDB(dir string) error {
 		return nil
 	}
 	err := changeState(dir, func(tx *sql.Tx) error {
-		for _, move := range []func(*sql.Tx, string) error{moveRestores, moveAlerts, moveBackups, moveKnocks} {
+		for _, move := range []func(*sql.Tx, string) error{moveRestores, moveAlerts, moveBackups} {
 			if err := move(tx, dir); err != nil {
 				return err
 			}
@@ -82,40 +82,6 @@ func moveBackups(tx *sql.Tx, dir string) error {
 		if err := insertState(tx, database, s); err != nil {
 			return err
 		}
-	}
-	return nil
-}
-
-func moveKnocks(tx *sql.Tx, dir string) error {
-	file := filepath.Join(dir, "knocks.db")
-	if !exists(file) {
-		return nil
-	}
-	old, err := sql.Open("sqlite", "file:"+file+"?mode=rw&_pragma=busy_timeout(5000)")
-	if err != nil {
-		slog.Warn("knocks.db is left out", "error", err)
-		return nil
-	}
-	defer old.Close()
-	rows, err := old.Query(`SELECT minute, name, count FROM knocks`)
-	if err != nil {
-		slog.Warn("knocks.db is left out", "error", err)
-		return nil
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var minute, count int64
-		var name string
-		if err := rows.Scan(&minute, &name, &count); err != nil {
-			slog.Warn("knocks.db is left out", "error", err)
-			return nil
-		}
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO knocks (minute, name, count) VALUES (?, ?, ?)`, minute, name, count); err != nil {
-			return err
-		}
-	}
-	if err := rows.Err(); err != nil {
-		slog.Warn("knocks.db is left out", "error", err)
 	}
 	return nil
 }
