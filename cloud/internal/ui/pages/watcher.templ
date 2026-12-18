@@ -40,10 +40,8 @@ templ WatcherServer(p WatcherServerProps) {
 	@components.Status(components.StatusProps{State: serverState(p.Server), Text: serverWord(p.Server), Note: serverNote(p.Server)})
 	if p.Server.Outdated {
 		<p class="moin-text moin-muted">
-			{ "Outdated, newest " + p.Server.Latest + ". On your laptop: " }
+			{ "Outdated, newest " + p.Server.Latest + ". On your computer: " }
 			@components.InlineCode(build.Name + " update")
-			{ "then " }
-			@components.InlineCode(build.Name + " server update --server " + p.Server.Name)
 		</p>
 	}
 	if needs := p.Server.NeedsYou(); len(needs) > 0 {

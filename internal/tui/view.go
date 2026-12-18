@@ -455,10 +455,9 @@ func (m *model) serverFacts(width int) []string {
 		fact("Apps", apps),
 	}
 	if build.NewerVersion(m.cli.Latest, status.Version) {
-		lines = append(lines, fact("Outdated", terminal.Muted.Render("newest "+m.cli.Latest)))
-		for _, command := range m.cli.Update(server.name) {
-			lines = append(lines, fact("", terminal.Accent.Render(command)))
-		}
+		lines = append(lines,
+			fact("Outdated", terminal.Muted.Render("newest "+m.cli.Latest)),
+			fact("", terminal.Accent.Render(build.Name+" update")))
 	}
 	if status.Cloud {
 		lines = append(lines, fact("Cloud", build.Name+" cloud"))
