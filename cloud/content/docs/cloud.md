@@ -107,7 +107,7 @@ moin alert add telegram --server my-server --token <bot token> --chat-id <chat i
 moin alert add email --server my-server --to ada@example.com --smtp smtp.example.com:587 --user alerts@example.com
 ```
 
-Leave out `--token`, and moin asks for it and does not show it.
+Leave out `--token` and `--chat-id`, and moin asks for the token and does not show it. Then send your bot a message, or add it to your group or channel. moin finds the chat. A bot with a webhook needs `--chat-id`.
 
 An email goes through your own SMTP server. moin asks for the password and does not show it. In a script, pipe it in. The SMTP server must offer STARTTLS, most do on port 587, or speak TLS from the start, as on port 465. Without TLS nothing is sent, so the password never travels in the clear. Is the user not an address? Add `--from alerts@example.com`.
 

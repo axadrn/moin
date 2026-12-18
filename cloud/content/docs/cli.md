@@ -263,7 +263,7 @@ In a script, `moin backup set --bucket` takes `--endpoint` and `--access-key` to
 | Command | What it does | Example |
 | --- | --- | --- |
 | `moin alert` | Where each server sends its alerts, numbered. `--server` narrows it to one. `--json` prints JSON. | `moin alert --server web-1` |
-| `moin alert add telegram` | Alerts to Telegram. Takes `--token` and `--chat-id`. | `moin alert add telegram --token <bot-token> --chat-id <id> --server web-1` |
+| `moin alert add telegram` | Alerts to Telegram. Takes `--token` and `--chat-id`. On a terminal it asks for the token, then finds the chat from the next message to your bot. | `moin alert add telegram --token <bot-token> --chat-id <id> --server web-1` |
 | `moin alert add slack` | Alerts to Slack. `discord` takes `--url` too. | `moin alert add slack --url https://hooks.slack.com/… --server web-1` |
 | `moin alert add webhook` | Alerts as JSON to your own `--url`, signed. Prints the signing secret once. [Webhooks](/docs/cloud#webhooks) | `moin alert add webhook --url https://example.com/hook --server web-1` |
 | `moin alert add email` | Alerts by email through your `--smtp` server (`host:port`, STARTTLS, or TLS on port 465). Takes `--to` and `--user`. The password is asked or read from stdin. `--from` when the user is not an address. | `moin alert add email --to you@example.com --smtp smtp.example.com:587 --user you@example.com --server web-1` |
