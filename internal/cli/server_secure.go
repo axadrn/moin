@@ -51,10 +51,7 @@ func offerClose(ctx context.Context, server string, stdin io.Reader, stdout io.W
 func secure(ctx context.Context, c *Call) error {
 	stdin, stdout := c.Stdin, c.Stdout
 	tunnel := c.Flag("tunnel")
-	server, _, err := serverFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	server := c.Server()
 	if tunnel != "" && tunnel != "off" {
 		return fmt.Errorf("--tunnel takes only off: %s", c.usage())
 	}

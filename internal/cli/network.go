@@ -11,11 +11,11 @@ import (
 
 var networkThing = Thing{Name: "network", Does: "The networks that connect apps on a server", Actions: []Action{
 	{Does: "The networks that connect apps on a server", Flags: []Flag{flagServer, flagJSON}, Run: networks},
-	{Name: "add", Args: "<name>", Does: "Put the app on one. The apps there reach it by its name", Flags: []Flag{
+	{Name: "add", Args: "<name>", Asks: []Ask{{"Which network?", ""}}, Needs: []string{"app", "server"}, Does: "Put the app on one. The apps there reach it by its name", Flags: []Flag{
 		{"service", "<service>", "the service on it, the main one when left out"},
 		flagApp, flagServer,
 	}, Run: addNetwork},
-	{Name: "rm", Args: "<name>", Does: "Take the app off one. For the last app it asks first: the network goes", Flags: []Flag{
+	{Name: "rm", Args: "<name>", Asks: []Ask{{"Which network?", ""}}, Needs: []string{"app", "server"}, Does: "Take the app off one. For the last app it asks first: the network goes", Flags: []Flag{
 		{"service", "<service>", "the service on it, the main one when left out"},
 		flagApp, flagServer, flagYes,
 	}, Run: removeNetwork},
@@ -72,14 +72,7 @@ func removeNetwork(ctx context.Context, c *Call) error {
 func changeNetwork(ctx context.Context, c *Call, verb string) error {
 	stdout := c.Stdout
 	service := c.Flag("service")
-	app, rest, err := appFlags(ctx, c, 1)
-	if err != nil {
-		return err
-	}
-	if len(rest) != 1 {
-		return c.wrong()
-	}
-	name := rest[0]
+	app, name := c.App(), c.Args[0]
 	return onApp(ctx, c, app, func(server string) error {
 		if verb == "rm" && lastOn(networksOf(ctx, server), app, name) {
 			if err := confirm(ctx, c.Yes(), fmt.Sprintf("%s is the last app on %s. Take it off and remove the network %s?", app, name, name)); err != nil {
