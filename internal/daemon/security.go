@@ -2,14 +2,12 @@ package daemon
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -22,15 +20,12 @@ const (
 )
 
 type SecurityConfig struct {
-	SSHOnTailscale bool   `yaml:"ssh_on_tailscale,omitempty" json:"ssh_on_tailscale,omitempty"`
-	Firewall       bool   `yaml:"firewall,omitempty" json:"firewall,omitempty"`
-	TunnelToken    string `yaml:"tunnel_token,omitempty" json:"tunnel_token,omitempty"`
+	SSHOnTailscale bool   `yaml:"ssh_on_tailscale,omitempty"`
+	Firewall       bool   `yaml:"firewall,omitempty"`
+	TunnelToken    string `yaml:"tunnel_token,omitempty"`
 }
 
-func loadSecurity(dir string) (config SecurityConfig, set bool, err error) {
-	if exists(serverJSON(dir)) {
-		return SecurityConfig{}, false, fmt.Errorf("%s is not moved into %s yet: the daemon moves it when it starts", serverJSON(dir), ConfigFile())
-	}
+func loadSecurity() (config SecurityConfig, set bool, err error) {
 	whole, err := readConfig()
 	if err != nil || whole.Security == nil {
 		return SecurityConfig{}, false, err
@@ -38,55 +33,8 @@ func loadSecurity(dir string) (config SecurityConfig, set bool, err error) {
 	return *whole.Security, true, nil
 }
 
-func moveServerJSON(dir string) error {
-	if !exists(serverJSON(dir)) {
-		return nil
-	}
-	return changeSecurity(dir, func(*Config) {})
-}
-
-func changeSecurity(dir string, change func(*Config)) error {
-	err := changeConfig(func(config *Config) error {
-		if config.Security == nil {
-			old, err := readServerJSON(dir)
-			if err != nil {
-				return err
-			}
-			config.Security = old
-		}
-		change(config)
-		return nil
-	})
-	if err != nil {
-		return err
-	}
-	if err := os.Remove(serverJSON(dir)); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	return nil
-}
-
-func readServerJSON(dir string) (*SecurityConfig, error) {
-	body, err := os.ReadFile(serverJSON(dir))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	var old SecurityConfig
-	if err := json.Unmarshal(body, &old); err != nil {
-		return nil, fmt.Errorf("%s is broken, so nothing closes or opens until it is gone: %w. Fix the JSON in it: deleting it forgets the tunnel", serverJSON(dir), err)
-	}
-	return &old, nil
-}
-
-func serverJSON(dir string) string {
-	return filepath.Join(dir, "server.json")
-}
-
-func ServerHere(ctx context.Context, dir string) bool {
-	return exists(ConfigFile()) || exists(firewallFile) || tableLoaded(ctx) || exists(serverJSON(dir))
+func ServerHere(ctx context.Context) bool {
+	return exists(ConfigFile()) || exists(firewallFile) || tableLoaded(ctx)
 }
 
 type security struct {
@@ -133,8 +81,8 @@ func (s *security) web() bool {
 	return s.config.TunnelToken == "" && s.apps.hasApps()
 }
 
-func PublicSSHHere(ctx context.Context, dir string) bool {
-	config, _, _ := loadSecurity(dir)
+func PublicSSHHere(ctx context.Context) bool {
+	config, _, _ := loadSecurity()
 	return publicSSH(ctx, config)
 }
 
@@ -159,10 +107,7 @@ func SecureHere(ctx context.Context, dir string, change Secure, out io.Writer) (
 	if err := installNft(ctx, out); err != nil {
 		return Security{}, err
 	}
-	if err := moveServerJSON(dir); err != nil {
-		return Security{}, err
-	}
-	config, _, err := loadSecurity(dir)
+	config, _, err := loadSecurity()
 	if err != nil {
 		return Security{}, err
 	}
@@ -219,7 +164,7 @@ func armGuard(ctx context.Context) error {
 }
 
 func ConfirmHere(ctx context.Context, dir string) (Security, error) {
-	config, _, err := loadSecurity(dir)
+	config, _, err := loadSecurity()
 	if err != nil {
 		return Security{}, fmt.Errorf("%w. The guard stays: within 2 minutes port 22 opens again", err)
 	}
@@ -244,11 +189,7 @@ func UnlockHere(ctx context.Context, dir string) error {
 
 func unlockSSH(ctx context.Context, dir string) error {
 	s := &security{apps: newApps(dir)}
-	old, oldErr := readServerJSON(dir)
 	whole, read := readConfig()
-	if read == nil && whole.Security == nil {
-		whole.Security = old
-	}
 	if read == nil && whole.Security != nil {
 		s.config = *whole.Security
 	}
@@ -257,11 +198,12 @@ func unlockSSH(ctx context.Context, dir string) error {
 	opened := errors.Join(setFirewall(ctx, rules, true), startSSHD(ctx))
 
 	saved := read
-	if saved == nil && (whole.Security != nil || oldErr != nil) {
-		saved = changeSecurity(dir, func(whole *Config) {
+	if saved == nil && whole.Security != nil {
+		saved = changeConfig(func(whole *Config) error {
 			if whole.Security != nil {
 				whole.Security.SSHOnTailscale = false
 			}
+			return nil
 		})
 	}
 	if saved != nil {
@@ -270,11 +212,11 @@ func unlockSSH(ctx context.Context, dir string) error {
 	return errors.Join(opened, saved)
 }
 
-func keepSecurity(ctx context.Context, dir string, a *apps) {
+func keepSecurity(ctx context.Context, a *apps) {
 	ticker := time.NewTicker(securityEvery)
 	defer ticker.Stop()
 	for {
-		if err := putBackSecurity(ctx, dir, a); err != nil {
+		if err := putBackSecurity(ctx, a); err != nil {
 			slog.Error("security", "problem", err)
 		}
 		select {
@@ -285,11 +227,8 @@ func keepSecurity(ctx context.Context, dir string, a *apps) {
 	}
 }
 
-func putBackSecurity(ctx context.Context, dir string, a *apps) error {
-	if err := moveServerJSON(dir); err != nil {
-		return err
-	}
-	config, set, err := loadSecurity(dir)
+func putBackSecurity(ctx context.Context, a *apps) error {
+	config, set, err := loadSecurity()
 	if err != nil || !set {
 		return err
 	}
@@ -310,7 +249,7 @@ func (s *security) apply(ctx context.Context) error {
 }
 
 func (s *security) rulesNow() (string, error) {
-	config, _, err := loadSecurity(filepath.Dir(s.apps.dir))
+	config, _, err := loadSecurity()
 	if err != nil {
 		return "", err
 	}

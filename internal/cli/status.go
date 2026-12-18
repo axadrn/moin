@@ -254,9 +254,6 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	if err != nil {
 		return err
 	}
-	if oldDaemon(info.version) {
-		return oldDaemonError(server, info.version)
-	}
 	var status daemon.Status
 	tooOld := false
 	if info.version != "" {

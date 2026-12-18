@@ -206,13 +206,15 @@ func updateSelf(ctx context.Context, path string, stdout io.Writer) error {
 	return nil
 }
 
+const oldestServer = "v1.0.0-beta.48"
+
 func updateServer(ctx context.Context, server, public string, stdin io.Reader, stdout io.Writer) error {
 	info, err := probe(ctx, server)
 	if err != nil {
 		return err
 	}
-	if oldDaemon(info.version) {
-		return oldDaemonError(server, info.version)
+	if build.IsRelease(info.version) && build.NewerVersion(oldestServer, info.version) {
+		return fmt.Errorf("%s runs %s %s, too old to update from here. Download %s %s from %s/tag/%s, run its `update --server %s`, then run `%s update --server %s` again with this CLI. Do not uninstall %s or add the server again", server, build.Name, info.version, build.Name, oldestServer, build.Releases, oldestServer, server, build.Name, server, build.Name)
 	}
 	if info.version == "" {
 		return noMoin(server)

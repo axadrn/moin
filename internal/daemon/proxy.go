@@ -239,7 +239,7 @@ func (a *apps) ensureProxy(ctx context.Context, locked string, logf func(string,
 		mode = a.proxyMode()
 	}
 	if mode == "" {
-		_, _, err := loadSecurity(filepath.Dir(a.dir))
+		_, _, err := loadSecurity()
 		return fmt.Errorf("the proxy stays as it is: %v", err)
 	}
 	if _, err := a.output(ctx, "docker", "network", "inspect", proxyNetwork); err != nil {
@@ -350,7 +350,7 @@ func (a *apps) serveWeb(ctx context.Context, app string, logf func(string, ...an
 	if err := a.ensureProxy(ctx, app, logf); err != nil {
 		return err
 	}
-	config, set, err := loadSecurity(filepath.Dir(a.dir))
+	config, set, err := loadSecurity()
 	if err != nil || !set {
 		return err
 	}
