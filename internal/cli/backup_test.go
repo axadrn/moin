@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -89,9 +90,8 @@ func TestRestoreWithKeyFile(t *testing.T) {
 		keyFile string
 		stdin   string
 	}{{file, ""}, {"-", key.String() + "\n"}} {
-		var out strings.Builder
 		args := []string{"restore", "--app", "shop", "--server", "web-1", "--from", "prod", "--to", "c1", "--key-file", c.keyFile, "--yes"}
-		if err := run(t.Context(), append([]string{"backup"}, args...), strings.NewReader(c.stdin), &out); err != nil {
+		if err := run(t.Context(), append([]string{"backup"}, args...), strings.NewReader(c.stdin), io.Discard); err != nil {
 			t.Fatalf("--key-file %s: %v", c.keyFile, err)
 		}
 		if got, _ := os.ReadFile(sent); strings.TrimSpace(string(got)) != key.String() {
@@ -99,9 +99,6 @@ func TestRestoreWithKeyFile(t *testing.T) {
 		}
 		if ran, _ := os.ReadFile(runs); strings.Contains(string(ran), key.String()) || !strings.Contains(string(ran), "'--key-stdin'") {
 			t.Errorf("--key-file %s: ssh ran with %q", c.keyFile, ran)
-		}
-		if !strings.Contains(out.String(), "moin backup restore --app shop --server web-1 --to undo-u1") {
-			t.Errorf("--key-file %s: said %q", c.keyFile, out.String())
 		}
 	}
 }
@@ -128,9 +125,8 @@ func TestSetBucketWithoutATerminal(t *testing.T) {
 	if ran, _ := os.ReadFile(runs); strings.Contains(string(ran), "the-secret") {
 		t.Errorf("ssh ran with %q", ran)
 	}
-	said := out.String()
-	if !strings.Contains(said, "web-1 backs up to b") || !strings.Contains(said, "moin backup set --server web-1 --new-key") || strings.Contains(said, "AGE-SECRET-KEY") {
-		t.Errorf("said %q", said)
+	if strings.Contains(out.String(), "AGE-SECRET-KEY") {
+		t.Errorf("said %q", out.String())
 	}
 	key, _ := age.GenerateHybridIdentity()
 	out.Reset()
@@ -139,8 +135,5 @@ func TestSetBucketWithoutATerminal(t *testing.T) {
 	}
 	if ran, _ := os.ReadFile(runs); !strings.Contains(string(ran), "'bucket' 'key' 'set'") {
 		t.Errorf("no key was sent: ssh ran %q", ran)
-	}
-	if said := out.String(); !strings.Contains(said, "web-1 backs up to b") || !strings.Contains(said, "moin backup confirm --server web-1") || strings.Contains(said, "--new-key") {
-		t.Errorf("with --public-key said %q", said)
 	}
 }

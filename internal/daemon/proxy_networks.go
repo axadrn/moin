@@ -12,7 +12,7 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-func routedServices(detected protocol.Detected) []string {
+func domainServices(detected protocol.Detected) []string {
 	list := []string{}
 	if len(detected.Domains) > 0 || detected.Instant != "" {
 		list = append(list, detected.Service)
@@ -44,7 +44,7 @@ func proxyNetworkOf(service map[string]any) string {
 func proxyNetworks(config map[string]any, detected protocol.Detected) []string {
 	services, _ := config["services"].(map[string]any)
 	keys := []string{}
-	for _, name := range routedServices(detected) {
+	for _, name := range domainServices(detected) {
 		service, _ := services[name].(map[string]any)
 		if key := proxyNetworkOf(service); !slices.Contains(keys, key) {
 			keys = append(keys, key)
