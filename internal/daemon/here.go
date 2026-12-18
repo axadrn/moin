@@ -83,7 +83,7 @@ func DeployHere(ctx context.Context, dir string, d Deploy, out io.Writer) (Resul
 		start.Image, start.ImageName = image, d.Image
 	}
 	before := a.live(d.App)
-	result, err := a.deployHere(ctx, start, out)
+	result, err := a.deployHere(ctx, newBackups(a), start, out)
 	if err != nil {
 		return result, err
 	}
@@ -97,7 +97,7 @@ func ApplyHere(ctx context.Context, dir, app string, out io.Writer) (Result, err
 	if err := a.mustHave(app); err != nil {
 		return Result{}, err
 	}
-	return a.deployHere(ctx, a.newStart(app), out)
+	return a.deployHere(ctx, newBackups(a), a.newStart(app), out)
 }
 
 func StopHere(ctx context.Context, dir, app string) error {
@@ -162,9 +162,9 @@ func (a *apps) newStart(app string) protocol.DeployStart {
 	}
 }
 
-func (a *apps) deployHere(ctx context.Context, start protocol.DeployStart, out io.Writer) (Result, error) {
+func (a *apps) deployHere(ctx context.Context, b *backups, start protocol.DeployStart, out io.Writer) (Result, error) {
 	logf := func(format string, args ...any) { fmt.Fprintf(out, format+"\n", args...) }
-	detected, err := a.runDeploy(ctx, &start, logf)
+	detected, err := a.runDeploy(ctx, b, &start, logf)
 	if err != nil {
 		return Result{App: start.App, Release: start.Number}, err
 	}
@@ -191,8 +191,7 @@ func (a *apps) reachable(detected protocol.Detected) []string {
 	for _, service := range slices.Sorted(maps.Keys(detected.ServiceDomains)) {
 		list = append(list, detected.ServiceDomains[service]...)
 	}
-	tunnel := a.proxyMode != nil && a.proxyMode() == "tunnel"
-	if detected.Instant != "" && !tunnel {
+	if detected.Instant != "" && !tunnelOn() {
 		list = append(list, detected.Instant)
 	}
 	return list

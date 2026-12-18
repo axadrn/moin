@@ -45,6 +45,32 @@ type Watcher struct {
 	Token string `yaml:"token" json:"token"`
 }
 
+type SecurityConfig struct {
+	SSHOnTailscale bool   `yaml:"ssh_on_tailscale,omitempty"`
+	Firewall       bool   `yaml:"firewall,omitempty"`
+	TunnelToken    string `yaml:"tunnel_token,omitempty"`
+}
+
+func loadSecurity() (config SecurityConfig, set bool, err error) {
+	whole, err := readConfig()
+	if err != nil || whole.Security == nil {
+		return SecurityConfig{}, false, err
+	}
+	return *whole.Security, true, nil
+}
+
+func (c SecurityConfig) proxyMode() string {
+	if c.TunnelToken != "" {
+		return "tunnel"
+	}
+	return "direct"
+}
+
+func tunnelOn() bool {
+	config, _, _ := loadSecurity()
+	return config.TunnelToken != ""
+}
+
 func (c Config) cloud() *Watcher {
 	for _, watcher := range c.Watchers {
 		if strings.TrimRight(watcher.URL, "/") == build.CloudURL() {

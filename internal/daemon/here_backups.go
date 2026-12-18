@@ -28,7 +28,7 @@ func BackupsHere(ctx context.Context, dir, app, from string) ([]protocol.Databas
 	if err := a.mustHave(app); err != nil {
 		return nil, err
 	}
-	b := a.backups
+	b := newBackups(a)
 	b.other = from
 	statuses := []protocol.DatabaseBackup{}
 	for _, database := range b.databases(ctx, app) {
@@ -48,7 +48,7 @@ func BackupHere(ctx context.Context, dir, app string, out io.Writer) ([]Copied, 
 	if err := a.mustHave(app); err != nil {
 		return nil, err
 	}
-	b := a.backups
+	b := newBackups(a)
 	if !b.on() {
 		name := b.config().Name
 		return nil, fmt.Errorf("`%s backup add` copies into a bucket, and %s has none: set one with `%s`. Without one, the copies on its schedule go to %s cloud, when it watches %s", build.Name, name, serverCommand(name, "backup", "set", "--bucket", "<name>"), build.Name, name)
@@ -98,20 +98,19 @@ type Restored struct {
 }
 
 func RestoreHere(ctx context.Context, dir string, r Restore, out io.Writer) (Restored, error) {
-	return restoreHere(ctx, newApps(dir), r, out)
+	return restoreHere(ctx, newBackups(newApps(dir)), r, out)
 }
 
-func restoreHere(ctx context.Context, a *apps, r Restore, out io.Writer) (Restored, error) {
-	if err := a.mustHave(r.App); err != nil {
+func restoreHere(ctx context.Context, b *backups, r Restore, out io.Writer) (Restored, error) {
+	if err := b.apps.mustHave(r.App); err != nil {
 		return Restored{}, err
 	}
 	if r.To == BeforeSQL {
 		var err error
-		if r.Database, r.To, err = a.beforeSQLCopy(r.App); err != nil {
+		if r.Database, r.To, err = b.apps.beforeSQLCopy(r.App); err != nil {
 			return Restored{}, err
 		}
 	}
-	b := a.backups
 	b.other = r.From
 	if r.Key != "" {
 		key, err := age.ParseHybridIdentity(strings.TrimSpace(r.Key))
@@ -229,7 +228,7 @@ func CheckBucketHere(ctx context.Context, dir string) (BucketCheck, error) {
 	if cloud := config.cloud(); cloud != nil {
 		check.Cloud = takesCopies(ctx, *cloud)
 	}
-	check.Checked = lastChecked(newApps(dir).backups.statuses(ctx))
+	check.Checked = lastChecked(newBackups(newApps(dir)).statuses(ctx))
 	if config.Bucket == nil {
 		return check, nil
 	}
@@ -305,7 +304,7 @@ type KeyCopy struct {
 }
 
 func KeyCopyHere(ctx context.Context, dir string, out io.Writer) (*KeyCopy, error) {
-	b := newApps(dir).backups
+	b := newBackups(newApps(dir))
 	var smallest *KeyCopy
 	var smallestDatabase protocol.Database
 	smallestSize := int64(0)
@@ -327,7 +326,7 @@ func KeyCopyHere(ctx context.Context, dir string, out io.Writer) (*KeyCopy, erro
 }
 
 func SendCopyHere(ctx context.Context, dir string, copy KeyCopy, out io.Writer) error {
-	b := newApps(dir).backups
+	b := newBackups(newApps(dir))
 	database, err := b.one(copy.App, copy.Database)
 	if err != nil {
 		return err
@@ -416,7 +415,8 @@ func ConnectWatcherHere(ctx context.Context, dir string, watcher Watcher) error 
 	if err != nil {
 		return err
 	}
-	if err := newWatch(newApps(dir)).send(ctx, config, watcher); err != nil {
+	a := newApps(dir)
+	if err := newWatch(a, newBackups(a)).send(ctx, config, watcher); err != nil {
 		return fmt.Errorf("%s cloud did not take a report, so the server does not report there: %w", build.Name, err)
 	}
 	return changeConfig(func(config *Config) error {

@@ -3,7 +3,7 @@ package pages
 import (
 	"net/url"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
@@ -16,7 +16,7 @@ type CloudLoginProps struct {
 
 templ CloudLogin(p CloudLoginProps) {
 	@cloudAuth("Sign in") {
-		<h1 class="moin-title">Sign in to { brand.Name } cloud</h1>
+		<h1 class="moin-title">Sign in to { build.Name } cloud</h1>
 		if p.GitHub {
 			@components.Button(components.ButtonProps{Kind: components.Primary, Href: "/auth/github?" + url.Values{"next": {p.Next}}.Encode()}) {
 				@components.Icon("git-hub")
@@ -63,7 +63,7 @@ templ CloudLinkSent(mail string) {
 
 templ CloudLink(token, next string) {
 	@cloudAuth("Sign in") {
-		<h1 class="moin-title">Sign in to { brand.Name } cloud</h1>
+		<h1 class="moin-title">Sign in to { build.Name } cloud</h1>
 		<p class="moin-text moin-muted">One click and you are in.</p>
 		@components.Form(components.FormProps{Action: "/login/link", Values: map[string]string{"token": token, "next": next}}) {
 			@components.Button(components.ButtonProps{Type: "submit", Kind: components.Primary}) {
@@ -100,7 +100,7 @@ templ CloudCLI(code, mail string) {
 		<p class="moin-title moin-mono moin-center">{ code }</p>
 		<p class="moin-small moin-muted">
 			{ "Allow it only when you just ran " }
-			@components.InlineCode(brand.Name + " cloud connect")
+			@components.InlineCode(build.Name + " cloud connect")
 			{ " and the codes match. The CLI then acts as " + mail + "." }
 		</p>
 		@components.Form(components.FormProps{Action: "/cli", Values: map[string]string{"code": code}}) {

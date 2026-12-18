@@ -9,10 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/axadrn/moin/cloud/internal/github"
-	"github.com/axadrn/moin/cloud/internal/mailer"
+	"github.com/axadrn/moin/cloud/internal/service"
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
-	"github.com/axadrn/moin/cloud/internal/workspace"
 	"github.com/axadrn/moin/internal/build"
 )
 
@@ -31,7 +29,7 @@ func (c *Cloud) SendLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	next := localPath(r.PostFormValue("next"))
-	mail, err := workspace.CleanMail(r.PostFormValue("mail"))
+	mail, err := service.CleanMail(r.PostFormValue("mail"))
 	if err != nil {
 		w.WriteHeader(http.StatusBadRequest)
 		render(w, r, pages.CloudLogin(pages.CloudLoginProps{Next: next, GitHub: c.github.On(), Mail: r.PostFormValue("mail"), Problem: "That is not an email address."}))
@@ -49,7 +47,7 @@ func (c *Cloud) SendLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	link := c.appURL + "/login/link?" + url.Values{"token": {token}, "next": {next}}.Encode()
-	message := mailer.Message{
+	message := service.Mail{
 		To:      mail,
 		Subject: "Sign in to " + build.Name + " cloud",
 		Text:    "Open this link to sign in to " + build.Name + " cloud:\n\n" + link + "\n\nIt works once, for 15 minutes. If you did not ask for it, ignore this mail.",
@@ -120,7 +118,7 @@ func (c *Cloud) GitHubBack(w http.ResponseWriter, r *http.Request) {
 	}
 	http.SetCookie(w, &http.Cookie{Name: githubStateCookie, Value: "", Path: "/auth/github", MaxAge: -1})
 	mail, err := c.github.Mail(r.Context(), r.URL.Query().Get("code"), c.githubBack())
-	if errors.Is(err, github.ErrNoMail) {
+	if errors.Is(err, service.ErrNoMail) {
 		render(w, r, pages.CloudLoginFailed(err.Error()+"."))
 		return
 	}

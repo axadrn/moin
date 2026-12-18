@@ -153,7 +153,7 @@ func CheckFollowHere(ctx context.Context, dir, app string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("%s follows nothing", app)
 	}
-	return newFollower(a).head(ctx, f)
+	return newFollower(a, newBackups(a)).head(ctx, f)
 }
 
 func UnfollowHere(dir, app string) (Follow, error) {
@@ -219,7 +219,7 @@ type follower struct {
 	alert  func(ctx context.Context, message alert.Message)
 }
 
-func newFollower(a *apps) *follower {
+func newFollower(a *apps, b *backups) *follower {
 	fw := &follower{apps: a}
 	fw.head = func(ctx context.Context, f Follow) (string, error) {
 		if f.Image != "" {
@@ -237,9 +237,9 @@ func newFollower(a *apps) *follower {
 	}
 	fw.deploy = func(ctx context.Context, f Follow) (string, error) {
 		if f.Image != "" {
-			return fw.deployImage(ctx, a, f)
+			return fw.deployImage(ctx, a, b, f)
 		}
-		return fw.deployBranch(ctx, a, f)
+		return fw.deployBranch(ctx, a, b, f)
 	}
 	fw.alert = func(ctx context.Context, message alert.Message) {
 		slog.Warn("alert", "title", message.Title, "text", message.Text)
@@ -334,7 +334,7 @@ func (fw *follower) over(ctx context.Context, f Follow) Follow {
 	return f
 }
 
-func (fw *follower) deployBranch(ctx context.Context, a *apps, f Follow) (string, error) {
+func (fw *follower) deployBranch(ctx context.Context, a *apps, b *backups, f Follow) (string, error) {
 	if err := os.MkdirAll(a.tempDir(), 0o700); err != nil {
 		return "", err
 	}
@@ -358,11 +358,11 @@ func (fw *follower) deployBranch(ctx context.Context, a *apps, f Follow) (string
 	start := a.newStart(f.App)
 	start.SourceFile = source
 	start.Source = "follow"
-	result, err := a.deployHere(ctx, start, io.Discard)
+	result, err := a.deployHere(ctx, b, start, io.Discard)
 	return commit, whyFailed(f.App, result, err)
 }
 
-func (fw *follower) deployImage(ctx context.Context, a *apps, f Follow) (string, error) {
+func (fw *follower) deployImage(ctx context.Context, a *apps, b *backups, f Follow) (string, error) {
 	id, err := imageID(ctx, f.Image)
 	if err != nil {
 		return "", err
@@ -372,7 +372,7 @@ func (fw *follower) deployImage(ctx context.Context, a *apps, f Follow) (string,
 	if start.Image, err = a.pinImage(ctx, f.App, f.Image); err != nil {
 		return "", err
 	}
-	result, err := a.deployHere(ctx, start, io.Discard)
+	result, err := a.deployHere(ctx, b, start, io.Discard)
 	return id, whyFailed(f.App, result, err)
 }
 

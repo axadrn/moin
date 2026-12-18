@@ -45,15 +45,14 @@ const (
 )
 
 func SQLHere(ctx context.Context, dir string, request SQL, out io.Writer) (SQLResult, error) {
-	return newApps(dir).sql(ctx, request, out)
+	return newBackups(newApps(dir)).sql(ctx, request, out)
 }
 
-func (a *apps) sql(ctx context.Context, request SQL, out io.Writer) (SQLResult, error) {
-	if err := a.mustHave(request.App); err != nil {
+func (b *backups) sql(ctx context.Context, request SQL, out io.Writer) (SQLResult, error) {
+	if err := b.apps.mustHave(request.App); err != nil {
 		return SQLResult{}, err
 	}
-	b := a.backups
-	database, choose, err := a.sqlDatabase(request.App, request.Database)
+	database, choose, err := b.sqlDatabase(request.App, request.Database)
 	if err != nil || len(choose) > 0 {
 		return SQLResult{Choose: choose}, err
 	}
@@ -70,7 +69,7 @@ func (a *apps) sql(ctx context.Context, request SQL, out io.Writer) (SQLResult, 
 
 	var result SQLResult
 	if !request.Write {
-		result, err = a.sqlRead(ctx, request.App, database, request.Query, request.Limit)
+		result, err = b.sqlRead(ctx, request.App, database, request.Query, request.Limit)
 		result.Database = database.Path
 		if err != nil && readOnly.MatchString(err.Error()) {
 			err = fmt.Errorf("%w. `%s app sql` only reads: to change data, add --write", err, build.Name)
@@ -84,7 +83,7 @@ func (a *apps) sql(ctx context.Context, request SQL, out io.Writer) (SQLResult, 
 		}
 	}
 	fmt.Fprintf(out, "running the statement\n")
-	result.Affected, err = a.sqlWrite(ctx, request.App, database, request.Query)
+	result.Affected, err = b.sqlWrite(ctx, request.App, database, request.Query)
 	result.Database, result.Columns, result.Rows = database.Path, []string{}, [][]*string{}
 	if err != nil {
 		return SQLResult{}, fmt.Errorf("%w. The transaction was rolled back", err)
@@ -98,16 +97,16 @@ func speaksSQL(database protocol.Database) bool {
 	return database.Kind == "" || database.Postgres() || database.MySQL()
 }
 
-func (a *apps) sqlDatabase(app, name string) (database protocol.Database, choose []string, err error) {
+func (b *backups) sqlDatabase(app, name string) (database protocol.Database, choose []string, err error) {
 	if name != "" {
-		database, err = a.backups.one(app, name)
+		database, err = b.one(app, name)
 		if err == nil && !speaksSQL(database) {
 			err = fmt.Errorf("%s is no SQLite, Postgres, MySQL or MariaDB database", name)
 		}
 		return database, nil, err
 	}
 	var speaking []protocol.Database
-	for _, each := range a.liveDatabases(app) {
+	for _, each := range b.apps.liveDatabases(app) {
 		if speaksSQL(each) {
 			speaking = append(speaking, each)
 			choose = append(choose, each.Path)
@@ -132,10 +131,10 @@ func tablesQuery(database protocol.Database) string {
 	return `SELECT name AS "table" FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY 1`
 }
 
-func (a *apps) sqlRead(ctx context.Context, app string, database protocol.Database, query string, limit int) (SQLResult, error) {
+func (b *backups) sqlRead(ctx context.Context, app string, database protocol.Database, query string, limit int) (SQLResult, error) {
 	switch {
 	case database.Postgres():
-		t, err := (&postgresEngine{b: a.backups, app: app, database: database}).target(ctx)
+		t, err := (&postgresEngine{b: b, app: app, database: database}).target(ctx)
 		if err != nil {
 			return SQLResult{}, err
 		}
@@ -143,7 +142,7 @@ func (a *apps) sqlRead(ctx context.Context, app string, database protocol.Databa
 			"psql", "-X", "-q", "-A", "-F", pgField, "-R", pgRow, "-P", "null="+pgNull, "-P", "footer=off", "-v", "ON_ERROR_STOP=1", "-v", "FETCH_COUNT="+strconv.Itoa(limit+1), "-h", pgSocket, "-U", t.user, "-d", t.database)
 		return readPsql(out, limit, cut), err
 	case database.MySQL():
-		t, err := (&mysqlEngine{b: a.backups, app: app, database: database}).target(ctx)
+		t, err := (&mysqlEngine{b: b, app: app, database: database}).target(ctx)
 		if err != nil {
 			return SQLResult{}, err
 		}
@@ -157,10 +156,10 @@ func (a *apps) sqlRead(ctx context.Context, app string, database protocol.Databa
 	return sqliteRead(ctx, database, query, limit)
 }
 
-func (a *apps) sqlWrite(ctx context.Context, app string, database protocol.Database, statement string) (int64, error) {
+func (b *backups) sqlWrite(ctx context.Context, app string, database protocol.Database, statement string) (int64, error) {
 	switch {
 	case database.Postgres():
-		t, err := (&postgresEngine{b: a.backups, app: app, database: database}).target(ctx)
+		t, err := (&postgresEngine{b: b, app: app, database: database}).target(ctx)
 		if err != nil {
 			return 0, err
 		}
@@ -168,7 +167,7 @@ func (a *apps) sqlWrite(ctx context.Context, app string, database protocol.Datab
 			"psql", "-X", "-v", "ON_ERROR_STOP=1", "--single-transaction", "-h", pgSocket, "-U", t.user, "-d", t.database)
 		return pgAffected(string(out)), err
 	case database.MySQL():
-		t, err := (&mysqlEngine{b: a.backups, app: app, database: database}).target(ctx)
+		t, err := (&mysqlEngine{b: b, app: app, database: database}).target(ctx)
 		if err != nil {
 			return 0, err
 		}

@@ -36,7 +36,7 @@ func TestTwoDeploysTakeTwoNumbers(t *testing.T) {
 	var wait sync.WaitGroup
 	for _, start := range []protocol.DeployStart{fromLaptop, fromBranch} {
 		wait.Go(func() {
-			if _, err := a.deployHere(context.Background(), start, io.Discard); err == nil {
+			if _, err := a.deployHere(context.Background(), newBackups(a), start, io.Discard); err == nil {
 				t.Error("a deploy without a source worked")
 			}
 		})
@@ -59,7 +59,7 @@ func shopWithSQLite(t *testing.T) (*backups, protocol.Database) {
 	os.MkdirAll(release, 0o700)
 	writeRelease(t, release, releaseJSON{Detected: protocol.Detected{Databases: []protocol.Database{database}}})
 	writeState(a.appFile("shop"), App{Current: 1})
-	return a.backups, database
+	return newBackups(a), database
 }
 
 type fakeBucket struct {

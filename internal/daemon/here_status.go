@@ -84,7 +84,7 @@ func StatusHere(ctx context.Context, dir string) Status {
 	config = named(config)
 	known := err == nil
 	if known {
-		statuses := a.backups.statuses(ctx)
+		statuses := newBackups(a).statuses(ctx)
 		status.Needs = append(backupKeyNeeds(config, statuses), backupNeeds(config, statuses)...)
 		status.Needs = append(status.Needs, tailnetStatusNeeds(ctx, config.Name)...)
 		status.Needs = append(status.Needs, bucketNeeds(config)...)

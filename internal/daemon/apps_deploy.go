@@ -88,7 +88,7 @@ func hasSource(start protocol.DeployStart) bool {
 	return start.SourceFile != "" || start.Catalog != ""
 }
 
-func (a *apps) runDeploy(ctx context.Context, deploy *protocol.DeployStart, logf func(string, ...any)) (_ protocol.Detected, err error) {
+func (a *apps) runDeploy(ctx context.Context, b *backups, deploy *protocol.DeployStart, logf func(string, ...any)) (_ protocol.Detected, err error) {
 	if !protocol.ValidAppName(deploy.App) || deploy.Number < 0 {
 		return protocol.Detected{}, errors.New("invalid app name or deploy number")
 	}
@@ -128,7 +128,7 @@ func (a *apps) runDeploy(ctx context.Context, deploy *protocol.DeployStart, logf
 		return release.detected, err
 	}
 	a.ownVolumes(ctx, release)
-	err = a.startRelease(ctx, release)
+	err = a.startRelease(ctx, b, release)
 	if err != nil {
 		return release.detected, err
 	}
@@ -345,12 +345,12 @@ func (a *apps) build(ctx context.Context, release *release, pull bool) error {
 	return nil
 }
 
-func (a *apps) startRelease(ctx context.Context, release *release) error {
+func (a *apps) startRelease(ctx context.Context, b *backups, release *release) error {
 	start := release.start
 	previous := a.current(start.App)
 	restart := start.SourceFile == "" && start.Image == "" && start.FromNumber == 0
 	if previous > 0 && !restart && !start.NoCopy {
-		if err := a.copyDataBefore(ctx, release); err != nil {
+		if err := a.copyDataBefore(ctx, b, release); err != nil {
 			return err
 		}
 	}
@@ -400,9 +400,9 @@ func deployAgain(start protocol.DeployStart) string {
 	return appCommand(start.App, "app", "deploy")
 }
 
-func (a *apps) copyDataBefore(ctx context.Context, release *release) error {
+func (a *apps) copyDataBefore(ctx context.Context, b *backups, release *release) error {
 	start := release.start
-	copies, err := a.backups.copyBefore(ctx, start.App)
+	copies, err := b.copyBefore(ctx, start.App)
 	switch {
 	case err != nil && start.FromNumber > 0:
 		release.logf("the copy before this rollback failed: %s. It goes on without it", err)
@@ -709,4 +709,16 @@ func (a *apps) markFailed(app string, number int) {
 		return
 	}
 	_ = changeRelease(release, func(r *releaseJSON) { r.Kind = releaseFailed })
+}
+
+func (a *apps) serveWeb(ctx context.Context, app string, logf func(string, ...any)) error {
+	if err := a.ensureProxy(ctx, app, logf); err != nil {
+		return err
+	}
+	config, set, err := loadSecurity()
+	if err != nil || !set {
+		return err
+	}
+	s := &security{apps: a, config: config}
+	return setFirewall(ctx, s.rulesNow, false)
 }

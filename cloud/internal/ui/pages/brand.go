@@ -3,8 +3,8 @@ package pages
 import (
 	"strconv"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
 	"github.com/axadrn/moin/cloud/internal/ui/marketing"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
@@ -17,7 +17,7 @@ func brandFiles(drawing, color string) []marketing.Download {
 		files = append(files, marketing.Download{
 			Label: map[string]string{"svg": "SVG", "png": "PNG"}[ext],
 			Href:  components.AssetURL("/assets/brand/" + name),
-			Name:  brand.Name + "-" + name,
+			Name:  build.Name + "-" + name,
 		})
 	}
 	return files
@@ -79,7 +79,7 @@ var brandVoice = []struct {
 }{
 	{"Short sentences. No commas in titles.", "Deploy anything. Lose nothing.", "Deploy anything, and never lose a thing again!"},
 	{"One idea per line.", "Your server updates when you say so.", "Updates are manual, signed and safe, so nothing breaks."},
-	{"Plain words.", brand.Name + " restores a backup every day.", "Leverage automated restore verification workflows."},
-	{"“I” only in the story.", "I built " + brand.Name + " and named it after home.", "The team is excited to announce our journey."},
+	{"Plain words.", build.Name + " restores a backup every day.", "Leverage automated restore verification workflows."},
+	{"“I” only in the story.", "I built " + build.Name + " and named it after home.", "The team is excited to announce our journey."},
 	{"“We” only for the company.", "We can't read your backups.", "We deploy your app to your server."},
 }

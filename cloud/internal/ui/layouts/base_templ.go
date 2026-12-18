@@ -10,11 +10,11 @@ import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
 import (
+	"github.com/axadrn/moin/cloud/internal/middleware"
+	"github.com/axadrn/moin/cloud/internal/model"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
-
-import "github.com/axadrn/moin/cloud/internal/brand"
-import "github.com/axadrn/moin/cloud/internal/ctxkeys"
 
 type SEOProps struct {
 	Title        string
@@ -57,7 +57,7 @@ func Base(props ...SEOProps) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var2 string
-			templ_7745c5c3_Var2, templ_7745c5c3_Err = templ.JoinStringErrs(brand.Name)
+			templ_7745c5c3_Var2, templ_7745c5c3_Err = templ.JoinStringErrs(build.Name)
 			if templ_7745c5c3_Err != nil {
 				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/layouts/base.templ`, Line: 27, Col: 23}
 			}
@@ -258,10 +258,10 @@ func seo(props SEOProps) templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		cfg := ctxkeys.RenderConfig(ctx)
+		cfg := middleware.RenderConfig(ctx)
 		baseURL := cfg.AppURL
-		appName := brand.Name
-		appTagline := brand.Tagline
+		appName := build.Name
+		appTagline := model.Tagline
 		fullTitle := props.Title + " · " + appName
 		templ_7745c5c3_Var15 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 			templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

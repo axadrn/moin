@@ -1,17 +1,17 @@
 package pages
 
 import (
-	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/ctxkeys"
-	"github.com/axadrn/moin/cloud/internal/service"
+	"github.com/axadrn/moin/cloud/internal/middleware"
+	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-templ Guides(guides []service.Guide) {
+templ Guides(guides []model.Guide) {
 	@layouts.Home(layouts.SEOProps{
 		Title:       "Guides",
-		Description: "Deploying, servers, backups and security. Step by step guides to running your own apps, from the people who build " + brand.Name + ".",
+		Description: "Deploying, servers, backups and security. Step by step guides to running your own apps, from the people who build " + build.Name + ".",
 		Path:        "/guides",
 	}) {
 		<main class="moin-page">
@@ -23,13 +23,13 @@ templ Guides(guides []service.Guide) {
 	}
 }
 
-templ Guide(guide service.Guide, guides []service.Guide) {
+templ Guide(guide model.Guide, guides []model.Guide) {
 	@layouts.Home(layouts.SEOProps{
 		Title:       guide.Title,
 		Description: guide.Description,
 		Path:        "/guides/" + guide.Slug,
 	}) {
-		@templ.Raw(guideJSONLD(guide, ctxkeys.RenderConfig(ctx).AppURL))
+		@templ.Raw(guideJSONLD(guide, middleware.RenderConfig(ctx).AppURL))
 		<main class="moin-page">
 			<section class="moin-band">
 				@components.BandHead(components.BandHeadProps{Page: true, Title: guide.Title, Line: guide.Date.Format("January 2, 2006")})
@@ -49,7 +49,7 @@ templ Guide(guide service.Guide, guides []service.Guide) {
 	}
 }
 
-templ guideList(guides []service.Guide) {
+templ guideList(guides []model.Guide) {
 	@components.Card(components.CardProps{}) {
 		@components.List() {
 			for _, guide := range guides {
@@ -59,8 +59,8 @@ templ guideList(guides []service.Guide) {
 	}
 }
 
-func guideOthers(guides []service.Guide, slug string, n int) []service.Guide {
-	var others []service.Guide
+func guideOthers(guides []model.Guide, slug string, n int) []model.Guide {
+	var others []model.Guide
 	for _, guide := range guides {
 		if guide.Slug != slug && len(others) < n {
 			others = append(others, guide)

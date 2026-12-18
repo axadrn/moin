@@ -10,14 +10,14 @@ import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
 import (
-	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/ctxkeys"
-	"github.com/axadrn/moin/cloud/internal/service"
+	"github.com/axadrn/moin/cloud/internal/middleware"
+	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-func Guides(guides []service.Guide) templ.Component {
+func Guides(guides []model.Guide) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -66,7 +66,7 @@ func Guides(guides []service.Guide) templ.Component {
 		})
 		templ_7745c5c3_Err = layouts.Home(layouts.SEOProps{
 			Title:       "Guides",
-			Description: "Deploying, servers, backups and security. Step by step guides to running your own apps, from the people who build " + brand.Name + ".",
+			Description: "Deploying, servers, backups and security. Step by step guides to running your own apps, from the people who build " + build.Name + ".",
 			Path:        "/guides",
 		}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
@@ -76,7 +76,7 @@ func Guides(guides []service.Guide) templ.Component {
 	})
 }
 
-func Guide(guide service.Guide, guides []service.Guide) templ.Component {
+func Guide(guide model.Guide, guides []model.Guide) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -105,7 +105,7 @@ func Guide(guide service.Guide, guides []service.Guide) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templ.Raw(guideJSONLD(guide, ctxkeys.RenderConfig(ctx).AppURL)).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = templ.Raw(guideJSONLD(guide, middleware.RenderConfig(ctx).AppURL)).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -173,7 +173,7 @@ func Guide(guide service.Guide, guides []service.Guide) templ.Component {
 	})
 }
 
-func guideList(guides []service.Guide) templ.Component {
+func guideList(guides []model.Guide) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -236,8 +236,8 @@ func guideList(guides []service.Guide) templ.Component {
 	})
 }
 
-func guideOthers(guides []service.Guide, slug string, n int) []service.Guide {
-	var others []service.Guide
+func guideOthers(guides []model.Guide, slug string, n int) []model.Guide {
+	var others []model.Guide
 	for _, guide := range guides {
 		if guide.Slug != slug && len(others) < n {
 			others = append(others, guide)

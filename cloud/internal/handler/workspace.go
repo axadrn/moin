@@ -7,17 +7,15 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/axadrn/moin/cloud/internal/copies"
-	"github.com/axadrn/moin/cloud/internal/watchers"
-	"github.com/axadrn/moin/cloud/internal/workspace"
+	"github.com/axadrn/moin/cloud/internal/model"
+	"github.com/axadrn/moin/cloud/internal/service"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/report"
-	"github.com/axadrn/moin/internal/watcher"
 )
 
 const reportLimit = 1 << 20
 
-func plan(space workspace.Workspace) string {
+func plan(space model.Workspace) string {
 	switch {
 	case space.Status == "paid" && !space.PaidUntil.IsZero():
 		return "Paid until " + space.PaidUntil.Format("January 2, 2006")
@@ -54,7 +52,7 @@ type cliServer struct {
 	Apps    int    `json:"apps"`
 }
 
-func (c *Cloud) cliSession(w http.ResponseWriter, r *http.Request) (workspace.Workspace, bool) {
+func (c *Cloud) cliSession(w http.ResponseWriter, r *http.Request) (model.Workspace, bool) {
 	token, _ := bearer(r)
 	space, err := c.store.SessionWorkspace(token)
 	if err != nil {
@@ -80,7 +78,7 @@ func (c *Cloud) CLIWorkspace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	answer := cliWorkspace{Mail: space.Mail, Status: space.Status, Plan: plan(space), Billing: c.billingURL(space), NeedsYou: view.NeedsYou, Servers: []cliServer{},
-		Storage: storage, StorageLimit: copies.StorageLimit(space)}
+		Storage: storage, StorageLimit: service.StorageLimit(space)}
 	if answer.NeedsYou == nil {
 		answer.NeedsYou = []string{}
 	}
@@ -108,7 +106,7 @@ func (c *Cloud) ConnectServer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "send the server's name", http.StatusBadRequest)
 		return
 	}
-	if err := watcher.CheckName(body.Name); err != nil {
+	if err := service.CheckName(body.Name); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
@@ -157,7 +155,7 @@ func (c *Cloud) Report(w http.ResponseWriter, r *http.Request) {
 	}
 	err := c.watchers.Receive(token, got)
 	switch {
-	case errors.Is(err, watchers.ErrUnknownToken):
+	case errors.Is(err, service.ErrUnknownToken):
 		http.Error(w, "unknown token", http.StatusUnauthorized)
 	case err != nil:
 		http.Error(w, err.Error(), http.StatusBadRequest)

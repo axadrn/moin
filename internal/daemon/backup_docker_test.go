@@ -45,7 +45,7 @@ func newBackupTest(t *testing.T, app string, compose map[string]any, database pr
 	test := &backupTest{t: t, ctx: ctx, app: app, database: database}
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	test.a = newApps(t.TempDir())
-	test.b = test.a.backups
+	test.b = newBackups(test.a)
 	release := test.a.releaseDir(app, 1)
 	os.MkdirAll(release, 0o700)
 	saveJSON(filepath.Join(release, "compose.json"), compose)

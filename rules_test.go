@@ -85,7 +85,7 @@ func TestOneWordPerThing(t *testing.T) {
 	pattern := regexp.MustCompile(`(^|[^\w.-])(hub|control plane)([^\w.-]|$)`)
 	fset := token.NewFileSet()
 	for _, path := range trackedFiles(t, "*.go") {
-		if strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, "_templ.go") || strings.HasPrefix(path, "cloud/internal/compare/") {
+		if strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, "_templ.go") || path == "cloud/internal/model/compare.go" {
 			continue
 		}
 		file, err := parser.ParseFile(fset, path, nil, 0)
@@ -175,6 +175,43 @@ func TestCommandTableShapes(t *testing.T) {
 			}
 			if !strings.Contains(words, " ") && !slices.Contains(nonReading, words) && !flags["json"] {
 				t.Errorf("%q %s: a reading command takes --json", words, action.Args)
+			}
+		}
+	}
+}
+
+func TestCloudLayers(t *testing.T) {
+	var layers []string
+	for _, path := range trackedFiles(t, "cloud/internal") {
+		layer, _, _ := strings.Cut(strings.TrimPrefix(path, "cloud/internal/"), "/")
+		if !slices.Contains(layers, layer) {
+			layers = append(layers, layer)
+		}
+	}
+	slices.Sort(layers)
+	if want := []string{"config", "db", "handler", "middleware", "model", "routes", "service", "ui"}; !slices.Equal(layers, want) {
+		t.Errorf("cloud/internal has %v, want only the layers %v", layers, want)
+	}
+	above := map[string][]string{
+		"service": {"handler", "routes", "middleware", "ui"},
+		"model":   {"handler", "routes", "middleware", "service", "db", "ui"},
+		"db":      {"handler", "routes", "middleware", "service", "model", "ui"},
+		"ui":      {"handler", "routes", "service", "db"},
+	}
+	fset := token.NewFileSet()
+	for _, path := range trackedFiles(t, "cloud/internal/*.go") {
+		layer, _, _ := strings.Cut(strings.TrimPrefix(path, "cloud/internal/"), "/")
+		file, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Errorf("%s: %v", path, err)
+			continue
+		}
+		for _, imp := range file.Imports {
+			importPath := strings.Trim(imp.Path.Value, "\"")
+			for _, up := range above[layer] {
+				if importPath == "github.com/axadrn/moin/cloud/internal/"+up || strings.HasPrefix(importPath, "github.com/axadrn/moin/cloud/internal/"+up+"/") {
+					t.Errorf("%s imports %s: %s may not import %s", path, importPath, layer, up)
+				}
 			}
 		}
 	}

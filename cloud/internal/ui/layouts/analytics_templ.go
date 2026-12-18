@@ -9,7 +9,7 @@ package layouts
 import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
-import "github.com/axadrn/moin/cloud/internal/ctxkeys"
+import "github.com/axadrn/moin/cloud/internal/middleware"
 
 func Analytics() templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
@@ -28,7 +28,7 @@ func Analytics() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		cfg := ctxkeys.RenderConfig(ctx)
+		cfg := middleware.RenderConfig(ctx)
 		if cfg.UmamiWebsiteID != "" && cfg.UmamiHost != "" {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<script nonce=\"")
 			if templ_7745c5c3_Err != nil {

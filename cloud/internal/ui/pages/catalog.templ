@@ -4,13 +4,13 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/catalog"
+	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-templ Catalog(entries []catalog.Entry) {
+templ Catalog(entries []model.CatalogEntry) {
 	@layouts.Home(layouts.SEOProps{
 		Title:       "Self-host open source apps on your own server",
 		Description: "Umami, n8n, Grafana, Nextcloud, Vaultwarden and more on your own server with one command. Their databases backed up.",
@@ -19,7 +19,7 @@ templ Catalog(entries []catalog.Entry) {
 		<main class="moin-page">
 			<section class="moin-band">
 				@components.BandHead(components.BandHeadProps{Page: true, Title: "Catalog", Line: "Open source apps for your own server. One command each. Their databases backed up."})
-				for _, category := range catalog.Categories {
+				for _, category := range model.CatalogCategories {
 					{{ apps := inCategory(entries, category) }}
 					if len(apps) > 0 {
 						@components.Card(components.CardProps{Title: category}) {
@@ -38,7 +38,7 @@ templ Catalog(entries []catalog.Entry) {
 	}
 }
 
-templ CatalogApp(entry catalog.Entry, similar []catalog.Entry, appURL string) {
+templ CatalogApp(entry model.CatalogEntry, similar []model.CatalogEntry, appURL string) {
 	@layouts.Home(layouts.SEOProps{
 		Title:       "Self-host " + entry.Name + " with Docker Compose",
 		Description: catalogDescription(entry),
@@ -49,7 +49,7 @@ templ CatalogApp(entry catalog.Entry, similar []catalog.Entry, appURL string) {
 			<section class="moin-band">
 				@components.BandHead(components.BandHeadProps{Page: true, Icon: catalogIcon(entry, true), Title: entry.Name, Line: entry.Pitch})
 				<div class="moin-row" data-center>
-					@components.Command(components.CommandProps{Text: brand.Name + " app deploy --app " + entry.Slug + " --server my-server --catalog " + entry.Slug})
+					@components.Command(components.CommandProps{Text: build.Name + " app deploy --app " + entry.Slug + " --server my-server --catalog " + entry.Slug})
 				</div>
 				if entry.Body != "" {
 					<article class="moin-narrow">
@@ -58,7 +58,7 @@ templ CatalogApp(entry catalog.Entry, similar []catalog.Entry, appURL string) {
 				}
 			</section>
 			<section class="moin-band">
-				@components.BandHead(components.BandHeadProps{Title: "What " + brand.Name + " deploys.", Line: "Its compose.yml. " + brand.Name + " fills in the version and new secrets."})
+				@components.BandHead(components.BandHeadProps{Title: "What " + build.Name + " deploys.", Line: "Its compose.yml. " + build.Name + " fills in the version and new secrets."})
 				<div class="moin-narrow moin-stack">
 					@components.Code(components.CodeProps{ID: "catalog-compose", Text: string(entry.Compose)})
 					@components.Card(components.CardProps{}) {
@@ -103,12 +103,12 @@ templ catalogLink(label, value, href string, mono bool) {
 	}
 }
 
-func catalogIcon(entry catalog.Entry, large bool) templ.Component {
+func catalogIcon(entry model.CatalogEntry, large bool) templ.Component {
 	return components.AppIcon(components.AppIconProps{Logo: "/catalog/" + entry.Slug + "/logo", Large: large})
 }
 
-func inCategory(entries []catalog.Entry, category string) []catalog.Entry {
-	var apps []catalog.Entry
+func inCategory(entries []model.CatalogEntry, category string) []model.CatalogEntry {
+	var apps []model.CatalogEntry
 	for _, entry := range entries {
 		if entry.Category == category {
 			apps = append(apps, entry)
@@ -117,21 +117,21 @@ func inCategory(entries []catalog.Entry, category string) []catalog.Entry {
 	return apps
 }
 
-func catalogBackup(entry catalog.Entry) string {
+func catalogBackup(entry model.CatalogEntry) string {
 	if !entry.BackedUp() {
 		return ""
 	}
-	return brand.Name + " copies its " + entry.DatabaseName() + " database into your own bucket on a schedule. Every day it checks that a copy restores."
+	return build.Name + " copies its " + entry.DatabaseName() + " database into your own bucket on a schedule. Every day it checks that a copy restores."
 }
 
-func catalogDescription(entry catalog.Entry) string {
+func catalogDescription(entry model.CatalogEntry) string {
 	if entry.BackedUp() {
 		return entry.Name + ": " + entry.Pitch + " One command to your own server. Its database backed up."
 	}
 	return entry.Name + ": " + entry.Pitch + " One command to your own server, with HTTPS."
 }
 
-func catalogJSONLD(entry catalog.Entry, url string) string {
+func catalogJSONLD(entry model.CatalogEntry, url string) string {
 	return jsonLD(map[string]any{
 		"@context":            "https://schema.org",
 		"@type":               "SoftwareApplication",

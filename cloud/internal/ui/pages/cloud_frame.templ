@@ -1,8 +1,8 @@
 package pages
 
 import (
-	"github.com/axadrn/moin/cloud/internal/brand"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
@@ -13,12 +13,12 @@ func cloudTabs(open string) templ.Component {
 	} {
 		tabs = append(tabs, components.Tab{Label: tab.label, Href: tab.href, Active: tab.label == open})
 	}
-	return components.Tabs(components.TabsProps{Label: brand.Name + " cloud", Tabs: tabs, Line: true})
+	return components.Tabs(components.TabsProps{Label: build.Name + " cloud", Tabs: tabs, Line: true})
 }
 
 templ cloudApp(c Cloud, title, tab string) {
-	@layouts.Base(layouts.SEOProps{Title: title, Description: brand.Name + " cloud watches your servers.", Path: "/cloud", NoIndex: true}) {
-		@components.AppBar(components.AppBarProps{Home: "/cloud", Name: brand.Name + " cloud", Place: c.Mail, Tabs: cloudTabs(tab)}) {
+	@layouts.Base(layouts.SEOProps{Title: title, Description: build.Name + " cloud watches your servers.", Path: "/cloud", NoIndex: true}) {
+		@components.AppBar(components.AppBarProps{Home: "/cloud", Name: build.Name + " cloud", Place: c.Mail, Tabs: cloudTabs(tab)}) {
 			<a href="/cloud/plan" class="moin-row" aria-label={ "Plan: " + c.Plan.Name }>
 				@components.Badge(components.BadgeProps{}) {
 					{ c.Plan.Name }
@@ -49,7 +49,7 @@ var cloudLinks = []components.FooterLink{
 }
 
 templ cloudAuth(title string) {
-	@layouts.Base(layouts.SEOProps{Title: title, Description: brand.Name + " cloud watches your servers.", Path: "/login", NoIndex: true}) {
+	@layouts.Base(layouts.SEOProps{Title: title, Description: build.Name + " cloud watches your servers.", Path: "/login", NoIndex: true}) {
 		@components.Auth(components.AuthProps{Links: cloudLinks}) {
 			{ children... }
 		}

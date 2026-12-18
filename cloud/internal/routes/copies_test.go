@@ -16,14 +16,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 
 	"github.com/axadrn/moin/cloud/internal/config"
-	"github.com/axadrn/moin/cloud/internal/copies"
-	"github.com/axadrn/moin/cloud/internal/counts"
 	"github.com/axadrn/moin/cloud/internal/db"
-	"github.com/axadrn/moin/cloud/internal/github"
 	"github.com/axadrn/moin/cloud/internal/handler"
-	"github.com/axadrn/moin/cloud/internal/watchers"
-	"github.com/axadrn/moin/cloud/internal/workspace"
-	"github.com/axadrn/moin/internal/watcher"
+	"github.com/axadrn/moin/cloud/internal/service"
 )
 
 func TestCopyRoundTrip(t *testing.T) {
@@ -38,17 +33,13 @@ func TestCopyRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := watcher.MakeTables(database); err != nil {
-		database.Close()
-		t.Fatal(err)
-	}
 	t.Cleanup(func() { database.Close() })
-	store := workspace.NewStore(database)
+	store := service.NewStore(database)
 	mails := &outbox{}
 	server := httptest.NewUnstartedServer(nil)
 	appURL := "http://" + server.Listener.Addr().String()
-	cloud := handler.NewCloud(store, watchers.New(store, counts.New(database), mails, appURL), mails, github.New("", "", "", ""), appURL, false)
-	cloud.Copies = copies.New(store, copies.NewBucket(endpoint, "copies-test", "test", "test"), mails, appURL)
+	cloud := handler.NewCloud(store, service.NewWatchers(store, service.NewCounts(database), mails, appURL), mails, service.NewGitHub("", "", "", ""), appURL, false)
+	cloud.Copies = service.NewBackups(store, service.NewBucket(endpoint, "copies-test", "test", "test"), mails, appURL)
 	site, err := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: appURL}}, cloud)
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +60,7 @@ func TestCopyRoundTrip(t *testing.T) {
 	}
 	postJSON(t, http.DefaultClient, server.URL+"/api/copies", token, start, http.StatusPaymentRequired, nil)
 	postJSON(t, http.DefaultClient, server.URL+"/api/copies", token, map[string]any{}, http.StatusPaymentRequired, nil)
-	if err := store.SetBilling(space.ID, workspace.Billing{Status: "paid"}); err != nil {
+	if err := store.SetBilling(space.ID, service.Billing{Status: "paid"}); err != nil {
 		t.Fatal(err)
 	}
 	postJSON(t, http.DefaultClient, server.URL+"/api/copies", token, map[string]any{"app": "shop"}, http.StatusBadRequest, nil)
