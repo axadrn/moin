@@ -3,6 +3,7 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,9 @@ import (
 func UpgradeHere(ctx context.Context, dir string, out io.Writer) error {
 	a := newApps(dir)
 	var failed []error
+	if err := moveProblems(dir); err != nil {
+		failed = append(failed, fmt.Errorf("move the open problems: %w", err))
+	}
 	var moved []string
 	for _, app := range a.names() {
 		if err := a.moveDeploys(app, out); err != nil {
@@ -119,4 +123,21 @@ func replaceInFile(path, from, to string) error {
 		return nil
 	}
 	return writeWhole(path, bytes.ReplaceAll(body, []byte(from), []byte(to)))
+}
+
+func moveProblems(dir string) error {
+	return changeState(dir, func(tx *sql.Tx) error {
+		var found int
+		if err := tx.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'alerts'`).Scan(&found); err != nil {
+			return err
+		}
+		if found == 0 {
+			return nil
+		}
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO problems (key, event, server, app, title, text, ok) SELECT key, event, server, app, title, text, ok FROM alerts`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`DROP TABLE alerts`)
+		return err
+	})
 }
