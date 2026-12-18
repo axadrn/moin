@@ -31,7 +31,7 @@ npm pkg set scripts.start="drizzle-kit push --force && node build"
 ```
 
 - `push` makes the file and its tables, and changes them to match your schema.
-- `--force` answers its questions, as nobody is there to type. It also says yes to a change that drops data, and drops every table your schema does not name. Check a schema change on your laptop first.
+- `--force` answers its questions, as nobody is there to type. It also says yes to a change that drops data, and drops every table your schema does not name. Check a schema change on your computer first.
 
 Commit it:
 
@@ -69,4 +69,4 @@ moin app deploy --app my-app --server my-server
 
 - Your app on HTTPS, at an address that needs no DNS. Your own domain: `moin domain add my-app.example.com --app my-app --server my-server`.
 - One SQLite file, found by moin on its own. Give the server a bucket once, and it is copied every hour and one copy is restored every day: `moin backup set --server my-server --bucket backups`. [Backups](/docs/backups)
-- The next release is the same command. A bad one goes back with `moin app rollback --app my-app --server my-server`.
+- The next deploy is the same command. A bad one goes back with `moin app rollback --app my-app --server my-server`.

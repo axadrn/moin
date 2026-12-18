@@ -5,7 +5,7 @@ group: "Starters"
 date: "2026-12-18"
 ---
 
-[Goilerplate](https://goilerplate.com) makes a Go SaaS on your laptop: login, billing, emails and an admin. With SQLite, its data is one file.
+[Goilerplate](https://goilerplate.com) makes a Go SaaS on your computer: login, billing, emails and an admin. With SQLite, its data is one file.
 
 You need a server with moin on it. [Get started](/docs/getting-started) sets one up in about two minutes.
 
@@ -62,4 +62,4 @@ Point the DNS record of `my-app.example.com` to the server. Its certificate come
 
 - Your SaaS on HTTPS, at the address in `APP_URL`. The first start makes `data/app.db` and runs the migrations.
 - One SQLite file, found by moin on its own. Give the server a bucket once, and it is copied every hour and one copy is restored every day: `moin backup set --server my-server --bucket backups`. [Backups](/docs/backups)
-- The next release is the same command. A bad one goes back with `moin app rollback --app my-app --server my-server`.
+- The next deploy is the same command. A bad one goes back with `moin app rollback --app my-app --server my-server`.

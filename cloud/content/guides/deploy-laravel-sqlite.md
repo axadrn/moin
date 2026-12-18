@@ -32,7 +32,7 @@ moin's proxy ends HTTPS and passes the request on. Tell Laravel to trust it, so 
 
 Only the proxy reaches the app. It publishes no port.
 
-The server builds with the lowest PHP your `composer.json` allows. Laravel allows 8.3, but `composer.lock` may need the PHP of your laptop. `php -v` shows it. For 8.4:
+The server builds with the lowest PHP your `composer.json` allows. Laravel allows 8.3, but `composer.lock` may need the PHP of your computer. `php -v` shows it. For 8.4:
 
 ```bash
 composer require php:^8.4
@@ -47,7 +47,7 @@ git commit -m "Deploy with moin"
 
 ## 3. Set the key and the database path
 
-`.env` stays on your laptop. The server gets its own values:
+`.env` stays on your computer. The server gets its own values:
 
 ```bash
 php artisan key:generate --show | moin env set APP_KEY --app my-app --server my-server
@@ -73,4 +73,4 @@ The first start makes `/data/database.sqlite` and runs your migrations.
 
 - Laravel's welcome page on HTTPS, at an address that needs no DNS. Your own domain: `moin domain add my-app.example.com --app my-app --server my-server`.
 - One SQLite file, found by moin on its own. Give the server a bucket once, and it is copied every hour and one copy is restored every day: `moin backup set --server my-server --bucket backups`. [Backups](/docs/backups)
-- The next release is the same command. A bad one goes back with `moin app rollback --app my-app --server my-server`.
+- The next deploy is the same command. A bad one goes back with `moin app rollback --app my-app --server my-server`.

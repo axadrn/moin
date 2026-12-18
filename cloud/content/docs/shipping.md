@@ -273,7 +273,7 @@ NODE_PATH="$HOME/.cache/brand/node_modules" node scripts/brand/build.cjs
 
 Nothing updates by itself. Not the CLI, not a server.
 
-- `moin update` updates the CLI on your laptop, from the GitHub release, after it checked the signature.
+- `moin update` updates the CLI on your computer, from the GitHub release, after it checked the signature.
 - Then it puts that same version on every server. The CLI downloads it, checks its signature, and sends it over SSH. The server checks its hash before it swaps the file, then restarts the daemon. Your apps keep running.
 - `moin server update --server my-server` updates only that one server.
 - Once an hour at most the CLI asks GitHub, and says when a new version is out. A server that runs an older one is marked outdated.

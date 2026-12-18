@@ -38,4 +38,4 @@ moin app deploy --app my-app --server my-server
 
 - Your site on HTTPS, at an address that needs no DNS. Your own domain: `moin domain add my-app.example.com --app my-app --server my-server`.
 - No database, so nothing to back up.
-- The next release is the same command. A bad one goes back with `moin app rollback --app my-app --server my-server`.
+- The next deploy is the same command. A bad one goes back with `moin app rollback --app my-app --server my-server`.

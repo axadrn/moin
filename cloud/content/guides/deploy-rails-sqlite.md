@@ -74,4 +74,4 @@ The container runs `bin/rails db:prepare` on start. It makes the four databases 
 - Your app on HTTPS, at an address that needs no DNS. Your own domain: `moin domain add my-app.example.com --app my-app --server my-server`.
 - A new app has no home page in production. `/up` answers green. Your first `bin/rails generate scaffold` gives it pages.
 - Four SQLite files, found by moin on its own. Give the server a bucket once, and they are copied every hour and one copy is restored every day: `moin backup set --server my-server --bucket backups`. [Backups](/docs/backups)
-- The next release is the same command. A bad one goes back with `moin app rollback --app my-app --server my-server`.
+- The next deploy is the same command. A bad one goes back with `moin app rollback --app my-app --server my-server`.
