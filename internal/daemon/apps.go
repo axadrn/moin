@@ -60,8 +60,10 @@ func (a *apps) appDir(app string) string { return filepath.Join(a.dir, app) }
 
 func (a *apps) tempDir() string { return filepath.Join(a.dir, ".tmp") }
 
-func (a *apps) releaseDir(app string, number int) string {
-	return filepath.Join(a.appDir(app), "releases", strconv.Itoa(number))
+func (a *apps) deploysDir(app string) string { return filepath.Join(a.appDir(app), "deploys") }
+
+func (a *apps) deployDir(app string, number int) string {
+	return filepath.Join(a.deploysDir(app), strconv.Itoa(number))
 }
 
 func (a *apps) current(app string) int {
@@ -95,7 +97,7 @@ func (a *apps) remove(ctx context.Context, app string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	_ = os.RemoveAll(filepath.Join(a.appDir(app), "releases"))
+	_ = os.RemoveAll(a.deploysDir(app))
 	err = a.change(app, func(state *App) error {
 		*state = App{Volumes: state.Volumes, Images: state.Images}
 		return nil
@@ -122,7 +124,7 @@ func (a *apps) stop(ctx context.Context, app string) error {
 	defer a.lock(app)()
 	current := a.current(app)
 	if current == 0 {
-		return errors.New("the app has no release on this server")
+		return errors.New("the app has no deploy on this server")
 	}
 	if _, err := a.output(ctx, "docker", a.composeArgs(app, a.composeJSON(app), "stop")...); err != nil {
 		return err
@@ -139,7 +141,7 @@ func (a *apps) stoppedOnPurpose(app string) bool {
 }
 
 func (a *apps) composeJSON(app string) string {
-	return filepath.Join(a.releaseDir(app, a.current(app)), "compose.json")
+	return filepath.Join(a.deployDir(app, a.current(app)), "compose.json")
 }
 
 func (a *apps) live(app string) protocol.Detected {
@@ -147,8 +149,8 @@ func (a *apps) live(app string) protocol.Detected {
 	if current == 0 {
 		return protocol.Detected{}
 	}
-	release, _ := readRelease(a.releaseDir(app, current))
-	return release.Detected
+	saved, _ := readDeploy(a.deployDir(app, current))
+	return saved.Detected
 }
 
 func saveJSON(path string, value any) {

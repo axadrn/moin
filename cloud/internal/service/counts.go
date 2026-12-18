@@ -74,18 +74,18 @@ func Deltas(before *report.Report, r report.Report) (deploys int64) {
 	if before == nil {
 		return 0
 	}
-	releases := make(map[string]int, len(before.Apps))
+	numbers := make(map[string]int, len(before.Apps))
 	for _, app := range before.Apps {
-		releases[app.Name] = max(app.Release, 0)
+		numbers[app.Name] = max(app.Deploy, 0)
 	}
 	for _, app := range r.Apps {
-		release := max(app.Release, 0)
-		was, ok := releases[app.Name]
+		number := max(app.Deploy, 0)
+		was, ok := numbers[app.Name]
 		switch {
-		case !ok && release > 0:
+		case !ok && number > 0:
 			deploys++
-		case release > was:
-			deploys += int64(min(release-was, maxDeploys))
+		case number > was:
+			deploys += int64(min(number-was, maxDeploys))
 		}
 	}
 	return deploys

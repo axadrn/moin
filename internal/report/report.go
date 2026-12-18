@@ -50,7 +50,7 @@ type Alert struct {
 
 type App struct {
 	Name      string     `json:"name"`
-	Release   int        `json:"release"`
+	Deploy    int        `json:"deploy"`
 	Running   bool       `json:"running"`
 	Stopped   bool       `json:"stopped,omitempty"`
 	Domains   []string   `json:"domains"`

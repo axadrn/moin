@@ -11,7 +11,6 @@ import (
 	"net/netip"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -36,7 +35,7 @@ type Deploy struct {
 
 type Result struct {
 	App                string          `json:"app"`
-	Release            int             `json:"release"`
+	Deploy             int             `json:"deploy"`
 	From               int             `json:"from,omitempty"`
 	Addresses          []string        `json:"addresses"`
 	Databases          []string        `json:"databases,omitempty"`
@@ -167,9 +166,9 @@ func (a *apps) deployHere(ctx context.Context, b *backups, start protocol.Deploy
 	logf := func(format string, args ...any) { fmt.Fprintf(out, format+"\n", args...) }
 	detected, err := a.runDeploy(ctx, b, &start, logf)
 	if err != nil {
-		return Result{App: start.App, Release: start.Number}, err
+		return Result{App: start.App, Deploy: start.Number}, err
 	}
-	result := Result{App: start.App, Release: start.Number, From: start.FromNumber, Addresses: a.addresses(detected)}
+	result := Result{App: start.App, Deploy: start.Number, From: start.FromNumber, Addresses: a.addresses(detected)}
 	for _, database := range detected.Databases {
 		result.Databases = append(result.Databases, database.Engine())
 	}
@@ -320,11 +319,11 @@ func checkAppName(app string) error {
 }
 
 func (a *apps) nextNumber(app string) int {
-	return slices.Max(append(a.releases(app), 0)) + 1
+	return slices.Max(append(a.deploys(app), 0)) + 1
 }
 
-func (a *apps) releases(app string) []int {
-	entries, _ := os.ReadDir(filepath.Join(a.appDir(app), "releases"))
+func (a *apps) deploys(app string) []int {
+	entries, _ := os.ReadDir(a.deploysDir(app))
 	numbers := []int{}
 	for _, entry := range entries {
 		if n, err := strconv.Atoi(entry.Name()); err == nil && n > 0 {
@@ -337,7 +336,7 @@ func (a *apps) releases(app string) []int {
 
 func (a *apps) hasApps() bool {
 	for _, app := range a.names() {
-		if len(a.releases(app)) > 0 {
+		if len(a.deploys(app)) > 0 {
 			return true
 		}
 	}
