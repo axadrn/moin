@@ -216,6 +216,8 @@ func runDeploy(ctx context.Context, server, app, folder, image, catalogApp, doma
 	}
 	var source io.Reader
 	if catalogApp == "" {
+		message, _ := gitOutput(ctx, "log", "-1", "--format=%s")
+		args = append(args, "--message", message)
 		archive := exec.CommandContext(ctx, "git", "archive", "--format=tar.gz", "HEAD")
 		pipe, err := archive.StdoutPipe()
 		if err != nil {

@@ -220,17 +220,18 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 }
 
 func hereDeploy(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newHereFlags("here deploy", "here deploy <app> [--folder <folder>] [--image <image>] [--catalog <name> [--domain <domain>]] [--no-copy]")
+	flags := newHereFlags("here deploy", "here deploy <app> [--folder <folder>] [--image <image>] [--catalog <name> [--domain <domain>]] [--no-copy] [--message <message>]")
 	noCopy := flags.Bool("no-copy", false, "no copy of the databases before it")
 	folder := flags.String("folder", "", "the folder of the repo the source comes from")
 	image := flags.String("image", "", "a loaded image")
 	catalogApp := flags.String("catalog", "", "an app of the catalog")
 	domain := flags.String("domain", "", "the catalog app's domain")
+	message := flags.String("message", "", "the first line of the commit's message")
 	app, err := hereApp(flags, args)
 	if err != nil {
 		return err
 	}
-	deploy := daemon.Deploy{App: app, Folder: *folder, Image: *image, Catalog: *catalogApp, Domain: *domain, NoCopy: *noCopy}
+	deploy := daemon.Deploy{App: app, Folder: *folder, Message: *message, Image: *image, Catalog: *catalogApp, Domain: *domain, NoCopy: *noCopy}
 	if *catalogApp == "" {
 		deploy.Source = stdin
 	}
