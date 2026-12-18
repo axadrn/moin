@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/axadrn/moin/protocol"
 )
 
 func tarball(t *testing.T, files map[string]string) []byte {
@@ -40,5 +42,23 @@ func TestUnpackRefusesPathsOutsideTheSource(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "leaves the source directory") {
 			t.Fatalf("%s: err = %v", name, err)
 		}
+	}
+}
+
+func TestCommitMessageIsOneCleanLine(t *testing.T) {
+	dir := t.TempDir()
+	a := newApps(dir)
+	start := protocol.DeployStart{App: "shop", Number: 1, SourceFile: filepath.Join(dir, "missing"), Message: "Add upload\x1b]0;owned\x07\r\nsecond line"}
+	r, err := a.startRecord(start, func(string, ...any) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.end(nil)
+	list, err := DeploysHere(dir, "shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := list[0].Message; got != "Add upload]0;owned" {
+		t.Fatalf("message %q, want one line without control characters", got)
 	}
 }

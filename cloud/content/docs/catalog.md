@@ -55,7 +55,7 @@ moin app update --app umami --server my-server
 moin app update --app umami --server my-server --version 2.15.1
 ```
 
-`moin app update --app umami --server my-server` fetches the newest images of that version and starts them, after a copy of the databases. `--version` sets a new one first. If the update fails, the version stays as it was and the old release runs again. Only you update it: moin never does it by itself.
+`moin app update --app umami --server my-server` fetches the newest images of that version and starts them, after a copy of the databases. If that copy fails, the update stops before anything changes. `--version` sets a new one first. If the update fails, the version stays as it was and the old release runs again. Only you update it: moin never does it by itself.
 
 ## Add an app
 

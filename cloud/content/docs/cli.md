@@ -124,7 +124,7 @@ my-server   my-app   v4       ● running   https://my-app.203-0-113-7.sslip.io
 
 - STATE is `running`, `stopped` when you stopped it with `moin app stop`, or `crashed` when it does not run and you did not stop it.
 - An app that crashed, an app with no backup yet, a daily check that did not prove today's copy, a backup key you have not made or confirmed.
-- A port an app publishes to the internet, past the proxy. Port 22 open to the internet, Tailscale that does not run, a Tailscale key that expires within two weeks.
+- A port an app publishes to the internet, past the proxy. Port 22 open to the internet, Tailscale that does not run, a Tailscale key that expires within two weeks. A certificate that runs out within two weeks: the proxy did not renew it.
 - A server moin cloud does not watch, or one that does not answer.
 - Muted: an app you stopped, with `moin app start --app <app> --server <server>`, and an outdated server, with `moin update`.
 
@@ -153,7 +153,7 @@ In the terminal UI the same lines show on the Servers tab.
 | `moin app deploy --catalog <name>` | Deploy an app from the [catalog](/docs/catalog). `--domain stats.example.com` gives it its domain before it starts. | `moin app deploy --catalog umami --domain stats.example.com --app umami --server web-1` |
 | `moin app deploy --no-copy` | Deploy even when the copy of the databases just before it fails. | `moin app deploy --no-copy --app shop --server web-1` |
 | `moin app deploy --force` | Deploy even when this folder does not move the app forward: it lacks the live commit, it is another folder of the repo, or the app runs a catalog app or an image. [A deploy only moves forward](/docs/deploy#a-deploy-only-moves-forward) | `moin app deploy --force --app shop --server web-1` |
-| `moin app history` | Every deploy of every app: from where, what it runs, how it ended and how long it took. `--app` and `--server` narrow it. `--json` prints JSON. [Every deploy](/docs/deploy#every-deploy) | `moin app history --app shop --server web-1` |
+| `moin app history` | Every deploy of every app: from where, what it runs with its commit message, how it ended and how long it took. `--app` and `--server` narrow it. `--json` prints JSON. [Every deploy](/docs/deploy#every-deploy) | `moin app history --app shop --server web-1` |
 | `moin app history v7` | What deploy v7 printed. | `moin app history v7 --app shop --server web-1` |
 | `moin app logs` | The last 200 lines. `--follow` keeps printing new ones. `--tail 1000` shows more. `--json` prints them as a list of time, container and line. | `moin app logs --follow --app shop --server web-1` |
 | `moin app rollback` | Pick an older release to run again. `--to v3` names it. Without a terminal, or with `--yes`, the one before. Takes `--json`. | `moin app rollback --to v3 --app shop --server web-1` |
@@ -263,7 +263,7 @@ In a script, `moin backup set --bucket` takes `--endpoint` and `--access-key` to
 | Command | What it does | Example |
 | --- | --- | --- |
 | `moin alert` | Where each server sends its alerts, numbered. `--server` narrows it to one. `--json` prints JSON. | `moin alert --server web-1` |
-| `moin alert add telegram` | Alerts to Telegram. Takes `--token` and `--chat-id`. | `moin alert add telegram --token <bot-token> --chat-id <id> --server web-1` |
+| `moin alert add telegram` | Alerts to Telegram. Takes `--token` and `--chat-id`. On a terminal it asks for the token, then finds the chat from the next message to your bot. | `moin alert add telegram --token <bot-token> --chat-id <id> --server web-1` |
 | `moin alert add slack` | Alerts to Slack. `discord` takes `--url` too. | `moin alert add slack --url https://hooks.slack.com/… --server web-1` |
 | `moin alert add webhook` | Alerts as JSON to your own `--url`, signed. Prints the signing secret once. [Webhooks](/docs/cloud#webhooks) | `moin alert add webhook --url https://example.com/hook --server web-1` |
 | `moin alert add email` | Alerts by email through your `--smtp` server (`host:port`, STARTTLS, or TLS on port 465). Takes `--to` and `--user`. The password is asked or read from stdin. `--from` when the user is not an address. | `moin alert add email --to you@example.com --smtp smtp.example.com:587 --user you@example.com --server web-1` |

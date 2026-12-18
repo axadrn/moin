@@ -65,6 +65,8 @@ Every step shows a spinner while it runs, then a tick and how long it took. The 
 
 An app is live when your browser trusts its address. On a new address, moin first waits for its HTTPS certificate from Let's Encrypt: `waiting for the certificate`. That takes a few seconds, a minute at most. Still none after a minute? The deploy is done all the same and says `No certificate yet for https://my-app.example.com. It comes by itself once its DNS points at this server.` With `--json`, those addresses are in `certificate_pending`. The next deploy does not wait for them again: it waits only for addresses the deploy before did not have.
 
+The proxy renews each certificate by itself, 30 days before it runs out. Not renewed two weeks before? The server [alerts](/docs/cloud#alerts) and `moin` shows it. Most often the domain no longer points at the server.
+
 `my-server` is a server you added with `moin server add`, which installs Docker and moin there. A server without moin stops the deploy and says so. [Get started](/docs/getting-started)
 
 The next time is the same command: it replaces the release that runs. On two servers, like staging and production, each deploy names one: `moin app deploy --app my-app --server production`.
@@ -268,16 +270,16 @@ moin app history --app my-app --server my-server
 
 ```text
 my-app on my-server
-DEPLOY   WHEN      FROM             WHAT                  STATE      TOOK
-v7       2m ago    follow           3f2a9c1               ✗ failed   41s
-v6       1h ago    rollback to v4   my-app:main 0a1b2c3   ● live     12s
-v5       3h ago    laptop           e4d5f6a               ok         1m 38s
-v4       1d ago    follow           my-app:main 0a1b2c3   ok         25s
+DEPLOY   WHEN     FROM             STATE      TOOK     WHAT
+v7       2m ago   follow           ✗ failed   41s      3f2a9c1 Add image upload
+v6       1h ago   rollback to v4   ● live     12s      my-app:main 0a1b2c3
+v5       3h ago   laptop           ok         1m 38s   e4d5f6a Fix the login form
+v4       1d ago   follow           ok         25s      my-app:main 0a1b2c3
   Why it failed: moin app history v7 --app my-app --server my-server
 ```
 
 - FROM says where it came from: `laptop`, `follow`, `catalog`, a rollback, or `apply` for a restart, a start or new env and domains.
-- WHAT is the code it runs: the commit, the image with the start of its ID, or the catalog app.
+- WHAT is the code it runs: the commit and the first line of its message, the image with the start of its ID, or the catalog app. A long line is cut to fit the terminal.
 - `moin app history v7 --app my-app --server my-server` prints what v7 printed, line by line, also when nobody watched it, like a deploy of a branch the server follows, or one whose SSH connection broke.
 - `moin app history` alone shows the deploys of every app on every server. `--app` and `--server` narrow it.
 - `--json` prints a list, one entry per app with its server and its deploys, or with `v7` the record and its log. The record also names the copies of the databases taken just before.
@@ -294,9 +296,9 @@ moin asks which release, the cursor on the one before the live one. `enter` take
 
 ```text
 ? Go back to which deploy?
-  v4  1m ago  e4d5f6a  ● live
-▌ v2  1m ago  3f2a9c1  the one before
-  v1  2m ago  0a1b2c3
+  v4  1m ago  e4d5f6a Fix the login form  ● live
+▌ v2  1m ago  3f2a9c1 Add image upload  the one before
+  v1  2m ago  0a1b2c3 First version
 ↑↓ move · enter pick · esc stop
 ```
 
