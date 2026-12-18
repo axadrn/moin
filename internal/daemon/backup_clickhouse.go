@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -62,7 +63,7 @@ func clickhouseError(stderr string) string {
 	case found == nil:
 		return ""
 	case found[2] == "AUTHENTICATION_FAILED":
-		return "ClickHouse did not let moin in: moin logs in with the CLICKHOUSE_USER and CLICKHOUSE_PASSWORD of the service"
+		return "ClickHouse did not let " + build.Name + " in: " + build.Name + " logs in with the CLICKHOUSE_USER and CLICKHOUSE_PASSWORD of the service"
 	}
 	return "ClickHouse error " + found[1] + " (" + found[2] + ")"
 }

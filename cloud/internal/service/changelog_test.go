@@ -3,6 +3,7 @@ package service
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -15,6 +16,7 @@ func TestChangelogFormat(t *testing.T) {
 		t.Fatal(err)
 	}
 	order := []string{"Why", "New", "Changed", "Fixed", "Removed", "Upgrade"}
+	note := regexp.MustCompile(`^- \*\*.+?\*\*: \S`)
 	releases := strings.Split(string(source), "\n## ")[1:]
 	if len(releases) == 0 {
 		t.Fatal("no releases")
@@ -35,6 +37,9 @@ func TestChangelogFormat(t *testing.T) {
 		last := -1
 		var sections []string
 		for _, line := range lines {
+			if strings.HasPrefix(line, "- ") && !note.MatchString(line) {
+				t.Errorf("%s: a note is not `- **Name**: sentence`: %q", version, line)
+			}
 			heading, ok := strings.CutPrefix(line, "### ")
 			if !ok {
 				continue
