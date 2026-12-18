@@ -11,11 +11,15 @@ Deploy anything. Lose nothing. Like `ssh my-server` and `./deploy.sh`, in one co
 
 ## Is there a dashboard?
 
-No. The CLI is the interface, with `--json` for scripts and AI agents. `moin` alone opens a terminal UI. A watcher has a few small pages that only show. [CLI](/docs/cli)
+No. The CLI is the interface, with `--json` for scripts and AI agents. `moin` alone opens a terminal UI. moin cloud has a few small pages that only show. [CLI](/docs/cli)
 
 ## Do I need an account?
 
 No. moin cloud is the one part with an account. [moin cloud](/docs/cloud)
+
+## Who tells me when my server dies?
+
+moin cloud. A dead server can't send an alert itself. Without moin cloud, point any uptime monitor, like UptimeRobot, at your domains. Everything that runs on your own server stays free and open source: deploys, backups, restore checks, and alerts while the server lives, also by email through your own mail server. [moin cloud](/docs/cloud#without-moin-cloud)
 
 ## Do I need Docker?
 
@@ -60,7 +64,7 @@ Yes, through the CLI, like you do. [AI agents](/docs/cli#ai-agents)
 
 ## How is moin different from Coolify or Kamal or uncloud?
 
-Coolify and Dokploy are dashboards that hold a key to your server. Kamal and uncloud run over SSH like moin, and do several servers. moin restores and checks your backups every day, and a watcher notices when a server is gone. [Every fact, with its source](/compare)
+Coolify and Dokploy are dashboards that hold a key to your server. Kamal and uncloud run over SSH like moin, and do several servers. moin restores and checks your backups every day, and moin cloud notices when a server is gone. [Every fact, with its source](/compare)
 
 ## Does my server update by itself?
 

@@ -16,7 +16,7 @@ type Status struct {
 	Name      string      `json:"name"`
 	Version   string      `json:"version"`
 	Apps      []AppStatus `json:"apps"`
-	Watchers  []string    `json:"watchers"`
+	Cloud     bool        `json:"cloud"`
 	Needs     []Need      `json:"needs,omitempty"`
 	PublicSSH bool        `json:"public_ssh"`
 	Tunnel    *bool       `json:"tunnel"`
@@ -72,16 +72,14 @@ func (s Status) AllNeeds(server string) []Need {
 
 func StatusHere(ctx context.Context, dir string) Status {
 	a := newApps(dir)
-	status := Status{Version: build.Version, Apps: []AppStatus{}, Watchers: []string{}}
-	if watchers, err := WatchersHere(); err == nil && watchers != nil {
-		status.Watchers = watchers
-	}
+	status := Status{Version: build.Version, Apps: []AppStatus{}}
 	status.PublicSSH = PublicSSHHere(ctx)
 	if closed, _, err := loadSecurity(); err == nil {
 		tunnel := closed.TunnelToken != ""
 		status.Tunnel = &tunnel
 	}
 	config, err := readConfig()
+	status.Cloud = config.cloud() != nil
 	status.Name = config.Name
 	config = named(config)
 	known := err == nil

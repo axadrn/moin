@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/axadrn/moin/internal/build"
 )
 
 func TestCloudLogout(t *testing.T) {
@@ -23,7 +25,7 @@ func TestCloudLogout(t *testing.T) {
 	defer cloud.Close()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("MOIN_CLOUD_URL", cloud.URL)
-	if err := saveCloudSession(cloudSession{URL: cloudURL(), Token: "secret"}); err != nil {
+	if err := saveCloudSession(cloudSession{URL: build.CloudURL(), Token: "secret"}); err != nil {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
@@ -42,7 +44,7 @@ func TestCloudLogout(t *testing.T) {
 	}
 
 	cloud.Close()
-	if err := saveCloudSession(cloudSession{URL: cloudURL(), Token: "secret"}); err != nil {
+	if err := saveCloudSession(cloudSession{URL: build.CloudURL(), Token: "secret"}); err != nil {
 		t.Fatal(err)
 	}
 	out.Reset()

@@ -324,7 +324,7 @@ moin start --app my-app --server my-server
 
 A restart starts the live release again, with the env vars, domains and networks as they are now. `moin start` does the same for a stopped app. A stopped app stays stopped, also after a reboot, and keeps its data.
 
-You stopped it on purpose, so nothing alerts. The watcher shows it grey, not as a problem. `moin start` or a deploy ends that.
+You stopped it on purpose, so nothing alerts. moin cloud shows it grey, not as a problem. `moin start` or a deploy ends that.
 
 `moin apps` lists every app on every server, with its live release.
 
@@ -515,7 +515,7 @@ Everyone gets in again. It asks first.
 
 Webhooks and API clients of the app need the password too. They send it as HTTP basic auth, like `https://moin:<password>@my-app.example.com/hook`. One that cannot, like the webhook of a payment provider, gets a 401. So does a client that sends its own `Authorization` header, like a bearer token: that header holds the password now.
 
-A [watcher](/docs/watcher) counts the 401 as up: the app answered.
+[moin cloud](/docs/cloud#alerts) counts the 401 as up: the app answered.
 
 ## Logs
 

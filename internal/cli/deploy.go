@@ -98,7 +98,7 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		fmt.Fprintln(stdout, terminal.Warn(port.Text()+"."))
 	}
 	if result.Release == 1 {
-		if status, err := quietStatus(ctx, server); err == nil && len(status.Watchers) == 0 {
+		if status, err := quietStatus(ctx, server); err == nil && !status.Cloud {
 			fmt.Fprintln(stdout)
 			note(stdout, "Nobody watches "+server+" yet. If it dies at 3 a.m., your users tell you first.")
 			fmt.Fprintln(stdout, "  "+command(stdout, build.Name+" watcher connect --server "+server)+"   "+terminal.Muted.Render("30 days free. No card."))

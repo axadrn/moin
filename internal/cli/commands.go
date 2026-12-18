@@ -158,7 +158,7 @@ var commandTable = []commandGroup{
 		{"backups confirm", "", "Paste your backup key to show you have it", []commandFlag{flagKeyFile, flagServer}},
 	}},
 	{"Servers", []commandRow{
-		{"servers", "", "Your servers and their watchers", []commandFlag{flagJSON}},
+		{"servers", "", "Your servers, and if " + cloudName + " watches them", []commandFlag{flagJSON}},
 		{"servers rm", "", "Forget one. Nothing changes on it", []commandFlag{flagServer, flagYes}},
 		{"servers rename", "<new-name>", "A new name for the whole team. Old copies stay where they are", []commandFlag{flagServer}},
 		{"keys", "", "The SSH keys that may log in as root", []commandFlag{flagServer, flagJSON}},
@@ -193,21 +193,10 @@ var commandTable = []commandGroup{
 		{"update", "--app <app>", "A catalog app to its newest images. --version 2.15.1 picks one", updateFlags},
 	}},
 	{"Watcher", []commandRow{
-		{"watcher", "", "Each server's watchers. Your plan of " + cloudName, []commandFlag{flagJSON}},
+		{"watcher", "", "Which servers report to " + cloudName + ". Your plan", []commandFlag{flagJSON}},
 		{"watcher connect", "", "The server reports to " + cloudName + ". Signs you in", []commandFlag{flagServer}},
-		{"watcher connect", "<url> <token>", "Or to a watcher you run", []commandFlag{flagServer}},
-		{"watcher disconnect", "[url]", "It no longer does", []commandFlag{flagServer, flagYes}},
+		{"watcher disconnect", "", "It no longer does", []commandFlag{flagServer, flagYes}},
 		{"watcher logout", "", "Sign this laptop out of " + cloudName, nil},
-		{"watcher run", "", "Run a watcher on another machine than your servers", []commandFlag{
-			{"listen", "<address>", "the address it listens on"},
-			{"config", "<file>", "the config file"},
-			{"dir", "<folder>", "where it keeps what it knows"},
-		}},
-		{"watcher token", "", "On the watcher: the line that connects a server", []commandFlag{
-			{"url", "<url>", "the address daemons reach this watcher at; asked on a terminal"},
-			{"config", "<file>", "the config file"},
-			flagServer,
-		}},
 	}},
 	{"On the server", []commandRow{
 		{"unlock", "", "Open port 22 again from your provider's console", nil},

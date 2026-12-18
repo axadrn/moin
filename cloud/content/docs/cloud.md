@@ -1,11 +1,24 @@
 ---
 title: "moin cloud"
-description: "A watcher we run for you. A copy of your backups your server can't delete. 30 days free. Then $7 a month or $49 a year."
+description: "moin cloud notices when your server dies, and keeps a copy of your backups your server can't delete. 30 days free. Then $7 a month or $49 a year."
 group: "Servers and data"
 order: 4
 ---
 
-moin cloud is a [watcher](/docs/watcher) we run for you, on our servers. Your apps stay on your server. Your server reports to moin cloud every minute. When the reports stop, or a domain is down from outside, you get a mail.
+A dead server can't tell you it's dead. Someone else has to notice. That is moin cloud. Your apps stay on your server. Your server sends moin cloud a short report every minute. When the reports stop, or a domain is down from outside, you get an alert and a mail. moin cloud also visits your domains from outside, like a visitor.
+
+## Without moin cloud
+
+Everything that runs on your own server is free and open source: deploys, backups restored every day, alerts while the server lives, email alerts through your own mail server. What a server can't do alone: tell you it is dead. Without moin cloud, point any uptime monitor, like UptimeRobot, at your domains.
+
+| | Without moin cloud | moin cloud |
+| --- | --- | --- |
+| You hear when your server dies | no | yes |
+| Uptime checks every minute, instead of UptimeRobot | no | yes |
+| What happened, on your phone | no | yes |
+| A copy a hacked server can't delete | [lock your bucket](/docs/backups#lock-your-bucket) | yes, built in |
+| Off-site copies without a bucket to set up | no | yes |
+| Email alerts without your own mail server | no | yes |
 
 ## Start
 
@@ -30,15 +43,139 @@ moin cloud knows a server by its token, and shows the name it reports. After `mo
 
 The sign-in needs a terminal. In a script or from an agent, a laptop that is not signed in stops right away and says so. Sign in once on a terminal, then scripts work too.
 
-Alerts are set once, on the server: `moin alerts add telegram --server my-server`. Each report carries them, so moin cloud alerts there too, and sends a mail. [Watcher](/docs/watcher#alerts)
+Alerts are set once, on the server: `moin alerts add telegram --server my-server`. Each report carries them, so moin cloud alerts there too, and sends a mail. [Alerts](#alerts)
 
 ```bash
-moin watcher                       # each server's watchers, your plan, trial days left, billing
+moin watcher                                # which servers report to moin cloud, your plan, trial days left, billing
 moin watcher disconnect --server my-server  # my-server no longer reports
-moin watcher logout                # this laptop signs out, the servers keep reporting
+moin watcher logout                         # this laptop signs out, the servers keep reporting
 ```
 
+```text
+SERVER       WATCHER
+production   moin cloud
+staging      none: nobody notices when it is gone
+
+moin cloud  ada@example.com  Trial, 12 days left
+```
+
+A server with no watcher is yellow in `moin` too. Without a plan to pay, the trial days left and the billing link show here.
+
+`moin watcher disconnect` asks first, because moin cloud will then say the server is silent. In a script, add `--yes`.
+
 The same is on [moin.run/cloud](/cloud) in the browser. It only shows. Nothing on it changes a server.
+
+## What it knows
+
+Whatever the daemons report. Nothing to set up.
+
+- your servers, and the version of moin on each: outdated when a newer release is out
+- their apps, and the release that runs
+- the domains of each app
+- the backups, and the last 10 restore checks
+- what the server sees wrong itself: a disk almost full, an app that keeps crashing, a restore check that is late
+- an app you stopped with `moin stop`: grey, not a problem
+
+It shows it all on [moin.run/cloud](/cloud): what is fine, what needs you, the outages. Nothing there changes a server.
+
+## Alerts
+
+Two kinds of alerts, from two places. Each problem alerts once when it starts, and once when it is over.
+
+| Who alerts | What |
+| --- | --- |
+| the daemon, on your server, while it lives | a backup that fails, a copy that did not restore, a restore check that is late, a bucket that takes no backups, an app that keeps crashing, a disk that is 90% full, a mistake in the config, Tailscale that does not run or a key that expires soon, a deploy of a followed branch that fails, moin cloud not reachable |
+| moin cloud, from outside | a server that stopped reporting, a domain that is down from outside |
+
+moin cloud's alerts read like this:
+
+```text
+my-server stopped reporting
+my-server reports again
+my-app.example.com is down
+my-app.example.com is up again
+```
+
+- **Silent**: three reports in a row are missing. With a report every minute, that is three minutes.
+- **Down**: three visits in a row fail, one a minute. A visit fails on a 5xx, a timeout, a refused connection or a bad certificate. Any other answer is up: a redirect too, and the 401 of an app with a [password](/docs/deploy#password).
+- A domain of a silent server does not alert on its own. The silence says more.
+
+Alerts go to Telegram, Slack, Discord, a webhook or an email. Set them once per server, and they go everywhere:
+
+```bash
+moin alerts add telegram --server my-server --token <bot token> --chat-id <chat id>
+moin alerts add email --server my-server --to ada@example.com --smtp smtp.example.com:587 --user alerts@example.com
+```
+
+Leave out `--token`, and moin asks for it and does not show it.
+
+An email goes through your own SMTP server. moin asks for the password and does not show it. In a script, pipe it in. The SMTP server must offer STARTTLS, most do on port 587, or speak TLS from the start, as on port 465. Without TLS nothing is sent, so the password never travels in the clear. Is the user not an address? Add `--from alerts@example.com`.
+
+- The daemon on my-server alerts there while it lives.
+- Each report carries them to moin cloud. So moin cloud alerts there too, when my-server goes silent or a domain is down. It also sends a mail to your account.
+- A report only goes over HTTPS. So the tokens never travel in the clear.
+- moin cloud sends a server's alerts only to public addresses: a webhook over `https://`, an email through a public SMTP server. It follows no redirect. So a hacked server can't make it reach its own network.
+
+[CLI](/docs/cli#the-team-and-alerts)
+
+## Webhooks
+
+A webhook gets each alert as a JSON `POST`:
+
+```json
+{
+  "event": "disk",
+  "server": "my-server",
+  "app": "",
+  "title": "the disk is 93% full",
+  "text": "Backups and deploys stop when it is full.",
+  "ok": false
+}
+```
+
+`event` says what it is about. It stays the same when the problem is over: then `ok` is `true` and the title starts with `over:`.
+
+| Event | What |
+| --- | --- |
+| `silent` | the server stopped reporting, or reports again. From moin cloud |
+| `down` | a domain is down from outside, or up again. From moin cloud |
+| `disk` | the disk is 90% full |
+| `crash` | an app keeps crashing |
+| `backup` | the backup of a database fails |
+| `bucket` | the bucket takes no backups |
+| `check` | a copy did not restore |
+| `check-late` | the restore check is late |
+| `cloud-copy` | moin cloud took no copy for a day |
+| `deploy` | a deploy of a followed branch or image failed |
+| `config` | the config has a mistake |
+| `tailnet` | Tailscale does not run, or its key expires soon |
+| `watchers` | moin cloud is not reachable |
+| `test` | `moin alerts add` or `moin alerts test` |
+
+A new webhook comes with a signing secret, shown once. Every post carries `X-Moin-Signature: sha256=` and the hex HMAC-SHA256 of the body. Check it before you trust a post:
+
+```go
+func signed(r *http.Request, secret string) ([]byte, bool) {
+	body, _ := io.ReadAll(r.Body)
+	mac := hmac.New(sha256.New, []byte(secret))
+	mac.Write(body)
+	return body, hmac.Equal([]byte(r.Header.Get("X-Moin-Signature")), []byte("sha256="+hex.EncodeToString(mac.Sum(nil))))
+}
+```
+
+Answer with any `2xx`. moin follows no redirects. Lost the secret? `moin alerts rm` the webhook and add it again. The secret is `secret:` in the server's [config](/docs/config), so moin cloud signs with it too.
+
+## The pages
+
+Open [moin.run/cloud](/cloud) and sign in.
+
+The overview shows what needs you first, one line per server, then each server, the alerts and the backups. A server's page shows what needs you there, each thing with its detail or the command that settles it, then its apps, their domains as seen from outside, and its databases. Alerts shows every outage and the last 10 restore checks of each database.
+
+The pages load themselves again every minute. They run no script and load nothing from elsewhere.
+
+A server that runs an older moin says `outdated, newest v1.2.4` next to its version. Its page names `moin update`, then `moin update --server <server>`. It is not something that needs you. moin cloud knows the newest release from its changelog. [New versions](/docs/cli#new-versions)
+
+What needs you: a silent server, what a server sees wrong itself, an app that stopped, a domain that is down, a backup that fails. An app you stopped with `moin stop` is grey, not red, and its domains are not visited. `moin start` or a deploy brings it back.
 
 ## Your account
 
@@ -121,6 +258,16 @@ The copies lie in a Cloudflare R2 bucket with a 14-day lock. Inside it nobody de
 - One copy an hour per database.
 - When a trial or a subscription ends, no new copy goes in. The copies stay 30 days, then they go.
 
+## If it is hacked
+
+Someone who takes over moin cloud sees your server and app names, your domains, and when backups ran. As reports come in, they see your alert channels too. So they can post to them, send mail as your SMTP user, and sign a webhook post. moin cloud keeps the channels in memory only, never on disk. A stolen database or backup holds none. Give moin channels of its own: a bot, a webhook, an SMTP user that can only send. After a hack, make a new bot token, webhook or SMTP password, and `moin alerts add` it. They can silence its alerts. They can't reach any server: the daemon acts on nothing moin cloud answers, but the upload address of a copy, and that only gets an encrypted copy. Your servers keep running either way.
+
+## If it breaks
+
+- **moin cloud is down.** Your servers keep running and keep their backups. After five reports moin cloud did not take, each daemon alerts: `moin cloud is not reachable`.
+- **A server is silent.** moin cloud alerts once. When the server reports again, it says it is back.
+- **moin cloud was down for a while.** That time does not count as silence. It starts counting again when it starts.
+
 ## Another moin cloud
 
 moin cloud is open source, in `cloud/` of the repo. To point the CLI at another one, like one on your laptop, set `MOIN_CLOUD_URL`:
@@ -129,4 +276,4 @@ moin cloud is open source, in `cloud/` of the repo. To point the CLI at another 
 MOIN_CLOUD_URL=http://localhost:8090 moin watcher connect --server my-server
 ```
 
-Without it the CLI talks to https://moin.run.
+Without it the CLI talks to https://moin.run. A server reports only to https://moin.run. For another moin cloud, the server needs `MOIN_CLOUD_URL` too, for its daemon and for SSH.

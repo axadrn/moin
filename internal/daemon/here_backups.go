@@ -215,9 +215,9 @@ func SetBucketHere(ctx context.Context, bucket Bucket) (*Bucket, error) {
 
 type BucketCheck struct {
 	*Bucket
-	Error    string     `json:"error,omitempty"`
-	CopiesTo []string   `json:"copies_to"`
-	Checked  *time.Time `json:"checked,omitempty"`
+	Error   string     `json:"error,omitempty"`
+	Cloud   bool       `json:"cloud"`
+	Checked *time.Time `json:"checked,omitempty"`
 }
 
 func CheckBucketHere(ctx context.Context, dir string) (BucketCheck, error) {
@@ -225,11 +225,9 @@ func CheckBucketHere(ctx context.Context, dir string) (BucketCheck, error) {
 	if err != nil {
 		return BucketCheck{}, err
 	}
-	check := BucketCheck{CopiesTo: []string{}}
-	for _, watcher := range config.Watchers {
-		if takesCopies(ctx, watcher) {
-			check.CopiesTo = append(check.CopiesTo, watcher.URL)
-		}
+	check := BucketCheck{}
+	if cloud := config.cloud(); cloud != nil {
+		check.Cloud = takesCopies(ctx, *cloud)
 	}
 	check.Checked = lastChecked(newApps(dir).backups.statuses(ctx))
 	if config.Bucket == nil {
@@ -424,43 +422,29 @@ func testAlert(config Config) alert.Message {
 	return alert.Message{Event: "test", Server: config.Name, Title: "a test alert from " + config.Name, Text: "Alerts from this server reach you here.", OK: true}
 }
 
-func WatchersHere() ([]string, error) {
-	config, err := LoadConfig()
-	if err != nil {
-		return nil, err
-	}
-	addresses := []string{}
-	for _, watcher := range config.Watchers {
-		addresses = append(addresses, watcher.URL)
-	}
-	return addresses, nil
-}
-
 func ConnectWatcherHere(ctx context.Context, dir string, watcher Watcher) error {
 	if watcher.Token == "" {
-		return errors.New("a watcher needs its token for this server: get it with `" + build.Name + " watcher token --server <server>` on the watcher")
+		return errors.New("no token of " + build.Name + " cloud for this server")
+	}
+	if strings.TrimRight(watcher.URL, "/") != build.CloudURL() {
+		return fmt.Errorf("this server reports only to %s cloud at %s, not to %s", build.Name, build.CloudURL(), watcher.URL)
 	}
 	config, err := readConfig()
 	if err != nil {
 		return err
 	}
 	if err := newWatch(newApps(dir)).send(ctx, config, watcher); err != nil {
-		return fmt.Errorf("the watcher did not take a report, so the server does not report there: %w", err)
+		return fmt.Errorf("%s cloud did not take a report, so the server does not report there: %w", build.Name, err)
 	}
 	return changeConfig(func(config *Config) error {
-		config.Watchers = slices.DeleteFunc(config.Watchers, func(w Watcher) bool { return w.URL == watcher.URL })
-		config.Watchers = append(config.Watchers, watcher)
+		config.Watchers = []Watcher{watcher}
 		return nil
 	})
 }
 
-func DisconnectWatcherHere(address string) error {
+func DisconnectWatcherHere() error {
 	return changeConfig(func(config *Config) error {
-		kept := slices.DeleteFunc(slices.Clone(config.Watchers), func(w Watcher) bool { return w.URL == address })
-		if len(kept) == len(config.Watchers) {
-			return fmt.Errorf("the server reports to no watcher at %s", address)
-		}
-		config.Watchers = kept
+		config.Watchers = nil
 		return nil
 	})
 }

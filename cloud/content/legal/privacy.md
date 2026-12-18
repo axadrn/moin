@@ -6,7 +6,7 @@ lastUpdated: November 27, 2026
 
 Short version: the `moin` program runs on your own computers and servers and sends us nothing. The website sets no cookies, shows no ads and never sells your data. moin cloud, if you use it, keeps your mail address, the newest status of your connected servers and encrypted copies of your backups that we cannot read. Your code, your apps and their data stay on your own servers and in your own bucket.
 
-This policy covers the website moin.run, the `moin` software you download from it, and moin cloud, the paid service we run. A watcher you run yourself is yours: it sends us nothing, and you decide what it stores.
+This policy covers the website moin.run, the `moin` software you download from it, and moin cloud, the paid service we run.
 
 ## Who we are
 
@@ -43,7 +43,7 @@ Your light or dark theme stays in your browser's local storage and is never sent
 
 ## The moin program
 
-`moin` runs on your laptop and your servers. It talks to your servers over SSH, with your key, and to the watchers you choose. It sends us nothing: no usage counts, no names, no addresses. Downloading or updating it is a download from the site or from GitHub, like any other. Your apps, their files, their databases, their env vars and their backups never pass through us, unless you connect a server to moin cloud (see below).
+`moin` runs on your laptop and your servers. It talks to your servers over SSH, with your key, and to moin cloud, if you connect a server. It sends us nothing: no usage counts, no names, no addresses. Downloading or updating it is a download from the site or from GitHub, like any other. Your apps, their files, their databases, their env vars and their backups never pass through us, unless you connect a server to moin cloud (see below).
 
 If your apps hold personal data of other people, you are the controller for that data.
 

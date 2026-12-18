@@ -10,7 +10,7 @@ These terms are the agreement between you and us, Berry Good Ideas LLC, 30 N Gou
 
 moin deploys, runs and watches apps on servers you own. The `moin` program on your laptop logs in to your server over SSH, with your key, and runs your deploys there with Docker Compose. We run nothing between you and your server.
 
-moin is open source. Its [license](/docs/faq#is-moin-open-source) covers the code: the CLI, the daemon and the watcher. You can use them for free, without an account and without moin cloud.
+moin is open source. Its [license](/docs/faq#is-moin-open-source) covers the code: the CLI and the daemon. You can use them for free, without an account and without moin cloud.
 
 moin cloud is optional and paid. It runs a watcher for you, which alerts you when a connected server stops reporting or a domain is down, and it keeps a second, encrypted copy of your backups that your server can add to but never delete. moin cloud receives reports and copies. It cannot log in to your server or command it.
 
@@ -83,7 +83,7 @@ moin is in beta and moves fast. That means:
 
 We work hard to keep moin up and correct, but we do not promise uptime, uninterrupted service, a response time for support, or that moin is free of errors.
 
-**MOIN, ITS SOFTWARE, DAEMON, COMMAND LINE TOOL, WATCHER, WEBSITE AND MOIN CLOUD ARE PROVIDED "AS IS" AND "AS AVAILABLE", WITHOUT WARRANTY OF ANY KIND. AS FAR AS THE LAW ALLOWS, WE DISCLAIM ALL WARRANTIES, EXPRESS OR IMPLIED, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, NON-INFRINGEMENT, AND THAT BACKUPS, COPIES, RESTORES OR ALERTS WILL BE COMPLETE, CORRECT, TIMELY OR AVAILABLE.**
+**MOIN, ITS SOFTWARE, DAEMON, COMMAND LINE TOOL, WEBSITE AND MOIN CLOUD ARE PROVIDED "AS IS" AND "AS AVAILABLE", WITHOUT WARRANTY OF ANY KIND. AS FAR AS THE LAW ALLOWS, WE DISCLAIM ALL WARRANTIES, EXPRESS OR IMPLIED, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, NON-INFRINGEMENT, AND THAT BACKUPS, COPIES, RESTORES OR ALERTS WILL BE COMPLETE, CORRECT, TIMELY OR AVAILABLE.**
 
 The software is also provided under its open source license, which says the same.
 
@@ -101,7 +101,7 @@ You alone are responsible for your data and for your backup key. We are not resp
 
 **OUR TOTAL LIABILITY FOR ALL CLAIMS ABOUT MOIN AND MOIN CLOUD IS LIMITED TO WHAT YOU PAID FOR MOIN CLOUD IN THE 12 MONTHS BEFORE THE EVENT THAT CAUSED THE CLAIM. IF YOU PAID NOTHING, IT IS ZERO.**
 
-**YOU USE THE FREE OPEN SOURCE SOFTWARE, INCLUDING THE CLI, THE DAEMON AND THE WATCHER, AT YOUR OWN RISK. AS FAR AS THE LAW ALLOWS, WE ARE NOT LIABLE FOR IT AT ALL.**
+**YOU USE THE FREE OPEN SOURCE SOFTWARE, INCLUDING THE CLI AND THE DAEMON, AT YOUR OWN RISK. AS FAR AS THE LAW ALLOWS, WE ARE NOT LIABLE FOR IT AT ALL.**
 
 For the use of moin, your contracting party is Berry Good Ideas LLC alone; for the purchase of moin cloud, Stripe is the seller of record (see Plans and payment). The owners, members, managers, employees and contributors of Berry Good Ideas LLC are not personally liable to you, privately or in business, for anything about moin.
 

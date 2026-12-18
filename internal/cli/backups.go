@@ -373,7 +373,7 @@ func printServerBackups(stdout io.Writer, each serverBackups) {
 	server, key := each.Server, each.BackupKey
 	fmt.Fprintln(stdout, terminal.Heading(server, ""))
 	printCopiesGo(stdout, server, each.BucketCheck)
-	if each.Bucket == nil && len(each.CopiesTo) == 0 {
+	if each.Bucket == nil && !each.Cloud {
 		return
 	}
 	switch {
@@ -396,15 +396,8 @@ func shortKey(public string) string {
 }
 
 func printCopiesGo(stdout io.Writer, server string, check daemon.BucketCheck) {
-	takers := []string{}
-	for _, address := range check.CopiesTo {
-		if address == cloudURL() {
-			address = cloudName
-		}
-		takers = append(takers, address)
-	}
-	if check.Bucket == nil && len(takers) == 0 {
-		fmt.Fprintln(stdout, server+" has no bucket yet, and no watcher takes its copies. Nothing is backed up.")
+	if check.Bucket == nil && !check.Cloud {
+		fmt.Fprintln(stdout, server+" has no bucket yet, and "+cloudName+" does not keep its copies. Nothing is backed up.")
 		hint(stdout, "Set one with", build.Name+" backups set --server "+server+" --bucket <name>")
 		hint(stdout, "Or let "+cloudName+" keep them:", build.Name+" watcher connect --server "+server)
 		return
@@ -419,9 +412,9 @@ func printCopiesGo(stdout io.Writer, server string, check daemon.BucketCheck) {
 	}
 	switch {
 	case check.Bucket == nil:
-		fmt.Fprintln(stdout, "The copies of "+server+" go to "+strings.Join(takers, " and ")+". It has no bucket of its own.")
-	case len(takers) > 0:
-		fmt.Fprintln(stdout, "The copies also go to "+strings.Join(takers, " and ")+".")
+		fmt.Fprintln(stdout, "The copies of "+server+" go to "+cloudName+". It has no bucket of its own.")
+	case check.Cloud:
+		fmt.Fprintln(stdout, "The copies also go to "+cloudName+".")
 	}
 	if check.Checked != nil {
 		fmt.Fprintln(stdout, terminal.Done("The daily check last restored a copy of every database "+human.Ago(*check.Checked, time.Now())+"."))

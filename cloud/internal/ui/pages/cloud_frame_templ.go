@@ -156,7 +156,7 @@ func cloudApp(c Cloud, title, tab string) templ.Component {
 					}
 					return nil
 				})
-				templ_7745c5c3_Err = components.Button(components.ButtonProps{Href: "/docs/watcher", Quiet: true}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var8), templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = components.Button(components.ButtonProps{Href: "/docs/cloud", Quiet: true}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var8), templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -197,7 +197,7 @@ func cloudApp(c Cloud, title, tab string) templ.Component {
 }
 
 var cloudLinks = []components.FooterLink{
-	{Label: "Docs", Href: "/docs/watcher"},
+	{Label: "Docs", Href: "/docs/cloud"},
 	{Label: "Changelog", Href: "/changelog"},
 	{Label: "Terms", Href: "/legal/terms"},
 	{Label: "Privacy", Href: "/legal/privacy"},

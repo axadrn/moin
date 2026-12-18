@@ -199,25 +199,18 @@ func (a *apps) containers(ctx context.Context) map[string]appContainers {
 }
 
 func (w *watch) report(ctx context.Context, config Config, containers map[string]appContainers, statuses map[string][]protocol.DatabaseBackup, problems map[string]alert.Message) {
-	if len(config.Watchers) == 0 {
+	cloud := config.cloud()
+	if cloud == nil {
 		w.missed = 0
 		return
 	}
 	r := w.newReport(ctx, config, containers, statuses, problems)
-	reached := false
-	for _, watcher := range config.Watchers {
-		err := report.Send(ctx, watcher.URL, watcher.Token, r)
-		if err != nil {
-			slog.Warn("a watcher did not take the report", "error", err)
-			continue
-		}
-		reached = true
-	}
-	if reached {
-		w.missed = 0
+	if err := report.Send(ctx, cloud.URL, cloud.Token, r); err != nil {
+		slog.Warn(build.Name+" cloud did not take the report", "error", err)
+		w.missed++
 		return
 	}
-	w.missed++
+	w.missed = 0
 }
 
 func (w *watch) newReport(ctx context.Context, config Config, containers map[string]appContainers, statuses map[string][]protocol.DatabaseBackup, problems map[string]alert.Message) report.Report {
@@ -343,7 +336,7 @@ func (w *watch) problems(config Config, containers map[string]appContainers, sta
 				add("check/"+app+"/"+status.Database, app, fmt.Sprintf("%s: the restore check of %s failed", app, status.Database), status.CheckError)
 			}
 			if status.CloudFailingSince != nil && time.Since(*status.CloudFailingSince) > cloudLate {
-				add("cloud-copy/"+app+"/"+status.Database, app, fmt.Sprintf("%s: no watcher took a copy of %s for a day", app, status.Database), status.CloudError)
+				add("cloud-copy/"+app+"/"+status.Database, app, fmt.Sprintf("%s: %s cloud took no copy of %s for a day", app, build.Name, status.Database), status.CloudError)
 			}
 			if status.CheckedAt != nil && config.Bucket != nil && time.Since(*status.CheckedAt) > checkLate {
 				add("check-late/"+app+"/"+status.Database, app, fmt.Sprintf("%s: the restore check of %s is late", app, status.Database), "The last one ran "+status.CheckedAt.UTC().Format("Jan 2 15:04 UTC")+". One should run every day.")
@@ -363,7 +356,7 @@ func (w *watch) problems(config Config, containers map[string]appContainers, sta
 		add("disk", "", fmt.Sprintf("the disk is %d%% full", percent), "Backups and deploys stop when it is full.")
 	}
 	if w.missed >= watcherMisses {
-		add("watchers", "", "no watcher is reachable", fmt.Sprintf("The last %d reports reached none of them. Nobody notices when this server goes away.", w.missed))
+		add("watchers", "", build.Name+" cloud is not reachable", fmt.Sprintf("The last %d reports did not reach it. Nobody notices when this server goes away.", w.missed))
 	}
 	return problems
 }

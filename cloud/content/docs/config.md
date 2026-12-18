@@ -1,6 +1,6 @@
 ---
 title: "Server config"
-description: "/etc/moin/config.yml key by key. The server's name. Its watchers. Alerts. Bucket. Backup key. Backup schedule. Mounts. Server access. What is closed."
+description: "/etc/moin/config.yml key by key. The server's name. moin cloud. Alerts. Bucket. Backup key. Backup schedule. Mounts. Server access. What is closed."
 group: "Reference"
 order: 2
 ---
@@ -12,7 +12,7 @@ You rarely write it by hand. The commands write it for you:
 | Command | Writes |
 | --- | --- |
 | `moin servers add`, `moin servers rename` | `name`, `former_names` |
-| `moin watcher connect`, `moin watcher disconnect` | `watchers`: moin cloud is one |
+| `moin watcher connect`, `moin watcher disconnect` | `watchers`: moin cloud's address and this server's token |
 | `moin alerts add`, `moin alerts rm` | `alerts` |
 | `moin backups set --bucket` | `bucket` |
 | `moin backups set --new-key`, `moin backups confirm` | `backup_key` |
@@ -27,7 +27,7 @@ You rarely write it by hand. The commands write it for you:
 # /etc/moin/config.yml. Root only: it holds the bucket's keys.
 
 # The server's name. Its copies live under it in the bucket, and
-# watchers show it. `moin servers add` writes the name
+# moin cloud shows it. `moin servers add` writes the name
 # you gave it, `moin servers rename` a new one. Lowercase letters,
 # digits and dashes, at most 63.
 name: my-server
@@ -37,11 +37,12 @@ name: my-server
 # takes the name out.
 former_names: [shop-server]
 
-# The watchers this server reports to, every minute.
-# `moin watcher connect <url> <token> --server my-server` adds one.
+# moin cloud, which this server reports to every minute.
+# `moin watcher connect --server my-server` writes it.
+# An entry with another url is ignored.
 watchers:
-  - url: https://watcher.example.com
-    token: <the token from moin watcher token --server my-server>
+  - url: https://moin.run
+    token: <this server's token at moin cloud>
 
 # Where the server's own alerts go.
 # `moin alerts add` adds one, after a test alert went out.
@@ -108,7 +109,7 @@ security:
 - **A key moin does not know is an error.** So a typo never goes unnoticed. The daemon alerts `the config has a mistake`, and the last good config keeps working until it is fixed. Commands say it too.
 - **A change counts within a minute.** The daemon reads the file every minute. No restart.
 - **A command keeps your comments.** When `moin backups set` or another command changes the file, the comments you wrote stay.
-- **Root only.** It holds the bucket's secret key, the alert tokens and passwords, the watcher tokens, and the Cloudflare Tunnel token. `moin backups --server my-server` shows the bucket, never the secret.
+- **Root only.** It holds the bucket's secret key, the alert tokens and passwords, the token of moin cloud, and the Cloudflare Tunnel token. `moin backups --server my-server` shows the bucket, never the secret.
 
 ## backups
 
@@ -164,7 +165,5 @@ Change it with `moin secure --server my-server`, not by hand: it checks first th
 | `/root/.docker/config.json` | the logins of private registries, from `moin registry set`. Not moin's file: it is Docker's |
 | `/usr/local/bin/moin` | the program |
 | `moin-daemon` | the systemd service of `moin daemon` |
-
-The watcher has its own file, `/etc/moin/watcher.yml`. [Watcher](/docs/watcher#its-config)
 
 Every file moin keeps on a server, in one tree: [Files on the server](/docs/how-it-works#files-on-the-server)

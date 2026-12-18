@@ -201,8 +201,8 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 			continue
 		}
 		watchers := terminal.Warning.Render(daemon.NoWatcher)
-		if len(row.status.Watchers) > 0 {
-			watchers = strings.Join(row.status.Watchers, " ")
+		if row.status.Cloud {
+			watchers = cloudName
 		}
 		runs := build.Name + " " + row.status.Version
 		if build.NewerVersion(latest, row.status.Version) {
@@ -211,7 +211,7 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 		}
 		lines = append(lines, []string{terminal.Bold.Render(row.server), runs, strconv.Itoa(len(row.status.Apps)), watchers})
 	}
-	table(stdout, []string{"SERVER", "RUNS", "APPS", "WATCHERS"}, lines)
+	table(stdout, []string{"SERVER", "RUNS", "APPS", "WATCHER"}, lines)
 	if len(outdated) > 0 {
 		fmt.Fprintln(stdout)
 		fmt.Fprintln(stdout, strings.Join(outdated, "\n"))
@@ -504,8 +504,8 @@ func printNeeds(stdout io.Writer, rows []serverRow, latest string) {
 			}
 			lines = append(lines, needLine(stdout, need.Text, need.Command))
 		}
-		if len(row.status.Watchers) == 0 {
-			lines = append(lines, needLine(stdout, row.server+" reports to no watcher. Nobody notices when it is gone.", build.Name+" watcher connect --server "+row.server)+"\n  "+terminal.Muted.Render("Or run your own: https://moin.run/docs/watcher"))
+		if !row.status.Cloud {
+			lines = append(lines, needLine(stdout, row.server+" reports to no watcher. Nobody notices when it is gone.", build.Name+" watcher connect --server "+row.server))
 		}
 		if build.NewerVersion(latest, row.status.Version) {
 			lines = append(lines, outdatedLine(stdout, row.server, latest))
@@ -607,22 +607,19 @@ type serverJSON struct {
 	Outdated  bool               `json:"outdated"`
 	Error     string             `json:"error,omitempty"`
 	Apps      []daemon.AppStatus `json:"apps"`
-	Watchers  []string           `json:"watchers"`
+	Cloud     bool               `json:"cloud"`
 	PublicSSH bool               `json:"public_ssh"`
 }
 
 func overviewJSON(rows []serverRow, latest string) []serverJSON {
 	list := []serverJSON{}
 	for _, row := range rows {
-		entry := serverJSON{Server: row.server, Version: row.status.Version, Latest: latest, Outdated: build.NewerVersion(latest, row.status.Version), Apps: row.status.Apps, Watchers: row.status.Watchers, PublicSSH: row.status.PublicSSH}
+		entry := serverJSON{Server: row.server, Version: row.status.Version, Latest: latest, Outdated: build.NewerVersion(latest, row.status.Version), Apps: row.status.Apps, Cloud: row.status.Cloud, PublicSSH: row.status.PublicSSH}
 		if row.err != nil {
 			entry.Error = explain(row.err)
 		}
 		if entry.Apps == nil {
 			entry.Apps = []daemon.AppStatus{}
-		}
-		if entry.Watchers == nil {
-			entry.Watchers = []string{}
 		}
 		list = append(list, entry)
 	}

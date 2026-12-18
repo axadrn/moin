@@ -28,6 +28,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
 
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -296,7 +297,7 @@ func (b *backups) copy(ctx context.Context, app string, database protocol.Databa
 	return b.copyTo(ctx, app, database, id, false)
 }
 
-var errNoTaker = errors.New("no bucket, and no watcher that takes copies")
+var errNoTaker = errors.New("no bucket, and " + build.Name + " cloud takes no copies")
 
 var errNotRestored = errors.New("the copy did not restore, so it was not uploaded")
 
@@ -307,12 +308,12 @@ func (e notChecked) Unwrap() error { return e.err }
 
 func (b *backups) copyTo(ctx context.Context, app string, database protocol.Database, id string, scheduled bool) (string, error) {
 	config, mistake := b.configNow()
-	var takers []Watcher
+	var cloud *Watcher
 	if scheduled {
-		takers = takingCopies(ctx, config.Watchers)
+		cloud = takingCopies(ctx, config.cloud())
 	}
-	if config.Bucket == nil && len(takers) == 0 {
-		if scheduled && len(config.Watchers) > 0 {
+	if config.Bucket == nil && cloud == nil {
+		if scheduled && config.cloud() != nil {
 			return "", errNoTaker
 		}
 		return "", cmp.Or(mistake, noBucket(config.Name))
@@ -342,8 +343,8 @@ func (b *backups) copyTo(ctx context.Context, app string, database protocol.Data
 		}
 	}
 	var cloudErr error
-	if len(takers) > 0 {
-		cloudErr = b.toCloud(ctx, app, database, id, file, takers)
+	if cloud != nil {
+		cloudErr = b.toCloud(ctx, app, database, id, file, *cloud)
 		if cloudErr != nil && config.Bucket == nil {
 			return "", fmt.Errorf("copy %s: %w", database.Path, cloudErr)
 		}
@@ -621,7 +622,7 @@ func (b *backups) tick(ctx context.Context) {
 		return
 	}
 	defer b.ticking.Unlock()
-	if !b.on() && len(b.config().Watchers) == 0 {
+	if !b.on() && b.config().cloud() == nil {
 		return
 	}
 	for app, databases := range b.running(ctx) {
@@ -804,7 +805,7 @@ func (b *backups) status(ctx context.Context, app string, database protocol.Data
 		status.CloudError, status.CloudFailingSince = s.CloudError, &s.CloudFailingSince
 	}
 	switch {
-	case !b.on() && s.LastCopy.IsZero() && s.CopyError == "" && (len(b.config().Watchers) == 0 || !s.CloudTried.IsZero()):
+	case !b.on() && s.LastCopy.IsZero() && s.CopyError == "" && (b.config().cloud() == nil || !s.CloudTried.IsZero()):
 		status.Error = noBucket(b.config().Name).Error()
 	case s.CopyError != "" && time.Since(s.FailingSince) > failGrace:
 		status.Error, status.BucketDown = s.CopyError, s.BucketDown

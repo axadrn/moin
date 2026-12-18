@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/axadrn/moin/internal/build"
 )
 
 func TestCloudSession(t *testing.T) {
@@ -15,7 +17,7 @@ func TestCloudSession(t *testing.T) {
 	if _, err := loadCloudSession(); !errors.Is(err, errNotSignedIn) {
 		t.Fatalf("before login: %v", err)
 	}
-	if err := saveCloudSession(cloudSession{URL: cloudURL(), Token: "secret"}); err != nil {
+	if err := saveCloudSession(cloudSession{URL: build.CloudURL(), Token: "secret"}); err != nil {
 		t.Fatal(err)
 	}
 	file, _ := cloudSessionFile()

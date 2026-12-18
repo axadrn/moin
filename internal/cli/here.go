@@ -414,17 +414,14 @@ func hereAlerts(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 
 func hereWatchers(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
 	switch {
-	case len(args) == 0:
-		addresses, err := daemon.WatchersHere()
-		return respond(stdout, addresses, err)
 	case len(args) == 1 && args[0] == "connect":
 		var watcher daemon.Watcher
 		if err := json.NewDecoder(stdin).Decode(&watcher); err != nil {
 			return fmt.Errorf("read the watcher: %w", err)
 		}
 		return daemon.ConnectWatcherHere(ctx, dir, watcher)
-	case len(args) == 2 && args[0] == "disconnect":
-		return daemon.DisconnectWatcherHere(args[1])
+	case len(args) == 1 && args[0] == "disconnect":
+		return daemon.DisconnectWatcherHere()
 	}
-	return usageError("usage: here watchers [connect | disconnect <url>]")
+	return usageError("usage: here watchers [connect | disconnect]")
 }

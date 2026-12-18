@@ -46,6 +46,15 @@ type Watcher struct {
 	Token string `yaml:"token" json:"token"`
 }
 
+func (c Config) cloud() *Watcher {
+	for _, watcher := range c.Watchers {
+		if strings.TrimRight(watcher.URL, "/") == build.CloudURL() {
+			return &watcher
+		}
+	}
+	return nil
+}
+
 type Bucket struct {
 	Endpoint  string `yaml:"endpoint,omitempty" json:"endpoint,omitempty"`
 	Region    string `yaml:"region,omitempty" json:"region,omitempty"`
@@ -122,11 +131,6 @@ func (c Config) check() error {
 	if c.BackupKey != nil {
 		if _, err := age.ParseHybridRecipient(c.BackupKey.Public); err != nil {
 			return errors.New("backup_key: public is not the public half of a post-quantum backup key, like age1pq1…")
-		}
-	}
-	for _, watcher := range c.Watchers {
-		if watcher.URL == "" {
-			return errors.New("watchers: one has no url")
 		}
 	}
 	return nil

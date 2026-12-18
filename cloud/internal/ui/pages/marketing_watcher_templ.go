@@ -23,23 +23,17 @@ var homeWatcherRows = []string{
 	"A copy a hacked server can't delete",
 	"Off-site copies without a bucket to set up",
 	"Email alerts without your own mail server",
-	"Nothing to run, update or watch",
 }
 
 var homeWatcherColumns = []marketing.CompareColumn{
 	{
-		Name: "No watcher", Caption: "Free",
-		Cells:      []marketing.CompareCell{{Mark: "no"}, {Mark: "no"}, {Mark: "no"}, {Mark: "part", Note: "Lock your bucket"}, {Mark: "no"}, {Mark: "no"}, {Mark: "yes"}},
+		Name: "Alone", Caption: "Free",
+		Cells:      []marketing.CompareCell{{Mark: "no"}, {Mark: "no"}, {Mark: "no"}, {Mark: "part", Note: "Lock your bucket"}, {Mark: "no"}, {Mark: "no"}},
 		ActionHref: "/docs/getting-started", ActionText: "Get started",
 	},
 	{
-		Name: "Self-hosted", Caption: "Free, your own machine",
-		Cells:      []marketing.CompareCell{{Mark: "yes"}, {Mark: "yes"}, {Mark: "yes"}, {Mark: "part", Note: "Lock your bucket"}, {Mark: "no"}, {Mark: "no"}, {Mark: "no"}},
-		ActionHref: "/docs/watcher#set-one-up", ActionText: "Run your own",
-	},
-	{
 		Name: brand.Name + " cloud", Caption: "$7 a month or $49 a year. The launch price stays yours.", Badge: "Recommended", Featured: true,
-		Cells:      []marketing.CompareCell{{Mark: "yes"}, {Mark: "yes"}, {Mark: "yes"}, {Mark: "yes", Note: "Built in"}, {Mark: "yes"}, {Mark: "yes"}, {Mark: "yes"}},
+		Cells:      []marketing.CompareCell{{Mark: "yes"}, {Mark: "yes"}, {Mark: "yes"}, {Mark: "yes", Note: "Built in"}, {Mark: "yes"}, {Mark: "yes"}},
 		ActionHref: "/login", ActionText: "Start free", ActionNote: homeTrial,
 	},
 }
@@ -65,7 +59,7 @@ func HomePricing() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Title: "Free. Or free of worries.", Line: "Deploys, backups and alerts work alone. A watcher adds the rest."}).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Title: "Free. Or free of worries.", Line: "Deploys, backups and alerts work alone. " + brand.Name + " cloud adds the rest."}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
