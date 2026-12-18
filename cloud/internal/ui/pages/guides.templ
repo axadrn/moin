@@ -8,7 +8,7 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-templ Guides(guides []model.Guide) {
+templ Guides(groups []model.GuideGroup) {
 	@layouts.Home(layouts.SEOProps{
 		Title:       "Guides",
 		Description: "Deploying, servers, backups and security. Step by step guides to running your own apps, from the people who build " + build.Name + ".",
@@ -17,7 +17,11 @@ templ Guides(guides []model.Guide) {
 		<main class="moin-page">
 			<section class="moin-band">
 				@components.BandHead(components.BandHeadProps{Page: true, Title: "Guides", Line: "Step by step on your own server."})
-				@guideList(guides)
+				<div class="moin-stack">
+					for _, group := range groups {
+						@guideList(group.Title, group.Guides)
+					}
+				</div>
 			</section>
 		</main>
 	}
@@ -40,7 +44,7 @@ templ Guide(guide model.Guide, guides []model.Guide) {
 			if others := guideOthers(guides, guide.Slug, 3); len(others) > 0 {
 				<section class="moin-band">
 					@components.BandHead(components.BandHeadProps{Title: "More guides.", Line: "Step by step on your own server."})
-					@guideList(others)
+					@guideList("", others)
 					@components.More(components.MoreProps{Href: "/guides", Text: "See all"})
 				</section>
 			}
@@ -49,8 +53,8 @@ templ Guide(guide model.Guide, guides []model.Guide) {
 	}
 }
 
-templ guideList(guides []model.Guide) {
-	@components.Card(components.CardProps{}) {
+templ guideList(title string, guides []model.Guide) {
+	@components.Card(components.CardProps{Title: title}) {
 		@components.List() {
 			for _, guide := range guides {
 				@components.Item(components.ItemProps{Href: "/guides/" + guide.Slug, Name: guide.Title, Note: guide.Date.Format("January 2, 2006")})

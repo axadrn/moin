@@ -1,6 +1,7 @@
 ---
 title: "How to deploy a Laravel app with SQLite to your own server"
 description: "From laravel new to a live app with HTTPS. SQLite in a volume. Backed up every day. No Dockerfile to write."
+group: "Starters"
 date: "2026-12-18"
 ---
 

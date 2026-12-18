@@ -1,6 +1,7 @@
 ---
 title: "How to deploy an Astro site to your own server"
 description: "From npm create astro to a live site with HTTPS on your own server. No Dockerfile. No change to your code. One command."
+group: "Starters"
 date: "2026-12-18"
 ---
 

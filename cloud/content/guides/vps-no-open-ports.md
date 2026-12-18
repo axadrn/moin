@@ -1,6 +1,7 @@
 ---
 title: "How to run a VPS with no open ports"
 description: "Close every inbound port on your VPS. Still deploy. Still SSH in. Still serve your apps. With Tailscale and a Cloudflare Tunnel and one firewall rule."
+group: "Security"
 date: "2026-11-25"
 ---
 

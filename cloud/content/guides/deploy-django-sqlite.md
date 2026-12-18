@@ -1,6 +1,7 @@
 ---
 title: "How to deploy a Django app with SQLite to your own server"
 description: "From django-admin startproject to a live app with HTTPS. SQLite in a volume. Backed up every day. Five lines of settings."
+group: "Starters"
 date: "2026-12-18"
 ---
 
