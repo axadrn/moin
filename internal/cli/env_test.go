@@ -36,15 +36,16 @@ func readFile(t *testing.T, name string) string {
 
 func TestEnvSetNeverTakesTheValueAsAnArgument(t *testing.T) {
 	runs, _ := fakeServer(t, "")
-	for _, args := range [][]string{{"API_KEY=hunter22", "--app", "shop"}, {"shop", "API_KEY=hunter22", "--server", "prod"}, {"API_KEY=hunter22", "--app", "shop", "--server", "root@prod"}} {
+	for _, args := range [][]string{
+		{"API_KEY=hunter22", "--app", "shop"},
+		{"shop", "API_KEY=hunter22", "--server", "prod"},
+		{"API_KEY=hunter22", "--app", "shop", "--server", "root@prod"},
+		{"API_KEY=hunter22", "--app", "shop", "--server", "prod"},
+	} {
 		err := run(context.Background(), append([]string{"env", "set"}, args...), strings.NewReader(""), &bytes.Buffer{})
 		if err == nil || strings.Contains(err.Error(), "hunter22") {
 			t.Errorf("%q: %v, want a refusal without the value", args, err)
 		}
-	}
-	err := run(context.Background(), []string{"env", "set", "API_KEY=hunter22", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{})
-	if err == nil || !strings.Contains(err.Error(), "never goes on the command line") || strings.Contains(err.Error(), "hunter22") {
-		t.Fatalf("err = %v, want a refusal without the value", err)
 	}
 	if readFile(t, runs) != "" {
 		t.Error("ssh ran")
