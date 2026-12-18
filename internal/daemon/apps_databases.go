@@ -204,12 +204,12 @@ func (a *apps) findNewDatabases(ctx context.Context, app string) (protocol.Detec
 	if current == 0 {
 		return protocol.Detected{}, false
 	}
-	dir := a.releaseDir(app, current)
-	release, err := readRelease(dir)
+	dir := a.deployDir(app, current)
+	saved, err := readDeploy(dir)
 	if err != nil {
 		return protocol.Detected{}, false
 	}
-	detected := release.Detected
+	detected := saved.Detected
 	databases, noBackup, err := a.scanDatabases(ctx, a.composeJSON(app))
 	if err != nil {
 		return detected, false
@@ -223,7 +223,7 @@ func (a *apps) findNewDatabases(ctx context.Context, app string) (protocol.Detec
 		}
 	}
 	if changed {
-		if err := changeRelease(dir, func(r *releaseJSON) { r.Detected = detected }); err != nil {
+		if err := changeDeploy(dir, func(r *deployJSON) { r.Detected = detected }); err != nil {
 			return detected, false
 		}
 	}

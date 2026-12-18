@@ -70,7 +70,7 @@ The same is on [moin.run/cloud](/cloud) in the browser. It only shows. Nothing o
 Whatever the daemons report. Nothing to set up.
 
 - your servers, and the version of moin on each: outdated when a newer release is out
-- their apps, and the release that runs
+- their apps, and the deploy that runs
 - the domains of each app
 - the backups, and the last 10 restore checks
 - what the server sees wrong itself: a disk almost full, an app that keeps crashing, a restore check that is late

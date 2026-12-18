@@ -208,7 +208,7 @@ func (a *apps) writeRoutes(app string) error {
 			return err
 		}
 		services, _ := config["services"].(map[string]any)
-		release, err := readRelease(a.releaseDir(app, current))
+		saved, err := readDeploy(a.deployDir(app, current))
 		if err != nil {
 			return err
 		}
@@ -216,7 +216,7 @@ func (a *apps) writeRoutes(app string) error {
 		if err != nil {
 			return err
 		}
-		list = appRoutes(app, release.Detected, services, users)
+		list = appRoutes(app, saved.Detected, services, users)
 	}
 	file := a.routesFile(app)
 	if len(list) == 0 {

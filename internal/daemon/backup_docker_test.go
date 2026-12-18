@@ -46,10 +46,10 @@ func newBackupTest(t *testing.T, app string, compose map[string]any, database pr
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	test.a = newApps(t.TempDir())
 	test.b = newBackups(test.a)
-	release := test.a.releaseDir(app, 1)
-	os.MkdirAll(release, 0o700)
-	saveJSON(filepath.Join(release, "compose.json"), compose)
-	writeRelease(t, release, releaseJSON{Detected: protocol.Detected{Databases: []protocol.Database{database}}})
+	deploy := test.a.deployDir(app, 1)
+	os.MkdirAll(deploy, 0o700)
+	saveJSON(filepath.Join(deploy, "compose.json"), compose)
+	writeDeploy(t, deploy, deployJSON{Detected: protocol.Detected{Databases: []protocol.Database{database}}})
 	writeState(test.a.appFile(app), App{Current: 1})
 	composeJSON := test.a.composeJSON(app)
 	down := func() { exec.Command("docker", "compose", "-p", app, "-f", composeJSON, "down", "-v").Run() }
@@ -344,21 +344,21 @@ func TestBackupBeforeCatalogUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	release, err := test.a.newRelease(start, record)
+	d, err := test.a.newDeploy(start, record)
 	if err != nil {
 		t.Fatal(err)
 	}
-	saveJSON(release.composeJSON, compose)
-	release.detected = protocol.Detected{Service: "web", Databases: []protocol.Database{database}}
-	if err := changeRelease(release.dir, func(r *releaseJSON) { r.Detected = release.detected }); err != nil {
+	saveJSON(d.composeJSON, compose)
+	d.detected = protocol.Detected{Service: "web", Databases: []protocol.Database{database}}
+	if err := changeDeploy(d.dir, func(r *deployJSON) { r.Detected = d.detected }); err != nil {
 		t.Fatal(err)
 	}
 	before := len(test.copies())
-	if err := test.a.startRelease(test.ctx, test.b, release); err != nil {
+	if err := test.a.startDeploy(test.ctx, test.b, d); err != nil {
 		t.Fatal(err)
 	}
-	if len(test.copies()) != before+1 || len(release.record.Copies) != 1 {
-		t.Fatalf("the update of a catalog app made no copy of its database before it: %v", release.record.Copies)
+	if len(test.copies()) != before+1 || len(d.record.Copies) != 1 {
+		t.Fatalf("the update of a catalog app made no copy of its database before it: %v", d.record.Copies)
 	}
 }
 

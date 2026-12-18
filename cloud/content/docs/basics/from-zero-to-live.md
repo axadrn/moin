@@ -180,7 +180,7 @@ No moin cloud? Point an uptime monitor, like UptimeRobot, at your domains.
 
 Your app is live on your domain. No port is open to the internet. Every hour a copy goes to your bucket, and every day one is restored and read. If the server stops, you hear about it.
 
-From now on, a new release is one line, in the app's folder:
+From now on, a new deploy is one line, in the app's folder:
 
 ```bash
 moin app deploy --app my-app --server my-server

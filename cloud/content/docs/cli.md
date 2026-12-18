@@ -77,7 +77,7 @@ moin
 
 It has three tabs. The top line says which one is open and what needs you.
 
-- **Apps**: every app, by server, with its state and release. On the right: its address, its deploys and its backups.
+- **Apps**: every app, by server, with its state and deploy. On the right: its address, its deploys and its backups.
 - **Servers**: every server, with its apps, whether moin cloud watches it and its SSH. An outdated server says so, with `moin update`.
 - **Backups**: every app with a database, its copies and the last restore check.
 
@@ -173,7 +173,7 @@ In the terminal UI the same lines show on the Servers tab.
 
 | Command | What it does | Example |
 | --- | --- | --- |
-| `moin app` | Every app on every server: its release, its state and its address. `--app` and `--server` narrow it. `--json` prints JSON. | `moin app --server web-1` |
+| `moin app` | Every app on every server: its deploy, its state and its address. `--app` and `--server` narrow it. `--json` prints JSON. | `moin app --server web-1` |
 | `moin app deploy` | Deploy the last commit of this folder to a server you added with `moin server add`. The first deploy starts the app. Later ones replace it. Takes `--json`. | `moin app deploy --app shop --server web-1` |
 | `moin app deploy --image <image>` | Run this image instead of building. The server pulls one from its registry, like `ghcr.io/you/shop:1.4`. An image only your laptop has, like `shop:dev`, is sent over SSH. [Deploy an image](/docs/deploy#deploy-an-image-from-your-registry) | `moin app deploy --image ghcr.io/you/shop:1.4 --app shop --server web-1` |
 | `moin app deploy --catalog <name>` | Deploy an app from the [catalog](/docs/catalog). `--domain stats.example.com` gives it its domain before it starts. | `moin app deploy --catalog umami --domain stats.example.com --app umami --server web-1` |
@@ -182,8 +182,8 @@ In the terminal UI the same lines show on the Servers tab.
 | `moin app history` | Every deploy of every app: from where, what it runs with its commit message, how it ended and how long it took. `--app` and `--server` narrow it. `--json` prints JSON. [Every deploy](/docs/deploy#every-deploy) | `moin app history --app shop --server web-1` |
 | `moin app history v7` | What deploy v7 printed. | `moin app history v7 --app shop --server web-1` |
 | `moin app logs` | The last 200 lines. `--follow` keeps printing new ones. `--tail 1000` shows more. `--json` prints them as a list of time, container and line. | `moin app logs --follow --app shop --server web-1` |
-| `moin app rollback` | Pick an older release to run again. `--to v3` names it. Without a terminal, or with `--yes`, the one before. Takes `--json`. | `moin app rollback --to v3 --app shop --server web-1` |
-| `moin app restart` | Start the live release again, with its env and domains as they are now. | `moin app restart --app shop --server web-1` |
+| `moin app rollback` | Pick an older deploy to run again. `--to v3` names it. Without a terminal, or with `--yes`, the one before. Takes `--json`. | `moin app rollback --to v3 --app shop --server web-1` |
+| `moin app restart` | Start the live deploy again, with its env and domains as they are now. | `moin app restart --app shop --server web-1` |
 | `moin app stop` | Stop the app. It stays stopped after a reboot, until `moin app start`. Its data stays. | `moin app stop --app shop --server web-1` |
 | `moin app start` | Start a stopped app. | `moin app start --app shop --server web-1` |
 | `moin app exec -- <command>` | Run one command in the app's container. `--service db` picks another service. | `moin app exec --app shop --server web-1 -- ls` |
@@ -196,7 +196,7 @@ In the terminal UI the same lines show on the Servers tab.
 
 `moin app deploy` goes only to a server with moin. `moin server add` sets one up. `--catalog` and `--image` name the app with `--app` too. [Deploy](/docs/deploy)
 
-A deploy only moves forward. Before it sends your folder, moin asks the server which commit runs live and checks that your folder has it. When it does not, the folder holds another app's code, an older copy or history that was rewritten. Then moin stops: run `git pull`, or deploy the right folder. In a monorepo, the folder in the repo must be the one the live release came from, like `apps/web`. [Deploy from a folder of a monorepo](/docs/deploy#deploy-from-a-folder-of-a-monorepo) A live catalog app or an image without a commit stops a folder deploy too. `--force` replaces the app anyway. `--yes` never does. A new app and `--catalog` have nothing to check. An app that follows a branch takes no deploy from a folder: push, or stop following first. [A deploy only moves forward](/docs/deploy#a-deploy-only-moves-forward)
+A deploy only moves forward. Before it sends your folder, moin asks the server which commit runs live and checks that your folder has it. When it does not, the folder holds another app's code, an older copy or history that was rewritten. Then moin stops: run `git pull`, or deploy the right folder. In a monorepo, the folder in the repo must be the one the live deploy came from, like `apps/web`. [Deploy from a folder of a monorepo](/docs/deploy#deploy-from-a-folder-of-a-monorepo) A live catalog app or an image without a commit stops a folder deploy too. `--force` replaces the app anyway. `--yes` never does. A new app and `--catalog` have nothing to check. An app that follows a branch takes no deploy from a folder: push, or stop following first. [A deploy only moves forward](/docs/deploy#a-deploy-only-moves-forward)
 
 ## env
 

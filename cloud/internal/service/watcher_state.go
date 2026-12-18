@@ -324,7 +324,7 @@ func loadState(db *sql.DB, workspace string) (*state, error) {
 		if err := json.Unmarshal([]byte(raw), &r); err != nil {
 			return nil, err
 		}
-		s.Servers[name] = &server{Report: r, Received: fromUnix(received), Silent: silent != 0}
+		s.Servers[name] = &server{Report: trimOld(r), Received: fromUnix(received), Silent: silent != 0}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

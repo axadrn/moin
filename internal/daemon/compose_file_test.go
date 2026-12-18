@@ -9,34 +9,34 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-func composeRelease(t *testing.T, a *apps, config map[string]any, detected protocol.Detected, start protocol.DeployStart, running map[string]string) (string, error) {
+func composeDeploy(t *testing.T, a *apps, config map[string]any, detected protocol.Detected, start protocol.DeployStart, running map[string]string) (string, error) {
 	t.Helper()
 	app := "my-app"
 	start.App, start.Number = app, 2
-	release := &release{start: start, dir: a.releaseDir(app, 2), composeJSON: filepath.Join(a.releaseDir(app, 2), "compose.json"),
+	d := &deployRun{start: start, dir: a.deployDir(app, 2), composeJSON: filepath.Join(a.deployDir(app, 2), "compose.json"),
 		config: config, running: running, envFile: a.envFile(app), env: map[string]string{"DB_PASSWORD": "s3cret-value"}}
-	if err := os.MkdirAll(release.dir, 0o700); err != nil {
+	if err := os.MkdirAll(d.dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := writeState(a.appFile(app), App{}); err != nil {
 		t.Fatal(err)
 	}
-	withDomains, err := setDomains(app, detected, start.Domains)
+	routed, err := route(app, detected, start.Domains)
 	if err != nil {
 		t.Fatal(err)
 	}
-	release.detected = withDomains
-	if err := finish(release); err != nil {
+	d.detected = routed
+	if err := finish(d); err != nil {
 		t.Fatal(err)
 	}
-	pinned, err := readJSON(release.composeJSON)
+	pinned, err := readJSON(d.composeJSON)
 	if err != nil {
 		t.Fatal(err)
 	}
 	pinNames(pinned, app, func(volume string) string { return "moin-0123abcd-" + volume })
-	saveJSON(release.composeJSON, pinned)
-	saveJSON(filepath.Join(release.dir, "base.json"), release.config)
-	writeRelease(t, release.dir, releaseJSON{Detected: release.detected})
+	saveJSON(d.composeJSON, pinned)
+	saveJSON(filepath.Join(d.dir, "base.json"), d.config)
+	writeDeploy(t, d.dir, deployJSON{Detected: d.detected})
 	return a.composeFile(app, 2)
 }
 
@@ -60,7 +60,7 @@ func TestComposeFileHoldsNoSecret(t *testing.T) {
 				"environment": map[string]any{"DATABASE_URL": test.url, "LOG": "true"},
 			}}}
 			start := protocol.DeployStart{Domains: &protocol.Domains{Domains: []string{"my-app.example.com"}}}
-			text, err := composeRelease(t, a, config, protocol.Detected{Kind: "compose", Service: "web", Port: 8080}, start, nil)
+			text, err := composeDeploy(t, a, config, protocol.Detected{Kind: "compose", Service: "web", Port: 8080}, start, nil)
 			if test.held == "" {
 				if err != nil || !strings.Contains(text, "${DB_PASSWORD}") {
 					t.Fatalf("not made: %v\n%s", err, text)
