@@ -351,12 +351,16 @@ func (fw *follower) deployBranch(ctx context.Context, a *apps, b *backups, f Fol
 	if err != nil {
 		return "", err
 	}
+	message, err := fw.git(ctx, f, "-C", clone, "log", "-1", "--format=%s")
+	if err != nil {
+		return commit, err
+	}
 	source := filepath.Join(work, "source.tar.gz")
 	if _, err := fw.git(ctx, f, "-C", clone, "archive", "--format=tar.gz", "--output="+source, "HEAD"); err != nil {
 		return commit, err
 	}
 	start := a.newStart(f.App)
-	start.SourceFile = source
+	start.SourceFile, start.Message = source, message
 	start.Source = "follow"
 	result, err := a.deployHere(ctx, b, start, io.Discard)
 	return commit, whyFailed(f.App, result, err)
@@ -380,7 +384,7 @@ func whyFailed(app string, result Result, err error) error {
 	if err == nil || result.Release == 0 {
 		return err
 	}
-	return fmt.Errorf("%w. Why: `%s`", err, appCommand(app, "deploys", fmt.Sprintf("v%d", result.Release)))
+	return fmt.Errorf("%w. Why: `%s`", err, appCommand(app, "app", "history", fmt.Sprintf("v%d", result.Release)))
 }
 
 func (fw *follower) git(ctx context.Context, f Follow, args ...string) (string, error) {

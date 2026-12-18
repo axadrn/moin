@@ -61,7 +61,7 @@ func TestFailedPasswordRmKeepsIt(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
 	password := &Password{User: "ada", Hash: "$2a$10$hash"}
-	if err := writeState(a.appFile("shop"), App{Current: 1, Project: "shop", Password: password}); err != nil {
+	if err := writeState(a.appFile("shop"), App{Current: 1, Password: password}); err != nil {
 		t.Fatal(err)
 	}
 	var log strings.Builder
@@ -85,7 +85,7 @@ func TestFailedPasswordSetKeepsIt(t *testing.T) {
 	}
 	saveJSON(filepath.Join(release, "compose.json"), map[string]any{"services": map[string]any{"web": map[string]any{"image": "shop:1"}}})
 	writeRelease(t, release, releaseJSON{Detected: protocol.Detected{Service: "web", Port: 8080, Domains: []string{"shop.example.com"}}})
-	if err := writeState(a.appFile("shop"), App{Current: 1, Project: "shop", Stopped: true}); err != nil {
+	if err := writeState(a.appFile("shop"), App{Current: 1, Stopped: true}); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())

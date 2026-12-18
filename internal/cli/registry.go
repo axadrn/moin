@@ -18,7 +18,7 @@ import (
 
 var registryThing = Thing{Name: "registry", Does: "Logins to registries for private images", Actions: []Action{
 	{Does: "The registries it is logged in to for private images", Flags: []Flag{flagServer, flagJSON}, Run: registry},
-	{Name: "set", Args: "<registry> <user>", Does: "Log it in. The token is asked", Flags: []Flag{flagServer}, Run: setRegistry},
+	{Name: "add", Args: "<registry> <user>", Does: "Log it in. The token is asked", Flags: []Flag{flagServer}, Run: setRegistry},
 	{Name: "rm", Args: "<registry>", Does: "Log it out", Flags: []Flag{flagServer, flagYes}, Run: removeRegistry},
 }}
 
@@ -50,7 +50,7 @@ func registry(ctx context.Context, c *Call) error {
 			fmt.Fprintln(stdout, terminal.Item(login.Registry, "as "+login.User))
 		}
 	}
-	hint(stdout, "Log one in with", build.Name+" registry set ghcr.io <user> --server "+listedServer(list[0].Server, len(list)))
+	hint(stdout, "Log one in with", build.Name+" registry add ghcr.io <user> --server "+listedServer(list[0].Server, len(list)))
 	return nil
 }
 
@@ -134,7 +134,7 @@ func bringImage(ctx context.Context, server, image string, stdout io.Writer) err
 	pull := func() error {
 		why, err := pullImage(ctx, server, image)
 		if why != "" {
-			return fmt.Errorf("the image %s is in no registry %s can pull from, and not on this computer. Docker said: %s. A private registry needs a login: `%s registry set <registry> <user> --server %s`", image, server, why, build.Name, server)
+			return fmt.Errorf("the image %s is in no registry %s can pull from, and not on this computer. Docker said: %s. A private registry needs a login: `%s registry add <registry> <user> --server %s`", image, server, why, build.Name, server)
 		}
 		return err
 	}
@@ -184,7 +184,7 @@ func startFollowImage(ctx context.Context, server, app, image string, stdout io.
 		if !errors.As(err, &said) {
 			printError(stdout, err)
 		}
-		hint(stdout, server+" tries again every minute, and alerts once while it cannot pull it. A private registry needs a login:", build.Name+" registry set <registry> <user> --server "+server)
+		hint(stdout, server+" tries again every minute, and alerts once while it cannot pull it. A private registry needs a login:", build.Name+" registry add <registry> <user> --server "+server)
 		return errReported
 	}
 	id := strings.TrimPrefix(check.Head, "sha256:")

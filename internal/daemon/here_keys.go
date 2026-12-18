@@ -134,13 +134,13 @@ func FindKey(keys []Key, match, server, how string) (Key, error) {
 	case 1:
 		return found[0], nil
 	case 0:
-		return Key{}, fmt.Errorf("%s has no key %q: see them with `%s keys --server %s`", server, match, build.Name, server)
+		return Key{}, fmt.Errorf("%s has no key %q: see them with `%s key --server %s`", server, match, build.Name, server)
 	}
 	var each []string
 	for _, key := range found {
 		each = append(each, key.Type+" "+key.Fingerprint)
 	}
-	return Key{}, fmt.Errorf("%d keys are called %s: %s. Pick the one you mean by its fingerprint: `%s keys %s --server %s`", len(found), match, strings.Join(each, ", "), build.Name, how, server)
+	return Key{}, fmt.Errorf("%d keys are called %s: %s. Pick the one you mean by its fingerprint: `%s key %s --server %s`", len(found), match, strings.Join(each, ", "), build.Name, how, server)
 }
 
 func RemoveKeyHere(match string) (Key, error) {
@@ -170,7 +170,7 @@ func RemoveKeyHere(match string) (Key, error) {
 		kept.WriteString(each)
 	}
 	if !left {
-		return Key{}, fmt.Errorf("%s is root's last plain key: without it nobody may be able to log in. Add another first: `%s keys add <file.pub> --name <person> --server <server>`", cmp.Or(key.Name, key.Fingerprint), build.Name)
+		return Key{}, fmt.Errorf("%s is root's last plain key: without it nobody may be able to log in. Add another first: `%s key add <file.pub> --name <person> --server <server>`", cmp.Or(key.Name, key.Fingerprint), build.Name)
 	}
 	return key, writeWhole(authorizedKeys, []byte(kept.String()))
 }

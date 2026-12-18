@@ -1,17 +1,17 @@
 package pages
 
 import (
-	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/ctxkeys"
+	"github.com/axadrn/moin/cloud/internal/middleware"
 	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
 templ DocsHome(groups []model.DocGroup) {
 	@layouts.Home(layouts.SEOProps{
 		Title:        "Docs",
-		Description:  "Get started, every guide and the reference of " + brand.Name + ".",
+		Description:  "Get started, every guide and the reference of " + build.Name + ".",
 		Path:         "/docs",
 		MarkdownPath: "/docs.md",
 	}) {
@@ -38,10 +38,10 @@ templ Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) {
 	@layouts.Home(layouts.SEOProps{
 		Title:        page.Title + " · Docs",
 		Description:  page.Description,
-		Path:         ctxkeys.URLPath(ctx),
+		Path:         middleware.URLPath(ctx),
 		MarkdownPath: docsMarkdownURL(page),
 	}) {
-		@templ.Raw(docsJSONLD(page, ctxkeys.RenderConfig(ctx).AppURL))
+		@templ.Raw(docsJSONLD(page, middleware.RenderConfig(ctx).AppURL))
 		<main class="moin-page moin-docs-page">
 			<div class="moin-docs-bar">
 				@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-docs-open": "docs-nav", "aria-controls": "docs-nav", "aria-expanded": "false"}}) {

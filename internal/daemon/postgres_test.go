@@ -35,7 +35,7 @@ func TestDatabasesFindsPostgres(t *testing.T) {
 	if !reflect.DeepEqual(found, want) {
 		t.Errorf("found %+v, want %+v", found, want)
 	}
-	if protocol.CopyFile("x", found[0].Kind, false) != "copies/x.dump.age" || protocol.CopyFile("x", found[4].Kind, false) != "copies/x.sql.gz.age" || protocol.CopyFile("x", found[3].Kind, false) != "copies/x.zip.age" || protocol.CopyFile("x", found[2].Kind, false) != "copies/x.archive.gz.age" || protocol.CopyFile("x", "", true) != "copies/x.db.gz" {
+	if protocol.CopyFile("x", found[0].Kind) != "copies/x.dump.age" || protocol.CopyFile("x", found[4].Kind) != "copies/x.sql.gz.age" || protocol.CopyFile("x", found[3].Kind) != "copies/x.zip.age" || protocol.CopyFile("x", found[2].Kind) != "copies/x.archive.gz.age" || protocol.CopyFile("x", "") != "copies/x.db.gz.age" {
 		t.Error("copy file endings")
 	}
 	if len(noBackup) != 0 {

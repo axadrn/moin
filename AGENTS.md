@@ -6,10 +6,12 @@ moin: the `moin` binary (CLI, daemon, watcher) at the root, the site moin.run an
 - Code carries no comments. Names and small functions explain it.
 - Two one-way roads: commands go from the CLI to a server over SSH, reports go from a daemon to its watchers. The daemon takes no commands, moin cloud never reaches a server. The one exception, a copy's upload address, is in `how-it-works.md`.
 - The CLI is the interface: no web app, API or MCP server that commands a server. A command lands in the CLI and the TUI in the same pull request.
+- moin cloud is built by layers, one folder each in `cloud/internal`: `config`, `routes`, `middleware`, `handler`, `service`, `model`, `db`, `ui`. Imports point down: handler to service to model and db, ui to model. A test checks it.
 - Every question and result line comes from `internal/ui/terminal`. Pages come from `internal/ui/components` and `cloud/DESIGN.md`: no foreign UI library, not even icons.
-- A server changes only when its user runs a command. `moin update --server` does every step of a release, nothing by hand.
+- A server changes only when its user runs a command. `moin update` does every step of a release, nothing by hand.
 - Every write to an app's files holds that app's lock. One app's lock at a time.
 - CLI and servers run one version. No compat or migration code: the release notes say how to upgrade.
+- moin cloud reads reports from `oldestReport` on. A report change that breaks it raises it. `server`, `version`, `every_seconds` never change, and a field never changes its type.
 - A change updates its docs in the same pull request: its page, `cli.md` with the command table in `internal/cli/table.go`, the file tree in `how-it-works.md`.
 - Tests only where they protect users: backups and restores against real databases, secrets, security, docs that match the code. A fixed bug gets one test or lint.
 - Nothing private in the repo: no secrets, customer data, server names or addresses.

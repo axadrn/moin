@@ -12,13 +12,13 @@ import templruntime "github.com/a-h/templ/runtime"
 import (
 	"time"
 
-	"github.com/axadrn/moin/cloud/internal/workspace"
+	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
 type CloudSettingsProps struct {
 	Cloud    Cloud
-	Sessions []workspace.Session
+	Sessions []model.Session
 	Problem  string
 }
 
@@ -478,7 +478,7 @@ func CloudDeleted() templ.Component {
 	})
 }
 
-func sessionName(session workspace.Session) string {
+func sessionName(session model.Session) string {
 	switch {
 	case session.This:
 		return "This browser"

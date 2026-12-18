@@ -25,17 +25,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var deployThing = Thing{Name: "deploy", Does: "Deploy an app", Actions: []Action{
-	{Does: "Deploy this folder's last commit as --app on --server", Flags: []Flag{
-		{"image", "<image>", "run this image instead of building: the server pulls it, like ghcr.io/you/my-app:1.4, or one only this computer has, like my-app:dev, is sent"},
-		{"catalog", "<name>", "deploy an app of the catalog, like umami, without a repo"},
-		{"domain", "<domain>", "the catalog app's domain, set before it starts, like analytics.example.com"},
-		{"no-copy", "", "deploy without the copy of the databases just before it, when that copy fails"},
-		{"force", "", "deploy even when this folder does not move the app forward: it lacks the live commit, it is another folder of the repo, or the app runs a catalog app or an image"},
-		flagApp, flagServer, flagJSON,
-	}, Run: deploy},
-}}
-
 func deploy(ctx context.Context, c *Call) error {
 	stdin, stdout := c.Stdin, c.Stdout
 	noCopy := c.On("no-copy")
@@ -44,10 +33,10 @@ func deploy(ctx context.Context, c *Call) error {
 	catalogApp := c.Flag("catalog")
 	domain := c.Flag("domain")
 	if image != "" && catalogApp != "" {
-		return errors.New("deploy takes --image or --catalog, not both")
+		return errors.New("app deploy takes --image or --catalog, not both")
 	}
 	if domain != "" && catalogApp == "" {
-		return fmt.Errorf("--domain goes with --catalog. Give your own app a domain with `%s domains add`", build.Name)
+		return fmt.Errorf("--domain goes with --catalog. Give your own app a domain with `%s domain add`", build.Name)
 	}
 	if _, ok := catalog.Compose(catalogApp); catalogApp != "" && !ok {
 		return fmt.Errorf("the catalog has no %s: see them with `%s catalog`", catalogApp, build.Name)
@@ -109,7 +98,7 @@ func deploy(ctx context.Context, c *Call) error {
 		if status, err := quietStatus(ctx, server); err == nil && !status.Cloud {
 			fmt.Fprintln(stdout)
 			note(stdout, "Nobody watches "+server+" yet. If it dies at 3 a.m., your users tell you first.")
-			fmt.Fprintln(stdout, "  "+command(stdout, build.Name+" watcher connect --server "+server)+"   "+terminal.Muted.Render("30 days free. No card."))
+			fmt.Fprintln(stdout, "  "+command(stdout, build.Name+" cloud connect --server "+server)+"   "+terminal.Muted.Render("30 days free. No card."))
 		}
 		return offerClose(ctx, server, stdin, stdout)
 	}
@@ -141,10 +130,10 @@ func deploySource(ctx context.Context, image, catalogApp string, stdout io.Write
 	}
 	commit, err := gitOutput(ctx, "rev-parse", "--short", "HEAD")
 	if err != nil && image != "" {
-		return "", errors.New("deploy --image takes the compose.yml and the settings of this folder's commit, so it needs a git repository with a commit")
+		return "", errors.New("app deploy --image takes the compose.yml and the settings of this folder's commit, so it needs a git repository with a commit")
 	}
 	if err != nil {
-		return "", errors.New("deploy sends the committed source of this folder: run it in a git repository with a commit, or deploy an app of the catalog with --catalog")
+		return "", errors.New("app deploy sends the committed source of this folder: run it in a git repository with a commit, or deploy an app of the catalog with --catalog")
 	}
 	if dirty, _ := gitOutput(ctx, "status", "--porcelain"); dirty != "" {
 		fmt.Fprintln(stdout, terminal.Muted.Render("Changes that are not committed stay here: "+build.Name+" sends "+commit+"."))
@@ -227,6 +216,8 @@ func runDeploy(ctx context.Context, server, app, folder, image, catalogApp, doma
 	}
 	var source io.Reader
 	if catalogApp == "" {
+		message, _ := gitOutput(ctx, "log", "-1", "--format=%s")
+		args = append(args, "--message", message)
 		archive := exec.CommandContext(ctx, "git", "archive", "--format=tar.gz", "HEAD")
 		pipe, err := archive.StdoutPipe()
 		if err != nil {
@@ -264,7 +255,7 @@ func hasBucket(ctx context.Context, server string) bool {
 func printLive(stdout io.Writer, result daemon.Result, server string, bucket bool) {
 	fmt.Fprintln(stdout)
 	if len(result.Addresses) == 0 {
-		done(stdout, "%s v%d runs. It has no domain yet: `%s domains add <domain> --app %s --server %s`", result.App, result.Release, build.Name, result.App, server)
+		done(stdout, "%s v%d runs. It has no domain yet: `%s domain add <domain> --app %s --server %s`", result.App, result.Release, build.Name, result.App, server)
 		return
 	}
 	done(stdout, "%s v%d is live: %s", result.App, result.Release, result.Addresses[0])
@@ -277,9 +268,9 @@ func printLive(stdout io.Writer, result daemon.Result, server string, bucket boo
 	switch {
 	case len(result.Databases) == 0:
 	case !bucket:
-		hint(stdout, strings.Join(result.Databases, " and ")+" found. No backup yet:", build.Name+" backups set --server "+server+" --bucket <name>")
+		hint(stdout, strings.Join(result.Databases, " and ")+" found. No backup yet:", build.Name+" backup set --server "+server+" --bucket <name>")
 	default:
-		hint(stdout, strings.Join(result.Databases, " and ")+" found. See its backups:", build.Name+" backups --app "+result.App+" --server "+server)
+		hint(stdout, strings.Join(result.Databases, " and ")+" found. See its backups:", build.Name+" backup --app "+result.App+" --server "+server)
 	}
 }
 
@@ -383,7 +374,7 @@ func warnOtherVersion(stdout io.Writer, server, version string) {
 		return
 	}
 	warn(stdout, fmt.Sprintf("%s runs %s %s, this CLI is %s.", server, build.Name, version, build.Version))
-	hint(stdout, "Put this version there with", build.Name+" update --server "+server)
+	hint(stdout, "Put this version there with", build.Name+" server update --server "+server)
 }
 
 func installMoin(ctx context.Context, server, arch string) error {
@@ -432,8 +423,9 @@ func installScript(body []byte) string {
 		`[ "$got" = "$want" ] || { echo "the new binary says $got, not $want, nothing changed" >&2; exit 1; }`,
 		"sync",
 		`mv "$new" ` + shellJoin([]string{remoteBinary}),
-		"if [ -f " + shellJoin([]string{"/etc/systemd/system/" + unit + ".service"}) + " ]; then",
-		"\tsystemctl try-restart " + shellJoin([]string{unit}) + ` || { echo "the new binary is in place, but its daemon did not restart: run systemctl restart ` + unit + `" >&2; exit 1; }`,
+		"if [ -f " + shellJoin([]string{"/etc/systemd/system/" + unit + ".service"}) + " ] && systemctl is-active --quiet " + shellJoin([]string{unit}) + "; then",
+		"\tsystemctl restart " + shellJoin([]string{unit}) + ` || { echo "the new binary is in place, but its daemon did not restart: run systemctl restart ` + unit + `" >&2; exit 1; }`,
+		"\tfor i in 1 2 3; do sleep 1; systemctl is-active --quiet " + shellJoin([]string{unit}) + ` || { echo "the new binary is in place, but its daemon stops right after it starts. See why: journalctl -u ` + unit + `" >&2; exit 1; }; done`,
 		"fi",
 	}, "\n") + "\n"
 }

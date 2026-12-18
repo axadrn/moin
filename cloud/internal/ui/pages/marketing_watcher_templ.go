@@ -10,9 +10,9 @@ import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
 import (
-	"github.com/axadrn/moin/cloud/internal/brand"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
 	"github.com/axadrn/moin/cloud/internal/ui/marketing"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
@@ -32,7 +32,7 @@ var homeWatcherColumns = []marketing.CompareColumn{
 		ActionHref: "/docs/getting-started", ActionText: "Get started",
 	},
 	{
-		Name: brand.Name + " cloud", Caption: "$7 a month or $49 a year. The launch price stays yours.", Badge: "Recommended", Featured: true,
+		Name: build.Name + " cloud", Caption: "$7 a month or $49 a year. The launch price stays yours.", Badge: "Recommended", Featured: true,
 		Cells:      []marketing.CompareCell{{Mark: "yes"}, {Mark: "yes"}, {Mark: "yes"}, {Mark: "yes", Note: "Built in"}, {Mark: "yes"}, {Mark: "yes"}},
 		ActionHref: "/login", ActionText: "Start free", ActionNote: homeTrial,
 	},
@@ -59,7 +59,7 @@ func HomePricing() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Title: "Free. Or free of worries.", Line: "Deploys, backups and alerts work alone. " + brand.Name + " cloud adds the rest."}).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Title: "Free. Or free of worries.", Line: "Deploys, backups and alerts work alone. " + build.Name + " cloud adds the rest."}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

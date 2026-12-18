@@ -2,7 +2,7 @@
 title: "How moin ships"
 description: "From a change to your server. Pull requests. Signed releases. Updates you run yourself. How moin.run goes live."
 group: "Reference"
-order: 4
+order: 5
 ---
 
 This page is the one place that says how a change gets from the code to your server. When that changes, this page changes in the same pull request.
@@ -91,7 +91,7 @@ No moin runs on it. The provider's firewall keeps every port shut. It lets in on
 
 ## How moin.run goes live
 
-`cloud/deploy/update.sh` is moin.run's own script. If you run moin, you never need it: you update with `moin update --server <server>`.
+`cloud/deploy/update.sh` is moin.run's own script. If you run moin, you never need it: you update with `moin update`.
 
 ### What GitHub does
 
@@ -273,7 +273,8 @@ NODE_PATH="$HOME/.cache/brand/node_modules" node scripts/brand/build.cjs
 Nothing updates by itself. Not the CLI, not a server.
 
 - `moin update` updates the CLI on your laptop, from the GitHub release, after it checked the signature.
-- `moin update --server my-server` puts that same version on the server. The CLI downloads it, checks its signature, and sends it over SSH. The server checks its hash before it swaps the file, then restarts the daemon. Your apps keep running.
+- Then it puts that same version on every server. The CLI downloads it, checks its signature, and sends it over SSH. The server checks its hash before it swaps the file, then restarts the daemon. Your apps keep running.
+- `moin server update --server my-server` updates only that one server.
 - Once an hour at most the CLI asks GitHub, and says when a new version is out. A server that runs an older one is marked outdated.
 
 What a release needs from you, if anything, is in its notes, under Upgrade. [Updates](/docs/security#updates)

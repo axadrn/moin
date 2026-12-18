@@ -38,7 +38,7 @@ func (a *apps) serviceContainer(ctx context.Context, app, service, what string) 
 		return "", errors.New("invalid app or service name")
 	}
 	out, err := a.output(ctx, "docker", "ps", "-q", "--filter", "status=running",
-		"--filter", "label=com.docker.compose.project="+a.projectOf(app),
+		"--filter", "label=com.docker.compose.project="+app,
 		"--filter", "label=com.docker.compose.service="+service)
 	if err != nil {
 		return "", err

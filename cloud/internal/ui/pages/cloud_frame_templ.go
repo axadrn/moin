@@ -10,8 +10,8 @@ import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
 import (
-	"github.com/axadrn/moin/cloud/internal/brand"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
@@ -22,7 +22,7 @@ func cloudTabs(open string) templ.Component {
 	} {
 		tabs = append(tabs, components.Tab{Label: tab.label, Href: tab.href, Active: tab.label == open})
 	}
-	return components.Tabs(components.TabsProps{Label: brand.Name + " cloud", Tabs: tabs, Line: true})
+	return components.Tabs(components.TabsProps{Label: build.Name + " cloud", Tabs: tabs, Line: true})
 }
 
 func cloudApp(c Cloud, title, tab string) templ.Component {
@@ -166,7 +166,7 @@ func cloudApp(c Cloud, title, tab string) templ.Component {
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = components.AppBar(components.AppBarProps{Home: "/cloud", Name: brand.Name + " cloud", Place: c.Mail, Tabs: cloudTabs(tab)}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var3), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = components.AppBar(components.AppBarProps{Home: "/cloud", Name: build.Name + " cloud", Place: c.Mail, Tabs: cloudTabs(tab)}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var3), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -188,7 +188,7 @@ func cloudApp(c Cloud, title, tab string) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = layouts.Base(layouts.SEOProps{Title: title, Description: brand.Name + " cloud watches your servers.", Path: "/cloud", NoIndex: true}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = layouts.Base(layouts.SEOProps{Title: title, Description: build.Name + " cloud watches your servers.", Path: "/cloud", NoIndex: true}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -257,7 +257,7 @@ func cloudAuth(title string) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = layouts.Base(layouts.SEOProps{Title: title, Description: brand.Name + " cloud watches your servers.", Path: "/login", NoIndex: true}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var10), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = layouts.Base(layouts.SEOProps{Title: title, Description: build.Name + " cloud watches your servers.", Path: "/login", NoIndex: true}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var10), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

@@ -82,7 +82,7 @@ func databaseOf(c *Call, app, server string, databases []protocol.DatabaseBackup
 	}
 	switch len(found) {
 	case 0:
-		return protocol.DatabaseBackup{}, fmt.Errorf("the bucket has no copy %s of %s. Only copies in the bucket download. See them with `%s backups --app %s --server %s`", copy, cmp.Or(name, app), build.Name, app, server)
+		return protocol.DatabaseBackup{}, fmt.Errorf("the bucket has no copy %s of %s. Only copies in the bucket download. See them with `%s backup --app %s --server %s`", copy, cmp.Or(name, app), build.Name, app, server)
 	case 1:
 		return found[0], nil
 	}
@@ -127,7 +127,7 @@ func downloadExtension(kind string) string {
 	if kind == "" {
 		return ".db"
 	}
-	return strings.TrimPrefix(protocol.CopyFile("", kind, true), "copies/")
+	return strings.TrimSuffix(strings.TrimPrefix(protocol.CopyFile("", kind), "copies/"), protocol.Encrypted)
 }
 
 func downloadCopy(ctx context.Context, server, app, database, copy, kind string, key age.Identity, file string, stdout io.Writer) (int64, error) {

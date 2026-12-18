@@ -322,7 +322,7 @@ func (m *model) sidePane(width int) []string {
 	switch {
 	case app.Stopped:
 		lines = append(lines, "")
-		lines = append(lines, terminal.Wrap(terminal.Muted.Render(app.Name+" is stopped. Start it with "+build.Name+" start --app "+app.Name+" --server "+m.selected.server), width)...)
+		lines = append(lines, terminal.Wrap(terminal.Muted.Render(app.Name+" is stopped. Start it with "+build.Name+" app start --app "+app.Name+" --server "+m.selected.server), width)...)
 	case !app.Running:
 		lines = append(lines, "")
 		lines = append(lines, terminal.Hang(terminal.Failed(""), app.Name+" crashed. Its logs say why: press enter", width)...)
@@ -331,7 +331,7 @@ func (m *model) sidePane(width int) []string {
 	addresses := app.Addresses
 	if len(addresses) == 0 {
 		lines = append(lines, fact("Domain", terminal.Muted.Render("none yet")))
-		lines = append(lines, fact("", terminal.Accent.Render(build.Name+" domains add <domain> --app "+app.Name+" --server "+m.selected.server)))
+		lines = append(lines, fact("", terminal.Accent.Render(build.Name+" domain add <domain> --app "+app.Name+" --server "+m.selected.server)))
 	} else {
 		for index, address := range addresses {
 			label := "Domain"
@@ -418,7 +418,7 @@ func (m *model) emptyLines(width int) []string {
 		"",
 		terminal.Muted.Render("Deploy one from its folder:"),
 		"",
-		"  " + terminal.Accent.Render(build.Name+" deploy --app my-app --server "+server),
+		"  " + terminal.Accent.Render(build.Name+" app deploy --app my-app --server "+server),
 	}
 }
 
@@ -455,22 +455,21 @@ func (m *model) serverFacts(width int) []string {
 		fact("Apps", apps),
 	}
 	if build.NewerVersion(m.cli.Latest, status.Version) {
-		lines = append(lines, fact("Outdated", terminal.Muted.Render("newest "+m.cli.Latest)))
-		for _, command := range m.cli.Update(server.name) {
-			lines = append(lines, fact("", terminal.Accent.Render(command)))
-		}
+		lines = append(lines,
+			fact("Outdated", terminal.Muted.Render("newest "+m.cli.Latest)),
+			fact("", terminal.Accent.Render(build.Name+" update")))
 	}
 	if status.Cloud {
-		lines = append(lines, fact("Watcher", build.Name+" cloud"))
+		lines = append(lines, fact("Cloud", build.Name+" cloud"))
 	} else {
 		lines = append(lines,
-			fact("Watcher", terminal.Warning.Render(daemon.NoWatcher)),
-			fact("", terminal.Accent.Render(build.Name+" watcher connect --server "+server.name)))
+			fact("Cloud", terminal.Warning.Render(daemon.NoWatcher)),
+			fact("", terminal.Accent.Render(build.Name+" cloud connect --server "+server.name)))
 	}
 	if status.PublicSSH {
 		lines = append(lines,
 			fact("SSH", terminal.Badge(terminal.StatusFailed, "port 22 is open to the internet")),
-			fact("", terminal.Accent.Render(build.Name+" secure --server "+server.name)))
+			fact("", terminal.Accent.Render(build.Name+" server secure --server "+server.name)))
 	} else {
 		lines = append(lines, fact("SSH", terminal.Done("only over Tailscale")))
 	}
@@ -513,7 +512,7 @@ func (m *model) backupFacts(key appKey, width int) []string {
 		}
 		switch {
 		case len(database.Copies) == 0 && database.CopiedAt != nil:
-			lines = append(lines, terminal.Wrap(terminal.Muted.Render("Last copy "+human.Ago(*database.CopiedAt, now)+" (at "+build.Name+" cloud). Sign in with "+build.Name+" watcher connect --server "+key.server+" to list them here."), width)...)
+			lines = append(lines, terminal.Wrap(terminal.Muted.Render("Last copy "+human.Ago(*database.CopiedAt, now)+" (at "+build.Name+" cloud). Sign in with "+build.Name+" cloud connect --server "+key.server+" to list them here."), width)...)
 		case len(database.Copies) == 0:
 			lines = append(lines, terminal.Badge(terminal.StatusWarn, "no copy yet")+terminal.Muted.Render(" · c takes one now"))
 		default:
@@ -738,7 +737,7 @@ func helpLines() []string {
 	return append(lines, "",
 		terminal.Muted.Render("Each step that changes a server asks first."),
 		terminal.Muted.Render("Every server is asked again every "+human.Duration(refreshEvery)+"."),
-		terminal.Muted.Render("Deploy from the app's folder: ")+terminal.Accent.Render(build.Name+" deploy --app <app> --server <server>"),
+		terminal.Muted.Render("Deploy from the app's folder: ")+terminal.Accent.Render(build.Name+" app deploy --app <app> --server <server>"),
 		terminal.Muted.Render("Everything else: ")+terminal.Accent.Render(build.Name+" help"))
 }
 

@@ -226,7 +226,7 @@ func (b *backups) on() bool { return b.config().Bucket != nil }
 var errNoBucket = errors.New("no bucket yet")
 
 func noBucket(server string) error {
-	return fmt.Errorf("%w: set one with `%s`", errNoBucket, serverCommand(server, "backups", "set", "--bucket", "<name>"))
+	return fmt.Errorf("%w: set one with `%s`", errNoBucket, serverCommand(server, "backup", "set", "--bucket", "<name>"))
 }
 
 func (b *backups) where(app string, database protocol.Database) (*Bucket, string, error) {
@@ -243,17 +243,12 @@ func databaseKey(config Config, app, database string) string {
 	return strings.Trim(path.Join(config.Bucket.Path, config.Name, app, name), "/")
 }
 
-func copyKey(folder string, copy protocol.Copy, database protocol.Database) *string {
-	return aws.String(folder + "/" + protocol.CopyFile(copy.ID, database.Kind, copy.Plain))
+func copyKey(folder, id string, database protocol.Database) *string {
+	return aws.String(folder + "/" + protocol.CopyFile(id, database.Kind))
 }
 
-func copyOf(key string, database protocol.Database) protocol.Copy {
-	name := path.Base(key)
-	plain := path.Base(protocol.CopyFile("", database.Kind, true))
-	if id, ok := strings.CutSuffix(name, plain+protocol.Encrypted); ok {
-		return protocol.Copy{ID: id}
-	}
-	return protocol.Copy{ID: strings.TrimSuffix(name, plain), Plain: true}
+func copyID(key string, database protocol.Database) string {
+	return strings.TrimSuffix(path.Base(key), path.Base(protocol.CopyFile("", database.Kind)))
 }
 
 type bucketError struct{ err error }
@@ -319,7 +314,7 @@ func (b *backups) copyTo(ctx context.Context, app string, database protocol.Data
 	defer file.Close()
 	check := scheduled && b.checkDue(app, database)
 	if check {
-		if err := b.checkFile(ctx, app, database, id, file, size); err != nil {
+		if err := b.checkFile(ctx, app, database, file, size); err != nil {
 			if ctx.Err() != nil {
 				return "", ctx.Err()
 			}
@@ -421,7 +416,7 @@ func (b *backups) upload(ctx context.Context, app string, database protocol.Data
 	uploader := manager.NewUploader(s3Client(bucket), func(u *manager.Uploader) { u.PartSize, u.Concurrency = 32<<20, 2 })
 	_, err = uploader.Upload(ctx, &s3.PutObjectInput{
 		Bucket:   aws.String(bucket.Bucket),
-		Key:      copyKey(folder, protocol.Copy{ID: id}, database),
+		Key:      copyKey(folder, id, database),
 		Body:     body,
 		Metadata: map[string]string{sizeNote: strconv.FormatInt(size, 10)},
 	})
@@ -487,10 +482,9 @@ func (b *backups) copies(ctx context.Context, app string, database protocol.Data
 			return nil, bucketError{err}
 		}
 		for _, object := range page.Contents {
-			copy := copyOf(aws.ToString(object.Key), database)
-			if at, ok := protocol.CopyTime(copy.ID); ok {
-				copy.At, copy.Size = at, aws.ToInt64(object.Size)
-				copies = append(copies, copy)
+			id := copyID(aws.ToString(object.Key), database)
+			if at, ok := protocol.CopyTime(id); ok {
+				copies = append(copies, protocol.Copy{ID: id, At: at, Size: aws.ToInt64(object.Size)})
 			}
 		}
 	}
@@ -505,7 +499,7 @@ func (b *backups) readCopy(ctx context.Context, app string, database protocol.Da
 	if err != nil {
 		return nil, 0, err
 	}
-	object, err := s3Client(bucket).GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(bucket.Bucket), Key: copyKey(folder, copy, database)})
+	object, err := s3Client(bucket).GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(bucket.Bucket), Key: copyKey(folder, copy.ID, database)})
 	var gone *types.NoSuchKey
 	if errors.As(err, &gone) {
 		return nil, 0, fmt.Errorf("the copy %s of %s %w", copy.ID, database.Path, errNoCopy)
@@ -522,7 +516,7 @@ func (b *backups) deleteCopy(ctx context.Context, app string, database protocol.
 	if err != nil {
 		return err
 	}
-	_, err = s3Client(bucket).DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(bucket.Bucket), Key: copyKey(folder, copy, database)})
+	_, err = s3Client(bucket).DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(bucket.Bucket), Key: copyKey(folder, copy.ID, database)})
 	return err
 }
 
@@ -838,19 +832,19 @@ func (b *backups) noteCheck(app string, database protocol.Database, id string, c
 	}
 }
 
-func (b *backups) checkCopy(ctx context.Context, app string, database protocol.Database, copy protocol.Copy, body io.Reader, size int64) error {
-	plain, err := b.decrypt(copy, body)
+func (b *backups) checkCopy(ctx context.Context, app string, database protocol.Database, body io.Reader, size int64) error {
+	plain, err := b.decrypt(body)
 	if err != nil {
 		return err
 	}
 	return b.engine(app, database).Check(ctx, source{copy: plain, size: size})
 }
 
-func (b *backups) checkFile(ctx context.Context, app string, database protocol.Database, id string, file *os.File, size int64) error {
+func (b *backups) checkFile(ctx context.Context, app string, database protocol.Database, file *os.File, size int64) error {
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	return b.checkCopy(ctx, app, database, protocol.Copy{ID: id}, file, size)
+	return b.checkCopy(ctx, app, database, file, size)
 }
 
 func (b *backups) checkOnce(ctx context.Context, app string, database protocol.Database, copy protocol.Copy) (cut bool, err error) {
@@ -864,7 +858,7 @@ func (b *backups) checkOnce(ctx context.Context, app string, database protocol.D
 	fromBucket := &remember{reader: body}
 	watched, stopWatching := stopWhenStuck(fromBucket, stallLimit, stallLimit, stop)
 	defer stopWatching()
-	err = b.checkCopy(ctx, app, database, copy, &untilEnd{reader: watched, done: stopWatching}, size)
+	err = b.checkCopy(ctx, app, database, &untilEnd{reader: watched, done: stopWatching}, size)
 	if stuck := context.Cause(ctx); stuck != nil {
 		return true, stuck
 	}
@@ -984,7 +978,7 @@ func (b *backups) restore(ctx context.Context, request protocol.BackupRestore, o
 		var body io.ReadCloser
 		if body, from.size, err = b.readCopy(ctx, request.App, database, copy); err == nil {
 			defer body.Close()
-			from.copy, err = b.decrypt(copy, body)
+			from.copy, err = b.decrypt(body)
 		}
 	}
 	if err == nil {
@@ -1013,7 +1007,7 @@ func (b *backups) lockRestore(ctx context.Context, app string, out io.Writer) (u
 }
 
 func (b *backups) restoreFrom(ctx context.Context, request protocol.BackupRestore, database protocol.Database) (protocol.Copy, error) {
-	hint := fmt.Sprintf("See them with `%s`", appCommand(request.App, "backups"))
+	hint := fmt.Sprintf("See them with `%s`", appCommand(request.App, "backup"))
 	switch {
 	case protocol.ValidCopyID(request.Copy):
 		copies, err := b.copies(ctx, request.App, database)

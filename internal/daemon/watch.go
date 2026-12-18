@@ -156,6 +156,7 @@ func (w *watch) look(ctx context.Context) {
 		problems["security"] = alert.Message{Server: config.Name, Title: "what is closed cannot be read", Text: err.Error() + ". Nothing closes or opens until it is fixed."}
 	}
 	maps.Copy(problems, tailnetAlerts(ctx, config.Name))
+	maps.Copy(problems, w.apps.certificateAlerts(ctx, config.Name))
 	w.report(ctx, config, containers, statuses, problems)
 	w.alert(ctx, config, problems)
 	w.save()
@@ -174,16 +175,16 @@ func (a *apps) containers(ctx context.Context) map[string]appContainers {
 	}
 	format := `{{index .Config.Labels "com.docker.compose.project"}} {{.State.Status}} {{.State.ExitCode}} {{.RestartCount}}`
 	out, _ := a.output(ctx, "docker", append([]string{"inspect", "-f", format}, strings.Fields(ids)...)...)
-	apps := map[string]string{}
+	apps := map[string]bool{}
 	for _, app := range a.names() {
-		apps[a.projectOf(app)] = app
+		apps[app] = true
 	}
 	for line := range strings.Lines(out) {
 		fields := strings.Fields(line)
-		if len(fields) != 4 || apps[fields[0]] == "" {
+		if len(fields) != 4 || !apps[fields[0]] {
 			continue
 		}
-		app := apps[fields[0]]
+		app := fields[0]
 		state, seen := found[app]
 		if !seen {
 			state.running = true
@@ -239,7 +240,7 @@ func (w *watch) reportNeeds(ctx context.Context, config Config, statuses map[str
 	if PublicSSHHere(ctx) {
 		needs = append(needs, report.Need{
 			Text:    config.Name + ": port 22 is open to the internet.",
-			Command: serverCommand(config.Name, "secure"),
+			Command: serverCommand(config.Name, "server", "secure"),
 		})
 	}
 	published := w.apps.published(ctx)
@@ -250,7 +251,7 @@ func (w *watch) reportNeeds(ctx context.Context, config Config, statuses map[str
 		for _, port := range published[app] {
 			needs = append(needs, report.Need{
 				Text:    app + ": " + port.Text(),
-				Command: serverCommand(config.Name, "secure"),
+				Command: serverCommand(config.Name, "server", "secure"),
 			})
 		}
 	}
@@ -350,7 +351,7 @@ func (w *watch) problems(config Config, containers map[string]appContainers, sta
 			continue
 		}
 		if w.crashing(app, state.restarts) {
-			add("crash/"+app, app, app+" keeps crashing", fmt.Sprintf("Its containers restarted %d times. See why: %s", state.restarts, appCommand(app, "logs")))
+			add("crash/"+app, app, app+" keeps crashing", fmt.Sprintf("Its containers restarted %d times. See why: %s", state.restarts, appCommand(app, "app", "logs")))
 		}
 	}
 	if percent := diskPercent(w.apps.dir); w.diskFull(percent) {

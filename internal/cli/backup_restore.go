@@ -30,7 +30,6 @@ type storedCopy struct {
 	Where    string    `json:"where"`
 	At       time.Time `json:"at"`
 	Size     int64     `json:"size"`
-	Plain    bool      `json:"plain,omitempty"`
 	Database string    `json:"-"`
 }
 
@@ -71,7 +70,7 @@ func listBackups(ctx context.Context, server, app, from string, said io.Writer) 
 	for _, database := range databases {
 		entry := databaseBackups{DatabaseBackup: database, Copies: []storedCopy{}}
 		for _, copy := range database.Copies {
-			entry.Copies = append(entry.Copies, storedCopy{ID: copy.ID, Where: inBucket, At: copy.At, Size: copy.Size, Plain: copy.Plain, Database: database.Database})
+			entry.Copies = append(entry.Copies, storedCopy{ID: copy.ID, Where: inBucket, At: copy.At, Size: copy.Size, Database: database.Database})
 		}
 		entry.DatabaseBackup.Copies = nil
 		list = append(list, entry)
@@ -168,11 +167,11 @@ func needsCopy(c *Call, need, app, server, from, name string, databases []databa
 	line := c.lineWith(app, server, need)
 	switch {
 	case !known:
-		return fmt.Errorf("%s has no database %s. See them with `%s backups --app %s --server %s`", app, name, build.Name, app, server)
+		return fmt.Errorf("%s has no database %s. See them with `%s backup --app %s --server %s`", app, name, build.Name, app, server)
 	case len(copies) == 0 && from != "":
 		return fmt.Errorf("%s %s needs --%s, and %s made no copy of %s that %s can find. Type: `%s`", build.Name, c.name, need, from, cmp.Or(name, app), server, line)
 	case len(copies) == 0:
-		return fmt.Errorf("%s %s needs --%s, and %s on %s has no copy yet. Take one: `%s backups add --app %s --server %s`", build.Name, c.name, need, cmp.Or(name, app), server, build.Name, app, server)
+		return fmt.Errorf("%s %s needs --%s, and %s on %s has no copy yet. Take one: `%s backup add --app %s --server %s`", build.Name, c.name, need, cmp.Or(name, app), server, build.Name, app, server)
 	}
 	slices.SortStableFunc(copies, func(a, b storedCopy) int { return b.At.Compare(a.At) })
 	lines := ""

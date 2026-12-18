@@ -19,14 +19,9 @@ import (
 	"time"
 
 	"github.com/axadrn/moin/cloud/internal/config"
-	"github.com/axadrn/moin/cloud/internal/counts"
 	"github.com/axadrn/moin/cloud/internal/db"
-	"github.com/axadrn/moin/cloud/internal/github"
 	"github.com/axadrn/moin/cloud/internal/handler"
-	"github.com/axadrn/moin/cloud/internal/stripe"
-	"github.com/axadrn/moin/cloud/internal/watchers"
-	"github.com/axadrn/moin/cloud/internal/workspace"
-	"github.com/axadrn/moin/internal/watcher"
+	"github.com/axadrn/moin/cloud/internal/service"
 )
 
 const webhookSecret = "whsec_test"
@@ -73,7 +68,7 @@ func (f *fakeStripe) subscription(id, customer, status, price, product, workspac
 	}
 }
 
-func billingSite(t *testing.T) (*httptest.Server, *http.Client, *outbox, *fakeStripe, *workspace.Store, *sql.DB) {
+func billingSite(t *testing.T) (*httptest.Server, *http.Client, *outbox, *fakeStripe, *service.Store, *sql.DB) {
 	t.Helper()
 	fake := &fakeStripe{subs: map[string]map[string]any{}}
 	stripeServer := httptest.NewServer(fake)
@@ -83,17 +78,13 @@ func billingSite(t *testing.T) (*httptest.Server, *http.Client, *outbox, *fakeSt
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := watcher.MakeTables(database); err != nil {
-		database.Close()
-		t.Fatal(err)
-	}
 	t.Cleanup(func() { database.Close() })
-	store := workspace.NewStore(database)
+	store := service.NewStore(database)
 	mails := &outbox{}
 	server := httptest.NewUnstartedServer(nil)
 	appURL := "http://" + server.Listener.Addr().String()
-	cloud := handler.NewCloud(store, watchers.New(store, counts.New(database), mails, appURL), mails, github.New("", "", "", ""), appURL, false)
-	cloud.Stripe = stripe.New(stripe.Settings{
+	cloud := handler.NewCloud(store, service.NewWatchers(store, service.NewCounts(database), mails, appURL), mails, service.NewGitHub("", "", "", ""), appURL, false)
+	cloud.Stripe = service.NewStripe(service.StripeSettings{
 		SecretKey: "sk_test", WebhookSecret: webhookSecret, API: stripeServer.URL,
 		Product: "prod_cloud", Monthly: "price_monthly", Yearly: "price_yearly",
 	})

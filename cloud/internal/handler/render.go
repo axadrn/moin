@@ -5,6 +5,8 @@ import (
 	"net/http"
 
 	"github.com/a-h/templ"
+	"github.com/axadrn/moin/cloud/internal/middleware"
+	"github.com/axadrn/moin/cloud/internal/service"
 )
 
 func isAction(r *http.Request) bool {
@@ -12,7 +14,8 @@ func isAction(r *http.Request) bool {
 }
 
 func render(w http.ResponseWriter, r *http.Request, component templ.Component) {
-	if err := component.Render(r.Context(), w); err != nil {
+	ctx := middleware.WithStars(r.Context(), service.Stars(middleware.RenderConfig(r.Context()).Development))
+	if err := component.Render(ctx, w); err != nil {
 		renderError(w, "render failed", err)
 	}
 }

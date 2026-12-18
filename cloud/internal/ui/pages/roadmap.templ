@@ -1,12 +1,12 @@
 package pages
 
 import (
-	"github.com/axadrn/moin/cloud/internal/service"
+	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-templ Roadmap(roadmap service.Roadmap) {
+templ Roadmap(roadmap model.Roadmap) {
 	@layouts.Home(layouts.SEOProps{
 		Title:       roadmap.Title,
 		Description: roadmap.Description,

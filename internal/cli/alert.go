@@ -16,11 +16,11 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var alertsThing = Thing{Name: "alerts", Does: "Where alerts go", Actions: []Action{
+var alertThing = Thing{Name: "alert", Does: "Where alerts go", Actions: []Action{
 	{Does: "Where alerts go", Flags: []Flag{flagServer, flagJSON}, Run: alerts},
 	{Name: "add", Args: "<kind>", Does: "telegram, slack, discord, webhook or email", Flags: []Flag{
 		{"token", "<bot-token>", "the token of your Telegram bot"},
-		{"chat-id", "<id>", "the Telegram chat the alerts go to"},
+		{"chat-id", "<id>", "the Telegram chat the alerts go to, found for you on a terminal"},
 		{"url", "<url>", "the webhook URL of Slack, Discord or your own"},
 		{"to", "<address>", "the address the emails go to"},
 		{"smtp", "<host:port>", "the SMTP server that sends the emails, like smtp.example.com:587"},
@@ -59,7 +59,7 @@ func alerts(ctx context.Context, c *Call) error {
 			fmt.Fprintln(stdout, terminal.Item(strconv.Itoa(index+1)+"  "+name, ""))
 		}
 	}
-	hint(stdout, "Add one with", build.Name+" alerts add telegram --server "+listedServer(list[0].Server, len(list)))
+	hint(stdout, "Add one with", build.Name+" alert add telegram --server "+listedServer(list[0].Server, len(list)))
 	return nil
 }
 
@@ -129,7 +129,7 @@ func alertValues(destination *alert.Destination) []alertValue {
 
 func checkAlert(destination alert.Destination) error {
 	if !slices.Contains(alertKinds, destination.Kind) {
-		return fmt.Errorf("name where alerts go: %s, like `%s alerts add telegram --server my-server`", strings.Join(alertKinds, ", "), build.Name)
+		return fmt.Errorf("name where alerts go: %s, like `%s alert add telegram --server my-server`", strings.Join(alertKinds, ", "), build.Name)
 	}
 	for _, each := range alertValues(&destination) {
 		if *each.value == "" {
@@ -161,9 +161,12 @@ func askAlert(ctx context.Context, on tty, destination *alert.Destination) error
 		question := "The " + each.flag + " for " + destination.Kind + ":"
 		var answer string
 		var err error
-		if each.flag == "token" {
+		switch each.flag {
+		case "token":
 			answer, err = on.secret(ctx, question)
-		} else {
+		case "chat-id":
+			answer, err = telegramChat(ctx, on, destination.Token)
+		default:
 			answer, err = on.input(ctx, question, "")
 		}
 		if err != nil {
@@ -182,6 +185,24 @@ func askAlert(ctx context.Context, on tty, destination *alert.Destination) error
 		destination.From = from
 	}
 	return nil
+}
+
+func telegramChat(ctx context.Context, on tty, token string) (string, error) {
+	bot, err := alert.TelegramBot(ctx, token)
+	if err != nil {
+		return "", err
+	}
+	step(on.out, "Send @%s a message now, or add it to your group or channel", bot)
+	var chat alert.Chat
+	err = task(on.out, "waiting for a message to @"+bot, func() (err error) {
+		chat, err = alert.TelegramChat(ctx, token)
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	done(on.out, "Found %s (%s)", chat.Name(), chat.Type)
+	return strconv.FormatInt(chat.ID, 10), nil
 }
 
 func removeAlert(ctx context.Context, c *Call) error {

@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/axadrn/moin/protocol"
 )
@@ -35,6 +36,7 @@ type DeployRecord struct {
 	Status  string    `json:"status"`
 	Error   string    `json:"error,omitempty"`
 	Commit  string    `json:"commit,omitempty"`
+	Message string    `json:"message,omitempty"`
 	Folder  string    `json:"folder,omitempty"`
 	Image   string    `json:"image,omitempty"`
 	ImageID string    `json:"image_id,omitempty"`
@@ -57,6 +59,9 @@ func (r DeployRecord) What() string {
 	}
 	if r.ImageID != "" {
 		parts = append(parts, r.ImageID[:min(len(r.ImageID), 7)])
+	}
+	if r.Message != "" {
+		parts = append(parts, r.Message)
 	}
 	return strings.Join(parts, " ")
 }
@@ -90,7 +95,7 @@ func DeployLogHere(dir, app string, number int) (DeployLog, error) {
 		return DeployLog{}, err
 	}
 	if !slices.Contains(numbers, number) {
-		return DeployLog{}, fmt.Errorf("v%d of %s is not on the server: see them with `%s`", number, app, appCommand(app, "deploys"))
+		return DeployLog{}, fmt.Errorf("v%d of %s is not on the server: see them with `%s`", number, app, appCommand(app, "app", "history"))
 	}
 	deploy := DeployLog{DeployRecord: a.record(app, number)}
 	deploy.Live = number == a.current(app)
@@ -169,14 +174,14 @@ func (a *apps) newRecord(start protocol.DeployStart) DeployRecord {
 		Image:   start.ImageName,
 	}
 	if start.ImageName != "" {
-		record.ImageID = strings.TrimPrefix(start.Image, project(start.App)+":")
+		record.ImageID = strings.TrimPrefix(start.Image, prefixed(start.App)+":")
 	}
 	switch {
 	case start.SourceFile != "":
-		record.Commit, record.Folder = archiveCommit(start.SourceFile), start.Folder
+		record.Commit, record.Folder, record.Message = archiveCommit(start.SourceFile), start.Folder, commitLine(start.Message)
 	case start.Catalog == "":
 		base := a.record(start.App, cmp.Or(start.FromNumber, a.current(start.App)))
-		record.Commit, record.Folder, record.Catalog = base.Commit, base.Folder, base.Catalog
+		record.Commit, record.Folder, record.Catalog, record.Message = base.Commit, base.Folder, base.Catalog, base.Message
 		if record.Image == "" {
 			record.Image, record.ImageID = base.Image, base.ImageID
 		}
@@ -264,6 +269,20 @@ func archiveCommit(path string) string {
 		return ""
 	}
 	return commit
+}
+
+func commitLine(message string) string {
+	line, _, _ := strings.Cut(message, "\n")
+	line = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, line)
+	if runes := []rune(line); len(runes) > 200 {
+		line = string(runes[:200])
+	}
+	return line
 }
 
 func (a *apps) keepRecordOnly(app string, number int) {

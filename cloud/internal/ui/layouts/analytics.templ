@@ -1,9 +1,9 @@
 package layouts
 
-import "github.com/axadrn/moin/cloud/internal/ctxkeys"
+import "github.com/axadrn/moin/cloud/internal/middleware"
 
 templ Analytics() {
-	{{ cfg := ctxkeys.RenderConfig(ctx) }}
+	{{ cfg := middleware.RenderConfig(ctx) }}
 	if cfg.UmamiWebsiteID != "" && cfg.UmamiHost != "" {
 		<script nonce={ templ.GetNonce(ctx) } defer src={ "https://" + cfg.UmamiHost + "/script.js" } data-website-id={ cfg.UmamiWebsiteID }></script>
 	}
