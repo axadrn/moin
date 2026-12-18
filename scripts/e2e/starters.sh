@@ -146,8 +146,9 @@ done_with() {
 
 rails_starter() {
     app=rails-$run
-    quiet rails new "$app" --skip-kamal
+    quiet rails new "$app"
     cd "$app" || exit 1
+    quiet bundle remove kamal
     cat >compose.yml <<'EOF'
 services:
   web:
