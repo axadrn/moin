@@ -32,7 +32,7 @@ moin's proxy ends HTTPS and passes the request on. Tell Laravel to trust it, so 
 
 Only the proxy reaches the app. It publishes no port.
 
-The server builds with the lowest PHP your `composer.json` allows. Laravel allows 8.3, but `composer.lock` may need the PHP of your computer. `php -v` shows it. For 8.4:
+Railpack takes the PHP version from `require.php` in `composer.json`, the lowest one it allows. Make that the PHP of your computer, which `php -v` shows. For 8.4:
 
 ```bash
 composer require php:^8.4
