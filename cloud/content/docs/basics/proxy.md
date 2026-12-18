@@ -65,7 +65,7 @@ You never touch it:
 
 - `moin domain add my-app.example.com --app my-app --server my-server` adds a domain. The certificate follows by itself.
 - `moin password set --app my-app --server my-server` asks every visitor for a password.
-- `moin server update --server my-server` brings a new proxy, when a release has one.
+- `moin update` brings a new proxy, when a release has one.
 - A `traefik.` label in your `compose.yml` does nothing. The proxy reads only the routes moin writes.
 
 To see it, ask for the compose file of an app with a domain. The proxy is one service in it, with its routes:

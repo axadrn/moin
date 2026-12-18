@@ -78,7 +78,7 @@ moin
 It has three tabs. The top line says which one is open and what needs you.
 
 - **Apps**: every app, by server, with its state and release. On the right: its address, its deploys and its backups.
-- **Servers**: every server, with its apps, whether moin cloud watches it and its SSH. An outdated server says so, with `moin server update --server <server>`.
+- **Servers**: every server, with its apps, whether moin cloud watches it and its SSH. An outdated server says so, with `moin update`.
 - **Backups**: every app with a database, its copies and the last restore check.
 
 Pick an app and press Enter: its logs, following. `esc` goes back.
@@ -126,7 +126,7 @@ my-server   my-app   v4       ● running   https://my-app.203-0-113-7.sslip.io
 - An app that crashed, an app with no backup yet, a daily check that did not prove today's copy, a backup key you have not made or confirmed.
 - A port an app publishes to the internet, past the proxy. Port 22 open to the internet, Tailscale that does not run, a Tailscale key that expires within two weeks. A certificate that runs out within two weeks: the proxy did not renew it.
 - A server moin cloud does not watch, or one that does not answer.
-- Muted: an app you stopped, with `moin app start --app <app> --server <server>`, and an outdated server, with `moin server update --server <server>`.
+- Muted: an app you stopped, with `moin app start --app <app> --server <server>`, and an outdated server, with `moin update`.
 
 With `--json`, each server has `latest`, the newest release moin knows, and `outdated`.
 
@@ -136,12 +136,12 @@ In the terminal UI the same lines show on the Servers tab.
 
 | Command | What it does | Example |
 | --- | --- | --- |
-| `moin server` | Your servers, the moin version on each and whether it reports to moin cloud. An outdated server says `outdated`, with `moin server update --server <server>`. `--json` prints JSON. | `moin server --json` |
+| `moin server` | Your servers, the moin version on each and whether it reports to moin cloud. An outdated server says `outdated`, with `moin update`. `--json` prints JSON. | `moin server --json` |
 | `moin server add <user@host>` | Add a server: `user@host`, an IP, a tailnet name or a name from `~/.ssh/config`. Added by its tailnet name, moin keeps its `100.x.y.z` address. A server with moin says its name. A new one gets moin after a yes (`--yes` in a script) and a name (`--name my-server`: lowercase letters, digits and dashes, at most 63). The name stays. It starts with no app: [a server without apps](/docs/security#a-server-without-apps). | `moin server add root@203.0.113.7 --name web-1` |
 | `moin server rm` | Take a server off your list. Nothing changes on it. It asks first (`--yes` in a script). | `moin server rm --server web-1` |
 | `moin server secure` | SSH only over Tailscale. The web through a Cloudflare Tunnel. A firewall for the rest. [Security](/docs/security) | `moin server secure --server web-1` |
 | `moin server secure --tunnel off` | The web on ports 80 and 443 again. Not through the tunnel. | `moin server secure --tunnel off --server web-1` |
-| `moin server update` | Put this CLI's version on the server. It stops before anything changes when the server still has a backup key from before v1.0.0-beta.48, and says what to run. A server older than v1.0.0-beta.48 is too old for it: download moin v1.0.0-beta.48 from [GitHub](https://github.com/axadrn/moin/releases/tag/v1.0.0-beta.48), run its `update --server <server>`, then `moin server update --server <server>` again. Do not uninstall moin or add the server again. | `moin server update --server web-1` |
+| `moin server update` | Put this CLI's version on only this server. `moin update` does every server. It stops before anything changes when the server still has a backup key from before v1.0.0-beta.48, and says what to run. A server older than v1.0.0-beta.48 is too old for it: download moin v1.0.0-beta.48 from [GitHub](https://github.com/axadrn/moin/releases/tag/v1.0.0-beta.48), run its `update --server <server>`, then `moin server update --server <server>` again. Do not uninstall moin or add the server again. | `moin server update --server web-1` |
 
 ## app
 
@@ -321,7 +321,7 @@ Then, on your laptop: `moin cloud disconnect --server my-server`, or moin cloud 
 
 | Command | What it does | Example |
 | --- | --- | --- |
-| `moin update` | Update the CLI on your laptop to the newest release. | `moin update` |
+| `moin update` | Update the CLI on your laptop to the newest release, then put it on every server, one after the other. A server it cannot reach, it skips and names at the end: run it again when it is back. When it cannot write the CLI, run `sudo moin update`, then `moin update` for your servers. | `moin update` |
 | `moin version` | The version. `--json` prints it as JSON. | `moin version --json` |
 | `moin help` | Every command. `--json` prints them as a list, with their flags, for scripts and AI agents. | `moin help --json` |
 
@@ -350,7 +350,7 @@ A command that fails exits with a code other than 0 and says why. `moin app exec
 
 Once an hour at most, the CLI asks GitHub for the newest release. When one is out, it says so after the command: `moin v1.2.4 is out, you run v1.2.3.` It never updates by itself. [Updates](/docs/security#updates)
 
-A server that runs an older moin than the newest release is outdated. `moin`, `moin server`, the terminal UI and moin cloud's pages say so, with `moin server update --server <server>`. That puts your CLI's version on the server. When your CLI is older too, `moin update` comes first.
+A server that runs an older moin than the newest release is outdated. `moin`, `moin server`, the terminal UI and moin cloud's pages say so, with `moin update`. That updates your CLI, then puts its version on every server.
 
 What it asks, exactly:
 
