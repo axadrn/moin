@@ -83,8 +83,6 @@ func (a *apps) certificateNeeds(ctx context.Context) []certificateNeed {
 	if tunnelOn() {
 		return nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
 	var needs []certificateNeed
 	for _, app := range a.names() {
 		for _, domain := range a.reachable(a.live(app)) {
@@ -98,6 +96,8 @@ func (a *apps) certificateNeeds(ctx context.Context) []certificateNeed {
 }
 
 func servedCertificate(ctx context.Context, domain string) *x509.Certificate {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
 	dialer := tls.Dialer{Config: &tls.Config{ServerName: domain, InsecureSkipVerify: true}}
 	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort("127.0.0.1", envOr("HTTPS_PORT", "443")))
 	if err != nil {
