@@ -23,7 +23,7 @@ import (
 )
 
 var cloudThing = Thing{Name: "cloud", Does: "Servers that report to " + cloudName, Actions: []Action{
-	{Does: "Which servers report to " + cloudName + ". Your plan", Flags: []Flag{flagJSON}, Run: watcherList},
+	{Reads: true, Does: "Which servers report to " + cloudName + ". Your plan", Flags: []Flag{flagJSON}, Run: watcherList},
 	{Name: "connect", Needs: []string{"server"}, Does: "The server reports to " + cloudName + ". Signs you in", Flags: []Flag{flagServer}, Run: watcherConnect},
 	{Name: "disconnect", Needs: []string{"server"}, Does: "It no longer does", Flags: []Flag{flagServer, flagYes}, Run: watcherDisconnect},
 	{Name: "logout", Does: "Sign this laptop out of " + cloudName, Run: watcherLogout},
@@ -135,7 +135,7 @@ func cloudCall(ctx context.Context, stdin io.Reader, stdout io.Writer, method, p
 		status, err = session.call(ctx, method, path, body, out)
 	}
 	if errors.Is(err, errNotSignedIn) || errors.Is(err, errSessionEnded) {
-		if !isTerminal(stdin) {
+		if _, asks := onTerminal(ctx); !asks && !isTerminal(stdin) {
 			return 0, fmt.Errorf("this laptop is not signed in to %s. Sign in on a terminal first: run this command there once", cloudName)
 		}
 		if session, err = cloudSignIn(ctx, stdout); err != nil {

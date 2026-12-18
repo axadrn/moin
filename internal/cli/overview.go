@@ -14,7 +14,7 @@ import (
 )
 
 var overviewThing = Thing{Name: "", Does: "Every server. Every app. What needs you", Actions: []Action{
-	{Does: "Every server. Every app. What needs you", Flags: []Flag{flagJSON}, Run: overview},
+	{Reads: true, Does: "Every server. Every app. What needs you", Flags: []Flag{flagJSON}, Run: overview},
 }}
 
 func overview(ctx context.Context, c *Call) error {

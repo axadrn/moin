@@ -3,10 +3,12 @@ package tui
 import (
 	"bytes"
 	"context"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -49,13 +51,13 @@ func (m *model) askAll() tea.Cmd {
 	var asks []tea.Cmd
 	for i := range m.servers {
 		if !m.servers[i].asking {
-			asks = append(asks, m.ask(m.servers[i].name))
+			asks = append(asks, m.askServer(m.servers[i].name))
 		}
 	}
 	return tea.Batch(asks...)
 }
 
-func (m *model) ask(name string) tea.Cmd {
+func (m *model) askServer(name string) tea.Cmd {
 	for i := range m.servers {
 		if m.servers[i].name == name {
 			m.servers[i].asking = true
@@ -134,4 +136,13 @@ func (m *model) gotFacts(msg factsMsg) {
 
 func (m *model) forget(key appKey) {
 	delete(m.facts, key)
+}
+
+func (m *model) why(err error, said string) string {
+	for line := range strings.Lines(said) {
+		if reason, ok := strings.CutPrefix(strings.TrimSpace(line), terminal.SymbolFailed+" "); ok {
+			return reason
+		}
+	}
+	return m.cli.Explain(err)
 }

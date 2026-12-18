@@ -43,7 +43,11 @@ func backupsDownload(ctx context.Context, c *Call) error {
 				}
 				list = append(list, entry)
 			}
-			return needsCopy(c, "copy", app, server, "", name, list)
+			picked, err := needCopy(ctx, c, "copy", app, server, "", name, list)
+			if err != nil {
+				return err
+			}
+			copy, name = picked.ID, picked.Database
 		}
 		backup, err := databaseOf(c, app, server, databases, name, copy)
 		if err != nil {

@@ -25,7 +25,7 @@ import (
 )
 
 var backupThing = Thing{Name: "backup", Does: "Backups of the app's databases, checked every day", Actions: []Action{
-	{Does: "Where the copies go, the copies, the schedule and the last check", Flags: []Flag{
+	{Reads: true, Does: "Where the copies go, the copies, the schedule and the last check", Flags: []Flag{
 		{"from", "<server>", "see the copies another server made, like one that is gone"},
 		flagApp, flagServer, flagJSON,
 	}, Run: backups},
@@ -36,7 +36,7 @@ var backupThing = Thing{Name: "backup", Does: "Backups of the app's databases, c
 		{"from", "<server>", "restore a copy another server made, like one that is gone"},
 		flagKeyFile, flagApp, flagServer, flagYes, flagJSON,
 	}, Run: backupsRestore},
-	{Name: "download", Needs: []string{"app", "server"}, Does: "One copy, opened with your backup key, as a file", Flags: []Flag{
+	{Name: "download", Reads: true, Needs: []string{"app", "server"}, Does: "One copy, opened with your backup key, as a file", Flags: []Flag{
 		{"copy", "<copy>", "the copy, see `" + build.Name + " backup`"},
 		{"db", "<name>", "the database, when the app has several"},
 		{"out", "<file|->", "the file to write, - for stdout; default like my-app-<copy>.db"},
@@ -412,7 +412,7 @@ func backupKey(ctx context.Context, server string) (*daemon.BackupKey, error) {
 }
 
 func setBackupKey(ctx context.Context, c *Call, server, public string, stdin io.Reader, stdout io.Writer) error {
-	if public == "" && !shows(stdin, stdout) {
+	if public == "" && !shows(ctx, stdin, stdout) {
 		return fmt.Errorf("a new backup key is shown only on a terminal. Or give one you have: `%s backup set --server %s --public-key <age1pq1…>`", build.Name, server)
 	}
 	if err := checkPublicKey(server, public); err != nil {
@@ -441,9 +441,10 @@ func replaceKey(server string) string {
 	return server + " has a backup key of yours. Take another from now on? The copies made so far only open with the old one."
 }
 
-func shows(stdin io.Reader, stdout io.Writer) bool {
+func shows(ctx context.Context, stdin io.Reader, stdout io.Writer) bool {
+	on, _ := onTerminal(ctx)
 	file, ok := raw(stdout).(*os.File)
-	return isTerminal(stdin) && ok && term.IsTerminal(int(file.Fd()))
+	return on.wire != nil || (isTerminal(stdin) && ok && term.IsTerminal(int(file.Fd())))
 }
 
 func newBackupKey(ctx context.Context, server, public string, stdin io.Reader, stdout io.Writer) error {
@@ -658,7 +659,7 @@ func setBucket(ctx context.Context, c *Call, server string, bucket daemon.Bucket
 	if has != nil {
 		return nil
 	}
-	if !shows(stdin, stdout) {
+	if !shows(ctx, stdin, stdout) {
 		fmt.Fprintln(stdout, terminal.Warn("No backup key of yours yet: when "+server+" is gone, nobody can read its copies."))
 		hint(stdout, "Make one on a terminal with", build.Name+" backup set --server "+server+" --new-key")
 		hint(stdout, "Or give one you have:", build.Name+" backup set --server "+server+" --public-key <age1pq1…>")

@@ -20,6 +20,12 @@ func (i *Input) Stopped() bool { return i.stopped }
 
 func (i *Input) Init() tea.Cmd { return nil }
 
+func (i *Input) Keys() []string { return []string{"enter", "ok", "esc", "stop"} }
+
+func (i *Input) Answer() Answer { return Answer{Stopped: i.stopped, Text: i.Value} }
+
+func (i *Input) Take(a Answer) { i.stopped, i.entered, i.Value = a.Stopped, !a.Stopped, a.Text }
+
 func (i *Input) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if i.Done() {
 		return i, nil
@@ -49,7 +55,7 @@ func (i *Input) View() tea.View {
 	if i.Hidden {
 		line = question(i.Question) + " " + cursor + Muted.Render("  hidden, paste works")
 	}
-	return tea.NewView(line + "\n" + Keys(0, "enter", "ok", "esc", "stop"))
+	return tea.NewView(line)
 }
 
 func (i *Input) Line() string {

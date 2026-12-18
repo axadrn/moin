@@ -20,7 +20,7 @@ import (
 )
 
 var appThing = Thing{Name: "app", Does: "The apps on your servers", Actions: []Action{
-	{Does: "Every app on every server", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: overview},
+	{Reads: true, Does: "Every app on every server", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: overview},
 	{Name: "deploy", Needs: []string{"app", "server"}, Does: "Deploy this folder's last commit as --app on --server", Flags: []Flag{
 		{"image", "<image>", "run this image instead of building: the server pulls it, like ghcr.io/you/my-app:1.4, or one only this computer has, like my-app:dev, is sent"},
 		{"catalog", "<name>", "deploy an app of the catalog, like umami, without a repo"},
@@ -29,8 +29,8 @@ var appThing = Thing{Name: "app", Does: "The apps on your servers", Actions: []A
 		{"force", "", "deploy even when this folder does not move the app forward: it lacks the live commit, it is another folder of the repo, or the app runs a catalog app or an image"},
 		flagApp, flagServer, flagJSON,
 	}, Check: checkDeploy, Run: deploy},
-	{Name: "history", Args: "[v12]", Does: "The deploys: from where, what, how they ended. With v12: what deploy v12 printed", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: history},
-	{Name: "logs", Needs: []string{"app", "server"}, Does: "The app's logs. --follow keeps them coming", Flags: []Flag{
+	{Name: "history", Reads: true, Args: "[v12]", Asks: []Ask{{"Which deploy, like v12? Enter shows them all", ""}}, Does: "The deploys: from where, what, how they ended. With v12: what deploy v12 printed", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: history},
+	{Name: "logs", Reads: true, Needs: []string{"app", "server"}, Does: "The app's logs. --follow keeps them coming", Flags: []Flag{
 		{"follow", "", "keep printing new lines until Ctrl-C"},
 		{"tail", "<n>", "how many lines from the end; default 200"},
 		flagApp, flagServer, flagJSON,
@@ -42,11 +42,11 @@ var appThing = Thing{Name: "app", Does: "The apps on your servers", Actions: []A
 	{Name: "restart", Needs: []string{"app", "server"}, Does: "Start the app again with its env and domains as now", Flags: []Flag{flagApp, flagServer}, Run: restart},
 	{Name: "stop", Needs: []string{"app", "server"}, Does: "Stop the app until you start it", Flags: []Flag{flagApp, flagServer}, Run: stop},
 	{Name: "start", Needs: []string{"app", "server"}, Does: "Start a stopped app", Flags: []Flag{flagApp, flagServer}, Run: restart},
-	{Name: "exec", Args: "-- <command>", Needs: []string{"app", "server"}, Does: "Run a command in the app's container", Flags: []Flag{
+	{Name: "exec", Args: "-- <command>", Asks: []Ask{{"Which command, like ls -la?", ""}}, Needs: []string{"app", "server"}, Does: "Run a command in the app's container", Flags: []Flag{
 		{"service", "<service>", "the compose service to run it in; default the app's main service"},
 		flagApp, flagServer,
 	}, Run: execCommand},
-	{Name: "sql", Args: `["<query>"]`, Needs: []string{"app", "server"}, Does: "Ask its database. --tables lists its tables", Flags: []Flag{
+	{Name: "sql", Reads: true, Args: `["<query>"]`, Asks: []Ask{{"Which query, like SELECT * FROM users? Enter for none", ""}}, Needs: []string{"app", "server"}, Does: "Ask its database. --tables lists its tables", Flags: []Flag{
 		{"db", "<name>", "the database, when the app has several"},
 		{"limit", "<n>", "the most rows to show; default " + strconv.Itoa(daemon.SQLLimit)},
 		{"tables", "", "list the tables of the database"},
@@ -54,7 +54,7 @@ var appThing = Thing{Name: "app", Does: "The apps on your servers", Actions: []A
 		{"no-copy", "", "with --write: no copy of the database before it"},
 		flagApp, flagServer, flagYes, flagJSON,
 	}, Run: sqlCommand},
-	{Name: "compose", Needs: []string{"app", "server"}, Does: "The compose file " + build.Name + " runs, to run it elsewhere", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: compose},
+	{Name: "compose", Reads: true, Needs: []string{"app", "server"}, Does: "The compose file " + build.Name + " runs, to run it elsewhere", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: compose},
 	{Name: "update", Needs: []string{"app", "server"}, Does: "Update a catalog app to its newest images. --version 2.15.1 picks one", Flags: []Flag{
 		{"version", "<version>", "the catalog app's new version, like 2.15.1; left out, the newest images of the one it has"},
 		flagApp, flagServer,
