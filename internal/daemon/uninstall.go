@@ -47,11 +47,9 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 				break
 			}
 			logf("removing %s with its data", app)
-			for _, name := range []string{a.projectOf(app), project(app)} {
-				err := a.downProject(ctx, name, "--volumes", "--rmi", "all", "--remove-orphans")
-				if err != nil {
-					return nil, fmt.Errorf("remove %s: %w", app, err)
-				}
+			err = a.downProject(ctx, app, "--volumes", "--rmi", "all", "--remove-orphans")
+			if err != nil {
+				return nil, fmt.Errorf("remove %s: %w", app, err)
 			}
 			for _, volume := range a.volumeNames(app) {
 				_, _ = a.output(ctx, "docker", "volume", "rm", "-f", volume)

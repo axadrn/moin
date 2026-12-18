@@ -79,16 +79,16 @@ type routes struct {
 	users   []string
 }
 
-func appRoutes(app, name string, detected protocol.Detected, services map[string]any, users []string) []routes {
+func appRoutes(app string, detected protocol.Detected, services map[string]any, users []string) []routes {
 	list := []routes{}
 	if len(detected.Domains) > 0 || detected.Instant != "" {
 		service, _ := services[detected.Service].(map[string]any)
 		list = append(list, routes{
 			service: detected.Service,
-			router:  project(app),
+			router:  prefixed(app),
 			domains: detected.Domains,
 			instant: detected.Instant,
-			servers: servers(name, detected.Service, service, detected.Port),
+			servers: servers(app, detected.Service, service, detected.Port),
 			users:   users,
 		})
 	}
@@ -96,9 +96,9 @@ func appRoutes(app, name string, detected protocol.Detected, services map[string
 		service, _ := services[other].(map[string]any)
 		list = append(list, routes{
 			service: other,
-			router:  project(app) + "-svc-" + other,
+			router:  prefixed(app) + "-svc-" + other,
 			domains: detected.ServiceDomains[other],
-			servers: servers(name, other, service, servicePort("", service)),
+			servers: servers(app, other, service, servicePort("", service)),
 			users:   users,
 		})
 	}
@@ -216,7 +216,7 @@ func (a *apps) writeRoutes(app string) error {
 		if err != nil {
 			return err
 		}
-		list = appRoutes(app, a.projectOf(app), release.Detected, services, users)
+		list = appRoutes(app, release.Detected, services, users)
 	}
 	file := a.routesFile(app)
 	if len(list) == 0 {

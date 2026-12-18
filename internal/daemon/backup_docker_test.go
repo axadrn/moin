@@ -52,10 +52,10 @@ func newBackupTest(t *testing.T, app string, compose map[string]any, database pr
 	writeRelease(t, release, releaseJSON{Detected: protocol.Detected{Databases: []protocol.Database{database}}})
 	writeState(test.a.appFile(app), App{Current: 1})
 	composeJSON := test.a.composeJSON(app)
-	down := func() { exec.Command("docker", "compose", "-p", project(app), "-f", composeJSON, "down", "-v").Run() }
+	down := func() { exec.Command("docker", "compose", "-p", app, "-f", composeJSON, "down", "-v").Run() }
 	down()
 	t.Cleanup(down)
-	if out, err := exec.CommandContext(ctx, "docker", "compose", "-p", project(app), "-f", composeJSON, "up", "-d").CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(ctx, "docker", "compose", "-p", app, "-f", composeJSON, "up", "-d").CombinedOutput(); err != nil {
 		t.Fatalf("compose up: %v %s", err, out)
 	}
 	test.bucket = &Bucket{Endpoint: endpoint, Region: "us-east-1", Bucket: "moin-test", Path: fmt.Sprintf("run-%d", time.Now().UnixNano()), AccessKey: "x", SecretKey: "y"}
@@ -108,7 +108,7 @@ func (test *backupTest) stateOf(id string) restoreMark {
 }
 
 func (test *backupTest) running() bool {
-	out, _ := exec.Command("docker", "compose", "-p", project(test.app), "-f", test.a.composeJSON(test.app), "ps", "-a", "--format", "{{.State}}").Output()
+	out, _ := exec.Command("docker", "compose", "-p", test.app, "-f", test.a.composeJSON(test.app), "ps", "-a", "--format", "{{.State}}").Output()
 	return len(strings.Fields(string(out))) > 0 && !strings.Contains(string(out), "exited")
 }
 

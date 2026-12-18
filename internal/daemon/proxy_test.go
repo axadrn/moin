@@ -17,7 +17,7 @@ func liveApp(t *testing.T, a *apps, app string) {
 	}
 	saveJSON(filepath.Join(dir, "compose.json"), map[string]any{"services": map[string]any{"web": map[string]any{"image": app + ":1"}}})
 	writeRelease(t, dir, releaseJSON{Detected: protocol.Detected{Service: "web", Port: 8080, Domains: []string{app + ".example.com"}}})
-	if err := writeState(a.appFile(app), App{Current: 1, Project: app}); err != nil {
+	if err := writeState(a.appFile(app), App{Current: 1}); err != nil {
 		t.Fatal(err)
 	}
 }
