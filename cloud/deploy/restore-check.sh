@@ -36,17 +36,17 @@ fail() {
 
 rm -f data/restore-check.db*
 
-docker compose run --rm --no-deps -T litestream restore -o /data/restore-check.db /data/cloud.db || fail "Litestream could not restore the newest copy"
+docker compose run --rm --no-deps -T litestream restore -o /data/restore-check.db /data/cloud.db || fail "Litestream could not restore the newest backup"
 
-integrity=$(docker compose run --rm --no-deps -T --entrypoint sqlite3 litestream /data/restore-check.db "PRAGMA integrity_check") || fail "SQLite could not read the restored copy"
+integrity=$(docker compose run --rm --no-deps -T --entrypoint sqlite3 litestream /data/restore-check.db "PRAGMA integrity_check") || fail "SQLite could not read the restored backup"
 if [ "$integrity" != ok ]; then
 	echo "$integrity" >&2
-	fail "The restored copy is damaged"
+	fail "The restored backup is damaged"
 fi
 
-workspaces=$(docker compose run --rm --no-deps -T --entrypoint sqlite3 litestream /data/restore-check.db "SELECT count(*) FROM workspaces") || fail "The restored copy has no table of workspaces"
-[ "$workspaces" -gt 0 ] || fail "The restored copy has no workspaces"
+workspaces=$(docker compose run --rm --no-deps -T --entrypoint sqlite3 litestream /data/restore-check.db "SELECT count(*) FROM workspaces") || fail "The restored backup has no table of workspaces"
+[ "$workspaces" -gt 0 ] || fail "The restored backup has no workspaces"
 
 rm -f data/restore-check.db*
-echo "The restore check passed: the newest copy is whole and has $workspaces workspaces."
-send_mail "moin.run backup check: OK" "Restored: the newest copy of the database, from its bucket.\nIntegrity: ok\nWorkspaces: $workspaces"
+echo "The restore check passed: the newest backup is whole and has $workspaces workspaces."
+send_mail "moin.run backup check: OK" "Restored: the newest backup of the database, from its bucket.\nIntegrity: ok\nWorkspaces: $workspaces"

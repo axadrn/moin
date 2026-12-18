@@ -82,8 +82,8 @@ func TestFindNewDatabases(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := newApps(dir)
-	release := a.releaseDir("shop", 1)
-	if err := os.MkdirAll(release, 0o700); err != nil {
+	deploy := a.deployDir("shop", 1)
+	if err := os.MkdirAll(deploy, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := writeState(a.appFile("shop"), App{Current: 1}); err != nil {
@@ -91,10 +91,10 @@ func TestFindNewDatabases(t *testing.T) {
 	}
 	compose := `{"services":{"web":{"image":"web:1","volumes":[{"type":"bind","source":"` + data + `","target":"/data"}]},` +
 		`"db":{"image":"registry.example/pg:17","volumes":[{"type":"bind","source":"` + filepath.Join(dir, "pg") + `","target":"/var/lib/postgresql"}]}}}`
-	if err := os.WriteFile(filepath.Join(release, "compose.json"), []byte(compose), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(deploy, "compose.json"), []byte(compose), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	writeRelease(t, release, releaseJSON{Detected: protocol.Detected{Kind: "compose"}})
+	writeDeploy(t, deploy, deployJSON{Detected: protocol.Detected{Kind: "compose"}})
 	ctx := context.Background()
 	if _, changed := a.findNewDatabases(ctx, "shop"); changed {
 		t.Fatal("nothing is there yet")

@@ -69,7 +69,7 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		return hereDeploy(ctx, dir, args, stdin, stdout)
 	case "rollback":
 		flags := newHereFlags("here rollback", "here rollback <app> [--to 3]")
-		to := flags.Int("to", 0, "the release")
+		to := flags.Int("to", 0, "the deploy")
 		app, err := hereApp(flags, args)
 		if err != nil {
 			return err
@@ -78,12 +78,14 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		return respond(stdout, value, err)
 	case "deploys":
 		return hereDeploys(dir, args, stdout)
-	case "releases":
+	case "upgrade":
+		return daemon.UpgradeHere(ctx, dir, log)
+	case "rollback-deploys":
 		app, err := name()
 		if err != nil {
 			return err
 		}
-		value, err := daemon.ReleasesHere(dir, app)
+		value, err := daemon.RollbackDeploysHere(dir, app)
 		return respond(stdout, value, err)
 	case "restart", "start":
 		app, err := name()

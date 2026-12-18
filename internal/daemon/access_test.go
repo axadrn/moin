@@ -10,7 +10,7 @@ import (
 func TestAppRoom(t *testing.T) {
 	appDir := t.TempDir()
 	data := filepath.Join(appDir, "volumes", "data")
-	src := filepath.Join(appDir, "releases", "2", "src")
+	src := filepath.Join(appDir, "deploys", "2", "src")
 	for _, dir := range []string{data, src, filepath.Join(appDir, "volumes", "data", "db")} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
@@ -24,7 +24,7 @@ func TestAppRoom(t *testing.T) {
 	}
 	box := appRoom{
 		dataDir:       filepath.Join(appDir, "volumes"),
-		releasesDir:   filepath.Join(appDir, "releases"),
+		deploysDir:    filepath.Join(appDir, "deploys"),
 		volumes:       []string{"moin-web_cache"},
 		project:       "web",
 		proxyNetworks: []string{"default"},
@@ -87,7 +87,7 @@ func TestAppRoom(t *testing.T) {
 		{"time zone writable", bind("/etc/localtime", false), "mounts /etc/localtime, which is not a folder"},
 		{"the app folder", bind(appDir, false), "which is not a folder of the app"},
 		{"all data folders", bind(filepath.Join(appDir, "volumes"), false), "which is not a folder of the app"},
-		{"a release with its compose file", bind(filepath.Join(appDir, "releases", "2"), false), "which is not a folder of the app"},
+		{"a deploy with its compose file", bind(filepath.Join(appDir, "deploys", "2"), false), "which is not a folder of the app"},
 		{"link to the disk", bind(filepath.Join(data, "link"), false), "which is not a folder of the app"},
 		{"source writable", bind(filepath.Join(src, "nginx.conf"), false), "of the source writable"},
 		{"bind propagation", service(map[string]any{"volumes": []any{
@@ -136,7 +136,7 @@ func TestAppRoom(t *testing.T) {
 
 func TestAppRoomMounts(t *testing.T) {
 	media := t.TempDir()
-	box := appRoom{dataDir: t.TempDir(), releasesDir: t.TempDir(), mounts: []string{media}}
+	box := appRoom{dataDir: t.TempDir(), deploysDir: t.TempDir(), mounts: []string{media}}
 	bind := func(source string) map[string]any {
 		return map[string]any{"services": map[string]any{"web": map[string]any{"volumes": []any{
 			map[string]any{"type": "bind", "source": source, "target": "/media", "read_only": true},
@@ -163,7 +163,7 @@ func TestAppRoomNested(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(data, "db"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	box := appRoom{dataDir: filepath.Join(appDir, "volumes"), releasesDir: filepath.Join(appDir, "releases")}
+	box := appRoom{dataDir: filepath.Join(appDir, "volumes"), deploysDir: filepath.Join(appDir, "deploys")}
 	inner := map[string]any{"services": map[string]any{"web": map[string]any{"volumes": []any{
 		map[string]any{"type": "bind", "source": filepath.Join(data, "db"), "target": "/db"},
 	}}}}
@@ -184,7 +184,7 @@ func TestDataFolderThroughLink(t *testing.T) {
 	appDir := t.TempDir()
 	outside := t.TempDir()
 	volumesDir := filepath.Join(appDir, "volumes")
-	src := filepath.Join(appDir, "releases", "2", "src")
+	src := filepath.Join(appDir, "deploys", "2", "src")
 	for _, dir := range []string{filepath.Join(volumesDir, "a"), src} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
@@ -207,15 +207,15 @@ func TestDataFolderThroughLink(t *testing.T) {
 }
 
 func TestAppRoomEnvFile(t *testing.T) {
-	room := appRoom{project: "web", envFile: "/var/lib/moin/apps/web/app.env", releasesDir: "/var/lib/moin/apps/web/releases"}
+	room := appRoom{project: "web", envFile: "/var/lib/moin/apps/web/app.env", deploysDir: "/var/lib/moin/apps/web/deploys"}
 	own := map[string]any{"services": map[string]any{"web": map[string]any{"image": "nginx", "env_file": []any{
-		map[string]any{"path": "/var/lib/moin/apps/web/releases/2/src/web.env", "required": true},
+		map[string]any{"path": "/var/lib/moin/apps/web/deploys/2/src/web.env", "required": true},
 		"/var/lib/moin/apps/web/app.env",
 	}}}}
 	if reason := room.check(own); reason != "" {
 		t.Fatalf("the app's own env files: %s", reason)
 	}
-	for _, file := range []any{"/var/lib/moin/apps/shop/app.env", map[string]any{"path": "/var/lib/moin/apps/web/releases/2/compose.json"}} {
+	for _, file := range []any{"/var/lib/moin/apps/shop/app.env", map[string]any{"path": "/var/lib/moin/apps/web/deploys/2/compose.json"}} {
 		other := map[string]any{"services": map[string]any{"web": map[string]any{"image": "nginx", "env_file": []any{file}}}}
 		if reason := room.check(other); !strings.Contains(reason, "neither the app's env file nor in its source") {
 			t.Fatalf("%v: %q", file, reason)

@@ -150,11 +150,11 @@ func (a *apps) checkJoin(app string, line Network) error {
 	return nil
 }
 
-func (a *apps) checkNetworks(release *release) error {
-	app := release.start.App
-	services, _ := release.config["services"].(map[string]any)
+func (a *apps) checkNetworks(d *deployRun) error {
+	app := d.start.App
+	services, _ := d.config["services"].(map[string]any)
 	for _, line := range a.networkList(app) {
-		name := serviceOf(line.Service, release.detected.Service)
+		name := serviceOf(line.Service, d.detected.Service)
 		service, ok := services[name].(map[string]any)
 		if !ok {
 			return fmt.Errorf("%s is on the network %s with the service %s, which the compose file no longer has: %s", app, line.Name, name, appCommand(app, "network", "rm", line.Name, "--service", name))

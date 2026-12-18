@@ -12,7 +12,7 @@ moin has two roads, and each goes one way.
 
 Nothing travels the other way. moin cloud can't send your server a command. Nobody can, except someone with SSH to it.
 
-One answer counts: after a copy, moin cloud answers with one address to upload that copy to. The daemon uses it only over https, only to a public address, for one PUT, and follows no redirect. [moin cloud](/docs/cloud#a-copy-your-server-cant-delete)
+One answer counts: after a backup, moin cloud answers with one address to upload that backup to. The daemon uses it only over https, only to a public address, for one PUT, and follows no redirect. [moin cloud](/docs/cloud#a-backup-your-server-cant-delete)
 
 ```text
 your laptop
@@ -22,7 +22,7 @@ your laptop
 │ server                   │──────────────────────▶│ moin cloud   │
 │  moin (run over ssh)     │                       │              │
 │  moin daemon (timers)    │── backups ──▶ bucket  │              │
-│                          │── a copy ──▶ moin cloud, when paid   │
+│                          │── a backup ──▶ moin cloud, when paid │
 │                          │── alerts while alive ─▶ Telegram, …  │
 └──────────────────────────┘                       └──────────────┘
 ```
@@ -42,7 +42,7 @@ There is one program, `moin`. The same file runs in two places.
 your laptop
   │ ssh, your key: commands
   ▼
-server ──── locked copies ─────▶ your bucket, or moin cloud
+server ──── locked backups ────▶ your bucket, or moin cloud
   │   └──── alerts while alive ─▶ Telegram, Slack, Discord, webhook, email
   │
   │ a report every minute
@@ -55,9 +55,9 @@ moin cloud
 
 **Your server** has your apps, their data and their env vars. It has the bucket key, the alert channels and its token for moin cloud. It has its own backup key, and the public half of yours. It takes commands over SSH, and from nobody else.
 
-**Your bucket** gets locked copies. It can't open one: only the server's key and yours can.
+**Your bucket** gets locked backups. It can't open one: only the server's key and yours can.
 
-**moin cloud** gets a report every minute: the names of servers, apps and databases, domains, backup times and problems. And the alert channels, so it can alert you when the server can't. It keeps the channels in memory only. It visits your domains from outside. It also keeps your account, billing and locked copies, with your mail and your Stripe IDs.
+**moin cloud** gets a report every minute: the names of servers, apps and databases, domains, backup times and problems. And the alert channels, so it can alert you when the server can't. It keeps the channels in memory only. It visits your domains from outside. It also keeps your account, billing and locked backups, with your mail and your Stripe IDs.
 
 - It never gets your app data, env vars, databases, SSH key or backup key.
 - It never reaches a server or sends anything to one.
@@ -78,7 +78,7 @@ It also keeps:
 - `workspaces`: what a user owns. One each.
 - `subscriptions`: the trial and the Stripe subscription of a workspace.
 - `servers`: the servers that may report. Only a fingerprint of each token.
-- `copies`: the locked copies it keeps. Server, app, database, time and size.
+- `backups`: the locked backups it keeps. Server, app, database, time and size.
 - `counts`: deploys per day, for the landing page. No customer in it.
 
 ## Commands go in
@@ -99,7 +99,7 @@ Every minute the daemon tells moin cloud what it sees: the apps, their domains, 
 
 ## The way back
 
-There is one way back, and you take it yourself: a restore. Your CLI asks the server to fetch a copy from the bucket and put it back. From moin cloud, your CLI gets a download address and hands it to the server over SSH, with your backup key. [Backups](/docs/backups#restore)
+There is one way back, and you take it yourself: a restore. Your CLI asks the server to fetch a backup from the bucket and put it back. From moin cloud, your CLI gets a download address and hands it to the server over SSH, with your backup key. [Backups](/docs/backups#restore)
 
 ## When a server dies
 
@@ -138,7 +138,7 @@ The proxy sees only two folders: `traefik` and `routes`.
 
 Your team is the keys in `/root/.ssh/authorized_keys`. `moin key add` and `moin key rm` change it. [Teams](/docs/teams)
 
-The files marked secret hold keys or passwords. Only root can read them. [Where your secrets live](/docs/security#where-your-secrets-live) The config key by key: [Server config](/docs/config). Copies and undos: [Backups](/docs/backups#undo-a-restore).
+The files marked secret hold keys or passwords. Only root can read them. [Where your secrets live](/docs/security#where-your-secrets-live) The config key by key: [Server config](/docs/config). Backups and undos: [Backups](/docs/backups#undo-a-restore).
 
 ```text
 /usr/local/bin/moin                       the program: the CLI and the daemon in one
@@ -150,17 +150,17 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
 ├── backup.key                            secret: the server's own backup key
 └── firewall.nft                          the firewall's rules, for boot (only once moin closes a port)
 /var/lib/moin/                            the data
-├── state.db                              what moin remembers, in SQLite: the alerts that are open now, the last copy and check of each database, every restore check, each restore (written down before it starts)
+├── state.db                              what moin remembers, in SQLite: the alerts that are open now, the last backup and check of each database, every restore check, each restore (written down before it starts)
 ├── locks/                                one change of an app at a time
 │   ├── my-app.lock                       held while a deploy or command changes my-app
-│   └── my-app.restore                    held while my-app restores or makes a copy
+│   └── my-app.restore                    held while my-app restores or makes a backup
 ├── bin/railpack-<version>                Railpack, fetched the first time an app needs it
 ├── traefik/                              the proxy's own folder, the only one it writes
 │   └── acme.json                         the HTTPS certificates. secret: their private keys
 ├── routes/                               the proxy reads it, read-only
 │   └── my-app.yml                        my-app's domains and password hash, written by moin
 └── apps/
-    ├── .tmp/                             uploads, copies and clones on their way, removed when done
+    ├── .tmp/                             uploads, backups and clones on their way, removed when done
     └── my-app/
         ├── app.json                      what moin knows about it: live deploy, stopped, volumes, images, domains, the hash of its password, the branch or image it follows
         ├── app.env                       secret: the app's env vars
@@ -169,12 +169,12 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
         ├── undos/<service>/              a database before a restore: MySQL, MongoDB, ClickHouse
         ├── volumes/                      the folders your compose file mounts, like ./data
         │   └── …/<db>.moin-before-<id>   a SQLite database before a restore, next to it
-        └── releases/<n>/                 one folder per deploy
+        └── deploys/<n>/                  one folder per deploy
             ├── src/                      your source, as sent or cloned
             ├── .env                      the .env of your source, if it has one
             ├── base.json                 your compose file, as moin read it
             ├── compose.json              the compose file that runs
-            ├── release.json              where the deploy came from and how it ended, what moin found, what the cleanup keeps
+            ├── deploy.json               where the deploy came from and how it ended, what moin found, what the cleanup keeps
             ├── deploy.log                the deploy's log
             └── railpack-*.json           Railpack's plan and findings (only built with Railpack)
 

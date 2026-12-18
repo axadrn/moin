@@ -74,7 +74,7 @@ func TestOldReportOnlyAlive(t *testing.T) {
 	ws := NewWatchers(store, counts, &outbox{}, "https://cloud.example.com")
 	space, _ := store.SignIn("ada@example.com")
 	token, _ := store.ConnectServer(space.ID, "prod")
-	shop := report.App{Name: "shop", Release: 3, Running: true, Domains: []string{"shop.example.com"}}
+	shop := report.App{Name: "shop", Deploy: 3, Running: true, Domains: []string{"shop.example.com"}}
 
 	old := report.Report{Server: "prod", Version: "v1.0.0-beta.48", EverySeconds: 60, Apps: []report.App{shop}, Problems: []string{"the disk is 93% full"}}
 	if err := ws.Receive(token, old); err != nil {

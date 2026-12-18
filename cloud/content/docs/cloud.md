@@ -1,6 +1,6 @@
 ---
 title: "moin cloud"
-description: "moin cloud notices when your server dies, and keeps a copy of your backups your server can't delete. 30 days free. Then $7 a month or $49 a year."
+description: "moin cloud notices when your server dies, and keeps a backup your server can't delete. 30 days free. Then $7 a month or $49 a year."
 group: "Servers and data"
 order: 4
 ---
@@ -16,8 +16,8 @@ Everything that runs on your own server is free and open source: deploys, backup
 | You hear when your server dies | no | yes |
 | Uptime checks every minute, instead of UptimeRobot | no | yes |
 | What happened, on your phone | no | yes |
-| A copy a hacked server can't delete | [lock your bucket](/docs/backups#lock-your-bucket) | yes, built in |
-| Off-site copies without a bucket to set up | no | yes |
+| A backup a hacked server can't delete | [lock your bucket](/docs/backups#lock-your-bucket) | yes, built in |
+| Off-site backups without a bucket to set up | no | yes |
 | Email alerts without your own mail server | no | yes |
 
 ## Start
@@ -70,7 +70,7 @@ The same is on [moin.run/cloud](/cloud) in the browser. It only shows. Nothing o
 Whatever the daemons report. Nothing to set up.
 
 - your servers, and the version of moin on each: outdated when a newer release is out
-- their apps, and the release that runs
+- their apps, and the deploy that runs
 - the domains of each app
 - the backups, and the last 10 restore checks
 - what the server sees wrong itself: a disk almost full, an app that keeps crashing, a restore check that is late
@@ -86,7 +86,7 @@ Two kinds of alerts, from two places. Each problem alerts once when it starts, a
 
 | Who alerts | What |
 | --- | --- |
-| the daemon, on your server, while it lives | a backup that fails, a copy that did not restore, a restore check that is late, a bucket that takes no backups, an app that keeps crashing, a disk that is 90% full, a mistake in the config, Tailscale that does not run or a key that expires soon, a certificate the proxy did not renew two weeks before it runs out, a deploy of a followed branch that fails, moin cloud not reachable |
+| the daemon, on your server, while it lives | a backup that fails, a backup that did not restore, a restore check that is late, a bucket that takes no backups, an app that keeps crashing, a disk that is 90% full, a mistake in the config, Tailscale that does not run or a key that expires soon, a certificate the proxy did not renew two weeks before it runs out, a deploy of a followed branch that fails, moin cloud not reachable |
 | moin cloud, from outside | a server that stopped reporting, a domain that is down from outside |
 
 moin cloud's alerts read like this:
@@ -161,9 +161,9 @@ A webhook gets each alert as a JSON `POST`:
 | `crash` | an app keeps crashing |
 | `backup` | the backup of a database fails |
 | `bucket` | the bucket takes no backups |
-| `check` | a copy did not restore |
+| `check` | a backup did not restore |
 | `check-late` | the restore check is late |
-| `cloud-copy` | moin cloud took no copy for a day |
+| `cloud-backup` | moin cloud took no backup for a day |
 | `deploy` | a deploy of a followed branch or image failed |
 | `config` | the config has a mistake |
 | `tailnet` | Tailscale does not run, or its key expires soon |
@@ -212,13 +212,13 @@ A session only signs in to moin cloud. None reaches a server: your servers keep 
 
 ### Delete your account
 
-Delete it under Settings, on [moin.run/cloud](/cloud): type your mail to confirm. That cancels your subscription first. Then the workspace, the tokens of its servers and every session are gone. Its copies go as soon as their 14-day lock lets them. Your servers keep running, and your own bucket keeps its copies.
+Delete it under Settings, on [moin.run/cloud](/cloud): type your mail to confirm. That cancels your subscription first. Then the workspace, the tokens of its servers and every session are gone. Its backups go as soon as their 14-day lock lets them. Your servers keep running, and your own bucket keeps its backups.
 
 ## Trial
 
 The first report of your first server starts 30 days free. No card. You get a mail five days before the end, and one at the end.
 
-After the trial your servers still report, and the page still shows them. But no alert goes out and no new copy goes in until you subscribe. The copies stay 30 days after the trial ends, then they go.
+After the trial your servers still report, and the page still shows them. But no alert goes out and no new backup goes in until you subscribe. The backups stay 30 days after the trial ends, then they go.
 
 ## Price
 
@@ -234,52 +234,52 @@ Early backers sign in with the mail they paid with. Their discount is applied at
 
 ## What it can't do
 
-moin cloud receives reports and copies. It sends nothing back that your server acts on, but one address to upload a copy to. Your server goes there only over https, to a public address.
+moin cloud receives reports and backups. It sends nothing back that your server acts on, but one address to upload a backup to. Your server goes there only over https, to a public address.
 
 - It can't deploy, restart or stop anything.
 - It can't log in to your server. It has no key.
 - If moin cloud is down, nothing changes on your server. Your apps run, your backups run.
 
-It sees what a report holds: names of servers and apps, domains, versions, times. And the size of each copy. Never your data, never your env.
+It sees what a report holds: names of servers and apps, domains, versions, times. And the size of each backup. Never your data, never your env.
 
-## A copy your server can't delete
+## A backup your server can't delete
 
-Your server holds the key to your own bucket. That key can delete copies, because old copies have to go. So someone who takes over your server can delete your backups too.
+Your server holds the key to your own bucket. That key can delete backups, because old backups have to go. So someone who takes over your server can delete your backups too.
 
-So moin cloud keeps a copy, during the trial and with a subscription:
+So moin cloud keeps a backup, during the trial and with a subscription:
 
-- Each scheduled copy of every database goes to moin cloud. With your own bucket it goes there too, and moin cloud holds the second copy. Without one, moin cloud holds the only copy. [Copies to moin cloud](/docs/backups#copies-to-moin-cloud)
+- Each scheduled backup of every database goes to moin cloud. With your own bucket it goes there too, and moin cloud holds the second backup. Without one, moin cloud holds the only backup. [Backups to moin cloud](/docs/backups#backups-to-moin-cloud)
 - Encrypted on your server, for the server's key and [your backup key](/docs/backups#your-backup-key). moin cloud can't read it. Make your key with `moin backup set --server my-server --new-key`: a restore needs it.
-- Proven before it leaves: the first copy of each day is restored and read on your server. A copy that does not restore is not uploaded.
-- Your server can add copies. It can never read, list, delete or overwrite one.
-- Each copy stays 14 days, then goes. The newest copy of a database always stays.
+- Proven before it leaves: the first backup of each day is restored and read on your server. A backup that does not restore is not uploaded.
+- Your server can add backups. It can never read, list, delete or overwrite one.
+- Each backup stays 14 days, then goes. The newest backup of a database always stays.
 
 ```bash
-moin backup --app my-app --server my-server  # the copies of my-app, in your bucket and in moin cloud
-moin backup restore --app my-app --server my-server --to <copy>  # put my-app back to one
+moin backup --app my-app --server my-server  # the backups of my-app, in your bucket and in moin cloud
+moin backup restore --app my-app --server my-server --to <backup>  # put my-app back to one
 ```
 
-`moin backup --app my-app --server my-server` shows every copy in one table. WHERE says where it is: `bucket` or `moin cloud`. `moin backup restore` names the copy with `--to`. A copy in moin cloud asks for your backup key, or reads it with `--key-file`. In a script, pass `--yes`.
+`moin backup --app my-app --server my-server` shows every backup in one table. WHERE says where it is: `bucket` or `moin cloud`. `moin backup restore` names the backup with `--to`. A backup in moin cloud asks for your backup key, or reads it with `--key-file`. In a script, pass `--yes`.
 
-It works for a server that is gone, too. Set up a new one, deploy my-app there, then `moin backup restore --app my-app --server new --from my-server --to <copy>`. The old server's key is gone with it, so your backup key opens the copy. Like every restore, it keeps the data from before as an undo: `moin backup restore --app my-app --server new --to undo-…`.
+It works for a server that is gone, too. Set up a new one, deploy my-app there, then `moin backup restore --app my-app --server new --from my-server --to <backup>`. The old server's key is gone with it, so your backup key opens the backup. Like every restore, it keeps the data from before as an undo: `moin backup restore --app my-app --server new --to undo-…`.
 
 ### How it works
 
-1. Your server asks moin cloud for one address to upload one copy to. The address works for 15 minutes, for exactly that many bytes, and only where nothing lies yet.
-2. Your server uploads the copy there, and says it is done. moin cloud checks the copy is there.
-3. For a restore, your laptop gets an address to download one copy, for 5 minutes. It hands that address and your key to the server over SSH. The server downloads and opens it. The data never passes your laptop or moin cloud's servers.
+1. Your server asks moin cloud for one address to upload one backup to. The address works for 15 minutes, for exactly that many bytes, and only where nothing lies yet.
+2. Your server uploads the backup there, and says it is done. moin cloud checks the backup is there.
+3. For a restore, your laptop gets an address to download one backup, for 5 minutes. It hands that address and your key to the server over SSH. The server downloads and opens it. The data never passes your laptop or moin cloud's servers.
 
-The copies lie in a Cloudflare R2 bucket with a 14-day lock. Inside it nobody deletes or overwrites a copy, not even moin cloud. Whoever owns that Cloudflare account could change the lock. That is us.
+The backups lie in a Cloudflare R2 bucket with a 14-day lock. Inside it nobody deletes or overwrites a backup, not even moin cloud. Whoever owns that Cloudflare account could change the lock. That is us.
 
 ### Limits
 
-- 5 GB of copies per workspace during the trial. 50 GB with a subscription or the free year, fair use. When it is full, no new copy goes in, and you get a mail. No old copy is deleted for it.
-- One copy an hour per database.
-- When a trial or a subscription ends, no new copy goes in. The copies stay 30 days, then they go.
+- 5 GB of backups per workspace during the trial. 50 GB with a subscription or the free year, fair use. When it is full, no new backup goes in, and you get a mail. No old backup is deleted for it.
+- One backup an hour per database.
+- When a trial or a subscription ends, no new backup goes in. The backups stay 30 days, then they go.
 
 ## If it is hacked
 
-Someone who takes over moin cloud sees your server and app names, your domains, and when backups ran. As reports come in, they see your alert channels too. So they can post to them, send mail as your SMTP user, and sign a webhook post. moin cloud keeps the channels in memory only, never on disk. A stolen database or backup holds none. Give moin channels of its own: a bot, a webhook, an SMTP user that can only send. After a hack, make a new bot token, webhook or SMTP password, and `moin alert add` it. They can silence its alerts. They can't reach any server: the daemon acts on nothing moin cloud answers, but the upload address of a copy, and that only gets an encrypted copy. Your servers keep running either way.
+Someone who takes over moin cloud sees your server and app names, your domains, and when backups ran. As reports come in, they see your alert channels too. So they can post to them, send mail as your SMTP user, and sign a webhook post. moin cloud keeps the channels in memory only, never on disk. A stolen database or backup holds none. Give moin channels of its own: a bot, a webhook, an SMTP user that can only send. After a hack, make a new bot token, webhook or SMTP password, and `moin alert add` it. They can silence its alerts. They can't reach any server: the daemon acts on nothing moin cloud answers, but the upload address of a backup, and that only gets an encrypted backup. Your servers keep running either way.
 
 ## If it breaks
 

@@ -381,10 +381,10 @@ func (fw *follower) deployImage(ctx context.Context, a *apps, b *backups, f Foll
 }
 
 func whyFailed(app string, result Result, err error) error {
-	if err == nil || result.Release == 0 {
+	if err == nil || result.Deploy == 0 {
 		return err
 	}
-	return fmt.Errorf("%w. Why: `%s`", err, appCommand(app, "app", "history", fmt.Sprintf("v%d", result.Release)))
+	return fmt.Errorf("%w. Why: `%s`", err, appCommand(app, "app", "history", fmt.Sprintf("v%d", result.Deploy)))
 }
 
 func (fw *follower) git(ctx context.Context, f Follow, args ...string) (string, error) {

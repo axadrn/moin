@@ -32,11 +32,11 @@ type statusMsg struct {
 }
 
 type factsMsg struct {
-	key      appKey
-	releases []daemon.Release
-	backups  []protocol.DatabaseBackup
-	err      error
-	said     string
+	key     appKey
+	deploys []daemon.RollbackDeploy
+	backups []protocol.DatabaseBackup
+	err     error
+	said    string
 }
 
 func tick() tea.Cmd {
@@ -106,17 +106,17 @@ func (m *model) askFacts() tea.Cmd {
 }
 
 func (m *model) askFactsOf(key appKey) tea.Cmd {
-	ctx, releases, backups := m.ctx, m.cli.Releases, m.cli.Backups
+	ctx, deploys, backups := m.ctx, m.cli.RollbackDeploys, m.cli.Backups
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(ctx, askTimeout)
 		defer cancel()
 		var said bytes.Buffer
-		list, err := releases(ctx, key.server, key.app, &said)
+		list, err := deploys(ctx, key.server, key.app, &said)
 		if err != nil {
 			return factsMsg{key: key, err: err, said: said.String()}
 		}
 		databases, err := backups(ctx, key.server, key.app, &said)
-		return factsMsg{key: key, releases: list, backups: databases, err: err, said: said.String()}
+		return factsMsg{key: key, deploys: list, backups: databases, err: err, said: said.String()}
 	}
 }
 
@@ -131,7 +131,7 @@ func (m *model) gotFacts(msg factsMsg) {
 		known.err = m.why(msg.err, msg.said)
 		return
 	}
-	known.releases, known.backups = msg.releases, msg.backups
+	known.deploys, known.backups = msg.deploys, msg.backups
 }
 
 func (m *model) forget(key appKey) {

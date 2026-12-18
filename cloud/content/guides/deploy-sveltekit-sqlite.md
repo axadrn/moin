@@ -68,5 +68,5 @@ moin app deploy --app my-app --server my-server
 ## What you have
 
 - Your app on HTTPS, at an address that needs no DNS. Your own domain: `moin domain add my-app.example.com --app my-app --server my-server`.
-- One SQLite file, found by moin on its own. Give the server a bucket once, and it is copied every hour and one copy is restored every day: `moin backup set --server my-server --bucket backups`. [Backups](/docs/backups)
+- One SQLite file, found by moin on its own. Give the server a bucket once, and it is backed up every hour and one backup is restored every day: `moin backup set --server my-server --bucket backups`. [Backups](/docs/backups)
 - The next deploy is the same command. A bad one goes back with `moin app rollback --app my-app --server my-server`.

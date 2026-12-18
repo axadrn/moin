@@ -4,7 +4,7 @@ description: What moin and moin cloud store, why, where it lives and how to get 
 lastUpdated: November 27, 2026
 ---
 
-Short version: the `moin` program runs on your own computers and servers and sends us nothing. The website sets no cookies, shows no ads and never sells your data. moin cloud, if you use it, keeps your mail address, the newest status of your connected servers and encrypted copies of your backups that we cannot read. Your code, your apps and their data stay on your own servers and in your own bucket.
+Short version: the `moin` program runs on your own computers and servers and sends us nothing. The website sets no cookies, shows no ads and never sells your data. moin cloud, if you use it, keeps your mail address, the newest status of your connected servers and encrypted backups that we cannot read. Your code, your apps and their data stay on your own servers and in your own bucket.
 
 This policy covers the website moin.run, the `moin` software you download from it, and moin cloud, the paid service we run.
 
@@ -66,7 +66,7 @@ Legal basis: the contract with you (Art. 6(1)(b) GDPR).
 
 A server you connect to moin cloud gets a token. We store the server's name and the token as a hash. The server then sends a status report every minute. moin cloud keeps:
 
-- **The newest report** of each server: its name and moin version, the name, release, domains and state of each app, the name and kind of each database, when its last backup and its last restore check ran, whether they worked and the error if not, and how many connections the server's firewall dropped.
+- **The newest report** of each server: its name and moin version, the name, deploy, domains and state of each app, the name and kind of each database, when its last backup and its last restore check ran, whether they worked and the error if not, and how many connections the server's firewall dropped.
 - **When the last report came**, so it notices when a server goes silent.
 - **The history**: outages of servers and domains and the results of restore checks, the last 100 of each.
 - **Where alerts go**: your mail address, and any other target you add.
@@ -77,11 +77,11 @@ A report never holds your code, your env vars, your secrets or the data in your 
 
 Legal basis: the contract with you (Art. 6(1)(b) GDPR).
 
-## moin cloud: copies of your backups
+## moin cloud: your backups
 
-During the trial and with a subscription, your server sends moin cloud a copy of each backup. Each copy is encrypted on your server before it leaves, with a key that stays with you and your server. We never get that key, so we cannot read your copies. The copies are stored at Cloudflare R2. We keep the app, the database, the time and the size of each copy.
+During the trial and with a subscription, your server sends moin cloud its backups. Each backup is encrypted on your server before it leaves, with a key that stays with you and your server. We never get that key, so we cannot read your backups. The backups are stored at Cloudflare R2. We keep the app, the database, the time and the size of each backup.
 
-Each copy is kept 14 days. The bucket is locked so that nobody, not even we, can delete a copy inside those 14 days. After a trial or a subscription ends, the copies are deleted after the time the [Terms](/legal/terms) state.
+Each backup is kept 14 days. The bucket is locked so that nobody, not even we, can delete a backup inside those 14 days. After a trial or a subscription ends, the backups are deleted after the time the [Terms](/legal/terms) state.
 
 Legal basis: the contract with you (Art. 6(1)(b) GDPR).
 
@@ -104,7 +104,7 @@ We share data only with the services that run moin for us, and only what each on
 | Service | What it does | What it gets |
 | --- | --- | --- |
 | Hetzner Online (EU) | Hosts the site and moin cloud | Everything moin cloud stores, on our server |
-| Cloudflare (USA) | Protects the site and carries its traffic, stores the copies of your backups (R2), sends our mails (Cloudflare Email) | Every request to the site, the encrypted copies, your mail address and the mails we send you |
+| Cloudflare (USA) | Protects the site and carries its traffic, stores your backups (R2), sends our mails (Cloudflare Email) | Every request to the site, the encrypted backups, your mail address and the mails we send you |
 | Stripe (USA and EU) | Payments, tax and invoices | Your mail address and what you enter at checkout |
 | GitHub (USA) | Sign-in with GitHub, downloads of moin | What you allow on GitHub; moin cloud reads only your verified mail address |
 | Our mail provider | Our inbox | The mails you send us |
@@ -124,7 +124,7 @@ Cloudflare, Stripe and GitHub are based in the USA. Where they handle personal d
 - **Sessions**: 30 days in a browser, a year for the CLI, or until you sign out.
 - **Account**: while it exists. You delete it in moin cloud's Settings. Deleting it deletes your workspace, its servers, their reports and the history.
 - **Reports**: only the newest one of each server. Disconnecting a server deletes its report.
-- **Copies of backups**: 14 days each. After a trial or a subscription ends, they are deleted after the time the [Terms](/legal/terms) state. A copy younger than 14 days stays locked until it is 14 days old, also when you delete your account, then it expires by itself.
+- **Backups**: 14 days each. After a trial or a subscription ends, they are deleted after the time the [Terms](/legal/terms) state. A backup younger than 14 days stays locked until it is 14 days old, also when you delete your account, then it expires by itself.
 - **Mails**: as long as we need them to help you, then deleted. Ask and we delete them sooner.
 - **Payment records**: Stripe keeps them as long as tax law requires.
 
@@ -134,7 +134,7 @@ You can ask for access to your data, a copy of it in a common format, its correc
 
 ## Security
 
-Your secrets stay on your server. moin cloud cannot log in to your server and cannot read your copies. Tokens, sessions and sign-in links are stored only as hashes, and our server has no open port: traffic reaches it only through Cloudflare. No system is perfectly secure, though. If we learn that your data was exposed, we tell you without delay.
+Your secrets stay on your server. moin cloud cannot log in to your server and cannot read your backups. Tokens, sessions and sign-in links are stored only as hashes, and our server has no open port: traffic reaches it only through Cloudflare. No system is perfectly secure, though. If we learn that your data was exposed, we tell you without delay.
 
 ## Age
 

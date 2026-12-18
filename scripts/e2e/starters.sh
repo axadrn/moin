@@ -1,18 +1,35 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
-repo=$(cd "$(dirname "$0")/../.." && pwd)
-here=$repo/scripts/e2e
-
-if [ -z "${SERVERS:-}" ]; then
-    exec "$repo/scripts/test-servers.sh" 1 "$here/starters.sh"
+if [ -z "${TARGET:-}" ]; then
+    repo=$(cd "$(dirname "$0")/../.." && pwd)
+    if [ -z "${SERVERS:-}" ]; then
+        exec "$repo/scripts/test-servers.sh" 2 "$repo/scripts/e2e/starters.sh"
+    fi
+    read -r target computer <<<"$SERVERS"
+    on() {
+        local host=$1
+        shift
+        ssh $SSH_OPTIONS "root@$host" "$@"
+    }
+    set -e
+    arch=$(on "$computer" dpkg --print-architecture)
+    echo "Building moin for linux/$arch, for the computer"
+    binary=$(mktemp "${TMPDIR:-/tmp}/moin-starters.XXXXXX")
+    trap 'rm -f "$binary"' EXIT
+    (cd "$repo" && GOOS=linux GOARCH=$arch go build -o "$binary" ./cmd/moin)
+    on "$computer" 'cat > /usr/local/bin/moin && chmod 755 /usr/local/bin/moin' <"$binary"
+    on "$computer" "ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519 && cat ~/.ssh/id_ed25519.pub" | on "$target" 'cat >> ~/.ssh/authorized_keys'
+    on "$computer" 'cat > starters.sh' <"$repo/scripts/e2e/starters.sh"
+    set +e
+    on "$computer" "TARGET=$target bash starters.sh"
+    exit
 fi
 
 started=$(date +%s)
 elapsed() { local s=$(($(date +%s) - started)); printf '%dm%02ds' $((s / 60)) $((s % 60)); }
 step() { echo; echo "$* ($(elapsed))"; }
 pass() { echo "  ✓ $1"; }
-skip() { echo "  - $1 (skipped: $2)"; }
 
 fail() {
     echo "  ✗ $1"
@@ -25,7 +42,7 @@ fail() {
     exit 1
 }
 
-moin() { timeout 1800 "$work/moin" "$@"; }
+moin() { timeout 1800 /usr/local/bin/moin "$@"; }
 
 expect() {
     local what=$1 pattern=$2 out
@@ -55,54 +72,52 @@ json() { python3 -c "import json, sys; d = json.load(sys.stdin); print($1)"; }
 
 commit() { git add -A && git commit -qm "$1"; }
 
-quiet() { "$@" >>"$work/$app.log" 2>&1 || fail "$*" "$(tail -25 "$work/$app.log")"; }
+quiet() { "$@" >>"$work/${app:-computer}.log" 2>&1 || fail "$*" "$(tail -25 "$work/${app:-computer}.log")"; }
 
-if [ -z "${E2E_WORK:-}" ]; then
-    E2E_WORK=$(mktemp -d "${TMPDIR:-/tmp}/moin-starters.XXXXXX")
-    (cd "$repo" && go build -o "$E2E_WORK/moin" ./cmd/moin) || exit 1
-fi
-work=$E2E_WORK
-export GIT_AUTHOR_NAME=ada GIT_AUTHOR_EMAIL=ada@example.com GIT_COMMITTER_NAME=ada GIT_COMMITTER_EMAIL=ada@example.com
-export GOBIN=$work/tools PATH=$work/tools:$PATH
+work=$HOME/e2e
+mkdir -p "$work"
+cd "$work" || exit 1
 exec </dev/null
+export DEBIAN_FRONTEND=noninteractive
+export PATH=/usr/local/go/bin:$HOME/go/bin:$HOME/.config/composer/vendor/bin:$PATH
 
-server=${E2E_SERVER:-}
-if [ -z "$server" ]; then
-    server=prod
-    read -r ip _ <<<"$SERVERS"
-    export XDG_CONFIG_HOME=$work/config
-    printf 'Host prod\n  HostName %s\n  User root\nHost *\n  BatchMode yes\n  ConnectTimeout 10\n  StrictHostKeyChecking no\n  UserKnownHostsFile /dev/null\n  LogLevel ERROR\n' "$ip" >"$work/ssh_config"
-    mkdir -p "$work/bin"
-    printf '#!/bin/sh\nexec %s -F %s "$@"\n' "$(command -v ssh)" "$work/ssh_config" >"$work/bin/ssh"
-    chmod +x "$work/bin/ssh"
-    export PATH=$work/bin:$PATH
-    step "Set up: prod $ip, with a bucket of its own"
-    arch=$(ssh prod uname -m)
-    [ "$arch" = x86_64 ] && arch=amd64
-    [ "$arch" = aarch64 ] && arch=arm64
-    if [ "linux/$arch" != "$(go env GOOS)/$(go env GOARCH)" ]; then
-        (cd "$repo" && GOOS=linux GOARCH=$arch go build -o "$work/moin-server" ./cmd/moin) || fail "build moin for linux/$arch"
-        ssh prod 'cat > /usr/local/bin/moin && chmod 755 /usr/local/bin/moin' <"$work/moin-server"
-        ssh prod 'curl -fsSL https://get.docker.com | sh >/dev/null 2>&1' || fail "put moin on prod by hand"
-    fi
-    expect "moin server add root@$ip --name prod" "prod runs moin now|This is prod" moin server add "root@$ip" --name prod --yes
-    ssh prod 'mkdir -p /root/s3 && cat > /root/s3/s3.json' <<<'{"identities":[{"name":"moin","credentials":[{"accessKey":"e2e-access","secretKey":"e2e-bucket-secret"}],"actions":["Admin","Read","Write","List","Tagging"]}]}'
-    ssh prod 'docker run -d --name bucket -p 8333:8333 -v /root/s3:/etc/s3 chrislusf/seaweedfs server -s3 -s3.config=/etc/s3/s3.json' >/dev/null 2>&1 || fail "start a bucket on prod"
-    for _ in $(seq 40); do
-        ssh prod 'echo s3.bucket.create -name backups | docker exec -i bucket weed shell >/dev/null 2>&1; echo s3.bucket.list | docker exec -i bucket weed shell 2>/dev/null' | grep -q backups && break
-        sleep 3
-    done
-    expect "moin backup set --server prod --bucket backups" "prod backs up to backups" sh -c "echo e2e-bucket-secret | '$work/moin' backup set --server prod --endpoint http://$ip:8333 --bucket backups --access-key e2e-access"
-fi
+step "Your computer: git, Ruby, PHP and Python from Ubuntu, Node and Go from their own installers, then Rails and Laravel"
+quiet apt-get update
+quiet apt-get install -y git curl unzip build-essential libssl-dev libyaml-dev zlib1g-dev ruby-full ruby-bundler php-cli php-curl php-mbstring php-xml php-zip php-sqlite3 composer python3-venv
+quiet curl -fsSLo nodesource_setup.sh https://deb.nodesource.com/setup_24.x
+quiet bash nodesource_setup.sh
+quiet apt-get install -y nodejs
+go_version=$(curl -fsSL 'https://go.dev/VERSION?m=text' | head -n 1)
+quiet curl -fsSLo go.tar.gz "https://go.dev/dl/$go_version.linux-$(dpkg --print-architecture).tar.gz"
+quiet tar -C /usr/local -xzf go.tar.gz
+quiet gem install rails
+quiet composer global require laravel/installer
+for tool in "git --version" "ruby -v" "rails -v" "php -v" "composer --version" "laravel --version" "python3 --version" "node -v" "go version"; do
+    out=$($tool 2>/dev/null) || fail "$tool" "$($tool 2>&1)"
+    pass "$(head -n 1 <<<"$out")"
+done
+git config --global user.name ada
+git config --global user.email ada@example.com
+
+server=prod
+step "Your server: moin server add root@$TARGET --name $server, with a bucket of its own"
+ssh-keyscan -t ed25519 "$TARGET" >>~/.ssh/known_hosts 2>/dev/null
+expect "moin server add root@$TARGET --name $server" "$server runs moin now" moin server add "root@$TARGET" --name "$server" --yes
+ssh "root@$TARGET" 'mkdir -p /root/s3 && cat > /root/s3/s3.json' <<<'{"identities":[{"name":"moin","credentials":[{"accessKey":"e2e-access","secretKey":"e2e-bucket-secret"}],"actions":["Admin","Read","Write","List","Tagging"]}]}'
+ssh "root@$TARGET" 'docker run -d --name bucket -p 8333:8333 -v /root/s3:/etc/s3 chrislusf/seaweedfs server -s3 -s3.config=/etc/s3/s3.json' >/dev/null 2>&1 || fail "start a bucket on $server"
+for _ in $(seq 40); do
+    ssh "root@$TARGET" 'echo s3.bucket.create -name backups | docker exec -i bucket weed shell >/dev/null 2>&1; echo s3.bucket.list | docker exec -i bucket weed shell 2>/dev/null' | grep -q backups && break
+    sleep 3
+done
+expect "moin backup set --server $server --bucket backups" "$server backs up to backups" sh -c "echo e2e-bucket-secret | moin backup set --server $server --endpoint http://$TARGET:8333 --bucket backups --access-key e2e-access"
 
 run=$(date +%j%H%M)
-cd "$work" || exit 1
 
 deploy() {
     local out
     out=$(moin app deploy --app "$app" --server "$server" 2>&1) || fail "moin app deploy --app $app --server $server" "$out"
     grep -qE "$app v[0-9]+ is live" <<<"$out" || fail "moin app deploy --app $app --server $server" "$out"
-    url=$(grep -oE 'https://[^ ]+' <<<"$out" | tail -1)
+    url=$(grep -E "$app v[0-9]+ is live" <<<"$out" | grep -oE 'https://[^ ]+')
     pass "moin app deploy --app $app --server $server: $url"
 }
 
@@ -127,13 +142,6 @@ keeps() {
 done_with() {
     moin app rm --app "$app" --server "$server" --yes >/dev/null 2>&1
     cd "$work" || exit 1
-}
-
-has() {
-    local tool
-    for tool in "$@"; do
-        command -v "$tool" >/dev/null || return 1
-    done
 }
 
 rails_starter() {
@@ -170,8 +178,8 @@ laravel_starter() {
     grep -q "trustProxies(at: '\*')" bootstrap/app.php || fail "trustProxies goes into bootstrap/app.php" "$(cat bootstrap/app.php)"
     quiet composer require "php:^$(php -r 'echo PHP_MAJOR_VERSION, ".", PHP_MINOR_VERSION;')"
     commit "Deploy with moin"
-    expect "moin env set APP_KEY from php artisan key:generate --show" "APP_KEY" sh -c "php artisan key:generate --show | '$work/moin' env set APP_KEY --app $app --server $server"
-    expect "moin env set DB_DATABASE" "DB_DATABASE" sh -c "echo /data/database.sqlite | '$work/moin' env set DB_DATABASE --app $app --server $server"
+    expect "moin env set APP_KEY from php artisan key:generate --show" "APP_KEY" sh -c "php artisan key:generate --show | moin env set APP_KEY --app $app --server $server"
+    expect "moin env set DB_DATABASE" "DB_DATABASE" sh -c "echo /data/database.sqlite | moin env set DB_DATABASE --app $app --server $server"
     deploy
     eventually 180 "the welcome page answers" "Laravel" get -f "$url/"
     expect "its assets load over https://" 'https://[^"]*/build/assets/' get -f "$url/"
@@ -203,7 +211,7 @@ if "DATA_DIR" in os.environ:
     DATABASES["default"]["NAME"] = Path(os.environ["DATA_DIR"]) / "db.sqlite3"
 EOF
     commit "Deploy with moin"
-    expect "moin env set SECRET_KEY" "SECRET_KEY" sh -c ".venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(50))' | '$work/moin' env set SECRET_KEY --app $app --server $server"
+    expect "moin env set SECRET_KEY" "SECRET_KEY" sh -c ".venv/bin/python -c 'import secrets; print(secrets.token_urlsafe(50))' | moin env set SECRET_KEY --app $app --server $server"
     deploy
     eventually 180 "the admin's login answers" "csrfmiddlewaretoken" get -f -c "$work/$app.jar" "$url/admin/login/"
     local token code
@@ -224,9 +232,9 @@ sveltekit_starter() {
     git init -q
     quiet npm pkg set scripts.start="drizzle-kit push --force && node build"
     commit "Deploy with moin"
-    expect "moin env set DATABASE_URL" "DATABASE_URL" sh -c "echo /data/local.db | '$work/moin' env set DATABASE_URL --app $app --server $server"
-    expect "moin env set PROTOCOL_HEADER" "PROTOCOL_HEADER" sh -c "echo x-forwarded-proto | '$work/moin' env set PROTOCOL_HEADER --app $app --server $server"
-    expect "moin env set HOST_HEADER" "HOST_HEADER" sh -c "echo x-forwarded-host | '$work/moin' env set HOST_HEADER --app $app --server $server"
+    expect "moin env set DATABASE_URL" "DATABASE_URL" sh -c "echo /data/local.db | moin env set DATABASE_URL --app $app --server $server"
+    expect "moin env set PROTOCOL_HEADER" "PROTOCOL_HEADER" sh -c "echo x-forwarded-proto | moin env set PROTOCOL_HEADER --app $app --server $server"
+    expect "moin env set HOST_HEADER" "HOST_HEADER" sh -c "echo x-forwarded-host | moin env set HOST_HEADER --app $app --server $server"
     deploy
     eventually 180 "the app answers" "<html" get -f "$url/"
     local code
@@ -280,14 +288,11 @@ astro_starter() {
     done_with
 }
 
-passed=() skipped=() failed=()
+passed=() failed=()
 starter() {
-    local name=$1 guide=$2 tools=$3
+    local name=$1 guide=$2
     step "$name: cloud/content/guides/$guide on $server"
-    if ! has $tools; then
-        skip "$name" "needs $tools on this machine"
-        skipped+=("$name")
-    elif ("${name,,}_starter"); then
+    if ("${name,,}_starter"); then
         passed+=("$name")
     else
         echo "  The guide to fix: cloud/content/guides/$guide"
@@ -295,14 +300,14 @@ starter() {
     fi
 }
 
-starter Rails deploy-rails-sqlite.md "rails bundle git"
-starter Laravel deploy-laravel-sqlite.md "laravel php composer git"
-starter Django deploy-django-sqlite.md "python3 git"
-starter SvelteKit deploy-sveltekit-sqlite.md "npx npm git"
-starter Goilerplate deploy-goilerplate-go.md "go git"
-starter Nextjs deploy-nextjs.md "npx git"
-starter Astro deploy-astro.md "npm git"
+starter Rails deploy-rails-sqlite.md
+starter Laravel deploy-laravel-sqlite.md
+starter Django deploy-django-sqlite.md
+starter SvelteKit deploy-sveltekit-sqlite.md
+starter Goilerplate deploy-goilerplate-go.md
+starter Nextjs deploy-nextjs.md
+starter Astro deploy-astro.md
 
 echo
-echo "Starters passed: ${passed[*]:-none}. Skipped: ${skipped[*]:-none}. Failed: ${failed[*]:-none}. ($(elapsed))"
+echo "Starters passed: ${passed[*]:-none}. Failed: ${failed[*]:-none}. ($(elapsed))"
 [ ${#failed[@]} -eq 0 ]

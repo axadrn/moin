@@ -55,7 +55,7 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 		"*uname*) printf 'x86_64\\ndocker\\n" + build.Name + " dev\\n' ;;\n" +
 		"*here*apps*) cat " + status + " ;;\n" +
 		"*here*registry*pull*) printf '{}' ;;\n" +
-		"*here*deploy*) cat >/dev/null; printf '{\"app\":\"blog\",\"release\":3}' ;;\n" +
+		"*here*deploy*) cat >/dev/null; printf '{\"app\":\"blog\",\"deploy\":3}' ;;\n" +
 		"esac\n"
 	if err := os.WriteFile(filepath.Join(fake, "ssh"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -66,9 +66,9 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 	t.Setenv("PATH", fake+string(os.PathListSeparator)+os.Getenv("PATH"))
 	testLaptop(t)
 
-	runsBlog := daemon.AppStatus{Name: "blog", Release: 2, Commit: live, Deployed: time.Now().Add(-2 * time.Hour)}
+	runsBlog := daemon.AppStatus{Name: "blog", Deploy: 2, Commit: live, Deployed: time.Now().Add(-2 * time.Hour)}
 	fromFolder := func(folder string) daemon.AppStatus {
-		return daemon.AppStatus{Name: "blog", Release: 2, Commit: monoLive, Folder: folder}
+		return daemon.AppStatus{Name: "blog", Deploy: 2, Commit: monoLive, Folder: folder}
 	}
 	for _, test := range []struct {
 		name   string
@@ -95,12 +95,12 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 		{name: "an image from the right folder", folder: blog, app: runsBlog, args: []string{"--image", "traefik/whoami"}},
 		{name: "an image from another app's folder", folder: shop, app: runsBlog, args: []string{"--image", "traefik/whoami"}, stop: "This folder does not have it: another app's code, an older copy, or history that was rewritten (rebase, squash, amend)"},
 		{name: "the catalog sends no folder", folder: shop, app: runsBlog, args: []string{"--catalog", "umami"}},
-		{name: "over a catalog app", folder: shop, app: daemon.AppStatus{Name: "blog", Release: 2, Catalog: "umami"}, stop: "blog on web-1 runs the catalog app umami. Deploying this folder replaces it: `" + build.Name + " app deploy --app blog --server web-1 --force`"},
-		{name: "over a catalog app with --force", folder: shop, app: daemon.AppStatus{Name: "blog", Release: 2, Catalog: "umami"}, args: []string{"--force"}},
-		{name: "over an image without a commit", folder: shop, app: daemon.AppStatus{Name: "blog", Release: 2, Image: "ghcr.io/you/blog:main"}, args: []string{"--image", "traefik/whoami"}, stop: "blog on web-1 runs the image ghcr.io/you/blog:main. Deploying this folder replaces it: `" + build.Name + " app deploy --app blog --server web-1 --image <image> --force`"},
+		{name: "over a catalog app", folder: shop, app: daemon.AppStatus{Name: "blog", Deploy: 2, Catalog: "umami"}, stop: "blog on web-1 runs the catalog app umami. Deploying this folder replaces it: `" + build.Name + " app deploy --app blog --server web-1 --force`"},
+		{name: "over a catalog app with --force", folder: shop, app: daemon.AppStatus{Name: "blog", Deploy: 2, Catalog: "umami"}, args: []string{"--force"}},
+		{name: "over an image without a commit", folder: shop, app: daemon.AppStatus{Name: "blog", Deploy: 2, Image: "ghcr.io/you/blog:main"}, args: []string{"--image", "traefik/whoami"}, stop: "blog on web-1 runs the image ghcr.io/you/blog:main. Deploying this folder replaces it: `" + build.Name + " app deploy --app blog --server web-1 --image <image> --force`"},
 		{name: "the first deploy", folder: shop, app: daemon.AppStatus{Name: "other"}},
-		{name: "an old server that says no commit", folder: shop, app: daemon.AppStatus{Name: "blog", Release: 2}},
-		{name: "a followed app", folder: blog, app: daemon.AppStatus{Name: "blog", Release: 2, Commit: live, Branch: "main"}, args: []string{"--force"}, stop: "blog follows main on web-1. Push to deploy, or stop following first: `" + build.Name + " follow rm --app blog --server web-1`"},
+		{name: "an old server that says no commit", folder: shop, app: daemon.AppStatus{Name: "blog", Deploy: 2}},
+		{name: "a followed app", folder: blog, app: daemon.AppStatus{Name: "blog", Deploy: 2, Commit: live, Branch: "main"}, args: []string{"--force"}, stop: "blog follows main on web-1. Push to deploy, or stop following first: `" + build.Name + " follow rm --app blog --server web-1`"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			os.Remove(runs)
