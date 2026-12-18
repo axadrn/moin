@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"database/sql"
 	"io"
 	"os"
 	"path/filepath"
@@ -121,5 +122,48 @@ func TestMountsFromTheOldFolder(t *testing.T) {
 		if got := mountsFrom(sources, old); got != want {
 			t.Errorf("mountsFrom(%q) = %v, want %v", sources, got, want)
 		}
+	}
+}
+
+func TestUpgradeMovesTheOpenProblems(t *testing.T) {
+	dir := t.TempDir()
+	old, err := sql.Open("sqlite", "file:"+filepath.Join(dir, stateFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.Exec(`CREATE TABLE alerts (key TEXT PRIMARY KEY, event TEXT, server TEXT, app TEXT, title TEXT, text TEXT, ok INTEGER)`); err != nil {
+		old.Close()
+		t.Fatal(err)
+	}
+	_, err = old.Exec(`INSERT INTO alerts (key, event, server, app, title, text, ok) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		"certificate/example.com", "certificate", "server-1", "shop", "the certificate of example.com runs out", "t", 0)
+	if err != nil {
+		old.Close()
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := UpgradeHere(t.Context(), dir, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w := newWatch(newApps(dir), nil)
+	got, ok := w.open["certificate/example.com"]
+	if !ok || got.Title != "the certificate of example.com runs out" || got.App != "shop" {
+		t.Fatalf("open = %+v, want the certificate problem for shop", w.open)
+	}
+	db, err := openState(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	var left int
+	if err := db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'alerts'`).Scan(&left); err != nil {
+		t.Fatal(err)
+	}
+	if left != 0 {
+		t.Errorf("alerts table is still there")
 	}
 }

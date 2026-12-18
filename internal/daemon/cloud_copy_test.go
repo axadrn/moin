@@ -128,7 +128,7 @@ func TestACopyThatDoesNotRestoreIsNotUploaded(t *testing.T) {
 	}
 	problems := newWatch(b.apps, b).problems(b.config(), nil, map[string][]protocol.DatabaseBackup{"shop": {status}})
 	if _, ok := problems["check/shop/"+database.Path]; !ok {
-		t.Errorf("no alert: %+v", problems)
+		t.Errorf("no problem: %+v", problems)
 	}
 	b.key = nil
 	b.copyIfDue(ctx, "shop", database)

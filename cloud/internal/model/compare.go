@@ -69,7 +69,7 @@ var CompareRows = []CompareRow{
 	{"Security", "Closed to the internet", yes("Only 80 and 443. None with a tunnel.", "Public SSH closes after the first deploy: SSH goes over Tailscale. Nothing of "+build.Name+" listens. With a Cloudflare Tunnel, no port at all.", "/docs/security#ssh-only-over-tailscale")},
 	{"Security", "The web proxy can't control Docker", yes("No Docker access", "The proxy reads its routes from files, read-only. It has no Docker socket.", "/docs/security#the-proxy")},
 	{"Security", "A break-in stays on one server", yes("That one server", "There is no dashboard. A server holds no key to another server.", "/docs/security#if-a-server-is-hacked")},
-	{"Security", "Where app secrets live", plain("On the server, root only", "One file per app. They pass only through your SSH connection.", "/docs/security#where-your-secrets-live")},
+	{"Security", "Where app env vars live", plain("On the server, root only", "One file per app. They pass only through your SSH connection.", "/docs/security#where-your-secrets-live")},
 	{"Security", "Backups encrypted", yes("Always", "With age, on the server, before a copy leaves. For the server's key and for yours.", "/docs/backups#encryption")},
 	{"Security", "Signed releases, checked", yes("Yes", "cli.sh and "+build.Name+" update check the signature before they install, on your laptop and on the server.", "/docs/security#updates")},
 	{"Security", "Security advisories, last two years", plain("None", "None published.", "https://github.com/"+Repo+"/security/advisories")},
