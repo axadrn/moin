@@ -14,19 +14,11 @@ import (
 
 	"github.com/axadrn/moin/cloud/content"
 	"github.com/axadrn/moin/cloud/internal/config"
-	"github.com/axadrn/moin/cloud/internal/copies"
-	"github.com/axadrn/moin/cloud/internal/counts"
 	"github.com/axadrn/moin/cloud/internal/db"
-	"github.com/axadrn/moin/cloud/internal/github"
 	"github.com/axadrn/moin/cloud/internal/handler"
-	"github.com/axadrn/moin/cloud/internal/mailer"
 	"github.com/axadrn/moin/cloud/internal/routes"
 	"github.com/axadrn/moin/cloud/internal/service"
-	"github.com/axadrn/moin/cloud/internal/stripe"
-	"github.com/axadrn/moin/cloud/internal/watchers"
-	"github.com/axadrn/moin/cloud/internal/workspace"
 	"github.com/axadrn/moin/internal/dotenv"
-	"github.com/axadrn/moin/internal/watcher"
 )
 
 func main() {
@@ -68,15 +60,12 @@ func run() error {
 		return err
 	}
 	defer database.Close()
-	if err := watcher.MakeTables(database); err != nil {
-		return err
-	}
-	store := workspace.NewStore(database)
-	mail := mailer.New(cfg.CloudflareAccountID, cfg.CloudflareAPIToken, cfg.EmailFrom, cfg.CloudflareAPIURL)
-	if _, logs := mail.(mailer.Log); logs && !cfg.Development {
+	store := service.NewStore(database)
+	mail := service.NewMailer(cfg.CloudflareAccountID, cfg.CloudflareAPIToken, cfg.EmailFrom, cfg.CloudflareAPIURL)
+	if _, logs := mail.(service.LogMailer); logs && !cfg.Development {
 		slog.Warn("no CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN: mails go to the log, not to people")
 	}
-	watching := watchers.New(store, counts.New(database), mail, cfg.AppURL)
+	watching := service.NewWatchers(store, service.NewCounts(database), mail, cfg.AppURL)
 	releases, err := service.ChangelogReleases(content.FS(cfg.Development))
 	if err != nil {
 		return err
@@ -87,10 +76,10 @@ func run() error {
 	if err := watching.Load(); err != nil {
 		return err
 	}
-	signIn := github.New(cfg.GitHubClientID, cfg.GitHubClientSecret, cfg.GitHubURL, cfg.GitHubAPIURL)
+	signIn := service.NewGitHub(cfg.GitHubClientID, cfg.GitHubClientSecret, cfg.GitHubURL, cfg.GitHubAPIURL)
 	cloud := handler.NewCloud(store, watching, mail, signIn, cfg.AppURL, !cfg.Development)
 	if cfg.StripeSecretKey != "" {
-		cloud.Stripe = stripe.New(stripe.Settings{
+		cloud.Stripe = service.NewStripe(service.StripeSettings{
 			SecretKey: cfg.StripeSecretKey, WebhookSecret: cfg.StripeWebhookSecret, API: cfg.StripeAPIURL,
 			Product: cfg.StripeProduct, Monthly: cfg.StripePriceMonthly, Yearly: cfg.StripePriceYearly,
 		})
@@ -98,8 +87,8 @@ func run() error {
 		slog.Warn("no STRIPE_SECRET_KEY: nobody can subscribe")
 	}
 	if cfg.CopiesBucket != "" {
-		bucket := copies.NewBucket(cfg.CopiesEndpoint, cfg.CopiesBucket, cfg.CopiesAccessKey, cfg.CopiesSecretKey)
-		cloud.Copies = copies.New(store, bucket, mail, cfg.AppURL)
+		bucket := service.NewBucket(cfg.CopiesEndpoint, cfg.CopiesBucket, cfg.CopiesAccessKey, cfg.CopiesSecretKey)
+		cloud.Copies = service.NewBackups(store, bucket, mail, cfg.AppURL)
 	} else if !cfg.Development {
 		slog.Warn("no COPIES_BUCKET: no server can send a copy")
 	}
@@ -139,7 +128,7 @@ func run() error {
 	return nil
 }
 
-func cleanUp(ctx context.Context, store *workspace.Store) {
+func cleanUp(ctx context.Context, store *service.Store) {
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()
 	for {

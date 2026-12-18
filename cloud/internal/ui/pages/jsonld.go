@@ -3,10 +3,9 @@ package pages
 import (
 	"encoding/json"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
 	"github.com/axadrn/moin/cloud/internal/model"
-	"github.com/axadrn/moin/cloud/internal/service"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
@@ -20,8 +19,8 @@ func homeJSONLD(appURL string) string {
 		{
 			"@context":            "https://schema.org",
 			"@type":               "SoftwareApplication",
-			"name":                brand.Name,
-			"description":         brand.Description,
+			"name":                build.Name,
+			"description":         model.Description,
 			"applicationCategory": "DeveloperApplication",
 			"operatingSystem":     "Linux, macOS",
 			"url":                 appURL,
@@ -30,16 +29,16 @@ func homeJSONLD(appURL string) string {
 		{
 			"@context": "https://schema.org",
 			"@type":    "Organization",
-			"name":     brand.Name,
+			"name":     build.Name,
 			"url":      appURL,
 			"logo":     appURL + components.AssetURL("/assets/img/logo.svg"),
-			"email":    brand.SupportEmail,
+			"email":    model.SupportEmail,
 			"sameAs":   []string{layouts.GitHubURL},
 		},
 	})
 }
 
-func guideJSONLD(guide service.Guide, appURL string) string {
+func guideJSONLD(guide model.Guide, appURL string) string {
 	return jsonLD(map[string]any{
 		"@context":         "https://schema.org",
 		"@type":            "TechArticle",
@@ -49,7 +48,7 @@ func guideJSONLD(guide service.Guide, appURL string) string {
 		"url":              appURL + "/guides/" + guide.Slug,
 		"mainEntityOfPage": appURL + "/guides/" + guide.Slug,
 		"author":           map[string]any{"@type": "Person", "name": "Axel Adrian", "url": "https://x.com/axadrn"},
-		"publisher":        map[string]any{"@type": "Organization", "name": brand.Name, "url": appURL},
+		"publisher":        map[string]any{"@type": "Organization", "name": build.Name, "url": appURL},
 	})
 }
 

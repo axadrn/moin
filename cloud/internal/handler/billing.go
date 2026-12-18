@@ -9,9 +9,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/axadrn/moin/cloud/internal/mailer"
-	"github.com/axadrn/moin/cloud/internal/stripe"
-	"github.com/axadrn/moin/cloud/internal/workspace"
+	"github.com/axadrn/moin/cloud/internal/model"
+	"github.com/axadrn/moin/cloud/internal/service"
 	"github.com/axadrn/moin/internal/build"
 )
 
@@ -34,7 +33,7 @@ func (c *Cloud) Subscribe(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Pay monthly or yearly.", http.StatusBadRequest)
 		return
 	}
-	address, err := c.Stripe.Checkout(r.Context(), stripe.Checkout{
+	address, err := c.Stripe.Checkout(r.Context(), service.Checkout{
 		Workspace: space.ID, Mail: space.Mail, Customer: space.StripeCustomer,
 		Interval: interval, Coupon: space.Coupon,
 		SuccessURL: c.appURL + "/cloud", CancelURL: c.appURL + "/cloud",
@@ -113,7 +112,7 @@ func (c *Cloud) StripeWebhook(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (c *Cloud) applySubscription(ctx context.Context, sub stripe.Subscription, workspaceID string) error {
+func (c *Cloud) applySubscription(ctx context.Context, sub service.Subscription, workspaceID string) error {
 	space, err := c.store.ByStripeCustomer(sub.Customer)
 	if notFound(err) {
 		if workspaceID == "" {
@@ -145,7 +144,7 @@ func (c *Cloud) applySubscription(ctx context.Context, sub stripe.Subscription, 
 		}
 		status = "ended"
 	}
-	err = c.store.SetBilling(space.ID, workspace.Billing{Status: status, Customer: sub.Customer, Subscription: sub.ID, PaidUntil: sub.PaidUntil()})
+	err = c.store.SetBilling(space.ID, service.Billing{Status: status, Customer: sub.Customer, Subscription: sub.ID, PaidUntil: sub.PaidUntil()})
 	if err != nil {
 		return err
 	}
@@ -158,7 +157,7 @@ func (c *Cloud) applySubscription(ctx context.Context, sub stripe.Subscription, 
 	return nil
 }
 
-func (c *Cloud) cancelSubscription(ctx context.Context, space workspace.Workspace) error {
+func (c *Cloud) cancelSubscription(ctx context.Context, space model.Workspace) error {
 	if space.Status != "paid" || space.StripeSubscription == "" {
 		return nil
 	}
@@ -175,12 +174,12 @@ func (c *Cloud) cancelSubscription(ctx context.Context, space workspace.Workspac
 }
 
 func (c *Cloud) mail(ctx context.Context, to, subject, text string) {
-	if err := c.mailer.Send(ctx, mailer.Message{To: to, Subject: subject, Text: text}); err != nil {
+	if err := c.mailer.Send(ctx, service.Mail{To: to, Subject: subject, Text: text}); err != nil {
 		slog.Error("mail not sent", "subject", subject, "error", err)
 	}
 }
 
-func (c *Cloud) billingURL(space workspace.Workspace) string {
+func (c *Cloud) billingURL(space model.Workspace) string {
 	if space.StripeCustomer != "" {
 		return c.appURL + "/cloud/billing"
 	}

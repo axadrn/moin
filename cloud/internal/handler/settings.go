@@ -6,8 +6,9 @@ import (
 	"slices"
 	"time"
 
+	"github.com/axadrn/moin/cloud/internal/model"
+	"github.com/axadrn/moin/cloud/internal/service"
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
-	"github.com/axadrn/moin/cloud/internal/workspace"
 )
 
 func (c *Cloud) Settings(w http.ResponseWriter, r *http.Request) {
@@ -22,7 +23,7 @@ func (c *Cloud) Settings(w http.ResponseWriter, r *http.Request) {
 	render(w, r, pages.CloudSettings(pages.CloudSettingsProps{Cloud: frame, Sessions: sessions}))
 }
 
-func (c *Cloud) sessions(w http.ResponseWriter, r *http.Request, space workspace.Workspace) ([]workspace.Session, bool) {
+func (c *Cloud) sessions(w http.ResponseWriter, r *http.Request, space model.Workspace) ([]model.Session, bool) {
 	current := ""
 	if cookie, err := r.Cookie(sessionCookie); err == nil {
 		current = cookie.Value
@@ -51,7 +52,7 @@ func (c *Cloud) EndSessions(w http.ResponseWriter, r *http.Request) {
 	if this {
 		err = c.store.EndSessions(space.OwnerID)
 	} else {
-		this = slices.ContainsFunc(sessions, func(s workspace.Session) bool { return s.ID == id && s.This })
+		this = slices.ContainsFunc(sessions, func(s model.Session) bool { return s.ID == id && s.This })
 		err = c.store.EndSessionOf(space.OwnerID, id)
 	}
 	if err != nil {
@@ -74,7 +75,7 @@ func (c *Cloud) DeleteAccount(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	frame := pages.Cloud{Mail: space.Mail, Plan: pages.PlanOf(space, time.Now(), c.Stripe != nil)}
-	typed, _ := workspace.CleanMail(r.PostFormValue("mail"))
+	typed, _ := service.CleanMail(r.PostFormValue("mail"))
 	if typed != space.Mail {
 		w.WriteHeader(http.StatusBadRequest)
 		render(w, r, pages.CloudSettings(pages.CloudSettingsProps{Cloud: frame, Problem: "Type " + space.Mail + " to delete the account."}))

@@ -1,12 +1,12 @@
 package pages
 
 import (
-	"github.com/axadrn/moin/cloud/internal/service"
+	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-templ Changelog(releases []service.Release) {
+templ Changelog(releases []model.Release) {
 	@layouts.Home(layouts.SEOProps{
 		Title:       "Changelog",
 		Description: "What changed in moin, newest first. Every release with what is new, what is fixed and how to update.",

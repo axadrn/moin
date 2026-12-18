@@ -15,29 +15,24 @@ import (
 	"testing"
 
 	"github.com/axadrn/moin/cloud/internal/config"
-	"github.com/axadrn/moin/cloud/internal/counts"
 	"github.com/axadrn/moin/cloud/internal/db"
-	"github.com/axadrn/moin/cloud/internal/github"
 	"github.com/axadrn/moin/cloud/internal/handler"
-	"github.com/axadrn/moin/cloud/internal/mailer"
-	"github.com/axadrn/moin/cloud/internal/watchers"
-	"github.com/axadrn/moin/cloud/internal/workspace"
-	"github.com/axadrn/moin/internal/watcher"
+	"github.com/axadrn/moin/cloud/internal/service"
 )
 
 type outbox struct {
 	mu   sync.Mutex
-	sent []mailer.Message
+	sent []service.Mail
 }
 
-func (o *outbox) Send(_ context.Context, m mailer.Message) error {
+func (o *outbox) Send(_ context.Context, m service.Mail) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	o.sent = append(o.sent, m)
 	return nil
 }
 
-func (o *outbox) last(t *testing.T) mailer.Message {
+func (o *outbox) last(t *testing.T) service.Mail {
 	t.Helper()
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -53,17 +48,13 @@ func testCloud(t *testing.T, appURL string, mails *outbox) *handler.Cloud {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := watcher.MakeTables(database); err != nil {
-		database.Close()
-		t.Fatal(err)
-	}
 	t.Cleanup(func() { database.Close() })
-	store := workspace.NewStore(database)
-	var send mailer.Mailer = mailer.Log{}
+	store := service.NewStore(database)
+	var send service.Mailer = service.LogMailer{}
 	if mails != nil {
 		send = mails
 	}
-	return handler.NewCloud(store, watchers.New(store, counts.New(database), send, appURL), send, github.New("", "", "", ""), appURL, false)
+	return handler.NewCloud(store, service.NewWatchers(store, service.NewCounts(database), send, appURL), send, service.NewGitHub("", "", "", ""), appURL, false)
 }
 
 func testSite(t *testing.T) (*httptest.Server, *http.Client, *outbox) {
