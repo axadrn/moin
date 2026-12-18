@@ -100,7 +100,7 @@ templ CloudCLI(code, mail string) {
 		<p class="moin-title moin-mono moin-center">{ code }</p>
 		<p class="moin-small moin-muted">
 			{ "Allow it only when you just ran " }
-			@components.InlineCode(brand.Name + " watcher connect")
+			@components.InlineCode(brand.Name + " cloud connect")
 			{ " and the codes match. The CLI then acts as " + mail + "." }
 		</p>
 		@components.Form(components.FormProps{Action: "/cli", Values: map[string]string{"code": code}}) {

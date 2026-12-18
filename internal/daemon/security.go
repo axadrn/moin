@@ -156,7 +156,7 @@ func armGuard(ctx context.Context) error {
 	_ = exec.CommandContext(ctx, "systemctl", "reset-failed", guardUnit+".service").Run()
 	output, err := exec.CommandContext(ctx, "systemd-run", "--quiet", "--unit="+guardUnit,
 		"--on-active="+fmt.Sprint(int(guardAfter.Seconds())), "--timer-property=AccuracySec=1s",
-		installedPath, "unlock").CombinedOutput()
+		installedPath, "daemon", "unlock").CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("%s", lastLine(string(output)))
 	}
@@ -182,7 +182,7 @@ func ConfirmHere(ctx context.Context, dir string) (Security, error) {
 
 func UnlockHere(ctx context.Context, dir string) error {
 	if os.Geteuid() != 0 {
-		return errors.New("run it as root: sudo " + installedPath + " unlock")
+		return errors.New("run it as root: sudo " + installedPath + " daemon unlock")
 	}
 	return unlockSSH(ctx, dir)
 }
@@ -207,7 +207,7 @@ func unlockSSH(ctx context.Context, dir string) error {
 		})
 	}
 	if saved != nil {
-		saved = fmt.Errorf("save %s: %w. Port 22 is open now, but %s may close it again while the file still says so: fix it, then run %s unlock once more", ConfigFile(), saved, build.Name, installedPath)
+		saved = fmt.Errorf("save %s: %w. Port 22 is open now, but %s may close it again while the file still says so: fix it, then run %s daemon unlock once more", ConfigFile(), saved, build.Name, installedPath)
 	}
 	return errors.Join(opened, saved)
 }

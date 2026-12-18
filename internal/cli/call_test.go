@@ -10,16 +10,16 @@ func TestOnlyKnownServers(t *testing.T) {
 	if err := saveServer(serverLine{"web-1", "root@my-server", ""}); err != nil {
 		t.Fatal(err)
 	}
-	c, err := parse(logsThing, logsThing.Actions[0], []string{"--app", "shop", "--server", "web-1"}, nil, nil)
+	c, err := parse(appThing, actionOf(appThing, "logs"), []string{"--app", "shop", "--server", "web-1"}, nil, nil)
 	if err != nil || c.Server() != "web-1" {
 		t.Errorf("--server web-1: %q, %v", c.Server(), err)
 	}
-	want := "no server by that name on this laptop. Yours: web-1. Add it: `moin servers add <user@host>`"
-	if _, err = parse(logsThing, logsThing.Actions[0], []string{"--app", "shop", "--server", "my-server"}, nil, nil); err == nil || err.Error() != want {
+	want := "no server by that name on this laptop. Yours: web-1. Add it: `moin server add <user@host>`"
+	if _, err = parse(appThing, actionOf(appThing, "logs"), []string{"--app", "shop", "--server", "my-server"}, nil, nil); err == nil || err.Error() != want {
 		t.Errorf("--server my-server: %v", err)
 	}
-	if _, err = parse(secureThing, secureThing.Actions[0], []string{"--server", "my-server"}, nil, nil); err == nil || err.Error() != want {
-		t.Errorf("secure --server my-server: %v", err)
+	if _, err = parse(serverThing, actionOf(serverThing, "secure"), []string{"--server", "my-server"}, nil, nil); err == nil || err.Error() != want {
+		t.Errorf("server secure --server my-server: %v", err)
 	}
 }
 
@@ -30,8 +30,8 @@ func TestStopsNeverPrintWhatYouTyped(t *testing.T) {
 	}
 	const secret = "hunter22"
 	for _, args := range [][]string{
-		{"alerts", "add", "root@prod", "telegram", "--token", secret},
-		{"alerts", "add", "root@prod", "slack", "--url", "https://hooks.example.com/" + secret},
+		{"alert", "add", "root@prod", "telegram", "--token", secret},
+		{"alert", "add", "root@prod", "slack", "--url", "https://hooks.example.com/" + secret},
 		{"env", "set", "API_KEY", secret, "--server", "root@prod"},
 		{"password", secret, "--server", "root@prod"},
 		{"env", "--server", "root@prod", "set", "API_KEY=" + secret},
@@ -39,24 +39,24 @@ func TestStopsNeverPrintWhatYouTyped(t *testing.T) {
 		{"password", secret, "--server", "prod"},
 		{"password", "set", "--app", "shop", "--user", secret},
 		{"password", "--app", "shop", "--user", secret},
-		{"follow", "set", "--repo", secret, "--app", "shop", "--server", "prod"},
-		{"follow", "set", "--repo", secret, "--branch", secret, "--app", "shop"},
+		{"follow", "add", "--repo", secret, "--app", "shop", "--server", "prod"},
+		{"follow", "add", "--repo", secret, "--branch", secret, "--app", "shop"},
 		{"follow", "--app", "shop", "--image", secret},
 		{"env", "set", "--app", "shop", "--", "-FOO=" + secret},
 		{"env", "set", "--app", "shop", "--server", "prod", "--", "-FOO=" + secret},
 		{"env", "set", "API_KEY", secret, "--file", "-", "--app", "shop", "--server", "prod"},
 		{"env", "rm", "API_KEY=" + secret, "--app", "shop", "--server", "prod", "--yes"},
 		{"env", "rm", secret, "--app", "shop"},
-		{"logs", secret, "--app", "shop", "--server", "root@prod"},
-		{"exec", "--app", "shop", "--server", "root@prod", "--", "--app", secret},
-		{"sql", "select '" + secret + "'", "--app", "shop"},
-		{"alerts", "add", "slack", "--url", "https://hooks.example.com/" + secret},
-		{"alerts", "add", "telegram", "--token", secret, "--server", "root@prod"},
-		{"registry", "set", "ghcr.io", "you", secret},
-		{"keys", "rm", secret},
+		{"app", "logs", secret, "--app", "shop", "--server", "root@prod"},
+		{"app", "exec", "--app", "shop", "--server", "root@prod", "--", "--app", secret},
+		{"app", "sql", "select '" + secret + "'", "--app", "shop"},
+		{"alert", "add", "slack", "--url", "https://hooks.example.com/" + secret},
+		{"alert", "add", "telegram", "--token", secret, "--server", "root@prod"},
+		{"registry", "add", "ghcr.io", "you", secret},
+		{"key", "rm", secret},
 		{"update", secret},
-		{"secure", "--server", secret},
-		{"logs", "--app", "shop", "--server", secret},
+		{"server", "secure", "--server", secret},
+		{"app", "logs", "--app", "shop", "--server", secret},
 	} {
 		var stdout, stderr strings.Builder
 		Run(args, strings.NewReader(""), &stdout, &stderr)
@@ -64,4 +64,13 @@ func TestStopsNeverPrintWhatYouTyped(t *testing.T) {
 			t.Errorf("moin %q printed the secret:\n%s%s", args, stdout.String(), stderr.String())
 		}
 	}
+}
+
+func actionOf(thing Thing, name string) Action {
+	for _, action := range thing.Actions {
+		if action.Name == name {
+			return action
+		}
+	}
+	panic(name)
 }

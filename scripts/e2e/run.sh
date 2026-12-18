@@ -110,7 +110,7 @@ get() { curl -sS --max-time 20 "$@"; }
 sql() {
     local statement=${*: -1} server=prod
     [ "$1" = --server ] && server=$2
-    moin exec --app "$shop" --server "$server" --service db -- psql -U postgres -tAc "$statement" | tr -d '[:space:]'
+    moin app exec --app "$shop" --server "$server" --service db -- psql -U postgres -tAc "$statement" | tr -d '[:space:]'
 }
 
 rows() { sql 'SELECT count(*) FROM visits'; }
@@ -118,7 +118,7 @@ rows() { sql 'SELECT count(*) FROM visits'; }
 marks() { sql "$@" 'SELECT count(*) FROM marks'; }
 
 set_bucket() {
-    expect "moin backups set --server $1 --bucket backups" "$1 backs up to backups" sh -c "echo '$bucket_secret' | '$work/moin' backups set --server $1 --endpoint http://$second_ip:8333 --bucket backups --access-key e2e-access"
+    expect "moin backup set --server $1 --bucket backups" "$1 backs up to backups" sh -c "echo '$bucket_secret' | '$work/moin' backup set --server $1 --endpoint http://$second_ip:8333 --bucket backups --access-key e2e-access"
 }
 
 new_key() { "$work/age-keygen" -pq 2>/dev/null | grep '^AGE-SECRET-KEY-PQ-1'; }
@@ -164,14 +164,14 @@ aarch64) arch=arm64 ;;
 esac
 server_moin=$work/moin
 if [ "linux/$arch" = "$(cd "$repo" && go env GOOS)/$(cd "$repo" && go env GOARCH)" ]; then
-    pass "the servers are linux/$arch, like this machine: moin servers add installs this moin"
+    pass "the servers are linux/$arch, like this machine: moin server add installs this moin"
 else
     server_moin=$work/moin-linux-$arch
     (cd "$repo" && GOOS=linux GOARCH=$arch go build -o "$server_moin" ./cmd/moin) || fail "build moin for linux/$arch"
     ssh prod 'cat > /usr/local/bin/moin && chmod 755 /usr/local/bin/moin' <"$server_moin"
     ssh prod 'curl -fsSL https://get.docker.com | sh >/dev/null 2>&1' ||
         fail "put moin on prod by hand"
-    pass "the servers are linux/$arch: moin is on prod before moin servers add"
+    pass "the servers are linux/$arch: moin is on prod before moin server add"
 fi
 prepare_second >"$work/second.log" 2>&1 &
 second_pid=$!
@@ -179,31 +179,31 @@ second_pid=$!
 step "1. A new server, and a first deploy of $shop, with Postgres, from a fresh git repository"
 git_app shop "$shop"
 cd "$work/$shop" || exit 1
-out=$(moin deploy --app "$shop" --server prod 2>&1) && fail "moin deploy to a server this laptop does not know stops" "$out"
-said "moin deploy to a server this laptop does not know says how to add it" "servers add <user@host>"
-out=$(moin servers add "root@$prod_ip" 2>&1) && fail "moin servers add without a terminal and without --name stops" "$out"
-said "a new server gets no name made up: moin asks for --name" "servers add root@$prod_ip --name <name>"
-expect "moin servers add root@$prod_ip --name prod sets up moin" "prod runs moin now|This is prod" moin servers add "root@$prod_ip" --name prod --yes
+out=$(moin app deploy --app "$shop" --server prod 2>&1) && fail "moin app deploy to a server this laptop does not know stops" "$out"
+said "moin app deploy to a server this laptop does not know says how to add it" "server add <user@host>"
+out=$(moin server add "root@$prod_ip" 2>&1) && fail "moin server add without a terminal and without --name stops" "$out"
+said "a new server gets no name made up: moin asks for --name" "server add root@$prod_ip --name <name>"
+expect "moin server add root@$prod_ip --name prod sets up moin" "prod runs moin now|This is prod" moin server add "root@$prod_ip" --name prod --yes
 expect "the servers file keeps the name and how to reach it" "^prod root@$prod_ip -$" cat "$XDG_CONFIG_HOME/moin/servers"
-expect "moin deploy --app $shop --server prod deploys" "$shop v[0-9]+ is live: $shop_url" moin deploy --app "$shop" --server prod
+expect "moin app deploy --app $shop --server prod deploys" "$shop v[0-9]+ is live: $shop_url" moin app deploy --app "$shop" --server prod
 said "the deploy found Postgres and points at its backups" "Postgres found. No backup yet"
 eventually 180 "$shop answers on its instant address, over HTTPS" "shop v1 .*rows=[0-9]+" get "$shop_url/"
 expect "$shop wrote a row in Postgres" "^[1-9][0-9]*$" rows
 
 step "2. Everyday work on $shop"
 sed -i 's/"v1"/"v2"/' index.js && commit v2
-out=$(moin deploy --app "$shop" 2>&1) && fail "moin deploy without --server stops: moin never picks a server" "$out"
-said "it prints the command to type, and where $shop runs" "moin deploy --app $shop --server <server>.*$shop runs on prod"
-expect "moin deploy --app $shop --server prod deploys v2" "$shop v[0-9]+ is live" moin deploy --app "$shop" --server prod
+out=$(moin app deploy --app "$shop" 2>&1) && fail "moin app deploy without --server stops: moin never picks a server" "$out"
+said "it prints the command to type, and where $shop runs" "moin app deploy --app $shop --server <server>.*$shop runs on prod"
+expect "moin app deploy --app $shop --server prod deploys v2" "$shop v[0-9]+ is live" moin app deploy --app "$shop" --server prod
 eventually 60 "v2 answers" "shop v2" get "$shop_url/"
 git clone -q "$work/$shop" "$work/old-$shop" && git -C "$work/old-$shop" reset -q --hard HEAD~1
-out=$(cd "$work/old-$shop" && moin deploy --app "$shop" --server prod 2>&1) && fail "a folder without the live commit does not deploy: a deploy only moves forward" "$out"
+out=$(cd "$work/old-$shop" && moin app deploy --app "$shop" --server prod 2>&1) && fail "a folder without the live commit does not deploy: a deploy only moves forward" "$out"
 said "it says the folder does not have the live commit, and names --force" "This folder does not have it.*--force"
 expect "moin shows prod and $shop" "$shop" moin
 expect "moin --json is JSON with $shop" "$shop" sh -c "'$work/moin' --json | python3 -m json.tool"
-expect "moin apps --json shows $shop on prod" '"prod"' moin apps --json
-expect "moin logs --app $shop shows the app's log" "visit /" moin logs --app "$shop" --server prod --tail 50
-expect "moin exec --app $shop runs a command in the app" "^db$" moin exec --app "$shop" --server prod -- printenv PGHOST
+expect "moin app --json shows $shop on prod" '"prod"' moin app --json
+expect "moin app logs --app $shop shows the app's log" "visit /" moin app logs --app "$shop" --server prod --tail 50
+expect "moin app exec --app $shop runs a command in the app" "^db$" moin app exec --app "$shop" --server prod -- printenv PGHOST
 printf 'GREETING=hello-e2e\n' >"$work/e2e.env"
 expect "moin env set --file sets GREETING of $shop" "adds GREETING" moin env set --file "$work/e2e.env" --app "$shop" --server prod --yes
 refuse "moin env set --file shows no value" "hello-e2e" moin env set --file "$work/e2e.env" --app "$shop" --server prod --yes
@@ -215,11 +215,11 @@ expect "moin env alone lists every app" "$shop" moin env
 refuse "moin env shows no value" "hello-e2e" moin env --app "$shop" --server prod
 refuse "moin env rm removed E2E_ONE" "E2E_ONE" moin env --app "$shop" --server prod
 eventually 60 "$shop runs with the new env" "greeting=hello-e2e" get "$shop_url/"
-expect "moin domains add shop.example.com --app $shop" "shop.example.com" moin domains add shop.example.com --app "$shop" --server prod
-expect "moin domains lists it" "shop.example.com" moin domains --json
-expect "moin domains rm shop.example.com --app $shop" "no longer answers on shop.example.com" moin domains rm shop.example.com --app "$shop" --server prod --yes
-refuse "the domain is gone" "shop.example.com" moin domains --app "$shop" --server prod --json
-expect "moin rollback --app $shop --to v1" "$shop" moin rollback --app "$shop" --server prod --to v1
+expect "moin domain add shop.example.com --app $shop" "shop.example.com" moin domain add shop.example.com --app "$shop" --server prod
+expect "moin domain lists it" "shop.example.com" moin domain --json
+expect "moin domain rm shop.example.com --app $shop" "no longer answers on shop.example.com" moin domain rm shop.example.com --app "$shop" --server prod --yes
+refuse "the domain is gone" "shop.example.com" moin domain --app "$shop" --server prod --json
+expect "moin app rollback --app $shop --to v1" "$shop" moin app rollback --app "$shop" --server prod --to v1
 eventually 60 "v1 answers again" "shop v1" get "$shop_url/"
 
 step "3. Backups into a bucket on second, restore, undo"
@@ -227,31 +227,31 @@ wait "$second_pid" || fail "second could not be set up" "$(cat "$work/second.log
 pass "second runs SeaweedFS, a webhook and Caddy"
 set_bucket prod
 refuse "without a terminal it shows no backup key" "AGE-SECRET-KEY" echo "$out"
-said "and says how to make one" "backups set --server prod --new-key"
-if out=$(moin backups set --server prod --new-key </dev/null 2>&1); then
-    fail "moin backups set --new-key without a terminal stops" "it made a key:" "$out"
+said "and says how to make one" "backup set --server prod --new-key"
+if out=$(moin backup set --server prod --new-key </dev/null 2>&1); then
+    fail "moin backup set --new-key without a terminal stops" "it made a key:" "$out"
 fi
-said "moin backups set --new-key without a terminal stops, and names --public-key" "shown only on a terminal.*--public-key"
+said "moin backup set --new-key without a terminal stops, and names --public-key" "shown only on a terminal.*--public-key"
 key=$(new_key)
 [ -n "$key" ] || fail "age-keygen made a backup key"
-expect "moin backups set --server prod --public-key gives prod your key" "backups confirm --server prod" sh -c "'$work/moin' backups set --server prod --public-key $(public_of "$key") </dev/null"
-expect "moin backups --server prod says whether the bucket is locked" "locked" moin backups --server prod
-refuse "moin backups --server prod never shows the secret or your key" "$bucket_secret|AGE-SECRET-KEY" moin backups --server prod --json
+expect "moin backup set --server prod --public-key gives prod your key" "backup confirm --server prod" sh -c "'$work/moin' backup set --server prod --public-key $(public_of "$key") </dev/null"
+expect "moin backup --server prod says whether the bucket is locked" "locked" moin backup --server prod
+refuse "moin backup --server prod never shows the secret or your key" "$bucket_secret|AGE-SECRET-KEY" moin backup --server prod --json
 expect "moin shows that the key is not confirmed" "your backup key is not confirmed" moin
-eventually 240 "the daemon took the first copy by itself" '"copies"' moin backups --app "$shop" --server prod --json
+eventually 240 "the daemon took the first copy by itself" '"copies"' moin backup --app "$shop" --server prod --json
 sql 'CREATE TABLE marks (id serial); INSERT INTO marks DEFAULT VALUES' >/dev/null || fail "write a mark into Postgres"
-copy=$(moin backups add --app "$shop" --server prod --json | json 'd[0]["copy"]')
-[ -n "$copy" ] || fail "moin backups add --app $shop made a copy" "no copy in its --json"
-pass "moin backups add --app $shop made the copy $copy, with 1 mark in Postgres"
+copy=$(moin backup add --app "$shop" --server prod --json | json 'd[0]["copy"]')
+[ -n "$copy" ] || fail "moin backup add --app $shop made a copy" "no copy in its --json"
+pass "moin backup add --app $shop made the copy $copy, with 1 mark in Postgres"
 sql 'INSERT INTO marks DEFAULT VALUES; INSERT INTO marks DEFAULT VALUES' >/dev/null
 [ "$(marks)" = 3 ] || fail "two more marks after the copy" "$(marks) marks"
 pass "two more marks after the copy: 3"
-expect "moin backups --app $shop lists the copy" "$copy" moin backups --app "$shop" --server prod
-undo=$(moin backups restore --app "$shop" --server prod --to "$copy" --yes --json | json 'd["undo"]')
-[ "$(marks)" = 1 ] || fail "moin backups restore --app $shop --to $copy" "$(marks) marks, the copy had 1"
-pass "moin backups restore --app $shop --to $copy: 1 mark, as in the copy"
+expect "moin backup --app $shop lists the copy" "$copy" moin backup --app "$shop" --server prod
+undo=$(moin backup restore --app "$shop" --server prod --to "$copy" --yes --json | json 'd["undo"]')
+[ "$(marks)" = 1 ] || fail "moin backup restore --app $shop --to $copy" "$(marks) marks, the copy had 1"
+pass "moin backup restore --app $shop --to $copy: 1 mark, as in the copy"
 eventually 60 "$shop answers after the restore" "rows=" get "$shop_url/count"
-expect "moin backups restore --app $shop --to $undo" "is back at" moin backups restore --app "$shop" --server prod --to "$undo" --yes
+expect "moin backup restore --app $shop --to $undo" "is back at" moin backup restore --app "$shop" --server prod --to "$undo" --yes
 [ "$(marks)" = 3 ] || fail "the undo brought the marks back" "$(marks) marks, before the restore there were 3"
 pass "the undo brought the marks back: 3"
 
@@ -259,15 +259,15 @@ step "4. Every copy is encrypted, and your key opens it"
 expect "the copies lie in the bucket as .age files" "$copy\\.dump\\.age" in_bucket
 refuse "and none of them plain" '\.dump$' in_bucket
 expect "what lies there is an age file, not a dump" "^age-encryption.org/v1" sh -c "ssh prod moin here bucket key send $shop --db postgres-db --copy $copy | head -c 21"
-eventually 240 "the daily check restored a copy with the server's key" '"checked_copy"' moin backups --app "$shop" --server prod --json
-refuse "the check found nothing wrong" '"check_error"' moin backups --app "$shop" --server prod --json
-expect "moin backups confirm --server prod opens a fresh copy here, with your key" "Your key opens every copy of prod" sh -c "echo '$key' | '$work/moin' backups confirm --server prod --key-file -"
-expect "moin backups --server prod says the key is confirmed" '"confirmed": *true' moin backups --server prod --json
+eventually 240 "the daily check restored a copy with the server's key" '"checked_copy"' moin backup --app "$shop" --server prod --json
+refuse "the check found nothing wrong" '"check_error"' moin backup --app "$shop" --server prod --json
+expect "moin backup confirm --server prod opens a fresh copy here, with your key" "Your key opens every copy of prod" sh -c "echo '$key' | '$work/moin' backup confirm --server prod --key-file -"
+expect "moin backup --server prod says the key is confirmed" '"confirmed": *true' moin backup --server prod --json
 refuse "moin no longer asks for it" "backup key" moin
 
 step "5. An app of the catalog"
 cd "$work" || exit 1
-expect "moin deploy --app $tools --server prod --catalog it-tools" "$tools v[0-9]+ is live" moin deploy --app "$tools" --server prod --catalog it-tools
+expect "moin app deploy --app $tools --server prod --catalog it-tools" "$tools v[0-9]+ is live" moin app deploy --app "$tools" --server prod --catalog it-tools
 eventually 120 "it-tools answers over HTTPS" "<html|<!DOCTYPE" get "$tools_url/"
 cd "$work/$shop" || exit 1
 
@@ -276,53 +276,53 @@ ssh-keygen -q -t ed25519 -N '' -C anna@e2e -f "$work/anna"
 ssh-keygen -q -t ed25519 -N '' -C bob@e2e -f "$work/bob"
 anna() { ssh -i "$work/anna" -o IdentitiesOnly=yes -o IdentityAgent=none prod true; }
 fingerprint() { ssh-keygen -lf "$1" | cut -d' ' -f2; }
-out=$(moin keys add "$work/anna.pub" --server prod 2>&1) && fail "moin keys add without --name stops" "$out"
+out=$(moin key add "$work/anna.pub" --server prod 2>&1) && fail "moin key add without --name stops" "$out"
 said "it says to name the key" "--name <person>"
-expect "moin keys add anna.pub --name anna --server prod" "anna may log in to prod" moin keys add "$work/anna.pub" --name anna --server prod
-out=$(moin keys add "$work/bob.pub" --name anna --server prod 2>&1) && fail "a name on a second key stops" "$out"
+expect "moin key add anna.pub --name anna --server prod" "anna may log in to prod" moin key add "$work/anna.pub" --name anna --server prod
+out=$(moin key add "$work/bob.pub" --name anna --server prod 2>&1) && fail "a name on a second key stops" "$out"
 said "it says the name is taken" "taken"
-expect "moin keys --server prod lists anna by name" '"name": *"anna"' moin keys --server prod --json
-expect "moin keys without --server lists every server, each by name" '"server": *"prod"' moin keys --json
+expect "moin key --server prod lists anna by name" '"name": *"anna"' moin key --server prod --json
+expect "moin key without --server lists every server, each by name" '"server": *"prod"' moin key --json
 anna || fail "anna logs in with her key"
 pass "anna logs in with her key"
-expect "moin keys rm anna --server prod" "anna can no longer log in" moin keys rm anna --server prod --yes
+expect "moin key rm anna --server prod" "anna can no longer log in" moin key rm anna --server prod --yes
 said "it lists what to change" "the bucket's secret key"
 anna 2>/dev/null && fail "anna is out again"
 pass "anna is out again"
 cut -d' ' -f1,2 "$work/bob.pub" | ssh prod 'cat >> /root/.ssh/authorized_keys'
-expect "a key without a name shows unknown, with the command that names it" "unknown.*SHA256:" moin keys --server prod
-said "the command names it" "keys rm <fingerprint> --server prod"
-out=$(moin keys add "$work/bob.pub" --name bob --server prod 2>&1) && fail "moin keys add of a key that is there stops" "$out"
+expect "a key without a name shows unknown, with the command that names it" "unknown.*SHA256:" moin key --server prod
+said "the command names it" "key rm <fingerprint> --server prod"
+out=$(moin key add "$work/bob.pub" --name bob --server prod 2>&1) && fail "moin key add of a key that is there stops" "$out"
 said "it says the key is there" "on prod already, as unknown"
-expect "moin keys rm <fingerprint> takes the unnamed key out" "can no longer log in" moin keys rm "$(fingerprint "$work/bob.pub")" --server prod --yes
-expect "moin keys add bob.pub --name bob adds it again, by name" "bob" moin keys add "$work/bob.pub" --name bob --server prod
-expect "moin keys lists bob by name" '"name": *"bob"' moin keys --server prod --json
+expect "moin key rm <fingerprint> takes the unnamed key out" "can no longer log in" moin key rm "$(fingerprint "$work/bob.pub")" --server prod --yes
+expect "moin key add bob.pub --name bob adds it again, by name" "bob" moin key add "$work/bob.pub" --name bob --server prod
+expect "moin key lists bob by name" '"name": *"bob"' moin key --server prod --json
 echo "$(cut -d' ' -f1,2 "$work/anna.pub") bob" | ssh prod 'cat >> /root/.ssh/authorized_keys'
-out=$(moin keys rm bob --server prod --yes 2>&1) && fail "two keys called bob, written by hand: moin keys rm bob stops" "$out"
-said "it lists both keys and says to take one out by its fingerprint" "ssh-ed25519 SHA256:.*keys rm <fingerprint>"
-expect "moin keys rm <fingerprint> takes anna's key out" "can no longer log in" moin keys rm "$(fingerprint "$work/anna.pub")" --server prod --yes
-expect "moin keys rm bob takes bob out" "bob can no longer log in" moin keys rm bob --server prod --yes
+out=$(moin key rm bob --server prod --yes 2>&1) && fail "two keys called bob, written by hand: moin key rm bob stops" "$out"
+said "it lists both keys and says to take one out by its fingerprint" "ssh-ed25519 SHA256:.*key rm <fingerprint>"
+expect "moin key rm <fingerprint> takes anna's key out" "can no longer log in" moin key rm "$(fingerprint "$work/anna.pub")" --server prod --yes
+expect "moin key rm bob takes bob out" "bob can no longer log in" moin key rm bob --server prod --yes
 ssh prod 'useradd -m -s /bin/bash ada && mkdir -p /home/ada/.ssh && cp /root/.ssh/authorized_keys /home/ada/.ssh/ && chown -R ada: /home/ada/.ssh && echo "ada ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ada'
 git_app hello "$hello"
 cd "$work/$hello" || exit 1
 ada_moin() { XDG_CONFIG_HOME=$work/config-ada timeout 900 "$work/moin" "$@"; }
-expect "ada adds prod as prod-ada: the server tells its name" "This is prod, with" ada_moin servers add prod-ada
-expect "ada, a sudo user, deploys $hello: moin deploy --app $hello --server prod" "$hello v[0-9]+ is live" ada_moin deploy --app "$hello" --server prod
+expect "ada adds prod as prod-ada: the server tells its name" "This is prod, with" ada_moin server add prod-ada
+expect "ada, a sudo user, deploys $hello: moin app deploy --app $hello --server prod" "$hello v[0-9]+ is live" ada_moin app deploy --app "$hello" --server prod
 eventually 120 "hello answers over HTTPS" "hello from a sudo user" get "$hello_url/"
-refuse "moin servers rm prod, the server as a word, never acts" "forgot prod" ada_moin servers rm prod
-refuse "moin servers rm --server prod without a terminal and --yes forgets nothing" "forgot prod" ada_moin servers rm --server prod
-expect "moin servers rm --server prod --yes, on ada's laptop" "forgot prod" ada_moin servers rm --server prod --yes
+refuse "moin server rm prod, the server as a word, never acts" "forgot prod" ada_moin server rm prod
+refuse "moin server rm --server prod without a terminal and --yes forgets nothing" "forgot prod" ada_moin server rm --server prod
+expect "moin server rm --server prod --yes, on ada's laptop" "forgot prod" ada_moin server rm --server prod --yes
 
 step "7. Images: a public one, a rollback"
 whoami=whoami-$run
 whoami_url=https://$whoami.$(dashed "$prod_ip").sslip.io
 git_app whoami "$whoami"
 cd "$work/$whoami" || exit 1
-expect "moin deploy --app $whoami --server prod --image traefik/whoami:v1.10.2" "$whoami v[0-9]+ is live" moin deploy --app "$whoami" --server prod --image traefik/whoami:v1.10.2
+expect "moin app deploy --app $whoami --server prod --image traefik/whoami:v1.10.2" "$whoami v[0-9]+ is live" moin app deploy --app "$whoami" --server prod --image traefik/whoami:v1.10.2
 eventually 120 "the public image answers over HTTPS" "Hostname:" get "$whoami_url/"
-expect "moin deploy --app $whoami --server prod --image traefik/whoami:v1.10.3" "$whoami v[0-9]+ is live" moin deploy --app "$whoami" --server prod --image traefik/whoami:v1.10.3
+expect "moin app deploy --app $whoami --server prod --image traefik/whoami:v1.10.3" "$whoami v[0-9]+ is live" moin app deploy --app "$whoami" --server prod --image traefik/whoami:v1.10.3
 eventually 60 "the new image answers" "Hostname:" get "$whoami_url/"
-expect "moin rollback --app $whoami" "$whoami" moin rollback --app "$whoami" --server prod
+expect "moin app rollback --app $whoami" "$whoami" moin app rollback --app "$whoami" --server prod
 eventually 60 "the old image answers after the rollback" "Hostname:" get "$whoami_url/"
 cd "$work/$shop" || exit 1
 
@@ -338,7 +338,7 @@ push_tag() {
 id1=$(push_tag main v1.10.2) || fail "push an image to the registry on second" "$id1"
 pass "an image is in the registry on second"
 expect "moin registry --server prod is logged in to none" "no registry" moin registry --server prod
-expect "moin registry set $registry $reg_user --server prod" "prod pulls from $registry as $reg_user" sh -c "echo '$reg_pass' | '$work/moin' registry set $registry $reg_user --server prod"
+expect "moin registry add $registry $reg_user --server prod" "prod pulls from $registry as $reg_user" sh -c "echo '$reg_pass' | '$work/moin' registry add $registry $reg_user --server prod"
 expect "moin registry --server prod lists it" "$registry" moin registry --server prod --json
 refuse "moin registry never shows the token" "$reg_pass" moin registry --json
 reg_app=whoami-reg-$run
@@ -346,12 +346,12 @@ reg_url=https://$reg_app.$(dashed "$prod_ip").sslip.io
 git_app whoami "$reg_app"
 cd "$work/$reg_app" || exit 1
 ref=$registry/e2e/whoami:main
-expect "moin deploy --app $reg_app --server prod --image $ref" "$reg_app v[0-9]+ is live" moin deploy --app "$reg_app" --server prod --image "$ref"
+expect "moin app deploy --app $reg_app --server prod --image $ref" "$reg_app v[0-9]+ is live" moin app deploy --app "$reg_app" --server prod --image "$ref"
 eventually 120 "the app from the private registry answers" "Hostname:" get "$reg_url/"
 running() { ssh prod "docker inspect --format '{{.Config.Image}}' \$(docker ps -q --filter name=$reg_app | head -1)"; }
 expect "the app runs the image of the registry, built by moin" "^moin-$reg_app:" running
 first=$(running)
-expect "moin follow set --image $ref --app $reg_app" "$reg_app follows $ref" moin follow set --image "$ref" --app "$reg_app" --server prod
+expect "moin follow add --image $ref --app $reg_app" "$reg_app follows $ref" moin follow add --image "$ref" --app "$reg_app" --server prod
 expect "moin follow --app $reg_app shows the image" "$ref" moin follow --app "$reg_app" --server prod --json
 id2=$(push_tag main v1.10.3) || fail "push a new image under the same tag" "$id2"
 [ "$id1" != "$id2" ] || fail "the second image differs from the first"
@@ -366,43 +366,43 @@ cd "$work/$shop" || exit 1
 step "9. Alerts on the server itself, to a webhook on prod"
 ssh prod 'cat > /root/hook.py && systemd-run --unit e2e-hook python3 /root/hook.py 8098 /root/prod-hooks.log && touch /root/prod-hooks.log' <"$here/hook.py" >/dev/null 2>&1 || fail "start a webhook on prod"
 prod_hooks() { ssh prod cat /root/prod-hooks.log; }
-expect "moin alerts --server prod lists nobody" "Alerts nobody" moin alerts --server prod
-expect "moin alerts add webhook --server prod sends a test alert" "A test alert went out" moin alerts add webhook --server prod --url http://127.0.0.1:8098/hook
+expect "moin alert --server prod lists nobody" "Alerts nobody" moin alert --server prod
+expect "moin alert add webhook --server prod sends a test alert" "A test alert went out" moin alert add webhook --server prod --url http://127.0.0.1:8098/hook
 eventually 30 "the webhook on prod got the test alert" "." prod_hooks
-expect "moin alerts --server prod lists the webhook" "webhook" moin alerts --server prod --json
-expect "moin alerts rm 1 --server prod" "Removed alert 1" moin alerts rm 1 --server prod --yes
-refuse "moin alerts --server prod lists nothing" "webhook" moin alerts --server prod --json
+expect "moin alert --server prod lists the webhook" "webhook" moin alert --server prod --json
+expect "moin alert rm 1 --server prod" "Removed alert 1" moin alert rm 1 --server prod --yes
+refuse "moin alert --server prod lists nothing" "webhook" moin alert --server prod --json
 ssh prod 'systemctl stop e2e-hook'
 
 step "10. prod is gone: its copy on another server, with only your key"
 cd "$work/$shop" || exit 1
 ssh prod 'systemctl stop moin-daemon && rm /etc/moin/backup.key'
 pass "prod's key is gone: only yours opens its copies now"
-expect "moin servers add second --name second starts its daemon" "This is second" moin servers add second --name second --yes
-expect "moin deploy --app $shop --server second puts $shop on a server that never had it" "$shop v[0-9]+ is live" moin deploy --app "$shop" --server second
+expect "moin server add second --name second starts its daemon" "This is second" moin server add second --name second --yes
+expect "moin app deploy --app $shop --server second puts $shop on a server that never had it" "$shop v[0-9]+ is live" moin app deploy --app "$shop" --server second
 set_bucket second
 other=$(new_key)
-expect "moin backups set --server second --public-key gives second another key" "backups confirm --server second" sh -c "'$work/moin' backups set --server second --public-key $(public_of "$other") </dev/null"
-expect "moin backups --app $shop --server second --from prod lists prod's copies" "$copy" moin backups --app "$shop" --server second --from prod
+expect "moin backup set --server second --public-key gives second another key" "backup confirm --server second" sh -c "'$work/moin' backup set --server second --public-key $(public_of "$other") </dev/null"
+expect "moin backup --app $shop --server second --from prod lists prod's copies" "$copy" moin backup --app "$shop" --server second --from prod
 [ "$(marks --server second 2>/dev/null)" = "" ] || fail "$shop on second starts without prod's data"
-if out=$(moin backups restore --app "$shop" --server second --from prod --to "$copy" --yes </dev/null 2>&1); then
+if out=$(moin backup restore --app "$shop" --server second --from prod --to "$copy" --yes </dev/null 2>&1); then
     fail "second cannot open prod's copy by itself" "the restore worked without your key:" "$out"
 fi
-said "second cannot open prod's copy by itself, and says how" "Open it with your backup key: .?moin backups restore --app $shop --server second --from prod --to $copy --key-file"
-if out=$(echo "$other" | moin backups restore --app "$shop" --server second --from prod --to "$copy" --key-file - --yes 2>&1); then
+said "second cannot open prod's copy by itself, and says how" "Open it with your backup key: .?moin backup restore --app $shop --server second --from prod --to $copy --key-file"
+if out=$(echo "$other" | moin backup restore --app "$shop" --server second --from prod --to "$copy" --key-file - --yes 2>&1); then
     fail "another backup key opens nothing" "the restore worked with the key of second:" "$out"
 fi
 [ "$(marks --server second 2>/dev/null)" = "" ] || fail "a restore that could not open the copy changed nothing" "$(marks --server second) marks"
 eventually 60 "another key opens nothing, nothing changed and $shop still runs" "^[0-9]+$" sql --server second 'SELECT count(*) FROM visits'
-expect "moin backups restore --app $shop --server second --from prod --to $copy --key-file -, with your key" "is back at $copy" sh -c "echo '$key' | '$work/moin' backups restore --app $shop --server second --from prod --to $copy --key-file - --yes"
+expect "moin backup restore --app $shop --server second --from prod --to $copy --key-file -, with your key" "is back at $copy" sh -c "echo '$key' | '$work/moin' backup restore --app $shop --server second --from prod --to $copy --key-file - --yes"
 [ "$(marks --server second)" = 1 ] || fail "second has the data of prod's copy" "$(marks --server second) marks, the copy had 1"
 pass "second has the data of prod's copy: 1 mark"
 eventually 60 "$shop answers on second with them" "rows=" get "$second_shop_url/count"
 
 step "Coming, and added here when they land"
-skip "moin secure --server prod, then moin unlock from the console" "being built"
+skip "moin server secure --server prod, then moin daemon unlock from the console" "being built"
 skip "public SSH closed after the first deploy" "being built"
-skip "moin follow set --repo <url> --branch main --app $shop --server prod" "being built"
+skip "moin follow add --repo <url> --branch main --app $shop --server prod" "being built"
 skip "a write-only copy at moin cloud" "being built"
 
 echo

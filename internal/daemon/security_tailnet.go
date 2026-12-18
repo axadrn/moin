@@ -85,7 +85,7 @@ func needsOf(state string, tailnet Tailnet, now time.Time) []tailnetNeed {
 		return []tailnetNeed{{
 			key:     "tailnet/down",
 			title:   "Tailscale does not run. SSH only comes through it",
-			text:    "In your provider's web console, start it with `tailscale up`, or open port 22 with `" + installedPath + " unlock`.",
+			text:    "In your provider's web console, start it with `tailscale up`, or open port 22 with `" + installedPath + " daemon unlock`.",
 			command: "tailscale up",
 		}}
 	}

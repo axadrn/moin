@@ -391,13 +391,13 @@ func (a *apps) startRelease(ctx context.Context, release *release) error {
 func deployAgain(start protocol.DeployStart) string {
 	switch {
 	case start.Source == "follow" || start.Pull:
-		return ourName + " deploy …"
+		return ourName + " app deploy …"
 	case start.Catalog != "":
-		return appCommand(start.App, "deploy") + " --catalog " + start.Catalog
+		return appCommand(start.App, "app", "deploy") + " --catalog " + start.Catalog
 	case start.ImageName != "":
-		return appCommand(start.App, "deploy") + " --image " + start.ImageName
+		return appCommand(start.App, "app", "deploy") + " --image " + start.ImageName
 	}
-	return appCommand(start.App, "deploy")
+	return appCommand(start.App, "app", "deploy")
 }
 
 func (a *apps) copyDataBefore(ctx context.Context, release *release) error {

@@ -11,7 +11,7 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var domainsThing = Thing{Name: "domains", Does: "The domains of the apps", Actions: []Action{
+var domainThing = Thing{Name: "domain", Does: "The domains of the apps", Actions: []Action{
 	{Does: "The domains of the apps", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: domains},
 	{Name: "add", Args: "<domain>", Does: "Add one. The certificate follows by itself. --service api for another service", Flags: []Flag{
 		{"service", "<service>", "the service it reaches, the main one when left out"},
@@ -54,7 +54,7 @@ func domains(ctx context.Context, c *Call) error {
 		}
 	}
 	if len(list) > 0 {
-		hint(stdout, "Add one with", build.Name+" domains add <domain> "+listTarget(list[0].Server, list[0].App, len(list) > 1))
+		hint(stdout, "Add one with", build.Name+" domain add <domain> "+listTarget(list[0].Server, list[0].App, len(list) > 1))
 	}
 	return nil
 }

@@ -16,7 +16,7 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var alertsThing = Thing{Name: "alerts", Does: "Where alerts go", Actions: []Action{
+var alertThing = Thing{Name: "alert", Does: "Where alerts go", Actions: []Action{
 	{Does: "Where alerts go", Flags: []Flag{flagServer, flagJSON}, Run: alerts},
 	{Name: "add", Args: "<kind>", Does: "telegram, slack, discord, webhook or email", Flags: []Flag{
 		{"token", "<bot-token>", "the token of your Telegram bot"},
@@ -59,7 +59,7 @@ func alerts(ctx context.Context, c *Call) error {
 			fmt.Fprintln(stdout, terminal.Item(strconv.Itoa(index+1)+"  "+name, ""))
 		}
 	}
-	hint(stdout, "Add one with", build.Name+" alerts add telegram --server "+listedServer(list[0].Server, len(list)))
+	hint(stdout, "Add one with", build.Name+" alert add telegram --server "+listedServer(list[0].Server, len(list)))
 	return nil
 }
 
@@ -129,7 +129,7 @@ func alertValues(destination *alert.Destination) []alertValue {
 
 func checkAlert(destination alert.Destination) error {
 	if !slices.Contains(alertKinds, destination.Kind) {
-		return fmt.Errorf("name where alerts go: %s, like `%s alerts add telegram --server my-server`", strings.Join(alertKinds, ", "), build.Name)
+		return fmt.Errorf("name where alerts go: %s, like `%s alert add telegram --server my-server`", strings.Join(alertKinds, ", "), build.Name)
 	}
 	for _, each := range alertValues(&destination) {
 		if *each.value == "" {

@@ -14,17 +14,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var sqlThing = Thing{Name: "sql", Does: "Ask the app's database", Actions: []Action{
-	{Args: `"<query>"`, Does: "Ask its database. --tables lists its tables", Flags: []Flag{
-		{"db", "<name>", "the database, when the app has several"},
-		{"limit", "<n>", "the most rows to show; default " + strconv.Itoa(daemon.SQLLimit)},
-		{"tables", "", "list the tables of the database"},
-		{"write", "", "let the statement change the data: " + build.Name + " asks first and takes a copy"},
-		{"no-copy", "", "with --write: no copy of the database before it"},
-		flagApp, flagServer, flagYes, flagJSON,
-	}, Run: sqlCommand},
-}}
-
 func sqlCommand(ctx context.Context, c *Call) error {
 	stdin, stdout := c.Stdin, c.Stdout
 	tables := c.On("tables")
@@ -44,7 +33,7 @@ func sqlCommand(ctx context.Context, c *Call) error {
 		return err
 	}
 	if len(rest) < words {
-		return fmt.Errorf("say what to ask %s: `%s sql \"SELECT …\" --app %s --server %s`, or its tables with --tables", app, build.Name, app, c.Server())
+		return fmt.Errorf("say what to ask %s: `%s app sql \"SELECT …\" --app %s --server %s`, or its tables with --tables", app, build.Name, app, c.Server())
 	}
 	line := []string{"sql", app, "--limit", strconv.Itoa(limit)}
 	query := ""

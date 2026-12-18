@@ -214,7 +214,7 @@ func startWithEnv(ctx context.Context, server, app string, saved daemon.EnvSaved
 	}
 	if !saved.Live {
 		done(stdout, "Saved on %s. It %s", server, saved.Change)
-		hint(stdout, app+" starts with it on its first deploy:", build.Name+" deploy --app "+app+" --server "+server)
+		hint(stdout, app+" starts with it on its first deploy:", build.Name+" app deploy --app "+app+" --server "+server)
 		return nil
 	}
 	done(stdout, "Saved. It %s", saved.Change)

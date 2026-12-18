@@ -69,7 +69,7 @@ No `ports` on `db`. Only the app reaches it. A published port would open it to t
 You don't run Docker yourself. moin installs it on the server, and runs it for you. Your laptop needs no Docker.
 
 ```bash
-moin deploy --app my-app --server my-server
+moin app deploy --app my-app --server my-server
 ```
 
 moin sends your committed code. The server builds it, in this order:
@@ -108,6 +108,6 @@ docker logs <container>
 From your laptop, the same through moin:
 
 ```bash
-moin logs --app my-app --server my-server
-moin exec --app my-app --server my-server -- sh
+moin app logs --app my-app --server my-server
+moin app exec --app my-app --server my-server -- sh
 ```

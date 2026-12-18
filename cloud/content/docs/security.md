@@ -25,23 +25,23 @@ Alerts when a server dies come from moin cloud. A dead server can't send them it
 Your team is the SSH keys on the server. Whoever has a key there is on the team. More in [Teams](/docs/teams).
 
 ```bash
-moin keys --server my-server
-moin keys add anna.pub --name anna --server my-server
-moin keys rm anna --server my-server
+moin key --server my-server
+moin key add anna.pub --name anna --server my-server
+moin key rm anna --server my-server
 ```
 
-- `moin keys --server my-server` lists the keys that may log in as root, by name and fingerprint. They are the lines of `/root/.ssh/authorized_keys`.
-- `moin keys add` adds a public key, from its `.pub` file. Only a plain key: no options, nothing else on its line. A private key never leaves your laptop: moin refuses one.
-- Every key gets a name, the person it is for. It is the comment at the end of its line. `moin keys rm` takes it by that name, or by its fingerprint. Anna can't log in from then on.
-- `moin keys rm` asks first and names the key. It can take out your own key too. Then this laptop can't log in any more: your VPS provider's console lets you back in.
-- The server always keeps one plain key for root, a line with just the type, the key and a name, as `moin keys add` writes it. A line with options, a DSA key or a certificate may let nobody in, so it does not count.
+- `moin key --server my-server` lists the keys that may log in as root, by name and fingerprint. They are the lines of `/root/.ssh/authorized_keys`.
+- `moin key add` adds a public key, from its `.pub` file. Only a plain key: no options, nothing else on its line. A private key never leaves your laptop: moin refuses one.
+- Every key gets a name, the person it is for. It is the comment at the end of its line. `moin key rm` takes it by that name, or by its fingerprint. Anna can't log in from then on.
+- `moin key rm` asks first and names the key. It can take out your own key too. Then this laptop can't log in any more: your VPS provider's console lets you back in.
+- The server always keeps one plain key for root, a line with just the type, the key and a name, as `moin key add` writes it. A line with options, a DSA key or a certificate may let nobody in, so it does not count.
 - moin reads `/root/.ssh/authorized_keys` with ssh's own parser. A removed key takes only its own lines. Every other line stays as it is.
 
 With Tailscale, your tailnet's rules decide too: who may reach the server at all. There are no moin accounts.
 
 ## SSH only over Tailscale
 
-A fresh server only answers SSH on public port 22. So `moin servers add` and the first deploy go that way. Right after it, moin asks:
+A fresh server only answers SSH on public port 22. So `moin server add` and the first deploy go that way. Right after it, moin asks:
 
 ```text
 ? Close public SSH, only Tailscale from now on? [y/N]
@@ -64,14 +64,14 @@ Press `y` for yes. Each step shows as it runs: putting the server in your tailne
 
 moin itself needs no line: it keeps the server's name and connects to it at its tailnet address, which `~/.config/moin/servers` keeps beside the name. It is the address, not the tailnet name: the address stays when the tailnet name changes. A server you added by its address, like `root@203.0.113.7`, keeps working the same way. For ssh of your own, moin prints `ssh root@100.64.0.7`.
 
-From then on, `moin deploy` goes over Tailscale. To the rest of the internet, port 22 is gone.
+From then on, `moin app deploy` goes over Tailscale. To the rest of the internet, port 22 is gone.
 
 - It needs a Tailscale account, and Tailscale on your laptop, logged in, with its `tailscale` command. moin checks that before the server joins a tailnet. Without it, the server stays as it is.
 - On a Mac, the Tailscale app from [tailscale.com/download](https://tailscale.com/download) adds the `tailscale` command: Settings, CLI integration, Install Now. The app from the App Store has no such button.
 - Over Tailscale, sshd or Tailscale SSH may answer. What counts is that a new SSH session over Tailscale works.
-- moin closes port 22. sshd on another port stays open to the internet, until `moin secure` closes every port.
+- moin closes port 22. sshd on another port stays open to the internet, until `moin server secure` closes every port.
 - Tailscale keeps `41641/udp` open, for direct connections. If it is closed, Tailscale still works, through its relays.
-- Said no? moin says `Port 22 stays open to the internet. Close it later with moin secure --server my-server`, and `moin` shows a `!` line until it is closed: `my-server: port 22 is open to the internet.`
+- Said no? moin says `Port 22 stays open to the internet. Close it later with moin server secure --server my-server`, and `moin` shows a `!` line until it is closed: `my-server: port 22 is open to the internet.`
 - A server's Tailscale key expires, and then SSH to it stops. Two weeks before, the server alerts and `moin` shows it. Better: turn key expiry off for the server. Tailscale admin console, Machines, the server, the ⋯ menu, Disable key expiry.
 
 ## Tailnet Lock
@@ -83,7 +83,7 @@ Without it, whoever controls your Tailscale account could add a device to your t
 ## Cloudflare Tunnel and the firewall
 
 ```bash
-moin secure --server my-server
+moin server secure --server my-server
 ```
 
 It closes public SSH as above, then asks for the token of a Cloudflare Tunnel. Make one in the Cloudflare dashboard: Networks, Tunnels, Create a tunnel, Cloudflared. The token is the long text after `--token`. Enter without one keeps the web on ports 80 and 443.
@@ -104,11 +104,11 @@ After it, no public TCP port is left on the server.
 - Ports your apps publish, like `5432` in a `compose.yml`, are closed to the internet too. Your tailnet still reaches them. Without a tunnel, 80 and 443 stay open for the web.
 - The tunnel takes the web only once it reaches Cloudflare. With a wrong token, the web stays where it was.
 - In the tunnel's Public Hostnames, send each domain to `http://moin-traefik:8080`.
-- `moin secure --server my-server --tunnel off` takes the web out of the tunnel. It comes on ports 80 and 443 again.
+- `moin server secure --server my-server --tunnel off` takes the web out of the tunnel. It comes on ports 80 and 443 again.
 
 ### A server without apps
 
-A server can run moin with no app. Then moin is only there for the firewall and the reports. `moin servers add root@203.0.113.7 --name my-server` sets it up. It starts no proxy. So nothing listens on 80 and 443. `moin secure --server my-server` closes public SSH. It closes every other port too. It does not ask about a tunnel, because nothing needs to come in. The first deploy starts the proxy. Then 80 and 443 open.
+A server can run moin with no app. Then moin is only there for the firewall and the reports. `moin server add root@203.0.113.7 --name my-server` sets it up. It starts no proxy. So nothing listens on 80 and 443. `moin server secure --server my-server` closes public SSH. It closes every other port too. It does not ask about a tunnel, because nothing needs to come in. The first deploy starts the proxy. Then 80 and 443 open.
 
 ## The proxy
 
@@ -122,8 +122,8 @@ The proxy takes the web traffic of every app, on ports 80 and 443 or from the tu
 
 The proxy also keeps your apps apart:
 
-- Each app has its own network. Apps share one only when you put them on it, with `moin networks add`. There each answers only to its app's name. [Several apps on one server](/docs/deploy#several-apps-on-one-server)
-- The proxy joins the network of each service with a domain. It never joins a network of `moin networks`.
+- Each app has its own network. Apps share one only when you put them on it, with `moin network add`. There each answers only to its app's name. [Several apps on one server](/docs/deploy#several-apps-on-one-server)
+- The proxy joins the network of each service with a domain. It never joins a network of `moin network`.
 - So an app reaches another only like a visitor does, on its domain, with HTTPS and its password. Unless both are on one network: then it reaches every port of the other.
 - The proxy's own network, `moin-proxy`, holds only the proxy and the tunnel. No app can join it.
 - Only the tunnel can tell the proxy how a visitor came, like `https`. An app that tries is not believed.
@@ -142,20 +142,20 @@ Lost your laptop, or your tailnet? Use your provider's web console. It is a scre
 Log in there as root and run:
 
 ```bash
-/usr/local/bin/moin unlock
+/usr/local/bin/moin daemon unlock
 ```
 
 It opens public port 22 again, and starts sshd if it is off. Then SSH works as on day one. The full path also works with `sudo`, which may not look in `/usr/local/bin`.
 
-It works even when `/etc/moin/config.yml` has a mistake. Then moin can't tell what else is closed, so it takes its whole firewall down. Every port an app publishes, like a database on 5432, is open to the internet then too. Fix the file and run `moin unlock` once more.
+It works even when `/etc/moin/config.yml` has a mistake. Then moin can't tell what else is closed, so it takes its whole firewall down. Every port an app publishes, like a database on 5432, is open to the internet then too. Fix the file and run `moin daemon unlock` once more.
 
 Otherwise no port opens by itself. Only the guard does, in the 2 minutes after a change that did not let you back in.
 
-`moin daemon uninstall` without `--apps` opens port 22 too, and takes the firewall away: `moin unlock` goes with moin, so nothing may stay closed behind it. The tunnel stays. It still carries the web. [Remove moin](/docs/cli#remove-moin-from-a-server)
+`moin daemon uninstall` without `--apps` opens port 22 too, and takes the firewall away: `moin daemon unlock` goes with moin, so nothing may stay closed behind it. The tunnel stays. It still carries the web. [Remove moin](/docs/cli#remove-moin-from-a-server)
 
 ## Troubleshooting
 
-**This computer does not reach the server over Tailscale.** moin says so, and public SSH stays open. Turn Tailscale on here, in the same tailnet, then `moin secure --server my-server` again.
+**This computer does not reach the server over Tailscale.** moin says so, and public SSH stays open. Turn Tailscale on here, in the same tailnet, then `moin server secure --server my-server` again.
 
 **Both are in the tailnet, but port 22 does not answer.** Your tailnet's rules keep them apart. moin prints the fix, with the name your rules know this computer by. In the Tailscale admin console, Access controls, add a tag for servers and let this computer reach it on port 22:
 
@@ -164,11 +164,11 @@ Otherwise no port opens by itself. Only the guard does, in the 2 minutes after a
 "grants": [{"src": ["ada@example.com"], "dst": ["tag:server"], "ip": ["tcp:22"]}]
 ```
 
-The source is this computer: its tags if it has any, like `tag:laptop`, else your login. Then give the server the tag: Machines, the server, the ⋯ menu, Edit ACL tags, `tag:server`. Then `moin secure --server my-server` again. A tagged server's key does not expire.
+The source is this computer: its tags if it has any, like `tag:laptop`, else your login. Then give the server the tag: Machines, the server, the ⋯ menu, Edit ACL tags, `tag:server`. Then `moin server secure --server my-server` again. A tagged server's key does not expire.
 
-**moin says "No new SSH session over Tailscale came through".** The change closed something that kept you out. Wait 2 minutes: the guard opens port 22 again by itself. Then `ssh my-server` over the public address works, and `moin secure --server my-server` tries again.
+**moin says "No new SSH session over Tailscale came through".** The change closed something that kept you out. Wait 2 minutes: the guard opens port 22 again by itself. Then `ssh my-server` over the public address works, and `moin server secure --server my-server` tries again.
 
-**`moin` says Tailscale does not run on the server.** SSH only comes through it. In your provider's web console, run `tailscale up`, or `/usr/local/bin/moin unlock`.
+**`moin` says Tailscale does not run on the server.** SSH only comes through it. In your provider's web console, run `tailscale up`, or `/usr/local/bin/moin daemon unlock`.
 
 ## Updates
 
@@ -176,15 +176,15 @@ Your server never updates by itself. Not moin, not ever.
 
 ```bash
 moin update
-moin update --server my-server
+moin server update --server my-server
 ```
 
 - `moin update` updates the CLI on your laptop.
-- `moin update --server my-server` puts that same version on the server, over SSH. Your apps keep running.
-- A server older than v1.0.0-beta.48 is too old for `moin update --server`. Download moin v1.0.0-beta.48 from [GitHub](https://github.com/axadrn/moin/releases/tag/v1.0.0-beta.48), run its `update --server my-server`, then `moin update --server my-server` again. Do not uninstall moin or add the server again.
+- `moin server update --server my-server` puts that same version on the server, over SSH. Your apps keep running.
+- A server older than v1.0.0-beta.48 is too old for `moin server update`. Download moin v1.0.0-beta.48 from [GitHub](https://github.com/axadrn/moin/releases/tag/v1.0.0-beta.48), run its `update --server my-server`, then `moin server update --server my-server` again. Do not uninstall moin or add the server again.
 - Once an hour at most the CLI asks GitHub for the newest release, and says so when one is out. You decide when. `MOIN_NO_UPDATE_CHECK=1` turns it off, on your laptop. [New versions](/docs/cli#new-versions)
-- `moin deploy` says so when the server runs another version than your CLI. moin cloud's pages show the version of each server.
-- A server that runs an older moin than the newest release is outdated. `moin servers`, the terminal UI and moin cloud's pages say so.
+- `moin app deploy` says so when the server runs another version than your CLI. moin cloud's pages show the version of each server.
+- A server that runs an older moin than the newest release is outdated. `moin server`, the terminal UI and moin cloud's pages say so.
 
 Each release is signed. moin checks the signature before it installs anything. The signing key never leaves a protected place in GitHub: only a release tag reaches it, and only after a maintainer approves.
 
@@ -195,7 +195,7 @@ How that works, in short:
 - The signature proves that list is ours. Only our private key can make it. Every moin checks it with the public key built into it.
 - So: the signature proves the list, the list names the hash, the hash proves the file. A file that does not match the signed list is never installed.
 
-How a server gets moin, with `moin servers add` and `moin update --server my-server`:
+How a server gets moin, with `moin server add` and `moin server update --server my-server`:
 
 - The CLI downloads the release for the server, checks its signature and its hash.
 - It sends the file to the server over SSH, with that hash.
@@ -231,8 +231,8 @@ You want `Good "moin-release" signature`, then `OK` next to the binary. On a Mac
 moin cloud only listens. If someone takes it over:
 
 - **They see** the names of your servers and apps, your domains, and when backups and checks ran.
-- **They see** your alert channels as reports come in: the Telegram bot token and chat, the Slack, Discord or webhook addresses, and for an email the SMTP server, user and password you set with `moin alerts add`. moin cloud holds them only in memory so it can alert you when the server can't, never on disk or in a database. A stolen database or backup holds none.
-- **They can** post to those channels, and send mail as that SMTP user. Nothing more: a channel reaches no server. So give moin channels of their own: a bot, a webhook, an SMTP user that can only send. Make a new bot token, webhook or SMTP password, then `moin alerts rm` the old one and `moin alerts add` the new.
+- **They see** your alert channels as reports come in: the Telegram bot token and chat, the Slack, Discord or webhook addresses, and for an email the SMTP server, user and password you set with `moin alert add`. moin cloud holds them only in memory so it can alert you when the server can't, never on disk or in a database. A stolen database or backup holds none.
+- **They can** post to those channels, and send mail as that SMTP user. Nothing more: a channel reaches no server. So give moin channels of their own: a bot, a webhook, an SMTP user that can only send. Make a new bot token, webhook or SMTP password, then `moin alert rm` the old one and `moin alert add` the new.
 - **They can** silence its alerts. Your servers keep running, and their own alerts still go out while they live.
 - **They can't** reach any server. A daemon sends reports out, and acts on nothing that comes back. The one exception is the upload address of a copy, above: the most a false one gets is an encrypted copy.
 
@@ -297,7 +297,7 @@ On your server, and only there. Root only.
 | `/etc/moin/config.yml` | the bucket key, the alert tokens and SMTP passwords, the token of moin cloud, the Cloudflare Tunnel token |
 | `/etc/moin/backup.key` | the server's own backup key, which opens its copies |
 | `/var/lib/moin/apps/<app>/deploy.key` | the read-only deploy key of an app that follows a branch |
-| `/root/.docker/config.json` | the logins of the private registries, from `moin registry set`. Mode 600 |
+| `/root/.docker/config.json` | the logins of the private registries, from `moin registry add`. Mode 600 |
 
 They reach the server over your SSH connection, and nothing else. No copy of them is kept anywhere but on the server.
 

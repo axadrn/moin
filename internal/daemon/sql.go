@@ -73,7 +73,7 @@ func (a *apps) sql(ctx context.Context, request SQL, out io.Writer) (SQLResult, 
 		result, err = a.sqlRead(ctx, request.App, database, request.Query, request.Limit)
 		result.Database = database.Path
 		if err != nil && readOnly.MatchString(err.Error()) {
-			err = fmt.Errorf("%w. `%s sql` only reads: to change data, add --write", err, build.Name)
+			err = fmt.Errorf("%w. `%s app sql` only reads: to change data, add --write", err, build.Name)
 		}
 		return result, err
 	}
@@ -402,7 +402,7 @@ type sqlNote struct {
 
 func (b *backups) copyBeforeSQL(ctx context.Context, app string, database protocol.Database, out io.Writer) (string, error) {
 	if !b.on() {
-		return "", fmt.Errorf("a write takes a copy first, and this server has no bucket for it. Set one with `%s backups set --server <server> --bucket <name>`, or write without a copy: --no-copy", build.Name)
+		return "", fmt.Errorf("a write takes a copy first, and this server has no bucket for it. Set one with `%s backup set --server <server> --bucket <name>`, or write without a copy: --no-copy", build.Name)
 	}
 	fmt.Fprintf(out, "copying %s\n", database.Path)
 	id, err := b.copyNow(ctx, app, database)
@@ -420,7 +420,7 @@ func (a *apps) beforeSQLCopy(app string) (database, copy string, err error) {
 	state, _ := a.load(app)
 	note := state.BeforeSQL
 	if note == nil || !protocol.ValidCopyID(note.Copy) {
-		return "", "", fmt.Errorf("%s has no %s: no `%s sql --write` took a copy of it yet", app, BeforeSQL, build.Name)
+		return "", "", fmt.Errorf("%s has no %s: no `%s app sql --write` took a copy of it yet", app, BeforeSQL, build.Name)
 	}
 	return note.Database, note.Copy, nil
 }

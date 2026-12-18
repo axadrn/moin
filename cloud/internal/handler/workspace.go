@@ -58,7 +58,7 @@ func (c *Cloud) cliSession(w http.ResponseWriter, r *http.Request) (workspace.Wo
 	token, _ := bearer(r)
 	space, err := c.store.SessionWorkspace(token)
 	if err != nil {
-		http.Error(w, "not signed in: run "+build.Name+" watcher connect --server <server>", http.StatusUnauthorized)
+		http.Error(w, "not signed in: run "+build.Name+" cloud connect --server <server>", http.StatusUnauthorized)
 		return space, false
 	}
 	return space, true

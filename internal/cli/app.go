@@ -19,47 +19,47 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var appsThing = Thing{Name: "apps", Does: "The apps on your servers", Actions: []Action{
+var appThing = Thing{Name: "app", Does: "The apps on your servers", Actions: []Action{
 	{Does: "Every app on every server", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: overview},
-	{Name: "rm", Does: "Remove an app. Its volumes stay", Flags: []Flag{flagApp, flagServer, flagYes}, Run: removeApp},
-}}
-
-var logsThing = Thing{Name: "logs", Does: "The app's logs", Actions: []Action{
-	{Does: "The app's logs. --follow keeps them coming", Flags: []Flag{
+	{Name: "deploy", Does: "Deploy this folder's last commit as --app on --server", Flags: []Flag{
+		{"image", "<image>", "run this image instead of building: the server pulls it, like ghcr.io/you/my-app:1.4, or one only this computer has, like my-app:dev, is sent"},
+		{"catalog", "<name>", "deploy an app of the catalog, like umami, without a repo"},
+		{"domain", "<domain>", "the catalog app's domain, set before it starts, like analytics.example.com"},
+		{"no-copy", "", "deploy without the copy of the databases just before it, when that copy fails"},
+		{"force", "", "deploy even when this folder does not move the app forward: it lacks the live commit, it is another folder of the repo, or the app runs a catalog app or an image"},
+		flagApp, flagServer, flagJSON,
+	}, Run: deploy},
+	{Name: "history", Args: "[v12]", Does: "The deploys: from where, what, how they ended. With v12: what deploy v12 printed", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: history},
+	{Name: "logs", Does: "The app's logs. --follow keeps them coming", Flags: []Flag{
 		{"follow", "", "keep printing new lines until Ctrl-C"},
 		{"tail", "<n>", "how many lines from the end; default 200"},
 		flagApp, flagServer, flagJSON,
 	}, Run: logs},
-}}
-
-var rollbackThing = Thing{Name: "rollback", Does: "Go back to an older deploy", Actions: []Action{
-	{Does: "Go back to an older deploy", Flags: []Flag{
+	{Name: "rollback", Does: "Go back to an older deploy", Flags: []Flag{
 		{"to", "<v3>", "the deploy to go back to, like v3; default the one before the live one"},
 		flagApp, flagServer, flagYes, flagJSON,
 	}, Run: rollback},
-}}
-
-var restartThing = Thing{Name: "restart", Does: "Start the app again", Actions: []Action{
-	{Does: "Start the app again with its env and domains as now", Flags: []Flag{flagApp, flagServer}, Run: restart},
-}}
-
-var stopThing = Thing{Name: "stop", Does: "Stop the app", Actions: []Action{
-	{Does: "Stop the app until you start it", Flags: []Flag{flagApp, flagServer}, Run: stop},
-}}
-
-var startThing = Thing{Name: "start", Does: "Start a stopped app", Actions: []Action{
-	{Does: "Start a stopped app", Flags: []Flag{flagApp, flagServer}, Run: restart},
-}}
-
-var execThing = Thing{Name: "exec", Does: "Run a command in the app", Actions: []Action{
-	{Args: "-- <command>", Does: "Run a command in the app's container", Flags: []Flag{
+	{Name: "restart", Does: "Start the app again with its env and domains as now", Flags: []Flag{flagApp, flagServer}, Run: restart},
+	{Name: "stop", Does: "Stop the app until you start it", Flags: []Flag{flagApp, flagServer}, Run: stop},
+	{Name: "start", Does: "Start a stopped app", Flags: []Flag{flagApp, flagServer}, Run: restart},
+	{Name: "exec", Args: "-- <command>", Does: "Run a command in the app's container", Flags: []Flag{
 		{"service", "<service>", "the compose service to run it in; default the app's main service"},
 		flagApp, flagServer,
 	}, Run: execCommand},
-}}
-
-var composeThing = Thing{Name: "compose", Does: "The app's compose file", Actions: []Action{
-	{Does: "The compose file " + build.Name + " runs, to run it elsewhere", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: compose},
+	{Name: "sql", Args: `"<query>"`, Does: "Ask its database. --tables lists its tables", Flags: []Flag{
+		{"db", "<name>", "the database, when the app has several"},
+		{"limit", "<n>", "the most rows to show; default " + strconv.Itoa(daemon.SQLLimit)},
+		{"tables", "", "list the tables of the database"},
+		{"write", "", "let the statement change the data: " + build.Name + " asks first and takes a copy"},
+		{"no-copy", "", "with --write: no copy of the database before it"},
+		flagApp, flagServer, flagYes, flagJSON,
+	}, Run: sqlCommand},
+	{Name: "compose", Does: "The compose file " + build.Name + " runs, to run it elsewhere", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: compose},
+	{Name: "update", Does: "Update a catalog app to its newest images. --version 2.15.1 picks one", Flags: []Flag{
+		{"version", "<version>", "the catalog app's new version, like 2.15.1; left out, the newest images of the one it has"},
+		flagApp, flagServer,
+	}, Run: updateAppCommand},
+	{Name: "rm", Does: "Remove an app. Its volumes stay", Flags: []Flag{flagApp, flagServer, flagYes}, Run: removeApp},
 }}
 
 func removeApp(ctx context.Context, c *Call) error {
@@ -223,7 +223,7 @@ func stop(ctx context.Context, c *Call) error {
 		if err := sshRun(ctx, server, hereLine("stop", app), nil, io.Discard, os.Stderr); err != nil {
 			return err
 		}
-		done(stdout, "%s is stopped. It stays stopped after a reboot, until `%s start --app %s --server %s`", app, build.Name, app, server)
+		done(stdout, "%s is stopped. It stays stopped after a reboot, until `%s app start --app %s --server %s`", app, build.Name, app, server)
 		return nil
 	})
 }
@@ -349,7 +349,7 @@ func execCommand(ctx context.Context, c *Call) error {
 		return err
 	}
 	if len(c.Args) == 0 {
-		return fmt.Errorf("name the command after --, like `%s exec --app %s --server %s -- ls`", build.Name, app, c.Server())
+		return fmt.Errorf("name the command after --, like `%s app exec --app %s --server %s -- ls`", build.Name, app, c.Server())
 	}
 	tty := isTerminal(stdin)
 	line := []string{"exec", app}
@@ -394,7 +394,7 @@ func compose(ctx context.Context, c *Call) error {
 			return err
 		}
 		if isTTY(stdout) {
-			hint(stdout, "Save it with", build.Name+" compose --app "+app+" --server "+server+" > compose.yml")
+			hint(stdout, "Save it with", build.Name+" app compose --app "+app+" --server "+server+" > compose.yml")
 		}
 		return nil
 	})

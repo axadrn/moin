@@ -2,7 +2,7 @@
 title: "FAQ"
 description: "Short answers. What moin is. What it needs. Where your data is. Who can reach your server. The license."
 group: "Reference"
-order: 3
+order: 4
 ---
 
 ## What is moin?
@@ -23,9 +23,9 @@ moin cloud. A dead server can't send an alert itself. Without moin cloud, point 
 
 ## Do I need Docker?
 
-Not on your laptop. moin installs Docker on the server. Only an image you built on your laptop needs Docker there: `moin deploy --app my-app --server my-server --image my-app:dev` sends it.
+Not on your laptop. moin installs Docker on the server. Only an image you built on your laptop needs Docker there: `moin app deploy --app my-app --server my-server --image my-app:dev` sends it.
 
-A server that has Docker already needs Docker 28 or newer. `moin servers add` and `moin update --server` say so when it is older, and change nothing.
+A server that has Docker already needs Docker 28 or newer. `moin server add` and `moin server update` say so when it is older, and change nothing.
 
 ## Which servers work?
 
@@ -56,7 +56,7 @@ No. moin backs up databases: SQLite, Postgres, MySQL, MariaDB, MongoDB and Click
 
 ## Can my team deploy?
 
-Everyone whose SSH key may log in as root can. `moin keys add anna.pub --name anna --server my-server`. [The team](/docs/security#the-team)
+Everyone whose SSH key may log in as root can. `moin key add anna.pub --name anna --server my-server`. [The team](/docs/security#the-team)
 
 ## Can an AI agent use it?
 
@@ -68,7 +68,7 @@ Coolify and Dokploy are dashboards that hold a key to your server. Kamal and unc
 
 ## Does my server update by itself?
 
-Never. `moin update --server my-server` updates it, when you run it. [Updates](/docs/security#updates)
+Never. `moin server update --server my-server` updates it, when you run it. [Updates](/docs/security#updates)
 
 ## Is moin open source?
 

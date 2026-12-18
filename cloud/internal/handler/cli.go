@@ -92,7 +92,7 @@ case ":$PATH:" in
 		echo "Then open a new terminal."
 		;;
 esac
-echo "Next, add your server: %[2]s servers add <user@host>"
+echo "Next, add your server: %[2]s server add <user@host>"
 `
 
 func CLIScript(appURL string) http.HandlerFunc {
