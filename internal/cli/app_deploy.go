@@ -423,8 +423,9 @@ func installScript(body []byte) string {
 		`[ "$got" = "$want" ] || { echo "the new binary says $got, not $want, nothing changed" >&2; exit 1; }`,
 		"sync",
 		`mv "$new" ` + shellJoin([]string{remoteBinary}),
-		"if [ -f " + shellJoin([]string{"/etc/systemd/system/" + unit + ".service"}) + " ]; then",
-		"\tsystemctl try-restart " + shellJoin([]string{unit}) + ` || { echo "the new binary is in place, but its daemon did not restart: run systemctl restart ` + unit + `" >&2; exit 1; }`,
+		"if [ -f " + shellJoin([]string{"/etc/systemd/system/" + unit + ".service"}) + " ] && systemctl is-active --quiet " + shellJoin([]string{unit}) + "; then",
+		"\tsystemctl restart " + shellJoin([]string{unit}) + ` || { echo "the new binary is in place, but its daemon did not restart: run systemctl restart ` + unit + `" >&2; exit 1; }`,
+		"\tfor i in 1 2 3; do sleep 1; systemctl is-active --quiet " + shellJoin([]string{unit}) + ` || { echo "the new binary is in place, but its daemon stops right after it starts. See why: journalctl -u ` + unit + `" >&2; exit 1; }; done`,
 		"fi",
 	}, "\n") + "\n"
 }
