@@ -9,10 +9,9 @@ import (
 	"testing"
 )
 
-func TestUpgradeKeepsTheDeploysOfTheOldFolder(t *testing.T) {
-	dir := t.TempDir()
-	a := newApps(dir)
-	old := filepath.Join(a.appDir("shop"), "releases")
+func oldLayout(t *testing.T, a *apps, app string) string {
+	t.Helper()
+	old := a.oldDeploysDir(app)
 	for _, number := range []int{1, 2} {
 		folder := filepath.Join(old, strconv.Itoa(number))
 		n := strconv.Itoa(number)
@@ -21,23 +20,23 @@ func TestUpgradeKeepsTheDeploysOfTheOldFolder(t *testing.T) {
 			"compose.json": `{"services": {"web": {"image": "shop-web:` + n + `", "volumes": [{"type": "bind", "source": "` + folder + `/src/nginx.conf"}]}}}`,
 			"base.json":    `{"services": {"web": {"build": {"context": "` + folder + `/src"}}}}`,
 		}
+		if err := os.MkdirAll(folder, 0o700); err != nil {
+			t.Fatal(err)
+		}
 		for name, body := range files {
-			if err := os.MkdirAll(folder, 0o700); err != nil {
-				t.Fatal(err)
-			}
 			if err := os.WriteFile(filepath.Join(folder, name), []byte(body), 0o600); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
-	if err := writeState(a.appFile("shop"), App{Current: 2, Stopped: true}); err != nil {
+	if err := writeState(a.appFile(app), App{Current: 2, Stopped: true}); err != nil {
 		t.Fatal(err)
 	}
-	for range 2 {
-		if err := UpgradeHere(t.Context(), dir, io.Discard); err != nil {
-			t.Fatal(err)
-		}
-	}
+	return old
+}
+
+func keepsBothDeploys(t *testing.T, dir string, a *apps, old string) {
+	t.Helper()
 	if exists(old) {
 		t.Errorf("%s is still there", old)
 	}
@@ -53,6 +52,74 @@ func TestUpgradeKeepsTheDeploysOfTheOldFolder(t *testing.T) {
 		body, _ := os.ReadFile(filepath.Join(a.deployDir("shop", 1), name))
 		if strings.Contains(string(body), old) || !strings.Contains(string(body), a.deployDir("shop", 1)+"/src") {
 			t.Errorf("%s still points at the old folder: %s", name, body)
+		}
+	}
+}
+
+func TestUpgradeKeepsTheDeploysOfTheOldFolder(t *testing.T) {
+	dir := t.TempDir()
+	a := newApps(dir)
+	old := oldLayout(t, a, "shop")
+	for range 2 {
+		if err := UpgradeHere(t.Context(), dir, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keepsBothDeploys(t, dir, a, old)
+}
+
+func TestUpgradeRunsAgainAfterItFailed(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a read-only folder")
+	}
+	dir := t.TempDir()
+	a := newApps(dir)
+	old := oldLayout(t, a, "shop")
+	stuck := filepath.Join(old, "2")
+	if err := os.Chmod(stuck, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	if err := UpgradeHere(t.Context(), dir, io.Discard); err == nil {
+		t.Fatal("the upgrade worked in a read-only folder")
+	}
+	if !exists(old) || exists(a.deploysDir("shop")) {
+		t.Fatal("the folder moved before its files were done")
+	}
+	if err := os.Chmod(stuck, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := UpgradeHere(t.Context(), dir, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	keepsBothDeploys(t, dir, a, old)
+}
+
+func TestUpgradeStopsWhenBothFoldersAreThere(t *testing.T) {
+	dir := t.TempDir()
+	a := newApps(dir)
+	old := oldLayout(t, a, "shop")
+	if err := os.MkdirAll(a.deployDir("shop", 1), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	err := UpgradeHere(t.Context(), dir, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "both") || !strings.Contains(err.Error(), "server update") {
+		t.Fatalf("err = %v, want both folders named with the next step", err)
+	}
+	if !exists(old) {
+		t.Error("the old folder is gone")
+	}
+}
+
+func TestMountsFromTheOldFolder(t *testing.T) {
+	old := "/var/lib/moin/apps/shop/releases"
+	for sources, want := range map[string]bool{
+		"/var/lib/moin/apps/shop/releases/2/src/nginx.conf\n/var/lib/moin/apps/shop/volumes/data\n": true,
+		"/var/lib/moin/apps/shop/deploys/2/src/nginx.conf\n":                                        false,
+		"/var/lib/moin/apps/shop/releases-old/x\n":                                                  false,
+		"": false,
+	} {
+		if got := mountsFrom(sources, old); got != want {
+			t.Errorf("mountsFrom(%q) = %v, want %v", sources, got, want)
 		}
 	}
 }

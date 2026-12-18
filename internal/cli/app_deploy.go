@@ -407,6 +407,7 @@ func sendBinary(ctx context.Context, server string, body []byte) error {
 func installScript(body []byte) string {
 	sum := sha256.Sum256(body)
 	unit := build.Name + "-daemon"
+	again := "Run the update again. That is safe"
 	return strings.Join([]string{
 		"set -e",
 		"new=" + shellJoin([]string{remoteBinary + ".new"}),
@@ -421,14 +422,14 @@ func installScript(body []byte) string {
 		"sync",
 		`mv "$new" ` + shellJoin([]string{remoteBinary}),
 		"active=no",
-		"if [ -f " + shellJoin([]string{"/etc/systemd/system/" + unit + ".service"}) + " ] && systemctl is-active --quiet " + shellJoin([]string{unit}) + "; then active=yes; systemctl stop " + shellJoin([]string{unit}) + "; fi",
+		"if [ -f " + shellJoin([]string{"/etc/systemd/system/" + unit + ".service"}) + " ] && systemctl is-active --quiet " + shellJoin([]string{unit}) + "; then active=yes; systemctl stop " + shellJoin([]string{unit}) + ` || { echo "the new binary is in place, but its daemon did not stop, so its apps stay in their old folders. ` + again + `" >&2; exit 1; }; fi`,
 		"upgraded=yes",
 		shellJoin([]string{remoteBinary, "here", "upgrade"}) + " || upgraded=no",
 		`if [ "$active" = yes ]; then`,
 		"\tsystemctl start " + shellJoin([]string{unit}) + ` || { echo "the new binary is in place, but its daemon did not start: run systemctl start ` + unit + `" >&2; exit 1; }`,
 		"\tfor i in 1 2 3; do sleep 1; systemctl is-active --quiet " + shellJoin([]string{unit}) + ` || { echo "the new binary is in place, but its daemon stops right after it starts. See why: journalctl -u ` + unit + `" >&2; exit 1; }; done`,
 		"fi",
-		`[ "$upgraded" = yes ] || { echo "the new binary is in place, but the step after it failed: the lines above say why. Run the update again" >&2; exit 1; }`,
+		`[ "$upgraded" = yes ] || { echo "the new binary is in place, but moving the apps to their new folders failed: the lines above say why. ` + again + `" >&2; exit 1; }`,
 	}, "\n") + "\n"
 }
 

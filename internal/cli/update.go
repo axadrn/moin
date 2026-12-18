@@ -276,6 +276,9 @@ func updateServer(ctx context.Context, server string, info serverInfo, stdin io.
 		return err
 	}
 	if build.IsRelease(build.Version) && info.version == build.Version {
+		if err := sshRun(ctx, server, hereLine("upgrade"), nil, io.Discard, os.Stderr); err != nil {
+			return fmt.Errorf("%s runs %s %s, but moving its apps to their new folders failed: the lines above say why", server, build.Name, build.Version)
+		}
 		done(stdout, "%s runs %s %s already", server, build.Name, build.Version)
 		return nil
 	}
