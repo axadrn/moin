@@ -18,11 +18,11 @@ import (
 
 var keyThing = Thing{Name: "key", Does: "The SSH keys that may log in as root", Actions: []Action{
 	{Does: "The SSH keys that may log in as root", Flags: []Flag{flagServer, flagJSON}, Run: keys},
-	{Name: "add", Args: "<file.pub>", Needs: []string{"server"}, Does: "Let one more key in, named after its person", Flags: []Flag{
+	{Name: "add", Args: "<file.pub>", Asks: []Ask{{"Which public key file?", "~/.ssh/id_ed25519.pub"}}, Needs: []string{"server"}, Does: "Let one more key in, named after its person", Flags: []Flag{
 		{"name", "<person>", "who the key is for, like anna; one key per name. Asked on a terminal"},
 		flagServer,
 	}, Run: addKey},
-	{Name: "rm", Args: "<key>", Needs: []string{"server"}, Does: "Take a key out, by its name or fingerprint. Then it says what to change", Flags: []Flag{flagServer, flagYes}, Run: removeKey},
+	{Name: "rm", Args: "<key>", Asks: []Ask{{"Which key, by its name or fingerprint?", ""}}, Needs: []string{"server"}, Does: "Take a key out, by its name or fingerprint. Then it says what to change", Flags: []Flag{flagServer, flagYes}, Run: removeKey},
 }}
 
 func keys(ctx context.Context, c *Call) error {

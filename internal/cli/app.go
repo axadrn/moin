@@ -21,14 +21,14 @@ import (
 
 var appThing = Thing{Name: "app", Does: "The apps on your servers", Actions: []Action{
 	{Does: "Every app on every server", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: overview},
-	{Name: "deploy", Needs: []string{"server"}, Does: "Deploy this folder's last commit as --app on --server", Flags: []Flag{
+	{Name: "deploy", Needs: []string{"app", "server"}, Does: "Deploy this folder's last commit as --app on --server", Flags: []Flag{
 		{"image", "<image>", "run this image instead of building: the server pulls it, like ghcr.io/you/my-app:1.4, or one only this computer has, like my-app:dev, is sent"},
 		{"catalog", "<name>", "deploy an app of the catalog, like umami, without a repo"},
 		{"domain", "<domain>", "the catalog app's domain, set before it starts, like analytics.example.com"},
 		{"no-copy", "", "deploy without the copy of the databases just before it, when that copy fails"},
 		{"force", "", "deploy even when this folder does not move the app forward: it lacks the live commit, it is another folder of the repo, or the app runs a catalog app or an image"},
 		flagApp, flagServer, flagJSON,
-	}, Run: deploy},
+	}, Check: checkDeploy, Run: deploy},
 	{Name: "history", Args: "[v12]", Does: "The deploys: from where, what, how they ended. With v12: what deploy v12 printed", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: history},
 	{Name: "logs", Needs: []string{"app", "server"}, Does: "The app's logs. --follow keeps them coming", Flags: []Flag{
 		{"follow", "", "keep printing new lines until Ctrl-C"},

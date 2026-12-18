@@ -11,9 +11,11 @@ type Thing struct {
 type Action struct {
 	Name  string                                   `json:"name"`
 	Args  string                                   `json:"args,omitempty"`
+	Asks  []Ask                                    `json:"asks,omitempty"`
 	Needs []string                                 `json:"needs,omitempty"`
 	Does  string                                   `json:"does"`
 	Flags []Flag                                   `json:"flags,omitempty"`
+	Check func(c *Call) error                      `json:"-"`
 	Run   func(ctx context.Context, c *Call) error `json:"-"`
 }
 
@@ -21,6 +23,11 @@ type Flag struct {
 	Name  string `json:"name"`
 	Value string `json:"value,omitempty"`
 	Does  string `json:"does"`
+}
+
+type Ask struct {
+	Question string `json:"question"`
+	Value    string `json:"value,omitempty"`
 }
 
 var (

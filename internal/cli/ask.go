@@ -151,7 +151,7 @@ func askArgs(ctx context.Context, c *Call) error {
 			return c.wrong()
 		}
 		name := strings.Trim(each, "<>")
-		answer, err := on.word(ctx, name)
+		answer, err := on.word(ctx, name, c.action.Asks[len(c.Args)])
 		if err != nil {
 			return err
 		}
@@ -163,16 +163,16 @@ func askArgs(ctx context.Context, c *Call) error {
 	return nil
 }
 
-func (t tty) word(ctx context.Context, name string) (string, error) {
+func (t tty) word(ctx context.Context, name string, ask Ask) (string, error) {
 	names := strings.Split(name, "|")
 	if len(names) == 1 {
-		return t.input(ctx, name+":", "")
+		return t.input(ctx, ask.Question, ask.Value)
 	}
 	var choices []terminal.Choice
 	for _, each := range names {
 		choices = append(choices, terminal.Choice{Name: each})
 	}
-	index, err := t.pick(ctx, "Which one?", choices, 0)
+	index, err := t.pick(ctx, ask.Question, choices, 0)
 	if err != nil {
 		return "", err
 	}

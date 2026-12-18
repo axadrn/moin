@@ -18,7 +18,7 @@ import (
 
 var alertThing = Thing{Name: "alert", Does: "Where alerts go", Actions: []Action{
 	{Does: "Where alerts go", Flags: []Flag{flagServer, flagJSON}, Run: alerts},
-	{Name: "add", Args: "<telegram|slack|discord|webhook|email>", Needs: []string{"server"}, Does: "Send alerts to one more place", Flags: []Flag{
+	{Name: "add", Args: "<telegram|slack|discord|webhook|email>", Asks: []Ask{{"Where do alerts go?", ""}}, Needs: []string{"server"}, Does: "Send alerts to one more place", Flags: []Flag{
 		{"token", "<bot-token>", "the token of your Telegram bot"},
 		{"chat-id", "<id>", "the Telegram chat the alerts go to, found for you on a terminal"},
 		{"url", "<url>", "the webhook URL of Slack, Discord or your own"},
@@ -28,7 +28,7 @@ var alertThing = Thing{Name: "alert", Does: "Where alerts go", Actions: []Action
 		{"from", "<address>", "who the emails are from, when the user is not an address"},
 		flagServer,
 	}, Run: addAlert},
-	{Name: "rm", Args: "<number>", Needs: []string{"server"}, Does: "Remove one", Flags: []Flag{flagServer, flagYes}, Run: removeAlert},
+	{Name: "rm", Args: "<number>", Asks: []Ask{{"Which alert, by its number in " + build.Name + " alert?", ""}}, Needs: []string{"server"}, Does: "Remove one", Flags: []Flag{flagServer, flagYes}, Run: removeAlert},
 }}
 
 func alerts(ctx context.Context, c *Call) error {

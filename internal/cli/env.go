@@ -19,11 +19,11 @@ import (
 
 var envThing = Thing{Name: "env", Does: "The app's env vars", Actions: []Action{
 	{Does: "The names of the env vars, never a value", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: env},
-	{Name: "set", Args: "[<NAME>]", Does: "Set one. The value is asked or read from stdin. --file sets each name of a .env file, the others stay", Flags: []Flag{
+	{Name: "set", Args: "[<NAME>]", Needs: []string{"app", "server"}, Does: "Set one. The value is asked or read from stdin. --file sets each name of a .env file, the others stay", Flags: []Flag{
 		{"file", "<file|->", "set each name of this .env file, - for stdin. Shows the names first"},
 		flagApp, flagServer, flagYes,
-	}, Run: envSet},
-	{Name: "rm", Args: "<NAME>", Needs: []string{"app", "server"}, Does: "Remove one", Flags: []Flag{flagApp, flagServer, flagYes}, Run: envRm},
+	}, Check: checkEnvSet, Run: envSet},
+	{Name: "rm", Args: "<NAME>", Asks: []Ask{{"Which env var?", ""}}, Needs: []string{"app", "server"}, Does: "Remove one", Flags: []Flag{flagApp, flagServer, flagYes}, Run: envRm},
 }}
 
 func env(ctx context.Context, c *Call) error {
@@ -70,23 +70,24 @@ type appEnv struct {
 	Names  []string `json:"names"`
 }
 
-func envSet(ctx context.Context, c *Call) error {
-	stdin, stdout := c.Stdin, c.Stdout
+func checkEnvSet(c *Call) error {
 	if hasValue(c.Args) {
 		return fmt.Errorf("the value never goes on the command line, where your shell history keeps it. Type it when %s asks, or pipe it in: `echo \"$VALUE\" | %s env set NAME --app <app> --server <server>`", build.Name, build.Name)
 	}
-	file := c.Flag("file")
 	words := 1
-	if file != "" {
+	if c.Flag("file") != "" {
 		words = 0
 	}
 	if len(c.Args) != words {
 		return c.wrong()
 	}
-	app, err := needApp(ctx, c)
-	if err != nil {
-		return err
-	}
+	return nil
+}
+
+func envSet(ctx context.Context, c *Call) error {
+	stdin, stdout := c.Stdin, c.Stdout
+	file := c.Flag("file")
+	app := c.App()
 	if file != "" {
 		return envSetFile(ctx, c, app, file, stdin, stdout)
 	}

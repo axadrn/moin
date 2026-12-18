@@ -22,7 +22,7 @@ import (
 
 var serverThing = Thing{Name: "server", Does: "Your servers", Actions: []Action{
 	{Does: "Your servers, and if " + cloudName + " watches them", Flags: []Flag{flagJSON}, Run: listServersCommand},
-	{Name: "add", Args: "<user@host>", Does: "Add a server. A new one gets " + build.Name + " and a name", Flags: []Flag{
+	{Name: "add", Args: "<user@host>", Asks: []Ask{{"Which server, as user@host?", ""}}, Does: "Add a server. A new one gets " + build.Name + " and a name", Flags: []Flag{
 		{"name", "<name>", "the name of a new server, like web-1; asked on a terminal"},
 		flagYes,
 	}, Run: addServer},
