@@ -78,6 +78,8 @@ Whatever the daemons report. Nothing to set up.
 
 It shows it all on [moin.run/cloud](/cloud): what is fine, what needs you, the outages. Nothing there changes a server.
 
+A server that runs a moin older than v1.0.0-beta.49 only counts as alive. moin cloud reads no apps from its reports and shows one need: `moin update`. Its silence still alerts.
+
 ## Alerts
 
 Two kinds of alerts, from two places. Each problem alerts once when it starts, and once when it is over.
