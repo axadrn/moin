@@ -162,7 +162,7 @@ func WatcherServer(p WatcherServerProps) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = components.InlineCode(build.Name+" update --server "+p.Server.Name).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = components.InlineCode(build.Name+" server update --server "+p.Server.Name).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -333,7 +333,7 @@ func WatcherServer(p WatcherServerProps) templ.Component {
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = components.InlineCode(build.Name+" deploy --app <app> --server "+p.Server.Name).Render(ctx, templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = components.InlineCode(build.Name+" app deploy --app <app> --server "+p.Server.Name).Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}

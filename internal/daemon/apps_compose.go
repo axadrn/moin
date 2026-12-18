@@ -86,7 +86,7 @@ func (a *apps) readComposeConfig(ctx context.Context, app, src string) (config, 
 }
 
 func (a *apps) composeConfig(ctx context.Context, app, src, mode string) (map[string]any, error) {
-	args := []string{"compose", "-p", project(app), "--project-directory", src, "-f", composePath(src)}
+	args := []string{"compose", "-p", prefixed(app), "--project-directory", src, "-f", composePath(src)}
 	args = append(args, a.envArgs(app, src)...)
 	raw, err := a.output(ctx, "docker", append(args, "config", "--format", "json", mode)...)
 	if err != nil {
@@ -268,7 +268,7 @@ func (a *apps) serviceUser(ctx context.Context, app, name string, service compos
 	}
 	image := service.Image
 	if image == "" {
-		image = project(app) + "-" + name
+		image = prefixed(app) + "-" + name
 	}
 	user, _ := a.output(ctx, "docker", "image", "inspect", "-f", "{{.Config.User}}", image)
 	return strings.TrimSpace(user)
@@ -349,7 +349,7 @@ func finish(release *release) error {
 	services, _ := config["services"].(map[string]any)
 	for name, domains := range detected.ServiceDomains {
 		if services[name] == nil {
-			return fmt.Errorf("%s is for the service %s, which the compose file no longer has: %s", domains[0], name, appCommand(release.start.App, "domains", "rm", domains[0]))
+			return fmt.Errorf("%s is for the service %s, which the compose file no longer has: %s", domains[0], name, appCommand(release.start.App, "domain", "rm", domains[0]))
 		}
 	}
 	for name, item := range services {
@@ -401,7 +401,7 @@ func setImage(release *release, name string, service map[string]any) {
 	case release.running[name] != "":
 		runImage(service, release.running[name])
 	case service["build"] != nil:
-		service["image"] = fmt.Sprintf("%s-%s:%d", project(release.start.App), name, release.start.Number)
+		service["image"] = fmt.Sprintf("%s-%s:%d", prefixed(release.start.App), name, release.start.Number)
 	}
 }
 

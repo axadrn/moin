@@ -121,7 +121,7 @@ func LogsHere(ctx context.Context, dir, app string, tail int, follow bool, out i
 	if err := a.mustHave(app); err != nil {
 		return err
 	}
-	args := []string{"compose", "-p", a.projectOf(app), "logs", "--no-color", "--timestamps", "--tail", strconv.Itoa(min(max(tail, 1), 10000))}
+	args := []string{"compose", "-p", app, "logs", "--no-color", "--timestamps", "--tail", strconv.Itoa(min(max(tail, 1), 10000))}
 	if follow {
 		args = append(args, "--follow")
 	}
@@ -137,7 +137,7 @@ func ExecHere(ctx context.Context, dir, app, service string, tty bool, argv []st
 		return errors.New("no command")
 	}
 	if a.stoppedOnPurpose(app) {
-		return fmt.Errorf("%s is stopped. Start it with `%s`", app, appCommand(app, "start"))
+		return fmt.Errorf("%s is stopped. Start it with `%s`", app, appCommand(app, "app", "start"))
 	}
 	detected := a.live(app)
 	if service == "" {
@@ -229,7 +229,7 @@ func (a *apps) pinImage(ctx context.Context, app, image string) (string, error) 
 	if len(id) < 12 {
 		return "", fmt.Errorf("image %s has no ID", image)
 	}
-	pinned := project(app) + ":" + id[:12]
+	pinned := prefixed(app) + ":" + id[:12]
 	if _, err := a.output(ctx, "docker", "tag", "--", image, pinned); err != nil {
 		return "", err
 	}
@@ -270,7 +270,7 @@ func UpdateAppHere(ctx context.Context, dir, app, version string, out io.Writer)
 	}
 	name := a.record(app, a.current(app)).Catalog
 	if name == "" {
-		return Result{}, fmt.Errorf("%s is not an app of the catalog. Deploy its new version with `%s`", app, appCommand(app, "deploy"))
+		return Result{}, fmt.Errorf("%s is not an app of the catalog. Deploy its new version with `%s`", app, appCommand(app, "app", "deploy"))
 	}
 	if version != "" && !versionPattern.MatchString(version) {
 		return Result{}, fmt.Errorf("%q is not a version, like 2.15.1 or latest", version)

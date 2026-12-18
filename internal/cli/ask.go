@@ -137,7 +137,7 @@ func missing(ctx context.Context, c *Call) error {
 		return err
 	}
 	if len(servers) == 0 {
-		return fmt.Errorf("no server yet. Add one: `%s servers add <user@host>`", build.Name)
+		return fmt.Errorf("no server yet. Add one: `%s server add <user@host>`", build.Name)
 	}
 	if server := c.Server(); server != "" {
 		servers = []string{server}
@@ -297,7 +297,7 @@ func onApp(ctx context.Context, c *Call, app string, do func(server string) erro
 		}
 	}
 	if len(runs) == 0 {
-		return fmt.Errorf("%s does not run %s, and no other server of yours does. See every app with `%s apps`", server, app, build.Name)
+		return fmt.Errorf("%s does not run %s, and no other server of yours does. See every app with `%s app`", server, app, build.Name)
 	}
 	return fmt.Errorf("%s does not run %s. %s runs on %s. Type: `%s`", server, app, app, strings.Join(runs, ", "), c.line(app, runs[0], len(c.Args)))
 }
@@ -377,7 +377,7 @@ func serverFlags(ctx context.Context, c *Call, words int) (server string, rest [
 			return "", nil, err
 		}
 		if len(servers) == 0 {
-			return "", nil, fmt.Errorf("no server yet. Add one: `%s servers add <user@host>`", build.Name)
+			return "", nil, fmt.Errorf("no server yet. Add one: `%s server add <user@host>`", build.Name)
 		}
 		on, ok := onTerminal(ctx)
 		if ok {

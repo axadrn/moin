@@ -74,7 +74,7 @@ func newAt(servers []string, alerts []alert.Destination, db *sql.DB, workspace s
 }
 
 func connectLine(server string) string {
-	return build.Name + " watcher connect --server " + server
+	return build.Name + " cloud connect --server " + server
 }
 
 func tooOld(version string) bool {

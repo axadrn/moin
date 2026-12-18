@@ -33,7 +33,7 @@ func KillSwaps(prices []model.Price, entries []model.CatalogEntry) []pages.KillS
 		swap := pages.KillSwap{Price: price, ID: strings.Trim(notID.ReplaceAllString(strings.ToLower(price.Tool), "-"), "-")}
 		if price.App == "" {
 			swap.Name = build.Name + " cloud"
-			swap.Command = build.Name + " watcher connect --server my-server"
+			swap.Command = build.Name + " cloud connect --server my-server"
 		} else {
 			at := slices.IndexFunc(entries, func(e model.CatalogEntry) bool { return e.Slug == price.App })
 			if at < 0 {
@@ -42,7 +42,7 @@ func KillSwaps(prices []model.Price, entries []model.CatalogEntry) []pages.KillS
 			}
 			swap.Name = entries[at].Name
 			swap.Href = "/catalog/" + price.App
-			swap.Command = build.Name + " deploy --app " + price.App + " --server my-server --catalog " + price.App
+			swap.Command = build.Name + " app deploy --app " + price.App + " --server my-server --catalog " + price.App
 		}
 		swaps = append(swaps, swap)
 	}

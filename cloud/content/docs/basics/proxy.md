@@ -45,7 +45,7 @@ moin sets up the proxy for you. Traefik does each job moin needs from it:
 - **Certificates by itself.** A new domain gets its certificate from Let's Encrypt once its DNS points at the server. No step by you.
 - **Password and redirects built in.** The [password](/docs/deploy#password) of an app. `www` to the bare domain. http to https. The proxy does them all. Your app does nothing.
 - **A door for the tunnel.** Behind a Cloudflare Tunnel, the proxy opens no port. The tunnel reaches it on a door of its own, inside the server.
-- **One plain container.** The official image, `traefik`. The file of `moin compose` runs the same one. So your way out needs nothing of moin.
+- **One plain container.** The official image, `traefik`. The file of `moin app compose` runs the same one. So your way out needs nothing of moin.
 
 moin has run Traefik since it first served a domain. It kept it. Caddy could do these jobs too. You don't have to care which.
 
@@ -59,19 +59,19 @@ Your first deploy starts it. You see it in the steps:
 
 It is one Docker container, `moin-traefik`. One for all apps of the server.
 
-Each app has its own network. The proxy joins the network of each app with a domain. So apps reach each other through the proxy, like any visitor, or on a network you put them on with `moin networks add`. [The proxy](/docs/security#the-proxy)
+Each app has its own network. The proxy joins the network of each app with a domain. So apps reach each other through the proxy, like any visitor, or on a network you put them on with `moin network add`. [The proxy](/docs/security#the-proxy)
 
 You never touch it:
 
-- `moin domains add my-app.example.com --app my-app --server my-server` adds a domain. The certificate follows by itself.
+- `moin domain add my-app.example.com --app my-app --server my-server` adds a domain. The certificate follows by itself.
 - `moin password set --app my-app --server my-server` asks every visitor for a password.
-- `moin update --server my-server` brings a new proxy, when a release has one.
+- `moin server update --server my-server` brings a new proxy, when a release has one.
 - A `traefik.` label in your `compose.yml` does nothing. The proxy reads only the routes moin writes.
 
 To see it, ask for the compose file of an app with a domain. The proxy is one service in it, with its routes:
 
 ```bash
-moin compose --app my-app --server my-server
+moin app compose --app my-app --server my-server
 ```
 
 Port 80 already taken, like by an nginx that came with the server? moin says so before it starts the proxy. [If it breaks](/docs/deploy#if-it-breaks)
@@ -83,7 +83,7 @@ The proxy needs 80 and 443 open to the internet. Bots knock there all day. A doo
 A Cloudflare Tunnel does that. The proxy gets its visitors through the tunnel. Ports 80 and 443 close.
 
 ```bash
-moin secure --server my-server
+moin server secure --server my-server
 ```
 
 That is our advice, if Cloudflare may see your traffic. [Cloudflare Tunnel](/docs/basics/cloudflare-tunnel) · [Cloudflare Tunnel and the firewall](/docs/security#cloudflare-tunnel-and-the-firewall)

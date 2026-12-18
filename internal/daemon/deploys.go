@@ -90,7 +90,7 @@ func DeployLogHere(dir, app string, number int) (DeployLog, error) {
 		return DeployLog{}, err
 	}
 	if !slices.Contains(numbers, number) {
-		return DeployLog{}, fmt.Errorf("v%d of %s is not on the server: see them with `%s`", number, app, appCommand(app, "deploys"))
+		return DeployLog{}, fmt.Errorf("v%d of %s is not on the server: see them with `%s`", number, app, appCommand(app, "app", "history"))
 	}
 	deploy := DeployLog{DeployRecord: a.record(app, number)}
 	deploy.Live = number == a.current(app)
@@ -169,7 +169,7 @@ func (a *apps) newRecord(start protocol.DeployStart) DeployRecord {
 		Image:   start.ImageName,
 	}
 	if start.ImageName != "" {
-		record.ImageID = strings.TrimPrefix(start.Image, project(start.App)+":")
+		record.ImageID = strings.TrimPrefix(start.Image, prefixed(start.App)+":")
 	}
 	switch {
 	case start.SourceFile != "":

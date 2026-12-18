@@ -39,7 +39,7 @@ It installs `moin` only when the release's signature checks out. [Get started](/
 ## 4. Add the server
 
 ```bash
-moin servers add root@203.0.113.7
+moin server add root@203.0.113.7
 ```
 
 ```text
@@ -48,7 +48,7 @@ moin servers add root@203.0.113.7
 ✓ installing Docker  41s
 ✓ installing moin v1.2.3  1s
 ✓ starting the daemon: backups, checks, reports  1s
-✓ my-server runs moin now. Deploy an app from its folder: moin deploy --app <app> --server my-server
+✓ my-server runs moin now. Deploy an app from its folder: moin app deploy --app <app> --server my-server
 ```
 
 It installs Docker and moin on the server. That takes about two minutes. From now on the server is `my-server`, in every command.
@@ -59,7 +59,7 @@ Your app must be in git, with a commit. moin sends what is committed.
 
 ```bash
 cd my-app
-moin deploy --app my-app --server my-server
+moin app deploy --app my-app --server my-server
 ```
 
 ```text
@@ -72,9 +72,9 @@ my-app · 3f2a9c1 → my-server
 ✓ database postgres-db (Postgres, service db)
 ✓ waiting for the certificate  8s
 ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
-  Postgres found. No backup yet: moin backups set --server my-server --bucket <name>
+  Postgres found. No backup yet: moin backup set --server my-server --bucket <name>
   Nobody watches my-server yet. If it dies at 3 a.m., your users tell you first.
-  moin watcher connect --server my-server   30 days free. No card.
+  moin cloud connect --server my-server   30 days free. No card.
 ```
 
 `--app` names the app, never the folder.
@@ -108,7 +108,7 @@ Install Tailscale on your laptop first, and log in. Then press `y`. moin puts th
 ## 7. A domain
 
 ```bash
-moin domains add my-app.example.com --app my-app --server my-server
+moin domain add my-app.example.com --app my-app --server my-server
 ```
 
 Where your domain lives, add an A record: `my-app` → `203.0.113.7`. HTTPS follows by itself. [Domains and DNS](/docs/basics/dns)
@@ -116,7 +116,7 @@ Where your domain lives, add an A record: `my-app` → `203.0.113.7`. HTTPS foll
 ## 8. Close the rest
 
 ```bash
-moin secure --server my-server
+moin server secure --server my-server
 ```
 
 It asks for a Cloudflare Tunnel token. Paste it, and send `my-app.example.com` to `http://moin-traefik:8080` in the tunnel's Public Hostnames. Now no public TCP port is left. Enter without a token keeps the web on 80 and 443, and closes everything else. [Cloudflare Tunnel](/docs/basics/cloudflare-tunnel)
@@ -126,14 +126,14 @@ It asks for a Cloudflare Tunnel token. Paste it, and send `my-app.example.com` t
 Make a bucket at any S3-compatible provider, best not the one of your server. Then:
 
 ```bash
-moin backups set --server my-server --bucket backups
+moin backup set --server my-server --bucket backups
 ```
 
 It asks for the endpoint, the access key and the secret key. Then it shows your backup key, once:
 
 ```text
 ✓ my-server backs up to backups. The first copies come within a minute
-  See them with moin backups --server my-server
+  See them with moin backup --server my-server
 ✓ Locked: a hacked server can't delete your copies.
 
 Your backup key for my-server. It is shown once.
@@ -151,18 +151,18 @@ Save it in your password manager first. Then paste it back. [What a backup is](/
 ## 10. See a backup and restore it
 
 ```bash
-moin backups --app my-app --server my-server
-moin backups restore --app my-app --server my-server --to <copy>
+moin backup --app my-app --server my-server
+moin backup restore --app my-app --server my-server --to <copy>
 ```
 
-`moin backups` lists the copies, and the last daily restore check. The copy that check proved says `✓ checked`. `moin backups restore` goes back to the copy you name, and keeps the data from before as an undo. Try it once now, on a quiet day. [Backups](/docs/backups#restore)
+`moin backup` lists the copies, and the last daily restore check. The copy that check proved says `✓ checked`. `moin backup restore` goes back to the copy you name, and keeps the data from before as an undo. Try it once now, on a quiet day. [Backups](/docs/backups#restore)
 
 ## 11. Someone who notices
 
 A dead server can't tell you it's dead. Let moin cloud watch it:
 
 ```bash
-moin watcher connect --server my-server
+moin cloud connect --server my-server
 ```
 
 The first time, the browser signs your laptop in.
@@ -171,7 +171,7 @@ The first time, the browser signs your laptop in.
 → Sign in to moin cloud in the browser, and allow the code K7QF-92MD: https://moin.run/cli?code=K7QF-92MD
 ✓ Signed in to moin cloud
 ✓ my-server reports to moin cloud every minute
-  See it with moin watcher
+  See it with moin cloud
 ```
 
 No moin cloud? Point an uptime monitor, like UptimeRobot, at your domains.
@@ -183,5 +183,5 @@ Your app is live on your domain. No port is open to the internet. Every hour a c
 From now on, a new release is one line, in the app's folder:
 
 ```bash
-moin deploy --app my-app --server my-server
+moin app deploy --app my-app --server my-server
 ```

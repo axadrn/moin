@@ -76,7 +76,7 @@ The fix is to not publish what only your app needs. Two containers in one compos
 moin brings its own firewall. It is one table in nftables, the firewall built into Linux. It guards the server itself, and the ports your containers publish. Docker can't walk past it.
 
 - **After your first deploy**, moin asks to close public SSH. Port 22 then answers only over Tailscale, your private network. [Tailscale](/docs/basics/tailscale)
-- **With `moin secure --server my-server`**, the firewall closes every other port too. Published ports like `5432` close to the internet. Your tailnet still reaches them.
+- **With `moin server secure --server my-server`**, the firewall closes every other port too. Published ports like `5432` close to the internet. Your tailnet still reaches them.
 - **With a Cloudflare Tunnel**, 80 and 443 close as well. Then no public TCP port is left. [Cloudflare Tunnel](/docs/basics/cloudflare-tunnel)
 
 Tailscale keeps `41641/udp` open, for direct connections. It works without it too, a little slower.
@@ -90,7 +90,7 @@ Your provider may also have a cloud firewall, in its website, in front of the se
 Every change of moin's that could lock you out undoes itself after 2 minutes, unless a new SSH session proves you still get in. And your provider's web console always works:
 
 ```bash
-/usr/local/bin/moin unlock
+/usr/local/bin/moin daemon unlock
 ```
 
 It opens port 22 again. [The way back in](/docs/security#the-way-back-in)

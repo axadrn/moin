@@ -60,12 +60,12 @@ func (s Status) AllNeeds(server string) []Need {
 	var needs []Need
 	for _, app := range s.Apps {
 		if app.State() == "crashed" {
-			needs = append(needs, Need{Text: app.Name + " crashed. Its logs say why.", Command: build.Name + " logs --app " + app.Name + " --server " + server})
+			needs = append(needs, Need{Text: app.Name + " crashed. Its logs say why.", Command: build.Name + " app logs --app " + app.Name + " --server " + server})
 		}
 	}
 	needs = append(needs, s.Needs...)
 	if s.PublicSSH {
-		needs = append(needs, Need{Text: server + ": port 22 is open to the internet.", Command: build.Name + " secure --server " + server})
+		needs = append(needs, Need{Text: server + ": port 22 is open to the internet.", Command: build.Name + " server secure --server " + server})
 	}
 	return needs
 }
@@ -115,7 +115,7 @@ func StatusHere(ctx context.Context, dir string) Status {
 		entry.Stopped = !entry.Running && a.stoppedOnPurpose(app)
 		for _, port := range published[app] {
 			if known {
-				status.Needs = append(status.Needs, Need{Text: app + ": " + port.Text(), Command: serverCommand(config.Name, "secure")})
+				status.Needs = append(status.Needs, Need{Text: app + ": " + port.Text(), Command: serverCommand(config.Name, "server", "secure")})
 			}
 		}
 		if entry.Catalog != "" {
@@ -136,9 +136,9 @@ func backupKeyNeeds(config Config, statuses map[string][]protocol.DatabaseBackup
 	case config.Bucket == nil && !copied:
 		return nil
 	case config.BackupKey == nil:
-		return []Need{{Text: config.Name + ": no backup key of yours. When the server is gone, nobody can read its copies.", Command: serverCommand(config.Name, "backups", "set", "--new-key")}}
+		return []Need{{Text: config.Name + ": no backup key of yours. When the server is gone, nobody can read its copies.", Command: serverCommand(config.Name, "backup", "set", "--new-key")}}
 	case !config.BackupKey.Confirmed:
-		return []Need{{Text: config.Name + ": your backup key is not confirmed. Without it nobody can read the copies when the server is gone.", Command: serverCommand(config.Name, "backups", "confirm")}}
+		return []Need{{Text: config.Name + ": your backup key is not confirmed. Without it nobody can read the copies when the server is gone.", Command: serverCommand(config.Name, "backup", "confirm")}}
 	}
 	return nil
 }
@@ -147,7 +147,7 @@ func bucketNeeds(config Config) []Need {
 	if config.Bucket == nil || config.Bucket.Locked {
 		return nil
 	}
-	return []Need{{Text: config.Name + ": the bucket is not locked. A hacked server could delete its copies.", Command: serverCommand(config.Name, "backups"), Soft: true}}
+	return []Need{{Text: config.Name + ": the bucket is not locked. A hacked server could delete its copies.", Command: serverCommand(config.Name, "backup"), Soft: true}}
 }
 
 func backupNeeds(config Config, statuses map[string][]protocol.DatabaseBackup) []Need {
@@ -159,7 +159,7 @@ func backupNeeds(config Config, statuses map[string][]protocol.DatabaseBackup) [
 		}
 		copied := slices.ContainsFunc(databases, func(database protocol.DatabaseBackup) bool { return database.CopiedAt != nil })
 		if config.Bucket == nil && !copied {
-			needs = append(needs, Need{Text: app + ": no backup yet.", Command: serverCommand(config.Name, "backups", "set", "--bucket", "<name>")})
+			needs = append(needs, Need{Text: app + ": no backup yet.", Command: serverCommand(config.Name, "backup", "set", "--bucket", "<name>")})
 			continue
 		}
 		for _, database := range databases {
@@ -174,13 +174,13 @@ func backupNeeds(config Config, statuses map[string][]protocol.DatabaseBackup) [
 			if at, ok := protocol.CopyTime(database.CheckedCopy); ok {
 				proven = "Last proven copy: " + at.UTC().Format("Jan 2 15:04 UTC") + "."
 			}
-			needs = append(needs, Need{Text: app + ": " + what + " is not proven. " + proven, Command: build.Name + " backups --app " + app + " --server " + config.Name})
+			needs = append(needs, Need{Text: app + ": " + what + " is not proven. " + proven, Command: build.Name + " backup --app " + app + " --server " + config.Name})
 		}
 	}
 	return needs
 }
 
 func (a *apps) running(ctx context.Context, app string) bool {
-	ids, err := a.output(ctx, "docker", "compose", "-p", a.projectOf(app), "ps", "--status", "running", "--quiet")
+	ids, err := a.output(ctx, "docker", "compose", "-p", app, "ps", "--status", "running", "--quiet")
 	return err == nil && strings.TrimSpace(ids) != ""
 }

@@ -141,12 +141,12 @@ func TestEnvSetNameOrFile(t *testing.T) {
 
 func TestRemoveAppAsksFirst(t *testing.T) {
 	runs, _ := fakeServer(t, "")
-	err := run(context.Background(), []string{"apps", "rm", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{})
+	err := run(context.Background(), []string{"app", "rm", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "--yes") || strings.Contains(readFile(t, runs), "here rm") {
 		t.Fatalf("err = %v, ran %q: want a question first", err, readFile(t, runs))
 	}
 	var out bytes.Buffer
-	if err := run(context.Background(), []string{"apps", "rm", "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader(""), &out); err != nil {
+	if err := run(context.Background(), []string{"app", "rm", "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(readFile(t, runs), "here rm shop") {

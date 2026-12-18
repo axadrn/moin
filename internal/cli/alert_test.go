@@ -23,7 +23,7 @@ func TestAddEmailAlert(t *testing.T) {
 	t.Setenv("PATH", dir)
 	args := []string{"email", "--server", "prod", "--to", "ada@example.com", "--smtp", "smtp.example.com:587", "--user", "alerts@example.com"}
 
-	if err := run(context.Background(), append([]string{"alerts", "add"}, args...), strings.NewReader("secret-password\n"), io.Discard); err != nil {
+	if err := run(context.Background(), append([]string{"alert", "add"}, args...), strings.NewReader("secret-password\n"), io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	var got alert.Destination
@@ -39,10 +39,10 @@ func TestAddEmailAlert(t *testing.T) {
 		t.Errorf("ssh ran with %q", ran)
 	}
 
-	if err := run(context.Background(), append([]string{"alerts", "add"}, args...), strings.NewReader(""), io.Discard); err == nil {
+	if err := run(context.Background(), append([]string{"alert", "add"}, args...), strings.NewReader(""), io.Discard); err == nil {
 		t.Error("an email alert without a password: want an error")
 	}
-	if err := run(context.Background(), append([]string{"alerts", "add"}, append(args, "--password", "secret-password")...), strings.NewReader(""), io.Discard); err == nil {
+	if err := run(context.Background(), append([]string{"alert", "add"}, append(args, "--password", "secret-password")...), strings.NewReader(""), io.Discard); err == nil {
 		t.Error("--password is a flag: want an error")
 	}
 }
@@ -57,7 +57,7 @@ func TestAddWebhookAlertSecret(t *testing.T) {
 	}
 	t.Setenv("PATH", dir)
 	var out strings.Builder
-	if err := run(context.Background(), []string{"alerts", "add", "webhook", "--server", "prod", "--url", "https://hooks.example.com/moin"}, strings.NewReader(""), &out); err != nil {
+	if err := run(context.Background(), []string{"alert", "add", "webhook", "--server", "prod", "--url", "https://hooks.example.com/moin"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
 	var got alert.Destination

@@ -17,7 +17,7 @@ import (
 
 var followThing = Thing{Name: "follow", Does: "Deploy by itself on each new commit or image", Actions: []Action{
 	{Does: "What the apps follow: a branch or an image", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: follow},
-	{Name: "set", Does: "Deploy each new commit of a branch, or each new image of a tag", Flags: []Flag{
+	{Name: "add", Does: "Deploy each new commit of a branch, or each new image of a tag", Flags: []Flag{
 		{"repo", "<url>", "the repo, like git@github.com:you/shop.git"},
 		{"branch", "<name>", "the branch to deploy, like main"},
 		{"image", "<ref>", "deploy each new image under this tag instead, like ghcr.io/you/shop:main"},
@@ -61,7 +61,7 @@ func follow(ctx context.Context, c *Call) error {
 		}
 	}
 	if len(list) > 0 {
-		hint(stdout, "Follow a branch with", build.Name+" follow set --repo <url> --branch <name> "+listTarget(list[0].Server, list[0].App, len(list) > 1))
+		hint(stdout, "Follow a branch with", build.Name+" follow add --repo <url> --branch <name> "+listTarget(list[0].Server, list[0].App, len(list) > 1))
 	}
 	return nil
 }
@@ -76,8 +76,8 @@ type appFollow struct {
 }
 
 var (
-	followBranchLine = build.Name + " follow set --repo <url> --branch <name> --app <app> --server <server>"
-	followImageLine  = build.Name + " follow set --image <ref> --app <app> --server <server>"
+	followBranchLine = build.Name + " follow add --repo <url> --branch <name> --app <app> --server <server>"
+	followImageLine  = build.Name + " follow add --image <ref> --app <app> --server <server>"
 )
 
 func followSet(ctx context.Context, c *Call) error {
@@ -87,9 +87,9 @@ func followSet(ctx context.Context, c *Call) error {
 	image := c.Flag("image")
 	switch {
 	case image != "" && (repo != "" || branch != ""):
-		return fmt.Errorf("follow set takes --image, or --repo and --branch, not both. Type: `%s`, or `%s`", followBranchLine, followImageLine)
+		return fmt.Errorf("follow add takes --image, or --repo and --branch, not both. Type: `%s`, or `%s`", followBranchLine, followImageLine)
 	case image == "" && (repo == "" || branch == ""):
-		return fmt.Errorf("follow set needs --repo and --branch, or --image. Type: `%s`, or `%s`", followBranchLine, followImageLine)
+		return fmt.Errorf("follow add needs --repo and --branch, or --image. Type: `%s`, or `%s`", followBranchLine, followImageLine)
 	}
 	if image == "" && !daemon.ValidRepo(repo) {
 		return daemon.ErrRepoWithSecret

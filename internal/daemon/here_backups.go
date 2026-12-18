@@ -51,7 +51,7 @@ func BackupHere(ctx context.Context, dir, app string, out io.Writer) ([]Copied, 
 	b := newBackups(a)
 	if !b.on() {
 		name := b.config().Name
-		return nil, fmt.Errorf("`%s backups add` copies into a bucket, and %s has none: set one with `%s`. Without one, the copies on its schedule go to %s cloud, when it watches %s", build.Name, name, serverCommand(name, "backups", "set", "--bucket", "<name>"), build.Name, name)
+		return nil, fmt.Errorf("`%s backup add` copies into a bucket, and %s has none: set one with `%s`. Without one, the copies on its schedule go to %s cloud, when it watches %s", build.Name, name, serverCommand(name, "backup", "set", "--bucket", "<name>"), build.Name, name)
 	}
 	databases := b.databases(ctx, app)
 	if len(databases) == 0 {
@@ -126,7 +126,7 @@ func restoreHere(ctx context.Context, b *backups, r Restore, out io.Writer) (Res
 	request := protocol.BackupRestore{ID: newRestoreID(), App: r.App, Database: database.Path}
 	if undo, ok := strings.CutPrefix(r.To, undoPrefix); ok {
 		if !protocol.ValidCopyID(undo) {
-			return Restored{}, fmt.Errorf("%q is not an undo. See them with `%s`", r.To, appCommand(r.App, "backups"))
+			return Restored{}, fmt.Errorf("%q is not an undo. See them with `%s`", r.To, appCommand(r.App, "backup"))
 		}
 		request.Undo = undo
 	} else {
@@ -166,7 +166,7 @@ func (b *backups) copyFor(ctx context.Context, app string, database protocol.Dat
 		}
 	}
 	if err != nil {
-		return "", fmt.Errorf("%q is not a copy, a time like 2026-11-27T14:07 (UTC) or an undo. See them with `%s`", to, appCommand(app, "backups"))
+		return "", fmt.Errorf("%q is not a copy, a time like 2026-11-27T14:07 (UTC) or an undo. See them with `%s`", to, appCommand(app, "backup"))
 	}
 	copies, err := b.copies(ctx, app, database)
 	if err != nil {
