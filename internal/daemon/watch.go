@@ -156,8 +156,8 @@ func (w *watch) look(ctx context.Context) {
 	if _, _, err := loadSecurity(); err != nil && mistake == nil {
 		problems["security"] = alert.Message{Server: config.Name, Title: "what is closed cannot be read", Text: err.Error() + ". Nothing closes or opens until it is fixed."}
 	}
-	maps.Copy(problems, tailnetAlerts(ctx, config.Name))
-	maps.Copy(problems, w.apps.certificateAlerts(ctx, config.Name))
+	maps.Copy(problems, tailnetProblems(ctx, config.Name))
+	maps.Copy(problems, w.apps.certificateProblems(ctx, config.Name))
 	w.report(ctx, config, containers, statuses, problems)
 	w.alert(ctx, config, problems)
 	w.save()

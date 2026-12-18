@@ -111,12 +111,12 @@ func KeyExpiryHint(name string) string {
 	return "Turn off key expiry for it: Tailscale admin console, Machines, " + machine + ", the ⋯ menu, Disable key expiry."
 }
 
-func tailnetAlerts(ctx context.Context, server string) map[string]alert.Message {
-	alerts := map[string]alert.Message{}
+func tailnetProblems(ctx context.Context, server string) map[string]alert.Message {
+	problems := map[string]alert.Message{}
 	for _, need := range tailnetNeeds(ctx, time.Now()) {
-		alerts[need.key] = alert.Message{Server: server, Title: need.title, Text: need.text}
+		problems[need.key] = alert.Message{Server: server, Title: need.title, Text: need.text}
 	}
-	return alerts
+	return problems
 }
 
 func tailnetStatusNeeds(ctx context.Context, server string) []Need {
