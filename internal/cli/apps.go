@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -295,6 +296,50 @@ func (l *lineWriter) flush() {
 		fmt.Fprintln(l.w, l.format(string(l.rest)))
 		l.rest = nil
 	}
+}
+
+func execArgs(args []string) (own, command []string) {
+	cut := slices.Index(args, "--")
+	if cut < 0 {
+		return args, nil
+	}
+	return args[:cut], args[cut+1:]
+}
+
+func execCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
+	own, command := execArgs(args)
+	flags := newFlags("exec", "exec --app <app> --server <server> [--service web] -- <command> [args]").withApp()
+	service := flags.String("service", "", flags.does("service"))
+	flags.command = command
+	if err := flags.parse(own); err != nil {
+		return err
+	}
+	app, _, err := appFlags(ctx, flags, 0)
+	if err != nil {
+		return err
+	}
+	if len(command) == 0 {
+		return fmt.Errorf("name the command after --, like `%s exec --app %s --server %s -- ls`", build.Name, app, flags.serverNamed())
+	}
+	tty := isTerminal(stdin)
+	line := []string{"exec", app}
+	if *service != "" {
+		line = append(line, "--service", *service)
+	}
+	if tty {
+		line = append(line, "--tty")
+	}
+	line = append(append(line, "--"), command...)
+	return onApp(ctx, flags, app, func(server string) error {
+		cmd := sshCommand(ctx, server, asRoot(hereLine(line...)), tty)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, raw(stdout), os.Stderr
+		err := cmd.Run()
+		var exit *exec.ExitError
+		if errors.As(err, &exit) {
+			return exitCode(exit.ExitCode())
+		}
+		return err
+	})
 }
 
 func appState(w io.Writer, app daemon.AppStatus) string {

@@ -151,6 +151,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		return restart(ctx, command, rest, stdout)
 	case "logs":
 		return logs(ctx, rest, stdout)
+	case "exec":
+		return execCommand(ctx, rest, stdin, stdout)
 	case "env":
 		return env(ctx, rest, stdin, stdout)
 	case "domains":
@@ -159,6 +161,8 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		return networks(ctx, rest, stdin, stdout)
 	case "password":
 		return password(ctx, rest, stdin, stdout)
+	case "sql":
+		return sqlCommand(ctx, rest, stdin, stdout)
 	case "keys":
 		return keys(ctx, rest, stdin, stdout)
 	case "catalog":

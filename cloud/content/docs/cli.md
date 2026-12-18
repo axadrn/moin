@@ -163,6 +163,7 @@ In the tables below, `…` stands for `--app <app> --server <server>`, which eve
 | `moin stop …` | stop the app. It stays stopped after a reboot, until `moin start`. Its data stays |
 | `moin start …` | start a stopped app |
 | `moin logs …` | the last 200 lines. `--follow` keeps printing new ones, `--tail 1000` shows more. `--json` prints them as a list of time, container and line |
+| `moin exec … -- <command>` | run one command in the app's container. `--service db` picks another service |
 | `moin follow` | what every app follows: a branch, an image, or nothing, and the last problem. `--app` and `--server` narrow it |
 | `moin follow set --repo <url> --branch <name> …` | the server deploys each new commit of the branch, read with a deploy key. Both written out: no default branch, nothing read from your folder. [Deploy from CI](/docs/deploy#deploy-from-ci) |
 | `moin follow set --image <ref> …` | the server deploys each new image your CI pushes under the tag, like `ghcr.io/you/my-app:main`. [Deploy after your tests pass](/docs/deploy#deploy-after-your-tests-pass) |
@@ -204,10 +205,13 @@ A deploy only moves forward. Before it sends your folder, moin asks the server w
 | `moin backups` | on top, where the copies of each server it shows go: its bucket (never the secret), whether that is locked, moin cloud, and whether your backup key is confirmed. Then the copies of every app, in your bucket and in moin cloud, one table with WHERE. Each app's schedule, the last 10 restore checks, and which copy each proved. `--app` and `--server` narrow it. It changes no setting. It only checks the bucket's lock again |
 | `moin backups … --from <server>` | the copies another server made, like one that is gone |
 | `moin backups add …` | a copy now |
-| `moin backups restore … --to <copy>` | go back to a copy from `moin backups`, a time like `2026-11-27T14:07` in UTC, or `undo-…`. From the bucket or moin cloud. It asks first, and keeps the data from before as an undo. Without `--to` it lists the newest copies and stops |
+| `moin backups restore … --to <copy>` | go back to a copy from `moin backups`, a time like `2026-11-27T14:07` in UTC, `undo-…`, or `before-sql`. From the bucket or moin cloud. It asks first, and keeps the data from before as an undo. Without `--to` it lists the newest copies and stops |
 | `moin backups restore … --from <server> --to <copy>` | restore a copy another server made. It needs your backup key: `--key-file key.txt`, `--key-file -` for stdin, or else it is asked |
 | `moin backups download … --copy <copy>` | one copy as a file on your laptop, opened with your backup key. `--out file` where, `--out -` stdout, `--key-file` the key from a file. Without `--copy` it lists the newest copies and stops. [Download a copy](/docs/backups#download-a-copy) |
 | `moin backups set … --every 1h --keep 30d` | how often the app is copied, and how long each copy stays. Give one or both. Each app has its own: every hour, kept 7 days, until you set it. [How often](/docs/backups#how-often) |
+| `moin sql "<query>" …` | the rows of a query on the app's database. It only reads. `--limit 200` rows at most, `--db <name>` when the app has several. [Look at your data](/docs/backups#look-at-your-data) |
+| `moin sql --tables …` | the tables of the database |
+| `moin sql "<statement>" --write …` | change the data. moin shows the statement, asks, takes a copy, then runs it in one transaction. Undo it with `moin backups restore --app <app> --server <server> --to before-sql` |
 | `moin backups set --server <server> --bucket <name>` | set the server's bucket. moin asks for what you left out, and the secret key. Then it shows your backup key once, on a terminal |
 | `moin backups set --server <server> --new-key` | a new backup key of yours, shown once, only on a terminal. It asks first when the server has one |
 | `moin backups set --server <server> --public-key age1pq1…` | a backup key you have, like the one of your other server |
@@ -307,7 +311,7 @@ Then, on your laptop: `moin watcher disconnect <url> --server my-server` for eac
 
 ## Asking first
 
-A command that deletes or replaces something asks first, like a restore, `moin keys rm`, `moin registry rm` or `moin domains rm`. On a terminal you answer `y`. In a script it needs `--yes`, or it stops.
+A command that deletes or replaces something asks first, like a restore, `moin sql --write`, `moin keys rm`, `moin registry rm` or `moin domains rm`. On a terminal you answer `y`. In a script it needs `--yes`, or it stops.
 
 ## For scripts: --json
 
@@ -324,7 +328,7 @@ A list is always a list, also with one entry. `moin backups --json` has `servers
 
 `moin logs --json` prints the lines there are. It takes no `--follow`.
 
-A command that fails exits with a code other than 0, and says why.
+A command that fails exits with a code other than 0, and says why. `moin exec` exits with the code of the command it ran.
 
 ## New versions
 

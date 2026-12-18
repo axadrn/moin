@@ -8,15 +8,16 @@ import (
 )
 
 type App struct {
-	Current  int               `json:"current,omitempty"`
-	Stopped  bool              `json:"stopped,omitempty"`
-	Project  string            `json:"project,omitempty"`
-	Volumes  map[string]string `json:"volumes,omitempty"`
-	Images   []string          `json:"images,omitempty"`
-	Domains  []Domain          `json:"domains,omitempty"`
-	Networks []Network         `json:"networks,omitempty"`
-	Password *Password         `json:"password,omitempty"`
-	Follow   *Follow           `json:"follow,omitempty"`
+	Current   int               `json:"current,omitempty"`
+	Stopped   bool              `json:"stopped,omitempty"`
+	Project   string            `json:"project,omitempty"`
+	Volumes   map[string]string `json:"volumes,omitempty"`
+	Images    []string          `json:"images,omitempty"`
+	BeforeSQL *sqlNote          `json:"before_sql,omitempty"`
+	Domains   []Domain          `json:"domains,omitempty"`
+	Networks  []Network         `json:"networks,omitempty"`
+	Password  *Password         `json:"password,omitempty"`
+	Follow    *Follow           `json:"follow,omitempty"`
 }
 
 func (a *apps) appFile(app string) string { return filepath.Join(a.appDir(app), "app.json") }

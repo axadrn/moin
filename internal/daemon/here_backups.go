@@ -105,6 +105,12 @@ func restoreHere(ctx context.Context, a *apps, r Restore, out io.Writer) (Restor
 	if err := a.mustHave(r.App); err != nil {
 		return Restored{}, err
 	}
+	if r.To == BeforeSQL {
+		var err error
+		if r.Database, r.To, err = a.beforeSQLCopy(r.App); err != nil {
+			return Restored{}, err
+		}
+	}
 	b := a.backups
 	b.other = r.From
 	if r.Key != "" {

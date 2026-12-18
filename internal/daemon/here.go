@@ -128,6 +128,32 @@ func LogsHere(ctx context.Context, dir, app string, tail int, follow bool, out i
 	return runTo(ctx, out, os.Stderr, nil, "docker", args...)
 }
 
+func ExecHere(ctx context.Context, dir, app, service string, tty bool, argv []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	a := newApps(dir)
+	if err := a.mustHave(app); err != nil {
+		return err
+	}
+	if len(argv) == 0 || argv[0] == "" {
+		return errors.New("no command")
+	}
+	if a.stoppedOnPurpose(app) {
+		return fmt.Errorf("%s is stopped. Start it with `%s`", app, appCommand(app, "start"))
+	}
+	detected := a.live(app)
+	if service == "" {
+		service = detected.Service
+	}
+	if !validService(service) {
+		return fmt.Errorf("%q is not a service name", service)
+	}
+	args := a.composeArgs(app, a.composeJSON(app), "exec")
+	if !tty {
+		args = append(args, "-T")
+	}
+	args = append(append(args, service), argv...)
+	return runTo(ctx, stdout, stderr, stdin, "docker", args...)
+}
+
 func (a *apps) newStart(app string) protocol.DeployStart {
 	return protocol.DeployStart{
 		DeployID: newDeployID(),

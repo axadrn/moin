@@ -159,7 +159,7 @@ func TestCommandTableShapes(t *testing.T) {
 		t.Fatal(err)
 	}
 	destructive := []string{"rollback", "backups restore", "watcher disconnect", "daemon uninstall"}
-	nonReading := []string{"rollback", "restart", "stop", "start", "secure", "update", "unlock"}
+	nonReading := []string{"rollback", "restart", "stop", "start", "exec", "secure", "update", "unlock"}
 	for _, group := range groups {
 		for _, row := range group.Commands {
 			flags := make(map[string]bool, len(row.Flags))

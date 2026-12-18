@@ -352,14 +352,43 @@ An undo stays as long as the copies do: 7 days, unless [`moin backups set --keep
 
 ## Look at your data
 
-moin has no command for it. Use your database's own client, in its container, on the server:
-
 ```bash
-ssh my-server
-docker compose -p my-app exec db psql -U postgres
+moin sql --app my-app --server my-server --tables
+moin sql "SELECT id, email FROM users ORDER BY id DESC" --app my-app --server my-server
 ```
 
-`my-app` is the app's Compose project and `db` its database service. [Run a command](/docs/deploy#run-a-command) says how to find both. Before you change data, take a copy: `moin backups add --app my-app --server my-server`.
+```text
+id   email
+42   ada@example.com
+41   NULL
+```
+
+- It asks the database your app runs on: SQLite, Postgres, MySQL or MariaDB. Nothing to install, no port to open. moin reads a SQLite file itself. Postgres and MySQL are asked by the client in their own container.
+- It only reads. A statement that would change something fails, and says so.
+- 200 rows come back at most. `--limit 1000` takes more. A long value is cut in the table. `--json` prints all of it.
+- An app with several databases: moin asks which one, or `--db <name>` names it, as `moin backups --app my-app --server my-server` lists them.
+
+To change data, add `--write`:
+
+```bash
+moin sql "UPDATE users SET plan = 'pro' WHERE id = 42" --app my-app --server my-server --write
+```
+
+```text
+  UPDATE users SET plan = 'pro' WHERE id = 42
+✓ Run this on my-app? moin takes a copy of the database first. yes
+copying postgres-db
+running the statement
+✓ 1 row changed in postgres-db of my-app
+  Undo it with moin backups restore --app my-app --server my-server --to before-sql
+```
+
+1. moin shows the statement and asks. Scripts pass `--yes`.
+2. It takes a copy of the database into your bucket, like `moin backups add`.
+3. It runs the statement in one transaction. If it fails, nothing changed. One exception: MySQL and MariaDB keep a `CREATE`, `ALTER` or `DROP` right away.
+4. `moin backups restore --app my-app --server my-server --to before-sql` goes back to the copy from before your last write. It is a restore: what the app wrote since goes too.
+
+A server without a bucket has no place for the copy. Set one, or write without a copy: `--no-copy`.
 
 ## When the server is gone
 
