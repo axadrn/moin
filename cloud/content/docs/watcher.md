@@ -114,7 +114,7 @@ A webhook gets each alert as a JSON `POST`:
 | `config` | the config has a mistake |
 | `tailnet` | Tailscale does not run, or its key expires soon |
 | `watchers` | no watcher is reachable |
-| `test` | `moin alerts add` or `moin alerts test` |
+| `test` | `moin alerts add` |
 
 A new webhook comes with a signing secret, shown once. Every post carries `X-Moin-Signature: sha256=` and the hex HMAC-SHA256 of the body. Check it before you trust a post:
 
@@ -289,7 +289,7 @@ alerts:
 - Only its owner may read it: `chmod 600`. Else the watcher does not start.
 - A key it does not know is an error.
 - A server's name here is the server's own name, `name:` in its [config](/docs/config). `moin servers add` sets it.
-- The watcher knows a server by its token. After `moin servers rename`, the server reports with its new name, and the watcher follows: it writes the new name here itself. Only that name changes in the file. A name another server has here is refused, and that server shows silent.
+- The watcher knows a server by its token. A report with another name than its token's is refused.
 
 `moin watcher run` takes three flags:
 

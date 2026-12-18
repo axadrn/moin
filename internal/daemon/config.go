@@ -30,7 +30,6 @@ func ConfigFile() string {
 
 type Config struct {
 	Name         string              `yaml:"name,omitempty"`
-	FormerNames  []string            `yaml:"former_names,omitempty"`
 	Watchers     []Watcher           `yaml:"watchers,omitempty"`
 	Alerts       []alert.Destination `yaml:"alerts,omitempty"`
 	Bucket       *Bucket             `yaml:"bucket,omitempty"`

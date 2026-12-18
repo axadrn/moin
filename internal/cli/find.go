@@ -82,10 +82,7 @@ func missing(ctx context.Context, flags *flagSet) error {
 	if server := flags.serverNamed(); server != "" {
 		servers = []string{server}
 	}
-	on, ok, err := asking(ctx)
-	if err != nil {
-		return err
-	}
+	on, ok := onTerminal(ctx)
 	if !ok {
 		return stopMissing(flags, servers, askServers(ctx, servers))
 	}
@@ -394,10 +391,7 @@ func serverFlags(ctx context.Context, flags *flagSet, words int) (server string,
 		if len(servers) == 0 {
 			return "", nil, fmt.Errorf("no server yet. Add one: `%s servers add <user@host>`", build.Name)
 		}
-		on, ok, err := asking(ctx)
-		if err != nil {
-			return "", nil, err
-		}
+		on, ok := onTerminal(ctx)
 		if ok {
 			var choices []terminal.Choice
 			for _, name := range servers {

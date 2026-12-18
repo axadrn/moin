@@ -170,10 +170,7 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 	if len(args) > 0 && args[0] == "rm" {
 		return removeServerCommand(ctx, args[1:], stdin, stdout)
 	}
-	if len(args) > 0 && args[0] == "rename" {
-		return renameServerCommand(ctx, args[1:], stdout)
-	}
-	flags := newFlags("servers", "servers [--json], or servers add <user@host>, or servers rm|rename --server <server>").withJSON()
+	flags := newFlags("servers", "servers [--json], or servers add <user@host>, or servers rm --server <server>").withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
@@ -279,7 +276,7 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 			return err
 		}
 	case *name != "" && *name != status.Name:
-		return fmt.Errorf("this server is called %s. A new name for your whole team: `%s servers rename <new-name> --server %s`", status.Name, build.Name, status.Name)
+		return fmt.Errorf("this server is called %s. Its name stays: `%s servers add %s` without --name", status.Name, build.Name, line.target)
 	default:
 		*name = status.Name
 	}
@@ -329,7 +326,7 @@ func askName(ctx context.Context, target, given string) (string, error) {
 
 func nameFree(name, target string) error {
 	if line, ok := findServer(name); ok && line.target != target {
-		return fmt.Errorf("you have a server named %s already, at %s. Another server: give one a new name for your whole team, `%s servers rename <new-name> --server %s`. The same one at a new address: `%s servers rm --server %s` first", name, line.target, build.Name, name, build.Name, name)
+		return fmt.Errorf("you have a server named %s already, at %s. The same one at a new address: `%s servers rm --server %s` first. Another server: add it with another name", name, line.target, build.Name, name)
 	}
 	return nil
 }
@@ -353,54 +350,6 @@ func removeServerCommand(ctx context.Context, args []string, stdin io.Reader, st
 		return err
 	}
 	done(stdout, "%s forgot %s. Nothing changed on the server", build.Name, server)
-	return nil
-}
-
-func renameServerCommand(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("servers rename", "servers rename <new-name> --server <server>").withServer()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	server, rest, err := serverFlags(ctx, flags, 1)
-	if err != nil {
-		return err
-	}
-	if len(rest) != 1 {
-		return flags.wrong()
-	}
-	name := rest[0]
-	if err := daemon.CheckServerName(name); err != nil {
-		return err
-	}
-	if _, ok := findServer(name); ok {
-		return fmt.Errorf("you have a server named %s already. Pick another name", name)
-	}
-	reach := tailnetAddress(ctx, server)
-	if reach != "" {
-		if err := setAddress(server, reach); err != nil {
-			return err
-		}
-	}
-	var renamed daemon.Renamed
-	if err := sshJSON(ctx, server, []string{"servers", "rename", name}, nil, &renamed); err != nil {
-		return err
-	}
-	line, _ := findServer(server)
-	line.name = name
-	if err := saveServer(line); err != nil {
-		return err
-	}
-	done(stdout, "%s is called %s now, for your whole team", server, name)
-	if renamed.Tailscale != "" {
-		fmt.Fprintln(stdout, terminal.Warn("Tailscale kept its old name: "+renamed.Tailscale))
-	}
-	if reach != "" {
-		note(stdout, build.Name+" reaches "+name+" at "+reach+" from now on, its tailnet address.")
-	}
-	if len(renamed.FormerNames) > 0 {
-		note(stdout, "Copies from before stay where they are, in "+strings.Join(renamed.FormerNames, "/ and ")+"/ in the bucket, until they expire. New ones go to "+name+"/.")
-	}
-	note(stdout, "Other laptops follow the next time they run `"+build.Name+"`, `"+build.Name+" servers` or `"+build.Name+" apps`.")
 	return nil
 }
 
@@ -536,34 +485,7 @@ func askServers(ctx context.Context, servers []string) []serverRow {
 		})
 	}
 	wait.Wait()
-	for i, row := range rows {
-		if row.err == nil {
-			rows[i].server = followName(row.server, row.status, os.Stderr)
-		}
-	}
 	return rows
-}
-
-func followName(server string, status daemon.Status, said io.Writer) string {
-	if status.Name == "" || status.Name == server || !daemon.ValidServerName(status.Name) {
-		return server
-	}
-	line, ok := findServer(server)
-	if !ok {
-		return server
-	}
-	line.name = status.Name
-	if other, ok := findServer(line.name); ok {
-		printError(said, fmt.Errorf("%s calls itself %s, and you have a server %s already, at %s. The same server twice? Forget one: `%s servers rm --server %s`", server, line.name, line.name, other.target, build.Name, server))
-		return server
-	}
-	if err := saveServer(line); err != nil {
-		printError(said, err)
-		return server
-	}
-	_ = forgetServer(server)
-	fmt.Fprintln(said, terminal.Muted.Render(server+" is called "+line.name+" now. This laptop follows."))
-	return line.name
 }
 
 func quietStatus(ctx context.Context, server string) (daemon.Status, error) {

@@ -16,7 +16,6 @@ type CLI struct {
 	Latest         string
 	Update         func(server string) []string
 	Status         func(ctx context.Context, server string) (daemon.Status, error)
-	Follow         func(server string, status daemon.Status) string
 	Logs           func(ctx context.Context, server, app string, out io.Writer) error
 	Backups        func(ctx context.Context, server, app string, said io.Writer) ([]protocol.DatabaseBackup, error)
 	Releases       func(ctx context.Context, server, app string, said io.Writer) ([]daemon.Release, error)

@@ -203,43 +203,14 @@ func (s *site) receive(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if got.Server != name {
-		if err := s.rename(token, got.Server); err != nil {
-			http.Error(rw, err.Error(), http.StatusBadRequest)
-			return
-		}
+		http.Error(rw, "this token is for server "+name+", not "+got.Server, http.StatusBadRequest)
+		return
 	}
 	if err := s.watcher.Receive(got.Server, got); err != nil {
 		http.Error(rw, err.Error(), http.StatusBadRequest)
 		return
 	}
 	rw.WriteHeader(http.StatusNoContent)
-}
-
-func (s *site) rename(token, name string) error {
-	if err := CheckName(name); err != nil {
-		return err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	old, ok := s.nameOf(token)
-	switch {
-	case !ok:
-		return errors.New("unknown token")
-	case old == name:
-		return nil
-	}
-	if _, taken := s.config.Servers[name]; taken {
-		return fmt.Errorf("this token is for server %s, and %s is another server here", old, name)
-	}
-	if err := renameInConfig(s.configPath, old, name); err != nil {
-		slog.Error("follow a renamed server", "server", old, "name", name, "error", err)
-		return fmt.Errorf("this watcher cannot write the new name %s into its config", name)
-	}
-	delete(s.config.Servers, old)
-	s.config.Servers[name] = token
-	s.watcher.Rename(old, name)
-	slog.Info("a server has a new name", "server", old, "name", name)
-	return nil
 }
 
 func (s *site) serverOf(token string) (string, bool) {

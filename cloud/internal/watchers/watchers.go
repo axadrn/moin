@@ -144,10 +144,7 @@ func (ws *Watchers) Receive(token string, r report.Report) error {
 		return err
 	}
 	if r.Server != name {
-		if err := ws.rename(w, id, token, r.Server); err != nil {
-			return err
-		}
-		name = r.Server
+		return fmt.Errorf("this token is for server %s, not %s", name, r.Server)
 	}
 	before, at, hadOne := w.Last(name)
 	if err := w.Receive(name, r); err != nil {
@@ -162,26 +159,6 @@ func (ws *Watchers) Receive(token string, r report.Report) error {
 		slog.Error("count a report", "error", err)
 	}
 	return ws.store.StartTrial(id, now)
-}
-
-func (ws *Watchers) rename(w *watcher.Watcher, id, token, name string) error {
-	if err := watcher.CheckName(name); err != nil {
-		return err
-	}
-	ws.names.Lock()
-	defer ws.names.Unlock()
-	old, err := ws.store.RenameServer(token, name)
-	switch {
-	case errors.Is(err, workspace.ErrNotFound):
-		return ErrUnknownToken
-	case errors.Is(err, workspace.ErrNameTaken):
-		return fmt.Errorf("this token is for server %s, and another server of this workspace is called %s", old, name)
-	case err != nil || old == name:
-		return err
-	}
-	w.Rename(old, name)
-	slog.Info("a server has a new name", "workspace", id, "server", old, "name", name)
-	return nil
 }
 
 func (ws *Watchers) Changed(id string) error {

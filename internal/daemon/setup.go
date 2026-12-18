@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
-	"slices"
 
 	"github.com/axadrn/moin/internal/build"
 )
@@ -75,38 +74,4 @@ func nameServer(name string) error {
 		}
 		return nil
 	})
-}
-
-type Renamed struct {
-	FormerNames []string `json:"former_names"`
-	Tailscale   string   `json:"tailscale,omitempty"`
-}
-
-func RenameServerHere(ctx context.Context, name string) (Renamed, error) {
-	if err := CheckServerName(name); err != nil {
-		return Renamed{}, err
-	}
-	var renamed Renamed
-	err := changeConfig(func(config *Config) error {
-		if config.Name == name {
-			return fmt.Errorf("this server is called %s already", name)
-		}
-		old := named(*config).Name
-		config.Name = name
-		config.FormerNames = slices.DeleteFunc(config.FormerNames, func(former string) bool { return former == name })
-		if config.Bucket != nil && old != "" && old != name && !slices.Contains(config.FormerNames, old) {
-			config.FormerNames = append(config.FormerNames, old)
-		}
-		renamed.FormerNames = config.FormerNames
-		return nil
-	})
-	if err != nil {
-		return Renamed{}, err
-	}
-	if state, _ := tailscaleStatus(ctx); state == "Running" {
-		if out, err := exec.CommandContext(ctx, "tailscale", "set", "--hostname="+name).CombinedOutput(); err != nil {
-			renamed.Tailscale = lastLine(string(out))
-		}
-	}
-	return renamed, nil
 }

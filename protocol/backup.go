@@ -33,12 +33,11 @@ type Check struct {
 }
 
 type Copy struct {
-	ID     string    `json:"id"`
-	At     time.Time `json:"at"`
-	Size   int64     `json:"size"`
-	Plain  bool      `json:"plain,omitempty"`
-	Where  string    `json:"where,omitempty"`
-	Folder string    `json:"folder,omitempty"`
+	ID    string    `json:"id"`
+	At    time.Time `json:"at"`
+	Size  int64     `json:"size"`
+	Plain bool      `json:"plain,omitempty"`
+	Where string    `json:"where,omitempty"`
 }
 
 type BackupRestore struct {

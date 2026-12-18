@@ -85,23 +85,6 @@ func (s *state) forgetUnsent(own []alert.Destination) {
 	})
 }
 
-func (s *state) rename(old, name string) {
-	if srv := s.Servers[old]; srv != nil {
-		s.Servers[name] = srv
-		delete(s.Servers, old)
-	}
-	for _, d := range s.Domains {
-		if d.Server == old {
-			d.Server = name
-		}
-	}
-	for i := range s.Outages {
-		if s.Outages[i].Server == old {
-			s.Outages[i].Server = name
-		}
-	}
-}
-
 func (s *state) destinations(server string, own []alert.Destination) []alert.Destination {
 	var out []alert.Destination
 	if srv := s.Servers[server]; srv != nil {

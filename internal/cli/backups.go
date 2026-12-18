@@ -737,8 +737,6 @@ func alerts(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		return addAlert(ctx, args[1:], stdin, stdout)
 	case "rm":
 		return removeAlert(ctx, args[1:], stdin, stdout)
-	case "test":
-		return testAlerts(ctx, args[1:], stdin, stdout)
 	}
 	flags := newFlags("alerts", "alerts [--server <server>] [--json]").withServer().withJSON()
 	if err := flags.parse(args); err != nil {
@@ -925,21 +923,5 @@ func removeAlert(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		return err
 	}
 	done(stdout, "Removed alert %s from %s", number, server)
-	return nil
-}
-
-func testAlerts(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("alerts test", "alerts test --server <server>").withServer()
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	server, _, err := serverFlags(ctx, flags, 0)
-	if err != nil {
-		return err
-	}
-	if err := sshRun(ctx, server, hereLine("alerts", "test"), nil, io.Discard, os.Stderr); err != nil {
-		return err
-	}
-	done(stdout, "A test alert went out from %s", server)
 	return nil
 }

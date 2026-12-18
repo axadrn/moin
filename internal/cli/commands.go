@@ -160,13 +160,11 @@ var commandTable = []commandGroup{
 	{"Servers", []commandRow{
 		{"servers", "", "Your servers and their watchers", []commandFlag{flagJSON}},
 		{"servers rm", "", "Forget one. Nothing changes on it", []commandFlag{flagServer, flagYes}},
-		{"servers rename", "<new-name>", "A new name for the whole team. Old copies stay where they are", []commandFlag{flagServer}},
 		{"keys", "", "The SSH keys that may log in as root", []commandFlag{flagServer, flagJSON}},
 		{"keys add", "<file.pub>", "Let one more key in, named after its person", []commandFlag{
 			{"name", "<person>", "who the key is for, like anna; one key per name. Asked on a terminal"},
 			flagServer,
 		}},
-		{"keys rename", "<name|fingerprint> <new-name>", "Give a key another name", []commandFlag{flagServer}},
 		{"keys rm", "<name|fingerprint>", "Take a key out. Then it says what to change", []commandFlag{flagServer, flagYes}},
 		{"registry", "", "The registries it is logged in to for private images", []commandFlag{flagServer, flagJSON}},
 		{"registry set", "<registry> <user>", "Log it in. The token is asked", []commandFlag{flagServer}},
@@ -183,7 +181,6 @@ var commandTable = []commandGroup{
 			flagServer,
 		}},
 		{"alerts rm", "<n>", "Remove one", []commandFlag{flagServer, flagYes}},
-		{"alerts test", "", "Send a test alert", []commandFlag{flagServer}},
 		{"secure", "", "SSH only over Tailscale. A firewall for the rest", []commandFlag{
 			{"tunnel", "off", "off: the web on ports 80 and 443 again, not through the tunnel"},
 			flagServer,
@@ -217,9 +214,6 @@ var commandTable = []commandGroup{
 		}},
 	}},
 	{"", []commandRow{
-		{"config set", "--picker off", "Never ask for a missing --app or --server", []commandFlag{
-			{"picker", "<on|off>", "on a terminal, ask for a missing --app or --server; on by default"},
-		}},
 		{"version", "", "Show the version", []commandFlag{flagJSON}},
 		{"help", "", "Show this help", []commandFlag{flagJSON}},
 	}},
