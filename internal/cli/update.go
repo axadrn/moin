@@ -180,6 +180,9 @@ func updateServers(ctx context.Context, stdout io.Writer) error {
 	for i, server := range servers {
 		info, err := probe(ctx, server)
 		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
 			warn(stdout, explain(err))
 			missed = append(missed, server)
 			continue
