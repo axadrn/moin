@@ -177,7 +177,7 @@ func (a *apps) joinLocked(ctx context.Context, app, main string) error {
 		return err
 	}
 	containers, err := a.output(ctx, "docker", "ps", "-a",
-		"--filter", "label=com.docker.compose.project="+a.projectOf(app),
+		"--filter", "label=com.docker.compose.project="+app,
 		"--filter", "label=com.docker.compose.oneoff=False",
 		"--format", `{{.Names}} {{.Label "com.docker.compose.service"}}`)
 	if err != nil {
