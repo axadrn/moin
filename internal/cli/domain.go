@@ -86,7 +86,7 @@ func changeDomain(ctx context.Context, c *Call, verb string) error {
 		if service != "" {
 			command = append(command, service)
 		}
-		result, err := runRelease(ctx, server, command, nil, stdout, "starting "+app+" with its domains")
+		result, err := streamDeploy(ctx, server, command, nil, stdout, "starting "+app+" with its domains")
 		if err != nil {
 			return err
 		}

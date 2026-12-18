@@ -8,7 +8,7 @@ import (
 )
 
 func TestPasswordSetComesOnStdin(t *testing.T) {
-	runs, stdin := fakeServer(t, `{"app":"shop","release":4,"addresses":["https://shop.example.com"]}`)
+	runs, stdin := fakeServer(t, `{"app":"shop","deploy":4,"addresses":["https://shop.example.com"]}`)
 	var out bytes.Buffer
 	if err := run(context.Background(), []string{"password", "set", "--app", "shop", "--user", "ada", "--server", "prod"}, strings.NewReader("open sesame\n"), &out); err != nil {
 		t.Fatal(err)

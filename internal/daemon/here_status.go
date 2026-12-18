@@ -33,7 +33,7 @@ type Need struct {
 
 type AppStatus struct {
 	Name      string    `json:"name"`
-	Release   int       `json:"release"`
+	Deploy    int       `json:"deploy"`
 	Running   bool      `json:"running"`
 	Stopped   bool      `json:"stopped,omitempty"`
 	Addresses []string  `json:"addresses"`
@@ -92,15 +92,15 @@ func StatusHere(ctx context.Context, dir string) Status {
 	}
 	published := a.published(ctx)
 	for _, app := range a.names() {
-		release := a.current(app)
-		if release == 0 {
+		number := a.current(app)
+		if number == 0 {
 			continue
 		}
 		detected := a.live(app)
-		record := a.record(app, release)
+		record := a.record(app, number)
 		entry := AppStatus{
 			Name:      app,
-			Release:   release,
+			Deploy:    number,
 			Running:   a.running(ctx, app),
 			Addresses: a.addresses(detected),
 			Password:  a.hasPassword(app),
