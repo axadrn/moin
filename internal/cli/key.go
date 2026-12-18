@@ -4,13 +4,10 @@ import (
 	"bytes"
 	"cmp"
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
@@ -19,11 +16,11 @@ import (
 
 var keyThing = Thing{Name: "key", Does: "The SSH keys that may log in as root", Actions: []Action{
 	{Does: "The SSH keys that may log in as root", Flags: []Flag{flagServer, flagJSON}, Run: keys},
-	{Name: "add", Args: "<file.pub>", Does: "Let one more key in, named after its person", Flags: []Flag{
+	{Name: "add", Args: "<file.pub>", Asks: []Ask{{"Which public key file?", "~/.ssh/id_ed25519.pub"}}, Needs: []string{"server"}, Does: "Let one more key in, named after its person", Flags: []Flag{
 		{"name", "<person>", "who the key is for, like anna; one key per name. Asked on a terminal"},
 		flagServer,
 	}, Run: addKey},
-	{Name: "rm", Args: "<name|fingerprint>", Does: "Take a key out. Then it says what to change", Flags: []Flag{flagServer, flagYes}, Run: removeKey},
+	{Name: "rm", Args: "<key>", Asks: []Ask{{"Which key, by its name or fingerprint?", ""}}, Needs: []string{"server"}, Does: "Take a key out, by its name or fingerprint. Then it says what to change", Flags: []Flag{flagServer, flagYes}, Run: removeKey},
 }}
 
 func keys(ctx context.Context, c *Call) error {
@@ -70,21 +67,11 @@ type serverKeys struct {
 func addKey(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
 	name := c.Flag("name")
-	server, rest, err := serverFlags(ctx, c, 1)
+	server := c.Server()
+	on, ok := onTerminal(ctx)
+	file, err := fromHome(c.Args[0])
 	if err != nil {
 		return err
-	}
-	var file string
-	on, ok := onTerminal(ctx)
-	switch {
-	case len(rest) == 1:
-		file = rest[0]
-	case !ok:
-		return c.wrong()
-	default:
-		if file, err = askKeyFile(ctx, on); err != nil {
-			return err
-		}
 	}
 	body, err := os.ReadFile(file)
 	if err != nil {
@@ -123,41 +110,9 @@ func addKey(ctx context.Context, c *Call) error {
 	return nil
 }
 
-func askKeyFile(ctx context.Context, on tty) (string, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return "", err
-	}
-	suggested := "~/.ssh/id_ed25519.pub"
-	if _, err := os.Stat(filepath.Join(home, ".ssh", "id_ed25519.pub")); err != nil {
-		suggested = ""
-	}
-	file, err := on.input(ctx, "Public key file:", suggested)
-	if err != nil {
-		return "", err
-	}
-	if file == "" {
-		return "", errors.New("no file, nothing changed")
-	}
-	if rest, ok := strings.CutPrefix(file, "~/"); ok {
-		file = filepath.Join(home, rest)
-	}
-	return file, nil
-}
-
 func removeKey(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
-	server, rest, err := serverFlags(ctx, c, 1)
-	if err != nil {
-		return err
-	}
-	if len(rest) != 1 {
-		return c.wrong()
-	}
-	name := rest[0]
-	if name == "" {
-		return c.wrong()
-	}
+	server, name := c.Server(), c.Args[0]
 	var keys []daemon.Key
 	if err := sshJSON(ctx, server, []string{"keys"}, nil, &keys); err != nil {
 		return err

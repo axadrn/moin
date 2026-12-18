@@ -22,16 +22,16 @@ import (
 
 var serverThing = Thing{Name: "server", Does: "Your servers", Actions: []Action{
 	{Does: "Your servers, and if " + cloudName + " watches them", Flags: []Flag{flagJSON}, Run: listServersCommand},
-	{Name: "add", Args: "<user@host>", Does: "Add a server. A new one gets " + build.Name + " and a name", Flags: []Flag{
+	{Name: "add", Args: "<user@host>", Asks: []Ask{{"Which server, as user@host?", ""}}, Does: "Add a server. A new one gets " + build.Name + " and a name", Flags: []Flag{
 		{"name", "<name>", "the name of a new server, like web-1; asked on a terminal"},
 		flagYes,
 	}, Run: addServer},
-	{Name: "rm", Does: "Forget one. Nothing changes on it", Flags: []Flag{flagServer, flagYes}, Run: removeServer},
-	{Name: "secure", Does: "SSH only over Tailscale. A firewall for the rest", Flags: []Flag{
+	{Name: "rm", Needs: []string{"server"}, Does: "Forget one. Nothing changes on it", Flags: []Flag{flagServer, flagYes}, Run: removeServer},
+	{Name: "secure", Needs: []string{"server"}, Does: "SSH only over Tailscale. A firewall for the rest", Flags: []Flag{
 		{"tunnel", "off", "off: the web on ports 80 and 443 again, not through the tunnel"},
 		flagServer,
 	}, Run: secure},
-	{Name: "update", Does: "Update only this server, to this CLI's version", Flags: []Flag{flagServer}, Run: updateServerCommand},
+	{Name: "update", Needs: []string{"server"}, Does: "Update only this server, to this CLI's version", Flags: []Flag{flagServer}, Run: updateServerCommand},
 }}
 
 const statusTimeout = 15 * time.Second
@@ -225,10 +225,7 @@ func outdatedLine(w io.Writer, server, latest string) string {
 func addServer(ctx context.Context, c *Call) error {
 	stdin, stdout := c.Stdin, c.Stdout
 	name := c.Flag("name")
-	word, err := c.oneArg()
-	if err != nil {
-		return err
-	}
+	word := c.Args[0]
 	lines, err := readServers()
 	if err != nil {
 		return err
@@ -323,10 +320,7 @@ func nameFree(name, target string) error {
 
 func removeServer(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
-	server, _, err := serverFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	server := c.Server()
 	if _, ok := onTerminal(ctx); !c.Yes() && !ok {
 		return fmt.Errorf("this forgets %s on this laptop. Without a terminal, add --yes. Type: `%s server rm --server %s --yes`", server, build.Name, server)
 	}

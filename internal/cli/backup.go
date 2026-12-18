@@ -29,14 +29,14 @@ var backupThing = Thing{Name: "backup", Does: "Backups of the app's databases, c
 		{"from", "<server>", "see the copies another server made, like one that is gone"},
 		flagApp, flagServer, flagJSON,
 	}, Run: backups},
-	{Name: "add", Does: "A copy into the bucket now", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: backupsAdd},
-	{Name: "restore", Does: "Go back to a copy. It can be undone", Flags: []Flag{
+	{Name: "add", Needs: []string{"app", "server"}, Does: "A copy into the bucket now", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: backupsAdd},
+	{Name: "restore", Needs: []string{"app", "server"}, Does: "Go back to a copy. It can be undone", Flags: []Flag{
 		{"to", "<copy>", "a copy, a time in UTC, or an undo: see `" + build.Name + " backup`"},
 		{"db", "<name>", "the database, when the app has several"},
 		{"from", "<server>", "restore a copy another server made, like one that is gone"},
 		flagKeyFile, flagApp, flagServer, flagYes, flagJSON,
 	}, Run: backupsRestore},
-	{Name: "download", Does: "One copy, opened with your backup key, as a file", Flags: []Flag{
+	{Name: "download", Needs: []string{"app", "server"}, Does: "One copy, opened with your backup key, as a file", Flags: []Flag{
 		{"copy", "<copy>", "the copy, see `" + build.Name + " backup`"},
 		{"db", "<name>", "the database, when the app has several"},
 		{"out", "<file|->", "the file to write, - for stdout; default like my-app-<copy>.db"},
@@ -54,7 +54,7 @@ var backupThing = Thing{Name: "backup", Does: "Backups of the app's databases, c
 		{"public-key", "<age1pq1…>", "the public half of a backup key you have, instead of a new one"},
 		flagApp, flagServer, flagYes,
 	}, Run: backupsSet},
-	{Name: "confirm", Does: "Paste your backup key to show you have it", Flags: []Flag{flagKeyFile, flagServer}, Run: backupsConfirm},
+	{Name: "confirm", Needs: []string{"server"}, Does: "Paste your backup key to show you have it", Flags: []Flag{flagKeyFile, flagServer}, Run: backupsConfirm},
 }}
 
 func sendJSON(ctx context.Context, server string, value any, args ...string) error {
@@ -71,7 +71,7 @@ const shownCopies = 10
 func backups(ctx context.Context, c *Call) error {
 	from := c.Flag("from")
 	if from != "" {
-		if _, _, err := appFlags(ctx, c, 0); err != nil {
+		if _, err := needApp(ctx, c); err != nil {
 			return err
 		}
 	}
@@ -93,7 +93,7 @@ func backupsSet(ctx context.Context, c *Call) error {
 	case schedule || c.App() != "":
 		return setSchedule(ctx, c, set, stdout)
 	}
-	server, _, err := serverFlags(ctx, c, 0)
+	server, err := needServer(ctx, c)
 	if err != nil {
 		return err
 	}
@@ -107,7 +107,7 @@ func backupsSet(ctx context.Context, c *Call) error {
 }
 
 func setSchedule(ctx context.Context, c *Call, set daemon.Schedule, stdout io.Writer) error {
-	app, _, err := appFlags(ctx, c, 0)
+	app, err := needApp(ctx, c)
 	if err != nil {
 		return err
 	}
@@ -303,10 +303,7 @@ func checkLine(database protocol.DatabaseBackup, now time.Time) string {
 
 func backupsAdd(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
-	app, _, err := appFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	app := c.App()
 	return onApp(ctx, c, app, func(server string) error {
 		copied, err := backupNow(ctx, server, app, os.Stderr)
 		if err != nil {
@@ -486,10 +483,7 @@ func confirmNewKey(ctx context.Context, server string, stdin io.Reader, stdout i
 }
 
 func backupsConfirm(ctx context.Context, c *Call) error {
-	server, _, err := serverFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	server := c.Server()
 	return confirmBackupKey(ctx, server, c.Flag("key-file"), c.Stdin, c.Stdout)
 }
 

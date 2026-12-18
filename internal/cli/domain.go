@@ -2,7 +2,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -13,11 +12,11 @@ import (
 
 var domainThing = Thing{Name: "domain", Does: "The domains of the apps", Actions: []Action{
 	{Does: "The domains of the apps", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: domains},
-	{Name: "add", Args: "<domain>", Does: "Add one. The certificate follows by itself. --service api for another service", Flags: []Flag{
+	{Name: "add", Args: "<domain>", Asks: []Ask{{"Which domain, like <app>.example.com?", ""}}, Needs: []string{"app", "server"}, Does: "Add one. The certificate follows by itself. --service api for another service", Flags: []Flag{
 		{"service", "<service>", "the service it reaches, the main one when left out"},
 		flagApp, flagServer,
 	}, Run: addDomain},
-	{Name: "rm", Args: "<domain>", Does: "Remove one", Flags: []Flag{flagApp, flagServer, flagYes}, Run: removeDomain},
+	{Name: "rm", Args: "<domain>", Asks: []Ask{{"Which domain?", ""}}, Needs: []string{"app", "server"}, Does: "Remove one", Flags: []Flag{flagApp, flagServer, flagYes}, Run: removeDomain},
 }}
 
 func domains(ctx context.Context, c *Call) error {
@@ -76,25 +75,7 @@ func removeDomain(ctx context.Context, c *Call) error {
 func changeDomain(ctx context.Context, c *Call, verb string) error {
 	stdout := c.Stdout
 	service := c.Flag("service")
-	app, rest, err := appFlags(ctx, c, 1)
-	if err != nil {
-		return err
-	}
-	var domain string
-	on, ok := onTerminal(ctx)
-	switch {
-	case len(rest) == 1:
-		domain = rest[0]
-	case !ok:
-		return c.wrong()
-	default:
-		if domain, err = on.input(ctx, "Domain, like "+app+".example.com:", ""); err != nil {
-			return err
-		}
-		if domain == "" {
-			return errors.New("no domain, nothing changed")
-		}
-	}
+	app, domain := c.App(), c.Args[0]
 	if verb == "rm" {
 		if err := confirm(ctx, c.Yes(), fmt.Sprintf("Take %s off %s? Visitors there get no answer.", domain, app)); err != nil {
 			return err

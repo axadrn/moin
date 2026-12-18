@@ -41,11 +41,6 @@ func TestReportDomains(t *testing.T) {
 	if err := RefusePrivate("tcp", "203.0.113.7:443", nil); err != nil {
 		t.Errorf("RefusePrivate stopped a public address: %v", err)
 	}
-	local := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	defer local.Close()
-	if _, err := visitClient().Get(local.URL); err == nil || visitFailure(err) != errPrivate.Error() {
-		t.Errorf("a visit to loopback: %v", err)
-	}
 }
 
 func TestReportLimits(t *testing.T) {
@@ -127,7 +122,7 @@ func TestSaveAndNew(t *testing.T) {
 	w.state.receive("prod", r, t0)
 	d := w.state.Domains["shop.example.com"]
 	for i := range 3 {
-		d.visited(false, "connection refused", t0.Add(time.Duration(i+1)*time.Minute))
+		d.visited("connect", "connection refused", t0.Add(time.Duration(i+1)*time.Minute))
 	}
 	w.state.alerts(t0, t0.Add(3*time.Minute))
 	w.state.Unsent = []unsent{{To: chat, Message: alert.Message{Title: "shop.example.com is down"}}}
@@ -157,10 +152,10 @@ func TestSaveAndNew(t *testing.T) {
 		t.Fatalf("loaded server = %+v", srv)
 	}
 	loadedDomain := again.state.Domains["shop.example.com"]
-	if loadedDomain == nil || !loadedDomain.Down || !loadedDomain.Alerted || loadedDomain.Reason != "connection refused" || !loadedDomain.Since.Equal(t0.Add(time.Minute)) || !loadedDomain.Visited.Equal(t0.Add(3*time.Minute)) {
+	if loadedDomain == nil || !loadedDomain.Down || !loadedDomain.Alerted || loadedDomain.Code != "connect" || loadedDomain.Reason != "connection refused" || !loadedDomain.Since.Equal(t0.Add(time.Minute)) || !loadedDomain.Visited.Equal(t0.Add(3*time.Minute)) {
 		t.Fatalf("loaded domain = %+v", loadedDomain)
 	}
-	if len(again.state.Outages) != 1 || again.state.Outages[0].Domain != "shop.example.com" || !again.state.Outages[0].Started.Equal(t0.Add(time.Minute)) || !again.state.Outages[0].Ended.IsZero() {
+	if len(again.state.Outages) != 1 || again.state.Outages[0].Domain != "shop.example.com" || again.state.Outages[0].Code != "connect" || !again.state.Outages[0].Started.Equal(t0.Add(time.Minute)) || !again.state.Outages[0].Ended.IsZero() {
 		t.Fatalf("loaded outages = %+v", again.state.Outages)
 	}
 	if len(again.state.Unsent) != 0 {

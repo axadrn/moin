@@ -199,10 +199,7 @@ func updateServers(ctx context.Context, stdin io.Reader, stdout io.Writer) error
 }
 
 func updateServerCommand(ctx context.Context, c *Call) error {
-	server, _, err := serverFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	server := c.Server()
 	info, err := probe(ctx, server)
 	if err != nil {
 		return err
@@ -211,10 +208,7 @@ func updateServerCommand(ctx context.Context, c *Call) error {
 }
 
 func updateAppCommand(ctx context.Context, c *Call) error {
-	app, _, err := appFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	app := c.App()
 	return updateApp(ctx, c, app, c.Flag("version"), c.Stdout)
 }
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -106,22 +107,103 @@ var errNoApp = errors.New("the server does not run the app")
 
 const noAppCode = 98
 
-func appFlags(ctx context.Context, c *Call, words int) (app string, rest []string, err error) {
-	if len(c.Args) > words {
-		return "", nil, c.wrong()
+func askMissing(ctx context.Context, c *Call) error {
+	var err error
+	switch {
+	case slices.Contains(c.action.Needs, "app"):
+		_, err = needApp(ctx, c)
+	case slices.Contains(c.action.Needs, "server"):
+		_, err = needServer(ctx, c)
 	}
-	app, server := c.App(), c.Server()
-	if app != "" {
+	if err != nil {
+		return err
+	}
+	return askArgs(ctx, c)
+}
+
+func needApp(ctx context.Context, c *Call) (string, error) {
+	if app := c.App(); app != "" {
 		if err := checkApp(app); err != nil {
-			return "", nil, err
+			return "", err
 		}
 	}
-	if app == "" || server == "" {
+	if c.App() == "" || c.Server() == "" {
 		if err := missing(ctx, c); err != nil {
-			return "", nil, err
+			return "", err
 		}
 	}
-	return c.App(), c.Args, nil
+	return c.App(), nil
+}
+
+func askArgs(ctx context.Context, c *Call) error {
+	if strings.HasPrefix(c.action.Args, "-") {
+		return nil
+	}
+	words := strings.Fields(c.action.Args)
+	if len(c.Args) > len(words) {
+		return c.wrong()
+	}
+	for _, each := range words[len(c.Args):] {
+		if !strings.HasPrefix(each, "<") {
+			return nil
+		}
+		on, ok := onTerminal(ctx)
+		if !ok {
+			return c.wrong()
+		}
+		name := strings.Trim(each, "<>")
+		ask := c.action.Asks[len(c.Args)]
+		ask.Question = strings.ReplaceAll(ask.Question, "<app>", c.App())
+		ask.Value = offered(ask.Value)
+		answer, err := on.word(ctx, name, ask)
+		if err != nil {
+			return err
+		}
+		if answer == "" {
+			return fmt.Errorf("no %s, nothing changed", name)
+		}
+		c.Args = append(c.Args, answer)
+	}
+	return nil
+}
+
+func offered(value string) string {
+	file, err := fromHome(value)
+	if err != nil {
+		return ""
+	}
+	if _, err := os.Stat(file); strings.HasPrefix(value, "~/") && err != nil {
+		return ""
+	}
+	return value
+}
+
+func fromHome(file string) (string, error) {
+	rest, found := strings.CutPrefix(file, "~/")
+	if !found {
+		return file, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, rest), nil
+}
+
+func (t tty) word(ctx context.Context, name string, ask Ask) (string, error) {
+	names := strings.Split(name, "|")
+	if len(names) == 1 {
+		return t.input(ctx, ask.Question, ask.Value)
+	}
+	var choices []terminal.Choice
+	for _, each := range names {
+		choices = append(choices, terminal.Choice{Name: each})
+	}
+	index, err := t.pick(ctx, ask.Question, choices, 0)
+	if err != nil {
+		return "", err
+	}
+	return names[index], nil
 }
 
 func checkApp(name string) error {
@@ -366,18 +448,15 @@ func noApps(c *Call, what string) string {
 	return "No apps yet, so no " + what + "."
 }
 
-func serverFlags(ctx context.Context, c *Call, words int) (server string, rest []string, err error) {
-	if len(c.Args) > words {
-		return "", nil, c.wrong()
-	}
-	server = c.Server()
+func needServer(ctx context.Context, c *Call) (string, error) {
+	server := c.Server()
 	if server == "" {
 		servers, err := loadServers()
 		if err != nil {
-			return "", nil, err
+			return "", err
 		}
 		if len(servers) == 0 {
-			return "", nil, fmt.Errorf("no server yet. Add one: `%s server add <user@host>`", build.Name)
+			return "", fmt.Errorf("no server yet. Add one: `%s server add <user@host>`", build.Name)
 		}
 		on, ok := onTerminal(ctx)
 		if ok {
@@ -387,16 +466,16 @@ func serverFlags(ctx context.Context, c *Call, words int) (server string, rest [
 			}
 			index, err := on.pick(ctx, "Which server?", choices, 0)
 			if err != nil {
-				return "", nil, err
+				return "", err
 			}
 			server = servers[index]
 			c.set("server", server)
 			step(on.out, "`%s`", c.line("", server, len(c.Args)))
-			return server, c.Args, nil
+			return server, nil
 		}
-		return "", nil, fmt.Errorf("%s %s needs --server. Type: `%s`. Yours: %s", build.Name, c.name, c.line("", "<server>", len(c.Args)), strings.Join(servers, ", "))
+		return "", fmt.Errorf("%s %s needs --server. Type: `%s`. Yours: %s", build.Name, c.name, c.line("", "<server>", len(c.Args)), strings.Join(servers, ", "))
 	}
-	return server, c.Args, nil
+	return server, nil
 }
 
 func listedServer(first string, many int) string {

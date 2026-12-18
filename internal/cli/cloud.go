@@ -24,8 +24,8 @@ import (
 
 var cloudThing = Thing{Name: "cloud", Does: "Servers that report to " + cloudName, Actions: []Action{
 	{Does: "Which servers report to " + cloudName + ". Your plan", Flags: []Flag{flagJSON}, Run: watcherList},
-	{Name: "connect", Does: "The server reports to " + cloudName + ". Signs you in", Flags: []Flag{flagServer}, Run: watcherConnect},
-	{Name: "disconnect", Does: "It no longer does", Flags: []Flag{flagServer, flagYes}, Run: watcherDisconnect},
+	{Name: "connect", Needs: []string{"server"}, Does: "The server reports to " + cloudName + ". Signs you in", Flags: []Flag{flagServer}, Run: watcherConnect},
+	{Name: "disconnect", Needs: []string{"server"}, Does: "It no longer does", Flags: []Flag{flagServer, flagYes}, Run: watcherDisconnect},
 	{Name: "logout", Does: "Sign this laptop out of " + cloudName, Run: watcherLogout},
 }}
 
@@ -363,18 +363,12 @@ func printCloud(stdout io.Writer, space cloudWorkspace) {
 }
 
 func watcherConnect(ctx context.Context, c *Call) error {
-	server, _, err := serverFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	server := c.Server()
 	return cloudConnect(ctx, server, c.Stdin, c.Stdout)
 }
 
 func watcherDisconnect(ctx context.Context, c *Call) error {
-	server, _, err := serverFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	server := c.Server()
 	return cloudDisconnect(ctx, server, c.Yes(), c.Stdin, c.Stdout)
 }
 
