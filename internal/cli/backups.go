@@ -149,7 +149,7 @@ func loadAppBackups(ctx context.Context, server, app, from string) (appBackup, e
 
 func printAppBackups(stdout io.Writer, backup appBackup) {
 	if len(backup.Databases) == 0 {
-		fmt.Fprintln(stdout, backup.App+" has no database "+build.Name+" can copy: no SQLite file on a volume, no Postgres, MySQL, MariaDB, MongoDB, ClickHouse or Redis service.")
+		fmt.Fprintln(stdout, backup.App+" has no database "+build.Name+" can copy: no SQLite file on a volume, no Postgres, MySQL, MariaDB, MongoDB or ClickHouse service.")
 		return
 	}
 	if backup.Schedule.Every != "" {
@@ -231,8 +231,7 @@ func backupSchedule(ctx context.Context, server, app string, set daemon.Schedule
 }
 
 func appBackups(ctx context.Context, server, app string, stderr io.Writer) ([]protocol.DatabaseBackup, error) {
-	databases, err := backupsFrom(ctx, server, app, "", stderr)
-	return slices.DeleteFunc(databases, func(database protocol.DatabaseBackup) bool { return database.Note != "" }), err
+	return backupsFrom(ctx, server, app, "", stderr)
 }
 
 func backupsFrom(ctx context.Context, server, app, from string, stderr io.Writer) ([]protocol.DatabaseBackup, error) {
@@ -243,11 +242,6 @@ func backupsFrom(ctx context.Context, server, app, from string, stderr io.Writer
 
 func printBackup(stdout io.Writer, database databaseBackups, now time.Time) {
 	fmt.Fprintln(stdout, terminal.Heading(database.Database, ""))
-	if database.Note != "" {
-		note(stdout, database.Note)
-		fmt.Fprintln(stdout)
-		return
-	}
 	if database.Error != "" {
 		fmt.Fprintln(stdout, "  "+terminal.Failed(commands(stdout, database.Error)))
 	}
@@ -582,7 +576,6 @@ var copyStarts = map[string][]string{
 	protocol.DatabaseMySQL:      {"-- ", "/*"},
 	protocol.DatabaseMongo:      {"\x6d\xe2\x99\x81"},
 	protocol.DatabaseClickHouse: {"PK\x03\x04"},
-	protocol.DatabaseRedis:      {"REDIS", "VALKEY"},
 }
 
 var notGzipped = []string{protocol.DatabasePostgres, protocol.DatabaseClickHouse}

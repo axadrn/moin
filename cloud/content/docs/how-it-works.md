@@ -172,7 +172,7 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
         ├── app.env                       secret: the app's env vars
         ├── deploy.key                    secret: the read-only deploy key (only for a branch it follows)
         ├── known_hosts                   the git host's key, from the first fetch (only for a branch it follows)
-        ├── undos/<service>/              a database before a restore: MySQL, MongoDB, ClickHouse, Redis
+        ├── undos/<service>/              a database before a restore: MySQL, MongoDB, ClickHouse
         ├── volumes/                      the folders your compose file mounts, like ./data
         │   └── …/<db>.moin-before-<id>   a SQLite database before a restore, next to it
         └── releases/<n>/                 one folder per deploy

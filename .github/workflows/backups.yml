@@ -51,6 +51,5 @@ jobs:
           grep -- '--- PASS: TestBackupMySQL' "$RUNNER_TEMP/backups.log"
           grep -- '--- PASS: TestBackupMongo' "$RUNNER_TEMP/backups.log"
           grep -- '--- PASS: TestBackupClickhouse' "$RUNNER_TEMP/backups.log"
-          grep -- '--- PASS: TestBackupRedis' "$RUNNER_TEMP/backups.log"
           grep -- '--- PASS: TestCloudCopySQLite' "$RUNNER_TEMP/backups.log"
           grep -- '--- PASS: TestSQL' "$RUNNER_TEMP/backups.log"

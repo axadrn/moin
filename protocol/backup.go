@@ -19,7 +19,6 @@ type DatabaseBackup struct {
 	CheckedCopy string     `json:"checked_copy,omitempty"`
 	Checks      []Check    `json:"checks,omitempty"`
 	Error       string     `json:"error,omitempty"`
-	Note        string     `json:"note,omitempty"`
 	BucketDown  bool       `json:"bucket_down,omitempty"`
 
 	CloudError        string     `json:"cloud_error,omitempty"`
@@ -61,8 +60,6 @@ func CopyFile(id, kind string, plain bool) string {
 		name = "copies/" + id + ".archive.gz"
 	case DatabaseClickHouse:
 		name = "copies/" + id + ".zip"
-	case DatabaseRedis:
-		name = "copies/" + id + ".rdb.gz"
 	}
 	if plain {
 		return name

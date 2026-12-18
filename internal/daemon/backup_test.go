@@ -214,7 +214,6 @@ func TestMirrorArgs(t *testing.T) {
 	for _, test := range []struct {
 		inspect string
 		env     []string
-		args    []string
 		want    string
 	}{
 		{
@@ -223,9 +222,8 @@ func TestMirrorArgs(t *testing.T) {
 			want:    "run -d --name check --network none -e POSTGRES_PASSWORD -e POSTGRES_USER --entrypoint docker-entrypoint.sh sha256:aa postgres -c shared_preload_libraries=pgaudit",
 		},
 		{
-			inspect: `{"Image": "sha256:bb", "Config": {"Entrypoint": ["sh", "-c", "exec redis-server \"$@\"", "sh"], "Cmd": ["--port", "6380"]}}`,
-			args:    []string{"--appendonly", "no"},
-			want:    "run -d --name check --network none --entrypoint sh sha256:bb -c exec redis-server \"$@\" sh --port 6380 --appendonly no",
+			inspect: `{"Image": "sha256:bb", "Config": {"Entrypoint": ["sh", "-c", "exec mongod \"$@\"", "sh"], "Cmd": ["--port", "6380"]}}`,
+			want:    "run -d --name check --network none --entrypoint sh sha256:bb -c exec mongod \"$@\" sh --port 6380",
 		},
 		{
 			inspect: `{"Image": "sha256:cc", "Config": {"Entrypoint": null, "Cmd": ["mongod", "--replSet", "rs0"]}}`,
@@ -236,7 +234,7 @@ func TestMirrorArgs(t *testing.T) {
 		if err := json.Unmarshal([]byte(test.inspect), &live); err != nil {
 			t.Fatal(err)
 		}
-		args := mirrorArgs("check", live, test.env, test.args)
+		args := mirrorArgs("check", live, test.env)
 		if got := strings.Join(args, " "); got != test.want {
 			t.Errorf("%s\n got %s\nwant %s", test.inspect, got, test.want)
 		}
