@@ -20,7 +20,7 @@ func TestEveryCommandAnswersHelp(t *testing.T) {
 			}
 			asked := 0
 			for _, each := range strings.Fields(action.Args) {
-				if strings.HasPrefix(each, "<") && !strings.HasPrefix(action.Args, "-") {
+				if each != "--" {
 					asked++
 				}
 			}

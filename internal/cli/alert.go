@@ -17,7 +17,7 @@ import (
 )
 
 var alertThing = Thing{Name: "alert", Does: "Where alerts go", Actions: []Action{
-	{Does: "Where alerts go", Flags: []Flag{flagServer, flagJSON}, Run: alerts},
+	{Reads: true, Does: "Where alerts go", Flags: []Flag{flagServer, flagJSON}, Run: alerts},
 	{Name: "add", Args: "<telegram|slack|discord|webhook|email>", Asks: []Ask{{"Where do alerts go?", ""}}, Needs: []string{"server"}, Does: "Send alerts to one more place", Flags: []Flag{
 		{"token", "<bot-token>", "the token of your Telegram bot"},
 		{"chat-id", "<id>", "the Telegram chat the alerts go to, found for you on a terminal"},

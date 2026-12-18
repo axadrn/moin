@@ -37,6 +37,7 @@ We test what protects users: backups and restores against real databases, secret
 - Locally: `go build ./... && go vet ./... && go test` on the packages you changed.
 - On a pull request: CI runs every test with the race detector. The backup tests against real databases run only when the pull request changes backup code.
 - Before every release: every test, plus `scripts/e2e/run.sh`. It runs the whole product on two throwaway servers in one command, about 10 minutes.
+- Then it follows each starter guide as written, about 20 minutes more. `scripts/e2e/starters.sh` does that alone too, on one server. A starter whose tool is missing on your machine, like `rails`, is skipped, and says so. `E2E_STARTERS=0` leaves them out.
 - A change to the layout every page of the site uses: check it in Chromium and WebKit, at phone and desktop width.
 
 Whole environments run on throwaway servers (`scripts/test-servers.sh`), never on your own machine. Remove what you start.
@@ -105,7 +106,7 @@ GitHub never touches the server. Nothing goes live when a release comes out.
 
 ### What its owner types
 
-One command, from the owner's laptop:
+One command, from the owner's computer:
 
 ```bash
 tailscale ssh root@<server> /opt/moin/update.sh v1.0.0-beta.43
@@ -242,7 +243,7 @@ The mail goes through Cloudflare Email Sending, with the env vars the site alrea
 
 The copies in the bucket are not encrypted. So only the server holds a key to the bucket. GitHub holds none, not even one that only reads.
 
-To run the check by hand, from the owner's laptop:
+To run the check by hand, from the owner's computer:
 
 ```bash
 tailscale ssh root@<server> /opt/moin/restore-check.sh
@@ -272,7 +273,7 @@ NODE_PATH="$HOME/.cache/brand/node_modules" node scripts/brand/build.cjs
 
 Nothing updates by itself. Not the CLI, not a server.
 
-- `moin update` updates the CLI on your laptop, from the GitHub release, after it checked the signature.
+- `moin update` updates the CLI on your computer, from the GitHub release, after it checked the signature.
 - Then it puts that same version on every server. The CLI downloads it, checks its signature, and sends it over SSH. The server checks its hash before it swaps the file, then restarts the daemon. Your apps keep running.
 - `moin server update --server my-server` updates only that one server.
 - Once an hour at most the CLI asks GitHub, and says when a new version is out. A server that runs an older one is marked outdated.

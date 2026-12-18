@@ -1,6 +1,7 @@
 ---
 title: "How to run a VPS with no open ports"
 description: "Close every inbound port on your VPS. Still deploy. Still SSH in. Still serve your apps. With Tailscale and a Cloudflare Tunnel and one firewall rule."
+group: "Security"
 date: "2026-11-25"
 ---
 
@@ -16,14 +17,14 @@ A firewall can block every inbound connection and still let your server reach ou
 
 ## Step 1: SSH without port 22
 
-[Tailscale](https://tailscale.com) puts your laptop and your server in one private network. Both dial out to Tailscale, so no port opens.
+[Tailscale](https://tailscale.com) puts your computer and your server in one private network. Both dial out to Tailscale, so no port opens.
 
 ```bash
 curl -fsSL https://tailscale.com/install.sh | sh
 tailscale up --ssh
 ```
 
-`--ssh` turns on Tailscale SSH. Now `ssh root@server-1` works from your laptop, over the private network. Keys and access live in your Tailscale admin, not in `authorized_keys`.
+`--ssh` turns on Tailscale SSH. Now `ssh root@server-1` works from your computer, over the private network. Keys and access live in your Tailscale admin, not in `authorized_keys`.
 
 Check it works **before** the next step. Otherwise you lock yourself out.
 

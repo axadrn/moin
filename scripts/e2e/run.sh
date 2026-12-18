@@ -399,6 +399,13 @@ expect "moin backup restore --app $shop --server second --from prod --to $copy -
 pass "second has the data of prod's copy: 1 mark"
 eventually 60 "$shop answers on second with them" "rows=" get "$second_shop_url/count"
 
+step "11. Each starter guide, as written, on second"
+if [ "${E2E_STARTERS:-1}" = 0 ]; then
+    skip "the starter guides" "E2E_STARTERS=0"
+else
+    E2E_SERVER=second "$here/starters.sh" || fail "every starter guide works as written"
+fi
+
 step "Coming, and added here when they land"
 skip "moin server secure --server prod, then moin daemon unlock from the console" "being built"
 skip "public SSH closed after the first deploy" "being built"

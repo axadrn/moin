@@ -13,6 +13,9 @@ type Part interface {
 	Done() bool
 	Stopped() bool
 	Line() string
+	Keys() []string
+	Answer() Answer
+	Take(Answer)
 }
 
 var ErrStopped = errors.New("stopped")
@@ -46,7 +49,7 @@ func (a asking) View() tea.View {
 	if a.part.Done() {
 		return tea.NewView("")
 	}
-	return a.part.View()
+	return tea.NewView(a.part.View().Content + "\n" + Keys(0, a.part.Keys()...))
 }
 
 func question(text string) string {

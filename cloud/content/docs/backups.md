@@ -302,7 +302,7 @@ If it fails:
 moin backup restore --app my-app --server my-server --to 20261127T130000Z-482913
 ```
 
-`--to` names what to go back to, always: a copy from `moin backup --app my-app --server my-server`, or a time in UTC like `--to 2026-11-27T14:07`. Then moin takes the newest copy at or before it. Without `--to`, moin lists the newest copies and stops, with the command to type:
+`--to` names what to go back to: a copy from `moin backup --app my-app --server my-server`, or a time in UTC like `--to 2026-11-27T14:07`. Then moin takes the newest copy at or before it. Without `--to` on a terminal, moin lists the copies and the undos to pick one. In a script it lists the newest copies and stops, with the command to type:
 
 ```text
 ✗ moin backup restore needs --to. Type: moin backup restore --app my-app --server my-server --to <copy>. The newest copies of my-app on my-server:

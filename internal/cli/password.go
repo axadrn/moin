@@ -15,7 +15,7 @@ import (
 )
 
 var passwordThing = Thing{Name: "password", Does: "A password in front of an app", Actions: []Action{
-	{Does: "Which apps ask visitors for a password, and the user", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: password},
+	{Reads: true, Does: "Which apps ask visitors for a password, and the user", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: password},
 	{Name: "set", Needs: []string{"app", "server"}, Does: "Ask every visitor for a password. It is asked or read from stdin", Flags: []Flag{
 		{"user", "<name>", "the user visitors type with the password; default " + daemon.PasswordUser},
 		flagApp, flagServer,
@@ -101,7 +101,7 @@ func passwordRm(ctx context.Context, c *Call) error {
 }
 
 func readPassword(ctx context.Context, stdin io.Reader, app string) (string, error) {
-	if !isTerminal(stdin) {
+	if _, asks := onTerminal(ctx); !asks && !isTerminal(stdin) {
 		body, err := io.ReadAll(io.LimitReader(stdin, 4<<10))
 		secret := strings.TrimRight(string(body), "\r\n")
 		if err == nil && secret == "" {

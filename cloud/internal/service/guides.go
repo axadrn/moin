@@ -11,6 +11,8 @@ import (
 	"github.com/axadrn/moin/cloud/internal/model"
 )
 
+var guideGroups = []string{"Starters", "Deploy", "Backups", "Security"}
+
 func Guides(files fs.FS) ([]model.Guide, error) {
 	names, err := fs.Glob(files, "guides/*.md")
 	if err != nil {
@@ -32,19 +34,36 @@ func Guides(files fs.FS) ([]model.Guide, error) {
 			return strings.TrimSpace(value)
 		}
 		date, err := time.Parse("2006-01-02", text("date"))
-		if err != nil || text("title") == "" || text("description") == "" {
-			return nil, fmt.Errorf("%s needs a title, a description and a date like 2026-11-25", name)
+		if err != nil || text("title") == "" || text("description") == "" || !slices.Contains(guideGroups, text("group")) {
+			return nil, fmt.Errorf("%s needs a title, a description, a date like 2026-11-25 and a group: %s", name, strings.Join(guideGroups, ", "))
 		}
 		guides = append(guides, model.Guide{
 			Slug:        strings.TrimSuffix(path.Base(name), ".md"),
 			Title:       text("title"),
 			Description: text("description"),
+			Group:       text("group"),
 			Date:        date,
 			HTML:        string(html),
 		})
 	}
-	slices.SortFunc(guides, func(a, b model.Guide) int { return b.Date.Compare(a.Date) })
+	slices.SortStableFunc(guides, func(a, b model.Guide) int { return b.Date.Compare(a.Date) })
 	return guides, nil
+}
+
+func GuideGroups(guides []model.Guide) []model.GuideGroup {
+	groups := make([]model.GuideGroup, 0, len(guideGroups))
+	for _, title := range guideGroups {
+		group := model.GuideGroup{Title: title}
+		for _, guide := range guides {
+			if guide.Group == title {
+				group.Guides = append(group.Guides, guide)
+			}
+		}
+		if len(group.Guides) > 0 {
+			groups = append(groups, group)
+		}
+	}
+	return groups
 }
 
 func GuideBySlug(guides []model.Guide, slug string) (model.Guide, bool) {
