@@ -175,7 +175,7 @@ The overview shows what needs you first, one line per server, then each server, 
 
 The pages load themselves again every minute. They run no script and load nothing from elsewhere.
 
-A server that runs an older moin says `outdated, newest v1.2.4` next to its version. Its page names `moin update`, then `moin server update --server <server>`. It is not something that needs you. moin cloud knows the newest release from its changelog. [New versions](/docs/cli#new-versions)
+A server that runs an older moin says `outdated, newest v1.2.4` next to its version. Its page names `moin update`. It is not something that needs you. moin cloud knows the newest release from its changelog. [New versions](/docs/cli#new-versions)
 
 What needs you: a silent server, what a server sees wrong itself, an app that stopped, a domain that is down, a backup that fails. An app you stopped with `moin app stop` is grey, not red, and its domains are not visited. `moin app start` or a deploy brings it back.
 
