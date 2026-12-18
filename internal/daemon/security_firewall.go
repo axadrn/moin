@@ -284,7 +284,7 @@ func (p PublishedPort) Text() string {
 
 func (a *apps) published(ctx context.Context) map[string][]PublishedPort {
 	found := map[string][]PublishedPort{}
-	if config, _, _ := loadSecurity(filepath.Dir(a.dir)); config.Firewall && tableLoaded(ctx) {
+	if config, _, _ := loadSecurity(); config.Firewall && tableLoaded(ctx) {
 		return found
 	}
 	out, err := a.output(ctx, "docker", "ps", "--filter", "label=com.docker.compose.project", "--format", `{{.Label "com.docker.compose.project"}} {{.Label "com.docker.compose.service"}} {{.Ports}}`)

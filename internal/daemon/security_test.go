@@ -206,7 +206,7 @@ func TestUnlockKeepsTheFirewall(t *testing.T) {
 	if err := unlockSSH(t.Context(), dir); err == nil || strings.Contains(err.Error(), "Port 22 is open now") {
 		t.Fatalf("err = %v", err)
 	}
-	if got, _, err := loadSecurity(dir); err != nil || got != (SecurityConfig{Firewall: true}) {
+	if got, _, err := loadSecurity(); err != nil || got != (SecurityConfig{Firewall: true}) {
 		t.Fatalf("saved %+v, %v", got, err)
 	}
 	if rules := readFile(filepath.Join(bin, "rules")); !strings.Contains(rules, "policy drop") || !strings.Contains(rules, "\t\ttcp dport 22 accept") {
@@ -219,13 +219,13 @@ func TestPutBackSecuritySkipsAFileThatCannotBeRead(t *testing.T) {
 	t.Setenv("MOIN_CONFIG", config)
 	bin := fakeFirewall(t)
 	dir := t.TempDir()
-	if err := putBackSecurity(t.Context(), dir, newApps(dir)); err != nil {
+	if err := putBackSecurity(t.Context(), newApps(dir)); err != nil {
 		t.Fatalf("a server that closed nothing: %v", err)
 	}
 	if err := os.WriteFile(config, []byte("security:\n  firewall: true\ntypo: yes\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := putBackSecurity(t.Context(), dir, newApps(dir)); err == nil {
+	if err := putBackSecurity(t.Context(), newApps(dir)); err == nil {
 		t.Fatal("no error for a config that cannot be read")
 	}
 	if log := readFile(filepath.Join(bin, "log")); log != "" {

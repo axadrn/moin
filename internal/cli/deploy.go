@@ -338,8 +338,6 @@ func checkServer(ctx context.Context, server string, stdout io.Writer) error {
 	switch {
 	case err != nil:
 		return err
-	case oldDaemon(info.version):
-		return oldDaemonError(server, info.version)
 	case info.version == "" || !info.docker:
 		return noMoin(server)
 	}
@@ -370,17 +368,6 @@ func setUp(ctx context.Context, server, name string, info serverInfo, yes bool, 
 	return task(stdout, "starting the daemon: backups, checks, reports", func() error {
 		return sshRun(ctx, server, hereLine("setup", name), nil, io.Discard, os.Stderr)
 	})
-}
-
-const lastOldVersion = "v1.0.0-beta.37"
-
-func oldDaemon(version string) bool {
-	return build.IsRelease(version) && !build.NewerVersion(version, lastOldVersion)
-}
-
-func oldDaemonError(server, version string) error {
-	target, _ := sshTarget(server)
-	return fmt.Errorf("%s still runs the daemon of %s %s, which takes no commands over SSH. Remove it first, the apps keep running: ssh -t %s %s daemon uninstall. The Upgrade steps of beta.38 in the changelog say what follows", server, build.Name, version, target, build.Name)
 }
 
 func warnOtherVersion(stdout io.Writer, server, version string) {

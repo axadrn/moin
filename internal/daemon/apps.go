@@ -34,7 +34,7 @@ func newApps(dir string) *apps {
 	a := &apps{dir: filepath.Join(dir, "apps"), locks: map[string]*sync.Mutex{}}
 	a.backups = newBackups(a)
 	a.proxyMode = func() string {
-		config, _, err := loadSecurity(dir)
+		config, _, err := loadSecurity()
 		if err != nil {
 			return ""
 		}
