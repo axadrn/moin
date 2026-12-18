@@ -230,8 +230,11 @@ sveltekit_starter() {
     cd "$app" || exit 1
     quiet npx -y sv@latest add drizzle="database:sqlite+client:better-sqlite3" --install npm
     git init -q
-    quiet npm pkg set scripts.start="drizzle-kit push --force && node build"
+    quiet npm run db:generate
+    quiet npm pkg set scripts.start="drizzle-kit migrate && node build"
     commit "Deploy with moin"
+    git ls-files drizzle | grep -q '\.sql$' || fail "npm run db:generate wrote a migration into git"
+    pass "npm run db:generate wrote a migration into git"
     expect "moin env set DATABASE_URL" "DATABASE_URL" sh -c "echo /data/local.db | moin env set DATABASE_URL --app $app --server $server"
     expect "moin env set PROTOCOL_HEADER" "PROTOCOL_HEADER" sh -c "echo x-forwarded-proto | moin env set PROTOCOL_HEADER --app $app --server $server"
     expect "moin env set HOST_HEADER" "HOST_HEADER" sh -c "echo x-forwarded-host | moin env set HOST_HEADER --app $app --server $server"
