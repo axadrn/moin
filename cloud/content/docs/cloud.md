@@ -86,7 +86,7 @@ Two kinds of alerts, from two places. Each problem alerts once when it starts, a
 
 | Who alerts | What |
 | --- | --- |
-| the daemon, on your server, while it lives | a backup that fails, a copy that did not restore, a restore check that is late, a bucket that takes no backups, an app that keeps crashing, a disk that is 90% full, a mistake in the config, Tailscale that does not run or a key that expires soon, a deploy of a followed branch that fails, moin cloud not reachable |
+| the daemon, on your server, while it lives | a backup that fails, a copy that did not restore, a restore check that is late, a bucket that takes no backups, an app that keeps crashing, a disk that is 90% full, a mistake in the config, Tailscale that does not run or a key that expires soon, a certificate the proxy did not renew two weeks before it runs out, a deploy of a followed branch that fails, moin cloud not reachable |
 | moin cloud, from outside | a server that stopped reporting, a domain that is down from outside |
 
 moin cloud's alerts read like this:
@@ -151,6 +151,7 @@ A webhook gets each alert as a JSON `POST`:
 | `deploy` | a deploy of a followed branch or image failed |
 | `config` | the config has a mistake |
 | `tailnet` | Tailscale does not run, or its key expires soon |
+| `certificate` | a domain's certificate runs out within two weeks and was not renewed |
 | `watchers` | moin cloud is not reachable |
 | `test` | `moin alert add` |
 
