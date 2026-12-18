@@ -7,8 +7,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// TestMakeSecrets: a catalog deploy makes a value for each secret its
-// compose file needs that the app lacks, and keeps the ones it has.
 func TestMakeSecrets(t *testing.T) {
 	a := newApps(t.TempDir())
 	if _, err := a.setEnv(protocol.EnvSet{App: "flux", Set: map[string]string{"VERSION": "2.2.0", "ADMIN_PASSWORD": "kept"}}); err != nil {

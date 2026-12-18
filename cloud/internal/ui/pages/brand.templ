@@ -7,9 +7,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// Brand is /brand: why the name and the mark, the files to download and how
-// to use them, the colors, the type, the parts of the site, live, and how
-// moin speaks. Everything on it is drawn from the real thing.
 templ Brand() {
 	@layouts.Home(layouts.SEOProps{
 		Title:       "Brand",
@@ -35,8 +32,6 @@ templ Brand() {
 	}
 }
 
-// brandStory is where the name and the mark come from, next to the mark
-// with its sun coming up.
 templ brandStory() {
 	@components.Card(components.CardProps{Roomy: true}) {
 		<div class="moin-grid moin-brand-story" data-cols="1-2">
@@ -62,8 +57,6 @@ templ brandStory() {
 	}
 }
 
-// brandSunrise is the mark with its sun rising over the horizon, once,
-// when the page opens. Still with reduced motion.
 templ brandSunrise() {
 	<svg class="moin-sunrise" viewBox="0 0 24 24" role="img" aria-label={ "The " + brand.Name + " mark: the sun on the horizon in a porthole" }>
 		<defs>
@@ -81,15 +74,12 @@ templ brandSunrise() {
 	</svg>
 }
 
-// brandMark is the mark in the color of the text, Size high.
 templ brandMark(size string) {
 	<svg viewBox="0 0 24 24" height={ size } width={ size } fill="currentColor" aria-hidden="true">
 		<path fill-rule="evenodd" d={ brandMarkPath }></path>
 	</svg>
 }
 
-// brandMarks are the files of assets/brand on their grounds, how much room
-// they need, how small they go, and what never to do with them.
 templ brandMarks() {
 	<section id="logo" class="moin-band">
 		@components.BandHead(components.BandHeadProps{Title: "Logo.", Line: "Black on light. White on dark. Use the files as they are."})
@@ -146,8 +136,6 @@ templ brandMarks() {
 	</section>
 }
 
-// brandClearSpace draws the room the mark needs: half its width on every
-// side, as a dashed line around it.
 templ brandClearSpace() {
 	<svg class="moin-brand-space" viewBox="0 0 160 120" width="192" height="144" aria-hidden="true">
 		<rect x="32.5" y="12.5" width="95" height="95" rx="4" fill="none" stroke="currentColor" stroke-dasharray="3 3" opacity="0.45"></rect>
@@ -164,8 +152,6 @@ templ brandClearSpace() {
 	</svg>
 }
 
-// brandColor is every color of the theme, light and dark, then the four
-// that say a state.
 templ brandColor() {
 	<section id="color" class="moin-band">
 		@components.BandHead(components.BandHeadProps{Title: "Color.", Line: "Black and white. Color only says how things are."})
@@ -182,7 +168,6 @@ templ brandColor() {
 	</section>
 }
 
-// brandType is the two fonts and the type scale, set live.
 templ brandType() {
 	<section id="type" class="moin-band">
 		@components.BandHead(components.BandHeadProps{Title: "Type.", Line: "Geist for words. Geist Mono for the terminal."})
@@ -229,8 +214,6 @@ templ brandType() {
 	</section>
 }
 
-// brandKit is the parts every page is built from, rendered by the real
-// components.
 templ brandKit() {
 	<section id="kit" class="moin-band">
 		@components.BandHead(components.BandHeadProps{Title: "The kit.", Line: "The real parts. Not pictures of them."})
@@ -289,8 +272,6 @@ templ brandKit() {
 	</section>
 }
 
-// brandVoiceRules is how moin speaks: each rule with what it sounds like
-// and what it never does.
 templ brandVoiceRules() {
 	<section id="voice" class="moin-band">
 		@components.BandHead(components.BandHeadProps{Title: "Voice.", Line: "Say it short. Say it plain."})

@@ -10,8 +10,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
-// TestHomeGuides shows the three newest guides, newest first, and a link
-// to all of them.
 func TestHomeGuides(t *testing.T) {
 	guide := func(title, date string) *fstest.MapFile {
 		return &fstest.MapFile{Data: []byte("---\ntitle: " + title + "\ndescription: About " + title + ".\ndate: \"" + date + "\"\n---\n\nText.\n")}

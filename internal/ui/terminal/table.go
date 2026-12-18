@@ -6,9 +6,6 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Table is rows in aligned columns, under a muted header when there is
-// one. Cells may carry colors. With a width, the last column is cut to
-// what is left, so a row never wraps.
 func Table(header []string, rows [][]string, width int) string {
 	all := rows
 	if header != nil {

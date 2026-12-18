@@ -8,14 +8,8 @@ import (
 	"strings"
 )
 
-// leaveProxyNetwork moves the apps an older moin put on the proxy's
-// network off it, right after an update: the compose file of each live
-// release leaves it, the proxy joins the apps' own networks, and then
-// every container but the proxy and cloudflared leaves the proxy's
-// network. It can go after the next release.
 func (a *apps) leaveProxyNetwork(ctx context.Context) error {
 	for _, app := range a.names() {
-		// An app a command holds now waits for the next start.
 		unlock, ok := tryFileLock(a.lockFile(app))
 		if !ok {
 			continue
@@ -43,8 +37,6 @@ func (a *apps) leaveProxyNetwork(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// leaveInFile takes the proxy's network out of a compose file moin runs,
-// when it is in it.
 func leaveInFile(composeJSON string) error {
 	config, err := readJSON(composeJSON)
 	if err != nil {

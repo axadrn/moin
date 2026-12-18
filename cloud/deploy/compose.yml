@@ -1,6 +1,3 @@
-# The site at moin.run. Its env vars are in .env next to this file, and
-# COMPOSE_FILE there adds compose.tunnel.yml. update.sh sets MOIN_IMAGE to
-# the image its release signed; stable is the newest release.
 services:
   cloud:
     image: ${MOIN_IMAGE:-ghcr.io/axadrn/moin:stable}
@@ -8,19 +5,11 @@ services:
     env_file: .env
     environment:
       APP_URL: https://${DOMAIN:?set DOMAIN in .env}
-    # Only this machine reaches the port. The tunnel serves the site to
-    # the internet, with HTTPS on DOMAIN.
     ports:
       - "127.0.0.1:8090:8090"
-    # The database of moin cloud, data/cloud.db, outlives the container.
     volumes:
       - ./data:/app/data
 
-  # Streams data/cloud.db to its own bucket, with the env vars of
-  # litestream.yml. Root, like cloud, so both open the same files. It
-  # starts once cloud runs healthy, so the database is there, and starts
-  # again with every new cloud, so it reads the litestream.yml of the
-  # release.
   litestream:
     image: litestream/litestream:0.5.18
     restart: unless-stopped

@@ -10,18 +10,12 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// SiteHit is what the search of the public site finds: a docs page, a
-// section of one (it opens at its heading), or an app of the catalog.
 type SiteHit struct {
 	Title string
-	// Where is the topic of a page, the page of a section, or "Catalog".
 	Where string
 	Href  string
 }
 
-// FindSite is the one search of the public site, behind the magnifier of
-// the navbar: the apps whose name matches first, then the docs. Without a
-// query it is the first steps and the catalog.
 func FindSite(groups []model.DocGroup, apps []catalog.Entry, query string, limit int) []SiteHit {
 	if strings.TrimSpace(query) == "" {
 		var out []SiteHit
@@ -40,9 +34,6 @@ func FindSite(groups []model.DocGroup, apps []catalog.Entry, query string, limit
 	return out[:min(len(out), limit)]
 }
 
-// FindDocs is what the search finds in the docs: the pages whose title and
-// the sections whose heading match query, pages first and at most limit.
-// Without a query it is every page.
 func FindDocs(groups []model.DocGroup, query string, limit int) []SiteHit {
 	var pages, sections []SiteHit
 	for _, group := range groups {
@@ -67,8 +58,6 @@ func FindDocs(groups []model.DocGroup, query string, limit int) []SiteHit {
 	return hits[:min(len(hits), limit)]
 }
 
-// matches says every word of query is in text, in any case. An empty
-// query matches everything.
 func matches(query, text string) bool {
 	text = strings.ToLower(text)
 	for _, word := range strings.Fields(strings.ToLower(query)) {
@@ -79,8 +68,6 @@ func matches(query, text string) bool {
 	return true
 }
 
-// SiteSearchOptions are the answers in the palette of the public site
-// (layouts.SiteSearch), the first one picked so Enter opens it.
 templ SiteSearchOptions(query string, hits []SiteHit) {
 	if len(hits) == 0 {
 		<p class="moin-message">Nothing found for “{ query }”.</p>
@@ -98,9 +85,6 @@ templ SiteSearchOptions(query string, hits []SiteHit) {
 	}
 }
 
-// SearchPage is /search: the search without JavaScript, where the
-// magnifier of the navbar leads. With JavaScript the magnifier opens the
-// palette instead.
 templ SearchPage(query string, hits []SiteHit) {
 	@layouts.Home(layouts.SEOProps{
 		Title:       "Search",

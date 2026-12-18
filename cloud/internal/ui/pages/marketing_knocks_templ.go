@@ -19,15 +19,11 @@ import (
 	"strconv"
 )
 
-// HomeKnocks are the knocks of the site's own server: what its firewall
-// dropped, as its last report to moin cloud said. Sample marks made-up
-// numbers, which only development shows.
 type HomeKnocks struct {
 	report.Knocks
 	Sample bool
 }
 
-// siteHost is the site's own address without https://, like moin.run.
 func siteHost(site string) string {
 	if u, err := url.Parse(site); err == nil && u.Host != "" {
 		return u.Host
@@ -35,8 +31,6 @@ func siteHost(site string) string {
 	return site
 }
 
-// homeKnocks is the proof after zero trust: the site's own server, every
-// knock dropped. Four numbers, then the ports bots tried most today.
 func homeKnocks(k HomeKnocks) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -183,7 +177,7 @@ func homeKnocks(k HomeKnocks) templ.Component {
 						var templ_7745c5c3_Var8 string
 						templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(strconv.FormatInt(bars[0].Share, 10))
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_knocks.templ`, Line: 53, Col: 44}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_knocks.templ`, Line: 47, Col: 44}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 						if templ_7745c5c3_Err != nil {
@@ -225,7 +219,7 @@ func homeKnocks(k HomeKnocks) templ.Component {
 		var templ_7745c5c3_Var9 string
 		templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(brand.Name)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_knocks.templ`, Line: 62, Col: 21}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_knocks.templ`, Line: 56, Col: 21}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 		if templ_7745c5c3_Err != nil {
@@ -238,7 +232,7 @@ func homeKnocks(k HomeKnocks) templ.Component {
 		var templ_7745c5c3_Var10 string
 		templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(brand.Name)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_knocks.templ`, Line: 62, Col: 65}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_knocks.templ`, Line: 56, Col: 65}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 		if templ_7745c5c3_Err != nil {
@@ -251,7 +245,7 @@ func homeKnocks(k HomeKnocks) templ.Component {
 		var templ_7745c5c3_Var11 string
 		templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(brand.Name)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_knocks.templ`, Line: 62, Col: 125}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_knocks.templ`, Line: 56, Col: 125}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 		if templ_7745c5c3_Err != nil {

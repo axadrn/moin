@@ -1,5 +1,3 @@
-// Package db opens the SQLite file of moin cloud and brings its tables up
-// to date.
 package db
 
 import (
@@ -17,15 +15,9 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// migrations are the SQL files that make the tables, in the order of
-// their numbers. A file is never changed once it ran somewhere: a change
-// is a new file.
-//
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-// Open opens the database at path, makes it when it is not there, and
-// runs the migrations it has not run yet.
 func Open(path string) (*sql.DB, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, err
@@ -41,8 +33,6 @@ func Open(path string) (*sql.DB, error) {
 	return database, nil
 }
 
-// migrate runs every migration newer than the database. SQLite's
-// user_version holds the number of the last one that ran.
 func migrate(database *sql.DB) error {
 	var version int
 	if err := database.QueryRow("PRAGMA user_version").Scan(&version); err != nil {
@@ -72,10 +62,6 @@ func migrate(database *sql.DB) error {
 	return nil
 }
 
-// run runs one migration and counts it, all or nothing. A migration may
-// rebuild a table the way SQLite's docs say: with foreign keys off, so
-// dropping the old table deletes nothing else. Before the commit, a check
-// makes sure every link still holds.
 func run(database *sql.DB, text string, number int) error {
 	ctx := context.Background()
 	conn, err := database.Conn(ctx)

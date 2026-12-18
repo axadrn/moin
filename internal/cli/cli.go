@@ -1,5 +1,3 @@
-// Package cli is `moin <command>`. The CLI on your laptop does its work
-// on your servers over SSH, where moin runs as `moin here …`.
 package cli
 
 import (
@@ -19,10 +17,8 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-// usageTagline is the first line of the help, after the name.
 const usageTagline = "your app on your server. Backups checked every day."
 
-// usageFooter is the end of the help, under the commands.
 const usageFooter = `A server is known by its own name, like web-1. moin servers add
 <user@host> adds it to this laptop. A command for one app names it, and
 its server: moin logs --app shop --server web-1. A command for one
@@ -32,11 +28,8 @@ command takes --json. Every command shows its flags with --help.
 
 Docs: https://moin.run/docs`
 
-// usageColumn is where the descriptions of the help start. A longer
-// command gets its description on the next line.
 const usageColumn = 31
 
-// help is `moin help`: the help, or with --json the table of commands.
 func help(args []string, stdout io.Writer) error {
 	flags := newFlags("help", "help [--json]").withJSON()
 	if err := flags.parse(args); err != nil {
@@ -49,8 +42,6 @@ func help(args []string, stdout io.Writer) error {
 	return nil
 }
 
-// printUsage writes the help from the table of commands: group names
-// bold, commands in one column, descriptions muted after it.
 func printUsage(w io.Writer) {
 	fmt.Fprintln(w, terminal.Mark.Render(build.Name)+"  "+usageTagline)
 	for _, group := range commandTable {
@@ -77,7 +68,6 @@ func printUsage(w io.Writer) {
 	}
 }
 
-// Run runs one command and returns the exit code.
 func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), stopSignals...)
 	defer stop()
@@ -100,21 +90,15 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		help.print(stdout)
 		return 0
 	case errors.Is(err, errStopped):
-		// The cursor waits behind the question.
 		fmt.Fprintln(stderr)
 	case ctx.Err() != nil && !onServer:
-		// Ctrl-C ends the ssh session, not the work on the server.
 		fmt.Fprintln(stderr)
 		printError(stderr, fmt.Errorf("stopped watching. It goes on on the server: `%s`", build.Name))
 	case errors.As(err, &code):
-		// The command said why itself, on the server.
 		return int(code)
 	case errors.Is(err, daemon.ErrNoApp) && onServer:
-		// Quiet: the CLI looks on your other servers, and says it if none
-		// runs the app.
 		return noAppCode
 	case errors.Is(err, daemon.ErrNeedsYourKey) && onServer:
-		// Quiet: the CLI says it, with the command as you typed it.
 		return needsKeyCode
 	case errors.Is(err, errReported):
 	default:
@@ -123,9 +107,6 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return 1
 }
 
-// checksUpdates reports whether the command looks for a newer release
-// too: the commands you type on your laptop, not those of a server or
-// a watcher.
 func checksUpdates(args []string) bool {
 	if len(args) == 0 {
 		return true
@@ -215,8 +196,6 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	return fmt.Errorf("unknown command %q. Run `%s help` for all of them", command, build.Name)
 }
 
-// nearCommand is the command of the help that is one or two typos
-// away from typed, like deploy for deplyo, or "" when none is.
 func nearCommand(typed string) string {
 	best, bestDistance := "", 3
 	for _, group := range commandTable {
@@ -233,10 +212,7 @@ func nearCommand(typed string) string {
 	return best
 }
 
-// typos is how many letters to add, remove, change or swap to turn a
-// into b.
 func typos(a, b string) int {
-	// row[j] is the distance of the a so far to b[:j].
 	before := make([]int, len(b)+1)
 	row := make([]int, len(b)+1)
 	for j := range row {
@@ -260,8 +236,6 @@ func typos(a, b string) int {
 	return row[len(b)]
 }
 
-// noArguments parses the flags of a command that takes none, so --help
-// shows its usage instead of running it.
 func noArguments(command string, args []string) error {
 	flags := newFlags(command, command)
 	if err := flags.parse(args); err != nil {
@@ -273,13 +247,10 @@ func noArguments(command string, args []string) error {
 	return nil
 }
 
-// stopSignals stop a run: Ctrl-C, a kill, a closed terminal.
 var stopSignals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP}
 
-// errStopped is Ctrl-C while a question waits for its answer.
 var errStopped = errors.New("stopped")
 
-// readLine reads one line and trims it. Ctrl-C stops the wait.
 func readLine(stdin io.Reader) (string, error) {
 	return untilStopped(func() (string, error) {
 		line, err := bufio.NewReader(stdin).ReadString('\n')
@@ -290,9 +261,6 @@ func readLine(stdin io.Reader) (string, error) {
 	})
 }
 
-// untilStopped waits for read, or for Ctrl-C, which says errStopped. A
-// read from a terminal does not end on Ctrl-C by itself. The read left
-// waiting ends with the run.
 func untilStopped(read func() (string, error)) (string, error) {
 	stopped, stop := signal.NotifyContext(context.Background(), stopSignals...)
 	defer stop()
@@ -313,7 +281,6 @@ func untilStopped(read func() (string, error)) (string, error) {
 	}
 }
 
-// daemonCommand is `moin daemon` on a server, and `moin daemon uninstall`.
 func daemonCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	dir := daemon.StateDir()
 	if len(args) > 0 && args[0] == "uninstall" {
@@ -325,7 +292,6 @@ func daemonCommand(ctx context.Context, args []string, stdin io.Reader, stdout i
 	return daemon.Run(ctx, dir)
 }
 
-// uninstallDaemon removes moin from this server and says what stays.
 func uninstallDaemon(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("daemon uninstall", "daemon uninstall [--apps] [--yes]").withYes()
 	withApps := flags.Bool("apps", false, flags.does("apps"))

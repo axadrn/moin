@@ -21,14 +21,11 @@ import (
 func TestProxyFlags(t *testing.T) {
 	direct := strings.Join(proxyFlags("direct", "172.18.0.0/16"), " ")
 	for _, want := range []string{"--entrypoints.websecure.http.tls.certresolver=le", "--certificatesresolvers.le.acme.httpchallenge=true", "--entrypoints." + tunnelEntrypoint + ".address",
-		// Forwarded headers count from the proxy's own network alone.
 		"--entrypoints." + tunnelEntrypoint + ".forwardedheaders.trustedips=172.18.0.0/16"} {
 		if !strings.Contains(direct, want) {
 			t.Errorf("direct flags miss %q: %s", want, direct)
 		}
 	}
-	// Behind a tunnel Let's Encrypt can't reach the server, so asking it
-	// for certificates only fails, again and again.
 	tunnel := proxyFlags("tunnel", "")
 	for _, flag := range tunnel {
 		if strings.Contains(flag, "certresolver") || strings.Contains(flag, "certificatesresolvers") || strings.Contains(flag, "forwardedheaders") {
@@ -40,10 +37,6 @@ func TestProxyFlags(t *testing.T) {
 	}
 }
 
-// TestRoutesFile: the routes file of an app with a domain and its www
-// domain, its instant address, a password and a second service with a
-// domain of its own, in two containers. Every router of the app asks for
-// the password; www redirects first.
 func TestRoutesFile(t *testing.T) {
 	detected := protocol.Detected{
 		Service:        "web",
@@ -138,16 +131,11 @@ func TestRoutesFile(t *testing.T) {
 	if string(body) != want {
 		t.Errorf("the routes file:\n%s\nwant:\n%s", body, want)
 	}
-	// A router with a TLS section of its own ignores the entrypoint's,
-	// certresolver included, so Let's Encrypt was never asked for a new
-	// domain. No router sets one.
 	if strings.Contains(string(body), "tls") {
 		t.Errorf("a router sets TLS:\n%s", body)
 	}
 }
 
-// TestRoutesFileWithoutPassword: an app without a password asks for none,
-// and only the tunnel router has a middleware: it sends http to https.
 func TestRoutesFileWithoutPassword(t *testing.T) {
 	detected := protocol.Detected{Service: "web", Port: 3000, Domains: []string{"shop.example.net"}, Instant: "shop.203-0-113-7.sslip.io"}
 	http := routesOf(t, appRoutes("shop", "shop", detected, nil, nil))
@@ -159,32 +147,25 @@ func TestRoutesFileWithoutPassword(t *testing.T) {
 			t.Errorf("%s: %v", name, router)
 		}
 	}
-	// An app with only its instant address has no router for domains.
 	only := routesOf(t, appRoutes("idea", "idea", protocol.Detected{Service: "web", Port: 8080, Instant: "idea.203-0-113-7.sslip.io"}, nil, nil))
 	if len(only["routers"]) != 1 || only["routers"]["moin-idea-instant"]["rule"] != "Host(`idea.203-0-113-7.sslip.io`)" {
 		t.Errorf("instant only: %v", only["routers"])
 	}
-	// Traefik refuses an empty part, and with it every file.
 	body, _ := routesYAML(appRoutes("idea", "idea", protocol.Detected{Service: "web", Port: 8080, Instant: "idea.203-0-113-7.sslip.io"}, nil, nil))
 	if strings.Contains(string(body), "{}") || strings.Contains(string(body), "middlewares") {
 		t.Errorf("instant only, an empty part:\n%s", body)
 	}
-	// A container_name is the container's one name.
 	if got := servers("shop", "web", map[string]any{"container_name": "shop-site"}, 80); fmt.Sprint(got) != "[http://shop-site:80]" {
 		t.Errorf("container_name: %v", got)
 	}
-	// A service with no container running still has one address.
 	if got := servers("shop", "api", map[string]any{"scale": float64(0)}, 80); fmt.Sprint(got) != "[http://shop-api-1:80]" {
 		t.Errorf("scale 0: %v", got)
 	}
-	// An app without an address has no routes.
 	if list := appRoutes("quiet", "quiet", protocol.Detected{Service: "web", Port: 8080}, nil, nil); len(list) != 0 {
 		t.Errorf("no address: %+v", list)
 	}
 }
 
-// routesOf is the routes file of list as the proxy reads it: routers,
-// middlewares and services by name.
 func routesOf(t *testing.T, list []routes) map[string]map[string]map[string]any {
 	t.Helper()
 	body, err := routesYAML(list)
@@ -200,8 +181,6 @@ func routesOf(t *testing.T, list []routes) map[string]map[string]map[string]any 
 	return file.HTTP
 }
 
-// TestWriteRoutes: the live release's routes go to the proxy's folder,
-// with the app's password; an app without an address has no file.
 func TestWriteRoutes(t *testing.T) {
 	a := newApps(filepath.Join(t.TempDir(), "apps"))
 	app := "shop"
@@ -215,7 +194,6 @@ func TestWriteRoutes(t *testing.T) {
 	if err := a.writeRoutes(app); err != nil {
 		t.Fatal(err)
 	}
-	// The proxy writes its own folder: the routes are outside it.
 	if a.routesFile(app) != filepath.Join(filepath.Dir(a.dir), "routes", "shop.yml") || strings.HasPrefix(a.routesFile(app), a.proxyDir()+string(filepath.Separator)) {
 		t.Errorf("the routes file is %s", a.routesFile(app))
 	}
@@ -228,7 +206,6 @@ func TestWriteRoutes(t *testing.T) {
 			t.Errorf("%s: %v %v", file, info, err)
 		}
 	}
-	// Without its password the app asks for none.
 	if err := writeState(a.appFile(app), App{Current: 1, Project: app}); err != nil {
 		t.Fatal(err)
 	}
@@ -238,7 +215,6 @@ func TestWriteRoutes(t *testing.T) {
 	if body, _ := os.ReadFile(a.routesFile(app)); strings.Contains(string(body), "basicAuth") {
 		t.Errorf("no password, but:\n%s", body)
 	}
-	// A release it can't read keeps its routes.
 	os.WriteFile(filepath.Join(dir, "release.json"), []byte("{"), 0o600)
 	if err := a.writeRoutes(app); err == nil || !exists(a.routesFile(app)) {
 		t.Errorf("a broken release.json: %v", err)
@@ -253,8 +229,6 @@ func TestWriteRoutes(t *testing.T) {
 	}
 }
 
-// A port another program listens on stops the proxy with what to do,
-// before Docker fails on it.
 func TestPortFree(t *testing.T) {
 	taken, err := net.Listen("tcp", ":0")
 	if err != nil {
@@ -270,8 +244,6 @@ func TestPortFree(t *testing.T) {
 	}
 }
 
-// A command that fails gives its last line as the reason, like Docker's
-// error after the lines of a pull.
 func TestRunGivesTheLastLine(t *testing.T) {
 	a := newApps(t.TempDir())
 	_, err := a.output(t.Context(), "sh", "-c", "echo pulling >&2; echo 'port is already allocated' >&2; exit 1")
@@ -296,8 +268,6 @@ func TestRunGivesTheLastLine(t *testing.T) {
 	}
 }
 
-// liveApp gives app a live release with a domain, whose routes the proxy
-// needs.
 func liveApp(t *testing.T, a *apps, app string) {
 	t.Helper()
 	dir := a.releaseDir(app, 1)
@@ -311,8 +281,6 @@ func liveApp(t *testing.T, a *apps, app string) {
 	}
 }
 
-// proxyOff makes ensureProxy start a new proxy, with a docker that does
-// nothing.
 func proxyOff(t *testing.T, a *apps) {
 	t.Helper()
 	fakeCommand(t, "docker", `case "$*" in
@@ -323,8 +291,6 @@ esac
 	a.proxyMode = func() string { return "tunnel" }
 }
 
-// A new proxy writes each app's routes under its lock: it waits for a
-// command that holds it, like a removal or a new password.
 func TestEnsureProxyWaitsForTheAppsLock(t *testing.T) {
 	a := newApps(t.TempDir())
 	proxyOff(t, a)
@@ -345,10 +311,6 @@ func TestEnsureProxyWaitsForTheAppsLock(t *testing.T) {
 	}
 }
 
-// A deploy holds its app's lock when it starts the proxy. The proxy
-// writes that app's routes without taking the lock again, takes each
-// other free one in turn, and skips one another holds: it never waits
-// while it holds a lock.
 func TestEnsureProxyInsideADeploy(t *testing.T) {
 	a := newApps(t.TempDir())
 	proxyOff(t, a)
@@ -375,7 +337,6 @@ func TestEnsureProxyInsideADeploy(t *testing.T) {
 	if exists(a.routesFile("wiki")) {
 		t.Error("the routes of an app another holds were written")
 	}
-	// The lock of a free app was let go.
 	unlock, ok := tryFileLock(a.lockFile("shop"))
 	if !ok {
 		t.Fatal("the proxy kept the lock of shop")

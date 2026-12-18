@@ -8,8 +8,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// Guides is /guides: every guide, newest first. Each one is the steps for
-// one thing people search for: deploying, servers, backups and security.
 templ Guides(guides []service.Guide) {
 	@layouts.Home(layouts.SEOProps{
 		Title:       "Guides",
@@ -25,8 +23,6 @@ templ Guides(guides []service.Guide) {
 	}
 }
 
-// Guide is one guide: its title, its date, the steps, then the other
-// guides and the way in.
 templ Guide(guide service.Guide, guides []service.Guide) {
 	@layouts.Home(layouts.SEOProps{
 		Title:       guide.Title,
@@ -63,7 +59,6 @@ templ guideList(guides []service.Guide) {
 	}
 }
 
-// guideOthers are up to n guides other than this one, newest first.
 func guideOthers(guides []service.Guide, slug string, n int) []service.Guide {
 	var others []service.Guide
 	for _, guide := range guides {

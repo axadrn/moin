@@ -12,8 +12,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// A restore names a copy by its ID or by a time; anything else is an
-// error that says what it may be.
 func TestCopyFor(t *testing.T) {
 	b := newBackups(newApps(t.TempDir()))
 	database := protocol.Database{Path: "/data/app.db"}
@@ -27,8 +25,6 @@ func TestCopyFor(t *testing.T) {
 	}
 }
 
-// An alert destination is kept only when a test alert reached it, listed
-// without its secret, and removed by its number.
 func TestAlertsHere(t *testing.T) {
 	useConfig(t, "name: prod\n")
 	hook := &webhook{}
@@ -64,8 +60,6 @@ func TestAlertsHere(t *testing.T) {
 	}
 }
 
-// fakeWatcher is a watcher on this machine that takes the reports
-// carrying one of tokens and answers 401 to the rest.
 func fakeWatcher(t *testing.T, tokens ...string) string {
 	watcher := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		for _, token := range tokens {
@@ -80,8 +74,6 @@ func fakeWatcher(t *testing.T, tokens ...string) string {
 	return watcher.URL
 }
 
-// A watcher is added only when it took a first report, once per address,
-// with its newest token, and removed by its address.
 func TestWatchersHere(t *testing.T) {
 	useConfig(t, "name: prod\n")
 	dir := t.TempDir()
@@ -114,7 +106,6 @@ func TestWatchersHere(t *testing.T) {
 	}
 }
 
-// A server keeps the name of its first setup: its backups live under it.
 func TestNameServer(t *testing.T) {
 	useConfig(t, "")
 	if err := nameServer("user@host"); err == nil {
@@ -131,9 +122,6 @@ func TestNameServer(t *testing.T) {
 	}
 }
 
-// moin backups learns where the copies go: a server without a bucket whose
-// watcher takes copies has them there. A watcher you run yourself,
-// which answers 404, and one that is away take none.
 func TestCheckBucketWithoutABucket(t *testing.T) {
 	taking := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -150,8 +138,6 @@ func TestCheckBucketWithoutABucket(t *testing.T) {
 	}
 }
 
-// The last check of a server is the oldest newest good check of its
-// databases with copies, and none while one failed or has none.
 func TestLastChecked(t *testing.T) {
 	early, late := time.Now().Add(-2*time.Hour), time.Now()
 	good := func(at *time.Time) protocol.DatabaseBackup {

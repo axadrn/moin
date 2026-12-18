@@ -12,8 +12,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// TestSQLiteLinks: an app can leave links in its data folder. The daemon,
-// which runs as root, never reads or writes through one out of the folder.
 func TestSQLiteLinks(t *testing.T) {
 	folder := t.TempDir()
 	outside := t.TempDir()
@@ -22,7 +20,6 @@ func TestSQLiteLinks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// app.db swapped for a link to another file.
 	if err := os.Symlink(secret, filepath.Join(folder, "app.db")); err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +28,6 @@ func TestSQLiteLinks(t *testing.T) {
 		t.Fatalf("opened a link: %v", err)
 	}
 
-	// A folder on the way swapped for a link out of the data folder.
 	if err := os.Symlink(outside, filepath.Join(folder, "sub")); err != nil {
 		t.Fatal(err)
 	}

@@ -23,66 +23,37 @@ import (
 )
 
 const (
-	// The most a report may hold: apps, and domains, databases and checks per app.
-	maxApps      = 100
-	maxDomains   = 50
-	maxDatabases = 20
-	maxChecks    = 50
-	// maxAlerts is how many alert destinations a report may hold, and
-	// maxAlertField how long all of one may be, its URL or token.
+	maxApps       = 100
+	maxDomains    = 50
+	maxDatabases  = 20
+	maxChecks     = 50
 	maxAlerts     = 10
 	maxAlertField = 2000
-	// maxError is how much of a backup error or a problem the watcher
-	// keeps, and maxProblems how many problems of a server.
-	maxError    = 200
-	maxProblems = 50
+	maxError      = 200
+	maxProblems   = 50
 )
 
-// Watcher is one watcher: the servers it watches, where its alerts go,
-// and all it knows about them. The alerts of a server go where its last
-// report says, and to the watcher's own destinations. `moin watcher run` keeps one; moin cloud
-// keeps one per workspace. It is safe to use from many goroutines.
 type Watcher struct {
-	// Send sends one alert to one of the watcher's own destinations. New
-	// sets it to alert.Send; moin cloud's sends a mail.
-	Send func(context.Context, alert.Destination, alert.Message) error
-	// SendReported sends one alert to a destination a server's report
-	// named. New sets it to SendPublic; moin cloud puts its trial in front.
+	Send         func(context.Context, alert.Destination, alert.Message) error
 	SendReported func(context.Context, alert.Destination, alert.Message) error
-	// Connect is the command that connects a server to this watcher, for
-	// the page of a server that has not reported yet. moin cloud says
-	// its own.
-	Connect func(server string) string
+	Connect      func(server string) string
 
-	// servers are the names of the servers it watches, sorted.
-	servers []string
-	// alerts are the watcher's own destinations: all there is for a
-	// server whose report names none.
-	alerts []alert.Destination
-	// started is when this watcher began to watch: silence before it does
-	// not count.
-	started time.Time
-	// db and workspace are where Save writes the three tables.
+	servers   []string
+	alerts    []alert.Destination
+	started   time.Time
 	db        *sql.DB
 	workspace string
 
-	mu    sync.Mutex
-	state *state
-	// latest is the newest release of moin. A server that runs an older
-	// one is outdated. "" while the watcher does not know.
+	mu     sync.Mutex
+	state  *state
 	latest string
-	// dirty is true when state changed since the last save.
-	dirty bool
+	dirty  bool
 }
 
-// New is a watcher of servers that alerts to alerts. It loads what
-// workspace saved before in db. What it knew of servers no longer in the
-// list is forgotten.
 func New(servers []string, alerts []alert.Destination, db *sql.DB, workspace string) (*Watcher, error) {
 	return newAt(servers, alerts, db, workspace, time.Now())
 }
 
-// newAt is New, started at now.
 func newAt(servers []string, alerts []alert.Destination, db *sql.DB, workspace string, now time.Time) (*Watcher, error) {
 	s, err := loadState(db, workspace)
 	if err != nil {
@@ -102,13 +73,10 @@ func newAt(servers []string, alerts []alert.Destination, db *sql.DB, workspace s
 	}, nil
 }
 
-// connectLine is how a server is connected to a watcher you run.
 func connectLine(server string) string {
 	return build.Name + " watcher connect <watcher url> <token> --server " + server
 }
 
-// SetServers changes the servers the watcher watches. What it knew of a
-// server no longer in the list is forgotten.
 func (w *Watcher) SetServers(servers []string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -117,8 +85,6 @@ func (w *Watcher) SetServers(servers []string) {
 	w.dirty = true
 }
 
-// Rename follows a server that has a new name, after `moin servers
-// rename`: all the watcher knows of it moves to the new name.
 func (w *Watcher) Rename(old, name string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -131,16 +97,12 @@ func (w *Watcher) Rename(old, name string) {
 	w.dirty = true
 }
 
-// SetLatest tells the watcher the newest release of moin, so its pages
-// mark a server that runs an older one as outdated. A watcher you run
-// asks GitHub for it, moin cloud reads its own changelog.
 func (w *Watcher) SetLatest(version string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.latest = version
 }
 
-// Last is the last report of server and when it came.
 func (w *Watcher) Last(server string) (report.Report, time.Time, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -151,8 +113,6 @@ func (w *Watcher) Last(server string) (report.Report, time.Time, bool) {
 	return srv.Report, srv.Received, true
 }
 
-// Receive keeps the report of a server. It refuses a report that names
-// another server, or one too big or with odd names.
 func (w *Watcher) Receive(server string, r report.Report) error {
 	if r.Server != server {
 		return fmt.Errorf("this token is for server %s", server)
@@ -171,8 +131,6 @@ func (w *Watcher) Receive(server string, r report.Report) error {
 	return nil
 }
 
-// Tick finds what changed, sends its alerts once each, and tries again
-// the alerts a destination did not take. Call it every few seconds.
 func (w *Watcher) Tick(ctx context.Context) {
 	w.mu.Lock()
 	alerts := w.state.alerts(w.started, time.Now())
@@ -195,9 +153,6 @@ func (w *Watcher) Tick(ctx context.Context) {
 	w.dirty = w.dirty || len(alerts) > 0
 }
 
-// sendAll sends each alert and returns the ones that did not go out.
-// Every destination is sent to at the same time, so a slow one only
-// makes itself late.
 func (w *Watcher) sendAll(ctx context.Context, todo []unsent) []unsent {
 	var destinations []alert.Destination
 	alerts := map[alert.Destination][]unsent{}
@@ -216,8 +171,6 @@ func (w *Watcher) sendAll(ctx context.Context, todo []unsent) []unsent {
 	return slices.Concat(failed...)
 }
 
-// sendInOrder sends the alerts of one destination, oldest first. At the
-// first that does not go out it stops, and returns that one and the rest.
 func (w *Watcher) sendInOrder(ctx context.Context, alerts []unsent) []unsent {
 	for i, u := range alerts {
 		if err := w.send(ctx, u); err != nil {
@@ -228,10 +181,6 @@ func (w *Watcher) sendInOrder(ctx context.Context, alerts []unsent) []unsent {
 	return nil
 }
 
-// send sends one alert through one of two doors. A destination of the
-// watcher's own list was written by its owner, so it may be anywhere. Any
-// other came from a report, and a report cannot make the watcher knock on
-// its own network.
 func (w *Watcher) send(ctx context.Context, u unsent) error {
 	if slices.Contains(w.alerts, u.To) {
 		return w.Send(ctx, u.To, u.Message)
@@ -239,11 +188,8 @@ func (w *Watcher) send(ctx context.Context, u unsent) error {
 	return w.SendReported(ctx, u.To, u.Message)
 }
 
-// public sends to public addresses only, and follows no redirects.
 var public = alert.NewSender(RefusePrivate)
 
-// SendPublic sends one alert to a destination a server's report named:
-// a url over https only, and never to a private address.
 func SendPublic(ctx context.Context, d alert.Destination, m alert.Message) error {
 	if d.URL != "" && !strings.HasPrefix(d.URL, "https://") {
 		return errors.New("the alert url must start with https://")
@@ -251,8 +197,6 @@ func SendPublic(ctx context.Context, d alert.Destination, m alert.Message) error
 	return public.Send(ctx, d, m)
 }
 
-// Visit visits every domain of the running apps with visitor, all at
-// once, and counts what each visit said. Call it every minute.
 func (w *Watcher) Visit(ctx context.Context, visitor *Visitor) {
 	w.mu.Lock()
 	names := slices.Sorted(maps.Keys(w.state.Domains))
@@ -277,8 +221,6 @@ func (w *Watcher) Visit(ctx context.Context, visitor *Visitor) {
 	w.dirty = true
 }
 
-// Save writes the watcher's state to its three tables when it changed
-// since the last save. When saving fails, the next Save tries again.
 func (w *Watcher) Save() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -292,13 +234,8 @@ func (w *Watcher) Save() error {
 	return nil
 }
 
-// hostname is a plain domain name: no port, path, user or IP address.
 var hostname = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
-// checkReport refuses a report that is too big or names things oddly. It
-// cuts long backup errors and leaves out the alert destinations a watcher
-// never sends to. The watcher visits the domains of a report, so each
-// must be a plain public name.
 func checkReport(r *report.Report) error {
 	if len(r.Apps) > maxApps {
 		return fmt.Errorf("more than %d apps", maxApps)
@@ -324,8 +261,6 @@ func checkReport(r *report.Report) error {
 			return errors.New("an alert is too long")
 		}
 	}
-	// A destination this watcher never sends to is left out: it would
-	// fail again every few seconds, and fill the list of unsent alerts.
 	r.Alerts = slices.DeleteFunc(r.Alerts, func(d report.Alert) bool { return !sendable(d) })
 	for i := range r.Apps {
 		app := &r.Apps[i]
@@ -357,11 +292,6 @@ func checkReport(r *report.Report) error {
 	return nil
 }
 
-// sendable says whether a watcher sends to a destination a report named.
-// It does not to a kind it does not know, like one of a newer moin, to a
-// url without https, or to a private address written out, as a webhook
-// or as the SMTP server of an email. A name that points at a private
-// address is refused later, when the alert goes out.
 func sendable(d report.Alert) bool {
 	if alert.Check(d) != nil {
 		return false
@@ -377,13 +307,10 @@ func sendable(d report.Alert) bool {
 	return err == nil && address.Scheme == "https" && !privateAddress(address.Hostname())
 }
 
-// privateAddress says whether host is an IP address RefusePrivate stops.
-// A name is not: only a connection shows where it points.
 func privateAddress(host string) bool {
 	return net.ParseIP(host) != nil && RefusePrivate("tcp", net.JoinHostPort(host, "443"), nil) != nil
 }
 
-// clip cuts text to at most n bytes, on a whole character.
 func clip(text string, n int) string {
 	if len(text) <= n {
 		return text

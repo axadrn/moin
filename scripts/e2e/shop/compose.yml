@@ -1,4 +1,3 @@
-# shop: a tiny Node app with Postgres. Every request but /count writes a row.
 services:
   web:
     build: .

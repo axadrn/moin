@@ -7,8 +7,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Typing, a paste and backspace make the value; a hidden one is never
-// drawn, not even in the line it leaves.
 func TestInput(t *testing.T) {
 	for _, test := range []struct {
 		input Input

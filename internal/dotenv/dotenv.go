@@ -1,7 +1,3 @@
-// Package dotenv reads the env vars of an app from one .env text, KEY=value
-// per line, writes them as one, and says what replacing them with such a
-// text changes. The CLI and the daemon share it, so a text means the same
-// on both ends, and the site reads its own .env with it.
 package dotenv
 
 import (
@@ -12,13 +8,6 @@ import (
 	"strings"
 )
 
-// Parse reads a .env text. Empty lines and lines starting with # are
-// skipped, "export " in front of a key is allowed. A key is letters,
-// digits and _, like DATABASE_URL. A value may be bare, in
-// single quotes (taken as it is) or in double quotes, where \n, \", \\
-// and \$ stand for a line break, a quote, a backslash and a dollar; \r for
-// a carriage return. An error names the line by its number only, never by
-// what is on it: a broken line may hold a secret.
 func Parse(text string) (map[string]string, error) {
 	env := map[string]string{}
 	for number, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
@@ -43,8 +32,6 @@ func Parse(text string) (map[string]string, error) {
 	return env, nil
 }
 
-// validKey reports whether key can name an env var: letters, digits and
-// _, not starting with a digit, like DATABASE_URL.
 func validKey(key string) bool {
 	for index, char := range key {
 		letter := char == '_' || (char >= 'A' && char <= 'Z') || (char >= 'a' && char <= 'z')
@@ -88,16 +75,12 @@ func unquote(value string) (string, error) {
 		}
 		return "", fmt.Errorf(`the " is not closed`)
 	}
-	// A bare value ends where a comment starts.
 	if index := strings.Index(value, " #"); index >= 0 {
 		value = strings.TrimSpace(value[:index])
 	}
 	return value, nil
 }
 
-// Format writes env as a .env text Parse reads back exactly, and docker
-// compose too: one KEY="value" per line, sorted by key, with \, ", $ and
-// line breaks escaped, so compose fills in no ${VAR} of a value.
 func Format(env map[string]string) string {
 	var text strings.Builder
 	for _, key := range slices.Sorted(maps.Keys(env)) {
@@ -108,15 +91,12 @@ func Format(env map[string]string) string {
 
 var quote = strings.NewReplacer(`\`, `\\`, `"`, `\"`, `$`, `\$`, "\n", `\n`, "\r", `\r`).Replace
 
-// Change is what replacing the env vars with others does, by key, sorted.
-// Replaced are the keys that stay with another value.
 type Change struct {
 	Added    []string `json:"added"`
 	Replaced []string `json:"replaced"`
 	Removed  []string `json:"removed"`
 }
 
-// Diff compares the env vars there are with those that replace them.
 func Diff(old, next map[string]string) Change {
 	change := Change{Added: []string{}, Replaced: []string{}, Removed: []string{}}
 	for _, key := range slices.Sorted(maps.Keys(next)) {
@@ -136,12 +116,10 @@ func Diff(old, next map[string]string) Change {
 	return change
 }
 
-// None reports whether the change changes nothing.
 func (c Change) None() bool {
 	return len(c.Added)+len(c.Replaced)+len(c.Removed) == 0
 }
 
-// String says the change in one line: "adds A; replaces B; removes C".
 func (c Change) String() string {
 	var parts []string
 	for _, part := range []struct {
@@ -158,8 +136,6 @@ func (c Change) String() string {
 	return strings.Join(parts, "; ")
 }
 
-// Load sets the env vars of the .env file at path in this process. It skips
-// a missing file silently and never overrides a variable that is already set.
 func Load(path string) error {
 	text, err := os.ReadFile(path)
 	if os.IsNotExist(err) {

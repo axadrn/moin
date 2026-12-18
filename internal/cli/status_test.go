@@ -34,7 +34,6 @@ func TestPrintNeedsShowsWhatTheServerSaid(t *testing.T) {
 	}
 }
 
-// A catalog app shows which app of the catalog it runs, at which version.
 func TestPrintAppsShowsTheCatalogVersion(t *testing.T) {
 	var out strings.Builder
 	printApps(&out, []serverRow{{server: "prod", status: daemon.Status{Apps: []daemon.AppStatus{
@@ -46,9 +45,6 @@ func TestPrintAppsShowsTheCatalogVersion(t *testing.T) {
 	}
 }
 
-// moin servers add sets up a server without moin, after a yes, with no
-// app. It needs a name, never one made from the IP. In a script both are
-// flags, and without them nothing is installed or added.
 func TestServersAddSetsUp(t *testing.T) {
 	runs := fakeSSH(t, "x86_64\n")
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -69,8 +65,6 @@ func TestServersAddSetsUp(t *testing.T) {
 	}
 }
 
-// moin servers add of a server with moin takes the name it says. Another
-// name stops, and so does a name this laptop has for another server.
 func TestServersAddReadsTheName(t *testing.T) {
 	dir := t.TempDir()
 	fake := "#!/bin/sh\ncase \"$*\" in\n*here*apps*) printf '%s' '{\"name\": \"web-1\", \"version\": \"v1.0.0\", \"apps\": [{\"name\": \"shop\"}]}' ;;\n*) printf 'x86_64\\ndocker\\nmoin v1.0.0\\n' ;;\nesac\n"
@@ -86,7 +80,6 @@ func TestServersAddReadsTheName(t *testing.T) {
 	if line, ok := findServer("web-1"); !ok || line.target != "root@203.0.113.7" || !strings.Contains(out.String(), "This is web-1, with 1 app") {
 		t.Errorf("web-1 = %+v, said %q", line, out.String())
 	}
-	// Added again by its target, it keeps its tailnet address.
 	if err := setAddress("web-1", "100.64.0.1"); err != nil {
 		t.Fatal(err)
 	}
@@ -104,16 +97,12 @@ func TestServersAddReadsTheName(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "you have a server named web-1 already, at root@203.0.113.7") {
 		t.Errorf("a second web-1: %v", err)
 	}
-	// A name is no way to reach a server: ssh would go to the one of that
-	// name here, maybe not the one meant.
 	err = servers(t.Context(), []string{"add", "web-1"}, strings.NewReader(""), io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "web-1 is the name of a server here, reached at root@203.0.113.7") {
 		t.Errorf("servers add web-1: %v", err)
 	}
 }
 
-// A server whose moin is too old to say its name is not named again: its
-// name stays its own, and whoever has it updates it first.
 func TestServersAddOfAnOldMoin(t *testing.T) {
 	dir := t.TempDir()
 	fake := "#!/bin/sh\ncase \"$*\" in\n*here*apps*) printf '%s' '{\"version\": \"v1.0.0-beta.47\", \"apps\": []}' ;;\n*) printf 'x86_64\\ndocker\\nmoin v1.0.0-beta.47\\n' ;;\nesac\n"
@@ -131,9 +120,6 @@ func TestServersAddOfAnOldMoin(t *testing.T) {
 	}
 }
 
-// moin servers rename sends the new name to the server and this laptop
-// follows, with its target and address. A name that breaks the rule, or
-// one this laptop has, stops before the server.
 func TestServersRename(t *testing.T) {
 	runs := fakeSSH(t, `{"former_names": ["prod"]}`)
 	if err := setAddress("prod", "100.64.0.1"); err != nil {
@@ -172,8 +158,6 @@ func TestServersRename(t *testing.T) {
 	}
 }
 
-// A server that answers with another name than this laptop's, as after a
-// rename on another laptop: the laptop follows, with one line.
 func TestFollowName(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	if err := writeServers([]serverLine{{"web-1", "root@203.0.113.7", "100.64.0.1"}}); err != nil {
@@ -199,7 +183,6 @@ func TestFollowName(t *testing.T) {
 	}
 }
 
-// A deploy goes only to a server with moin: servers add sets one up.
 func TestDeployNeedsMoin(t *testing.T) {
 	fakeSSH(t, "x86_64\n")
 	err := checkServer(t.Context(), "prod", io.Discard)
@@ -208,9 +191,6 @@ func TestDeployNeedsMoin(t *testing.T) {
 	}
 }
 
-// An app you stopped is a muted note with how to start it; one that does
-// not run without that crashed. A server without a watcher names the
-// command anyone can run.
 func TestPrintNeedsStoppedCrashedWatcher(t *testing.T) {
 	rows := []serverRow{{server: "prod", status: daemon.Status{Apps: []daemon.AppStatus{
 		{Name: "blog", Release: 2, Stopped: true},
@@ -237,7 +217,6 @@ func TestPrintNeedsStoppedCrashedWatcher(t *testing.T) {
 	}
 }
 
-// TestAppsNarrowed: moin apps is every app; --app and --server narrow it.
 func TestAppsNarrowed(t *testing.T) {
 	runs := fakeSSH(t, `{"apps": [{"name": "shop"}, {"name": "blog"}]}`)
 	var out strings.Builder
@@ -260,10 +239,6 @@ func TestAppsNarrowed(t *testing.T) {
 	}
 }
 
-// A server that runs an older moin than the newest release the hourly
-// check found is outdated: muted in `moin servers`, with the command
-// that updates it, and `latest` and `outdated` in --json. With the check
-// turned off, no server is.
 func TestServersOutdated(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("MOIN_NO_UPDATE_CHECK", "")
@@ -303,8 +278,6 @@ func TestServersOutdated(t *testing.T) {
 	}
 }
 
-// `moin` says under its table which server is outdated, quietly, with
-// the command that updates it. One that runs the newest is not.
 func TestPrintNeedsOutdated(t *testing.T) {
 	rows := []serverRow{
 		{server: "server-1", status: daemon.Status{Version: "v1.0.0-beta.40", Watchers: []string{"https://watcher.example.com"}}},
@@ -317,7 +290,6 @@ func TestPrintNeedsOutdated(t *testing.T) {
 	}
 }
 
-// With no servers, each list says so and how to add one.
 func TestNoServers(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	for _, command := range []string{"keys", "servers", "alerts", "networks", "registry", "knocks", "watcher"} {

@@ -16,8 +16,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// The session is only for you to read, and only for the moin cloud it
-// came from.
 func TestCloudSession(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("MOIN_CLOUD_URL", "http://localhost:8090/")
@@ -43,8 +41,6 @@ func TestCloudSession(t *testing.T) {
 	}
 }
 
-// signedInCloud is a moin cloud with two copies of shop on prod, and a
-// laptop signed in to it.
 func signedInCloud(t *testing.T) {
 	t.Helper()
 	now := time.Now()
@@ -74,8 +70,6 @@ func signedInCloud(t *testing.T) {
 	}
 }
 
-// The copies in moin cloud are listed with where they are, and --to finds
-// one by its ID, of the database named, or else leaves it to the bucket.
 func TestCopiesInCloud(t *testing.T) {
 	signedInCloud(t)
 	ctx := context.Background()
@@ -97,8 +91,6 @@ func TestCopiesInCloud(t *testing.T) {
 	}
 }
 
-// A copy in moin cloud shows in the table of its database with where it
-// is, beside the copies in the bucket.
 func TestPrintBackupShowsWhere(t *testing.T) {
 	now := time.Now()
 	database := databaseBackups{
@@ -117,7 +109,6 @@ func TestPrintBackupShowsWhere(t *testing.T) {
 	}
 }
 
-// A trial counts the day it is in.
 func TestTrialDaysLeft(t *testing.T) {
 	now := time.Now()
 	ends := now.Add(36 * time.Hour)
@@ -133,8 +124,6 @@ func TestTrialDaysLeft(t *testing.T) {
 	}
 }
 
-// Off a terminal, a laptop that is not signed in stops at once, instead of
-// waiting for a sign-in in the browser nobody does.
 func TestCloudCallOffATerminal(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	asked := false

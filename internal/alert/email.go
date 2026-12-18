@@ -17,17 +17,10 @@ import (
 	"github.com/axadrn/moin/internal/build"
 )
 
-// emailTimeout is how long one mail may take, from the connection to the
-// server's goodbye.
 const emailTimeout = 10 * time.Second
 
-// emailRoots are the certificates an SMTP server is checked against: nil
-// for the system's. Tests bring their own.
 var emailRoots *x509.CertPool
 
-// checkEmail says whether d can send a mail: an address to send to, an
-// SMTP server as host:port, a user and a password, and an address the
-// mail is from.
 func checkEmail(d Destination) error {
 	if d.To == "" || d.SMTP == "" || d.User == "" || d.Password == "" {
 		return errors.New("an email alert needs to, smtp, user and a password")
@@ -44,14 +37,11 @@ func checkEmail(d Destination) error {
 	return nil
 }
 
-// isAddress says whether text is one bare email address, like ada@example.com.
 func isAddress(text string) bool {
 	address, err := mail.ParseAddress(text)
 	return err == nil && address.Address == text
 }
 
-// emailFrom is who the mail is from: From, or the user, which most SMTP
-// servers want to be the same address.
 func emailFrom(d Destination) string {
 	if d.From != "" {
 		return d.From
@@ -59,13 +49,8 @@ func emailFrom(d Destination) string {
 	return d.User
 }
 
-// implicitTLSPort is the SMTP port that speaks TLS from the first byte. Any
-// other port must turn to TLS with STARTTLS.
 var implicitTLSPort = "465"
 
-// sendEmail sends m as one mail through the SMTP server of d. The server
-// must speak TLS from the start (port 465) or turn to it with STARTTLS
-// before the password goes over it: without TLS nothing is sent.
 func (s *Sender) sendEmail(ctx context.Context, d Destination, m Message) error {
 	ctx, cancel := context.WithTimeout(ctx, emailTimeout)
 	defer cancel()
@@ -80,7 +65,6 @@ func (s *Sender) sendEmail(ctx context.Context, d Destination, m Message) error 
 	host, port, _ := net.SplitHostPort(d.SMTP)
 	config := &tls.Config{ServerName: host, RootCAs: emailRoots}
 	if port == implicitTLSPort {
-		// Port 465: TLS from the first byte.
 		connection = tls.Client(connection, config)
 	}
 	client, err := smtp.NewClient(connection, host)
@@ -117,8 +101,6 @@ func (s *Sender) sendEmail(ctx context.Context, d Destination, m Message) error 
 	return client.Quit()
 }
 
-// emailText is an alert as a mail: the heading is the subject, the lines
-// are the text.
 func emailText(d Destination, m Message) []byte {
 	from := mail.Address{Name: build.Name, Address: emailFrom(d)}
 	_, domain, _ := strings.Cut(from.Address, "@")

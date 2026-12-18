@@ -2,8 +2,6 @@ package protocol
 
 import "testing"
 
-// TestInstantHost: <app>.<ip with dashes>.<provider> for a public IPv4 and
-// a known provider, nothing else.
 func TestInstantHost(t *testing.T) {
 	for _, test := range []struct{ app, ip, provider, want string }{
 		{"shop", "203.0.113.7", "sslip.io", "shop.203-0-113-7.sslip.io"},

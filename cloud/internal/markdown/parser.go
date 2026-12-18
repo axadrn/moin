@@ -19,7 +19,6 @@ type Parser struct {
 	md goldmark.Markdown
 }
 
-// NewParser reads the markdown of the site.
 func NewParser() *Parser {
 	md := goldmark.New(
 		goldmark.WithExtensions(
@@ -35,7 +34,6 @@ func NewParser() *Parser {
 		goldmark.WithRendererOptions(
 			goldmarkhtml.WithHardWraps(),
 			goldmarkhtml.WithXHTML(),
-			// Above the GFM table renderer, which registers at 500.
 			renderer.WithNodeRenderers(util.Prioritized(scrollTables{}, 100)),
 		),
 	)
@@ -54,8 +52,6 @@ func (p *Parser) Parse(source []byte) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// ParseParts renders pieces of markdown that end up on one page: a heading
-// ID is used once across all of them.
 func (p *Parser) ParseParts(sources [][]byte) ([][]byte, error) {
 	ids := parser.NewContext().IDs()
 	parts := make([][]byte, 0, len(sources))

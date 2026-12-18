@@ -25,7 +25,6 @@ import (
 	"github.com/axadrn/moin/internal/watcher"
 )
 
-// outbox keeps the mails a test sends.
 type outbox struct {
 	mu   sync.Mutex
 	sent []mailer.Message
@@ -48,7 +47,6 @@ func (o *outbox) last(t *testing.T) mailer.Message {
 	return o.sent[len(o.sent)-1]
 }
 
-// testCloud is moin cloud on a fresh database, sending mail to mails.
 func testCloud(t *testing.T, appURL string, mails *outbox) *handler.Cloud {
 	t.Helper()
 	database, err := db.Open(filepath.Join(t.TempDir(), "cloud.db"))
@@ -68,8 +66,6 @@ func testCloud(t *testing.T, appURL string, mails *outbox) *handler.Cloud {
 	return handler.NewCloud(store, watchers.New(store, counts.New(database), send, appURL), send, github.New("", "", "", ""), appURL, false)
 }
 
-// testSite is the site with moin cloud, served on a test server, and a
-// browser with cookies.
 func testSite(t *testing.T) (*httptest.Server, *http.Client, *outbox) {
 	t.Helper()
 	server := httptest.NewUnstartedServer(nil)
@@ -88,7 +84,6 @@ func testSite(t *testing.T) (*httptest.Server, *http.Client, *outbox) {
 
 var linkInMail = regexp.MustCompile(`http://\S+/login/link\?\S+`)
 
-// signIn signs the browser in by a mail link and returns the mail's link.
 func signIn(t *testing.T, server *httptest.Server, browser *http.Client, mails *outbox, mail string) {
 	t.Helper()
 	response, err := browser.PostForm(server.URL+"/login", url.Values{"mail": {mail}})
@@ -97,7 +92,6 @@ func signIn(t *testing.T, server *httptest.Server, browser *http.Client, mails *
 	}
 	link := linkInMail.FindString(mails.last(t).Text)
 	parsed, _ := url.Parse(link)
-	// Opening the link only shows a button.
 	response, err = browser.Get(link)
 	if err != nil || response.StatusCode != http.StatusOK || len(browser.Jar.Cookies(parsed)) != 0 {
 		t.Fatalf("open the link: %v %v, cookies %v", err, response.Status, browser.Jar.Cookies(parsed))
@@ -108,7 +102,6 @@ func signIn(t *testing.T, server *httptest.Server, browser *http.Client, mails *
 	}
 }
 
-// A mail link signs in once, into the workspace of the mail.
 func TestMailLinkSignIn(t *testing.T) {
 	server, browser, mails := testSite(t)
 	response, _ := browser.Get(server.URL + "/cloud")
@@ -123,13 +116,11 @@ func TestMailLinkSignIn(t *testing.T) {
 	if !strings.Contains(page, "ada@example.com") || !strings.Contains(page, "Connect your first server") {
 		t.Errorf("workspace page: %s", page)
 	}
-	// The same link again does not work.
 	token := mustQuery(t, linkInMail.FindString(mails.last(t).Text), "token")
 	response, _ = http.PostForm(server.URL+"/login/link", url.Values{"token": {token}})
 	if response.StatusCode != http.StatusGone {
 		t.Errorf("a used link: %s", response.Status)
 	}
-	// Another site's form does not sign anyone in.
 	request, _ := http.NewRequest(http.MethodPost, server.URL+"/login", strings.NewReader("mail=ada%40example.com"))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	request.Header.Set("Origin", "https://evil.example.com")
@@ -138,7 +129,6 @@ func TestMailLinkSignIn(t *testing.T) {
 	}
 }
 
-// Three links per mail, then a pause.
 func TestMailLinkLimit(t *testing.T) {
 	server, browser, _ := testSite(t)
 	for i := range 4 {
@@ -153,7 +143,6 @@ func TestMailLinkLimit(t *testing.T) {
 	}
 }
 
-// The sign-in of the CLI, connect, a report, and the page that shows it.
 func TestCLILoginConnectReport(t *testing.T) {
 	server, browser, mails := testSite(t)
 	cli := http.DefaultClient
@@ -165,7 +154,6 @@ func TestCLILoginConnectReport(t *testing.T) {
 	}
 	postJSON(t, cli, server.URL+"/api/cli/login/finish", "", map[string]string{"secret": login.Secret}, http.StatusAccepted, nil)
 
-	// The browser signs in on the way and shows the same code.
 	response, _ := browser.Get(login.URL)
 	if response.Request.URL.Path != "/login" || response.Request.URL.Query().Get("next") != "/cli?code="+login.Code {
 		t.Fatalf("not signed in, /cli went to %s", response.Request.URL)
@@ -285,7 +273,6 @@ func mustQuery(t *testing.T, link, key string) string {
 	return parsed.Query().Get(key)
 }
 
-// Delete account asks for the mail typed, then the workspace is gone.
 func TestDeleteAccount(t *testing.T) {
 	server, browser, mails := testSite(t)
 	signIn(t, server, browser, mails, "ada@example.com")

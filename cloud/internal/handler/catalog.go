@@ -12,7 +12,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
-// CatalogHandler shows the apps of the catalog, read once at start.
 type CatalogHandler struct {
 	entries []catalog.Entry
 	appURL  string
@@ -30,12 +29,10 @@ func (h *CatalogHandler) entry(r *http.Request) (catalog.Entry, bool) {
 	return h.entries[at], true
 }
 
-// List is /catalog: every app under its category.
 func (h *CatalogHandler) List(w http.ResponseWriter, r *http.Request) {
 	render(w, r, pages.Catalog(h.entries))
 }
 
-// Show is the page of one app.
 func (h *CatalogHandler) Show(w http.ResponseWriter, r *http.Request) {
 	entry, ok := h.entry(r)
 	if !ok {
@@ -46,8 +43,6 @@ func (h *CatalogHandler) Show(w http.ResponseWriter, r *http.Request) {
 	render(w, r, pages.CatalogApp(entry, catalog.Similar(h.entries, entry, 4), h.appURL))
 }
 
-// Logo serves an app's logo from the catalog, never from its project's
-// site. An SVG runs no script here: the policy forbids it.
 func (h *CatalogHandler) Logo(w http.ResponseWriter, r *http.Request) {
 	entry, ok := h.entry(r)
 	if !ok {
@@ -56,7 +51,6 @@ func (h *CatalogHandler) Logo(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Cache-Control", "public, max-age=86400")
 	if len(entry.Logo) == 0 {
-		// An app without a logo gets its first letter, so every icon shows.
 		first, _ := utf8.DecodeRuneInString(entry.Name)
 		w.Header().Set("Content-Type", "image/svg+xml")
 		fmt.Fprintf(w, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><text x="20" y="27" text-anchor="middle" font-family="system-ui, sans-serif" font-size="22" font-weight="600" fill="#1c1c1e">%s</text></svg>`, html.EscapeString(strings.ToUpper(string(first))))

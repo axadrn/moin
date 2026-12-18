@@ -8,8 +8,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// CompareIndex is /compare: every tool, one under another, each a way to
-// its page: what it is, what differs, and the score.
 templ CompareIndex() {
 	@layouts.Home(layouts.SEOProps{
 		Title:       brand.Name + " compared",
@@ -34,9 +32,6 @@ templ CompareIndex() {
 	}
 }
 
-// Compare is one tool next to this one: what differs, then the same facts
-// for both in one table, grouped, every answer linked to where it is
-// written, and the way in.
 templ Compare(competitor compare.Competitor) {
 	@layouts.Home(layouts.SEOProps{
 		Title:       brand.Name + " vs " + competitor.Name,

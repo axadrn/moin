@@ -14,18 +14,12 @@ import (
 	"github.com/axadrn/moin/internal/human"
 )
 
-// cleanupEvery is how often the daemon frees disk besides after each deploy;
-// buildCacheAge is how old build cache gets before it goes.
 const (
 	cleanupEvery  = 24 * time.Hour
 	firstCleanup  = 10 * time.Minute
 	buildCacheAge = "168h"
 )
 
-// rememberImages adds the images the app's releases name to the images in
-// its app.json, before prune removes old releases and with them the names:
-// Docker does not say which images moin pulled. The caller holds the
-// app's lock.
 func (a *apps) rememberImages(app string) {
 	err := a.change(app, func(state *App) error {
 		for _, image := range a.releaseImages(app) {
@@ -41,9 +35,6 @@ func (a *apps) rememberImages(app string) {
 	}
 }
 
-// releaseImages are the images the releases on disk name, kept or not yet
-// pruned, so a deploy in flight keeps its images: the pins of compose.json
-// and the tags of base.json they came from.
 func (a *apps) releaseImages(app string) []string {
 	images := []string{}
 	entries, _ := os.ReadDir(filepath.Join(a.appDir(app), "releases"))
@@ -63,16 +54,11 @@ func (a *apps) releaseImages(app string) []string {
 	return images
 }
 
-// unusedImages picks from the images apps remembered the ones to remove:
-// no release on disk names them and no container, running or stopped,
-// runs them. Names Docker does not know any more are dropped from the
-// list. Anything moin never named is not a candidate.
 func unusedImages(remembered, named, inContainers, present []string) (remove, keep []string) {
 	named, inContainers, present = normalImages(named), normalImages(inContainers), normalImages(present)
 	for _, image := range normalImages(remembered) {
 		switch {
 		case !slices.Contains(present, image):
-			// Gone already: forget it.
 		case slices.Contains(named, image) || slices.Contains(inContainers, image):
 			keep = append(keep, image)
 		default:
@@ -82,8 +68,6 @@ func unusedImages(remembered, named, inContainers, present []string) (remove, ke
 	return remove, keep
 }
 
-// normalImages writes image names the way docker image ls does: a name
-// without a tag is :latest, and Docker Hub's prefixes are left out.
 func normalImages(images []string) []string {
 	normal := make([]string, 0, len(images))
 	for _, image := range images {
@@ -98,12 +82,6 @@ func normalImages(images []string) []string {
 	return normal
 }
 
-// cleanup frees disk: the images moin pulled or built that no release and
-// no container needs, dangling images, and build cache older than a week.
-// It never touches volumes, nor images of containers, nor images moin never
-// named except dangling ones. It logs what it freed. locked is the app
-// whose lock the caller holds, "" for none: an app another deploy or
-// command holds now waits for the next cleanup.
 func (a *apps) cleanup(ctx context.Context, locked string) {
 	containers, err := a.output(ctx, "docker", "ps", "-a", "--format", "{{.Image}}")
 	if err != nil {
@@ -136,7 +114,6 @@ func (a *apps) cleanup(ctx context.Context, locked string) {
 		for _, image := range remove {
 			size := a.imageSize(ctx, image)
 			if _, err := a.output(ctx, "docker", "image", "rm", image); err != nil {
-				// Still needed after all, such as by another app: keep it.
 				keep = append(keep, image)
 				continue
 			}
@@ -175,11 +152,8 @@ func (a *apps) imageSize(ctx context.Context, image string) int64 {
 	return size
 }
 
-// reclaimedPattern finds what docker image prune and docker builder prune
-// say they freed: "Total reclaimed space: 1.2GB" or "Total:\t340MB".
 var reclaimedPattern = regexp.MustCompile(`(?m)^Total(?: reclaimed space)?:\s*([0-9.]+)\s*([kKMGT]?i?B)\s*$`)
 
-// reclaimed reads the space a prune freed, in bytes.
 func reclaimed(out string) int64 {
 	match := reclaimedPattern.FindStringSubmatch(out)
 	if match == nil {
@@ -194,7 +168,6 @@ func reclaimed(out string) int64 {
 	return int64(value * multiplier)
 }
 
-// cleanups frees disk once a day, first a few minutes after the daemon starts.
 func (a *apps) cleanups(ctx context.Context) {
 	timer := time.NewTimer(firstCleanup)
 	defer timer.Stop()

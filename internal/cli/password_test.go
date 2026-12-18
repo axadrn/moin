@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// TestPasswordSetComesOnStdin: the password goes to the server on
-// stdin, never on a command line, and is never printed.
 func TestPasswordSetComesOnStdin(t *testing.T) {
 	runs, stdin := fakeServer(t, `{"app":"shop","release":4,"addresses":["https://shop.example.com"]}`)
 	var out bytes.Buffer
@@ -27,8 +25,6 @@ func TestPasswordSetComesOnStdin(t *testing.T) {
 	}
 }
 
-// TestPasswordSetNeedsOne: without a password nothing runs. Without
-// --server it stops with the command to type.
 func TestPasswordSetNeedsOne(t *testing.T) {
 	runs, _ := fakeServer(t, "")
 	err := password(context.Background(), []string{"set", "--app", "shop", "--server", "prod"}, strings.NewReader("\n"), &bytes.Buffer{})
@@ -41,8 +37,6 @@ func TestPasswordSetNeedsOne(t *testing.T) {
 	}
 }
 
-// TestPasswordRmAsksFirst: everyone gets in again, after a question.
-// The verb may come after a flag.
 func TestPasswordRmAsksFirst(t *testing.T) {
 	runs, _ := fakeServer(t, `{"app":"shop","release":5,"addresses":[]}`)
 	err := password(context.Background(), []string{"rm", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{})
@@ -61,8 +55,6 @@ func TestPasswordRmAsksFirst(t *testing.T) {
 	}
 }
 
-// TestPasswordShowsTheUser: moin password says whether the app asks
-// for a password, and the user. It changes nothing.
 func TestPasswordShowsTheUser(t *testing.T) {
 	runs, _ := fakeServer(t, `{"user":"ada"}`)
 	var out bytes.Buffer
@@ -86,9 +78,6 @@ func TestPasswordShowsTheUser(t *testing.T) {
 	}
 }
 
-// TestPasswordVerbComesFirst: the verb comes right after password. A
-// word that is no verb, or a verb after the flags, gets the usage error
-// every command has and reaches no server.
 func TestPasswordVerbComesFirst(t *testing.T) {
 	runs, _ := fakeServer(t, "")
 	for _, args := range []string{"nope --app shop --server prod", "--app shop --server prod set"} {
@@ -102,9 +91,6 @@ func TestPasswordVerbComesFirst(t *testing.T) {
 	}
 }
 
-// TestHerePasswordNeedsItsVerb: on the server, a password command
-// without its verb is a usage error, which says to update both. A CLI of
-// another version never sets or removes a password by mistake.
 func TestHerePasswordNeedsItsVerb(t *testing.T) {
 	for _, args := range [][]string{{"shop", "--user", "moin"}, {"shop"}} {
 		err := herePassword(context.Background(), t.TempDir(), args, strings.NewReader("open sesame\n"), &bytes.Buffer{})

@@ -13,26 +13,16 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// An app's domains live on the server in its app.json. Each is a domain,
-// and the service it reaches, like api.example.com for api. Without a
-// service it reaches the main one. Every deploy reads them; the instant
-// address comes on top.
-
-// Domain is one of the app's domains, and the service it reaches, "" for
-// the main one.
 type Domain struct {
 	Domain  string `json:"domain"`
 	Service string `json:"service,omitempty"`
 }
 
-// domainList are the app's domains, none when it has none.
 func (a *apps) domainList(app string) []Domain {
 	state, _ := a.load(app)
 	return append([]Domain{}, state.Domains...)
 }
 
-// routing is what a deploy learns from the domains: the main service's
-// domains, and the other services' by service.
 func (a *apps) routing(app string) *protocol.Domains {
 	routing := &protocol.Domains{Instant: "sslip.io", InstantIP: firstIPv4()}
 	for _, line := range a.domainList(app) {
@@ -48,7 +38,6 @@ func (a *apps) routing(app string) *protocol.Domains {
 	return routing
 }
 
-// DomainsHere lists the app's domains.
 func DomainsHere(dir, app string) ([]Domain, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
@@ -57,9 +46,6 @@ func DomainsHere(dir, app string) ([]Domain, error) {
 	return a.domainList(app), nil
 }
 
-// AddDomainHere gives the app one more domain and starts it with it, without
-// a build. The domain reaches service, "" for the main one. When that
-// fails, the domain goes again.
 func AddDomainHere(ctx context.Context, dir, app, domain, service string, out io.Writer) (Result, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
@@ -93,8 +79,6 @@ func AddDomainHere(ctx context.Context, dir, app, domain, service string, out io
 	return result, err
 }
 
-// addDomainLine gives a catalog app a domain before it starts, unless it
-// has it already.
 func (a *apps) addDomainLine(app, domain string) error {
 	domain = strings.ToLower(strings.TrimSpace(domain))
 	if !domainPattern.MatchString(domain) {
@@ -110,8 +94,6 @@ func (a *apps) addDomainLine(app, domain string) error {
 	return a.addDomain(app, Domain{Domain: domain})
 }
 
-// RemoveDomainHere takes a domain off the app and starts it without it.
-// When that fails, the domain comes back.
 func RemoveDomainHere(ctx context.Context, dir, app, domain string, out io.Writer) (Result, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
@@ -125,8 +107,6 @@ func RemoveDomainHere(ctx context.Context, dir, app, domain string, out io.Write
 	return a.applyDomains(ctx, app, out, func() error { return a.addDomain(app, removed) })
 }
 
-// addDomain adds one domain to the app's app.json, under the app's lock,
-// so a second `domains add` at the same time keeps both.
 func (a *apps) addDomain(app string, line Domain) error {
 	defer a.lock(app)()
 	return a.change(app, func(state *App) error {
@@ -140,8 +120,6 @@ func (a *apps) addDomain(app string, line Domain) error {
 	})
 }
 
-// removeDomain takes one domain off the app's app.json, under the app's
-// lock, and says what it was.
 func (a *apps) removeDomain(app, domain string) (Domain, error) {
 	defer a.lock(app)()
 	var removed Domain
@@ -157,10 +135,6 @@ func (a *apps) removeDomain(app, domain string) (Domain, error) {
 	return removed, err
 }
 
-// applyDomains starts the app with its domains as they are now. A
-// catalog app's APP_URL and APP_DOMAIN follow its first domain while
-// they are still its instant address. A failed deploy runs undo and puts
-// the old env back, as the old release runs again.
 func (a *apps) applyDomains(ctx context.Context, app string, out io.Writer, undo func() error) (Result, error) {
 	oldEnv, _ := os.ReadFile(a.envFile(app))
 	catalogApp := a.record(app, a.current(app)).Catalog != ""
@@ -180,7 +154,6 @@ func (a *apps) applyDomains(ctx context.Context, app string, out io.Writer, undo
 	return result, err
 }
 
-// domainOwner is the app on this server that has domain, "" for none.
 func (a *apps) domainOwner(domain string) string {
 	for _, app := range a.names() {
 		for _, line := range a.domainList(app) {
@@ -192,8 +165,6 @@ func (a *apps) domainOwner(domain string) string {
 	return ""
 }
 
-// services are the names of the services in the app's live compose file,
-// sorted.
 func (a *apps) services(app string) []string {
 	body, _ := os.ReadFile(a.composeJSON(app))
 	var config struct {

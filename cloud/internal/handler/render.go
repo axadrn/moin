@@ -7,7 +7,6 @@ import (
 	"github.com/a-h/templ"
 )
 
-// isAction says htmx sent the request, such as the search palette.
 func isAction(r *http.Request) bool {
 	return r.Header.Get("HX-Request") == "true"
 }

@@ -17,22 +17,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// `moin sql` asks a database of an app one thing and shows the rows.
-//
-// It reads only, unless you say --write: SQLite is opened read-only by
-// moin's own SQLite, Postgres and MySQL get a session that starts
-// read-only, from the client in their own container. That stops a slip,
-// not you: the session is yours.
-//
-// A write first takes a copy of the database, the way `moin backups add`
-// does, and notes it as before-sql. Then the statement runs in one
-// transaction. `moin backups restore --app <app> --server <server> --to
-// before-sql` goes back to the copy.
-
-// SQL is one `moin sql`. Database names the database, "" for an app that
-// has one. Tables asks for the tables instead of running Query. Limit is
-// how many rows come back at most. Write lets the statement change the
-// data; NoCopy writes without the copy before it.
 type SQL struct {
 	App      string
 	Database string
@@ -43,15 +27,6 @@ type SQL struct {
 	NoCopy   bool
 }
 
-// SQLResult is what a query answered: the columns and the rows, every
-// value as text and nil for NULL. More says the query had more rows than
-// the limit.
-//
-// A write answers Affected, how many rows it changed, and Copy, the copy
-// taken before it.
-//
-// Choose are the app's databases when it has several and you named none:
-// nothing ran.
 type SQLResult struct {
 	Database string      `json:"database,omitempty"`
 	Columns  []string    `json:"columns"`
@@ -63,19 +38,12 @@ type SQLResult struct {
 }
 
 const (
-	// SQLLimit is how many rows a query answers unless you say --limit,
-	// sqlMaxLimit the most it can.
 	SQLLimit    = 200
 	sqlMaxLimit = 10000
-	// sqlMaxBytes is how much a client in a container may answer: a row
-	// can be big, and all of it goes through the server's memory.
 	sqlMaxBytes = 16 << 20
-	// BeforeSQL names the copy taken before the last `moin sql --write`
-	// of an app: restore --to before-sql.
-	BeforeSQL = "before-sql"
+	BeforeSQL   = "before-sql"
 )
 
-// SQLHere runs one `moin sql` on this server.
 func SQLHere(ctx context.Context, dir string, request SQL, out io.Writer) (SQLResult, error) {
 	return newApps(dir).sql(ctx, request, out)
 }
@@ -124,19 +92,12 @@ func (a *apps) sql(ctx context.Context, request SQL, out io.Writer) (SQLResult, 
 	return result, nil
 }
 
-// readOnly is how SQLite, Postgres and MySQL say a read tried to write.
 var readOnly = regexp.MustCompile(`(?i)read.?only`)
 
-// speaksSQL reports whether `moin sql` can ask the database: a SQLite
-// file, a Postgres, a MySQL or a MariaDB.
 func speaksSQL(database protocol.Database) bool {
 	return database.Kind == "" || database.Postgres() || database.MySQL()
 }
 
-// sqlDatabase is the database of the app that name names, like
-// postgres-db, or postgres-db/other for another database of that
-// Postgres. Without a name it is the app's only one, and with several
-// it answers their names to choose from.
 func (a *apps) sqlDatabase(app, name string) (database protocol.Database, choose []string, err error) {
 	if name != "" {
 		database, err = a.backups.one(app, name)
@@ -161,7 +122,6 @@ func (a *apps) sqlDatabase(app, name string) (database protocol.Database, choose
 	return protocol.Database{}, choose, nil
 }
 
-// tablesQuery is the query that lists the tables of a database.
 func tablesQuery(database protocol.Database) string {
 	switch {
 	case database.Postgres():
@@ -172,7 +132,6 @@ func tablesQuery(database protocol.Database) string {
 	return `SELECT name AS "table" FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY 1`
 }
 
-// sqlRead runs a query that only reads and answers at most limit rows.
 func (a *apps) sqlRead(ctx context.Context, app string, database protocol.Database, query string, limit int) (SQLResult, error) {
 	switch {
 	case database.Postgres():
@@ -180,8 +139,6 @@ func (a *apps) sqlRead(ctx context.Context, app string, database protocol.Databa
 		if err != nil {
 			return SQLResult{}, err
 		}
-		// One row more than the limit says there are more. FETCH_COUNT
-		// has psql fetch the rows in such steps, not all at once.
 		out, cut, err := runSQL(ctx, query, t.container, []string{"PGOPTIONS=-c default_transaction_read_only=on"},
 			"psql", "-X", "-q", "-A", "-F", pgField, "-R", pgRow, "-P", "null="+pgNull, "-P", "footer=off", "-v", "ON_ERROR_STOP=1", "-v", "FETCH_COUNT="+strconv.Itoa(limit+1), "-h", pgSocket, "-U", t.user, "-d", t.database)
 		return readPsql(out, limit, cut), err
@@ -200,8 +157,6 @@ func (a *apps) sqlRead(ctx context.Context, app string, database protocol.Databa
 	return sqliteRead(ctx, database, query, limit)
 }
 
-// sqlWrite runs a statement that may change the data, in one
-// transaction, and says how many rows it changed.
 func (a *apps) sqlWrite(ctx context.Context, app string, database protocol.Database, statement string) (int64, error) {
 	switch {
 	case database.Postgres():
@@ -217,8 +172,6 @@ func (a *apps) sqlWrite(ctx context.Context, app string, database protocol.Datab
 		if err != nil {
 			return 0, err
 		}
-		// The client stops at the first error and never reaches COMMIT.
-		// MySQL commits a CREATE, ALTER or DROP by itself.
 		script := "START TRANSACTION;\n" + strings.TrimRight(statement, "; \t\r\n") + ";\nSELECT ROW_COUNT();\nCOMMIT;\n"
 		out, err := runWrite(ctx, script, t.container,
 			"sh", "-c", mysqlTool, "sh", mysqlClient[0], mysqlClient[1], "-uroot", "-N", "-B", t.database)
@@ -229,7 +182,6 @@ func (a *apps) sqlWrite(ctx context.Context, app string, database protocol.Datab
 	return sqliteWrite(ctx, database, statement)
 }
 
-// sqliteRead asks a SQLite file, opened read-only.
 func sqliteRead(ctx context.Context, database protocol.Database, query string, limit int) (SQLResult, error) {
 	if err := plainDatabase(database); err != nil {
 		return SQLResult{}, err
@@ -272,8 +224,6 @@ func sqliteRead(ctx context.Context, database protocol.Database, query string, l
 	return result, rows.Err()
 }
 
-// sqliteWrite runs a statement on a SQLite file in one transaction. It
-// waits up to 5 seconds for the app to finish its own write.
 func sqliteWrite(ctx context.Context, database protocol.Database, statement string) (int64, error) {
 	if err := plainDatabase(database); err != nil {
 		return 0, err
@@ -295,19 +245,12 @@ func sqliteWrite(ctx context.Context, database protocol.Database, statement stri
 	return affected, tx.Commit()
 }
 
-// sqlCapped runs a command in a container and passes on only the first
-// bytes of what it prints, $1 of them: head ends the command there, in
-// the container. It exits as the command did.
 const sqlCapped = `limit=$1
 shift
 exec 4>&1
 status=$({ { "$@"; echo $? >&3; } | head -c "$limit" >&4; } 3>&1)
 exit "$status"`
 
-// runSQL feeds script to a database's client in its container and
-// answers what the client printed. cut says the client had more to print
-// than sqlMaxBytes. A failure says what the client said: it is your own
-// query, on your own terminal.
 func runSQL(ctx context.Context, script, container string, env []string, client ...string) (out []byte, cut bool, err error) {
 	args := []string{"exec", "-i"}
 	for _, each := range env {
@@ -319,7 +262,6 @@ func runSQL(ctx context.Context, script, container string, env []string, client 
 	command.Stdin, command.Stdout, command.Stderr = strings.NewReader(script), &stdout, &stderr
 	err = command.Run()
 	if stdout.Len() >= sqlMaxBytes {
-		// head closed the pipe, which ended the client: no failure.
 		return stdout.Bytes(), true, nil
 	}
 	if err != nil {
@@ -331,11 +273,8 @@ func runSQL(ctx context.Context, script, container string, env []string, client 
 	return stdout.Bytes(), false, nil
 }
 
-// sqlWriteTail is how much of what a write prints is kept: its end,
-// where the client says how many rows changed.
 const sqlWriteTail = 1 << 20
 
-// lastBytes keeps the last max bytes written to it.
 type lastBytes struct {
 	kept []byte
 	max  int
@@ -349,10 +288,6 @@ func (l *lastBytes) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// runWrite feeds a script that may change data to a database's client in
-// its container and answers the end of what the client printed. Nothing
-// ends the client early, as runSQL does for a read: a statement that
-// prints a lot, like one with RETURNING, still runs to its COMMIT.
 func runWrite(ctx context.Context, script, container string, client ...string) ([]byte, error) {
 	command := exec.CommandContext(ctx, "docker", append([]string{"exec", "-i", container}, client...)...)
 	stdout := &lastBytes{max: sqlWriteTail}
@@ -367,21 +302,14 @@ func runWrite(ctx context.Context, script, container string, client ...string) (
 	return stdout.kept, nil
 }
 
-// How psql prints the rows: the values of a row apart by pgField, the
-// rows by pgRow, the control characters made for it, and pgNull for NULL,
-// so it is not taken for an empty text. No value of a database looks like
-// them, and a comma, a quote or a line break in one needs no escape.
 const (
 	pgField = "\x1f"
 	pgRow   = "\x1e"
 	pgNull  = "\x01null\x01"
 )
 
-// readPsql reads what psql printed: the columns, then the rows. cut says
-// the end is missing, and with it the last row.
 func readPsql(out []byte, limit int, cut bool) SQLResult {
 	result := SQLResult{Columns: []string{}, Rows: [][]*string{}, More: cut}
-	// psql ends what it prints with a line break.
 	records := strings.Split(strings.TrimSuffix(string(out), "\n"), pgRow)
 	if cut {
 		records = records[:len(records)-1]
@@ -407,9 +335,6 @@ func readPsql(out []byte, limit int, cut bool) SQLResult {
 	return result
 }
 
-// readXML reads what mysql --xml printed: a row of fields for every row,
-// each with the name of its column, and xsi:nil for NULL. cut says the
-// end is missing.
 func readXML(out []byte, limit int, cut bool) (SQLResult, error) {
 	result := SQLResult{Columns: []string{}, Rows: [][]*string{}, More: cut}
 	decoder := xml.NewDecoder(bytes.NewReader(out))
@@ -457,11 +382,8 @@ func readXML(out []byte, limit int, cut bool) (SQLResult, error) {
 	}
 }
 
-// pgTag is what psql prints after a statement that changed rows, like
-// UPDATE 3 or INSERT 0 1.
 var pgTag = regexp.MustCompile(`^(?:INSERT \d+|UPDATE|DELETE|MERGE) (\d+)$`)
 
-// pgAffected adds up the rows the statements of a psql run changed.
 func pgAffected(out string) int64 {
 	var affected int64
 	for _, line := range strings.Split(out, "\n") {
@@ -473,15 +395,11 @@ func pgAffected(out string) int64 {
 	return affected
 }
 
-// sqlNote is the note of the copy taken before the last `moin sql
-// --write` of an app: the database and the copy.
 type sqlNote struct {
 	Database string `json:"database"`
 	Copy     string `json:"copy"`
 }
 
-// copyBeforeSQL copies a database into the bucket before a statement
-// changes it, and notes the copy as before-sql.
 func (b *backups) copyBeforeSQL(ctx context.Context, app string, database protocol.Database, out io.Writer) (string, error) {
 	if !b.on() {
 		return "", fmt.Errorf("a write takes a copy first, and this server has no bucket for it. Set one with `%s backups set --server <server> --bucket <name>`, or write without a copy: --no-copy", build.Name)
@@ -498,7 +416,6 @@ func (b *backups) copyBeforeSQL(ctx context.Context, app string, database protoc
 	})
 }
 
-// beforeSQLCopy is the database and the copy that before-sql names.
 func (a *apps) beforeSQLCopy(app string) (database, copy string, err error) {
 	state, _ := a.load(app)
 	note := state.BeforeSQL

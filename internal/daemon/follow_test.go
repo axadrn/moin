@@ -10,8 +10,6 @@ import (
 	"github.com/axadrn/moin/internal/alert"
 )
 
-// fakeFollower is a follower whose branch is at head and whose deploys
-// end with fail, and that counts what it did.
 type fakeFollower struct {
 	head     string
 	readFail error
@@ -31,7 +29,6 @@ func (fake *fakeFollower) follower() *follower {
 	}
 }
 
-// A new commit deploys, the same commit again does nothing.
 func TestFollowDeploysEachNewCommitOnce(t *testing.T) {
 	fake := &fakeFollower{head: "aaa1111"}
 	fw := fake.follower()
@@ -47,8 +44,6 @@ func TestFollowDeploysEachNewCommitOnce(t *testing.T) {
 	}
 }
 
-// A failed deploy alerts once and is not tried again. The next commit
-// that deploys says it is over.
 func TestFollowAlertsAFailedDeployOnce(t *testing.T) {
 	fake := &fakeFollower{head: "aaa1111", fail: errors.New("the build failed")}
 	fw := fake.follower()
@@ -64,8 +59,6 @@ func TestFollowAlertsAFailedDeployOnce(t *testing.T) {
 	}
 }
 
-// A branch moin cannot read alerts once while it lasts, deploys nothing,
-// and says when it is over.
 func TestFollowAlertsABranchItCannotReadOnce(t *testing.T) {
 	fake := &fakeFollower{readFail: errors.New("Permission denied (publickey)")}
 	fw := fake.follower()
@@ -83,8 +76,6 @@ func TestFollowAlertsABranchItCannotReadOnce(t *testing.T) {
 	}
 }
 
-// The real git: a repo that is not reached over ssh is refused, like a
-// file:// URL that would read the server's own disk.
 func TestFollowReadsOnlyOverSSH(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -101,8 +92,6 @@ func TestFollowReadsOnlyOverSSH(t *testing.T) {
 	}
 }
 
-// A deploy that got no commit, like a clone in a network blip, is tried
-// again at the next look.
 func TestFollowTriesAgainWhenTheDeployGotNoCommit(t *testing.T) {
 	fake := &fakeFollower{head: "aaa1111"}
 	fw := fake.follower()
@@ -117,16 +106,12 @@ func TestFollowTriesAgainWhenTheDeployGotNoCommit(t *testing.T) {
 	}
 }
 
-// A round writes what it found into app.json under the app's lock: a
-// change another command made meanwhile stays. A follow that changed
-// meanwhile is not overwritten.
 func TestFollowRoundSavesUnderTheLock(t *testing.T) {
 	a := newApps(t.TempDir())
 	branch := &Follow{Repo: "git@example.com:ada/shop.git", Branch: "main"}
 	if err := writeState(a.appFile("shop"), App{Current: 1, Follow: branch}); err != nil {
 		t.Fatal(err)
 	}
-	// change is what another command does while the round deploys.
 	change := func(edit func(*App)) {
 		defer a.lock("shop")()
 		if err := a.change("shop", func(state *App) error { edit(state); return nil }); err != nil {
@@ -146,7 +131,6 @@ func TestFollowRoundSavesUnderTheLock(t *testing.T) {
 		t.Fatalf("after the round: %+v %+v", state, state.Follow)
 	}
 
-	// The app follows an image now, set while the round deployed.
 	fake.head = "bbb2222"
 	fw.deploy = func(context.Context, Follow) (string, error) {
 		change(func(state *App) { state.Follow = &Follow{Image: "ghcr.io/ada/shop:main"} })
@@ -167,8 +151,6 @@ func TestValidBranch(t *testing.T) {
 	}
 }
 
-// The server refuses a repo address with a password or a token too,
-// without saying it.
 func TestFollowRefusesARepoWithASecret(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)

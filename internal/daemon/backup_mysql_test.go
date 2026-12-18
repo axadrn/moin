@@ -17,8 +17,6 @@ func TestMySQLDatabase(t *testing.T) {
 	}
 }
 
-// TestMySQLError: an error keeps its number and loses what quotes the
-// app's data.
 func TestMySQLError(t *testing.T) {
 	for _, test := range []struct{ stderr, want string }{
 		{"ERROR 1062 (23000) at line 41: Duplicate entry 'ada@example.com' for key 'users.email'\n", "ERROR 1062 (23000) at line 41"},

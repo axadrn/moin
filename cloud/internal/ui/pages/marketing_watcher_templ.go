@@ -16,7 +16,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// homeWatcherRows are what the watcher table compares, in order.
 var homeWatcherRows = []string{
 	"You hear when your server dies",
 	"Uptime checks every minute, instead of UptimeRobot",
@@ -27,8 +26,6 @@ var homeWatcherRows = []string{
 	"Nothing to run, update or watch",
 }
 
-// homeWatcherColumns are the three ways, with what each answers to the
-// rows above.
 var homeWatcherColumns = []marketing.CompareColumn{
 	{
 		Name: "No watcher", Caption: "Free",
@@ -47,8 +44,6 @@ var homeWatcherColumns = []marketing.CompareColumn{
 	},
 }
 
-// HomePricing is the three ways to run moin side by side, with their
-// prices: no watcher, your own, and moin cloud.
 func HomePricing() templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -120,8 +115,6 @@ func HomePricing() templ.Component {
 	})
 }
 
-// homeFreeYear is where the free year of moin cloud is explained, for
-// now the discussions of the repo.
 const homeFreeYear = layouts.GitHubURL + "/discussions/178"
 
 var _ = templruntime.GeneratedTemplate

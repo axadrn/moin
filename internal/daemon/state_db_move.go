@@ -10,16 +10,8 @@ import (
 	"strings"
 )
 
-// The move from the files the daemon kept before state.db. It can go after
-// the next release, with the move to app.json.
-
-// oldStateFiles are the files and the folder state.db replaces.
 var oldStateFiles = []string{"alerts.json", "backups.json", "knocks.db", "knocks.db-journal", "restores"}
 
-// moveToStateDB moves what the old files in the daemon's folder dir say
-// into state.db, in one step, then deletes them. What state.db has wins,
-// so running it twice changes nothing. A file it cannot read is left out,
-// with a line in the log, and goes too, as the daemon before skipped it.
 func moveToStateDB(dir string) error {
 	if !hasAny(dir, oldStateFiles) {
 		return nil
@@ -43,7 +35,6 @@ func moveToStateDB(dir string) error {
 	return nil
 }
 
-// moveRestores moves restores/<id>.json into the table restores.
 func moveRestores(tx *sql.Tx, dir string) error {
 	entries, err := os.ReadDir(filepath.Join(dir, "restores"))
 	if errors.Is(err, os.ErrNotExist) {
@@ -67,8 +58,6 @@ func moveRestores(tx *sql.Tx, dir string) error {
 	return nil
 }
 
-// moveAlerts moves alerts.json into the tables alerts and watch, when
-// state.db has no watch yet.
 func moveAlerts(tx *sql.Tx, dir string) error {
 	var old watchState
 	if !readOldState(dir, "alerts.json", &old) {
@@ -81,7 +70,6 @@ func moveAlerts(tx *sql.Tx, dir string) error {
 	return insertWatch(tx, old)
 }
 
-// moveBackups moves backups.json into the table backups.
 func moveBackups(tx *sql.Tx, dir string) error {
 	old := map[string]*state{}
 	if !readOldState(dir, "backups.json", &old) {
@@ -98,14 +86,11 @@ func moveBackups(tx *sql.Tx, dir string) error {
 	return nil
 }
 
-// moveKnocks moves the table knocks of knocks.db into the one of
-// state.db.
 func moveKnocks(tx *sql.Tx, dir string) error {
 	file := filepath.Join(dir, "knocks.db")
 	if !exists(file) {
 		return nil
 	}
-	// mode=rw never makes a new knocks.db.
 	old, err := sql.Open("sqlite", "file:"+file+"?mode=rw&_pragma=busy_timeout(5000)")
 	if err != nil {
 		slog.Warn("knocks.db is left out", "error", err)
@@ -135,8 +120,6 @@ func moveKnocks(tx *sql.Tx, dir string) error {
 	return nil
 }
 
-// readOldState reads the JSON file name in dir into value, and says
-// whether it did. One it cannot read is left out, with a line in the log.
 func readOldState(dir, name string, value any) bool {
 	body, err := os.ReadFile(filepath.Join(dir, name))
 	if errors.Is(err, os.ErrNotExist) {

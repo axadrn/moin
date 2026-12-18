@@ -7,8 +7,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/githubrepo"
 )
 
-// Mark is how a cell reads at a glance. The answer is judged by
-// what is better for you, so "No" to holding an SSH key carries a yes.
 type Mark string
 
 const (
@@ -19,14 +17,10 @@ const (
 	None    Mark = ""
 )
 
-// counted is whether a mark takes part in the score: "not documented" and
-// the rows with nothing to judge, such as a price, do not count either way.
 func (m Mark) counted() bool {
 	return m == Yes || m == Part || m == No
 }
 
-// Cell is one answer to one row: its mark, a word or two, a line
-// under them, and the page that says so.
 type Cell struct {
 	Mark   Mark
 	Short  string
@@ -50,40 +44,27 @@ func plain(short, detail, source string) Cell {
 	return Cell{None, short, detail, source}
 }
 
-// notDocumented is a tool whose docs say nothing, which is weaker than "it
-// does not exist": the cell counts neither for nor against it.
 func notDocumented(source string) Cell {
 	return Cell{Unknown, "Not documented", "", source}
 }
 
-// Row is one fact and the answer for this product; each competitor
-// answers the same facts, in this order, in Competitor.Cells.
 type Row struct {
 	Group string
 	Label string
 	Ours  Cell
 }
 
-// Competitor is one other tool: its line on the home page and its page at
-// /compare/<slug>.
 type Competitor struct {
-	Slug string
-	Name string
-	// Read is when its facts were read at their sources.
-	Read string
-	// Lead says calmly what differs.
-	Lead string
-	// Line is what it is and how it differs, in one short line for the
-	// list of comparisons.
+	Slug  string
+	Name  string
+	Read  string
+	Lead  string
 	Line  string
 	Cells []Cell
 }
 
-// Groups are the headings of the table, in order.
 var Groups = []string{"Security", "Your data", "Every day"}
 
-// Rows are the facts every competitor answers. A row whose answers carry no
-// mark is a fact to know, not a point: it counts for nobody.
 var Rows = []Row{
 	{"Security", "Only you can command your server", yes("You, over SSH", "Your key, over SSH. The watcher and "+brand.Name+" cloud cannot.", "/docs/security#who-can-command-your-server")},
 	{"Security", "Closed to the internet", yes("Only 80 and 443. None with a tunnel.", "Public SSH closes after the first deploy: SSH goes over Tailscale. Nothing of "+brand.Name+" listens. With a Cloudflare Tunnel, no port at all.", "/docs/security#ssh-only-over-tailscale")},
@@ -103,7 +84,6 @@ var Rows = []Row{
 	{"Every day", "Open source", yes("Yes", "All of it.", "")},
 }
 
-// Competitors are the tools, in the order the home page lists them.
 var Competitors = []Competitor{
 	{
 		Slug: "coolify",
@@ -232,15 +212,10 @@ var Competitors = []Competitor{
 	},
 }
 
-// Score is one tool next to this one, over the facts both answered
-// with a mark. Ours and Theirs are the full yeses of each side; Wins are
-// the facts this product has a full yes on and the tool has not.
 type Score struct {
 	Facts, Wins, Ours, Theirs int
 }
 
-// Score counts the facts. A tie is no win, and a cell without a mark takes
-// no part.
 func (c Competitor) Score() Score {
 	var score Score
 	for i, cell := range c.Cells {
@@ -265,13 +240,11 @@ func (c Competitor) Score() Score {
 	return score
 }
 
-// ScoreLine is the score in words, on the home page and over the table.
 func (c Competitor) ScoreLine() string {
 	score := c.Score()
 	return fmt.Sprintf("%s wins %d of %d", brand.Name, score.Wins, score.Facts)
 }
 
-// Find is the competitor with this slug.
 func Find(slug string) (Competitor, bool) {
 	for _, competitor := range Competitors {
 		if competitor.Slug == slug {
@@ -281,7 +254,6 @@ func Find(slug string) (Competitor, bool) {
 	return Competitor{}, false
 }
 
-// Slugs are the slugs of every competitor, for the sitemap.
 func Slugs() []string {
 	slugs := make([]string, 0, len(Competitors))
 	for _, competitor := range Competitors {

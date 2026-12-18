@@ -17,8 +17,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// startRegistry runs a throwaway registry on this machine and returns its
-// address, like localhost:32768. With htpasswd it asks for a login.
 func startRegistry(t *testing.T, htpasswd string) string {
 	t.Helper()
 	args := []string{"run", "-d", "--rm", "-p", "127.0.0.1::5000"}
@@ -43,8 +41,6 @@ func startRegistry(t *testing.T, htpasswd string) string {
 	return ""
 }
 
-// testDocker runs docker, with stdin when it has some, and returns what
-// it printed.
 func testDocker(t *testing.T, stdin string, args ...string) string {
 	t.Helper()
 	command := exec.Command("docker", args...)
@@ -56,9 +52,6 @@ func testDocker(t *testing.T, stdin string, args ...string) string {
 	return string(out)
 }
 
-// pushVersion builds a small image that differs by version, pushes it as
-// image and removes it here, so the next pull really comes from the
-// registry.
 func pushVersion(t *testing.T, image, version string) {
 	t.Helper()
 	testDocker(t, "FROM alpine:latest\nLABEL version="+version+"\n", "build", "-q", "-t", image, "-")
@@ -66,9 +59,6 @@ func pushVersion(t *testing.T, image, version string) {
 	testDocker(t, "", "image", "rm", image)
 }
 
-// A server pulls an image from a registry and pins it by its content. An
-// app that follows the tag deploys each new image under it once, with the
-// compose file of the release that runs.
 func TestFollowImageFromARegistry(t *testing.T) {
 	ctx := context.Background()
 	t.Setenv("DOCKER_CONFIG", t.TempDir())
@@ -81,8 +71,6 @@ func TestFollowImageFromARegistry(t *testing.T) {
 	image := startRegistry(t, "") + "/ada/shop:main"
 	pushVersion(t, image, "1")
 
-	// What `moin deploy --image` does on the server: pull, pin, deploy
-	// with the compose file of the commit.
 	dir := t.TempDir()
 	a := newApps(dir)
 	t.Cleanup(func() {
@@ -113,8 +101,6 @@ func TestFollowImageFromARegistry(t *testing.T) {
 		t.Fatalf("after the deploy web runs %q, want %s\n%s", got, pinned, log.String())
 	}
 
-	// The follow: the image that runs deploys once more, as the first
-	// look of a follow does, then nothing until the tag moves.
 	f, err := FollowImageHere(dir, app, image)
 	if err != nil {
 		t.Fatal(err)
@@ -143,15 +129,12 @@ func TestFollowImageFromARegistry(t *testing.T) {
 		t.Fatalf("web runs version %q of the image, want 2", version)
 	}
 
-	// The image before it is still on the server, for a rollback.
 	if _, err := a.deployHere(ctx, protocol.DeployStart{DeployID: "back", App: app, FromNumber: 2, Source: "rollback", Domains: start.Domains}, &log); err != nil {
 		t.Fatalf("roll back: %v\n%s", err, log.String())
 	}
 	if got := running(); got != pinned+" yes" {
 		t.Fatalf("after the rollback web runs %q, want %s", got, pinned)
 	}
-	// Each deploy kept its record: v3 the image it followed, v4 the
-	// rollback to v2 with v2's image.
 	list, err := DeploysHere(dir, app)
 	if err != nil || len(list) != 4 {
 		t.Fatalf("deploys %+v, %v", list, err)
@@ -166,7 +149,6 @@ func TestFollowImageFromARegistry(t *testing.T) {
 		t.Errorf("the log of v3: %v\n%s", err, deploy.Log)
 	}
 
-	// A tag nobody can pull any more alerts, and deploys nothing.
 	f.Image = strings.Replace(image, ":main", ":gone", 1)
 	f = fw.look(ctx, f)
 	if len(alerts) != 1 || !strings.Contains(alerts[0].Title, "cannot read the image") || a.current(app) != 4 {
@@ -174,14 +156,10 @@ func TestFollowImageFromARegistry(t *testing.T) {
 	}
 }
 
-// A private registry refuses the server until `moin registry set` logged
-// it in. The login is in Docker's config, the pull reads it there, and
-// `moin registry rm` takes it out again.
 func TestPrivateRegistry(t *testing.T) {
 	ctx := context.Background()
 	config := t.TempDir()
 	t.Setenv("DOCKER_CONFIG", config)
-	// ada with the token secret-token, as bcrypt.
 	registry := startRegistry(t, "ada:$2a$05$.HWLDssIQT4y2s0lfuF5iO7A71kqYzH1gEkZzfgwafUjZTbYA3/Ny\n")
 	image := registry + "/ada/shop:1.4"
 	t.Cleanup(func() { _ = exec.Command("docker", "image", "rm", image).Run() })
@@ -223,9 +201,6 @@ func TestPrivateRegistry(t *testing.T) {
 	}
 }
 
-// Every service runs its image by its content, not only the main one. A
-// tag that moves on the server changes no release: a restart and a
-// rollback run the image that ran, and only a deploy takes the new one.
 func TestRollbackRunsTheImageThatRan(t *testing.T) {
 	ctx := context.Background()
 	t.Setenv("DOCKER_CONFIG", t.TempDir())
@@ -267,7 +242,6 @@ func TestRollbackRunsTheImageThatRan(t *testing.T) {
 		t.Fatalf("v1 runs api %q, want version 1 by its pin\n%s", first, log.String())
 	}
 
-	// The tag moves on the server. A restart runs the same image.
 	pushVersion(t, image, "2")
 	testDocker(t, "", "pull", "-q", image)
 	deploy(a.newStart(app))
@@ -275,7 +249,6 @@ func TestRollbackRunsTheImageThatRan(t *testing.T) {
 		t.Fatalf("the restart runs api %q, want %q", got, first)
 	}
 
-	// A deploy takes the tag as it is now, a rollback the image that ran.
 	deploy(fromSource())
 	if got := version(); !strings.HasPrefix(got, "2 ") {
 		t.Fatalf("v3 runs api %q, want version 2", got)

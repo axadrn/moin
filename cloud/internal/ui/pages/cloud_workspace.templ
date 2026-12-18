@@ -5,16 +5,11 @@ import (
 	"github.com/axadrn/moin/internal/watcher"
 )
 
-// CloudOverviewProps is the overview of a workspace: its bar, and what
-// its watcher sees.
 type CloudOverviewProps struct {
 	Cloud Cloud
 	View  watcher.View
 }
 
-// CloudOverview is /cloud: the watcher's overview under the workspace's
-// own head, notice and first run. It only reads: nothing on it changes a
-// server.
 templ CloudOverview(p CloudOverviewProps) {
 	@cloudApp(p.Cloud, "Overview", "Overview") {
 		if len(p.View.Servers) == 0 {
@@ -38,8 +33,6 @@ templ CloudOverview(p CloudOverviewProps) {
 	}
 }
 
-// alertsOff is the notice that the plan sends no alerts, with the way to
-// turn them on.
 templ alertsOff(plan Plan) {
 	if !plan.AlertsOn {
 		@components.Notice(components.NoticeProps{State: components.StateFailed, Title: "Alerts are off", Lines: []components.NoticeLine{{Text: "Your " + plan.Note + ". Servers still report, nobody gets a mail."}}}) {
@@ -50,8 +43,6 @@ templ alertsOff(plan Plan) {
 	}
 }
 
-// cloudFirstRun is the overview before the first server: the one command,
-// and the wait for its first report.
 templ cloudFirstRun(plan Plan) {
 	@components.Card(components.CardProps{Title: "Connect your first server"}) {
 		<p class="moin-text moin-muted">Run this on your laptop, with the name of the server in your SSH config. It signs you in, and the server reports here every minute. When it goes silent, you get a mail.</p>

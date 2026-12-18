@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// openAt opens a fresh database and runs the migration files, numbered
-// from 1.
 func openAt(t *testing.T, files ...string) *sql.DB {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "cloud.db")
@@ -28,8 +26,6 @@ func openAt(t *testing.T, files ...string) *sql.DB {
 	return database
 }
 
-// Migrating from version 2 to 3 splits workspaces into users, workspaces
-// and subscriptions without losing servers or breaking sessions.
 func TestMigrateUsers(t *testing.T) {
 	database := openAt(t, "001_cloud.sql", "002_sessions.sql")
 	if _, err := database.Exec(`
@@ -67,8 +63,6 @@ func TestMigrateUsers(t *testing.T) {
 	}
 }
 
-// Migrating from version 3 to 4 drops workspaces.watcher_state and the
-// report columns on servers without losing workspaces or servers.
 func TestMigrateWatcherTables(t *testing.T) {
 	database := openAt(t, "001_cloud.sql", "002_sessions.sql", "003_users.sql")
 	if _, err := database.Exec(`
@@ -99,8 +93,6 @@ func TestMigrateWatcherTables(t *testing.T) {
 	}
 }
 
-// A migration that leaves a row pointing to nothing fails, and nothing
-// of it stays.
 func TestMigrationChecksLinks(t *testing.T) {
 	database := openAt(t, "001_cloud.sql")
 	err := run(database, `INSERT INTO servers (id, workspace_id, name, token_hash, created) VALUES ('s1', 'gone', 'prod', 'h1', 0)`, 2)

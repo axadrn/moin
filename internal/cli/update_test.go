@@ -19,15 +19,12 @@ import (
 	"github.com/axadrn/moin/internal/daemon"
 )
 
-// fakeReleases points build.Releases at url for one test.
 func fakeReleases(t *testing.T, url string) {
 	old := build.Releases
 	build.Releases = url
 	t.Cleanup(func() { build.Releases = old })
 }
 
-// TestUpdateSelf installs a newer signed release over the CLI: the short
-// timeout of the question to GitHub must not end the download.
 func TestUpdateSelf(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the fake release is a shell script")
@@ -72,8 +69,6 @@ func TestUpdateSelf(t *testing.T) {
 	}
 }
 
-// TestUpdateCheckOncePerHour asks GitHub once, keeps the answer for an
-// hour, and asks again after it.
 func TestUpdateCheckOncePerHour(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	asked := 0
@@ -99,8 +94,6 @@ func TestUpdateCheckOncePerHour(t *testing.T) {
 	}
 }
 
-// TestUpdateCheckOffline keeps the last answer when GitHub does not
-// answer, and waits an hour before it asks again.
 func TestUpdateCheckOffline(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	file, _ := checkFile()
@@ -115,7 +108,6 @@ func TestUpdateCheckOffline(t *testing.T) {
 	}
 }
 
-// TestUpdateCheckSwitch: with MOIN_NO_UPDATE_CHECK set, moin never asks.
 func TestUpdateCheckSwitch(t *testing.T) {
 	oldVersion := build.Version
 	build.Version = "v1.0.0"
@@ -126,8 +118,6 @@ func TestUpdateCheckSwitch(t *testing.T) {
 	}
 }
 
-// TestWarnNewer says so after the command when the answer is there, and
-// says nothing when it is not.
 func TestWarnNewer(t *testing.T) {
 	oldVersion := build.Version
 	build.Version = "v1.0.0"
@@ -149,7 +139,6 @@ func TestWarnNewer(t *testing.T) {
 	}
 }
 
-// moin update --server updates that server: it asks for no app.
 func TestUpdateServerAsksForNoApp(t *testing.T) {
 	runs := fakeSSH(t, "")
 	err := update(t.Context(), []string{"--server", "prod"}, nil, io.Discard)
@@ -161,8 +150,6 @@ func TestUpdateServerAsksForNoApp(t *testing.T) {
 	}
 }
 
-// An empty --app or --server, like a script's empty $SERVER, stops. It is
-// never read as left out: update would update something else.
 func TestEmptyFlagStops(t *testing.T) {
 	runs := fakeSSH(t, "")
 	for args, want := range map[string]string{
@@ -184,9 +171,6 @@ func TestEmptyFlagStops(t *testing.T) {
 	}
 }
 
-// knownLatest is the newest release the check found, or this CLI's
-// version when it is newer, as right after `moin update`. Nothing with
-// the check turned off.
 func TestKnownLatest(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	t.Setenv("MOIN_NO_UPDATE_CHECK", "")
@@ -207,8 +191,6 @@ func TestKnownLatest(t *testing.T) {
 	}
 }
 
-// updateCommands update an older CLI first: `moin update --server <server>` puts
-// the CLI's version on the server.
 func TestUpdateCommands(t *testing.T) {
 	oldVersion := build.Version
 	t.Cleanup(func() { build.Version = oldVersion })
@@ -222,10 +204,6 @@ func TestUpdateCommands(t *testing.T) {
 	}
 }
 
-// The backup key at an update: a server with a key of the old kind gets
-// a new one, made on a terminal or given with --public-key, else the
-// update stops before anything changes. A script that runs again with
-// the same --public-key just updates.
 func TestNewKeyFor(t *testing.T) {
 	old := &daemon.BackupKey{Public: "age1qyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3290gq"}
 	pq := &daemon.BackupKey{Public: "age1pq1this"}

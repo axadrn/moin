@@ -6,8 +6,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// Roadmap is docs/roadmap.md as cards: one per heading, each item a row,
-// a link to its docs when it has one.
 templ Roadmap(roadmap service.Roadmap) {
 	@layouts.Home(layouts.SEOProps{
 		Title:       roadmap.Title,

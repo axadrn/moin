@@ -5,8 +5,6 @@ import (
 	"time"
 )
 
-// Each window counts what it should, from reads across a year. Each read
-// is what came since the one before.
 func TestKnocksPerWindow(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Date(2026, 11, 27, 14, 30, 0, 0, time.UTC)
@@ -14,11 +12,11 @@ func TestKnocksPerWindow(t *testing.T) {
 		at  time.Time
 		ssh int64
 	}{
-		{time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC), 100}, // this year
-		{now.AddDate(0, 0, -3), 50},                        // this week
-		{now.Add(-3 * time.Hour), 10},                      // today
-		{now.Add(-30 * time.Minute), 20},                   // this hour
-		{now.Add(-5 * time.Minute), 10},                    // the last 10 minutes
+		{time.Date(2026, 1, 5, 0, 0, 0, 0, time.UTC), 100},
+		{now.AddDate(0, 0, -3), 50},
+		{now.Add(-3 * time.Hour), 10},
+		{now.Add(-30 * time.Minute), 20},
+		{now.Add(-5 * time.Minute), 10},
 	}
 	for _, read := range reads {
 		if err := saveKnocks(dir, read.at, map[string]int64{"ssh": read.ssh, "postgres": 0}); err != nil {
@@ -56,8 +54,6 @@ func TestParseCounters(t *testing.T) {
 	}
 }
 
-// Minutes older than two days fold into one row per day, and count the
-// same as before.
 func TestKnocksFoldIntoDays(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Date(2026, 11, 27, 14, 30, 0, 0, time.UTC)

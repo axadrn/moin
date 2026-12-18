@@ -12,7 +12,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-// catalogEntry is one app of the catalog, from its app.md.
 type catalogEntry struct {
 	Name     string `json:"name"`
 	Title    string `json:"title"`
@@ -22,8 +21,6 @@ type catalogEntry struct {
 	Login    string `json:"login,omitempty"`
 }
 
-// catalogList is `moin catalog`: the open source apps built into moin,
-// each deployed with `moin deploy --app <name> --server <server> --catalog <name>`.
 func catalogList(ctx context.Context, args []string, stdout io.Writer) error {
 	flags := newFlags("catalog", "catalog [--json]").withJSON()
 	if err := flags.parse(args); err != nil {
@@ -49,7 +46,6 @@ func catalogList(ctx context.Context, args []string, stdout io.Writer) error {
 	return nil
 }
 
-// catalogEntries reads every app.md of the catalog, sorted by name.
 func catalogEntries() ([]catalogEntry, error) {
 	folders, err := fs.ReadDir(catalog.Files, ".")
 	if err != nil {
@@ -74,8 +70,6 @@ func catalogEntries() ([]catalogEntry, error) {
 	return entries, nil
 }
 
-// frontMatter reads the "key: value" lines between the --- lines at the
-// top of an app.md.
 func frontMatter(text string) map[string]string {
 	fields := map[string]string{}
 	block, ok := strings.CutPrefix(text, "---\n")

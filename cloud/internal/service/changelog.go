@@ -13,14 +13,8 @@ import (
 	"github.com/axadrn/moin/cloud/internal/markdown"
 )
 
-// issueAtEnd is a "(#N)" that ends a list item of the changelog. The GitHub
-// release of a version has the same text, so the file keeps a plain "(#N)",
-// which GitHub links by itself, and this page links it here.
 var issueAtEnd = regexp.MustCompile(`(?m)^(- .*) \(#(\d+)\)$`)
 
-// Release is one version of the changelog: its version, its date, its
-// one-line summary, the "In short" line, as written and as HTML, and the rest
-// of its notes as HTML.
 type Release struct {
 	Version     string
 	Date        time.Time
@@ -29,13 +23,10 @@ type Release struct {
 	Notes       string
 }
 
-// Anchor is the place of this version on the changelog page.
 func (r Release) Anchor() string {
 	return strings.ReplaceAll(r.Version, ".", "")
 }
 
-// ChangelogReleases reads the versions of changelog.md, newest first, for
-// the changelog page and the feed.
 func ChangelogReleases(files fs.FS) ([]Release, error) {
 	source, err := fs.ReadFile(files, "changelog.md")
 	if err != nil {

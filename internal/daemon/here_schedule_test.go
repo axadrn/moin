@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// The CLI sets the schedule of one app. The comments in the config stay,
-// and what is too short is refused.
 func TestScheduleHere(t *testing.T) {
 	file := useConfig(t, `backups:
   # The shop changes all day.
@@ -45,10 +43,6 @@ func TestScheduleHere(t *testing.T) {
 	}
 }
 
-// The server's own schedule from before, right under backups, loads, so
-// the daemon starts after an update. The move gives it to each app
-// without its own every or keep, then drops it from config.yml. Comments
-// and the schedules the apps had stay.
 func TestMoveServerSchedule(t *testing.T) {
 	file := useConfig(t, "# Our server.\nname: web-1\nbackups:\n  every: 6h\n  keep: 14d # two weeks\n  # The blog changes little.\n  apps:\n    blog:\n      every: 1d\n    shop:\n      every: 15m\n      keep: 30d\n")
 	if _, err := LoadConfig(); err != nil {

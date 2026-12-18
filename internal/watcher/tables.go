@@ -11,11 +11,6 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// The watcher keeps its memory in three SQLite tables, the same in your
-// own watcher's watcher.db (workspace_id '') and in moin cloud's cloud.db
-// (workspace_id is the workspace). Times are Unix seconds, 0 is none.
-// Alert channels and unsent alerts stay in memory only, never on disk.
-
 const tables = `
 -- reports: the last report of each server, and when it came. The report is
 -- kept as it came, as JSON, without its alert channels.
@@ -64,15 +59,11 @@ CREATE TABLE IF NOT EXISTS outages (
 CREATE INDEX IF NOT EXISTS outages_workspace ON outages(workspace_id, id);
 `
 
-// MakeTables creates the three watcher tables if they do not exist yet.
 func MakeTables(db *sql.DB) error {
 	_, err := db.Exec(tables)
 	return err
 }
 
-// loadState reads what workspace saved before in db. Loaded reports have
-// no alert channels: until a server reports again, its alerts go to the
-// watcher's own destinations only.
 func loadState(db *sql.DB, workspace string) (*state, error) {
 	s := newState()
 	rows, err := db.Query(`SELECT server, report, received, silent FROM reports WHERE workspace_id = ?`, workspace)
@@ -142,9 +133,6 @@ func loadState(db *sql.DB, workspace string) (*state, error) {
 	return s, nil
 }
 
-// saveState replaces the rows of workspace in the three tables, in one
-// transaction. Each report is saved without its alert channels; memory
-// keeps them.
 func saveState(db *sql.DB, workspace string, s *state) error {
 	tx, err := db.Begin()
 	if err != nil {
@@ -162,9 +150,6 @@ func saveState(db *sql.DB, workspace string, s *state) error {
 	}
 	for _, name := range slices.Sorted(maps.Keys(s.Servers)) {
 		srv := s.Servers[name]
-		// Copy the report and drop its alert channels so no secret is
-		// written. Until the server reports again after a restart, alerts
-		// go to the watcher's own destinations only.
 		r := srv.Report
 		r.Alerts = nil
 		raw, err := json.Marshal(r)
@@ -192,7 +177,6 @@ func saveState(db *sql.DB, workspace string, s *state) error {
 	return tx.Commit()
 }
 
-// toUnix turns t into Unix seconds; the zero time is 0.
 func toUnix(t time.Time) int64 {
 	if t.IsZero() {
 		return 0
@@ -200,7 +184,6 @@ func toUnix(t time.Time) int64 {
 	return t.Unix()
 }
 
-// fromUnix turns Unix seconds into a time; 0 is the zero time.
 func fromUnix(s int64) time.Time {
 	if s == 0 {
 		return time.Time{}
@@ -208,7 +191,6 @@ func fromUnix(s int64) time.Time {
 	return time.Unix(s, 0).UTC()
 }
 
-// toInt turns b into 1 or 0 for SQLite.
 func toInt(b bool) int {
 	if b {
 		return 1

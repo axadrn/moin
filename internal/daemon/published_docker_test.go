@@ -13,8 +13,6 @@ import (
 	"testing"
 )
 
-// TestPublished: a port a service publishes on every address is listed
-// under its app and service; one on loopback only the server reaches.
 func TestPublished(t *testing.T) {
 	ctx := context.Background()
 	suffix := make([]byte, 3)
@@ -36,8 +34,6 @@ func TestPublished(t *testing.T) {
 	if len(got) != 1 || got[0].Service != "web" {
 		t.Fatalf("published = %+v", got)
 	}
-	// moin shows it as a need, with the server's own name in the command,
-	// and without a config there is no name for one.
 	os.MkdirAll(a.releaseDir(app, 1), 0o700)
 	writeState(a.appFile(app), App{Current: 1})
 	state := filepath.Dir(a.dir)
@@ -51,7 +47,6 @@ func TestPublished(t *testing.T) {
 	}
 }
 
-// needsText is every need of status on one line each, with its command.
 func needsText(status Status) string {
 	var lines []string
 	for _, need := range status.Needs {

@@ -14,12 +14,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-// sqlCommand is `moin sql "<query>"`: one query on a database of
-// the app, the rows as a table. `moin sql --tables` lists its
-// tables. It reads only. With --write the statement may change the data:
-// moin shows it, asks, takes a copy of the database, then runs it in one
-// transaction and says how to undo it. What it asks goes to stderr, so
-// stdout holds only the rows, or the answer of --json.
 func sqlCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("sql", `sql "<query>" --app <app> --server <server> [--db <name>] [--limit 200] [--write] [--yes] [--json], or sql --tables --app <app> --server <server>`).withApp().withYes().withJSON()
 	tables := flags.Bool("tables", false, flags.does("tables"))
@@ -70,7 +64,6 @@ func sqlCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 		}
 		result, err := askSQL(ctx, server, line, *database, query)
 		if err == nil && len(result.Choose) > 0 {
-			// The app has several databases, and nothing ran yet.
 			var chosen string
 			if chosen, err = chooseDatabase(ctx, app, result.Choose); err != nil {
 				return err
@@ -95,8 +88,6 @@ func sqlCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	})
 }
 
-// askSQL runs one `here sql` on the server, with the query on stdin: a
-// query has quotes and line breaks no command line should carry.
 func askSQL(ctx context.Context, server string, line []string, database, query string) (daemon.SQLResult, error) {
 	if database != "" {
 		line = append(line[:len(line):len(line)], "--db", database)
@@ -106,8 +97,6 @@ func askSQL(ctx context.Context, server string, line []string, database, query s
 	return result, err
 }
 
-// chooseDatabase asks which of the app's databases, on a terminal.
-// Without one it names the flag.
 func chooseDatabase(ctx context.Context, app string, databases []string) (string, error) {
 	on, ok := onTerminal(ctx)
 	if !ok {
@@ -124,11 +113,8 @@ func chooseDatabase(ctx context.Context, app string, databases []string) (string
 	return databases[index], nil
 }
 
-// cellWidth is how wide a value shows in the table. --json has all of it.
 const cellWidth = 60
 
-// printRows writes the rows of a query as a table: NULL muted, a long
-// value cut, a line break in a value as a space.
 func printRows(stdout io.Writer, result daemon.SQLResult) {
 	if len(result.Rows) == 0 {
 		fmt.Fprintln(stdout, terminal.Muted.Render("No rows."))
@@ -154,7 +140,6 @@ func printRows(stdout io.Writer, result daemon.SQLResult) {
 	}
 }
 
-// hereSQL is `here sql <app>` on the server, with the query on stdin.
 func hereSQL(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("here sql", "here sql <app> [--db <name>] [--limit 200] [--tables] [--write] [--no-copy]")
 	request := daemon.SQL{}

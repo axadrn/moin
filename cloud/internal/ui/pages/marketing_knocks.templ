@@ -10,15 +10,11 @@ import (
 	"strconv"
 )
 
-// HomeKnocks are the knocks of the site's own server: what its firewall
-// dropped, as its last report to moin cloud said. Sample marks made-up
-// numbers, which only development shows.
 type HomeKnocks struct {
 	report.Knocks
 	Sample bool
 }
 
-// siteHost is the site's own address without https://, like moin.run.
 func siteHost(site string) string {
 	if u, err := url.Parse(site); err == nil && u.Host != "" {
 		return u.Host
@@ -26,8 +22,6 @@ func siteHost(site string) string {
 	return site
 }
 
-// homeKnocks is the proof after zero trust: the site's own server, every
-// knock dropped. Four numbers, then the ports bots tried most today.
 templ homeKnocks(k HomeKnocks) {
 	{{ bars := watcher.KnockBars(k.Knocks, 8) }}
 	<section id="knocks" class="moin-band">

@@ -23,13 +23,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/workspace"
 )
 
-// The copy a hacked server can't delete, against a real S3. Run with a
-// local SeaweedFS:
-//
-//	docker run -d -p 127.0.0.1:19100:8333 chrislusf/seaweedfs server -s3
-//	MOIN_TEST_S3=http://127.0.0.1:19100 go test ./cloud/internal/copies/
-
-// outbox keeps the mails instead of sending them.
 type outbox struct{ sent []mailer.Message }
 
 func (o *outbox) Send(_ context.Context, m mailer.Message) error {
@@ -37,7 +30,6 @@ func (o *outbox) Send(_ context.Context, m mailer.Message) error {
 	return nil
 }
 
-// copiesTest is moin cloud with one paid workspace and one server.
 type copiesTest struct {
 	t      *testing.T
 	ctx    context.Context
@@ -61,7 +53,6 @@ func newCopiesTest(t *testing.T) *copiesTest {
 	}
 	t.Cleanup(func() { database.Close() })
 	test := &copiesTest{t: t, ctx: context.Background(), db: database, store: workspace.NewStore(database), mails: &outbox{}}
-	// One bucket for every test: each workspace has its own folder.
 	bucket := NewBucket(endpoint, "copies-test", "test", "test")
 	_, err = bucket.client.CreateBucket(test.ctx, &s3.CreateBucketInput{Bucket: aws.String("copies-test")})
 	if err != nil && code(err) != "BucketAlreadyOwnedByYou" && code(err) != "BucketAlreadyExists" {
@@ -77,7 +68,6 @@ func newCopiesTest(t *testing.T) *copiesTest {
 	return test
 }
 
-// pay makes the workspace paid, or ended.
 func (test *copiesTest) pay(status string) {
 	test.t.Helper()
 	if err := test.store.SetBilling(test.space.ID, workspace.Billing{Status: status, Customer: "cus_1", Subscription: "sub_1"}); err != nil {
@@ -85,8 +75,6 @@ func (test *copiesTest) pay(status string) {
 	}
 }
 
-// put sends body to an address as the daemon does: its exact size, and
-// only where nothing lies yet.
 func put(t *testing.T, address string, body []byte) int {
 	t.Helper()
 	request, _ := http.NewRequest(http.MethodPut, address, bytes.NewReader(body))
@@ -106,15 +94,12 @@ func TestCopyUploadAndDownload(t *testing.T) {
 	body := []byte("age-encryption.org/v1 and then the copy")
 	request := Request{App: "shop", Database: "/data/app.db", MadeAt: time.Now().UTC().Truncate(time.Second), Size: int64(len(body))}
 
-	// A trial that is over takes no copies.
 	if err := test.store.StartTrial(test.space.ID, time.Now().Add(-31*24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := test.copies.Start(test.ctx, test.token, request); !errors.Is(err, ErrNotPaid) {
 		t.Fatalf("a trial that is over: %v", err)
 	}
-	// The daemon asks with an empty request whether copies are taken:
-	// the plan is answered before the request is looked at.
 	if _, err := test.copies.Start(test.ctx, test.token, Request{}); !errors.Is(err, ErrNotPaid) {
 		t.Fatalf("an empty request after the trial: %v", err)
 	}
@@ -132,7 +117,6 @@ func TestCopyUploadAndDownload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The address is signed with the size and If-None-Match.
 	parsed, _ := url.Parse(upload.URL)
 	if signed := parsed.Query().Get("X-Amz-SignedHeaders"); !strings.Contains(signed, "content-length") || !strings.Contains(signed, "if-none-match") {
 		t.Errorf("signed headers %q", signed)
@@ -143,8 +127,6 @@ func TestCopyUploadAndDownload(t *testing.T) {
 	if err := test.copies.Done(test.ctx, test.token, upload.ID); !errors.Is(err, ErrNotUploaded) {
 		t.Fatalf("done before the upload: %v", err)
 	}
-	// R2 should refuse more bytes than signed; SeaweedFS without keys
-	// checks no signature. Done keeps the size in the bucket either way.
 	if status := put(t, upload.URL, append(body, "more"...)); status/100 == 2 {
 		t.Logf("more bytes than signed went in: HTTP %d", status)
 		if _, err := test.copies.bucket.client.DeleteObject(test.ctx, &s3.DeleteObjectInput{Bucket: aws.String("copies-test"), Key: aws.String(test.space.ID + "/" + upload.ID + ".age")}); err != nil {
@@ -170,8 +152,6 @@ func TestCopyUploadAndDownload(t *testing.T) {
 		t.Fatalf("list = %+v, %v", list, err)
 	}
 
-	// One copy an hour per database, by the time it was made: not when
-	// it is asked for, as a long dump or check asks late.
 	for _, at := range []time.Duration{0, -49 * time.Minute, 49 * time.Minute} {
 		again := request
 		again.MadeAt = request.MadeAt.Add(at)
@@ -184,7 +164,6 @@ func TestCopyUploadAndDownload(t *testing.T) {
 	if _, err := test.copies.Start(test.ctx, test.token, next); err != nil {
 		t.Errorf("a copy made 51 minutes after the last: %v", err)
 	}
-	// A full storage refuses, and mails once a day.
 	big := Request{App: "shop", Database: "postgres-db", MadeAt: request.MadeAt, Size: Storage}
 	for range 2 {
 		if _, err := test.copies.Start(test.ctx, test.token, big); !errors.Is(err, ErrFull) {
@@ -213,9 +192,6 @@ func TestCopyUploadAndDownload(t *testing.T) {
 	}
 }
 
-// Old copies go, never the newest of a database; an upload that never
-// ended goes after a day; every copy goes 30 days after the end.
-// Requests at once can't all pass the storage limit before one counts.
 func TestStartAtOnce(t *testing.T) {
 	test := newCopiesTest(t)
 	test.pay("paid")
@@ -301,7 +277,6 @@ func TestPrune(t *testing.T) {
 	}
 }
 
-// A trial keeps 5 GB of copies, the free year and a subscription 50 GB.
 func TestTrialStorage(t *testing.T) {
 	test := newCopiesTest(t)
 	if err := test.store.StartTrial(test.space.ID, time.Now()); err != nil {
@@ -331,8 +306,6 @@ func TestTrialStorage(t *testing.T) {
 	}
 }
 
-// A trial that ran out, with nothing paid, is like a subscription that
-// ended: every copy goes Grace after the trial's end.
 func TestPruneTrial(t *testing.T) {
 	test := newCopiesTest(t)
 	now := time.Now()
@@ -368,13 +341,6 @@ func TestPruneTrial(t *testing.T) {
 	}
 }
 
-// What only a real R2 bucket with its 14-day lock shows: the signed size
-// and If-None-Match hold, and nobody deletes a copy inside the lock. Run
-// with the settings of moin cloud's bucket (config.go):
-//
-//	COPIES_ENDPOINT=… COPIES_BUCKET=… COPIES_ACCESS_KEY=… COPIES_SECRET_KEY=… go test -run R2 ./cloud/internal/copies/
-//
-// The object it leaves stays 14 days: use a bucket for tests.
 func TestR2(t *testing.T) {
 	endpoint := os.Getenv("COPIES_ENDPOINT")
 	if endpoint == "" {
@@ -398,7 +364,6 @@ func TestR2(t *testing.T) {
 	if status := put(t, address, body); status != http.StatusOK {
 		t.Fatalf("upload: HTTP %d", status)
 	}
-	// R2's lock answers before If-None-Match does: 409, not 412.
 	if status := put(t, address, body); status != http.StatusConflict && status != http.StatusPreconditionFailed {
 		t.Errorf("an overwrite: HTTP %d", status)
 	}

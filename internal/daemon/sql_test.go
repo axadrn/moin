@@ -12,7 +12,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// sqliteNotes makes a SQLite file with three notes, one without a body.
 func sqliteNotes(t *testing.T) protocol.Database {
 	t.Helper()
 	folder := t.TempDir()
@@ -28,7 +27,6 @@ func sqliteNotes(t *testing.T) protocol.Database {
 	return protocol.Database{Path: "/data/app.db", HostPath: file, HostFolder: folder}
 }
 
-// texts writes rows for a comparison: NULL as <nil>.
 func texts(rows [][]*string) [][]string {
 	out := [][]string{}
 	for _, row := range rows {
@@ -45,8 +43,6 @@ func texts(rows [][]*string) [][]string {
 	return out
 }
 
-// TestSQLiteRead: the rows come back as text, NULL apart from an empty
-// text, at most the limit, and a write is refused.
 func TestSQLiteRead(t *testing.T) {
 	ctx := context.Background()
 	database := sqliteNotes(t)
@@ -86,8 +82,6 @@ func TestSQLiteRead(t *testing.T) {
 	}
 }
 
-// TestSQLiteWrite: a statement says how many rows it changed, and one
-// that fails changes nothing.
 func TestSQLiteWrite(t *testing.T) {
 	ctx := context.Background()
 	database := sqliteNotes(t)
@@ -104,8 +98,6 @@ func TestSQLiteWrite(t *testing.T) {
 	}
 }
 
-// TestReadPsql reads what psql prints: commas, quotes and line breaks in
-// a value, its mark for NULL, and an empty text alone in its row.
 func TestReadPsql(t *testing.T) {
 	out := "id" + pgField + "body" + pgRow + "1" + pgField + "a, \"b\"\nc" + pgRow + "2" + pgField + pgNull + pgRow + "3" + pgField + "\n"
 	result := readPsql([]byte(out), 200, false)
@@ -118,23 +110,19 @@ func TestReadPsql(t *testing.T) {
 	if result = readPsql([]byte(out), 2, false); len(result.Rows) != 2 || !result.More {
 		t.Errorf("with a limit of 2: %q, more = %v", texts(result.Rows), result.More)
 	}
-	// One column of empty texts is still three rows.
 	result = readPsql([]byte("body"+pgRow+pgRow+pgRow+"\n"), 200, false)
 	if want := [][]string{{""}, {""}, {""}}; !reflect.DeepEqual(texts(result.Rows), want) {
 		t.Errorf("empty texts = %q", texts(result.Rows))
 	}
-	// Cut in the middle of a row: the rows before it count.
 	result = readPsql([]byte("id"+pgField+"body"+pgRow+"1"+pgField+"a"+pgRow+"2"+pgField+"b"), 200, true)
 	if len(result.Rows) != 1 || !result.More {
 		t.Errorf("a cut answer: %q, more = %v", texts(result.Rows), result.More)
 	}
-	// A statement that answers nothing.
 	if result = readPsql(nil, 200, false); len(result.Rows) != 0 || result.Columns == nil {
 		t.Errorf("no answer: %+v", result)
 	}
 }
 
-// TestReadXML reads what mysql --xml prints.
 func TestReadXML(t *testing.T) {
 	out := `<?xml version="1.0"?>
 
@@ -180,8 +168,6 @@ func TestPgAffected(t *testing.T) {
 	}
 }
 
-// TestSQLDatabase: the only database needs no name, several are offered
-// to choose from, and one moin cannot ask is left out.
 func TestSQLDatabase(t *testing.T) {
 	file := protocol.Database{Path: "/data/app.db", HostPath: "/x/app.db"}
 	postgres := protocol.Database{Path: "postgres-db", Kind: protocol.DatabasePostgres, Service: "db"}
@@ -227,8 +213,6 @@ func TestSQLDatabase(t *testing.T) {
 	}
 }
 
-// TestBeforeSQLNote: restore --to before-sql finds the copy the last
-// write took, and its database.
 func TestBeforeSQLNote(t *testing.T) {
 	a := newApps(t.TempDir())
 	if _, _, err := a.beforeSQLCopy("shop"); err == nil {
@@ -244,9 +228,6 @@ func TestBeforeSQLNote(t *testing.T) {
 	}
 }
 
-// TestRunWriteIsNeverCutOff: a write that prints more than a read may,
-// like an UPDATE with RETURNING, runs to its end and still says how many
-// rows it changed. Nothing ends its client before the COMMIT.
 func TestRunWriteIsNeverCutOff(t *testing.T) {
 	dir := t.TempDir()
 	fake := "#!/bin/sh\ncat > /dev/null\nhead -c 17000000 /dev/zero | tr '\\0' 'x'\nprintf '\\nUPDATE 3\\n'\n"

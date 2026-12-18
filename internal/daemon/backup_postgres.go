@@ -17,18 +17,12 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// postgresEngine backs up a Postgres service with the tools of its own
-// image, through docker exec: pg_dump -Fc streams a copy straight into
-// the bucket, and a restore streams it from there into pg_restore. It
-// works on every image, Alpine too. Nothing waits on the server's disk.
 type postgresEngine struct {
 	b        *backups
 	app      string
 	database protocol.Database
 }
 
-// target is the Postgres of the engine's database: the one POSTGRES_DB
-// names, or another of the service.
 func (e *postgresEngine) target(ctx context.Context) (pgTarget, error) {
 	t, err := e.b.apps.postgres(ctx, e.app, e.database)
 	if e.database.Name != "" {
@@ -37,20 +31,12 @@ func (e *postgresEngine) target(ctx context.Context) (pgTarget, error) {
 	return t, err
 }
 
-// maintenanceDatabases are Postgres's own, never an app's, unless
-// POSTGRES_DB names one (then it is the app's main database).
 var maintenanceDatabases = []string{"postgres", "template0", "template1"}
 
-// extraDatabase says a database of a Postgres service is one more of the
-// app: not its main one, not moin's own, not Postgres's.
 func extraDatabase(name, main string) bool {
 	return name != "" && name != main && !strings.HasPrefix(name, "moin_") && !slices.Contains(maintenanceDatabases, name)
 }
 
-// databases are the databases of an app's live deploy, with every database
-// of each Postgres service: postgres-db for the one POSTGRES_DB names,
-// postgres-db/<name> for each other, but the templates and moin's own
-// (moin_…).
 func (b *backups) databases(ctx context.Context, app string) []protocol.Database {
 	var all []protocol.Database
 	for _, database := range b.apps.liveDatabases(app) {
@@ -83,15 +69,12 @@ func (e *postgresEngine) Copy(ctx context.Context, w io.Writer) error {
 	return t.exec(ctx, nil, w, "pg_dump", "-Fc", "-h", pgSocket, "-U", t.user, "-d", t.database)
 }
 
-// admin runs SQL outside the app's database, in template1, which every
-// Postgres has. vars are psql variables: :'name' a literal, :"name" a name.
 func admin(ctx context.Context, t pgTarget, sql string, vars map[string]string) (string, error) {
 	t.database = "template1"
 	out, err := t.psql(ctx, sql, vars, false)
 	return strings.TrimSpace(out), err
 }
 
-// load creates the database name and streams a copy into it.
 func load(ctx context.Context, t pgTarget, name string, copy io.Reader) error {
 	_, err := admin(ctx, t, `DROP DATABASE IF EXISTS :"db"; CREATE DATABASE :"db" TEMPLATE template0;`, map[string]string{"db": name})
 	if err != nil {
@@ -109,8 +92,6 @@ func dbExists(ctx context.Context, t pgTarget, name string) (bool, error) {
 	return out == "1", err
 }
 
-// swap renames live to aside and built to live in one transaction, once
-// nobody is connected to either.
 func swap(ctx context.Context, t pgTarget, live, aside, built string) error {
 	var err error
 	for try := 0; try < 10; try++ {
@@ -127,10 +108,6 @@ COMMIT;`, map[string]string{"live": live, "aside": aside, "built": built})
 	return err
 }
 
-// The databases moin makes all start with moin_, and are named after a
-// short hash of the database they are for, so they always fit Postgres's
-// 63 characters: moin_restore_<hash> (being built) and
-// moin_before_<id>_<hash> (an undo).
 func moinName(what, database string) string {
 	sum := sha256.Sum256([]byte(database))
 	return "moin_" + what + "_" + hex.EncodeToString(sum[:4])
@@ -140,7 +117,6 @@ func undoName(database, id string) string {
 	return strings.Replace(moinName("before", database), "_before_", "_before_"+strings.ToLower(id)+"_", 1)
 }
 
-// Size is how many bytes the database takes.
 func (e *postgresEngine) Size(ctx context.Context) (int64, error) {
 	t, err := e.target(ctx)
 	if err != nil {
@@ -157,8 +133,6 @@ func (e *postgresEngine) Size(ctx context.Context) (int64, error) {
 	return size, nil
 }
 
-// pgRoom says when the volume of the Postgres has less free than need
-// plus spareRoom: a restore or a check builds one more database.
 func pgRoom(ctx context.Context, t pgTarget, need int64) error {
 	dir, err := admin(ctx, t, `SELECT current_setting('data_directory');`, nil)
 	if err != nil {
@@ -181,12 +155,6 @@ func pgRoom(ctx context.Context, t pgTarget, need int64) error {
 	return nil
 }
 
-// Restore loads a copy into moin_restore_<hash> while the app runs, with
-// the owner of the live database. Then, with the app's other services
-// stopped, one transaction renames the live database to
-// moin_before_<id>_<hash>, the undo, and the built one in: never none.
-// Settings and grants of the database itself (ALTER DATABASE … SET,
-// GRANT … ON DATABASE) are not in a copy.
 func (e *postgresEngine) Restore(ctx context.Context, from source, keepAs string) error {
 	t, err := e.target(ctx)
 	if err != nil {
@@ -206,13 +174,11 @@ func (e *postgresEngine) Restore(ctx context.Context, from source, keepAs string
 		}
 	} else {
 		incoming = moinName("restore", live)
-		// After the switch this name is gone and the drop does nothing.
 		defer e.drop(ctx, t, incoming)
 		if err := e.build(ctx, t, from, incoming); err != nil {
 			return fmt.Errorf("%w; nothing changed", err)
 		}
 	}
-	// An app that is only its database has no other service to stop.
 	start := func() error { return nil }
 	if others := e.b.otherServices(e.app, e.database.Service); len(others) > 0 {
 		start, err = e.b.apps.stopServices(ctx, e.app, others...)
@@ -230,8 +196,6 @@ func (e *postgresEngine) Restore(ctx context.Context, from source, keepAs string
 	return nil
 }
 
-// build loads a copy into the database name, with the owner of the live
-// one, once the volume has room.
 func (e *postgresEngine) build(ctx context.Context, t pgTarget, from source, name string) error {
 	if err := pgRoom(ctx, t, from.size); err != nil {
 		return err
@@ -247,13 +211,10 @@ ALTER DATABASE :"built" OWNER TO :"owner";`, map[string]string{"live": t.databas
 	return nil
 }
 
-// drop removes a database moin made, even when the restore was cancelled.
 func (e *postgresEngine) drop(ctx context.Context, t pgTarget, name string) {
 	_, _ = admin(context.WithoutCancel(ctx), t, `DROP DATABASE IF EXISTS :"db";`, map[string]string{"db": name})
 }
 
-// switchIn makes incoming the live database. When the answer to the switch
-// gets lost it may have happened anyway: the undo says.
 func (e *postgresEngine) switchIn(ctx context.Context, t pgTarget, live, aside, incoming string) error {
 	err := swap(ctx, t, live, aside, incoming)
 	if err == nil {
@@ -269,9 +230,6 @@ func (e *postgresEngine) switchIn(ctx context.Context, t pgTarget, live, aside, 
 	return fmt.Errorf("switch: %w; nothing changed", err)
 }
 
-// Recover tells from the undo, once the Postgres answers, up to two
-// minutes: there means the switch happened, as both renames are one
-// transaction.
 func (e *postgresEngine) Recover(ctx context.Context, mark restoreMark) (bool, error) {
 	t, err := e.waitForPostgres(ctx)
 	if err != nil {
@@ -287,7 +245,6 @@ func (e *postgresEngine) Recover(ctx context.Context, mark restoreMark) (bool, e
 	return switched, err
 }
 
-// waitForPostgres waits up to two minutes for the Postgres to answer.
 func (e *postgresEngine) waitForPostgres(ctx context.Context) (pgTarget, error) {
 	var err error
 	for try := 0; try <= 60; try++ {
@@ -306,11 +263,6 @@ func (e *postgresEngine) waitForPostgres(ctx context.Context) (pgTarget, error) 
 	return pgTarget{}, err
 }
 
-// Check loads a copy into a mirror of the app's Postgres, which has no
-// network, and reads every row of every table. Then it removes the
-// mirror. Of the app's own Postgres it only reads its roles, without
-// their passwords: a copy names them, as owners, in grants and policies,
-// but does not hold them.
 func (e *postgresEngine) Check(ctx context.Context, from source) error {
 	t, err := e.target(ctx)
 	if err == nil {
@@ -323,17 +275,12 @@ func (e *postgresEngine) Check(ctx context.Context, from source) error {
 	if err != nil {
 		return notChecked{err}
 	}
-	// The image wants a password. The service's own command runs too,
-	// like postgres -c shared_preload_libraries=pgaudit, which a copy may
-	// need. One that needs a file of the service does not start here: the
-	// check then says it could not check, and the copy still goes up.
 	name, remove := e.b.apps.throwawayContainer(ctx, "check", e.app, e.database.Service)
 	defer remove()
 	check := pgTarget{container: name, user: t.user, database: "moin_check"}
 	if err := e.b.apps.mirror(ctx, t.container, name, []string{"POSTGRES_PASSWORD=" + rand.Text(), "POSTGRES_USER=" + t.user}, check.answers); err != nil {
 		return notChecked{fmt.Errorf("start a Postgres for the check: %w", err)}
 	}
-	// Without ON_ERROR_STOP: a role the image made already is no problem.
 	err = check.exec(ctx, &roles, io.Discard, "psql", "-X", "-q", "-h", pgSocket, "-U", check.user, "-d", "template1")
 	if err != nil {
 		return notChecked{fmt.Errorf("make the roles for the check: %w", err)}

@@ -1,4 +1,3 @@
-// Package config reads the site's settings from the environment.
 package config
 
 import (
@@ -15,58 +14,32 @@ type Config struct {
 	RenderConfig
 	Port string
 
-	// Database is the SQLite file of moin cloud: DATABASE_FILE.
-	Database string
-	// EmailFrom sends the sign-in links and alerts, through Cloudflare
-	// Email Sending with CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN.
-	// Without them every mail goes to the log.
+	Database            string
 	EmailFrom           string
 	CloudflareAccountID string
 	CloudflareAPIToken  string
 	CloudflareAPIURL    string
-	// The GitHub App signs people in with GitHub: GITHUB_APP_CLIENT_ID and
-	// GITHUB_APP_CLIENT_SECRET. Without them only the mail link signs in.
-	GitHubClientID     string
-	GitHubClientSecret string
-	GitHubURL          string
-	GitHubAPIURL       string
-	// The landing page shows the knocks of one server in moin cloud:
-	// KNOCKS_SERVER, the workspace id and the server's name, like
-	// 3f9c/my-server. Without it the landing page shows none.
-	KnocksWorkspace string
-	KnocksServer    string
-	// Stripe sells moin cloud: STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET,
-	// the product STRIPE_PRODUCT_ID_PRO, and its two prices
-	// STRIPE_PRICE_ID_PRO_MONTHLY and STRIPE_PRICE_ID_PRO_YEARLY. The
-	// names are the old service's, so its settings keep working. Without them
-	// nobody can subscribe.
+	GitHubClientID      string
+	GitHubClientSecret  string
+	GitHubURL           string
+	GitHubAPIURL        string
+	KnocksWorkspace     string
+	KnocksServer        string
 	StripeSecretKey     string
 	StripeWebhookSecret string
 	StripeProduct       string
 	StripePriceMonthly  string
 	StripePriceYearly   string
 	StripeAPIURL        string
-	// The bucket for the copies servers send: COPIES_ENDPOINT, like
-	// https://<account>.r2.cloudflarestorage.com, COPIES_BUCKET, and
-	// COPIES_ACCESS_KEY and COPIES_SECRET_KEY, a key that may read, write
-	// and delete objects in that bucket only. Without them no copy is
-	// taken.
-	CopiesEndpoint  string
-	CopiesBucket    string
-	CopiesAccessKey string
-	CopiesSecretKey string
+	CopiesEndpoint      string
+	CopiesBucket        string
+	CopiesAccessKey     string
+	CopiesSecretKey     string
 }
 
-// RenderConfig is what templates may know of the settings: nothing secret.
 type RenderConfig struct {
-	AppURL string
-	// Development reads content/ and assets/ from disk on every request,
-	// so an edit shows on reload, and shows every part of a page, made-up
-	// numbers too, marked: APP_ENV=development. The image sets
-	// APP_ENV=production.
-	Development bool
-	// The Umami page counter, on the Umami server UmamiHost, such as
-	// umami.example.com. Off without both.
+	AppURL         string
+	Development    bool
 	UmamiWebsiteID string
 	UmamiHost      string
 }
@@ -143,10 +116,6 @@ func Load() (*Config, error) {
 	return cfg, nil
 }
 
-// Needed are the settings moin.run itself needs: mail to people, GitHub
-// sign-in, billing, copies, and the bucket of its own database, which
-// the litestream service next to the site reads (cloud/deploy/litestream.yml).
-// A site on a laptop runs without them.
 var Needed = []string{
 	"EMAIL_FROM", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN",
 	"GITHUB_APP_CLIENT_ID", "GITHUB_APP_CLIENT_SECRET",
@@ -155,7 +124,6 @@ var Needed = []string{
 	"LITESTREAM_ENDPOINT", "LITESTREAM_BUCKET", "LITESTREAM_ACCESS_KEY_ID", "LITESTREAM_SECRET_ACCESS_KEY",
 }
 
-// Missing are the Needed settings that are empty.
 func Missing() []string {
 	var missing []string
 	for _, key := range Needed {

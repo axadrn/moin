@@ -8,12 +8,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/copies"
 )
 
-// The copies a hacked server can't delete (package copies): a server
-// starts one and says when it is done, with its token; the CLI lists them
-// and gets an address to download one, with its session. Each answer is
-// a status code, and for a server one address to upload to, nothing else.
-
-// StartCopy gives a server an address to upload one copy to.
 func (c *Cloud) StartCopy(w http.ResponseWriter, r *http.Request) {
 	if !c.takesCopies(w) {
 		return
@@ -32,7 +26,6 @@ func (c *Cloud) StartCopy(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, upload)
 }
 
-// CopyDone notes that a server uploaded its copy.
 func (c *Cloud) CopyDone(w http.ResponseWriter, r *http.Request) {
 	if !c.takesCopies(w) {
 		return
@@ -45,8 +38,6 @@ func (c *Cloud) CopyDone(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// CLICopies answers the copies in moin cloud that `moin backups` lists
-// and `moin backups restore` picks from.
 func (c *Cloud) CLICopies(w http.ResponseWriter, r *http.Request) {
 	space, ok := c.cliSession(w, r)
 	if !ok || !c.takesCopies(w) {
@@ -60,8 +51,6 @@ func (c *Cloud) CLICopies(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, list)
 }
 
-// CLIDownload gives the CLI an address to download one copy from, for
-// five minutes. The CLI hands it to a server, which restores from it.
 func (c *Cloud) CLIDownload(w http.ResponseWriter, r *http.Request) {
 	space, ok := c.cliSession(w, r)
 	if !ok || !c.takesCopies(w) {
@@ -75,8 +64,6 @@ func (c *Cloud) CLIDownload(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"url": address})
 }
 
-// takesCopies says whether this moin cloud has a bucket for copies, and
-// says no when not.
 func (c *Cloud) takesCopies(w http.ResponseWriter) bool {
 	if c.Copies == nil {
 		http.Error(w, "this moin cloud takes no copies", http.StatusServiceUnavailable)
@@ -85,7 +72,6 @@ func (c *Cloud) takesCopies(w http.ResponseWriter) bool {
 	return true
 }
 
-// copyError answers what went wrong with a copy, as a status code.
 func copyError(w http.ResponseWriter, err error) {
 	var status int
 	switch {

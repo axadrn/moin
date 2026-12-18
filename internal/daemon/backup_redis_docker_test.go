@@ -14,10 +14,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// The promises of backups against a real Redis and a real Valkey: a copy,
-// a restore, its undo, a restore that was cut off, the daily check, and a
-// broken copy that must not pass it. One keeps its data in dumps, one in
-// an append only file behind a password. Run like the other backup tests.
 func TestBackupRedis(t *testing.T) {
 	for image, command := range map[string][]string{
 		"redis:7":         {"redis-server", "--appendonly", "yes", "--requirepass", "s3'cret\" x"},
@@ -62,7 +58,6 @@ func testBackupRedis(t *testing.T, image string, command []string) {
 		t.Fatalf("the size: %d %v", size, err)
 	}
 
-	// The first copy of the day is checked before it is uploaded.
 	test.b.tick(test.ctx)
 	first := test.copies()[0]
 	test.b.saveStates()
@@ -74,7 +69,6 @@ func testBackupRedis(t *testing.T, image string, command []string) {
 	second := test.copyNow()
 	test.encryptedForBoth(second)
 
-	// The copy in the bucket is a gzipped dump of Redis.
 	from := mustCopy(t, test, second.ID)
 	if from.size == 0 {
 		t.Fatal("the copy carries no note of its size")
@@ -94,8 +88,6 @@ func testBackupRedis(t *testing.T, image string, command []string) {
 	if got := rows(); got != "a,b" || !test.running() {
 		t.Fatalf("after the restore: %q, running %v", got, test.running())
 	}
-	// A key made after the copy is gone, the Redis is its own again, and
-	// what it took is on its disk: it is still there after a restart.
 	if got := ask("EXISTS", "later") + " " + ask("HGET", "user:1", "name"); got != "0 Ada" {
 		t.Fatalf("after the restore: %q", got)
 	}
@@ -121,13 +113,10 @@ func testBackupRedis(t *testing.T, image string, command []string) {
 	if got := rows(); got != "a,b,c" {
 		t.Fatalf("after the undo: %q", got)
 	}
-	// The undo it went back to is used up; the restore left a new one.
 	if undos, _ := engine.Undos(test.ctx); len(undos) != 1 {
 		t.Fatalf("undos after the undo: %+v", undos)
 	}
 
-	// The daily check passes a good copy. The check and the restore
-	// leave no container.
 	if why := test.check(); why != "" {
 		t.Fatalf("the check failed: %s", why)
 	}
@@ -137,7 +126,6 @@ func testBackupRedis(t *testing.T, image string, command []string) {
 		}
 	}
 
-	// A copy that does not load changes nothing: the undo goes back in.
 	test.putBroken()
 	broken := test.copies()[0]
 	if state := test.restore(protocol.BackupRestore{Copy: broken.ID}); state.State != protocol.RestoreFailed || !strings.Contains(state.Error, "as it was before") {
@@ -147,8 +135,6 @@ func testBackupRedis(t *testing.T, image string, command []string) {
 		t.Fatalf("after the restore to a broken copy: %q, running %v", got, test.running())
 	}
 
-	// A restore that was cut off, before anything changed and halfway
-	// through the load: the data is as it was before, and the app runs.
 	for _, step := range []string{"before", "halfway"} {
 		if _, err := test.b.apps.stopServices(test.ctx, app, test.b.otherServices(app, "queue")...); err != nil {
 			t.Fatal(err)
@@ -173,7 +159,6 @@ func testBackupRedis(t *testing.T, image string, command []string) {
 		t.Fatalf("a restore that was cut off left its undo: %+v", undos)
 	}
 
-	// The broken copy is the newest now: it must not pass the check.
 	if why := test.check(); !strings.Contains(why, "did not restore") {
 		t.Fatalf("a broken copy passed the check: %q", why)
 	}

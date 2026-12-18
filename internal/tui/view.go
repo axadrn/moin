@@ -15,27 +15,10 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// The screen, top to bottom:
-//
-//	  moin   Apps 8   Servers 2   Backups 8                 ✓ all good
-//	  ────────────────────────────────────────────────────────────────
-//	  8/8 apps running · 2/2 servers online
-//
-//	  server-1                     │  crm
-//	  ▌ crm      ● running   v14   │  ● running   v14 · deployed 16h ago
-//	    finances ● running   v10   │  ──────────────────────────────────
-//	                               │  Server    server-1
-//	                               │  Domain    https://crm.example.com
-//	  ────────────────────────────────────────────────────────────────
-//	  ◐ restarting crm · health check · 3s
-//	  ↑↓ select · enter logs · r restart · b rollback · ? help · q quit
-
-// rule is a hairline across width.
 func rule(width int) string {
 	return lipgloss.NewStyle().Foreground(terminal.Line).Render(strings.Repeat("─", max(width, 0)))
 }
 
-// vbar is the hairline between the list and the side.
 func vbar() string {
 	return lipgloss.NewStyle().Foreground(terminal.Line).Render("│")
 }
@@ -48,7 +31,6 @@ func (m *model) View() tea.View {
 	cw := max(m.width-2*margin, 1)
 	padSide := strings.Repeat(" ", margin)
 
-	// Top: header + hairline (2 rows). Bottom: hairline + status + keys (3 rows).
 	head := []string{
 		padSide + m.header(cw),
 		padSide + rule(cw),
@@ -100,13 +82,10 @@ func (m *model) View() tea.View {
 	return view
 }
 
-// header is one line: the mark of moin, the tabs with their counts, and
-// at the right how everything is.
 func (m *model) header(width int) string {
 	return terminal.Spread(terminal.Mark.Render(build.Name)+"   "+m.tabs(), m.summary(), width)
 }
 
-// summary says in one chip how everything is: the worst thing first.
 func (m *model) summary() string {
 	asking, down, needs := 0, 0, 0
 	for _, server := range m.servers {
@@ -132,8 +111,6 @@ func (m *model) summary() string {
 	return terminal.Badge(terminal.StatusOK, "all good")
 }
 
-// tabs are the names of the three views with their counts, the open one
-// bold and underlined.
 func (m *model) tabs() string {
 	counts := []int{len(m.apps()), len(m.servers), len(m.apps())}
 	parts := make([]string, 0, len(tabNames))
@@ -148,8 +125,6 @@ func (m *model) tabs() string {
 	return strings.Join(parts, "   ")
 }
 
-// kpiLine is a quiet summary strip at the top of the body when there is
-// vertical room: how many apps run and how many servers answered.
 func (m *model) kpiLine() string {
 	if len(m.servers) == 0 {
 		return ""
@@ -187,8 +162,6 @@ func (m *model) kpiLine() string {
 	return strings.Join(parts, terminal.Dim.Render("  ·  "))
 }
 
-// splitBody is the borderless master-detail split, with an optional KPI
-// strip when the terminal is tall enough.
 func (m *model) splitBody(cw, rows int) []string {
 	var out []string
 	if rows >= 12 {
@@ -228,13 +201,11 @@ func (m *model) splitBody(cw, rows int) []string {
 	return out
 }
 
-// listRow is one row of a list: what it shows and whether it is selected.
 type listRow struct {
 	text     string
 	selected bool
 }
 
-// listLines are the rows of the open tab's list.
 func (m *model) listLines(width int) []listRow {
 	if m.tab == serversTab {
 		return m.serverRows(width)
@@ -279,7 +250,6 @@ func (m *model) listLines(width int) []listRow {
 	return rows
 }
 
-// serverRows are the rows of the servers tab.
 func (m *model) serverRows(width int) []listRow {
 	nameWidth := 0
 	for _, server := range m.servers {
@@ -302,12 +272,10 @@ func (m *model) serverRows(width int) []listRow {
 	return rows
 }
 
-// row is one list item, the selected one marked, cut to width.
 func (m *model) row(selected bool, text string, width int) listRow {
 	return listRow{text: terminal.Fit(terminal.Row(text, selected), width), selected: selected}
 }
 
-// scrolled are the rows that fit, scrolled so the selected one shows.
 func scrolled(rows []listRow, room int) []string {
 	if room <= 0 {
 		return nil
@@ -325,7 +293,6 @@ func scrolled(rows []listRow, room int) []string {
 	return lines
 }
 
-// sideTitle is the heading of the right detail pane.
 func (m *model) sideTitle() string {
 	if m.tab == serversTab {
 		return m.selectedServer
@@ -336,8 +303,6 @@ func (m *model) sideTitle() string {
 	return build.Name
 }
 
-// sidePane draws the right detail pane: hero title, hairline divider,
-// and wrapped content.
 func (m *model) sidePane(width int) []string {
 	if m.tab == serversTab {
 		return m.serverFacts(width)
@@ -406,7 +371,6 @@ func (m *model) sidePane(width int) []string {
 	return append(lines, needSection(server.status.AllNeeds(server.name), width)...)
 }
 
-// deployedAgo says when the live release was deployed, from the facts.
 func (m *model) deployedAgo(known *facts) string {
 	if known == nil {
 		return ""
@@ -419,7 +383,6 @@ func (m *model) deployedAgo(known *facts) string {
 	return ""
 }
 
-// releasesLine says how many releases a rollback can go back to.
 func (m *model) releasesLine(known *facts) string {
 	switch {
 	case known == nil || !known.loaded:
@@ -439,7 +402,6 @@ func (m *model) releasesLine(known *facts) string {
 	return fmt.Sprintf("%d older", older) + terminal.Muted.Render(" · b rollback")
 }
 
-// emptyLines are the side before there is any app: how to deploy one.
 func (m *model) emptyLines(width int) []string {
 	for _, server := range m.servers {
 		if !server.answered {
@@ -460,7 +422,6 @@ func (m *model) emptyLines(width int) []string {
 	}
 }
 
-// serverFacts are the facts of the selected server.
 func (m *model) serverFacts(width int) []string {
 	server, ok := m.serverNamed(m.selectedServer)
 	switch {
@@ -526,8 +487,6 @@ func (m *model) serverFacts(width int) []string {
 	return append(lines, needSection(status.Needs, width)...)
 }
 
-// backupFacts are the backups of an app: each database with its check
-// and its copies (bucket and moin cloud).
 func (m *model) backupFacts(key appKey, width int) []string {
 	known := m.facts[key]
 	head := []string{
@@ -607,8 +566,6 @@ func (m *model) backupFacts(key appKey, width int) []string {
 	return lines
 }
 
-// backupChip is how the backups of an app are, in a few words for the
-// list.
 func (m *model) backupChip(key appKey) string {
 	known := m.facts[key]
 	switch {
@@ -629,7 +586,6 @@ func (m *model) backupChip(key appKey) string {
 	return worst
 }
 
-// backupState is how one database is backed up, in a few words.
 func backupState(database protocol.DatabaseBackup, now time.Time) string {
 	switch {
 	case database.Error != "":
@@ -648,8 +604,6 @@ func backupState(database protocol.DatabaseBackup, now time.Time) string {
 	return terminal.Badge(terminal.StatusOK, "checked "+human.Ago(*database.CheckedAt, now)) + terminal.Muted.Render(" · "+human.Counted(len(database.Copies), "copy", "copies"))
 }
 
-// checkStateLines says how the last daily restore check went, as the
-// CLI says it, wrapped to width.
 func (m *model) checkStateLines(database protocol.DatabaseBackup, now time.Time, width int) []string {
 	lines := terminal.Wrap(m.cli.Check(database, now), width)
 	for i := 1; i < len(lines); i++ {
@@ -658,8 +612,6 @@ func (m *model) checkStateLines(database protocol.DatabaseBackup, now time.Time,
 	return lines
 }
 
-// needs are the problems on a server that raise the count of what
-// needs you: all but the soft notes.
 func (m *model) needs(server server) []daemon.Need {
 	var out []daemon.Need
 	for _, need := range server.status.AllNeeds(server.name) {
@@ -670,8 +622,6 @@ func (m *model) needs(server server) []daemon.Need {
 	return out
 }
 
-// needSection draws the "Needs you" block at the bottom of a detail pane,
-// cleanly wrapped with hanging indents so nothing is ever cut off.
 func needSection(needs []daemon.Need, width int) []string {
 	if len(needs) == 0 {
 		return nil
@@ -691,7 +641,6 @@ func needSection(needs []daemon.Need, width int) []string {
 	return lines
 }
 
-// logsView is the borderless full-width live log view of the open app.
 func (m *model) logsView(cw, rows int) []string {
 	app := m.app
 	state := terminal.Badge(terminal.StatusLive, "following")
@@ -711,8 +660,6 @@ func (m *model) logsView(cw, rows int) []string {
 	return lines
 }
 
-// overlay is the open question or the help, floating in a crisp rounded
-// window over the body, or "" when none is open.
 func (m *model) overlay() string {
 	width := min(m.width-4, 72)
 	if width < 20 {
@@ -731,7 +678,6 @@ func (m *model) overlay() string {
 	return ""
 }
 
-// modal renders lines inside a clean rounded floating card.
 func modal(title string, lines []string, width int) string {
 	inner := max(width-4, 1)
 	content := make([]string, 0, len(lines)+2)
@@ -747,7 +693,6 @@ func modal(title string, lines []string, width int) string {
 		Render(strings.Join(content, "\n"))
 }
 
-// statusLine is what runs now, or the last result.
 func (m *model) statusLine() string {
 	if m.action == nil {
 		return m.message
@@ -759,13 +704,10 @@ func (m *model) statusLine() string {
 	return text + terminal.Took(time.Since(m.action.since))
 }
 
-// keys are the keys that work now, dropping the pairs at the end that
-// would not fit.
 func (m *model) keys(width int) string {
 	var pairs []string
 	switch {
 	case m.asking != nil:
-		// The question shows its own keys.
 		return ""
 	case m.help:
 		pairs = []string{"any key", "closes the help"}
@@ -784,7 +726,6 @@ func (m *model) keys(width int) string {
 	return terminal.Keys(width, pairs...)
 }
 
-// helpLines say what each key does.
 func helpLines() []string {
 	keys := [][2]string{
 		{"↑ ↓  j k", "select"},
@@ -811,12 +752,10 @@ func helpLines() []string {
 		terminal.Muted.Render("Everything else: ")+terminal.Accent.Render(build.Name+" help"))
 }
 
-// fact is one fact of the side: a muted label in a column, the value.
 func fact(label, value string) string {
 	return terminal.Muted.Render(terminal.Pad(label, 10)) + value
 }
 
-// appState is how an app runs, as in the CLI's table.
 func appState(app daemon.AppStatus) string {
 	return terminal.State(app.State())
 }

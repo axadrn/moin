@@ -64,16 +64,15 @@ func TestSilent(t *testing.T) {
 	}
 }
 
-// Three visits in a row turn a domain; one in between starts the count over.
 func TestDomainInARow(t *testing.T) {
 	d := &domain{}
 	steps := []struct {
 		up   bool
 		down bool
 	}{
-		{false, false}, {false, false}, {true, false}, // a hiccup
-		{false, false}, {false, false}, {false, true}, // down
-		{true, true}, {false, true}, {true, true}, {true, true}, {true, false}, // back
+		{false, false}, {false, false}, {true, false},
+		{false, false}, {false, false}, {false, true},
+		{true, true}, {false, true}, {true, true}, {true, true}, {true, false},
 	}
 	for i, step := range steps {
 		d.visited(step.up, "connection refused", t0.Add(time.Duration(i)*time.Minute))
@@ -92,7 +91,6 @@ func testReport(apps ...report.App) report.Report {
 
 var shop = report.App{Name: "shop", Release: 3, Running: true, Domains: []string{"shop.example.com"}}
 
-// Each event alerts once: silence, back, down, up.
 func TestAlertsOnce(t *testing.T) {
 	s := newState()
 	started := t0.Add(-time.Hour)
@@ -110,7 +108,6 @@ func TestAlertsOnce(t *testing.T) {
 		t.Fatalf("silence alerted twice: %v", got)
 	}
 
-	// A domain of a silent server does not alert.
 	d := s.Domains["shop.example.com"]
 	for i := range 3 {
 		d.visited(false, "connection refused", at.Add(time.Duration(i)*time.Minute))
@@ -119,7 +116,6 @@ func TestAlertsOnce(t *testing.T) {
 		t.Fatalf("a silent server's domain alerted: %v", got)
 	}
 
-	// Back: the server reports again, and only now the domain alerts.
 	back := t0.Add(10 * time.Minute)
 	s.receive("prod", testReport(shop), back)
 	got = s.alerts(started, back)
@@ -142,7 +138,6 @@ func TestAlertsOnce(t *testing.T) {
 	}
 }
 
-// Only running apps' domains are visited; a domain that went away is forgotten.
 func TestSyncDomains(t *testing.T) {
 	s := newState()
 	stopped := report.App{Name: "blog", Domains: []string{"blog.example.com"}}
@@ -156,9 +151,6 @@ func TestSyncDomains(t *testing.T) {
 	}
 }
 
-// View.Checks comes from the last reports: every database's Checks
-// newest first over all servers, and LastCheck alone for a report from
-// an old daemon without Checks.
 func TestViewChecks(t *testing.T) {
 	w, err := New([]string{"prod", "web-1"}, nil, testDB(t), "")
 	if err != nil {
@@ -173,12 +165,11 @@ func TestViewChecks(t *testing.T) {
 				{At: t0, OK: false, Copy: t0.Add(-time.Hour), Error: "corrupt dump"},
 			},
 		},
-		{Name: "cache", Kind: "redis"}, // no checks and zero LastCheck: omitted
+		{Name: "cache", Kind: "redis"},
 	}
 	if err := w.Receive("prod", testReport(app1)); err != nil {
 		t.Fatal(err)
 	}
-	// Old daemon: no Checks slice, only LastCheck.
 	app2 := report.App{
 		Name:    "blog",
 		Running: true,
@@ -251,9 +242,6 @@ func TestReceiveAuth(t *testing.T) {
 	}
 }
 
-// The pages ask to sign in first. They only show: no script, nothing
-// from anywhere else, one form to sign out, and they load themselves
-// again every minute.
 func TestPages(t *testing.T) {
 	s := testSite(t)
 	h := s.routes()
@@ -309,9 +297,6 @@ func TestPages(t *testing.T) {
 	}
 }
 
-// A sign-in takes the password of the config and nothing else. Its
-// cookie can't be changed, runs out, and a new password ends it. Signing
-// out ends it too. Another site can't sign in.
 func TestSignIn(t *testing.T) {
 	s := testSite(t)
 	h := s.routes()
@@ -371,7 +356,6 @@ func TestSignIn(t *testing.T) {
 	}
 }
 
-// get asks h for path, with cookie when there is one.
 func get(h http.Handler, path string, cookie *http.Cookie) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(http.MethodGet, path, nil)
 	if cookie != nil {
@@ -382,7 +366,6 @@ func get(h http.Handler, path string, cookie *http.Cookie) *httptest.ResponseRec
 	return recorder
 }
 
-// login posts password to the sign-in, from origin when there is one.
 func login(h http.Handler, password, origin string) *httptest.ResponseRecorder {
 	request := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(url.Values{"password": {password}}.Encode()))
 	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -395,7 +378,6 @@ func login(h http.Handler, password, origin string) *httptest.ResponseRecorder {
 	return recorder
 }
 
-// signIn signs in with password and is the cookie it gets.
 func signIn(t *testing.T, h http.Handler, password string) *http.Cookie {
 	t.Helper()
 	w := login(h, password, "")
@@ -406,8 +388,6 @@ func signIn(t *testing.T, h http.Handler, password string) *http.Cookie {
 	return cookies[0]
 }
 
-// The state survives a restart in watcher.db, an old state.json is
-// removed on start, and a server gone from the config is forgotten.
 func TestStateSaved(t *testing.T) {
 	dir := t.TempDir()
 	oldState := filepath.Join(dir, "state.json")
@@ -474,7 +454,6 @@ func TestLoadConfig(t *testing.T) {
 			t.Errorf("LoadConfig(%q) = nil, want an error", bad)
 		}
 	}
-	// The watcher's own alerts are optional: the servers bring theirs.
 	if _, err := LoadConfig(write("password: a-long-test-password\n")); err != nil {
 		t.Errorf("a config without alerts: %v", err)
 	}
@@ -487,8 +466,6 @@ func TestLoadConfig(t *testing.T) {
 	}
 }
 
-// A watcher that restarts does not call a silent server back, nor silent
-// again; the next report does call it back.
 func TestRestartKeepsSilence(t *testing.T) {
 	dir := t.TempDir()
 	config := Config{Password: "x", Servers: map[string]string{"prod": "prod-token-0123456789"}}
@@ -522,7 +499,6 @@ func TestRestartKeepsSilence(t *testing.T) {
 	}
 }
 
-// A report can only make the watcher visit plain public names.
 func TestReportDomains(t *testing.T) {
 	for _, d := range []string{"localhost:1", "127.0.0.1", "example.com/x", "ada@example.com", "[::1]", "localhost", "EXAMPLE.com", "-a.example.com"} {
 		r := testReport(report.App{Name: "shop", Running: true, Domains: []string{d}})
@@ -549,7 +525,6 @@ func TestReportDomains(t *testing.T) {
 	}
 }
 
-// A report too big or with odd names is refused; a long error is cut.
 func TestReportLimits(t *testing.T) {
 	many := testReport(make([]report.App, maxApps+1)...)
 	if err := checkReport(&many); err == nil {
@@ -586,7 +561,6 @@ func TestReportLimits(t *testing.T) {
 	}
 }
 
-// An alert a destination did not take is sent again on the next check.
 func TestUnsentAgain(t *testing.T) {
 	var calls, took int
 	hook := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
@@ -616,7 +590,6 @@ func TestUnsentAgain(t *testing.T) {
 	}
 }
 
-// When two servers report one domain, the one that had it keeps it.
 func TestDomainOwner(t *testing.T) {
 	s := newState()
 	s.receive("web-2", report.Report{Server: "web-2", Apps: []report.App{shop}}, t0)
@@ -626,7 +599,6 @@ func TestDomainOwner(t *testing.T) {
 	}
 }
 
-// The history drops the oldest outage that ended, never an open one.
 func TestOutagesKeepOpen(t *testing.T) {
 	s := newState()
 	s.addOutage(outage{Server: "prod", Started: t0})
@@ -638,8 +610,6 @@ func TestOutagesKeepOpen(t *testing.T) {
 	}
 }
 
-// Receive takes a report only of a server the watcher watches, under its
-// own name.
 func TestReceive(t *testing.T) {
 	w, err := New([]string{"prod"}, nil, testDB(t), "")
 	if err != nil {
@@ -663,9 +633,6 @@ func TestReceive(t *testing.T) {
 	}
 }
 
-// Save writes servers (without alert channels), domains and outages to
-// the three tables, and New loads them back. Unsent alerts and alert
-// channels are never written.
 func TestSaveAndNew(t *testing.T) {
 	db := testDB(t)
 	w, err := newAt([]string{"prod"}, nil, db, "w1", t0)
@@ -694,11 +661,9 @@ func TestSaveAndNew(t *testing.T) {
 	if err := w.Save(); err != nil {
 		t.Fatal(err)
 	}
-	// Memory keeps the alert channels after Save.
 	if len(w.state.Servers["prod"].Report.Alerts) != 1 {
 		t.Fatalf("memory lost alert channels: %+v", w.state.Servers["prod"].Report.Alerts)
 	}
-	// The reports table holds no alert channels at all.
 	var raw string
 	if err := db.QueryRow(`SELECT report FROM reports WHERE workspace_id = 'w1' AND server = 'prod'`).Scan(&raw); err != nil {
 		t.Fatal(err)
@@ -727,14 +692,12 @@ func TestSaveAndNew(t *testing.T) {
 	if len(again.state.Unsent) != 0 {
 		t.Fatalf("unsent was loaded: %+v", again.state.Unsent)
 	}
-	// Another workspace sees none of w1's rows.
 	other, err := New([]string{"prod"}, nil, db, "w2")
 	if err != nil || len(other.state.Servers) != 0 || len(other.state.Domains) != 0 || len(other.state.Outages) != 0 {
 		t.Fatalf("other workspace = %+v, %v", other.state, err)
 	}
 }
 
-// moin cloud sends its own kind of alert, like mail, through Send.
 func TestOwnSend(t *testing.T) {
 	mail := alert.Destination{Kind: "mail", URL: "mailto:ada@example.com"}
 	w, err := newAt([]string{"prod"}, []alert.Destination{mail}, testDB(t), "", t0.Add(-time.Hour))
@@ -756,7 +719,6 @@ func TestOwnSend(t *testing.T) {
 	}
 }
 
-// A visitor runs no more visits at once than it may.
 func TestVisitorAtOnce(t *testing.T) {
 	v := NewVisitor(2)
 	v.slots <- struct{}{}
@@ -768,10 +730,6 @@ func TestVisitorAtOnce(t *testing.T) {
 	}
 }
 
-// SetServers watches a new server and forgets one that is gone.
-// What a server says is wrong itself needs you, until it is silent: then
-// the silence says more. An app stopped on purpose is grey, not red, and
-// its domains are not visited.
 func TestServerProblemsAndStopped(t *testing.T) {
 	w, err := New([]string{"prod"}, nil, testDB(t), "")
 	if err != nil {
@@ -798,7 +756,6 @@ func TestServerProblemsAndStopped(t *testing.T) {
 	if _, visited := w.state.Domains["blog.example.com"]; visited {
 		t.Error("the domain of a stopped app is visited")
 	}
-	// Stopped by itself is a problem.
 	blog.Stopped = false
 	r = testReport(shop, blog)
 	r.Needs = []report.Need{{Text: "prod: your backup key is not confirmed.", Command: "moin backups confirm --server prod"}}
@@ -815,10 +772,6 @@ func TestServerProblemsAndStopped(t *testing.T) {
 	}
 }
 
-// What a daemon says is wrong gets one shape: what, in a sentence with
-// an upper-case letter unless it starts with an app, and the rest. The
-// server's name in front goes. A database called like its app is named
-// once.
 func TestNeedShape(t *testing.T) {
 	apps := []string{"shop"}
 	for text, want := range map[string][2]string{
@@ -872,9 +825,6 @@ func TestSetServers(t *testing.T) {
 	}
 }
 
-// An alert about a server goes where its last report says and to the
-// watcher's own destinations, each once. A server whose report names
-// none, like one with an older moin, has the watcher's own only.
 func TestReportAlerts(t *testing.T) {
 	own := alert.Destination{Kind: "webhook", URL: "https://own.example.com/hook"}
 	chat := alert.Destination{Kind: "telegram", Token: "123:test", ChatID: "42"}
@@ -912,7 +862,6 @@ func TestReportAlerts(t *testing.T) {
 		t.Errorf("web-1 alerted to %+v", sent["web-1"])
 	}
 
-	// An unsent alert to a destination the server removed is dropped.
 	w.state.Unsent = []unsent{{To: chat}, {To: own}}
 	if err := w.Receive("prod", testReport()); err != nil {
 		t.Fatal(err)
@@ -921,7 +870,6 @@ func TestReportAlerts(t *testing.T) {
 		t.Errorf("unsent = %+v", w.state.Unsent)
 	}
 
-	// A destination the watcher cannot send to is left out.
 	unknown := testReport()
 	unknown.Alerts = []report.Alert{{Kind: "pager", URL: "https://pager.example.com"}, chat}
 	if err := w.Receive("prod", unknown); err != nil {
@@ -938,9 +886,6 @@ func TestReportAlerts(t *testing.T) {
 	}
 }
 
-// A destination from a report goes out the public door only: it never
-// reaches an address on the watcher's own network. The same address in
-// the watcher's own list, written by its owner, still gets the alert.
 func TestReportedGoesPublicOnly(t *testing.T) {
 	calls := 0
 	inside := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls++ }))
@@ -968,9 +913,6 @@ func TestReportedGoesPublicOnly(t *testing.T) {
 		t.Errorf("the watcher's own destination: %d calls, %d unsent", calls, len(own.state.Unsent))
 	}
 
-	// A report cannot name it at all. A url without https or with a
-	// private address written out is left out at the door, so no alert
-	// to it is ever kept and tried again. The others stay.
 	outside := alert.Destination{Kind: "slack", URL: "https://hooks.example.com/services/x"}
 	named := testReport()
 	email := alert.Destination{Kind: "email", To: "ada@example.com", SMTP: "smtp.example.com:587", User: "alerts@example.com", Password: "x"}
@@ -985,8 +927,6 @@ func TestReportedGoesPublicOnly(t *testing.T) {
 	}
 }
 
-// An email a report named goes through a public SMTP server only: the
-// watcher does not even connect to one on its own machine.
 func TestReportedEmailGoesPublicOnly(t *testing.T) {
 	inside, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -1011,9 +951,6 @@ func TestReportedEmailGoesPublicOnly(t *testing.T) {
 	}
 }
 
-// Every destination gets its alerts at the same time: a slow one does not
-// hold up the others. One destination gets its alerts in order, and none
-// after the first that failed.
 func TestSendAllAtOnce(t *testing.T) {
 	slow := alert.Destination{Kind: "webhook", URL: "https://slow.example.com/hook"}
 	fast := alert.Destination{Kind: "webhook", URL: "https://fast.example.com/hook"}
@@ -1053,7 +990,6 @@ func TestSendAllAtOnce(t *testing.T) {
 	}
 }
 
-// A watcher without a config says how to make one.
 func TestRunWithoutAConfig(t *testing.T) {
 	err := Run(t.Context(), "127.0.0.1:0", filepath.Join(t.TempDir(), "watcher.yml"), t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "watcher token --server <server>") {
@@ -1061,10 +997,6 @@ func TestRunWithoutAConfig(t *testing.T) {
 	}
 }
 
-// A server that reports with a new name, after `moin servers rename`:
-// the watcher knows it by its token and follows. Its line in the config
-// takes the new name, the rest of the file stays as it was, and what the
-// watcher knew moves along. A name another server has stays refused.
 func TestFollowRename(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "watcher.yml")
@@ -1106,14 +1038,12 @@ func TestFollowRename(t *testing.T) {
 	if view := s.watcher.View(); len(view.Servers) != 2 || view.Servers[0].Name != "shop-1" {
 		t.Errorf("view = %+v", view.Servers)
 	}
-	// The quoted name renames too.
 	if code := post(t, h, "web-token-0123456789", `{"server":"web-2","every_seconds":60}`); code != http.StatusNoContent {
 		t.Fatalf("report of web-1 with a new name: %d", code)
 	}
 	if got, _ := os.ReadFile(path); !strings.Contains(string(got), "  \"web-2\": web-token-0123456789\n") {
 		t.Errorf("config =\n%s", got)
 	}
-	// A name YAML reads as no string goes in quotes.
 	old := "shop-1"
 	for _, name := range []string{"null", "123", "true"} {
 		if err := renameInConfig(path, old, name); err != nil {
@@ -1124,8 +1054,6 @@ func TestFollowRename(t *testing.T) {
 		}
 		old = name
 	}
-	// A config the watcher cannot write keeps the report out: the server
-	// shows silent, and the log says why.
 	if err := os.Chmod(dir, 0o500); err != nil {
 		t.Fatal(err)
 	}
@@ -1135,7 +1063,6 @@ func TestFollowRename(t *testing.T) {
 	}
 }
 
-// Rename moves the history of a server to its new name.
 func TestRenameState(t *testing.T) {
 	w, err := New([]string{"prod", "web-1"}, nil, testDB(t), "")
 	if err != nil {
@@ -1154,10 +1081,6 @@ func TestRenameState(t *testing.T) {
 	}
 }
 
-// A server that runs an older moin than the newest release is outdated:
-// both pages say so next to its version, the page of the server with the
-// command that updates it. It is not an issue that needs you. Before the
-// watcher knows the newest, no server is outdated.
 func TestOutdated(t *testing.T) {
 	s := testSite(t)
 	h := s.routes()
@@ -1186,8 +1109,6 @@ func TestOutdated(t *testing.T) {
 	}
 }
 
-// A watcher you run asks GitHub for the newest release in the
-// background, and never with MOIN_NO_UPDATE_CHECK set.
 func TestAskLatest(t *testing.T) {
 	github := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/axadrn/moin/releases/tag/v1.2.0", http.StatusFound)

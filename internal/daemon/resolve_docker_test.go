@@ -11,9 +11,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// TestResolveKeepsVariables: ${VAR} in compose.yml takes the app's env var,
-// so a postgres service gets the password the app keeps in moin, but only
-// in what compose fills in: the compose file moin keeps names it.
 func TestResolveKeepsVariables(t *testing.T) {
 	dir := t.TempDir()
 	src := filepath.Join(dir, "src")
@@ -35,14 +32,12 @@ func TestResolveKeepsVariables(t *testing.T) {
 	service := func(config map[string]any) map[string]any {
 		return config["services"].(map[string]any)["db"].(map[string]any)
 	}
-	// compose escapes $ as $$ in what it fills in.
 	if got := service(filled)["environment"].(map[string]any)["POSTGRES_PASSWORD"]; got != "s3cret'\"$$x" {
 		t.Errorf("filled POSTGRES_PASSWORD = %q", got)
 	}
 	if got := service(config)["environment"].(map[string]any)["POSTGRES_PASSWORD"]; got != "${DB_PASSWORD}" {
 		t.Errorf("kept POSTGRES_PASSWORD = %q", got)
 	}
-	// The image is a place: it is kept as it is filled in.
 	if got := service(config)["image"]; got != "postgres:17" {
 		t.Errorf("image = %q", got)
 	}

@@ -10,9 +10,6 @@ import (
 	"strconv"
 )
 
-// CloudCopiesProps is the copies of a workspace in moin cloud: the ones
-// shown, how many there are in all, the bytes they take of the limit, the
-// servers that sent any, and the one picked.
 type CloudCopiesProps struct {
 	Cloud   Cloud
 	Copies  []workspace.Copy
@@ -25,8 +22,6 @@ type CloudCopiesProps struct {
 	Server  string
 }
 
-// CloudCopies is /cloud/copies: the copies the servers sent, newest
-// first. A server can add one, never delete one.
 templ CloudCopies(p CloudCopiesProps) {
 	@cloudApp(p.Cloud, "Copies", "Copies") {
 		@components.Header(components.HeaderProps{Title: "Copies"})
@@ -106,7 +101,6 @@ templ CloudCopies(p CloudCopiesProps) {
 	}
 }
 
-// serverTabs pick the copies of one server, or of all.
 func serverTabs(servers []string, open string) []components.Tab {
 	tabs := []components.Tab{{Label: "All servers", Href: "/cloud/copies", Active: open == ""}}
 	for _, server := range servers {
@@ -115,7 +109,6 @@ func serverTabs(servers []string, open string) []components.Tab {
 	return tabs
 }
 
-// share is used of limit in percent.
 func share(used, limit int64) int {
 	if limit <= 0 {
 		return 0
@@ -123,7 +116,6 @@ func share(used, limit int64) int {
 	return int(used * 100 / limit)
 }
 
-// newest is the time of the newest copy, or a dash.
 func newest(copies []workspace.Copy) string {
 	if len(copies) == 0 {
 		return "–"
@@ -131,7 +123,6 @@ func newest(copies []workspace.Copy) string {
 	return copies[0].MadeAt.Local().Format("15:04")
 }
 
-// day is when a copy was made, as a person says it: Today, 04:00.
 func day(t time.Time) string {
 	t = t.Local()
 	now := time.Now()
@@ -144,7 +135,6 @@ func day(t time.Time) string {
 	return t.Format("Jan 2, 15:04")
 }
 
-// sameDay says whether a and b are on the same date.
 func sameDay(a, b time.Time) bool {
 	ay, am, ad := a.Date()
 	by, bm, bd := b.Date()

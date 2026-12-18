@@ -12,8 +12,6 @@ import (
 	"github.com/a-h/templ/parser/v2"
 )
 
-// TestFormatted: every .go and .templ file is formatted. "cd cloud && task fmt"
-// fixes it.
 func TestFormatted(t *testing.T) {
 	err := filepath.WalkDir(".", func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {

@@ -10,9 +10,6 @@ import (
 	"strings"
 )
 
-// RollbackHere runs an older release of the app again: release number, or
-// with 0 the newest one that ran other images than the live one. The env
-// and the domains stay as they are now.
 func RollbackHere(ctx context.Context, dir, app string, number int, out io.Writer) (Result, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
@@ -37,16 +34,11 @@ func RollbackHere(ctx context.Context, dir, app string, number int, out io.Write
 	return a.deployHere(ctx, start, out)
 }
 
-// Release is a release of an app that can run again, for the picker of
-// `moin rollback`: the record of its deploy, with the code it runs.
 type Release struct {
 	DeployRecord
-	// Before is the one a rollback without --to goes back to.
 	Before bool `json:"before,omitempty"`
 }
 
-// ReleasesHere lists the releases of app that can run again, newest
-// first.
 func ReleasesHere(dir, app string) ([]Release, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
@@ -68,9 +60,6 @@ func ReleasesHere(dir, app string) ([]Release, error) {
 	return list, nil
 }
 
-// previousRelease is the newest release below current whose images differ
-// from the live ones: a restart or a domain change makes a release with
-// the same images, and going back to it would change nothing.
 func (a *apps) previousRelease(app string, current int) int {
 	live := a.images(app, current)
 	releases := a.releases(app)
@@ -83,15 +72,12 @@ func (a *apps) previousRelease(app string, current int) int {
 	return 0
 }
 
-// canRunAgain reports whether release number of app can start again: it
-// has its compose file and did not fail.
 func (a *apps) canRunAgain(app string, number int) bool {
 	dir := a.releaseDir(app, number)
 	release, _ := readRelease(dir)
 	return exists(filepath.Join(dir, "compose.json")) && release.Kind != releaseFailed
 }
 
-// images are the images a release runs, as one sorted line.
 func (a *apps) images(app string, number int) string {
 	body, _ := os.ReadFile(filepath.Join(a.releaseDir(app, number), "compose.json"))
 	var images []string
@@ -102,7 +88,6 @@ func (a *apps) images(app string, number int) string {
 	return strings.Join(images, " ")
 }
 
-// releasesText names the releases that can start again, like "v3, v4".
 func (a *apps) releasesText(app string) string {
 	var names []string
 	for _, number := range a.releases(app) {

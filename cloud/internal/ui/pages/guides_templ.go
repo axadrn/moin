@@ -17,8 +17,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// Guides is /guides: every guide, newest first. Each one is the steps for
-// one thing people search for: deploying, servers, backups and security.
 func Guides(guides []service.Guide) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -78,8 +76,6 @@ func Guides(guides []service.Guide) templ.Component {
 	})
 }
 
-// Guide is one guide: its title, its date, the steps, then the other
-// guides and the way in.
 func Guide(guide service.Guide, guides []service.Guide) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -240,7 +236,6 @@ func guideList(guides []service.Guide) templ.Component {
 	})
 }
 
-// guideOthers are up to n guides other than this one, newest first.
 func guideOthers(guides []service.Guide, slug string, n int) []service.Guide {
 	var others []service.Guide
 	for _, guide := range guides {

@@ -11,8 +11,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// A downloaded copy is the plain database: SQLite unzipped, a dump as it
-// is. Another key or half a copy writes nothing usable and fails.
 func TestWritePlain(t *testing.T) {
 	yours, _ := age.GenerateHybridIdentity()
 	other, _ := age.GenerateHybridIdentity()
@@ -40,8 +38,6 @@ func TestWritePlain(t *testing.T) {
 	}
 }
 
-// --copy names the copy, and the copy names its database: --db only
-// narrows it. A copy the bucket does not have stops.
 func TestDatabaseOf(t *testing.T) {
 	flags := newFlags("backups download", "")
 	app := protocol.DatabaseBackup{Database: "data/app.db", Copies: []protocol.Copy{{ID: "20261127T140000Z-2"}, {ID: "20261126T140000Z-1"}}}
@@ -61,8 +57,6 @@ func TestDatabaseOf(t *testing.T) {
 	}
 }
 
-// moin backups download without --copy lists the newest copies and
-// stops with the command to type. It never downloads the newest by itself.
 func TestDownloadNeedsCopy(t *testing.T) {
 	fakeSSH(t, `[{"database": "data/app.db", "copies": [{"id": "20261127T140000Z-2", "at": "2026-11-27T14:00:00Z"}]}]`)
 	err := backups(t.Context(), []string{"download", "--app", "shop", "--server", "web-1"}, strings.NewReader(""), io.Discard)
@@ -72,7 +66,6 @@ func TestDownloadNeedsCopy(t *testing.T) {
 	}
 }
 
-// The file is named after the app, the copy and what it holds.
 func TestDownloadName(t *testing.T) {
 	for _, c := range []struct {
 		database, kind string

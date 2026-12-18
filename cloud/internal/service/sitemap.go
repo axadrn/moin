@@ -5,14 +5,11 @@ import (
 	"time"
 )
 
-// SitemapPage is one address in sitemap.xml. Only the guides and the
-// changelog have a date: search engines ignore one that is always today.
 type SitemapPage struct {
 	Path    string
 	Changed time.Time
 }
 
-// Sitemap is sitemap.xml for the pages, each at base plus its path.
 func Sitemap(base string, pages []SitemapPage) ([]byte, error) {
 	type url struct {
 		Loc     string `xml:"loc"`

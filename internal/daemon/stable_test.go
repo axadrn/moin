@@ -7,8 +7,6 @@ import (
 	"time"
 )
 
-// TestStable: a service that restarts once while its database starts
-// passes once it settles; one that keeps restarting, or never runs, fails.
 func TestStable(t *testing.T) {
 	stableFor, startWindow, stableTick = 30*time.Millisecond, 200*time.Millisecond, 5*time.Millisecond
 	defer func() { stableFor, startWindow, stableTick = 10*time.Second, 30*time.Second, time.Second }()

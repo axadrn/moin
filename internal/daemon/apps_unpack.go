@@ -12,7 +12,6 @@ import (
 	"strings"
 )
 
-// unpackFile extracts the gzipped tar at path into dir.
 func unpackFile(path, dir string) error {
 	file, err := os.Open(path)
 	if err != nil {
@@ -22,8 +21,6 @@ func unpackFile(path, dir string) error {
 	return unpack(file, dir)
 }
 
-// unpack extracts a gzipped tar of regular files and directories into dir.
-// Links and paths that leave dir are refused.
 func unpack(source io.Reader, dir string) error {
 	archive, err := gzip.NewReader(source)
 	if err != nil {
@@ -70,7 +67,6 @@ func writeFile(path string, content io.Reader, mode fs.FileMode) error {
 	return errors.Join(err, closeErr)
 }
 
-// within reports whether path is dir or inside it.
 func within(dir, path string) bool {
 	relative, err := filepath.Rel(dir, path)
 	return err == nil && relative != ".." && !strings.HasPrefix(relative, ".."+string(filepath.Separator)) && !filepath.IsAbs(relative)

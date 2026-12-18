@@ -16,7 +16,6 @@ func TestUninstallKeepsTheApps(t *testing.T) {
 	if err := os.WriteFile(config, []byte("name: my-server\nsecurity: {}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	// A fake nft and systemctl: the real firewall and sshd stay alone.
 	fakeFirewall(t)
 	dir := t.TempDir()
 	for _, file := range []string{"daemon.json", "server.json", "backup-targets.json", "apps/shop/volumes/data/app.db", "traefik/acme.json", "routes/shop.yml"} {
@@ -43,16 +42,13 @@ func TestUninstallKeepsTheApps(t *testing.T) {
 	if len(kept) == 0 || !strings.Contains(kept[0], "shop") {
 		t.Errorf("kept %v, want the app shop first", kept)
 	}
-	// A moin installed again starts with nothing closed.
 	if body, _ := os.ReadFile(config); strings.Contains(string(body), "security") {
 		t.Errorf("the config still says what was closed:\n%s", body)
 	}
 }
 
-// Without --apps, port 22 opens wherever moin's firewall is.
 func TestUninstallOpensSSHBehindTheFirewall(t *testing.T) {
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
-	// The fake nft says moin's table is loaded.
 	bin := fakeFirewall(t)
 	if _, err := Uninstall(context.Background(), t.TempDir(), false, func(string, ...any) {}); err != nil {
 		t.Fatal(err)
@@ -62,8 +58,6 @@ func TestUninstallOpensSSHBehindTheFirewall(t *testing.T) {
 	}
 }
 
-// What an app follows goes with moin, with its deploy key: a moin
-// installed again later deploys no push by itself.
 func TestUninstallStopsFollowing(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
@@ -72,7 +66,6 @@ func TestUninstallStopsFollowing(t *testing.T) {
 	}
 	os.WriteFile(a.deployKey("shop"), []byte("key"), 0o600)
 	os.WriteFile(a.knownHosts("shop"), []byte("example.com ssh-ed25519 AAAA\n"), 0o600)
-	// An app that follows nothing gets no app.json from it.
 	os.MkdirAll(a.appDir("blog"), 0o700)
 	if _, err := Uninstall(context.Background(), dir, false, func(string, ...any) {}); err != nil {
 		t.Fatal(err)
@@ -85,9 +78,6 @@ func TestUninstallStopsFollowing(t *testing.T) {
 	}
 }
 
-// Without --apps the config forgets what was closed, but keeps the
-// tunnel, which still carries the web: a moin installed again keeps the
-// proxy behind it, off ports 80 and 443.
 func TestUninstallKeepsTheTunnel(t *testing.T) {
 	config := filepath.Join(t.TempDir(), "config.yml")
 	t.Setenv("MOIN_CONFIG", config)
@@ -107,8 +97,6 @@ func TestUninstallKeepsTheTunnel(t *testing.T) {
 	}
 }
 
-// With --apps but without nft, moin's firewall can't come down: the
-// uninstall stops before it deletes anything, so moin unlock stays.
 func TestUninstallWithAppsKeepsMoinWithoutNft(t *testing.T) {
 	config := filepath.Join(t.TempDir(), "config.yml")
 	t.Setenv("MOIN_CONFIG", config)

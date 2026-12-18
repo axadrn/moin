@@ -9,8 +9,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
-// Roadmap shows what moin does today and what comes next, read from
-// docs/roadmap.md on every request.
 func Roadmap(files fs.FS) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		roadmap, err := service.ReadRoadmap(files)

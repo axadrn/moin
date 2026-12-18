@@ -18,22 +18,17 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-// asking is a question of the kit open in a window: its title, the
-// part, and what runs once it is answered.
 type asking struct {
 	title string
 	part  terminal.Part
 	then  func() tea.Cmd
 }
 
-// stepMsg is one line an action's log said, and how to read the next.
 type stepMsg struct {
 	line string
 	next tea.Cmd
 }
 
-// doneMsg is how an action went: done says what it did, else err says
-// why not.
 type doneMsg struct {
 	key  appKey
 	done string
@@ -41,8 +36,6 @@ type doneMsg struct {
 	said string
 }
 
-// answer passes a key to the open question. Once it is answered, what
-// it asked for runs; stopped, it says that nothing ran.
 func (m *model) answer(key tea.KeyPressMsg) tea.Cmd {
 	asked := m.asking
 	asked.part.Update(key)
@@ -57,7 +50,6 @@ func (m *model) answer(key tea.KeyPressMsg) tea.Cmd {
 	return asked.then()
 }
 
-// confirm opens a yes-or-no question; yes runs.
 func (m *model) confirm(title, question string, yes func() tea.Cmd) {
 	c := &terminal.Confirm{Question: question}
 	m.asking = &asking{title: title, part: c, then: func() tea.Cmd {
@@ -69,12 +61,10 @@ func (m *model) confirm(title, question string, yes func() tea.Cmd) {
 	}}
 }
 
-// pick opens a picker; picked gets the index of the choice picked.
 func (m *model) pick(title string, p *terminal.Picker, picked func(index int) tea.Cmd) {
 	m.asking = &asking{title: title, part: p, then: func() tea.Cmd { return picked(p.Picked()) }}
 }
 
-// ready says whether a new action may start: one runs at a time.
 func (m *model) ready() (appKey, bool) {
 	if m.action != nil {
 		return appKey{}, false
@@ -82,8 +72,6 @@ func (m *model) ready() (appKey, bool) {
 	return m.current()
 }
 
-// start runs work in the background. The lines of its log show as its
-// steps while it runs, its result after.
 func (m *model) start(key appKey, verb, what string, work func(log io.Writer) doneMsg) tea.Cmd {
 	m.action = &action{key: key, verb: verb, what: what, since: time.Now()}
 	m.message = ""
@@ -101,14 +89,12 @@ func (m *model) start(key appKey, verb, what string, work func(log io.Writer) do
 		if lines.Scan() {
 			return stepMsg{line: lines.Text(), next: next}
 		}
-		// The work ended: drain what it still writes, then its result.
 		go io.Copy(io.Discard, reader)
 		return <-result
 	}
 	return next
 }
 
-// gotStep shows the step an action is at.
 func (m *model) gotStep(msg stepMsg) tea.Cmd {
 	if m.action == nil {
 		return msg.next
@@ -120,8 +106,6 @@ func (m *model) gotStep(msg stepMsg) tea.Cmd {
 	return msg.next
 }
 
-// gotDone shows how an action went and asks its server again, so the
-// lists show what changed.
 func (m *model) gotDone(msg doneMsg) tea.Cmd {
 	said := msg.said
 	if m.action != nil {
@@ -144,7 +128,6 @@ func (m *model) gotDone(msg doneMsg) tea.Cmd {
 	return tea.Batch(m.ask(msg.key.server), m.askFacts())
 }
 
-// askRestart asks before the app restarts.
 func (m *model) askRestart() tea.Cmd {
 	key, ok := m.ready()
 	if !ok {
@@ -154,7 +137,6 @@ func (m *model) askRestart() tea.Cmd {
 	return nil
 }
 
-// restart runs the live release of the app again.
 func (m *model) restart(key appKey) tea.Cmd {
 	restart := m.cli.Restart
 	return m.start(key, "restarting", "restarting "+key.app, func(log io.Writer) doneMsg {
@@ -163,8 +145,6 @@ func (m *model) restart(key appKey) tea.Cmd {
 	})
 }
 
-// askRollback opens the picker on the releases of the app, the one
-// before the live one picked, as the CLI suggests too.
 func (m *model) askRollback() tea.Cmd {
 	key, ok := m.ready()
 	if !ok {
@@ -194,7 +174,6 @@ func (m *model) askRollback() tea.Cmd {
 	return nil
 }
 
-// rollback runs release number of the app again.
 func (m *model) rollback(key appKey, number int) tea.Cmd {
 	rollback := m.cli.Rollback
 	return m.start(key, "rolling back", "rolling back "+key.app, func(log io.Writer) doneMsg {
@@ -203,7 +182,6 @@ func (m *model) rollback(key appKey, number int) tea.Cmd {
 	})
 }
 
-// askBackup asks before a copy of the app's databases is taken now.
 func (m *model) askBackup() tea.Cmd {
 	key, ok := m.ready()
 	if !ok {
@@ -213,7 +191,6 @@ func (m *model) askBackup() tea.Cmd {
 	return nil
 }
 
-// backup takes a copy of the app's databases now.
 func (m *model) backup(key appKey) tea.Cmd {
 	backup := m.cli.Backup
 	return m.start(key, "copying", "copying the databases of "+key.app, func(log io.Writer) doneMsg {
@@ -227,8 +204,6 @@ func (m *model) backup(key appKey) tea.Cmd {
 	})
 }
 
-// askRestore opens the picker on the copies of the app's databases, the
-// newest picked.
 func (m *model) askRestore() tea.Cmd {
 	key, ok := m.ready()
 	if !ok {
@@ -263,8 +238,6 @@ func (m *model) askRestore() tea.Cmd {
 	}
 	m.pick("Restore "+key.app, p, func(index int) tea.Cmd {
 		chosen := copies[index]
-		// A copy in the bucket, also in the folder of a former name
-		// ("bucket · shop-server/"), the server restores by itself.
 		if chosen.where != "" && !strings.HasPrefix(chosen.where, "bucket") {
 			m.message = terminal.Warn("Restore " + chosen.where + " copies with " + terminal.Accent.Render(fmt.Sprintf("%s backups restore --app %s --server %s --to %s", build.Name, key.app, key.server, chosen.id)))
 			return nil
@@ -275,7 +248,6 @@ func (m *model) askRestore() tea.Cmd {
 	return nil
 }
 
-// restore puts a database of the app back to a copy.
 func (m *model) restore(key appKey, database, to string) tea.Cmd {
 	restore := m.cli.Restore
 	return m.start(key, "restoring", "restoring "+database+" of "+key.app, func(log io.Writer) doneMsg {
@@ -285,7 +257,6 @@ func (m *model) restore(key appKey, database, to string) tea.Cmd {
 	})
 }
 
-// openAddress opens the app's first address in the browser.
 func (m *model) openAddress() tea.Cmd {
 	key, ok := m.current()
 	if !ok {
@@ -305,7 +276,6 @@ func (m *model) openAddress() tea.Cmd {
 	}
 }
 
-// composeMsg is the compose file of an app, or why there is none.
 type composeMsg struct {
 	app    string
 	server string
@@ -313,7 +283,6 @@ type composeMsg struct {
 	err    error
 }
 
-// askCompose asks the app's server for its compose file.
 func (m *model) askCompose() tea.Cmd {
 	key, ok := m.current()
 	if !ok {
@@ -331,8 +300,6 @@ func (m *model) askCompose() tea.Cmd {
 	}
 }
 
-// gotCompose shows the compose file in $PAGER, else less. The screen
-// comes back when you quit it.
 func (m *model) gotCompose(msg composeMsg) tea.Cmd {
 	if msg.err != nil {
 		m.message = terminal.Failed(msg.err.Error())
@@ -350,7 +317,6 @@ func (m *model) gotCompose(msg composeMsg) tea.Cmd {
 	})
 }
 
-// releaseName is a release as people write it, like v3.
 func releaseName(number int) string {
 	return "v" + strconv.Itoa(number)
 }

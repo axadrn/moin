@@ -6,8 +6,6 @@ import (
 	"strconv"
 )
 
-// CloudPlanProps is the plan page: the plan, and what the workspace uses
-// of it.
 type CloudPlanProps struct {
 	Cloud   Cloud
 	Servers int
@@ -15,8 +13,6 @@ type CloudPlanProps struct {
 	Limit   int64
 }
 
-// CloudPlan is /cloud/plan: the plan, what it includes, the way to pay
-// or to Stripe's portal, and the free year to win.
 templ CloudPlan(p CloudPlanProps) {
 	{{ plan := p.Cloud.Plan }}
 	@cloudApp(p.Cloud, "Plan", "Plan") {
@@ -77,7 +73,6 @@ templ CloudPlan(p CloudPlanProps) {
 	}
 }
 
-// onOff says whether a part of the plan is on.
 templ onOff(on bool) {
 	if on {
 		@components.Status(components.StatusProps{State: components.StateLive, Text: "on"})
@@ -86,8 +81,6 @@ templ onOff(on bool) {
 	}
 }
 
-// billingKind is the Billing button's kind: the one that stands out when
-// there is nothing to subscribe.
 func billingKind(subscribe bool) components.Kind {
 	if subscribe {
 		return ""

@@ -14,8 +14,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// TestMoveToStateDB: alerts.json, backups.json, knocks.db and restores/
-// move into state.db and go. state.db wins, and twice changes nothing.
 func TestMoveToStateDB(t *testing.T) {
 	dir := t.TempDir()
 	writeOldStateFiles(t, dir)
@@ -28,13 +26,11 @@ func TestMoveToStateDB(t *testing.T) {
 	}
 	checkMovedState(t, dir)
 
-	// Twice changes nothing.
 	if err := MoveToAppJSON(dir); err != nil {
 		t.Fatal(err)
 	}
 	checkMovedState(t, dir)
 
-	// state.db wins over an old file that is left.
 	writeOldState(t, filepath.Join(dir, "alerts.json"), `{"open":{"disk":{"title":"old"}},"missed":9}`)
 	writeOldState(t, filepath.Join(dir, "backups.json"), `{"/data/app.db":{"copy_error":"old"}}`)
 	writeOldState(t, filepath.Join(dir, "restores", "r1.json"), `{"id":"r1","app":"shop","state":"done"}`)
@@ -47,9 +43,6 @@ func TestMoveToStateDB(t *testing.T) {
 	checkMovedState(t, dir)
 }
 
-// writeOldStateFiles writes the files an older daemon kept: an open
-// alert, the state of one database, two knocks and two restores, one of
-// them cut off.
 func writeOldStateFiles(t *testing.T, dir string) {
 	t.Helper()
 	writeOldState(t, filepath.Join(dir, "alerts.json"), `{"open":{"crash/shop":{"event":"crash","server":"prod","app":"shop","title":"shop keeps crashing"}},"restarts":{"shop":[0,1,2,3]},"missed":2}`)
@@ -70,8 +63,6 @@ INSERT INTO knocks VALUES (?, 'ssh', 3), (?, 'postgres', 4)`, minute, minute)
 	}
 }
 
-// checkMovedState checks that state.db says what writeOldStateFiles
-// wrote.
 func checkMovedState(t *testing.T, dir string) {
 	t.Helper()
 	w := newWatch(newApps(dir))
@@ -106,8 +97,6 @@ func writeOldState(t *testing.T, name, body string) {
 	}
 }
 
-// An old file the move cannot read is left out, with a line in the log,
-// and goes. The others move.
 func TestMoveToStateDBWithBrokenFiles(t *testing.T) {
 	dir := t.TempDir()
 	log := journal(t)
@@ -134,8 +123,6 @@ func TestMoveToStateDBWithBrokenFiles(t *testing.T) {
 	}
 }
 
-// The daemon that starts and a command over SSH move at once: the old
-// files move once, and nothing is lost or doubled.
 func TestMoveToStateDBTwiceAtOnce(t *testing.T) {
 	dir := t.TempDir()
 	writeOldStateFiles(t, dir)
@@ -157,15 +144,12 @@ func TestMoveToStateDBTwiceAtOnce(t *testing.T) {
 	checkMovedState(t, dir)
 }
 
-// A restore is written down before it starts. A daemon that starts after
-// the command died finds it running.
 func TestRestoreFoundAfterACrash(t *testing.T) {
 	if dir := os.Getenv("MOIN_TEST_CRASH_DIR"); dir != "" {
 		b := newApps(dir).backups
 		if err := b.writeRestore(restoreMark{ID: "r1", App: "shop", Database: "/data/app.db", State: protocol.RestoreRunning}); err != nil {
 			os.Exit(1)
 		}
-		// Gone, without a word, like a command whose SSH connection broke.
 		os.Exit(3)
 	}
 	dir := t.TempDir()
@@ -181,8 +165,6 @@ func TestRestoreFoundAfterACrash(t *testing.T) {
 	}
 }
 
-// The daemon and the commands over SSH write state.db at once: each waits
-// for the others, and nothing is lost.
 func TestStateDBWritersAtOnce(t *testing.T) {
 	dir := t.TempDir()
 	const writers = 8

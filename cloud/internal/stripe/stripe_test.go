@@ -14,7 +14,6 @@ import (
 	"time"
 )
 
-// sign is the Stripe-Signature header Stripe sends for payload at time at.
 func sign(secret string, payload []byte, at time.Time) string {
 	stamp := strconv.FormatInt(at.Unix(), 10)
 	mac := hmac.New(sha256.New, []byte(secret))
@@ -22,7 +21,6 @@ func sign(secret string, payload []byte, at time.Time) string {
 	return "t=" + stamp + ",v1=" + hex.EncodeToString(mac.Sum(nil))
 }
 
-// A webhook counts when Stripe signed it with the secret, a moment ago.
 func TestEventSignature(t *testing.T) {
 	s := New(Settings{WebhookSecret: "whsec_test"})
 	payload := []byte(`{"id":"evt_1","type":"customer.subscription.updated","data":{"object":{"id":"sub_1"}}}`)
@@ -32,7 +30,6 @@ func TestEventSignature(t *testing.T) {
 	if err != nil || event.Type != "customer.subscription.updated" || string(event.Data.Object) != `{"id":"sub_1"}` {
 		t.Fatalf("signed event: %+v, %v", event, err)
 	}
-	// Stripe sends two v1 while a secret is being rolled: one is enough.
 	both := sign("whsec_old", payload, now) + ",v1=" + sign("whsec_test", payload, now)[len("t=1700000000,v1="):]
 	if _, err := s.Event(payload, both, now); err != nil {
 		t.Errorf("two signatures, one right: %v", err)
@@ -53,7 +50,6 @@ func TestEventSignature(t *testing.T) {
 	}
 }
 
-// fakeStripe answers like Stripe and keeps the last form it got.
 func fakeStripe(t *testing.T) (*Stripe, *url.Values) {
 	t.Helper()
 	got := &url.Values{}
@@ -77,8 +73,6 @@ func fakeStripe(t *testing.T) (*Stripe, *url.Values) {
 	return New(Settings{SecretKey: "sk_test", API: server.URL, Product: "prod_cloud", Monthly: "price_m", Yearly: "price_y"}), got
 }
 
-// A checkout sells the price of the interval through Managed Payments,
-// and carries the workspace. Managed Payments refuses custom_text.
 func TestCheckout(t *testing.T) {
 	s, got := fakeStripe(t)
 	address, err := s.Checkout(context.Background(), Checkout{Workspace: "w1", Mail: "ada@example.com", Interval: "yearly"})
@@ -100,8 +94,6 @@ func TestCheckout(t *testing.T) {
 	}
 }
 
-// An early backer's coupon is applied, and a customer Stripe knows keeps
-// its account.
 func TestCheckoutCouponAndCustomer(t *testing.T) {
 	s, got := fakeStripe(t)
 	_, err := s.Checkout(context.Background(), Checkout{Workspace: "w1", Mail: "ada@example.com", Customer: "cus_old", Coupon: "EARLY", Interval: "monthly"})
@@ -118,8 +110,6 @@ func TestCheckoutCouponAndCustomer(t *testing.T) {
 	}
 }
 
-// Every price of the product counts, also an old one; another product
-// doesn't.
 func TestSells(t *testing.T) {
 	s := New(Settings{Product: "prod_cloud", Monthly: "price_m", Yearly: "price_y"})
 	with := func(price, product string) Subscription {
@@ -145,7 +135,6 @@ func TestSells(t *testing.T) {
 	}
 }
 
-// Cancelling a subscription Stripe doesn't know is no error: it is gone.
 func TestCancelGone(t *testing.T) {
 	s, _ := fakeStripe(t)
 	if err := s.Cancel(context.Background(), "sub_gone"); err != nil {

@@ -15,16 +15,12 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
-// Every code block of the site gets a copy button (components.Code).
-
 var kindCode = ast.NewNodeKind("Code")
 
-// codeNode takes the place of a fenced code block.
 type codeNode struct {
 	ast.BaseBlock
 	code string
-	// n counts the blocks of a page from 1, so each has its own id.
-	n int
+	n    int
 }
 
 func (n *codeNode) Kind() ast.NodeKind { return kindCode }

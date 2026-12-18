@@ -31,8 +31,6 @@ import (
 
 const webhookSecret = "whsec_test"
 
-// fakeStripe answers like Stripe: checkouts, the portal, and the
-// subscriptions a test puts in subs. It keeps what it was asked.
 type fakeStripe struct {
 	mu        sync.Mutex
 	subs      map[string]map[string]any
@@ -62,7 +60,6 @@ func (f *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// subscription puts a subscription into the fake Stripe.
 func (f *fakeStripe) subscription(id, customer, status, price, product, workspaceID string, end time.Time) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -76,8 +73,6 @@ func (f *fakeStripe) subscription(id, customer, status, price, product, workspac
 	}
 }
 
-// billingSite is the site with moin cloud and a fake Stripe, and its
-// database for what the import would have put in.
 func billingSite(t *testing.T) (*httptest.Server, *http.Client, *outbox, *fakeStripe, *workspace.Store, *sql.DB) {
 	t.Helper()
 	fake := &fakeStripe{subs: map[string]map[string]any{}}
@@ -110,7 +105,6 @@ func billingSite(t *testing.T) (*httptest.Server, *http.Client, *outbox, *fakeSt
 	server.Start()
 	t.Cleanup(server.Close)
 	jar, _ := cookiejar.New(nil)
-	// The browser stops at Stripe's pages, which a test can't open.
 	browser := &http.Client{Jar: jar, CheckRedirect: func(r *http.Request, _ []*http.Request) error {
 		if !strings.HasPrefix(r.URL.String(), appURL) {
 			return http.ErrUseLastResponse
@@ -120,8 +114,6 @@ func billingSite(t *testing.T) (*httptest.Server, *http.Client, *outbox, *fakeSt
 	return server, browser, mails, fake, store, database
 }
 
-// sendEvent sends a webhook as Stripe would, signed, and returns the
-// status code.
 func sendEvent(t *testing.T, server *httptest.Server, secret, kind string, object map[string]any) int {
 	t.Helper()
 	payload, _ := json.Marshal(map[string]any{"id": "evt_" + kind, "type": kind, "data": map[string]any{"object": object}})
@@ -138,8 +130,6 @@ func sendEvent(t *testing.T, server *httptest.Server, secret, kind string, objec
 	return response.StatusCode
 }
 
-// From the Subscribe button to paid, cancelled at the period's end, and
-// ended, with one mail.
 func TestSubscribe(t *testing.T) {
 	server, browser, mails, fake, store, _ := billingSite(t)
 	signIn(t, server, browser, mails, "ada@example.com")
@@ -156,7 +146,6 @@ func TestSubscribe(t *testing.T) {
 		t.Errorf("checkout: %v", fake.checkout)
 	}
 
-	// Stripe made the subscription; the checkout's event names it.
 	end := time.Now().Add(365 * 24 * time.Hour).Truncate(time.Second).UTC()
 	fake.subscription("sub_1", "cus_1", "active", "price_yearly", "prod_cloud", space.ID, end)
 	if status := sendEvent(t, server, webhookSecret, "checkout.session.completed", map[string]any{"id": "cs_1", "customer": "cus_1", "subscription": "sub_1", "client_reference_id": space.ID}); status != http.StatusNoContent {
@@ -175,7 +164,6 @@ func TestSubscribe(t *testing.T) {
 		t.Errorf("billing went to %q", response.Header.Get("Location"))
 	}
 
-	// Cancelled in the portal: paid until the period ends, no mail yet.
 	sent := len(mails.sent)
 	if status := sendEvent(t, server, webhookSecret, "customer.subscription.updated", map[string]any{"id": "sub_1"}); status != http.StatusNoContent {
 		t.Fatalf("updated event: %d", status)
@@ -184,7 +172,6 @@ func TestSubscribe(t *testing.T) {
 		t.Errorf("after the update: %+v, %d mails", space, len(mails.sent)-sent)
 	}
 
-	// The period is over.
 	fake.subscription("sub_1", "cus_1", "canceled", "price_yearly", "prod_cloud", space.ID, end)
 	for range 2 {
 		if status := sendEvent(t, server, webhookSecret, "customer.subscription.deleted", map[string]any{"id": "sub_1"}); status != http.StatusNoContent {
@@ -202,7 +189,6 @@ func TestSubscribe(t *testing.T) {
 	}
 }
 
-// An event Stripe didn't sign changes nothing.
 func TestWebhookSignature(t *testing.T) {
 	server, _, _, fake, store, _ := billingSite(t)
 	space, _ := store.SignIn("ada@example.com")
@@ -215,8 +201,6 @@ func TestWebhookSignature(t *testing.T) {
 	}
 }
 
-// A customer of the old service is found by their customer in Stripe, on a
-// price moin no longer sells. Another product of the account counts not.
 func TestWebhookOldCustomer(t *testing.T) {
 	server, _, _, fake, store, database := billingSite(t)
 	_, err := database.Exec(`INSERT INTO users (id, mail, created) VALUES ('old-1', 'grace@example.com', 1);
@@ -226,7 +210,6 @@ func TestWebhookOldCustomer(t *testing.T) {
 		t.Fatal(err)
 	}
 	end := time.Now().Add(30 * 24 * time.Hour).Truncate(time.Second)
-	// The old service's subscription carries no workspace id this site knows.
 	fake.subscription("sub_old", "cus_old", "active", "price_2025_monthly", "prod_cloud", "", end)
 	fake.subscription("sub_shop", "cus_old", "active", "price_shirt", "prod_shirt", "", end)
 	if status := sendEvent(t, server, webhookSecret, "customer.subscription.updated", map[string]any{"id": "sub_shop"}); status != http.StatusNoContent {
@@ -243,8 +226,6 @@ func TestWebhookOldCustomer(t *testing.T) {
 	}
 }
 
-// An early backer's coupon goes into the checkout, and an old customer
-// keeps their customer in Stripe.
 func TestSubscribeCoupon(t *testing.T) {
 	server, browser, mails, fake, _, database := billingSite(t)
 	_, err := database.Exec(`INSERT INTO users (id, mail, created) VALUES ('old-2', 'grace@example.com', 1);
@@ -268,7 +249,6 @@ func TestSubscribeCoupon(t *testing.T) {
 	}
 }
 
-// Deleting a paid account cancels its subscription first, with one mail.
 func TestDeleteAccountCancels(t *testing.T) {
 	server, browser, mails, fake, store, _ := billingSite(t)
 	signIn(t, server, browser, mails, "ada@example.com")
@@ -290,7 +270,6 @@ func TestDeleteAccountCancels(t *testing.T) {
 	if !strings.Contains(mails.last(t).Subject, "cancelled") {
 		t.Errorf("last mail: %+v", mails.last(t))
 	}
-	// Stripe tells of the end afterwards; there is nobody to tell.
 	if status := sendEvent(t, server, webhookSecret, "customer.subscription.deleted", map[string]any{"id": "sub_1"}); status != http.StatusNoContent {
 		t.Errorf("the end of a deleted account's subscription: %d", status)
 	}

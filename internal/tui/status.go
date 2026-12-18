@@ -10,34 +10,25 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// refreshEvery is how often the screen asks every server again, and
-// factsEvery how often it asks again for the facts of an app it shows.
 const (
 	refreshEvery = 5 * time.Second
 	factsEvery   = 30 * time.Second
 )
 
-// askTimeout is how long one server may take to answer.
 const askTimeout = 15 * time.Second
 
-// spinEvery is how fast the spinners turn.
 const spinEvery = 120 * time.Millisecond
 
-// tickMsg says it is time to ask the servers again.
 type tickMsg struct{}
 
-// spinMsg turns the spinners one step.
 type spinMsg struct{}
 
-// statusMsg is what one server answered, or why it did not.
 type statusMsg struct {
 	server string
 	status daemon.Status
 	err    error
 }
 
-// factsMsg is what a server said about the releases and backups of an
-// app.
 type factsMsg struct {
 	key      appKey
 	releases []daemon.Release
@@ -54,8 +45,6 @@ func spin() tea.Cmd {
 	return tea.Tick(spinEvery, func(time.Time) tea.Msg { return spinMsg{} })
 }
 
-// askAll asks every server that is not still answering the last time. Each
-// answers on its own, so a slow one holds up no other.
 func (m *model) askAll() tea.Cmd {
 	var asks []tea.Cmd
 	for i := range m.servers {
@@ -66,7 +55,6 @@ func (m *model) askAll() tea.Cmd {
 	return tea.Batch(asks...)
 }
 
-// ask asks one server what runs there.
 func (m *model) ask(name string) tea.Cmd {
 	for i := range m.servers {
 		if m.servers[i].name == name {
@@ -82,8 +70,6 @@ func (m *model) ask(name string) tea.Cmd {
 	}
 }
 
-// gotStatus keeps what a server answered. A server with a new name keeps
-// its place in the list under it.
 func (m *model) gotStatus(msg statusMsg) {
 	name := msg.server
 	if msg.err == nil {
@@ -103,8 +89,6 @@ func (m *model) gotStatus(msg statusMsg) {
 	m.keepSelection()
 }
 
-// askFacts asks for the facts the screen shows and does not have fresh:
-// of the selected app, and on the backups tab of every app.
 func (m *model) askFacts() tea.Cmd {
 	keys := []appKey{m.selected}
 	if m.tab == backupsTab {
@@ -129,8 +113,6 @@ func (m *model) askFacts() tea.Cmd {
 	return tea.Batch(asks...)
 }
 
-// askFactsOf asks the server of key for the releases and backups of its
-// app.
 func (m *model) askFactsOf(key appKey) tea.Cmd {
 	ctx, releases, backups := m.ctx, m.cli.Releases, m.cli.Backups
 	return func() tea.Msg {
@@ -146,7 +128,6 @@ func (m *model) askFactsOf(key appKey) tea.Cmd {
 	}
 }
 
-// gotFacts keeps the facts of an app.
 func (m *model) gotFacts(msg factsMsg) {
 	known := m.facts[msg.key]
 	if known == nil {
@@ -161,8 +142,6 @@ func (m *model) gotFacts(msg factsMsg) {
 	known.releases, known.backups = msg.releases, msg.backups
 }
 
-// forget drops the facts of an app, so the screen asks for them again,
-// as after an action changed them.
 func (m *model) forget(key appKey) {
 	delete(m.facts, key)
 }

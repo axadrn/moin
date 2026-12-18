@@ -1,22 +1,5 @@
 name: Deploy
 
-# One way to ship, for a release tag and by hand (Actions, Deploy, Run
-# workflow):
-#   1. test: the same checks as CI.
-#   2. box: build the image of the site, ghcr.io/axadrn/moin, with the
-#      moin binaries cli.sh downloads. For a tag only as a candidate.
-#   3. release: for a tag, after a maintainer approves, the GitHub release
-#      with its notes from cloud/content/changelog.md, the signed binaries
-#      and the signed digest of the image, which holds the deploy files of
-#      moin.run in /deploy; then the image gets its version, stable and
-#      latest.
-# GitHub only tests, builds, signs and publishes. It never reaches the
-# server of moin.run: its owner rolls a release out there with update.sh.
-# By hand on main it only tests and builds the image main-<commit>, which
-# nothing runs. On another branch it does nothing. The one secret is
-# RELEASE_SIGNING_KEY in the environment release, which signs releases
-# and waits for a maintainer's approval. Each job gets only the rights it
-# needs. cloud/content/docs/shipping.md
 on:
   push:
     tags: ["v*"]
@@ -48,19 +31,14 @@ jobs:
       image: ${{ steps.tags.outputs.image }}
       digest: ${{ steps.build.outputs.digest }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      # A release is pushed as candidate-<commit> here; it gets its version,
-      # stable and latest only once its signed release is complete
-      # (release, below), so nothing pulls a build nobody approved. A run
-      # by hand is main-<commit> alone. image is the name the release
-      # signs. cloud/content/docs/shipping.md
       - name: Tags
         id: tags
         run: |
@@ -74,7 +52,7 @@ jobs:
             echo "image=${image}:main-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
             echo "tags=${image}:main-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           fi
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc
         id: build
         with:
           context: .
@@ -89,22 +67,12 @@ jobs:
     needs: box
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
-    # RELEASE_SIGNING_KEY lives only in the environment release, which runs
-    # for v* tags and waits for a maintainer to approve. Another workflow,
-    # or an action someone slipped in, cannot reach the key.
     environment: release
     permissions:
       contents: write
       packages: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      # The binaries the box built, in /app/downloads, and SHA256SUMS
-      # signed with the release key. SHA256SUMS also names the box by its
-      # digest, so the signature covers the exact image too, with the
-      # deploy files of moin.run in its /deploy, which its update.sh takes
-      # out. moin update sends the binaries to a server and checks the
-      # signature first. The same key signs it the way ssh-keygen checks,
-      # for cli.sh and update.sh.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Sign the binaries and the image
         env:
           IMAGE: ${{ needs.box.outputs.image }}
@@ -116,7 +84,7 @@ jobs:
             exit 1
           fi
           public=$(printf '%s\n' "$RELEASE_SIGNING_KEY" | openssl pkey -pubout -outform DER | tail -c 32 | base64)
-          if ! grep -q "\"$public\", // RELEASE_SIGNING_KEY$" internal/build/release.go; then
+          if ! grep -q "releaseSigningKey = \"$public\"$" internal/build/release.go; then
             echo "RELEASE_SIGNING_KEY is not the signing key in internal/build/release.go (the spare stays offline)" >&2
             exit 1
           fi
@@ -125,7 +93,6 @@ jobs:
           printf '%s  %s\n' "${DIGEST#sha256:}" "$IMAGE" >> downloads/SHA256SUMS
           printf '%s\n' "$RELEASE_SIGNING_KEY" | openssl pkeyutl -sign -rawin -inkey /dev/stdin -in downloads/SHA256SUMS -out downloads/SHA256SUMS.sig
           printf '%s\n' "$RELEASE_SIGNING_KEY" | sh scripts/sshsig.sh downloads/SHA256SUMS > downloads/SHA256SUMS.sshsig
-      # The notes are the tag's section of the changelog, without its date, with site links made absolute for GitHub.
       - name: Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -136,15 +103,9 @@ jobs:
             echo "cloud/content/changelog.md has no section $TAG" >&2
             exit 1
           fi
-          # A draft until every file is there: nobody sees a release
-          # without its signed binaries.
           gh release view "$TAG" >/dev/null 2>&1 && gh release edit "$TAG" --notes-file notes.md || gh release create "$TAG" --title "$TAG" --notes-file notes.md --draft
           gh release upload "$TAG" downloads/* --clobber
           gh release edit "$TAG" --draft=false --latest
-      # Only now the new version is out: the image of this release gets
-      # its version, stable and latest, the same image by its signed
-      # digest, not built again. A plain docker login: the job that holds
-      # the signing key runs no action but checkout.
       - name: Stable
         env:
           IMAGE: ${{ needs.box.outputs.image }}

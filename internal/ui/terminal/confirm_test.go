@@ -2,7 +2,6 @@ package terminal
 
 import "testing"
 
-// y says yes; n and enter say no; esc stops; other keys wait.
 func TestConfirm(t *testing.T) {
 	for _, test := range []struct {
 		keys         []string

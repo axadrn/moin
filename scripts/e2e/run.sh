@@ -1,32 +1,14 @@
 #!/usr/bin/env bash
-# The whole product on two real servers, in one command:
-#
-#   scripts/e2e/run.sh
-#
-# It builds moin, rents two servers with scripts/test-servers.sh and
-# deletes them at the end, also when a step fails:
-#
-#   prod     the server you deploy to
-#   second   the bucket (SeaweedFS), the watcher and a webhook for alerts,
-#            and at the end the server prod's copy is restored to
-#
-# Each step prints ✓ or ✗ with the reason. The first ✗ ends the run.
-# Your ~/.ssh/config and ~/.config/moin stay as they are: ssh reads a
-# config of this run, and moin a config folder of this run.
 set -uo pipefail
 
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 here=$repo/scripts/e2e
 
-# ---------------------------------------------------------------- set up
-
-# Without servers yet: build moin, rent two servers and run again on them.
 if [ -z "${SERVERS:-}" ]; then
     E2E_WORK=$(mktemp -d "${TMPDIR:-/tmp}/moin-e2e.XXXXXX")
     export E2E_WORK
     echo "Building moin into $E2E_WORK"
     (cd "$repo" && go build -o "$E2E_WORK/moin" ./cmd/moin) || exit 1
-    # A script never sees a new backup key: it makes its own with age.
     (cd "$repo" && go build -o "$E2E_WORK/age-keygen" filippo.io/age/cmd/age-keygen) || exit 1
     exec "$repo/scripts/test-servers.sh" 2 "$here/run.sh"
 fi
@@ -34,8 +16,6 @@ fi
 work=$E2E_WORK
 read -r prod_ip second_ip <<<"$SERVERS"
 dashed() { echo "${1//./-}"; }
-# Every run names its apps anew. Let's Encrypt gives one name five
-# certificates a week, and Hetzner hands out the same addresses again.
 run=$(date +%j%H%M)
 shop=shop-$run
 hello=hello-$run
@@ -48,8 +28,6 @@ watcher_url=https://watcher-$run.$(dashed "$second_ip").sslip.io
 watcher_password=e2e-watcher-password
 bucket_secret=e2e-bucket-secret
 
-# ssh prod, ssh prod-ada and ssh second, for moin and for this script.
-# moin adds prod as root@<its IP>, and second by its alias.
 cat >"$work/ssh_config" <<EOF
 Host prod
   HostName $prod_ip
@@ -72,17 +50,12 @@ printf '#!/bin/sh\nexec %s -F %s "$@"\n' "$(command -v ssh)" "$work/ssh_config" 
 chmod +x "$work/bin/ssh"
 export PATH=$work/bin:$PATH
 export XDG_CONFIG_HOME=$work/config
-# No command may wait for a terminal, unless the step gives it one.
 exec </dev/null
 
 started=$(date +%s)
 
-# ---------------------------------------------------------------- helpers
-
 pass() { echo "  ✓ $1"; }
 
-# fail says what went wrong and ends the run; test-servers.sh then deletes
-# the servers.
 fail() {
     echo "  ✗ $1"
     shift
@@ -97,11 +70,8 @@ step() { echo; echo "$* ($(elapsed))"; }
 
 elapsed() { local s=$(($(date +%s) - started)); printf '%dm%02ds' $((s / 60)) $((s % 60)); }
 
-# moin is the CLI of this run. No call may hang the run.
 moin() { timeout 900 "$work/moin" "$@"; }
 
-# expect <what> <pattern> <command…>: the command works and prints the
-# pattern (grep -E).
 expect() {
     local what=$1 pattern=$2
     shift 2
@@ -112,15 +82,11 @@ expect() {
     pass "$what"
 }
 
-# said <what> <pattern>: the command of the last expect printed the
-# pattern too.
 said() {
     grep -qE -- "$2" <<<"$out" || fail "$1" "no /$2/ in:" "$out"
     pass "$1"
 }
 
-# refuse <what> <pattern> <command…>: the command prints nothing like the
-# pattern.
 refuse() {
     local what=$1 pattern=$2 out
     shift 2
@@ -129,8 +95,6 @@ refuse() {
     pass "$what"
 }
 
-# eventually <seconds> <what> <pattern> <command…>: the command prints the
-# pattern within that time; it is tried every 5 seconds.
 eventually() {
     local seconds=$1 what=$2 pattern=$3 out until
     shift 3
@@ -143,46 +107,30 @@ eventually() {
     pass "$what"
 }
 
-# get is a page over HTTPS, with a certificate that must be valid.
 get() { curl -sS --max-time 20 "$@"; }
 
-# sql [--server server] <statement> runs SQL in shop's Postgres, on prod
-# when no server is named, with moin exec.
 sql() {
     local statement=${*: -1} server=prod
     [ "$1" = --server ] && server=$2
     moin exec --app "$shop" --server "$server" --service db -- psql -U postgres -tAc "$statement" | tr -d '[:space:]'
 }
 
-# rows is how many rows the table visits of shop has: the app writes one
-# for each request, also for those of strangers on the internet.
 rows() { sql 'SELECT count(*) FROM visits'; }
 
-# marks [--server server] is how many rows the table marks has, which only this
-# run writes: what a restore is measured by.
 marks() { sql "$@" 'SELECT count(*) FROM marks'; }
 
-# set_bucket <server> gives the server the bucket on second. Without a
-# terminal moin shows no new backup key: out says how to make one.
 set_bucket() {
     expect "moin backups set --server $1 --bucket backups" "$1 backs up to backups" sh -c "echo '$bucket_secret' | '$work/moin' backups set --server $1 --endpoint http://$second_ip:8333 --bucket backups --access-key e2e-access"
 }
 
-# new_key prints a new backup key, made with age as a script would.
 new_key() { "$work/age-keygen" -pq 2>/dev/null | grep '^AGE-SECRET-KEY-PQ-1'; }
 
-# public_of <key> prints the public half of a backup key.
 public_of() { echo "$1" | "$work/age-keygen" -y; }
 
-# in_bucket lists the files of prod's shop as they lie in the bucket.
 in_bucket() { echo "fs.ls /buckets/backups/prod/$shop/postgres-db/copies/" | ssh second docker exec -i bucket weed shell; }
 
-# json <python expression> reads JSON on stdin and prints the expression
-# of it, d being the JSON.
 json() { python3 -c "import json, sys; d = json.load(sys.stdin); print($1)"; }
 
-# git_app <test app> <name> makes a fresh git repository of a test app in
-# the work folder. The folder's name is the app's name.
 git_app() {
     rm -rf "${work:?}/$2"
     cp -r "$here/$1" "$work/$2"
@@ -193,14 +141,8 @@ git_app() {
 
 commit() { git -c user.name=ada -c user.email=ada@example.com commit -qam "$1"; }
 
-# hooks are the alerts the webhook on second got.
 hooks() { ssh second cat /root/hooks.log; }
 
-# ---------------------------------------------------------------- second
-
-# prepare_second sets up the second server: Docker, moin, SeaweedFS as the
-# bucket, a webhook, and Caddy, which gives the watcher HTTPS. It runs in
-# the background while prod deploys.
 prepare_second() {
     set -e
     ssh second 'curl -fsSL https://get.docker.com | sh' >/dev/null
@@ -219,8 +161,6 @@ EOF
     echo "second is ready"
 }
 
-# ---------------------------------------------------------------- the run
-
 step "Set up: prod $prod_ip, second $second_ip"
 arch=$(ssh prod uname -m)
 case $arch in
@@ -231,8 +171,6 @@ server_moin=$work/moin
 if [ "linux/$arch" = "$(cd "$repo" && go env GOOS)/$(cd "$repo" && go env GOARCH)" ]; then
     pass "the servers are linux/$arch, like this machine: moin servers add installs this moin"
 else
-    # A dev build installs only itself, so a server of another kind gets
-    # its build before moin servers add, which then starts its daemon.
     server_moin=$work/moin-linux-$arch
     (cd "$repo" && GOOS=linux GOARCH=$arch go build -o "$server_moin" ./cmd/moin) || fail "build moin for linux/$arch"
     ssh prod 'cat > /usr/local/bin/moin && chmod 755 /usr/local/bin/moin' <"$server_moin"
@@ -348,7 +286,6 @@ eventually 120 "moin watcher run answers over HTTPS with its sign-in page" "pass
 expect "the watcher signs in with its password" "" get -o /dev/null -c "$work/watcher.cookies" -d "password=$watcher_password" "$watcher_url/login"
 grep -q moin-watcher "$work/watcher.cookies" || fail "the watcher sets its cookie on sign-in"
 line=$(ssh second moin watcher token --server prod --url "$watcher_url" | grep 'watcher connect .* --server prod')
-# The line is: moin watcher connect <url> <token> --server prod
 token=$(printf '%s' "$line" | awk '{print $5}')
 [ -n "$token" ] || fail "moin watcher token --server prod prints the connect line" "$line"
 pass "moin watcher token --server prod prints: ${line/$token/<token>}"
@@ -404,7 +341,6 @@ expect "moin keys rm bob takes bob out" "bob can no longer log in" moin keys rm 
 ssh prod 'useradd -m -s /bin/bash ada && mkdir -p /home/ada/.ssh && cp /root/.ssh/authorized_keys /home/ada/.ssh/ && chown -R ada: /home/ada/.ssh && echo "ada ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/ada'
 git_app hello "$hello"
 cd "$work/$hello" || exit 1
-# ada is a teammate: her own laptop, her own user on prod.
 ada_moin() { XDG_CONFIG_HOME=$work/config-ada timeout 900 "$work/moin" "$@"; }
 expect "ada adds prod as prod-ada: the server tells its name" "This is prod, with" ada_moin servers add prod-ada
 expect "ada, a sudo user, deploys $hello: moin deploy --app $hello --server prod" "$hello v[0-9]+ is live" ada_moin deploy --app "$hello" --server prod
@@ -431,9 +367,7 @@ registry=$second_ip:5000
 reg_user=ada
 reg_pass=e2e-registry-password
 ssh second "docker run --rm httpd:2 htpasswd -Bbn $reg_user $reg_pass > /root/htpasswd && mkdir -p /root/auth && mv /root/htpasswd /root/auth/htpasswd && docker run -d --name registry -p 5000:5000 -v /root/auth:/auth -e REGISTRY_AUTH=htpasswd -e REGISTRY_AUTH_HTPASSWD_REALM=e2e -e REGISTRY_AUTH_HTPASSWD_PATH=/auth/htpasswd registry:2" >/dev/null 2>&1 || fail "start a registry with basic auth on second"
-# Plain http: prod must trust this one address. Docker reloads it without a restart.
 ssh prod "printf '{\"insecure-registries\":[\"$registry\"]}' > /etc/docker/daemon.json && systemctl reload docker" || fail "let prod's Docker use the registry over http"
-# push_tag <tag> <upstream tag> puts a public image in the registry under a tag; out is its image ID.
 push_tag() {
     ssh second "echo $reg_pass | docker login localhost:5000 -u $reg_user --password-stdin >/dev/null && docker pull -q traefik/whoami:$2 >/dev/null && docker tag traefik/whoami:$2 localhost:5000/e2e/whoami:$1 && docker push -q localhost:5000/e2e/whoami:$1 >/dev/null && docker image inspect --format '{{index .RepoDigests 0}}' localhost:5000/e2e/whoami:$1 | sed 's/.*@//'"
 }
@@ -466,7 +400,6 @@ expect "moin registry rm $registry --server prod" "prod is logged out of $regist
 cd "$work/$shop" || exit 1
 
 step "10. Alerts on the server itself, to a webhook on prod"
-# Plain http is allowed to this machine only, so the catcher runs on prod.
 ssh prod 'cat > /root/hook.py && systemd-run --unit e2e-hook python3 /root/hook.py 8098 /root/prod-hooks.log && touch /root/prod-hooks.log' <"$here/hook.py" >/dev/null 2>&1 || fail "start a webhook on prod"
 prod_hooks() { ssh prod cat /root/prod-hooks.log; }
 expect "moin alerts --server prod lists nobody" "Alerts nobody" moin alerts --server prod
@@ -481,7 +414,6 @@ refuse "moin alerts --server prod lists nothing" "webhook" moin alerts --server 
 ssh prod 'systemctl stop e2e-hook'
 
 step "11. prod is gone: its copy on another server, with only your key"
-# second never had prod's key. Its Caddy gives way to moin's own proxy.
 cd "$work/$shop" || exit 1
 ssh prod 'systemctl stop moin-daemon && rm /etc/moin/backup.key'
 pass "prod's key is gone: only yours opens its copies now"

@@ -13,27 +13,12 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// The move from the small files an app had before app.json, and a
-// release before release.json. It can go after the next release.
-
-// oldAppFiles are the small files app.json replaces.
 var oldAppFiles = []string{"current", "deploying", "stopped", "project", "volumes.json", "images", "before-sql.json", "domains", "htpasswd"}
 
-// oldFollowDir is the folder of what an app followed, outside its own:
-// follow.json, the deploy key as key and key.pub, known_hosts, and the
-// clones of a deploy.
 func (a *apps) oldFollowDir(app string) string {
 	return filepath.Join(filepath.Dir(a.dir), "follow", app)
 }
 
-// MoveToAppJSON moves the small files of every app on this server into
-// its app.json, what it follows into its folder, the small files of each
-// release into its release.json, and what the daemon remembered in its own
-// files into state.db, and the server's own backup schedule in config.yml
-// into its apps. The daemon runs it when it starts,
-// and every `moin here` command first. When it fails, they stop: nothing
-// runs on files that moved only halfway. Nothing restarts, and no path
-// Docker or the proxy uses changes.
 func MoveToAppJSON(dir string) error {
 	if err := moveServerSchedule(dir); err != nil {
 		return fmt.Errorf("move the server's own backup schedule in %s into its apps: %w", ConfigFile(), err)
@@ -50,28 +35,14 @@ func MoveToAppJSON(dir string) error {
 			return fmt.Errorf("move the files of %s into release.json: %w", app, err)
 		}
 	}
-	// Every app moved. What is left in the follow folder is of an app
-	// that is gone.
 	return os.RemoveAll(filepath.Join(dir, "follow"))
 }
 
-// moveToAppJSON writes what the old files of the app say into its
-// app.json, moves the deploy key and known_hosts into the app's folder,
-// then deletes the old files, under the app's lock. When app.json is
-// there already it wins, and old files are leftovers, with three
-// exceptions. A higher number in current is of a deploy an older moin
-// finished after the move, which runs now: its current, stopped and
-// project win. Domains or a password app.json has none of come from the
-// old files, so an app.json from before they moved into it keeps no app
-// open to everyone. And a follow app.json has none of comes from
-// follow.json. Running it twice changes nothing. A file it cannot read
-// stops it, and nothing is lost: the next run tries again.
 func (a *apps) moveToAppJSON(app string) error {
 	if !a.hasOldFiles(app) {
 		return nil
 	}
 	defer a.lock(app)()
-	// Another command may have moved them while this one waited.
 	if !a.hasOldFiles(app) {
 		return nil
 	}
@@ -106,8 +77,6 @@ func (a *apps) moveToAppJSON(app string) error {
 	if err != nil {
 		return err
 	}
-	// The deploy key and the host key move into the app's folder, unless
-	// it has its own already.
 	follow := a.oldFollowDir(app)
 	for from, to := range map[string]string{"key": a.deployKey(app), "known_hosts": a.knownHosts(app)} {
 		if _, err := os.Lstat(to); err == nil {
@@ -122,13 +91,11 @@ func (a *apps) moveToAppJSON(app string) error {
 			return err
 		}
 	}
-	// The rest of the follow folder goes: follow.json, key.pub, clones.
 	return os.RemoveAll(follow)
 }
 
 func (a *apps) hasOldFiles(app string) bool {
 	for _, name := range oldAppFiles {
-		// One it cannot even look at counts too: the move then says why.
 		if _, err := os.Lstat(filepath.Join(a.appDir(app), name)); !errors.Is(err, os.ErrNotExist) {
 			return true
 		}
@@ -137,8 +104,6 @@ func (a *apps) hasOldFiles(app string) bool {
 	return !errors.Is(err, os.ErrNotExist)
 }
 
-// readOldFiles reads the old files of the app into an App. deploying
-// needs nothing: the deploy's record says it runs (recoverDeploys).
 func (a *apps) readOldFiles(app string) (App, error) {
 	var state App
 	read := func(name string) ([]byte, error) {
@@ -177,8 +142,6 @@ func (a *apps) readOldFiles(app string) (App, error) {
 	if json.Unmarshal(body, &note) == nil && note.Copy != "" {
 		state.BeforeSQL = &note
 	}
-	// domains has a line per domain: the domain, and the service it
-	// reaches when it is not the main one.
 	if body, err = read("domains"); err != nil {
 		return state, err
 	}
@@ -192,8 +155,6 @@ func (a *apps) readOldFiles(app string) (App, error) {
 			state.Domains = append(state.Domains, Domain{Domain: fields[0], Service: fields[1]})
 		}
 	}
-	// follow.json is what the app follows. One it cannot read stops the
-	// move: the app would stop following without a word.
 	followJSON := filepath.Join(a.oldFollowDir(app), "follow.json")
 	body, err = os.ReadFile(followJSON)
 	switch {
@@ -205,9 +166,6 @@ func (a *apps) readOldFiles(app string) (App, error) {
 	case !errors.Is(err, os.ErrNotExist):
 		return state, err
 	}
-	// htpasswd has one line, user:hash. Anything else, an empty file
-	// too, stops the move: an app moin cannot tell the password of must
-	// not open to everyone.
 	htpasswd := filepath.Join(a.appDir(app), "htpasswd")
 	body, err = os.ReadFile(htpasswd)
 	if errors.Is(err, os.ErrNotExist) {
@@ -229,20 +187,13 @@ func (a *apps) readOldFiles(app string) (App, error) {
 	return state, nil
 }
 
-// oldReleaseFiles are the small files release.json replaces.
 var oldReleaseFiles = []string{"deploy.json", "detected.json", "kind"}
 
-// moveToReleaseJSON writes what the old files of each release of the app
-// say into its release.json, then deletes them, under the app's lock.
-// When release.json is there already it wins, and the old files are
-// leftovers. Running it twice changes nothing.
 func (a *apps) moveToReleaseJSON(app string) error {
 	if !a.hasOldReleaseFiles(app) {
 		return nil
 	}
 	defer a.lock(app)()
-	// One it cannot read stops the move: it could not tell the live
-	// release.
 	state, err := a.load(app)
 	if err != nil {
 		return err
@@ -264,8 +215,6 @@ func (a *apps) hasOldReleaseFiles(app string) bool {
 	return false
 }
 
-// hasAny reports whether the folder dir has one of the files names. One
-// it cannot even look at counts too: the move then says why.
 func hasAny(dir string, names []string) bool {
 	for _, name := range names {
 		if _, err := os.Lstat(filepath.Join(dir, name)); !errors.Is(err, os.ErrNotExist) {
@@ -275,16 +224,11 @@ func hasAny(dir string, names []string) bool {
 	return false
 }
 
-// moveRelease moves the old files of the release folder dir into its
-// release.json. A release with none of deploy.json, detected.json and
-// kind gets none: an empty release.json would drop the routes of a live
-// one. live says whether it is the app's live release.
 func moveRelease(dir string, live bool) error {
 	file := filepath.Join(dir, "release.json")
 	_, err := os.Stat(file)
 	switch {
 	case err == nil:
-		// release.json wins: the old files are leftovers.
 	case !errors.Is(err, os.ErrNotExist):
 		return err
 	case hasAny(dir, oldReleaseFiles):
@@ -304,13 +248,6 @@ func moveRelease(dir string, live bool) error {
 	return nil
 }
 
-// readOldReleaseFiles reads the old files of the release folder dir. One
-// it cannot read is left out, with a line in the log, so one broken file
-// never stops the server. A release without its record lists its number
-// and time, as one from before records. A release without what moin
-// found is marked failed, so no rollback goes to it. Only for the live
-// release that stops the move, and so does a missing detected.json: its
-// domains would go.
 func readOldReleaseFiles(dir string, live bool) (releaseJSON, error) {
 	var release releaseJSON
 	if err := readOldFile(filepath.Join(dir, "deploy.json"), &release.Deploy); err != nil {
@@ -338,8 +275,6 @@ func readOldReleaseFiles(dir string, live bool) (releaseJSON, error) {
 	return release, nil
 }
 
-// readOldFile reads the JSON in file into value. A file that is not
-// there leaves value as it is.
 func readOldFile(file string, value any) error {
 	body, err := os.ReadFile(file)
 	if errors.Is(err, os.ErrNotExist) {

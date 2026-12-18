@@ -7,7 +7,6 @@ import (
 	"testing"
 )
 
-// find is one post of the real tweets.json, by its id.
 func find(t *testing.T, id string) Tweet {
 	t.Helper()
 	all, err := Load(os.DirFS("../../content"))
@@ -65,7 +64,6 @@ func TestPartsStopsAtTheRange(t *testing.T) {
 		t.Fatalf("got %q", parts)
 	}
 
-	// Truncated, with the photo link past the end.
 	parts = find(t, "1997293892090183772").Parts()
 	if len(parts) != 1 || !strings.HasSuffix(parts[0].Text, "a botnet was using my IP to") {
 		t.Fatalf("got %q, want it cut before the photo link", parts)

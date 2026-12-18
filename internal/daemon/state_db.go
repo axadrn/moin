@@ -8,25 +8,8 @@ import (
 	_ "modernc.org/sqlite"
 )
 
-// state.db is what moin remembers on a server, in one SQLite file in the
-// daemon's folder: one table for each thing. The daemon and every command
-// over SSH open it when they need it, for one short transaction each.
-// SQLite lets one write at a time: the others wait, up to busy_timeout.
-// WAL lets them read while one writes. A write is on the disk when it
-// returns (synchronous FULL), so a restore that is written down is found
-// after a crash.
-
 const stateFile = "state.db"
 
-// stateTables are the tables of state.db, made when it opens:
-//   - alerts: the alerts that are open now, by their key
-//   - watch: one row, what the watch counts between its looks: the
-//     restarts of each app in the last looks, as JSON, and the reports in
-//     a row no watcher took
-//   - backups: the last copy and check of each database
-//   - checks: every restore check of each database
-//   - knocks: the knocks the firewall counted, per minute or per day
-//   - restores: each restore, written down before it starts
 const stateTables = `
 CREATE TABLE IF NOT EXISTS alerts (key TEXT PRIMARY KEY, event TEXT, server TEXT, app TEXT, title TEXT, text TEXT, ok INTEGER);
 CREATE TABLE IF NOT EXISTS watch (restarts TEXT, missed INTEGER);
@@ -37,15 +20,6 @@ CREATE TABLE IF NOT EXISTS knocks (minute INTEGER, name TEXT, count INTEGER, PRI
 CREATE TABLE IF NOT EXISTS restores (id TEXT PRIMARY KEY, app TEXT, database TEXT, undo TEXT, from_undo TEXT, state TEXT, error TEXT, finished_at DATETIME);
 `
 
-// openState opens state.db in the daemon's folder dir, and makes its
-// tables. A transaction takes the write lock when it begins (immediate),
-// so two writers wait for each other instead of failing. Times are
-// written in SQLite's own format, and read back as times.
-//
-// The first open makes the file and turns on WAL, which SQLite does not
-// wait for: two processes that open a new state.db at once fail with
-// "database is locked". So the opening runs under a file lock, across
-// the daemon and every command over SSH.
 func openState(dir string) (*sql.DB, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
@@ -67,8 +41,6 @@ func openState(dir string) (*sql.DB, error) {
 	return db, nil
 }
 
-// changeState runs change in one transaction of state.db: all of it is
-// written, or nothing.
 func changeState(dir string, change func(tx *sql.Tx) error) error {
 	db, err := openState(dir)
 	if err != nil {

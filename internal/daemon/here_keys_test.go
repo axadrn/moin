@@ -13,7 +13,6 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// Three real public keys, as a .pub file has them, without a comment.
 const (
 	keyA = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAGG731IogRs7r8X4vgdXNFC220RRhY21xST0T/5kGID"
 	keyB = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEz6qEWfIDIxJHCYuGX8usKw3JB9mVGTR6P3fNfYKIdo"
@@ -23,8 +22,6 @@ const (
 	fingerprintB = "SHA256:PZ4UwDrHD6R0d29ZqKd6rOb4xSD51qJ9IlQ1qtD0q1U"
 )
 
-// testKeys points authorized_keys at a file with body, and returns its
-// path.
 func testKeys(t *testing.T, body string) string {
 	t.Helper()
 	authorizedKeys = filepath.Join(t.TempDir(), "ssh", "authorized_keys")
@@ -39,7 +36,6 @@ func testKeys(t *testing.T, body string) string {
 	return authorizedKeys
 }
 
-// readKeys is authorized_keys as it is now.
 func readKeys(t *testing.T) string {
 	t.Helper()
 	body, err := os.ReadFile(authorizedKeys)
@@ -49,8 +45,6 @@ func readKeys(t *testing.T) string {
 	return string(body)
 }
 
-// TestAddKey adds a key with its name in place of its comment, and
-// stops a key twice, a name twice and a name that cannot be one.
 func TestAddKey(t *testing.T) {
 	testKeys(t, "")
 	key, err := AddKeyHere(keyA+" ada@laptop\n", "ada")
@@ -79,9 +73,6 @@ func TestAddKey(t *testing.T) {
 	}
 }
 
-// TestAddKeyTakesOnlyAPlainKey: a key moin adds is a plain public key.
-// Options, a word before it, a type ssh does not know, a second line or
-// odd whitespace stop, and nothing is written.
 func TestAddKeyTakesOnlyAPlainKey(t *testing.T) {
 	testKeys(t, keyA+" ada\n")
 	blob := strings.Fields(keyB)[1]
@@ -116,8 +107,6 @@ func TestAddKeyTakesOnlyAPlainKey(t *testing.T) {
 	if got := readKeys(t); got != keyA+" ada\n" {
 		t.Errorf("authorized_keys = %q", got)
 	}
-	// What moin writes is ssh's own line: odd whitespace in the comment
-	// of the file never gets in.
 	if _, err := AddKeyHere(keyB+" \v bob@laptop\n", "bob"); err != nil {
 		t.Fatal(err)
 	}
@@ -126,10 +115,6 @@ func TestAddKeyTakesOnlyAPlainKey(t *testing.T) {
 	}
 }
 
-// TestRenameKey: a key gets a new name by its name or its fingerprint.
-// Only its comment changes: its options stay exactly as written, also
-// quoted ones with spaces and the text of another key, the line reads
-// back as the same key, and every other line stays byte for byte.
 func TestRenameKey(t *testing.T) {
 	options := `command="echo  ` + keyC + ` hi",no-pty `
 	before := "# the team\n" +
@@ -155,7 +140,6 @@ func TestRenameKey(t *testing.T) {
 	if err != nil || len(keys) != 2 || keys[0].Fingerprint != fingerprintA || keys[0].Name != "ada" || keys[1].Fingerprint != fingerprintB || keys[1].Name != "bob" {
 		t.Fatalf("keys = %+v, %v: the lines read back as other keys", keys, err)
 	}
-	// The key in the quotes is no key of its own: adding it adds a line.
 	if _, err := AddKeyHere(keyC, "carl"); err != nil {
 		t.Fatal(err)
 	}
@@ -164,9 +148,6 @@ func TestRenameKey(t *testing.T) {
 	}
 }
 
-// TestRenameKeyStops: a new name another key has, a name on two keys,
-// a key that is not there and a name that cannot be one change nothing.
-// A fingerprint is never read as a name.
 func TestRenameKeyStops(t *testing.T) {
 	body := keyA + " " + fingerprintB + "\n" + keyB + " anna\n" + keyC + " anna\n"
 	testKeys(t, body)
@@ -195,8 +176,6 @@ func TestRenameKeyStops(t *testing.T) {
 	}
 }
 
-// TestAddKeyThereAlready: a key that is there already stops, also with
-// another name, and nothing changes.
 func TestAddKeyThereAlready(t *testing.T) {
 	body := `no-pty ` + keyA + " ada\n" + keyB + "\n"
 	testKeys(t, body)
@@ -213,8 +192,6 @@ func TestAddKeyThereAlready(t *testing.T) {
 	}
 }
 
-// TestKeysTogether: two adds at once both stay: the lock keeps one
-// from writing over the other.
 func TestKeysTogether(t *testing.T) {
 	testKeys(t, "")
 	var wait sync.WaitGroup
@@ -237,8 +214,6 @@ func TestKeysTogether(t *testing.T) {
 	}
 }
 
-// certificate is an OpenSSH certificate of a new key, as its -cert.pub
-// file has it: ssh reads it as a key, but it is no plain key.
 func certificate(t *testing.T) string {
 	t.Helper()
 	public, private, err := ed25519.GenerateKey(nil)
@@ -254,8 +229,6 @@ func certificate(t *testing.T) string {
 	return string(ssh.MarshalAuthorizedKey(cert))
 }
 
-// TestRemoveKey: a key goes from every line it is on. A line that is no
-// key stays.
 func TestRemoveKey(t *testing.T) {
 	testKeys(t, keyA+" ada\n# keep me\n"+keyB+" bob\nrestrict "+keyB+" bob-again\n")
 	if _, err := RemoveKeyHere(""); err == nil || !strings.Contains(err.Error(), "no key") {
@@ -270,8 +243,6 @@ func TestRemoveKey(t *testing.T) {
 	}
 }
 
-// TestRemoveKeyKeepsTheLast: root's last key never goes, also when two
-// people remove each other's key at once.
 func TestRemoveKeyKeepsTheLast(t *testing.T) {
 	testKeys(t, keyA+" ada\n"+keyB+" bob\n")
 	if _, err := RemoveKeyHere("bob"); err != nil {
@@ -283,8 +254,6 @@ func TestRemoveKeyKeepsTheLast(t *testing.T) {
 	if got := readKeys(t); got != keyA+" ada\n" {
 		t.Errorf("authorized_keys = %q", got)
 	}
-	// A line with options or a certificate may let nobody in: the plain
-	// key stays.
 	rest := "restrict " + keyB + " bob\n" + certificate(t) + "\v" + keyC + " carl\n"
 	testKeys(t, keyA+" ada\n"+rest)
 	if _, err := RemoveKeyHere("ada"); err == nil || !strings.Contains(err.Error(), "ada is root's last plain key") {
@@ -295,9 +264,6 @@ func TestRemoveKeyKeepsTheLast(t *testing.T) {
 	}
 }
 
-// TestRemoveKeyByAName: a name on two keys, written by hand, removes
-// none. It lists both and says to take one out by its fingerprint, with
-// no command ready to run: the first line is not always the key meant.
 func TestRemoveKeyByAName(t *testing.T) {
 	twins := keyA + " anna\n" + keyB + " anna\n" + keyC + " carl\n"
 	testKeys(t, twins)
@@ -311,8 +277,6 @@ func TestRemoveKeyByAName(t *testing.T) {
 	}
 }
 
-// TestRemoveKeyByFingerprint: a fingerprint is never read as a name,
-// also when an old key's comment looks like one.
 func TestRemoveKeyByFingerprint(t *testing.T) {
 	testKeys(t, keyA+" "+fingerprintB+"\n"+keyB+" bob\n"+keyC+" carl\n")
 	key, err := RemoveKeyHere(fingerprintB)
@@ -327,8 +291,6 @@ func TestRemoveKeyByFingerprint(t *testing.T) {
 	}
 }
 
-// TestRemoveKeyInQuotes: the text of a key in another key's quoted
-// options is no key: removing it never touches that line.
 func TestRemoveKeyInQuotes(t *testing.T) {
 	body := keyA + " ada\n" + `command="echo ` + keyC + `" ` + keyB + " bob\n"
 	testKeys(t, body)

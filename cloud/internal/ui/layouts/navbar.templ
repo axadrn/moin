@@ -9,10 +9,8 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// GitHubURL is the open source repository of moin.
 const GitHubURL = "https://github.com/" + githubrepo.Repo
 
-// navLinks are the places of the site.
 func navLinks(path string) []components.BarLink {
 	return []components.BarLink{
 		{Label: "Docs", Href: "/docs", Current: strings.HasPrefix(path, "/docs")},
@@ -22,10 +20,6 @@ func navLinks(path string) []components.BarLink {
 	}
 }
 
-// Navbar is the floating pill of the site: the wordmark, the places, the
-// search, GitHub and the one way in. On a phone it keeps the wordmark,
-// the search and Docs; the footer has the rest, X too. No menu: links
-// change pages.
 templ Navbar() {
 	@components.Bar() {
 		<a href="/" class="moin-row" data-gap="2" aria-label={ brand.Name + " home" }>
@@ -36,12 +30,9 @@ templ Navbar() {
 		</a>
 		@components.BarLinks(components.BarLinksProps{Label: "Main", Links: navLinks(ctxkeys.URLPath(ctx))})
 		<span class="moin-fill"></span>
-		// The one search of the site, top right on every page. Without
-		// JavaScript it is the page /search.
 		@components.Button(components.ButtonProps{Href: "/search", Icon: true, Quiet: true, Attrs: templ.Attributes{"data-site-search-open": true, "aria-label": "Search", "aria-keyshortcuts": "Meta+K /"}}) {
 			<i class="moin-icon moin-icon-search"></i>
 		}
-		// The stars show once GitHub answered.
 		<span class="moin-only-phone">
 			@components.Button(components.ButtonProps{Href: "/docs", Quiet: true}) {
 				Docs

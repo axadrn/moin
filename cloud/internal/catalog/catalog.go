@@ -1,7 +1,3 @@
-// Package catalog is the list of open source apps moin deploys with one
-// command, as the site shows them. Each entry is a folder in catalog/ at
-// the root of the repo: app.md with what the app is, compose.yml with how
-// it runs, and an optional logo.svg.
 package catalog
 
 import (
@@ -18,33 +14,23 @@ import (
 	"github.com/axadrn/moin/cloud/internal/markdown"
 )
 
-// Entry is one app of the catalog.
 type Entry struct {
 	Slug     string
 	Name     string
 	Pitch    string
 	Category string
 	Website  string
-	// Source is the app's own repository, such as github.com/umami-software/umami.
-	Source  string
-	License string
-	// Image is the image the version picks the tag of, without a tag.
-	Image string
-	// Database is the app's database, which moin backs up: postgres,
-	// sqlite, mysql, mongodb or clickhouse; empty for none.
+	Source   string
+	License  string
+	Image    string
 	Database string
-	// Login says how to sign in the first time, if the app has a default.
-	Login string
-	// Body is the description as HTML.
-	Body    template.HTML
-	Compose []byte
-	// Logo is the project's logo, logo.svg or logo.png, and LogoType its
-	// media type; none shows the first letter instead.
+	Login    string
+	Body     template.HTML
+	Compose  []byte
 	Logo     []byte
 	LogoType string
 }
 
-// Categories in the order the catalog shows them.
 var Categories = []string{"AI", "Analytics", "Automation", "Monitoring", "Communication", "Websites", "Productivity", "Documents", "Reading", "Developer tools", "Security", "Marketing", "Finance", "Media"}
 
 var (
@@ -52,7 +38,6 @@ var (
 	imagePattern = regexp.MustCompile(`^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+$|^[a-z0-9._-]+(/[a-z0-9._-]+)*$`)
 )
 
-// Load reads every entry of files, a folder each, sorted by name.
 func Load(files fs.FS) ([]Entry, error) {
 	folders, err := fs.ReadDir(files, ".")
 	if err != nil {
@@ -132,20 +117,15 @@ func (e Entry) validate() error {
 	return nil
 }
 
-// databaseNames are the databases an entry may name, as people write them.
 var databaseNames = map[string]string{
 	"postgres": "Postgres", "sqlite": "SQLite",
 	"mysql": "MySQL", "mongodb": "MongoDB", "clickhouse": "ClickHouse",
 }
 
-// BackedUp reports whether moin backs up the app's database: every one
-// an entry may name.
 func (e Entry) BackedUp() bool { return e.Database != "" }
 
-// DatabaseName is the app's database as people write it, such as MySQL.
 func (e Entry) DatabaseName() string { return databaseNames[e.Database] }
 
-// Similar are up to n other apps of e's category, in the order of entries.
 func Similar(entries []Entry, e Entry, n int) []Entry {
 	var similar []Entry
 	for _, other := range entries {

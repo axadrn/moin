@@ -20,12 +20,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// backupsDownload is `moin backups download`: one copy of a database
-// comes to your laptop. --copy names it, always: without it, it lists the
-// newest copies and stops. The server sends it as it lies in the bucket,
-// encrypted, over SSH. Your backup key opens it here, and the plain
-// database lands in a file: a SQLite file, or the dump as it lies in the
-// bucket, like a Postgres dump or a gzipped MySQL dump.
 func backupsDownload(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("backups download", "backups download --app <app> --server <server> --copy <copy> [--db <name>] [--out <file|->] [--key-file <file|->]").withApp()
 	copy := flags.String("copy", "", flags.does("copy"))
@@ -79,8 +73,6 @@ func backupsDownload(ctx context.Context, args []string, stdin io.Reader, stdout
 	})
 }
 
-// databaseOf is the database whose copies in the bucket hold copy: the
-// one name names, else the one of the app's databases that has it.
 func databaseOf(flags *flagSet, app, server string, databases []protocol.DatabaseBackup, name, copy string) (protocol.DatabaseBackup, error) {
 	var found []protocol.DatabaseBackup
 	for _, database := range databases {
@@ -100,8 +92,6 @@ func databaseOf(flags *flagSet, app, server string, databases []protocol.Databas
 	return protocol.DatabaseBackup{}, fmt.Errorf("%s has the copy %s in more than one database. Name one: `%s`", app, copy, flags.lineWith(app, server, "db"))
 }
 
-// yourKey is your backup key: from file, from stdin for -, or else asked
-// without showing it, or one line from a pipe.
 func yourKey(ctx context.Context, file string, stdin io.Reader) (*age.HybridIdentity, error) {
 	if file == "" {
 		return askBackupKey(ctx, stdin, "Your backup key:")
@@ -116,7 +106,6 @@ func yourKey(ctx context.Context, file string, stdin io.Reader) (*age.HybridIden
 	if err != nil {
 		return nil, err
 	}
-	// A key file may hold comments too, like the one age-keygen writes.
 	for line := range strings.Lines(string(body)) {
 		if key, err := age.ParseHybridIdentity(strings.TrimSpace(line)); err == nil {
 			return key, nil
@@ -125,9 +114,6 @@ func yourKey(ctx context.Context, file string, stdin io.Reader) (*age.HybridIden
 	return nil, errors.New("--key-file holds no backup key: one starts with AGE-SECRET-KEY-PQ-1")
 }
 
-// downloadName is the file a copy lands in by default, like
-// my-app-20261127T140000Z-482913.db. An app with several databases has
-// the database in it too.
 func downloadName(app, database string, several bool, copy, kind string) string {
 	name := app
 	if several {
@@ -140,8 +126,6 @@ func downloadName(app, database string, several bool, copy, kind string) string 
 	return name + "-" + copy + downloadExtension(kind)
 }
 
-// downloadExtension is what a plain copy of kind is: the name it has in
-// the bucket, but a SQLite file unzipped, like .db, .dump or .sql.gz.
 func downloadExtension(kind string) string {
 	if kind == "" {
 		return ".db"
@@ -149,9 +133,6 @@ func downloadExtension(kind string) string {
 	return strings.TrimPrefix(protocol.CopyFile("", kind, true), "copies/")
 }
 
-// downloadCopy fetches a copy over SSH, the way `backups confirm` does,
-// opens it with key and writes it to file: whole or not at all. "-" is
-// stdout. It answers the bytes written.
 func downloadCopy(ctx context.Context, server, app, database, copy, kind string, key age.Identity, file string, stdout io.Writer) (int64, error) {
 	reader, writer := io.Pipe()
 	defer reader.Close()
@@ -175,9 +156,6 @@ func downloadCopy(ctx context.Context, server, app, database, copy, kind string,
 	return size, os.Rename(part, file)
 }
 
-// writePlain decrypts a copy with key and writes what it holds to w: a
-// SQLite copy unzipped, a dump as it is. age checks every chunk on the
-// way, so a copy cut short or changed fails.
 func writePlain(encrypted io.Reader, kind string, key age.Identity, w io.Writer) (int64, error) {
 	plain, err := daemon.DecryptCopy(encrypted, key)
 	if err != nil {

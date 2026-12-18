@@ -1,9 +1,4 @@
-/* The site's own look, after the components' (internal/ui/components/css):
-   the parts only its pages use, and the art of the home page. */
-
 @layer moin-components {
-  /* A receipt: paper with torn edges at the top and the bottom, lying on
-     the page. Its parts under each other, a hairline between. */
   .moin-receipt {
     width: 100%;
     max-width: 30rem;
@@ -33,7 +28,6 @@
   .moin-receipt-paper > :first-child { padding-block-start: 0; }
   .moin-receipt-paper > :last-child { padding-block-end: 0; }
   .moin-receipt-paper > * + * { border-top: 1px solid var(--border); }
-  /* The sum: the one big number. */
   .moin-receipt-total {
     font-family: var(--font-heading);
     font-size: 3rem;
@@ -48,8 +42,6 @@
     letter-spacing: 0;
   }
 
-  /* A line to tick off: a box, the name and a note, the value at the end.
-     Ticked, the name and the value are struck through. */
   .moin-tick {
     position: relative;
     display: grid;
@@ -100,16 +92,12 @@
 }
 
 
-/* The wall of containers at the bottom of the home page's last card, out to
-   its edges and round with its corners. light-dark() takes colors only, so
-   every shade is a whole color with its alpha. */
 .moin-harbor-in-card {
   height: clamp(9rem, 24vw, 18rem);
   margin-bottom: calc(-1 * var(--pad));
   overflow: hidden;
   border-radius: 0 0 var(--radius-lg) var(--radius-lg);
 }
-/* Gulls over the wall, on its right, in the air between the words and it. */
 .moin-gulls {
   align-self: flex-end;
   width: clamp(5rem, 12vw, 8rem);
@@ -147,8 +135,6 @@
 .moin-harbor-rail { fill: color-mix(in oklab, var(--foreground) 10%, transparent); }
 .moin-harbor-rail-ink { fill: color-mix(in oklab, var(--background) 12%, transparent); }
 
-/* The landing page: the start of its hero, the watcher's chat and the two
-   roads. */
 .moin-hero-start { width: min(100%, 34rem); margin-inline: auto; }
 .moin-pre { white-space: pre-line; }
 .moin-chat {
@@ -161,8 +147,6 @@
   background: var(--card);
   color: var(--card-foreground);
 }
-/* The chat's avatar, and its messages at the bottom, the newest last, as
-   Telegram shows them. */
 .moin-chat-avatar { width: 2.5rem; height: 2.5rem; border-radius: 50%; }
 .moin-chat-messages { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: var(--space-2); }
 .moin-chat-message {
@@ -187,10 +171,6 @@
 
 
 
-/* A post from X, as X shows it: who wrote it, the words, what people did
-   with it. Every card has the same size, so the row is calm: the words are
-   cut to fit. The link to the post stretches over the whole card; the
-   links in the words sit on top. */
 .moin-tweet {
   position: relative;
   box-sizing: border-box;
@@ -238,7 +218,6 @@
 }
 .moin-tweet-check { flex: none; width: 0.875rem; height: 0.875rem; }
 .moin-tweet-meta { font-size: 0.8125rem; line-height: 1rem; color: var(--muted-foreground); }
-/* Five lines at most, then an ellipsis. */
 .moin-tweet-text {
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -250,7 +229,6 @@
   white-space: pre-line;
   overflow-wrap: anywhere;
 }
-/* Links in the words: quiet, the underline comes with the pointer. */
 .moin-tweet-inner {
   position: relative;
   z-index: 1;
@@ -276,10 +254,6 @@
   border-radius: inherit;
 }
 
-/* The marquee: a row of posts that site.js moves slowly to the left, and a
-   hand can drag or swipe. It holds its posts twice, so the loop has no
-   seam. The edges fade out. Reduced motion: it only scrolls, and the copy
-   goes. */
 .moin-marquee {
   overflow-x: auto;
   scrollbar-width: none;
@@ -308,14 +282,9 @@
   .moin-marquee-track[aria-hidden] { display: none; }
 }
 
-/* "Open source." in the hero: the one word that stands out, a quiet link
-   to the code. */
 .moin-hero-open { font-weight: 600; }
 
 @layer moin-components {
-  /* Compare: the choices side by side. One grid; each column spans every
-     row on the rows' own lines, so the rows line up and a column is one
-     surface from head to foot. */
   .moin-compare {
     display: grid;
     grid-template-columns: minmax(12rem, 1.5fr) repeat(var(--cols), minmax(0, 1fr));
@@ -361,13 +330,10 @@
   .moin-compare-text { display: flex; flex-direction: column; align-items: center; gap: 2px; }
   .moin-compare-what { display: none; }
   .moin-compare-text:not(:has(.moin-small)) { display: none; }
-  /* Only a plain yes has a color: the other answers are quiet. */
   .moin-compare .moin-mark:not([data-kind="yes"]) {
     border-color: var(--border);
     color: var(--muted-foreground);
   }
-  /* The featured column: raised past the top and bottom of the card, one
-     surface with a quiet ink edge and a soft shadow. */
   .moin-compare-col[data-featured] {
     position: relative;
     isolation: isolate;
@@ -399,7 +365,6 @@
     text-transform: uppercase;
     white-space: nowrap;
   }
-  /* On a phone: one card for each choice, the featured one first. */
   @media (max-width: 47.99rem) {
     .moin-compare { display: flex; flex-direction: column; gap: var(--space-6); padding: 0; background: none; }
     .moin-compare[data-reverse] { flex-direction: column-reverse; }
@@ -433,8 +398,6 @@
     .moin-compare-what { display: inline; }
     .moin-compare-foot { padding: var(--space-4) 0 0; border-top: 0; }
   }
-  /* With words: each answer reads from the start, its mark, its words and
-     the line under them, the label at the top of its row. */
   .moin-compare-answer { color: var(--foreground); font-weight: 500; }
   .moin-compare[data-text] .moin-compare-text { display: flex; align-items: flex-start; }
   .moin-compare[data-text] .moin-mark { margin-block-start: 1px; }
@@ -447,15 +410,12 @@
     }
     .moin-compare[data-text] .moin-compare-col .moin-compare-cell { flex-direction: row; gap: var(--space-3); }
     .moin-compare[data-text] .moin-compare-cell { min-height: 0; padding-block: var(--space-4); }
-    /* Room under the table for the featured column, raised past it. */
     .moin-compare { padding-block-end: var(--space-3); }
     .moin-compare-head + .moin-compare-group { padding-block-start: 0; }
   }
   @media (max-width: 47.99rem) {
     .moin-compare[data-text] .moin-compare-what { color: var(--muted-foreground); }
   }
-  /* A group: its name over its first row, in the labels; the columns run
-     through it. */
   .moin-compare-group {
     display: flex;
     align-items: flex-end;
@@ -474,8 +434,6 @@
 }
 
 @layer moin-components {
-  /* Features: a grid of short items, each a line icon, a bold title and one
-     muted line. No cards. Three across, two on a tablet, one on a phone. */
   .moin-features {
     display: grid;
     gap: var(--space-6) var(--space-8);
@@ -498,8 +456,6 @@
 }
 
 @layer moin-components {
-  /* A drawing on its ground: light, dark, or the page's own. A ground with a
-     scheme keeps it whatever the page's theme, so the kit inside it too. */
   .moin-ground {
     display: flex;
     flex-direction: column;
@@ -538,7 +494,6 @@
     .moin-ground-art > img { height: 3.5rem; }
   }
 
-  /* A color, light and dark side by side, each drawn from its token. */
   .moin-swatch {
     display: flex;
     flex-direction: column;
@@ -553,8 +508,6 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
   }
-  /* The outline is drawn over both halves, so a white half shows on a white
-     card. */
   .moin-swatch-chips {
     height: 6rem;
     overflow: hidden;
@@ -577,7 +530,6 @@
     .moin-swatch-text { padding-inline: var(--space-2); }
   }
 
-  /* One size of type: its name and setting, then the size, live. */
   .moin-specimen {
     display: grid;
     gap: var(--space-3);
@@ -592,8 +544,6 @@
   }
 }
 
-/* The brand page: the mark with its sun coming up, the glyphs of the two
-   fonts, and the wordmark set in a font it must never be set in. */
 .moin-brand-story { align-items: center; gap: var(--space-8); }
 .moin-brand-sunrise { display: grid; place-items: center; }
 .moin-sunrise { width: min(100%, 15rem); height: auto; }
@@ -606,8 +556,6 @@
 .moin-brand-glyphs { font-weight: 600; letter-spacing: -0.04em; }
 .moin-brand-wrong-font { font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: 3rem; line-height: 1; }
 
-/* Kill your SaaS subscriptions: each bill and the command that replaces it,
-   and a dock that keeps the sum in view while you tick. */
 .moin-swaps { margin-block: calc(-1 * var(--pad)) calc(var(--pad) - var(--space-4)); }
 .moin-swaps:not(:has(> :not([hidden]))) { display: none; }
 .moin-swap {
@@ -647,9 +595,6 @@
   .moin-kill-dock[data-show] { transition: none; }
 }
 
-/* Docs: sticky sidebar on the left (a smooth slide-over sheet on phones),
-   readable article in the middle, and a sticky "On this page" TOC on the
-   right on wide screens. */
 .moin-docs-page {
   max-width: 82rem;
   padding-block: 1.5rem 6rem;
@@ -658,8 +603,6 @@
   .moin-docs-page { padding-block: 3rem 8rem; }
 }
 
-/* Mobile & tablet bar: Menu pill on the left (< 64rem), "On this page"
-   pill on the right (< 78rem). Both open crisp slide-over sheets. */
 .moin-docs-bar {
   position: sticky;
   top: 4.5rem;
@@ -682,7 +625,6 @@
   .moin-docs-bar { display: none; }
 }
 
-/* Mobile & tablet slide-over backdrop */
 .moin-docs-backdrop {
   position: fixed;
   inset: 0;
@@ -696,7 +638,6 @@
   .moin-docs-backdrop { display: none !important; }
 }
 
-/* Three-column grid on desktop: sidebar | readable article | TOC */
 .moin-docs-shell {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -716,7 +657,6 @@
   }
 }
 
-/* Shared sheet header for both slide-over drawers on mobile/tablet */
 .moin-docs-sheet-head {
   display: flex;
   align-items: center;
@@ -731,7 +671,6 @@
   text-decoration: none;
 }
 
-/* Left sidebar: slide-over sheet from left on mobile, quiet sticky column on desktop. */
 .moin-docs-nav {
   position: fixed;
   top: 0;
@@ -820,7 +759,6 @@
   font-weight: 600;
 }
 
-/* Center column */
 .moin-docs-main {
   width: 100%;
   max-width: 44rem;
@@ -853,8 +791,6 @@
   margin-block-start: var(--space-6);
 }
 
-/* Right TOC: mirror slide-over sheet from right on mobile/tablet,
-   quiet sticky rail with active scroll indicator on wide screens. */
 .moin-docs-toc {
   position: fixed;
   top: 0;

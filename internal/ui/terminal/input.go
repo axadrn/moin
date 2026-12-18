@@ -6,9 +6,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Input asks for one line of text. Value is what it starts with, like a
-// suggestion, and then what is typed or pasted. Hidden never draws the
-// value, for a secret.
 type Input struct {
 	Question string
 	Value    string
@@ -45,11 +42,8 @@ func (i *Input) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return i, nil
 }
 
-// cursor is where the next letter goes.
 var cursor = Mark.UnsetPadding().Render(" ")
 
-// View is the question, what is typed, or for a secret only that it is
-// hidden, and the keys.
 func (i *Input) View() tea.View {
 	line := question(i.Question) + " " + i.Value + cursor
 	if i.Hidden {
@@ -58,8 +52,6 @@ func (i *Input) View() tea.View {
 	return tea.NewView(line + "\n" + Keys(0, "enter", "ok", "esc", "stop"))
 }
 
-// Line is what the input leaves: ✓, the question and the answer, or for
-// a secret that it is hidden.
 func (i *Input) Line() string {
 	switch {
 	case !i.entered:

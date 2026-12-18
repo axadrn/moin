@@ -13,21 +13,10 @@ import (
 	"github.com/axadrn/moin/internal/report"
 )
 
-// A knock is a connection attempt from the internet that moin's firewall
-// drops. Bots try every new server within minutes: SSH, databases, admin
-// pages. The firewall counts each knock under the name of its port. Every
-// minute the daemon reads the counters, sets them back to zero in the
-// same step, and adds what they said to state.db. Minutes older than two
-// days fold into one row per day.
-
-// knockPorts are the ports knocks are counted by: report.KnockPorts, one
-// place for the daemon and the site.
 var knockPorts = report.KnockPorts
 
-// knockOther counts the knocks on every other port.
 const knockOther = report.KnockOther
 
-// knockNames are the names of knockPorts, and other.
 func knockNames() []string {
 	names := []string{}
 	for _, knock := range knockPorts {
@@ -36,11 +25,8 @@ func knockNames() []string {
 	return append(names, knockOther)
 }
 
-// knockCounter is the name of the firewall's counter for a knock name:
-// knock_node_red for node-red. nftables takes no quotes there.
 func knockCounter(name string) string { return "knock_" + strings.ReplaceAll(name, "-", "_") }
 
-// countKnocks reads the firewall's counters every minute until ctx ends.
 func countKnocks(ctx context.Context, dir string) {
 	ticker := time.NewTicker(time.Minute)
 	defer ticker.Stop()
@@ -60,9 +46,6 @@ func countKnocks(ctx context.Context, dir string) {
 	}
 }
 
-// readCounters reads the knock counters of moin's table, by name, and
-// sets them back to zero: what they say is new since the last read.
-// Without the table there are none.
 func readCounters(ctx context.Context) (map[string]int64, error) {
 	if !tableLoaded(ctx) {
 		return nil, nil
@@ -74,8 +57,6 @@ func readCounters(ctx context.Context) (map[string]int64, error) {
 	return parseCounters(out)
 }
 
-// parseCounters reads what `nft -j reset counters` prints: packets by
-// knock name.
 func parseCounters(out []byte) (map[string]int64, error) {
 	var listed struct {
 		Nftables []struct {
@@ -100,15 +81,8 @@ func parseCounters(out []byte) (map[string]int64, error) {
 	return counters, nil
 }
 
-// The knocks table of state.db holds the count of each name per minute,
-// or per day for the days before yesterday. A day's row stands on the
-// first minute of the day, in UTC.
-
-// minutesPerDay is how many minutes a day has, for the day rows.
 const minutesPerDay = 24 * 60
 
-// saveKnocks adds the knocks counted since the last read to the minute
-// of at, and folds the minutes older than two days into their days.
 func saveKnocks(dir string, at time.Time, counts map[string]int64) error {
 	db, err := openState(dir)
 	if err != nil {
@@ -131,7 +105,6 @@ ON CONFLICT (minute, name) DO UPDATE SET count = count + excluded.count`, minute
 			return err
 		}
 	}
-	// Whole days only: from the start of the day two days ago back.
 	before := minute - 2*minutesPerDay
 	before -= before % minutesPerDay
 	_, err = tx.Exec(`INSERT INTO knocks (minute, name, count)
@@ -146,18 +119,12 @@ ON CONFLICT (minute, name) DO UPDATE SET count = count + excluded.count`, minute
 	return tx.Commit()
 }
 
-// Knocks are the knocks the firewall of this server dropped, all together
-// and by name, the most first.
 type Knocks struct {
-	// Since is the minute of the first count, zero for none yet.
 	Since time.Time    `json:"since,omitzero"`
 	All   KnockCount   `json:"all"`
 	Names []KnockCount `json:"names"`
 }
 
-// KnockCount is how many connection attempts one name had: in the last
-// hour, today, the last 7 days, this year and since the first count.
-// PerMinute is the rate of the last 10 minutes.
 type KnockCount struct {
 	Name      string  `json:"name"`
 	Hour      int64   `json:"hour"`
@@ -168,13 +135,10 @@ type KnockCount struct {
 	PerMinute float64 `json:"per_minute"`
 }
 
-// KnocksHere counts the knocks of this server up to now.
 func KnocksHere(dir string) (Knocks, error) {
 	return countKnocksAt(dir, time.Now())
 }
 
-// countKnocksAt counts the knocks up to now, with today and this year as
-// the server's clock has them.
 func countKnocksAt(dir string, now time.Time) (Knocks, error) {
 	knocks := Knocks{All: KnockCount{Name: "all"}, Names: []KnockCount{}}
 	db, err := openState(dir)
@@ -226,8 +190,6 @@ FROM knocks GROUP BY name`,
 	return knocks, rows.Err()
 }
 
-// knocksToday is the number of knocks today, for the status line. Zero
-// when nothing counts.
 func knocksToday(dir string) int64 {
 	knocks, err := KnocksHere(dir)
 	if err != nil {
@@ -236,8 +198,6 @@ func knocksToday(dir string) int64 {
 	return knocks.All.Today
 }
 
-// knocksReport is the knocks in a report to the watchers, nil while the
-// firewall counted none.
 func knocksReport(dir string) *report.Knocks {
 	knocks, err := KnocksHere(dir)
 	if err != nil || knocks.All.Total == 0 {

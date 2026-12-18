@@ -14,11 +14,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// The promises of backups against a real MongoDB: a copy, a restore, its
-// undo, a restore that was cut off, the daily check, and a broken copy
-// that must not pass it. One runs as the one member of a replica set, as
-// apps that watch changes need: its mirror sets itself up the same way.
-// Run like the other backup tests.
 func TestBackupMongo(t *testing.T) {
 	login := map[string]any{"MONGO_INITDB_ROOT_USERNAME": "root", "MONGO_INITDB_ROOT_PASSWORD": "s3'cret\" x"}
 	for name, db := range map[string]map[string]any{
@@ -65,7 +60,6 @@ db.getSiblingDB("wiki").pages.insertOne({title: "home"});`)
 		t.Fatalf("the size: %d %v", size, err)
 	}
 
-	// The first copy of the day is checked before it is uploaded.
 	test.b.tick(test.ctx)
 	first := test.copies()[0]
 	test.b.saveStates()
@@ -76,7 +70,6 @@ db.getSiblingDB("wiki").pages.insertOne({title: "home"});`)
 	second := test.copyNow()
 	test.encryptedForBoth(second)
 
-	// The copy in the bucket is a gzipped archive of mongodump.
 	from := mustCopy(t, test, second.ID)
 	if from.size == 0 {
 		t.Fatal("the copy carries no note of its size")
@@ -96,8 +89,6 @@ db.getSiblingDB("wiki").pages.insertOne({title: "home"});`)
 	if got := rows(); got != "a,b" || !test.running() {
 		t.Fatalf("after the restore: %q, running %v", got, test.running())
 	}
-	// The picture, the index and the other database came back. A database
-	// made after the copy is gone, and root still gets in.
 	if got := js(`const shop = db.getSiblingDB("shop");
 print(shop.notes.findOne({_id: 1}).picture.toString("base64"), shop.notes.getIndexes().length, db.getSiblingDB("wiki").pages.countDocuments(), databases().map((d) => d.name).join(","));`); got != "AP8nIlwK 2 1 shop,wiki" {
 		t.Fatalf("after the restore: %q", got)
@@ -112,12 +103,10 @@ print(shop.notes.findOne({_id: 1}).picture.toString("base64"), shop.notes.getInd
 	if got := rows(); got != "a,b,c" {
 		t.Fatalf("after the undo: %q", got)
 	}
-	// The undo it went back to is used up; the restore left a new one.
 	if undos, _ := engine.Undos(test.ctx); len(undos) != 1 {
 		t.Fatalf("undos after the undo: %+v", undos)
 	}
 
-	// The daily check passes a good copy and leaves no container.
 	if why := test.check(); why != "" {
 		t.Fatalf("the check failed: %s", why)
 	}
@@ -125,7 +114,6 @@ print(shop.notes.findOne({_id: 1}).picture.toString("base64"), shop.notes.getInd
 		t.Fatalf("the check left its container: %s", out)
 	}
 
-	// A copy that does not load changes nothing: the undo goes back in.
 	test.putBroken()
 	broken := test.copies()[0]
 	if state := test.restore(protocol.BackupRestore{Copy: broken.ID}); state.State != protocol.RestoreFailed || !strings.Contains(state.Error, "as it was before") {
@@ -135,8 +123,6 @@ print(shop.notes.findOne({_id: 1}).picture.toString("base64"), shop.notes.getInd
 		t.Fatalf("after the restore to a broken copy: %q, running %v", got, test.running())
 	}
 
-	// A restore that was cut off, before anything changed and halfway
-	// through the load: the data is as it was before, and the app runs.
 	for _, step := range []string{"before", "halfway"} {
 		if _, err := test.b.apps.stopServices(test.ctx, app, test.b.otherServices(app, "db")...); err != nil {
 			t.Fatal(err)
@@ -161,7 +147,6 @@ print(shop.notes.findOne({_id: 1}).picture.toString("base64"), shop.notes.getInd
 		t.Fatalf("a restore that was cut off left its undo: %+v", undos)
 	}
 
-	// The broken copy is the newest now: it must not pass the check.
 	if why := test.check(); !strings.Contains(why, "did not restore") {
 		t.Fatalf("a broken copy passed the check: %q", why)
 	}

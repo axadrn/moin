@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// moin backups set changes the schedule of one app, on the server's side
-// of `here schedule`. It needs the app, and --every or --keep.
 func TestBackupsSet(t *testing.T) {
 	runs := fakeSSH(t, `{"app": "shop", "every": "1h", "keep": "30d"}`)
 	var out strings.Builder

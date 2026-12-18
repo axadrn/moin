@@ -1,4 +1,3 @@
-// Package ctxkeys holds what a request carries for the templates.
 package ctxkeys
 
 import (
@@ -33,7 +32,6 @@ func WithRenderConfig(ctx context.Context, cfg config.RenderConfig) context.Cont
 	return context.WithValue(ctx, renderConfigKey, cfg)
 }
 
-// SignedIn says whether the request carries a valid moin cloud session.
 func SignedIn(ctx context.Context) bool {
 	in, _ := ctx.Value(signedInKey).(bool)
 	return in

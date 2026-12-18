@@ -8,9 +8,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
-// Guides lists the guides, newest first. Like the changelog it reads the
-// files on every request, so a new guide shows without a restart in
-// development.
 func Guides(files fs.FS) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		guides, err := service.Guides(files)
@@ -22,7 +19,6 @@ func Guides(files fs.FS) http.HandlerFunc {
 	}
 }
 
-// Guide shows one guide at /guides/{slug}.
 func Guide(files fs.FS) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		guides, err := service.Guides(files)

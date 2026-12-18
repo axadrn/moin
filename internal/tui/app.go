@@ -9,35 +9,28 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// keptLines is how many log lines the app screen keeps.
 const keptLines = 500
 
-// appScreen is one app opened with enter: its logs, following.
 type appScreen struct {
 	key    appKey
 	screen int
-	// stop ends the logs: it stops ssh and closes the pipe they come in.
-	stop  func()
-	lines *bufio.Scanner
+	stop   func()
+	lines  *bufio.Scanner
 
-	logs []string
-	// logsEnded says why the logs stopped, empty while they follow.
+	logs      []string
 	logsEnded string
 }
 
-// logLineMsg is one line of an app's logs.
 type logLineMsg struct {
 	screen int
 	line   string
 }
 
-// logsEndMsg says the logs of an app stopped.
 type logsEndMsg struct {
 	screen int
 	err    error
 }
 
-// openApp shows the app's logs and follows them.
 func (m *model) openApp(key appKey) tea.Cmd {
 	m.screens++
 	ctx, cancel := context.WithCancel(m.ctx)
@@ -57,7 +50,6 @@ func (m *model) openApp(key appKey) tea.Cmd {
 	}
 }
 
-// closeApp goes back to the list and stops the logs.
 func (m *model) closeApp() {
 	if m.app != nil {
 		m.app.stop()
@@ -65,7 +57,6 @@ func (m *model) closeApp() {
 	}
 }
 
-// nextLine waits for the next line of the logs.
 func nextLine(lines *bufio.Scanner, screen int) tea.Cmd {
 	return func() tea.Msg {
 		if lines.Scan() {
@@ -75,7 +66,6 @@ func nextLine(lines *bufio.Scanner, screen int) tea.Cmd {
 	}
 }
 
-// shown is the app screen a message is for, nil when it was closed.
 func (m *model) shown(screen int) *appScreen {
 	if m.app == nil || m.app.screen != screen {
 		return nil
@@ -106,8 +96,6 @@ func (m *model) gotLogsEnd(msg logsEndMsg) {
 	}
 }
 
-// why is the reason of a failure: what moin said on the server with ✗,
-// else the error in the CLI's words.
 func (m *model) why(err error, said string) string {
 	for line := range strings.Lines(said) {
 		if reason, ok := strings.CutPrefix(strings.TrimSpace(line), "✗ "); ok {
@@ -117,8 +105,6 @@ func (m *model) why(err error, said string) string {
 	return m.cli.Explain(err)
 }
 
-// cleanLine makes a log line safe to draw: no carriage return, tabs as
-// spaces.
 func cleanLine(line string) string {
 	line = strings.TrimRight(line, "\r")
 	return strings.ReplaceAll(line, "\t", "    ")

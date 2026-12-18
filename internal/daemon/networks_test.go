@@ -9,7 +9,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// onNetworks writes the networks of an app into its app.json.
 func onNetworks(t *testing.T, a *apps, app string, lines ...Network) {
 	t.Helper()
 	if err := a.change(app, func(state *App) error {
@@ -20,7 +19,6 @@ func onNetworks(t *testing.T, a *apps, app string, lines ...Network) {
 	}
 }
 
-// withServices gives an app's live release these services.
 func withServices(t *testing.T, a *apps, app string, services ...string) {
 	t.Helper()
 	config := map[string]any{}
@@ -30,10 +28,6 @@ func withServices(t *testing.T, a *apps, app string, services ...string) {
 	saveJSON(filepath.Join(a.releaseDir(app, 1), "compose.json"), map[string]any{"services": config})
 }
 
-// fakeContainers is a docker of one container per app, <app>-web-1 of
-// the service web on <app>_default and on the networks of on, and the
-// networks of moin's ours. Calls that match fail fail. It returns the
-// log of the calls.
 func fakeContainers(t *testing.T, ours, on, fail string) string {
 	t.Helper()
 	calls := filepath.Join(t.TempDir(), "calls")
@@ -51,7 +45,6 @@ esac
 	return calls
 }
 
-// changes are the calls that change networks.
 func changes(t *testing.T, calls string) []string {
 	t.Helper()
 	list := []string{}
@@ -65,8 +58,6 @@ func changes(t *testing.T, calls string) []string {
 	return list
 }
 
-// TestAddNetworkRefuses: what ChangeNetworkHere stops at, with app.json and
-// Docker as they were.
 func TestAddNetworkRefuses(t *testing.T) {
 	a := newApps(t.TempDir())
 	for _, app := range []string{"shop-api", "shop-api-db", "shop", "web"} {
@@ -86,7 +77,6 @@ func TestAddNetworkRefuses(t *testing.T) {
 		{"shop-api-db", "shop", "", "shop-api answers to shop-api-db on shop already"},
 		{"shop", "shop", "api-db", "shop-api answers to shop-api-db on shop already"},
 		{"gone", "shop", "", "no such app"},
-		// A network moin cannot make, like one of Docker's own.
 		{"web", "bridge", "", "make the network bridge"},
 	} {
 		_, err := ChangeNetworkHere(t.Context(), filepath.Dir(a.dir), true, test.app, test.name, test.service)
@@ -107,9 +97,6 @@ func TestAddNetworkRefuses(t *testing.T) {
 	}
 }
 
-// TestAddNetwork: the first app makes the network and joins it right
-// away, the next joins it, and nothing restarts. A container that cannot
-// join puts it all back.
 func TestAddNetwork(t *testing.T) {
 	a := newApps(t.TempDir())
 	dir := filepath.Dir(a.dir)
@@ -152,8 +139,6 @@ func TestAddNetwork(t *testing.T) {
 	}
 }
 
-// TestRemoveNetwork: an app leaves right away. The network stays while an
-// app is on it, stopped ones too, and goes with the last.
 func TestRemoveNetwork(t *testing.T) {
 	a := newApps(t.TempDir())
 	dir := filepath.Dir(a.dir)
@@ -185,8 +170,6 @@ func TestRemoveNetwork(t *testing.T) {
 	}
 }
 
-// TestNetworksHere lists each network with its apps and the names they
-// answer to, stopped apps too.
 func TestNetworksHere(t *testing.T) {
 	a := newApps(t.TempDir())
 	for _, app := range []string{"shop-api", "shop-db", "blog"} {
@@ -214,10 +197,6 @@ func TestNetworksHere(t *testing.T) {
 	}
 }
 
-// TestJoinNetworks: a container joins the networks of its service under
-// its app's name there, connects again when it is on one under another
-// name, and leaves those of moin's it is no longer on. The app's own
-// networks stay.
 func TestJoinNetworks(t *testing.T) {
 	a := newApps(t.TempDir())
 	liveApp(t, a, "shop-api")
@@ -237,8 +216,6 @@ func TestJoinNetworks(t *testing.T) {
 	}
 }
 
-// TestUpAppJoinsBeforeTheStart: an app on a network has compose make its
-// containers, joins them, and only then starts them, made anew once.
 func TestUpAppJoinsBeforeTheStart(t *testing.T) {
 	a := newApps(t.TempDir())
 	liveApp(t, a, "shop-api")
@@ -266,8 +243,6 @@ func TestUpAppJoinsBeforeTheStart(t *testing.T) {
 	}
 }
 
-// TestCheckNetworks: a deploy keeps a service of the app's networks, and
-// gives it no hostname or container_name but its name there.
 func TestCheckNetworks(t *testing.T) {
 	a := newApps(t.TempDir())
 	liveApp(t, a, "shop-api")
@@ -298,8 +273,6 @@ func TestCheckNetworks(t *testing.T) {
 	}
 }
 
-// TestRemoveLeavesTheNetworks: apps rm takes the app off its networks,
-// and names the one no app is on any more, which goes. Others stay.
 func TestRemoveLeavesTheNetworks(t *testing.T) {
 	a := newApps(t.TempDir())
 	liveApp(t, a, "shop-api")

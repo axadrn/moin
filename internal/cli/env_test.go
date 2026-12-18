@@ -12,8 +12,6 @@ import (
 	"testing"
 )
 
-// fakeServer puts an ssh in PATH that notes its arguments and its stdin
-// and answers answer.
 func fakeServer(t *testing.T, answer string) (runs, stdin string) {
 	t.Helper()
 	testLaptop(t)
@@ -24,7 +22,6 @@ func fakeServer(t *testing.T, answer string) (runs, stdin string) {
 		t.Skip("no cat")
 	}
 	tr, _ := exec.LookPath("tr")
-	// The words come quoted, like 'env' 'set': runs keeps them without.
 	fake := "#!/bin/sh\necho \"$@\" | " + tr + " -d \"'\" >> " + runs + "\n" + cat + " >> " + stdin + "\nprintf '%s' '" + answer + "'\n"
 	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755); err != nil {
 		t.Fatal(err)
@@ -39,8 +36,6 @@ func readFile(t *testing.T, name string) string {
 	return string(body)
 }
 
-// TestEnvSetNeverTakesTheValueAsAnArgument: KEY=value on the command line
-// would stay in the shell history, so moin refuses it and runs nothing.
 func TestEnvSetNeverTakesTheValueAsAnArgument(t *testing.T) {
 	runs, _ := fakeServer(t, "")
 	for _, args := range [][]string{{"API_KEY=hunter22", "--app", "shop"}, {"shop", "API_KEY=hunter22", "--server", "prod"}, {"API_KEY=hunter22", "--app", "shop", "--server", "root@prod"}} {
@@ -58,8 +53,6 @@ func TestEnvSetNeverTakesTheValueAsAnArgument(t *testing.T) {
 	}
 }
 
-// TestEnvSetBeforeTheFirstDeploy: the value comes on stdin and goes to
-// the server on stdin.
 func TestEnvSetBeforeTheFirstDeploy(t *testing.T) {
 	runs, stdin := fakeServer(t, `{"added":["API_KEY"],"replaced":[],"removed":[],"live":false}`)
 	var out bytes.Buffer
@@ -77,9 +70,6 @@ func TestEnvSetBeforeTheFirstDeploy(t *testing.T) {
 	}
 }
 
-// TestEnvSetFromAFile: --file shows the names it sets, never a value, and
-// without a terminal changes nothing unless --yes. The server gets the
-// file on stdin, under set-file, which keeps the names not in it.
 func TestEnvSetFromAFile(t *testing.T) {
 	runs, stdin := fakeServer(t, `{"added":["API_KEY"],"replaced":["PORT"],"removed":[],"live":false}`)
 	file := filepath.Join(t.TempDir(), "prod.env")
@@ -111,8 +101,6 @@ func TestEnvSetFromAFile(t *testing.T) {
 	}
 }
 
-// TestEnvSetFromStdin: --file - reads the .env text from stdin, which is
-// then no terminal to ask on: it needs --yes.
 func TestEnvSetFromStdin(t *testing.T) {
 	_, stdin := fakeServer(t, `{"added":["API_KEY"],"replaced":[],"removed":[],"live":false}`)
 	err := envSet(context.Background(), []string{"--file", "-", "--app", "shop", "--server", "prod"}, strings.NewReader("API_KEY=hunter22\n"), &bytes.Buffer{})
@@ -131,9 +119,6 @@ func TestEnvSetFromStdin(t *testing.T) {
 	}
 }
 
-// TestEnvSetNameOrFile: a name and --file together stop, before ssh, even
-// without --server. A file with a line that is no KEY=value stops before
-// it shows a name, which may be a secret.
 func TestEnvSetNameOrFile(t *testing.T) {
 	runs, _ := fakeServer(t, "")
 	for _, args := range [][]string{
@@ -156,8 +141,6 @@ func TestEnvSetNameOrFile(t *testing.T) {
 	}
 }
 
-// TestEnvRmAsksFirst: without a terminal it needs --yes; then the server
-// removes the one name.
 func TestEnvRmAsksFirst(t *testing.T) {
 	runs, _ := fakeServer(t, `{"added":[],"replaced":[],"removed":["API_KEY"],"live":false}`)
 	err := envRm(context.Background(), []string{"API_KEY", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{})
@@ -180,7 +163,6 @@ func TestEnvRmAsksFirst(t *testing.T) {
 	}
 }
 
-// TestEnvNamesTheApp: moin env names the app and its server.
 func TestEnvNamesTheApp(t *testing.T) {
 	fakeServer(t, `["API_KEY"]`)
 	var out bytes.Buffer
@@ -189,8 +171,6 @@ func TestEnvNamesTheApp(t *testing.T) {
 	}
 }
 
-// TestEnvOfEveryApp: moin env lists the names of every app, each under
-// its name and server. --app and --server narrow it.
 func TestEnvOfEveryApp(t *testing.T) {
 	testLaptop(t)
 	dir := t.TempDir()
@@ -207,8 +187,6 @@ func TestEnvOfEveryApp(t *testing.T) {
 	}
 }
 
-// One app whose env cannot be read leaves the others in the list, and a
-// list of many apps hints at no one of them.
 func TestEnvListGoesOn(t *testing.T) {
 	testLaptop(t)
 	dir := t.TempDir()
@@ -230,7 +208,6 @@ func TestEnvListGoesOn(t *testing.T) {
 	}
 }
 
-// TestCompose prints the file as it is, or as JSON.
 func TestCompose(t *testing.T) {
 	fakeServer(t, `{"app":"shop","release":3,"compose":"name: moin-shop\n"}`)
 	var out bytes.Buffer
@@ -246,8 +223,6 @@ func TestCompose(t *testing.T) {
 	}
 }
 
-// TestRemoveAppAsksFirst: without a terminal it needs --yes; then the
-// server removes it.
 func TestRemoveAppAsksFirst(t *testing.T) {
 	runs, _ := fakeServer(t, "")
 	err := removeApp(context.Background(), []string{"--app", "shop", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{})
@@ -266,8 +241,6 @@ func TestRemoveAppAsksFirst(t *testing.T) {
 	}
 }
 
-// A list where every app failed, like against a server of another
-// version, fails too: it never says there is nothing.
 func TestListWhereEveryAppFailed(t *testing.T) {
 	testLaptop(t)
 	dir := t.TempDir()

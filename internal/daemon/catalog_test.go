@@ -16,8 +16,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// TestCatalogSource: a catalog deploy takes its compose file from the
-// catalog built into the daemon, and nothing for a name it does not have.
 func TestCatalogSource(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "src")
 	if err := catalogSource("umami", src); err != nil {
@@ -34,9 +32,6 @@ func TestCatalogSource(t *testing.T) {
 	}
 }
 
-// TestCatalogAddress: a catalog app knows its address from the first
-// start: its first domain, else its instant address. An address that is
-// still the instant address follows the first domain; one you set stays.
 func TestCatalogAddress(t *testing.T) {
 	a := newApps(t.TempDir())
 	instant := &protocol.Domains{Instant: "sslip.io", InstantIP: "203.0.113.7"}
@@ -47,7 +42,6 @@ func TestCatalogAddress(t *testing.T) {
 	if env["APP_URL"] != "https://umami.203-0-113-7.sslip.io" || env["APP_DOMAIN"] != "umami.203-0-113-7.sslip.io" || env["VERSION"] != "latest" {
 		t.Fatalf("instant: %v", env)
 	}
-	// moin deploy --catalog umami --domain, or moin domains add.
 	if err := a.addDomainLine("umami", "Stats.example.com"); err != nil {
 		t.Fatal(err)
 	}
@@ -70,15 +64,12 @@ func TestCatalogAddress(t *testing.T) {
 	if env["APP_URL"] != "https://mine.example.com" || env["APP_DOMAIN"] != "stats.example.com" {
 		t.Fatalf("set by hand: %v", env)
 	}
-	// Another app has it already.
 	os.MkdirAll(a.appDir("blog"), 0o700)
 	if err := a.addDomainLine("blog", "other.example.com"); err == nil || !strings.Contains(err.Error(), "umami") {
 		t.Errorf("a domain of another app: %v", err)
 	}
 }
 
-// TestUpdateApp: moin update --app <app> --server <server> is for a catalog app, with a version
-// that can be an image tag.
 func TestUpdateApp(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
@@ -99,10 +90,6 @@ func TestUpdateApp(t *testing.T) {
 	}
 }
 
-// TestCatalogDatabases: the database an app.md names is one moin finds in
-// its compose file and backs up. An app with SQLite or no database line
-// runs no database service. A database inside the app's own container
-// gets no copies, so the catalog page must not promise one.
 func TestCatalogDatabases(t *testing.T) {
 	folders, _ := fs.ReadDir(catalog.Files, ".")
 	for _, folder := range folders {

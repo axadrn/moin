@@ -26,17 +26,11 @@ import (
 	"github.com/axadrn/moin/internal/watcher"
 )
 
-// A moin cloud without a bucket takes no copies, and says so.
 func TestNoCopies(t *testing.T) {
 	server, _, _ := testSite(t)
 	postJSON(t, http.DefaultClient, server.URL+"/api/copies", "token", map[string]any{"app": "shop"}, http.StatusServiceUnavailable, nil)
 }
 
-// A server sends a copy and the CLI downloads it, as the daemon and the
-// CLI do, against a real S3. Run with a local SeaweedFS:
-//
-//	docker run -d -p 127.0.0.1:19100:8333 chrislusf/seaweedfs server -s3
-//	MOIN_TEST_S3=http://127.0.0.1:19100 go test ./cloud/internal/routes/
 func TestCopyRoundTrip(t *testing.T) {
 	endpoint := os.Getenv("MOIN_TEST_S3")
 	if endpoint == "" {
@@ -75,12 +69,10 @@ func TestCopyRoundTrip(t *testing.T) {
 	start := map[string]any{"app": "shop", "database": "/data/app.db", "made_at": time.Now().UTC(), "size": len(body)}
 
 	postJSON(t, http.DefaultClient, server.URL+"/api/copies", "wrong", start, http.StatusUnauthorized, nil)
-	// A trial that is over takes no copies.
 	if err := store.StartTrial(space.ID, time.Now().Add(-31*24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	postJSON(t, http.DefaultClient, server.URL+"/api/copies", token, start, http.StatusPaymentRequired, nil)
-	// The daemon asks with an empty body whether copies are taken.
 	postJSON(t, http.DefaultClient, server.URL+"/api/copies", token, map[string]any{}, http.StatusPaymentRequired, nil)
 	if err := store.SetBilling(space.ID, workspace.Billing{Status: "paid"}); err != nil {
 		t.Fatal(err)

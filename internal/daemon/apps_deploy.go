@@ -20,10 +20,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// recoverDeploys ends the deploys a stopped command left running, like one
-// whose SSH connection broke: the record of the app's newest deploy still
-// says running, and nobody holds the app's lock. The daemon runs it when
-// it starts and every minute.
 func (a *apps) recoverDeploys(ctx context.Context) {
 	for _, app := range a.names() {
 		if a.deploying(app) == 0 {
@@ -31,7 +27,6 @@ func (a *apps) recoverDeploys(ctx context.Context) {
 		}
 		unlock, ok := tryFileLock(a.lockFile(app))
 		if !ok {
-			// The deploy still runs.
 			continue
 		}
 		if number := a.deploying(app); number > 0 {
@@ -41,8 +36,6 @@ func (a *apps) recoverDeploys(ctx context.Context) {
 	}
 }
 
-// deploying is the number of the app's newest deploy while its record says
-// it runs, else 0.
 func (a *apps) deploying(app string) int {
 	numbers := a.releases(app)
 	if len(numbers) == 0 {
@@ -55,13 +48,9 @@ func (a *apps) deploying(app string) int {
 	return newest
 }
 
-// endDeploy ends a deploy whose command stopped. If it got as far as
-// being the current version, it worked. If not, the current version
-// starts again, as after any failed deploy.
 func (a *apps) endDeploy(ctx context.Context, app string, number int) {
 	current := a.current(app)
 	a.stopped(app, number, current == number)
-	// It may have stopped before it wrote the routes of the live release.
 	if err := a.writeRoutes(app); err != nil {
 		slog.Warn("write the routes of the proxy", "app", app, "error", err)
 	}
@@ -81,51 +70,24 @@ func (a *apps) endDeploy(ctx context.Context, app string, number int) {
 	}
 }
 
-// release is one deploy on its way to running. Every step of the deploy
-// reads from it and writes down what it found.
 type release struct {
-	// start is what was asked for. A deploy without source takes the
-	// image of the running release into start.Image.
-	start protocol.DeployStart
-	// server is the config of the server when the deploy started.
-	server Config
-	// dir is the folder of this release.
-	dir string
-	// composeJSON is the compose.json moin runs for this release.
+	start       protocol.DeployStart
+	server      Config
+	dir         string
 	composeJSON string
-	// config is the compose file as moin read it, before finish filled it in.
-	config map[string]any
-	// detected is what moin found out about the app so far.
-	detected protocol.Detected
-	// running names the image of each service of the release a deploy
-	// without source or a rollback starts from: it runs them again.
-	running map[string]string
-	// envFile is the app's env file, which fills ${NAME} of every release,
-	// and env the values in it when the deploy started.
-	envFile string
-	env     map[string]string
-	// logf writes a line to the deploy log.
-	logf func(string, ...any)
-	// record is the deploy's log and record.
-	record *recorder
+	config      map[string]any
+	detected    protocol.Detected
+	running     map[string]string
+	envFile     string
+	env         map[string]string
+	logf        func(string, ...any)
+	record      *recorder
 }
 
-// hasSource reports whether a deploy brings source code to build.
 func hasSource(start protocol.DeployStart) bool {
 	return start.SourceFile != "" || start.Catalog != ""
 }
 
-// runDeploy runs the steps of one deploy in order: make the release, take
-// the compose file of an older release or fetch and build a new one, start
-// it, then follow its databases and clean up. A deploy without a number
-// gets the next one here, once it holds the app's lock: two deploys at
-// once, like one from your laptop and one of a branch the server follows,
-// never take the same number, and neither wipes the other's release. The
-// domains are read under the lock too, so a deploy that waited never
-// starts with a list older than app.json.
-// Every line goes to logf and to the release's deploy log, and the
-// release's record says how it ended (startRecord). A failed deploy is
-// marked failed before it lets go of the lock.
 func (a *apps) runDeploy(ctx context.Context, deploy *protocol.DeployStart, logf func(string, ...any)) (_ protocol.Detected, err error) {
 	if !protocol.ValidAppName(deploy.App) || deploy.Number < 0 {
 		return protocol.Detected{}, errors.New("invalid app name or deploy number")
@@ -175,8 +137,6 @@ func (a *apps) runDeploy(ctx context.Context, deploy *protocol.DeployStart, logf
 	return release.detected, nil
 }
 
-// newRelease writes into the release's release.json, which startRecord
-// made, its kind for prune.
 func (a *apps) newRelease(start protocol.DeployStart, record *recorder) (*release, error) {
 	server, err := LoadConfig()
 	if err != nil {
@@ -202,8 +162,6 @@ func (a *apps) newRelease(start protocol.DeployStart, record *recorder) (*releas
 	return &release{start: start, server: server, dir: dir, composeJSON: filepath.Join(dir, "compose.json"), envFile: a.envFile(start.App), env: env, logf: record.logf, record: record}, nil
 }
 
-// rollBack runs an older release again: its compose file and images, with
-// the env and the domains as they are now.
 func (a *apps) rollBack(ctx context.Context, release *release) error {
 	from := release.start.FromNumber
 	release.logf("rolling back to v%d", from)
@@ -224,18 +182,10 @@ func (a *apps) rollBack(ctx context.Context, release *release) error {
 		return err
 	}
 	saveJSON(filepath.Join(release.dir, "base.json"), release.config)
-	// An old release may come from before a rule, or its files may have
-	// changed since: writeCompose checks it as a new one.
 	return a.writeCompose(ctx, release)
 }
 
-// prepareRelease fetches the source, routes the app, writes compose.json and
-// builds or pulls its images. A deploy without source takes the image of
-// the running release into release.start.
 func (a *apps) prepareRelease(ctx context.Context, release *release) error {
-	// Asked before fetch: an image fetch takes from the running release is
-	// already on the server and needs no pull, and so is one the CLI sent
-	// with --image.
 	pull := release.start.Image != "" && !strings.HasPrefix(release.start.Image, project(release.start.App)+":")
 	err := a.fetch(ctx, release)
 	if err != nil {
@@ -250,8 +200,6 @@ func (a *apps) prepareRelease(ctx context.Context, release *release) error {
 	return a.build(ctx, release, pull)
 }
 
-// fetch fills in the release's compose file and findings, from its source
-// or, for a deploy without source, from the running release.
 func (a *apps) fetch(ctx context.Context, release *release) error {
 	if hasSource(release.start) {
 		return a.fetchSource(ctx, release)
@@ -259,8 +207,6 @@ func (a *apps) fetch(ctx context.Context, release *release) error {
 	return a.reuseRunningRelease(ctx, release)
 }
 
-// fetchSource takes the source from the catalog or unpacks the one the
-// CLI sent, and reads its compose file.
 func (a *apps) fetchSource(ctx context.Context, release *release) error {
 	start := release.start
 	src := filepath.Join(release.dir, "src")
@@ -277,8 +223,6 @@ func (a *apps) fetchSource(ctx context.Context, release *release) error {
 	if err != nil {
 		return err
 	}
-	// The source's .env fills ${VAR} of the compose file too, when the
-	// containers start: it goes next to compose.json (envArgs).
 	err = copyIfThere(filepath.Join(src, ".env"), filepath.Join(release.dir, ".env"))
 	if err != nil {
 		return err
@@ -287,7 +231,6 @@ func (a *apps) fetchSource(ctx context.Context, release *release) error {
 	return err
 }
 
-// copyIfThere copies the file from to to, 0600, when from is there.
 func copyIfThere(from, to string) error {
 	body, err := os.ReadFile(from)
 	if errors.Is(err, os.ErrNotExist) {
@@ -299,8 +242,6 @@ func copyIfThere(from, to string) error {
 	return writeWhole(to, body)
 }
 
-// catalogSource writes the compose file of the catalog app into src, from
-// the catalog built into this daemon.
 func catalogSource(app, src string) error {
 	compose, ok := catalog.Compose(app)
 	if !ok {
@@ -312,9 +253,6 @@ func catalogSource(app, src string) error {
 	return os.WriteFile(filepath.Join(src, "compose.yml"), compose, 0o644)
 }
 
-// reuseRunningRelease keeps the compose file of the running release and its
-// images. An image the deploy brings replaces the main one; without one the
-// deploy takes the running image.
 func (a *apps) reuseRunningRelease(ctx context.Context, release *release) error {
 	current := a.current(release.start.App)
 	if current == 0 {
@@ -335,8 +273,6 @@ func (a *apps) reuseRunningRelease(ctx context.Context, release *release) error 
 	return a.rebuildMissing(ctx, release)
 }
 
-// writeCompose routes the app, writes compose.json, pins its names and
-// makes sure the proxy runs when the app has an address.
 func (a *apps) writeCompose(ctx context.Context, release *release) error {
 	detected, err := route(release.start.App, release.detected, release.start.Domains)
 	release.detected = detected
@@ -355,7 +291,6 @@ func (a *apps) writeCompose(ctx context.Context, release *release) error {
 	if err != nil {
 		return err
 	}
-	// Before anything builds or starts: the file as it will run.
 	err = a.checkCompose(release)
 	if err != nil {
 		return err
@@ -370,13 +305,10 @@ func (a *apps) writeCompose(ctx context.Context, release *release) error {
 	return nil
 }
 
-// needsProxy reports whether the app has an address the proxy must serve.
 func needsProxy(detected protocol.Detected) bool {
 	return len(detected.Domains) > 0 || len(detected.ServiceDomains) > 0 || detected.Instant != ""
 }
 
-// build pulls the image built elsewhere, then builds the services that
-// build here.
 func (a *apps) build(ctx context.Context, release *release, pull bool) error {
 	start := release.start
 	detected := release.detected
@@ -406,8 +338,6 @@ func (a *apps) build(ctx context.Context, release *release, pull bool) error {
 		return nil
 	}
 	logf("building")
-	// A Railpack build reads the app's env as BuildKit secrets, from the
-	// env file, never from docker's own environment or its arguments.
 	err := a.run(ctx, logf, nil, a.composeArgs(start.App, release.composeJSON, "--progress", "plain", "build")...)
 	if err != nil {
 		return fmt.Errorf("build: %w", err)
@@ -415,13 +345,9 @@ func (a *apps) build(ctx context.Context, release *release, pull bool) error {
 	return nil
 }
 
-// startRelease starts the release and makes it the current one. When it
-// does not come up, the release before it starts again.
 func (a *apps) startRelease(ctx context.Context, release *release) error {
 	start := release.start
 	previous := a.current(start.App)
-	// A restart brings nothing new: it needs no copy, and compose would
-	// leave the containers as they are, so they are made again.
 	restart := start.SourceFile == "" && start.Image == "" && start.FromNumber == 0
 	if previous > 0 && !restart && !start.NoCopy {
 		if err := a.copyDataBefore(ctx, release); err != nil {
@@ -433,7 +359,6 @@ func (a *apps) startRelease(ctx context.Context, release *release) error {
 		return err
 	}
 	release.logf("starting")
-	// A deploy starts an app that was stopped on purpose.
 	err = a.change(start.App, func(state *App) error {
 		state.Stopped = false
 		return nil
@@ -452,7 +377,6 @@ func (a *apps) startRelease(ctx context.Context, release *release) error {
 	if err != nil {
 		return err
 	}
-	// The proxy joins the networks of the release that is current now.
 	err = a.connectProxy(ctx)
 	if err != nil {
 		return fmt.Errorf("connect the proxy: %w", err)
@@ -464,9 +388,6 @@ func (a *apps) startRelease(ctx context.Context, release *release) error {
 	return nil
 }
 
-// deployAgain is the deploy to type again: with its --catalog or its
-// --image, so it never sends a folder in their place. A deploy of a
-// follow or an update is no line of yours: it stays a template.
 func deployAgain(start protocol.DeployStart) string {
 	switch {
 	case start.Source == "follow" || start.Pull:
@@ -479,10 +400,6 @@ func deployAgain(start protocol.DeployStart) string {
 	return appCommand(start.App, "deploy")
 }
 
-// copyDataBefore makes a copy of each database just before the new release
-// touches the data. Without that copy there is no deploy: the way back
-// would be missing. --no-copy deploys all the same. A rollback is the way
-// back itself and waits for no bucket: it goes on without the copy.
 func (a *apps) copyDataBefore(ctx context.Context, release *release) error {
 	start := release.start
 	copies, err := a.backups.copyBefore(ctx, start.App)
@@ -498,12 +415,8 @@ func (a *apps) copyDataBefore(ctx context.Context, release *release) error {
 	return nil
 }
 
-// startPreviousAgain starts the release that ran before, after the new one
-// failed with startErr. It returns what the deploy failed with.
 func (a *apps) startPreviousAgain(ctx context.Context, release *release, previous int, startErr error) error {
 	start := release.start
-	// A release that did not come up stops all its containers, so none of
-	// them keeps writing while the next deploy checks its mounts.
 	stop := func() { _ = a.compose(ctx, start.App, release.composeJSON, release.logf, "stop") }
 	if previous <= 0 || previous == start.Number {
 		stop()
@@ -520,15 +433,12 @@ func (a *apps) startPreviousAgain(ctx context.Context, release *release, previou
 		stop()
 		return startErr
 	}
-	// It may run under a new project name now, with new container names.
 	if err := a.writeRoutes(start.App); err != nil {
 		release.logf("write the routes of the proxy: %s", err)
 	}
 	return fmt.Errorf("%w; v%d is running again", startErr, previous)
 }
 
-// afterStart notes the databases the running release has, which the
-// daemon copies from its next minute on, and drops old releases and images.
 func (a *apps) afterStart(ctx context.Context, release *release) {
 	databases, noBackup, caches, err := a.scanDatabases(ctx, release.composeJSON)
 	if err == nil {
@@ -545,7 +455,6 @@ func (a *apps) afterStart(ctx context.Context, release *release) {
 	a.cleanup(ctx, release.start.App)
 }
 
-// logDatabases tells the deploy log what moin backs up and what it cannot.
 func logDatabases(detected protocol.Detected, logf func(string, ...any)) {
 	for _, database := range detected.Databases {
 		if database.Service != "" {
@@ -562,9 +471,6 @@ func logDatabases(detected protocol.Detected, logf func(string, ...any)) {
 	}
 }
 
-// start brings the release up and checks that it stays up. --wait waits
-// until every service runs, and one with a Docker healthcheck until Docker
-// says it is healthy; one that is not fails the start.
 func (a *apps) start(ctx context.Context, app, composeJSON string, detected protocol.Detected, recreate bool, logf func(string, ...any)) error {
 	args := []string{"up", "-d", "--remove-orphans", "--wait", "--wait-timeout", strconv.Itoa(int(waitTimeout.Seconds()))}
 	if recreate {
@@ -574,11 +480,6 @@ func (a *apps) start(ctx context.Context, app, composeJSON string, detected prot
 	if err != nil {
 		return fmt.Errorf("start: %w", err)
 	}
-	// A process that crashes right after starting passes --wait without a
-	// healthcheck, and with its restart policy it may even be running again
-	// a moment later. One that restarts once while its database starts is
-	// fine: the service passes once it runs stableFor without a restart,
-	// and fails if it does not within startWindow.
 	running, err := a.stable(ctx, func() (bool, string) {
 		return a.serviceState(ctx, app, composeJSON, detected.Service)
 	})
@@ -586,8 +487,6 @@ func (a *apps) start(ctx context.Context, app, composeJSON string, detected prot
 		return err
 	}
 	if !running {
-		// The rollback replaces these containers, and their logs with them:
-		// keep the crash in the deploy log.
 		logf("last logs of %s:", detected.Service)
 		_ = a.compose(ctx, app, composeJSON, logf, "logs", "--no-color", "--tail", "20", detected.Service)
 		return fmt.Errorf("service %s keeps stopping right after it starts; see the deploy log", detected.Service)
@@ -595,8 +494,6 @@ func (a *apps) start(ctx context.Context, app, composeJSON string, detected prot
 	return nil
 }
 
-// serviceState says whether a service runs, and a fingerprint of its
-// restarts and containers for stable.
 func (a *apps) serviceState(ctx context.Context, app, composeJSON, service string) (bool, string) {
 	ids, err := a.runningContainers(ctx, app, composeJSON, service)
 	ids = strings.TrimSpace(ids)
@@ -604,13 +501,10 @@ func (a *apps) serviceState(ctx context.Context, app, composeJSON, service strin
 	return running, a.restartCount(ctx, app, composeJSON, service) + " " + ids
 }
 
-// runningContainers lists the IDs of a service's running containers.
 func (a *apps) runningContainers(ctx context.Context, app, composeJSON, service string) (string, error) {
 	return a.output(ctx, "docker", a.composeArgs(app, composeJSON, "ps", "--status", "running", "-q", service)...)
 }
 
-// restartCount is how often the first container of a service restarted,
-// "" when it has none.
 func (a *apps) restartCount(ctx context.Context, app, composeJSON, service string) string {
 	ids, _ := a.output(ctx, "docker", a.composeArgs(app, composeJSON, "ps", "-a", "-q", service)...)
 	containers := strings.Fields(ids)
@@ -621,17 +515,12 @@ func (a *apps) restartCount(ctx context.Context, app, composeJSON, service strin
 	return strings.TrimSpace(count)
 }
 
-// The window a started service gets to settle: it passes once it runs for
-// stableFor with nothing about it changing, and fails after startWindow.
 var (
 	stableFor   = 10 * time.Second
 	startWindow = 30 * time.Second
 	stableTick  = time.Second
 )
 
-// stable polls state, which says whether the service runs and a fingerprint
-// of its restarts, until it has run unchanged for stableFor. It reports
-// false when startWindow ends first.
 func (a *apps) stable(ctx context.Context, state func() (bool, string)) (bool, error) {
 	deadline := time.Now().Add(startWindow)
 	var since time.Time
@@ -658,10 +547,6 @@ func (a *apps) stable(ctx context.Context, state func() (bool, string)) (bool, e
 	}
 }
 
-// rebuildMissing lets finish build again the images of built services that
-// are gone from the server, as after docker image prune, from the source
-// their release kept. Without it compose would try to pull them. The main
-// service is left alone when it runs another image.
 func (a *apps) rebuildMissing(ctx context.Context, release *release) error {
 	replaced := release.start.Image != ""
 	services, _ := release.config["services"].(map[string]any)
@@ -687,13 +572,6 @@ func (a *apps) rebuildMissing(ctx context.Context, release *release) error {
 	return nil
 }
 
-// pinImages pins the image of every service that does not build here, the
-// way pinImage pins the main one: compose.json names each by its content,
-// so a restart or a rollback of this release runs these very images, even
-// when their tag has moved or the registry deleted them. base.json keeps
-// the tags, which the next deploy from source and moin update take. An
-// image that is not on the server yet is pulled first, and so is one whose
-// service says pull_policy: always.
 func (a *apps) pinImages(ctx context.Context, release *release) error {
 	app := release.start.App
 	config, err := readJSON(release.composeJSON)
@@ -741,15 +619,12 @@ func (a *apps) pinImages(ctx context.Context, release *release) error {
 	return os.WriteFile(release.composeJSON, body, 0o600)
 }
 
-// pull fetches the main service's image.
 func (a *apps) pull(ctx context.Context, release *release) error {
 	return a.run(ctx, release.logf, nil, a.composeArgs(release.start.App, release.composeJSON, "--progress", "plain", "pull", release.detected.Service)...)
 }
 
 var imagePattern = regexp.MustCompile(`"image": "([^"]+)"`)
 
-// prune keeps the newest releases and the images they use. The images of
-// the releases it removes stay in app.json for the cleanup.
 func (a *apps) prune(ctx context.Context, app string) {
 	a.rememberImages(app)
 	entries, _ := os.ReadDir(filepath.Join(a.appDir(app), "releases"))
@@ -770,25 +645,16 @@ func (a *apps) prune(ctx context.Context, app string) {
 		}
 		build := kind == releaseBuild
 		if kind == "" {
-			// A release from before its kind was kept: one with a source was
-			// a build. Keeping an old image deploy a little longer is harmless.
 			_, err := os.Stat(filepath.Join(a.releaseDir(app, number), "src"))
 			build = err == nil
 		}
 		releases = append(releases, protocol.Release{Number: number, Build: build})
 	}
 	kept := protocol.KeptReleases(releases, current)
-	// An image deploy, a restart or a rollback runs from the source of an
-	// older release: its build, its env files and its mounts are there. That
-	// release stays while a kept one names it.
 	named := a.sourcesNamed(app, kept)
 	for _, number := range named {
 		kept[number] = true
 	}
-	// A failed deploy keeps only its log and its record, as long as a
-	// release without a build would stay. One whose source a kept release
-	// names keeps it, like a release a broken file marked failed in the
-	// move to release.json.
 	for _, number := range failed {
 		if kept[number] && !slices.Contains(named, number) {
 			a.keepRecordOnly(app, number)
@@ -817,10 +683,6 @@ func (a *apps) prune(ctx context.Context, app string) {
 	}
 }
 
-// sourcesNamed are the releases whose source the compose files of the
-// releases in numbers name, as releases/<n>/src: compose.json for its
-// mounts and env files, and base.json for the build an image deploy or a
-// restart takes along, which compose.json leaves out.
 func (a *apps) sourcesNamed(app string, numbers map[int]bool) []int {
 	pattern := regexp.MustCompile(regexp.QuoteMeta(filepath.Join(a.appDir(app), "releases")+"/") + `([0-9]+)/src[/"]`)
 	found := []int{}
@@ -836,17 +698,12 @@ func (a *apps) sourcesNamed(app string, numbers map[int]bool) []int {
 	return found
 }
 
-// The kind of a release says what it brought: a build (source or
-// image), an apply without a build (restart, domains, rollback) or a failed
-// deploy. prune keeps releases by it.
 const (
 	releaseBuild  = "build"
 	releaseApply  = "apply"
 	releaseFailed = "failed"
 )
 
-// markFailed marks the release of a failed deploy, unless it is running.
-// The caller holds the app's lock.
 func (a *apps) markFailed(app string, number int) {
 	if !protocol.ValidAppName(app) || number < 1 {
 		return

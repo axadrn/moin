@@ -13,15 +13,11 @@ import (
 	"github.com/axadrn/moin/cloud/internal/service"
 )
 
-// roadmapContent is a docs/roadmap.md as the site reads it.
 func roadmapContent(t *testing.T) fs.FS {
 	t.Helper()
 	return fstest.MapFS{"docs/roadmap.md": {Data: []byte("---\ntitle: Roadmap\ndescription: What comes next\n---\n\nWhat moin does.\n\n## Now\n\n- **Deploys**: with [Deploy](/docs/deploy) and `moin status`.\n- **`--json`** on every reading command. [CLI](/docs/cli)\n\n## Later\n\n- **Watcher**: see [#1](https://github.com/axadrn/moin/issues/1).\n")}}
 }
 
-// TestRoadmapIsCardsFromTheDocsPage: every heading of docs/roadmap.md is a
-// card with its list as rows, an item that ends with a link is a link
-// itself, and the links in the text still work.
 func TestRoadmapIsCardsFromTheDocsPage(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	Roadmap(roadmapContent(t))(recorder, httptest.NewRequest(http.MethodGet, "/roadmap", nil))
@@ -56,8 +52,6 @@ func TestDocsRoadmapMovedButItsMarkdownStays(t *testing.T) {
 	}
 }
 
-// TestChangelogIsATimeline: one entry per version with its anchor, the
-// newest open and the others closed, and the feed's links still land.
 func TestChangelogIsATimeline(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	Changelog(os.DirFS(filepath.Join("..", "..", "content")))(recorder, httptest.NewRequest(http.MethodGet, "/changelog", nil))

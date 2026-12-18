@@ -13,10 +13,6 @@ import (
 	"github.com/axadrn/moin/internal/report"
 )
 
-// View is everything the pages of a watcher show, ready to print: what
-// needs you, every server and its apps, recent outages, the last proven
-// restores. moin cloud shows the same pages. NeedsYou is every Need of
-// every server as one line, the server's name first.
 type View struct {
 	Name     string
 	NeedsYou []string
@@ -25,32 +21,19 @@ type View struct {
 	Checks   []CheckView
 }
 
-// ServerView is one server with its apps. ServerView, AppView and
-// LineView each have a Problem when they are red, nil when they are fine.
-// A server's Problem is that it is silent or never reported; Problems are
-// what it says is wrong itself.
 type ServerView struct {
 	Name, Version, State string
-	// Reported is when the last report came, short: "4m ago". Empty
-	// before the first.
-	Reported string
-	// Silent is true while the server does not report.
-	Silent   bool
-	Problem  *Need
-	Problems []Need
-	OK       bool
-	Apps     []AppView
-	// Knocks are what the server's firewall dropped, as its last report
-	// said; nil while it counted none.
-	Knocks *report.Knocks
-	// Outdated is true when the server runs an older moin than Latest,
-	// the newest release. Latest is empty when it is not.
-	Outdated bool
-	Latest   string
+	Reported             string
+	Silent               bool
+	Problem              *Need
+	Problems             []Need
+	OK                   bool
+	Apps                 []AppView
+	Knocks               *report.Knocks
+	Outdated             bool
+	Latest               string
 }
 
-// AppView is one app of a server. Stopped is true while it is stopped
-// on purpose: grey, not red.
 type AppView struct {
 	Name, State        string
 	Problem            *Need
@@ -58,21 +41,15 @@ type AppView struct {
 	Domains, Databases []LineView
 }
 
-// LineView is one domain or one database of an app.
 type LineView struct {
 	Name, State string
 	Problem     *Need
 }
 
-// Need is one thing on a server that needs you, in one shape for every
-// kind: what is wrong as a short sentence, the detail of it, and the
-// command on your laptop that settles it. Detail and Command may be empty.
 type Need struct {
 	What, Detail, Command string
 }
 
-// String is the need as one line: "The disk is 93% full." or "SSH is
-// open. On your laptop: moin secure --server prod".
 func (n Need) String() string {
 	line := n.What
 	if n.Detail != "" {
@@ -84,27 +61,22 @@ func (n Need) String() string {
 	return line
 }
 
-// OutageView is one outage: a silent server or a domain that was down.
-// Server is the server it belongs to.
 type OutageView struct {
 	Server, What, From, Lasted, Reason string
 	Open                               bool
 }
 
-// CheckView is one restore check a daemon reported, on Server.
 type CheckView struct {
 	Server, What, At, Result string
 	OK                       bool
 }
 
-// View is what the watcher's pages show now.
 func (w *Watcher) View() View {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.view(time.Now())
 }
 
-// view is what the pages show at now. The caller holds w.mu.
 func (w *Watcher) view(now time.Time) View {
 	v := View{Name: build.Name}
 	for _, name := range w.servers {
@@ -156,7 +128,6 @@ func (w *Watcher) view(now time.Time) View {
 	return v
 }
 
-// ServerView is one server with its apps, from its newest report.
 func (w *Watcher) serverView(name string, now time.Time) ServerView {
 	srv := w.state.Servers[name]
 	if srv == nil {
@@ -166,7 +137,6 @@ func (w *Watcher) serverView(name string, now time.Time) ServerView {
 	if build.NewerVersion(w.latest, srv.Report.Version) {
 		server.Outdated, server.Latest = true, w.latest
 	}
-	// What a silent server said last is old: the silence says more.
 	if srv.Silent {
 		server.Silent = true
 		server.Problem = &Need{What: "Stopped reporting " + ago(now, srv.Received) + ".", Command: "ssh " + name}
@@ -193,10 +163,6 @@ func (w *Watcher) serverView(name string, now time.Time) ServerView {
 	return server
 }
 
-// sentences makes what a daemon says is wrong into the shape of a Need:
-// its first sentence, and the rest. The name of the server in front goes,
-// the page says it already. The first letter is upper case, unless the
-// sentence starts with the name of an app.
 func sentences(server string, apps []string, text string) (what, detail string) {
 	text = strings.TrimPrefix(strings.TrimSpace(text), server+": ")
 	what, detail, _ = strings.Cut(text, ". ")
@@ -206,8 +172,6 @@ func sentences(server string, apps []string, text string) (what, detail string) 
 	return sentence(what), period(detail)
 }
 
-// sentence starts text with an upper-case letter and ends it with a full
-// stop.
 func sentence(text string) string {
 	r, size := utf8.DecodeRuneInString(text)
 	if size == 0 {
@@ -216,8 +180,6 @@ func sentence(text string) string {
 	return period(string(unicode.ToUpper(r)) + text[size:])
 }
 
-// period ends a sentence with a full stop, unless it is empty or ends
-// already.
 func period(text string) string {
 	text = strings.TrimSpace(text)
 	if text == "" || strings.HasSuffix(text, ".") || strings.HasSuffix(text, "?") || strings.HasSuffix(text, "!") {
@@ -226,8 +188,6 @@ func period(text string) string {
 	return text + "."
 }
 
-// databaseName names a database of an app once when it is called like the
-// app, and as "main in shop" when not.
 func databaseName(name, app string) string {
 	if name == app {
 		return name
@@ -235,8 +195,6 @@ func databaseName(name, app string) string {
 	return name + " in " + app
 }
 
-// AppView is one app: running or not, its domains as seen from outside,
-// its databases with the last copy and the last proven restore.
 func (w *Watcher) appView(server string, app report.App, now time.Time) AppView {
 	a := AppView{Name: app.Name, State: "v" + strconv.Itoa(app.Release) + " running"}
 	switch {
@@ -261,7 +219,6 @@ func (w *Watcher) appView(server string, app report.App, now time.Time) AppView 
 	return a
 }
 
-// domainLine says whether a domain answers from outside.
 func (w *Watcher) domainLine(name string, running bool) LineView {
 	d := w.state.Domains[name]
 	switch {
@@ -276,15 +233,10 @@ func (w *Watcher) domainLine(name string, running bool) LineView {
 	return LineView{Name: name, State: "up"}
 }
 
-// shortReason is why a visit of domain failed, without the domain where
-// it stands next to it: "DNS has no address for shop.example.com" is
-// "DNS has no address". Alerts keep the whole reason.
 func shortReason(reason, domain string) string {
 	return strings.TrimSuffix(reason, " for "+domain)
 }
 
-// databaseLine says when the last copy was made and which copy a restore
-// last proved. A failed check or a backup error makes it red.
 func databaseLine(server, app string, db report.Database, now time.Time) LineView {
 	copied, proven := "No copy yet.", "Restore not proven yet."
 	if !db.LastCopy.IsZero() {
@@ -309,7 +261,6 @@ func databaseLine(server, app string, db report.Database, now time.Time) LineVie
 	return line
 }
 
-// NeedsYou lists what is red on a server, one Need each.
 func (server ServerView) NeedsYou() []Need {
 	var out []Need
 	if server.Problem != nil {
@@ -329,7 +280,6 @@ func (server ServerView) NeedsYou() []Need {
 	return out
 }
 
-// outageLine is one outage, newest first on the page.
 func outageLine(o outage, now time.Time) OutageView {
 	what := o.Server + " stopped reporting"
 	if o.Domain != "" {
@@ -344,7 +294,6 @@ func outageLine(o outage, now time.Time) OutageView {
 	return line
 }
 
-// checkLine is one restore check of a database, newest first on the page.
 func checkLine(server, app, database string, c report.Check) CheckView {
 	line := CheckView{Server: server, What: databaseName(database, app) + " on " + server, At: clock(c.At), OK: c.OK}
 	if c.OK {
@@ -358,7 +307,6 @@ func checkLine(server, app, database string, c report.Check) CheckView {
 	return line
 }
 
-// ago is how long ago t was, or "never".
 func ago(now, t time.Time) string {
 	if t.IsZero() {
 		return "never"

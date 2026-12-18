@@ -19,8 +19,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-// apps is `moin apps`: every app on every server, the table of `moin`.
-// --app and --server narrow it. `moin apps rm` removes one.
 func apps(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) > 0 && args[0] == "rm" {
 		return removeApp(ctx, args[1:], stdin, stdout)
@@ -28,9 +26,6 @@ func apps(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer)
 	return overview(ctx, "apps", args, stdout)
 }
 
-// removeApp is `moin apps rm`: the app goes from its server, with
-// its containers, images, releases, env and domains. Its volumes stay,
-// with its data, and so do its copies. It asks first.
 func removeApp(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("apps rm", "apps rm --app <app> --server <server> [--yes]").withApp().withYes()
 	if err := flags.parse(args); err != nil {
@@ -73,17 +68,12 @@ func removeApp(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 	})
 }
 
-// rollback is `moin rollback`: an older release runs again, with
-// the env and domains as they are now. On a terminal you pick it; --to v3
-// names it; without either, or with --yes, it is the release before.
 func rollback(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("rollback", "rollback --app <app> --server <server> [--to v3] [--yes] [--json]").withApp().withYes().withJSON()
 	to := flags.String("to", "", flags.does("to"))
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	// With --json, stdout is for the JSON alone: the questions and the
-	// log go to stderr.
 	log := stdout
 	if flags.json() {
 		ctx, log = onStderr(ctx, stdin), colors(os.Stderr)
@@ -109,9 +99,6 @@ func rollback(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	})
 }
 
-// rollbackTarget is the release to go back to: --to, else the one you
-// pick on a terminal, else 0, the one before, which the server finds.
-// yes takes the one before without asking.
 func rollbackTarget(ctx context.Context, server, app, to string, yes bool) (int, error) {
 	if to != "" {
 		return releaseNumber(to)
@@ -127,15 +114,12 @@ func rollbackTarget(ctx context.Context, server, app, to string, yes bool) (int,
 	return pickRelease(ctx, on, app, releases, time.Now())
 }
 
-// appReleases are the releases of app that can run again, newest first.
 func appReleases(ctx context.Context, server, app string, stderr io.Writer) ([]daemon.Release, error) {
 	var releases []daemon.Release
 	err := sshAnswer(ctx, server, []string{"releases", app}, nil, stderr, &releases)
 	return releases, err
 }
 
-// rollBack runs an older release of app again: number, or the one before
-// the live one when it is 0.
 func rollBack(ctx context.Context, server, app string, number int, log io.Writer) (daemon.Result, error) {
 	command := []string{"rollback", app}
 	if number > 0 {
@@ -144,8 +128,6 @@ func rollBack(ctx context.Context, server, app string, number int, log io.Writer
 	return runRelease(ctx, server, command, nil, log, "rolling back "+app)
 }
 
-// pickRelease asks which release to go back to, the cursor on the one
-// before the live one.
 func pickRelease(ctx context.Context, on tty, app string, releases []daemon.Release, now time.Time) (int, error) {
 	choices, cursor := releaseChoices(releases, now)
 	if cursor < 0 {
@@ -158,9 +140,6 @@ func pickRelease(ctx context.Context, on tty, app string, releases []daemon.Rele
 	return releases[index].Number, nil
 }
 
-// releaseChoices are the rows of a picker of releases, in the CLI and
-// the TUI alike: each with when, the code it runs, and live or the one
-// before. cursor is the row of the one before, or -1 when there is none.
 func releaseChoices(releases []daemon.Release, now time.Time) (choices []terminal.Choice, cursor int) {
 	cursor = -1
 	for index, release := range releases {
@@ -180,7 +159,6 @@ func releaseChoices(releases []daemon.Release, now time.Time) (choices []termina
 	return choices, cursor
 }
 
-// releaseNumber reads a release like v3 or 3.
 func releaseNumber(text string) (int, error) {
 	number, err := strconv.Atoi(strings.TrimPrefix(text, "v"))
 	if err != nil || number < 1 {
@@ -189,9 +167,6 @@ func releaseNumber(text string) (int, error) {
 	return number, nil
 }
 
-// restart is `moin restart|start|stop`. Restart and start run the
-// live release again, with the env and domains as they are now; stop
-// stops it until the next start.
 func restart(ctx context.Context, command string, args []string, stdout io.Writer) error {
 	flags := newFlags(command, command+" --app <app> --server <server>").withApp()
 	if err := flags.parse(args); err != nil {
@@ -218,14 +193,10 @@ func restart(ctx context.Context, command string, args []string, stdout io.Write
 	})
 }
 
-// restartApp runs the live release of app again, with its env and domains
-// as they are now. The steps go to log.
 func restartApp(ctx context.Context, server, app string, log io.Writer) (daemon.Result, error) {
 	return runRelease(ctx, server, []string{"restart", app}, nil, log, "starting "+app)
 }
 
-// logs is `moin logs [--follow]`: the last lines of the app's
-// containers, and with --follow what they write from then on.
 func logs(ctx context.Context, args []string, stdout io.Writer) error {
 	flags := newFlags("logs", "logs --app <app> --server <server> [--follow] [--tail 200] [--json]").withApp().withJSON()
 	tail := flags.Int("tail", 200, flags.does("tail"))
@@ -248,8 +219,6 @@ func logs(ctx context.Context, args []string, stdout io.Writer) error {
 			}
 			return printJSON(stdout, logLines(out.String()))
 		}
-		// On a terminal each line shows its time short and its
-		// container dimmed; in a pipe the lines stay as they come.
 		out := raw(stdout)
 		if isTTY(stdout) {
 			pretty := &lineWriter{w: stdout, format: terminal.AppLog}
@@ -259,7 +228,6 @@ func logs(ctx context.Context, args []string, stdout io.Writer) error {
 		written := &counter{w: out}
 		err := appLogs(ctx, server, app, *tail, *follow, written, os.Stderr)
 		if ctx.Err() != nil {
-			// Ctrl-C ends --follow: that is how it is meant to stop.
 			return nil
 		}
 		if err == nil && written.n == 0 {
@@ -269,7 +237,6 @@ func logs(ctx context.Context, args []string, stdout io.Writer) error {
 	})
 }
 
-// counter is a writer that counts the bytes that went through it.
 type counter struct {
 	w io.Writer
 	n int
@@ -281,8 +248,6 @@ func (c *counter) Write(p []byte) (int, error) {
 	return n, err
 }
 
-// appLogs writes the last tail lines of the app's containers to stdout,
-// and with follow what they write from then on, until ctx ends.
 func appLogs(ctx context.Context, server, app string, tail int, follow bool, stdout, stderr io.Writer) error {
 	command := []string{"logs", app, "--tail", strconv.Itoa(tail)}
 	if follow {
@@ -291,16 +256,12 @@ func appLogs(ctx context.Context, server, app string, tail int, follow bool, std
 	return sshRun(ctx, server, hereLine(command...), nil, stdout, stderr)
 }
 
-// logLine is one line of `moin logs --json`.
 type logLine struct {
 	Time      string `json:"time"`
 	Container string `json:"container"`
 	Line      string `json:"line"`
 }
 
-// logLines reads what docker compose logs --timestamps prints, a line like
-// "web-1  | 2026-11-27T16:39:08.672243096Z hello". A line without the
-// container or the time keeps them empty.
 func logLines(text string) []logLine {
 	lines := []logLine{}
 	for raw := range strings.Lines(text) {
@@ -310,8 +271,6 @@ func logLines(text string) []logLine {
 	return lines
 }
 
-// lineWriter writes each whole line through format, for logs on a
-// terminal. flush writes what is left of a last line.
 type lineWriter struct {
 	w      io.Writer
 	format func(string) string
@@ -339,9 +298,6 @@ func (l *lineWriter) flush() {
 	}
 }
 
-// execArgs splits `exec [flags] -- <command…>` at the first "--":
-// what comes before is moin's, what comes after is the command's own,
-// flags and all.
 func execArgs(args []string) (own, command []string) {
 	cut := slices.Index(args, "--")
 	if cut < 0 {
@@ -350,13 +306,10 @@ func execArgs(args []string) (own, command []string) {
 	return args[:cut], args[cut+1:]
 }
 
-// execCommand is `moin exec -- <command>`: it runs a command in the
-// app's container, on a terminal like a shell, and exits with its code.
 func execCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	own, command := execArgs(args)
 	flags := newFlags("exec", "exec --app <app> --server <server> [--service web] -- <command> [args]").withApp()
 	service := flags.String("service", "", flags.does("service"))
-	// Before parse: a stop there prints the line with -- <command>.
 	flags.command = command
 	if err := flags.parse(own); err != nil {
 		return err
@@ -380,8 +333,6 @@ func execCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	return onApp(ctx, flags, app, func(server string) error {
 		cmd := sshCommand(ctx, server, asRoot(hereLine(line...)), tty)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, raw(stdout), os.Stderr
-		// Every exit code is the command's own, also 97, 98 or 255: read
-		// as moin's, a command could run twice.
 		err := cmd.Run()
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {
@@ -391,7 +342,6 @@ func execCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	})
 }
 
-// appState is how an app runs, in a word with its color on a terminal.
 func appState(w io.Writer, app daemon.AppStatus) string {
 	return badge(w, terminal.State(app.State()), app.State())
 }

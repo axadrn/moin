@@ -9,8 +9,6 @@ import (
 	"testing"
 )
 
-// cliSignIn signs a CLI in through the browser, which is signed in, and
-// returns its session token.
 func cliSignIn(t *testing.T, server *httptest.Server, browser *http.Client) string {
 	t.Helper()
 	var login struct{ Secret, Code, URL string }
@@ -25,8 +23,6 @@ func cliSignIn(t *testing.T, server *httptest.Server, browser *http.Client) stri
 
 var cliRow = regexp.MustCompile(`(?s)>CLI</span>.*?name="session" value="([0-9a-f]{64})"`)
 
-// The settings page lists the browsers and CLIs signed in, and signs one
-// or all of them out. `moin watcher logout` signs its own CLI out.
 func TestSessions(t *testing.T) {
 	server, browser, mails := testSite(t)
 	signIn(t, server, browser, mails, "ada@example.com")
@@ -64,7 +60,6 @@ func TestSessions(t *testing.T) {
 	}
 }
 
-// getStatus gets address with a session token and wants status.
 func getStatus(t *testing.T, address, token string, status int) {
 	t.Helper()
 	request, _ := http.NewRequest(http.MethodGet, address, nil)

@@ -1,8 +1,3 @@
-// site.js: the little the pages of the site cannot do in plain HTML.
-
-// The mode switch in the footer: light or dark, kept in this browser.
-// applyMode is in the head of every page (layouts.Base), so the first paint
-// is in the right mode already.
 document.addEventListener("click", (event) => {
   if (!event.target.closest("[data-mode-toggle]")) return;
   const dark = !document.documentElement.classList.contains("dark");
@@ -12,8 +7,6 @@ document.addEventListener("click", (event) => {
   window.applyMode(dark ? "dark" : "light");
 });
 
-// Copy: a data-copy button copies its value, or the code its
-// data-copy-target names, and its icon turns into a check for a moment.
 document.addEventListener("click", async (event) => {
   const button = event.target.closest("[data-copy]");
   if (!button) return;
@@ -28,16 +21,11 @@ document.addEventListener("click", async (event) => {
   button.copyTimer = setTimeout(() => delete button.dataset.copied, 1400);
 });
 
-// The marquee: a row of posts that moves slowly to the left by itself, and
-// a hand can drag or swipe. It holds its posts twice: past the first copy
-// it jumps back by one copy, which looks the same, so the loop has no seam.
 const stillMotion = matchMedia("(prefers-reduced-motion: reduce)");
-let marqueeRest = 0; // the time the rows may move again
-let marqueeDrag = null; // a drag with the mouse: its row and last x
+let marqueeRest = 0;
+let marqueeDrag = null;
 const restMarquee = () => (marqueeRest = performance.now() + 2000);
 
-// Every frame: about 27 px a second, unless a hand is on it or was a
-// moment ago. row.x keeps the fraction of a pixel the browser rounds away.
 function driftMarquees() {
   for (const row of document.querySelectorAll("[data-marquee]")) {
     const half = row.scrollWidth / 2;
@@ -53,8 +41,6 @@ function driftMarquees() {
 }
 if (!stillMotion.matches && document.querySelector("[data-marquee]")) requestAnimationFrame(driftMarquees);
 
-// A hand on the row stops it for two seconds. A finger swipes the row
-// natively; the mouse drags it here.
 for (const type of ["touchstart", "wheel"]) {
   document.addEventListener(type, (event) => event.target.closest?.("[data-marquee]") && restMarquee(), { passive: true });
 }
@@ -85,8 +71,6 @@ for (const type of ["pointerup", "pointercancel"]) {
   });
 }
 
-// A drag is not a click: the link under the mouse stays shut. Links and
-// pictures are not dragged away either.
 document.addEventListener("click", (event) => {
   const row = event.target.closest("[data-marquee][data-dragged]");
   if (!row) return;
@@ -95,10 +79,6 @@ document.addEventListener("click", (event) => {
 }, true);
 document.addEventListener("dragstart", (event) => event.target.closest?.("[data-marquee]") && event.preventDefault());
 
-// Kill your SaaS subscriptions: a tick or the team size adds the bills up
-// again, the way the page first wrote them, and shows the command of each
-// ticked bill. The dock keeps the sum in view while the bills are on
-// screen and the sum is not.
 const killPage = document.querySelector("[data-kill]");
 const killMoney = (cents) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(cents / 100);
 document.addEventListener("change", (event) => {
@@ -141,8 +121,6 @@ if (killPage && killDock && "IntersectionObserver" in window) {
   watch(document.getElementById("swaps"), "swaps");
 }
 
-// Docs: mirror slide-over sheets (Menu from left, On this page from right)
-// on mobile/tablet, and active heading highlight while scrolling.
 const docsBackdrop = document.querySelector(".moin-docs-backdrop");
 const docsOpeners = [...document.querySelectorAll("[data-docs-open]")];
 if (docsBackdrop && docsOpeners.length > 0) {

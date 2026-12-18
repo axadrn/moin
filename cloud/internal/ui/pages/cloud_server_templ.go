@@ -14,15 +14,11 @@ import (
 	"github.com/axadrn/moin/internal/watcher"
 )
 
-// CloudServerProps is the page of one server: the workspace's bar, and
-// the server with its outages and restore checks.
 type CloudServerProps struct {
 	Cloud Cloud
 	watcher.ServerProps
 }
 
-// CloudServer is /cloud/servers/{name}: the watcher's page of one server,
-// under a head with the way to its copies.
 func CloudServer(p CloudServerProps) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

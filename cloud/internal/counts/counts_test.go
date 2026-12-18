@@ -93,8 +93,6 @@ func TestReportAndTotals(t *testing.T) {
 		t.Errorf("a silent server still counts: %+v", later)
 	}
 
-	// A report right after the last one counts nothing; the next in time
-	// counts what it held.
 	third := report.Report{Server: "prod", Apps: apps(map[string]int{"shop": 6, "blog": 1}), Knocks: &report.Knocks{Total: 140}}
 	if err := c.Report(&second, now, third, now.Add(time.Second)); err != nil {
 		t.Fatal(err)

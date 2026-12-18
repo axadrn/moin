@@ -2,21 +2,12 @@ package marketing
 
 import "github.com/axadrn/moin/internal/ui/components"
 
-// The parts of a brand page: a drawing on its ground, a color, and a line
-// of type.
-
-// Download is one file of a Ground: what the button says, where the file
-// is, and the name it saves as.
 type Download struct {
 	Label string
 	Href  string
 	Name  string
 }
 
-// GroundProps is a Ground. Scheme is "light" or "dark" to show the drawing
-// on that ground whatever the page's theme, empty for the page's own.
-// Caption names it, Verdict "no" marks it as what not to do. Files are
-// its downloads.
 type GroundProps struct {
 	Scheme  string
 	Caption string
@@ -24,8 +15,6 @@ type GroundProps struct {
 	Files   []Download
 }
 
-// Ground shows a drawing, its children, in the middle of a ground, with a
-// caption and its downloads under it.
 templ Ground(p GroundProps) {
 	<figure class="moin-ground" data-scheme={ p.Scheme }>
 		<div class="moin-ground-art">
@@ -51,8 +40,6 @@ templ Ground(p GroundProps) {
 	</figure>
 }
 
-// SwatchProps is a Swatch: its name, the token in components.css without
-// the dashes, and its value in the light and in the dark theme.
 type SwatchProps struct {
 	Name  string
 	Token string
@@ -60,8 +47,6 @@ type SwatchProps struct {
 	Dark  string
 }
 
-// Swatch is one color of the theme, light and dark side by side, each
-// drawn from the token itself.
 templ Swatch(p SwatchProps) {
 	<figure class="moin-swatch" style={ templ.SafeCSS("--swatch:var(--" + p.Token + ")") }>
 		<div class="moin-swatch-chips" aria-hidden="true">
@@ -79,14 +64,11 @@ templ Swatch(p SwatchProps) {
 	</figure>
 }
 
-// SpecimenProps is a Specimen: the name of a size and how it is set.
 type SpecimenProps struct {
 	Name string
 	Note string
 }
 
-// Specimen is one size of type: its name and how it is set, then the
-// size itself, live, as children. A few in a Card make a type scale.
 templ Specimen(p SpecimenProps) {
 	<div class="moin-specimen">
 		<div class="moin-stack" data-gap="1">

@@ -19,48 +19,8 @@ import (
 	"github.com/axadrn/moin/internal/build"
 )
 
-// DefaultConfigFile is the config of a server: its name, who watches it,
-// where alerts go, the bucket, how often each app is copied and what is
-// closed. Only root reads it, it holds the keys of the bucket. `moin
-// daemon` reads it every minute, so a change counts without a restart.
-// MOIN_CONFIG overrides it.
-//
-//	name: my-server
-//	former_names: [shop-server]
-//	watchers:
-//	  - url: https://watcher.example.com
-//	    token: …
-//	alerts:
-//	  - kind: telegram
-//	    token: …
-//	    chat_id: …
-//	  - kind: email
-//	    to: ada@example.com
-//	    smtp: smtp.example.com:587
-//	    user: alerts@example.com
-//	    password: …
-//	bucket:
-//	  endpoint: https://s3.example.com
-//	  region: auto
-//	  bucket: backups
-//	  path: moin
-//	  access_key: …
-//	  secret_key: …
-//	backup_key:
-//	  public: age1pq1…
-//	  confirmed: true
-//	backups:
-//	  apps:
-//	    my-app:
-//	      every: 15m
-//	      keep: 30d
-//	security:
-//	  ssh_on_tailscale: true
-//	  firewall: true
-//	  tunnel_token: …
 const DefaultConfigFile = "/etc/" + build.Name + "/config.yml"
 
-// ConfigFile returns MOIN_CONFIG, else DefaultConfigFile.
 func ConfigFile() string {
 	if file := build.Getenv("CONFIG"); file != "" {
 		return file
@@ -68,39 +28,24 @@ func ConfigFile() string {
 	return DefaultConfigFile
 }
 
-// Config is the config file of a server.
 type Config struct {
-	// Name is the server's own name: what your whole team calls it.
-	Name string `yaml:"name,omitempty"`
-	// FormerNames are names the server had before `moin servers rename`.
-	// Their folders in the bucket may still hold copies (folders). Only
-	// moin writes them.
-	FormerNames []string            `yaml:"former_names,omitempty"`
-	Watchers    []Watcher           `yaml:"watchers,omitempty"`
-	Alerts      []alert.Destination `yaml:"alerts,omitempty"`
-	Bucket      *Bucket             `yaml:"bucket,omitempty"`
-	// BackupKey is your key for the copies (backup_key.go).
-	BackupKey *BackupKey `yaml:"backup_key,omitempty"`
-	Backups   Backups    `yaml:"backups,omitempty"`
-	// Mounts are folders of the server an app may mount, such as
-	// /mnt/media. Without them an app mounts only its own folders.
-	Mounts []string `yaml:"mounts,omitempty"`
-	// ServerAccess allows compose settings that reach beyond the app, such
-	// as privileged containers or a mount of the Docker socket.
-	ServerAccess bool `yaml:"server_access,omitempty"`
-	// Security is what is closed on this server (security.go). `moin
-	// secure` and `moin unlock` write it. Without it nothing is closed.
-	Security *SecurityConfig `yaml:"security,omitempty"`
+	Name         string              `yaml:"name,omitempty"`
+	FormerNames  []string            `yaml:"former_names,omitempty"`
+	Watchers     []Watcher           `yaml:"watchers,omitempty"`
+	Alerts       []alert.Destination `yaml:"alerts,omitempty"`
+	Bucket       *Bucket             `yaml:"bucket,omitempty"`
+	BackupKey    *BackupKey          `yaml:"backup_key,omitempty"`
+	Backups      Backups             `yaml:"backups,omitempty"`
+	Mounts       []string            `yaml:"mounts,omitempty"`
+	ServerAccess bool                `yaml:"server_access,omitempty"`
+	Security     *SecurityConfig     `yaml:"security,omitempty"`
 }
 
-// Watcher is one watcher the daemon reports to.
 type Watcher struct {
 	URL   string `yaml:"url" json:"url"`
 	Token string `yaml:"token" json:"token"`
 }
 
-// Bucket is an S3-compatible bucket. The copies of a database live in
-// <path>/<server>/<app>/<database>/copies/.
 type Bucket struct {
 	Endpoint  string `yaml:"endpoint,omitempty" json:"endpoint,omitempty"`
 	Region    string `yaml:"region,omitempty" json:"region,omitempty"`
@@ -108,37 +53,24 @@ type Bucket struct {
 	Path      string `yaml:"path,omitempty" json:"path,omitempty"`
 	AccessKey string `yaml:"access_key" json:"access_key"`
 	SecretKey string `yaml:"secret_key" json:"secret_key,omitempty"`
-	// Locked says the bucket refused to delete a fresh object at the last
-	// check: a hacked server with these keys can't delete the copies
-	// either. The server writes it down, not you.
-	Locked bool `yaml:"locked,omitempty" json:"locked"`
+	Locked    bool   `yaml:"locked,omitempty" json:"locked"`
 }
 
-// BackupKey is the public half of your backup key, which the CLI made on
-// your laptop: every copy is encrypted for it. Confirmed says you showed
-// that you have the private half, by opening a copy with it.
 type BackupKey struct {
 	Public    string `yaml:"public" json:"public"`
 	Confirmed bool   `yaml:"confirmed,omitempty" json:"confirmed"`
 }
 
-// Backups is how often the databases of each app are copied and how long
-// a copy is kept. An app without its own takes the default.
 type Backups struct {
-	Apps map[string]Schedule `yaml:"apps,omitempty"`
-	// What an older moin kept here moves into the apps (schedule_move.go).
+	Apps           map[string]Schedule `yaml:"apps,omitempty"`
 	serverSchedule `yaml:",inline"`
 }
 
-// Schedule is how an app is backed up: a copy every Every, each kept
-// Keep. Both are a number and m, h or d, like 15m, 1h or 7d. An empty one
-// takes the default.
 type Schedule struct {
 	Every string `yaml:"every,omitempty"`
 	Keep  string `yaml:"keep,omitempty"`
 }
 
-// The schedule of an app nobody set one for, and the least it takes.
 const (
 	defaultEvery = time.Hour
 	defaultKeep  = 7 * day
@@ -146,7 +78,6 @@ const (
 	minKeep      = day
 )
 
-// span reads 15m, 1h or 7d.
 func span(word string) (time.Duration, error) {
 	if len(word) < 2 {
 		return 0, fmt.Errorf("%q is not a time span like 15m, 1h or 7d", word)
@@ -159,8 +90,6 @@ func span(word string) (time.Duration, error) {
 	return time.Duration(number) * unit, nil
 }
 
-// schedule is how often app is copied and how long a copy is kept. What
-// is too short for it is a mistake in the config (check).
 func (c Config) schedule(app string) (every, keep time.Duration) {
 	every, keep = defaultEvery, defaultKeep
 	own := c.Backups.Apps[app]
@@ -173,8 +102,6 @@ func (c Config) schedule(app string) (every, keep time.Duration) {
 	return every, keep
 }
 
-// check says what is wrong in the config, so a typo never changes how long
-// copies are kept without a word.
 func (c Config) check() error {
 	for app, schedule := range c.Backups.Apps {
 		where := "backups of " + app
@@ -193,8 +120,6 @@ func (c Config) check() error {
 	if b := c.Bucket; b != nil && (b.Bucket == "" || b.AccessKey == "" || b.SecretKey == "") {
 		return errors.New("bucket: it needs bucket, access_key and secret_key")
 	}
-	// age's error quotes what it read: a secret pasted here stays out of
-	// the log.
 	if c.BackupKey != nil {
 		if _, err := age.ParseHybridRecipient(c.BackupKey.Public); err != nil {
 			return errors.New("backup_key: public is not the public half of a post-quantum backup key, like age1pq1…")
@@ -208,8 +133,6 @@ func (c Config) check() error {
 	return nil
 }
 
-// LoadConfig reads the config file. Without one, or without a name in
-// it, the server has its hostname as name.
 func LoadConfig() (Config, error) {
 	config, err := readConfig()
 	if err != nil {
@@ -218,8 +141,6 @@ func LoadConfig() (Config, error) {
 	return named(config), nil
 }
 
-// named is config with the hostname as the name of a server without one.
-// It is for reading only: what is saved never takes the hostname as name.
 func named(config Config) Config {
 	if config.Name == "" {
 		config.Name, _ = os.Hostname()
@@ -227,23 +148,17 @@ func named(config Config) Config {
 	return config
 }
 
-// readConfig reads the config file as it is written. A server without one
-// has no bucket, watcher or alert.
 func readConfig() (Config, error) {
 	var config Config
 	body, err := os.ReadFile(ConfigFile())
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Config{}, err
 	}
-	// A key the config does not know is a typo, and an error.
 	decoder := yaml.NewDecoder(bytes.NewReader(body))
 	decoder.KnownFields(true)
 	if err := decoder.Decode(&config); err != nil && !errors.Is(err, io.EOF) {
 		return Config{}, fmt.Errorf("%s: %w", ConfigFile(), err)
 	}
-	// Your backup key of the old kind, X25519 alone, counts as none: every
-	// copy is for post-quantum keys now, and `moin` asks for a new one.
-	// The next change of the config drops it. It can go with MoveToAppJSON.
 	if key := config.BackupKey; key != nil && strings.HasPrefix(key.Public, "age1") && !strings.HasPrefix(key.Public, "age1pq1") {
 		config.BackupKey = nil
 	}
@@ -253,8 +168,6 @@ func readConfig() (Config, error) {
 	return config, nil
 }
 
-// keepComments puts the comments of old on fresh, which holds the same
-// config with new values: key by key in a map, item by item in a list.
 func keepComments(old, fresh *yaml.Node) {
 	if old.Kind != fresh.Kind {
 		return
@@ -266,7 +179,6 @@ func keepComments(old, fresh *yaml.Node) {
 			keepComments(old.Content[index], fresh.Content[index])
 		}
 	case yaml.MappingNode:
-		// A map is its keys and values in turn: key, value, key, value.
 		for f := 0; f+1 < len(fresh.Content); f += 2 {
 			for o := 0; o+1 < len(old.Content); o += 2 {
 				if old.Content[o].Value == fresh.Content[f].Value {
@@ -278,12 +190,6 @@ func keepComments(old, fresh *yaml.Node) {
 	}
 }
 
-// changeConfig changes the config file: it reads it, runs change on it
-// and writes it back whole, for root only. The comments you wrote into
-// the file stay with their keys. Each command over SSH is its own
-// process, so a lock next to the file makes every other change wait
-// until this one is written: none is lost. Slow checks, like a test
-// alert, run before, not in change.
 func changeConfig(change func(*Config) error) error {
 	if err := os.MkdirAll(filepath.Dir(ConfigFile()), 0o755); err != nil {
 		return err
@@ -309,7 +215,6 @@ func changeConfig(change func(*Config) error) error {
 	}
 	if written, err := os.ReadFile(ConfigFile()); err == nil && yaml.Unmarshal(written, &old) == nil && len(old.Content) == 1 {
 		keepComments(old.Content[0], &fresh)
-		// The first comment of a file belongs to the file, not to a key.
 		fresh.HeadComment = cmp.Or(old.HeadComment, fresh.HeadComment)
 	}
 	body, err := yaml.Marshal(&fresh)
@@ -319,8 +224,6 @@ func changeConfig(change func(*Config) error) error {
 	return writeWhole(ConfigFile(), body)
 }
 
-// configLockFile is the lock of changeConfig. It is not the config
-// itself: writing the config puts a new file in its place.
 func configLockFile() string {
 	return ConfigFile() + ".lock"
 }

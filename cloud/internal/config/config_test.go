@@ -20,7 +20,6 @@ func TestMissing(t *testing.T) {
 	}
 }
 
-// The .env.example of moin.run's server names every setting it needs.
 func TestEnvExampleNamesTheNeededSettings(t *testing.T) {
 	example, err := os.ReadFile("../../deploy/.env.example")
 	if err != nil {

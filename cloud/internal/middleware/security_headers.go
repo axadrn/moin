@@ -9,9 +9,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/config"
 )
 
-// SecurityHeaders adds the security headers to every response. Each
-// request gets a new nonce: the inline scripts of its page carry it
-// (templ.GetNonce), and only scripts with it run.
 func SecurityHeaders(cfg *config.Config) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -26,10 +23,6 @@ func SecurityHeaders(cfg *config.Config) func(http.Handler) http.Handler {
 	}
 }
 
-// contentSecurityPolicy says what a page may load and run. Scripts need the
-// nonce, and nothing may frame the page. The Umami server may send its
-// script and take the page views. A form may only post here, and lead on
-// to Stripe's checkout and portal: Subscribe answers with a redirect there.
 func contentSecurityPolicy(cfg *config.Config, nonce string) string {
 	umami := ""
 	if cfg.UmamiHost != "" {

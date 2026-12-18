@@ -9,9 +9,6 @@ import (
 	"testing"
 )
 
-// TestBringImage: an image on this computer is what gets deployed. The
-// server pulls it only when its registry has the very same digest, else
-// the image is sent.
 func TestBringImage(t *testing.T) {
 	cases := []struct {
 		name, here, want string

@@ -26,7 +26,6 @@ func TestDocsHomeListsEveryPageUnderItsTopic(t *testing.T) {
 			t.Errorf("docs home misses %q", want)
 		}
 	}
-	// Start comes before Apps, whatever the folders say.
 	if strings.Index(body, ">Start</h2>") > strings.Index(body, ">Apps</h2>") {
 		t.Error("topics are out of order")
 	}
@@ -47,19 +46,16 @@ func TestSiteSearchFindsDocsAndCatalog(t *testing.T) {
 		search.Search(recorder, request)
 		return recorder.Body.String()
 	}
-	// Without JavaScript the search is a page with what it finds.
 	page := serve("/search?q=domains", false)
 	if !strings.Contains(strings.ToLower(page), "<!doctype html>") || !strings.Contains(page, `href="/docs/guides/domains"`) || !strings.Contains(page, `value="domains"`) {
 		t.Errorf("search page = %q", page)
 	}
-	// The palette gets only its answers: a section, and an app by its name.
 	if fragment := serve("/search?q=first", true); strings.Contains(strings.ToLower(fragment), "<!doctype html>") || !strings.Contains(fragment, `href="/docs/getting-started#first-step"`) {
 		t.Errorf("palette answer = %q", fragment)
 	}
 	if fragment := serve("/search?q=NTFY", true); !strings.Contains(fragment, `href="/catalog/ntfy"`) {
 		t.Errorf("NTFY does not find ntfy: %q", fragment)
 	}
-	// Nothing typed: the first steps and the catalog.
 	if fragment := serve("/search?q=", true); !strings.Contains(fragment, `href="/docs/getting-started"`) || !strings.Contains(fragment, `href="/catalog"`) {
 		t.Errorf("empty search = %q", fragment)
 	}
@@ -79,7 +75,6 @@ func TestDocsHaveOneAddressPerPage(t *testing.T) {
 	if response := serveDocs(t, handler, "/docs/getting-started/?q=1"); response.Header().Get("Location") != "/docs/getting-started?q=1" {
 		t.Errorf("/docs/getting-started/ goes to %q", response.Header().Get("Location"))
 	}
-	// A folder or a page that was renamed is no page.
 	for _, path := range []string{"/docs/guides", "/docs/missing", "/docs/introduction"} {
 		if code := serveDocs(t, handler, path).Code; code != http.StatusNotFound {
 			t.Errorf("%s answers %d", path, code)

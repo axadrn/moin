@@ -8,9 +8,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// DocsHome is /docs, like a support site: every page under its topic, a
-// card of rows each, at reading width. No sidebar and no search of its
-// own: the magnifier of the navbar searches the docs.
 templ DocsHome(groups []model.DocGroup) {
 	@layouts.Home(layouts.SEOProps{
 		Title:        "Docs",
@@ -37,9 +34,6 @@ templ DocsHome(groups []model.DocGroup) {
 	}
 }
 
-// Docs is one page: a sticky sidebar of every page on the left (a smooth
-// slide-over sheet on phones), the readable article in the middle, and a
-// sticky "On this page" table of contents on the right on wide screens.
 templ Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) {
 	@layouts.Home(layouts.SEOProps{
 		Title:        page.Title + " · Docs",

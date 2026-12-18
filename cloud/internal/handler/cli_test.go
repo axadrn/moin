@@ -18,7 +18,6 @@ import (
 	"github.com/axadrn/moin/internal/build"
 )
 
-// cli.sh checks downloads with the keys `moin update` trusts.
 func TestCLIScriptHasTheReleaseKeys(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	CLIScript("https://moin.example.com/")(recorder, httptest.NewRequest("GET", "/cli.sh", nil))
@@ -32,10 +31,6 @@ func TestCLIScriptHasTheReleaseKeys(t *testing.T) {
 	}
 }
 
-// When cli.sh puts moin in a folder that is not on PATH, it prints the
-// one line that fixes it, for the system and the shell of the user. bash
-// on a Mac runs as a login shell: it reads the first of ~/.bash_profile,
-// ~/.bash_login and ~/.profile.
 func TestCLIScriptPathLine(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	CLIScript("https://moin.example.com")(recorder, httptest.NewRequest("GET", "/cli.sh", nil))
@@ -89,8 +84,6 @@ func TestCLIScriptPathLine(t *testing.T) {
 	}
 }
 
-// update.sh checks a release of moin.run with the keys moin update trusts,
-// and so does its first install on the shipping page.
 func TestUpdateScriptHasTheReleaseKeys(t *testing.T) {
 	for _, path := range []string{"../../deploy/update.sh", "../../content/docs/shipping.md"} {
 		text, err := os.ReadFile(path)
@@ -103,9 +96,6 @@ func TestUpdateScriptHasTheReleaseKeys(t *testing.T) {
 	}
 }
 
-// Every file of cloud/deploy ships with a release: the image of the site
-// carries it in /deploy, and update.sh takes it out. .env.example is
-// env.example there.
 func TestDeployFilesShipWithEveryRelease(t *testing.T) {
 	entries, err := os.ReadDir("../../deploy")
 	if err != nil {
@@ -139,8 +129,6 @@ func TestDeployFilesShipWithEveryRelease(t *testing.T) {
 	}
 }
 
-// What scripts/sshsig.sh signs in the Deploy workflow, ssh-keygen accepts
-// with the allowed signers cli.sh has, and only for the file it signed.
 func TestSSHSignatureOfARelease(t *testing.T) {
 	for _, tool := range []string{"openssl", "ssh-keygen"} {
 		if _, err := exec.LookPath(tool); err != nil {

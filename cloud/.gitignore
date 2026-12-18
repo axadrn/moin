@@ -1,20 +1,15 @@
-# Binaries
 /bin/
 /site
 *.test
 *.out
 
-# Settings
 .env
 
-# The moin binaries the image builds for a release
 /downloads/
 
-# Local files: tmp/, and data/ with the database in development
 /tmp/
 /data/
 
-# Editors and OS
 .idea/
 .vscode/
 *.swp

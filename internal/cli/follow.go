@@ -15,11 +15,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-// follow is `moin follow`, what each app follows: a branch or an image.
-// `moin follow set --repo <url> --branch <name>` makes the server deploy
-// each new commit of the branch, read with a deploy key made on the
-// server. `moin follow set --image <ref>` deploys each new image under
-// that tag instead. `moin follow rm` stops it.
 func follow(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) > 0 {
 		switch args[0] {
@@ -71,9 +66,6 @@ func follow(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	return nil
 }
 
-// appFollow is what one app on one server follows, for `moin follow`:
-// the branch of a repo, an image, or nothing. Problem is what went wrong
-// last, empty while all is well.
 type appFollow struct {
 	Server  string `json:"server"`
 	App     string `json:"app"`
@@ -83,14 +75,11 @@ type appFollow struct {
 	Problem string `json:"problem,omitempty"`
 }
 
-// The two forms of `moin follow set`, written out.
 var (
 	followBranchLine = build.Name + " follow set --repo <url> --branch <name> --app <app> --server <server>"
 	followImageLine  = build.Name + " follow set --image <ref> --app <app> --server <server>"
 )
 
-// followSet is `moin follow set`: the repo and the branch, or the image,
-// both written out. Nothing is read from the folder you are in.
 func followSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("follow set", "follow set --repo <url> --branch <name> --app <app> --server <server>, or follow set --image <ref> --app <app> --server <server>").withApp()
 	repo := flags.String("repo", "", flags.does("repo"))
@@ -121,8 +110,6 @@ func followSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Wr
 	})
 }
 
-// followRm is `moin follow rm`: the app follows nothing any more, after
-// a question.
 func followRm(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("follow rm", "follow rm --app <app> --server <server> [--yes]").withApp().withYes()
 	if err := flags.parse(args); err != nil {
@@ -138,8 +125,6 @@ func followRm(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	return onApp(ctx, flags, app, func(server string) error { return unfollow(ctx, server, app, stdout) })
 }
 
-// startFollow sets the follow on the server, puts its deploy key in the
-// repo and reads the branch once.
 func startFollow(ctx context.Context, server, app, repo, branch string, stdin io.Reader, stdout io.Writer) error {
 	body, _ := json.Marshal(map[string]string{"repo": repo, "branch": branch})
 	var f daemon.Follow
@@ -155,8 +140,6 @@ func startFollow(ctx context.Context, server, app, repo, branch string, stdin io
 			fmt.Fprintln(stdout, terminal.Muted.Render("On GitHub: https://github.com/"+owner+"/settings/keys/new. Leave Allow write access off."))
 		}
 		if on, ok := onTerminal(ctx); ok {
-			// The server follows already: a no only means it cannot read
-			// the repo yet.
 			added := &terminal.Confirm{Question: "Is it added?", No: "Not added yet."}
 			if err := on.ask(ctx, added); err != nil || !added.Yes {
 				tryAgain(stdout, server, app)
@@ -169,7 +152,6 @@ func startFollow(ctx context.Context, server, app, repo, branch string, stdin io
 	}
 	err := sshJSON(ctx, server, []string{"follow", "check", app}, nil, &check)
 	if err != nil {
-		// The server said why already, unless ssh failed.
 		var said exitCode
 		if !errors.As(err, &said) {
 			printError(stdout, err)
@@ -182,14 +164,10 @@ func startFollow(ctx context.Context, server, app, repo, branch string, stdin io
 	return nil
 }
 
-// tryAgain says that the server keeps trying to read the repo, and how
-// to stop it.
 func tryAgain(stdout io.Writer, server, app string) {
 	hint(stdout, server+" tries again every minute, and alerts once while it cannot read it. Stop with", build.Name+" follow rm --app "+app+" --server "+server)
 }
 
-// addDeployKey adds the key to the repo with gh, when gh is installed
-// and logged in and the repo is on GitHub. It says whether it did.
 func addDeployKey(ctx context.Context, server, repo, key string, stdout io.Writer) bool {
 	owner := githubRepo(repo)
 	if owner == "" || exec.CommandContext(ctx, "gh", "auth", "status").Run() != nil {
@@ -213,7 +191,6 @@ func addDeployKey(ctx context.Context, server, repo, key string, stdout io.Write
 	return true
 }
 
-// unfollow stops the follow and says to remove the deploy key.
 func unfollow(ctx context.Context, server, app string, stdout io.Writer) error {
 	var f daemon.Follow
 	if err := sshJSON(ctx, server, []string{"follow", "rm", app}, nil, &f); err != nil {
@@ -230,9 +207,6 @@ func unfollow(ctx context.Context, server, app string, stdout io.Writer) error {
 	return nil
 }
 
-// shownRepo is repo to print: as it is, or hidden when it is none of
-// the forms of a repo address without a password or a token, like one
-// saved before moin refused those.
 func shownRepo(repo string) string {
 	if repo == "" || daemon.ValidRepo(repo) {
 		return repo
@@ -240,7 +214,6 @@ func shownRepo(repo string) string {
 	return "<hidden: it held a password or token>"
 }
 
-// githubRepo is owner/name of a repo on GitHub, "" for any other.
 func githubRepo(repo string) string {
 	for _, prefix := range []string{"git@github.com:", "ssh://git@github.com/", "https://github.com/"} {
 		if rest, ok := strings.CutPrefix(repo, prefix); ok {
@@ -250,11 +223,6 @@ func githubRepo(repo string) string {
 	return ""
 }
 
-// hereFollow is `here follow show <app>`, what it follows, `here follow
-// set <app>` with the repo and the branch, or the image, as JSON on
-// stdin, `here follow check <app>` and `here follow rm <app>`. Each has
-// its verb, so a CLI and a server of different versions never take one
-// for another.
 func hereFollow(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	dir := daemon.StateDir()
 	switch {

@@ -20,9 +20,6 @@ var (
 	seoH1          = regexp.MustCompile(`<h1[\s>]`)
 )
 
-// Every page in the sitemap is ready for search: it answers, it has a title
-// and a description of its own, it names itself as canonical and it may be
-// indexed. A new page that misses one of these fails here.
 func TestSitemapPagesAreReadyForSearch(t *testing.T) {
 	const appURL = "https://example.com"
 	site, err := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: appURL}}, testCloud(t, appURL, nil))
@@ -39,7 +36,6 @@ func TestSitemapPagesAreReadyForSearch(t *testing.T) {
 		t.Errorf("robots.txt = %q, want it to start with User-agent", body)
 	}
 
-	// One address per page, and the copies stay out of search.
 	if w := get("/docs/getting-started/?q=1"); w.Code != http.StatusMovedPermanently || w.Header().Get("Location") != "/docs/getting-started?q=1" {
 		t.Errorf("/docs/getting-started/ = %d to %q, want 301 to /docs/getting-started?q=1", w.Code, w.Header().Get("Location"))
 	}

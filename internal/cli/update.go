@@ -16,25 +16,15 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-// moin never updates itself or a server on its own. Once an hour at most
-// it asks GitHub for the newest release and says so loudly when there is
-// one. MOIN_NO_UPDATE_CHECK=1 turns it off.
-
-// checkEvery is how often moin asks for a newer release.
 const checkEvery = time.Hour
 
-// answerWait is how long moin waits for GitHub's answer once the command
-// is done. A slower answer is dropped.
 const answerWait = time.Second
 
-// updateCheck is what the last check found, kept in ~/.config/moin.
 type updateCheck struct {
 	Checked time.Time `json:"checked"`
 	Latest  string    `json:"latest"`
 }
 
-// version is `moin version`. The first line is the version alone, which
-// a server's update checks.
 func version(args []string, stdout io.Writer) error {
 	flags := newFlags("version", "version [--json]").withJSON()
 	if err := flags.parse(args); err != nil {
@@ -52,9 +42,6 @@ func version(args []string, stdout io.Writer) error {
 	return nil
 }
 
-// askNewer starts the check for a newer release next to the command, so
-// the command does not wait for it. nil when this CLI does not check: a
-// build of your own, or MOIN_NO_UPDATE_CHECK set.
 func askNewer(ctx context.Context) <-chan string {
 	if !build.IsRelease(build.Version) || build.Getenv("NO_UPDATE_CHECK") != "" {
 		return nil
@@ -64,8 +51,6 @@ func askNewer(ctx context.Context) <-chan string {
 	return latest
 }
 
-// warnNewer prints a warning on stderr, after the command, when the check
-// found a newer release. It waits for the answer at most answerWait.
 func warnNewer(stderr io.Writer, latest <-chan string) {
 	if latest == nil {
 		return
@@ -85,13 +70,10 @@ func warnNewer(stderr io.Writer, latest <-chan string) {
 	hint(stderr, "Update this CLI with", build.Name+" update")
 }
 
-// releasePage is the release notes of version on GitHub.
 func releasePage(version string) string {
 	return build.Releases + "/tag/" + version
 }
 
-// latestRelease is the newest release, from the check of this hour or a
-// new one. "" when it cannot tell.
 func latestRelease(ctx context.Context, now time.Time) string {
 	file, err := checkFile()
 	if err != nil {
@@ -101,8 +83,6 @@ func latestRelease(ctx context.Context, now time.Time) string {
 	if !checkDue(last, now) {
 		return last.Latest
 	}
-	// Kept before asking: offline, or when the command ends before the
-	// answer, moin asks again in an hour, not on every command.
 	writeCheck(file, updateCheck{Checked: now, Latest: last.Latest})
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
@@ -114,11 +94,6 @@ func latestRelease(ctx context.Context, now time.Time) string {
 	return latest
 }
 
-// knownLatest is the newest release the last check found, without
-// asking, or this CLI's version when it is newer, as right after `moin
-// update`. A server that runs an older one is outdated. "" when a build
-// of your own has no check yet, or MOIN_NO_UPDATE_CHECK is set: then no
-// server is outdated.
 func knownLatest() string {
 	if build.Getenv("NO_UPDATE_CHECK") != "" {
 		return ""
@@ -133,12 +108,10 @@ func knownLatest() string {
 	return latest
 }
 
-// checkDue reports whether the last check is an hour old or more.
 func checkDue(last updateCheck, now time.Time) bool {
 	return now.Sub(last.Checked) >= checkEvery || last.Checked.After(now)
 }
 
-// checkFile is where the last check is kept.
 func checkFile() (string, error) {
 	dir, err := configDir()
 	if err != nil {
@@ -147,7 +120,6 @@ func checkFile() (string, error) {
 	return filepath.Join(dir, "update-check.json"), nil
 }
 
-// readCheck reads the last check, an empty one when there is none.
 func readCheck(file string) updateCheck {
 	var check updateCheck
 	body, err := os.ReadFile(file)
@@ -157,7 +129,6 @@ func readCheck(file string) updateCheck {
 	return check
 }
 
-// writeCheck keeps a check for the next hour.
 func writeCheck(file string, check updateCheck) {
 	body, _ := json.Marshal(check)
 	if os.MkdirAll(filepath.Dir(file), 0o700) == nil {
@@ -165,10 +136,6 @@ func writeCheck(file string, check updateCheck) {
 	}
 }
 
-// update is `moin update`, this CLI to the newest release, `moin update
-// --server <server>`, the server to this CLI's version, and `moin update
-// --app <app> --server <server>`, a catalog app to the newest images of
-// its version.
 func update(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("update", "update, update --server <server> [--public-key <age1pq1…>], or update --app <app> --server <server> [--version <version>]").withApp()
 	version := flags.String("version", "", flags.does("version"))
@@ -202,8 +169,6 @@ func update(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	return updateSelf(ctx, path, stdout)
 }
 
-// updateApp deploys a catalog app again with the newest images of its
-// version, after a copy of its databases.
 func updateApp(ctx context.Context, flags *flagSet, app, version string, stdout io.Writer) error {
 	command := []string{"update-app", app}
 	if version != "" {
@@ -219,9 +184,6 @@ func updateApp(ctx context.Context, flags *flagSet, app, version string, stdout 
 	})
 }
 
-// updateSelf puts the newest signed release in place of the binary at
-// path, this CLI. Only the question to GitHub is short; the download
-// takes the time it needs.
 func updateSelf(ctx context.Context, path string, stdout io.Writer) error {
 	asking, cancel := context.WithTimeout(ctx, 10*time.Second)
 	latest, err := build.AskLatest(asking)
@@ -244,11 +206,6 @@ func updateSelf(ctx context.Context, path string, stdout io.Writer) error {
 	return nil
 }
 
-// updateServer puts this CLI's version of moin on a server, the way a
-// setup does (installMoin): the CLI downloads and checks a release, or
-// takes a build of your own, and sends it over SSH. A server whose backup
-// key of yours is of the old kind gets a post-quantum one right after
-// (newKeyFor).
 func updateServer(ctx context.Context, server, public string, stdin io.Reader, stdout io.Writer) error {
 	info, err := probe(ctx, server)
 	if err != nil {
@@ -266,8 +223,6 @@ func updateServer(ctx context.Context, server, public string, stdin io.Reader, s
 	if err := checkPublicKey(server, public); err != nil {
 		return err
 	}
-	// An older Docker stops the update before it changes anything: the
-	// new daemon could not start its proxy.
 	docker, err := sshOutput(ctx, server, shellJoin([]string{"docker", "version", "--format", "{{.Server.Version}}"}), nil)
 	if err != nil {
 		return err
@@ -276,8 +231,6 @@ func updateServer(ctx context.Context, server, public string, stdin io.Reader, s
 		return err
 	}
 	shown := shows(stdin, stdout)
-	// Asked before the update, so a stop changes nothing. A server that
-	// can't answer is asked again after it.
 	has, asked := backupKey(ctx, server)
 	needs := false
 	if asked == nil {
@@ -312,12 +265,6 @@ func updateServer(ctx context.Context, server, public string, stdin io.Reader, s
 	return newBackupKey(ctx, server, public, stdin, stdout)
 }
 
-// newKeyFor says whether the update gives server a backup key of yours:
-// a new one in place of one of the old kind, or public, from
-// --public-key, for a server with none or one of the old kind. A server
-// that has public already needs nothing, so a script runs again as it
-// is. It stops when a new key can't be shown, without a terminal, and
-// when public is not the key the server has.
 func newKeyFor(server string, has *daemon.BackupKey, public string, shown bool) (bool, error) {
 	old := oldKey(has)
 	switch {
@@ -333,8 +280,6 @@ func newKeyFor(server string, has *daemon.BackupKey, public string, shown bool) 
 	return old, nil
 }
 
-// oldKey says the server has a backup key of yours of the old kind, X25519
-// alone, as a server before this version answers it.
 func oldKey(has *daemon.BackupKey) bool {
 	return has != nil && !strings.HasPrefix(has.Public, "age1pq1")
 }

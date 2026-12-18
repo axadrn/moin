@@ -17,13 +17,9 @@ import (
 	"testing"
 )
 
-// mailbox is a tiny SMTP server for one test. It keeps every line a
-// client said: its commands, then the lines of the mail.
 type mailbox struct {
-	address string
-	// startTLS is whether it offers STARTTLS.
-	startTLS bool
-	// implicit is whether it speaks TLS from the first byte.
+	address     string
+	startTLS    bool
 	implicit    bool
 	certificate tls.Certificate
 
@@ -31,8 +27,6 @@ type mailbox struct {
 	said []string
 }
 
-// newMailbox starts a mailbox on this machine, with the certificate of a
-// test web server, which the sender trusts until the test ends.
 func newMailbox(t *testing.T, startTLS, implicit bool) *mailbox {
 	t.Helper()
 	web := httptest.NewTLSServer(nil)
@@ -59,7 +53,6 @@ func newMailbox(t *testing.T, startTLS, implicit bool) *mailbox {
 	return box
 }
 
-// talk answers one client until it says QUIT.
 func (b *mailbox) talk(connection net.Conn) {
 	defer connection.Close()
 	encrypted := false
@@ -107,7 +100,6 @@ func (b *mailbox) keep(lines ...string) {
 	b.said = append(b.said, lines...)
 }
 
-// line is the first line the client said that starts with prefix, without it.
 func (b *mailbox) line(prefix string) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -119,8 +111,6 @@ func (b *mailbox) line(prefix string) string {
 	return ""
 }
 
-// An email goes through the SMTP server of the destination: signed in
-// with the user and password after STARTTLS, from the user to the address.
 func TestSendEmail(t *testing.T) {
 	box := newMailbox(t, true, false)
 	d := Destination{Kind: "email", To: "ada@example.com", SMTP: box.address, User: "alerts@example.com", Password: "secret-password"}
@@ -148,7 +138,6 @@ func TestSendEmail(t *testing.T) {
 		t.Errorf("the mail = %q", box.said)
 	}
 
-	// From says who the mail is from, when the user is not an address.
 	other := newMailbox(t, true, false)
 	d = Destination{Kind: "email", To: "ada@example.com", SMTP: other.address, User: "apikey", Password: "secret-password", From: "alerts@example.com"}
 	if err := Send(context.Background(), d, down); err != nil {
@@ -159,7 +148,6 @@ func TestSendEmail(t *testing.T) {
 	}
 }
 
-// On the TLS port the connection is encrypted from the first byte.
 func TestSendEmailImplicitTLS(t *testing.T) {
 	box := newMailbox(t, false, true)
 	_, port, _ := net.SplitHostPort(box.address)
@@ -174,8 +162,6 @@ func TestSendEmailImplicitTLS(t *testing.T) {
 	}
 }
 
-// A server without STARTTLS gets no password and no mail: nothing may
-// travel in the clear.
 func TestSendEmailNeedsStartTLS(t *testing.T) {
 	box := newMailbox(t, false, false)
 	d := Destination{Kind: "email", To: "ada@example.com", SMTP: box.address, User: "alerts@example.com", Password: "secret-password"}
@@ -192,8 +178,6 @@ func TestSendEmailNeedsStartTLS(t *testing.T) {
 	}
 }
 
-// A sender with a control connects to an SMTP server only when the
-// control lets it: a watcher refuses private addresses this way.
 func TestSenderControlStopsEmail(t *testing.T) {
 	box := newMailbox(t, true, false)
 	refuse := NewSender(func(string, string, syscall.RawConn) error { return errors.New("refused") })

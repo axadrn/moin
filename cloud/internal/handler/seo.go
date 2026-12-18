@@ -12,8 +12,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/service"
 )
 
-// SEOHandler answers what search engines and AI tools read: robots.txt,
-// sitemap.xml and llms.txt.
 type SEOHandler struct {
 	docs    *service.DocsService
 	catalog []catalog.Entry
@@ -30,7 +28,6 @@ func (h *SEOHandler) Robots(w http.ResponseWriter, _ *http.Request) {
 	fmt.Fprintf(w, "User-agent: *\nAllow: /\nSitemap: %s/sitemap.xml\n", h.baseURL)
 }
 
-// Sitemap lists every page of the site.
 func (h *SEOHandler) Sitemap(w http.ResponseWriter, _ *http.Request) {
 	docs, err := h.docs.Pages()
 	if err != nil {
@@ -39,7 +36,6 @@ func (h *SEOHandler) Sitemap(w http.ResponseWriter, _ *http.Request) {
 	}
 	pages := []service.SitemapPage{{Path: "/"}, {Path: "/docs"}, {Path: "/catalog"}, {Path: "/kill-your-saas-subscriptions"}, {Path: "/compare"}, {Path: "/brand"}, {Path: "/roadmap"}, {Path: "/legal/terms"}, {Path: "/legal/privacy"}}
 	for _, page := range docs {
-		// The roadmap has its own page, /roadmap.
 		if page.Slug != "roadmap" {
 			pages = append(pages, service.SitemapPage{Path: "/docs/" + page.Slug})
 		}
@@ -69,8 +65,6 @@ func (h *SEOHandler) Sitemap(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(content)
 }
 
-// LLMs is llms.txt: its text from content/, then every docs page, guide,
-// catalog app and comparison as a link.
 func (h *SEOHandler) LLMs(w http.ResponseWriter, r *http.Request) {
 	content, err := fs.ReadFile(h.files, "llms.txt")
 	if err != nil {

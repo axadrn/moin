@@ -10,8 +10,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// TestTheBinaryHoldsTheCatalog: every app's files are built in, so the
-// daemon finds each compose file the CLI names.
 func TestTheBinaryHoldsTheCatalog(t *testing.T) {
 	folders, err := fs.ReadDir(Files, ".")
 	if err != nil || len(folders) < 8 {
@@ -27,10 +25,6 @@ func TestTheBinaryHoldsTheCatalog(t *testing.T) {
 	}
 }
 
-// TestEnvValuesAreDefaults: every value under environment uses a
-// variable, like ${ALLOW_SIGNUP:-false}, so our value is only the default
-// and moin env set changes it. A fixed value would always win. Only PORT
-// stays fixed: moin routes to it.
 func TestEnvValuesAreDefaults(t *testing.T) {
 	folders, _ := fs.ReadDir(Files, ".")
 	for _, folder := range folders {
@@ -57,7 +51,7 @@ func TestEnvValuesAreDefaults(t *testing.T) {
 			}
 			for key, value := range environment {
 				if value == nil || key == "PORT" {
-					continue // KEY: alone passes the env var on as it is
+					continue
 				}
 				if text, ok := value.(string); !ok || !strings.Contains(text, "${") {
 					t.Errorf("%s: service %s sets %s to %v: write ${%s:-%v}", folder.Name(), name, key, value, key, value)
@@ -74,8 +68,6 @@ func TestSecrets(t *testing.T) {
 	}
 }
 
-// TestNewSecret: plain names get URL-safe text; _HEX names hex of 32
-// bytes, _HEX16 names hex of 16, for apps that want a key in hex.
 func TestNewSecret(t *testing.T) {
 	if got := NewSecret("APP_SECRET"); len(got) != 43 {
 		t.Errorf("APP_SECRET = %d chars", len(got))

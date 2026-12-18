@@ -1,16 +1,4 @@
 #!/usr/bin/env bash
-# Rents throwaway servers at Hetzner, runs a test against them and deletes them
-# again, even when the test fails or is cancelled.
-#
-#   scripts/test-servers.sh <count> [command...]
-#
-# The command runs on this machine. It finds the servers' addresses in SERVERS
-# and the ssh options in SSH_OPTIONS:
-#
-#   scripts/test-servers.sh 2 'for s in $SERVERS; do ssh $SSH_OPTIONS root@$s docker version; done'
-#
-# Without a command, it logs in to each server and prints its architecture.
-# Needs hcloud with a context named moin-test: hcloud context create moin-test
 set -euo pipefail
 
 count=${1:-}
@@ -28,7 +16,6 @@ delete_servers() {
     local servers
     servers=$(hcloud server list -l "test-run=$run" -o noheader -o columns=id)
     if [ -n "$servers" ]; then
-        # shellcheck disable=SC2086 # one argument per server
         hcloud server delete $servers
     fi
     echo "Servers left from this run: $(hcloud server list -l "test-run=$run" -o noheader -o columns=id | wc -w)"
@@ -38,7 +25,6 @@ trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# Hetzner needs the public key once, under any name.
 fingerprint=$(ssh-keygen -E md5 -lf "$key" | awk '{print $2}' | cut -d: -f2-)
 key_name=$(hcloud ssh-key list -o noheader -o columns=fingerprint,name | awk -v f="$fingerprint" '$1 == f {print $2}')
 if [ -z "$key_name" ]; then
@@ -52,7 +38,6 @@ create_server() {
         for location in "${locations[@]}"; do
             if hcloud server create --name "$name" --type "$type" --location "$location" \
                 --image ubuntu-24.04 --ssh-key "$key_name" --label "test-run=$run" >/dev/null; then
-                # All servers of a run get the same architecture.
                 types=("$type")
                 locations=("$location")
                 echo "$name: $type in $location"
@@ -73,12 +58,10 @@ for i in $(seq "$count"); do
 done
 export SERVERS=${SERVERS% }
 
-# Hetzner reuses addresses, so these hosts must never reach known_hosts.
 export SSH_OPTIONS='-o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR'
 
 for server in $SERVERS; do
     tries=0
-    # shellcheck disable=SC2086 # one word per option
     until ssh $SSH_OPTIONS "root@$server" true; do
         tries=$((tries + 1))
         if [ "$tries" -ge 30 ]; then
@@ -87,8 +70,6 @@ for server in $SERVERS; do
         fi
         sleep 5
     done
-    # The first boot holds the package manager's lock until it is done.
-    # shellcheck disable=SC2086 # one word per option
     ssh $SSH_OPTIONS "root@$server" cloud-init status --wait >/dev/null || true
 done
 
@@ -96,7 +77,6 @@ if [ "$#" -gt 0 ]; then
     bash -c "$*"
 else
     for server in $SERVERS; do
-        # shellcheck disable=SC2086 # one word per option
         ssh $SSH_OPTIONS "root@$server" uname -m
     done
 fi

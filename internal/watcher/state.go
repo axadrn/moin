@@ -13,67 +13,41 @@ import (
 )
 
 const (
-	// silentAfter is how many report intervals a server may miss before it
-	// counts as silent.
 	silentAfter = 3
-	// inARow is how many visits in a row must say the opposite before a
-	// domain goes down or comes back: a restart or a short hiccup changes
-	// nothing.
-	inARow = 3
-	// kept is how many outages and unsent alerts the state keeps.
-	kept = 100
+	inARow      = 3
+	kept        = 100
 )
 
-// state is all a watcher knows. Servers, Domains and Outages are saved in
-// the three tables; Unsent stays in memory only.
 type state struct {
 	Servers map[string]*server
-	// Domains are the domains of running apps, by name.
 	Domains map[string]*domain
-	// Outages is the history, oldest first.
 	Outages []outage
-	// Unsent are alerts a destination did not take yet; each check tries
-	// them again. Memory only, never saved.
-	Unsent []unsent
+	Unsent  []unsent
 }
 
-// unsent is one alert for one destination.
 type unsent struct {
 	To      alert.Destination
 	Message alert.Message
 }
 
-// server is the newest report of a server and when it came.
 type server struct {
 	Report   report.Report
 	Received time.Time
-	// Silent is true from the alert that the server stopped reporting to
-	// the one that it is back.
-	Silent bool
+	Silent   bool
 }
 
-// domain is one domain the watcher visits from outside.
 type domain struct {
-	Server string
-	App    string
-	// Down is what three visits in a row said.
-	Down bool
-	// Against counts the visits in a row that say the opposite of Down,
-	// and Turning is when the first of them ran.
+	Server  string
+	App     string
+	Down    bool
 	Against int
 	Turning time.Time
-	// Since is when Down last changed.
-	Since time.Time
-	// Reason is why the last failed visit failed.
-	Reason string
-	// Alerted is true from the down alert to the up alert.
+	Since   time.Time
+	Reason  string
 	Alerted bool
-	// Visited is when the last visit ran; zero before the first.
 	Visited time.Time
 }
 
-// outage is a server that stopped reporting (Domain is "") or a domain
-// that was down. Ended is zero while it lasts.
 type outage struct {
 	Server  string
 	App     string
@@ -83,13 +57,10 @@ type outage struct {
 	Reason  string
 }
 
-// newState is a watcher that knows nothing yet.
 func newState() *state {
 	return &state{Servers: map[string]*server{}, Domains: map[string]*domain{}}
 }
 
-// forget drops what the watcher no longer watches: servers with their
-// domains, and unsent alerts to a destination that is gone.
 func (s *state) forget(servers []string, own []alert.Destination, now time.Time) {
 	for name := range s.Servers {
 		if !slices.Contains(servers, name) {
@@ -100,8 +71,6 @@ func (s *state) forget(servers []string, own []alert.Destination, now time.Time)
 	s.forgetUnsent(own)
 }
 
-// forgetUnsent drops the unsent alerts to a destination that is gone:
-// neither one of the watcher's own nor in the last report of a server.
 func (s *state) forgetUnsent(own []alert.Destination) {
 	s.Unsent = slices.DeleteFunc(s.Unsent, func(u unsent) bool {
 		if slices.Contains(own, u.To) {
@@ -116,8 +85,6 @@ func (s *state) forgetUnsent(own []alert.Destination) {
 	})
 }
 
-// rename moves all the watcher knows of server old to its new name: its
-// last report, its domains and its history.
 func (s *state) rename(old, name string) {
 	if srv := s.Servers[old]; srv != nil {
 		s.Servers[name] = srv
@@ -135,8 +102,6 @@ func (s *state) rename(old, name string) {
 	}
 }
 
-// destinations are where an alert about server goes: where its last
-// report says, and the watcher's own, each once.
 func (s *state) destinations(server string, own []alert.Destination) []alert.Destination {
 	var out []alert.Destination
 	if srv := s.Servers[server]; srv != nil {
@@ -150,8 +115,6 @@ func (s *state) destinations(server string, own []alert.Destination) []alert.Des
 	return out
 }
 
-// receive keeps a report of server name, received at now; its domains
-// are visited from now on.
 func (s *state) receive(name string, r report.Report, now time.Time) {
 	before := s.Servers[name]
 	if before == nil {
@@ -162,10 +125,6 @@ func (s *state) receive(name string, r report.Report, now time.Time) {
 	s.syncDomains(now)
 }
 
-// syncDomains visits the domains of the running apps of every server, and
-// forgets the others. A forgotten domain that was down ends its outage
-// without an alert: it is gone, not up. When two servers report one
-// domain, the one that had it keeps it, else the first by name.
 func (s *state) syncDomains(now time.Time) {
 	want := map[string]*domain{}
 	for _, name := range slices.Sorted(maps.Keys(s.Servers)) {
@@ -198,16 +157,11 @@ func (s *state) syncDomains(now time.Time) {
 	}
 }
 
-// owns says whether a domain is visited for this server and app now.
 func (s *state) owns(domain, server, app string) bool {
 	d := s.Domains[domain]
 	return d != nil && d.Server == server && d.App == app
 }
 
-// silent says whether a server that last reported at received, every
-// everySeconds, is silent at now. The interval counts from 1 minute to
-// 1 hour. Time before the watcher started does not count, so a watcher
-// that was off does not call every server silent.
 func silent(received, started, now time.Time, everySeconds int) bool {
 	if received.IsZero() {
 		return false
@@ -216,7 +170,6 @@ func silent(received, started, now time.Time, everySeconds int) bool {
 	return now.Sub(later(received, started)) > silentAfter*every
 }
 
-// later is the later of two times.
 func later(a, b time.Time) time.Time {
 	if a.After(b) {
 		return a
@@ -224,8 +177,6 @@ func later(a, b time.Time) time.Time {
 	return b
 }
 
-// visited counts one visit of d at at: inARow visits in a row that say the
-// opposite turn it.
 func (d *domain) visited(up bool, reason string, at time.Time) {
 	d.Visited = at
 	if !up {
@@ -244,9 +195,6 @@ func (d *domain) visited(up bool, reason string, at time.Time) {
 	}
 }
 
-// alerts turns what changed since the last call into alerts, once per
-// event: a server that went silent or came back, a domain that went down
-// or came up.
 func (s *state) alerts(started, now time.Time) []alert.Message {
 	var out []alert.Message
 	for _, name := range slices.Sorted(maps.Keys(s.Servers)) {
@@ -262,8 +210,6 @@ func (s *state) alerts(started, now time.Time) []alert.Message {
 	return out
 }
 
-// serverAlert is the alert of a server that just went silent or just came
-// back, if it did.
 func (s *state) serverAlert(name string, started, now time.Time) (alert.Message, bool) {
 	srv := s.Servers[name]
 	quiet := silent(srv.Received, started, now, srv.Report.EverySeconds)
@@ -278,8 +224,6 @@ func (s *state) serverAlert(name string, started, now time.Time) (alert.Message,
 				"\nLook: ssh " + name + ", or the console of your provider.",
 		}, true
 	}
-	// Back only with a report since the start: a watcher that restarts
-	// does not call a silent server back.
 	if !quiet && srv.Silent && srv.Received.After(started) {
 		srv.Silent = false
 		from := s.end(name, "", now)
@@ -288,9 +232,6 @@ func (s *state) serverAlert(name string, started, now time.Time) (alert.Message,
 	return alert.Message{}, false
 }
 
-// domainAlert is the alert of a domain that just went down or came up, if
-// it did. A domain of a silent server does not alert: the silence says
-// more. When the server is back and the domain still down, it alerts then.
 func (s *state) domainAlert(name string, now time.Time) (alert.Message, bool) {
 	d := s.Domains[name]
 	srv := s.Servers[d.Server]
@@ -312,8 +253,6 @@ func (s *state) domainAlert(name string, now time.Time) (alert.Message, bool) {
 	return alert.Message{}, false
 }
 
-// addOutage adds an outage to the history. Past kept, the oldest outage
-// that ended goes; an open one always stays.
 func (s *state) addOutage(o outage) {
 	s.Outages = append(s.Outages, o)
 	for len(s.Outages) > kept {
@@ -325,8 +264,6 @@ func (s *state) addOutage(o outage) {
 	}
 }
 
-// end ends the open outage of a server or one of its domains, and says
-// when it began.
 func (s *state) end(server, domain string, now time.Time) time.Time {
 	for i := len(s.Outages) - 1; i >= 0; i-- {
 		o := &s.Outages[i]
@@ -338,8 +275,6 @@ func (s *state) end(server, domain string, now time.Time) time.Time {
 	return now
 }
 
-// appsOf names the first apps of a report, for the silence alert. A
-// short list keeps the alert inside what every chat takes.
 func appsOf(r report.Report) string {
 	const shown = 10
 	if len(r.Apps) == 0 {
@@ -356,10 +291,8 @@ func appsOf(r report.Report) string {
 	return "\nApps on it: " + strings.Join(names, ", ") + more + "."
 }
 
-// clock is a moment as the alerts and the page print it.
 func clock(t time.Time) string { return t.UTC().Format("2006-01-02 15:04 UTC") }
 
-// spoken is a duration as a person says it: 40 seconds, 12 minutes, 3 hours.
 func spoken(d time.Duration) string {
 	switch {
 	case d < time.Minute:
@@ -372,7 +305,6 @@ func spoken(d time.Duration) string {
 	return plural(int(d.Hours()/24), "day")
 }
 
-// plural is n and the word, with an s unless n is 1.
 func plural(n int, word string) string {
 	if n == 1 {
 		return "1 " + word

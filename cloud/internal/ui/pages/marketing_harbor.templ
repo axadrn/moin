@@ -1,9 +1,5 @@
 package pages
 
-// homeHarbor is the still wall of containers in the home page's last card:
-// every container is an app, your-app among them in ink. A few stand out of
-// the wall; light from the top right gives them shaded sides and a short
-// shadow down to the left. Its foot is the card's bottom edge.
 templ homeHarbor() {
 	<svg
 		viewBox={ harborN(harborLeftX) + " " + harborN(harborTopY) + " " + harborN(harborW) + " " + harborN(harborH-harborTopY) }
@@ -46,8 +42,6 @@ templ homeHarbor() {
 	</svg>
 }
 
-// harborSides are the left and bottom sides of a pulled out container, in
-// its own color, shaded.
 templ harborSides(b harborCrate) {
 	{{ base, over := harborTone(b.Tone) }}
 	if b.Ink {
@@ -65,10 +59,6 @@ templ harborSides(b harborCrate) {
 	<polygon points={ harborSideBottom(b.X, b.Y, b.Depth) } class="moin-harbor-foot"></polygon>
 }
 
-// harborContainer is one 20-foot container from the side, at x, y: the
-// steel face, the markings printed on it (owner code and type code small at
-// the top right, the app big at the bottom left), the ribs running through
-// the print, and the rails and corner posts around it.
 templ harborContainer(x, y int, b harborCrate) {
 	{{ base, over := harborTone(b.Tone) }}
 	if b.Ink {
@@ -99,8 +89,6 @@ templ harborContainer(x, y int, b harborCrate) {
 	</g>
 }
 
-// homeGulls are three gulls over the wall, far and small: a curve for each
-// wing. Hamburg is its port, and the port is its gulls.
 templ homeGulls() {
 	<svg viewBox="0 0 120 40" class="moin-gulls" aria-hidden="true">
 		<path d="M4 18 C8 12 13 11 16 16 C19 11 24 12 28 18"></path>

@@ -10,13 +10,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// An app lives in its folder, its name. Its Compose project is its name
-// too, so docker ps shows my-app-web-1; app.json says which one runs. Its
-// named volumes have fixed names, kept in app.json:
-// moin-<folder>_<volume>. Its networks follow the project.
-
-// projectOf is the Compose project the app runs as: the one in app.json,
-// or for an app from before renames moin-<folder>.
 func (a *apps) projectOf(app string) string {
 	state, _ := a.load(app)
 	if protocol.ValidAppName(state.Project) {
@@ -25,10 +18,6 @@ func (a *apps) projectOf(app string) string {
 	return project(app)
 }
 
-// switchProject makes name the app's project before it starts. When it
-// ran as another project, such as moin-<folder>, it takes those
-// containers down first, so nothing runs twice; volumes and images stay. A project another app of
-// this server runs as is refused.
 func (a *apps) switchProject(ctx context.Context, app, name string, logf func(string, ...any)) error {
 	old := a.projectOf(app)
 	if old == name {
@@ -49,9 +38,6 @@ func (a *apps) switchProject(ctx context.Context, app, name string, logf func(st
 	})
 }
 
-// volumeName is the fixed name of a named volume of the app, chosen once
-// and kept in app.json: the name compose gave it before renames. Only a
-// deploy calls it, which holds the app's lock.
 func (a *apps) volumeName(app, volume string) string {
 	state, _ := a.load(app)
 	if name := state.Volumes[volume]; name != "" {
@@ -68,7 +54,6 @@ func (a *apps) volumeName(app, volume string) string {
 	return name
 }
 
-// volumeNames are the fixed names of the app's named volumes.
 func (a *apps) volumeNames(app string) []string {
 	state, _ := a.load(app)
 	var out []string
@@ -78,11 +63,6 @@ func (a *apps) volumeNames(app string) []string {
 	return out
 }
 
-// pinNames gives a compose file of the app the names that outlive a
-// rename: each named volume compose named after the project gets its
-// fixed name, each network compose named after a project takes name's,
-// and every service carries the app's folder in a label, for metrics.
-// Names someone chose stay, and so do external volumes and networks.
 func pinNames(config map[string]any, app, name string, volume func(string) string) {
 	volumes, _ := config["volumes"].(map[string]any)
 	for key, item := range volumes {
@@ -125,7 +105,6 @@ func pinNames(config map[string]any, app, name string, volume func(string) strin
 	}
 }
 
-// pinFile pins the names of a compose file of a deploy.
 func (a *apps) pinFile(ctx context.Context, start protocol.DeployStart, composeJSON string) error {
 	body, err := os.ReadFile(composeJSON)
 	if err != nil {

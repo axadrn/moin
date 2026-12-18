@@ -16,8 +16,6 @@ import (
 	"github.com/axadrn/moin/internal/build"
 )
 
-// Login is the sign-in page: GitHub, or a link by mail. next is where it
-// goes after.
 func (c *Cloud) Login(w http.ResponseWriter, r *http.Request) {
 	next := localPath(r.URL.Query().Get("next"))
 	if _, ok := c.signedIn(r); ok {
@@ -27,8 +25,6 @@ func (c *Cloud) Login(w http.ResponseWriter, r *http.Request) {
 	render(w, r, pages.CloudLogin(pages.CloudLoginProps{Next: next, GitHub: c.github.On()}))
 }
 
-// SendLink mails a sign-in link. It says the same whether the mail has a
-// workspace or not.
 func (c *Cloud) SendLink(w http.ResponseWriter, r *http.Request) {
 	if !c.sameOrigin(r) {
 		http.Error(w, "this form belongs to another site", http.StatusForbidden)
@@ -65,14 +61,11 @@ func (c *Cloud) SendLink(w http.ResponseWriter, r *http.Request) {
 	render(w, r, pages.CloudLinkSent(mail))
 }
 
-// LinkPage is where a sign-in link opens: one button signs in. A GET
-// never does, so a mail scanner that opens the link does not use it up.
 func (c *Cloud) LinkPage(w http.ResponseWriter, r *http.Request) {
 	query := r.URL.Query()
 	render(w, r, pages.CloudLink(query.Get("token"), localPath(query.Get("next"))))
 }
 
-// UseLink signs in with the token of a sign-in link.
 func (c *Cloud) UseLink(w http.ResponseWriter, r *http.Request) {
 	if !c.sameOrigin(r) {
 		http.Error(w, "this form belongs to another site", http.StatusForbidden)
@@ -91,11 +84,8 @@ func (c *Cloud) UseLink(w http.ResponseWriter, r *http.Request) {
 	c.startSession(w, r, mail, r.PostFormValue("next"))
 }
 
-// githubStateCookie holds the state of a trip to GitHub, so only this
-// browser can finish it, and where it goes after: state.next.
 const githubStateCookie = "github_state"
 
-// GitHubStart sends the browser to GitHub to sign in.
 func (c *Cloud) GitHubStart(w http.ResponseWriter, r *http.Request) {
 	if !c.github.On() {
 		http.Redirect(w, r, "/login", http.StatusSeeOther)
@@ -109,14 +99,10 @@ func (c *Cloud) GitHubStart(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, c.github.AuthorizeURL(state, c.githubBack()), http.StatusSeeOther)
 }
 
-// githubBack is where GitHub sends the browser back, a callback URL of
-// the app.
 func (c *Cloud) githubBack() string {
 	return c.appURL + "/auth/github/callback"
 }
 
-// GitHubBack signs in with the verified primary mail of the GitHub
-// account, into the workspace of that mail.
 func (c *Cloud) GitHubBack(w http.ResponseWriter, r *http.Request) {
 	cookie, err := r.Cookie(githubStateCookie)
 	var state, next string

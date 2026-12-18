@@ -13,7 +13,6 @@ import (
 	"testing"
 )
 
-// receiver is a fake destination: it keeps the path and body of the last post.
 func receiver(t *testing.T, status int) (*httptest.Server, *string, *map[string]any) {
 	t.Helper()
 	var path string
@@ -47,8 +46,6 @@ func TestSendWebhook(t *testing.T) {
 	}
 }
 
-// A webhook with a secret signs every post; the check in the docs of the
-// watcher passes it. One without a secret sends no signature.
 func TestSendWebhookSigned(t *testing.T) {
 	var body []byte
 	var signature []string
@@ -107,7 +104,6 @@ func TestSendTelegram(t *testing.T) {
 	}
 }
 
-// A failed send says the status and the answer, never the secret URL.
 func TestSendFailureHidesSecret(t *testing.T) {
 	server, _, _ := receiver(t, http.StatusForbidden)
 	address := server.URL + "/hook/secret-token"

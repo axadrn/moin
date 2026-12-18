@@ -15,41 +15,20 @@ import (
 	"github.com/axadrn/moin/internal/build"
 )
 
-// Who may run moin on a server is whoever can SSH to it as root: a team
-// is the keys in root's authorized_keys. `moin keys` edits that file.
-// A key's name is the comment at the end of its line.
-//
-// The file decides who is root, so moin reads it with ssh's own parser,
-// changes only what it must, and keeps every other line byte for byte.
-
-// authorizedKeys is root's file of SSH keys.
 var authorizedKeys = "/root/.ssh/authorized_keys"
 
-// Key is one SSH key that may log in as root. Name is "" for a key
-// without one.
 type Key struct {
 	Type        string `json:"type"`
 	Name        string `json:"name"`
 	Fingerprint string `json:"fingerprint"`
-	// line is the key's line in authorized_keys, or a new key's line
-	// without a name.
-	line string
+	line        string
 }
 
-// ValidKeyName reports whether name can name a key: the same rule as a
-// server's name, letters, digits, dots, dashes and underscores.
 func ValidKeyName(name string) bool { return serverName.MatchString(name) }
 
-// errNotAKey is the answer to anything but one plain public key.
 var errNotAKey = errors.New("that is not a public SSH key: pass the .pub file, like ~/.ssh/id_ed25519.pub")
 
-// PlainKey reads a .pub file: one line with the type, a space, the key
-// and maybe a comment. Options, anything before the type, a type ssh does
-// not know, a certificate, a DSA key, an RSA key sshd refuses or a second
-// line stop: a key moin adds logs in as root, with no conditions and
-// nothing else on its line.
 func PlainKey(text string) (Key, error) {
-	// sshd skips only spaces and tabs before a key.
 	text = strings.TrimRight(strings.TrimLeft(text, " \t"), " \t\r\n")
 	pub, comment, _, _, err := ssh.ParseAuthorizedKey([]byte(text))
 	if err != nil {
@@ -61,8 +40,6 @@ func PlainKey(text string) (Key, error) {
 			return Key{}, errNotAKey
 		}
 	}
-	// The line moin writes is ssh's own: the type and the key. The file
-	// must start with exactly that.
 	line := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub)))
 	plain := text == line || strings.HasPrefix(text, line+" ")
 	if certificate || pub.Type() == ssh.InsecureKeyAlgoDSA || !plain || strings.ContainsAny(text, "\r\n") {
@@ -71,9 +48,6 @@ func PlainKey(text string) (Key, error) {
 	return Key{Type: pub.Type(), Name: comment, Fingerprint: ssh.FingerprintSHA256(pub), line: line}, nil
 }
 
-// keyOf reads one line of authorized_keys with ssh's parser: options
-// may come first, then the type, the key and a comment, the key's name.
-// A line it cannot read, like a # comment, is no key.
 func keyOf(line string) (Key, bool) {
 	pub, comment, _, _, err := ssh.ParseAuthorizedKey([]byte(line))
 	if err != nil {
@@ -82,10 +56,6 @@ func keyOf(line string) (Key, bool) {
 	return Key{Type: pub.Type(), Name: comment, Fingerprint: ssh.FingerprintSHA256(pub), line: line}, true
 }
 
-// withName is the key's line with name as its comment. The options, the
-// type and the key stay as they are written. ok is false when the new
-// line would not read back as the same key with that name: then nothing
-// changes.
 func withName(key Key, name string) (string, bool) {
 	line := strings.TrimRightFunc(key.line, unicode.IsSpace)
 	if strings.ContainsAny(line, "\r\n") || !strings.HasSuffix(line, key.Name) {
@@ -96,8 +66,6 @@ func withName(key Key, name string) (string, bool) {
 	return line, ok && again.Fingerprint == key.Fingerprint && again.Name == name
 }
 
-// KeyIs reports whether match names key: its fingerprint, or its name.
-// A fingerprint is never read as a name, and "" names no key.
 func KeyIs(key Key, match string) bool {
 	if strings.HasPrefix(match, "SHA256:") {
 		return key.Fingerprint == match
@@ -105,13 +73,10 @@ func KeyIs(key Key, match string) bool {
 	return match != "" && key.Name == match
 }
 
-// lockKeys holds the lock of authorized_keys while moin changes it, so
-// two commands at once never undo each other.
 func lockKeys() (unlock func(), err error) {
 	return fileLock(authorizedKeys + ".lock")
 }
 
-// KeysHere lists the keys in root's authorized_keys.
 func KeysHere() ([]Key, error) {
 	_, keys, err := readKeyLines()
 	if err != nil {
@@ -120,9 +85,6 @@ func KeysHere() ([]Key, error) {
 	return append([]Key{}, keys...), nil
 }
 
-// AddKeyHere adds one plain public key, the line of a .pub file, with
-// name as its comment. Each name is on one key only. A key that is there
-// already stops: `moin keys rename` gives it another name.
 func AddKeyHere(text, name string) (Key, error) {
 	if !ValidKeyName(name) {
 		return Key{}, fmt.Errorf("%q cannot name a key: letters, digits, dots, dashes and underscores", name)
@@ -149,7 +111,6 @@ func AddKeyHere(text, name string) (Key, error) {
 			return Key{}, fmt.Errorf("the name %s is taken by the key %s: pick another with --name", name, old.Fingerprint)
 		}
 	}
-	// A new key gets a line at the end. Every other line stays as it is.
 	kept := string(body)
 	if kept != "" && !strings.HasSuffix(kept, "\n") {
 		kept += "\n"
@@ -158,9 +119,6 @@ func AddKeyHere(text, name string) (Key, error) {
 	return key, writeWhole(authorizedKeys, []byte(kept+key.line+" "+name+"\n"))
 }
 
-// RenameKeyHere gives the key that match names, by its name or its
-// fingerprint, a new name. Only the comment of its lines changes. Each
-// name is on one key only.
 func RenameKeyHere(match, name string) (Key, error) {
 	if !ValidKeyName(name) {
 		return Key{}, fmt.Errorf("%q cannot name a key: letters, digits, dots, dashes and underscores", name)
@@ -198,8 +156,6 @@ func RenameKeyHere(match, name string) (Key, error) {
 	return key, writeWhole(authorizedKeys, []byte(kept.String()))
 }
 
-// readKeyLines reads authorized_keys: every line as it is written, and
-// the keys on them.
 func readKeyLines() (lines []string, keys []Key, err error) {
 	body, err := os.ReadFile(authorizedKeys)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -214,10 +170,6 @@ func readKeyLines() (lines []string, keys []Key, err error) {
 	return lines, keys, nil
 }
 
-// FindKey is the one key that match names, by its name or its
-// fingerprint. A key on two lines is one key. No key and two keys stop:
-// two are listed, and how is the command that takes one by its
-// fingerprint, like "rm <fingerprint>".
 func FindKey(keys []Key, match, server, how string) (Key, error) {
 	var found []Key
 	for _, key := range keys {
@@ -239,10 +191,6 @@ func FindKey(keys []Key, match, server, how string) (Key, error) {
 	return Key{}, fmt.Errorf("%d keys are called %s: %s. Pick the one you mean by its fingerprint: `%s keys %s --server %s`", len(found), match, strings.Join(each, ", "), build.Name, how, server)
 }
 
-// RemoveKeyHere removes the key whose name or fingerprint is match, on
-// every line it is on. Root keeps at least one plain key, as moin adds
-// them: a line with options, a DSA key or a certificate may not let
-// anyone in.
 func RemoveKeyHere(match string) (Key, error) {
 	unlock, err := lockKeys()
 	if err != nil {

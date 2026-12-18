@@ -20,54 +20,21 @@ import (
 	"github.com/axadrn/moin/internal/build"
 )
 
-// `moin follow set` makes the server deploy each new commit of a branch. The
-// daemon asks the repo every minute, with `git ls-remote` and a read-only
-// deploy key made on the server. A new commit is cloned and deployed the
-// way a deploy from your laptop is. Each commit is tried once; a deploy
-// that fails alerts. CI needs no key to the server: whoever can push to
-// the branch deploys.
-//
-// `moin follow set --image` follows a tag in a registry instead, like
-// ghcr.io/ada/my-app:main. Every minute the daemon asks the registry for the
-// digest of the tag, and pulls only when it changed. A new image under the tag
-// runs with the compose file of the release that runs. Whoever can push
-// to the tag deploys.
-//
-// What an app follows lives in its own folder, apps/<app>:
-//
-//	app.json      under follow: the repo and the branch, or the image,
-//	              and the newest commit or image tried
-//	deploy.key    the deploy key of a branch. Its public half is not
-//	              kept: ssh-keygen -y reads it from the key
-//	known_hosts   the repo's host key, kept on first contact
-
 const followEvery = time.Minute
 
-// Follow is an app that deploys a branch of a repo, or an image.
 type Follow struct {
-	// App is the app that follows. It is the folder app.json is in, so
-	// it is not written.
-	App    string `json:"-"`
-	Repo   string `json:"repo,omitempty"`
-	Branch string `json:"branch,omitempty"`
-	// Image is the image the app follows, like ghcr.io/ada/my-app:main.
-	Image string `json:"image,omitempty"`
-	// Commit is the newest commit moin tried, deployed or failed.
-	Commit string `json:"commit,omitempty"`
-	// ImageID is the newest image moin tried, as Docker's ID of it.
-	ImageID string `json:"image_id,omitempty"`
-	// Problem is the title of what went wrong last, alerted once. Empty
-	// while all is well.
-	Problem string `json:"problem,omitempty"`
-	// PublicKey is the deploy key to add to the repo, for the CLI. It is
-	// read from deploy.key, never kept.
+	App       string `json:"-"`
+	Repo      string `json:"repo,omitempty"`
+	Branch    string `json:"branch,omitempty"`
+	Image     string `json:"image,omitempty"`
+	Commit    string `json:"commit,omitempty"`
+	ImageID   string `json:"image_id,omitempty"`
+	Problem   string `json:"problem,omitempty"`
 	PublicKey string `json:"public_key,omitempty"`
 }
 
-// from is what the app follows: its branch, or its image.
 func (f Follow) from() string { return cmp.Or(f.Image, f.Branch) }
 
-// what is from with its kind, like "the branch main".
 func (f Follow) what() string {
 	if f.Image != "" {
 		return "the image " + f.Image
@@ -75,14 +42,11 @@ func (f Follow) what() string {
 	return "the branch " + f.Branch
 }
 
-// tried is the newest commit or image moin tried.
 func (f Follow) tried() string { return cmp.Or(f.ImageID, f.Commit) }
 
 func (a *apps) deployKey(app string) string  { return filepath.Join(a.appDir(app), "deploy.key") }
 func (a *apps) knownHosts(app string) string { return filepath.Join(a.appDir(app), "known_hosts") }
 
-// following is what app follows, from its app.json. ok is false when it
-// follows nothing.
 func (a *apps) following(app string) (f Follow, ok bool) {
 	state, err := a.load(app)
 	if err != nil || state.Follow == nil {
@@ -93,8 +57,6 @@ func (a *apps) following(app string) (f Follow, ok bool) {
 	return f, true
 }
 
-// removeDeployKey removes the deploy key of app and the host key ssh
-// kept with it.
 func (a *apps) removeDeployKey(app string) error {
 	for _, name := range []string{a.deployKey(app), a.knownHosts(app)} {
 		if err := os.Remove(name); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -104,8 +66,6 @@ func (a *apps) removeDeployKey(app string) error {
 	return nil
 }
 
-// FollowingHere is what app follows: its repo and branch, or its image,
-// and the last problem. An app that follows nothing has neither.
 func FollowingHere(dir, app string) (Follow, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
@@ -116,8 +76,6 @@ func FollowingHere(dir, app string) (Follow, error) {
 	return f, nil
 }
 
-// FollowHere makes app follow branch of repo. It makes the deploy key
-// the first time and returns its public half.
 func FollowHere(dir, app, repo, branch string) (Follow, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
@@ -140,19 +98,14 @@ func FollowHere(dir, app, repo, branch string) (Follow, error) {
 		if err != nil {
 			return Follow{}, fmt.Errorf("make the deploy key: %s", strings.TrimSpace(string(output)))
 		}
-		// ssh-keygen writes the public half next to it too. It is not
-		// kept: ssh-keygen -y reads it from the key.
 		_ = os.Remove(key + ".pub")
 	}
-	// The key is read before the follow is saved: a key it cannot read
-	// follows nothing.
 	public, err := exec.Command("ssh-keygen", "-y", "-f", key).Output()
 	if err != nil {
 		return Follow{}, fmt.Errorf("read the deploy key: %w", err)
 	}
 	var f Follow
 	err = a.change(app, func(state *App) error {
-		// The same branch again keeps the commit it tried.
 		if old := state.Follow; old == nil || old.Image != "" || old.Repo != repo || old.Branch != branch {
 			state.Follow = &Follow{Repo: repo, Branch: branch}
 		}
@@ -167,8 +120,6 @@ func FollowHere(dir, app, repo, branch string) (Follow, error) {
 	return f, nil
 }
 
-// FollowImageHere makes app follow image. The deploy key of a branch it
-// followed goes.
 func FollowImageHere(dir, app, image string) (Follow, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
@@ -180,7 +131,6 @@ func FollowImageHere(dir, app, image string) (Follow, error) {
 	defer a.lock(app)()
 	var f Follow
 	err := a.change(app, func(state *App) error {
-		// The same image again keeps the image it tried.
 		if old := state.Follow; old == nil || old.Image != image {
 			state.Follow = &Follow{Image: image}
 		}
@@ -194,8 +144,6 @@ func FollowImageHere(dir, app, image string) (Follow, error) {
 	return f, a.removeDeployKey(app)
 }
 
-// CheckFollowHere reads the branch once, with the deploy key, and says
-// its newest commit. For an image it pulls it, if it changed, and says its ID.
 func CheckFollowHere(ctx context.Context, dir, app string) (string, error) {
 	if err := checkAppName(app); err != nil {
 		return "", err
@@ -208,7 +156,6 @@ func CheckFollowHere(ctx context.Context, dir, app string) (string, error) {
 	return newFollower(a).head(ctx, f)
 }
 
-// UnfollowHere stops app from following, and removes its deploy key.
 func UnfollowHere(dir, app string) (Follow, error) {
 	if err := checkAppName(app); err != nil {
 		return Follow{}, err
@@ -222,8 +169,6 @@ func UnfollowHere(dir, app string) (Follow, error) {
 	return f, a.stopFollowing(app)
 }
 
-// stopFollowing removes what app follows from its app.json, and its
-// deploy key. The caller holds the app's lock.
 func (a *apps) stopFollowing(app string) error {
 	if _, ok := a.following(app); ok {
 		err := a.change(app, func(state *App) error {
@@ -237,14 +182,8 @@ func (a *apps) stopFollowing(app string) error {
 	return a.removeDeployKey(app)
 }
 
-// ErrRepoWithSecret is a repo address that is none of the forms of
-// ValidRepo. It never says the address: it may hold a password.
 var ErrRepoWithSecret = errors.New("A repo address takes no password or token: the server pulls with its own deploy key. Use https://host/owner/repo.")
 
-// The forms of a repo address without a password or a token in it:
-// https://host/owner/repo, ssh://user@host:port/owner/repo and
-// user@host:owner/repo. A user is a plain name, a host a name or an IPv6
-// address in brackets. Nothing in them starts with a dash.
 var (
 	repoUser  = `[A-Za-z0-9_][A-Za-z0-9._-]*`
 	repoHost  = `([A-Za-z0-9][A-Za-z0-9.-]*|\[[0-9A-Fa-f:.]+\])`
@@ -257,15 +196,10 @@ var (
 	}
 )
 
-// ValidRepo reports whether repo is an address of one of the forms
-// above. Any other may hold a password or a token, and is refused.
 func ValidRepo(repo string) bool {
 	return slices.ContainsFunc(repoForms, func(form *regexp.Regexp) bool { return form.MatchString(repo) })
 }
 
-// SSHRepo is the SSH address of a valid HTTPS one, like
-// git@github.com:you/shop.git for https://github.com/you/shop: a deploy
-// key only works over SSH. Any other address stays.
 func SSHRepo(repo string) string {
 	match := httpsRepo.FindStringSubmatch(repo)
 	if match == nil {
@@ -274,14 +208,10 @@ func SSHRepo(repo string) string {
 	return "git@" + match[1] + ":" + strings.TrimSuffix(strings.TrimRight(match[2], "/"), ".git") + ".git"
 }
 
-// validBranch is a branch name git takes and no option.
 func validBranch(name string) bool {
 	return name != "" && !strings.HasPrefix(name, "-") && !strings.ContainsAny(name, " \t\n~^:?*[\\") && !strings.Contains(name, "..")
 }
 
-// follower looks at the branches and the images. head says the newest
-// commit or image, deploy deploys it and says which one it took, alert
-// says what went wrong; tests give their own.
 type follower struct {
 	apps   *apps
 	head   func(ctx context.Context, f Follow) (string, error)
@@ -321,7 +251,6 @@ func newFollower(a *apps) *follower {
 	return fw
 }
 
-// loop looks at every branch and image now and every followEvery, until ctx ends.
 func (fw *follower) loop(ctx context.Context) {
 	ticker := time.NewTicker(followEvery)
 	defer ticker.Stop()
@@ -335,7 +264,6 @@ func (fw *follower) loop(ctx context.Context) {
 	}
 }
 
-// round looks at each app that follows, one after the other.
 func (fw *follower) round(ctx context.Context) {
 	for _, app := range fw.apps.names() {
 		f, ok := fw.apps.following(app)
@@ -352,9 +280,6 @@ func (fw *follower) round(ctx context.Context) {
 	}
 }
 
-// save writes next, what the look at f found, into the app's app.json,
-// under the app's lock. Only when nobody changed the follow meanwhile,
-// or stopped it: a look takes a while, a deploy even longer.
 func (fw *follower) save(f, next Follow) error {
 	defer fw.apps.lock(f.App)()
 	return fw.apps.change(f.App, func(state *App) error {
@@ -365,8 +290,6 @@ func (fw *follower) save(f, next Follow) error {
 	})
 }
 
-// look reads the branch or pulls the image once, and deploys a commit or
-// an image it did not try yet.
 func (fw *follower) look(ctx context.Context, f Follow) Follow {
 	cannotRead := fmt.Sprintf("%s: %s cannot read %s", f.App, build.Name, f.what())
 	head, err := fw.head(ctx, f)
@@ -380,8 +303,6 @@ func (fw *follower) look(ctx context.Context, f Follow) Follow {
 		return f
 	}
 	tried, err := fw.deploy(ctx, f)
-	// A deploy that got no commit did not start, like a clone in a
-	// network blip: the next look tries again.
 	switch {
 	case tried == "":
 	case f.Image != "":
@@ -399,7 +320,6 @@ func (fw *follower) look(ctx context.Context, f Follow) Follow {
 	return f
 }
 
-// problem alerts title once: a problem that lasts says nothing new.
 func (fw *follower) problem(ctx context.Context, f Follow, title string, err error) Follow {
 	if f.Problem != title {
 		fw.alert(ctx, alert.Message{Event: "deploy", App: f.App, Title: title, Text: err.Error()})
@@ -408,15 +328,12 @@ func (fw *follower) problem(ctx context.Context, f Follow, title string, err err
 	return f
 }
 
-// over alerts that the last problem is over.
 func (fw *follower) over(ctx context.Context, f Follow) Follow {
 	fw.alert(ctx, alert.Message{Event: "deploy", App: f.App, Title: "over: " + f.Problem, OK: true})
 	f.Problem = ""
 	return f
 }
 
-// deployBranch clones the branch and deploys it, as a deploy from your
-// laptop does. It returns the commit it built.
 func (fw *follower) deployBranch(ctx context.Context, a *apps, f Follow) (string, error) {
 	if err := os.MkdirAll(a.tempDir(), 0o700); err != nil {
 		return "", err
@@ -445,8 +362,6 @@ func (fw *follower) deployBranch(ctx context.Context, a *apps, f Follow) (string
 	return commit, whyFailed(f.App, result, err)
 }
 
-// deployImage deploys the image head just pulled: the release that runs,
-// with this image as its main service. It returns the image's ID.
 func (fw *follower) deployImage(ctx context.Context, a *apps, f Follow) (string, error) {
 	id, err := imageID(ctx, f.Image)
 	if err != nil {
@@ -461,8 +376,6 @@ func (fw *follower) deployImage(ctx context.Context, a *apps, f Follow) (string,
 	return id, whyFailed(f.App, result, err)
 }
 
-// whyFailed is the error of a deploy the server made on its own, with
-// the command that shows its log: nobody watched it.
 func whyFailed(app string, result Result, err error) error {
 	if err == nil || result.Release == 0 {
 		return err
@@ -470,8 +383,6 @@ func whyFailed(app string, result Result, err error) error {
 	return fmt.Errorf("%w. Why: `%s`", err, appCommand(app, "deploys", fmt.Sprintf("v%d", result.Release)))
 }
 
-// git runs git with the app's deploy key and nothing to ask, and returns
-// what it printed.
 func (fw *follower) git(ctx context.Context, f Follow, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
@@ -479,8 +390,6 @@ func (fw *follower) git(ctx context.Context, f Follow, args ...string) (string, 
 		" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=accept-new" +
 		" -o UserKnownHostsFile=" + shellQuote(fw.apps.knownHosts(f.App))
 	command := exec.CommandContext(ctx, "git", args...)
-	// Only ssh: a repo URL like ext:: or file:// would run commands or
-	// read files on the server.
 	command.Env = append(os.Environ(), "GIT_SSH_COMMAND="+ssh, "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=ssh")
 	var stderr bytes.Buffer
 	command.Stderr = &stderr
@@ -489,20 +398,15 @@ func (fw *follower) git(ctx context.Context, f Follow, args ...string) (string, 
 		return "", errors.New("git is not installed on the server: apt-get install git")
 	}
 	if err != nil {
-		// git says why in a few lines, like "Permission denied
-		// (publickey)" and then what to check: all of them, on one.
 		return "", fmt.Errorf("git: %s", strings.Join(strings.Fields(cmp.Or(stderr.String(), err.Error())), " "))
 	}
 	return strings.TrimSpace(string(out)), nil
 }
 
-// shellQuote quotes a word for the shell git runs ssh in.
 func shellQuote(word string) string {
 	return "'" + strings.ReplaceAll(word, "'", `'\''`) + "'"
 }
 
-// short is the first 7 characters of a commit, or the first 12 of an
-// image's ID.
 func short(tried string) string {
 	if strings.HasPrefix(tried, "sha256:") {
 		return shortID(tried)

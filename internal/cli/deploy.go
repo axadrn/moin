@@ -25,10 +25,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-// deploy is `moin deploy --app <app> --server <server>`: it sends the
-// last commit of this folder to the server, which builds and starts it as
-// the app. The server is one of yours, with moin: `servers add` sets it
-// up.
 func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("deploy", "deploy --app <app> --server <server> [--image <image> | --catalog <name> [--domain <domain>]] [--no-copy] [--force] [--json]").withApp().withJSON()
 	noCopy := flags.Bool("no-copy", false, flags.does("no-copy"))
@@ -45,7 +41,6 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if *domain != "" && *catalogApp == "" {
 		return fmt.Errorf("--domain goes with --catalog. Give your own app a domain with `%s domains add`", build.Name)
 	}
-	// This CLI holds the catalog of its version, like the server.
 	if _, ok := catalog.Compose(*catalogApp); *catalogApp != "" && !ok {
 		return fmt.Errorf("the catalog has no %s: see them with `%s catalog`", *catalogApp, build.Name)
 	}
@@ -56,19 +51,14 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 		return err
 	}
 	server := flags.serverNamed()
-	// With --json, stdout is for the JSON alone: the log goes to stderr.
 	log := stdout
 	if flags.json() {
 		log = colors(os.Stderr)
 	}
-	// What to send first: without a commit there is nothing to deploy,
-	// wherever it goes.
 	from, err := deploySource(ctx, *image, *catalogApp, log)
 	if err != nil {
 		return err
 	}
-	// A deploy of this folder sends the commit from here, pushed or not.
-	// A branch that follows none is not pushed on purpose: no warning.
 	var pushed *bool
 	if *image == "" && *catalogApp == "" {
 		upstream, ok := onRemote(ctx)
@@ -81,8 +71,6 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err := checkServer(ctx, server, log); err != nil {
 		return err
 	}
-	// A deploy that sends this folder, its source or with --image its
-	// compose.yml, must move the app forward. --catalog sends nothing.
 	folder := ""
 	if *catalogApp == "" {
 		folder = repoFolder(ctx)
@@ -120,10 +108,6 @@ func deploy(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	return nil
 }
 
-// newAppName is the name the picker suggests for a new app: the
-// catalog app's name, the last part of the image, like my-app of
-// ghcr.io/you/my-app:1.4, or the name of this folder. It is cleaned to
-// the rule of app names, and may still be empty.
 func newAppName(image, catalogApp string) string {
 	name := catalogApp
 	if image != "" {
@@ -143,9 +127,6 @@ func newAppName(image, catalogApp string) string {
 	return strings.Trim(string(clean[:min(len(clean), 63)]), "-")
 }
 
-// deploySource says what the deploy sends, like "3f2a9c1" or "catalog
-// umami". A deploy of this folder needs a commit: moin sends what is
-// committed.
 func deploySource(ctx context.Context, image, catalogApp string, stdout io.Writer) (string, error) {
 	if catalogApp != "" {
 		return "catalog " + catalogApp, nil
@@ -166,9 +147,6 @@ func deploySource(ctx context.Context, image, catalogApp string, stdout io.Write
 	return commit, nil
 }
 
-// onRemote says whether the upstream of this branch has HEAD, and names
-// its remote, like origin. Without an upstream, HEAD is on none, and the
-// remote is "".
 func onRemote(ctx context.Context) (remote string, ok bool) {
 	branch, _ := gitOutput(ctx, "branch", "--show-current")
 	if remote, _ := gitOutput(ctx, "config", "branch."+branch+".remote"); remote != "" {
@@ -177,25 +155,11 @@ func onRemote(ctx context.Context) (remote string, ok bool) {
 	return "", false
 }
 
-// repoFolder is the folder of the repo this deploy sends, like apps/web,
-// or "." for the root of the repo: git archive sends only the folder it
-// runs in.
 func repoFolder(ctx context.Context) string {
 	prefix, _ := gitOutput(ctx, "rev-parse", "--show-prefix")
 	return cmp.Or(strings.TrimSuffix(prefix, "/"), ".")
 }
 
-// forward stops a deploy of this folder that would not move the app
-// forward. The folder must have the commit that runs live: else it holds
-// another app's code, an older copy, or history that was rewritten, and
-// the deploy would replace the app with it. It must be the folder of the
-// repo the live release came from too: the apps of a monorepo share one
-// history, so only the folder tells them apart. A release from before
-// moin kept its folder is not checked for it. A live release without a
-// commit, of the catalog or an image, is replaced by no folder either.
-// --force, the command again, deploys anyway. An app that follows a
-// branch takes its code from there, never from a folder. A new app, and
-// a server that says none of this, have nothing to check.
 func forward(ctx context.Context, server, app, folder string, force bool, again string) error {
 	status, err := serverStatus(ctx, server)
 	if err != nil {
@@ -216,7 +180,6 @@ func forward(ctx context.Context, server, app, folder string, force bool, again 
 		return fmt.Errorf("%s on %s was deployed from %s. This folder is %s. cd to %s, or: `%s`",
 			app, server, folderName(live.Folder), folderName(folder), folderName(live.Folder), again)
 	case live.Commit != "":
-		// No when HEAD does not build on it, and when git does not know it.
 		if exec.CommandContext(ctx, "git", "merge-base", "--is-ancestor", live.Commit, "HEAD").Run() == nil {
 			return nil
 		}
@@ -230,7 +193,6 @@ func forward(ctx context.Context, server, app, folder string, force bool, again 
 	return nil
 }
 
-// folderName says a folder of the repo in words: "." is its root.
 func folderName(folder string) string {
 	if folder == "." {
 		return "the root of the repo"
@@ -238,8 +200,6 @@ func folderName(folder string) string {
 	return folder
 }
 
-// runDeploy runs the deploy on the server and shows its log as it comes.
-// folder is the folder of the repo the source comes from, for its record.
 func runDeploy(ctx context.Context, server, app, folder, image, catalogApp, domain string, noCopy bool, stdout io.Writer) (daemon.Result, error) {
 	args := []string{"deploy", app}
 	if folder != "" {
@@ -268,15 +228,12 @@ func runDeploy(ctx context.Context, server, app, folder, image, catalogApp, doma
 			return daemon.Result{}, err
 		}
 		defer archive.Wait()
-		// Closed first: git ends even when the server stops reading early.
 		defer pipe.Close()
 		source = pipe
 	}
 	return runRelease(ctx, server, args, source, stdout, "sending the source")
 }
 
-// runRelease runs a command on the server that starts a release, like a
-// deploy, a rollback or a restart, shows its log and returns what runs.
 func runRelease(ctx context.Context, server string, args []string, stdin io.Reader, stdout io.Writer, first string) (daemon.Result, error) {
 	out, err := sshLog(ctx, server, hereLine(args...), stdin, stdout, first)
 	var code exitCode
@@ -290,16 +247,12 @@ func runRelease(ctx context.Context, server string, args []string, stdin io.Read
 	return result, readAnswer(server, out, &result)
 }
 
-// hasBucket reports whether the server has a bucket for its copies. When
-// it does not answer, it says yes: no hint is better than a wrong one.
 func hasBucket(ctx context.Context, server string) bool {
 	var bucket *daemon.Bucket
 	err := sshJSON(ctx, server, []string{"bucket"}, nil, &bucket)
 	return err != nil || bucket != nil
 }
 
-// printLive says the app is live, with its address and what to do next:
-// with a database, its backups, or the bucket they need first.
 func printLive(stdout io.Writer, result daemon.Result, server string, bucket bool) {
 	fmt.Fprintln(stdout)
 	if len(result.Addresses) == 0 {
@@ -322,8 +275,6 @@ func printLive(stdout io.Writer, result daemon.Result, server string, bucket boo
 	}
 }
 
-// sendImage puts a local image on the server: docker save here, docker
-// load there.
 func sendImage(ctx context.Context, server, image string) error {
 	save := exec.CommandContext(ctx, "docker", "save", "--", image)
 	save.Stderr = os.Stderr
@@ -335,8 +286,6 @@ func sendImage(ctx context.Context, server, image string) error {
 		return fmt.Errorf("docker save %s: %w", image, err)
 	}
 	loadErr := sshRun(ctx, server, shellJoin([]string{"docker", "load"}), pipe, io.Discard, os.Stderr)
-	// Closed first, so docker save ends even when the server stopped
-	// reading early.
 	pipe.Close()
 	saveErr := save.Wait()
 	if loadErr != nil {
@@ -348,14 +297,12 @@ func sendImage(ctx context.Context, server, image string) error {
 	return nil
 }
 
-// serverInfo is what a server has before a deploy.
 type serverInfo struct {
-	arch    string // like amd64
+	arch    string
 	docker  bool
-	version string // moin's version, "" without moin
+	version string
 }
 
-// probe looks at the server with one SSH call, as the SSH user.
 func probe(ctx context.Context, server string) (serverInfo, error) {
 	line := "uname -m; command -v docker >/dev/null && echo docker; " + remoteBinary + " version 2>/dev/null | head -n 1; true"
 	out, err := sshCommand(ctx, server, line, false).Output()
@@ -376,8 +323,6 @@ func probe(ctx context.Context, server string) (serverInfo, error) {
 	return info, nil
 }
 
-// goArch is Go's name for what uname -m says, "" for one moin has no
-// build for.
 func goArch(machine string) string {
 	switch strings.TrimSpace(machine) {
 	case "x86_64", "amd64":
@@ -388,9 +333,6 @@ func goArch(machine string) string {
 	return ""
 }
 
-// checkServer looks at a server before a deploy: it needs Docker and
-// moin, which `servers add` puts there. Another version of moin gets a
-// hint, never an update.
 func checkServer(ctx context.Context, server string, stdout io.Writer) error {
 	info, err := probe(ctx, server)
 	switch {
@@ -405,8 +347,6 @@ func checkServer(ctx context.Context, server string, stdout io.Writer) error {
 	return nil
 }
 
-// setUp gives a server what moin needs: Docker and moin, after a yes, and
-// the daemon, which takes name when the server has none yet.
 func setUp(ctx context.Context, server, name string, info serverInfo, yes bool, stdin io.Reader, stdout io.Writer) error {
 	if info.version == "" && info.arch == "" {
 		return fmt.Errorf("%s is not a 64-bit Intel or ARM server, which %s needs", server, build.Name)
@@ -432,23 +372,17 @@ func setUp(ctx context.Context, server, name string, info serverInfo, yes bool, 
 	})
 }
 
-// lastOldVersion is the last release whose daemon took its commands from
-// elsewhere, not over SSH.
 const lastOldVersion = "v1.0.0-beta.37"
 
-// oldDaemon reports whether version is that release or one before it.
 func oldDaemon(version string) bool {
 	return build.IsRelease(version) && !build.NewerVersion(version, lastOldVersion)
 }
 
-// oldDaemonError says how to remove the daemon of an old release, which
-// takes no commands over SSH.
 func oldDaemonError(server, version string) error {
 	target, _ := sshTarget(server)
 	return fmt.Errorf("%s still runs the daemon of %s %s, which takes no commands over SSH. Remove it first, the apps keep running: ssh -t %s %s daemon uninstall. The Upgrade steps of beta.38 in the changelog say what follows", server, build.Name, version, target, build.Name)
 }
 
-// warnOtherVersion says when the server runs another moin than this CLI.
 func warnOtherVersion(stdout io.Writer, server, version string) {
 	if version == build.Version || !build.IsRelease(version) || !build.IsRelease(build.Version) {
 		return
@@ -457,8 +391,6 @@ func warnOtherVersion(stdout io.Writer, server, version string) {
 	hint(stdout, "Put this version there with", build.Name+" update --server "+server)
 }
 
-// installMoin puts this CLI's version of moin on a server: for a release
-// the signed binary of the server's platform, else this very binary.
 func installMoin(ctx context.Context, server, arch string) error {
 	body, err := moinFor(ctx, arch)
 	if err != nil {
@@ -467,7 +399,6 @@ func installMoin(ctx context.Context, server, arch string) error {
 	return sendBinary(ctx, server, body)
 }
 
-// moinFor is the moin binary of this version for a linux server.
 func moinFor(ctx context.Context, arch string) ([]byte, error) {
 	if build.IsRelease(build.Version) {
 		return daemon.FetchRelease(ctx, build.Version, "linux", arch)
@@ -482,8 +413,6 @@ func moinFor(ctx context.Context, arch string) ([]byte, error) {
 	return os.ReadFile(self)
 }
 
-// sendBinary puts body on the server as its moin and restarts the daemon
-// when it has one.
 func sendBinary(ctx context.Context, server string, body []byte) error {
 	err := sshRun(ctx, server, shellJoin([]string{"sh", "-c", installScript(body)}), bytes.NewReader(body), io.Discard, os.Stderr)
 	if err != nil {
@@ -492,12 +421,6 @@ func sendBinary(ctx context.Context, server string, body []byte) error {
 	return nil
 }
 
-// installScript is what a server runs to take body from stdin as its moin,
-// one step a line. The server checks the SHA-256 of what arrived, so a cut
-// off upload never gets installed, and that the new binary runs and says
-// it is this version. Only then it moves it over the old one. It uses
-// plain sh tools, never a here command, so a server of any version takes
-// it.
 func installScript(body []byte) string {
 	sum := sha256.Sum256(body)
 	unit := build.Name + "-daemon"
@@ -520,7 +443,6 @@ func installScript(body []byte) string {
 	}, "\n") + "\n"
 }
 
-// gitOutput runs git in this folder and returns what it printed.
 func gitOutput(ctx context.Context, args ...string) (string, error) {
 	out, err := exec.CommandContext(ctx, "git", args...).Output()
 	return strings.TrimSpace(string(out)), err

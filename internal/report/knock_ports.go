@@ -1,18 +1,11 @@
 package report
 
-// KnockPort is a well-known port bots knock on: the name a report counts
-// its knocks under, the name people know it by, and its port numbers.
 type KnockPort struct {
 	Name  string
 	Label string
 	Ports []int
 }
 
-// KnockPorts are the ports a daemon counts knocks by, one place for the
-// daemon and the site. When a server opens 80 and 443 for its apps, the
-// firewall accepts them instead of counting knocks; on a server behind a
-// tunnel or with no apps, bots on 80 and 443 count as HTTP / HTTPS.
-// Knocks on every other port count as KnockOther.
 var KnockPorts = []KnockPort{
 	{"ssh", "SSH", []int{22}},
 	{"telnet", "Telnet", []int{23, 2323}},
@@ -61,5 +54,4 @@ var KnockPorts = []KnockPort{
 	{"mongodb", "MongoDB", []int{27017}},
 }
 
-// KnockOther is the name of the knocks on every other port.
 const KnockOther = "other"

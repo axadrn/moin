@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// Removing an app removes the branch it follows and its deploy key, so no
-// push brings the app back.
 func TestRemoveStopsFollowing(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)

@@ -16,9 +16,6 @@ var old = []struct {
 	{"the class of a component", regexp.MustCompile(`class="(?:[^"]*\s)?moin-(button|input|textarea|select|switch|choice|item|tab|tabs|status|chip|dot|command|dialog|avatar|header)(?:\s[^"]*)?"`)},
 }
 
-// TestPagesUseComponents: every control and every component with markup of
-// its own comes from the components package, so one place decides what it
-// looks like. Layout, text, a plain card or list box stay classes.
 func TestPagesUseComponents(t *testing.T) {
 	pages, err := filepath.Glob("*.templ")
 	if err != nil || len(pages) == 0 {

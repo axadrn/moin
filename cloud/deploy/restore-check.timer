@@ -1,5 +1,3 @@
-# Starts restore-check.service every day, early in the morning. A server
-# that was off then runs it as soon as it is back.
 [Unit]
 Description=Daily restore check of moin.run's database
 

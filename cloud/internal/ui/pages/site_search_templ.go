@@ -19,18 +19,12 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// SiteHit is what the search of the public site finds: a docs page, a
-// section of one (it opens at its heading), or an app of the catalog.
 type SiteHit struct {
 	Title string
-	// Where is the topic of a page, the page of a section, or "Catalog".
 	Where string
 	Href  string
 }
 
-// FindSite is the one search of the public site, behind the magnifier of
-// the navbar: the apps whose name matches first, then the docs. Without a
-// query it is the first steps and the catalog.
 func FindSite(groups []model.DocGroup, apps []catalog.Entry, query string, limit int) []SiteHit {
 	if strings.TrimSpace(query) == "" {
 		var out []SiteHit
@@ -49,9 +43,6 @@ func FindSite(groups []model.DocGroup, apps []catalog.Entry, query string, limit
 	return out[:min(len(out), limit)]
 }
 
-// FindDocs is what the search finds in the docs: the pages whose title and
-// the sections whose heading match query, pages first and at most limit.
-// Without a query it is every page.
 func FindDocs(groups []model.DocGroup, query string, limit int) []SiteHit {
 	var pages, sections []SiteHit
 	for _, group := range groups {
@@ -76,8 +67,6 @@ func FindDocs(groups []model.DocGroup, query string, limit int) []SiteHit {
 	return hits[:min(len(hits), limit)]
 }
 
-// matches says every word of query is in text, in any case. An empty
-// query matches everything.
 func matches(query, text string) bool {
 	text = strings.ToLower(text)
 	for _, word := range strings.Fields(strings.ToLower(query)) {
@@ -88,8 +77,6 @@ func matches(query, text string) bool {
 	return true
 }
 
-// SiteSearchOptions are the answers in the palette of the public site
-// (layouts.SiteSearch), the first one picked so Enter opens it.
 func SiteSearchOptions(query string, hits []SiteHit) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -115,7 +102,7 @@ func SiteSearchOptions(query string, hits []SiteHit) templ.Component {
 			var templ_7745c5c3_Var2 string
 			templ_7745c5c3_Var2, templ_7745c5c3_Err = templ.JoinStringErrs(query)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/site_search.templ`, Line: 86, Col: 54}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/site_search.templ`, Line: 73, Col: 54}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var2))
 			if templ_7745c5c3_Err != nil {
@@ -134,7 +121,7 @@ func SiteSearchOptions(query string, hits []SiteHit) templ.Component {
 			var templ_7745c5c3_Var3 string
 			templ_7745c5c3_Var3, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(hit.Href)).ResolveURL(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/site_search.templ`, Line: 90, Col: 33}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/site_search.templ`, Line: 77, Col: 33}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var3)
 			if templ_7745c5c3_Err != nil {
@@ -147,7 +134,7 @@ func SiteSearchOptions(query string, hits []SiteHit) templ.Component {
 			var templ_7745c5c3_Var4 string
 			templ_7745c5c3_Var4, templ_7745c5c3_Err = templruntime.NewAttributeExpression(strconv.FormatBool(i == 0)).Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/site_search.templ`, Line: 92, Col: 45}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/site_search.templ`, Line: 79, Col: 45}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var4)
 			if templ_7745c5c3_Err != nil {
@@ -160,7 +147,7 @@ func SiteSearchOptions(query string, hits []SiteHit) templ.Component {
 			var templ_7745c5c3_Var5 string
 			templ_7745c5c3_Var5, templ_7745c5c3_Err = templ.JoinStringErrs(hit.Title)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/site_search.templ`, Line: 95, Col: 64}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/site_search.templ`, Line: 82, Col: 64}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var5))
 			if templ_7745c5c3_Err != nil {
@@ -173,7 +160,7 @@ func SiteSearchOptions(query string, hits []SiteHit) templ.Component {
 			var templ_7745c5c3_Var6 string
 			templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(hit.Where)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/site_search.templ`, Line: 96, Col: 64}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/site_search.templ`, Line: 83, Col: 64}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
 			if templ_7745c5c3_Err != nil {
@@ -188,9 +175,6 @@ func SiteSearchOptions(query string, hits []SiteHit) templ.Component {
 	})
 }
 
-// SearchPage is /search: the search without JavaScript, where the
-// magnifier of the navbar leads. With JavaScript the magnifier opens the
-// palette instead.
 func SearchPage(query string, hits []SiteHit) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -270,7 +254,7 @@ func SearchPage(query string, hits []SiteHit) templ.Component {
 					var templ_7745c5c3_Var11 string
 					templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(query)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/site_search.templ`, Line: 118, Col: 33}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/site_search.templ`, Line: 102, Col: 33}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 					if templ_7745c5c3_Err != nil {

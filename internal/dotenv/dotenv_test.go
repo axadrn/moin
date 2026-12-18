@@ -27,7 +27,6 @@ func TestParse(t *testing.T) {
 	}
 }
 
-// Diff compares by value: a key that keeps its value is no change.
 func TestDiff(t *testing.T) {
 	change := Diff(map[string]string{"KEEP": "1", "SAME": "1", "GONE": "1"}, map[string]string{"KEEP": "2", "SAME": "1", "NEW": "1"})
 	if strings.Join(change.Added, ",") != "NEW" || strings.Join(change.Replaced, ",") != "KEEP" || strings.Join(change.Removed, ",") != "GONE" {
@@ -41,8 +40,6 @@ func TestDiff(t *testing.T) {
 	}
 }
 
-// Format writes what Parse reads back, also values with quotes, dollars,
-// backslashes and line breaks.
 func TestFormatRoundTrip(t *testing.T) {
 	env := map[string]string{"A": "plain", "B": "it's \"$5\"\nnow\r\\end", "C": "", "D": "${HOME}"}
 	text := Format(env)
@@ -55,9 +52,6 @@ func TestFormatRoundTrip(t *testing.T) {
 	}
 }
 
-// TestParseErrorsNameOnlyTheLine: a broken line may hold a secret, and the
-// error travels from the daemon to the CLI: it says the line number, never
-// the text.
 func TestParseErrorsNameOnlyTheLine(t *testing.T) {
 	for _, text := range []string{"hunter2-secret", "OK=1\nhunter2-secret", "A='hunter2-secret", "A=\"hunter2-secret", "A=hunter2-secret\nA=hunter2-secret", "https://ada:hunter2@example.com/?a=b"} {
 		_, err := Parse(text)
@@ -67,7 +61,6 @@ func TestParseErrorsNameOnlyTheLine(t *testing.T) {
 	}
 }
 
-// Load fills what is not set, keeps what is, and skips a missing file.
 func TestLoad(t *testing.T) {
 	path := filepath.Join(t.TempDir(), ".env")
 	if err := os.WriteFile(path, []byte("LOAD_TEST_SET=file\nLOAD_TEST_NEW=file\n"), 0o600); err != nil {

@@ -1,14 +1,11 @@
 package components
 
-// List is a group of items: only rows, a Card is the surface. Attrs go on
-// the list.
 templ List(attrs ...templ.Attributes) {
 	<div class="moin-list" { joinAttrs(attrs)... }>
 		{ children... }
 	</div>
 }
 
-// joinAttrs puts the attributes of a variadic parameter together.
 func joinAttrs(attrs []templ.Attributes) templ.Attributes {
 	joined := templ.Attributes{}
 	for _, one := range attrs {
@@ -19,10 +16,6 @@ func joinAttrs(attrs []templ.Attributes) templ.Attributes {
 	return joined
 }
 
-// ItemProps is one Item of a List. Href makes the whole item a link with a
-// chevron; External opens another site in a new tab. Without Href it only
-// tells. Lead stands in front of the words, a logo. Name and Note are the
-// words. Children come after the words.
 type ItemProps struct {
 	Href     string
 	External bool

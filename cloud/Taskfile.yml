@@ -17,7 +17,6 @@ tasks:
     dir: ..
     cmds:
       - git ls-files --cached --others --exclude-standard "*.go" | grep -v _templ.go | xargs gofmt -w
-      # Twice: the first pass can leave what only the second settles.
       - go tool templ fmt .
       - go tool templ fmt .
 

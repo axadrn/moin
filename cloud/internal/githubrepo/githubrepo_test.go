@@ -55,8 +55,6 @@ func TestShort(t *testing.T) {
 	}
 }
 
-// TestStarsHideASmallCount: below 100 the count shows only in
-// development.
 func TestStarsHideASmallCount(t *testing.T) {
 	mu.Lock()
 	numbers, checked = Numbers{Stars: 9}, time.Now()

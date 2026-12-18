@@ -7,9 +7,6 @@ import (
 	"testing"
 )
 
-// TestUnusedImages: only an image moin named, that no release on disk
-// names and no container runs, goes; an image Docker no longer has is
-// forgotten; names compare the way docker image ls writes them.
 func TestUnusedImages(t *testing.T) {
 	remembered := []string{"postgres:16", "postgres:17", "ghcr.io/me/shop:3f2a", "ghcr.io/me/shop:9c1d", "redis", "moin-shop-web:4", "gone:1"}
 	named := []string{"postgres:17", "moin-shop-web:4"}
@@ -24,8 +21,6 @@ func TestUnusedImages(t *testing.T) {
 	}
 }
 
-// TestRememberImages: the images in app.json grow with the images of the
-// releases, so the names survive prune.
 func TestRememberImages(t *testing.T) {
 	a := newApps(t.TempDir())
 	release := a.releaseDir("shop", 1)
@@ -46,9 +41,6 @@ func TestRememberImages(t *testing.T) {
 	}
 }
 
-// TestCleanupKeepsThePins: the images the kept releases name stay, their
-// pins in compose.json and the tags in base.json; the pin and the tag of
-// a release prune removed go.
 func TestCleanupKeepsThePins(t *testing.T) {
 	a := newApps(t.TempDir())
 	for number, images := range map[int][2]string{1: {"moin-shop:111111111111", "postgres:16"}, 2: {"moin-shop:222222222222", "postgres:17"}} {
@@ -74,7 +66,6 @@ func TestCleanupKeepsThePins(t *testing.T) {
 	}
 }
 
-// TestReclaimed reads what docker's prunes say they freed.
 func TestReclaimed(t *testing.T) {
 	for out, want := range map[string]int64{
 		"Deleted Images:\ndeleted: sha256:abc\n\nTotal reclaimed space: 1.5GB\n": 1_500_000_000,

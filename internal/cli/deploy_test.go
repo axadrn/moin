@@ -39,8 +39,6 @@ func TestPrintLiveWithoutADatabaseSaysNothingOfBackups(t *testing.T) {
 	}
 }
 
-// An address still without its certificate is named, with what it waits
-// for.
 func TestPrintLiveNamesTheAddressWithoutACertificate(t *testing.T) {
 	var out strings.Builder
 	result := daemon.Result{App: "shop", Release: 1, Addresses: []string{"https://shop.example.com", "https://shop.203-0-113-7.sslip.io"}, CertificatePending: []string{"https://shop.example.com"}}
@@ -51,8 +49,6 @@ func TestPrintLiveNamesTheAddressWithoutACertificate(t *testing.T) {
 	}
 }
 
-// Without a terminal, as in CI, the deploy log leaves out "v1 is live":
-// the result says it, after the wait for the certificate.
 func TestDeployLogWithoutATerminalSaysLiveOnce(t *testing.T) {
 	var out strings.Builder
 	p := newProgress(&out, "sending the source")
@@ -96,7 +92,6 @@ func TestOnRemote(t *testing.T) {
 	git("commit", "-q", "--allow-empty", "--no-verify", "-m", "one")
 	check("", false)
 
-	// A remote the branch does not follow is no upstream.
 	git("init", "-q", "--bare", bare)
 	git("remote", "add", "origin", bare)
 	check("", false)
@@ -108,7 +103,6 @@ func TestOnRemote(t *testing.T) {
 	check("origin", false)
 }
 
-// --domain is for a catalog app: your own app gets one with domains add.
 func TestDeployDomainNeedsCatalog(t *testing.T) {
 	err := deploy(t.Context(), []string{"prod", "--domain", "shop.example.com"}, strings.NewReader(""), io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "--domain goes with --catalog") {
@@ -116,7 +110,6 @@ func TestDeployDomainNeedsCatalog(t *testing.T) {
 	}
 }
 
-// A catalog app this CLI does not know stops before anything is sent.
 func TestDeployUnknownCatalogApp(t *testing.T) {
 	err := deploy(t.Context(), []string{"prod", "--catalog", "umamy"}, strings.NewReader(""), io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "the catalog has no umamy") {
@@ -124,7 +117,6 @@ func TestDeployUnknownCatalogApp(t *testing.T) {
 	}
 }
 
-// deploy --image outside git says what it needs, in one thought.
 func TestDeployImageWithoutGit(t *testing.T) {
 	t.Chdir(t.TempDir())
 	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(t.TempDir()))
@@ -134,10 +126,6 @@ func TestDeployImageWithoutGit(t *testing.T) {
 	}
 }
 
-// TestDeployOnlyMovesForward: a deploy of a folder goes on only when the
-// folder has the commit that runs live, so the code of another app, or
-// older code, never replaces an app by mistake. A fake ssh plays web-1,
-// where blog runs the commit of the test.
 func TestDeployOnlyMovesForward(t *testing.T) {
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
@@ -160,7 +148,6 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 	commit(shop, "shop")
 	older := commit(blog, "one")
 	live := commit(blog, "two")
-	// A monorepo: web and admin, each in its folder, share one history.
 	mono := t.TempDir()
 	git(mono, "init", "-q", "-b", "main")
 	for _, app := range []string{"web", "admin"} {
@@ -185,7 +172,6 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(fake, "ssh"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	// This computer has no image: the server pulls it.
 	if err := os.WriteFile(filepath.Join(fake, "docker"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -199,12 +185,12 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 	for _, test := range []struct {
 		name   string
 		folder string
-		sub    string // the folder in the repo the deploy runs in
-		head   string // a new commit of the folder, made before the deploy
+		sub    string
+		head   string
 		app    daemon.AppStatus
 		args   []string
-		stop   string // "" when the deploy goes on
-		sends  string // what the deploy says to the server, when it goes on
+		stop   string
+		sends  string
 	}{
 		{name: "the same folder of a monorepo", folder: mono, sub: "apps/web", app: fromFolder("apps/web"), sends: "--folder apps/web"},
 		{name: "another folder of a monorepo", folder: mono, sub: "apps/web", app: fromFolder("apps/admin"), stop: "blog on web-1 was deployed from apps/admin. This folder is apps/web. cd to apps/admin, or: `" + build.Name + " deploy --app blog --server web-1 --force`"},
@@ -232,7 +218,6 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 			os.Remove(runs)
 			folder := test.folder
 			if test.name == "behind" {
-				// A folder whose newest commit is older than the live one.
 				folder = t.TempDir()
 				git(folder, "clone", "-q", blog, ".")
 				git(folder, "reset", "-q", "--hard", older)
@@ -265,9 +250,6 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 	}
 }
 
-// TestInstallScript runs the script a server runs to take a new moin, in
-// a folder of the test in place of the server's: it installs what arrived
-// whole and says this version, and changes nothing otherwise.
 func TestInstallScript(t *testing.T) {
 	for _, tool := range []string{"sh", "sha256sum"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -295,7 +277,6 @@ func TestInstallScript(t *testing.T) {
 			}
 			script := strings.ReplaceAll(installScript([]byte(test.body)), remoteBinary, binary)
 			script = strings.ReplaceAll(script, "/etc/systemd/system/", dir+"/")
-			// Quoted as sendBinary sends it, through the login shell.
 			cmd := exec.Command("sh", "-c", shellJoin([]string{"sh", "-c", script}))
 			cmd.Stdin = strings.NewReader(test.sent)
 			out, err := cmd.CombinedOutput()

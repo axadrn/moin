@@ -17,26 +17,19 @@ import (
 	"github.com/axadrn/moin/cloud/internal/workspace"
 )
 
-// Cloud answers the pages and the API of moin cloud: sign-in, the
-// workspace page, `moin cloud` in the CLI, and the reports of servers.
 type Cloud struct {
-	store    *workspace.Store
-	watchers *watchers.Watchers
-	mailer   mailer.Mailer
-	github   *github.GitHub
-	appURL   string
-	// secure marks the cookies Secure: everywhere but in development.
-	secure bool
-	// limits count the sign-in mails per address and per IP.
+	store     *workspace.Store
+	watchers  *watchers.Watchers
+	mailer    mailer.Mailer
+	github    *github.GitHub
+	appURL    string
+	secure    bool
 	mailLimit *limit
 	ipLimit   *limit
-	// Stripe sells moin cloud. Without it nobody can subscribe.
-	Stripe *stripe.Stripe
-	// Copies keeps the copies servers send. Without it none are taken.
-	Copies *copies.Copies
+	Stripe    *stripe.Stripe
+	Copies    *copies.Copies
 }
 
-// NewCloud is moin cloud on the site at appURL.
 func NewCloud(store *workspace.Store, watchers *watchers.Watchers, mailer mailer.Mailer, github *github.GitHub, appURL string, secure bool) *Cloud {
 	return &Cloud{
 		store: store, watchers: watchers, mailer: mailer, github: github,
@@ -46,10 +39,8 @@ func NewCloud(store *workspace.Store, watchers *watchers.Watchers, mailer mailer
 	}
 }
 
-// sessionCookie holds the session of a browser.
 const sessionCookie = "session"
 
-// signedIn is the workspace the browser is signed in to.
 func (c *Cloud) signedIn(r *http.Request) (workspace.Workspace, bool) {
 	cookie, err := r.Cookie(sessionCookie)
 	if err != nil {
@@ -59,13 +50,11 @@ func (c *Cloud) signedIn(r *http.Request) (workspace.Workspace, bool) {
 	return space, err == nil
 }
 
-// HasSession says whether the request carries a valid session.
 func (c *Cloud) HasSession(r *http.Request) bool {
 	_, ok := c.signedIn(r)
 	return ok
 }
 
-// startSession signs the browser in to a workspace and sends it to next.
 func (c *Cloud) startSession(w http.ResponseWriter, r *http.Request, mail, next string) {
 	space, err := c.store.SignIn(mail)
 	if err != nil {
@@ -85,7 +74,6 @@ func (c *Cloud) startSession(w http.ResponseWriter, r *http.Request, mail, next 
 	http.Redirect(w, r, localPath(next), http.StatusSeeOther)
 }
 
-// SignOut ends the browser's session.
 func (c *Cloud) SignOut(w http.ResponseWriter, r *http.Request) {
 	if !c.sameOrigin(r) {
 		http.Error(w, "this form belongs to another site", http.StatusForbidden)
@@ -100,15 +88,11 @@ func (c *Cloud) SignOut(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/", http.StatusSeeOther)
 }
 
-// sameOrigin says whether a form was sent from this site. Browsers send
-// Origin with every POST; a request without it is no browser's form.
 func (c *Cloud) sameOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
 	return origin == "" || origin == c.appURL
 }
 
-// localPath is next when it is a path of this site, else /cloud. A link
-// never sends anyone to another site.
 func localPath(next string) string {
 	parsed, err := url.Parse(next)
 	if next == "" || err != nil || parsed.Scheme != "" || parsed.Host != "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.Contains(next, `\`) {
@@ -117,8 +101,6 @@ func localPath(next string) string {
 	return next
 }
 
-// clientIP is the address of whoever sent r. Behind Cloudflare it is
-// CF-Connecting-IP: only the tunnel reaches the site.
 func clientIP(r *http.Request) string {
 	if ip := r.Header.Get("CF-Connecting-IP"); ip != "" {
 		return ip
@@ -130,13 +112,11 @@ func clientIP(r *http.Request) string {
 	return host
 }
 
-// bearer is the token of an Authorization header.
 func bearer(r *http.Request) (string, bool) {
 	token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	return token, ok && token != ""
 }
 
-// notFound says whether err is a token, code or server that is not there.
 func notFound(err error) bool {
 	return errors.Is(err, workspace.ErrNotFound)
 }

@@ -8,8 +8,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// An app with a database and no bucket has no backup yet. With a bucket,
-// a copy that did not restore is a need, with the last copy that did.
 func TestBackupNeeds(t *testing.T) {
 	shop := map[string][]protocol.DatabaseBackup{"shop": {{Database: "data/app.db"}}, "site": nil}
 	needs := backupNeeds(Config{Name: "prod"}, shop)
@@ -32,8 +30,6 @@ func TestBackupNeeds(t *testing.T) {
 	}
 }
 
-// The status says the name the server was given, and none for a server
-// without one: never its hostname, which the laptop would take as a name.
 func TestStatusSaysTheName(t *testing.T) {
 	useConfig(t, "name: web-1\n")
 	if got := StatusHere(t.Context(), t.TempDir()).Name; got != "web-1" {
@@ -45,9 +41,6 @@ func TestStatusSaysTheName(t *testing.T) {
 	}
 }
 
-// The status says the commit the live release runs, the folder of the
-// repo it came from, when it started, and the branch the app follows: a
-// deploy from a folder checks them.
 func TestStatusSaysTheLiveCommit(t *testing.T) {
 	useConfig(t, "name: web-1\n")
 	dir := t.TempDir()

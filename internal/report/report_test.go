@@ -37,8 +37,6 @@ func TestSend(t *testing.T) {
 	}
 }
 
-// A report of a daemon before the alerts reads as one without, and a
-// report without alerts sends no such field.
 func TestAlertsOptional(t *testing.T) {
 	var old Report
 	if err := json.Unmarshal([]byte(`{"server":"prod","version":"v1.0.0","every_seconds":60,"apps":[]}`), &old); err != nil {
@@ -64,8 +62,6 @@ func TestAlertsOptional(t *testing.T) {
 	}
 }
 
-// A report from an old daemon without checks still decodes cleanly, and
-// a database with no checks omits the field.
 func TestChecksOptional(t *testing.T) {
 	var old Report
 	raw := `{"server":"prod","version":"v1.0.0","every_seconds":60,"apps":[{"name":"shop","running":true,"databases":[{"name":"main","kind":"postgres","last_check":"2026-12-14T06:00:00Z","check_ok":true,"checked_copy":"2026-12-14T05:00:00Z"}]}]}`
@@ -103,8 +99,6 @@ func TestSendWantsHTTPS(t *testing.T) {
 	}
 }
 
-// http without TLS goes only to this machine or into a tailnet, which
-// WireGuard encrypts.
 func TestPlainHTTP(t *testing.T) {
 	for host, want := range map[string]bool{
 		"localhost": true, "127.0.0.1": true, "::1": true,

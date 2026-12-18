@@ -10,8 +10,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/ui/marketing"
 )
 
-// compareIndexDescription names the first tools and counts the rest, for
-// /compare in search.
 func compareIndexDescription() string {
 	names := make([]string, 0, 3)
 	for _, competitor := range compare.Competitors[:3] {
@@ -20,8 +18,6 @@ func compareIndexDescription() string {
 	return fmt.Sprintf("%s next to %s and %d more tools. Fact by fact, from each tool's own docs.", brand.Name, strings.Join(names, ", "), len(compare.Competitors)-len(names))
 }
 
-// homeCompare is the home table: this tool, then the others, each with
-// its answer to the facts of homeCompareRows.
 func homeCompare() marketing.CompareProps {
 	rows := homeCompareRows()
 	p := marketing.CompareProps{}
@@ -43,9 +39,6 @@ func homeCompare() marketing.CompareProps {
 	return p
 }
 
-// homeCompareLabels are the facts the home page shows: who commands the
-// server, what is open to the internet, the daily check, and who notices
-// a dead server.
 var homeCompareLabels = []string{
 	"Only you can command your server",
 	"Closed to the internet",
@@ -53,8 +46,6 @@ var homeCompareLabels = []string{
 	"Notices when a server is gone",
 }
 
-// homeCompareRows are the places of homeCompareLabels in compare.Rows, in
-// the table's order. A new row in compare.Rows never moves them.
 func homeCompareRows() []int {
 	var rows []int
 	for i, row := range compare.Rows {

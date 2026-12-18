@@ -17,10 +17,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// TestImageWithSource: a deploy that brings a commit and an image, as an
-// image deploy of an app that follows a repo does, takes the compose file
-// of the commit and runs the image as the main service, without building
-// it.
 func TestImageWithSource(t *testing.T) {
 	ctx := context.Background()
 	suffix := make([]byte, 3)
@@ -29,7 +25,6 @@ func TestImageWithSource(t *testing.T) {
 	defer func(stable, window time.Duration) { stableFor, startWindow = stable, window }(stableFor, startWindow)
 	stableFor, startWindow = time.Second, 20*time.Second
 
-	// The compose file of the commit builds web; that build would fail.
 	compose := "services:\n  web:\n    build: .\n    command: [\"sh\", \"-c\", \"sleep 3600\"]\n    labels:\n      from-commit: \"yes\"\n"
 	source := sourceFile(t, map[string]string{"compose.yml": compose, "Dockerfile": "FROM scratch\nRUN false\n"})
 	t.Cleanup(func() {
@@ -77,9 +72,6 @@ func TestImageWithSource(t *testing.T) {
 	}
 }
 
-// TestImageWithoutCompose: an image deploy of a commit without a compose
-// file or a Dockerfile runs the image as service web. Railpack builds
-// nothing.
 func TestImageWithoutCompose(t *testing.T) {
 	ctx := context.Background()
 	if out, err := exec.CommandContext(ctx, "docker", "pull", "--quiet", "alpine:latest").CombinedOutput(); err != nil {

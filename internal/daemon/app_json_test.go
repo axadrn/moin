@@ -11,8 +11,6 @@ import (
 	"testing"
 )
 
-// TestMoveToAppJSON: the old small files of an app become its app.json,
-// and are gone after.
 func TestMoveToAppJSON(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
@@ -47,7 +45,6 @@ func TestMoveToAppJSON(t *testing.T) {
 	if got, err := a.load("shop"); err != nil || !reflect.DeepEqual(got, want) {
 		t.Errorf("shop = %+v %v, want %+v", got, err, want)
 	}
-	// An app with only some of the files.
 	if got, _ := a.load("blog"); !reflect.DeepEqual(got, App{Current: 2}) {
 		t.Errorf("blog = %+v", got)
 	}
@@ -57,7 +54,6 @@ func TestMoveToAppJSON(t *testing.T) {
 		}
 	}
 
-	// Twice changes nothing.
 	before, _ := os.ReadFile(a.appFile("shop"))
 	if err := MoveToAppJSON(dir); err != nil {
 		t.Fatal(err)
@@ -66,7 +62,6 @@ func TestMoveToAppJSON(t *testing.T) {
 		t.Errorf("the second move changed app.json: %s", after)
 	}
 
-	// Leftovers, like from a move that stopped halfway: app.json wins.
 	writeOld(t, a, "shop", map[string]string{"current": "3", "images": "nginx:1\n", "domains": "old.example.com\n", "htpasswd": "bob:$2a$10$old\n"})
 	if err := MoveToAppJSON(dir); err != nil {
 		t.Fatal(err)
@@ -78,8 +73,6 @@ func TestMoveToAppJSON(t *testing.T) {
 		t.Error("the leftovers are still there")
 	}
 
-	// A deploy of an older moin that ended after the move: its current,
-	// stopped and project win, the rest of app.json stays.
 	writeOld(t, a, "shop", map[string]string{"current": "8\n", "project": "shop-b"})
 	if err := MoveToAppJSON(dir); err != nil {
 		t.Fatal(err)
@@ -89,9 +82,6 @@ func TestMoveToAppJSON(t *testing.T) {
 		t.Errorf("after a newer current: %+v", got)
 	}
 
-	// An app.json without domains or a password, like one from before
-	// they moved into it, takes them from the old files: the app does not
-	// open to everyone.
 	writeOld(t, a, "blog", map[string]string{"domains": "blog.example.com\n", "htpasswd": "ada:$2a$10$hash\n"})
 	if err := MoveToAppJSON(dir); err != nil {
 		t.Fatal(err)
@@ -101,8 +91,6 @@ func TestMoveToAppJSON(t *testing.T) {
 		t.Errorf("blog after its domains and password: %+v", got)
 	}
 
-	// A password file it cannot tell the password from stops the move,
-	// an empty one too: the app stays closed.
 	for _, body := range []string{"ada:$2a$10$hash\nbob:$2a$10$hash\n", "", " \n", "ada\n"} {
 		writeOld(t, a, "docs", map[string]string{"htpasswd": body})
 		err := MoveToAppJSON(dir)
@@ -115,7 +103,6 @@ func TestMoveToAppJSON(t *testing.T) {
 		os.RemoveAll(a.appDir("docs"))
 	}
 
-	// A file it cannot read stops the move, and nothing is deleted.
 	writeOld(t, a, "wiki", map[string]string{"project": "wiki"})
 	if err := os.Mkdir(filepath.Join(a.appDir("wiki"), "current"), 0o700); err != nil {
 		t.Fatal(err)
@@ -128,9 +115,6 @@ func TestMoveToAppJSON(t *testing.T) {
 	}
 }
 
-// TestMoveFollowIntoTheAppFolder: follow.json goes into app.json, the
-// deploy key and known_hosts into the app's folder, and the follow
-// folder goes.
 func TestMoveFollowIntoTheAppFolder(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
@@ -142,7 +126,6 @@ func TestMoveFollowIntoTheAppFolder(t *testing.T) {
 		"known_hosts":     "example.com ssh-ed25519 AAAA\n",
 		"deploy-1/src/go": "a clone a stopped deploy left",
 	})
-	// An app that is gone left its follow folder behind.
 	writeFollow(t, a, "gone", map[string]string{"follow.json": `{"image":"ghcr.io/ada/gone:main"}`})
 
 	if err := MoveToAppJSON(dir); err != nil {
@@ -165,7 +148,6 @@ func TestMoveFollowIntoTheAppFolder(t *testing.T) {
 		t.Error("the follow folder or key.pub stayed")
 	}
 
-	// Twice changes nothing.
 	before, _ := os.ReadFile(a.appFile("shop"))
 	if err := MoveToAppJSON(dir); err != nil {
 		t.Fatal(err)
@@ -174,8 +156,6 @@ func TestMoveFollowIntoTheAppFolder(t *testing.T) {
 		t.Errorf("the second move changed app.json: %s", after)
 	}
 
-	// Leftovers, like from a move that stopped halfway: app.json and the
-	// deploy key in the app's folder win.
 	writeFollow(t, a, "shop", map[string]string{"follow.json": `{"image":"ghcr.io/ada/shop:main"}`, "key": "an older key"})
 	if err := MoveToAppJSON(dir); err != nil {
 		t.Fatal(err)
@@ -187,7 +167,6 @@ func TestMoveFollowIntoTheAppFolder(t *testing.T) {
 		t.Errorf("after leftovers the deploy key is %q, the follow folder %v", key, exists(a.oldFollowDir("shop")))
 	}
 
-	// An app.json from before the follow moved into it takes it.
 	writeFollow(t, a, "blog", map[string]string{"follow.json": `{"image":"ghcr.io/ada/blog:main","image_id":"sha256:abc"}`})
 	if err := writeState(a.appFile("blog"), App{Current: 2}); err != nil {
 		t.Fatal(err)
@@ -199,8 +178,6 @@ func TestMoveFollowIntoTheAppFolder(t *testing.T) {
 		t.Errorf("blog = %+v", got)
 	}
 
-	// A follow.json it cannot read stops the move, and nothing is
-	// deleted or moved.
 	for _, body := range []string{"{", "[]"} {
 		writeOld(t, a, "wiki", map[string]string{"current": "1"})
 		writeFollow(t, a, "wiki", map[string]string{"follow.json": body, "key": "wiki key"})
@@ -215,8 +192,6 @@ func TestMoveFollowIntoTheAppFolder(t *testing.T) {
 	}
 }
 
-// writeFollow writes the files of the follow folder of app, as an
-// older moin had them.
 func writeFollow(t *testing.T, a *apps, app string, files map[string]string) {
 	t.Helper()
 	for name, body := range files {
@@ -242,8 +217,6 @@ func writeOld(t *testing.T, a *apps, app string, files map[string]string) {
 	}
 }
 
-// TestChangeKeepsEveryChange: writers at once, each like its own command
-// over SSH, hold the app's lock, so no change is lost.
 func TestChangeKeepsEveryChange(t *testing.T) {
 	dir := t.TempDir()
 	var wg sync.WaitGroup
@@ -272,9 +245,6 @@ func TestChangeKeepsEveryChange(t *testing.T) {
 	}
 }
 
-// TestDomainsAddKeepsEvery: `domains add` from commands at once, each
-// with its own process, keeps every domain. The same domain twice is
-// refused.
 func TestDomainsAddKeepsEvery(t *testing.T) {
 	dir := t.TempDir()
 	var wg sync.WaitGroup

@@ -8,21 +8,12 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// The pages of a watcher: the overview, one server, the alerts. moin
-// cloud and `moin watcher run` show the same ones, each in its own frame
-// with its own head. They only read: nothing on them changes a server.
-
-// OverviewProps is the overview of a watcher. Base is where its pages
-// are: /cloud in moin cloud, the root on a watcher of your own. Copies is
-// the page of the copies in moin cloud, empty on a watcher of your own.
 type OverviewProps struct {
 	View   View
 	Base   string
 	Copies string
 }
 
-// Overview is what needs you, the servers, the alerts and the last proven
-// restores, for a watcher with servers.
 templ Overview(p OverviewProps) {
 	if lines := needsYou(p.Base, p.View.Servers); len(lines) > 0 {
 		@components.Notice(components.NoticeProps{State: components.StateFailed, Title: "Needs you", Lines: lines})
@@ -39,17 +30,12 @@ templ Overview(p OverviewProps) {
 	@backupsCard(p.View.Checks, p.Copies)
 }
 
-// ServerProps is the page of one server: its view and its outages. Base
-// is where the pages are, as in OverviewProps. Its restore checks show
-// in its databases; the alerts page lists every one.
 type ServerProps struct {
 	Server  ServerView
 	Outages []OutageView
 	Base    string
 }
 
-// Server is one server under its head: the apps with their domains, the
-// databases with their backups, the alerts and the knocks.
 templ Server(p ServerProps) {
 	@components.Status(components.StatusProps{State: serverState(p.Server), Text: serverWord(p.Server), Note: serverNote(p.Server)})
 	if p.Server.Outdated {
@@ -81,8 +67,6 @@ templ Server(p ServerProps) {
 			}
 		}
 	}
-	// Before its first report, a server has nothing to show but how to
-	// connect it.
 	if p.Server.Reported != "" {
 		@components.Card(components.CardProps{Title: "Apps"}) {
 			if len(p.Server.Apps) == 0 {
@@ -134,8 +118,6 @@ templ Server(p ServerProps) {
 	}
 }
 
-// Alerts is every outage and restore check the watcher keeps, newest
-// first.
 templ Alerts(v View) {
 	@alertsCard(v.Outages, len(v.Outages), "")
 	@components.Card(components.CardProps{Title: "Restore checks"}) {
@@ -149,8 +131,6 @@ templ Alerts(v View) {
 	}
 }
 
-// overviewStats are the four numbers of a watcher: servers, apps,
-// backups and knocks.
 templ overviewStats(s summary) {
 	@components.Stats() {
 		@components.Stat(components.StatProps{Label: "Servers", Value: strconv.Itoa(s.Servers)}) {
@@ -188,9 +168,6 @@ templ overviewStats(s summary) {
 	}
 }
 
-// serverRow is one server on the overview, calm: one dot for the worst
-// of it, its apps by name, and how it is in a word or two. The whole row
-// opens the server.
 templ serverRow(base string, server ServerView) {
 	{{ issues := len(server.NeedsYou()) }}
 	@components.Row(components.RowProps{Href: serverHref(base, server.Name)}) {
@@ -225,9 +202,6 @@ templ serverRow(base string, server ServerView) {
 	}
 }
 
-// alertsCard is the outages, newest first: a silent server or a domain
-// that was down from outside. At most n, and a way to all of them when
-// more says where.
 templ alertsCard(outages []OutageView, n int, more string) {
 	@components.Card(components.CardProps{Title: "Alerts"}) {
 		if len(outages) == 0 {
@@ -246,7 +220,6 @@ templ alertsCard(outages []OutageView, n int, more string) {
 	}
 }
 
-// outageRows are outages, one row each. Children end the rows.
 templ outageRows(outages []OutageView) {
 	@components.Rows(components.RowsProps{Head: []string{"What", "From", "How long"}}) {
 		for _, outage := range outages {
@@ -266,8 +239,6 @@ templ outageRows(outages []OutageView) {
 	}
 }
 
-// backupsCard is the newest restore check of each database, and the way
-// to the copies when there is a page of them.
 templ backupsCard(checks []CheckView, copies string) {
 	@components.Card(components.CardProps{Title: "Backups"}) {
 		if len(checks) == 0 {
@@ -286,7 +257,6 @@ templ backupsCard(checks []CheckView, copies string) {
 	}
 }
 
-// checkRows are restore checks, one row each. Children end the rows.
 templ checkRows(checks []CheckView) {
 	@components.Rows(components.RowsProps{Head: []string{"Database", "Ran", "Result"}}) {
 		for _, check := range checks {
@@ -306,8 +276,6 @@ templ checkRows(checks []CheckView) {
 	}
 }
 
-// serverKnocks is what the server's firewall dropped: today, this year,
-// and the ports bots tried most today.
 templ serverKnocks(server ServerView) {
 	@components.Card(components.CardProps{Title: "Knocks"}) {
 		if server.Knocks == nil {

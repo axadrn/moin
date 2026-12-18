@@ -15,7 +15,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// cloudTabs are the places of a workspace, the open one marked.
 func cloudTabs(open string) templ.Component {
 	var tabs []components.Tab
 	for _, tab := range []struct{ label, href string }{
@@ -26,9 +25,6 @@ func cloudTabs(open string) templ.Component {
 	return components.Tabs(components.TabsProps{Label: brand.Name + " cloud", Tabs: tabs, Line: true})
 }
 
-// cloudApp is the frame of every page of a signed-in workspace: the bar
-// with whose it is and its plan, the tabs, the page, a quiet foot. It is
-// never in a search engine.
 func cloudApp(c Cloud, title, tab string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -78,7 +74,7 @@ func cloudApp(c Cloud, title, tab string) templ.Component {
 				var templ_7745c5c3_Var4 string
 				templ_7745c5c3_Var4, templ_7745c5c3_Err = templruntime.NewAttributeExpression("Plan: " + c.Plan.Name).Resolve(ctx)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_frame.templ`, Line: 26, Col: 77}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_frame.templ`, Line: 22, Col: 77}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var4)
 				if templ_7745c5c3_Err != nil {
@@ -103,7 +99,7 @@ func cloudApp(c Cloud, title, tab string) templ.Component {
 					var templ_7745c5c3_Var6 string
 					templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(c.Plan.Name)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_frame.templ`, Line: 28, Col: 18}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_frame.templ`, Line: 24, Col: 18}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
 					if templ_7745c5c3_Err != nil {
@@ -121,7 +117,7 @@ func cloudApp(c Cloud, title, tab string) templ.Component {
 						var templ_7745c5c3_Var7 string
 						templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(c.Plan.Note)
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_frame.templ`, Line: 30, Col: 54}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_frame.templ`, Line: 26, Col: 54}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 						if templ_7745c5c3_Err != nil {
@@ -200,7 +196,6 @@ func cloudApp(c Cloud, title, tab string) templ.Component {
 	})
 }
 
-// cloudLinks are the quiet links at the foot of every page of moin cloud.
 var cloudLinks = []components.FooterLink{
 	{Label: "Docs", Href: "/docs/watcher"},
 	{Label: "Changelog", Href: "/changelog"},
@@ -208,7 +203,6 @@ var cloudLinks = []components.FooterLink{
 	{Label: "Privacy", Href: "/legal/privacy"},
 }
 
-// cloudAuth is the frame of signing in and of the pages around it.
 func cloudAuth(title string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

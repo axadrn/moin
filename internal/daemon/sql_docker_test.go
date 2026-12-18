@@ -13,10 +13,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// The promises of `moin sql` against real Postgres, MySQL and MariaDB: a
-// query answers its rows, a read changes nothing, a write is copied
-// first, runs whole or not at all, and before-sql brings the data back.
-// Run like the backup tests.
 func TestSQL(t *testing.T) {
 	postgres := protocol.Database{Path: protocol.PostgresKey("db"), Kind: protocol.DatabasePostgres, Service: "db"}
 	mysql := protocol.Database{Path: protocol.MySQLKey("db"), Kind: protocol.DatabaseMySQL, Service: "db"}
@@ -52,7 +48,6 @@ func testSQL(t *testing.T, image string, database protocol.Database, environment
 		}
 		return texts(result.Rows)
 	}
-	// The database takes a moment to start, MySQL two starts.
 	for deadline := time.Now().Add(3 * time.Minute); ; time.Sleep(time.Second) {
 		_, err := ask(SQL{Query: "SELECT 1"})
 		if err == nil {
@@ -69,7 +64,6 @@ func testSQL(t *testing.T, image string, database protocol.Database, environment
 		t.Fatalf("the insert: %+v %v", changed, err)
 	}
 
-	// A query answers its columns and rows, NULL apart from an empty text.
 	result, err := ask(SQL{Query: "SELECT id, body FROM notes ORDER BY id"})
 	if err != nil {
 		t.Fatal(err)
@@ -90,7 +84,6 @@ func testSQL(t *testing.T, image string, database protocol.Database, environment
 		t.Errorf("tables = %q %v", texts(result.Rows), err)
 	}
 
-	// A read changes nothing, and says why in the database's own words.
 	for _, write := range []string{"DELETE FROM notes", "UPDATE notes SET body = 'x'", "DROP TABLE notes"} {
 		if _, err := ask(SQL{Query: write}); err == nil {
 			t.Errorf("%s ran on a read", write)
@@ -105,7 +98,6 @@ func testSQL(t *testing.T, image string, database protocol.Database, environment
 		t.Errorf("a query with a mistake: %v", err)
 	}
 
-	// A write is copied first and says how many rows it changed.
 	changed, err = ask(SQL{Query: "UPDATE notes SET body = 'x' WHERE id < 3;", Write: true})
 	if err != nil || changed.Affected != 2 || !protocol.ValidCopyID(changed.Copy) {
 		t.Fatalf("the update: %+v %v", changed, err)
@@ -113,7 +105,6 @@ func testSQL(t *testing.T, image string, database protocol.Database, environment
 	if noted, copy, err := test.a.beforeSQLCopy(app); err != nil || noted != database.Path || copy != changed.Copy {
 		t.Fatalf("before-sql = %s %s %v", noted, copy, err)
 	}
-	// One that fails half way changes nothing.
 	if _, err := ask(SQL{Query: "DELETE FROM notes; INSERT INTO nowhere VALUES (1)", Write: true, NoCopy: true}); err == nil {
 		t.Fatal("a statement on a table that is not there worked")
 	}
@@ -121,7 +112,6 @@ func testSQL(t *testing.T, image string, database protocol.Database, environment
 		t.Fatalf("after the writes: %q", got)
 	}
 
-	// before-sql is the data before the last copied write.
 	if _, err := restoreHere(test.ctx, test.a, Restore{App: app, To: BeforeSQL}, io.Discard); err != nil {
 		t.Fatal(err)
 	}

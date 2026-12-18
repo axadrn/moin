@@ -20,10 +20,8 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-// statusTimeout is how long `moin` waits for all servers together.
 const statusTimeout = 15 * time.Second
 
-// configDir is moin's folder on your laptop, ~/.config/moin.
 func configDir() (string, error) {
 	if dir := os.Getenv("XDG_CONFIG_HOME"); dir != "" {
 		return filepath.Join(dir, build.Name), nil
@@ -35,18 +33,6 @@ func configDir() (string, error) {
 	return filepath.Join(home, ".config", build.Name), nil
 }
 
-// serversFile is your servers, one per line: the server's own name, how
-// this laptop reaches it, which is what ssh gets, and the address ssh
-// dials instead, like its tailnet address once `moin secure` closed
-// public SSH, or "-" for none:
-//
-//	web-1 root@203.0.113.7 -
-//	web-2 web-2 100.64.0.2
-//
-// The target is user@host, an IP, a tailnet name or an alias of your ssh
-// config. A line from before has the word ssh reached it by alone, or the
-// word and the address. The server's name is that word without its user:
-// the first deploy named the server so.
 func serversFile() (string, error) {
 	dir, err := configDir()
 	if err != nil {
@@ -55,14 +41,12 @@ func serversFile() (string, error) {
 	return filepath.Join(dir, "servers"), nil
 }
 
-// serverLine is one server of the servers file.
 type serverLine struct {
-	name    string // the server's own name, like web-1
-	target  string // what ssh gets, like root@203.0.113.7
-	address string // where ssh dials instead, "" for where target says
+	name    string
+	target  string
+	address string
 }
 
-// readServers reads the servers file. None when it is not there.
 func readServers() ([]serverLine, error) {
 	file, err := serversFile()
 	if err != nil {
@@ -75,7 +59,6 @@ func readServers() ([]serverLine, error) {
 	return parseServers(string(body)), err
 }
 
-// loadServers reads the names of the servers file.
 func loadServers() ([]string, error) {
 	lines, err := readServers()
 	var names []string
@@ -85,7 +68,6 @@ func loadServers() ([]string, error) {
 	return names, err
 }
 
-// findServer is the line of the servers file named name.
 func findServer(name string) (serverLine, bool) {
 	lines, _ := readServers()
 	index := slices.IndexFunc(lines, func(line serverLine) bool { return line.name == name })
@@ -95,8 +77,6 @@ func findServer(name string) (serverLine, bool) {
 	return lines[index], true
 }
 
-// knownServer is name when this laptop has a server of that name. Any
-// other word stops: moin never takes it as a host to try.
 func knownServer(name string) (string, error) {
 	lines, err := readServers()
 	if err != nil {
@@ -113,12 +93,9 @@ func knownServer(name string) (string, error) {
 	if len(names) > 0 {
 		yours = " Yours: " + strings.Join(names, ", ") + "."
 	}
-	// Never the word typed: it may hold a secret. Only your servers.
 	return "", fmt.Errorf("no server by that name on this laptop.%s Add it: `%s servers add <user@host>`", yours, build.Name)
 }
 
-// parseServers reads one server per line. Blank lines and # comments are
-// skipped, a name twice counts once.
 func parseServers(text string) []serverLine {
 	var lines []serverLine
 	for each := range strings.Lines(text) {
@@ -148,8 +125,6 @@ func parseServers(text string) []serverLine {
 	return lines
 }
 
-// saveServer puts line in the servers file. It takes the place of the
-// line of the same name or the same target: one server, one line.
 func saveServer(line serverLine) error {
 	lines, err := readServers()
 	if err != nil {
@@ -164,8 +139,6 @@ func saveServer(line serverLine) error {
 	return writeServers(slices.Insert(lines, index, line))
 }
 
-// setAddress has moin reach server at address from now on. The server
-// keeps its name, in the list and everywhere else.
 func setAddress(server, address string) error {
 	line, ok := findServer(server)
 	if !ok {
@@ -175,7 +148,6 @@ func setAddress(server, address string) error {
 	return saveServer(line)
 }
 
-// writeServers writes the servers file.
 func writeServers(lines []serverLine) error {
 	file, err := serversFile()
 	if err != nil {
@@ -191,8 +163,6 @@ func writeServers(lines []serverLine) error {
 	return os.WriteFile(file, []byte(text.String()), 0o600)
 }
 
-// servers is `moin servers`, your servers with their watchers, and
-// `servers add|rm`.
 func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) > 0 && args[0] == "add" {
 		return addServerCommand(ctx, args[1:], stdin, stdout)
@@ -249,15 +219,10 @@ func servers(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 	return nil
 }
 
-// outdatedLine says that server runs an older moin than latest, the
-// newest release, and how to update it.
 func outdatedLine(w io.Writer, server, latest string) string {
 	return terminal.Muted.Render(server+" is outdated, newest "+latest+". Update it with ") + command(w, strings.Join(updateCommands(server, latest), " && "))
 }
 
-// updateCommands update server to latest, in their order. `moin update
-// <server>` puts this CLI's version there, so a CLI older than latest
-// updates itself first.
 func updateCommands(server, latest string) []string {
 	if build.NewerVersion(latest, build.Version) {
 		return []string{build.Name + " update", build.Name + " update --server " + server}
@@ -265,11 +230,6 @@ func updateCommands(server, latest string) []string {
 	return []string{build.Name + " update --server " + server}
 }
 
-// addServerCommand is `moin servers add <user@host|ip|tailnet name>`. It
-// connects once. A server with moin says its own name, so a teammate
-// types none. A new server gets moin, after a yes, and the name --name
-// gives it or you type: moin never makes one up, not from an IP. With no
-// app it runs the firewall, the knocks and the reports, and no proxy.
 func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("servers add", "servers add <user@host|ip|tailnet name> [--name <name>] [--yes]").withYes()
 	name := flags.String("name", "", flags.does("name"))
@@ -280,8 +240,6 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	if err != nil {
 		return err
 	}
-	// The word is how to reach the server, never its name. A server this
-	// laptop reaches that way is asked again, at its address.
 	lines, err := readServers()
 	if err != nil {
 		return err
@@ -290,7 +248,6 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	if index := slices.IndexFunc(lines, func(each serverLine) bool { return each.target == word }); index >= 0 {
 		line, server = lines[index], lines[index].name
 	} else if known, ok := findServer(word); ok {
-		// ssh would go to the server of that name, maybe not the one meant.
 		return fmt.Errorf("%s is the name of a server here, reached at %s. Add another server by its address: `%s servers add <user@host>`", word, known.target, build.Name)
 	}
 	info, err := probe(ctx, server)
@@ -303,7 +260,6 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	var status daemon.Status
 	tooOld := false
 	if info.version != "" {
-		// A moin too old to say its name leaves the name out.
 		var said struct {
 			daemon.Status
 			Name *string `json:"name"`
@@ -320,10 +276,8 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	case status.Name != "" && !daemon.ValidServerName(status.Name):
 		return fmt.Errorf("the server calls itself %q, which cannot name a server. Fix name: in its /etc/%s/config.yml", status.Name, build.Name)
 	case tooOld:
-		// It has a name, but its moin does not say it.
 		return fmt.Errorf("%s runs %s %s, which does not say its name. Whoever has it on their laptop updates it first: `%s update --server <name>`. Then add it again: `%s servers add %s`", line.target, build.Name, info.version, build.Name, build.Name, line.target)
 	case status.Name == "":
-		// A new server: it gets a name.
 		if *name, err = askName(ctx, line.target, *name); err != nil {
 			return err
 		}
@@ -343,8 +297,6 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	if info.version != "" {
 		warnOtherVersion(stdout, *name, info.version)
 	}
-	// A tailnet name changes with `servers rename`, the tailnet address
-	// stays: this laptop keeps the address.
 	if reach := tailnetAddress(ctx, server); reach != "" {
 		line.address = reach
 	}
@@ -364,8 +316,6 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	return nil
 }
 
-// askName is the name of a new server: given, or asked on a terminal.
-// Without a terminal it stops with the command that names it.
 func askName(ctx context.Context, target, given string) (string, error) {
 	on, ok := onTerminal(ctx)
 	if given == "" && !ok {
@@ -380,8 +330,6 @@ func askName(ctx context.Context, target, given string) (string, error) {
 	return given, daemon.CheckServerName(given)
 }
 
-// nameFree fails when this laptop has another server called name: one
-// name, one server, or a command could go to the wrong one.
 func nameFree(name, target string) error {
 	if line, ok := findServer(name); ok && line.target != target {
 		return fmt.Errorf("you have a server named %s already, at %s. Another server: give one a new name for your whole team, `%s servers rename <new-name> --server %s`. The same one at a new address: `%s servers rm --server %s` first", name, line.target, build.Name, name, build.Name, name)
@@ -389,8 +337,6 @@ func nameFree(name, target string) error {
 	return nil
 }
 
-// removeServerCommand is `moin servers rm --server <server>`: moin
-// forgets the server. Nothing changes on it.
 func removeServerCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("servers rm", "servers rm --server <server> [--yes]").withServer().withYes()
 	if err := flags.parse(args); err != nil {
@@ -413,10 +359,6 @@ func removeServerCommand(ctx context.Context, args []string, stdin io.Reader, st
 	return nil
 }
 
-// renameServerCommand is `moin servers rename <new-name> --server
-// <server>`: a new name for the whole team. The server keeps it in its
-// config and in its tailnet, and this laptop follows. Other laptops
-// follow the next time they ask it (followName).
 func renameServerCommand(ctx context.Context, args []string, stdout io.Writer) error {
 	flags := newFlags("servers rename", "servers rename <new-name> --server <server>").withServer()
 	if err := flags.parse(args); err != nil {
@@ -436,9 +378,6 @@ func renameServerCommand(ctx context.Context, args []string, stdout io.Writer) e
 	if _, ok := findServer(name); ok {
 		return fmt.Errorf("you have a server named %s already. Pick another name", name)
 	}
-	// The rename changes the server's tailnet name, its tailnet address
-	// stays. When ssh dials it by that name, this laptop moves to the
-	// address first, while the old name still answers.
 	reach := tailnetAddress(ctx, server)
 	if reach != "" {
 		if err := setAddress(server, reach); err != nil {
@@ -468,7 +407,6 @@ func renameServerCommand(ctx context.Context, args []string, stdout io.Writer) e
 	return nil
 }
 
-// forgetServer takes server out of the servers file.
 func forgetServer(server string) error {
 	lines, err := readServers()
 	if err != nil {
@@ -477,24 +415,18 @@ func forgetServer(server string) error {
 	return writeServers(slices.DeleteFunc(lines, func(line serverLine) bool { return line.name == server }))
 }
 
-// serverStatus asks one server what runs there.
 func serverStatus(ctx context.Context, server string) (daemon.Status, error) {
 	var status daemon.Status
 	err := sshJSON(ctx, server, []string{"apps"}, nil, &status)
 	return status, err
 }
 
-// serverRow is one server in the table of `moin`: what it said, or why it
-// did not answer.
 type serverRow struct {
 	server string
 	status daemon.Status
 	err    error
 }
 
-// overview is `moin` alone and `moin apps`: every server of the list and
-// its apps, asked in parallel, each with one SSH call. On `moin apps`,
-// --app and --server narrow it.
 func overview(ctx context.Context, name string, args []string, stdout io.Writer) error {
 	flags := newFlags(name, strings.TrimSpace(name+" [--json]")).withJSON()
 	if name == "apps" {
@@ -525,7 +457,6 @@ func overview(ctx context.Context, name string, args []string, stdout io.Writer)
 	}
 	rows := askServers(ctx, servers)
 	if app := flags.appNamed(); app != "" {
-		// Only the servers that run the app, and those that did not answer.
 		for index := range rows {
 			rows[index].status.Apps = slices.DeleteFunc(rows[index].status.Apps, func(each daemon.AppStatus) bool { return each.Name != app })
 		}
@@ -544,8 +475,6 @@ func overview(ctx context.Context, name string, args []string, stdout io.Writer)
 	return nil
 }
 
-// welcome is `moin` before the first server: what moin is, and the
-// three steps to an app on a server.
 func welcome(w io.Writer) {
 	fmt.Fprintln(w, terminal.Mark.Render(build.Name)+"  your app on your server. Backups checked every day.")
 	fmt.Fprintln(w)
@@ -559,10 +488,6 @@ func welcome(w io.Writer) {
 	fmt.Fprintln(w, terminal.Muted.Render("All commands: ")+command(w, build.Name+" help")+terminal.Muted.Render("   Docs: https://moin.run/docs"))
 }
 
-// printNeeds says under the table what needs you, one thing each: a
-// server that does not answer, an app that does not run, a server open
-// to the internet, watched by nobody or older than latest, the newest
-// release. The command that settles it follows on the next line.
 func printNeeds(stdout io.Writer, rows []serverRow, latest string) {
 	var lines []string
 	for _, row := range rows {
@@ -601,14 +526,10 @@ func printNeeds(stdout io.Writer, rows []serverRow, latest string) {
 	}
 }
 
-// needLine is one thing that needs you, in amber, and the command that
-// settles it under it.
 func needLine(w io.Writer, text, next string) string {
 	return terminal.Warn(text + "\n  " + command(w, next))
 }
 
-// askServers asks every server at once and waits for all, at most
-// statusTimeout. A server that does not answer comes back with its error.
 func askServers(ctx context.Context, servers []string) []serverRow {
 	ctx, cancel := context.WithTimeout(ctx, statusTimeout)
 	defer cancel()
@@ -629,10 +550,6 @@ func askServers(ctx context.Context, servers []string) []serverRow {
 	return rows
 }
 
-// followName follows a server that answers with another name than this
-// laptop's, as after a rename on another laptop: its line takes the new
-// name, and one line to said says so. It returns the name this laptop
-// calls the server now.
 func followName(server string, status daemon.Status, said io.Writer) string {
 	if status.Name == "" || status.Name == server || !daemon.ValidServerName(status.Name) {
 		return server
@@ -655,8 +572,6 @@ func followName(server string, status daemon.Status, said io.Writer) string {
 	return line.name
 }
 
-// quietStatus is serverStatus without a password prompt and without what
-// ssh says on stderr, which would mix into the table.
 func quietStatus(ctx context.Context, server string) (daemon.Status, error) {
 	var status daemon.Status
 	err := quietJSON(ctx, server, []string{"apps"}, &status)
@@ -666,7 +581,6 @@ func quietStatus(ctx context.Context, server string) (daemon.Status, error) {
 	return status, err
 }
 
-// printApps writes the table of servers and their apps.
 func printApps(stdout io.Writer, rows []serverRow) {
 	lines := [][]string{}
 	for _, row := range rows {
@@ -692,24 +606,18 @@ func printApps(stdout io.Writer, rows []serverRow) {
 	table(stdout, []string{"SERVER", "APP", "DEPLOY", "STATE", "DOMAIN"}, lines)
 }
 
-// serverJSON is one server in `moin --json`. Latest is the newest
-// release moin knows, "" when it does not; Outdated is true when the
-// server runs an older one.
 type serverJSON struct {
-	Server   string             `json:"server"`
-	Version  string             `json:"version,omitempty"`
-	Latest   string             `json:"latest"`
-	Outdated bool               `json:"outdated"`
-	Error    string             `json:"error,omitempty"`
-	Apps     []daemon.AppStatus `json:"apps"`
-	Watchers []string           `json:"watchers"`
-	// PublicSSH: port 22 is open to the internet.
-	PublicSSH   bool  `json:"public_ssh"`
-	KnocksToday int64 `json:"knocks_today"`
+	Server      string             `json:"server"`
+	Version     string             `json:"version,omitempty"`
+	Latest      string             `json:"latest"`
+	Outdated    bool               `json:"outdated"`
+	Error       string             `json:"error,omitempty"`
+	Apps        []daemon.AppStatus `json:"apps"`
+	Watchers    []string           `json:"watchers"`
+	PublicSSH   bool               `json:"public_ssh"`
+	KnocksToday int64              `json:"knocks_today"`
 }
 
-// overviewJSON is the table of `moin` for scripts, with latest, the
-// newest release.
 func overviewJSON(rows []serverRow, latest string) []serverJSON {
 	list := []serverJSON{}
 	for _, row := range rows {

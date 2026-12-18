@@ -5,8 +5,6 @@ import (
 	"testing"
 )
 
-// TestMongoError: an error keeps its kind and loses what quotes the app's
-// data.
 func TestMongoError(t *testing.T) {
 	for _, test := range []struct{ stderr, want string }{
 		{"2026-11-28T14:50:29.680+0000\tFailed: stream or file does not appear to be a mongodump archive\n", "mongorestore: stream or file does not appear to be a mongodump archive"},

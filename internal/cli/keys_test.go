@@ -9,8 +9,6 @@ import (
 	"github.com/axadrn/moin/internal/daemon"
 )
 
-// TestKeysList: moin keys lists every server's keys by name. A key
-// without one shows unknown, and the command that gives it one.
 func TestKeysList(t *testing.T) {
 	fakeSSH(t, `[{"type": "ssh-ed25519", "name": "anna", "fingerprint": "SHA256:a"}, {"type": "ssh-ed25519", "name": "", "fingerprint": "SHA256:b"}]`)
 	var out strings.Builder
@@ -24,13 +22,8 @@ func TestKeysList(t *testing.T) {
 	}
 }
 
-// annaPub is a public key file, for keys add.
 const annaPub = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAGG731IogRs7r8X4vgdXNFC220RRhY21xST0T/5kGID anna@laptop\n"
 
-// fakeKeysSSH is a server for keys add, rename and rm: it answers list
-// to `here keys`, bob's key to `here keys set` and `here keys rename`,
-// and anna's to `here keys rm`. It
-// returns the file of ssh's runs, and the .pub file of anna.
 func fakeKeysSSH(t *testing.T, list string) (runs, file string) {
 	testLaptop(t)
 	dir := t.TempDir()
@@ -51,9 +44,6 @@ func fakeKeysSSH(t *testing.T, list string) (runs, file string) {
 	return runs, file
 }
 
-// TestAddKeyNeedsAName: keys add stops without a name, and with one that
-// cannot name a key, before it reaches the server. The name goes to the
-// server with the key.
 func TestAddKeyNeedsAName(t *testing.T) {
 	runs, file := fakeKeysSSH(t, `[]`)
 	for _, c := range []struct {
@@ -84,9 +74,6 @@ func TestAddKeyNeedsAName(t *testing.T) {
 	}
 }
 
-// TestAddKeyThereAlready: a key on the server already stops, names it,
-// and changes nothing. One without a name gets the command that names
-// it, with placeholders.
 func TestAddKeyThereAlready(t *testing.T) {
 	pub, err := daemon.PlainKey(annaPub)
 	if err != nil {
@@ -107,8 +94,6 @@ func TestAddKeyThereAlready(t *testing.T) {
 	}
 }
 
-// TestRenameKey: keys rename takes a key by its name or its fingerprint,
-// sends its fingerprint with the new name, and says what it was called.
 func TestRenameKey(t *testing.T) {
 	list := `[{"type": "ssh-ed25519", "name": "anna", "fingerprint": "SHA256:a"}]`
 	for _, match := range []string{"anna", "SHA256:a"} {
@@ -126,9 +111,6 @@ func TestRenameKey(t *testing.T) {
 	}
 }
 
-// TestRenameKeyNeedsOneKey: a name that cannot name a key, a key that
-// is not there and a name of two keys stop on the laptop. Two keys are
-// listed, with a placeholder for the fingerprint.
 func TestRenameKeyNeedsOneKey(t *testing.T) {
 	runs, _ := fakeKeysSSH(t, `[{"type": "ssh-ed25519", "name": "anna", "fingerprint": "SHA256:b"}, {"type": "ssh-rsa", "name": "anna", "fingerprint": "SHA256:c"}, {"type": "ssh-ed25519", "name": "carl", "fingerprint": "SHA256:a"}]`)
 	for _, c := range []struct {
@@ -151,9 +133,6 @@ func TestRenameKeyNeedsOneKey(t *testing.T) {
 	}
 }
 
-// TestRemoveKeySaysWhatToChange: keys rm asks first and names the key,
-// also by its fingerprint. After it, moin says what the key could read,
-// which no command takes back. The key goes by its fingerprint.
 func TestRemoveKeySaysWhatToChange(t *testing.T) {
 	runs, _ := fakeKeysSSH(t, `[{"type": "ssh-ed25519", "name": "anna", "fingerprint": "SHA256:a"}]`)
 	err := run(t.Context(), []string{"keys", "rm", "SHA256:a", "--server", "prod"}, strings.NewReader(""), new(strings.Builder))
@@ -177,9 +156,6 @@ func TestRemoveKeySaysWhatToChange(t *testing.T) {
 	}
 }
 
-// TestRemoveKeyNeedsOneKey: an empty name, a name of no key and a name
-// of two keys stop on the laptop. One key on two lines is one key, and
-// goes by its fingerprint.
 func TestRemoveKeyNeedsOneKey(t *testing.T) {
 	runs, _ := fakeKeysSSH(t, `[{"type": "ssh-ed25519", "name": "", "fingerprint": "SHA256:x"}, {"type": "ssh-ed25519", "name": "anna", "fingerprint": "SHA256:b"}, {"type": "ssh-ed25519", "name": "anna", "fingerprint": "SHA256:c"}, {"type": "ssh-ed25519", "name": "carl", "fingerprint": "SHA256:a"}, {"type": "ssh-ed25519", "name": "carl", "fingerprint": "SHA256:a"}]`)
 	for name, want := range map[string]string{
@@ -203,8 +179,6 @@ func TestRemoveKeyNeedsOneKey(t *testing.T) {
 	}
 }
 
-// TestHereKeysTooLong: more than 64 KiB on stdin stops, and is never cut
-// off into a key.
 func TestHereKeysTooLong(t *testing.T) {
 	long := strings.NewReader(strings.Repeat("A", 64<<10+1))
 	err := hereKeys([]string{"set", "--name", "anna"}, long, new(strings.Builder))

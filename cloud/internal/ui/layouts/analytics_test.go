@@ -10,7 +10,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/ctxkeys"
 )
 
-// Every page carries the page counter when Umami is set.
 func TestPagesCount(t *testing.T) {
 	ctx := ctxkeys.WithRenderConfig(context.Background(), config.RenderConfig{UmamiWebsiteID: "site", UmamiHost: "umami.example.com"})
 	var out bytes.Buffer

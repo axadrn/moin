@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// TestComposeKeyAsksTheServer: C asks the app's server for its compose
-// file and opens the pager; a refusal shows why.
 func TestComposeKeyAsksTheServer(t *testing.T) {
 	m := start(t, &fake{})
 	asked := ""
