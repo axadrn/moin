@@ -71,8 +71,8 @@ func TailnetHere(ctx context.Context) Tailnet {
 
 type tailnetNeed struct{ key, title, text, command string }
 
-func tailnetNeeds(ctx context.Context, dir string, now time.Time) []tailnetNeed {
-	config, _, _ := loadSecurity(dir)
+func tailnetNeeds(ctx context.Context, now time.Time) []tailnetNeed {
+	config, _, _ := loadSecurity()
 	if !config.SSHOnTailscale {
 		return nil
 	}
@@ -110,17 +110,17 @@ func KeyExpiryHint(name string) string {
 	return "Turn off key expiry for it: Tailscale admin console, Machines, " + machine + ", the ⋯ menu, Disable key expiry."
 }
 
-func tailnetAlerts(ctx context.Context, dir, server string) map[string]alert.Message {
+func tailnetAlerts(ctx context.Context, server string) map[string]alert.Message {
 	alerts := map[string]alert.Message{}
-	for _, need := range tailnetNeeds(ctx, dir, time.Now()) {
+	for _, need := range tailnetNeeds(ctx, time.Now()) {
 		alerts[need.key] = alert.Message{Server: server, Title: need.title, Text: need.text}
 	}
 	return alerts
 }
 
-func tailnetStatusNeeds(ctx context.Context, dir, server string) []Need {
+func tailnetStatusNeeds(ctx context.Context, server string) []Need {
 	var needs []Need
-	for _, need := range tailnetNeeds(ctx, dir, time.Now()) {
+	for _, need := range tailnetNeeds(ctx, time.Now()) {
 		needs = append(needs, Need{Text: server + ": " + need.title + ".", Command: need.command})
 	}
 	return needs

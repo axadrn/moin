@@ -34,9 +34,6 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	dir := daemon.StateDir()
 	log := os.Stderr
 	verb, args := args[0], args[1:]
-	if err := daemon.MoveToAppJSON(dir); err != nil {
-		return err
-	}
 	name := func() (string, error) { return hereApp(newFlags("here "+verb, "here "+verb+" <name>"), args) }
 	switch verb {
 	case "apps":
