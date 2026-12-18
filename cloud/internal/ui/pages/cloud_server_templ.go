@@ -9,14 +9,11 @@ package pages
 import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
-import (
-	"github.com/axadrn/moin/internal/ui/components"
-	"github.com/axadrn/moin/internal/watcher"
-)
+import "github.com/axadrn/moin/internal/ui/components"
 
 type CloudServerProps struct {
 	Cloud Cloud
-	watcher.ServerProps
+	WatcherServerProps
 }
 
 func CloudServer(p CloudServerProps) templ.Component {
@@ -88,7 +85,7 @@ func CloudServer(p CloudServerProps) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = watcher.Server(watcher.ServerProps{Server: p.Server, Outages: p.Outages, Base: "/cloud"}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = WatcherServer(WatcherServerProps{Server: p.Server, Outages: p.Outages, Base: "/cloud"}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

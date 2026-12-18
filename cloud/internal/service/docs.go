@@ -5,27 +5,26 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/axadrn/moin/cloud/internal/markdown"
 	"github.com/axadrn/moin/cloud/internal/model"
 )
 
 var docsGroups = []string{"Start", "Basics", "Apps", "Servers and data", "Reference"}
 
-type DocsService struct {
+type Docs struct {
 	files  fs.FS
 	live   bool
 	groups []model.DocGroup
 }
 
-func NewDocsService(files fs.FS, live bool) *DocsService {
-	return &DocsService{files: files, live: live}
+func NewDocs(files fs.FS, live bool) *Docs {
+	return &Docs{files: files, live: live}
 }
 
-func (s *DocsService) Groups() ([]model.DocGroup, error) {
+func (s *Docs) Groups() ([]model.DocGroup, error) {
 	if s.groups != nil && !s.live {
 		return s.groups, nil
 	}
-	parser := markdown.NewParser()
+	parser := NewParser()
 	groups := make([]model.DocGroup, len(docsGroups)+1)
 	for i, title := range docsGroups {
 		groups[i].Title = title
@@ -60,7 +59,7 @@ func (s *DocsService) Groups() ([]model.DocGroup, error) {
 	return kept, nil
 }
 
-func (s *DocsService) Pages() ([]*model.DocPage, error) {
+func (s *Docs) Pages() ([]*model.DocPage, error) {
 	groups, err := s.Groups()
 	var pages []*model.DocPage
 	for _, group := range groups {
@@ -69,7 +68,7 @@ func (s *DocsService) Pages() ([]*model.DocPage, error) {
 	return pages, err
 }
 
-func readDocPage(parser *markdown.Parser, files fs.FS, path string) (*model.DocPage, error) {
+func readDocPage(parser *Parser, files fs.FS, path string) (*model.DocPage, error) {
 	source, err := fs.ReadFile(files, path)
 	if err != nil {
 		return nil, err

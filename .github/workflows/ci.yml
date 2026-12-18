@@ -60,7 +60,7 @@ jobs:
         env:
           MOIN_TEST_S3: http://127.0.0.1:19100
         run: |
-          go test -count=1 -run '^(TestCopyRoundTrip|TestPrune)$' -v ./cloud/internal/copies/ ./cloud/internal/routes/ > "$RUNNER_TEMP/copies.log" 2>&1 || { cat "$RUNNER_TEMP/copies.log"; exit 1; }
+          go test -count=1 -run '^(TestCopyRoundTrip|TestPrune)$' -v ./cloud/internal/service/ ./cloud/internal/routes/ > "$RUNNER_TEMP/copies.log" 2>&1 || { cat "$RUNNER_TEMP/copies.log"; exit 1; }
           grep -- '--- PASS: TestCopyRoundTrip' "$RUNNER_TEMP/copies.log"
           grep -- '--- PASS: TestPrune' "$RUNNER_TEMP/copies.log"
 

@@ -8,23 +8,24 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/axadrn/moin/cloud/internal/catalog"
+	"github.com/axadrn/moin/cloud/internal/model"
+	"github.com/axadrn/moin/cloud/internal/service"
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
 type CatalogHandler struct {
-	entries []catalog.Entry
+	entries []model.CatalogEntry
 	appURL  string
 }
 
-func NewCatalogHandler(entries []catalog.Entry, appURL string) *CatalogHandler {
+func NewCatalogHandler(entries []model.CatalogEntry, appURL string) *CatalogHandler {
 	return &CatalogHandler{entries: entries, appURL: strings.TrimRight(appURL, "/")}
 }
 
-func (h *CatalogHandler) entry(r *http.Request) (catalog.Entry, bool) {
-	at := slices.IndexFunc(h.entries, func(e catalog.Entry) bool { return e.Slug == r.PathValue("slug") })
+func (h *CatalogHandler) entry(r *http.Request) (model.CatalogEntry, bool) {
+	at := slices.IndexFunc(h.entries, func(e model.CatalogEntry) bool { return e.Slug == r.PathValue("slug") })
 	if at < 0 {
-		return catalog.Entry{}, false
+		return model.CatalogEntry{}, false
 	}
 	return h.entries[at], true
 }
@@ -40,7 +41,7 @@ func (h *CatalogHandler) Show(w http.ResponseWriter, r *http.Request) {
 		render(w, r, pages.NotFound())
 		return
 	}
-	render(w, r, pages.CatalogApp(entry, catalog.Similar(h.entries, entry, 4), h.appURL))
+	render(w, r, pages.CatalogApp(entry, service.SimilarEntries(h.entries, entry, 4), h.appURL))
 }
 
 func (h *CatalogHandler) Logo(w http.ResponseWriter, r *http.Request) {

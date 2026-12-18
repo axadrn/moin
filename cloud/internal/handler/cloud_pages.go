@@ -6,15 +6,14 @@ import (
 	"slices"
 	"time"
 
-	"github.com/axadrn/moin/cloud/internal/copies"
+	"github.com/axadrn/moin/cloud/internal/model"
+	"github.com/axadrn/moin/cloud/internal/service"
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
-	"github.com/axadrn/moin/cloud/internal/workspace"
-	"github.com/axadrn/moin/internal/watcher"
 )
 
 const copiesShown = 20
 
-func (c *Cloud) page(w http.ResponseWriter, r *http.Request) (workspace.Workspace, pages.Cloud, bool) {
+func (c *Cloud) page(w http.ResponseWriter, r *http.Request) (model.Workspace, pages.Cloud, bool) {
 	space, ok := c.signedIn(r)
 	if !ok {
 		http.Redirect(w, r, "/login?"+url.Values{"next": {r.URL.RequestURI()}}.Encode(), http.StatusSeeOther)
@@ -24,7 +23,7 @@ func (c *Cloud) page(w http.ResponseWriter, r *http.Request) (workspace.Workspac
 	return space, pages.Cloud{Mail: space.Mail, Plan: pages.PlanOf(space, time.Now(), c.Stripe != nil)}, true
 }
 
-func (c *Cloud) view(w http.ResponseWriter, space workspace.Workspace) (watcher.View, bool) {
+func (c *Cloud) view(w http.ResponseWriter, space model.Workspace) (model.WatcherView, bool) {
 	view, err := c.watchers.View(space.ID)
 	if err != nil {
 		renderError(w, "the watcher's view", err)
@@ -55,12 +54,12 @@ func (c *Cloud) ServerPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	page, ok := view.ServerPage(r.PathValue("name"))
+	page, ok := pages.WatcherServerPage(view, r.PathValue("name"))
 	if !ok {
 		NotFound(w, r)
 		return
 	}
-	render(w, r, pages.CloudServer(pages.CloudServerProps{Cloud: frame, ServerProps: page}))
+	render(w, r, pages.CloudServer(pages.CloudServerProps{Cloud: frame, WatcherServerProps: page}))
 }
 
 func (c *Cloud) AlertsPage(w http.ResponseWriter, r *http.Request) {
@@ -91,7 +90,7 @@ func (c *Cloud) CopiesPage(w http.ResponseWriter, r *http.Request) {
 		renderError(w, "the storage of the copies", err)
 		return
 	}
-	props := pages.CloudCopiesProps{Cloud: frame, Stored: stored, Limit: copies.StorageLimit(space), Keep: copies.Keep, Server: server}
+	props := pages.CloudCopiesProps{Cloud: frame, Stored: stored, Limit: service.StorageLimit(space), Keep: service.KeepBackups, Server: server}
 	for _, one := range every {
 		if !slices.Contains(props.Servers, one.Server) {
 			props.Servers = append(props.Servers, one.Server)
@@ -128,7 +127,7 @@ func (c *Cloud) PlanPage(w http.ResponseWriter, r *http.Request) {
 		renderError(w, "the storage of the copies", err)
 		return
 	}
-	render(w, r, pages.CloudPlan(pages.CloudPlanProps{Cloud: frame, Servers: len(servers), Stored: stored, Limit: copies.StorageLimit(space)}))
+	render(w, r, pages.CloudPlan(pages.CloudPlanProps{Cloud: frame, Servers: len(servers), Stored: stored, Limit: service.StorageLimit(space)}))
 }
 
 func (c *Cloud) ConnectPage(w http.ResponseWriter, r *http.Request) {

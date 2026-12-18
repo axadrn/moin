@@ -7,21 +7,12 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/markdown"
+	"github.com/axadrn/moin/cloud/internal/model"
 )
-
-type LegalPage struct {
-	Title       string
-	Description string
-	Slug        string
-	Content     string
-	LastUpdated string
-}
 
 var legalSlug = regexp.MustCompile(`^[a-z-]+$`)
 
-func ReadLegalPage(files fs.FS, slug string) (*LegalPage, error) {
+func ReadLegalPage(files fs.FS, slug string) (*model.LegalPage, error) {
 	if !legalSlug.MatchString(slug) {
 		return nil, fmt.Errorf("no legal page %q", slug)
 	}
@@ -29,8 +20,8 @@ func ReadLegalPage(files fs.FS, slug string) (*LegalPage, error) {
 	if err != nil {
 		return nil, err
 	}
-	source = []byte(strings.ReplaceAll(string(source), "{{support_email}}", brand.SupportEmail))
-	html, meta, err := markdown.NewParser().ParseWithFrontmatter(source)
+	source = []byte(strings.ReplaceAll(string(source), "{{support_email}}", model.SupportEmail))
+	html, meta, err := NewParser().ParseWithFrontmatter(source)
 	if err != nil {
 		return nil, err
 	}
@@ -38,7 +29,7 @@ func ReadLegalPage(files fs.FS, slug string) (*LegalPage, error) {
 		value, _ := meta[key].(string)
 		return value
 	}
-	return &LegalPage{
+	return &model.LegalPage{
 		Title:       text("title"),
 		Description: text("description"),
 		Slug:        slug,

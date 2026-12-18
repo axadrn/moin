@@ -12,13 +12,13 @@ import templruntime "github.com/a-h/templ/runtime"
 import (
 	"time"
 
-	"github.com/axadrn/moin/cloud/internal/workspace"
+	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
 type CloudSettingsProps struct {
 	Cloud    Cloud
-	Sessions []workspace.Session
+	Sessions []model.Session
 	Problem  string
 }
 
@@ -74,7 +74,7 @@ func CloudSettings(p CloudSettingsProps) templ.Component {
 				var templ_7745c5c3_Var4 string
 				templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(p.Cloud.Mail)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_settings.templ`, Line: 20, Col: 38}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/ui/pages/cloud_settings.templ`, Line: 20, Col: 38}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
 				if templ_7745c5c3_Err != nil {
@@ -146,7 +146,7 @@ func CloudSettings(p CloudSettingsProps) templ.Component {
 								var templ_7745c5c3_Var9 string
 								templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(sessionName(session))
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_settings.templ`, Line: 29, Col: 29}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/ui/pages/cloud_settings.templ`, Line: 29, Col: 29}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 								if templ_7745c5c3_Err != nil {
@@ -173,7 +173,7 @@ func CloudSettings(p CloudSettingsProps) templ.Component {
 								var templ_7745c5c3_Var11 string
 								templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(knownDay(session.Created))
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_settings.templ`, Line: 32, Col: 34}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/ui/pages/cloud_settings.templ`, Line: 32, Col: 34}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 								if templ_7745c5c3_Err != nil {
@@ -200,7 +200,7 @@ func CloudSettings(p CloudSettingsProps) templ.Component {
 								var templ_7745c5c3_Var13 string
 								templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(knownDay(session.LastUsed))
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_settings.templ`, Line: 35, Col: 35}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/ui/pages/cloud_settings.templ`, Line: 35, Col: 35}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 								if templ_7745c5c3_Err != nil {
@@ -478,7 +478,7 @@ func CloudDeleted() templ.Component {
 	})
 }
 
-func sessionName(session workspace.Session) string {
+func sessionName(session model.Session) string {
 	switch {
 	case session.This:
 		return "This browser"

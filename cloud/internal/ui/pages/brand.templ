@@ -1,21 +1,22 @@
 package pages
 
 import (
-	"github.com/axadrn/moin/cloud/internal/brand"
+	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
 	"github.com/axadrn/moin/cloud/internal/ui/marketing"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
 templ Brand() {
 	@layouts.Home(layouts.SEOProps{
 		Title:       "Brand",
-		Description: "The " + brand.Name + " mark and wordmark as SVG and PNG. The colors, the type, the parts of the site and how " + brand.Name + " speaks.",
+		Description: "The " + build.Name + " mark and wordmark as SVG and PNG. The colors, the type, the parts of the site and how " + build.Name + " speaks.",
 		Path:        "/brand",
 	}) {
 		<main class="moin-page">
 			<section class="moin-band">
-				@components.BandHead(components.BandHeadProps{Page: true, Title: "Brand.", Line: "How " + brand.Name + " looks and speaks. Take what you need."})
+				@components.BandHead(components.BandHeadProps{Page: true, Title: "Brand.", Line: "How " + build.Name + " looks and speaks. Take what you need."})
 				@brandStory()
 			</section>
 			@brandMarks()
@@ -25,7 +26,7 @@ templ Brand() {
 			@brandVoiceRules()
 			<section class="moin-band">
 				<div class="moin-row" data-center>
-					<p class="moin-lead moin-center">Press or partnership: <span class="moin-foreground">{ brand.SupportEmail }</span></p>
+					<p class="moin-lead moin-center">Press or partnership: <span class="moin-foreground">{ model.SupportEmail }</span></p>
 				</div>
 			</section>
 		</main>
@@ -39,14 +40,14 @@ templ brandStory() {
 				@brandSunrise()
 			</div>
 			<div class="moin-stack" data-gap="6">
-				<h2 class="moin-title">Why { brand.Name }.</h2>
+				<h2 class="moin-title">Why { build.Name }.</h2>
 				<p class="moin-lead" data-large>
-					<span class="moin-foreground">{ brand.Name } is how Hamburg says hello.</span>
+					<span class="moin-foreground">{ build.Name } is how Hamburg says hello.</span>
 					In the morning. At midnight. One word for every hour.
 				</p>
 				<p class="moin-lead" data-large>
 					<span class="moin-foreground">Hamburg is a harbor.</span>
-					Boxes come in. Boxes go out. Nothing gets lost. Your apps are boxes too. { brand.Name } ships them to your server. A watcher keeps watch.
+					Boxes come in. Boxes go out. Nothing gets lost. Your apps are boxes too. { build.Name } ships them to your server. A watcher keeps watch.
 				</p>
 				<p class="moin-lead" data-large>
 					<span class="moin-foreground">The mark is a porthole.</span>
@@ -58,7 +59,7 @@ templ brandStory() {
 }
 
 templ brandSunrise() {
-	<svg class="moin-sunrise" viewBox="0 0 24 24" role="img" aria-label={ "The " + brand.Name + " mark: the sun on the horizon in a porthole" }>
+	<svg class="moin-sunrise" viewBox="0 0 24 24" role="img" aria-label={ "The " + build.Name + " mark: the sun on the horizon in a porthole" }>
 		<defs>
 			<clipPath id="sunrise-sky">
 				<rect width="24" height="12"></rect>
@@ -86,10 +87,10 @@ templ brandMarks() {
 		for _, d := range brandDrawings {
 			<div class="moin-grid" data-cols="2">
 				@marketing.Ground(marketing.GroundProps{Scheme: "light", Caption: d.Name + " on light", Files: brandFiles(d.File, "black")}) {
-					<img src={ components.AssetURL("/assets/brand/" + d.File + "-black.svg") } alt={ brand.Name + " " + d.Name + " in black" }/>
+					<img src={ components.AssetURL("/assets/brand/" + d.File + "-black.svg") } alt={ build.Name + " " + d.Name + " in black" }/>
 				}
 				@marketing.Ground(marketing.GroundProps{Scheme: "dark", Caption: d.Name + " on dark", Files: brandFiles(d.File, "white")}) {
-					<img src={ components.AssetURL("/assets/brand/" + d.File + "-white.svg") } alt={ brand.Name + " " + d.Name + " in white" }/>
+					<img src={ components.AssetURL("/assets/brand/" + d.File + "-white.svg") } alt={ build.Name + " " + d.Name + " in white" }/>
 				}
 			</div>
 		}
@@ -130,7 +131,7 @@ templ brandMarks() {
 				</svg>
 			}
 			@marketing.Ground(marketing.GroundProps{Caption: "Don't change the font", Verdict: "no"}) {
-				<span class="moin-brand-wrong-font">{ brand.Name }.</span>
+				<span class="moin-brand-wrong-font">{ build.Name }.</span>
 			}
 		</div>
 	</section>
@@ -201,13 +202,13 @@ templ brandType() {
 				<span class="moin-lead">Every backup proven. Every day.</span>
 			}
 			@marketing.Specimen(marketing.SpecimenProps{Name: "Body", Note: "Geist 400 · 16 px"}) {
-				<span>{ brand.Name } restores the newest copy every morning and reads it.</span>
+				<span>{ build.Name } restores the newest copy every morning and reads it.</span>
 			}
 			@marketing.Specimen(marketing.SpecimenProps{Name: "Small", Note: "Geist 400 · 12 px"}) {
 				<span class="moin-small moin-muted">30 days free. No card.</span>
 			}
 			@marketing.Specimen(marketing.SpecimenProps{Name: "Mono", Note: "Geist Mono 400 · 14 px"}) {
-				<span class="moin-text moin-mono">$ { brand.Name } deploy --app my-app --server my-server</span>
+				<span class="moin-text moin-mono">$ { build.Name } deploy --app my-app --server my-server</span>
 			}
 		}
 		@components.More(components.MoreProps{Href: "https://vercel.com/font", Text: "Get Geist"})
@@ -250,7 +251,7 @@ templ brandKit() {
 			@components.Fact(components.FactProps{Name: "No open ports", Note: "Only 80 and 443.", Href: "/docs/security"})
 		</div>
 		@marketing.Compare(brandCompare())
-		@components.Terminal(components.TerminalProps{Title: "~ — " + brand.Name + " backups --app my-app --server my-server", Lines: homeBackups, Wrap: true})
+		@components.Terminal(components.TerminalProps{Title: "~ — " + build.Name + " backups --app my-app --server my-server", Lines: homeBackups, Wrap: true})
 		@components.Stats() {
 			@components.Stat(components.StatProps{Label: "Brand colors", Value: "1"}) {
 				The ink.

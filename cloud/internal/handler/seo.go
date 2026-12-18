@@ -6,20 +6,19 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/catalog"
-	"github.com/axadrn/moin/cloud/internal/compare"
+	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/cloud/internal/service"
+	"github.com/axadrn/moin/internal/build"
 )
 
 type SEOHandler struct {
-	docs    *service.DocsService
-	catalog []catalog.Entry
+	docs    *service.Docs
+	catalog []model.CatalogEntry
 	baseURL string
 	files   fs.FS
 }
 
-func NewSEOHandler(docs *service.DocsService, entries []catalog.Entry, baseURL string, files fs.FS) *SEOHandler {
+func NewSEOHandler(docs *service.Docs, entries []model.CatalogEntry, baseURL string, files fs.FS) *SEOHandler {
 	return &SEOHandler{docs: docs, catalog: entries, baseURL: strings.TrimSuffix(baseURL, "/"), files: files}
 }
 
@@ -43,7 +42,7 @@ func (h *SEOHandler) Sitemap(w http.ResponseWriter, _ *http.Request) {
 	for _, entry := range h.catalog {
 		pages = append(pages, service.SitemapPage{Path: "/catalog/" + entry.Slug})
 	}
-	for _, competitor := range compare.Competitors {
+	for _, competitor := range model.Competitors {
 		pages = append(pages, service.SitemapPage{Path: "/compare/" + competitor.Slug})
 	}
 	if guides, err := service.Guides(h.files); err == nil && len(guides) > 0 {
@@ -93,7 +92,7 @@ func (h *SEOHandler) LLMs(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "- [%s](%s/catalog/%s): %s\n", entry.Name, h.baseURL, entry.Slug, entry.Pitch)
 	}
 	fmt.Fprint(w, "\n## Compare\n\n")
-	for _, competitor := range compare.Competitors {
-		fmt.Fprintf(w, "- [%s vs %s](%s/compare/%s): %s\n", brand.Name, competitor.Name, h.baseURL, competitor.Slug, competitor.Lead)
+	for _, competitor := range model.Competitors {
+		fmt.Fprintf(w, "- [%s vs %s](%s/compare/%s): %s\n", build.Name, competitor.Name, h.baseURL, competitor.Slug, competitor.Lead)
 	}
 }
