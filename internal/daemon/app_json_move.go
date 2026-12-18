@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -270,7 +271,7 @@ func readOldReleaseFiles(dir string, live bool) (releaseJSON, error) {
 	case err != nil:
 		release.Detected = protocol.Detected{}
 		release.Kind = releaseFailed
-		slog.Warn("what moin found in the release is left out, and no rollback goes to it", "error", err)
+		slog.Warn("what "+build.Name+" found in the release is left out, and no rollback goes to it", "error", err)
 	}
 	return release, nil
 }

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/protocol"
 )
@@ -222,7 +223,7 @@ func (e *postgresEngine) switchIn(ctx context.Context, t pgTarget, live, aside, 
 	}
 	switched, lookErr := dbExists(ctx, t, aside)
 	if lookErr != nil {
-		return fmt.Errorf("moin cannot tell whether the restore switched (%w): look at the app's data", err)
+		return fmt.Errorf("%s cannot tell whether the restore switched (%w): look at the app's data", build.Name, err)
 	}
 	if switched {
 		return nil

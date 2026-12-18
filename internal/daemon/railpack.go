@@ -235,7 +235,7 @@ func (a *apps) railpackPrepare(ctx context.Context, src, release string, env map
 		if reason == "" && err != nil {
 			reason = err.Error()
 		}
-		return "", fmt.Errorf("Railpack cannot build this repo: %s. Add a Dockerfile, or a compose.yml, to tell moin how", strings.TrimSuffix(reason, "."))
+		return "", fmt.Errorf("Railpack cannot build this repo: %s. Add a Dockerfile, or a compose.yml, to tell %s how", strings.TrimSuffix(reason, "."), build.Name)
 	}
 	var plan railpackPlanFile
 	body, err = os.ReadFile(filepath.Join(release, railpackPlan))

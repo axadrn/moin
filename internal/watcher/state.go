@@ -220,7 +220,7 @@ func (s *state) serverAlert(name string, started, now time.Time) (alert.Message,
 			Event:  "silent",
 			Server: name,
 			Title:  name + " stopped reporting",
-			Text: "No report since " + clock(srv.Received) + ". The server, its network or moin on it is down." + appsOf(srv.Report) +
+			Text: "No report since " + clock(srv.Received) + ". The server, its network or " + build.Name + " on it is down." + appsOf(srv.Report) +
 				"\nLook: ssh " + name + ", or the console of your provider.",
 		}, true
 	}

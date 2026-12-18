@@ -9,6 +9,7 @@ import (
 
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 	"github.com/axadrn/moin/cloud/internal/workspace"
+	"github.com/axadrn/moin/internal/build"
 )
 
 type cliLogin struct {
@@ -60,7 +61,7 @@ func (c *Cloud) CLIPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if !c.store.CLILoginWaits(code) {
 		w.WriteHeader(http.StatusGone)
-		render(w, r, pages.CloudLoginFailed("This sign-in ran out or was used. Run moin watcher connect again."))
+		render(w, r, pages.CloudLoginFailed("This sign-in ran out or was used. Run "+build.Name+" watcher connect again."))
 		return
 	}
 	render(w, r, pages.CloudCLI(code, space.Mail))
@@ -75,7 +76,7 @@ func (c *Cloud) AllowCLI(w http.ResponseWriter, r *http.Request) {
 	err := c.store.AllowCLILogin(r.PostFormValue("code"), space.Mail)
 	if notFound(err) {
 		w.WriteHeader(http.StatusGone)
-		render(w, r, pages.CloudLoginFailed("This sign-in ran out or was used. Run moin watcher connect again."))
+		render(w, r, pages.CloudLoginFailed("This sign-in ran out or was used. Run "+build.Name+" watcher connect again."))
 		return
 	}
 	if err != nil {

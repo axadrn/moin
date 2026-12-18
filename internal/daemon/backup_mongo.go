@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -91,7 +92,7 @@ if (!hello.isWritablePrimary) quit(1);`).Run() == nil
 
 func mongoError(tool, stderr string, err error) error {
 	if strings.Contains(stderr, "AuthenticationFailed") || strings.Contains(stderr, "Authentication failed") {
-		return errors.New("MongoDB did not let moin in: moin logs in with the MONGO_INITDB_ROOT_USERNAME and MONGO_INITDB_ROOT_PASSWORD of the service")
+		return errors.New("MongoDB did not let " + build.Name + " in: " + build.Name + " logs in with the MONGO_INITDB_ROOT_USERNAME and MONGO_INITDB_ROOT_PASSWORD of the service")
 	}
 	for _, line := range strings.Split(stderr, "\n") {
 		for _, start := range []string{"Failed: ", "MongoServerError: "} {

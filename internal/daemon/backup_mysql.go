@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -67,7 +68,7 @@ func (e *mysqlEngine) target(ctx context.Context) (mysqlTarget, error) {
 		return mysqlTarget{}, fmt.Errorf("the MySQL service %s of %s names no database: set MYSQL_DATABASE or MARIADB_DATABASE", service, app)
 	}
 	if !mysqlName.MatchString(name) {
-		return mysqlTarget{}, fmt.Errorf("the database name of the MySQL service %s has letters moin does not take", service)
+		return mysqlTarget{}, fmt.Errorf("the database name of the MySQL service %s has letters %s does not take", service, build.Name)
 	}
 	return mysqlTarget{container: container, database: name}, nil
 }
@@ -121,7 +122,7 @@ func mysqlError(stderr string) string {
 			continue
 		}
 		if strings.HasPrefix(start, "ERROR 1045 ") || strings.HasSuffix(start, " 1045") {
-			return "MySQL did not let root in: moin logs in with the MYSQL_ROOT_PASSWORD or MARIADB_ROOT_PASSWORD of the service"
+			return "MySQL did not let root in: " + build.Name + " logs in with the MYSQL_ROOT_PASSWORD or MARIADB_ROOT_PASSWORD of the service"
 		}
 		return start
 	}
