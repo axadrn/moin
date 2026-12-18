@@ -35,6 +35,7 @@ func (d Database) MySQL() bool { return d.Kind == DatabaseMySQL }
 func MySQLKey(service string) string { return "mysql-" + service }
 
 const (
+	DatabaseSQLite     = ""
 	DatabaseMongo      = "mongo"
 	DatabaseClickHouse = "clickhouse"
 )
@@ -43,6 +44,8 @@ func ServiceKey(kind, service string) string { return kind + "-" + service }
 
 func (d Database) Engine() string {
 	switch d.Kind {
+	case DatabaseSQLite:
+		return "SQLite"
 	case DatabasePostgres:
 		return "Postgres"
 	case DatabaseMySQL:
@@ -52,5 +55,13 @@ func (d Database) Engine() string {
 	case DatabaseClickHouse:
 		return "ClickHouse"
 	}
-	return "SQLite"
+	return ""
+}
+
+func (d Database) BackedUp() bool {
+	switch d.Kind {
+	case DatabaseSQLite, DatabasePostgres, DatabaseMySQL, DatabaseMongo, DatabaseClickHouse:
+		return true
+	}
+	return false
 }

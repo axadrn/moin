@@ -191,7 +191,7 @@ func isSQLite(path string) bool {
 }
 
 func (a *apps) liveDatabases(app string) []protocol.Database {
-	return a.live(app).Databases
+	return slices.DeleteFunc(a.live(app).Databases, func(database protocol.Database) bool { return !database.BackedUp() })
 }
 
 func (a *apps) findNewDatabases(ctx context.Context, app string) (protocol.Detected, bool) {

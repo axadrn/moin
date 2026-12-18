@@ -172,6 +172,8 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 
 func (b *backups) engine(app string, database protocol.Database) engine {
 	switch database.Kind {
+	case protocol.DatabaseSQLite:
+		return &sqliteEngine{b: b, app: app, database: database}
 	case protocol.DatabasePostgres:
 		return &postgresEngine{b: b, app: app, database: database}
 	case protocol.DatabaseMySQL:
@@ -181,7 +183,7 @@ func (b *backups) engine(app string, database protocol.Database) engine {
 	case protocol.DatabaseClickHouse:
 		return newClickhouseEngine(b, app, database)
 	}
-	return &sqliteEngine{b: b, app: app, database: database}
+	return nil
 }
 
 func (b *backups) otherServices(app, service string) []string {
