@@ -183,7 +183,8 @@ moin update
 - `moin server update --server my-server` updates only that one server.
 - A server older than v1.0.0-beta.48 is too old for `moin update`. Download moin v1.0.0-beta.48 from [GitHub](https://github.com/axadrn/moin/releases/tag/v1.0.0-beta.48), run its `update --server my-server`, then `moin server update --server my-server` again. Do not uninstall moin or add the server again.
 - Once an hour at most the CLI asks GitHub for the newest release, and says so when one is out. You decide when. `MOIN_NO_UPDATE_CHECK=1` turns it off, on your laptop. [New versions](/docs/cli#new-versions)
-- `moin app deploy` says so when the server runs another version than your CLI. moin cloud's pages show the version of each server.
+- Your CLI and your servers run one version. Before each command, the server checks that its moin is the CLI's version. Another version refuses, and the CLI says: run `moin update`. `moin update` itself always works.
+- A server with a backup key of the old kind gets a new one during the update. On a terminal, moin asks first, shows the new key once, and asks you to paste it back. The copies made so far only open with the old key. moin cloud's pages show the version of each server.
 - A server that runs an older moin than the newest release is outdated. `moin server`, the terminal UI and moin cloud's pages say so.
 
 Each release is signed. moin checks the signature before it installs anything. The signing key never leaves a protected place in GitHub: only a release tag reaches it, and only after a maintainer approves.

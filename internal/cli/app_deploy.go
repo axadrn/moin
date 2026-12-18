@@ -65,7 +65,7 @@ func deploy(ctx context.Context, c *Call) error {
 		}
 	}
 	fmt.Fprintf(log, "%s · %s → %s\n", terminal.Bold.Render(app), from, server)
-	if err := checkServer(ctx, server, log); err != nil {
+	if err := checkServer(ctx, server); err != nil {
 		return err
 	}
 	folder := ""
@@ -332,15 +332,16 @@ func goArch(machine string) string {
 	return ""
 }
 
-func checkServer(ctx context.Context, server string, stdout io.Writer) error {
+func checkServer(ctx context.Context, server string) error {
 	info, err := probe(ctx, server)
 	switch {
 	case err != nil:
 		return err
 	case info.version == "" || !info.docker:
 		return noMoin(server)
+	case info.version != build.Version:
+		return otherVersion(server)
 	}
-	warnOtherVersion(stdout, server, info.version)
 	return nil
 }
 
@@ -367,14 +368,6 @@ func setUp(ctx context.Context, server, name string, info serverInfo, yes bool, 
 	return task(stdout, "starting the daemon: backups, checks, reports", func() error {
 		return sshRun(ctx, server, hereLine("setup", name), nil, io.Discard, os.Stderr)
 	})
-}
-
-func warnOtherVersion(stdout io.Writer, server, version string) {
-	if version == build.Version || !build.IsRelease(version) || !build.IsRelease(build.Version) {
-		return
-	}
-	warn(stdout, fmt.Sprintf("%s runs %s %s, this CLI is %s.", server, build.Name, version, build.Version))
-	hint(stdout, "Put this version there with", build.Name+" server update --server "+server)
 }
 
 func installMoin(ctx context.Context, server, arch string) error {

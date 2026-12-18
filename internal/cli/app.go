@@ -365,10 +365,15 @@ func execCommand(ctx context.Context, c *Call) error {
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, raw(stdout), os.Stderr
 		err := cmd.Run()
 		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			return exitCode(exit.ExitCode())
+		if !errors.As(err, &exit) {
+			return err
 		}
-		return err
+		if exit.ExitCode() == otherVersionCode {
+			if info, err := probe(ctx, server); err == nil && info.version != build.Version {
+				return otherVersion(server)
+			}
+		}
+		return exitCode(exit.ExitCode())
 	})
 }
 

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -159,7 +160,7 @@ func update(ctx context.Context, c *Call) error {
 		return err
 	}
 	if !installed {
-		return updateServers(ctx, c.Stdout)
+		return updateServers(ctx, c.Stdin, c.Stdout)
 	}
 	next := exec.CommandContext(ctx, path, "update")
 	next.Stdin, next.Stdout, next.Stderr = os.Stdin, os.Stdout, os.Stderr
@@ -171,7 +172,7 @@ func update(ctx context.Context, c *Call) error {
 	return err
 }
 
-func updateServers(ctx context.Context, stdout io.Writer) error {
+func updateServers(ctx context.Context, stdin io.Reader, stdout io.Writer) error {
 	servers, err := loadServers()
 	if err != nil {
 		return err
@@ -187,7 +188,7 @@ func updateServers(ctx context.Context, stdout io.Writer) error {
 			missed = append(missed, server)
 			continue
 		}
-		if err := updateServer(ctx, server, info, stdout); err != nil {
+		if err := updateServer(ctx, server, info, stdin, stdout); err != nil {
 			return fmt.Errorf("%w. Not updated yet: %s", err, strings.Join(append(missed, servers[i:]...), ", "))
 		}
 	}
@@ -206,7 +207,7 @@ func updateServerCommand(ctx context.Context, c *Call) error {
 	if err != nil {
 		return err
 	}
-	return updateServer(ctx, server, info, c.Stdout)
+	return updateServer(ctx, server, info, c.Stdin, c.Stdout)
 }
 
 func updateAppCommand(ctx context.Context, c *Call) error {
@@ -256,7 +257,7 @@ func updateSelf(ctx context.Context, path string, stdout io.Writer) (bool, error
 
 const oldestServer = "v1.0.0-beta.48"
 
-func updateServer(ctx context.Context, server string, info serverInfo, stdout io.Writer) error {
+func updateServer(ctx context.Context, server string, info serverInfo, stdin io.Reader, stdout io.Writer) error {
 	if build.IsRelease(info.version) && build.NewerVersion(oldestServer, info.version) {
 		return fmt.Errorf("%s runs %s %s, too old to update from here. Download %s %s from %s/tag/%s, run its `update --server %s`, then run `%s server update --server %s` again with this CLI. Do not uninstall %s or add the server again", server, build.Name, info.version, build.Name, oldestServer, build.Releases, oldestServer, server, build.Name, server, build.Name)
 	}
@@ -277,15 +278,47 @@ func updateServer(ctx context.Context, server string, info serverInfo, stdout io
 		done(stdout, "%s runs %s %s already", server, build.Name, build.Version)
 		return nil
 	}
-	if err := checkOldKeys(ctx, server); err != nil {
+	oldKey, err := checkOldKeys(ctx, server)
+	if err != nil {
 		return err
+	}
+	if oldKey {
+		if err := replaceOldKey(ctx, server, info.version, stdin, stdout); err != nil {
+			return err
+		}
 	}
 	step(stdout, "putting %s %s on %s, it runs %s now", build.Name, build.Version, server, info.version)
 	if err := installMoin(ctx, server, info.arch); err != nil {
 		return err
 	}
 	done(stdout, "%s runs %s %s", server, build.Name, build.Version)
+	if oldKey {
+		return confirmNewKey(ctx, server, stdin, stdout)
+	}
 	return nil
+}
+
+func replaceOldKey(ctx context.Context, server, version string, stdin io.Reader, stdout io.Writer) error {
+	if !shows(stdin, stdout) {
+		return fmt.Errorf("%s has a backup key of the old kind, and %s %s needs a post-quantum one. Update it on a terminal: `%s server update --server %s` makes a new key and shows it once", server, build.Name, build.Version, build.Name, server)
+	}
+	warn(stdout, fmt.Sprintf("%s has a backup key of the old kind. %s %s needs a post-quantum one.", server, build.Name, build.Version))
+	err := confirm(ctx, false, replaceKey(server))
+	if errors.Is(err, errReported) {
+		return fmt.Errorf("%s keeps %s %s and its old backup key. Nothing changed", server, build.Name, version)
+	}
+	if err != nil {
+		return err
+	}
+	public, err := makeBackupKey(server, stdout)
+	if err != nil {
+		return err
+	}
+	body, err := json.Marshal(daemon.BackupKey{Public: public})
+	if err != nil {
+		return err
+	}
+	return sshRun(ctx, server, shellJoin([]string{remoteBinary, "here", "bucket", "key", "set"}), bytes.NewReader(body), io.Discard, os.Stderr)
 }
 
 var serverKeyFile = path.Join(path.Dir(daemon.DefaultConfigFile), "backup.key")
@@ -294,17 +327,14 @@ func oldKeysLine(config, serverKey string) string {
 	return shellJoin([]string{"sh", "-c", "grep -s 'public:.*age1' " + shellJoin([]string{config}) + " | grep -qv age1pq1 && echo backup_key; grep -qs '^AGE-SECRET-KEY-1' " + shellJoin([]string{serverKey}) + " && echo server_key; true"})
 }
 
-func checkOldKeys(ctx context.Context, server string) error {
+func checkOldKeys(ctx context.Context, server string) (bool, error) {
 	out, err := sshOutput(ctx, server, oldKeysLine(daemon.DefaultConfigFile, serverKeyFile), nil)
 	if err != nil {
-		return err
+		return false, err
 	}
 	found := strings.Fields(string(out))
-	if slices.Contains(found, "backup_key") {
-		return fmt.Errorf("%s still has a backup key of the old kind. Run `%s backup set --server %s --new-key` first, then update again", server, build.Name, server)
-	}
 	if slices.Contains(found, "server_key") {
-		return fmt.Errorf("%s still has a server backup key of the old kind in %s. It opens only copies from before %s. Move it away on the server, like `sudo mv %s /root/backup.key.old`, then update again. The next copy makes a new one", server, serverKeyFile, oldestServer, serverKeyFile)
+		return false, fmt.Errorf("%s still has a server backup key of the old kind in %s. It opens only copies from before %s. Move it away on the server, like `sudo mv %s /root/backup.key.old`, then update again. The next copy makes a new one", server, serverKeyFile, oldestServer, serverKeyFile)
 	}
-	return nil
+	return slices.Contains(found, "backup_key"), nil
 }

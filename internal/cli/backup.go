@@ -451,22 +451,33 @@ func shows(stdin io.Reader, stdout io.Writer) bool {
 
 func newBackupKey(ctx context.Context, server, public string, stdin io.Reader, stdout io.Writer) error {
 	if public == "" {
-		key, err := age.GenerateHybridIdentity()
-		if err != nil {
+		var err error
+		if public, err = makeBackupKey(server, stdout); err != nil {
 			return err
 		}
-		public = key.Recipient().String()
-		fmt.Fprintln(stdout)
-		fmt.Fprintln(stdout, terminal.Bold.Render("Your backup key for "+server+". It is shown once."))
-		fmt.Fprintln(stdout, "Every copy is encrypted before it leaves the server. When the server is gone,")
-		fmt.Fprintln(stdout, "only this key reads the copies. Keep it in your password manager.")
-		fmt.Fprintln(stdout)
-		fmt.Fprintln(stdout, "  "+key.String())
-		fmt.Fprintln(stdout)
 	}
 	if err := sendJSON(ctx, server, daemon.BackupKey{Public: public}, "bucket", "key", "set"); err != nil {
 		return err
 	}
+	return confirmNewKey(ctx, server, stdin, stdout)
+}
+
+func makeBackupKey(server string, stdout io.Writer) (string, error) {
+	key, err := age.GenerateHybridIdentity()
+	if err != nil {
+		return "", err
+	}
+	fmt.Fprintln(stdout)
+	fmt.Fprintln(stdout, terminal.Bold.Render("Your backup key for "+server+". It is shown once."))
+	fmt.Fprintln(stdout, "Every copy is encrypted before it leaves the server. When the server is gone,")
+	fmt.Fprintln(stdout, "only this key reads the copies. Keep it in your password manager.")
+	fmt.Fprintln(stdout)
+	fmt.Fprintln(stdout, "  "+key.String())
+	fmt.Fprintln(stdout)
+	return key.Recipient().String(), nil
+}
+
+func confirmNewKey(ctx context.Context, server string, stdin io.Reader, stdout io.Writer) error {
 	if _, ok := onTerminal(ctx); !ok {
 		hint(stdout, "Confirm that you have it with", build.Name+" backup confirm --server "+server)
 		return nil

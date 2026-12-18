@@ -25,10 +25,14 @@ const noSudo = 97
 
 const needsKeyCode = 96
 
+const otherVersionCode = 95
+
 const sshTimeout = "10"
 
+var versionGuard = `[ -x "$1" ] || exit ` + strconv.Itoa(notFound) + `; [ "$("$1" version </dev/null 2>/dev/null | head -n 1)" = "$0" ] || exit ` + strconv.Itoa(otherVersionCode) + `; exec "$@"`
+
 func hereLine(args ...string) string {
-	return shellJoin(append([]string{remoteBinary, "here"}, args...))
+	return shellJoin(append([]string{"sh", "-c", versionGuard, build.Name + " " + build.Version, remoteBinary, "here"}, args...))
 }
 
 func asRoot(line string) string {
@@ -113,9 +117,18 @@ func (server noMoin) Error() string {
 	return fmt.Sprintf("%s has no %s yet. Set it up with `%s server add %s`", string(server), build.Name, build.Name, target)
 }
 
+type otherVersion string
+
+func (server otherVersion) Error() string {
+	return fmt.Sprintf("%s runs another %s version than this CLI. Run `%s update`", string(server), build.Name, build.Name)
+}
+
 func unreachable(err error) string {
-	if errors.As(err, new(noMoin)) {
+	switch {
+	case errors.As(err, new(noMoin)):
 		return "no " + build.Name
+	case errors.As(err, new(otherVersion)):
+		return "other version"
 	}
 	return "unreachable"
 }
@@ -137,6 +150,8 @@ func sshError(server string, err error) error {
 		return errNoApp
 	case needsKeyCode:
 		return daemon.ErrNeedsYourKey
+	case otherVersionCode:
+		return otherVersion(server)
 	}
 	return exitCode(exit.ExitCode())
 }
@@ -173,7 +188,7 @@ func sshAnswer(ctx context.Context, server string, args []string, stdin io.Reade
 
 func readAnswer(server string, out []byte, value any) error {
 	if err := json.Unmarshal(out, value); err != nil {
-		return fmt.Errorf("%s answered something %s cannot read. Put this version there with `%s server update --server %s`", server, build.Name, build.Name, server)
+		return fmt.Errorf("%s answered something %s cannot read: %w", server, build.Name, err)
 	}
 	return nil
 }

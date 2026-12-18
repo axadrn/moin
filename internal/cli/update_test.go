@@ -110,7 +110,7 @@ func TestUpdateStopsOnAnOldKey(t *testing.T) {
 		}
 	}
 	fakeSSH(t, "backup_key\n")
-	if err := checkOldKeys(t.Context(), "web-1"); err == nil || !strings.Contains(err.Error(), "backup set --server web-1 --new-key") {
-		t.Fatalf("an old backup key: %v", err)
+	if old, err := checkOldKeys(t.Context(), "web-1"); !old || err != nil {
+		t.Fatalf("an old backup key: %v %v", old, err)
 	}
 }

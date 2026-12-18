@@ -222,7 +222,7 @@ func (m *model) listLines(width int) []listRow {
 		case !server.answered:
 			head += "  " + terminal.Spinner(m.frame)
 		case server.err != nil:
-			head += "  " + terminal.Badge(terminal.StatusFailed, "unreachable")
+			head += "  " + terminal.Badge(terminal.StatusFailed, m.cli.Unreachable(server.err))
 		}
 		if len(rows) > 0 {
 			rows = append(rows, listRow{})
@@ -263,7 +263,7 @@ func (m *model) serverRows(width int) []listRow {
 		case !server.answered:
 			state = terminal.Busy(m.frame, "asking")
 		case server.err != nil:
-			state = terminal.Badge(terminal.StatusFailed, "unreachable")
+			state = terminal.Badge(terminal.StatusFailed, m.cli.Unreachable(server.err))
 		case len(m.needs(server)) > 0:
 			state = terminal.Badge(terminal.StatusWarn, "needs you") + "  " + terminal.Muted.Render(human.Counted(len(server.status.Apps), "app", "apps"))
 		}
@@ -431,7 +431,7 @@ func (m *model) serverFacts(width int) []string {
 		return []string{terminal.Bold.Render(server.name), rule(width), "", terminal.Spinner(m.frame) + " Asking " + server.name + "."}
 	case server.err != nil:
 		lines := []string{
-			terminal.Bold.Render(server.name) + "   " + terminal.Badge(terminal.StatusFailed, "unreachable"),
+			terminal.Bold.Render(server.name) + "   " + terminal.Badge(terminal.StatusFailed, m.cli.Unreachable(server.err)),
 			rule(width),
 			"",
 		}
