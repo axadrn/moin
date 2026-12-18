@@ -38,7 +38,7 @@ func testSQL(t *testing.T, image string, database protocol.Database, environment
 	test := newBackupTest(t, app, compose, database)
 	ask := func(request SQL) (SQLResult, error) {
 		request.App = app
-		return test.a.sql(test.ctx, request, io.Discard)
+		return test.b.sql(test.ctx, request, io.Discard)
 	}
 	rows := func(query string) [][]string {
 		t.Helper()
@@ -112,7 +112,7 @@ func testSQL(t *testing.T, image string, database protocol.Database, environment
 		t.Fatalf("after the writes: %q", got)
 	}
 
-	if _, err := restoreHere(test.ctx, test.a, Restore{App: app, To: BeforeSQL}, io.Discard); err != nil {
+	if _, err := restoreHere(test.ctx, test.b, Restore{App: app, To: BeforeSQL}, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 	if got, want := rows("SELECT body FROM notes ORDER BY id"), [][]string{{"a, \"b\"\nc <d> & e"}, {"<nil>"}, {""}}; !reflect.DeepEqual(got, want) {

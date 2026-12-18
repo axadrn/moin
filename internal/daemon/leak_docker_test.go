@@ -71,7 +71,7 @@ func TestNoEnvValueLeaks(t *testing.T) {
 			done = append(done, value)
 		}
 	}
-	a.proxyMode = func() string { return "tunnel" }
+	inTunnelMode(t)
 	if _, err := a.setEnv(protocol.EnvSet{App: app, Set: map[string]string{"DB_PASSWORD": secret}}); err != nil {
 		t.Fatal(err)
 	}

@@ -144,7 +144,7 @@ func (a *apps) applyDomains(ctx context.Context, app string, out io.Writer, undo
 			return Result{}, err
 		}
 	}
-	result, err := a.deployHere(ctx, a.newStart(app), out)
+	result, err := a.deployHere(ctx, newBackups(a), a.newStart(app), out)
 	if err != nil {
 		_ = undo()
 		if catalogApp {

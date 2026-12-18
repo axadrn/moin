@@ -22,19 +22,34 @@ func liveApp(t *testing.T, a *apps, app string) {
 	}
 }
 
-func proxyOff(t *testing.T, a *apps) {
+func inTunnelMode(t *testing.T) {
+	t.Helper()
+	if os.Geteuid() == 0 {
+		t.Skip("changes the firewall")
+	}
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	if err := os.WriteFile(config, []byte("security:\n  tunnel_token: token\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, unit := firewallFile, firewallUnitFile
+	firewallFile, firewallUnitFile = filepath.Join(t.TempDir(), "firewall.nft"), filepath.Join(t.TempDir(), "moin-firewall.service")
+	t.Cleanup(func() { firewallFile, firewallUnitFile = file, unit })
+}
+
+func proxyOff(t *testing.T) {
 	t.Helper()
 	fakeCommand(t, "docker", `case "$*" in
 version*) echo 29.1.2 ;;
 "network inspect -f"*) echo 172.18.0.0/16 ;;
 esac
 `)
-	a.proxyMode = func() string { return "tunnel" }
+	inTunnelMode(t)
 }
 
 func TestEnsureProxyWaitsForTheAppsLock(t *testing.T) {
 	a := newApps(t.TempDir())
-	proxyOff(t, a)
+	proxyOff(t)
 	liveApp(t, a, "shop")
 	unlock := a.lock("shop")
 	done := make(chan error)
@@ -54,7 +69,7 @@ func TestEnsureProxyWaitsForTheAppsLock(t *testing.T) {
 
 func TestEnsureProxyInsideADeploy(t *testing.T) {
 	a := newApps(t.TempDir())
-	proxyOff(t, a)
+	proxyOff(t)
 	for _, app := range []string{"blog", "shop", "wiki"} {
 		liveApp(t, a, app)
 	}

@@ -25,7 +25,8 @@ func Run(ctx context.Context, dir string) error {
 		return err
 	}
 	a := newApps(dir)
-	a.backups.recover(ctx)
+	b := newBackups(a)
+	b.recover(ctx)
 	a.removeOldTemp()
 	a.recoverDeploys(ctx)
 	if a.hasApps() {
@@ -34,10 +35,10 @@ func Run(ctx context.Context, dir string) error {
 			slog.Error("proxy", "problem", err)
 		}
 	}
-	go a.backups.loop(ctx)
+	go b.loop(ctx)
 	go a.cleanups(ctx)
 	go keepSecurity(ctx, a)
-	go newFollower(a).loop(ctx)
-	newWatch(a).loop(ctx)
+	go newFollower(a, b).loop(ctx)
+	newWatch(a, b).loop(ctx)
 	return nil
 }

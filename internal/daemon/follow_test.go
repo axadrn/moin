@@ -38,7 +38,8 @@ func TestFollowReadsOnlyOverSSH(t *testing.T) {
 	if out, err := command.CombinedOutput(); err != nil {
 		t.Fatalf("git init: %s", out)
 	}
-	fw := newFollower(newApps(t.TempDir()))
+	a := newApps(t.TempDir())
+	fw := newFollower(a, newBackups(a))
 	_, err := fw.head(t.Context(), Follow{App: "shop", Repo: "file://" + repo, Branch: "main"})
 	if err == nil || !strings.Contains(err.Error(), "not allowed") {
 		t.Fatalf("a file:// repo: %v", err)

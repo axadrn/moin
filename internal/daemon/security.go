@@ -19,20 +19,6 @@ const (
 	guardAfter = 2 * time.Minute
 )
 
-type SecurityConfig struct {
-	SSHOnTailscale bool   `yaml:"ssh_on_tailscale,omitempty"`
-	Firewall       bool   `yaml:"firewall,omitempty"`
-	TunnelToken    string `yaml:"tunnel_token,omitempty"`
-}
-
-func loadSecurity() (config SecurityConfig, set bool, err error) {
-	whole, err := readConfig()
-	if err != nil || whole.Security == nil {
-		return SecurityConfig{}, false, err
-	}
-	return *whole.Security, true, nil
-}
-
 func ServerHere(ctx context.Context) bool {
 	return exists(ConfigFile()) || exists(firewallFile) || tableLoaded(ctx)
 }
@@ -40,13 +26,6 @@ func ServerHere(ctx context.Context) bool {
 type security struct {
 	apps   *apps
 	config SecurityConfig
-}
-
-func (s *security) proxyMode() string {
-	if s.config.TunnelToken != "" {
-		return "tunnel"
-	}
-	return "direct"
 }
 
 type Security struct {
@@ -146,7 +125,6 @@ func SecureHere(ctx context.Context, dir string, change Secure, out io.Writer) (
 		s.config = before
 		return s.now(ctx), err
 	}
-	s.apps.proxyMode = s.proxyMode
 	err = s.apply(ctx)
 	return s.now(ctx), err
 }
