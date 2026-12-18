@@ -3,6 +3,7 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -19,8 +20,11 @@ import (
 func UpgradeHere(ctx context.Context, dir string, out io.Writer) error {
 	a := newApps(dir)
 	var failed []error
-	if err := moveCloudConfig(); err != nil {
+	if err := moveCloudConfig(out); err != nil {
 		failed = append(failed, fmt.Errorf("move the cloud config in %s: %w", ConfigFile(), err))
+	}
+	if err := moveProblems(dir); err != nil {
+		failed = append(failed, fmt.Errorf("move the open problems: %w", err))
 	}
 	var moved []string
 	for _, app := range a.names() {
@@ -129,7 +133,7 @@ func replaceInFile(path, from, to string) error {
 	return writeWhole(path, bytes.ReplaceAll(body, []byte(from), []byte(to)))
 }
 
-func moveCloudConfig() error {
+func moveCloudConfig(out io.Writer) error {
 	file := ConfigFile()
 	if _, err := os.Stat(file); errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -154,47 +158,93 @@ func moveCloudConfig() error {
 		return nil
 	}
 	root := doc.Content[0]
-	watchersAt, hasCloud := -1, false
+	watchersAt, formerAt, hasCloud := -1, -1, false
 	for i := 0; i+1 < len(root.Content); i += 2 {
 		switch root.Content[i].Value {
 		case "watchers":
 			watchersAt = i
+		case "former_names":
+			formerAt = i
 		case "cloud":
 			hasCloud = true
 		}
 	}
-	if watchersAt < 0 {
+	if watchersAt < 0 && formerAt < 0 {
 		return nil
 	}
-	var found *yaml.Node
-	if !hasCloud {
-		found = matchingCloudEntry(root.Content[watchersAt+1])
+	var dropped []string
+	if watchersAt >= 0 {
+		var kept *yaml.Node
+		kept, dropped = splitCloudEntries(root.Content[watchersAt+1], !hasCloud)
+		if kept != nil {
+			root.Content[watchersAt].Value = "cloud"
+			root.Content[watchersAt+1] = kept
+		} else {
+			root.Content = slices.Delete(root.Content, watchersAt, watchersAt+2)
+		}
 	}
-	if found != nil {
-		root.Content[watchersAt].Value = "cloud"
-		root.Content[watchersAt+1] = found
-	} else {
-		root.Content = slices.Delete(root.Content, watchersAt, watchersAt+2)
+	if formerAt >= 0 {
+		for i := 0; i+1 < len(root.Content); i += 2 {
+			if root.Content[i].Value == "former_names" {
+				root.Content = slices.Delete(root.Content, i, i+2)
+				break
+			}
+		}
 	}
 	updated, err := yaml.Marshal(&doc)
 	if err != nil {
 		return err
 	}
-	return writeWhole(file, updated)
+	if err := writeWhole(file, updated); err != nil {
+		return err
+	}
+	for _, url := range dropped {
+		fmt.Fprintf(out, "Removed watcher %s from %s: %s only reports to %s cloud now\n", url, file, build.Name, build.Name)
+	}
+	return nil
 }
 
-func matchingCloudEntry(list *yaml.Node) *yaml.Node {
+func splitCloudEntries(list *yaml.Node, keepOne bool) (kept *yaml.Node, dropped []string) {
 	if list.Kind != yaml.SequenceNode {
-		return nil
+		return nil, nil
 	}
 	for _, item := range list.Content {
 		if item.Kind != yaml.MappingNode {
 			continue
 		}
 		var entry Cloud
-		if item.Decode(&entry) == nil && strings.TrimRight(entry.URL, "/") == build.CloudURL() {
-			return item
+		if item.Decode(&entry) != nil {
+			continue
+		}
+		if keepOne && kept == nil && strings.TrimRight(entry.URL, "/") == build.CloudURL() {
+			kept = item
+			continue
+		}
+		if entry.URL != "" {
+			dropped = append(dropped, entry.URL)
 		}
 	}
-	return nil
+	return kept, dropped
+}
+
+func moveProblems(dir string) error {
+	return changeState(dir, func(tx *sql.Tx) error {
+		var found int
+		if err := tx.QueryRow(`SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'alerts'`).Scan(&found); err != nil {
+			return err
+		}
+		if found != 0 {
+			if _, err := tx.Exec(`INSERT OR IGNORE INTO problems (key, event, server, app, title, text, ok) SELECT key, event, server, app, title, text, ok FROM alerts`); err != nil {
+				return err
+			}
+			if _, err := tx.Exec(`DROP TABLE alerts`); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.Exec(`UPDATE OR IGNORE problems SET key = 'cloud', event = 'cloud' WHERE key = 'watchers'`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`DELETE FROM problems WHERE key = 'watchers'`)
+		return err
+	})
 }

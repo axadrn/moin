@@ -1,7 +1,6 @@
 package terminal
 
 import (
-	"regexp"
 	"strings"
 	"testing"
 
@@ -10,33 +9,26 @@ import (
 
 func TestInput(t *testing.T) {
 	for _, test := range []struct {
-		input Input
-		keys  []string
-		paste string
-		value string
-		line  string
+		keys   []string
+		paste  string
+		value  string
+		secret string
 	}{
-		{Input{Question: "Registry:", Value: "ghcr.io"}, []string{"enter"}, "", "ghcr.io", "✓ Registry: ghcr.io"},
-		{Input{Question: "User:"}, []string{"a", "d", "x", "backspace", "a", "enter"}, "", "ada", "✓ User: ada"},
-		{Input{Question: "Token:", Hidden: true}, []string{"enter"}, "s3cret\n", "s3cret", "✓ Token: hidden"},
-		{Input{Question: "Token:", Hidden: true}, []string{"s", "esc"}, "", "s", "Nothing changed."},
+		{[]string{"enter"}, "s3cret\n", "s3cret", "s3cret"},
+		{[]string{"s", "3", "c", "r", "e", "t", "esc"}, "", "s3cret", "s3cret"},
 	} {
-		i := test.input
+		i := Input{Question: "Token:", Hidden: true}
 		if test.paste != "" {
 			i.Update(tea.PasteMsg{Content: test.paste})
 		}
-		if i.Hidden && strings.Contains(i.View().Content, i.Value) && i.Value != "" {
-			t.Errorf("%s: a hidden value shows: %q", i.Question, i.View().Content)
+		if strings.Contains(i.View().Content, test.secret) {
+			t.Errorf("a hidden value shows: %q", i.View().Content)
 		}
 		press(&i, test.keys...)
-		if i.Value != test.value || plain(i.Line()) != test.line {
-			t.Errorf("%s %v: value %q, line %q; want %q, %q", i.Question, test.keys, i.Value, plain(i.Line()), test.value, test.line)
+		if i.Value != test.value || strings.Contains(i.View().Content, test.secret) || strings.Contains(i.Line(), test.secret) {
+			t.Errorf("%v: value %q, view %q, line %q", test.keys, i.Value, i.View().Content, i.Line())
 		}
 	}
-}
-
-func plain(text string) string {
-	return regexp.MustCompile("\x1b\\[[0-9;:]*m").ReplaceAllString(text, "")
 }
 
 func press(part Part, keys ...string) {

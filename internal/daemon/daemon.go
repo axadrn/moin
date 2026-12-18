@@ -21,11 +21,13 @@ func StateDir() string {
 const securityEvery = time.Minute
 
 func Run(ctx context.Context, dir string) error {
-	if _, err := LoadConfig(); err != nil {
-		return err
+	config, err := LoadConfig()
+	if err != nil {
+		return fmt.Errorf("%w. Fix it or run `%s server update` again", err, build.Name)
 	}
 	a := newApps(dir)
 	b := newBackups(a)
+	b.good = config
 	b.recover(ctx)
 	a.removeOldTemp()
 	a.recoverDeploys(ctx)

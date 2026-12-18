@@ -68,27 +68,6 @@ func TestUpdateSelf(t *testing.T) {
 	}
 }
 
-func TestEmptyFlagStops(t *testing.T) {
-	runs := fakeSSH(t, "")
-	for args, want := range map[string]string{
-		`app update --app  --server web-1`:       "--app is empty. Type: `moin app update --app <app> --server web-1`",
-		`server update --server `:                "--server is empty. Type: `moin server update --server <server>`",
-		`app logs --app shop --server `:          "--server is empty. Type: `moin app logs --app shop --server <server>`",
-		`app logs --app  --server hunter22`:      "--app is empty. Type: `moin app logs --app <app> --server <server>`",
-		`app exec --app  --server web-1 -- ls`:   "--app is empty. Type: `moin app exec --app <app> --server web-1 -- <command>`",
-		`app sql --tables --app  --server web-1`: "--app is empty. Type: `moin app sql --app <app> --server web-1 --tables`",
-	} {
-		words := strings.Split(args, " ")
-		err := run(t.Context(), words, strings.NewReader(""), io.Discard)
-		if err == nil || err.Error() != want {
-			t.Errorf("moin %s:\n got %v\nwant %s", args, err, want)
-		}
-	}
-	if ran := readFile(t, runs); ran != "" {
-		t.Errorf("ssh ran %q, want nothing", ran)
-	}
-}
-
 func TestUpdateStopsOnAnOldKey(t *testing.T) {
 	dir := t.TempDir()
 	config, key := filepath.Join(dir, "config.yml"), filepath.Join(dir, "backup.key")

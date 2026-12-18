@@ -101,7 +101,7 @@ func (a *apps) runDeploy(ctx context.Context, b *backups, deploy *protocol.Deplo
 			a.markFailed(deploy.App, deploy.Number)
 		}
 	}()
-	deploy.Domains = a.routing(deploy.App)
+	deploy.Domains = a.domains(deploy.App)
 	start := *deploy
 	record, err := a.startRecord(start, logf)
 	if err != nil {
@@ -274,7 +274,7 @@ func (a *apps) reuseRunningDeploy(ctx context.Context, d *deployRun) error {
 }
 
 func (a *apps) writeCompose(ctx context.Context, d *deployRun) error {
-	detected, err := route(d.start.App, d.detected, d.start.Domains)
+	detected, err := setDomains(d.start.App, d.detected, d.start.Domains)
 	d.detected = detected
 	if err != nil {
 		return err
