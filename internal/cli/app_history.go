@@ -95,7 +95,7 @@ func printDeployLog(stdout io.Writer, deploy daemon.DeployLog) {
 	}
 	fmt.Fprintln(stdout, strings.Join(line, " · "))
 	if deploy.Log == "" {
-		fmt.Fprintln(stdout, terminal.Muted.Render("No log. Deploys keep one since beta.39."))
+		fmt.Fprintln(stdout, terminal.Muted.Render("No log."))
 		return
 	}
 	fmt.Fprint(stdout, deploy.Log)
@@ -116,8 +116,6 @@ func deployState(w io.Writer, deploy daemon.DeployRecord) string {
 		return badge(w, terminal.State("failed"), "failed")
 	case deploy.Status == "running":
 		return badge(w, terminal.Badge(terminal.StatusRunning, "running"), "running")
-	case deploy.Status == "":
-		return terminal.Muted.Render("no record")
 	}
 	return deploy.Status
 }

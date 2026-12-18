@@ -517,17 +517,11 @@ func confirmBackupKey(ctx context.Context, server, keyFile string, stdin io.Read
 }
 
 func keyCopy(ctx context.Context, server string) (*daemon.KeyCopy, error) {
-	var answer *struct {
-		daemon.KeyCopy
-		Postgres *bool `json:"postgres"`
-	}
-	if err := sshJSON(ctx, server, []string{"bucket", "key", "copy"}, nil, &answer); err != nil || answer == nil {
+	var answer *daemon.KeyCopy
+	if err := sshJSON(ctx, server, []string{"bucket", "key", "copy"}, nil, &answer); err != nil {
 		return nil, err
 	}
-	if answer.Postgres != nil {
-		return nil, fmt.Errorf("%s runs an older %s than this one. Put this version there with `%s server update --server %s`, then confirm the key again", server, build.Name, build.Name, server)
-	}
-	return &answer.KeyCopy, nil
+	return answer, nil
 }
 
 func fetchAndOpen(ctx context.Context, server string, copy daemon.KeyCopy, key age.Identity) error {
