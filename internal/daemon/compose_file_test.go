@@ -18,7 +18,7 @@ func composeRelease(t *testing.T, a *apps, config map[string]any, detected proto
 	if err := os.MkdirAll(release.dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeState(a.appFile(app), App{Project: app}); err != nil {
+	if err := writeState(a.appFile(app), App{}); err != nil {
 		t.Fatal(err)
 	}
 	routed, err := route(app, detected, start.Domains)
@@ -33,7 +33,7 @@ func composeRelease(t *testing.T, a *apps, config map[string]any, detected proto
 	if err != nil {
 		t.Fatal(err)
 	}
-	pinNames(pinned, app, app, func(volume string) string { return "moin-0123abcd-" + volume })
+	pinNames(pinned, app, func(volume string) string { return "moin-0123abcd-" + volume })
 	saveJSON(release.composeJSON, pinned)
 	saveJSON(filepath.Join(release.dir, "base.json"), release.config)
 	writeRelease(t, release.dir, releaseJSON{Detected: release.detected})

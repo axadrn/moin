@@ -9,8 +9,6 @@ import (
 	"strings"
 
 	"filippo.io/age"
-
-	"github.com/axadrn/moin/protocol"
 )
 
 func serverKeyFile() string {
@@ -19,14 +17,13 @@ func serverKeyFile() string {
 
 func serverKey() (*age.HybridIdentity, error) {
 	body, err := os.ReadFile(serverKeyFile())
-	text := strings.TrimSpace(string(body))
-	if errors.Is(err, os.ErrNotExist) || strings.HasPrefix(text, "AGE-SECRET-KEY-1") {
+	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	key, err := age.ParseHybridIdentity(text)
+	key, err := age.ParseHybridIdentity(strings.TrimSpace(string(body)))
 	if err != nil {
 		return nil, fmt.Errorf("%s holds no backup key", serverKeyFile())
 	}
@@ -72,10 +69,7 @@ var errWrongKey = errors.New("this key does not open the copy")
 
 var errNoServerKey = errors.New("this server has no backup key")
 
-func (b *backups) decrypt(copy protocol.Copy, body io.Reader) (io.Reader, error) {
-	if copy.Plain {
-		return body, nil
-	}
+func (b *backups) decrypt(body io.Reader) (io.Reader, error) {
 	key := b.key
 	if key == nil {
 		server, err := serverKey()

@@ -67,6 +67,45 @@ func TestReceiveAndMail(t *testing.T) {
 	}
 }
 
+func TestOldReportOnlyAlive(t *testing.T) {
+	database := testDB(t)
+	store := NewStore(database)
+	counts := NewCounts(database)
+	ws := NewWatchers(store, counts, &outbox{}, "https://cloud.example.com")
+	space, _ := store.SignIn("ada@example.com")
+	token, _ := store.ConnectServer(space.ID, "prod")
+	shop := report.App{Name: "shop", Release: 3, Running: true, Domains: []string{"shop.example.com"}}
+
+	old := report.Report{Server: "prod", Version: "v1.0.0-beta.48", EverySeconds: 60, Apps: []report.App{shop}, Problems: []string{"the disk is 93% full"}}
+	if err := ws.Receive(token, old); err != nil {
+		t.Fatal(err)
+	}
+	w, err := ws.of(space.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, _, _ := w.Last("prod")
+	if len(got.Apps) != 0 || len(got.Problems) != 0 || len(got.Needs) != 1 || got.Needs[0].Command != "moin update" || got.Version != old.Version || got.EverySeconds != 60 {
+		t.Errorf("kept from an old report: %+v", got)
+	}
+	view, _ := ws.View(space.ID)
+	if len(view.Servers) != 1 || view.Servers[0].Silent || len(view.Servers[0].Apps) != 0 {
+		t.Errorf("view = %+v", view)
+	}
+
+	w.mu.Lock()
+	w.state.Servers["prod"].Received = time.Now().Add(-time.Hour)
+	w.mu.Unlock()
+	current := old
+	current.Version = oldestReport
+	if err := ws.Receive(token, current); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := counts.Sum(Deploys, time.Now().Add(-24*time.Hour), time.Now()); err != nil || n != 0 {
+		t.Errorf("the first full report counted %d deploys, %v", n, err)
+	}
+}
+
 func TestTrialOver(t *testing.T) {
 	database := testDB(t)
 	store := NewStore(database)

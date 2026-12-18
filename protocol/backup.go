@@ -35,7 +35,6 @@ type Copy struct {
 	ID    string    `json:"id"`
 	At    time.Time `json:"at"`
 	Size  int64     `json:"size"`
-	Plain bool      `json:"plain,omitempty"`
 	Where string    `json:"where,omitempty"`
 }
 
@@ -49,7 +48,7 @@ type BackupRestore struct {
 
 const Encrypted = ".age"
 
-func CopyFile(id, kind string, plain bool) string {
+func CopyFile(id, kind string) string {
 	name := "copies/" + id + ".db.gz"
 	switch kind {
 	case DatabasePostgres:
@@ -60,9 +59,6 @@ func CopyFile(id, kind string, plain bool) string {
 		name = "copies/" + id + ".archive.gz"
 	case DatabaseClickHouse:
 		name = "copies/" + id + ".zip"
-	}
-	if plain {
-		return name
 	}
 	return name + Encrypted
 }
