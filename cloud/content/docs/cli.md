@@ -86,11 +86,11 @@ The terminal UI runs the CLI. Every action is a command of the table below, run 
 1. A key or `ctrl+k` picks the command. The selected app and its server are filled in.
 2. A command that only reads runs at once, like the logs. A command that changes something and does not ask first, like a restart, shows its exact command line in a window: `enter` on Run runs it. From `ctrl+k`, the window also lists the optional flags: pick one to set it.
 3. The output shows as it comes, with a spinner. Every question the command asks shows in a window, the same as on the CLI: a list, a question, a hidden secret or a `y/N`. A secret goes to the command, never into its command line.
-4. A clear result line. The data loads again at once. Output worth reading, or an error, stays until `esc`. After an action started from the logs, the logs come back.
+4. A clear result line. The data loads again at once. Only a run with nothing but step lines and no error closes on its own. Anything else, like a key it shows once, stays until `esc`. After an action started from the logs, the logs come back.
 
-A change keeps running when you switch the tab: the status line shows it, and its row says what it does. Its questions still show. Until it ends, no other command starts.
+A change keeps running when you switch the tab: the status line shows it, and its row says what it does. Its questions still show. Until it ends, no other command starts, not even from `ctrl+k`.
 
-`ctrl+k` lists every command, with what it does. Type to filter, `enter` picks one. The logs follow until `esc`. `app sql` and `app exec` ask for the query or the command in a field first. Nothing takes over the screen: no shell, no pager.
+`ctrl+k` lists every command, with what it does. Type to filter, `enter` picks one. The logs follow until `esc`. `app sql` and `app exec` ask for the query or the command in a field first, split into words like a shell does. Nothing takes over the screen: no shell, no pager. So `-` for stdout or stdin, like `--out -`, is for the CLI only.
 
 Each view shows its own keys at the bottom, then the keys that work everywhere.
 
@@ -116,9 +116,10 @@ Each view shows its own keys at the bottom, then the keys that work everywhere.
 | `R` | an app | put a database back to a copy: `moin backup restore` |
 | `C` | an app | the compose file moin runs: `moin app compose` |
 | `↑` `↓`, `k` `j`, `pgup` `pgdown` | output | scroll |
-| `esc` or `backspace` | output | stop the command, or back once it ended |
+| `esc` or `backspace` | output that reads, or ended | back. A read stops |
+| `esc` or `backspace` | output of a running change | stop watching, like `ctrl+c` on the CLI. The change goes on on the server |
 
-The keys of an app work on the Apps and Backups tabs and in the output, for the selected app.
+The keys of an app work on the Apps and Backups tabs and in the output, for the selected app. While a change runs, they wait for it.
 
 Before your first server, `moin` shows three steps: `moin server add <user@host>`, `cd my-app`, `moin app deploy --app my-app --server <name>`. Without a terminal, `moin` prints the table instead. So does `moin app`.
 
