@@ -20,7 +20,7 @@ func testReport(apps ...report.App) report.Report {
 	return report.Report{Server: "prod", Version: "v1.0.0", EverySeconds: 60, Apps: apps}
 }
 
-var shop = report.App{Name: "shop", Release: 3, Running: true, Domains: []string{"shop.example.com"}}
+var shop = report.App{Name: "shop", Deploy: 3, Running: true, Domains: []string{"shop.example.com"}}
 
 func TestReportDomains(t *testing.T) {
 	for _, d := range []string{"localhost:1", "127.0.0.1", "example.com/x", "ada@example.com", "[::1]", "localhost", "EXAMPLE.com", "-a.example.com"} {

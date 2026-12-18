@@ -15,7 +15,7 @@ import (
 
 var serviceKeys = map[string]string{
 	"image":             "which image runs",
-	"build":             "checked: builds from the release's source",
+	"build":             "checked: builds from the deploy's source",
 	"command":           "what the container runs",
 	"entrypoint":        "what the container runs",
 	"environment":       "its env vars",
@@ -63,8 +63,8 @@ var serviceKeys = map[string]string{
 }
 
 var buildKeys = map[string]string{
-	"context":           "checked: a folder of the release's source",
-	"dockerfile":        "checked: a file of the release, such as Railpack's plan",
+	"context":           "checked: a folder of the deploy's source",
+	"dockerfile":        "checked: a file of the deploy, such as Railpack's plan",
 	"dockerfile_inline": "a Dockerfile written in the compose file",
 	"args":              "build arguments",
 	"target":            "the stage to build",
@@ -79,7 +79,7 @@ var buildKeys = map[string]string{
 
 var mountKeys = map[string]string{
 	"type":        "checked: bind, volume or tmpfs",
-	"source":      "checked: a data folder, the release's source or a volume of the app",
+	"source":      "checked: a data folder, the deploy's source or a volume of the app",
 	"target":      "where the container sees it",
 	"read_only":   "read-only",
 	"bind":        "checked: only create_host_path and selinux",
@@ -101,7 +101,7 @@ var timeFiles = []string{"/etc/localtime", "/etc/timezone"}
 
 type appRoom struct {
 	dataDir       string
-	releasesDir   string
+	deploysDir    string
 	volumes       []string
 	project       string
 	envFile       string
@@ -120,15 +120,15 @@ const beyondTheApp = "this reaches beyond the app, so the server refuses it"
 
 const notAppFolder = "which is not a folder of the app"
 
-func (a *apps) checkCompose(release *release) error {
-	if release.server.ServerAccess {
+func (a *apps) checkCompose(d *deployRun) error {
+	if d.server.ServerAccess {
 		return nil
 	}
-	config, err := readJSON(release.composeJSON)
+	config, err := readJSON(d.composeJSON)
 	if err != nil {
 		return err
 	}
-	room := a.roomOf(release, config)
+	room := a.roomOf(d, config)
 	if reason := room.check(config); reason != "" {
 		return refusedCompose(reason)
 	}
@@ -143,21 +143,21 @@ func refusedCompose(reason string) error {
 	return fmt.Errorf("%s: %s. %s", reason, beyondTheApp, allow)
 }
 
-func (a *apps) roomOf(release *release, config map[string]any) appRoom {
-	app := release.start.App
+func (a *apps) roomOf(d *deployRun, config map[string]any) appRoom {
+	app := d.start.App
 	room := appRoom{
 		dataDir:       resolved(filepath.Join(a.appDir(app), "volumes")),
-		releasesDir:   resolved(filepath.Join(a.appDir(app), "releases")),
+		deploysDir:    resolved(a.deploysDir(app)),
 		volumes:       a.volumeNames(app),
-		project:       release.start.App,
+		project:       d.start.App,
 		envFile:       a.envFile(app),
-		proxyNetworks: proxyNetworks(config, release.detected),
+		proxyNetworks: proxyNetworks(config, d.detected),
 	}
-	for _, folder := range release.server.Mounts {
+	for _, folder := range d.server.Mounts {
 		room.mounts = append(room.mounts, resolved(folder))
 	}
-	if current := a.current(app); current > 0 && current != release.start.Number {
-		running, _ := readJSON(filepath.Join(a.releaseDir(app, current), "compose.json"))
+	if current := a.current(app); current > 0 && current != d.start.Number {
+		running, _ := readJSON(filepath.Join(a.deployDir(app, current), "compose.json"))
 		room.writable = writableFolders(running)
 	}
 	room.writable = append(room.writable, writableFolders(config)...)
@@ -331,8 +331,8 @@ func (r appRoom) checkBuild(build map[string]any) string {
 		if !filepath.IsAbs(dockerfile) {
 			dockerfile = filepath.Join(context, dockerfile)
 		}
-		if !within(r.releasesDir, resolved(dockerfile)) {
-			return "the Dockerfile " + dockerfile + " is not in the app's release"
+		if !within(r.deploysDir, resolved(dockerfile)) {
+			return "the Dockerfile " + dockerfile + " is not in the app's deploy"
 		}
 	}
 	return ""
@@ -388,12 +388,12 @@ func (r appRoom) inMounts(path string) bool {
 }
 
 func (r appRoom) inSource(path string) bool {
-	relative, err := filepath.Rel(r.releasesDir, path)
-	if err != nil || !within(r.releasesDir, path) {
+	relative, err := filepath.Rel(r.deploysDir, path)
+	if err != nil || !within(r.deploysDir, path) {
 		return false
 	}
-	release, rest, _ := strings.Cut(relative, string(filepath.Separator))
-	return release != "" && (rest == "src" || strings.HasPrefix(rest, "src"+string(filepath.Separator)))
+	number, rest, _ := strings.Cut(relative, string(filepath.Separator))
+	return number != "" && (rest == "src" || strings.HasPrefix(rest, "src"+string(filepath.Separator)))
 }
 
 func writableFolders(config map[string]any) []string {

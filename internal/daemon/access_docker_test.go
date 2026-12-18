@@ -16,7 +16,7 @@ func checkResolved(t *testing.T, compose string, env map[string]string) (string,
 	t.Helper()
 	ctx := context.Background()
 	a := newApps(t.TempDir())
-	src := filepath.Join(a.appDir("web"), "releases", "1", "src")
+	src := filepath.Join(a.appDir("web"), "deploys", "1", "src")
 	if err := os.MkdirAll(src, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -32,11 +32,11 @@ func checkResolved(t *testing.T, compose string, env map[string]string) (string,
 	}
 	pinNames(config, "web", func(volume string) string { return a.volumeName("web", volume) })
 	box := appRoom{
-		dataDir:     resolved(filepath.Join(a.appDir("web"), "volumes")),
-		releasesDir: resolved(filepath.Join(a.appDir("web"), "releases")),
-		volumes:     a.volumeNames("web"),
-		project:     "web",
-		writable:    writableFolders(config),
+		dataDir:    resolved(filepath.Join(a.appDir("web"), "volumes")),
+		deploysDir: resolved(filepath.Join(a.appDir("web"), "deploys")),
+		volumes:    a.volumeNames("web"),
+		project:    "web",
+		writable:   writableFolders(config),
 	}
 	return box.check(config), nil
 }

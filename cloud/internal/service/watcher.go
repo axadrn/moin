@@ -33,7 +33,7 @@ const (
 	maxProblems   = 50
 )
 
-const oldestReport = "v1.0.0-beta.49"
+const oldestReport = "v1.0.0-beta.51"
 
 type Watcher struct {
 	Send         func(context.Context, alert.Destination, alert.Message) error
@@ -81,6 +81,13 @@ func tooOld(version string) bool {
 	return build.NewerVersion(oldestReport, version)
 }
 
+func trimOld(r report.Report) report.Report {
+	if !tooOld(r.Version) {
+		return r
+	}
+	return report.Report{Server: r.Server, Version: r.Version, EverySeconds: r.EverySeconds, Needs: []report.Need{{Text: "Outdated", Command: build.Name + " update"}}}
+}
+
 func (w *Watcher) SetServers(servers []string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -109,9 +116,7 @@ func (w *Watcher) Receive(server string, r report.Report) error {
 	if r.Server != server {
 		return fmt.Errorf("this token is for server %s", server)
 	}
-	if tooOld(r.Version) {
-		r = report.Report{Server: r.Server, Version: r.Version, EverySeconds: r.EverySeconds, Needs: []report.Need{{Text: "Outdated", Command: build.Name + " update"}}}
-	}
+	r = trimOld(r)
 	if err := checkReport(&r); err != nil {
 		return err
 	}

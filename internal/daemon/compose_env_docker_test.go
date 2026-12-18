@@ -13,7 +13,7 @@ import (
 
 func TestEnvNeverReachesDocker(t *testing.T) {
 	a := newApps(t.TempDir())
-	src := filepath.Join(a.appDir("web"), "releases", "1", "src")
+	src := filepath.Join(a.appDir("web"), "deploys", "1", "src")
 	plugins := filepath.Join(src, ".docker", "cli-plugins")
 	if err := os.MkdirAll(plugins, 0o755); err != nil {
 		t.Fatal(err)
