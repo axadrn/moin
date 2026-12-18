@@ -157,7 +157,7 @@ func (a *apps) checkNetworks(release *release) error {
 		name := serviceOf(line.Service, release.detected.Service)
 		service, ok := services[name].(map[string]any)
 		if !ok {
-			return fmt.Errorf("%s is on the network %s with the service %s, which the compose file no longer has: %s", app, line.Name, name, appCommand(app, "networks", "rm", line.Name, "--service", name))
+			return fmt.Errorf("%s is on the network %s with the service %s, which the compose file no longer has: %s", app, line.Name, name, appCommand(app, "network", "rm", line.Name, "--service", name))
 		}
 		for _, key := range []string{"hostname", "container_name"} {
 			if value, _ := service[key].(string); value != "" && value != answersTo(app, line) {

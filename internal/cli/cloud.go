@@ -22,7 +22,7 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var watcherThing = Thing{Name: "watcher", Does: "Servers that report to " + cloudName, Actions: []Action{
+var cloudThing = Thing{Name: "cloud", Does: "Servers that report to " + cloudName, Actions: []Action{
 	{Does: "Which servers report to " + cloudName + ". Your plan", Flags: []Flag{flagJSON}, Run: watcherList},
 	{Name: "connect", Does: "The server reports to " + cloudName + ". Signs you in", Flags: []Flag{flagServer}, Run: watcherConnect},
 	{Name: "disconnect", Does: "It no longer does", Flags: []Flag{flagServer, flagYes}, Run: watcherDisconnect},
@@ -44,9 +44,9 @@ func cloudSessionFile() (string, error) {
 	return filepath.Join(dir, "cloud.json"), nil
 }
 
-var errNotSignedIn = fmt.Errorf("this laptop is not signed in to %s. `%s watcher connect --server <server>` signs it in", cloudName, build.Name)
+var errNotSignedIn = fmt.Errorf("this laptop is not signed in to %s. `%s cloud connect --server <server>` signs it in", cloudName, build.Name)
 
-var errSessionEnded = fmt.Errorf("your session at %s ended. `%s watcher connect --server <server>` signs this laptop in again", cloudName, build.Name)
+var errSessionEnded = fmt.Errorf("your session at %s ended. `%s cloud connect --server <server>` signs this laptop in again", cloudName, build.Name)
 
 func loadCloudSession() (cloudSession, error) {
 	var session cloudSession
@@ -62,7 +62,7 @@ func loadCloudSession() (cloudSession, error) {
 		return session, err
 	}
 	if err := json.Unmarshal(data, &session); err != nil {
-		return session, fmt.Errorf("%s: %w. Remove it and sign in again with `%s watcher connect --server <server>`", file, err, build.Name)
+		return session, fmt.Errorf("%s: %w. Remove it and sign in again with `%s cloud connect --server <server>`", file, err, build.Name)
 	}
 	if session.URL != build.CloudURL() || session.Token == "" {
 		return session, errNotSignedIn
@@ -228,7 +228,7 @@ func cloudConnect(ctx context.Context, server string, stdin io.Reader, stdout io
 		return fmt.Errorf("%s waits for %s, but the server did not take the watcher: %w. Run it again", cloudName, server, err)
 	}
 	done(stdout, "%s reports to %s every minute", server, cloudName)
-	hint(stdout, "See it with", build.Name+" watcher")
+	hint(stdout, "See it with", build.Name+" cloud")
 	return nil
 }
 
@@ -327,7 +327,7 @@ func watcherList(ctx context.Context, c *Call) error {
 		printCloud(stdout, *space)
 	case toCloud != "":
 		fmt.Fprintln(stdout)
-		hint(stdout, "Sign in to see your plan of "+cloudName+":", build.Name+" watcher connect --server "+toCloud)
+		hint(stdout, "Sign in to see your plan of "+cloudName+":", build.Name+" cloud connect --server "+toCloud)
 	}
 	return nil
 }

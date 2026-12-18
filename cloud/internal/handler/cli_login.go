@@ -7,8 +7,8 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/axadrn/moin/cloud/internal/service"
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
-	"github.com/axadrn/moin/cloud/internal/workspace"
 	"github.com/axadrn/moin/internal/build"
 )
 
@@ -41,7 +41,7 @@ func (c *Cloud) FinishCLILogin(w http.ResponseWriter, r *http.Request) {
 	}
 	token, err := c.store.FinishCLILogin(body.Secret)
 	switch {
-	case errors.Is(err, workspace.ErrWaiting):
+	case errors.Is(err, service.ErrWaiting):
 		w.WriteHeader(http.StatusAccepted)
 	case notFound(err):
 		http.Error(w, "this login ran out or was used: run the login again", http.StatusGone)
@@ -61,7 +61,7 @@ func (c *Cloud) CLIPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if !c.store.CLILoginWaits(code) {
 		w.WriteHeader(http.StatusGone)
-		render(w, r, pages.CloudLoginFailed("This sign-in ran out or was used. Run "+build.Name+" watcher connect again."))
+		render(w, r, pages.CloudLoginFailed("This sign-in ran out or was used. Run "+build.Name+" cloud connect again."))
 		return
 	}
 	render(w, r, pages.CloudCLI(code, space.Mail))
@@ -76,7 +76,7 @@ func (c *Cloud) AllowCLI(w http.ResponseWriter, r *http.Request) {
 	err := c.store.AllowCLILogin(r.PostFormValue("code"), space.Mail)
 	if notFound(err) {
 		w.WriteHeader(http.StatusGone)
-		render(w, r, pages.CloudLoginFailed("This sign-in ran out or was used. Run "+build.Name+" watcher connect again."))
+		render(w, r, pages.CloudLoginFailed("This sign-in ran out or was used. Run "+build.Name+" cloud connect again."))
 		return
 	}
 	if err != nil {

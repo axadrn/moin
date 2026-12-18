@@ -9,7 +9,7 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var networksThing = Thing{Name: "networks", Does: "The networks that connect apps on a server", Actions: []Action{
+var networkThing = Thing{Name: "network", Does: "The networks that connect apps on a server", Actions: []Action{
 	{Does: "The networks that connect apps on a server", Flags: []Flag{flagServer, flagJSON}, Run: networks},
 	{Name: "add", Args: "<name>", Does: "Put the app on one. The apps there reach it by its name", Flags: []Flag{
 		{"service", "<service>", "the service on it, the main one when left out"},
@@ -52,7 +52,7 @@ func networks(ctx context.Context, c *Call) error {
 			}
 		}
 	}
-	hint(stdout, "Connect two apps with", build.Name+" networks add <name> --app <app> --server "+listedServer(list[0].Server, len(list)))
+	hint(stdout, "Connect two apps with", build.Name+" network add <name> --app <app> --server "+listedServer(list[0].Server, len(list)))
 	return nil
 }
 

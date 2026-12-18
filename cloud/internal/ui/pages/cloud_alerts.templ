@@ -1,18 +1,18 @@
 package pages
 
 import (
+	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/internal/ui/components"
-	"github.com/axadrn/moin/internal/watcher"
 )
 
 type CloudAlertsProps struct {
 	Cloud Cloud
-	View  watcher.View
+	View  model.WatcherView
 }
 
 templ CloudAlerts(p CloudAlertsProps) {
 	@cloudApp(p.Cloud, "Alerts", "Overview") {
 		@components.Header(components.HeaderProps{Back: components.Back{Label: "Overview", Href: "/cloud"}, Title: "Alerts"})
-		@watcher.Alerts(p.View)
+		@WatcherAlerts(p.View)
 	}
 }

@@ -42,7 +42,7 @@ func catalogList(ctx context.Context, c *Call) error {
 	}
 	table(stdout, []string{"NAME", "WHAT", "ABOUT"}, rows)
 	fmt.Fprintln(stdout)
-	hint(stdout, "Deploy one with", build.Name+" deploy --app umami --server <server> --catalog umami")
+	hint(stdout, "Deploy one with", build.Name+" app deploy --app umami --server <server> --catalog umami")
 	return nil
 }
 

@@ -18,7 +18,7 @@ Or browse it on the site: [/catalog](/catalog), one page per app.
 ## Deploy one
 
 ```bash
-moin deploy --app umami --server my-server --catalog umami
+moin app deploy --app umami --server my-server --catalog umami
 ```
 
 You need no folder and no code. `--app` names the app, here `umami`. For a second one, or another name, use `--app stats`.
@@ -26,10 +26,10 @@ You need no folder and no code. `--app` names the app, here `umami`. For a secon
 Give it its domain right away:
 
 ```bash
-moin deploy --app umami --server my-server --catalog umami --domain stats.example.com
+moin app deploy --app umami --server my-server --catalog umami --domain stats.example.com
 ```
 
-The app knows its own address from the first start: in `APP_URL` and `APP_DOMAIN`. Without a domain that is its instant address. Add one later with `moin domains add`, and the address follows it, unless you set it yourself.
+The app knows its own address from the first start: in `APP_URL` and `APP_DOMAIN`. Without a domain that is its instant address. Add one later with `moin domain add`, and the address follows it, unless you set it yourself.
 
 - The server makes every secret the app needs, like its database password. They never leave the server.
 - Some apps have a first sign-in, such as an admin password. The app's page in the catalog says how.
@@ -42,20 +42,20 @@ A catalog app is an ordinary app. Logs, env vars, domains, rollback, backups and
 The fixed settings in its compose file, all but `PORT`, are only defaults. `moin env set` changes one: `moin env set ENABLE_USER_REGISTRATION --app glitchtip --server my-server`, then `false`, closes sign-ups after your first account.
 
 ```bash
-moin domains add stats.example.com --app umami --server my-server
-moin logs --app umami --server my-server
+moin domain add stats.example.com --app umami --server my-server
+moin app logs --app umami --server my-server
 ```
 
 ## Update one
 
-A catalog app runs the version in its env var `VERSION`, `latest` at first. `moin apps` shows it.
+A catalog app runs the version in its env var `VERSION`, `latest` at first. `moin app` shows it.
 
 ```bash
-moin update --app umami --server my-server
-moin update --app umami --server my-server --version 2.15.1
+moin app update --app umami --server my-server
+moin app update --app umami --server my-server --version 2.15.1
 ```
 
-`moin update --app umami --server my-server` fetches the newest images of that version and starts them, after a copy of the databases. `--version` sets a new one first. If the update fails, the version stays as it was and the old release runs again. Only you update it: moin never does it by itself.
+`moin app update --app umami --server my-server` fetches the newest images of that version and starts them, after a copy of the databases. `--version` sets a new one first. If the update fails, the version stays as it was and the old release runs again. Only you update it: moin never does it by itself.
 
 ## Add an app
 

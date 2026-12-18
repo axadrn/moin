@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/axadrn/moin/cloud/internal/copies"
+	"github.com/axadrn/moin/cloud/internal/service"
 	"github.com/axadrn/moin/internal/build"
 )
 
@@ -14,7 +14,7 @@ func (c *Cloud) StartCopy(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token, _ := bearer(r)
-	var request copies.Request
+	var request service.BackupRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&request); err != nil {
 		http.Error(w, "not a copy", http.StatusBadRequest)
 		return
@@ -76,19 +76,19 @@ func (c *Cloud) takesCopies(w http.ResponseWriter) bool {
 func copyError(w http.ResponseWriter, err error) {
 	var status int
 	switch {
-	case errors.Is(err, copies.ErrUnknownToken):
+	case errors.Is(err, service.ErrUnknownToken):
 		status = http.StatusUnauthorized
-	case errors.Is(err, copies.ErrNotPaid):
+	case errors.Is(err, service.ErrNotPaid):
 		status = http.StatusPaymentRequired
-	case errors.Is(err, copies.ErrFull):
+	case errors.Is(err, service.ErrFull):
 		status = http.StatusInsufficientStorage
-	case errors.Is(err, copies.ErrTooOften):
+	case errors.Is(err, service.ErrTooOften):
 		status = http.StatusTooManyRequests
-	case errors.Is(err, copies.ErrNotUploaded):
+	case errors.Is(err, service.ErrNotUploaded):
 		status = http.StatusConflict
-	case errors.Is(err, copies.ErrNotFound):
+	case errors.Is(err, service.ErrBackupNotFound):
 		status = http.StatusNotFound
-	case errors.Is(err, copies.ErrNotACopy):
+	case errors.Is(err, service.ErrNotACopy):
 		status = http.StatusBadRequest
 	default:
 		renderError(w, "a copy", err)

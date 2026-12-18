@@ -6,14 +6,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/axadrn/moin/cloud/internal/markdown"
+	"github.com/axadrn/moin/cloud/internal/service"
 )
 
 var docsLink = regexp.MustCompile(`\]\(/docs/([a-z0-9/-]+)(?:\.md)?(?:#([a-z0-9-]+))?\)`)
 
 func TestDocsLinksLeadSomewhere(t *testing.T) {
 	texts := FS(false)
-	parser := markdown.NewParser()
+	parser := service.NewParser()
 	anchors := map[string]map[string]bool{}
 	page := func(slug string) (map[string]bool, bool) {
 		if ids, ok := anchors[slug]; ok {

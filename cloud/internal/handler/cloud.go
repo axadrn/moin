@@ -9,28 +9,24 @@ import (
 	"strings"
 	"time"
 
-	"github.com/axadrn/moin/cloud/internal/copies"
-	"github.com/axadrn/moin/cloud/internal/github"
-	"github.com/axadrn/moin/cloud/internal/mailer"
-	"github.com/axadrn/moin/cloud/internal/stripe"
-	"github.com/axadrn/moin/cloud/internal/watchers"
-	"github.com/axadrn/moin/cloud/internal/workspace"
+	"github.com/axadrn/moin/cloud/internal/model"
+	"github.com/axadrn/moin/cloud/internal/service"
 )
 
 type Cloud struct {
-	store     *workspace.Store
-	watchers  *watchers.Watchers
-	mailer    mailer.Mailer
-	github    *github.GitHub
+	store     *service.Store
+	watchers  *service.Watchers
+	mailer    service.Mailer
+	github    *service.GitHub
 	appURL    string
 	secure    bool
 	mailLimit *limit
 	ipLimit   *limit
-	Stripe    *stripe.Stripe
-	Copies    *copies.Copies
+	Stripe    *service.Stripe
+	Copies    *service.Backups
 }
 
-func NewCloud(store *workspace.Store, watchers *watchers.Watchers, mailer mailer.Mailer, github *github.GitHub, appURL string, secure bool) *Cloud {
+func NewCloud(store *service.Store, watchers *service.Watchers, mailer service.Mailer, github *service.GitHub, appURL string, secure bool) *Cloud {
 	return &Cloud{
 		store: store, watchers: watchers, mailer: mailer, github: github,
 		appURL: strings.TrimRight(appURL, "/"), secure: secure,
@@ -41,10 +37,10 @@ func NewCloud(store *workspace.Store, watchers *watchers.Watchers, mailer mailer
 
 const sessionCookie = "session"
 
-func (c *Cloud) signedIn(r *http.Request) (workspace.Workspace, bool) {
+func (c *Cloud) signedIn(r *http.Request) (model.Workspace, bool) {
 	cookie, err := r.Cookie(sessionCookie)
 	if err != nil {
-		return workspace.Workspace{}, false
+		return model.Workspace{}, false
 	}
 	space, err := c.store.SessionWorkspace(cookie.Value)
 	return space, err == nil
@@ -118,5 +114,5 @@ func bearer(r *http.Request) (string, bool) {
 }
 
 func notFound(err error) bool {
-	return errors.Is(err, workspace.ErrNotFound)
+	return errors.Is(err, service.ErrNotFound)
 }

@@ -24,20 +24,20 @@ import (
 	"golang.org/x/term"
 )
 
-var backupsThing = Thing{Name: "backups", Does: "Copies of the app's databases, checked every day", Actions: []Action{
+var backupThing = Thing{Name: "backup", Does: "Backups of the app's databases, checked every day", Actions: []Action{
 	{Does: "Where the copies go, the copies, the schedule and the last check", Flags: []Flag{
 		{"from", "<server>", "see the copies another server made, like one that is gone"},
 		flagApp, flagServer, flagJSON,
 	}, Run: backups},
 	{Name: "add", Does: "A copy into the bucket now", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: backupsAdd},
 	{Name: "restore", Does: "Go back to a copy. It can be undone", Flags: []Flag{
-		{"to", "<copy>", "a copy, a time in UTC, or an undo: see `" + build.Name + " backups`"},
+		{"to", "<copy>", "a copy, a time in UTC, or an undo: see `" + build.Name + " backup`"},
 		{"db", "<name>", "the database, when the app has several"},
 		{"from", "<server>", "restore a copy another server made, like one that is gone"},
 		flagKeyFile, flagApp, flagServer, flagYes, flagJSON,
 	}, Run: backupsRestore},
 	{Name: "download", Does: "One copy, opened with your backup key, as a file", Flags: []Flag{
-		{"copy", "<copy>", "the copy, see `" + build.Name + " backups`"},
+		{"copy", "<copy>", "the copy, see `" + build.Name + " backup`"},
 		{"db", "<name>", "the database, when the app has several"},
 		{"out", "<file|->", "the file to write, - for stdout; default like my-app-<copy>.db"},
 		flagKeyFile, flagApp, flagServer,
@@ -87,9 +87,9 @@ func backupsSet(ctx context.Context, c *Call) error {
 	schedule, setsBucket, setsKey := set != (daemon.Schedule{}), bucket != (daemon.Bucket{}), newKey || public != ""
 	switch {
 	case schedule && (setsBucket || setsKey), setsBucket && newKey, newKey && public != "":
-		return fmt.Errorf("%s backups set changes one thing at a time: an app's schedule, the bucket or the backup key. Only --public-key may come with --bucket. Type them one after the other", build.Name)
+		return fmt.Errorf("%s backup set changes one thing at a time: an app's schedule, the bucket or the backup key. Only --public-key may come with --bucket. Type them one after the other", build.Name)
 	case c.App() != "" && (setsBucket || setsKey):
-		return fmt.Errorf("the bucket and the backup key are the server's, not an app's. Leave --app out: `%s backups set --server %s …`", build.Name, cmp.Or(c.Server(), "<server>"))
+		return fmt.Errorf("the bucket and the backup key are the server's, not an app's. Leave --app out: `%s backup set --server %s …`", build.Name, cmp.Or(c.Server(), "<server>"))
 	case schedule || c.App() != "":
 		return setSchedule(ctx, c, set, stdout)
 	}
@@ -103,7 +103,7 @@ func backupsSet(ctx context.Context, c *Call) error {
 	case setsKey:
 		return setBackupKey(ctx, c, server, public, stdin, stdout)
 	}
-	return fmt.Errorf("%s backups set needs what to set. An app's schedule: `%s backups set --app <app> --server %s --every <1h> --keep <7d>`. The bucket: `%s backups set --server %s --bucket <name>`. Your backup key: `%s backups set --server %s --new-key`", build.Name, build.Name, server, build.Name, server, build.Name, server)
+	return fmt.Errorf("%s backup set needs what to set. An app's schedule: `%s backup set --app <app> --server %s --every <1h> --keep <7d>`. The bucket: `%s backup set --server %s --bucket <name>`. Your backup key: `%s backup set --server %s --new-key`", build.Name, build.Name, server, build.Name, server, build.Name, server)
 }
 
 func setSchedule(ctx context.Context, c *Call, set daemon.Schedule, stdout io.Writer) error {
@@ -112,7 +112,7 @@ func setSchedule(ctx context.Context, c *Call, set daemon.Schedule, stdout io.Wr
 		return err
 	}
 	if set == (daemon.Schedule{}) {
-		return fmt.Errorf("%s backups set needs --every or --keep, or both. Type: `%s`", build.Name, c.lineWith(app, c.Server(), "every", "keep"))
+		return fmt.Errorf("%s backup set needs --every or --keep, or both. Type: `%s`", build.Name, c.lineWith(app, c.Server(), "every", "keep"))
 	}
 	return onApp(ctx, c, app, func(server string) error {
 		schedule, err := backupSchedule(ctx, server, app, set)
@@ -125,7 +125,7 @@ func setSchedule(ctx context.Context, c *Call, set daemon.Schedule, stdout io.Wr
 }
 
 func restoreLine(app, server, from, to string) string {
-	line := build.Name + " backups restore --app " + app + " --server " + server
+	line := build.Name + " backup restore --app " + app + " --server " + server
 	if from != "" {
 		line += " --from " + from
 	}
@@ -207,7 +207,7 @@ func printBackups(ctx context.Context, c *Call, from string, stdout io.Writer) e
 	}
 	if len(all) == 0 {
 		fmt.Fprintln(stdout, noApps(c, "backups"))
-		hint(stdout, "Deploy one with", build.Name+" deploy --app <app> --server <server>")
+		hint(stdout, "Deploy one with", build.Name+" app deploy --app <app> --server <server>")
 		return nil
 	}
 	for _, backup := range all {
@@ -216,7 +216,7 @@ func printBackups(ctx context.Context, c *Call, from string, stdout io.Writer) e
 		fmt.Fprintln(stdout)
 	}
 	if len(all) > 1 {
-		hint(stdout, "One app, and how to go back:", build.Name+" backups --app <app> --server <server>")
+		hint(stdout, "One app, and how to go back:", build.Name+" backup --app <app> --server <server>")
 		return nil
 	}
 	backup := all[0]
@@ -372,10 +372,10 @@ func printServerBackups(stdout io.Writer, each serverBackups) {
 	switch {
 	case key == nil:
 		fmt.Fprintln(stdout, terminal.Failed("No backup key of yours: when "+server+" is gone, nobody can read its copies."))
-		hint(stdout, "Make one with", build.Name+" backups set --server "+server+" --new-key")
+		hint(stdout, "Make one with", build.Name+" backup set --server "+server+" --new-key")
 	case !key.Confirmed:
 		fmt.Fprintln(stdout, terminal.Warn("You did not confirm your backup key yet: "+shortKey(key.Public)))
-		hint(stdout, "Confirm it with", build.Name+" backups confirm --server "+server)
+		hint(stdout, "Confirm it with", build.Name+" backup confirm --server "+server)
 	default:
 		fmt.Fprintln(stdout, terminal.Done("Every copy is encrypted for your backup key, which you confirmed: "+shortKey(key.Public)))
 	}
@@ -391,8 +391,8 @@ func shortKey(public string) string {
 func printCopiesGo(stdout io.Writer, server string, check daemon.BucketCheck) {
 	if check.Bucket == nil && !check.Cloud {
 		fmt.Fprintln(stdout, server+" has no bucket yet, and "+cloudName+" does not keep its copies. Nothing is backed up.")
-		hint(stdout, "Set one with", build.Name+" backups set --server "+server+" --bucket <name>")
-		hint(stdout, "Or let "+cloudName+" keep them:", build.Name+" watcher connect --server "+server)
+		hint(stdout, "Set one with", build.Name+" backup set --server "+server+" --bucket <name>")
+		hint(stdout, "Or let "+cloudName+" keep them:", build.Name+" cloud connect --server "+server)
 		return
 	}
 	if bucket := check.Bucket; bucket != nil {
@@ -422,7 +422,7 @@ func backupKey(ctx context.Context, server string) (*daemon.BackupKey, error) {
 
 func setBackupKey(ctx context.Context, c *Call, server, public string, stdin io.Reader, stdout io.Writer) error {
 	if public == "" && !shows(stdin, stdout) {
-		return fmt.Errorf("a new backup key is shown only on a terminal. Or give one you have: `%s backups set --server %s --public-key <age1pq1…>`", build.Name, server)
+		return fmt.Errorf("a new backup key is shown only on a terminal. Or give one you have: `%s backup set --server %s --public-key <age1pq1…>`", build.Name, server)
 	}
 	if err := checkPublicKey(server, public); err != nil {
 		return err
@@ -441,7 +441,7 @@ func setBackupKey(ctx context.Context, c *Call, server, public string, stdin io.
 
 func checkPublicKey(server, public string) error {
 	if _, err := age.ParseHybridRecipient(public); public != "" && err != nil {
-		return fmt.Errorf("--public-key is not the public half of a post-quantum backup key, which starts with age1pq1. Make one with `%s backups set --server %s --new-key`, or with `age-keygen -pq`", build.Name, server)
+		return fmt.Errorf("--public-key is not the public half of a post-quantum backup key, which starts with age1pq1. Make one with `%s backup set --server %s --new-key`, or with `age-keygen -pq`", build.Name, server)
 	}
 	return nil
 }
@@ -474,7 +474,7 @@ func newBackupKey(ctx context.Context, server, public string, stdin io.Reader, s
 		return err
 	}
 	if _, ok := onTerminal(ctx); !ok {
-		hint(stdout, "Confirm that you have it with", build.Name+" backups confirm --server "+server)
+		hint(stdout, "Confirm that you have it with", build.Name+" backup confirm --server "+server)
 		return nil
 	}
 	return confirmBackupKey(ctx, server, "", stdin, stdout)
@@ -494,7 +494,7 @@ func confirmBackupKey(ctx context.Context, server, keyFile string, stdin io.Read
 		return err
 	}
 	if has == nil {
-		return fmt.Errorf("%s has no backup key of yours yet: make one with `%s backups set --server %s --new-key`", server, build.Name, server)
+		return fmt.Errorf("%s has no backup key of yours yet: make one with `%s backup set --server %s --new-key`", server, build.Name, server)
 	}
 	var key *age.HybridIdentity
 	if keyFile == "" {
@@ -537,7 +537,7 @@ func keyCopy(ctx context.Context, server string) (*daemon.KeyCopy, error) {
 		return nil, err
 	}
 	if answer.Postgres != nil {
-		return nil, fmt.Errorf("%s runs an older %s than this one. Put this version there with `%s update --server %s`, then confirm the key again", server, build.Name, build.Name, server)
+		return nil, fmt.Errorf("%s runs an older %s than this one. Put this version there with `%s server update --server %s`, then confirm the key again", server, build.Name, build.Name, server)
 	}
 	return &answer.KeyCopy, nil
 }
@@ -657,7 +657,7 @@ func setBucket(ctx context.Context, c *Call, server string, bucket daemon.Bucket
 		return err
 	}
 	done(stdout, "%s backs up to %s. The first copies come within a minute", server, bucket.Bucket)
-	hint(stdout, "See them with", build.Name+" backups --server "+server)
+	hint(stdout, "See them with", build.Name+" backup --server "+server)
 	printLock(stdout, saved.Locked)
 	if public != "" {
 		return newBackupKey(ctx, server, public, stdin, stdout)
@@ -667,8 +667,8 @@ func setBucket(ctx context.Context, c *Call, server string, bucket daemon.Bucket
 	}
 	if !shows(stdin, stdout) {
 		fmt.Fprintln(stdout, terminal.Warn("No backup key of yours yet: when "+server+" is gone, nobody can read its copies."))
-		hint(stdout, "Make one on a terminal with", build.Name+" backups set --server "+server+" --new-key")
-		hint(stdout, "Or give one you have:", build.Name+" backups set --server "+server+" --public-key <age1pq1…>")
+		hint(stdout, "Make one on a terminal with", build.Name+" backup set --server "+server+" --new-key")
+		hint(stdout, "Or give one you have:", build.Name+" backup set --server "+server+" --public-key <age1pq1…>")
 		return nil
 	}
 	return newBackupKey(ctx, server, "", stdin, stdout)

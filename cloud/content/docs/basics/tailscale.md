@@ -89,7 +89,7 @@ Two weeks before a key expires, the server alerts, and `moin` shows it.
 Your provider's web console still works. Log in there and run:
 
 ```bash
-/usr/local/bin/moin unlock
+/usr/local/bin/moin daemon unlock
 ```
 
 Port 22 opens to the internet again. [The way back in](/docs/security#the-way-back-in)

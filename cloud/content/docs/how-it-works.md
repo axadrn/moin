@@ -33,7 +33,7 @@ There is one program, `moin`. The same file runs in two places.
 
 | Where | What it does |
 | --- | --- |
-| your laptop | `moin deploy --app my-app --server my-server` and every other command. It logs in to the server over SSH and runs `moin` there. |
+| your laptop | `moin app deploy --app my-app --server my-server` and every other command. It logs in to the server over SSH and runs `moin` there. |
 | the server | `moin daemon` runs the timers: backups, the daily restore check, a report to moin cloud every minute, alerts, the branches and images apps follow, and a daily cleanup of old images. It takes no commands. Its systemd service is `moin-daemon`. |
 
 ## Who has what
@@ -83,12 +83,12 @@ It also keeps:
 
 ## Commands go in
 
-`moin deploy --app my-app --server my-server` is `ssh` to `my-server`, then the work on the server. There is no service in between.
+`moin app deploy --app my-app --server my-server` is `ssh` to `my-server`, then the work on the server. There is no service in between.
 
 - Who can command your server: whoever can SSH to it as root. Nobody else.
 - moin opens no port for itself. After the first deploy, public SSH closes too, and SSH comes only over Tailscale. [Security](/docs/security)
 - moin runs as root on the server. For a user who is not root, it runs `sudo` by itself.
-- Your laptop keeps a list of your servers, in `~/.config/moin/servers`: each server's name, and how this laptop reaches it with `ssh`, like `root@203.0.113.7`. The name itself lives on the server. `moin` alone shows them. On a new laptop, `moin servers add root@203.0.113.7` puts one back, with its name.
+- Your laptop keeps a list of your servers, in `~/.config/moin/servers`: each server's name, and how this laptop reaches it with `ssh`, like `root@203.0.113.7`. The name itself lives on the server. `moin` alone shows them. On a new laptop, `moin server add root@203.0.113.7` puts one back, with its name.
 
 ## Reports go out
 
@@ -114,7 +114,7 @@ Gone:
 - the logs
 - the env vars. Keep a copy in your password manager.
 
-To come back: a new server, `moin deploy`, `moin backups restore`. [When the server is gone](/docs/backups#when-the-server-is-gone)
+To come back: a new server, `moin app deploy`, `moin backup restore`. [When the server is gone](/docs/backups#when-the-server-is-gone)
 
 ## What a deploy does
 
@@ -124,7 +124,7 @@ To come back: a new server, `moin deploy`, `moin backups restore`. [When the ser
 4. The [proxy](/docs/basics/proxy) points your domains at it, with HTTPS from Let's Encrypt.
 5. If the new deploy does not come up, the one before runs again.
 
-No registry, no build on your laptop, no CI needed. Want a registry anyway? `moin deploy --app my-app --server my-server --image ghcr.io/you/my-app:1.4` makes the server pull the image, and `moin registry set` logs it in to a private one. [Deploy](/docs/deploy#deploy-an-image-from-your-registry)
+No registry, no build on your laptop, no CI needed. Want a registry anyway? `moin app deploy --app my-app --server my-server --image ghcr.io/you/my-app:1.4` makes the server pull the image, and `moin registry add` logs it in to a private one. [Deploy](/docs/deploy#deploy-an-image-from-your-registry)
 
 ## Files on the server
 
@@ -132,11 +132,11 @@ moin keeps its files in the four standard places of Linux, like k3s and Docker d
 
 Settings and data live apart. So removing moin can keep your settings, and your apps keep their data. [Remove moin](/docs/cli#remove-moin-from-a-server)
 
-Each app has its own network. Apps can't reach each other inside the server, unless you put them on a network with `moin networks add`. [Several apps on one server](/docs/deploy#several-apps-on-one-server) The proxy joins the network of each app with a domain, and brings the web in. It never joins a network you made. [The proxy](/docs/security#the-proxy)
+Each app has its own network. Apps can't reach each other inside the server, unless you put them on a network with `moin network add`. [Several apps on one server](/docs/deploy#several-apps-on-one-server) The proxy joins the network of each app with a domain, and brings the web in. It never joins a network you made. [The proxy](/docs/security#the-proxy)
 
 The proxy sees only two folders: `traefik` and `routes`.
 
-Your team is the keys in `/root/.ssh/authorized_keys`. `moin keys add` and `moin keys rm` change it. [Teams](/docs/teams)
+Your team is the keys in `/root/.ssh/authorized_keys`. `moin key add` and `moin key rm` change it. [Teams](/docs/teams)
 
 The files marked secret hold keys or passwords. Only root can read them. [Where your secrets live](/docs/security#where-your-secrets-live) The config key by key: [Server config](/docs/config). Copies and undos: [Backups](/docs/backups#undo-a-restore).
 
@@ -180,7 +180,7 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
 
 # Not moin's folders, but moin writes here too:
 /root/.ssh/authorized_keys                your team: one line per SSH key that may log in as root. SSH's file
-/root/.docker/config.json                 secret: registry logins from moin registry set. Docker's file
+/root/.docker/config.json                 secret: registry logins from moin registry add. Docker's file
 /var/lib/docker/volumes/                  the named volumes of your apps. Docker's own folder
 ```
 

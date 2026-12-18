@@ -4,9 +4,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
 	"github.com/axadrn/moin/cloud/internal/ui/marketing"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
@@ -42,10 +42,10 @@ templ Kill(swaps []KillSwap, apps int) {
 					</div>
 					<div class="moin-stack" data-gap="2">
 						<p class="moin-row" data-between>
-							<span class="moin-strong">{ brand.Name } cloud</span>
+							<span class="moin-strong">{ build.Name } cloud</span>
 							<span class="moin-strong moin-digits">{ killMoney(killCloud) }</span>
 						</p>
-						<p class="moin-text moin-muted">Deploys and backups proven every day come free with { brand.Name }. { brand.Name } cloud adds uptime checks every minute, alerts and a copy a hacked server can't delete. Your server is extra.</p>
+						<p class="moin-text moin-muted">Deploys and backups proven every day come free with { build.Name }. { build.Name } cloud adds uptime checks every minute, alerts and a copy a hacked server can't delete. Your server is extra.</p>
 						<p class="moin-text moin-muted moin-center">Prices checked { killChecked(swaps) }</p>
 					</div>
 				}

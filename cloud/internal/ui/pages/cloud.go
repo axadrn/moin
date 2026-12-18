@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/workspace"
+	"github.com/axadrn/moin/cloud/internal/model"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
@@ -21,7 +21,7 @@ type Plan struct {
 	Subscribe, Billing bool
 }
 
-func PlanOf(space workspace.Workspace, now time.Time, sells bool) Plan {
+func PlanOf(space model.Workspace, now time.Time, sells bool) Plan {
 	plan := Plan{
 		AlertsOn:  space.AlertsOn(now),
 		Subscribe: sells && space.Status != "paid",
@@ -77,7 +77,7 @@ func daysLeft(d time.Duration) string {
 const cloudFreeYear = homeFreeYear
 
 func connectCommand(server string) string {
-	return brand.Name + " watcher connect --server " + server
+	return build.Name + " cloud connect --server " + server
 }
 
 func plural(n int, word string) string {
