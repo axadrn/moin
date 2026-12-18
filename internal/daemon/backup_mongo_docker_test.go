@@ -61,30 +61,30 @@ db.getSiblingDB("wiki").pages.insertOne({title: "home"});`)
 	}
 
 	test.b.tick(test.ctx)
-	first := test.copies()[0]
+	first := test.list()[0]
 	test.b.saveStates()
-	if status := newBackups(test.a).status(test.ctx, app, database, false); status.CheckError != "" || status.CheckedCopy != first.ID {
-		t.Fatalf("the first copy was not checked before its upload: %+v", status)
+	if status := newBackups(test.a).status(test.ctx, app, database, false); status.CheckError != "" || status.CheckedBackup != first.ID {
+		t.Fatalf("the first backup was not checked before its upload: %+v", status)
 	}
 	js(`db.getSiblingDB("shop").notes.insertOne({_id: 3, body: "c"}); db.getSiblingDB("later").things.insertOne({});`)
-	second := test.copyNow()
+	second := test.backupNow()
 	test.encryptedForBoth(second)
 
-	from := mustCopy(t, test, second.ID)
+	from := mustBackup(t, test, second.ID)
 	if from.size == 0 {
-		t.Fatal("the copy carries no note of its size")
+		t.Fatal("the backup carries no note of its size")
 	}
-	unzipped, err := gzip.NewReader(from.copy)
+	unzipped, err := gzip.NewReader(from.backup)
 	if err != nil {
 		t.Fatal(err)
 	}
 	start := make([]byte, 4)
 	if _, err := unzipped.Read(start); err != nil || !bytes.Equal(start, []byte{0x6d, 0xe2, 0x99, 0x81}) {
-		t.Fatalf("the copy is no archive of mongodump: %x %v", start, err)
+		t.Fatalf("the backup is no archive of mongodump: %x %v", start, err)
 	}
 
-	if state := test.restore(protocol.BackupRestore{Copy: first.ID}); state.State != protocol.RestoreDone {
-		t.Fatalf("restore to the first copy: %+v", state)
+	if state := test.restore(protocol.BackupRestore{Backup: first.ID}); state.State != protocol.RestoreDone {
+		t.Fatalf("restore to the first backup: %+v", state)
 	}
 	if got := rows(); got != "a,b" || !test.running() {
 		t.Fatalf("after the restore: %q, running %v", got, test.running())
@@ -115,12 +115,12 @@ print(shop.notes.findOne({_id: 1}).picture.toString("base64"), shop.notes.getInd
 	}
 
 	test.putBroken()
-	broken := test.copies()[0]
-	if state := test.restore(protocol.BackupRestore{Copy: broken.ID}); state.State != protocol.RestoreFailed || !strings.Contains(state.Error, "as it was before") {
-		t.Fatalf("restore to a broken copy: %+v", state)
+	broken := test.list()[0]
+	if state := test.restore(protocol.BackupRestore{Backup: broken.ID}); state.State != protocol.RestoreFailed || !strings.Contains(state.Error, "as it was before") {
+		t.Fatalf("restore to a broken backup: %+v", state)
 	}
 	if got := rows(); got != "a,b,c" || !test.running() {
-		t.Fatalf("after the restore to a broken copy: %q, running %v", got, test.running())
+		t.Fatalf("after the restore to a broken backup: %q, running %v", got, test.running())
 	}
 
 	for _, step := range []string{"before", "halfway"} {
@@ -148,7 +148,7 @@ print(shop.notes.findOne({_id: 1}).picture.toString("base64"), shop.notes.getInd
 	}
 
 	if why := test.check(); !strings.Contains(why, "did not restore") {
-		t.Fatalf("a broken copy passed the check: %q", why)
+		t.Fatalf("a broken backup passed the check: %q", why)
 	}
 	if listed, err := test.listed(); err != nil || len(listed) != 1 || listed[0].Database != "mongo-db" || listed[0].Kind != "mongo" {
 		t.Fatalf("listed %+v %v", listed, err)

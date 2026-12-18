@@ -57,15 +57,15 @@ func TestEncryptForTheServerAndForYou(t *testing.T) {
 	if _, err := open(b); !errors.Is(err, errWrongKey) {
 		t.Fatalf("a stranger's key: %v", err)
 	}
-	plain, err := DecryptCopy(bytes.NewReader(inBucket.Bytes()[:inBucket.Len()-5]), yours)
+	plain, err := DecryptBackup(bytes.NewReader(inBucket.Bytes()[:inBucket.Len()-5]), yours)
 	if err == nil {
 		_, err = io.ReadAll(plain)
 	}
 	if err == nil {
-		t.Fatal("a copy that was cut short read fine")
+		t.Fatal("a backup that was cut short read fine")
 	}
 	if _, err := b.decrypt(strings.NewReader("plain")); err == nil {
-		t.Fatal("a copy that is not encrypted opened")
+		t.Fatal("a backup that is not encrypted opened")
 	}
 }
 
@@ -89,7 +89,7 @@ func TestEncryptWithoutYourKey(t *testing.T) {
 func TestServerKey(t *testing.T) {
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	if key, err := serverKey(); key != nil || err != nil {
-		t.Fatalf("a key before the first copy: %v %v", key, err)
+		t.Fatalf("a key before the first backup: %v %v", key, err)
 	}
 	first, err := makeServerKey()
 	if err != nil {
@@ -155,8 +155,8 @@ func TestBackupKeyHere(t *testing.T) {
 		t.Fatalf("without a bucket: %v", got)
 	}
 	at := time.Now()
-	copied := map[string][]protocol.DatabaseBackup{"shop": {{Database: "/data/app.db", CopiedAt: &at}}}
-	if got := backupKeyNeeds(Config{Name: "prod"}, copied); len(got) != 1 || got[0].Command != "moin backup set --new-key --server prod" {
-		t.Fatalf("without a bucket, with a copy at moin cloud: %v", got)
+	backedUp := map[string][]protocol.DatabaseBackup{"shop": {{Database: "/data/app.db", BackedUpAt: &at}}}
+	if got := backupKeyNeeds(Config{Name: "prod"}, backedUp); len(got) != 1 || got[0].Command != "moin backup set --new-key --server prod" {
+		t.Fatalf("without a bucket, with a backup at moin cloud: %v", got)
 	}
 }

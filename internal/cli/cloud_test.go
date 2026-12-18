@@ -35,8 +35,8 @@ func TestCloudSession(t *testing.T) {
 	if _, err := loadCloudSession(); !errors.Is(err, errNotSignedIn) {
 		t.Errorf("a session of another moin cloud: %v", err)
 	}
-	if copies := inCloud(context.Background(), "prod", "", "shop", io.Discard); copies != nil {
-		t.Errorf("a laptop that is not signed in lists copies of moin cloud: %+v", copies)
+	if backups := inCloud(context.Background(), "prod", "", "shop", io.Discard); backups != nil {
+		t.Errorf("a laptop that is not signed in lists backups of moin cloud: %+v", backups)
 	}
 }
 

@@ -18,9 +18,9 @@ import (
 )
 
 type WatcherOverviewProps struct {
-	View   model.WatcherView
-	Base   string
-	Copies string
+	View    model.WatcherView
+	Base    string
+	Backups string
 }
 
 func WatcherOverview(p WatcherOverviewProps) templ.Component {
@@ -96,7 +96,7 @@ func WatcherOverview(p WatcherOverviewProps) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = backupsCard(p.View.Checks, p.Copies).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = backupsCard(p.View.Checks, p.Backups).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -638,7 +638,7 @@ func WatcherAlerts(v model.WatcherView) templ.Component {
 						}()
 					}
 					ctx = templ.InitializeContext(ctx)
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "None yet. Each server tests its newest copies once a day.")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 7, "None yet. Each server tests its newest backups once a day.")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -786,7 +786,7 @@ func overviewStats(s summary) templ.Component {
 						return templ_7745c5c3_Err
 					}
 				default:
-					templ_7745c5c3_Err = components.Status(components.StatusProps{State: components.StateDone, Text: "copied and proven"}).Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = components.Status(components.StatusProps{State: components.StateDone, Text: "backed up and proven"}).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -1314,7 +1314,7 @@ func outageRows(outages []model.OutageView) templ.Component {
 	})
 }
 
-func backupsCard(checks []model.CheckView, copies string) templ.Component {
+func backupsCard(checks []model.CheckView, backups string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -1356,7 +1356,7 @@ func backupsCard(checks []model.CheckView, copies string) templ.Component {
 						}()
 					}
 					ctx = templ.InitializeContext(ctx)
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "None yet. Each server tests its newest copies once a day.")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 30, "None yet. Each server tests its newest backups once a day.")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -1379,7 +1379,7 @@ func backupsCard(checks []model.CheckView, copies string) templ.Component {
 						}()
 					}
 					ctx = templ.InitializeContext(ctx)
-					if copies != "" {
+					if backups != "" {
 						templ_7745c5c3_Var67 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 							templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 							templ_7745c5c3_Buffer, templ_7745c5c3_IsBuffer := templruntime.GetBuffer(templ_7745c5c3_W)
@@ -1392,14 +1392,14 @@ func backupsCard(checks []model.CheckView, copies string) templ.Component {
 								}()
 							}
 							ctx = templ.InitializeContext(ctx)
-							templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "Copies in ")
+							templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 31, "Backups in ")
 							if templ_7745c5c3_Err != nil {
 								return templ_7745c5c3_Err
 							}
 							var templ_7745c5c3_Var68 string
 							templ_7745c5c3_Var68, templ_7745c5c3_Err = templ.JoinStringErrs(build.Name)
 							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/watcher.templ`, Line: 246, Col: 28}
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/watcher.templ`, Line: 246, Col: 29}
 							}
 							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var68))
 							if templ_7745c5c3_Err != nil {
@@ -1411,7 +1411,7 @@ func backupsCard(checks []model.CheckView, copies string) templ.Component {
 							}
 							return nil
 						})
-						templ_7745c5c3_Err = components.RowsMore(components.RowsMoreProps{Href: copies}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var67), templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = components.RowsMore(components.RowsMoreProps{Href: backups}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var67), templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}

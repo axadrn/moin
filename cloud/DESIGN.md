@@ -140,7 +140,7 @@ Every status shows as a colored dot or symbol plus a word, everywhere:
 | running | ◐ (animated where possible) | running, deploying |
 | done | ✓ muted | a deploy that succeeded but is no longer live |
 | ok | ✓ | all good, a backup that restored fine |
-| warn | ! | needs you, no copy yet |
+| warn | ! | needs you, no backup yet |
 | failed | ✗ | failed, offline |
 | idle | ○ | new, unknown |
 
@@ -176,12 +176,12 @@ Changed.
 | app | what you deploy | project, service (a service is one container of an app's compose file) |
 | deploy | one version of an app, v12; also the verb | release (in copy), build, rollout |
 | domain | a name the app answers on, the instant address included | address, route, routing (in copy) |
-| backup | a copy of an app's database in your bucket, on a schedule | snapshot, dump, history, point in time |
-| restore | going back to a copy; it can be undone as long as the copies are kept | rollback (that is for deploys), recover |
-| check | only the daily test that the newest copy restores | drill, verification, restore check |
+| backup | an app's database saved in your bucket, on a schedule | copy, snapshot, dump, history, point in time |
+| restore | going back to a backup; it can be undone as long as the backups are kept | rollback (that is for deploys), recover |
+| check | only the daily test that the newest backup restores | drill, verification, restore check |
 | bucket | the S3-compatible bucket you bring, for backups | storage, S3 (alone), object storage (in copy) |
 | watcher | what receives the reports of the daemons and alerts when a server goes silent (`moin cloud`) | monitor, dashboard, hub, control plane |
-| moin cloud | the watcher and the write-only copy that moin runs for you | hub, hosted hub, SaaS |
+| moin cloud | the watcher and the write-only backup that moin runs for you | hub, hosted hub, SaaS |
 | catalog | the open source apps you deploy with one command; its items are apps | apps (for the place), templates, marketplace |
 | changelog | what changed in each version of moin | what's new, release notes |
 

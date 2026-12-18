@@ -17,7 +17,7 @@ type DeployStart struct {
 	FromNumber int      `json:"from_number,omitempty"`
 	Image      string   `json:"image,omitempty"`
 	Domains    *Domains `json:"routing,omitempty"`
-	NoCopy     bool     `json:"no_copy,omitempty"`
+	NoBackup   bool     `json:"no_backup,omitempty"`
 	Pull       bool     `json:"pull,omitempty"`
 	Source     string   `json:"-"`
 	ImageName  string   `json:"-"`

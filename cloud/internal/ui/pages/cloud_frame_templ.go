@@ -18,7 +18,7 @@ import (
 func cloudTabs(open string) templ.Component {
 	var tabs []components.Tab
 	for _, tab := range []struct{ label, href string }{
-		{"Overview", "/cloud"}, {"Copies", "/cloud/copies"}, {"Plan", "/cloud/plan"}, {"Settings", "/cloud/settings"},
+		{"Overview", "/cloud"}, {"Backups", "/cloud/backups"}, {"Plan", "/cloud/plan"}, {"Settings", "/cloud/settings"},
 	} {
 		tabs = append(tabs, components.Tab{Label: tab.label, Href: tab.href, Active: tab.label == open})
 	}

@@ -2,7 +2,7 @@ package protocol
 
 import "testing"
 
-func TestValidCopyID(t *testing.T) {
+func TestValidBackupID(t *testing.T) {
 	for id, ok := range map[string]bool{
 		"20261031T140200Z-123456": true,
 		"20261031T140200Z":        false,
@@ -15,8 +15,8 @@ func TestValidCopyID(t *testing.T) {
 		"2026-10-31":              false,
 		"":                        false,
 	} {
-		if got := ValidCopyID(id); got != ok {
-			t.Errorf("ValidCopyID(%q) = %t, want %t", id, got, ok)
+		if got := ValidBackupID(id); got != ok {
+			t.Errorf("ValidBackupID(%q) = %t, want %t", id, got, ok)
 		}
 	}
 }

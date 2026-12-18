@@ -25,16 +25,16 @@ type sqliteEngine struct {
 	database protocol.Database
 }
 
-func (e *sqliteEngine) Copy(ctx context.Context, w io.Writer) error {
+func (e *sqliteEngine) Backup(ctx context.Context, w io.Writer) error {
 	if err := e.isFile(); err != nil {
 		return err
 	}
-	dir, err := e.tempDir("copy", fileSize(e.database.HostPath))
+	dir, err := e.tempDir("backup", fileSize(e.database.HostPath))
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(dir)
-	file := filepath.Join(dir, "copy.db")
+	file := filepath.Join(dir, "backup.db")
 	db, err := sql.Open("sqlite", "file:"+e.database.HostPath+"?mode=ro&_pragma=busy_timeout(5000)")
 	if err != nil {
 		return err
@@ -189,7 +189,7 @@ func (e *sqliteEngine) buildChecked(ctx context.Context, root *os.Root, from sou
 	if err != nil {
 		return fmt.Errorf("%w; nothing changed", err)
 	}
-	if err := errors.Join(gunzipCopy(from, out), out.Close()); err != nil {
+	if err := errors.Join(gunzipBackup(from, out), out.Close()); err != nil {
 		return fmt.Errorf("%w; nothing changed", err)
 	}
 	if err := integrityCheck(ctx, filepath.Join(root.Name(), built)); err != nil {
@@ -200,10 +200,10 @@ func (e *sqliteEngine) buildChecked(ctx context.Context, root *os.Root, from sou
 
 func undoFile(live, id string) string { return live + ".moin-before-" + id }
 
-func gunzipCopy(from source, out io.Writer) error {
-	unzipped, err := gzip.NewReader(from.copy)
+func gunzipBackup(from source, out io.Writer) error {
+	unzipped, err := gzip.NewReader(from.backup)
 	if err != nil {
-		return fmt.Errorf("the copy is not gzipped: %w", err)
+		return fmt.Errorf("the backup is not gzipped: %w", err)
 	}
 	_, err = io.Copy(out, unzipped)
 	return err
@@ -245,26 +245,26 @@ func (e *sqliteEngine) Check(ctx context.Context, from source) error {
 	if err != nil {
 		return notChecked{err}
 	}
-	if err := errors.Join(gunzipCopy(from, out), out.Close()); err != nil {
+	if err := errors.Join(gunzipBackup(from, out), out.Close()); err != nil {
 		return err
 	}
 	return integrityCheck(ctx, file)
 }
 
-func (e *sqliteEngine) Undos(ctx context.Context) ([]protocol.Copy, error) {
+func (e *sqliteEngine) Undos(ctx context.Context) ([]protocol.Backup, error) {
 	root, live, err := e.folder()
 	if err != nil {
 		return nil, err
 	}
 	defer root.Close()
 	files, err := filepath.Glob(filepath.Join(root.Name(), undoFile(live, "*")))
-	undos := []protocol.Copy{}
+	undos := []protocol.Backup{}
 	for index := len(files) - 1; index >= 0; index-- {
 		name, _ := filepath.Rel(root.Name(), files[index])
 		id := strings.TrimPrefix(name, undoFile(live, ""))
-		at, ok := protocol.CopyTime(id)
+		at, ok := protocol.BackupTime(id)
 		if info, statErr := root.Lstat(name); ok && statErr == nil && info.Mode().IsRegular() {
-			undos = append(undos, protocol.Copy{ID: id, At: at, Size: info.Size()})
+			undos = append(undos, protocol.Backup{ID: id, At: at, Size: info.Size()})
 		}
 	}
 	return undos, err

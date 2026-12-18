@@ -45,7 +45,7 @@ func checkDeploy(c *Call) error {
 
 func deploy(ctx context.Context, c *Call) error {
 	stdin, stdout := c.Stdin, c.Stdout
-	noCopy := c.On("no-copy")
+	noBackup := c.On("no-backup")
 	force := c.On("force")
 	image := c.Flag("image")
 	catalogApp := c.Flag("catalog")
@@ -84,7 +84,7 @@ func deploy(ctx context.Context, c *Call) error {
 			return err
 		}
 	}
-	result, err := runDeploy(ctx, server, app, folder, image, catalogApp, domain, noCopy, log)
+	result, err := runDeploy(ctx, server, app, folder, image, catalogApp, domain, noBackup, log)
 	if err != nil {
 		return err
 	}
@@ -201,13 +201,13 @@ func folderName(folder string) string {
 	return folder
 }
 
-func runDeploy(ctx context.Context, server, app, folder, image, catalogApp, domain string, noCopy bool, stdout io.Writer) (daemon.Result, error) {
+func runDeploy(ctx context.Context, server, app, folder, image, catalogApp, domain string, noBackup bool, stdout io.Writer) (daemon.Result, error) {
 	args := []string{"deploy", app}
 	if folder != "" {
 		args = append(args, "--folder", folder)
 	}
-	if noCopy {
-		args = append(args, "--no-copy")
+	if noBackup {
+		args = append(args, "--no-backup")
 	}
 	if image != "" {
 		args = append(args, "--image", image)

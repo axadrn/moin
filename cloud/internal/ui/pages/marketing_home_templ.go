@@ -401,20 +401,20 @@ func HomeLoseNothing() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "</div></div><p class=\"moin-lead moin-center\">Your server holds the keys to your backups. If it gets hacked, they can go too. <a href=\"/docs/cloud#a-copy-your-server-cant-delete\" class=\"moin-link\">")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 18, "</div></div><p class=\"moin-lead moin-center\">Your server holds the keys to your backups. If it gets hacked, they can go too. <a href=\"/docs/cloud#a-backup-your-server-cant-delete\" class=\"moin-link\">")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
 		var templ_7745c5c3_Var13 string
 		templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(build.Name)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 120, Col: 198}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 120, Col: 200}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, " cloud keeps a copy it can't delete.</a></p>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 19, " cloud keeps a backup it can't delete.</a></p>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -434,11 +434,11 @@ var homeBackups = []components.TerminalLine{
 	{Kind: "prompt", Text: "$ moin backup --app my-app --server my-server"},
 	{Kind: "prompt", Text: "my-app on my-server"},
 	{Kind: "prompt", Text: "postgres-db"},
-	{Kind: "done", Text: "  ✓ Restore check 1h ago: the copy 20261127T060000Z-730551 restored and read fine"},
-	{Text: "COPY                      TAKEN     SIZE"},
+	{Kind: "done", Text: "  ✓ Restore check 1h ago: the backup 20261127T060000Z-730551 restored and read fine"},
+	{Text: "BACKUP                    TAKEN     SIZE"},
 	{Text: "20261127T070000Z-118204   12m ago   41 MB"},
 	{Text: "20261127T060000Z-730551   1h ago    41 MB"},
-	{Kind: "hint", Text: "  Go back to one with moin backup restore --app my-app --server my-server --to <copy>"},
+	{Kind: "hint", Text: "  Go back to one with moin backup restore --app my-app --server my-server --to <backup>"},
 }
 
 func homeChat() templ.Component {
@@ -488,7 +488,7 @@ func homeChat() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = homeAlert("my-app: the restore check of postgres-db failed", "the copy 20261127T000000Z-904417 did not restore: pg_restore: pg_restore: error: could not read from input file: end of file\nprod · my-app", "00:04").Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = homeAlert("my-app: the restore check of postgres-db failed", "the backup 20261127T000000Z-904417 did not restore: pg_restore: pg_restore: error: could not read from input file: end of file\nprod · my-app", "00:04").Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -698,7 +698,7 @@ func homeRoads() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<svg class=\"moin-roads\" viewBox=\"0 0 960 220\" role=\"img\" aria-label=\"Your laptop sends commands to your server over SSH. The server sends reports to a watcher and copies to your bucket. Nothing goes back.\"><defs><marker id=\"road-arrow\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M0 0 10 5 0 10z\" fill=\"currentColor\"></path></marker></defs> <g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"10\" y=\"70\" width=\"190\" height=\"80\" rx=\"20\"></rect> <rect x=\"385\" y=\"70\" width=\"190\" height=\"80\" rx=\"20\" class=\"moin-roads-ink\"></rect> <rect x=\"760\" y=\"10\" width=\"190\" height=\"80\" rx=\"20\"></rect> <rect x=\"760\" y=\"130\" width=\"190\" height=\"80\" rx=\"20\"></rect> <path d=\"M200 110H377\" marker-end=\"url(#road-arrow)\"></path> <path d=\"M575 95C670 95 680 50 752 50\" marker-end=\"url(#road-arrow)\"></path> <path d=\"M575 125C670 125 680 170 752 170\" marker-end=\"url(#road-arrow)\"></path></g> <g fill=\"currentColor\" font-family=\"var(--font-sans)\" text-anchor=\"middle\"><text x=\"105\" y=\"106\" font-size=\"20\" font-weight=\"600\">your laptop</text> <text x=\"105\" y=\"130\" font-size=\"15\" class=\"moin-roads-muted\">moin app deploy</text> <text x=\"480\" y=\"106\" font-size=\"20\" font-weight=\"600\" class=\"moin-roads-ink-text\">your server</text> <text x=\"480\" y=\"130\" font-size=\"15\" class=\"moin-roads-ink-text\">apps, backups, checks</text> <text x=\"855\" y=\"46\" font-size=\"20\" font-weight=\"600\">watcher</text> <text x=\"855\" y=\"70\" font-size=\"15\" class=\"moin-roads-muted\">alerts you</text> <text x=\"855\" y=\"166\" font-size=\"20\" font-weight=\"600\">your bucket</text> <text x=\"855\" y=\"190\" font-size=\"15\" class=\"moin-roads-muted\">the copies</text> <text x=\"290\" y=\"96\" font-size=\"15\" class=\"moin-roads-muted\">ssh, your key</text> <text x=\"672\" y=\"40\" font-size=\"15\" class=\"moin-roads-muted\">reports</text> <text x=\"672\" y=\"200\" font-size=\"15\" class=\"moin-roads-muted\">copies</text></g></svg>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 32, "<svg class=\"moin-roads\" viewBox=\"0 0 960 220\" role=\"img\" aria-label=\"Your laptop sends commands to your server over SSH. The server sends reports to a watcher and backups to your bucket. Nothing goes back.\"><defs><marker id=\"road-arrow\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M0 0 10 5 0 10z\" fill=\"currentColor\"></path></marker></defs> <g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"10\" y=\"70\" width=\"190\" height=\"80\" rx=\"20\"></rect> <rect x=\"385\" y=\"70\" width=\"190\" height=\"80\" rx=\"20\" class=\"moin-roads-ink\"></rect> <rect x=\"760\" y=\"10\" width=\"190\" height=\"80\" rx=\"20\"></rect> <rect x=\"760\" y=\"130\" width=\"190\" height=\"80\" rx=\"20\"></rect> <path d=\"M200 110H377\" marker-end=\"url(#road-arrow)\"></path> <path d=\"M575 95C670 95 680 50 752 50\" marker-end=\"url(#road-arrow)\"></path> <path d=\"M575 125C670 125 680 170 752 170\" marker-end=\"url(#road-arrow)\"></path></g> <g fill=\"currentColor\" font-family=\"var(--font-sans)\" text-anchor=\"middle\"><text x=\"105\" y=\"106\" font-size=\"20\" font-weight=\"600\">your laptop</text> <text x=\"105\" y=\"130\" font-size=\"15\" class=\"moin-roads-muted\">moin app deploy</text> <text x=\"480\" y=\"106\" font-size=\"20\" font-weight=\"600\" class=\"moin-roads-ink-text\">your server</text> <text x=\"480\" y=\"130\" font-size=\"15\" class=\"moin-roads-ink-text\">apps, backups, checks</text> <text x=\"855\" y=\"46\" font-size=\"20\" font-weight=\"600\">watcher</text> <text x=\"855\" y=\"70\" font-size=\"15\" class=\"moin-roads-muted\">alerts you</text> <text x=\"855\" y=\"166\" font-size=\"20\" font-weight=\"600\">your bucket</text> <text x=\"855\" y=\"190\" font-size=\"15\" class=\"moin-roads-muted\">the backups</text> <text x=\"290\" y=\"96\" font-size=\"15\" class=\"moin-roads-muted\">ssh, your key</text> <text x=\"672\" y=\"40\" font-size=\"15\" class=\"moin-roads-muted\">reports</text> <text x=\"672\" y=\"200\" font-size=\"15\" class=\"moin-roads-muted\">backups</text></g></svg>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -723,7 +723,7 @@ func homeRoadsTall() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "<svg class=\"moin-roads\" data-tall viewBox=\"0 0 360 430\" role=\"img\" aria-label=\"Your laptop sends commands to your server over SSH. The server sends reports to a watcher and copies to your bucket. Nothing goes back.\"><defs><marker id=\"road-arrow-tall\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M0 0 10 5 0 10z\" fill=\"currentColor\"></path></marker></defs> <g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"80\" y=\"10\" width=\"200\" height=\"80\" rx=\"20\"></rect> <rect x=\"80\" y=\"175\" width=\"200\" height=\"80\" rx=\"20\" class=\"moin-roads-ink\"></rect> <rect x=\"5\" y=\"340\" width=\"160\" height=\"80\" rx=\"20\"></rect> <rect x=\"195\" y=\"340\" width=\"160\" height=\"80\" rx=\"20\"></rect> <path d=\"M180 90V167\" marker-end=\"url(#road-arrow-tall)\"></path> <path d=\"M150 255C150 300 85 295 85 332\" marker-end=\"url(#road-arrow-tall)\"></path> <path d=\"M210 255C210 300 275 295 275 332\" marker-end=\"url(#road-arrow-tall)\"></path></g> <g fill=\"currentColor\" font-family=\"var(--font-sans)\" text-anchor=\"middle\"><text x=\"180\" y=\"46\" font-size=\"20\" font-weight=\"600\">your laptop</text> <text x=\"180\" y=\"70\" font-size=\"15\" class=\"moin-roads-muted\">moin app deploy</text> <text x=\"250\" y=\"134\" font-size=\"15\" class=\"moin-roads-muted\">ssh, your key</text> <text x=\"180\" y=\"211\" font-size=\"20\" font-weight=\"600\" class=\"moin-roads-ink-text\">your server</text> <text x=\"180\" y=\"235\" font-size=\"15\" class=\"moin-roads-ink-text\">apps, backups, checks</text> <text x=\"85\" y=\"376\" font-size=\"20\" font-weight=\"600\">watcher</text> <text x=\"85\" y=\"400\" font-size=\"15\" class=\"moin-roads-muted\">reports</text> <text x=\"275\" y=\"376\" font-size=\"20\" font-weight=\"600\">your bucket</text> <text x=\"275\" y=\"400\" font-size=\"15\" class=\"moin-roads-muted\">copies</text></g></svg>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 33, "<svg class=\"moin-roads\" data-tall viewBox=\"0 0 360 430\" role=\"img\" aria-label=\"Your laptop sends commands to your server over SSH. The server sends reports to a watcher and backups to your bucket. Nothing goes back.\"><defs><marker id=\"road-arrow-tall\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"8\" markerHeight=\"8\" orient=\"auto-start-reverse\"><path d=\"M0 0 10 5 0 10z\" fill=\"currentColor\"></path></marker></defs> <g fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"80\" y=\"10\" width=\"200\" height=\"80\" rx=\"20\"></rect> <rect x=\"80\" y=\"175\" width=\"200\" height=\"80\" rx=\"20\" class=\"moin-roads-ink\"></rect> <rect x=\"5\" y=\"340\" width=\"160\" height=\"80\" rx=\"20\"></rect> <rect x=\"195\" y=\"340\" width=\"160\" height=\"80\" rx=\"20\"></rect> <path d=\"M180 90V167\" marker-end=\"url(#road-arrow-tall)\"></path> <path d=\"M150 255C150 300 85 295 85 332\" marker-end=\"url(#road-arrow-tall)\"></path> <path d=\"M210 255C210 300 275 295 275 332\" marker-end=\"url(#road-arrow-tall)\"></path></g> <g fill=\"currentColor\" font-family=\"var(--font-sans)\" text-anchor=\"middle\"><text x=\"180\" y=\"46\" font-size=\"20\" font-weight=\"600\">your laptop</text> <text x=\"180\" y=\"70\" font-size=\"15\" class=\"moin-roads-muted\">moin app deploy</text> <text x=\"250\" y=\"134\" font-size=\"15\" class=\"moin-roads-muted\">ssh, your key</text> <text x=\"180\" y=\"211\" font-size=\"20\" font-weight=\"600\" class=\"moin-roads-ink-text\">your server</text> <text x=\"180\" y=\"235\" font-size=\"15\" class=\"moin-roads-ink-text\">apps, backups, checks</text> <text x=\"85\" y=\"376\" font-size=\"20\" font-weight=\"600\">watcher</text> <text x=\"85\" y=\"400\" font-size=\"15\" class=\"moin-roads-muted\">reports</text> <text x=\"275\" y=\"376\" font-size=\"20\" font-weight=\"600\">your bucket</text> <text x=\"275\" y=\"400\" font-size=\"15\" class=\"moin-roads-muted\">backups</text></g></svg>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

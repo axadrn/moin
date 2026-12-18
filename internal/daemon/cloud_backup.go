@@ -24,30 +24,30 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-type copyStart struct {
+type backupStart struct {
 	App      string    `json:"app"`
 	Database string    `json:"database"`
 	MadeAt   time.Time `json:"made_at"`
 	Size     int64     `json:"size"`
 }
 
-type copyUpload struct {
+type backupUpload struct {
 	ID  string `json:"id"`
 	URL string `json:"url"`
 }
 
-var errTakesNoCopies = errors.New("takes no copies")
+var errTakesNoBackups = errors.New("takes no backups")
 
-func takesCopies(ctx context.Context, watcher Watcher) bool {
-	_, status, err := callWatcher(ctx, watcher, "/api/copies", copyStart{})
+func takesBackups(ctx context.Context, watcher Watcher) bool {
+	_, status, err := callWatcher(ctx, watcher, "/api/backups", backupStart{})
 	return err == nil && status < 500 && status != http.StatusNotFound && status != http.StatusPaymentRequired && status != http.StatusUnauthorized
 }
 
-func takingCopies(ctx context.Context, watcher *Watcher) *Watcher {
+func takingBackups(ctx context.Context, watcher *Watcher) *Watcher {
 	if watcher == nil {
 		return nil
 	}
-	_, status, err := callWatcher(ctx, *watcher, "/api/copies", copyStart{})
+	_, status, err := callWatcher(ctx, *watcher, "/api/backups", backupStart{})
 	if err == nil && (status == http.StatusNotFound || status == http.StatusPaymentRequired) {
 		return nil
 	}
@@ -59,46 +59,46 @@ func (b *backups) toCloud(ctx context.Context, app string, database protocol.Dat
 	if err != nil {
 		return err
 	}
-	at, _ := protocol.CopyTime(id)
-	start := copyStart{App: app, Database: database.Path, MadeAt: at, Size: info.Size()}
-	upload, err := startCopy(ctx, watcher, start)
-	if errors.Is(err, errTakesNoCopies) {
+	at, _ := protocol.BackupTime(id)
+	start := backupStart{App: app, Database: database.Path, MadeAt: at, Size: info.Size()}
+	upload, err := startBackup(ctx, watcher, start)
+	if errors.Is(err, errTakesNoBackups) {
 		return errNoTaker
 	}
 	if err == nil {
-		err = sendCopy(ctx, watcher, upload, file, start.Size)
+		err = sendBackup(ctx, watcher, upload, file, start.Size)
 	}
 	if err != nil {
-		slog.Warn("cloud copy: "+build.Name+" cloud got no copy", "app", app, "copy", id, "error", err)
+		slog.Warn("cloud backup: "+build.Name+" cloud got no backup", "app", app, "backup", id, "error", err)
 		return err
 	}
-	slog.Info("cloud copy: sent", "app", app, "database", database.Path, "copy", id, "size", start.Size)
+	slog.Info("cloud backup: sent", "app", app, "database", database.Path, "backup", id, "size", start.Size)
 	return nil
 }
 
-func startCopy(ctx context.Context, watcher Watcher, start copyStart) (copyUpload, error) {
-	var upload copyUpload
-	answer, status, err := callWatcher(ctx, watcher, "/api/copies", start)
+func startBackup(ctx context.Context, watcher Watcher, start backupStart) (backupUpload, error) {
+	var upload backupUpload
+	answer, status, err := callWatcher(ctx, watcher, "/api/backups", start)
 	switch {
 	case err != nil:
 		return upload, err
 	case status == http.StatusNotFound || status == http.StatusPaymentRequired:
-		return upload, errTakesNoCopies
+		return upload, errTakesNoBackups
 	case status == http.StatusTooManyRequests:
-		return upload, fmt.Errorf("the watcher at %s takes no copy right now: %s", watcher.URL, answer)
+		return upload, fmt.Errorf("the watcher at %s takes no backup right now: %s", watcher.URL, answer)
 	case status != http.StatusCreated:
 		return upload, fmt.Errorf("the watcher at %s answered HTTP %d: %s", watcher.URL, status, answer)
 	}
 	if err := json.Unmarshal(answer, &upload); err != nil || upload.ID == "" {
-		return upload, fmt.Errorf("the watcher at %s answered no copy", watcher.URL)
+		return upload, fmt.Errorf("the watcher at %s answered no backup", watcher.URL)
 	}
-	if err := checkCopyURL(upload.URL); err != nil {
+	if err := checkBackupURL(upload.URL); err != nil {
 		return upload, err
 	}
 	return upload, nil
 }
 
-func sendCopy(ctx context.Context, watcher Watcher, upload copyUpload, file *os.File, size int64) error {
+func sendBackup(ctx context.Context, watcher Watcher, upload backupUpload, file *os.File, size int64) error {
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
@@ -108,7 +108,7 @@ func sendCopy(ctx context.Context, watcher Watcher, upload copyUpload, file *os.
 	}
 	request.ContentLength = size
 	request.Header.Set("If-None-Match", "*")
-	response, err := copyClient.Do(request)
+	response, err := backupClient.Do(request)
 	if err != nil {
 		return err
 	}
@@ -117,7 +117,7 @@ func sendCopy(ctx context.Context, watcher Watcher, upload copyUpload, file *os.
 	if response.StatusCode/100 != 2 {
 		return fmt.Errorf("the upload answered HTTP %d: %s", response.StatusCode, strings.TrimSpace(string(answer)))
 	}
-	answer, status, err := callWatcher(ctx, watcher, "/api/copies/"+neturl.PathEscape(upload.ID)+"/done", nil)
+	answer, status, err := callWatcher(ctx, watcher, "/api/backups/"+neturl.PathEscape(upload.ID)+"/done", nil)
 	if err != nil {
 		return err
 	}
@@ -157,15 +157,15 @@ func callWatcher(ctx context.Context, watcher Watcher, path string, body any) ([
 	return bytes.TrimSpace(answer), response.StatusCode, nil
 }
 
-func checkCopyURL(address string) error {
+func checkBackupURL(address string) error {
 	parsed, err := neturl.Parse(address)
 	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil {
-		return errors.New("the address of a copy must be https")
+		return errors.New("the address of a backup must be https")
 	}
 	return nil
 }
 
-var copyClient = &http.Client{
+var backupClient = &http.Client{
 	Transport: &http.Transport{
 		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, Control: refusePrivate}).DialContext,
 		TLSHandshakeTimeout:   10 * time.Second,
@@ -174,7 +174,7 @@ var copyClient = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-var errPrivate = errors.New("the address of a copy is not on the public internet")
+var errPrivate = errors.New("the address of a backup is not on the public internet")
 
 func refusePrivate(_, address string, _ syscall.RawConn) error {
 	host, _, err := net.SplitHostPort(address)
@@ -191,7 +191,7 @@ func refusePrivate(_, address string, _ syscall.RawConn) error {
 type CloudRestore struct {
 	App      string `json:"app"`
 	Database string `json:"database"`
-	Copy     string `json:"copy"`
+	Backup   string `json:"backup"`
 	URL      string `json:"url"`
 	Key      string `json:"key"`
 }
@@ -211,36 +211,36 @@ func CloudRestoreHere(ctx context.Context, dir string, r CloudRestore, out io.Wr
 	if err != nil {
 		return Restored{}, err
 	}
-	if err := checkCopyURL(r.URL); err != nil {
+	if err := checkBackupURL(r.URL); err != nil {
 		return Restored{}, err
 	}
-	fmt.Fprintf(out, "downloading the copy %s from %s cloud\n", r.Copy, build.Name)
-	file, err := a.downloadCopy(ctx, r.URL)
+	fmt.Fprintf(out, "downloading the backup %s from %s cloud\n", r.Backup, build.Name)
+	file, err := a.downloadBackup(ctx, r.URL)
 	if err != nil {
 		return Restored{}, err
 	}
 	defer os.Remove(file.Name())
 	defer file.Close()
-	fmt.Fprintf(out, "restoring %s to %s\n", database.Path, r.Copy)
+	fmt.Fprintf(out, "restoring %s to %s\n", database.Path, r.Backup)
 	undo, err := b.restoreFile(ctx, r.App, database, file, out)
 	if err != nil {
 		return Restored{}, err
 	}
-	return Restored{Database: database.Path, To: r.Copy, Undo: undoPrefix + undo}, nil
+	return Restored{Database: database.Path, To: r.Backup, Undo: undoPrefix + undo}, nil
 }
 
-func (a *apps) downloadCopy(ctx context.Context, address string) (*os.File, error) {
+func (a *apps) downloadBackup(ctx context.Context, address string) (*os.File, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return nil, err
 	}
-	response, err := copyClient.Do(request)
+	response, err := backupClient.Do(request)
 	if err != nil {
-		return nil, fmt.Errorf("download the copy: %w", err)
+		return nil, fmt.Errorf("download the backup: %w", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("download the copy: HTTP %d. The address works for 5 minutes: run the restore again", response.StatusCode)
+		return nil, fmt.Errorf("download the backup: HTTP %d. The address works for 5 minutes: run the restore again", response.StatusCode)
 	}
 	if err := os.MkdirAll(a.tempDir(), 0o700); err != nil {
 		return nil, err
@@ -252,7 +252,7 @@ func (a *apps) downloadCopy(ctx context.Context, address string) (*os.File, erro
 	if _, err := io.Copy(file, response.Body); err != nil {
 		file.Close()
 		os.Remove(file.Name())
-		return nil, fmt.Errorf("download the copy: %w", err)
+		return nil, fmt.Errorf("download the backup: %w", err)
 	}
 	return file, nil
 }
@@ -263,14 +263,14 @@ func (b *backups) restoreFile(ctx context.Context, app string, database protocol
 		return "", err
 	}
 	defer unlockRestore()
-	mark := restoreMark{ID: newRestoreID(), App: app, Database: database.Path, Undo: protocol.NewCopyID(time.Now()), State: protocol.RestoreRunning}
+	mark := restoreMark{ID: newRestoreID(), App: app, Database: database.Path, Undo: protocol.NewBackupID(time.Now()), State: protocol.RestoreRunning}
 	if err := b.writeRestore(mark); err != nil {
 		return "", fmt.Errorf("write the restore down: %w", err)
 	}
 	unlock := b.apps.lock(app)
 	from := source{}
 	if _, err = file.Seek(0, io.SeekStart); err == nil {
-		from.copy, err = DecryptCopy(file, b.key)
+		from.backup, err = DecryptBackup(file, b.key)
 	}
 	if err == nil {
 		err = b.engine(app, database).Restore(ctx, from, mark.Undo)

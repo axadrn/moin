@@ -355,7 +355,7 @@ func printCloud(stdout io.Writer, space cloudWorkspace) {
 	}
 	fmt.Fprintln(stdout, terminal.Bold.Render(cloudName)+"  "+space.Mail+"  "+terminal.Muted.Render(plan))
 	if space.Status == "paid" || space.Storage > 0 {
-		fmt.Fprintln(stdout, terminal.Muted.Render("Copies: "+human.Size(float64(space.Storage))+" of "+human.Size(float64(space.StorageLimit))))
+		fmt.Fprintln(stdout, terminal.Muted.Render("Backups: "+human.Size(float64(space.Storage))+" of "+human.Size(float64(space.StorageLimit))))
 	}
 	if space.Billing != "" {
 		fmt.Fprintln(stdout, terminal.Muted.Render("Billing: "+space.Billing))

@@ -42,7 +42,7 @@ type DeployRecord struct {
 	ImageID string    `json:"image_id,omitempty"`
 	Catalog string    `json:"catalog,omitempty"`
 	From    int       `json:"from,omitempty"`
-	Copies  []string  `json:"copies,omitempty"`
+	Backups []string  `json:"backups,omitempty"`
 	Live    bool      `json:"live,omitempty"`
 }
 

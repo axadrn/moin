@@ -170,10 +170,10 @@ The preflight of step 6 stops a missing or wrong env var. Then the running site 
 | `STRIPE_PRODUCT_ID_PRO` | The product of the paid plan. |
 | `STRIPE_PRICE_ID_PRO_MONTHLY` | Its monthly price. |
 | `STRIPE_PRICE_ID_PRO_YEARLY` | Its yearly price. |
-| `COPIES_ENDPOINT` | The S3 address of the bucket for the copies servers send to moin cloud. |
-| `COPIES_BUCKET` | Its name. |
-| `COPIES_ACCESS_KEY` | A key that may write to it. |
-| `COPIES_SECRET_KEY` | The secret of that key. |
+| `BACKUPS_ENDPOINT` | The S3 address of the bucket for the copies servers send to moin cloud. |
+| `BACKUPS_BUCKET` | Its name. |
+| `BACKUPS_ACCESS_KEY` | A key that may write to it. |
+| `BACKUPS_SECRET_KEY` | The secret of that key. |
 | `LITESTREAM_ENDPOINT` | The S3 address of the bucket of moin.run's own database. |
 | `LITESTREAM_BUCKET` | Its name. |
 | `LITESTREAM_ACCESS_KEY_ID` | A key that may read and write only this bucket. |

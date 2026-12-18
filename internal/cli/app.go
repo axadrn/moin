@@ -25,7 +25,7 @@ var appThing = Thing{Name: "app", Does: "The apps on your servers", Actions: []A
 		{"image", "<image>", "run this image instead of building: the server pulls it, like ghcr.io/you/my-app:1.4, or one only this computer has, like my-app:dev, is sent"},
 		{"catalog", "<name>", "deploy an app of the catalog, like umami, without a repo"},
 		{"domain", "<domain>", "the catalog app's domain, set before it starts, like analytics.example.com"},
-		{"no-copy", "", "deploy without the copy of the databases just before it, when that copy fails"},
+		{"no-backup", "", "deploy without the backup of the databases just before it, when that backup fails"},
 		{"force", "", "deploy even when this folder does not move the app forward: it lacks the live commit, it is another folder of the repo, or the app runs a catalog app or an image"},
 		flagApp, flagServer, flagJSON,
 	}, Check: checkDeploy, Run: deploy},
@@ -50,8 +50,8 @@ var appThing = Thing{Name: "app", Does: "The apps on your servers", Actions: []A
 		{"db", "<name>", "the database, when the app has several"},
 		{"limit", "<n>", "the most rows to show; default " + strconv.Itoa(daemon.SQLLimit)},
 		{"tables", "", "list the tables of the database"},
-		{"write", "", "let the statement change the data: " + build.Name + " asks first and takes a copy"},
-		{"no-copy", "", "with --write: no copy of the database before it"},
+		{"write", "", "let the statement change the data: " + build.Name + " asks first and takes a backup"},
+		{"no-backup", "", "with --write: no backup of the database before it"},
 		flagApp, flagServer, flagYes, flagJSON,
 	}, Run: sqlCommand},
 	{Name: "compose", Reads: true, Needs: []string{"app", "server"}, Does: "The compose file " + build.Name + " runs, to run it elsewhere", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: compose},
@@ -66,7 +66,7 @@ func removeApp(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
 	app := c.App()
 	return onApp(ctx, c, app, func(server string) error {
-		question := fmt.Sprintf("Remove %s from %s? Its containers, images, env and domains go. Its volumes and its copies stay.", app, server)
+		question := fmt.Sprintf("Remove %s from %s? Its containers, images, env and domains go. Its volumes and its backups stay.", app, server)
 		var networks []string
 		for _, network := range networksOf(ctx, server) {
 			if slices.ContainsFunc(network.Apps, func(each daemon.NetworkApp) bool { return each.App == app }) {

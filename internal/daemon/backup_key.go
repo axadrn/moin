@@ -65,7 +65,7 @@ func (b *backups) encrypt(w io.Writer) (io.WriteCloser, error) {
 	return age.Encrypt(w, keys...)
 }
 
-var errWrongKey = errors.New("this key does not open the copy")
+var errWrongKey = errors.New("this key does not open the backup")
 
 var errNoServerKey = errors.New("this server has no backup key")
 
@@ -81,17 +81,17 @@ func (b *backups) decrypt(body io.Reader) (io.Reader, error) {
 		}
 		key = server
 	}
-	return DecryptCopy(body, key)
+	return DecryptBackup(body, key)
 }
 
-func DecryptCopy(body io.Reader, key age.Identity) (io.Reader, error) {
+func DecryptBackup(body io.Reader, key age.Identity) (io.Reader, error) {
 	plain, err := age.Decrypt(body, key)
 	var wrong *age.NoIdentityMatchError
 	if errors.As(err, &wrong) {
 		return nil, errWrongKey
 	}
 	if err != nil {
-		return nil, fmt.Errorf("the copy is not encrypted as it should be: %w", err)
+		return nil, fmt.Errorf("the backup is not encrypted as it should be: %w", err)
 	}
 	return plain, nil
 }

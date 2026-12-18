@@ -316,7 +316,7 @@ func replaceOldKey(ctx context.Context, server, version string, stdin io.Reader,
 		return fmt.Errorf("%s has a backup key of the old kind in %s, and %s %s refuses that line. Update it on a terminal: `%s server update --server %s` makes a new key and shows it once", server, daemon.DefaultConfigFile, build.Name, build.Version, build.Name, server)
 	}
 	warn(stdout, fmt.Sprintf("%s has a backup key of the old kind in %s. %s %s refuses that line.", server, daemon.DefaultConfigFile, build.Name, build.Version))
-	err := confirm(ctx, false, fmt.Sprintf("Your old backup key has not been used since %s. Copies since then open only with the server's own key. Make a new key now?", oldestServer))
+	err := confirm(ctx, false, fmt.Sprintf("Your old backup key has not been used since %s. Backups since then open only with the server's own key. Make a new key now?", oldestServer))
 	if errors.Is(err, errReported) {
 		return fmt.Errorf("%s keeps %s %s. Until it is updated, this CLI cannot run commands on %s. Update it later: `%s server update --server %s`", server, build.Name, version, server, build.Name, server)
 	}
@@ -350,7 +350,7 @@ func checkOldKeys(ctx context.Context, server string) (bool, error) {
 	}
 	found := strings.Fields(string(out))
 	if slices.Contains(found, "server_key") {
-		return false, fmt.Errorf("%s still has a server backup key of the old kind in %s. It opens only copies from before %s. Move it away on the server, like `sudo mv %s /root/backup.key.old`, then update again. The next copy makes a new one", server, serverKeyFile, oldestServer, serverKeyFile)
+		return false, fmt.Errorf("%s still has a server backup key of the old kind in %s. It opens only backups from before %s. Move it away on the server, like `sudo mv %s /root/backup.key.old`, then update again. The next backup makes a new one", server, serverKeyFile, oldestServer, serverKeyFile)
 	}
 	return slices.Contains(found, "backup_key"), nil
 }

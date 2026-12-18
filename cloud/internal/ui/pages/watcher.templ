@@ -9,9 +9,9 @@ import (
 )
 
 type WatcherOverviewProps struct {
-	View   model.WatcherView
-	Base   string
-	Copies string
+	View    model.WatcherView
+	Base    string
+	Backups string
 }
 
 templ WatcherOverview(p WatcherOverviewProps) {
@@ -27,7 +27,7 @@ templ WatcherOverview(p WatcherOverviewProps) {
 		}
 	}
 	@alertsCard(p.View.Outages, 5, p.Base+"/alerts")
-	@backupsCard(p.View.Checks, p.Copies)
+	@backupsCard(p.View.Checks, p.Backups)
 }
 
 type WatcherServerProps struct {
@@ -120,7 +120,7 @@ templ WatcherAlerts(v model.WatcherView) {
 	@components.Card(components.CardProps{Title: "Restore checks"}) {
 		if len(v.Checks) == 0 {
 			@components.Empty() {
-				None yet. Each server tests its newest copies once a day.
+				None yet. Each server tests its newest backups once a day.
 			}
 		} else {
 			@checkRows(v.Checks)
@@ -156,7 +156,7 @@ templ overviewStats(s summary) {
 				case s.FirstRed != "":
 					@components.Status(components.StatusProps{State: components.StateFailed, Text: s.FirstRed + " needs you"})
 				default:
-					@components.Status(components.StatusProps{State: components.StateDone, Text: "copied and proven"})
+					@components.Status(components.StatusProps{State: components.StateDone, Text: "backed up and proven"})
 			}
 		}
 	}
@@ -233,17 +233,17 @@ templ outageRows(outages []model.OutageView) {
 	}
 }
 
-templ backupsCard(checks []model.CheckView, copies string) {
+templ backupsCard(checks []model.CheckView, backups string) {
 	@components.Card(components.CardProps{Title: "Backups"}) {
 		if len(checks) == 0 {
 			@components.Empty() {
-				None yet. Each server tests its newest copies once a day.
+				None yet. Each server tests its newest backups once a day.
 			}
 		} else {
 			@checkRows(newestChecks(checks)) {
-				if copies != "" {
-					@components.RowsMore(components.RowsMoreProps{Href: copies}) {
-						Copies in { build.Name } cloud
+				if backups != "" {
+					@components.RowsMore(components.RowsMoreProps{Href: backups}) {
+						Backups in { build.Name } cloud
 					}
 				}
 			}

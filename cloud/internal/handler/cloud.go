@@ -23,7 +23,7 @@ type Cloud struct {
 	mailLimit *limit
 	ipLimit   *limit
 	Stripe    *service.Stripe
-	Copies    *service.Backups
+	Backups   *service.Backups
 }
 
 func NewCloud(store *service.Store, watchers *service.Watchers, mailer service.Mailer, github *service.GitHub, appURL string, secure bool) *Cloud {

@@ -86,11 +86,11 @@ func run() error {
 	} else if !cfg.Development {
 		slog.Warn("no STRIPE_SECRET_KEY: nobody can subscribe")
 	}
-	if cfg.CopiesBucket != "" {
-		bucket := service.NewBucket(cfg.CopiesEndpoint, cfg.CopiesBucket, cfg.CopiesAccessKey, cfg.CopiesSecretKey)
-		cloud.Copies = service.NewBackups(store, bucket, mail, cfg.AppURL)
+	if cfg.BackupsBucket != "" {
+		bucket := service.NewBucket(cfg.BackupsEndpoint, cfg.BackupsBucket, cfg.BackupsAccessKey, cfg.BackupsSecretKey)
+		cloud.Backups = service.NewBackups(store, bucket, mail, cfg.AppURL)
 	} else if !cfg.Development {
-		slog.Warn("no COPIES_BUCKET: no server can send a copy")
+		slog.Warn("no BACKUPS_BUCKET: no server can send a backup")
 	}
 	site, err := routes.New(cfg, cloud)
 	if err != nil {
@@ -108,8 +108,8 @@ func run() error {
 	watched := make(chan struct{})
 	go func() { watching.Run(ctx); close(watched) }()
 	go cleanUp(ctx, store)
-	if cloud.Copies != nil {
-		go cloud.Copies.Run(ctx)
+	if cloud.Backups != nil {
+		go cloud.Backups.Run(ctx)
 	}
 	failed := make(chan error, 1)
 	go func() { failed <- server.ListenAndServe() }()

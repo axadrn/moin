@@ -75,7 +75,7 @@ func (c *Cloud) CLIWorkspace(w http.ResponseWriter, r *http.Request) {
 	}
 	storage, err := c.store.Storage(space.ID)
 	if err != nil {
-		renderError(w, "the storage of the copies", err)
+		renderError(w, "the storage of the backups", err)
 		return
 	}
 	answer := cliWorkspace{Mail: space.Mail, Status: space.Status, Plan: plan(space), Billing: c.billingURL(space), NeedsYou: view.NeedsYou, Servers: []cliServer{},
