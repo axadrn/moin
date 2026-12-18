@@ -106,7 +106,7 @@ GitHub never touches the server. Nothing goes live when a release comes out.
 
 ### What its owner types
 
-One command, from the owner's laptop:
+One command, from the owner's computer:
 
 ```bash
 tailscale ssh root@<server> /opt/moin/update.sh v1.0.0-beta.43
@@ -243,7 +243,7 @@ The mail goes through Cloudflare Email Sending, with the env vars the site alrea
 
 The copies in the bucket are not encrypted. So only the server holds a key to the bucket. GitHub holds none, not even one that only reads.
 
-To run the check by hand, from the owner's laptop:
+To run the check by hand, from the owner's computer:
 
 ```bash
 tailscale ssh root@<server> /opt/moin/restore-check.sh
