@@ -16,7 +16,9 @@ import (
 func TestVisitCodes(t *testing.T) {
 	up := tlsServer(t, func(http.ResponseWriter, *http.Request) {})
 	bad := tlsServer(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) })
-	hangs := tlsServer(t, func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() })
+	stop := make(chan struct{})
+	hangs := tlsServer(t, func(http.ResponseWriter, *http.Request) { <-stop })
+	t.Cleanup(func() { close(stop) })
 	resets := tlsServer(t, func(w http.ResponseWriter, _ *http.Request) {
 		conn, _, _ := w.(http.Hijacker).Hijack()
 		conn.Close()
