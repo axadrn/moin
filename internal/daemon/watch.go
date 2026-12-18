@@ -175,16 +175,16 @@ func (a *apps) containers(ctx context.Context) map[string]appContainers {
 	}
 	format := `{{index .Config.Labels "com.docker.compose.project"}} {{.State.Status}} {{.State.ExitCode}} {{.RestartCount}}`
 	out, _ := a.output(ctx, "docker", append([]string{"inspect", "-f", format}, strings.Fields(ids)...)...)
-	apps := map[string]string{}
+	apps := map[string]bool{}
 	for _, app := range a.names() {
-		apps[a.projectOf(app)] = app
+		apps[app] = true
 	}
 	for line := range strings.Lines(out) {
 		fields := strings.Fields(line)
-		if len(fields) != 4 || apps[fields[0]] == "" {
+		if len(fields) != 4 || !apps[fields[0]] {
 			continue
 		}
-		app := apps[fields[0]]
+		app := fields[0]
 		state, seen := found[app]
 		if !seen {
 			state.running = true

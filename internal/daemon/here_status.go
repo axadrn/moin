@@ -182,6 +182,6 @@ func backupNeeds(config Config, statuses map[string][]protocol.DatabaseBackup) [
 }
 
 func (a *apps) running(ctx context.Context, app string) bool {
-	ids, err := a.output(ctx, "docker", "compose", "-p", a.projectOf(app), "ps", "--status", "running", "--quiet")
+	ids, err := a.output(ctx, "docker", "compose", "-p", app, "ps", "--status", "running", "--quiet")
 	return err == nil && strings.TrimSpace(ids) != ""
 }

@@ -74,7 +74,7 @@ func (a *apps) logs(ctx context.Context, request protocol.LogsRequest) (protocol
 		return protocol.LogsResult{}, errors.New("invalid app name")
 	}
 	tail := min(max(request.Tail, 1), 1000)
-	output, err := a.output(ctx, "docker", "compose", "-p", a.projectOf(request.App), "logs", "--no-color", "--timestamps", "--tail", strconv.Itoa(tail))
+	output, err := a.output(ctx, "docker", "compose", "-p", request.App, "logs", "--no-color", "--timestamps", "--tail", strconv.Itoa(tail))
 	if err != nil {
 		return protocol.LogsResult{}, err
 	}
@@ -91,7 +91,7 @@ func (a *apps) remove(ctx context.Context, app string) ([]string, error) {
 	}
 	defer a.lock(app)()
 	networks := a.networkList(app)
-	err := a.downProject(ctx, a.projectOf(app), "--rmi", "all", "--remove-orphans")
+	err := a.downProject(ctx, app, "--rmi", "all", "--remove-orphans")
 	if err != nil {
 		return nil, err
 	}
