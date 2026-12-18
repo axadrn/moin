@@ -70,7 +70,7 @@ func sshTarget(server string) (target, address string) {
 func sshRun(ctx context.Context, server, line string, stdin io.Reader, stdout, stderr io.Writer) error {
 	cmd := sshCommand(ctx, server, asRoot(line), false)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
-	return sshError(server, cmd.Run())
+	return sshError(server, line, cmd.Run())
 }
 
 func sshOutput(ctx context.Context, server, line string, stdin io.Reader) ([]byte, error) {
@@ -133,10 +133,13 @@ func unreachable(err error) string {
 	return "unreachable"
 }
 
-func sshError(server string, err error) error {
+func sshError(server, line string, err error) error {
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) {
 		return err
+	}
+	if exit.ExitCode() == otherVersionCode && strings.HasPrefix(line, hereLine()) {
+		return otherVersion(server)
 	}
 	switch exit.ExitCode() {
 	case 255:
@@ -150,8 +153,6 @@ func sshError(server string, err error) error {
 		return errNoApp
 	case needsKeyCode:
 		return daemon.ErrNeedsYourKey
-	case otherVersionCode:
-		return otherVersion(server)
 	}
 	return exitCode(exit.ExitCode())
 }
@@ -165,15 +166,16 @@ func sshJSON(ctx context.Context, server string, args []string, stdin io.Reader,
 }
 
 func quietJSON(ctx context.Context, server string, args []string, value any) error {
-	cmd := sshCommand(ctx, server, asRoot(hereLine(args...)), false)
+	line := hereLine(args...)
+	cmd := sshCommand(ctx, server, asRoot(line), false)
 	cmd.Args = slices.Insert(cmd.Args, 1, "-o", "BatchMode=yes")
 	out, err := cmd.Output()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() == 255 {
-		return fmt.Errorf("%w. If your key has a passphrase, load it first with `ssh-add`", sshError(server, err))
+		return fmt.Errorf("%w. If your key has a passphrase, load it first with `ssh-add`", sshError(server, line, err))
 	}
 	if err != nil {
-		return sshError(server, err)
+		return sshError(server, line, err)
 	}
 	return readAnswer(server, out, value)
 }

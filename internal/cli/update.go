@@ -17,6 +17,7 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 var updateThing = Thing{Name: "update", Does: "Update this CLI, then every server", Actions: []Action{
@@ -177,25 +178,31 @@ func updateServers(ctx context.Context, stdin io.Reader, stdout io.Writer) error
 	if err != nil {
 		return err
 	}
-	var missed []string
-	for i, server := range servers {
+	var left []string
+	why := map[string]error{}
+	for _, server := range servers {
 		info, err := probe(ctx, server)
+		if err == nil {
+			err = updateServer(ctx, server, info, stdin, stdout)
+		}
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if err != nil {
-			if ctx.Err() != nil {
-				return ctx.Err()
-			}
-			warn(stdout, explain(err))
-			missed = append(missed, server)
-			continue
-		}
-		if err := updateServer(ctx, server, info, stdin, stdout); err != nil {
-			return fmt.Errorf("%w. Not updated yet: %s", err, strings.Join(append(missed, servers[i:]...), ", "))
+			left = append(left, server)
+			why[server] = err
 		}
 	}
-	if len(missed) > 0 {
-		return fmt.Errorf("could not reach %s. Run `%s update` again when it is back", strings.Join(missed, ", "), build.Name)
+	if len(left) == 0 {
+		return nil
 	}
-	return nil
+	fmt.Fprintln(stdout)
+	warn(stdout, "Not updated: "+strings.Join(left, ", ")+".")
+	for _, server := range left {
+		fmt.Fprintln(stdout, "  "+terminal.Bold.Render(server)+": "+commands(stdout, explain(why[server])))
+		fmt.Fprintln(stdout, "  "+command(stdout, build.Name+" server update --server "+server))
+	}
+	return errReported
 }
 
 func updateServerCommand(ctx context.Context, c *Call) error {
@@ -283,23 +290,32 @@ func updateServer(ctx context.Context, server string, info serverInfo, stdin io.
 	}
 	step(stdout, "putting %s %s on %s, it runs %s now", build.Name, build.Version, server, info.version)
 	if err := installMoin(ctx, server, info.arch); err != nil {
+		if oldKey {
+			hint(stdout, "Your new backup key is in use already. Once "+server+" is updated, confirm it with", build.Name+" backup confirm --server "+server)
+		}
 		return err
 	}
 	done(stdout, "%s runs %s %s", server, build.Name, build.Version)
-	if oldKey {
-		return confirmNewKey(ctx, server, stdin, stdout)
+	if !oldKey {
+		return nil
+	}
+	if err := confirmNewKey(ctx, server, stdin, stdout); err != nil {
+		if ctx.Err() == nil && !errors.Is(err, errReported) {
+			warn(stdout, explain(err))
+		}
+		hint(stdout, "Confirm your new backup key later with", build.Name+" backup confirm --server "+server)
 	}
 	return nil
 }
 
 func replaceOldKey(ctx context.Context, server, version string, stdin io.Reader, stdout io.Writer) error {
 	if !shows(stdin, stdout) {
-		return fmt.Errorf("%s has a backup key of the old kind, and %s %s needs a post-quantum one. Update it on a terminal: `%s server update --server %s` makes a new key and shows it once", server, build.Name, build.Version, build.Name, server)
+		return fmt.Errorf("%s has a backup key of the old kind in %s, and %s %s refuses that line. Update it on a terminal: `%s server update --server %s` makes a new key and shows it once", server, daemon.DefaultConfigFile, build.Name, build.Version, build.Name, server)
 	}
-	warn(stdout, fmt.Sprintf("%s has a backup key of the old kind. %s %s needs a post-quantum one.", server, build.Name, build.Version))
-	err := confirm(ctx, false, replaceKey(server))
+	warn(stdout, fmt.Sprintf("%s has a backup key of the old kind in %s. %s %s refuses that line.", server, daemon.DefaultConfigFile, build.Name, build.Version))
+	err := confirm(ctx, false, fmt.Sprintf("Your old backup key has not been used since %s. Copies since then open only with the server's own key. Make a new key now?", oldestServer))
 	if errors.Is(err, errReported) {
-		return fmt.Errorf("%s keeps %s %s and its old backup key. Nothing changed", server, build.Name, version)
+		return fmt.Errorf("%s keeps %s %s. Until it is updated, this CLI cannot run commands on %s. Update it later: `%s server update --server %s`", server, build.Name, version, server, build.Name, server)
 	}
 	if err != nil {
 		return err
@@ -312,7 +328,10 @@ func replaceOldKey(ctx context.Context, server, version string, stdin io.Reader,
 	if err != nil {
 		return err
 	}
-	return sshRun(ctx, server, shellJoin([]string{remoteBinary, "here", "bucket", "key", "set"}), bytes.NewReader(body), io.Discard, os.Stderr)
+	if err := sshRun(ctx, server, shellJoin([]string{remoteBinary, "here", "bucket", "key", "set"}), bytes.NewReader(body), io.Discard, os.Stderr); err != nil {
+		return fmt.Errorf("%w. The key shown above is not in use: throw it away", err)
+	}
+	return nil
 }
 
 var serverKeyFile = path.Join(path.Dir(daemon.DefaultConfigFile), "backup.key")

@@ -241,6 +241,9 @@ func addServer(ctx context.Context, c *Call) error {
 		return err
 	}
 	if info.version != "" && info.version != build.Version {
+		if build.IsRelease(info.version) && build.NewerVersion(oldestServer, info.version) {
+			return fmt.Errorf("%s runs %s %s, too old for this CLI. Download %s %s from %s/tag/%s, run its `update --server %s`, then `%s server add %s` again", line.target, build.Name, info.version, build.Name, oldestServer, build.Releases, oldestServer, line.target, build.Name, line.target)
+		}
 		if build.NewerVersion(info.version, build.Version) {
 			return fmt.Errorf("%s runs %s %s, newer than this CLI. Run `%s update`, then add it again: `%s server add %s`", line.target, build.Name, info.version, build.Name, build.Name, line.target)
 		}

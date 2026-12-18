@@ -310,7 +310,7 @@ func probe(ctx context.Context, server string) (serverInfo, error) {
 	line := "uname -m; command -v docker >/dev/null && echo docker; " + remoteBinary + " version 2>/dev/null | head -n 1; true"
 	out, err := sshCommand(ctx, server, line, false).Output()
 	if err != nil {
-		return serverInfo{}, sshError(server, err)
+		return serverInfo{}, sshError(server, line, err)
 	}
 	info := serverInfo{}
 	for i, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {

@@ -74,8 +74,11 @@ func TestHereLineChecksTheVersion(t *testing.T) {
 			t.Errorf("%q: ran %q", test.says, out)
 		}
 	}
-	err := sshError("web-1", exec.Command("sh", "-c", "exit 95").Run())
+	err := sshError("web-1", hereLine("apps"), exec.Command("sh", "-c", "exit 95").Run())
 	if !errors.As(err, new(otherVersion)) || !strings.Contains(err.Error(), "`"+build.Name+" update`") {
-		t.Errorf("exit 95 says %v", err)
+		t.Errorf("exit 95 of a here line says %v", err)
+	}
+	if err := sshError("web-1", "docker load", exec.Command("sh", "-c", "exit 95").Run()); err != exitCode(95) {
+		t.Errorf("exit 95 of another line says %v", err)
 	}
 }
