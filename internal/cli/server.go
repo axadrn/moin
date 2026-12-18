@@ -31,10 +31,7 @@ var serverThing = Thing{Name: "server", Does: "Your servers", Actions: []Action{
 		{"tunnel", "off", "off: the web on ports 80 and 443 again, not through the tunnel"},
 		flagServer,
 	}, Run: secure},
-	{Name: "update", Needs: []string{"server"}, Does: "Update a server to this CLI's version", Flags: []Flag{
-		{"public-key", "<age1pq1…>", "the public half of a post-quantum backup key you have, for a server with none or one of the old kind"},
-		flagServer,
-	}, Run: updateServerCommand},
+	{Name: "update", Needs: []string{"server"}, Does: "Update a server to this CLI's version", Flags: []Flag{flagServer}, Run: updateServerCommand},
 }}
 
 const statusTimeout = 15 * time.Second

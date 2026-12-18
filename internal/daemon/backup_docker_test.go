@@ -115,7 +115,7 @@ func (test *backupTest) running() bool {
 func (test *backupTest) putBroken() {
 	test.t.Helper()
 	_, folder, _ := test.b.where(test.app, test.database)
-	key := folder + "/" + protocol.CopyFile(protocol.NewCopyID(time.Now().Add(time.Minute)), test.database.Kind, false)
+	key := folder + "/" + protocol.CopyFile(protocol.NewCopyID(time.Now().Add(time.Minute)), test.database.Kind)
 	var body bytes.Buffer
 	encrypted, err := test.b.encrypt(&body)
 	if err != nil {
@@ -184,7 +184,7 @@ func TestBackupSQLite(t *testing.T) {
 
 	write(`INSERT INTO notes (body) VALUES ('a'), ('b')`)
 	test.b.tick(test.ctx)
-	if copies := test.copies(); len(copies) != 1 || copies[0].Plain {
+	if copies := test.copies(); len(copies) != 1 {
 		t.Fatalf("the first copy: %+v", copies)
 	}
 	if status := test.b.status(test.ctx, app, test.database, false); status.CheckedCopy != test.copies()[0].ID || status.CheckError != "" {
@@ -203,10 +203,10 @@ func TestBackupSQLite(t *testing.T) {
 	second := test.copyNow()
 
 	_, folder, _ := test.b.where(app, test.database)
-	old := time.Now().Add(-3 * day).UTC().Format(protocol.CopyIDLayout)
-	s3Client(test.bucket).PutObject(test.ctx, &s3.PutObjectInput{Bucket: aws.String("moin-test"), Key: aws.String(folder + "/" + protocol.CopyFile(old, "", true)), Body: strings.NewReader("old")})
-	if listed := test.copies(); listed[len(listed)-1].ID != old || !listed[len(listed)-1].Plain {
-		t.Fatalf("a plain copy from before is not listed: %+v", listed)
+	old := protocol.NewCopyID(time.Now().Add(-3 * day))
+	s3Client(test.bucket).PutObject(test.ctx, &s3.PutObjectInput{Bucket: aws.String("moin-test"), Key: aws.String(folder + "/" + protocol.CopyFile(old, test.database.Kind)), Body: strings.NewReader("old")})
+	if listed := test.copies(); listed[len(listed)-1].ID != old {
+		t.Fatalf("an old copy is not listed: %+v", listed)
 	}
 	write(`INSERT INTO notes (body) VALUES ('d')`)
 	third := test.copyNow()
@@ -314,6 +314,51 @@ func TestBackupSQLite(t *testing.T) {
 	test.b.mu.Unlock()
 	if copied.After(time.Now()) {
 		t.Fatalf("the copies wait for one from the future: %v", copied)
+	}
+}
+
+func TestBackupBeforeCatalogUpdate(t *testing.T) {
+	defer func(stable, window time.Duration) { stableFor, startWindow = stable, window }(stableFor, startWindow)
+	stableFor, startWindow = time.Second, 30*time.Second
+	dir := t.TempDir()
+	os.Chmod(dir, 0o777)
+	live := filepath.Join(dir, "app.db")
+	app := fmt.Sprintf("bk-update-%d", time.Now().UnixNano()%1e6)
+	compose := map[string]any{"services": map[string]any{"web": map[string]any{"image": "alpine:latest", "command": []string{"sleep", "infinity"}, "init": true}}}
+	database := protocol.Database{Path: "/data/app.db", HostPath: live}
+	test := newBackupTest(t, app, compose, database)
+	t.Cleanup(func() { exec.Command("docker", "compose", "-p", app, "down", "--volumes", "--remove-orphans").Run() })
+	db, err := sql.Open("sqlite", "file:"+live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(`CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT); INSERT INTO notes (body) VALUES ('a')`)
+	db.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	start := test.a.newStart(app)
+	start.Number, start.Source, start.Catalog, start.Pull = 2, "catalog", "umami", true
+	record, err := test.a.startRecord(start, func(string, ...any) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	release, err := test.a.newRelease(start, record)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saveJSON(release.composeJSON, compose)
+	release.detected = protocol.Detected{Service: "web", Databases: []protocol.Database{database}}
+	if err := changeRelease(release.dir, func(r *releaseJSON) { r.Detected = release.detected }); err != nil {
+		t.Fatal(err)
+	}
+	before := len(test.copies())
+	if err := test.a.startRelease(test.ctx, test.b, release); err != nil {
+		t.Fatal(err)
+	}
+	if len(test.copies()) != before+1 || len(release.record.Copies) != 1 {
+		t.Fatalf("the update of a catalog app made no copy of its database before it: %v", release.record.Copies)
 	}
 }
 
@@ -496,7 +541,7 @@ func mustCopy(t *testing.T, test *backupTest, id string) source {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { body.Close() })
-	plain, err := test.b.decrypt(copy, body)
+	plain, err := test.b.decrypt(body)
 	if err != nil {
 		t.Fatal(err)
 	}

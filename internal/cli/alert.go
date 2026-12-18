@@ -20,7 +20,7 @@ var alertThing = Thing{Name: "alert", Does: "Where alerts go", Actions: []Action
 	{Does: "Where alerts go", Flags: []Flag{flagServer, flagJSON}, Run: alerts},
 	{Name: "add", Args: "<telegram|slack|discord|webhook|email>", Needs: []string{"server"}, Does: "Send alerts to one more place", Flags: []Flag{
 		{"token", "<bot-token>", "the token of your Telegram bot"},
-		{"chat-id", "<id>", "the Telegram chat the alerts go to"},
+		{"chat-id", "<id>", "the Telegram chat the alerts go to, found for you on a terminal"},
 		{"url", "<url>", "the webhook URL of Slack, Discord or your own"},
 		{"to", "<address>", "the address the emails go to"},
 		{"smtp", "<host:port>", "the SMTP server that sends the emails, like smtp.example.com:587"},
@@ -145,9 +145,12 @@ func askAlert(ctx context.Context, on tty, destination *alert.Destination) error
 		question := "The " + each.flag + " for " + destination.Kind + ":"
 		var answer string
 		var err error
-		if each.flag == "token" {
+		switch each.flag {
+		case "token":
 			answer, err = on.secret(ctx, question)
-		} else {
+		case "chat-id":
+			answer, err = telegramChat(ctx, on, destination.Token)
+		default:
 			answer, err = on.input(ctx, question, "")
 		}
 		if err != nil {
@@ -166,6 +169,24 @@ func askAlert(ctx context.Context, on tty, destination *alert.Destination) error
 		destination.From = from
 	}
 	return nil
+}
+
+func telegramChat(ctx context.Context, on tty, token string) (string, error) {
+	bot, err := alert.TelegramBot(ctx, token)
+	if err != nil {
+		return "", err
+	}
+	step(on.out, "Send @%s a message now, or add it to your group or channel", bot)
+	var chat alert.Chat
+	err = task(on.out, "waiting for a message to @"+bot, func() (err error) {
+		chat, err = alert.TelegramChat(ctx, token)
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	done(on.out, "Found %s (%s)", chat.Name(), chat.Type)
+	return strconv.FormatInt(chat.ID, 10), nil
 }
 
 func removeAlert(ctx context.Context, c *Call) error {

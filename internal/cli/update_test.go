@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -85,5 +86,31 @@ func TestEmptyFlagStops(t *testing.T) {
 	}
 	if ran := readFile(t, runs); ran != "" {
 		t.Errorf("ssh ran %q, want nothing", ran)
+	}
+}
+
+func TestUpdateStopsOnAnOldKey(t *testing.T) {
+	dir := t.TempDir()
+	config, key := filepath.Join(dir, "config.yml"), filepath.Join(dir, "backup.key")
+	for _, test := range []struct{ config, key, want string }{
+		{"", "", ""},
+		{"backup_key:\n    public: age1pq1new\n", "AGE-SECRET-KEY-PQ-1NEW\n", ""},
+		{"backup_key:\n    public: age1old\n", "AGE-SECRET-KEY-PQ-1NEW\n", "backup_key"},
+		{"backup_key:\n    public: age1pq1new\n", "AGE-SECRET-KEY-1OLD\n", "server_key"},
+	} {
+		os.Remove(config)
+		os.Remove(key)
+		if test.config != "" {
+			os.WriteFile(config, []byte(test.config), 0o600)
+			os.WriteFile(key, []byte(test.key), 0o600)
+		}
+		out, err := exec.Command("sh", "-c", oldKeysLine(config, key)).Output()
+		if got := strings.TrimSpace(string(out)); err != nil || got != test.want {
+			t.Errorf("config %q, key %q: found %q %v, want %q", test.config, test.key, got, err, test.want)
+		}
+	}
+	fakeSSH(t, "backup_key\n")
+	if err := checkOldKeys(t.Context(), "web-1"); err == nil || !strings.Contains(err.Error(), "backup set --server web-1 --new-key") {
+		t.Fatalf("an old backup key: %v", err)
 	}
 }
