@@ -29,22 +29,7 @@ Nothing guards the rest. There is no firewall yet. Every program that listens on
 
 Bots try every address on the internet, all day. A new server gets its first knocks within minutes. They try SSH passwords. They try databases. They try admin pages.
 
-They don't pick you. They try everyone. moin counts the knocks once public SSH is closed:
-
-```bash
-moin knocks --server my-server
-```
-
-```text
-my-server
-PORT       HOUR   TODAY   7 DAYS   YEAR      TOTAL     PER MINUTE
-ssh        47     1,120   7,904    131,220   240,017   0.8
-postgres   6      142     1,003    17,436    30,551    0.1
-all        71     1,843   12,880   212,904   389,117   1.2
-Connection attempts, all dropped. Counted since March 2, 2026.
-```
-
-That is a normal server. It is the noise of the internet. [Knocks](/docs/security#knocks)
+They don't pick you. They try everyone. That is the noise of the internet.
 
 ## Why close them
 

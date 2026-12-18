@@ -30,7 +30,7 @@ Every command for one app names it with `--app` and its server with `--server`: 
 - A word the command does not take, like `moin logs my-app`, stops with the command's usage. It never acts.
 - An empty `--app` or `--server`, like `--server "$SERVER"` with nothing in `$SERVER`, stops too. It is never read as left out.
 - A command moin prints for you is built from the command's own words, `--app`, `--server` and placeholders like `<domain>`. It never repeats what you typed, which may hold a secret. Only a server this laptop has is named.
-- A list shows everything without flags: `moin apps`, `moin domains`, `moin networks`, `moin env`, `moin deploys`, `moin backups`, `moin keys`, `moin registry`, `moin alerts`, `moin knocks`. `--app` and `--server` narrow it.
+- A list shows everything without flags: `moin apps`, `moin domains`, `moin networks`, `moin env`, `moin deploys`, `moin backups`, `moin keys`, `moin registry`, `moin alerts`. `--app` and `--server` narrow it.
 - A server is known by its own name, like `my-server`. The name lives on the server. `moin servers add <user@host>` adds it to this laptop, and only names this laptop has work. Any other word stops, with the names this laptop has.
 - moin keeps your servers in `~/.config/moin/servers`, one per line: the name, how this laptop reaches it with `ssh`, like `root@203.0.113.7`, and its tailnet address once `moin secure` closed public SSH. Which app runs where, your servers know. moin asks them.
 
@@ -74,7 +74,7 @@ moin
 It has three tabs. The top line says which one is open and what needs you.
 
 - **Apps**: every app, by server, with its state and release. On the right: its address, its deploys and its backups.
-- **Servers**: every server, with its apps, its watchers, its SSH and its knocks. An outdated server says so, with `moin update --server <server>`.
+- **Servers**: every server, with its apps, its watchers and its SSH. An outdated server says so, with `moin update --server <server>`.
 - **Backups**: every app with a database, its copies and the last restore check.
 
 Pick an app and press Enter: its logs, following. `esc` goes back.
@@ -128,7 +128,7 @@ my-server   my-app   v4       ● running   https://my-app.203-0-113-7.sslip.io
 - An app that crashed, an app with no backup yet, a daily check that did not prove today's copy, a backup key you have not made or confirmed.
 - A port an app publishes to the internet, past the proxy. Port 22 open to the internet, Tailscale that does not run, a Tailscale key that expires within two weeks.
 - A server that no watcher watches, or one that does not answer.
-- Muted: an app you stopped, with `moin start --app <app> --server <server>`, an outdated server, with `moin update --server <server>`, and the knocks of the day. [Knocks](/docs/security#knocks)
+- Muted: an app you stopped, with `moin start --app <app> --server <server>`, and an outdated server, with `moin update --server <server>`.
 
 With `--json`, each server has `latest`, the newest release moin knows, and `outdated`.
 
@@ -251,7 +251,7 @@ In a script, `moin backups set --bucket` takes `--endpoint` and `--access-key` t
 | Command | What it does |
 | --- | --- |
 | `moin update` | update the CLI on your laptop to the newest release |
-| `moin update --server <server>` | put the version of your CLI on the server. A server with a backup key from before gets a new one, shown once on a terminal, or `--public-key age1pq1…` for one you have. [Keys from before](/docs/backups#keys-from-before) |
+| `moin update --server <server>` | put the version of your CLI on the server. A server with a backup key from before gets a new one, shown once on a terminal, or `--public-key age1pq1…` for one you have. [Keys from before](/docs/backups#keys-from-before) A server older than v1.0.0-beta.48 is too old for it: download moin v1.0.0-beta.48 from [GitHub](https://github.com/axadrn/moin/releases/tag/v1.0.0-beta.48), run its `update --server <server>`, then `moin update --server <server>` again. Do not uninstall moin or add the server again |
 | `moin update --app <app> --server <server>` | a [catalog](/docs/catalog#update-one) app to the newest images of its version, after a copy of its databases. `--version 2.15.1` picks one |
 | `moin daemon uninstall` | on the server: remove moin. The apps keep running |
 | `moin daemon uninstall --apps` | on the server: remove moin and every app, with its data |
@@ -265,7 +265,6 @@ In a script, `moin backups set --bucket` takes `--endpoint` and `--access-key` t
 | `moin secure --server <server>` | SSH only over Tailscale, the web through a Cloudflare Tunnel, a firewall for the rest |
 | `moin secure --server <server> --tunnel off` | the web on ports 80 and 443 again, not through the tunnel |
 | `moin unlock` | on the server, in your provider's web console: open port 22 again |
-| `moin knocks` | the connection attempts the firewall of each server dropped, by port. `--server` narrows it to one |
 
 [Security](/docs/security)
 
@@ -309,7 +308,7 @@ moin --json
 moin backups --app my-app --server my-server --json
 ```
 
-A list is always a list, also with one entry. `moin backups --json` has `servers`, one entry per server it shows with where its copies go and your backup key, and `apps`, one entry per app with its server, schedule and databases. `moin domains --json`, `moin env --json` and `moin deploys --json` have one per app too, each with its server and app. `moin networks --json`, `moin keys --json`, `moin registry --json`, `moin alerts --json` and `moin knocks --json` have one per server.
+A list is always a list, also with one entry. `moin backups --json` has `servers`, one entry per server it shows with where its copies go and your backup key, and `apps`, one entry per app with its server, schedule and databases. `moin domains --json`, `moin env --json` and `moin deploys --json` have one per app too, each with its server and app. `moin networks --json`, `moin keys --json`, `moin registry --json` and `moin alerts --json` have one per server.
 
 `moin deploy`, `moin rollback`, `moin backups add` and `moin backups restore` take it too. Then the log goes to stderr, and stdout holds only the JSON.
 

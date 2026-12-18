@@ -19,7 +19,6 @@ import (
 const (
 	tailscalePort    = "41641"
 	tailnetInterface = "tailscale0"
-	newConnection    = "tcp flags & (syn | ack) == syn"
 )
 
 var (
@@ -61,16 +60,12 @@ func firewallRules(config SecurityConfig, web bool) string {
 	}
 	var rules strings.Builder
 	fmt.Fprintf(&rules, "table inet %s {\n", firewallTable)
-	for _, knock := range knockNames() {
-		fmt.Fprintf(&rules, "\tcounter %s {\n\t}\n", knockCounter(knock))
-	}
 	rule := func(text string) { rules.WriteString("\t\t" + text + "\n") }
 	rules.WriteString("\tchain input {\n")
 	if !config.Firewall {
 		rule("type filter hook input priority filter; policy accept;")
 		rule("ct state established,related accept")
 		rule("iif lo accept")
-		rule(fmt.Sprintf("iifname != %q tcp dport 22 %s counter name %s drop", tailnetInterface, newConnection, knockCounter("ssh")))
 		rule(fmt.Sprintf("iifname != %q tcp dport 22 drop", tailnetInterface))
 		rules.WriteString("\t}\n}\n")
 		return rules.String()
@@ -90,13 +85,6 @@ func firewallRules(config SecurityConfig, web bool) string {
 		number, protocol, _ := strings.Cut(port, "/")
 		rule(fmt.Sprintf("%s dport %s accept", protocol, number))
 	}
-	for _, knock := range knockPorts {
-		closed := slices.DeleteFunc(slices.Clone(knock.Ports), func(port int) bool { return slices.Contains(open, fmt.Sprintf("%d/tcp", port)) })
-		if len(closed) > 0 {
-			rule(fmt.Sprintf("tcp dport %s %s counter name %s drop", portSet(closed), newConnection, knockCounter(knock.Name)))
-		}
-	}
-	rule(fmt.Sprintf("%s counter name %s drop", newConnection, knockCounter(knockOther)))
 	rules.WriteString("\t}\n")
 	rules.WriteString("\tchain forward {\n")
 	rule("type filter hook forward priority filter - 1; policy accept;")
@@ -109,17 +97,6 @@ func firewallRules(config SecurityConfig, web bool) string {
 	rule("ct status dnat drop")
 	rules.WriteString("\t}\n}\n")
 	return rules.String()
-}
-
-func portSet(ports []int) string {
-	if len(ports) == 1 {
-		return fmt.Sprint(ports[0])
-	}
-	words := make([]string, len(ports))
-	for i, port := range ports {
-		words[i] = fmt.Sprint(port)
-	}
-	return "{ " + strings.Join(words, ", ") + " }"
 }
 
 var errNoNft = errors.New("nftables is not installed. Install the package nftables")
@@ -284,7 +261,7 @@ func (p PublishedPort) Text() string {
 
 func (a *apps) published(ctx context.Context) map[string][]PublishedPort {
 	found := map[string][]PublishedPort{}
-	if config, _, _ := loadSecurity(filepath.Dir(a.dir)); config.Firewall && tableLoaded(ctx) {
+	if config, _, _ := loadSecurity(); config.Firewall && tableLoaded(ctx) {
 		return found
 	}
 	out, err := a.output(ctx, "docker", "ps", "--filter", "label=com.docker.compose.project", "--format", `{{.Label "com.docker.compose.project"}} {{.Label "com.docker.compose.service"}} {{.Ports}}`)

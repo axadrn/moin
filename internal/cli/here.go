@@ -35,9 +35,6 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	dir := daemon.StateDir()
 	log := os.Stderr
 	verb, args := args[0], args[1:]
-	if err := daemon.MoveToAppJSON(dir); err != nil {
-		return err
-	}
 	name := func() (string, error) { return hereApp(newFlags("here "+verb, "here "+verb+" <name>"), args) }
 	switch verb {
 	case "apps":
@@ -188,9 +185,6 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		return herePassword(ctx, dir, args, stdin, stdout)
 	case "sql":
 		return hereSQL(ctx, dir, args, stdin, stdout)
-	case "knocks":
-		value, err := daemon.KnocksHere(dir)
-		return respond(stdout, value, err)
 	}
 	return fmt.Errorf("%s on this server does not know `here %s`: put the CLI's version here with `%s update --server <server>`", build.Name, verb, build.Name)
 }

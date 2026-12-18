@@ -479,11 +479,6 @@ func (m *model) serverFacts(width int) []string {
 	} else {
 		lines = append(lines, fact("SSH", terminal.Done("only over Tailscale")))
 	}
-	knocks := terminal.Muted.Render("none today")
-	if status.KnocksToday > 0 {
-		knocks = human.Knocks(status.KnocksToday)
-	}
-	lines = append(lines, fact("Knocks", knocks))
 	return append(lines, needSection(status.Needs, width)...)
 }
 

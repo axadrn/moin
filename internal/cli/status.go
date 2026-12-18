@@ -251,9 +251,6 @@ func addServerCommand(ctx context.Context, args []string, stdin io.Reader, stdou
 	if err != nil {
 		return err
 	}
-	if oldDaemon(info.version) {
-		return oldDaemonError(server, info.version)
-	}
 	var status daemon.Status
 	tooOld := false
 	if info.version != "" {
@@ -462,9 +459,6 @@ func printNeeds(stdout io.Writer, rows []serverRow, latest string) {
 		if build.NewerVersion(latest, row.status.Version) {
 			lines = append(lines, outdatedLine(stdout, row.server, latest))
 		}
-		if row.status.KnocksToday > 0 {
-			lines = append(lines, terminal.Muted.Render(row.server+": "+human.Knocks(row.status.KnocksToday)))
-		}
 	}
 	if len(lines) == 0 {
 		return
@@ -529,21 +523,20 @@ func printApps(stdout io.Writer, rows []serverRow) {
 }
 
 type serverJSON struct {
-	Server      string             `json:"server"`
-	Version     string             `json:"version,omitempty"`
-	Latest      string             `json:"latest"`
-	Outdated    bool               `json:"outdated"`
-	Error       string             `json:"error,omitempty"`
-	Apps        []daemon.AppStatus `json:"apps"`
-	Watchers    []string           `json:"watchers"`
-	PublicSSH   bool               `json:"public_ssh"`
-	KnocksToday int64              `json:"knocks_today"`
+	Server    string             `json:"server"`
+	Version   string             `json:"version,omitempty"`
+	Latest    string             `json:"latest"`
+	Outdated  bool               `json:"outdated"`
+	Error     string             `json:"error,omitempty"`
+	Apps      []daemon.AppStatus `json:"apps"`
+	Watchers  []string           `json:"watchers"`
+	PublicSSH bool               `json:"public_ssh"`
 }
 
 func overviewJSON(rows []serverRow, latest string) []serverJSON {
 	list := []serverJSON{}
 	for _, row := range rows {
-		entry := serverJSON{Server: row.server, Version: row.status.Version, Latest: latest, Outdated: build.NewerVersion(latest, row.status.Version), Apps: row.status.Apps, Watchers: row.status.Watchers, PublicSSH: row.status.PublicSSH, KnocksToday: row.status.KnocksToday}
+		entry := serverJSON{Server: row.server, Version: row.status.Version, Latest: latest, Outdated: build.NewerVersion(latest, row.status.Version), Apps: row.status.Apps, Watchers: row.status.Watchers, PublicSSH: row.status.PublicSSH}
 		if row.err != nil {
 			entry.Error = explain(row.err)
 		}

@@ -29,7 +29,6 @@ type ServerView struct {
 	Problems             []Need
 	OK                   bool
 	Apps                 []AppView
-	Knocks               *report.Knocks
 	Outdated             bool
 	Latest               string
 }
@@ -133,7 +132,7 @@ func (w *Watcher) serverView(name string, now time.Time) ServerView {
 	if srv == nil {
 		return ServerView{Name: name, State: "no report yet", Problem: &Need{What: "No report yet.", Command: w.Connect(name)}}
 	}
-	server := ServerView{Name: name, Version: srv.Report.Version, State: "last report " + ago(now, srv.Received), Reported: human.Ago(srv.Received, now), Knocks: srv.Report.Knocks}
+	server := ServerView{Name: name, Version: srv.Report.Version, State: "last report " + ago(now, srv.Received), Reported: human.Ago(srv.Received, now)}
 	if build.NewerVersion(w.latest, srv.Report.Version) {
 		server.Outdated, server.Latest = true, w.latest
 	}

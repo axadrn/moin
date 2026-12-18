@@ -13,14 +13,13 @@ import (
 )
 
 type Status struct {
-	Name        string      `json:"name"`
-	Version     string      `json:"version"`
-	Apps        []AppStatus `json:"apps"`
-	Watchers    []string    `json:"watchers"`
-	Needs       []Need      `json:"needs,omitempty"`
-	PublicSSH   bool        `json:"public_ssh"`
-	Tunnel      *bool       `json:"tunnel"`
-	KnocksToday int64       `json:"knocks_today"`
+	Name      string      `json:"name"`
+	Version   string      `json:"version"`
+	Apps      []AppStatus `json:"apps"`
+	Watchers  []string    `json:"watchers"`
+	Needs     []Need      `json:"needs,omitempty"`
+	PublicSSH bool        `json:"public_ssh"`
+	Tunnel    *bool       `json:"tunnel"`
 }
 
 const NoWatcher = "none: nobody notices when it is gone"
@@ -77,12 +76,11 @@ func StatusHere(ctx context.Context, dir string) Status {
 	if watchers, err := WatchersHere(); err == nil && watchers != nil {
 		status.Watchers = watchers
 	}
-	status.PublicSSH = PublicSSHHere(ctx, dir)
-	if closed, _, err := loadSecurity(dir); err == nil {
+	status.PublicSSH = PublicSSHHere(ctx)
+	if closed, _, err := loadSecurity(); err == nil {
 		tunnel := closed.TunnelToken != ""
 		status.Tunnel = &tunnel
 	}
-	status.KnocksToday = knocksToday(dir)
 	config, err := readConfig()
 	status.Name = config.Name
 	config = named(config)
@@ -90,7 +88,7 @@ func StatusHere(ctx context.Context, dir string) Status {
 	if known {
 		statuses := a.backups.statuses(ctx)
 		status.Needs = append(backupKeyNeeds(config, statuses), backupNeeds(config, statuses)...)
-		status.Needs = append(status.Needs, tailnetStatusNeeds(ctx, dir, config.Name)...)
+		status.Needs = append(status.Needs, tailnetStatusNeeds(ctx, config.Name)...)
 		status.Needs = append(status.Needs, bucketNeeds(config)...)
 	}
 	published := a.published(ctx)

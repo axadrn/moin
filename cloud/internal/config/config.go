@@ -23,8 +23,6 @@ type Config struct {
 	GitHubClientSecret  string
 	GitHubURL           string
 	GitHubAPIURL        string
-	KnocksWorkspace     string
-	KnocksServer        string
 	StripeSecretKey     string
 	StripeWebhookSecret string
 	StripeProduct       string
@@ -99,13 +97,6 @@ func Load() (*Config, error) {
 	}
 	if cfg.CopiesEndpoint != "" && !absoluteURL(cfg.CopiesEndpoint) {
 		errs = append(errs, errors.New("COPIES_ENDPOINT must be an absolute HTTP or HTTPS URL"))
-	}
-	if knocks := env("KNOCKS_SERVER", ""); knocks != "" {
-		var found bool
-		cfg.KnocksWorkspace, cfg.KnocksServer, found = strings.Cut(knocks, "/")
-		if !found || cfg.KnocksWorkspace == "" || cfg.KnocksServer == "" {
-			errs = append(errs, errors.New("KNOCKS_SERVER must be a workspace id and a server name, like 3f9c/my-server"))
-		}
 	}
 	if port, err := strconv.Atoi(cfg.Port); err != nil || port < 1 || port > 65535 {
 		errs = append(errs, errors.New("PORT must be a number between 1 and 65535"))

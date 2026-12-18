@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/axadrn/moin/protocol"
 )
@@ -22,7 +21,6 @@ func TestStateDBWritersAtOnce(t *testing.T) {
 			errs <- b.writeRestore(mark)
 			mark.State = protocol.RestoreDone
 			errs <- b.writeRestore(mark)
-			errs <- saveKnocks(dir, time.Now(), map[string]int64{"ssh": 1})
 		})
 		wg.Go(func() {
 			errs <- writeStates(dir, map[string]*state{fmt.Sprintf("/data/%d.db", i): {CheckedCopy: "c"}})
@@ -43,9 +41,8 @@ func TestStateDBWritersAtOnce(t *testing.T) {
 			done++
 		}
 	}
-	knocks, err := KnocksHere(dir)
-	if len(marks) != writers || done != writers || err != nil || knocks.All.Total != writers {
-		t.Fatalf("restores %d, done %d, knocks %d, %v", len(marks), done, knocks.All.Total, err)
+	if len(marks) != writers || done != writers {
+		t.Fatalf("restores %d, done %d", len(marks), done)
 	}
 	if states := newApps(dir).backups.states; len(states) != 1 {
 		t.Fatalf("backups = %v, want the last whole write", states)

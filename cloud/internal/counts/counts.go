@@ -7,16 +7,12 @@ import (
 	"github.com/axadrn/moin/internal/report"
 )
 
-const (
-	Deploys = "deploys"
-	Knocks  = "knocks"
-)
+const Deploys = "deploys"
 
 const liveFor = 10 * time.Minute
 
 const (
 	maxDeploys = 10
-	maxKnocks  = 100_000
 	reportGap  = 30 * time.Second
 )
 
@@ -56,7 +52,6 @@ type Period struct {
 
 type Totals struct {
 	Deploys Period `json:"deploys"`
-	Knocks  Period `json:"knocks"`
 	Servers int64  `json:"servers"`
 	Apps    int64  `json:"apps"`
 }
@@ -69,7 +64,7 @@ func (c *Counts) Totals(now time.Time) (Totals, error) {
 	for _, count := range []struct {
 		name   string
 		period *Period
-	}{{Deploys, &t.Deploys}, {Knocks, &t.Knocks}} {
+	}{{Deploys, &t.Deploys}} {
 		var err error
 		if count.period.Month, err = c.Sum(count.name, month, now); err != nil {
 			return t, err
@@ -86,9 +81,9 @@ func (c *Counts) Totals(now time.Time) (Totals, error) {
 	return t, err
 }
 
-func Deltas(before *report.Report, r report.Report) (deploys, knocks int64) {
+func Deltas(before *report.Report, r report.Report) (deploys int64) {
 	if before == nil {
-		return 0, 0
+		return 0
 	}
 	releases := make(map[string]int, len(before.Apps))
 	for _, app := range before.Apps {
@@ -104,27 +99,15 @@ func Deltas(before *report.Report, r report.Report) (deploys, knocks int64) {
 			deploys += int64(min(release-was, maxDeploys))
 		}
 	}
-	if r.Knocks != nil {
-		now := max(r.Knocks.Total, 0)
-		var was int64
-		if before.Knocks != nil {
-			was = max(before.Knocks.Total, 0)
-		}
-		if now >= was {
-			knocks = now - was
-		} else {
-			knocks = now
-		}
-	}
-	return deploys, min(knocks, maxKnocks)
+	return deploys
 }
 
 func (c *Counts) Report(before *report.Report, at time.Time, r report.Report, now time.Time) error {
 	if before == nil || now.Sub(at) < reportGap {
 		return nil
 	}
-	deploys, knocked := Deltas(before, r)
-	if deploys == 0 && knocked == 0 {
+	deploys := Deltas(before, r)
+	if deploys == 0 {
 		return nil
 	}
 	tx, err := c.db.Begin()
@@ -133,9 +116,6 @@ func (c *Counts) Report(before *report.Report, at time.Time, r report.Report, no
 	}
 	defer tx.Rollback()
 	if err := add(tx, now, Deploys, deploys); err != nil {
-		return err
-	}
-	if err := add(tx, now, Knocks, knocked); err != nil {
 		return err
 	}
 	return tx.Commit()

@@ -121,7 +121,7 @@ func TestPages(t *testing.T) {
 		}
 	}
 
-	if page := get(h, "/servers/web-1", cookie).Body.String(); strings.Contains(page, "Knocks") || strings.Contains(page, "silent") {
+	if page := get(h, "/servers/web-1", cookie).Body.String(); strings.Contains(page, "silent") {
 		t.Error("a server that never reported shows more than how to connect it")
 	}
 	if w := get(h, css, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), ".moin-content") {

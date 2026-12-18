@@ -10,7 +10,7 @@ import (
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
-func Home(files fs.FS, knocks func() *pages.HomeKnocks, numbers func() *pages.HomeNumbers) http.HandlerFunc {
+func Home(files fs.FS, numbers func() *pages.HomeNumbers) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		posts, err := tweets.Load(files)
 		if err != nil {
@@ -20,7 +20,7 @@ func Home(files fs.FS, knocks func() *pages.HomeKnocks, numbers func() *pages.Ho
 		if err != nil {
 			slog.Warn("home: guides", "error", err)
 		}
-		render(w, r, pages.Home(posts, knocks(), numbers(), guides[:min(len(guides), 3)]))
+		render(w, r, pages.Home(posts, numbers(), guides[:min(len(guides), 3)]))
 	}
 }
 

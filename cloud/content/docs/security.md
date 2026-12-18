@@ -106,7 +106,7 @@ After it, no public TCP port is left on the server.
 
 ### A server without apps
 
-A server can run moin with no app. Then moin is only there for the firewall, the knocks and the reports. `moin servers add root@203.0.113.7 --name my-server` sets it up. It starts no proxy. So nothing listens on 80 and 443. `moin secure --server my-server` closes public SSH. It closes every other port too. It does not ask about a tunnel, because nothing needs to come in. The first deploy starts the proxy. Then 80 and 443 open.
+A server can run moin with no app. Then moin is only there for the firewall and the reports. `moin servers add root@203.0.113.7 --name my-server` sets it up. It starts no proxy. So nothing listens on 80 and 443. `moin secure --server my-server` closes public SSH. It closes every other port too. It does not ask about a tunnel, because nothing needs to come in. The first deploy starts the proxy. Then 80 and 443 open.
 
 ## The proxy
 
@@ -126,35 +126,12 @@ The proxy also keeps your apps apart:
 - The proxy's own network, `moin-proxy`, holds only the proxy and the tunnel. No app can join it.
 - Only the tunnel can tell the proxy how a visitor came, like `https`. An app that tries is not believed.
 
-## Knocks
-
-Bots try every new server within minutes: SSH, databases, admin pages. Each connection attempt is a knock. Once public SSH is closed, moin's firewall drops them, and counts each one under the name of its port.
-
-```bash
-moin knocks --server my-server
-```
-
-```text
-my-server
-PORT       HOUR   TODAY   7 DAYS   YEAR      TOTAL     PER MINUTE
-ssh        47     1,120   7,904    131,220   240,017   0.8
-postgres   6      142     1,003    17,436    30,551    0.1
-all        71     1,843   12,880   212,904   389,117   1.2
-Connection attempts, all dropped. Counted since March 2, 2026.
-```
-
-- Without a server, it shows every server, one after the other. `--json` prints the numbers for a script.
-- Ports 80 and 443 are not counted: who comes there is a visitor.
-- Until public SSH is closed, nothing is counted.
-- Every report tells your watchers the knocks of the day.
-
 ## A second wall
 
-moin's firewall closes every port on the server and counts the knocks. For defense in depth, put your provider's firewall in front of it too.
+moin's firewall closes every port on the server. For defense in depth, put your provider's firewall in front of it too.
 
 - Let in Tailscale, UDP port 41641, and ping.
 - With a Cloudflare Tunnel, let in nothing else. Without one, also TCP ports 80 and 443 for the web.
-- The trade: a knock your provider drops never reaches the server, so moin cannot count it.
 
 ## The way back in
 
@@ -202,6 +179,7 @@ moin update --server my-server
 
 - `moin update` updates the CLI on your laptop.
 - `moin update --server my-server` puts that same version on the server, over SSH. Your apps keep running.
+- A server older than v1.0.0-beta.48 is too old for `moin update --server`. Download moin v1.0.0-beta.48 from [GitHub](https://github.com/axadrn/moin/releases/tag/v1.0.0-beta.48), run its `update --server my-server`, then `moin update --server my-server` again. Do not uninstall moin or add the server again.
 - Once an hour at most the CLI asks GitHub for the newest release, and says so when one is out. You decide when. A watcher you run asks GitHub the same, once an hour. `MOIN_NO_UPDATE_CHECK=1` turns it off, on your laptop and where the watcher runs. [New versions](/docs/cli#new-versions)
 - `moin deploy` says so when the server runs another version than your CLI. The watcher's pages show the version of each server.
 - A server that runs an older moin than the newest release is outdated. `moin servers`, the terminal UI and the watcher's pages say so.
@@ -259,7 +237,7 @@ A watcher only listens. If someone takes it over:
 What a watcher holds:
 
 - **Your own watcher and moin cloud** keep alert channels only in memory, from the last report, never on disk or in a database. A stolen database or backup holds none. After a restart, alerts go to the watcher's own channel until the server reports again.
-- **Both** send a server's alerts only to public addresses: a webhook over `https://`, an email through a public SMTP server. They follow no redirect. A report can't make a watcher knock on its own network.
+- **Both** send a server's alerts only to public addresses: a webhook over `https://`, an email through a public SMTP server. They follow no redirect. A report can't make a watcher reach its own network.
 - **An email** goes out only after the SMTP server turned on TLS with STARTTLS. Without it nothing is sent, the password least of all.
 - **On the way**, a report goes only over HTTPS, or inside your tailnet.
 
