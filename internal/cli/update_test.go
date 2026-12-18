@@ -60,8 +60,8 @@ func TestUpdateSelf(t *testing.T) {
 	if err := os.WriteFile(path, []byte("old"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := updateSelf(t.Context(), path, io.Discard); err != nil {
-		t.Fatalf("update: %v", err)
+	if installed, err := updateSelf(t.Context(), path, io.Discard); err != nil || !installed {
+		t.Fatalf("update: installed %v, %v", installed, err)
 	}
 	if got, _ := os.ReadFile(path); string(got) != string(binary) {
 		t.Errorf("binary = %q, want the release", got)

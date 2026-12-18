@@ -176,12 +176,12 @@ Your server never updates by itself. Not moin, not ever.
 
 ```bash
 moin update
-moin server update --server my-server
 ```
 
-- `moin update` updates the CLI on your laptop.
-- `moin server update --server my-server` puts that same version on the server, over SSH. Your apps keep running.
-- A server older than v1.0.0-beta.48 is too old for `moin server update`. Download moin v1.0.0-beta.48 from [GitHub](https://github.com/axadrn/moin/releases/tag/v1.0.0-beta.48), run its `update --server my-server`, then `moin server update --server my-server` again. Do not uninstall moin or add the server again.
+- `moin update` updates the CLI on your laptop. Then it puts that same version on every server, one after the other, over SSH. Your apps keep running.
+- A server it cannot reach, it skips. At the end it names it. Run `moin update` again when it is back.
+- `moin server update --server my-server` updates only that one server.
+- A server older than v1.0.0-beta.48 is too old for `moin update`. Download moin v1.0.0-beta.48 from [GitHub](https://github.com/axadrn/moin/releases/tag/v1.0.0-beta.48), run its `update --server my-server`, then `moin server update --server my-server` again. Do not uninstall moin or add the server again.
 - Once an hour at most the CLI asks GitHub for the newest release, and says so when one is out. You decide when. `MOIN_NO_UPDATE_CHECK=1` turns it off, on your laptop. [New versions](/docs/cli#new-versions)
 - `moin app deploy` says so when the server runs another version than your CLI. moin cloud's pages show the version of each server.
 - A server that runs an older moin than the newest release is outdated. `moin server`, the terminal UI and moin cloud's pages say so.
@@ -195,7 +195,7 @@ How that works, in short:
 - The signature proves that list is ours. Only our private key can make it. Every moin checks it with the public key built into it.
 - So: the signature proves the list, the list names the hash, the hash proves the file. A file that does not match the signed list is never installed.
 
-How a server gets moin, with `moin server add` and `moin server update --server my-server`:
+How a server gets moin, with `moin server add` and `moin update`:
 
 - The CLI downloads the release for the server, checks its signature and its hash.
 - It sends the file to the server over SSH, with that hash.

@@ -31,7 +31,7 @@ var serverThing = Thing{Name: "server", Does: "Your servers", Actions: []Action{
 		{"tunnel", "off", "off: the web on ports 80 and 443 again, not through the tunnel"},
 		flagServer,
 	}, Run: secure},
-	{Name: "update", Needs: []string{"server"}, Does: "Update a server to this CLI's version", Flags: []Flag{flagServer}, Run: updateServerCommand},
+	{Name: "update", Needs: []string{"server"}, Does: "Update only this server, to this CLI's version", Flags: []Flag{flagServer}, Run: updateServerCommand},
 }}
 
 const statusTimeout = 15 * time.Second
@@ -222,14 +222,7 @@ func listServersCommand(ctx context.Context, c *Call) error {
 }
 
 func outdatedLine(w io.Writer, server, latest string) string {
-	return terminal.Muted.Render(server+" is outdated, newest "+latest+". Update it with ") + command(w, strings.Join(updateCommands(server, latest), " && "))
-}
-
-func updateCommands(server, latest string) []string {
-	if build.NewerVersion(latest, build.Version) {
-		return []string{build.Name + " update", build.Name + " server update --server " + server}
-	}
-	return []string{build.Name + " server update --server " + server}
+	return terminal.Muted.Render(server+" is outdated, newest "+latest+". Update it with ") + command(w, build.Name+" update")
 }
 
 func addServer(ctx context.Context, c *Call) error {

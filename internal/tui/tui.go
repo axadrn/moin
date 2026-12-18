@@ -14,7 +14,6 @@ import (
 type CLI struct {
 	Servers        []string
 	Latest         string
-	Update         func(server string) []string
 	Status         func(ctx context.Context, server string) (daemon.Status, error)
 	Logs           func(ctx context.Context, server, app string, out io.Writer) error
 	Backups        func(ctx context.Context, server, app string, said io.Writer) ([]protocol.DatabaseBackup, error)

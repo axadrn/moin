@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"slices"
@@ -17,8 +18,8 @@ import (
 	"github.com/axadrn/moin/internal/daemon"
 )
 
-var updateThing = Thing{Name: "update", Does: "Update this CLI", Actions: []Action{
-	{Does: "Update this CLI to the newest release", Run: update},
+var updateThing = Thing{Name: "update", Does: "Update this CLI, then every server", Actions: []Action{
+	{Does: "Update this CLI to the newest release, then every server", Run: update},
 }}
 
 var versionThing = Thing{Name: "version", Does: "Show the version", Actions: []Action{
@@ -73,7 +74,7 @@ func warnNewer(stderr io.Writer, latest <-chan string) {
 	fmt.Fprintln(stderr)
 	warn(stderr, fmt.Sprintf("%s %s is out, you run %s.", build.Name, version, build.Version))
 	note(stderr, "What is new: "+releasePage(version))
-	hint(stderr, "Update this CLI with", build.Name+" update")
+	hint(stderr, "Update this CLI and your servers with", build.Name+" update")
 }
 
 func releasePage(version string) string {
@@ -143,7 +144,6 @@ func writeCheck(file string, check updateCheck) {
 }
 
 func update(ctx context.Context, c *Call) error {
-	stdout := c.Stdout
 	if len(c.Args) > 0 {
 		return c.wrong()
 	}
@@ -154,12 +154,56 @@ func update(ctx context.Context, c *Call) error {
 	if err != nil {
 		return err
 	}
-	return updateSelf(ctx, path, stdout)
+	installed, err := updateSelf(ctx, path, c.Stdout)
+	if err != nil {
+		return err
+	}
+	if !installed {
+		return updateServers(ctx, c.Stdout)
+	}
+	next := exec.CommandContext(ctx, path, "update")
+	next.Stdin, next.Stdout, next.Stderr = os.Stdin, os.Stdout, os.Stderr
+	err = next.Run()
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		return exitCode(exit.ExitCode())
+	}
+	return err
+}
+
+func updateServers(ctx context.Context, stdout io.Writer) error {
+	servers, err := loadServers()
+	if err != nil {
+		return err
+	}
+	var missed []string
+	for i, server := range servers {
+		info, err := probe(ctx, server)
+		if err != nil {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			warn(stdout, explain(err))
+			missed = append(missed, server)
+			continue
+		}
+		if err := updateServer(ctx, server, info, stdout); err != nil {
+			return fmt.Errorf("%w. Not updated yet: %s", err, strings.Join(append(missed, servers[i:]...), ", "))
+		}
+	}
+	if len(missed) > 0 {
+		return fmt.Errorf("could not reach %s. Run `%s update` again when it is back", strings.Join(missed, ", "), build.Name)
+	}
+	return nil
 }
 
 func updateServerCommand(ctx context.Context, c *Call) error {
 	server := c.Server()
-	return updateServer(ctx, server, c.Stdout)
+	info, err := probe(ctx, server)
+	if err != nil {
+		return err
+	}
+	return updateServer(ctx, server, info, c.Stdout)
 }
 
 func updateAppCommand(ctx context.Context, c *Call) error {
@@ -182,35 +226,31 @@ func updateApp(ctx context.Context, c *Call, app, version string, stdout io.Writ
 	})
 }
 
-func updateSelf(ctx context.Context, path string, stdout io.Writer) error {
+func updateSelf(ctx context.Context, path string, stdout io.Writer) (bool, error) {
 	asking, cancel := context.WithTimeout(ctx, 10*time.Second)
 	latest, err := build.AskLatest(asking)
 	cancel()
 	if err != nil {
-		return fmt.Errorf("cannot tell the newest release: %w. See %s", err, build.Releases+"/latest")
+		return false, fmt.Errorf("cannot tell the newest release: %w. See %s", err, build.Releases+"/latest")
 	}
 	if !build.NewerVersion(latest, build.Version) {
 		done(stdout, "%s %s is the newest release", build.Name, build.Version)
-		return nil
+		return false, nil
 	}
 	step(stdout, "downloading %s %s", build.Name, latest)
 	if err := daemon.InstallRelease(ctx, latest, path); err != nil {
 		if errors.Is(err, os.ErrPermission) {
-			return fmt.Errorf("cannot write %s: run `sudo %s update`", path, build.Name)
+			return false, fmt.Errorf("cannot write %s: run `sudo %s update`, then `%s update` for your servers", path, build.Name, build.Name)
 		}
-		return err
+		return false, err
 	}
 	done(stdout, "%s %s is installed. What is new: %s", build.Name, latest, releasePage(latest))
-	return nil
+	return true, nil
 }
 
 const oldestServer = "v1.0.0-beta.48"
 
-func updateServer(ctx context.Context, server string, stdout io.Writer) error {
-	info, err := probe(ctx, server)
-	if err != nil {
-		return err
-	}
+func updateServer(ctx context.Context, server string, info serverInfo, stdout io.Writer) error {
 	if build.IsRelease(info.version) && build.NewerVersion(oldestServer, info.version) {
 		return fmt.Errorf("%s runs %s %s, too old to update from here. Download %s %s from %s/tag/%s, run its `update --server %s`, then run `%s server update --server %s` again with this CLI. Do not uninstall %s or add the server again", server, build.Name, info.version, build.Name, oldestServer, build.Releases, oldestServer, server, build.Name, server, build.Name)
 	}
