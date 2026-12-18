@@ -214,7 +214,7 @@ func updateServer(ctx context.Context, server, public string, stdin io.Reader, s
 		return err
 	}
 	if build.IsRelease(info.version) && build.NewerVersion(oldestServer, info.version) {
-		return fmt.Errorf("%s runs %s %s, too old to update from here. The Upgrade steps in the release notes say how: %s", server, build.Name, info.version, build.Releases)
+		return fmt.Errorf("%s runs %s %s, too old to update from here. Download %s %s from %s/tag/%s, run its `update --server %s`, then run `%s update --server %s` again with this CLI. Do not uninstall %s or add the server again", server, build.Name, info.version, build.Name, oldestServer, build.Releases, oldestServer, server, build.Name, server, build.Name)
 	}
 	if info.version == "" {
 		return noMoin(server)

@@ -203,7 +203,7 @@ moin update --server my-server
 
 - `moin update` updates the CLI on your laptop.
 - `moin update --server my-server` puts that same version on the server, over SSH. Your apps keep running.
-- A server older than v1.0.0-beta.48 is too old for `moin update --server`. The Upgrade steps in the [changelog](/changelog) say how.
+- A server older than v1.0.0-beta.48 is too old for `moin update --server`. Download moin v1.0.0-beta.48 from [GitHub](https://github.com/axadrn/moin/releases/tag/v1.0.0-beta.48), run its `update --server my-server`, then `moin update --server my-server` again. Do not uninstall moin or add the server again.
 - Once an hour at most the CLI asks GitHub for the newest release, and says so when one is out. You decide when. A watcher you run asks GitHub the same, once an hour. `MOIN_NO_UPDATE_CHECK=1` turns it off, on your laptop and where the watcher runs. [New versions](/docs/cli#new-versions)
 - `moin deploy` says so when the server runs another version than your CLI. The watcher's pages show the version of each server.
 - A server that runs an older moin than the newest release is outdated. `moin servers`, the terminal UI and the watcher's pages say so.
