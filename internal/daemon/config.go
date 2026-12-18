@@ -62,8 +62,7 @@ type BackupKey struct {
 }
 
 type Backups struct {
-	Apps           map[string]Schedule `yaml:"apps,omitempty"`
-	serverSchedule `yaml:",inline"`
+	Apps map[string]Schedule `yaml:"apps,omitempty"`
 }
 
 type Schedule struct {

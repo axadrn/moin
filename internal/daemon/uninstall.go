@@ -36,9 +36,6 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 		if err := removeFirewall(ctx); err != nil {
 			return nil, err
 		}
-		if err := MoveToAppJSON(dir); err != nil {
-			return nil, err
-		}
 	}
 	a := newApps(dir)
 	appNames := a.names()
