@@ -25,10 +25,7 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-func deploy(ctx context.Context, c *Call) error {
-	stdin, stdout := c.Stdin, c.Stdout
-	noCopy := c.On("no-copy")
-	force := c.On("force")
+func checkDeploy(c *Call) error {
 	image := c.Flag("image")
 	catalogApp := c.Flag("catalog")
 	domain := c.Flag("domain")
@@ -43,10 +40,17 @@ func deploy(ctx context.Context, c *Call) error {
 	}
 	suggested := newAppName(image, catalogApp)
 	c.newApp = &suggested
-	app, _, err := appFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	return nil
+}
+
+func deploy(ctx context.Context, c *Call) error {
+	stdin, stdout := c.Stdin, c.Stdout
+	noCopy := c.On("no-copy")
+	force := c.On("force")
+	image := c.Flag("image")
+	catalogApp := c.Flag("catalog")
+	domain := c.Flag("domain")
+	app := c.App()
 	server := c.Server()
 	log := stdout
 	if c.JSON() {

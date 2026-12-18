@@ -141,7 +141,7 @@ func (w *Watcher) domainLine(name string, running bool) model.LineView {
 	case d.Visited.IsZero():
 		return model.LineView{Name: name, State: "not visited yet"}
 	case d.Down:
-		reason := shortReason(d.Reason, name)
+		reason := withCode(shortReason(d.Reason, name), d.Code)
 		return model.LineView{Name: name, State: "down: " + reason, Problem: &model.Need{What: name + " is down.", Detail: human.Sentence(reason)}}
 	}
 	return model.LineView{Name: name, State: "up"}
@@ -180,7 +180,7 @@ func outageLine(o outage, now time.Time) model.OutageView {
 	if o.Domain != "" {
 		what = o.Domain + " down (" + o.App + " on " + o.Server + ")"
 	}
-	line := model.OutageView{Server: o.Server, What: what, From: human.Date(o.Started), Reason: shortReason(o.Reason, o.Domain), Open: o.Ended.IsZero()}
+	line := model.OutageView{Server: o.Server, What: what, From: human.Date(o.Started), Reason: withCode(shortReason(o.Reason, o.Domain), o.Code), Open: o.Ended.IsZero()}
 	if line.Open {
 		line.Lasted = spoken(now.Sub(o.Started)) + " so far"
 	} else {

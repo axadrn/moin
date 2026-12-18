@@ -95,10 +95,7 @@ func backupsRestore(ctx context.Context, c *Call) error {
 	database := c.Flag("db")
 	from := c.Flag("from")
 	keyFile := c.Flag("key-file")
-	app, _, err := appFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	app := c.App()
 	ctx = onStderr(ctx, stdin)
 	return onApp(ctx, c, app, func(server string) error {
 		if to == "" {
@@ -127,6 +124,7 @@ func backupsRestore(ctx context.Context, c *Call) error {
 			}
 		} else {
 			var key *age.HybridIdentity
+			var err error
 			if keyFile != "" {
 				if key, err = yourKey(ctx, keyFile, stdin); err != nil {
 					return err

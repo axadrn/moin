@@ -120,6 +120,14 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	if thing.Name == helpThing.Name {
 		return help(c)
 	}
+	if action.Check != nil {
+		if err := action.Check(c); err != nil {
+			return err
+		}
+	}
+	if err := askMissing(ctx, c); err != nil {
+		return err
+	}
 	return action.Run(ctx, c)
 }
 

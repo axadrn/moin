@@ -129,7 +129,11 @@ func (c *Call) usage() string {
 		parts = append(parts, args)
 	}
 	for _, each := range c.action.Flags {
-		parts = append(parts, "[--"+strings.TrimSpace(each.Name+" "+each.Value)+"]")
+		flag := "--" + strings.TrimSpace(each.Name+" "+each.Value)
+		if !slices.Contains(c.action.Needs, each.Name) {
+			flag = "[" + flag + "]"
+		}
+		parts = append(parts, flag)
 	}
 	if last != "" {
 		parts = append(parts, last)
@@ -144,13 +148,6 @@ func (c *Call) wrong() error {
 type usageError string
 
 func (e usageError) Error() string { return string(e) }
-
-func (c *Call) oneArg() (string, error) {
-	if len(c.Args) != 1 {
-		return "", c.wrong()
-	}
-	return c.Args[0], nil
-}
 
 func (c *Call) line(app, server string, words int) string {
 	parts := append([]string{build.Name, c.name}, c.placeholders(words, app == "")...)

@@ -18,7 +18,7 @@ import (
 
 var alertThing = Thing{Name: "alert", Does: "Where alerts go", Actions: []Action{
 	{Does: "Where alerts go", Flags: []Flag{flagServer, flagJSON}, Run: alerts},
-	{Name: "add", Args: "<kind>", Does: "telegram, slack, discord, webhook or email", Flags: []Flag{
+	{Name: "add", Args: "<telegram|slack|discord|webhook|email>", Asks: []Ask{{"Where do alerts go?", ""}}, Needs: []string{"server"}, Does: "Send alerts to one more place", Flags: []Flag{
 		{"token", "<bot-token>", "the token of your Telegram bot"},
 		{"chat-id", "<id>", "the Telegram chat the alerts go to, found for you on a terminal"},
 		{"url", "<url>", "the webhook URL of Slack, Discord or your own"},
@@ -28,7 +28,7 @@ var alertThing = Thing{Name: "alert", Does: "Where alerts go", Actions: []Action
 		{"from", "<address>", "who the emails are from, when the user is not an address"},
 		flagServer,
 	}, Run: addAlert},
-	{Name: "rm", Args: "<n>", Does: "Remove one", Flags: []Flag{flagServer, flagYes}, Run: removeAlert},
+	{Name: "rm", Args: "<number>", Asks: []Ask{{"Which alert, by its number in " + build.Name + " alert?", ""}}, Needs: []string{"server"}, Does: "Remove one", Flags: []Flag{flagServer, flagYes}, Run: removeAlert},
 }}
 
 func alerts(ctx context.Context, c *Call) error {
@@ -70,14 +70,9 @@ type serverAlerts struct {
 
 func addAlert(ctx context.Context, c *Call) error {
 	stdin, stdout := c.Stdin, c.Stdout
-	destination := alert.Destination{Token: c.Flag("token"), ChatID: c.Flag("chat-id"), URL: c.Flag("url"), To: c.Flag("to"), SMTP: c.Flag("smtp"), User: c.Flag("user"), From: c.Flag("from")}
-	server, rest, err := serverFlags(ctx, c, 1)
-	if err != nil {
-		return err
-	}
-	if len(rest) == 1 {
-		destination.Kind = rest[0]
-	}
+	destination := alert.Destination{Kind: c.Args[0], Token: c.Flag("token"), ChatID: c.Flag("chat-id"), URL: c.Flag("url"), To: c.Flag("to"), SMTP: c.Flag("smtp"), User: c.Flag("user"), From: c.Flag("from")}
+	server := c.Server()
+	var err error
 	if on, ok := onTerminal(ctx); ok {
 		err = askAlert(ctx, on, &destination)
 	} else {
@@ -140,17 +135,6 @@ func checkAlert(destination alert.Destination) error {
 }
 
 func askAlert(ctx context.Context, on tty, destination *alert.Destination) error {
-	if destination.Kind == "" {
-		var kinds []terminal.Choice
-		for _, kind := range alertKinds {
-			kinds = append(kinds, terminal.Choice{Name: kind})
-		}
-		index, err := on.pick(ctx, "Where do alerts go?", kinds, 0)
-		if err != nil {
-			return err
-		}
-		destination.Kind = alertKinds[index]
-	}
 	if !slices.Contains(alertKinds, destination.Kind) {
 		return fmt.Errorf("alerts go to %s, not %s", strings.Join(alertKinds, ", "), destination.Kind)
 	}
@@ -207,14 +191,7 @@ func telegramChat(ctx context.Context, on tty, token string) (string, error) {
 
 func removeAlert(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
-	server, rest, err := serverFlags(ctx, c, 1)
-	if err != nil {
-		return err
-	}
-	if len(rest) != 1 {
-		return c.wrong()
-	}
-	number := rest[0]
+	server, number := c.Server(), c.Args[0]
 	if err := confirm(ctx, c.Yes(), fmt.Sprintf("Remove alert %s from %s?", number, server)); err != nil {
 		return err
 	}

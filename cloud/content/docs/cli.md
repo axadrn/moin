@@ -65,7 +65,7 @@ You typed `moin app logs` and forgot which app. On a terminal, moin asks. One qu
 
 ## Leave a value out
 
-The app and the server are asked with the picker above. Other values are asked on a terminal the same way: a list to pick from, like an alert kind, a database or the deploy to go back to, or a question, like the key file or the domain. A secret, like a token or a password, never shows as you type or paste it. In scripts, pass the flags. Without a terminal moin stops and names the one to pass.
+The app and the server are asked with the picker above. Every other value a command needs is asked on a terminal the same way, like the domain of `moin domain add`: a list to pick from when there is one, like the alert kind, else a question. Optional flags are never asked. A secret, like a token or a password, never shows as you type or paste it. In scripts, pass the flags. Without a terminal moin stops and names the one to pass.
 
 ## The terminal UI
 
@@ -248,7 +248,7 @@ In a script, `moin backup set --bucket` takes `--endpoint` and `--access-key` to
 | --- | --- | --- |
 | `moin key` | The SSH keys that may log in as root on each server, by name: your team. `--server` narrows it to one. `--json` prints JSON. | `moin key --server web-1` |
 | `moin key add <file.pub>` | Let one more key in. `--name` is who it is for, one key per name. A key that is there already stops. | `moin key add anna.pub --name anna --server web-1` |
-| `moin key rm <name\|fingerprint>` | Take a key out by its name or its fingerprint. It asks first (`--yes` in a script). Then it lists what to change. [The team](/docs/security#the-team) | `moin key rm anna --server web-1` |
+| `moin key rm <key>` | Take a key out by its name or its fingerprint. It asks first (`--yes` in a script). Then it lists what to change. [The team](/docs/security#the-team) | `moin key rm anna --server web-1` |
 
 ## registry
 
@@ -267,7 +267,7 @@ In a script, `moin backup set --bucket` takes `--endpoint` and `--access-key` to
 | `moin alert add slack` | Alerts to Slack. `discord` takes `--url` too. | `moin alert add slack --url https://hooks.slack.com/… --server web-1` |
 | `moin alert add webhook` | Alerts as JSON to your own `--url`, signed. Prints the signing secret once. [Webhooks](/docs/cloud#webhooks) | `moin alert add webhook --url https://example.com/hook --server web-1` |
 | `moin alert add email` | Alerts by email through your `--smtp` server (`host:port`, STARTTLS, or TLS on port 465). Takes `--to` and `--user`. The password is asked or read from stdin. `--from` when the user is not an address. | `moin alert add email --to you@example.com --smtp smtp.example.com:587 --user you@example.com --server web-1` |
-| `moin alert rm <n>` | Remove one by its number in `moin alert`. It asks first (`--yes` in a script). | `moin alert rm 1 --server web-1` |
+| `moin alert rm <number>` | Remove one by its number in `moin alert`. It asks first (`--yes` in a script). | `moin alert rm 1 --server web-1` |
 
 `moin alert add` sends a test alert first, and keeps it only when that went out. [Security](/docs/security#the-team)
 
