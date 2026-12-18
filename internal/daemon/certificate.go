@@ -3,11 +3,13 @@ package daemon
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"net"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -64,4 +66,63 @@ func verifyCertificate(ctx context.Context, host string) error {
 		return err
 	}
 	return conn.Close()
+}
+
+const certificateLate = 14 * day
+
+type certificateNeed struct {
+	app, domain string
+	end         time.Time
+}
+
+func (n certificateNeed) title() string {
+	return n.domain + ": the certificate runs out on " + n.end.Format("Jan 2")
+}
+
+func (a *apps) certificateNeeds(ctx context.Context) []certificateNeed {
+	if tunnelOn() {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	var needs []certificateNeed
+	for _, app := range a.names() {
+		for _, domain := range a.reachable(a.live(app)) {
+			certificate := servedCertificate(ctx, domain)
+			if certificate != nil && runsOutSoon(certificate, time.Now()) {
+				needs = append(needs, certificateNeed{app: app, domain: domain, end: certificate.NotAfter})
+			}
+		}
+	}
+	return needs
+}
+
+func servedCertificate(ctx context.Context, domain string) *x509.Certificate {
+	dialer := tls.Dialer{Config: &tls.Config{ServerName: domain, InsecureSkipVerify: true}}
+	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort("127.0.0.1", envOr("HTTPS_PORT", "443")))
+	if err != nil {
+		return nil
+	}
+	defer conn.Close()
+	return conn.(*tls.Conn).ConnectionState().PeerCertificates[0]
+}
+
+func runsOutSoon(certificate *x509.Certificate, now time.Time) bool {
+	return certificate.Subject.CommonName != "TRAEFIK DEFAULT CERT" && certificate.NotAfter.Sub(now) < certificateLate
+}
+
+func (a *apps) certificateAlerts(ctx context.Context, server string) map[string]alert.Message {
+	alerts := map[string]alert.Message{}
+	for _, need := range a.certificateNeeds(ctx) {
+		alerts["certificate/"+need.domain] = alert.Message{Server: server, App: need.app, Title: need.title(), Text: "The proxy did not renew it. Does the domain still point to this server? " + appCommand(need.app, "domain")}
+	}
+	return alerts
+}
+
+func (a *apps) certificateStatusNeeds(ctx context.Context) []Need {
+	var needs []Need
+	for _, need := range a.certificateNeeds(ctx) {
+		needs = append(needs, Need{Text: need.title() + ". The proxy did not renew it.", Command: appCommand(need.app, "domain")})
+	}
+	return needs
 }

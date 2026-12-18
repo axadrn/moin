@@ -124,6 +124,7 @@ func StatusHere(ctx context.Context, dir string) Status {
 		}
 		status.Apps = append(status.Apps, entry)
 	}
+	status.Needs = append(status.Needs, a.certificateStatusNeeds(ctx)...)
 	return status
 }
 
