@@ -136,13 +136,6 @@ func (a *apps) readOldFiles(app string) (App, error) {
 		return state, err
 	}
 	state.Images = strings.Fields(string(body))
-	if body, err = read("before-sql.json"); err != nil {
-		return state, err
-	}
-	var note sqlNote
-	if json.Unmarshal(body, &note) == nil && note.Copy != "" {
-		state.BeforeSQL = &note
-	}
 	if body, err = read("domains"); err != nil {
 		return state, err
 	}

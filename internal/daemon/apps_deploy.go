@@ -440,11 +440,10 @@ func (a *apps) startPreviousAgain(ctx context.Context, release *release, previou
 }
 
 func (a *apps) afterStart(ctx context.Context, release *release) {
-	databases, noBackup, caches, err := a.scanDatabases(ctx, release.composeJSON)
+	databases, noBackup, err := a.scanDatabases(ctx, release.composeJSON)
 	if err == nil {
 		release.detected.Databases = databases
 		release.detected.NoBackup = noBackup
-		release.detected.Caches = caches
 		writeErr := changeRelease(release.dir, func(r *releaseJSON) { r.Detected = release.detected })
 		if writeErr != nil {
 			release.logf("write down the databases: %s", writeErr)
@@ -465,9 +464,6 @@ func logDatabases(detected protocol.Detected, logf func(string, ...any)) {
 	}
 	for _, database := range detected.NoBackup {
 		logf("database %s: %s", database.Path, noBackupText)
-	}
-	for _, cache := range detected.Caches {
-		logf("%s: %s", cache.Path, cacheText)
 	}
 }
 

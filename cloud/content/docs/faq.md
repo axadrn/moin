@@ -48,7 +48,7 @@ Yes, unless your bucket is locked. Your server holds the key to your bucket, and
 
 ## Does moin back up my files?
 
-No. moin backs up databases: SQLite, Postgres, MySQL, MariaDB, MongoDB, ClickHouse and Redis. [Backups](/docs/backups)
+No. moin backs up databases: SQLite, Postgres, MySQL, MariaDB, MongoDB and ClickHouse. [Backups](/docs/backups)
 
 ## Can my team deploy?
 

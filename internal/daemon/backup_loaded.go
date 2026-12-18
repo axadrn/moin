@@ -66,7 +66,7 @@ type inspected struct {
 	}
 }
 
-func (a *apps) mirror(ctx context.Context, live, name string, env []string, answers func(context.Context) bool, args ...string) error {
+func (a *apps) mirror(ctx context.Context, live, name string, env []string, answers func(context.Context) bool) error {
 	_, _ = a.output(ctx, "docker", "rm", "-f", "-v", name)
 	out, err := a.output(ctx, "docker", "inspect", "-f", "{{json .}}", live)
 	var c inspected
@@ -74,7 +74,7 @@ func (a *apps) mirror(ctx context.Context, live, name string, env []string, answ
 		err = json.Unmarshal([]byte(out), &c)
 	}
 	if err == nil {
-		_, err = a.outputEnv(ctx, env, "docker", mirrorArgs(name, c, env, args)...)
+		_, err = a.outputEnv(ctx, env, "docker", mirrorArgs(name, c, env)...)
 	}
 	if err == nil {
 		err = waitFor(ctx, name, answers)
@@ -82,14 +82,14 @@ func (a *apps) mirror(ctx context.Context, live, name string, env []string, answ
 	return err
 }
 
-func mirrorArgs(name string, live inspected, env, args []string) []string {
+func mirrorArgs(name string, live inspected, env []string) []string {
 	run := []string{"run", "-d", "--name", name, "--network", "none"}
 	for _, setting := range env {
 		key, _, _ := strings.Cut(setting, "=")
 		run = append(run, "-e", key)
 	}
 	entrypoint := ""
-	command := slices.Concat(live.Config.Entrypoint, live.Config.Cmd, args)
+	command := slices.Concat(live.Config.Entrypoint, live.Config.Cmd)
 	if len(live.Config.Entrypoint) > 0 {
 		entrypoint, command = command[0], command[1:]
 	}

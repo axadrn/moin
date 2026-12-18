@@ -9,7 +9,6 @@ import (
 	"io/fs"
 	"maps"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -20,16 +19,14 @@ import (
 
 const noBackupText = build.Name + " cannot back up this database"
 
-const cacheText = "cache, not backed up"
-
-func (a *apps) scanDatabases(ctx context.Context, composeJSON string) (databases, noBackup, caches []protocol.Database, err error) {
+func (a *apps) scanDatabases(ctx context.Context, composeJSON string) (databases, noBackup []protocol.Database, err error) {
 	body, err := os.ReadFile(composeJSON)
 	if err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	var config composeConfig
 	if err := json.Unmarshal(body, &config); err != nil {
-		return nil, nil, nil, err
+		return nil, nil, err
 	}
 	databases, noBackup = []protocol.Database{}, []protocol.Database{}
 	names := slices.Sorted(maps.Keys(config.Services))
@@ -54,23 +51,14 @@ func (a *apps) scanDatabases(ctx context.Context, composeJSON string) (databases
 			continue
 		}
 		if kind := serviceDatabase(service); kind != "" {
-			database := protocol.Database{Path: protocol.ServiceKey(kind, name), Kind: kind, Service: name}
-			if kind == protocol.DatabaseRedis && !mountsRedisData(service) {
-				caches = append(caches, database)
-				continue
-			}
-			databases = append(databases, database)
+			databases = append(databases, protocol.Database{Path: protocol.ServiceKey(kind, name), Kind: kind, Service: name})
 			continue
 		}
 		if a.unknownPostgres(ctx, config, service) {
 			noBackup = append(noBackup, protocol.Database{Path: protocol.PostgresKey(name), Kind: protocol.DatabasePostgres, Service: name})
 		}
 	}
-	return databases, noBackup, caches, nil
-}
-
-func mountsRedisData(service composeService) bool {
-	return slices.ContainsFunc(service.Volumes, func(mount composeMount) bool { return path.Clean(mount.Target) == "/data" })
+	return databases, noBackup, nil
 }
 
 func (a *apps) mountFolder(ctx context.Context, config composeConfig, mount composeMount) string {
@@ -157,8 +145,6 @@ func serviceDatabase(service composeService) string {
 		return protocol.DatabaseMongo
 	case "clickhouse", "clickhouse/clickhouse-server":
 		return protocol.DatabaseClickHouse
-	case "redis", "valkey/valkey":
-		return protocol.DatabaseRedis
 	}
 	return ""
 }
@@ -224,12 +210,12 @@ func (a *apps) findNewDatabases(ctx context.Context, app string) (protocol.Detec
 		return protocol.Detected{}, false
 	}
 	detected := release.Detected
-	databases, noBackup, caches, err := a.scanDatabases(ctx, a.composeJSON(app))
+	databases, noBackup, err := a.scanDatabases(ctx, a.composeJSON(app))
 	if err != nil {
 		return detected, false
 	}
-	changed := !slices.Equal(detected.NoBackup, noBackup) || !slices.Equal(detected.Caches, caches)
-	detected.NoBackup, detected.Caches = noBackup, caches
+	changed := !slices.Equal(detected.NoBackup, noBackup)
+	detected.NoBackup = noBackup
 	for _, database := range databases {
 		if !slices.Contains(detected.Databases, database) {
 			detected.Databases = append(detected.Databases, database)

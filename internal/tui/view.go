@@ -500,7 +500,7 @@ func (m *model) backupFacts(key appKey, width int) []string {
 	case known.err != "":
 		return append(head, terminal.Hang(terminal.Failed(""), known.err, width)...)
 	case len(known.backups) == 0:
-		msg := key.app + " has no database " + build.Name + " can copy: no SQLite file on a volume, no Postgres, MySQL, MariaDB, MongoDB, ClickHouse or Redis service."
+		msg := key.app + " has no database " + build.Name + " can copy: no SQLite file on a volume, no Postgres, MySQL, MariaDB, MongoDB or ClickHouse service."
 		return append(head, terminal.Wrap(terminal.Muted.Render(msg), width)...)
 	}
 	now := time.Now()

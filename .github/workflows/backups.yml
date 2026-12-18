@@ -5,7 +5,6 @@ on:
     paths:
       - "internal/daemon/backup*"
       - "internal/daemon/here_backups*"
-      - "internal/daemon/sql*"
       - "protocol/**"
       - "cloud/internal/copies/**"
       - "go.mod"
@@ -45,12 +44,10 @@ jobs:
         env:
           MOIN_TEST_S3: http://127.0.0.1:19100
         run: |
-          go test -tags docker -timeout 25m -count=1 -run '^(TestBackup|TestCloudCopySQLite|TestSQL)' -v ./internal/daemon/ > "$RUNNER_TEMP/backups.log" 2>&1 || { cat "$RUNNER_TEMP/backups.log"; exit 1; }
+          go test -tags docker -timeout 25m -count=1 -run '^(TestBackup|TestCloudCopySQLite)' -v ./internal/daemon/ > "$RUNNER_TEMP/backups.log" 2>&1 || { cat "$RUNNER_TEMP/backups.log"; exit 1; }
           grep -- '--- PASS: TestBackupSQLite' "$RUNNER_TEMP/backups.log"
           grep -- '--- PASS: TestBackupPostgres' "$RUNNER_TEMP/backups.log"
           grep -- '--- PASS: TestBackupMySQL' "$RUNNER_TEMP/backups.log"
           grep -- '--- PASS: TestBackupMongo' "$RUNNER_TEMP/backups.log"
           grep -- '--- PASS: TestBackupClickhouse' "$RUNNER_TEMP/backups.log"
-          grep -- '--- PASS: TestBackupRedis' "$RUNNER_TEMP/backups.log"
           grep -- '--- PASS: TestCloudCopySQLite' "$RUNNER_TEMP/backups.log"
-          grep -- '--- PASS: TestSQL' "$RUNNER_TEMP/backups.log"

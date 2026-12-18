@@ -105,9 +105,8 @@ docker ps
 docker logs <container>
 ```
 
-From your laptop, the same through moin:
+From your laptop, the logs through moin:
 
 ```bash
 moin logs --app my-app --server my-server
-moin exec --app my-app --server my-server -- sh
 ```

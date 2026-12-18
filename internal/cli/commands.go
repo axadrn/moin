@@ -86,10 +86,6 @@ var commandTable = []commandGroup{
 		{"restart", "", "Start the app again with its env and domains as now", []commandFlag{flagApp, flagServer}},
 		{"stop", "", "Stop the app until you start it", []commandFlag{flagApp, flagServer}},
 		{"start", "", "Start a stopped app", []commandFlag{flagApp, flagServer}},
-		{"exec", "-- <command>", "Run a command in the app's container", []commandFlag{
-			{"service", "<service>", "the compose service to run it in; default the app's main service"},
-			flagApp, flagServer,
-		}},
 		{"env", "", "The names of the env vars, never a value", []commandFlag{flagApp, flagServer, flagJSON}},
 		{"env set", "<NAME>", "Set one. The value is asked or read from stdin", envSetFlags},
 		{"env set", "--file <file|->", "Set each name of a .env file. The others stay", envSetFlags},
@@ -115,14 +111,6 @@ var commandTable = []commandGroup{
 			flagApp, flagServer,
 		}},
 		{"password rm", "", "Let everyone in again", []commandFlag{flagApp, flagServer, flagYes}},
-		{"sql", `"<query>"`, "Ask its database. --tables lists its tables", []commandFlag{
-			{"db", "<name>", "the database, when the app has several"},
-			{"limit", "<n>", "the most rows to show"},
-			{"tables", "", "list the tables of the database"},
-			{"write", "", "let the statement change the data: " + build.Name + " asks first and takes a copy"},
-			{"no-copy", "", "with --write: no copy of the database before it"},
-			flagApp, flagServer, flagYes, flagJSON,
-		}},
 		{"follow", "", "What the apps follow: a branch or an image", []commandFlag{flagApp, flagServer, flagJSON}},
 		{"follow set", "", "Deploy each new commit of a branch, or each new image of a tag", []commandFlag{
 			{"repo", "<url>", "the repo, like git@github.com:you/shop.git"},

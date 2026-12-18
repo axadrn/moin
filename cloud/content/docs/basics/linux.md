@@ -121,7 +121,6 @@ With moin you seldom log in at all. The CLI on your laptop does it for you:
 
 ```bash
 moin logs --app my-app --server my-server
-moin exec --app my-app --server my-server -- sh
 ```
 
-`moin logs` shows the app's logs. `moin exec` runs a command in the app's container, here a shell. [Deploy](/docs/deploy#logs)
+`moin logs` shows the app's logs. For a shell in the app's container, log in and use Docker. [Run a command](/docs/deploy#run-a-command)

@@ -533,15 +533,17 @@ Logs never fill the disk. Each service keeps three files of 10 MB, the oldest go
 
 ## Run a command
 
-A one-off command in the app's container, like a migration:
+moin does not run commands in your app. Docker Compose does, on the server:
 
 ```bash
-moin exec --app my-app --server my-server -- bin/rails db:migrate
+ssh my-server
+docker compose -p my-app exec web bin/rails db:migrate
 ```
 
-Everything after `--` is the command. It runs once and prints what it prints. On a terminal it gets a terminal, so a shell works: `moin exec --app my-app --server my-server -- sh`. moin exits with the command's exit code.
-
-It runs in the app's main service. Another one: `moin exec --app my-app --server my-server --service db -- psql -U postgres`.
+- `my-app` is the app's Compose project. It has the app's name. `docker compose ls` lists every project on the server.
+- `web` is a service of your compose file. `docker compose -p my-app ps` lists them.
+- A shell: `docker compose -p my-app exec web sh`. Your database: `docker compose -p my-app exec db psql -U postgres`.
+- Docker finds the project by its name, so any folder works. The app's own files are in `/var/lib/moin/apps/my-app/`. [Files on the server](/docs/how-it-works#files-on-the-server)
 
 ## Run it elsewhere
 

@@ -54,9 +54,6 @@ func tuiBackups(ctx context.Context, server, app string, said io.Writer) ([]prot
 	}
 	out := make([]protocol.DatabaseBackup, 0, len(list))
 	for _, entry := range list {
-		if entry.Note != "" {
-			continue
-		}
 		db := entry.DatabaseBackup
 		db.Copies = make([]protocol.Copy, 0, len(entry.Copies))
 		for _, copy := range entry.Copies {

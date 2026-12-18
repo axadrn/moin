@@ -51,8 +51,6 @@ func TestStopsNeverPrintWhatYouTyped(t *testing.T) {
 		{"env", "rm", "API_KEY=" + secret, "--app", "shop", "--server", "prod", "--yes"},
 		{"env", "rm", secret, "--app", "shop"},
 		{"logs", secret, "--app", "shop", "--server", "root@prod"},
-		{"exec", "--app", "shop", "--server", "root@prod", "--", "--app", secret},
-		{"sql", "select '" + secret + "'", "--app", "shop"},
 		{"watcher", "connect", "https://watcher.example.com", secret},
 		{"watcher", "connect", "https://watcher.example.com", secret, "--server", "root@prod"},
 		{"watcher", "connect", "prod", "https://watcher.example.com", secret},

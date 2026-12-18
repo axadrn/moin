@@ -112,7 +112,7 @@ get() { curl -sS --max-time 20 "$@"; }
 sql() {
     local statement=${*: -1} server=prod
     [ "$1" = --server ] && server=$2
-    moin exec --app "$shop" --server "$server" --service db -- psql -U postgres -tAc "$statement" | tr -d '[:space:]'
+    ssh "$server" "docker compose -p $shop exec -T db psql -U postgres -tAc $(printf %q "$statement")" | tr -d '[:space:]'
 }
 
 rows() { sql 'SELECT count(*) FROM visits'; }
@@ -208,7 +208,6 @@ expect "moin shows prod and $shop" "$shop" moin
 expect "moin --json is JSON with $shop" "$shop" sh -c "'$work/moin' --json | python3 -m json.tool"
 expect "moin apps --json shows $shop on prod" '"prod"' moin apps --json
 expect "moin logs --app $shop shows the app's log" "visit /" moin logs --app "$shop" --server prod --tail 50
-expect "moin exec --app $shop runs a command in the app" "^db$" moin exec --app "$shop" --server prod -- printenv PGHOST
 printf 'GREETING=hello-e2e\n' >"$work/e2e.env"
 expect "moin env set --file sets GREETING of $shop" "adds GREETING" moin env set --file "$work/e2e.env" --app "$shop" --server prod --yes
 refuse "moin env set --file shows no value" "hello-e2e" moin env set --file "$work/e2e.env" --app "$shop" --server prod --yes

@@ -33,7 +33,7 @@ func TestCatalogDatabases(t *testing.T) {
 		composeJSON := filepath.Join(t.TempDir(), "compose.json")
 		body, _ = json.Marshal(config)
 		os.WriteFile(composeJSON, body, 0o600)
-		found, _, _, err := newApps(t.TempDir()).scanDatabases(context.Background(), composeJSON)
+		found, _, err := newApps(t.TempDir()).scanDatabases(context.Background(), composeJSON)
 		if err != nil {
 			t.Fatalf("%s: %v", app, err)
 		}

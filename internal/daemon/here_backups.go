@@ -35,7 +35,7 @@ func BackupsHere(ctx context.Context, dir, app, from string) ([]protocol.Databas
 		statuses = append(statuses, b.status(ctx, app, database, true))
 	}
 	statuses = append(statuses, b.cannotBackUp(app)...)
-	return append(statuses, b.caches(app)...), nil
+	return statuses, nil
 }
 
 type Copied struct {
@@ -104,12 +104,6 @@ func RestoreHere(ctx context.Context, dir string, r Restore, out io.Writer) (Res
 func restoreHere(ctx context.Context, a *apps, r Restore, out io.Writer) (Restored, error) {
 	if err := a.mustHave(r.App); err != nil {
 		return Restored{}, err
-	}
-	if r.To == BeforeSQL {
-		var err error
-		if r.Database, r.To, err = a.beforeSQLCopy(r.App); err != nil {
-			return Restored{}, err
-		}
 	}
 	b := a.backups
 	b.other = r.From

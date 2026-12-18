@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"os/signal"
 	"strconv"
 	"syscall"
@@ -98,8 +97,6 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 			return err
 		}
 		return daemon.LogsHere(ctx, dir, app, *tail, *follow, stdout)
-	case "exec":
-		return hereExec(ctx, dir, args, stdin, stdout)
 	case "env":
 		return hereEnv(ctx, dir, args, stdin, stdout)
 	case "domains":
@@ -192,8 +189,6 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		return hereRegistry(ctx, args, stdin, stdout)
 	case "password":
 		return herePassword(ctx, dir, args, stdin, stdout)
-	case "sql":
-		return hereSQL(ctx, dir, args, stdin, stdout)
 	case "knocks":
 		value, err := daemon.KnocksHere(dir)
 		return respond(stdout, value, err)
@@ -218,25 +213,6 @@ func hereDeploy(ctx context.Context, dir string, args []string, stdin io.Reader,
 	}
 	value, err := daemon.DeployHere(ctx, dir, deploy, os.Stderr)
 	return respond(stdout, value, err)
-}
-
-func hereExec(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
-	own, command := execArgs(args)
-	flags := newFlags("here exec", "here exec <app> [--service web] [--tty] -- <command>")
-	service := flags.String("service", "", "the service")
-	tty := flags.Bool("tty", false, "a terminal")
-	app, err := hereApp(flags, own)
-	if err != nil {
-		return err
-	}
-	err = daemon.ExecHere(ctx, dir, app, *service, *tty, command, stdin, stdout, os.Stderr)
-	if code := exitCodeOf(err); code > 0 {
-		return exitCode(code)
-	}
-	if errors.Is(err, daemon.ErrNoApp) {
-		return fmt.Errorf("there is no app %s on this server", app)
-	}
-	return err
 }
 
 func hereEnv(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
@@ -362,14 +338,6 @@ func respond(stdout io.Writer, value any, err error) error {
 		return err
 	}
 	return printJSON(stdout, value)
-}
-
-func exitCodeOf(err error) int {
-	var exit *exec.ExitError
-	if errors.As(err, &exit) {
-		return exit.ExitCode()
-	}
-	return 0
 }
 
 func hereBucket(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
