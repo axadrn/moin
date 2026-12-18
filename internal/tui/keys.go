@@ -62,12 +62,13 @@ var (
 		selectKey,
 		{[]string{"enter"}, "enter", "restore", shortcut(6)},
 	}, appKeys...)}
-	runningMode = mode{"While a command runs", append([]key{
+	readingMode  = mode{"While it reads", append([]key{scrollKey, backKey}, appKeys...)}
+	changingMode = mode{"While it changes something", []key{
 		scrollKey,
-		{[]string{"esc", "backspace"}, "esc backspace", "stop", (*model).backKey},
-	}, appKeys...)}
+		{[]string{"esc", "backspace"}, "esc backspace", "stop watching", (*model).stopWatching},
+	}}
 	endedMode = mode{"After a command", append([]key{scrollKey, backKey}, appKeys...)}
-	modes     = []mode{appsMode, serversMode, backupsMode, runningMode, endedMode}
+	modes     = []mode{appsMode, serversMode, backupsMode, readingMode, changingMode, endedMode}
 )
 
 func Shortcuts() []string {
@@ -78,8 +79,10 @@ func (m *model) mode() mode {
 	switch {
 	case m.shown() && m.run.ended:
 		return endedMode
+	case m.shown() && m.changing():
+		return changingMode
 	case m.shown():
-		return runningMode
+		return readingMode
 	case m.tab == serversTab:
 		return serversMode
 	case m.tab == backupsTab:
@@ -155,10 +158,13 @@ func (m *model) serverApps(string) tea.Cmd {
 }
 
 func (m *model) backKey(string) tea.Cmd {
-	if !m.run.ended {
-		m.message = terminal.Muted.Render("Stopped " + m.run.line)
-	}
 	return m.leave()
+}
+
+func (m *model) stopWatching(string) tea.Cmd {
+	m.run.stopped = true
+	m.run.stop()
+	return nil
 }
 
 func (m *model) openAddress(string) tea.Cmd {
@@ -180,6 +186,5 @@ func (m *model) openAddress(string) tea.Cmd {
 }
 
 func (m *model) quit() tea.Cmd {
-	m.closeRun()
 	return tea.Quit
 }

@@ -165,6 +165,9 @@ func update(ctx context.Context, c *Call) error {
 	}
 	next := exec.CommandContext(ctx, path, "update")
 	next.Stdin, next.Stdout, next.Stderr = os.Stdin, os.Stdout, os.Stderr
+	if on, _ := onTerminal(ctx); on.wire != nil {
+		on.wire.pass(next)
+	}
 	err = next.Run()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {

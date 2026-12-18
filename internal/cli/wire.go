@@ -3,12 +3,16 @@ package cli
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
+	"syscall"
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 type wire struct {
+	out       *os.File
+	in        *os.File
 	questions *json.Encoder
 	answers   *json.Decoder
 }
@@ -18,7 +22,23 @@ func openWire() *wire {
 		return nil
 	}
 	os.Unsetenv(build.Env("ASK"))
-	return &wire{json.NewEncoder(os.NewFile(3, "questions")), json.NewDecoder(os.NewFile(4, "answers"))}
+	out, in := os.NewFile(3, "questions"), os.NewFile(4, "answers")
+	if !isPipe(out) || !isPipe(in) {
+		return nil
+	}
+	syscall.CloseOnExec(3)
+	syscall.CloseOnExec(4)
+	return &wire{out: out, in: in, questions: json.NewEncoder(out), answers: json.NewDecoder(in)}
+}
+
+func isPipe(file *os.File) bool {
+	info, err := file.Stat()
+	return err == nil && info.Mode()&os.ModeNamedPipe != 0
+}
+
+func (w *wire) pass(cmd *exec.Cmd) {
+	cmd.ExtraFiles = []*os.File{w.out, w.in}
+	cmd.Env = append(os.Environ(), build.Env("ASK")+"=1")
 }
 
 func (w *wire) ask(part terminal.Part) error {

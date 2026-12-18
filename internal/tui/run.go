@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"os"
 	"os/exec"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -14,22 +13,29 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/terminal"
+	"github.com/charmbracelet/x/ansi"
 )
+
+const keptOutput = 10000
 
 type run struct {
 	id      int
 	job     *job
 	back    *job
 	line    string
-	cancel  func()
+	stop    func()
+	dropped chan struct{}
+	exited  chan struct{}
 	events  chan tea.Msg
 	answers *os.File
+	pending []terminal.Part
 	lines   []string
 	since   time.Time
 	took    time.Duration
+	err     error
 	ended   bool
-	failed  bool
 	hidden  bool
+	stopped bool
 	scroll  int
 }
 
@@ -56,9 +62,15 @@ func (m *model) shown() bool {
 	return m.run != nil && !m.run.hidden
 }
 
-func (m *model) launch(j *job) tea.Cmd {
+func (m *model) busy() bool {
 	if m.changing() {
-		m.message = terminal.Warn(m.run.line + " still runs. Wait for it, or stop it with esc")
+		m.message = terminal.Warn(m.run.line + " still runs. Wait for it")
+	}
+	return m.changing()
+}
+
+func (m *model) launch(j *job) tea.Cmd {
+	if m.busy() {
 		return nil
 	}
 	var back *job
@@ -67,42 +79,55 @@ func (m *model) launch(j *job) tea.Cmd {
 	}
 	m.closeRun()
 	m.runs++
-	ctx, cancel := context.WithCancel(m.ctx)
 	args := j.args()
-	r := &run{id: m.runs, job: j, back: back, line: shellLine(args), cancel: cancel, events: make(chan tea.Msg), since: time.Now()}
+	ctx, stop := context.WithCancel(m.ctx)
+	r := &run{id: m.runs, job: j, back: back, line: shellLine(args), stop: stop, dropped: make(chan struct{}), exited: make(chan struct{}), events: make(chan tea.Msg), since: time.Now()}
 	m.run = r
-	output, outputDone, err := os.Pipe()
+	cmd, output, questions, err := r.start(ctx, m.cli.Binary, args)
 	if err != nil {
-		return r.fail(err)
+		close(r.exited)
+		r.lines = []string{terminal.SymbolFailed + " " + err.Error()}
+		return func() tea.Msg { return endedMsg{id: r.id, err: err} }
 	}
-	questions, questionsDone, err := os.Pipe()
-	if err != nil {
-		return r.fail(err)
-	}
-	answersRead, answers, err := os.Pipe()
-	if err != nil {
-		return r.fail(err)
-	}
-	cmd := exec.CommandContext(ctx, m.cli.Binary, args...)
-	cmd.Stdout, cmd.Stderr = outputDone, outputDone
-	cmd.ExtraFiles = []*os.File{questionsDone, answersRead}
-	cmd.Env = append(os.Environ(), build.Env("ASK")+"=1")
-	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
-	cmd.WaitDelay = 5 * time.Second
-	err = cmd.Start()
-	outputDone.Close()
-	questionsDone.Close()
-	answersRead.Close()
-	if err != nil {
-		return r.fail(err)
-	}
-	r.answers = answers
 	go r.work(ctx, cmd, output, questions)
 	return r.next
 }
 
-func (r *run) fail(err error) tea.Cmd {
-	return func() tea.Msg { return endedMsg{id: r.id, err: err} }
+func (r *run) start(ctx context.Context, binary string, args []string) (*exec.Cmd, *os.File, *os.File, error) {
+	output, outputDone, err := os.Pipe()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	questions, questionsDone, err := os.Pipe()
+	if err != nil {
+		closeAll(output, outputDone)
+		return nil, nil, nil, err
+	}
+	answersRead, answers, err := os.Pipe()
+	if err != nil {
+		closeAll(output, outputDone, questions, questionsDone)
+		return nil, nil, nil, err
+	}
+	cmd := exec.CommandContext(ctx, binary, args...)
+	cmd.Stdout, cmd.Stderr = outputDone, outputDone
+	cmd.ExtraFiles = []*os.File{questionsDone, answersRead}
+	cmd.Env = append(os.Environ(), build.Env("ASK")+"=1", "NO_COLOR=1")
+	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
+	cmd.WaitDelay = 5 * time.Second
+	err = cmd.Start()
+	closeAll(outputDone, questionsDone, answersRead)
+	if err != nil {
+		closeAll(output, questions, answers)
+		return nil, nil, nil, err
+	}
+	r.answers = answers
+	return cmd, output, questions, nil
+}
+
+func closeAll(files ...*os.File) {
+	for _, file := range files {
+		file.Close()
+	}
 }
 
 func (r *run) work(ctx context.Context, cmd *exec.Cmd, output, questions *os.File) {
@@ -113,10 +138,15 @@ func (r *run) work(ctx context.Context, cmd *exec.Cmd, output, questions *os.Fil
 	}()
 	var reading sync.WaitGroup
 	reading.Go(func() {
-		lines := bufio.NewScanner(output)
-		lines.Buffer(make([]byte, 64*1024), 1024*1024)
-		for lines.Scan() {
-			r.send(ctx, outputMsg{id: r.id, line: lines.Text()})
+		lines := bufio.NewReader(output)
+		for {
+			line, err := lines.ReadString('\n')
+			if line != "" {
+				r.send(outputMsg{id: r.id, line: line})
+			}
+			if err != nil {
+				return
+			}
 		}
 	})
 	reading.Go(func() {
@@ -127,19 +157,21 @@ func (r *run) work(ctx context.Context, cmd *exec.Cmd, output, questions *os.Fil
 				return
 			}
 			if part := question.Part(); part != nil {
-				r.send(ctx, questionMsg{id: r.id, part: part})
+				r.send(questionMsg{id: r.id, part: part})
 			}
 		}
 	})
-	reading.Wait()
 	err := cmd.Wait()
-	r.send(ctx, endedMsg{id: r.id, err: err})
+	close(r.exited)
+	reading.Wait()
+	closeAll(output, questions)
+	r.send(endedMsg{id: r.id, err: err})
 }
 
-func (r *run) send(ctx context.Context, msg tea.Msg) {
+func (r *run) send(msg tea.Msg) {
 	select {
 	case r.events <- msg:
-	case <-ctx.Done():
+	case <-r.dropped:
 	}
 }
 
@@ -163,7 +195,14 @@ func (m *model) gotOutput(msg outputMsg) tea.Cmd {
 	if r == nil {
 		return nil
 	}
-	r.lines = append(r.lines, strings.ReplaceAll(strings.TrimRight(msg.line, "\r"), "\t", "    "))
+	line := strings.TrimRight(msg.line, "\r\n")
+	if cut := strings.LastIndex(line, "\r"); cut >= 0 {
+		line = line[cut+1:]
+	}
+	r.lines = append(r.lines, strings.ReplaceAll(ansi.Strip(line), "\t", "    "))
+	if len(r.lines) > keptOutput {
+		r.lines = r.lines[len(r.lines)-keptOutput:]
+	}
 	return r.next
 }
 
@@ -172,11 +211,22 @@ func (m *model) gotQuestion(msg questionMsg) tea.Cmd {
 	if r == nil {
 		return nil
 	}
-	m.asking = &asking{title: r.line, part: msg.part, run: r, then: func() tea.Cmd {
-		json.NewEncoder(r.answers).Encode(msg.part.Answer())
+	r.pending = append(r.pending, msg.part)
+	m.askPending()
+	return r.next
+}
+
+func (m *model) askPending() {
+	r := m.run
+	if m.asking != nil || r == nil || len(r.pending) == 0 {
+		return
+	}
+	part := r.pending[0]
+	r.pending = r.pending[1:]
+	m.asking = &asking{title: r.line, part: part, run: r, then: func() tea.Cmd {
+		json.NewEncoder(r.answers).Encode(part.Answer())
 		return nil
 	}}
-	return r.next
 }
 
 func (m *model) gotEnded(msg endedMsg) tea.Cmd {
@@ -184,21 +234,20 @@ func (m *model) gotEnded(msg endedMsg) tea.Cmd {
 	if r == nil {
 		return nil
 	}
-	r.ended, r.failed, r.took = true, msg.err != nil, time.Since(r.since)
+	r.ended, r.err, r.took = true, msg.err, time.Since(r.since)
+	r.pending = nil
 	if m.asking != nil && m.asking.run == r {
 		m.asking = nil
 	}
-	stopped := r.failed && !slices.ContainsFunc(r.lines, func(line string) bool { return strings.HasPrefix(line, terminal.SymbolFailed+" ") })
 	var back tea.Cmd
 	switch {
-	case stopped || !r.failed && quiet(r.lines):
+	case r.err == nil && quiet(r.lines) && r.hidden:
 		m.message = r.result()
-		if r.hidden {
-			m.closeRun()
-		} else {
-			back = m.leave()
-		}
-	case r.hidden:
+		m.closeRun()
+	case r.err == nil && quiet(r.lines):
+		m.message = r.result()
+		back = m.leave()
+	default:
 		r.hidden = false
 	}
 	m.facts = map[appKey]*facts{}
@@ -216,20 +265,16 @@ func quiet(lines []string) bool {
 
 func (r *run) result() string {
 	symbol, mark := terminal.SymbolDone+" ", terminal.Done
-	if r.failed {
+	if r.err != nil {
 		symbol, mark = terminal.SymbolFailed+" ", terminal.Failed
 	}
-	last := ""
 	for i := len(r.lines) - 1; i >= 0; i-- {
 		if text, ok := strings.CutPrefix(r.lines[i], symbol); ok {
 			return mark(text) + terminal.Took(r.took)
 		}
-		if last == "" {
-			last = strings.TrimSpace(r.lines[i])
-		}
 	}
-	if r.failed {
-		return terminal.Muted.Render(last)
+	if r.err != nil {
+		return terminal.Failed(r.err.Error())
 	}
 	return terminal.Done("Done.") + terminal.Took(r.took)
 }
@@ -247,7 +292,8 @@ func (m *model) closeRun() {
 	if m.run == nil {
 		return
 	}
-	m.run.cancel()
+	m.run.stop()
+	close(m.run.dropped)
 	if m.asking != nil && m.asking.run == m.run {
 		m.asking = nil
 	}

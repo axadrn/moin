@@ -40,17 +40,16 @@ func (m *model) View() tea.View {
 
 	var body []string
 	if m.shown() {
-		body = m.outputView(cw, bodyRows)
+		body = m.outputView(padSide, cw, bodyRows)
 	} else {
-		body = m.splitBody(cw, bodyRows)
+		for _, line := range m.splitBody(cw, bodyRows) {
+			body = append(body, padSide+line)
+		}
 	}
 	for len(body) < bodyRows {
 		body = append(body, "")
 	}
 	body = body[:bodyRows]
-	for i := range body {
-		body[i] = padSide + body[i]
-	}
 
 	screen := strings.Join(append(head, body...), "\n")
 	if overlay := m.overlay(); overlay != "" {
@@ -630,22 +629,31 @@ func needSection(needs []daemon.Need, width int) []string {
 	return lines
 }
 
-func (m *model) outputView(cw, rows int) []string {
+func (m *model) outputView(pad string, cw, rows int) []string {
 	r := m.run
 	state := terminal.Busy(m.frame, "running") + terminal.Took(time.Since(r.since))
 	switch {
-	case r.ended && r.failed:
+	case r.ended && r.stopped:
+		state = terminal.Badge(terminal.StatusWarn, "stopped watching")
+	case r.ended && r.err != nil:
 		state = terminal.Badge(terminal.StatusFailed, "failed")
 	case r.ended:
 		state = terminal.Badge(terminal.StatusOK, "done")
 	}
-	lines := []string{terminal.Spread(terminal.Accent.Render(r.line), state, cw), rule(cw)}
+	lines := []string{pad + terminal.Spread(terminal.Accent.Render(r.line), state, cw), pad + rule(cw)}
 	var body []string
 	for _, line := range r.lines {
-		body = append(body, terminal.Wrap(outputLine(line), cw)...)
+		word := strings.TrimSpace(line)
+		if !strings.Contains(word, " ") && len(line) > cw && len(word) <= m.width {
+			body = append(body, word)
+			continue
+		}
+		for _, wrapped := range terminal.Wrap(outputLine(line), cw) {
+			body = append(body, pad+wrapped)
+		}
 	}
 	if len(body) == 0 && !r.ended {
-		body = []string{terminal.Spinner(m.frame) + " " + terminal.Muted.Render("waiting for the first line")}
+		body = []string{pad + terminal.Spinner(m.frame) + " " + terminal.Muted.Render("waiting for the first line")}
 	}
 	room := max(rows-2, 1)
 	if r.ended {
@@ -657,7 +665,7 @@ func (m *model) outputView(cw, rows int) []string {
 		for len(lines) < rows-2 {
 			lines = append(lines, "")
 		}
-		lines = append(lines, "", r.result())
+		lines = append(lines, "", pad+r.result())
 	}
 	return lines
 }

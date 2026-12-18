@@ -132,7 +132,9 @@ func (m *model) answer(msg tea.Msg) tea.Cmd {
 		return nil
 	}
 	m.asking = nil
-	return asked.then()
+	cmd := asked.then()
+	m.askPending()
+	return cmd
 }
 
 func (m *model) apps() []appKey {

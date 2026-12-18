@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"slices"
 	"strings"
 
@@ -17,6 +18,9 @@ type job struct {
 }
 
 func (m *model) openPalette() tea.Cmd {
+	if m.busy() {
+		return nil
+	}
 	p := &terminal.Picker{Question: "Run which command?"}
 	for _, command := range m.cli.Commands {
 		p.Choices = append(p.Choices, terminal.Choice{Name: commandName(command), Hint: terminal.Muted.Render(command.Does)})
@@ -52,6 +56,9 @@ func (m *model) runLine(line string) tea.Cmd {
 }
 
 func (m *model) prepare(command Command, preset []string, palette bool) tea.Cmd {
+	if m.busy() {
+		return nil
+	}
 	m.message = ""
 	j := &job{command: command, flags: map[string]string{}, review: command.Review}
 	if palette {
@@ -89,7 +96,12 @@ func (m *model) askWord(j *job, index int) tea.Cmd {
 		answer := strings.TrimSpace(i.Value)
 		switch {
 		case ask.Split:
-			j.words = append(j.words, strings.Fields(answer)...)
+			words, err := shellWords(answer)
+			if err != nil {
+				m.message = terminal.Failed(err.Error())
+				return nil
+			}
+			j.words = append(j.words, words...)
 		case answer != "":
 			j.words = append(j.words, answer)
 		}
@@ -128,9 +140,14 @@ func (m *model) change(j *job, index int) tea.Cmd {
 	}
 	i := &terminal.Input{Question: "--" + flag.Name + " " + flag.Value, Value: j.flags[flag.Name]}
 	m.ask(commandName(j.command), i, func() tea.Cmd {
-		if value := strings.TrimSpace(i.Value); value != "" && !i.Stopped() {
+		value := strings.TrimSpace(i.Value)
+		switch {
+		case i.Stopped():
+		case value == "-":
+			m.message = terminal.Failed("- is for a pipe. In the terminal UI, name a file")
+		case value != "":
 			j.flags[flag.Name] = value
-		} else if !i.Stopped() {
+		default:
 			delete(j.flags, flag.Name)
 		}
 		return m.review(j, index)
@@ -151,7 +168,7 @@ func (j *job) shown(flag Flag) string {
 
 func (j *job) args() []string {
 	args := slices.Clone(j.command.Words)
-	split := slices.ContainsFunc(j.command.Asks, func(ask Ask) bool { return ask.Split })
+	split := slices.ContainsFunc(j.command.Asks, func(ask Ask) bool { return ask.Split }) || slices.ContainsFunc(j.words, func(word string) bool { return strings.HasPrefix(word, "-") })
 	if !split {
 		args = append(args, j.words...)
 	}
@@ -169,4 +186,41 @@ func (j *job) args() []string {
 		args = append(append(args, "--"), j.words...)
 	}
 	return args
+}
+
+func shellWords(text string) ([]string, error) {
+	var words []string
+	var word strings.Builder
+	quote, started, escaped := rune(0), false, false
+	for _, each := range text {
+		switch {
+		case escaped:
+			word.WriteRune(each)
+			escaped = false
+		case each == '\\' && quote != '\'':
+			escaped, started = true, true
+		case quote != 0 && each == quote:
+			quote = 0
+		case quote != 0:
+			word.WriteRune(each)
+		case each == '\'' || each == '"':
+			quote, started = each, true
+		case each == ' ' || each == '\t':
+			if started {
+				words = append(words, word.String())
+				word.Reset()
+				started = false
+			}
+		default:
+			word.WriteRune(each)
+			started = true
+		}
+	}
+	if quote != 0 || escaped {
+		return nil, errors.New("a quote is not closed: " + text)
+	}
+	if started {
+		words = append(words, word.String())
+	}
+	return words, nil
 }
