@@ -141,7 +141,7 @@ func (m *model) restart(key appKey) tea.Cmd {
 	restart := m.cli.Restart
 	return m.start(key, "restarting", "restarting "+key.app, func(log io.Writer) doneMsg {
 		result, err := restart(m.ctx, key.server, key.app, log)
-		return doneMsg{key: key, done: fmt.Sprintf("%s runs %s", key.app, releaseName(result.Release)), err: err}
+		return doneMsg{key: key, done: fmt.Sprintf("%s runs %s", key.app, deployName(result.Deploy)), err: err}
 	})
 }
 
@@ -152,7 +152,7 @@ func (m *model) askRollback() tea.Cmd {
 	}
 	known := m.facts[key]
 	if known == nil || !known.loaded {
-		m.message = terminal.Muted.Render("Asking " + key.server + " for the releases of " + key.app + ". Press b again in a moment.")
+		m.message = terminal.Muted.Render("Asking " + key.server + " for the deploys of " + key.app + ". Press b again in a moment.")
 		return m.askFacts()
 	}
 	if known.err != "" {
@@ -160,15 +160,15 @@ func (m *model) askRollback() tea.Cmd {
 		return nil
 	}
 	p := &terminal.Picker{Question: "Go back to which deploy of " + key.app + "?"}
-	p.Choices, p.Cursor = m.cli.ReleaseChoices(known.releases, time.Now())
+	p.Choices, p.Cursor = m.cli.DeployChoices(known.deploys, time.Now())
 	if p.Cursor < 0 {
 		m.message = terminal.Failed(key.app + " has no older deploy to go back to")
 		return nil
 	}
-	releases := known.releases
+	deploys := known.deploys
 	m.pick("Roll back "+key.app, p, func(index int) tea.Cmd {
-		number := releases[index].Number
-		m.confirm("Roll back "+key.app, fmt.Sprintf("Go back to %s of %s? It runs with the env and domains as they are now.", releaseName(number), key.app), func() tea.Cmd { return m.rollback(key, number) })
+		number := deploys[index].Number
+		m.confirm("Roll back "+key.app, fmt.Sprintf("Go back to %s of %s? It runs with the env and domains as they are now.", deployName(number), key.app), func() tea.Cmd { return m.rollback(key, number) })
 		return nil
 	})
 	return nil
@@ -178,7 +178,7 @@ func (m *model) rollback(key appKey, number int) tea.Cmd {
 	rollback := m.cli.Rollback
 	return m.start(key, "rolling back", "rolling back "+key.app, func(log io.Writer) doneMsg {
 		result, err := rollback(m.ctx, key.server, key.app, number, log)
-		return doneMsg{key: key, done: fmt.Sprintf("%s runs %s again, as %s", key.app, releaseName(result.From), releaseName(result.Release)), err: err}
+		return doneMsg{key: key, done: fmt.Sprintf("%s runs %s again, as %s", key.app, deployName(result.From), deployName(result.Deploy)), err: err}
 	})
 }
 
@@ -317,6 +317,6 @@ func (m *model) gotCompose(msg composeMsg) tea.Cmd {
 	})
 }
 
-func releaseName(number int) string {
+func deployName(number int) string {
 	return "v" + strconv.Itoa(number)
 }

@@ -57,11 +57,11 @@ type appKey struct {
 }
 
 type facts struct {
-	releases []daemon.Release
-	backups  []protocol.DatabaseBackup
-	err      string
-	loaded   bool
-	asked    time.Time
+	deploys []daemon.RollbackDeploy
+	backups []protocol.DatabaseBackup
+	err     string
+	loaded  bool
+	asked   time.Time
 }
 
 type action struct {

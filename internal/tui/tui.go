@@ -12,21 +12,21 @@ import (
 )
 
 type CLI struct {
-	Servers        []string
-	Latest         string
-	Status         func(ctx context.Context, server string) (daemon.Status, error)
-	Logs           func(ctx context.Context, server, app string, out io.Writer) error
-	Backups        func(ctx context.Context, server, app string, said io.Writer) ([]protocol.DatabaseBackup, error)
-	Releases       func(ctx context.Context, server, app string, said io.Writer) ([]daemon.Release, error)
-	ReleaseChoices func(releases []daemon.Release, now time.Time) ([]terminal.Choice, int)
-	Restart        func(ctx context.Context, server, app string, log io.Writer) (daemon.Result, error)
-	Rollback       func(ctx context.Context, server, app string, number int, log io.Writer) (daemon.Result, error)
-	Backup         func(ctx context.Context, server, app string, said io.Writer) ([]daemon.Copied, error)
-	Restore        func(ctx context.Context, server, app, database, to string, said io.Writer) (daemon.Restored, error)
-	Compose        func(ctx context.Context, server, app string, said io.Writer) (string, error)
-	Explain        func(error) string
-	Unreachable    func(error) string
-	Check          func(database protocol.DatabaseBackup, now time.Time) string
+	Servers         []string
+	Latest          string
+	Status          func(ctx context.Context, server string) (daemon.Status, error)
+	Logs            func(ctx context.Context, server, app string, out io.Writer) error
+	Backups         func(ctx context.Context, server, app string, said io.Writer) ([]protocol.DatabaseBackup, error)
+	RollbackDeploys func(ctx context.Context, server, app string, said io.Writer) ([]daemon.RollbackDeploy, error)
+	DeployChoices   func(deploys []daemon.RollbackDeploy, now time.Time) ([]terminal.Choice, int)
+	Restart         func(ctx context.Context, server, app string, log io.Writer) (daemon.Result, error)
+	Rollback        func(ctx context.Context, server, app string, number int, log io.Writer) (daemon.Result, error)
+	Backup          func(ctx context.Context, server, app string, said io.Writer) ([]daemon.Copied, error)
+	Restore         func(ctx context.Context, server, app, database, to string, said io.Writer) (daemon.Restored, error)
+	Compose         func(ctx context.Context, server, app string, said io.Writer) (string, error)
+	Explain         func(error) string
+	Unreachable     func(error) string
+	Check           func(database protocol.DatabaseBackup, now time.Time) string
 }
 
 func Run(ctx context.Context, cli CLI) error {

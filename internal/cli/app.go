@@ -118,30 +118,30 @@ func rollback(ctx context.Context, c *Call) error {
 		if c.JSON() {
 			return printJSON(stdout, result)
 		}
-		done(stdout, "%s runs v%d again, as v%d", app, result.From, result.Release)
+		done(stdout, "%s runs v%d again, as v%d", app, result.From, result.Deploy)
 		return nil
 	})
 }
 
 func rollbackTarget(ctx context.Context, server, app, to string, yes bool) (int, error) {
 	if to != "" {
-		return releaseNumber(to)
+		return deployNumber(to)
 	}
 	on, ok := onTerminal(ctx)
 	if yes || !ok {
 		return 0, nil
 	}
-	releases, err := appReleases(ctx, server, app, os.Stderr)
+	deploys, err := rollbackDeploys(ctx, server, app, os.Stderr)
 	if err != nil {
 		return 0, err
 	}
-	return pickRelease(ctx, on, app, releases, time.Now())
+	return pickDeploy(ctx, on, app, deploys, time.Now())
 }
 
-func appReleases(ctx context.Context, server, app string, stderr io.Writer) ([]daemon.Release, error) {
-	var releases []daemon.Release
-	err := sshAnswer(ctx, server, []string{"releases", app}, nil, stderr, &releases)
-	return releases, err
+func rollbackDeploys(ctx context.Context, server, app string, stderr io.Writer) ([]daemon.RollbackDeploy, error) {
+	var deploys []daemon.RollbackDeploy
+	err := sshAnswer(ctx, server, []string{"rollback-deploys", app}, nil, stderr, &deploys)
+	return deploys, err
 }
 
 func rollBack(ctx context.Context, server, app string, number int, log io.Writer) (daemon.Result, error) {
@@ -149,11 +149,11 @@ func rollBack(ctx context.Context, server, app string, number int, log io.Writer
 	if number > 0 {
 		command = append(command, "--to", strconv.Itoa(number))
 	}
-	return runRelease(ctx, server, command, nil, log, "rolling back "+app)
+	return streamDeploy(ctx, server, command, nil, log, "rolling back "+app)
 }
 
-func pickRelease(ctx context.Context, on tty, app string, releases []daemon.Release, now time.Time) (int, error) {
-	choices, cursor := releaseChoices(releases, now)
+func pickDeploy(ctx context.Context, on tty, app string, deploys []daemon.RollbackDeploy, now time.Time) (int, error) {
+	choices, cursor := deployChoices(deploys, now)
 	if cursor < 0 {
 		return 0, fmt.Errorf("%s has no older deploy to go back to", app)
 	}
@@ -161,29 +161,29 @@ func pickRelease(ctx context.Context, on tty, app string, releases []daemon.Rele
 	if err != nil {
 		return 0, err
 	}
-	return releases[index].Number, nil
+	return deploys[index].Number, nil
 }
 
-func releaseChoices(releases []daemon.Release, now time.Time) (choices []terminal.Choice, cursor int) {
+func deployChoices(deploys []daemon.RollbackDeploy, now time.Time) (choices []terminal.Choice, cursor int) {
 	cursor = -1
-	for index, release := range releases {
-		hint := []string{human.Ago(release.At, now)}
-		if what := release.What(); what != "" {
+	for index, d := range deploys {
+		hint := []string{human.Ago(d.At, now)}
+		if what := d.What(); what != "" {
 			hint = append(hint, what)
 		}
 		switch {
-		case release.Live:
+		case d.Live:
 			hint = append(hint, terminal.State("live"))
-		case release.Before:
+		case d.Before:
 			hint = append(hint, terminal.Muted.Render("the one before"))
 			cursor = index
 		}
-		choices = append(choices, terminal.Choice{Name: "v" + strconv.Itoa(release.Number), Hint: strings.Join(hint, "  ")})
+		choices = append(choices, terminal.Choice{Name: "v" + strconv.Itoa(d.Number), Hint: strings.Join(hint, "  ")})
 	}
 	return choices, cursor
 }
 
-func releaseNumber(text string) (int, error) {
+func deployNumber(text string) (int, error) {
 	number, err := strconv.Atoi(strings.TrimPrefix(text, "v"))
 	if err != nil || number < 1 {
 		return 0, fmt.Errorf("%q is not a deploy: name one like v3", text)
@@ -199,7 +199,7 @@ func restart(ctx context.Context, c *Call) error {
 		if err != nil {
 			return err
 		}
-		done(stdout, "%s runs v%d", app, result.Release)
+		done(stdout, "%s runs v%d", app, result.Deploy)
 		return nil
 	})
 }
@@ -217,7 +217,7 @@ func stop(ctx context.Context, c *Call) error {
 }
 
 func restartApp(ctx context.Context, server, app string, log io.Writer) (daemon.Result, error) {
-	return runRelease(ctx, server, []string{"restart", app}, nil, log, "starting "+app)
+	return streamDeploy(ctx, server, []string{"restart", app}, nil, log, "starting "+app)
 }
 
 func logs(ctx context.Context, c *Call) error {

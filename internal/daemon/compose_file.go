@@ -19,7 +19,7 @@ const proxyService = "proxy"
 
 type Compose struct {
 	App     string `json:"app"`
-	Release int    `json:"release"`
+	Deploy  int    `json:"deploy"`
 	Compose string `json:"compose"`
 }
 
@@ -28,20 +28,20 @@ func ComposeHere(dir, app string) (Compose, error) {
 	if err := a.mustHave(app); err != nil {
 		return Compose{}, err
 	}
-	release := a.current(app)
-	file, err := a.composeFile(app, release)
-	return Compose{App: app, Release: release, Compose: file}, err
+	number := a.current(app)
+	file, err := a.composeFile(app, number)
+	return Compose{App: app, Deploy: number, Compose: file}, err
 }
 
 func (a *apps) composeFile(app string, number int) (string, error) {
-	dir := a.releaseDir(app, number)
+	dir := a.deployDir(app, number)
 	config, err := readJSON(filepath.Join(dir, "compose.json"))
 	if err != nil {
 		return "", err
 	}
 	base, _ := readJSON(filepath.Join(dir, "base.json"))
-	release, _ := readRelease(dir)
-	detected := release.Detected
+	saved, _ := readDeploy(dir)
+	detected := saved.Detected
 
 	config["name"] = app
 	services, _ := config["services"].(map[string]any)
@@ -178,9 +178,9 @@ type serverPaths struct {
 }
 
 func (a *apps) serverPaths(app string) serverPaths {
-	releases := regexp.QuoteMeta(filepath.Join(a.appDir(app), "releases") + "/")
+	deploys := regexp.QuoteMeta(a.deploysDir(app) + "/")
 	return serverPaths{
-		source:  regexp.MustCompile(`^` + releases + `[0-9]+/src(/|$)`),
+		source:  regexp.MustCompile(`^` + deploys + `[0-9]+/src(/|$)`),
 		volumes: filepath.Join(a.appDir(app), "volumes"),
 		envFile: a.envFile(app),
 	}

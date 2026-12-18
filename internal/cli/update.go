@@ -225,11 +225,11 @@ func updateApp(ctx context.Context, c *Call, app, version string, stdout io.Writ
 		command = append(command, "--version", version)
 	}
 	return onApp(ctx, c, app, func(server string) error {
-		result, err := runRelease(ctx, server, command, nil, stdout, "updating "+app)
+		result, err := streamDeploy(ctx, server, command, nil, stdout, "updating "+app)
 		if err != nil {
 			return err
 		}
-		done(stdout, "%s runs v%d", app, result.Release)
+		done(stdout, "%s runs v%d", app, result.Deploy)
 		return nil
 	})
 }

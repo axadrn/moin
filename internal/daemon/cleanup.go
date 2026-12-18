@@ -22,7 +22,7 @@ const (
 
 func (a *apps) rememberImages(app string) {
 	err := a.change(app, func(state *App) error {
-		for _, image := range a.releaseImages(app) {
+		for _, image := range a.deployImages(app) {
 			if !slices.Contains(state.Images, image) {
 				state.Images = append(state.Images, image)
 			}
@@ -35,16 +35,16 @@ func (a *apps) rememberImages(app string) {
 	}
 }
 
-func (a *apps) releaseImages(app string) []string {
+func (a *apps) deployImages(app string) []string {
 	images := []string{}
-	entries, _ := os.ReadDir(filepath.Join(a.appDir(app), "releases"))
+	entries, _ := os.ReadDir(a.deploysDir(app))
 	for _, entry := range entries {
 		number, err := strconv.Atoi(entry.Name())
 		if err != nil {
 			continue
 		}
 		for _, file := range []string{"compose.json", "base.json"} {
-			for _, image := range imagesIn(filepath.Join(a.releaseDir(app, number), file)) {
+			for _, image := range imagesIn(filepath.Join(a.deployDir(app, number), file)) {
 				if image != "" && !slices.Contains(images, image) {
 					images = append(images, image)
 				}
@@ -98,7 +98,7 @@ func (a *apps) cleanup(ctx context.Context, locked string) {
 	var freed int64
 	removed := 0
 	for _, app := range a.names() {
-		if _, err := os.Stat(filepath.Join(a.appDir(app), "releases")); err != nil {
+		if _, err := os.Stat(a.deploysDir(app)); err != nil {
 			continue
 		}
 		unlock := func() {}
@@ -110,7 +110,7 @@ func (a *apps) cleanup(ctx context.Context, locked string) {
 		}
 		a.rememberImages(app)
 		state, _ := a.load(app)
-		remove, keep := unusedImages(state.Images, a.releaseImages(app), inContainers, present)
+		remove, keep := unusedImages(state.Images, a.deployImages(app), inContainers, present)
 		for _, image := range remove {
 			size := a.imageSize(ctx, image)
 			if _, err := a.output(ctx, "docker", "image", "rm", image); err != nil {

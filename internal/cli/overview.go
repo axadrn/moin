@@ -125,7 +125,7 @@ func printApps(stdout io.Writer, rows []serverRow) {
 			if app.Password {
 				domain += "  " + terminal.Muted.Render("password on")
 			}
-			deploy := "v" + strconv.Itoa(app.Release)
+			deploy := "v" + strconv.Itoa(app.Deploy)
 			if app.Catalog != "" {
 				deploy += "  " + terminal.Muted.Render(app.Catalog+" "+app.Version)
 			}

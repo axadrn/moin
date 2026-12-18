@@ -127,8 +127,8 @@ func railpackCompose(app string) string {
 
 var envNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
-func railpackPrepareArgs(src, release string, env map[string]string) []string {
-	args := []string{"prepare", src, "--plan-out", filepath.Join(release, railpackPlan), "--info-out", filepath.Join(release, railpackInfo)}
+func railpackPrepareArgs(src, dir string, env map[string]string) []string {
+	args := []string{"prepare", src, "--plan-out", filepath.Join(dir, railpackPlan), "--info-out", filepath.Join(dir, railpackInfo)}
 	names := make([]string, 0, len(env))
 	for name := range env {
 		names = append(names, name)
@@ -208,12 +208,12 @@ func railpackErrors(info railpackInfoFile) string {
 	return strings.Join(lines, "; ")
 }
 
-func (a *apps) railpackPrepare(ctx context.Context, src, release string, env map[string]string) (string, error) {
+func (a *apps) railpackPrepare(ctx context.Context, src, dir string, env map[string]string) (string, error) {
 	binary, err := a.railpackBinary(ctx)
 	if err != nil {
 		return "", err
 	}
-	args := railpackPrepareArgs(src, release, env)
+	args := railpackPrepareArgs(src, dir, env)
 	var output []byte
 	for attempt := 0; attempt < 2; attempt++ {
 		command := exec.CommandContext(ctx, binary, args...)
@@ -225,7 +225,7 @@ func (a *apps) railpackPrepare(ctx context.Context, src, release string, env map
 		}
 	}
 	var info railpackInfoFile
-	body, _ := os.ReadFile(filepath.Join(release, railpackInfo))
+	body, _ := os.ReadFile(filepath.Join(dir, railpackInfo))
 	_ = json.Unmarshal(body, &info)
 	if err != nil || !info.Success {
 		reason := railpackErrors(info)
@@ -238,7 +238,7 @@ func (a *apps) railpackPrepare(ctx context.Context, src, release string, env map
 		return "", fmt.Errorf("Railpack cannot build this repo: %s. Add a Dockerfile, or a compose.yml, to tell %s how", strings.TrimSuffix(reason, "."), build.Name)
 	}
 	var plan railpackPlanFile
-	body, err = os.ReadFile(filepath.Join(release, railpackPlan))
+	body, err = os.ReadFile(filepath.Join(dir, railpackPlan))
 	if err != nil {
 		return "", fmt.Errorf("Railpack wrote no build plan: %w", err)
 	}

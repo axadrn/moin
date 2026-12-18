@@ -81,7 +81,7 @@ Your app is live, with HTTPS. On a fresh server both steps take about two minute
 4. The server built the app and started it, behind the [proxy](/docs/basics/proxy) on ports 80 and 443.
 5. It gave the app an address that needs no DNS: `https://my-app.203-0-113-7.sslip.io`. Not on a server behind NAT, like on AWS EC2, Google Cloud or Azure: there, add a domain with `moin domain add my-app.example.com --app my-app --server my-server`. [Your own domain](/docs/basics/dns#your-own-domain)
 
-`--app` names the app, `--server` the server. moin never takes either from your folder. The next release is the same command.
+`--app` names the app, `--server` the server. moin never takes either from your folder. The next deploy is the same command.
 
 ## 4. Close public SSH
 
@@ -143,7 +143,7 @@ It makes a new deploy of the app, with the domain. Where you bought the domain, 
 
 - **`ssh root@203.0.113.7` does not work.** Fix that first. moin goes the same way.
 - **You log in as a user, not as root.** moin runs `sudo` for you. It needs sudo without a password.
-- **The build fails.** moin shows why. The live release keeps running.
+- **The build fails.** moin shows why. The live deploy keeps running.
 - **The new deploy does not start.** moin says why, and the deploy before it runs again.
 - **Setting up fails halfway.** Run `moin server add root@203.0.113.7` again. What is installed already stays.
 - **`cli.sh` says the signature does not check out.** `ssh -V` shows your OpenSSH. Older than 8.1? Update it, then run `cli.sh` again.

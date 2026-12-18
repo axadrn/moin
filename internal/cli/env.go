@@ -213,10 +213,10 @@ func startWithEnv(ctx context.Context, server, app string, saved daemon.EnvSaved
 		return nil
 	}
 	done(stdout, "Saved. It %s", saved.Change)
-	result, err := runRelease(ctx, server, []string{"restart", app}, nil, stdout, "starting "+app+" with the new env")
+	result, err := streamDeploy(ctx, server, []string{"restart", app}, nil, stdout, "starting "+app+" with the new env")
 	if err != nil {
 		return err
 	}
-	done(stdout, "%s runs v%d with it", app, result.Release)
+	done(stdout, "%s runs v%d with it", app, result.Deploy)
 	return nil
 }

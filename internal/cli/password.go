@@ -75,7 +75,7 @@ func passwordSet(ctx context.Context, c *Call) error {
 		return err
 	}
 	return onApp(ctx, c, app, func(server string) error {
-		if _, err := runRelease(ctx, server, []string{"password", "set", app, "--user", user}, strings.NewReader(secret), stdout, "starting "+app+" with its password"); err != nil {
+		if _, err := streamDeploy(ctx, server, []string{"password", "set", app, "--user", user}, strings.NewReader(secret), stdout, "starting "+app+" with its password"); err != nil {
 			return err
 		}
 		done(stdout, "%s asks every visitor for a password now. The user is %s", app, user)
@@ -92,7 +92,7 @@ func passwordRm(ctx context.Context, c *Call) error {
 		return err
 	}
 	return onApp(ctx, c, app, func(server string) error {
-		if _, err := runRelease(ctx, server, []string{"password", "rm", app}, nil, stdout, "starting "+app+" without its password"); err != nil {
+		if _, err := streamDeploy(ctx, server, []string{"password", "rm", app}, nil, stdout, "starting "+app+" without its password"); err != nil {
 			return err
 		}
 		done(stdout, "%s lets everyone in again", app)

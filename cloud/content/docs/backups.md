@@ -272,7 +272,7 @@ copying /data/my-app.db
 ✓ Copied /data/my-app.db of my-app: 20261127T140000Z-118204
 ```
 
-Every deploy takes one too, just before the new release touches the data. If that copy fails, the deploy stops, so the way back is never missing. `moin app deploy` with `--no-copy` deploys all the same. A rollback goes on without it.
+Every deploy takes one too, just before the new deploy touches the data. If that copy fails, the deploy stops, so the way back is never missing. `moin app deploy` with `--no-copy` deploys all the same. A rollback goes on without it.
 
 ## The daily check
 

@@ -237,7 +237,7 @@ func (m *model) listLines(width int) []listRow {
 			}
 			key := appKey{server.name, app.Name}
 			name := terminal.Pad(terminal.Fit(app.Name, nameWidth), nameWidth)
-			state := appState(app) + "  " + terminal.Dim.Render(releaseName(app.Release))
+			state := appState(app) + "  " + terminal.Dim.Render(deployName(app.Deploy))
 			switch {
 			case m.action != nil && m.action.key == key:
 				state = terminal.Busy(m.frame, m.action.verb)
@@ -316,7 +316,7 @@ func (m *model) sidePane(width int) []string {
 	}
 	known := m.facts[m.selected]
 	lines := []string{
-		terminal.Bold.Render(app.Name) + "   " + appState(app) + "  " + terminal.Muted.Render(releaseName(app.Release)+m.deployedAgo(known)),
+		terminal.Bold.Render(app.Name) + "   " + appState(app) + "  " + terminal.Muted.Render(deployName(app.Deploy)+m.deployedAgo(known)),
 		rule(width),
 	}
 	switch {
@@ -344,7 +344,7 @@ func (m *model) sidePane(width int) []string {
 	if app.Password {
 		lines = append(lines, fact("Password", "on"))
 	}
-	lines = append(lines, fact("Deploys", m.releasesLine(known)))
+	lines = append(lines, fact("Deploys", m.deploysLine(known)))
 	switch {
 	case known == nil || !known.loaded:
 		lines = append(lines, fact("Backups", terminal.Busy(m.frame, "asking")))
@@ -375,15 +375,15 @@ func (m *model) deployedAgo(known *facts) string {
 	if known == nil {
 		return ""
 	}
-	for _, release := range known.releases {
-		if release.Live {
-			return " · deployed " + human.Ago(release.At, time.Now())
+	for _, d := range known.deploys {
+		if d.Live {
+			return " · deployed " + human.Ago(d.At, time.Now())
 		}
 	}
 	return ""
 }
 
-func (m *model) releasesLine(known *facts) string {
+func (m *model) deploysLine(known *facts) string {
 	switch {
 	case known == nil || !known.loaded:
 		return terminal.Busy(m.frame, "asking")
@@ -391,8 +391,8 @@ func (m *model) releasesLine(known *facts) string {
 		return terminal.Failed(known.err)
 	}
 	older := 0
-	for _, release := range known.releases {
-		if !release.Live {
+	for _, d := range known.deploys {
+		if !d.Live {
 			older++
 		}
 	}

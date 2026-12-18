@@ -62,13 +62,13 @@ func (a *apps) proxyNetworksOf(app string) []string {
 	if err != nil {
 		return nil
 	}
-	release, err := readRelease(a.releaseDir(app, current))
+	saved, err := readDeploy(a.deployDir(app, current))
 	if err != nil {
 		return nil
 	}
 	top, _ := config["networks"].(map[string]any)
 	names := []string{}
-	for _, key := range proxyNetworks(config, release.Detected) {
+	for _, key := range proxyNetworks(config, saved.Detected) {
 		network, _ := top[key].(map[string]any)
 		name, _ := network["name"].(string)
 		if name == "" {
