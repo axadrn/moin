@@ -18,6 +18,7 @@ import (
 
 	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -177,7 +178,7 @@ func (b *backups) copyFor(ctx context.Context, app string, database protocol.Dat
 			return copy.ID, nil
 		}
 	}
-	return "", fmt.Errorf("%s has no copy from %s or before", database.Path, at.UTC().Format("Jan 2 15:04 UTC"))
+	return "", fmt.Errorf("%s has no copy from %s or before", database.Path, human.Date(at))
 }
 
 func BucketHere() (*Bucket, error) {

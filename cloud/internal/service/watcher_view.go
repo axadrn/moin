@@ -180,7 +180,7 @@ func outageLine(o outage, now time.Time) model.OutageView {
 	if o.Domain != "" {
 		what = o.Domain + " down (" + o.App + " on " + o.Server + ")"
 	}
-	line := model.OutageView{Server: o.Server, What: what, From: clock(o.Started), Reason: withCode(shortReason(o.Reason, o.Domain), o.Code), Open: o.Ended.IsZero()}
+	line := model.OutageView{Server: o.Server, What: what, From: human.Date(o.Started), Reason: withCode(shortReason(o.Reason, o.Domain), o.Code), Open: o.Ended.IsZero()}
 	if line.Open {
 		line.Lasted = spoken(now.Sub(o.Started)) + " so far"
 	} else {
@@ -190,7 +190,7 @@ func outageLine(o outage, now time.Time) model.OutageView {
 }
 
 func checkLine(server, app, database string, c report.Check) model.CheckView {
-	line := model.CheckView{Server: server, What: databaseName(database, app) + " on " + server, At: clock(c.At), OK: c.OK}
+	line := model.CheckView{Server: server, What: databaseName(database, app) + " on " + server, At: human.Date(c.At), OK: c.OK}
 	if c.OK {
 		line.Result = "Restored."
 	} else {

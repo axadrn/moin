@@ -106,7 +106,7 @@ A failed visit says why, and ends with a code: the step it failed at. The alert,
 
 ```text
 my-app.example.com is down
-No good answer from outside since 2026-12-09 10:04 UTC: connected, no answer within 10s (answer).
+No good answer from outside since Dec 9, 2026, 10:04 UTC: connected, no answer within 10s (answer).
 ```
 
 | Code | The visit | Example |

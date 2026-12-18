@@ -76,13 +76,13 @@ templ CloudCopies(p CloudCopiesProps) {
 								{ c.Server }
 							}
 							@components.Cell() {
-								{ day(c.MadeAt) }
+								{ human.Date(c.MadeAt) }
 							}
 							@components.Cell() {
 								<span class="moin-digits">{ human.Size(float64(c.Size)) }</span>
 							}
 							@components.Cell() {
-								kept until { c.MadeAt.Add(p.Keep).Format("Jan 2") }
+								kept until { human.Day(c.MadeAt.Add(p.Keep)) }
 							}
 						}
 					}
@@ -120,23 +120,5 @@ func newest(copies []model.Backup) string {
 	if len(copies) == 0 {
 		return "–"
 	}
-	return copies[0].MadeAt.Local().Format("15:04")
-}
-
-func day(t time.Time) string {
-	t = t.Local()
-	now := time.Now()
-	switch {
-	case sameDay(t, now):
-		return "Today, " + t.Format("15:04")
-	case sameDay(t, now.AddDate(0, 0, -1)):
-		return "Yesterday, " + t.Format("15:04")
-	}
-	return t.Format("Jan 2, 15:04")
-}
-
-func sameDay(a, b time.Time) bool {
-	ay, am, ad := a.Date()
-	by, bm, bd := b.Date()
-	return ay == by && am == bm && ad == bd
+	return human.Ago(copies[0].MadeAt, time.Now())
 }

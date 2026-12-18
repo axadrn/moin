@@ -10,6 +10,7 @@ import (
 	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/cloud/internal/service"
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/report"
 )
 
@@ -18,7 +19,7 @@ const reportLimit = 1 << 20
 func plan(space model.Workspace) string {
 	switch {
 	case space.Status == "paid" && !space.PaidUntil.IsZero():
-		return "Paid until " + space.PaidUntil.Format("January 2, 2006")
+		return "Paid until " + human.Day(space.PaidUntil)
 	case space.Status == "paid":
 		return "Paid"
 	case space.Status == "ended":
@@ -26,9 +27,9 @@ func plan(space model.Workspace) string {
 	case space.TrialEnds.IsZero():
 		return "Trial of " + strconv.Itoa(space.TrialDays) + " days, starts with the first report"
 	case space.TrialEnds.Before(time.Now()):
-		return "Trial ended " + space.TrialEnds.Format("January 2, 2006") + ", alerts are off"
+		return "Trial ended " + human.Day(space.TrialEnds) + ", alerts are off"
 	}
-	return "Trial until " + space.TrialEnds.Format("January 2, 2006")
+	return "Trial until " + human.Day(space.TrialEnds)
 }
 
 type cliWorkspace struct {
