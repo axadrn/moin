@@ -12,7 +12,7 @@ moin deploys, runs and watches apps on servers you own. The `moin` program on yo
 
 moin is open source. Its [license](/docs/faq#is-moin-open-source) covers the code: the CLI and the daemon. You can use them for free, without an account and without moin cloud.
 
-moin cloud is optional and paid. It runs a watcher for you, which alerts you when a connected server stops reporting or a domain is down, and it keeps a second, encrypted copy of your backups that your server can add to but never delete. moin cloud receives reports and copies. It cannot log in to your server or command it.
+moin cloud is optional and paid. It alerts you when a connected server stops reporting or a domain is down, and it keeps a second, encrypted copy of your backups that your server can add to but never delete. moin cloud receives reports and copies. It cannot log in to your server or command it.
 
 ## Who can use moin
 
@@ -57,7 +57,7 @@ If you see abuse or content that infringes your rights and it involves moin, wri
 
 moin cloud is for businesses only: you subscribe as a business, not as a consumer, and confirm it before you subscribe. moin cloud is a subscription per workspace, monthly or yearly, at the price shown at checkout.
 
-A new workspace gets a free trial of the watcher, without a payment method. The trial starts with the first report of a connected server and lasts 30 days. During the trial moin cloud also keeps copies of your backups, up to 5 GB. After the trial, alerts and new copies are off until you subscribe.
+A new workspace gets a free trial of moin cloud, without a payment method. The trial starts with the first report of a connected server and lasts 30 days. During the trial moin cloud also keeps copies of your backups, up to 5 GB. After the trial, alerts and new copies are off until you subscribe.
 
 Payments run through Stripe Managed Payments. Stripe is the seller of record: its checkout shows the price, tax and terms of the purchase, and Stripe handles invoices, receipts and refunds required by law. A subscription renews automatically until you cancel it. You can cancel at any time in the billing portal; your plan stays active until the end of the period you paid for. Payments already made are not refunded, except where the law requires it or these terms say so.
 
@@ -87,7 +87,7 @@ We work hard to keep moin up and correct, but we do not promise uptime, uninterr
 
 The software is also provided under its open source license, which says the same.
 
-Your apps run on your servers, not on ours. If moin cloud is down, your apps keep running and your backups keep going to your bucket. moin helps you keep apps running, but it cannot guarantee that a deploy, a rollback, a health check or an alert succeeds, that the watcher notices every outage, or that your server stays reachable.
+Your apps run on your servers, not on ours. If moin cloud is down, your apps keep running and your backups keep going to your bucket. moin helps you keep apps running, but it cannot guarantee that a deploy, a rollback, a health check or an alert succeeds, that moin cloud notices every outage, or that your server stays reachable.
 
 ## Backups and your data
 

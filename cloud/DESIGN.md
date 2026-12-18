@@ -180,8 +180,7 @@ Changed.
 | restore | going back to a copy; it can be undone as long as the copies are kept | rollback (that is for deploys), recover |
 | check | only the daily test that the newest copy restores | drill, verification, restore check |
 | bucket | the S3-compatible bucket you bring, for backups | storage, S3 (alone), object storage (in copy) |
-| watcher | what receives the reports of the daemons and alerts when a server goes silent (`moin cloud`) | monitor, dashboard, hub, control plane |
-| moin cloud | the watcher and the write-only copy that moin runs for you | hub, hosted hub, SaaS |
+| moin cloud | what moin runs for you: it receives the reports of the daemons, alerts when a server goes silent, and keeps the write-only copy | watcher, monitor, dashboard, hub, hosted hub, control plane, SaaS |
 | catalog | the open source apps you deploy with one command; its items are apps | apps (for the place), templates, marketplace |
 | changelog | what changed in each version of moin | what's new, release notes |
 

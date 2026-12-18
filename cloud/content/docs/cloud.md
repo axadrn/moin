@@ -52,14 +52,14 @@ moin cloud logout                         # this laptop signs out, the servers k
 ```
 
 ```text
-SERVER       WATCHER
+SERVER       CLOUD
 production   moin cloud
 staging      none: nobody notices when it is gone
 
 moin cloud  ada@example.com  Trial, 12 days left
 ```
 
-A server with no watcher is yellow in `moin` too. Without a plan to pay, the trial days left and the billing link show here.
+A server without moin cloud is yellow in `moin` too. Without a plan to pay, the trial days left and the billing link show here.
 
 `moin cloud disconnect` asks first, because moin cloud will then say the server is silent. In a script, add `--yes`.
 
@@ -168,7 +168,7 @@ A webhook gets each alert as a JSON `POST`:
 | `config` | the config has a mistake |
 | `tailnet` | Tailscale does not run, or its key expires soon |
 | `certificate` | a domain's certificate runs out within two weeks and was not renewed |
-| `watchers` | moin cloud is not reachable |
+| `cloud` | moin cloud is not reachable |
 | `test` | `moin alert add` |
 
 A new webhook comes with a signing secret, shown once. Every post carries `X-Moin-Signature: sha256=` and the hex HMAC-SHA256 of the body. Check it before you trust a post:

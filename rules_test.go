@@ -82,7 +82,7 @@ func TestProductNameOnlyInBuild(t *testing.T) {
 }
 
 func TestOneWordPerThing(t *testing.T) {
-	pattern := regexp.MustCompile(`(^|[^\w.-])(hub|control plane)([^\w.-]|$)`)
+	pattern := regexp.MustCompile(`(^|[^\w.-])(hub|control plane|watchers?)([^\w.-]|$)`)
 	fset := token.NewFileSet()
 	for _, path := range trackedFiles(t, "*.go") {
 		if strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, "_templ.go") || path == "cloud/internal/model/compare.go" {
@@ -102,7 +102,7 @@ func TestOneWordPerThing(t *testing.T) {
 				return true
 			}
 			if match := pattern.FindStringSubmatch(lit.Value); match != nil {
-				t.Errorf("%s: %q is not a moin word: server, app, deploy, backup, bucket, check, daemon, watcher, moin cloud", fset.Position(lit.Pos()), match[2])
+				t.Errorf("%s: %q is not a moin word: server, app, deploy, backup, bucket, check, daemon, moin cloud", fset.Position(lit.Pos()), match[2])
 			}
 			return true
 		})
@@ -115,7 +115,7 @@ func TestOneWordPerThing(t *testing.T) {
 		}
 		for i, line := range strings.Split(string(data), "\n") {
 			if match := pattern.FindStringSubmatch(line); match != nil {
-				t.Errorf("%s:%d: %q is not a moin word: server, app, deploy, backup, bucket, check, daemon, watcher, moin cloud", path, i+1, match[2])
+				t.Errorf("%s:%d: %q is not a moin word: server, app, deploy, backup, bucket, check, daemon, moin cloud", path, i+1, match[2])
 			}
 		}
 	}
@@ -161,7 +161,7 @@ func TestCommandTableShapes(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout.String()), &things); err != nil {
 		t.Fatal(err)
 	}
-	destructive := []string{"rollback", "backups restore", "watcher disconnect", "daemon uninstall"}
+	destructive := []string{"rollback", "backups restore", "cloud disconnect", "daemon uninstall"}
 	nonReading := []string{"rollback", "restart", "stop", "start", "exec", "secure", "update", "unlock"}
 	for _, thing := range things {
 		for _, action := range thing.Actions {

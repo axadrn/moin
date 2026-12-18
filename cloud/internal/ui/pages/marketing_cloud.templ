@@ -7,7 +7,7 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-var homeWatcherRows = []string{
+var homeCloudRows = []string{
 	"You hear when your server dies",
 	"Uptime checks every minute, instead of UptimeRobot",
 	"What happened, on your phone",
@@ -16,7 +16,7 @@ var homeWatcherRows = []string{
 	"Email alerts without your own mail server",
 }
 
-var homeWatcherColumns = []marketing.CompareColumn{
+var homeCloudColumns = []marketing.CompareColumn{
 	{
 		Name: "Alone", Caption: "Free",
 		Cells:      []marketing.CompareCell{{Mark: "no"}, {Mark: "no"}, {Mark: "no"}, {Mark: "part", Note: "Lock your bucket"}, {Mark: "no"}, {Mark: "no"}},
@@ -32,7 +32,7 @@ var homeWatcherColumns = []marketing.CompareColumn{
 templ HomePricing() {
 	<section id="pricing" class="moin-band">
 		@components.BandHead(components.BandHeadProps{Title: "Free. Or free of worries.", Line: "Deploys, backups and alerts work alone. " + build.Name + " cloud adds the rest."})
-		@marketing.Compare(marketing.CompareProps{Rows: homeWatcherRows, Columns: homeWatcherColumns, Reverse: true})
+		@marketing.Compare(marketing.CompareProps{Rows: homeCloudRows, Columns: homeCloudColumns, Reverse: true})
 		<div class="moin-stack" data-gap="2" data-center>
 			@components.PillLink(components.PillLinkProps{Href: homeFreeYear}) {
 				Get a year free

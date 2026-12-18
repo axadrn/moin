@@ -65,7 +65,7 @@ func run() error {
 	if _, logs := mail.(service.LogMailer); logs && !cfg.Development {
 		slog.Warn("no CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN: mails go to the log, not to people")
 	}
-	watching := service.NewWatchers(store, service.NewCounts(database), mail, cfg.AppURL)
+	watching := service.NewCloud(store, service.NewCounts(database), mail, cfg.AppURL)
 	releases, err := service.ChangelogReleases(content.FS(cfg.Development))
 	if err != nil {
 		return err

@@ -199,18 +199,18 @@ func listServersCommand(ctx context.Context, c *Call) error {
 			lines = append(lines, []string{terminal.Bold.Render(row.server), badge(stdout, terminal.Badge(terminal.StatusFailed, unreachable(row.err)), unreachable(row.err)), "", terminal.Muted.Render(explain(row.err))})
 			continue
 		}
-		watchers := terminal.Warning.Render(daemon.NoWatcher)
+		cloud := terminal.Warning.Render(daemon.NoCloud)
 		if row.status.Cloud {
-			watchers = cloudName
+			cloud = cloudName
 		}
 		runs := build.Name + " " + row.status.Version
 		if build.NewerVersion(latest, row.status.Version) {
 			runs = terminal.Muted.Render(runs + " · outdated")
 			outdated = append(outdated, outdatedLine(stdout, row.server, latest))
 		}
-		lines = append(lines, []string{terminal.Bold.Render(row.server), runs, strconv.Itoa(len(row.status.Apps)), watchers})
+		lines = append(lines, []string{terminal.Bold.Render(row.server), runs, strconv.Itoa(len(row.status.Apps)), cloud})
 	}
-	table(stdout, []string{"SERVER", "RUNS", "APPS", "WATCHER"}, lines)
+	table(stdout, []string{"SERVER", "RUNS", "APPS", "CLOUD"}, lines)
 	if len(outdated) > 0 {
 		fmt.Fprintln(stdout)
 		fmt.Fprintln(stdout, strings.Join(outdated, "\n"))

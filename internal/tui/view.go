@@ -466,7 +466,7 @@ func (m *model) serverFacts(width int) []string {
 		lines = append(lines, fact("Cloud", build.Name+" cloud"))
 	} else {
 		lines = append(lines,
-			fact("Cloud", terminal.Warning.Render(daemon.NoWatcher)),
+			fact("Cloud", terminal.Warning.Render(daemon.NoCloud)),
 			fact("", terminal.Accent.Render(build.Name+" cloud connect --server "+server.name)))
 	}
 	if status.PublicSSH {

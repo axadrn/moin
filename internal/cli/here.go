@@ -197,8 +197,8 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		return hereBucket(ctx, args, stdin, stdout)
 	case "alerts":
 		return hereAlerts(ctx, args, stdin, stdout)
-	case "watchers":
-		return hereWatchers(ctx, dir, args, stdin, stdout)
+	case "cloud":
+		return hereCloud(ctx, dir, args, stdin, stdout)
 	case "tailnet":
 		return hereTailnet(ctx, args, stdin, stdout)
 	case "secure":
@@ -420,16 +420,16 @@ func hereAlerts(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	return usageError("usage: here alerts [add | rm <n>]")
 }
 
-func hereWatchers(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
+func hereCloud(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
 	switch {
 	case len(args) == 1 && args[0] == "connect":
-		var watcher daemon.Watcher
-		if err := json.NewDecoder(stdin).Decode(&watcher); err != nil {
-			return fmt.Errorf("read the watcher: %w", err)
+		var cloud daemon.Cloud
+		if err := json.NewDecoder(stdin).Decode(&cloud); err != nil {
+			return fmt.Errorf("read the address and token of %s cloud: %w", build.Name, err)
 		}
-		return daemon.ConnectWatcherHere(ctx, dir, watcher)
+		return daemon.ConnectCloudHere(ctx, dir, cloud)
 	case len(args) == 1 && args[0] == "disconnect":
-		return daemon.DisconnectWatcherHere()
+		return daemon.DisconnectCloudHere()
 	}
-	return usageError("usage: here watchers [connect | disconnect]")
+	return usageError("usage: here cloud [connect | disconnect]")
 }

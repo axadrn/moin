@@ -134,11 +134,11 @@ var homeBackups = []components.TerminalLine{
 }
 
 templ homeChat() {
-	<figure class="moin-chat" aria-label="Alerts from the watcher in Telegram">
+	<figure class="moin-chat" aria-label={ "Alerts from " + build.Name + " cloud in Telegram" }>
 		<figcaption class="moin-row" data-gap="3">
 			<img class="moin-chat-avatar" src={ components.AssetURL("/assets/img/avatar.png") } alt=""/>
 			<span class="moin-stack" data-gap="1">
-				<span class="moin-strong">{ build.Name } watcher</span>
+				<span class="moin-strong">{ build.Name } cloud</span>
 				<span class="moin-small moin-muted">bot · Telegram</span>
 			</span>
 		</figcaption>
@@ -172,14 +172,14 @@ templ HomeNobodyGetsIn() {
 			@marketing.Feature(marketing.FeatureProps{Icon: "cloud", Title: "Cloudflare Tunnel", Note: "Visitors through a tunnel. No port at all."})
 			@marketing.Feature(marketing.FeatureProps{Icon: "ban", Title: "Nothing of moin listens", Note: "No port of its own. 0 bytes sent to us."})
 			@marketing.Feature(marketing.FeatureProps{Icon: "refresh", Title: "No surprise updates", Note: "Your server updates when you say so."})
-			@marketing.Feature(marketing.FeatureProps{Icon: "eye", Title: "A hacked watcher is harmless", Note: "It can read. It can't command."})
+			@marketing.Feature(marketing.FeatureProps{Icon: "eye", Title: "A hacked " + build.Name + " cloud is harmless", Note: "It can read. It can't command."})
 		}
 		@components.More(components.MoreProps{Href: "/docs/security", Text: "Security in detail"})
 	</section>
 }
 
 templ homeRoads() {
-	<svg class="moin-roads" viewBox="0 0 960 220" role="img" aria-label="Your laptop sends commands to your server over SSH. The server sends reports to a watcher and copies to your bucket. Nothing goes back.">
+	<svg class="moin-roads" viewBox="0 0 960 220" role="img" aria-label={ "Your laptop sends commands to your server over SSH. The server sends reports to " + build.Name + " cloud and copies to your bucket. Nothing goes back." }>
 		<defs>
 			<marker id="road-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
 				<path d="M0 0 10 5 0 10z" fill="currentColor"></path>
@@ -199,7 +199,7 @@ templ homeRoads() {
 			<text x="105" y="130" font-size="15" class="moin-roads-muted">moin app deploy</text>
 			<text x="480" y="106" font-size="20" font-weight="600" class="moin-roads-ink-text">your server</text>
 			<text x="480" y="130" font-size="15" class="moin-roads-ink-text">apps, backups, checks</text>
-			<text x="855" y="46" font-size="20" font-weight="600">watcher</text>
+			<text x="855" y="46" font-size="20" font-weight="600">{ build.Name + " cloud" }</text>
 			<text x="855" y="70" font-size="15" class="moin-roads-muted">alerts you</text>
 			<text x="855" y="166" font-size="20" font-weight="600">your bucket</text>
 			<text x="855" y="190" font-size="15" class="moin-roads-muted">the copies</text>
@@ -211,7 +211,7 @@ templ homeRoads() {
 }
 
 templ homeRoadsTall() {
-	<svg class="moin-roads" data-tall viewBox="0 0 360 430" role="img" aria-label="Your laptop sends commands to your server over SSH. The server sends reports to a watcher and copies to your bucket. Nothing goes back.">
+	<svg class="moin-roads" data-tall viewBox="0 0 360 430" role="img" aria-label={ "Your laptop sends commands to your server over SSH. The server sends reports to " + build.Name + " cloud and copies to your bucket. Nothing goes back." }>
 		<defs>
 			<marker id="road-arrow-tall" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
 				<path d="M0 0 10 5 0 10z" fill="currentColor"></path>
@@ -232,7 +232,7 @@ templ homeRoadsTall() {
 			<text x="250" y="134" font-size="15" class="moin-roads-muted">ssh, your key</text>
 			<text x="180" y="211" font-size="20" font-weight="600" class="moin-roads-ink-text">your server</text>
 			<text x="180" y="235" font-size="15" class="moin-roads-ink-text">apps, backups, checks</text>
-			<text x="85" y="376" font-size="20" font-weight="600">watcher</text>
+			<text x="85" y="376" font-size="20" font-weight="600">{ build.Name + " cloud" }</text>
 			<text x="85" y="400" font-size="15" class="moin-roads-muted">reports</text>
 			<text x="275" y="376" font-size="20" font-weight="600">your bucket</text>
 			<text x="275" y="400" font-size="15" class="moin-roads-muted">copies</text>

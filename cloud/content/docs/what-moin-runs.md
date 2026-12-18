@@ -131,8 +131,8 @@ Where a step says "Go code", it has no shell command. moin does it itself.
 | `moin command` | What it does | What runs, natively |
 | --- | --- | --- |
 | `moin cloud` | Which servers report, your plan | Your computer: asks each server with `ssh root@server-1 /usr/local/bin/moin here apps`, and sends an HTTPS `GET` to moin cloud with `~/.config/moin/cloud.json` when signed in |
-| `moin cloud connect` | A server reports to moin cloud | Your computer: browser sign-in, saves `~/.config/moin/cloud.json`, registers the server over HTTPS. Server: sends a test report, writes `watchers:` into `/etc/moin/config.yml`. The daemon then sends one HTTPS report a minute. Go code |
-| `moin cloud disconnect` | It stops reporting | Your computer: HTTPS `DELETE` to moin cloud. Server: removes `watchers:` from `/etc/moin/config.yml` |
+| `moin cloud connect` | A server reports to moin cloud | Your computer: browser sign-in, saves `~/.config/moin/cloud.json`, registers the server over HTTPS. Server: sends a test report, writes `cloud:` into `/etc/moin/config.yml`. The daemon then sends one HTTPS report a minute. Go code |
+| `moin cloud disconnect` | It stops reporting | Your computer: HTTPS `DELETE` to moin cloud. Server: removes `cloud:` from `/etc/moin/config.yml` |
 | `moin cloud logout` | Signs this computer out | Your computer: HTTPS `POST` to end the session and deletes `~/.config/moin/cloud.json` |
 
 ## password

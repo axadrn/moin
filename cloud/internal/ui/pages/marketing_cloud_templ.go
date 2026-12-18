@@ -16,7 +16,7 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-var homeWatcherRows = []string{
+var homeCloudRows = []string{
 	"You hear when your server dies",
 	"Uptime checks every minute, instead of UptimeRobot",
 	"What happened, on your phone",
@@ -25,7 +25,7 @@ var homeWatcherRows = []string{
 	"Email alerts without your own mail server",
 }
 
-var homeWatcherColumns = []marketing.CompareColumn{
+var homeCloudColumns = []marketing.CompareColumn{
 	{
 		Name: "Alone", Caption: "Free",
 		Cells:      []marketing.CompareCell{{Mark: "no"}, {Mark: "no"}, {Mark: "no"}, {Mark: "part", Note: "Lock your bucket"}, {Mark: "no"}, {Mark: "no"}},
@@ -63,7 +63,7 @@ func HomePricing() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = marketing.Compare(marketing.CompareProps{Rows: homeWatcherRows, Columns: homeWatcherColumns, Reverse: true}).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = marketing.Compare(marketing.CompareProps{Rows: homeCloudRows, Columns: homeCloudColumns, Reverse: true}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

@@ -12,14 +12,14 @@ import (
 	"github.com/axadrn/moin/internal/report"
 )
 
-func (w *Watcher) View() model.WatcherView {
+func (w *WorkspaceCloud) View() model.CloudView {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.view(time.Now())
 }
 
-func (w *Watcher) view(now time.Time) model.WatcherView {
-	v := model.WatcherView{Name: build.Name}
+func (w *WorkspaceCloud) view(now time.Time) model.CloudView {
+	v := model.CloudView{Name: build.Name}
 	for _, name := range w.servers {
 		server := w.serverView(name, now)
 		v.Servers = append(v.Servers, server)
@@ -58,7 +58,7 @@ func (w *Watcher) view(now time.Time) model.WatcherView {
 	return v
 }
 
-func (w *Watcher) serverView(name string, now time.Time) model.ServerView {
+func (w *WorkspaceCloud) serverView(name string, now time.Time) model.ServerView {
 	srv := w.state.Servers[name]
 	if srv == nil {
 		return model.ServerView{Name: name, State: "no report yet", Problem: &model.Need{What: "No report yet.", Command: connectLine(name)}}
@@ -109,7 +109,7 @@ func databaseName(name, app string) string {
 	return name + " in " + app
 }
 
-func (w *Watcher) appView(server string, app report.App, now time.Time) model.AppView {
+func (w *WorkspaceCloud) appView(server string, app report.App, now time.Time) model.AppView {
 	a := model.AppView{Name: app.Name, State: "v" + strconv.Itoa(app.Release) + " running"}
 	switch {
 	case app.Running:
@@ -133,7 +133,7 @@ func (w *Watcher) appView(server string, app report.App, now time.Time) model.Ap
 	return a
 }
 
-func (w *Watcher) domainLine(name string, running bool) model.LineView {
+func (w *WorkspaceCloud) domainLine(name string, running bool) model.LineView {
 	d := w.state.Domains[name]
 	switch {
 	case !running || d == nil:

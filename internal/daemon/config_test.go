@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/axadrn/moin/internal/alert"
+	"github.com/axadrn/moin/internal/build"
 )
 
 func useConfig(t *testing.T, body string) string {
@@ -45,5 +46,19 @@ func TestChangeConfig(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("saved a bucket without keys")
+	}
+}
+
+func TestConfigCloudURL(t *testing.T) {
+	t.Setenv(build.Env("CLOUD_URL"), "https://cloud.example.com")
+	useConfig(t, "cloud:\n  url: https://other.example.com\n  token: secret\n")
+	if _, err := readConfig(); err == nil {
+		t.Fatal("accepted cloud with another url")
+	}
+	for _, url := range []string{build.CloudURL(), build.CloudURL() + "/"} {
+		useConfig(t, "cloud:\n  url: "+url+"\n  token: secret\n")
+		if _, err := readConfig(); err != nil {
+			t.Fatalf("refused %s: %v", url, err)
+		}
 	}
 }

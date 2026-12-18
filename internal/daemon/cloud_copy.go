@@ -38,35 +38,35 @@ type copyUpload struct {
 
 var errTakesNoCopies = errors.New("takes no copies")
 
-func takesCopies(ctx context.Context, watcher Watcher) bool {
-	_, status, err := callWatcher(ctx, watcher, "/api/copies", copyStart{})
+func takesCopies(ctx context.Context, cloud Cloud) bool {
+	_, status, err := callCloud(ctx, cloud, "/api/copies", copyStart{})
 	return err == nil && status < 500 && status != http.StatusNotFound && status != http.StatusPaymentRequired && status != http.StatusUnauthorized
 }
 
-func takingCopies(ctx context.Context, watcher *Watcher) *Watcher {
-	if watcher == nil {
+func takingCopies(ctx context.Context, cloud *Cloud) *Cloud {
+	if cloud == nil {
 		return nil
 	}
-	_, status, err := callWatcher(ctx, *watcher, "/api/copies", copyStart{})
+	_, status, err := callCloud(ctx, *cloud, "/api/copies", copyStart{})
 	if err == nil && (status == http.StatusNotFound || status == http.StatusPaymentRequired) {
 		return nil
 	}
-	return watcher
+	return cloud
 }
 
-func (b *backups) toCloud(ctx context.Context, app string, database protocol.Database, id string, file *os.File, watcher Watcher) error {
+func (b *backups) toCloud(ctx context.Context, app string, database protocol.Database, id string, file *os.File, cloud Cloud) error {
 	info, err := file.Stat()
 	if err != nil {
 		return err
 	}
 	at, _ := protocol.CopyTime(id)
 	start := copyStart{App: app, Database: database.Path, MadeAt: at, Size: info.Size()}
-	upload, err := startCopy(ctx, watcher, start)
+	upload, err := startCopy(ctx, cloud, start)
 	if errors.Is(err, errTakesNoCopies) {
 		return errNoTaker
 	}
 	if err == nil {
-		err = sendCopy(ctx, watcher, upload, file, start.Size)
+		err = sendCopy(ctx, cloud, upload, file, start.Size)
 	}
 	if err != nil {
 		slog.Warn("cloud copy: "+build.Name+" cloud got no copy", "app", app, "copy", id, "error", err)
@@ -76,21 +76,21 @@ func (b *backups) toCloud(ctx context.Context, app string, database protocol.Dat
 	return nil
 }
 
-func startCopy(ctx context.Context, watcher Watcher, start copyStart) (copyUpload, error) {
+func startCopy(ctx context.Context, cloud Cloud, start copyStart) (copyUpload, error) {
 	var upload copyUpload
-	answer, status, err := callWatcher(ctx, watcher, "/api/copies", start)
+	answer, status, err := callCloud(ctx, cloud, "/api/copies", start)
 	switch {
 	case err != nil:
 		return upload, err
 	case status == http.StatusNotFound || status == http.StatusPaymentRequired:
 		return upload, errTakesNoCopies
 	case status == http.StatusTooManyRequests:
-		return upload, fmt.Errorf("the watcher at %s takes no copy right now: %s", watcher.URL, answer)
+		return upload, fmt.Errorf("%s cloud at %s takes no copy right now: %s", build.Name, cloud.URL, answer)
 	case status != http.StatusCreated:
-		return upload, fmt.Errorf("the watcher at %s answered HTTP %d: %s", watcher.URL, status, answer)
+		return upload, fmt.Errorf("%s cloud at %s answered HTTP %d: %s", build.Name, cloud.URL, status, answer)
 	}
 	if err := json.Unmarshal(answer, &upload); err != nil || upload.ID == "" {
-		return upload, fmt.Errorf("the watcher at %s answered no copy", watcher.URL)
+		return upload, fmt.Errorf("%s cloud at %s answered no copy", build.Name, cloud.URL)
 	}
 	if err := checkCopyURL(upload.URL); err != nil {
 		return upload, err
@@ -98,7 +98,7 @@ func startCopy(ctx context.Context, watcher Watcher, start copyStart) (copyUploa
 	return upload, nil
 }
 
-func sendCopy(ctx context.Context, watcher Watcher, upload copyUpload, file *os.File, size int64) error {
+func sendCopy(ctx context.Context, cloud Cloud, upload copyUpload, file *os.File, size int64) error {
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
@@ -117,38 +117,38 @@ func sendCopy(ctx context.Context, watcher Watcher, upload copyUpload, file *os.
 	if response.StatusCode/100 != 2 {
 		return fmt.Errorf("the upload answered HTTP %d: %s", response.StatusCode, strings.TrimSpace(string(answer)))
 	}
-	answer, status, err := callWatcher(ctx, watcher, "/api/copies/"+neturl.PathEscape(upload.ID)+"/done", nil)
+	answer, status, err := callCloud(ctx, cloud, "/api/copies/"+neturl.PathEscape(upload.ID)+"/done", nil)
 	if err != nil {
 		return err
 	}
 	if status/100 != 2 {
-		return fmt.Errorf("the watcher at %s answered HTTP %d: %s", watcher.URL, status, answer)
+		return fmt.Errorf("%s cloud at %s answered HTTP %d: %s", build.Name, cloud.URL, status, answer)
 	}
 	return nil
 }
 
-var watcherClient = &http.Client{
+var cloudClient = &http.Client{
 	Timeout:       30 * time.Second,
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-func callWatcher(ctx context.Context, watcher Watcher, path string, body any) ([]byte, int, error) {
-	parsed, err := neturl.Parse(watcher.URL)
+func callCloud(ctx context.Context, cloud Cloud, path string, body any) ([]byte, int, error) {
+	parsed, err := neturl.Parse(cloud.URL)
 	if err != nil || !(parsed.Scheme == "https" || parsed.Scheme == "http" && report.PlainHTTP(parsed.Hostname())) {
-		return nil, 0, fmt.Errorf("the watcher url %q is not https", watcher.URL)
+		return nil, 0, fmt.Errorf("the cloud url %q is not https", cloud.URL)
 	}
 	data, err := json.Marshal(body)
 	if err != nil {
 		return nil, 0, err
 	}
-	request, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(watcher.URL, "/")+path, bytes.NewReader(data))
+	request, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(cloud.URL, "/")+path, bytes.NewReader(data))
 	if err != nil {
 		return nil, 0, err
 	}
-	request.Header.Set("Authorization", "Bearer "+watcher.Token)
+	request.Header.Set("Authorization", "Bearer "+cloud.Token)
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("User-Agent", build.Name+"/"+build.Version)
-	response, err := watcherClient.Do(request)
+	response, err := cloudClient.Do(request)
 	if err != nil {
 		return nil, 0, err
 	}

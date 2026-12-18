@@ -74,12 +74,12 @@ func TestCloudCopySQLite(t *testing.T) {
 	})
 	cloud.StartTLS()
 	defer cloud.Close()
-	beforeCopy, beforeWatcher := copyClient, watcherClient
-	copyClient, watcherClient = cloud.Client(), cloud.Client()
-	defer func() { copyClient, watcherClient = beforeCopy, beforeWatcher }()
+	beforeCopy, beforeCloud := copyClient, cloudClient
+	copyClient, cloudClient = cloud.Client(), cloud.Client()
+	defer func() { copyClient, cloudClient = beforeCopy, beforeCloud }()
 	t.Setenv("MOIN_CLOUD_URL", cloud.URL)
 	test.b.configure(Config{Name: "prod", Bucket: test.bucket, BackupKey: &BackupKey{Public: test.yours.Recipient().String()},
-		Watchers: []Watcher{{URL: cloud.URL, Token: "cloud-token"}}, Backups: Backups{Apps: map[string]Schedule{app: {Every: "15m", Keep: "1d"}}}})
+		Cloud: &Cloud{URL: cloud.URL, Token: "cloud-token"}, Backups: Backups{Apps: map[string]Schedule{app: {Every: "15m", Keep: "1d"}}}})
 
 	test.b.tick(test.ctx)
 	mu.Lock()

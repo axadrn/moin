@@ -54,7 +54,7 @@ func testCloud(t *testing.T, appURL string, mails *outbox) *handler.Cloud {
 	if mails != nil {
 		send = mails
 	}
-	return handler.NewCloud(store, service.NewWatchers(store, service.NewCounts(database), send, appURL), send, service.NewGitHub("", "", "", ""), appURL, false)
+	return handler.NewCloud(store, service.NewCloud(store, service.NewCounts(database), send, appURL), send, service.NewGitHub("", "", "", ""), appURL, false)
 }
 
 func testSite(t *testing.T) (*httptest.Server, *http.Client, *outbox) {

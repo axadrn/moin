@@ -16,7 +16,7 @@ import (
 
 type CloudAlertsProps struct {
 	Cloud Cloud
-	View  model.WatcherView
+	View  model.CloudView
 }
 
 func CloudAlerts(p CloudAlertsProps) templ.Component {
@@ -52,7 +52,7 @@ func CloudAlerts(p CloudAlertsProps) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = WatcherAlerts(p.View).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = Alerts(p.View).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

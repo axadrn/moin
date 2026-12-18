@@ -4,7 +4,7 @@ import "github.com/axadrn/moin/internal/ui/components"
 
 type CloudServerProps struct {
 	Cloud Cloud
-	WatcherServerProps
+	ServerProps
 }
 
 templ CloudServer(p CloudServerProps) {
@@ -14,6 +14,6 @@ templ CloudServer(p CloudServerProps) {
 				Copies
 			}
 		}
-		@WatcherServer(WatcherServerProps{Server: p.Server, Outages: p.Outages, Base: "/cloud"})
+		@Server(ServerProps{Server: p.Server, Outages: p.Outages, Base: "/cloud"})
 	}
 }

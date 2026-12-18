@@ -102,7 +102,7 @@ func Send(ctx context.Context, url, token string, r Report) error {
 	defer response.Body.Close()
 	answer, _ := io.ReadAll(io.LimitReader(response.Body, 200))
 	if response.StatusCode < 200 || response.StatusCode > 299 {
-		message := fmt.Sprintf("the watcher at %s answered HTTP %d", url, response.StatusCode)
+		message := fmt.Sprintf("%s cloud at %s answered HTTP %d", build.Name, url, response.StatusCode)
 		if text := strings.Join(strings.Fields(string(answer)), " "); text != "" {
 			message += ": " + text
 		}
@@ -114,12 +114,12 @@ func Send(ctx context.Context, url, token string, r Report) error {
 func checkURL(address string) error {
 	parsed, err := neturl.Parse(address)
 	if err != nil || parsed.Host == "" {
-		return fmt.Errorf("the watcher url %q is not a valid URL", address)
+		return fmt.Errorf("the cloud url %q is not a valid URL", address)
 	}
 	if parsed.Scheme == "https" || parsed.Scheme == "http" && PlainHTTP(parsed.Hostname()) {
 		return nil
 	}
-	return fmt.Errorf("the watcher url %q must start with https:// (http:// only to this machine or a tailnet address)", address)
+	return fmt.Errorf("the cloud url %q must start with https:// (http:// only to this machine or a tailnet address)", address)
 }
 
 var tailnets = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fd7a:115c:a1e0::/48")}
