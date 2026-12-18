@@ -137,7 +137,7 @@ func (t mysqlTarget) sql(ctx context.Context, script string) (string, error) {
 
 func quoted(name string) string { return "`" + strings.ReplaceAll(name, "`", "``") + "`" }
 
-func (e *mysqlEngine) Copy(ctx context.Context, w io.Writer) error {
+func (e *mysqlEngine) Backup(ctx context.Context, w io.Writer) error {
 	t, err := e.target(ctx)
 	if err != nil {
 		return err
@@ -154,7 +154,7 @@ func (t mysqlTarget) dump(ctx context.Context, w io.Writer) error {
 func (t mysqlTarget) load(ctx context.Context, dump io.Reader) error {
 	unzipped, err := gzip.NewReader(dump)
 	if err != nil {
-		return fmt.Errorf("the copy is not gzipped: %w", err)
+		return fmt.Errorf("the backup is not gzipped: %w", err)
 	}
 	return t.exec(ctx, unzipped, io.Discard, mysqlClient, t.database)
 }
@@ -205,7 +205,7 @@ func (e *mysqlEngine) Check(ctx context.Context, from source) error {
 	if err := e.b.apps.mirror(ctx, t.container, name, env, check.answers); err != nil {
 		return notChecked{fmt.Errorf("start a MySQL for the check: %w", err)}
 	}
-	if err := check.load(ctx, from.copy); err != nil {
+	if err := check.load(ctx, from.backup); err != nil {
 		return err
 	}
 	return check.read(ctx)
@@ -226,7 +226,7 @@ func (t mysqlTarget) read(ctx context.Context) error {
 	}
 	lines := strings.Split(sums, "\n")
 	if len(lines) != len(tables) || slices.ContainsFunc(lines, func(line string) bool { return strings.HasSuffix(line, "\tNULL") }) {
-		return errors.New("a table of the copy does not read")
+		return errors.New("a table of the backup does not read")
 	}
 	return nil
 }
@@ -246,7 +246,7 @@ func (e *mysqlEngine) Restore(ctx context.Context, from source, keepAs string) e
 			return fmt.Errorf("there is no state before the restore %s: it is older than the app keeps", from.undo)
 		}
 		defer file.Close()
-		from.copy = file
+		from.backup = file
 	}
 	size, err := e.Size(ctx)
 	if err == nil {
@@ -269,7 +269,7 @@ func (e *mysqlEngine) Restore(ctx context.Context, from source, keepAs string) e
 	if err := e.keep(ctx, t, keepAs); err != nil {
 		return errors.Join(fmt.Errorf("keep the state before the restore: %w; nothing changed", err), start())
 	}
-	if err := t.replace(ctx, from.copy); err != nil {
+	if err := t.replace(ctx, from.backup); err != nil {
 		return errors.Join(e.back(ctx, t, keepAs, err), start())
 	}
 	if from.undo != "" {
@@ -352,16 +352,16 @@ func (e *mysqlEngine) waitForMySQL(ctx context.Context) (mysqlTarget, error) {
 	return mysqlTarget{}, err
 }
 
-func (e *mysqlEngine) Undos(ctx context.Context) ([]protocol.Copy, error) {
+func (e *mysqlEngine) Undos(ctx context.Context) ([]protocol.Backup, error) {
 	files, _ := filepath.Glob(e.undoFile("*"))
-	undos := []protocol.Copy{}
+	undos := []protocol.Backup{}
 	for _, file := range files {
 		id := strings.TrimSuffix(filepath.Base(file), ".sql.gz")
-		if at, ok := protocol.CopyTime(id); ok {
-			undos = append(undos, protocol.Copy{ID: id, At: at, Size: fileSize(file)})
+		if at, ok := protocol.BackupTime(id); ok {
+			undos = append(undos, protocol.Backup{ID: id, At: at, Size: fileSize(file)})
 		}
 	}
-	slices.SortFunc(undos, func(a, b protocol.Copy) int { return strings.Compare(b.ID, a.ID) })
+	slices.SortFunc(undos, func(a, b protocol.Backup) int { return strings.Compare(b.ID, a.ID) })
 	return undos, nil
 }
 

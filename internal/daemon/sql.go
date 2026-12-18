@@ -24,7 +24,7 @@ type SQL struct {
 	Tables   bool
 	Limit    int
 	Write    bool
-	NoCopy   bool
+	NoBackup bool
 }
 
 type SQLResult struct {
@@ -33,7 +33,7 @@ type SQLResult struct {
 	Rows     [][]*string `json:"rows"`
 	More     bool        `json:"more,omitempty"`
 	Affected int64       `json:"rows_affected"`
-	Copy     string      `json:"copy,omitempty"`
+	Backup   string      `json:"backup,omitempty"`
 	Choose   []string    `json:"choose,omitempty"`
 }
 
@@ -76,8 +76,8 @@ func (b *backups) sql(ctx context.Context, request SQL, out io.Writer) (SQLResul
 		}
 		return result, err
 	}
-	if !request.NoCopy {
-		result.Copy, err = b.copyBeforeSQL(ctx, request.App, database, out)
+	if !request.NoBackup {
+		result.Backup, err = b.backupBeforeSQL(ctx, request.App, database, out)
 		if err != nil {
 			return SQLResult{}, err
 		}
@@ -396,30 +396,30 @@ func pgAffected(out string) int64 {
 
 type sqlNote struct {
 	Database string `json:"database"`
-	Copy     string `json:"copy"`
+	Backup   string `json:"backup"`
 }
 
-func (b *backups) copyBeforeSQL(ctx context.Context, app string, database protocol.Database, out io.Writer) (string, error) {
+func (b *backups) backupBeforeSQL(ctx context.Context, app string, database protocol.Database, out io.Writer) (string, error) {
 	if !b.on() {
-		return "", fmt.Errorf("a write takes a copy first, and this server has no bucket for it. Set one with `%s backup set --server <server> --bucket <name>`, or write without a copy: --no-copy", build.Name)
+		return "", fmt.Errorf("a write takes a backup first, and this server has no bucket for it. Set one with `%s backup set --server <server> --bucket <name>`, or write without a backup: --no-backup", build.Name)
 	}
-	fmt.Fprintf(out, "copying %s\n", database.Path)
-	id, err := b.copyNow(ctx, app, database)
+	fmt.Fprintf(out, "backing up %s\n", database.Path)
+	id, err := b.backupNow(ctx, app, database)
 	if err != nil {
-		return "", fmt.Errorf("the copy before the write failed, so nothing ran: %w", err)
+		return "", fmt.Errorf("the backup before the write failed, so nothing ran: %w", err)
 	}
 	defer b.apps.lock(app)()
 	return id, b.apps.change(app, func(state *App) error {
-		state.BeforeSQL = &sqlNote{Database: database.Path, Copy: id}
+		state.BeforeSQL = &sqlNote{Database: database.Path, Backup: id}
 		return nil
 	})
 }
 
-func (a *apps) beforeSQLCopy(app string) (database, copy string, err error) {
+func (a *apps) beforeSQLBackup(app string) (database, backup string, err error) {
 	state, _ := a.load(app)
 	note := state.BeforeSQL
-	if note == nil || !protocol.ValidCopyID(note.Copy) {
-		return "", "", fmt.Errorf("%s has no %s: no `%s app sql --write` took a copy of it yet", app, BeforeSQL, build.Name)
+	if note == nil || !protocol.ValidBackupID(note.Backup) {
+		return "", "", fmt.Errorf("%s has no %s: no `%s app sql --write` took a backup of it yet", app, BeforeSQL, build.Name)
 	}
-	return note.Database, note.Copy, nil
+	return note.Database, note.Backup, nil
 }

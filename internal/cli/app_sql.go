@@ -23,7 +23,7 @@ func sqlCommand(ctx context.Context, c *Call) error {
 		return err
 	}
 	write := c.On("write")
-	noCopy := c.On("no-copy")
+	noBackup := c.On("no-backup")
 	words := 1
 	if tables {
 		words = 0
@@ -43,8 +43,8 @@ func sqlCommand(ctx context.Context, c *Call) error {
 	case write:
 		query = rest[0]
 		line = append(line, "--write")
-		if noCopy {
-			line = append(line, "--no-copy")
+		if noBackup {
+			line = append(line, "--no-backup")
 		}
 	default:
 		query = rest[0]
@@ -54,9 +54,9 @@ func sqlCommand(ctx context.Context, c *Call) error {
 	return onApp(ctx, c, app, func(server string) error {
 		if write && !tables {
 			fmt.Fprintln(prompts, "  "+strings.ReplaceAll(strings.TrimSpace(query), "\n", "\n  "))
-			question := fmt.Sprintf("Run this on %s? %s takes a copy of the database first.", app, build.Name)
-			if noCopy {
-				question = fmt.Sprintf("Run this on %s, without a copy of the database first?", app)
+			question := fmt.Sprintf("Run this on %s? %s takes a backup of the database first.", app, build.Name)
+			if noBackup {
+				question = fmt.Sprintf("Run this on %s, without a backup of the database first?", app)
 			}
 			if err := confirm(ctx, c.Yes(), question); err != nil {
 				return err
@@ -78,7 +78,7 @@ func sqlCommand(ctx context.Context, c *Call) error {
 		}
 		if write && !tables {
 			done(stdout, "%s changed in %s of %s", human.Counted(result.Affected, "row", "rows"), result.Database, app)
-			if result.Copy != "" {
+			if result.Backup != "" {
 				hint(stdout, "Undo it with", restoreLine(app, server, "", daemon.BeforeSQL))
 			}
 			return nil
@@ -141,13 +141,13 @@ func printRows(stdout io.Writer, result daemon.SQLResult) {
 }
 
 func hereSQL(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newHereFlags("here sql", "here sql <app> [--db <name>] [--limit 200] [--tables] [--write] [--no-copy]")
+	flags := newHereFlags("here sql", "here sql <app> [--db <name>] [--limit 200] [--tables] [--write] [--no-backup]")
 	request := daemon.SQL{}
 	flags.StringVar(&request.Database, "db", "", "the database")
 	flags.IntVar(&request.Limit, "limit", daemon.SQLLimit, "the most rows")
 	flags.BoolVar(&request.Tables, "tables", false, "the tables")
 	flags.BoolVar(&request.Write, "write", false, "may change the data")
-	flags.BoolVar(&request.NoCopy, "no-copy", false, "no copy before a write")
+	flags.BoolVar(&request.NoBackup, "no-backup", false, "no backup before a write")
 	var err error
 	if request.App, err = hereApp(flags, args); err != nil {
 		return err

@@ -44,7 +44,7 @@ var (
 		{[]string{"d"}, "d", "domains", shortcut(3)},
 		{[]string{"n"}, "n", "networks", shortcut(4)},
 		{[]string{"o"}, "o", "open", (*model).openAddress},
-		{[]string{"c"}, "c", "copy now", shortcut(5)},
+		{[]string{"c"}, "c", "back up now", shortcut(5)},
 		{[]string{"R"}, "R", "restore", shortcut(6)},
 		{[]string{"C"}, "C", "compose", shortcut(7)},
 	}

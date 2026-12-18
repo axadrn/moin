@@ -116,7 +116,7 @@ func (f *fakeBucket) put(b *backups, database protocol.Database, id string, body
 	_, folder, _ := b.where("shop", database)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.objects[*copyKey(folder, id, database)] = body
+	f.objects[*backupKey(folder, id, database)] = body
 }
 
 func TestPruneKeepsTheNewestAndTheProven(t *testing.T) {
@@ -126,17 +126,17 @@ func TestPruneKeepsTheNewestAndTheProven(t *testing.T) {
 	ages := map[string]time.Duration{"jumped": -30 * day, "hour": time.Hour, "two hours": 2 * time.Hour, "three days": 3 * day, "proven": 4 * day, "five days": 5 * day}
 	ids := map[string]string{}
 	for name, age := range ages {
-		ids[name] = protocol.NewCopyID(now.Add(-age))
+		ids[name] = protocol.NewBackupID(now.Add(-age))
 		bucket.put(b, database, ids[name], []byte("x"))
 	}
 	b.mu.Lock()
-	b.state("shop", database).CheckedCopy = ids["proven"]
+	b.state("shop", database).CheckedBackup = ids["proven"]
 	b.mu.Unlock()
-	copies, err := b.copies(context.Background(), "shop", database)
-	if err != nil || len(copies) != 6 || copies[0].ID != ids["jumped"] {
-		t.Fatalf("copies %+v, %v", copies, err)
+	list, err := b.list(context.Background(), "shop", database)
+	if err != nil || len(list) != 6 || list[0].ID != ids["jumped"] {
+		t.Fatalf("backups %+v, %v", list, err)
 	}
-	if err := b.prune(context.Background(), "shop", database, copies); err != nil {
+	if err := b.prune(context.Background(), "shop", database, list); err != nil {
 		t.Fatal(err)
 	}
 	slices.Sort(bucket.deleted)
@@ -147,32 +147,32 @@ func TestPruneKeepsTheNewestAndTheProven(t *testing.T) {
 	}
 }
 
-func TestCopiesAndRestoresWaitForEachOther(t *testing.T) {
+func TestBackupsAndRestoresWaitForEachOther(t *testing.T) {
 	b, database := shopWithSQLite(t)
 	withFakeBucket(t, b, Config{})
 	restoring, _ := tryLock(b.restoreLock("shop"), syscall.LOCK_EX)
-	if _, err := b.copyNow(context.Background(), "shop", database); err == nil || !strings.Contains(err.Error(), "a restore of shop runs") {
-		t.Fatalf("a copy during a restore: %v", err)
+	if _, err := b.backupNow(context.Background(), "shop", database); err == nil || !strings.Contains(err.Error(), "a restore of shop runs") {
+		t.Fatalf("a backup during a restore: %v", err)
 	}
 	restoring()
 	mark := restoreMark{ID: "r1", App: "shop", Database: database.Path, State: protocol.RestoreRunning}
 	if err := b.writeRestore(mark); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := b.copyNow(context.Background(), "shop", database); err == nil {
-		t.Fatal("a copy after a restore that was cut off, before it was tidied")
+	if _, err := b.backupNow(context.Background(), "shop", database); err == nil {
+		t.Fatal("a backup after a restore that was cut off, before it was tidied")
 	}
 	mark.State = protocol.RestoreDone
 	if err := b.writeRestore(mark); err != nil {
 		t.Fatal(err)
 	}
 
-	copying, ok := tryLock(b.restoreLock("shop"), syscall.LOCK_SH)
-	alsoCopying, ok2 := tryLock(b.restoreLock("shop"), syscall.LOCK_SH)
+	backingUp, ok := tryLock(b.restoreLock("shop"), syscall.LOCK_SH)
+	alsoBackingUp, ok2 := tryLock(b.restoreLock("shop"), syscall.LOCK_SH)
 	if !ok || !ok2 {
-		t.Fatal("two copies do not share the lock")
+		t.Fatal("two backups do not share the lock")
 	}
-	alsoCopying()
+	alsoBackingUp()
 	var said bytes.Buffer
 	locked := make(chan func(), 1)
 	go func() {
@@ -181,16 +181,16 @@ func TestCopiesAndRestoresWaitForEachOther(t *testing.T) {
 	}()
 	select {
 	case <-locked:
-		t.Fatal("the restore did not wait for the copy")
+		t.Fatal("the restore did not wait for the backup")
 	case <-time.After(300 * time.Millisecond):
 	}
-	copying()
+	backingUp()
 	(<-locked)()
-	if !strings.Contains(said.String(), "waiting for a copy") {
+	if !strings.Contains(said.String(), "waiting for a backup") {
 		t.Fatalf("the restore said %q", said.String())
 	}
-	copying, _ = tryLock(b.restoreLock("shop"), syscall.LOCK_SH)
-	defer copying()
+	backingUp, _ = tryLock(b.restoreLock("shop"), syscall.LOCK_SH)
+	defer backingUp()
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 	defer cancel()
 	if _, err := b.lockRestore(ctx, "shop", io.Discard); err == nil {

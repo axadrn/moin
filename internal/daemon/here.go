@@ -22,15 +22,15 @@ import (
 )
 
 type Deploy struct {
-	App     string
-	Source  io.Reader
-	Folder  string
-	Message string
-	Image   string
-	Catalog string
-	Domain  string
-	NoCopy  bool
-	Pull    bool
+	App      string
+	Source   io.Reader
+	Folder   string
+	Message  string
+	Image    string
+	Catalog  string
+	Domain   string
+	NoBackup bool
+	Pull     bool
 }
 
 type Result struct {
@@ -50,7 +50,7 @@ func DeployHere(ctx context.Context, dir string, d Deploy, out io.Writer) (Resul
 	}
 	a := newApps(dir)
 	start := a.newStart(d.App)
-	start.NoCopy, start.Pull = d.NoCopy, d.Pull
+	start.NoBackup, start.Pull = d.NoBackup, d.Pull
 	switch {
 	case d.Catalog != "":
 		if _, ok := catalog.Compose(d.Catalog); !ok {

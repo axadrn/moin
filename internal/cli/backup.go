@@ -25,26 +25,26 @@ import (
 )
 
 var backupThing = Thing{Name: "backup", Does: "Backups of the app's databases, checked every day", Actions: []Action{
-	{Reads: true, Does: "Where the copies go, the copies, the schedule and the last check", Flags: []Flag{
-		{"from", "<server>", "see the copies another server made, like one that is gone"},
+	{Reads: true, Does: "Where the backups go, the backups, the schedule and the last check", Flags: []Flag{
+		{"from", "<server>", "see the backups another server made, like one that is gone"},
 		flagApp, flagServer, flagJSON,
 	}, Run: backups},
-	{Name: "add", Needs: []string{"app", "server"}, Does: "A copy into the bucket now", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: backupsAdd},
-	{Name: "restore", Needs: []string{"app", "server"}, Does: "Go back to a copy. It can be undone", Flags: []Flag{
-		{"to", "<copy>", "a copy, a time in UTC, or an undo: see `" + build.Name + " backup`"},
+	{Name: "add", Needs: []string{"app", "server"}, Does: "A backup into the bucket now", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: backupsAdd},
+	{Name: "restore", Needs: []string{"app", "server"}, Does: "Go back to a backup. It can be undone", Flags: []Flag{
+		{"to", "<backup>", "a backup, a time in UTC, or an undo: see `" + build.Name + " backup`"},
 		{"db", "<name>", "the database, when the app has several"},
-		{"from", "<server>", "restore a copy another server made, like one that is gone"},
+		{"from", "<server>", "restore a backup another server made, like one that is gone"},
 		flagKeyFile, flagApp, flagServer, flagYes, flagJSON,
 	}, Run: backupsRestore},
-	{Name: "download", Reads: true, Needs: []string{"app", "server"}, Does: "One copy, opened with your backup key, as a file", Flags: []Flag{
-		{"copy", "<copy>", "the copy, see `" + build.Name + " backup`"},
+	{Name: "download", Reads: true, Needs: []string{"app", "server"}, Does: "One backup, opened with your backup key, as a file", Flags: []Flag{
+		{"backup", "<backup>", "the backup, see `" + build.Name + " backup`"},
 		{"db", "<name>", "the database, when the app has several"},
-		{"out", "<file|->", "the file to write, - for stdout; default like my-app-<copy>.db"},
+		{"out", "<file|->", "the file to write, - for stdout; default like my-app-<backup>.db"},
 		flagKeyFile, flagApp, flagServer,
 	}, Run: backupsDownload},
 	{Name: "set", Does: "An app's schedule with --every and --keep, the server's bucket with --bucket, or a backup key with --new-key", Flags: []Flag{
-		{"every", "<1h>", "take a copy of the app this often, like 15m, 1h or 1d"},
-		{"keep", "<7d>", "keep each copy of the app this long, like 7d or 30d"},
+		{"every", "<1h>", "take a backup of the app this often, like 15m, 1h or 1d"},
+		{"keep", "<7d>", "keep each backup of the app this long, like 7d or 30d"},
 		{"bucket", "<name>", "the bucket's name; the secret is asked or read from stdin"},
 		{"endpoint", "<url>", "the S3 endpoint, like https://s3.example.com; none for AWS"},
 		{"region", "<region>", "the region; default us-east-1"},
@@ -66,7 +66,7 @@ func sendJSON(ctx context.Context, server string, value any, args ...string) err
 	return err
 }
 
-const shownCopies = 10
+const shownBackups = 10
 
 func backups(ctx context.Context, c *Call) error {
 	from := c.Flag("from")
@@ -119,7 +119,7 @@ func setSchedule(ctx context.Context, c *Call, set daemon.Schedule, stdout io.Wr
 		if err != nil {
 			return err
 		}
-		done(stdout, "%s: a copy every %s, each kept %s. It counts within a minute", app, schedule.Every, schedule.Keep)
+		done(stdout, "%s: a backup every %s, each kept %s. It counts within a minute", app, schedule.Every, schedule.Keep)
 		return nil
 	})
 }
@@ -151,11 +151,11 @@ func loadAppBackups(ctx context.Context, server, app, from string) (appBackup, e
 
 func printAppBackups(stdout io.Writer, backup appBackup) {
 	if len(backup.Databases) == 0 {
-		fmt.Fprintln(stdout, backup.App+" has no database "+build.Name+" can copy: no SQLite file on a volume, no Postgres, MySQL, MariaDB, MongoDB or ClickHouse service.")
+		fmt.Fprintln(stdout, backup.App+" has no database "+build.Name+" can back up: no SQLite file on a volume, no Postgres, MySQL, MariaDB, MongoDB or ClickHouse service.")
 		return
 	}
 	if backup.Schedule.Every != "" {
-		fmt.Fprintln(stdout, "A copy every "+backup.Schedule.Every+", each kept "+backup.Schedule.Keep+".")
+		fmt.Fprintln(stdout, "A backup every "+backup.Schedule.Every+", each kept "+backup.Schedule.Keep+".")
 		fmt.Fprintln(stdout)
 	}
 	for _, database := range backup.Databases {
@@ -220,8 +220,8 @@ func printBackups(ctx context.Context, c *Call, from string, stdout io.Writer) e
 		return nil
 	}
 	backup := all[0]
-	if slices.ContainsFunc(backup.Databases, func(database databaseBackups) bool { return len(database.Copies) > 0 }) {
-		hint(stdout, "Go back to one with", restoreLine(backup.App, backup.Server, from, "<copy>"))
+	if slices.ContainsFunc(backup.Databases, func(database databaseBackups) bool { return len(database.Backups) > 0 }) {
+		hint(stdout, "Go back to one with", restoreLine(backup.App, backup.Server, from, "<backup>"))
 	}
 	return nil
 }
@@ -249,35 +249,35 @@ func printBackup(stdout io.Writer, database databaseBackups, now time.Time) {
 	}
 	fmt.Fprintln(stdout, "  "+checkLine(database.DatabaseBackup, now))
 	if database.CloudError != "" {
-		fmt.Fprintln(stdout, "  "+terminal.Failed("No watcher took the last copy: "+database.CloudError))
+		fmt.Fprintln(stdout, "  "+terminal.Failed("No watcher took the last backup: "+database.CloudError))
 	}
 	rows := [][]string{}
-	for index, copy := range database.Copies {
-		if index == shownCopies {
-			rows = append(rows, []string{terminal.Muted.Render(fmt.Sprintf("and %d older, see --json", len(database.Copies)-shownCopies)), "", "", "", ""})
+	for index, backup := range database.Backups {
+		if index == shownBackups {
+			rows = append(rows, []string{terminal.Muted.Render(fmt.Sprintf("and %d older, see --json", len(database.Backups)-shownBackups)), "", "", "", ""})
 			break
 		}
-		size := human.Size(float64(copy.Size))
+		size := human.Size(float64(backup.Size))
 		note := ""
-		if copy.ID == database.CheckedCopy && database.CheckError == "" {
+		if backup.ID == database.CheckedBackup && database.CheckError == "" {
 			note = badge(stdout, terminal.Badge(terminal.StatusOK, "checked"), "checked")
 		}
-		rows = append(rows, []string{copy.ID, copy.Where, human.Ago(copy.At, now), size, note})
+		rows = append(rows, []string{backup.ID, backup.Where, human.Ago(backup.At, now), size, note})
 	}
 	for _, undo := range database.Undos {
 		rows = append(rows, []string{"undo-" + undo.ID, "server", human.Ago(undo.At, now), "", terminal.Muted.Render("before a restore")})
 	}
 	if len(rows) > 0 {
 		fmt.Fprintln(stdout)
-		table(stdout, []string{"COPY", "WHERE", "TAKEN", "SIZE", ""}, rows)
+		table(stdout, []string{"BACKUP", "WHERE", "TAKEN", "SIZE", ""}, rows)
 	}
 	if len(database.Checks) > 0 {
 		checks := make([][]string, 0, len(database.Checks))
 		for _, c := range database.Checks {
-			checks = append(checks, []string{human.Ago(c.At, now), c.Copy, checkResult(stdout, c)})
+			checks = append(checks, []string{human.Ago(c.At, now), c.Backup, checkResult(stdout, c)})
 		}
 		fmt.Fprintln(stdout)
-		table(stdout, []string{"CHECKED", "COPY", "RESULT"}, checks)
+		table(stdout, []string{"CHECKED", "BACKUP", "RESULT"}, checks)
 	}
 	fmt.Fprintln(stdout)
 }
@@ -292,37 +292,37 @@ func checkResult(w io.Writer, c protocol.Check) string {
 func checkLine(database protocol.DatabaseBackup, now time.Time) string {
 	switch {
 	case database.CheckedAt == nil:
-		return terminal.Muted.Render("No check yet. Once a day the newest copy is restored and read.")
-	case database.CheckError != "" && database.CheckedCopy != "":
-		return terminal.Failed("Checked " + human.Ago(*database.CheckedAt, now) + ": " + database.CheckError + ". The last copy that restored fine: " + database.CheckedCopy)
+		return terminal.Muted.Render("No check yet. Once a day the newest backup is restored and read.")
+	case database.CheckError != "" && database.CheckedBackup != "":
+		return terminal.Failed("Checked " + human.Ago(*database.CheckedAt, now) + ": " + database.CheckError + ". The last backup that restored fine: " + database.CheckedBackup)
 	case database.CheckError != "":
-		return terminal.Failed("Checked " + human.Ago(*database.CheckedAt, now) + ": " + database.CheckError + ". No copy restored fine yet")
+		return terminal.Failed("Checked " + human.Ago(*database.CheckedAt, now) + ": " + database.CheckError + ". No backup restored fine yet")
 	}
-	return terminal.Done("Checked " + human.Ago(*database.CheckedAt, now) + ": the copy marked checked restored and read fine")
+	return terminal.Done("Checked " + human.Ago(*database.CheckedAt, now) + ": the backup marked checked restored and read fine")
 }
 
 func backupsAdd(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
 	app := c.App()
 	return onApp(ctx, c, app, func(server string) error {
-		copied, err := backupNow(ctx, server, app, os.Stderr)
+		backedUp, err := backupNow(ctx, server, app, os.Stderr)
 		if err != nil {
 			return err
 		}
 		if c.JSON() {
-			return printJSON(stdout, copied)
+			return printJSON(stdout, backedUp)
 		}
-		for _, copy := range copied {
-			done(stdout, "Copied %s of %s: %s", copy.Database, app, copy.Copy)
+		for _, backup := range backedUp {
+			done(stdout, "Backed up %s of %s: %s", backup.Database, app, backup.Backup)
 		}
 		return nil
 	})
 }
 
-func backupNow(ctx context.Context, server, app string, said io.Writer) ([]daemon.Copied, error) {
-	var copied []daemon.Copied
-	err := sshAnswer(ctx, server, []string{"backup", app}, nil, said, &copied)
-	return copied, err
+func backupNow(ctx context.Context, server, app string, said io.Writer) ([]daemon.BackedUp, error) {
+	var backedUp []daemon.BackedUp
+	err := sshAnswer(ctx, server, []string{"backup", app}, nil, said, &backedUp)
+	return backedUp, err
 }
 
 func askBackupKey(ctx context.Context, stdin io.Reader, question string) (*age.HybridIdentity, error) {
@@ -356,19 +356,19 @@ func loadServerBackups(ctx context.Context, server string) (serverBackups, error
 func printServerBackups(stdout io.Writer, each serverBackups) {
 	server, key := each.Server, each.BackupKey
 	fmt.Fprintln(stdout, terminal.Heading(server, ""))
-	printCopiesGo(stdout, server, each.BucketCheck)
+	printBackupsGo(stdout, server, each.BucketCheck)
 	if each.Bucket == nil && !each.Cloud {
 		return
 	}
 	switch {
 	case key == nil:
-		fmt.Fprintln(stdout, terminal.Failed("No backup key of yours: when "+server+" is gone, nobody can read its copies."))
+		fmt.Fprintln(stdout, terminal.Failed("No backup key of yours: when "+server+" is gone, nobody can read its backups."))
 		hint(stdout, "Make one with", build.Name+" backup set --server "+server+" --new-key")
 	case !key.Confirmed:
 		fmt.Fprintln(stdout, terminal.Warn("You did not confirm your backup key yet: "+shortKey(key.Public)))
 		hint(stdout, "Confirm it with", build.Name+" backup confirm --server "+server)
 	default:
-		fmt.Fprintln(stdout, terminal.Done("Every copy is encrypted for your backup key, which you confirmed: "+shortKey(key.Public)))
+		fmt.Fprintln(stdout, terminal.Done("Every backup is encrypted for your backup key, which you confirmed: "+shortKey(key.Public)))
 	}
 }
 
@@ -379,9 +379,9 @@ func shortKey(public string) string {
 	return public[:20] + "…" + public[len(public)-12:]
 }
 
-func printCopiesGo(stdout io.Writer, server string, check daemon.BucketCheck) {
+func printBackupsGo(stdout io.Writer, server string, check daemon.BucketCheck) {
 	if check.Bucket == nil && !check.Cloud {
-		fmt.Fprintln(stdout, server+" has no bucket yet, and "+cloudName+" does not keep its copies. Nothing is backed up.")
+		fmt.Fprintln(stdout, server+" has no bucket yet, and "+cloudName+" does not keep its backups. Nothing is backed up.")
 		hint(stdout, "Set one with", build.Name+" backup set --server "+server+" --bucket <name>")
 		hint(stdout, "Or let "+cloudName+" keep them:", build.Name+" cloud connect --server "+server)
 		return
@@ -396,12 +396,12 @@ func printCopiesGo(stdout io.Writer, server string, check daemon.BucketCheck) {
 	}
 	switch {
 	case check.Bucket == nil:
-		fmt.Fprintln(stdout, "The copies of "+server+" go to "+cloudName+". It has no bucket of its own.")
+		fmt.Fprintln(stdout, "The backups of "+server+" go to "+cloudName+". It has no bucket of its own.")
 	case check.Cloud:
-		fmt.Fprintln(stdout, "The copies also go to "+cloudName+".")
+		fmt.Fprintln(stdout, "The backups also go to "+cloudName+".")
 	}
 	if check.Checked != nil {
-		fmt.Fprintln(stdout, terminal.Done("The daily check last restored a copy of every database "+human.Ago(*check.Checked, time.Now())+"."))
+		fmt.Fprintln(stdout, terminal.Done("The daily check last restored a backup of every database "+human.Ago(*check.Checked, time.Now())+"."))
 	}
 }
 
@@ -438,7 +438,7 @@ func checkPublicKey(server, public string) error {
 }
 
 func replaceKey(server string) string {
-	return server + " has a backup key of yours. Take another from now on? The copies made so far only open with the old one."
+	return server + " has a backup key of yours. Take another from now on? The backups made so far only open with the old one."
 }
 
 func shows(ctx context.Context, stdin io.Reader, stdout io.Writer) bool {
@@ -467,8 +467,8 @@ func makeBackupKey(server string, stdout io.Writer) (string, error) {
 	}
 	fmt.Fprintln(stdout)
 	fmt.Fprintln(stdout, terminal.Bold.Render("Your backup key for "+server+". It is shown once."))
-	fmt.Fprintln(stdout, "Every copy is encrypted before it leaves the server. When the server is gone,")
-	fmt.Fprintln(stdout, "only this key reads the copies. Keep it in your password manager.")
+	fmt.Fprintln(stdout, "Every backup is encrypted before it leaves the server. When the server is gone,")
+	fmt.Fprintln(stdout, "only this key reads the backups. Keep it in your password manager.")
 	fmt.Fprintln(stdout)
 	fmt.Fprintln(stdout, "  "+key.String())
 	fmt.Fprintln(stdout)
@@ -508,42 +508,42 @@ func confirmBackupKey(ctx context.Context, server, keyFile string, stdin io.Read
 	if key.Recipient().String() != has.Public {
 		return fmt.Errorf("this is not the backup key of %s. Its public half is %s", server, shortKey(has.Public))
 	}
-	copy, err := keyCopy(ctx, server)
+	backup, err := keyBackup(ctx, server)
 	if err != nil {
 		return err
 	}
-	if copy != nil {
-		if err := fetchAndOpen(ctx, server, *copy, key); err != nil {
-			return fmt.Errorf("your key did not open the copy of %s: %w", copy.Database, err)
+	if backup != nil {
+		if err := fetchAndOpen(ctx, server, *backup, key); err != nil {
+			return fmt.Errorf("your key did not open the backup of %s: %w", backup.Database, err)
 		}
 	}
 	if err := sendJSON(ctx, server, daemon.BackupKey{Public: has.Public}, "bucket", "key", "confirm"); err != nil {
 		return err
 	}
-	if copy == nil {
-		done(stdout, "This is the backup key of %s. It has no database to copy yet", server)
+	if backup == nil {
+		done(stdout, "This is the backup key of %s. It has no database to back up yet", server)
 		return nil
 	}
-	done(stdout, "Your key opens every copy of %s", server)
+	done(stdout, "Your key opens every backup of %s", server)
 	return nil
 }
 
-func keyCopy(ctx context.Context, server string) (*daemon.KeyCopy, error) {
-	var answer *daemon.KeyCopy
-	if err := sshJSON(ctx, server, []string{"bucket", "key", "copy"}, nil, &answer); err != nil {
+func keyBackup(ctx context.Context, server string) (*daemon.KeyBackup, error) {
+	var answer *daemon.KeyBackup
+	if err := sshJSON(ctx, server, []string{"bucket", "key", "backup"}, nil, &answer); err != nil {
 		return nil, err
 	}
 	return answer, nil
 }
 
-func fetchAndOpen(ctx context.Context, server string, copy daemon.KeyCopy, key age.Identity) error {
+func fetchAndOpen(ctx context.Context, server string, backup daemon.KeyBackup, key age.Identity) error {
 	reader, writer := io.Pipe()
 	defer reader.Close()
 	go func() {
-		line := hereLine("bucket", "key", "send", copy.App, "--db", copy.Database, "--copy", copy.Copy)
+		line := hereLine("bucket", "key", "send", backup.App, "--db", backup.Database, "--backup", backup.Backup)
 		writer.CloseWithError(sshRun(ctx, server, line, nil, writer, os.Stderr))
 	}()
-	return openCopy(reader, copy.Kind, key)
+	return openBackup(reader, backup.Kind, key)
 }
 
 const (
@@ -551,7 +551,7 @@ const (
 	postgresStart = "PGDMP"
 )
 
-var copyStarts = map[string][]string{
+var backupStarts = map[string][]string{
 	"":                          {sqliteStart},
 	protocol.DatabasePostgres:   {postgresStart},
 	protocol.DatabaseMySQL:      {"-- ", "/*"},
@@ -561,8 +561,8 @@ var copyStarts = map[string][]string{
 
 var notGzipped = []string{protocol.DatabasePostgres, protocol.DatabaseClickHouse}
 
-func openCopy(encrypted io.Reader, kind string, key age.Identity) error {
-	plain, err := daemon.DecryptCopy(encrypted, key)
+func openBackup(encrypted io.Reader, kind string, key age.Identity) error {
+	plain, err := daemon.DecryptBackup(encrypted, key)
 	if err != nil {
 		return err
 	}
@@ -577,7 +577,7 @@ func openCopy(encrypted io.Reader, kind string, key age.Identity) error {
 		return fmt.Errorf("it ends before a database starts: %w", err)
 	}
 	starts := func(start string) bool { return strings.HasPrefix(string(first[:read]), start) }
-	if !slices.ContainsFunc(copyStarts[kind], starts) {
+	if !slices.ContainsFunc(backupStarts[kind], starts) {
 		return errors.New("what it holds is not a database")
 	}
 	_, err = io.Copy(io.Discard, plain)
@@ -602,20 +602,20 @@ func hereBucketKey(ctx context.Context, args []string, stdin io.Reader, stdout i
 			return daemon.ConfirmBackupKeyHere(key.Public)
 		}
 		return daemon.SetBackupKeyHere(key.Public)
-	case "copy":
-		copy, err := daemon.KeyCopyHere(ctx, daemon.StateDir(), os.Stderr)
-		return respond(stdout, copy, err)
+	case "backup":
+		backup, err := daemon.KeyBackupHere(ctx, daemon.StateDir(), os.Stderr)
+		return respond(stdout, backup, err)
 	case "send":
-		flags := newHereFlags("here bucket key send", "here bucket key send <app> --db <name> [--copy <id>]")
+		flags := newHereFlags("here bucket key send", "here bucket key send <app> --db <name> [--backup <id>]")
 		database := flags.String("db", "", "the database")
-		copy := flags.String("copy", "", "the copy")
+		backup := flags.String("backup", "", "the backup")
 		app, err := hereApp(flags, args[1:])
 		if err != nil {
 			return err
 		}
-		return daemon.SendCopyHere(ctx, daemon.StateDir(), daemon.KeyCopy{App: app, Database: *database, Copy: *copy}, stdout)
+		return daemon.SendBackupHere(ctx, daemon.StateDir(), daemon.KeyBackup{App: app, Database: *database, Backup: *backup}, stdout)
 	}
-	return usageError("usage: here bucket key [set|confirm|copy|send]")
+	return usageError("usage: here bucket key [set|confirm|backup|send]")
 }
 
 func setBucket(ctx context.Context, c *Call, server string, bucket daemon.Bucket, public string, stdin io.Reader, stdout io.Writer) error {
@@ -650,7 +650,7 @@ func setBucket(ctx context.Context, c *Call, server string, bucket daemon.Bucket
 	if err := sshJSON(ctx, server, []string{"bucket", "set"}, bytes.NewReader(body), &saved); err != nil {
 		return err
 	}
-	done(stdout, "%s backs up to %s. The first copies come within a minute", server, bucket.Bucket)
+	done(stdout, "%s backs up to %s. The first backups come within a minute", server, bucket.Bucket)
 	hint(stdout, "See them with", build.Name+" backup --server "+server)
 	printLock(stdout, saved.Locked)
 	if public != "" {
@@ -660,7 +660,7 @@ func setBucket(ctx context.Context, c *Call, server string, bucket daemon.Bucket
 		return nil
 	}
 	if !shows(ctx, stdin, stdout) {
-		fmt.Fprintln(stdout, terminal.Warn("No backup key of yours yet: when "+server+" is gone, nobody can read its copies."))
+		fmt.Fprintln(stdout, terminal.Warn("No backup key of yours yet: when "+server+" is gone, nobody can read its backups."))
 		hint(stdout, "Make one on a terminal with", build.Name+" backup set --server "+server+" --new-key")
 		hint(stdout, "Or give one you have:", build.Name+" backup set --server "+server+" --public-key <age1pq1…>")
 		return nil
@@ -670,10 +670,10 @@ func setBucket(ctx context.Context, c *Call, server string, bucket daemon.Bucket
 
 func printLock(w io.Writer, locked bool) {
 	if locked {
-		fmt.Fprintln(w, terminal.Done("Locked: a hacked server can't delete your copies."))
+		fmt.Fprintln(w, terminal.Done("Locked: a hacked server can't delete your backups."))
 		return
 	}
-	fmt.Fprintln(w, terminal.Warn("Not locked: a hacked server could delete your copies."))
+	fmt.Fprintln(w, terminal.Warn("Not locked: a hacked server could delete your backups."))
 	note(w, "Turn on a lock: https://moin.run/docs/backups#lock-your-bucket")
 }
 

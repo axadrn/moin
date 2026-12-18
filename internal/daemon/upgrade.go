@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -25,6 +26,9 @@ func UpgradeHere(ctx context.Context, dir string, out io.Writer) error {
 			continue
 		}
 		moved = append(moved, app)
+	}
+	if err := renameBackupData(dir, a, out); err != nil {
+		failed = append(failed, err)
 	}
 	for _, app := range moved {
 		if err := a.startFromDeploys(ctx, app, out); err != nil {
@@ -140,4 +144,137 @@ func moveProblems(dir string) error {
 		_, err := tx.Exec(`DROP TABLE alerts`)
 		return err
 	})
+}
+
+func renameBackupData(dir string, a *apps, out io.Writer) error {
+	var failed []error
+	if err := renameBackupColumns(dir); err != nil {
+		failed = append(failed, fmt.Errorf("rename backup columns in %s: %w", stateFile, err))
+	}
+	if err := renameBackupProblems(dir); err != nil {
+		failed = append(failed, fmt.Errorf("rename backup problems in %s: %w", stateFile, err))
+	}
+	for _, app := range a.names() {
+		if err := a.renameBackupKeys(app, out); err != nil {
+			failed = append(failed, fmt.Errorf("rename backup keys of %s: %w", app, err))
+		}
+	}
+	return errors.Join(failed...)
+}
+
+func renameBackupColumns(dir string) error {
+	if !exists(filepath.Join(dir, stateFile)) {
+		return nil
+	}
+	return changeState(dir, func(tx *sql.Tx) error {
+		renames := []struct{ table, from, to string }{
+			{"backups", "last_copy", "last_backup"},
+			{"backups", "copy_error", "backup_error"},
+			{"backups", "checked_copy", "checked_backup"},
+			{"checks", "copy", "backup"},
+		}
+		for _, r := range renames {
+			hasFrom, err := hasColumn(tx, r.table, r.from)
+			if err != nil {
+				return err
+			}
+			if !hasFrom {
+				continue
+			}
+			hasTo, err := hasColumn(tx, r.table, r.to)
+			if err != nil {
+				return err
+			}
+			if hasTo {
+				continue
+			}
+			if _, err := tx.Exec("ALTER TABLE " + r.table + " RENAME COLUMN " + r.from + " TO " + r.to); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func renameBackupProblems(dir string) error {
+	return changeState(dir, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO problems (key, event, server, app, title, text, ok) SELECT 'cloud-backup/' || substr(key, length('cloud-copy/') + 1), 'cloud-backup', server, app, title, text, ok FROM problems WHERE key GLOB 'cloud-copy/*'`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`DELETE FROM problems WHERE key GLOB 'cloud-copy/*'`)
+		return err
+	})
+}
+
+func hasColumn(tx *sql.Tx, table, column string) (bool, error) {
+	rows, err := tx.Query("PRAGMA table_info(" + table + ")")
+	if err != nil {
+		return false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cid, notNull, pk int
+		var name, typ string
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &typ, &notNull, &dflt, &pk); err != nil {
+			return false, err
+		}
+		if name == column {
+			return true, nil
+		}
+	}
+	return false, rows.Err()
+}
+
+func (a *apps) renameBackupKeys(app string, out io.Writer) error {
+	defer a.lockSaying(app, out)()
+	if err := renameNestedKey(a.appFile(app), "before_sql", "copy", "backup"); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(a.deploysDir(app))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		path := filepath.Join(a.deploysDir(app), entry.Name(), "deploy.json")
+		if err := renameNestedKey(path, "deploy", "copies", "backups"); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func renameNestedKey(path, parent, from, to string) error {
+	body, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	var doc map[string]any
+	if err := dec.Decode(&doc); err != nil {
+		return err
+	}
+	child, ok := doc[parent].(map[string]any)
+	if !ok {
+		return nil
+	}
+	val, ok := child[from]
+	if !ok {
+		return nil
+	}
+	if _, exists := child[to]; !exists {
+		child[to] = val
+	}
+	delete(child, from)
+	return writeState(path, doc)
 }

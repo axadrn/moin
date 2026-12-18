@@ -76,5 +76,5 @@ The first start makes `/data/db.sqlite3` and runs your migrations.
 
 - Your app on HTTPS, at an address that needs no DNS. Your own domain: `moin domain add my-app.example.com --app my-app --server my-server`.
 - A new project has only the admin, at `/admin/`. With `DEBUG` off, Django serves no static files, so the admin shows without styles. [Django's guide to static files in production](https://docs.djangoproject.com/en/stable/howto/static-files/deployment/) has the ways to serve them.
-- One SQLite file, found by moin on its own. Give the server a bucket once, and it is copied every hour and one copy is restored every day: `moin backup set --server my-server --bucket backups`. [Backups](/docs/backups)
+- One SQLite file, found by moin on its own. Give the server a bucket once, and it is backed up every hour and one backup is restored every day: `moin backup set --server my-server --bucket backups`. [Backups](/docs/backups)
 - The next deploy is the same command. A bad one goes back with `moin app rollback --app my-app --server my-server`.

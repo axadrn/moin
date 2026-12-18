@@ -132,18 +132,18 @@ moin backup set --server my-server --bucket backups
 It asks for the endpoint, the access key and the secret key. Then it shows your backup key, once:
 
 ```text
-✓ my-server backs up to backups. The first copies come within a minute
+✓ my-server backs up to backups. The first backups come within a minute
   See them with moin backup --server my-server
-✓ Locked: a hacked server can't delete your copies.
+✓ Locked: a hacked server can't delete your backups.
 
 Your backup key for my-server. It is shown once.
-Every copy is encrypted for it. Put it in your password manager:
-when my-server is gone, only this key opens its copies.
+Every backup is encrypted for it. Put it in your password manager:
+when my-server is gone, only this key opens its backups.
 
   AGE-SECRET-KEY-PQ-1…
 
 ✓ Paste your backup key, to confirm that you have it: hidden
-✓ Your key opens every copy of my-server
+✓ Your key opens every backup of my-server
 ```
 
 Save it in your password manager first. Then paste it back. [What a backup is](/docs/basics/backups)
@@ -152,10 +152,10 @@ Save it in your password manager first. Then paste it back. [What a backup is](/
 
 ```bash
 moin backup --app my-app --server my-server
-moin backup restore --app my-app --server my-server --to <copy>
+moin backup restore --app my-app --server my-server --to <backup>
 ```
 
-`moin backup` lists the copies, and the last daily restore check. The copy that check proved says `✓ checked`. `moin backup restore` goes back to the copy you name, and keeps the data from before as an undo. Try it once now, on a quiet day. [Backups](/docs/backups#restore)
+`moin backup` lists the backups, and the last daily restore check. The backup that check proved says `✓ checked`. `moin backup restore` goes back to the backup you name, and keeps the data from before as an undo. Try it once now, on a quiet day. [Backups](/docs/backups#restore)
 
 ## 11. Someone who notices
 
@@ -178,7 +178,7 @@ No moin cloud? Point an uptime monitor, like UptimeRobot, at your domains.
 
 ## Done
 
-Your app is live on your domain. No port is open to the internet. Every hour a copy goes to your bucket, and every day one is restored and read. If the server stops, you hear about it.
+Your app is live on your domain. No port is open to the internet. Every hour a backup goes to your bucket, and every day one is restored and read. If the server stops, you hear about it.
 
 From now on, a new deploy is one line, in the app's folder:
 

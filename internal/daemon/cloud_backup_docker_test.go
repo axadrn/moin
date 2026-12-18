@@ -21,7 +21,7 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-func TestCloudCopySQLite(t *testing.T) {
+func TestCloudBackupSQLite(t *testing.T) {
 	dir := t.TempDir()
 	os.Chmod(dir, 0o777)
 	live := filepath.Join(dir, "app.db")
@@ -59,12 +59,12 @@ func TestCloudCopySQLite(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		switch r.Method + " " + r.URL.Path {
-		case "POST /api/copies":
+		case "POST /api/backups":
 			w.WriteHeader(http.StatusCreated)
-			json.NewEncoder(w).Encode(copyUpload{ID: "C1", URL: "https://" + r.Host + "/bucket/C1"})
+			json.NewEncoder(w).Encode(backupUpload{ID: "C1", URL: "https://" + r.Host + "/bucket/C1"})
 		case "PUT /bucket/C1":
 			stored, _ = io.ReadAll(r.Body)
-		case "POST /api/copies/C1/done":
+		case "POST /api/backups/C1/done":
 			w.WriteHeader(http.StatusNoContent)
 		case "GET /bucket/C1":
 			w.Write(stored)
@@ -74,9 +74,9 @@ func TestCloudCopySQLite(t *testing.T) {
 	})
 	cloud.StartTLS()
 	defer cloud.Close()
-	beforeCopy, beforeWatcher := copyClient, watcherClient
-	copyClient, watcherClient = cloud.Client(), cloud.Client()
-	defer func() { copyClient, watcherClient = beforeCopy, beforeWatcher }()
+	beforeBackup, beforeWatcher := backupClient, watcherClient
+	backupClient, watcherClient = cloud.Client(), cloud.Client()
+	defer func() { backupClient, watcherClient = beforeBackup, beforeWatcher }()
 	t.Setenv("MOIN_CLOUD_URL", cloud.URL)
 	test.b.configure(Config{Name: "prod", Bucket: test.bucket, BackupKey: &BackupKey{Public: test.yours.Recipient().String()},
 		Watchers: []Watcher{{URL: cloud.URL, Token: "cloud-token"}}, Backups: Backups{Apps: map[string]Schedule{app: {Every: "15m", Keep: "1d"}}}})
@@ -85,12 +85,12 @@ func TestCloudCopySQLite(t *testing.T) {
 	mu.Lock()
 	sent := len(stored)
 	mu.Unlock()
-	if sent == 0 || len(test.copies()) != 1 {
-		t.Fatalf("moin cloud got %d bytes, the bucket %d copies", sent, len(test.copies()))
+	if sent == 0 || len(test.list()) != 1 {
+		t.Fatalf("moin cloud got %d bytes, the bucket %d backups", sent, len(test.list()))
 	}
 	exec(`INSERT INTO notes (body) VALUES ('c')`)
 
-	restore := CloudRestore{App: app, Database: "/data/app.db", Copy: "C1", URL: cloud.URL + "/bucket/C1"}
+	restore := CloudRestore{App: app, Database: "/data/app.db", Backup: "C1", URL: cloud.URL + "/bucket/C1"}
 	other, _ := age.GenerateHybridIdentity()
 	restore.Key = other.String()
 	if _, err := CloudRestoreHere(context.Background(), filepath.Dir(test.a.dir), restore, io.Discard); err == nil || rows() != "a,b,c" {
@@ -104,7 +104,7 @@ func TestCloudCopySQLite(t *testing.T) {
 	if !test.running() {
 		t.Error("the app did not start again")
 	}
-	if leftovers, _ := filepath.Glob(filepath.Join(filepath.Dir(test.a.dir), ".copy-*")); len(leftovers) != 0 {
+	if leftovers, _ := filepath.Glob(filepath.Join(filepath.Dir(test.a.dir), ".backup-*")); len(leftovers) != 0 {
 		t.Errorf("temp files stayed: %v", leftovers)
 	}
 }

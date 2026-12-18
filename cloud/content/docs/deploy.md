@@ -20,7 +20,7 @@ Commands about an app name the app and its server: `moin app logs --app my-app -
 | An app from the [catalog](/docs/catalog) | `moin app deploy --app umami --server my-server --catalog umami` | nobody. The image is ready |
 | An image on your laptop | `moin app deploy --app my-app --server my-server --image my-app:dev` | your laptop. moin sends it over SSH |
 
-Every way ends the same: a deploy with a number, its log, a rollback, and a copy of the databases just before it.
+Every way ends the same: a deploy with a number, its log, a rollback, and a backup of the databases just before it.
 
 ## Deploy your code
 
@@ -77,7 +77,7 @@ The next time is the same command: it replaces the deploy that runs. On two serv
 - With a `Dockerfile` or a `compose.yml`, the server builds from those.
 - Without either, moin builds the app with [Railpack](https://railpack.com). Node, Bun, Python, Ruby, PHP and Go work like that.
 - The server builds. Your laptop needs no Docker, and you need no registry.
-- An app that ran before gets a copy of its databases just before the new deploy starts. If that copy fails, the deploy stops and says why. `--no-copy` deploys all the same. [Backups](/docs/backups#how-a-copy-is-made)
+- An app that ran before gets a backup of its databases just before the new deploy starts. If that backup fails, the deploy stops and says why. `--no-backup` deploys all the same. [Backups](/docs/backups#how-a-backup-is-made)
 
 ### Deploy from a folder of a monorepo
 
@@ -281,7 +281,7 @@ v4       1d ago   follow           ok         25s      my-app:main 0a1b2c3
 - WHAT is the code it runs: the commit and the first line of its message, the image with the start of its ID, or the catalog app. A long line is cut to fit the terminal.
 - `moin app history v7 --app my-app --server my-server` prints what v7 printed, line by line, also when nobody watched it, like a deploy of a branch the server follows, or one whose SSH connection broke.
 - `moin app history` alone shows the deploys of every app on every server. `--app` and `--server` narrow it.
-- `--json` prints a list, one entry per app with its server and its deploys, or with `v7` the record and its log. The record also names the copies of the databases taken just before.
+- `--json` prints a list, one entry per app with its server and its deploys, or with `v7` the record and its log. The record also names the backups of the databases taken just before.
 - Each deploy keeps the last MB of its log, on the server, next to its deploy. A failed one keeps its log as long as the deploys around it stay.
 
 ## Roll back
@@ -335,7 +335,7 @@ moin app rm --app my-app --server my-server
 ```
 
 ```text
-✓ Remove my-app from my-server? Its containers, images, env and domains go. Its volumes and its copies stay. yes
+✓ Remove my-app from my-server? Its containers, images, env and domains go. Its volumes and its backups stay. yes
 ✓ removing my-app  3s
 ✓ my-app is gone from my-server. Its volumes stay there, with its data: a new deploy of my-app finds them
 ```
@@ -344,7 +344,7 @@ moin app rm --app my-app --server my-server
 - Its containers, images, deploys, env vars and domains go. So does what it follows, with its deploy key.
 - It leaves its [networks](#several-apps-on-one-server). It names them when it asks. A network no app is on any more goes, and it says so.
 - Its volumes stay, with the data. Deploy an app of the same name again and it finds them.
-- Its copies in the bucket stay too. No new ones are made.
+- Its backups in the bucket stay too. No new ones are made.
 
 ## Env vars
 
@@ -482,7 +482,7 @@ moin network rm shop --app shop-db --server my-server
 - **Your compose file stays out**: `networks` with `external: true` in a `compose.yml` is refused. So is a `hostname` or a `container_name` on a service on a network, other than its name there.
 - **The proxy stays out**: it never joins one of these networks. Visitors reach an app only on its domains.
 - **Every app on it reaches every port of the others**: put only the apps on it that need each other. The database password still guards the database. A [password](#password) of the app does not: it guards only its domains.
-- **Backups stay with the app that runs the database**: `shop-db` has the copies, also of what `shop-api` wrote there.
+- **Backups stay with the app that runs the database**: `shop-db` has the backups, also of what `shop-api` wrote there.
 - **Names like the apps' own**: lowercase letters, digits and dashes. `default`, `bridge`, `host`, `none` and `moin-proxy` are taken.
 
 ## Password

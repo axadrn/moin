@@ -25,7 +25,7 @@ func (w Workspace) AlertsOn(now time.Time) bool {
 	return false
 }
 
-func (w Workspace) CopiesOn(now time.Time) bool {
+func (w Workspace) BackupsOn(now time.Time) bool {
 	return w.AlertsOn(now)
 }
 

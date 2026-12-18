@@ -10,9 +10,9 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-type CloudCopiesProps struct {
+type CloudBackupsProps struct {
 	Cloud   Cloud
-	Copies  []model.Backup
+	Backups []model.Backup
 	All     int
 	More    string
 	Stored  int64
@@ -22,14 +22,14 @@ type CloudCopiesProps struct {
 	Server  string
 }
 
-templ CloudCopies(p CloudCopiesProps) {
-	@cloudApp(p.Cloud, "Copies", "Copies") {
-		@components.Header(components.HeaderProps{Title: "Copies"})
-		<p class="moin-text moin-muted">Copies your servers can add but never delete, encrypted on the server. Each stays { strconv.Itoa(int(p.Keep.Hours() / 24)) } days.</p>
+templ CloudBackups(p CloudBackupsProps) {
+	@cloudApp(p.Cloud, "Backups", "Backups") {
+		@components.Header(components.HeaderProps{Title: "Backups"})
+		<p class="moin-text moin-muted">Backups your servers can add but never delete, encrypted on the server. Each stays { strconv.Itoa(int(p.Keep.Hours() / 24)) } days.</p>
 		if !p.Cloud.Plan.AlertsOn {
-			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: "No new copies", Lines: []components.NoticeLine{{Text: "Your " + p.Cloud.Plan.Note + ". The copies here stay until they expire."}}}) {
+			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: "No new backups", Lines: []components.NoticeLine{{Text: "Your " + p.Cloud.Plan.Note + ". The backups here stay until they expire."}}}) {
 				@components.Button(components.ButtonProps{Kind: components.Primary, Href: "/cloud/plan"}) {
-					Turn copies on
+					Turn backups on
 				}
 			}
 		}
@@ -38,12 +38,12 @@ templ CloudCopies(p CloudCopiesProps) {
 				<span>of { human.Size(float64(p.Limit)) }</span>
 				@components.Meter(components.MeterProps{Percent: share(p.Stored, p.Limit), Label: "Storage used"})
 			}
-			@components.Stat(components.StatProps{Label: "Copies", Value: strconv.Itoa(p.All)}) {
+			@components.Stat(components.StatProps{Label: "Backups", Value: strconv.Itoa(p.All)}) {
 				<span>{ plural(len(p.Servers), "server") }</span>
 			}
-			@components.Stat(components.StatProps{Label: "Newest", Value: newest(p.Copies)}) {
-				if len(p.Copies) > 0 {
-					@components.Status(components.StatusProps{State: components.StateDone, Text: p.Copies[0].App + " on " + p.Copies[0].Server})
+			@components.Stat(components.StatProps{Label: "Newest", Value: newest(p.Backups)}) {
+				if len(p.Backups) > 0 {
+					@components.Status(components.StatusProps{State: components.StateDone, Text: p.Backups[0].App + " on " + p.Backups[0].Server})
 				} else {
 					<span>none yet</span>
 				}
@@ -52,8 +52,8 @@ templ CloudCopies(p CloudCopiesProps) {
 		if len(p.Servers) > 1 {
 			@components.Tabs(components.TabsProps{Label: "Server", Tabs: serverTabs(p.Servers, p.Server)})
 		}
-		if len(p.Copies) == 0 {
-			@components.Card(components.CardProps{Title: "No copies yet"}) {
+		if len(p.Backups) == 0 {
+			@components.Card(components.CardProps{Title: "No backups yet"}) {
 				@components.Empty() {
 					{ "A server sends one after each backup, once it has a bucket and reports here. Set the bucket from your laptop: " }
 					@components.InlineCode(build.Name + " backup set --server my-server --bucket <name>")
@@ -62,7 +62,7 @@ templ CloudCopies(p CloudCopiesProps) {
 		} else {
 			@components.Card(components.CardProps{}) {
 				@components.Rows(components.RowsProps{Head: []string{"App", "Server", "Made", "Size", "Kept until"}}) {
-					for _, c := range p.Copies {
+					for _, c := range p.Backups {
 						@components.Row(components.RowProps{}) {
 							@components.Cell() {
 								<span>
@@ -88,7 +88,7 @@ templ CloudCopies(p CloudCopiesProps) {
 					}
 					if p.More != "" {
 						@components.RowsMore(components.RowsMoreProps{Href: p.More}) {
-							Show all { strconv.Itoa(p.All) } copies
+							Show all { strconv.Itoa(p.All) } backups
 						}
 					}
 				}
@@ -96,15 +96,15 @@ templ CloudCopies(p CloudCopiesProps) {
 		}
 		<p class="moin-small moin-muted">
 			{ "Your key opens them, moin cloud can't. Restore one from your laptop: " }
-			@components.InlineCode(build.Name + " backup restore --app my-app --server my-server --to <copy>")
+			@components.InlineCode(build.Name + " backup restore --app my-app --server my-server --to <backup>")
 		</p>
 	}
 }
 
 func serverTabs(servers []string, open string) []components.Tab {
-	tabs := []components.Tab{{Label: "All servers", Href: "/cloud/copies", Active: open == ""}}
+	tabs := []components.Tab{{Label: "All servers", Href: "/cloud/backups", Active: open == ""}}
 	for _, server := range servers {
-		tabs = append(tabs, components.Tab{Label: server, Href: "/cloud/copies?server=" + server, Active: open == server})
+		tabs = append(tabs, components.Tab{Label: server, Href: "/cloud/backups?server=" + server, Active: open == server})
 	}
 	return tabs
 }
@@ -116,9 +116,9 @@ func share(used, limit int64) int {
 	return int(used * 100 / limit)
 }
 
-func newest(copies []model.Backup) string {
-	if len(copies) == 0 {
+func newest(backups []model.Backup) string {
+	if len(backups) == 0 {
 		return "–"
 	}
-	return human.Ago(copies[0].MadeAt, time.Now())
+	return human.Ago(backups[0].MadeAt, time.Now())
 }

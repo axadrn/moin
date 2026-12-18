@@ -3,11 +3,16 @@ package daemon
 import (
 	"database/sql"
 	"io"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/axadrn/moin/internal/alert"
 )
 
 func oldLayout(t *testing.T, a *apps, app string) string {
@@ -135,8 +140,9 @@ func TestUpgradeMovesTheOpenProblems(t *testing.T) {
 		old.Close()
 		t.Fatal(err)
 	}
-	_, err = old.Exec(`INSERT INTO alerts (key, event, server, app, title, text, ok) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		"certificate/example.com", "certificate", "server-1", "shop", "the certificate of example.com runs out", "t", 0)
+	_, err = old.Exec(`INSERT INTO alerts (key, event, server, app, title, text, ok) VALUES (?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?)`,
+		"certificate/example.com", "certificate", "server-1", "shop", "the certificate of example.com runs out", "t", 0,
+		"cloud-copy/shop//data/app.db", "cloud-copy", "server-1", "shop", "shop: moin cloud took no copy of /data/app.db for a day", "err", 0)
 	if err != nil {
 		old.Close()
 		t.Fatal(err)
@@ -154,6 +160,13 @@ func TestUpgradeMovesTheOpenProblems(t *testing.T) {
 	if !ok || got.Title != "the certificate of example.com runs out" || got.App != "shop" {
 		t.Fatalf("open = %+v, want the certificate problem for shop", w.open)
 	}
+	cloudProblem, ok := w.open["cloud-backup/shop//data/app.db"]
+	if !ok || cloudProblem.Event != "cloud-backup" || cloudProblem.App != "shop" {
+		t.Fatalf("open = %+v, want renamed cloud-backup problem", w.open)
+	}
+	if _, oldKey := w.open["cloud-copy/shop//data/app.db"]; oldKey {
+		t.Fatalf("old cloud-copy key is still open: %+v", w.open)
+	}
 	db, err := openState(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -165,5 +178,103 @@ func TestUpgradeMovesTheOpenProblems(t *testing.T) {
 	}
 	if left != 0 {
 		t.Errorf("alerts table is still there")
+	}
+}
+
+func TestUpgradeRenamesBackupData(t *testing.T) {
+	journal(t)
+	dir := t.TempDir()
+	a := newApps(dir)
+	at := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+
+	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, stateFile)+"?_time_format=sqlite")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`
+		CREATE TABLE problems (key TEXT PRIMARY KEY, event TEXT, server TEXT, app TEXT, title TEXT, text TEXT, ok INTEGER);
+		CREATE TABLE backups (database TEXT PRIMARY KEY, last_copy DATETIME, copy_error TEXT, bucket_down INTEGER, failing_since DATETIME, checked_at DATETIME, check_error TEXT, checked_copy TEXT, cloud_tried DATETIME, cloud_error TEXT, cloud_failing_since DATETIME);
+		CREATE TABLE checks (database TEXT, at DATETIME, copy TEXT, error TEXT);
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO problems (key, event, server, app, title, text, ok) VALUES (?, ?, ?, ?, ?, ?, ?), (?, ?, ?, ?, ?, ?, ?)`,
+		"cloud-copy/shop//data/app.db", "cloud-copy", "prod", "shop", "shop: moin cloud took no copy of /data/app.db for a day", "bucket full", 0,
+		"disk", "disk", "prod", "", "the disk is 95% full", "full", 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO backups (database, last_copy, copy_error, bucket_down, failing_since, checked_at, check_error, checked_copy, cloud_tried, cloud_error, cloud_failing_since) VALUES (?, ?, ?, 0, ?, ?, '', ?, ?, '', ?)`,
+		"shop\x00/data/app.db", at, "disk full", time.Time{}, at, "20261201T100000Z-111111", time.Time{}, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`INSERT INTO checks (database, at, copy, error) VALUES (?, ?, ?, '')`,
+		"shop\x00/data/app.db", at, "20261201T100000Z-111111"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	deployFolder := a.deployDir("shop", 1)
+	if err := os.MkdirAll(deployFolder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(deployFolder, "deploy.json"),
+		[]byte(`{"kind":"build","deploy":{"number":1,"at":"2026-12-01T10:00:00Z","status":"ok","copies":["20261201T100000Z-111111"]},"detected":{"service":"web"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(a.appFile("shop"),
+		[]byte(`{"current":1,"stopped":true,"before_sql":{"database":"/data/app.db","copy":"20261201T100000Z-222222"}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for range 2 {
+		if err := UpgradeHere(t.Context(), dir, io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	states, err := readStates(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := states["shop\x00/data/app.db"]
+	if got == nil || !got.LastBackup.Equal(at) || got.BackupError != "disk full" || got.CheckedBackup != "20261201T100000Z-111111" {
+		t.Fatalf("state = %+v, want last_backup=%v backup_error=disk full checked_backup=20261201T100000Z-111111", got, at)
+	}
+	checks, err := readChecks(dir, "shop\x00/data/app.db")
+	if err != nil || len(checks) != 1 || checks[0].Backup != "20261201T100000Z-111111" {
+		t.Fatalf("checks = %+v, %v", checks, err)
+	}
+	history, err := DeploysHere(dir, "shop")
+	if err != nil || len(history) != 1 || !slices.Equal(history[0].Backups, []string{"20261201T100000Z-111111"}) {
+		t.Fatalf("history = %+v, %v", history, err)
+	}
+	database, backup, err := a.beforeSQLBackup("shop")
+	if err != nil || database != "/data/app.db" || backup != "20261201T100000Z-222222" {
+		t.Fatalf("beforeSQLBackup = %q, %q, %v", database, backup, err)
+	}
+
+	w := newWatch(a, nil)
+	if got, ok := w.open["cloud-backup/shop//data/app.db"]; !ok || got.Event != "cloud-backup" {
+		t.Fatalf("open = %+v, want renamed cloud-backup problem", w.open)
+	}
+	if _, ok := w.open["cloud-copy/shop//data/app.db"]; ok {
+		t.Fatalf("old cloud-copy key is still open: %+v", w.open)
+	}
+	if _, ok := w.open["disk"]; !ok {
+		t.Fatalf("unrelated problem lost: %+v", w.open)
+	}
+	hook := &webhook{}
+	server := httptest.NewServer(hook)
+	defer server.Close()
+	config := Config{Name: "prod", Alerts: []alert.Destination{{Kind: "webhook", URL: server.URL}}}
+	stillOpen := map[string]alert.Message{
+		"cloud-backup/shop//data/app.db": {Server: "prod", App: "shop", Title: "shop: moin cloud took no backup of /data/app.db for a day", Text: "bucket full"},
+		"disk":                           {Server: "prod", Title: "the disk is 95% full", Text: "full"},
+	}
+	w.alert(t.Context(), config, stillOpen)
+	if len(hook.got) != 0 {
+		t.Fatalf("false alerts after upgrade: %+v", hook.got)
 	}
 }

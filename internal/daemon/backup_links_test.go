@@ -45,7 +45,7 @@ func TestSQLiteLinks(t *testing.T) {
 	writer.Write([]byte("bytes from a stranger"))
 	writer.Close()
 	engine := &sqliteEngine{database: through}
-	err = engine.buildChecked(context.Background(), root, source{copy: &zipped, size: 1}, name+".moin-restore")
+	err = engine.buildChecked(context.Background(), root, source{backup: &zipped, size: 1}, name+".moin-restore")
 	if err == nil {
 		t.Fatal("built a restore through a link out of the folder")
 	}

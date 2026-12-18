@@ -62,7 +62,7 @@ func (b *backups) databases(ctx context.Context, app string) []protocol.Database
 	return all
 }
 
-func (e *postgresEngine) Copy(ctx context.Context, w io.Writer) error {
+func (e *postgresEngine) Backup(ctx context.Context, w io.Writer) error {
 	t, err := e.target(ctx)
 	if err != nil {
 		return err
@@ -76,12 +76,12 @@ func admin(ctx context.Context, t pgTarget, sql string, vars map[string]string) 
 	return strings.TrimSpace(out), err
 }
 
-func load(ctx context.Context, t pgTarget, name string, copy io.Reader) error {
+func load(ctx context.Context, t pgTarget, name string, backup io.Reader) error {
 	_, err := admin(ctx, t, `DROP DATABASE IF EXISTS :"db"; CREATE DATABASE :"db" TEMPLATE template0;`, map[string]string{"db": name})
 	if err != nil {
 		return err
 	}
-	if err := t.exec(ctx, copy, io.Discard, "pg_restore", "--exit-on-error", "-h", pgSocket, "-U", t.user, "-d", name); err != nil {
+	if err := t.exec(ctx, backup, io.Discard, "pg_restore", "--exit-on-error", "-h", pgSocket, "-U", t.user, "-d", name); err != nil {
 		_, _ = admin(context.WithoutCancel(ctx), t, `DROP DATABASE IF EXISTS :"db";`, map[string]string{"db": name})
 		return err
 	}
@@ -201,7 +201,7 @@ func (e *postgresEngine) build(ctx context.Context, t pgTarget, from source, nam
 	if err := pgRoom(ctx, t, from.size); err != nil {
 		return err
 	}
-	if err := load(ctx, t, name, from.copy); err != nil {
+	if err := load(ctx, t, name, from.backup); err != nil {
 		return err
 	}
 	_, err := admin(ctx, t, `SELECT pg_get_userbyid(datdba) AS owner FROM pg_database WHERE datname = :'live' \gset
@@ -286,7 +286,7 @@ func (e *postgresEngine) Check(ctx context.Context, from source) error {
 	if err != nil {
 		return notChecked{fmt.Errorf("make the roles for the check: %w", err)}
 	}
-	if err := load(ctx, check, check.database, from.copy); err != nil {
+	if err := load(ctx, check, check.database, from.backup); err != nil {
 		return err
 	}
 	_, err = check.psql(ctx, `DO $$ DECLARE t record; BEGIN
@@ -296,21 +296,21 @@ END LOOP; END $$;`, nil, false)
 	return err
 }
 
-func (e *postgresEngine) Undos(ctx context.Context) ([]protocol.Copy, error) {
+func (e *postgresEngine) Undos(ctx context.Context) ([]protocol.Backup, error) {
 	t, err := e.target(ctx)
 	if err != nil {
 		return nil, err
 	}
 	hash := strings.TrimPrefix(moinName("before", t.database), "moin_before_")
 	out, err := admin(ctx, t, `SELECT datname || ' ' || pg_database_size(datname) FROM pg_database WHERE datname LIKE 'moin\_before\_%\_' || :'hash' ORDER BY datname DESC;`, map[string]string{"hash": hash})
-	undos := []protocol.Copy{}
+	undos := []protocol.Backup{}
 	for _, line := range strings.Split(out, "\n") {
 		name, size, _ := strings.Cut(line, " ")
 		id := strings.ToUpper(strings.TrimSuffix(strings.TrimPrefix(name, "moin_before_"), "_"+hash))
-		if at, ok := protocol.CopyTime(id); ok {
+		if at, ok := protocol.BackupTime(id); ok {
 			var sizeBytes int64
 			fmt.Sscan(size, &sizeBytes)
-			undos = append(undos, protocol.Copy{ID: id, At: at, Size: sizeBytes})
+			undos = append(undos, protocol.Backup{ID: id, At: at, Size: sizeBytes})
 		}
 	}
 	return undos, err

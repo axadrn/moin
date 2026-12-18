@@ -293,7 +293,7 @@ func CloudPlan(p CloudPlanProps) templ.Component {
 						}
 						return nil
 					})
-					templ_7745c5c3_Err = components.Item(components.ItemProps{Name: "Copies your servers can't delete"}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var14), templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = components.Item(components.ItemProps{Name: "Backups your servers can't delete"}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var14), templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
@@ -398,7 +398,7 @@ func CloudPlan(p CloudPlanProps) templ.Component {
 						}
 						return nil
 					})
-					templ_7745c5c3_Err = components.Item(components.ItemProps{Name: "Stored copies"}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var18), templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = components.Item(components.ItemProps{Name: "Stored backups"}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var18), templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

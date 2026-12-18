@@ -20,18 +20,18 @@ import (
 	"github.com/axadrn/moin/cloud/internal/model"
 )
 
-type copiesTest struct {
-	t      *testing.T
-	ctx    context.Context
-	db     *sql.DB
-	store  *Store
-	copies *Backups
-	mails  *outbox
-	space  model.Workspace
-	token  string
+type backupsTest struct {
+	t       *testing.T
+	ctx     context.Context
+	db      *sql.DB
+	store   *Store
+	backups *Backups
+	mails   *outbox
+	space   model.Workspace
+	token   string
 }
 
-func newCopiesTest(t *testing.T) *copiesTest {
+func newBackupsTest(t *testing.T) *backupsTest {
 	t.Helper()
 	endpoint := os.Getenv("MOIN_TEST_S3")
 	if endpoint == "" {
@@ -42,13 +42,13 @@ func newCopiesTest(t *testing.T) *copiesTest {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { database.Close() })
-	test := &copiesTest{t: t, ctx: context.Background(), db: database, store: NewStore(database), mails: &outbox{}}
-	bucket := NewBucket(endpoint, "copies-test", "test", "test")
-	_, err = bucket.client.CreateBucket(test.ctx, &s3.CreateBucketInput{Bucket: aws.String("copies-test")})
+	test := &backupsTest{t: t, ctx: context.Background(), db: database, store: NewStore(database), mails: &outbox{}}
+	bucket := NewBucket(endpoint, "backups-test", "test", "test")
+	_, err = bucket.client.CreateBucket(test.ctx, &s3.CreateBucketInput{Bucket: aws.String("backups-test")})
 	if err != nil && code(err) != "BucketAlreadyOwnedByYou" && code(err) != "BucketAlreadyExists" {
 		t.Fatal(err)
 	}
-	test.copies = NewBackups(test.store, bucket, test.mails, "https://cloud.example.com")
+	test.backups = NewBackups(test.store, bucket, test.mails, "https://cloud.example.com")
 	if test.space, err = test.store.SignIn("ada@example.com"); err != nil {
 		t.Fatal(err)
 	}
@@ -58,7 +58,7 @@ func newCopiesTest(t *testing.T) *copiesTest {
 	return test
 }
 
-func (test *copiesTest) pay(status string) {
+func (test *backupsTest) pay(status string) {
 	test.t.Helper()
 	if err := test.store.SetBilling(test.space.ID, Billing{Status: status, Customer: "cus_1", Subscription: "sub_1"}); err != nil {
 		test.t.Fatal(err)
@@ -79,31 +79,31 @@ func put(t *testing.T, address string, body []byte) int {
 	return response.StatusCode
 }
 
-func TestCopyUploadAndDownload(t *testing.T) {
-	test := newCopiesTest(t)
-	body := []byte("age-encryption.org/v1 and then the copy")
+func TestBackupUploadAndDownload(t *testing.T) {
+	test := newBackupsTest(t)
+	body := []byte("age-encryption.org/v1 and then the backup")
 	request := BackupRequest{App: "shop", Database: "/data/app.db", MadeAt: time.Now().UTC().Truncate(time.Second), Size: int64(len(body))}
 
 	if err := test.store.StartTrial(test.space.ID, time.Now().Add(-31*24*time.Hour)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := test.copies.Start(test.ctx, test.token, request); !errors.Is(err, ErrNotPaid) {
+	if _, err := test.backups.Start(test.ctx, test.token, request); !errors.Is(err, ErrNotPaid) {
 		t.Fatalf("a trial that is over: %v", err)
 	}
-	if _, err := test.copies.Start(test.ctx, test.token, BackupRequest{}); !errors.Is(err, ErrNotPaid) {
+	if _, err := test.backups.Start(test.ctx, test.token, BackupRequest{}); !errors.Is(err, ErrNotPaid) {
 		t.Fatalf("an empty request after the trial: %v", err)
 	}
-	if _, err := test.copies.Start(test.ctx, "wrong", request); !errors.Is(err, ErrUnknownToken) {
+	if _, err := test.backups.Start(test.ctx, "wrong", request); !errors.Is(err, ErrUnknownToken) {
 		t.Fatalf("a wrong token: %v", err)
 	}
 	test.pay("paid")
 	for _, bad := range []BackupRequest{{App: "Shop!", Database: "x", MadeAt: request.MadeAt, Size: 1}, {App: "shop", MadeAt: request.MadeAt, Size: 1}, {App: "shop", Database: "x", Size: 1}, {App: "shop", Database: "x", MadeAt: request.MadeAt}, {App: "shop", Database: "x", MadeAt: time.Now().Add(2 * time.Hour), Size: 1}} {
-		if _, err := test.copies.Start(test.ctx, test.token, bad); !errors.Is(err, ErrNotACopy) {
+		if _, err := test.backups.Start(test.ctx, test.token, bad); !errors.Is(err, ErrNotABackup) {
 			t.Errorf("%+v: %v", bad, err)
 		}
 	}
 
-	upload, err := test.copies.Start(test.ctx, test.token, request)
+	upload, err := test.backups.Start(test.ctx, test.token, request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -114,12 +114,12 @@ func TestCopyUploadAndDownload(t *testing.T) {
 	if parsed.Query().Get("X-Amz-Expires") != "900" {
 		t.Errorf("expires %q", parsed.Query().Get("X-Amz-Expires"))
 	}
-	if err := test.copies.Done(test.ctx, test.token, upload.ID); !errors.Is(err, ErrNotUploaded) {
+	if err := test.backups.Done(test.ctx, test.token, upload.ID); !errors.Is(err, ErrNotUploaded) {
 		t.Fatalf("done before the upload: %v", err)
 	}
 	if status := put(t, upload.URL, append(body, "more"...)); status/100 == 2 {
 		t.Logf("more bytes than signed went in: HTTP %d", status)
-		if _, err := test.copies.bucket.client.DeleteObject(test.ctx, &s3.DeleteObjectInput{Bucket: aws.String("copies-test"), Key: aws.String(test.space.ID + "/" + upload.ID + ".age")}); err != nil {
+		if _, err := test.backups.bucket.client.DeleteObject(test.ctx, &s3.DeleteObjectInput{Bucket: aws.String("backups-test"), Key: aws.String(test.space.ID + "/" + upload.ID + ".age")}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -131,13 +131,13 @@ func TestCopyUploadAndDownload(t *testing.T) {
 	}
 
 	other, _ := test.store.ConnectServer(test.space.ID, "web-1")
-	if err := test.copies.Done(test.ctx, other, upload.ID); !errors.Is(err, ErrBackupNotFound) {
+	if err := test.backups.Done(test.ctx, other, upload.ID); !errors.Is(err, ErrBackupNotFound) {
 		t.Errorf("done by another server: %v", err)
 	}
-	if err := test.copies.Done(test.ctx, test.token, upload.ID); err != nil {
+	if err := test.backups.Done(test.ctx, test.token, upload.ID); err != nil {
 		t.Fatal(err)
 	}
-	list, err := test.copies.List(test.space.ID, "prod", "shop")
+	list, err := test.backups.List(test.space.ID, "prod", "shop")
 	if err != nil || len(list) != 1 || list[0].ID != upload.ID || list[0].Size != int64(len(body)) || !list[0].MadeAt.Equal(request.MadeAt) {
 		t.Fatalf("list = %+v, %v", list, err)
 	}
@@ -145,18 +145,18 @@ func TestCopyUploadAndDownload(t *testing.T) {
 	for _, at := range []time.Duration{0, -49 * time.Minute, 49 * time.Minute} {
 		again := request
 		again.MadeAt = request.MadeAt.Add(at)
-		if _, err := test.copies.Start(test.ctx, test.token, again); !errors.Is(err, ErrTooOften) {
-			t.Errorf("a copy made %s after the last: %v", at, err)
+		if _, err := test.backups.Start(test.ctx, test.token, again); !errors.Is(err, ErrTooOften) {
+			t.Errorf("a backup made %s after the last: %v", at, err)
 		}
 	}
 	next := request
 	next.MadeAt = request.MadeAt.Add(51 * time.Minute)
-	if _, err := test.copies.Start(test.ctx, test.token, next); err != nil {
-		t.Errorf("a copy made 51 minutes after the last: %v", err)
+	if _, err := test.backups.Start(test.ctx, test.token, next); err != nil {
+		t.Errorf("a backup made 51 minutes after the last: %v", err)
 	}
 	big := BackupRequest{App: "shop", Database: "postgres-db", MadeAt: request.MadeAt, Size: BackupStorage}
 	for range 2 {
-		if _, err := test.copies.Start(test.ctx, test.token, big); !errors.Is(err, ErrFull) {
+		if _, err := test.backups.Start(test.ctx, test.token, big); !errors.Is(err, ErrFull) {
 			t.Errorf("too big: %v", err)
 		}
 	}
@@ -164,7 +164,7 @@ func TestCopyUploadAndDownload(t *testing.T) {
 		t.Errorf("mails %+v", *test.mails)
 	}
 
-	address, err := test.copies.DownloadURL(test.ctx, test.space.ID, upload.ID)
+	address, err := test.backups.DownloadURL(test.ctx, test.space.ID, upload.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,33 +177,33 @@ func TestCopyUploadAndDownload(t *testing.T) {
 	if !bytes.Equal(got, body) {
 		t.Errorf("downloaded %q", got)
 	}
-	if _, err := test.copies.DownloadURL(test.ctx, "another-workspace", upload.ID); !errors.Is(err, ErrBackupNotFound) {
-		t.Errorf("a copy of another workspace: %v", err)
+	if _, err := test.backups.DownloadURL(test.ctx, "another-workspace", upload.ID); !errors.Is(err, ErrBackupNotFound) {
+		t.Errorf("a backup of another workspace: %v", err)
 	}
 }
 
 func TestPrune(t *testing.T) {
-	test := newCopiesTest(t)
+	test := newBackupsTest(t)
 	test.pay("paid")
 	now := time.Now()
 	made := func(database string, at time.Time, done bool) model.Backup {
-		copy, err := test.store.NewCopy(model.Backup{WorkspaceID: test.space.ID, Server: "prod", App: "shop", Database: database, MadeAt: at, Size: 10})
+		backup, err := test.store.NewBackup(model.Backup{WorkspaceID: test.space.ID, Server: "prod", App: "shop", Database: database, MadeAt: at, Size: 10})
 		if err != nil {
 			t.Fatal(err)
 		}
 		if done {
-			if err := test.store.CopyDone(copy.ID, 10); err != nil {
+			if err := test.store.BackupDone(backup.ID, 10); err != nil {
 				t.Fatal(err)
 			}
 		}
-		return copy
+		return backup
 	}
 	older := made("/data/app.db", now.Add(-time.Hour), true)
 	newest := made("/data/app.db", now, true)
 	stuck := made("/data/app.db", now, false)
 	alone := made("postgres-db", now.Add(-time.Hour), true)
 	left := func() map[string]bool {
-		rows, err := test.db.Query(`SELECT id FROM copies`)
+		rows, err := test.db.Query(`SELECT id FROM backups`)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -217,13 +217,13 @@ func TestPrune(t *testing.T) {
 		return found
 	}
 
-	if err := test.copies.Prune(test.ctx, now.Add(time.Hour)); err != nil {
+	if err := test.backups.Prune(test.ctx, now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if got := left(); len(got) != 4 {
 		t.Fatalf("after an hour %v", got)
 	}
-	if err := test.copies.Prune(test.ctx, now.Add(KeepBackups+time.Hour)); err != nil {
+	if err := test.backups.Prune(test.ctx, now.Add(KeepBackups+time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if got := left(); got[older.ID] || got[stuck.ID] || !got[newest.ID] || !got[alone.ID] {
@@ -231,13 +231,13 @@ func TestPrune(t *testing.T) {
 	}
 
 	test.pay("ended")
-	if err := test.copies.Prune(test.ctx, now.Add(BackupGrace-time.Hour)); err != nil {
+	if err := test.backups.Prune(test.ctx, now.Add(BackupGrace-time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if got := left(); len(got) != 2 {
 		t.Fatalf("before the grace ended %v", got)
 	}
-	if err := test.copies.Prune(test.ctx, now.Add(BackupGrace+time.Hour)); err != nil {
+	if err := test.backups.Prune(test.ctx, now.Add(BackupGrace+time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if got := left(); len(got) != 0 {
@@ -246,14 +246,14 @@ func TestPrune(t *testing.T) {
 }
 
 func TestR2(t *testing.T) {
-	endpoint := os.Getenv("COPIES_ENDPOINT")
+	endpoint := os.Getenv("BACKUPS_ENDPOINT")
 	if endpoint == "" {
-		t.Skip("set COPIES_ENDPOINT and the rest to an R2 bucket with a lock")
+		t.Skip("set BACKUPS_ENDPOINT and the rest to an R2 bucket with a lock")
 	}
 	ctx := context.Background()
-	bucket := NewBucket(endpoint, os.Getenv("COPIES_BUCKET"), os.Getenv("COPIES_ACCESS_KEY"), os.Getenv("COPIES_SECRET_KEY"))
+	bucket := NewBucket(endpoint, os.Getenv("BACKUPS_BUCKET"), os.Getenv("BACKUPS_ACCESS_KEY"), os.Getenv("BACKUPS_SECRET_KEY"))
 	key := "test/" + time.Now().UTC().Format("20060102T150405.000000000") + ".age"
-	body := []byte("age-encryption.org/v1 and the copy")
+	body := []byte("age-encryption.org/v1 and the backup")
 	address, err := bucket.UploadURL(ctx, key, int64(len(body)))
 	if err != nil {
 		t.Fatal(err)

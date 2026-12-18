@@ -12,7 +12,7 @@ moin deploys, runs and watches apps on servers you own. The `moin` program on yo
 
 moin is open source. Its [license](/docs/faq#is-moin-open-source) covers the code: the CLI and the daemon. You can use them for free, without an account and without moin cloud.
 
-moin cloud is optional and paid. It runs a watcher for you, which alerts you when a connected server stops reporting or a domain is down, and it keeps a second, encrypted copy of your backups that your server can add to but never delete. moin cloud receives reports and copies. It cannot log in to your server or command it.
+moin cloud is optional and paid. It runs a watcher for you, which alerts you when a connected server stops reporting or a domain is down, and it keeps encrypted backups that your server can add to but never delete. moin cloud receives reports and backups. It cannot log in to your server or command it.
 
 ## Who can use moin
 
@@ -24,13 +24,13 @@ Your account is your mail address. Keep your mail, your sign-in links, your CLI 
 
 ## Your servers, apps and data
 
-Your servers, apps, code and data stay yours. moin does not store your code or the data of your apps; they live on your servers and in the bucket you choose. The copies at moin cloud are encrypted on your server, with a key we never get.
+Your servers, apps, code and data stay yours. moin does not store your code or the data of your apps; they live on your servers and in the bucket you choose. The backups at moin cloud are encrypted on your server, with a key we never get.
 
 You decide what runs on your servers and you are responsible for it: its content, its security updates, the personal data of its users, and that it is legal where you run it. You also follow the terms of your server provider, your bucket provider and any other service you connect, such as GitHub, Cloudflare or Tailscale.
 
 moin runs with root rights on your server, so it can manage Docker and the proxy. Use it only on servers you control.
 
-Keep your backup key safe. Without it, nobody can restore your copies, not even we.
+Keep your backup key safe. Without it, nobody can restore your backups, not even we.
 
 ## Acceptable use
 
@@ -57,7 +57,7 @@ If you see abuse or content that infringes your rights and it involves moin, wri
 
 moin cloud is for businesses only: you subscribe as a business, not as a consumer, and confirm it before you subscribe. moin cloud is a subscription per workspace, monthly or yearly, at the price shown at checkout.
 
-A new workspace gets a free trial of the watcher, without a payment method. The trial starts with the first report of a connected server and lasts 30 days. During the trial moin cloud also keeps copies of your backups, up to 5 GB. After the trial, alerts and new copies are off until you subscribe.
+A new workspace gets a free trial of the watcher, without a payment method. The trial starts with the first report of a connected server and lasts 30 days. During the trial moin cloud also keeps your backups, up to 5 GB. After the trial, alerts and new backups are off until you subscribe.
 
 Payments run through Stripe Managed Payments. Stripe is the seller of record: its checkout shows the price, tax and terms of the purchase, and Stripe handles invoices, receipts and refunds required by law. A subscription renews automatically until you cancel it. You can cancel at any time in the billing portal; your plan stays active until the end of the period you paid for. Payments already made are not refunded, except where the law requires it or these terms say so.
 
@@ -65,11 +65,11 @@ If a payment fails or is reversed, moin cloud stops after a short grace period, 
 
 ## moin cloud: storage
 
-The trial includes 5 GB of storage for the copies of your backups. A subscription, and a free year, include 50 GB, within fair use: the normal backups of the apps on your servers. Each copy is kept 14 days. If a workspace stores far more than its apps need, we tell you, and moin cloud may refuse new copies until it is back within fair use. It never deletes old copies for that.
+The trial includes 5 GB of storage for your backups. A subscription, and a free year, include 50 GB, within fair use: the normal backups of the apps on your servers. Each backup is kept 14 days. If a workspace stores far more than its apps need, we tell you, and moin cloud may refuse new backups until it is back within fair use. It never deletes old backups for that.
 
 ## When a trial or a subscription ends
 
-When a subscription ends, by cancelling or because a payment failed for good, we tell you by mail. When a trial or a free year ends without a subscription, we tell you by mail too. moin cloud takes no new copies. The copies you have stay 30 days, so you can restore them, and are then deleted. Subscribe within those 30 days and they stay.
+When a subscription ends, by cancelling or because a payment failed for good, we tell you by mail. When a trial or a free year ends without a subscription, we tell you by mail too. moin cloud takes no new backups. The backups you have stay 30 days, so you can restore them, and are then deleted. Subscribe within those 30 days and they stay.
 
 ## Beta and changes to the service
 
@@ -83,7 +83,7 @@ moin is in beta and moves fast. That means:
 
 We work hard to keep moin up and correct, but we do not promise uptime, uninterrupted service, a response time for support, or that moin is free of errors.
 
-**MOIN, ITS SOFTWARE, DAEMON, COMMAND LINE TOOL, WEBSITE AND MOIN CLOUD ARE PROVIDED "AS IS" AND "AS AVAILABLE", WITHOUT WARRANTY OF ANY KIND. AS FAR AS THE LAW ALLOWS, WE DISCLAIM ALL WARRANTIES, EXPRESS OR IMPLIED, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, NON-INFRINGEMENT, AND THAT BACKUPS, COPIES, RESTORES OR ALERTS WILL BE COMPLETE, CORRECT, TIMELY OR AVAILABLE.**
+**MOIN, ITS SOFTWARE, DAEMON, COMMAND LINE TOOL, WEBSITE AND MOIN CLOUD ARE PROVIDED "AS IS" AND "AS AVAILABLE", WITHOUT WARRANTY OF ANY KIND. AS FAR AS THE LAW ALLOWS, WE DISCLAIM ALL WARRANTIES, EXPRESS OR IMPLIED, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, NON-INFRINGEMENT, AND THAT BACKUPS, RESTORES OR ALERTS WILL BE COMPLETE, CORRECT, TIMELY OR AVAILABLE.**
 
 The software is also provided under its open source license, which says the same.
 
@@ -91,9 +91,9 @@ Your apps run on your servers, not on ours. If moin cloud is down, your apps kee
 
 ## Backups and your data
 
-moin backs up the databases of your apps to the bucket you choose and checks the backups every day. moin cloud keeps a second copy. These backups and copies are best effort. Check that they are there and that you can restore them, and keep your own copy of anything you cannot afford to lose. moin cloud is a second copy, never your only one.
+moin backs up the databases of your apps to the bucket you choose and checks the backups every day. moin cloud keeps a second backup. These backups are best effort. Check that they are there and that you can restore them, and keep your own copy of anything you cannot afford to lose. moin cloud is a second backup, never your only one.
 
-You alone are responsible for your data and for your backup key. We are not responsible for data that is lost, damaged, leaked or not backed up, in any form and for any reason: on your servers, in your bucket, in moin cloud or anywhere else, including through a deploy, rollback, update, migration, backup, copy, restore, check, a lost backup key, a command you or moin runs, or an outage of moin, moin cloud or of any service they use.
+You alone are responsible for your data and for your backup key. We are not responsible for data that is lost, damaged, leaked or not backed up, in any form and for any reason: on your servers, in your bucket, in moin cloud or anywhere else, including through a deploy, rollback, update, migration, backup, restore, check, a lost backup key, a command you or moin runs, or an outage of moin, moin cloud or of any service they use.
 
 ## Liability
 
@@ -115,9 +115,9 @@ You defend and hold us harmless from claims by others, and the costs that come w
 
 You can stop using moin at any time. Your apps keep running on your servers; moin on them stays until you remove it.
 
-To leave moin cloud, cancel your subscription in the billing portal and disconnect your servers with `moin cloud disconnect --server <server>`. A disconnected server no longer reports and sends no copies. You can delete your account at any time in moin cloud's Settings. Copies younger than 14 days stay locked until they are 14 days old, then they expire by themselves.
+To leave moin cloud, cancel your subscription in the billing portal and disconnect your servers with `moin cloud disconnect --server <server>`. A disconnected server no longer reports and sends no backups. You can delete your account at any time in moin cloud's Settings. Backups younger than 14 days stay locked until they are 14 days old, then they expire by themselves.
 
-If we ever end moin cloud, we tell you by mail in good time, keep your copies long enough for you to restore them, and refund the unused part of any prepaid period.
+If we ever end moin cloud, we tell you by mail in good time, keep your backups long enough for you to restore them, and refund the unused part of any prepaid period.
 
 ## The law
 

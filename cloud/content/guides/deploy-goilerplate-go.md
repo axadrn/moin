@@ -61,5 +61,5 @@ Point the DNS record of `my-app.example.com` to the server. Its certificate come
 ## What you have
 
 - Your SaaS on HTTPS, at the address in `APP_URL`. The first start makes `data/app.db` and runs the migrations.
-- One SQLite file, found by moin on its own. Give the server a bucket once, and it is copied every hour and one copy is restored every day: `moin backup set --server my-server --bucket backups`. [Backups](/docs/backups)
+- One SQLite file, found by moin on its own. Give the server a bucket once, and it is backed up every hour and one backup is restored every day: `moin backup set --server my-server --bucket backups`. [Backups](/docs/backups)
 - The next deploy is the same command. A bad one goes back with `moin app rollback --app my-app --server my-server`.

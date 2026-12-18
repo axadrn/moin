@@ -91,7 +91,7 @@ func (t clickhouseTarget) run(ctx context.Context, stdin io.Reader, stdout io.Wr
 	return nil
 }
 
-func (e *clickhouseEngine) Copy(ctx context.Context, w io.Writer) error { return e.dump(ctx, w) }
+func (e *clickhouseEngine) Backup(ctx context.Context, w io.Writer) error { return e.dump(ctx, w) }
 
 func (e *clickhouseEngine) dump(ctx context.Context, w io.Writer) error {
 	t, err := e.target(ctx)
@@ -182,7 +182,7 @@ func (e *clickhouseEngine) Check(ctx context.Context, from source) error {
 	if err := e.b.apps.mirror(ctx, t.container, name, nil, check.answers); err != nil {
 		return notChecked{fmt.Errorf("start a ClickHouse for the check: %w", err)}
 	}
-	if err := check.load(ctx, from.copy); err != nil {
+	if err := check.load(ctx, from.backup); err != nil {
 		return err
 	}
 	return check.read(ctx)

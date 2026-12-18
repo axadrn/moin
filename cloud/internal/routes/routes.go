@@ -65,7 +65,7 @@ func New(cfg *config.Config, cloud *handler.Cloud) (http.Handler, error) {
 	mux.HandleFunc("GET /cloud", cloud.WorkspacePage)
 	mux.HandleFunc("GET /cloud/servers/{name}", cloud.ServerPage)
 	mux.HandleFunc("GET /cloud/alerts", cloud.AlertsPage)
-	mux.HandleFunc("GET /cloud/copies", cloud.CopiesPage)
+	mux.HandleFunc("GET /cloud/backups", cloud.BackupsPage)
 	mux.HandleFunc("GET /cloud/plan", cloud.PlanPage)
 	mux.HandleFunc("GET /cloud/connect", cloud.ConnectPage)
 	mux.HandleFunc("GET /cloud/settings", cloud.Settings)
@@ -83,10 +83,10 @@ func New(cfg *config.Config, cloud *handler.Cloud) (http.Handler, error) {
 	mux.HandleFunc("POST /api/cloud/servers", cloud.ConnectServer)
 	mux.HandleFunc("DELETE /api/cloud/servers/{name}", cloud.DisconnectServer)
 	mux.HandleFunc("POST "+report.Path, cloud.Report)
-	mux.HandleFunc("POST /api/copies", cloud.StartCopy)
-	mux.HandleFunc("POST /api/copies/{id}/done", cloud.CopyDone)
-	mux.HandleFunc("GET /api/cloud/copies", cloud.CLICopies)
-	mux.HandleFunc("POST /api/cloud/copies/{id}/download", cloud.CLIDownload)
+	mux.HandleFunc("POST /api/backups", cloud.StartBackup)
+	mux.HandleFunc("POST /api/backups/{id}/done", cloud.BackupDone)
+	mux.HandleFunc("GET /api/cloud/backups", cloud.CLIBackups)
+	mux.HandleFunc("POST /api/cloud/backups/{id}/download", cloud.CLIDownload)
 
 	mux.HandleFunc("/", handler.NotFound)
 

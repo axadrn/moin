@@ -10,12 +10,12 @@ moin server add root@203.0.113.7                 # moin on your server, which yo
 cd my-app
 moin app deploy --app my-app --server my-server  # ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
 moin                                             # every server, every app, what needs you
-moin backup --app my-app --server my-server      # the copies, and the last restore check
+moin backup --app my-app --server my-server      # the backups, and the last restore check
 ```
 
 If `ssh root@203.0.113.7` works, moin works. No account, no dashboard, no Docker on your laptop.
 
-moin cloud notices when a server goes silent: `moin cloud connect --server my-server`. It keeps a copy of every database that a hacked server can't delete.
+moin cloud notices when a server goes silent: `moin cloud connect --server my-server`. It keeps a backup of every database that a hacked server can't delete.
 
 ## Documentation
 

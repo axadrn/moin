@@ -4,7 +4,7 @@ moin: the `moin` binary (CLI, daemon, watcher) at the root, the site moin.run an
 
 - Simple, native Go. Standard library first: a new dependency only when it can't do the job well. No interfaces with one implementation, no frameworks.
 - Code carries no comments. Names and small functions explain it.
-- Two one-way roads: commands go from the CLI to a server over SSH, reports go from a daemon to its watchers. The daemon takes no commands, moin cloud never reaches a server. The one exception, a copy's upload address, is in `how-it-works.md`.
+- Two one-way roads: commands go from the CLI to a server over SSH, reports go from a daemon to its watchers. The daemon takes no commands, moin cloud never reaches a server. The one exception, a backup's upload address, is in `how-it-works.md`.
 - The CLI is the interface: no web app, API or MCP server that commands a server. A command lands in the CLI and the TUI in the same pull request.
 - moin cloud is built by layers, one folder each in `cloud/internal`: `config`, `routes`, `middleware`, `handler`, `service`, `model`, `db`, `ui`. Imports point down: handler to service to model and db, ui to model. A test checks it.
 - Every question and result line comes from `internal/ui/terminal`. Pages come from `internal/ui/components` and `cloud/DESIGN.md`: no foreign UI library, not even icons.

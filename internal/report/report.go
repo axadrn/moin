@@ -58,21 +58,21 @@ type App struct {
 }
 
 type Database struct {
-	Name        string    `json:"name"`
-	Kind        string    `json:"kind"`
-	LastCopy    time.Time `json:"last_copy,omitzero"`
-	LastCheck   time.Time `json:"last_check,omitzero"`
-	CheckOK     bool      `json:"check_ok"`
-	CheckedCopy time.Time `json:"checked_copy,omitzero"`
-	Checks      []Check   `json:"checks,omitempty"`
-	Error       string    `json:"error,omitempty"`
+	Name          string    `json:"name"`
+	Kind          string    `json:"kind"`
+	LastBackup    time.Time `json:"last_backup,omitzero"`
+	LastCheck     time.Time `json:"last_check,omitzero"`
+	CheckOK       bool      `json:"check_ok"`
+	CheckedBackup time.Time `json:"checked_backup,omitzero"`
+	Checks        []Check   `json:"checks,omitempty"`
+	Error         string    `json:"error,omitempty"`
 }
 
 type Check struct {
-	At    time.Time `json:"at"`
-	OK    bool      `json:"ok"`
-	Copy  time.Time `json:"copy,omitzero"`
-	Error string    `json:"error,omitempty"`
+	At     time.Time `json:"at"`
+	OK     bool      `json:"ok"`
+	Backup time.Time `json:"backup,omitzero"`
+	Error  string    `json:"error,omitempty"`
 }
 
 var client = &http.Client{

@@ -21,7 +21,7 @@ import (
 
 type loaded interface {
 	dump(ctx context.Context, w io.Writer) error
-	replace(ctx context.Context, copy io.Reader) error
+	replace(ctx context.Context, backup io.Reader) error
 	Size(ctx context.Context) (int64, error)
 }
 
@@ -138,7 +138,7 @@ func (o overLive) Restore(ctx context.Context, from source, keepAs string) error
 			return fmt.Errorf("there is no state before the restore %s: it is older than the app keeps", from.undo)
 		}
 		defer file.Close()
-		from.copy = file
+		from.backup = file
 	}
 	folder := filepath.Dir(o.undoFile(keepAs))
 	size, err := o.db.Size(ctx)
@@ -162,7 +162,7 @@ func (o overLive) Restore(ctx context.Context, from source, keepAs string) error
 	if err := o.keep(ctx, keepAs); err != nil {
 		return errors.Join(fmt.Errorf("keep the state before the restore: %w; nothing changed", err), start())
 	}
-	if err := o.db.replace(ctx, from.copy); err != nil {
+	if err := o.db.replace(ctx, from.backup); err != nil {
 		return errors.Join(o.back(ctx, keepAs, err), start())
 	}
 	if from.undo != "" {
@@ -222,16 +222,16 @@ func (o overLive) Recover(ctx context.Context, mark restoreMark) (bool, error) {
 	return false, os.Remove(o.undoFile(mark.Undo))
 }
 
-func (o overLive) Undos(ctx context.Context) ([]protocol.Copy, error) {
+func (o overLive) Undos(ctx context.Context) ([]protocol.Backup, error) {
 	files, _ := filepath.Glob(o.undoFile("*"))
-	undos := []protocol.Copy{}
+	undos := []protocol.Backup{}
 	for _, file := range files {
 		id := strings.TrimSuffix(filepath.Base(file), o.ending)
-		if at, ok := protocol.CopyTime(id); ok {
-			undos = append(undos, protocol.Copy{ID: id, At: at, Size: fileSize(file)})
+		if at, ok := protocol.BackupTime(id); ok {
+			undos = append(undos, protocol.Backup{ID: id, At: at, Size: fileSize(file)})
 		}
 	}
-	slices.SortFunc(undos, func(a, b protocol.Copy) int { return strings.Compare(b.ID, a.ID) })
+	slices.SortFunc(undos, func(a, b protocol.Backup) int { return strings.Compare(b.ID, a.ID) })
 	return undos, nil
 }
 

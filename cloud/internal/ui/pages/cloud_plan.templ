@@ -48,7 +48,7 @@ templ CloudPlan(p CloudPlanProps) {
 				@components.Item(components.ItemProps{Name: "Alerts by mail"}) {
 					@onOff(plan.AlertsOn)
 				}
-				@components.Item(components.ItemProps{Name: "Copies your servers can't delete"}) {
+				@components.Item(components.ItemProps{Name: "Backups your servers can't delete"}) {
 					@onOff(plan.AlertsOn)
 				}
 				@components.Item(components.ItemProps{Name: "Billing"}) {
@@ -57,7 +57,7 @@ templ CloudPlan(p CloudPlanProps) {
 				@components.Item(components.ItemProps{Name: "Servers"}) {
 					<span class="moin-item-value">{ strconv.Itoa(p.Servers) }</span>
 				}
-				@components.Item(components.ItemProps{Name: "Stored copies"}) {
+				@components.Item(components.ItemProps{Name: "Stored backups"}) {
 					<span class="moin-item-value">{ human.Size(float64(p.Stored)) } of { human.Size(float64(p.Limit)) }</span>
 				}
 			}
