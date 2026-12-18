@@ -7,9 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
@@ -69,14 +67,11 @@ type serverKeys struct {
 func addKey(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
 	name := c.Flag("name")
-	server, file := c.Server(), c.Args[0]
+	server := c.Server()
 	on, ok := onTerminal(ctx)
-	if rest, found := strings.CutPrefix(file, "~/"); found {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return err
-		}
-		file = filepath.Join(home, rest)
+	file, err := fromHome(c.Args[0])
+	if err != nil {
+		return err
 	}
 	body, err := os.ReadFile(file)
 	if err != nil {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -151,7 +152,10 @@ func askArgs(ctx context.Context, c *Call) error {
 			return c.wrong()
 		}
 		name := strings.Trim(each, "<>")
-		answer, err := on.word(ctx, name, c.action.Asks[len(c.Args)])
+		ask := c.action.Asks[len(c.Args)]
+		ask.Question = strings.ReplaceAll(ask.Question, "<app>", c.App())
+		ask.Value = offered(ask.Value)
+		answer, err := on.word(ctx, name, ask)
 		if err != nil {
 			return err
 		}
@@ -161,6 +165,29 @@ func askArgs(ctx context.Context, c *Call) error {
 		c.Args = append(c.Args, answer)
 	}
 	return nil
+}
+
+func offered(value string) string {
+	file, err := fromHome(value)
+	if err != nil {
+		return ""
+	}
+	if _, err := os.Stat(file); strings.HasPrefix(value, "~/") && err != nil {
+		return ""
+	}
+	return value
+}
+
+func fromHome(file string) (string, error) {
+	rest, found := strings.CutPrefix(file, "~/")
+	if !found {
+		return file, nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(home, rest), nil
 }
 
 func (t tty) word(ctx context.Context, name string, ask Ask) (string, error) {
