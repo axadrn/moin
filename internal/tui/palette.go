@@ -18,9 +18,6 @@ type job struct {
 }
 
 func (m *model) openPalette() tea.Cmd {
-	if m.busy() {
-		return nil
-	}
 	p := &terminal.Picker{Question: "Run which command?"}
 	for _, command := range m.cli.Commands {
 		p.Choices = append(p.Choices, terminal.Choice{Name: commandName(command), Hint: terminal.Muted.Render(command.Does)})
@@ -56,7 +53,7 @@ func (m *model) runLine(line string) tea.Cmd {
 }
 
 func (m *model) prepare(command Command, preset []string, palette bool) tea.Cmd {
-	if m.busy() {
+	if m.busy(command) {
 		return nil
 	}
 	m.message = ""

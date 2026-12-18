@@ -35,10 +35,11 @@ type model struct {
 	asking *asking
 	help   bool
 
-	run     *run
-	runs    int
-	message string
-	frame   int
+	run        *run
+	background *run
+	runs       int
+	message    string
+	frame      int
 }
 
 type asking struct {

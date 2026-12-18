@@ -34,9 +34,10 @@ type run struct {
 	took    time.Duration
 	err     error
 	ended   bool
-	hidden  bool
 	stopped bool
 	scroll  int
+	find    string
+	found   int
 }
 
 type outputMsg struct {
@@ -54,34 +55,54 @@ type endedMsg struct {
 	err error
 }
 
-func (m *model) changing() bool {
-	return m.run != nil && !m.run.ended && !m.run.job.command.Reads
+func (r *run) changes() bool {
+	return !r.ended && !r.job.command.Reads
+}
+
+func (m *model) changeRun() *run {
+	if m.background != nil {
+		return m.background
+	}
+	if m.run != nil && m.run.changes() {
+		return m.run
+	}
+	return nil
 }
 
 func (m *model) shown() bool {
-	return m.run != nil && !m.run.hidden
+	return m.run != nil
 }
 
-func (m *model) busy() bool {
-	if m.changing() {
-		m.message = terminal.Warn(m.run.line + " still runs. Wait for it")
+func (m *model) busy(command Command) bool {
+	r := m.changeRun()
+	if r == nil || command.Reads {
+		return false
 	}
-	return m.changing()
+	m.message = terminal.Warn(r.line + " still runs. Wait for it")
+	return true
+}
+
+func (m *model) leaveRun() {
+	if m.run != nil && m.run.changes() {
+		m.background, m.run = m.run, nil
+		return
+	}
+	m.closeRun()
 }
 
 func (m *model) launch(j *job) tea.Cmd {
-	if m.busy() {
+	if m.busy(j.command) {
 		return nil
 	}
 	var back *job
 	if m.run != nil && m.run.job.command.Reads {
 		back = m.run.job
 	}
-	m.closeRun()
+	m.leaveRun()
 	m.runs++
 	args := j.args()
 	ctx, stop := context.WithCancel(m.ctx)
-	r := &run{id: m.runs, job: j, back: back, line: shellLine(args), stop: stop, dropped: make(chan struct{}), exited: make(chan struct{}), events: make(chan tea.Msg), since: time.Now()}
+	r := &run{id: m.runs, job: j, back: back, line: shellLine(args), stop: stop, dropped: make(chan struct{}), exited: make(chan struct{}), events: make(chan tea.Msg), since: time.Now(), found: -1}
 	m.run = r
 	cmd, output, questions, err := r.start(ctx, m.cli.Binary, args)
 	if err != nil {
@@ -184,10 +205,12 @@ func (r *run) next() tea.Msg {
 }
 
 func (m *model) current(id int) *run {
-	if m.run == nil || m.run.id != id {
-		return nil
+	for _, r := range []*run{m.run, m.background} {
+		if r != nil && r.id == id {
+			return r
+		}
 	}
-	return m.run
+	return nil
 }
 
 func (m *model) gotOutput(msg outputMsg) tea.Cmd {
@@ -200,8 +223,13 @@ func (m *model) gotOutput(msg outputMsg) tea.Cmd {
 		line = line[cut+1:]
 	}
 	r.lines = append(r.lines, strings.ReplaceAll(ansi.Strip(line), "\t", "    "))
-	if len(r.lines) > keptOutput {
-		r.lines = r.lines[len(r.lines)-keptOutput:]
+	if r.scroll > 0 {
+		r.scroll++
+	}
+	if cut := len(r.lines) - keptOutput; cut > 0 {
+		r.lines = r.lines[cut:]
+		r.scroll = min(r.scroll, len(r.lines)-1)
+		r.found = max(r.found-cut, -1)
 	}
 	return r.next
 }
@@ -218,6 +246,9 @@ func (m *model) gotQuestion(msg questionMsg) tea.Cmd {
 
 func (m *model) askPending() {
 	r := m.run
+	if r == nil || len(r.pending) == 0 {
+		r = m.background
+	}
 	if m.asking != nil || r == nil || len(r.pending) == 0 {
 		return
 	}
@@ -241,14 +272,16 @@ func (m *model) gotEnded(msg endedMsg) tea.Cmd {
 	}
 	var back tea.Cmd
 	switch {
-	case r.err == nil && quiet(r.lines) && r.hidden:
+	case r == m.background && r.err == nil && quiet(r.lines):
 		m.message = r.result()
+		m.drop(r)
+		m.background = nil
+	case r == m.background:
 		m.closeRun()
+		m.run, m.background = r, nil
 	case r.err == nil && quiet(r.lines):
 		m.message = r.result()
 		back = m.leave()
-	default:
-		r.hidden = false
 	}
 	m.facts = map[appKey]*facts{}
 	return tea.Batch(m.askAll(), m.askFacts(), back)
@@ -289,15 +322,18 @@ func (m *model) leave() tea.Cmd {
 }
 
 func (m *model) closeRun() {
-	if m.run == nil {
-		return
+	if m.run != nil {
+		m.drop(m.run)
+		m.run = nil
 	}
-	m.run.stop()
-	close(m.run.dropped)
-	if m.asking != nil && m.asking.run == m.run {
+}
+
+func (m *model) drop(r *run) {
+	r.stop()
+	close(r.dropped)
+	if m.asking != nil && m.asking.run == r {
 		m.asking = nil
 	}
-	m.run = nil
 }
 
 func shellLine(args []string) string {

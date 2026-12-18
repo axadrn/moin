@@ -88,25 +88,24 @@ The terminal UI runs the CLI. Every action is a command of the table below, run 
 3. The output shows as it comes, with a spinner. Every question the command asks shows in a window, the same as on the CLI: a list, a question, a hidden secret or a `y/N`. A secret goes to the command, never into its command line.
 4. A clear result line. The data loads again at once. Only a run with nothing but step lines and no error closes on its own. Anything else, like a key it shows once, stays until `esc`. After an action started from the logs, the logs come back.
 
-A change keeps running when you switch the tab: the status line shows it, and its row says what it does. Its questions still show. Until it ends, no other command starts, not even from `ctrl+k`.
+A change keeps running when you go back with `←` or `h`: the status line shows it, and its row says what it does. Its questions still show. You can look around and read meanwhile, like the logs. Until it ends, no other change starts.
 
 `ctrl+k` lists every command, with what it does. Type to filter, `enter` picks one. The logs follow until `esc`. `app sql` and `app exec` ask for the query or the command in a field first, split into words like a shell does. Nothing takes over the screen: no shell, no pager. So `-` for stdout or stdin, like `--out -`, is for the CLI only.
 
-Each view shows its own keys at the bottom, then the keys that work everywhere.
+Each view shows its own keys at the bottom, then the keys that work everywhere. `/` finds text in any output, the logs too: type it, `enter` jumps to the newest line with it, `n` to the one before, `esc` clears the find.
 
 | Key | Where | What it does |
 | --- | --- | --- |
-| `1` `2` `3` | everywhere | the tab: Apps, Servers, Backups |
-| `tab` or `→` | everywhere | the next tab |
-| `shift+tab`, `←` or `h` | everywhere | the tab before |
 | `ctrl+k` | everywhere | every command |
 | `?` | everywhere | the keys of this view. Any key closes them |
 | `q` | everywhere | quit |
+| `1` `2` `3` | a tab | the tab: Apps, Servers, Backups |
+| `tab`, `→` or `l` | a tab | the next tab |
+| `shift+tab`, `←` or `h` | a tab | the tab before |
 | `↑` `↓`, or `k` `j` | a tab | select |
 | `enter` | Apps | the app's logs, following |
 | `enter` | Servers | its apps |
 | `enter` | Backups | put a database back to a copy: `moin backup restore` |
-| `l` | an app | its logs, following: `moin app logs --follow` |
 | `r` | an app | restart it: `moin app restart` |
 | `b` | an app | go back to an older deploy: `moin app rollback` |
 | `d` | an app | its domains: `moin domain` |
@@ -116,10 +115,14 @@ Each view shows its own keys at the bottom, then the keys that work everywhere.
 | `R` | an app | put a database back to a copy: `moin backup restore` |
 | `C` | an app | the compose file moin runs: `moin app compose` |
 | `↑` `↓`, `k` `j`, `pgup` `pgdown` | output | scroll |
-| `esc` or `backspace` | output that reads, or ended | back. A read stops |
+| `/` | output | find text |
+| `n` | output, after a find | the next line with it |
+| `esc` or `backspace` | output, after a find | clear the find |
+| `esc`, `backspace`, `←` or `h` | output that reads, or ended | back. A read stops |
+| `←` or `h` | output of a running change | back. The change keeps running |
 | `esc` or `backspace` | output of a running change | stop watching, like `ctrl+c` on the CLI. The change goes on on the server |
 
-The keys of an app work on the Apps and Backups tabs and in the output, for the selected app. While a change runs, they wait for it.
+The keys of an app work on the Apps and Backups tabs and in the output, for the selected app. While a change runs, the ones that change something wait for it.
 
 Before your first server, `moin` shows three steps: `moin server add <user@host>`, `cd my-app`, `moin app deploy --app my-app --server <name>`. Without a terminal, `moin` prints the table instead. So does `moin app`.
 

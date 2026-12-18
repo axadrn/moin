@@ -13,6 +13,7 @@ import (
 	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
+	"github.com/charmbracelet/x/ansi"
 )
 
 func rule(width int) string {
@@ -215,6 +216,7 @@ func (m *model) listLines(width int) []listRow {
 	}
 	nameWidth = min(nameWidth, max(width-18, 8))
 	var rows []listRow
+	change := m.changeRun()
 	for _, server := range m.servers {
 		head := terminal.Muted.Bold(true).Render(server.name)
 		switch {
@@ -238,8 +240,8 @@ func (m *model) listLines(width int) []listRow {
 			name := terminal.Pad(terminal.Fit(app.Name, nameWidth), nameWidth)
 			state := appState(app) + "  " + terminal.Dim.Render(releaseName(app.Release))
 			switch {
-			case m.changing() && m.run.job.flags["app"] == key.app && m.run.job.flags["server"] == key.server:
-				state = terminal.Busy(m.frame, m.run.job.command.Words[len(m.run.job.command.Words)-1])
+			case change != nil && change.job.flags["app"] == key.app && change.job.flags["server"] == key.server:
+				state = terminal.Busy(m.frame, change.job.command.Words[len(change.job.command.Words)-1])
 			case m.tab == backupsTab:
 				state = m.backupChip(key)
 			}
@@ -324,7 +326,7 @@ func (m *model) sidePane(width int) []string {
 		lines = append(lines, terminal.Wrap(terminal.Muted.Render(app.Name+" is stopped. Start it with ctrl+k, app start"), width)...)
 	case !app.Running:
 		lines = append(lines, "")
-		lines = append(lines, terminal.Hang(terminal.Failed(""), app.Name+" crashed. Its logs say why: press l", width)...)
+		lines = append(lines, terminal.Hang(terminal.Failed(""), app.Name+" crashed. Its logs say why: press enter", width)...)
 	}
 	lines = append(lines, "", fact("Server", m.selected.server))
 	addresses := app.Addresses
@@ -641,26 +643,18 @@ func (m *model) outputView(pad string, cw, rows int) []string {
 		state = terminal.Badge(terminal.StatusOK, "done")
 	}
 	lines := []string{pad + terminal.Spread(terminal.Accent.Render(r.line), state, cw), pad + rule(cw)}
-	var body []string
-	for _, line := range r.lines {
-		word := strings.TrimSpace(line)
-		if !strings.Contains(word, " ") && len(line) > cw && len(word) <= m.width {
-			body = append(body, word)
-			continue
-		}
-		for _, wrapped := range terminal.Wrap(outputLine(line), cw) {
-			body = append(body, pad+wrapped)
-		}
-	}
-	if len(body) == 0 && !r.ended {
-		body = []string{pad + terminal.Spinner(m.frame) + " " + terminal.Muted.Render("waiting for the first line")}
-	}
 	room := max(rows-2, 1)
 	if r.ended {
 		room = max(room-2, 1)
 	}
-	end := max(len(body)-r.scroll, 0)
-	lines = append(lines, body[max(end-room, 0):end]...)
+	var body []string
+	for index := len(r.lines) - 1 - r.scroll; index >= 0 && len(body) < room; index-- {
+		body = append(m.drawn(r.lines[index], index == r.found, pad, cw), body...)
+	}
+	if len(r.lines) == 0 && !r.ended {
+		body = []string{pad + terminal.Spinner(m.frame) + " " + terminal.Muted.Render("waiting for the first line")}
+	}
+	lines = append(lines, body[max(len(body)-room, 0):]...)
 	if r.ended {
 		for len(lines) < rows-2 {
 			lines = append(lines, "")
@@ -668,6 +662,22 @@ func (m *model) outputView(pad string, cw, rows int) []string {
 		lines = append(lines, "", pad+r.result())
 	}
 	return lines
+}
+
+func (m *model) drawn(line string, found bool, pad string, cw int) []string {
+	word := strings.TrimSpace(line)
+	if !strings.Contains(word, " ") && len(line) > cw && len(word) <= m.width {
+		return []string{word}
+	}
+	styled := outputLine(line)
+	if found {
+		styled = terminal.Accent.Reverse(true).Render(ansi.Strip(styled))
+	}
+	var drawn []string
+	for _, wrapped := range terminal.Wrap(styled, cw) {
+		drawn = append(drawn, pad+wrapped)
+	}
+	return drawn
 }
 
 func outputLine(line string) string {
@@ -723,14 +733,15 @@ func modal(title string, lines []string, width int) string {
 }
 
 func (m *model) statusLine() string {
-	if m.run == nil || !m.run.hidden {
+	r := m.background
+	if r == nil {
 		return m.message
 	}
-	line := terminal.Spinner(m.frame) + " " + m.run.line
-	if said := m.run.lines; len(said) > 0 {
+	line := terminal.Spinner(m.frame) + " " + r.line
+	if said := r.lines; len(said) > 0 {
 		line += terminal.Muted.Render(" · " + said[len(said)-1])
 	}
-	return line + terminal.Took(time.Since(m.run.since))
+	return line + terminal.Took(time.Since(r.since))
 }
 
 func (m *model) keys(width int) []string {

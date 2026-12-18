@@ -49,9 +49,11 @@ func Run(ctx context.Context, cli CLI) error {
 	defer cancel()
 	m := newModel(ctx, cli)
 	_, err := tea.NewProgram(m, tea.WithContext(ctx)).Run()
-	if r := m.run; r != nil {
-		m.closeRun()
-		<-r.exited
+	for _, r := range []*run{m.run, m.background} {
+		if r != nil {
+			m.drop(r)
+			<-r.exited
+		}
 	}
 	return err
 }

@@ -2,6 +2,7 @@ package tui
 
 import (
 	"slices"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/axadrn/moin/internal/ui/terminal"
@@ -28,10 +29,16 @@ var shortcuts = []string{"app logs --follow", "app restart", "app rollback", "do
 var (
 	selectKey = key{[]string{"up", "down", "k", "j"}, "↑↓ j k", "select", (*model).moveKey}
 	scrollKey = key{[]string{"up", "down", "k", "j", "pgup", "pgdown"}, "↑↓ j k pgup pgdown", "scroll", (*model).scrollKey}
-	backKey   = key{[]string{"esc", "backspace"}, "esc backspace", "back", (*model).backKey}
+	backKey   = key{[]string{"esc", "backspace", "left", "h"}, "esc backspace ← h", "back", (*model).backKey}
+	findKey   = key{[]string{"/"}, "/", "find", (*model).findKey}
+
+	tabKeys = []key{
+		{[]string{"1", "2", "3"}, "1 2 3", "tabs", (*model).tabKey},
+		{[]string{"tab", "right", "l"}, "tab → l", "next tab", (*model).tabKey},
+		{[]string{"shift+tab", "left", "h"}, "shift+tab ← h", "previous tab", (*model).tabKey},
+	}
 
 	appKeys = []key{
-		{[]string{"l"}, "l", "logs", shortcut(0)},
 		{[]string{"r"}, "r", "restart", shortcut(1)},
 		{[]string{"b"}, "b", "rollback", shortcut(2)},
 		{[]string{"d"}, "d", "domains", shortcut(3)},
@@ -43,32 +50,37 @@ var (
 	}
 
 	globalKeys = mode{"Everywhere", []key{
-		{[]string{"1", "2", "3"}, "1 2 3", "tabs", (*model).tabKey},
-		{[]string{"tab", "right"}, "tab →", "next tab", (*model).tabKey},
-		{[]string{"shift+tab", "left", "h"}, "shift+tab ← h", "previous tab", (*model).tabKey},
 		{[]string{"ctrl+k"}, "ctrl+k", "commands", func(m *model, _ string) tea.Cmd { return m.openPalette() }},
 		{[]string{"?"}, "?", "help", func(m *model, _ string) tea.Cmd { m.help = true; return nil }},
 		{[]string{"q"}, "q", "quit", func(m *model, _ string) tea.Cmd { return m.quit() }},
 	}}
-	appsMode = mode{"Apps", append([]key{
+	appsMode = mode{"Apps", slices.Concat([]key{
 		selectKey,
 		{[]string{"enter"}, "enter", "logs", shortcut(0)},
-	}, appKeys...)}
-	serversMode = mode{"Servers", []key{
+	}, appKeys, tabKeys)}
+	serversMode = mode{"Servers", slices.Concat([]key{
 		selectKey,
 		{[]string{"enter"}, "enter", "its apps", (*model).serverApps},
-	}}
-	backupsMode = mode{"Backups", append([]key{
+	}, tabKeys)}
+	backupsMode = mode{"Backups", slices.Concat([]key{
 		selectKey,
 		{[]string{"enter"}, "enter", "restore", shortcut(6)},
-	}, appKeys...)}
-	readingMode  = mode{"While it reads", append([]key{scrollKey, backKey}, appKeys...)}
+	}, appKeys, tabKeys)}
+	readingMode  = mode{"While it reads", slices.Concat([]key{scrollKey, findKey, backKey}, appKeys)}
 	changingMode = mode{"While it changes something", []key{
 		scrollKey,
+		findKey,
 		{[]string{"esc", "backspace"}, "esc backspace", "stop watching", (*model).stopWatching},
+		{[]string{"left", "h"}, "← h", "back, it keeps running", (*model).backKey},
 	}}
-	endedMode = mode{"After a command", append([]key{scrollKey, backKey}, appKeys...)}
-	modes     = []mode{appsMode, serversMode, backupsMode, readingMode, changingMode, endedMode}
+	endedMode = mode{"After a command", slices.Concat([]key{scrollKey, findKey, backKey}, appKeys)}
+	foundMode = mode{"After a find", []key{
+		scrollKey,
+		findKey,
+		{[]string{"n"}, "n", "next match", (*model).nextMatch},
+		{[]string{"esc", "backspace"}, "esc backspace", "clear the find", (*model).clearFind},
+	}}
+	modes = []mode{appsMode, serversMode, backupsMode, readingMode, changingMode, endedMode, foundMode}
 )
 
 func Shortcuts() []string {
@@ -77,9 +89,11 @@ func Shortcuts() []string {
 
 func (m *model) mode() mode {
 	switch {
+	case m.shown() && m.run.find != "":
+		return foundMode
 	case m.shown() && m.run.ended:
 		return endedMode
-	case m.shown() && m.changing():
+	case m.shown() && m.run.changes():
 		return changingMode
 	case m.shown():
 		return readingMode
@@ -130,13 +144,8 @@ func (m *model) scrollKey(pressed string) tea.Cmd {
 }
 
 func (m *model) tabKey(pressed string) tea.Cmd {
-	if m.changing() {
-		m.run.hidden = true
-	} else {
-		m.closeRun()
-	}
 	switch pressed {
-	case "tab", "right":
+	case "tab", "right", "l":
 		m.tab = (m.tab + 1) % 3
 	case "shift+tab", "left", "h":
 		m.tab = (m.tab + 2) % 3
@@ -158,6 +167,13 @@ func (m *model) serverApps(string) tea.Cmd {
 }
 
 func (m *model) backKey(string) tea.Cmd {
+	if back := m.run.back; m.run.changes() {
+		m.leaveRun()
+		if back != nil {
+			return m.launch(back)
+		}
+		return nil
+	}
 	return m.leave()
 }
 
@@ -182,6 +198,43 @@ func (m *model) openAddress(string) tea.Cmd {
 		return nil
 	}
 	m.message = terminal.Done("Opened " + address)
+	return nil
+}
+
+func (m *model) findKey(string) tea.Cmd {
+	r := m.run
+	input := &terminal.Input{Question: "Find which text?", Value: r.find}
+	m.ask("Find", input, func() tea.Cmd {
+		if input.Stopped() || input.Value == "" || m.run != r {
+			return nil
+		}
+		r.find, r.found = input.Value, -1
+		return m.nextMatch("")
+	})
+	return nil
+}
+
+func (m *model) nextMatch(string) tea.Cmd {
+	r := m.run
+	from := len(r.lines) - 1 - r.scroll
+	if r.found >= 0 {
+		from = r.found - 1
+	}
+	find := strings.ToLower(r.find)
+	for step := range len(r.lines) {
+		index := ((from-step)%len(r.lines) + len(r.lines)) % len(r.lines)
+		if strings.Contains(strings.ToLower(r.lines[index]), find) {
+			r.found, r.scroll = index, len(r.lines)-1-index
+			return nil
+		}
+	}
+	m.message = terminal.Warn("No line has " + r.find)
+	r.find, r.found = "", -1
+	return nil
+}
+
+func (m *model) clearFind(string) tea.Cmd {
+	m.run.find, m.run.found = "", -1
 	return nil
 }
 
