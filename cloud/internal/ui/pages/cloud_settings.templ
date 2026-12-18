@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/axadrn/moin/cloud/internal/model"
+	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
@@ -29,10 +30,10 @@ templ CloudSettings(p CloudSettingsProps) {
 							{ sessionName(session) }
 						}
 						@components.Cell() {
-							{ knownDay(session.Created) }
+							{ knownDate(session.Created) }
 						}
 						@components.Cell() {
-							{ knownDay(session.LastUsed) }
+							{ knownDate(session.LastUsed) }
 						}
 						@components.Cell() {
 							@components.Form(components.FormProps{Action: "/cloud/sessions/end", Values: map[string]string{"session": session.ID}, Inline: true}) {
@@ -84,9 +85,9 @@ func sessionName(session model.Session) string {
 	return "Browser"
 }
 
-func knownDay(t time.Time) string {
+func knownDate(t time.Time) string {
 	if t.IsZero() {
 		return "–"
 	}
-	return day(t)
+	return human.Date(t)
 }

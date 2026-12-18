@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/axadrn/moin/internal/alert"
+	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -76,7 +77,7 @@ type certificateNeed struct {
 }
 
 func (n certificateNeed) title() string {
-	return n.domain + ": the certificate runs out on " + n.end.Format("Jan 2")
+	return n.domain + ": the certificate runs out on " + human.Day(n.end)
 }
 
 func (a *apps) certificateNeeds(ctx context.Context) []certificateNeed {

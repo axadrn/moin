@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/axadrn/moin/cloud/internal/model"
+	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
@@ -44,7 +45,7 @@ templ tweetCard(post model.Tweet) {
 					}
 				</span>
 				<span class="moin-tweet-meta moin-truncate">
-					{ "@" + post.Handle } · <time datetime={ post.Date.Format("2006-01-02") }>{ post.Day() }</time>
+					{ "@" + post.Handle } · <time datetime={ post.Date.Format("2006-01-02") }>{ human.Day(post.Date) }</time>
 				</span>
 			</div>
 			<i class="moin-icon moin-icon-x-logo" data-size="s" aria-hidden="true"></i>

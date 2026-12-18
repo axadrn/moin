@@ -444,9 +444,9 @@ func CloudCopies(p CloudCopiesProps) templ.Component {
 									}
 									ctx = templ.InitializeContext(ctx)
 									var templ_7745c5c3_Var24 string
-									templ_7745c5c3_Var24, templ_7745c5c3_Err = templ.JoinStringErrs(day(c.MadeAt))
+									templ_7745c5c3_Var24, templ_7745c5c3_Err = templ.JoinStringErrs(human.Date(c.MadeAt))
 									if templ_7745c5c3_Err != nil {
-										return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 79, Col: 23}
+										return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 79, Col: 30}
 									}
 									_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var24))
 									if templ_7745c5c3_Err != nil {
@@ -510,9 +510,9 @@ func CloudCopies(p CloudCopiesProps) templ.Component {
 										return templ_7745c5c3_Err
 									}
 									var templ_7745c5c3_Var28 string
-									templ_7745c5c3_Var28, templ_7745c5c3_Err = templ.JoinStringErrs(c.MadeAt.Add(p.Keep).Format("Jan 2"))
+									templ_7745c5c3_Var28, templ_7745c5c3_Err = templ.JoinStringErrs(human.Day(c.MadeAt.Add(p.Keep)))
 									if templ_7745c5c3_Err != nil {
-										return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 85, Col: 57}
+										return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 85, Col: 52}
 									}
 									_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var28))
 									if templ_7745c5c3_Err != nil {
@@ -635,25 +635,7 @@ func newest(copies []model.Backup) string {
 	if len(copies) == 0 {
 		return "–"
 	}
-	return copies[0].MadeAt.Local().Format("15:04")
-}
-
-func day(t time.Time) string {
-	t = t.Local()
-	now := time.Now()
-	switch {
-	case sameDay(t, now):
-		return "Today, " + t.Format("15:04")
-	case sameDay(t, now.AddDate(0, 0, -1)):
-		return "Yesterday, " + t.Format("15:04")
-	}
-	return t.Format("Jan 2, 15:04")
-}
-
-func sameDay(a, b time.Time) bool {
-	ay, am, ad := a.Date()
-	by, bm, bd := b.Date()
-	return ay == by && am == bm && ad == bd
+	return human.Ago(copies[0].MadeAt, time.Now())
 }
 
 var _ = templruntime.GeneratedTemplate
