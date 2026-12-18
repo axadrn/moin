@@ -37,8 +37,9 @@ func openTUI(ctx context.Context, stdout io.Writer) error {
 			file, err := appCompose(ctx, server, app, said)
 			return file.Compose, err
 		},
-		Explain: explain,
-		Check:   checkLine,
+		Explain:     explain,
+		Unreachable: unreachable,
+		Check:       checkLine,
 	})
 }
 

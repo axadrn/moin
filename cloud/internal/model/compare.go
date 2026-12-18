@@ -87,7 +87,7 @@ var Competitors = []Competitor{
 	{
 		Slug: "coolify",
 		Name: "Coolify",
-		Read: "November 28, 2026",
+		Read: "Nov 28, 2026",
 		Lead: "Coolify is a dashboard that logs in to your servers over SSH with a key it keeps. " + build.Name + " has no dashboard: only who has SSH can command your server.",
 		Line: "A dashboard that keeps an SSH key to every server it manages.",
 		Cells: []CompareCell{
@@ -112,7 +112,7 @@ var Competitors = []Competitor{
 	{
 		Slug: "dokploy",
 		Name: "Dokploy",
-		Read: "December 2, 2026",
+		Read: "Dec 2, 2026",
 		Lead: "Dokploy is a dashboard that reaches your servers over SSH. It also rents out servers. " + build.Name + " has no dashboard: only who has SSH can command your server.",
 		Line: "A dashboard that connects to your servers with an SSH key.",
 		Cells: []CompareCell{
@@ -137,7 +137,7 @@ var Competitors = []Competitor{
 	{
 		Slug: "kamal",
 		Name: "Kamal",
-		Read: "November 28, 2026",
+		Read: "Nov 28, 2026",
 		Lead: "Both run over SSH with your key. Kamal builds on your laptop and deploys to many servers. " + build.Name + " builds on the server and checks your backups every day.",
 		Line: "Builds on your laptop and deploys to many servers.",
 		Cells: []CompareCell{
@@ -162,7 +162,7 @@ var Competitors = []Competitor{
 	{
 		Slug: "uncloud",
 		Name: "uncloud",
-		Read: "November 28, 2026",
+		Read: "Nov 28, 2026",
 		Lead: "Both run over SSH with no central server. uncloud runs compose across machines without downtime. " + build.Name + " is one server and checks backups every day.",
 		Line: "Runs compose across machines without downtime.",
 		Cells: []CompareCell{
@@ -187,7 +187,7 @@ var Competitors = []Competitor{
 	{
 		Slug: "dokku",
 		Name: "Dokku",
-		Read: "November 28, 2026",
+		Read: "Nov 28, 2026",
 		Lead: "Both run on your server over SSH with your key. Dokku leaves the restore test to you. " + build.Name + " restores and checks a copy every day.",
 		Line: "Runs on your server. The restore test is up to you.",
 		Cells: []CompareCell{

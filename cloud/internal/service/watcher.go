@@ -196,10 +196,10 @@ func (w *Watcher) Visit(ctx context.Context, visitor *Visitor) {
 	w.mu.Lock()
 	names := slices.Sorted(maps.Keys(w.state.Domains))
 	w.mu.Unlock()
-	failures := make([]string, len(names))
+	codes, reasons := make([]string, len(names)), make([]string, len(names))
 	var wait sync.WaitGroup
 	for i, name := range names {
-		wait.Go(func() { failures[i] = visitor.Visit(ctx, name) })
+		wait.Go(func() { codes[i], reasons[i] = visitor.Visit(ctx, name) })
 	}
 	wait.Wait()
 	if ctx.Err() != nil {
@@ -210,7 +210,7 @@ func (w *Watcher) Visit(ctx context.Context, visitor *Visitor) {
 	defer w.mu.Unlock()
 	for i, name := range names {
 		if d := w.state.Domains[name]; d != nil {
-			d.visited(failures[i] == "", failures[i], now)
+			d.visited(codes[i], reasons[i], now)
 		}
 	}
 	w.dirty = true

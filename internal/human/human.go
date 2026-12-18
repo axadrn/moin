@@ -21,7 +21,15 @@ func Ago(t, now time.Time) string {
 	case age < 60*24*time.Hour:
 		return fmt.Sprintf("%dd ago", int(age.Hours()/24))
 	}
-	return t.Format("Jan 2, 2006")
+	return Day(t)
+}
+
+func Date(t time.Time) string {
+	return t.UTC().Format("Jan 2, 2006, 15:04 UTC")
+}
+
+func Day(t time.Time) string {
+	return t.UTC().Format("Jan 2, 2006")
 }
 
 func Size(bytes float64) string {

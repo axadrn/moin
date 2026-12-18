@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/human"
 )
 
 func (ws *Watchers) mailTrials(ctx context.Context) {
@@ -32,7 +33,7 @@ func trialMail(day int, ends time.Time, appURL string) Mail {
 	if day == 25 {
 		return Mail{
 			Subject: "Your " + name + " trial ends in 5 days",
-			Text: "Your trial of " + name + " ends on " + ends.Format("January 2, 2006") + ". After that your servers still report, but no alert goes out.\n\n" +
+			Text: "Your trial of " + name + " ends on " + human.Day(ends) + ". After that your servers still report, but no alert goes out.\n\n" +
 				"Keep the alerts on: " + appURL + "/cloud",
 		}
 	}

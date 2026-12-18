@@ -25,6 +25,7 @@ type CLI struct {
 	Restore        func(ctx context.Context, server, app, database, to string, said io.Writer) (daemon.Restored, error)
 	Compose        func(ctx context.Context, server, app string, said io.Writer) (string, error)
 	Explain        func(error) string
+	Unreachable    func(error) string
 	Check          func(database protocol.DatabaseBackup, now time.Time) string
 }
 

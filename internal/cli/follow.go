@@ -17,13 +17,13 @@ import (
 
 var followThing = Thing{Name: "follow", Does: "Deploy by itself on each new commit or image", Actions: []Action{
 	{Does: "What the apps follow: a branch or an image", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: follow},
-	{Name: "add", Does: "Deploy each new commit of a branch, or each new image of a tag", Flags: []Flag{
+	{Name: "add", Needs: []string{"app", "server"}, Does: "Deploy each new commit of a branch, or each new image of a tag", Flags: []Flag{
 		{"repo", "<url>", "the repo, like git@github.com:you/shop.git"},
 		{"branch", "<name>", "the branch to deploy, like main"},
 		{"image", "<ref>", "deploy each new image under this tag instead, like ghcr.io/you/shop:main"},
 		flagApp, flagServer,
-	}, Run: followSet},
-	{Name: "rm", Does: "Stop following. The deploy key goes from the server", Flags: []Flag{flagApp, flagServer, flagYes}, Run: followRm},
+	}, Check: checkFollow, Run: followSet},
+	{Name: "rm", Needs: []string{"app", "server"}, Does: "Stop following. The deploy key goes from the server", Flags: []Flag{flagApp, flagServer, flagYes}, Run: followRm},
 }}
 
 func follow(ctx context.Context, c *Call) error {
@@ -80,8 +80,7 @@ var (
 	followImageLine  = build.Name + " follow add --image <ref> --app <app> --server <server>"
 )
 
-func followSet(ctx context.Context, c *Call) error {
-	stdin, stdout := c.Stdin, c.Stdout
+func checkFollow(c *Call) error {
 	repo := strings.TrimSpace(c.Flag("repo"))
 	branch := c.Flag("branch")
 	image := c.Flag("image")
@@ -94,10 +93,15 @@ func followSet(ctx context.Context, c *Call) error {
 	if image == "" && !daemon.ValidRepo(repo) {
 		return daemon.ErrRepoWithSecret
 	}
-	app, _, err := appFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	return nil
+}
+
+func followSet(ctx context.Context, c *Call) error {
+	stdin, stdout := c.Stdin, c.Stdout
+	repo := strings.TrimSpace(c.Flag("repo"))
+	branch := c.Flag("branch")
+	image := c.Flag("image")
+	app := c.App()
 	if image != "" {
 		return onApp(ctx, c, app, func(server string) error { return startFollowImage(ctx, server, app, image, stdout) })
 	}
@@ -108,10 +112,7 @@ func followSet(ctx context.Context, c *Call) error {
 
 func followRm(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
-	app, _, err := appFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	app := c.App()
 	if err := confirm(ctx, c.Yes(), fmt.Sprintf("Stop %s on %s from following? You deploy it yourself then.", app, c.Server())); err != nil {
 		return err
 	}

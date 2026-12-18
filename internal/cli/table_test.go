@@ -18,6 +18,15 @@ func TestEveryCommandAnswersHelp(t *testing.T) {
 			if action.Does == "" {
 				t.Errorf("moin %s: the action says nothing in Does", strings.Join(words, " "))
 			}
+			asked := 0
+			for _, each := range strings.Fields(action.Args) {
+				if strings.HasPrefix(each, "<") && !strings.HasPrefix(action.Args, "-") {
+					asked++
+				}
+			}
+			if len(action.Asks) != asked {
+				t.Errorf("moin %s: %d values to ask, %d questions in Asks", strings.Join(words, " "), asked, len(action.Asks))
+			}
 			for _, asks := range []string{"--help", "-h"} {
 				var stdout, stderr strings.Builder
 				code := Run(append(words, asks), strings.NewReader(""), &stdout, &stderr)

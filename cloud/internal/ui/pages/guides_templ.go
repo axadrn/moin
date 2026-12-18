@@ -14,6 +14,7 @@ import (
 	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
@@ -119,7 +120,7 @@ func Guide(guide model.Guide, guides []model.Guide) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Page: true, Title: guide.Title, Line: guide.Date.Format("January 2, 2006")}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Page: true, Title: guide.Title, Line: human.Day(guide.Date)}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -221,7 +222,7 @@ func guideList(title string, guides []model.Guide) templ.Component {
 				}
 				ctx = templ.InitializeContext(ctx)
 				for _, guide := range guides {
-					templ_7745c5c3_Err = components.Item(components.ItemProps{Href: "/guides/" + guide.Slug, Name: guide.Title, Note: guide.Date.Format("January 2, 2006")}).Render(ctx, templ_7745c5c3_Buffer)
+					templ_7745c5c3_Err = components.Item(components.ItemProps{Href: "/guides/" + guide.Slug, Name: guide.Title, Note: human.Day(guide.Date)}).Render(ctx, templ_7745c5c3_Buffer)
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

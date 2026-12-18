@@ -42,23 +42,12 @@ func (w *Watcher) view(now time.Time) model.WatcherView {
 		}
 		for _, app := range srv.Report.Apps {
 			for _, db := range app.Databases {
-				if len(db.Checks) > 0 {
-					for _, c := range db.Checks {
-						if c.At.IsZero() {
-							continue
-						}
-						checks = append(checks, check{at: c.At, view: checkLine(name, app.Name, db.Name, c)})
+				for _, c := range db.Checks {
+					if c.At.IsZero() {
+						continue
 					}
-					continue
+					checks = append(checks, check{at: c.At, view: checkLine(name, app.Name, db.Name, c)})
 				}
-				if db.LastCheck.IsZero() {
-					continue
-				}
-				c := report.Check{At: db.LastCheck, OK: db.CheckOK, Copy: db.CheckedCopy}
-				if !db.CheckOK {
-					c.Error = db.Error
-				}
-				checks = append(checks, check{at: c.At, view: checkLine(name, app.Name, db.Name, c)})
 			}
 		}
 	}
@@ -152,7 +141,7 @@ func (w *Watcher) domainLine(name string, running bool) model.LineView {
 	case d.Visited.IsZero():
 		return model.LineView{Name: name, State: "not visited yet"}
 	case d.Down:
-		reason := shortReason(d.Reason, name)
+		reason := withCode(shortReason(d.Reason, name), d.Code)
 		return model.LineView{Name: name, State: "down: " + reason, Problem: &model.Need{What: name + " is down.", Detail: human.Sentence(reason)}}
 	}
 	return model.LineView{Name: name, State: "up"}
@@ -191,7 +180,7 @@ func outageLine(o outage, now time.Time) model.OutageView {
 	if o.Domain != "" {
 		what = o.Domain + " down (" + o.App + " on " + o.Server + ")"
 	}
-	line := model.OutageView{Server: o.Server, What: what, From: clock(o.Started), Reason: shortReason(o.Reason, o.Domain), Open: o.Ended.IsZero()}
+	line := model.OutageView{Server: o.Server, What: what, From: human.Date(o.Started), Reason: withCode(shortReason(o.Reason, o.Domain), o.Code), Open: o.Ended.IsZero()}
 	if line.Open {
 		line.Lasted = spoken(now.Sub(o.Started)) + " so far"
 	} else {
@@ -201,7 +190,7 @@ func outageLine(o outage, now time.Time) model.OutageView {
 }
 
 func checkLine(server, app, database string, c report.Check) model.CheckView {
-	line := model.CheckView{Server: server, What: databaseName(database, app) + " on " + server, At: clock(c.At), OK: c.OK}
+	line := model.CheckView{Server: server, What: databaseName(database, app) + " on " + server, At: human.Date(c.At), OK: c.OK}
 	if c.OK {
 		line.Result = "Restored."
 	} else {

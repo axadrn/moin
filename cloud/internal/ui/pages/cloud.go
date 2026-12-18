@@ -6,6 +6,7 @@ import (
 
 	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
@@ -32,14 +33,14 @@ func PlanOf(space model.Workspace, now time.Time, sells bool) Plan {
 		plan.Name, plan.State = "Paid", components.StateLive
 		plan.Text = "Alerts and copies are on. Invoices, the card and cancel are in Billing."
 		if !space.PaidUntil.IsZero() {
-			plan.Note = "until " + space.PaidUntil.Format("Jan 2, 2006")
-			plan.Text = "Paid until " + longDate(space.PaidUntil) + ". " + plan.Text
+			plan.Note = "until " + human.Day(space.PaidUntil)
+			plan.Text = "Paid until " + human.Day(space.PaidUntil) + ". " + plan.Text
 		}
 	case !plan.AlertsOn:
 		plan.Name, plan.State = "Alerts off", components.StateFailed
 		plan.Note = "subscription ended"
 		if space.Status == "trial" {
-			plan.Note = "trial ended " + space.TrialEnds.Format("Jan 2")
+			plan.Note = "trial ended " + human.Day(space.TrialEnds)
 		}
 		plan.Text = "Your servers still report, and this page still shows them. Nobody gets a mail when one goes silent, and no new copy is taken."
 	case space.TrialDays > 30:
@@ -47,8 +48,8 @@ func PlanOf(space model.Workspace, now time.Time, sells bool) Plan {
 		plan.Note = "starts with the first report"
 		plan.Text = "A year with alerts and copies, from the first report. Then $49 a year. The launch price stays yours."
 		if !space.TrialEnds.IsZero() {
-			plan.Note = "until " + space.TrialEnds.Format("Jan 2, 2006")
-			plan.Text = "Free until " + longDate(space.TrialEnds) + ". Then $49 a year. The launch price stays yours."
+			plan.Note = "until " + human.Day(space.TrialEnds)
+			plan.Text = "Free until " + human.Day(space.TrialEnds) + ". Then $49 a year. The launch price stays yours."
 		}
 	case space.TrialEnds.IsZero():
 		plan.Name, plan.State = "Trial", components.StateIdle
@@ -57,13 +58,9 @@ func PlanOf(space model.Workspace, now time.Time, sells bool) Plan {
 	default:
 		plan.Name, plan.State = "Trial", components.StateIdle
 		plan.Note = daysLeft(space.TrialEnds.Sub(now))
-		plan.Text = "Alerts and copies are on until " + longDate(space.TrialEnds) + ". 5 GB of copies during the trial. No card needed."
+		plan.Text = "Alerts and copies are on until " + human.Day(space.TrialEnds) + ". 5 GB of copies during the trial. No card needed."
 	}
 	return plan
-}
-
-func longDate(t time.Time) string {
-	return t.Format("January 2, 2006")
 }
 
 func daysLeft(d time.Duration) string {

@@ -119,17 +119,12 @@ func (a *apps) deployed(app string) ([]int, error) {
 }
 
 func (a *apps) record(app string, number int) DeployRecord {
-	dir := a.releaseDir(app, number)
-	release, err := readRelease(dir)
-	if err == nil && release.Deploy != nil {
-		record := *release.Deploy
-		record.Number = number
-		return record
+	release, err := readRelease(a.releaseDir(app, number))
+	if err != nil || release.Deploy == nil {
+		return DeployRecord{Number: number}
 	}
-	record := DeployRecord{Number: number}
-	if info, err := os.Stat(dir); err == nil {
-		record.At = info.ModTime()
-	}
+	record := *release.Deploy
+	record.Number = number
 	return record
 }
 

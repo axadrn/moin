@@ -19,6 +19,7 @@ import (
 
 	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/report"
 	"github.com/axadrn/moin/protocol"
 )
@@ -341,7 +342,7 @@ func (w *watch) problems(config Config, containers map[string]appContainers, sta
 				add("cloud-copy/"+app+"/"+status.Database, app, fmt.Sprintf("%s: %s cloud took no copy of %s for a day", app, build.Name, status.Database), status.CloudError)
 			}
 			if status.CheckedAt != nil && config.Bucket != nil && time.Since(*status.CheckedAt) > checkLate {
-				add("check-late/"+app+"/"+status.Database, app, fmt.Sprintf("%s: the restore check of %s is late", app, status.Database), "The last one ran "+status.CheckedAt.UTC().Format("Jan 2 15:04 UTC")+". One should run every day.")
+				add("check-late/"+app+"/"+status.Database, app, fmt.Sprintf("%s: the restore check of %s is late", app, status.Database), "The last one ran "+human.Date(*status.CheckedAt)+". One should run every day.")
 			}
 		}
 	}

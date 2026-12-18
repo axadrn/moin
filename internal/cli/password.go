@@ -16,11 +16,11 @@ import (
 
 var passwordThing = Thing{Name: "password", Does: "A password in front of an app", Actions: []Action{
 	{Does: "Which apps ask visitors for a password, and the user", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: password},
-	{Name: "set", Does: "Ask every visitor for a password. It is asked or read from stdin", Flags: []Flag{
+	{Name: "set", Needs: []string{"app", "server"}, Does: "Ask every visitor for a password. It is asked or read from stdin", Flags: []Flag{
 		{"user", "<name>", "the user visitors type with the password; default " + daemon.PasswordUser},
 		flagApp, flagServer,
 	}, Run: passwordSet},
-	{Name: "rm", Does: "Let everyone in again", Flags: []Flag{flagApp, flagServer, flagYes}, Run: passwordRm},
+	{Name: "rm", Needs: []string{"app", "server"}, Does: "Let everyone in again", Flags: []Flag{flagApp, flagServer, flagYes}, Run: passwordRm},
 }}
 
 func password(ctx context.Context, c *Call) error {
@@ -69,10 +69,7 @@ type appPassword struct {
 func passwordSet(ctx context.Context, c *Call) error {
 	stdin, stdout := c.Stdin, c.Stdout
 	user := cmp.Or(c.Flag("user"), daemon.PasswordUser)
-	app, _, err := appFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	app := c.App()
 	secret, err := readPassword(ctx, stdin, app)
 	if err != nil {
 		return err
@@ -90,10 +87,7 @@ func passwordSet(ctx context.Context, c *Call) error {
 
 func passwordRm(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
-	app, _, err := appFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	app := c.App()
 	if err := confirm(ctx, c.Yes(), fmt.Sprintf("Let everyone into %s on %s, without a password?", app, c.Server())); err != nil {
 		return err
 	}

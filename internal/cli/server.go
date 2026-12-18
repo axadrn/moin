@@ -22,16 +22,16 @@ import (
 
 var serverThing = Thing{Name: "server", Does: "Your servers", Actions: []Action{
 	{Does: "Your servers, and if " + cloudName + " watches them", Flags: []Flag{flagJSON}, Run: listServersCommand},
-	{Name: "add", Args: "<user@host>", Does: "Add a server. A new one gets " + build.Name + " and a name", Flags: []Flag{
+	{Name: "add", Args: "<user@host>", Asks: []Ask{{"Which server, as user@host?", ""}}, Does: "Add a server. A new one gets " + build.Name + " and a name", Flags: []Flag{
 		{"name", "<name>", "the name of a new server, like web-1; asked on a terminal"},
 		flagYes,
 	}, Run: addServer},
-	{Name: "rm", Does: "Forget one. Nothing changes on it", Flags: []Flag{flagServer, flagYes}, Run: removeServer},
-	{Name: "secure", Does: "SSH only over Tailscale. A firewall for the rest", Flags: []Flag{
+	{Name: "rm", Needs: []string{"server"}, Does: "Forget one. Nothing changes on it", Flags: []Flag{flagServer, flagYes}, Run: removeServer},
+	{Name: "secure", Needs: []string{"server"}, Does: "SSH only over Tailscale. A firewall for the rest", Flags: []Flag{
 		{"tunnel", "off", "off: the web on ports 80 and 443 again, not through the tunnel"},
 		flagServer,
 	}, Run: secure},
-	{Name: "update", Does: "Update only this server, to this CLI's version", Flags: []Flag{flagServer}, Run: updateServerCommand},
+	{Name: "update", Needs: []string{"server"}, Does: "Update only this server, to this CLI's version", Flags: []Flag{flagServer}, Run: updateServerCommand},
 }}
 
 const statusTimeout = 15 * time.Second
@@ -70,7 +70,10 @@ func readServers() ([]serverLine, error) {
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
-	return parseServers(string(body)), err
+	if err != nil {
+		return nil, err
+	}
+	return parseServers(file, string(body))
 }
 
 func loadServers() ([]string, error) {
@@ -110,33 +113,27 @@ func knownServer(name string) (string, error) {
 	return "", fmt.Errorf("no server by that name on this laptop.%s Add it: `%s server add <user@host>`", yours, build.Name)
 }
 
-func parseServers(text string) []serverLine {
+func parseServers(file, text string) ([]serverLine, error) {
 	var lines []serverLine
+	number := 0
 	for each := range strings.Lines(text) {
+		number++
 		fields := strings.Fields(each)
 		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
 			continue
 		}
-		line := serverLine{name: fields[0], target: fields[0]}
-		switch len(fields) {
-		case 1, 2:
-			if _, host, found := strings.Cut(fields[0], "@"); found {
-				line.name = host
-			}
-			if len(fields) == 2 {
-				line.address = fields[1]
-			}
-		default:
-			line.target = fields[1]
-			if fields[2] != "-" {
-				line.address = fields[2]
-			}
+		if len(fields) != 3 {
+			return nil, fmt.Errorf("%s line %d has the old form `%s`. Remove that line, then add the server again: `%s server add %s`", file, number, strings.Join(fields, " "), build.Name, fields[0])
+		}
+		line := serverLine{name: fields[0], target: fields[1]}
+		if fields[2] != "-" {
+			line.address = fields[2]
 		}
 		if !slices.ContainsFunc(lines, func(old serverLine) bool { return old.name == line.name }) {
 			lines = append(lines, line)
 		}
 	}
-	return lines
+	return lines, nil
 }
 
 func saveServer(line serverLine) error {
@@ -228,10 +225,7 @@ func outdatedLine(w io.Writer, server, latest string) string {
 func addServer(ctx context.Context, c *Call) error {
 	stdin, stdout := c.Stdin, c.Stdout
 	name := c.Flag("name")
-	word, err := c.oneArg()
-	if err != nil {
-		return err
-	}
+	word := c.Args[0]
 	lines, err := readServers()
 	if err != nil {
 		return err
@@ -246,26 +240,30 @@ func addServer(ctx context.Context, c *Call) error {
 	if err != nil {
 		return err
 	}
-	var status daemon.Status
-	tooOld := false
-	if info.version != "" {
-		var said struct {
-			daemon.Status
-			Name *string `json:"name"`
+	if info.version != "" && info.version != build.Version {
+		if build.IsRelease(info.version) && build.NewerVersion(oldestServer, info.version) {
+			return fmt.Errorf("%s runs %s %s, too old for this CLI. Download %s %s from %s/tag/%s, run its `update --server %s`, then `%s server add %s` again", line.target, build.Name, info.version, build.Name, oldestServer, build.Releases, oldestServer, line.target, build.Name, line.target)
 		}
-		if err := sshJSON(ctx, server, []string{"apps"}, nil, &said); err != nil {
+		if build.NewerVersion(info.version, build.Version) {
+			return fmt.Errorf("%s runs %s %s, newer than this CLI. Run `%s update`, then add it again: `%s server add %s`", line.target, build.Name, info.version, build.Name, build.Name, line.target)
+		}
+		if err := confirm(ctx, c.Yes(), fmt.Sprintf("%s runs %s %s. Update it to %s?", line.target, build.Name, info.version, build.Version)); err != nil {
 			return err
 		}
-		status, tooOld = said.Status, said.Name == nil
-		if !tooOld {
-			status.Name = *said.Name
+		if err := updateServer(ctx, server, info, stdin, stdout); err != nil {
+			return err
+		}
+		info.version = build.Version
+	}
+	var status daemon.Status
+	if info.version != "" {
+		if err := sshJSON(ctx, server, []string{"apps"}, nil, &status); err != nil {
+			return err
 		}
 	}
 	switch {
 	case status.Name != "" && !daemon.ValidServerName(status.Name):
 		return fmt.Errorf("the server calls itself %q, which cannot name a server. Fix name: in its /etc/%s/config.yml", status.Name, build.Name)
-	case tooOld:
-		return fmt.Errorf("%s runs %s %s, which does not say its name. Whoever has it on their laptop updates it first: `%s server update --server <name>`. Then add it again: `%s server add %s`", line.target, build.Name, info.version, build.Name, build.Name, line.target)
 	case status.Name == "":
 		if name, err = askName(ctx, line.target, name); err != nil {
 			return err
@@ -282,9 +280,6 @@ func addServer(ctx context.Context, c *Call) error {
 		if err := setUp(ctx, server, name, info, c.Yes(), stdin, stdout); err != nil {
 			return err
 		}
-	}
-	if info.version != "" {
-		warnOtherVersion(stdout, name, info.version)
 	}
 	if reach := tailnetAddress(ctx, server); reach != "" {
 		line.address = reach
@@ -328,10 +323,7 @@ func nameFree(name, target string) error {
 
 func removeServer(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
-	server, _, err := serverFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	server := c.Server()
 	if _, ok := onTerminal(ctx); !c.Yes() && !ok {
 		return fmt.Errorf("this forgets %s on this laptop. Without a terminal, add --yes. Type: `%s server rm --server %s --yes`", server, build.Name, server)
 	}

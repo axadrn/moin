@@ -18,6 +18,7 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
@@ -51,10 +52,7 @@ func offerClose(ctx context.Context, server string, stdin io.Reader, stdout io.W
 func secure(ctx context.Context, c *Call) error {
 	stdin, stdout := c.Stdin, c.Stdout
 	tunnel := c.Flag("tunnel")
-	server, _, err := serverFlags(ctx, c, 0)
-	if err != nil {
-		return err
-	}
+	server := c.Server()
 	if tunnel != "" && tunnel != "off" {
 		return fmt.Errorf("--tunnel takes only off: %s", c.usage())
 	}
@@ -168,7 +166,7 @@ func printSecurity(stdout io.Writer, server string, change daemon.Secure, now da
 		return
 	}
 	if !now.Tailnet.KeyExpiry.IsZero() {
-		note(stdout, "Its Tailscale key expires on "+now.Tailnet.KeyExpiry.Local().Format("January 2")+", then SSH stops. "+daemon.KeyExpiryHint(now.Tailnet.Name))
+		note(stdout, "Its Tailscale key expires on "+human.Day(now.Tailnet.KeyExpiry)+", then SSH stops. "+daemon.KeyExpiryHint(now.Tailnet.Name))
 	}
 	hint(stdout, "Locked out one day? In your provider's web console:", remoteBinary+" daemon unlock")
 }
