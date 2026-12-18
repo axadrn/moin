@@ -91,7 +91,7 @@ No moin runs on it. The provider's firewall keeps every port shut. It lets in on
 
 ## How moin.run goes live
 
-`cloud/deploy/update.sh` is moin.run's own script. If you run moin, you never need it: you update with `moin update --server <server>`, and a watcher of your own runs with `moin watcher run`.
+`cloud/deploy/update.sh` is moin.run's own script. If you run moin, you never need it: you update with `moin update --server <server>`.
 
 ### What GitHub does
 
@@ -270,7 +270,7 @@ NODE_PATH="$HOME/.cache/brand/node_modules" node scripts/brand/build.cjs
 
 ## Updates
 
-Nothing updates by itself. Not the CLI, not a server, not a watcher.
+Nothing updates by itself. Not the CLI, not a server.
 
 - `moin update` updates the CLI on your laptop, from the GitHub release, after it checked the signature.
 - `moin update --server my-server` puts that same version on the server. The CLI downloads it, checks its signature, and sends it over SSH. The server checks its hash before it swaps the file, then restarts the daemon. Your apps keep running.

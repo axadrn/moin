@@ -13,10 +13,12 @@ moin keeps the doors shut. And no service holds a key to your server: only you d
 
 Whoever can SSH to it as root. Nobody else.
 
-- Not a watcher, not moin cloud, not us. They only receive reports, and moin cloud copies.
-- The daemon acts on nothing a watcher answers, with one exception. After a copy, moin cloud answers with one address to upload that copy to. The daemon uses it only over https, only to a public address, for one PUT, and follows no redirect.
+- Not moin cloud, not us. They only receive reports, and moin cloud copies.
+- The daemon acts on nothing moin cloud answers, with one exception. After a copy, moin cloud answers with one address to upload that copy to. The daemon uses it only over https, only to a public address, for one PUT, and follows no redirect.
 - Every SSH user who may run moin is as strong as root on that server. For a user who is not root, moin runs `sudo` by itself. That needs sudo without a password.
 - With `moin follow`, whoever can push to the branch it follows can deploy too. [Deploy from CI](/docs/deploy#deploy-from-ci)
+
+Alerts when a server dies come from moin cloud. A dead server can't send them itself. Without moin cloud, point any uptime monitor, like UptimeRobot, at your domains. Everything that runs on your own server stays free and open source. [moin cloud](/docs/cloud#without-moin-cloud)
 
 ## The team
 
@@ -180,9 +182,9 @@ moin update --server my-server
 - `moin update` updates the CLI on your laptop.
 - `moin update --server my-server` puts that same version on the server, over SSH. Your apps keep running.
 - A server older than v1.0.0-beta.48 is too old for `moin update --server`. Download moin v1.0.0-beta.48 from [GitHub](https://github.com/axadrn/moin/releases/tag/v1.0.0-beta.48), run its `update --server my-server`, then `moin update --server my-server` again. Do not uninstall moin or add the server again.
-- Once an hour at most the CLI asks GitHub for the newest release, and says so when one is out. You decide when. A watcher you run asks GitHub the same, once an hour. `MOIN_NO_UPDATE_CHECK=1` turns it off, on your laptop and where the watcher runs. [New versions](/docs/cli#new-versions)
-- `moin deploy` says so when the server runs another version than your CLI. The watcher's pages show the version of each server.
-- A server that runs an older moin than the newest release is outdated. `moin servers`, the terminal UI and the watcher's pages say so.
+- Once an hour at most the CLI asks GitHub for the newest release, and says so when one is out. You decide when. `MOIN_NO_UPDATE_CHECK=1` turns it off, on your laptop. [New versions](/docs/cli#new-versions)
+- `moin deploy` says so when the server runs another version than your CLI. moin cloud's pages show the version of each server.
+- A server that runs an older moin than the newest release is outdated. `moin servers`, the terminal UI and moin cloud's pages say so.
 
 Each release is signed. moin checks the signature before it installs anything. The signing key never leaves a protected place in GitHub: only a release tag reaches it, and only after a maintainer approves.
 
@@ -224,22 +226,22 @@ sha256sum --check --ignore-missing SHA256SUMS
 
 You want `Good "moin-release" signature`, then `OK` next to the binary. On a Mac, `shasum -a 256 --check --ignore-missing SHA256SUMS`. Anything else: do not run it.
 
-## If a watcher is hacked
+## If moin cloud is hacked
 
-A watcher only listens. If someone takes it over:
+moin cloud only listens. If someone takes it over:
 
 - **They see** the names of your servers and apps, your domains, and when backups and checks ran.
-- **They see** your alert channels as reports come in: the Telegram bot token and chat, the Slack, Discord or webhook addresses, and for an email the SMTP server, user and password you set with `moin alerts add`. A watcher holds them only in memory so it can alert you when the server can't, never on disk or in a database. A stolen database or backup holds none.
+- **They see** your alert channels as reports come in: the Telegram bot token and chat, the Slack, Discord or webhook addresses, and for an email the SMTP server, user and password you set with `moin alerts add`. moin cloud holds them only in memory so it can alert you when the server can't, never on disk or in a database. A stolen database or backup holds none.
 - **They can** post to those channels, and send mail as that SMTP user. Nothing more: a channel reaches no server. So give moin channels of their own: a bot, a webhook, an SMTP user that can only send. Make a new bot token, webhook or SMTP password, then `moin alerts rm` the old one and `moin alerts add` the new.
-- **They can** silence its alerts. So run two watchers, best at two providers.
+- **They can** silence its alerts. Your servers keep running, and their own alerts still go out while they live.
 - **They can't** reach any server. A daemon sends reports out, and acts on nothing that comes back. The one exception is the upload address of a copy, above: the most a false one gets is an encrypted copy.
 
-What a watcher holds:
+What moin cloud holds:
 
-- **Your own watcher and moin cloud** keep alert channels only in memory, from the last report, never on disk or in a database. A stolen database or backup holds none. After a restart, alerts go to the watcher's own channel until the server reports again.
-- **Both** send a server's alerts only to public addresses: a webhook over `https://`, an email through a public SMTP server. They follow no redirect. A report can't make a watcher reach its own network.
+- **moin cloud** keeps alert channels only in memory, from the last report, never on disk or in a database. A stolen database or backup holds none.
+- **It sends** a server's alerts only to public addresses: a webhook over `https://`, an email through a public SMTP server. It follows no redirect. A report can't make moin cloud reach its own network.
 - **An email** goes out only after the SMTP server turned on TLS with STARTTLS. Without it nothing is sent, the password least of all.
-- **On the way**, a report goes only over HTTPS, or inside your tailnet.
+- **On the way**, a report goes only over HTTPS.
 
 ## If a server is hacked
 
@@ -255,7 +257,7 @@ Almost all crypto is built from four building blocks:
 | --- | --- | --- | --- |
 | **A mailbox.** Anyone drops a letter in with the public key. Only the private key opens it. | Asymmetric crypto: a public key you share, and a private key you keep | Agreeing on a key with someone you never met. Signing: only the private key can sign, and anyone with the public key can check it | SSH and Tailscale, backups with age (a tool that encrypts files), the key exchange of HTTPS, the signature on each release |
 | **A safe with one key.** The same key locks and opens it. | Symmetric crypto: AES, ChaCha20 | Encrypting lots of data fast | The content of each backup copy, and the data over SSH, Tailscale and HTTPS once a key is agreed |
-| **A meat grinder.** It turns anything into a fingerprint, called a hash. Nothing turns it back. | A hash: SHA-256, bcrypt. HMAC is a fingerprint with a secret in it | Storing passwords. Checking that nothing was changed | The tokens moin cloud keeps, the app password, the watcher's sign-in cookie, the signature on webhook alerts, the sums of each download |
+| **A meat grinder.** It turns anything into a fingerprint, called a hash. Nothing turns it back. | A hash: SHA-256, bcrypt. HMAC is a fingerprint with a secret in it | Storing passwords. Checking that nothing was changed | The tokens moin cloud keeps, the app password, the signature on webhook alerts, the sums of each download |
 | **A die nobody can predict.** Real chance. | Cryptographic random numbers: Go's `crypto/rand` | Making keys and tokens | Every key, token and password moin makes |
 
 There are more kinds, built for special jobs. Secret sharing splits a key, so that any two of three people can open it together. A zero-knowledge proof shows you know something without saying what. Homomorphic encryption computes on data that stays encrypted. moin uses none of them.
@@ -269,13 +271,12 @@ A quantum computer could one day open the mailbox kind. The other three hold.
 | Downloads | that a file is whole | SHA-256 sums of each release, and of the Railpack moin fetches | yes |
 | SSH | your commands to the server | the `ssh` of your system. With sshd, [OpenSSH 9.0](https://www.openssh.org/txt/release-9.0) and newer pick sntrup761x25519, [10.0](https://www.openssh.org/txt/release-10.0) and newer mlkem768x25519. Tailscale SSH offers mlkem768x25519 first, from [Go's SSH](https://github.com/golang/crypto/blob/v0.59.0/ssh/common.go) | depends on your ssh |
 | Tailscale | the private network to your server | [WireGuard](https://www.wireguard.com/protocol/): Curve25519, ChaCha20-Poly1305 | not yet |
-| TLS moin makes | reports to watchers, copies to your bucket and moin cloud, the CLI to moin cloud and GitHub, webhook alerts. Email alerts over SMTP with STARTTLS | Go's TLS as it comes, which offers X25519MLKEM768 first | depends on the other side |
+| TLS moin makes | reports to moin cloud, copies to your bucket and moin cloud, the CLI to moin cloud and GitHub, webhook alerts. Email alerts over SMTP with STARTTLS | Go's TLS as it comes, which offers X25519MLKEM768 first | depends on the other side |
 | Your apps' HTTPS | visitors on ports 80 and 443 | Traefik 3.6, with [Go's TLS as it comes](https://github.com/traefik/traefik/blob/v3.6.25/pkg/tls/tlsmanager.go), X25519MLKEM768 first. Certificates from Let's Encrypt, signed with [RSA 4096](https://doc.traefik.io/traefik/reference/install-configuration/tls/certificate-resolvers/acme/) | the key exchange depends on the browser. The certificates: not yet |
 | Cloudflare Tunnel | the web of your apps through Cloudflare | cloudflared [prefers X25519MLKEM768](https://github.com/cloudflare/cloudflared/blob/2026.9.3/crypto/doc.go) to Cloudflare, with a classic fallback | yes, unless it falls back |
 | moin cloud | sign-in links, sessions, the tokens of your servers | random, and kept only as a SHA-256 fingerprint | yes |
 | App password | the password page in front of an app | a bcrypt hash. Never the password | yes |
-| Watcher | its sign-in cookie | HMAC-SHA256, with a key from your password | yes |
-| Webhook alerts | that an alert comes from your watcher | an HMAC-SHA256 signature | yes |
+| Webhook alerts | that an alert comes from your server or moin cloud | an HMAC-SHA256 signature | yes |
 | Deploy key | a branch moin follows, read only | an Ed25519 key, made with `ssh-keygen` | not yet |
 | Secrets on your server | env vars, the config, keys | plain files that only root can read, [below](#where-your-secrets-live). moin does not encrypt them on top | nothing to break |
 | Random values | keys, tokens, passwords moin makes | Go's `crypto/rand` | yes |
@@ -293,7 +294,7 @@ On your server, and only there. Root only.
 | File | What is in it |
 | --- | --- |
 | `/var/lib/moin/apps/<app>/app.env` | the env vars of one app |
-| `/etc/moin/config.yml` | the bucket key, the alert tokens and SMTP passwords, the watcher tokens, the Cloudflare Tunnel token |
+| `/etc/moin/config.yml` | the bucket key, the alert tokens and SMTP passwords, the token of moin cloud, the Cloudflare Tunnel token |
 | `/etc/moin/backup.key` | the server's own backup key, which opens its copies |
 | `/var/lib/moin/apps/<app>/deploy.key` | the read-only deploy key of an app that follows a branch |
 | `/root/.docker/config.json` | the logins of the private registries, from `moin registry set`. Mode 600 |

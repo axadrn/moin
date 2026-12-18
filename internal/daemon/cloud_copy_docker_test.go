@@ -77,6 +77,7 @@ func TestCloudCopySQLite(t *testing.T) {
 	beforeCopy, beforeWatcher := copyClient, watcherClient
 	copyClient, watcherClient = cloud.Client(), cloud.Client()
 	defer func() { copyClient, watcherClient = beforeCopy, beforeWatcher }()
+	t.Setenv("MOIN_CLOUD_URL", cloud.URL)
 	test.b.configure(Config{Name: "prod", Bucket: test.bucket, BackupKey: &BackupKey{Public: test.yours.Recipient().String()},
 		Watchers: []Watcher{{URL: cloud.URL, Token: "cloud-token"}}, Backups: Backups{Apps: map[string]Schedule{app: {Every: "15m", Keep: "1d"}}}})
 

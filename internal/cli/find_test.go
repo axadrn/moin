@@ -32,7 +32,6 @@ func TestStopsNeverPrintWhatYouTyped(t *testing.T) {
 	}
 	const secret = "hunter22"
 	for _, args := range [][]string{
-		{"watcher", "connect", "root@prod", "https://watcher.example.com", secret},
 		{"alerts", "add", "root@prod", "telegram", "--token", secret},
 		{"alerts", "add", "root@prod", "slack", "--url", "https://hooks.example.com/" + secret},
 		{"env", "set", "API_KEY", secret, "--server", "root@prod"},
@@ -53,15 +52,11 @@ func TestStopsNeverPrintWhatYouTyped(t *testing.T) {
 		{"logs", secret, "--app", "shop", "--server", "root@prod"},
 		{"exec", "--app", "shop", "--server", "root@prod", "--", "--app", secret},
 		{"sql", "select '" + secret + "'", "--app", "shop"},
-		{"watcher", "connect", "https://watcher.example.com", secret},
-		{"watcher", "connect", "https://watcher.example.com", secret, "--server", "root@prod"},
-		{"watcher", "connect", "prod", "https://watcher.example.com", secret},
 		{"alerts", "add", "slack", "--url", "https://hooks.example.com/" + secret},
 		{"alerts", "add", "telegram", "--token", secret, "--server", "root@prod"},
 		{"registry", "set", "ghcr.io", "you", secret},
 		{"keys", "rm", secret},
 		{"update", secret},
-		{"watcher", "token", secret},
 		{"secure", "--server", secret},
 		{"logs", "--app", "shop", "--server", secret},
 	} {

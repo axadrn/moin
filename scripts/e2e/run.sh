@@ -24,8 +24,6 @@ shop_url=https://$shop.$(dashed "$prod_ip").sslip.io
 second_shop_url=https://$shop.$(dashed "$second_ip").sslip.io
 hello_url=https://$hello.$(dashed "$prod_ip").sslip.io
 tools_url=https://$tools.$(dashed "$prod_ip").sslip.io
-watcher_url=https://watcher-$run.$(dashed "$second_ip").sslip.io
-watcher_password=e2e-watcher-password
 bucket_secret=e2e-bucket-secret
 
 cat >"$work/ssh_config" <<EOF
@@ -141,7 +139,6 @@ git_app() {
 
 commit() { git -c user.name=ada -c user.email=ada@example.com commit -qam "$1"; }
 
-hooks() { ssh second cat /root/hooks.log; }
 
 prepare_second() {
     set -e
@@ -156,8 +153,6 @@ EOF
         ssh second 'echo s3.bucket.create -name backups | docker exec -i bucket weed shell >/dev/null 2>&1; echo s3.bucket.list | docker exec -i bucket weed shell 2>/dev/null' | grep -q backups && break
         sleep 3
     done
-    ssh second 'cat > /root/hook.py && systemd-run --unit e2e-hook python3 /root/hook.py 8099 /root/hooks.log && touch /root/hooks.log' <"$here/hook.py" >/dev/null 2>&1
-    ssh second "docker run -d --name proxy --network host caddy:2 caddy reverse-proxy --from ${watcher_url#https://} --to 127.0.0.1:8080" >/dev/null
     echo "second is ready"
 }
 
@@ -270,45 +265,13 @@ expect "moin backups confirm --server prod opens a fresh copy here, with your ke
 expect "moin backups --server prod says the key is confirmed" '"confirmed": *true' moin backups --server prod --json
 refuse "moin no longer asks for it" "backup key" moin
 
-step "5. A watcher on second"
-ssh second "mkdir -p /etc/moin && umask 077 && cat > /etc/moin/watcher.yml" <<EOF
-password: $watcher_password
-alerts:
-  - kind: webhook
-    url: http://127.0.0.1:8099/hook
-EOF
-ssh second 'cat > /etc/systemd/system/moin-watcher.service && systemctl daemon-reload && systemctl start moin-watcher' <<'EOF'
-[Service]
-ExecStart=/usr/local/bin/moin watcher run --listen 127.0.0.1:8080
-Restart=always
-EOF
-eventually 120 "moin watcher run answers over HTTPS with its sign-in page" "password" get -L "$watcher_url/"
-expect "the watcher signs in with its password" "" get -o /dev/null -c "$work/watcher.cookies" -d "password=$watcher_password" "$watcher_url/login"
-grep -q moin-watcher "$work/watcher.cookies" || fail "the watcher sets its cookie on sign-in"
-line=$(ssh second moin watcher token --server prod --url "$watcher_url" | grep 'watcher connect .* --server prod')
-token=$(printf '%s' "$line" | awk '{print $5}')
-[ -n "$token" ] || fail "moin watcher token --server prod prints the connect line" "$line"
-pass "moin watcher token --server prod prints: ${line/$token/<token>}"
-ssh second "printf 'servers:\n  prod: %s\n' $token >> /etc/moin/watcher.yml && systemctl restart moin-watcher"
-expect "moin watcher connect --server prod" "prod reports to $watcher_url" moin watcher connect "$watcher_url" "$token" --server prod
-expect "moin servers shows the watcher" "${watcher_url#https://}" moin servers
-expect "moin watcher lists the watcher prod reports to" "${watcher_url#https://}" moin watcher
-expect "moin watcher --json lists it" "$watcher_url" moin watcher --json
-eventually 150 "a report arrived: the page shows prod and $shop" "$shop" get -b "$work/watcher.cookies" "$watcher_url/"
-ssh second 'truncate -s 0 /root/hooks.log'
-ssh prod systemctl stop moin-daemon
-pass "prod's daemon stopped"
-eventually 330 "the watcher alerted the silence to the webhook" "prod stopped reporting" hooks
-ssh prod systemctl start moin-daemon
-eventually 150 "and that prod reports again" "prod reports again" hooks
-
-step "6. An app of the catalog"
+step "5. An app of the catalog"
 cd "$work" || exit 1
 expect "moin deploy --app $tools --server prod --catalog it-tools" "$tools v[0-9]+ is live" moin deploy --app "$tools" --server prod --catalog it-tools
 eventually 120 "it-tools answers over HTTPS" "<html|<!DOCTYPE" get "$tools_url/"
 cd "$work/$shop" || exit 1
 
-step "7. The team: keys, and a sudo user"
+step "6. The team: keys, and a sudo user"
 ssh-keygen -q -t ed25519 -N '' -C anna@e2e -f "$work/anna"
 ssh-keygen -q -t ed25519 -N '' -C bob@e2e -f "$work/bob"
 anna() { ssh -i "$work/anna" -o IdentitiesOnly=yes -o IdentityAgent=none prod true; }
@@ -350,7 +313,7 @@ refuse "moin servers rm prod, the server as a word, never acts" "forgot prod" ad
 refuse "moin servers rm --server prod without a terminal and --yes forgets nothing" "forgot prod" ada_moin servers rm --server prod
 expect "moin servers rm --server prod --yes, on ada's laptop" "forgot prod" ada_moin servers rm --server prod --yes
 
-step "8. Images: a public one, a rollback"
+step "7. Images: a public one, a rollback"
 whoami=whoami-$run
 whoami_url=https://$whoami.$(dashed "$prod_ip").sslip.io
 git_app whoami "$whoami"
@@ -363,7 +326,7 @@ expect "moin rollback --app $whoami" "$whoami" moin rollback --app "$whoami" --s
 eventually 60 "the old image answers after the rollback" "Hostname:" get "$whoami_url/"
 cd "$work/$shop" || exit 1
 
-step "9. A private registry on second: login, deploy, follow a tag"
+step "8. A private registry on second: login, deploy, follow a tag"
 registry=$second_ip:5000
 reg_user=ada
 reg_pass=e2e-registry-password
@@ -400,7 +363,7 @@ expect "moin follow rm --app $reg_app" "$reg_app no longer follows" moin follow 
 expect "moin registry rm $registry --server prod" "prod is logged out of $registry" moin registry rm "$registry" --server prod --yes
 cd "$work/$shop" || exit 1
 
-step "10. Alerts on the server itself, to a webhook on prod"
+step "9. Alerts on the server itself, to a webhook on prod"
 ssh prod 'cat > /root/hook.py && systemd-run --unit e2e-hook python3 /root/hook.py 8098 /root/prod-hooks.log && touch /root/prod-hooks.log' <"$here/hook.py" >/dev/null 2>&1 || fail "start a webhook on prod"
 prod_hooks() { ssh prod cat /root/prod-hooks.log; }
 expect "moin alerts --server prod lists nobody" "Alerts nobody" moin alerts --server prod
@@ -411,11 +374,10 @@ expect "moin alerts rm 1 --server prod" "Removed alert 1" moin alerts rm 1 --ser
 refuse "moin alerts --server prod lists nothing" "webhook" moin alerts --server prod --json
 ssh prod 'systemctl stop e2e-hook'
 
-step "11. prod is gone: its copy on another server, with only your key"
+step "10. prod is gone: its copy on another server, with only your key"
 cd "$work/$shop" || exit 1
 ssh prod 'systemctl stop moin-daemon && rm /etc/moin/backup.key'
 pass "prod's key is gone: only yours opens its copies now"
-ssh second 'systemctl stop moin-watcher && docker rm -f proxy' >/dev/null
 expect "moin servers add second --name second starts its daemon" "This is second" moin servers add second --name second --yes
 expect "moin deploy --app $shop --server second puts $shop on a server that never had it" "$shop v[0-9]+ is live" moin deploy --app "$shop" --server second
 set_bucket second

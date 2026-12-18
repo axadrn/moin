@@ -50,7 +50,7 @@ Right after, moin shows your backup key, once, and asks you to paste it back. [Y
 - The key lives on the server, in `/etc/moin/config.yml`, readable only by root. [Server config](/docs/config#bucket)
 - `moin backups --server my-server` shows what is set on top, never the secret. It checks the lock again, and `--json` says `"locked": true`.
 
-Without a bucket and without [moin cloud](#copies-to-moin-cloud), moin copies nothing. `moin backups --server my-server` says so: `my-server has no bucket yet, and no watcher takes its copies. Nothing is backed up.` And `moin` shows a `!` line for each app with a database: `my-app: no backup yet.`
+Without a bucket and without [moin cloud](#copies-to-moin-cloud), moin copies nothing. `moin backups --server my-server` says so: `my-server has no bucket yet, and moin cloud does not keep its copies. Nothing is backed up.` And `moin` shows a `!` line for each app with a database: `my-app: no backup yet.`
 
 `moin backups --server my-server` says on top where the copies go, your bucket, moin cloud or both, and when the daily check last restored a copy of every database:
 

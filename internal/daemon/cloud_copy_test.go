@@ -95,6 +95,7 @@ func newFakeCloud(t *testing.T) *fakeCloud {
 	}))
 	t.Cleanup(site.Close)
 	cloud.watcher = Watcher{URL: site.URL, Token: "cloud-token"}
+	t.Setenv("MOIN_CLOUD_URL", site.URL)
 	return cloud
 }
 

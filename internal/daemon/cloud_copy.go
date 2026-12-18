@@ -43,49 +43,37 @@ func takesCopies(ctx context.Context, watcher Watcher) bool {
 	return err == nil && status < 500 && status != http.StatusNotFound && status != http.StatusPaymentRequired && status != http.StatusUnauthorized
 }
 
-func takingCopies(ctx context.Context, watchers []Watcher) []Watcher {
-	var taking []Watcher
-	for _, watcher := range watchers {
-		_, status, err := callWatcher(ctx, watcher, "/api/copies", copyStart{})
-		if err == nil && (status == http.StatusNotFound || status == http.StatusPaymentRequired) {
-			continue
-		}
-		taking = append(taking, watcher)
+func takingCopies(ctx context.Context, watcher *Watcher) *Watcher {
+	if watcher == nil {
+		return nil
 	}
-	return taking
+	_, status, err := callWatcher(ctx, *watcher, "/api/copies", copyStart{})
+	if err == nil && (status == http.StatusNotFound || status == http.StatusPaymentRequired) {
+		return nil
+	}
+	return watcher
 }
 
-func (b *backups) toCloud(ctx context.Context, app string, database protocol.Database, id string, file *os.File, watchers []Watcher) error {
+func (b *backups) toCloud(ctx context.Context, app string, database protocol.Database, id string, file *os.File, watcher Watcher) error {
 	info, err := file.Stat()
 	if err != nil {
 		return err
 	}
 	at, _ := protocol.CopyTime(id)
 	start := copyStart{App: app, Database: database.Path, MadeAt: at, Size: info.Size()}
-	sent, failed := false, error(nil)
-	for _, watcher := range watchers {
-		upload, err := startCopy(ctx, watcher, start)
-		if errors.Is(err, errTakesNoCopies) {
-			continue
-		}
-		if err == nil {
-			err = sendCopy(ctx, watcher, upload, file, start.Size)
-		}
-		if err != nil {
-			slog.Warn("cloud copy: the watcher got no copy", "app", app, "copy", id, "error", err)
-			failed = err
-			continue
-		}
-		sent = true
-		slog.Info("cloud copy: sent", "app", app, "database", database.Path, "copy", id, "size", start.Size)
+	upload, err := startCopy(ctx, watcher, start)
+	if errors.Is(err, errTakesNoCopies) {
+		return errNoTaker
 	}
-	switch {
-	case sent:
-		return nil
-	case failed != nil:
-		return failed
+	if err == nil {
+		err = sendCopy(ctx, watcher, upload, file, start.Size)
 	}
-	return errNoTaker
+	if err != nil {
+		slog.Warn("cloud copy: "+build.Name+" cloud got no copy", "app", app, "copy", id, "error", err)
+		return err
+	}
+	slog.Info("cloud copy: sent", "app", app, "database", database.Path, "copy", id, "size", start.Size)
+	return nil
 }
 
 func startCopy(ctx context.Context, watcher Watcher, start copyStart) (copyUpload, error) {

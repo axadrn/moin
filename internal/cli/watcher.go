@@ -2,21 +2,16 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"net/http"
 	"os"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/ui/terminal"
-	"github.com/axadrn/moin/internal/watcher"
 )
 
 func watcherCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
@@ -25,10 +20,6 @@ func watcherCommand(ctx context.Context, args []string, stdin io.Reader, stdout 
 		verb = args[0]
 	}
 	switch verb {
-	case "run":
-		return watcherRun(ctx, args[1:])
-	case "token":
-		return watcherToken(ctx, args[1:], stdout)
 	case "connect":
 		return watcherConnect(ctx, args[1:], stdin, stdout)
 	case "disconnect":
@@ -47,18 +38,18 @@ func watcherCommand(ctx context.Context, args []string, stdin io.Reader, stdout 
 }
 
 type serverWatchers struct {
-	Server   string   `json:"server"`
-	Watchers []string `json:"watchers"`
-	Error    string   `json:"error,omitempty"`
+	Server string `json:"server"`
+	Cloud  bool   `json:"cloud"`
+	Error  string `json:"error,omitempty"`
 }
 
 func watcherList(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("watcher", "watcher [--json], or watcher connect|disconnect|logout|run|token").withJSON()
+	flags := newFlags("watcher", "watcher [--json], or watcher connect|disconnect|logout").withJSON()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() > 0 {
-		return fmt.Errorf("unknown command %q. `%s watcher` takes connect, disconnect, logout, run or token", flags.Arg(0), build.Name)
+		return fmt.Errorf("unknown command %q. `%s watcher` takes connect, disconnect or logout", flags.Arg(0), build.Name)
 	}
 	list, err := loadServers()
 	if err != nil {
@@ -67,11 +58,11 @@ func watcherList(ctx context.Context, args []string, stdout io.Writer) error {
 	servers := []serverWatchers{}
 	toCloud := ""
 	for _, row := range askServers(ctx, list) {
-		server := serverWatchers{Server: row.server, Watchers: row.status.Watchers}
+		server := serverWatchers{Server: row.server, Cloud: row.status.Cloud}
 		if row.err != nil {
 			server.Error = explain(row.err)
 		}
-		if slices.Contains(server.Watchers, cloudURL()) {
+		if server.Cloud {
 			toCloud = row.server
 		}
 		servers = append(servers, server)
@@ -115,20 +106,13 @@ func printWatchers(stdout io.Writer, servers []serverWatchers) {
 			rows = append(rows, []string{terminal.Bold.Render(server.Server), terminal.Muted.Render(server.Error)})
 			continue
 		}
-		watchers := terminal.Warning.Render(daemon.NoWatcher)
-		if len(server.Watchers) > 0 {
-			names := []string{}
-			for _, address := range server.Watchers {
-				if address == cloudURL() {
-					address = cloudName
-				}
-				names = append(names, address)
-			}
-			watchers = strings.Join(names, ", ")
+		watcher := terminal.Warning.Render(daemon.NoWatcher)
+		if server.Cloud {
+			watcher = cloudName
 		}
-		rows = append(rows, []string{terminal.Bold.Render(server.Server), watchers})
+		rows = append(rows, []string{terminal.Bold.Render(server.Server), watcher})
 	}
-	table(stdout, []string{"SERVER", "WATCHERS"}, rows)
+	table(stdout, []string{"SERVER", "WATCHER"}, rows)
 }
 
 func printCloud(stdout io.Writer, space cloudWorkspace) {
@@ -146,141 +130,25 @@ func printCloud(stdout io.Writer, space cloudWorkspace) {
 }
 
 func watcherConnect(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("watcher connect", "watcher connect [<url> <token>] --server <server>").withServer()
+	flags := newFlags("watcher connect", "watcher connect --server <server>").withServer()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, rest, err := serverFlags(ctx, flags, 2)
+	server, _, err := serverFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}
-	if len(rest) == 0 {
-		return cloudConnect(ctx, server, stdin, stdout)
-	}
-	to := daemon.Watcher{URL: rest[0]}
-	if len(rest) == 2 {
-		to.Token = rest[1]
-	} else if to.Token, err = readSecret(ctx, stdin, "Token of "+to.URL+":"); err != nil {
-		return err
-	} else if to.Token == "" {
-		return errors.New("no token, nothing changed. Type it when asked, or pipe it in")
-	}
-	if err := sendJSON(ctx, server, to, "watchers", "connect"); err != nil {
-		return err
-	}
-	done(stdout, "%s reports to %s every minute", server, to.URL)
-	return nil
+	return cloudConnect(ctx, server, stdin, stdout)
 }
 
 func watcherDisconnect(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newFlags("watcher disconnect", "watcher disconnect [url] --server <server> [--yes]").withServer().withYes()
+	flags := newFlags("watcher disconnect", "watcher disconnect --server <server> [--yes]").withServer().withYes()
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	server, rest, err := serverFlags(ctx, flags, 1)
+	server, _, err := serverFlags(ctx, flags, 0)
 	if err != nil {
 		return err
 	}
-	address := ""
-	if len(rest) == 1 {
-		address = rest[0]
-	}
-	if address == "" || address == cloudURL() {
-		return cloudDisconnect(ctx, server, flags.yes(), stdin, stdout)
-	}
-	question := fmt.Sprintf("Stop the reports of %s to %s? That watcher will say the server is silent.", server, address)
-	if err := confirm(ctx, flags.yes(), question); err != nil {
-		return err
-	}
-	if err := sshRun(ctx, server, hereLine("watchers", "disconnect", address), nil, io.Discard, os.Stderr); err != nil {
-		return err
-	}
-	done(stdout, "%s no longer reports to %s", server, address)
-	return nil
-}
-
-func watcherRun(ctx context.Context, args []string) error {
-	flags := newFlags("watcher run", "watcher run [--listen :8080] [--config "+watcher.DefaultConfig+"] [--dir "+watcher.DefaultDir+"]")
-	listen := flags.String("listen", ":8080", flags.does("listen"))
-	config := flags.String("config", watcher.DefaultConfig, flags.does("config"))
-	dir := flags.String("dir", watcher.DefaultDir, flags.does("dir"))
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	if flags.NArg() > 0 {
-		return flags.wrong()
-	}
-	return watcher.Run(ctx, *listen, *config, *dir)
-}
-
-func askWatcherURL(ctx context.Context) (string, error) {
-	on, ok := onTerminal(ctx)
-	if !ok {
-		return "", errors.New("name the address daemons reach this watcher at with --url, like --url https://watcher.example.com")
-	}
-	address, err := on.input(ctx, "The address daemons reach this watcher at, like https://watcher.example.com:", "")
-	if err == nil && address == "" {
-		err = errors.New("no address, so no token. Name it with --url")
-	}
-	return address, err
-}
-
-func watcherToken(ctx context.Context, args []string, stdout io.Writer) error {
-	flags := newFlags("watcher token", "watcher token --server <server> [--url https://watcher.example.com] [--config "+watcher.DefaultConfig+"]")
-	server := flags.String("server", "", flags.does("server"))
-	address := flags.String("url", "", flags.does("url"))
-	path := flags.String("config", watcher.DefaultConfig, flags.does("config"))
-	if err := flags.parse(args); err != nil {
-		return err
-	}
-	name := *server
-	if flags.NArg() > 0 {
-		return flags.wrong()
-	}
-	if name == "" {
-		return fmt.Errorf("%s watcher token needs --server: the name of the server this token is for, like web-1. Type: `%s`", build.Name, flags.line("", "<server>", 0))
-	}
-	var err error
-	if *address == "" {
-		*address, err = askWatcherURL(ctx)
-		if err != nil {
-			return err
-		}
-	}
-	if err := watcher.CheckName(name); err != nil {
-		return err
-	}
-	config, err := watcher.LoadConfig(*path)
-	fresh := errors.Is(err, fs.ErrNotExist)
-	if err != nil && !fresh {
-		return err
-	}
-	if _, ok := config.Servers[name]; ok {
-		return fmt.Errorf("%s is in %s already. For a new token: delete its line there, run this again and restart the watcher.\nThen on your laptop: %s watcher connect <url> <new token> --server %s", name, *path, build.Name, name)
-	}
-	token := watcher.NewToken()
-	if fresh {
-		fmt.Fprintf(stdout, `1. Save this as %s, then run: chmod 600 %s
-
-password: %s
-servers:
-  %s: %s
-
-`, *path, *path, watcher.NewToken(), name, token)
-	} else {
-		fmt.Fprintf(stdout, `1. Put this line under servers: in %s, then restart the watcher:
-
-  %s: %s
-
-`, *path, name, token)
-	}
-	fmt.Fprintf(stdout, `2. On your laptop, point %s at this watcher:
-
-  %s watcher connect %s %s --server %s
-
-3. Alerts go where you send them, on your laptop:
-
-  %s alerts add telegram --server %s
-`, name, build.Name, *address, token, name, build.Name, name)
-	return nil
+	return cloudDisconnect(ctx, server, flags.yes(), stdin, stdout)
 }

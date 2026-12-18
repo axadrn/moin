@@ -460,17 +460,12 @@ func (m *model) serverFacts(width int) []string {
 			lines = append(lines, fact("", terminal.Accent.Render(command)))
 		}
 	}
-	if len(status.Watchers) == 0 {
+	if status.Cloud {
+		lines = append(lines, fact("Watcher", build.Name+" cloud"))
+	} else {
 		lines = append(lines,
-			fact("Watchers", terminal.Warning.Render(daemon.NoWatcher)),
+			fact("Watcher", terminal.Warning.Render(daemon.NoWatcher)),
 			fact("", terminal.Accent.Render(build.Name+" watcher connect --server "+server.name)))
-	}
-	for index, watcher := range status.Watchers {
-		label := "Watchers"
-		if index > 0 {
-			label = ""
-		}
-		lines = append(lines, fact(label, watcher))
 	}
 	if status.PublicSSH {
 		lines = append(lines,
@@ -518,7 +513,7 @@ func (m *model) backupFacts(key appKey, width int) []string {
 		}
 		switch {
 		case len(database.Copies) == 0 && database.CopiedAt != nil:
-			lines = append(lines, terminal.Wrap(terminal.Muted.Render("Last copy "+human.Ago(*database.CopiedAt, now)+" (at a watcher). Sign in with "+build.Name+" watcher connect --server "+key.server+" to list them here."), width)...)
+			lines = append(lines, terminal.Wrap(terminal.Muted.Render("Last copy "+human.Ago(*database.CopiedAt, now)+" (at "+build.Name+" cloud). Sign in with "+build.Name+" watcher connect --server "+key.server+" to list them here."), width)...)
 		case len(database.Copies) == 0:
 			lines = append(lines, terminal.Badge(terminal.StatusWarn, "no copy yet")+terminal.Muted.Render(" · c takes one now"))
 		default:

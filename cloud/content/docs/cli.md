@@ -61,7 +61,7 @@ You typed `moin logs` and forgot which app. On a terminal, moin asks. One questi
 
 ## Leave a value out
 
-The app and the server are asked with the picker, above. Other values are asked on a terminal, the same way: a list to pick from, like an alert kind, a database or the deploy to go back to, or a question, like the key file, the domain or the watcher token. A secret, like a token or a password, never shows as you type or paste it. In scripts, pass the flags. Without a terminal moin stops and names the one to pass.
+The app and the server are asked with the picker, above. Other values are asked on a terminal, the same way: a list to pick from, like an alert kind, a database or the deploy to go back to, or a question, like the key file or the domain. A secret, like a token or a password, never shows as you type or paste it. In scripts, pass the flags. Without a terminal moin stops and names the one to pass.
 
 ## The terminal UI
 
@@ -74,7 +74,7 @@ moin
 It has three tabs. The top line says which one is open and what needs you.
 
 - **Apps**: every app, by server, with its state and release. On the right: its address, its deploys and its backups.
-- **Servers**: every server, with its apps, its watchers and its SSH. An outdated server says so, with `moin update --server <server>`.
+- **Servers**: every server, with its apps, whether moin cloud watches it, and its SSH. An outdated server says so, with `moin update --server <server>`.
 - **Backups**: every app with a database, its copies and the last restore check.
 
 Pick an app and press Enter: its logs, following. `esc` goes back.
@@ -105,7 +105,7 @@ Before your first server, `moin` shows three steps: `moin servers add <user@host
 | `moin` | the terminal UI, or a table of every server and app, and what needs you |
 | `moin apps` | the table: every app on every server, its release, its state and its address. `--app` and `--server` narrow it |
 | `moin apps rm --app <app> --server <server>` | remove the app: its containers, images, env and domains. Its volumes and copies stay. It asks first. [Remove an app](/docs/deploy#remove-an-app) |
-| `moin servers` | your servers, the moin version on each, and the watchers each one reports to. A server that runs an older moin than the newest release says `outdated`, with `moin update --server <server>` |
+| `moin servers` | your servers, the moin version on each, and whether it reports to moin cloud. A server that runs an older moin than the newest release says `outdated`, with `moin update --server <server>` |
 | `moin servers add <user@host>` | add a server: `user@host`, an IP, a tailnet name or a name from your `~/.ssh/config`. Added by its tailnet name, moin keeps its tailnet address, `100.x.y.z`: it stays when the tailnet name changes. A server with moin says its name. A new one gets moin, after a yes, and the name you type, or `--name my-server` in a script: lowercase letters, digits and dashes, at most 63. The name is chosen once and stays. It starts with no app: [a server without apps](/docs/security#a-server-without-apps) |
 | `moin servers rm --server <server>` | take a server off your list. Nothing changes on it. It asks first |
 
@@ -121,13 +121,12 @@ my-server   my-app   v4       ● running   https://my-app.203-0-113-7.sslip.io
   moin secure --server my-server
 ! my-server reports to no watcher. Nobody notices when it is gone.
   moin watcher connect --server my-server
-  Or run your own: https://moin.run/docs/watcher
 ```
 
 - STATE is `running`, `stopped` when you stopped it with `moin stop`, or `crashed` when it does not run and you did not stop it.
 - An app that crashed, an app with no backup yet, a daily check that did not prove today's copy, a backup key you have not made or confirmed.
 - A port an app publishes to the internet, past the proxy. Port 22 open to the internet, Tailscale that does not run, a Tailscale key that expires within two weeks.
-- A server that no watcher watches, or one that does not answer.
+- A server moin cloud does not watch, or one that does not answer.
 - Muted: an app you stopped, with `moin start --app <app> --server <server>`, and an outdated server, with `moin update --server <server>`.
 
 With `--json`, each server has `latest`, the newest release moin knows, and `outdated`.
@@ -226,7 +225,7 @@ In a script, `moin backups set --bucket` takes `--endpoint` and `--access-key` t
 | `moin alerts` | where each server sends its alerts, numbered. `--server` narrows it to one |
 | `moin alerts add telegram --server <server> --token … --chat-id …` | alerts to Telegram |
 | `moin alerts add slack --server <server> --url …` | alerts to Slack. `discord` takes `--url` too |
-| `moin alerts add webhook --server <server> --url …` | alerts as JSON to your own URL, signed. Prints the signing secret once. [Webhooks](/docs/watcher#webhooks) |
+| `moin alerts add webhook --server <server> --url …` | alerts as JSON to your own URL, signed. Prints the signing secret once. [Webhooks](/docs/cloud#webhooks) |
 | `moin alerts add email --server <server> --to … --smtp host:port --user …` | alerts by email, through your SMTP server (STARTTLS, or TLS on port 465). The password is asked, or read from stdin. `--from` when the user is not an address |
 | `moin alerts rm <n> --server <server>` | remove one, by its number in `moin alerts` |
 
@@ -236,15 +235,12 @@ In a script, `moin backups set --bucket` takes `--endpoint` and `--access-key` t
 
 | Command | What it does |
 | --- | --- |
-| `moin watcher` | each server's watchers. For moin cloud also your plan, the trial days left and the billing link |
+| `moin watcher` | which servers report to moin cloud. Also your plan, the trial days left and the billing link |
 | `moin watcher connect --server <server>` | the server reports to moin cloud. The first time, the browser signs this laptop in |
-| `moin watcher connect <url> <token> --server <server>` | the server reports to a watcher you run |
-| `moin watcher disconnect [url] --server <server>` | the server stops reporting there. Without an address: moin cloud. It asks first |
+| `moin watcher disconnect --server <server>` | the server stops reporting to moin cloud. It asks first |
 | `moin watcher logout` | sign this laptop out of moin cloud. The servers keep reporting. [Sessions](/docs/cloud#sessions) |
-| `moin watcher run` | run a watcher, on another machine than your servers. `--listen :8080` the address it listens on, `--config` its config file, `--dir` where it keeps what it knows |
-| `moin watcher token --server <server>` | on the watcher: a token for a server, and the exact line to paste on your laptop. `--url` the address daemons reach it at, `--config` its config file |
 
-[Watcher](/docs/watcher), [moin cloud](/docs/cloud)
+[moin cloud](/docs/cloud)
 
 ## Updates and the server
 
@@ -293,7 +289,7 @@ moin daemon uninstall
 - Docker stays either way.
 - In a script, add `--yes`.
 
-Then, on your laptop: `moin watcher disconnect <url> --server my-server` for each watcher, or it says the server went silent. And `moin servers rm --server my-server`.
+Then, on your laptop: `moin watcher disconnect --server my-server`, or moin cloud says the server went silent. And `moin servers rm --server my-server`.
 
 ## Asking first
 
@@ -320,14 +316,14 @@ A command that fails exits with a code other than 0, and says why. `moin exec` e
 
 Once an hour at most, the CLI asks GitHub for the newest release. When one is out, it says so after the command: `moin v1.2.4 is out, you run v1.2.3.` It never updates by itself. [Updates](/docs/security#updates)
 
-A server that runs an older moin than the newest release is outdated. `moin`, `moin servers`, the terminal UI and the watcher's pages say so, with `moin update --server <server>`. That puts your CLI's version on the server, so when your CLI is older too, `moin update` comes first.
+A server that runs an older moin than the newest release is outdated. `moin`, `moin servers`, the terminal UI and moin cloud's pages say so, with `moin update --server <server>`. That puts your CLI's version on the server, so when your CLI is older too, `moin update` comes first.
 
 What it asks, exactly:
 
 - One request to `github.com/axadrn/moin/releases/latest`. GitHub answers with the newest version.
 - The CLI asks only for commands you run in a terminal. The daemon never asks.
 - It runs next to the command. When the command is done, moin waits a second at most, then drops a slow answer.
-- A watcher you run asks the same, once an hour, to mark outdated servers. moin cloud never asks: it knows the newest from its changelog.
+- moin cloud never asks GitHub: it knows the newest from its changelog.
 - moin sends nothing about you. GitHub sees what every web request shows, like your IP address. moin never sees it.
 
 Turn it off:
@@ -336,7 +332,7 @@ Turn it off:
 export MOIN_NO_UPDATE_CHECK=1
 ```
 
-For a watcher you run, set it where it runs, like `Environment=MOIN_NO_UPDATE_CHECK=1` under `[Service]` in its systemd unit. Then no server is marked outdated. Hear about releases another way: the [changelog](/changelog) has an RSS feed, or on GitHub, Watch, then Custom, then Releases.
+Hear about releases another way: the [changelog](/changelog) has an RSS feed, or on GitHub, Watch, then Custom, then Releases.
 
 ## AI agents
 

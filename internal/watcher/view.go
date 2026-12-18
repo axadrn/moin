@@ -130,7 +130,7 @@ func (w *Watcher) view(now time.Time) View {
 func (w *Watcher) serverView(name string, now time.Time) ServerView {
 	srv := w.state.Servers[name]
 	if srv == nil {
-		return ServerView{Name: name, State: "no report yet", Problem: &Need{What: "No report yet.", Command: w.Connect(name)}}
+		return ServerView{Name: name, State: "no report yet", Problem: &Need{What: "No report yet.", Command: connectLine(name)}}
 	}
 	server := ServerView{Name: name, Version: srv.Report.Version, State: "last report " + ago(now, srv.Received), Reported: human.Ago(srv.Received, now)}
 	if build.NewerVersion(w.latest, srv.Report.Version) {

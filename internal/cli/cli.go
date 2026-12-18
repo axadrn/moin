@@ -114,8 +114,6 @@ func checksUpdates(args []string) bool {
 	switch args[0] {
 	case "here", "daemon", "unlock", "version", "--version", "update":
 		return false
-	case "watcher":
-		return len(args) == 1 || args[1] != "run" && args[1] != "token"
 	}
 	return true
 }

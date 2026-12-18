@@ -5,11 +5,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
-	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -17,18 +14,20 @@ import (
 
 	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/internal/report"
-	"github.com/axadrn/moin/internal/ui/components"
 )
 
 var t0 = time.Date(2026, 11, 3, 10, 0, 0, 0, time.UTC)
 
 func testDB(t *testing.T) *sql.DB {
 	t.Helper()
-	db, err := openDB(filepath.Join(t.TempDir(), "watcher.db"))
+	db, err := sql.Open("sqlite", filepath.Join(t.TempDir(), "watcher.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
+	if err := MakeTables(db); err != nil {
+		t.Fatal(err)
+	}
 	return db
 }
 
@@ -37,237 +36,6 @@ func testReport(apps ...report.App) report.Report {
 }
 
 var shop = report.App{Name: "shop", Release: 3, Running: true, Domains: []string{"shop.example.com"}}
-
-func testSite(t *testing.T) *site {
-	t.Helper()
-	config := Config{Password: "hunter2", Servers: map[string]string{"prod": "prod-token-0123456789", "web-1": "web-token-0123456789"}}
-	s, err := newSite(config, t.TempDir(), t0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { s.db.Close() })
-	return s
-}
-
-func post(t *testing.T, h http.Handler, token, body string) int {
-	t.Helper()
-	request := httptest.NewRequest(http.MethodPost, report.Path, strings.NewReader(body))
-	if token != "" {
-		request.Header.Set("Authorization", "Bearer "+token)
-	}
-	recorder := httptest.NewRecorder()
-	h.ServeHTTP(recorder, request)
-	return recorder.Code
-}
-
-func TestReceiveAuth(t *testing.T) {
-	s := testSite(t)
-	h := s.routes()
-	body := `{"server":"prod","every_seconds":60,"apps":[{"name":"shop","running":true,"domains":["shop.example.com"]}]}`
-	if code := post(t, h, "", body); code != http.StatusUnauthorized {
-		t.Errorf("no token: %d", code)
-	}
-	if code := post(t, h, "wrong-token-0123456789", body); code != http.StatusUnauthorized {
-		t.Errorf("unknown token: %d", code)
-	}
-	if code := post(t, h, "web-token-0123456789", body); code != http.StatusBadRequest {
-		t.Errorf("another server's token: %d", code)
-	}
-	if code := post(t, h, "prod-token-0123456789", "{"); code != http.StatusBadRequest {
-		t.Errorf("not JSON: %d", code)
-	}
-	if code := post(t, h, "prod-token-0123456789", body); code != http.StatusNoContent {
-		t.Errorf("good report: %d", code)
-	}
-	if state := s.watcher.state; state.Servers["prod"] == nil || state.Domains["shop.example.com"] == nil {
-		t.Errorf("state = %+v", state)
-	}
-}
-
-func TestPages(t *testing.T) {
-	s := testSite(t)
-	h := s.routes()
-	post(t, h, "prod-token-0123456789", `{"server":"prod","version":"v1.0.0","every_seconds":60,"apps":[{"name":"shop","release":3,"running":true,"domains":["shop.example.com"],"databases":[{"name":"main","kind":"sqlite"}]}]}`)
-	cookie := signIn(t, h, "hunter2")
-	css := components.AssetURL("/assets/components/css/components.css")
-	pages := map[string][]string{
-		"/":              {"prod", "shop", "prod: 1 thing needs you", "web-1: 1 thing needs you", `href="/servers/prod"`, `href="/servers/web-1"`, "v1.0.0 · just now", "1 issue", "No report yet", css},
-		"/servers/prod":  {"prod", "shop.example.com", "main (sqlite)", "No copy of main in shop yet.", "moin backups set --server prod --bucket &lt;name&gt;", `href="/"`},
-		"/servers/web-1": {"no report yet", "No report yet.", "watcher connect", "--server web-1"},
-		"/alerts":        {"Restore checks", `href="/"`},
-	}
-	for path, wants := range pages {
-		if w := get(h, path, nil); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/login" {
-			t.Errorf("GET %s without signing in = %d, to %q", path, w.Code, w.Header().Get("Location"))
-		}
-		w := get(h, path, cookie)
-		page := w.Body.String()
-		if w.Code != http.StatusOK {
-			t.Fatalf("GET %s = %d: %s", path, w.Code, page)
-		}
-		for _, want := range wants {
-			if !strings.Contains(page, want) {
-				t.Errorf("%s has no %q", path, want)
-			}
-		}
-		if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "frame-ancestors 'none'") {
-			t.Errorf("%s: Content-Security-Policy %q", path, csp)
-		}
-		if w.Header().Get("Refresh") != "60" {
-			t.Errorf("%s does not load itself again", path)
-		}
-		if strings.Count(page, "<form") != 1 || !strings.Contains(page, `action="/logout"`) || strings.Contains(page, "<script") {
-			t.Errorf("%s must not change anything but the sign-in", path)
-		}
-	}
-
-	if page := get(h, "/servers/web-1", cookie).Body.String(); strings.Contains(page, "silent") {
-		t.Error("a server that never reported shows more than how to connect it")
-	}
-	if w := get(h, css, nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), ".moin-content") {
-		t.Errorf("the stylesheet = %d", w.Code)
-	}
-	if w := get(h, "/servers/nobody", cookie); w.Code != http.StatusNotFound {
-		t.Errorf("an unknown server = %d", w.Code)
-	}
-	request := httptest.NewRequest(http.MethodPost, "/", nil)
-	request.AddCookie(cookie)
-	recorder := httptest.NewRecorder()
-	h.ServeHTTP(recorder, request)
-	if recorder.Code != http.StatusMethodNotAllowed {
-		t.Errorf("POST / = %d", recorder.Code)
-	}
-}
-
-func TestSignIn(t *testing.T) {
-	s := testSite(t)
-	h := s.routes()
-	if w := get(h, "/login", nil); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `type="password"`) || w.Header().Get("Refresh") != "" {
-		t.Fatalf("the sign-in = %d", w.Code)
-	}
-	if w := login(h, "wrong", ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "Wrong password.") || len(w.Result().Cookies()) != 0 {
-		t.Errorf("a wrong password = %d, cookies %v", w.Code, w.Result().Cookies())
-	}
-	if w := login(h, "hunter2", "https://evil.example.com"); w.Code != http.StatusForbidden {
-		t.Errorf("a sign-in from another site = %d", w.Code)
-	}
-	cookie := signIn(t, h, "hunter2")
-	if !cookie.HttpOnly || cookie.SameSite != http.SameSiteLaxMode || cookie.Path != "/" || cookie.Secure {
-		t.Errorf("cookie = %+v", cookie)
-	}
-	request := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader("password=hunter2"))
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	request.Header.Set("X-Forwarded-Proto", "https")
-	recorder := httptest.NewRecorder()
-	h.ServeHTTP(recorder, request)
-	if cookies := recorder.Result().Cookies(); len(cookies) != 1 || !cookies[0].Secure {
-		t.Errorf("over HTTPS the cookie is not Secure: %v", cookies)
-	}
-
-	signedIn := func(c *http.Cookie, h http.Handler) bool { return get(h, "/", c).Code == http.StatusOK }
-	if !signedIn(cookie, h) {
-		t.Fatal("the cookie does not sign in")
-	}
-	until, _, _ := strings.Cut(cookie.Value, ".")
-	later, _ := strconv.ParseInt(until, 10, 64)
-	for name, value := range map[string]string{
-		"changed":  strconv.FormatInt(later+86400, 10) + strings.TrimPrefix(cookie.Value, until),
-		"made up":  until + "." + strings.Repeat("0", 64),
-		"ran out":  s.cookie(time.Now().Add(-time.Minute)),
-		"no point": "x",
-	} {
-		if signedIn(&http.Cookie{Name: cookieName, Value: value}, h) {
-			t.Errorf("a cookie that is %s signs in", name)
-		}
-	}
-	other, err := newSite(Config{Password: "a new password, long enough"}, t.TempDir(), t0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { other.db.Close() })
-	if signedIn(cookie, other.routes()) {
-		t.Error("a cookie of the old password signs in")
-	}
-
-	request = httptest.NewRequest(http.MethodPost, "/logout", nil)
-	request.AddCookie(cookie)
-	recorder = httptest.NewRecorder()
-	h.ServeHTTP(recorder, request)
-	if cookies := recorder.Result().Cookies(); recorder.Code != http.StatusSeeOther || len(cookies) != 1 || cookies[0].MaxAge >= 0 {
-		t.Errorf("sign out = %d, cookies %v", recorder.Code, cookies)
-	}
-}
-
-func get(h http.Handler, path string, cookie *http.Cookie) *httptest.ResponseRecorder {
-	request := httptest.NewRequest(http.MethodGet, path, nil)
-	if cookie != nil {
-		request.AddCookie(cookie)
-	}
-	recorder := httptest.NewRecorder()
-	h.ServeHTTP(recorder, request)
-	return recorder
-}
-
-func login(h http.Handler, password, origin string) *httptest.ResponseRecorder {
-	request := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(url.Values{"password": {password}}.Encode()))
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	if origin != "" {
-		request.Header.Set("Origin", origin)
-		request.Header.Set("Sec-Fetch-Site", "cross-site")
-	}
-	recorder := httptest.NewRecorder()
-	h.ServeHTTP(recorder, request)
-	return recorder
-}
-
-func signIn(t *testing.T, h http.Handler, password string) *http.Cookie {
-	t.Helper()
-	w := login(h, password, "")
-	cookies := w.Result().Cookies()
-	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/" || len(cookies) != 1 || cookies[0].Name != cookieName {
-		t.Fatalf("sign in = %d, cookies %v", w.Code, cookies)
-	}
-	return cookies[0]
-}
-
-func TestLoadConfig(t *testing.T) {
-	path := filepath.Join(t.TempDir(), "watcher.yml")
-	write := func(text string) string {
-		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		return path
-	}
-	const good = "password: a-long-test-password\nalerts:\n  - kind: webhook\n    url: https://example.com/hook\n"
-	config, err := LoadConfig(write(good + "servers:\n  prod: test-token-of-prod\n"))
-	if err != nil || config.Servers["prod"] == "" || config.Alerts[0].Kind != "webhook" {
-		t.Fatalf("config = %+v, %v", config, err)
-	}
-	for _, bad := range []string{
-		"alerts:\n  - kind: webhook\n    url: https://example.com/hook\n",
-		"password: short\nalerts:\n  - kind: webhook\n    url: https://example.com/hook\n",
-		"password: a-long-test-password\nalerts:\n  - kind: mail\n",
-		"password: a-long-test-password\nalerts:\n  - kind: webhook\n    url: http://example.com/hook\n",
-		good + "servers:\n  prod: short\n",
-		good + "servers:\n  prod: test-token-of-prod\n  web-1: test-token-of-prod\n",
-		good + "servers:\n  'a b': test-token-of-prod\n",
-		good + "unknown: 1\n",
-	} {
-		if _, err := LoadConfig(write(bad)); err == nil {
-			t.Errorf("LoadConfig(%q) = nil, want an error", bad)
-		}
-	}
-	if _, err := LoadConfig(write("password: a-long-test-password\n")); err != nil {
-		t.Errorf("a config without alerts: %v", err)
-	}
-	write(good)
-	if err := os.Chmod(path, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := LoadConfig(path); err == nil || !strings.Contains(err.Error(), "chmod 600") {
-		t.Errorf("a config others can read: %v", err)
-	}
-}
 
 func TestReportDomains(t *testing.T) {
 	for _, d := range []string{"localhost:1", "127.0.0.1", "example.com/x", "ada@example.com", "[::1]", "localhost", "EXAMPLE.com", "-a.example.com"} {

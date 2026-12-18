@@ -36,7 +36,6 @@ const (
 type Watcher struct {
 	Send         func(context.Context, alert.Destination, alert.Message) error
 	SendReported func(context.Context, alert.Destination, alert.Message) error
-	Connect      func(server string) string
 
 	servers   []string
 	alerts    []alert.Destination
@@ -63,7 +62,6 @@ func newAt(servers []string, alerts []alert.Destination, db *sql.DB, workspace s
 	return &Watcher{
 		Send:         alert.Send,
 		SendReported: SendPublic,
-		Connect:      connectLine,
 		servers:      slices.Sorted(slices.Values(servers)),
 		alerts:       slices.Clone(alerts),
 		started:      now,
@@ -74,7 +72,7 @@ func newAt(servers []string, alerts []alert.Destination, db *sql.DB, workspace s
 }
 
 func connectLine(server string) string {
-	return build.Name + " watcher connect <watcher url> <token> --server " + server
+	return build.Name + " watcher connect --server " + server
 }
 
 func (w *Watcher) SetServers(servers []string) {
@@ -223,6 +221,7 @@ func (w *Watcher) Save() error {
 }
 
 var hostname = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+var serverName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9@._-]{0,126}$`)
 
 func checkReport(r *report.Report) error {
 	if len(r.Apps) > maxApps {
@@ -276,6 +275,13 @@ func checkReport(r *report.Report) error {
 				db.Checks[k].Error = clip(db.Checks[k].Error, maxError)
 			}
 		}
+	}
+	return nil
+}
+
+func CheckName(name string) error {
+	if !serverName.MatchString(name) {
+		return fmt.Errorf("%q is not a server name: letters, digits, dots, dashes, underscores and @", name)
 	}
 	return nil
 }

@@ -164,6 +164,6 @@ func TestBackupKeyHere(t *testing.T) {
 	at := time.Now()
 	copied := map[string][]protocol.DatabaseBackup{"shop": {{Database: "/data/app.db", CopiedAt: &at}}}
 	if got := backupKeyNeeds(Config{Name: "prod"}, copied); len(got) != 1 || got[0].Command != "moin backups set --new-key --server prod" {
-		t.Fatalf("without a bucket, with a copy at a watcher: %v", got)
+		t.Fatalf("without a bucket, with a copy at moin cloud: %v", got)
 	}
 }

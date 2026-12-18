@@ -29,7 +29,7 @@ templ cloudApp(c Cloud, title, tab string) {
 			</a>
 			<span class="moin-fill"></span>
 			<span class="moin-hidden-phone">
-				@components.Button(components.ButtonProps{Href: "/docs/watcher", Quiet: true}) {
+				@components.Button(components.ButtonProps{Href: "/docs/cloud", Quiet: true}) {
 					Docs
 				}
 			</span>
@@ -42,7 +42,7 @@ templ cloudApp(c Cloud, title, tab string) {
 }
 
 var cloudLinks = []components.FooterLink{
-	{Label: "Docs", Href: "/docs/watcher"},
+	{Label: "Docs", Href: "/docs/cloud"},
 	{Label: "Changelog", Href: "/changelog"},
 	{Label: "Terms", Href: "/legal/terms"},
 	{Label: "Privacy", Href: "/legal/privacy"},

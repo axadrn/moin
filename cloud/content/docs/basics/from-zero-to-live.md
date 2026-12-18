@@ -174,7 +174,7 @@ The first time, the browser signs your laptop in.
   See it with moin watcher
 ```
 
-Or run your own watcher, on another machine. [Watcher](/docs/watcher#set-one-up)
+No moin cloud? Point an uptime monitor, like UptimeRobot, at your domains.
 
 ## Done
 

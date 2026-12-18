@@ -129,7 +129,7 @@ From then on it copies every database every hour, and every day it restores the 
 
 ## 7. Watch it
 
-A dead server can't tell you it's dead. A watcher on another machine notices. Set one up in four commands, or let us run one: `moin watcher connect --server my-server`. [Watcher](/docs/watcher#set-one-up)
+A dead server can't tell you it's dead. moin cloud notices: `moin watcher connect --server my-server`. Without it, point an uptime monitor, like UptimeRobot, at your domains. [moin cloud](/docs/cloud)
 
 ## 8. Add your domain
 

@@ -21,16 +21,7 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-const defaultCloudURL = "https://" + build.Name + ".run"
-
 const cloudName = build.Name + " cloud"
-
-func cloudURL() string {
-	if address := build.Getenv("CLOUD_URL"); address != "" {
-		return strings.TrimRight(address, "/")
-	}
-	return defaultCloudURL
-}
 
 type cloudSession struct {
 	URL   string `json:"url"`
@@ -65,7 +56,7 @@ func loadCloudSession() (cloudSession, error) {
 	if err := json.Unmarshal(data, &session); err != nil {
 		return session, fmt.Errorf("%s: %w. Remove it and sign in again with `%s watcher connect --server <server>`", file, err, build.Name)
 	}
-	if session.URL != cloudURL() || session.Token == "" {
+	if session.URL != build.CloudURL() || session.Token == "" {
 		return session, errNotSignedIn
 	}
 	return session, nil
@@ -148,7 +139,7 @@ func cloudCall(ctx context.Context, stdin io.Reader, stdout io.Writer, method, p
 }
 
 func cloudSignIn(ctx context.Context, stdout io.Writer) (cloudSession, error) {
-	session := cloudSession{URL: cloudURL()}
+	session := cloudSession{URL: build.CloudURL()}
 	var login struct {
 		Secret string `json:"secret"`
 		Code   string `json:"code"`
@@ -242,7 +233,7 @@ func cloudDisconnect(ctx context.Context, server string, yes bool, stdin io.Read
 	if err != nil && status != http.StatusNotFound {
 		return err
 	}
-	if err := sshRun(ctx, server, hereLine("watchers", "disconnect", cloudURL()), nil, io.Discard, os.Stderr); err != nil {
+	if err := sshRun(ctx, server, hereLine("watchers", "disconnect"), nil, io.Discard, os.Stderr); err != nil {
 		return fmt.Errorf("%s no longer watches %s, but the server still has it as a watcher, its reports get no answer: %w", cloudName, server, err)
 	}
 	done(stdout, "%s no longer reports to %s", server, cloudName)
