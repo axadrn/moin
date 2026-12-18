@@ -6,12 +6,11 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/axadrn/moin/cloud/internal/model"
-	"github.com/axadrn/moin/cloud/internal/service"
+	"github.com/axadrn/moin/cloud/content"
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
-func Docs(docs *service.DocsService) http.HandlerFunc {
+func Docs(docs *content.Docs) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if path := r.URL.Path; len(path) > 1 && strings.HasSuffix(path, "/") {
 			target := strings.TrimRight(path, "/")
@@ -42,7 +41,7 @@ func Docs(docs *service.DocsService) http.HandlerFunc {
 			return
 		}
 		all, _ := docs.Pages()
-		at := slices.IndexFunc(all, func(page *model.DocPage) bool { return page.Slug == slug })
+		at := slices.IndexFunc(all, func(page *content.DocPage) bool { return page.Slug == slug })
 		switch {
 		case at < 0 && markdown:
 			http.Error(w, "Docs page not found", http.StatusNotFound)
@@ -51,7 +50,7 @@ func Docs(docs *service.DocsService) http.HandlerFunc {
 		case markdown:
 			writeMarkdown(w, all[at].Content)
 		default:
-			var next *model.DocPage
+			var next *content.DocPage
 			if at+1 < len(all) {
 				next = all[at+1]
 			}
@@ -60,13 +59,13 @@ func Docs(docs *service.DocsService) http.HandlerFunc {
 	}
 }
 
-func writeMarkdown(w http.ResponseWriter, content string) {
+func writeMarkdown(w http.ResponseWriter, body string) {
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.Header().Set("X-Robots-Tag", "noindex")
-	_, _ = w.Write([]byte(content))
+	_, _ = w.Write([]byte(body))
 }
 
-func docsIndexMarkdown(groups []model.DocGroup) string {
+func docsIndexMarkdown(groups []content.DocGroup) string {
 	var b strings.Builder
 	b.WriteString("# Docs\n")
 	for _, group := range groups {

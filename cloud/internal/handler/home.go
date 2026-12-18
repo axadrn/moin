@@ -5,7 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/axadrn/moin/cloud/internal/service"
+	"github.com/axadrn/moin/cloud/content"
 	"github.com/axadrn/moin/cloud/internal/tweets"
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
@@ -16,7 +16,7 @@ func Home(files fs.FS, numbers func() *pages.HomeNumbers) http.HandlerFunc {
 		if err != nil {
 			slog.Warn("home: tweets", "error", err)
 		}
-		guides, err := service.Guides(files)
+		guides, err := content.Guides(files)
 		if err != nil {
 			slog.Warn("home: guides", "error", err)
 		}

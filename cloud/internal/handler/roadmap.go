@@ -5,13 +5,13 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/axadrn/moin/cloud/internal/service"
+	"github.com/axadrn/moin/cloud/content"
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
 func Roadmap(files fs.FS) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		roadmap, err := service.ReadRoadmap(files)
+		roadmap, err := content.ReadRoadmap(files)
 		if err != nil {
 			slog.Error("roadmap failed", "error", err)
 			w.WriteHeader(http.StatusNotFound)

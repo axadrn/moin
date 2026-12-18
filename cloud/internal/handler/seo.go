@@ -6,20 +6,19 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/catalog"
+	"github.com/axadrn/moin/cloud/content"
 	"github.com/axadrn/moin/cloud/internal/compare"
-	"github.com/axadrn/moin/cloud/internal/service"
+	"github.com/axadrn/moin/internal/build"
 )
 
 type SEOHandler struct {
-	docs    *service.DocsService
-	catalog []catalog.Entry
+	docs    *content.Docs
+	catalog []content.CatalogApp
 	baseURL string
 	files   fs.FS
 }
 
-func NewSEOHandler(docs *service.DocsService, entries []catalog.Entry, baseURL string, files fs.FS) *SEOHandler {
+func NewSEOHandler(docs *content.Docs, entries []content.CatalogApp, baseURL string, files fs.FS) *SEOHandler {
 	return &SEOHandler{docs: docs, catalog: entries, baseURL: strings.TrimSuffix(baseURL, "/"), files: files}
 }
 
@@ -34,39 +33,39 @@ func (h *SEOHandler) Sitemap(w http.ResponseWriter, _ *http.Request) {
 		renderError(w, "sitemap: docs", err)
 		return
 	}
-	pages := []service.SitemapPage{{Path: "/"}, {Path: "/docs"}, {Path: "/catalog"}, {Path: "/kill-your-saas-subscriptions"}, {Path: "/compare"}, {Path: "/brand"}, {Path: "/roadmap"}, {Path: "/legal/terms"}, {Path: "/legal/privacy"}}
+	pages := []content.SitemapPage{{Path: "/"}, {Path: "/docs"}, {Path: "/catalog"}, {Path: "/kill-your-saas-subscriptions"}, {Path: "/compare"}, {Path: "/brand"}, {Path: "/roadmap"}, {Path: "/legal/terms"}, {Path: "/legal/privacy"}}
 	for _, page := range docs {
 		if page.Slug != "roadmap" {
-			pages = append(pages, service.SitemapPage{Path: "/docs/" + page.Slug})
+			pages = append(pages, content.SitemapPage{Path: "/docs/" + page.Slug})
 		}
 	}
 	for _, entry := range h.catalog {
-		pages = append(pages, service.SitemapPage{Path: "/catalog/" + entry.Slug})
+		pages = append(pages, content.SitemapPage{Path: "/catalog/" + entry.Slug})
 	}
 	for _, competitor := range compare.Competitors {
-		pages = append(pages, service.SitemapPage{Path: "/compare/" + competitor.Slug})
+		pages = append(pages, content.SitemapPage{Path: "/compare/" + competitor.Slug})
 	}
-	if guides, err := service.Guides(h.files); err == nil && len(guides) > 0 {
-		pages = append(pages, service.SitemapPage{Path: "/guides", Changed: guides[0].Date})
+	if guides, err := content.Guides(h.files); err == nil && len(guides) > 0 {
+		pages = append(pages, content.SitemapPage{Path: "/guides", Changed: guides[0].Date})
 		for _, guide := range guides {
-			pages = append(pages, service.SitemapPage{Path: "/guides/" + guide.Slug, Changed: guide.Date})
+			pages = append(pages, content.SitemapPage{Path: "/guides/" + guide.Slug, Changed: guide.Date})
 		}
 	}
-	changelog := service.SitemapPage{Path: "/changelog"}
-	if releases, err := service.ChangelogReleases(h.files); err == nil && len(releases) > 0 {
+	changelog := content.SitemapPage{Path: "/changelog"}
+	if releases, err := content.ChangelogReleases(h.files); err == nil && len(releases) > 0 {
 		changelog.Changed = releases[0].Date
 	}
-	content, err := service.Sitemap(h.baseURL, append(pages, changelog))
+	body, err := content.Sitemap(h.baseURL, append(pages, changelog))
 	if err != nil {
 		renderError(w, "sitemap", err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/xml; charset=utf-8")
-	_, _ = w.Write(content)
+	_, _ = w.Write(body)
 }
 
 func (h *SEOHandler) LLMs(w http.ResponseWriter, r *http.Request) {
-	content, err := fs.ReadFile(h.files, "llms.txt")
+	body, err := fs.ReadFile(h.files, "llms.txt")
 	if err != nil {
 		http.NotFound(w, r)
 		return
@@ -77,12 +76,12 @@ func (h *SEOHandler) LLMs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	fmt.Fprint(w, strings.TrimRight(string(content), "\n"))
+	fmt.Fprint(w, strings.TrimRight(string(body), "\n"))
 	fmt.Fprint(w, "\n\n## Documentation\n\n")
 	for _, page := range docs {
 		fmt.Fprintf(w, "- [%s](%s/docs/%s.md): %s\n", page.Title, h.baseURL, page.Slug, page.Description)
 	}
-	if guides, err := service.Guides(h.files); err == nil && len(guides) > 0 {
+	if guides, err := content.Guides(h.files); err == nil && len(guides) > 0 {
 		fmt.Fprint(w, "\n## Guides\n\n")
 		for _, guide := range guides {
 			fmt.Fprintf(w, "- [%s](%s/guides/%s): %s\n", guide.Title, h.baseURL, guide.Slug, guide.Description)
@@ -94,6 +93,6 @@ func (h *SEOHandler) LLMs(w http.ResponseWriter, r *http.Request) {
 	}
 	fmt.Fprint(w, "\n## Compare\n\n")
 	for _, competitor := range compare.Competitors {
-		fmt.Fprintf(w, "- [%s vs %s](%s/compare/%s): %s\n", brand.Name, competitor.Name, h.baseURL, competitor.Slug, competitor.Lead)
+		fmt.Fprintf(w, "- [%s vs %s](%s/compare/%s): %s\n", build.Name, competitor.Name, h.baseURL, competitor.Slug, competitor.Lead)
 	}
 }

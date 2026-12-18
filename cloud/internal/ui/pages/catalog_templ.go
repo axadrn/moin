@@ -13,13 +13,13 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/catalog"
+	"github.com/axadrn/moin/cloud/content"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-func Catalog(entries []catalog.Entry) templ.Component {
+func Catalog(entries []content.CatalogApp) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -56,7 +56,7 @@ func Catalog(entries []catalog.Entry) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			for _, category := range catalog.Categories {
+			for _, category := range content.CatalogCategories {
 				apps := inCategory(entries, category)
 				if len(apps) > 0 {
 					templ_7745c5c3_Var3 := templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
@@ -133,7 +133,7 @@ func Catalog(entries []catalog.Entry) templ.Component {
 	})
 }
 
-func CatalogApp(entry catalog.Entry, similar []catalog.Entry, appURL string) templ.Component {
+func CatalogApp(entry content.CatalogApp, similar []content.CatalogApp, appURL string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -178,7 +178,7 @@ func CatalogApp(entry catalog.Entry, similar []catalog.Entry, appURL string) tem
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = components.Command(components.CommandProps{Text: brand.Name + " deploy --app " + entry.Slug + " --server my-server --catalog " + entry.Slug}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = components.Command(components.CommandProps{Text: build.Name + " deploy --app " + entry.Slug + " --server my-server --catalog " + entry.Slug}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -204,7 +204,7 @@ func CatalogApp(entry catalog.Entry, similar []catalog.Entry, appURL string) tem
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Title: "What " + brand.Name + " deploys.", Line: "Its compose.yml. " + brand.Name + " fills in the version and new secrets."}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Title: "What " + build.Name + " deploys.", Line: "Its compose.yml. " + build.Name + " fills in the version and new secrets."}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -485,12 +485,12 @@ func catalogLink(label, value, href string, mono bool) templ.Component {
 	})
 }
 
-func catalogIcon(entry catalog.Entry, large bool) templ.Component {
+func catalogIcon(entry content.CatalogApp, large bool) templ.Component {
 	return components.AppIcon(components.AppIconProps{Logo: "/catalog/" + entry.Slug + "/logo", Large: large})
 }
 
-func inCategory(entries []catalog.Entry, category string) []catalog.Entry {
-	var apps []catalog.Entry
+func inCategory(entries []content.CatalogApp, category string) []content.CatalogApp {
+	var apps []content.CatalogApp
 	for _, entry := range entries {
 		if entry.Category == category {
 			apps = append(apps, entry)
@@ -499,21 +499,21 @@ func inCategory(entries []catalog.Entry, category string) []catalog.Entry {
 	return apps
 }
 
-func catalogBackup(entry catalog.Entry) string {
+func catalogBackup(entry content.CatalogApp) string {
 	if !entry.BackedUp() {
 		return ""
 	}
-	return brand.Name + " copies its " + entry.DatabaseName() + " database into your own bucket on a schedule. Every day it checks that a copy restores."
+	return build.Name + " copies its " + entry.DatabaseName() + " database into your own bucket on a schedule. Every day it checks that a copy restores."
 }
 
-func catalogDescription(entry catalog.Entry) string {
+func catalogDescription(entry content.CatalogApp) string {
 	if entry.BackedUp() {
 		return entry.Name + ": " + entry.Pitch + " One command to your own server. Its database backed up."
 	}
 	return entry.Name + ": " + entry.Pitch + " One command to your own server, with HTTPS."
 }
 
-func catalogJSONLD(entry catalog.Entry, url string) string {
+func catalogJSONLD(entry content.CatalogApp, url string) string {
 	return jsonLD(map[string]any{
 		"@context":            "https://schema.org",
 		"@type":               "SoftwareApplication",

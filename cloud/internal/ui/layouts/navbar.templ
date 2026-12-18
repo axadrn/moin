@@ -3,13 +3,13 @@ package layouts
 import (
 	"strings"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/ctxkeys"
-	"github.com/axadrn/moin/cloud/internal/githubrepo"
+	"github.com/axadrn/moin/cloud/internal/github"
+	"github.com/axadrn/moin/cloud/internal/middleware"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-const GitHubURL = "https://github.com/" + githubrepo.Repo
+const GitHubURL = "https://github.com/" + github.Repo
 
 func navLinks(path string) []components.BarLink {
 	return []components.BarLink{
@@ -22,13 +22,13 @@ func navLinks(path string) []components.BarLink {
 
 templ Navbar() {
 	@components.Bar() {
-		<a href="/" class="moin-row" data-gap="2" aria-label={ brand.Name + " home" }>
+		<a href="/" class="moin-row" data-gap="2" aria-label={ build.Name + " home" }>
 			@components.Wordmark(components.WordmarkProps{Mark: true})
 			@components.Badge(components.BadgeProps{Class: "moin-hidden-phone"}) {
 				Beta
 			}
 		</a>
-		@components.BarLinks(components.BarLinksProps{Label: "Main", Links: navLinks(ctxkeys.URLPath(ctx))})
+		@components.BarLinks(components.BarLinksProps{Label: "Main", Links: navLinks(middleware.URLPath(ctx))})
 		<span class="moin-fill"></span>
 		@components.Button(components.ButtonProps{Href: "/search", Icon: true, Quiet: true, Attrs: templ.Attributes{"data-site-search-open": true, "aria-label": "Search", "aria-keyshortcuts": "Meta+K /"}}) {
 			<i class="moin-icon moin-icon-search"></i>
@@ -38,13 +38,13 @@ templ Navbar() {
 				Docs
 			}
 		</span>
-		if ctxkeys.SignedIn(ctx) {
+		if middleware.SignedIn(ctx) {
 			@components.Button(components.ButtonProps{Kind: components.Primary, Href: "/cloud"}) {
-				{ brand.Name } cloud
+				{ build.Name } cloud
 			}
 		}
 		<span class="moin-hidden-phone">
-			if stars := githubrepo.Stars(ctxkeys.RenderConfig(ctx).Development); stars != "" {
+			if stars := github.Stars(middleware.RenderConfig(ctx).Development); stars != "" {
 				@components.Button(components.ButtonProps{Href: GitHubURL, Quiet: true, Attrs: templ.Attributes{"target": "_blank", "rel": "noopener", "aria-label": "GitHub"}}) {
 					<i class="moin-icon moin-icon-git-hub"></i>
 					{ stars }
@@ -55,7 +55,7 @@ templ Navbar() {
 				}
 			}
 		</span>
-		if !ctxkeys.SignedIn(ctx) {
+		if !middleware.SignedIn(ctx) {
 			@components.Button(components.ButtonProps{Quiet: true, Href: "/login"}) {
 				Sign in
 			}

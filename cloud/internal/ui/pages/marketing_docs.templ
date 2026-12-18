@@ -1,17 +1,17 @@
 package pages
 
 import (
-	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/ctxkeys"
-	"github.com/axadrn/moin/cloud/internal/model"
+	"github.com/axadrn/moin/cloud/content"
+	"github.com/axadrn/moin/cloud/internal/middleware"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-templ DocsHome(groups []model.DocGroup) {
+templ DocsHome(groups []content.DocGroup) {
 	@layouts.Home(layouts.SEOProps{
 		Title:        "Docs",
-		Description:  "Get started, every guide and the reference of " + brand.Name + ".",
+		Description:  "Get started, every guide and the reference of " + build.Name + ".",
 		Path:         "/docs",
 		MarkdownPath: "/docs.md",
 	}) {
@@ -34,14 +34,14 @@ templ DocsHome(groups []model.DocGroup) {
 	}
 }
 
-templ Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) {
+templ Docs(page *content.DocPage, groups []content.DocGroup, next *content.DocPage) {
 	@layouts.Home(layouts.SEOProps{
 		Title:        page.Title + " · Docs",
 		Description:  page.Description,
-		Path:         ctxkeys.URLPath(ctx),
+		Path:         middleware.URLPath(ctx),
 		MarkdownPath: docsMarkdownURL(page),
 	}) {
-		@templ.Raw(docsJSONLD(page, ctxkeys.RenderConfig(ctx).AppURL))
+		@templ.Raw(docsJSONLD(page, middleware.RenderConfig(ctx).AppURL))
 		<main class="moin-page moin-docs-page">
 			<div class="moin-docs-bar">
 				@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-docs-open": "docs-nav", "aria-controls": "docs-nav", "aria-expanded": "false"}}) {
@@ -138,13 +138,13 @@ func headingDepth(level int) string {
 	return "2"
 }
 
-func docsPageURL(page *model.DocPage) string {
+func docsPageURL(page *content.DocPage) string {
 	if page == nil || page.Slug == "" {
 		return "/docs"
 	}
 	return "/docs/" + page.Slug
 }
 
-func docsMarkdownURL(page *model.DocPage) string {
+func docsMarkdownURL(page *content.DocPage) string {
 	return docsPageURL(page) + ".md"
 }

@@ -3,7 +3,6 @@ package markdown
 import (
 	"bytes"
 
-	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
@@ -14,6 +13,12 @@ import (
 	"github.com/yuin/goldmark/util"
 	"go.abhg.dev/goldmark/frontmatter"
 )
+
+type Heading struct {
+	ID    string
+	Text  string
+	Level int
+}
 
 type Parser struct {
 	md goldmark.Markdown
@@ -105,9 +110,9 @@ func (p *Parser) ExtractFrontmatter(source []byte) map[string]any {
 	return meta
 }
 
-func (p *Parser) ExtractHeadings(source []byte) []model.DocHeading {
+func (p *Parser) ExtractHeadings(source []byte) []Heading {
 	doc := p.md.Parser().Parse(text.NewReader(source))
-	headings := make([]model.DocHeading, 0)
+	headings := make([]Heading, 0)
 
 	ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
 		if !entering {
@@ -134,7 +139,7 @@ func (p *Parser) ExtractHeadings(source []byte) []model.DocHeading {
 			return ast.WalkContinue, nil
 		}
 
-		headings = append(headings, model.DocHeading{
+		headings = append(headings, Heading{
 			ID:    string(id),
 			Text:  text,
 			Level: heading.Level,

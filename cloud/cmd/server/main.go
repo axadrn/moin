@@ -21,7 +21,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/handler"
 	"github.com/axadrn/moin/cloud/internal/mailer"
 	"github.com/axadrn/moin/cloud/internal/routes"
-	"github.com/axadrn/moin/cloud/internal/service"
 	"github.com/axadrn/moin/cloud/internal/stripe"
 	"github.com/axadrn/moin/cloud/internal/watchers"
 	"github.com/axadrn/moin/cloud/internal/workspace"
@@ -77,7 +76,7 @@ func run() error {
 		slog.Warn("no CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN: mails go to the log, not to people")
 	}
 	watching := watchers.New(store, counts.New(database), mail, cfg.AppURL)
-	releases, err := service.ChangelogReleases(content.FS(cfg.Development))
+	releases, err := content.ChangelogReleases(content.FS(cfg.Development))
 	if err != nil {
 		return err
 	}

@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
 	"github.com/axadrn/moin/cloud/internal/compare"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
@@ -20,7 +20,7 @@ var footerColumns = []components.FooterColumn{
 		{Label: "Roadmap", Href: "/roadmap"},
 	}},
 	{Title: "Open source", Links: []components.FooterLink{
-		{Label: brand.Name + " on GitHub", Href: GitHubURL, External: true},
+		{Label: build.Name + " on GitHub", Href: GitHubURL, External: true},
 		{Label: "shadcn-templ", Href: "https://shadcn-templ.com/?ref=moin-footer", External: true},
 		{Label: "goilerplate", Href: "https://goilerplate.com/?ref=moin-footer", External: true},
 	}},
@@ -35,14 +35,14 @@ var footerColumns = []components.FooterColumn{
 func compareLinks() []components.FooterLink {
 	links := make([]components.FooterLink, 0, len(compare.Competitors)+1)
 	for _, competitor := range compare.Competitors {
-		links = append(links, components.FooterLink{Label: brand.Name + " vs " + competitor.Name, Href: "/compare/" + competitor.Slug})
+		links = append(links, components.FooterLink{Label: build.Name + " vs " + competitor.Name, Href: "/compare/" + competitor.Slug})
 	}
 	return append(links, components.FooterLink{Label: "All comparisons", Href: "/compare"})
 }
 
 templ Footer() {
 	@components.Footer(components.FooterProps{Columns: footerColumns, End: footerEnd()}) {
-		<a href="/" aria-label={ brand.Name + " home" }>
+		<a href="/" aria-label={ build.Name + " home" }>
 			@components.Wordmark(components.WordmarkProps{Mark: true})
 		</a>
 		<p>
@@ -50,12 +50,12 @@ templ Footer() {
 			<br/>
 			Lose nothing.
 		</p>
-		<a href={ templ.SafeURL("mailto:" + brand.SupportEmail) } class="moin-link">{ brand.SupportEmail }</a>
+		<a href={ templ.SafeURL("mailto:hello@moin.run") } class="moin-link">hello@moin.run</a>
 	}
 }
 
 templ footerEnd() {
-	<span>© { strconv.Itoa(time.Now().Year()) } { brand.Company }</span>
+	<span>© { strconv.Itoa(time.Now().Year()) } Berry Good Ideas LLC</span>
 	<span class="moin-row" data-gap="4">
 		<span>Made by <a href="https://x.com/axadrn" target="_blank" rel="me noopener" class="moin-link">Axel Adrian</a></span>
 		@components.ModeSwitch()

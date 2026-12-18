@@ -3,21 +3,21 @@ package pages
 import (
 	"strings"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/ctxkeys"
+	"github.com/axadrn/moin/cloud/internal/middleware"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
 templ NotFound() {
-	if path := ctxkeys.URLPath(ctx); strings.HasPrefix(path, "/cloud") {
+	if path := middleware.URLPath(ctx); strings.HasPrefix(path, "/cloud") {
 		@cloudAuth("Page not found") {
 			<p class="moin-title moin-muted moin-digits">404</p>
 			<h1 class="moin-title">Page not found</h1>
 			<p class="moin-text moin-muted">The address does not exist or has moved.</p>
 			<p class="moin-small moin-mono moin-muted moin-break">404 not found: { path }</p>
 			@components.Button(components.ButtonProps{Kind: components.Primary, Href: "/cloud"}) {
-				Back to { brand.Name } cloud
+				Back to { build.Name } cloud
 			}
 		}
 	} else {
@@ -26,7 +26,7 @@ templ NotFound() {
 }
 
 templ StatusPage(title, description, line string) {
-	@layouts.Home(layouts.SEOProps{Title: title, Description: description, Path: ctxkeys.URLPath(ctx), NoIndex: true}) {
+	@layouts.Home(layouts.SEOProps{Title: title, Description: description, Path: middleware.URLPath(ctx), NoIndex: true}) {
 		<main class="moin-page">
 			<section class="moin-band">
 				@components.BandHead(components.BandHeadProps{Page: true, Title: title, Line: description})

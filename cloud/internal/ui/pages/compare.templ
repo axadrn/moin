@@ -1,26 +1,26 @@
 package pages
 
 import (
-	"github.com/axadrn/moin/cloud/internal/brand"
 	"github.com/axadrn/moin/cloud/internal/compare"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
 	"github.com/axadrn/moin/cloud/internal/ui/marketing"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
 templ CompareIndex() {
 	@layouts.Home(layouts.SEOProps{
-		Title:       brand.Name + " compared",
+		Title:       build.Name + " compared",
 		Description: compareIndexDescription(),
 		Path:        "/compare",
 	}) {
 		<main class="moin-page">
 			<section class="moin-band">
-				@components.BandHead(components.BandHeadProps{Page: true, Title: brand.Name + " compared", Line: "Fact by fact. From each tool's own docs. Where another tool does more the page says so."})
+				@components.BandHead(components.BandHeadProps{Page: true, Title: build.Name + " compared", Line: "Fact by fact. From each tool's own docs. Where another tool does more the page says so."})
 				@components.Card(components.CardProps{}) {
 					@components.List(templ.Attributes{"data-wrap": true}) {
 						for _, competitor := range compare.Competitors {
-							@components.Item(components.ItemProps{Href: "/compare/" + competitor.Slug, Name: brand.Name + " vs " + competitor.Name, Note: competitor.Line}) {
+							@components.Item(components.ItemProps{Href: "/compare/" + competitor.Slug, Name: build.Name + " vs " + competitor.Name, Note: competitor.Line}) {
 								<span class="moin-text moin-muted moin-digits moin-hidden-phone">{ competitor.ScoreLine() }</span>
 							}
 						}
@@ -34,13 +34,13 @@ templ CompareIndex() {
 
 templ Compare(competitor compare.Competitor) {
 	@layouts.Home(layouts.SEOProps{
-		Title:       brand.Name + " vs " + competitor.Name,
+		Title:       build.Name + " vs " + competitor.Name,
 		Description: competitor.Lead,
 		Path:        "/compare/" + competitor.Slug,
 	}) {
 		<main class="moin-page">
 			<section class="moin-band">
-				@components.BandHead(components.BandHeadProps{Page: true, Title: brand.Name + " or " + competitor.Name + "?", Line: competitor.Lead})
+				@components.BandHead(components.BandHeadProps{Page: true, Title: build.Name + " or " + competitor.Name + "?", Line: competitor.Lead})
 				@marketing.Compare(compareTable(competitor))
 				<p class="moin-small moin-muted moin-center">{ compareSources(competitor) }</p>
 				@components.More(components.MoreProps{Href: "/compare", Text: "All comparisons"})

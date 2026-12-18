@@ -1,4 +1,4 @@
-package service
+package content
 
 import (
 	"fmt"
@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
 	"github.com/axadrn/moin/cloud/internal/markdown"
 )
 
@@ -29,7 +28,7 @@ func ReadLegalPage(files fs.FS, slug string) (*LegalPage, error) {
 	if err != nil {
 		return nil, err
 	}
-	source = []byte(strings.ReplaceAll(string(source), "{{support_email}}", brand.SupportEmail))
+	source = []byte(strings.ReplaceAll(string(source), "{{support_email}}", "hello@moin.run"))
 	html, meta, err := markdown.NewParser().ParseWithFrontmatter(source)
 	if err != nil {
 		return nil, err

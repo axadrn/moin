@@ -10,14 +10,14 @@ import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
 import (
-	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/ctxkeys"
-	"github.com/axadrn/moin/cloud/internal/model"
+	"github.com/axadrn/moin/cloud/content"
+	"github.com/axadrn/moin/cloud/internal/middleware"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-func DocsHome(groups []model.DocGroup) templ.Component {
+func DocsHome(groups []content.DocGroup) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -110,7 +110,7 @@ func DocsHome(groups []model.DocGroup) templ.Component {
 		})
 		templ_7745c5c3_Err = layouts.Home(layouts.SEOProps{
 			Title:        "Docs",
-			Description:  "Get started, every guide and the reference of " + brand.Name + ".",
+			Description:  "Get started, every guide and the reference of " + build.Name + ".",
 			Path:         "/docs",
 			MarkdownPath: "/docs.md",
 		}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
@@ -121,7 +121,7 @@ func DocsHome(groups []model.DocGroup) templ.Component {
 	})
 }
 
-func Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) templ.Component {
+func Docs(page *content.DocPage, groups []content.DocGroup, next *content.DocPage) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
 		if templ_7745c5c3_CtxErr := ctx.Err(); templ_7745c5c3_CtxErr != nil {
@@ -150,7 +150,7 @@ func Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) tem
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templ.Raw(docsJSONLD(page, ctxkeys.RenderConfig(ctx).AppURL)).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = templ.Raw(docsJSONLD(page, middleware.RenderConfig(ctx).AppURL)).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -551,7 +551,7 @@ func Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) tem
 		templ_7745c5c3_Err = layouts.Home(layouts.SEOProps{
 			Title:        page.Title + " · Docs",
 			Description:  page.Description,
-			Path:         ctxkeys.URLPath(ctx),
+			Path:         middleware.URLPath(ctx),
 			MarkdownPath: docsMarkdownURL(page),
 		}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var6), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
@@ -568,14 +568,14 @@ func headingDepth(level int) string {
 	return "2"
 }
 
-func docsPageURL(page *model.DocPage) string {
+func docsPageURL(page *content.DocPage) string {
 	if page == nil || page.Slug == "" {
 		return "/docs"
 	}
 	return "/docs/" + page.Slug
 }
 
-func docsMarkdownURL(page *model.DocPage) string {
+func docsMarkdownURL(page *content.DocPage) string {
 	return docsPageURL(page) + ".md"
 }
 

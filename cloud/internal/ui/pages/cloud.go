@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
 	"github.com/axadrn/moin/cloud/internal/workspace"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
@@ -77,7 +77,7 @@ func daysLeft(d time.Duration) string {
 const cloudFreeYear = homeFreeYear
 
 func connectCommand(server string) string {
-	return brand.Name + " watcher connect --server " + server
+	return build.Name + " watcher connect --server " + server
 }
 
 func plural(n int, word string) string {

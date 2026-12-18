@@ -3,8 +3,8 @@ package compare
 import (
 	"fmt"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/githubrepo"
+	"github.com/axadrn/moin/cloud/internal/github"
+	"github.com/axadrn/moin/internal/build"
 )
 
 type Mark string
@@ -66,21 +66,21 @@ type Competitor struct {
 var Groups = []string{"Security", "Your data", "Every day"}
 
 var Rows = []Row{
-	{"Security", "Only you can command your server", yes("You, over SSH", "Your key, over SSH. The watcher and "+brand.Name+" cloud cannot.", "/docs/security#who-can-command-your-server")},
-	{"Security", "Closed to the internet", yes("Only 80 and 443. None with a tunnel.", "Public SSH closes after the first deploy: SSH goes over Tailscale. Nothing of "+brand.Name+" listens. With a Cloudflare Tunnel, no port at all.", "/docs/security#ssh-only-over-tailscale")},
+	{"Security", "Only you can command your server", yes("You, over SSH", "Your key, over SSH. The watcher and "+build.Name+" cloud cannot.", "/docs/security#who-can-command-your-server")},
+	{"Security", "Closed to the internet", yes("Only 80 and 443. None with a tunnel.", "Public SSH closes after the first deploy: SSH goes over Tailscale. Nothing of "+build.Name+" listens. With a Cloudflare Tunnel, no port at all.", "/docs/security#ssh-only-over-tailscale")},
 	{"Security", "The web proxy can't control Docker", yes("No Docker access", "The proxy reads its routes from files, read-only. It has no Docker socket.", "/docs/security#the-proxy")},
 	{"Security", "A break-in stays on one server", yes("That one server", "There is no dashboard. A server holds no key to another server.", "/docs/security#if-a-server-is-hacked")},
 	{"Security", "Where app secrets live", plain("On the server, root only", "One file per app. They pass only through your SSH connection.", "/docs/security#where-your-secrets-live")},
 	{"Security", "Backups encrypted", yes("Always", "With age, on the server, before a copy leaves. For the server's key and for yours.", "/docs/backups#encryption")},
-	{"Security", "Signed releases, checked", yes("Yes", "cli.sh and "+brand.Name+" update check the signature before they install, on your laptop and on the server.", "/docs/security#updates")},
-	{"Security", "Security advisories, last two years", plain("None", "None published.", "https://github.com/"+githubrepo.Repo+"/security/advisories")},
+	{"Security", "Signed releases, checked", yes("Yes", "cli.sh and "+build.Name+" update check the signature before they install, on your laptop and on the server.", "/docs/security#updates")},
+	{"Security", "Security advisories, last two years", plain("None", "None published.", "https://github.com/"+github.Repo+"/security/advisories")},
 	{"Your data", "Database backups", yes("SQLite, Postgres, MySQL, MariaDB, MongoDB, ClickHouse", "Found by themselves. On a schedule, into your bucket.", "/docs/backups#what-moin-backs-up")},
 	{"Your data", "Restored and checked every day", yes("Yes", "The newest copy is restored into a throwaway database and read.", "")},
-	{"Your data", "A copy a hacked server can't delete", plain("A lock on your bucket, or "+brand.Name+" cloud", "Lock your own bucket, and "+brand.Name+" checks the lock. Or "+brand.Name+" cloud keeps a copy the server can add to, never delete.", "/docs/backups#lock-your-bucket")},
-	{"Every day", "Notices when a server is gone", yes("The watcher", "On another server, or "+brand.Name+" cloud. It alerts when a server goes silent.", "")},
-	{"Every day", "What you write", yes("Nothing, or a compose file", "No Dockerfile needed. "+brand.Name+" builds without one.", "")},
+	{"Your data", "A copy a hacked server can't delete", plain("A lock on your bucket, or "+build.Name+" cloud", "Lock your own bucket, and "+build.Name+" checks the lock. Or "+build.Name+" cloud keeps a copy the server can add to, never delete.", "/docs/backups#lock-your-bucket")},
+	{"Every day", "Notices when a server is gone", yes("The watcher", "On another server, or "+build.Name+" cloud. It alerts when a server goes silent.", "")},
+	{"Every day", "What you write", yes("Nothing, or a compose file", "No Dockerfile needed. "+build.Name+" builds without one.", "")},
 	{"Every day", "Where it builds", yes("On your server", "The source goes over SSH. No Docker on your laptop, no registry.", "")},
-	{"Every day", "Several servers, no downtime", plain("One server per app", brand.Name+" is built for one server. For several, look at uncloud or Kamal.", "")},
+	{"Every day", "Several servers, no downtime", plain("One server per app", build.Name+" is built for one server. For several, look at uncloud or Kamal.", "")},
 	{"Every day", "Open source", yes("Yes", "All of it.", "")},
 }
 
@@ -89,7 +89,7 @@ var Competitors = []Competitor{
 		Slug: "coolify",
 		Name: "Coolify",
 		Read: "November 28, 2026",
-		Lead: "Coolify is a dashboard that logs in to your servers over SSH with a key it keeps. " + brand.Name + " has no dashboard: only who has SSH can command your server.",
+		Lead: "Coolify is a dashboard that logs in to your servers over SSH with a key it keeps. " + build.Name + " has no dashboard: only who has SSH can command your server.",
 		Line: "A dashboard that keeps an SSH key to every server it manages.",
 		Cells: []Cell{
 			no("Whoever runs Coolify", "It logs in over SSH with your private key, as root or a sudo user. Coolify Cloud gets that key from you.", "https://coolify.io/docs/start-with-cloud"),
@@ -114,7 +114,7 @@ var Competitors = []Competitor{
 		Slug: "dokploy",
 		Name: "Dokploy",
 		Read: "December 2, 2026",
-		Lead: "Dokploy is a dashboard that reaches your servers over SSH. It also rents out servers. " + brand.Name + " has no dashboard: only who has SSH can command your server.",
+		Lead: "Dokploy is a dashboard that reaches your servers over SSH. It also rents out servers. " + build.Name + " has no dashboard: only who has SSH can command your server.",
 		Line: "A dashboard that connects to your servers with an SSH key.",
 		Cells: []Cell{
 			no("Whoever runs Dokploy", "It connects over SSH with a key, often as root. Dokploy Cloud does it from its own control plane.", "https://docs.dokploy.com/docs/core/cloud"),
@@ -139,7 +139,7 @@ var Competitors = []Competitor{
 		Slug: "kamal",
 		Name: "Kamal",
 		Read: "November 28, 2026",
-		Lead: "Both run over SSH with your key. Kamal builds on your laptop and deploys to many servers. " + brand.Name + " builds on the server and checks your backups every day.",
+		Lead: "Both run over SSH with your key. Kamal builds on your laptop and deploys to many servers. " + build.Name + " builds on the server and checks your backups every day.",
 		Line: "Builds on your laptop and deploys to many servers.",
 		Cells: []Cell{
 			yes("Who has SSH", "Servers need nothing but your SSH key.", "https://kamal-deploy.org/"),
@@ -164,7 +164,7 @@ var Competitors = []Competitor{
 		Slug: "uncloud",
 		Name: "uncloud",
 		Read: "November 28, 2026",
-		Lead: "Both run over SSH with no central server. uncloud runs compose across machines without downtime. " + brand.Name + " is one server and checks backups every day.",
+		Lead: "Both run over SSH with no central server. uncloud runs compose across machines without downtime. " + build.Name + " is one server and checks backups every day.",
 		Line: "Runs compose across machines without downtime.",
 		Cells: []Cell{
 			yes("Who has SSH", "uc is a CLI that connects to your machines over SSH. No control plane.", "https://uncloud.run/"),
@@ -189,7 +189,7 @@ var Competitors = []Competitor{
 		Slug: "dokku",
 		Name: "Dokku",
 		Read: "November 28, 2026",
-		Lead: "Both run on your server over SSH with your key. Dokku leaves the restore test to you. " + brand.Name + " restores and checks a copy every day.",
+		Lead: "Both run on your server over SSH with your key. Dokku leaves the restore test to you. " + build.Name + " restores and checks a copy every day.",
 		Line: "Runs on your server. The restore test is up to you.",
 		Cells: []Cell{
 			yes("Who has SSH", "You add your public key to the server. Commands and pushes log in with it.", "https://dokku.com/docs/deployment/user-management/"),
@@ -242,7 +242,7 @@ func (c Competitor) Score() Score {
 
 func (c Competitor) ScoreLine() string {
 	score := c.Score()
-	return fmt.Sprintf("%s wins %d of %d", brand.Name, score.Wins, score.Facts)
+	return fmt.Sprintf("%s wins %d of %d", build.Name, score.Wins, score.Facts)
 }
 
 func Find(slug string) (Competitor, bool) {

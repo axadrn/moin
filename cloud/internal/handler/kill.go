@@ -8,15 +8,14 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/catalog"
-	"github.com/axadrn/moin/cloud/internal/service"
+	"github.com/axadrn/moin/cloud/content"
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
+	"github.com/axadrn/moin/internal/build"
 )
 
-func Kill(files fs.FS, entries []catalog.Entry) http.HandlerFunc {
+func Kill(files fs.FS, entries []content.CatalogApp) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		prices, err := service.Prices(files)
+		prices, err := content.Prices(files)
 		if err != nil {
 			renderError(w, "prices", err)
 			return
@@ -27,22 +26,22 @@ func Kill(files fs.FS, entries []catalog.Entry) http.HandlerFunc {
 
 var notID = regexp.MustCompile(`[^a-z0-9]+`)
 
-func KillSwaps(prices []service.Price, entries []catalog.Entry) []pages.KillSwap {
+func KillSwaps(prices []content.Price, entries []content.CatalogApp) []pages.KillSwap {
 	swaps := make([]pages.KillSwap, 0, len(prices))
 	for _, price := range prices {
 		swap := pages.KillSwap{Price: price, ID: strings.Trim(notID.ReplaceAllString(strings.ToLower(price.Tool), "-"), "-")}
 		if price.App == "" {
-			swap.Name = brand.Name + " cloud"
-			swap.Command = brand.Name + " watcher connect --server my-server"
+			swap.Name = build.Name + " cloud"
+			swap.Command = build.Name + " watcher connect --server my-server"
 		} else {
-			at := slices.IndexFunc(entries, func(e catalog.Entry) bool { return e.Slug == price.App })
+			at := slices.IndexFunc(entries, func(e content.CatalogApp) bool { return e.Slug == price.App })
 			if at < 0 {
 				slog.Error("prices: no such catalog app", "tool", price.Tool, "app", price.App)
 				continue
 			}
 			swap.Name = entries[at].Name
 			swap.Href = "/catalog/" + price.App
-			swap.Command = brand.Name + " deploy --app " + price.App + " --server my-server --catalog " + price.App
+			swap.Command = build.Name + " deploy --app " + price.App + " --server my-server --catalog " + price.App
 		}
 		swaps = append(swaps, swap)
 	}

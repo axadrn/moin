@@ -1,4 +1,4 @@
-package githubrepo
+package github
 
 import (
 	"encoding/json"

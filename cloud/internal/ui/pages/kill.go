@@ -6,12 +6,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/axadrn/moin/cloud/internal/service"
+	"github.com/axadrn/moin/cloud/content"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
 type KillSwap struct {
-	service.Price
+	content.Price
 	ID      string
 	Name    string
 	Href    string

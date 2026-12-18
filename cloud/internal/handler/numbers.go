@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/axadrn/moin/cloud/internal/counts"
-	"github.com/axadrn/moin/cloud/internal/githubrepo"
+	"github.com/axadrn/moin/cloud/internal/github"
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
@@ -22,9 +22,9 @@ const numbersShowAt = 100
 func (c *Cloud) SiteNumbers(development bool) func() *pages.HomeNumbers {
 	return func() *pages.HomeNumbers {
 		if development {
-			return &pages.HomeNumbers{Stars: githubrepo.Stars(true), Downloads: sampleDownloads, Totals: sampleTotals, Sample: true}
+			return &pages.HomeNumbers{Stars: github.Stars(true), Downloads: sampleDownloads, Totals: sampleTotals, Sample: true}
 		}
-		downloads := githubrepo.Now().Downloads
+		downloads := github.Now().Downloads
 		if downloads < numbersShowAt {
 			return nil
 		}
@@ -33,6 +33,6 @@ func (c *Cloud) SiteNumbers(development bool) func() *pages.HomeNumbers {
 			slog.Warn("home: counts", "error", err)
 			totals = counts.Totals{}
 		}
-		return &pages.HomeNumbers{Stars: githubrepo.Stars(false), Downloads: downloads, Totals: totals}
+		return &pages.HomeNumbers{Stars: github.Stars(false), Downloads: downloads, Totals: totals}
 	}
 }

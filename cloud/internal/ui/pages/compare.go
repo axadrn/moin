@@ -3,13 +3,13 @@ package pages
 import (
 	"fmt"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
 	"github.com/axadrn/moin/cloud/internal/compare"
 	"github.com/axadrn/moin/cloud/internal/ui/marketing"
+	"github.com/axadrn/moin/internal/build"
 )
 
 func compareTable(competitor compare.Competitor) marketing.CompareProps {
-	ours := marketing.CompareColumn{Name: brand.Name, Featured: true}
+	ours := marketing.CompareColumn{Name: build.Name, Featured: true}
 	theirs := marketing.CompareColumn{Name: competitor.Name}
 	var p marketing.CompareProps
 	for i, row := range compare.Rows {

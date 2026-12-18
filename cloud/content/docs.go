@@ -1,4 +1,4 @@
-package service
+package content
 
 import (
 	"io/fs"
@@ -6,27 +6,42 @@ import (
 	"strings"
 
 	"github.com/axadrn/moin/cloud/internal/markdown"
-	"github.com/axadrn/moin/cloud/internal/model"
 )
+
+type DocPage struct {
+	Title       string
+	Slug        string
+	Group       string
+	Order       int
+	Description string
+	Content     string
+	HTMLContent string
+	Headings    []markdown.Heading
+}
+
+type DocGroup struct {
+	Title string
+	Pages []*DocPage
+}
 
 var docsGroups = []string{"Start", "Basics", "Apps", "Servers and data", "Reference"}
 
-type DocsService struct {
+type Docs struct {
 	files  fs.FS
 	live   bool
-	groups []model.DocGroup
+	groups []DocGroup
 }
 
-func NewDocsService(files fs.FS, live bool) *DocsService {
-	return &DocsService{files: files, live: live}
+func NewDocs(files fs.FS, live bool) *Docs {
+	return &Docs{files: files, live: live}
 }
 
-func (s *DocsService) Groups() ([]model.DocGroup, error) {
+func (s *Docs) Groups() ([]DocGroup, error) {
 	if s.groups != nil && !s.live {
 		return s.groups, nil
 	}
 	parser := markdown.NewParser()
-	groups := make([]model.DocGroup, len(docsGroups)+1)
+	groups := make([]DocGroup, len(docsGroups)+1)
 	for i, title := range docsGroups {
 		groups[i].Title = title
 	}
@@ -51,7 +66,7 @@ func (s *DocsService) Groups() ([]model.DocGroup, error) {
 	}
 	kept := groups[:0]
 	for _, group := range groups {
-		slices.SortStableFunc(group.Pages, func(a, b *model.DocPage) int { return a.Order - b.Order })
+		slices.SortStableFunc(group.Pages, func(a, b *DocPage) int { return a.Order - b.Order })
 		if len(group.Pages) > 0 {
 			kept = append(kept, group)
 		}
@@ -60,16 +75,16 @@ func (s *DocsService) Groups() ([]model.DocGroup, error) {
 	return kept, nil
 }
 
-func (s *DocsService) Pages() ([]*model.DocPage, error) {
+func (s *Docs) Pages() ([]*DocPage, error) {
 	groups, err := s.Groups()
-	var pages []*model.DocPage
+	var pages []*DocPage
 	for _, group := range groups {
 		pages = append(pages, group.Pages...)
 	}
 	return pages, err
 }
 
-func readDocPage(parser *markdown.Parser, files fs.FS, path string) (*model.DocPage, error) {
+func readDocPage(parser *markdown.Parser, files fs.FS, path string) (*DocPage, error) {
 	source, err := fs.ReadFile(files, path)
 	if err != nil {
 		return nil, err
@@ -87,7 +102,7 @@ func readDocPage(parser *markdown.Parser, files fs.FS, path string) (*model.DocP
 		order = int(f)
 	}
 	slug := strings.TrimSuffix(strings.TrimPrefix(path, "docs/"), ".md")
-	page := &model.DocPage{
+	page := &DocPage{
 		Title:       text("title"),
 		Slug:        slug,
 		Group:       text("group"),

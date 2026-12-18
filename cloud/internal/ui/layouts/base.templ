@@ -4,8 +4,8 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-import "github.com/axadrn/moin/cloud/internal/brand"
-import "github.com/axadrn/moin/cloud/internal/ctxkeys"
+import "github.com/axadrn/moin/cloud/internal/middleware"
+import "github.com/axadrn/moin/internal/build"
 
 type SEOProps struct {
 	Title        string
@@ -24,7 +24,7 @@ templ Base(props ...SEOProps) {
 			if len(props) > 0 {
 				@seo(props[0])
 			} else {
-				<title>{ brand.Name }</title>
+				<title>{ build.Name }</title>
 			}
 			<link rel="icon" href="/favicon.ico" sizes="32x32"/>
 			<link rel="icon" href={ components.AssetURL("/assets/img/favicon.svg") } type="image/svg+xml"/>
@@ -49,10 +49,10 @@ templ Base(props ...SEOProps) {
 }
 
 templ seo(props SEOProps) {
-	{{ cfg := ctxkeys.RenderConfig(ctx) }}
+	{{ cfg := middleware.RenderConfig(ctx) }}
 	{{ baseURL := cfg.AppURL }}
-	{{ appName := brand.Name }}
-	{{ appTagline := brand.Tagline }}
+	{{ appName := build.Name }}
+	{{ appTagline := "Deploy anything. Lose nothing." }}
 	{{ fullTitle := props.Title + " · " + appName }}
 	@templ.Fragment("seo-title") {
 		<title id="page-title" hx-swap-oob="true">{ fullTitle }</title>

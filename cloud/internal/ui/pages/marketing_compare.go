@@ -5,9 +5,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
 	"github.com/axadrn/moin/cloud/internal/compare"
 	"github.com/axadrn/moin/cloud/internal/ui/marketing"
+	"github.com/axadrn/moin/internal/build"
 )
 
 func compareIndexDescription() string {
@@ -15,7 +15,7 @@ func compareIndexDescription() string {
 	for _, competitor := range compare.Competitors[:3] {
 		names = append(names, competitor.Name)
 	}
-	return fmt.Sprintf("%s next to %s and %d more tools. Fact by fact, from each tool's own docs.", brand.Name, strings.Join(names, ", "), len(compare.Competitors)-len(names))
+	return fmt.Sprintf("%s next to %s and %d more tools. Fact by fact, from each tool's own docs.", build.Name, strings.Join(names, ", "), len(compare.Competitors)-len(names))
 }
 
 func homeCompare() marketing.CompareProps {
@@ -32,7 +32,7 @@ func homeCompare() marketing.CompareProps {
 		}
 		return col
 	}
-	p.Columns = append(p.Columns, column(brand.Name, true, func(row int) compare.Cell { return compare.Rows[row].Ours }))
+	p.Columns = append(p.Columns, column(build.Name, true, func(row int) compare.Cell { return compare.Rows[row].Ours }))
 	for _, competitor := range compare.Competitors {
 		p.Columns = append(p.Columns, column(competitor.Name, false, func(row int) compare.Cell { return competitor.Cells[row] }))
 	}

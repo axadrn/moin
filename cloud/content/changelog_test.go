@@ -1,8 +1,7 @@
-package service
+package content
 
 import (
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -11,7 +10,7 @@ import (
 )
 
 func TestChangelogFormat(t *testing.T) {
-	source, err := os.ReadFile(filepath.Join("..", "..", "content", "changelog.md"))
+	source, err := os.ReadFile("changelog.md")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -10,10 +10,10 @@ import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
 import (
-	"github.com/axadrn/moin/cloud/internal/brand"
 	"github.com/axadrn/moin/cloud/internal/compare"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
 	"github.com/axadrn/moin/cloud/internal/ui/marketing"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
@@ -50,7 +50,7 @@ func CompareIndex() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Page: true, Title: brand.Name + " compared", Line: "Fact by fact. From each tool's own docs. Where another tool does more the page says so."}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Page: true, Title: build.Name + " compared", Line: "Fact by fact. From each tool's own docs. Where another tool does more the page says so."}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -110,7 +110,7 @@ func CompareIndex() templ.Component {
 							}
 							return nil
 						})
-						templ_7745c5c3_Err = components.Item(components.ItemProps{Href: "/compare/" + competitor.Slug, Name: brand.Name + " vs " + competitor.Name, Note: competitor.Line}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var5), templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = components.Item(components.ItemProps{Href: "/compare/" + competitor.Slug, Name: build.Name + " vs " + competitor.Name, Note: competitor.Line}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var5), templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -142,7 +142,7 @@ func CompareIndex() templ.Component {
 			return nil
 		})
 		templ_7745c5c3_Err = layouts.Home(layouts.SEOProps{
-			Title:       brand.Name + " compared",
+			Title:       build.Name + " compared",
 			Description: compareIndexDescription(),
 			Path:        "/compare",
 		}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
@@ -186,7 +186,7 @@ func Compare(competitor compare.Competitor) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Page: true, Title: brand.Name + " or " + competitor.Name + "?", Line: competitor.Lead}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Page: true, Title: build.Name + " or " + competitor.Name + "?", Line: competitor.Lead}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -230,7 +230,7 @@ func Compare(competitor compare.Competitor) templ.Component {
 			return nil
 		})
 		templ_7745c5c3_Err = layouts.Home(layouts.SEOProps{
-			Title:       brand.Name + " vs " + competitor.Name,
+			Title:       build.Name + " vs " + competitor.Name,
 			Description: competitor.Lead,
 			Path:        "/compare/" + competitor.Slug,
 		}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var8), templ_7745c5c3_Buffer)

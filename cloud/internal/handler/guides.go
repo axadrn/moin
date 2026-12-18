@@ -4,13 +4,13 @@ import (
 	"io/fs"
 	"net/http"
 
-	"github.com/axadrn/moin/cloud/internal/service"
+	"github.com/axadrn/moin/cloud/content"
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
 func Guides(files fs.FS) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		guides, err := service.Guides(files)
+		guides, err := content.Guides(files)
 		if err != nil {
 			renderError(w, "guides unavailable", err)
 			return
@@ -21,12 +21,12 @@ func Guides(files fs.FS) http.HandlerFunc {
 
 func Guide(files fs.FS) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		guides, err := service.Guides(files)
+		guides, err := content.Guides(files)
 		if err != nil {
 			renderError(w, "guides unavailable", err)
 			return
 		}
-		guide, ok := service.GuideBySlug(guides, r.PathValue("slug"))
+		guide, ok := content.GuideBySlug(guides, r.PathValue("slug"))
 		if !ok {
 			w.WriteHeader(http.StatusNotFound)
 			render(w, r, pages.NotFound())

@@ -10,13 +10,13 @@ import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
 import (
+	"strconv"
 	"time"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
 	"github.com/axadrn/moin/cloud/internal/workspace"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/ui/components"
-	"strconv"
 )
 
 type CloudCopiesProps struct {
@@ -292,7 +292,7 @@ func CloudCopies(p CloudCopiesProps) templ.Component {
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
-						templ_7745c5c3_Err = components.InlineCode(brand.Name+" backups set --server my-server --bucket <name>").Render(ctx, templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = components.InlineCode(build.Name+" backups set --server my-server --bucket <name>").Render(ctx, templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -598,7 +598,7 @@ func CloudCopies(p CloudCopiesProps) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = components.InlineCode(brand.Name+" backups restore --app my-app --server my-server --to <copy>").Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = components.InlineCode(build.Name+" backups restore --app my-app --server my-server --to <copy>").Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

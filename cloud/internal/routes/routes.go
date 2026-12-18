@@ -5,27 +5,24 @@ import (
 	"net/http"
 	"os"
 
+	"github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/cloud/assets"
 	"github.com/axadrn/moin/cloud/content"
-	"github.com/axadrn/moin/cloud/internal/catalog"
 	"github.com/axadrn/moin/cloud/internal/config"
 	"github.com/axadrn/moin/cloud/internal/handler"
 	"github.com/axadrn/moin/cloud/internal/middleware"
-	"github.com/axadrn/moin/cloud/internal/service"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/report"
 	"github.com/axadrn/moin/internal/ui/components"
-
-	catalogfiles "github.com/axadrn/moin/catalog"
 )
 
 func New(cfg *config.Config, cloud *handler.Cloud) (http.Handler, error) {
 	texts := content.FS(cfg.Development)
-	entries, err := catalog.Load(catalogfiles.Files)
+	entries, err := content.Catalog(catalog.Files)
 	if err != nil {
 		return nil, err
 	}
-	docs := service.NewDocsService(texts, cfg.Development)
+	docs := content.NewDocs(texts, cfg.Development)
 	seo := handler.NewSEOHandler(docs, entries, cfg.AppURL, texts)
 	catalogPages := handler.NewCatalogHandler(entries, cfg.AppURL)
 

@@ -4,19 +4,18 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/axadrn/moin/cloud/internal/catalog"
-	"github.com/axadrn/moin/cloud/internal/service"
+	"github.com/axadrn/moin/cloud/content"
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
 const siteHits = 20
 
 type SiteSearchHandler struct {
-	docs    *service.DocsService
-	catalog []catalog.Entry
+	docs    *content.Docs
+	catalog []content.CatalogApp
 }
 
-func NewSiteSearchHandler(docs *service.DocsService, entries []catalog.Entry) *SiteSearchHandler {
+func NewSiteSearchHandler(docs *content.Docs, entries []content.CatalogApp) *SiteSearchHandler {
 	return &SiteSearchHandler{docs: docs, catalog: entries}
 }
 

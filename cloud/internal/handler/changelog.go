@@ -6,13 +6,13 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/axadrn/moin/cloud/internal/service"
+	"github.com/axadrn/moin/cloud/content"
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
 func Changelog(files fs.FS) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		releases, err := service.ChangelogReleases(files)
+		releases, err := content.ChangelogReleases(files)
 		if err != nil {
 			slog.Error("changelog failed", "error", err)
 			w.WriteHeader(http.StatusNotFound)
@@ -26,7 +26,7 @@ func Changelog(files fs.FS) http.HandlerFunc {
 func ChangelogFeed(files fs.FS, appURL, name string) http.HandlerFunc {
 	base := strings.TrimRight(appURL, "/")
 	return func(w http.ResponseWriter, r *http.Request) {
-		releases, err := service.ChangelogReleases(files)
+		releases, err := content.ChangelogReleases(files)
 		if err != nil {
 			slog.Error("changelog feed failed", "error", err)
 			http.Error(w, "no changelog", http.StatusNotFound)
