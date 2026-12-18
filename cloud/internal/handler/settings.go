@@ -91,7 +91,7 @@ func (c *Cloud) DeleteAccount(w http.ResponseWriter, r *http.Request) {
 		renderError(w, "delete an account", err)
 		return
 	}
-	c.watchers.Forget(space.ID)
+	c.cloud.Forget(space.ID)
 	slog.Info("account deleted", "workspace", space.ID)
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: c.secure, SameSite: http.SameSiteLaxMode})
 	render(w, r, pages.CloudDeleted())

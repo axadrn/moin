@@ -226,7 +226,7 @@ func CheckBucketHere(ctx context.Context, dir string) (BucketCheck, error) {
 		return BucketCheck{}, err
 	}
 	check := BucketCheck{}
-	if cloud := config.cloud(); cloud != nil {
+	if cloud := config.Cloud; cloud != nil {
 		check.Cloud = takesBackups(ctx, *cloud)
 	}
 	check.Checked = lastChecked(newBackups(newApps(dir)).statuses(ctx))
@@ -405,30 +405,30 @@ func testAlert(config Config) alert.Message {
 	return alert.Message{Event: "test", Server: config.Name, Title: "a test alert from " + config.Name, Text: "Alerts from this server reach you here.", OK: true}
 }
 
-func ConnectWatcherHere(ctx context.Context, dir string, watcher Watcher) error {
-	if watcher.Token == "" {
+func ConnectCloudHere(ctx context.Context, dir string, cloud Cloud) error {
+	if cloud.Token == "" {
 		return errors.New("no token of " + build.Name + " cloud for this server")
 	}
-	if strings.TrimRight(watcher.URL, "/") != build.CloudURL() {
-		return fmt.Errorf("this server reports only to %s cloud at %s, not to %s", build.Name, build.CloudURL(), watcher.URL)
+	if strings.TrimRight(cloud.URL, "/") != build.CloudURL() {
+		return fmt.Errorf("this server reports only to %s cloud at %s, not to %s", build.Name, build.CloudURL(), cloud.URL)
 	}
 	config, err := readConfig()
 	if err != nil {
 		return err
 	}
 	a := newApps(dir)
-	if err := newWatch(a, newBackups(a)).send(ctx, config, watcher); err != nil {
+	if err := newWatch(a, newBackups(a)).send(ctx, config, cloud); err != nil {
 		return fmt.Errorf("%s cloud did not take a report, so the server does not report there: %w", build.Name, err)
 	}
 	return changeConfig(func(config *Config) error {
-		config.Watchers = []Watcher{watcher}
+		config.Cloud = &cloud
 		return nil
 	})
 }
 
-func DisconnectWatcherHere() error {
+func DisconnectCloudHere() error {
 	return changeConfig(func(config *Config) error {
-		config.Watchers = nil
+		config.Cloud = nil
 		return nil
 	})
 }

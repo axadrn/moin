@@ -23,10 +23,10 @@ func (c *Cloud) page(w http.ResponseWriter, r *http.Request) (model.Workspace, p
 	return space, pages.Cloud{Mail: space.Mail, Plan: pages.PlanOf(space, time.Now(), c.Stripe != nil)}, true
 }
 
-func (c *Cloud) view(w http.ResponseWriter, space model.Workspace) (model.WatcherView, bool) {
-	view, err := c.watchers.View(space.ID)
+func (c *Cloud) view(w http.ResponseWriter, space model.Workspace) (model.CloudView, bool) {
+	view, err := c.cloud.View(space.ID)
 	if err != nil {
-		renderError(w, "the watcher's view", err)
+		renderError(w, "the cloud view", err)
 		return view, false
 	}
 	w.Header().Set("Refresh", "60")
@@ -54,12 +54,12 @@ func (c *Cloud) ServerPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	page, ok := pages.WatcherServerPage(view, r.PathValue("name"))
+	page, ok := pages.ServerPage(view, r.PathValue("name"))
 	if !ok {
 		NotFound(w, r)
 		return
 	}
-	render(w, r, pages.CloudServer(pages.CloudServerProps{Cloud: frame, WatcherServerProps: page}))
+	render(w, r, pages.CloudServer(pages.CloudServerProps{Cloud: frame, ServerProps: page}))
 }
 
 func (c *Cloud) AlertsPage(w http.ResponseWriter, r *http.Request) {

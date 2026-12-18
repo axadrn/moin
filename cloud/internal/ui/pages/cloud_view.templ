@@ -8,13 +8,13 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-type WatcherOverviewProps struct {
-	View    model.WatcherView
+type OverviewProps struct {
+	View    model.CloudView
 	Base    string
 	Backups string
 }
 
-templ WatcherOverview(p WatcherOverviewProps) {
+templ Overview(p OverviewProps) {
 	if lines := needsYou(p.Base, p.View.Servers); len(lines) > 0 {
 		@components.Notice(components.NoticeProps{State: components.StateFailed, Title: "Needs you", Lines: lines})
 	}
@@ -30,13 +30,13 @@ templ WatcherOverview(p WatcherOverviewProps) {
 	@backupsCard(p.View.Checks, p.Backups)
 }
 
-type WatcherServerProps struct {
+type ServerProps struct {
 	Server  model.ServerView
 	Outages []model.OutageView
 	Base    string
 }
 
-templ WatcherServer(p WatcherServerProps) {
+templ Server(p ServerProps) {
 	@components.Status(components.StatusProps{State: serverState(p.Server), Text: serverWord(p.Server), Note: serverNote(p.Server)})
 	if p.Server.Outdated {
 		<p class="moin-text moin-muted">
@@ -115,7 +115,7 @@ templ WatcherServer(p WatcherServerProps) {
 	}
 }
 
-templ WatcherAlerts(v model.WatcherView) {
+templ Alerts(v model.CloudView) {
 	@alertsCard(v.Outages, len(v.Outages), "")
 	@components.Card(components.CardProps{Title: "Restore checks"}) {
 		if len(v.Checks) == 0 {

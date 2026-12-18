@@ -297,12 +297,12 @@ func (e notChecked) Unwrap() error { return e.err }
 
 func (b *backups) backupTo(ctx context.Context, app string, database protocol.Database, id string, scheduled bool) (string, error) {
 	config, mistake := b.configNow()
-	var cloud *Watcher
+	var cloud *Cloud
 	if scheduled {
-		cloud = takingBackups(ctx, config.cloud())
+		cloud = takingBackups(ctx, config.Cloud)
 	}
 	if config.Bucket == nil && cloud == nil {
-		if scheduled && config.cloud() != nil {
+		if scheduled && config.Cloud != nil {
 			return "", errNoTaker
 		}
 		return "", cmp.Or(mistake, noBucket(config.Name))
@@ -571,7 +571,7 @@ func (b *backups) tick(ctx context.Context) {
 		return
 	}
 	defer b.ticking.Unlock()
-	if !b.on() && b.config().cloud() == nil {
+	if !b.on() && b.config().Cloud == nil {
 		return
 	}
 	for app, databases := range b.running(ctx) {
@@ -745,7 +745,7 @@ func (b *backups) status(ctx context.Context, app string, database protocol.Data
 		status.CloudError, status.CloudFailingSince = s.CloudError, &s.CloudFailingSince
 	}
 	switch {
-	case !b.on() && s.LastBackup.IsZero() && s.BackupError == "" && (b.config().cloud() == nil || !s.CloudTried.IsZero()):
+	case !b.on() && s.LastBackup.IsZero() && s.BackupError == "" && (b.config().Cloud == nil || !s.CloudTried.IsZero()):
 		status.Error = noBucket(b.config().Name).Error()
 	case s.BackupError != "" && time.Since(s.FailingSince) > failGrace:
 		status.Error, status.BucketDown = s.BackupError, s.BucketDown

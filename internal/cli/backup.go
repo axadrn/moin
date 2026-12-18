@@ -249,7 +249,7 @@ func printBackup(stdout io.Writer, database databaseBackups, now time.Time) {
 	}
 	fmt.Fprintln(stdout, "  "+checkLine(database.DatabaseBackup, now))
 	if database.CloudError != "" {
-		fmt.Fprintln(stdout, "  "+terminal.Failed("No watcher took the last backup: "+database.CloudError))
+		fmt.Fprintln(stdout, "  "+terminal.Failed(cloudName+" did not take the last backup: "+database.CloudError))
 	}
 	rows := [][]string{}
 	for index, backup := range database.Backups {

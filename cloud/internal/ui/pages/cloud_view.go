@@ -210,7 +210,7 @@ func databasesOf(server model.ServerView) []database {
 	return out
 }
 
-func WatcherServerPage(v model.WatcherView, name string) (p WatcherServerProps, ok bool) {
+func ServerPage(v model.CloudView, name string) (p ServerProps, ok bool) {
 	i := slices.IndexFunc(v.Servers, func(s model.ServerView) bool { return s.Name == name })
 	if i < 0 {
 		return p, false

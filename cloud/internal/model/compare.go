@@ -65,7 +65,7 @@ type Competitor struct {
 var CompareGroups = []string{"Security", "Your data", "Every day"}
 
 var CompareRows = []CompareRow{
-	{"Security", "Only you can command your server", yes("You, over SSH", "Your key, over SSH. The watcher and "+build.Name+" cloud cannot.", "/docs/security#who-can-command-your-server")},
+	{"Security", "Only you can command your server", yes("You, over SSH", "Your key, over SSH. "+build.Name+" cloud cannot.", "/docs/security#who-can-command-your-server")},
 	{"Security", "Closed to the internet", yes("Only 80 and 443. None with a tunnel.", "Public SSH closes after the first deploy: SSH goes over Tailscale. Nothing of "+build.Name+" listens. With a Cloudflare Tunnel, no port at all.", "/docs/security#ssh-only-over-tailscale")},
 	{"Security", "The web proxy can't control Docker", yes("No Docker access", "The proxy reads its routes from files, read-only. It has no Docker socket.", "/docs/security#the-proxy")},
 	{"Security", "A break-in stays on one server", yes("That one server", "There is no dashboard. A server holds no key to another server.", "/docs/security#if-a-server-is-hacked")},
@@ -76,7 +76,7 @@ var CompareRows = []CompareRow{
 	{"Your data", "Database backups", yes("SQLite, Postgres, MySQL, MariaDB, MongoDB, ClickHouse", "Found by themselves. On a schedule, into your bucket.", "/docs/backups#what-moin-backs-up")},
 	{"Your data", "Restored and checked every day", yes("Yes", "The newest backup is restored into a throwaway database and read.", "")},
 	{"Your data", "A backup a hacked server can't delete", plain("A lock on your bucket, or "+build.Name+" cloud", "Lock your own bucket, and "+build.Name+" checks the lock. Or "+build.Name+" cloud keeps a backup the server can add to, never delete.", "/docs/backups#lock-your-bucket")},
-	{"Every day", "Notices when a server is gone", yes("The watcher", "On another server, or "+build.Name+" cloud. It alerts when a server goes silent.", "")},
+	{"Every day", "Notices when a server is gone", yes(build.Name+" cloud", "It alerts when a server goes silent.", "/docs/cloud")},
 	{"Every day", "What you write", yes("Nothing, or a compose file", "No Dockerfile needed. "+build.Name+" builds without one.", "")},
 	{"Every day", "Where it builds", yes("On your server", "The source goes over SSH. No Docker on your laptop, no registry.", "")},
 	{"Every day", "Several servers, no downtime", plain("One server per app", build.Name+" is built for one server. For several, look at uncloud or Kamal.", "")},

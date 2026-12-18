@@ -12,7 +12,7 @@ You rarely write it by hand. The commands write it for you:
 | Command | Writes |
 | --- | --- |
 | `moin server add` | `name` |
-| `moin cloud connect`, `moin cloud disconnect` | `watchers`: moin cloud's address and this server's token |
+| `moin cloud connect`, `moin cloud disconnect` | `cloud`: moin cloud's address and this server's token |
 | `moin alert add`, `moin alert rm` | `alerts` |
 | `moin backup set --bucket` | `bucket` |
 | `moin backup set --new-key`, `moin backup confirm` | `backup_key` |
@@ -33,10 +33,10 @@ name: my-server
 
 # moin cloud, which this server reports to every minute.
 # `moin cloud connect --server my-server` writes it.
-# An entry with another url is ignored.
-watchers:
-  - url: https://moin.run
-    token: <this server's token at moin cloud>
+# Another url is a mistake.
+cloud:
+  url: https://moin.run
+  token: <this server's token at moin cloud>
 
 # Where the server's own alerts go.
 # `moin alert add` adds one, after a test alert went out.
@@ -99,7 +99,7 @@ security:
 
 ## The rules
 
-- **Every key is optional.** A server without the file has no watcher, no alert and no bucket. Its name is then its hostname.
+- **Every key is optional.** A server without the file reports to no cloud and has no alert and no bucket. Its name is then its hostname.
 - **A key moin does not know is an error.** So a typo never goes unnoticed. The daemon alerts `the config has a mistake`, and the last good config keeps working until it is fixed. Commands say it too.
 - **A change counts within a minute.** The daemon reads the file every minute. No restart.
 - **A command keeps your comments.** When `moin backup set` or another command changes the file, the comments you wrote stay.

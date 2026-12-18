@@ -65,19 +65,19 @@ func run() error {
 	if _, logs := mail.(service.LogMailer); logs && !cfg.Development {
 		slog.Warn("no CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN: mails go to the log, not to people")
 	}
-	watching := service.NewWatchers(store, service.NewCounts(database), mail, cfg.AppURL)
+	cloudService := service.NewCloud(store, service.NewCounts(database), mail, cfg.AppURL)
 	releases, err := service.ChangelogReleases(content.FS(cfg.Development))
 	if err != nil {
 		return err
 	}
 	if len(releases) > 0 {
-		watching.Latest = releases[0].Version
+		cloudService.Latest = releases[0].Version
 	}
-	if err := watching.Load(); err != nil {
+	if err := cloudService.Load(); err != nil {
 		return err
 	}
 	signIn := service.NewGitHub(cfg.GitHubClientID, cfg.GitHubClientSecret, cfg.GitHubURL, cfg.GitHubAPIURL)
-	cloud := handler.NewCloud(store, watching, mail, signIn, cfg.AppURL, !cfg.Development)
+	cloud := handler.NewCloud(store, cloudService, mail, signIn, cfg.AppURL, !cfg.Development)
 	if cfg.StripeSecretKey != "" {
 		cloud.Stripe = service.NewStripe(service.StripeSettings{
 			SecretKey: cfg.StripeSecretKey, WebhookSecret: cfg.StripeWebhookSecret, API: cfg.StripeAPIURL,
@@ -105,8 +105,8 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	watched := make(chan struct{})
-	go func() { watching.Run(ctx); close(watched) }()
+	cloudDone := make(chan struct{})
+	go func() { cloudService.Run(ctx); close(cloudDone) }()
 	go cleanUp(ctx, store)
 	if cloud.Backups != nil {
 		go cloud.Backups.Run(ctx)
@@ -123,7 +123,7 @@ func run() error {
 	if err := server.Shutdown(shutdown); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("shut down HTTP server: %w", err)
 	}
-	<-watched
+	<-cloudDone
 	slog.Info("site stopped")
 	return nil
 }

@@ -23,7 +23,7 @@ type Status struct {
 	Tunnel    *bool       `json:"tunnel"`
 }
 
-const NoWatcher = "none: nobody notices when it is gone"
+const NoCloud = "none: nobody notices when it is gone"
 
 type Need struct {
 	Text    string `json:"text"`
@@ -80,7 +80,7 @@ func StatusHere(ctx context.Context, dir string) Status {
 		status.Tunnel = &tunnel
 	}
 	config, err := readConfig()
-	status.Cloud = config.cloud() != nil
+	status.Cloud = config.Cloud != nil
 	status.Name = config.Name
 	config = named(config)
 	known := err == nil

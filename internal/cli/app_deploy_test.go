@@ -184,3 +184,85 @@ func TestInstallScript(t *testing.T) {
 		})
 	}
 }
+
+func TestUpgradeScriptStopsAndStartsDaemon(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh is not here")
+	}
+	unit := build.Name + "-daemon"
+	for _, test := range []struct {
+		name        string
+		state       string
+		upgradeFail bool
+		wantOK      bool
+		wantSteps   []string
+	}{
+		{"active", "active", false, true, []string{"stop " + unit, "upgrade", "start " + unit}},
+		{"failed", "failed", false, true, []string{"upgrade", "start " + unit}},
+		{"inactive", "inactive", false, true, []string{"upgrade"}},
+		{"upgrade fails", "active", true, false, []string{"stop " + unit, "upgrade", "start " + unit}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			bin := filepath.Join(dir, "bin")
+			units := filepath.Join(dir, "units")
+			if err := os.MkdirAll(bin, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.MkdirAll(units, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(units, unit+".service"), []byte("[Service]\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			logFile := filepath.Join(dir, "steps.log")
+			stateFile := filepath.Join(dir, "state")
+			if err := os.WriteFile(stateFile, []byte(test.state+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			systemctl := "#!/bin/sh\n" +
+				"case \"$1\" in\n" +
+				"is-active)\n" +
+				"  s=$(cat " + shellJoin([]string{stateFile}) + ")\n" +
+				"  if [ \"$2\" = \"--quiet\" ]; then [ \"$s\" = active ]; exit $?; fi\n" +
+				"  echo \"$s\"\n" +
+				"  [ \"$s\" = active ]\n" +
+				"  ;;\n" +
+				"stop)\n" +
+				"  echo \"stop $2\" >> " + shellJoin([]string{logFile}) + "\n" +
+				"  echo inactive > " + shellJoin([]string{stateFile}) + "\n" +
+				"  ;;\n" +
+				"start)\n" +
+				"  echo \"start $2\" >> " + shellJoin([]string{logFile}) + "\n" +
+				"  echo active > " + shellJoin([]string{stateFile}) + "\n" +
+				"  ;;\n" +
+				"esac\n"
+			if err := os.WriteFile(filepath.Join(bin, "systemctl"), []byte(systemctl), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(bin, "sleep"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			upgradeExit := "0"
+			if test.upgradeFail {
+				upgradeExit = "1"
+			}
+			fakeMoin := filepath.Join(bin, build.Name)
+			if err := os.WriteFile(fakeMoin, []byte("#!/bin/sh\necho \"$2\" >> "+shellJoin([]string{logFile})+"\nexit "+upgradeExit+"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			script := strings.ReplaceAll(upgradeScript(), remoteBinary, fakeMoin)
+			script = strings.ReplaceAll(script, "/etc/systemd/system/", units+"/")
+			cmd := exec.Command("sh", "-c", script)
+			cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
+			out, err := cmd.CombinedOutput()
+			if (err == nil) != test.wantOK {
+				t.Fatalf("ended with %v, want ok %v:\n%s", err, test.wantOK, out)
+			}
+			got, _ := os.ReadFile(logFile)
+			if strings.TrimSpace(string(got)) != strings.Join(test.wantSteps, "\n") {
+				t.Fatalf("steps =\n%s\nwant:\n%s", got, strings.Join(test.wantSteps, "\n"))
+			}
+		})
+	}
+}

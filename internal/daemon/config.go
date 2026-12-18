@@ -30,7 +30,7 @@ func ConfigFile() string {
 
 type Config struct {
 	Name         string              `yaml:"name,omitempty"`
-	Watchers     []Watcher           `yaml:"watchers,omitempty"`
+	Cloud        *Cloud              `yaml:"cloud,omitempty"`
 	Alerts       []alert.Destination `yaml:"alerts,omitempty"`
 	Bucket       *Bucket             `yaml:"bucket,omitempty"`
 	BackupKey    *BackupKey          `yaml:"backup_key,omitempty"`
@@ -40,7 +40,7 @@ type Config struct {
 	Security     *SecurityConfig     `yaml:"security,omitempty"`
 }
 
-type Watcher struct {
+type Cloud struct {
 	URL   string `yaml:"url" json:"url"`
 	Token string `yaml:"token" json:"token"`
 }
@@ -69,15 +69,6 @@ func (c SecurityConfig) proxyMode() string {
 func tunnelOn() bool {
 	config, _, _ := loadSecurity()
 	return config.TunnelToken != ""
-}
-
-func (c Config) cloud() *Watcher {
-	for _, watcher := range c.Watchers {
-		if strings.TrimRight(watcher.URL, "/") == build.CloudURL() {
-			return &watcher
-		}
-	}
-	return nil
 }
 
 type Bucket struct {
@@ -136,6 +127,9 @@ func (c Config) schedule(app string) (every, keep time.Duration) {
 }
 
 func (c Config) check() error {
+	if c.Cloud != nil && strings.TrimRight(c.Cloud.URL, "/") != build.CloudURL() {
+		return fmt.Errorf("cloud: this server reports only to %s cloud at %s, not to %s", build.Name, build.CloudURL(), c.Cloud.URL)
+	}
 	for app, schedule := range c.Backups.Apps {
 		where := "backups of " + app
 		for _, word := range []string{schedule.Every, schedule.Keep} {

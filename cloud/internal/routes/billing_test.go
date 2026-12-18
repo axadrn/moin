@@ -83,7 +83,7 @@ func billingSite(t *testing.T) (*httptest.Server, *http.Client, *outbox, *fakeSt
 	mails := &outbox{}
 	server := httptest.NewUnstartedServer(nil)
 	appURL := "http://" + server.Listener.Addr().String()
-	cloud := handler.NewCloud(store, service.NewWatchers(store, service.NewCounts(database), mails, appURL), mails, service.NewGitHub("", "", "", ""), appURL, false)
+	cloud := handler.NewCloud(store, service.NewCloud(store, service.NewCounts(database), mails, appURL), mails, service.NewGitHub("", "", "", ""), appURL, false)
 	cloud.Stripe = service.NewStripe(service.StripeSettings{
 		SecretKey: "sk_test", WebhookSecret: webhookSecret, API: stripeServer.URL,
 		Product: "prod_cloud", Monthly: "price_monthly", Yearly: "price_yearly",

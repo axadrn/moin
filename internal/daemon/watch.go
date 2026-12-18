@@ -30,7 +30,7 @@ const (
 	crashRestarts = 3
 	diskFull      = 90
 	diskFine      = 85
-	watcherMisses = 5
+	cloudMisses   = 5
 	checkLate     = 2 * day
 	cloudLate     = day
 )
@@ -202,7 +202,7 @@ func (a *apps) containers(ctx context.Context) map[string]appContainers {
 }
 
 func (w *watch) report(ctx context.Context, config Config, containers map[string]appContainers, statuses map[string][]protocol.DatabaseBackup, problems map[string]alert.Message) {
-	cloud := config.cloud()
+	cloud := config.Cloud
 	if cloud == nil {
 		w.missed = 0
 		return
@@ -259,11 +259,11 @@ func (w *watch) reportNeeds(ctx context.Context, config Config, statuses map[str
 	return needs
 }
 
-func (w *watch) send(ctx context.Context, config Config, watcher Watcher) error {
+func (w *watch) send(ctx context.Context, config Config, cloud Cloud) error {
 	containers := w.apps.containers(ctx)
 	statuses := w.backups.statuses(ctx)
 	r := w.newReport(ctx, config, containers, statuses, w.problems(config, containers, statuses))
-	return report.Send(ctx, watcher.URL, watcher.Token, r)
+	return report.Send(ctx, cloud.URL, cloud.Token, r)
 }
 
 func (w *watch) reportApp(app string, containers appContainers, statuses []protocol.DatabaseBackup) report.App {
@@ -276,7 +276,7 @@ func (w *watch) reportApp(app string, containers appContainers, statuses []proto
 	return a
 }
 
-var shownByDatabase = []string{"backup", "bucket", "check", "cloud-backup", "watchers"}
+var shownByDatabase = []string{"backup", "bucket", "check", "cloud-backup", "cloud"}
 
 func reportProblems(problems map[string]alert.Message) []string {
 	var titles []string
@@ -358,8 +358,8 @@ func (w *watch) problems(config Config, containers map[string]appContainers, sta
 	if percent := diskPercent(w.apps.dir); w.diskFull(percent) {
 		add("disk", "", fmt.Sprintf("the disk is %d%% full", percent), "Backups and deploys stop when it is full.")
 	}
-	if w.missed >= watcherMisses {
-		add("watchers", "", build.Name+" cloud is not reachable", fmt.Sprintf("The last %d reports did not reach it. Nobody notices when this server goes away.", w.missed))
+	if w.missed >= cloudMisses {
+		add("cloud", "", build.Name+" cloud is not reachable", fmt.Sprintf("The last %d reports did not reach it. Nobody notices when this server goes away.", w.missed))
 	}
 	return problems
 }

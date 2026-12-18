@@ -2,7 +2,7 @@ package model
 
 import "slices"
 
-type WatcherView struct {
+type CloudView struct {
 	Name     string
 	NeedsYou []string
 	Servers  []ServerView

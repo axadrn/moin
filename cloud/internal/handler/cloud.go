@@ -15,7 +15,7 @@ import (
 
 type Cloud struct {
 	store     *service.Store
-	watchers  *service.Watchers
+	cloud     *service.Cloud
 	mailer    service.Mailer
 	github    *service.GitHub
 	appURL    string
@@ -26,9 +26,9 @@ type Cloud struct {
 	Backups   *service.Backups
 }
 
-func NewCloud(store *service.Store, watchers *service.Watchers, mailer service.Mailer, github *service.GitHub, appURL string, secure bool) *Cloud {
+func NewCloud(store *service.Store, cloud *service.Cloud, mailer service.Mailer, github *service.GitHub, appURL string, secure bool) *Cloud {
 	return &Cloud{
-		store: store, watchers: watchers, mailer: mailer, github: github,
+		store: store, cloud: cloud, mailer: mailer, github: github,
 		appURL: strings.TrimRight(appURL, "/"), secure: secure,
 		mailLimit: newLimit(3, 15*time.Minute),
 		ipLimit:   newLimit(10, 15*time.Minute),

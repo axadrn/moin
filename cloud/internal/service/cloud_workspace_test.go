@@ -80,7 +80,7 @@ func TestReportLimits(t *testing.T) {
 }
 
 func TestReceive(t *testing.T) {
-	w, err := NewWatcher([]string{"prod"}, nil, testDB(t), "")
+	w, err := NewWorkspaceCloud([]string{"prod"}, nil, testDB(t), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +161,7 @@ func TestSaveAndNew(t *testing.T) {
 	if len(again.state.Unsent) != 0 {
 		t.Fatalf("unsent was loaded: %+v", again.state.Unsent)
 	}
-	other, err := NewWatcher([]string{"prod"}, nil, db, "w2")
+	other, err := NewWorkspaceCloud([]string{"prod"}, nil, db, "w2")
 	if err != nil || len(other.state.Servers) != 0 || len(other.state.Domains) != 0 || len(other.state.Outages) != 0 {
 		t.Fatalf("other workspace = %+v, %v", other.state, err)
 	}
@@ -174,7 +174,7 @@ func TestReportedGoesPublicOnly(t *testing.T) {
 	hook := alert.Destination{Kind: "webhook", URL: inside.URL + "/hook"}
 	down := unsent{To: hook, Message: alert.Message{Server: "prod", Title: "prod stopped reporting"}}
 
-	reported, err := NewWatcher([]string{"prod"}, nil, testDB(t), "")
+	reported, err := NewWorkspaceCloud([]string{"prod"}, nil, testDB(t), "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -184,14 +184,14 @@ func TestReportedGoesPublicOnly(t *testing.T) {
 		t.Errorf("a reported destination inside: %d calls, %d unsent", calls, len(reported.state.Unsent))
 	}
 
-	own, err := NewWatcher([]string{"prod"}, []alert.Destination{hook}, testDB(t), "")
+	own, err := NewWorkspaceCloud([]string{"prod"}, []alert.Destination{hook}, testDB(t), "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	own.state.Unsent = []unsent{down}
 	own.Tick(t.Context())
 	if calls != 1 || len(own.state.Unsent) != 0 {
-		t.Errorf("the watcher's own destination: %d calls, %d unsent", calls, len(own.state.Unsent))
+		t.Errorf("the workspace's own destination: %d calls, %d unsent", calls, len(own.state.Unsent))
 	}
 
 	outside := alert.Destination{Kind: "slack", URL: "https://hooks.example.com/services/x"}
@@ -227,7 +227,7 @@ func TestReportedEmailGoesPublicOnly(t *testing.T) {
 	}
 	select {
 	case <-connected:
-		t.Error("the watcher connected to an SMTP server inside")
+		t.Error("it connected to an SMTP server inside")
 	case <-time.After(100 * time.Millisecond):
 	}
 }

@@ -38,7 +38,7 @@ func TestBackupRoundTrip(t *testing.T) {
 	mails := &outbox{}
 	server := httptest.NewUnstartedServer(nil)
 	appURL := "http://" + server.Listener.Addr().String()
-	cloud := handler.NewCloud(store, service.NewWatchers(store, service.NewCounts(database), mails, appURL), mails, service.NewGitHub("", "", "", ""), appURL, false)
+	cloud := handler.NewCloud(store, service.NewCloud(store, service.NewCounts(database), mails, appURL), mails, service.NewGitHub("", "", "", ""), appURL, false)
 	cloud.Backups = service.NewBackups(store, service.NewBucket(endpoint, "backups-test", "test", "test"), mails, appURL)
 	site, err := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: appURL}}, cloud)
 	if err != nil {

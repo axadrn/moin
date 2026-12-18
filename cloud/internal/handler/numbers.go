@@ -28,7 +28,7 @@ func (c *Cloud) SiteNumbers(development bool) func() *pages.HomeNumbers {
 		if downloads < numbersShowAt {
 			return nil
 		}
-		totals, err := c.watchers.Counts().Totals(time.Now())
+		totals, err := c.cloud.Counts().Totals(time.Now())
 		if err != nil {
 			slog.Warn("home: counts", "error", err)
 			totals = model.Totals{}

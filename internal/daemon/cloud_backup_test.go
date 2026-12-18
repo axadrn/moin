@@ -46,7 +46,7 @@ type fakeCloud struct {
 	uploaded [][]byte
 	signed   []string
 	done     int
-	watcher  Watcher
+	config   Cloud
 }
 
 func newFakeCloud(t *testing.T) *fakeCloud {
@@ -94,7 +94,7 @@ func newFakeCloud(t *testing.T) *fakeCloud {
 		}
 	}))
 	t.Cleanup(site.Close)
-	cloud.watcher = Watcher{URL: site.URL, Token: "cloud-token"}
+	cloud.config = Cloud{URL: site.URL, Token: "cloud-token"}
 	t.Setenv("MOIN_CLOUD_URL", site.URL)
 	return cloud
 }
@@ -111,7 +111,7 @@ func TestABackupThatDoesNotRestoreIsNotUploaded(t *testing.T) {
 	journal(t)
 	b, database := shopWithSQLite(t)
 	cloud := newFakeCloud(t)
-	bucket := withFakeBucket(t, b, Config{Watchers: []Watcher{cloud.watcher}})
+	bucket := withFakeBucket(t, b, Config{Cloud: &cloud.config})
 	ctx := context.Background()
 	b.key, _ = age.GenerateHybridIdentity()
 	b.backupIfDue(ctx, "shop", database)
