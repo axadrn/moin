@@ -11,7 +11,7 @@ import (
 const stateFile = "state.db"
 
 const stateTables = `
-CREATE TABLE IF NOT EXISTS alerts (key TEXT PRIMARY KEY, event TEXT, server TEXT, app TEXT, title TEXT, text TEXT, ok INTEGER);
+CREATE TABLE IF NOT EXISTS problems (key TEXT PRIMARY KEY, event TEXT, server TEXT, app TEXT, title TEXT, text TEXT, ok INTEGER);
 CREATE TABLE IF NOT EXISTS watch (restarts TEXT, missed INTEGER);
 CREATE TABLE IF NOT EXISTS backups (database TEXT PRIMARY KEY, last_copy DATETIME, copy_error TEXT, bucket_down INTEGER, failing_since DATETIME, checked_at DATETIME, check_error TEXT, checked_copy TEXT, cloud_tried DATETIME, cloud_error TEXT, cloud_failing_since DATETIME);
 CREATE TABLE IF NOT EXISTS checks (database TEXT, at DATETIME, copy TEXT, error TEXT);

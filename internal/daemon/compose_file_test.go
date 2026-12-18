@@ -21,11 +21,11 @@ func composeRelease(t *testing.T, a *apps, config map[string]any, detected proto
 	if err := writeState(a.appFile(app), App{}); err != nil {
 		t.Fatal(err)
 	}
-	routed, err := route(app, detected, start.Domains)
+	withDomains, err := setDomains(app, detected, start.Domains)
 	if err != nil {
 		t.Fatal(err)
 	}
-	release.detected = routed
+	release.detected = withDomains
 	if err := finish(release); err != nil {
 		t.Fatal(err)
 	}

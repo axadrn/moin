@@ -23,19 +23,19 @@ func (a *apps) domainList(app string) []Domain {
 	return append([]Domain{}, state.Domains...)
 }
 
-func (a *apps) routing(app string) *protocol.Domains {
-	routing := &protocol.Domains{Instant: "sslip.io", InstantIP: firstIPv4()}
+func (a *apps) domains(app string) *protocol.Domains {
+	domains := &protocol.Domains{Instant: "sslip.io", InstantIP: firstIPv4()}
 	for _, line := range a.domainList(app) {
 		if line.Service == "" {
-			routing.Domains = append(routing.Domains, line.Domain)
+			domains.Domains = append(domains.Domains, line.Domain)
 			continue
 		}
-		if routing.Services == nil {
-			routing.Services = map[string][]string{}
+		if domains.Services == nil {
+			domains.Services = map[string][]string{}
 		}
-		routing.Services[line.Service] = append(routing.Services[line.Service], line.Domain)
+		domains.Services[line.Service] = append(domains.Services[line.Service], line.Domain)
 	}
-	return routing
+	return domains
 }
 
 func DomainsHere(dir, app string) ([]Domain, error) {
@@ -139,7 +139,7 @@ func (a *apps) applyDomains(ctx context.Context, app string, out io.Writer, undo
 	oldEnv, _ := os.ReadFile(a.envFile(app))
 	catalogApp := a.record(app, a.current(app)).Catalog != ""
 	if catalogApp {
-		if err := a.catalogEnv(app, a.routing(app)); err != nil {
+		if err := a.catalogEnv(app, a.domains(app)); err != nil {
 			_ = undo()
 			return Result{}, err
 		}

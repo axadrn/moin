@@ -348,7 +348,7 @@ moin app rm --app my-app --server my-server
 
 ## Env vars
 
-Settings and secrets of your app, like `DATABASE_URL`.
+Your app's settings, like `DATABASE_URL` or an API key.
 
 ```bash
 moin env --app my-app --server my-server
