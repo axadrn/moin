@@ -35,7 +35,7 @@ func TestEncryptForTheServerAndForYou(t *testing.T) {
 		t.Fatalf("in the bucket: %q", inBucket.Bytes())
 	}
 	open := func(b *backups) (string, error) {
-		plain, err := b.decrypt(protocol.Copy{ID: "x"}, bytes.NewReader(inBucket.Bytes()))
+		plain, err := b.decrypt(bytes.NewReader(inBucket.Bytes()))
 		if err != nil {
 			return "", err
 		}
@@ -64,9 +64,8 @@ func TestEncryptForTheServerAndForYou(t *testing.T) {
 	if err == nil {
 		t.Fatal("a copy that was cut short read fine")
 	}
-	old, err := b.decrypt(protocol.Copy{ID: "x", Plain: true}, strings.NewReader("plain"))
-	if body, _ := io.ReadAll(old); err != nil || string(body) != "plain" {
-		t.Fatalf("a plain copy: %q %v", body, err)
+	if _, err := b.decrypt(strings.NewReader("plain")); err == nil {
+		t.Fatal("a copy that is not encrypted opened")
 	}
 }
 
@@ -81,7 +80,7 @@ func TestEncryptWithoutYourKey(t *testing.T) {
 	}
 	encrypted.Write([]byte("rows"))
 	encrypted.Close()
-	plain, err := b.decrypt(protocol.Copy{}, &inBucket)
+	plain, err := b.decrypt(&inBucket)
 	if body, _ := io.ReadAll(plain); err != nil || string(body) != "rows" {
 		t.Fatalf("%q %v", body, err)
 	}
@@ -106,12 +105,6 @@ func TestServerKey(t *testing.T) {
 	}
 	if left, _ := filepath.Glob(serverKeyFile() + ".new-*"); len(left) != 0 {
 		t.Fatalf("left over: %v", left)
-	}
-	old, _ := age.GenerateX25519Identity()
-	os.WriteFile(serverKeyFile(), []byte(old.String()+"\n"), 0o600)
-	third, err := makeServerKey()
-	if body, _ := os.ReadFile(serverKeyFile()); err != nil || third.String() == first.String() || string(body) != third.String()+"\n" {
-		t.Fatalf("the key of the old kind: %q %v", body, err)
 	}
 	os.WriteFile(serverKeyFile(), []byte("not a key"), 0o600)
 	if _, err := makeServerKey(); err == nil {

@@ -127,7 +127,7 @@ The undo a restore leaves behind is kept just as long as the copies.
 
 ## backup_key
 
-- `public`: the public half of your backup key, `age1pq1…`, a post-quantum key. Every copy is encrypted for it, and for the server's own key in `/etc/moin/backup.key`. A key from before, `age1…` without `pq1`, counts as none. [Keys from before](/docs/backups#keys-from-before)
+- `public`: the public half of your backup key, `age1pq1…`, a post-quantum key. Every copy is encrypted for it, and for the server's own key in `/etc/moin/backup.key`.
 - `confirmed`: you showed that you have the private half, by opening a copy with it. Until then `moin` shows a `!` line: `my-server: your backup key is not confirmed.`
 
 The private half is never on the server. [Your backup key](/docs/backups#your-backup-key)

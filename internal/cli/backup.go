@@ -258,9 +258,6 @@ func printBackup(stdout io.Writer, database databaseBackups, now time.Time) {
 			break
 		}
 		size := human.Size(float64(copy.Size))
-		if copy.Plain {
-			size += ", not encrypted"
-		}
 		note := ""
 		if copy.ID == database.CheckedCopy && database.CheckError == "" {
 			note = badge(stdout, terminal.Badge(terminal.StatusOK, "checked"), "checked")
@@ -335,9 +332,6 @@ func askBackupKey(ctx context.Context, stdin io.Reader, question string) (*age.H
 	secret, err := readSecret(ctx, stdin, question)
 	if err != nil {
 		return nil, err
-	}
-	if strings.HasPrefix(secret, "AGE-SECRET-KEY-1") {
-		return nil, fmt.Errorf("that is your old key. %s needs the new one, it starts with AGE-SECRET-KEY-PQ-1", build.Name)
 	}
 	key, err := age.ParseHybridIdentity(secret)
 	if err != nil {

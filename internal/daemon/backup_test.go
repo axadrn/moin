@@ -116,7 +116,7 @@ func (f *fakeBucket) put(b *backups, database protocol.Database, id string, body
 	_, folder, _ := b.where("shop", database)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.objects[*copyKey(folder, protocol.Copy{ID: id}, database)] = body
+	f.objects[*copyKey(folder, id, database)] = body
 }
 
 func TestPruneKeepsTheNewestAndTheProven(t *testing.T) {

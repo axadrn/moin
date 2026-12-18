@@ -13,13 +13,11 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
-	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 var updateThing = Thing{Name: "update", Does: "Update this CLI, a server or a catalog app", Actions: []Action{
 	{Does: "Update this CLI to the newest release. --server <server> a server to this CLI's version. --app <app> a catalog app to its newest images, --version 2.15.1 picks one", Flags: []Flag{
 		{"version", "<version>", "the catalog app's new version, like 2.15.1; left out, the newest images of the one it has"},
-		{"public-key", "<age1pq1…>", "the public half of a post-quantum backup key you have, for a server with none or one of the old kind"},
 		flagApp, flagServer,
 	}, Run: update},
 }}
@@ -146,13 +144,9 @@ func writeCheck(file string, check updateCheck) {
 }
 
 func update(ctx context.Context, c *Call) error {
-	stdin, stdout := c.Stdin, c.Stdout
+	stdout := c.Stdout
 	version := c.Flag("version")
-	public := c.Flag("public-key")
 	if len(c.Args) > 0 {
-		return c.wrong()
-	}
-	if public != "" && (c.Server() == "" || c.App() != "") {
 		return c.wrong()
 	}
 	switch {
@@ -163,7 +157,7 @@ func update(ctx context.Context, c *Call) error {
 		}
 		return updateApp(ctx, c, app, version, stdout)
 	case c.Server() != "":
-		return updateServer(ctx, c.Server(), public, stdin, stdout)
+		return updateServer(ctx, c.Server(), stdout)
 	}
 	path, err := os.Executable()
 	if err == nil {
@@ -214,7 +208,7 @@ func updateSelf(ctx context.Context, path string, stdout io.Writer) error {
 
 const oldestServer = "v1.0.0-beta.48"
 
-func updateServer(ctx context.Context, server, public string, stdin io.Reader, stdout io.Writer) error {
+func updateServer(ctx context.Context, server string, stdout io.Writer) error {
 	info, err := probe(ctx, server)
 	if err != nil {
 		return err
@@ -228,9 +222,6 @@ func updateServer(ctx context.Context, server, public string, stdin io.Reader, s
 	if build.NewerVersion(info.version, build.Version) {
 		return fmt.Errorf("%s runs %s, newer than this CLI. Update the CLI first with `%s update`", server, info.version, build.Name)
 	}
-	if err := checkPublicKey(server, public); err != nil {
-		return err
-	}
 	docker, err := sshOutput(ctx, server, shellJoin([]string{"docker", "version", "--format", "{{.Server.Version}}"}), nil)
 	if err != nil {
 		return err
@@ -238,56 +229,14 @@ func updateServer(ctx context.Context, server, public string, stdin io.Reader, s
 	if err := daemon.CheckDockerVersion(strings.TrimSpace(string(docker))); err != nil {
 		return err
 	}
-	shown := shows(stdin, stdout)
-	has, asked := backupKey(ctx, server)
-	needs := false
-	if asked == nil {
-		if needs, err = newKeyFor(server, has, public, shown); err != nil {
-			return err
-		}
-	}
 	if build.IsRelease(build.Version) && info.version == build.Version {
 		done(stdout, "%s runs %s %s already", server, build.Name, build.Version)
-	} else {
-		step(stdout, "putting %s %s on %s, it runs %s now", build.Name, build.Version, server, info.version)
-		if err := installMoin(ctx, server, info.arch); err != nil {
-			return err
-		}
-		done(stdout, "%s runs %s %s", server, build.Name, build.Version)
-	}
-	if asked != nil {
-		if has, err = backupKey(ctx, server); err != nil {
-			return err
-		}
-		if needs, err = newKeyFor(server, has, public, shown); err != nil {
-			return err
-		}
-	}
-	if !needs {
 		return nil
 	}
-	if oldKey(has) {
-		fmt.Fprintln(stdout, terminal.Warn(server+" encrypts its copies with post-quantum keys from now on, so your backup key is new too."))
-		fmt.Fprintln(stdout, "  The copies made so far open only by hand, with `age -d -i <your old key>`. Keep it until they expire.")
+	step(stdout, "putting %s %s on %s, it runs %s now", build.Name, build.Version, server, info.version)
+	if err := installMoin(ctx, server, info.arch); err != nil {
+		return err
 	}
-	return newBackupKey(ctx, server, public, stdin, stdout)
-}
-
-func newKeyFor(server string, has *daemon.BackupKey, public string, shown bool) (bool, error) {
-	old := oldKey(has)
-	switch {
-	case public != "" && has != nil && has.Public == public:
-		return false, nil
-	case public != "" && has != nil && !old:
-		return false, fmt.Errorf("%s has another backup key of yours. Take this one with `%s backups set --server %s --public-key <age1pq1…>`", server, build.Name, server)
-	case public != "":
-		return true, nil
-	case old && !shown:
-		return false, fmt.Errorf("%s encrypts its copies with post-quantum keys from now on, so it needs a new backup key of yours. Update it on a terminal, which makes one and shows it once. Or make one with `age-keygen -pq` and give its public half: `%s update --server %s --public-key <age1pq1…>`", server, build.Name, server)
-	}
-	return old, nil
-}
-
-func oldKey(has *daemon.BackupKey) bool {
-	return has != nil && !strings.HasPrefix(has.Public, "age1pq1")
+	done(stdout, "%s runs %s %s", server, build.Name, build.Version)
+	return nil
 }
