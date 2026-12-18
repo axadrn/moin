@@ -110,7 +110,7 @@ type noMoin string
 
 func (server noMoin) Error() string {
 	target, _ := sshTarget(string(server))
-	return fmt.Sprintf("%s has no %s yet. Set it up with `%s servers add %s`", string(server), build.Name, build.Name, target)
+	return fmt.Sprintf("%s has no %s yet. Set it up with `%s server add %s`", string(server), build.Name, build.Name, target)
 }
 
 func unreachable(err error) string {
@@ -173,7 +173,7 @@ func sshAnswer(ctx context.Context, server string, args []string, stdin io.Reade
 
 func readAnswer(server string, out []byte, value any) error {
 	if err := json.Unmarshal(out, value); err != nil {
-		return fmt.Errorf("%s answered something %s cannot read. Put this version there with `%s update --server %s`", server, build.Name, build.Name, server)
+		return fmt.Errorf("%s answered something %s cannot read. Put this version there with `%s server update --server %s`", server, build.Name, build.Name, server)
 	}
 	return nil
 }

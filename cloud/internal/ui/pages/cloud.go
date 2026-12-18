@@ -77,7 +77,7 @@ func daysLeft(d time.Duration) string {
 const cloudFreeYear = homeFreeYear
 
 func connectCommand(server string) string {
-	return build.Name + " watcher connect --server " + server
+	return build.Name + " cloud connect --server " + server
 }
 
 func plural(n int, word string) string {

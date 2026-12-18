@@ -81,7 +81,7 @@ func hint(w io.Writer, lead, next string) {
 
 func noServers(w io.Writer) {
 	fmt.Fprintln(w, "No servers yet.")
-	hint(w, "Add one:", build.Name+" servers add <user@host>")
+	hint(w, "Add one:", build.Name+" server add <user@host>")
 }
 
 var errReported = errors.New("reported")

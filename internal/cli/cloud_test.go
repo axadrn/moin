@@ -57,7 +57,7 @@ func TestCloudLogout(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	if err := run(context.Background(), []string{"watcher", "logout"}, nil, &out); err != nil {
+	if err := run(context.Background(), []string{"cloud", "logout"}, nil, &out); err != nil {
 		t.Fatal(err)
 	}
 	if ended != "Bearer secret" {
@@ -67,7 +67,7 @@ func TestCloudLogout(t *testing.T) {
 		t.Errorf("the session is still on the laptop: %v", err)
 	}
 	out.Reset()
-	if err := run(context.Background(), []string{"watcher", "logout"}, nil, &out); err != nil || !strings.Contains(out.String(), "not signed in") {
+	if err := run(context.Background(), []string{"cloud", "logout"}, nil, &out); err != nil || !strings.Contains(out.String(), "not signed in") {
 		t.Errorf("twice: %q, %v", out.String(), err)
 	}
 
@@ -76,7 +76,7 @@ func TestCloudLogout(t *testing.T) {
 		t.Fatal(err)
 	}
 	out.Reset()
-	if err := run(context.Background(), []string{"watcher", "logout"}, nil, &out); err != nil || !strings.Contains(out.String(), "/cloud/settings") {
+	if err := run(context.Background(), []string{"cloud", "logout"}, nil, &out); err != nil || !strings.Contains(out.String(), "/cloud/settings") {
 		t.Errorf("moin cloud away: %q, %v", out.String(), err)
 	}
 	if _, err := loadCloudSession(); !errors.Is(err, errNotSignedIn) {

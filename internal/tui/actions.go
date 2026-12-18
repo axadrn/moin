@@ -239,7 +239,7 @@ func (m *model) askRestore() tea.Cmd {
 	m.pick("Restore "+key.app, p, func(index int) tea.Cmd {
 		chosen := copies[index]
 		if chosen.where != "" && !strings.HasPrefix(chosen.where, "bucket") {
-			m.message = terminal.Warn("Restore " + chosen.where + " copies with " + terminal.Accent.Render(fmt.Sprintf("%s backups restore --app %s --server %s --to %s", build.Name, key.app, key.server, chosen.id)))
+			m.message = terminal.Warn("Restore " + chosen.where + " copies with " + terminal.Accent.Render(fmt.Sprintf("%s backup restore --app %s --server %s --to %s", build.Name, key.app, key.server, chosen.id)))
 			return nil
 		}
 		m.confirm("Restore "+key.app, fmt.Sprintf("Put %s of %s back to %s? The app stops for a moment. You can undo it.", chosen.database, key.app, chosen.id), func() tea.Cmd { return m.restore(key, chosen.database, chosen.id) })
@@ -264,7 +264,7 @@ func (m *model) openAddress() tea.Cmd {
 	}
 	app, _ := m.appStatus(key)
 	if len(app.Addresses) == 0 {
-		m.message = terminal.Failed(fmt.Sprintf("%s has no address yet. Add one with `%s domains add <domain> --app %s --server %s`", key.app, build.Name, key.app, key.server))
+		m.message = terminal.Failed(fmt.Sprintf("%s has no address yet. Add one with `%s domain add <domain> --app %s --server %s`", key.app, build.Name, key.app, key.server))
 		return nil
 	}
 	address, open := app.Addresses[0], m.open
@@ -313,7 +313,7 @@ func (m *model) gotCompose(msg composeMsg) tea.Cmd {
 	cmd := exec.Command(pager[0], pager[1:]...)
 	cmd.Stdin = strings.NewReader(msg.file)
 	return tea.ExecProcess(cmd, func(err error) tea.Msg {
-		return doneMsg{done: "Save it with " + build.Name + " compose --app " + msg.app + " --server " + msg.server + " > compose.yml", err: err}
+		return doneMsg{done: "Save it with " + build.Name + " app compose --app " + msg.app + " --server " + msg.server + " > compose.yml", err: err}
 	})
 }
 

@@ -25,7 +25,7 @@ Everything that runs on your own server is free and open source: deploys, backup
 Connect a server, on your laptop:
 
 ```bash
-moin watcher connect --server my-server
+moin cloud connect --server my-server
 ```
 
 The first time, it opens the browser. Sign in with GitHub or a link we send to your mail. No password. The page shows a code. Allow it when it is the one in your terminal.
@@ -34,7 +34,7 @@ The first time, it opens the browser. Sign in with GitHub or a link we send to y
 → Sign in to moin cloud in the browser, and allow the code K7QF-92MD: https://moin.run/cli?code=K7QF-92MD
 ✓ Signed in to moin cloud
 ✓ my-server reports to moin cloud every minute
-  See it with `moin watcher`
+  See it with `moin cloud`
 ```
 
 Then my-server gets a token. From then on my-server reports to moin cloud. Connect every server the same way.
@@ -43,12 +43,12 @@ moin cloud knows a server by its token, and shows the name it reports. A report 
 
 The sign-in needs a terminal. In a script or from an agent, a laptop that is not signed in stops right away and says so. Sign in once on a terminal, then scripts work too.
 
-Alerts are set once, on the server: `moin alerts add telegram --server my-server`. Each report carries them, so moin cloud alerts there too, and sends a mail. [Alerts](#alerts)
+Alerts are set once, on the server: `moin alert add telegram --server my-server`. Each report carries them, so moin cloud alerts there too, and sends a mail. [Alerts](#alerts)
 
 ```bash
-moin watcher                                # which servers report to moin cloud, your plan, trial days left, billing
-moin watcher disconnect --server my-server  # my-server no longer reports
-moin watcher logout                         # this laptop signs out, the servers keep reporting
+moin cloud                                # which servers report to moin cloud, your plan, trial days left, billing
+moin cloud disconnect --server my-server  # my-server no longer reports
+moin cloud logout                         # this laptop signs out, the servers keep reporting
 ```
 
 ```text
@@ -61,7 +61,7 @@ moin cloud  ada@example.com  Trial, 12 days left
 
 A server with no watcher is yellow in `moin` too. Without a plan to pay, the trial days left and the billing link show here.
 
-`moin watcher disconnect` asks first, because moin cloud will then say the server is silent. In a script, add `--yes`.
+`moin cloud disconnect` asks first, because moin cloud will then say the server is silent. In a script, add `--yes`.
 
 The same is on [moin.run/cloud](/cloud) in the browser. It only shows. Nothing on it changes a server.
 
@@ -74,7 +74,7 @@ Whatever the daemons report. Nothing to set up.
 - the domains of each app
 - the backups, and the last 10 restore checks
 - what the server sees wrong itself: a disk almost full, an app that keeps crashing, a restore check that is late
-- an app you stopped with `moin stop`: grey, not a problem
+- an app you stopped with `moin app stop`: grey, not a problem
 
 It shows it all on [moin.run/cloud](/cloud): what is fine, what needs you, the outages. Nothing there changes a server.
 
@@ -103,8 +103,8 @@ my-app.example.com is up again
 Alerts go to Telegram, Slack, Discord, a webhook or an email. Set them once per server, and they go everywhere:
 
 ```bash
-moin alerts add telegram --server my-server --token <bot token> --chat-id <chat id>
-moin alerts add email --server my-server --to ada@example.com --smtp smtp.example.com:587 --user alerts@example.com
+moin alert add telegram --server my-server --token <bot token> --chat-id <chat id>
+moin alert add email --server my-server --to ada@example.com --smtp smtp.example.com:587 --user alerts@example.com
 ```
 
 Leave out `--token`, and moin asks for it and does not show it.
@@ -116,7 +116,7 @@ An email goes through your own SMTP server. moin asks for the password and does 
 - A report only goes over HTTPS. So the tokens never travel in the clear.
 - moin cloud sends a server's alerts only to public addresses: a webhook over `https://`, an email through a public SMTP server. It follows no redirect. So a hacked server can't make it reach its own network.
 
-[CLI](/docs/cli#the-team-and-alerts)
+[CLI](/docs/cli#alert)
 
 ## Webhooks
 
@@ -150,7 +150,7 @@ A webhook gets each alert as a JSON `POST`:
 | `config` | the config has a mistake |
 | `tailnet` | Tailscale does not run, or its key expires soon |
 | `watchers` | moin cloud is not reachable |
-| `test` | `moin alerts add` |
+| `test` | `moin alert add` |
 
 A new webhook comes with a signing secret, shown once. Every post carries `X-Moin-Signature: sha256=` and the hex HMAC-SHA256 of the body. Check it before you trust a post:
 
@@ -163,7 +163,7 @@ func signed(r *http.Request, secret string) ([]byte, bool) {
 }
 ```
 
-Answer with any `2xx`. moin follows no redirects. Lost the secret? `moin alerts rm` the webhook and add it again. The secret is `secret:` in the server's [config](/docs/config), so moin cloud signs with it too.
+Answer with any `2xx`. moin follows no redirects. Lost the secret? `moin alert rm` the webhook and add it again. The secret is `secret:` in the server's [config](/docs/config), so moin cloud signs with it too.
 
 ## The pages
 
@@ -173,9 +173,9 @@ The overview shows what needs you first, one line per server, then each server, 
 
 The pages load themselves again every minute. They run no script and load nothing from elsewhere.
 
-A server that runs an older moin says `outdated, newest v1.2.4` next to its version. Its page names `moin update`, then `moin update --server <server>`. It is not something that needs you. moin cloud knows the newest release from its changelog. [New versions](/docs/cli#new-versions)
+A server that runs an older moin says `outdated, newest v1.2.4` next to its version. Its page names `moin update`, then `moin server update --server <server>`. It is not something that needs you. moin cloud knows the newest release from its changelog. [New versions](/docs/cli#new-versions)
 
-What needs you: a silent server, what a server sees wrong itself, an app that stopped, a domain that is down, a backup that fails. An app you stopped with `moin stop` is grey, not red, and its domains are not visited. `moin start` or a deploy brings it back.
+What needs you: a silent server, what a server sees wrong itself, an app that stopped, a domain that is down, a backup that fails. An app you stopped with `moin app stop` is grey, not red, and its domains are not visited. `moin app start` or a deploy brings it back.
 
 ## Your account
 
@@ -187,7 +187,7 @@ Each browser and each laptop that signs in has a session. A browser stays signed
 
 - **Sign out** ends one. Lost a laptop? Sign its CLI out there.
 - **Sign out everywhere** ends every session, this browser too.
-- `moin watcher logout` signs this laptop out: moin cloud ends its session, and the CLI deletes it from `~/.config/moin/cloud.json`.
+- `moin cloud logout` signs this laptop out: moin cloud ends its session, and the CLI deletes it from `~/.config/moin/cloud.json`.
 
 A session only signs in to moin cloud. None reaches a server: your servers keep reporting, and SSH stays as it is.
 
@@ -208,7 +208,7 @@ $7 a month, or $49 a year, for the whole workspace. Every server, every app. The
 - Subscribe on [moin.run/cloud](/cloud). The checkout is Stripe's.
 - For businesses only.
 - Stripe sells it to you, as the seller of record, and handles the tax. The invoice comes from Stripe.
-- `moin watcher` and the page link Billing: your invoices, your card, cancel.
+- `moin cloud` and the page link Billing: your invoices, your card, cancel.
 - Cancel there any time. Alerts stay on until the paid time ends. Then you get a mail, and alerts are off.
 
 Early backers sign in with the mail they paid with. Their discount is applied at the checkout by itself.
@@ -230,19 +230,19 @@ Your server holds the key to your own bucket. That key can delete copies, becaus
 So moin cloud keeps a copy, during the trial and with a subscription:
 
 - Each scheduled copy of every database goes to moin cloud. With your own bucket it goes there too, and moin cloud holds the second copy. Without one, moin cloud holds the only copy. [Copies to moin cloud](/docs/backups#copies-to-moin-cloud)
-- Encrypted on your server, for the server's key and [your backup key](/docs/backups#your-backup-key). moin cloud can't read it. Make your key with `moin backups set --server my-server --new-key`: a restore needs it.
+- Encrypted on your server, for the server's key and [your backup key](/docs/backups#your-backup-key). moin cloud can't read it. Make your key with `moin backup set --server my-server --new-key`: a restore needs it.
 - Proven before it leaves: the first copy of each day is restored and read on your server. A copy that does not restore is not uploaded.
 - Your server can add copies. It can never read, list, delete or overwrite one.
 - Each copy stays 14 days, then goes. The newest copy of a database always stays.
 
 ```bash
-moin backups --app my-app --server my-server  # the copies of my-app, in your bucket and in moin cloud
-moin backups restore --app my-app --server my-server --to <copy>  # put my-app back to one
+moin backup --app my-app --server my-server  # the copies of my-app, in your bucket and in moin cloud
+moin backup restore --app my-app --server my-server --to <copy>  # put my-app back to one
 ```
 
-`moin backups --app my-app --server my-server` shows every copy in one table. WHERE says where it is: `bucket` or `moin cloud`. `moin backups restore` names the copy with `--to`. A copy in moin cloud asks for your backup key, or reads it with `--key-file`. In a script, pass `--yes`.
+`moin backup --app my-app --server my-server` shows every copy in one table. WHERE says where it is: `bucket` or `moin cloud`. `moin backup restore` names the copy with `--to`. A copy in moin cloud asks for your backup key, or reads it with `--key-file`. In a script, pass `--yes`.
 
-It works for a server that is gone, too. Set up a new one, deploy my-app there, then `moin backups restore --app my-app --server new --from my-server --to <copy>`. The old server's key is gone with it, so your backup key opens the copy. Like every restore, it keeps the data from before as an undo: `moin backups restore --app my-app --server new --to undo-…`.
+It works for a server that is gone, too. Set up a new one, deploy my-app there, then `moin backup restore --app my-app --server new --from my-server --to <copy>`. The old server's key is gone with it, so your backup key opens the copy. Like every restore, it keeps the data from before as an undo: `moin backup restore --app my-app --server new --to undo-…`.
 
 ### How it works
 
@@ -260,7 +260,7 @@ The copies lie in a Cloudflare R2 bucket with a 14-day lock. Inside it nobody de
 
 ## If it is hacked
 
-Someone who takes over moin cloud sees your server and app names, your domains, and when backups ran. As reports come in, they see your alert channels too. So they can post to them, send mail as your SMTP user, and sign a webhook post. moin cloud keeps the channels in memory only, never on disk. A stolen database or backup holds none. Give moin channels of its own: a bot, a webhook, an SMTP user that can only send. After a hack, make a new bot token, webhook or SMTP password, and `moin alerts add` it. They can silence its alerts. They can't reach any server: the daemon acts on nothing moin cloud answers, but the upload address of a copy, and that only gets an encrypted copy. Your servers keep running either way.
+Someone who takes over moin cloud sees your server and app names, your domains, and when backups ran. As reports come in, they see your alert channels too. So they can post to them, send mail as your SMTP user, and sign a webhook post. moin cloud keeps the channels in memory only, never on disk. A stolen database or backup holds none. Give moin channels of its own: a bot, a webhook, an SMTP user that can only send. After a hack, make a new bot token, webhook or SMTP password, and `moin alert add` it. They can silence its alerts. They can't reach any server: the daemon acts on nothing moin cloud answers, but the upload address of a copy, and that only gets an encrypted copy. Your servers keep running either way.
 
 ## If it breaks
 
@@ -273,7 +273,7 @@ Someone who takes over moin cloud sees your server and app names, your domains, 
 moin cloud is open source, in `cloud/` of the repo. To point the CLI at another one, like one on your laptop, set `MOIN_CLOUD_URL`:
 
 ```bash
-MOIN_CLOUD_URL=http://localhost:8090 moin watcher connect --server my-server
+MOIN_CLOUD_URL=http://localhost:8090 moin cloud connect --server my-server
 ```
 
 Without it the CLI talks to https://moin.run. A server reports only to https://moin.run. For another moin cloud, the server needs `MOIN_CLOUD_URL` too, for its daemon and for SSH.
