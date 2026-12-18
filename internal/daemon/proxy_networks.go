@@ -72,7 +72,7 @@ func (a *apps) proxyNetworksOf(app string) []string {
 		network, _ := top[key].(map[string]any)
 		name, _ := network["name"].(string)
 		if name == "" {
-			name = a.projectOf(app) + "_" + key
+			name = app + "_" + key
 		}
 		names = append(names, name)
 	}
@@ -120,7 +120,7 @@ func (a *apps) connectProxy(ctx context.Context) error {
 
 func (a *apps) upApp(ctx context.Context, app, composeJSON string, detected protocol.Detected, logf func(string, ...any), args ...string) error {
 	if a.changesNetworks(app, composeJSON, detected) {
-		if err := a.leaveProject(ctx, a.projectOf(app)); err != nil {
+		if err := a.leaveProject(ctx, app); err != nil {
 			return err
 		}
 	}
@@ -164,8 +164,8 @@ func (a *apps) changesNetworks(app, composeJSON string, detected protocol.Detect
 		!slices.Equal(proxyNetworks(live, a.live(app)), proxyNetworks(next, detected))
 }
 
-func (a *apps) leaveProject(ctx context.Context, name string) error {
-	networks, err := a.output(ctx, "docker", "network", "ls", "--filter", "label=com.docker.compose.project="+name, "--format", "{{.Name}}")
+func (a *apps) leaveProject(ctx context.Context, app string) error {
+	networks, err := a.output(ctx, "docker", "network", "ls", "--filter", "label=com.docker.compose.project="+app, "--format", "{{.Name}}")
 	if err != nil {
 		return err
 	}
@@ -175,15 +175,15 @@ func (a *apps) leaveProject(ctx context.Context, name string) error {
 	return nil
 }
 
-func (a *apps) downProject(ctx context.Context, name string, args ...string) error {
+func (a *apps) downProject(ctx context.Context, app string, args ...string) error {
 	unlock, err := fileLock(a.proxyLockFile())
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	if err := a.leaveProject(ctx, name); err != nil {
+	if err := a.leaveProject(ctx, app); err != nil {
 		return err
 	}
-	_, err = a.output(ctx, "docker", append([]string{"compose", "-p", name, "down"}, args...)...)
+	_, err = a.output(ctx, "docker", append([]string{"compose", "-p", app, "down"}, args...)...)
 	return err
 }

@@ -146,7 +146,7 @@ func (ws *Watchers) Receive(token string, r report.Report) error {
 		return err
 	}
 	var prev *report.Report
-	if hadOne {
+	if hadOne && !tooOld(before.Version) {
 		prev = &before
 	}
 	now := time.Now()

@@ -15,7 +15,7 @@ import (
 )
 
 func (a *apps) composeArgs(app, composeJSON string, args ...string) []string {
-	base := []string{"compose", "-p", a.projectOf(app), "-f", composeJSON}
+	base := []string{"compose", "-p", app, "-f", composeJSON}
 	base = append(base, a.envArgs(app, filepath.Dir(composeJSON))...)
 	return append(base, args...)
 }

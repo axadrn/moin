@@ -18,7 +18,7 @@ Databases, not files.
 - **ClickHouse**: every database in a service that runs the `clickhouse/clickhouse-server` or `clickhouse` image. No change to your `compose.yml`.
 - **Not Redis or Valkey**: they hold a cache or a queue, which your app fills again. moin does not back them up.
 
-moin finds them by itself, also a database your app makes long after the deploy.
+moin finds them by itself, also a database your app makes long after the deploy. The compose lines for each: [Databases](/docs/databases).
 
 ## The bucket
 

@@ -10,7 +10,6 @@ import (
 type App struct {
 	Current   int               `json:"current,omitempty"`
 	Stopped   bool              `json:"stopped,omitempty"`
-	Project   string            `json:"project,omitempty"`
 	Volumes   map[string]string `json:"volumes,omitempty"`
 	Images    []string          `json:"images,omitempty"`
 	BeforeSQL *sqlNote          `json:"before_sql,omitempty"`
