@@ -11,7 +11,7 @@ import (
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
-func Docs(docs *service.DocsService) http.HandlerFunc {
+func Docs(docs *service.Docs) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if path := r.URL.Path; len(path) > 1 && strings.HasSuffix(path, "/") {
 			target := strings.TrimRight(path, "/")

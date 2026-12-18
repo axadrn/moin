@@ -20,12 +20,13 @@ import (
 
 const usageTagline = "your app on your server. Backups checked every day."
 
-const usageFooter = `A server is known by its own name, like web-1. ` + build.Name + ` servers add
-<user@host> adds it to this laptop. A command for one app names it, and
-its server: ` + build.Name + ` logs --app shop --server web-1. A command for one
-server names it: ` + build.Name + ` secure --server web-1. Left out on a terminal,
-` + build.Name + ` asks. On a list, --app and --server narrow it. Every reading
-command takes --json. Every command shows its flags with --help.
+const usageFooter = `A server is known by its own name, like web-1. ` + build.Name + ` server add
+<user@host> adds it to this laptop. A command for one app names
+it, and its server: ` + build.Name + ` app logs --app shop --server web-1. A
+command for one server names it: ` + build.Name + ` server secure --server
+web-1. Left out on a terminal, ` + build.Name + ` asks. On a list, --app and
+--server narrow it. Every reading command takes --json. Every
+command shows its flags with --help.
 
 Docs: https://moin.run/docs`
 
@@ -71,7 +72,7 @@ func checksUpdates(args []string) bool {
 		return true
 	}
 	switch args[0] {
-	case "here", "daemon", "unlock", "version", "--version", "update":
+	case "here", "daemon", "version", "--version", "update":
 		return false
 	}
 	return true
@@ -127,17 +128,30 @@ func findThing(args []string) (Thing, []string, error) {
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		name, args = args[0], args[1:]
 	}
-	var names []string
 	for _, thing := range things {
 		if thing.Name == name {
 			return thing, args, nil
 		}
-		names = append(names, thing.Name)
 	}
-	if near := nearest(name, names); near != "" {
+	if near := suggestion(name); near != "" {
 		return Thing{}, nil, fmt.Errorf("unknown command %q. Did you mean `%s %s`?", name, build.Name, near)
 	}
 	return Thing{}, nil, fmt.Errorf("unknown command %q. Run `%s help` for all of them", name, build.Name)
+}
+
+func suggestion(typed string) string {
+	best, bestDistance := "", 3
+	for _, thing := range things {
+		if distance := typos(typed, thing.Name); thing.Name != "" && distance < bestDistance {
+			best, bestDistance = thing.Name, distance
+		}
+		for _, action := range thing.Actions {
+			if distance := typos(typed, action.Name); action.Name != "" && distance < bestDistance {
+				best, bestDistance = thing.Name+" "+action.Name, distance
+			}
+		}
+	}
+	return best
 }
 
 func findAction(thing Thing, args []string) (Action, []string, error) {

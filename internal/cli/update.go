@@ -16,12 +16,8 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var updateThing = Thing{Name: "update", Does: "Update this CLI, a server or a catalog app", Actions: []Action{
-	{Does: "Update this CLI to the newest release. --server <server> a server to this CLI's version. --app <app> a catalog app to its newest images, --version 2.15.1 picks one", Flags: []Flag{
-		{"version", "<version>", "the catalog app's new version, like 2.15.1; left out, the newest images of the one it has"},
-		{"public-key", "<age1pq1…>", "the public half of a post-quantum backup key you have, for a server with none or one of the old kind"},
-		flagApp, flagServer,
-	}, Run: update},
+var updateThing = Thing{Name: "update", Does: "Update this CLI", Actions: []Action{
+	{Does: "Update this CLI to the newest release", Run: update},
 }}
 
 var versionThing = Thing{Name: "version", Does: "Show the version", Actions: []Action{
@@ -146,24 +142,9 @@ func writeCheck(file string, check updateCheck) {
 }
 
 func update(ctx context.Context, c *Call) error {
-	stdin, stdout := c.Stdin, c.Stdout
-	version := c.Flag("version")
-	public := c.Flag("public-key")
+	stdout := c.Stdout
 	if len(c.Args) > 0 {
 		return c.wrong()
-	}
-	if public != "" && (c.Server() == "" || c.App() != "") {
-		return c.wrong()
-	}
-	switch {
-	case c.App() != "" || version != "":
-		app, _, err := appFlags(ctx, c, 0)
-		if err != nil {
-			return err
-		}
-		return updateApp(ctx, c, app, version, stdout)
-	case c.Server() != "":
-		return updateServer(ctx, c.Server(), public, stdin, stdout)
 	}
 	path, err := os.Executable()
 	if err == nil {
@@ -173,6 +154,22 @@ func update(ctx context.Context, c *Call) error {
 		return err
 	}
 	return updateSelf(ctx, path, stdout)
+}
+
+func updateServerCommand(ctx context.Context, c *Call) error {
+	server, _, err := serverFlags(ctx, c, 0)
+	if err != nil {
+		return err
+	}
+	return updateServer(ctx, server, c.Flag("public-key"), c.Stdin, c.Stdout)
+}
+
+func updateAppCommand(ctx context.Context, c *Call) error {
+	app, _, err := appFlags(ctx, c, 0)
+	if err != nil {
+		return err
+	}
+	return updateApp(ctx, c, app, c.Flag("version"), c.Stdout)
 }
 
 func updateApp(ctx context.Context, c *Call, app, version string, stdout io.Writer) error {
@@ -220,7 +217,7 @@ func updateServer(ctx context.Context, server, public string, stdin io.Reader, s
 		return err
 	}
 	if build.IsRelease(info.version) && build.NewerVersion(oldestServer, info.version) {
-		return fmt.Errorf("%s runs %s %s, too old to update from here. Download %s %s from %s/tag/%s, run its `update --server %s`, then run `%s update --server %s` again with this CLI. Do not uninstall %s or add the server again", server, build.Name, info.version, build.Name, oldestServer, build.Releases, oldestServer, server, build.Name, server, build.Name)
+		return fmt.Errorf("%s runs %s %s, too old to update from here. Download %s %s from %s/tag/%s, run its `update --server %s`, then run `%s server update --server %s` again with this CLI. Do not uninstall %s or add the server again", server, build.Name, info.version, build.Name, oldestServer, build.Releases, oldestServer, server, build.Name, server, build.Name)
 	}
 	if info.version == "" {
 		return noMoin(server)
@@ -279,11 +276,11 @@ func newKeyFor(server string, has *daemon.BackupKey, public string, shown bool) 
 	case public != "" && has != nil && has.Public == public:
 		return false, nil
 	case public != "" && has != nil && !old:
-		return false, fmt.Errorf("%s has another backup key of yours. Take this one with `%s backups set --server %s --public-key <age1pq1…>`", server, build.Name, server)
+		return false, fmt.Errorf("%s has another backup key of yours. Take this one with `%s backup set --server %s --public-key <age1pq1…>`", server, build.Name, server)
 	case public != "":
 		return true, nil
 	case old && !shown:
-		return false, fmt.Errorf("%s encrypts its copies with post-quantum keys from now on, so it needs a new backup key of yours. Update it on a terminal, which makes one and shows it once. Or make one with `age-keygen -pq` and give its public half: `%s update --server %s --public-key <age1pq1…>`", server, build.Name, server)
+		return false, fmt.Errorf("%s encrypts its copies with post-quantum keys from now on, so it needs a new backup key of yours. Update it on a terminal, which makes one and shows it once. Or make one with `age-keygen -pq` and give its public half: `%s server update --server %s --public-key <age1pq1…>`", server, build.Name, server)
 	}
 	return old, nil
 }

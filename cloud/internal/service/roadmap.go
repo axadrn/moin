@@ -8,41 +8,23 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/axadrn/moin/cloud/internal/markdown"
+	"github.com/axadrn/moin/cloud/internal/model"
 )
 
 var roadmapEntry = regexp.MustCompile(`^- (?:\*\*(.+?)\*\*[\s:,]*)?(.*)$`)
 
 var roadmapLink = regexp.MustCompile(`\s*\[[^\]]+\]\(([^)\s]+)\)$`)
 
-type Roadmap struct {
-	Title       string
-	Description string
-	Lead        string
-	Sections    []RoadmapSection
-}
-
-type RoadmapSection struct {
-	Title   string
-	Entries []RoadmapEntry
-}
-
-type RoadmapEntry struct {
-	Name string
-	Text string
-	Href string
-}
-
-func ReadRoadmap(files fs.FS) (Roadmap, error) {
+func ReadRoadmap(files fs.FS) (model.Roadmap, error) {
 	source, err := fs.ReadFile(files, "docs/roadmap.md")
 	if err != nil {
-		return Roadmap{}, fmt.Errorf("read roadmap: %w", err)
+		return model.Roadmap{}, fmt.Errorf("read roadmap: %w", err)
 	}
-	parser := markdown.NewParser()
+	parser := NewParser()
 	meta := parser.ExtractFrontmatter(source)
 	title, _ := meta["title"].(string)
 	description, _ := meta["description"].(string)
-	roadmap := Roadmap{Title: title, Description: description}
+	roadmap := model.Roadmap{Title: title, Description: description}
 	var lead []string
 	_, body, _ := strings.Cut(strings.TrimPrefix(string(source), "---\n"), "\n---\n")
 	for line := range strings.SplitSeq(body, "\n") {
@@ -50,10 +32,10 @@ func ReadRoadmap(files fs.FS) (Roadmap, error) {
 		switch {
 		case line == "":
 		case strings.HasPrefix(line, "## "):
-			roadmap.Sections = append(roadmap.Sections, RoadmapSection{Title: strings.TrimPrefix(line, "## ")})
+			roadmap.Sections = append(roadmap.Sections, model.RoadmapSection{Title: strings.TrimPrefix(line, "## ")})
 		case strings.HasPrefix(line, "- ") && len(roadmap.Sections) > 0:
 			parts := roadmapEntry.FindStringSubmatch(line)
-			entry := RoadmapEntry{Name: markdown.Inline(parts[1])}
+			entry := model.RoadmapEntry{Name: InlineMarkdown(parts[1])}
 			text := parts[2]
 			if link := roadmapLink.FindStringSubmatch(text); link != nil && !strings.Contains(text[:len(text)-len(link[0])], "](") {
 				entry.Href = link[1]
@@ -62,13 +44,13 @@ func ReadRoadmap(files fs.FS) (Roadmap, error) {
 			if entry.Name != "" {
 				text = capitalize(text)
 			}
-			entry.Text = markdown.Inline(text)
+			entry.Text = InlineMarkdown(text)
 			section := &roadmap.Sections[len(roadmap.Sections)-1]
 			section.Entries = append(section.Entries, entry)
 		case len(roadmap.Sections) == 0:
 			lead = append(lead, line)
 		default:
-			return Roadmap{}, fmt.Errorf("roadmap: under %q write a list item, not a paragraph: %q", roadmap.Sections[len(roadmap.Sections)-1].Title, line)
+			return model.Roadmap{}, fmt.Errorf("roadmap: under %q write a list item, not a paragraph: %q", roadmap.Sections[len(roadmap.Sections)-1].Title, line)
 		}
 	}
 	roadmap.Lead = strings.Join(lead, " ")

@@ -17,7 +17,7 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var keysThing = Thing{Name: "keys", Does: "The SSH keys that may log in as root", Actions: []Action{
+var keyThing = Thing{Name: "key", Does: "The SSH keys that may log in as root", Actions: []Action{
 	{Does: "The SSH keys that may log in as root", Flags: []Flag{flagServer, flagJSON}, Run: keys},
 	{Name: "add", Args: "<file.pub>", Does: "Let one more key in, named after its person", Flags: []Flag{
 		{"name", "<person>", "who the key is for, like anna; one key per name. Asked on a terminal"},
@@ -55,10 +55,10 @@ func keys(ctx context.Context, c *Call) error {
 		}
 	}
 	if unnamed != "" {
-		hint(stdout, "A key without a name: take it out, then add it again with --name.", build.Name+" keys rm <fingerprint> --server "+unnamed)
+		hint(stdout, "A key without a name: take it out, then add it again with --name.", build.Name+" key rm <fingerprint> --server "+unnamed)
 		return nil
 	}
-	hint(stdout, "Each key may log in as root and run "+build.Name+". Add one with", build.Name+" keys add anna.pub --name anna --server "+listedServer(list[0].Server, len(list)))
+	hint(stdout, "Each key may log in as root and run "+build.Name+". Add one with", build.Name+" key add anna.pub --name anna --server "+listedServer(list[0].Server, len(list)))
 	return nil
 }
 
@@ -96,7 +96,7 @@ func addKey(ctx context.Context, c *Call) error {
 	}
 	switch {
 	case name == "" && !ok:
-		return fmt.Errorf("a key needs a name, the person it is for: `%s keys add <file.pub> --name <person> --server %s`", build.Name, server)
+		return fmt.Errorf("a key needs a name, the person it is for: `%s key add <file.pub> --name <person> --server %s`", build.Name, server)
 	case name == "":
 		if name, err = on.input(ctx, "Whose key is it, like anna?", ""); err != nil {
 			return err
@@ -111,7 +111,7 @@ func addKey(ctx context.Context, c *Call) error {
 	}
 	if at := slices.IndexFunc(keys, func(key daemon.Key) bool { return key.Fingerprint == pub.Fingerprint }); at >= 0 {
 		if keys[at].Name == "" {
-			return fmt.Errorf("that key is on %s already, as unknown. To name it, take it out first: `%s keys rm <fingerprint> --server %s`, then add it again", server, build.Name, server)
+			return fmt.Errorf("that key is on %s already, as unknown. To name it, take it out first: `%s key rm <fingerprint> --server %s`, then add it again", server, build.Name, server)
 		}
 		return fmt.Errorf("that key is on %s already, as %s", server, keys[at].Name)
 	}

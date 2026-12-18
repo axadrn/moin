@@ -53,7 +53,7 @@ func here(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer)
 	}
 	err := hereCommand(ctx, args, stdin, stdout)
 	if errors.As(err, new(usageError)) {
-		return fmt.Errorf("%w. This CLI and %s %s on this server run different versions. Update both: `%s update`, then `%s update --server <server>`", err, build.Name, build.Version, build.Name, build.Name)
+		return fmt.Errorf("%w. This CLI and %s %s on this server run different versions. Update both: `%s update`, then `%s server update --server <server>`", err, build.Name, build.Version, build.Name, build.Name)
 	}
 	return err
 }
@@ -216,7 +216,7 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	case "sql":
 		return hereSQL(ctx, dir, args, stdin, stdout)
 	}
-	return fmt.Errorf("%s on this server does not know `here %s`: put the CLI's version here with `%s update --server <server>`", build.Name, verb, build.Name)
+	return fmt.Errorf("%s on this server does not know `here %s`: put the CLI's version here with `%s server update --server <server>`", build.Name, verb, build.Name)
 }
 
 func hereDeploy(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
@@ -416,7 +416,7 @@ func hereAlerts(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	case len(args) == 2 && args[0] == "rm":
 		number, err := strconv.Atoi(args[1])
 		if err != nil {
-			return fmt.Errorf("%q is not the number of an alert: see them with `%s alerts --server <server>`", args[1], build.Name)
+			return fmt.Errorf("%q is not the number of an alert: see them with `%s alert --server <server>`", args[1], build.Name)
 		}
 		return daemon.RemoveAlertHere(number)
 	}

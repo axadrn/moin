@@ -239,7 +239,7 @@ func (w *watch) reportNeeds(ctx context.Context, config Config, statuses map[str
 	if PublicSSHHere(ctx) {
 		needs = append(needs, report.Need{
 			Text:    config.Name + ": port 22 is open to the internet.",
-			Command: serverCommand(config.Name, "secure"),
+			Command: serverCommand(config.Name, "server", "secure"),
 		})
 	}
 	published := w.apps.published(ctx)
@@ -250,7 +250,7 @@ func (w *watch) reportNeeds(ctx context.Context, config Config, statuses map[str
 		for _, port := range published[app] {
 			needs = append(needs, report.Need{
 				Text:    app + ": " + port.Text(),
-				Command: serverCommand(config.Name, "secure"),
+				Command: serverCommand(config.Name, "server", "secure"),
 			})
 		}
 	}
@@ -350,7 +350,7 @@ func (w *watch) problems(config Config, containers map[string]appContainers, sta
 			continue
 		}
 		if w.crashing(app, state.restarts) {
-			add("crash/"+app, app, app+" keeps crashing", fmt.Sprintf("Its containers restarted %d times. See why: %s", state.restarts, appCommand(app, "logs")))
+			add("crash/"+app, app, app+" keeps crashing", fmt.Sprintf("Its containers restarted %d times. See why: %s", state.restarts, appCommand(app, "app", "logs")))
 		}
 	}
 	if percent := diskPercent(w.apps.dir); w.diskFull(percent) {

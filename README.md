@@ -6,16 +6,16 @@ One command puts your app on your own server. Your backups are restored and chec
 
 ```bash
 curl -fsSL https://moin.run/cli.sh | sh
-moin servers add root@203.0.113.7             # moin on your server, which you name my-server
+moin server add root@203.0.113.7                 # moin on your server, which you name my-server
 cd my-app
-moin deploy --app my-app --server my-server   # ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
-moin                                          # every server, every app, what needs you
-moin backups --app my-app --server my-server  # the copies, and the last restore check
+moin app deploy --app my-app --server my-server  # ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
+moin                                             # every server, every app, what needs you
+moin backup --app my-app --server my-server      # the copies, and the last restore check
 ```
 
 If `ssh root@203.0.113.7` works, moin works. No account, no dashboard, no Docker on your laptop.
 
-moin cloud notices when a server goes silent: `moin watcher connect --server my-server`. It keeps a copy of every database that a hacked server can't delete.
+moin cloud notices when a server goes silent: `moin cloud connect --server my-server`. It keeps a copy of every database that a hacked server can't delete.
 
 ## Documentation
 

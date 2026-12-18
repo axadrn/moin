@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/axadrn/moin/cloud/internal/githubrepo"
+	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/internal/build"
 )
 
@@ -92,12 +92,12 @@ case ":$PATH:" in
 		echo "Then open a new terminal."
 		;;
 esac
-echo "Next, add your server: %[2]s servers add <user@host>"
+echo "Next, add your server: %[2]s server add <user@host>"
 `
 
 func CLIScript(appURL string) http.HandlerFunc {
 	appURL = strings.TrimRight(appURL, "/")
-	script := fmt.Sprintf(cliScript, appURL, build.Name, githubrepo.Repo, allowedSigners(build.ReleaseKeys))
+	script := fmt.Sprintf(cliScript, appURL, build.Name, model.Repo, allowedSigners(build.ReleaseKeys))
 	return func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/x-shellscript; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")

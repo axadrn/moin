@@ -4,7 +4,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/axadrn/moin/cloud/internal/catalog"
 	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
 	"github.com/axadrn/moin/internal/ui/components"
@@ -16,7 +15,7 @@ type SiteHit struct {
 	Href  string
 }
 
-func FindSite(groups []model.DocGroup, apps []catalog.Entry, query string, limit int) []SiteHit {
+func FindSite(groups []model.DocGroup, apps []model.CatalogEntry, query string, limit int) []SiteHit {
 	if strings.TrimSpace(query) == "" {
 		var out []SiteHit
 		if len(groups) > 0 {

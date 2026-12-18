@@ -1,11 +1,14 @@
 package pages
 
 import (
-	"github.com/axadrn/moin/cloud/internal/tweets"
+	"fmt"
+	"strings"
+
+	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-templ HomeVoices(posts []tweets.Tweet) {
+templ HomeVoices(posts []model.Tweet) {
 	<section class="moin-band" aria-label="Posts from X">
 		<div class="moin-page moin-stack">
 			@components.BandHead(components.BandHeadProps{Title: "Everyone is moving to a VPS.", Line: "Not everyone closes the door."})
@@ -29,7 +32,7 @@ templ HomeVoices(posts []tweets.Tweet) {
 	</section>
 }
 
-templ tweetCard(post tweets.Tweet) {
+templ tweetCard(post model.Tweet) {
 	<article class="moin-tweet">
 		<header class="moin-tweet-head">
 			<img class="moin-tweet-face" src={ post.Avatar } alt="" width="32" height="32" loading="lazy" decoding="async"/>
@@ -67,7 +70,20 @@ func tweetCount(n int, one, many string) string {
 	if n == 1 {
 		return "1 " + one
 	}
-	return tweets.Count(n) + " " + many
+	return shortCount(n) + " " + many
+}
+
+func shortCount(n int) string {
+	switch {
+	case n < 1000:
+		return fmt.Sprint(n)
+	case n < 10_000:
+		return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/1000), ".0") + "K"
+	case n < 1_000_000:
+		return fmt.Sprint(n/1000) + "K"
+	default:
+		return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/1_000_000), ".0") + "M"
+	}
 }
 
 templ tweetVerified() {

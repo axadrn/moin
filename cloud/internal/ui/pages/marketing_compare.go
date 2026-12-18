@@ -5,26 +5,26 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/axadrn/moin/cloud/internal/brand"
-	"github.com/axadrn/moin/cloud/internal/compare"
+	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/cloud/internal/ui/marketing"
+	"github.com/axadrn/moin/internal/build"
 )
 
 func compareIndexDescription() string {
 	names := make([]string, 0, 3)
-	for _, competitor := range compare.Competitors[:3] {
+	for _, competitor := range model.Competitors[:3] {
 		names = append(names, competitor.Name)
 	}
-	return fmt.Sprintf("%s next to %s and %d more tools. Fact by fact, from each tool's own docs.", brand.Name, strings.Join(names, ", "), len(compare.Competitors)-len(names))
+	return fmt.Sprintf("%s next to %s and %d more tools. Fact by fact, from each tool's own docs.", build.Name, strings.Join(names, ", "), len(model.Competitors)-len(names))
 }
 
 func homeCompare() marketing.CompareProps {
 	rows := homeCompareRows()
 	p := marketing.CompareProps{}
 	for _, row := range rows {
-		p.Rows = append(p.Rows, compare.Rows[row].Label)
+		p.Rows = append(p.Rows, model.CompareRows[row].Label)
 	}
-	column := func(name string, featured bool, cell func(row int) compare.Cell) marketing.CompareColumn {
+	column := func(name string, featured bool, cell func(row int) model.CompareCell) marketing.CompareColumn {
 		col := marketing.CompareColumn{Name: name, Featured: featured}
 		for _, row := range rows {
 			c := cell(row)
@@ -32,9 +32,9 @@ func homeCompare() marketing.CompareProps {
 		}
 		return col
 	}
-	p.Columns = append(p.Columns, column(brand.Name, true, func(row int) compare.Cell { return compare.Rows[row].Ours }))
-	for _, competitor := range compare.Competitors {
-		p.Columns = append(p.Columns, column(competitor.Name, false, func(row int) compare.Cell { return competitor.Cells[row] }))
+	p.Columns = append(p.Columns, column(build.Name, true, func(row int) model.CompareCell { return model.CompareRows[row].Ours }))
+	for _, competitor := range model.Competitors {
+		p.Columns = append(p.Columns, column(competitor.Name, false, func(row int) model.CompareCell { return competitor.Cells[row] }))
 	}
 	return p
 }
@@ -48,7 +48,7 @@ var homeCompareLabels = []string{
 
 func homeCompareRows() []int {
 	var rows []int
-	for i, row := range compare.Rows {
+	for i, row := range model.CompareRows {
 		if slices.Contains(homeCompareLabels, row.Label) {
 			rows = append(rows, i)
 		}

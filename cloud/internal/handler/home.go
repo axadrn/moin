@@ -6,13 +6,12 @@ import (
 	"net/http"
 
 	"github.com/axadrn/moin/cloud/internal/service"
-	"github.com/axadrn/moin/cloud/internal/tweets"
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
 func Home(files fs.FS, numbers func() *pages.HomeNumbers) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		posts, err := tweets.Load(files)
+		posts, err := service.LoadTweets(files)
 		if err != nil {
 			slog.Warn("home: tweets", "error", err)
 		}

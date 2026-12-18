@@ -1,9 +1,9 @@
 package pages
 
 import (
-	"github.com/axadrn/moin/cloud/internal/brand"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
 	"github.com/axadrn/moin/cloud/internal/ui/marketing"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
@@ -23,7 +23,7 @@ var homeWatcherColumns = []marketing.CompareColumn{
 		ActionHref: "/docs/getting-started", ActionText: "Get started",
 	},
 	{
-		Name: brand.Name + " cloud", Caption: "$7 a month or $49 a year. The launch price stays yours.", Badge: "Recommended", Featured: true,
+		Name: build.Name + " cloud", Caption: "$7 a month or $49 a year. The launch price stays yours.", Badge: "Recommended", Featured: true,
 		Cells:      []marketing.CompareCell{{Mark: "yes"}, {Mark: "yes"}, {Mark: "yes"}, {Mark: "yes", Note: "Built in"}, {Mark: "yes"}, {Mark: "yes"}},
 		ActionHref: "/login", ActionText: "Start free", ActionNote: homeTrial,
 	},
@@ -31,7 +31,7 @@ var homeWatcherColumns = []marketing.CompareColumn{
 
 templ HomePricing() {
 	<section id="pricing" class="moin-band">
-		@components.BandHead(components.BandHeadProps{Title: "Free. Or free of worries.", Line: "Deploys, backups and alerts work alone. " + brand.Name + " cloud adds the rest."})
+		@components.BandHead(components.BandHeadProps{Title: "Free. Or free of worries.", Line: "Deploys, backups and alerts work alone. " + build.Name + " cloud adds the rest."})
 		@marketing.Compare(marketing.CompareProps{Rows: homeWatcherRows, Columns: homeWatcherColumns, Reverse: true})
 		<div class="moin-stack" data-gap="2" data-center>
 			@components.PillLink(components.PillLinkProps{Href: homeFreeYear}) {
