@@ -15,7 +15,7 @@ Django's own command, in a fresh virtual environment:
 
 ```bash
 mkdir my-app && cd my-app
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install django gunicorn
 django-admin startproject mysite .

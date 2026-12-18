@@ -14,13 +14,13 @@ You need a server with moin on it. [Get started](/docs/getting-started) sets one
 Laravel's own installer:
 
 ```bash
-laravel new my-app
+laravel new my-app --git
 cd my-app
 ```
 
-Pick SQLite when it asks. You write no `Dockerfile`. The server builds the app with [Railpack](https://railpack.com): FrankenPHP, your Vite assets, and `php artisan migrate --force` on every start.
+Pick SQLite when it asks. `--git` makes the folder a git repository, with a first commit. You write no `Dockerfile`. The server builds the app with [Railpack](https://railpack.com): FrankenPHP, your Vite assets, and `php artisan migrate --force` on every start.
 
-## 2. Trust the proxy
+## 2. Trust the proxy, name your PHP
 
 moin's proxy ends HTTPS and passes the request on. Tell Laravel to trust it, so your links and assets stay on `https://`. In `bootstrap/app.php`:
 
@@ -32,7 +32,13 @@ moin's proxy ends HTTPS and passes the request on. Tell Laravel to trust it, so 
 
 Only the proxy reaches the app. It publishes no port.
 
-Commit it:
+The server builds with the lowest PHP your `composer.json` allows. Laravel allows 8.3, but `composer.lock` may need the PHP of your laptop. `php -v` shows it. For 8.4:
+
+```bash
+composer require php:^8.4
+```
+
+Commit both:
 
 ```bash
 git add -A

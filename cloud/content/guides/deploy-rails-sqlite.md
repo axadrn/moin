@@ -16,9 +16,10 @@ Rails' own command:
 ```bash
 rails new my-app
 cd my-app
+bundle remove kamal
 ```
 
-It brings a `Dockerfile` for production. The server builds from it. Your laptop needs no Docker.
+moin deploys the app, so Kamal can go. Kept, it pulls in a gem the `Dockerfile` can't build. Rails brings that `Dockerfile` for production. The server builds from it. Your laptop needs no Docker.
 
 ## 2. Keep storage/ and pass the master key
 

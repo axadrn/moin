@@ -21,54 +21,31 @@ cd my-app
 
 Pick SQLite when it asks. The folder is a git repository with a first commit already.
 
-It brings a `Dockerfile` and a `compose.yml`. The compose file keeps `./data`, where the database lives, outside each deploy. The server builds from them.
+It brings a `Dockerfile` and a `compose.yml`. The compose file keeps `./data`, where the database lives, outside each deploy. It hands every setting of `.env.example` to the app. The server builds from them.
 
-## 2. Name the settings the app reads
+Made your app before goilerplate v4.2.1? Its `compose.yml` passes no settings. `goilerplate update` brings the new one.
 
-In production the app needs its address, its mail server and your payment keys. Your own `compose.yml` gets only the env it names, as in plain Docker Compose. Name them in `compose.yml`. For the default stack, SMTP and Stripe:
+## 2. Set the values
 
-```yaml
-services:
-  web:
-    build: .
-    expose: ["8090"]
-    environment:
-      - APP_URL
-      - ADMIN_EMAILS
-      - EMAIL_FROM
-      - SMTP_HOST
-      - SMTP_USERNAME
-      - SMTP_PASSWORD
-      - STRIPE_SECRET_KEY
-      - STRIPE_WEBHOOK_SECRET
-      - STRIPE_PRICE_ID_PRO_MONTHLY
-      - STRIPE_PRICE_ID_PRO_YEARLY
-      - STRIPE_PRICE_ID_ENTERPRISE_MONTHLY
-      - STRIPE_PRICE_ID_ENTERPRISE_YEARLY
-    volumes:
-      - ./data:/app/data
-```
-
-Picked other options? `.env.example` lists every setting of your stack.
-
-Commit it:
+Copy the settings into a file git ignores, and fill in the production values:
 
 ```bash
-git add -A
-git commit -m "Deploy with moin"
+cp .env.example .env.production.local
 ```
 
-## 3. Set the values
+- `APP_ENV=production`.
+- `APP_URL=https://my-app.example.com`, your own domain.
+- Your mail server and your payment keys.
 
-Put the production values in a file that git ignores, like `prod.env`, with `APP_URL=https://my-app.example.com`. Then send them:
+Then send them to the server:
 
 ```bash
-moin env set --file prod.env --app my-app --server my-server
+moin env set --file .env.production.local --app my-app --server my-server
 ```
 
-moin shows the names, never a value. Keep your copy of the file in your password manager, not in the folder.
+moin shows the names, never a value. Keep a copy of the file in your password manager.
 
-## 4. Deploy
+## 3. Deploy
 
 ```bash
 moin app deploy --app my-app --server my-server

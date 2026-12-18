@@ -24,16 +24,14 @@ You write no `Dockerfile`. The server builds the app with [Railpack](https://rai
 
 ## 2. Make the tables on start
 
-Drizzle makes its tables with `drizzle-kit push`. Let the server do that on each start. Add a `start` script to `package.json`:
+Drizzle makes its tables with `drizzle-kit push`. Let the server do that on each start, with a `start` script:
 
-```json
-"scripts": {
-  "start": "drizzle-kit push --force && node build"
-}
+```bash
+npm pkg set scripts.start="drizzle-kit push --force && node build"
 ```
 
 - `push` makes the file and its tables, and changes them to match your schema.
-- `--force` answers its questions, as nobody is there to type. It also says yes to a change that drops data. Check a schema change on your laptop first.
+- `--force` answers its questions, as nobody is there to type. It also says yes to a change that drops data, and drops every table your schema does not name. Check a schema change on your laptop first.
 
 Commit it:
 
