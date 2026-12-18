@@ -25,10 +25,14 @@ const noSudo = 97
 
 const needsKeyCode = 96
 
+const otherVersionCode = 95
+
 const sshTimeout = "10"
 
+var versionGuard = `[ -x "$1" ] || exit ` + strconv.Itoa(notFound) + `; [ "$("$1" version </dev/null 2>/dev/null | head -n 1)" = "$0" ] || exit ` + strconv.Itoa(otherVersionCode) + `; exec "$@"`
+
 func hereLine(args ...string) string {
-	return shellJoin(append([]string{remoteBinary, "here"}, args...))
+	return shellJoin(append([]string{"sh", "-c", versionGuard, build.Name + " " + build.Version, remoteBinary, "here"}, args...))
 }
 
 func asRoot(line string) string {
@@ -66,7 +70,7 @@ func sshTarget(server string) (target, address string) {
 func sshRun(ctx context.Context, server, line string, stdin io.Reader, stdout, stderr io.Writer) error {
 	cmd := sshCommand(ctx, server, asRoot(line), false)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, stderr
-	return sshError(server, cmd.Run())
+	return sshError(server, line, cmd.Run())
 }
 
 func sshOutput(ctx context.Context, server, line string, stdin io.Reader) ([]byte, error) {
@@ -113,17 +117,29 @@ func (server noMoin) Error() string {
 	return fmt.Sprintf("%s has no %s yet. Set it up with `%s server add %s`", string(server), build.Name, build.Name, target)
 }
 
+type otherVersion string
+
+func (server otherVersion) Error() string {
+	return fmt.Sprintf("%s runs another %s version than this CLI. Run `%s update`", string(server), build.Name, build.Name)
+}
+
 func unreachable(err error) string {
-	if errors.As(err, new(noMoin)) {
+	switch {
+	case errors.As(err, new(noMoin)):
 		return "no " + build.Name
+	case errors.As(err, new(otherVersion)):
+		return "other version"
 	}
 	return "unreachable"
 }
 
-func sshError(server string, err error) error {
+func sshError(server, line string, err error) error {
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) {
 		return err
+	}
+	if exit.ExitCode() == otherVersionCode && strings.HasPrefix(line, hereLine()) {
+		return otherVersion(server)
 	}
 	switch exit.ExitCode() {
 	case 255:
@@ -150,15 +166,16 @@ func sshJSON(ctx context.Context, server string, args []string, stdin io.Reader,
 }
 
 func quietJSON(ctx context.Context, server string, args []string, value any) error {
-	cmd := sshCommand(ctx, server, asRoot(hereLine(args...)), false)
+	line := hereLine(args...)
+	cmd := sshCommand(ctx, server, asRoot(line), false)
 	cmd.Args = slices.Insert(cmd.Args, 1, "-o", "BatchMode=yes")
 	out, err := cmd.Output()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() == 255 {
-		return fmt.Errorf("%w. If your key has a passphrase, load it first with `ssh-add`", sshError(server, err))
+		return fmt.Errorf("%w. If your key has a passphrase, load it first with `ssh-add`", sshError(server, line, err))
 	}
 	if err != nil {
-		return sshError(server, err)
+		return sshError(server, line, err)
 	}
 	return readAnswer(server, out, value)
 }
@@ -173,7 +190,7 @@ func sshAnswer(ctx context.Context, server string, args []string, stdin io.Reade
 
 func readAnswer(server string, out []byte, value any) error {
 	if err := json.Unmarshal(out, value); err != nil {
-		return fmt.Errorf("%s answered something %s cannot read. Put this version there with `%s server update --server %s`", server, build.Name, build.Name, server)
+		return fmt.Errorf("%s answered something %s cannot read: %w", server, build.Name, err)
 	}
 	return nil
 }

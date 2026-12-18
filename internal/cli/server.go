@@ -240,26 +240,30 @@ func addServer(ctx context.Context, c *Call) error {
 	if err != nil {
 		return err
 	}
-	var status daemon.Status
-	tooOld := false
-	if info.version != "" {
-		var said struct {
-			daemon.Status
-			Name *string `json:"name"`
+	if info.version != "" && info.version != build.Version {
+		if build.IsRelease(info.version) && build.NewerVersion(oldestServer, info.version) {
+			return fmt.Errorf("%s runs %s %s, too old for this CLI. Download %s %s from %s/tag/%s, run its `update --server %s`, then `%s server add %s` again", line.target, build.Name, info.version, build.Name, oldestServer, build.Releases, oldestServer, line.target, build.Name, line.target)
 		}
-		if err := sshJSON(ctx, server, []string{"apps"}, nil, &said); err != nil {
+		if build.NewerVersion(info.version, build.Version) {
+			return fmt.Errorf("%s runs %s %s, newer than this CLI. Run `%s update`, then add it again: `%s server add %s`", line.target, build.Name, info.version, build.Name, build.Name, line.target)
+		}
+		if err := confirm(ctx, c.Yes(), fmt.Sprintf("%s runs %s %s. Update it to %s?", line.target, build.Name, info.version, build.Version)); err != nil {
 			return err
 		}
-		status, tooOld = said.Status, said.Name == nil
-		if !tooOld {
-			status.Name = *said.Name
+		if err := updateServer(ctx, server, info, stdin, stdout); err != nil {
+			return err
+		}
+		info.version = build.Version
+	}
+	var status daemon.Status
+	if info.version != "" {
+		if err := sshJSON(ctx, server, []string{"apps"}, nil, &status); err != nil {
+			return err
 		}
 	}
 	switch {
 	case status.Name != "" && !daemon.ValidServerName(status.Name):
 		return fmt.Errorf("the server calls itself %q, which cannot name a server. Fix name: in its /etc/%s/config.yml", status.Name, build.Name)
-	case tooOld:
-		return fmt.Errorf("%s runs %s %s, which does not say its name. Whoever has it on their laptop updates it first: `%s server update --server <name>`. Then add it again: `%s server add %s`", line.target, build.Name, info.version, build.Name, build.Name, line.target)
 	case status.Name == "":
 		if name, err = askName(ctx, line.target, name); err != nil {
 			return err
@@ -276,9 +280,6 @@ func addServer(ctx context.Context, c *Call) error {
 		if err := setUp(ctx, server, name, info, c.Yes(), stdin, stdout); err != nil {
 			return err
 		}
-	}
-	if info.version != "" {
-		warnOtherVersion(stdout, name, info.version)
 	}
 	if reach := tailnetAddress(ctx, server); reach != "" {
 		line.address = reach

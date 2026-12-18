@@ -7,7 +7,7 @@ order: 2
 
 A command travels in three hops.
 
-1. Your computer runs `moin app logs --app my-app --server server-1`. It runs `ssh root@server-1 /usr/local/bin/moin here logs …`.
+1. Your computer runs `moin app logs --app my-app --server server-1`. It runs `ssh root@server-1 /usr/local/bin/moin here logs …`. First, a line of `sh` on the server checks that `/usr/local/bin/moin version` says the CLI's version. Another version exits with 95, and nothing runs.
 2. On the server, `moin here …` does the work. Only SSH can start it.
 3. The work is plain `docker`, `nft`, `tailscale`, systemd and files in `/var/lib/moin`. The tables below name each one.
 
@@ -31,7 +31,7 @@ Where a step says "Go code", it has no shell command. moin does it itself.
 | `moin server` | Lists your servers | Your computer: reads `~/.config/moin/servers`. Asks each one with `ssh root@server-1 /usr/local/bin/moin here apps` |
 | `moin server add root@203.0.113.7` | Adds a server, installs moin | Your computer: `ssh`, saves the server in `~/.config/moin/servers`. Server: `curl -fsSL https://get.docker.com \| sh` if Docker is missing, uploads `/usr/local/bin/moin.new` (checks `sha256sum -c` and `moin.new version`, moves to `/usr/local/bin/moin`), checks `docker version`, writes `name:` in `/etc/moin/config.yml` and `/etc/systemd/system/moin-daemon.service` (`ExecStart=/usr/local/bin/moin daemon`), `systemctl daemon-reload`, `systemctl enable --now moin-daemon` |
 | `moin server rm` | Forgets a server | Your computer: removes one line of `~/.config/moin/servers`. The server is not touched |
-| `moin server update --server server-1` | Puts only this server on this version | Your computer: checks `docker version`, sends the binary over `ssh`. Server: writes `/usr/local/bin/moin.new`, checks `sha256sum -c` and `moin.new version`, moves it to `/usr/local/bin/moin`, then `systemctl try-restart moin-daemon` |
+| `moin server update --server server-1` | Puts only this server on this version | Your computer: checks `docker version`. A backup key of the old kind in `/etc/moin/config.yml`: makes a new post-quantum key, shows it once, the server's own `moin here bucket key set` stores its public half. Sends the binary over `ssh`. Server: writes `/usr/local/bin/moin.new`, checks `sha256sum -c` and `moin.new version`, moves it to `/usr/local/bin/moin`, then `systemctl try-restart moin-daemon` |
 | `moin server secure` | SSH only over Tailscale, firewall, optional Cloudflare Tunnel | Server: `curl -fsSL https://tailscale.com/install.sh \| sh` if missing, `tailscale up --timeout=5m --hostname=server-1`, `apt-get install -y -q nftables` if missing, `nft -f -` with table `inet moin` (saved to `/etc/moin/firewall.nft`), writes `/etc/systemd/system/moin-firewall.service`, `systemctl daemon-reload`, `systemctl enable moin-firewall.service`. A timer from `systemd-run --on-active=120 /usr/local/bin/moin daemon unlock` opens port 22 again after 2 minutes unless a new Tailscale SSH session confirms it. When you paste a Cloudflare Tunnel token on a terminal: `docker run -d --name moin-cloudflared --restart unless-stopped --network moin-proxy -e TUNNEL_TOKEN cloudflare/cloudflared:<version> tunnel --no-autoupdate run`, and `moin-traefik` restarts with no open port |
 | `moin server secure --tunnel off` | Ports 80 and 443 again | Server: `docker rm -f moin-cloudflared`, `moin-traefik` restarts with ports 80 and 443, `nft -f -` rewrites the firewall rules |
 

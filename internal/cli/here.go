@@ -51,11 +51,7 @@ func here(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer)
 	if len(args) == 0 {
 		return errors.New(build.Name + " here runs on a server, for the CLI on your laptop")
 	}
-	err := hereCommand(ctx, args, stdin, stdout)
-	if errors.As(err, new(usageError)) {
-		return fmt.Errorf("%w. This CLI and %s %s on this server run different versions. Update both with `%s update` on your laptop", err, build.Name, build.Version, build.Name)
-	}
-	return err
+	return hereCommand(ctx, args, stdin, stdout)
 }
 
 func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
