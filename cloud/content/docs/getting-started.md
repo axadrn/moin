@@ -10,15 +10,15 @@ moin puts your app on your own server. It backs up its database, and every day i
 You need two things:
 
 - A Linux server you can reach with `ssh`, as root or with `sudo`. 64-bit, Intel or ARM. Any provider.
-- Your app in a git repository on your laptop.
+- Your app in a git repository on your computer.
 
-That is all. No account. No Docker on your laptop.
+That is all. No account. No Docker on your computer.
 
 Never rented a server? Start with the [Basics](/docs/basics/servers), or follow [from zero to live](/docs/basics/from-zero-to-live).
 
 ## 1. Install moin
 
-On your Mac or Linux laptop:
+On your Mac or Linux computer:
 
 ```bash
 curl -fsSL https://moin.run/cli.sh | sh
@@ -77,7 +77,7 @@ Your app is live, with HTTPS. On a fresh server both steps take about two minute
 
 1. `moin server add` installed Docker and moin on the server, once, and gave it its name.
 2. `moin app deploy` logged in to `my-server` over SSH, with your key.
-3. It sent the last commit of the folder, as the app `my-app`. Changes you did not commit stay on your laptop.
+3. It sent the last commit of the folder, as the app `my-app`. Changes you did not commit stay on your computer.
 4. The server built the app and started it, behind the [proxy](/docs/basics/proxy) on ports 80 and 443.
 5. It gave the app an address that needs no DNS: `https://my-app.203-0-113-7.sslip.io`. Not on a server behind NAT, like on AWS EC2, Google Cloud or Azure: there, add a domain with `moin domain add my-app.example.com --app my-app --server my-server`. [Your own domain](/docs/basics/dns#your-own-domain)
 
@@ -85,7 +85,7 @@ Your app is live, with HTTPS. On a fresh server both steps take about two minute
 
 ## 4. Close public SSH
 
-Install Tailscale on your laptop first, and log in: [tailscale.com/download](https://tailscale.com/download). A Tailscale account is enough. The free plan works. Without it, moin does not ask, and says what to install.
+Install Tailscale on your computer first, and log in: [tailscale.com/download](https://tailscale.com/download). A Tailscale account is enough. The free plan works. Without it, moin does not ask, and says what to install.
 
 Right after the first deploy, moin asks:
 

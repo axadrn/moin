@@ -12,7 +12,7 @@ import (
 
 func fakeServer(t *testing.T, answer string) (runs, stdin string) {
 	t.Helper()
-	testLaptop(t)
+	testComputer(t)
 	dir := t.TempDir()
 	runs, stdin = filepath.Join(dir, "runs"), filepath.Join(dir, "stdin")
 	cat, err := exec.LookPath("cat")

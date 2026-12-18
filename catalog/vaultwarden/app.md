@@ -10,4 +10,4 @@ database: sqlite
 logo: https://github.com/dani-garcia/vaultwarden/blob/HEAD/resources/vaultwarden-icon.svg
 ---
 
-A light server for the Bitwarden apps on your phone, laptop and browser. Passwords, passkeys and shared vaults for your team, on your server. Give it a domain: the apps need HTTPS. You create your account on the first visit.
+A light server for the Bitwarden apps on your phone, computer and browser. Passwords, passkeys and shared vaults for your team, on your server. Give it a domain: the apps need HTTPS. You create your account on the first visit.

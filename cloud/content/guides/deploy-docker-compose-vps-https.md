@@ -4,7 +4,7 @@ description: "From a fresh VPS to your app live on HTTPS. Step by step. Docker. 
 date: "2026-11-25"
 ---
 
-Your app runs with `docker compose up` on your laptop. The same file can run it on a server for a few dollars a month. Here is the whole way, with nothing hidden.
+Your app runs with `docker compose up` on your computer. The same file can run it on a server for a few dollars a month. Here is the whole way, with nothing hidden.
 
 ## 1. Get a server
 

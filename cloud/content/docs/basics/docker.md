@@ -5,7 +5,7 @@ group: "Basics"
 order: 9
 ---
 
-Your app needs things to run. A language, like Node or Python. Libraries. Settings. On your laptop they are all there. On a fresh server, none are.
+Your app needs things to run. A language, like Node or Python. Libraries. Settings. On your computer they are all there. On a fresh server, none are.
 
 Docker packs your app and everything it needs into one box. The box runs the same on every Linux server.
 
@@ -66,7 +66,7 @@ No `ports` on `db`. Only the app reaches it. A published port would open it to t
 
 ## What moin does with it
 
-You don't run Docker yourself. moin installs it on the server, and runs it for you. Your laptop needs no Docker.
+You don't run Docker yourself. moin installs it on the server, and runs it for you. Your computer needs no Docker.
 
 ```bash
 moin app deploy --app my-app --server my-server
@@ -105,7 +105,7 @@ docker ps
 docker logs <container>
 ```
 
-From your laptop, the same through moin:
+From your computer, the same through moin:
 
 ```bash
 moin app logs --app my-app --server my-server

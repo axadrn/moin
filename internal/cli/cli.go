@@ -21,7 +21,7 @@ import (
 const usageTagline = "your app on your server. Backups checked every day."
 
 const usageFooter = `A server is known by its own name, like web-1. ` + build.Name + ` server add
-<user@host> adds it to this laptop. A command for one app names
+<user@host> adds it to this computer. A command for one app names
 it, and its server: ` + build.Name + ` app logs --app shop --server web-1. A
 command for one server names it: ` + build.Name + ` server secure --server
 web-1. Left out on a terminal, ` + build.Name + ` asks. On a list, --app and

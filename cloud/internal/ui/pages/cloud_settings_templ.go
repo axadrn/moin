@@ -103,7 +103,7 @@ func CloudSettings(p CloudSettingsProps) templ.Component {
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<p class=\"moin-text moin-muted\">Every browser and every CLI signed in to your account. Lost a laptop? Sign it out here.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 3, "<p class=\"moin-text moin-muted\">Every browser and every CLI signed in to your account. Lost a computer? Sign it out here.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

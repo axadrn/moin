@@ -27,14 +27,14 @@ func TestTwoDeploysTakeTwoNumbers(t *testing.T) {
 	journal(t)
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	a := newApps(t.TempDir())
-	fromLaptop, fromBranch := a.newStart("shop"), a.newStart("shop")
-	if fromLaptop.Number != 0 || fromBranch.Number != 0 {
-		t.Fatalf("a number before the lock: %d %d", fromLaptop.Number, fromBranch.Number)
+	fromComputer, fromBranch := a.newStart("shop"), a.newStart("shop")
+	if fromComputer.Number != 0 || fromBranch.Number != 0 {
+		t.Fatalf("a number before the lock: %d %d", fromComputer.Number, fromBranch.Number)
 	}
-	fromLaptop.SourceFile, fromBranch.SourceFile = filepath.Join(t.TempDir(), "none.tar.gz"), filepath.Join(t.TempDir(), "none.tar.gz")
+	fromComputer.SourceFile, fromBranch.SourceFile = filepath.Join(t.TempDir(), "none.tar.gz"), filepath.Join(t.TempDir(), "none.tar.gz")
 	unlock := a.lock("shop")
 	var wait sync.WaitGroup
-	for _, start := range []protocol.DeployStart{fromLaptop, fromBranch} {
+	for _, start := range []protocol.DeployStart{fromComputer, fromBranch} {
 		wait.Go(func() {
 			if _, err := a.deployHere(context.Background(), newBackups(a), start, io.Discard); err == nil {
 				t.Error("a deploy without a source worked")
