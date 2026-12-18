@@ -26,7 +26,6 @@ func testStore(t *testing.T) *Store {
 	return NewStore(database)
 }
 
-// The first sign-in makes the workspace; the mail is trimmed and lowercase.
 func TestSignIn(t *testing.T) {
 	s := testStore(t)
 	first, err := s.SignIn(" Ada@Example.com")
@@ -44,7 +43,6 @@ func TestSignIn(t *testing.T) {
 	}
 }
 
-// Only the hash of a token is stored; a session ends when it is signed out.
 func TestSessions(t *testing.T) {
 	s := testStore(t)
 	space, _ := s.SignIn("ada@example.com")
@@ -77,7 +75,6 @@ func TestSessions(t *testing.T) {
 	}
 }
 
-// A mail link works once and not after 15 minutes.
 func TestMailLink(t *testing.T) {
 	s := testStore(t)
 	token, err := s.NewMailLink("Ada@example.com")
@@ -99,7 +96,6 @@ func TestMailLink(t *testing.T) {
 	}
 }
 
-// A CLI login waits for a browser, then hands its session out once.
 func TestCLILogin(t *testing.T) {
 	s := testStore(t)
 	secret, code, err := s.NewCLILogin()
@@ -130,7 +126,6 @@ func TestCLILogin(t *testing.T) {
 	}
 }
 
-// A server connected again gets a new token; the old one stops working.
 func TestServers(t *testing.T) {
 	s := testStore(t)
 	space, _ := s.SignIn("ada@example.com")
@@ -156,7 +151,6 @@ func TestServers(t *testing.T) {
 	}
 }
 
-// Deleting a workspace takes its sessions, servers, watcher rows and logins with it.
 func TestDeleteWorkspace(t *testing.T) {
 	s := testStore(t)
 	space, _ := s.SignIn("ada@example.com")
@@ -210,8 +204,6 @@ func TestDeleteWorkspace(t *testing.T) {
 	}
 }
 
-// A new workspace gets 30 days from its start; an early backer keeps the
-// free year of the offer.
 func TestStartTrial(t *testing.T) {
 	s := testStore(t)
 	start := time.Unix(1_800_000_000, 0)
@@ -224,7 +216,6 @@ func TestStartTrial(t *testing.T) {
 		if err := s.StartTrial(space, start); err != nil {
 			t.Fatal(err)
 		}
-		// The second report starts nothing again.
 		if err := s.StartTrial(space, start.Add(time.Hour)); err != nil {
 			t.Fatal(err)
 		}
@@ -235,7 +226,6 @@ func TestStartTrial(t *testing.T) {
 	}
 }
 
-// Alerts go out while paid and during the trial, not after it.
 func TestAlertsOn(t *testing.T) {
 	now := time.Now()
 	for _, c := range []struct {
@@ -254,7 +244,6 @@ func TestAlertsOn(t *testing.T) {
 	}
 }
 
-// Copies are taken when paid or while the trial runs.
 func TestCopiesOn(t *testing.T) {
 	now := time.Now()
 	for _, c := range []struct {

@@ -6,9 +6,6 @@ import (
 	"time"
 )
 
-// ConnectServer gives a server of a workspace a new token to report with,
-// and returns it. A server connected before gets a new one; the old one
-// stops working.
 func (s *Store) ConnectServer(workspaceID, name string) (string, error) {
 	token := newToken()
 	_, err := s.db.Exec(`INSERT INTO servers (id, workspace_id, name, token_hash, created) VALUES (?, ?, ?, ?, ?)
@@ -17,7 +14,6 @@ func (s *Store) ConnectServer(workspaceID, name string) (string, error) {
 	return token, err
 }
 
-// DisconnectServer forgets a server of a workspace; its token stops working.
 func (s *Store) DisconnectServer(workspaceID, name string) error {
 	result, err := s.db.Exec(`DELETE FROM servers WHERE workspace_id = ? AND name = ?`, workspaceID, name)
 	if err != nil {
@@ -29,7 +25,6 @@ func (s *Store) DisconnectServer(workspaceID, name string) error {
 	return nil
 }
 
-// ServerNames are the names of the servers of a workspace, by name.
 func (s *Store) ServerNames(workspaceID string) ([]string, error) {
 	rows, err := s.db.Query(`SELECT name FROM servers WHERE workspace_id = ? ORDER BY name`, workspaceID)
 	if err != nil {
@@ -47,8 +42,6 @@ func (s *Store) ServerNames(workspaceID string) ([]string, error) {
 	return names, rows.Err()
 }
 
-// ServerByToken is the workspace and the name of the server a token
-// belongs to.
 func (s *Store) ServerByToken(token string) (workspaceID, name string, err error) {
 	err = s.db.QueryRow(`SELECT workspace_id, name FROM servers WHERE token_hash = ?`, hash(token)).Scan(&workspaceID, &name)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -57,12 +50,8 @@ func (s *Store) ServerByToken(token string) (workspaceID, name string, err error
 	return workspaceID, name, err
 }
 
-// ErrNameTaken is a new name another server of the workspace has.
 var ErrNameTaken = errors.New("another server of this workspace has that name")
 
-// RenameServer gives the server of token its new name, and its copies
-// with it, after `moin servers rename`. It returns the name it had. A
-// name another server of the workspace has is ErrNameTaken.
 func (s *Store) RenameServer(token, name string) (old string, err error) {
 	tx, err := s.db.Begin()
 	if err != nil {
@@ -93,7 +82,6 @@ func (s *Store) RenameServer(token, name string) (old string, err error) {
 	return old, tx.Commit()
 }
 
-// WatchedWorkspaces are the workspaces that have a server.
 func (s *Store) WatchedWorkspaces() ([]string, error) {
 	rows, err := s.db.Query(`SELECT DISTINCT workspace_id FROM servers ORDER BY workspace_id`)
 	if err != nil {

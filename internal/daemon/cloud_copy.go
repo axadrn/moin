@@ -24,25 +24,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// A copy a hacked server can't delete. The daemon sends each copy it
-// takes on its schedule, encrypted as it is, to every watcher that takes
-// copies: moin cloud, for a paid workspace. A bucket of your own is not
-// needed for it. The daemon can never read such a copy back, so it is
-// restored and read here before it leaves (checkDue).
-//
-//	daemon ── POST <watcher>/api/copies ──▶ nothing in it: do you take copies?
-//	daemon ── POST <watcher>/api/copies ──▶ an ID and one address to upload to
-//	daemon ── PUT the .age file ──────────▶ that address, 15 minutes long
-//	daemon ── POST …/copies/<id>/done ────▶ moin cloud looks it is there
-//
-// The daemon reads only the status codes and that one address, and goes
-// there only over https to a public address. It holds no key to that
-// bucket, so it can add a copy but never read, list or delete one.
-//
-// A restore goes the other way: your laptop gets an address to download
-// one copy from and hands it to the server with your key (CloudRestoreHere).
-
-// copyStart is what the daemon tells a watcher of a copy it wants to send.
 type copyStart struct {
 	App      string    `json:"app"`
 	Database string    `json:"database"`
@@ -50,31 +31,18 @@ type copyStart struct {
 	Size     int64     `json:"size"`
 }
 
-// copyUpload is a watcher's answer: the copy's ID and where to put it.
 type copyUpload struct {
 	ID  string `json:"id"`
 	URL string `json:"url"`
 }
 
-// errTakesNoCopies is a watcher that takes no copies, like one you run
-// yourself, or moin cloud for a workspace that does not pay.
 var errTakesNoCopies = errors.New("takes no copies")
 
-// takesCopies says whether watcher said it takes copies, to the question
-// takingCopies asks: it answered, and not that it takes none, 404 or
-// 402, nor that the token is wrong. A watcher that did not answer does
-// not count here: this is what moin backups says, not whether to copy.
 func takesCopies(ctx context.Context, watcher Watcher) bool {
 	_, status, err := callWatcher(ctx, watcher, "/api/copies", copyStart{})
 	return err == nil && status < 500 && status != http.StatusNotFound && status != http.StatusPaymentRequired && status != http.StatusUnauthorized
 }
 
-// takingCopies are the watchers that take copies, asked before a copy is
-// made, so no database is copied for nobody. The question is a copy with
-// nothing in it. A watcher that takes none says so before it looks at it:
-// 404 from one you run yourself, 402 from moin cloud for a workspace that
-// does not pay. A watcher that gave no answer counts, so the copy says
-// what is wrong with it.
 func takingCopies(ctx context.Context, watchers []Watcher) []Watcher {
 	var taking []Watcher
 	for _, watcher := range watchers {
@@ -87,9 +55,6 @@ func takingCopies(ctx context.Context, watchers []Watcher) []Watcher {
 	return taking
 }
 
-// toCloud sends the copy id of a database, encrypted as it is in file, to
-// each of watchers that takes it. One that took it is enough: only when
-// none did, it says why, errNoTaker when none takes copies.
 func (b *backups) toCloud(ctx context.Context, app string, database protocol.Database, id string, file *os.File, watchers []Watcher) error {
 	info, err := file.Stat()
 	if err != nil {
@@ -123,19 +88,14 @@ func (b *backups) toCloud(ctx context.Context, app string, database protocol.Dat
 	return errNoTaker
 }
 
-// startCopy asks a watcher for an address to upload a copy to.
 func startCopy(ctx context.Context, watcher Watcher, start copyStart) (copyUpload, error) {
 	var upload copyUpload
 	answer, status, err := callWatcher(ctx, watcher, "/api/copies", start)
 	switch {
 	case err != nil:
 		return upload, err
-	// No such address: a watcher that takes no copies. 402: moin cloud for
-	// a workspace that does not pay.
 	case status == http.StatusNotFound || status == http.StatusPaymentRequired:
 		return upload, errTakesNoCopies
-	// A watcher that takes copies, but not this one: moin cloud takes one
-	// of a database every 50 minutes, counted from when it was made.
 	case status == http.StatusTooManyRequests:
 		return upload, fmt.Errorf("the watcher at %s takes no copy right now: %s", watcher.URL, answer)
 	case status != http.StatusCreated:
@@ -150,8 +110,6 @@ func startCopy(ctx context.Context, watcher Watcher, start copyStart) (copyUploa
 	return upload, nil
 }
 
-// sendCopy uploads file to the address a watcher gave, then tells the
-// watcher it is done.
 func sendCopy(ctx context.Context, watcher Watcher, upload copyUpload, file *os.File, size int64) error {
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return err
@@ -160,8 +118,6 @@ func sendCopy(ctx context.Context, watcher Watcher, upload copyUpload, file *os.
 	if err != nil {
 		return err
 	}
-	// The address is signed with both: exactly this many bytes, and only
-	// where nothing lies yet.
 	request.ContentLength = size
 	request.Header.Set("If-None-Match", "*")
 	response, err := copyClient.Do(request)
@@ -183,16 +139,11 @@ func sendCopy(ctx context.Context, watcher Watcher, upload copyUpload, file *os.
 	return nil
 }
 
-// watcherClient asks a watcher about copies. It follows no redirect: a
-// redirect is an answer, and the daemon acts on none but the address.
 var watcherClient = &http.Client{
 	Timeout:       30 * time.Second,
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-// callWatcher posts body as JSON to path of a watcher, with the server's
-// token, and returns the answer, short, and its status. It goes only over
-// https, or http to this machine or a tailnet, like a report.
 func callWatcher(ctx context.Context, watcher Watcher, path string, body any) ([]byte, int, error) {
 	parsed, err := neturl.Parse(watcher.URL)
 	if err != nil || !(parsed.Scheme == "https" || parsed.Scheme == "http" && report.PlainHTTP(parsed.Hostname())) {
@@ -218,8 +169,6 @@ func callWatcher(ctx context.Context, watcher Watcher, path string, body any) ([
 	return bytes.TrimSpace(answer), response.StatusCode, nil
 }
 
-// checkCopyURL wants an https address with a name. Where the name points
-// is checked when it is dialed (refusePrivate).
 func checkCopyURL(address string) error {
 	parsed, err := neturl.Parse(address)
 	if err != nil || parsed.Scheme != "https" || parsed.Host == "" || parsed.User != nil {
@@ -228,9 +177,6 @@ func checkCopyURL(address string) error {
 	return nil
 }
 
-// copyClient uploads and downloads copies. It dials only public
-// addresses and follows no redirect, so no address a watcher gives makes
-// the server knock on its own network.
 var copyClient = &http.Client{
 	Transport: &http.Transport{
 		DialContext:           (&net.Dialer{Timeout: 10 * time.Second, Control: refusePrivate}).DialContext,
@@ -240,11 +186,8 @@ var copyClient = &http.Client{
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 
-// errPrivate is an address that is not on the public internet.
 var errPrivate = errors.New("the address of a copy is not on the public internet")
 
-// refusePrivate stops a connection to an address that is not public. It
-// runs after DNS, so a name that points inside cannot slip past it.
 func refusePrivate(_, address string, _ syscall.RawConn) error {
 	host, _, err := net.SplitHostPort(address)
 	if err != nil {
@@ -257,9 +200,6 @@ func refusePrivate(_, address string, _ syscall.RawConn) error {
 	return nil
 }
 
-// CloudRestore is a restore from a copy in moin cloud: URL downloads it,
-// for a few minutes, and Key, your backup key, opens it. Copy names it.
-// The key is used for this one restore and written nowhere.
 type CloudRestore struct {
 	App      string `json:"app"`
 	Database string `json:"database"`
@@ -268,9 +208,6 @@ type CloudRestore struct {
 	Key      string `json:"key"`
 }
 
-// CloudRestoreHere puts a database of an app back to a copy in moin
-// cloud. The copy is downloaded whole first, so the app keeps running
-// until it is here; then it is restored like any copy, with an undo.
 func CloudRestoreHere(ctx context.Context, dir string, r CloudRestore, out io.Writer) (Restored, error) {
 	a := newApps(dir)
 	if err := a.mustHave(r.App); err != nil {
@@ -304,9 +241,6 @@ func CloudRestoreHere(ctx context.Context, dir string, r CloudRestore, out io.Wr
 	return Restored{Database: database.Path, To: r.Copy, Undo: undoPrefix + undo}, nil
 }
 
-// downloadCopy downloads a copy into a temp file in the daemon's own
-// folder, where one a cut-off restore left goes after a day
-// (removeOldTemp). The caller closes and removes it.
 func (a *apps) downloadCopy(ctx context.Context, address string) (*os.File, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
@@ -335,9 +269,6 @@ func (a *apps) downloadCopy(ctx context.Context, address string) (*os.File, erro
 	return file, nil
 }
 
-// restoreFile restores a database from an encrypted copy in file, as
-// restore does from the bucket: written down first, after any copy or
-// restore of the app, with the state before kept as the undo.
 func (b *backups) restoreFile(ctx context.Context, app string, database protocol.Database, file *os.File, out io.Writer) (undo string, err error) {
 	unlockRestore, err := b.lockRestore(ctx, app, out)
 	if err != nil {
@@ -348,7 +279,6 @@ func (b *backups) restoreFile(ctx context.Context, app string, database protocol
 	if err := b.writeRestore(mark); err != nil {
 		return "", fmt.Errorf("write the restore down: %w", err)
 	}
-	// A deploy that holds the lock ends first.
 	unlock := b.apps.lock(app)
 	from := source{}
 	if _, err = file.Seek(0, io.SeekStart); err == nil {

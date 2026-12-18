@@ -10,9 +10,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-// networks is `moin networks`, the networks of each server with their
-// apps, and `moin networks add|rm <name>`, which start the app again on
-// its networks, without a build. --server narrows the list.
 func networks(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) > 0 && (args[0] == "add" || args[0] == "rm") {
 		return changeNetwork(ctx, args[0], args[1:], stdin, stdout)
@@ -24,7 +21,6 @@ func networks(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	list := []serverNetworks{}
 	err := eachServer(ctx, flags, []string{"networks"}, func(server string, networks []daemon.NetworkApps) {
 		if networks == nil {
-			// JSON says [] for none, never null.
 			networks = []daemon.NetworkApps{}
 		}
 		list = append(list, serverNetworks{Server: server, Networks: networks})
@@ -55,16 +51,11 @@ func networks(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	return nil
 }
 
-// serverNetworks is the networks of one server, for `moin networks`.
 type serverNetworks struct {
 	Server   string               `json:"server"`
 	Networks []daemon.NetworkApps `json:"networks"`
 }
 
-// changeNetwork puts a service of an app on a network, or takes it off,
-// right away, without a restart. Without --service it is the main one. It
-// says which service it was, and when moin made the network or removed
-// it. Taking the last app off removes the network, so that asks first.
 func changeNetwork(ctx context.Context, verb string, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("networks "+verb, "networks "+verb+" <name> --app <app> --server <server> [--service <service>]").withApp()
 	service := flags.String("service", "", flags.does("service"))
@@ -115,14 +106,12 @@ func changeNetwork(ctx context.Context, verb string, args []string, stdin io.Rea
 	})
 }
 
-// networksOf are the networks of a server, none when it does not answer.
 func networksOf(ctx context.Context, server string) []daemon.NetworkApps {
 	var list []daemon.NetworkApps
 	_ = quietJSON(ctx, server, []string{"networks"}, &list)
 	return list
 }
 
-// lastOn reports whether the app is all there is on a network.
 func lastOn(list []daemon.NetworkApps, app, name string) bool {
 	for _, network := range list {
 		if network.Name == name {

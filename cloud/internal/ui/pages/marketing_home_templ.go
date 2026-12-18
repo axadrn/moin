@@ -19,14 +19,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// Home is the landing page, top to bottom: the promise and a real
-// deploy; how nothing gets lost; real posts that say the problem; the
-// knocks the site's own server dropped, as proof; zero trust, how nobody
-// gets in; the others; the numbers we have; the three ways to run moin,
-// with their prices; the newest guides; the story; the way in.
-// Every part shows a real thing moin prints, sends or counts. posts are
-// the posts from X, knocks the site's own server's (nil: none), numbers
-// what moin counted, guides the newest guides.
 func Home(posts []tweets.Tweet, knocks *HomeKnocks, numbers *HomeNumbers, guides []service.Guide) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -146,7 +138,6 @@ func Home(posts []tweets.Tweet, knocks *HomeKnocks, numbers *HomeNumbers, guides
 	})
 }
 
-// homePrimary is the one main button of the page.
 func homePrimary() templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -190,10 +181,8 @@ func homePrimary() templ.Component {
 	})
 }
 
-// homeTrial is the line under every button that starts moin cloud.
 const homeTrial = "30 days free. No card."
 
-// homeStart is the button that starts moin cloud.
 func homeStart() templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -237,7 +226,6 @@ func homeStart() templ.Component {
 	})
 }
 
-// homeStar is the quiet button to the source.
 func homeStar() templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -281,14 +269,10 @@ func homeStar() templ.Component {
 	})
 }
 
-// homeInstall is the line that installs the CLI.
 func homeInstall(site string) string {
 	return "curl -fsSL " + site + "/cli.sh | sh"
 }
 
-// ---------------------------------------------------------------- hero
-// HomeHero is the first screen: the promise, the two commands, and a real
-// first deploy below them.
 func HomeHero() templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -313,7 +297,7 @@ func HomeHero() templ.Component {
 		var templ_7745c5c3_Var10 string
 		templ_7745c5c3_Var10, templ_7745c5c3_Err = templruntime.NewAttributeExpression(templ.SafeURL(layouts.GitHubURL)).ResolveURL(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 98, Col: 79}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 82, Col: 79}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var10)
 		if templ_7745c5c3_Err != nil {
@@ -326,7 +310,7 @@ func HomeHero() templ.Component {
 		var templ_7745c5c3_Var11 string
 		templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(" ")
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 98, Col: 163}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 82, Col: 163}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 		if templ_7745c5c3_Err != nil {
@@ -368,7 +352,6 @@ func HomeHero() templ.Component {
 	})
 }
 
-// homeDeploy is a new server and a first deploy, as the CLI prints them.
 var homeDeploy = []components.TerminalLine{
 	{Kind: "prompt", Text: "$ moin servers add root@203.0.113.7"},
 	{Kind: "ask", Text: "? Name for this server, like web-1? my-server"},
@@ -384,10 +367,6 @@ var homeDeploy = []components.TerminalLine{
 	{Kind: "hint", Text: "  Postgres found. No backup yet: moin backups set --server my-server --bucket <name>"},
 }
 
-// ---------------------------------------------------------------- lose nothing
-// HomeLoseNothing shows the promise as moin keeps it: the backups of an
-// app, proven this morning, and the watcher's chat with the alerts it
-// sent.
 func HomeLoseNothing() templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -436,7 +415,7 @@ func HomeLoseNothing() templ.Component {
 		var templ_7745c5c3_Var13 string
 		templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(brand.Name)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 145, Col: 198}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 124, Col: 198}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 		if templ_7745c5c3_Err != nil {
@@ -458,8 +437,6 @@ func HomeLoseNothing() templ.Component {
 	})
 }
 
-// homeBackups is `moin backups --app my-app --server my-server`, as the CLI prints it, for an app
-// with two copies so far.
 var homeBackups = []components.TerminalLine{
 	{Kind: "prompt", Text: "$ moin backups --app my-app --server my-server"},
 	{Kind: "prompt", Text: "my-app on my-server"},
@@ -471,8 +448,6 @@ var homeBackups = []components.TerminalLine{
 	{Kind: "hint", Text: "  Go back to one with moin backups restore --app my-app --server my-server --to <copy>"},
 }
 
-// homeChat is the watcher's chat in Telegram: two alerts, as the watcher
-// and a daemon send them, the newest at the bottom.
 func homeChat() templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -497,7 +472,7 @@ func homeChat() templ.Component {
 		var templ_7745c5c3_Var15 string
 		templ_7745c5c3_Var15, templ_7745c5c3_Err = templruntime.NewAttributeExpression(components.AssetURL("/assets/img/avatar.png")).ResolveURL(ctx)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 168, Col: 84}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 143, Col: 84}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var15)
 		if templ_7745c5c3_Err != nil {
@@ -510,7 +485,7 @@ func homeChat() templ.Component {
 		var templ_7745c5c3_Var16 string
 		templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(brand.Name)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 170, Col: 42}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 145, Col: 42}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var16))
 		if templ_7745c5c3_Err != nil {
@@ -536,8 +511,6 @@ func homeChat() templ.Component {
 	})
 }
 
-// homeAlert is one alert in the chat: its title, its lines and when it
-// came. The red dot is the alert's 🔴.
 func homeAlert(title, text, at string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -570,7 +543,7 @@ func homeAlert(title, text, at string) templ.Component {
 		var templ_7745c5c3_Var18 string
 		templ_7745c5c3_Var18, templ_7745c5c3_Err = templ.JoinStringErrs(" " + title)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 187, Col: 16}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 160, Col: 16}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var18))
 		if templ_7745c5c3_Err != nil {
@@ -583,7 +556,7 @@ func homeAlert(title, text, at string) templ.Component {
 		var templ_7745c5c3_Var19 string
 		templ_7745c5c3_Var19, templ_7745c5c3_Err = templ.JoinStringErrs(text)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 189, Col: 28}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 162, Col: 28}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var19))
 		if templ_7745c5c3_Err != nil {
@@ -596,7 +569,7 @@ func homeAlert(title, text, at string) templ.Component {
 		var templ_7745c5c3_Var20 string
 		templ_7745c5c3_Var20, templ_7745c5c3_Err = templ.JoinStringErrs(at)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 189, Col: 59}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 162, Col: 59}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var20))
 		if templ_7745c5c3_Err != nil {
@@ -610,9 +583,6 @@ func homeAlert(title, text, at string) templ.Component {
 	})
 }
 
-// ---------------------------------------------------------------- nobody gets in
-// HomeNobodyGetsIn is the shape of moin: commands go in over SSH, reports
-// go out, and nothing comes back the other way.
 func HomeNobodyGetsIn() templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -718,8 +688,6 @@ func HomeNobodyGetsIn() templ.Component {
 	})
 }
 
-// homeRoads draws the two one-way roads: laptop to server over SSH, server
-// to watcher and bucket, arrows one way only.
 func homeRoads() templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -745,7 +713,6 @@ func homeRoads() templ.Component {
 	})
 }
 
-// homeRoadsTall is homeRoads for a phone: the same roads, top to bottom.
 func homeRoadsTall() templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -771,7 +738,6 @@ func homeRoadsTall() templ.Component {
 	})
 }
 
-// homeGuides is the newest guides, as the list /guides shows.
 func homeGuides(guides []service.Guide) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -813,9 +779,6 @@ func homeGuides(guides []service.Guide) templ.Component {
 	})
 }
 
-// ---------------------------------------------------------------- end
-// HomeStory is the name and where it comes from, in the one card with
-// more room, over the wall of containers. To read, nothing to press.
 func HomeStory() templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -864,7 +827,7 @@ func HomeStory() templ.Component {
 			var templ_7745c5c3_Var29 string
 			templ_7745c5c3_Var29, templ_7745c5c3_Err = templ.JoinStringErrs(" ")
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 303, Col: 11}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 266, Col: 11}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var29))
 			if templ_7745c5c3_Err != nil {
@@ -877,7 +840,7 @@ func HomeStory() templ.Component {
 			var templ_7745c5c3_Var30 string
 			templ_7745c5c3_Var30, templ_7745c5c3_Err = templ.JoinStringErrs(brand.Name)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 307, Col: 212}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 270, Col: 212}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var30))
 			if templ_7745c5c3_Err != nil {
@@ -917,8 +880,6 @@ func HomeStory() templ.Component {
 	})
 }
 
-// HomeEnd is the end of the page, the way in: the promise, the line that
-// installs the CLI, the main button and the start of moin cloud.
 func HomeEnd() templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -943,7 +904,7 @@ func HomeEnd() templ.Component {
 		var templ_7745c5c3_Var32 string
 		templ_7745c5c3_Var32, templ_7745c5c3_Err = templ.JoinStringErrs(" ")
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 326, Col: 9}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 287, Col: 9}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var32))
 		if templ_7745c5c3_Err != nil {
@@ -976,7 +937,7 @@ func HomeEnd() templ.Component {
 		var templ_7745c5c3_Var33 string
 		templ_7745c5c3_Var33, templ_7745c5c3_Err = templ.JoinStringErrs(homeTrial)
 		if templ_7745c5c3_Err != nil {
-			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 335, Col: 59}
+			return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_home.templ`, Line: 296, Col: 59}
 		}
 		_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var33))
 		if templ_7745c5c3_Err != nil {

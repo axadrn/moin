@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// TestAppFlags: --app and --server name the app, before or after the
-// words.
 func TestAppFlags(t *testing.T) {
 	testLaptop(t)
 	for _, args := range [][]string{{"shop.example.com", "--app", "shop", "--server", "prod"}, {"--server", "prod", "--app", "shop", "shop.example.com"}} {
@@ -29,8 +27,6 @@ func TestAppFlags(t *testing.T) {
 	}
 }
 
-// A word a command does not take stops with the command's usage, the
-// same for every command, and never acts.
 func TestAWordTooMany(t *testing.T) {
 	runs := fakeSSH(t, `{"apps": [{"name": "shop"}]}`)
 	for _, args := range []string{"logs nope", "logs nope --app shop --server prod", "deploy nope", "apps rm nope --yes", "update nope", "secure nope", "env nope", "backups nope"} {
@@ -44,9 +40,6 @@ func TestAWordTooMany(t *testing.T) {
 	}
 }
 
-// Without a terminal, a missing --app or --server stops with the command
-// to type, filled in with what was given, and what to pick from. moin
-// never picks, not even your only server.
 func TestMissingAppOrServer(t *testing.T) {
 	fakeSSH(t, `{"apps": [{"name": "shop"}, {"name": "blog"}]}`)
 	for args, want := range map[string]string{
@@ -61,7 +54,6 @@ func TestMissingAppOrServer(t *testing.T) {
 			t.Errorf("moin %s: %v\nwant %q", args, err, want)
 		}
 	}
-	// A server that does not answer is no server without apps.
 	failingSSH(t, 255)
 	err := run(t.Context(), []string{"logs", "--server", "prod"}, strings.NewReader(""), new(strings.Builder))
 	if err == nil || !strings.HasSuffix(err.Error(), "Type: `moin logs --app <app> --server prod`. prod did not answer") {
@@ -74,8 +66,6 @@ func TestMissingAppOrServer(t *testing.T) {
 	}
 }
 
-// The command to type is built from the command's own words and
-// placeholders: an on flag stays, a value never does.
 func TestLine(t *testing.T) {
 	flags := newFlags("sql", "sql").withApp()
 	flags.Bool("write", false, "")
@@ -91,7 +81,6 @@ func TestLine(t *testing.T) {
 	}
 }
 
-// TestOnAppNotThere: a server that does not run the app says which does.
 func TestOnAppNotThere(t *testing.T) {
 	fakeSSH(t, `{"apps": [{"name": "shop"}]}`)
 	flags := newFlags("logs", "logs").withApp()
@@ -105,9 +94,6 @@ func TestOnAppNotThere(t *testing.T) {
 	}
 }
 
-// TestServersFile: a name, its target and its address per line. A line
-// from before, the word ssh reached alone or with its address, has that
-// word as target, and as name without its user.
 func TestServersFile(t *testing.T) {
 	got := parseServers("prod\n\n# old\nold 100.64.0.1\nroot@203.0.113.9\nweb-1 root@203.0.113.7 -\nweb-2 web-2 100.64.0.2\nprod\n")
 	want := []serverLine{
@@ -126,7 +112,6 @@ func TestServersFile(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// The same target under a new name, as after a rename: one line.
 	if err := saveServer(serverLine{"web-1", "root@203.0.113.7", ""}); err != nil {
 		t.Fatal(err)
 	}
@@ -145,8 +130,6 @@ func TestServersFile(t *testing.T) {
 	}
 }
 
-// TestOnlyKnownServers: --server takes only the names of the servers
-// file. Nothing is guessed: my-server is not root@my-server.
 func TestOnlyKnownServers(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	if err := saveServer(serverLine{"web-1", "root@my-server", ""}); err != nil {
@@ -167,8 +150,6 @@ func TestOnlyKnownServers(t *testing.T) {
 	}
 }
 
-// No stop ever prints a secret you typed, wherever it stands: a stop
-// prints a command built from the command's own words and placeholders.
 func TestStopsNeverPrintWhatYouTyped(t *testing.T) {
 	fakeSSH(t, `{"apps": [{"name": "shop"}]}`)
 	if err := writeServers([]serverLine{{"prod", "root@prod", ""}}); err != nil {

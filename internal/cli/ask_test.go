@@ -12,15 +12,12 @@ import (
 	"github.com/axadrn/moin/internal/daemon"
 )
 
-// soon is a context that ends a picker a test forgot to answer.
 func soon(t *testing.T) context.Context {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	t.Cleanup(cancel)
 	return ctx
 }
 
-// Without a terminal, a missing --server stops as before: the picker is
-// only for people at a terminal. So it does with the picker off.
 func TestNoPickerWithoutTerminal(t *testing.T) {
 	testLaptop(t)
 	want := "moin keys rm needs --server. Type: `moin keys rm <name|fingerprint> --server <server>`. Yours: prod, my-server, web-1"
@@ -38,9 +35,6 @@ func TestNoPickerWithoutTerminal(t *testing.T) {
 	}
 }
 
-// Your only server is asked too, one row: moin never picks on its own.
-// What enter picked is shown, and the whole command, to type the next
-// time.
 func TestPickerOneServerAsks(t *testing.T) {
 	fakeSSH(t, `{"apps": [{"name": "shop"}]}`)
 	if err := writeServers([]serverLine{{"web-1", "web-1", ""}}); err != nil {
@@ -55,7 +49,6 @@ func TestPickerOneServerAsks(t *testing.T) {
 	if err != nil || server != "web-1" || len(rest) != 1 {
 		t.Fatalf("serverFlags = %q, %q, %v", server, rest, err)
 	}
-	// esc picks nothing: it asked, and took no server on its own.
 	flags = newFlags("keys rm", "keys rm").withServer()
 	_ = flags.parse([]string{"anna"})
 	if _, _, err := serverFlags(withTerminal(soon(t), strings.NewReader("\x1b"), colors(new(strings.Builder))), flags, 1); !errors.Is(err, errReported) {
@@ -66,8 +59,6 @@ func TestPickerOneServerAsks(t *testing.T) {
 	}
 }
 
-// --yes skips only the question before a removal. It never picks: the
-// server is still asked, and esc runs nothing.
 func TestPickerYesStillAsks(t *testing.T) {
 	runs := fakeSSH(t, `{"apps": [{"name": "shop"}]}`)
 	if err := writeServers([]serverLine{{"web-1", "web-1", ""}}); err != nil {
@@ -84,8 +75,6 @@ func TestPickerYesStillAsks(t *testing.T) {
 	}
 }
 
-// `moin config set --picker` writes its one line, and keeps the others.
-// A picker line that is not on or off stops, and names the file.
 func TestConfigSet(t *testing.T) {
 	testLaptop(t)
 	file, _ := settingsFile()
@@ -117,8 +106,6 @@ func TestConfigSet(t *testing.T) {
 	}
 }
 
-// The picker asks only when stdin and stdout are the terminal itself:
-// CLICOLOR_FORCE makes colors, never a terminal of a file. CI never asks.
 func TestCanAsk(t *testing.T) {
 	testLaptop(t)
 	t.Setenv("CLICOLOR_FORCE", "1")
@@ -141,8 +128,6 @@ func TestCanAsk(t *testing.T) {
 	}
 }
 
-// A server that got a new name on another laptop answers with it. The
-// command then runs on the new name, the one this laptop follows.
 func TestPickerFollowsRename(t *testing.T) {
 	fakeSSH(t, `{"name": "web-9", "apps": [{"name": "shop"}]}`)
 	if err := writeServers([]serverLine{{"web-1", "web-1", ""}}); err != nil {
@@ -158,10 +143,6 @@ func TestPickerFollowsRename(t *testing.T) {
 	}
 }
 
-// A deploy's question starts with "+ New app". It asks for the name,
-// with the suggestion typed in: enter takes it as a new app. A name
-// typed that matches no app is the suggestion then. An app in the list
-// is an update.
 func TestPickAppNew(t *testing.T) {
 	apps := []daemon.AppStatus{{Name: "shop", Running: true}, {Name: "blog", Running: true}}
 	suggest := "my-folder"
@@ -181,8 +162,6 @@ func TestPickAppNew(t *testing.T) {
 	}
 }
 
-// A name that breaks the rule is said and asked again. A name of an app
-// there already asks whether to update it: no asks for another name.
 func TestPickAppNewName(t *testing.T) {
 	apps := []daemon.AppStatus{{Name: "shop", Running: true}}
 	suggest := ""
@@ -199,8 +178,6 @@ func TestPickAppNewName(t *testing.T) {
 	}
 }
 
-// The suggested name comes from the catalog app, the image or the
-// folder, cleaned to the rule of app names.
 func TestNewAppName(t *testing.T) {
 	for image, want := range map[string]string{
 		"ghcr.io/you/my-app:1.4":        "my-app",

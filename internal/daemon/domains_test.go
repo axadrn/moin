@@ -13,8 +13,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// TestRouteInstant: the settings' provider names the instant address; off, an
-// unknown provider or no public IPv4 give none.
 func TestRouteInstant(t *testing.T) {
 	for _, test := range []struct{ provider, ip, want string }{
 		{"sslip.io", "203.0.113.7", "shop.203-0-113-7.sslip.io"},
@@ -30,9 +28,6 @@ func TestRouteInstant(t *testing.T) {
 	}
 }
 
-// TestWwwRedirectsToTheApex: an app with example.com and www.example.com
-// sends www to example.com, path and query kept, on the HTTPS router and
-// on the tunnel's. A www domain without its apex is served as it is.
 func TestWwwRedirectsToTheApex(t *testing.T) {
 	detected := protocol.Detected{Service: "web", Port: 3000, Domains: []string{"example.com", "www.example.com", "www.other.example.net", "shop.example.org"}, Instant: "shop.203-0-113-7.sslip.io"}
 	http := routesOf(t, appRoutes("shop", "shop", detected, nil, nil))
@@ -68,15 +63,12 @@ func TestWwwRedirectsToTheApex(t *testing.T) {
 			t.Errorf("%s goes to %s, want %s", from, got, want)
 		}
 	}
-	// Without the pair, no redirect.
 	one := routesOf(t, appRoutes("blog", "blog", protocol.Detected{Service: "web", Port: 3000, Domains: []string{"www.example.com"}}, nil, nil))
 	if _, ok := one["middlewares"]["moin-blog-www"]; ok {
 		t.Errorf("www alone redirects: %v", one["middlewares"])
 	}
 }
 
-// TestServiceDomains: a domain with a service sends it to another service than the main one, on a router of its own
-// and the service's own port.
 func TestServiceDomains(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
@@ -94,11 +86,9 @@ func TestServiceDomains(t *testing.T) {
 	if got := strings.Join(a.reachable(detected), " "); got != "shop.example.com api.example.com" {
 		t.Errorf("reachable = %q", got)
 	}
-	// A domain reaches one service.
 	if _, err := route("shop", protocol.Detected{Service: "web"}, &protocol.Domains{Domains: []string{"api.example.com"}, Services: routing.Services}); err == nil {
 		t.Error("one domain for two services")
 	}
-	// A domain that names the main service is one of its domains.
 	main, _ := route("shop", protocol.Detected{Service: "web"}, &protocol.Domains{Services: map[string][]string{"web": {"www.example.com"}}})
 	if strings.Join(main.Domains, " ") != "www.example.com" || main.ServiceDomains != nil {
 		t.Errorf("main by name: %+v", main)
@@ -113,7 +103,6 @@ func TestServiceDomains(t *testing.T) {
 	if err := finish(&release{start: protocol.DeployStart{App: "shop", Number: 1}, config: config, detected: detected, composeJSON: file}); err != nil {
 		t.Fatal(err)
 	}
-	// No service joins the proxy's network: the proxy joins the app's.
 	body, _ := os.ReadFile(file)
 	if strings.Contains(string(body), proxyNetwork) {
 		t.Errorf("the compose file holds the proxy's network: %s", body)
@@ -126,11 +115,9 @@ func TestServiceDomains(t *testing.T) {
 		t.Errorf("api: %v", api)
 	}
 
-	// Adding a domain checks the service is in the compose file.
 	if _, err := AddDomainHere(context.Background(), dir, "shop", "admin.example.com", "admin", io.Discard); err == nil || !strings.Contains(err.Error(), "api, db, web") {
 		t.Errorf("an unknown service: %v", err)
 	}
-	// A deploy fails when the service is gone, with the way out.
 	gone := map[string]any{"services": map[string]any{"web": map[string]any{"image": "shop:2"}}}
 	if err := finish(&release{start: protocol.DeployStart{App: "shop", Number: 2}, config: gone, detected: detected, composeJSON: file}); err == nil || !strings.Contains(err.Error(), "domains rm api.example.com --app shop --server ") {
 		t.Errorf("a gone service: %v", err)

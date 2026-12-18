@@ -12,25 +12,12 @@ import (
 	"strings"
 	"syscall"
 
-	// The SQLite driver, for database/sql.
 	_ "modernc.org/sqlite"
 
 	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/protocol"
 )
 
-// sqliteEngine backs up a SQLite file. A copy is VACUUM INTO, SQLite's
-// own clean copy while the app writes, into a temp file next to the
-// database, gzipped into the bucket, the temp file deleted at once.
-//
-// What moin puts next to app.db all starts with app.db.moin-:
-// app.db.moin-restore (being built), app.db.moin-before-<id> (an undo).
-// Copies and checks are made in the daemon's own folder, which no app can
-// reach.
-//
-// The folder of app.db belongs to the app, which can leave links there.
-// So every file the daemon writes, renames or removes next to app.db goes
-// through an os.Root of that folder: a link never leads it out, as root.
 type sqliteEngine struct {
 	b        *backups
 	app      string
@@ -66,8 +53,6 @@ func (e *sqliteEngine) Copy(ctx context.Context, w io.Writer) error {
 	return errors.Join(err, zipped.Close())
 }
 
-// tempDir is a folder for a copy or a check in the daemon's own folder,
-// once the disk has room for need bytes.
 func (e *sqliteEngine) tempDir(what string, need int64) (string, error) {
 	dir := e.b.apps.tempDir()
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -79,19 +64,13 @@ func (e *sqliteEngine) tempDir(what string, need int64) (string, error) {
 	return os.MkdirTemp(dir, tempName(what+"-*"))
 }
 
-// folder opens the folder the database was found in, and names the
-// database in it.
 func (e *sqliteEngine) folder() (*os.Root, string, error) { return databaseFolder(e.database) }
 
-// isFile refuses a database that is no longer a plain file in its folder.
 func (e *sqliteEngine) isFile() error { return plainDatabase(e.database) }
 
-// databaseFolder opens the folder a SQLite database was found in as an
-// os.Root, and names the database in it.
 func databaseFolder(database protocol.Database) (*os.Root, string, error) {
 	folder := database.HostFolder
 	if folder == "" {
-		// Found before moin kept the folder.
 		folder = filepath.Dir(database.HostPath)
 	}
 	name, err := filepath.Rel(folder, database.HostPath)
@@ -102,9 +81,6 @@ func databaseFolder(database protocol.Database) (*os.Root, string, error) {
 	return root, name, err
 }
 
-// plainDatabase refuses a database that is no longer a plain file in its
-// folder, such as a link the app put in its place, before SQLite opens it
-// by name as root.
 func plainDatabase(database protocol.Database) error {
 	root, name, err := databaseFolder(database)
 	if err != nil {
@@ -121,7 +97,6 @@ func plainDatabase(database protocol.Database) error {
 	return nil
 }
 
-// syncIn writes the file or folder name in root to disk.
 func syncIn(root *os.Root, name string) error {
 	file, err := root.Open(name)
 	if err != nil {
@@ -131,16 +106,12 @@ func syncIn(root *os.Root, name string) error {
 	return file.Sync()
 }
 
-// Size is how many bytes the database file takes.
 func (e *sqliteEngine) Size(ctx context.Context) (int64, error) {
 	return fileSize(e.database.HostPath), nil
 }
 
-// spareRoom is what stays free on the disk on top of what a copy, a check
-// or a restore needs.
 const spareRoom = 512 << 20
 
-// room says when the disk of dir has less free than need plus spareRoom.
 func room(dir string, need int64) error {
 	var stat syscall.Statfs_t
 	if syscall.Statfs(dir, &stat) != nil {
@@ -160,11 +131,6 @@ func fileSize(name string) int64 {
 	return info.Size()
 }
 
-// Restore builds app.db.moin-restore and checks it, or takes the undo
-// app.db.moin-before-<undo>. With the app stopped and the live file's log
-// folded in, it links the live file as app.db.moin-before-<id>, the undo,
-// and renames the built file over it: one atomic step, the old file
-// before it, the new one after, never none.
 func (e *sqliteEngine) Restore(ctx context.Context, from source, id string) error {
 	root, live, err := e.folder()
 	if err != nil {
@@ -195,8 +161,6 @@ func (e *sqliteEngine) Restore(ctx context.Context, from source, id string) erro
 	if err != nil {
 		return err
 	}
-	// The app is stopped: nothing changes the folder while SQLite folds the
-	// log in by name.
 	if err := checkpoint(ctx, root, live); err != nil {
 		return errors.Join(fmt.Errorf("fold the log into the database: %w; nothing changed", err), start())
 	}
@@ -215,8 +179,6 @@ func (e *sqliteEngine) Restore(ctx context.Context, from source, id string) erro
 	return nil
 }
 
-// buildChecked builds the restored database into built in root, without
-// following a link out of it, and checks it.
 func (e *sqliteEngine) buildChecked(ctx context.Context, root *os.Root, from source, built string) error {
 	if err := room(root.Name(), from.size); err != nil {
 		return fmt.Errorf("%w; nothing changed", err)
@@ -237,7 +199,6 @@ func (e *sqliteEngine) buildChecked(ctx context.Context, root *os.Root, from sou
 
 func undoFile(live, id string) string { return live + ".moin-before-" + id }
 
-// gunzipCopy writes the gzipped copy of from to out.
 func gunzipCopy(from source, out io.Writer) error {
 	unzipped, err := gzip.NewReader(from.copy)
 	if err != nil {
@@ -247,8 +208,6 @@ func gunzipCopy(from source, out io.Writer) error {
 	return err
 }
 
-// Recover tells from the undo whether the switch happened. It also
-// removes what was half built.
 func (e *sqliteEngine) Recover(ctx context.Context, mark restoreMark) (bool, error) {
 	root, live, err := e.folder()
 	if err != nil {
@@ -261,25 +220,19 @@ func (e *sqliteEngine) Recover(ctx context.Context, mark restoreMark) (bool, err
 	}
 	asideInfo, err := root.Lstat(aside)
 	if err != nil {
-		// No undo: the switch never began.
 		return false, nil
 	}
 	liveInfo, err := root.Lstat(live)
 	if err != nil {
-		// No live file: the undo is the only one, it goes back.
 		return false, root.Rename(aside, live)
 	}
 	if os.SameFile(liveInfo, asideInfo) {
-		// A second name of the live file: the switch never happened.
 		root.Remove(aside)
 		return false, nil
 	}
-	// Another file: the switch happened.
 	return true, nil
 }
 
-// Check unpacks a copy in the daemon's own folder and runs SQLite's
-// integrity check, which reads every page.
 func (e *sqliteEngine) Check(ctx context.Context, from source) error {
 	dir, err := e.tempDir("check", from.size)
 	if err != nil {
@@ -326,8 +279,6 @@ func (e *sqliteEngine) Drop(ctx context.Context, id string) error {
 	return nil
 }
 
-// matchOwnerOf gives the database name in root and its -wal and -shm files
-// the owner in info.
 func matchOwnerOf(root *os.Root, name string, info os.FileInfo) {
 	owner, ok := info.Sys().(*syscall.Stat_t)
 	if !ok {
@@ -338,8 +289,6 @@ func matchOwnerOf(root *os.Root, name string, info os.FileInfo) {
 	}
 }
 
-// checkpoint folds the log of the SQLite file live in root into it and
-// removes the log.
 func checkpoint(ctx context.Context, root *os.Root, live string) error {
 	db, err := sql.Open("sqlite", "file:"+filepath.Join(root.Name(), live)+"?_pragma=busy_timeout(5000)")
 	if err != nil {
@@ -361,10 +310,8 @@ func checkpoint(ctx context.Context, root *os.Root, live string) error {
 	return err
 }
 
-// backupFile says a name is one moin leaves next to a database.
 func backupFile(name string) bool { return strings.Contains(name, "."+tempName("")) }
 
-// removeDatabase removes the SQLite file name in root and its log files.
 func removeDatabase(root *os.Root, name string) {
 	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
 		_ = root.Remove(name + suffix)

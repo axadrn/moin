@@ -8,13 +8,10 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// plain is text without its colors.
 func plain(text string) string {
 	return regexp.MustCompile("\x1b\\[[0-9;:]*m").ReplaceAllString(text, "")
 }
 
-// turns hands out one answer per question: each read gives the next
-// one, then the end, which ends the question's input.
 type turns struct {
 	answers []string
 	ended   bool
@@ -30,8 +27,6 @@ func (t *turns) Read(b []byte) (int, error) {
 	return n, nil
 }
 
-// press sends keys to a part: a name like "down", "enter" or "esc", or
-// text.
 func press(part Part, keys ...string) {
 	special := map[string]rune{"enter": tea.KeyEnter, "esc": tea.KeyEscape, "up": tea.KeyUp, "down": tea.KeyDown, "backspace": tea.KeyBackspace}
 	for _, key := range keys {
@@ -43,8 +38,6 @@ func press(part Part, keys ...string) {
 	}
 }
 
-// Ask runs one question after the other on the same input, each until it
-// is done, and says when one was stopped.
 func TestAsk(t *testing.T) {
 	in := &turns{answers: []string{"ada\r", "y", "\x1b[B\r", "\x1b"}}
 	name := &Input{Question: "Name?"}

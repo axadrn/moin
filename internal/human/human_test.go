@@ -74,7 +74,6 @@ func TestDuration(t *testing.T) {
 	}
 }
 
-// One for 1, many for every other number.
 func TestCounted(t *testing.T) {
 	for _, test := range []struct {
 		n    int

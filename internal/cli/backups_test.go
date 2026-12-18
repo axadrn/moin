@@ -19,8 +19,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// encryptedCopy is body as a copy lies in the bucket: gzipped for SQLite,
-// and encrypted for key.
 func encryptedCopy(t *testing.T, body string, zipped bool, key *age.HybridIdentity) []byte {
 	t.Helper()
 	var copy bytes.Buffer
@@ -39,8 +37,6 @@ func encryptedCopy(t *testing.T, body string, zipped bool, key *age.HybridIdenti
 	return copy.Bytes()
 }
 
-// Confirming your key opens a copy on your laptop: it passes only with
-// the key the copy was made for, on a copy that is whole and a database.
 func TestOpenCopy(t *testing.T) {
 	yours, _ := age.GenerateHybridIdentity()
 	other, _ := age.GenerateHybridIdentity()
@@ -87,7 +83,6 @@ func TestOpenCopy(t *testing.T) {
 	}
 }
 
-// A check that failed still names the last copy that restored.
 func TestCheckLineNamesTheProvenCopy(t *testing.T) {
 	now := time.Now()
 	checked := now.Add(-time.Hour)
@@ -101,9 +96,6 @@ func TestCheckLineNamesTheProvenCopy(t *testing.T) {
 	}
 }
 
-// TestAddEmailAlert: the password of an email alert comes from stdin and
-// goes to the server on ssh's stdin. It is never a flag, and never an
-// argument of ssh, which other users of a machine can see.
 func TestAddEmailAlert(t *testing.T) {
 	testLaptop(t)
 	dir := t.TempDir()
@@ -139,8 +131,6 @@ func TestAddEmailAlert(t *testing.T) {
 	}
 }
 
-// A webhook gets a secret that signs its posts. The server gets it on
-// stdin, never in ssh's arguments, and the CLI shows it once.
 func TestAddWebhookAlertSecret(t *testing.T) {
 	testLaptop(t)
 	dir := t.TempDir()
@@ -167,7 +157,6 @@ func TestAddWebhookAlertSecret(t *testing.T) {
 	}
 }
 
-// A Redis that is only a cache is listed with its note and nothing else.
 func TestCacheIsListedNotPicked(t *testing.T) {
 	cache := databaseBackups{DatabaseBackup: protocol.DatabaseBackup{Database: "redis-cache", Kind: "redis", Note: "cache, not backed up"}}
 	var out strings.Builder
@@ -177,8 +166,6 @@ func TestCacheIsListedNotPicked(t *testing.T) {
 	}
 }
 
-// printBackup shows the checks table under the copies table when there
-// are checks, and leaves it out when there are none.
 func TestPrintBackupShowsChecks(t *testing.T) {
 	now := time.Date(2026, 12, 14, 9, 0, 0, 0, time.UTC)
 	checked := now.Add(-3 * time.Hour)
@@ -213,9 +200,6 @@ func TestPrintBackupShowsChecks(t *testing.T) {
 	}
 }
 
-// TestKeyCopyFromAnOlderServer: a server before the kinds of databases
-// answers "postgres", not "kind". The CLI says to update it, and does not
-// read a Postgres copy as a SQLite file.
 func TestKeyCopyFromAnOlderServer(t *testing.T) {
 	fakeSSH(t, `{"app": "shop", "database": "postgres-db", "postgres": true, "copy": ""}`)
 	_, err := keyCopy(context.Background(), "prod")
@@ -233,8 +217,6 @@ func TestKeyCopyFromAnOlderServer(t *testing.T) {
 	}
 }
 
-// A pasted key from before post-quantum keys is named as your old key.
-// Anything else is no backup key.
 func TestAskBackupKey(t *testing.T) {
 	old, _ := age.GenerateX25519Identity()
 	if _, err := askBackupKey(t.Context(), strings.NewReader(old.String()+"\n"), ""); err == nil || err.Error() != "that is your old key. moin needs the new one, it starts with AGE-SECRET-KEY-PQ-1" {
@@ -249,8 +231,6 @@ func TestAskBackupKey(t *testing.T) {
 	}
 }
 
-// One copy proves your key, so the confirm speaks for every copy of the
-// server and names no database.
 func TestConfirmBackupKeySaysEveryCopy(t *testing.T) {
 	testLaptop(t)
 	key, _ := age.GenerateHybridIdentity()
@@ -277,8 +257,6 @@ func TestConfirmBackupKeySaysEveryCopy(t *testing.T) {
 	}
 }
 
-// moin backups says where the copies go: a server whose copies go only to
-// moin cloud is backed up, without a bucket.
 func TestPrintCopiesGo(t *testing.T) {
 	checked := time.Now().Add(-3 * time.Hour)
 	for _, c := range []struct {
@@ -300,8 +278,6 @@ func TestPrintCopiesGo(t *testing.T) {
 	}
 }
 
-// moin backups is every app on every server. --app and --server narrow
-// it, and the folder you are in never does.
 func TestBackupsOfEveryApp(t *testing.T) {
 	dir := t.TempDir()
 	runs := filepath.Join(dir, "runs")
@@ -326,8 +302,6 @@ func TestBackupsOfEveryApp(t *testing.T) {
 	}
 }
 
-// A hint names the restore as it works when it is printed: --from for
-// the copies of another server.
 func TestRestoreLine(t *testing.T) {
 	if got := restoreLine("shop", "web-1", "prod", "<copy>"); got != "moin backups restore --app shop --server web-1 --from prod --to <copy>" {
 		t.Errorf("got %q", got)
@@ -337,9 +311,6 @@ func TestRestoreLine(t *testing.T) {
 	}
 }
 
-// A copy another server made, restored without your key and off a
-// terminal, gives the very command that opens it, and the way by hand
-// for a copy from before post-quantum keys.
 func TestRestoreNeedsYourKey(t *testing.T) {
 	failingSSH(t, needsKeyCode)
 	err := backups(t.Context(), []string{"restore", "--app", "shop", "--server", "web-1", "--from", "prod", "--to", "20261127T140000Z-482913", "--yes"}, strings.NewReader(""), io.Discard)
@@ -349,8 +320,6 @@ func TestRestoreNeedsYourKey(t *testing.T) {
 	}
 }
 
-// --key-file sends your key to the server on ssh's stdin, never as an
-// argument. - reads it from stdin, and a file may hold comments.
 func TestRestoreWithKeyFile(t *testing.T) {
 	key, _ := age.GenerateHybridIdentity()
 	dir := t.TempDir()
@@ -382,8 +351,6 @@ func TestRestoreWithKeyFile(t *testing.T) {
 	}
 }
 
-// moin backups restore without --to lists the newest copies and stops
-// with the command to type. It never goes back to one by itself.
 func TestRestoreNeedsTo(t *testing.T) {
 	fakeSSH(t, `[{"database": "data/app.db", "copies": [{"id": "20261126T140000Z-1", "at": "2026-11-26T14:00:00Z"}, {"id": "20261127T140000Z-2", "at": "2026-11-27T14:00:00Z"}]}]`)
 	err := backups(t.Context(), []string{"restore", "--app", "shop", "--server", "web-1", "--yes"}, strings.NewReader(""), io.Discard)
@@ -391,13 +358,10 @@ func TestRestoreNeedsTo(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), want) || strings.Index(err.Error(), "20261127T140000Z-2") > strings.Index(err.Error(), "20261126T140000Z-1") {
 		t.Errorf("err = %v", err)
 	}
-	// An empty --to, like --to "$COPY" with nothing in it, is named once.
 	err = backups(t.Context(), []string{"restore", "--app", "shop", "--server", "web-1", "--to", ""}, strings.NewReader(""), io.Discard)
 	if err == nil || strings.Count(err.Error(), "--to") != 2 {
 		t.Errorf("an empty --to: %v", err)
 	}
-	// --db lists the copies of that database only. --from names the
-	// server that made them.
 	fakeSSH(t, `[{"database": "data/app.db", "copies": [{"id": "20261127T140000Z-2", "at": "2026-11-27T14:00:00Z"}]}, {"database": "data/jobs.db", "copies": [{"id": "20261126T140000Z-3", "at": "2026-11-26T14:00:00Z"}]}]`)
 	err = backups(t.Context(), []string{"restore", "--app", "shop", "--server", "web-1", "--db", "data/jobs.db", "--from", "prod"}, strings.NewReader(""), io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "The newest copies of shop that prod made:") || !strings.Contains(err.Error(), "20261126T140000Z-3") || strings.Contains(err.Error(), "20261127T140000Z-2") {
@@ -414,8 +378,6 @@ func TestRestoreNeedsTo(t *testing.T) {
 	}
 }
 
-// backups set changes one thing at a time and stops on what does not
-// fit, with placeholders only. A stop never acts: no server is asked.
 func TestBackupsSetStops(t *testing.T) {
 	runs := fakeSSH(t, `{}`)
 	for args, want := range map[string]string{
@@ -441,10 +403,6 @@ func TestBackupsSetStops(t *testing.T) {
 	}
 }
 
-// moin backups set --server --bucket off a terminal reads the secret key
-// from stdin and sends it to the server on ssh's stdin, never as an
-// argument. A server without a backup key of yours gets none printed:
-// moin says how to make one.
 func TestSetBucketWithoutATerminal(t *testing.T) {
 	dir := t.TempDir()
 	sent, runs := filepath.Join(dir, "sent"), filepath.Join(dir, "runs")
@@ -471,7 +429,6 @@ func TestSetBucketWithoutATerminal(t *testing.T) {
 	if !strings.Contains(said, "web-1 backs up to b") || !strings.Contains(said, "moin backups set --server web-1 --new-key") || strings.Contains(said, "AGE-SECRET-KEY") {
 		t.Errorf("said %q", said)
 	}
-	// With --public-key, a script sets the bucket and your key at once.
 	key, _ := age.GenerateHybridIdentity()
 	out.Reset()
 	if err := backups(t.Context(), append(args, "--public-key", key.Recipient().String()), strings.NewReader("the-secret\n"), &out); err != nil {
@@ -485,8 +442,6 @@ func TestSetBucketWithoutATerminal(t *testing.T) {
 	}
 }
 
-// --public-key gives the server a key you have. Off a terminal it says
-// to confirm it, and a server that has a key needs --yes first.
 func TestSetPublicKey(t *testing.T) {
 	key, _ := age.GenerateHybridIdentity()
 	public := key.Recipient().String()
@@ -508,8 +463,6 @@ func TestSetPublicKey(t *testing.T) {
 	}
 }
 
-// moin backups shows on top where the copies of each server go, and
-// whether your backup key is confirmed. --json has both, never a secret.
 func TestBackupsShowsWhereCopiesGo(t *testing.T) {
 	dir := t.TempDir()
 	fake := "#!/bin/sh\ncase \"$*\" in\n" +
@@ -545,9 +498,6 @@ func TestBackupsShowsWhereCopiesGo(t *testing.T) {
 	}
 }
 
-// A server that cannot say where its copies go, like one with a typo in
-// its config, still shows the copies of its apps, and the error on
-// stderr. With nothing at all to show, moin backups fails.
 func TestBackupsShowsCopiesWithoutWhereCopiesGo(t *testing.T) {
 	dir := t.TempDir()
 	apps := filepath.Join(dir, "apps")
@@ -572,8 +522,6 @@ func TestBackupsShowsCopiesWithoutWhereCopiesGo(t *testing.T) {
 	}
 }
 
-// --bucket with --public-key on a server that has a key asks first, before
-// anything changes: without --yes and a terminal, the bucket stays too.
 func TestSetBucketAsksBeforeAnotherKey(t *testing.T) {
 	key, _ := age.GenerateHybridIdentity()
 	runs := fakeSSH(t, `{"public": "`+key.Recipient().String()+`"}`)

@@ -17,9 +17,6 @@ import (
 	"github.com/axadrn/moin/internal/daemon"
 )
 
-// here is `moin here …`: what the CLI on your laptop runs on a server over
-// SSH, as root. Data goes to stdout, as JSON for the CLI to read; what
-// people should see goes to stderr, like the log of a deploy.
 func here(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) == 0 {
 		return errors.New(build.Name + " here runs on a server, for the CLI on your laptop")
@@ -31,26 +28,16 @@ func here(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer)
 	return err
 }
 
-// hereCommand runs one `moin here` command.
 func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	// When you press Ctrl-C on your laptop, ssh goes and so do stdout and
-	// stderr. A deploy goes on to its end instead of dying on a write.
 	signal.Ignore(syscall.SIGPIPE)
-	// What goes to stdout is data, JSON or bytes: it leaves as it is.
 	stdout = raw(stdout)
-	// The server's log of this command goes to its journal, not to you.
 	daemon.LogToJournal()
 	dir := daemon.StateDir()
 	log := os.Stderr
 	verb, args := args[0], args[1:]
-	// An app's small files from an older moin move into its app.json
-	// first. An update never runs this: the CLI sends the new binary
-	// without a here command. It can go after the next release.
 	if err := daemon.MoveToAppJSON(dir); err != nil {
 		return err
 	}
-	// name is the one argument of a here command without flags, like the
-	// app of `here stop my-app`.
 	name := func() (string, error) { return hereApp(newFlags("here "+verb, "here "+verb+" <name>"), args) }
 	switch verb {
 	case "apps":
@@ -214,8 +201,6 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	return fmt.Errorf("%s on this server does not know `here %s`: put the CLI's version here with `%s update --server <server>`", build.Name, verb, build.Name)
 }
 
-// hereDeploy reads the source of a deploy from stdin, unless it is an app
-// of the catalog.
 func hereDeploy(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("here deploy", "here deploy <app> [--folder <folder>] [--image <image>] [--catalog <name> [--domain <domain>]] [--no-copy]")
 	noCopy := flags.Bool("no-copy", false, "no copy of the databases before it")
@@ -235,7 +220,6 @@ func hereDeploy(ctx context.Context, dir string, args []string, stdin io.Reader,
 	return respond(stdout, value, err)
 }
 
-// hereExec runs the command after -- in the app's container.
 func hereExec(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
 	own, command := execArgs(args)
 	flags := newFlags("here exec", "here exec <app> [--service web] [--tty] -- <command>")
@@ -250,19 +234,11 @@ func hereExec(ctx context.Context, dir string, args []string, stdin io.Reader, s
 		return exitCode(code)
 	}
 	if errors.Is(err, daemon.ErrNoApp) {
-		// Said here, not quietly: the CLI never runs a command twice, so
-		// it does not look on other servers after exec.
 		return fmt.Errorf("there is no app %s on this server", app)
 	}
 	return err
 }
 
-// hereEnv is `here env <app>`, the names, `here env set <app> <NAME>`,
-// the value of one from stdin, `here env set-file <app>`, a .env text
-// from stdin whose names it sets, and `here env rm <app> <NAME>`. No
-// value ever leaves the server. set-file is a word of its own: a server
-// of an older version, where a .env text replaced the whole env, refuses
-// it instead of removing the names that are not in the file.
 func hereEnv(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) == 3 && args[0] == "set" {
 		value, err := io.ReadAll(io.LimitReader(stdin, 1<<20))
@@ -291,8 +267,6 @@ func hereEnv(ctx context.Context, dir string, args []string, stdin io.Reader, st
 	return respond(stdout, value, err)
 }
 
-// hereDomains is `here domains <app>`, `here domains add <app> <domain>
-// [service]` and `here domains rm <app> <domain>`.
 func hereDomains(ctx context.Context, dir string, args []string, stdout io.Writer) error {
 	if (len(args) == 3 || len(args) == 4) && args[0] == "add" {
 		service := ""
@@ -313,8 +287,6 @@ func hereDomains(ctx context.Context, dir string, args []string, stdout io.Write
 	return respond(stdout, value, err)
 }
 
-// hereNetworks is `here networks`, `here networks add <app> <name>
-// [service]` and `here networks rm <app> <name> [service]`.
 func hereNetworks(ctx context.Context, dir string, args []string, stdout io.Writer) error {
 	if (len(args) == 3 || len(args) == 4) && (args[0] == "add" || args[0] == "rm") {
 		service := ""
@@ -331,11 +303,6 @@ func hereNetworks(ctx context.Context, dir string, args []string, stdout io.Writ
 	return respond(stdout, value, err)
 }
 
-// hereKeys is `here keys`, `here keys set --name <name>` with the key on
-// stdin, `here keys rename <name|fingerprint> <new-name>` and `here keys
-// rm <name|fingerprint>`. A key
-// comes with its name as "set", a word an older server does not know: it
-// stops instead of adding the key without the name.
 func hereKeys(args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) > 0 && args[0] == "set" {
 		flags := newFlags("here keys set", "here keys set --name <name>")
@@ -346,7 +313,6 @@ func hereKeys(args []string, stdin io.Reader, stdout io.Writer) error {
 		if flags.NArg() != 0 {
 			return flags.wrong()
 		}
-		// A public key is far shorter. More stops, and is never cut off.
 		line, err := io.ReadAll(io.LimitReader(stdin, 64<<10+1))
 		if err != nil {
 			return err
@@ -384,7 +350,6 @@ func hereKeys(args []string, stdin io.Reader, stdout io.Writer) error {
 	return respond(stdout, value, err)
 }
 
-// hereApp parses the flags of a here command and returns its one argument.
 func hereApp(flags *flagSet, args []string) (string, error) {
 	if err := flags.parse(args); err != nil {
 		return "", err
@@ -392,8 +357,6 @@ func hereApp(flags *flagSet, args []string) (string, error) {
 	return flags.oneArg()
 }
 
-// respond prints the value a here command returns as JSON, or returns
-// its error.
 func respond(stdout io.Writer, value any, err error) error {
 	if err != nil {
 		return err
@@ -401,8 +364,6 @@ func respond(stdout io.Writer, value any, err error) error {
 	return printJSON(stdout, value)
 }
 
-// exitCodeOf is the exit code of a command that ran and failed, 0 for
-// anything else.
 func exitCodeOf(err error) int {
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
@@ -411,9 +372,6 @@ func exitCodeOf(err error) int {
 	return 0
 }
 
-// hereBucket is `moin here bucket`, which answers the bucket without its
-// secret key, `moin here bucket check`, which checks it first, and `moin
-// here bucket set`, which reads one from stdin.
 func hereBucket(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) == 0 {
 		bucket, err := daemon.BucketHere()
@@ -437,8 +395,6 @@ func hereBucket(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	return respond(stdout, saved, err)
 }
 
-// hereAlerts is `moin here alerts`, and `alerts add` with the destination
-// on stdin, `alerts rm <n>` and `alerts test`.
 func hereAlerts(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	switch {
 	case len(args) == 0:
@@ -462,8 +418,6 @@ func hereAlerts(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	return usageError("usage: here alerts [add | rm <n> | test]")
 }
 
-// hereWatchers is `moin here watchers`, and `watchers connect` with the
-// watcher on stdin and `watchers disconnect <url>`.
 func hereWatchers(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
 	switch {
 	case len(args) == 0:

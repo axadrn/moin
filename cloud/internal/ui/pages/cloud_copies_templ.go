@@ -19,9 +19,6 @@ import (
 	"strconv"
 )
 
-// CloudCopiesProps is the copies of a workspace in moin cloud: the ones
-// shown, how many there are in all, the bytes they take of the limit, the
-// servers that sent any, and the one picked.
 type CloudCopiesProps struct {
 	Cloud   Cloud
 	Copies  []workspace.Copy
@@ -34,8 +31,6 @@ type CloudCopiesProps struct {
 	Server  string
 }
 
-// CloudCopies is /cloud/copies: the copies the servers sent, newest
-// first. A server can add one, never delete one.
 func CloudCopies(p CloudCopiesProps) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -76,7 +71,7 @@ func CloudCopies(p CloudCopiesProps) templ.Component {
 			var templ_7745c5c3_Var3 string
 			templ_7745c5c3_Var3, templ_7745c5c3_Err = templ.JoinStringErrs(strconv.Itoa(int(p.Keep.Hours() / 24)))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 33, Col: 156}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 28, Col: 156}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var3))
 			if templ_7745c5c3_Err != nil {
@@ -163,7 +158,7 @@ func CloudCopies(p CloudCopiesProps) templ.Component {
 					var templ_7745c5c3_Var8 string
 					templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(human.Size(float64(p.Limit)))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 43, Col: 43}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 38, Col: 43}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 					if templ_7745c5c3_Err != nil {
@@ -202,7 +197,7 @@ func CloudCopies(p CloudCopiesProps) templ.Component {
 					var templ_7745c5c3_Var10 string
 					templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(plural(len(p.Servers), "server"))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 47, Col: 44}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 42, Col: 44}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 					if templ_7745c5c3_Err != nil {
@@ -291,7 +286,7 @@ func CloudCopies(p CloudCopiesProps) templ.Component {
 						var templ_7745c5c3_Var14 string
 						templ_7745c5c3_Var14, templ_7745c5c3_Err = templ.JoinStringErrs("A server sends one after each backup, once it has a bucket and reports here. Set the bucket from your laptop: ")
 						if templ_7745c5c3_Err != nil {
-							return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 63, Col: 119}
+							return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 58, Col: 119}
 						}
 						_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var14))
 						if templ_7745c5c3_Err != nil {
@@ -370,7 +365,7 @@ func CloudCopies(p CloudCopiesProps) templ.Component {
 									var templ_7745c5c3_Var19 string
 									templ_7745c5c3_Var19, templ_7745c5c3_Err = templ.JoinStringErrs(c.App)
 									if templ_7745c5c3_Err != nil {
-										return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 74, Col: 16}
+										return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 69, Col: 16}
 									}
 									_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var19))
 									if templ_7745c5c3_Err != nil {
@@ -388,7 +383,7 @@ func CloudCopies(p CloudCopiesProps) templ.Component {
 										var templ_7745c5c3_Var20 string
 										templ_7745c5c3_Var20, templ_7745c5c3_Err = templ.JoinStringErrs(c.Database)
 										if templ_7745c5c3_Err != nil {
-											return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 76, Col: 47}
+											return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 71, Col: 47}
 										}
 										_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var20))
 										if templ_7745c5c3_Err != nil {
@@ -424,7 +419,7 @@ func CloudCopies(p CloudCopiesProps) templ.Component {
 									var templ_7745c5c3_Var22 string
 									templ_7745c5c3_Var22, templ_7745c5c3_Err = templ.JoinStringErrs(c.Server)
 									if templ_7745c5c3_Err != nil {
-										return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 81, Col: 18}
+										return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 76, Col: 18}
 									}
 									_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var22))
 									if templ_7745c5c3_Err != nil {
@@ -451,7 +446,7 @@ func CloudCopies(p CloudCopiesProps) templ.Component {
 									var templ_7745c5c3_Var24 string
 									templ_7745c5c3_Var24, templ_7745c5c3_Err = templ.JoinStringErrs(day(c.MadeAt))
 									if templ_7745c5c3_Err != nil {
-										return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 84, Col: 23}
+										return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 79, Col: 23}
 									}
 									_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var24))
 									if templ_7745c5c3_Err != nil {
@@ -482,7 +477,7 @@ func CloudCopies(p CloudCopiesProps) templ.Component {
 									var templ_7745c5c3_Var26 string
 									templ_7745c5c3_Var26, templ_7745c5c3_Err = templ.JoinStringErrs(human.Size(float64(c.Size)))
 									if templ_7745c5c3_Err != nil {
-										return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 87, Col: 63}
+										return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 82, Col: 63}
 									}
 									_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var26))
 									if templ_7745c5c3_Err != nil {
@@ -517,7 +512,7 @@ func CloudCopies(p CloudCopiesProps) templ.Component {
 									var templ_7745c5c3_Var28 string
 									templ_7745c5c3_Var28, templ_7745c5c3_Err = templ.JoinStringErrs(c.MadeAt.Add(p.Keep).Format("Jan 2"))
 									if templ_7745c5c3_Err != nil {
-										return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 90, Col: 57}
+										return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 85, Col: 57}
 									}
 									_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var28))
 									if templ_7745c5c3_Err != nil {
@@ -560,7 +555,7 @@ func CloudCopies(p CloudCopiesProps) templ.Component {
 								var templ_7745c5c3_Var30 string
 								templ_7745c5c3_Var30, templ_7745c5c3_Err = templ.JoinStringErrs(strconv.Itoa(p.All))
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 96, Col: 37}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 91, Col: 37}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var30))
 								if templ_7745c5c3_Err != nil {
@@ -597,7 +592,7 @@ func CloudCopies(p CloudCopiesProps) templ.Component {
 			var templ_7745c5c3_Var31 string
 			templ_7745c5c3_Var31, templ_7745c5c3_Err = templ.JoinStringErrs("Your key opens them, moin cloud can't. Restore one from your laptop: ")
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 103, Col: 76}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_copies.templ`, Line: 98, Col: 76}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var31))
 			if templ_7745c5c3_Err != nil {
@@ -621,7 +616,6 @@ func CloudCopies(p CloudCopiesProps) templ.Component {
 	})
 }
 
-// serverTabs pick the copies of one server, or of all.
 func serverTabs(servers []string, open string) []components.Tab {
 	tabs := []components.Tab{{Label: "All servers", Href: "/cloud/copies", Active: open == ""}}
 	for _, server := range servers {
@@ -630,7 +624,6 @@ func serverTabs(servers []string, open string) []components.Tab {
 	return tabs
 }
 
-// share is used of limit in percent.
 func share(used, limit int64) int {
 	if limit <= 0 {
 		return 0
@@ -638,7 +631,6 @@ func share(used, limit int64) int {
 	return int(used * 100 / limit)
 }
 
-// newest is the time of the newest copy, or a dash.
 func newest(copies []workspace.Copy) string {
 	if len(copies) == 0 {
 		return "–"
@@ -646,7 +638,6 @@ func newest(copies []workspace.Copy) string {
 	return copies[0].MadeAt.Local().Format("15:04")
 }
 
-// day is when a copy was made, as a person says it: Today, 04:00.
 func day(t time.Time) string {
 	t = t.Local()
 	now := time.Now()
@@ -659,7 +650,6 @@ func day(t time.Time) string {
 	return t.Format("Jan 2, 15:04")
 }
 
-// sameDay says whether a and b are on the same date.
 func sameDay(a, b time.Time) bool {
 	ay, am, ad := a.Date()
 	by, bm, bd := b.Date()

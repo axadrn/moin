@@ -8,12 +8,8 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// brandMarkPath is the mark of assets/img/mark.svg on its 24 grid: a disc
-// with the sun on the horizon cut out of it.
 const brandMarkPath = "M0 12a12 12 0 1 0 24 0a12 12 0 1 0 -24 0ZM4 12A8 8 0 0 1 20 12Z"
 
-// brandFiles are the downloads of one drawing of assets/brand, in black
-// for a light ground or in white for a dark one.
 func brandFiles(drawing, color string) []marketing.Download {
 	var files []marketing.Download
 	for _, ext := range []string{"svg", "png"} {
@@ -27,15 +23,12 @@ func brandFiles(drawing, color string) []marketing.Download {
 	return files
 }
 
-// brandDrawings are the drawings of the brand: the name on the page and
-// the file name in assets/brand.
 var brandDrawings = []struct{ Name, File string }{
 	{"Mark", "mark"},
 	{"Wordmark", "wordmark"},
 	{"Lockup", "lockup"},
 }
 
-// brandNeutrals are the grays of components.css, light and dark.
 var brandNeutrals = []marketing.SwatchProps{
 	{Name: "Ink", Token: "primary", Light: "#0d0d0d", Dark: "#f2f2f2"},
 	{Name: "Text", Token: "foreground", Light: "#000000", Dark: "#ffffff"},
@@ -47,7 +40,6 @@ var brandNeutrals = []marketing.SwatchProps{
 	{Name: "Terminal text", Token: "terminal-foreground", Light: "#dedede", Dark: "#d7d7d7"},
 }
 
-// brandStates are the only colors there are: a status.
 var brandStates = []marketing.SwatchProps{
 	{Name: "Live", Token: "live", Light: "#24ae56", Dark: "#47c86e"},
 	{Name: "Running", Token: "running", Light: "#c57800", Dark: "#f7b83d"},
@@ -55,16 +47,12 @@ var brandStates = []marketing.SwatchProps{
 	{Name: "Idle", Token: "idle", Light: "#808080", Dark: "#717171"},
 }
 
-// brandCompare is the table of the home page with its first three
-// columns: the featured one and two others.
 func brandCompare() marketing.CompareProps {
 	p := homeCompare()
 	p.Columns = p.Columns[:min(3, len(p.Columns))]
 	return p
 }
 
-// brandSpace is the steps of space in components.css, in pixels: what sits
-// between things.
 var brandSpace = []struct {
 	Name string
 	Px   int64
@@ -78,7 +66,6 @@ var brandSpace = []struct {
 	{"--space-1", 4},
 }
 
-// brandSpaceBars is the steps of space as Bars, each as long as its step.
 func brandSpaceBars() components.BarsProps {
 	var p components.BarsProps
 	for _, step := range brandSpace {
@@ -87,8 +74,6 @@ func brandSpaceBars() components.BarsProps {
 	return p
 }
 
-// brandVoice is how moin speaks: a rule, then what it sounds like and what
-// it never does.
 var brandVoice = []struct {
 	Rule, Do, Dont string
 }{

@@ -14,7 +14,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// useConfig points the config file at a temp file with body.
 func useConfig(t *testing.T, body string) string {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), "config.yml")
@@ -27,7 +26,6 @@ func useConfig(t *testing.T, body string) string {
 	return file
 }
 
-// The example in the comment of DefaultConfigFile reads as it is written.
 func TestLoadConfig(t *testing.T) {
 	useConfig(t, `
 name: prod
@@ -58,7 +56,6 @@ mounts: [/mnt/media]
 	if config.Name != "prod" || config.Watchers[0].Token != "t1" || config.Alerts[0].ChatID != "42" || config.Bucket.SecretKey != "secret" || config.Mounts[0] != "/mnt/media" {
 		t.Fatalf("config = %+v", config)
 	}
-	// An app takes what it sets and the default for the rest.
 	if every, keep := config.schedule("shop"); every != 15*time.Minute || keep != 7*day {
 		t.Errorf("shop: every %s, keep %s", every, keep)
 	}
@@ -67,8 +64,6 @@ mounts: [/mnt/media]
 	}
 }
 
-// A server without a config file has its hostname as name, no bucket,
-// and copies hourly, kept a week, once it has one.
 func TestConfigDefaults(t *testing.T) {
 	useConfig(t, "")
 	config, err := LoadConfig()
@@ -81,8 +76,6 @@ func TestConfigDefaults(t *testing.T) {
 	}
 }
 
-// A typo in the config is an error that names it: it never changes how
-// long copies are kept without a word.
 func TestConfigMistakes(t *testing.T) {
 	for body, want := range map[string]string{
 		"backups: {apps: {shop: {keep: 7}}}":         `"7" is not a time span`,
@@ -102,8 +95,6 @@ func TestConfigMistakes(t *testing.T) {
 	}
 }
 
-// A typo in the config stops nothing: the last good config keeps working,
-// and the mistake is known.
 func TestAMistakeKeepsTheLastGoodConfig(t *testing.T) {
 	good := "name: prod\nbucket:\n  bucket: b\n  access_key: k\n  secret_key: s\nbackups:\n  apps:\n    shop:\n      keep: 30d\n"
 	file := useConfig(t, good)
@@ -126,7 +117,6 @@ func TestAMistakeKeepsTheLastGoodConfig(t *testing.T) {
 	if _, mistake := b.configNow(); mistake != nil {
 		t.Fatalf("after the fix: %v", mistake)
 	}
-	// A command that never read a good config says the mistake, not "no bucket".
 	os.WriteFile(file, []byte("bucket: [\n"), 0o600)
 	fresh := newBackups(newApps(t.TempDir()))
 	if _, _, err := fresh.where("shop", protocol.Database{Path: "/data/app.db"}, "prod"); err == nil || errors.Is(err, errNoBucket) {
@@ -134,8 +124,6 @@ func TestAMistakeKeepsTheLastGoodConfig(t *testing.T) {
 	}
 }
 
-// A schedule that copies too often or keeps too short is a mistake, not
-// silently another schedule.
 func TestScheduleLimits(t *testing.T) {
 	for body, want := range map[string]string{
 		"backups:\n  apps:\n    shop:\n      every: 1m\n": "every 1m is too often",
@@ -153,8 +141,6 @@ func TestScheduleLimits(t *testing.T) {
 	}
 }
 
-// What a command changes in the config leaves your comments where they
-// are, and never writes the hostname down as the server's name.
 func TestChangeConfigKeepsCommentsAndNoHostname(t *testing.T) {
 	file := useConfig(t, `# The config of our server.
 
@@ -187,7 +173,6 @@ backups:
 	}
 }
 
-// changeConfig writes the file for root only, and it reads back the same.
 func TestChangeConfig(t *testing.T) {
 	file := useConfig(t, "")
 	err := changeConfig(func(config *Config) error {
@@ -216,7 +201,6 @@ func TestChangeConfig(t *testing.T) {
 	}
 }
 
-// Many changes at once each wait their turn: none is lost.
 func TestChangeConfigAtOnce(t *testing.T) {
 	useConfig(t, "")
 	const changes = 30

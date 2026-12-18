@@ -4,19 +4,13 @@ import (
 	"time"
 )
 
-// How long a session lasts: a browser a month, a CLI a year.
 const (
 	browserSession = 30 * 24 * time.Hour
 	cliSession     = 365 * 24 * time.Hour
 )
 
-// usedEvery is how often a session writes down that it was used: once a
-// minute at most, not on every request.
 const usedEvery = time.Minute
 
-// Session is a browser or a CLI (Kind) signed in as a user. ID names it
-// on the settings page: the hash of its token, which signs nothing in.
-// This is the session that asks.
 type Session struct {
 	ID       string
 	Kind     string
@@ -25,8 +19,6 @@ type Session struct {
 	This     bool
 }
 
-// StartSession signs a browser or a CLI (kind) in as userID, and returns
-// its token.
 func (s *Store) StartSession(userID, kind string) (string, error) {
 	lasts := browserSession
 	if kind == "cli" {
@@ -39,8 +31,6 @@ func (s *Store) StartSession(userID, kind string) (string, error) {
 	return token, err
 }
 
-// SessionWorkspace is the workspace of the user a session token signed
-// in. It writes down that the session was used.
 func (s *Store) SessionWorkspace(token string) (Workspace, error) {
 	if token == "" {
 		return Workspace{}, ErrNotFound
@@ -57,8 +47,6 @@ func (s *Store) SessionWorkspace(token string) (Workspace, error) {
 	return space, err
 }
 
-// Sessions are the sessions of a user that have not ended, the one used
-// last first. current is the token of the session that asks.
 func (s *Store) Sessions(userID, current string) ([]Session, error) {
 	rows, err := s.db.Query(`SELECT token_hash, kind, created, last_used FROM sessions
 		WHERE user_id = ? AND expires > ? ORDER BY last_used DESC, created DESC`, userID, time.Now().Unix())
@@ -80,20 +68,16 @@ func (s *Store) Sessions(userID, current string) ([]Session, error) {
 	return sessions, rows.Err()
 }
 
-// EndSession signs a session out.
 func (s *Store) EndSession(token string) error {
 	_, err := s.db.Exec(`DELETE FROM sessions WHERE token_hash = ?`, hash(token))
 	return err
 }
 
-// EndSessionOf signs out the session id of a user. A session of another
-// user stays.
 func (s *Store) EndSessionOf(userID, id string) error {
 	_, err := s.db.Exec(`DELETE FROM sessions WHERE user_id = ? AND token_hash = ?`, userID, id)
 	return err
 }
 
-// EndSessions signs out every browser and every CLI of a user.
 func (s *Store) EndSessions(userID string) error {
 	_, err := s.db.Exec(`DELETE FROM sessions WHERE user_id = ?`, userID)
 	return err

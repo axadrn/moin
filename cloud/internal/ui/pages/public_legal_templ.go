@@ -15,8 +15,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// Legal is the terms or the privacy policy: the title, a tab bar between
-// the two, when it changed last and the text.
 func Legal(page *service.LegalPage) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

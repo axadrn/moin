@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// TestSQLShowsTheRows: the query goes to the server on stdin, the rows
-// come back as a table with NULL apart from an empty text, or as JSON.
 func TestSQLShowsTheRows(t *testing.T) {
 	answer := `{"database":"postgres-db","columns":["id","body"],"rows":[["1","a\nb"],["2",null]],"more":true,"rows_affected":0}`
 	runs, stdin := fakeServer(t, answer)
@@ -33,7 +31,6 @@ func TestSQLShowsTheRows(t *testing.T) {
 	}
 }
 
-// TestSQLTables needs no query.
 func TestSQLTables(t *testing.T) {
 	runs, _ := fakeServer(t, `{"database":"/data/app.db","columns":["table"],"rows":[["notes"]],"rows_affected":0}`)
 	var out bytes.Buffer
@@ -48,8 +45,6 @@ func TestSQLTables(t *testing.T) {
 	}
 }
 
-// TestSQLWriteAsksFirst: without a terminal a write needs --yes. Then
-// it says how many rows changed and how to undo it.
 func TestSQLWriteAsksFirst(t *testing.T) {
 	answer := `{"database":"postgres-db","columns":[],"rows":[],"rows_affected":2,"copy":"20261127T140700Z-482913"}`
 	runs, _ := fakeServer(t, answer)
@@ -70,8 +65,6 @@ func TestSQLWriteAsksFirst(t *testing.T) {
 	}
 }
 
-// TestSQLSeveralDatabases: without a terminal moin does not guess which
-// database, it names the flag.
 func TestSQLSeveralDatabases(t *testing.T) {
 	fakeServer(t, `{"columns":null,"rows":null,"rows_affected":0,"choose":["/data/app.db","postgres-db"]}`)
 	err := sqlCommand(context.Background(), []string{"SELECT 1", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{})

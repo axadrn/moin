@@ -6,9 +6,6 @@ import (
 	"testing"
 )
 
-// TestPinNames: the volumes compose named after the project get their
-// fixed names and the networks follow the project, while names someone
-// chose and external ones stay; every service carries its app.
 func TestPinNames(t *testing.T) {
 	config := map[string]any{
 		"services": map[string]any{
@@ -52,8 +49,6 @@ func TestPinNames(t *testing.T) {
 	}
 }
 
-// TestVolumeNames: a volume is named once, as compose names it for the
-// app's first project, and keeps that name.
 func TestVolumeNames(t *testing.T) {
 	a := newApps(t.TempDir())
 	if err := os.MkdirAll(a.appDir("shop"), 0o700); err != nil {
@@ -67,8 +62,6 @@ func TestVolumeNames(t *testing.T) {
 	}
 }
 
-// TestProjectOf: an app runs as the project its file names, an app from
-// before as moin-<folder>.
 func TestProjectOf(t *testing.T) {
 	a := newApps(t.TempDir())
 	if got := a.projectOf("blog"); got != "moin-blog" {
@@ -83,7 +76,6 @@ func TestProjectOf(t *testing.T) {
 	if got := a.projectOf("blog"); got != "journal" {
 		t.Fatalf("project = %s", got)
 	}
-	// A project another app runs as is refused.
 	if err := os.MkdirAll(a.appDir("notes"), 0o700); err != nil {
 		t.Fatal(err)
 	}

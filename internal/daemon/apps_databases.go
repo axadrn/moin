@@ -17,19 +17,10 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// noBackupText is what moin says about a database it cannot back up.
 const noBackupText = "moin cannot back up this database"
 
-// cacheText is what moin says about a Redis that keeps no data.
 const cacheText = "cache, not backed up"
 
-// scanDatabases finds what a release keeps its data in. databases is
-// what moin backs up: every SQLite file on a mounted folder, every
-// Postgres, MySQL, MariaDB, MongoDB and ClickHouse service, and every
-// Redis and Valkey service with a volume for its data. noBackup is what
-// looks like a database but moin cannot back up. caches are the Redis
-// and Valkey services without such a volume: they lose what they hold
-// with every deploy, so there is nothing to back up.
 func (a *apps) scanDatabases(ctx context.Context, composeJSON string) (databases, noBackup, caches []protocol.Database, err error) {
 	body, err := os.ReadFile(composeJSON)
 	if err != nil {
@@ -49,8 +40,6 @@ func (a *apps) scanDatabases(ctx context.Context, composeJSON string) (databases
 			}
 		}
 	}
-	// compose.json names an image by its pin, base.json by the name that
-	// says what it runs, like postgres:17.
 	named := imagesIn(filepath.Join(filepath.Dir(composeJSON), "base.json"))
 	for _, name := range names {
 		service := config.Services[name]
@@ -79,14 +68,10 @@ func (a *apps) scanDatabases(ctx context.Context, composeJSON string) (databases
 	return databases, noBackup, caches, nil
 }
 
-// mountsRedisData says a Redis or Valkey service has a volume at /data,
-// where the official images keep their data.
 func mountsRedisData(service composeService) bool {
 	return slices.ContainsFunc(service.Volumes, func(mount composeMount) bool { return path.Clean(mount.Target) == "/data" })
 }
 
-// mountFolder is the folder on the server behind a mount, "" when there
-// is none yet: a named volume exists only after the first start.
 func (a *apps) mountFolder(ctx context.Context, config composeConfig, mount composeMount) string {
 	switch mount.Type {
 	case "bind":
@@ -105,8 +90,6 @@ func (a *apps) mountFolder(ctx context.Context, config composeConfig, mount comp
 	return ""
 }
 
-// addSQLiteFiles adds the SQLite files under folder, once each. target is
-// where the app sees that folder.
 func addSQLiteFiles(databases []protocol.Database, folder, target string) []protocol.Database {
 	for _, file := range sqliteFiles(folder) {
 		known := slices.ContainsFunc(databases, func(d protocol.Database) bool { return d.HostPath == file })
@@ -119,8 +102,6 @@ func addSQLiteFiles(databases []protocol.Database, folder, target string) []prot
 	return databases
 }
 
-// unknownPostgres says a service runs a Postgres moin cannot back up: a
-// Postgres data folder in a mount of an image moin does not know.
 func (a *apps) unknownPostgres(ctx context.Context, config composeConfig, service composeService) bool {
 	for _, mount := range service.Volumes {
 		if hasPostgresData(a.mountFolder(ctx, config, mount)) {
@@ -130,8 +111,6 @@ func (a *apps) unknownPostgres(ctx context.Context, config composeConfig, servic
 	return false
 }
 
-// hasPostgresData says a Postgres keeps its data in folder, at most two
-// folders down: Postgres writes the file PG_VERSION there.
 func hasPostgresData(folder string) bool {
 	if folder == "" {
 		return false
@@ -145,10 +124,8 @@ func hasPostgresData(folder string) bool {
 	return false
 }
 
-// plainImage is an image without its tag, digest and Docker Hub's prefixes.
 func plainImage(image string) string {
 	image, _, _ = strings.Cut(image, "@")
-	// A colon before the last slash is a registry port, not a tag.
 	lastSlash := strings.LastIndex(image, "/")
 	lastColon := strings.LastIndex(image, ":")
 	if lastColon > lastSlash {
@@ -159,8 +136,6 @@ func plainImage(image string) string {
 	return strings.TrimPrefix(image, "library/")
 }
 
-// postgresImage reports whether an image runs Postgres: the official one
-// or a known image built on it, from Docker Hub, with any tag or digest.
 func postgresImage(image string) bool {
 	name := plainImage(image)
 	switch name {
@@ -170,16 +145,11 @@ func postgresImage(image string) bool {
 	return strings.HasPrefix(name, "timescale/timescaledb")
 }
 
-// mysqlImage reports whether an image runs MySQL or MariaDB: the official
-// ones from Docker Hub, with any tag or digest.
 func mysqlImage(image string) bool {
 	name := plainImage(image)
 	return name == "mysql" || name == "mariadb"
 }
 
-// serviceDatabase is the kind of database a service runs, for the kinds
-// besides Postgres and MySQL, "" when it runs none: the official image
-// from Docker Hub, with any tag or digest.
 func serviceDatabase(service composeService) string {
 	switch plainImage(service.Image) {
 	case "mongo":
@@ -192,9 +162,6 @@ func serviceDatabase(service composeService) string {
 	return ""
 }
 
-// sqliteFiles returns the files under dir, three levels deep, that are
-// SQLite databases: the magic string and a valid page size in the 100 byte
-// header. What moin leaves next to a database does not count (backupFile).
 func sqliteFiles(dir string) []string {
 	files := []string{}
 	_ = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
@@ -232,22 +199,14 @@ func isSQLite(path string) bool {
 	if err != nil || !bytes.Equal(header[:16], []byte("SQLite format 3\x00")) {
 		return false
 	}
-	// The page size is a power of two from 512 to 32768, or 1 for 65536.
 	size := int(header[16])<<8 | int(header[17])
 	return size == 1 || (size >= 512 && size <= 32768 && size&(size-1) == 0)
 }
 
-// liveDatabases are the databases of an app's live deploy.
 func (a *apps) liveDatabases(app string) []protocol.Database {
 	return a.live(app).Databases
 }
 
-// findNewDatabases looks again in an app's live deploy: an app may create
-// its SQLite file long after it started. It only adds: a folder that is
-// gone for a moment must not end the backups of what was in it. It says
-// whether something changed. It writes under the app's lock, and skips an
-// app whose lock another holds: a deploy looks itself, and the next
-// minute looks again.
 func (a *apps) findNewDatabases(ctx context.Context, app string) (protocol.Detected, bool) {
 	unlock, ok := tryFileLock(a.lockFile(app))
 	if !ok {

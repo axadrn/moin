@@ -9,9 +9,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// openTUI is `moin` alone on a terminal: the terminal UI, on the same
-// functions as the commands. Without servers there is nothing to show
-// yet, so it says how to start, as `moin` does.
 func openTUI(ctx context.Context, stdout io.Writer) error {
 	servers, err := loadServers()
 	if err != nil {
@@ -26,7 +23,6 @@ func openTUI(ctx context.Context, stdout io.Writer) error {
 		Latest:  latest,
 		Update:  func(server string) []string { return updateCommands(server, latest) },
 		Status:  quietStatus,
-		// The list shows the new name: the screen has no room for the line.
 		Follow: func(server string, status daemon.Status) string {
 			return followName(server, status, io.Discard)
 		},
@@ -51,8 +47,6 @@ func openTUI(ctx context.Context, stdout io.Writer) error {
 	})
 }
 
-// tuiBackups lists every database of app on server with its copies in the
-// bucket and in moin cloud, newest first, leaving out cache notes.
 func tuiBackups(ctx context.Context, server, app string, said io.Writer) ([]protocol.DatabaseBackup, error) {
 	list, err := listBackups(ctx, server, app, "", said)
 	if err != nil {

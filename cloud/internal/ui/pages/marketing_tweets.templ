@@ -5,18 +5,11 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// Posts from X say the problem; moin is the answer. Nobody in them talks
-// about moin, and the page never says they do.
-
-// ---------------------------------------------------------------- home
-// HomeVoices is the section after the hero: the posts in one row that
-// moves slowly to the left, then the answer.
 templ HomeVoices(posts []tweets.Tweet) {
 	<section class="moin-band" aria-label="Posts from X">
 		<div class="moin-page moin-stack">
 			@components.BandHead(components.BandHeadProps{Title: "Everyone is moving to a VPS.", Line: "Not everyone closes the door."})
 		</div>
-		// site.js moves the row and lets a hand drag it.
 		<div class="moin-page">
 			<div class="moin-marquee" data-marquee>
 				<div class="moin-marquee-row">
@@ -25,8 +18,6 @@ templ HomeVoices(posts []tweets.Tweet) {
 							@tweetCard(post)
 						}
 					</div>
-					// The second copy makes the loop seamless; screen readers and
-					// the keyboard skip it.
 					<div class="moin-marquee-track" aria-hidden="true" inert>
 						for _, post := range posts {
 							@tweetCard(post)
@@ -38,11 +29,6 @@ templ HomeVoices(posts []tweets.Tweet) {
 	</section>
 }
 
-// ---------------------------------------------------------------- card
-// tweetCard is a post as X shows it, every card the same size: who wrote
-// it, the words cut to fit, what people did with it. The link to the post
-// stretches over the whole card and has no words, the X mark says it; the
-// links inside sit on top.
 templ tweetCard(post tweets.Tweet) {
 	<article class="moin-tweet">
 		<header class="moin-tweet-head">
@@ -77,7 +63,6 @@ templ tweetCard(post tweets.Tweet) {
 	</article>
 }
 
-// tweetCount is a count with its word: 1 reply, 3.7K likes.
 func tweetCount(n int, one, many string) string {
 	if n == 1 {
 		return "1 " + one
@@ -85,7 +70,6 @@ func tweetCount(n int, one, many string) string {
 	return tweets.Count(n) + " " + many
 }
 
-// tweetVerified is the small check next to a verified name.
 templ tweetVerified() {
 	<svg class="moin-tweet-check" viewBox="0 0 24 24" width="16" height="16" role="img" aria-label="Verified">
 		<circle cx="12" cy="12" r="11" fill="currentColor"></circle>

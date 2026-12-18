@@ -7,8 +7,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// CloudLoginProps is the sign-in page: where it goes after, whether GitHub
-// signs in, and what was typed and went wrong.
 type CloudLoginProps struct {
 	Next    string
 	GitHub  bool
@@ -16,8 +14,6 @@ type CloudLoginProps struct {
 	Problem string
 }
 
-// CloudLogin signs in with GitHub, the one big button, or a link by mail,
-// the small way under it. Both land in the workspace of the mail.
 templ CloudLogin(p CloudLoginProps) {
 	@cloudAuth("Sign in") {
 		<h1 class="moin-title">Sign in to { brand.Name } cloud</h1>
@@ -36,7 +32,6 @@ templ CloudLogin(p CloudLoginProps) {
 	}
 }
 
-// loginMailForm asks for the mail to send a sign-in link to.
 templ loginMailForm(p CloudLoginProps) {
 	@components.Form(components.FormProps{Action: "/login", Values: map[string]string{"next": p.Next}}) {
 		@components.Field(components.FieldProps{Label: "Mail", Problem: p.Problem, Input: components.InputProps{ID: "mail", Name: "mail", Type: "email", Value: p.Mail, Placeholder: "ada@example.com", Attrs: templ.Attributes{"required": true, "autocomplete": "email"}}})
@@ -49,8 +44,6 @@ templ loginMailForm(p CloudLoginProps) {
 	}
 }
 
-// loginKind is the mail button's kind: the one that stands out when there
-// is no GitHub button.
 func loginKind(github bool) components.Kind {
 	if github {
 		return ""
@@ -58,7 +51,6 @@ func loginKind(github bool) components.Kind {
 	return components.Primary
 }
 
-// CloudLinkSent says the link is on its way.
 templ CloudLinkSent(mail string) {
 	@cloudAuth("Check your mail") {
 		<h1 class="moin-title">Check your mail</h1>
@@ -69,8 +61,6 @@ templ CloudLinkSent(mail string) {
 	}
 }
 
-// CloudLink is where a sign-in link opens: one button signs in, so a mail
-// scanner that opens the link does not use it up.
 templ CloudLink(token, next string) {
 	@cloudAuth("Sign in") {
 		<h1 class="moin-title">Sign in to { brand.Name } cloud</h1>
@@ -83,7 +73,6 @@ templ CloudLink(token, next string) {
 	}
 }
 
-// CloudLoginFailed says why a sign-in did not work, and the way back.
 templ CloudLoginFailed(reason string) {
 	@cloudAuth("Not signed in") {
 		<h1 class="moin-title">Not signed in</h1>
@@ -94,7 +83,6 @@ templ CloudLoginFailed(reason string) {
 	}
 }
 
-// CloudLinkExpired says a sign-in link was used or is too old.
 templ CloudLinkExpired() {
 	@cloudAuth("This link ran out") {
 		<h1 class="moin-title">This link ran out</h1>
@@ -105,8 +93,6 @@ templ CloudLinkExpired() {
 	}
 }
 
-// CloudCLI shows the code of a login of the CLI, to compare with the
-// terminal before allowing it.
 templ CloudCLI(code, mail string) {
 	@cloudAuth("Allow the CLI") {
 		<h1 class="moin-title">Allow the CLI</h1>
@@ -128,7 +114,6 @@ templ CloudCLI(code, mail string) {
 	}
 }
 
-// CloudCLIAllowed says the CLI is signed in.
 templ CloudCLIAllowed() {
 	@cloudAuth("CLI signed in") {
 		<h1 class="moin-title">The CLI is signed in</h1>

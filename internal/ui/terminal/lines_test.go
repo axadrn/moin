@@ -5,7 +5,6 @@ import (
 	"time"
 )
 
-// Each line has its one look.
 func TestLines(t *testing.T) {
 	for _, test := range []struct{ got, want string }{
 		{Done("Removed it"), "✓ Removed it"},

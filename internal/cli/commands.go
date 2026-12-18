@@ -2,14 +2,11 @@ package cli
 
 import "github.com/axadrn/moin/internal/build"
 
-// commandGroup is one section of `moin help`, like "Apps".
 type commandGroup struct {
 	Name     string       `json:"name"`
 	Commands []commandRow `json:"commands"`
 }
 
-// commandRow is one line of `moin help`: the words you type, what they
-// act on, what the line does, and the flags of the command.
 type commandRow struct {
 	Words string        `json:"words"`
 	Args  string        `json:"args,omitempty"`
@@ -17,16 +14,12 @@ type commandRow struct {
 	Flags []commandFlag `json:"flags,omitempty"`
 }
 
-// commandFlag is one flag: its name, the value it takes, and what it
-// does. A flag without a value is on or off. The code reads Does from
-// here, and `--help` shows it.
 type commandFlag struct {
 	Name  string `json:"name"`
 	Value string `json:"value,omitempty"`
 	Does  string `json:"does"`
 }
 
-// The flags many commands share.
 var (
 	flagKeyFile = commandFlag{"key-file", "<file|->", "a file with your backup key, - for stdin; else it is asked"}
 	flagJSON    = commandFlag{"json", "", "print JSON"}
@@ -35,7 +28,6 @@ var (
 	flagYes     = commandFlag{"yes", "", "do it without asking"}
 )
 
-// The flags of commands that show on more than one line.
 var (
 	deployFlags = []commandFlag{
 		{"image", "<image>", "run this image instead of building: the server pulls it, like ghcr.io/you/my-app:1.4, or one only this computer has, like my-app:dev, is sent"},
@@ -68,9 +60,6 @@ var (
 	}
 )
 
-// commandTable is every command of moin, in the groups and the order of
-// `moin help`. `moin help --json` prints it as it is. A test checks it
-// against the flags in the code and against the docs.
 var commandTable = []commandGroup{
 	{"Start", []commandRow{
 		{"", "", "Every server. Every app. What needs you", []commandFlag{flagJSON}},

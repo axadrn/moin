@@ -1,4 +1,3 @@
-# Local state and secrets never go into the build.
 .git
 **/.env
 go.work

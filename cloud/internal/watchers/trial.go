@@ -9,8 +9,6 @@ import (
 	"github.com/axadrn/moin/internal/build"
 )
 
-// mailTrials sends the trial mails that are due: five days before the
-// end, and at the end. Each goes out once.
 func (ws *Watchers) mailTrials(ctx context.Context) {
 	due, err := ws.store.TrialMailsDue(time.Now())
 	if err != nil {
@@ -30,7 +28,6 @@ func (ws *Watchers) mailTrials(ctx context.Context) {
 	}
 }
 
-// trialMail is the mail of day 25 or day 30 of the trial.
 func trialMail(day int, ends time.Time, appURL string) mailer.Message {
 	name := build.Name + " cloud"
 	if day == 25 {

@@ -13,10 +13,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// The promises of backups against a real ClickHouse: a copy, a restore,
-// its undo, a restore that was cut off, the daily check, and a broken
-// copy that must not pass it. Once as Plausible runs it, without a user,
-// and once with a user and a password. Run like the other backup tests.
 func TestBackupClickhouse(t *testing.T) {
 	for image, environment := range map[string]map[string]string{
 		"clickhouse/clickhouse-server:24.12-alpine": {"CLICKHOUSE_SKIP_USER_SETUP": "1"},
@@ -65,7 +61,6 @@ func testBackupClickhouse(t *testing.T, image string, environment map[string]str
 		t.Fatalf("the size: %d %v", size, err)
 	}
 
-	// The first copy of the day is checked before it is uploaded.
 	test.b.tick(test.ctx)
 	first := test.copies()[0]
 	test.b.saveStates()
@@ -76,8 +71,6 @@ func testBackupClickhouse(t *testing.T, image string, environment map[string]str
 	second := test.copyNow()
 	test.encryptedForBoth(second)
 
-	// The copy in the bucket is a zip, and nothing of it stays in the
-	// ClickHouse.
 	from := mustCopy(t, test, second.ID)
 	if from.size == 0 {
 		t.Fatal("the copy carries no note of its size")
@@ -96,8 +89,6 @@ func testBackupClickhouse(t *testing.T, image string, environment map[string]str
 	if got := rows(); got != "a,b" || !test.running() {
 		t.Fatalf("after the restore: %q, running %v", got, test.running())
 	}
-	// The other tables and the view came back, the view still counts, and
-	// a database made after the copy is gone.
 	sql("INSERT INTO shop.notes VALUES (9, 'a'); ALTER TABLE shop.notes DELETE WHERE id = 9 SETTINGS mutations_sync = 1;")
 	if got := sql("SELECT (SELECT count() FROM default.visits), (SELECT id FROM shop.`odd ``name`), (SELECT sum(times) FROM shop.counted WHERE body = 'a'), (SELECT count() FROM system.databases WHERE name = 'later');"); got != "1000\t7\t2\t0" {
 		t.Fatalf("after the restore: %q", got)
@@ -112,12 +103,10 @@ func testBackupClickhouse(t *testing.T, image string, environment map[string]str
 	if got := rows(); got != "a,b,c" {
 		t.Fatalf("after the undo: %q", got)
 	}
-	// The undo it went back to is used up; the restore left a new one.
 	if undos, _ := engine.Undos(test.ctx); len(undos) != 1 {
 		t.Fatalf("undos after the undo: %+v", undos)
 	}
 
-	// The daily check passes a good copy and leaves no container.
 	if why := test.check(); why != "" {
 		t.Fatalf("the check failed: %s", why)
 	}
@@ -125,7 +114,6 @@ func testBackupClickhouse(t *testing.T, image string, environment map[string]str
 		t.Fatalf("the check left its container: %s", out)
 	}
 
-	// A copy that does not load changes nothing: the undo goes back in.
 	test.putBroken()
 	broken := test.copies()[0]
 	if state := test.restore(protocol.BackupRestore{Copy: broken.ID}); state.State != protocol.RestoreFailed || !strings.Contains(state.Error, "as it was before") {
@@ -135,8 +123,6 @@ func testBackupClickhouse(t *testing.T, image string, environment map[string]str
 		t.Fatalf("after the restore to a broken copy: %q, running %v", got, test.running())
 	}
 
-	// A restore that was cut off, before anything changed and halfway
-	// through the load: the data is as it was before, and the app runs.
 	for _, step := range []string{"before", "halfway"} {
 		if _, err := test.b.apps.stopServices(test.ctx, app, test.b.otherServices(app, "events")...); err != nil {
 			t.Fatal(err)
@@ -161,7 +147,6 @@ func testBackupClickhouse(t *testing.T, image string, environment map[string]str
 		t.Fatalf("a restore that was cut off left its undo: %+v", undos)
 	}
 
-	// The broken copy is the newest now: it must not pass the check.
 	if why := test.check(); !strings.Contains(why, "did not restore") {
 		t.Fatalf("a broken copy passed the check: %q", why)
 	}

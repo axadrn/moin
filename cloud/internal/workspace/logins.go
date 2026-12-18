@@ -7,13 +7,11 @@ import (
 	"time"
 )
 
-// How long a login waits: a mail link, and a sign-in of the CLI.
 const (
 	linkLasts     = 15 * time.Minute
 	cliLoginLasts = 10 * time.Minute
 )
 
-// NewMailLink is the token of a sign-in link for mail, used once.
 func (s *Store) NewMailLink(mail string) (string, error) {
 	mail, err := CleanMail(mail)
 	if err != nil {
@@ -25,7 +23,6 @@ func (s *Store) NewMailLink(mail string) (string, error) {
 	return token, err
 }
 
-// UseMailLink uses a sign-in link, once, and says which mail it signs in.
 func (s *Store) UseMailLink(token string) (string, error) {
 	var mail string
 	err := s.db.QueryRow(`UPDATE logins SET used = 1
@@ -37,8 +34,6 @@ func (s *Store) UseMailLink(token string) (string, error) {
 	return mail, err
 }
 
-// NewCLILogin starts a sign-in of the CLI. The CLI keeps the secret and
-// waits with it; the code is what the terminal and the page both show.
 func (s *Store) NewCLILogin() (secret, code string, err error) {
 	secret, code = newToken(), newCode()
 	_, err = s.db.Exec(`INSERT INTO logins (token_hash, code, kind, expires) VALUES (?, ?, 'cli', ?)`,
@@ -46,8 +41,6 @@ func (s *Store) NewCLILogin() (secret, code string, err error) {
 	return secret, code, err
 }
 
-// CLILoginWaits says whether a sign-in of the CLI with code waits for a
-// browser to allow it.
 func (s *Store) CLILoginWaits(code string) bool {
 	var found int
 	err := s.db.QueryRow(`SELECT 1 FROM logins WHERE code = ? AND kind = 'cli' AND mail = '' AND used = 0 AND expires > ?`,
@@ -55,8 +48,6 @@ func (s *Store) CLILoginWaits(code string) bool {
 	return err == nil
 }
 
-// AllowCLILogin lets the sign-in of the CLI with code into the workspace
-// of mail.
 func (s *Store) AllowCLILogin(code, mail string) error {
 	result, err := s.db.Exec(`UPDATE logins SET mail = ? WHERE code = ? AND kind = 'cli' AND mail = '' AND used = 0 AND expires > ?`,
 		mail, code, time.Now().Unix())
@@ -69,11 +60,8 @@ func (s *Store) AllowCLILogin(code, mail string) error {
 	return nil
 }
 
-// ErrWaiting is a sign-in of the CLI that no browser allowed yet.
 var ErrWaiting = errors.New("waiting for the browser")
 
-// FinishCLILogin is the session token of a sign-in of the CLI a browser
-// allowed, handed out once. Before that it is ErrWaiting.
 func (s *Store) FinishCLILogin(secret string) (string, error) {
 	now := time.Now().Unix()
 	var mail string
@@ -97,11 +85,8 @@ func (s *Store) FinishCLILogin(secret string) (string, error) {
 	return s.StartSession(workspace.OwnerID, "cli")
 }
 
-// codeLetters are the letters of a code: no vowels, so a code never
-// spells a word, and none that looks like a digit.
 const codeLetters = "BCDFGHJKLMNPQRSTVWXZ"
 
-// newCode is a code to compare by eye, like KTRW-PZHM.
 func newCode() string {
 	random := make([]byte, 8)
 	_, _ = rand.Read(random)
@@ -115,7 +100,6 @@ func newCode() string {
 	return string(code)
 }
 
-// DeleteOld removes the logins and sessions that ran out.
 func (s *Store) DeleteOld() error {
 	now := time.Now().Unix()
 	if _, err := s.db.Exec(`DELETE FROM logins WHERE expires <= ?`, now); err != nil {

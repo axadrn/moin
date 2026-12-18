@@ -13,8 +13,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// checkResolved reads compose through docker compose, as a deploy does, and
-// checks it against the app's room, so the check sees what compose writes.
 func checkResolved(t *testing.T, compose string, env map[string]string) (string, error) {
 	t.Helper()
 	ctx := context.Background()
@@ -44,8 +42,6 @@ func checkResolved(t *testing.T, compose string, env map[string]string) (string,
 	return box.check(config), nil
 }
 
-// TestAppRoomCatalog passes every app of the catalog: they all stay in
-// their room.
 func TestAppRoomCatalog(t *testing.T) {
 	files, _ := filepath.Glob("../../catalog/*/compose.yml")
 	if len(files) == 0 {
@@ -73,8 +69,6 @@ func TestAppRoomCatalog(t *testing.T) {
 	}
 }
 
-// TestAppRoomRefused refuses compose files that reach into the server, in
-// the shape compose writes them.
 func TestAppRoomRefused(t *testing.T) {
 	for _, test := range []struct {
 		name, service, top, want string
@@ -118,7 +112,6 @@ func TestAppRoomRefused(t *testing.T) {
 	}
 }
 
-// TestSourceReadOnly lets a service see its source read-only.
 func TestSourceReadOnly(t *testing.T) {
 	reason, err := checkResolved(t, "services:\n  web:\n    image: nginx:1\n    volumes: [.:/app:ro, ./data:/data]\n", nil)
 	if err != nil || reason != "" {
@@ -126,8 +119,6 @@ func TestSourceReadOnly(t *testing.T) {
 	}
 }
 
-// TestEnvFileOutsideSource refuses an env file of the server before compose
-// reads it into the compose file, wherever compose would find it.
 func TestEnvFileOutsideSource(t *testing.T) {
 	for _, test := range []struct{ name, envFile string }{
 		{"absolute", "/etc/hostname"},
@@ -153,8 +144,6 @@ func TestEnvFileOutsideSource(t *testing.T) {
 	}
 }
 
-// TestEnvFileOfTheServer refuses /etc/hostname as an env_file, written as
-// a path or as a list.
 func TestEnvFileOfTheServer(t *testing.T) {
 	for _, envFile := range []string{"/etc/hostname", "[/etc/hostname]"} {
 		_, err := checkResolved(t, "services:\n  web:\n    image: nginx:1\n    env_file: "+envFile+"\n", nil)
@@ -164,8 +153,6 @@ func TestEnvFileOfTheServer(t *testing.T) {
 	}
 }
 
-// TestOnlyWhatRuns: the kept compose file has no service of a profile
-// nobody turned on, nor its network, nor version.
 func TestOnlyWhatRuns(t *testing.T) {
 	src := filepath.Join(t.TempDir(), "src")
 	if err := os.MkdirAll(src, 0o755); err != nil {
@@ -186,8 +173,6 @@ func TestOnlyWhatRuns(t *testing.T) {
 	}
 }
 
-// TestBuildTagsRefused: a build may not name its image like another one,
-// such as the proxy's.
 func TestBuildTagsRefused(t *testing.T) {
 	reason, err := checkResolved(t, "services:\n  web:\n    build:\n      context: .\n      tags: ['traefik:v3.6']\n", nil)
 	if err != nil || !strings.Contains(reason, "tags is not allowed") {

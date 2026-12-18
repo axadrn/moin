@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// TestEnvBeforeTheFirstDeploy: an app that needs DATABASE_URL to start
-// gets it before its first deploy, which then reads it.
 func TestEnvBeforeTheFirstDeploy(t *testing.T) {
 	dir := t.TempDir()
 	saved, err := SetEnvVarHere(dir, "new-app", "DATABASE_URL", "postgres://db/app")
@@ -31,8 +29,6 @@ func TestEnvBeforeTheFirstDeploy(t *testing.T) {
 	}
 }
 
-// TestEnvFileKeepsTheOthers: a file sets its names, the names it does not
-// have stay. Only rm removes one.
 func TestEnvFileKeepsTheOthers(t *testing.T) {
 	dir := t.TempDir()
 	if _, err := SetEnvVarHere(dir, "shop", "PORT", "3000"); err != nil {
@@ -56,8 +52,6 @@ func TestEnvFileKeepsTheOthers(t *testing.T) {
 	}
 }
 
-// An app with neither env nor release is not on this server: its env
-// list is no empty list, so the CLI says where it runs.
 func TestEnvNamesOfAnAppNotHere(t *testing.T) {
 	if _, err := EnvNamesHere(t.TempDir(), "shop"); !errors.Is(err, ErrNoApp) {
 		t.Errorf("err = %v, want ErrNoApp", err)
@@ -67,8 +61,6 @@ func TestEnvNamesOfAnAppNotHere(t *testing.T) {
 	}
 }
 
-// TestEnvVarSetKeepsTheOthers: setting one env var leaves the others, and
-// a value with a line break comes back the same.
 func TestEnvVarSetKeepsTheOthers(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
@@ -88,8 +80,6 @@ func TestEnvVarSetKeepsTheOthers(t *testing.T) {
 	}
 }
 
-// TestEnvRefusesBadNames: no app name with a slash, no env name with a
-// dash.
 func TestEnvRefusesBadNames(t *testing.T) {
 	dir := t.TempDir()
 	if _, err := SetEnvVarHere(dir, "../etc", "A", "b"); err == nil {
@@ -103,8 +93,6 @@ func TestEnvRefusesBadNames(t *testing.T) {
 	}
 }
 
-// TestComposeAndRemoveNeedARelease: an app no deploy made has no compose
-// file and nothing to remove; the CLI then looks on other servers.
 func TestComposeAndRemoveNeedARelease(t *testing.T) {
 	dir := t.TempDir()
 	if _, err := ComposeHere(dir, "new-app"); !errors.Is(err, ErrNoApp) {

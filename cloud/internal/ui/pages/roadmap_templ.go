@@ -15,8 +15,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// Roadmap is docs/roadmap.md as cards: one per heading, each item a row,
-// a link to its docs when it has one.
 func Roadmap(roadmap service.Roadmap) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

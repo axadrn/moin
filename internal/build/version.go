@@ -6,15 +6,10 @@ import (
 	"strings"
 )
 
-// IsRelease reports whether version is a release, like v1.2.3 or
-// v1.0.0-beta.3, and not a build without one, like "dev" or main-b4be272.
 func IsRelease(version string) bool {
 	return parseVersion(version) != nil
 }
 
-// NewerVersion reports whether candidate is a newer release than current,
-// both like v1.2.3 or v1.0.0-beta.3, by the rules of semantic versioning.
-// Anything else, such as "dev", is never newer and never older.
 func NewerVersion(candidate, current string) bool {
 	a, b := parseVersion(candidate), parseVersion(current)
 	if a == nil || b == nil {
@@ -59,9 +54,6 @@ func parseVersion(value string) *semver {
 	return &version
 }
 
-// identifiers reports whether value is dot-separated semver identifiers:
-// ASCII letters, digits and hyphens, none empty. A daemon puts the version
-// in a download URL, so nothing else may pass.
 func identifiers(value string) bool {
 	for identifier := range strings.SplitSeq(value, ".") {
 		if identifier == "" || strings.Trim(identifier, "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-") != "" {
@@ -77,7 +69,6 @@ func compareVersions(a, b *semver) int {
 			return cmp.Compare(a.core[index], b.core[index])
 		}
 	}
-	// A release is newer than its prereleases.
 	switch {
 	case len(a.prerelease) == 0 && len(b.prerelease) == 0:
 		return 0

@@ -7,8 +7,6 @@ import (
 	"github.com/yuin/goldmark/util"
 )
 
-// scrollTables wraps every table in a .moin-scroll box, so a wide table
-// scrolls sideways inside the text column instead of widening the page.
 type scrollTables struct{}
 
 func (scrollTables) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {

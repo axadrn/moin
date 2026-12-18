@@ -11,12 +11,6 @@ import (
 	"github.com/axadrn/moin/internal/build"
 )
 
-// cliScript installs moin on a Mac or a Linux machine. %[1]s is the site,
-// %[2]s the name, %[3]s the repo on GitHub, %[4]s the release keys as
-// ssh-keygen's allowed signers. The binary comes from the newest release
-// there, like every download of moin, so GitHub counts it. It installs
-// only a binary whose checksum is in SHA256SUMS, signed by a release key:
-// ssh-keygen checks the signature, as every Mac and Linux has it.
 const cliScript = `#!/bin/sh
 # Installs %[2]s. Usage: curl -fsSL %[1]s/cli.sh | sh
 set -eu
@@ -101,7 +95,6 @@ esac
 echo "Next, add your server: %[2]s servers add <user@host>"
 `
 
-// CLIScript answers the script that installs moin.
 func CLIScript(appURL string) http.HandlerFunc {
 	appURL = strings.TrimRight(appURL, "/")
 	script := fmt.Sprintf(cliScript, appURL, build.Name, githubrepo.Repo, allowedSigners(build.ReleaseKeys))
@@ -112,9 +105,6 @@ func CLIScript(appURL string) http.HandlerFunc {
 	}
 }
 
-// allowedSigners are the Ed25519 keys, base64, as ssh-keygen's allowed
-// signers: one line per key, the principal and the key as in
-// authorized_keys.
 func allowedSigners(keys []string) string {
 	var lines strings.Builder
 	for _, encoded := range keys {

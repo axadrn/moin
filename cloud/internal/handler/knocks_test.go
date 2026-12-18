@@ -19,9 +19,6 @@ import (
 	"github.com/axadrn/moin/internal/watcher"
 )
 
-// knocksCloud is moin cloud on a fresh database with one workspace and
-// its server web-1, which reported these knocks, or never reported when
-// knocks is nil.
 func knocksCloud(t *testing.T, knocks *report.Knocks) (*Cloud, string) {
 	t.Helper()
 	database, err := db.Open(filepath.Join(t.TempDir(), "cloud.db"))
@@ -54,7 +51,6 @@ func knocksCloud(t *testing.T, knocks *report.Knocks) (*Cloud, string) {
 	return NewCloud(store, watching, mailer.Log{}, github.New("", "", "", ""), "http://site.test", false), space.ID
 }
 
-// homePage is the landing page with these knocks.
 func homePage(t *testing.T, knocks func() *pages.HomeKnocks) string {
 	t.Helper()
 	w := httptest.NewRecorder()
@@ -77,8 +73,6 @@ func TestHomeShowsTheKnocksOfTheSiteServer(t *testing.T) {
 	}
 }
 
-// TestProductionNeverShowsSampleKnocks: without a count, production shows
-// no knocks at all, never made-up ones.
 func TestProductionNeverShowsSampleKnocks(t *testing.T) {
 	cloud, id := knocksCloud(t, nil)
 	for name, knocks := range map[string]func() *pages.HomeKnocks{
@@ -97,8 +91,6 @@ func TestProductionNeverShowsSampleKnocks(t *testing.T) {
 	}
 }
 
-// TestProductionNeverShowsSampleNumbers: production shows real numbers or
-// none, never sample ones; development shows marked sample numbers.
 func TestProductionNeverShowsSampleNumbers(t *testing.T) {
 	cloud, _ := knocksCloud(t, nil)
 	if numbers := cloud.SiteNumbers(false)(); numbers != nil && numbers.Sample {

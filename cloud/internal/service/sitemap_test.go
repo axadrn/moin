@@ -6,7 +6,6 @@ import (
 	"time"
 )
 
-// Each page is its absolute address, with its date where it has one.
 func TestSitemap(t *testing.T) {
 	out, err := Sitemap("https://example.com", []SitemapPage{{Path: "/"}, {Path: "/changelog", Changed: time.Date(2026, 11, 3, 0, 0, 0, 0, time.UTC)}})
 	if err != nil {

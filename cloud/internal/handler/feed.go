@@ -6,7 +6,6 @@ import (
 	"time"
 )
 
-// feedItem is one entry of an RSS feed.
 type feedItem struct {
 	Title       string `xml:"title"`
 	Link        string `xml:"link"`
@@ -15,7 +14,6 @@ type feedItem struct {
 	Description string `xml:"description"`
 }
 
-// writeFeed answers an RSS feed, for a reader or a Slack channel.
 func writeFeed(w http.ResponseWriter, title, link, description string, items []feedItem) {
 	type channel struct {
 		Title       string     `xml:"title"`

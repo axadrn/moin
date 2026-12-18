@@ -13,11 +13,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-// password is `moin password`, which apps ask every visitor for a user
-// and a password, and the user: never the password. `moin password set`
-// makes an app ask, on every address, `moin password rm` lets everyone
-// in again. Both start the app again, without a build. The password is
-// typed at a hidden prompt or comes on stdin, never on the command line.
 func password(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) > 0 {
 		switch args[0] {
@@ -65,8 +60,6 @@ func password(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	return nil
 }
 
-// appPassword is whether one app on one server asks for a password, and
-// its user, for `moin password`.
 type appPassword struct {
 	Server   string `json:"server"`
 	App      string `json:"app"`
@@ -74,9 +67,6 @@ type appPassword struct {
 	User     string `json:"user,omitempty"`
 }
 
-// passwordSet is `moin password set`: every visitor needs the user and
-// the password, which is asked twice without showing it, or read from
-// stdin.
 func passwordSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("password set", "password set --app <app> --server <server> [--user <name>]").withApp()
 	user := flags.String("user", daemon.PasswordUser, flags.does("user"))
@@ -102,8 +92,6 @@ func passwordSet(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	})
 }
 
-// passwordRm is `moin password rm`: everyone gets in again, after a
-// question.
 func passwordRm(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("password rm", "password rm --app <app> --server <server> [--yes]").withApp().withYes()
 	if err := flags.parse(args); err != nil {
@@ -125,8 +113,6 @@ func passwordRm(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	})
 }
 
-// readPassword asks for the app's new password twice without showing it,
-// or reads all of stdin, without the line break at its end.
 func readPassword(ctx context.Context, stdin io.Reader, app string) (string, error) {
 	if !isTerminal(stdin) {
 		body, err := io.ReadAll(io.LimitReader(stdin, 4<<10))
@@ -153,10 +139,6 @@ func readPassword(ctx context.Context, stdin io.Reader, app string) (string, err
 	return typed[0], nil
 }
 
-// herePassword is `here password show <app>`, the user of its password,
-// "" for none, `here password set <app> [--user name]`, with the password
-// on stdin, and `here password rm <app>`. Each has its verb, so a CLI and
-// a server of different versions never take one for another.
 func herePassword(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
 	switch {
 	case len(args) == 2 && args[0] == "show":

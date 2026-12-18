@@ -14,7 +14,6 @@ import (
 	"github.com/axadrn/moin/internal/build"
 )
 
-// `moin help` reads like testdata/help.txt. Change both together.
 func TestHelp(t *testing.T) {
 	t.Setenv("CLICOLOR_FORCE", "")
 	var stdout, stderr strings.Builder
@@ -30,7 +29,6 @@ func TestHelp(t *testing.T) {
 	}
 }
 
-// `moin help --json` is the table of commands.
 func TestHelpJSON(t *testing.T) {
 	var stdout, stderr strings.Builder
 	if code := Run([]string{"help", "--json"}, strings.NewReader(""), &stdout, &stderr); code != 0 {
@@ -45,8 +43,6 @@ func TestHelpJSON(t *testing.T) {
 	}
 }
 
-// The flags of each command in the table are the flags in the code, with
-// the same text, and each takes a value when the table says so.
 func TestCommandTableHasTheFlagsOfTheCode(t *testing.T) {
 	for _, group := range commandTable {
 		for _, row := range group.Commands {
@@ -85,8 +81,6 @@ func TestCommandTableHasTheFlagsOfTheCode(t *testing.T) {
 	}
 }
 
-// A flag that does not exist says so, as typed, with the flags of the
-// command from the table. Short flags are gone, but -h is --help.
 func TestUnknownFlag(t *testing.T) {
 	for args, want := range map[string]string{
 		"logs --app shop -f":                  "-f does not exist for " + build.Name + " logs. Its flags:\n--follow --tail --app --server --json --help",
@@ -104,17 +98,12 @@ func TestUnknownFlag(t *testing.T) {
 	}
 }
 
-// The docs of the CLI and the table of commands say the same: every
-// command and flag of the table is in cli.md, and every command cli.md
-// shows, with its flags, is in the table.
 func TestCommandTableMatchesTheDocs(t *testing.T) {
 	text, err := os.ReadFile("../../cloud/content/docs/cli.md")
 	if err != nil {
 		t.Fatal(err)
 	}
 	docs := string(text)
-	// What cli.md shows you type: `moin …` in the text, and lines of
-	// its code blocks that start with moin.
 	shown := regexp.MustCompile("`(moin(?: [^`]*)?)`").FindAllStringSubmatch(docs, -1)
 	for _, line := range regexp.MustCompile(`(?m)^[ \t]*(moin(?: .*)?)$`).FindAllStringSubmatch(docs, -1) {
 		shown = append(shown, line)
@@ -125,7 +114,6 @@ func TestCommandTableMatchesTheDocs(t *testing.T) {
 				t.Errorf("cli.md shows no `moin %s`", row.Words)
 			}
 			for _, each := range row.Flags {
-				// The flag as a whole word: --app is not --apps.
 				named := regexp.MustCompile(`(^|[^a-z0-9-])--` + each.Name + `($|[^a-z0-9-])`)
 				if !named.MatchString(docs) {
 					t.Errorf("cli.md does not name --%s of moin %s", each.Name, row.Words)
@@ -137,11 +125,8 @@ func TestCommandTableMatchesTheDocs(t *testing.T) {
 	for _, match := range shown {
 		typed := strings.Fields(match[1])[1:]
 		if len(typed) > 0 && !isWord.MatchString(typed[0]) && !strings.HasPrefix(typed[0], "-") {
-			// Not a command, like `moin v1.2.4 is out`.
 			continue
 		}
-		// The flags of the longest command typed: `moin env set` has the
-		// flags of env set, not those of env or of `moin` alone.
 		longest, flags := -1, []string{}
 		for _, group := range commandTable {
 			for _, row := range group.Commands {
@@ -157,7 +142,6 @@ func TestCommandTableMatchesTheDocs(t *testing.T) {
 				}
 			}
 		}
-		// A word must be a command. `moin` alone and `moin --json` are known.
 		known := longest > 0 || len(typed) == 0 || strings.HasPrefix(typed[0], "-")
 		if !known {
 			t.Errorf("cli.md shows `%s`, which is not in the table of commands", match[1])
@@ -165,7 +149,6 @@ func TestCommandTableMatchesTheDocs(t *testing.T) {
 		}
 		for _, word := range typed {
 			if word == "--" {
-				// What follows is the command in the container.
 				break
 			}
 			if strings.HasPrefix(word, "--") && !slices.Contains(flags, word) {
@@ -175,7 +158,6 @@ func TestCommandTableMatchesTheDocs(t *testing.T) {
 	}
 }
 
-// startsWith reports whether typed starts with the words of a command.
 func startsWith(typed []string, words string) bool {
 	command := strings.Fields(words)
 	return len(typed) >= len(command) && slices.Equal(typed[:len(command)], command)

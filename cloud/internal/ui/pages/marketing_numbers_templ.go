@@ -18,10 +18,6 @@ import (
 	"strconv"
 )
 
-// HomeNumbers are the numbers of the landing page: the stars on GitHub
-// (githubrepo.Stars, "" while unknown), the downloads of its binaries
-// (0 while unknown), and what moin cloud counted.
-// Sample marks made-up numbers, which only development shows.
 type HomeNumbers struct {
 	Stars     string
 	Downloads int64
@@ -29,14 +25,11 @@ type HomeNumbers struct {
 	Sample    bool
 }
 
-// numberRow is one line of counts: a name, and its month, year and all.
 type numberRow struct {
 	Name   string
 	Period counts.Period
 }
 
-// numberRows are the counts that have counted something; a count of 0
-// says nothing yet, so it stays away.
 func numberRows(t counts.Totals) []numberRow {
 	var rows []numberRow
 	for _, row := range []numberRow{
@@ -49,8 +42,6 @@ func numberRows(t counts.Totals) []numberRow {
 	return rows
 }
 
-// homeNumbers are the numbers we have, counted, never guessed. A number
-// not counted yet stays away.
 func homeNumbers(n HomeNumbers) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -179,7 +170,7 @@ func homeNumbers(n HomeNumbers) templ.Component {
 					var templ_7745c5c3_Var6 string
 					templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(brand.Name)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_numbers.templ`, Line: 67, Col: 20}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_numbers.templ`, Line: 58, Col: 20}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
 					if templ_7745c5c3_Err != nil {
@@ -192,7 +183,7 @@ func homeNumbers(n HomeNumbers) templ.Component {
 					var templ_7745c5c3_Var7 string
 					templ_7745c5c3_Var7, templ_7745c5c3_Err = templ.JoinStringErrs(strconv.FormatInt(n.Totals.Apps, 10))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_numbers.templ`, Line: 67, Col: 73}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_numbers.templ`, Line: 58, Col: 73}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var7))
 					if templ_7745c5c3_Err != nil {
@@ -225,7 +216,7 @@ func homeNumbers(n HomeNumbers) templ.Component {
 					var templ_7745c5c3_Var9 string
 					templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(human.Count(row.Period.Month))
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_numbers.templ`, Line: 72, Col: 36}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/marketing_numbers.templ`, Line: 63, Col: 36}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 					if templ_7745c5c3_Err != nil {

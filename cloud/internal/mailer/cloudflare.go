@@ -12,7 +12,6 @@ import (
 	"time"
 )
 
-// Cloudflare sends through Cloudflare Email Sending over its HTTPS API.
 type Cloudflare struct {
 	accountID string
 	token     string
@@ -21,8 +20,6 @@ type Cloudflare struct {
 	client    *http.Client
 }
 
-// NewCloudflare sends from from, with the API token of the account. api
-// is https://api.cloudflare.com/client/v4.
 func NewCloudflare(accountID, token, from, api string) *Cloudflare {
 	return &Cloudflare{
 		accountID: accountID,
@@ -56,7 +53,6 @@ type cloudflareResponse struct {
 	} `json:"result"`
 }
 
-// Send sends one mail. A bounce is an error too.
 func (m *Cloudflare) Send(ctx context.Context, message Message) error {
 	from := cloudflareAddress{Address: m.from}
 	if parsed, err := mail.ParseAddress(m.from); err == nil {

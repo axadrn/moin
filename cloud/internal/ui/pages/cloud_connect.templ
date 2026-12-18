@@ -2,9 +2,6 @@ package pages
 
 import "github.com/axadrn/moin/internal/ui/components"
 
-// CloudConnect is /cloud/connect: the one command that connects a
-// server. The token goes from the CLI to the server, never through a
-// page.
 templ CloudConnect(c Cloud) {
 	@cloudApp(c, "Connect a server", "Overview") {
 		@components.Header(components.HeaderProps{Back: components.Back{Label: "Overview", Href: "/cloud"}, Title: "Connect a server"})

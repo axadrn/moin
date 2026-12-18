@@ -11,9 +11,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// TestRailpackPrepareArgs: prepare learns the env names but never their
-// values, except Railpack's own settings; names a secret cannot take stay
-// out.
 func TestRailpackPrepareArgs(t *testing.T) {
 	env := map[string]string{
 		"DATABASE_URL":       "postgres://user:hunter2@db/app",
@@ -35,9 +32,6 @@ func TestRailpackPrepareArgs(t *testing.T) {
 	}
 }
 
-// TestRailpackSecrets: the build gets each env name as a secret read from
-// the env file, and a hash that changes with the values; no value lands
-// in the compose file.
 func TestRailpackSecrets(t *testing.T) {
 	build := func(env map[string]string) (map[string]any, string) {
 		config := map[string]any{}
@@ -70,7 +64,6 @@ func TestRailpackSecrets(t *testing.T) {
 	}
 }
 
-// TestRailpackSummary reads what prepare wrote about the repo.
 func TestRailpackSummary(t *testing.T) {
 	var info railpackInfoFile
 	var plan railpackPlanFile
@@ -90,8 +83,6 @@ func TestRailpackSummary(t *testing.T) {
 	}
 }
 
-// TestFinishGivesRailpackItsSecrets: finish hands the env to a Railpack
-// build and to the running container, and leaves other kinds alone.
 func TestFinishGivesRailpackItsSecrets(t *testing.T) {
 	base := map[string]any{"services": map[string]any{"web": map[string]any{"build": map[string]any{"context": "/src", "args": map[string]any{"cache-key": "moin-shop"}}}}}
 	file := t.TempDir() + "/compose.json"
@@ -117,8 +108,6 @@ func TestFinishGivesRailpackItsSecrets(t *testing.T) {
 	}
 }
 
-// TestSetEnv: env.set writes values compose reads back exactly into the
-// app's one env file, 0600; a key it removes is gone from the file.
 func TestSetEnv(t *testing.T) {
 	a := newApps(t.TempDir())
 	_, err := a.setEnv(protocol.EnvSet{App: "shop", Set: map[string]string{"B": "it's \"q\" \\ $HOME ${X}\nline\r", "A": "1", "OLD": "gone"}})

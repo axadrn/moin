@@ -2,16 +2,13 @@ package workspace
 
 import "time"
 
-// Billing is what Stripe says of the subscription of a workspace.
 type Billing struct {
-	// Status is trial, paid or ended.
 	Status       string
 	Customer     string
 	Subscription string
 	PaidUntil    time.Time
 }
 
-// ByStripeCustomer is the workspace of a customer in Stripe.
 func (s *Store) ByStripeCustomer(customer string) (Workspace, error) {
 	if customer == "" {
 		return Workspace{}, ErrNotFound
@@ -19,8 +16,6 @@ func (s *Store) ByStripeCustomer(customer string) (Workspace, error) {
 	return s.one(`SELECT `+columns+` FROM `+from+` WHERE subscriptions.stripe_customer = ? ORDER BY workspaces.created LIMIT 1`, customer)
 }
 
-// SetBilling keeps what Stripe says of a workspace's subscription. The
-// first time it says ended is written down: the copies go 30 days later.
 func (s *Store) SetBilling(id string, b Billing) error {
 	var paidUntil any
 	if !b.PaidUntil.IsZero() {

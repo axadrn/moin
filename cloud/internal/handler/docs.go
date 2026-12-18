@@ -11,11 +11,8 @@ import (
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
-// Docs is the docs: /docs the topics with every page, /docs/<slug> one
-// page, and either with .md its Markdown. Every link is a full page load.
 func Docs(docs *service.DocsService) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		// /docs/page/ goes to /docs/page, so every page has one address.
 		if path := r.URL.Path; len(path) > 1 && strings.HasSuffix(path, "/") {
 			target := strings.TrimRight(path, "/")
 			if r.URL.RawQuery != "" {
@@ -26,7 +23,6 @@ func Docs(docs *service.DocsService) http.HandlerFunc {
 		}
 		markdown := strings.HasSuffix(r.URL.Path, ".md")
 		slug := strings.Trim(strings.TrimPrefix(strings.TrimSuffix(r.URL.Path, ".md"), "/docs"), "/")
-		// The roadmap has a page of its own; its Markdown stays here.
 		if slug == "roadmap" && !markdown {
 			http.Redirect(w, r, "/roadmap", http.StatusMovedPermanently)
 			return
@@ -64,16 +60,12 @@ func Docs(docs *service.DocsService) http.HandlerFunc {
 	}
 }
 
-// writeMarkdown answers with a page as Markdown, for AI tools. It is a copy
-// of the HTML page, so it stays out of search.
 func writeMarkdown(w http.ResponseWriter, content string) {
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
 	w.Header().Set("X-Robots-Tag", "noindex")
 	_, _ = w.Write([]byte(content))
 }
 
-// docsIndexMarkdown is /docs.md: every page under its topic, linked to its
-// Markdown.
 func docsIndexMarkdown(groups []model.DocGroup) string {
 	var b strings.Builder
 	b.WriteString("# Docs\n")

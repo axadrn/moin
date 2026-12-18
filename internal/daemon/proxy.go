@@ -22,20 +22,10 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// Every server runs one Traefik container for all apps. It takes 80 and
-// 443, gets certificates from Let's Encrypt and sends HTTP to HTTPS. It
-// joins the network of each app it routes to (connectProxy); apps share no
-// network. The proxy has no Docker access. It writes only its own
-// folder, and reads the routes the daemon writes for each app, read-only
-// (writeRoutes).
 const proxyImage = "traefik:v3.6"
 
 var domainPattern = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
 
-// route settles the domains of a deploy from the app's settings on the
-// server, the only place they are set. Domains are the main service's;
-// ServiceDomains the other services', by service; Instant its instant
-// address.
 func route(app string, detected protocol.Detected, domains *protocol.Domains) (protocol.Detected, error) {
 	if domains == nil {
 		domains = &protocol.Domains{}
@@ -52,7 +42,6 @@ func route(app string, detected protocol.Detected, domains *protocol.Domains) (p
 		}
 		detected.ServiceDomains[service] = slices.Clone(list)
 	}
-	// A domain reaches one service.
 	seen := map[string]bool{}
 	if err := cleanDomains(detected.Domains, seen); err != nil {
 		return detected, err
@@ -66,8 +55,6 @@ func route(app string, detected protocol.Detected, domains *protocol.Domains) (p
 	return detected, nil
 }
 
-// cleanDomains checks the domains of a list and writes them in lower case,
-// in place. seen holds the domains so far.
 func cleanDomains(list []string, seen map[string]bool) error {
 	for index, domain := range list {
 		domain = strings.ToLower(strings.TrimSpace(domain))
@@ -83,27 +70,15 @@ func cleanDomains(list []string, seen map[string]bool) error {
 	return nil
 }
 
-// routes says how the proxy reaches one service of an app.
 type routes struct {
-	// service is the compose service the routes lead to.
 	service string
-	// router names its router, such as moin-my-app for the main service.
 	router  string
 	domains []string
-	// instant is the instant address, "" for none, on a router of its own.
 	instant string
-	// servers are the addresses of the service's containers, such as
-	// http://my-app-web-1:8080.
 	servers []string
-	// users are the lines of the app's password, user:hash, none for
-	// an app without a password. Every router of the app asks for it.
-	users []string
+	users   []string
 }
 
-// appRoutes are the routes of an app that runs as the compose project
-// name: the main service with its domains and instant address, another
-// one with its own domains, on a router of its own and its own port.
-// users are the lines of the app's password (passwordUsers).
 func appRoutes(app, name string, detected protocol.Detected, services map[string]any, users []string) []routes {
 	list := []routes{}
 	if len(detected.Domains) > 0 || detected.Instant != "" {
@@ -130,9 +105,6 @@ func appRoutes(app, name string, detected protocol.Detected, services map[string
 	return list
 }
 
-// servers are the addresses of the containers of a service on its
-// network, which the proxy joins: its container_name, else the names compose gives them,
-// <project>-<service>-<n>, one for each of its scale or deploy.replicas.
 func servers(name, service string, fields map[string]any, port int) []string {
 	if container, _ := fields["container_name"].(string); container != "" {
 		return []string{fmt.Sprintf("http://%s:%d", container, port)}
@@ -145,8 +117,6 @@ func servers(name, service string, fields map[string]any, port int) []string {
 	if scale, ok := fields["scale"].(float64); ok {
 		count = int(scale)
 	}
-	// None running answers like a stopped app: the proxy refuses a
-	// service without a server, and then every app's routes.
 	count = max(count, 1)
 	list := []string{}
 	for number := 1; number <= count; number++ {
@@ -155,9 +125,6 @@ func servers(name, service string, fields map[string]any, port int) []string {
 	return list
 }
 
-// routesYAML is the file of an app's routes, as the proxy reads it. It
-// has no empty part: the proxy refuses a file with one, and then every
-// app's routes.
 func routesYAML(list []routes) ([]byte, error) {
 	routers, middlewares, services := map[string]any{}, map[string]any{}, map[string]any{}
 	for _, item := range list {
@@ -170,10 +137,6 @@ func routesYAML(list []routes) ([]byte, error) {
 	return yaml.Marshal(map[string]any{"http": http})
 }
 
-// add adds the routers, middlewares and service of one service of an
-// app. Every domain goes over HTTPS. When the app has both example.com
-// and www.example.com, www redirects to example.com. An app with a
-// password asks for it after that redirect.
 func (routes routes) add(routers, middlewares, services map[string]any) {
 	name := routes.router
 	urls := []any{}
@@ -197,17 +160,12 @@ func (routes routes) add(routers, middlewares, services map[string]any) {
 			middlewares[name+"-www"] = map[string]any{"redirectRegex": map[string]any{
 				"regex":       `^https?://www\.(` + strings.Join(apexes, "|") + `)(:[0-9]+)?(/.*)?$`,
 				"replacement": "https://${1}${3}",
-				// Permanent: 301, and 308 for a method other than GET.
-				"permanent": true,
+				"permanent":   true,
 			}}
 			chain = append(chain, name+"-www")
 		}
 		chain = append(chain, auth...)
 		routers[name] = router(rule, "websecure", name, chain)
-		// The same routes for traffic from a Cloudflare Tunnel, which
-		// arrives as HTTP on an entrypoint no port publishes. Cloudflare
-		// says in X-Forwarded-Proto how the visitor came. One who came
-		// over http goes to https, path and query kept.
 		middlewares[name+"-https"] = map[string]any{"redirectScheme": map[string]any{"scheme": "https", "permanent": true}}
 		routers[name+"-tunnel"] = router(rule, tunnelEntrypoint, name, append([]string{name + "-https"}, chain...))
 	}
@@ -216,9 +174,6 @@ func (routes routes) add(routers, middlewares, services map[string]any) {
 	}
 }
 
-// router is one router of the proxy. It sets no TLS of its own: one that
-// did would hide the entrypoint's certresolver, and Let's Encrypt would
-// never be asked for a new domain.
 func router(rule, entrypoint, service string, middlewares []string) map[string]any {
 	router := map[string]any{"rule": rule, "entryPoints": []string{entrypoint}, "service": service}
 	if len(middlewares) > 0 {
@@ -227,8 +182,6 @@ func router(rule, entrypoint, service string, middlewares []string) map[string]a
 	return router
 }
 
-// wwwApexes are the domains whose www. domain is in the list too, quoted
-// for a regular expression.
 func wwwApexes(domains []string) []string {
 	apexes := []string{}
 	for _, domain := range domains {
@@ -239,23 +192,14 @@ func wwwApexes(domains []string) []string {
 	return apexes
 }
 
-// proxyDir is the proxy's own folder, its certificates. It is the only
-// folder the proxy writes.
 func (a *apps) proxyDir() string { return filepath.Join(filepath.Dir(a.dir), "traefik") }
 
-// routesDir holds a file for each app with an address, which only the
-// daemon writes. The proxy reads it, read-only. It is not inside the
-// proxy's own folder, so the proxy can't change it.
 func (a *apps) routesDir() string { return filepath.Join(filepath.Dir(a.dir), "routes") }
 
-// routesFile is the file of the app's routes.
 func (a *apps) routesFile(app string) string {
 	return filepath.Join(a.routesDir(), app+".yml")
 }
 
-// writeRoutes writes the routes of the app's live release, with its
-// password, where the proxy reads them, and removes them when it has no
-// address. The proxy sees a new file at once.
 func (a *apps) writeRoutes(app string) error {
 	list := []routes{}
 	if current := a.current(app); current > 0 {
@@ -264,7 +208,6 @@ func (a *apps) writeRoutes(app string) error {
 			return err
 		}
 		services, _ := config["services"].(map[string]any)
-		// A file it can't read keeps the routes as they are.
 		release, err := readRelease(a.releaseDir(app, current))
 		if err != nil {
 			return err
@@ -290,19 +233,11 @@ func (a *apps) writeRoutes(app string) error {
 	return writeWhole(file, body)
 }
 
-// ensureProxy starts the shared Traefik container when it does not run,
-// runs an older image or another mode. In direct mode it takes 80 and 443;
-// in tunnel mode it publishes no port and cloudflared reaches it on the
-// tunnel entrypoint. MOIN_HTTP_PORT and MOIN_HTTPS_PORT move it off 80 and
-// 443 for development. locked is the app whose lock the caller holds, ""
-// for none.
 func (a *apps) ensureProxy(ctx context.Context, locked string, logf func(string, ...any)) error {
 	mode := "direct"
 	if a.proxyMode != nil {
 		mode = a.proxyMode()
 	}
-	// Without its config moin can't tell whether a tunnel brings the web.
-	// The proxy stays as it is: it opens no port by mistake.
 	if mode == "" {
 		_, _, err := loadSecurity(filepath.Dir(a.dir))
 		return fmt.Errorf("the proxy stays as it is: %v", err)
@@ -313,9 +248,6 @@ func (a *apps) ensureProxy(ctx context.Context, locked string, logf func(string,
 			return err
 		}
 	}
-	// The proxy and cloudflared alone are on the proxy's network. Forwarded
-	// headers count only from there: an app reaches the proxy from its own
-	// network and can't fake how a visitor came.
 	subnets, err := a.output(ctx, "docker", "network", "inspect", "-f", "{{range .IPAM.Config}}{{.Subnet}} {{end}}", proxyNetwork)
 	if err != nil {
 		return err
@@ -323,17 +255,10 @@ func (a *apps) ensureProxy(ctx context.Context, locked string, logf func(string,
 	if strings.TrimSpace(subnets) == "" {
 		return fmt.Errorf("the network %s has no subnet, so the proxy could not tell the tunnel from an app", proxyNetwork)
 	}
-	// Its own network is its gateway. Joining an app's network would
-	// otherwise move the gateway, and Docker would drop every open
-	// connection of every app.
 	network := "name=" + proxyNetwork + ",gw-priority=1"
 	data := a.proxyDir()
 	routesDir := a.routesDir()
-	// Its certificates in /data, the routes read-only: only the daemon
-	// writes them.
 	mounts := []string{"-v", data + ":/data", "-v", routesDir + ":/routes:ro"}
-	// A proxy on an older image or with other mounts or flags is replaced,
-	// so proxy updates reach every server. A label holds a hash of them.
 	flags := proxyFlags(mode, strings.Join(strings.Fields(subnets), ","))
 	setup := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(append(append([]string{network}, mounts...), flags...), "\n"))))[:12]
 	running, err := a.output(ctx, "docker", "inspect", "-f", "{{.State.Running}} {{.Config.Image}} {{index .Config.Labels \""+labelMode+"\"}} {{index .Config.Labels \""+labelSetup+"\"}}", proxyName)
@@ -341,21 +266,14 @@ func (a *apps) ensureProxy(ctx context.Context, locked string, logf func(string,
 		return nil
 	}
 	old := err == nil
-	// Before the old proxy goes: one that can't start keeps it.
 	if err := checkDocker(ctx); err != nil {
 		return err
 	}
-	// The new proxy finds the routes of every app, also of an app deployed
-	// before it. They are written before the old proxy goes.
 	for _, folder := range []string{data, routesDir} {
 		if err := os.MkdirAll(folder, 0o700); err != nil {
 			return err
 		}
 	}
-	// Each under the app's lock, one at a time. locked is the app whose
-	// lock the caller holds, a deploy's, "" for none. A caller that holds
-	// one waits for no other: an app whose lock another holds keeps its
-	// file, and whoever holds it writes the routes it changes.
 	for _, app := range a.names() {
 		unlock := func() {}
 		switch {
@@ -396,15 +314,11 @@ func (a *apps) ensureProxy(ctx context.Context, locked string, logf func(string,
 	if _, err := a.output(ctx, "docker", args...); err != nil {
 		return err
 	}
-	// A new proxy is on its own network alone: it joins the apps' again.
 	return a.connectProxy(ctx)
 }
 
-// minDocker is the oldest Docker moin runs on. Docker 28 brought
-// gw-priority, which keeps the proxy's gateway on its own network.
 const minDocker = 28
 
-// checkDocker fails on a Docker older than minDocker.
 func checkDocker(ctx context.Context) error {
 	out, err := exec.CommandContext(ctx, "docker", "version", "--format", "{{.Server.Version}}").Output()
 	if err != nil {
@@ -413,7 +327,6 @@ func checkDocker(ctx context.Context) error {
 	return CheckDockerVersion(strings.TrimSpace(string(out)))
 }
 
-// CheckDockerVersion fails on a version of Docker older than minDocker.
 func CheckDockerVersion(version string) error {
 	major, _, _ := strings.Cut(version, ".")
 	if number, err := strconv.Atoi(major); err != nil || number < minDocker {
@@ -422,8 +335,6 @@ func CheckDockerVersion(version string) error {
 	return nil
 }
 
-// portFree fails when another program listens on port of this server,
-// like a web server that came with it: the proxy needs the port.
 func portFree(port string) error {
 	listener, err := net.Listen("tcp", ":"+port)
 	if errors.Is(err, syscall.EADDRINUSE) {
@@ -435,9 +346,6 @@ func portFree(port string) error {
 	return nil
 }
 
-// serveWeb starts the proxy for a deploy and, behind moin's firewall,
-// opens ports 80 and 443: the first app of a server opens them. The
-// deploy holds the lock of app.
 func (a *apps) serveWeb(ctx context.Context, app string, logf func(string, ...any)) error {
 	if err := a.ensureProxy(ctx, app, logf); err != nil {
 		return err
@@ -450,15 +358,8 @@ func (a *apps) serveWeb(ctx context.Context, app string, logf func(string, ...an
 	return setFirewall(ctx, s.rulesNow, false)
 }
 
-// proxyFlags configures Traefik for the mode. In direct mode the HTTPS
-// entrypoint gets its certificates from Let's Encrypt. In tunnel mode
-// Cloudflare serves HTTPS and no port is open, so Let's Encrypt could never
-// reach the server: nothing asks it. trusted are the subnets of the proxy's
-// network, "" for none.
 func proxyFlags(mode, trusted string) []string {
 	flags := []string{
-		// The routes of the apps, a file each (writeRoutes). A new file
-		// counts at once.
 		"--providers.file.directory=/routes",
 		"--entrypoints." + tunnelEntrypoint + ".address=:" + tunnelPort,
 		"--entrypoints.web.address=:80",
@@ -466,9 +367,6 @@ func proxyFlags(mode, trusted string) []string {
 		"--entrypoints.web.http.redirections.entrypoint.scheme=https",
 		"--entrypoints.websecure.address=:443",
 	}
-	// cloudflared sends from the proxy's network. Its X-Forwarded-Proto is
-	// kept, so the -https middleware sees how the visitor came. An app
-	// that sends one from its own network is not believed.
 	if trusted != "" {
 		flags = append(flags, "--entrypoints."+tunnelEntrypoint+".forwardedheaders.trustedips="+trusted)
 	}

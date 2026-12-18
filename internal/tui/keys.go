@@ -4,8 +4,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// pressed handles one key: the help takes it while it is open, then the
-// logs or the lists. An open question takes the keys before (Update).
 func (m *model) pressed(key string) tea.Cmd {
 	if key == "ctrl+c" {
 		return m.quit()
@@ -53,7 +51,6 @@ func (m *model) pressed(key string) tea.Cmd {
 	return m.actionKey(key)
 }
 
-// actionKey handles the keys that act on the current app.
 func (m *model) actionKey(key string) tea.Cmd {
 	switch key {
 	case "r":
@@ -72,8 +69,6 @@ func (m *model) actionKey(key string) tea.Cmd {
 	return nil
 }
 
-// enter opens what the selected row leads to: an app's logs, a
-// server's apps, the copies to restore.
 func (m *model) enter() tea.Cmd {
 	switch m.tab {
 	case serversTab:
@@ -93,13 +88,11 @@ func (m *model) enter() tea.Cmd {
 	return nil
 }
 
-// switchTab shows another tab and asks for what it shows.
 func (m *model) switchTab(to tab) tea.Cmd {
 	m.tab = to
 	return m.askFacts()
 }
 
-// quit stops the logs and ends the terminal UI.
 func (m *model) quit() tea.Cmd {
 	m.closeApp()
 	return tea.Quit

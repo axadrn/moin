@@ -23,60 +23,31 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// Every minute the daemon looks at its server, tells the watchers what it
-// sees (a report) and alerts what is wrong: a backup that fails, a copy
-// that did not restore, an app that keeps crashing, a disk that is almost
-// full, a bucket that is away, a mistake in the config, and watchers it
-// cannot reach. Each problem alerts once when it starts and once when it
-// is over.
-
 const (
-	watchEvery = time.Minute
-	// An app keeps crashing when its containers restarted crashRestarts
-	// times within the last crashWindow looks.
+	watchEvery    = time.Minute
 	crashWindow   = 10
 	crashRestarts = 3
-	// The disk is almost full from diskFull percent on, and fine again
-	// under diskFine.
-	diskFull = 90
-	diskFine = 85
-	// watcherMisses is how many reports in a row no watcher took before
-	// that is a problem.
+	diskFull      = 90
+	diskFine      = 85
 	watcherMisses = 5
-	// checkLate is how old the newest daily check may get before that is
-	// a problem of its own: something keeps the checks from running.
-	checkLate = 2 * day
-	// cloudLate is how long the watchers that take copies may take none
-	// of a server with a bucket before that is a problem: the copies in
-	// the bucket are there.
-	cloudLate = day
+	checkLate     = 2 * day
+	cloudLate     = day
 )
 
-// watch is the daemon's look at its server, once a minute.
 type watch struct {
-	apps *apps
-	// open are the problems that alerted and are not over, by their key,
-	// with the alert. They are written down, so a restart alerts nothing
-	// twice.
-	open map[string]alert.Message
-	// restarts are the restart counts of each app at the last looks.
+	apps     *apps
+	open     map[string]alert.Message
 	restarts map[string][]int
-	// missed counts the reports in a row that no watcher took.
-	missed int
-	// saved is what is written down now, so only a change is written.
-	saved []byte
+	missed   int
+	saved    []byte
 }
 
-// watchState is what a watch writes down in state.db: the open problems,
-// and what it counts to tell that one goes on. A daemon that starts again
-// alerts nothing twice and calls nothing over that is not.
 type watchState struct {
 	Open     map[string]alert.Message `json:"open"`
 	Restarts map[string][]int         `json:"restarts"`
 	Missed   int                      `json:"missed"`
 }
 
-// newWatch reads what an earlier daemon wrote down.
 func newWatch(a *apps) *watch {
 	w := &watch{apps: a, open: map[string]alert.Message{}, restarts: map[string][]int{}}
 	if err := w.read(); err != nil {
@@ -85,10 +56,8 @@ func newWatch(a *apps) *watch {
 	return w
 }
 
-// stateDir is the daemon's folder, with state.db.
 func (w *watch) stateDir() string { return filepath.Dir(w.apps.dir) }
 
-// read reads the open alerts and the counts from state.db.
 func (w *watch) read() error {
 	db, err := openState(w.stateDir())
 	if err != nil {
@@ -126,7 +95,6 @@ func (w *watch) read() error {
 	return nil
 }
 
-// save writes down what the watch knows, when it changed.
 func (w *watch) save() {
 	state := watchState{Open: w.open, Restarts: w.restarts, Missed: w.missed}
 	body, _ := json.Marshal(state)
@@ -141,8 +109,6 @@ func (w *watch) save() {
 	w.saved = body
 }
 
-// insertWatch puts state into the tables alerts and watch, in place of
-// what was there.
 func insertWatch(tx *sql.Tx, state watchState) error {
 	if _, err := tx.Exec(`DELETE FROM alerts`); err != nil {
 		return err
@@ -162,7 +128,6 @@ func insertWatch(tx *sql.Tx, state watchState) error {
 	return err
 }
 
-// loop looks at the server every minute until ctx ends.
 func (w *watch) loop(ctx context.Context) {
 	ticker := time.NewTicker(watchEvery)
 	defer ticker.Stop()
@@ -176,9 +141,6 @@ func (w *watch) loop(ctx context.Context) {
 	}
 }
 
-// look is one round: end what stopped deploys left, report, alert. A
-// config with a mistake is a problem of its own, and the last good one
-// keeps everything working.
 func (w *watch) look(ctx context.Context) {
 	config, mistake := w.apps.backups.configNow()
 	w.apps.recoverDeploys(ctx)
@@ -189,8 +151,6 @@ func (w *watch) look(ctx context.Context) {
 		slog.Error("the config has a mistake: the last good one keeps working", "error", mistake)
 		problems["config"] = alert.Message{Server: config.Name, Title: "the config has a mistake", Text: mistake.Error() + ". Nothing changed: the last good config keeps working."}
 	}
-	// What is closed sits in the config too, or in an older moin's
-	// server.json that could not move.
 	if _, _, err := loadSecurity(filepath.Dir(w.apps.dir)); err != nil && mistake == nil {
 		problems["security"] = alert.Message{Server: config.Name, Title: "what is closed cannot be read", Text: err.Error() + ". Nothing closes or opens until it is fixed."}
 	}
@@ -200,15 +160,11 @@ func (w *watch) look(ctx context.Context) {
 	w.save()
 }
 
-// appContainers is what the containers of one app do now.
 type appContainers struct {
-	// running is false when one stopped that should run.
-	running bool
-	// restarts is how often Docker started them again, all together.
+	running  bool
 	restarts int
 }
 
-// containers looks at the containers of every app, by app.
 func (a *apps) containers(ctx context.Context) map[string]appContainers {
 	found := map[string]appContainers{}
 	ids, err := a.output(ctx, "docker", "ps", "-aq", "--filter", "label=com.docker.compose.project")
@@ -231,7 +187,6 @@ func (a *apps) containers(ctx context.Context) map[string]appContainers {
 		if !seen {
 			state.running = true
 		}
-		// A container that ended well, like a migration, is fine.
 		endedWell := fields[1] == "exited" && fields[2] == "0"
 		if fields[1] != "running" && !endedWell {
 			state.running = false
@@ -243,8 +198,6 @@ func (a *apps) containers(ctx context.Context) map[string]appContainers {
 	return found
 }
 
-// report tells every watcher how the server stands, its problems too,
-// and counts the rounds in which none of them took it.
 func (w *watch) report(ctx context.Context, config Config, containers map[string]appContainers, statuses map[string][]protocol.DatabaseBackup, problems map[string]alert.Message) {
 	if len(config.Watchers) == 0 {
 		w.missed = 0
@@ -267,11 +220,9 @@ func (w *watch) report(ctx context.Context, config Config, containers map[string
 	w.missed++
 }
 
-// newReport is how the server stands, for its watchers.
 func (w *watch) newReport(ctx context.Context, config Config, containers map[string]appContainers, statuses map[string][]protocol.DatabaseBackup, problems map[string]alert.Message) report.Report {
 	r := report.Report{Server: config.Name, Version: build.Version, EverySeconds: int(watchEvery.Seconds()), Apps: []report.App{}}
 	r.Knocks = knocksReport(filepath.Dir(w.apps.dir))
-	// The watchers alert where the server does, when it no longer can.
 	r.Alerts = config.Alerts
 	r.Problems = reportProblems(problems)
 	r.Needs = w.reportNeeds(ctx, config, statuses)
@@ -284,9 +235,6 @@ func (w *watch) newReport(ctx context.Context, config Config, containers map[str
 	return r
 }
 
-// reportNeeds are the server-level needs that the CLI and TUI also show
-// under "Needs you", beyond alerts and per-database errors: an unconfirmed
-// or missing backup key, public SSH, and ports published past the proxy.
 func (w *watch) reportNeeds(ctx context.Context, config Config, statuses map[string][]protocol.DatabaseBackup) []report.Need {
 	if config.Name == "" {
 		return nil
@@ -316,7 +264,6 @@ func (w *watch) reportNeeds(ctx context.Context, config Config, statuses map[str
 	return needs
 }
 
-// send sends one report to watcher now, the one the daemon would send.
 func (w *watch) send(ctx context.Context, config Config, watcher Watcher) error {
 	containers := w.apps.containers(ctx)
 	statuses := w.apps.backups.statuses(ctx)
@@ -324,7 +271,6 @@ func (w *watch) send(ctx context.Context, config Config, watcher Watcher) error 
 	return report.Send(ctx, watcher.URL, watcher.Token, r)
 }
 
-// reportApp is one app in a report.
 func (w *watch) reportApp(app string, containers appContainers, statuses []protocol.DatabaseBackup) report.App {
 	detected := w.apps.live(app)
 	a := report.App{Name: app, Release: w.apps.current(app), Running: containers.running, Domains: w.apps.reachable(detected), Databases: []report.Database{}}
@@ -335,13 +281,8 @@ func (w *watch) reportApp(app string, containers appContainers, statuses []proto
 	return a
 }
 
-// shownByDatabase are the kinds of problems a report shows on the line of
-// a database already, and that no watcher is reachable, which a report
-// that arrives ends.
 var shownByDatabase = []string{"backup", "bucket", "check", "cloud-copy", "watchers"}
 
-// reportProblems are the titles of the problems a watcher shows as the
-// server's own, sorted.
 func reportProblems(problems map[string]alert.Message) []string {
 	var titles []string
 	for key, message := range problems {
@@ -353,13 +294,11 @@ func reportProblems(problems map[string]alert.Message) []string {
 	return titles
 }
 
-// event is the kind of a problem, the start of its key: "disk", "crash".
 func event(key string) string {
 	kind, _, _ := strings.Cut(key, "/")
 	return kind
 }
 
-// reportDatabase is one database in a report.
 func reportDatabase(status protocol.DatabaseBackup) report.Database {
 	d := report.Database{Name: status.Database, Kind: status.Kind, Error: status.Error}
 	if d.Kind == "" {
@@ -386,8 +325,6 @@ func reportDatabase(status protocol.DatabaseBackup) report.Database {
 	return d
 }
 
-// problems are what is wrong on the server now, by a key that stays the
-// same while the problem lasts.
 func (w *watch) problems(config Config, containers map[string]appContainers, statuses map[string][]protocol.DatabaseBackup) map[string]alert.Message {
 	problems := map[string]alert.Message{}
 	add := func(key, app, title, text string) {
@@ -397,9 +334,7 @@ func (w *watch) problems(config Config, containers map[string]appContainers, sta
 	for app, databases := range statuses {
 		for _, status := range databases {
 			switch {
-			// A server without a bucket is no news: the deploy said so.
 			case status.Error == "" || status.Error == noBucket:
-			// A bucket that is away is one problem, not one for each database.
 			case status.BucketDown:
 				add("bucket", "", "the bucket takes no backups", status.Error)
 			default:
@@ -417,7 +352,6 @@ func (w *watch) problems(config Config, containers map[string]appContainers, sta
 		}
 	}
 	for app, state := range containers {
-		// An app stopped on purpose crashes no more.
 		if w.apps.stoppedOnPurpose(app) {
 			delete(w.restarts, app)
 			continue
@@ -435,16 +369,12 @@ func (w *watch) problems(config Config, containers map[string]appContainers, sta
 	return problems
 }
 
-// crashing notes the restarts of app and says whether it keeps crashing.
-// An app that did stays a problem until a whole window passed without a
-// restart.
 func (w *watch) crashing(app string, restarts int) bool {
 	seen := append(w.restarts[app], restarts)
 	if len(seen) > crashWindow {
 		seen = seen[len(seen)-crashWindow:]
 	}
 	w.restarts[app] = seen
-	// A new container counts from zero again.
 	since := max(restarts-slices.Min(seen), 0)
 	if _, open := w.open["crash/"+app]; open {
 		return since > 0
@@ -452,8 +382,6 @@ func (w *watch) crashing(app string, restarts int) bool {
 	return since >= crashRestarts
 }
 
-// diskFull says the disk is almost full, and stays so until it has clearly
-// more room again.
 func (w *watch) diskFull(percent int) bool {
 	if _, open := w.open["disk"]; open {
 		return percent >= diskFine
@@ -461,7 +389,6 @@ func (w *watch) diskFull(percent int) bool {
 	return percent >= diskFull
 }
 
-// diskPercent is how full the file system of dir is, 0 when unknown.
 func diskPercent(dir string) int {
 	var stat syscall.Statfs_t
 	if syscall.Statfs(dir, &stat) != nil || stat.Blocks == 0 {
@@ -470,8 +397,6 @@ func diskPercent(dir string) int {
 	return int(100 * (stat.Blocks - stat.Bavail) / stat.Blocks)
 }
 
-// alert sends what is new among the problems and what is over, once each.
-// A problem no destination took alerts again in the next round.
 func (w *watch) alert(ctx context.Context, config Config, problems map[string]alert.Message) {
 	for key, message := range problems {
 		if _, open := w.open[key]; open {
@@ -495,8 +420,6 @@ func (w *watch) alert(ctx context.Context, config Config, problems map[string]al
 	}
 }
 
-// sendAlert sends message to every destination and says whether one took
-// it. Without destinations the log is the alert.
 func sendAlert(ctx context.Context, config Config, message alert.Message) bool {
 	sent := len(config.Alerts) == 0
 	for _, destination := range config.Alerts {

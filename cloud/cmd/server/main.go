@@ -1,5 +1,3 @@
-// The site at moin.run: the landing page, the docs, the guides, the
-// changelog, the catalog and the legal pages, and moin cloud.
 package main
 
 import (
@@ -32,7 +30,6 @@ import (
 )
 
 func main() {
-	// In development, cloud/.env fills what the environment does not set.
 	if err := dotenv.Load(".env"); err != nil {
 		slog.Error("cannot read .env", "error", err)
 		os.Exit(1)
@@ -50,8 +47,6 @@ func main() {
 	}
 }
 
-// preflight checks the settings of moin.run before update.sh switches to
-// this version: all of them read well, and none moin.run needs is empty.
 func preflight() error {
 	if _, err := config.Load(); err != nil {
 		return err
@@ -82,8 +77,6 @@ func run() error {
 		slog.Warn("no CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN: mails go to the log, not to people")
 	}
 	watching := watchers.New(store, counts.New(database), mail, cfg.AppURL)
-	// moin cloud knows the newest release from its own changelog: it never
-	// asks GitHub.
 	releases, err := service.ChangelogReleases(content.FS(cfg.Development))
 	if err != nil {
 		return err
@@ -121,7 +114,6 @@ func run() error {
 	}
 	slog.Info("site starting", "port", cfg.Port, "development", cfg.Development, "url", cfg.AppURL)
 
-	// It runs until SIGTERM or ctrl+c, then lets open requests finish.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	watched := make(chan struct{})
@@ -142,13 +134,11 @@ func run() error {
 	if err := server.Shutdown(shutdown); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("shut down HTTP server: %w", err)
 	}
-	// The watchers save what they know once more before the database closes.
 	<-watched
 	slog.Info("site stopped")
 	return nil
 }
 
-// cleanUp deletes the logins and sessions that ran out, every hour.
 func cleanUp(ctx context.Context, store *workspace.Store) {
 	ticker := time.NewTicker(time.Hour)
 	defer ticker.Stop()

@@ -10,8 +10,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
-// Changelog shows what shipped, newest first. It reads the file on every
-// request, so a new release shows without a restart in development.
 func Changelog(files fs.FS) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		releases, err := service.ChangelogReleases(files)
@@ -25,7 +23,6 @@ func Changelog(files fs.FS) http.HandlerFunc {
 	}
 }
 
-// ChangelogFeed is the changelog as RSS, one item per release.
 func ChangelogFeed(files fs.FS, appURL, name string) http.HandlerFunc {
 	base := strings.TrimRight(appURL, "/")
 	return func(w http.ResponseWriter, r *http.Request) {

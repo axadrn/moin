@@ -1,12 +1,8 @@
-// shop answers with its version, the env var GREETING and how many rows
-// the table visits has. Every request but /count writes one row first.
 const http = require("http");
 const { Client } = require("pg");
 
 const version = "v1";
 
-// query opens a connection for each query, so a restore that swaps the
-// database under the app never leaves it with a dead one.
 async function query(sql, params) {
   const client = new Client();
   await client.connect();

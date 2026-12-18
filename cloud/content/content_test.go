@@ -9,8 +9,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/markdown"
 )
 
-// TestTheBinaryHoldsTheTexts: everything the site reads is in the binary, the
-// files that start with an underscore too.
 func TestTheBinaryHoldsTheTexts(t *testing.T) {
 	texts := FS(false)
 	for _, name := range []string{"guides/vps-no-open-ports.md", "changelog.md", "llms.txt", "prices.json", "docs/getting-started.md", "legal/terms.md"} {
@@ -20,13 +18,8 @@ func TestTheBinaryHoldsTheTexts(t *testing.T) {
 	}
 }
 
-// docsLink is a link to a docs page in Markdown, with its anchor if it has
-// one: [Backups](/docs/backups#restore).
 var docsLink = regexp.MustCompile(`\]\(/docs/([a-z0-9/-]+)(?:\.md)?(?:#([a-z0-9-]+))?\)`)
 
-// TestDocsLinksLeadSomewhere: every link to a docs page, from the docs, the
-// guides, the legal pages and llms.txt, names a page that exists, and a heading
-// of it that exists.
 func TestDocsLinksLeadSomewhere(t *testing.T) {
 	texts := FS(false)
 	parser := markdown.NewParser()

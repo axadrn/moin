@@ -13,11 +13,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// composeRelease runs finish and pinNames on config, as a deploy of release
-// 2 of my-app does after docker compose read the repo's file, and returns
-// the compose file of that release. start brings the domains and an image;
-// running names the images of the running release, for a deploy without
-// source, such as a restart or a rollback.
 func composeRelease(t *testing.T, a *apps, config map[string]any, detected protocol.Detected, start protocol.DeployStart, running map[string]string) (string, error) {
 	t.Helper()
 	app := "my-app"
@@ -27,7 +22,6 @@ func composeRelease(t *testing.T, a *apps, config map[string]any, detected proto
 	if err := os.MkdirAll(release.dir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	// The project the app runs as, as switchProject wrote it.
 	if err := writeState(a.appFile(app), App{Project: app}); err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +44,6 @@ func composeRelease(t *testing.T, a *apps, config map[string]any, detected proto
 	return a.composeFile(app, 2)
 }
 
-// mustCompose is composeRelease for a file that must be made.
 func mustCompose(t *testing.T, a *apps, config map[string]any, detected protocol.Detected, start protocol.DeployStart, running map[string]string) string {
 	t.Helper()
 	text, err := composeRelease(t, a, config, detected, start, running)
@@ -60,14 +53,10 @@ func mustCompose(t *testing.T, a *apps, config map[string]any, detected protocol
 	return text
 }
 
-// webBuild is a compose file with one service web, built from src.
 func webBuild(src string) map[string]any {
 	return map[string]any{"services": map[string]any{"web": map[string]any{"build": map[string]any{"context": src, "dockerfile": "Dockerfile"}}}}
 }
 
-// TestComposeFileRunsAnywhere: the compose file of an app with a build, a
-// database, data, a config folder from the repo and domains names no path of the server, keeps ${NAME} without its value, and brings
-// the proxy, so its domains and HTTPS run elsewhere too.
 func TestComposeFileRunsAnywhere(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
@@ -85,8 +74,7 @@ func TestComposeFileRunsAnywhere(t *testing.T) {
 					map[string]any{"type": "bind", "source": src + "/config", "target": "/config", "read_only": true},
 				},
 				"networks": map[string]any{"default": nil},
-				// Labels a release from before routes files has.
-				"labels": map[string]any{"traefik.http.routers.moin-my-app-instant.rule": "Host(`my-app.203-0-113-7.sslip.io`)"},
+				"labels":   map[string]any{"traefik.http.routers.moin-my-app-instant.rule": "Host(`my-app.203-0-113-7.sslip.io`)"},
 			},
 			"db": map[string]any{
 				"image":       "postgres:17",
@@ -99,8 +87,6 @@ func TestComposeFileRunsAnywhere(t *testing.T) {
 		"networks": map[string]any{"default": map[string]any{"name": "moin-my-app_default"}},
 	}
 	domains := &protocol.Domains{Domains: []string{"example.com", "www.example.com"}}
-	// db runs its pinned image, which is on this server only: the file
-	// names its tag.
 	pins := map[string]string{"db": "moin-my-app:3f2a9c1e0b4d"}
 	text := mustCompose(t, a, config, protocol.Detected{Kind: "compose", Service: "web", Port: 8080}, protocol.DeployStart{Domains: domains}, pins)
 
@@ -112,11 +98,9 @@ func TestComposeFileRunsAnywhere(t *testing.T) {
 	if !strings.Contains(text, "postgres://app:${DB_PASSWORD}@db/app") || !strings.HasPrefix(text, "name: my-app\nservices:\n") {
 		t.Errorf("the compose file lost ${DB_PASSWORD} or its order:\n%s", text)
 	}
-	// compose reads $$ as $: the www redirect keeps it.
 	if !strings.Contains(text, "replacement: https://$${1}$${3}") {
 		t.Errorf("the www redirect lost its $$:\n%s", text)
 	}
-	// The proxy has no Docker access: its routes are a config of the file.
 	if strings.Contains(text, "docker.sock") || strings.Contains(text, "traefik.http") || !strings.Contains(text, "target: /routes/my-app.yml") || !strings.Contains(text, "url: http://my-app-web-1:8080") {
 		t.Errorf("the proxy's routes:\n%s", text)
 	}
@@ -160,15 +144,11 @@ func TestComposeFileRunsAnywhere(t *testing.T) {
 	if proxy.Image != proxyImage || len(proxy.Ports) != 2 || !strings.Contains(text, "certificatesresolvers.le.acme") {
 		t.Errorf("the proxy is not as moin runs it: %+v", proxy)
 	}
-	// The proxy is on the network of the service it routes to.
 	if fmt.Sprint(proxy.Networks) != "[default]" || strings.Contains(text, proxyNetwork) || strings.Contains(text, "forwardedheaders") {
 		t.Errorf("the proxy's networks are %v:\n%s", proxy.Networks, text)
 	}
 }
 
-// TestComposeFileWithoutDomains has no proxy, and the Dockerfile moin
-// wrote into the compose file of a Go repo stays in it. Its one service
-// reads the env from .env.
 func TestComposeFileWithoutDomains(t *testing.T) {
 	a := newApps(t.TempDir())
 	src := filepath.Join(a.releaseDir("my-app", 2), "src")
@@ -179,8 +159,6 @@ func TestComposeFileWithoutDomains(t *testing.T) {
 	}
 }
 
-// TestComposeFileOfRailpack keeps the image moin built: the plan of a
-// Railpack build is not in the repo. Its secrets go with the build.
 func TestComposeFileOfRailpack(t *testing.T) {
 	a := newApps(t.TempDir())
 	src := filepath.Join(a.releaseDir("my-app", 2), "src")
@@ -193,9 +171,6 @@ func TestComposeFileOfRailpack(t *testing.T) {
 	}
 }
 
-// TestComposeFileAfterARestart: a restart or rollback runs the images of
-// the running release, so compose.json names moin's image, not the build.
-// The compose file builds from "." again, from base.json.
 func TestComposeFileAfterARestart(t *testing.T) {
 	a := newApps(t.TempDir())
 	src := filepath.Join(a.releaseDir("my-app", 1), "src")
@@ -209,8 +184,6 @@ func TestComposeFileAfterARestart(t *testing.T) {
 	}
 }
 
-// TestComposeFileOfAnImageDeploy keeps the image CI built for a service the
-// repo builds, pinned as it was deployed.
 func TestComposeFileOfAnImageDeploy(t *testing.T) {
 	a := newApps(t.TempDir())
 	src := filepath.Join(a.releaseDir("my-app", 2), "src")
@@ -221,9 +194,6 @@ func TestComposeFileOfAnImageDeploy(t *testing.T) {
 	}
 }
 
-// TestComposeFileProxyName: an app with a service named proxy gets the
-// proxy as moin-traefik; with both names taken, the file is not made, and
-// no service is replaced.
 func TestComposeFileProxyName(t *testing.T) {
 	a := newApps(t.TempDir())
 	src := filepath.Join(a.releaseDir("my-app", 2), "src")
@@ -250,9 +220,6 @@ func TestComposeFileProxyName(t *testing.T) {
 	}
 }
 
-// TestComposeFileLeavesTheInstantAddress: the instant address names this
-// server, so its routers stay with moin. The domains keep theirs, and an
-// app reached only there gets no proxy.
 func TestComposeFileLeavesTheInstantAddress(t *testing.T) {
 	a := newApps(t.TempDir())
 	src := filepath.Join(a.releaseDir("my-app", 2), "src")
@@ -273,8 +240,6 @@ func TestComposeFileLeavesTheInstantAddress(t *testing.T) {
 	}
 }
 
-// TestComposeFileLeavesThePassword: the password's file stays on this
-// server, so the compose file asks for none. The www redirect stays.
 func TestComposeFileLeavesThePassword(t *testing.T) {
 	a := newApps(t.TempDir())
 	if err := writeState(a.appFile("my-app"), App{Password: &Password{User: "ada", Hash: "$2a$10$hash"}}); err != nil {
@@ -288,8 +253,6 @@ func TestComposeFileLeavesThePassword(t *testing.T) {
 	}
 }
 
-// TestComposeFileOnATunnelServer says in its first line that the proxy
-// takes ports 80 and 443 here, which a tunnel server opens none of.
 func TestComposeFileOnATunnelServer(t *testing.T) {
 	a := newApps(t.TempDir())
 	a.proxyMode = func() string { return "tunnel" }
@@ -301,8 +264,6 @@ func TestComposeFileOnATunnelServer(t *testing.T) {
 	}
 }
 
-// TestBuildAgainDropsTheSecretsHash: the hash of the env values moin hands
-// a build stays on the server.
 func TestBuildAgainDropsTheSecretsHash(t *testing.T) {
 	service := map[string]any{"image": "moin-my-app-web:2", "build": map[string]any{"context": "/x", "args": map[string]any{"secrets-hash": "abc", "VERSION": "1"}}}
 	buildAgain("my-app", "web", service, nil, false)
@@ -317,10 +278,6 @@ func TestBuildAgainDropsTheSecretsHash(t *testing.T) {
 	}
 }
 
-// TestComposeFileHoldsNoSecret: a compose file that holds a value of the
-// app's env is not made. A value where the deploy
-// fills it in on purpose, such as the version in the image or a domain in
-// the proxy's labels, is fine, and so is a short one.
 func TestComposeFileHoldsNoSecret(t *testing.T) {
 	for _, test := range []struct {
 		name, url string

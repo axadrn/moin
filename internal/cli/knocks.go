@@ -13,15 +13,12 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-// knocksJSON is one server in `moin knocks --json`.
 type knocksJSON struct {
 	Server string         `json:"server"`
 	Error  string         `json:"error,omitempty"`
 	Knocks *daemon.Knocks `json:"knocks,omitempty"`
 }
 
-// knocks is `moin knocks`: what the firewall of each server dropped, by
-// the name of the port. --server narrows it to one.
 func knocks(ctx context.Context, args []string, stdout io.Writer) error {
 	flags := newFlags("knocks", "knocks [--server <server>] [--json]").withServer().withJSON()
 	if err := flags.parse(args); err != nil {
@@ -37,8 +34,6 @@ func knocks(ctx context.Context, args []string, stdout io.Writer) error {
 		wait.Go(func() {
 			var counted daemon.Knocks
 			results[i].Server = server
-			// Many servers: no prompts that fight over the terminal. One
-			// named server may still ask for a password.
 			var err error
 			if flags.serverNamed() == "" {
 				err = quietJSON(ctx, server, []string{"knocks"}, &counted)

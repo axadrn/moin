@@ -21,9 +21,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// A scheduled copy goes to moin cloud, and comes back from there on its
-// own: downloaded, opened with your key, restored with an undo. Run like
-// backup_docker_test.go.
 func TestCloudCopySQLite(t *testing.T) {
 	dir := t.TempDir()
 	os.Chmod(dir, 0o777)
@@ -55,7 +52,6 @@ func TestCloudCopySQLite(t *testing.T) {
 	exec(`CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT)`)
 	exec(`INSERT INTO notes (body) VALUES ('a'), ('b')`)
 
-	// moin cloud and its bucket, in one fake, over https.
 	var mu sync.Mutex
 	var stored []byte
 	cloud := httptest.NewUnstartedServer(nil)

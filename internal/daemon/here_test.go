@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// TestPreviousRelease skips releases with the live images, like a restart,
-// and failed ones.
 func TestPreviousRelease(t *testing.T) {
 	a := newApps(t.TempDir())
 	release := func(number int, kind, image string) {

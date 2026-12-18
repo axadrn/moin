@@ -18,11 +18,7 @@ import (
 	"github.com/axadrn/moin/internal/daemon"
 )
 
-// TestReadLineStopsOnCtrlC: Ctrl-C ends a question that waits for its
-// answer, without Enter.
 func TestReadLineStopsOnCtrlC(t *testing.T) {
-	// The test catches Ctrl-C too, so a signal that comes before readLine
-	// listens does not end the test.
 	caught := make(chan os.Signal, 1)
 	signal.Notify(caught, os.Interrupt)
 	defer signal.Stop(caught)
@@ -55,7 +51,6 @@ func TestReadLineStopsOnCtrlC(t *testing.T) {
 	}
 }
 
-// TestReadLineReadsTheAnswer: without Ctrl-C, readLine gives the line.
 func TestReadLineReadsTheAnswer(t *testing.T) {
 	answer, typed, err := os.Pipe()
 	if err != nil {
@@ -71,10 +66,6 @@ func TestReadLineReadsTheAnswer(t *testing.T) {
 	}
 }
 
-// typed is what a person types into the questions of a terminal, one
-// answer per question, each ended with enter. Each read gives the next
-// answer, then the end, which ends that question's input, so no question
-// reads the answer of the next.
 func typed(answers ...string) io.Reader {
 	return &turns{answers: answers}
 }
@@ -94,13 +85,10 @@ func (t *turns) Read(b []byte) (int, error) {
 	return n, nil
 }
 
-// on is a terminal where typed is typed.
 func on(answers ...string) tty {
 	return tty{typed(answers...), io.Discard}
 }
 
-// TestChooseDatabase: on a terminal the database is picked from the
-// list; without one, moin names --db.
 func TestChooseDatabase(t *testing.T) {
 	ctx := withTerminal(t.Context(), typed("audit"), io.Discard)
 	if got, err := chooseDatabase(ctx, "shop", []string{"main", "audit"}); err != nil || got != "audit" {
@@ -111,9 +99,6 @@ func TestChooseDatabase(t *testing.T) {
 	}
 }
 
-// TestServerFlags: a command for one server names it with --server. Left
-// out without a terminal, moin stops with the command to type and your
-// servers. It never picks one and never acts.
 func TestServerFlags(t *testing.T) {
 	testLaptop(t)
 	for typed, want := range map[string]string{
@@ -137,8 +122,6 @@ func TestServerFlags(t *testing.T) {
 	}
 }
 
-// TestMissingWithoutTerminal: what a command needs and you left out is an
-// error that says what to pass, when there is no terminal to ask on.
 func TestMissingWithoutTerminal(t *testing.T) {
 	fakeSSH(t, "")
 	ctx := context.Background()
@@ -176,8 +159,6 @@ func TestMissingWithoutTerminal(t *testing.T) {
 	}
 }
 
-// TestAskAlert: on a terminal, moin asks where alerts go and the values
-// the flags left out. Who an email is from is a question Enter skips.
 func TestAskAlert(t *testing.T) {
 	var telegram alert.Destination
 	if err := askAlert(t.Context(), on("telegram", "123:abc", "-42"), &telegram); err != nil {
@@ -205,7 +186,6 @@ func TestAskAlert(t *testing.T) {
 	}
 }
 
-// TestAskLogin: the registry is asked, Enter takes ghcr.io, then the user.
 func TestAskLogin(t *testing.T) {
 	if got, err := askLogin(t.Context(), on("", "ada"), nil); err != nil || got != (daemon.Registry{Registry: "ghcr.io", User: "ada"}) {
 		t.Errorf("askLogin = %+v, %v", got, err)
@@ -218,8 +198,6 @@ func TestAskLogin(t *testing.T) {
 	}
 }
 
-// TestAskKeyFile: Enter takes ~/.ssh/id_ed25519.pub when it is there, and
-// a path with ~/ is in your home folder.
 func TestAskKeyFile(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -241,8 +219,6 @@ func TestAskKeyFile(t *testing.T) {
 	}
 }
 
-// TestWatcherConnectReadsTheToken: a token left out comes from stdin and
-// goes to the server on ssh's stdin, never as an argument.
 func TestWatcherConnectReadsTheToken(t *testing.T) {
 	dir := t.TempDir()
 	sent, runs := filepath.Join(dir, "sent"), filepath.Join(dir, "runs")
@@ -269,8 +245,6 @@ func TestWatcherConnectReadsTheToken(t *testing.T) {
 	}
 }
 
-// TestServerListsShowEveryServer: keys, registry and alerts without
-// --server show every server, each under its name. --server narrows it.
 func TestServerListsShowEveryServer(t *testing.T) {
 	fakeSSH(t, `["telegram 42"]`)
 	var out strings.Builder

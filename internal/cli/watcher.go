@@ -19,9 +19,6 @@ import (
 	"github.com/axadrn/moin/internal/watcher"
 )
 
-// watcherCommand is `moin watcher`, `watcher connect`, `watcher
-// disconnect` and `watcher logout`, on your laptop, and `moin watcher
-// run` and `moin watcher token`, on the machine that runs a watcher.
 func watcherCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	verb := ""
 	if len(args) > 0 {
@@ -49,17 +46,12 @@ func watcherCommand(ctx context.Context, args []string, stdin io.Reader, stdout 
 	return watcherList(ctx, args, stdout)
 }
 
-// serverWatchers is a server and the watchers it reports to, for
-// `moin watcher --json`.
 type serverWatchers struct {
 	Server   string   `json:"server"`
 	Watchers []string `json:"watchers"`
 	Error    string   `json:"error,omitempty"`
 }
 
-// watcherList is `moin watcher`: the watchers each server reports to,
-// and for moin cloud the plan, the days left of the trial and where to
-// pay.
 func watcherList(ctx context.Context, args []string, stdout io.Writer) error {
 	flags := newFlags("watcher", "watcher [--json], or watcher connect|disconnect|logout|run|token").withJSON()
 	if err := flags.parse(args); err != nil {
@@ -116,7 +108,6 @@ func watcherList(ctx context.Context, args []string, stdout io.Writer) error {
 	return nil
 }
 
-// printWatchers writes the table of servers and their watchers.
 func printWatchers(stdout io.Writer, servers []serverWatchers) {
 	rows := [][]string{}
 	for _, server := range servers {
@@ -140,8 +131,6 @@ func printWatchers(stdout io.Writer, servers []serverWatchers) {
 	table(stdout, []string{"SERVER", "WATCHERS"}, rows)
 }
 
-// printCloud writes your workspace in moin cloud: the plan, and where to
-// pay.
 func printCloud(stdout io.Writer, space cloudWorkspace) {
 	plan := space.Plan
 	if space.TrialDaysLeft > 0 {
@@ -156,11 +145,6 @@ func printCloud(stdout io.Writer, space cloudWorkspace) {
 	}
 }
 
-// watcherConnect is `moin watcher connect [<url> <token>] --server
-// <server>`: the server reports to the watcher at url from now on.
-// Without an address it is moin cloud, and the browser signs this laptop
-// in the first time. An address without its token asks for the token
-// without showing it, or reads it from stdin.
 func watcherConnect(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("watcher connect", "watcher connect [<url> <token>] --server <server>").withServer()
 	if err := flags.parse(args); err != nil {
@@ -188,9 +172,6 @@ func watcherConnect(ctx context.Context, args []string, stdin io.Reader, stdout 
 	return nil
 }
 
-// watcherDisconnect is `moin watcher disconnect [url] --server
-// <server>`: the server stops reporting there. Without an address it is
-// moin cloud.
 func watcherDisconnect(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("watcher disconnect", "watcher disconnect [url] --server <server> [--yes]").withServer().withYes()
 	if err := flags.parse(args); err != nil {
@@ -218,7 +199,6 @@ func watcherDisconnect(ctx context.Context, args []string, stdin io.Reader, stdo
 	return nil
 }
 
-// watcherRun runs the watcher until it is stopped.
 func watcherRun(ctx context.Context, args []string) error {
 	flags := newFlags("watcher run", "watcher run [--listen :8080] [--config "+watcher.DefaultConfig+"] [--dir "+watcher.DefaultDir+"]")
 	listen := flags.String("listen", ":8080", flags.does("listen"))
@@ -233,8 +213,6 @@ func watcherRun(ctx context.Context, args []string) error {
 	return watcher.Run(ctx, *listen, *config, *dir)
 }
 
-// askWatcherURL asks for the watcher's own address, which it cannot know:
-// on a terminal, or else an error that names --url.
 func askWatcherURL(ctx context.Context) (string, error) {
 	on, ok := onTerminal(ctx)
 	if !ok {
@@ -247,13 +225,8 @@ func askWatcherURL(ctx context.Context) (string, error) {
 	return address, err
 }
 
-// watcherToken prints a new token for a server: the line for the watcher's
-// config, or a whole starter config when there is none yet, and the
-// command that points the server at this watcher.
 func watcherToken(ctx context.Context, args []string, stdout io.Writer) error {
 	flags := newFlags("watcher token", "watcher token --server <server> [--url https://watcher.example.com] [--config "+watcher.DefaultConfig+"]")
-	// Not withServer: the server is a name you type freely, this machine
-	// has no list of servers.
 	server := flags.String("server", "", flags.does("server"))
 	address := flags.String("url", "", flags.does("url"))
 	path := flags.String("config", watcher.DefaultConfig, flags.does("config"))

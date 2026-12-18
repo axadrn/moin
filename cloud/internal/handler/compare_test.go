@@ -23,8 +23,6 @@ func serveCompare(path string) *httptest.ResponseRecorder {
 	return recorder
 }
 
-// TestComparePagesAnswer checks every competitor has its page and answers
-// every question, each with a source.
 func TestComparePagesAnswer(t *testing.T) {
 	if len(compare.Competitors) == 0 {
 		t.Fatal("no competitors")

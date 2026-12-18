@@ -15,7 +15,6 @@ import (
 	"github.com/axadrn/moin/internal/daemon"
 )
 
-// TestShellJoin: every word reaches the server as it is, quotes and all.
 func TestShellJoin(t *testing.T) {
 	words := []string{"psql", "-c", "select 'a'; drop table x", "$HOME", "it's"}
 	out, err := exec.Command("sh", "-c", "printf '%s\\n' "+shellJoin(words)).Output()
@@ -27,7 +26,6 @@ func TestShellJoin(t *testing.T) {
 	}
 }
 
-// TestGoArch knows the machines moin has builds for.
 func TestGoArch(t *testing.T) {
 	for machine, want := range map[string]string{"x86_64": "amd64", "aarch64\n": "arm64", "armv7l": ""} {
 		if got := goArch(machine); got != want {
@@ -36,8 +34,6 @@ func TestGoArch(t *testing.T) {
 	}
 }
 
-// TestOldDaemon: beta.37 and before have to go before a deploy; a newer
-// release and a build without one do not.
 func TestOldDaemon(t *testing.T) {
 	for version, want := range map[string]bool{"v1.0.0-beta.37": true, "v1.0.0-beta.9": true, "v1.0.0-beta.38": false, "v1.0.0": false, "dev": false, "": false} {
 		if got := oldDaemon(version); got != want {
@@ -46,7 +42,6 @@ func TestOldDaemon(t *testing.T) {
 	}
 }
 
-// TestReleaseNumber reads v3 and 3, nothing else.
 func TestReleaseNumber(t *testing.T) {
 	for text, want := range map[string]int{"v3": 3, "12": 12} {
 		if got, err := releaseNumber(text); err != nil || got != want {
@@ -60,7 +55,6 @@ func TestReleaseNumber(t *testing.T) {
 	}
 }
 
-// TestCatalog lists the apps built into moin, each with its pitch.
 func TestCatalog(t *testing.T) {
 	entries, err := catalogEntries()
 	if err != nil || len(entries) == 0 {
@@ -73,8 +67,6 @@ func TestCatalog(t *testing.T) {
 	}
 }
 
-// TestPickRelease: the cursor starts on the one before the live one, and
-// Enter takes it; another is picked by typing or moving to it.
 func TestPickRelease(t *testing.T) {
 	releases := []daemon.Release{
 		{DeployRecord: daemon.DeployRecord{Number: 5, Live: true, Commit: "3f2a9c1e0b4d"}},
@@ -92,8 +84,6 @@ func TestPickRelease(t *testing.T) {
 	}
 }
 
-// TestDeployNeedsTheApp: a catalog deploy names the app too. The folder
-// and the catalog never name it.
 func TestDeployNeedsTheApp(t *testing.T) {
 	runs := fakeSSH(t, `{"apps": []}`)
 	err := run(t.Context(), []string{"deploy", "--catalog", "umami", "--server", "prod"}, strings.NewReader(""), io.Discard)
@@ -105,8 +95,6 @@ func TestDeployNeedsTheApp(t *testing.T) {
 	}
 }
 
-// testLaptop gives the test a laptop of its own, which knows the servers
-// prod, my-server and web-1, each reached by its name.
 func testLaptop(t *testing.T) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
@@ -115,8 +103,6 @@ func testLaptop(t *testing.T) {
 	}
 }
 
-// fakeSSH puts an ssh in PATH that notes its arguments, one line per
-// run, in the file it returns, and answers out, on a test laptop.
 func fakeSSH(t *testing.T, out string) string {
 	testLaptop(t)
 	dir := t.TempDir()
@@ -129,8 +115,6 @@ func fakeSSH(t *testing.T, out string) string {
 	return runs
 }
 
-// TestQuietJSONNeverAsks: many servers at once run ssh in batch mode, so
-// none of them asks for a password on the terminal.
 func TestQuietJSONNeverAsks(t *testing.T) {
 	runs := fakeSSH(t, `{"total": 3}`)
 	var answer struct {
@@ -151,8 +135,6 @@ func TestQuietJSONNeverAsks(t *testing.T) {
 	}
 }
 
-// TestUpdateStopsOnAnOldDaemon: the daemon of beta.37 knows no `moin
-// here`, so update says how to remove it and runs nothing more.
 func TestUpdateStopsOnAnOldDaemon(t *testing.T) {
 	runs := fakeSSH(t, "x86_64\ndocker\n"+build.Name+" v1.0.0-beta.37\n")
 	err := updateServer(context.Background(), "prod", "", nil, io.Discard)
@@ -165,8 +147,6 @@ func TestUpdateStopsOnAnOldDaemon(t *testing.T) {
 	}
 }
 
-// TestUpdateStopsOnAnOldDocker: a server with a Docker older than moin
-// needs gets Docker's message, and nothing is put on it.
 func TestUpdateStopsOnAnOldDocker(t *testing.T) {
 	runs := fakeSSH(t, "")
 	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\ncase \"$*\" in *version*--format*) echo 27.5.1 ;; *) printf 'x86_64\\ndocker\\n" + build.Name + " dev\\n' ;; esac\n"
@@ -182,7 +162,6 @@ func TestUpdateStopsOnAnOldDocker(t *testing.T) {
 	}
 }
 
-// failingSSH puts an ssh in PATH that exits with code, on a test laptop.
 func failingSSH(t *testing.T, code int) {
 	testLaptop(t)
 	dir := t.TempDir()
@@ -193,9 +172,6 @@ func failingSSH(t *testing.T, code int) {
 	t.Setenv("PATH", dir)
 }
 
-// A server without moin says so and how to set it up, not exit status
-// 127. A server that does not answer to a batch call hints at a key
-// with a passphrase.
 func TestSSHErrors(t *testing.T) {
 	failingSSH(t, 127)
 	var answer any
@@ -210,8 +186,6 @@ func TestSSHErrors(t *testing.T) {
 	}
 }
 
-// A here command the server does not know the way the CLI sends it says
-// to update the server: the CLI is most likely newer.
 func TestHereUsageSaysUpdate(t *testing.T) {
 	err := here(t.Context(), []string{"bucket", "what"}, strings.NewReader(""), io.Discard)
 	if err == nil || !strings.Contains(err.Error(), "moin update --server <server>") {

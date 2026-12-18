@@ -14,16 +14,8 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// An app's env lives in one file on the server, apps/<app>/app.env, 0600,
-// with the values as they are now. No other file holds a value: the compose.json of a release
-// names it as ${NAME}, and Docker fills it in from app.env when it starts
-// the containers. Every release reads that file when it starts, a rollback
-// too, so a value replaced or removed is gone from the server.
-
-// envFile is the app's env file.
 func (a *apps) envFile(app string) string { return filepath.Join(a.appDir(app), "app.env") }
 
-// env reads the app's env, empty when it has none.
 func (a *apps) env(app string) (map[string]string, error) {
 	env, err := readEnvFile(a.envFile(app))
 	if errors.Is(err, os.ErrNotExist) {
@@ -32,9 +24,6 @@ func (a *apps) env(app string) (map[string]string, error) {
 	return env, err
 }
 
-// setEnv sets and removes env values of an app (EnvSet) and answers the
-// keys the file has now. The file is replaced in one step, so a deploy
-// reads it whole, before or after.
 func (a *apps) setEnv(request protocol.EnvSet) (protocol.AppEnv, error) {
 	if !protocol.ValidAppName(request.App) {
 		return protocol.AppEnv{}, errors.New("invalid app name")
@@ -61,10 +50,6 @@ func (a *apps) setEnv(request protocol.EnvSet) (protocol.AppEnv, error) {
 	return a.envKeys(request.App), nil
 }
 
-// makeSecrets gives each secret the compose file of the catalog app slug
-// needs a random value, when the app has none yet. The server makes them,
-// so they never leave it, and a newer version that asks for a new one
-// gets it on its update.
 func (a *apps) makeSecrets(app, slug string) error {
 	compose, ok := catalog.Compose(slug)
 	if !ok {
@@ -94,9 +79,6 @@ func (a *apps) makeSecrets(app, slug string) error {
 	return nil
 }
 
-// envKeys names the keys of the app's env file and when it last changed,
-// never a value. An app without one, or with one moin cannot read, has
-// none.
 func (a *apps) envKeys(app string) protocol.AppEnv {
 	keys := protocol.AppEnv{Keys: []string{}}
 	info, err := os.Stat(a.envFile(app))
@@ -113,7 +95,6 @@ func (a *apps) envKeys(app string) protocol.AppEnv {
 	return keys
 }
 
-// allEnvKeys names the env keys of every app on the server, by its folder.
 func (a *apps) allEnvKeys() map[string]protocol.AppEnv {
 	entries, _ := os.ReadDir(a.dir)
 	all := map[string]protocol.AppEnv{}
@@ -125,8 +106,6 @@ func (a *apps) allEnvKeys() map[string]protocol.AppEnv {
 	return all
 }
 
-// ensureEnv makes an empty env file for an app that has none, so every
-// release can name it.
 func (a *apps) ensureEnv(app string) error {
 	a.envMu.Lock()
 	defer a.envMu.Unlock()
@@ -136,7 +115,6 @@ func (a *apps) ensureEnv(app string) error {
 	return writeEnv(a.envFile(app), map[string]string{})
 }
 
-// readEnvFile reads an env file.
 func readEnvFile(file string) (map[string]string, error) {
 	body, err := os.ReadFile(file)
 	if err != nil {
@@ -149,20 +127,10 @@ func readEnvFile(file string) (map[string]string, error) {
 	return env, nil
 }
 
-// writeEnv replaces the env file with env, 0600, whole (writeWhole).
 func writeEnv(file string, env map[string]string) error {
 	return writeWhole(file, []byte(dotenv.Format(env)))
 }
 
-// envArgs are the --env-file arguments compose reads a compose file with,
-// to fill its ${NAME}: the .env in dir first, when there is one, then the
-// app's env, whose values win. dir is the source for the compose file of a
-// repo, and the release's folder for the compose.json moin runs, which
-// keeps a copy of the source's .env.
-//
-// The env goes to compose in a file, never in docker's own environment:
-// docker reads variables like DOCKER_CONFIG and DOCKER_HOST itself, so an
-// env var of the app could make it run another program, as root.
 func (a *apps) envArgs(app, dir string) []string {
 	var args []string
 	for _, file := range []string{filepath.Join(dir, ".env"), a.envFile(app)} {

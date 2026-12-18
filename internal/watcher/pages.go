@@ -11,9 +11,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// What the pages of pages.templ count and how they color it.
-
-// summary counts what a watcher's servers report, for the overview.
 type summary struct {
 	Servers, Silent       int
 	Apps, Stopped         int
@@ -21,11 +18,9 @@ type summary struct {
 	Databases, Fine       int
 	Domains, Up           int
 	KnocksToday, KnocksYr int64
-	// FirstRed is the first database with a problem.
-	FirstRed string
+	FirstRed              string
 }
 
-// summarize counts the servers, apps, databases and domains of servers.
 func summarize(servers []ServerView) summary {
 	var s summary
 	for _, server := range servers {
@@ -50,7 +45,6 @@ func summarize(servers []ServerView) summary {
 	return s
 }
 
-// serverCount counts one server.
 func serverCount(server ServerView) summary {
 	s := summary{Servers: 1}
 	if server.Knocks != nil {
@@ -82,8 +76,6 @@ func serverCount(server ServerView) summary {
 	return s
 }
 
-// serverState is the dot of a server: red when it is silent, open before
-// its first report, green while it reports.
 func serverState(server ServerView) components.State {
 	switch {
 	case server.Silent:
@@ -94,7 +86,6 @@ func serverState(server ServerView) components.State {
 	return components.StateLive
 }
 
-// serverWord is the word next to a server's dot.
 func serverWord(server ServerView) string {
 	switch {
 	case server.Silent:
@@ -105,8 +96,6 @@ func serverWord(server ServerView) string {
 	return "online"
 }
 
-// serverNote is what stands after a server's state on its page: its
-// version and its last report.
 func serverNote(server ServerView) string {
 	if server.Reported == "" {
 		return ""
@@ -114,8 +103,6 @@ func serverNote(server ServerView) string {
 	return server.Version + " · " + server.State
 }
 
-// needsYou is one line for each server that needs you, a link to its
-// page: "staging: 4 things need you".
 func needsYou(base string, servers []ServerView) []components.NoticeLine {
 	var lines []components.NoticeLine
 	for _, server := range servers {
@@ -130,8 +117,6 @@ func needsYou(base string, servers []ServerView) []components.NoticeLine {
 	return lines
 }
 
-// rowState is the one dot of a server on the overview: red with an
-// issue, green without.
 func rowState(issues int) components.State {
 	if issues > 0 {
 		return components.StateFailed
@@ -139,7 +124,6 @@ func rowState(issues int) components.State {
 	return components.StateLive
 }
 
-// issuesWord says how many issues a server has: "1 issue", "4 issues".
 func issuesWord(n int) string {
 	if n == 1 {
 		return "1 issue"
@@ -147,9 +131,6 @@ func issuesWord(n int) string {
 	return strconv.Itoa(n) + " issues"
 }
 
-// reportedLine is the version of a server and when it last reported:
-// "v1.0.0 · 4m ago", with "outdated, newest v1.2.0" between them when a
-// newer release is out.
 func reportedLine(server ServerView) string {
 	switch {
 	case server.Reported == "":
@@ -162,13 +143,10 @@ func reportedLine(server ServerView) string {
 	return server.Version + " · " + server.Reported
 }
 
-// serverHref is the page of a server, under base.
 func serverHref(base, name string) string {
 	return base + "/servers/" + name
 }
 
-// appState is the dot of an app: red when it is not fine, quiet while it
-// is stopped on purpose, green otherwise.
 func appState(app AppView) components.State {
 	switch {
 	case !app.OK:
@@ -179,8 +157,6 @@ func appState(app AppView) components.State {
 	return components.StateLive
 }
 
-// lineState is the dot of a domain or a database: red with a problem,
-// open while a domain was not visited yet, green otherwise.
 func lineState(line LineView) components.State {
 	switch {
 	case line.Problem != nil:
@@ -191,7 +167,6 @@ func lineState(line LineView) components.State {
 	return components.StateLive
 }
 
-// outageState is the dot of an outage: red while it lasts, quiet after.
 func outageState(open bool) components.State {
 	if open {
 		return components.StateFailed
@@ -199,8 +174,6 @@ func outageState(open bool) components.State {
 	return components.StateIdle
 }
 
-// checkState is the dot of a restore check: a quiet check when it
-// restored, red when not.
 func checkState(ok bool) components.State {
 	if ok {
 		return components.StateDone
@@ -208,13 +181,10 @@ func checkState(ok bool) components.State {
 	return components.StateFailed
 }
 
-// outageNote says how long an outage lasted, and why: "12 minutes so
-// far. DNS has no address."
 func outageNote(o OutageView) string {
 	return strings.TrimSpace(sentence(o.Lasted) + " " + sentence(o.Reason))
 }
 
-// newestChecks is the newest check of each database, newest first.
 func newestChecks(checks []CheckView) []CheckView {
 	seen := map[string]bool{}
 	var out []CheckView
@@ -228,18 +198,15 @@ func newestChecks(checks []CheckView) []CheckView {
 	return out
 }
 
-// first is at most n of list.
 func first[T any](list []T, n int) []T {
 	return list[:min(len(list), n)]
 }
 
-// database is one database of a server, with the app it belongs to.
 type database struct {
 	LineView
 	App string
 }
 
-// databasesOf are the databases of every app of a server.
 func databasesOf(server ServerView) []database {
 	var out []database
 	for _, app := range server.Apps {
@@ -250,9 +217,6 @@ func databasesOf(server ServerView) []database {
 	return out
 }
 
-// KnockBars are the ports with the most knocks today as Bars, at most n,
-// the most first: the name people know each by, its port numbers, its
-// knocks and its share of today.
 func KnockBars(k report.Knocks, n int) []components.BarRow {
 	type knock struct {
 		bar   components.BarRow
@@ -286,8 +250,6 @@ func KnockBars(k report.Knocks, n int) []components.BarRow {
 	return bars
 }
 
-// ServerPage is what the page of the server called name shows: the
-// server and its outages. ok is false when v has no server of that name.
 func (v View) ServerPage(name string) (p ServerProps, ok bool) {
 	i := slices.IndexFunc(v.Servers, func(s ServerView) bool { return s.Name == name })
 	if i < 0 {

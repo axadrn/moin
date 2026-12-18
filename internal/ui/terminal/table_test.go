@@ -5,7 +5,6 @@ import (
 	"testing"
 )
 
-// Columns line up under the header; with a width the last one is cut.
 func TestTable(t *testing.T) {
 	rows := [][]string{{"web-1", "shop", "https://shop.example.com"}, {"db", "crm", ""}}
 	for _, test := range []struct {

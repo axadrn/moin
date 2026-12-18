@@ -18,35 +18,20 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// A command for one app names the app with --app and its server with
-// --server, written out, like `moin logs --app shop --server web-1`. A
-// command for one server names it with --server, like `moin secure
-// --server web-1`. moin never guesses either from the folder you are in.
-// On a terminal a missing one is asked, with the picker, also when there
-// is one choice: moin never picks on its own. Without a terminal it stops
-// with the command to type and what there is to pick from. On a list both
-// narrow it.
-
-// errNoApp is what a server answers when it does not run the app.
 var errNoApp = errors.New("the server does not run the app")
 
-// noAppCode is the exit code of `moin here` for errNoApp.
 const noAppCode = 98
 
-// withServer adds --server, which names the server.
 func (f *flagSet) withServer() *flagSet {
 	f.serverFlag = f.String("server", "", flagServer.Does)
 	return f
 }
 
-// withApp adds --app and --server.
 func (f *flagSet) withApp() *flagSet {
 	f.appFlag = f.String("app", "", flagApp.Does)
 	return f.withServer()
 }
 
-// serverNamed is the server --server named, "" without it. parse made
-// sure this laptop has it.
 func (f *flagSet) serverNamed() string {
 	if f.serverFlag == nil {
 		return ""
@@ -54,7 +39,6 @@ func (f *flagSet) serverNamed() string {
 	return *f.serverFlag
 }
 
-// appNamed is the app --app named, "" without it.
 func (f *flagSet) appNamed() string {
 	if f.appFlag == nil {
 		return ""
@@ -62,10 +46,6 @@ func (f *flagSet) appNamed() string {
 	return *f.appFlag
 }
 
-// appFlags is the app of a command for one app, and the words after the
-// command, at most words of them, like the domain of `domains add`.
-// --app and --server are both needed: a missing one is asked on a
-// terminal, else it stops.
 func appFlags(ctx context.Context, flags *flagSet, words int) (app string, rest []string, err error) {
 	if flags.NArg() > words {
 		return "", nil, flags.wrong()
@@ -84,7 +64,6 @@ func appFlags(ctx context.Context, flags *flagSet, words int) (app string, rest 
 	return flags.appNamed(), flags.Args(), nil
 }
 
-// checkApp fails for a name that cannot be an app.
 func checkApp(name string) error {
 	if !protocol.ValidAppName(name) {
 		return fmt.Errorf("%q is not an app name: lowercase letters, digits and dashes", name)
@@ -92,10 +71,6 @@ func checkApp(name string) error {
 	return nil
 }
 
-// missing is for a command for one app without --app or --server. On a
-// terminal it asks for them, and sets the flags. Else it stops, and says
-// the command to type, with what was given, and what to pick from: the
-// apps on your servers, or the servers.
 func missing(ctx context.Context, flags *flagSet) error {
 	servers, err := loadServers()
 	if err != nil {
@@ -122,14 +97,9 @@ func missing(ctx context.Context, flags *flagSet) error {
 	return pickMissing(ctx, on, flags, rows)
 }
 
-// pickMissing asks for the server, then for the app on it, each when it
-// is missing, and sets the flags. It always asks, also with one choice:
-// moin never picks on its own. At the end it writes the whole command,
-// to type the next time. A server without apps stops.
 func pickMissing(ctx context.Context, on tty, flags *flagSet, rows []serverRow) error {
 	app := flags.appNamed()
 	if flags.serverNamed() != "" {
-		// The name it answered with, when it got a new one.
 		_ = flags.Set("server", rows[0].server)
 	} else {
 		server, err := pickServer(ctx, on, rows, app)
@@ -154,8 +124,6 @@ func pickMissing(ctx context.Context, on tty, flags *flagSet, rows []serverRow) 
 	return nil
 }
 
-// pickServer asks which server, each with how many apps it runs, or
-// "runs shop" where it runs app. It asks also with one server.
 func pickServer(ctx context.Context, on tty, rows []serverRow, app string) (string, error) {
 	var choices []terminal.Choice
 	for _, row := range rows {
@@ -175,13 +143,8 @@ func pickServer(ctx context.Context, on tty, rows []serverRow, app string) (stri
 	return choices[index].Name, nil
 }
 
-// newAppRow is the first row of the apps a deploy asks for.
 const newAppRow = "+ New app"
 
-// pickApp asks which of apps. With newApp, as for a deploy, the first
-// row is "+ New app", which the filter never hides. It asks for the
-// name, with newApp typed in, or what was typed when it matched no app.
-// A name of an app there already asks whether to update it.
 func pickApp(ctx context.Context, on tty, apps []daemon.AppStatus, newApp *string) (string, error) {
 	var choices []terminal.Choice
 	if newApp != nil {
@@ -197,7 +160,6 @@ func pickApp(ctx context.Context, on tty, apps []daemon.AppStatus, newApp *strin
 	if picked := choices[p.Picked()]; picked.Name != newAppRow {
 		return picked.Name, nil
 	}
-	// A name typed that matches no app is the new app's name.
 	name := cmp.Or(p.Typed(), *newApp)
 	for {
 		var err error
@@ -218,9 +180,6 @@ func pickApp(ctx context.Context, on tty, apps []daemon.AppStatus, newApp *strin
 	}
 }
 
-// stopMissing is the stop of a command for one app without --app or
-// --server: the command to type, with what was given, and what to pick
-// from, of the servers and what they answered.
 func stopMissing(flags *flagSet, servers []string, rows []serverRow) error {
 	app, server := flags.appNamed(), flags.serverNamed()
 	line := flags.line(cmp.Or(app, "<app>"), cmp.Or(server, "<server>"), flags.NArg())
@@ -264,11 +223,6 @@ func stopMissing(flags *flagSet, servers []string, rows []serverRow) error {
 	return errors.New(why)
 }
 
-// line is the command to type. It is built from the command's own
-// words, --app unless app is "", --server, and placeholders for
-// everything else, like <domain> or --db <name>: it never replays what
-// you typed, which may hold a secret. words is how many words came after
-// the command. A command for one server, app "", gets the words it needs.
 func (f *flagSet) line(app, server string, words int) string {
 	parts := append([]string{build.Name, f.Name()}, f.placeholders(words, app == "")...)
 	if app != "" {
@@ -296,9 +250,6 @@ func (f *flagSet) line(app, server string, words int) string {
 	return strings.Join(parts, " ")
 }
 
-// lineWith is line for a command for one app, with the flags it still
-// needs added, like --to <copy>. A flag that was given, empty, is in line
-// already: it is never added twice.
 func (f *flagSet) lineWith(app, server string, needs ...string) string {
 	line := f.line(app, server, 0)
 	for _, name := range needs {
@@ -311,10 +262,6 @@ func (f *flagSet) lineWith(app, server string, needs ...string) string {
 	return line
 }
 
-// placeholders stand for the words after the command, from the table of
-// commands, like <domain> or "<query>"; <…> where it has none. With fill,
-// fewer words than the command needs, like none for `keys rm`, get the
-// words it needs, so the line runs: `keys rm <name|fingerprint>`.
 func (f *flagSet) placeholders(words int, fill bool) []string {
 	var needs []string
 	for _, group := range commandTable {
@@ -337,8 +284,6 @@ func (f *flagSet) placeholders(words int, fill bool) []string {
 	return slices.Repeat([]string{"<…>"}, words)
 }
 
-// valueOf stands for the value of a flag, from the table of commands,
-// like <name>; <…> where it has none.
 func (f *flagSet) valueOf(name string) string {
 	if row := f.row(); row != nil {
 		for _, each := range row.Flags {
@@ -350,8 +295,6 @@ func (f *flagSet) valueOf(name string) string {
 	return "<…>"
 }
 
-// onApp runs do on the server --server names. A server that does not run
-// app stops with the servers that do.
 func onApp(ctx context.Context, flags *flagSet, app string, do func(server string) error) error {
 	server := flags.serverNamed()
 	err := do(server)
@@ -374,12 +317,6 @@ func onApp(ctx context.Context, flags *flagSet, app string, do func(server strin
 	return fmt.Errorf("%s does not run %s. %s runs on %s. Type: `%s`", server, app, app, strings.Join(runs, ", "), flags.line(app, runs[0], flags.NArg()))
 }
 
-// eachApp runs do for each app of a list: the one --app and --server
-// name, else every app on your servers, or those --app or --server
-// narrow it to. A server that does not answer, and an app do fails
-// for, are said on stderr: the list shows the others. When no server
-// answered, or do failed for every app, it fails too: that is no empty
-// list.
 func eachApp(ctx context.Context, flags *flagSet, do func(server, app string) error) error {
 	if flags.NArg() > 0 {
 		return flags.wrong()
@@ -419,14 +356,11 @@ func eachApp(ctx context.Context, flags *flagSet, do func(server, app string) er
 		}
 	}
 	if (answered == 0 && len(servers) > 0) || (apps > 0 && failed == apps) {
-		// It is said above, per server or per app.
 		return errReported
 	}
 	return nil
 }
 
-// listTarget is the --app and --server of a command a list hints at:
-// the one app it shows, or placeholders, never one of many.
 func listTarget(server, app string, many bool) string {
 	if many {
 		return "--app <app> --server <server>"
@@ -434,8 +368,6 @@ func listTarget(server, app string, many bool) string {
 	return "--app " + app + " --server " + server
 }
 
-// noApps is what a list says when it found no app: none yet, or none
-// that --app or --server name.
 func noApps(flags *flagSet, what string) string {
 	app, server := flags.appNamed(), flags.serverNamed()
 	switch {
@@ -449,10 +381,6 @@ func noApps(flags *flagSet, what string) string {
 	return "No apps yet, so no " + what + "."
 }
 
-// serverFlags is the server of a command for one server, which --server
-// names, and the words after the command, at most words of them, like
-// the file of `keys add`. Without --server it is asked on a terminal.
-// Else it stops with the command to type and your servers.
 func serverFlags(ctx context.Context, flags *flagSet, words int) (server string, rest []string, err error) {
 	if flags.NArg() > words {
 		return "", nil, flags.wrong()
@@ -489,8 +417,6 @@ func serverFlags(ctx context.Context, flags *flagSet, words int) (server string,
 	return server, flags.Args(), nil
 }
 
-// listedServer is the server a list of servers hints at: the one it
-// shows, or a placeholder, never one of many.
 func listedServer(first string, many int) string {
 	if many > 1 {
 		return "<server>"
@@ -498,8 +424,6 @@ func listedServer(first string, many int) string {
 	return first
 }
 
-// listServers is the servers of a list: the one --server names, else
-// every server of this laptop.
 func listServers(flags *flagSet) ([]string, error) {
 	if flags.NArg() > 0 {
 		return nil, flags.wrong()
@@ -510,11 +434,6 @@ func listServers(flags *flagSet) ([]string, error) {
 	return loadServers()
 }
 
-// eachServer asks each server of a list `moin here <args>`, all at once,
-// and runs do with each answer, in the order of listServers. A server
-// that does not answer is said on stderr. One server may ask for a
-// password, several never do: their questions would fight over the
-// terminal.
 func eachServer[T any](ctx context.Context, flags *flagSet, args []string, do func(server string, answer T)) error {
 	servers, err := listServers(flags)
 	if err != nil {
@@ -534,13 +453,11 @@ func eachServer[T any](ctx context.Context, flags *flagSet, args []string, do fu
 	}
 	wait.Wait()
 	if len(servers) == 1 && errs[0] != nil {
-		// What the server said is on the screen already.
 		return errs[0]
 	}
 	answered := 0
 	for i, server := range servers {
 		if errors.As(errs[i], new(exitCode)) {
-			// moin on the server said why, but quietly: one server shows it.
 			errs[i] = fmt.Errorf("%s did not answer. See why: `%s`", server, flags.line("", server, 0))
 		}
 		if errs[i] != nil {
@@ -551,7 +468,6 @@ func eachServer[T any](ctx context.Context, flags *flagSet, args []string, do fu
 		do(server, answers[i])
 	}
 	if answered == 0 && len(servers) > 0 {
-		// No server answered, which is no empty list. It is said above.
 		return errReported
 	}
 	return nil

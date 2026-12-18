@@ -10,14 +10,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// Home is the landing page, top to bottom: the promise and a real
-// deploy; how nothing gets lost; real posts that say the problem; the
-// knocks the site's own server dropped, as proof; zero trust, how nobody
-// gets in; the others; the numbers we have; the three ways to run moin,
-// with their prices; the newest guides; the story; the way in.
-// Every part shows a real thing moin prints, sends or counts. posts are
-// the posts from X, knocks the site's own server's (nil: none), numbers
-// what moin counted, guides the newest guides.
 templ Home(posts []tweets.Tweet, knocks *HomeKnocks, numbers *HomeNumbers, guides []service.Guide) {
 	@layouts.Home(layouts.SEOProps{
 		Title:       "Deploy anything. Lose nothing.",
@@ -53,24 +45,20 @@ templ Home(posts []tweets.Tweet, knocks *HomeKnocks, numbers *HomeNumbers, guide
 	}
 }
 
-// homePrimary is the one main button of the page.
 templ homePrimary() {
 	@components.Button(components.ButtonProps{Kind: components.Primary, Href: "/docs/getting-started"}) {
 		Get started
 	}
 }
 
-// homeTrial is the line under every button that starts moin cloud.
 const homeTrial = "30 days free. No card."
 
-// homeStart is the button that starts moin cloud.
 templ homeStart() {
 	@components.Button(components.ButtonProps{Href: "/login"}) {
 		Start free
 	}
 }
 
-// homeStar is the quiet button to the source.
 templ homeStar() {
 	@components.Button(components.ButtonProps{Href: layouts.GitHubURL}) {
 		<i class="moin-icon moin-icon-git-hub"></i>
@@ -78,14 +66,10 @@ templ homeStar() {
 	}
 }
 
-// homeInstall is the line that installs the CLI.
 func homeInstall(site string) string {
 	return "curl -fsSL " + site + "/cli.sh | sh"
 }
 
-// ---------------------------------------------------------------- hero
-// HomeHero is the first screen: the promise, the two commands, and a real
-// first deploy below them.
 templ HomeHero() {
 	<section class="moin-hero">
 		<div class="moin-page">
@@ -111,7 +95,6 @@ templ HomeHero() {
 	</section>
 }
 
-// homeDeploy is a new server and a first deploy, as the CLI prints them.
 var homeDeploy = []components.TerminalLine{
 	{Kind: "prompt", Text: "$ moin servers add root@203.0.113.7"},
 	{Kind: "ask", Text: "? Name for this server, like web-1? my-server"},
@@ -127,10 +110,6 @@ var homeDeploy = []components.TerminalLine{
 	{Kind: "hint", Text: "  Postgres found. No backup yet: moin backups set --server my-server --bucket <name>"},
 }
 
-// ---------------------------------------------------------------- lose nothing
-// HomeLoseNothing shows the promise as moin keeps it: the backups of an
-// app, proven this morning, and the watcher's chat with the alerts it
-// sent.
 templ HomeLoseNothing() {
 	<section id="backups" class="moin-band">
 		@components.BandHead(components.BandHeadProps{Title: "Lose nothing.", Line: "Every day, moin restores a backup. And proves it."})
@@ -147,8 +126,6 @@ templ HomeLoseNothing() {
 	</section>
 }
 
-// homeBackups is `moin backups --app my-app --server my-server`, as the CLI prints it, for an app
-// with two copies so far.
 var homeBackups = []components.TerminalLine{
 	{Kind: "prompt", Text: "$ moin backups --app my-app --server my-server"},
 	{Kind: "prompt", Text: "my-app on my-server"},
@@ -160,8 +137,6 @@ var homeBackups = []components.TerminalLine{
 	{Kind: "hint", Text: "  Go back to one with moin backups restore --app my-app --server my-server --to <copy>"},
 }
 
-// homeChat is the watcher's chat in Telegram: two alerts, as the watcher
-// and a daemon send them, the newest at the bottom.
 templ homeChat() {
 	<figure class="moin-chat" aria-label="Alerts from the watcher in Telegram">
 		<figcaption class="moin-row" data-gap="3">
@@ -178,8 +153,6 @@ templ homeChat() {
 	</figure>
 }
 
-// homeAlert is one alert in the chat: its title, its lines and when it
-// came. The red dot is the alert's 🔴.
 templ homeAlert(title, text, at string) {
 	<div class="moin-chat-message">
 		<p class="moin-strong">
@@ -190,9 +163,6 @@ templ homeAlert(title, text, at string) {
 	</div>
 }
 
-// ---------------------------------------------------------------- nobody gets in
-// HomeNobodyGetsIn is the shape of moin: commands go in over SSH, reports
-// go out, and nothing comes back the other way.
 templ HomeNobodyGetsIn() {
 	<section id="security" class="moin-band">
 		@components.BandHead(components.BandHeadProps{Title: "Zero trust deploys.", Line: "No dashboard holds a key to your server. Not even ours."})
@@ -212,8 +182,6 @@ templ HomeNobodyGetsIn() {
 	</section>
 }
 
-// homeRoads draws the two one-way roads: laptop to server over SSH, server
-// to watcher and bucket, arrows one way only.
 templ homeRoads() {
 	<svg class="moin-roads" viewBox="0 0 960 220" role="img" aria-label="Your laptop sends commands to your server over SSH. The server sends reports to a watcher and copies to your bucket. Nothing goes back.">
 		<defs>
@@ -246,7 +214,6 @@ templ homeRoads() {
 	</svg>
 }
 
-// homeRoadsTall is homeRoads for a phone: the same roads, top to bottom.
 templ homeRoadsTall() {
 	<svg class="moin-roads" data-tall viewBox="0 0 360 430" role="img" aria-label="Your laptop sends commands to your server over SSH. The server sends reports to a watcher and copies to your bucket. Nothing goes back.">
 		<defs>
@@ -277,7 +244,6 @@ templ homeRoadsTall() {
 	</svg>
 }
 
-// homeGuides is the newest guides, as the list /guides shows.
 templ homeGuides(guides []service.Guide) {
 	<section id="guides" class="moin-band">
 		@components.BandHead(components.BandHeadProps{Title: "Guides.", Line: "Step by step on your own server."})
@@ -286,9 +252,6 @@ templ homeGuides(guides []service.Guide) {
 	</section>
 }
 
-// ---------------------------------------------------------------- end
-// HomeStory is the name and where it comes from, in the one card with
-// more room, over the wall of containers. To read, nothing to press.
 templ HomeStory() {
 	<section class="moin-band">
 		@components.Card(components.CardProps{Roomy: true}) {
@@ -315,8 +278,6 @@ templ HomeStory() {
 	</section>
 }
 
-// HomeEnd is the end of the page, the way in: the promise, the line that
-// installs the CLI, the main button and the start of moin cloud.
 templ HomeEnd() {
 	<section id="start" class="moin-band">
 		<div class="moin-stack moin-band-head">

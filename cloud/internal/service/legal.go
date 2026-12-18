@@ -11,20 +11,16 @@ import (
 	"github.com/axadrn/moin/cloud/internal/markdown"
 )
 
-// LegalPage is the terms or the privacy policy, from legal/<slug>.md.
 type LegalPage struct {
 	Title       string
 	Description string
 	Slug        string
 	Content     string
-	// LastUpdated is the date as the file writes it, like November 25, 2026.
 	LastUpdated string
 }
 
 var legalSlug = regexp.MustCompile(`^[a-z-]+$`)
 
-// ReadLegalPage reads one legal page. {{support_email}} in it becomes
-// brand.SupportEmail.
 func ReadLegalPage(files fs.FS, slug string) (*LegalPage, error) {
 	if !legalSlug.MatchString(slug) {
 		return nil, fmt.Errorf("no legal page %q", slug)

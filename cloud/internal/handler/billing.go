@@ -15,8 +15,6 @@ import (
 	"github.com/axadrn/moin/internal/build"
 )
 
-// Subscribe sends the browser to Stripe's checkout, for a monthly or a
-// yearly subscription. A paid workspace goes to the portal instead.
 func (c *Cloud) Subscribe(w http.ResponseWriter, r *http.Request) {
 	space, ok := c.signedIn(r)
 	if !ok || !c.sameOrigin(r) {
@@ -49,9 +47,6 @@ func (c *Cloud) Subscribe(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, address, http.StatusSeeOther)
 }
 
-// Billing sends the browser to Stripe's customer portal: invoices, the
-// card, cancel. Without a customer in Stripe there is nothing to show
-// yet, so it goes back to /cloud.
 func (c *Cloud) Billing(w http.ResponseWriter, r *http.Request) {
 	space, ok := c.signedIn(r)
 	if !ok {
@@ -71,10 +66,6 @@ func (c *Cloud) Billing(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, address, http.StatusSeeOther)
 }
 
-// StripeWebhook takes what Stripe tells: a checkout is done, a
-// subscription changed or ended. Each event only names the subscription;
-// moin cloud reads it from Stripe, so a late or doubled event changes
-// nothing. An answer that is not 2xx makes Stripe send it again.
 func (c *Cloud) StripeWebhook(w http.ResponseWriter, r *http.Request) {
 	if c.Stripe == nil {
 		http.NotFound(w, r)
@@ -90,8 +81,6 @@ func (c *Cloud) StripeWebhook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	// The object is a checkout or a subscription. Of a checkout, the
-	// subscription it made counts, and the workspace that started it.
 	var object struct {
 		ID                string `json:"id"`
 		Subscription      string `json:"subscription"`
@@ -124,9 +113,6 @@ func (c *Cloud) StripeWebhook(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// applySubscription sets the plan of the workspace a subscription
-// belongs to. That is the workspace of its customer first, as an
-// imported one has, else the one that started the checkout.
 func (c *Cloud) applySubscription(ctx context.Context, sub stripe.Subscription, workspaceID string) error {
 	space, err := c.store.ByStripeCustomer(sub.Customer)
 	if notFound(err) {
@@ -150,15 +136,10 @@ func (c *Cloud) applySubscription(ctx context.Context, sub stripe.Subscription, 
 	status := space.Status
 	switch sub.Status {
 	case "active", "trialing", "past_due":
-		// past_due: Stripe tries the card again for a while first.
 		status = "paid"
 	case "incomplete":
-		// The first payment still waits.
 		return nil
 	default:
-		// canceled, unpaid, incomplete_expired, paused. Only the
-		// workspace's own subscription ends it, and only a paid one: a
-		// trial stays a trial.
 		if !ours || space.Status != "paid" {
 			return nil
 		}
@@ -177,8 +158,6 @@ func (c *Cloud) applySubscription(ctx context.Context, sub stripe.Subscription, 
 	return nil
 }
 
-// cancelSubscription ends the subscription of a workspace that is being
-// deleted, and says so by mail.
 func (c *Cloud) cancelSubscription(ctx context.Context, space workspace.Workspace) error {
 	if space.Status != "paid" || space.StripeSubscription == "" {
 		return nil
@@ -195,15 +174,12 @@ func (c *Cloud) cancelSubscription(ctx context.Context, space workspace.Workspac
 	return nil
 }
 
-// mail sends one mail; one that does not go out is only logged.
 func (c *Cloud) mail(ctx context.Context, to, subject, text string) {
 	if err := c.mailer.Send(ctx, mailer.Message{To: to, Subject: subject, Text: text}); err != nil {
 		slog.Error("mail not sent", "subject", subject, "error", err)
 	}
 }
 
-// billingURL is where `moin cloud` sends you about money: the portal once
-// Stripe knows you, else /cloud to subscribe.
 func (c *Cloud) billingURL(space workspace.Workspace) string {
 	if space.StripeCustomer != "" {
 		return c.appURL + "/cloud/billing"

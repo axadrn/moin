@@ -11,9 +11,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/markdown"
 )
 
-// Guide is one guide: the steps for one thing people search for, a
-// Markdown file in guides/, named after its address, with its title,
-// description and date on top.
 type Guide struct {
 	Slug        string
 	Title       string
@@ -22,8 +19,6 @@ type Guide struct {
 	HTML        string
 }
 
-// Guides reads guides/ in files, newest first. A file without a title, a
-// description or a date stops the site, so no guide goes out half done.
 func Guides(files fs.FS) ([]Guide, error) {
 	names, err := fs.Glob(files, "guides/*.md")
 	if err != nil {
@@ -60,7 +55,6 @@ func Guides(files fs.FS) ([]Guide, error) {
 	return guides, nil
 }
 
-// GuideBySlug is one guide, or false.
 func GuideBySlug(guides []Guide, slug string) (Guide, bool) {
 	for _, guide := range guides {
 		if guide.Slug == slug {

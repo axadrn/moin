@@ -18,7 +18,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// fake is a CLI whose functions answer from memory and note what ran.
 type fake struct {
 	restarted  []string
 	rolledBack []string
@@ -87,15 +86,12 @@ func (f *fake) cli() CLI {
 	}
 }
 
-// onlyProd is the fake CLI with one server, prod.
 func onlyProd() CLI {
 	cli := (&fake{}).cli()
 	cli.Servers = []string{"prod"}
 	return cli
 }
 
-// start is the screen after prod answered with shop and blog, and web-1
-// did not answer.
 func start(t *testing.T, f *fake) *model {
 	t.Helper()
 	m := newModel(t.Context(), f.cli())
@@ -112,7 +108,6 @@ func start(t *testing.T, f *fake) *model {
 	return m
 }
 
-// press sends one key, like "r", "enter" or "down".
 func press(m *model, key string) tea.Cmd {
 	special := map[string]rune{"enter": tea.KeyEnter, "esc": tea.KeyEscape, "up": tea.KeyUp, "down": tea.KeyDown}
 	msg := tea.KeyPressMsg{Text: key}
@@ -125,7 +120,6 @@ func press(m *model, key string) tea.Cmd {
 	return cmd
 }
 
-// picker is the picker open in a window, or nil.
 func picker(m *model) *terminal.Picker {
 	if m.asking == nil {
 		return nil
@@ -134,7 +128,6 @@ func picker(m *model) *terminal.Picker {
 	return p
 }
 
-// question is the yes-or-no question open in a window, or "".
 func question(m *model) string {
 	if m.asking == nil {
 		return ""
@@ -145,8 +138,6 @@ func question(m *model) string {
 	return ""
 }
 
-// run runs cmd and gives each message it returns to the model, the way
-// Bubble Tea does.
 func run(m *model, cmd tea.Cmd) {
 	if cmd == nil {
 		return
@@ -211,8 +202,6 @@ func TestSelectionMovesAndStaysAtTheEnds(t *testing.T) {
 	}
 }
 
-// A server that answers with a new name, after a rename on another
-// laptop: the list follows, and the selection stays on its app.
 func TestAServerFollowsItsNewName(t *testing.T) {
 	m := start(t, &fake{})
 	press(m, "down")
@@ -390,7 +379,6 @@ func TestEnterShowsTheLogs(t *testing.T) {
 	if m.app == nil || m.app.key != (appKey{"prod", "shop"}) {
 		t.Fatalf("app screen = %+v, want shop", m.app)
 	}
-	// The first line, then the second, as Bubble Tea would deliver them.
 	_, next := m.Update(follow())
 	m.Update(next())
 	if got := strings.Join(m.app.logs, "|"); got != "listening on :8080|GET / 200" {
@@ -544,7 +532,6 @@ func TestCloudCopiesShowWithoutBucket(t *testing.T) {
 	if strings.Contains(backupsView, "no copy yet") || !strings.Contains(backupsView, "moin cloud") {
 		t.Errorf("backups tab misses cloud copy or says no copy yet:\n%s", backupsView)
 	}
-	// Picking a moin cloud copy points to the CLI restore (needs backup key).
 	press(m, "enter")
 	press(m, "enter")
 	if m.asking != nil || !strings.Contains(m.message, "moin backups restore --app crm --server prod --to 20261129T050000Z-1") {
@@ -585,9 +572,6 @@ func TestStoppedAppIsNotCrashedAndNotInNeeds(t *testing.T) {
 	}
 }
 
-// A server that runs an older moin than the newest release says so in
-// its facts, with the newest and the command that updates it, within the
-// right pane of an 80-column terminal. One that runs the newest does not.
 func TestServerOutdated(t *testing.T) {
 	update := func(server string) []string { return []string{"moin update", "moin update --server " + server} }
 	cli := (&fake{}).cli()
@@ -603,7 +587,6 @@ func TestServerOutdated(t *testing.T) {
 			t.Errorf("the facts of server-1 do not show %q:\n%s", want, facts)
 		}
 	}
-	// The CLI updates itself first, on a line of its own.
 	if !strings.Contains(lines[5], "moin update") || strings.Contains(lines[5], "server-1") {
 		t.Errorf("line 5 = %q, want moin update", lines[5])
 	}

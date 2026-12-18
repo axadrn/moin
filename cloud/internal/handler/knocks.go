@@ -10,9 +10,6 @@ import (
 	"github.com/axadrn/moin/internal/report"
 )
 
-// sampleKnocks stand in for the knocks of the site's own server in
-// development, so the section can be seen before a real count exists.
-// The page marks them as sample data; production never shows them.
 var sampleKnocks = report.Knocks{
 	Today: 1843,
 	Year:  212_904,
@@ -23,9 +20,6 @@ var sampleKnocks = report.Knocks{
 	},
 }
 
-// SiteKnocks are the knocks of the site's own server, the one
-// KNOCKS_SERVER names, as its last report to moin cloud said. Without a
-// count, in development, sample numbers stand in. nil: nothing to show.
 func (c *Cloud) SiteKnocks(workspaceID, server string, development bool) func() *pages.HomeKnocks {
 	return func() *pages.HomeKnocks {
 		if knocks := c.knocksOf(workspaceID, server); knocks != nil {
@@ -38,8 +32,6 @@ func (c *Cloud) SiteKnocks(workspaceID, server string, development bool) func() 
 	}
 }
 
-// knocksOf are the knocks of one server of a workspace, when it reports
-// and counted some today. A silent server's numbers are old: none.
 func (c *Cloud) knocksOf(workspaceID, server string) *report.Knocks {
 	if workspaceID == "" {
 		return nil
@@ -57,9 +49,6 @@ func (c *Cloud) knocksOf(workspaceID, server string) *report.Knocks {
 	return nil
 }
 
-// sampleDownloads and sampleTotals stand in for the downloads on GitHub
-// and the counts of moin cloud in development. The page marks them as
-// sample data.
 const sampleDownloads = 4212
 
 var sampleTotals = counts.Totals{
@@ -69,14 +58,8 @@ var sampleTotals = counts.Totals{
 	Apps:    143,
 }
 
-// numbersShowAt is how many downloads it takes before the landing page
-// shows its numbers: fewer would read as empty.
 const numbersShowAt = 100
 
-// SiteNumbers are the numbers of the landing page: the stars and the
-// downloads on GitHub, and what moin cloud counted. nil: not yet, below
-// numbersShowAt downloads. Development always shows them, sample numbers
-// marked as such.
 func (c *Cloud) SiteNumbers(development bool) func() *pages.HomeNumbers {
 	return func() *pages.HomeNumbers {
 		if development {

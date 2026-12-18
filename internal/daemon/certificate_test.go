@@ -18,9 +18,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// A deploy waits only for the addresses the deploy before did not have:
-// a redeploy waits for nothing, a new domain waits alone. Behind a
-// Cloudflare Tunnel nothing waits.
 func TestOnlyNewAddressesWaitForTheirCertificate(t *testing.T) {
 	fastCertificates(t)
 	a := newApps(t.TempDir())
@@ -49,15 +46,12 @@ func TestOnlyNewAddressesWaitForTheirCertificate(t *testing.T) {
 	}
 }
 
-// fastCertificates makes the wait short for a test.
 func fastCertificates(t *testing.T) {
 	wait, tick := certificateWait, certificateTick
 	certificateWait, certificateTick = 50*time.Millisecond, time.Millisecond
 	t.Cleanup(func() { certificateWait, certificateTick = wait, tick })
 }
 
-// Addresses whose certificates are there wait for nothing and say
-// nothing.
 func TestCertificatesThereWaitForNothing(t *testing.T) {
 	fastCertificates(t)
 	var hosts, lines []string
@@ -75,7 +69,6 @@ func TestCertificatesThereWaitForNothing(t *testing.T) {
 	}
 }
 
-// A new address waits until Let's Encrypt answers, and says so once.
 func TestCertificateWaitEndsWhenItComes(t *testing.T) {
 	fastCertificates(t)
 	certificateWait = time.Minute
@@ -98,8 +91,6 @@ func TestCertificateWaitEndsWhenItComes(t *testing.T) {
 	}
 }
 
-// When the time is up, the deploy ends with the addresses still without a
-// certificate, and asks no more for those that have one.
 func TestCertificateWaitEndsInTime(t *testing.T) {
 	fastCertificates(t)
 	asked := map[string]int{}
@@ -119,7 +110,6 @@ func TestCertificateWaitEndsInTime(t *testing.T) {
 	}
 }
 
-// A deploy whose command stops stops waiting.
 func TestCertificateWaitStopsWithTheDeploy(t *testing.T) {
 	fastCertificates(t)
 	certificateWait = time.Minute
@@ -132,8 +122,6 @@ func TestCertificateWaitStopsWithTheDeploy(t *testing.T) {
 	}
 }
 
-// A self-signed certificate, like the one the proxy serves until Let's
-// Encrypt answers, does not count.
 func TestASelfSignedCertificateFails(t *testing.T) {
 	server := httptest.NewUnstartedServer(http.NotFoundHandler())
 	server.Config.ErrorLog = log.New(io.Discard, "", 0)

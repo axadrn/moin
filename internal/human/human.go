@@ -1,5 +1,3 @@
-// Package human writes times, sizes and durations the way people read
-// them, the same on the web, in the CLI, the TUI and MCP.
 package human
 
 import (
@@ -8,8 +6,6 @@ import (
 	"time"
 )
 
-// Ago is how long ago t was, short: "just now", "4m ago", "3h ago",
-// "12d ago", and the date after 60 days, "Jan 2, 2006".
 func Ago(t, now time.Time) string {
 	age := now.Sub(t)
 	switch {
@@ -25,8 +21,6 @@ func Ago(t, now time.Time) string {
 	return t.Format("Jan 2, 2006")
 }
 
-// Size is a number of bytes: "512 B", "1.5 KB", "38 GB". One decimal
-// below 10, whole numbers above, 1024 bytes to a KB.
 func Size(bytes float64) string {
 	units := []string{"B", "KB", "MB", "GB", "TB", "PB"}
 	unit := 0
@@ -40,8 +34,6 @@ func Size(bytes float64) string {
 	return fmt.Sprintf("%.1f %s", bytes, units[unit])
 }
 
-// Duration is a length of time in its two largest units: "850ms", "16s",
-// "2m 5s", "3h 10m", "3d 4h". A zero second unit is left out: "2m", "3h".
 func Duration(d time.Duration) string {
 	d = max(0, d)
 	switch {
@@ -57,7 +49,6 @@ func Duration(d time.Duration) string {
 	return pair(int(d.Hours())/24, "d", int(d.Hours())%24, "h")
 }
 
-// pair is "3h 10m", or "3h" when the small part is zero.
 func pair(big int, bigUnit string, small int, smallUnit string) string {
 	if small == 0 {
 		return fmt.Sprintf("%d%s", big, bigUnit)
@@ -65,7 +56,6 @@ func pair(big int, bigUnit string, small int, smallUnit string) string {
 	return fmt.Sprintf("%d%s %d%s", big, bigUnit, small, smallUnit)
 }
 
-// Count is a whole number with a comma every three digits: "4,812".
 func Count(n int64) string {
 	digits := strconv.FormatInt(n, 10)
 	for i := len(digits) - 3; i > 0 && digits[i-1] != '-'; i -= 3 {
@@ -74,8 +64,6 @@ func Count(n int64) string {
 	return digits
 }
 
-// Knocks is the knocks a firewall dropped today: "4,812 knocks today,
-// all dropped".
 func Knocks(today int64) string {
 	if today == 1 {
 		return "1 knock today, dropped"
@@ -83,8 +71,6 @@ func Knocks(today int64) string {
 	return Count(today) + " knocks today, all dropped"
 }
 
-// Counted is a number of things in words: one for 1, like "1 app", many
-// for every other number, like "3 apps" or "0 copies".
 func Counted[N int | int64](n N, one, many string) string {
 	if n == 1 {
 		return fmt.Sprintf("%d %s", n, one)

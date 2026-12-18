@@ -12,71 +12,41 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// Status is what runs on this server, for `moin` and `moin apps` on your
-// laptop.
 type Status struct {
-	// Name is the server's own name, "" for a server that has none yet or
-	// a moin before it said it. The laptop follows it.
-	Name     string      `json:"name"`
-	Version  string      `json:"version"`
-	Apps     []AppStatus `json:"apps"`
-	Watchers []string    `json:"watchers"`
-	// Needs is what on this server needs you now.
-	Needs []Need `json:"needs,omitempty"`
-	// PublicSSH: port 22 is open to the internet.
-	PublicSSH bool `json:"public_ssh"`
-	// Tunnel: the web comes through a Cloudflare Tunnel, not on ports 80
-	// and 443. A server before beta.41 says nothing: nil.
-	Tunnel *bool `json:"tunnel"`
-	// KnocksToday is how many connections the firewall dropped today.
-	KnocksToday int64 `json:"knocks_today"`
+	Name        string      `json:"name"`
+	Version     string      `json:"version"`
+	Apps        []AppStatus `json:"apps"`
+	Watchers    []string    `json:"watchers"`
+	Needs       []Need      `json:"needs,omitempty"`
+	PublicSSH   bool        `json:"public_ssh"`
+	Tunnel      *bool       `json:"tunnel"`
+	KnocksToday int64       `json:"knocks_today"`
 }
 
-// NoWatcher is what moin says of a server no watcher watches.
 const NoWatcher = "none: nobody notices when it is gone"
 
-// Need is one thing that needs you, and the command that settles it.
 type Need struct {
 	Text    string `json:"text"`
 	Command string `json:"command"`
-	// Soft is a note, not a problem: nothing is broken, but it could be
-	// safer.
-	Soft bool `json:"soft,omitempty"`
+	Soft    bool   `json:"soft,omitempty"`
 }
 
-// AppStatus is one app: its live release, whether its containers run, and
-// its addresses.
 type AppStatus struct {
-	Name    string `json:"name"`
-	Release int    `json:"release"`
-	Running bool   `json:"running"`
-	// Stopped: it does not run because you stopped it, with `moin stop`.
-	Stopped   bool     `json:"stopped,omitempty"`
-	Addresses []string `json:"addresses"`
-	// Password: the app asks every visitor for its password.
-	Password bool `json:"password,omitempty"`
-	// Catalog is the catalog app it runs, "" for your own; Version its
-	// VERSION, like latest or 2.15.1.
-	Catalog string `json:"catalog,omitempty"`
-	Version string `json:"version,omitempty"`
-	// Commit is the commit the live release runs, and Deployed when that
-	// release started. A deploy from a folder checks that the folder has
-	// this commit. "" for a release without one, like a catalog app.
-	Commit string `json:"commit,omitempty"`
-	// Folder is the folder of the repo the live release came from, like
-	// apps/web, or "." for the root of the repo. A deploy from a folder
-	// checks it is the same. "" for a release from before moin kept it.
-	Folder   string    `json:"folder,omitempty"`
-	Deployed time.Time `json:"deployed,omitzero"`
-	// Image is the image the live release runs, as you named it, "" for
-	// one moin built.
-	Image string `json:"image,omitempty"`
-	// Branch is the branch the app follows, "" when it follows none.
-	Branch string `json:"branch,omitempty"`
+	Name      string    `json:"name"`
+	Release   int       `json:"release"`
+	Running   bool      `json:"running"`
+	Stopped   bool      `json:"stopped,omitempty"`
+	Addresses []string  `json:"addresses"`
+	Password  bool      `json:"password,omitempty"`
+	Catalog   string    `json:"catalog,omitempty"`
+	Version   string    `json:"version,omitempty"`
+	Commit    string    `json:"commit,omitempty"`
+	Folder    string    `json:"folder,omitempty"`
+	Deployed  time.Time `json:"deployed,omitzero"`
+	Image     string    `json:"image,omitempty"`
+	Branch    string    `json:"branch,omitempty"`
 }
 
-// State is how the app runs, in one word: running, stopped by you, or
-// crashed.
 func (a AppStatus) State() string {
 	switch {
 	case a.Running:
@@ -87,10 +57,6 @@ func (a AppStatus) State() string {
 	return "crashed"
 }
 
-// AllNeeds is everything on the server that needs you, each with the
-// command that settles it, for the CLI and the TUI alike: an app that
-// crashed, what the daemon says, and port 22 open to the internet.
-// server is the name the laptop calls it.
 func (s Status) AllNeeds(server string) []Need {
 	var needs []Need
 	for _, app := range s.Apps {
@@ -105,7 +71,6 @@ func (s Status) AllNeeds(server string) []Need {
 	return needs
 }
 
-// StatusHere looks at every app on this server.
 func StatusHere(ctx context.Context, dir string) Status {
 	a := newApps(dir)
 	status := Status{Version: build.Version, Apps: []AppStatus{}, Watchers: []string{}}
@@ -113,17 +78,14 @@ func StatusHere(ctx context.Context, dir string) Status {
 		status.Watchers = watchers
 	}
 	status.PublicSSH = PublicSSHHere(ctx, dir)
-	// Without its config the server can't tell whether a tunnel runs.
 	if closed, _, err := loadSecurity(dir); err == nil {
 		tunnel := closed.TunnelToken != ""
 		status.Tunnel = &tunnel
 	}
 	status.KnocksToday = knocksToday(dir)
 	config, err := readConfig()
-	// The name it was given, never the hostname: the laptop takes no guess.
 	status.Name = config.Name
 	config = named(config)
-	// Without its config the server knows no name for the commands.
 	known := err == nil
 	if known {
 		statuses := a.backups.statuses(ctx)
@@ -169,9 +131,6 @@ func StatusHere(ctx context.Context, dir string) Status {
 	return status
 }
 
-// backupKeyNeeds says what your backup key needs: a server with a bucket,
-// or one whose copies a watcher took, is one fire away from copies nobody
-// can read when only the server itself could open them.
 func backupKeyNeeds(config Config, statuses map[string][]protocol.DatabaseBackup) []Need {
 	copied := false
 	for _, databases := range statuses {
@@ -188,8 +147,6 @@ func backupKeyNeeds(config Config, statuses map[string][]protocol.DatabaseBackup
 	return nil
 }
 
-// bucketNeeds is a soft note for a bucket that is not locked, as the last
-// check found it: a hacked server could delete the copies in it.
 func bucketNeeds(config Config) []Need {
 	if config.Bucket == nil || config.Bucket.Locked {
 		return nil
@@ -197,10 +154,6 @@ func bucketNeeds(config Config) []Need {
 	return []Need{{Text: config.Name + ": the bucket is not locked. A hacked server could delete its copies.", Command: serverCommand(config.Name, "backups"), Soft: true}}
 }
 
-// backupNeeds says what the backups of the apps need: an app with a
-// database on a server without a bucket has no copy at all, unless a
-// watcher took one, and a copy no check has proven may not come back
-// either. They come from what the daemon wrote down, by app.
 func backupNeeds(config Config, statuses map[string][]protocol.DatabaseBackup) []Need {
 	var needs []Need
 	for _, app := range slices.Sorted(maps.Keys(statuses)) {
@@ -231,7 +184,6 @@ func backupNeeds(config Config, statuses map[string][]protocol.DatabaseBackup) [
 	return needs
 }
 
-// running reports whether at least one container of the app runs.
 func (a *apps) running(ctx context.Context, app string) bool {
 	ids, err := a.output(ctx, "docker", "compose", "-p", a.projectOf(app), "ps", "--status", "running", "--quiet")
 	return err == nil && strings.TrimSpace(ids) != ""

@@ -1,9 +1,3 @@
-// Package watchers is the watcher moin cloud runs: one watcher of
-// internal/watcher per workspace, all fed by POST /report, all visiting
-// domains through one Visitor with a cap. Alerts go to the workspace's
-// mail and where each server's report says. Each watcher saves its
-// reports, domains and outages in the database; alert channels stay in
-// memory only.
 package watchers
 
 import (
@@ -25,26 +19,16 @@ import (
 )
 
 const (
-	// tickEvery is how often every watcher looks for silent servers.
-	tickEvery = 5 * time.Second
-	// visitEvery is how often every domain is visited.
-	visitEvery = time.Minute
-	// visitsAtOnce is how many visits run at the same time, for everyone.
+	tickEvery    = 5 * time.Second
+	visitEvery   = time.Minute
 	visitsAtOnce = 32
 )
 
-// ErrUnknownToken is a report with a token no server has.
 var ErrUnknownToken = errors.New("unknown token")
 
-// mailKind is the one alert kind only moin cloud has: a mail to the
-// workspace.
 const mailKind = "mail"
 
-// Watchers are the watchers of every workspace with a server.
 type Watchers struct {
-	// Latest is the newest release of moin, from moin.run's own
-	// changelog. Every watcher marks a server that runs an older one as
-	// outdated.
 	Latest string
 
 	store   *workspace.Store
@@ -53,16 +37,11 @@ type Watchers struct {
 	visitor *watcher.Visitor
 	appURL  string
 
-	mu sync.Mutex
-	// byWorkspace are the watchers by workspace id, made when first needed.
+	mu          sync.Mutex
 	byWorkspace map[string]*watcher.Watcher
-	// names makes one change of server names at a time, in the store
-	// and in a watcher together: a rename, or Changed.
-	names sync.Mutex
+	names       sync.Mutex
 }
 
-// New are the watchers of the workspaces in store. Each report adds to
-// counts. Alerts go out through mailer, with a link to appURL.
 func New(store *workspace.Store, counts *counts.Counts, mailer mailer.Mailer, appURL string) *Watchers {
 	return &Watchers{
 		store:       store,
@@ -74,13 +53,10 @@ func New(store *workspace.Store, counts *counts.Counts, mailer mailer.Mailer, ap
 	}
 }
 
-// Counts are the counts the reports add to, for the landing page.
 func (ws *Watchers) Counts() *counts.Counts {
 	return ws.counts
 }
 
-// Load makes the watcher of every workspace with a server, so silence is
-// noticed after a restart too.
 func (ws *Watchers) Load() error {
 	ids, err := ws.store.WatchedWorkspaces()
 	if err != nil {
@@ -94,8 +70,6 @@ func (ws *Watchers) Load() error {
 	return nil
 }
 
-// of is the watcher of a workspace, made from what it saved the first
-// time it is needed.
 func (ws *Watchers) of(id string) (*watcher.Watcher, error) {
 	ws.mu.Lock()
 	defer ws.mu.Unlock()
@@ -122,7 +96,6 @@ func (ws *Watchers) of(id string) (*watcher.Watcher, error) {
 	return w, nil
 }
 
-// mail sends an alert as a mail to the workspace.
 func (ws *Watchers) mail(id, to string) func(context.Context, alert.Destination, alert.Message) error {
 	return func(ctx context.Context, _ alert.Destination, m alert.Message) error {
 		if !ws.alertsOn(id, m) {
@@ -136,8 +109,6 @@ func (ws *Watchers) mail(id, to string) func(context.Context, alert.Destination,
 	}
 }
 
-// reported sends an alert to a destination a server's report named, as
-// every watcher does: over https, to a public address.
 func (ws *Watchers) reported(id string) func(context.Context, alert.Destination, alert.Message) error {
 	return func(ctx context.Context, d alert.Destination, m alert.Message) error {
 		if !ws.alertsOn(id, m) {
@@ -147,8 +118,6 @@ func (ws *Watchers) reported(id string) func(context.Context, alert.Destination,
 	}
 }
 
-// alertsOn says whether the alerts of a workspace go out. After the
-// trial, unpaid, none does: it is dropped, not kept for later.
 func (ws *Watchers) alertsOn(id string, m alert.Message) bool {
 	space, err := ws.store.Workspace(id)
 	if err != nil {
@@ -162,8 +131,6 @@ func (ws *Watchers) alertsOn(id string, m alert.Message) bool {
 	return true
 }
 
-// Receive takes the report of the server whose token it carries. The
-// first report starts the trial.
 func (ws *Watchers) Receive(token string, r report.Report) error {
 	id, name, err := ws.store.ServerByToken(token)
 	if errors.Is(err, workspace.ErrNotFound) {
@@ -176,8 +143,6 @@ func (ws *Watchers) Receive(token string, r report.Report) error {
 	if err != nil {
 		return err
 	}
-	// The token says which server this is. Its name is what it says,
-	// after `moin servers rename` a new one.
 	if r.Server != name {
 		if err := ws.rename(w, id, token, r.Server); err != nil {
 			return err
@@ -199,11 +164,6 @@ func (ws *Watchers) Receive(token string, r report.Report) error {
 	return ws.store.StartTrial(id, now)
 }
 
-// rename follows the server of token, of workspace id, which reports
-// with a new name: its row and its copies take the name, and its
-// watcher moves all it knows of it there. A name another server of the
-// workspace has is refused, so that server stays silent until one of
-// the two changes.
 func (ws *Watchers) rename(w *watcher.Watcher, id, token, name string) error {
 	if err := watcher.CheckName(name); err != nil {
 		return err
@@ -224,7 +184,6 @@ func (ws *Watchers) rename(w *watcher.Watcher, id, token, name string) error {
 	return nil
 }
 
-// Changed tells the watcher of a workspace that its servers changed.
 func (ws *Watchers) Changed(id string) error {
 	ws.names.Lock()
 	defer ws.names.Unlock()
@@ -240,14 +199,12 @@ func (ws *Watchers) Changed(id string) error {
 	return nil
 }
 
-// Forget drops the watcher of a workspace that is gone.
 func (ws *Watchers) Forget(id string) {
 	ws.mu.Lock()
 	defer ws.mu.Unlock()
 	delete(ws.byWorkspace, id)
 }
 
-// View is what the watcher of a workspace shows.
 func (ws *Watchers) View(id string) (watcher.View, error) {
 	w, err := ws.of(id)
 	if err != nil {
@@ -256,8 +213,6 @@ func (ws *Watchers) View(id string) (watcher.View, error) {
 	return w.View(), nil
 }
 
-// Run ticks every watcher every few seconds and visits every domain every
-// minute, and saves what changed, until ctx ends.
 func (ws *Watchers) Run(ctx context.Context) {
 	ticks := time.NewTicker(tickEvery)
 	visits := time.NewTicker(visitEvery)
@@ -279,7 +234,6 @@ func (ws *Watchers) Run(ctx context.Context) {
 	}
 }
 
-// all are the watchers there are now, with their workspace ids.
 func (ws *Watchers) all() map[string]*watcher.Watcher {
 	ws.mu.Lock()
 	defer ws.mu.Unlock()
@@ -290,8 +244,6 @@ func (ws *Watchers) all() map[string]*watcher.Watcher {
 	return all
 }
 
-// tick ticks every watcher at the same time: a workspace whose alerts go
-// out slowly only makes itself late.
 func (ws *Watchers) tick(ctx context.Context) {
 	var wait sync.WaitGroup
 	for _, w := range ws.all() {
@@ -300,8 +252,6 @@ func (ws *Watchers) tick(ctx context.Context) {
 	wait.Wait()
 }
 
-// visit visits the domains of every watcher at once; the Visitor keeps
-// the number of visits at its cap.
 func (ws *Watchers) visit(ctx context.Context) {
 	var wait sync.WaitGroup
 	for _, w := range ws.all() {
@@ -310,7 +260,6 @@ func (ws *Watchers) visit(ctx context.Context) {
 	wait.Wait()
 }
 
-// save keeps what every watcher knows, when it changed.
 func (ws *Watchers) save() {
 	for id, w := range ws.all() {
 		if err := w.Save(); err != nil {

@@ -44,7 +44,6 @@ func TestUnpackRefusesPathsOutsideTheSource(t *testing.T) {
 		dir := t.TempDir()
 		err := unpack(bytes.NewReader(tarball(t, map[string]string{name: "x"})), filepath.Join(dir, "src"))
 		if name == "/etc/evil" {
-			// An absolute name lands inside the source directory.
 			if _, statErr := os.Stat(filepath.Join(dir, "src", "etc", "evil")); err != nil || statErr != nil {
 				t.Fatalf("%s: err = %v, stat = %v", name, err, statErr)
 			}
@@ -65,8 +64,6 @@ func TestGenerateFindsTheMainPackage(t *testing.T) {
 	if err != nil || kind != "go" {
 		t.Fatalf("generate = %q, %v", kind, err)
 	}
-	// The Dockerfile moin writes lives in the compose file, so every
-	// release built from this source keeps it.
 	if _, err := os.Stat(filepath.Join(src, "Dockerfile")); err == nil {
 		t.Fatal("generate wrote a Dockerfile into the source")
 	}
@@ -88,8 +85,6 @@ func TestGenerateFindsTheMainPackage(t *testing.T) {
 	}
 }
 
-// TestGenerateOrder: compose.yml wins, then a Dockerfile, then a Go module,
-// and anything else builds with Railpack, from the plan next to src.
 func TestGenerateOrder(t *testing.T) {
 	for _, test := range []struct {
 		files map[string]string
@@ -122,9 +117,6 @@ func TestGenerateOrder(t *testing.T) {
 	}
 }
 
-// The main service comes from Docker's own fields: the only service, else
-// the only one moin builds, else web. Its port: ports, expose, env PORT,
-// the Dockerfile's EXPOSE, else 8080.
 func TestMainServiceAndPort(t *testing.T) {
 	for _, test := range []struct {
 		services map[string]any
@@ -222,10 +214,6 @@ func TestFinishImageDeployKeepsTheOtherImages(t *testing.T) {
 	}
 }
 
-// A service of your own compose.yml gets the env it names, like in plain
-// Docker Compose. The main service of a compose file moin made, for a repo
-// without one or from the catalog, reads the whole env file, and the PORT
-// moin set stays.
 func TestFinishEnv(t *testing.T) {
 	for _, kind := range []string{"compose", "dockerfile", "railpack", "image", "catalog"} {
 		base := map[string]any{"services": map[string]any{
@@ -235,7 +223,6 @@ func TestFinishEnv(t *testing.T) {
 		start := protocol.DeployStart{App: "shop", Number: 2}
 		release := &release{start: start, config: base, detected: protocol.Detected{Kind: kind, Service: "web"}, composeJSON: file, envFile: "/state/apps/shop/app.env", env: map[string]string{"KEY": "k3y-value", "PORT": "3000"}}
 		if kind == "catalog" {
-			// A catalog app's compose file is a compose.yml, from the catalog.
 			release.detected.Kind = "compose"
 			release.record = &recorder{DeployRecord: DeployRecord{Catalog: "umami"}}
 		}
@@ -267,12 +254,8 @@ func TestFinishEnv(t *testing.T) {
 	}
 }
 
-// A restart after docker image prune builds the gone image again from the
-// kept source instead of pulling it; with the source gone too it says what
-// to do.
 func TestRestartRebuildsMissingImages(t *testing.T) {
 	bin := t.TempDir()
-	// A docker that has every image but moin-blog-web:3.
 	script := "#!/bin/sh\ncase \"$*\" in\n*moin-blog-web:3*) exit 1 ;;\nesac\n"
 	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -319,9 +302,6 @@ func TestRestartRebuildsMissingImages(t *testing.T) {
 	}
 }
 
-// fakeDocker puts a docker first on PATH that writes each call to a log
-// and gives every image the ID sha256 of its name, but ghcr.io/me/api:main
-// until something pulled it. It returns the log.
 func fakeDocker(t *testing.T) string {
 	t.Helper()
 	bin := t.TempDir()
@@ -342,17 +322,11 @@ esac
 	return log
 }
 
-// pinOf is the pin fakeDocker's image gets: moin-blog and the start of
-// its ID.
 func pinOf(image string) string {
 	sum := sha256.Sum256([]byte(image))
 	return "moin-blog:" + hex.EncodeToString(sum[:])[:12]
 }
 
-// Every service that does not build here runs its image by its content,
-// pulled first when it is not on the server or says pull_policy: always.
-// The main image a deploy brought and the built one stay, and base.json
-// keeps the tags.
 func TestPinImagesPinsEveryService(t *testing.T) {
 	calls := fakeDocker(t)
 	base := map[string]any{"services": map[string]any{
@@ -388,8 +362,6 @@ func TestPinImagesPinsEveryService(t *testing.T) {
 	}
 }
 
-// A restart and a rollback run the images of the release they start from,
-// pulled and pinned already: no pull, no new pin.
 func TestRestartKeepsThePins(t *testing.T) {
 	calls := fakeDocker(t)
 	base := map[string]any{"services": map[string]any{
@@ -408,7 +380,6 @@ func TestRestartKeepsThePins(t *testing.T) {
 	if err := a.pinImages(context.Background(), release); err != nil {
 		t.Fatal(err)
 	}
-	// A service the release before did not have gets its image pinned.
 	want := map[string]string{"web": "moin-blog-web:3", "api": "moin-blog:111111111111", "db": "moin-blog:222222222222", "new-db": pinOf("postgres:18")}
 	if images := imagesIn(release.composeJSON); !reflect.DeepEqual(images, want) {
 		t.Errorf("images %v, want %v", images, want)
@@ -418,7 +389,6 @@ func TestRestartKeepsThePins(t *testing.T) {
 	}
 }
 
-// Every service keeps its logs small, unless it sets its own logging.
 func TestFinishRotatesLogs(t *testing.T) {
 	own := map[string]any{"driver": "local"}
 	base := map[string]any{"services": map[string]any{
@@ -465,8 +435,6 @@ func TestRouteDomains(t *testing.T) {
 }
 
 func TestStartKeepsTheCrashInTheDeployLog(t *testing.T) {
-	// A docker that starts the app, finds it not running and has its last
-	// log line.
 	bin := t.TempDir()
 	script := "#!/bin/sh\ncase \"$*\" in\n*\" logs \"*) echo \"web-1  | panic: boom\" ;;\nesac\n"
 	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(script), 0o755); err != nil {
@@ -486,9 +454,6 @@ func TestStartKeepsTheCrashInTheDeployLog(t *testing.T) {
 	}
 }
 
-// A deploy whose command stopped is ended by the daemon, which only starts
-// the app if the new version never became current. One that still runs
-// holds the app's lock and is left alone.
 func TestDeployTheDaemonDiedIn(t *testing.T) {
 	calls := filepath.Join(t.TempDir(), "calls")
 	fakeCommand(t, "docker", "echo \"$*\" >> "+calls+"\n")
@@ -529,10 +494,8 @@ func TestDeployTheDaemonDiedIn(t *testing.T) {
 }
 
 func TestPruneKeepsBuildsAndTheRestartsAfterThem(t *testing.T) {
-	t.Setenv("PATH", t.TempDir()) // no docker: prune leaves images alone
+	t.Setenv("PATH", t.TempDir())
 	a := &apps{dir: t.TempDir()}
-	// v1 to v6 are builds, v7 to v13 restarts, v14 a failed deploy, and
-	// v2 a build from before the kind file.
 	for number := 1; number <= 14; number++ {
 		release := a.releaseDir("blog", number)
 		if err := os.MkdirAll(release, 0o700); err != nil {
@@ -541,7 +504,6 @@ func TestPruneKeepsBuildsAndTheRestartsAfterThem(t *testing.T) {
 		kind := releaseBuild
 		switch {
 		case number == 2:
-			// From before the kind file, with a source: a build.
 			if err := os.MkdirAll(filepath.Join(release, "src"), 0o700); err != nil {
 				t.Fatal(err)
 			}
@@ -563,14 +525,11 @@ func TestPruneKeepsBuildsAndTheRestartsAfterThem(t *testing.T) {
 			kept = append(kept, number)
 		}
 	}
-	// The failed v14 keeps what says why it failed, like a restart.
 	if want := []int{2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14}; !slices.Equal(kept, want) {
 		t.Fatalf("kept %v, want %v", kept, want)
 	}
 }
 
-// start waits for Docker: --wait holds until a service with a healthcheck
-// is healthy, and one that is not fails the start.
 func TestStartWaitsForTheHealthcheck(t *testing.T) {
 	calls := filepath.Join(t.TempDir(), "calls")
 	fakeCommand(t, "docker", "echo \"$*\" >> "+calls+"\ncase \"$*\" in\n*\" up \"*) echo \"container blog-web-1 is unhealthy\" >&2; exit 1 ;;\nesac\n")
@@ -585,10 +544,6 @@ func TestStartWaitsForTheHealthcheck(t *testing.T) {
 	}
 }
 
-// TestComposeJSONKeepsNames: the compose.json of a release names each env
-// value as ${NAME}: the values live in app.env. The places are as the
-// deploy filled them in,
-// and labels a compose file wrote as a list keep their values.
 func TestComposeJSONKeepsNames(t *testing.T) {
 	config := map[string]any{"services": map[string]any{"web": map[string]any{
 		"build":       map[string]any{"context": "/src/${CTX}", "args": map[string]any{"TOKEN": "${TOKEN}"}},
@@ -642,10 +597,6 @@ func TestComposeJSONKeepsNames(t *testing.T) {
 	}
 }
 
-// TestTakePlaces: the kept compose file holds only what runs, as the filled
-// read has it: no service of a profile nobody turned on, no version. A
-// service takes its user and its env PORT filled in, so moin hands it its
-// data folders and routes its domain to the right port.
 func TestTakePlaces(t *testing.T) {
 	config := map[string]any{
 		"version":  "3.8",
@@ -681,9 +632,6 @@ func TestTakePlaces(t *testing.T) {
 	}
 }
 
-// TestPruneKeepsNamedSources: image deploys run from the source of the
-// release they took the compose file from. prune keeps that release while
-// a kept one names its source, also past the last builds it keeps.
 func TestPruneKeepsNamedSources(t *testing.T) {
 	a := newApps(t.TempDir())
 	app := "prune-sources"
@@ -708,15 +656,11 @@ func TestPruneKeepsNamedSources(t *testing.T) {
 	if _, err := os.Stat(a.releaseDir(app, 2)); err == nil {
 		t.Fatal("a release nobody names is still there")
 	}
-	// A release marked failed, like one a broken file marked in the move
-	// to release.json, keeps the source a kept release names.
 	writeRelease(t, a.releaseDir(app, 1), releaseJSON{Kind: releaseFailed})
 	a.prune(context.Background(), app)
 	if _, err := os.Stat(source); err != nil {
 		t.Fatalf("the source of a failed release a kept one names is gone: %v", err)
 	}
-	// A restart's compose.json leaves the build out, its base.json keeps
-	// it: the source stays for a build again.
 	for number := 3; number <= protocol.KeepReleases+2; number++ {
 		dir := a.releaseDir(app, number)
 		compose := `{"services": {"web": {"image": "ghcr.io/me/shop:` + strconv.Itoa(number) + `"}}}`

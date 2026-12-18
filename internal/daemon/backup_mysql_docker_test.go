@@ -15,9 +15,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// The promises of backups against real MySQL and real MariaDB: a copy, a
-// restore, its undo, a restore that was cut off, the daily check, and a
-// broken copy that must not pass it. Run like the other backup tests.
 func TestBackupMySQL(t *testing.T) {
 	for _, image := range []string{"mysql:8", "mariadb:11"} {
 		t.Run(image, func(t *testing.T) { testBackupMySQL(t, image) })
@@ -26,8 +23,6 @@ func TestBackupMySQL(t *testing.T) {
 
 func testBackupMySQL(t *testing.T, image string) {
 	app := fmt.Sprintf("bk-my-%d", time.Now().UnixNano()%1e6)
-	// The app's own user makes the tables and the view, as its migrations
-	// would, and the trigger is its too.
 	compose := map[string]any{"services": map[string]any{
 		"web": map[string]any{"image": "alpine:latest", "command": []string{"sleep", "infinity"}, "init": true},
 		"db":  map[string]any{"image": image, "environment": map[string]string{"MYSQL_ROOT_PASSWORD": "s3cret\" x", "MYSQL_DATABASE": "shop", "MYSQL_USER": "app", "MYSQL_PASSWORD": "apppass"}},
@@ -35,8 +30,6 @@ func testBackupMySQL(t *testing.T, image string) {
 	database := protocol.Database{Path: protocol.MySQLKey("db"), Kind: protocol.DatabaseMySQL, Service: "db"}
 	test := newBackupTest(t, app, compose, database)
 	engine := &mysqlEngine{b: test.b, app: app, database: database}
-	// The image starts a MySQL that only sets things up first: wait for
-	// the real one, which listens on TCP.
 	var target mysqlTarget
 	for deadline := time.Now().Add(3 * time.Minute); ; time.Sleep(time.Second) {
 		var err error
@@ -77,7 +70,6 @@ INSERT INTO notes (body, picture) VALUES ('a', UNHEX('00FF27225C0A')), ('b', NUL
 		t.Fatalf("the size: %d %v", size, err)
 	}
 
-	// The first copy of the day is checked before it is uploaded.
 	test.b.tick(test.ctx)
 	first := test.copies()[0]
 	test.b.saveStates()
@@ -88,7 +80,6 @@ INSERT INTO notes (body, picture) VALUES ('a', UNHEX('00FF27225C0A')), ('b', NUL
 	second := test.copyNow()
 	test.encryptedForBoth(second)
 
-	// The copy in the bucket is a gzipped dump with everything in it.
 	from := mustCopy(t, test, second.ID)
 	if from.size == 0 {
 		t.Fatal("the copy carries no note of its size")
@@ -116,7 +107,6 @@ INSERT INTO notes (body, picture) VALUES ('a', UNHEX('00FF27225C0A')), ('b', NUL
 	if got := sql(`SELECT HEX(picture) FROM notes WHERE body = 'a';`); got != "00FF27225C0A" {
 		t.Fatalf("the picture after the restore: %q", got)
 	}
-	// The routine, the event, the view and the trigger came back too.
 	sql(`CALL count_notes(); SELECT * FROM short;`)
 	if got := sql(`SELECT COUNT(*) FROM information_schema.events WHERE event_schema = 'shop';`); got != "1" {
 		t.Fatalf("events after the restore: %s", got)
@@ -135,12 +125,10 @@ INSERT INTO notes (body, picture) VALUES ('a', UNHEX('00FF27225C0A')), ('b', NUL
 	if got := rows(); got != "a,b,c" {
 		t.Fatalf("after the undo: %q", got)
 	}
-	// The undo it went back to is used up; the restore left a new one.
 	if undos, _ := engine.Undos(test.ctx); len(undos) != 1 {
 		t.Fatalf("undos after the undo: %+v", undos)
 	}
 
-	// The daily check passes a good copy and leaves no container.
 	if why := test.check(); why != "" {
 		t.Fatalf("the check failed: %s", why)
 	}
@@ -148,7 +136,6 @@ INSERT INTO notes (body, picture) VALUES ('a', UNHEX('00FF27225C0A')), ('b', NUL
 		t.Fatalf("the check left its container: %s", out)
 	}
 
-	// A copy that does not load changes nothing: the undo goes back in.
 	test.putBroken()
 	broken := test.copies()[0]
 	if state := test.restore(protocol.BackupRestore{Copy: broken.ID}); state.State != protocol.RestoreFailed || !strings.Contains(state.Error, "as it was before") {
@@ -158,8 +145,6 @@ INSERT INTO notes (body, picture) VALUES ('a', UNHEX('00FF27225C0A')), ('b', NUL
 		t.Fatalf("after the restore to a broken copy: %q, running %v", got, test.running())
 	}
 
-	// A restore that was cut off, before anything changed and halfway
-	// through the load: the data is as it was before, and the app runs.
 	for _, step := range []string{"before", "halfway"} {
 		if _, err := test.b.apps.stopServices(test.ctx, app, test.b.otherServices(app, "db")...); err != nil {
 			t.Fatal(err)
@@ -184,7 +169,6 @@ INSERT INTO notes (body, picture) VALUES ('a', UNHEX('00FF27225C0A')), ('b', NUL
 		t.Fatalf("a restore that was cut off left its undo: %+v", undos)
 	}
 
-	// The broken copy is the newest now: it must not pass the check.
 	if why := test.check(); !strings.Contains(why, "did not restore") {
 		t.Fatalf("a broken copy passed the check: %q", why)
 	}

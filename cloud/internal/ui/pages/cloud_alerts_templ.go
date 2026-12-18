@@ -14,14 +14,11 @@ import (
 	"github.com/axadrn/moin/internal/watcher"
 )
 
-// CloudAlertsProps is every outage and restore check a workspace's
-// watcher keeps.
 type CloudAlertsProps struct {
 	Cloud Cloud
 	View  watcher.View
 }
 
-// CloudAlerts is /cloud/alerts: all of them, newest first.
 func CloudAlerts(p CloudAlertsProps) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context

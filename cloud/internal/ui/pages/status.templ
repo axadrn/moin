@@ -9,8 +9,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// NotFound is the page of every address the site does not have. Under
-// /cloud it keeps the frame of moin cloud and leads back there.
 templ NotFound() {
 	if path := ctxkeys.URLPath(ctx); strings.HasPrefix(path, "/cloud") {
 		@cloudAuth("Page not found") {
@@ -27,8 +25,6 @@ templ NotFound() {
 	}
 }
 
-// StatusPage is the page for a 404 or an error: what happened, the way
-// back, and the code as a log line.
 templ StatusPage(title, description, line string) {
 	@layouts.Home(layouts.SEOProps{Title: title, Description: description, Path: ctxkeys.URLPath(ctx), NoIndex: true}) {
 		<main class="moin-page">

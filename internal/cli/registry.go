@@ -16,10 +16,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-// registry is `moin registry`: the registries each server is logged in
-// to, for images that are not public. --server narrows it to one.
-// `registry set` logs a server in, `registry rm` logs it out. The login
-// is Docker's own, on the server only.
 func registry(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) > 0 && args[0] == "set" {
 		return setRegistry(ctx, args[1:], stdin, stdout)
@@ -34,7 +30,6 @@ func registry(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	list := []serverRegistries{}
 	err := eachServer(ctx, flags, []string{"registry"}, func(server string, registries []daemon.Registry) {
 		if registries == nil {
-			// JSON says [] for none, never null.
 			registries = []daemon.Registry{}
 		}
 		list = append(list, serverRegistries{Server: server, Registries: registries})
@@ -62,16 +57,11 @@ func registry(ctx context.Context, args []string, stdin io.Reader, stdout io.Wri
 	return nil
 }
 
-// serverRegistries is the registries one server is logged in to, for
-// `moin registry`.
 type serverRegistries struct {
 	Server     string            `json:"server"`
 	Registries []daemon.Registry `json:"registries"`
 }
 
-// setRegistry logs the server in to a registry. The token is asked
-// without showing it, or read from stdin: never a flag, which would stay
-// in your shell's history.
 func setRegistry(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("registry set", "registry set <registry> <user> --server <server>, the token is asked or read from stdin").withServer()
 	if err := flags.parse(args); err != nil {
@@ -109,8 +99,6 @@ func setRegistry(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	return nil
 }
 
-// askLogin asks for the registry and the user that rest leaves out.
-// Enter takes ghcr.io.
 func askLogin(ctx context.Context, on tty, rest []string) (daemon.Registry, error) {
 	var login daemon.Registry
 	var err error
@@ -128,7 +116,6 @@ func askLogin(ctx context.Context, on tty, rest []string) (daemon.Registry, erro
 	return login, nil
 }
 
-// removeRegistry logs the server out of a registry.
 func removeRegistry(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("registry rm", "registry rm <registry> --server <server> [--yes]").withServer().withYes()
 	if err := flags.parse(args); err != nil {
@@ -152,10 +139,6 @@ func removeRegistry(ctx context.Context, args []string, stdin io.Reader, stdout 
 	return nil
 }
 
-// bringImage puts the image of a deploy on the server. An image on this
-// computer is the one that gets deployed: the server pulls it only when
-// its registry has the very same one. Else it is sent over SSH. An image
-// that is not here, the server pulls.
 func bringImage(ctx context.Context, server, image string, stdout io.Writer) error {
 	pull := func() error {
 		why, err := pullImage(ctx, server, image)
@@ -183,8 +166,6 @@ func bringImage(ctx context.Context, server, image string, stdout io.Writer) err
 	})
 }
 
-// pullImage makes the server pull image. When Docker there refuses, why
-// says what it said, like "manifest unknown"; err is any other failure.
 func pullImage(ctx context.Context, server, image string) (why string, err error) {
 	var said bytes.Buffer
 	var pulled daemon.Pulled
@@ -197,8 +178,6 @@ func pullImage(ctx context.Context, server, image string) (why string, err error
 	return cmp.Or(strings.TrimSuffix(why, "."), err.Error()), nil
 }
 
-// startFollowImage sets the follow of an image on the server and pulls
-// the image once.
 func startFollowImage(ctx context.Context, server, app, image string, stdout io.Writer) error {
 	body, _ := json.Marshal(map[string]string{"image": image})
 	var f daemon.Follow
@@ -210,7 +189,6 @@ func startFollowImage(ctx context.Context, server, app, image string, stdout io.
 	}
 	err := sshJSON(ctx, server, []string{"follow", "check", app}, nil, &check)
 	if err != nil {
-		// The server said why already, unless ssh failed.
 		var said exitCode
 		if !errors.As(err, &said) {
 			printError(stdout, err)
@@ -224,9 +202,6 @@ func startFollowImage(ctx context.Context, server, app, image string, stdout io.
 	return nil
 }
 
-// hereRegistry is `here registry`, `here registry set` with the login as
-// JSON on stdin, `here registry rm <registry>`, `here registry pull
-// <image>` and `here registry digest <image>`.
 func hereRegistry(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	switch {
 	case len(args) == 0:

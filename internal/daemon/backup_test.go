@@ -27,8 +27,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// What moin leaves next to a database is never a database of the app;
-// a file of the app with "before" in its name still is.
 func TestBackupFile(t *testing.T) {
 	for name, ours := range map[string]bool{
 		"app.db": false, "app.db-wal": false, "data.before-migration.db": false, "app.db.restore": false,
@@ -40,9 +38,6 @@ func TestBackupFile(t *testing.T) {
 	}
 }
 
-// After a crash the undo tells: a second name of the live file means the
-// switch never happened, and it goes; another file means it did. A half
-// built restore goes.
 func TestSQLiteRecover(t *testing.T) {
 	const id = "20261107T140000Z-000001"
 	for _, switched := range []bool{false, true} {
@@ -63,7 +58,6 @@ func TestSQLiteRecover(t *testing.T) {
 			t.Errorf("switched %v: undo %v, built %v", switched, exists(undoFile(live, id)), exists(live+".moin-restore"))
 		}
 	}
-	// No live file, the undo there: the undo goes back.
 	dir := t.TempDir()
 	live := filepath.Join(dir, "app.db")
 	os.WriteFile(undoFile(live, id), []byte("before"), 0o600)
@@ -76,8 +70,6 @@ func TestSQLiteRecover(t *testing.T) {
 	}
 }
 
-// Copy IDs are sorted by time, apart within one second, and the old
-// IDs of only the time stay valid.
 func TestCopyIDs(t *testing.T) {
 	at := time.Date(2026, 11, 7, 14, 0, 0, 0, time.UTC)
 	one, two := protocol.NewCopyID(at), protocol.NewCopyID(at)
@@ -92,7 +84,6 @@ func TestCopyIDs(t *testing.T) {
 	}
 }
 
-// A bucket that never answers ends the listing in time.
 func TestABucketThatNeverAnswers(t *testing.T) {
 	release := make(chan struct{})
 	bucket := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
@@ -113,8 +104,6 @@ func TestABucketThatNeverAnswers(t *testing.T) {
 	}
 }
 
-// Every copy of a database has its place in the bucket, under the
-// server's name.
 func TestCopyKey(t *testing.T) {
 	a := newApps(t.TempDir())
 	os.MkdirAll(a.appDir("shop"), 0o700)
@@ -129,8 +118,6 @@ func TestCopyKey(t *testing.T) {
 	}
 }
 
-// moin's own Postgres databases fit Postgres's 63 characters for any
-// database name and never are the database itself.
 func TestMoinNames(t *testing.T) {
 	long := strings.Repeat("x", 63)
 	for _, name := range []string{moinName("restore", long), undoName(long, "20261107T140000Z")} {
@@ -143,7 +130,6 @@ func TestMoinNames(t *testing.T) {
 	}
 }
 
-// Two paths that only differ by / and - never share a folder.
 func TestDatabaseFolder(t *testing.T) {
 	config := Config{Name: "prod", Bucket: &Bucket{}}
 	if databaseKey(config, "a", "/data/app.db") == databaseKey(config, "a", "/data-app.db") ||
@@ -152,7 +138,6 @@ func TestDatabaseFolder(t *testing.T) {
 	}
 }
 
-// A disk without room for one more database says so, in numbers.
 func TestRoom(t *testing.T) {
 	if err := room(t.TempDir(), 1<<60); err == nil || !strings.Contains(err.Error(), "free some space") {
 		t.Fatalf("room: %v", err)
@@ -162,7 +147,6 @@ func TestRoom(t *testing.T) {
 	}
 }
 
-// Copies that stopped coming are an error.
 func TestLate(t *testing.T) {
 	dir := t.TempDir()
 	b := newBackups(newApps(dir))
@@ -176,8 +160,6 @@ func TestLate(t *testing.T) {
 	}
 }
 
-// What a copy or a check that was cut off left in the daemon's folder
-// goes at the next start, once it is a day old.
 func TestRemoveOldTemp(t *testing.T) {
 	a := newApps(t.TempDir())
 	old, fresh := filepath.Join(a.tempDir(), "moin-copy-1"), filepath.Join(a.tempDir(), "moin-copy-2")
@@ -186,8 +168,6 @@ func TestRemoveOldTemp(t *testing.T) {
 		os.WriteFile(filepath.Join(dir, "copy.db"), []byte("x"), 0o600)
 	}
 	os.Chtimes(old, time.Now().Add(-2*day), time.Now().Add(-2*day))
-	// A clone of a followed branch the daemon left when it stopped goes
-	// too, however young.
 	clone := filepath.Join(a.tempDir(), tempName("clone-123"), "src")
 	os.MkdirAll(clone, 0o700)
 	a.removeOldTemp()
@@ -199,15 +179,10 @@ func TestRemoveOldTemp(t *testing.T) {
 	}
 }
 
-// Two deploys of one app at once, like one from your laptop and one of a
-// branch the server follows, never take the same release number: the
-// number is picked under the app's lock, so neither wipes the other's
-// release.
 func TestTwoDeploysTakeTwoNumbers(t *testing.T) {
 	journal(t)
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	a := newApps(t.TempDir())
-	// Both start before either has the lock.
 	fromLaptop, fromBranch := a.newStart("shop"), a.newStart("shop")
 	if fromLaptop.Number != 0 || fromBranch.Number != 0 {
 		t.Fatalf("a number before the lock: %d %d", fromLaptop.Number, fromBranch.Number)
@@ -217,7 +192,6 @@ func TestTwoDeploysTakeTwoNumbers(t *testing.T) {
 	var wait sync.WaitGroup
 	for _, start := range []protocol.DeployStart{fromLaptop, fromBranch} {
 		wait.Go(func() {
-			// Neither has a source to build: each fails after it made its release.
 			if _, err := a.deployHere(context.Background(), start, io.Discard); err == nil {
 				t.Error("a deploy without a source worked")
 			}
@@ -231,8 +205,6 @@ func TestTwoDeploysTakeTwoNumbers(t *testing.T) {
 	}
 }
 
-// shopWithSQLite is the app shop with one SQLite database, and its
-// backups with a server key of their own.
 func shopWithSQLite(t *testing.T) (*backups, protocol.Database) {
 	t.Helper()
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
@@ -246,8 +218,6 @@ func shopWithSQLite(t *testing.T) (*backups, protocol.Database) {
 	return a.backups, database
 }
 
-// fakeBucket is a bucket in memory that takes, lists, hands out and
-// deletes copies. cut makes that many reads of an object break half way.
 type fakeBucket struct {
 	mu      sync.Mutex
 	objects map[string][]byte
@@ -275,7 +245,6 @@ func (f *fakeBucket) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.cut--
 		w.Header().Set("Content-Length", strconv.Itoa(len(f.objects[key])))
 		w.Write(f.objects[key][:len(f.objects[key])/2])
-		// Half of it is on its way before the line breaks.
 		w.(http.Flusher).Flush()
 		panic(http.ErrAbortHandler)
 	case r.Method == http.MethodGet:
@@ -289,7 +258,6 @@ func (f *fakeBucket) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// withFakeBucket gives the backups a bucket in memory.
 func withFakeBucket(t *testing.T, b *backups, config Config) *fakeBucket {
 	t.Helper()
 	bucket := &fakeBucket{objects: map[string][]byte{}}
@@ -300,7 +268,6 @@ func withFakeBucket(t *testing.T, b *backups, config Config) *fakeBucket {
 	return bucket
 }
 
-// put puts body into the fake bucket as the copy id of database.
 func (f *fakeBucket) put(b *backups, database protocol.Database, id string, body []byte) {
 	_, folder, _ := b.where("shop", database, b.folders()[0])
 	f.mu.Lock()
@@ -308,9 +275,6 @@ func (f *fakeBucket) put(b *backups, database protocol.Database, id string, body
 	f.objects[*copyKey(folder, protocol.Copy{ID: id}, database)] = body
 }
 
-// Retention never deletes the three newest copies, so a copy from a
-// clock that jumped ahead takes no real one with it, and never the copy
-// the last check restored.
 func TestPruneKeepsTheNewestAndTheProven(t *testing.T) {
 	b, database := shopWithSQLite(t)
 	bucket := withFakeBucket(t, b, Config{Backups: Backups{Apps: map[string]Schedule{"shop": {Keep: "1d"}}}})
@@ -339,9 +303,6 @@ func TestPruneKeepsTheNewestAndTheProven(t *testing.T) {
 	}
 }
 
-// The daily check reads a copy once more when the bucket broke off, says
-// "could not read" when it breaks again, and "did not restore" only for a
-// copy that is broken.
 func TestCheckTellsABrokenReadFromABrokenCopy(t *testing.T) {
 	journal(t)
 	b, database := shopWithSQLite(t)
@@ -369,7 +330,6 @@ func TestCheckTellsABrokenReadFromABrokenCopy(t *testing.T) {
 	if s := checked(); !strings.HasPrefix(s.CheckError, "could not read the copy "+id) || s.CheckedCopy != id {
 		t.Fatalf("two broken reads: %+v", s)
 	}
-	// A check that failed runs again after an hour, not after a day.
 	b.mu.Lock()
 	b.state("shop", database).CheckedAt = time.Now().Add(-2 * time.Hour)
 	b.mu.Unlock()
@@ -384,8 +344,6 @@ func TestCheckTellsABrokenReadFromABrokenCopy(t *testing.T) {
 	}
 }
 
-// noteCheck writes each check to state.db (ok and failed), and status
-// returns the last 10, newest first, even when more are stored.
 func TestCheckHistory(t *testing.T) {
 	journal(t)
 	b, database := shopWithSQLite(t)
@@ -404,7 +362,6 @@ func TestCheckHistory(t *testing.T) {
 		t.Errorf("older check = %+v", got[1])
 	}
 
-	// 12 rows stored for another database: status returns the newest 10.
 	pg := protocol.Database{Path: "postgres-db", Kind: protocol.DatabasePostgres, Service: "postgres-db", Name: "shop"}
 	base := time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC)
 	err := changeState(b.stateDir(), func(tx *sql.Tx) error {
@@ -440,8 +397,6 @@ func TestCheckHistory(t *testing.T) {
 	}
 }
 
-// A copy that fails at the bucket is the bucket's problem, one that fails
-// at the database is the database's, and a deploy stops at either.
 func TestCopyFailsAtTheBucketOrTheDatabase(t *testing.T) {
 	journal(t)
 	b, database := shopWithSQLite(t)
@@ -454,7 +409,6 @@ func TestCopyFailsAtTheBucketOrTheDatabase(t *testing.T) {
 	if !s.BucketDown || !strings.Contains(s.CopyError, "the bucket: ") || !strings.Contains(s.CopyError, "connection refused") || strings.Contains(s.CopyError, "operation error") {
 		t.Fatalf("a bucket that is away: %+v", s)
 	}
-	// Ten minutes of grace before it is a problem.
 	if status.Error != "" {
 		t.Fatalf("a problem at once: %+v", status)
 	}
@@ -472,9 +426,6 @@ func TestCopyFailsAtTheBucketOrTheDatabase(t *testing.T) {
 	}
 }
 
-// A copy shares the app's restore lock and a restore takes it alone: no
-// copy starts during a restore or after one that was cut off, and a
-// restore waits for the copy that runs.
 func TestCopiesAndRestoresWaitForEachOther(t *testing.T) {
 	b, database := shopWithSQLite(t)
 	withFakeBucket(t, b, Config{})
@@ -517,7 +468,6 @@ func TestCopiesAndRestoresWaitForEachOther(t *testing.T) {
 	if !strings.Contains(said.String(), "waiting for a copy") {
 		t.Fatalf("the restore said %q", said.String())
 	}
-	// A restore that gives up waiting ends.
 	copying, _ = tryLock(b.restoreLock("shop"), syscall.LOCK_SH)
 	defer copying()
 	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
@@ -527,8 +477,6 @@ func TestCopiesAndRestoresWaitForEachOther(t *testing.T) {
 	}
 }
 
-// A restore to a copy or an undo that is not there says so, and writes
-// nothing down.
 func TestRestoreToWhatIsNotThere(t *testing.T) {
 	b, _ := shopWithSQLite(t)
 	withFakeBucket(t, b, Config{})
@@ -551,7 +499,6 @@ func TestRestoreToWhatIsNotThere(t *testing.T) {
 	}
 }
 
-// What a bucket says comes out short.
 func TestShortS3(t *testing.T) {
 	denied := fmt.Errorf("operation error S3: PutObject, https response error StatusCode: 403, RequestID: X, HostID: Y, %w", &smithy.GenericAPIError{Code: "AccessDenied", Message: "Access Denied"})
 	if got := shortS3(denied); got != "AccessDenied: Access Denied" {
@@ -578,7 +525,6 @@ func sqliteDatabase(t *testing.T) (string, *sql.DB) {
 	return file, db
 }
 
-// A copy goes on as long as data moves, and stops when none comes.
 func TestStopWhenStuck(t *testing.T) {
 	ctx, stop := context.WithCancelCause(context.Background())
 	defer stop(nil)
@@ -610,8 +556,6 @@ func TestStopWhenStuck(t *testing.T) {
 	}
 }
 
-// A big database gets longer to send its first byte: SQLite writes its
-// clean copy first.
 func TestFirstDataLimit(t *testing.T) {
 	if got := firstDataLimit(0); got != stallLimit {
 		t.Errorf("empty: %s", got)
@@ -621,8 +565,6 @@ func TestFirstDataLimit(t *testing.T) {
 	}
 }
 
-// A server whose copies go to a watcher has no need for a bucket, until a
-// copy was due and no watcher took it.
 func TestStatusNoBucketNeedWaitsForWatchers(t *testing.T) {
 	database := protocol.Database{HostPath: "/data/app.db", Kind: "sqlite"}
 	for _, test := range []struct {
@@ -655,15 +597,11 @@ func TestExtraDatabase(t *testing.T) {
 			t.Errorf("extraDatabase(%q) = %v, want %v", name, got, want)
 		}
 	}
-	// POSTGRES_DB=postgres: it is the main one, already in the list.
 	if extraDatabase("postgres", "postgres") {
 		t.Error("the main database is no extra one")
 	}
 }
 
-// The check's database is a mirror of the live one: the image, the
-// entrypoint and the command docker inspect says, no network, and its own
-// settings by name only, as arguments show in ps.
 func TestMirrorArgs(t *testing.T) {
 	for _, test := range []struct {
 		inspect string

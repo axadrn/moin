@@ -9,27 +9,18 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// Cloud is what every page of a signed-in workspace shows in its bar:
-// whose it is and its plan.
 type Cloud struct {
 	Mail string
 	Plan Plan
 }
 
-// Plan is the plan of a workspace in words: its name, a few words after
-// it, its state, a sentence, and what it offers: to subscribe, or Billing
-// at Stripe.
 type Plan struct {
-	Name, Note, Text string
-	State            components.State
-	// AlertsOn says whether alerts and copies are on.
-	AlertsOn bool
-	// Subscribe offers the prices. Billing links Stripe's portal.
+	Name, Note, Text   string
+	State              components.State
+	AlertsOn           bool
 	Subscribe, Billing bool
 }
 
-// PlanOf is the plan of space at now. sells says whether this site can
-// sell: it has Stripe.
 func PlanOf(space workspace.Workspace, now time.Time, sells bool) Plan {
 	plan := Plan{
 		AlertsOn:  space.AlertsOn(now),
@@ -71,12 +62,10 @@ func PlanOf(space workspace.Workspace, now time.Time, sells bool) Plan {
 	return plan
 }
 
-// longDate is a date as the pages write it: November 28, 2026.
 func longDate(t time.Time) string {
 	return t.Format("January 2, 2006")
 }
 
-// daysLeft is how many days are left, rounded up.
 func daysLeft(d time.Duration) string {
 	days := int((d + 24*time.Hour - 1) / (24 * time.Hour))
 	if days == 1 {
@@ -85,17 +74,12 @@ func daysLeft(d time.Duration) string {
 	return strconv.Itoa(days) + " days left"
 }
 
-// cloudFreeYear is where a bug or an idea wins a free year of moin cloud:
-// the same place the landing page points to.
 const cloudFreeYear = homeFreeYear
 
-// connectCommand is the command that connects a server to moin cloud and
-// signs the laptop in.
 func connectCommand(server string) string {
 	return brand.Name + " watcher connect --server " + server
 }
 
-// plural is n and its word, with an s when it is not one.
 func plural(n int, word string) string {
 	if n == 1 {
 		return "1 " + word

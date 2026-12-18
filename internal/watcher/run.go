@@ -26,40 +26,26 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// This file is `moin watcher run`: one Watcher, its config file, its
-// database, and a small site: reports in, the pages out.
-
 const (
-	// checkEvery is how often the watcher looks for silent servers.
-	checkEvery = 5 * time.Second
-	// visitEvery is how often it visits every domain.
-	visitEvery = time.Minute
-	// visitsAtOnce is how many visits run at the same time.
-	visitsAtOnce = 64
-	// askLatestEvery is how often it asks GitHub for the newest release.
+	checkEvery     = 5 * time.Second
+	visitEvery     = time.Minute
+	visitsAtOnce   = 64
 	askLatestEvery = time.Hour
-	// reportLimit is the largest report it reads.
-	reportLimit = 1 << 20
+	reportLimit    = 1 << 20
 )
 
-// DefaultDir is where the watcher keeps what it knows.
 const DefaultDir = "/var/lib/" + build.Name + "/watcher"
 
-// site is a watcher with its config, served on its own.
 type site struct {
-	// mu guards config.Servers: a rename changes it.
-	mu      sync.Mutex
-	config  Config
-	watcher *Watcher
-	visitor *Visitor
-	db      *sql.DB
-	// key signs the sign-in cookie. It is made from the password.
-	key []byte
-	// configPath is where the config is, for the sign-in to say.
+	mu         sync.Mutex
+	config     Config
+	watcher    *Watcher
+	visitor    *Visitor
+	db         *sql.DB
+	key        []byte
 	configPath string
 }
 
-// openDB opens watcher.db at path and creates its tables.
 func openDB(path string) (*sql.DB, error) {
 	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)")
 	if err != nil {
@@ -72,12 +58,10 @@ func openDB(path string) (*sql.DB, error) {
 	return db, nil
 }
 
-// newSite opens watcher.db in dir and loads what the watcher knew.
 func newSite(config Config, dir string, now time.Time) (*site, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	// Old state.json held alert channels in clear text; remove it on start.
 	if err := os.Remove(filepath.Join(dir, "state.json")); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}
@@ -94,7 +78,6 @@ func newSite(config Config, dir string, now time.Time) (*site, error) {
 	return &site{config: config, watcher: w, visitor: NewVisitor(visitsAtOnce), db: db, key: signKey(config.Password)}, nil
 }
 
-// Run serves reports and the pages on listen, and alerts, until ctx ends.
 func Run(ctx context.Context, listen, configPath, dir string) error {
 	config, err := LoadConfig(configPath)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -145,9 +128,6 @@ func Run(ctx context.Context, listen, configPath, dir string) error {
 	return nil
 }
 
-// routes are reports in, and the pages out. Every page asks to sign in
-// first. Only the sign-in itself and the look of the pages do not. No
-// browser can post here from another site.
 func (s *site) routes() http.Handler {
 	pages := http.NewServeMux()
 	pages.HandleFunc("GET /{$}", s.overview)
@@ -161,7 +141,6 @@ func (s *site) routes() http.Handler {
 	mux.HandleFunc("POST /login", s.login)
 	mux.HandleFunc("POST /logout", s.logout)
 	mux.HandleFunc("GET "+look, func(rw http.ResponseWriter, r *http.Request) {
-		// A release has its own path, so a browser keeps its files for good.
 		if build.IsRelease(build.Version) {
 			rw.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		}
@@ -171,9 +150,6 @@ func (s *site) routes() http.Handler {
 	return http.NewCrossOriginProtection().Handler(mux)
 }
 
-// locked lets through only a browser that signed in, and sends any other
-// to the sign-in. A page behind it loads itself again every minute, as
-// the pages of moin cloud do.
 func (s *site) locked(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if !s.signedIn(r) {
@@ -185,12 +161,10 @@ func (s *site) locked(next http.Handler) http.Handler {
 	})
 }
 
-// overview is /: what needs you, the servers, the alerts, the restores.
 func (s *site) overview(rw http.ResponseWriter, r *http.Request) {
 	show(rw, r, siteOverview(OverviewProps{View: s.watcher.View()}))
 }
 
-// server is /servers/{name}: one server.
 func (s *site) server(rw http.ResponseWriter, r *http.Request) {
 	page, ok := s.watcher.View().ServerPage(r.PathValue("name"))
 	if !ok {
@@ -200,13 +174,10 @@ func (s *site) server(rw http.ResponseWriter, r *http.Request) {
 	show(rw, r, siteServer(page))
 }
 
-// alerts is /alerts: every outage and restore check.
 func (s *site) alerts(rw http.ResponseWriter, r *http.Request) {
 	show(rw, r, siteAlerts(s.watcher.View()))
 }
 
-// show writes a page. Nothing may frame it, and it loads nothing from
-// anywhere else.
 func show(rw http.ResponseWriter, r *http.Request, page templ.Component) {
 	var body bytes.Buffer
 	if err := page.Render(r.Context(), &body); err != nil {
@@ -219,8 +190,6 @@ func show(rw http.ResponseWriter, r *http.Request, page templ.Component) {
 	_, _ = body.WriteTo(rw)
 }
 
-// receive takes a report. The token names the server; an unknown token
-// gets 401. The answer is a status code and nothing a daemon could act on.
 func (s *site) receive(rw http.ResponseWriter, r *http.Request) {
 	token, bearer := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 	name, ok := s.serverOf(token)
@@ -233,7 +202,6 @@ func (s *site) receive(rw http.ResponseWriter, r *http.Request) {
 		http.Error(rw, "not a report", http.StatusBadRequest)
 		return
 	}
-	// The token says which server this is. Its name is what it says.
 	if got.Server != name {
 		if err := s.rename(token, got.Server); err != nil {
 			http.Error(rw, err.Error(), http.StatusBadRequest)
@@ -247,17 +215,12 @@ func (s *site) receive(rw http.ResponseWriter, r *http.Request) {
 	rw.WriteHeader(http.StatusNoContent)
 }
 
-// rename follows the server of token, which reports with a new name
-// after `moin servers rename`: its line in the config takes the name,
-// and the watcher moves all it knows of it there. A name another server
-// has here is refused.
 func (s *site) rename(token, name string) error {
 	if err := CheckName(name); err != nil {
 		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	// Looked up again: another report of it may have renamed it meanwhile.
 	old, ok := s.nameOf(token)
 	switch {
 	case !ok:
@@ -279,15 +242,12 @@ func (s *site) rename(token, name string) error {
 	return nil
 }
 
-// serverOf is the server whose token a report carries.
 func (s *site) serverOf(token string) (string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.nameOf(token)
 }
 
-// nameOf is the server of token, with s.mu held. Every token is
-// compared, in constant time.
 func (s *site) nameOf(token string) (string, bool) {
 	if token == "" {
 		return "", false
@@ -301,8 +261,6 @@ func (s *site) nameOf(token string) (string, bool) {
 	return found, found != ""
 }
 
-// loop looks for silent servers every few seconds and visits every
-// domain every minute, until ctx ends. After each round it saves.
 func (s *site) loop(ctx context.Context) {
 	checks := time.NewTicker(checkEvery)
 	visits := time.NewTicker(visitEvery)
@@ -323,10 +281,6 @@ func (s *site) loop(ctx context.Context) {
 	}
 }
 
-// askLatest asks GitHub for the newest release now and then once an
-// hour, in the background, so the pages mark a server that runs an older
-// moin as outdated. A page view never asks. MOIN_NO_UPDATE_CHECK=1 turns
-// it off.
 func (s *site) askLatest(ctx context.Context) {
 	if build.Getenv("NO_UPDATE_CHECK") != "" {
 		return
@@ -345,7 +299,6 @@ func (s *site) askLatest(ctx context.Context) {
 	}
 }
 
-// save writes the watcher's state to watcher.db when it changed.
 func (s *site) save() {
 	if err := s.watcher.Save(); err != nil {
 		slog.Error("save state", "error", err)

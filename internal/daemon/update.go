@@ -19,11 +19,6 @@ import (
 	"github.com/axadrn/moin/internal/build"
 )
 
-// A release of moin is a binary, its checksums and their signature. The
-// CLI takes no release binary that a release key did not sign: for itself
-// with `moin update`, for a server with `moin update --server`, which
-// sends it there over SSH.
-
 const (
 	maxBinarySize  = 300 << 20
 	maxSumsSize    = 64 << 10
@@ -31,7 +26,6 @@ const (
 	versionTimeout = 10 * time.Second
 )
 
-// getRelease starts the download of a file of a release.
 func getRelease(ctx context.Context, url string) (io.ReadCloser, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -48,7 +42,6 @@ func getRelease(ctx context.Context, url string) (io.ReadCloser, error) {
 	return response.Body, nil
 }
 
-// downloadRelease returns a small file of a release, at most limit bytes.
 func downloadRelease(ctx context.Context, url string, limit int64) ([]byte, error) {
 	body, err := getRelease(ctx, url)
 	if err != nil {
@@ -65,7 +58,6 @@ func downloadRelease(ctx context.Context, url string, limit int64) ([]byte, erro
 	return data, nil
 }
 
-// signedByARelease reports whether one of the release keys signed sums.
 func signedByARelease(sums, signature []byte) bool {
 	for _, encoded := range build.ReleaseKeys {
 		key, err := base64.StdEncoding.DecodeString(encoded)
@@ -76,8 +68,6 @@ func signedByARelease(sums, signature []byte) bool {
 	return false
 }
 
-// checksum returns the SHA-256 that sums, the output of sha256sum, lists
-// for name.
 func checksum(sums []byte, name string) (string, error) {
 	for line := range strings.Lines(string(sums)) {
 		sum, file, ok := strings.Cut(strings.TrimSpace(line), "  ")
@@ -88,10 +78,6 @@ func checksum(sums []byte, name string) (string, error) {
 	return "", fmt.Errorf("the release has no %s", name)
 }
 
-// FetchRelease downloads the moin binary of a release for goos and goarch
-// and checks it the way every update does: a release key signed the
-// checksums, and the binary matches them. It never returns a binary that
-// fails a check.
 func FetchRelease(ctx context.Context, version, goos, goarch string) ([]byte, error) {
 	if !build.IsRelease(version) {
 		return nil, fmt.Errorf("%q is not a release, like v1.2.3", version)
@@ -126,9 +112,6 @@ func FetchRelease(ctx context.Context, version, goos, goarch string) ([]byte, er
 	return body, nil
 }
 
-// InstallRelease puts the signed release version in place of the binary
-// at path, after it ran as that version. One rename, so nothing changes
-// when a step fails.
 func InstallRelease(ctx context.Context, version, path string) error {
 	body, err := FetchRelease(ctx, version, runtime.GOOS, runtime.GOARCH)
 	if err != nil {
@@ -137,8 +120,6 @@ func InstallRelease(ctx context.Context, version, path string) error {
 	return installBinary(ctx, body, version, path)
 }
 
-// installBinary writes body next to path, checks that it runs and says it
-// is version, then moves it over path.
 func installBinary(ctx context.Context, body []byte, version, path string) error {
 	file, err := os.CreateTemp(filepath.Dir(path), "."+build.Name+"-update-*")
 	if err != nil {
@@ -148,7 +129,6 @@ func installBinary(ctx context.Context, body []byte, version, path string) error
 	defer os.Remove(temp)
 	_, err = file.Write(body)
 	if err == nil {
-		// On disk before the rename, so a power cut never leaves an empty binary.
 		err = file.Sync()
 	}
 	if closeErr := file.Close(); err == nil {
@@ -166,8 +146,6 @@ func installBinary(ctx context.Context, body []byte, version, path string) error
 	return os.Rename(temp, path)
 }
 
-// checkVersion runs the binary at path and checks the first line it
-// prints, like "moin v1.2.3".
 func checkVersion(ctx context.Context, path, version string) error {
 	ctx, cancel := context.WithTimeout(ctx, versionTimeout)
 	defer cancel()

@@ -5,15 +5,11 @@ import (
 	"github.com/axadrn/moin/internal/watcher"
 )
 
-// CloudServerProps is the page of one server: the workspace's bar, and
-// the server with its outages and restore checks.
 type CloudServerProps struct {
 	Cloud Cloud
 	watcher.ServerProps
 }
 
-// CloudServer is /cloud/servers/{name}: the watcher's page of one server,
-// under a head with the way to its copies.
 templ CloudServer(p CloudServerProps) {
 	@cloudApp(p.Cloud, p.Server.Name, "Overview") {
 		@components.Header(components.HeaderProps{Back: components.Back{Label: "Overview", Href: "/cloud"}, Title: p.Server.Name}) {

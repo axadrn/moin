@@ -7,8 +7,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/compare"
 )
 
-// TestHomeCompareLabelsExist fails when a fact the home page shows is no
-// longer a row of the comparison, for example after a rename.
 func TestHomeCompareLabelsExist(t *testing.T) {
 	for _, label := range homeCompareLabels {
 		if !slices.ContainsFunc(compare.Rows, func(row compare.Row) bool { return row.Label == label }) {

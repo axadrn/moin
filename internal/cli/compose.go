@@ -9,10 +9,6 @@ import (
 	"github.com/axadrn/moin/internal/daemon"
 )
 
-// compose is `moin compose`: the compose file moin runs for the app,
-// with the proxy and without a value of the env. It goes to stdout as it
-// is, so `moin compose --app my-app --server web-1 > compose.yml` saves it, to run the app
-// anywhere.
 func compose(ctx context.Context, args []string, stdout io.Writer) error {
 	flags := newFlags("compose", "compose --app <app> --server <server> [--json]").withApp().withJSON()
 	if err := flags.parse(args); err != nil {
@@ -40,7 +36,6 @@ func compose(ctx context.Context, args []string, stdout io.Writer) error {
 	})
 }
 
-// appCompose asks server for the compose file of the app's live release.
 func appCompose(ctx context.Context, server, app string, said io.Writer) (daemon.Compose, error) {
 	var file daemon.Compose
 	err := sshAnswer(ctx, server, []string{"compose", app}, nil, said, &file)

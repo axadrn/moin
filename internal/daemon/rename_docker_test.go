@@ -17,10 +17,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// TestOldProjectDocker follows one app that runs as moin-<folder> through
-// a deploy: its volume, named by compose after the old project, keeps its
-// data and its name; the old containers go when the new ones start, which
-// carry the app's name.
 func TestOldProjectDocker(t *testing.T) {
 	ctx := context.Background()
 	suffix := make([]byte, 3)
@@ -48,8 +44,6 @@ func TestOldProjectDocker(t *testing.T) {
 		_ = exec.Command("docker", "volume", "rm", "-f", legacyVolume).Run()
 	})
 
-	// The app as a daemon from before renames ran it: project moin-<folder>,
-	// its volume moin-<folder>_data with data in it.
 	legacy := t.TempDir()
 	if err := os.WriteFile(filepath.Join(legacy, "compose.yml"), []byte(compose), 0o644); err != nil {
 		t.Fatal(err)
@@ -89,8 +83,6 @@ func TestOldProjectDocker(t *testing.T) {
 		return docker("exec", container, "cat", "/data/kept")
 	}
 
-	// The first deploy after the update keeps the volume and its name and
-	// replaces the old containers.
 	deploy(protocol.DeployStart{DeployID: "d1", App: folder, Number: 1, SourceFile: source})
 	if got := running(project(folder)); len(got) != 0 {
 		t.Fatalf("the old containers still exist: %v", got)
@@ -113,7 +105,6 @@ func TestOldProjectDocker(t *testing.T) {
 		t.Fatalf("project = %s", got)
 	}
 
-	// A rollback to v1 and stop reach the same containers.
 	deploy(protocol.DeployStart{DeployID: "d2", App: folder, Number: 2, FromNumber: 1})
 	if got := running(folder); len(got) != 1 || got[0] != folder+"-web-1" {
 		t.Fatalf("containers after the rollback = %v", got)
@@ -127,7 +118,6 @@ func TestOldProjectDocker(t *testing.T) {
 	if got := docker("inspect", "-f", "{{.State.Running}}", folder+"-web-1"); got != "false" {
 		t.Fatalf("running after stop = %s", got)
 	}
-	// Stopped on purpose, until a deploy starts it again.
 	if !a.stoppedOnPurpose(folder) {
 		t.Fatal("stop did not mark the app stopped on purpose")
 	}

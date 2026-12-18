@@ -1,8 +1,3 @@
-# Litestream streams the database of moin cloud to its own bucket, every
-# change within seconds. The litestream service in compose.yml runs it, and
-# update.sh restores from it on a server without a database, and
-# restore-check.sh every day into a spare file. The env vars
-# come from .env.
 dbs:
   - path: /data/cloud.db
     replica:
@@ -14,11 +9,8 @@ dbs:
       access-key-id: ${LITESTREAM_ACCESS_KEY_ID}
       secret-access-key: ${LITESTREAM_SECRET_ACCESS_KEY}
 
-# A full snapshot once a day. A restore can go back seven days.
 snapshot:
   interval: 24h
   retention: 168h
 
-# Litestream cleans up its small files every 5 minutes, not every 15
-# seconds. Each cleanup lists the bucket, and R2 bills every list.
 l0-retention-check-interval: 5m

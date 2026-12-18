@@ -11,14 +11,11 @@ import (
 	"github.com/axadrn/moin/internal/build"
 )
 
-// lockBucket is a bucket that keeps the objects written to it, by their
-// path, and refuses what its fields say, with an AccessDenied as S3
-// refuses a locked object.
 type lockBucket struct {
-	locked   bool // refuses to overwrite or delete an object it has
-	versions bool // keeps every version and refuses to delete one
-	noDelete bool // the keys can't delete
-	readOnly bool // the keys can't write
+	locked   bool
+	versions bool
+	noDelete bool
+	readOnly bool
 	objects  map[string]bool
 }
 
@@ -56,13 +53,8 @@ func refuse(w http.ResponseWriter) {
 	fmt.Fprint(w, `<?xml version="1.0" encoding="UTF-8"?><Error><Code>AccessDenied</Code><Message>Access Denied</Message></Error>`)
 }
 
-// earlierCheck is the object an earlier check left in the bucket.
 var earlierCheck = map[string]bool{"/b/prod/" + build.Name + "-lock-check": true}
 
-// The check says locked when the bucket keeps the fresh object: it
-// refuses to delete its version, or to delete and overwrite it. Keys that
-// only can't delete are no lock: they can write over a copy. Keys that
-// can't write at all fail, also when an earlier check left its object.
 func TestCheckBucket(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -92,7 +84,6 @@ func TestCheckBucket(t *testing.T) {
 	}
 }
 
-// An unlocked bucket is a soft note in `moin`, a locked one none.
 func TestBucketNeeds(t *testing.T) {
 	needs := bucketNeeds(Config{Name: "prod", Bucket: &Bucket{}})
 	if len(needs) != 1 || !needs[0].Soft || needs[0].Command != "moin backups --server prod" {

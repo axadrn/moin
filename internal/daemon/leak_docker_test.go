@@ -20,14 +20,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// TestNoEnvValueLeaks deploys an app that uses a secret of its env in
-// every way a compose file can: in environment, inside a URL, through an
-// env_file of its source. The containers see the secret and the proxy
-// reaches the app, through a restart and rollbacks. Yet no file of the
-// daemon but app.env holds the secret, and neither does any message the
-// daemon sends, the compose file of each deploy too.
-// A release from before beta.35, with the value in its base.json, keeps
-// its compose file on the server.
 func TestNoEnvValueLeaks(t *testing.T) {
 	if exec.Command("docker", "inspect", proxyName).Run() == nil {
 		t.Skipf("a %s runs on this machine: the test would replace it", proxyName)
@@ -104,8 +96,6 @@ func TestNoEnvValueLeaks(t *testing.T) {
 		}
 		return string(out)
 	}
-	// The containers see the values they name: from the app's env, the
-	// source's .env and the env_file of the source, filled in by Docker.
 	seesValues := func(secret string) {
 		t.Helper()
 		web, worker := env("web"), env("worker")
@@ -127,14 +117,12 @@ func TestNoEnvValueLeaks(t *testing.T) {
 	deploy(protocol.DeployStart{DeployID: "1", Number: 1, SourceFile: source})
 	seesValues(secret)
 	answers(t, app)
-	// A restart with a new value: Docker fills in the new value.
 	if _, err := a.setEnv(protocol.EnvSet{App: app, Set: map[string]string{"DB_PASSWORD": changed}}); err != nil {
 		t.Fatal(err)
 	}
 	deploy(protocol.DeployStart{DeployID: "2", Number: 2})
 	seesValues(changed)
 	answers(t, app)
-	// A rollback runs an old release again, with the env as it is now.
 	deploy(protocol.DeployStart{DeployID: "3", Number: 3, FromNumber: 1})
 	seesValues(changed)
 	answers(t, app)
@@ -162,9 +150,6 @@ func TestNoEnvValueLeaks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// A deploy from before beta.35 wrote the values into base.json, and a
-	// restart takes its compose file from there. That compose file stays
-	// on the server; a deploy from source writes ${DB_PASSWORD} again.
 	base := filepath.Join(a.releaseDir(app, 4), "base.json")
 	body, err := os.ReadFile(base)
 	if err != nil {
@@ -187,9 +172,6 @@ func TestNoEnvValueLeaks(t *testing.T) {
 		t.Error("the deploy log does not say why the compose file stays on the server")
 	}
 	done = append(done[:4], done[5])
-	// Every deploy sends its compose file, with ${DB_PASSWORD} as written.
-	// The scan of the messages below covers it, and docker compose reads
-	// it as it is, next to a .env and the repo's env file.
 	for _, value := range done {
 		if !strings.Contains(value.ComposeFile, "${DB_PASSWORD}") {
 			t.Errorf("deploy %s sent the compose file:\n%s", value.DeployID, value.ComposeFile)
@@ -213,7 +195,6 @@ func TestNoEnvValueLeaks(t *testing.T) {
 	}
 }
 
-// answers checks that the proxy reaches the app on its tunnel entrypoint.
 func answers(t *testing.T, app string) {
 	t.Helper()
 	out, err := exec.Command("docker", "inspect", "-f", "{{(index .NetworkSettings.Networks \""+proxyNetwork+"\").IPAddress}}", proxyName).Output()
@@ -222,9 +203,7 @@ func answers(t *testing.T, app string) {
 	}
 	request, _ := http.NewRequest(http.MethodGet, "http://"+strings.TrimSpace(string(out))+":"+tunnelPort+"/", nil)
 	request.Host = app + ".example.net"
-	// As cloudflared sends it: the visitor came over https.
 	request.Header.Set("X-Forwarded-Proto", "https")
-	// The proxy takes a moment to see the new containers.
 	deadline := time.Now().Add(30 * time.Second)
 	for {
 		response, err := http.DefaultClient.Do(request)
@@ -241,9 +220,6 @@ func answers(t *testing.T, app string) {
 	}
 }
 
-// TestRemoveWithoutVariable removes an app whose compose file needs a
-// variable the env no longer has: remove reads no compose file, and takes
-// the containers and networks all the same.
 func TestRemoveWithoutVariable(t *testing.T) {
 	ctx := context.Background()
 	defer func(stable, window time.Duration) { stableFor, startWindow = stable, window }(stableFor, startWindow)

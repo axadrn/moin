@@ -17,9 +17,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// Every copy is encrypted for two keys: the server's and yours. Each
-// opens it alone, no other key does, and what lies in the bucket shows
-// nothing of the database.
 func TestEncryptForTheServerAndForYou(t *testing.T) {
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	yours, _ := age.GenerateHybridIdentity()
@@ -47,11 +44,9 @@ func TestEncryptForTheServerAndForYou(t *testing.T) {
 		body, err := io.ReadAll(plain)
 		return string(body), err
 	}
-	// The server opens it with its own key, as the daily check does.
 	if got, err := open(b); err != nil || got != string(secret) {
 		t.Fatalf("the server's key: %q %v", got, err)
 	}
-	// The server is gone, and its key with it: yours opens the copy.
 	os.Remove(serverKeyFile())
 	if _, err := open(b); !errors.Is(err, errNoServerKey) {
 		t.Fatalf("a server without a key: %v", err)
@@ -64,7 +59,6 @@ func TestEncryptForTheServerAndForYou(t *testing.T) {
 	if _, err := open(b); !errors.Is(err, errWrongKey) {
 		t.Fatalf("a stranger's key: %v", err)
 	}
-	// A copy that was cut short does not read to its end as if it were whole.
 	plain, err := DecryptCopy(bytes.NewReader(inBucket.Bytes()[:inBucket.Len()-5]), yours)
 	if err == nil {
 		_, err = io.ReadAll(plain)
@@ -72,14 +66,12 @@ func TestEncryptForTheServerAndForYou(t *testing.T) {
 	if err == nil {
 		t.Fatal("a copy that was cut short read fine")
 	}
-	// A plain copy, from before, is read as it is.
 	old, err := b.decrypt(protocol.Copy{ID: "x", Plain: true}, strings.NewReader("plain"))
 	if body, _ := io.ReadAll(old); err != nil || string(body) != "plain" {
 		t.Fatalf("a plain copy: %q %v", body, err)
 	}
 }
 
-// Without a key of yours a copy is still encrypted, for the server alone.
 func TestEncryptWithoutYourKey(t *testing.T) {
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	b := newBackups(newApps(t.TempDir()))
@@ -97,7 +89,6 @@ func TestEncryptWithoutYourKey(t *testing.T) {
 	}
 }
 
-// The server's key is made once, for root only, and stays the same.
 func TestServerKey(t *testing.T) {
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	if key, err := serverKey(); key != nil || err != nil {
@@ -118,7 +109,6 @@ func TestServerKey(t *testing.T) {
 	if left, _ := filepath.Glob(serverKeyFile() + ".new-*"); len(left) != 0 {
 		t.Fatalf("left over: %v", left)
 	}
-	// A key of the old kind, X25519 alone, gives way to a post-quantum one.
 	old, _ := age.GenerateX25519Identity()
 	os.WriteFile(serverKeyFile(), []byte(old.String()+"\n"), 0o600)
 	third, err := makeServerKey()
@@ -131,8 +121,6 @@ func TestServerKey(t *testing.T) {
 	}
 }
 
-// Your key of the old kind in the config counts as none: the daemon
-// runs, and `moin` asks for a new one.
 func TestOldBackupKeyInTheConfig(t *testing.T) {
 	old, _ := age.GenerateX25519Identity()
 	useConfig(t, "name: prod\nbucket:\n  bucket: b\n  access_key: k\n  secret_key: s\nbackup_key:\n  public: "+old.Recipient().String()+"\n  confirmed: true\n")
@@ -148,9 +136,6 @@ func TestOldBackupKeyInTheConfig(t *testing.T) {
 	}
 }
 
-// Your key: the server keeps its public half, a new one is not confirmed,
-// and only the key that is there can be confirmed. `moin` says what it
-// needs until then.
 func TestBackupKeyHere(t *testing.T) {
 	useConfig(t, "name: prod\nbucket:\n  bucket: b\n  access_key: k\n  secret_key: s\n")
 	needs := func() string {
@@ -182,7 +167,6 @@ func TestBackupKeyHere(t *testing.T) {
 	if err := ConfirmBackupKeyHere(public); err != nil {
 		t.Fatal(err)
 	}
-	// Setting the same key again keeps it confirmed; a new one is not.
 	SetBackupKeyHere(public)
 	if key, _ := BackupKeyHere(); !key.Confirmed || needs() != "" {
 		t.Fatalf("confirmed: %+v %q", key, needs())
@@ -191,7 +175,6 @@ func TestBackupKeyHere(t *testing.T) {
 	if key, _ := BackupKeyHere(); key.Confirmed {
 		t.Fatal("a new key is confirmed")
 	}
-	// A server without a bucket needs no key, until a watcher took a copy.
 	if got := backupKeyNeeds(Config{Name: "prod"}, nil); got != nil {
 		t.Fatalf("without a bucket: %v", got)
 	}
@@ -202,8 +185,6 @@ func TestBackupKeyHere(t *testing.T) {
 	}
 }
 
-// A server without a bucket proves your key with a copy made now and
-// sent as it would leave the server: your key opens it.
 func TestSendCopyWithoutABucket(t *testing.T) {
 	journal(t)
 	b, database := shopWithSQLite(t)

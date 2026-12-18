@@ -2,8 +2,6 @@ package daemon
 
 import "testing"
 
-// TestClickhouseError: an error keeps its number and its name and loses
-// what quotes the app's data.
 func TestClickhouseError(t *testing.T) {
 	for _, test := range []struct{ stderr, want string }{
 		{"Received exception from server (version 24.12.6):\nCode: 643. DB::Exception: Received from localhost:9000. DB::Exception: Couldn't open zip archive 'bad.zip'. (CANNOT_UNPACK_ARCHIVE)\n(query: RESTORE ALL FROM File('bad.zip'))\n", "ClickHouse error 643 (CANNOT_UNPACK_ARCHIVE)"},

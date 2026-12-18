@@ -11,20 +11,6 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// checkSourceFiles refuses a compose file that would read files of the
-// server into the app.
-//
-//   - include, extends with a file and label_file read other files, which
-//     could be anywhere on the server, so refuseIncludes refuses them before
-//     compose reads the file. Put the services in one compose file.
-//   - env_file is read when the containers start, so its path must be in
-//     the source. compose itself says where it points, in config, the
-//     compose file as moin keeps it (readComposeConfig): after ~ and the
-//     project folder, which a second guess here would get wrong. A path
-//     with ${VAR} in it would point elsewhere once the env changes, so it
-//     is refused. One that must be there and is not, like a .env your
-//     .gitignore keeps out of the commit, is an error now, with what to do:
-//     compose would only fail when the app starts.
 func checkSourceFiles(app, src string, config map[string]any) error {
 	services, _ := config["services"].(map[string]any)
 	for _, name := range sortedKeys(services) {
@@ -49,8 +35,6 @@ func checkSourceFiles(app, src string, config map[string]any) error {
 	return nil
 }
 
-// missingEnvFile is the first env file of service that must be there and
-// is not, "" for none. compose writes each as {path, required}.
 func missingEnvFile(service map[string]any) string {
 	items, _ := service["env_file"].([]any)
 	for _, item := range items {
@@ -66,9 +50,6 @@ func missingEnvFile(service map[string]any) string {
 	return ""
 }
 
-// envFilePaths are the env files a service reads. compose writes each as
-// {path, required}; moin adds the app's env file as a path. It reports
-// false for any other shape, which the checks refuse.
 func envFilePaths(service map[string]any) ([]string, bool) {
 	value, found := service["env_file"]
 	items, isList := value.([]any)
@@ -93,8 +74,6 @@ func envFilePaths(service map[string]any) ([]string, bool) {
 	return paths, true
 }
 
-// refuseIncludes refuses include, extends with a file and label_file, in any
-// document of the compose file.
 func refuseIncludes(file string) error {
 	reader, err := os.Open(file)
 	if err != nil {

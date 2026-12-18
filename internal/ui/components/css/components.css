@@ -1,11 +1,5 @@
-/* The look of the components: one file, no build step. Theme, layout,
-   icons, then one section per component. moin.run and `moin watcher run`
-   both serve it; the site's own look is in its site.css. Each layer knows
-   only the ones before it. */
-
 @layer moin-theme, moin-layout, moin-components;
 
-/* The fonts: Geist and Geist Mono, under the OFL (fonts/geist/OFL.txt). */
 @font-face {
   font-family: "Geist";
   src: url("../fonts/geist/geist-variable.woff2") format("woff2-variations");
@@ -20,28 +14,19 @@
   font-display: swap;
 }
 
-/* Theme: every value moin UI knows, in one place. Only the theme holds
-   the colors, sizes and motion of the components. Each color is one line
-   with its light and its dark value, so a theme is this list and nothing
-   else. Nothing here is a class. */
-
 @layer moin-theme {
   :root {
     color-scheme: light dark;
 
-    /* Type */
-    /* Geist, and the system's fonts until it loads. */
     --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
     --font-heading: var(--font-sans);
     --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
     --weight-title: 600;
     --tracking-title: -0.025em;
 
-    /* Size: everything is in rem, so this one number scales everything. */
     --scale: 1;
     font-size: calc(100% * var(--scale));
 
-    /* Space: five steps do almost everything, 20 and 32 are the rare ones. */
     --space-1: 0.25rem;
     --space-2: 0.5rem;
     --space-3: 0.75rem;
@@ -50,48 +35,32 @@
     --space-6: 1.5rem;
     --space-8: 2rem;
 
-    /* Shape: one number. Every corner is a multiple of it, so at 0 everything
-       is square: tiny things, what you press, what holds it. Something inside
-       a box takes the box's corner minus the gap, never its own number.
-       Round things stay round. */
     --radius: 0.5rem;
     --radius-sm: calc(var(--radius) * 0.5);
     --radius-md: calc(var(--radius) * 1.5);
     --radius-lg: calc(var(--radius) * 2);
     --radius-full: 9999px;
-    /* The gap around anything lit inside a group. */
     --inset: 0.1875rem;
-    /* How far a scrollbar stays from the edge of a round box: what the
-       biggest corner cuts off. */
     --scroll-edge: calc(var(--radius-lg) * 0.3);
-    /* How far what is lit in a menu stays from its edge. */
     --menu-gap: max(calc(2 * var(--inset)), var(--scroll-edge));
 
-    /* Density: one number for how tight everything sits. Everything you press
-       is this high, rows and cards follow. */
     --density: 1;
     --press-size: calc(2.75 * var(--density));
     --press: calc(var(--press-size) * 1rem);
     --row: calc(4rem * var(--density));
     --pad: calc(1.5rem * var(--density));
 
-    /* Motion */
     --fast: 120ms;
     --ease: cubic-bezier(0.2, 0, 0, 1);
 
-    /* Focus */
     --focus: 0 0 0 3px color-mix(in oklab, var(--ring) 30%, transparent);
 
-    /* Lit: what the pointer is on, one step toward the text, so it shows
-       on any surface. Pressed is one more step. */
     --hover: color-mix(in oklab, var(--foreground) 8%, transparent);
     --active: color-mix(in oklab, var(--foreground) 12%, transparent);
 
-    /* Depth */
     --shadow-low: 0 1px 3px 0 rgb(0 0 0 / 10%), 0 1px 2px -1px rgb(0 0 0 / 10%);
     --shadow-float: 0 25px 50px -12px rgb(0 0 0 / 25%);
 
-    /* Ground and text */
     --background: light-dark(#f2f2f7, #000000);
     --foreground: light-dark(#000000, #ffffff);
     --card: light-dark(#ffffff, #1c1c1e);
@@ -102,31 +71,25 @@
     --muted-foreground: light-dark(#636366, #98989f);
     --border: light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 16%));
 
-    /* Ink: the brand is black on light and white on dark. */
     --primary: light-dark(oklch(0.16 0 0), oklch(0.96 0 0));
     --primary-foreground: light-dark(oklch(0.99 0 0), oklch(0.13 0 0));
     --ring: light-dark(oklch(0.16 0 0 / 40%), oklch(0.97 0 0 / 40%));
 
-    /* Status: the only color there is. */
     --live: light-dark(oklch(0.66 0.17 150), oklch(0.74 0.17 150));
     --running: light-dark(oklch(0.64 0.15 70), oklch(0.82 0.15 80));
     --failed: light-dark(oklch(0.6 0.22 25), oklch(0.68 0.2 25));
     --idle: light-dark(oklch(0.6 0 0), oklch(0.55 0 0));
-    /* A status as words: pulled toward the text color, so it stays readable. */
     --live-text: color-mix(in oklab, var(--live), var(--foreground) 34%);
     --failed-text: color-mix(in oklab, var(--failed), var(--foreground) 30%);
 
-    /* Logs and commands */
     --terminal: light-dark(oklch(0.16 0 0), #2c2c2e);
     --terminal-foreground: light-dark(oklch(0.9 0 0), oklch(0.88 0 0));
-    /* What a highlighter marks in code. */
     --code-keyword: #fc5fa3;
     --code-string: #fc6a5d;
     --code-comment: #7f8c98;
     --code-function: #67b7a4;
     --code-number: #d0bf69;
 
-    /* Charts: one color and its shades. Ink by default. */
     --chart-base: var(--foreground);
     --chart-1: var(--chart-base);
     --chart-2: color-mix(in oklab, var(--chart-base) 72%, var(--card));
@@ -134,24 +97,20 @@
     --chart-4: color-mix(in oklab, var(--chart-base) 30%, var(--card));
     --chart-5: color-mix(in oklab, var(--chart-base) 16%, var(--card));
 
-    /* Menus: a select's list and the palette. */
     --menu: var(--popover);
     --menu-foreground: var(--popover-foreground);
     --menu-lit: color-mix(in oklab, currentColor 8%, transparent);
     --menu-blur: none;
 
-    /* Overlays */
     --muted-raised: light-dark(#e5e5ea, #3a3a3c);
     --knob: #ffffff;
     --dim: rgb(0 0 0 / 30%);
   }
 
-  /* Hidden stays hidden, whatever display a component sets. */
   [hidden] {
     display: none !important;
   }
 
-  /* Nothing set follows the system. A class or data-theme picks one. */
   :root.light,
   :root[data-theme="light"] {
     color-scheme: light;
@@ -167,7 +126,6 @@
     box-sizing: border-box;
   }
 
-  /* Every scrollbar: thin, in the color of the text, on nothing. */
   * {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in oklab, currentColor 25%, transparent) transparent;
@@ -230,9 +188,6 @@
   }
 }
 
-/* Layout: how things sit next to each other, and the five sizes
-   of text. The container makes the space with gap, never the element. */
-
 @layer moin-layout {
   .moin-stack,
   .moin-row,
@@ -247,13 +202,11 @@
   :is(.moin-stack, .moin-row, .moin-grid)[data-gap="6"] { --gap: var(--space-6); }
   :is(.moin-stack, .moin-row, .moin-grid)[data-gap="8"] { --gap: var(--space-8); }
 
-  /* Under each other. */
   .moin-stack {
     display: flex;
     flex-direction: column;
   }
 
-  /* Next to each other. */
   .moin-row {
     display: flex;
     align-items: center;
@@ -263,7 +216,6 @@
   .moin-row[data-end] { justify-content: flex-end; }
   .moin-row[data-top] { align-items: flex-start; }
 
-  /* Next to each other from a tablet up, under each other on a phone. */
   @media (max-width: 39.99rem) {
     .moin-row[data-phone="stack"] {
       flex-direction: column;
@@ -271,7 +223,6 @@
     }
   }
 
-  /* Two columns from a tablet up, as high as the highest. */
   .moin-grid {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
@@ -282,20 +233,16 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
-  /* Up to this many columns, each at least 14rem wide: it wraps by itself. */
   .moin-grid:is([data-cols="2"], [data-cols="3"], [data-cols="4"]) {
     grid-template-columns: repeat(auto-fit, minmax(min(100%, max(14rem, calc((100% - (var(--n) - 1) * var(--gap)) / var(--n)))), 1fr));
   }
   .moin-grid[data-cols="2"] { --n: 2; }
   .moin-grid[data-cols="3"] { --n: 3; }
   .moin-grid[data-cols="4"] { --n: 4; }
-  /* One wide and one narrow. */
   @media (min-width: 40rem) {
     .moin-grid[data-cols="2-1"] { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
     .moin-grid[data-cols="1-2"] { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
   }
-  /* Tiles of different sizes. data-wide takes two columns, data-tall two
-     rows. Two columns, four on a desktop. */
   .moin-bento {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -308,18 +255,14 @@
     .moin-bento > [data-tall] { grid-row: span 2; }
   }
 
-  /* Groups of different length, two columns from a tablet up: each column
-     fills up, so no holes stay. */
   @media (min-width: 48rem) {
     .moin-columns { columns: 2; column-gap: var(--space-6); }
   }
 
-  /* As many columns as fit, each at least --min wide, sharing the width. */
   .moin-grid[data-fit] {
     grid-template-columns: repeat(auto-fit, minmax(min(var(--min, 12rem), 100%), 1fr));
   }
 
-  /* One width for the whole product. */
   .moin-page {
     width: 100%;
     max-width: 64rem;
@@ -334,7 +277,6 @@
     }
   }
 
-  /* What a page holds: the page width, what is in it under each other. */
   .moin-content {
     display: flex;
     flex-direction: column;
@@ -342,7 +284,6 @@
     padding-block: var(--space-6) 5rem;
   }
 
-  /* A block of a page: a quiet title, an action at its end. */
   .moin-section {
     display: flex;
     flex-direction: column;
@@ -366,11 +307,8 @@
   .moin-row[data-center] { justify-content: center; }
   .moin-row[data-baseline] { align-items: baseline; }
   .moin-stack[data-center] { align-items: center; }
-  /* As wide as text reads well, or --width. On a moin-page it stays centered. */
   .moin-narrow { max-width: var(--width, 42rem); }
 
-  /* The first screen of a landing page: under a floating bar, words in the
-     middle, and what shows them below. */
   .moin-hero {
     --bar: 4.25rem;
     display: flex;
@@ -389,8 +327,6 @@
     padding-block: calc(var(--bar) + 2rem) 2rem;
     text-align: center;
   }
-  /* The picture under the words, whole, as much room above it as the
-     words have between them. */
   .moin-hero > :last-child {
     flex: none;
     width: 100%;
@@ -402,9 +338,6 @@
     .moin-hero > :last-child { padding-block-start: var(--space-8); }
   }
 
-  /* A section of a landing page: room above it, its head, then
-     everything else in one flow, one gap apart: cards, grids, tables,
-     lines. The head stands further off, the same everywhere. */
   .moin-band {
     --band: 8rem;
     display: flex;
@@ -413,26 +346,18 @@
     padding-block-start: var(--band);
   }
   :is(main, .moin-page:last-child) > .moin-band:last-child { padding-block-end: var(--band); }
-  /* A page made of bands starts with its head: less room above it, under
-     the bar. */
   main.moin-page > .moin-band:first-child { padding-block-start: var(--page-head, 4rem); }
-  /* Text to read in a band: as wide as it reads well, in the middle. */
   .moin-band > .moin-narrow { width: 100%; margin-inline: auto; }
   @media (min-width: 40rem) {
     .moin-band { --band: 11rem; }
     main.moin-page { --page-head: 6rem; }
   }
-  /* The head of a band in the middle, 40 px over what follows: the band's
-     gap and this. */
   .moin-band-head { align-items: center; text-align: center; margin-block-end: var(--space-6); }
   .moin-band-head > .moin-lead { max-width: 60ch; text-wrap: balance; }
-  /* The first of a stack takes the room left, so what follows sits at the
-     bottom. */
   .moin-stack[data-fill] > :first-child { flex: 1; }
   .moin-fill { flex: 1; min-width: var(--fill-min, 0); }
   .moin-end { margin-inline-start: auto; }
   .moin-scroll { overflow-x: auto; min-width: 0; }
-  /* Both ways, up to --scroll-max high: what stays in view needs this box. */
   .moin-scroll[data-both] {
     max-height: var(--scroll-max, 36rem);
     overflow: auto;
@@ -444,28 +369,17 @@
     .moin-only-phone { display: none; }
   }
 
-  /* Out to the edge of its card, past the card's padding. */
   .moin-bleed { margin-inline: calc(-1 * var(--pad)); }
-  /* The whole width of a grid. */
   .moin-grid > [data-wide] { grid-column: 1 / -1; }
 
-  /* A link to a place on the page stops under the floating bar, or --jump. */
   :target { scroll-margin-block-start: var(--jump, 6rem); }
 
-  /* A form with two ways. Inside data-either, the radio marked data-other
-     shows the parts marked data-way="other" in place of those marked
-     data-way="first", with no script. */
   [data-either]:not(:has(input[data-other]:checked)) [data-way="other"],
   [data-either]:has(input[data-other]:checked) [data-way="first"] { display: none; }
 
-  /* What a pick opens. In a list, the item marked data-picked right after a
-     pick item shows only while that one is picked, with no script. */
   label.moin-item:not(:has(:checked)) + [data-picked] { display: none; }
 }
 
-/* A group of moin-columns is one box on its own line, past the display of
-   whatever it is, a card too. So a column break never carries its margin to
-   the top of the next column, in any engine. */
 @layer moin-components {
   .moin-columns.moin-columns > * {
     display: inline-flex;
@@ -476,9 +390,6 @@
     margin-block-end: var(--space-6);
   }
 }
-
-/* The icons, drawn on one 24 grid. Each is a mask, so it takes the color of
-   the text around it. One file each in assets/icons. */
 
 @layer moin-components {
   .moin-icon {
@@ -513,14 +424,11 @@
 }
 
 @layer moin-components {
-  /* Whatever scrolls at the edge of a round box. A scrollbar sits inside the
-     border, so a see-through border keeps it and its corner in the curve. */
   .moin-code > pre,
   .moin-palette-list {
     border: var(--scroll-edge) solid transparent;
   }
 
-  /* The focus ring of everything you can press. */
   .moin-button:focus-visible,
   .moin-input:focus-visible,
   .moin-tab:focus-visible,
@@ -532,7 +440,6 @@
 }
 
 @layer moin-components {
-  /* Text: five sizes and a few ways to say more. */
   .moin-title {
     font-size: 1.875rem;
     line-height: 2.25rem;
@@ -560,8 +467,6 @@
   .moin-mono { font-family: var(--font-mono); }
   .moin-digits { font-variant-numeric: tabular-nums; }
   .moin-center { text-align: center; text-wrap: balance; }
-  /* The sizes of a landing page: its one promise, a statement per section,
-     a sentence that leads to the rest, and a sign-off word as big as the page. */
   .moin-display {
     font-family: var(--font-heading);
     font-size: 12vw;
@@ -591,10 +496,8 @@
     .moin-statement { font-size: 3rem; line-height: 1; }
     .moin-lead[data-large] { font-size: 1.25rem; }
   }
-  /* The plain text color inside a quiet line, and the colors of a state. */
   .moin-failed { color: var(--failed-text); }
   .moin-foreground { color: var(--foreground); }
-  /* Long words break instead of pushing the box wider. */
   .moin-break { overflow-wrap: anywhere; }
   .moin-truncate {
     overflow: hidden;
@@ -610,19 +513,16 @@
     white-space: nowrap;
   }
 
-  /* A link in a line of text. */
   .moin-link {
     text-decoration: underline;
     text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
     text-underline-offset: 2px;
   }
   .moin-link:hover { color: var(--foreground); }
-  /* A link that is a name: the underline comes with the pointer. */
   .moin-link[data-quiet]:not(:hover) { text-decoration: none; }
 }
 
 @layer moin-components {
-  /* Button: a pill, the same height everywhere. One primary per screen. */
   .moin-button {
     display: inline-flex;
     flex: none;
@@ -656,7 +556,6 @@
     opacity: 0.4;
   }
 
-  /* A button that stays pressed: a real checkbox inside it. */
   .moin-button:has(> input[type="checkbox"]) { position: relative; }
   .moin-button > input[type="checkbox"] {
     position: absolute;
@@ -670,7 +569,6 @@
   }
   .moin-button:has(> input:focus-visible) { box-shadow: var(--focus); }
 
-  /* A button that did its job shows a check, at the same size. */
   .moin-button:is([data-done], [data-copied]),
   .moin-button[aria-busy="true"] {
     position: relative;
@@ -701,7 +599,6 @@
     animation: moin-spin 0.7s linear infinite;
   }
 
-  /* A button with only an icon in it. */
   .moin-button[data-icon] {
     width: var(--press);
     padding-inline: 0;
@@ -713,7 +610,6 @@
   }
   .moin-button[data-icon][data-kind="danger"]:hover { color: var(--failed-text); }
   .moin-button[data-quiet] { background: transparent; }
-  /* Quiet words: a way elsewhere under the real buttons. */
   .moin-button[data-muted] { color: var(--muted-foreground); }
   .moin-button[data-muted]:hover { color: var(--foreground); }
   .moin-button[data-quiet]:hover { background: var(--muted); }
@@ -722,14 +618,12 @@
     color: var(--primary-foreground);
   }
 
-  /* The button of a row that shares the line with a short control. */
   @media (max-width: 39.99rem) {
     .moin-button[data-phone="fill"] { flex: 1; }
   }
 }
 
 @layer moin-components {
-  /* Fields. 16 px on phones, so iOS does not zoom in. */
   .moin-input {
     display: block;
     width: 100%;
@@ -747,7 +641,6 @@
   }
   .moin-input::placeholder { color: var(--muted-foreground); }
   .moin-input:disabled { opacity: 0.4; }
-  /* A field without a box until you press it, for a cell of a table. */
   .moin-input[data-bare] {
     max-width: 22rem;
     min-width: 6rem;
@@ -768,8 +661,6 @@
     box-shadow: 0 0 0 3px color-mix(in oklab, var(--failed) 30%, transparent);
   }
 
-  /* A field with an icon in it. An input cannot hold anything, so a box holds
-     both: the icon sits over the field and the text moves over for it. */
   .moin-input-icon {
     display: block;
     position: relative;
@@ -788,8 +679,6 @@
 }
 
 @layer moin-components {
-  /* One of these: pills in a pill, the open one lifted. Links in .moin-tabs,
-     radios in .moin-choice. */
   .moin-tabs,
   .moin-choice {
     position: relative;
@@ -833,10 +722,8 @@
     box-shadow: var(--shadow-low);
   }
   .moin-choice input { position: absolute; opacity: 0; pointer-events: none; }
-  /* One that cannot be picked yet. */
   .moin-choice > label:has(:disabled) { opacity: 0.4; cursor: not-allowed; }
   .moin-choice > label:has(:disabled):hover { color: var(--muted-foreground); }
-  /* The one in use: a green dot after the label. */
   .moin-tab[data-live]::after {
     content: "";
     flex: none;
@@ -846,8 +733,6 @@
     background: var(--live);
   }
 
-  /* The parts of a choice: inside data-surfaces, the data-surface of the
-     checked radio shows and the others go. */
   [data-surface] { display: none; }
   [data-surfaces]:has([value="web"]:checked) [data-surface="web"],
   [data-surfaces]:has([value="cli"]:checked) [data-surface="cli"],
@@ -855,7 +740,6 @@
   [data-surfaces]:has([value="api"]:checked) [data-surface="api"],
   [data-surfaces]:has([value="mcp"]:checked) [data-surface="mcp"] { display: block; }
 
-  /* Quiet: only words, for tabs under tabs. */
   .moin-tabs[data-quiet] {
     gap: var(--space-5);
     height: auto;
@@ -874,22 +758,18 @@
 }
 
 @layer moin-components {
-  /* As wide as its longest option, within the screen. */
   [data-select-label] > .moin-icon {
     margin-inline-end: var(--space-2);
     vertical-align: text-bottom;
   }
 
-  /* One option of a list you pick from: a select and the palette. */
   .moin-option {
     display: flex;
     width: 100%;
     min-height: var(--press);
     align-items: center;
     gap: var(--space-3);
-    /* The text starts where the text of the field it belongs to starts. */
     padding: var(--space-2) calc(var(--space-5) - var(--menu-gap));
-    /* Its curve runs along the one of the menu it is in. */
     border-radius: max(0px, calc(var(--radius-lg) - var(--menu-gap)));
     font-size: 0.875rem;
     line-height: 1.25rem;
@@ -917,8 +797,6 @@
 }
 
 @layer moin-components {
-  /* A list is only rows, with a thin line between them. A card is the
-     surface under them. */
   .moin-list {
     --item-edge: var(--space-5);
     display: flex;
@@ -939,7 +817,6 @@
     text-align: left;
     outline: none;
   }
-  /* The line over every item but the first; it starts where the text does. */
   .moin-item::before {
     content: "";
     position: absolute;
@@ -951,8 +828,6 @@
   }
   .moin-item:first-child::before { display: none; }
   .moin-item:has(> [data-lead])::before { left: calc(var(--item-edge) + 3rem); }
-  /* The light of an item: the same gap on every side, so two lit items never
-     touch. Its corners are the card's minus the two gaps, all four the same. */
   .moin-item::after {
     content: "";
     position: absolute;
@@ -974,7 +849,6 @@
   :is(a, button, label).moin-item:active::after {
     background: var(--active);
   }
-  /* A lit item and the lines next to it give way. */
   :is(a, button, label).moin-item:is(:hover, :focus-visible)::before,
   :is(a, button, label).moin-item:is(:hover, :focus-visible) + :is(.moin-item, .moin-expand)::before,
   a.moin-item[aria-current]::before,
@@ -1003,9 +877,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  /* A list whose notes are sentences: they wrap instead of ending in "…". */
   .moin-list[data-wrap] :is(.moin-item-name, .moin-item-note) { white-space: normal; text-wrap: pretty; }
-  /* A hint says what the item is about, in a sentence that wraps. */
   .moin-item-value {
     flex: none;
     max-width: 50%;
@@ -1036,7 +908,6 @@
 }
 
 @layer moin-components {
-  /* An item that opens what is under it in place. */
   .moin-expand { position: relative; }
   .moin-expand::before {
     content: "";
@@ -1075,8 +946,6 @@
   .moin-expand[open] > summary .moin-chevron { rotate: 90deg; }
   .moin-expand > div > .moin-item:first-child::before { display: block; }
 
-  /* Quiet: a few words that open more words under them. No line, no light,
-     the size of the text around it. The chevron says it opens. */
   .moin-expand[data-quiet] { color: var(--muted-foreground); }
   .moin-expand[data-quiet]::before,
   .moin-expand[data-quiet] > summary::after { display: none; }
@@ -1091,7 +960,6 @@
   .moin-expand[data-quiet] > summary .moin-item-name { font-weight: inherit; }
   .moin-expand[data-quiet] > summary:is(:hover, :focus-visible) { color: var(--foreground); }
   .moin-list > .moin-expand:first-child::before { display: none; }
-  /* A lit item and the lines next to it give way, as for any other item. */
   .moin-expand:has(> summary:is(:hover, :focus-visible))::before,
   .moin-expand:has(> summary:is(:hover, :focus-visible)) > div > .moin-item:first-child::before,
   .moin-expand:not([open]):has(> summary:is(:hover, :focus-visible)) + :is(.moin-expand, .moin-item)::before,
@@ -1101,8 +969,6 @@
 }
 
 @layer moin-components {
-  /* A card: one topic. A title with at most one action next to it, and a
-     foot with buttons when it asks for something. */
   .moin-card {
     display: flex;
     flex-direction: column;
@@ -1118,8 +984,6 @@
   .moin-card[data-gap="6"] { gap: var(--space-6); }
   .moin-card[data-gap="8"] { gap: var(--space-8); }
   .moin-card[data-flush] { padding-inline: 0; }
-  /* The one card that closes a page: more room around what it says, and
-     shorter lines. */
   .moin-card[data-roomy] { --pad: calc(2rem * var(--density)); --measure: 60ch; }
   @media (min-width: 40rem) {
     .moin-card[data-roomy] { --pad: calc(4rem * var(--density)); }
@@ -1132,7 +996,6 @@
     justify-content: space-between;
     gap: var(--space-2) var(--space-3);
   }
-  /* A fact: a name a step bigger than text. */
   .moin-fact-name {
     font-family: var(--font-heading);
     font-size: 1.25rem;
@@ -1140,17 +1003,13 @@
     letter-spacing: var(--tracking-title);
     line-height: 1.3;
   }
-  /* The foot of a card in a grid sits at its bottom, so cards side by side
-     end on one line. What is in it is as wide as the card. */
 }
 
 @layer moin-components {
-  /* A whole card can be a link. */
   a.moin-card { transition: background-color var(--fast) var(--ease); }
   a.moin-card:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
   a.moin-card:focus-visible { outline: none; box-shadow: var(--focus); }
 
-  /* The one card that stands out. */
   .moin-card[data-ink] {
     --card: var(--foreground);
     --card-foreground: var(--background);
@@ -1160,25 +1019,18 @@
 }
 
 @layer moin-components {
-  /* A list in a card runs to --inset from the card's edge. The light of an
-     item then sits the same distance from the card on every side, and the
-     words line up with the card's own. */
   .moin-card > .moin-list {
     --item-edge: calc(var(--pad) - var(--inset));
     margin-inline: calc(var(--inset) - var(--pad));
   }
   .moin-card > .moin-list:first-child { margin-block-start: calc(var(--inset) - var(--pad)); }
   .moin-card > .moin-list:last-child { margin-block-end: calc(var(--inset) - var(--pad)); }
-  /* A flush card has no padding at the sides to run past. */
   .moin-card[data-flush] > .moin-list { margin-inline: var(--inset); }
 
-  /* In a grid a card with only a list is as tall as its rows, not as its
-     neighbor. */
   .moin-grid > .moin-card:has(> .moin-list:only-child) { align-self: start; }
 }
 
 @layer moin-components {
-  /* State: a dot, a word, a pill. */
   .moin-dot {
     display: inline-block;
     flex: none;
@@ -1216,8 +1068,6 @@
 }
 
 @layer moin-components {
-  /* A command to copy: as wide as the command, never wider than its
-     place; there it scrolls inside. */
   .moin-command {
     --copy-gap: max(var(--scroll-edge), var(--space-1));
     display: flex;
@@ -1247,7 +1097,6 @@
     justify-content: center;
     width: 2rem;
     height: 2rem;
-    /* In the corner of its box its curve runs along the box's. */
     border-radius: max(0px, calc(var(--copy-outer, var(--radius-md)) - var(--copy-gap, 0px)));
     color: var(--muted-foreground);
     outline: none;
@@ -1265,7 +1114,6 @@
 }
 
 @layer moin-components {
-  /* A command among other words: drawn as a terminal draws it. */
   .moin-command[data-terminal] {
     height: auto;
     min-height: var(--press);
@@ -1273,7 +1121,6 @@
     background: var(--terminal);
     color: var(--terminal-foreground);
   }
-  /* It breaks between words, never in one. */
   .moin-command[data-terminal] > code { padding-block: var(--space-2); white-space: normal; }
   .moin-command[data-terminal] > code > span { white-space: nowrap; }
   .moin-command[data-terminal] > code::before { content: "$ "; opacity: 0.45; }
@@ -1283,7 +1130,6 @@
 }
 
 @layer moin-components {
-  /* Overlays float one step lighter than what they cover, with no border. */
   .moin-palette::backdrop { background: var(--dim); }
 
   .moin-palette {
@@ -1333,7 +1179,6 @@
 }
 
 @layer moin-components {
-  /* The head of every page: the way back, then the title, big. */
   .moin-header {
     display: flex;
     flex-direction: column;
@@ -1378,8 +1223,6 @@
     margin-inline-end: var(--space-2);
     padding-block: var(--space-1);
   }
-  /* The actions keep their own width at the end of the title's line, on a
-     phone too: a button, not a block. */
   .moin-header-actions {
     display: flex;
     align-items: center;
@@ -1390,7 +1233,6 @@
 }
 
 @layer moin-components {
-  /* The bar: the same on every page, a line only once the page scrolls. */
   .moin-bar {
     position: sticky;
     top: env(safe-area-inset-top, 0px);
@@ -1409,7 +1251,6 @@
     gap: var(--space-1);
   }
 
-  /* Floating: over the page, for a public site. */
   .moin-bar[data-float] {
     padding: var(--space-3) var(--space-3) 0;
     background: none;
@@ -1421,7 +1262,6 @@
     max-width: 64rem;
     height: 3.5rem;
     margin-inline: auto;
-    /* What you press in it nests: its corner is the bar's minus the gap. */
     --bar-gap: 0.375rem;
     padding-inline: var(--space-5) var(--bar-gap);
     border-radius: var(--radius-lg);
@@ -1441,7 +1281,6 @@
     }
   }
 
-  /* The places of a site, next to its name. On a phone the footer has them. */
   .moin-bar-links {
     display: none;
     align-items: center;
@@ -1458,7 +1297,6 @@
 }
 
 @layer moin-components {
-  /* Footer: a brand, columns of links, one last line. */
   .moin-footer {
     padding-block: var(--space-8);
     border-top: 1px solid var(--border);
@@ -1489,7 +1327,6 @@
     color: var(--foreground);
     font-weight: 500;
   }
-  /* Big enough to hit with a finger. */
   .moin-footer-column > a {
     display: flex;
     align-items: center;
@@ -1509,7 +1346,6 @@
     .moin-footer-columns { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
   @media (min-width: 64rem) {
-    /* The brand, then one column for each column of links, however many. */
     .moin-footer-columns {
       grid-template-columns: 1.6fr;
       grid-auto-columns: minmax(0, 1fr);
@@ -1520,7 +1356,6 @@
 }
 
 @layer moin-components {
-  /* A badge: a word that labels something. */
   .moin-badge {
     padding: 2px var(--space-2);
     border-radius: var(--radius-full);
@@ -1530,7 +1365,6 @@
     line-height: 1rem;
     font-weight: 500;
   }
-  /* A chip: a short label next to a name, a step louder than a badge. */
   .moin-chip {
     display: inline-flex;
     align-items: center;
@@ -1542,7 +1376,6 @@
     font-weight: 600;
   }
 
-  /* A pill link: a quiet pill with an arrow, for the one next step. */
   .moin-pill {
     display: inline-flex;
     align-items: center;
@@ -1559,7 +1392,6 @@
   .moin-pill:hover { background: var(--hover); gap: var(--space-3); }
   .moin-pill:focus-visible { outline: none; box-shadow: 0 0 0 1px var(--foreground), var(--focus); }
 
-  /* A mark: a round answer as high as a line. yes, part, no, or blank. */
   .moin-mark {
     display: inline-flex;
     flex: none;
@@ -1587,7 +1419,6 @@
 }
 
 @layer moin-components {
-  /* App icon: a logo on a white tile in both themes, or a letter on ink. */
   .moin-app-icon {
     display: inline-flex;
     flex: none;
@@ -1609,7 +1440,6 @@
 }
 
 @layer moin-components {
-  /* A line in the page that says what failed, under what sent it. */
   .moin-message {
     padding: var(--space-2) var(--space-5);
     font-size: 0.875rem;
@@ -1619,16 +1449,13 @@
 }
 
 @layer moin-components {
-  /* Code to read and copy. */
   .moin-code {
-    /* On this box, quiet text and hovers follow its own text color. */
     --foreground: var(--terminal-foreground);
     --muted-foreground: color-mix(in oklab, var(--terminal-foreground) 65%, transparent);
     position: relative;
     min-width: 0;
     --copy-outer: var(--radius-lg);
     --copy-gap: max(var(--scroll-edge), var(--space-1));
-    /* Always a box, also on a card of the same color. */
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     background: var(--terminal);
@@ -1648,13 +1475,11 @@
   .moin-code[data-wrap] > pre { white-space: pre-wrap; overflow-wrap: anywhere; }
   .moin-code > .moin-copy {
     position: absolute;
-    /* Off the corner also when the theme has no radius. */
     top: var(--copy-gap);
     right: var(--copy-gap);
     background: var(--terminal);
   }
   .moin-code > .moin-copy:hover { background: color-mix(in oklab, var(--foreground) 12%, var(--terminal)); }
-  /* Code a highlighter marked. Chroma, Pygments and Rouge write these names. */
   .moin-code :is(.k, .kc, .kd, .kn, .kp, .kr, .kt) { color: var(--code-keyword); }
   .moin-code :is(.s, .s1, .s2, .sa, .sb, .sc, .sd, .se, .sh, .si, .sx) { color: var(--code-string); }
   .moin-code :is(.c, .c1, .ch, .cm, .cp, .cs) { color: var(--code-comment); }
@@ -1663,7 +1488,6 @@
 }
 
 @layer moin-components {
-  /* What happened, newest first. */
   .moin-timeline > li {
     position: relative;
     display: flex;
@@ -1693,8 +1517,6 @@
 }
 
 @layer moin-components {
-  /* Prose: docs and articles. One class on what holds the markdown. */
-  /* It stops at a preview and at code: those look like themselves. */
   @scope (.moin-prose) to (.moin-preview > *, .moin-code > *) {
     :scope { line-height: 1.7; }
     :scope > * + * { margin-block-start: var(--space-4); }
@@ -1742,7 +1564,6 @@
       max-width: 100%;
       border-radius: var(--radius-lg);
     }
-    /* A table: a line between its rows. Only its own box scrolls sideways. */
     table {
       width: 100%;
       border-collapse: collapse;
@@ -1767,16 +1588,12 @@
 }
 
 @layer moin-components {
-  /* The bar of an app: whole width, a line under it, the tabs at its
-     bottom edge. */
   .moin-bar[data-app] {
     animation: none;
     box-shadow: 0 1px 0 var(--border);
   }
   .moin-bar[data-app] .moin-bar-inner { gap: var(--space-3); }
 
-  /* Tabs as a line of words: the open one dark, a line under it. Each is
-     as high as a finger, its words in line with the page's edge. */
   .moin-tabs[data-line] {
     gap: 0;
     height: auto;
@@ -1808,7 +1625,6 @@
 }
 
 @layer moin-components {
-  /* A state as a dot and a word. Failed says it in red. */
   .moin-status {
     display: inline-flex;
     align-items: center;
@@ -1819,12 +1635,9 @@
     white-space: nowrap;
   }
   .moin-status[data-state="failed"] { color: var(--failed-text); }
-  /* In a narrow place its words wrap as a sentence does, beside the dot
-     on the first line. A pill keeps its words on one line, in its middle. */
   :is(.moin-stat-note, .moin-rows-cell) > .moin-status:not([data-pill]) { align-items: baseline; white-space: normal; }
   :is(.moin-stat-note, .moin-rows-cell) > .moin-status:not([data-pill]) > span { min-width: 0; }
   :is(.moin-stat-note, .moin-rows-cell) > .moin-status:not([data-pill]) > .moin-dot { translate: 0 -0.0625rem; }
-  /* On a pill of its own, one of a row. */
   .moin-status[data-pill] {
     height: 2rem;
     padding-inline: var(--space-3);
@@ -1834,7 +1647,6 @@
   }
   .moin-status[data-pill] .moin-muted { font-weight: 400; }
 
-  /* A thin bar as full as its share. */
   .moin-meter {
     display: block;
     height: 0.375rem;
@@ -1849,8 +1661,6 @@
     background: var(--foreground);
   }
 
-  /* The strip that says what needs you: on the card's surface, a thin
-     line in the state's color around it. */
   .moin-notice {
     display: flex;
     flex-wrap: wrap;
@@ -1877,7 +1687,6 @@
   .moin-notice-text > strong { font-weight: 600; }
   .moin-notice-action { display: flex; flex: none; gap: var(--space-2); }
 
-  /* Big numbers side by side on one surface, a hairline between them. */
   .moin-stats {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1918,8 +1727,6 @@
     line-height: 2.5rem;
     overflow-wrap: anywhere;
   }
-  /* In a Card the stats run to its top and sides, one surface with what
-     follows, a hairline between. */
   .moin-card > .moin-stats {
     margin: calc(-1 * var(--pad)) calc(-1 * var(--pad)) 0;
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
@@ -1932,7 +1739,6 @@
     font-weight: 500;
   }
 
-  /* A few short facts in a row, a quiet name over each. */
   .moin-values {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(6rem, 1fr));
@@ -1946,8 +1752,6 @@
   .moin-values dt { color: var(--muted-foreground); font-size: 0.75rem; line-height: 1rem; }
   .moin-values dd { margin: var(--space-1) 0 0; font-weight: 500; }
 
-  /* Bars: a few counts, one row each: the name and a quiet note, the
-     number at the end, a thin bar under it as wide as its share. */
   .moin-bars {
     display: flex;
     flex-direction: column;
@@ -1960,8 +1764,6 @@
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--space-2) var(--space-3);
   }
-  /* Two columns in a Card, under the columns of Stats: the left under the
-     first two, the right under the last two. */
   @media (min-width: 40rem) {
     .moin-card > .moin-bars[data-cols="2"] {
       display: grid;
@@ -1989,8 +1791,6 @@
 }
 
 @layer moin-components {
-  /* A compact table: one line per thing, the columns lined up, a line
-     between the rows. The first column is the widest. */
   .moin-rows {
     --rows-edge: var(--space-5);
     display: grid;
@@ -2029,7 +1829,6 @@
   .moin-rows-more:hover { background: var(--hover); }
   a.moin-rows-row:focus-visible,
   .moin-rows-more:focus-visible { outline: none; box-shadow: inset var(--focus); }
-  /* A row that is a link ends in a chevron, past its cells. */
   a.moin-rows-row {
     position: relative;
     padding-inline-end: calc(var(--rows-edge) + 1.5rem);
@@ -2046,16 +1845,11 @@
     align-items: center;
     gap: var(--space-1) var(--space-4);
     min-width: 0;
-    /* A long word, like a domain, goes to a line of its own first. It
-       breaks only when it is wider than the cell. */
     overflow-wrap: break-word;
   }
   .moin-rows-cell:first-child { font-weight: 500; }
   .moin-rows-cell:first-child .moin-muted { font-weight: 400; }
-  /* Without a head, the last cell says how the row is. It sits at the
-     end. */
   .moin-rows[data-hide-head] .moin-rows-cell:last-of-type { justify-content: flex-end; text-align: end; }
-  /* Cells of a few lines start at the top, a mark on their first line. */
   .moin-rows[data-top] .moin-rows-row { align-items: start; }
   .moin-rows[data-top] .moin-rows-row { padding-block: var(--space-4); }
   .moin-rows[data-top] .moin-rows-cell { flex-wrap: nowrap; align-items: start; gap: var(--space-3); }
@@ -2069,7 +1863,6 @@
     color: var(--muted-foreground);
   }
   .moin-rows-more:hover { color: var(--foreground); }
-  /* On a phone a row folds: the first cell on a line, the rest after it. */
   @media (max-width: 39.99rem) {
     .moin-rows { display: flex; flex-direction: column; }
     .moin-rows-head { display: none; }
@@ -2084,16 +1877,12 @@
     .moin-rows-cell:empty { display: none; }
     .moin-rows-row > :first-child + * { margin-inline-start: 0; }
   }
-  /* In a card the rows run to its edges, the words in line with the
-     card's own; the first line under the card's head. */
   .moin-card > .moin-rows {
     --rows-edge: var(--pad);
     margin-inline: calc(-1 * var(--pad));
   }
   .moin-card > .moin-rows:last-child { margin-block-end: calc(-1 * var(--pad)); }
   .moin-card > .moin-rows:last-child > :last-child { border-radius: 0 0 var(--radius-lg) var(--radius-lg); }
-  /* Rows that open a card start at its top edge. On a phone, with no
-     head, the first row has no line over it. */
   .moin-card > .moin-rows:first-child { margin-block-start: calc(-1 * var(--pad)); }
   .moin-card > .moin-rows:first-child > .moin-rows-head { min-height: var(--press); }
   .moin-card > .moin-rows[data-top]:first-child > .moin-rows-head { padding-block-start: var(--space-4); min-height: 0; padding-block-end: var(--space-2); }
@@ -2107,7 +1896,6 @@
 
 
 @layer moin-components {
-  /* The last line of an app's page: quiet links, the theme at its end. */
   .moin-app-foot {
     display: flex;
     flex-wrap: wrap;
@@ -2121,9 +1909,6 @@
   .moin-app-foot > a { display: flex; align-items: center; min-height: var(--press); }
   .moin-app-foot > a:hover { color: var(--foreground); }
 
-  /* Signing in: the wordmark at the top, one narrow column in the middle
-     of the screen, the foot at the bottom. What you press in the column
-     is as wide as it. */
   .moin-auth {
     display: grid;
     grid-template-rows: auto 1fr auto;
@@ -2140,7 +1925,6 @@
     padding-block: var(--space-8) 4rem;
   }
   .moin-auth-main :is(.moin-button, .moin-input, .moin-command) { width: 100%; }
-  /* Signing in reads in the middle, like the head of every page. */
   .moin-auth-main > :is(h1, p) { text-align: center; text-wrap: balance; }
 }
 
@@ -2167,8 +1951,6 @@
   to { box-shadow: 0 1px 0 var(--border); }
 }
 
-/* A terminal window with real CLI output: a bar with three dots and its
-   title, then the lines. Playing, the lines come one after the other. */
 @layer moin-components {
   .moin-terminal {
     overflow: hidden;

@@ -6,8 +6,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// Changelog is every version of moin, newest first: its In short, and the
-// full notes one click away. The newest starts open.
 templ Changelog(releases []service.Release) {
 	@layouts.Home(layouts.SEOProps{
 		Title:       "Changelog",

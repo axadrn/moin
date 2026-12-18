@@ -44,6 +44,12 @@ A release has a version, like `v1.0.0-beta.38`, and its notes in the [changelog]
 
 So nobody sees a new version before its signed release is complete.
 
+The image of the site is first pushed as `candidate-<commit>`. It gets its version, `stable` and `latest` only once the signed release is complete. So nothing pulls a build nobody approved.
+
+Run by hand on `main` (Actions, Deploy, Run workflow), the workflow only tests and builds the image `main-<commit>`. Nothing runs it. On another branch it does nothing.
+
+Each job gets only the rights it needs. The job that holds the signing key runs no action but checkout.
+
 ## Where moin.run runs
 
 moin.run is one Go app. It has one SQLite database. Both live on one server.
@@ -65,6 +71,8 @@ If moin.run is down, only that number is missing. Nothing else needs moin.run.
 GitHub only tests, builds, signs and publishes. A release carries only what people who run moin need: the binaries and `SHA256SUMS`, signed.
 
 The files of the site's server live in the image of the site, in `/deploy`: `compose.yml`, `compose.tunnel.yml`, `litestream.yml`, `env.example`, `update.sh`, and `restore-check.sh` with its `restore-check.service` and `restore-check.timer`. `SHA256SUMS` names that image by its digest. So the release key signs these files too.
+
+To build the image by hand, from the root of the repo: `docker build --build-arg VERSION=v0.1.0 .` It cross-compiles, so the arm64 image builds at full speed, not emulated.
 
 GitHub never touches the server. Nothing goes live when a release comes out.
 
@@ -110,12 +118,41 @@ It goes back as far as v1.0.0-beta.47. An older image has no `/deploy`. `update.
 
 ### Change the .env
 
-The env vars live in one plain file on the server: `/opt/moin/.env`. No service fills it. `/opt/moin/env.example` names every env var, with one line on what it is. Each update puts the one of its version there.
+The env vars live in one plain file on the server: `/opt/moin/.env`. No service fills it. `/opt/moin/env.example` names every env var, with no values. [The env vars](#the-env-vars) says what each one is. Each update puts the one of its version there.
 
 1. Edit `/opt/moin/.env` on the server.
 2. Run `update.sh` again.
 
 The preflight of step 6 stops a missing or wrong env var. Then the running site stays.
+
+### The env vars
+
+| Env var | What it is |
+| --- | --- |
+| `DOMAIN` | The site's address, without `https://`. `compose.yml` makes `APP_URL` of it. |
+| `COMPOSE_FILE` | `compose.yml:compose.tunnel.yml`, to run the site behind the tunnel. |
+| `TUNNEL_TOKEN` | The Cloudflare Tunnel's token, for `cloudflared` in `compose.tunnel.yml`. |
+| `KNOCKS_SERVER` | The server whose knocks the home page counts: `<workspace id>/<server name>`. |
+| `EMAIL_FROM` | The sender of every mail. `restore-check.sh` mails its owner here too. |
+| `CLOUDFLARE_ACCOUNT_ID` | The Cloudflare account that sends the mail. |
+| `CLOUDFLARE_API_TOKEN` | A Cloudflare API token that may send mail. |
+| `GITHUB_APP_CLIENT_ID` | The client ID of the GitHub App for sign-in. |
+| `GITHUB_APP_CLIENT_SECRET` | Its client secret. |
+| `STRIPE_SECRET_KEY` | Stripe's secret API key. |
+| `STRIPE_WEBHOOK_SECRET` | The signing secret of Stripe's webhook to the site. |
+| `STRIPE_PRODUCT_ID_PRO` | The product of the paid plan. |
+| `STRIPE_PRICE_ID_PRO_MONTHLY` | Its monthly price. |
+| `STRIPE_PRICE_ID_PRO_YEARLY` | Its yearly price. |
+| `COPIES_ENDPOINT` | The S3 address of the bucket for the copies servers send to moin cloud. |
+| `COPIES_BUCKET` | Its name. |
+| `COPIES_ACCESS_KEY` | A key that may write to it. |
+| `COPIES_SECRET_KEY` | The secret of that key. |
+| `LITESTREAM_ENDPOINT` | The S3 address of the bucket of moin.run's own database. |
+| `LITESTREAM_BUCKET` | Its name. |
+| `LITESTREAM_ACCESS_KEY_ID` | A key that may read and write only this bucket. |
+| `LITESTREAM_SECRET_ACCESS_KEY` | The secret of that key. |
+| `UMAMI_WEBSITE_ID` | The website's ID in Umami, the page counter. Optional: off without both Umami vars. |
+| `UMAMI_HOST` | The Umami server, such as `umami.example.com`. |
 
 ### The first install
 
@@ -186,6 +223,24 @@ tailscale ssh root@<server> /opt/moin/restore-check.sh
 ```
 
 It says what it found. The daily runs are in `journalctl -u restore-check`.
+
+## The share image and the brand files
+
+Both are made by hand and checked in. Make them again from the root of the repo, with Playwright's Chromium (`npx playwright install chromium`).
+
+The share image, `cloud/assets/img/og.png`, is 1200 x 630. It is a screenshot of `scripts/og/og.html`. That page copies the mark, the wordmark and the harbor of the home page (`homeHarbor`). So change it when they change:
+
+```bash
+npx playwright screenshot --viewport-size=1200,630 --color-scheme=light \
+  "file://$PWD/scripts/og/og.html" cloud/assets/img/og.png
+```
+
+The files of `/brand` live in `cloud/assets/brand`: the mark, the wordmark and the lockup, black and white, SVG and PNG. `scripts/brand/build.cjs` makes them from `cloud/assets/img/mark.svg` and `logo.svg`. Run it when one of those changes. A test fails until you do:
+
+```bash
+npm install --no-save --prefix "$HOME/.cache/brand" playwright
+NODE_PATH="$HOME/.cache/brand/node_modules" node scripts/brand/build.cjs
+```
 
 ## Updates
 

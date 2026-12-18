@@ -11,8 +11,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/brand"
 )
 
-// TestBrandPage: /brand answers with every section, the mark it draws is
-// the one in assets/img/mark.svg, and every file it offers is there.
 func TestBrandPage(t *testing.T) {
 	recorder := httptest.NewRecorder()
 	Brand(recorder, httptest.NewRequest(http.MethodGet, "/brand", nil))

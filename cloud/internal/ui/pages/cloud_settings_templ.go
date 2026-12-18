@@ -16,16 +16,12 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// CloudSettingsProps is the settings page: the account, the browsers and
-// CLIs signed in to it, and what went wrong when deleting it.
 type CloudSettingsProps struct {
 	Cloud    Cloud
 	Sessions []workspace.Session
 	Problem  string
 }
 
-// CloudSettings shows the account and its sessions, signs one or all of
-// them out, and deletes the account after typing its mail.
 func CloudSettings(p CloudSettingsProps) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -78,7 +74,7 @@ func CloudSettings(p CloudSettingsProps) templ.Component {
 				var templ_7745c5c3_Var4 string
 				templ_7745c5c3_Var4, templ_7745c5c3_Err = templ.JoinStringErrs(p.Cloud.Mail)
 				if templ_7745c5c3_Err != nil {
-					return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_settings.templ`, Line: 24, Col: 38}
+					return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_settings.templ`, Line: 20, Col: 38}
 				}
 				_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var4))
 				if templ_7745c5c3_Err != nil {
@@ -150,7 +146,7 @@ func CloudSettings(p CloudSettingsProps) templ.Component {
 								var templ_7745c5c3_Var9 string
 								templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(sessionName(session))
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_settings.templ`, Line: 33, Col: 29}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_settings.templ`, Line: 29, Col: 29}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 								if templ_7745c5c3_Err != nil {
@@ -177,7 +173,7 @@ func CloudSettings(p CloudSettingsProps) templ.Component {
 								var templ_7745c5c3_Var11 string
 								templ_7745c5c3_Var11, templ_7745c5c3_Err = templ.JoinStringErrs(knownDay(session.Created))
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_settings.templ`, Line: 36, Col: 34}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_settings.templ`, Line: 32, Col: 34}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var11))
 								if templ_7745c5c3_Err != nil {
@@ -204,7 +200,7 @@ func CloudSettings(p CloudSettingsProps) templ.Component {
 								var templ_7745c5c3_Var13 string
 								templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(knownDay(session.LastUsed))
 								if templ_7745c5c3_Err != nil {
-									return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_settings.templ`, Line: 39, Col: 35}
+									return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/cloud_settings.templ`, Line: 35, Col: 35}
 								}
 								_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 								if templ_7745c5c3_Err != nil {
@@ -417,7 +413,6 @@ func CloudSettings(p CloudSettingsProps) templ.Component {
 	})
 }
 
-// CloudDeleted says the account is gone.
 func CloudDeleted() templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -483,7 +478,6 @@ func CloudDeleted() templ.Component {
 	})
 }
 
-// sessionName names a session: this browser, a browser, or the CLI.
 func sessionName(session workspace.Session) string {
 	switch {
 	case session.This:
@@ -494,8 +488,6 @@ func sessionName(session workspace.Session) string {
 	return "Browser"
 }
 
-// knownDay is a time of a session as a person says it, or a dash for one
-// from before moin cloud wrote it down.
 func knownDay(t time.Time) string {
 	if t.IsZero() {
 		return "–"

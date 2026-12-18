@@ -16,8 +16,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/service"
 )
 
-// TestPricesHaveSources: every price of /kill-your-saas-subscriptions says where
-// it is from and when someone read it there, and its app is in the catalog.
 func TestPricesHaveSources(t *testing.T) {
 	prices, err := service.Prices(content.FS(false))
 	if err != nil || len(prices) == 0 {
@@ -47,8 +45,6 @@ func TestPricesHaveSources(t *testing.T) {
 	}
 }
 
-// TestKillCommandsWork: every command on the page deploys an app the
-// catalog has, and the page links to the whole catalog with its count.
 func TestKillCommandsWork(t *testing.T) {
 	entries, err := catalog.Load(catalogfiles.Files)
 	if err != nil {

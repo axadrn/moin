@@ -12,9 +12,6 @@ import (
 	"github.com/axadrn/moin/internal/build"
 )
 
-// TestChangelogFormat keeps every release in the release notes format of
-// AGENTS.md: a date, the In short line, then New, Changed, Fixed, Removed
-// and Upgrade in this order, Upgrade always there.
 func TestChangelogFormat(t *testing.T) {
 	source, err := os.ReadFile(filepath.Join("..", "..", "content", "changelog.md"))
 	if err != nil {
@@ -58,8 +55,6 @@ func TestChangelogFormat(t *testing.T) {
 	}
 }
 
-// TestChangelogLinksIssues: only a "(#N)" at the end of a list item of the
-// notes becomes a link, and the real changelog has them.
 func TestChangelogLinksIssues(t *testing.T) {
 	dir := t.TempDir()
 	source := "---\ntitle: Changelog\n---\n\n## v1\n\nNovember 3, 2026\n\n**In short:** Fast (#6).\n\n### New\n- **Done**: shipped. (#49)\n- **Middle**: see (#7) here.\n- **Bare**: see #8\n\nNot a list item (#9)\n"
@@ -98,8 +93,6 @@ func TestChangelogLinksIssues(t *testing.T) {
 	}
 }
 
-// TestChangelogNotesHaveOneIDEach: every version has a New section, and they
-// all stand on one page.
 func TestChangelogNotesHaveOneIDEach(t *testing.T) {
 	releases, err := ChangelogReleases(os.DirFS(filepath.Join("..", "..", "content")))
 	if err != nil {
@@ -116,8 +109,6 @@ func TestChangelogNotesHaveOneIDEach(t *testing.T) {
 	}
 }
 
-// TestChangelogReleases: the feed reads every version with its date and
-// its In short line, newest first.
 func TestChangelogReleases(t *testing.T) {
 	releases, err := ChangelogReleases(os.DirFS(filepath.Join("..", "..", "content")))
 	if err != nil {
@@ -134,7 +125,6 @@ func TestChangelogReleases(t *testing.T) {
 	if !releases[0].Date.After(releases[len(releases)-1].Date) && releases[0].Date != releases[len(releases)-1].Date {
 		t.Errorf("not newest first: %v … %v", releases[0].Date, releases[len(releases)-1].Date)
 	}
-	// moin cloud marks servers older than the newest as outdated.
 	if !build.IsRelease(releases[0].Version) {
 		t.Errorf("the newest version %q is not a release", releases[0].Version)
 	}

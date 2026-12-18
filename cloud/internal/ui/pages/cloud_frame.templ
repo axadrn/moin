@@ -6,7 +6,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// cloudTabs are the places of a workspace, the open one marked.
 func cloudTabs(open string) templ.Component {
 	var tabs []components.Tab
 	for _, tab := range []struct{ label, href string }{
@@ -17,9 +16,6 @@ func cloudTabs(open string) templ.Component {
 	return components.Tabs(components.TabsProps{Label: brand.Name + " cloud", Tabs: tabs, Line: true})
 }
 
-// cloudApp is the frame of every page of a signed-in workspace: the bar
-// with whose it is and its plan, the tabs, the page, a quiet foot. It is
-// never in a search engine.
 templ cloudApp(c Cloud, title, tab string) {
 	@layouts.Base(layouts.SEOProps{Title: title, Description: brand.Name + " cloud watches your servers.", Path: "/cloud", NoIndex: true}) {
 		@components.AppBar(components.AppBarProps{Home: "/cloud", Name: brand.Name + " cloud", Place: c.Mail, Tabs: cloudTabs(tab)}) {
@@ -45,7 +41,6 @@ templ cloudApp(c Cloud, title, tab string) {
 	}
 }
 
-// cloudLinks are the quiet links at the foot of every page of moin cloud.
 var cloudLinks = []components.FooterLink{
 	{Label: "Docs", Href: "/docs/watcher"},
 	{Label: "Changelog", Href: "/changelog"},
@@ -53,7 +48,6 @@ var cloudLinks = []components.FooterLink{
 	{Label: "Privacy", Href: "/legal/privacy"},
 }
 
-// cloudAuth is the frame of signing in and of the pages around it.
 templ cloudAuth(title string) {
 	@layouts.Base(layouts.SEOProps{Title: title, Description: brand.Name + " cloud watches your servers.", Path: "/login", NoIndex: true}) {
 		@components.Auth(components.AuthProps{Links: cloudLinks}) {

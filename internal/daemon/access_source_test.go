@@ -7,8 +7,6 @@ import (
 	"testing"
 )
 
-// TestRefuseIncludes refuses include, and extends of another file, in any
-// document of a compose file.
 func TestRefuseIncludes(t *testing.T) {
 	for _, test := range []struct {
 		name, compose, want string
@@ -36,9 +34,6 @@ func TestRefuseIncludes(t *testing.T) {
 	}
 }
 
-// An env file that must be there and is not in the commit is an error
-// that says how to send its values and name them. One that may be missing
-// is fine.
 func TestMissingEnvFile(t *testing.T) {
 	src := t.TempDir()
 	envFile := filepath.Join(src, ".env")

@@ -6,8 +6,6 @@ import (
 	"time"
 )
 
-// The settings page lists the sessions of a user, the one used last
-// first, and signs one or all of them out. Another user's session stays.
 func TestSessionList(t *testing.T) {
 	s := testStore(t)
 	space, _ := s.SignIn("ada@example.com")

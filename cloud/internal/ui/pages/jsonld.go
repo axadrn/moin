@@ -10,15 +10,11 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// jsonLD is data for search engines, as a script tag. json.Marshal escapes
-// < and >, so no value can close the tag.
 func jsonLD(data any) string {
 	body, _ := json.Marshal(data)
 	return `<script type="application/ld+json">` + string(body) + `</script>`
 }
 
-// homeJSONLD says what the home page is about: the product, free and open
-// source, and who makes it.
 func homeJSONLD(appURL string) string {
 	return jsonLD([]map[string]any{
 		{
@@ -43,7 +39,6 @@ func homeJSONLD(appURL string) string {
 	})
 }
 
-// guideJSONLD says what a guide is, who wrote it and when.
 func guideJSONLD(guide service.Guide, appURL string) string {
 	return jsonLD(map[string]any{
 		"@context":         "https://schema.org",
@@ -58,9 +53,6 @@ func guideJSONLD(guide service.Guide, appURL string) string {
 	})
 }
 
-// docsJSONLD is the way from the docs to a page, for the crumbs under a
-// search result. A folder is no page of its own, so the way is the docs,
-// then the page.
 func docsJSONLD(page *model.DocPage, appURL string) string {
 	return jsonLD(map[string]any{
 		"@context": "https://schema.org",

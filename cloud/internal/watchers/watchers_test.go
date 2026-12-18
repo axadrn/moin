@@ -77,9 +77,6 @@ func TestReceiveAndMail(t *testing.T) {
 	}
 }
 
-// A server reports with a new name after `moin servers rename`: moin
-// cloud knows it by its token, and its row, its copies and its watcher
-// follow. A name another server of the workspace has is refused.
 func TestReceiveRenamed(t *testing.T) {
 	database := testDB(t)
 	store := workspace.NewStore(database)
@@ -117,8 +114,6 @@ func TestReceiveRenamed(t *testing.T) {
 	}
 }
 
-// After the trial, unpaid, reports count but alerts are dropped; the
-// trial mails go out once each.
 func TestTrialOver(t *testing.T) {
 	database := testDB(t)
 	store := workspace.NewStore(database)
@@ -150,8 +145,6 @@ func TestTrialOver(t *testing.T) {
 	}
 }
 
-// Each watcher saves its reports, domains and outages in the database
-// without alert channels, and loads them back on restart.
 func TestStateSavedWithoutSecrets(t *testing.T) {
 	database := testDB(t)
 	store := workspace.NewStore(database)
@@ -173,15 +166,12 @@ func TestStateSavedWithoutSecrets(t *testing.T) {
 		}
 	}
 
-	// After a restart the watcher knows its server.
 	again := New(store, counts.New(database), &outbox{}, "https://cloud.example.com")
 	if view, err := again.View(space.ID); err != nil || len(view.Servers) != 1 || view.Servers[0].Name != "prod" || view.Servers[0].Version != "v1.0.0" {
 		t.Errorf("view = %+v, %v", view, err)
 	}
 }
 
-// An alert of a report goes to public https addresses only: a webhook at
-// a private address is refused before anything is sent, and so is http.
 func TestPrivateWebhookRefused(t *testing.T) {
 	database := testDB(t)
 	store := workspace.NewStore(database)
@@ -206,8 +196,6 @@ func TestPrivateWebhookRefused(t *testing.T) {
 	}
 }
 
-// together is a mailer where every mail waits for the other one: two
-// mails go out only when both are sent at the same time.
 type together struct {
 	arrived sync.WaitGroup
 }
@@ -224,8 +212,6 @@ func (m *together) Send(ctx context.Context, _ mailer.Message) error {
 	}
 }
 
-// Every workspace is ticked at the same time: one whose alerts go out
-// slowly does not hold up the alerts of the others.
 func TestTickAtOnce(t *testing.T) {
 	database := testDB(t)
 	store := workspace.NewStore(database)
@@ -263,10 +249,6 @@ func TestTickAtOnce(t *testing.T) {
 	}
 }
 
-// A destination moin cloud never sends to is left out when the report
-// comes in: a webhook for a watcher on the tailnet, valid for
-// `moin alerts add`. So no alert to it is kept and tried again every few
-// seconds, in the way of the ones that can go out.
 func TestTailnetWebhookLeftOut(t *testing.T) {
 	database := testDB(t)
 	store := workspace.NewStore(database)
@@ -299,8 +281,6 @@ func TestTailnetWebhookLeftOut(t *testing.T) {
 	}
 }
 
-// moin cloud marks a server that runs an older moin than the newest
-// release, which it knows from its own changelog.
 func TestOutdated(t *testing.T) {
 	database := testDB(t)
 	store := workspace.NewStore(database)

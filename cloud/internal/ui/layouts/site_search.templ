@@ -2,11 +2,6 @@ package layouts
 
 import "github.com/axadrn/moin/internal/ui/components"
 
-// SiteSearch is the one search of the public site, in the middle of the
-// screen like the app's palette: the magnifier of the navbar, ⌘K, ctrl+k
-// or / open it on every public page. It finds the docs and the catalog;
-// the server answers (/search, pages.SiteSearchOptions). The arrows or
-// ctrl+j / ctrl+k pick, Enter opens, Escape or a click outside closes.
 templ SiteSearch() {
 	<dialog id="site-search" class="moin-palette" aria-label="Search">
 		<div class="moin-palette-box">
@@ -42,7 +37,6 @@ templ SiteSearch() {
 				if (dialog().open) return;
 				dialog().showModal();
 				field().select();
-				// The answers for what is typed, or the first steps.
 				htmx.trigger(field(), "open");
 			};
 			document.addEventListener("click", (event) => {
@@ -70,7 +64,6 @@ templ SiteSearch() {
 				const up = event.key === "ArrowUp" || (ctrl && (event.key === "k" || event.key === "p"));
 				const list = options();
 				const at = list.findIndex((option) => option.getAttribute("aria-selected") === "true");
-				// Escape closes at once; a search field would only empty itself.
 				if ((event.key === "k" && event.metaKey) || event.key === "Escape") {
 					event.preventDefault();
 					dialog().close();

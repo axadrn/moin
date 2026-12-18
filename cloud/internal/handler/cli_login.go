@@ -11,18 +11,12 @@ import (
 	"github.com/axadrn/moin/cloud/internal/workspace"
 )
 
-// The sign-in of `moin watcher connect --server <server>`: the CLI starts a login and gets a code, opens
-// /cli?code=… in the browser, and waits. The browser signs in, shows the
-// same code, and one button allows it. Then the CLI gets its session.
-
-// cliLogin is the answer to a new sign-in of the CLI.
 type cliLogin struct {
 	Secret string `json:"secret"`
 	Code   string `json:"code"`
 	URL    string `json:"url"`
 }
 
-// StartCLILogin starts a sign-in of the CLI.
 func (c *Cloud) StartCLILogin(w http.ResponseWriter, r *http.Request) {
 	if !c.ipLimit.allow(clientIP(r), time.Now()) {
 		http.Error(w, "too many logins in a short time, wait 15 minutes", http.StatusTooManyRequests)
@@ -36,8 +30,6 @@ func (c *Cloud) StartCLILogin(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, cliLogin{Secret: secret, Code: code, URL: c.appURL + "/cli?" + url.Values{"code": {code}}.Encode()})
 }
 
-// FinishCLILogin answers the waiting CLI: 202 while no browser allowed
-// it, then its session token once, then 410.
 func (c *Cloud) FinishCLILogin(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Secret string `json:"secret"`
@@ -59,8 +51,6 @@ func (c *Cloud) FinishCLILogin(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// CLIPage shows the code of a sign-in of the CLI to compare with the
-// terminal, and the button that allows it.
 func (c *Cloud) CLIPage(w http.ResponseWriter, r *http.Request) {
 	code := r.URL.Query().Get("code")
 	space, ok := c.signedIn(r)
@@ -76,7 +66,6 @@ func (c *Cloud) CLIPage(w http.ResponseWriter, r *http.Request) {
 	render(w, r, pages.CloudCLI(code, space.Mail))
 }
 
-// AllowCLI lets a sign-in of the CLI into the browser's workspace.
 func (c *Cloud) AllowCLI(w http.ResponseWriter, r *http.Request) {
 	space, ok := c.signedIn(r)
 	if !ok || !c.sameOrigin(r) {
@@ -96,7 +85,6 @@ func (c *Cloud) AllowCLI(w http.ResponseWriter, r *http.Request) {
 	render(w, r, pages.CloudCLIAllowed())
 }
 
-// writeJSON answers value as JSON with status.
 func writeJSON(w http.ResponseWriter, status int, value any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
@@ -104,7 +92,6 @@ func writeJSON(w http.ResponseWriter, status int, value any) {
 	_ = json.NewEncoder(w).Encode(value)
 }
 
-// CLILogout signs out the CLI that asks, for `moin watcher logout`.
 func (c *Cloud) CLILogout(w http.ResponseWriter, r *http.Request) {
 	if _, ok := c.cliSession(w, r); !ok {
 		return

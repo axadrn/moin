@@ -15,13 +15,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// resolve reads the compose file of a release's source through `docker
-// compose config` and moves the data mounts out of the release. It returns
-// the compose file as moin keeps it and reports what it found. The app's
-// env vars fill ${VAR} in the file, as a .env next to it would, so a
-// service like postgres gets its password, but only when Docker starts the
-// containers: the file moin keeps names them (readComposeConfig). image
-// is the image a deploy brings, "" for none.
 func (a *apps) resolve(ctx context.Context, app, src, image string) (map[string]any, protocol.Detected, error) {
 	detected := protocol.Detected{Kind: "compose"}
 	if composePath(src) == "" {
@@ -55,9 +48,6 @@ func (a *apps) resolve(ctx context.Context, app, src, image string) (map[string]
 	return config, detected, nil
 }
 
-// generateCompose writes the compose file of a repo that has none. It
-// returns how the repo builds and, for Railpack, what it builds with. A
-// deploy with an image builds nothing: the image is the one service web.
 func (a *apps) generateCompose(ctx context.Context, app, src string, env map[string]string, image string) (string, string, error) {
 	if image != "" {
 		return "image", "", os.WriteFile(filepath.Join(src, "compose.yml"), []byte(imageCompose(image, a.imagePort(ctx, image, src))), 0o644)
@@ -73,21 +63,6 @@ func (a *apps) generateCompose(ctx context.Context, app, src string, env map[str
 	return kind, builder, err
 }
 
-// readComposeConfig has docker compose read the compose file of a source
-// twice, with the env files of envArgs:
-//
-//   - filled, with each ${VAR} filled in, is what will run. moin checks it
-//     and finds the main service and its port in it, in memory only.
-//   - config, as written, keeps each ${VAR}. It is the file moin edits and
-//     keeps, so no value of the env ends up in it: Docker fills them in when
-//     it starts the containers.
-//
-// The settings that say where a service runs are the exception: config
-// takes them as filled (takePlaces).
-//
-// The env files a service names stay files it reads when it starts, so
-// checkSourceFiles checks them in config: compose 2.38 drops them from the
-// filled read, even with --no-env-resolution.
 func (a *apps) readComposeConfig(ctx context.Context, app, src string) (config, filled map[string]any, err error) {
 	err = refuseIncludes(composePath(src))
 	if err != nil {
@@ -110,7 +85,6 @@ func (a *apps) readComposeConfig(ctx context.Context, app, src string) (config, 
 	return config, filled, nil
 }
 
-// composeConfig runs docker compose config on the compose file of a source.
 func (a *apps) composeConfig(ctx context.Context, app, src, mode string) (map[string]any, error) {
 	args := []string{"compose", "-p", project(app), "--project-directory", src, "-f", composePath(src)}
 	args = append(args, a.envArgs(app, src)...)
@@ -126,23 +100,10 @@ func (a *apps) composeConfig(ctx context.Context, app, src, mode string) (map[st
 	return config, nil
 }
 
-// placeKeys are the settings of a service that say where it runs: its
-// image, its ports, its user and its folders on the server. compose cannot
-// read a mount with ${VAR} in it unfilled, moin checks these as they run,
-// moves data mounts and hands them to the user, and none of them holds a
-// secret. They stay as the deploy filled them: a rollback runs the same
-// images and folders.
 var placeKeys = []string{"image", "ports", "expose", "volumes", "user"}
 
-// topParts are the parts of a compose file whose entries services use.
 var topParts = []string{"services", "networks", "volumes", "configs", "secrets"}
 
-// takePlaces makes config hold only what runs and takes its places from
-// filled. What filled lacks does not run, such as a service of a profile
-// nobody turned on, or version: config drops it, so the server checks and
-// keeps only what runs. Every service takes its place settings, its env
-// PORT, which tells moin its port, and the folder and Dockerfile of its
-// build.
 func takePlaces(config, filled map[string]any) {
 	for key := range config {
 		if _, ok := filled[key]; !ok {
@@ -177,8 +138,6 @@ func takePlaces(config, filled map[string]any) {
 	}
 }
 
-// copyKeys sets keys of to as they are in from, and removes those from
-// lacks.
 func copyKeys(to, from map[string]any, keys ...string) {
 	for _, key := range keys {
 		if value, ok := from[key]; ok {
@@ -189,10 +148,6 @@ func copyKeys(to, from map[string]any, keys ...string) {
 	}
 }
 
-// mapLists writes as maps the settings moin edits or checks that the
-// compose file wrote as lists: labels, environment and sysctls as
-// KEY=value, networks as names. compose does it only when it fills the
-// file in.
 func mapLists(config map[string]any) {
 	services, _ := config["services"].(map[string]any)
 	for _, item := range services {
@@ -205,8 +160,6 @@ func mapLists(config map[string]any) {
 	}
 }
 
-// listToMap reads KEY=value items as a map, and an item without = as a key
-// without a value, as compose does.
 func listToMap(list []any) map[string]any {
 	values := map[string]any{}
 	for _, item := range list {
@@ -220,8 +173,6 @@ func listToMap(list []any) map[string]any {
 	return values
 }
 
-// keepDataOutsideRelease moves the data mounts of every service to the
-// app's volumes folder, so the data outlives the release.
 func (a *apps) keepDataOutsideRelease(app, src string, services map[string]any) error {
 	volumesDir := filepath.Join(a.appDir(app), "volumes")
 	for _, item := range services {
@@ -238,22 +189,17 @@ func (a *apps) keepDataOutsideRelease(app, src string, services map[string]any) 
 	return nil
 }
 
-// moveDataMount points one mount at the volumes folder when it holds data.
 func moveDataMount(mount map[string]any, src, volumesDir string) error {
 	source, _ := mount["source"].(string)
 	if mount["type"] != "bind" || !within(src, source) {
 		return nil
 	}
-	// A path the repo brings is code or config and stays in the
-	// release. One it does not bring is data and must outlive it.
 	_, err := os.Lstat(source)
 	if err == nil {
 		return nil
 	}
 	relative, _ := filepath.Rel(src, source)
 	stable := filepath.Join(volumesDir, relative)
-	// A container may have left a link in the data folders: make nothing
-	// through it, as root, outside them.
 	err = os.MkdirAll(volumesDir, 0o755)
 	if err != nil {
 		return err
@@ -270,7 +216,6 @@ func moveDataMount(mount map[string]any, src, volumesDir string) error {
 	return nil
 }
 
-// existingParent is path, or the nearest folder above it that is there.
 func existingParent(path string) string {
 	for {
 		if _, err := os.Lstat(path); err == nil || path == filepath.Dir(path) {
@@ -280,9 +225,6 @@ func existingParent(path string) string {
 	}
 }
 
-// ownVolumes hands the data directories moin made for an app to the user
-// its service runs as. They are made by root, and an app that runs as
-// another user could not write its database to them.
 func (a *apps) ownVolumes(ctx context.Context, release *release) {
 	if os.Geteuid() != 0 {
 		return
@@ -310,7 +252,6 @@ func (a *apps) ownVolumes(ctx context.Context, release *release) {
 	}
 }
 
-// dataFolders are the folders of a service's mounts that moin made.
 func dataFolders(service composeService, volumesDir string) []string {
 	folders := []string{}
 	for _, mount := range service.Volumes {
@@ -321,8 +262,6 @@ func dataFolders(service composeService, volumesDir string) []string {
 	return folders
 }
 
-// serviceUser is the user a service runs as: the one compose.yml names, or
-// else the one its image names.
 func (a *apps) serviceUser(ctx context.Context, app, name string, service composeService) string {
 	if service.User != "" {
 		return service.User
@@ -335,7 +274,6 @@ func (a *apps) serviceUser(ctx context.Context, app, name string, service compos
 	return strings.TrimSpace(user)
 }
 
-// handToUser gives a folder that root owns to the service's user.
 func handToUser(folder, user string, uid, gid int, logf func(string, ...any)) {
 	info, err := os.Stat(folder)
 	if err != nil {
@@ -351,8 +289,6 @@ func handToUser(folder, user string, uid, gid int, logf func(string, ...any)) {
 	}
 }
 
-// numericUser reads a compose or image user such as "1000", "1000:1000" or
-// "65532:65532". A user name cannot be resolved outside the image.
 func numericUser(user string) (int, int, bool) {
 	name, group, found := strings.Cut(user, ":")
 	uid, err := strconv.Atoi(name)
@@ -369,8 +305,6 @@ func numericUser(user string) (int, int, bool) {
 	return uid, gid, true
 }
 
-// loadBase fills in a release from the release in dir: its resolved compose
-// file, its findings and the image of every service.
 func loadBase(release *release, dir string) error {
 	var config map[string]any
 	body, err := os.ReadFile(filepath.Join(dir, "base.json"))
@@ -389,8 +323,6 @@ func loadBase(release *release, dir string) error {
 	return nil
 }
 
-// imagesIn names the image of every service of a compose file, like a
-// release's compose.json or base.json.
 func imagesIn(file string) map[string]string {
 	var composed struct {
 		Services map[string]struct {
@@ -406,14 +338,6 @@ func imagesIn(file string) map[string]string {
 	return images
 }
 
-// finish writes compose.json for a release: each service gets its image
-// (setImage); every service restarts unless stopped and keeps its logs
-// small, unless it says otherwise. release.config stays as it is.
-//
-// The env fills ${NAME} of the compose file (composeArgs). A service of
-// your own compose.yml gets what it names, as in plain Docker Compose. The
-// main service of a compose file moin made, for a repo without one or
-// from the catalog, reads the whole env file: you cannot edit that file.
 func finish(release *release) error {
 	config, err := copyConfig(release.config)
 	if err != nil {
@@ -452,14 +376,10 @@ func finish(release *release) error {
 	return os.WriteFile(release.composeJSON, body, 0o600)
 }
 
-// logRotation keeps the logs of a service at 30 MB: Docker's json-file
-// keeps three files of 10 MB and drops the oldest. Without it they grow
-// until the disk is full.
 func logRotation() map[string]any {
 	return map[string]any{"driver": "json-file", "options": map[string]any{"max-size": "10m", "max-file": "3"}}
 }
 
-// copyConfig makes a copy of a compose file that shares nothing with it.
 func copyConfig(base map[string]any) (map[string]any, error) {
 	body, err := json.Marshal(base)
 	if err != nil {
@@ -473,11 +393,6 @@ func copyConfig(base map[string]any) (map[string]any, error) {
 	return config, nil
 }
 
-// setImage says which image a service runs in this release: the main one
-// runs start.Image when set; a restart, an image deploy and a rollback
-// run each service's image of the release they start from; a service
-// that builds here gets an image tag per deploy. Any other keeps the
-// image its compose file names, which pinImages pins once it is pulled.
 func setImage(release *release, name string, service map[string]any) {
 	isMain := name == release.detected.Service
 	switch {
@@ -490,18 +405,14 @@ func setImage(release *release, name string, service map[string]any) {
 	}
 }
 
-// runImage makes a service run image, which is on the server already:
-// nothing to build, nothing to pull.
 func runImage(service map[string]any, image string) {
 	delete(service, "build")
 	delete(service, "pull_policy")
 	service["image"] = image
 }
 
-// escape keeps compose from interpolating a value.
 func escape(value string) string { return strings.ReplaceAll(value, "$", "$$") }
 
-// builds reports whether a compose file still has services to build.
 func builds(config map[string]any) bool {
 	services, _ := config["services"].(map[string]any)
 	for _, item := range services {
@@ -522,11 +433,6 @@ func composePath(src string) string {
 	return ""
 }
 
-// generate writes the compose.yml of a repo without one: one service, built
-// from the repo's Dockerfile, or for a Go module without one from the
-// Dockerfile moin writes into the compose file, so every release keeps it.
-// A repo with none of these builds with Railpack, from a plan resolve has
-// it write next to src.
 func generate(src, app string) (string, error) {
 	build := "build: ."
 	kind := "dockerfile"
@@ -555,8 +461,6 @@ func generate(src, app string) (string, error) {
 	return kind, os.WriteFile(filepath.Join(src, "compose.yml"), []byte(compose), 0o644)
 }
 
-// imageCompose is the compose file of an image deploy without one: the
-// image as service web, on port.
 func imageCompose(image string, port int) string {
 	return fmt.Sprintf(`services:
   web:
@@ -570,8 +474,6 @@ func imageCompose(image string, port int) string {
 `, image, port, port)
 }
 
-// imagePort is the port an image says it listens on, else the one the
-// Dockerfile of src exposes, else 8080.
 func (a *apps) imagePort(ctx context.Context, image, src string) int {
 	exposed, _ := a.output(ctx, "docker", "image", "inspect", "--format", "{{range $port, $_ := .Config.ExposedPorts}}{{println $port}}{{end}}", "--", image)
 	for _, line := range strings.Fields(exposed) {
@@ -610,8 +512,6 @@ CMD ["/app"]
 `, version, mainPackage(src))
 }
 
-// mainPackage finds the package to build: the module root, cmd/server, or
-// the only directory under cmd.
 func mainPackage(src string) string {
 	if isMain(src) {
 		return "."
@@ -660,8 +560,6 @@ func exposedPort(src string) int {
 	return port
 }
 
-// mainService is the service that gets the traffic: the only one, else the
-// only one moin builds, else the one named web.
 func mainService(services map[string]any) string {
 	if len(services) == 1 {
 		for name := range services {
@@ -683,10 +581,6 @@ func mainService(services map[string]any) string {
 	return ""
 }
 
-// servicePort is the port a service listens on inside its container: its
-// ports target, else expose, else its env PORT, else EXPOSE of the
-// Dockerfile in src, else 8080. The main service passes the source as src,
-// the others none.
 func servicePort(src string, service any) int {
 	fields, _ := service.(map[string]any)
 	if ports, _ := fields["ports"].([]any); len(ports) > 0 {
@@ -715,8 +609,6 @@ func servicePort(src string, service any) int {
 	return 8080
 }
 
-// composeConfig is the part of a release's compose.json that says where
-// databases can be.
 type composeConfig struct {
 	Services map[string]composeService `json:"services"`
 	Volumes  map[string]struct {

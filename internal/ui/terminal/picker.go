@@ -7,37 +7,26 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Choice is one row of a picker: its name, like web-1, and a hint after
-// it, which may carry colors, like "3 apps". The filter never hides a
-// choice that is Always, like "+ New app".
 type Choice struct {
 	Name   string
 	Hint   string
 	Always bool
 }
 
-// pickerRows is how many rows a picker shows at once. A longer list
-// scrolls.
 const pickerRows = 8
 
-// Picker asks to pick one of its choices: ↑↓ move, typing filters, enter
-// picks, esc stops. Cursor is the row it starts on. It always asks, also
-// with one choice.
 type Picker struct {
 	Question string
 	Choices  []Choice
 	Cursor   int
 
 	filter  string
-	picked  int // the index of the choice picked, plus one
+	picked  int
 	stopped bool
 }
 
-// Picked is the index in Choices of the choice picked, or -1.
 func (p *Picker) Picked() int { return p.picked - 1 }
 
-// Typed is what was typed to filter when it matched no choice but those
-// that are Always: the name of something new. Otherwise it is empty.
 func (p *Picker) Typed() string {
 	if p.firstMatch() < 0 {
 		return p.filter
@@ -79,8 +68,6 @@ func (p *Picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return p, nil
 }
 
-// shown are the indexes of the choices whose name has what is typed,
-// and of those that are Always.
 func (p *Picker) shown() []int {
 	var shown []int
 	for index, each := range p.Choices {
@@ -91,14 +78,10 @@ func (p *Picker) shown() []int {
 	return shown
 }
 
-// matches says whether the name of a choice has what is typed.
 func (p *Picker) matches(each Choice) bool {
 	return strings.Contains(strings.ToLower(each.Name), strings.ToLower(p.filter))
 }
 
-// firstMatch is the row of the first shown choice that what is typed
-// matches, not counting those that are Always, or -1 when there is none.
-// Nothing typed matches nothing.
 func (p *Picker) firstMatch() int {
 	if p.filter == "" {
 		return -1
@@ -111,8 +94,6 @@ func (p *Picker) firstMatch() int {
 	return -1
 }
 
-// View is the question, what is typed, the rows around the cursor and
-// the keys.
 func (p *Picker) View() tea.View {
 	lines := []string{question(p.Question) + " " + p.filter}
 	shown := p.shown()
@@ -140,7 +121,6 @@ func (p *Picker) View() tea.View {
 	return tea.NewView(strings.Join(lines, "\n"))
 }
 
-// Line is what the picker leaves: ✓, the question and the name picked.
 func (p *Picker) Line() string {
 	if p.picked == 0 {
 		return Muted.Render("Nothing picked. Nothing ran.")

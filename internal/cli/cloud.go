@@ -21,20 +21,10 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-// moin cloud is the watcher we run. `moin watcher connect --server my-server` without
-// an address has my-server report there: the browser signs this laptop in the
-// first time. The CLI talks to moin cloud over HTTPS with its session; it
-// never gives moin cloud a way to a server.
-
-// defaultCloudURL is moin cloud. MOIN_CLOUD_URL points the CLI at another
-// one, like a site on your laptop: MOIN_CLOUD_URL=http://localhost:8090.
 const defaultCloudURL = "https://" + build.Name + ".run"
 
-// cloudName is how the CLI names moin cloud, like in the WHERE of
-// `moin backups`.
 const cloudName = build.Name + " cloud"
 
-// cloudURL is the moin cloud the CLI talks to.
 func cloudURL() string {
 	if address := build.Getenv("CLOUD_URL"); address != "" {
 		return strings.TrimRight(address, "/")
@@ -42,15 +32,11 @@ func cloudURL() string {
 	return defaultCloudURL
 }
 
-// cloudSession is this laptop's sign-in to moin cloud, in
-// ~/.config/moin/cloud.json, only for you to read. With it the CLI
-// connects servers, and lists and restores the copies moin cloud keeps.
 type cloudSession struct {
 	URL   string `json:"url"`
 	Token string `json:"token"`
 }
 
-// cloudSessionFile is where the session of moin cloud lives.
 func cloudSessionFile() (string, error) {
 	dir, err := configDir()
 	if err != nil {
@@ -59,13 +45,10 @@ func cloudSessionFile() (string, error) {
 	return filepath.Join(dir, "cloud.json"), nil
 }
 
-// errNotSignedIn says how to sign in.
 var errNotSignedIn = fmt.Errorf("this laptop is not signed in to %s. `%s watcher connect --server <server>` signs it in", cloudName, build.Name)
 
-// errSessionEnded is a session that moin cloud no longer knows.
 var errSessionEnded = fmt.Errorf("your session at %s ended. `%s watcher connect --server <server>` signs this laptop in again", cloudName, build.Name)
 
-// loadCloudSession is the session for the moin cloud the CLI talks to.
 func loadCloudSession() (cloudSession, error) {
 	var session cloudSession
 	file, err := cloudSessionFile()
@@ -88,7 +71,6 @@ func loadCloudSession() (cloudSession, error) {
 	return session, nil
 }
 
-// saveCloudSession keeps the session, readable only by you.
 func saveCloudSession(session cloudSession) error {
 	file, err := cloudSessionFile()
 	if err != nil {
@@ -108,12 +90,8 @@ func saveCloudSession(session cloudSession) error {
 	return os.Rename(temp, file)
 }
 
-// cloudClient talks to moin cloud.
 var cloudClient = &http.Client{Timeout: 30 * time.Second}
 
-// call sends body as JSON to path of moin cloud, with the session token
-// when there is one, and reads the JSON answer into out. It returns the
-// status code; an answer that is not 2xx is an error, but 202.
 func (session cloudSession) call(ctx context.Context, method, path string, body, out any) (int, error) {
 	var reader io.Reader
 	if body != nil {
@@ -151,9 +129,6 @@ func (session cloudSession) call(ctx context.Context, method, path string, body,
 	return response.StatusCode, nil
 }
 
-// cloudCall is a call to moin cloud with this laptop's session. Without
-// one, or when it ended, the browser signs this laptop in first, on a
-// terminal.
 func cloudCall(ctx context.Context, stdin io.Reader, stdout io.Writer, method, path string, body, out any) (int, error) {
 	session, err := loadCloudSession()
 	status := 0
@@ -172,8 +147,6 @@ func cloudCall(ctx context.Context, stdin io.Reader, stdout io.Writer, method, p
 	return status, err
 }
 
-// cloudSignIn signs this laptop in to moin cloud: the browser signs in and
-// allows the code this terminal shows; then the CLI gets its session.
 func cloudSignIn(ctx context.Context, stdout io.Writer) (cloudSession, error) {
 	session := cloudSession{URL: cloudURL()}
 	var login struct {
@@ -185,8 +158,6 @@ func cloudSignIn(ctx context.Context, stdout io.Writer) (cloudSession, error) {
 		return session, err
 	}
 	step(stdout, "Sign in to %s in the browser, and allow the code %s: %s", cloudName, terminal.Bold.Render(login.Code), login.URL)
-	// The browser opens only a page of moin cloud, never another address
-	// or scheme an answer names.
 	if strings.HasPrefix(login.URL, session.URL+"/") {
 		openBrowser(login.URL)
 	}
@@ -219,8 +190,6 @@ func cloudSignIn(ctx context.Context, stdout io.Writer) (cloudSession, error) {
 	return session, nil
 }
 
-// openBrowser opens address in the browser, when this machine has one.
-// The address is on the screen anyway.
 func openBrowser(address string) {
 	opener := "xdg-open"
 	if runtime.GOOS == "darwin" {
@@ -232,26 +201,18 @@ func openBrowser(address string) {
 	}
 }
 
-// cloudWorkspace is what moin cloud says of your workspace, for
-// `moin watcher`.
 type cloudWorkspace struct {
-	Mail      string     `json:"mail"`
-	Status    string     `json:"status"`
-	Plan      string     `json:"plan"`
-	TrialEnds *time.Time `json:"trial_ends,omitempty"`
-	PaidUntil *time.Time `json:"paid_until,omitempty"`
-	// TrialDaysLeft is counted here, from TrialEnds.
-	TrialDaysLeft int `json:"trial_days_left,omitempty"`
-	// Billing is where to subscribe, or Stripe's portal once it knows you.
-	Billing string `json:"billing"`
-	// Storage is how many bytes the copies in moin cloud take, of
-	// StorageLimit.
-	Storage      int64 `json:"storage"`
-	StorageLimit int64 `json:"storage_limit"`
+	Mail          string     `json:"mail"`
+	Status        string     `json:"status"`
+	Plan          string     `json:"plan"`
+	TrialEnds     *time.Time `json:"trial_ends,omitempty"`
+	PaidUntil     *time.Time `json:"paid_until,omitempty"`
+	TrialDaysLeft int        `json:"trial_days_left,omitempty"`
+	Billing       string     `json:"billing"`
+	Storage       int64      `json:"storage"`
+	StorageLimit  int64      `json:"storage_limit"`
 }
 
-// trialDaysLeft is how many days of the trial are left, 0 when it is not
-// a trial or it ended. A day begun counts.
 func trialDaysLeft(space cloudWorkspace, now time.Time) int {
 	if space.Status == "paid" || space.TrialEnds == nil || !space.TrialEnds.After(now) {
 		return 0
@@ -259,8 +220,6 @@ func trialDaysLeft(space cloudWorkspace, now time.Time) int {
 	return int((space.TrialEnds.Sub(now) + 24*time.Hour - 1) / (24 * time.Hour))
 }
 
-// cloudConnect has server report to moin cloud: moin cloud gives it a
-// token, and the server takes moin cloud as a watcher.
 func cloudConnect(ctx context.Context, server string, stdin io.Reader, stdout io.Writer) error {
 	var watcher daemon.Watcher
 	if _, err := cloudCall(ctx, stdin, stdout, http.MethodPost, "/api/cloud/servers", map[string]string{"name": server}, &watcher); err != nil {
@@ -274,8 +233,6 @@ func cloudConnect(ctx context.Context, server string, stdin io.Reader, stdout io
 	return nil
 }
 
-// cloudDisconnect has moin cloud forget server, and the server stop
-// reporting there.
 func cloudDisconnect(ctx context.Context, server string, yes bool, stdin io.Reader, stdout io.Writer) error {
 	question := fmt.Sprintf("Stop watching %s in %s? Nobody gets a mail when it goes silent.", server, cloudName)
 	if err := confirm(ctx, yes, question); err != nil {
@@ -292,9 +249,6 @@ func cloudDisconnect(ctx context.Context, server string, yes bool, stdin io.Read
 	return nil
 }
 
-// cloudLogout signs this laptop out of moin cloud: moin cloud ends its
-// session, and the CLI deletes it here. When moin cloud does not answer,
-// the session goes here anyway; /cloud/settings signs it out there.
 func cloudLogout(ctx context.Context, stdout io.Writer) error {
 	session, err := loadCloudSession()
 	if errors.Is(err, errNotSignedIn) {

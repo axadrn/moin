@@ -23,13 +23,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// The promises of backups, against real SQLite, real Postgres (Debian and
-// Alpine images) and a real S3. Run with a local SeaweedFS:
-//
-//	docker run -d -p 127.0.0.1:19100:8333 chrislusf/seaweedfs server -s3
-//	MOIN_TEST_S3=http://127.0.0.1:19100 go test -tags docker -run Backup ./internal/daemon/
-
-// backupTest is one app on a test server with a bucket.
 type backupTest struct {
 	t        *testing.T
 	ctx      context.Context
@@ -38,8 +31,7 @@ type backupTest struct {
 	app      string
 	bucket   *Bucket
 	database protocol.Database
-	// yours is your backup key: every copy is encrypted for it too.
-	yours *age.HybridIdentity
+	yours    *age.HybridIdentity
 }
 
 func newBackupTest(t *testing.T, app string, compose map[string]any, database protocol.Database) *backupTest {
@@ -51,7 +43,6 @@ func newBackupTest(t *testing.T, app string, compose map[string]any, database pr
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	t.Cleanup(cancel)
 	test := &backupTest{t: t, ctx: ctx, app: app, database: database}
-	// The server's backup key lives next to the config.
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	test.a = newApps(t.TempDir())
 	test.b = test.a.backups
@@ -67,7 +58,6 @@ func newBackupTest(t *testing.T, app string, compose map[string]any, database pr
 	if out, err := exec.CommandContext(ctx, "docker", "compose", "-p", project(app), "-f", composeJSON, "up", "-d").CombinedOutput(); err != nil {
 		t.Fatalf("compose up: %v %s", err, out)
 	}
-	// A folder of its own in the bucket for every run.
 	test.bucket = &Bucket{Endpoint: endpoint, Region: "us-east-1", Bucket: "moin-test", Path: fmt.Sprintf("run-%d", time.Now().UnixNano()), AccessKey: "x", SecretKey: "y"}
 	_, _ = s3Client(test.bucket).CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String("moin-test")})
 	yours, _ := age.GenerateHybridIdentity()
@@ -77,11 +67,9 @@ func newBackupTest(t *testing.T, app string, compose map[string]any, database pr
 	return test
 }
 
-// copyNow takes the copy that is due, as the tick does once its time
-// came, and deletes the old ones.
 func (test *backupTest) copyNow() protocol.Copy {
 	test.t.Helper()
-	time.Sleep(1100 * time.Millisecond) // a new ID
+	time.Sleep(1100 * time.Millisecond)
 	if err := test.b.copyDue(test.ctx, test.app, test.database, 0); err != nil {
 		test.t.Fatalf("the copy failed: %v", err)
 	}
@@ -97,7 +85,6 @@ func (test *backupTest) copies() []protocol.Copy {
 	return copies
 }
 
-// restore runs a restore and returns how it ended.
 func (test *backupTest) restore(request protocol.BackupRestore) restoreMark {
 	test.t.Helper()
 	request.ID, request.App, request.Database = fmt.Sprintf("r%d", time.Now().UnixNano()), test.app, test.database.Path
@@ -109,7 +96,6 @@ func (test *backupTest) restore(request protocol.BackupRestore) restoreMark {
 	return mark
 }
 
-// stateOf is how the restore id ended.
 func (test *backupTest) stateOf(id string) restoreMark {
 	test.t.Helper()
 	for _, mark := range test.b.marks() {
@@ -121,14 +107,11 @@ func (test *backupTest) stateOf(id string) restoreMark {
 	return restoreMark{}
 }
 
-// running says every service of the app runs.
 func (test *backupTest) running() bool {
 	out, _ := exec.Command("docker", "compose", "-p", project(test.app), "-f", test.a.composeJSON(test.app), "ps", "-a", "--format", "{{.State}}").Output()
 	return len(strings.Fields(string(out))) > 0 && !strings.Contains(string(out), "exited")
 }
 
-// putBroken puts a copy that is not a database in the bucket, newest,
-// encrypted as every copy is.
 func (test *backupTest) putBroken() {
 	test.t.Helper()
 	_, folder, _ := test.b.where(test.app, test.database, test.b.folders()[0])
@@ -147,8 +130,6 @@ func (test *backupTest) putBroken() {
 	}
 }
 
-// check runs the daily check and says how it ended, and that it was
-// written down.
 func (test *backupTest) check() string {
 	test.t.Helper()
 	before := time.Now().Add(-time.Second)
@@ -173,7 +154,6 @@ func TestBackupSQLite(t *testing.T) {
 	app := fmt.Sprintf("bk-sqlite-%d", time.Now().UnixNano()%1e6)
 	compose := map[string]any{"services": map[string]any{"web": map[string]any{"image": "alpine:latest", "command": []string{"sleep", "infinity"}, "init": true}}}
 	test := newBackupTest(t, app, compose, protocol.Database{Path: "/data/app.db", HostPath: live})
-	// The app opens the file for each write, as a stopped app holds none.
 	open := func() *sql.DB {
 		t.Helper()
 		db, err := sql.Open("sqlite", "file:"+live+"?_pragma=journal_mode(wal)&_pragma=busy_timeout(5000)")
@@ -202,19 +182,14 @@ func TestBackupSQLite(t *testing.T) {
 	}
 	write(`CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT)`)
 
-	// Copy on the schedule: the first tick takes the first copy, the
-	// next one only when its time came.
 	write(`INSERT INTO notes (body) VALUES ('a'), ('b')`)
 	test.b.tick(test.ctx)
 	if copies := test.copies(); len(copies) != 1 || copies[0].Plain {
 		t.Fatalf("the first copy: %+v", copies)
 	}
-	// The same tick proved it: a new database waits no day for its check.
 	if status := test.b.status(test.ctx, app, test.database, false); status.CheckedCopy != test.copies()[0].ID || status.CheckError != "" {
 		t.Fatalf("the first check: %+v", status)
 	}
-	// In the bucket it is an age file, which only a key opens: the
-	// server's, and yours without the server.
 	test.encryptedForBoth(test.copies()[0])
 	test.b.tick(test.ctx)
 	if copies := test.copies(); len(copies) != 1 {
@@ -227,8 +202,6 @@ func TestBackupSQLite(t *testing.T) {
 	write(`INSERT INTO notes (body) VALUES ('c')`)
 	second := test.copyNow()
 
-	// Retention: a copy older than the app keeps goes, a plain one from
-	// before copies were encrypted too, but never the newest ones.
 	_, folder, _ := test.b.where(app, test.database, test.b.folders()[0])
 	old := time.Now().Add(-3 * day).UTC().Format(protocol.CopyIDLayout)
 	s3Client(test.bucket).PutObject(test.ctx, &s3.PutObjectInput{Bucket: aws.String("moin-test"), Key: aws.String(folder + "/" + protocol.CopyFile(old, "", true)), Body: strings.NewReader("old")})
@@ -246,14 +219,12 @@ func TestBackupSQLite(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Restore to a copy, exact, and the app runs again.
 	if state := test.restore(protocol.BackupRestore{Copy: first.ID}); state.State != protocol.RestoreDone {
 		t.Fatalf("restore to the first copy: %+v", state)
 	}
 	if got := rows(); got != "a,b" || !test.running() {
 		t.Fatalf("after the restore: %q, running %v", got, test.running())
 	}
-	// Undo, exact.
 	undos, _ := test.b.engine(app, test.database).Undos(test.ctx)
 	if len(undos) != 1 {
 		t.Fatalf("undos %+v", undos)
@@ -265,8 +236,6 @@ func TestBackupSQLite(t *testing.T) {
 		t.Fatalf("after the undo: %q", got)
 	}
 
-	// A crash before and after the switch: the app runs on a whole
-	// database, and the result says which.
 	for _, when := range []string{"before", "after"} {
 		want := rows()
 		if when == "after" {
@@ -283,21 +252,17 @@ func TestBackupSQLite(t *testing.T) {
 			t.Fatalf("crash %s left the restore", when)
 		}
 	}
-	// Two copies in one second never overwrite each other.
 	at := time.Now().UTC().Truncate(time.Second)
 	one, err1 := test.b.copy(test.ctx, app, test.database, protocol.NewCopyID(at))
 	two, err2 := test.b.copy(test.ctx, app, test.database, protocol.NewCopyID(at))
 	if err1 != nil || err2 != nil || one == two {
 		t.Fatalf("two copies in one second: %s %s %v %v", one, two, err1, err2)
 	}
-	// No copy while a restore works on the app.
 	unlockRestore, _ := tryFileLock(test.b.restoreLock(app))
 	if _, err := test.b.copyNow(test.ctx, app, test.database); err == nil || !strings.Contains(err.Error(), "a restore of") {
 		t.Fatalf("a copy during a restore: %v", err)
 	}
 	unlockRestore()
-	// A copy or an undo that is not there is refused before anything is
-	// written down.
 	marks := len(test.b.marks())
 	for _, request := range []protocol.BackupRestore{{Copy: "20200101T000000Z-123456"}, {Undo: "20200101T000000Z-123456"}} {
 		request.ID, request.App = "nothing", app
@@ -309,7 +274,6 @@ func TestBackupSQLite(t *testing.T) {
 		t.Fatalf("back to the third copy: %+v", state)
 	}
 
-	// The daily check passes, and fails loudly on a broken copy.
 	if why := test.check(); why != "" {
 		t.Fatalf("the check failed: %s", why)
 	}
@@ -318,7 +282,6 @@ func TestBackupSQLite(t *testing.T) {
 		t.Fatalf("a broken copy passed the check: %q", why)
 	}
 
-	// Download: the copy in the bucket opens with the SQLite driver.
 	from := mustCopy(t, test, third.ID)
 	if from.size == 0 {
 		t.Fatal("the copy carries no note of its size")
@@ -337,16 +300,10 @@ func TestBackupSQLite(t *testing.T) {
 	if err := opened.QueryRow(`SELECT count(*) FROM notes`).Scan(&n); err != nil || n != 4 {
 		t.Fatalf("the download: %d rows, %v", n, err)
 	}
-	// A deploy takes a copy just before it, and names it.
 	count := len(test.copies())
 	if ids, err := test.b.copyBefore(test.ctx, app); err != nil || len(ids) != 1 || len(test.copies()) != count+1 {
 		t.Fatalf("the copy before a deploy: %v %v", ids, err)
 	}
-	// A copy from the future, after the clock jumped, does not stop the
-	// copies: the newest real one counts (the broken copy above is a
-	// minute ahead).
-	// The failed check above would hold the copy back for a while: it is
-	// not what this part tests.
 	test.b.mu.Lock()
 	test.b.state(app, test.database).CheckError = ""
 	test.b.state(app, test.database).LastCopy = time.Now().Add(time.Hour)
@@ -399,12 +356,8 @@ func testBackupPostgres(t *testing.T, image string) {
 	rows := func() string { return sql(`SELECT coalesce(string_agg(body, ',' ORDER BY id), '') FROM notes;`) }
 	sql(`CREATE TABLE notes (id serial PRIMARY KEY, body text); INSERT INTO notes (body) VALUES ('a'), ('b');`)
 	sql(`CREATE ROLE keeper; ALTER DATABASE shop OWNER TO keeper;`)
-	// A table, a grant and a policy of a role that only the app's Postgres
-	// has: the check loads them all the same.
 	sql(`CREATE TABLE tags (name text); ALTER TABLE tags OWNER TO keeper; GRANT SELECT ON notes TO keeper;
 ALTER TABLE tags ENABLE ROW LEVEL SECURITY; CREATE POLICY readers ON tags TO keeper USING (true);`)
-	// A view that works only with the service's own command, which loads
-	// pg_stat_statements: the check runs that command too.
 	sql(`CREATE EXTENSION pg_stat_statements; CREATE MATERIALIZED VIEW statements AS SELECT count(*) FROM pg_stat_statements;`)
 	test.b.tick(test.ctx)
 	first := test.copies()[0]
@@ -417,11 +370,9 @@ ALTER TABLE tags ENABLE ROW LEVEL SECURITY; CREATE POLICY readers ON tags TO kee
 	if got := rows(); got != "a,b" || !test.running() {
 		t.Fatalf("after the restore: %q, running %v", got, test.running())
 	}
-	// The restored database keeps the owner of the live one.
 	if owner := sql(`SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname = 'shop';`); owner != "keeper" {
 		t.Fatalf("the owner after the restore: %q", owner)
 	}
-	// The sequence came back too: a new row gets the next ID.
 	sql(`INSERT INTO notes (body) VALUES ('x'); DELETE FROM notes WHERE body = 'x';`)
 	undos, _ := test.b.engine(app, database).Undos(test.ctx)
 	if len(undos) != 1 {
@@ -457,8 +408,6 @@ ALTER TABLE tags ENABLE ROW LEVEL SECURITY; CREATE POLICY readers ON tags TO kee
 		t.Fatalf("back to the second copy: %q", got)
 	}
 
-	// The daily check passes a good copy in a container of its own: it
-	// leaves no container, and makes no database in the app's Postgres.
 	databases := func() string { return sql(`SELECT string_agg(datname, ',' ORDER BY datname) FROM pg_database;`) }
 	had := databases()
 	if why := test.check(); why != "" {
@@ -475,7 +424,6 @@ ALTER TABLE tags ENABLE ROW LEVEL SECURITY; CREATE POLICY readers ON tags TO kee
 		t.Fatalf("a broken copy passed the check: %q", why)
 	}
 
-	// Download: the copy in the bucket lists with pg_restore.
 	from := mustCopy(t, test, second.ID)
 	if from.size == 0 {
 		t.Fatal("the copy carries no note of its size")
@@ -487,8 +435,6 @@ ALTER TABLE tags ENABLE ROW LEVEL SECURITY; CREATE POLICY readers ON tags TO kee
 	}
 	_, _ = io.Copy(io.Discard, &list)
 
-	// Every database of the service is backed up, not only the one
-	// POSTGRES_DB names: each its own copies, restore, undo and check.
 	sql(`CREATE DATABASE analytics;`)
 	analytics := target
 	analytics.database = "analytics"
@@ -511,7 +457,6 @@ ALTER TABLE tags ENABLE ROW LEVEL SECURITY; CREATE POLICY readers ON tags TO kee
 	shop := test.database
 	test.database = protocol.Database{Path: "postgres-db/analytics", Kind: protocol.DatabasePostgres, Service: "db", Name: "analytics"}
 	defer func() { test.database = shop }()
-	// The next look at the databases finds the new one.
 	test.b.foundAt = time.Time{}
 	test.b.tick(test.ctx)
 	if copies := test.copies(); len(copies) != 1 {
@@ -543,8 +488,6 @@ ALTER TABLE tags ENABLE ROW LEVEL SECURITY; CREATE POLICY readers ON tags TO kee
 	}
 }
 
-// mustCopy opens a copy of the test's database in the bucket, decrypted
-// with the server's key.
 func mustCopy(t *testing.T, test *backupTest, id string) source {
 	t.Helper()
 	copy := protocol.Copy{ID: id}
@@ -560,8 +503,6 @@ func mustCopy(t *testing.T, test *backupTest, id string) source {
 	return source{copy: plain, size: size}
 }
 
-// listed is what `moin backups` shows of the app, as the test's config
-// has it.
 func (test *backupTest) listed() ([]protocol.DatabaseBackup, error) {
 	statuses := []protocol.DatabaseBackup{}
 	for _, database := range test.b.databases(test.ctx, test.app) {
@@ -570,9 +511,6 @@ func (test *backupTest) listed() ([]protocol.DatabaseBackup, error) {
 	return statuses, nil
 }
 
-// encryptedForBoth checks a copy as it lies in the bucket: not readable
-// as it is, and opened by the server's key and by yours, each alone, and
-// by no other key.
 func (test *backupTest) encryptedForBoth(copy protocol.Copy) {
 	test.t.Helper()
 	read := func() []byte {
@@ -607,8 +545,6 @@ func (test *backupTest) encryptedForBoth(copy protocol.Copy) {
 	}
 }
 
-// killed writes down a restore as running and hands back a mark for a
-// daemon that stops now.
 func (test *backupTest) killed() restoreMark {
 	test.t.Helper()
 	mark := restoreMark{ID: fmt.Sprintf("r%d", time.Now().UnixNano()), App: test.app, Database: test.database.Path, Undo: protocol.NewCopyID(time.Now()), State: protocol.RestoreRunning}
@@ -618,8 +554,6 @@ func (test *backupTest) killed() restoreMark {
 	return mark
 }
 
-// killedDuringSQLiteRestore leaves what a daemon stopped just before or
-// just after the switch leaves, and starts the daemon again.
 func (test *backupTest) killedDuringSQLiteRestore(copy string, switched bool) restoreMark {
 	test.t.Helper()
 	live, built := test.database.HostPath, test.database.HostPath+".moin-restore"
@@ -655,8 +589,6 @@ func (test *backupTest) killedDuringSQLiteRestore(copy string, switched bool) re
 	return test.stateOf(mark.ID)
 }
 
-// killedDuringPostgresRestore leaves what a daemon stopped just before
-// or just after the switch leaves, and starts the daemon again.
 func (test *backupTest) killedDuringPostgresRestore(copy string, switched bool) restoreMark {
 	test.t.Helper()
 	target, err := test.b.apps.postgres(test.ctx, test.app, test.database)
@@ -681,10 +613,6 @@ func (test *backupTest) killedDuringPostgresRestore(copy string, switched bool) 
 	return test.stateOf(mark.ID)
 }
 
-// The check's database is a mirror of the live container: its own
-// command: is kept, and a mirror that stops, like one that needs a file
-// of the live service, fails at once instead of in three minutes. Needs
-// only Docker.
 func TestBackupMirror(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -699,8 +627,6 @@ func TestBackupMirror(t *testing.T) {
 			t.Fatalf("%v %s", err, out)
 		}
 	}
-	// The command writes its arguments and the setting of the mirror, then
-	// sleeps.
 	live, mirror := tempName("test-live"), tempName("test-mirror")
 	start(live, "--entrypoint", "sh", "alpine:latest", "-c", `echo "$* $OWN" > /tmp/said && exec sleep 600`, "sh", "--custom", "a b")
 	t.Cleanup(func() { exec.Command("docker", "rm", "-f", "-v", mirror).Run() })
@@ -722,7 +648,6 @@ func TestBackupMirror(t *testing.T) {
 		t.Fatalf("the mirror has a network: %s", out)
 	}
 
-	// The live one reads a file of its own, which the mirror has not.
 	start(live+"-file", "-v", conf+":/conf:ro", "alpine:latest", "sh", "-c", "cat /conf/settings && exec sleep 600")
 	t.Cleanup(func() { exec.Command("docker", "rm", "-f", "-v", mirror+"-file").Run() })
 	began := time.Now()

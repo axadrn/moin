@@ -15,13 +15,8 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-// deployName is a deploy as you name it on the command line, like v12.
 var deployName = regexp.MustCompile(`^v[0-9]+$`)
 
-// deploys is `moin deploys`: the deploys of every app, newest first,
-// each with where it came from, what it brought and how it ended. --app
-// and --server narrow it. `moin deploys v12 --app <app> --server <server>`
-// shows what that deploy printed.
 func deploys(ctx context.Context, args []string, stdout io.Writer) error {
 	flags := newFlags("deploys", "deploys [--app <app>] [--server <server>] [--json], or deploys v12 --app <app> --server <server>").withApp().withJSON()
 	if err := flags.parse(args); err != nil {
@@ -73,15 +68,12 @@ func deploys(ctx context.Context, args []string, stdout io.Writer) error {
 	return nil
 }
 
-// appDeploys is the deploys of one app on one server, for `moin deploys`.
 type appDeploys struct {
 	Server  string                `json:"server"`
 	App     string                `json:"app"`
 	Deploys []daemon.DeployRecord `json:"deploys"`
 }
 
-// printDeploys is the table of `moin deploys`. When the newest deploy
-// failed, it says how to read why.
 func printDeploys(stdout io.Writer, server, app string, list []daemon.DeployRecord, now time.Time) {
 	rows := [][]string{}
 	for _, deploy := range list {
@@ -97,8 +89,6 @@ func printDeploys(stdout io.Writer, server, app string, list []daemon.DeployReco
 	}
 }
 
-// printDeployLog prints what a deploy printed, after a line that says
-// what it was.
 func printDeployLog(stdout io.Writer, deploy daemon.DeployLog) {
 	line := []string{terminal.Bold.Render("v" + strconv.Itoa(deploy.Number))}
 	for _, part := range []string{deployFrom(deploy.DeployRecord), deploy.What(), deployState(stdout, deploy.DeployRecord)} {
@@ -114,8 +104,6 @@ func printDeployLog(stdout io.Writer, deploy daemon.DeployLog) {
 	fmt.Fprint(stdout, deploy.Log)
 }
 
-// deployFrom is where a deploy came from, like "laptop" or
-// "rollback to v9".
 func deployFrom(deploy daemon.DeployRecord) string {
 	if deploy.From > 0 {
 		return fmt.Sprintf("rollback to v%d", deploy.From)
@@ -123,8 +111,6 @@ func deployFrom(deploy daemon.DeployRecord) string {
 	return deploy.Source
 }
 
-// deployState is how a deploy ended, in words and with its color on a
-// terminal.
 func deployState(w io.Writer, deploy daemon.DeployRecord) string {
 	switch {
 	case deploy.Live:
@@ -139,8 +125,6 @@ func deployState(w io.Writer, deploy daemon.DeployRecord) string {
 	return deploy.Status
 }
 
-// hereDeploys is `moin here deploys <app> [n]`: the app's deploys, or
-// deploy n with its log.
 func hereDeploys(dir string, args []string, stdout io.Writer) error {
 	flags := newFlags("here deploys", "here deploys <app> [n]")
 	if err := flags.parse(args); err != nil {

@@ -14,8 +14,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
-// Kill is /kill-your-saas-subscriptions: the prices of content/prices.json,
-// read on every request, each with the catalog app that replaces it.
 func Kill(files fs.FS, entries []catalog.Entry) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		prices, err := service.Prices(files)
@@ -27,12 +25,8 @@ func Kill(files fs.FS, entries []catalog.Entry) http.HandlerFunc {
 	}
 }
 
-// notID is what an ID of the page leaves out of a tool's name.
 var notID = regexp.MustCompile(`[^a-z0-9]+`)
 
-// KillSwaps puts each price next to what replaces it. A price whose app
-// is not in the catalog is left out: the page shows only commands that
-// work.
 func KillSwaps(prices []service.Price, entries []catalog.Entry) []pages.KillSwap {
 	swaps := make([]pages.KillSwap, 0, len(prices))
 	for _, price := range prices {

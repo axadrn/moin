@@ -18,12 +18,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// TestRailpackDocker builds tiny Node and Python apps without a Dockerfile
-// the way a deploy does: generate, railpack prepare, compose config, finish
-// with a secret, compose build with the env, then runs the image on PORT
-// 8080 and asks it. It needs docker and MOIN_RAILPACK_BINARY.
-//
-//	MOIN_RAILPACK_BINARY=/path/to/railpack go test -tags docker -run RailpackDocker ./internal/daemon/
 func TestRailpackDocker(t *testing.T) {
 	if os.Getenv("MOIN_RAILPACK_BINARY") == "" {
 		t.Skip("set MOIN_RAILPACK_BINARY to a railpack " + railpackVersion + " binary")
@@ -68,8 +62,6 @@ func TestRailpackDocker(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// The container reads the values from the env file, as for every
-			// app; the build and its secrets only name them.
 			body, _ := os.ReadFile(composeJSON)
 			var written map[string]any
 			json.Unmarshal(body, &written)

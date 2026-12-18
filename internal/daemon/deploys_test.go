@@ -12,8 +12,6 @@ import (
 	"time"
 )
 
-// A deploy that fails keeps its log and a record that says so, and the
-// list shows it even when the app never ran.
 func TestAFailedDeployKeepsItsLogAndRecord(t *testing.T) {
 	journal(t)
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
@@ -45,7 +43,6 @@ func TestAFailedDeployKeepsItsLogAndRecord(t *testing.T) {
 	if !strings.Contains(deploy.Log, "failed: "+record.Error) {
 		t.Fatalf("the log does not say why:\n%s", deploy.Log)
 	}
-	// The terminal got the lines, but not the error: the CLI says it.
 	if strings.Contains(out.String(), "failed: ") {
 		t.Fatalf("the terminal got the error line:\n%s", out.String())
 	}
@@ -57,8 +54,6 @@ func TestAFailedDeployKeepsItsLogAndRecord(t *testing.T) {
 	}
 }
 
-// A release from before records is listed with "no record": its number
-// and the time of its folder.
 func TestDeploysListOldReleasesWithoutARecord(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
@@ -85,8 +80,6 @@ func TestDeploysListOldReleasesWithoutARecord(t *testing.T) {
 	}
 }
 
-// A deploy that brings no code, like a rollback or a restart, runs the
-// code of the release it starts from: its record says which.
 func TestARecordWithoutNewCodeTakesItFromItsRelease(t *testing.T) {
 	a := newApps(t.TempDir())
 	writeRecord(t, a, "shop", DeployRecord{Number: 2, Commit: "aaaaaaa", Folder: "apps/shop", Image: "ghcr.io/ada/shop:1.4", ImageID: "9b1c2d3e4f5a"})
@@ -104,8 +97,6 @@ func TestARecordWithoutNewCodeTakesItFromItsRelease(t *testing.T) {
 	if record := a.newRecord(restart); record.Source != "apply" || record.Commit != "bbbbbbb" || record.Image != "" {
 		t.Errorf("restart %+v", record)
 	}
-	// An image the server follows keeps the code of the live release,
-	// with its own image.
 	image := a.newStart("shop")
 	image.ImageName, image.Image = "ghcr.io/ada/shop:main", project("shop")+":0123456789ab"
 	if record := a.newRecord(image); record.Commit != "bbbbbbb" || record.Image != "ghcr.io/ada/shop:main" || record.ImageID != "0123456789ab" {
@@ -113,8 +104,6 @@ func TestARecordWithoutNewCodeTakesItFromItsRelease(t *testing.T) {
 	}
 }
 
-// The source git archive sends carries its commit, and the record reads
-// it. The folder of the repo it came from comes with the deploy.
 func TestArchiveCommit(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -155,7 +144,6 @@ func TestArchiveCommit(t *testing.T) {
 	}
 }
 
-// A long log keeps its end, from the start of a line.
 func TestTrimLogKeepsTheEnd(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "deploy.log")
 	var body strings.Builder
@@ -177,8 +165,6 @@ func TestTrimLogKeepsTheEnd(t *testing.T) {
 	}
 }
 
-// A deploy whose command stopped gets its end in its record: live when it
-// got that far, else failed.
 func TestAStoppedDeployEndsItsRecord(t *testing.T) {
 	a := newApps(t.TempDir())
 	writeRecord(t, a, "shop", DeployRecord{Number: 1, Status: deployRunning})
@@ -193,7 +179,6 @@ func TestAStoppedDeployEndsItsRecord(t *testing.T) {
 	}
 }
 
-// A failed release that prune keeps has only what says why it failed.
 func TestKeepRecordOnly(t *testing.T) {
 	a := newApps(t.TempDir())
 	writeRecord(t, a, "shop", DeployRecord{Number: 3, Status: deployFailed})
@@ -217,7 +202,6 @@ func TestKeepRecordOnly(t *testing.T) {
 	}
 }
 
-// A deploy the server made on its own says where its log is.
 func TestWhyFailedNamesTheLog(t *testing.T) {
 	err := whyFailed("shop", Result{Release: 7}, errors.New("build: exit status 1"))
 	if err == nil || !strings.Contains(err.Error(), "deploys v7 --app shop --server ") {

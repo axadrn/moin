@@ -35,11 +35,6 @@ func TestPostgresImage(t *testing.T) {
 	}
 }
 
-// TestDatabasesFindsPostgres: a service that runs Postgres is a database,
-// keyed postgres-<service>, after the SQLite files, and so is one that
-// runs MySQL or MariaDB, keyed mysql-<service>, MongoDB, keyed
-// mongo-<service>, ClickHouse, keyed clickhouse-<service>, or Redis or
-// Valkey with a volume for its data, keyed redis-<service>.
 func TestDatabasesFindsPostgres(t *testing.T) {
 	dir := t.TempDir()
 	composeJSON := filepath.Join(dir, "compose.json")
@@ -70,7 +65,6 @@ func TestDatabasesFindsPostgres(t *testing.T) {
 	if protocol.CopyFile("x", found[5].Kind, false) != "copies/x.rdb.gz.age" {
 		t.Error("the ending of a Redis copy")
 	}
-	// A Redis without a volume for its data is a cache.
 	if len(caches) != 1 || caches[0].Path != "redis-cache" {
 		t.Errorf("caches %+v", caches)
 	}
@@ -78,7 +72,6 @@ func TestDatabasesFindsPostgres(t *testing.T) {
 		t.Errorf("cannot back up %+v", noBackup)
 	}
 
-	// A pinned image says what it runs by the name in base.json.
 	pinned := `{"services":{"db":{"image":"moin-shop:3f2a9c1e0b4d"}}}`
 	if err := os.WriteFile(composeJSON, []byte(pinned), 0o600); err != nil {
 		t.Fatal(err)
@@ -112,7 +105,6 @@ func TestPgError(t *testing.T) {
 	if !strings.HasPrefix(got, `ERROR:  relation "nope" does not exist`) {
 		t.Errorf("pgError = %q", got)
 	}
-	// What quotes the app's data stays out: the row, the key, the command.
 	got = pgError(`pg_restore: error: could not execute query: ERROR:  duplicate key value violates unique constraint "users_email_key"
 DETAIL:  Key (email)=(ada@example.com) already exists.
 CONTEXT:  COPY users, line 2: "7	ada@example.com"
@@ -126,9 +118,6 @@ pg_restore: warning: errors ignored on restore: 1
 	}
 }
 
-// A Postgres data folder under an image moin does not know is seen, and
-// so is a SQLite file an app creates after its deploy. What was found
-// stays when its folder is gone for a moment.
 func TestFindNewDatabases(t *testing.T) {
 	dir := t.TempDir()
 	data := filepath.Join(dir, "data")

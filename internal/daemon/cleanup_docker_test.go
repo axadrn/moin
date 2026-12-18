@@ -11,9 +11,6 @@ import (
 	"testing"
 )
 
-// TestCleanupDocker builds four tiny images and checks what cleanup takes:
-// one an old release named, which goes; one a release on disk names, one a
-// stopped container uses, and one moin never named, which all stay.
 func TestCleanupDocker(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()

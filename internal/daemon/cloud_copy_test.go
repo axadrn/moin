@@ -22,7 +22,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// The address of a copy is https to a public address, nothing else.
 func TestCopyAddresses(t *testing.T) {
 	for _, bad := range []string{"http://copies.example.com/x", "ftp://copies.example.com/x", "https://user:pw@copies.example.com/x", "https:///x", "not a url"} {
 		if err := checkCopyURL(bad); err == nil {
@@ -42,9 +41,6 @@ func TestCopyAddresses(t *testing.T) {
 	}
 }
 
-// fakeCloud is moin cloud and the bucket it hands out addresses to, over
-// https, in memory. taking says whether it takes copies, asked how often
-// a daemon asked that before it made a copy.
 type fakeCloud struct {
 	mu       sync.Mutex
 	taking   bool
@@ -106,8 +102,6 @@ func newFakeCloud(t *testing.T) *fakeCloud {
 	return cloud
 }
 
-// opens says body is a copy the server's key opens, with a SQLite file in
-// it.
 func opens(t *testing.T, body []byte) {
 	t.Helper()
 	key, err := serverKey()
@@ -128,7 +122,6 @@ func opens(t *testing.T, body []byte) {
 	}
 }
 
-// noTempLeft says no copy is left in the daemon's own folder.
 func noTempLeft(t *testing.T, b *backups) {
 	t.Helper()
 	left, _ := filepath.Glob(filepath.Join(b.apps.tempDir(), "*"))
@@ -137,8 +130,6 @@ func noTempLeft(t *testing.T, b *backups) {
 	}
 }
 
-// A server with a bucket and no watcher that takes copies has its copy in
-// the bucket, and nothing goes to the watcher.
 func TestCopyToTheBucketOnly(t *testing.T) {
 	journal(t)
 	b, database := shopWithSQLite(t)
@@ -150,7 +141,6 @@ func TestCopyToTheBucketOnly(t *testing.T) {
 	if status.Error != "" || len(status.Copies) != 1 {
 		t.Fatalf("status: %+v", status)
 	}
-	// It was restored here before it went up: it is the proven copy.
 	if status.CheckError != "" || status.CheckedCopy != status.Copies[0].ID {
 		t.Errorf("proven %q, the copy is %q: %s", status.CheckedCopy, status.Copies[0].ID, status.CheckError)
 	}
@@ -160,9 +150,6 @@ func TestCopyToTheBucketOnly(t *testing.T) {
 	noTempLeft(t, b)
 }
 
-// A server without a bucket has its copy at moin cloud: the schedule
-// counts from it and nothing is called a problem. The daemon can read no
-// copy back, so it restored this one before it went up: it is proven.
 func TestCopyToCloudOnly(t *testing.T) {
 	journal(t)
 	b, database := shopWithSQLite(t)
@@ -188,7 +175,6 @@ func TestCopyToCloudOnly(t *testing.T) {
 	if needs := backupNeeds(b.config(), map[string][]protocol.DatabaseBackup{"shop": {status}}); len(needs) != 0 {
 		t.Errorf("needs: %+v", needs)
 	}
-	// The next copy waits for its time.
 	b.copyIfDue(ctx, "shop", database)
 	if len(cloud.uploaded) != 1 {
 		t.Errorf("a second copy at once: %d", len(cloud.uploaded))
@@ -196,7 +182,6 @@ func TestCopyToCloudOnly(t *testing.T) {
 	noTempLeft(t, b)
 }
 
-// With a bucket and moin cloud, both get the same bytes.
 func TestCopyToTheBucketAndCloud(t *testing.T) {
 	journal(t)
 	b, database := shopWithSQLite(t)
@@ -215,7 +200,6 @@ func TestCopyToTheBucketAndCloud(t *testing.T) {
 	if status := b.status(context.Background(), "shop", database, true); status.CheckError != "" || status.CheckedCopy != status.Copies[0].ID {
 		t.Errorf("proven %q, the copy is %q: %s", status.CheckedCopy, status.Copies[0].ID, status.CheckError)
 	}
-	// moin cloud away: the copy in the bucket counts, nothing is a problem.
 	cloud.taking = false
 	b.mu.Lock()
 	b.state("shop", database).LastCopy = time.Time{}
@@ -231,9 +215,6 @@ func TestCopyToTheBucketAndCloud(t *testing.T) {
 	noTempLeft(t, b)
 }
 
-// With a bucket, a copy no watcher took is no failed backup: the copy is
-// in the bucket. It is written down, the status and the report show it,
-// and after a day it is an alert. The next copy a watcher takes ends it.
 func TestACopyOnlyTheBucketTookIsWrittenDown(t *testing.T) {
 	journal(t)
 	b, database := shopWithSQLite(t)
@@ -273,8 +254,6 @@ func TestACopyOnlyTheBucketTookIsWrittenDown(t *testing.T) {
 	noTempLeft(t, b)
 }
 
-// A watcher that answers 429 takes copies, only not this one: that is a
-// copy that failed, with what the watcher said, not "takes no copies".
 func TestACopyThatCameTooSoonFails(t *testing.T) {
 	journal(t)
 	b, database := shopWithSQLite(t)
@@ -291,9 +270,6 @@ func TestACopyThatCameTooSoonFails(t *testing.T) {
 	noTempLeft(t, b)
 }
 
-// Without a bucket and with no watcher that takes copies, the server has
-// no backup and makes no copy for nobody: it asks the watcher, says "no
-// bucket yet", alerts nothing, and waits before it asks again.
 func TestCopyNobodyTakes(t *testing.T) {
 	journal(t)
 	b, database := shopWithSQLite(t)
@@ -301,7 +277,6 @@ func TestCopyNobodyTakes(t *testing.T) {
 	cloud.taking = false
 	b.configure(Config{Name: "prod", Watchers: []Watcher{cloud.watcher}})
 	ctx := context.Background()
-	// A copy of a database that is away fails: none is made.
 	live := database.HostPath
 	os.Rename(live, live+".away")
 	b.copyIfDue(ctx, "shop", database)
@@ -319,7 +294,6 @@ func TestCopyNobodyTakes(t *testing.T) {
 	if needs := backupNeeds(b.config(), map[string][]protocol.DatabaseBackup{"shop": {status}}); len(needs) != 1 || needs[0].Text != "shop: no backup yet." {
 		t.Errorf("needs: %+v", needs)
 	}
-	// It takes copies now, but the next try waits.
 	cloud.taking = true
 	b.copyIfDue(ctx, "shop", database)
 	if len(cloud.started) != 0 || len(cloud.uploaded) != 0 {
@@ -328,7 +302,6 @@ func TestCopyNobodyTakes(t *testing.T) {
 	noTempLeft(t, b)
 }
 
-// A server with no bucket and no watcher at all does nothing in its round.
 func TestNoCopyWithoutBucketAndWatcher(t *testing.T) {
 	journal(t)
 	b, database := shopWithSQLite(t)
@@ -343,11 +316,6 @@ func TestNoCopyWithoutBucketAndWatcher(t *testing.T) {
 	noTempLeft(t, b)
 }
 
-// A copy that does not restore goes nowhere, not into the bucket and not
-// to moin cloud, and is the problem every surface alerts. The next copy
-// waits, is restored first again, and proves the backup.
-// A check that has no folder to unpack in could not run: that is not a
-// copy that did not restore.
 func TestACheckThatCouldNotRunIsNotABrokenCopy(t *testing.T) {
 	journal(t)
 	b, database := shopWithSQLite(t)
@@ -371,7 +339,6 @@ func TestACopyThatDoesNotRestoreIsNotUploaded(t *testing.T) {
 	cloud := newFakeCloud(t)
 	bucket := withFakeBucket(t, b, Config{Watchers: []Watcher{cloud.watcher}})
 	ctx := context.Background()
-	// A key that does not open the copy: it cannot be restored.
 	b.key, _ = age.GenerateHybridIdentity()
 	b.copyIfDue(ctx, "shop", database)
 	if len(bucket.objects) != 0 || len(cloud.started) != 0 || len(cloud.uploaded) != 0 {
@@ -389,7 +356,6 @@ func TestACopyThatDoesNotRestoreIsNotUploaded(t *testing.T) {
 	if _, ok := problems["check/shop/"+database.Path]; !ok {
 		t.Errorf("no alert: %+v", problems)
 	}
-	// The next copy waits an hour.
 	b.key = nil
 	b.copyIfDue(ctx, "shop", database)
 	if len(bucket.objects) != 0 {
@@ -403,7 +369,6 @@ func TestACopyThatDoesNotRestoreIsNotUploaded(t *testing.T) {
 	if len(status.Copies) != 1 || len(cloud.uploaded) != 1 || status.CheckError != "" || status.CheckedCopy != status.Copies[0].ID {
 		t.Fatalf("the copy after: %+v", status)
 	}
-	// One proven copy a day: the next one today goes up as it is.
 	b.key, _ = age.GenerateHybridIdentity()
 	b.mu.Lock()
 	b.state("shop", database).LastCopy = time.Time{}

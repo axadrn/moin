@@ -3,10 +3,6 @@ package pages
 import "github.com/axadrn/moin/internal/ui/components"
 import "github.com/axadrn/moin/cloud/internal/ui/marketing"
 
-// ---------------------------------------------------------------- home
-// HomeCompare is the comparison on the home page: four facts, each tool
-// side by side. The row where the others do more stays in: it makes the
-// others believable.
 templ HomeCompare() {
 	<section id="compare" class="moin-band">
 		@components.BandHead(components.BandHeadProps{Title: "Next to the others.", Line: "Fact by fact. From their own docs."})

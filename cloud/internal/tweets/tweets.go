@@ -1,6 +1,3 @@
-// Package tweets reads the posts from X in content/tweets.json. Real
-// people say the problem: servers getting hacked, backups that did not
-// come back. The landing page shows their words as they were posted.
 package tweets
 
 import (
@@ -14,8 +11,6 @@ import (
 	"time"
 )
 
-// Tweet is one post, as X gave it. Text is raw: HTML entities like &gt;
-// and t.co links. Every At counts characters (runes), not bytes.
 type Tweet struct {
 	ID       string    `json:"id"`
 	URL      string    `json:"url"`
@@ -33,7 +28,6 @@ type Tweet struct {
 	Media    []Media   `json:"media"`
 }
 
-// Link is a t.co link in the text: X shows Shown and goes to Href.
 type Link struct {
 	URL   string `json:"url"`
 	Href  string `json:"href"`
@@ -41,26 +35,21 @@ type Link struct {
 	At    [2]int `json:"at"`
 }
 
-// Mention is an @handle in the text.
 type Mention struct {
 	Handle string `json:"handle"`
 	At     [2]int `json:"at"`
 }
 
-// Media is the t.co link of a photo. The site shows no photos, so the
-// link goes.
 type Media struct {
 	URL string `json:"url"`
 	At  [2]int `json:"at"`
 }
 
-// Part is a piece of the text: words, or a link when Href is set.
 type Part struct {
 	Text string
 	Href string
 }
 
-// Load reads tweets.json from files.
 func Load(files fs.FS) ([]Tweet, error) {
 	data, err := fs.ReadFile(files, "tweets.json")
 	if err != nil {
@@ -73,14 +62,10 @@ func Load(files fs.FS) ([]Tweet, error) {
 	return all, nil
 }
 
-// Parts is the text as X shows it: up to the end of Range, links with
-// their short text, mentions linked to their profile, photo links gone.
 func (t Tweet) Parts() []Part {
 	text := []rune(t.Text)
 	end := min(t.Range[1], len(text))
 
-	// A mark is a link, a mention or a photo link, at its place in the
-	// text. A photo link has no part: it is dropped.
 	type mark struct {
 		at   [2]int
 		part Part
@@ -106,7 +91,6 @@ func (t Tweet) Parts() []Part {
 		parts = addWords(parts, text[from:m.at[0]])
 		if m.part.Href != "" {
 			if m.part.Text == "" {
-				// A mention shows as it was typed: "@digitalocean".
 				m.part.Text = string(text[m.at[0]:min(m.at[1], end)])
 			}
 			parts = append(parts, m.part)
@@ -117,7 +101,6 @@ func (t Tweet) Parts() []Part {
 		parts = addWords(parts, text[from:end])
 	}
 
-	// A dropped photo link leaves a space or a line break at the end.
 	if last := len(parts) - 1; last >= 0 && parts[last].Href == "" {
 		parts[last].Text = strings.TrimRight(parts[last].Text, " \n")
 		if parts[last].Text == "" {
@@ -127,8 +110,6 @@ func (t Tweet) Parts() []Part {
 	return parts
 }
 
-// addWords adds raw text as words, with &gt; and the like turned back
-// into > and the like.
 func addWords(parts []Part, raw []rune) []Part {
 	if len(raw) == 0 {
 		return parts
@@ -136,12 +117,10 @@ func addWords(parts []Part, raw []rune) []Part {
 	return append(parts, Part{Text: html.UnescapeString(string(raw))})
 }
 
-// Day is the date of the post as X writes it: Oct 20, 2025.
 func (t Tweet) Day() string {
 	return t.Date.Format("Jan 2, 2006")
 }
 
-// Count is a number as X writes it: 112, 3.7K, 10K, 1.2M.
 func Count(n int) string {
 	switch {
 	case n < 1000:

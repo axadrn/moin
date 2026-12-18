@@ -18,9 +18,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// TestRollbackAfterTheMoveDocker: two releases written as an older moin
-// wrote them move into release.json, and a rollback to the first runs it
-// again, with the .env of its repo.
 func TestRollbackAfterTheMoveDocker(t *testing.T) {
 	ctx := context.Background()
 	defer func(stable, window time.Duration) { stableFor, startWindow = stable, window }(stableFor, startWindow)
@@ -44,8 +41,6 @@ func TestRollbackAfterTheMoveDocker(t *testing.T) {
 		}
 	}
 
-	// Each release as an older moin left it: deploy.json, detected.json,
-	// kind, no release.json. The copy of the repo's .env stays.
 	for _, number := range []int{1, 2} {
 		release := a.releaseDir(app, number)
 		r, err := readRelease(release)

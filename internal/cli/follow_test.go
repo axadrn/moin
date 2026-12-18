@@ -10,8 +10,6 @@ import (
 	"github.com/axadrn/moin/internal/daemon"
 )
 
-// TestFollowSetBranch: the repo and the branch go to the server, the
-// repo by its SSH address, and the server reads the branch once.
 func TestFollowSetBranch(t *testing.T) {
 	runs, stdin := fakeServer(t, `{"app":"shop","repo":"git@github.com:you/shop.git","branch":"main","public_key":"ssh-ed25519 AAAA","head":"3f2a9c1e0b4d"}`)
 	var out bytes.Buffer
@@ -29,7 +27,6 @@ func TestFollowSetBranch(t *testing.T) {
 	}
 }
 
-// TestFollowSetImage: the image goes to the server, and it pulls it once.
 func TestFollowSetImage(t *testing.T) {
 	runs, stdin := fakeServer(t, `{"app":"shop","image":"ghcr.io/you/shop:main","head":"sha256:9b1c2d3e4f5a6b7c"}`)
 	var out bytes.Buffer
@@ -47,9 +44,6 @@ func TestFollowSetImage(t *testing.T) {
 	}
 }
 
-// TestFollowSetNeedsItWrittenOut: the repo and the branch both, or the
-// image, never both. There is no default branch. It stops before any
-// server, with placeholders only.
 func TestFollowSetNeedsItWrittenOut(t *testing.T) {
 	runs, _ := fakeServer(t, "")
 	for args, want := range map[string]string{
@@ -72,7 +66,6 @@ func TestFollowSetNeedsItWrittenOut(t *testing.T) {
 	}
 }
 
-// TestFollowRmAsksFirst: the app stops following after a question.
 func TestFollowRmAsksFirst(t *testing.T) {
 	runs, _ := fakeServer(t, `{"app":"shop","image":"ghcr.io/you/shop:main"}`)
 	err := follow(context.Background(), []string{"rm", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{})
@@ -91,8 +84,6 @@ func TestFollowRmAsksFirst(t *testing.T) {
 	}
 }
 
-// TestFollowShowsWhat: moin follow says what the app follows, and
-// changes nothing.
 func TestFollowShowsWhat(t *testing.T) {
 	runs, _ := fakeServer(t, `{"app":"shop","repo":"git@github.com:you/shop.git","branch":"main"}`)
 	var out bytes.Buffer
@@ -116,9 +107,6 @@ func TestFollowShowsWhat(t *testing.T) {
 	}
 }
 
-// TestFollowVerbComesFirst: the verb comes right after follow. A word
-// that is no verb, or a verb after the flags, gets the usage error every
-// command has, without a value in it, and reaches no server.
 func TestFollowVerbComesFirst(t *testing.T) {
 	runs, _ := fakeServer(t, "")
 	for _, args := range []string{
@@ -135,8 +123,6 @@ func TestFollowVerbComesFirst(t *testing.T) {
 	}
 }
 
-// TestHereFollowNeedsItsVerb: on the server, a follow command without
-// its verb is a usage error, never a read of stdin.
 func TestHereFollowNeedsItsVerb(t *testing.T) {
 	for _, args := range [][]string{{"shop"}, {"nope", "shop"}} {
 		err := hereFollow(context.Background(), args, strings.NewReader(`{"image":"ghcr.io/you/shop:main"}`), &bytes.Buffer{})
@@ -146,10 +132,6 @@ func TestHereFollowNeedsItsVerb(t *testing.T) {
 	}
 }
 
-// TestRepoNeverShowsAToken: follow set takes a repo address only
-// without a password or a token, and stops on any other without saying
-// it. A clean HTTPS address becomes its SSH address. One saved before
-// with a secret shows hidden.
 func TestRepoNeverShowsAToken(t *testing.T) {
 	const secret = "s3cret"
 	for _, repo := range []string{

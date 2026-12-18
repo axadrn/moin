@@ -14,10 +14,8 @@ import (
 	"github.com/axadrn/moin/internal/watcher"
 )
 
-// reportLimit is the largest report moin cloud reads.
 const reportLimit = 1 << 20
 
-// plan says in a few words what a workspace pays and until when.
 func plan(space workspace.Workspace) string {
 	switch {
 	case space.Status == "paid" && !space.PaidUntil.IsZero():
@@ -34,20 +32,17 @@ func plan(space workspace.Workspace) string {
 	return "Trial until " + space.TrialEnds.Format("January 2, 2006")
 }
 
-// cliWorkspace is what `moin watcher` shows of moin cloud.
 type cliWorkspace struct {
-	Mail      string     `json:"mail"`
-	Status    string     `json:"status"`
-	Plan      string     `json:"plan"`
-	TrialEnds *time.Time `json:"trial_ends,omitempty"`
-	PaidUntil *time.Time `json:"paid_until,omitempty"`
-	// Billing is where to subscribe, or Stripe's portal once it knows you.
-	Billing  string      `json:"billing"`
-	NeedsYou []string    `json:"needs_you"`
-	Servers  []cliServer `json:"servers"`
-	// Storage is how many bytes the copies take, of StorageLimit.
-	Storage      int64 `json:"storage"`
-	StorageLimit int64 `json:"storage_limit"`
+	Mail         string      `json:"mail"`
+	Status       string      `json:"status"`
+	Plan         string      `json:"plan"`
+	TrialEnds    *time.Time  `json:"trial_ends,omitempty"`
+	PaidUntil    *time.Time  `json:"paid_until,omitempty"`
+	Billing      string      `json:"billing"`
+	NeedsYou     []string    `json:"needs_you"`
+	Servers      []cliServer `json:"servers"`
+	Storage      int64       `json:"storage"`
+	StorageLimit int64       `json:"storage_limit"`
 }
 
 type cliServer struct {
@@ -58,7 +53,6 @@ type cliServer struct {
 	Apps    int    `json:"apps"`
 }
 
-// cliSession is the workspace of the session token a CLI sends, or a 401.
 func (c *Cloud) cliSession(w http.ResponseWriter, r *http.Request) (workspace.Workspace, bool) {
 	token, _ := bearer(r)
 	space, err := c.store.SessionWorkspace(token)
@@ -69,7 +63,6 @@ func (c *Cloud) cliSession(w http.ResponseWriter, r *http.Request) (workspace.Wo
 	return space, true
 }
 
-// CLIWorkspace answers `moin watcher`: the plan of the workspace.
 func (c *Cloud) CLIWorkspace(w http.ResponseWriter, r *http.Request) {
 	space, ok := c.cliSession(w, r)
 	if !ok {
@@ -102,8 +95,6 @@ func (c *Cloud) CLIWorkspace(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, answer)
 }
 
-// ConnectServer gives a server of the CLI's workspace a token to report
-// with, and says where to.
 func (c *Cloud) ConnectServer(w http.ResponseWriter, r *http.Request) {
 	space, ok := c.cliSession(w, r)
 	if !ok {
@@ -132,7 +123,6 @@ func (c *Cloud) ConnectServer(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"url": c.appURL, "token": token})
 }
 
-// DisconnectServer forgets a server of the CLI's workspace.
 func (c *Cloud) DisconnectServer(w http.ResponseWriter, r *http.Request) {
 	space, ok := c.cliSession(w, r)
 	if !ok {
@@ -153,9 +143,6 @@ func (c *Cloud) DisconnectServer(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// Report takes the report of a server. The token names the server; an
-// unknown token gets 401, a report of another server 400. The answer is
-// a status code and nothing a daemon could act on.
 func (c *Cloud) Report(w http.ResponseWriter, r *http.Request) {
 	token, ok := bearer(r)
 	if !ok {

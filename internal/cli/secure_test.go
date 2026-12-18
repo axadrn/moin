@@ -13,8 +13,6 @@ import (
 	"github.com/axadrn/moin/internal/daemon"
 )
 
-// The fix for the tailnet's rules names this computer the way the rules
-// know it: by its tags, else by its login.
 func TestTailnetRulesFix(t *testing.T) {
 	tailnet := daemon.Tailnet{Name: "web-1.tail0000.ts.net", IP: "100.64.0.7"}
 	cases := map[string]string{
@@ -36,7 +34,6 @@ func TestTailnetRulesFix(t *testing.T) {
 	}
 }
 
-// --tunnel takes only off.
 func TestSecureTunnelTakesOnlyOff(t *testing.T) {
 	testLaptop(t)
 	err := secure(t.Context(), []string{"--server", "web-1", "--tunnel", "on"}, strings.NewReader(""), new(strings.Builder))
@@ -45,8 +42,6 @@ func TestSecureTunnelTakesOnlyOff(t *testing.T) {
 	}
 }
 
-// A name that resolves to the server's tailnet address, like MagicDNS's
-// short name, is the tailnet already: no knock on it, no alias to point.
 func TestReachesTailnet(t *testing.T) {
 	tailnet := daemon.Tailnet{IP: "127.0.0.1", Name: "my-server.tail0000.ts.net"}
 	for public, want := range map[string]bool{
@@ -67,8 +62,6 @@ func TestReachesTailnet(t *testing.T) {
 	}
 }
 
-// printSecurity says port 22 is closed only when moin closed it. A server
-// whose sshd listens elsewhere has nothing open on 22, but nothing closed.
 func TestPrintSecuritySaysClosedOnlyWhenClosed(t *testing.T) {
 	change := daemon.Secure{CloseSSH: true}
 	var out strings.Builder
@@ -85,8 +78,6 @@ func TestPrintSecuritySaysClosedOnlyWhenClosed(t *testing.T) {
 	}
 }
 
-// What a server answers about its tailnet reaches ssh and the terminal
-// only when it is a Tailscale address and a plain name.
 func TestCheckTailnet(t *testing.T) {
 	cases := []struct {
 		tailnet daemon.Tailnet
@@ -113,9 +104,6 @@ func TestCheckTailnet(t *testing.T) {
 	}
 }
 
-// After secure, a server keeps its name and target in the list, and moin
-// connects to it at its tailnet address: every later ssh goes there. An
-// alias of the ssh config gets the line to change there.
 func TestPointAt(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	writeServers([]serverLine{{"web-1", "root@203.0.113.7", ""}, {"prod", "prod", ""}})
@@ -145,8 +133,6 @@ func TestPointAt(t *testing.T) {
 	}
 }
 
-// Before a server joins a tailnet, this computer must be in one: without
-// Tailscale, or logged out, moin stops with where to get it.
 func TestLaptopTailnet(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("PATH", dir)
@@ -164,7 +150,6 @@ func TestLaptopTailnet(t *testing.T) {
 	}
 }
 
-// moin unlock on a laptop says it runs on the server.
 func TestUnlockOnALaptop(t *testing.T) {
 	t.Setenv("MOIN_STATE_DIR", filepath.Join(t.TempDir(), "none"))
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "none", "config.yml"))
@@ -174,8 +159,6 @@ func TestUnlockOnALaptop(t *testing.T) {
 	}
 }
 
-// A machine that is only a watcher has /etc/moin and /var/lib/moin too,
-// but no server config: unlock leaves its sshd alone.
 func TestUnlockOnAWatcher(t *testing.T) {
 	state, etc := t.TempDir(), t.TempDir()
 	os.MkdirAll(filepath.Join(state, "watcher"), 0o700)
@@ -188,8 +171,6 @@ func TestUnlockOnAWatcher(t *testing.T) {
 	}
 }
 
-// --tunnel off on a server without a tunnel changes nothing and joins no
-// tailnet.
 func TestTunnelOffWithoutATunnel(t *testing.T) {
 	runs := fakeSSH(t, `{"version": "v1.0.0", "apps": [], "tunnel": false}`)
 	var out strings.Builder
@@ -199,7 +180,6 @@ func TestTunnelOffWithoutATunnel(t *testing.T) {
 	if !strings.Contains(out.String(), "the web is on ports 80 and 443 already") || strings.Count(readFile(t, runs), "\n") != 1 {
 		t.Errorf("out %q, ran %q", out.String(), readFile(t, runs))
 	}
-	// An older server does not say: it decides itself, moin goes on.
 	runs = fakeSSH(t, `{"version": "v1.0.0", "apps": []}`)
 	out.Reset()
 	secure(t.Context(), []string{"--server", "web-1", "--tunnel", "off"}, strings.NewReader(""), &out)
@@ -208,9 +188,6 @@ func TestTunnelOffWithoutATunnel(t *testing.T) {
 	}
 }
 
-// moin reaches a server over Tailscale at its tailnet address, never at
-// its tailnet name: a new name of the server changes the name, the
-// address stays. The server shows the host key it shows at public.
 func TestTryTailnetTakesTheAddress(t *testing.T) {
 	runs := fakeSSH(t, "")
 	tailnet := daemon.Tailnet{Name: "web-1.tail0000.ts.net", IP: "100.64.0.7"}
@@ -222,7 +199,6 @@ func TestTryTailnetTakesTheAddress(t *testing.T) {
 	if strings.Contains(ran, "HostName=web-1.tail0000.ts.net") || !strings.Contains(ran, "HostName=100.64.0.7") || !strings.Contains(ran, "HostKeyAlias=203.0.113.7") {
 		t.Errorf("ssh ran:\n%s", ran)
 	}
-	// An address needs nothing: ssh dials it already.
 	if err := setAddress("web-1", "100.64.0.7"); err != nil {
 		t.Fatal(err)
 	}
@@ -231,8 +207,6 @@ func TestTryTailnetTakesTheAddress(t *testing.T) {
 	}
 }
 
-// The server joins no tailnet while this computer is in none. A server in
-// a tailnet already needs no look at this computer.
 func TestJoinTailnetChecksThisComputer(t *testing.T) {
 	runs := fakeSSH(t, `{}`)
 	if _, err := joinTailnet(t.Context(), "web-1", strings.NewReader(""), io.Discard); err == nil || !strings.Contains(err.Error(), "Nothing changed on web-1") {
@@ -247,7 +221,6 @@ func TestJoinTailnetChecksThisComputer(t *testing.T) {
 	}
 }
 
-// A server that runs a tunnel keeps it: secure does not ask for a token.
 func TestSecureKeepsARunningTunnel(t *testing.T) {
 	fakeSSH(t, `{"version": "v1.0.0", "apps": [{"name": "my-app"}], "tunnel": true}`)
 	stdin := strings.NewReader("a-token\n")

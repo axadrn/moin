@@ -8,7 +8,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/ctxkeys"
 )
 
-// TestNavbarSession shows the way back to moin cloud only when signed in.
 func TestNavbarSession(t *testing.T) {
 	render := func(in bool) string {
 		var b strings.Builder

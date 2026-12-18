@@ -11,8 +11,6 @@ import (
 	"testing"
 )
 
-// The logins are read from Docker's own config.json: the host, the user,
-// and docker.io for Docker Hub. The token is never answered.
 func TestRegistriesHere(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("DOCKER_CONFIG", dir)
@@ -32,7 +30,6 @@ func TestRegistriesHere(t *testing.T) {
 	}
 }
 
-// A registry is a host, never an option of docker or a path.
 func TestSetRegistryRefusesWhatIsNoRegistry(t *testing.T) {
 	t.Setenv("DOCKER_CONFIG", t.TempDir())
 	for _, registry := range []string{"", "--config=/tmp", "ghcr.io/ada", "ghcr.io x"} {
@@ -57,8 +54,6 @@ func TestValidImage(t *testing.T) {
 	}
 }
 
-// A new image under the tag deploys once, the same image again does
-// nothing, and a deploy that fails alerts with the image's short ID.
 func TestFollowDeploysEachNewImageOnce(t *testing.T) {
 	first, second := "sha256:"+strings.Repeat("a", 64), "sha256:"+strings.Repeat("b", 64)
 	fake := &fakeFollower{head: first}
@@ -76,7 +71,6 @@ func TestFollowDeploysEachNewImageOnce(t *testing.T) {
 	}
 }
 
-// An image moin cannot pull alerts once while it lasts.
 func TestFollowAlertsAnImageItCannotPullOnce(t *testing.T) {
 	fake := &fakeFollower{readFail: errors.New("unauthorized")}
 	fw := fake.follower()
@@ -90,8 +84,6 @@ func TestFollowAlertsAnImageItCannotPullOnce(t *testing.T) {
 	}
 }
 
-// Following an image replaces the branch the app followed: its deploy
-// key goes. Following a branch again forgets the image.
 func TestFollowImageReplacesTheBranch(t *testing.T) {
 	if _, err := os.Stat("/usr/bin/ssh-keygen"); err != nil {
 		t.Skip("no ssh-keygen")
@@ -108,7 +100,6 @@ func TestFollowImageReplacesTheBranch(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The public half is read from the key, and not kept.
 	info, err := os.Stat(a.deployKey("shop"))
 	if err != nil || info.Mode().Perm() != 0o600 || !strings.HasPrefix(f.PublicKey, "ssh-ed25519 ") || exists(a.deployKey("shop")+".pub") {
 		t.Fatalf("the deploy key: %v %v, public %q", info, err, f.PublicKey)
@@ -131,8 +122,6 @@ func TestFollowImageReplacesTheBranch(t *testing.T) {
 		t.Fatalf("what it follows: %+v, %v", f, err)
 	}
 
-	// `moin follow rm`: the follow and the deploy key go, the rest of
-	// app.json stays.
 	os.WriteFile(a.knownHosts("shop"), []byte("example.com ssh-ed25519 AAAA\n"), 0o600)
 	f, err = UnfollowHere(dir, "shop")
 	if err != nil || f.Branch != "main" || f.Repo != "git@example.com:ada/shop.git" {
@@ -152,8 +141,6 @@ func TestFollowImageReplacesTheBranch(t *testing.T) {
 	}
 }
 
-// An image reads as Docker reads it: the registry, the repository and the
-// tag.
 func TestSplitImage(t *testing.T) {
 	for image, want := range map[string][3]string{
 		"traefik/whoami":              {"docker.io", "traefik/whoami", "latest"},
@@ -169,9 +156,6 @@ func TestSplitImage(t *testing.T) {
 	}
 }
 
-// The digest under a tag is asked with HEAD, which Docker Hub does not
-// count as a pull, and the token comes from where the registry says,
-// with the server's login.
 func TestRemoteDigestAsksWithHead(t *testing.T) {
 	var methods []string
 	var registry *httptest.Server
@@ -218,8 +202,6 @@ func TestRemoteDigestAsksWithHead(t *testing.T) {
 	}
 }
 
-// A login a credential helper keeps is asked the way Docker asks it, and
-// a token is never fetched from an http:// realm.
 func TestLoginFromACredentialHelper(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("DOCKER_CONFIG", dir)

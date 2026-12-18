@@ -17,10 +17,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-// env is `moin env`, the names of the env vars of every app, `moin env
-// set <NAME>`, `moin env set --file <file|->` and `moin env rm <NAME>`.
-// A value never leaves the server again: no command prints one. All of
-// them work before the app's first deploy, so it starts with its env.
 func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) > 0 {
 		switch args[0] {
@@ -41,7 +37,6 @@ func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 			return err
 		}
 		if names == nil {
-			// An app without env vars has an empty list, never null.
 			names = []string{}
 		}
 		list = append(list, appEnv{Server: server, App: app, Names: names})
@@ -71,21 +66,13 @@ func env(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	return nil
 }
 
-// appEnv is the names of the env vars of one app on one server, for
-// `moin env`.
 type appEnv struct {
 	Server string   `json:"server"`
 	App    string   `json:"app"`
 	Names  []string `json:"names"`
 }
 
-// envSet is `moin env set <NAME>`: one env var. Its value is typed
-// at a prompt that does not show it, or comes on stdin. It is never an
-// argument, where the shell history and ps would see it. With --file it
-// sets every name of a .env file instead.
 func envSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
-	// Before anything, even a stop that prints the command line back with
-	// the value in it: NAME=value is a word, a flag like --server=web-1 is not.
 	if hasValue(args) {
 		return fmt.Errorf("the value never goes on the command line, where your shell history keeps it. Type it when %s asks, or pipe it in: `echo \"$VALUE\" | %s env set NAME --app <app> --server <server>`", build.Name, build.Name)
 	}
@@ -94,7 +81,6 @@ func envSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	if err := flags.parse(args); err != nil {
 		return err
 	}
-	// A name or --file, not both.
 	words := 1
 	if *file != "" {
 		words = 0
@@ -125,8 +111,6 @@ func envSet(ctx context.Context, args []string, stdin io.Reader, stdout io.Write
 	return startWithEnv(ctx, server, app, saved, stdout)
 }
 
-// envSetFile sets every name of a .env file, or of stdin for -. Names
-// not in it stay. It shows the names, never a value, and asks first.
 func envSetFile(ctx context.Context, flags *flagSet, app, file string, stdin io.Reader, stdout io.Writer) error {
 	reader := stdin
 	if file != "-" {
@@ -166,8 +150,6 @@ func envSetFile(ctx context.Context, flags *flagSet, app, file string, stdin io.
 	return startWithEnv(ctx, server, app, saved, stdout)
 }
 
-// envRm is `moin env rm <NAME>`: it removes one env var, after a
-// question.
 func envRm(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("env rm", "env rm <NAME> --app <app> --server <server> [--yes]").withApp().withYes()
 	if err := flags.parse(args); err != nil {
@@ -197,8 +179,6 @@ func envRm(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer
 	})
 }
 
-// envName is word as the name of an env var, like DATABASE_URL, or an
-// error that never shows what follows an =, which may be a value.
 func envName(word string) (string, error) {
 	if daemon.ValidEnvName(word) {
 		return word, nil
@@ -210,8 +190,6 @@ func envName(word string) (string, error) {
 	return "", fmt.Errorf("%q is not an env name: letters, digits and _, like DATABASE_URL", name)
 }
 
-// hasValue reports whether args hold a word like NAME=value: a word, or
-// anything after --. A flag like --server=web-1 is no value.
 func hasValue(args []string) bool {
 	words := false
 	for _, arg := range args {
@@ -226,8 +204,6 @@ func hasValue(args []string) bool {
 	return false
 }
 
-// readEnvValue asks for the value of name without showing it, or reads
-// all of stdin, without the line break at its end.
 func readEnvValue(ctx context.Context, stdin io.Reader, name string) (string, error) {
 	var value string
 	if isTerminal(stdin) {
@@ -249,8 +225,6 @@ func readEnvValue(ctx context.Context, stdin io.Reader, name string) (string, er
 	return value, nil
 }
 
-// startWithEnv says what a change of the env did and starts the app with
-// it. Before its first deploy the env waits for that deploy.
 func startWithEnv(ctx context.Context, server, app string, saved daemon.EnvSaved, stdout io.Writer) error {
 	if saved.None() {
 		fmt.Fprintln(stdout, terminal.Muted.Render("Nothing changed."))

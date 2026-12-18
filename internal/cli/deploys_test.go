@@ -10,8 +10,6 @@ import (
 	"github.com/axadrn/moin/internal/daemon"
 )
 
-// The list says for each deploy where it came from, what it ran and how
-// it ended; a failed newest one names the command that shows why.
 func TestPrintDeploys(t *testing.T) {
 	now := time.Now()
 	list := []daemon.DeployRecord{
@@ -30,8 +28,6 @@ func TestPrintDeploys(t *testing.T) {
 	}
 }
 
-// A deploy's log comes after one line that says what it was. One from
-// before logs says it has none.
 func TestPrintDeployLog(t *testing.T) {
 	var out strings.Builder
 	printDeployLog(&out, daemon.DeployLog{DeployRecord: daemon.DeployRecord{Number: 5, Status: "ok", Source: "laptop", Catalog: "umami"}, Log: "starting\nv5 is live\n"})
@@ -45,8 +41,6 @@ func TestPrintDeployLog(t *testing.T) {
 	}
 }
 
-// moin rollback takes --yes, like every command that changes something: the
-// release before, without a question.
 func TestRollbackTakesYes(t *testing.T) {
 	failingSSH(t, 255)
 	err := rollback(t.Context(), []string{"--app", "shop", "--yes", "--server", "prod"}, strings.NewReader(""), &strings.Builder{})
@@ -55,8 +49,6 @@ func TestRollbackTakesYes(t *testing.T) {
 	}
 }
 
-// moin logs of an app that wrote nothing says so, on stderr, so a pipe
-// stays empty.
 func TestLogsWithoutLines(t *testing.T) {
 	fakeSSH(t, "")
 	reader, writer, _ := os.Pipe()

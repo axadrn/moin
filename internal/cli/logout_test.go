@@ -10,8 +10,6 @@ import (
 	"testing"
 )
 
-// `moin watcher logout` ends the session at moin cloud and deletes it on
-// the laptop, also when moin cloud does not answer.
 func TestCloudLogout(t *testing.T) {
 	ended := ""
 	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

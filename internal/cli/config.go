@@ -8,10 +8,6 @@ import (
 	"strings"
 )
 
-// settingsFile is the settings of this laptop, one per line, a name and
-// its value. You may edit it by hand:
-//
-//	picker off
 func settingsFile() (string, error) {
 	dir, err := configDir()
 	if err != nil {
@@ -20,8 +16,6 @@ func settingsFile() (string, error) {
 	return filepath.Join(dir, "config"), nil
 }
 
-// readSetting is the value of one setting, and whether it is set: the
-// words after its name.
 func readSetting(name string) (value string, set bool, err error) {
 	file, err := settingsFile()
 	if err != nil {
@@ -42,7 +36,6 @@ func readSetting(name string) (value string, set bool, err error) {
 	return "", false, nil
 }
 
-// writeSetting sets one setting. The other lines stay as they are.
 func writeSetting(name, value string) error {
 	file, err := settingsFile()
 	if err != nil {
@@ -65,9 +58,6 @@ func writeSetting(name, value string) error {
 	return os.WriteFile(file, []byte(strings.Join(lines, "\n")+"\n"), 0o600)
 }
 
-// configCommand is `moin config set`: a setting of this laptop. The one
-// there is: --picker off, so a missing --app or --server stops with the
-// command to type instead of asking.
 func configCommand(args []string, stdout io.Writer) error {
 	flags := newFlags("config set", "config set --picker <on|off>")
 	picker := flags.String("picker", "", flags.does("picker"))

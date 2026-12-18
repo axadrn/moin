@@ -12,9 +12,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-// domains is `moin domains`, the domains of every app, and `moin domains
-// add|rm <domain>`, which start the app again with its new domains,
-// without a build. --app and --server narrow the list.
 func domains(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) > 0 && (args[0] == "add" || args[0] == "rm") {
 		return changeDomain(ctx, args[0], args[1:], stdin, stdout)
@@ -60,16 +57,12 @@ func domains(ctx context.Context, args []string, stdin io.Reader, stdout io.Writ
 	return nil
 }
 
-// appDomains is the domains of one app on one server, for `moin domains`.
 type appDomains struct {
 	Server  string          `json:"server"`
 	App     string          `json:"app"`
 	Domains []daemon.Domain `json:"domains"`
 }
 
-// changeDomain adds or removes one domain. Left out, it is asked on a
-// terminal. --service sends a new domain to another service than the main
-// one.
 func changeDomain(ctx context.Context, verb string, args []string, stdin io.Reader, stdout io.Writer) error {
 	flags := newFlags("domains "+verb, "domains "+verb+" <domain> --app <app> --server <server>").withApp()
 	service := new(string)
@@ -131,8 +124,6 @@ func changeDomain(ctx context.Context, verb string, args []string, stdin io.Read
 	})
 }
 
-// dnsLine says where to point the DNS of a new domain: an A record to the
-// server's IPv4 address, an AAAA record to its IPv6 one.
 func dnsLine(domain, server string, addresses []string) string {
 	var records []string
 	for _, address := range addresses {

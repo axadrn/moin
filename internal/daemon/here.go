@@ -22,54 +22,28 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// The CLI on your laptop runs `moin here …` on the server over SSH, as
-// root. The functions here do that work with the daemon's own deploy code.
-// dir is the state dir (StateDir); the apps live in dir/apps.
-
-// Deploy is one deploy the CLI asks for. Source is a gzipped tar of the
-// app's folder; Image, when set, is a local image docker load just put on
-// the server, which replaces the build of the main service. Catalog
-// deploys an app of the catalog built into this binary, without source.
 type Deploy struct {
-	App    string
-	Source io.Reader
-	// Folder is the folder of the repo the source comes from, like
-	// apps/web, or "." for the root of the repo.
+	App     string
+	Source  io.Reader
 	Folder  string
 	Image   string
 	Catalog string
-	// Domain is one more domain for a catalog app, set before it starts,
-	// so it knows its own address from the first start.
-	Domain string
-	// NoCopy deploys without the copy of the databases just before it.
-	NoCopy bool
-	// Pull fetches the newest images of every service first.
-	Pull bool
+	Domain  string
+	NoCopy  bool
+	Pull    bool
 }
 
-// Result is what a deploy ends with: the release that runs and its
-// addresses, for the line the CLI prints.
 type Result struct {
-	App     string `json:"app"`
-	Release int    `json:"release"`
-	// From is the release a rollback ran again, 0 for any other deploy.
-	From      int      `json:"from,omitempty"`
-	Addresses []string `json:"addresses"`
-	Databases []string `json:"databases,omitempty"`
-	// Published are the ports its services publish to the internet, past
-	// the proxy, without HTTPS (published).
-	Published []PublishedPort `json:"published,omitempty"`
-	// PublicAddresses are the server's own addresses on the internet,
-	// where a new domain points: after `domains add` only.
-	PublicAddresses []string `json:"public_addresses,omitempty"`
-	// CertificatePending are the addresses whose certificate from Let's
-	// Encrypt had not come when the deploy ended: after a deploy only.
-	CertificatePending []string `json:"certificate_pending,omitempty"`
+	App                string          `json:"app"`
+	Release            int             `json:"release"`
+	From               int             `json:"from,omitempty"`
+	Addresses          []string        `json:"addresses"`
+	Databases          []string        `json:"databases,omitempty"`
+	Published          []PublishedPort `json:"published,omitempty"`
+	PublicAddresses    []string        `json:"public_addresses,omitempty"`
+	CertificatePending []string        `json:"certificate_pending,omitempty"`
 }
 
-// DeployHere deploys d on this server and writes the deploy log to out.
-// Then, with the app's lock let go, it waits for the certificates of its
-// new addresses: you open the address right after.
 func DeployHere(ctx context.Context, dir string, d Deploy, out io.Writer) (Result, error) {
 	if !protocol.ValidAppName(d.App) {
 		return Result{}, fmt.Errorf("%q is not a valid app name: lowercase letters, digits and dashes", d.App)
@@ -118,9 +92,6 @@ func DeployHere(ctx context.Context, dir string, d Deploy, out io.Writer) (Resul
 	return result, nil
 }
 
-// ApplyHere starts the app's running release again with the env and the
-// domains as they are now, without a build: a restart, or a start after
-// a stop.
 func ApplyHere(ctx context.Context, dir, app string, out io.Writer) (Result, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
@@ -129,8 +100,6 @@ func ApplyHere(ctx context.Context, dir, app string, out io.Writer) (Result, err
 	return a.deployHere(ctx, a.newStart(app), out)
 }
 
-// StopHere stops the app's containers. They stay stopped after a reboot,
-// until a start, a restart or a deploy.
 func StopHere(ctx context.Context, dir, app string) error {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
@@ -139,9 +108,6 @@ func StopHere(ctx context.Context, dir, app string) error {
 	return a.stop(ctx, app)
 }
 
-// RemoveHere removes the app from this server: its containers, images,
-// releases, env, domains and what it follows. Its volumes stay, and so
-// do its copies in the bucket. It names the networks that went with it.
 func RemoveHere(ctx context.Context, dir, app string) ([]string, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
@@ -150,8 +116,6 @@ func RemoveHere(ctx context.Context, dir, app string) ([]string, error) {
 	return a.remove(ctx, app)
 }
 
-// LogsHere writes the last tail lines of the app's containers to out and,
-// with follow, what they write from then on, until ctx ends.
 func LogsHere(ctx context.Context, dir, app string, tail int, follow bool, out io.Writer) error {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
@@ -164,9 +128,6 @@ func LogsHere(ctx context.Context, dir, app string, tail int, follow bool, out i
 	return runTo(ctx, out, os.Stderr, nil, "docker", args...)
 }
 
-// ExecHere runs argv in a container of the app's live release, in service
-// or the main service, with stdin and stdout passed through: with tty as
-// on a terminal, for psql or a shell.
 func ExecHere(ctx context.Context, dir, app, service string, tty bool, argv []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
@@ -193,9 +154,6 @@ func ExecHere(ctx context.Context, dir, app, service string, tty bool, argv []st
 	return runTo(ctx, stdout, stderr, stdin, "docker", args...)
 }
 
-// newStart is a deploy of app, an apply until the caller says where it
-// comes from. It gets its number and its domains when it has the app's
-// lock (runDeploy).
 func (a *apps) newStart(app string) protocol.DeployStart {
 	return protocol.DeployStart{
 		DeployID: newDeployID(),
@@ -204,8 +162,6 @@ func (a *apps) newStart(app string) protocol.DeployStart {
 	}
 }
 
-// deployHere runs one deploy and says what runs after it. A deploy that
-// failed says its number too, when it got one: its log tells why.
 func (a *apps) deployHere(ctx context.Context, start protocol.DeployStart, out io.Writer) (Result, error) {
 	logf := func(format string, args ...any) { fmt.Fprintf(out, format+"\n", args...) }
 	detected, err := a.runDeploy(ctx, &start, logf)
@@ -222,8 +178,6 @@ func (a *apps) deployHere(ctx context.Context, start protocol.DeployStart, out i
 	return result, nil
 }
 
-// addresses are the app's https addresses: its domains, then its instant
-// address.
 func (a *apps) addresses(detected protocol.Detected) []string {
 	list := []string{}
 	for _, domain := range a.reachable(detected) {
@@ -232,10 +186,6 @@ func (a *apps) addresses(detected protocol.Detected) []string {
 	return list
 }
 
-// reachable are the domains of an app the internet reaches: its own, its
-// other services' by service, then its instant address. Behind a
-// Cloudflare Tunnel ports 80 and 443 are closed, so the instant address
-// answers nobody: it is left out.
 func (a *apps) reachable(detected protocol.Detected) []string {
 	list := slices.Clone(detected.Domains)
 	for _, service := range slices.Sorted(maps.Keys(detected.ServiceDomains)) {
@@ -248,7 +198,6 @@ func (a *apps) reachable(detected protocol.Detected) []string {
 	return list
 }
 
-// receiveSource writes source to a file the deploy unpacks.
 func (a *apps) receiveSource(source io.Reader) (string, error) {
 	if source == nil {
 		return "", errors.New("no source")
@@ -272,8 +221,6 @@ func (a *apps) receiveSource(source io.Reader) (string, error) {
 	return file.Name(), nil
 }
 
-// pinImage tags a loaded image by its content, like moin-my-app:3f2a9c1e0b4d,
-// so each release keeps its own image and a rollback finds it again.
 func (a *apps) pinImage(ctx context.Context, app, image string) (string, error) {
 	id, err := a.output(ctx, "docker", "image", "inspect", "--format", "{{.Id}}", "--", image)
 	if err != nil {
@@ -290,11 +237,6 @@ func (a *apps) pinImage(ctx context.Context, app, image string) (string, error) 
 	return pinned, nil
 }
 
-// catalogEnv gives a catalog app what its compose file needs and its env
-// lacks: VERSION, latest unless set, and its own address in APP_URL and
-// APP_DOMAIN, its first domain or else its instant address. An address
-// that is still the instant address follows the first domain once there
-// is one. One you set yourself stays.
 func (a *apps) catalogEnv(app string, domains *protocol.Domains) error {
 	if err := os.MkdirAll(a.appDir(app), 0o700); err != nil {
 		return err
@@ -322,10 +264,6 @@ func (a *apps) catalogEnv(app string, domains *protocol.Domains) error {
 	return writeEnv(a.envFile(app), env)
 }
 
-// UpdateAppHere deploys a catalog app again with the newest images of its
-// version: version when given, else the VERSION it has. Like every
-// deploy it takes a copy of the databases first. When it fails, VERSION
-// stays as it was.
 func UpdateAppHere(ctx context.Context, dir, app, version string, out io.Writer) (Result, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
@@ -352,27 +290,18 @@ func UpdateAppHere(ctx context.Context, dir, app, version string, out io.Writer)
 	return result, err
 }
 
-// versionPattern is what an image tag may be.
 var versionPattern = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$`)
 
-// runTo runs a program with its output going straight to stdout and
-// stderr, for logs and exec that stream.
 func runTo(ctx context.Context, stdout, stderr io.Writer, stdin io.Reader, name string, args ...string) error {
 	command := exec.CommandContext(ctx, name, args...)
 	command.Stdin, command.Stdout, command.Stderr = stdin, stdout, stderr
 	return command.Run()
 }
 
-// ErrNoApp is the error of a command for an app this server does not
-// run. The CLI then looks for the app on your other servers.
 var ErrNoApp = errors.New("no such app on this server")
 
-// ValidServerName reports whether name can name a server, for its
-// backups and its watchers: the first deploy checks it before it sets
-// the server up.
 func ValidServerName(name string) bool { return serverName.MatchString(name) }
 
-// mustHave fails when app has no release on this server.
 func (a *apps) mustHave(app string) error {
 	if err := checkAppName(app); err != nil {
 		return err
@@ -383,7 +312,6 @@ func (a *apps) mustHave(app string) error {
 	return nil
 }
 
-// checkAppName fails for a name that cannot be an app.
 func checkAppName(app string) error {
 	if !protocol.ValidAppName(app) {
 		return fmt.Errorf("%q is not a valid app name: lowercase letters, digits and dashes", app)
@@ -391,13 +319,10 @@ func checkAppName(app string) error {
 	return nil
 }
 
-// nextNumber is one more than the highest release of app on the server.
 func (a *apps) nextNumber(app string) int {
 	return slices.Max(append(a.releases(app), 0)) + 1
 }
 
-// releases are the numbers of the app's releases on the server, oldest
-// first.
 func (a *apps) releases(app string) []int {
 	entries, _ := os.ReadDir(filepath.Join(a.appDir(app), "releases"))
 	numbers := []int{}
@@ -410,8 +335,6 @@ func (a *apps) releases(app string) []int {
 	return numbers
 }
 
-// hasApps reports whether an app on this server has a release, even one
-// that still starts.
 func (a *apps) hasApps() bool {
 	for _, app := range a.names() {
 		if len(a.releases(app)) > 0 {
@@ -427,7 +350,6 @@ func newDeployID() string {
 	return hex.EncodeToString(b)
 }
 
-// firstIPv4 is the server's public IPv4, "" when it has none.
 func firstIPv4() string {
 	for _, address := range publicAddresses() {
 		if ip, err := netip.ParseAddr(address); err == nil && ip.Is4() {

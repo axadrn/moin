@@ -8,7 +8,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
-// Legal shows the terms or the privacy policy at /legal/{page}.
 func Legal(files fs.FS) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		page, err := service.ReadLegalPage(files, r.PathValue("page"))

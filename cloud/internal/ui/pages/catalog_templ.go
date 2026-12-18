@@ -19,8 +19,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// Catalog is the public catalog: open source apps to run on your own
-// server, under their category.
 func Catalog(entries []catalog.Entry) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -135,10 +133,6 @@ func Catalog(entries []catalog.Entry) templ.Component {
 	})
 }
 
-// CatalogApp is the public page of one catalog app: what it is and the
-// command that deploys it; its compose.yml with what moin backs up and its
-// links; the apps like it; the way in. All of it comes from its folder in
-// the catalog.
 func CatalogApp(entry catalog.Entry, similar []catalog.Entry, appURL string) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -382,8 +376,6 @@ func CatalogApp(entry catalog.Entry, similar []catalog.Entry, appURL string) tem
 	})
 }
 
-// catalogLink is a row that opens another site in a new tab: what it is,
-// its value, and ↗.
 func catalogLink(label, value, href string, mono bool) templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
 		templ_7745c5c3_W, ctx := templ_7745c5c3_Input.Writer, templ_7745c5c3_Input.Context
@@ -420,7 +412,7 @@ func catalogLink(label, value, href string, mono bool) templ.Component {
 			var templ_7745c5c3_Var13 string
 			templ_7745c5c3_Var13, templ_7745c5c3_Err = templ.JoinStringErrs(label)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/catalog.templ`, Line: 109, Col: 35}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/catalog.templ`, Line: 101, Col: 35}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var13))
 			if templ_7745c5c3_Err != nil {
@@ -473,7 +465,7 @@ func catalogLink(label, value, href string, mono bool) templ.Component {
 			var templ_7745c5c3_Var16 string
 			templ_7745c5c3_Var16, templ_7745c5c3_Err = templ.JoinStringErrs(value)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/catalog.templ`, Line: 110, Col: 81}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `cloud/internal/ui/pages/catalog.templ`, Line: 102, Col: 81}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var16))
 			if templ_7745c5c3_Err != nil {
@@ -493,8 +485,6 @@ func catalogLink(label, value, href string, mono bool) templ.Component {
 	})
 }
 
-// catalogIcon is an app's logo, or its first letter when it has none
-// (CatalogHandler.Logo).
 func catalogIcon(entry catalog.Entry, large bool) templ.Component {
 	return components.AppIcon(components.AppIconProps{Logo: "/catalog/" + entry.Slug + "/logo", Large: large})
 }
@@ -509,7 +499,6 @@ func inCategory(entries []catalog.Entry, category string) []catalog.Entry {
 	return apps
 }
 
-// catalogBackup says what moin backs up of an app, from its database.
 func catalogBackup(entry catalog.Entry) string {
 	if !entry.BackedUp() {
 		return ""
@@ -517,8 +506,6 @@ func catalogBackup(entry catalog.Entry) string {
 	return brand.Name + " copies its " + entry.DatabaseName() + " database into your own bucket on a schedule. Every day it checks that a copy restores."
 }
 
-// catalogDescription is what search shows for an app's page. It promises
-// a backup only for an app whose database moin backs up.
 func catalogDescription(entry catalog.Entry) string {
 	if entry.BackedUp() {
 		return entry.Name + ": " + entry.Pitch + " One command to your own server. Its database backed up."
@@ -526,7 +513,6 @@ func catalogDescription(entry catalog.Entry) string {
 	return entry.Name + ": " + entry.Pitch + " One command to your own server, with HTTPS."
 }
 
-// catalogJSONLD describes the app for search engines, as JSON-LD.
 func catalogJSONLD(entry catalog.Entry, url string) string {
 	return jsonLD(map[string]any{
 		"@context":            "https://schema.org",
@@ -542,7 +528,6 @@ func catalogJSONLD(entry catalog.Entry, url string) string {
 	})
 }
 
-// websiteHost is the host of an app's website, for its row: grafana.com.
 func websiteHost(website string) string {
 	u, err := url.Parse(website)
 	if err != nil || u.Host == "" {
@@ -551,10 +536,6 @@ func websiteHost(website string) string {
 	return strings.TrimPrefix(u.Host, "www.")
 }
 
-// imageURL is the registry page of an image: Docker Hub for a plain name
-// (wordpress, grafana/grafana), quay.io's repository page, and the image
-// itself on another registry: ghcr.io sends a browser on to its package
-// page.
 func imageURL(image string) string {
 	host, path, found := strings.Cut(image, "/")
 	if found && (strings.ContainsAny(host, ".:") || host == "localhost") {

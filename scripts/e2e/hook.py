@@ -1,5 +1,3 @@
-# A webhook for alerts: appends each body it gets to a file, one per line.
-#   python3 hook.py <port> <file>
 import http.server
 import sys
 

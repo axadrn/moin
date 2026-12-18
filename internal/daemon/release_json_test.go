@@ -8,9 +8,6 @@ import (
 	"testing"
 )
 
-// TestMoveToReleaseJSON: deploy.json, detected.json and kind of each
-// release become its release.json, and the files a tool reads and the
-// copy of the repo's .env stay. A rollback finds the releases as before.
 func TestMoveToReleaseJSON(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
@@ -37,11 +34,7 @@ func TestMoveToReleaseJSON(t *testing.T) {
 		"kind":        "failed",
 		"deploy.log":  "failed\n",
 	})
-	// A release from before deploys kept a record: only its kind.
 	writeOldRelease(t, a, "shop", 4, map[string]string{"kind": "build", "compose.json": `{"services":{"web":{"image":"shop:4"}}}`})
-	// A release with none of the old files gets no empty release.json: one
-	// that is live would lose its routes.
-	// Nor does one with only the copy of the repo's .env.
 	writeOldRelease(t, a, "shop", 6, map[string]string{"compose.json": `{"services":{"web":{"image":"shop:6"}}}`, ".env": "X=1\n"})
 
 	if err := MoveToAppJSON(dir); err != nil {
@@ -73,7 +66,6 @@ func TestMoveToReleaseJSON(t *testing.T) {
 	if !slices.Equal(live.Domains, []string{"shop.example.com"}) || len(live.Databases) != 1 {
 		t.Errorf("the live release = %+v", live)
 	}
-	// A rollback goes to v1 and never to the failed v3.
 	if !a.canRunAgain("shop", 1) || a.canRunAgain("shop", 3) {
 		t.Error("the kinds did not move")
 	}
@@ -81,7 +73,6 @@ func TestMoveToReleaseJSON(t *testing.T) {
 		t.Errorf("the releases a rollback can go to: %s", got)
 	}
 
-	// Twice changes nothing.
 	before, _ := os.ReadFile(filepath.Join(a.releaseDir("shop", 1), "release.json"))
 	if err := MoveToAppJSON(dir); err != nil {
 		t.Fatal(err)
@@ -90,7 +81,6 @@ func TestMoveToReleaseJSON(t *testing.T) {
 		t.Errorf("the second move changed release.json: %s", after)
 	}
 
-	// Leftovers, like from a move that stopped halfway: release.json wins.
 	writeOldRelease(t, a, "shop", 1, map[string]string{"detected.json": `{"service":"api"}`, "kind": "failed"})
 	if err := MoveToAppJSON(dir); err != nil {
 		t.Fatal(err)
@@ -99,9 +89,6 @@ func TestMoveToReleaseJSON(t *testing.T) {
 		t.Errorf("after leftovers: %s", after)
 	}
 
-	// A broken file of an old release is left out and never stops the
-	// server: no record, and no rollback goes to a release without what
-	// moin found.
 	writeOldRelease(t, a, "shop", 5, map[string]string{"deploy.json": "{", "detected.json": "{", "kind": "build", "compose.json": `{"services":{"web":{"image":"shop:5"}}}`})
 	if err := MoveToAppJSON(dir); err != nil {
 		t.Fatal(err)
@@ -114,8 +101,6 @@ func TestMoveToReleaseJSON(t *testing.T) {
 		t.Errorf("the record of a release with a broken deploy.json = %+v", record)
 	}
 
-	// A broken detected.json of the live release stops the move, and
-	// nothing is deleted: its domains would go.
 	if err := writeState(a.appFile("blog"), App{Current: 1}); err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +113,6 @@ func TestMoveToReleaseJSON(t *testing.T) {
 		t.Error("a failed move wrote release.json or deleted the old files")
 	}
 
-	// So does a live release without detected.json.
 	os.RemoveAll(a.releaseDir("blog", 1))
 	writeOldRelease(t, a, "blog", 1, map[string]string{"deploy.json": `{"number":1,"at":"2026-11-01T10:00:00Z","status":"ok"}`, "kind": "build"})
 	err = MoveToAppJSON(dir)
@@ -153,7 +137,6 @@ func writeOldRelease(t *testing.T, a *apps, app string, number int, files map[st
 	}
 }
 
-// writeRelease writes release.json into the release folder dir.
 func writeRelease(t *testing.T, dir string, release releaseJSON) {
 	t.Helper()
 	if err := writeState(filepath.Join(dir, "release.json"), release); err != nil {

@@ -14,10 +14,6 @@ import (
 	"time"
 )
 
-// TestAppPassword runs an app behind the real proxy: with a password it
-// answers 401 without it and 200 with it, a new password counts from the
-// release that starts for it and the old one no longer does, and without
-// one everyone is let in again.
 func TestAppPassword(t *testing.T) {
 	if exec.Command("docker", "inspect", proxyName).Run() == nil {
 		t.Skipf("a %s runs on this machine: the test would replace it", proxyName)
@@ -49,8 +45,6 @@ func TestAppPassword(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// status is what a visitor with this user and password gets, 0 when
-	// the proxy does not answer.
 	status := func(user, password string) int {
 		out, err := exec.Command("docker", "inspect", "-f", "{{(index .NetworkSettings.Networks \""+proxyNetwork+"\").IPAddress}}", proxyName).Output()
 		if err != nil {
@@ -58,7 +52,6 @@ func TestAppPassword(t *testing.T) {
 		}
 		request, _ := http.NewRequest(http.MethodGet, "http://"+strings.TrimSpace(string(out))+":"+tunnelPort+"/", nil)
 		request.Host = domain
-		// As cloudflared sends it: the visitor came over https.
 		request.Header.Set("X-Forwarded-Proto", "https")
 		if user != "" {
 			request.SetBasicAuth(user, password)
@@ -70,7 +63,6 @@ func TestAppPassword(t *testing.T) {
 		response.Body.Close()
 		return response.StatusCode
 	}
-	// The proxy takes a moment to see a new release.
 	soon := func(what string, user, password string, want int) {
 		t.Helper()
 		got := 0

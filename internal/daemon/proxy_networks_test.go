@@ -37,8 +37,6 @@ func TestProxyNetworks(t *testing.T) {
 	}
 }
 
-// fakeNetworkDocker answers the docker commands of the proxy's networks with
-// answers, by the start of their arguments, and writes down every call.
 func fakeNetworkDocker(t *testing.T, answers map[string]string) string {
 	t.Helper()
 	calls := filepath.Join(t.TempDir(), "calls")
@@ -56,13 +54,10 @@ func readCalls(t *testing.T, calls string) []string {
 	return strings.Split(strings.TrimSpace(string(body)), "\n")
 }
 
-// TestConnectProxy: the proxy joins the network of every routed service,
-// leaves the networks of apps it no longer routes to, and stays on its own.
 func TestConnectProxy(t *testing.T) {
 	a := newApps(t.TempDir())
 	liveApp(t, a, "blog")
 	liveApp(t, a, "shop")
-	// api routes to a service on a network of its own.
 	liveApp(t, a, "api")
 	saveJSON(filepath.Join(a.releaseDir("api", 1), "compose.json"), map[string]any{
 		"services": map[string]any{"web": map[string]any{"image": "api:1", "networks": map[string]any{"front": nil}}},
@@ -90,7 +85,6 @@ func TestConnectProxy(t *testing.T) {
 		t.Errorf("changes:\n%s\nwant:\n%s", strings.Join(changes, "\n"), strings.Join(want, "\n"))
 	}
 
-	// Without a proxy there is nothing to connect.
 	calls = fakeNetworkDocker(t, map[string]string{"inspect": "x; exit 1"})
 	if err := a.connectProxy(t.Context()); err != nil {
 		t.Fatal(err)
@@ -100,8 +94,6 @@ func TestConnectProxy(t *testing.T) {
 	}
 }
 
-// TestRemoveDisconnectsTheProxyFirst: Docker removes no network a container
-// is still on, so the proxy leaves the app's networks before compose down.
 func TestRemoveDisconnectsTheProxyFirst(t *testing.T) {
 	a := newApps(t.TempDir())
 	liveApp(t, a, "shop")
@@ -122,9 +114,6 @@ func TestRemoveDisconnectsTheProxyFirst(t *testing.T) {
 	}
 }
 
-// TestLeaveProxyNetwork moves an app an older moin put on the proxy's
-// network off it: its compose file leaves it, the proxy joins the app's
-// network, and only then the app's container leaves the proxy's.
 func TestLeaveProxyNetwork(t *testing.T) {
 	a := newApps(t.TempDir())
 	liveApp(t, a, "shop")
@@ -160,10 +149,6 @@ func TestLeaveProxyNetwork(t *testing.T) {
 	}
 }
 
-// TestUpAppStepsOffOnlyForNewNetworks: compose makes a network anew when
-// its settings changed, and Docker removes none the proxy is still on. The
-// proxy leaves the app's networks for an up that changes them, and only
-// then: else it keeps serving through the up.
 func TestUpAppStepsOffOnlyForNewNetworks(t *testing.T) {
 	a := newApps(t.TempDir())
 	liveApp(t, a, "shop")
@@ -194,14 +179,11 @@ func TestUpAppStepsOffOnlyForNewNetworks(t *testing.T) {
 			t.Errorf("%s: the up is not last: %v", test.name, got)
 		}
 	}
-	// A first deploy has no live release: nothing to stay on.
 	if !newApps(t.TempDir()).changesNetworks("blog", next, live) {
 		t.Error("a first deploy keeps the networks")
 	}
 }
 
-// TestFirstDeployIsRouted: the proxy joins the network of an app's first
-// release once it is the current one, before its routes are written.
 func TestFirstDeployIsRouted(t *testing.T) {
 	defer func(stable, window, tick time.Duration) { stableFor, startWindow, stableTick = stable, window, tick }(stableFor, startWindow, stableTick)
 	stableFor, startWindow, stableTick = time.Millisecond, time.Second, time.Millisecond
@@ -237,7 +219,6 @@ esac
 	}
 }
 
-// TestCheckDocker: moin needs Docker 28 or newer.
 func TestCheckDocker(t *testing.T) {
 	for version, ok := range map[string]bool{"29.1.2": true, "28.0.0": true, "27.5.1": false, "": false} {
 		fakeCommand(t, "docker", "echo "+version+"\n")

@@ -9,9 +9,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-// A page links its files with the version in the path, the site's own and
-// the components'. The site serves them there, cached for a year outside
-// development, and its own at the plain path too.
 func TestVersionedAssets(t *testing.T) {
 	serve := func(development bool, path string) *httptest.ResponseRecorder {
 		mux := http.NewServeMux()

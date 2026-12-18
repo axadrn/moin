@@ -16,9 +16,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// TestEnvNeverReachesDocker: an app's env fills its compose file, but never
-// becomes docker's own environment. Docker reads DOCKER_CONFIG itself, and
-// one pointing at the source would run a program from there, as root.
 func TestEnvNeverReachesDocker(t *testing.T) {
 	a := newApps(t.TempDir())
 	src := filepath.Join(a.appDir("web"), "releases", "1", "src")
@@ -52,11 +49,6 @@ func TestEnvNeverReachesDocker(t *testing.T) {
 	}
 }
 
-// TestEnvPerServiceDocker: a service of your own compose.yml gets the env
-// it names, as `KEY: ${KEY}` or as `- KEY`, and env_file: .env of the repo
-// gives it that file, like plain Docker Compose. The app's env wins over
-// the repo's .env for ${NAME}. The one service of a compose file moin made
-// gets the whole env.
 func TestEnvPerServiceDocker(t *testing.T) {
 	ctx := context.Background()
 	defer func(stable, window time.Duration) { stableFor, startWindow = stable, window }(stableFor, startWindow)

@@ -20,7 +20,6 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// journal catches what the daemon writes to its log during the test.
 func journal(t *testing.T) *bytes.Buffer {
 	t.Helper()
 	var out bytes.Buffer
@@ -30,7 +29,6 @@ func journal(t *testing.T) *bytes.Buffer {
 	return &out
 }
 
-// webhook is a destination for alerts that keeps what it got.
 type webhook struct {
 	mu   sync.Mutex
 	got  []alert.Message
@@ -59,8 +57,6 @@ func (h *webhook) titles() string {
 	return strings.Join(titles, " | ")
 }
 
-// A problem alerts once when it starts and once when it is over, also
-// across a restart of the daemon. An alert nobody took goes out again.
 func TestAlertOnceAndWhenOver(t *testing.T) {
 	journal(t)
 	hook := &webhook{}
@@ -80,7 +76,6 @@ func TestAlertOnceAndWhenOver(t *testing.T) {
 	if got := hook.titles(); got != "the disk is 95% full" {
 		t.Fatalf("alerts = %q", got)
 	}
-	// A new daemon knows the problem is open.
 	w = newWatch(newApps(dir))
 	w.alert(context.Background(), config, problem)
 	w.alert(context.Background(), config, nil)
@@ -96,8 +91,6 @@ func TestAlertOnceAndWhenOver(t *testing.T) {
 	}
 }
 
-// An app stopped on purpose is in the report as stopped, crashes no
-// more, and a deploy that starts it ends that.
 func TestStoppedOnPurpose(t *testing.T) {
 	a := newApps(t.TempDir())
 	os.MkdirAll(a.releaseDir("shop", 1), 0o700)
@@ -116,8 +109,6 @@ func TestStoppedOnPurpose(t *testing.T) {
 	}
 }
 
-// The problems of a server: a backup that fails, a copy that did not
-// restore, an app that keeps crashing, and watchers nobody reaches.
 func TestProblems(t *testing.T) {
 	w := newWatch(newApps(t.TempDir()))
 	config := Config{Name: "prod", Bucket: &Bucket{Bucket: "b"}}
@@ -136,15 +127,12 @@ func TestProblems(t *testing.T) {
 	if len(problems) > 4 {
 		t.Errorf("problems = %v", problems)
 	}
-	// Without a bucket a missing backup is no alert.
 	problems = w.problems(Config{Name: "prod"}, nil, map[string][]protocol.DatabaseBackup{"shop": {{Database: "/data/app.db", Error: noBucket("prod").Error()}}})
 	if _, ok := problems["backup/shop//data/app.db"]; ok {
 		t.Error("a server without a bucket alerts")
 	}
 }
 
-// A bucket that is away is one problem for the server, however many
-// databases it has, and a check nobody ran for two days is one too.
 func TestBucketAndLateCheckProblems(t *testing.T) {
 	w := newWatch(newApps(t.TempDir()))
 	config := Config{Name: "prod", Bucket: &Bucket{Bucket: "b"}}
@@ -162,9 +150,6 @@ func TestBucketAndLateCheckProblems(t *testing.T) {
 	}
 }
 
-// What the watch counts is written down: a daemon that starts again
-// still knows the app that keeps crashing and the watchers it misses, and
-// calls neither over.
 func TestWatchCountsOutliveARestart(t *testing.T) {
 	dir := t.TempDir()
 	w := newWatch(newApps(dir))
@@ -182,7 +167,6 @@ func TestWatchCountsOutliveARestart(t *testing.T) {
 	if _, ok := problems["watchers"]; !ok {
 		t.Errorf("the missed watchers are over after a restart: %v", problems)
 	}
-	// Nothing changed, nothing is written.
 	saved := again.saved
 	again.save()
 	info, _ := os.Stat(filepath.Join(dir, stateFile))
@@ -192,8 +176,6 @@ func TestWatchCountsOutliveARestart(t *testing.T) {
 	}
 }
 
-// An app keeps crashing after three restarts in ten looks, and is fine
-// again after ten looks without one.
 func TestCrashing(t *testing.T) {
 	w := newWatch(newApps(t.TempDir()))
 	for restarts, want := range []bool{false, false, false, true} {
@@ -210,13 +192,11 @@ func TestCrashing(t *testing.T) {
 	if w.crashing("shop", 3) {
 		t.Fatal("still crashing after a quiet window")
 	}
-	// One restart now and then is no crash loop.
 	if w.crashing("blog", 5) || w.crashing("blog", 6) {
 		t.Fatal("one restart is a crash loop")
 	}
 }
 
-// The disk alerts from 90% on and is fine again under 85%.
 func TestDiskFull(t *testing.T) {
 	w := newWatch(newApps(t.TempDir()))
 	if w.diskFull(89) || !w.diskFull(90) {
@@ -228,8 +208,6 @@ func TestDiskFull(t *testing.T) {
 	}
 }
 
-// Every watcher gets a report with the apps, their domains and how their
-// databases are backed up. When none takes it, the daemon counts.
 func TestReport(t *testing.T) {
 	journal(t)
 	var got report.Report
@@ -270,7 +248,6 @@ func TestReport(t *testing.T) {
 	if len(got.Alerts) != 1 || got.Alerts[0] != chat {
 		t.Fatalf("the report's alerts = %+v", got.Alerts)
 	}
-	// The server's own problems, without what a database's line says.
 	if strings.Join(got.Problems, " | ") != "shop keeps crashing | the disk is 93% full" {
 		t.Fatalf("the report's problems = %q", got.Problems)
 	}
@@ -293,9 +270,6 @@ func TestReport(t *testing.T) {
 	}
 }
 
-// Behind a Cloudflare Tunnel ports 80 and 443 are closed, so the instant
-// address answers nobody. The report leaves it out, or a watcher visits
-// it and says the app is down. The status leaves it out too.
 func TestTunnelHidesTheInstantAddress(t *testing.T) {
 	a := newApps(t.TempDir())
 	os.MkdirAll(a.releaseDir("shop", 1), 0o700)
@@ -315,8 +289,6 @@ func TestTunnelHidesTheInstantAddress(t *testing.T) {
 	}
 }
 
-// moin exec on an app you stopped says so and how to start it, not what
-// compose says.
 func TestExecOnAStoppedApp(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
@@ -328,8 +300,6 @@ func TestExecOnAStoppedApp(t *testing.T) {
 	}
 }
 
-// A server with an unconfirmed backup key reports that need to its
-// watchers, and clears it once confirmed.
 func TestReportNeedsBackupKey(t *testing.T) {
 	dir := t.TempDir()
 	w := newWatch(newApps(dir))
@@ -354,8 +324,6 @@ func TestReportNeedsBackupKey(t *testing.T) {
 	}
 }
 
-// A command a server prints names the app and the server, as you type
-// it on your laptop.
 func TestAppCommand(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "config.yml")
 	os.WriteFile(file, []byte("name: web-1\n"), 0o600)
@@ -365,8 +333,6 @@ func TestAppCommand(t *testing.T) {
 	}
 }
 
-// The deploy to type again keeps its catalog or its image: a folder never
-// takes their place. A follow or an update stays a template.
 func TestDeployAgain(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "config.yml")
 	os.WriteFile(file, []byte("name: web-1\n"), 0o600)

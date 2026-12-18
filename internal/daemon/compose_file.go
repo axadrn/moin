@@ -15,46 +15,14 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-// The compose file of an app is everything moin runs for it, written to
-// run anywhere: the compose.json of a release, with the proxy as a service
-// of its own and no path of this server. Save it, put a .env with the
-// app's values next to it, and docker compose up -d runs the app, its
-// domains and HTTPS. It holds no value of the env: those stay on the
-// server, and a file that holds one is not made (secretIn). Each ${NAME} stays as written, but
-// for the settings the deploy filled in (takePlaces): image, ports,
-// expose, volumes, user, the env PORT and the paths of a build.
-//
-// On the way out of the server:
-//
-//   - the source of a release, releases/<n>/src, is ".", the folder of the
-//     file, so ./config stays ./config;
-//   - the data folders moin moved to the app's volumes folder are where
-//     the repo's compose file put them, such as ./data;
-//   - app.env, which the main service of a compose file moin made reads,
-//     is .env, the file docker compose also fills ${NAME} from;
-//   - the instant address stays with moin: it names this server;
-//   - so does the password: its file is on this server;
-//   - the proxy is a service of the file, on the networks of the services
-//     it routes to, and its routes are a config of the file;
-//   - a service moin built builds again from ".". A Railpack build keeps
-//     the image moin built: its plan is not in the repo;
-//   - an image moin pinned names the tag it came from, like postgres:17.
-//
-// Keys are in a stable order, so the same release gives the same file.
-
-// proxyService names the proxy in the compose file, or proxyName when the
-// app has a service of that name.
 const proxyService = "proxy"
 
-// Compose is the compose file of an app's live release, for `moin
-// compose`.
 type Compose struct {
 	App     string `json:"app"`
 	Release int    `json:"release"`
 	Compose string `json:"compose"`
 }
 
-// ComposeHere makes the compose file of the app's live release.
 func ComposeHere(dir, app string) (Compose, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
@@ -65,7 +33,6 @@ func ComposeHere(dir, app string) (Compose, error) {
 	return Compose{App: app, Release: release, Compose: file}, err
 }
 
-// composeFile makes the compose file of release number of an app.
 func (a *apps) composeFile(app string, number int) (string, error) {
 	dir := a.releaseDir(app, number)
 	config, err := readJSON(filepath.Join(dir, "compose.json"))
@@ -82,8 +49,6 @@ func (a *apps) composeFile(app string, number int) (string, error) {
 	for name, item := range services {
 		service, _ := item.(map[string]any)
 		baseService, _ := baseServices[name].(map[string]any)
-		// A pinned image is on this server only: the file names the tag
-		// it came from. The image a deploy brought stays as it ran.
 		image, _ := service["image"].(string)
 		if tag, _ := baseService["image"].(string); tag != "" && image != detected.Image && strings.HasPrefix(image, project(app)+":") {
 			service["image"] = tag
@@ -91,7 +56,6 @@ func (a *apps) composeFile(app string, number int) (string, error) {
 		buildAgain(app, name, service, baseService, detected.Kind == "railpack")
 	}
 	if detected.Kind == "railpack" {
-		// The env names railpackSecrets handed its build, which is gone.
 		delete(config, "secrets")
 	}
 	routes := exportRoutes(app, config, detected)
@@ -111,17 +75,8 @@ func (a *apps) composeFile(app string, number int) (string, error) {
 	return writeComposeYAML(config, tunnel)
 }
 
-// minSecret is the shortest env value secretIn looks for: a shorter one,
-// such as 1, true or a port, is in many a compose file by chance.
 const minSecret = 6
 
-// secretIn names the env value of the app the compose file config of the
-// release in dir holds, "" for none. It looks
-// everywhere but in the settings the deploy fills in on purpose
-// (takePlaces). The proxy, whose routes name the domains, comes after it.
-// A deploy from before v1.0.0-beta.35 wrote the values into base.json, and
-// a restart takes the compose file from there: such a file never leaves
-// the server.
 func (a *apps) secretIn(app string, config map[string]any) (string, error) {
 	secrets := map[string]string{}
 	env, err := a.env(app)
@@ -165,7 +120,6 @@ func (a *apps) secretIn(app string, config map[string]any) (string, error) {
 	return held, nil
 }
 
-// walkStrings calls see with every string in value, keys too.
 func walkStrings(value any, see func(string)) {
 	switch value := value.(type) {
 	case map[string]any:
@@ -182,9 +136,6 @@ func walkStrings(value any, see func(string)) {
 	}
 }
 
-// buildAgain makes a service moin built build again where the file runs,
-// from the build its release read, and keeps the image of every other one.
-// A Railpack build keeps its image.
 func buildAgain(app, name string, service, baseService map[string]any, railpack bool) {
 	image, _ := service["image"].(string)
 	built := image == "" || strings.HasPrefix(image, project(app)+"-"+name+":")
@@ -198,8 +149,6 @@ func buildAgain(app, name string, service, baseService map[string]any, railpack 
 	}
 	delete(service, "image")
 	service["build"] = build
-	// A hash of the env values, so a Railpack build sees a new one: it
-	// builds the same without.
 	args, _ := build["args"].(map[string]any)
 	delete(args, "secrets-hash")
 	if len(args) == 0 {
@@ -207,10 +156,6 @@ func buildAgain(app, name string, service, baseService map[string]any, railpack 
 	}
 }
 
-// exportRoutes are the routes of the compose file: those of the domains.
-// The instant address names this server and the password's file is
-// here, so neither goes along. Without any the file has no proxy.
-// Traefik labels stay behind: the proxy reads only its routes.
 func exportRoutes(app string, config map[string]any, detected protocol.Detected) []routes {
 	detected.Instant = ""
 	services, _ := config["services"].(map[string]any)
@@ -228,8 +173,6 @@ func exportRoutes(app string, config map[string]any, detected protocol.Detected)
 	return list
 }
 
-// serverPaths are the paths of an app on this server, and how the compose
-// file writes them.
 type serverPaths struct {
 	source  *regexp.Regexp
 	volumes string
@@ -245,8 +188,6 @@ func (a *apps) serverPaths(app string) serverPaths {
 	}
 }
 
-// path writes one path of the server as the compose file reads it, and
-// leaves every other value as it is.
 func (paths serverPaths) path(value string) string {
 	switch {
 	case value == paths.envFile:
@@ -259,9 +200,6 @@ func (paths serverPaths) path(value string) string {
 	return value
 }
 
-// takeAlong writes every path of the server in value as the compose file
-// reads it, and every whole number JSON read as one, so YAML writes 8080,
-// not 8080.0 or 1.073741824e+09.
 func takeAlong(value any, paths serverPaths) any {
 	switch value := value.(type) {
 	case map[string]any:
@@ -282,10 +220,6 @@ func takeAlong(value any, paths serverPaths) any {
 	return value
 }
 
-// addProxy adds the proxy as moin runs it, on ports 80 and 443 with
-// certificates from Let's Encrypt, when the app has routes, on the networks
-// of the services it routes to. The routes are a config of the file, which
-// compose puts in the proxy's routes folder.
 func addProxy(app string, config map[string]any, routes []routes) error {
 	if len(routes) == 0 {
 		return nil
@@ -314,7 +248,6 @@ func addProxy(app string, config map[string]any, routes []routes) error {
 		configs = map[string]any{}
 		config["configs"] = configs
 	}
-	// compose reads $$ as $, as in the www redirect.
 	configs[project(app)+"-routes"] = map[string]any{"content": escape(string(body))}
 	command := []any{}
 	for _, flag := range proxyFlags("direct", "") {
@@ -332,12 +265,8 @@ func addProxy(app string, config map[string]any, routes []routes) error {
 	return nil
 }
 
-// composeParts are the parts of a compose file, in the order people write
-// them. Others follow by name.
 var composeParts = []string{"name", "services", "networks", "volumes", "configs", "secrets"}
 
-// writeComposeYAML writes a compose file as YAML. tunnel says that the
-// server gets its traffic through a Cloudflare Tunnel.
 func writeComposeYAML(config map[string]any, tunnel bool) (string, error) {
 	var out bytes.Buffer
 	if tunnel {

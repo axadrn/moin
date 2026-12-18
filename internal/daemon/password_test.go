@@ -13,8 +13,6 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// TestPasswordHash: app.json keeps a bcrypt hash of the password, never
-// the password.
 func TestPasswordHash(t *testing.T) {
 	hash, err := passwordHash("open sesame")
 	if err != nil {
@@ -31,7 +29,6 @@ func TestPasswordHash(t *testing.T) {
 	}
 }
 
-// TestPasswordUser: a colon would end the user in the proxy's line.
 func TestPasswordUser(t *testing.T) {
 	for user, want := range map[string]bool{"moin": true, "ada@example.com": true, "a:b": false, "a b": false, "": false} {
 		if got := passwordUser.MatchString(user); got != want {
@@ -40,8 +37,6 @@ func TestPasswordUser(t *testing.T) {
 	}
 }
 
-// TestPasswordUserHere says the user of an app's password, "" for an
-// app without one, and never the hash.
 func TestPasswordUserHere(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
@@ -62,14 +57,10 @@ func TestPasswordUserHere(t *testing.T) {
 	}
 }
 
-// TestFailedPasswordRmKeepsIt: when the deploy of `password rm` fails,
-// the password stays, in app.json and in the routes: the app never opens
-// by mistake.
 func TestFailedPasswordRmKeepsIt(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
 	password := &Password{User: "ada", Hash: "$2a$10$hash"}
-	// v1 has no compose file, so starting it again fails.
 	if err := writeState(a.appFile("shop"), App{Current: 1, Project: "shop", Password: password}); err != nil {
 		t.Fatal(err)
 	}
@@ -85,9 +76,6 @@ func TestFailedPasswordRmKeepsIt(t *testing.T) {
 	}
 }
 
-// TestFailedPasswordSetKeepsIt: a new password is saved and in the
-// routes before the deploy, so the app never runs open while it waits.
-// When the deploy fails, the new password stays: the safe side.
 func TestFailedPasswordSetKeepsIt(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
@@ -100,7 +88,6 @@ func TestFailedPasswordSetKeepsIt(t *testing.T) {
 	if err := writeState(a.appFile("shop"), App{Current: 1, Project: "shop", Stopped: true}); err != nil {
 		t.Fatal(err)
 	}
-	// A cancelled context makes the deploy fail.
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	_, err := SetPasswordHere(ctx, dir, "shop", "ada", "open sesame", &strings.Builder{})
@@ -115,8 +102,6 @@ func TestFailedPasswordSetKeepsIt(t *testing.T) {
 	}
 }
 
-// TestPasswordOfARemovedApp: an app removed while the command waited
-// gets no password.
 func TestPasswordOfARemovedApp(t *testing.T) {
 	a := newApps(t.TempDir())
 	if err := a.setPassword("shop", &Password{User: "ada", Hash: "$2a$10$hash"}); err == nil {
