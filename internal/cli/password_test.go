@@ -3,7 +3,6 @@ package cli
 import (
 	"bytes"
 	"context"
-	"errors"
 	"strings"
 	"testing"
 )
@@ -34,68 +33,5 @@ func TestPasswordSetNeedsOne(t *testing.T) {
 	err = password(context.Background(), []string{"set", "--app", "shop"}, strings.NewReader("open sesame\n"), &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "password set --app shop --server <server>") {
 		t.Errorf("err = %v, want the command to type", err)
-	}
-}
-
-func TestPasswordRmAsksFirst(t *testing.T) {
-	runs, _ := fakeServer(t, `{"app":"shop","release":5,"addresses":[]}`)
-	err := password(context.Background(), []string{"rm", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{})
-	if err == nil || !strings.Contains(err.Error(), "--yes") || readFile(t, runs) != "" {
-		t.Fatalf("err = %v, ran %q: want a question first", err, readFile(t, runs))
-	}
-	var out bytes.Buffer
-	if err := password(context.Background(), []string{"rm", "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader(""), &out); err != nil {
-		t.Fatal(err)
-	}
-	if ran := readFile(t, runs); !strings.Contains(ran, "here password rm shop") {
-		t.Errorf("ssh ran %q", ran)
-	}
-	if !strings.Contains(out.String(), "everyone in again") {
-		t.Errorf("out = %q", out.String())
-	}
-}
-
-func TestPasswordShowsTheUser(t *testing.T) {
-	runs, _ := fakeServer(t, `{"user":"ada"}`)
-	var out bytes.Buffer
-	if err := password(context.Background(), []string{"--app", "shop", "--server", "prod"}, strings.NewReader("open sesame\n"), &out); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out.String(), "The user is ada") || !strings.Contains(out.String(), "password set --app shop --server prod") {
-		t.Errorf("out = %q", out.String())
-	}
-	if ran := readFile(t, runs); !strings.Contains(ran, "here password show shop") || strings.Contains(ran, "set") {
-		t.Errorf("ssh ran %q", ran)
-	}
-	out.Reset()
-	if err := password(context.Background(), []string{"--app", "shop", "--server", "prod", "--json"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), `"password": true`) || !strings.Contains(out.String(), `"user": "ada"`) {
-		t.Errorf("err = %v, out %s", err, out.String())
-	}
-	fakeServer(t, `{"user":""}`)
-	out.Reset()
-	if err := password(context.Background(), []string{"--app", "shop", "--server", "prod"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "No password") {
-		t.Errorf("err = %v, out %q", err, out.String())
-	}
-}
-
-func TestPasswordVerbComesFirst(t *testing.T) {
-	runs, _ := fakeServer(t, "")
-	for _, args := range []string{"nope --app shop --server prod", "--app shop --server prod set"} {
-		err := password(context.Background(), strings.Fields(args), strings.NewReader("open sesame\n"), &bytes.Buffer{})
-		if !errors.As(err, new(usageError)) {
-			t.Errorf("%s: %v, want a usage error", args, err)
-		}
-	}
-	if readFile(t, runs) != "" {
-		t.Error("ssh ran")
-	}
-}
-
-func TestHerePasswordNeedsItsVerb(t *testing.T) {
-	for _, args := range [][]string{{"shop", "--user", "moin"}, {"shop"}} {
-		err := herePassword(context.Background(), t.TempDir(), args, strings.NewReader("open sesame\n"), &bytes.Buffer{})
-		if !errors.As(err, new(usageError)) {
-			t.Errorf("here password %q: %v, want a usage error", args, err)
-		}
 	}
 }

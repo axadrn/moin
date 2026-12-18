@@ -1,6 +1,7 @@
 package terminal
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -31,5 +32,20 @@ func TestInput(t *testing.T) {
 		if i.Value != test.value || plain(i.Line()) != test.line {
 			t.Errorf("%s %v: value %q, line %q; want %q, %q", i.Question, test.keys, i.Value, plain(i.Line()), test.value, test.line)
 		}
+	}
+}
+
+func plain(text string) string {
+	return regexp.MustCompile("\x1b\\[[0-9;:]*m").ReplaceAllString(text, "")
+}
+
+func press(part Part, keys ...string) {
+	special := map[string]rune{"enter": tea.KeyEnter, "esc": tea.KeyEscape, "up": tea.KeyUp, "down": tea.KeyDown, "backspace": tea.KeyBackspace}
+	for _, key := range keys {
+		msg := tea.KeyPressMsg{Text: key, Code: []rune(key)[0]}
+		if code, ok := special[key]; ok {
+			msg = tea.KeyPressMsg{Code: code}
+		}
+		part.Update(msg)
 	}
 }

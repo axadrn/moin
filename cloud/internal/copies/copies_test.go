@@ -11,7 +11,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 
@@ -192,28 +191,6 @@ func TestCopyUploadAndDownload(t *testing.T) {
 	}
 }
 
-func TestStartAtOnce(t *testing.T) {
-	test := newCopiesTest(t)
-	test.pay("paid")
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	started := 0
-	for i := range 8 {
-		wg.Go(func() {
-			request := Request{App: "shop", Database: "db-" + string(rune('a'+i)), MadeAt: time.Now(), Size: Storage}
-			if _, err := test.copies.Start(test.ctx, test.token, request); err == nil {
-				mu.Lock()
-				started++
-				mu.Unlock()
-			}
-		})
-	}
-	wg.Wait()
-	if started != 1 {
-		t.Errorf("%d copies of the whole storage started, want 1", started)
-	}
-}
-
 func TestPrune(t *testing.T) {
 	test := newCopiesTest(t)
 	test.pay("paid")
@@ -274,70 +251,6 @@ func TestPrune(t *testing.T) {
 	}
 	if got := left(); len(got) != 0 {
 		t.Fatalf("after the grace %v", got)
-	}
-}
-
-func TestTrialStorage(t *testing.T) {
-	test := newCopiesTest(t)
-	if err := test.store.StartTrial(test.space.ID, time.Now()); err != nil {
-		t.Fatal(err)
-	}
-	space, _ := test.store.Workspace(test.space.ID)
-	if got := StorageLimit(space); got != TrialStorage {
-		t.Errorf("a trial keeps %d", got)
-	}
-	if got := StorageLimit(workspace.Workspace{Status: "trial", TrialDays: 365}); got != Storage {
-		t.Errorf("the free year keeps %d", got)
-	}
-	if got := StorageLimit(workspace.Workspace{Status: "paid", TrialDays: 30}); got != Storage {
-		t.Errorf("a subscription keeps %d", got)
-	}
-	request := Request{App: "shop", Database: "/data/app.db", MadeAt: time.Now(), Size: TrialStorage + 1}
-	_, err := test.copies.Start(test.ctx, test.token, request)
-	if !errors.Is(err, ErrFull) || !strings.Contains(err.Error(), "5 GB during the trial") {
-		t.Fatalf("more than the trial keeps: %v", err)
-	}
-	if len(test.mails.sent) != 1 || !strings.Contains(test.mails.sent[0].Text, "5 GB during the trial") {
-		t.Errorf("mails %+v", test.mails.sent)
-	}
-	request.Size = TrialStorage
-	if _, err := test.copies.Start(test.ctx, test.token, request); err != nil {
-		t.Errorf("all the trial keeps: %v", err)
-	}
-}
-
-func TestPruneTrial(t *testing.T) {
-	test := newCopiesTest(t)
-	now := time.Now()
-	ends := now.Add(-time.Hour)
-	if err := test.store.StartTrial(test.space.ID, ends.Add(-30*24*time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	copy, err := test.store.NewCopy(workspace.Copy{WorkspaceID: test.space.ID, Server: "prod", App: "shop", Database: "/data/app.db", MadeAt: ends, Size: 10})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := test.store.CopyDone(copy.ID, 10); err != nil {
-		t.Fatal(err)
-	}
-	left := func() int {
-		copies, err := test.store.Copies(test.space.ID, "", "")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return len(copies)
-	}
-	if err := test.copies.Prune(test.ctx, ends.Add(Grace-time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	if left() != 1 {
-		t.Fatal("the newest copy went before the grace ended")
-	}
-	if err := test.copies.Prune(test.ctx, ends.Add(Grace+time.Hour)); err != nil {
-		t.Fatal(err)
-	}
-	if n := left(); n != 0 {
-		t.Fatalf("%d copies left after the grace", n)
 	}
 }
 

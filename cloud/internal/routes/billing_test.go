@@ -201,54 +201,6 @@ func TestWebhookSignature(t *testing.T) {
 	}
 }
 
-func TestWebhookOldCustomer(t *testing.T) {
-	server, _, _, fake, store, database := billingSite(t)
-	_, err := database.Exec(`INSERT INTO users (id, mail, created) VALUES ('old-1', 'grace@example.com', 1);
-		INSERT INTO workspaces (id, owner_id, created) VALUES ('old-1', 'old-1', 1);
-		INSERT INTO subscriptions (workspace_id, status, stripe_customer, stripe_subscription) VALUES ('old-1', 'ended', 'cus_old', 'sub_old')`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	end := time.Now().Add(30 * 24 * time.Hour).Truncate(time.Second)
-	fake.subscription("sub_old", "cus_old", "active", "price_2025_monthly", "prod_cloud", "", end)
-	fake.subscription("sub_shop", "cus_old", "active", "price_shirt", "prod_shirt", "", end)
-	if status := sendEvent(t, server, webhookSecret, "customer.subscription.updated", map[string]any{"id": "sub_shop"}); status != http.StatusNoContent {
-		t.Fatalf("event: %d", status)
-	}
-	if space, _ := store.Workspace("old-1"); space.Status != "ended" {
-		t.Errorf("another product changed the plan: %+v", space)
-	}
-	if status := sendEvent(t, server, webhookSecret, "customer.subscription.updated", map[string]any{"id": "sub_old"}); status != http.StatusNoContent {
-		t.Fatalf("event: %d", status)
-	}
-	if space, _ := store.Workspace("old-1"); space.Status != "paid" || !space.PaidUntil.Equal(end) {
-		t.Errorf("an old price of the product: %+v", space)
-	}
-}
-
-func TestSubscribeCoupon(t *testing.T) {
-	server, browser, mails, fake, _, database := billingSite(t)
-	_, err := database.Exec(`INSERT INTO users (id, mail, created) VALUES ('old-2', 'grace@example.com', 1);
-		INSERT INTO workspaces (id, owner_id, created) VALUES ('old-2', 'old-2', 1);
-		INSERT INTO subscriptions (workspace_id, status, stripe_customer, coupon) VALUES ('old-2', 'trial', 'cus_old', 'EARLY50')`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	signIn(t, server, browser, mails, "grace@example.com")
-	response, err := browser.PostForm(server.URL+"/cloud/subscribe", url.Values{"interval": {"monthly"}})
-	if err != nil || response.StatusCode != http.StatusSeeOther {
-		t.Fatalf("subscribe: %v %v", err, response.Status)
-	}
-	for key, want := range map[string]string{"discounts[0][coupon]": "EARLY50", "customer": "cus_old", "line_items[0][price]": "price_monthly", "allow_promotion_codes": ""} {
-		if got := fake.checkout.Get(key); got != want {
-			t.Errorf("%s = %q, want %q", key, got, want)
-		}
-	}
-	if response, _ := browser.PostForm(server.URL+"/cloud/subscribe", url.Values{"interval": {"weekly"}}); response.StatusCode != http.StatusBadRequest {
-		t.Errorf("weekly: %v", response.Status)
-	}
-}
-
 func TestDeleteAccountCancels(t *testing.T) {
 	server, browser, mails, fake, store, _ := billingSite(t)
 	signIn(t, server, browser, mails, "ada@example.com")

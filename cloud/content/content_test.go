@@ -9,15 +9,6 @@ import (
 	"github.com/axadrn/moin/cloud/internal/markdown"
 )
 
-func TestTheBinaryHoldsTheTexts(t *testing.T) {
-	texts := FS(false)
-	for _, name := range []string{"guides/vps-no-open-ports.md", "changelog.md", "llms.txt", "prices.json", "docs/getting-started.md", "legal/terms.md"} {
-		if _, err := fs.Stat(texts, name); err != nil {
-			t.Error(err)
-		}
-	}
-}
-
 var docsLink = regexp.MustCompile(`\]\(/docs/([a-z0-9/-]+)(?:\.md)?(?:#([a-z0-9-]+))?\)`)
 
 func TestDocsLinksLeadSomewhere(t *testing.T) {

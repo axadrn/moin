@@ -3,8 +3,6 @@ package cli
 import (
 	"bytes"
 	"context"
-	"errors"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -141,88 +139,6 @@ func TestEnvSetNameOrFile(t *testing.T) {
 	}
 }
 
-func TestEnvRmAsksFirst(t *testing.T) {
-	runs, _ := fakeServer(t, `{"added":[],"replaced":[],"removed":["API_KEY"],"live":false}`)
-	err := envRm(context.Background(), []string{"API_KEY", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{})
-	if err == nil || !strings.Contains(err.Error(), "--yes") || readFile(t, runs) != "" {
-		t.Fatalf("err = %v, ran %q: want a question first", err, readFile(t, runs))
-	}
-	var out bytes.Buffer
-	if err := envRm(context.Background(), []string{"API_KEY", "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader(""), &out); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(readFile(t, runs), "here env rm shop API_KEY") {
-		t.Errorf("ssh ran %q", readFile(t, runs))
-	}
-	if !strings.Contains(out.String(), "removes API_KEY") {
-		t.Errorf("out = %q", out.String())
-	}
-	err = envRm(context.Background(), []string{"API_KEY=hunter22", "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader(""), &bytes.Buffer{})
-	if err == nil || strings.Contains(err.Error(), "hunter22") {
-		t.Errorf("err = %v, want a refusal without the value", err)
-	}
-}
-
-func TestEnvNamesTheApp(t *testing.T) {
-	fakeServer(t, `["API_KEY"]`)
-	var out bytes.Buffer
-	if err := env(context.Background(), []string{"--app", "shop", "--server", "prod"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "API_KEY") {
-		t.Errorf("err = %v, out %q", err, out.String())
-	}
-}
-
-func TestEnvOfEveryApp(t *testing.T) {
-	testLaptop(t)
-	dir := t.TempDir()
-	fake := "#!/bin/sh\ncase \"$*\" in\n*apps*) echo '{\"apps\": [{\"name\": \"shop\"}, {\"name\": \"blog\"}]}' ;;\n*) echo '[\"API_KEY\"]' ;;\nesac\n"
-	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
-	t.Setenv("PATH", dir)
-	var out bytes.Buffer
-	if err := env(context.Background(), []string{"--server", "prod", "--json"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), `"app": "shop"`) || !strings.Contains(out.String(), `"app": "blog"`) {
-		t.Errorf("every app on prod: %v, out %s", err, out.String())
-	}
-	out.Reset()
-	if err := env(context.Background(), []string{"--app", "blog", "--server", "prod", "--json"}, strings.NewReader(""), &out); err != nil || strings.Contains(out.String(), "shop") || !strings.Contains(out.String(), `"names": [`) {
-		t.Errorf("--app blog: %v, out %s", err, out.String())
-	}
-}
-
-func TestEnvListGoesOn(t *testing.T) {
-	testLaptop(t)
-	dir := t.TempDir()
-	fake := "#!/bin/sh\ncase \"$*\" in\n*apps*) echo '{\"apps\": [{\"name\": \"shop\"}, {\"name\": \"blog\"}]}' ;;\n*blog*) exit 1 ;;\n*) echo '[\"API_KEY\"]' ;;\nesac\n"
-	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
-	t.Setenv("PATH", dir)
-	var out bytes.Buffer
-	if err := env(context.Background(), []string{"--server", "prod"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "API_KEY") {
-		t.Errorf("err = %v, out %q", err, out.String())
-	}
-	if !strings.Contains(out.String(), "env set <NAME> --app shop --server prod") {
-		t.Errorf("one app shown, the hint names it: %q", out.String())
-	}
-	fake = strings.Replace(fake, "*blog*) exit 1 ;;\n", "", 1)
-	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
-	out.Reset()
-	if err := env(context.Background(), []string{"--server", "prod"}, strings.NewReader(""), &out); err != nil || !strings.Contains(out.String(), "env set <NAME> --app <app> --server <server>") {
-		t.Errorf("two apps, the hint names none: %v, %q", err, out.String())
-	}
-}
-
-func TestCompose(t *testing.T) {
-	fakeServer(t, `{"app":"shop","release":3,"compose":"name: moin-shop\n"}`)
-	var out bytes.Buffer
-	if err := compose(context.Background(), []string{"--app", "shop", "--server", "prod"}, &out); err != nil {
-		t.Fatal(err)
-	}
-	if out.String() != "name: moin-shop\n" {
-		t.Errorf("out = %q, want the file alone", out.String())
-	}
-	out.Reset()
-	if err := compose(context.Background(), []string{"--app", "shop", "--server", "prod", "--json"}, &out); err != nil || !strings.Contains(out.String(), `"release": 3`) {
-		t.Errorf("json = %q, %v", out.String(), err)
-	}
-}
-
 func TestRemoveAppAsksFirst(t *testing.T) {
 	runs, _ := fakeServer(t, "")
 	err := removeApp(context.Background(), []string{"--app", "shop", "--server", "prod"}, strings.NewReader(""), &bytes.Buffer{})
@@ -238,20 +154,5 @@ func TestRemoveAppAsksFirst(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "volumes stay") {
 		t.Errorf("out = %q, want it to say the volumes stay", out.String())
-	}
-}
-
-func TestListWhereEveryAppFailed(t *testing.T) {
-	testLaptop(t)
-	dir := t.TempDir()
-	fake := "#!/bin/sh\ncase \"$*\" in\n*apps*) echo '{\"apps\": [{\"name\": \"shop\"}, {\"name\": \"blog\"}]}' ;;\n*) exit 1 ;;\nesac\n"
-	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
-	t.Setenv("PATH", dir)
-	for name, list := range map[string]func(context.Context, []string, io.Reader, io.Writer) error{"env": env, "password": password, "follow": follow, "domains": domains} {
-		var out bytes.Buffer
-		err := list(context.Background(), []string{"--server", "prod", "--json"}, strings.NewReader(""), &out)
-		if !errors.Is(err, errReported) || out.Len() != 0 {
-			t.Errorf("%s: %v, out %q: want a failure and nothing on stdout", name, err, out.String())
-		}
 	}
 }

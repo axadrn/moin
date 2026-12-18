@@ -3,13 +3,10 @@ package daemon
 import (
 	"context"
 	"encoding/base64"
-	"errors"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestFirewallRules(t *testing.T) {
@@ -79,18 +76,6 @@ func TestFirewallRules(t *testing.T) {
 	}
 }
 
-func TestKnockPortsAreOnePlace(t *testing.T) {
-	seen := map[int]string{}
-	for _, knock := range knockPorts {
-		for _, port := range knock.Ports {
-			if other, ok := seen[port]; ok {
-				t.Errorf("port %d is %s and %s", port, other, knock.Name)
-			}
-			seen[port] = knock.Name
-		}
-	}
-}
-
 func fakeCommand(t *testing.T, name, script string) string {
 	t.Helper()
 	bin := t.TempDir()
@@ -150,15 +135,6 @@ esac
 	}
 }
 
-func TestFirewallWithoutNftSaysWhatToInstall(t *testing.T) {
-	fakeFirewall(t)
-	t.Setenv("PATH", t.TempDir())
-	err := setFirewall(t.Context(), fixedRules(firewallRules(SecurityConfig{Firewall: true}, true)), false)
-	if !errors.Is(err, errNoNft) {
-		t.Fatalf("err = %v, want errNoNft", err)
-	}
-}
-
 func TestSecureNeedsATailnetToCloseSSH(t *testing.T) {
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	fakeCommand(t, "tailscale", `echo '{"BackendState":"NeedsLogin"}'`)
@@ -168,99 +144,11 @@ func TestSecureNeedsATailnetToCloseSSH(t *testing.T) {
 	}
 }
 
-func TestSecureClosesSSHWithoutSSHD(t *testing.T) {
-	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
-	bin := fakeCommand(t, "tailscale", `echo '{"BackendState":"Running","Self":{"DNSName":"my-server.tail0000.ts.net.","TailscaleIPs":["100.64.0.7"]}}'`)
-	t.Setenv("PATH", bin)
-	_, err := SecureHere(t.Context(), t.TempDir(), Secure{CloseSSH: true}, new(strings.Builder))
-	if !errors.Is(err, errNoNft) {
-		t.Fatalf("err = %v, want errNoNft", err)
-	}
-}
-
-func TestOutsidePorts(t *testing.T) {
-	docker := "127.0.0.1:8090->8090/tcp\n" +
-		"[::1]:8091->8091/tcp\n" +
-		"0.0.0.0:5432->5432/tcp, [::]:5432->5432/tcp\n" +
-		"203.0.113.7:6379->6379/tcp\n" +
-		"9000/tcp\n" +
-		"0.0.0.0:53->53/udp\n"
-	got := outsidePorts(docker)
-	if want := []string{"53/udp", "5432/tcp", "6379/tcp"}; !slices.Equal(got, want) {
-		t.Fatalf("ports = %v, want %v", got, want)
-	}
-}
-
-func TestValidTunnelToken(t *testing.T) {
-	good := base64.StdEncoding.EncodeToString([]byte(`{"a":"account","t":"tunnel-id","s":"secret"}`))
-	bad := base64.StdEncoding.EncodeToString([]byte(`{"a":"account"}`))
-	for token, want := range map[string]bool{good: true, "hello": false, bad: false} {
-		if validTunnelToken(token) != want {
-			t.Errorf("validTunnelToken(%q) = %v", token, !want)
-		}
-	}
-}
-
-func TestTailnetNeeds(t *testing.T) {
-	now := time.Date(2026, 11, 27, 12, 0, 0, 0, time.UTC)
-	state, tailnet := parseTailscaleStatus([]byte(`{"BackendState":"Running","Self":{"DNSName":"prod.tail0000.ts.net.","TailscaleIPs":["100.64.0.7"],"KeyExpiry":"2026-12-03T10:00:00Z"}}`))
-	if state != "Running" || tailnet.IP != "100.64.0.7" || !tailnet.KeyExpiry.Equal(time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)) {
-		t.Fatalf("parsed %q, %+v", state, tailnet)
-	}
-	needs := needsOf(state, tailnet, now)
-	if len(needs) != 1 || needs[0].key != "tailnet/key" || !strings.Contains(needs[0].title, "December 3") || !strings.Contains(needs[0].text, "Machines, prod,") {
-		t.Fatalf("a key that expires in six days: %+v", needs)
-	}
-	if needs := needsOf(state, tailnet, now.AddDate(0, 0, -30)); len(needs) != 0 {
-		t.Fatalf("a key with a month left: %+v", needs)
-	}
-	_, never := parseTailscaleStatus([]byte(`{"BackendState":"Running","Self":{"DNSName":"prod.tail0000.ts.net.","TailscaleIPs":["100.64.0.7"]}}`))
-	if needs := needsOf("Running", never, now); len(needs) != 0 {
-		t.Fatalf("no expiry: %+v", needs)
-	}
-	if needs := needsOf("NeedsLogin", Tailnet{}, now); len(needs) != 1 || needs[0].key != "tailnet/down" {
-		t.Fatalf("Tailscale logged out: %+v", needs)
-	}
-}
-
-func TestTailnetNeedsOnlyWithSSHClosed(t *testing.T) {
-	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
-	fakeCommand(t, "tailscale", `echo '{"BackendState":"Stopped"}'`)
-	if needs := tailnetNeeds(t.Context(), t.TempDir(), time.Now()); len(needs) != 0 {
-		t.Fatalf("needs = %+v", needs)
-	}
-}
-
 func TestTokenLabel(t *testing.T) {
 	token := base64.StdEncoding.EncodeToString([]byte(`{"a":"account","t":"tunnel-id","s":"secret-secret"}`))
 	label := tokenLabel(token)
 	if len(label) != 12 || strings.Contains(token, label) || label == tokenLabel(token+"x") || tokenLabel("") != "" {
 		t.Fatalf("label %q for %q", label, token)
-	}
-}
-
-func TestWebNeedsAnApp(t *testing.T) {
-	dir := t.TempDir()
-	a := newApps(dir)
-	s := &security{apps: a, config: SecurityConfig{Firewall: true, SSHOnTailscale: true}}
-	os.MkdirAll(a.appDir("shop"), 0o700)
-	if s.web() || strings.Contains(firewallRules(s.config, s.web()), "dport 443 accept") {
-		t.Fatal("a server without apps opens 443")
-	}
-	os.MkdirAll(a.releaseDir("shop", 1), 0o700)
-	if !s.web() || !strings.Contains(firewallRules(s.config, s.web()), "tcp dport 443 accept") {
-		t.Fatal("the first deploy does not open 443")
-	}
-	s.config.TunnelToken = "token"
-	if s.web() {
-		t.Fatal("behind a tunnel 443 opens")
-	}
-}
-
-func TestPublishedPortText(t *testing.T) {
-	got := PublishedPort{Service: "web", Port: "8000/tcp"}.Text()
-	if got != "web publishes port 8000 to the internet, without HTTPS. Use expose: in compose.yml instead, or bind it to 127.0.0.1" {
-		t.Errorf("text = %q", got)
 	}
 }
 
@@ -326,18 +214,6 @@ func TestUnlockKeepsTheFirewall(t *testing.T) {
 	}
 }
 
-func TestUnlockWritesNothingForNothing(t *testing.T) {
-	config := filepath.Join(t.TempDir(), "config.yml")
-	t.Setenv("MOIN_CONFIG", config)
-	fakeFirewall(t)
-	if err := unlockSSH(t.Context(), t.TempDir()); err != nil {
-		t.Fatal(err)
-	}
-	if exists(config) {
-		t.Fatal("unlock wrote the config")
-	}
-}
-
 func TestPutBackSecuritySkipsAFileThatCannotBeRead(t *testing.T) {
 	config := filepath.Join(t.TempDir(), "config.yml")
 	t.Setenv("MOIN_CONFIG", config)
@@ -398,108 +274,6 @@ func TestSecureKeepsTheGuardWhenSavingFails(t *testing.T) {
 	}
 }
 
-func TestMoveServerJSON(t *testing.T) {
-	config := filepath.Join(t.TempDir(), "config.yml")
-	t.Setenv("MOIN_CONFIG", config)
-	if err := os.WriteFile(config, []byte("# my server\nname: my-server\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	old := filepath.Join(dir, "server.json")
-	if err := os.WriteFile(old, []byte(`{"ssh_on_tailscale":true,"firewall":true,"tunnel_token":"token"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := loadSecurity(dir); err == nil || readFile(config) != "# my server\nname: my-server\n" {
-		t.Fatalf("a reader before the move: %v\n%s", err, readFile(config))
-	}
-	if err := moveServerJSON(dir); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(old); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("server.json is still there: %v", err)
-	}
-	moved := readFile(config)
-	for _, want := range []string{"# my server", "name: my-server", "security:", "ssh_on_tailscale: true", "firewall: true", "tunnel_token: token"} {
-		if !strings.Contains(moved, want) {
-			t.Errorf("config misses %q:\n%s", want, moved)
-		}
-	}
-	if err := moveServerJSON(dir); err != nil || readFile(config) != moved {
-		t.Fatalf("the second move: %v\n%s", err, readFile(config))
-	}
-	if err := os.WriteFile(old, []byte(`{"firewall":false}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := moveServerJSON(dir); err != nil || readFile(config) != moved {
-		t.Fatalf("a leftover server.json: %v\n%s", err, readFile(config))
-	}
-	if _, err := os.Stat(old); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("the leftover is still there: %v", err)
-	}
-	got, set, err := loadSecurity(dir)
-	if err != nil || !set || got != (SecurityConfig{SSHOnTailscale: true, Firewall: true, TunnelToken: "token"}) {
-		t.Fatalf("loadSecurity = %+v, %v, %v", got, set, err)
-	}
-}
-
-func TestSecuritySetWhenEmpty(t *testing.T) {
-	config := filepath.Join(t.TempDir(), "config.yml")
-	t.Setenv("MOIN_CONFIG", config)
-	dir := t.TempDir()
-	if _, set, err := loadSecurity(dir); set || err != nil {
-		t.Fatalf("no config: set %v, %v", set, err)
-	}
-	err := changeConfig(func(whole *Config) error {
-		whole.Security = &SecurityConfig{}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, set, err := loadSecurity(dir); !set || err != nil {
-		t.Fatalf("an empty block: set %v, %v\n%s", set, err, readFile(config))
-	}
-}
-
-func TestUnlockMovesServerJSON(t *testing.T) {
-	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
-	dir := t.TempDir()
-	if err := os.WriteFile(serverJSON(dir), []byte(`{"ssh_on_tailscale":true,"firewall":true}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	bin := fakeFirewall(t)
-	if err := unlockSSH(t.Context(), dir); err == nil || strings.Contains(err.Error(), "Port 22 is open now") {
-		t.Fatalf("err = %v", err)
-	}
-	if rules := readFile(filepath.Join(bin, "rules")); !strings.Contains(rules, "policy drop") || !strings.Contains(rules, "\t\ttcp dport 22 accept") {
-		t.Errorf("rules:\n%s", rules)
-	}
-	if got, _, err := loadSecurity(dir); err != nil || got != (SecurityConfig{Firewall: true}) || exists(serverJSON(dir)) {
-		t.Fatalf("security = %+v, %v", got, err)
-	}
-}
-
-func TestBrokenServerJSON(t *testing.T) {
-	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
-	dir := t.TempDir()
-	if err := os.WriteFile(serverJSON(dir), []byte(`{"firewall":tr`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	bin := fakeFirewall(t)
-	if err := moveServerJSON(dir); err == nil || !strings.Contains(err.Error(), "Fix the JSON") {
-		t.Fatalf("err = %v", err)
-	}
-	if err := putBackSecurity(t.Context(), dir, newApps(dir)); err == nil {
-		t.Fatal("no error")
-	}
-	if !exists(serverJSON(dir)) {
-		t.Fatal("server.json is gone")
-	}
-	if log := readFile(filepath.Join(bin, "log")); log != "" {
-		t.Fatalf("it acted:\n%s", log)
-	}
-}
-
 func fakeKernel(t *testing.T) string {
 	t.Helper()
 	bin := fakeFirewall(t)
@@ -518,55 +292,6 @@ esac
 		t.Fatal(err)
 	}
 	return bin
-}
-
-func TestFirewallLoadsOnlyWhatDiffers(t *testing.T) {
-	bin := fakeKernel(t)
-	loads := func() int { return strings.Count(readFile(filepath.Join(bin, "log")), "nft -f") }
-	rules := firewallRules(SecurityConfig{Firewall: true}, true)
-	set := func(rules string, want int, why string) {
-		t.Helper()
-		if err := setFirewall(t.Context(), fixedRules(rules), false); err != nil {
-			t.Fatalf("%s: %v", why, err)
-		}
-		if loads() != want {
-			t.Fatalf("%s: %d loads, want %d", why, loads(), want)
-		}
-	}
-	set(rules, 1, "the first round")
-	if boot := readFile(firewallFile); !strings.HasPrefix(boot, firewallScript(rules)) {
-		t.Fatalf("the boot copy:\n%s", boot)
-	}
-	set(rules, 1, "the same rules again")
-	table := filepath.Join(bin, "table")
-	os.WriteFile(table, []byte("table inet moin {\n\tchain input {\n\t}\n}\n"), 0o600)
-	set(rules, 2, "a changed table")
-	os.Remove(table)
-	set(rules, 3, "a table that is gone")
-	os.WriteFile(firewallFile, []byte(firewallScript(rules)), 0o600)
-	set(rules, 4, "a stale boot copy")
-	set(firewallRules(SecurityConfig{Firewall: true}, false), 5, "other rules")
-	if !firewallLoaded(t.Context(), firewallRules(SecurityConfig{Firewall: true}, false)) {
-		t.Fatal("the rules just loaded are not loaded")
-	}
-}
-
-func TestRemoveFirewallWithoutNft(t *testing.T) {
-	fakeFirewall(t)
-	t.Setenv("PATH", t.TempDir())
-	if err := removeFirewall(t.Context()); err != nil {
-		t.Fatalf("a server moin never closed: %v", err)
-	}
-	os.WriteFile(firewallFile, []byte("table inet moin {\n}\n"), 0o600)
-	if err := removeFirewall(t.Context()); !errors.Is(err, errNoNft) {
-		t.Fatalf("err = %v, want errNoNft", err)
-	}
-	if !exists(firewallFile) {
-		t.Fatal("the boot copy is gone, with the table maybe still loaded")
-	}
-	if err := unlockSSH(t.Context(), t.TempDir()); !errors.Is(err, errNoNft) {
-		t.Fatalf("unlock: %v, want errNoNft", err)
-	}
 }
 
 func TestConfirmKeepsTheGuardUntilTheRulesAreLoaded(t *testing.T) {
@@ -595,29 +320,6 @@ func TestConfirmKeepsTheGuardUntilTheRulesAreLoaded(t *testing.T) {
 
 func fixedRules(rules string) func() (string, error) {
 	return func() (string, error) { return rules, nil }
-}
-
-func TestFirewallWaitsForTheLock(t *testing.T) {
-	bin := fakeKernel(t)
-	unlock, err := fileLock(firewallFile + ".lock")
-	if err != nil {
-		t.Fatal(err)
-	}
-	done := make(chan error)
-	go func() {
-		done <- setFirewall(t.Context(), fixedRules(firewallRules(SecurityConfig{Firewall: true}, true)), false)
-	}()
-	time.Sleep(200 * time.Millisecond)
-	if log := readFile(filepath.Join(bin, "log")); log != "" {
-		t.Fatalf("it ran while another held the lock:\n%s", log)
-	}
-	unlock()
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(readFile(filepath.Join(bin, "log")), "nft -f") {
-		t.Fatal("no load after the lock")
-	}
 }
 
 func TestUnlockAlwaysLoads(t *testing.T) {

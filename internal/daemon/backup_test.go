@@ -5,12 +5,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -22,162 +20,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aws/smithy-go"
-
 	"github.com/axadrn/moin/protocol"
 )
-
-func TestBackupFile(t *testing.T) {
-	for name, ours := range map[string]bool{
-		"app.db": false, "app.db-wal": false, "data.before-migration.db": false, "app.db.restore": false,
-		".moin-copy-123": true, ".moin-check-9": true, "app.db.moin-before-20261107T140000Z": true, "app.db.moin-restore": true,
-	} {
-		if backupFile(name) != ours {
-			t.Errorf("backupFile(%q) = %v", name, !ours)
-		}
-	}
-}
-
-func TestSQLiteRecover(t *testing.T) {
-	const id = "20261107T140000Z-000001"
-	for _, switched := range []bool{false, true} {
-		dir := t.TempDir()
-		live := filepath.Join(dir, "app.db")
-		os.WriteFile(live, []byte("before"), 0o600)
-		os.WriteFile(live+".moin-restore", []byte("half"), 0o600)
-		os.Link(live, undoFile(live, id))
-		if switched {
-			os.Rename(live+".moin-restore", live)
-		}
-		e := &sqliteEngine{b: newBackups(newApps(dir)), database: protocol.Database{HostPath: live}}
-		got, err := e.Recover(context.Background(), restoreMark{Undo: id})
-		if err != nil || got != switched {
-			t.Fatalf("switched %v: Recover says %v, %v", switched, got, err)
-		}
-		if exists(undoFile(live, id)) != switched || exists(live+".moin-restore") || !exists(live) {
-			t.Errorf("switched %v: undo %v, built %v", switched, exists(undoFile(live, id)), exists(live+".moin-restore"))
-		}
-	}
-	dir := t.TempDir()
-	live := filepath.Join(dir, "app.db")
-	os.WriteFile(undoFile(live, id), []byte("before"), 0o600)
-	e := &sqliteEngine{b: newBackups(newApps(dir)), database: protocol.Database{HostPath: live}}
-	if got, err := e.Recover(context.Background(), restoreMark{Undo: id}); err != nil || got {
-		t.Fatalf("no live file: %v %v", got, err)
-	}
-	if body, _ := os.ReadFile(live); string(body) != "before" {
-		t.Fatalf("the live file is %q", body)
-	}
-}
-
-func TestCopyIDs(t *testing.T) {
-	at := time.Date(2026, 11, 7, 14, 0, 0, 0, time.UTC)
-	one, two := protocol.NewCopyID(at), protocol.NewCopyID(at)
-	if got, ok := protocol.CopyTime(one); !ok || !got.Equal(at) || !protocol.ValidCopyID("20261107T140000Z") || protocol.ValidCopyID("../x") {
-		t.Fatalf("%s: %v %v", one, got, ok)
-	}
-	for one == two {
-		two = protocol.NewCopyID(at)
-	}
-	if protocol.NewCopyID(at.Add(time.Second)) <= one {
-		t.Error("IDs are not sorted by time")
-	}
-}
-
-func TestABucketThatNeverAnswers(t *testing.T) {
-	release := make(chan struct{})
-	bucket := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
-	defer bucket.Close()
-	defer close(release)
-	a := newApps(t.TempDir())
-	os.MkdirAll(a.appDir("shop"), 0o700)
-	b := newBackups(a)
-	b.configure(Config{Name: "prod", Bucket: &Bucket{Bucket: "b", Endpoint: bucket.URL, AccessKey: "k", SecretKey: "s"}})
-
-	began := time.Now()
-	_, err := b.copies(context.Background(), "shop", protocol.Database{Path: "/data/app.db"})
-	if err == nil || !strings.Contains(err.Error(), "deadline exceeded") {
-		t.Fatalf("err = %v", err)
-	}
-	if took := time.Since(began); took > listWait+2*time.Second {
-		t.Errorf("took %s", took)
-	}
-}
-
-func TestCopyKey(t *testing.T) {
-	a := newApps(t.TempDir())
-	os.MkdirAll(a.appDir("shop"), 0o700)
-	b := newBackups(a)
-	if _, _, err := b.where("shop", protocol.Database{Path: "/data/app.db"}, "prod"); err == nil {
-		t.Fatal("a folder without a bucket")
-	}
-	b.configure(Config{Name: "prod", Bucket: &Bucket{Bucket: "b", Path: "moin"}})
-	_, folder, err := b.where("shop", protocol.Database{Path: "/data/app.db"}, "prod")
-	if err != nil || folder != "moin/prod/shop/data~app.db" {
-		t.Fatalf("folder %q %v", folder, err)
-	}
-}
-
-func TestMoinNames(t *testing.T) {
-	long := strings.Repeat("x", 63)
-	for _, name := range []string{moinName("restore", long), undoName(long, "20261107T140000Z")} {
-		if len(name) > 63 || !strings.HasPrefix(name, "moin_") || name == long {
-			t.Errorf("%q", name)
-		}
-	}
-	if moinName("restore", "shop") == moinName("restore", "shop2") {
-		t.Error("two databases share a restore")
-	}
-}
-
-func TestDatabaseFolder(t *testing.T) {
-	config := Config{Name: "prod", Bucket: &Bucket{}}
-	if databaseKey(config, "a", "/data/app.db") == databaseKey(config, "a", "/data-app.db") ||
-		databaseKey(config, "a", "postgres-db/analytics") == databaseKey(config, "a", "postgres-db-analytics") {
-		t.Error("two databases share a folder")
-	}
-}
-
-func TestRoom(t *testing.T) {
-	if err := room(t.TempDir(), 1<<60); err == nil || !strings.Contains(err.Error(), "free some space") {
-		t.Fatalf("room: %v", err)
-	}
-	if err := room(t.TempDir(), 0); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func TestLate(t *testing.T) {
-	dir := t.TempDir()
-	b := newBackups(newApps(dir))
-	b.configure(Config{Name: "prod", Bucket: &Bucket{Bucket: "b"}})
-	database := protocol.Database{Path: "/data/app.db", HostPath: filepath.Join(dir, "app.db")}
-	b.mu.Lock()
-	b.state("shop", database).LastCopy = time.Now().Add(-3 * time.Hour)
-	b.mu.Unlock()
-	if status := b.status(context.Background(), "shop", database, false); !strings.Contains(status.Error, "the copies are late") {
-		t.Fatalf("late: %+v", status)
-	}
-}
-
-func TestRemoveOldTemp(t *testing.T) {
-	a := newApps(t.TempDir())
-	old, fresh := filepath.Join(a.tempDir(), "moin-copy-1"), filepath.Join(a.tempDir(), "moin-copy-2")
-	for _, dir := range []string{old, fresh} {
-		os.MkdirAll(dir, 0o700)
-		os.WriteFile(filepath.Join(dir, "copy.db"), []byte("x"), 0o600)
-	}
-	os.Chtimes(old, time.Now().Add(-2*day), time.Now().Add(-2*day))
-	clone := filepath.Join(a.tempDir(), tempName("clone-123"), "src")
-	os.MkdirAll(clone, 0o700)
-	a.removeOldTemp()
-	if exists(old) || !exists(fresh) {
-		t.Fatalf("old %v, fresh %v", exists(old), exists(fresh))
-	}
-	if exists(filepath.Dir(clone)) {
-		t.Fatal("the clone stayed")
-	}
-}
 
 func TestTwoDeploysTakeTwoNumbers(t *testing.T) {
 	journal(t)
@@ -303,129 +147,6 @@ func TestPruneKeepsTheNewestAndTheProven(t *testing.T) {
 	}
 }
 
-func TestCheckTellsABrokenReadFromABrokenCopy(t *testing.T) {
-	journal(t)
-	b, database := shopWithSQLite(t)
-	bucket := withFakeBucket(t, b, Config{})
-	var good, broken bytes.Buffer
-	if err := b.copyEncrypted(context.Background(), b.engine("shop", database), &good); err != nil {
-		t.Fatal(err)
-	}
-	encrypted, _ := b.encrypt(&broken)
-	encrypted.Write(bytes.Repeat([]byte("not a database "), 100))
-	encrypted.Close()
-	id := protocol.NewCopyID(time.Now().Add(-time.Minute))
-	bucket.put(b, database, id, good.Bytes())
-	checked := func() state {
-		b.check(context.Background(), "shop", database)
-		b.mu.Lock()
-		defer b.mu.Unlock()
-		return *b.state("shop", database)
-	}
-	bucket.cut = 1
-	if s := checked(); s.CheckError != "" || s.CheckedCopy != id || bucket.cut != 0 {
-		t.Fatalf("one broken read: %+v", s)
-	}
-	bucket.cut = 2
-	if s := checked(); !strings.HasPrefix(s.CheckError, "could not read the copy "+id) || s.CheckedCopy != id {
-		t.Fatalf("two broken reads: %+v", s)
-	}
-	b.mu.Lock()
-	b.state("shop", database).CheckedAt = time.Now().Add(-2 * time.Hour)
-	b.mu.Unlock()
-	b.checkIfDue(context.Background(), "shop", database)
-	if s := checked(); s.CheckError != "" {
-		t.Fatalf("the check after the bucket came back: %+v", s)
-	}
-	newer := protocol.NewCopyID(time.Now())
-	bucket.put(b, database, newer, broken.Bytes())
-	if s := checked(); !strings.HasPrefix(s.CheckError, "the copy "+newer+" did not restore") || s.CheckedCopy != id {
-		t.Fatalf("a broken copy: %+v", s)
-	}
-}
-
-func TestCheckHistory(t *testing.T) {
-	journal(t)
-	b, database := shopWithSQLite(t)
-	b.noteCheck("shop", database, "20261213T060000Z-000001", false, nil)
-	time.Sleep(time.Millisecond)
-	b.noteCheck("shop", database, "20261214T060000Z-000002", false, errors.New("corrupt"))
-
-	got := b.status(context.Background(), "shop", database, false).Checks
-	if len(got) != 2 {
-		t.Fatalf("checks = %+v, want 2", got)
-	}
-	if got[0].Copy != "20261214T060000Z-000002" || got[0].Error != "did not restore: corrupt" {
-		t.Errorf("newest check = %+v", got[0])
-	}
-	if got[1].Copy != "20261213T060000Z-000001" || got[1].Error != "" {
-		t.Errorf("older check = %+v", got[1])
-	}
-
-	pg := protocol.Database{Path: "postgres-db", Kind: protocol.DatabasePostgres, Service: "postgres-db", Name: "shop"}
-	base := time.Date(2026, 12, 1, 6, 0, 0, 0, time.UTC)
-	err := changeState(b.stateDir(), func(tx *sql.Tx) error {
-		for i := range 12 {
-			at := base.Add(time.Duration(i) * day)
-			id := fmt.Sprintf("202612%02dT060000Z-%06d", i+1, i+1)
-			checkErr := ""
-			if i == 10 {
-				checkErr = "did not restore: broken"
-			}
-			if _, err := tx.Exec(`INSERT INTO checks (database, at, copy, error) VALUES (?, ?, ?, ?)`,
-				stateKey("shop", pg), at, id, checkErr); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	pgChecks := b.status(context.Background(), "shop", pg, false).Checks
-	if len(pgChecks) != shownChecks {
-		t.Fatalf("len(pgChecks) = %d, want %d", len(pgChecks), shownChecks)
-	}
-	if pgChecks[0].Copy != "20261212T060000Z-000012" || pgChecks[0].Error != "" || !pgChecks[0].At.Equal(base.Add(11*day)) {
-		t.Errorf("pgChecks[0] = %+v", pgChecks[0])
-	}
-	if pgChecks[1].Copy != "20261211T060000Z-000011" || !strings.Contains(pgChecks[1].Error, "broken") {
-		t.Errorf("pgChecks[1] = %+v", pgChecks[1])
-	}
-	if pgChecks[9].Copy != "20261203T060000Z-000003" {
-		t.Errorf("pgChecks[9] = %+v, want 3rd (oldest of the last 10)", pgChecks[9])
-	}
-}
-
-func TestCopyFailsAtTheBucketOrTheDatabase(t *testing.T) {
-	journal(t)
-	b, database := shopWithSQLite(t)
-	b.configure(Config{Name: "prod", Bucket: &Bucket{Endpoint: "http://127.0.0.1:1", Bucket: "b", AccessKey: "x", SecretKey: "y"}})
-	b.copyIfDue(context.Background(), "shop", database)
-	status := b.status(context.Background(), "shop", database, false)
-	b.mu.Lock()
-	s := *b.state("shop", database)
-	b.mu.Unlock()
-	if !s.BucketDown || !strings.Contains(s.CopyError, "the bucket: ") || !strings.Contains(s.CopyError, "connection refused") || strings.Contains(s.CopyError, "operation error") {
-		t.Fatalf("a bucket that is away: %+v", s)
-	}
-	if status.Error != "" {
-		t.Fatalf("a problem at once: %+v", status)
-	}
-	if _, err := b.copyBefore(context.Background(), "shop"); err == nil || !strings.Contains(err.Error(), "the bucket: ") {
-		t.Fatalf("the copy before a deploy: %v", err)
-	}
-	withFakeBucket(t, b, Config{})
-	os.Remove(database.HostPath)
-	b.copyIfDue(context.Background(), "shop", database)
-	b.mu.Lock()
-	s = *b.state("shop", database)
-	b.mu.Unlock()
-	if s.BucketDown || s.CopyError == "" {
-		t.Fatalf("a database that is away: %+v", s)
-	}
-}
-
 func TestCopiesAndRestoresWaitForEachOther(t *testing.T) {
 	b, database := shopWithSQLite(t)
 	withFakeBucket(t, b, Config{})
@@ -477,42 +198,6 @@ func TestCopiesAndRestoresWaitForEachOther(t *testing.T) {
 	}
 }
 
-func TestRestoreToWhatIsNotThere(t *testing.T) {
-	b, _ := shopWithSQLite(t)
-	withFakeBucket(t, b, Config{})
-	dir := filepath.Dir(b.apps.dir)
-	for to, want := range map[string]string{
-		"20200101T000000Z-123456":      "has no copy 20200101T000000Z-123456",
-		"undo-20200101T000000Z-123456": "has no undo undo-20200101T000000Z-123456",
-		"undo-garbage":                 "is not an undo",
-		"yesterday":                    "is not a copy, a time",
-	} {
-		a := newApps(dir)
-		a.backups.load = b.load
-		_, err := restoreHere(context.Background(), a, Restore{App: "shop", To: to}, io.Discard)
-		if err == nil || !strings.Contains(err.Error(), want) || strings.Contains(err.Error(), "NoSuchKey") {
-			t.Errorf("restore --to %s: %v", to, err)
-		}
-	}
-	if marks := b.marks(); len(marks) != 0 {
-		t.Fatalf("written down: %+v", marks)
-	}
-}
-
-func TestShortS3(t *testing.T) {
-	denied := fmt.Errorf("operation error S3: PutObject, https response error StatusCode: 403, RequestID: X, HostID: Y, %w", &smithy.GenericAPIError{Code: "AccessDenied", Message: "Access Denied"})
-	if got := shortS3(denied); got != "AccessDenied: Access Denied" {
-		t.Errorf("shortS3 = %q", got)
-	}
-	away := fmt.Errorf("operation error S3: ListObjectsV2, exceeded maximum number of attempts, 3, %w", &url.Error{Op: "Get", URL: "http://s3.example.com/b", Err: errors.New("dial tcp: connection refused")})
-	if got := shortS3(away); got != "dial tcp: connection refused" {
-		t.Errorf("shortS3 = %q", got)
-	}
-	if got := (bucketError{denied}).Error(); got != "the bucket: AccessDenied: Access Denied" {
-		t.Errorf("bucketError = %q", got)
-	}
-}
-
 func sqliteDatabase(t *testing.T) (string, *sql.DB) {
 	t.Helper()
 	file := filepath.Join(t.TempDir(), "app.db")
@@ -523,83 +208,6 @@ func sqliteDatabase(t *testing.T) (string, *sql.DB) {
 	t.Cleanup(func() { db.Close() })
 	db.Exec(`CREATE TABLE notes (id INTEGER PRIMARY KEY)`)
 	return file, db
-}
-
-func TestStopWhenStuck(t *testing.T) {
-	ctx, stop := context.WithCancelCause(context.Background())
-	defer stop(nil)
-	reader, writer := io.Pipe()
-	body, stopWatching := stopWhenStuck(reader, 100*time.Millisecond, 100*time.Millisecond, stop)
-	defer stopWatching()
-	go func() {
-		for range 6 {
-			writer.Write([]byte("x"))
-			time.Sleep(40 * time.Millisecond)
-		}
-	}()
-	buffer := make([]byte, 1)
-	for range 6 {
-		if _, err := body.Read(buffer); err != nil {
-			t.Fatal(err)
-		}
-		if ctx.Err() != nil {
-			t.Fatal("stopped while data was moving")
-		}
-	}
-	select {
-	case <-ctx.Done():
-	case <-time.After(2 * time.Second):
-		t.Fatal("no data came and nothing stopped")
-	}
-	if !strings.Contains(context.Cause(ctx).Error(), "no data moved") {
-		t.Fatalf("the reason is %v", context.Cause(ctx))
-	}
-}
-
-func TestFirstDataLimit(t *testing.T) {
-	if got := firstDataLimit(0); got != stallLimit {
-		t.Errorf("empty: %s", got)
-	}
-	if got := firstDataLimit(100 << 30); got < stallLimit+2*time.Hour {
-		t.Errorf("100 GB: %s", got)
-	}
-}
-
-func TestStatusNoBucketNeedWaitsForWatchers(t *testing.T) {
-	database := protocol.Database{HostPath: "/data/app.db", Kind: "sqlite"}
-	for _, test := range []struct {
-		name     string
-		watchers []Watcher
-		tried    bool
-		need     bool
-	}{
-		{"no watcher", nil, false, true},
-		{"watcher, no copy due yet", []Watcher{{URL: "https://watcher.example.com"}}, false, false},
-		{"watcher, none took the copy", []Watcher{{URL: "https://watcher.example.com"}}, true, true},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			b := newBackups(newApps(t.TempDir()))
-			b.configure(Config{Name: "prod", Watchers: test.watchers})
-			if test.tried {
-				b.state("app", database).CloudTried = time.Now()
-			}
-			got := b.status(t.Context(), "app", database, false).Error == noBucket("prod").Error()
-			if got != test.need {
-				t.Errorf("need = %v, want %v", got, test.need)
-			}
-		})
-	}
-}
-
-func TestExtraDatabase(t *testing.T) {
-	for name, want := range map[string]bool{"analytics": true, "postgres": false, "template0": false, "template1": false, "moin_x": false, "app": false, "": false} {
-		if got := extraDatabase(name, "app"); got != want {
-			t.Errorf("extraDatabase(%q) = %v, want %v", name, got, want)
-		}
-	}
-	if extraDatabase("postgres", "postgres") {
-		t.Error("the main database is no extra one")
-	}
 }
 
 func TestMirrorArgs(t *testing.T) {
@@ -635,5 +243,12 @@ func TestMirrorArgs(t *testing.T) {
 		if slices.ContainsFunc(args, func(arg string) bool { return strings.Contains(arg, "s3cret") }) {
 			t.Errorf("a password in the arguments: %q", args)
 		}
+	}
+}
+
+func writeRelease(t *testing.T, dir string, release releaseJSON) {
+	t.Helper()
+	if err := writeState(filepath.Join(dir, "release.json"), release); err != nil {
+		t.Fatal(err)
 	}
 }

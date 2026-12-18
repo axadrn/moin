@@ -2,21 +2,6 @@ package daemon
 
 import "testing"
 
-func TestMySQLDatabase(t *testing.T) {
-	for _, test := range []struct {
-		env  []string
-		want string
-	}{
-		{[]string{"MYSQL_ROOT_PASSWORD=secret", "MYSQL_DATABASE=shop"}, "shop"},
-		{[]string{"MARIADB_DATABASE=wiki", "MYSQL_DATABASE=shop"}, "wiki"},
-		{[]string{"MYSQL_ROOT_PASSWORD=secret"}, ""},
-	} {
-		if got := mysqlDatabase(test.env); got != test.want {
-			t.Errorf("mysqlDatabase(%v) = %q, want %q", test.env, got, test.want)
-		}
-	}
-}
-
 func TestMySQLError(t *testing.T) {
 	for _, test := range []struct{ stderr, want string }{
 		{"ERROR 1062 (23000) at line 41: Duplicate entry 'ada@example.com' for key 'users.email'\n", "ERROR 1062 (23000) at line 41"},

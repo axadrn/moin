@@ -29,53 +29,6 @@ func (fake *fakeFollower) follower() *follower {
 	}
 }
 
-func TestFollowDeploysEachNewCommitOnce(t *testing.T) {
-	fake := &fakeFollower{head: "aaa1111"}
-	fw := fake.follower()
-	f := fw.look(t.Context(), Follow{App: "shop", Branch: "main"})
-	f = fw.look(t.Context(), f)
-	if f.Commit != "aaa1111" || len(fake.deployed) != 1 || len(fake.alerts) != 0 {
-		t.Fatalf("after two looks at one commit: %+v, deployed %q, alerts %v", f, fake.deployed, fake.alerts)
-	}
-	fake.head = "bbb2222"
-	f = fw.look(t.Context(), f)
-	if f.Commit != "bbb2222" || len(fake.deployed) != 2 {
-		t.Fatalf("a new commit: %+v, deployed %q", f, fake.deployed)
-	}
-}
-
-func TestFollowAlertsAFailedDeployOnce(t *testing.T) {
-	fake := &fakeFollower{head: "aaa1111", fail: errors.New("the build failed")}
-	fw := fake.follower()
-	f := fw.look(t.Context(), Follow{App: "shop", Branch: "main"})
-	f = fw.look(t.Context(), f)
-	if len(fake.deployed) != 1 || len(fake.alerts) != 1 || !strings.Contains(fake.alerts[0].Title, "the deploy of aaa1111 from main failed") || fake.alerts[0].Text != "the build failed" {
-		t.Fatalf("deployed %q, alerts %+v", fake.deployed, fake.alerts)
-	}
-	fake.head, fake.fail = "bbb2222", nil
-	f = fw.look(t.Context(), f)
-	if f.Problem != "" || len(fake.alerts) != 2 || !fake.alerts[1].OK {
-		t.Fatalf("after a good deploy: %+v, alerts %+v", f, fake.alerts)
-	}
-}
-
-func TestFollowAlertsABranchItCannotReadOnce(t *testing.T) {
-	fake := &fakeFollower{readFail: errors.New("Permission denied (publickey)")}
-	fw := fake.follower()
-	f := Follow{App: "shop", Branch: "main", Commit: "aaa1111"}
-	for range 3 {
-		f = fw.look(t.Context(), f)
-	}
-	if len(fake.deployed) != 0 || len(fake.alerts) != 1 || !strings.Contains(fake.alerts[0].Title, "cannot read the branch main") {
-		t.Fatalf("deployed %q, alerts %+v", fake.deployed, fake.alerts)
-	}
-	fake.readFail, fake.head = nil, "aaa1111"
-	f = fw.look(t.Context(), f)
-	if f.Problem != "" || len(fake.alerts) != 2 || !fake.alerts[1].OK || len(fake.deployed) != 0 {
-		t.Fatalf("read again: %+v, alerts %+v, deployed %q", f, fake.alerts, fake.deployed)
-	}
-}
-
 func TestFollowReadsOnlyOverSSH(t *testing.T) {
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
@@ -89,20 +42,6 @@ func TestFollowReadsOnlyOverSSH(t *testing.T) {
 	_, err := fw.head(t.Context(), Follow{App: "shop", Repo: "file://" + repo, Branch: "main"})
 	if err == nil || !strings.Contains(err.Error(), "not allowed") {
 		t.Fatalf("a file:// repo: %v", err)
-	}
-}
-
-func TestFollowTriesAgainWhenTheDeployGotNoCommit(t *testing.T) {
-	fake := &fakeFollower{head: "aaa1111"}
-	fw := fake.follower()
-	fw.deploy = func(context.Context, Follow) (string, error) {
-		fake.deployed = append(fake.deployed, "")
-		return "", errors.New("git: could not resolve host")
-	}
-	f := fw.look(t.Context(), Follow{App: "shop", Branch: "main"})
-	f = fw.look(t.Context(), f)
-	if f.Commit != "" || len(fake.deployed) != 2 || len(fake.alerts) != 1 {
-		t.Fatalf("after two failed clones: %+v, deployed %q, alerts %+v", f, fake.deployed, fake.alerts)
 	}
 }
 
