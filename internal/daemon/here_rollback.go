@@ -31,7 +31,7 @@ func RollbackHere(ctx context.Context, dir, app string, number int, out io.Write
 	start := a.newStart(app)
 	start.FromNumber = number
 	start.Source = "rollback"
-	return a.deployHere(ctx, start, out)
+	return a.deployHere(ctx, newBackups(a), start, out)
 }
 
 type Release struct {

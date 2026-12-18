@@ -71,8 +71,7 @@ func (a *apps) composeFile(app string, number int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	tunnel := a.proxyMode != nil && a.proxyMode() == "tunnel"
-	return writeComposeYAML(config, tunnel)
+	return writeComposeYAML(config, tunnelOn())
 }
 
 const minSecret = 6

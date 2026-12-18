@@ -21,27 +21,15 @@ const (
 )
 
 type apps struct {
-	dir       string
-	backups   *backups
-	proxyMode func() string
-	envMu     sync.Mutex
+	dir   string
+	envMu sync.Mutex
 
 	mu    sync.Mutex
 	locks map[string]*sync.Mutex
 }
 
 func newApps(dir string) *apps {
-	a := &apps{dir: filepath.Join(dir, "apps"), locks: map[string]*sync.Mutex{}}
-	a.backups = newBackups(a)
-	a.proxyMode = func() string {
-		config, _, err := loadSecurity()
-		if err != nil {
-			return ""
-		}
-		s := &security{apps: a, config: config}
-		return s.proxyMode()
-	}
-	return a
+	return &apps{dir: filepath.Join(dir, "apps"), locks: map[string]*sync.Mutex{}}
 }
 
 func (a *apps) lockFile(app string) string {

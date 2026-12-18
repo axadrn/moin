@@ -36,6 +36,7 @@ const (
 
 type watch struct {
 	apps     *apps
+	backups  *backups
 	open     map[string]alert.Message
 	restarts map[string][]int
 	missed   int
@@ -48,8 +49,8 @@ type watchState struct {
 	Missed   int                      `json:"missed"`
 }
 
-func newWatch(a *apps) *watch {
-	w := &watch{apps: a, open: map[string]alert.Message{}, restarts: map[string][]int{}}
+func newWatch(a *apps, b *backups) *watch {
+	w := &watch{apps: a, backups: b, open: map[string]alert.Message{}, restarts: map[string][]int{}}
 	if err := w.read(); err != nil {
 		slog.Error("read the open alerts", "error", err)
 	}
@@ -142,10 +143,10 @@ func (w *watch) loop(ctx context.Context) {
 }
 
 func (w *watch) look(ctx context.Context) {
-	config, mistake := w.apps.backups.configNow()
+	config, mistake := w.backups.configNow()
 	w.apps.recoverDeploys(ctx)
 	containers := w.apps.containers(ctx)
-	statuses := w.apps.backups.statuses(ctx)
+	statuses := w.backups.statuses(ctx)
 	problems := w.problems(config, containers, statuses)
 	if mistake != nil {
 		slog.Error("the config has a mistake: the last good one keeps working", "error", mistake)
@@ -258,7 +259,7 @@ func (w *watch) reportNeeds(ctx context.Context, config Config, statuses map[str
 
 func (w *watch) send(ctx context.Context, config Config, watcher Watcher) error {
 	containers := w.apps.containers(ctx)
-	statuses := w.apps.backups.statuses(ctx)
+	statuses := w.backups.statuses(ctx)
 	r := w.newReport(ctx, config, containers, statuses, w.problems(config, containers, statuses))
 	return report.Send(ctx, watcher.URL, watcher.Token, r)
 }

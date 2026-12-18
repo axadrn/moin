@@ -201,7 +201,7 @@ func CloudRestoreHere(ctx context.Context, dir string, r CloudRestore, out io.Wr
 	if err := a.mustHave(r.App); err != nil {
 		return Restored{}, err
 	}
-	b := a.backups
+	b := newBackups(a)
 	key, err := age.ParseHybridIdentity(strings.TrimSpace(r.Key))
 	if err != nil {
 		return Restored{}, errors.New("this is not a backup key: one starts with AGE-SECRET-KEY-PQ-1")

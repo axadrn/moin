@@ -126,7 +126,7 @@ func TestACopyThatDoesNotRestoreIsNotUploaded(t *testing.T) {
 	if len(needs) != 1 || needs[0].Text != "shop: today's backup is not proven. Last proven copy: none yet." {
 		t.Errorf("needs: %+v", needs)
 	}
-	problems := newWatch(b.apps).problems(b.config(), nil, map[string][]protocol.DatabaseBackup{"shop": {status}})
+	problems := newWatch(b.apps, b).problems(b.config(), nil, map[string][]protocol.DatabaseBackup{"shop": {status}})
 	if _, ok := problems["check/shop/"+database.Path]; !ok {
 		t.Errorf("no alert: %+v", problems)
 	}

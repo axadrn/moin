@@ -89,7 +89,7 @@ func (a *apps) changePassword(ctx context.Context, app string, password *Passwor
 			return Result{}, err
 		}
 	}
-	result, err := a.deployHere(ctx, a.newStart(app), out)
+	result, err := a.deployHere(ctx, newBackups(a), a.newStart(app), out)
 	if err != nil {
 		if password != nil {
 			err = fmt.Errorf("%w. The new password is saved, and every visitor needs it already", err)

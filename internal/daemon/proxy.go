@@ -234,14 +234,11 @@ func (a *apps) writeRoutes(app string) error {
 }
 
 func (a *apps) ensureProxy(ctx context.Context, locked string, logf func(string, ...any)) error {
-	mode := "direct"
-	if a.proxyMode != nil {
-		mode = a.proxyMode()
-	}
-	if mode == "" {
-		_, _, err := loadSecurity()
+	config, _, err := loadSecurity()
+	if err != nil {
 		return fmt.Errorf("the proxy stays as it is: %v", err)
 	}
+	mode := config.proxyMode()
 	if _, err := a.output(ctx, "docker", "network", "inspect", proxyNetwork); err != nil {
 		_, err = a.output(ctx, "docker", "network", "create", proxyNetwork)
 		if err != nil {
@@ -344,18 +341,6 @@ func portFree(port string) error {
 		listener.Close()
 	}
 	return nil
-}
-
-func (a *apps) serveWeb(ctx context.Context, app string, logf func(string, ...any)) error {
-	if err := a.ensureProxy(ctx, app, logf); err != nil {
-		return err
-	}
-	config, set, err := loadSecurity()
-	if err != nil || !set {
-		return err
-	}
-	s := &security{apps: a, config: config}
-	return setFirewall(ctx, s.rulesNow, false)
 }
 
 func proxyFlags(mode, trusted string) []string {

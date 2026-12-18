@@ -58,9 +58,10 @@ func TestAlertOnceAndWhenOver(t *testing.T) {
 	defer server.Close()
 	config := Config{Name: "prod", Alerts: []alert.Destination{{Kind: "webhook", URL: server.URL}}}
 	dir := t.TempDir()
+	a := newApps(dir)
 	problem := map[string]alert.Message{"disk": {Server: "prod", Title: "the disk is 95% full"}}
 
-	w := newWatch(newApps(dir))
+	w := newWatch(a, newBackups(a))
 	hook.fail = true
 	w.alert(context.Background(), config, problem)
 	hook.fail = false
@@ -70,7 +71,7 @@ func TestAlertOnceAndWhenOver(t *testing.T) {
 	if got := hook.titles(); got != "the disk is 95% full" {
 		t.Fatalf("alerts = %q", got)
 	}
-	w = newWatch(newApps(dir))
+	w = newWatch(a, newBackups(a))
 	w.alert(context.Background(), config, problem)
 	w.alert(context.Background(), config, nil)
 	w.alert(context.Background(), config, nil)

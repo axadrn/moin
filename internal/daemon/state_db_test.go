@@ -16,7 +16,7 @@ func TestStateDBWritersAtOnce(t *testing.T) {
 	errs := make(chan error, 5*writers)
 	for i := range writers {
 		wg.Go(func() {
-			b := newApps(dir).backups
+			b := newBackups(newApps(dir))
 			mark := restoreMark{ID: fmt.Sprintf("r%d", i), App: "shop", State: protocol.RestoreRunning}
 			errs <- b.writeRestore(mark)
 			mark.State = protocol.RestoreDone
@@ -34,7 +34,7 @@ func TestStateDBWritersAtOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	marks := newApps(dir).backups.marks()
+	marks := newBackups(newApps(dir)).marks()
 	done := 0
 	for _, mark := range marks {
 		if mark.State == protocol.RestoreDone {
@@ -44,7 +44,7 @@ func TestStateDBWritersAtOnce(t *testing.T) {
 	if len(marks) != writers || done != writers {
 		t.Fatalf("restores %d, done %d", len(marks), done)
 	}
-	if states := newApps(dir).backups.states; len(states) != 1 {
+	if states := newBackups(newApps(dir)).states; len(states) != 1 {
 		t.Fatalf("backups = %v, want the last whole write", states)
 	}
 }

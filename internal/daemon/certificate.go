@@ -17,7 +17,7 @@ var (
 )
 
 func (a *apps) waitForNewCertificates(ctx context.Context, before protocol.Detected, addresses []string, verify func(context.Context, string) error, logf func(string, ...any)) []string {
-	if a.proxyMode != nil && a.proxyMode() == "tunnel" {
+	if tunnelOn() {
 		return nil
 	}
 	old := a.addresses(before)

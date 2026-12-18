@@ -30,7 +30,7 @@ func TestAppPassword(t *testing.T) {
 		_ = exec.Command("docker", "network", "rm", proxyNetwork).Run()
 	})
 	a := newApps(t.TempDir())
-	a.proxyMode = func() string { return "tunnel" }
+	inTunnelMode(t)
 	domain := app + ".example.net"
 	if err := writeState(a.appFile(app), App{Domains: []Domain{{Domain: domain}}}); err != nil {
 		t.Fatal(err)
@@ -41,7 +41,7 @@ func TestAppPassword(t *testing.T) {
     image: busybox:latest
     command: ["sh", "-c", "mkdir -p /www && echo ok > /www/index.html && httpd -f -p 8080 -h /www"]
 `})
-	if _, err := a.deployHere(ctx, start, io.Discard); err != nil {
+	if _, err := a.deployHere(ctx, newBackups(a), start, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
