@@ -9,6 +9,7 @@ import (
 
 	"github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -173,7 +174,7 @@ func backupNeeds(config Config, statuses map[string][]protocol.DatabaseBackup) [
 			}
 			proven := "Last proven copy: none yet."
 			if at, ok := protocol.CopyTime(database.CheckedCopy); ok {
-				proven = "Last proven copy: " + at.UTC().Format("Jan 2 15:04 UTC") + "."
+				proven = "Last proven copy: " + human.Date(at) + "."
 			}
 			needs = append(needs, Need{Text: app + ": " + what + " is not proven. " + proven, Command: build.Name + " backup --app " + app + " --server " + config.Name})
 		}

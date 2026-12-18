@@ -18,6 +18,7 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
@@ -168,7 +169,7 @@ func printSecurity(stdout io.Writer, server string, change daemon.Secure, now da
 		return
 	}
 	if !now.Tailnet.KeyExpiry.IsZero() {
-		note(stdout, "Its Tailscale key expires on "+now.Tailnet.KeyExpiry.Local().Format("January 2")+", then SSH stops. "+daemon.KeyExpiryHint(now.Tailnet.Name))
+		note(stdout, "Its Tailscale key expires on "+human.Day(now.Tailnet.KeyExpiry)+", then SSH stops. "+daemon.KeyExpiryHint(now.Tailnet.Name))
 	}
 	hint(stdout, "Locked out one day? In your provider's web console:", remoteBinary+" daemon unlock")
 }

@@ -29,6 +29,7 @@ import (
 	"github.com/aws/smithy-go"
 
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -749,7 +750,7 @@ func (b *backups) status(ctx context.Context, app string, database protocol.Data
 	case s.CopyError != "" && time.Since(s.FailingSince) > failGrace:
 		status.Error, status.BucketDown = s.CopyError, s.BucketDown
 	case b.late(app, s.LastCopy):
-		status.Error = "the copies are late: the newest is from " + s.LastCopy.UTC().Format("Jan 2 15:04 UTC")
+		status.Error = "the copies are late: the newest is from " + human.Date(s.LastCopy)
 	}
 	if full && b.on() {
 		copies, err := b.copies(ctx, app, database)

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/axadrn/moin/internal/alert"
+	"github.com/axadrn/moin/internal/human"
 )
 
 const keyExpiryWarning = 14 * 24 * time.Hour
@@ -92,7 +93,7 @@ func needsOf(state string, tailnet Tailnet, now time.Time) []tailnetNeed {
 	if !tailnet.KeyExpiry.IsZero() && tailnet.KeyExpiry.Sub(now) < keyExpiryWarning {
 		return []tailnetNeed{{
 			key:     "tailnet/key",
-			title:   "the Tailscale key expires on " + tailnet.KeyExpiry.Format("January 2") + ". Then SSH through the tailnet stops",
+			title:   "the Tailscale key expires on " + human.Day(tailnet.KeyExpiry) + ". Then SSH through the tailnet stops",
 			text:    KeyExpiryHint(tailnet.Name),
 			command: tailscaleMachines,
 		}}

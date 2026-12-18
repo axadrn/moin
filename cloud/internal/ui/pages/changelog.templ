@@ -3,6 +3,7 @@ package pages
 import (
 	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
+	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
@@ -21,7 +22,7 @@ templ Changelog(releases []model.Release) {
 							for i, release := range releases {
 								<li id={ release.Anchor() }>
 									<span class="moin-strong">{ release.Version }</span>
-									<span class="moin-small moin-muted">{ release.Date.Format("January 2, 2006") }</span>
+									<span class="moin-small moin-muted">{ human.Day(release.Date) }</span>
 									<div class="moin-text moin-muted">
 										@components.Prose(components.ProseProps{HTML: release.InShortHTML})
 									</div>

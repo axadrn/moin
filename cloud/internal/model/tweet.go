@@ -101,7 +101,3 @@ func addWords(parts []TweetPart, raw []rune) []TweetPart {
 	}
 	return append(parts, TweetPart{Text: html.UnescapeString(string(raw))})
 }
-
-func (t Tweet) Day() string {
-	return t.Date.Format("Jan 2, 2006")
-}

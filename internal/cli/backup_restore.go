@@ -111,7 +111,7 @@ func backupsRestore(ctx context.Context, c *Call) error {
 		name, chosen := pickCopy(ctx, server, app, database, from, to)
 		question := fmt.Sprintf("Put the data of %s back to %s?", app, chosen.ID)
 		if chosen.Where == cloudName {
-			question = fmt.Sprintf("Put the data of %s back to the copy %s in %s, taken %s?", app, chosen.ID, chosen.Where, chosen.At.UTC().Format("Jan 2 15:04 UTC"))
+			question = fmt.Sprintf("Put the data of %s back to the copy %s in %s, taken %s?", app, chosen.ID, chosen.Where, human.Date(chosen.At))
 		}
 		if err := confirm(ctx, c.Yes(), question+" The app stops for a moment."); err != nil {
 			return err

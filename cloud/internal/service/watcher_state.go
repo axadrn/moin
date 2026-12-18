@@ -11,6 +11,7 @@ import (
 
 	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/report"
 )
 
@@ -205,7 +206,7 @@ func (s *state) serverAlert(name string, started, now time.Time) (alert.Message,
 			Event:  "silent",
 			Server: name,
 			Title:  name + " stopped reporting",
-			Text: "No report since " + clock(srv.Received) + ". The server, its network or " + build.Name + " on it is down." + appsOf(srv.Report) +
+			Text: "No report since " + human.Date(srv.Received) + ". The server, its network or " + build.Name + " on it is down." + appsOf(srv.Report) +
 				"\nLook: ssh " + name + ", or the console of your provider.",
 		}, true
 	}
@@ -226,7 +227,7 @@ func (s *state) domainAlert(name string, now time.Time) (alert.Message, bool) {
 		return alert.Message{
 			Event: "down", Server: d.Server, App: d.App,
 			Title: name + " is down",
-			Text: "No good answer from outside since " + clock(d.Since) + ": " + d.Reason + ".\n" +
+			Text: "No good answer from outside since " + human.Date(d.Since) + ": " + d.Reason + ".\n" +
 				d.Server + " still reports, so look at the app: " + build.Name + " app logs --app " + d.App + " --server " + d.Server,
 		}, true
 	}
@@ -275,8 +276,6 @@ func appsOf(r report.Report) string {
 	}
 	return "\nApps on it: " + strings.Join(names, ", ") + more + "."
 }
-
-func clock(t time.Time) string { return t.UTC().Format("2006-01-02 15:04 UTC") }
 
 func spoken(d time.Duration) string {
 	switch {
