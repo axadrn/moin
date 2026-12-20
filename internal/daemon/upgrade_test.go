@@ -432,6 +432,211 @@ func TestUpgradeRenamesBackupData(t *testing.T) {
 	}
 }
 
+func oldPrefixedApp(t *testing.T, dir string) *apps {
+	t.Helper()
+	useConfig(t, "")
+	a := newApps(dir)
+	for _, d := range []struct {
+		number int
+		image  string
+		detImg string
+	}{
+		{1, "moin-shop-web:1", "moin-shop:3f2a9c1e0b4d"},
+		{2, "moin-shop-web:2", ""},
+	} {
+		folder := a.deployDir("shop", d.number)
+		if err := os.MkdirAll(folder, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		compose := `{"services":{"web":{"image":"` + d.image + `","build":{"args":{"cache-key":"moin-shop"}}},"db":{"image":"moin-shop:3f2a9c1e0b4d"}},"volumes":{"data":{"name":"moin-shop_data"},"shared":{"name":"custom_shared"}}}`
+		base := `{"services":{"web":{"build":{"args":{"cache-key":"moin-shop"}}},"db":{"image":"postgres:17"}}}`
+		deploy := `{"kind":"build","deploy":{"number":` + strconv.Itoa(d.number) + `,"at":"2026-12-01T10:00:00Z","status":"ok"},"detected":{"service":"web","port":8080,"domains":["shop.example.com"],"image":"` + d.detImg + `","databases":[{"path":"/data/shop.db","host_path":"/var/lib/docker/volumes/moin-shop_data/_data/shop.db","host_folder":"/var/lib/docker/volumes/moin-shop_data/_data"}]}}`
+		for name, body := range map[string]string{"compose.json": compose, "base.json": base, "deploy.json": deploy} {
+			if err := os.WriteFile(filepath.Join(folder, name), []byte(body), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	appBody := `{"current":2,"volumes":{"data":"moin-shop_data"},"images":["moin-shop-web:1","moin-shop-web:2","moin-shop:3f2a9c1e0b4d","postgres:17"]}`
+	if err := os.WriteFile(a.appFile("shop"), []byte(appBody), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(a.routesDir(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(a.routesFile("shop"), []byte("http:\n  routers:\n    moin-shop:\n      service: moin-shop\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func TestUpgradeDropsAppPrefix(t *testing.T) {
+	dir := t.TempDir()
+	a := oldPrefixedApp(t, dir)
+	bin := fakeCommand(t, "docker", `dir=$(dirname "$0")
+echo "$*" >> "$dir/log"
+case "$1 $2" in
+"image ls") printf "moin-shop-web:1\nmoin-shop-web:2\nmoin-shop:3f2a9c1e0b4d\npostgres:17\n" ;;
+"volume ls") printf "moin-shop_data\ncustom_shared\n" ;;
+"inspect -f") exit 1 ;;
+esac
+`)
+	var out bytes.Buffer
+	if err := UpgradeHere(t.Context(), dir, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := out.String(); got != "Moving shop to the new names\n" {
+		t.Fatalf("output = %q, want one plain line", got)
+	}
+	log := readFile(filepath.Join(bin, "log"))
+	for _, want := range []string{
+		"tag -- moin-shop-web:1 shop-web:1",
+		"tag -- moin-shop-web:2 shop-web:2",
+		"tag -- moin-shop:3f2a9c1e0b4d shop:3f2a9c1e0b4d",
+	} {
+		if !strings.Contains(log, want) {
+			t.Errorf("docker log lacks %q:\n%s", want, log)
+		}
+	}
+	ordered := []string{
+		"image inspect --format {{.Id}} -- alpine:3",
+		"stop",
+		"volume create --label com.docker.compose.project=shop --label com.docker.compose.volume=data --label moin.app=shop shop_data",
+		"run --rm --network none -v moin-shop_data:/from:ro -v shop_data:/to alpine:3 sh -c",
+		"up -d --remove-orphans",
+		"volume rm moin-shop_data",
+		"image rm moin-shop-web:1",
+	}
+	at := 0
+	for _, want := range ordered {
+		i := strings.Index(log[at:], want)
+		if i < 0 {
+			t.Errorf("docker log lacks %q in order:\n%s", want, log)
+			continue
+		}
+		at += i + len(want)
+	}
+	for _, n := range []int{1, 2} {
+		body := readFile(filepath.Join(a.deployDir("shop", n), "compose.json"))
+		if strings.Contains(body, "moin-shop") || !strings.Contains(body, "shop_data") || !strings.Contains(body, "custom_shared") || !strings.Contains(body, "shop-web:"+strconv.Itoa(n)) || !strings.Contains(body, "shop:3f2a9c1e0b4d") {
+			t.Errorf("v%d compose.json = %s", n, body)
+		}
+		base := readFile(filepath.Join(a.deployDir("shop", n), "base.json"))
+		if strings.Contains(base, "moin-shop") || !strings.Contains(base, `"cache-key":"shop"`) {
+			t.Errorf("v%d base.json = %s", n, base)
+		}
+	}
+	saved, err := readDeploy(a.deployDir("shop", 1))
+	if err != nil || saved.Detected.Image != "shop:3f2a9c1e0b4d" {
+		t.Fatalf("v1 detected.image = %q, %v", saved.Detected.Image, err)
+	}
+	if got := saved.Detected.Databases[0]; got.HostFolder != "/var/lib/docker/volumes/shop_data/_data" || got.HostPath != "/var/lib/docker/volumes/shop_data/_data/shop.db" {
+		t.Errorf("v1 sqlite paths = %q, %q", got.HostFolder, got.HostPath)
+	}
+	appRaw := readFile(a.appFile("shop"))
+	if strings.Contains(appRaw, "volumes") || strings.Contains(appRaw, "moin-shop") {
+		t.Errorf("app.json still has old fields: %s", appRaw)
+	}
+	state, err := a.load("shop")
+	wantImages := []string{"postgres:17", "shop-web:1", "shop-web:2", "shop:3f2a9c1e0b4d"}
+	if err != nil || !slices.Equal(state.Images, wantImages) {
+		t.Fatalf("images = %v, %v, want %v", state.Images, err, wantImages)
+	}
+	routes := readFile(a.routesFile("shop"))
+	if strings.Contains(routes, "moin-shop") || !strings.Contains(routes, "shop:") {
+		t.Errorf("routes = %s", routes)
+	}
+
+	out.Reset()
+	if err := os.WriteFile(filepath.Join(bin, "log"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := UpgradeHere(t.Context(), dir, &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Len() != 0 {
+		t.Errorf("second run output = %q", out.String())
+	}
+	if log := strings.TrimSpace(readFile(filepath.Join(bin, "log"))); log != "ps -a -q --filter label=com.docker.compose.project=shop" {
+		t.Errorf("second run docker log = %q, want only startFromDeploys ps check", log)
+	}
+}
+
+func TestUpgradeKeepsOldVolumeWhenCopyFails(t *testing.T) {
+	dir := t.TempDir()
+	a := oldPrefixedApp(t, dir)
+	bin := fakeCommand(t, "docker", `dir=$(dirname "$0")
+echo "$*" >> "$dir/log"
+case "$1 $2" in
+"image ls") printf "moin-shop-web:1\nmoin-shop-web:2\nmoin-shop:3f2a9c1e0b4d\n" ;;
+"volume ls") printf "moin-shop_data\n" ;;
+"run --rm") echo "no space left on device" >&2; exit 1 ;;
+esac
+`)
+	err := UpgradeHere(t.Context(), dir, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "copy volume moin-shop_data to shop_data") {
+		t.Fatalf("err = %v, want copy failure", err)
+	}
+	log := readFile(filepath.Join(bin, "log"))
+	if strings.Contains(log, "volume rm moin-shop_data") || strings.Contains(log, "volume rm -f moin-shop_data") {
+		t.Fatalf("removed old volume after copy failed:\n%s", log)
+	}
+	if !strings.Contains(log, "volume rm -f shop_data") {
+		t.Errorf("did not clean up partial new volume:\n%s", log)
+	}
+	if !strings.Contains(log, " start") {
+		t.Errorf("did not restart app after copy failed:\n%s", log)
+	}
+	if body := readFile(a.composeJSON("shop")); !strings.Contains(body, "moin-shop_data") {
+		t.Errorf("compose.json changed despite copy failure: %s", body)
+	}
+	if body := readFile(a.appFile("shop")); !strings.Contains(body, "moin-shop_data") {
+		t.Errorf("app.json changed despite copy failure: %s", body)
+	}
+}
+
+func TestUpgradeStopsWhenNewVolumeHasNoLabel(t *testing.T) {
+	dir := t.TempDir()
+	a := oldPrefixedApp(t, dir)
+	bin := fakeCommand(t, "docker", `dir=$(dirname "$0")
+echo "$*" >> "$dir/log"
+case "$1 $2" in
+"image ls") printf "moin-shop-web:1\nmoin-shop-web:2\nmoin-shop:3f2a9c1e0b4d\n" ;;
+"volume ls") printf "moin-shop_data\nshop_data\n" ;;
+"volume inspect") printf "\n" ;;
+esac
+`)
+	err := UpgradeHere(t.Context(), dir, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "shop_data") || !strings.Contains(err.Error(), labelApp+"=shop") {
+		t.Fatalf("err = %v, want stop for existing unlabeled shop_data", err)
+	}
+	log := readFile(filepath.Join(bin, "log"))
+	for _, forbidden := range []string{" stop", "run --rm", "volume create", "volume rm"} {
+		if strings.Contains(log, forbidden) {
+			t.Errorf("touched volume or stopped app (%q):\n%s", forbidden, log)
+		}
+	}
+	if body := readFile(a.composeJSON("shop")); !strings.Contains(body, "moin-shop_data") {
+		t.Errorf("compose.json changed despite unlabeled volume: %s", body)
+	}
+	if body := readFile(a.appFile("shop")); !strings.Contains(body, "moin-shop_data") {
+		t.Errorf("app.json changed despite unlabeled volume: %s", body)
+	}
+}
+
+func TestUpgradeRefusesDeployWhileOldVolumesRemain(t *testing.T) {
+	dir := t.TempDir()
+	a := oldPrefixedApp(t, dir)
+	_, err := ApplyHere(t.Context(), dir, "shop", io.Discard)
+	want := "shop's data still has its old volume names: run `moin server update --server <server>` first"
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
+	}
+	if exists(a.deployDir("shop", 3)) {
+		t.Errorf("created deploy v3 despite old volume names")
+	}
+}
+
 func TestUpgradeMovesBucketBackups(t *testing.T) {
 	bucket := &fakeBucket{objects: map[string][]byte{
 		"moin/prod/shop/postgres-db/copies/20261201T100000Z-111111.dump.age":    []byte("pg"),

@@ -85,7 +85,7 @@ func appRoutes(app string, detected protocol.Detected, services map[string]any, 
 		service, _ := services[detected.Service].(map[string]any)
 		list = append(list, routes{
 			service: detected.Service,
-			router:  prefixed(app),
+			router:  app,
 			domains: detected.Domains,
 			instant: detected.Instant,
 			servers: servers(app, detected.Service, service, detected.Port),
@@ -96,7 +96,7 @@ func appRoutes(app string, detected protocol.Detected, services map[string]any, 
 		service, _ := services[other].(map[string]any)
 		list = append(list, routes{
 			service: other,
-			router:  prefixed(app) + "-svc-" + other,
+			router:  app + "-svc-" + other,
 			domains: detected.ServiceDomains[other],
 			servers: servers(app, other, service, servicePort("", service)),
 			users:   users,

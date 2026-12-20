@@ -169,7 +169,7 @@ func (a *apps) newRecord(start protocol.DeployStart) DeployRecord {
 		Image:   start.ImageName,
 	}
 	if start.ImageName != "" {
-		record.ImageID = strings.TrimPrefix(start.Image, prefixed(start.App)+":")
+		record.ImageID = strings.TrimPrefix(start.Image, start.App+":")
 	}
 	switch {
 	case start.SourceFile != "":

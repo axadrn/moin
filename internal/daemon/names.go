@@ -4,10 +4,10 @@ import (
 	"cmp"
 	"encoding/json"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/axadrn/moin/internal/build"
-	"github.com/axadrn/moin/protocol"
 )
 
 const (
@@ -24,7 +24,12 @@ const (
 	labelApp   = ourName + ".app"
 )
 
-func prefixed(app string) string { return ourName + "-" + app }
+var imageIDPattern = regexp.MustCompile(`^[0-9a-f]{12}$`)
+
+func isPinnedImage(app, image string) bool {
+	id, ok := strings.CutPrefix(image, app+":")
+	return ok && imageIDPattern.MatchString(id)
+}
 
 func tempName(what string) string { return ourName + "-" + what }
 
@@ -39,45 +44,7 @@ func serverCommand(server string, words ...string) string {
 	return strings.Join(append(line, "--server", cmp.Or(server, "<server>")), " ")
 }
 
-func (a *apps) volumeName(app, volume string) string {
-	state, _ := a.load(app)
-	if name := state.Volumes[volume]; name != "" {
-		return name
-	}
-	name := prefixed(app) + "_" + volume
-	_ = a.change(app, func(state *App) error {
-		if state.Volumes == nil {
-			state.Volumes = map[string]string{}
-		}
-		state.Volumes[volume] = name
-		return nil
-	})
-	return name
-}
-
-func (a *apps) volumeNames(app string) []string {
-	state, _ := a.load(app)
-	var out []string
-	for _, name := range state.Volumes {
-		out = append(out, name)
-	}
-	return out
-}
-
-func pinNames(config map[string]any, app string, volume func(string) string) {
-	volumes, _ := config["volumes"].(map[string]any)
-	for key, item := range volumes {
-		spec, _ := item.(map[string]any)
-		if spec == nil {
-			spec = map[string]any{}
-			volumes[key] = spec
-		}
-		current, _ := spec["name"].(string)
-		if spec["external"] == true || current != "" && current != app+"_"+key {
-			continue
-		}
-		spec["name"] = volume(key)
-	}
+func pinNames(config map[string]any, app string) {
 	networks, _ := config["networks"].(map[string]any)
 	for key, item := range networks {
 		spec, _ := item.(map[string]any)
@@ -106,7 +73,7 @@ func pinNames(config map[string]any, app string, volume func(string) string) {
 	}
 }
 
-func (a *apps) pinFile(start protocol.DeployStart, composeJSON string) error {
+func (a *apps) pinFile(app, composeJSON string) error {
 	body, err := os.ReadFile(composeJSON)
 	if err != nil {
 		return err
@@ -115,7 +82,7 @@ func (a *apps) pinFile(start protocol.DeployStart, composeJSON string) error {
 	if err := json.Unmarshal(body, &config); err != nil {
 		return err
 	}
-	pinNames(config, start.App, func(volume string) string { return a.volumeName(start.App, volume) })
+	pinNames(config, app)
 	body, err = json.MarshalIndent(config, "", "  ")
 	if err != nil {
 		return err

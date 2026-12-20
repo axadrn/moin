@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"maps"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -96,6 +95,9 @@ func (a *apps) runDeploy(ctx context.Context, b *backups, deploy *protocol.Deplo
 		return protocol.Detected{}, errors.New("invalid deploy number")
 	}
 	defer a.lock(deploy.App)()
+	if err := a.checkPrefixVolumes(deploy.App); err != nil {
+		return protocol.Detected{}, err
+	}
 	if deploy.Number == 0 {
 		deploy.Number = a.nextNumber(deploy.App)
 	}
@@ -189,7 +191,7 @@ func (a *apps) rollBack(ctx context.Context, d *deployRun) error {
 }
 
 func (a *apps) prepareDeploy(ctx context.Context, d *deployRun) error {
-	pull := d.start.Image != "" && !strings.HasPrefix(d.start.Image, prefixed(d.start.App)+":")
+	pull := d.start.Image != "" && !isPinnedImage(d.start.App, d.start.Image)
 	err := a.fetch(ctx, d)
 	if err != nil {
 		return err
@@ -286,7 +288,7 @@ func (a *apps) writeCompose(ctx context.Context, d *deployRun) error {
 	if err != nil {
 		return err
 	}
-	err = a.pinFile(d.start, d.composeJSON)
+	err = a.pinFile(d.start.App, d.composeJSON)
 	if err != nil {
 		return err
 	}
@@ -448,7 +450,7 @@ func (a *apps) afterStart(ctx context.Context, d *deployRun) {
 		}
 	}
 	logDatabases(d.detected, d.logf)
-	a.prune(ctx, d.start.App)
+	a.prune(d.start.App)
 	a.cleanup(ctx, d.start.App)
 }
 
@@ -579,7 +581,7 @@ func (a *apps) pinImages(ctx context.Context, d *deployRun) error {
 		service, _ := services[name].(map[string]any)
 		built, _ := base[name].(map[string]any)
 		image, _ := service["image"].(string)
-		if image == "" || built["build"] != nil || strings.HasPrefix(image, prefixed(app)+":") {
+		if image == "" || built["build"] != nil || isPinnedImage(app, image) {
 			continue
 		}
 		pin = append(pin, name)
@@ -619,7 +621,7 @@ func (a *apps) pull(ctx context.Context, d *deployRun) error {
 
 var imagePattern = regexp.MustCompile(`"image": "([^"]+)"`)
 
-func (a *apps) prune(ctx context.Context, app string) {
+func (a *apps) prune(app string) {
 	a.rememberImages(app)
 	entries, _ := os.ReadDir(a.deploysDir(app))
 	current := a.current(app)
@@ -648,25 +650,9 @@ func (a *apps) prune(ctx context.Context, app string) {
 			a.keepRecordOnly(app, number)
 		}
 	}
-	used := map[string]bool{}
 	for _, deploy := range deploys {
 		if !kept[deploy.Number] {
 			_ = os.RemoveAll(a.deployDir(app, deploy.Number))
-		}
-	}
-	for number := range kept {
-		body, _ := os.ReadFile(filepath.Join(a.deployDir(app, number), "compose.json"))
-		for _, image := range imagePattern.FindAllStringSubmatch(string(body), -1) {
-			used[image[1]] = true
-		}
-	}
-	images, err := a.output(ctx, "docker", "image", "ls", "--format", "{{.Repository}}:{{.Tag}}", "--filter", "reference="+prefixed(app)+"-*")
-	if err != nil {
-		return
-	}
-	for _, image := range strings.Fields(images) {
-		if !used[image] {
-			_ = exec.CommandContext(ctx, "docker", "image", "rm", image).Run()
 		}
 	}
 }

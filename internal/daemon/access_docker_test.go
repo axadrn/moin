@@ -30,11 +30,10 @@ func checkResolved(t *testing.T, compose string, env map[string]string) (string,
 	if err != nil {
 		return "", err
 	}
-	pinNames(config, "web", func(volume string) string { return a.volumeName("web", volume) })
+	pinNames(config, "web")
 	box := appRoom{
 		dataDir:    resolved(filepath.Join(a.appDir("web"), "volumes")),
 		deploysDir: resolved(filepath.Join(a.appDir("web"), "deploys")),
-		volumes:    a.volumeNames("web"),
 		project:    "web",
 		writable:   writableFolders(config),
 	}
@@ -62,7 +61,7 @@ func TestAppRoomRefused(t *testing.T) {
 		{name: "time zone writable", service: "    volumes: [/etc/localtime:/etc/localtime]\n", want: "mounts /etc/localtime"},
 		{name: "bind volume", service: "    volumes: [root:/x]\n", top: "volumes:\n  root:\n    driver_opts:\n      type: none\n      o: rbind\n      device: /\n", want: "driver_opts is not allowed"},
 		{name: "disk volume", service: "    volumes: [disk:/x]\n", top: "volumes:\n  disk:\n    driver_opts:\n      type: ext4\n      device: /dev/sda1\n", want: "driver_opts is not allowed"},
-		{name: "another app's volume", service: "    volumes: [data:/x]\n", top: "volumes:\n  data:\n    name: moin-shop_data\n", want: "not the app's"},
+		{name: "another app's volume", service: "    volumes: [data:/x]\n", top: "volumes:\n  data:\n    name: shop_data\n", want: "not the app's"},
 		{name: "another app's network", service: "    networks: [db]\n", top: "networks:\n  db:\n    name: shop_default\n    external: true\n", want: "joins shop_default"},
 		{name: "secret file", service: "    secrets: [s]\n", top: "secrets:\n  s:\n    file: /var/run/docker.sock\n", want: "file is not allowed"},
 		{name: "config file", service: "    configs: [c]\n", top: "configs:\n  c:\n    file: /etc/shadow\n", want: "file is not allowed"},

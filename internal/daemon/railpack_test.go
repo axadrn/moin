@@ -35,7 +35,7 @@ func TestRailpackPrepareArgs(t *testing.T) {
 func TestRailpackSecrets(t *testing.T) {
 	build := func(env map[string]string) (map[string]any, string) {
 		config := map[string]any{}
-		service := map[string]any{"build": map[string]any{"args": map[string]any{"cache-key": "moin-shop"}}}
+		service := map[string]any{"build": map[string]any{"args": map[string]any{"cache-key": "shop"}}}
 		railpackSecrets(config, service, env)
 		config["services"] = map[string]any{"web": service}
 		body, _ := json.Marshal(config)
@@ -47,7 +47,7 @@ func TestRailpackSecrets(t *testing.T) {
 	if strings.Contains(one, "first-value") {
 		t.Fatalf("compose holds a value: %s", one)
 	}
-	for _, want := range []string{`"API_KEY":{"environment":"API_KEY"}`, `"secrets":["API_KEY","MODE"]`, `"cache-key":"moin-shop"`} {
+	for _, want := range []string{`"API_KEY":{"environment":"API_KEY"}`, `"secrets":["API_KEY","MODE"]`, `"cache-key":"shop"`} {
 		if !strings.Contains(one, want) {
 			t.Errorf("compose lacks %s: %s", want, one)
 		}
@@ -57,7 +57,7 @@ func TestRailpackSecrets(t *testing.T) {
 		t.Error("secrets-hash must change with a value")
 	}
 	config := map[string]any{}
-	service := map[string]any{"image": "moin-shop-web:2"}
+	service := map[string]any{"image": "shop-web:2"}
 	railpackSecrets(config, service, map[string]string{"A": "b"})
 	if len(config) != 0 || service["build"] != nil {
 		t.Errorf("a service not built gets no secrets: %v %v", config, service)

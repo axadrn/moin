@@ -8,12 +8,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -46,6 +48,10 @@ func UpgradeHere(ctx context.Context, dir string, out io.Writer) error {
 		failed = append(failed, fmt.Errorf("move the backups in the bucket: %w", err))
 	}
 	for _, app := range moved {
+		if err := a.dropAppPrefix(ctx, app, out); err != nil {
+			failed = append(failed, fmt.Errorf("move %s to the new names: %w", app, err))
+			continue
+		}
 		if err := a.startFromDeploys(ctx, app, out); err != nil {
 			failed = append(failed, fmt.Errorf("%s still mounts files from its old folder: %w. Start it again: `%s`", app, err, appCommand(app, "app", "restart")))
 		}
@@ -391,6 +397,480 @@ func renameNestedKey(path, parent, from, to string) error {
 	}
 	delete(child, from)
 	return writeState(path, doc)
+}
+
+const copyVolumeImage = "alpine:3"
+
+const copyVolumeScript = `set -e
+rm -rf /to/* /to/.[!.]* /to/..?*
+cp -a /from/. /to/
+chown "$(stat -c '%u:%g' /from)" /to
+chmod "$(stat -c '%a' /from)" /to
+list() {
+	cd "$1"
+	find . -type f -exec stat -c 'F %u:%g %a %s %n' {} +
+	find . ! -type f -exec stat -c '%F %u:%g %a %n' {} +
+}
+list /from | LC_ALL=C sort > /tmp/from
+list /to | LC_ALL=C sort > /tmp/to
+cmp -s /tmp/from /tmp/to`
+
+type volumeMove struct {
+	key     string
+	oldName string
+	newName string
+}
+
+type prefixWork struct {
+	volumes       []volumeMove
+	images        []string
+	appVolumesKey bool
+	cacheKey      bool
+	oldRoutes     bool
+	oldPaths      bool
+}
+
+func (w prefixWork) empty() bool {
+	return len(w.volumes) == 0 && len(w.images) == 0 && !w.appVolumesKey && !w.cacheKey && !w.oldRoutes && !w.oldPaths
+}
+
+func isOldAppImage(app, image string) bool {
+	old := ourName + "-" + app
+	return strings.HasPrefix(image, old+":") || strings.HasPrefix(image, old+"-")
+}
+
+func decodeJSONMap(path string) (map[string]any, error) {
+	body, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	dec := json.NewDecoder(bytes.NewReader(body))
+	dec.UseNumber()
+	var doc map[string]any
+	if err := dec.Decode(&doc); err != nil {
+		return nil, err
+	}
+	return doc, nil
+}
+
+func (a *apps) findPrefixWork(app string) (prefixWork, error) {
+	var work prefixWork
+	oldPrefix := ourName + "-" + app
+	vols := map[string]volumeMove{}
+	imgs := map[string]bool{}
+
+	doc, err := decodeJSONMap(a.appFile(app))
+	if err != nil {
+		return work, err
+	}
+	if raw, ok := doc["volumes"]; ok {
+		work.appVolumesKey = true
+		if entries, ok := raw.(map[string]any); ok {
+			for key, val := range entries {
+				if name, _ := val.(string); name == oldPrefix+"_"+key {
+					vols[key] = volumeMove{key: key, oldName: name, newName: app + "_" + key}
+				}
+			}
+		}
+	}
+	if list, ok := doc["images"].([]any); ok {
+		for _, item := range list {
+			if image, _ := item.(string); isOldAppImage(app, image) {
+				imgs[image] = true
+			}
+		}
+	}
+
+	entries, err := os.ReadDir(a.deploysDir(app))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return work, err
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		dir := filepath.Join(a.deploysDir(app), entry.Name())
+		compose, err := decodeJSONMap(filepath.Join(dir, "compose.json"))
+		if err != nil {
+			return work, err
+		}
+		if entries, ok := compose["volumes"].(map[string]any); ok {
+			for key, item := range entries {
+				spec, _ := item.(map[string]any)
+				if name, _ := spec["name"].(string); name == oldPrefix+"_"+key {
+					vols[key] = volumeMove{key: key, oldName: name, newName: app + "_" + key}
+				}
+			}
+		}
+		if services, ok := compose["services"].(map[string]any); ok {
+			for _, item := range services {
+				service, _ := item.(map[string]any)
+				if image, _ := service["image"].(string); isOldAppImage(app, image) {
+					imgs[image] = true
+				}
+				if hasCacheKey(service, oldPrefix) {
+					work.cacheKey = true
+				}
+			}
+		}
+		base, err := decodeJSONMap(filepath.Join(dir, "base.json"))
+		if err != nil {
+			return work, err
+		}
+		if services, ok := base["services"].(map[string]any); ok {
+			for _, item := range services {
+				service, _ := item.(map[string]any)
+				if hasCacheKey(service, oldPrefix) {
+					work.cacheKey = true
+				}
+			}
+		}
+		saved, err := readDeploy(dir)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return work, err
+		}
+		if isOldAppImage(app, saved.Detected.Image) {
+			imgs[saved.Detected.Image] = true
+		}
+		for _, database := range saved.Detected.Databases {
+			if strings.Contains(database.HostFolder, "/"+oldPrefix+"_") {
+				work.oldPaths = true
+			}
+		}
+	}
+
+	if body, err := os.ReadFile(a.routesFile(app)); err == nil && bytes.Contains(body, []byte(oldPrefix)) {
+		work.oldRoutes = true
+	}
+	for _, key := range slices.Sorted(maps.Keys(vols)) {
+		work.volumes = append(work.volumes, vols[key])
+	}
+	work.images = slices.Sorted(maps.Keys(imgs))
+	return work, nil
+}
+
+func hasCacheKey(service map[string]any, want string) bool {
+	build, _ := service["build"].(map[string]any)
+	args, _ := build["args"].(map[string]any)
+	key, _ := args["cache-key"].(string)
+	return key == want
+}
+
+func (a *apps) checkPrefixVolumes(app string) error {
+	work, err := a.findPrefixWork(app)
+	if err != nil {
+		return err
+	}
+	if len(work.volumes) == 0 {
+		return nil
+	}
+	config, _ := readConfig()
+	return fmt.Errorf("%s's data still has its old volume names: run `%s` first", app, serverCommand(config.Name, "server", "update"))
+}
+
+func (a *apps) dropAppPrefix(ctx context.Context, app string, out io.Writer) error {
+	defer a.lockSaying(app, out)()
+	work, err := a.findPrefixWork(app)
+	if err != nil || work.empty() {
+		return err
+	}
+	fmt.Fprintf(out, "Moving %s to the new names\n", app)
+
+	retagged, err := a.retagOldImages(ctx, work.images)
+	if err != nil {
+		return err
+	}
+	copied, err := a.copyAppVolumes(ctx, app, work.volumes)
+	if err != nil {
+		return err
+	}
+	hasLiveCompose := a.current(app) > 0 && exists(a.composeJSON(app))
+	stopped := len(copied) > 0 && hasLiveCompose && !a.stoppedOnPurpose(app)
+	if err := a.rewriteAppNoPrefix(app); err != nil {
+		if stopped {
+			return fmt.Errorf("%w. Start it again: `%s`", err, appCommand(app, "app", "restart"))
+		}
+		return err
+	}
+	if hasLiveCompose {
+		if err := a.writeRoutes(app); err != nil {
+			if stopped {
+				return fmt.Errorf("write routes for %s: %w. Start it again: `%s`", app, err, appCommand(app, "app", "restart"))
+			}
+			return fmt.Errorf("write routes for %s: %w", app, err)
+		}
+	}
+	if hasLiveCompose && !a.stoppedOnPurpose(app) && (len(copied) > 0 || len(retagged) > 0) {
+		if err := a.upApp(ctx, app, a.composeJSON(app), a.live(app), func(string, ...any) {}, "up", "-d", "--remove-orphans", "--force-recreate"); err != nil {
+			return fmt.Errorf("start %s: %w. Start it again: `%s`", app, err, appCommand(app, "app", "restart"))
+		}
+		if err := a.connectProxy(ctx); err != nil {
+			return fmt.Errorf("connect the proxy for %s: %w. Start it again: `%s`", app, err, appCommand(app, "app", "restart"))
+		}
+	}
+	if hasLiveCompose && a.stoppedOnPurpose(app) && len(copied) > 0 {
+		_, _ = a.output(ctx, "docker", a.composeArgs(app, a.composeJSON(app), "rm", "-f")...)
+	}
+	for _, v := range copied {
+		if _, err := a.output(ctx, "docker", "volume", "rm", v.oldName); err != nil {
+			fmt.Fprintf(out, "Could not remove old volume %s: %v. Remove it with `docker volume rm %s`\n", v.oldName, err, v.oldName)
+		}
+	}
+	for _, oldImg := range retagged {
+		_, _ = a.output(ctx, "docker", "image", "rm", oldImg)
+	}
+	return nil
+}
+
+func (a *apps) retagOldImages(ctx context.Context, images []string) ([]string, error) {
+	if len(images) == 0 {
+		return nil, nil
+	}
+	listed, err := a.output(ctx, "docker", "image", "ls", "--format", "{{.Repository}}:{{.Tag}}")
+	if err != nil {
+		return nil, err
+	}
+	present := map[string]bool{}
+	for _, img := range strings.Fields(listed) {
+		present[img] = true
+	}
+	var retagged []string
+	for _, oldImg := range images {
+		if !present[oldImg] {
+			continue
+		}
+		newImg := strings.TrimPrefix(oldImg, ourName+"-")
+		if _, err := a.output(ctx, "docker", "tag", "--", oldImg, newImg); err != nil {
+			return nil, fmt.Errorf("retag %s to %s: %w", oldImg, newImg, err)
+		}
+		retagged = append(retagged, oldImg)
+	}
+	return retagged, nil
+}
+
+func (a *apps) checkVolumeOwner(ctx context.Context, app, name string) error {
+	owner, err := a.output(ctx, "docker", "volume", "inspect", "-f", `{{index .Labels "`+labelApp+`"}}`, name)
+	if err != nil {
+		return fmt.Errorf("inspect volume %s: %w", name, err)
+	}
+	if strings.TrimSpace(owner) != app {
+		config, _ := readConfig()
+		return fmt.Errorf("volume %s already exists without label %s=%s; move or remove it, then run `%s` again", name, labelApp, app, serverCommand(config.Name, "server", "update"))
+	}
+	return nil
+}
+
+func (a *apps) ensureImage(ctx context.Context, image string) error {
+	if _, err := a.output(ctx, "docker", "image", "inspect", "--format", "{{.Id}}", "--", image); err == nil {
+		return nil
+	}
+	if _, err := a.output(ctx, "docker", "pull", image); err != nil {
+		return fmt.Errorf("pull %s to copy volumes: %w", image, err)
+	}
+	return nil
+}
+
+func (a *apps) copyAppVolumes(ctx context.Context, app string, volumes []volumeMove) ([]volumeMove, error) {
+	if len(volumes) == 0 {
+		return nil, nil
+	}
+	listed, err := a.output(ctx, "docker", "volume", "ls", "--format", "{{.Name}}")
+	if err != nil {
+		return nil, err
+	}
+	present := map[string]bool{}
+	for _, name := range strings.Fields(listed) {
+		present[name] = true
+	}
+	var toCopy []volumeMove
+	for _, v := range volumes {
+		if present[v.oldName] {
+			toCopy = append(toCopy, v)
+		}
+	}
+	if len(toCopy) == 0 {
+		return nil, nil
+	}
+	for _, v := range toCopy {
+		if !present[v.newName] {
+			continue
+		}
+		if err := a.checkVolumeOwner(ctx, app, v.newName); err != nil {
+			return nil, err
+		}
+	}
+	if err := a.ensureImage(ctx, copyVolumeImage); err != nil {
+		return nil, err
+	}
+	hasLiveCompose := a.current(app) > 0 && exists(a.composeJSON(app))
+	running := hasLiveCompose && !a.stoppedOnPurpose(app)
+	cleanupCtx := context.WithoutCancel(ctx)
+	restartOld := func() {
+		if running {
+			c, cancel := context.WithTimeout(cleanupCtx, 10*time.Minute)
+			defer cancel()
+			_, _ = a.output(c, "docker", a.composeArgs(app, a.composeJSON(app), "start")...)
+		}
+	}
+	if hasLiveCompose {
+		if _, err := a.output(ctx, "docker", a.composeArgs(app, a.composeJSON(app), "stop")...); err != nil {
+			restartOld()
+			return nil, fmt.Errorf("stop %s: %w", app, err)
+		}
+	}
+	var created []string
+	cleanupCreated := func() {
+		for _, name := range created {
+			c, cancel := context.WithTimeout(cleanupCtx, 10*time.Minute)
+			defer cancel()
+			_, _ = a.output(c, "docker", "volume", "rm", "-f", name)
+		}
+	}
+	for _, v := range toCopy {
+		if !present[v.newName] {
+			_, err := a.output(ctx, "docker", "volume", "create",
+				"--label", "com.docker.compose.project="+app,
+				"--label", "com.docker.compose.volume="+v.key,
+				"--label", labelApp+"="+app,
+				v.newName)
+			if err != nil {
+				cleanupCreated()
+				restartOld()
+				return nil, fmt.Errorf("create volume %s: %w", v.newName, err)
+			}
+			created = append(created, v.newName)
+		}
+		_, err := a.output(ctx, "docker", "run", "--rm", "--network", "none",
+			"-v", v.oldName+":/from:ro",
+			"-v", v.newName+":/to",
+			copyVolumeImage, "sh", "-c", copyVolumeScript)
+		if err != nil {
+			cleanupCreated()
+			restartOld()
+			return nil, fmt.Errorf("copy volume %s to %s: %w", v.oldName, v.newName, err)
+		}
+	}
+	return toCopy, nil
+}
+
+func (a *apps) rewriteAppNoPrefix(app string) error {
+	oldPrefix := ourName + "-" + app
+	entries, err := os.ReadDir(a.deploysDir(app))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		dir := filepath.Join(a.deploysDir(app), entry.Name())
+		if err := rewriteComposeNoPrefix(filepath.Join(dir, "compose.json"), app, oldPrefix); err != nil {
+			return err
+		}
+		if err := rewriteBaseNoPrefix(filepath.Join(dir, "base.json"), app, oldPrefix); err != nil {
+			return err
+		}
+		if _, err := readDeploy(dir); errors.Is(err, os.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return err
+		}
+		if err := changeDeploy(dir, func(r *deployJSON) {
+			if isOldAppImage(app, r.Detected.Image) {
+				r.Detected.Image = strings.TrimPrefix(r.Detected.Image, ourName+"-")
+			}
+			for i := range r.Detected.Databases {
+				database := &r.Detected.Databases[i]
+				database.HostPath = strings.Replace(database.HostPath, "/"+oldPrefix+"_", "/"+app+"_", 1)
+				database.HostFolder = strings.Replace(database.HostFolder, "/"+oldPrefix+"_", "/"+app+"_", 1)
+			}
+		}); err != nil {
+			return err
+		}
+	}
+	if !exists(a.appFile(app)) {
+		return nil
+	}
+	return a.change(app, func(state *App) error {
+		var updated []string
+		for _, img := range state.Images {
+			if isOldAppImage(app, img) {
+				img = strings.TrimPrefix(img, ourName+"-")
+			}
+			if !slices.Contains(updated, img) {
+				updated = append(updated, img)
+			}
+		}
+		slices.Sort(updated)
+		state.Images = updated
+		return nil
+	})
+}
+
+func rewriteComposeNoPrefix(path, app, oldPrefix string) error {
+	doc, err := decodeJSONMap(path)
+	if err != nil || doc == nil {
+		return err
+	}
+	changed := false
+	if volumes, ok := doc["volumes"].(map[string]any); ok {
+		for key, item := range volumes {
+			spec, _ := item.(map[string]any)
+			if name, _ := spec["name"].(string); name == oldPrefix+"_"+key {
+				spec["name"] = app + "_" + key
+				changed = true
+			}
+		}
+	}
+	if services, ok := doc["services"].(map[string]any); ok {
+		for _, item := range services {
+			service, _ := item.(map[string]any)
+			if image, _ := service["image"].(string); isOldAppImage(app, image) {
+				service["image"] = strings.TrimPrefix(image, ourName+"-")
+				changed = true
+			}
+			if rewriteCacheKey(service, oldPrefix, app) {
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return writeState(path, doc)
+}
+
+func rewriteBaseNoPrefix(path, app, oldPrefix string) error {
+	doc, err := decodeJSONMap(path)
+	if err != nil || doc == nil {
+		return err
+	}
+	changed := false
+	if services, ok := doc["services"].(map[string]any); ok {
+		for _, item := range services {
+			service, _ := item.(map[string]any)
+			if rewriteCacheKey(service, oldPrefix, app) {
+				changed = true
+			}
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return writeState(path, doc)
+}
+
+func rewriteCacheKey(service map[string]any, oldPrefix, app string) bool {
+	build, _ := service["build"].(map[string]any)
+	args, _ := build["args"].(map[string]any)
+	if key, _ := args["cache-key"].(string); key == oldPrefix {
+		args["cache-key"] = app
+		return true
+	}
+	return false
 }
 
 func moveBucketBackups(ctx context.Context, out io.Writer) error {

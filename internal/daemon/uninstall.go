@@ -51,7 +51,8 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 			if err != nil {
 				return nil, fmt.Errorf("remove %s: %w", app, err)
 			}
-			for _, volume := range a.volumeNames(app) {
+			volumes, _ := a.output(ctx, "docker", "volume", "ls", "--filter", "label=com.docker.compose.project="+app, "--format", "{{.Name}}")
+			for _, volume := range strings.Fields(volumes) {
 				_, _ = a.output(ctx, "docker", "volume", "rm", "-f", volume)
 			}
 		}

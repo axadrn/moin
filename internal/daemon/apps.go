@@ -82,7 +82,7 @@ func (a *apps) remove(ctx context.Context, app string) ([]string, error) {
 	}
 	_ = os.RemoveAll(a.deploysDir(app))
 	err = a.change(app, func(state *App) error {
-		*state = App{Volumes: state.Volumes, Images: state.Images}
+		*state = App{Images: state.Images}
 		return nil
 	})
 	if err != nil {

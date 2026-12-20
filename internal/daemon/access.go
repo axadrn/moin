@@ -102,7 +102,6 @@ var timeFiles = []string{"/etc/localtime", "/etc/timezone"}
 type appRoom struct {
 	dataDir       string
 	deploysDir    string
-	volumes       []string
 	project       string
 	envFile       string
 	mounts        []string
@@ -148,7 +147,6 @@ func (a *apps) roomOf(d *deployRun, config map[string]any) appRoom {
 	room := appRoom{
 		dataDir:       resolved(filepath.Join(a.appDir(app), "volumes")),
 		deploysDir:    resolved(a.deploysDir(app)),
-		volumes:       a.volumeNames(app),
 		project:       d.start.App,
 		envFile:       a.envFile(app),
 		proxyNetworks: proxyNetworks(config, d.detected),
@@ -178,7 +176,7 @@ func (r appRoom) check(config map[string]any) string {
 	}
 	volumes, _ := config["volumes"].(map[string]any)
 	for _, key := range sortedKeys(volumes) {
-		if reason := r.checkVolume(volumes[key]); reason != "" {
+		if reason := r.checkVolume(key, volumes[key]); reason != "" {
 			return "volume " + key + ": " + reason
 		}
 	}
@@ -227,12 +225,12 @@ func (r appRoom) checkNetwork(key string, value any) string {
 	return ""
 }
 
-func (r appRoom) checkVolume(value any) string {
+func (r appRoom) checkVolume(key string, value any) string {
 	volume, _ := value.(map[string]any)
 	if reason := onlyKeys(volume, "name", "labels"); reason != "" {
 		return reason
 	}
-	if name, _ := volume["name"].(string); !slices.Contains(r.volumes, name) {
+	if name, _ := volume["name"].(string); name != "" && name != r.project+"_"+key {
 		return "the name " + name + " is not the app's"
 	}
 	return ""

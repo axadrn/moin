@@ -50,7 +50,7 @@ func (a *apps) composeFile(app string, number int) (string, error) {
 		service, _ := item.(map[string]any)
 		baseService, _ := baseServices[name].(map[string]any)
 		image, _ := service["image"].(string)
-		if tag, _ := baseService["image"].(string); tag != "" && image != detected.Image && strings.HasPrefix(image, prefixed(app)+":") {
+		if tag, _ := baseService["image"].(string); tag != "" && image != detected.Image && isPinnedImage(app, image) {
 			service["image"] = tag
 		}
 		buildAgain(app, name, service, baseService, detected.Kind == "railpack")
@@ -137,7 +137,7 @@ func walkStrings(value any, see func(string)) {
 
 func buildAgain(app, name string, service, baseService map[string]any, railpack bool) {
 	image, _ := service["image"].(string)
-	built := image == "" || strings.HasPrefix(image, prefixed(app)+"-"+name+":")
+	built := image == "" || strings.HasPrefix(image, app+"-"+name+":")
 	build, _ := service["build"].(map[string]any)
 	if build == nil {
 		build, _ = baseService["build"].(map[string]any)
@@ -236,7 +236,7 @@ func addProxy(app string, config map[string]any, routes []routes) error {
 		configs = map[string]any{}
 		config["configs"] = configs
 	}
-	configs[prefixed(app)+"-routes"] = map[string]any{"content": escape(string(body))}
+	configs[app+"-routes"] = map[string]any{"content": escape(string(body))}
 	command := []any{}
 	for _, flag := range proxyFlags("direct", "") {
 		command = append(command, flag)
@@ -246,7 +246,7 @@ func addProxy(app string, config map[string]any, routes []routes) error {
 		"command":  command,
 		"ports":    []any{"80:80", "443:443"},
 		"volumes":  []any{"./traefik:/data"},
-		"configs":  []any{map[string]any{"source": prefixed(app) + "-routes", "target": "/routes/" + app + ".yml"}},
+		"configs":  []any{map[string]any{"source": app + "-routes", "target": "/routes/" + app + ".yml"}},
 		"networks": networks,
 		"restart":  "unless-stopped",
 	}
