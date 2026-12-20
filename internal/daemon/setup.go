@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"regexp"
 
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/protocol"
 )
 
 var daemonUnit = `[Unit]
@@ -49,23 +49,15 @@ func SetUpHere(ctx context.Context, name string) error {
 	return nil
 }
 
-var serverName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$`)
-
-var newServerName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
-
-func CheckServerName(name string) error {
-	if !newServerName.MatchString(name) {
-		return fmt.Errorf("%q cannot name a server: lowercase letters, digits and dashes, at most 63, starting and ending with a letter or digit", name)
-	}
-	return nil
-}
-
 func nameServer(name string) error {
 	config, err := readConfig()
-	if err != nil || config.Name != "" {
+	if err != nil {
 		return err
 	}
-	if err := CheckServerName(name); err != nil {
+	if config.Name != "" {
+		return protocol.CheckName(config.Name)
+	}
+	if err := protocol.CheckName(name); err != nil {
 		return err
 	}
 	return changeConfig(func(config *Config) error {

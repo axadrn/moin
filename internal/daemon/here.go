@@ -45,8 +45,8 @@ type Result struct {
 }
 
 func DeployHere(ctx context.Context, dir string, d Deploy, out io.Writer) (Result, error) {
-	if !protocol.ValidAppName(d.App) {
-		return Result{}, fmt.Errorf("%q is not a valid app name: lowercase letters, digits and dashes", d.App)
+	if err := protocol.CheckName(d.App); err != nil {
+		return Result{}, err
 	}
 	a := newApps(dir)
 	start := a.newStart(d.App)
@@ -299,21 +299,12 @@ func runTo(ctx context.Context, stdout, stderr io.Writer, stdin io.Reader, name 
 
 var ErrNoApp = errors.New("no such app on this server")
 
-func ValidServerName(name string) bool { return serverName.MatchString(name) }
-
 func (a *apps) mustHave(app string) error {
-	if err := checkAppName(app); err != nil {
+	if err := protocol.CheckName(app); err != nil {
 		return err
 	}
 	if a.current(app) == 0 {
 		return fmt.Errorf("%w: %s", ErrNoApp, app)
-	}
-	return nil
-}
-
-func checkAppName(app string) error {
-	if !protocol.ValidAppName(app) {
-		return fmt.Errorf("%q is not a valid app name: lowercase letters, digits and dashes", app)
 	}
 	return nil
 }

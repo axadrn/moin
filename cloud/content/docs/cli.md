@@ -38,6 +38,10 @@ Every command for one app names it with `--app` and its server with `--server`: 
 - A server is known by its own name, like `my-server`. The name lives on the server. `moin server add <user@host>` adds it to this computer. Only names this computer has work. Any other word stops with the names this computer has.
 - moin keeps your servers in `~/.config/moin/servers`, one per line: the name, how this computer reaches it with `ssh` (like `root@203.0.113.7`), and its tailnet address once `moin server secure` closed public SSH. Your servers know which app runs where. moin asks them.
 
+### Names
+
+Servers, apps, SSH keys and networks follow one rule: lowercase letters, digits and dashes, 1 to 63 characters, starting and ending with a letter or digit.
+
 ## When you leave out --server or --app
 
 You typed `moin app logs` and forgot which app. On a terminal, moin asks. One question at a time, like this:
@@ -163,7 +167,7 @@ In the terminal UI the same lines show on the Servers tab.
 | Command | What it does | Example |
 | --- | --- | --- |
 | `moin server` | Your servers, the moin version on each and whether it reports to moin cloud. An outdated server says `outdated`, with `moin update`. `--json` prints JSON. | `moin server --json` |
-| `moin server add <user@host>` | Add a server: `user@host`, an IP, a tailnet name or a name from `~/.ssh/config`. Added by its tailnet name, moin keeps its `100.x.y.z` address. A server with moin says its name. A server with an older moin gets this CLI's version after a yes (`--yes` in a script). One with a newer moin needs `moin update` first. A new one gets moin after a yes (`--yes` in a script) and a name (`--name my-server`: lowercase letters, digits and dashes, at most 63). The name stays. It starts with no app: [a server without apps](/docs/security#a-server-without-apps). | `moin server add root@203.0.113.7 --name web-1` |
+| `moin server add <user@host>` | Add a server: `user@host`, an IP, a tailnet name or a name from `~/.ssh/config`. Added by its tailnet name, moin keeps its `100.x.y.z` address. A server with moin says its name. A server with an older moin gets this CLI's version after a yes (`--yes` in a script). One with a newer moin needs `moin update` first. A new one gets moin after a yes (`--yes` in a script) and a [name](#names) (`--name my-server`). The name stays. It starts with no app: [a server without apps](/docs/security#a-server-without-apps). | `moin server add root@203.0.113.7 --name web-1` |
 | `moin server rm` | Take a server off your list. Nothing changes on it. It asks first (`--yes` in a script). | `moin server rm --server web-1` |
 | `moin server secure` | SSH only over Tailscale. The web through a Cloudflare Tunnel. A firewall for the rest. [Security](/docs/security) | `moin server secure --server web-1` |
 | `moin server secure --tunnel off` | The web on ports 80 and 443 again. Not through the tunnel. | `moin server secure --tunnel off --server web-1` |

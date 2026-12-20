@@ -108,8 +108,8 @@ func DeployLogHere(dir, app string, number int) (DeployLog, error) {
 }
 
 func (a *apps) deployed(app string) ([]int, error) {
-	if !protocol.ValidAppName(app) {
-		return nil, fmt.Errorf("%q is not a valid app name: lowercase letters, digits and dashes", app)
+	if err := protocol.CheckName(app); err != nil {
+		return nil, err
 	}
 	numbers := a.deploys(app)
 	if len(numbers) == 0 {

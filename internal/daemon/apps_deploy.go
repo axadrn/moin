@@ -89,8 +89,11 @@ func hasSource(start protocol.DeployStart) bool {
 }
 
 func (a *apps) runDeploy(ctx context.Context, b *backups, deploy *protocol.DeployStart, logf func(string, ...any)) (_ protocol.Detected, err error) {
-	if !protocol.ValidAppName(deploy.App) || deploy.Number < 0 {
-		return protocol.Detected{}, errors.New("invalid app name or deploy number")
+	if err := protocol.CheckName(deploy.App); err != nil {
+		return protocol.Detected{}, err
+	}
+	if deploy.Number < 0 {
+		return protocol.Detected{}, errors.New("invalid deploy number")
 	}
 	defer a.lock(deploy.App)()
 	if deploy.Number == 0 {
@@ -690,7 +693,7 @@ const (
 )
 
 func (a *apps) markFailed(app string, number int) {
-	if !protocol.ValidAppName(app) || number < 1 {
+	if !protocol.ValidName(app) || number < 1 {
 		return
 	}
 	dir := a.deployDir(app, number)

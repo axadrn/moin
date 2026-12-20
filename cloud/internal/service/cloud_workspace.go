@@ -20,6 +20,7 @@ import (
 	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/report"
+	"github.com/axadrn/moin/protocol"
 )
 
 const (
@@ -235,7 +236,6 @@ func (w *WorkspaceCloud) Save() error {
 }
 
 var hostname = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
-var serverName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9@._-]{0,126}$`)
 
 func checkReport(r *report.Report) error {
 	if len(r.Apps) > maxApps {
@@ -265,8 +265,8 @@ func checkReport(r *report.Report) error {
 	r.Alerts = slices.DeleteFunc(r.Alerts, func(d report.Alert) bool { return !sendable(d) })
 	for i := range r.Apps {
 		app := &r.Apps[i]
-		if !serverName.MatchString(app.Name) {
-			return fmt.Errorf("%q is not an app name", app.Name)
+		if err := protocol.CheckName(app.Name); err != nil {
+			return err
 		}
 		if len(app.Domains) > maxDomains || len(app.Databases) > maxDatabases {
 			return fmt.Errorf("%s has more than %d domains or %d databases", app.Name, maxDomains, maxDatabases)
@@ -289,13 +289,6 @@ func checkReport(r *report.Report) error {
 				db.Checks[k].Error = clip(db.Checks[k].Error, maxError)
 			}
 		}
-	}
-	return nil
-}
-
-func CheckName(name string) error {
-	if !serverName.MatchString(name) {
-		return fmt.Errorf("%q is not a server name: letters, digits, dots, dashes, underscores and @", name)
 	}
 	return nil
 }

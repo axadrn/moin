@@ -11,7 +11,7 @@ You rarely write it by hand. The commands write it for you:
 
 | Command | Writes |
 | --- | --- |
-| `moin server add` | `name` |
+| `moin server add` | `name` ([names](/docs/cli#names)) |
 | `moin cloud connect`, `moin cloud disconnect` | `cloud`: moin cloud's address and this server's token |
 | `moin alert add`, `moin alert rm` | `alerts` |
 | `moin backup set --bucket` | `bucket` |
@@ -28,7 +28,7 @@ You rarely write it by hand. The commands write it for you:
 
 # The server's name. Its backups live under it in the bucket, and
 # moin cloud shows it. `moin server add` writes the name you gave it,
-# once. It stays. Lowercase letters, digits and dashes, at most 63.
+# once. It stays.
 name: my-server
 
 # moin cloud, which this server reports to every minute.

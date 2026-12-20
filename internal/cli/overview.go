@@ -11,6 +11,7 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/ui/terminal"
+	"github.com/axadrn/moin/protocol"
 )
 
 var overviewThing = Thing{Name: "", Does: "Every server. Every app. What needs you", Actions: []Action{
@@ -23,7 +24,7 @@ func overview(ctx context.Context, c *Call) error {
 		return c.wrong()
 	}
 	if app := c.App(); app != "" {
-		if err := checkApp(app); err != nil {
+		if err := protocol.CheckName(app); err != nil {
 			return err
 		}
 	}

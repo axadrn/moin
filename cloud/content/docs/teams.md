@@ -18,7 +18,7 @@ moin key rm anna --server my-server
 ```
 
 - `moin key` lists the keys of every server, by name and fingerprint. So you see where a person still is. `--server my-server` shows one.
-- `moin key add anna.pub --name anna --server my-server` lets Anna in. Every key needs a name: letters, digits, dots, dashes and underscores. A name is on one key per server. A key that is there already stops.
+- `moin key add anna.pub --name anna --server my-server` lets Anna in. Every key needs a [name](/docs/cli#names). A name is on one key per server. A key that is there already stops.
 - `moin key rm anna --server my-server` takes her out. She can't log in from then on. It asks first and names the key, and needs `--yes` in a script. It never takes out root's last plain key.
 
 The name is a label. It is the comment at the end of the key's line in `/root/.ssh/authorized_keys`, on the server. Another name: `moin key rm` the key, then `moin key add` it again.

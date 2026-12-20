@@ -156,7 +156,7 @@ func (a *apps) names() []string {
 	entries, _ := os.ReadDir(a.dir)
 	var names []string
 	for _, entry := range entries {
-		if entry.IsDir() && protocol.ValidAppName(entry.Name()) {
+		if entry.IsDir() && protocol.ValidName(entry.Name()) {
 			names = append(names, entry.Name())
 		}
 	}

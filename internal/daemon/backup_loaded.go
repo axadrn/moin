@@ -34,7 +34,7 @@ type overLive struct {
 }
 
 func (a *apps) serviceContainer(ctx context.Context, app, service, what string) (string, error) {
-	if !protocol.ValidAppName(app) || !validService(service) {
+	if !protocol.ValidName(app) || !validService(service) {
 		return "", errors.New("invalid app or service name")
 	}
 	out, err := a.output(ctx, "docker", "ps", "-q", "--filter", "status=running",

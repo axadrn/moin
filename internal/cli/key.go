@@ -12,6 +12,7 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/ui/terminal"
+	"github.com/axadrn/moin/protocol"
 )
 
 var keyThing = Thing{Name: "key", Does: "The SSH keys that may log in as root", Actions: []Action{
@@ -89,8 +90,8 @@ func addKey(ctx context.Context, c *Call) error {
 			return err
 		}
 	}
-	if !daemon.ValidKeyName(name) {
-		return fmt.Errorf("%q cannot name a key: letters, digits, dots, dashes and underscores", name)
+	if err := protocol.CheckName(name); err != nil {
+		return err
 	}
 	var keys []daemon.Key
 	if err := sshJSON(ctx, server, []string{"keys"}, nil, &keys); err != nil {
