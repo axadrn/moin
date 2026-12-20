@@ -125,51 +125,8 @@ func (m *model) tabs() string {
 	return strings.Join(parts, "   ")
 }
 
-func (m *model) kpiLine() string {
-	if len(m.servers) == 0 {
-		return ""
-	}
-	answered, online, totalApps, runningApps := 0, 0, 0, 0
-	for _, s := range m.servers {
-		if !s.answered {
-			continue
-		}
-		answered++
-		if s.err != nil {
-			continue
-		}
-		online++
-		for _, app := range s.status.Apps {
-			totalApps++
-			if app.Running {
-				runningApps++
-			}
-		}
-	}
-	if answered == 0 {
-		return ""
-	}
-	frac := func(a, b int) string {
-		if b > 0 && a < b {
-			return terminal.Warning.Bold(true).Render(strconv.Itoa(a)) + terminal.Dim.Render("/"+strconv.Itoa(b))
-		}
-		return terminal.Bold.Render(strconv.Itoa(a)) + terminal.Dim.Render("/"+strconv.Itoa(b))
-	}
-	parts := []string{
-		frac(runningApps, totalApps) + " " + terminal.Muted.Render("apps running"),
-		frac(online, len(m.servers)) + " " + terminal.Muted.Render("servers online"),
-	}
-	return strings.Join(parts, terminal.Dim.Render("  ·  "))
-}
-
 func (m *model) splitBody(cw, rows int) []string {
 	var out []string
-	if rows >= 12 {
-		if kpi := m.kpiLine(); kpi != "" {
-			out = append(out, kpi, "")
-			rows -= 2
-		}
-	}
 	if cw < 68 {
 		list := scrolled(m.listLines(cw), rows)
 		for i := range rows {
@@ -294,16 +251,6 @@ func scrolled(rows []listRow, room int) []string {
 		lines = append(lines, row.text)
 	}
 	return lines
-}
-
-func (m *model) sideTitle() string {
-	if m.tab == serversTab {
-		return m.selectedServer
-	}
-	if _, ok := m.appStatus(m.selected); ok {
-		return m.selected.app
-	}
-	return build.Name
 }
 
 func (m *model) sidePane(width int) []string {
@@ -438,7 +385,7 @@ func (m *model) serverFacts(width int) []string {
 			rule(width),
 			"",
 		}
-		return append(lines, terminal.Wrap(m.cli.Explain(server.err), width)...)
+		return append(lines, terminal.Wrap(server.err.Error(), width)...)
 	}
 	status := server.status
 	running := 0

@@ -40,13 +40,7 @@ var railpackSums = map[string]string{
 var railpackArch = map[string]string{"arm64": "arm64", "amd64": "x86_64"}
 
 func (a *apps) railpackBinary(ctx context.Context) (string, error) {
-	if path := build.Getenv("RAILPACK_BINARY"); path != "" {
-		return path, nil
-	}
-	sum, ok := railpackSums[runtime.GOARCH]
-	if !ok {
-		return "", fmt.Errorf("Railpack has no build for %s: add a Dockerfile to the repo", runtime.GOARCH)
-	}
+	sum := railpackSums[runtime.GOARCH]
 	dir := filepath.Join(filepath.Dir(a.dir), "bin")
 	path := filepath.Join(dir, "railpack-"+railpackVersion)
 	if _, err := os.Stat(path); err == nil {
@@ -166,25 +160,12 @@ type railpackPlanFile struct {
 	} `json:"deploy"`
 }
 
-var providerNames = map[string]string{
-	"node": "Node", "python": "Python", "ruby": "Ruby", "php": "PHP", "golang": "Go",
-	"java": "Java", "rust": "Rust", "elixir": "Elixir", "deno": "Deno", "dotnet": ".NET",
-	"staticfile": "Static site", "gleam": "Gleam", "cpp": "C++", "shell": "Shell", "zig": "Zig",
-}
-
 func railpackSummary(info railpackInfoFile, plan railpackPlanFile) string {
 	parts := []string{}
 	for _, provider := range info.DetectedProviders {
-		name := providerNames[provider]
-		if name == "" {
-			name = provider
-		}
+		name := provider
 		if pkg, ok := info.ResolvedPackages[provider]; ok && pkg.ResolvedVersion != "" {
 			name += " " + pkg.ResolvedVersion
-		} else if provider == "node" {
-			if pkg, ok := info.ResolvedPackages["bun"]; ok && pkg.ResolvedVersion != "" {
-				name = "Bun " + pkg.ResolvedVersion
-			}
 		}
 		parts = append(parts, name)
 	}

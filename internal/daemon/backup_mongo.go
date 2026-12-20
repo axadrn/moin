@@ -107,8 +107,6 @@ func mongoError(tool, stderr string, err error) error {
 	return fmt.Errorf("%s: %w", tool, err)
 }
 
-func (e *mongoEngine) Backup(ctx context.Context, w io.Writer) error { return e.dump(ctx, w) }
-
 func (e *mongoEngine) dump(ctx context.Context, w io.Writer) error {
 	t, err := e.target(ctx)
 	if err != nil {

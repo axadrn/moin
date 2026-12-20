@@ -294,14 +294,13 @@ func (a *apps) ensureProxy(ctx context.Context, locked string, logf func(string,
 	args := []string{"run", "-d", "--name", proxyName, "--restart", "unless-stopped",
 		"--network", network, "--label", labelMode + "=" + mode, "--label", labelSetup + "=" + setup}
 	if mode == "direct" {
-		httpPort, httpsPort := envOr("HTTP_PORT", "80"), envOr("HTTPS_PORT", "443")
-		for _, port := range []string{httpPort, httpsPort} {
+		for _, port := range []string{"80", "443"} {
 			if err := portFree(port); err != nil {
 				return err
 			}
 		}
-		logf("starting the proxy on ports %s and %s", httpPort, httpsPort)
-		args = append(args, "-p", httpPort+":80", "-p", httpsPort+":443")
+		logf("starting the proxy on ports 80 and 443")
+		args = append(args, "-p", "80:80", "-p", "443:443")
 	} else {
 		logf("starting the proxy behind the Cloudflare Tunnel, with no open port")
 	}
@@ -364,11 +363,4 @@ func proxyFlags(mode, trusted string) []string {
 		"--certificatesresolvers.le.acme.httpchallenge.entrypoint=web",
 		"--certificatesresolvers.le.acme.storage=/data/acme.json",
 	)
-}
-
-func envOr(key, fallback string) string {
-	if value := build.Getenv(key); value != "" {
-		return value
-	}
-	return fallback
 }

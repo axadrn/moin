@@ -9,92 +9,33 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-
-	"github.com/axadrn/moin/internal/build"
 )
 
-var serviceKeys = map[string]string{
-	"image":             "which image runs",
-	"build":             "checked: builds from the deploy's source",
-	"command":           "what the container runs",
-	"entrypoint":        "what the container runs",
-	"environment":       "its env vars",
-	"env_file":          "checked: the app's env file and files of its source",
-	"working_dir":       "its folder inside the container",
-	"user":              "the user inside the container",
-	"healthcheck":       "how " + build.Name + " sees it is up",
-	"depends_on":        "which services start first",
-	"restart":           "start again after a crash",
-	"labels":            "labels",
-	"networks":          "the app's own networks",
-	"links":             "other services of the app",
-	"ports":             "ports it opens",
-	"expose":            "ports for the app's other services",
-	"volumes":           "checked: its data folders and named volumes",
-	"tmpfs":             "folders in memory",
-	"configs":           "the app's configs",
-	"secrets":           "the app's secrets",
-	"hostname":          "its name in the app's network",
-	"extra_hosts":       "extra names in its /etc/hosts",
-	"dns":               "its DNS servers",
-	"dns_search":        "its DNS search domains",
-	"ulimits":           "limits such as open files",
-	"init":              "a small init that reaps processes",
-	"read_only":         "a read-only root file system",
-	"tty":               "a terminal",
-	"stdin_open":        "an open stdin",
-	"stop_grace_period": "how long it may take to stop",
-	"stop_signal":       "the signal that stops it",
-	"shm_size":          "the size of /dev/shm",
-	"mem_limit":         "memory limit",
-	"mem_reservation":   "memory reservation",
-	"memswap_limit":     "memory and swap limit",
-	"cpus":              "CPU limit",
-	"cpu_shares":        "CPU weight",
-	"pids_limit":        "process limit",
-	"deploy":            "checked: replicas and resource limits",
-	"cap_drop":          "fewer powers, never more",
-	"security_opt":      "checked: only no-new-privileges",
-	"sysctls":           "checked: only the container's own net.* settings",
-	"platform":          "which CPU the image is for",
-	"pull_policy":       "when to pull the image",
-	"scale":             "how many containers",
-	"logging":           "checked: only the json-file and local drivers, on the server's disk",
+var serviceKeys = []string{
+	"image", "build", "command", "entrypoint", "environment", "env_file",
+	"working_dir", "user", "healthcheck", "depends_on", "restart", "labels",
+	"networks", "links", "ports", "expose", "volumes", "tmpfs", "configs",
+	"secrets", "hostname", "extra_hosts", "dns", "dns_search", "ulimits",
+	"init", "read_only", "tty", "stdin_open", "stop_grace_period",
+	"stop_signal", "shm_size", "mem_limit", "mem_reservation",
+	"memswap_limit", "cpus", "cpu_shares", "pids_limit", "deploy",
+	"cap_drop", "security_opt", "sysctls", "platform", "pull_policy",
+	"scale", "logging",
 }
 
-var buildKeys = map[string]string{
-	"context":           "checked: a folder of the deploy's source",
-	"dockerfile":        "checked: a file of the deploy, such as Railpack's plan",
-	"dockerfile_inline": "a Dockerfile written in the compose file",
-	"args":              "build arguments",
-	"target":            "the stage to build",
-	"secrets":           "the app's secrets, for the build",
-	"labels":            "labels of the image",
-	"platforms":         "which CPUs to build for",
-	"shm_size":          "the size of /dev/shm",
-	"extra_hosts":       "extra names in /etc/hosts",
-	"pull":              "pull the base image",
-	"no_cache":          "build without the cache",
+var buildKeys = []string{
+	"context", "dockerfile", "dockerfile_inline", "args", "target",
+	"secrets", "labels", "platforms", "shm_size", "extra_hosts", "pull",
+	"no_cache",
 }
 
-var mountKeys = map[string]string{
-	"type":        "checked: bind, volume or tmpfs",
-	"source":      "checked: a data folder, the deploy's source or a volume of the app",
-	"target":      "where the container sees it",
-	"read_only":   "read-only",
-	"bind":        "checked: only create_host_path and selinux",
-	"volume":      "nocopy and subpath",
-	"tmpfs":       "size and mode",
-	"consistency": "a hint for Docker Desktop",
+var mountKeys = []string{
+	"type", "source", "target", "read_only", "bind", "volume", "tmpfs",
+	"consistency",
 }
 
-var topKeys = map[string]string{
-	"name":     "the project's name",
-	"services": "the services",
-	"networks": "checked: the app's own networks",
-	"volumes":  "checked: the app's own named volumes",
-	"configs":  "checked: written in the compose file or from env",
-	"secrets":  "checked: written in the compose file or from env",
+var topKeys = []string{
+	"name", "services", "networks", "volumes", "configs", "secrets",
 }
 
 var timeFiles = []string{"/etc/localtime", "/etc/timezone"}
@@ -163,10 +104,8 @@ func (a *apps) roomOf(d *deployRun, config map[string]any) appRoom {
 }
 
 func (r appRoom) check(config map[string]any) string {
-	for _, key := range sortedKeys(config) {
-		if _, ok := topKeys[key]; !ok && !strings.HasPrefix(key, "x-") {
-			return key + " is not allowed"
-		}
+	if reason := onlyKeys(config, topKeys...); reason != "" {
+		return reason
 	}
 	networks, _ := config["networks"].(map[string]any)
 	for _, key := range sortedKeys(networks) {
@@ -237,10 +176,8 @@ func (r appRoom) checkVolume(key string, value any) string {
 }
 
 func (r appRoom) checkService(name string, service map[string]any) string {
-	for _, key := range sortedKeys(service) {
-		if _, ok := serviceKeys[key]; !ok && !strings.HasPrefix(key, "x-") {
-			return key + " is not allowed"
-		}
+	if reason := onlyKeys(service, serviceKeys...); reason != "" {
+		return reason
 	}
 	if value, found := service["build"]; found {
 		build, ok := value.(map[string]any)
@@ -316,10 +253,8 @@ func (r appRoom) checkService(name string, service map[string]any) string {
 }
 
 func (r appRoom) checkBuild(build map[string]any) string {
-	for _, key := range sortedKeys(build) {
-		if _, ok := buildKeys[key]; !ok && !strings.HasPrefix(key, "x-") {
-			return key + " is not allowed"
-		}
+	if reason := onlyKeys(build, buildKeys...); reason != "" {
+		return reason
 	}
 	context, _ := build["context"].(string)
 	if !r.inSource(resolved(context)) {
@@ -338,7 +273,7 @@ func (r appRoom) checkBuild(build map[string]any) string {
 
 func (r appRoom) checkMount(mount map[string]any) string {
 	for _, key := range sortedKeys(mount) {
-		if _, ok := mountKeys[key]; !ok {
+		if !slices.Contains(mountKeys, key) {
 			return "mount option " + key + " is not allowed"
 		}
 	}

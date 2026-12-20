@@ -217,23 +217,3 @@ func TestAlertsOn(t *testing.T) {
 		}
 	}
 }
-
-func TestBackupsOn(t *testing.T) {
-	now := time.Now()
-	for _, c := range []struct {
-		w    model.Workspace
-		want bool
-	}{
-		{model.Workspace{Status: "trial", TrialDays: 30}, true},
-		{model.Workspace{Status: "trial", TrialDays: 30, TrialEnds: now.Add(-time.Hour)}, false},
-		{model.Workspace{Status: "trial", TrialDays: 365}, true},
-		{model.Workspace{Status: "trial", TrialDays: 365, TrialEnds: now.Add(time.Hour)}, true},
-		{model.Workspace{Status: "trial", TrialDays: 365, TrialEnds: now.Add(-time.Hour)}, false},
-		{model.Workspace{Status: "paid", TrialDays: 30}, true},
-		{model.Workspace{Status: "ended", TrialDays: 365}, false},
-	} {
-		if got := c.w.BackupsOn(now); got != c.want {
-			t.Errorf("%+v: backups on = %v", c.w, got)
-		}
-	}
-}

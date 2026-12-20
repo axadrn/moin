@@ -2,13 +2,12 @@ package daemon
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
-
-	"github.com/axadrn/moin/protocol"
 )
 
 func TestRailpackPrepareArgs(t *testing.T) {
@@ -65,13 +64,19 @@ func TestRailpackSecrets(t *testing.T) {
 }
 
 func TestSetEnv(t *testing.T) {
-	a := newApps(t.TempDir())
-	_, err := a.setEnv(protocol.EnvSet{App: "shop", Set: map[string]string{"B": "it's \"q\" \\ $HOME ${X}\nline\r", "A": "1", "OLD": "gone"}})
+	dir := t.TempDir()
+	a := newApps(dir)
+	_, err := a.saveEnv("shop", func(env map[string]string) {
+		maps.Copy(env, map[string]string{"B": "it's \"q\" \\ $HOME ${X}\nline\r", "A": "1", "OLD": "gone"})
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	keys, err := a.setEnv(protocol.EnvSet{App: "shop", Remove: []string{"OLD"}})
-	if err != nil || !slices.Equal(keys.Keys, []string{"A", "B"}) || keys.ChangedAt.IsZero() {
+	if _, err := a.saveEnv("shop", func(env map[string]string) { delete(env, "OLD") }); err != nil {
+		t.Fatal(err)
+	}
+	keys, err := EnvNamesHere(dir, "shop")
+	if err != nil || !slices.Equal(keys, []string{"A", "B"}) {
 		t.Fatalf("keys = %+v, %v", keys, err)
 	}
 	body, _ := os.ReadFile(a.envFile("shop"))
@@ -82,10 +87,10 @@ func TestSetEnv(t *testing.T) {
 	if info, _ := os.Stat(a.envFile("shop")); info.Mode().Perm() != 0o600 {
 		t.Fatalf("app.env is %v", info.Mode())
 	}
-	if _, err := a.setEnv(protocol.EnvSet{App: "shop", Set: map[string]string{"x y": "3"}}); err == nil {
+	if _, err := a.saveEnv("shop", func(env map[string]string) { env["x y"] = "3" }); err == nil {
 		t.Fatal("a key a shell does not take was set")
 	}
-	if _, err := a.setEnv(protocol.EnvSet{App: "../etc", Set: map[string]string{"A": "1"}}); err == nil {
+	if _, err := a.saveEnv("../etc", func(env map[string]string) { env["A"] = "1" }); err == nil {
 		t.Fatal("an app name outside the apps was taken")
 	}
 	src := t.TempDir()

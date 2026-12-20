@@ -25,14 +25,6 @@ func (w Workspace) AlertsOn(now time.Time) bool {
 	return false
 }
 
-func (w Workspace) BackupsOn(now time.Time) bool {
-	return w.AlertsOn(now)
-}
-
-func (w Workspace) TrialOver(now time.Time) bool {
-	return w.Status != "paid" && !w.AlertsOn(now)
-}
-
 type Session struct {
 	ID       string
 	Kind     string

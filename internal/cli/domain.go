@@ -15,8 +15,8 @@ var domainThing = Thing{Name: "domain", Does: "The domains of the apps", Actions
 	{Name: "add", Args: "<domain>", Asks: []Ask{{"Which domain, like <app>.example.com?", ""}}, Needs: []string{"app", "server"}, Does: "Add one. The certificate follows by itself. --service api for another service", Flags: []Flag{
 		{"service", "<service>", "the service it reaches, the main one when left out"},
 		flagApp, flagServer,
-	}, Run: addDomain},
-	{Name: "rm", Args: "<domain>", Asks: []Ask{{"Which domain?", ""}}, Needs: []string{"app", "server"}, Does: "Remove one", Flags: []Flag{flagApp, flagServer, flagYes}, Run: removeDomain},
+	}, Run: changeDomain("add")},
+	{Name: "rm", Args: "<domain>", Asks: []Ask{{"Which domain?", ""}}, Needs: []string{"app", "server"}, Does: "Remove one", Flags: []Flag{flagApp, flagServer, flagYes}, Run: changeDomain("rm")},
 }}
 
 func domains(ctx context.Context, c *Call) error {
@@ -64,44 +64,38 @@ type appDomains struct {
 	Domains []daemon.Domain `json:"domains"`
 }
 
-func addDomain(ctx context.Context, c *Call) error {
-	return changeDomain(ctx, c, "add")
-}
-
-func removeDomain(ctx context.Context, c *Call) error {
-	return changeDomain(ctx, c, "rm")
-}
-
-func changeDomain(ctx context.Context, c *Call, verb string) error {
-	stdout := c.Stdout
-	service := c.Flag("service")
-	app, domain := c.App(), c.Args[0]
-	if verb == "rm" {
-		if err := confirm(ctx, c.Yes(), fmt.Sprintf("Take %s off %s? Visitors there get no answer.", domain, app)); err != nil {
-			return err
-		}
-	}
-	return onApp(ctx, c, app, func(server string) error {
-		command := []string{"domains", verb, app, domain}
-		if service != "" {
-			command = append(command, service)
-		}
-		result, err := streamDeploy(ctx, server, command, nil, stdout, "starting "+app+" with its domains")
-		if err != nil {
-			return err
-		}
+func changeDomain(verb string) func(context.Context, *Call) error {
+	return func(ctx context.Context, c *Call) error {
+		stdout := c.Stdout
+		service := c.Flag("service")
+		app, domain := c.App(), c.Args[0]
 		if verb == "rm" {
-			done(stdout, "%s no longer answers on %s", app, domain)
+			if err := confirm(ctx, c.Yes(), fmt.Sprintf("Take %s off %s? Visitors there get no answer.", domain, app)); err != nil {
+				return err
+			}
+		}
+		return onApp(ctx, c, app, func(server string) error {
+			command := []string{"domains", verb, app, domain}
+			if service != "" {
+				command = append(command, service)
+			}
+			result, err := streamDeploy(ctx, server, command, nil, stdout, "starting "+app+" with its domains")
+			if err != nil {
+				return err
+			}
+			if verb == "rm" {
+				done(stdout, "%s no longer answers on %s", app, domain)
+				return nil
+			}
+			if service != "" {
+				done(stdout, "%s answers on https://%s, its service %s", app, domain, service)
+			} else {
+				done(stdout, "%s answers on https://%s", app, domain)
+			}
+			note(stdout, dnsLine(domain, server, result.PublicAddresses))
 			return nil
-		}
-		if service != "" {
-			done(stdout, "%s answers on https://%s, its service %s", app, domain, service)
-		} else {
-			done(stdout, "%s answers on https://%s", app, domain)
-		}
-		note(stdout, dnsLine(domain, server, result.PublicAddresses))
-		return nil
-	})
+		})
+	}
 }
 
 func dnsLine(domain, server string, addresses []string) string {

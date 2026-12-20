@@ -27,9 +27,9 @@ func testBackupMySQL(t *testing.T, image string) {
 		"web": map[string]any{"image": "alpine:latest", "command": []string{"sleep", "infinity"}, "init": true},
 		"db":  map[string]any{"image": image, "environment": map[string]string{"MYSQL_ROOT_PASSWORD": "s3cret\" x", "MYSQL_DATABASE": "shop", "MYSQL_USER": "app", "MYSQL_PASSWORD": "apppass"}},
 	}}
-	database := protocol.Database{Path: protocol.MySQLKey("db"), Kind: protocol.DatabaseMySQL, Service: "db"}
+	database := protocol.Database{Path: protocol.ServiceKey(protocol.DatabaseMySQL, "db"), Kind: protocol.DatabaseMySQL, Service: "db"}
 	test := newBackupTest(t, app, compose, database)
-	engine := &mysqlEngine{b: test.b, app: app, database: database}
+	engine := newMySQLEngine(test.b, app, database)
 	var target mysqlTarget
 	for deadline := time.Now().Add(3 * time.Minute); ; time.Sleep(time.Second) {
 		var err error
@@ -151,7 +151,7 @@ INSERT INTO notes (body, picture) VALUES ('a', UNHEX('00FF27225C0A')), ('b', NUL
 		}
 		mark := test.killed()
 		if step == "halfway" {
-			if err := engine.keep(test.ctx, target, mark.Undo); err != nil {
+			if err := engine.keep(test.ctx, mark.Undo); err != nil {
 				t.Fatal(err)
 			}
 			sql(`DROP TABLE log; DELETE FROM notes;`)

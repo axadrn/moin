@@ -197,7 +197,7 @@ func listServersCommand(ctx context.Context, c *Call) error {
 	var outdated []string
 	for _, row := range rows {
 		if row.err != nil {
-			lines = append(lines, []string{terminal.Bold.Render(row.server), badge(stdout, terminal.Badge(terminal.StatusFailed, unreachable(row.err)), unreachable(row.err)), "", terminal.Muted.Render(explain(row.err))})
+			lines = append(lines, []string{terminal.Bold.Render(row.server), badge(stdout, terminal.Badge(terminal.StatusFailed, unreachable(row.err)), unreachable(row.err)), "", terminal.Muted.Render(row.err.Error())})
 			continue
 		}
 		cloud := terminal.Warning.Render(daemon.NoCloud)

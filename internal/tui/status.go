@@ -134,15 +134,11 @@ func (m *model) gotFacts(msg factsMsg) {
 	known.deploys, known.backups = msg.deploys, msg.backups
 }
 
-func (m *model) forget(key appKey) {
-	delete(m.facts, key)
-}
-
 func (m *model) why(err error, said string) string {
 	for line := range strings.Lines(said) {
 		if reason, ok := strings.CutPrefix(strings.TrimSpace(line), terminal.SymbolFailed+" "); ok {
 			return reason
 		}
 	}
-	return m.cli.Explain(err)
+	return err.Error()
 }

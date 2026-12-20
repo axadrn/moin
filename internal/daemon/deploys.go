@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"archive/tar"
-	"bytes"
 	"cmp"
 	"compress/gzip"
 	"errors"
@@ -19,8 +18,6 @@ import (
 
 	"github.com/axadrn/moin/protocol"
 )
-
-const maxDeployLog = 1 << 20
 
 const (
 	deployRunning = "running"
@@ -192,7 +189,6 @@ func (r *recorder) end(err error) {
 		fmt.Fprintf(r.log, "failed: %s\n", err)
 	}
 	r.log.Close()
-	trimLog(r.log.Name(), maxDeployLog)
 	if err := r.save(); err != nil {
 		slog.Warn("write the deploy's record", "folder", r.dir, "error", err)
 	}
@@ -216,30 +212,6 @@ func (a *apps) stopped(app string, number int, live bool) {
 	err := changeDeploy(a.deployDir(app, number), func(saved *deployJSON) { saved.Deploy = &record })
 	if err != nil {
 		slog.Warn("write the deploy's record", "app", app, "number", number, "error", err)
-	}
-}
-
-func trimLog(path string, max int64) {
-	info, err := os.Stat(path)
-	if err != nil || info.Size() <= max {
-		return
-	}
-	file, err := os.Open(path)
-	if err != nil {
-		return
-	}
-	body := make([]byte, max)
-	_, err = file.ReadAt(body, info.Size()-max)
-	file.Close()
-	if err != nil {
-		return
-	}
-	if line := bytes.IndexByte(body, '\n'); line >= 0 {
-		body = body[line+1:]
-	}
-	cut := fmt.Appendf(nil, "(the lines before are cut: the log keeps its last %d MB)\n", max>>20)
-	if err := writeWhole(path, append(cut, body...)); err != nil {
-		slog.Warn("cut the deploy log", "file", path, "error", err)
 	}
 }
 

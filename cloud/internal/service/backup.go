@@ -64,7 +64,7 @@ func (c *Backups) Start(ctx context.Context, token string, r BackupRequest) (Bac
 		return BackupUpload{}, err
 	}
 	now := time.Now()
-	if !space.BackupsOn(now) {
+	if !space.AlertsOn(now) {
 		return BackupUpload{}, ErrNotPaid
 	}
 	if err := r.check(now); err != nil {

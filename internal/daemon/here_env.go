@@ -62,8 +62,6 @@ func (a *apps) saveEnv(app string, change func(env map[string]string)) (EnvSaved
 	if err := protocol.CheckName(app); err != nil {
 		return EnvSaved{}, err
 	}
-	a.envMu.Lock()
-	defer a.envMu.Unlock()
 	old, err := a.env(app)
 	if err != nil {
 		return EnvSaved{}, err

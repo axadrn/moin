@@ -100,11 +100,14 @@ func backupsRestore(ctx context.Context, c *Call) error {
 	ctx = onStderr(ctx, stdin)
 	return onApp(ctx, c, app, func(server string) error {
 		if to == "" {
+			if _, ok := onTerminal(ctx); !ok {
+				return needsBackup(c, "to", app, server)
+			}
 			databases, err := listBackups(ctx, server, app, from, os.Stderr)
 			if err != nil {
 				return err
 			}
-			picked, err := needBackup(ctx, c, "to", app, server, from, database, databases)
+			picked, err := needBackup(ctx, c, "to", app, server, database, databases)
 			if err != nil {
 				return err
 			}
@@ -158,7 +161,7 @@ func backupsRestore(ctx context.Context, c *Call) error {
 	})
 }
 
-func needBackup(ctx context.Context, c *Call, need, app, server, from, name string, databases []databaseBackups) (storedBackup, error) {
+func needBackup(ctx context.Context, c *Call, need, app, server, name string, databases []databaseBackups) (storedBackup, error) {
 	on, ok := onTerminal(ctx)
 	var backups []storedBackup
 	for _, database := range databases {
@@ -173,7 +176,7 @@ func needBackup(ctx context.Context, c *Call, need, app, server, from, name stri
 		}
 	}
 	if !ok || len(backups) == 0 {
-		return storedBackup{}, needsBackup(c, need, app, server, from, name, databases)
+		return storedBackup{}, needsBackup(c, need, app, server)
 	}
 	slices.SortStableFunc(backups, func(a, b storedBackup) int { return b.At.Compare(a.At) })
 	var choices []terminal.Choice
@@ -192,34 +195,9 @@ func needBackup(ctx context.Context, c *Call, need, app, server, from, name stri
 	return backups[index], nil
 }
 
-func needsBackup(c *Call, need, app, server, from, name string, databases []databaseBackups) error {
-	var backups []storedBackup
-	known := name == ""
-	for _, database := range databases {
-		if name == "" || database.Database == name {
-			known = true
-			backups = append(backups, database.Backups...)
-		}
-	}
-	line := c.lineWith(app, server, need)
-	switch {
-	case !known:
-		return fmt.Errorf("%s has no database %s. See them with `%s backup --app %s --server %s`", app, name, build.Name, app, server)
-	case len(backups) == 0 && from != "":
-		return fmt.Errorf("%s %s needs --%s, and %s made no backup of %s that %s can find. Type: `%s`", build.Name, c.name, need, from, cmp.Or(name, app), server, line)
-	case len(backups) == 0:
-		return fmt.Errorf("%s %s needs --%s, and %s on %s has no backup yet. Take one: `%s backup add --app %s --server %s`", build.Name, c.name, need, cmp.Or(name, app), server, build.Name, app, server)
-	}
-	slices.SortStableFunc(backups, func(a, b storedBackup) int { return b.At.Compare(a.At) })
-	lines := ""
-	for _, backup := range backups[:min(len(backups), 5)] {
-		lines += fmt.Sprintf("\n  %s  %s  %s  %s", backup.ID, backup.Where, backup.Database, human.Ago(backup.At, time.Now()))
-	}
-	where := "on " + server
-	if from != "" {
-		where = "that " + from + " made"
-	}
-	return fmt.Errorf("%s %s needs --%s. Type: `%s`. The newest backups of %s %s:%s", build.Name, c.name, need, line, app, where, lines)
+func needsBackup(c *Call, need, app, server string) error {
+	return fmt.Errorf("%s %s needs --%s. Type: `%s`. See backups with `%s backup --app %s --server %s`",
+		build.Name, c.name, need, c.lineWith(app, server, need), build.Name, app, server)
 }
 
 func restoreBackup(ctx context.Context, server, app, database, to, from string, key *age.HybridIdentity, said io.Writer) (daemon.Restored, error) {

@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"database/sql"
@@ -41,7 +40,6 @@ type watch struct {
 	open     map[string]alert.Message
 	restarts map[string][]int
 	missed   int
-	saved    []byte
 }
 
 type watchState struct {
@@ -99,16 +97,9 @@ func (w *watch) read() error {
 
 func (w *watch) save() {
 	state := watchState{Open: w.open, Restarts: w.restarts, Missed: w.missed}
-	body, _ := json.Marshal(state)
-	if bytes.Equal(body, w.saved) {
-		return
-	}
-	err := changeState(w.stateDir(), func(tx *sql.Tx) error { return insertWatch(tx, state) })
-	if err != nil {
+	if err := changeState(w.stateDir(), func(tx *sql.Tx) error { return insertWatch(tx, state) }); err != nil {
 		slog.Error("write down the open problems", "error", err)
-		return
 	}
-	w.saved = body
 }
 
 func insertWatch(tx *sql.Tx, state watchState) error {

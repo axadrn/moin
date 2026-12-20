@@ -76,13 +76,12 @@ moin sends your committed code. The server builds it, in this order:
 
 1. **A `compose.yml`?** moin uses it as it is. `compose.yaml`, `docker-compose.yml` and `docker-compose.yaml` work too.
 2. **A `Dockerfile`?** moin builds it, as one service named `web`.
-3. **A `go.mod`?** moin writes a Dockerfile for Go itself.
-4. **None of these?** moin builds with [Railpack](https://railpack.com). It reads your code, finds the language and its start command, and builds the image. Node, Bun, Python, Ruby, PHP and more.
+3. **None of these?** moin builds with [Railpack](https://railpack.com). It reads your code, finds the language and its start command, and builds the image. Node, Bun, Python, Ruby, PHP, Go and more.
 
 The deploy says what it found:
 
 ```text
-→ Railpack: Node 24.11.1, start: npm run start
+→ Railpack: node 24.11.1, start: npm run start
 ```
 
 Without a compose file, the app gets two settings from moin:

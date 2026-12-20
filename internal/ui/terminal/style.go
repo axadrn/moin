@@ -69,21 +69,15 @@ const (
 	StatusLive
 	StatusRunning
 	StatusFailed
-	StatusWaiting
-	StatusDone
 	StatusOK
 	StatusWarn
 )
 
 func StatusOf(word string) Status {
 	switch word {
-	case "online", "live", "succeeded", "running":
+	case "live", "running":
 		return StatusLive
-	case "deploying":
-		return StatusRunning
-	case "waiting":
-		return StatusWaiting
-	case "failed", "offline", "crashed", "unreachable":
+	case "failed", "crashed":
 		return StatusFailed
 	}
 	return StatusIdle
@@ -97,7 +91,7 @@ func Symbol(status Status) string {
 		return SymbolRunning
 	case StatusFailed:
 		return SymbolFailed
-	case StatusDone, StatusOK:
+	case StatusOK:
 		return SymbolDone
 	case StatusWarn:
 		return SymbolWarn
@@ -109,7 +103,7 @@ func Of(status Status) lipgloss.Style {
 	switch status {
 	case StatusLive, StatusOK:
 		return Success
-	case StatusRunning, StatusWaiting, StatusWarn:
+	case StatusRunning, StatusWarn:
 		return Warning
 	case StatusFailed:
 		return Danger

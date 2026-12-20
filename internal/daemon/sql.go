@@ -142,7 +142,7 @@ func (b *backups) sqlRead(ctx context.Context, app string, database protocol.Dat
 			"psql", "-X", "-q", "-A", "-F", pgField, "-R", pgRow, "-P", "null="+pgNull, "-P", "footer=off", "-v", "ON_ERROR_STOP=1", "-v", "FETCH_COUNT="+strconv.Itoa(limit+1), "-h", pgSocket, "-U", t.user, "-d", t.database)
 		return readPsql(out, limit, cut), err
 	case database.MySQL():
-		t, err := (&mysqlEngine{b: b, app: app, database: database}).target(ctx)
+		t, err := newMySQLEngine(b, app, database).target(ctx)
 		if err != nil {
 			return SQLResult{}, err
 		}
@@ -167,7 +167,7 @@ func (b *backups) sqlWrite(ctx context.Context, app string, database protocol.Da
 			"psql", "-X", "-v", "ON_ERROR_STOP=1", "--single-transaction", "-h", pgSocket, "-U", t.user, "-d", t.database)
 		return pgAffected(string(out)), err
 	case database.MySQL():
-		t, err := (&mysqlEngine{b: b, app: app, database: database}).target(ctx)
+		t, err := newMySQLEngine(b, app, database).target(ctx)
 		if err != nil {
 			return 0, err
 		}

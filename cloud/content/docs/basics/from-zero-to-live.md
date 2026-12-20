@@ -85,13 +85,13 @@ moin looks at your folder, and builds it like this:
 | --- | --- |
 | `compose.yml` | the compose app, as it is |
 | `Dockerfile` | that Dockerfile |
-| `go.mod` | your Go app, with a Dockerfile moin writes |
-| `package.json` | Node, or Bun with a Bun lock file, with [Railpack](https://railpack.com) |
+| `go.mod` | Go, with [Railpack](https://railpack.com) |
+| `package.json` | Node, or Bun with a Bun lock file, with Railpack |
 | `requirements.txt` or `pyproject.toml` | Python, with Railpack |
 | `Gemfile` | Ruby and Rails, with Railpack |
 | `composer.json` or `index.php` | PHP, with Railpack |
 
-Railpack says what it found, like `→ Railpack: Node 24.11.1, start: npm run start`, dimmed under the step.
+Railpack says what it found, like `→ Railpack: node 24.11.1, start: npm run start`, dimmed under the step.
 
 Without a compose file, your app listens on `PORT`, which is `8080`, on every address, not only `localhost`. A SQLite file goes in `DATA_DIR`, which is `/data`, so it is kept and backed up. Settings and API keys go in its env: `moin env set <NAME> --app my-app --server my-server`. [Docker and compose](/docs/basics/docker)
 

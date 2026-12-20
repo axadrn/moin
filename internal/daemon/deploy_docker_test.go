@@ -13,12 +13,11 @@ import (
 )
 
 type deployLog struct {
-	DeployID string
-	Line     string
+	Line string
 }
 
 type deployDone struct {
-	DeployID    string
+	Number      int
 	OK          bool
 	Error       string
 	Detected    protocol.Detected
@@ -27,11 +26,10 @@ type deployDone struct {
 
 func deployTo(ctx context.Context, a *apps, start protocol.DeployStart, send func(any)) {
 	logf := func(format string, args ...any) {
-		send(deployLog{DeployID: start.DeployID, Line: fmt.Sprintf(format, args...)})
+		send(deployLog{Line: fmt.Sprintf(format, args...)})
 	}
-	done := deployDone{DeployID: start.DeployID}
 	detected, err := a.runDeploy(ctx, newBackups(a), &start, logf)
-	done.Detected = detected
+	done := deployDone{Number: start.Number, Detected: detected}
 	if err != nil {
 		done.Error = err.Error()
 		logf("deploy failed: %s", err)

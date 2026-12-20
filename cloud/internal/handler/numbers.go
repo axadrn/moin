@@ -12,7 +12,7 @@ import (
 const sampleDownloads = 4212
 
 var sampleTotals = model.Totals{
-	Deploys: model.Period{Month: 412, Year: 3180, Total: 3180},
+	Deploys: model.Period{Month: 412, Total: 3180},
 	Servers: 57,
 	Apps:    143,
 }

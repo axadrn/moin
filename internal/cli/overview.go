@@ -76,7 +76,7 @@ func printNeeds(stdout io.Writer, rows []serverRow, latest string) {
 	var lines []string
 	for _, row := range rows {
 		if row.err != nil {
-			lines = append(lines, terminal.Failed(commands(stdout, explain(row.err))))
+			lines = append(lines, terminal.Failed(commands(stdout, row.err.Error())))
 			continue
 		}
 		for _, app := range row.status.Apps {
@@ -152,7 +152,7 @@ func overviewJSON(rows []serverRow, latest string) []serverJSON {
 	for _, row := range rows {
 		entry := serverJSON{Server: row.server, Version: row.status.Version, Latest: latest, Outdated: build.NewerVersion(latest, row.status.Version), Apps: row.status.Apps, Cloud: row.status.Cloud, PublicSSH: row.status.PublicSSH}
 		if row.err != nil {
-			entry.Error = explain(row.err)
+			entry.Error = row.err.Error()
 		}
 		if entry.Apps == nil {
 			entry.Apps = []daemon.AppStatus{}

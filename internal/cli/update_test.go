@@ -23,9 +23,6 @@ func fakeReleases(t *testing.T, url string) {
 }
 
 func TestUpdateSelf(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake release is a shell script")
-	}
 	public, private, _ := ed25519.GenerateKey(nil)
 	oldKeys, oldVersion := build.ReleaseKeys, build.Version
 	build.ReleaseKeys, build.Version = []string{base64.StdEncoding.EncodeToString(public)}, "v1.0.0"

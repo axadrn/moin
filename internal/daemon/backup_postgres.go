@@ -232,7 +232,13 @@ func (e *postgresEngine) switchIn(ctx context.Context, t pgTarget, live, aside, 
 }
 
 func (e *postgresEngine) Recover(ctx context.Context, mark restoreMark) (bool, error) {
-	t, err := e.waitForPostgres(ctx)
+	t, err := e.target(ctx)
+	if err == nil {
+		err = waitFor(ctx, t.container, func(ctx context.Context) bool {
+			_, err := admin(ctx, t, `SELECT 1;`, nil)
+			return err == nil
+		})
+	}
 	if err != nil {
 		return false, err
 	}
@@ -244,24 +250,6 @@ func (e *postgresEngine) Recover(ctx context.Context, mark restoreMark) (bool, e
 		_, err = admin(ctx, t, `DROP DATABASE IF EXISTS :"db";`, map[string]string{"db": moinName("restore", t.database)})
 	}
 	return switched, err
-}
-
-func (e *postgresEngine) waitForPostgres(ctx context.Context) (pgTarget, error) {
-	var err error
-	for try := 0; try <= 60; try++ {
-		if try > 0 {
-			time.Sleep(2 * time.Second)
-		}
-		var t pgTarget
-		t, err = e.target(ctx)
-		if err != nil {
-			continue
-		}
-		if _, err = admin(ctx, t, `SELECT 1;`, nil); err == nil {
-			return t, nil
-		}
-	}
-	return pgTarget{}, err
 }
 
 func (e *postgresEngine) Check(ctx context.Context, from source) error {

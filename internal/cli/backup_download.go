@@ -30,7 +30,12 @@ func backupsDownload(ctx context.Context, c *Call) error {
 	ctx = onStderr(ctx, stdin)
 	prompts := colors(os.Stderr)
 	return onApp(ctx, c, app, func(server string) error {
-		databases, err := appBackups(ctx, server, app, os.Stderr)
+		if id == "" {
+			if _, ok := onTerminal(ctx); !ok {
+				return needsBackup(c, "backup", app, server)
+			}
+		}
+		databases, err := backupsFrom(ctx, server, app, "", os.Stderr)
 		if err != nil {
 			return err
 		}
@@ -43,7 +48,7 @@ func backupsDownload(ctx context.Context, c *Call) error {
 				}
 				list = append(list, entry)
 			}
-			picked, err := needBackup(ctx, c, "backup", app, server, "", name, list)
+			picked, err := needBackup(ctx, c, "backup", app, server, name, list)
 			if err != nil {
 				return err
 			}

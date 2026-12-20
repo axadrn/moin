@@ -179,7 +179,7 @@ func (b *backups) engine(app string, database protocol.Database) engine {
 	case protocol.DatabasePostgres:
 		return &postgresEngine{b: b, app: app, database: database}
 	case protocol.DatabaseMySQL:
-		return &mysqlEngine{b: b, app: app, database: database}
+		return newMySQLEngine(b, app, database)
 	case protocol.DatabaseMongo:
 		return newMongoEngine(b, app, database)
 	case protocol.DatabaseClickHouse:

@@ -299,7 +299,7 @@ func cloudList(ctx context.Context, c *Call) error {
 	for _, row := range askServers(ctx, list) {
 		server := serverCloud{Server: row.server, Cloud: row.status.Cloud}
 		if row.err != nil {
-			server.Error = explain(row.err)
+			server.Error = row.err.Error()
 		}
 		if server.Cloud {
 			toCloud = row.server

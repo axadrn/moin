@@ -2,12 +2,10 @@ package protocol
 
 import (
 	"net/netip"
-	"slices"
 	"strings"
 )
 
 type DeployStart struct {
-	DeployID   string   `json:"deploy_id"`
 	App        string   `json:"app"`
 	Number     int      `json:"number"`
 	SourceFile string   `json:"-"`
@@ -30,11 +28,9 @@ type Domains struct {
 	InstantIP string              `json:"instant_ip,omitempty"`
 }
 
-var InstantProviders = []string{"sslip.io", "nip.io"}
-
 func InstantHost(app, ip, provider string) string {
 	address, err := netip.ParseAddr(ip)
-	if err != nil || !address.Is4() || !slices.Contains(InstantProviders, provider) || app == "" {
+	if err != nil || !address.Is4() || provider != "sslip.io" || app == "" {
 		return ""
 	}
 	return app + "." + strings.ReplaceAll(address.String(), ".", "-") + "." + provider

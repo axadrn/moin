@@ -91,8 +91,6 @@ func (t clickhouseTarget) run(ctx context.Context, stdin io.Reader, stdout io.Wr
 	return nil
 }
 
-func (e *clickhouseEngine) Backup(ctx context.Context, w io.Writer) error { return e.dump(ctx, w) }
-
 func (e *clickhouseEngine) dump(ctx context.Context, w io.Writer) error {
 	t, err := e.target(ctx)
 	if err != nil {

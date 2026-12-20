@@ -375,7 +375,7 @@ func testBackupPostgres(t *testing.T, image string) {
 		"db": map[string]any{"image": image, "environment": map[string]string{"POSTGRES_USER": "app", "POSTGRES_DB": "shop", "POSTGRES_PASSWORD": "secret"},
 			"command": []string{"postgres", "-c", "shared_preload_libraries=pg_stat_statements"}},
 	}}
-	database := protocol.Database{Path: protocol.PostgresKey("db"), Kind: protocol.DatabasePostgres, Service: "db"}
+	database := protocol.Database{Path: protocol.ServiceKey(protocol.DatabasePostgres, "db"), Kind: protocol.DatabasePostgres, Service: "db"}
 	test := newBackupTest(t, app, compose, database)
 	var target pgTarget
 	for deadline := time.Now().Add(time.Minute); ; time.Sleep(time.Second) {

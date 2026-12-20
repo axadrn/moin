@@ -10,22 +10,23 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/protocol"
 )
 
 type mysqlEngine struct {
-	b        *backups
-	app      string
-	database protocol.Database
+	overLive
+}
+
+func newMySQLEngine(b *backups, app string, database protocol.Database) *mysqlEngine {
+	e := &mysqlEngine{}
+	e.overLive = overLive{b: b, app: app, database: database, db: e, ending: ".sql.gz"}
+	return e
 }
 
 type mysqlTarget struct {
@@ -137,17 +138,13 @@ func (t mysqlTarget) sql(ctx context.Context, script string) (string, error) {
 
 func quoted(name string) string { return "`" + strings.ReplaceAll(name, "`", "``") + "`" }
 
-func (e *mysqlEngine) Backup(ctx context.Context, w io.Writer) error {
+func (e *mysqlEngine) dump(ctx context.Context, w io.Writer) error {
 	t, err := e.target(ctx)
 	if err != nil {
 		return err
 	}
-	return t.dump(ctx, w)
-}
-
-func (t mysqlTarget) dump(ctx context.Context, w io.Writer) error {
 	zipped := gzip.NewWriter(w)
-	err := t.exec(ctx, nil, zipped, mysqlDump, "--single-transaction", "--routines", "--triggers", "--events", t.database)
+	err = t.exec(ctx, nil, zipped, mysqlDump, "--single-transaction", "--routines", "--triggers", "--events", t.database)
 	return errors.Join(err, zipped.Close())
 }
 
@@ -159,7 +156,14 @@ func (t mysqlTarget) load(ctx context.Context, dump io.Reader) error {
 	return t.exec(ctx, unzipped, io.Discard, mysqlClient, t.database)
 }
 
-func (t mysqlTarget) replace(ctx context.Context, dump io.Reader) error {
+func (e *mysqlEngine) replace(ctx context.Context, dump io.Reader) error {
+	t, err := e.target(ctx)
+	if err == nil {
+		err = waitFor(ctx, t.container, t.answers)
+	}
+	if err != nil {
+		return err
+	}
 	create := "CREATE DATABASE " + quoted(t.database)
 	if out, err := t.sql(ctx, "SHOW CREATE DATABASE "+quoted(t.database)+";"); err == nil {
 		if _, statement, ok := strings.Cut(out, "\t"); ok {
@@ -229,146 +233,4 @@ func (t mysqlTarget) read(ctx context.Context) error {
 		return errors.New("a table of the backup does not read")
 	}
 	return nil
-}
-
-func (e *mysqlEngine) undoFile(id string) string {
-	return filepath.Join(e.b.apps.appDir(e.app), "undos", e.database.Service, id+".sql.gz")
-}
-
-func (e *mysqlEngine) Restore(ctx context.Context, from source, keepAs string) error {
-	t, err := e.target(ctx)
-	if err != nil {
-		return err
-	}
-	if from.undo != "" {
-		file, err := os.Open(e.undoFile(from.undo))
-		if err != nil {
-			return fmt.Errorf("there is no state before the restore %s: it is older than the app keeps", from.undo)
-		}
-		defer file.Close()
-		from.backup = file
-	}
-	size, err := e.Size(ctx)
-	if err == nil {
-		err = os.MkdirAll(filepath.Dir(e.undoFile(keepAs)), 0o700)
-	}
-	if err == nil {
-		err = room(filepath.Dir(e.undoFile(keepAs)), size)
-	}
-	if err != nil {
-		return fmt.Errorf("%w; nothing changed", err)
-	}
-	start := func() error { return nil }
-	if others := e.b.otherServices(e.app, e.database.Service); len(others) > 0 {
-		start, err = e.b.apps.stopServices(ctx, e.app, others...)
-		if err != nil {
-			return err
-		}
-	}
-	ctx = context.WithoutCancel(ctx)
-	if err := e.keep(ctx, t, keepAs); err != nil {
-		return errors.Join(fmt.Errorf("keep the state before the restore: %w; nothing changed", err), start())
-	}
-	if err := t.replace(ctx, from.backup); err != nil {
-		return errors.Join(e.back(ctx, t, keepAs, err), start())
-	}
-	if from.undo != "" {
-		_ = os.Remove(e.undoFile(from.undo))
-	}
-	if err := start(); err != nil {
-		return fmt.Errorf("the restored data is in place, but %w", err)
-	}
-	return nil
-}
-
-func (e *mysqlEngine) keep(ctx context.Context, t mysqlTarget, id string) error {
-	name := e.undoFile(id)
-	file, err := os.OpenFile(name+".new", os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-	if err != nil {
-		return err
-	}
-	err = errors.Join(t.dump(ctx, file), file.Sync(), file.Close())
-	if err == nil {
-		err = os.Rename(name+".new", name)
-	}
-	if err == nil {
-		err = syncFile(filepath.Dir(name))
-	}
-	if err != nil {
-		_ = os.Remove(name + ".new")
-	}
-	return err
-}
-
-func (e *mysqlEngine) back(ctx context.Context, t mysqlTarget, id string, why error) error {
-	file, err := os.Open(e.undoFile(id))
-	if err == nil {
-		defer file.Close()
-		err = t.replace(ctx, file)
-	}
-	if err != nil {
-		return fmt.Errorf("%w, and going back failed too (%w): the state before is the undo %s", why, err, id)
-	}
-	_ = os.Remove(e.undoFile(id))
-	return fmt.Errorf("%w; the data is as it was before", why)
-}
-
-func (e *mysqlEngine) Recover(ctx context.Context, mark restoreMark) (bool, error) {
-	t, err := e.waitForMySQL(ctx)
-	if err != nil {
-		return false, err
-	}
-	_ = os.Remove(e.undoFile(mark.Undo) + ".new")
-	if !exists(e.undoFile(mark.Undo)) {
-		return false, nil
-	}
-	file, err := os.Open(e.undoFile(mark.Undo))
-	if err != nil {
-		return false, err
-	}
-	defer file.Close()
-	if err := t.replace(ctx, file); err != nil {
-		return false, err
-	}
-	return false, os.Remove(e.undoFile(mark.Undo))
-}
-
-func (e *mysqlEngine) waitForMySQL(ctx context.Context) (mysqlTarget, error) {
-	var err error
-	for try := 0; try <= 60; try++ {
-		if try > 0 {
-			time.Sleep(2 * time.Second)
-		}
-		var t mysqlTarget
-		t, err = e.target(ctx)
-		if err != nil {
-			continue
-		}
-		if t.answers(ctx) {
-			return t, nil
-		}
-		err = fmt.Errorf("the MySQL service %s of %s does not answer", e.database.Service, e.app)
-	}
-	return mysqlTarget{}, err
-}
-
-func (e *mysqlEngine) Undos(ctx context.Context) ([]protocol.Backup, error) {
-	files, _ := filepath.Glob(e.undoFile("*"))
-	undos := []protocol.Backup{}
-	for _, file := range files {
-		id := strings.TrimSuffix(filepath.Base(file), ".sql.gz")
-		if at, ok := protocol.BackupTime(id); ok {
-			undos = append(undos, protocol.Backup{ID: id, At: at, Size: fileSize(file)})
-		}
-	}
-	slices.SortFunc(undos, func(a, b protocol.Backup) int { return strings.Compare(b.ID, a.ID) })
-	return undos, nil
-}
-
-func (e *mysqlEngine) Drop(ctx context.Context, id string) error {
-	err := os.Remove(e.undoFile(id))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil
-	}
-	return err
 }
