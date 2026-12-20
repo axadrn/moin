@@ -48,7 +48,7 @@ func TestReportLimits(t *testing.T) {
 	if err := checkReport(&many); err == nil {
 		t.Error("took too many apps")
 	}
-	for _, name := range []string{"", "a b", "../x"} {
+	for _, name := range []string{"", "a b", "../x", "Shop", "shop-", "a.b", "a_b"} {
 		r := testReport(report.App{Name: name})
 		if err := checkReport(&r); err == nil {
 			t.Errorf("took app name %q", name)

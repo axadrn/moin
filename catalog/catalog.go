@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/axadrn/moin/protocol"
 )
 
 //go:embed */app.md */compose.yml */logo.*
@@ -16,10 +18,8 @@ var files embed.FS
 
 var Files fs.FS = files
 
-var slugPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
-
 func Compose(slug string) ([]byte, bool) {
-	if !slugPattern.MatchString(slug) {
+	if !protocol.ValidName(slug) {
 		return nil, false
 	}
 	body, err := fs.ReadFile(files, slug+"/compose.yml")

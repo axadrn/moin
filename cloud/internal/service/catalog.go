@@ -12,12 +12,10 @@ import (
 
 	catalogfiles "github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/cloud/internal/model"
+	"github.com/axadrn/moin/protocol"
 )
 
-var (
-	slugPattern  = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,40}[a-z0-9])?$`)
-	imagePattern = regexp.MustCompile(`^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+$|^[a-z0-9._-]+(/[a-z0-9._-]+)*$`)
-)
+var imagePattern = regexp.MustCompile(`^[a-z0-9.-]+(:[0-9]+)?(/[a-z0-9._-]+)+$|^[a-z0-9._-]+(/[a-z0-9._-]+)*$`)
 
 func LoadCatalog(files fs.FS) ([]model.CatalogEntry, error) {
 	folders, err := fs.ReadDir(files, ".")
@@ -43,8 +41,8 @@ func LoadCatalog(files fs.FS) ([]model.CatalogEntry, error) {
 }
 
 func loadEntry(parser *Parser, files fs.FS, dir, slug string) (model.CatalogEntry, error) {
-	if !slugPattern.MatchString(slug) {
-		return model.CatalogEntry{}, errors.New("the folder name is not a slug: lowercase letters, digits and dashes")
+	if err := protocol.CheckName(slug); err != nil {
+		return model.CatalogEntry{}, err
 	}
 	source, err := fs.ReadFile(files, path.Join(dir, "app.md"))
 	if err != nil {

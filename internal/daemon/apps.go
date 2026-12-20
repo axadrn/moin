@@ -72,8 +72,8 @@ func (a *apps) current(app string) int {
 }
 
 func (a *apps) logs(ctx context.Context, request protocol.LogsRequest) (protocol.LogsResult, error) {
-	if !protocol.ValidAppName(request.App) {
-		return protocol.LogsResult{}, errors.New("invalid app name")
+	if err := protocol.CheckName(request.App); err != nil {
+		return protocol.LogsResult{}, err
 	}
 	tail := min(max(request.Tail, 1), 1000)
 	output, err := a.output(ctx, "docker", "compose", "-p", request.App, "logs", "--no-color", "--timestamps", "--tail", strconv.Itoa(tail))
@@ -88,8 +88,8 @@ func (a *apps) logs(ctx context.Context, request protocol.LogsRequest) (protocol
 }
 
 func (a *apps) remove(ctx context.Context, app string) ([]string, error) {
-	if !protocol.ValidAppName(app) {
-		return nil, errors.New("invalid app name")
+	if err := protocol.CheckName(app); err != nil {
+		return nil, err
 	}
 	defer a.lock(app)()
 	networks := a.networkList(app)
@@ -118,8 +118,8 @@ func (a *apps) remove(ctx context.Context, app string) ([]string, error) {
 }
 
 func (a *apps) stop(ctx context.Context, app string) error {
-	if !protocol.ValidAppName(app) {
-		return errors.New("invalid app name")
+	if err := protocol.CheckName(app); err != nil {
+		return err
 	}
 	defer a.lock(app)()
 	current := a.current(app)

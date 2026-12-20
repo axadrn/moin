@@ -119,7 +119,7 @@ func storageText(space model.Workspace) string {
 
 func (r BackupRequest) check(now time.Time) error {
 	switch {
-	case !protocol.ValidAppName(r.App):
+	case !protocol.ValidName(r.App):
 		return fmt.Errorf("%w: %q is not an app", ErrNotABackup, r.App)
 	case r.Database == "" || len(r.Database) > 200 || strings.ContainsFunc(r.Database, unicode.IsControl):
 		return fmt.Errorf("%w: %q is not a database", ErrNotABackup, r.Database)

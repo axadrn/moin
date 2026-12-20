@@ -12,6 +12,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/protocol"
 )
 
 var authorizedKeys = "/root/.ssh/authorized_keys"
@@ -22,8 +23,6 @@ type Key struct {
 	Fingerprint string `json:"fingerprint"`
 	line        string
 }
-
-func ValidKeyName(name string) bool { return serverName.MatchString(name) }
 
 var errNotAKey = errors.New("that is not a public SSH key: pass the .pub file, like ~/.ssh/id_ed25519.pub")
 
@@ -75,8 +74,8 @@ func KeysHere() ([]Key, error) {
 }
 
 func AddKeyHere(text, name string) (Key, error) {
-	if !ValidKeyName(name) {
-		return Key{}, fmt.Errorf("%q cannot name a key: letters, digits, dots, dashes and underscores", name)
+	if err := protocol.CheckName(name); err != nil {
+		return Key{}, err
 	}
 	key, err := PlainKey(text)
 	if err != nil {

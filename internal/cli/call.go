@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/protocol"
 	"golang.org/x/term"
 )
 
@@ -152,7 +153,7 @@ func (e usageError) Error() string { return string(e) }
 func (c *Call) line(app, server string, words int) string {
 	parts := append([]string{build.Name, c.name}, c.placeholders(words, app == "")...)
 	if app != "" {
-		if checkApp(app) != nil {
+		if !protocol.ValidName(app) {
 			app = "<app>"
 		}
 		parts = append(parts, "--app", app)

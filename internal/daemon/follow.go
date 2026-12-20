@@ -18,6 +18,7 @@ import (
 
 	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/protocol"
 )
 
 const followEvery = time.Minute
@@ -145,7 +146,7 @@ func FollowImageHere(dir, app, image string) (Follow, error) {
 }
 
 func CheckFollowHere(ctx context.Context, dir, app string) (string, error) {
-	if err := checkAppName(app); err != nil {
+	if err := protocol.CheckName(app); err != nil {
 		return "", err
 	}
 	a := newApps(dir)
@@ -157,7 +158,7 @@ func CheckFollowHere(ctx context.Context, dir, app string) (string, error) {
 }
 
 func UnfollowHere(dir, app string) (Follow, error) {
-	if err := checkAppName(app); err != nil {
+	if err := protocol.CheckName(app); err != nil {
 		return Follow{}, err
 	}
 	a := newApps(dir)

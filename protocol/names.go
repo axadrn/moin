@@ -7,9 +7,16 @@ import (
 	"time"
 )
 
-var appName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+var validName = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
-func ValidAppName(name string) bool { return appName.MatchString(name) }
+func ValidName(name string) bool { return validName.MatchString(name) }
+
+func CheckName(name string) error {
+	if !ValidName(name) {
+		return fmt.Errorf("%q is not a valid name: lowercase letters, digits and dashes, 1 to 63 characters, starting and ending with a letter or digit", name)
+	}
+	return nil
+}
 
 const BackupIDLayout = "20060102T150405Z"
 
