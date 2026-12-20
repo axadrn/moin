@@ -493,17 +493,28 @@ esac
 		"tag -- moin-shop-web:1 shop-web:1",
 		"tag -- moin-shop-web:2 shop-web:2",
 		"tag -- moin-shop:3f2a9c1e0b4d shop:3f2a9c1e0b4d",
-		"stop",
-		"volume create --label com.docker.compose.project=shop --label com.docker.compose.volume=data shop_data",
-		"run --rm --network none -v moin-shop_data:/from:ro -v shop_data:/to alpine:3 sh -c",
-		"rm -f",
-		"volume rm moin-shop_data",
-		"up -d --remove-orphans",
-		"image rm moin-shop-web:1",
 	} {
 		if !strings.Contains(log, want) {
 			t.Errorf("docker log lacks %q:\n%s", want, log)
 		}
+	}
+	ordered := []string{
+		"image inspect --format {{.Id}} -- alpine:3",
+		"stop",
+		"volume create --label com.docker.compose.project=shop --label com.docker.compose.volume=data --label moin.app=shop shop_data",
+		"run --rm --network none -v moin-shop_data:/from:ro -v shop_data:/to alpine:3 sh -c",
+		"up -d --remove-orphans",
+		"volume rm moin-shop_data",
+		"image rm moin-shop-web:1",
+	}
+	at := 0
+	for _, want := range ordered {
+		i := strings.Index(log[at:], want)
+		if i < 0 {
+			t.Errorf("docker log lacks %q in order:\n%s", want, log)
+			continue
+		}
+		at += i + len(want)
 	}
 	for _, n := range []int{1, 2} {
 		body := readFile(filepath.Join(a.deployDir("shop", n), "compose.json"))
@@ -581,6 +592,48 @@ esac
 	}
 	if body := readFile(a.appFile("shop")); !strings.Contains(body, "moin-shop_data") {
 		t.Errorf("app.json changed despite copy failure: %s", body)
+	}
+}
+
+func TestUpgradeStopsWhenNewVolumeHasNoLabel(t *testing.T) {
+	dir := t.TempDir()
+	a := oldPrefixedApp(t, dir)
+	bin := fakeCommand(t, "docker", `dir=$(dirname "$0")
+echo "$*" >> "$dir/log"
+case "$1 $2" in
+"image ls") printf "moin-shop-web:1\nmoin-shop-web:2\nmoin-shop:3f2a9c1e0b4d\n" ;;
+"volume ls") printf "moin-shop_data\nshop_data\n" ;;
+"volume inspect") printf "\n" ;;
+esac
+`)
+	err := UpgradeHere(t.Context(), dir, io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "shop_data") || !strings.Contains(err.Error(), labelApp+"=shop") {
+		t.Fatalf("err = %v, want stop for existing unlabeled shop_data", err)
+	}
+	log := readFile(filepath.Join(bin, "log"))
+	for _, forbidden := range []string{" stop", "run --rm", "volume create", "volume rm"} {
+		if strings.Contains(log, forbidden) {
+			t.Errorf("touched volume or stopped app (%q):\n%s", forbidden, log)
+		}
+	}
+	if body := readFile(a.composeJSON("shop")); !strings.Contains(body, "moin-shop_data") {
+		t.Errorf("compose.json changed despite unlabeled volume: %s", body)
+	}
+	if body := readFile(a.appFile("shop")); !strings.Contains(body, "moin-shop_data") {
+		t.Errorf("app.json changed despite unlabeled volume: %s", body)
+	}
+}
+
+func TestUpgradeRefusesDeployWhileOldVolumesRemain(t *testing.T) {
+	dir := t.TempDir()
+	a := oldPrefixedApp(t, dir)
+	_, err := ApplyHere(t.Context(), dir, "shop", io.Discard)
+	want := "shop's data still has its old volume names: run `moin server update --server <server>` first"
+	if err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
+	}
+	if exists(a.deployDir("shop", 3)) {
+		t.Errorf("created deploy v3 despite old volume names")
 	}
 }
 

@@ -95,6 +95,9 @@ func (a *apps) runDeploy(ctx context.Context, b *backups, deploy *protocol.Deplo
 		return protocol.Detected{}, errors.New("invalid deploy number")
 	}
 	defer a.lock(deploy.App)()
+	if err := a.checkPrefixVolumes(deploy.App); err != nil {
+		return protocol.Detected{}, err
+	}
 	if deploy.Number == 0 {
 		deploy.Number = a.nextNumber(deploy.App)
 	}

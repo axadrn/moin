@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
@@ -558,6 +559,18 @@ func hasCacheKey(service map[string]any, want string) bool {
 	return key == want
 }
 
+func (a *apps) checkPrefixVolumes(app string) error {
+	work, err := a.findPrefixWork(app)
+	if err != nil {
+		return err
+	}
+	if len(work.volumes) == 0 {
+		return nil
+	}
+	config, _ := readConfig()
+	return fmt.Errorf("%s's data still has its old volume names: run `%s` first", app, serverCommand(config.Name, "server", "update"))
+}
+
 func (a *apps) dropAppPrefix(ctx context.Context, app string, out io.Writer) error {
 	defer a.lockSaying(app, out)()
 	work, err := a.findPrefixWork(app)
@@ -570,26 +583,40 @@ func (a *apps) dropAppPrefix(ctx context.Context, app string, out io.Writer) err
 	if err != nil {
 		return err
 	}
-	movedVolumes, err := a.moveAppVolumes(ctx, app, work.volumes)
+	copied, err := a.copyAppVolumes(ctx, app, work.volumes)
 	if err != nil {
 		return err
 	}
-	if err := a.rewriteAppNoPrefix(app); err != nil {
-		return err
-	}
-
 	hasLiveCompose := a.current(app) > 0 && exists(a.composeJSON(app))
-	if hasLiveCompose && !a.stoppedOnPurpose(app) && (movedVolumes || len(retagged) > 0) {
-		if err := a.upApp(ctx, app, a.composeJSON(app), a.live(app), func(string, ...any) {}, "up", "-d", "--remove-orphans"); err != nil {
-			return fmt.Errorf("start %s: %w", app, err)
+	stopped := len(copied) > 0 && hasLiveCompose && !a.stoppedOnPurpose(app)
+	if err := a.rewriteAppNoPrefix(app); err != nil {
+		if stopped {
+			return fmt.Errorf("%w. Start it again: `%s`", err, appCommand(app, "app", "restart"))
 		}
-		if err := a.connectProxy(ctx); err != nil {
-			return fmt.Errorf("connect the proxy for %s: %w", app, err)
-		}
+		return err
 	}
 	if hasLiveCompose {
 		if err := a.writeRoutes(app); err != nil {
+			if stopped {
+				return fmt.Errorf("write routes for %s: %w. Start it again: `%s`", app, err, appCommand(app, "app", "restart"))
+			}
 			return fmt.Errorf("write routes for %s: %w", app, err)
+		}
+	}
+	if hasLiveCompose && !a.stoppedOnPurpose(app) && (len(copied) > 0 || len(retagged) > 0) {
+		if err := a.upApp(ctx, app, a.composeJSON(app), a.live(app), func(string, ...any) {}, "up", "-d", "--remove-orphans"); err != nil {
+			return fmt.Errorf("start %s: %w. Start it again: `%s`", app, err, appCommand(app, "app", "restart"))
+		}
+		if err := a.connectProxy(ctx); err != nil {
+			return fmt.Errorf("connect the proxy for %s: %w. Start it again: `%s`", app, err, appCommand(app, "app", "restart"))
+		}
+	}
+	if hasLiveCompose && a.stoppedOnPurpose(app) && len(copied) > 0 {
+		_, _ = a.output(ctx, "docker", a.composeArgs(app, a.composeJSON(app), "rm", "-f")...)
+	}
+	for _, v := range copied {
+		if _, err := a.output(ctx, "docker", "volume", "rm", v.oldName); err != nil {
+			fmt.Fprintf(out, "Could not remove old volume %s: %v. Remove it with `docker volume rm %s`\n", v.oldName, err, v.oldName)
 		}
 	}
 	for _, oldImg := range retagged {
@@ -624,13 +651,35 @@ func (a *apps) retagOldImages(ctx context.Context, images []string) ([]string, e
 	return retagged, nil
 }
 
-func (a *apps) moveAppVolumes(ctx context.Context, app string, volumes []volumeMove) (bool, error) {
+func (a *apps) checkVolumeOwner(ctx context.Context, app, name string) error {
+	owner, err := a.output(ctx, "docker", "volume", "inspect", "-f", `{{index .Labels "`+labelApp+`"}}`, name)
+	if err != nil {
+		return fmt.Errorf("inspect volume %s: %w", name, err)
+	}
+	if strings.TrimSpace(owner) != app {
+		config, _ := readConfig()
+		return fmt.Errorf("volume %s already exists without label %s=%s; move or remove it, then run `%s` again", name, labelApp, app, serverCommand(config.Name, "server", "update"))
+	}
+	return nil
+}
+
+func (a *apps) ensureImage(ctx context.Context, image string) error {
+	if _, err := a.output(ctx, "docker", "image", "inspect", "--format", "{{.Id}}", "--", image); err == nil {
+		return nil
+	}
+	if _, err := a.output(ctx, "docker", "pull", image); err != nil {
+		return fmt.Errorf("pull %s to copy volumes: %w", image, err)
+	}
+	return nil
+}
+
+func (a *apps) copyAppVolumes(ctx context.Context, app string, volumes []volumeMove) ([]volumeMove, error) {
 	if len(volumes) == 0 {
-		return false, nil
+		return nil, nil
 	}
 	listed, err := a.output(ctx, "docker", "volume", "ls", "--format", "{{.Name}}")
 	if err != nil {
-		return false, err
+		return nil, err
 	}
 	present := map[string]bool{}
 	for _, name := range strings.Fields(listed) {
@@ -643,24 +692,41 @@ func (a *apps) moveAppVolumes(ctx context.Context, app string, volumes []volumeM
 		}
 	}
 	if len(toCopy) == 0 {
-		return false, nil
+		return nil, nil
+	}
+	for _, v := range toCopy {
+		if !present[v.newName] {
+			continue
+		}
+		if err := a.checkVolumeOwner(ctx, app, v.newName); err != nil {
+			return nil, err
+		}
+	}
+	if err := a.ensureImage(ctx, copyVolumeImage); err != nil {
+		return nil, err
 	}
 	hasLiveCompose := a.current(app) > 0 && exists(a.composeJSON(app))
 	running := hasLiveCompose && !a.stoppedOnPurpose(app)
-	if hasLiveCompose {
-		if _, err := a.output(ctx, "docker", a.composeArgs(app, a.composeJSON(app), "stop")...); err != nil {
-			return false, fmt.Errorf("stop %s: %w", app, err)
-		}
-	}
+	cleanupCtx := context.WithoutCancel(ctx)
 	restartOld := func() {
 		if running {
-			_, _ = a.output(ctx, "docker", a.composeArgs(app, a.composeJSON(app), "start")...)
+			c, cancel := context.WithTimeout(cleanupCtx, 10*time.Minute)
+			defer cancel()
+			_, _ = a.output(c, "docker", a.composeArgs(app, a.composeJSON(app), "start")...)
+		}
+	}
+	if hasLiveCompose {
+		if _, err := a.output(ctx, "docker", a.composeArgs(app, a.composeJSON(app), "stop")...); err != nil {
+			restartOld()
+			return nil, fmt.Errorf("stop %s: %w", app, err)
 		}
 	}
 	var created []string
 	cleanupCreated := func() {
 		for _, name := range created {
-			_, _ = a.output(ctx, "docker", "volume", "rm", "-f", name)
+			c, cancel := context.WithTimeout(cleanupCtx, 10*time.Minute)
+			defer cancel()
+			_, _ = a.output(c, "docker", "volume", "rm", "-f", name)
 		}
 	}
 	for _, v := range toCopy {
@@ -668,11 +734,12 @@ func (a *apps) moveAppVolumes(ctx context.Context, app string, volumes []volumeM
 			_, err := a.output(ctx, "docker", "volume", "create",
 				"--label", "com.docker.compose.project="+app,
 				"--label", "com.docker.compose.volume="+v.key,
+				"--label", labelApp+"="+app,
 				v.newName)
 			if err != nil {
 				cleanupCreated()
 				restartOld()
-				return false, fmt.Errorf("create volume %s: %w", v.newName, err)
+				return nil, fmt.Errorf("create volume %s: %w", v.newName, err)
 			}
 			created = append(created, v.newName)
 		}
@@ -683,21 +750,10 @@ func (a *apps) moveAppVolumes(ctx context.Context, app string, volumes []volumeM
 		if err != nil {
 			cleanupCreated()
 			restartOld()
-			return false, fmt.Errorf("copy volume %s to %s: %w", v.oldName, v.newName, err)
+			return nil, fmt.Errorf("copy volume %s to %s: %w", v.oldName, v.newName, err)
 		}
 	}
-	if hasLiveCompose {
-		if _, err := a.output(ctx, "docker", a.composeArgs(app, a.composeJSON(app), "rm", "-f")...); err != nil {
-			restartOld()
-			return false, fmt.Errorf("remove old containers of %s: %w", app, err)
-		}
-	}
-	for _, v := range toCopy {
-		if _, err := a.output(ctx, "docker", "volume", "rm", v.oldName); err != nil {
-			return false, fmt.Errorf("remove old volume %s: %w", v.oldName, err)
-		}
-	}
-	return true, nil
+	return toCopy, nil
 }
 
 func (a *apps) rewriteAppNoPrefix(app string) error {
