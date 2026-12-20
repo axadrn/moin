@@ -76,7 +76,7 @@ func TestAddKeyTakesOnlyAPlainKey(t *testing.T) {
 	if got := readKeys(t); got != keyA+" ada\n" {
 		t.Errorf("authorized_keys = %q", got)
 	}
-	if _, err := AddKeyHere(keyB+" \v bob@laptop\n", "bob"); err != nil {
+	if _, err := AddKeyHere(keyB+" \v bob@computer\n", "bob"); err != nil {
 		t.Fatal(err)
 	}
 	if got := readKeys(t); got != keyA+" ada\n"+keyB+" bob\n" {

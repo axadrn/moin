@@ -47,7 +47,7 @@ moin sets up the proxy for you. Traefik does each job moin needs from it:
 - **A door for the tunnel.** Behind a Cloudflare Tunnel, the proxy opens no port. The tunnel reaches it on a door of its own, inside the server.
 - **One plain container.** The official image, `traefik`. The file of `moin app compose` runs the same one. So your way out needs nothing of moin.
 
-moin has run Traefik since it first served a domain. It kept it. Caddy could do these jobs too. You don't have to care which.
+Caddy could do these jobs too. You don't have to care which.
 
 ## What moin does with it
 

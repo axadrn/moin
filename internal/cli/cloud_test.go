@@ -36,7 +36,7 @@ func TestCloudSession(t *testing.T) {
 		t.Errorf("a session of another moin cloud: %v", err)
 	}
 	if backups := inCloud(context.Background(), "prod", "", "shop", io.Discard); backups != nil {
-		t.Errorf("a laptop that is not signed in lists backups of moin cloud: %+v", backups)
+		t.Errorf("a computer that is not signed in lists backups of moin cloud: %+v", backups)
 	}
 }
 
@@ -64,7 +64,7 @@ func TestCloudLogout(t *testing.T) {
 		t.Errorf("moin cloud got %q", ended)
 	}
 	if _, err := loadCloudSession(); !errors.Is(err, errNotSignedIn) {
-		t.Errorf("the session is still on the laptop: %v", err)
+		t.Errorf("the session is still on this computer: %v", err)
 	}
 
 	cloud.Close()
@@ -76,6 +76,6 @@ func TestCloudLogout(t *testing.T) {
 		t.Errorf("moin cloud away: %q, %v", out.String(), err)
 	}
 	if _, err := loadCloudSession(); !errors.Is(err, errNotSignedIn) {
-		t.Errorf("moin cloud away, the session is still on the laptop: %v", err)
+		t.Errorf("moin cloud away, the session is still on this computer: %v", err)
 	}
 }

@@ -79,7 +79,7 @@ Two keys open them:
 - **The server's key.** For the daily check.
 - **Your backup key.** moin shows it to you once, when you set the bucket. Put it in your password manager.
 
-When the server is gone, its key is gone with it. Then only your key opens the backups. So moin makes you paste it back once, and opens a real backup with it, on your laptop. Now you know it works.
+When the server is gone, its key is gone with it. Then only your key opens the backups. So moin makes you paste it back once, and opens a real backup with it, on your computer. Now you know it works.
 
 ## A backup the server can't delete
 

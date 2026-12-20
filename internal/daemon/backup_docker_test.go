@@ -153,7 +153,7 @@ func TestBackupSQLite(t *testing.T) {
 	live := filepath.Join(dir, "app.db")
 	app := fmt.Sprintf("bk-sqlite-%d", time.Now().UnixNano()%1e6)
 	compose := map[string]any{"services": map[string]any{"web": map[string]any{"image": "alpine:latest", "command": []string{"sleep", "infinity"}, "init": true}}}
-	test := newBackupTest(t, app, compose, protocol.Database{Path: "/data/app.db", HostPath: live})
+	test := newBackupTest(t, app, compose, protocol.Database{Path: "/data/app.db", HostPath: live, HostFolder: dir})
 	open := func() *sql.DB {
 		t.Helper()
 		db, err := sql.Open("sqlite", "file:"+live+"?_pragma=journal_mode(wal)&_pragma=busy_timeout(5000)")
@@ -325,7 +325,7 @@ func TestBackupBeforeCatalogUpdate(t *testing.T) {
 	live := filepath.Join(dir, "app.db")
 	app := fmt.Sprintf("bk-update-%d", time.Now().UnixNano()%1e6)
 	compose := map[string]any{"services": map[string]any{"web": map[string]any{"image": "alpine:latest", "command": []string{"sleep", "infinity"}, "init": true}}}
-	database := protocol.Database{Path: "/data/app.db", HostPath: live}
+	database := protocol.Database{Path: "/data/app.db", HostPath: live, HostFolder: dir}
 	test := newBackupTest(t, app, compose, database)
 	t.Cleanup(func() { exec.Command("docker", "compose", "-p", app, "down", "--volumes", "--remove-orphans").Run() })
 	db, err := sql.Open("sqlite", "file:"+live)

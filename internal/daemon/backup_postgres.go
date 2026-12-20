@@ -40,7 +40,7 @@ func extraDatabase(name, main string) bool {
 
 func (b *backups) databases(ctx context.Context, app string) []protocol.Database {
 	var all []protocol.Database
-	for _, database := range b.apps.liveDatabases(app) {
+	for _, database := range b.apps.live(app).Databases {
 		all = append(all, database)
 		if !database.Postgres() {
 			continue

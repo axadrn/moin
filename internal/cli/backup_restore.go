@@ -143,7 +143,7 @@ func backupsRestore(ctx context.Context, c *Call) error {
 				restored, err = restoreBackup(ctx, server, app, name, chosen.ID, from, key, os.Stderr)
 			}
 			if errors.Is(err, daemon.ErrNeedsYourKey) {
-				return fmt.Errorf("%w. Open it with your backup key: `%s --key-file <file|->`. A backup from before post-quantum keys opens only by hand, with your old key: `age -d -i <old key file> <backup>`", err, restoreLine(app, server, from, chosen.ID))
+				return fmt.Errorf("%w. Open it with your backup key: `%s --key-file <file|->`", err, restoreLine(app, server, from, chosen.ID))
 			}
 			if err != nil {
 				return err

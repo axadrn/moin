@@ -25,7 +25,9 @@ func trackedFiles(t *testing.T, patterns ...string) []string {
 	var paths []string
 	for _, path := range strings.Split(string(out), "\x00") {
 		if path != "" {
-			paths = append(paths, path)
+			if _, err := os.Stat(path); err == nil {
+				paths = append(paths, path)
+			}
 		}
 	}
 	return paths
@@ -161,8 +163,8 @@ func TestCommandTableShapes(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout.String()), &things); err != nil {
 		t.Fatal(err)
 	}
-	destructive := []string{"rollback", "backups restore", "cloud disconnect", "daemon uninstall"}
-	nonReading := []string{"rollback", "restart", "stop", "start", "exec", "secure", "update", "unlock"}
+	destructive := []string{"app rollback", "backup restore", "cloud disconnect", "daemon uninstall"}
+	nonReading := []string{"update"}
 	for _, thing := range things {
 		for _, action := range thing.Actions {
 			words := strings.TrimSpace(thing.Name + " " + action.Name)

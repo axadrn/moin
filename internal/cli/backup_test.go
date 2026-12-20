@@ -83,7 +83,7 @@ func TestRestoreWithKeyFile(t *testing.T) {
 	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\nread -r line\nprintf '%s' \"$line\" > " + sent + "\necho '{\"database\": \"data/app.db\", \"to\": \"c1\", \"undo\": \"undo-u1\"}'\n"
 	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
 	t.Setenv("PATH", dir)
-	testLaptop(t)
+	testComputer(t)
 	file := filepath.Join(dir, "key.txt")
 	os.WriteFile(file, []byte("# created: 2026-12-01\n# public key: "+key.Recipient().String()+"\n"+key.String()+"\n"), 0o600)
 	for _, c := range []struct {
@@ -111,7 +111,7 @@ func TestSetBucketWithoutATerminal(t *testing.T) {
 		"*) echo 'null' ;;\nesac\n"
 	os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755)
 	t.Setenv("PATH", dir)
-	testLaptop(t)
+	testComputer(t)
 	var out strings.Builder
 	args := []string{"set", "--server", "web-1", "--bucket", "b", "--access-key", "k", "--endpoint", "https://s3.example.com"}
 	if err := run(t.Context(), append([]string{"backup"}, args...), strings.NewReader("the-secret\n"), &out); err != nil {

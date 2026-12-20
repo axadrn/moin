@@ -86,7 +86,7 @@ func (a *apps) readComposeConfig(ctx context.Context, app, src string) (config, 
 }
 
 func (a *apps) composeConfig(ctx context.Context, app, src, mode string) (map[string]any, error) {
-	args := []string{"compose", "-p", prefixed(app), "--project-directory", src, "-f", composePath(src)}
+	args := []string{"compose", "-p", app, "--project-directory", src, "-f", composePath(src)}
 	args = append(args, a.envArgs(app, src)...)
 	raw, err := a.output(ctx, "docker", append(args, "config", "--format", "json", mode)...)
 	if err != nil {

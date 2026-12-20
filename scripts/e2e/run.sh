@@ -179,8 +179,8 @@ second_pid=$!
 step "1. A new server, and a first deploy of $shop, with Postgres, from a fresh git repository"
 git_app shop "$shop"
 cd "$work/$shop" || exit 1
-out=$(moin app deploy --app "$shop" --server prod 2>&1) && fail "moin app deploy to a server this laptop does not know stops" "$out"
-said "moin app deploy to a server this laptop does not know says how to add it" "server add <user@host>"
+out=$(moin app deploy --app "$shop" --server prod 2>&1) && fail "moin app deploy to a server this computer does not know stops" "$out"
+said "moin app deploy to a server this computer does not know says how to add it" "server add <user@host>"
 out=$(moin server add "root@$prod_ip" 2>&1) && fail "moin server add without a terminal and without --name stops" "$out"
 said "a new server gets no name made up: moin asks for --name" "server add root@$prod_ip --name <name>"
 expect "moin server add root@$prod_ip --name prod sets up moin" "prod runs moin now|This is prod" moin server add "root@$prod_ip" --name prod --yes
@@ -224,7 +224,7 @@ eventually 60 "v1 answers again" "shop v1" get "$shop_url/"
 
 step "3. Backups into a bucket on second, restore, undo"
 wait "$second_pid" || fail "second could not be set up" "$(cat "$work/second.log")"
-pass "second runs SeaweedFS, a webhook and Caddy"
+pass "second runs SeaweedFS"
 set_bucket prod
 refuse "without a terminal it shows no backup key" "AGE-SECRET-KEY" echo "$out"
 said "and says how to make one" "backup set --server prod --new-key"
@@ -311,7 +311,7 @@ expect "ada, a sudo user, deploys $hello: moin app deploy --app $hello --server 
 eventually 120 "hello answers over HTTPS" "hello from a sudo user" get "$hello_url/"
 refuse "moin server rm prod, the server as a word, never acts" "forgot prod" ada_moin server rm prod
 refuse "moin server rm --server prod without a terminal and --yes forgets nothing" "forgot prod" ada_moin server rm --server prod
-expect "moin server rm --server prod --yes, on ada's laptop" "forgot prod" ada_moin server rm --server prod --yes
+expect "moin server rm --server prod --yes, on ada's computer" "forgot prod" ada_moin server rm --server prod --yes
 
 step "7. Images: a public one, a rollback"
 whoami=whoami-$run
@@ -405,12 +405,6 @@ if [ "${E2E_STARTERS:-1}" = 0 ]; then
 else
     SERVERS= "$here/starters.sh" || fail "every starter guide works as written"
 fi
-
-step "Coming, and added here when they land"
-skip "moin server secure --server prod, then moin daemon unlock from the console" "being built"
-skip "public SSH closed after the first deploy" "being built"
-skip "moin follow add --repo <url> --branch main --app $shop --server prod" "being built"
-skip "a write-only backup at moin cloud" "being built"
 
 echo
 echo "All steps passed in $(elapsed)."

@@ -6,7 +6,7 @@ import (
 	"os"
 )
 
-//go:embed all:docs all:guides all:legal changelog.md llms.txt prices.json tweets.json
+//go:embed all:docs all:guides all:legal changelog.md llms.txt prices.json roadmap.md tweets.json
 var files embed.FS
 
 func FS(development bool) fs.FS {

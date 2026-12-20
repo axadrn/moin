@@ -110,7 +110,7 @@ func knownServer(name string) (string, error) {
 	if len(names) > 0 {
 		yours = " Yours: " + strings.Join(names, ", ") + "."
 	}
-	return "", fmt.Errorf("no server by that name on this laptop.%s Add it: `%s server add <user@host>`", yours, build.Name)
+	return "", fmt.Errorf("no server by that name on this computer.%s Add it: `%s server add <user@host>`", yours, build.Name)
 }
 
 func parseServers(file, text string) ([]serverLine, error) {
@@ -123,7 +123,7 @@ func parseServers(file, text string) ([]serverLine, error) {
 			continue
 		}
 		if len(fields) != 3 {
-			return nil, fmt.Errorf("%s line %d has the old form `%s`. Remove that line, then add the server again: `%s server add %s`", file, number, strings.Join(fields, " "), build.Name, fields[0])
+			return nil, fmt.Errorf("%s line %d: expected <name> <target> <address>, got %q", file, number, strings.Join(fields, " "))
 		}
 		line := serverLine{name: fields[0], target: fields[1]}
 		if fields[2] != "-" {
@@ -241,16 +241,13 @@ func addServer(ctx context.Context, c *Call) error {
 		return err
 	}
 	if info.version != "" && info.version != build.Version {
-		if build.IsRelease(info.version) && build.NewerVersion(oldestServer, info.version) {
-			return fmt.Errorf("%s runs %s %s, too old for this CLI. Download %s %s from %s/tag/%s, run its `update --server %s`, then `%s server add %s` again", line.target, build.Name, info.version, build.Name, oldestServer, build.Releases, oldestServer, line.target, build.Name, line.target)
-		}
 		if build.NewerVersion(info.version, build.Version) {
 			return fmt.Errorf("%s runs %s %s, newer than this CLI. Run `%s update`, then add it again: `%s server add %s`", line.target, build.Name, info.version, build.Name, build.Name, line.target)
 		}
 		if err := confirm(ctx, c.Yes(), fmt.Sprintf("%s runs %s %s. Update it to %s?", line.target, build.Name, info.version, build.Version)); err != nil {
 			return err
 		}
-		if err := updateServer(ctx, server, info, stdin, stdout); err != nil {
+		if err := updateServer(ctx, server, info, stdout); err != nil {
 			return err
 		}
 		info.version = build.Version
@@ -325,9 +322,9 @@ func removeServer(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
 	server := c.Server()
 	if _, ok := onTerminal(ctx); !c.Yes() && !ok {
-		return fmt.Errorf("this forgets %s on this laptop. Without a terminal, add --yes. Type: `%s server rm --server %s --yes`", server, build.Name, server)
+		return fmt.Errorf("this forgets %s on this computer. Without a terminal, add --yes. Type: `%s server rm --server %s --yes`", server, build.Name, server)
 	}
-	if err := confirm(ctx, c.Yes(), "Forget "+server+" on this laptop?"); err != nil {
+	if err := confirm(ctx, c.Yes(), "Forget "+server+" on this computer?"); err != nil {
 		return err
 	}
 	if err := forgetServer(server); err != nil {

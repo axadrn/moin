@@ -8,32 +8,25 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
-type OverviewProps struct {
-	View    model.CloudView
-	Base    string
-	Backups string
-}
-
-templ Overview(p OverviewProps) {
-	if lines := needsYou(p.Base, p.View.Servers); len(lines) > 0 {
+templ Overview(v model.CloudView) {
+	if lines := needsYou(v.Servers); len(lines) > 0 {
 		@components.Notice(components.NoticeProps{State: components.StateFailed, Title: "Needs you", Lines: lines})
 	}
-	@overviewStats(summarize(p.View.Servers))
+	@overviewStats(summarize(v.Servers))
 	@components.Card(components.CardProps{Title: "Servers"}) {
 		@components.Rows(components.RowsProps{Head: []string{"Server", "Apps", "State"}, HideHead: true}) {
-			for _, server := range p.View.Servers {
-				@serverRow(p.Base, server)
+			for _, server := range v.Servers {
+				@serverRow(server)
 			}
 		}
 	}
-	@alertsCard(p.View.Outages, 5, p.Base+"/alerts")
-	@backupsCard(p.View.Checks, p.Backups)
+	@alertsCard(v.Outages, 5, "/cloud/alerts")
+	@backupsCard(v.Checks)
 }
 
 type ServerProps struct {
 	Server  model.ServerView
 	Outages []model.OutageView
-	Base    string
 }
 
 templ Server(p ServerProps) {
@@ -69,7 +62,7 @@ templ Server(p ServerProps) {
 		@components.Card(components.CardProps{Title: "Apps"}) {
 			if len(p.Server.Apps) == 0 {
 				@components.Empty() {
-					{ "No apps yet. Deploy one from your laptop: " }
+					{ "No apps yet. Deploy one from your computer: " }
 					@components.InlineCode(build.Name + " app deploy --app <app> --server " + p.Server.Name)
 				}
 			} else {
@@ -111,7 +104,7 @@ templ Server(p ServerProps) {
 				}
 			}
 		}
-		@alertsCard(p.Outages, 5, p.Base+"/alerts")
+		@alertsCard(p.Outages, 5, "/cloud/alerts")
 	}
 }
 
@@ -162,9 +155,9 @@ templ overviewStats(s summary) {
 	}
 }
 
-templ serverRow(base string, server model.ServerView) {
+templ serverRow(server model.ServerView) {
 	{{ issues := len(server.NeedsYou()) }}
-	@components.Row(components.RowProps{Href: serverHref(base, server.Name)}) {
+	@components.Row(components.RowProps{Href: serverHref(server.Name)}) {
 		@components.Cell() {
 			<span class="moin-stack" data-gap="1">
 				<span class="moin-row" data-gap="2">
@@ -233,7 +226,7 @@ templ outageRows(outages []model.OutageView) {
 	}
 }
 
-templ backupsCard(checks []model.CheckView, backups string) {
+templ backupsCard(checks []model.CheckView) {
 	@components.Card(components.CardProps{Title: "Backups"}) {
 		if len(checks) == 0 {
 			@components.Empty() {
@@ -241,10 +234,8 @@ templ backupsCard(checks []model.CheckView, backups string) {
 			}
 		} else {
 			@checkRows(newestChecks(checks)) {
-				if backups != "" {
-					@components.RowsMore(components.RowsMoreProps{Href: backups}) {
-						Backups in { build.Name } cloud
-					}
+				@components.RowsMore(components.RowsMoreProps{Href: "/cloud/backups"}) {
+					Backups in { build.Name } cloud
 				}
 			}
 		}

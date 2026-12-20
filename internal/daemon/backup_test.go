@@ -28,14 +28,14 @@ func TestTwoDeploysTakeTwoNumbers(t *testing.T) {
 	journal(t)
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	a := newApps(t.TempDir())
-	fromLaptop, fromBranch := a.newStart("shop"), a.newStart("shop")
-	if fromLaptop.Number != 0 || fromBranch.Number != 0 {
-		t.Fatalf("a number before the lock: %d %d", fromLaptop.Number, fromBranch.Number)
+	fromComputer, fromBranch := a.newStart("shop"), a.newStart("shop")
+	if fromComputer.Number != 0 || fromBranch.Number != 0 {
+		t.Fatalf("a number before the lock: %d %d", fromComputer.Number, fromBranch.Number)
 	}
-	fromLaptop.SourceFile, fromBranch.SourceFile = filepath.Join(t.TempDir(), "none.tar.gz"), filepath.Join(t.TempDir(), "none.tar.gz")
+	fromComputer.SourceFile, fromBranch.SourceFile = filepath.Join(t.TempDir(), "none.tar.gz"), filepath.Join(t.TempDir(), "none.tar.gz")
 	unlock := a.lock("shop")
 	var wait sync.WaitGroup
-	for _, start := range []protocol.DeployStart{fromLaptop, fromBranch} {
+	for _, start := range []protocol.DeployStart{fromComputer, fromBranch} {
 		wait.Go(func() {
 			if _, err := a.deployHere(context.Background(), newBackups(a), start, io.Discard); err == nil {
 				t.Error("a deploy without a source worked")
@@ -55,7 +55,7 @@ func shopWithSQLite(t *testing.T) (*backups, protocol.Database) {
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	a := newApps(t.TempDir())
 	file, _ := sqliteDatabase(t)
-	database := protocol.Database{Path: "/data/app.db", HostPath: file}
+	database := protocol.Database{Path: "/data/app.db", HostPath: file, HostFolder: filepath.Dir(file)}
 	deploy := a.deployDir("shop", 1)
 	os.MkdirAll(deploy, 0o700)
 	writeDeploy(t, deploy, deployJSON{Detected: protocol.Detected{Databases: []protocol.Database{database}}})

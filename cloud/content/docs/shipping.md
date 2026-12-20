@@ -142,8 +142,6 @@ Step 9 comes after the site is live. If it fails, the new version stays live, an
 
 Give `update.sh` the older version. It rolls it out the same way.
 
-It goes back as far as v1.0.0-beta.47. An older image has no `/deploy`. `update.sh` stops there. Nothing changed.
-
 ### Change the .env
 
 The env vars live in one plain file on the server: `/opt/moin/.env`. No service fills it. `/opt/moin/env.example` names every env var, with no values. [The env vars](#the-env-vars) says what each one is. Each update puts the one of its version there.

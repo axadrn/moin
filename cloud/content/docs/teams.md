@@ -23,7 +23,7 @@ moin key rm anna --server my-server
 
 The name is a label. It is the comment at the end of the key's line in `/root/.ssh/authorized_keys`, on the server. Another name: `moin key rm` the key, then `moin key add` it again.
 
-A key from before keeps the comment at its end, like `anna@laptop`, as its name. One without a comment shows as `unknown`. To name it, take it out by its fingerprint, `moin key rm <fingerprint> --server my-server`, then `moin key add anna.pub --name anna --server my-server`.
+A key from before keeps the comment at its end, like `anna@computer`, as its name. One without a comment shows as `unknown`. To name it, take it out by its fingerprint, `moin key rm <fingerprint> --server my-server`, then `moin key add anna.pub --name anna --server my-server`.
 
 Two keys with the same name, from before? `moin key rm` takes neither. It prints both keys, with type and fingerprint. Pick the one you mean by its fingerprint: `moin key rm <fingerprint> --server my-server`.
 
@@ -38,7 +38,7 @@ Two keys with the same name, from before? `moin key rm` takes neither. It prints
 5. Registry tokens: make a new one at the registry, then `moin registry add <registry> <user> --server my-server`.
 6. The token of moin cloud: `moin cloud connect --server <server>` gives the server a new one.
 7. Tailscale: take the person out of your tailnet, in its admin console.
-8. moin cloud: sign their laptop out, under Settings on [moin.run/cloud](/cloud). [Sessions](/docs/cloud#sessions)
+8. moin cloud: sign their computer out, under Settings on [moin.run/cloud](/cloud). [Sessions](/docs/cloud#sessions)
 
 `moin key rm` prints this list too.
 
@@ -62,4 +62,4 @@ So moin has no roles. The line is simple: a key is root, or it is not there. The
 
 ## What is coming
 
-A log of who did what: which key deployed, rolled back or restored, and when. [Roadmap](/docs/roadmap)
+A log of who did what: which key deployed, rolled back or restored, and when. [Roadmap](/roadmap)

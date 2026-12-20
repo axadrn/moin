@@ -106,7 +106,7 @@ func (b *backups) sqlDatabase(app, name string) (database protocol.Database, cho
 		return database, nil, err
 	}
 	var speaking []protocol.Database
-	for _, each := range b.apps.liveDatabases(app) {
+	for _, each := range b.apps.live(app).Databases {
 		if speaksSQL(each) {
 			speaking = append(speaking, each)
 			choose = append(choose, each.Path)

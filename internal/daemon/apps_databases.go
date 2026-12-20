@@ -190,10 +190,6 @@ func isSQLite(path string) bool {
 	return size == 1 || (size >= 512 && size <= 32768 && size&(size-1) == 0)
 }
 
-func (a *apps) liveDatabases(app string) []protocol.Database {
-	return slices.DeleteFunc(a.live(app).Databases, func(database protocol.Database) bool { return !database.BackedUp() })
-}
-
 func (a *apps) findNewDatabases(ctx context.Context, app string) (protocol.Detected, bool) {
 	unlock, ok := tryFileLock(a.lockFile(app))
 	if !ok {

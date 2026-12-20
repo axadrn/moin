@@ -166,7 +166,7 @@ func writeStates(dir string, states map[string]*state) error {
 }
 
 func insertState(tx *sql.Tx, database string, s *state) error {
-	_, err := tx.Exec(`INSERT OR IGNORE INTO backups (database, last_backup, backup_error, bucket_down, failing_since, checked_at, check_error, checked_backup, cloud_tried, cloud_error, cloud_failing_since)
+	_, err := tx.Exec(`INSERT INTO backups (database, last_backup, backup_error, bucket_down, failing_since, checked_at, check_error, checked_backup, cloud_tried, cloud_error, cloud_failing_since)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		database, s.LastBackup, s.BackupError, s.BucketDown, s.FailingSince, s.CheckedAt, s.CheckError, s.CheckedBackup, s.CloudTried, s.CloudError, s.CloudFailingSince)
 	return err
@@ -919,7 +919,7 @@ func (b *backups) running(ctx context.Context) map[string][]protocol.Database {
 }
 
 func (b *backups) one(app, name string) (protocol.Database, error) {
-	all := b.apps.liveDatabases(app)
+	all := b.apps.live(app).Databases
 	for _, database := range all {
 		if database.Path == name || name == "" && len(all) == 1 {
 			return database, nil
@@ -1058,7 +1058,7 @@ func (b *backups) writeRestore(mark restoreMark) error {
 }
 
 func insertRestore(tx *sql.Tx, mark restoreMark) error {
-	_, err := tx.Exec(`INSERT OR IGNORE INTO restores (id, app, database, undo, from_undo, state, error, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+	_, err := tx.Exec(`INSERT INTO restores (id, app, database, undo, from_undo, state, error, finished_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
 		mark.ID, mark.App, mark.Database, mark.Undo, mark.From, mark.State, mark.Error, mark.FinishedAt)
 	return err
 }

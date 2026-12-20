@@ -1,8 +1,8 @@
-# moin site
+# moin cloud
 
-The website at moin.run: the landing page, the docs, the guides, the
-changelog, the catalog, the comparisons and the legal pages. No database,
-no sign-in.
+The website at moin.run and moin cloud: the landing page, the docs, the guides,
+the changelog, the catalog, the comparisons, the legal pages, and the signed-in
+moin cloud app with reports, alerts, billing and backups.
 
 Read `DESIGN.md` for how it looks. The docs are in `content/docs`, served at
 `/docs`: the only source of truth for how moin works.
