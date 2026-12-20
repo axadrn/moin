@@ -68,7 +68,7 @@ func checkBucket(ctx context.Context, config Config) (locked bool, err error) {
 
 func refused(err error) bool {
 	var answer smithy.APIError
-	if errors.As(err, &answer) && slices.Contains([]string{"AccessDenied", "InvalidRequest"}, answer.ErrorCode()) {
+	if errors.As(err, &answer) && slices.Contains([]string{"AccessDenied", "InvalidRequest", "ObjectLockedByBucketPolicy"}, answer.ErrorCode()) {
 		return true
 	}
 	var response *smithyhttp.ResponseError
