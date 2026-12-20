@@ -428,10 +428,11 @@ type prefixWork struct {
 	cacheKey      bool
 	oldRoutes     bool
 	oldPaths      bool
+	oldNetworks   bool
 }
 
 func (w prefixWork) empty() bool {
-	return len(w.volumes) == 0 && len(w.images) == 0 && !w.appVolumesKey && !w.cacheKey && !w.oldRoutes && !w.oldPaths
+	return len(w.volumes) == 0 && len(w.images) == 0 && !w.appVolumesKey && !w.cacheKey && !w.oldRoutes && !w.oldPaths && !w.oldNetworks
 }
 
 func isOldAppImage(app, image string) bool {
@@ -502,6 +503,14 @@ func (a *apps) findPrefixWork(app string) (prefixWork, error) {
 				spec, _ := item.(map[string]any)
 				if name, _ := spec["name"].(string); name == oldPrefix+"_"+key {
 					vols[key] = volumeMove{key: key, oldName: name, newName: app + "_" + key}
+				}
+			}
+		}
+		if entries, ok := compose["networks"].(map[string]any); ok {
+			for key, item := range entries {
+				spec, _ := item.(map[string]any)
+				if name, _ := spec["name"].(string); name == oldPrefix+"_"+key {
+					work.oldNetworks = true
 				}
 			}
 		}
@@ -818,6 +827,15 @@ func rewriteComposeNoPrefix(path, app, oldPrefix string) error {
 	changed := false
 	if volumes, ok := doc["volumes"].(map[string]any); ok {
 		for key, item := range volumes {
+			spec, _ := item.(map[string]any)
+			if name, _ := spec["name"].(string); name == oldPrefix+"_"+key {
+				spec["name"] = app + "_" + key
+				changed = true
+			}
+		}
+	}
+	if networks, ok := doc["networks"].(map[string]any); ok {
+		for key, item := range networks {
 			spec, _ := item.(map[string]any)
 			if name, _ := spec["name"].(string); name == oldPrefix+"_"+key {
 				spec["name"] = app + "_" + key
