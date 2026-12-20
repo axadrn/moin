@@ -604,7 +604,7 @@ func (a *apps) dropAppPrefix(ctx context.Context, app string, out io.Writer) err
 		}
 	}
 	if hasLiveCompose && !a.stoppedOnPurpose(app) && (len(copied) > 0 || len(retagged) > 0) {
-		if err := a.upApp(ctx, app, a.composeJSON(app), a.live(app), func(string, ...any) {}, "up", "-d", "--remove-orphans"); err != nil {
+		if err := a.upApp(ctx, app, a.composeJSON(app), a.live(app), func(string, ...any) {}, "up", "-d", "--remove-orphans", "--force-recreate"); err != nil {
 			return fmt.Errorf("start %s: %w. Start it again: `%s`", app, err, appCommand(app, "app", "restart"))
 		}
 		if err := a.connectProxy(ctx); err != nil {
