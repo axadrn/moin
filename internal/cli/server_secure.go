@@ -28,7 +28,7 @@ func offerClose(ctx context.Context, server string, stdin io.Reader, stdout io.W
 		return nil
 	}
 	fmt.Fprintln(stdout)
-	if err := laptopTailnet(ctx); err != nil {
+	if err := computerTailnet(ctx); err != nil {
 		fmt.Fprintln(stdout, terminal.Warn("Port 22 of "+server+" is open to the internet. To close it, "+commands(stdout, err.Error())))
 		hint(stdout, "Then:", build.Name+" server secure --server "+server)
 		return nil
@@ -179,7 +179,7 @@ func joinTailnet(ctx context.Context, server string, stdin io.Reader, stdout io.
 	if tailnet.IP != "" {
 		return checkTailnet(server, tailnet)
 	}
-	if err := laptopTailnet(ctx); err != nil {
+	if err := computerTailnet(ctx); err != nil {
 		return tailnet, fmt.Errorf("%w. Then `%s server secure --server %s`. Nothing changed on %s", err, build.Name, server, server)
 	}
 	key := ""
@@ -302,7 +302,7 @@ type thisComputer struct {
 	User map[string]struct{ LoginName string }
 }
 
-func laptopTailnet(ctx context.Context) error {
+func computerTailnet(ctx context.Context) error {
 	var self thisComputer
 	out, err := exec.CommandContext(ctx, "tailscale", "status", "--self", "--peers=false", "--json").Output()
 	if err != nil || json.Unmarshal(out, &self) != nil || self.BackendState != "Running" {
@@ -407,7 +407,7 @@ func unlock(ctx context.Context, c *Call) error {
 		return err
 	}
 	done(stdout, "Port 22 is open to the internet again. SSH works as on day one")
-	hint(stdout, "Close it again from your laptop with", build.Name+" server secure --server <server>")
+	hint(stdout, "Close it again from your computer with", build.Name+" server secure --server <server>")
 	return nil
 }
 

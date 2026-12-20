@@ -7,7 +7,7 @@ order: 1
 
 A server is a computer. It sits in a data center, not on your desk. It is always on. It has an address on the internet, so anyone can reach it.
 
-Your app runs there. Your laptop can sleep. The app keeps running.
+Your app runs there. Your computer can sleep. The app keeps running.
 
 ## A VPS
 
@@ -67,6 +67,6 @@ After a minute, the provider shows you an IP address, like `203.0.113.7`. That i
 Two things come with it:
 
 - **The web console.** A screen and a keyboard for your server, in the provider's website. It works even when nothing else does. Remember where it is.
-- **Root access over SSH.** From your laptop: `ssh root@203.0.113.7`.
+- **Root access over SSH.** From your computer: `ssh root@203.0.113.7`.
 
 The server is empty. Linux, and nothing else. moin installs the rest when you add it: `moin server add root@203.0.113.7`.

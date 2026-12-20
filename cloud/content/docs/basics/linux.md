@@ -13,13 +13,13 @@ moin does the hard parts for you. These ten commands are for looking around.
 
 ## Get in
 
-From your laptop, open the terminal app and log in:
+From your computer, open the terminal app and log in:
 
 ```bash
 ssh my-server
 ```
 
-The prompt changes. It now shows the server's name. Every command you type runs there, not on your laptop. `exit` takes you back. [SSH and keys](/docs/basics/ssh) sets up the name `my-server`.
+The prompt changes. It now shows the server's name. Every command you type runs there, not on your computer. `exit` takes you back. [SSH and keys](/docs/basics/ssh) sets up the name `my-server`.
 
 ## The ten commands
 
@@ -117,7 +117,7 @@ Each app runs in one or more containers. You see their names, their images and h
 
 ## What you rarely need
 
-With moin you seldom log in at all. The CLI on your laptop does it for you:
+With moin you seldom log in at all. The CLI on your computer does it for you:
 
 ```bash
 moin app logs --app my-app --server my-server

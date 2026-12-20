@@ -13,7 +13,7 @@ import (
 )
 
 func TestAddEmailAlert(t *testing.T) {
-	testLaptop(t)
+	testComputer(t)
 	dir := t.TempDir()
 	sent, runs := filepath.Join(dir, "sent"), filepath.Join(dir, "runs")
 	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\nread -r line\nprintf '%s' \"$line\" > " + sent + "\n"
@@ -48,7 +48,7 @@ func TestAddEmailAlert(t *testing.T) {
 }
 
 func TestAddWebhookAlertSecret(t *testing.T) {
-	testLaptop(t)
+	testComputer(t)
 	dir := t.TempDir()
 	sent, runs := filepath.Join(dir, "sent"), filepath.Join(dir, "runs")
 	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\nread -r line\nprintf '%s' \"$line\" > " + sent + "\n"
