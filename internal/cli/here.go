@@ -51,11 +51,7 @@ func here(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer)
 	if len(args) == 0 {
 		return errors.New(build.Name + " here runs on a server, for the CLI on your computer")
 	}
-	err := hereCommand(ctx, args, stdin, stdout)
-	if errors.As(err, new(usageError)) {
-		return fmt.Errorf("%w. This CLI and %s %s on this server run different versions. Update both with `%s update` on your computer", err, build.Name, build.Version, build.Name)
-	}
-	return err
+	return hereCommand(ctx, args, stdin, stdout)
 }
 
 func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
@@ -73,7 +69,7 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		return hereDeploy(ctx, dir, args, stdin, stdout)
 	case "rollback":
 		flags := newHereFlags("here rollback", "here rollback <app> [--to 3]")
-		to := flags.Int("to", 0, "the release")
+		to := flags.Int("to", 0, "the deploy")
 		app, err := hereApp(flags, args)
 		if err != nil {
 			return err
@@ -82,12 +78,14 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		return respond(stdout, value, err)
 	case "deploys":
 		return hereDeploys(dir, args, stdout)
-	case "releases":
+	case "upgrade":
+		return daemon.UpgradeHere(ctx, dir, log)
+	case "rollback-deploys":
 		app, err := name()
 		if err != nil {
 			return err
 		}
-		value, err := daemon.ReleasesHere(dir, app)
+		value, err := daemon.RollbackDeploysHere(dir, app)
 		return respond(stdout, value, err)
 	case "restart", "start":
 		app, err := name()
@@ -152,7 +150,7 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		return daemon.SetUpHere(ctx, server)
 	case "backups":
 		flags := newHereFlags("here backups", "here backups <app> [--from <server>]")
-		from := flags.String("from", "", "another server's copies")
+		from := flags.String("from", "", "another server's backups")
 		app, err := hereApp(flags, args)
 		if err != nil {
 			return err
@@ -169,7 +167,7 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 	case "schedule":
 		flags := newHereFlags("here schedule", "here schedule <app> [--every 1h] [--keep 7d]")
 		var set daemon.Schedule
-		flags.StringVar(&set.Every, "every", "", "a copy this often")
+		flags.StringVar(&set.Every, "every", "", "a backup this often")
 		flags.StringVar(&set.Keep, "keep", "", "each kept this long")
 		app, err := hereApp(flags, args)
 		if err != nil {
@@ -178,10 +176,10 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		value, err := daemon.ScheduleHere(app, set)
 		return respond(stdout, value, err)
 	case "restore":
-		flags := newHereFlags("here restore", "here restore <app> --to <copy|time|undo-…> [--db <name>] [--from <server>] [--key-stdin]")
+		flags := newHereFlags("here restore", "here restore <app> --to <backup|time|undo-…> [--db <name>] [--from <server>] [--key-stdin]")
 		to := flags.String("to", "", "what to go back to")
 		database := flags.String("db", "", "the database")
-		from := flags.String("from", "", "another server's copies")
+		from := flags.String("from", "", "another server's backups")
 		keyOnStdin := flags.Bool("key-stdin", false, "your backup key comes on stdin")
 		app, err := hereApp(flags, args)
 		if err != nil {
@@ -201,8 +199,8 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 		return hereBucket(ctx, args, stdin, stdout)
 	case "alerts":
 		return hereAlerts(ctx, args, stdin, stdout)
-	case "watchers":
-		return hereWatchers(ctx, dir, args, stdin, stdout)
+	case "cloud":
+		return hereCloud(ctx, dir, args, stdin, stdout)
 	case "tailnet":
 		return hereTailnet(ctx, args, stdin, stdout)
 	case "secure":
@@ -220,8 +218,8 @@ func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.
 }
 
 func hereDeploy(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
-	flags := newHereFlags("here deploy", "here deploy <app> [--folder <folder>] [--image <image>] [--catalog <name> [--domain <domain>]] [--no-copy] [--message <message>]")
-	noCopy := flags.Bool("no-copy", false, "no copy of the databases before it")
+	flags := newHereFlags("here deploy", "here deploy <app> [--folder <folder>] [--image <image>] [--catalog <name> [--domain <domain>]] [--no-backup] [--message <message>]")
+	noBackup := flags.Bool("no-backup", false, "no backup of the databases before it")
 	folder := flags.String("folder", "", "the folder of the repo the source comes from")
 	image := flags.String("image", "", "a loaded image")
 	catalogApp := flags.String("catalog", "", "an app of the catalog")
@@ -231,7 +229,7 @@ func hereDeploy(ctx context.Context, dir string, args []string, stdin io.Reader,
 	if err != nil {
 		return err
 	}
-	deploy := daemon.Deploy{App: app, Folder: *folder, Message: *message, Image: *image, Catalog: *catalogApp, Domain: *domain, NoCopy: *noCopy}
+	deploy := daemon.Deploy{App: app, Folder: *folder, Message: *message, Image: *image, Catalog: *catalogApp, Domain: *domain, NoBackup: *noBackup}
 	if *catalogApp == "" {
 		deploy.Source = stdin
 	}
@@ -424,16 +422,16 @@ func hereAlerts(ctx context.Context, args []string, stdin io.Reader, stdout io.W
 	return usageError("usage: here alerts [add | rm <n>]")
 }
 
-func hereWatchers(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
+func hereCloud(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
 	switch {
 	case len(args) == 1 && args[0] == "connect":
-		var watcher daemon.Watcher
-		if err := json.NewDecoder(stdin).Decode(&watcher); err != nil {
-			return fmt.Errorf("read the watcher: %w", err)
+		var cloud daemon.Cloud
+		if err := json.NewDecoder(stdin).Decode(&cloud); err != nil {
+			return fmt.Errorf("read the address and token of %s cloud: %w", build.Name, err)
 		}
-		return daemon.ConnectWatcherHere(ctx, dir, watcher)
+		return daemon.ConnectCloudHere(ctx, dir, cloud)
 	case len(args) == 1 && args[0] == "disconnect":
-		return daemon.DisconnectWatcherHere()
+		return daemon.DisconnectCloudHere()
 	}
-	return usageError("usage: here watchers [connect | disconnect]")
+	return usageError("usage: here cloud [connect | disconnect]")
 }

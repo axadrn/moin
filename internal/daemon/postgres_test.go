@@ -35,8 +35,8 @@ func TestDatabasesFindsPostgres(t *testing.T) {
 	if !reflect.DeepEqual(found, want) {
 		t.Errorf("found %+v, want %+v", found, want)
 	}
-	if protocol.CopyFile("x", found[0].Kind) != "copies/x.dump.age" || protocol.CopyFile("x", found[4].Kind) != "copies/x.sql.gz.age" || protocol.CopyFile("x", found[3].Kind) != "copies/x.zip.age" || protocol.CopyFile("x", found[2].Kind) != "copies/x.archive.gz.age" || protocol.CopyFile("x", "") != "copies/x.db.gz.age" {
-		t.Error("copy file endings")
+	if protocol.BackupFile("x", found[0].Kind) != "copies/x.dump.age" || protocol.BackupFile("x", found[4].Kind) != "copies/x.sql.gz.age" || protocol.BackupFile("x", found[3].Kind) != "copies/x.zip.age" || protocol.BackupFile("x", found[2].Kind) != "copies/x.archive.gz.age" || protocol.BackupFile("x", "") != "copies/x.db.gz.age" {
+		t.Error("backup file endings")
 	}
 	if len(noBackup) != 0 {
 		t.Errorf("cannot back up %+v", noBackup)
@@ -82,8 +82,8 @@ func TestFindNewDatabases(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := newApps(dir)
-	release := a.releaseDir("shop", 1)
-	if err := os.MkdirAll(release, 0o700); err != nil {
+	deploy := a.deployDir("shop", 1)
+	if err := os.MkdirAll(deploy, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := writeState(a.appFile("shop"), App{Current: 1}); err != nil {
@@ -91,10 +91,10 @@ func TestFindNewDatabases(t *testing.T) {
 	}
 	compose := `{"services":{"web":{"image":"web:1","volumes":[{"type":"bind","source":"` + data + `","target":"/data"}]},` +
 		`"db":{"image":"registry.example/pg:17","volumes":[{"type":"bind","source":"` + filepath.Join(dir, "pg") + `","target":"/var/lib/postgresql"}]}}}`
-	if err := os.WriteFile(filepath.Join(release, "compose.json"), []byte(compose), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(deploy, "compose.json"), []byte(compose), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	writeRelease(t, release, releaseJSON{Detected: protocol.Detected{Kind: "compose"}})
+	writeDeploy(t, deploy, deployJSON{Detected: protocol.Detected{Kind: "compose"}})
 	ctx := context.Background()
 	if _, changed := a.findNewDatabases(ctx, "shop"); changed {
 		t.Fatal("nothing is there yet")

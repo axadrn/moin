@@ -81,7 +81,7 @@ Your app is live, with HTTPS. On a fresh server both steps take about two minute
 4. The server built the app and started it, behind the [proxy](/docs/basics/proxy) on ports 80 and 443.
 5. It gave the app an address that needs no DNS: `https://my-app.203-0-113-7.sslip.io`. Not on a server behind NAT, like on AWS EC2, Google Cloud or Azure: there, add a domain with `moin domain add my-app.example.com --app my-app --server my-server`. [Your own domain](/docs/basics/dns#your-own-domain)
 
-`--app` names the app, `--server` the server. moin never takes either from your folder. The next release is the same command.
+`--app` names the app, `--server` the server. moin never takes either from your folder. The next deploy is the same command.
 
 ## 4. Close public SSH
 
@@ -103,13 +103,13 @@ moin connects to `my-server` at its tailnet address from then on. For `ssh` of y
 moin
 ```
 
-On a terminal, this opens the terminal UI: three tabs, Apps, Servers and Backups, live. Pick an app and press Enter for its logs. `tab` goes to the next tab, `?` shows the keys, `q` quits. Under the tabs moin says what needs you, with the command that settles it. [The terminal UI](/docs/cli#the-terminal-ui)
+On a terminal, this opens the terminal UI: three tabs, Apps, Servers and Backups, live. Pick an app and press Enter for its logs. `ctrl+k` runs any command, `1` `2` `3` switch the tab, `?` shows the keys, `q` quits. Under the tabs moin says what needs you, with the command that settles it. [The terminal UI](/docs/cli#the-terminal-ui)
 
 Before your first server, `moin` shows three steps instead: `moin server add <user@host>`, `cd my-app`, `moin app deploy --app <app> --server <name>`.
 
 ## 6. Back it up
 
-moin finds SQLite, Postgres, MySQL, MariaDB, MongoDB and ClickHouse by itself. It needs a place to put the copies: a bucket, at any S3-compatible provider.
+moin finds SQLite, Postgres, MySQL, MariaDB, MongoDB and ClickHouse by itself. It needs a place to put the backups: a bucket, at any S3-compatible provider.
 
 ```bash
 moin backup set --server my-server --bucket backups
@@ -118,14 +118,14 @@ moin backup set --server my-server --bucket backups
 moin asks for the endpoint, the access key and the secret key. The secret never lands in your shell history. The server tries the bucket first, and keeps it only when that works.
 
 ```text
-✓ my-server backs up to backups. The first copies come within a minute
+✓ my-server backs up to backups. The first backups come within a minute
   See them with moin backup --server my-server
-✓ Locked: a hacked server can't delete your copies.
+✓ Locked: a hacked server can't delete your backups.
 ```
 
-Then moin shows your backup key, once. Every copy is encrypted for it. Put it in your password manager, and paste it back: moin opens a fresh copy with it, to prove it works. When the server is gone, only this key opens its copies.
+Then moin shows your backup key, once. Every backup is encrypted for it. Put it in your password manager, and paste it back: moin opens a fresh backup with it, to prove it works. When the server is gone, only this key opens its backups.
 
-From then on it copies every database every hour, and every day it restores the newest copy and reads it. [Backups](/docs/backups)
+From then on it backs up every database every hour, and every day it restores the newest backup and reads it. [Backups](/docs/backups)
 
 ## 7. Watch it
 
@@ -143,7 +143,7 @@ It makes a new deploy of the app, with the domain. Where you bought the domain, 
 
 - **`ssh root@203.0.113.7` does not work.** Fix that first. moin goes the same way.
 - **You log in as a user, not as root.** moin runs `sudo` for you. It needs sudo without a password.
-- **The build fails.** moin shows why. The live release keeps running.
+- **The build fails.** moin shows why. The live deploy keeps running.
 - **The new deploy does not start.** moin says why, and the deploy before it runs again.
 - **Setting up fails halfway.** Run `moin server add root@203.0.113.7` again. What is installed already stays.
 - **`cli.sh` says the signature does not check out.** `ssh -V` shows your OpenSSH. Older than 8.1? Update it, then run `cli.sh` again.

@@ -37,6 +37,7 @@ We test what protects users: backups and restores against real databases, secret
 - Locally: `go build ./... && go vet ./... && go test` on the packages you changed.
 - On a pull request: CI runs every test with the race detector. The backup tests against real databases run only when the pull request changes backup code.
 - Before every release: every test, plus `scripts/e2e/run.sh`. It runs the whole product on two throwaway servers in one command, about 10 minutes.
+- Then it follows each starter guide as written, about 25 minutes more. Two more throwaway servers: one is your computer, the other your server. The computer gets each framework's tools the way its docs say, and this `moin`. Then it runs each guide's commands and deploys to the server. Nothing depends on your own machine, and nothing is skipped. `scripts/e2e/starters.sh` does that alone too. `E2E_STARTERS=0` leaves them out.
 - A change to the layout every page of the site uses: check it in Chromium and WebKit, at phone and desktop width.
 
 Whole environments run on throwaway servers (`scripts/test-servers.sh`), never on your own machine. Remove what you start.
@@ -169,10 +170,10 @@ The preflight of step 6 stops a missing or wrong env var. Then the running site 
 | `STRIPE_PRODUCT_ID_PRO` | The product of the paid plan. |
 | `STRIPE_PRICE_ID_PRO_MONTHLY` | Its monthly price. |
 | `STRIPE_PRICE_ID_PRO_YEARLY` | Its yearly price. |
-| `COPIES_ENDPOINT` | The S3 address of the bucket for the copies servers send to moin cloud. |
-| `COPIES_BUCKET` | Its name. |
-| `COPIES_ACCESS_KEY` | A key that may write to it. |
-| `COPIES_SECRET_KEY` | The secret of that key. |
+| `BACKUPS_ENDPOINT` | The S3 address of the bucket for the backups servers send to moin cloud. |
+| `BACKUPS_BUCKET` | Its name. |
+| `BACKUPS_ACCESS_KEY` | A key that may write to it. |
+| `BACKUPS_SECRET_KEY` | The secret of that key. |
 | `LITESTREAM_ENDPOINT` | The S3 address of the bucket of moin.run's own database. |
 | `LITESTREAM_BUCKET` | Its name. |
 | `LITESTREAM_ACCESS_KEY_ID` | A key that may read and write only this bucket. |
@@ -231,7 +232,7 @@ A backup only counts if it comes back. So every day, the server checks its own. 
 
 `restore-check.sh` does it, every morning. A systemd timer starts it. `update.sh` sets the timer up, so it needs no step by hand.
 
-1. Litestream brings the newest copy back from the bucket, into a spare file. Same image, same env vars, same bucket.
+1. Litestream brings the newest backup back from the bucket, into a spare file. Same image, same env vars, same bucket.
 2. SQLite checks the whole file.
 3. The file must have workspaces.
 4. The spare file is deleted.
@@ -240,7 +241,7 @@ Every check mails its result to the owner, at the address the site sends from: `
 
 The mail goes through Cloudflare Email Sending, with the env vars the site already has. No new env var.
 
-The copies in the bucket are not encrypted. So only the server holds a key to the bucket. GitHub holds none, not even one that only reads.
+The backups in the bucket are not encrypted. So only the server holds a key to the bucket. GitHub holds none, not even one that only reads.
 
 To run the check by hand, from the owner's computer:
 

@@ -342,7 +342,7 @@ func CloudSettings(p CloudSettingsProps) templ.Component {
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<p class=\"moin-text moin-muted\">This cancels your subscription, then deletes the workspace, the tokens of its servers and every session. Your servers keep running; their reports get no answer. Copies of backups stay under their 14-day lock and expire by themselves.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "<p class=\"moin-text moin-muted\">This cancels your subscription, then deletes the workspace, the tokens of its servers and every session. Your servers keep running; their reports get no answer. Backups stay under their 14-day lock and expire by themselves.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -443,7 +443,7 @@ func CloudDeleted() templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<h1 class=\"moin-title\">Account deleted</h1><p class=\"moin-text moin-muted\">The workspace and its sessions are gone. Copies of backups expire by themselves within 14 days.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<h1 class=\"moin-title\">Account deleted</h1><p class=\"moin-text moin-muted\">The workspace and its sessions are gone. Backups expire by themselves within 14 days.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

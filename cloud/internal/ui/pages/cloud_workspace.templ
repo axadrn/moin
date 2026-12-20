@@ -7,7 +7,7 @@ import (
 
 type CloudOverviewProps struct {
 	Cloud Cloud
-	View  model.WatcherView
+	View  model.CloudView
 }
 
 templ CloudOverview(p CloudOverviewProps) {
@@ -25,7 +25,7 @@ templ CloudOverview(p CloudOverviewProps) {
 		if len(p.View.Servers) == 0 {
 			@cloudFirstRun(p.Cloud.Plan)
 		} else {
-			@WatcherOverview(WatcherOverviewProps{View: p.View, Base: "/cloud", Copies: "/cloud/copies"})
+			@Overview(OverviewProps{View: p.View, Base: "/cloud", Backups: "/cloud/backups"})
 		}
 		<p class="moin-small moin-muted moin-center">
 			Win a free year: <a href={ templ.SafeURL(cloudFreeYear) } class="moin-link" target="_blank" rel="noopener">show your deploy or report a bug</a>. The year is yours.

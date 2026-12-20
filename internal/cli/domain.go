@@ -11,7 +11,7 @@ import (
 )
 
 var domainThing = Thing{Name: "domain", Does: "The domains of the apps", Actions: []Action{
-	{Does: "The domains of the apps", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: domains},
+	{Reads: true, Does: "The domains of the apps", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: domains},
 	{Name: "add", Args: "<domain>", Asks: []Ask{{"Which domain, like <app>.example.com?", ""}}, Needs: []string{"app", "server"}, Does: "Add one. The certificate follows by itself. --service api for another service", Flags: []Flag{
 		{"service", "<service>", "the service it reaches, the main one when left out"},
 		flagApp, flagServer,
@@ -86,7 +86,7 @@ func changeDomain(ctx context.Context, c *Call, verb string) error {
 		if service != "" {
 			command = append(command, service)
 		}
-		result, err := runRelease(ctx, server, command, nil, stdout, "starting "+app+" with its domains")
+		result, err := streamDeploy(ctx, server, command, nil, stdout, "starting "+app+" with its domains")
 		if err != nil {
 			return err
 		}

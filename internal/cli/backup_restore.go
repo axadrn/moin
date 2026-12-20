@@ -20,12 +20,13 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/human"
+	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
 )
 
 const inBucket = "bucket"
 
-type storedCopy struct {
+type storedBackup struct {
 	ID       string    `json:"id"`
 	Where    string    `json:"where"`
 	At       time.Time `json:"at"`
@@ -35,10 +36,10 @@ type storedCopy struct {
 
 type databaseBackups struct {
 	protocol.DatabaseBackup
-	Copies []storedCopy `json:"copies"`
+	Backups []storedBackup `json:"backups"`
 }
 
-func inCloud(ctx context.Context, server, from, app string, said io.Writer) []storedCopy {
+func inCloud(ctx context.Context, server, from, app string, said io.Writer) []storedBackup {
 	session, err := loadCloudSession()
 	if err != nil {
 		return nil
@@ -50,15 +51,15 @@ func inCloud(ctx context.Context, server, from, app string, said io.Writer) []st
 		Size     int64     `json:"size"`
 	}
 	query := url.Values{"server": {cmp.Or(from, server)}, "app": {app}}.Encode()
-	if _, err := session.call(ctx, http.MethodGet, "/api/cloud/copies?"+query, nil, &list); err != nil {
+	if _, err := session.call(ctx, http.MethodGet, "/api/cloud/backups?"+query, nil, &list); err != nil {
 		printError(said, err)
 		return nil
 	}
-	copies := []storedCopy{}
-	for _, copy := range list {
-		copies = append(copies, storedCopy{ID: copy.ID, Where: cloudName, At: copy.MadeAt, Size: copy.Size, Database: copy.Database})
+	backups := []storedBackup{}
+	for _, backup := range list {
+		backups = append(backups, storedBackup{ID: backup.ID, Where: cloudName, At: backup.MadeAt, Size: backup.Size, Database: backup.Database})
 	}
-	return copies
+	return backups
 }
 
 func listBackups(ctx context.Context, server, app, from string, said io.Writer) ([]databaseBackups, error) {
@@ -68,23 +69,23 @@ func listBackups(ctx context.Context, server, app, from string, said io.Writer) 
 	}
 	list := []databaseBackups{}
 	for _, database := range databases {
-		entry := databaseBackups{DatabaseBackup: database, Copies: []storedCopy{}}
-		for _, copy := range database.Copies {
-			entry.Copies = append(entry.Copies, storedCopy{ID: copy.ID, Where: inBucket, At: copy.At, Size: copy.Size, Database: database.Database})
+		entry := databaseBackups{DatabaseBackup: database, Backups: []storedBackup{}}
+		for _, backup := range database.Backups {
+			entry.Backups = append(entry.Backups, storedBackup{ID: backup.ID, Where: inBucket, At: backup.At, Size: backup.Size, Database: database.Database})
 		}
-		entry.DatabaseBackup.Copies = nil
+		entry.DatabaseBackup.Backups = nil
 		list = append(list, entry)
 	}
-	for _, copy := range inCloud(ctx, server, from, app, said) {
-		index := slices.IndexFunc(list, func(entry databaseBackups) bool { return entry.Database == copy.Database })
+	for _, backup := range inCloud(ctx, server, from, app, said) {
+		index := slices.IndexFunc(list, func(entry databaseBackups) bool { return entry.Database == backup.Database })
 		if index < 0 {
-			list = append(list, databaseBackups{DatabaseBackup: protocol.DatabaseBackup{Database: copy.Database}})
+			list = append(list, databaseBackups{DatabaseBackup: protocol.DatabaseBackup{Database: backup.Database}})
 			index = len(list) - 1
 		}
-		list[index].Copies = append(list[index].Copies, copy)
+		list[index].Backups = append(list[index].Backups, backup)
 	}
 	for _, entry := range list {
-		slices.SortStableFunc(entry.Copies, func(a, b storedCopy) int { return b.At.Compare(a.At) })
+		slices.SortStableFunc(entry.Backups, func(a, b storedBackup) int { return b.At.Compare(a.At) })
 	}
 	return list, nil
 }
@@ -103,12 +104,16 @@ func backupsRestore(ctx context.Context, c *Call) error {
 			if err != nil {
 				return err
 			}
-			return needsCopy(c, "to", app, server, from, database, databases)
+			picked, err := needBackup(ctx, c, "to", app, server, from, database, databases)
+			if err != nil {
+				return err
+			}
+			to, database = picked.ID, picked.Database
 		}
-		name, chosen := pickCopy(ctx, server, app, database, from, to)
+		name, chosen := pickBackup(ctx, server, app, database, from, to)
 		question := fmt.Sprintf("Put the data of %s back to %s?", app, chosen.ID)
 		if chosen.Where == cloudName {
-			question = fmt.Sprintf("Put the data of %s back to the copy %s in %s, taken %s?", app, chosen.ID, chosen.Where, human.Date(chosen.At))
+			question = fmt.Sprintf("Put the data of %s back to the backup %s in %s, taken %s?", app, chosen.ID, chosen.Where, human.Date(chosen.At))
 		}
 		if err := confirm(ctx, c.Yes(), question+" The app stops for a moment."); err != nil {
 			return err
@@ -130,15 +135,15 @@ func backupsRestore(ctx context.Context, c *Call) error {
 					return err
 				}
 			}
-			restored, err = restoreCopy(ctx, server, app, name, chosen.ID, from, key, os.Stderr)
+			restored, err = restoreBackup(ctx, server, app, name, chosen.ID, from, key, os.Stderr)
 			if _, ok := onTerminal(ctx); ok && errors.Is(err, daemon.ErrNeedsYourKey) {
 				if key, err = yourKey(ctx, "", stdin); err != nil {
 					return err
 				}
-				restored, err = restoreCopy(ctx, server, app, name, chosen.ID, from, key, os.Stderr)
+				restored, err = restoreBackup(ctx, server, app, name, chosen.ID, from, key, os.Stderr)
 			}
 			if errors.Is(err, daemon.ErrNeedsYourKey) {
-				return fmt.Errorf("%w. Open it with your backup key: `%s --key-file <file|->`. A copy from before post-quantum keys opens only by hand, with your old key: `age -d -i <old key file> <copy>`", err, restoreLine(app, server, from, chosen.ID))
+				return fmt.Errorf("%w. Open it with your backup key: `%s --key-file <file|->`. A backup from before post-quantum keys opens only by hand, with your old key: `age -d -i <old key file> <backup>`", err, restoreLine(app, server, from, chosen.ID))
 			}
 			if err != nil {
 				return err
@@ -153,37 +158,71 @@ func backupsRestore(ctx context.Context, c *Call) error {
 	})
 }
 
-func needsCopy(c *Call, need, app, server, from, name string, databases []databaseBackups) error {
-	var copies []storedCopy
+func needBackup(ctx context.Context, c *Call, need, app, server, from, name string, databases []databaseBackups) (storedBackup, error) {
+	on, ok := onTerminal(ctx)
+	var backups []storedBackup
+	for _, database := range databases {
+		if name != "" && database.Database != name {
+			continue
+		}
+		backups = append(backups, database.Backups...)
+		for _, undo := range database.Undos {
+			if need == "to" {
+				backups = append(backups, storedBackup{ID: "undo-" + undo.ID, Where: "before a restore", At: undo.At, Database: database.Database})
+			}
+		}
+	}
+	if !ok || len(backups) == 0 {
+		return storedBackup{}, needsBackup(c, need, app, server, from, name, databases)
+	}
+	slices.SortStableFunc(backups, func(a, b storedBackup) int { return b.At.Compare(a.At) })
+	var choices []terminal.Choice
+	now := time.Now()
+	for _, backup := range backups {
+		details := []string{backup.Database, backup.Where}
+		if backup.Size > 0 {
+			details = append(details, human.Size(float64(backup.Size)))
+		}
+		choices = append(choices, terminal.Choice{Name: backup.ID, Hint: human.Ago(backup.At, now) + "  " + terminal.Muted.Render(strings.Join(details, "  "))})
+	}
+	index, err := on.pick(ctx, "Which backup?", choices, 0)
+	if err != nil {
+		return storedBackup{}, err
+	}
+	return backups[index], nil
+}
+
+func needsBackup(c *Call, need, app, server, from, name string, databases []databaseBackups) error {
+	var backups []storedBackup
 	known := name == ""
 	for _, database := range databases {
 		if name == "" || database.Database == name {
 			known = true
-			copies = append(copies, database.Copies...)
+			backups = append(backups, database.Backups...)
 		}
 	}
 	line := c.lineWith(app, server, need)
 	switch {
 	case !known:
 		return fmt.Errorf("%s has no database %s. See them with `%s backup --app %s --server %s`", app, name, build.Name, app, server)
-	case len(copies) == 0 && from != "":
-		return fmt.Errorf("%s %s needs --%s, and %s made no copy of %s that %s can find. Type: `%s`", build.Name, c.name, need, from, cmp.Or(name, app), server, line)
-	case len(copies) == 0:
-		return fmt.Errorf("%s %s needs --%s, and %s on %s has no copy yet. Take one: `%s backup add --app %s --server %s`", build.Name, c.name, need, cmp.Or(name, app), server, build.Name, app, server)
+	case len(backups) == 0 && from != "":
+		return fmt.Errorf("%s %s needs --%s, and %s made no backup of %s that %s can find. Type: `%s`", build.Name, c.name, need, from, cmp.Or(name, app), server, line)
+	case len(backups) == 0:
+		return fmt.Errorf("%s %s needs --%s, and %s on %s has no backup yet. Take one: `%s backup add --app %s --server %s`", build.Name, c.name, need, cmp.Or(name, app), server, build.Name, app, server)
 	}
-	slices.SortStableFunc(copies, func(a, b storedCopy) int { return b.At.Compare(a.At) })
+	slices.SortStableFunc(backups, func(a, b storedBackup) int { return b.At.Compare(a.At) })
 	lines := ""
-	for _, copy := range copies[:min(len(copies), 5)] {
-		lines += fmt.Sprintf("\n  %s  %s  %s  %s", copy.ID, copy.Where, copy.Database, human.Ago(copy.At, time.Now()))
+	for _, backup := range backups[:min(len(backups), 5)] {
+		lines += fmt.Sprintf("\n  %s  %s  %s  %s", backup.ID, backup.Where, backup.Database, human.Ago(backup.At, time.Now()))
 	}
 	where := "on " + server
 	if from != "" {
 		where = "that " + from + " made"
 	}
-	return fmt.Errorf("%s %s needs --%s. Type: `%s`. The newest copies of %s %s:%s", build.Name, c.name, need, line, app, where, lines)
+	return fmt.Errorf("%s %s needs --%s. Type: `%s`. The newest backups of %s %s:%s", build.Name, c.name, need, line, app, where, lines)
 }
 
-func restoreCopy(ctx context.Context, server, app, database, to, from string, key *age.HybridIdentity, said io.Writer) (daemon.Restored, error) {
+func restoreBackup(ctx context.Context, server, app, database, to, from string, key *age.HybridIdentity, said io.Writer) (daemon.Restored, error) {
 	line := []string{"restore", app, "--to", to, "--db", database, "--from", from}
 	var stdin io.Reader
 	if key != nil {
@@ -195,7 +234,7 @@ func restoreCopy(ctx context.Context, server, app, database, to, from string, ke
 	return restored, err
 }
 
-func restoreFromCloud(ctx context.Context, server, app, database string, chosen storedCopy, key *age.HybridIdentity) (daemon.Restored, error) {
+func restoreFromCloud(ctx context.Context, server, app, database string, chosen storedBackup, key *age.HybridIdentity) (daemon.Restored, error) {
 	session, err := loadCloudSession()
 	if err != nil {
 		return daemon.Restored{}, err
@@ -203,10 +242,10 @@ func restoreFromCloud(ctx context.Context, server, app, database string, chosen 
 	var download struct {
 		URL string `json:"url"`
 	}
-	if _, err := session.call(ctx, http.MethodPost, "/api/cloud/copies/"+url.PathEscape(chosen.ID)+"/download", nil, &download); err != nil {
+	if _, err := session.call(ctx, http.MethodPost, "/api/cloud/backups/"+url.PathEscape(chosen.ID)+"/download", nil, &download); err != nil {
 		return daemon.Restored{}, err
 	}
-	body, err := json.Marshal(daemon.CloudRestore{App: app, Database: database, Copy: chosen.ID, URL: download.URL, Key: key.String()})
+	body, err := json.Marshal(daemon.CloudRestore{App: app, Database: database, Backup: chosen.ID, URL: download.URL, Key: key.String()})
 	if err != nil {
 		return daemon.Restored{}, err
 	}
@@ -215,13 +254,13 @@ func restoreFromCloud(ctx context.Context, server, app, database string, chosen 
 	return restored, err
 }
 
-func pickCopy(ctx context.Context, server, app, name, from, to string) (database string, chosen storedCopy) {
-	for _, copy := range inCloud(ctx, server, from, app, os.Stderr) {
-		if copy.ID == to && (name == "" || copy.Database == name) {
-			return copy.Database, copy
+func pickBackup(ctx context.Context, server, app, name, from, to string) (database string, chosen storedBackup) {
+	for _, backup := range inCloud(ctx, server, from, app, os.Stderr) {
+		if backup.ID == to && (name == "" || backup.Database == name) {
+			return backup.Database, backup
 		}
 	}
-	return name, storedCopy{ID: to, Where: inBucket}
+	return name, storedBackup{ID: to, Where: inBucket}
 }
 
 func hereCloudRestore(ctx context.Context, dir string, stdin io.Reader, stdout io.Writer) error {

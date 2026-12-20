@@ -45,7 +45,7 @@ func checkDeploy(c *Call) error {
 
 func deploy(ctx context.Context, c *Call) error {
 	stdin, stdout := c.Stdin, c.Stdout
-	noCopy := c.On("no-copy")
+	noBackup := c.On("no-backup")
 	force := c.On("force")
 	image := c.Flag("image")
 	catalogApp := c.Flag("catalog")
@@ -69,7 +69,7 @@ func deploy(ctx context.Context, c *Call) error {
 		}
 	}
 	fmt.Fprintf(log, "%s · %s → %s\n", terminal.Bold.Render(app), from, server)
-	if err := checkServer(ctx, server, log); err != nil {
+	if err := checkServer(ctx, server); err != nil {
 		return err
 	}
 	folder := ""
@@ -84,7 +84,7 @@ func deploy(ctx context.Context, c *Call) error {
 			return err
 		}
 	}
-	result, err := runDeploy(ctx, server, app, folder, image, catalogApp, domain, noCopy, log)
+	result, err := runDeploy(ctx, server, app, folder, image, catalogApp, domain, noBackup, log)
 	if err != nil {
 		return err
 	}
@@ -98,7 +98,7 @@ func deploy(ctx context.Context, c *Call) error {
 	for _, port := range result.Published {
 		fmt.Fprintln(stdout, terminal.Warn(port.Text()+"."))
 	}
-	if result.Release == 1 {
+	if result.Deploy == 1 {
 		if status, err := quietStatus(ctx, server); err == nil && !status.Cloud {
 			fmt.Fprintln(stdout)
 			note(stdout, "Nobody watches "+server+" yet. If it dies at 3 a.m., your users tell you first.")
@@ -201,13 +201,13 @@ func folderName(folder string) string {
 	return folder
 }
 
-func runDeploy(ctx context.Context, server, app, folder, image, catalogApp, domain string, noCopy bool, stdout io.Writer) (daemon.Result, error) {
+func runDeploy(ctx context.Context, server, app, folder, image, catalogApp, domain string, noBackup bool, stdout io.Writer) (daemon.Result, error) {
 	args := []string{"deploy", app}
 	if folder != "" {
 		args = append(args, "--folder", folder)
 	}
-	if noCopy {
-		args = append(args, "--no-copy")
+	if noBackup {
+		args = append(args, "--no-backup")
 	}
 	if image != "" {
 		args = append(args, "--image", image)
@@ -234,10 +234,10 @@ func runDeploy(ctx context.Context, server, app, folder, image, catalogApp, doma
 		defer pipe.Close()
 		source = pipe
 	}
-	return runRelease(ctx, server, args, source, stdout, "sending the source")
+	return streamDeploy(ctx, server, args, source, stdout, "sending the source")
 }
 
-func runRelease(ctx context.Context, server string, args []string, stdin io.Reader, stdout io.Writer, first string) (daemon.Result, error) {
+func streamDeploy(ctx context.Context, server string, args []string, stdin io.Reader, stdout io.Writer, first string) (daemon.Result, error) {
 	out, err := sshLog(ctx, server, hereLine(args...), stdin, stdout, first)
 	var code exitCode
 	if errors.As(err, &code) {
@@ -259,10 +259,10 @@ func hasBucket(ctx context.Context, server string) bool {
 func printLive(stdout io.Writer, result daemon.Result, server string, bucket bool) {
 	fmt.Fprintln(stdout)
 	if len(result.Addresses) == 0 {
-		done(stdout, "%s v%d runs. It has no domain yet: `%s domain add <domain> --app %s --server %s`", result.App, result.Release, build.Name, result.App, server)
+		done(stdout, "%s v%d runs. It has no domain yet: `%s domain add <domain> --app %s --server %s`", result.App, result.Deploy, build.Name, result.App, server)
 		return
 	}
-	done(stdout, "%s v%d is live: %s", result.App, result.Release, result.Addresses[0])
+	done(stdout, "%s v%d is live: %s", result.App, result.Deploy, result.Addresses[0])
 	for _, address := range result.Addresses[1:] {
 		note(stdout, "also "+address)
 	}
@@ -310,7 +310,7 @@ func probe(ctx context.Context, server string) (serverInfo, error) {
 	line := "uname -m; command -v docker >/dev/null && echo docker; " + remoteBinary + " version 2>/dev/null | head -n 1; true"
 	out, err := sshCommand(ctx, server, line, false).Output()
 	if err != nil {
-		return serverInfo{}, sshError(server, err)
+		return serverInfo{}, sshError(server, line, err)
 	}
 	info := serverInfo{}
 	for i, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
@@ -336,15 +336,16 @@ func goArch(machine string) string {
 	return ""
 }
 
-func checkServer(ctx context.Context, server string, stdout io.Writer) error {
+func checkServer(ctx context.Context, server string) error {
 	info, err := probe(ctx, server)
 	switch {
 	case err != nil:
 		return err
 	case info.version == "" || !info.docker:
 		return noMoin(server)
+	case info.version != build.Version:
+		return otherVersion(server)
 	}
-	warnOtherVersion(stdout, server, info.version)
 	return nil
 }
 
@@ -371,14 +372,6 @@ func setUp(ctx context.Context, server, name string, info serverInfo, yes bool, 
 	return task(stdout, "starting the daemon: backups, checks, reports", func() error {
 		return sshRun(ctx, server, hereLine("setup", name), nil, io.Discard, os.Stderr)
 	})
-}
-
-func warnOtherVersion(stdout io.Writer, server, version string) {
-	if version == build.Version || !build.IsRelease(version) || !build.IsRelease(build.Version) {
-		return
-	}
-	warn(stdout, fmt.Sprintf("%s runs %s %s, this CLI is %s.", server, build.Name, version, build.Version))
-	hint(stdout, "Put this version there with", build.Name+" server update --server "+server)
 }
 
 func installMoin(ctx context.Context, server, arch string) error {
@@ -413,8 +406,7 @@ func sendBinary(ctx context.Context, server string, body []byte) error {
 
 func installScript(body []byte) string {
 	sum := sha256.Sum256(body)
-	unit := build.Name + "-daemon"
-	return strings.Join([]string{
+	lines := []string{
 		"set -e",
 		"new=" + shellJoin([]string{remoteBinary + ".new"}),
 		"want=" + shellJoin([]string{build.Name + " " + build.Version}),
@@ -427,11 +419,40 @@ func installScript(body []byte) string {
 		`[ "$got" = "$want" ] || { echo "the new binary says $got, not $want, nothing changed" >&2; exit 1; }`,
 		"sync",
 		`mv "$new" ` + shellJoin([]string{remoteBinary}),
-		"if [ -f " + shellJoin([]string{"/etc/systemd/system/" + unit + ".service"}) + " ] && systemctl is-active --quiet " + shellJoin([]string{unit}) + "; then",
-		"\tsystemctl restart " + shellJoin([]string{unit}) + ` || { echo "the new binary is in place, but its daemon did not restart: run systemctl restart ` + unit + `" >&2; exit 1; }`,
-		"\tfor i in 1 2 3; do sleep 1; systemctl is-active --quiet " + shellJoin([]string{unit}) + ` || { echo "the new binary is in place, but its daemon stops right after it starts. See why: journalctl -u ` + unit + `" >&2; exit 1; }; done`,
+	}
+	lines = append(lines, upgradeSteps("the new binary is in place, but ")...)
+	return strings.Join(lines, "\n") + "\n"
+}
+
+func upgradeScript() string {
+	lines := append([]string{"set -e"}, upgradeSteps("")...)
+	return strings.Join(lines, "\n") + "\n"
+}
+
+func upgradeSteps(prefix string) []string {
+	unit := build.Name + "-daemon"
+	again := "Run the update again. That is safe"
+	return []string{
+		"start=no",
+		"if [ -f " + shellJoin([]string{"/etc/systemd/system/" + unit + ".service"}) + " ]; then",
+		"\tcase \"$(systemctl is-active " + shellJoin([]string{unit}) + " 2>/dev/null || true)\" in",
+		"\tactive|activating|reloading)",
+		"\t\tstart=yes",
+		"\t\tsystemctl stop " + shellJoin([]string{unit}) + ` || { echo "` + prefix + `its daemon did not stop, so the upgrade did not run. ` + again + `" >&2; exit 1; }`,
+		"\t\t;;",
+		"\tfailed)",
+		"\t\tstart=yes",
+		"\t\t;;",
+		"\tesac",
 		"fi",
-	}, "\n") + "\n"
+		"upgraded=yes",
+		shellJoin([]string{remoteBinary, "here", "upgrade"}) + " || upgraded=no",
+		`if [ "$start" = yes ]; then`,
+		"\tsystemctl start " + shellJoin([]string{unit}) + ` || { echo "` + prefix + `its daemon did not start: run systemctl start ` + unit + `" >&2; exit 1; }`,
+		"\tfor i in 1 2 3; do sleep 1; systemctl is-active --quiet " + shellJoin([]string{unit}) + ` || { echo "` + prefix + `its daemon stops right after it starts. See why: journalctl -u ` + unit + `" >&2; exit 1; }; done`,
+		"fi",
+		`[ "$upgraded" = yes ] || { echo "` + prefix + `the upgrade failed: the lines above say why. ` + again + `" >&2; exit 1; }`,
+	}
 }
 
 func gitOutput(ctx context.Context, args ...string) (string, error) {

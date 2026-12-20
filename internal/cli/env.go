@@ -18,8 +18,8 @@ import (
 )
 
 var envThing = Thing{Name: "env", Does: "The app's env vars", Actions: []Action{
-	{Does: "The names of the env vars, never a value", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: env},
-	{Name: "set", Args: "[<NAME>]", Needs: []string{"app", "server"}, Does: "Set one. The value is asked or read from stdin. --file sets each name of a .env file, the others stay", Flags: []Flag{
+	{Reads: true, Does: "The names of the env vars, never a value", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: env},
+	{Name: "set", Args: "[<NAME>]", Asks: []Ask{{"Which env var?", ""}}, Needs: []string{"app", "server"}, Does: "Set one. The value is asked or read from stdin. --file sets each name of a .env file, the others stay", Flags: []Flag{
 		{"file", "<file|->", "set each name of this .env file, - for stdin. Shows the names first"},
 		flagApp, flagServer, flagYes,
 	}, Check: checkEnvSet, Run: envSet},
@@ -183,7 +183,7 @@ func hasValue(args []string) bool {
 
 func readEnvValue(ctx context.Context, stdin io.Reader, name string) (string, error) {
 	var value string
-	if isTerminal(stdin) {
+	if _, asks := onTerminal(ctx); asks || isTerminal(stdin) {
 		typed, err := readSecret(ctx, stdin, "Value of "+name+":")
 		if err != nil {
 			return "", err
@@ -213,10 +213,10 @@ func startWithEnv(ctx context.Context, server, app string, saved daemon.EnvSaved
 		return nil
 	}
 	done(stdout, "Saved. It %s", saved.Change)
-	result, err := runRelease(ctx, server, []string{"restart", app}, nil, stdout, "starting "+app+" with the new env")
+	result, err := streamDeploy(ctx, server, []string{"restart", app}, nil, stdout, "starting "+app+" with the new env")
 	if err != nil {
 		return err
 	}
-	done(stdout, "%s runs v%d with it", app, result.Release)
+	done(stdout, "%s runs v%d with it", app, result.Deploy)
 	return nil
 }

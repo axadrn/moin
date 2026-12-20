@@ -14,7 +14,7 @@ import (
 )
 
 var overviewThing = Thing{Name: "", Does: "Every server. Every app. What needs you", Actions: []Action{
-	{Does: "Every server. Every app. What needs you", Flags: []Flag{flagJSON}, Run: overview},
+	{Reads: true, Does: "Every server. Every app. What needs you", Flags: []Flag{flagJSON}, Run: overview},
 }}
 
 func overview(ctx context.Context, c *Call) error {
@@ -125,7 +125,7 @@ func printApps(stdout io.Writer, rows []serverRow) {
 			if app.Password {
 				domain += "  " + terminal.Muted.Render("password on")
 			}
-			deploy := "v" + strconv.Itoa(app.Release)
+			deploy := "v" + strconv.Itoa(app.Deploy)
 			if app.Catalog != "" {
 				deploy += "  " + terminal.Muted.Render(app.Catalog+" "+app.Version)
 			}

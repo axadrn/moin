@@ -34,7 +34,7 @@ Two keys with the same name, from before? `moin key rm` takes neither. It prints
 1. Take the key out, on every server `moin key` shows it on: `moin key rm anna --server my-server`.
 2. The env values of the apps, like API keys and passwords: make new ones where they come from, then `moin env set <NAME> --app <app> --server my-server`.
 3. The bucket's secret key: make a new one at your provider, then `moin backup set --bucket <name> --server my-server`.
-4. Your backup key: `moin backup set --new-key --server my-server`. The server's own key opens its copies too, and root can read it. With a new secret key for the bucket, those copies are out of their reach. [Encryption](/docs/backups#encryption)
+4. Your backup key: `moin backup set --new-key --server my-server`. The server's own key opens its backups too, and root can read it. With a new secret key for the bucket, those backups are out of their reach. [Encryption](/docs/backups#encryption)
 5. Registry tokens: make a new one at the registry, then `moin registry add <registry> <user> --server my-server`.
 6. The token of moin cloud: `moin cloud connect --server <server>` gives the server a new one.
 7. Tailscale: take the person out of your tailnet, in its admin console.

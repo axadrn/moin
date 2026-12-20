@@ -5,7 +5,7 @@ group: "Apps"
 order: 1
 ---
 
-A deploy puts one version of your app on your server. Each deploy makes a release with a number: v1, v2, v3.
+A deploy puts one version of your app on your server. Each deploy has a number: v1, v2, v3.
 
 Commands about an app name the app and its server: `moin app logs --app my-app --server my-server`. moin never guesses either from your folder. Leave one out on a terminal and moin asks. In a script it prints the command to type, with what you can pick from. [CLI](/docs/cli#name-the-app-and-its-server)
 
@@ -20,7 +20,7 @@ Commands about an app name the app and its server: `moin app logs --app my-app -
 | An app from the [catalog](/docs/catalog) | `moin app deploy --app umami --server my-server --catalog umami` | nobody. The image is ready |
 | An image on your computer | `moin app deploy --app my-app --server my-server --image my-app:dev` | your computer. moin sends it over SSH |
 
-Every way ends the same: a release with a number, its log, a rollback, and a copy of the databases just before it.
+Every way ends the same: a deploy with a number, its log, a rollback, and a backup of the databases just before it.
 
 ## Deploy your code
 
@@ -69,7 +69,7 @@ The proxy renews each certificate by itself, 30 days before it runs out. Not ren
 
 `my-server` is a server you added with `moin server add`, which installs Docker and moin there. A server without moin stops the deploy and says so. [Get started](/docs/getting-started)
 
-The next time is the same command: it replaces the release that runs. On two servers, like staging and production, each deploy names one: `moin app deploy --app my-app --server production`.
+The next time is the same command: it replaces the deploy that runs. On two servers, like staging and production, each deploy names one: `moin app deploy --app my-app --server production`.
 
 - Changes you did not commit stay on your computer. moin says so: `Changes that are not committed stay here: moin sends 3f2a9c1.` Commit first.
 - A commit you did not push deploys too. On a branch that tracks a remote, moin says so: `! 3f2a9c1 is not on origin yet. Deploying it anyway.` With `--json`, the result says `"pushed": false`.
@@ -77,7 +77,7 @@ The next time is the same command: it replaces the release that runs. On two ser
 - With a `Dockerfile` or a `compose.yml`, the server builds from those.
 - Without either, moin builds the app with [Railpack](https://railpack.com). Node, Bun, Python, Ruby, PHP and Go work like that.
 - The server builds. Your computer needs no Docker, and you need no registry.
-- An app that ran before gets a copy of its databases just before the new release starts. If that copy fails, the deploy stops and says why. `--no-copy` deploys all the same. [Backups](/docs/backups#how-a-copy-is-made)
+- An app that ran before gets a backup of its databases just before the new deploy starts. If that backup fails, the deploy stops and says why. `--no-backup` deploys all the same. [Backups](/docs/backups#how-a-backup-is-made)
 
 ### Deploy from a folder of a monorepo
 
@@ -164,7 +164,7 @@ The server pulls the image and runs it. It builds nothing.
 
 - Run it in the app's folder, a git repository with a commit. The `compose.yml` and the settings come from your commit, as in any deploy. The image replaces the build of the service that gets the traffic.
 - No `compose.yml` in the commit? The image runs as the one service `web`, on the port the image exposes, else 8080. A commit with only a README is enough.
-- moin keeps each image by its content, not by its tag. A new `1.4` never changes a release that runs, and a rollback finds the old image.
+- moin keeps each image by its content, not by its tag. A new `1.4` never changes a deploy that runs, and a rollback finds the old image.
 - Use an image built for the server's CPU: `linux/amd64` for most servers, `linux/arm64` for ARM ones.
 
 ### Private registries
@@ -254,7 +254,7 @@ In CI, after the tests, build and push. With GitHub Actions:
 
 - CI holds no key to your server. It pushes an image, as it does anyway. The server only goes out, to the registry.
 - Every minute the server asks the registry whether the tag has a new image, with a HEAD request that Docker Hub does not count as a pull. Only a new one is pulled and deployed.
-- Each image is tried once. A deploy that fails alerts once, and the next good one says it is over. The release before it keeps running.
+- Each image is tried once. A deploy that fails alerts once, and the next good one says it is over. The deploy before it keeps running.
 - The app must be deployed once before it follows. The `compose.yml` and the settings stay those of your last `moin app deploy`. To change them, deploy from your computer again.
 - A private image needs the server's login first: [Private registries](#private-registries).
 - An app follows a branch or an image, not both. `moin follow rm --app my-app --server my-server` stops it.
@@ -281,8 +281,8 @@ v4       1d ago   follow           ok         25s      my-app:main 0a1b2c3
 - WHAT is the code it runs: the commit and the first line of its message, the image with the start of its ID, or the catalog app. A long line is cut to fit the terminal.
 - `moin app history v7 --app my-app --server my-server` prints what v7 printed, line by line, also when nobody watched it, like a deploy of a branch the server follows, or one whose SSH connection broke.
 - `moin app history` alone shows the deploys of every app on every server. `--app` and `--server` narrow it.
-- `--json` prints a list, one entry per app with its server and its deploys, or with `v7` the record and its log. The record also names the copies of the databases taken just before.
-- Each deploy keeps the last MB of its log, on the server, next to its release. A failed one keeps its log as long as the releases around it stay.
+- `--json` prints a list, one entry per app with its server and its deploys, or with `v7` the record and its log. The record also names the backups of the databases taken just before.
+- Each deploy keeps the last MB of its log, on the server, next to its deploy. A failed one keeps its log as long as the deploys around it stay.
 
 ## Roll back
 
@@ -290,7 +290,7 @@ v4       1d ago   follow           ok         25s      my-app:main 0a1b2c3
 moin app rollback --app my-app --server my-server
 ```
 
-moin asks which release, the cursor on the one before the live one. `enter` takes it. In a script: `--to v3`, or nothing for the one before.
+moin asks which deploy, the cursor on the one before the live one. `enter` takes it. In a script: `--to v3`, or nothing for the one before.
 
 ```text
 ? Go back to which deploy?
@@ -310,7 +310,7 @@ Once picked, the question shrinks to one line, and the rollback runs:
 ✓ my-app runs v2 again, as v5
 ```
 
-A rollback is a new release: v2 runs again, as v5. It runs with the env vars and domains as they are now. It brings back the code, not the data. For the data, see [Restore](/docs/backups#restore).
+A rollback is a new deploy: v2 runs again, as v5. It runs with the env vars and domains as they are now. It brings back the code, not the data. For the data, see [Restore](/docs/backups#restore).
 
 Every deploy keeps the image of every service, by its content, not by its tag. So a rollback brings back exactly what ran, also your `postgres:17` or `ghcr.io/you/api:main`, even when that tag has moved since. A restart runs the same images too. A new deploy takes each tag as it is on the server. Add `pull_policy: always` to a service, and each deploy pulls its newest image first.
 
@@ -322,11 +322,11 @@ moin app stop --app my-app --server my-server
 moin app start --app my-app --server my-server
 ```
 
-A restart starts the live release again, with the env vars, domains and networks as they are now. `moin app start` does the same for a stopped app. A stopped app stays stopped, also after a reboot, and keeps its data.
+A restart starts the live deploy again, with the env vars, domains and networks as they are now. `moin app start` does the same for a stopped app. A stopped app stays stopped, also after a reboot, and keeps its data.
 
 You stopped it on purpose, so nothing alerts. moin cloud shows it grey, not as a problem. `moin app start` or a deploy ends that.
 
-`moin app` lists every app on every server, with its live release.
+`moin app` lists every app on every server, with its live deploy.
 
 ## Remove an app
 
@@ -335,20 +335,20 @@ moin app rm --app my-app --server my-server
 ```
 
 ```text
-✓ Remove my-app from my-server? Its containers, images, env and domains go. Its volumes and its copies stay. yes
+✓ Remove my-app from my-server? Its containers, images, env and domains go. Its volumes and its backups stay. yes
 ✓ removing my-app  3s
 ✓ my-app is gone from my-server. Its volumes stay there, with its data: a new deploy of my-app finds them
 ```
 
 - It asks first. In a script, add `--yes`.
-- Its containers, images, releases, env vars and domains go. So does what it follows, with its deploy key.
+- Its containers, images, deploys, env vars and domains go. So does what it follows, with its deploy key.
 - It leaves its [networks](#several-apps-on-one-server). It names them when it asks. A network no app is on any more goes, and it says so.
 - Its volumes stay, with the data. Deploy an app of the same name again and it finds them.
-- Its copies in the bucket stay too. No new ones are made.
+- Its backups in the bucket stay too. No new ones are made.
 
 ## Env vars
 
-Settings and secrets of your app, like `DATABASE_URL`.
+Your app's settings, like `DATABASE_URL` or an API key.
 
 ```bash
 moin env --app my-app --server my-server
@@ -482,7 +482,7 @@ moin network rm shop --app shop-db --server my-server
 - **Your compose file stays out**: `networks` with `external: true` in a `compose.yml` is refused. So is a `hostname` or a `container_name` on a service on a network, other than its name there.
 - **The proxy stays out**: it never joins one of these networks. Visitors reach an app only on its domains.
 - **Every app on it reaches every port of the others**: put only the apps on it that need each other. The database password still guards the database. A [password](#password) of the app does not: it guards only its domains.
-- **Backups stay with the app that runs the database**: `shop-db` has the copies, also of what `shop-api` wrote there.
+- **Backups stay with the app that runs the database**: `shop-db` has the backups, also of what `shop-api` wrote there.
 - **Names like the apps' own**: lowercase letters, digits and dashes. `default`, `bridge`, `host`, `none` and `moin-proxy` are taken.
 
 ## Password
@@ -553,8 +553,8 @@ moin app compose --app my-app --server my-server > compose.yml
 
 - It holds no value of your env. Every `${NAME}` stays as you wrote it. The settings the deploy filled in show the value they ran with: `image`, `ports`, `expose`, `volumes`, `user`, the env `PORT` and the paths of a `build`.
 - Before the server sends it, it checks the file for every env value of 6 characters or more. A file that holds one stays on the server.
-- It is the file of the live deploy. `--json` gives the app, the release and the file.
-- In the terminal UI, `C` shows it in your `$PAGER`.
+- It is the file of the live deploy. `--json` gives the app, the deploy and the file.
+- In the terminal UI, `C` shows it.
 
 To run the app on any server with Docker:
 
@@ -580,15 +580,15 @@ The file has no [networks](#several-apps-on-one-server) of moin's: they are a se
 What changed on the way out:
 
 - **Source**: the folder of the file is your repo, `.`. A service moin built has `build: .` again.
-- **Data**: the folders moin kept outside each release are where your `compose.yml` put them, like `./data`. Copy the data there first. Named volumes keep their names.
+- **Data**: the folders moin kept outside each deploy are where your `compose.yml` put them, like `./data`. Copy the data there first. Named volumes keep their names.
 - **Instant address**: it stays with moin. It names your server's IP, so the file routes only your domains.
 - **Password**: it stays with moin. Its file is on your server, so the file lets everyone in.
 - **Railpack apps**: their build plan is not in your repo. The file keeps the image moin built, which is only on your server. Run `railpack build .` in your repo there and put the image's name in the file, or push the image to a registry.
 
 ## If it breaks
 
-- **The build fails.** moin shows the build output. The live release keeps running. `moin app history v7 --app my-app --server my-server` shows it again later.
-- **The new release does not come up.** moin starts the release before it again, and shows the app's last logs. `moin app logs --app my-app --server my-server` shows more.
+- **The build fails.** moin shows the build output. The live deploy keeps running. `moin app history v7 --app my-app --server my-server` shows it again later.
+- **The new deploy does not come up.** moin starts the deploy before it again, and shows the app's last logs. `moin app logs --app my-app --server my-server` shows more.
 - **A bad deploy is live.** `moin app rollback --app my-app --server my-server`.
 - **Port 80 of this server is taken.** Another web server, like nginx, Apache or Caddy, came with the server. moin says so before it starts its proxy. Stop it, like `systemctl disable --now nginx`, then deploy again.
 - **`✗ start: …`.** The line after `start:` is Docker's own reason, like a port that another app publishes already.

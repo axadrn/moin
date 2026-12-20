@@ -13,7 +13,7 @@ import "github.com/axadrn/moin/internal/ui/components"
 
 type CloudServerProps struct {
 	Cloud Cloud
-	WatcherServerProps
+	ServerProps
 }
 
 func CloudServer(p CloudServerProps) templ.Component {
@@ -69,13 +69,13 @@ func CloudServer(p CloudServerProps) templ.Component {
 						}()
 					}
 					ctx = templ.InitializeContext(ctx)
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "Copies")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "Backups")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}
 					return nil
 				})
-				templ_7745c5c3_Err = components.Button(components.ButtonProps{Href: "/cloud/copies?server=" + p.Server.Name}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var4), templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = components.Button(components.ButtonProps{Href: "/cloud/backups?server=" + p.Server.Name}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var4), templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
@@ -85,7 +85,7 @@ func CloudServer(p CloudServerProps) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = WatcherServer(WatcherServerProps{Server: p.Server, Outages: p.Outages, Base: "/cloud"}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = Server(ServerProps{Server: p.Server, Outages: p.Outages, Base: "/cloud"}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

@@ -7,12 +7,12 @@ import (
 
 type CloudAlertsProps struct {
 	Cloud Cloud
-	View  model.WatcherView
+	View  model.CloudView
 }
 
 templ CloudAlerts(p CloudAlertsProps) {
 	@cloudApp(p.Cloud, "Alerts", "Overview") {
 		@components.Header(components.HeaderProps{Back: components.Back{Label: "Overview", Href: "/cloud"}, Title: "Alerts"})
-		@WatcherAlerts(p.View)
+		@Alerts(p.View)
 	}
 }

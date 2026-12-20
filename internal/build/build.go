@@ -9,8 +9,12 @@ const Name = "moin"
 
 var Version = "dev"
 
+func Env(key string) string {
+	return strings.ToUpper(Name) + "_" + key
+}
+
 func Getenv(key string) string {
-	return os.Getenv(strings.ToUpper(Name) + "_" + key)
+	return os.Getenv(Env(key))
 }
 
 const defaultCloudURL = "https://" + Name + ".run"

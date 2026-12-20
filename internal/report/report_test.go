@@ -7,7 +7,7 @@ import (
 )
 
 func TestSendWantsHTTPS(t *testing.T) {
-	err := Send(context.Background(), "http://watcher.example.com", "secret", Report{Server: "prod"})
+	err := Send(context.Background(), "http://cloud.example.com", "secret", Report{Server: "prod"})
 	if err == nil || !strings.Contains(err.Error(), "https://") {
 		t.Errorf("err = %v, want https asked for", err)
 	}
@@ -25,6 +25,6 @@ func TestPlainHTTP(t *testing.T) {
 		}
 	}
 	if err := checkURL("http://100.101.102.103:8080"); err != nil {
-		t.Errorf("a tailnet watcher over http: %v", err)
+		t.Errorf("a tailnet address over http: %v", err)
 	}
 }

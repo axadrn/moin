@@ -12,14 +12,14 @@ import (
 	"github.com/axadrn/moin/internal/report"
 )
 
-func (w *Watcher) View() model.WatcherView {
+func (w *WorkspaceCloud) View() model.CloudView {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return w.view(time.Now())
 }
 
-func (w *Watcher) view(now time.Time) model.WatcherView {
-	v := model.WatcherView{Name: build.Name}
+func (w *WorkspaceCloud) view(now time.Time) model.CloudView {
+	v := model.CloudView{Name: build.Name}
 	for _, name := range w.servers {
 		server := w.serverView(name, now)
 		v.Servers = append(v.Servers, server)
@@ -58,7 +58,7 @@ func (w *Watcher) view(now time.Time) model.WatcherView {
 	return v
 }
 
-func (w *Watcher) serverView(name string, now time.Time) model.ServerView {
+func (w *WorkspaceCloud) serverView(name string, now time.Time) model.ServerView {
 	srv := w.state.Servers[name]
 	if srv == nil {
 		return model.ServerView{Name: name, State: "no report yet", Problem: &model.Need{What: "No report yet.", Command: connectLine(name)}}
@@ -109,14 +109,14 @@ func databaseName(name, app string) string {
 	return name + " in " + app
 }
 
-func (w *Watcher) appView(server string, app report.App, now time.Time) model.AppView {
-	a := model.AppView{Name: app.Name, State: "v" + strconv.Itoa(app.Release) + " running"}
+func (w *WorkspaceCloud) appView(server string, app report.App, now time.Time) model.AppView {
+	a := model.AppView{Name: app.Name, State: "v" + strconv.Itoa(app.Deploy) + " running"}
 	switch {
 	case app.Running:
 	case app.Stopped:
-		a.State, a.Stopped = "v"+strconv.Itoa(app.Release)+" stopped on purpose", true
+		a.State, a.Stopped = "v"+strconv.Itoa(app.Deploy)+" stopped on purpose", true
 	default:
-		a.State = "v" + strconv.Itoa(app.Release) + " crashed"
+		a.State = "v" + strconv.Itoa(app.Deploy) + " crashed"
 		a.Problem = &model.Need{What: app.Name + " crashed."}
 	}
 	a.OK = a.Problem == nil
@@ -133,7 +133,7 @@ func (w *Watcher) appView(server string, app report.App, now time.Time) model.Ap
 	return a
 }
 
-func (w *Watcher) domainLine(name string, running bool) model.LineView {
+func (w *WorkspaceCloud) domainLine(name string, running bool) model.LineView {
 	d := w.state.Domains[name]
 	switch {
 	case !running || d == nil:
@@ -152,20 +152,20 @@ func shortReason(reason, domain string) string {
 }
 
 func databaseLine(server, app string, db report.Database, now time.Time) model.LineView {
-	copied, proven := "No copy yet.", "Restore not proven yet."
-	if !db.LastCopy.IsZero() {
-		copied = "Copied " + ago(now, db.LastCopy) + "."
+	backedUp, proven := "No backup yet.", "Restore not proven yet."
+	if !db.LastBackup.IsZero() {
+		backedUp = "Backed up " + ago(now, db.LastBackup) + "."
 	}
-	if !db.CheckedCopy.IsZero() {
-		proven = "Restore proven " + ago(now, db.CheckedCopy) + "."
+	if !db.CheckedBackup.IsZero() {
+		proven = "Restore proven " + ago(now, db.CheckedBackup) + "."
 	}
-	line := model.LineView{Name: db.Name + " (" + db.Kind + ")", State: copied + " " + proven}
+	line := model.LineView{Name: db.Name + " (" + db.Kind + ")", State: backedUp + " " + proven}
 	what := databaseName(db.Name, app)
-	if db.LastCopy.IsZero() {
-		line.Problem = &model.Need{What: "No copy of " + what + " yet.", Command: build.Name + " backup set --server " + server + " --bucket <name>"}
+	if db.LastBackup.IsZero() {
+		line.Problem = &model.Need{What: "No backup of " + what + " yet.", Command: build.Name + " backup set --server " + server + " --bucket <name>"}
 	}
 	if !db.LastCheck.IsZero() && !db.CheckOK {
-		line.State = "Restore check failed " + ago(now, db.LastCheck) + ". " + copied
+		line.State = "Restore check failed " + ago(now, db.LastCheck) + ". " + backedUp
 		line.Problem = &model.Need{What: "The restore check of " + what + " failed " + ago(now, db.LastCheck) + "."}
 	}
 	if db.Error != "" {

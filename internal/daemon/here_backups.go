@@ -39,12 +39,12 @@ func BackupsHere(ctx context.Context, dir, app, from string) ([]protocol.Databas
 	return statuses, nil
 }
 
-type Copied struct {
+type BackedUp struct {
 	Database string `json:"database"`
-	Copy     string `json:"copy"`
+	Backup   string `json:"backup"`
 }
 
-func BackupHere(ctx context.Context, dir, app string, out io.Writer) ([]Copied, error) {
+func BackupHere(ctx context.Context, dir, app string, out io.Writer) ([]BackedUp, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
 		return nil, err
@@ -52,34 +52,34 @@ func BackupHere(ctx context.Context, dir, app string, out io.Writer) ([]Copied, 
 	b := newBackups(a)
 	if !b.on() {
 		name := b.config().Name
-		return nil, fmt.Errorf("`%s backup add` copies into a bucket, and %s has none: set one with `%s`. Without one, the copies on its schedule go to %s cloud, when it watches %s", build.Name, name, serverCommand(name, "backup", "set", "--bucket", "<name>"), build.Name, name)
+		return nil, fmt.Errorf("`%s backup add` backs up into a bucket, and %s has none: set one with `%s`. Without one, the backups on its schedule go to %s cloud, when it watches %s", build.Name, name, serverCommand(name, "backup", "set", "--bucket", "<name>"), build.Name, name)
 	}
 	databases := b.databases(ctx, app)
 	if len(databases) == 0 {
-		return nil, fmt.Errorf("%s has no database %s can copy", app, build.Name)
+		return nil, fmt.Errorf("%s has no database %s can back up", app, build.Name)
 	}
-	copied := []Copied{}
+	backedUp := []BackedUp{}
 	for _, database := range databases {
-		fmt.Fprintf(out, "copying %s\n", database.Path)
-		id, err := b.copyNow(ctx, app, database)
+		fmt.Fprintf(out, "backing up %s\n", database.Path)
+		id, err := b.backupNow(ctx, app, database)
 		if err != nil {
-			return copied, err
+			return backedUp, err
 		}
-		copied = append(copied, Copied{Database: database.Path, Copy: id})
+		backedUp = append(backedUp, BackedUp{Database: database.Path, Backup: id})
 	}
-	return copied, nil
+	return backedUp, nil
 }
 
-func (b *backups) copyNow(ctx context.Context, app string, database protocol.Database) (string, error) {
+func (b *backups) backupNow(ctx context.Context, app string, database protocol.Database) (string, error) {
 	unlock, ok := tryLock(b.restoreLock(app), syscall.LOCK_SH)
 	if !ok || b.restoring(app) {
 		if ok {
 			unlock()
 		}
-		return "", fmt.Errorf("a restore of %s runs: copy it when it is done", app)
+		return "", fmt.Errorf("a restore of %s runs: back it up when it is done", app)
 	}
 	defer unlock()
-	return b.copy(ctx, app, database, protocol.NewCopyID(time.Now()))
+	return b.backup(ctx, app, database, protocol.NewBackupID(time.Now()))
 }
 
 type Restore struct {
@@ -90,7 +90,7 @@ type Restore struct {
 	Key      string
 }
 
-var ErrNeedsYourKey = errors.New("the server's key does not open this copy")
+var ErrNeedsYourKey = errors.New("the server's key does not open this backup")
 
 type Restored struct {
 	Database string `json:"database"`
@@ -108,7 +108,7 @@ func restoreHere(ctx context.Context, b *backups, r Restore, out io.Writer) (Res
 	}
 	if r.To == BeforeSQL {
 		var err error
-		if r.Database, r.To, err = b.apps.beforeSQLCopy(r.App); err != nil {
+		if r.Database, r.To, err = b.apps.beforeSQLBackup(r.App); err != nil {
 			return Restored{}, err
 		}
 	}
@@ -126,17 +126,17 @@ func restoreHere(ctx context.Context, b *backups, r Restore, out io.Writer) (Res
 	}
 	request := protocol.BackupRestore{ID: newRestoreID(), App: r.App, Database: database.Path}
 	if undo, ok := strings.CutPrefix(r.To, undoPrefix); ok {
-		if !protocol.ValidCopyID(undo) {
+		if !protocol.ValidBackupID(undo) {
 			return Restored{}, fmt.Errorf("%q is not an undo. See them with `%s`", r.To, appCommand(r.App, "backup"))
 		}
 		request.Undo = undo
 	} else {
-		request.Copy, err = b.copyFor(ctx, r.App, database, r.To)
+		request.Backup, err = b.backupFor(ctx, r.App, database, r.To)
 	}
 	if err != nil {
 		return Restored{}, err
 	}
-	fmt.Fprintf(out, "restoring %s to %s\n", database.Path, cmp.Or(request.Copy, r.To))
+	fmt.Fprintf(out, "restoring %s to %s\n", database.Path, cmp.Or(request.Backup, r.To))
 	undo, err := b.restore(ctx, request, out)
 	if (errors.Is(err, errWrongKey) || errors.Is(err, errNoServerKey)) && r.Key == "" {
 		return Restored{}, ErrNeedsYourKey
@@ -144,7 +144,7 @@ func restoreHere(ctx context.Context, b *backups, r Restore, out io.Writer) (Res
 	if err != nil {
 		return Restored{}, err
 	}
-	return Restored{Database: database.Path, To: cmp.Or(request.Copy, r.To), Undo: undoPrefix + undo}, nil
+	return Restored{Database: database.Path, To: cmp.Or(request.Backup, r.To), Undo: undoPrefix + undo}, nil
 }
 
 func newRestoreID() string {
@@ -155,8 +155,8 @@ func newRestoreID() string {
 
 var timeLayouts = []string{time.RFC3339, "2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02 15:04"}
 
-func (b *backups) copyFor(ctx context.Context, app string, database protocol.Database, to string) (string, error) {
-	if protocol.ValidCopyID(to) {
+func (b *backups) backupFor(ctx context.Context, app string, database protocol.Database, to string) (string, error) {
+	if protocol.ValidBackupID(to) {
 		return to, nil
 	}
 	var at time.Time
@@ -167,18 +167,18 @@ func (b *backups) copyFor(ctx context.Context, app string, database protocol.Dat
 		}
 	}
 	if err != nil {
-		return "", fmt.Errorf("%q is not a copy, a time like 2026-11-27T14:07 (UTC) or an undo. See them with `%s`", to, appCommand(app, "backup"))
+		return "", fmt.Errorf("%q is not a backup, a time like 2026-11-27T14:07 (UTC) or an undo. See them with `%s`", to, appCommand(app, "backup"))
 	}
-	copies, err := b.copies(ctx, app, database)
+	list, err := b.list(ctx, app, database)
 	if err != nil {
 		return "", err
 	}
-	for _, copy := range copies {
-		if !copy.At.After(at) {
-			return copy.ID, nil
+	for _, backup := range list {
+		if !backup.At.After(at) {
+			return backup.ID, nil
 		}
 	}
-	return "", fmt.Errorf("%s has no copy from %s or before", database.Path, human.Date(at))
+	return "", fmt.Errorf("%s has no backup from %s or before", database.Path, human.Date(at))
 }
 
 func BucketHere() (*Bucket, error) {
@@ -226,8 +226,8 @@ func CheckBucketHere(ctx context.Context, dir string) (BucketCheck, error) {
 		return BucketCheck{}, err
 	}
 	check := BucketCheck{}
-	if cloud := config.cloud(); cloud != nil {
-		check.Cloud = takesCopies(ctx, *cloud)
+	if cloud := config.Cloud; cloud != nil {
+		check.Cloud = takesBackups(ctx, *cloud)
 	}
 	check.Checked = lastChecked(newBackups(newApps(dir)).statuses(ctx))
 	if config.Bucket == nil {
@@ -259,7 +259,7 @@ func lastChecked(statuses map[string][]protocol.DatabaseBackup) *time.Time {
 	var oldest *time.Time
 	for _, databases := range statuses {
 		for _, database := range databases {
-			if database.CopiedAt == nil {
+			if database.BackedUpAt == nil {
 				continue
 			}
 			if database.CheckedAt == nil || database.CheckError != "" {
@@ -297,53 +297,53 @@ func ConfirmBackupKeyHere(public string) error {
 	})
 }
 
-type KeyCopy struct {
+type KeyBackup struct {
 	App      string `json:"app"`
 	Database string `json:"database"`
 	Kind     string `json:"kind"`
-	Copy     string `json:"copy"`
+	Backup   string `json:"backup"`
 }
 
-func KeyCopyHere(ctx context.Context, dir string, out io.Writer) (*KeyCopy, error) {
+func KeyBackupHere(ctx context.Context, dir string, out io.Writer) (*KeyBackup, error) {
 	b := newBackups(newApps(dir))
-	var smallest *KeyCopy
+	var smallest *KeyBackup
 	var smallestDatabase protocol.Database
 	smallestSize := int64(0)
 	for app, databases := range b.running(ctx) {
 		for _, database := range databases {
 			size, err := b.engine(app, database).Size(ctx)
 			if err == nil && (smallest == nil || size < smallestSize) {
-				smallest, smallestDatabase, smallestSize = &KeyCopy{App: app, Database: database.Path, Kind: database.Kind}, database, size
+				smallest, smallestDatabase, smallestSize = &KeyBackup{App: app, Database: database.Path, Kind: database.Kind}, database, size
 			}
 		}
 	}
 	if smallest == nil || !b.on() {
 		return smallest, nil
 	}
-	fmt.Fprintf(out, "copying %s of %s\n", smallest.Database, smallest.App)
-	id, err := b.copyNow(ctx, smallest.App, smallestDatabase)
-	smallest.Copy = id
+	fmt.Fprintf(out, "backing up %s of %s\n", smallest.Database, smallest.App)
+	id, err := b.backupNow(ctx, smallest.App, smallestDatabase)
+	smallest.Backup = id
 	return smallest, err
 }
 
-func SendCopyHere(ctx context.Context, dir string, copy KeyCopy, out io.Writer) error {
+func SendBackupHere(ctx context.Context, dir string, backup KeyBackup, out io.Writer) error {
 	b := newBackups(newApps(dir))
-	database, err := b.one(copy.App, copy.Database)
+	database, err := b.one(backup.App, backup.Database)
 	if err != nil {
 		return err
 	}
-	if copy.Copy == "" {
-		return b.copyEncrypted(ctx, b.engine(copy.App, database), out)
+	if backup.Backup == "" {
+		return b.backupEncrypted(ctx, b.engine(backup.App, database), out)
 	}
-	copies, err := b.copies(ctx, copy.App, database)
+	list, err := b.list(ctx, backup.App, database)
 	if err != nil {
 		return err
 	}
-	found := slices.IndexFunc(copies, func(each protocol.Copy) bool { return each.ID == copy.Copy })
+	found := slices.IndexFunc(list, func(each protocol.Backup) bool { return each.ID == backup.Backup })
 	if found < 0 {
-		return fmt.Errorf("the copy %s of %s %w", copy.Copy, database.Path, errNoCopy)
+		return fmt.Errorf("the backup %s of %s %w", backup.Backup, database.Path, errNoBackup)
 	}
-	body, _, err := b.readCopy(ctx, copy.App, database, copies[found])
+	body, _, err := b.readBackup(ctx, backup.App, database, list[found])
 	if err != nil {
 		return err
 	}
@@ -405,30 +405,30 @@ func testAlert(config Config) alert.Message {
 	return alert.Message{Event: "test", Server: config.Name, Title: "a test alert from " + config.Name, Text: "Alerts from this server reach you here.", OK: true}
 }
 
-func ConnectWatcherHere(ctx context.Context, dir string, watcher Watcher) error {
-	if watcher.Token == "" {
+func ConnectCloudHere(ctx context.Context, dir string, cloud Cloud) error {
+	if cloud.Token == "" {
 		return errors.New("no token of " + build.Name + " cloud for this server")
 	}
-	if strings.TrimRight(watcher.URL, "/") != build.CloudURL() {
-		return fmt.Errorf("this server reports only to %s cloud at %s, not to %s", build.Name, build.CloudURL(), watcher.URL)
+	if strings.TrimRight(cloud.URL, "/") != build.CloudURL() {
+		return fmt.Errorf("this server reports only to %s cloud at %s, not to %s", build.Name, build.CloudURL(), cloud.URL)
 	}
 	config, err := readConfig()
 	if err != nil {
 		return err
 	}
 	a := newApps(dir)
-	if err := newWatch(a, newBackups(a)).send(ctx, config, watcher); err != nil {
+	if err := newWatch(a, newBackups(a)).send(ctx, config, cloud); err != nil {
 		return fmt.Errorf("%s cloud did not take a report, so the server does not report there: %w", build.Name, err)
 	}
 	return changeConfig(func(config *Config) error {
-		config.Watchers = []Watcher{watcher}
+		config.Cloud = &cloud
 		return nil
 	})
 }
 
-func DisconnectWatcherHere() error {
+func DisconnectCloudHere() error {
 	return changeConfig(func(config *Config) error {
-		config.Watchers = nil
+		config.Cloud = nil
 		return nil
 	})
 }

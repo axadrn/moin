@@ -15,7 +15,7 @@ import (
 )
 
 var passwordThing = Thing{Name: "password", Does: "A password in front of an app", Actions: []Action{
-	{Does: "Which apps ask visitors for a password, and the user", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: password},
+	{Reads: true, Does: "Which apps ask visitors for a password, and the user", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: password},
 	{Name: "set", Needs: []string{"app", "server"}, Does: "Ask every visitor for a password. It is asked or read from stdin", Flags: []Flag{
 		{"user", "<name>", "the user visitors type with the password; default " + daemon.PasswordUser},
 		flagApp, flagServer,
@@ -75,7 +75,7 @@ func passwordSet(ctx context.Context, c *Call) error {
 		return err
 	}
 	return onApp(ctx, c, app, func(server string) error {
-		if _, err := runRelease(ctx, server, []string{"password", "set", app, "--user", user}, strings.NewReader(secret), stdout, "starting "+app+" with its password"); err != nil {
+		if _, err := streamDeploy(ctx, server, []string{"password", "set", app, "--user", user}, strings.NewReader(secret), stdout, "starting "+app+" with its password"); err != nil {
 			return err
 		}
 		done(stdout, "%s asks every visitor for a password now. The user is %s", app, user)
@@ -92,7 +92,7 @@ func passwordRm(ctx context.Context, c *Call) error {
 		return err
 	}
 	return onApp(ctx, c, app, func(server string) error {
-		if _, err := runRelease(ctx, server, []string{"password", "rm", app}, nil, stdout, "starting "+app+" without its password"); err != nil {
+		if _, err := streamDeploy(ctx, server, []string{"password", "rm", app}, nil, stdout, "starting "+app+" without its password"); err != nil {
 			return err
 		}
 		done(stdout, "%s lets everyone in again", app)
@@ -101,7 +101,7 @@ func passwordRm(ctx context.Context, c *Call) error {
 }
 
 func readPassword(ctx context.Context, stdin io.Reader, app string) (string, error) {
-	if !isTerminal(stdin) {
+	if _, asks := onTerminal(ctx); !asks && !isTerminal(stdin) {
 		body, err := io.ReadAll(io.LimitReader(stdin, 4<<10))
 		secret := strings.TrimRight(string(body), "\r\n")
 		if err == nil && secret == "" {

@@ -4,16 +4,16 @@ import "github.com/axadrn/moin/internal/ui/components"
 
 type CloudServerProps struct {
 	Cloud Cloud
-	WatcherServerProps
+	ServerProps
 }
 
 templ CloudServer(p CloudServerProps) {
 	@cloudApp(p.Cloud, p.Server.Name, "Overview") {
 		@components.Header(components.HeaderProps{Back: components.Back{Label: "Overview", Href: "/cloud"}, Title: p.Server.Name}) {
-			@components.Button(components.ButtonProps{Href: "/cloud/copies?server=" + p.Server.Name}) {
-				Copies
+			@components.Button(components.ButtonProps{Href: "/cloud/backups?server=" + p.Server.Name}) {
+				Backups
 			}
 		}
-		@WatcherServer(WatcherServerProps{Server: p.Server, Outages: p.Outages, Base: "/cloud"})
+		@Server(ServerProps{Server: p.Server, Outages: p.Outages, Base: "/cloud"})
 	}
 }

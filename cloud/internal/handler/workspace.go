@@ -68,14 +68,14 @@ func (c *Cloud) CLIWorkspace(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	view, err := c.watchers.View(space.ID)
+	view, err := c.cloud.View(space.ID)
 	if err != nil {
-		renderError(w, "the watcher's view", err)
+		renderError(w, "the cloud view", err)
 		return
 	}
 	storage, err := c.store.Storage(space.ID)
 	if err != nil {
-		renderError(w, "the storage of the copies", err)
+		renderError(w, "the storage of the backups", err)
 		return
 	}
 	answer := cliWorkspace{Mail: space.Mail, Status: space.Status, Plan: plan(space), Billing: c.billingURL(space), NeedsYou: view.NeedsYou, Servers: []cliServer{},
@@ -116,7 +116,7 @@ func (c *Cloud) ConnectServer(w http.ResponseWriter, r *http.Request) {
 		renderError(w, "connect a server", err)
 		return
 	}
-	if err := c.watchers.Changed(space.ID); err != nil {
+	if err := c.cloud.Changed(space.ID); err != nil {
 		renderError(w, "connect a server", err)
 		return
 	}
@@ -134,7 +134,7 @@ func (c *Cloud) DisconnectServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err == nil {
-		err = c.watchers.Changed(space.ID)
+		err = c.cloud.Changed(space.ID)
 	}
 	if err != nil {
 		renderError(w, "disconnect a server", err)
@@ -154,7 +154,7 @@ func (c *Cloud) Report(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "not a report", http.StatusBadRequest)
 		return
 	}
-	err := c.watchers.Receive(token, got)
+	err := c.cloud.Receive(token, got)
 	switch {
 	case errors.Is(err, service.ErrUnknownToken):
 		http.Error(w, "unknown token", http.StatusUnauthorized)

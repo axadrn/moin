@@ -46,10 +46,10 @@ func newBackupTest(t *testing.T, app string, compose map[string]any, database pr
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	test.a = newApps(t.TempDir())
 	test.b = newBackups(test.a)
-	release := test.a.releaseDir(app, 1)
-	os.MkdirAll(release, 0o700)
-	saveJSON(filepath.Join(release, "compose.json"), compose)
-	writeRelease(t, release, releaseJSON{Detected: protocol.Detected{Databases: []protocol.Database{database}}})
+	deploy := test.a.deployDir(app, 1)
+	os.MkdirAll(deploy, 0o700)
+	saveJSON(filepath.Join(deploy, "compose.json"), compose)
+	writeDeploy(t, deploy, deployJSON{Detected: protocol.Detected{Databases: []protocol.Database{database}}})
 	writeState(test.a.appFile(app), App{Current: 1})
 	composeJSON := test.a.composeJSON(app)
 	down := func() { exec.Command("docker", "compose", "-p", app, "-f", composeJSON, "down", "-v").Run() }
@@ -67,22 +67,22 @@ func newBackupTest(t *testing.T, app string, compose map[string]any, database pr
 	return test
 }
 
-func (test *backupTest) copyNow() protocol.Copy {
+func (test *backupTest) backupNow() protocol.Backup {
 	test.t.Helper()
 	time.Sleep(1100 * time.Millisecond)
-	if err := test.b.copyDue(test.ctx, test.app, test.database, 0); err != nil {
-		test.t.Fatalf("the copy failed: %v", err)
+	if err := test.b.backupDue(test.ctx, test.app, test.database, 0); err != nil {
+		test.t.Fatalf("the backup failed: %v", err)
 	}
-	return test.copies()[0]
+	return test.list()[0]
 }
 
-func (test *backupTest) copies() []protocol.Copy {
+func (test *backupTest) list() []protocol.Backup {
 	test.t.Helper()
-	copies, err := test.b.copies(test.ctx, test.app, test.database)
+	list, err := test.b.list(test.ctx, test.app, test.database)
 	if err != nil {
 		test.t.Fatal(err)
 	}
-	return copies
+	return list
 }
 
 func (test *backupTest) restore(request protocol.BackupRestore) restoreMark {
@@ -115,7 +115,7 @@ func (test *backupTest) running() bool {
 func (test *backupTest) putBroken() {
 	test.t.Helper()
 	_, folder, _ := test.b.where(test.app, test.database)
-	key := folder + "/" + protocol.CopyFile(protocol.NewCopyID(time.Now().Add(time.Minute)), test.database.Kind)
+	key := folder + "/" + protocol.BackupFile(protocol.NewBackupID(time.Now().Add(time.Minute)), test.database.Kind)
 	var body bytes.Buffer
 	encrypted, err := test.b.encrypt(&body)
 	if err != nil {
@@ -141,8 +141,8 @@ func (test *backupTest) check() string {
 		test.t.Fatalf("the check was not written down: %+v", status)
 	}
 	fresh.load = test.b.load
-	if status.CheckError == "" && status.CheckedCopy != test.copies()[0].ID {
-		test.t.Fatalf("the check proved %q, not the newest copy", status.CheckedCopy)
+	if status.CheckError == "" && status.CheckedBackup != test.list()[0].ID {
+		test.t.Fatalf("the check proved %q, not the newest backup", status.CheckedBackup)
 	}
 	return status.CheckError
 }
@@ -184,43 +184,43 @@ func TestBackupSQLite(t *testing.T) {
 
 	write(`INSERT INTO notes (body) VALUES ('a'), ('b')`)
 	test.b.tick(test.ctx)
-	if copies := test.copies(); len(copies) != 1 {
-		t.Fatalf("the first copy: %+v", copies)
+	if list := test.list(); len(list) != 1 {
+		t.Fatalf("the first backup: %+v", list)
 	}
-	if status := test.b.status(test.ctx, app, test.database, false); status.CheckedCopy != test.copies()[0].ID || status.CheckError != "" {
+	if status := test.b.status(test.ctx, app, test.database, false); status.CheckedBackup != test.list()[0].ID || status.CheckError != "" {
 		t.Fatalf("the first check: %+v", status)
 	}
-	test.encryptedForBoth(test.copies()[0])
+	test.encryptedForBoth(test.list()[0])
 	test.b.tick(test.ctx)
-	if copies := test.copies(); len(copies) != 1 {
-		t.Fatalf("a copy before its time: %+v", copies)
+	if list := test.list(); len(list) != 1 {
+		t.Fatalf("a backup before its time: %+v", list)
 	}
-	if leftovers, _ := filepath.Glob(filepath.Join(dir, ".moin-copy-*")); len(leftovers) != 0 {
+	if leftovers, _ := filepath.Glob(filepath.Join(dir, ".moin-backup-*")); len(leftovers) != 0 {
 		t.Fatalf("the temp file stayed: %v", leftovers)
 	}
-	first := test.copies()[0]
+	first := test.list()[0]
 	write(`INSERT INTO notes (body) VALUES ('c')`)
-	second := test.copyNow()
+	second := test.backupNow()
 
 	_, folder, _ := test.b.where(app, test.database)
-	old := protocol.NewCopyID(time.Now().Add(-3 * day))
-	s3Client(test.bucket).PutObject(test.ctx, &s3.PutObjectInput{Bucket: aws.String("moin-test"), Key: aws.String(folder + "/" + protocol.CopyFile(old, test.database.Kind)), Body: strings.NewReader("old")})
-	if listed := test.copies(); listed[len(listed)-1].ID != old {
-		t.Fatalf("an old copy is not listed: %+v", listed)
+	old := protocol.NewBackupID(time.Now().Add(-3 * day))
+	s3Client(test.bucket).PutObject(test.ctx, &s3.PutObjectInput{Bucket: aws.String("moin-test"), Key: aws.String(folder + "/" + protocol.BackupFile(old, test.database.Kind)), Body: strings.NewReader("old")})
+	if listed := test.list(); listed[len(listed)-1].ID != old {
+		t.Fatalf("an old backup is not listed: %+v", listed)
 	}
 	write(`INSERT INTO notes (body) VALUES ('d')`)
-	third := test.copyNow()
-	for _, copy := range test.copies() {
-		if copy.ID == old {
-			t.Fatal("the old copy stayed")
+	third := test.backupNow()
+	for _, backup := range test.list() {
+		if backup.ID == old {
+			t.Fatal("the old backup stayed")
 		}
 	}
-	if err := test.b.prune(test.ctx, app, test.database, []protocol.Copy{{ID: old, At: time.Now().Add(-3 * day)}}); err != nil {
+	if err := test.b.prune(test.ctx, app, test.database, []protocol.Backup{{ID: old, At: time.Now().Add(-3 * day)}}); err != nil {
 		t.Fatal(err)
 	}
 
-	if state := test.restore(protocol.BackupRestore{Copy: first.ID}); state.State != protocol.RestoreDone {
-		t.Fatalf("restore to the first copy: %+v", state)
+	if state := test.restore(protocol.BackupRestore{Backup: first.ID}); state.State != protocol.RestoreDone {
+		t.Fatalf("restore to the first backup: %+v", state)
 	}
 	if got := rows(); got != "a,b" || !test.running() {
 		t.Fatalf("after the restore: %q, running %v", got, test.running())
@@ -253,25 +253,25 @@ func TestBackupSQLite(t *testing.T) {
 		}
 	}
 	at := time.Now().UTC().Truncate(time.Second)
-	one, err1 := test.b.copy(test.ctx, app, test.database, protocol.NewCopyID(at))
-	two, err2 := test.b.copy(test.ctx, app, test.database, protocol.NewCopyID(at))
+	one, err1 := test.b.backup(test.ctx, app, test.database, protocol.NewBackupID(at))
+	two, err2 := test.b.backup(test.ctx, app, test.database, protocol.NewBackupID(at))
 	if err1 != nil || err2 != nil || one == two {
-		t.Fatalf("two copies in one second: %s %s %v %v", one, two, err1, err2)
+		t.Fatalf("two backups in one second: %s %s %v %v", one, two, err1, err2)
 	}
 	unlockRestore, _ := tryFileLock(test.b.restoreLock(app))
-	if _, err := test.b.copyNow(test.ctx, app, test.database); err == nil || !strings.Contains(err.Error(), "a restore of") {
-		t.Fatalf("a copy during a restore: %v", err)
+	if _, err := test.b.backupNow(test.ctx, app, test.database); err == nil || !strings.Contains(err.Error(), "a restore of") {
+		t.Fatalf("a backup during a restore: %v", err)
 	}
 	unlockRestore()
 	marks := len(test.b.marks())
-	for _, request := range []protocol.BackupRestore{{Copy: "20200101T000000Z-123456"}, {Undo: "20200101T000000Z-123456"}} {
+	for _, request := range []protocol.BackupRestore{{Backup: "20200101T000000Z-123456"}, {Undo: "20200101T000000Z-123456"}} {
 		request.ID, request.App = "nothing", app
 		if _, err := test.b.restore(test.ctx, request, io.Discard); err == nil || !strings.Contains(err.Error(), "has no") || len(test.b.marks()) != marks {
 			t.Fatalf("a restore to what is not there: %v", err)
 		}
 	}
-	if state := test.restore(protocol.BackupRestore{Copy: third.ID}); state.State != protocol.RestoreDone || rows() != "a,b,c,d" {
-		t.Fatalf("back to the third copy: %+v", state)
+	if state := test.restore(protocol.BackupRestore{Backup: third.ID}); state.State != protocol.RestoreDone || rows() != "a,b,c,d" {
+		t.Fatalf("back to the third backup: %+v", state)
 	}
 
 	if why := test.check(); why != "" {
@@ -279,19 +279,19 @@ func TestBackupSQLite(t *testing.T) {
 	}
 	test.putBroken()
 	if why := test.check(); !strings.Contains(why, "did not restore") {
-		t.Fatalf("a broken copy passed the check: %q", why)
+		t.Fatalf("a broken backup passed the check: %q", why)
 	}
 
-	from := mustCopy(t, test, third.ID)
+	from := mustBackup(t, test, third.ID)
 	if from.size == 0 {
-		t.Fatal("the copy carries no note of its size")
+		t.Fatal("the backup carries no note of its size")
 	}
-	downloaded := filepath.Join(t.TempDir(), "copy.db")
+	downloaded := filepath.Join(t.TempDir(), "backup.db")
 	out, err := os.Create(downloaded)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := errors.Join(gunzipCopy(from, out), out.Close()); err != nil {
+	if err := errors.Join(gunzipBackup(from, out), out.Close()); err != nil {
 		t.Fatal(err)
 	}
 	opened, _ := sql.Open("sqlite", "file:"+downloaded+"?mode=ro")
@@ -300,20 +300,20 @@ func TestBackupSQLite(t *testing.T) {
 	if err := opened.QueryRow(`SELECT count(*) FROM notes`).Scan(&n); err != nil || n != 4 {
 		t.Fatalf("the download: %d rows, %v", n, err)
 	}
-	count := len(test.copies())
-	if ids, err := test.b.copyBefore(test.ctx, app); err != nil || len(ids) != 1 || len(test.copies()) != count+1 {
-		t.Fatalf("the copy before a deploy: %v %v", ids, err)
+	count := len(test.list())
+	if ids, err := test.b.backupBefore(test.ctx, app); err != nil || len(ids) != 1 || len(test.list()) != count+1 {
+		t.Fatalf("the backup before a deploy: %v %v", ids, err)
 	}
 	test.b.mu.Lock()
 	test.b.state(app, test.database).CheckError = ""
-	test.b.state(app, test.database).LastCopy = time.Now().Add(time.Hour)
+	test.b.state(app, test.database).LastBackup = time.Now().Add(time.Hour)
 	test.b.mu.Unlock()
 	test.b.tick(test.ctx)
 	test.b.mu.Lock()
-	copied := test.b.state(app, test.database).LastCopy
+	backedUp := test.b.state(app, test.database).LastBackup
 	test.b.mu.Unlock()
-	if copied.After(time.Now()) {
-		t.Fatalf("the copies wait for one from the future: %v", copied)
+	if backedUp.After(time.Now()) {
+		t.Fatalf("the backups wait for one from the future: %v", backedUp)
 	}
 }
 
@@ -344,21 +344,21 @@ func TestBackupBeforeCatalogUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	release, err := test.a.newRelease(start, record)
+	d, err := test.a.newDeploy(start, record)
 	if err != nil {
 		t.Fatal(err)
 	}
-	saveJSON(release.composeJSON, compose)
-	release.detected = protocol.Detected{Service: "web", Databases: []protocol.Database{database}}
-	if err := changeRelease(release.dir, func(r *releaseJSON) { r.Detected = release.detected }); err != nil {
+	saveJSON(d.composeJSON, compose)
+	d.detected = protocol.Detected{Service: "web", Databases: []protocol.Database{database}}
+	if err := changeDeploy(d.dir, func(r *deployJSON) { r.Detected = d.detected }); err != nil {
 		t.Fatal(err)
 	}
-	before := len(test.copies())
-	if err := test.a.startRelease(test.ctx, test.b, release); err != nil {
+	before := len(test.list())
+	if err := test.a.startDeploy(test.ctx, test.b, d); err != nil {
 		t.Fatal(err)
 	}
-	if len(test.copies()) != before+1 || len(release.record.Copies) != 1 {
-		t.Fatalf("the update of a catalog app made no copy of its database before it: %v", release.record.Copies)
+	if len(test.list()) != before+1 || len(d.record.Backups) != 1 {
+		t.Fatalf("the update of a catalog app made no backup of its database before it: %v", d.record.Backups)
 	}
 }
 
@@ -405,12 +405,12 @@ func testBackupPostgres(t *testing.T, image string) {
 ALTER TABLE tags ENABLE ROW LEVEL SECURITY; CREATE POLICY readers ON tags TO keeper USING (true);`)
 	sql(`CREATE EXTENSION pg_stat_statements; CREATE MATERIALIZED VIEW statements AS SELECT count(*) FROM pg_stat_statements;`)
 	test.b.tick(test.ctx)
-	first := test.copies()[0]
+	first := test.list()[0]
 	sql(`INSERT INTO notes (body) VALUES ('c');`)
-	second := test.copyNow()
+	second := test.backupNow()
 
-	if state := test.restore(protocol.BackupRestore{Copy: first.ID}); state.State != protocol.RestoreDone {
-		t.Fatalf("restore to the first copy: %+v", state)
+	if state := test.restore(protocol.BackupRestore{Backup: first.ID}); state.State != protocol.RestoreDone {
+		t.Fatalf("restore to the first backup: %+v", state)
 	}
 	if got := rows(); got != "a,b" || !test.running() {
 		t.Fatalf("after the restore: %q, running %v", got, test.running())
@@ -446,11 +446,11 @@ ALTER TABLE tags ENABLE ROW LEVEL SECURITY; CREATE POLICY readers ON tags TO kee
 			t.Fatalf("crash at %s left the restore", step)
 		}
 		if step == "after" {
-			test.restore(protocol.BackupRestore{Copy: second.ID})
+			test.restore(protocol.BackupRestore{Backup: second.ID})
 		}
 	}
 	if got := rows(); got != "a,b,c" {
-		t.Fatalf("back to the second copy: %q", got)
+		t.Fatalf("back to the second backup: %q", got)
 	}
 
 	databases := func() string { return sql(`SELECT string_agg(datname, ',' ORDER BY datname) FROM pg_database;`) }
@@ -466,15 +466,15 @@ ALTER TABLE tags ENABLE ROW LEVEL SECURITY; CREATE POLICY readers ON tags TO kee
 	}
 	test.putBroken()
 	if why := test.check(); !strings.Contains(why, "did not restore") {
-		t.Fatalf("a broken copy passed the check: %q", why)
+		t.Fatalf("a broken backup passed the check: %q", why)
 	}
 
-	from := mustCopy(t, test, second.ID)
+	from := mustBackup(t, test, second.ID)
 	if from.size == 0 {
-		t.Fatal("the copy carries no note of its size")
+		t.Fatal("the backup carries no note of its size")
 	}
 	var list bytes.Buffer
-	err := target.exec(test.ctx, from.copy, &list, "pg_restore", "--list")
+	err := target.exec(test.ctx, from.backup, &list, "pg_restore", "--list")
 	if err != nil || !strings.Contains(list.String(), "TABLE public notes") {
 		t.Fatalf("pg_restore --list: %v %s", err, list.String())
 	}
@@ -504,18 +504,18 @@ ALTER TABLE tags ENABLE ROW LEVEL SECURITY; CREATE POLICY readers ON tags TO kee
 	defer func() { test.database = shop }()
 	test.b.foundAt = time.Time{}
 	test.b.tick(test.ctx)
-	if copies := test.copies(); len(copies) != 1 {
-		t.Fatalf("the first copy of analytics: %+v", copies)
+	if list := test.list(); len(list) != 1 {
+		t.Fatalf("the first backup of analytics: %+v", list)
 	}
 	if listed, err := test.listed(); err != nil || len(listed) != 2 || listed[1].Database != "postgres-db/analytics" {
 		t.Fatalf("the list: %+v %v", listed, err)
 	}
-	firstVisit := test.copies()[0]
+	firstVisit := test.list()[0]
 	other(`INSERT INTO visits (page) VALUES ('/about');`)
-	test.copyNow()
+	test.backupNow()
 	visits := func() string { return other(`SELECT string_agg(page, ',' ORDER BY id) FROM visits;`) }
 	before := rows()
-	if state := test.restore(protocol.BackupRestore{Copy: firstVisit.ID}); state.State != protocol.RestoreDone {
+	if state := test.restore(protocol.BackupRestore{Backup: firstVisit.ID}); state.State != protocol.RestoreDone {
 		t.Fatalf("restore analytics: %+v", state)
 	}
 	if got := visits(); got != "/" || rows() != before || !test.running() {
@@ -528,15 +528,15 @@ ALTER TABLE tags ENABLE ROW LEVEL SECURITY; CREATE POLICY readers ON tags TO kee
 	if state := test.restore(protocol.BackupRestore{Undo: undos[0].ID}); state.State != protocol.RestoreDone || visits() != "/,/about" {
 		t.Fatalf("undo analytics: %+v %q", state, visits())
 	}
-	if err := test.b.engine(app, test.database).Check(test.ctx, mustCopy(t, test, firstVisit.ID)); err != nil {
+	if err := test.b.engine(app, test.database).Check(test.ctx, mustBackup(t, test, firstVisit.ID)); err != nil {
 		t.Fatalf("the check of analytics: %v", err)
 	}
 }
 
-func mustCopy(t *testing.T, test *backupTest, id string) source {
+func mustBackup(t *testing.T, test *backupTest, id string) source {
 	t.Helper()
-	copy := protocol.Copy{ID: id}
-	body, size, err := test.b.readCopy(test.ctx, test.app, test.database, copy)
+	backup := protocol.Backup{ID: id}
+	body, size, err := test.b.readBackup(test.ctx, test.app, test.database, backup)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -545,7 +545,7 @@ func mustCopy(t *testing.T, test *backupTest, id string) source {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return source{copy: plain, size: size}
+	return source{backup: plain, size: size}
 }
 
 func (test *backupTest) listed() ([]protocol.DatabaseBackup, error) {
@@ -556,10 +556,10 @@ func (test *backupTest) listed() ([]protocol.DatabaseBackup, error) {
 	return statuses, nil
 }
 
-func (test *backupTest) encryptedForBoth(copy protocol.Copy) {
+func (test *backupTest) encryptedForBoth(backup protocol.Backup) {
 	test.t.Helper()
 	read := func() []byte {
-		body, _, err := test.b.readCopy(test.ctx, test.app, test.database, copy)
+		body, _, err := test.b.readBackup(test.ctx, test.app, test.database, backup)
 		if err != nil {
 			test.t.Fatal(err)
 		}
@@ -569,7 +569,7 @@ func (test *backupTest) encryptedForBoth(copy protocol.Copy) {
 	}
 	raw := read()
 	if !bytes.HasPrefix(raw, []byte("age-encryption.org/v1")) || bytes.Contains(raw, []byte("SQLite format 3")) || bytes.Contains(raw, []byte("PGDMP")) {
-		test.t.Fatalf("the copy in the bucket is not an age file: %q", raw[:min(len(raw), 40)])
+		test.t.Fatalf("the backup in the bucket is not an age file: %q", raw[:min(len(raw), 40)])
 	}
 	server, err := serverKey()
 	if err != nil {
@@ -577,32 +577,32 @@ func (test *backupTest) encryptedForBoth(copy protocol.Copy) {
 	}
 	stranger, _ := age.GenerateHybridIdentity()
 	for name, key := range map[string]age.Identity{"the server's key": server, "your key": test.yours} {
-		plain, err := DecryptCopy(bytes.NewReader(raw), key)
+		plain, err := DecryptBackup(bytes.NewReader(raw), key)
 		if err != nil {
-			test.t.Fatalf("%s does not open the copy: %v", name, err)
+			test.t.Fatalf("%s does not open the backup: %v", name, err)
 		}
 		if n, err := io.Copy(io.Discard, plain); err != nil || n == 0 {
-			test.t.Fatalf("%s reads %d bytes of the copy: %v", name, n, err)
+			test.t.Fatalf("%s reads %d bytes of the backup: %v", name, n, err)
 		}
 	}
-	if _, err := DecryptCopy(bytes.NewReader(raw), stranger); !errors.Is(err, errWrongKey) {
+	if _, err := DecryptBackup(bytes.NewReader(raw), stranger); !errors.Is(err, errWrongKey) {
 		test.t.Fatalf("a stranger's key: %v", err)
 	}
 }
 
 func (test *backupTest) killed() restoreMark {
 	test.t.Helper()
-	mark := restoreMark{ID: fmt.Sprintf("r%d", time.Now().UnixNano()), App: test.app, Database: test.database.Path, Undo: protocol.NewCopyID(time.Now()), State: protocol.RestoreRunning}
+	mark := restoreMark{ID: fmt.Sprintf("r%d", time.Now().UnixNano()), App: test.app, Database: test.database.Path, Undo: protocol.NewBackupID(time.Now()), State: protocol.RestoreRunning}
 	if err := test.b.writeRestore(mark); err != nil {
 		test.t.Fatal(err)
 	}
 	return mark
 }
 
-func (test *backupTest) killedDuringSQLiteRestore(copy string, switched bool) restoreMark {
+func (test *backupTest) killedDuringSQLiteRestore(backup string, switched bool) restoreMark {
 	test.t.Helper()
 	live, built := test.database.HostPath, test.database.HostPath+".moin-restore"
-	from := mustCopy(test.t, test, copy)
+	from := mustBackup(test.t, test, backup)
 	root, name, err := databaseFolder(test.database)
 	if err != nil {
 		test.t.Fatal(err)
@@ -612,7 +612,7 @@ func (test *backupTest) killedDuringSQLiteRestore(copy string, switched bool) re
 	if err != nil {
 		test.t.Fatal(err)
 	}
-	if err := errors.Join(gunzipCopy(from, out), out.Close()); err != nil {
+	if err := errors.Join(gunzipBackup(from, out), out.Close()); err != nil {
 		test.t.Fatal(err)
 	}
 	if _, err := test.b.apps.stopServices(test.ctx, test.app); err != nil {
@@ -634,15 +634,15 @@ func (test *backupTest) killedDuringSQLiteRestore(copy string, switched bool) re
 	return test.stateOf(mark.ID)
 }
 
-func (test *backupTest) killedDuringPostgresRestore(copy string, switched bool) restoreMark {
+func (test *backupTest) killedDuringPostgresRestore(backup string, switched bool) restoreMark {
 	test.t.Helper()
 	target, err := test.b.apps.postgres(test.ctx, test.app, test.database)
 	if err != nil {
 		test.t.Fatal(err)
 	}
 	built := moinName("restore", target.database)
-	from := mustCopy(test.t, test, copy)
-	if err := load(test.ctx, target, built, from.copy); err != nil {
+	from := mustBackup(test.t, test, backup)
+	if err := load(test.ctx, target, built, from.backup); err != nil {
 		test.t.Fatal(err)
 	}
 	if _, err := test.b.apps.stopServices(test.ctx, test.app, test.b.otherServices(test.app, test.database.Service)...); err != nil {

@@ -5,14 +5,14 @@ group: "Reference"
 order: 3
 ---
 
-Each server has one config file: `/etc/moin/config.yml`. It says what the server is called, where it reports, where alerts go, where the copies go, how often, and what is closed.
+Each server has one config file: `/etc/moin/config.yml`. It says what the server is called, where it reports, where alerts go, where the backups go, how often, and what is closed.
 
 You rarely write it by hand. The commands write it for you:
 
 | Command | Writes |
 | --- | --- |
 | `moin server add` | `name` |
-| `moin cloud connect`, `moin cloud disconnect` | `watchers`: moin cloud's address and this server's token |
+| `moin cloud connect`, `moin cloud disconnect` | `cloud`: moin cloud's address and this server's token |
 | `moin alert add`, `moin alert rm` | `alerts` |
 | `moin backup set --bucket` | `bucket` |
 | `moin backup set --new-key`, `moin backup confirm` | `backup_key` |
@@ -26,17 +26,17 @@ You rarely write it by hand. The commands write it for you:
 ```yaml
 # /etc/moin/config.yml. Root only: it holds the bucket's keys.
 
-# The server's name. Its copies live under it in the bucket, and
+# The server's name. Its backups live under it in the bucket, and
 # moin cloud shows it. `moin server add` writes the name you gave it,
 # once. It stays. Lowercase letters, digits and dashes, at most 63.
 name: my-server
 
 # moin cloud, which this server reports to every minute.
 # `moin cloud connect --server my-server` writes it.
-# An entry with another url is ignored.
-watchers:
-  - url: https://moin.run
-    token: <this server's token at moin cloud>
+# Another url is a mistake.
+cloud:
+  url: https://moin.run
+  token: <this server's token at moin cloud>
 
 # Where the server's own alerts go.
 # `moin alert add` adds one, after a test alert went out.
@@ -55,7 +55,7 @@ alerts:
     user: alerts@example.com
     password: <the password of that user>
 
-# Where the copies go: any S3-compatible bucket.
+# Where the backups go: any S3-compatible bucket.
 # `moin backup set --server my-server --bucket backups` writes it, after a test file went in.
 bucket:
   endpoint: https://s3.example.com   # leave it out for AWS S3
@@ -66,14 +66,14 @@ bucket:
   secret_key: <secret key>           # needed
   locked: true                       # the server writes it at each check
 
-# The public half of your backup key: every copy is encrypted for it.
+# The public half of your backup key: every backup is encrypted for it.
 # `moin backup set --server my-server --new-key` writes it, `moin backup confirm --server my-server`
-# sets confirmed once your key opened a copy.
+# sets confirmed once your key opened a backup.
 backup_key:
   public: age1pq1…
   confirmed: true
 
-# How often each app's databases are copied, and how long a copy is kept.
+# How often each app's databases are backed up, and how long a backup is kept.
 # `moin backup set --app my-app --server my-server --every 15m --keep 30d` writes it.
 backups:
   apps:
@@ -99,7 +99,7 @@ security:
 
 ## The rules
 
-- **Every key is optional.** A server without the file has no watcher, no alert and no bucket. Its name is then its hostname.
+- **Every key is optional.** A server without the file reports to no cloud and has no alert and no bucket. Its name is then its hostname.
 - **A key moin does not know is an error.** So a typo never goes unnoticed. The daemon alerts `the config has a mistake`, and the last good config keeps working until it is fixed. Commands say it too.
 - **A change counts within a minute.** The daemon reads the file every minute. No restart.
 - **A command keeps your comments.** When `moin backup set` or another command changes the file, the comments you wrote stay.
@@ -109,26 +109,26 @@ security:
 
 A time is a number and a unit: `m` minutes, `h` hours, `d` days. Like `15m`, `1h`, `7d`.
 
-- `apps`: the schedule of each app, under its name. An app that is not there copies every hour and keeps each copy 7 days.
-- `every`: how often a copy is taken. Default `1h`. Less than `5m` is an error.
-- `keep`: how long a copy stays in the bucket, counted from the newest copy. Default `7d`. Less than `1d` is an error. The three newest copies always stay, and so does the copy the last check restored.
+- `apps`: the schedule of each app, under its name. An app that is not there backs up every hour and keeps each backup 7 days.
+- `every`: how often a backup is taken. Default `1h`. Less than `5m` is an error.
+- `keep`: how long a backup stays in the bucket, counted from the newest backup. Default `7d`. Less than `1d` is an error. The three newest backups always stay, and so does the backup the last check restored.
 
 `moin backup set --app my-app --server my-server --every 15m --keep 30d` sets an app's schedule. [How often](/docs/backups#how-often)
 
-The undo a restore leaves behind is kept just as long as the copies.
+The undo a restore leaves behind is kept just as long as the backups.
 
 ## bucket
 
 - `endpoint`: the S3 address of your provider, like `https://<account>.r2.cloudflarestorage.com`. Leave it out for AWS S3.
 - `region`: the bucket's region. Default `us-east-1`. Cloudflare R2 takes `auto`.
 - `bucket`, `access_key`, `secret_key`: needed, all three.
-- `path`: a folder in the bucket. Then copies go to `<path>/<server>/<app>/<database>/copies/`.
+- `path`: a folder in the bucket. Then backups go to `<path>/<server>/<app>/<database>/copies/`.
 - `locked`: the bucket refused to delete a fresh file at the last check. The server writes it, at `moin backup set --bucket` and `moin backup --server my-server`. [Lock your bucket](/docs/backups#lock-your-bucket)
 
 ## backup_key
 
-- `public`: the public half of your backup key, `age1pq1…`, a post-quantum key. Every copy is encrypted for it, and for the server's own key in `/etc/moin/backup.key`.
-- `confirmed`: you showed that you have the private half, by opening a copy with it. Until then `moin` shows a `!` line: `my-server: your backup key is not confirmed.`
+- `public`: the public half of your backup key, `age1pq1…`, a post-quantum key. Every backup is encrypted for it, and for the server's own key in `/etc/moin/backup.key`.
+- `confirmed`: you showed that you have the private half, by opening a backup with it. Until then `moin` shows a `!` line: `my-server: your backup key is not confirmed.`
 
 The private half is never on the server. [Your backup key](/docs/backups#your-backup-key)
 

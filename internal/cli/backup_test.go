@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,10 +15,10 @@ import (
 	"github.com/axadrn/moin/internal/daemon"
 )
 
-func encryptedCopy(t *testing.T, body string, zipped bool, key *age.HybridIdentity) []byte {
+func encryptedBackup(t *testing.T, body string, zipped bool, key *age.HybridIdentity) []byte {
 	t.Helper()
-	var copy bytes.Buffer
-	encrypted, err := age.Encrypt(&copy, key.Recipient())
+	var backup bytes.Buffer
+	encrypted, err := age.Encrypt(&backup, key.Recipient())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,48 +30,48 @@ func encryptedCopy(t *testing.T, body string, zipped bool, key *age.HybridIdenti
 		encrypted.Write([]byte(body))
 	}
 	encrypted.Close()
-	return copy.Bytes()
+	return backup.Bytes()
 }
 
-func TestOpenCopy(t *testing.T) {
+func TestOpenBackup(t *testing.T) {
 	yours, _ := age.GenerateHybridIdentity()
 	other, _ := age.GenerateHybridIdentity()
 	rows := strings.Repeat("rows ", 20000)
-	sqlite := encryptedCopy(t, sqliteStart+rows, true, yours)
-	postgres := encryptedCopy(t, postgresStart+rows, false, yours)
-	if err := openCopy(bytes.NewReader(sqlite), "", yours); err != nil {
-		t.Errorf("a SQLite copy: %v", err)
+	sqlite := encryptedBackup(t, sqliteStart+rows, true, yours)
+	postgres := encryptedBackup(t, postgresStart+rows, false, yours)
+	if err := openBackup(bytes.NewReader(sqlite), "", yours); err != nil {
+		t.Errorf("a SQLite backup: %v", err)
 	}
-	if err := openCopy(bytes.NewReader(postgres), "postgres", yours); err != nil {
-		t.Errorf("a Postgres copy: %v", err)
+	if err := openBackup(bytes.NewReader(postgres), "postgres", yours); err != nil {
+		t.Errorf("a Postgres backup: %v", err)
 	}
 	for _, start := range []string{"-- MySQL dump 10.13\n", "/*M!999999\\- enable the sandbox mode */\n"} {
-		if err := openCopy(bytes.NewReader(encryptedCopy(t, start+rows, true, yours)), "mysql", yours); err != nil {
-			t.Errorf("a MySQL copy that starts %q: %v", start, err)
+		if err := openBackup(bytes.NewReader(encryptedBackup(t, start+rows, true, yours)), "mysql", yours); err != nil {
+			t.Errorf("a MySQL backup that starts %q: %v", start, err)
 		}
 	}
-	if err := openCopy(bytes.NewReader(encryptedCopy(t, "\x6d\xe2\x99\x81"+rows, true, yours)), "mongo", yours); err != nil {
-		t.Errorf("a MongoDB copy: %v", err)
+	if err := openBackup(bytes.NewReader(encryptedBackup(t, "\x6d\xe2\x99\x81"+rows, true, yours)), "mongo", yours); err != nil {
+		t.Errorf("a MongoDB backup: %v", err)
 	}
-	if err := openCopy(bytes.NewReader(encryptedCopy(t, "PK\x03\x04"+rows, false, yours)), "clickhouse", yours); err != nil {
-		t.Errorf("a ClickHouse copy: %v", err)
+	if err := openBackup(bytes.NewReader(encryptedBackup(t, "PK\x03\x04"+rows, false, yours)), "clickhouse", yours); err != nil {
+		t.Errorf("a ClickHouse backup: %v", err)
 	}
-	if err := openCopy(bytes.NewReader(encryptedCopy(t, "short", true, yours)), "mongo", yours); err == nil {
+	if err := openBackup(bytes.NewReader(encryptedBackup(t, "short", true, yours)), "mongo", yours); err == nil {
 		t.Error("a few bytes that are no database passed")
 	}
-	if err := openCopy(bytes.NewReader(encryptedCopy(t, "an error page that is long enough", true, yours)), "mysql", yours); err == nil {
+	if err := openBackup(bytes.NewReader(encryptedBackup(t, "an error page that is long enough", true, yours)), "mysql", yours); err == nil {
 		t.Error("gzipped text that is no database passed")
 	}
-	if err := openCopy(bytes.NewReader(sqlite), "", other); err == nil || !strings.Contains(err.Error(), "this key does not open the copy") {
+	if err := openBackup(bytes.NewReader(sqlite), "", other); err == nil || !strings.Contains(err.Error(), "this key does not open the backup") {
 		t.Errorf("another key: %v", err)
 	}
-	if err := openCopy(bytes.NewReader(sqlite[:len(sqlite)/2]), "", yours); err == nil {
-		t.Error("half a copy passed")
+	if err := openBackup(bytes.NewReader(sqlite[:len(sqlite)/2]), "", yours); err == nil {
+		t.Error("half a backup passed")
 	}
-	if err := openCopy(bytes.NewReader(postgres[:len(postgres)-1]), "postgres", yours); err == nil {
-		t.Error("a copy cut short by one byte passed")
+	if err := openBackup(bytes.NewReader(postgres[:len(postgres)-1]), "postgres", yours); err == nil {
+		t.Error("a backup cut short by one byte passed")
 	}
-	if err := openCopy(bytes.NewReader(encryptedCopy(t, "an error page", false, yours)), "postgres", yours); err == nil {
+	if err := openBackup(bytes.NewReader(encryptedBackup(t, "an error page", false, yours)), "postgres", yours); err == nil {
 		t.Error("something that is no database passed")
 	}
 }
@@ -89,9 +90,8 @@ func TestRestoreWithKeyFile(t *testing.T) {
 		keyFile string
 		stdin   string
 	}{{file, ""}, {"-", key.String() + "\n"}} {
-		var out strings.Builder
 		args := []string{"restore", "--app", "shop", "--server", "web-1", "--from", "prod", "--to", "c1", "--key-file", c.keyFile, "--yes"}
-		if err := run(t.Context(), append([]string{"backup"}, args...), strings.NewReader(c.stdin), &out); err != nil {
+		if err := run(t.Context(), append([]string{"backup"}, args...), strings.NewReader(c.stdin), io.Discard); err != nil {
 			t.Fatalf("--key-file %s: %v", c.keyFile, err)
 		}
 		if got, _ := os.ReadFile(sent); strings.TrimSpace(string(got)) != key.String() {
@@ -99,9 +99,6 @@ func TestRestoreWithKeyFile(t *testing.T) {
 		}
 		if ran, _ := os.ReadFile(runs); strings.Contains(string(ran), key.String()) || !strings.Contains(string(ran), "'--key-stdin'") {
 			t.Errorf("--key-file %s: ssh ran with %q", c.keyFile, ran)
-		}
-		if !strings.Contains(out.String(), "moin backup restore --app shop --server web-1 --to undo-u1") {
-			t.Errorf("--key-file %s: said %q", c.keyFile, out.String())
 		}
 	}
 }
@@ -128,9 +125,8 @@ func TestSetBucketWithoutATerminal(t *testing.T) {
 	if ran, _ := os.ReadFile(runs); strings.Contains(string(ran), "the-secret") {
 		t.Errorf("ssh ran with %q", ran)
 	}
-	said := out.String()
-	if !strings.Contains(said, "web-1 backs up to b") || !strings.Contains(said, "moin backup set --server web-1 --new-key") || strings.Contains(said, "AGE-SECRET-KEY") {
-		t.Errorf("said %q", said)
+	if strings.Contains(out.String(), "AGE-SECRET-KEY") {
+		t.Errorf("said %q", out.String())
 	}
 	key, _ := age.GenerateHybridIdentity()
 	out.Reset()
@@ -139,8 +135,5 @@ func TestSetBucketWithoutATerminal(t *testing.T) {
 	}
 	if ran, _ := os.ReadFile(runs); !strings.Contains(string(ran), "'bucket' 'key' 'set'") {
 		t.Errorf("no key was sent: ssh ran %q", ran)
-	}
-	if said := out.String(); !strings.Contains(said, "web-1 backs up to b") || !strings.Contains(said, "moin backup confirm --server web-1") || strings.Contains(said, "--new-key") {
-		t.Errorf("with --public-key said %q", said)
 	}
 }

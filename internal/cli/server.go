@@ -21,7 +21,7 @@ import (
 )
 
 var serverThing = Thing{Name: "server", Does: "Your servers", Actions: []Action{
-	{Does: "Your servers, and if " + cloudName + " watches them", Flags: []Flag{flagJSON}, Run: listServersCommand},
+	{Reads: true, Does: "Your servers, and if " + cloudName + " watches them", Flags: []Flag{flagJSON}, Run: listServersCommand},
 	{Name: "add", Args: "<user@host>", Asks: []Ask{{"Which server, as user@host?", ""}}, Does: "Add a server. A new one gets " + build.Name + " and a name", Flags: []Flag{
 		{"name", "<name>", "the name of a new server, like web-1; asked on a terminal"},
 		flagYes,
@@ -199,18 +199,18 @@ func listServersCommand(ctx context.Context, c *Call) error {
 			lines = append(lines, []string{terminal.Bold.Render(row.server), badge(stdout, terminal.Badge(terminal.StatusFailed, unreachable(row.err)), unreachable(row.err)), "", terminal.Muted.Render(explain(row.err))})
 			continue
 		}
-		watchers := terminal.Warning.Render(daemon.NoWatcher)
+		cloud := terminal.Warning.Render(daemon.NoCloud)
 		if row.status.Cloud {
-			watchers = cloudName
+			cloud = cloudName
 		}
 		runs := build.Name + " " + row.status.Version
 		if build.NewerVersion(latest, row.status.Version) {
 			runs = terminal.Muted.Render(runs + " · outdated")
 			outdated = append(outdated, outdatedLine(stdout, row.server, latest))
 		}
-		lines = append(lines, []string{terminal.Bold.Render(row.server), runs, strconv.Itoa(len(row.status.Apps)), watchers})
+		lines = append(lines, []string{terminal.Bold.Render(row.server), runs, strconv.Itoa(len(row.status.Apps)), cloud})
 	}
-	table(stdout, []string{"SERVER", "RUNS", "APPS", "WATCHER"}, lines)
+	table(stdout, []string{"SERVER", "RUNS", "APPS", "CLOUD"}, lines)
 	if len(outdated) > 0 {
 		fmt.Fprintln(stdout)
 		fmt.Fprintln(stdout, strings.Join(outdated, "\n"))
@@ -240,26 +240,30 @@ func addServer(ctx context.Context, c *Call) error {
 	if err != nil {
 		return err
 	}
-	var status daemon.Status
-	tooOld := false
-	if info.version != "" {
-		var said struct {
-			daemon.Status
-			Name *string `json:"name"`
+	if info.version != "" && info.version != build.Version {
+		if build.IsRelease(info.version) && build.NewerVersion(oldestServer, info.version) {
+			return fmt.Errorf("%s runs %s %s, too old for this CLI. Download %s %s from %s/tag/%s, run its `update --server %s`, then `%s server add %s` again", line.target, build.Name, info.version, build.Name, oldestServer, build.Releases, oldestServer, line.target, build.Name, line.target)
 		}
-		if err := sshJSON(ctx, server, []string{"apps"}, nil, &said); err != nil {
+		if build.NewerVersion(info.version, build.Version) {
+			return fmt.Errorf("%s runs %s %s, newer than this CLI. Run `%s update`, then add it again: `%s server add %s`", line.target, build.Name, info.version, build.Name, build.Name, line.target)
+		}
+		if err := confirm(ctx, c.Yes(), fmt.Sprintf("%s runs %s %s. Update it to %s?", line.target, build.Name, info.version, build.Version)); err != nil {
 			return err
 		}
-		status, tooOld = said.Status, said.Name == nil
-		if !tooOld {
-			status.Name = *said.Name
+		if err := updateServer(ctx, server, info, stdin, stdout); err != nil {
+			return err
+		}
+		info.version = build.Version
+	}
+	var status daemon.Status
+	if info.version != "" {
+		if err := sshJSON(ctx, server, []string{"apps"}, nil, &status); err != nil {
+			return err
 		}
 	}
 	switch {
 	case status.Name != "" && !daemon.ValidServerName(status.Name):
 		return fmt.Errorf("the server calls itself %q, which cannot name a server. Fix name: in its /etc/%s/config.yml", status.Name, build.Name)
-	case tooOld:
-		return fmt.Errorf("%s runs %s %s, which does not say its name. Whoever has it on their computer updates it first: `%s server update --server <name>`. Then add it again: `%s server add %s`", line.target, build.Name, info.version, build.Name, build.Name, line.target)
 	case status.Name == "":
 		if name, err = askName(ctx, line.target, name); err != nil {
 			return err
@@ -276,9 +280,6 @@ func addServer(ctx context.Context, c *Call) error {
 		if err := setUp(ctx, server, name, info, c.Yes(), stdin, stdout); err != nil {
 			return err
 		}
-	}
-	if info.version != "" {
-		warnOtherVersion(stdout, name, info.version)
 	}
 	if reach := tailnetAddress(ctx, server); reach != "" {
 		line.address = reach

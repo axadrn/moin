@@ -1,6 +1,7 @@
 ---
 title: "How to deploy a Docker Compose app to a VPS with HTTPS"
 description: "From a fresh VPS to your app live on HTTPS. Step by step. Docker. Your compose.yml. Caddy for certificates. Updates."
+group: "Deploy"
 date: "2026-11-25"
 ---
 
@@ -100,6 +101,6 @@ This is a real deploy, and many apps run like this for years. But it leaves a fe
 
 ## How moin does it
 
-[moin](/) takes the same `compose.yml` and does the rest with one command, `moin app deploy --app my-app --server my-server`: HTTPS from the first deploy, backups of SQLite, Postgres, MySQL and more with a check every day that a copy restores, moin cloud, which tells you when the server is gone, and rollback to an earlier deploy.
+[moin](/) takes the same `compose.yml` and does the rest with one command, `moin app deploy --app my-app --server my-server`: HTTPS from the first deploy, backups of SQLite, Postgres, MySQL and more with a check every day that a backup restores, moin cloud, which tells you when the server is gone, and rollback to an earlier deploy.
 
 [Get started](/docs/getting-started) takes a fresh server to a live app in about two minutes.

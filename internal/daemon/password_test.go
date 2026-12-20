@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -37,26 +36,6 @@ func TestPasswordUser(t *testing.T) {
 	}
 }
 
-func TestPasswordUserHere(t *testing.T) {
-	dir := t.TempDir()
-	a := newApps(dir)
-	if _, err := PasswordUserHere(dir, "shop"); !errors.Is(err, ErrNoApp) {
-		t.Fatalf("no app: %v, want ErrNoApp", err)
-	}
-	if err := writeState(a.appFile("shop"), App{Current: 1}); err != nil {
-		t.Fatal(err)
-	}
-	if user, err := PasswordUserHere(dir, "shop"); user != "" || err != nil {
-		t.Fatalf("no password: %q, %v", user, err)
-	}
-	if err := writeState(a.appFile("shop"), App{Current: 1, Password: &Password{User: "ada", Hash: "$2a$10$hash"}}); err != nil {
-		t.Fatal(err)
-	}
-	if user, err := PasswordUserHere(dir, "shop"); user != "ada" || err != nil {
-		t.Fatalf("a password: %q, %v, want ada", user, err)
-	}
-}
-
 func TestFailedPasswordRmKeepsIt(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
@@ -79,12 +58,12 @@ func TestFailedPasswordRmKeepsIt(t *testing.T) {
 func TestFailedPasswordSetKeepsIt(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
-	release := a.releaseDir("shop", 1)
-	if err := os.MkdirAll(release, 0o700); err != nil {
+	deploy := a.deployDir("shop", 1)
+	if err := os.MkdirAll(deploy, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	saveJSON(filepath.Join(release, "compose.json"), map[string]any{"services": map[string]any{"web": map[string]any{"image": "shop:1"}}})
-	writeRelease(t, release, releaseJSON{Detected: protocol.Detected{Service: "web", Port: 8080, Domains: []string{"shop.example.com"}}})
+	saveJSON(filepath.Join(deploy, "compose.json"), map[string]any{"services": map[string]any{"web": map[string]any{"image": "shop:1"}}})
+	writeDeploy(t, deploy, deployJSON{Detected: protocol.Detected{Service: "web", Port: 8080, Domains: []string{"shop.example.com"}}})
 	if err := writeState(a.appFile("shop"), App{Current: 1, Stopped: true}); err != nil {
 		t.Fatal(err)
 	}

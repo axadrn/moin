@@ -29,10 +29,10 @@ type Config struct {
 	StripePriceMonthly  string
 	StripePriceYearly   string
 	StripeAPIURL        string
-	CopiesEndpoint      string
-	CopiesBucket        string
-	CopiesAccessKey     string
-	CopiesSecretKey     string
+	BackupsEndpoint     string
+	BackupsBucket       string
+	BackupsAccessKey    string
+	BackupsSecretKey    string
 }
 
 type RenderConfig struct {
@@ -65,10 +65,10 @@ func Load() (*Config, error) {
 		StripePriceMonthly:  env("STRIPE_PRICE_ID_PRO_MONTHLY", ""),
 		StripePriceYearly:   env("STRIPE_PRICE_ID_PRO_YEARLY", ""),
 		StripeAPIURL:        env("STRIPE_API_URL", "https://api.stripe.com"),
-		CopiesEndpoint:      env("COPIES_ENDPOINT", ""),
-		CopiesBucket:        env("COPIES_BUCKET", ""),
-		CopiesAccessKey:     env("COPIES_ACCESS_KEY", ""),
-		CopiesSecretKey:     env("COPIES_SECRET_KEY", ""),
+		BackupsEndpoint:     env("BACKUPS_ENDPOINT", ""),
+		BackupsBucket:       env("BACKUPS_BUCKET", ""),
+		BackupsAccessKey:    env("BACKUPS_ACCESS_KEY", ""),
+		BackupsSecretKey:    env("BACKUPS_SECRET_KEY", ""),
 	}
 	var errs []error
 	switch env("APP_ENV", "") {
@@ -91,12 +91,12 @@ func Load() (*Config, error) {
 	if slices.Contains(stripe, "") && slices.ContainsFunc(stripe, func(value string) bool { return value != "" }) {
 		errs = append(errs, errors.New("billing needs all of STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET, STRIPE_PRODUCT_ID_PRO, STRIPE_PRICE_ID_PRO_MONTHLY and STRIPE_PRICE_ID_PRO_YEARLY, or none"))
 	}
-	bucket := []string{cfg.CopiesEndpoint, cfg.CopiesBucket, cfg.CopiesAccessKey, cfg.CopiesSecretKey}
+	bucket := []string{cfg.BackupsEndpoint, cfg.BackupsBucket, cfg.BackupsAccessKey, cfg.BackupsSecretKey}
 	if slices.Contains(bucket, "") && slices.ContainsFunc(bucket, func(value string) bool { return value != "" }) {
-		errs = append(errs, errors.New("copies need all of COPIES_ENDPOINT, COPIES_BUCKET, COPIES_ACCESS_KEY and COPIES_SECRET_KEY, or none"))
+		errs = append(errs, errors.New("backups need all of BACKUPS_ENDPOINT, BACKUPS_BUCKET, BACKUPS_ACCESS_KEY and BACKUPS_SECRET_KEY, or none"))
 	}
-	if cfg.CopiesEndpoint != "" && !absoluteURL(cfg.CopiesEndpoint) {
-		errs = append(errs, errors.New("COPIES_ENDPOINT must be an absolute HTTP or HTTPS URL"))
+	if cfg.BackupsEndpoint != "" && !absoluteURL(cfg.BackupsEndpoint) {
+		errs = append(errs, errors.New("BACKUPS_ENDPOINT must be an absolute HTTP or HTTPS URL"))
 	}
 	if port, err := strconv.Atoi(cfg.Port); err != nil || port < 1 || port > 65535 {
 		errs = append(errs, errors.New("PORT must be a number between 1 and 65535"))
@@ -111,7 +111,7 @@ var Needed = []string{
 	"EMAIL_FROM", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN",
 	"GITHUB_APP_CLIENT_ID", "GITHUB_APP_CLIENT_SECRET",
 	"STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRODUCT_ID_PRO", "STRIPE_PRICE_ID_PRO_MONTHLY", "STRIPE_PRICE_ID_PRO_YEARLY",
-	"COPIES_ENDPOINT", "COPIES_BUCKET", "COPIES_ACCESS_KEY", "COPIES_SECRET_KEY",
+	"BACKUPS_ENDPOINT", "BACKUPS_BUCKET", "BACKUPS_ACCESS_KEY", "BACKUPS_SECRET_KEY",
 	"LITESTREAM_ENDPOINT", "LITESTREAM_BUCKET", "LITESTREAM_ACCESS_KEY_ID", "LITESTREAM_SECRET_ACCESS_KEY",
 }
 

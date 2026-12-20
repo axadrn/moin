@@ -33,9 +33,9 @@ const (
 	maxProblems   = 50
 )
 
-const oldestReport = "v1.0.0-beta.49"
+const oldestReport = "v1.0.0-beta.51"
 
-type Watcher struct {
+type WorkspaceCloud struct {
 	Send         func(context.Context, alert.Destination, alert.Message) error
 	SendReported func(context.Context, alert.Destination, alert.Message) error
 
@@ -51,17 +51,17 @@ type Watcher struct {
 	dirty  bool
 }
 
-func NewWatcher(servers []string, alerts []alert.Destination, db *sql.DB, workspace string) (*Watcher, error) {
+func NewWorkspaceCloud(servers []string, alerts []alert.Destination, db *sql.DB, workspace string) (*WorkspaceCloud, error) {
 	return newAt(servers, alerts, db, workspace, time.Now())
 }
 
-func newAt(servers []string, alerts []alert.Destination, db *sql.DB, workspace string, now time.Time) (*Watcher, error) {
+func newAt(servers []string, alerts []alert.Destination, db *sql.DB, workspace string, now time.Time) (*WorkspaceCloud, error) {
 	s, err := loadState(db, workspace)
 	if err != nil {
-		return nil, fmt.Errorf("load watcher state: %w", err)
+		return nil, fmt.Errorf("load the cloud state: %w", err)
 	}
 	s.forget(servers, alerts, now)
-	return &Watcher{
+	return &WorkspaceCloud{
 		Send:         alert.Send,
 		SendReported: SendPublic,
 		servers:      slices.Sorted(slices.Values(servers)),
@@ -81,7 +81,14 @@ func tooOld(version string) bool {
 	return build.NewerVersion(oldestReport, version)
 }
 
-func (w *Watcher) SetServers(servers []string) {
+func trimOld(r report.Report) report.Report {
+	if !tooOld(r.Version) {
+		return r
+	}
+	return report.Report{Server: r.Server, Version: r.Version, EverySeconds: r.EverySeconds, Needs: []report.Need{{Text: "Outdated", Command: build.Name + " update"}}}
+}
+
+func (w *WorkspaceCloud) SetServers(servers []string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.servers = slices.Sorted(slices.Values(servers))
@@ -89,13 +96,13 @@ func (w *Watcher) SetServers(servers []string) {
 	w.dirty = true
 }
 
-func (w *Watcher) SetLatest(version string) {
+func (w *WorkspaceCloud) SetLatest(version string) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	w.latest = version
 }
 
-func (w *Watcher) Last(server string) (report.Report, time.Time, bool) {
+func (w *WorkspaceCloud) Last(server string) (report.Report, time.Time, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	srv := w.state.Servers[server]
@@ -105,20 +112,18 @@ func (w *Watcher) Last(server string) (report.Report, time.Time, bool) {
 	return srv.Report, srv.Received, true
 }
 
-func (w *Watcher) Receive(server string, r report.Report) error {
+func (w *WorkspaceCloud) Receive(server string, r report.Report) error {
 	if r.Server != server {
 		return fmt.Errorf("this token is for server %s", server)
 	}
-	if tooOld(r.Version) {
-		r = report.Report{Server: r.Server, Version: r.Version, EverySeconds: r.EverySeconds, Needs: []report.Need{{Text: "Outdated", Command: build.Name + " update"}}}
-	}
+	r = trimOld(r)
 	if err := checkReport(&r); err != nil {
 		return err
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if !slices.Contains(w.servers, server) {
-		return fmt.Errorf("this watcher does not watch %s", server)
+		return fmt.Errorf("%s is not a server of this workspace", server)
 	}
 	w.state.receive(server, r, time.Now())
 	w.state.forgetUnsent(w.alerts)
@@ -126,7 +131,7 @@ func (w *Watcher) Receive(server string, r report.Report) error {
 	return nil
 }
 
-func (w *Watcher) Tick(ctx context.Context) {
+func (w *WorkspaceCloud) Tick(ctx context.Context) {
 	w.mu.Lock()
 	alerts := w.state.alerts(w.started, time.Now())
 	for _, m := range alerts {
@@ -148,7 +153,7 @@ func (w *Watcher) Tick(ctx context.Context) {
 	w.dirty = w.dirty || len(alerts) > 0
 }
 
-func (w *Watcher) sendAll(ctx context.Context, todo []unsent) []unsent {
+func (w *WorkspaceCloud) sendAll(ctx context.Context, todo []unsent) []unsent {
 	var destinations []alert.Destination
 	alerts := map[alert.Destination][]unsent{}
 	for _, u := range todo {
@@ -166,7 +171,7 @@ func (w *Watcher) sendAll(ctx context.Context, todo []unsent) []unsent {
 	return slices.Concat(failed...)
 }
 
-func (w *Watcher) sendInOrder(ctx context.Context, alerts []unsent) []unsent {
+func (w *WorkspaceCloud) sendInOrder(ctx context.Context, alerts []unsent) []unsent {
 	for i, u := range alerts {
 		if err := w.send(ctx, u); err != nil {
 			slog.Error("alert not sent, trying again soon", "kind", u.To.Kind, "title", u.Message.Title, "error", err)
@@ -176,7 +181,7 @@ func (w *Watcher) sendInOrder(ctx context.Context, alerts []unsent) []unsent {
 	return nil
 }
 
-func (w *Watcher) send(ctx context.Context, u unsent) error {
+func (w *WorkspaceCloud) send(ctx context.Context, u unsent) error {
 	if slices.Contains(w.alerts, u.To) {
 		return w.Send(ctx, u.To, u.Message)
 	}
@@ -192,7 +197,7 @@ func SendPublic(ctx context.Context, d alert.Destination, m alert.Message) error
 	return public.Send(ctx, d, m)
 }
 
-func (w *Watcher) Visit(ctx context.Context, visitor *Visitor) {
+func (w *WorkspaceCloud) Visit(ctx context.Context, visitor *Visitor) {
 	w.mu.Lock()
 	names := slices.Sorted(maps.Keys(w.state.Domains))
 	w.mu.Unlock()
@@ -216,7 +221,7 @@ func (w *Watcher) Visit(ctx context.Context, visitor *Visitor) {
 	w.dirty = true
 }
 
-func (w *Watcher) Save() error {
+func (w *WorkspaceCloud) Save() error {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if !w.dirty {

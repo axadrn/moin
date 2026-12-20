@@ -42,7 +42,7 @@ type DeployRecord struct {
 	ImageID string    `json:"image_id,omitempty"`
 	Catalog string    `json:"catalog,omitempty"`
 	From    int       `json:"from,omitempty"`
-	Copies  []string  `json:"copies,omitempty"`
+	Backups []string  `json:"backups,omitempty"`
 	Live    bool      `json:"live,omitempty"`
 }
 
@@ -99,7 +99,7 @@ func DeployLogHere(dir, app string, number int) (DeployLog, error) {
 	}
 	deploy := DeployLog{DeployRecord: a.record(app, number)}
 	deploy.Live = number == a.current(app)
-	body, err := os.ReadFile(filepath.Join(a.releaseDir(app, number), "deploy.log"))
+	body, err := os.ReadFile(filepath.Join(a.deployDir(app, number), "deploy.log"))
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return DeployLog{}, err
 	}
@@ -111,7 +111,7 @@ func (a *apps) deployed(app string) ([]int, error) {
 	if !protocol.ValidAppName(app) {
 		return nil, fmt.Errorf("%q is not a valid app name: lowercase letters, digits and dashes", app)
 	}
-	numbers := a.releases(app)
+	numbers := a.deploys(app)
 	if len(numbers) == 0 {
 		return nil, fmt.Errorf("%w: %s", ErrNoApp, app)
 	}
@@ -119,11 +119,11 @@ func (a *apps) deployed(app string) ([]int, error) {
 }
 
 func (a *apps) record(app string, number int) DeployRecord {
-	release, err := readRelease(a.releaseDir(app, number))
-	if err != nil || release.Deploy == nil {
+	saved, err := readDeploy(a.deployDir(app, number))
+	if err != nil || saved.Deploy == nil {
 		return DeployRecord{Number: number}
 	}
-	record := *release.Deploy
+	record := *saved.Deploy
 	record.Number = number
 	return record
 }
@@ -141,7 +141,7 @@ func (r *recorder) logf(format string, args ...any) {
 }
 
 func (a *apps) startRecord(start protocol.DeployStart, out func(string, ...any)) (*recorder, error) {
-	dir := a.releaseDir(start.App, start.Number)
+	dir := a.deployDir(start.App, start.Number)
 	_ = os.RemoveAll(dir)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
@@ -200,7 +200,7 @@ func (r *recorder) end(err error) {
 
 func (r *recorder) save() error {
 	record := r.DeployRecord
-	return changeRelease(r.dir, func(release *releaseJSON) { release.Deploy = &record })
+	return changeDeploy(r.dir, func(saved *deployJSON) { saved.Deploy = &record })
 }
 
 func (a *apps) stopped(app string, number int, live bool) {
@@ -213,7 +213,7 @@ func (a *apps) stopped(app string, number int, live bool) {
 	if !live {
 		record.Status, record.Error = deployFailed, "the deploy stopped before it was live"
 	}
-	err := changeRelease(a.releaseDir(app, number), func(release *releaseJSON) { release.Deploy = &record })
+	err := changeDeploy(a.deployDir(app, number), func(saved *deployJSON) { saved.Deploy = &record })
 	if err != nil {
 		slog.Warn("write the deploy's record", "app", app, "number", number, "error", err)
 	}
@@ -281,11 +281,11 @@ func commitLine(message string) string {
 }
 
 func (a *apps) keepRecordOnly(app string, number int) {
-	dir := a.releaseDir(app, number)
+	dir := a.deployDir(app, number)
 	entries, _ := os.ReadDir(dir)
 	for _, entry := range entries {
 		switch entry.Name() {
-		case "deploy.log", "release.json":
+		case "deploy.log", "deploy.json":
 		default:
 			_ = os.RemoveAll(filepath.Join(dir, entry.Name()))
 		}

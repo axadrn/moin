@@ -22,7 +22,7 @@ import (
 
 func backupsDownload(ctx context.Context, c *Call) error {
 	stdin, stdout := c.Stdin, c.Stdout
-	copy := c.Flag("copy")
+	id := c.Flag("backup")
 	name := c.Flag("db")
 	out := c.Flag("out")
 	keyFile := c.Flag("key-file")
@@ -34,18 +34,22 @@ func backupsDownload(ctx context.Context, c *Call) error {
 		if err != nil {
 			return err
 		}
-		if copy == "" {
+		if id == "" {
 			list := []databaseBackups{}
 			for _, database := range databases {
 				entry := databaseBackups{DatabaseBackup: database}
-				for _, each := range database.Copies {
-					entry.Copies = append(entry.Copies, storedCopy{ID: each.ID, Where: inBucket, At: each.At, Database: database.Database})
+				for _, each := range database.Backups {
+					entry.Backups = append(entry.Backups, storedBackup{ID: each.ID, Where: inBucket, At: each.At, Database: database.Database})
 				}
 				list = append(list, entry)
 			}
-			return needsCopy(c, "copy", app, server, "", name, list)
+			picked, err := needBackup(ctx, c, "backup", app, server, "", name, list)
+			if err != nil {
+				return err
+			}
+			id, name = picked.ID, picked.Database
 		}
-		backup, err := databaseOf(c, app, server, databases, name, copy)
+		backup, err := databaseOf(c, app, server, databases, name, id)
 		if err != nil {
 			return err
 		}
@@ -53,10 +57,10 @@ func backupsDownload(ctx context.Context, c *Call) error {
 		if err != nil {
 			return err
 		}
-		file := cmp.Or(out, downloadName(app, backup.Database, len(databases) > 1, copy, backup.Kind))
+		file := cmp.Or(out, downloadName(app, backup.Database, len(databases) > 1, id, backup.Kind))
 		var size int64
-		err = task(prompts, "Downloading the copy "+copy+" of "+backup.Database, func() error {
-			size, err = downloadCopy(ctx, server, app, backup.Database, copy, backup.Kind, key, file, stdout)
+		err = task(prompts, "Downloading the backup "+id+" of "+backup.Database, func() error {
+			size, err = downloadBackup(ctx, server, app, backup.Database, id, backup.Kind, key, file, stdout)
 			return err
 		})
 		if err != nil || file == "-" {
@@ -67,23 +71,23 @@ func backupsDownload(ctx context.Context, c *Call) error {
 	})
 }
 
-func databaseOf(c *Call, app, server string, databases []protocol.DatabaseBackup, name, copy string) (protocol.DatabaseBackup, error) {
+func databaseOf(c *Call, app, server string, databases []protocol.DatabaseBackup, name, backup string) (protocol.DatabaseBackup, error) {
 	var found []protocol.DatabaseBackup
 	for _, database := range databases {
 		if name != "" && database.Database != name {
 			continue
 		}
-		if slices.ContainsFunc(database.Copies, func(each protocol.Copy) bool { return each.ID == copy }) {
+		if slices.ContainsFunc(database.Backups, func(each protocol.Backup) bool { return each.ID == backup }) {
 			found = append(found, database)
 		}
 	}
 	switch len(found) {
 	case 0:
-		return protocol.DatabaseBackup{}, fmt.Errorf("the bucket has no copy %s of %s. Only copies in the bucket download. See them with `%s backup --app %s --server %s`", copy, cmp.Or(name, app), build.Name, app, server)
+		return protocol.DatabaseBackup{}, fmt.Errorf("the bucket has no backup %s of %s. Only backups in the bucket download. See them with `%s backup --app %s --server %s`", backup, cmp.Or(name, app), build.Name, app, server)
 	case 1:
 		return found[0], nil
 	}
-	return protocol.DatabaseBackup{}, fmt.Errorf("%s has the copy %s in more than one database. Name one: `%s`", app, copy, c.lineWith(app, server, "db"))
+	return protocol.DatabaseBackup{}, fmt.Errorf("%s has the backup %s in more than one database. Name one: `%s`", app, backup, c.lineWith(app, server, "db"))
 }
 
 func yourKey(ctx context.Context, file string, stdin io.Reader) (*age.HybridIdentity, error) {
@@ -108,7 +112,7 @@ func yourKey(ctx context.Context, file string, stdin io.Reader) (*age.HybridIden
 	return nil, errors.New("--key-file holds no backup key: one starts with AGE-SECRET-KEY-PQ-1")
 }
 
-func downloadName(app, database string, several bool, copy, kind string) string {
+func downloadName(app, database string, several bool, backup, kind string) string {
 	name := app
 	if several {
 		base := strings.TrimSuffix(path.Base(database), path.Ext(database))
@@ -117,21 +121,21 @@ func downloadName(app, database string, several bool, copy, kind string) string 
 		}
 		name += "-" + base
 	}
-	return name + "-" + copy + downloadExtension(kind)
+	return name + "-" + backup + downloadExtension(kind)
 }
 
 func downloadExtension(kind string) string {
 	if kind == "" {
 		return ".db"
 	}
-	return strings.TrimSuffix(strings.TrimPrefix(protocol.CopyFile("", kind), "copies/"), protocol.Encrypted)
+	return strings.TrimSuffix(strings.TrimPrefix(protocol.BackupFile("", kind), "copies/"), protocol.Encrypted)
 }
 
-func downloadCopy(ctx context.Context, server, app, database, copy, kind string, key age.Identity, file string, stdout io.Writer) (int64, error) {
+func downloadBackup(ctx context.Context, server, app, database, backup, kind string, key age.Identity, file string, stdout io.Writer) (int64, error) {
 	reader, writer := io.Pipe()
 	defer reader.Close()
 	go func() {
-		line := hereLine("bucket", "key", "send", app, "--db", database, "--copy", copy)
+		line := hereLine("bucket", "key", "send", app, "--db", database, "--backup", backup)
 		writer.CloseWithError(sshRun(ctx, server, line, nil, writer, os.Stderr))
 	}()
 	if file == "-" {
@@ -151,7 +155,7 @@ func downloadCopy(ctx context.Context, server, app, database, copy, kind string,
 }
 
 func writePlain(encrypted io.Reader, kind string, key age.Identity, w io.Writer) (int64, error) {
-	plain, err := daemon.DecryptCopy(encrypted, key)
+	plain, err := daemon.DecryptBackup(encrypted, key)
 	if err != nil {
 		return 0, err
 	}

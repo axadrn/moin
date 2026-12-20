@@ -21,7 +21,7 @@ Dockerfile ──build──▶ image ──run──▶ container ──writes�
 - **Container**: an image that runs. You can start, stop and throw away a container. A new one from the same image starts the same.
 - **Volume**: a folder that outlives containers. Your data goes there: a SQLite file, Postgres's files, uploads.
 
-A container is thrown away with each new release. Anything it wrote outside a volume is gone. So data always lives in a volume.
+A container is thrown away with each new deploy. Anything it wrote outside a volume is gone. So data always lives in a volume.
 
 ## A Dockerfile
 
@@ -59,7 +59,7 @@ volumes:
 
 - `services` are the boxes. Here `web`, built from your Dockerfile, and `db`, a ready Postgres image.
 - They reach each other by name. The app finds Postgres at `db:5432`.
-- `pgdata` is a named volume. Postgres's files outlive every release.
+- `pgdata` is a named volume. Postgres's files outlive every deploy.
 - `${POSTGRES_PASSWORD}` comes from the env. With moin: `moin env set POSTGRES_PASSWORD --app my-app --server my-server`.
 
 No `ports` on `db`. Only the app reaches it. A published port would open it to the internet. [Ports and the firewall](/docs/basics/ports#docker-walks-past-ufw)

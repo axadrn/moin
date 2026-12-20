@@ -26,7 +26,7 @@ const proxyImage = "traefik:v3.6"
 
 var domainPattern = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
 
-func route(app string, detected protocol.Detected, domains *protocol.Domains) (protocol.Detected, error) {
+func setDomains(app string, detected protocol.Detected, domains *protocol.Domains) (protocol.Detected, error) {
 	if domains == nil {
 		domains = &protocol.Domains{}
 	}
@@ -208,7 +208,7 @@ func (a *apps) writeRoutes(app string) error {
 			return err
 		}
 		services, _ := config["services"].(map[string]any)
-		release, err := readRelease(a.releaseDir(app, current))
+		saved, err := readDeploy(a.deployDir(app, current))
 		if err != nil {
 			return err
 		}
@@ -216,7 +216,7 @@ func (a *apps) writeRoutes(app string) error {
 		if err != nil {
 			return err
 		}
-		list = appRoutes(app, release.Detected, services, users)
+		list = appRoutes(app, saved.Detected, services, users)
 	}
 	file := a.routesFile(app)
 	if len(list) == 0 {

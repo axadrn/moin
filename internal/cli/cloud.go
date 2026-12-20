@@ -23,10 +23,10 @@ import (
 )
 
 var cloudThing = Thing{Name: "cloud", Does: "Servers that report to " + cloudName, Actions: []Action{
-	{Does: "Which servers report to " + cloudName + ". Your plan", Flags: []Flag{flagJSON}, Run: watcherList},
-	{Name: "connect", Needs: []string{"server"}, Does: "The server reports to " + cloudName + ". Signs you in", Flags: []Flag{flagServer}, Run: watcherConnect},
-	{Name: "disconnect", Needs: []string{"server"}, Does: "It no longer does", Flags: []Flag{flagServer, flagYes}, Run: watcherDisconnect},
-	{Name: "logout", Does: "Sign this computer out of " + cloudName, Run: watcherLogout},
+	{Reads: true, Does: "Which servers report to " + cloudName + ". Your plan", Flags: []Flag{flagJSON}, Run: cloudList},
+	{Name: "connect", Needs: []string{"server"}, Does: "The server reports to " + cloudName + ". Signs you in", Flags: []Flag{flagServer}, Run: cloudConnect},
+	{Name: "disconnect", Needs: []string{"server"}, Does: "It no longer does", Flags: []Flag{flagServer, flagYes}, Run: cloudDisconnect},
+	{Name: "logout", Does: "Sign this computer out of " + cloudName, Run: cloudLogout},
 }}
 
 const cloudName = build.Name + " cloud"
@@ -135,7 +135,7 @@ func cloudCall(ctx context.Context, stdin io.Reader, stdout io.Writer, method, p
 		status, err = session.call(ctx, method, path, body, out)
 	}
 	if errors.Is(err, errNotSignedIn) || errors.Is(err, errSessionEnded) {
-		if !isTerminal(stdin) {
+		if _, asks := onTerminal(ctx); !asks && !isTerminal(stdin) {
 			return 0, fmt.Errorf("this computer is not signed in to %s. Sign in on a terminal first: run this command there once", cloudName)
 		}
 		if session, err = cloudSignIn(ctx, stdout); err != nil {
@@ -219,36 +219,42 @@ func trialDaysLeft(space cloudWorkspace, now time.Time) int {
 	return int((space.TrialEnds.Sub(now) + 24*time.Hour - 1) / (24 * time.Hour))
 }
 
-func cloudConnect(ctx context.Context, server string, stdin io.Reader, stdout io.Writer) error {
-	var watcher daemon.Watcher
-	if _, err := cloudCall(ctx, stdin, stdout, http.MethodPost, "/api/cloud/servers", map[string]string{"name": server}, &watcher); err != nil {
+func cloudConnect(ctx context.Context, c *Call) error {
+	server, stdout := c.Server(), c.Stdout
+	var cloud daemon.Cloud
+	if _, err := cloudCall(ctx, c.Stdin, stdout, http.MethodPost, "/api/cloud/servers", map[string]string{"name": server}, &cloud); err != nil {
 		return err
 	}
-	if err := sendJSON(ctx, server, watcher, "watchers", "connect"); err != nil {
-		return fmt.Errorf("%s waits for %s, but the server did not take the watcher: %w. Run it again", cloudName, server, err)
+	if err := sendJSON(ctx, server, cloud, "cloud", "connect"); err != nil {
+		return fmt.Errorf("%s waits for %s, but the server did not take its address and token: %w. Run it again", cloudName, server, err)
 	}
 	done(stdout, "%s reports to %s every minute", server, cloudName)
 	hint(stdout, "See it with", build.Name+" cloud")
 	return nil
 }
 
-func cloudDisconnect(ctx context.Context, server string, yes bool, stdin io.Reader, stdout io.Writer) error {
+func cloudDisconnect(ctx context.Context, c *Call) error {
+	server, stdout := c.Server(), c.Stdout
 	question := fmt.Sprintf("Stop watching %s in %s? Nobody gets a mail when it goes silent.", server, cloudName)
-	if err := confirm(ctx, yes, question); err != nil {
+	if err := confirm(ctx, c.Yes(), question); err != nil {
 		return err
 	}
-	status, err := cloudCall(ctx, stdin, stdout, http.MethodDelete, "/api/cloud/servers/"+url.PathEscape(server), nil, nil)
+	status, err := cloudCall(ctx, c.Stdin, stdout, http.MethodDelete, "/api/cloud/servers/"+url.PathEscape(server), nil, nil)
 	if err != nil && status != http.StatusNotFound {
 		return err
 	}
-	if err := sshRun(ctx, server, hereLine("watchers", "disconnect"), nil, io.Discard, os.Stderr); err != nil {
-		return fmt.Errorf("%s no longer watches %s, but the server still has it as a watcher, its reports get no answer: %w", cloudName, server, err)
+	if err := sshRun(ctx, server, hereLine("cloud", "disconnect"), nil, io.Discard, os.Stderr); err != nil {
+		return fmt.Errorf("%s no longer watches %s, but the server still reports to it and gets no answer: %w", cloudName, server, err)
 	}
 	done(stdout, "%s no longer reports to %s", server, cloudName)
 	return nil
 }
 
-func cloudLogout(ctx context.Context, stdout io.Writer) error {
+func cloudLogout(ctx context.Context, c *Call) error {
+	if len(c.Args) > 0 {
+		return c.wrong()
+	}
+	stdout := c.Stdout
 	session, err := loadCloudSession()
 	if errors.Is(err, errNotSignedIn) {
 		fmt.Fprintln(stdout, "This computer is not signed in to "+cloudName+".")
@@ -273,13 +279,13 @@ func cloudLogout(ctx context.Context, stdout io.Writer) error {
 	return nil
 }
 
-type serverWatchers struct {
+type serverCloud struct {
 	Server string `json:"server"`
 	Cloud  bool   `json:"cloud"`
 	Error  string `json:"error,omitempty"`
 }
 
-func watcherList(ctx context.Context, c *Call) error {
+func cloudList(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
 	if len(c.Args) > 0 {
 		return c.wrong()
@@ -288,10 +294,10 @@ func watcherList(ctx context.Context, c *Call) error {
 	if err != nil {
 		return err
 	}
-	servers := []serverWatchers{}
+	servers := []serverCloud{}
 	toCloud := ""
 	for _, row := range askServers(ctx, list) {
-		server := serverWatchers{Server: row.server, Cloud: row.status.Cloud}
+		server := serverCloud{Server: row.server, Cloud: row.status.Cloud}
 		if row.err != nil {
 			server.Error = explain(row.err)
 		}
@@ -312,14 +318,14 @@ func watcherList(ctx context.Context, c *Call) error {
 	}
 	if c.JSON() {
 		return printJSON(stdout, struct {
-			Servers []serverWatchers `json:"servers"`
-			Cloud   *cloudWorkspace  `json:"cloud"`
+			Servers []serverCloud   `json:"servers"`
+			Cloud   *cloudWorkspace `json:"cloud"`
 		}{servers, space})
 	}
 	if len(servers) == 0 {
 		noServers(stdout)
 	} else {
-		printWatchers(stdout, servers)
+		printCloudServers(stdout, servers)
 	}
 	switch {
 	case space != nil:
@@ -332,20 +338,20 @@ func watcherList(ctx context.Context, c *Call) error {
 	return nil
 }
 
-func printWatchers(stdout io.Writer, servers []serverWatchers) {
+func printCloudServers(stdout io.Writer, servers []serverCloud) {
 	rows := [][]string{}
 	for _, server := range servers {
 		if server.Error != "" {
 			rows = append(rows, []string{terminal.Bold.Render(server.Server), terminal.Muted.Render(server.Error)})
 			continue
 		}
-		watcher := terminal.Warning.Render(daemon.NoWatcher)
+		cloud := terminal.Warning.Render(daemon.NoCloud)
 		if server.Cloud {
-			watcher = cloudName
+			cloud = cloudName
 		}
-		rows = append(rows, []string{terminal.Bold.Render(server.Server), watcher})
+		rows = append(rows, []string{terminal.Bold.Render(server.Server), cloud})
 	}
-	table(stdout, []string{"SERVER", "WATCHER"}, rows)
+	table(stdout, []string{"SERVER", "CLOUD"}, rows)
 }
 
 func printCloud(stdout io.Writer, space cloudWorkspace) {
@@ -355,26 +361,9 @@ func printCloud(stdout io.Writer, space cloudWorkspace) {
 	}
 	fmt.Fprintln(stdout, terminal.Bold.Render(cloudName)+"  "+space.Mail+"  "+terminal.Muted.Render(plan))
 	if space.Status == "paid" || space.Storage > 0 {
-		fmt.Fprintln(stdout, terminal.Muted.Render("Copies: "+human.Size(float64(space.Storage))+" of "+human.Size(float64(space.StorageLimit))))
+		fmt.Fprintln(stdout, terminal.Muted.Render("Backups: "+human.Size(float64(space.Storage))+" of "+human.Size(float64(space.StorageLimit))))
 	}
 	if space.Billing != "" {
 		fmt.Fprintln(stdout, terminal.Muted.Render("Billing: "+space.Billing))
 	}
-}
-
-func watcherConnect(ctx context.Context, c *Call) error {
-	server := c.Server()
-	return cloudConnect(ctx, server, c.Stdin, c.Stdout)
-}
-
-func watcherDisconnect(ctx context.Context, c *Call) error {
-	server := c.Server()
-	return cloudDisconnect(ctx, server, c.Yes(), c.Stdin, c.Stdout)
-}
-
-func watcherLogout(ctx context.Context, c *Call) error {
-	if len(c.Args) > 0 {
-		return c.wrong()
-	}
-	return cloudLogout(ctx, c.Stdout)
 }

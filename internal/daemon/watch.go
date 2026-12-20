@@ -30,7 +30,7 @@ const (
 	crashRestarts = 3
 	diskFull      = 90
 	diskFine      = 85
-	watcherMisses = 5
+	cloudMisses   = 5
 	checkLate     = 2 * day
 	cloudLate     = day
 )
@@ -53,7 +53,7 @@ type watchState struct {
 func newWatch(a *apps, b *backups) *watch {
 	w := &watch{apps: a, backups: b, open: map[string]alert.Message{}, restarts: map[string][]int{}}
 	if err := w.read(); err != nil {
-		slog.Error("read the open alerts", "error", err)
+		slog.Error("read the open problems", "error", err)
 	}
 	return w
 }
@@ -66,7 +66,7 @@ func (w *watch) read() error {
 		return err
 	}
 	defer db.Close()
-	rows, err := db.Query(`SELECT key, event, server, app, title, text, ok FROM alerts`)
+	rows, err := db.Query(`SELECT key, event, server, app, title, text, ok FROM problems`)
 	if err != nil {
 		return err
 	}
@@ -105,18 +105,18 @@ func (w *watch) save() {
 	}
 	err := changeState(w.stateDir(), func(tx *sql.Tx) error { return insertWatch(tx, state) })
 	if err != nil {
-		slog.Error("write down the open alerts", "error", err)
+		slog.Error("write down the open problems", "error", err)
 		return
 	}
 	w.saved = body
 }
 
 func insertWatch(tx *sql.Tx, state watchState) error {
-	if _, err := tx.Exec(`DELETE FROM alerts`); err != nil {
+	if _, err := tx.Exec(`DELETE FROM problems`); err != nil {
 		return err
 	}
 	for key, message := range state.Open {
-		_, err := tx.Exec(`INSERT INTO alerts (key, event, server, app, title, text, ok) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		_, err := tx.Exec(`INSERT INTO problems (key, event, server, app, title, text, ok) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			key, message.Event, message.Server, message.App, message.Title, message.Text, message.OK)
 		if err != nil {
 			return err
@@ -156,8 +156,8 @@ func (w *watch) look(ctx context.Context) {
 	if _, _, err := loadSecurity(); err != nil && mistake == nil {
 		problems["security"] = alert.Message{Server: config.Name, Title: "what is closed cannot be read", Text: err.Error() + ". Nothing closes or opens until it is fixed."}
 	}
-	maps.Copy(problems, tailnetAlerts(ctx, config.Name))
-	maps.Copy(problems, w.apps.certificateAlerts(ctx, config.Name))
+	maps.Copy(problems, tailnetProblems(ctx, config.Name))
+	maps.Copy(problems, w.apps.certificateProblems(ctx, config.Name))
 	w.report(ctx, config, containers, statuses, problems)
 	w.alert(ctx, config, problems)
 	w.save()
@@ -202,7 +202,7 @@ func (a *apps) containers(ctx context.Context) map[string]appContainers {
 }
 
 func (w *watch) report(ctx context.Context, config Config, containers map[string]appContainers, statuses map[string][]protocol.DatabaseBackup, problems map[string]alert.Message) {
-	cloud := config.cloud()
+	cloud := config.Cloud
 	if cloud == nil {
 		w.missed = 0
 		return
@@ -259,16 +259,16 @@ func (w *watch) reportNeeds(ctx context.Context, config Config, statuses map[str
 	return needs
 }
 
-func (w *watch) send(ctx context.Context, config Config, watcher Watcher) error {
+func (w *watch) send(ctx context.Context, config Config, cloud Cloud) error {
 	containers := w.apps.containers(ctx)
 	statuses := w.backups.statuses(ctx)
 	r := w.newReport(ctx, config, containers, statuses, w.problems(config, containers, statuses))
-	return report.Send(ctx, watcher.URL, watcher.Token, r)
+	return report.Send(ctx, cloud.URL, cloud.Token, r)
 }
 
 func (w *watch) reportApp(app string, containers appContainers, statuses []protocol.DatabaseBackup) report.App {
 	detected := w.apps.live(app)
-	a := report.App{Name: app, Release: w.apps.current(app), Running: containers.running, Domains: w.apps.reachable(detected), Databases: []report.Database{}}
+	a := report.App{Name: app, Deploy: w.apps.current(app), Running: containers.running, Domains: w.apps.reachable(detected), Databases: []report.Database{}}
 	a.Stopped = !a.Running && w.apps.stoppedOnPurpose(app)
 	for _, status := range statuses {
 		a.Databases = append(a.Databases, reportDatabase(status))
@@ -276,7 +276,7 @@ func (w *watch) reportApp(app string, containers appContainers, statuses []proto
 	return a
 }
 
-var shownByDatabase = []string{"backup", "bucket", "check", "cloud-copy", "watchers"}
+var shownByDatabase = []string{"backup", "bucket", "check", "cloud-backup", "cloud"}
 
 func reportProblems(problems map[string]alert.Message) []string {
 	var titles []string
@@ -299,21 +299,21 @@ func reportDatabase(status protocol.DatabaseBackup) report.Database {
 	if d.Kind == "" {
 		d.Kind = "sqlite"
 	}
-	if status.CopiedAt != nil {
-		d.LastCopy = *status.CopiedAt
+	if status.BackedUpAt != nil {
+		d.LastBackup = *status.BackedUpAt
 	}
 	if status.CheckedAt != nil {
 		d.LastCheck = *status.CheckedAt
 		d.CheckOK = status.CheckError == ""
 	}
-	d.CheckedCopy, _ = protocol.CopyTime(status.CheckedCopy)
+	d.CheckedBackup, _ = protocol.BackupTime(status.CheckedBackup)
 	for _, c := range status.Checks {
-		copyAt, _ := protocol.CopyTime(c.Copy)
+		backupAt, _ := protocol.BackupTime(c.Backup)
 		d.Checks = append(d.Checks, report.Check{
-			At:    c.At,
-			OK:    c.Error == "",
-			Copy:  copyAt,
-			Error: c.Error,
+			At:     c.At,
+			OK:     c.Error == "",
+			Backup: backupAt,
+			Error:  c.Error,
 		})
 	}
 	d.Error = cmp.Or(d.Error, status.CheckError, status.CloudError)
@@ -339,7 +339,7 @@ func (w *watch) problems(config Config, containers map[string]appContainers, sta
 				add("check/"+app+"/"+status.Database, app, fmt.Sprintf("%s: the restore check of %s failed", app, status.Database), status.CheckError)
 			}
 			if status.CloudFailingSince != nil && time.Since(*status.CloudFailingSince) > cloudLate {
-				add("cloud-copy/"+app+"/"+status.Database, app, fmt.Sprintf("%s: %s cloud took no copy of %s for a day", app, build.Name, status.Database), status.CloudError)
+				add("cloud-backup/"+app+"/"+status.Database, app, fmt.Sprintf("%s: %s cloud took no backup of %s for a day", app, build.Name, status.Database), status.CloudError)
 			}
 			if status.CheckedAt != nil && config.Bucket != nil && time.Since(*status.CheckedAt) > checkLate {
 				add("check-late/"+app+"/"+status.Database, app, fmt.Sprintf("%s: the restore check of %s is late", app, status.Database), "The last one ran "+human.Date(*status.CheckedAt)+". One should run every day.")
@@ -358,8 +358,8 @@ func (w *watch) problems(config Config, containers map[string]appContainers, sta
 	if percent := diskPercent(w.apps.dir); w.diskFull(percent) {
 		add("disk", "", fmt.Sprintf("the disk is %d%% full", percent), "Backups and deploys stop when it is full.")
 	}
-	if w.missed >= watcherMisses {
-		add("watchers", "", build.Name+" cloud is not reachable", fmt.Sprintf("The last %d reports did not reach it. Nobody notices when this server goes away.", w.missed))
+	if w.missed >= cloudMisses {
+		add("cloud", "", build.Name+" cloud is not reachable", fmt.Sprintf("The last %d reports did not reach it. Nobody notices when this server goes away.", w.missed))
 	}
 	return problems
 }

@@ -13,8 +13,8 @@ moin keeps the doors shut. And no service holds a key to your server: only you d
 
 Whoever can SSH to it as root. Nobody else.
 
-- Not moin cloud, not us. They only receive reports, and moin cloud copies.
-- The daemon acts on nothing moin cloud answers, with one exception. After a copy, moin cloud answers with one address to upload that copy to. The daemon uses it only over https, only to a public address, for one PUT, and follows no redirect.
+- Not moin cloud, not us. They only receive reports, and moin cloud backups.
+- The daemon acts on nothing moin cloud answers, with one exception. After a backup, moin cloud answers with one address to upload that backup to. The daemon uses it only over https, only to a public address, for one PUT, and follows no redirect.
 - Every SSH user who may run moin is as strong as root on that server. For a user who is not root, moin runs `sudo` by itself. That needs sudo without a password.
 - With `moin follow`, whoever can push to the branch it follows can deploy too. [Deploy from CI](/docs/deploy#deploy-from-ci)
 
@@ -179,11 +179,12 @@ moin update
 ```
 
 - `moin update` updates the CLI on your computer. Then it puts that same version on every server, one after the other, over SSH. Your apps keep running.
-- A server it cannot reach, it skips. At the end it names it. Run `moin update` again when it is back.
+- A server it cannot reach or update, it skips, and goes on with the next. At the end it names each one, says why, and gives the command for it: `moin server update --server my-server`.
 - `moin server update --server my-server` updates only that one server.
 - A server older than v1.0.0-beta.48 is too old for `moin update`. Download moin v1.0.0-beta.48 from [GitHub](https://github.com/axadrn/moin/releases/tag/v1.0.0-beta.48), run its `update --server my-server`, then `moin server update --server my-server` again. Do not uninstall moin or add the server again.
 - Once an hour at most the CLI asks GitHub for the newest release, and says so when one is out. You decide when. `MOIN_NO_UPDATE_CHECK=1` turns it off, on your computer. [New versions](/docs/cli#new-versions)
-- `moin app deploy` says so when the server runs another version than your CLI. moin cloud's pages show the version of each server.
+- Your CLI and your servers run one version. Before each command, the server checks that its moin is the CLI's version. Another version refuses, and the CLI says: run `moin update`. `moin update` itself always works. This check keeps both sides in step. It is no security control: who has SSH to the server as root can run anything there anyway.
+- A server may still name a backup key of the old kind in `/etc/moin/config.yml`. moin has not used it since v1.0.0-beta.48: backups since then open only with the server's own key. The new version refuses that line, so the update makes you a new key first. On a terminal it asks, shows the new key once, then asks you to paste it back. Say no, and the server keeps its version. Until it is updated, the CLI runs no command on it. moin cloud's pages show the version of each server.
 - A server that runs an older moin than the newest release is outdated. `moin server`, the terminal UI and moin cloud's pages say so.
 
 Each release is signed. moin checks the signature before it installs anything. The signing key never leaves a protected place in GitHub: only a release tag reaches it, and only after a maintainer approves.
@@ -234,7 +235,7 @@ moin cloud only listens. If someone takes it over:
 - **They see** your alert channels as reports come in: the Telegram bot token and chat, the Slack, Discord or webhook addresses, and for an email the SMTP server, user and password you set with `moin alert add`. moin cloud holds them only in memory so it can alert you when the server can't, never on disk or in a database. A stolen database or backup holds none.
 - **They can** post to those channels, and send mail as that SMTP user. Nothing more: a channel reaches no server. So give moin channels of their own: a bot, a webhook, an SMTP user that can only send. Make a new bot token, webhook or SMTP password, then `moin alert rm` the old one and `moin alert add` the new.
 - **They can** silence its alerts. Your servers keep running, and their own alerts still go out while they live.
-- **They can't** reach any server. A daemon sends reports out, and acts on nothing that comes back. The one exception is the upload address of a copy, above: the most a false one gets is an encrypted copy.
+- **They can't** reach any server. A daemon sends reports out, and acts on nothing that comes back. The one exception is the upload address of a backup, above: the most a false one gets is an encrypted backup.
 
 What moin cloud holds:
 
@@ -245,9 +246,9 @@ What moin cloud holds:
 
 ## If a server is hacked
 
-Then they are root on it, as you are. They can read its apps, its data and its env vars. They can also use its bucket key, and that key can delete copies.
+Then they are root on it, as you are. They can read its apps, its data and its env vars. They can also use its bucket key, and that key can delete backups.
 
-That is why moin cloud keeps a second copy the server can only add to, never delete. [moin cloud](/docs/cloud#a-copy-your-server-cant-delete)
+That is why moin cloud keeps a second backup the server can only add to, never delete. [moin cloud](/docs/cloud#a-backup-your-server-cant-delete)
 
 ## What moin encrypts, and with what
 
@@ -256,7 +257,7 @@ Almost all crypto is built from four building blocks:
 | The picture | Its real name | Usually used for | What moin uses it for |
 | --- | --- | --- | --- |
 | **A mailbox.** Anyone drops a letter in with the public key. Only the private key opens it. | Asymmetric crypto: a public key you share, and a private key you keep | Agreeing on a key with someone you never met. Signing: only the private key can sign, and anyone with the public key can check it | SSH and Tailscale, backups with age (a tool that encrypts files), the key exchange of HTTPS, the signature on each release |
-| **A safe with one key.** The same key locks and opens it. | Symmetric crypto: AES, ChaCha20 | Encrypting lots of data fast | The content of each backup copy, and the data over SSH, Tailscale and HTTPS once a key is agreed |
+| **A safe with one key.** The same key locks and opens it. | Symmetric crypto: AES, ChaCha20 | Encrypting lots of data fast | The content of each backup, and the data over SSH, Tailscale and HTTPS once a key is agreed |
 | **A meat grinder.** It turns anything into a fingerprint, called a hash. Nothing turns it back. | A hash: SHA-256, bcrypt. HMAC is a fingerprint with a secret in it | Storing passwords. Checking that nothing was changed | The tokens moin cloud keeps, the app password, the signature on webhook alerts, the sums of each download |
 | **A die nobody can predict.** Real chance. | Cryptographic random numbers: Go's `crypto/rand` | Making keys and tokens | Every key, token and password moin makes |
 
@@ -266,12 +267,12 @@ A quantum computer could one day open the mailbox kind. The other three hold.
 
 | Where | What for | With what | Safe against quantum computers? |
 | --- | --- | --- | --- |
-| Backups | every copy, in your bucket and in moin cloud | [age](https://age-encryption.org): the copy locked with ChaCha20-Poly1305, its own key sealed with ML-KEM-768 and X25519. [Encryption](/docs/backups#encryption) | yes |
+| Backups | every backup, in your bucket and in moin cloud | [age](https://age-encryption.org): the backup locked with ChaCha20-Poly1305, its own key sealed with ML-KEM-768 and X25519. [Encryption](/docs/backups#encryption) | yes |
 | Releases | that a download is ours | an Ed25519 signature, checked by moin and by `ssh-keygen` | not yet. It waits until OpenSSH and Go can check an ML-DSA signature |
 | Downloads | that a file is whole | SHA-256 sums of each release, and of the Railpack moin fetches | yes |
 | SSH | your commands to the server | the `ssh` of your system. With sshd, [OpenSSH 9.0](https://www.openssh.org/txt/release-9.0) and newer pick sntrup761x25519, [10.0](https://www.openssh.org/txt/release-10.0) and newer mlkem768x25519. Tailscale SSH offers mlkem768x25519 first, from [Go's SSH](https://github.com/golang/crypto/blob/v0.59.0/ssh/common.go) | depends on your ssh |
 | Tailscale | the private network to your server | [WireGuard](https://www.wireguard.com/protocol/): Curve25519, ChaCha20-Poly1305 | not yet |
-| TLS moin makes | reports to moin cloud, copies to your bucket and moin cloud, the CLI to moin cloud and GitHub, webhook alerts. Email alerts over SMTP with STARTTLS | Go's TLS as it comes, which offers X25519MLKEM768 first | depends on the other side |
+| TLS moin makes | reports to moin cloud, backups to your bucket and moin cloud, the CLI to moin cloud and GitHub, webhook alerts. Email alerts over SMTP with STARTTLS | Go's TLS as it comes, which offers X25519MLKEM768 first | depends on the other side |
 | Your apps' HTTPS | visitors on ports 80 and 443 | Traefik 3.6, with [Go's TLS as it comes](https://github.com/traefik/traefik/blob/v3.6.25/pkg/tls/tlsmanager.go), X25519MLKEM768 first. Certificates from Let's Encrypt, signed with [RSA 4096](https://doc.traefik.io/traefik/reference/install-configuration/tls/certificate-resolvers/acme/) | the key exchange depends on the browser. The certificates: not yet |
 | Cloudflare Tunnel | the web of your apps through Cloudflare | cloudflared [prefers X25519MLKEM768](https://github.com/cloudflare/cloudflared/blob/2026.9.3/crypto/doc.go) to Cloudflare, with a classic fallback | yes, unless it falls back |
 | moin cloud | sign-in links, sessions, the tokens of your servers | random, and kept only as a SHA-256 fingerprint | yes |
@@ -283,9 +284,9 @@ A quantum computer could one day open the mailbox kind. The other three hold.
 
 moin uses the crypto that Go or the tool brings, as it comes. Nothing is made by hand.
 
-moin cloud keeps some things plain, not encrypted: your email, the IDs of your payment at Stripe, the names of your servers, apps and databases, the last reports (without alert channels), domains, outages, and the times and sizes of your copies.
+moin cloud keeps some things plain, not encrypted: your email, the IDs of your payment at Stripe, the names of your servers, apps and databases, the last reports (without alert channels), domains, outages, and the times and sizes of your backups.
 
-Litestream, a tool that copies a database to a bucket with every change, copies moin cloud's own database to a private bucket. That copy has no key of its own today, because Litestream 0.5 removed its encryption. So the plain things above are readable in it. No alert channel is in the database, and the tokens stay fingerprints. The copy gets encrypted once Litestream can again ([#323](https://github.com/axadrn/moin/issues/323)).
+Litestream, a tool that backs up a database to a bucket with every change, backs up moin cloud's own database to a private bucket. That backup has no key of its own today, because Litestream 0.5 removed its encryption. So the plain things above are readable in it. No alert channel is in the database, and the tokens stay fingerprints. The backup gets encrypted once Litestream can again ([#323](https://github.com/axadrn/moin/issues/323)).
 
 ## Where your secrets live
 
@@ -295,7 +296,7 @@ On your server, and only there. Root only.
 | --- | --- |
 | `/var/lib/moin/apps/<app>/app.env` | the env vars of one app |
 | `/etc/moin/config.yml` | the bucket key, the alert tokens and SMTP passwords, the token of moin cloud, the Cloudflare Tunnel token |
-| `/etc/moin/backup.key` | the server's own backup key, which opens its copies |
+| `/etc/moin/backup.key` | the server's own backup key, which opens its backups |
 | `/var/lib/moin/apps/<app>/deploy.key` | the read-only deploy key of an app that follows a branch |
 | `/root/.docker/config.json` | the logins of the private registries, from `moin registry add`. Mode 600 |
 

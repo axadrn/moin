@@ -56,13 +56,13 @@ jobs:
           MOIN_TEST_S3: http://127.0.0.1:19100
         run: go test -race ./...
 
-      - name: Test that the copies ran
+      - name: Test that the backups ran
         env:
           MOIN_TEST_S3: http://127.0.0.1:19100
         run: |
-          go test -count=1 -run '^(TestCopyRoundTrip|TestPrune)$' -v ./cloud/internal/service/ ./cloud/internal/routes/ > "$RUNNER_TEMP/copies.log" 2>&1 || { cat "$RUNNER_TEMP/copies.log"; exit 1; }
-          grep -- '--- PASS: TestCopyRoundTrip' "$RUNNER_TEMP/copies.log"
-          grep -- '--- PASS: TestPrune' "$RUNNER_TEMP/copies.log"
+          go test -count=1 -run '^(TestBackupRoundTrip|TestPrune)$' -v ./cloud/internal/service/ ./cloud/internal/routes/ > "$RUNNER_TEMP/backups-cloud.log" 2>&1 || { cat "$RUNNER_TEMP/backups-cloud.log"; exit 1; }
+          grep -- '--- PASS: TestBackupRoundTrip' "$RUNNER_TEMP/backups-cloud.log"
+          grep -- '--- PASS: TestPrune' "$RUNNER_TEMP/backups-cloud.log"
 
       - name: Test that no env value leaks
         run: |

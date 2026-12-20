@@ -23,7 +23,7 @@ type Status struct {
 	Tunnel    *bool       `json:"tunnel"`
 }
 
-const NoWatcher = "none: nobody notices when it is gone"
+const NoCloud = "none: nobody notices when it is gone"
 
 type Need struct {
 	Text    string `json:"text"`
@@ -33,7 +33,7 @@ type Need struct {
 
 type AppStatus struct {
 	Name      string    `json:"name"`
-	Release   int       `json:"release"`
+	Deploy    int       `json:"deploy"`
 	Running   bool      `json:"running"`
 	Stopped   bool      `json:"stopped,omitempty"`
 	Addresses []string  `json:"addresses"`
@@ -80,7 +80,7 @@ func StatusHere(ctx context.Context, dir string) Status {
 		status.Tunnel = &tunnel
 	}
 	config, err := readConfig()
-	status.Cloud = config.cloud() != nil
+	status.Cloud = config.Cloud != nil
 	status.Name = config.Name
 	config = named(config)
 	known := err == nil
@@ -92,15 +92,15 @@ func StatusHere(ctx context.Context, dir string) Status {
 	}
 	published := a.published(ctx)
 	for _, app := range a.names() {
-		release := a.current(app)
-		if release == 0 {
+		number := a.current(app)
+		if number == 0 {
 			continue
 		}
 		detected := a.live(app)
-		record := a.record(app, release)
+		record := a.record(app, number)
 		entry := AppStatus{
 			Name:      app,
-			Release:   release,
+			Deploy:    number,
 			Running:   a.running(ctx, app),
 			Addresses: a.addresses(detected),
 			Password:  a.hasPassword(app),
@@ -130,17 +130,17 @@ func StatusHere(ctx context.Context, dir string) Status {
 }
 
 func backupKeyNeeds(config Config, statuses map[string][]protocol.DatabaseBackup) []Need {
-	copied := false
+	backedUp := false
 	for _, databases := range statuses {
-		copied = copied || slices.ContainsFunc(databases, func(database protocol.DatabaseBackup) bool { return database.CopiedAt != nil })
+		backedUp = backedUp || slices.ContainsFunc(databases, func(database protocol.DatabaseBackup) bool { return database.BackedUpAt != nil })
 	}
 	switch {
-	case config.Bucket == nil && !copied:
+	case config.Bucket == nil && !backedUp:
 		return nil
 	case config.BackupKey == nil:
-		return []Need{{Text: config.Name + ": no backup key of yours. When the server is gone, nobody can read its copies.", Command: serverCommand(config.Name, "backup", "set", "--new-key")}}
+		return []Need{{Text: config.Name + ": no backup key of yours. When the server is gone, nobody can read its backups.", Command: serverCommand(config.Name, "backup", "set", "--new-key")}}
 	case !config.BackupKey.Confirmed:
-		return []Need{{Text: config.Name + ": your backup key is not confirmed. Without it nobody can read the copies when the server is gone.", Command: serverCommand(config.Name, "backup", "confirm")}}
+		return []Need{{Text: config.Name + ": your backup key is not confirmed. Without it nobody can read the backups when the server is gone.", Command: serverCommand(config.Name, "backup", "confirm")}}
 	}
 	return nil
 }
@@ -149,7 +149,7 @@ func bucketNeeds(config Config) []Need {
 	if config.Bucket == nil || config.Bucket.Locked {
 		return nil
 	}
-	return []Need{{Text: config.Name + ": the bucket is not locked. A hacked server could delete its copies.", Command: serverCommand(config.Name, "backup"), Soft: true}}
+	return []Need{{Text: config.Name + ": the bucket is not locked. A hacked server could delete its backups.", Command: serverCommand(config.Name, "backup"), Soft: true}}
 }
 
 func backupNeeds(config Config, statuses map[string][]protocol.DatabaseBackup) []Need {
@@ -159,8 +159,8 @@ func backupNeeds(config Config, statuses map[string][]protocol.DatabaseBackup) [
 		if len(databases) == 0 {
 			continue
 		}
-		copied := slices.ContainsFunc(databases, func(database protocol.DatabaseBackup) bool { return database.CopiedAt != nil })
-		if config.Bucket == nil && !copied {
+		backedUp := slices.ContainsFunc(databases, func(database protocol.DatabaseBackup) bool { return database.BackedUpAt != nil })
+		if config.Bucket == nil && !backedUp {
 			needs = append(needs, Need{Text: app + ": no backup yet.", Command: serverCommand(config.Name, "backup", "set", "--bucket", "<name>")})
 			continue
 		}
@@ -172,9 +172,9 @@ func backupNeeds(config Config, statuses map[string][]protocol.DatabaseBackup) [
 			if len(databases) > 1 {
 				what += " of " + database.Database
 			}
-			proven := "Last proven copy: none yet."
-			if at, ok := protocol.CopyTime(database.CheckedCopy); ok {
-				proven = "Last proven copy: " + human.Date(at) + "."
+			proven := "Last proven backup: none yet."
+			if at, ok := protocol.BackupTime(database.CheckedBackup); ok {
+				proven = "Last proven backup: " + human.Date(at) + "."
 			}
 			needs = append(needs, Need{Text: app + ": " + what + " is not proven. " + proven, Command: build.Name + " backup --app " + app + " --server " + config.Name})
 		}

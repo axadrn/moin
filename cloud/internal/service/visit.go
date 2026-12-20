@@ -52,7 +52,7 @@ func (v *Visitor) Visit(ctx context.Context, domain string) (code, reason string
 	if err != nil {
 		return "dns", "not a domain"
 	}
-	request.Header.Set("User-Agent", build.Name+"-watcher/"+build.Version)
+	request.Header.Set("User-Agent", build.Name+"-cloud/"+build.Version)
 	response, err := v.client.Do(request)
 	if err != nil {
 		return visitFailure(err, done.failedAt())

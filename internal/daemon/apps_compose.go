@@ -41,7 +41,7 @@ func (a *apps) resolve(ctx context.Context, app, src, image string) (map[string]
 	}
 	detected.Port = servicePort(src, services[detected.Service])
 	kept, _ := config["services"].(map[string]any)
-	err = a.keepDataOutsideRelease(app, src, kept)
+	err = a.keepDataOutsideDeploy(app, src, kept)
 	if err != nil {
 		return nil, detected, err
 	}
@@ -173,7 +173,7 @@ func listToMap(list []any) map[string]any {
 	return values
 }
 
-func (a *apps) keepDataOutsideRelease(app, src string, services map[string]any) error {
+func (a *apps) keepDataOutsideDeploy(app, src string, services map[string]any) error {
 	volumesDir := filepath.Join(a.appDir(app), "volumes")
 	for _, item := range services {
 		service, _ := item.(map[string]any)
@@ -225,16 +225,16 @@ func existingParent(path string) string {
 	}
 }
 
-func (a *apps) ownVolumes(ctx context.Context, release *release) {
+func (a *apps) ownVolumes(ctx context.Context, d *deployRun) {
 	if os.Geteuid() != 0 {
 		return
 	}
 	var config composeConfig
-	body, err := os.ReadFile(release.composeJSON)
+	body, err := os.ReadFile(d.composeJSON)
 	if err != nil || json.Unmarshal(body, &config) != nil {
 		return
 	}
-	app := release.start.App
+	app := d.start.App
 	volumesDir := filepath.Join(a.appDir(app), "volumes")
 	for name, service := range config.Services {
 		folders := dataFolders(service, volumesDir)
@@ -247,7 +247,7 @@ func (a *apps) ownVolumes(ctx context.Context, release *release) {
 			continue
 		}
 		for _, folder := range folders {
-			handToUser(folder, user, uid, gid, release.logf)
+			handToUser(folder, user, uid, gid, d.logf)
 		}
 	}
 }
@@ -305,21 +305,21 @@ func numericUser(user string) (int, int, bool) {
 	return uid, gid, true
 }
 
-func loadBase(release *release, dir string) error {
+func loadBase(d *deployRun, dir string) error {
 	var config map[string]any
 	body, err := os.ReadFile(filepath.Join(dir, "base.json"))
 	if err == nil {
 		err = json.Unmarshal(body, &config)
 	}
 	if err != nil {
-		return errors.New("the running release has no compose file to reuse: link the app's repo, then deploy the image again")
+		return errors.New("the running deploy has no compose file to reuse: link the app's repo, then deploy the image again")
 	}
-	old, _ := readRelease(dir)
+	old, _ := readDeploy(dir)
 	detected := old.Detected
 	detected.Databases = nil
-	release.config = config
-	release.detected = detected
-	release.running = imagesIn(filepath.Join(dir, "compose.json"))
+	d.config = config
+	d.detected = detected
+	d.running = imagesIn(filepath.Join(dir, "compose.json"))
 	return nil
 }
 
@@ -338,26 +338,26 @@ func imagesIn(file string) map[string]string {
 	return images
 }
 
-func finish(release *release) error {
-	config, err := copyConfig(release.config)
+func finish(d *deployRun) error {
+	config, err := copyConfig(d.config)
 	if err != nil {
 		return err
 	}
-	detected := release.detected
-	env := release.env
-	madeByMoin := detected.Kind != "compose" || release.record != nil && release.record.Catalog != ""
+	detected := d.detected
+	env := d.env
+	madeByMoin := detected.Kind != "compose" || d.record != nil && d.record.Catalog != ""
 	services, _ := config["services"].(map[string]any)
 	for name, domains := range detected.ServiceDomains {
 		if services[name] == nil {
-			return fmt.Errorf("%s is for the service %s, which the compose file no longer has: %s", domains[0], name, appCommand(release.start.App, "domain", "rm", domains[0]))
+			return fmt.Errorf("%s is for the service %s, which the compose file no longer has: %s", domains[0], name, appCommand(d.start.App, "domain", "rm", domains[0]))
 		}
 	}
 	for name, item := range services {
 		service, _ := item.(map[string]any)
 		isMain := name == detected.Service
-		setImage(release, name, service)
+		setImage(d, name, service)
 		if isMain && madeByMoin {
-			service["env_file"] = []any{release.envFile}
+			service["env_file"] = []any{d.envFile}
 		}
 		if isMain && detected.Kind == "railpack" {
 			railpackSecrets(config, service, env)
@@ -373,7 +373,7 @@ func finish(release *release) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(release.composeJSON, body, 0o600)
+	return os.WriteFile(d.composeJSON, body, 0o600)
 }
 
 func logRotation() map[string]any {
@@ -393,15 +393,15 @@ func copyConfig(base map[string]any) (map[string]any, error) {
 	return config, nil
 }
 
-func setImage(release *release, name string, service map[string]any) {
-	isMain := name == release.detected.Service
+func setImage(d *deployRun, name string, service map[string]any) {
+	isMain := name == d.detected.Service
 	switch {
-	case isMain && release.start.Image != "":
-		runImage(service, release.start.Image)
-	case release.running[name] != "":
-		runImage(service, release.running[name])
+	case isMain && d.start.Image != "":
+		runImage(service, d.start.Image)
+	case d.running[name] != "":
+		runImage(service, d.running[name])
 	case service["build"] != nil:
-		service["image"] = fmt.Sprintf("%s-%s:%d", prefixed(release.start.App), name, release.start.Number)
+		service["image"] = fmt.Sprintf("%s-%s:%d", prefixed(d.start.App), name, d.start.Number)
 	}
 }
 

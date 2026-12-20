@@ -10,7 +10,7 @@ import (
 )
 
 var networkThing = Thing{Name: "network", Does: "The networks that connect apps on a server", Actions: []Action{
-	{Does: "The networks that connect apps on a server", Flags: []Flag{flagServer, flagJSON}, Run: networks},
+	{Reads: true, Does: "The networks that connect apps on a server", Flags: []Flag{flagServer, flagJSON}, Run: networks},
 	{Name: "add", Args: "<name>", Asks: []Ask{{"Which network?", ""}}, Needs: []string{"app", "server"}, Does: "Put the app on one. The apps there reach it by its name", Flags: []Flag{
 		{"service", "<service>", "the service on it, the main one when left out"},
 		flagApp, flagServer,

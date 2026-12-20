@@ -20,17 +20,17 @@ import (
 )
 
 var appThing = Thing{Name: "app", Does: "The apps on your servers", Actions: []Action{
-	{Does: "Every app on every server", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: overview},
+	{Reads: true, Does: "Every app on every server", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: overview},
 	{Name: "deploy", Needs: []string{"app", "server"}, Does: "Deploy this folder's last commit as --app on --server", Flags: []Flag{
 		{"image", "<image>", "run this image instead of building: the server pulls it, like ghcr.io/you/my-app:1.4, or one only this computer has, like my-app:dev, is sent"},
 		{"catalog", "<name>", "deploy an app of the catalog, like umami, without a repo"},
 		{"domain", "<domain>", "the catalog app's domain, set before it starts, like analytics.example.com"},
-		{"no-copy", "", "deploy without the copy of the databases just before it, when that copy fails"},
+		{"no-backup", "", "deploy without the backup of the databases just before it, when that backup fails"},
 		{"force", "", "deploy even when this folder does not move the app forward: it lacks the live commit, it is another folder of the repo, or the app runs a catalog app or an image"},
 		flagApp, flagServer, flagJSON,
 	}, Check: checkDeploy, Run: deploy},
-	{Name: "history", Args: "[v12]", Does: "The deploys: from where, what, how they ended. With v12: what deploy v12 printed", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: history},
-	{Name: "logs", Needs: []string{"app", "server"}, Does: "The app's logs. --follow keeps them coming", Flags: []Flag{
+	{Name: "history", Reads: true, Args: "[v12]", Asks: []Ask{{"Which deploy, like v12? Enter shows them all", ""}}, Does: "The deploys: from where, what, how they ended. With v12: what deploy v12 printed", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: history},
+	{Name: "logs", Reads: true, Needs: []string{"app", "server"}, Does: "The app's logs. --follow keeps them coming", Flags: []Flag{
 		{"follow", "", "keep printing new lines until Ctrl-C"},
 		{"tail", "<n>", "how many lines from the end; default 200"},
 		flagApp, flagServer, flagJSON,
@@ -42,19 +42,19 @@ var appThing = Thing{Name: "app", Does: "The apps on your servers", Actions: []A
 	{Name: "restart", Needs: []string{"app", "server"}, Does: "Start the app again with its env and domains as now", Flags: []Flag{flagApp, flagServer}, Run: restart},
 	{Name: "stop", Needs: []string{"app", "server"}, Does: "Stop the app until you start it", Flags: []Flag{flagApp, flagServer}, Run: stop},
 	{Name: "start", Needs: []string{"app", "server"}, Does: "Start a stopped app", Flags: []Flag{flagApp, flagServer}, Run: restart},
-	{Name: "exec", Args: "-- <command>", Needs: []string{"app", "server"}, Does: "Run a command in the app's container", Flags: []Flag{
+	{Name: "exec", Args: "-- <command>", Asks: []Ask{{"Which command, like ls -la?", ""}}, Needs: []string{"app", "server"}, Does: "Run a command in the app's container", Flags: []Flag{
 		{"service", "<service>", "the compose service to run it in; default the app's main service"},
 		flagApp, flagServer,
 	}, Run: execCommand},
-	{Name: "sql", Args: `["<query>"]`, Needs: []string{"app", "server"}, Does: "Ask its database. --tables lists its tables", Flags: []Flag{
+	{Name: "sql", Reads: true, Args: `["<query>"]`, Asks: []Ask{{"Which query, like SELECT * FROM users? Enter for none", ""}}, Needs: []string{"app", "server"}, Does: "Ask its database. --tables lists its tables", Flags: []Flag{
 		{"db", "<name>", "the database, when the app has several"},
 		{"limit", "<n>", "the most rows to show; default " + strconv.Itoa(daemon.SQLLimit)},
 		{"tables", "", "list the tables of the database"},
-		{"write", "", "let the statement change the data: " + build.Name + " asks first and takes a copy"},
-		{"no-copy", "", "with --write: no copy of the database before it"},
+		{"write", "", "let the statement change the data: " + build.Name + " asks first and takes a backup"},
+		{"no-backup", "", "with --write: no backup of the database before it"},
 		flagApp, flagServer, flagYes, flagJSON,
 	}, Run: sqlCommand},
-	{Name: "compose", Needs: []string{"app", "server"}, Does: "The compose file " + build.Name + " runs, to run it elsewhere", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: compose},
+	{Name: "compose", Reads: true, Needs: []string{"app", "server"}, Does: "The compose file " + build.Name + " runs, to run it elsewhere", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: compose},
 	{Name: "update", Needs: []string{"app", "server"}, Does: "Update a catalog app to its newest images. --version 2.15.1 picks one", Flags: []Flag{
 		{"version", "<version>", "the catalog app's new version, like 2.15.1; left out, the newest images of the one it has"},
 		flagApp, flagServer,
@@ -66,7 +66,7 @@ func removeApp(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
 	app := c.App()
 	return onApp(ctx, c, app, func(server string) error {
-		question := fmt.Sprintf("Remove %s from %s? Its containers, images, env and domains go. Its volumes and its copies stay.", app, server)
+		question := fmt.Sprintf("Remove %s from %s? Its containers, images, env and domains go. Its volumes and its backups stay.", app, server)
 		var networks []string
 		for _, network := range networksOf(ctx, server) {
 			if slices.ContainsFunc(network.Apps, func(each daemon.NetworkApp) bool { return each.App == app }) {
@@ -118,30 +118,30 @@ func rollback(ctx context.Context, c *Call) error {
 		if c.JSON() {
 			return printJSON(stdout, result)
 		}
-		done(stdout, "%s runs v%d again, as v%d", app, result.From, result.Release)
+		done(stdout, "%s runs v%d again, as v%d", app, result.From, result.Deploy)
 		return nil
 	})
 }
 
 func rollbackTarget(ctx context.Context, server, app, to string, yes bool) (int, error) {
 	if to != "" {
-		return releaseNumber(to)
+		return deployNumber(to)
 	}
 	on, ok := onTerminal(ctx)
 	if yes || !ok {
 		return 0, nil
 	}
-	releases, err := appReleases(ctx, server, app, os.Stderr)
+	deploys, err := rollbackDeploys(ctx, server, app, os.Stderr)
 	if err != nil {
 		return 0, err
 	}
-	return pickRelease(ctx, on, app, releases, time.Now())
+	return pickDeploy(ctx, on, app, deploys, time.Now())
 }
 
-func appReleases(ctx context.Context, server, app string, stderr io.Writer) ([]daemon.Release, error) {
-	var releases []daemon.Release
-	err := sshAnswer(ctx, server, []string{"releases", app}, nil, stderr, &releases)
-	return releases, err
+func rollbackDeploys(ctx context.Context, server, app string, stderr io.Writer) ([]daemon.RollbackDeploy, error) {
+	var deploys []daemon.RollbackDeploy
+	err := sshAnswer(ctx, server, []string{"rollback-deploys", app}, nil, stderr, &deploys)
+	return deploys, err
 }
 
 func rollBack(ctx context.Context, server, app string, number int, log io.Writer) (daemon.Result, error) {
@@ -149,11 +149,11 @@ func rollBack(ctx context.Context, server, app string, number int, log io.Writer
 	if number > 0 {
 		command = append(command, "--to", strconv.Itoa(number))
 	}
-	return runRelease(ctx, server, command, nil, log, "rolling back "+app)
+	return streamDeploy(ctx, server, command, nil, log, "rolling back "+app)
 }
 
-func pickRelease(ctx context.Context, on tty, app string, releases []daemon.Release, now time.Time) (int, error) {
-	choices, cursor := releaseChoices(releases, now)
+func pickDeploy(ctx context.Context, on tty, app string, deploys []daemon.RollbackDeploy, now time.Time) (int, error) {
+	choices, cursor := deployChoices(deploys, now)
 	if cursor < 0 {
 		return 0, fmt.Errorf("%s has no older deploy to go back to", app)
 	}
@@ -161,29 +161,29 @@ func pickRelease(ctx context.Context, on tty, app string, releases []daemon.Rele
 	if err != nil {
 		return 0, err
 	}
-	return releases[index].Number, nil
+	return deploys[index].Number, nil
 }
 
-func releaseChoices(releases []daemon.Release, now time.Time) (choices []terminal.Choice, cursor int) {
+func deployChoices(deploys []daemon.RollbackDeploy, now time.Time) (choices []terminal.Choice, cursor int) {
 	cursor = -1
-	for index, release := range releases {
-		hint := []string{human.Ago(release.At, now)}
-		if what := release.What(); what != "" {
+	for index, d := range deploys {
+		hint := []string{human.Ago(d.At, now)}
+		if what := d.What(); what != "" {
 			hint = append(hint, what)
 		}
 		switch {
-		case release.Live:
+		case d.Live:
 			hint = append(hint, terminal.State("live"))
-		case release.Before:
+		case d.Before:
 			hint = append(hint, terminal.Muted.Render("the one before"))
 			cursor = index
 		}
-		choices = append(choices, terminal.Choice{Name: "v" + strconv.Itoa(release.Number), Hint: strings.Join(hint, "  ")})
+		choices = append(choices, terminal.Choice{Name: "v" + strconv.Itoa(d.Number), Hint: strings.Join(hint, "  ")})
 	}
 	return choices, cursor
 }
 
-func releaseNumber(text string) (int, error) {
+func deployNumber(text string) (int, error) {
 	number, err := strconv.Atoi(strings.TrimPrefix(text, "v"))
 	if err != nil || number < 1 {
 		return 0, fmt.Errorf("%q is not a deploy: name one like v3", text)
@@ -199,7 +199,7 @@ func restart(ctx context.Context, c *Call) error {
 		if err != nil {
 			return err
 		}
-		done(stdout, "%s runs v%d", app, result.Release)
+		done(stdout, "%s runs v%d", app, result.Deploy)
 		return nil
 	})
 }
@@ -217,7 +217,7 @@ func stop(ctx context.Context, c *Call) error {
 }
 
 func restartApp(ctx context.Context, server, app string, log io.Writer) (daemon.Result, error) {
-	return runRelease(ctx, server, []string{"restart", app}, nil, log, "starting "+app)
+	return streamDeploy(ctx, server, []string{"restart", app}, nil, log, "starting "+app)
 }
 
 func logs(ctx context.Context, c *Call) error {
@@ -347,10 +347,15 @@ func execCommand(ctx context.Context, c *Call) error {
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, raw(stdout), os.Stderr
 		err := cmd.Run()
 		var exit *exec.ExitError
-		if errors.As(err, &exit) {
-			return exitCode(exit.ExitCode())
+		if !errors.As(err, &exit) {
+			return err
 		}
-		return err
+		if exit.ExitCode() == otherVersionCode {
+			if info, err := probe(ctx, server); err == nil && info.version != build.Version {
+				return otherVersion(server)
+			}
+		}
+		return exitCode(exit.ExitCode())
 	})
 }
 

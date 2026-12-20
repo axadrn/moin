@@ -150,7 +150,7 @@ func TestNoEnvValueLeaks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	base := filepath.Join(a.releaseDir(app, 4), "base.json")
+	base := filepath.Join(a.deployDir(app, 4), "base.json")
 	body, err := os.ReadFile(base)
 	if err != nil {
 		t.Fatal(err)

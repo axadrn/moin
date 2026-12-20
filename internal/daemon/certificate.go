@@ -112,12 +112,12 @@ func runsOutSoon(certificate *x509.Certificate, now time.Time) bool {
 	return certificate.Subject.CommonName != "TRAEFIK DEFAULT CERT" && certificate.NotAfter.Sub(now) < certificateLate
 }
 
-func (a *apps) certificateAlerts(ctx context.Context, server string) map[string]alert.Message {
-	alerts := map[string]alert.Message{}
+func (a *apps) certificateProblems(ctx context.Context, server string) map[string]alert.Message {
+	problems := map[string]alert.Message{}
 	for _, need := range a.certificateNeeds(ctx) {
-		alerts["certificate/"+need.domain] = alert.Message{Server: server, App: need.app, Title: need.title(), Text: "The proxy did not renew it. Does the domain still point to this server? " + appCommand(need.app, "domain")}
+		problems["certificate/"+need.domain] = alert.Message{Server: server, App: need.app, Title: need.title(), Text: "The proxy did not renew it. Does the domain still point to this server? " + appCommand(need.app, "domain")}
 	}
-	return alerts
+	return problems
 }
 
 func (a *apps) certificateStatusNeeds(ctx context.Context) []Need {

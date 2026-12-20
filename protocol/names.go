@@ -11,23 +11,23 @@ var appName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
 func ValidAppName(name string) bool { return appName.MatchString(name) }
 
-const CopyIDLayout = "20060102T150405Z"
+const BackupIDLayout = "20060102T150405Z"
 
-var copyID = regexp.MustCompile(`^\d{8}T\d{6}Z-\d{6}$`)
+var backupID = regexp.MustCompile(`^\d{8}T\d{6}Z-\d{6}$`)
 
-func NewCopyID(at time.Time) string {
-	return at.UTC().Format(CopyIDLayout) + "-" + fmt.Sprintf("%06d", 1+rand.IntN(999999))
+func NewBackupID(at time.Time) string {
+	return at.UTC().Format(BackupIDLayout) + "-" + fmt.Sprintf("%06d", 1+rand.IntN(999999))
 }
 
-func CopyTime(id string) (time.Time, bool) {
-	if !copyID.MatchString(id) {
+func BackupTime(id string) (time.Time, bool) {
+	if !backupID.MatchString(id) {
 		return time.Time{}, false
 	}
-	at, err := time.Parse(CopyIDLayout, id[:len(CopyIDLayout)])
+	at, err := time.Parse(BackupIDLayout, id[:len(BackupIDLayout)])
 	return at, err == nil
 }
 
-func ValidCopyID(id string) bool {
-	_, ok := CopyTime(id)
+func ValidBackupID(id string) bool {
+	_, ok := BackupTime(id)
 	return ok
 }

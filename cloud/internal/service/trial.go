@@ -9,20 +9,20 @@ import (
 	"github.com/axadrn/moin/internal/human"
 )
 
-func (ws *Watchers) mailTrials(ctx context.Context) {
-	due, err := ws.store.TrialMailsDue(time.Now())
+func (c *Cloud) mailTrials(ctx context.Context) {
+	due, err := c.store.TrialMailsDue(time.Now())
 	if err != nil {
 		slog.Error("trial mails", "error", err)
 		return
 	}
 	for _, m := range due {
-		message := trialMail(m.Day, m.Workspace.TrialEnds, ws.appURL)
+		message := trialMail(m.Day, m.Workspace.TrialEnds, c.appURL)
 		message.To = m.Workspace.Mail
-		if err := ws.mailer.Send(ctx, message); err != nil {
+		if err := c.mailer.Send(ctx, message); err != nil {
 			slog.Error("trial mail not sent, trying again soon", "workspace", m.Workspace.ID, "error", err)
 			continue
 		}
-		if err := ws.store.TrialMailSent(m.Workspace.ID, m.Day); err != nil {
+		if err := c.store.TrialMailSent(m.Workspace.ID, m.Day); err != nil {
 			slog.Error("trial mail sent, but not noted", "workspace", m.Workspace.ID, "error", err)
 		}
 	}
