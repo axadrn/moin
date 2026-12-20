@@ -181,10 +181,8 @@ moin update
 - `moin update` updates the CLI on your laptop. Then it puts that same version on every server, one after the other, over SSH. Your apps keep running.
 - A server it cannot reach or update, it skips, and goes on with the next. At the end it names each one, says why, and gives the command for it: `moin server update --server my-server`.
 - `moin server update --server my-server` updates only that one server.
-- A server older than v1.0.0-beta.48 is too old for `moin update`. Download moin v1.0.0-beta.48 from [GitHub](https://github.com/axadrn/moin/releases/tag/v1.0.0-beta.48), run its `update --server my-server`, then `moin server update --server my-server` again. Do not uninstall moin or add the server again.
 - Once an hour at most the CLI asks GitHub for the newest release, and says so when one is out. You decide when. `MOIN_NO_UPDATE_CHECK=1` turns it off, on your laptop. [New versions](/docs/cli#new-versions)
 - Your CLI and your servers run one version. Before each command, the server checks that its moin is the CLI's version. Another version refuses, and the CLI says: run `moin update`. `moin update` itself always works. This check keeps both sides in step. It is no security control: who has SSH to the server as root can run anything there anyway.
-- A server may still name a backup key of the old kind in `/etc/moin/config.yml`. moin has not used it since v1.0.0-beta.48: backups since then open only with the server's own key. The new version refuses that line, so the update makes you a new key first. On a terminal it asks, shows the new key once, then asks you to paste it back. Say no, and the server keeps its version. Until it is updated, the CLI runs no command on it. moin cloud's pages show the version of each server.
 - A server that runs an older moin than the newest release is outdated. `moin server`, the terminal UI and moin cloud's pages say so.
 
 Each release is signed. moin checks the signature before it installs anything. The signing key never leaves a protected place in GitHub: only a release tag reaches it, and only after a maintainer approves.

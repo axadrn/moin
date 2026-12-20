@@ -224,7 +224,7 @@ eventually 60 "v1 answers again" "shop v1" get "$shop_url/"
 
 step "3. Backups into a bucket on second, restore, undo"
 wait "$second_pid" || fail "second could not be set up" "$(cat "$work/second.log")"
-pass "second runs SeaweedFS, a webhook and Caddy"
+pass "second runs SeaweedFS"
 set_bucket prod
 refuse "without a terminal it shows no backup key" "AGE-SECRET-KEY" echo "$out"
 said "and says how to make one" "backup set --server prod --new-key"
@@ -405,12 +405,6 @@ if [ "${E2E_STARTERS:-1}" = 0 ]; then
 else
     SERVERS= "$here/starters.sh" || fail "every starter guide works as written"
 fi
-
-step "Coming, and added here when they land"
-skip "moin server secure --server prod, then moin daemon unlock from the console" "being built"
-skip "public SSH closed after the first deploy" "being built"
-skip "moin follow add --repo <url> --branch main --app $shop --server prod" "being built"
-skip "a write-only backup at moin cloud" "being built"
 
 echo
 echo "All steps passed in $(elapsed)."

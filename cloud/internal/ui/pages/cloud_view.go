@@ -96,15 +96,15 @@ func serverNote(server model.ServerView) string {
 	return server.Version + " · " + server.State
 }
 
-func needsYou(base string, servers []model.ServerView) []components.NoticeLine {
+func needsYou(servers []model.ServerView) []components.NoticeLine {
 	var lines []components.NoticeLine
 	for _, server := range servers {
 		switch n := len(server.NeedsYou()); n {
 		case 0:
 		case 1:
-			lines = append(lines, components.NoticeLine{Text: server.Name + ": 1 thing needs you", Href: serverHref(base, server.Name)})
+			lines = append(lines, components.NoticeLine{Text: server.Name + ": 1 thing needs you", Href: serverHref(server.Name)})
 		default:
-			lines = append(lines, components.NoticeLine{Text: server.Name + ": " + strconv.Itoa(n) + " things need you", Href: serverHref(base, server.Name)})
+			lines = append(lines, components.NoticeLine{Text: server.Name + ": " + strconv.Itoa(n) + " things need you", Href: serverHref(server.Name)})
 		}
 	}
 	return lines
@@ -136,8 +136,8 @@ func reportedLine(server model.ServerView) string {
 	return server.Version + " · " + server.Reported
 }
 
-func serverHref(base, name string) string {
-	return base + "/servers/" + name
+func serverHref(name string) string {
+	return "/cloud/servers/" + name
 }
 
 func appState(app model.AppView) components.State {

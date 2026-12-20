@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/netip"
 	neturl "net/url"
-	"slices"
 	"strings"
 	"time"
 
@@ -119,10 +118,8 @@ func checkURL(address string) error {
 	if parsed.Scheme == "https" || parsed.Scheme == "http" && PlainHTTP(parsed.Hostname()) {
 		return nil
 	}
-	return fmt.Errorf("the cloud url %q must start with https:// (http:// only to this machine or a tailnet address)", address)
+	return fmt.Errorf("the cloud url %q must start with https:// (http:// only to this machine)", address)
 }
-
-var tailnets = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fd7a:115c:a1e0::/48")}
 
 func PlainHTTP(host string) bool {
 	if host == "localhost" {
@@ -140,8 +137,7 @@ func PlainHTTP(host string) bool {
 		if err != nil {
 			return false
 		}
-		ip = ip.Unmap()
-		if !ip.IsLoopback() && !slices.ContainsFunc(tailnets, func(tailnet netip.Prefix) bool { return tailnet.Contains(ip) }) {
+		if !ip.Unmap().IsLoopback() {
 			return false
 		}
 	}

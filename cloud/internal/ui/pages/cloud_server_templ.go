@@ -85,7 +85,7 @@ func CloudServer(p CloudServerProps) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = Server(ServerProps{Server: p.Server, Outages: p.Outages, Base: "/cloud"}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = Server(p.ServerProps).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

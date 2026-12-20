@@ -66,7 +66,7 @@ Legal basis: the contract with you (Art. 6(1)(b) GDPR).
 
 A server you connect to moin cloud gets a token. We store the server's name and the token as a hash. The server then sends a status report every minute. moin cloud keeps:
 
-- **The newest report** of each server: its name and moin version, the name, deploy, domains and state of each app, the name and kind of each database, when its last backup and its last restore check ran, whether they worked and the error if not, and how many connections the server's firewall dropped.
+- **The newest report** of each server: its name and moin version, the name, deploy, domains and state of each app, the name and kind of each database, and when its last backup and its last restore check ran, whether they worked and the error if not.
 - **When the last report came**, so it notices when a server goes silent.
 - **The history**: outages of servers and domains and the results of restore checks, the last 100 of each.
 - **Where alerts go**: your mail address, and any other target you add.

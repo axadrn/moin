@@ -48,7 +48,6 @@ func New(cfg *config.Config, cloud *handler.Cloud) (http.Handler, error) {
 	mux.HandleFunc("GET /catalog/{slug}", catalogPages.Show)
 	mux.HandleFunc("GET /catalog/{slug}/logo", catalogPages.Logo)
 	mux.HandleFunc("GET /kill-your-saas-subscriptions", handler.Kill(texts, entries))
-	mux.Handle("GET /kill-your-subscriptions", http.RedirectHandler("/kill-your-saas-subscriptions", http.StatusMovedPermanently))
 	mux.HandleFunc("GET /compare", handler.CompareIndex)
 	mux.HandleFunc("GET /compare/{name}", handler.Compare)
 	mux.HandleFunc("GET /brand", handler.Brand)
@@ -106,7 +105,6 @@ func assetRoutes(mux *http.ServeMux, development bool) {
 	serve := http.FileServerFS(files)
 	versioned := "/assets/" + build.Version + "/"
 	forever := "public, max-age=31536000, immutable"
-	mux.Handle("GET /assets/", cached(development, "", http.StripPrefix("/assets/", serve)))
 	mux.Handle("GET "+versioned, cached(development, forever, http.StripPrefix(versioned, serve)))
 	mux.Handle("GET "+versioned+"components/", cached(development, forever, http.StripPrefix(versioned+"components/", http.FileServerFS(look))))
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {

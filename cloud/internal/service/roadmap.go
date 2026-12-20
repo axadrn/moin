@@ -16,7 +16,7 @@ var roadmapEntry = regexp.MustCompile(`^- (?:\*\*(.+?)\*\*[\s:,]*)?(.*)$`)
 var roadmapLink = regexp.MustCompile(`\s*\[[^\]]+\]\(([^)\s]+)\)$`)
 
 func ReadRoadmap(files fs.FS) (model.Roadmap, error) {
-	source, err := fs.ReadFile(files, "docs/roadmap.md")
+	source, err := fs.ReadFile(files, "roadmap.md")
 	if err != nil {
 		return model.Roadmap{}, fmt.Errorf("read roadmap: %w", err)
 	}

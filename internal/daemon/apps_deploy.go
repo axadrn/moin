@@ -283,7 +283,7 @@ func (a *apps) writeCompose(ctx context.Context, d *deployRun) error {
 	if err != nil {
 		return err
 	}
-	err = a.pinFile(ctx, d.start, d.composeJSON)
+	err = a.pinFile(d.start, d.composeJSON)
 	if err != nil {
 		return err
 	}
@@ -420,7 +420,6 @@ func (a *apps) startPreviousAgain(ctx context.Context, d *deployRun, previous in
 	}
 	d.logf("starting v%d again", previous)
 	previousFile := filepath.Join(a.deployDir(start.App, previous), "compose.json")
-	_ = a.pinFile(ctx, start, previousFile)
 	rollbackErr := a.upApp(ctx, start.App, previousFile, a.live(start.App), d.logf, "up", "-d", "--remove-orphans")
 	if err := a.connectProxy(ctx); err != nil {
 		d.logf("connect the proxy: %s", err)

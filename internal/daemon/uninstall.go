@@ -54,10 +54,6 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 			for _, volume := range a.volumeNames(app) {
 				_, _ = a.output(ctx, "docker", "volume", "rm", "-f", volume)
 			}
-			volumes, _ := a.output(ctx, "docker", "volume", "ls", "-q", "--filter", "name="+ourName+"-restore-"+app+"-")
-			for _, volume := range strings.Fields(volumes) {
-				_, _ = a.output(ctx, "docker", "volume", "rm", "-f", volume)
-			}
 		}
 		logf("removing the proxy, the tunnel and the firewall")
 		_, _ = a.output(ctx, "docker", "rm", "-f", proxyName)

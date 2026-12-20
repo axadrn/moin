@@ -3,7 +3,6 @@ package model
 import "slices"
 
 type CloudView struct {
-	Name     string
 	NeedsYou []string
 	Servers  []ServerView
 	Outages  []OutageView

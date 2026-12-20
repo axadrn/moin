@@ -1,8 +1,6 @@
 ---
 title: "Roadmap"
 description: "What moin does today. What comes next. What comes later. No dates."
-group: "Reference"
-order: 6
 ---
 
 moin is in beta. It runs real sites today. There are no dates.

@@ -33,7 +33,7 @@ templ Base(props ...SEOProps) {
 			<link rel="preload" href={ components.AssetURL("/assets/components/fonts/geist/geist-variable.woff2") } as="font" type="font/woff2" crossorigin/>
 			<link href={ components.AssetURL("/assets/components/css/components.css") } rel="stylesheet"/>
 			<link href={ components.AssetURL("/assets/css/site.css") } rel="stylesheet"/>
-			<meta name="htmx-config" content={ `{"history":"reload","inlineScriptNonce":"` + templ.GetNonce(ctx) + `"}` }/>
+			<meta name="htmx-config" content={ `{"inlineScriptNonce":"` + templ.GetNonce(ctx) + `"}` }/>
 			<script src={ components.AssetURL("/assets/js/htmx-4.0.0.min.js") }></script>
 			<script defer nonce={ templ.GetNonce(ctx) } src={ components.AssetURL("/assets/js/site.js") }></script>
 			<script type="speculationrules" nonce={ templ.GetNonce(ctx) }>
@@ -54,9 +54,7 @@ templ seo(props SEOProps) {
 	{{ appName := build.Name }}
 	{{ appTagline := model.Tagline }}
 	{{ fullTitle := props.Title + " · " + appName }}
-	@templ.Fragment("seo-title") {
-		<title id="page-title" hx-swap-oob="true">{ fullTitle }</title>
-	}
+	<title>{ fullTitle }</title>
 	<meta name="description" content={ props.Description }/>
 	<meta name="author" content={ appName }/>
 	if props.NoIndex {
@@ -67,9 +65,7 @@ templ seo(props SEOProps) {
 	<link rel="canonical" href={ baseURL + props.Path }/>
 	<link rel="describedby" href="/llms.txt"/>
 	if props.MarkdownPath != "" {
-		@templ.Fragment("seo-markdown") {
-			<link id="seo-markdown" rel="alternate" type="text/markdown" href={ props.MarkdownPath } hx-swap-oob="outerHTML"/>
-		}
+		<link rel="alternate" type="text/markdown" href={ props.MarkdownPath }/>
 	}
 	<meta property="og:title" content={ fullTitle }/>
 	<meta property="og:description" content={ props.Description }/>

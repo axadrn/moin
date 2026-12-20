@@ -62,4 +62,4 @@ So moin has no roles. The line is simple: a key is root, or it is not there. The
 
 ## What is coming
 
-A log of who did what: which key deployed, rolled back or restored, and when. [Roadmap](/docs/roadmap)
+A log of who did what: which key deployed, rolled back or restored, and when. [Roadmap](/roadmap)
