@@ -425,6 +425,7 @@ func moveBucketBackups(ctx context.Context, out io.Writer) error {
 	}
 	slices.Sort(old)
 	kept := 0
+	var failed []error
 	for _, key := range old {
 		target, _ := movedBackupKey(prefix, key)
 		if !existing[target] {
@@ -434,7 +435,8 @@ func moveBucketBackups(ctx context.Context, out io.Writer) error {
 				CopySource: aws.String(copySource(bucket.Bucket, key)),
 			})
 			if err != nil {
-				return fmt.Errorf("copy %s: %w", key, bucketError{err})
+				failed = append(failed, fmt.Errorf("copy %s: %w", key, bucketError{err}))
+				continue
 			}
 			existing[target] = true
 		}
@@ -444,13 +446,13 @@ func moveBucketBackups(ctx context.Context, out io.Writer) error {
 			continue
 		}
 		if err != nil {
-			return fmt.Errorf("delete %s: %w", key, bucketError{err})
+			failed = append(failed, fmt.Errorf("delete %s: %w", key, bucketError{err}))
 		}
 	}
 	if kept > 0 {
-		fmt.Fprintf(out, "%d locked backups stay in their old copies/ folders under %s, and are in backups/ too. Delete the copies/ folders once their lock ends\n", kept, prefix)
+		fmt.Fprintf(out, "%d old backups could not be deleted, locked or not allowed by the key. They are in backups/ too. Delete the copies/ folders under %s once you can\n", kept, prefix)
 	}
-	return nil
+	return errors.Join(failed...)
 }
 
 func movedBackupKey(prefix, key string) (string, bool) {

@@ -503,7 +503,7 @@ func TestUpgradeMovesBucketBackups(t *testing.T) {
 		if err := UpgradeHere(t.Context(), t.TempDir(), &out); err != nil {
 			t.Fatal(err)
 		}
-		if out.String() != "2 locked backups stay in their old copies/ folders under moin/prod/, and are in backups/ too. Delete the copies/ folders once their lock ends\n" {
+		if out.String() != "2 old backups could not be deleted, locked or not allowed by the key. They are in backups/ too. Delete the copies/ folders under moin/prod/ once you can\n" {
 			t.Fatalf("locked output = %q", out.String())
 		}
 	}
