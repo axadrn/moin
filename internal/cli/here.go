@@ -51,10 +51,6 @@ func here(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer)
 	if len(args) == 0 {
 		return errors.New(build.Name + " here runs on a server, for the CLI on your computer")
 	}
-	return hereCommand(ctx, args, stdin, stdout)
-}
-
-func hereCommand(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	signal.Ignore(syscall.SIGPIPE)
 	stdout = raw(stdout)
 	daemon.LogToJournal()

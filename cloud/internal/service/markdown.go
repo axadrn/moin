@@ -48,15 +48,6 @@ func NewParser() *Parser {
 	}
 }
 
-func (p *Parser) Parse(source []byte) ([]byte, error) {
-	var buf bytes.Buffer
-	err := p.md.Convert(source, &buf)
-	if err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
-}
-
 func (p *Parser) ParseParts(sources [][]byte) ([][]byte, error) {
 	ids := parser.NewContext().IDs()
 	parts := make([][]byte, 0, len(sources))

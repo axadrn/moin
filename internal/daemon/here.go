@@ -2,8 +2,6 @@ package daemon
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -155,11 +153,7 @@ func ExecHere(ctx context.Context, dir, app, service string, tty bool, argv []st
 }
 
 func (a *apps) newStart(app string) protocol.DeployStart {
-	return protocol.DeployStart{
-		DeployID: newDeployID(),
-		App:      app,
-		Source:   "apply",
-	}
+	return protocol.DeployStart{App: app, Source: "apply"}
 }
 
 func (a *apps) deployHere(ctx context.Context, b *backups, start protocol.DeployStart, out io.Writer) (Result, error) {
@@ -198,9 +192,6 @@ func (a *apps) reachable(detected protocol.Detected) []string {
 }
 
 func (a *apps) receiveSource(source io.Reader) (string, error) {
-	if source == nil {
-		return "", errors.New("no source")
-	}
 	if err := os.MkdirAll(a.tempDir(), 0o700); err != nil {
 		return "", err
 	}
@@ -226,9 +217,6 @@ func (a *apps) pinImage(ctx context.Context, app, image string) (string, error) 
 		return "", fmt.Errorf("image %s is not on the server: %w", image, err)
 	}
 	id = strings.TrimPrefix(strings.TrimSpace(id), "sha256:")
-	if len(id) < 12 {
-		return "", fmt.Errorf("image %s has no ID", image)
-	}
 	pinned := app + ":" + id[:12]
 	if _, err := a.output(ctx, "docker", "tag", "--", image, pinned); err != nil {
 		return "", err
@@ -245,8 +233,6 @@ func (a *apps) catalogEnv(app string, domains *protocol.Domains) error {
 	if len(domains.Domains) > 0 {
 		host = domains.Domains[0]
 	}
-	a.envMu.Lock()
-	defer a.envMu.Unlock()
 	env, err := a.env(app)
 	if err != nil {
 		return err
@@ -277,7 +263,7 @@ func UpdateAppHere(ctx context.Context, dir, app, version string, out io.Writer)
 	}
 	old, _ := os.ReadFile(a.envFile(app))
 	if version != "" {
-		if _, err := a.setEnv(protocol.EnvSet{App: app, Set: map[string]string{catalog.VersionVar: version}}); err != nil {
+		if _, err := a.saveEnv(app, func(env map[string]string) { env[catalog.VersionVar] = version }); err != nil {
 			return Result{}, err
 		}
 	}
@@ -332,12 +318,6 @@ func (a *apps) hasApps() bool {
 		}
 	}
 	return false
-}
-
-func newDeployID() string {
-	b := make([]byte, 8)
-	_, _ = rand.Read(b)
-	return hex.EncodeToString(b)
 }
 
 func firstIPv4() string {

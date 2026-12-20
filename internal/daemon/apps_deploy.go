@@ -91,16 +91,11 @@ func (a *apps) runDeploy(ctx context.Context, b *backups, deploy *protocol.Deplo
 	if err := protocol.CheckName(deploy.App); err != nil {
 		return protocol.Detected{}, err
 	}
-	if deploy.Number < 0 {
-		return protocol.Detected{}, errors.New("invalid deploy number")
-	}
 	defer a.lock(deploy.App)()
 	if err := a.checkPrefixVolumes(deploy.App); err != nil {
 		return protocol.Detected{}, err
 	}
-	if deploy.Number == 0 {
-		deploy.Number = a.nextNumber(deploy.App)
-	}
+	deploy.Number = a.nextNumber(deploy.App)
 	defer func() {
 		if err != nil {
 			a.markFailed(deploy.App, deploy.Number)
@@ -275,7 +270,7 @@ func (a *apps) reuseRunningDeploy(ctx context.Context, d *deployRun) error {
 	if d.start.Image == "" {
 		d.start.Image = d.detected.Image
 	}
-	return a.rebuildMissing(ctx, d)
+	return nil
 }
 
 func (a *apps) writeCompose(ctx context.Context, d *deployRun) error {
@@ -419,7 +414,7 @@ func (a *apps) backupDataBefore(ctx context.Context, b *backups, d *deployRun) e
 func (a *apps) startPreviousAgain(ctx context.Context, d *deployRun, previous int, startErr error) error {
 	start := d.start
 	stop := func() { _ = a.compose(ctx, start.App, d.composeJSON, d.logf, "stop") }
-	if previous <= 0 || previous == start.Number {
+	if previous <= 0 {
 		stop()
 		return startErr
 	}
@@ -543,31 +538,6 @@ func (a *apps) stable(ctx context.Context, state func() (bool, string)) (bool, e
 	}
 }
 
-func (a *apps) rebuildMissing(ctx context.Context, d *deployRun) error {
-	replaced := d.start.Image != ""
-	services, _ := d.config["services"].(map[string]any)
-	for name, item := range services {
-		service, _ := item.(map[string]any)
-		build, _ := service["build"].(map[string]any)
-		image := d.running[name]
-		if build == nil || image == "" || (replaced && name == d.detected.Service) {
-			continue
-		}
-		_, err := a.output(ctx, "docker", "image", "inspect", "--format", "{{.Id}}", image)
-		if err == nil {
-			continue
-		}
-		source, _ := build["context"].(string)
-		_, err = os.Stat(source)
-		if source == "" || err != nil {
-			return fmt.Errorf("image %s of service %s is gone from the server, and so is the source to build it: deploy again with %s", image, name, deployAgain(d.start))
-		}
-		d.logf("image %s of service %s is gone from the server: building it again from the kept source", image, name)
-		delete(d.running, name)
-	}
-	return nil
-}
-
 func (a *apps) pinImages(ctx context.Context, d *deployRun) error {
 	app := d.start.App
 	config, err := readJSON(d.composeJSON)
@@ -679,9 +649,6 @@ const (
 )
 
 func (a *apps) markFailed(app string, number int) {
-	if !protocol.ValidName(app) || number < 1 {
-		return
-	}
 	dir := a.deployDir(app, number)
 	if _, err := os.Stat(dir); err != nil || number == a.current(app) {
 		return

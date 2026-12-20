@@ -232,10 +232,6 @@ func backupSchedule(ctx context.Context, server, app string, set daemon.Schedule
 	return schedule, err
 }
 
-func appBackups(ctx context.Context, server, app string, stderr io.Writer) ([]protocol.DatabaseBackup, error) {
-	return backupsFrom(ctx, server, app, "", stderr)
-}
-
 func backupsFrom(ctx context.Context, server, app, from string, stderr io.Writer) ([]protocol.DatabaseBackup, error) {
 	var databases []protocol.DatabaseBackup
 	err := sshAnswer(ctx, server, []string{"backups", app, "--from", from}, nil, stderr, &databases)
@@ -305,8 +301,8 @@ func backupsAdd(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
 	app := c.App()
 	return onApp(ctx, c, app, func(server string) error {
-		backedUp, err := backupNow(ctx, server, app, os.Stderr)
-		if err != nil {
+		var backedUp []daemon.BackedUp
+		if err := sshAnswer(ctx, server, []string{"backup", app}, nil, os.Stderr, &backedUp); err != nil {
 			return err
 		}
 		if c.JSON() {
@@ -317,12 +313,6 @@ func backupsAdd(ctx context.Context, c *Call) error {
 		}
 		return nil
 	})
-}
-
-func backupNow(ctx context.Context, server, app string, said io.Writer) ([]daemon.BackedUp, error) {
-	var backedUp []daemon.BackedUp
-	err := sshAnswer(ctx, server, []string{"backup", app}, nil, said, &backedUp)
-	return backedUp, err
 }
 
 func askBackupKey(ctx context.Context, stdin io.Reader, question string) (*age.HybridIdentity, error) {
@@ -373,9 +363,6 @@ func printServerBackups(stdout io.Writer, each serverBackups) {
 }
 
 func shortKey(public string) string {
-	if len(public) <= 40 {
-		return public
-	}
 	return public[:20] + "…" + public[len(public)-12:]
 }
 
@@ -508,8 +495,8 @@ func confirmBackupKey(ctx context.Context, server, keyFile string, stdin io.Read
 	if key.Recipient().String() != has.Public {
 		return fmt.Errorf("this is not the backup key of %s. Its public half is %s", server, shortKey(has.Public))
 	}
-	backup, err := keyBackup(ctx, server)
-	if err != nil {
+	var backup *daemon.KeyBackup
+	if err := sshJSON(ctx, server, []string{"bucket", "key", "backup"}, nil, &backup); err != nil {
 		return err
 	}
 	if backup != nil {
@@ -526,14 +513,6 @@ func confirmBackupKey(ctx context.Context, server, keyFile string, stdin io.Read
 	}
 	done(stdout, "Your key opens every backup of %s", server)
 	return nil
-}
-
-func keyBackup(ctx context.Context, server string) (*daemon.KeyBackup, error) {
-	var answer *daemon.KeyBackup
-	if err := sshJSON(ctx, server, []string{"bucket", "key", "backup"}, nil, &answer); err != nil {
-		return nil, err
-	}
-	return answer, nil
 }
 
 func fetchAndOpen(ctx context.Context, server string, backup daemon.KeyBackup, key age.Identity) error {

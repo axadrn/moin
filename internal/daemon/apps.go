@@ -3,7 +3,6 @@ package daemon
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -20,8 +19,7 @@ const (
 )
 
 type apps struct {
-	dir   string
-	envMu sync.Mutex
+	dir string
 
 	mu    sync.Mutex
 	locks map[string]*sync.Mutex
@@ -101,14 +99,7 @@ func (a *apps) remove(ctx context.Context, app string) ([]string, error) {
 }
 
 func (a *apps) stop(ctx context.Context, app string) error {
-	if err := protocol.CheckName(app); err != nil {
-		return err
-	}
 	defer a.lock(app)()
-	current := a.current(app)
-	if current == 0 {
-		return errors.New("the app has no deploy on this server")
-	}
 	if _, err := a.output(ctx, "docker", a.composeArgs(app, a.composeJSON(app), "stop")...); err != nil {
 		return err
 	}

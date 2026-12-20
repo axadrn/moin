@@ -14,8 +14,8 @@ import (
 )
 
 func TestSQL(t *testing.T) {
-	postgres := protocol.Database{Path: protocol.PostgresKey("db"), Kind: protocol.DatabasePostgres, Service: "db"}
-	mysql := protocol.Database{Path: protocol.MySQLKey("db"), Kind: protocol.DatabaseMySQL, Service: "db"}
+	postgres := protocol.Database{Path: protocol.ServiceKey(protocol.DatabasePostgres, "db"), Kind: protocol.DatabasePostgres, Service: "db"}
+	mysql := protocol.Database{Path: protocol.ServiceKey(protocol.DatabaseMySQL, "db"), Kind: protocol.DatabaseMySQL, Service: "db"}
 	for _, engine := range []struct {
 		image       string
 		database    protocol.Database

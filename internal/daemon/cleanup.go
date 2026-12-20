@@ -5,13 +5,10 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/axadrn/moin/internal/human"
 )
 
 const (
@@ -95,8 +92,6 @@ func (a *apps) cleanup(ctx context.Context, locked string) {
 		return
 	}
 	present := strings.Fields(listed)
-	var freed int64
-	removed := 0
 	for _, app := range a.names() {
 		if _, err := os.Stat(a.deploysDir(app)); err != nil {
 			continue
@@ -112,13 +107,9 @@ func (a *apps) cleanup(ctx context.Context, locked string) {
 		state, _ := a.load(app)
 		remove, keep := unusedImages(state.Images, a.deployImages(app), inContainers, present)
 		for _, image := range remove {
-			size := a.imageSize(ctx, image)
 			if _, err := a.output(ctx, "docker", "image", "rm", image); err != nil {
 				keep = append(keep, image)
-				continue
 			}
-			freed += size
-			removed++
 		}
 		slices.Sort(keep)
 		err := a.change(app, func(state *App) error {
@@ -130,42 +121,8 @@ func (a *apps) cleanup(ctx context.Context, locked string) {
 		}
 		unlock()
 	}
-	out, err := a.output(ctx, "docker", "image", "prune", "-f")
-	if err == nil {
-		freed += reclaimed(out)
-	}
-	out, err = a.output(ctx, "docker", "builder", "prune", "-f", "--filter", "until="+buildCacheAge)
-	if err == nil {
-		freed += reclaimed(out)
-	}
-	if freed > 0 || removed > 0 {
-		slog.Info("cleanup: freed disk", "freed", human.Size(float64(freed)), "images", removed)
-	}
-}
-
-func (a *apps) imageSize(ctx context.Context, image string) int64 {
-	out, err := a.output(ctx, "docker", "image", "inspect", "-f", "{{.Size}}", image)
-	if err != nil {
-		return 0
-	}
-	size, _ := strconv.ParseInt(strings.TrimSpace(out), 10, 64)
-	return size
-}
-
-var reclaimedPattern = regexp.MustCompile(`(?m)^Total(?: reclaimed space)?:\s*([0-9.]+)\s*([kKMGT]?i?B)\s*$`)
-
-func reclaimed(out string) int64 {
-	match := reclaimedPattern.FindStringSubmatch(out)
-	if match == nil {
-		return 0
-	}
-	value, err := strconv.ParseFloat(match[1], 64)
-	if err != nil {
-		return 0
-	}
-	unit := strings.ToUpper(strings.TrimSuffix(strings.TrimSuffix(match[2], "B"), "i"))
-	multiplier := map[string]float64{"": 1, "K": 1e3, "M": 1e6, "G": 1e9, "T": 1e12}[unit]
-	return int64(value * multiplier)
+	_, _ = a.output(ctx, "docker", "image", "prune", "-f")
+	_, _ = a.output(ctx, "docker", "builder", "prune", "-f", "--filter", "until="+buildCacheAge)
 }
 
 func (a *apps) cleanups(ctx context.Context) {

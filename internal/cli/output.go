@@ -91,11 +91,7 @@ func printError(w io.Writer, err error) {
 	if isTTY(w) {
 		width = terminalWidth()
 	}
-	fmt.Fprintln(w, strings.Join(terminal.Hang(terminal.Failed(""), commands(w, explain(err)), width), "\n"))
-}
-
-func explain(err error) string {
-	return err.Error()
+	fmt.Fprintln(w, strings.Join(terminal.Hang(terminal.Failed(""), commands(w, err.Error()), width), "\n"))
 }
 
 func printJSON(w io.Writer, value any) error {

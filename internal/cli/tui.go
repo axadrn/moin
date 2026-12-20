@@ -31,7 +31,6 @@ func openTUI(ctx context.Context, stdout io.Writer) error {
 		Status:          quietStatus,
 		Backups:         tuiBackups,
 		RollbackDeploys: rollbackDeploys,
-		Explain:         explain,
 		Unreachable:     unreachable,
 		Check:           checkLine,
 	})

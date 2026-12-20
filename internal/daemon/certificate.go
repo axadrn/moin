@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"net"
 	"slices"
 	"strings"
 	"time"
@@ -62,7 +61,7 @@ func verifyCertificate(ctx context.Context, host string) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	dialer := tls.Dialer{Config: &tls.Config{ServerName: host}}
-	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort("127.0.0.1", envOr("HTTPS_PORT", "443")))
+	conn, err := dialer.DialContext(ctx, "tcp", "127.0.0.1:443")
 	if err != nil {
 		return err
 	}
@@ -100,7 +99,7 @@ func servedCertificate(ctx context.Context, domain string) *x509.Certificate {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	dialer := tls.Dialer{Config: &tls.Config{ServerName: domain, InsecureSkipVerify: true}}
-	conn, err := dialer.DialContext(ctx, "tcp", net.JoinHostPort("127.0.0.1", envOr("HTTPS_PORT", "443")))
+	conn, err := dialer.DialContext(ctx, "tcp", "127.0.0.1:443")
 	if err != nil {
 		return nil
 	}

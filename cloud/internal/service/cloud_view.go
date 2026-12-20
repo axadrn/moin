@@ -63,13 +63,13 @@ func (w *WorkspaceCloud) serverView(name string, now time.Time) model.ServerView
 	if srv == nil {
 		return model.ServerView{Name: name, State: "no report yet", Problem: &model.Need{What: "No report yet.", Command: connectLine(name)}}
 	}
-	server := model.ServerView{Name: name, Version: srv.Report.Version, State: "last report " + ago(now, srv.Received), Reported: human.Ago(srv.Received, now)}
+	server := model.ServerView{Name: name, Version: srv.Report.Version, State: "last report " + human.Ago(srv.Received, now), Reported: human.Ago(srv.Received, now)}
 	if build.NewerVersion(w.latest, srv.Report.Version) {
 		server.Outdated, server.Latest = true, w.latest
 	}
 	if srv.Silent {
 		server.Silent = true
-		server.Problem = &model.Need{What: "Stopped reporting " + ago(now, srv.Received) + ".", Command: "ssh " + name}
+		server.Problem = &model.Need{What: "Stopped reporting " + human.Ago(srv.Received, now) + ".", Command: "ssh " + name}
 	} else {
 		var apps []string
 		for _, app := range srv.Report.Apps {
@@ -154,10 +154,10 @@ func shortReason(reason, domain string) string {
 func databaseLine(server, app string, db report.Database, now time.Time) model.LineView {
 	backedUp, proven := "No backup yet.", "Restore not proven yet."
 	if !db.LastBackup.IsZero() {
-		backedUp = "Backed up " + ago(now, db.LastBackup) + "."
+		backedUp = "Backed up " + human.Ago(db.LastBackup, now) + "."
 	}
 	if !db.CheckedBackup.IsZero() {
-		proven = "Restore proven " + ago(now, db.CheckedBackup) + "."
+		proven = "Restore proven " + human.Ago(db.CheckedBackup, now) + "."
 	}
 	line := model.LineView{Name: db.Name + " (" + db.Kind + ")", State: backedUp + " " + proven}
 	what := databaseName(db.Name, app)
@@ -165,8 +165,8 @@ func databaseLine(server, app string, db report.Database, now time.Time) model.L
 		line.Problem = &model.Need{What: "No backup of " + what + " yet.", Command: build.Name + " backup set --server " + server + " --bucket <name>"}
 	}
 	if !db.LastCheck.IsZero() && !db.CheckOK {
-		line.State = "Restore check failed " + ago(now, db.LastCheck) + ". " + backedUp
-		line.Problem = &model.Need{What: "The restore check of " + what + " failed " + ago(now, db.LastCheck) + "."}
+		line.State = "Restore check failed " + human.Ago(db.LastCheck, now) + ". " + backedUp
+		line.Problem = &model.Need{What: "The restore check of " + what + " failed " + human.Ago(db.LastCheck, now) + "."}
 	}
 	if db.Error != "" {
 		line.State += " " + human.Period(db.Error)
@@ -182,9 +182,9 @@ func outageLine(o outage, now time.Time) model.OutageView {
 	}
 	line := model.OutageView{Server: o.Server, What: what, From: human.Date(o.Started), Reason: withCode(shortReason(o.Reason, o.Domain), o.Code), Open: o.Ended.IsZero()}
 	if line.Open {
-		line.Lasted = spoken(now.Sub(o.Started)) + " so far"
+		line.Lasted = human.Duration(now.Sub(o.Started)) + " so far"
 	} else {
-		line.Lasted = spoken(o.Ended.Sub(o.Started))
+		line.Lasted = human.Duration(o.Ended.Sub(o.Started))
 	}
 	return line
 }
@@ -200,11 +200,4 @@ func checkLine(server, app, database string, c report.Check) model.CheckView {
 		}
 	}
 	return line
-}
-
-func ago(now, t time.Time) string {
-	if t.IsZero() {
-		return "never"
-	}
-	return spoken(now.Sub(t)) + " ago"
 }

@@ -72,7 +72,7 @@ func TestNoEnvValueLeaks(t *testing.T) {
 		}
 	}
 	inTunnelMode(t)
-	if _, err := a.setEnv(protocol.EnvSet{App: app, Set: map[string]string{"DB_PASSWORD": secret}}); err != nil {
+	if _, err := a.saveEnv(app, func(e map[string]string) { e["DB_PASSWORD"] = secret }); err != nil {
 		t.Fatal(err)
 	}
 	if err := writeState(a.appFile(app), App{Domains: []Domain{{Domain: app + ".example.net"}}}); err != nil {
@@ -80,12 +80,12 @@ func TestNoEnvValueLeaks(t *testing.T) {
 	}
 	deploy := func(start protocol.DeployStart) {
 		t.Helper()
-		start.App, start.DeployID = app, "d"+start.DeployID
+		start.App = app
 		deployTo(ctx, a, start, send)
 		mu.Lock()
 		defer mu.Unlock()
 		if last := done[len(done)-1]; !last.OK {
-			t.Fatalf("v%d failed: %s", start.Number, last.Error)
+			t.Fatalf("v%d failed: %s", last.Number, last.Error)
 		}
 	}
 	env := func(service string) string {
@@ -114,19 +114,19 @@ func TestNoEnvValueLeaks(t *testing.T) {
 		}
 	}
 
-	deploy(protocol.DeployStart{DeployID: "1", Number: 1, SourceFile: source})
+	deploy(protocol.DeployStart{SourceFile: source})
 	seesValues(secret)
 	answers(t, app)
-	if _, err := a.setEnv(protocol.EnvSet{App: app, Set: map[string]string{"DB_PASSWORD": changed}}); err != nil {
+	if _, err := a.saveEnv(app, func(e map[string]string) { e["DB_PASSWORD"] = changed }); err != nil {
 		t.Fatal(err)
 	}
-	deploy(protocol.DeployStart{DeployID: "2", Number: 2})
+	deploy(protocol.DeployStart{})
 	seesValues(changed)
 	answers(t, app)
-	deploy(protocol.DeployStart{DeployID: "3", Number: 3, FromNumber: 1})
+	deploy(protocol.DeployStart{FromNumber: 1})
 	seesValues(changed)
 	answers(t, app)
-	deploy(protocol.DeployStart{DeployID: "4", Number: 4, FromNumber: 2})
+	deploy(protocol.DeployStart{FromNumber: 2})
 	seesValues(changed)
 	answers(t, app)
 
@@ -155,9 +155,9 @@ func TestNoEnvValueLeaks(t *testing.T) {
 		"worker.env":  "WORKER_PASSWORD=${DB_PASSWORD}\n",
 		".env":        "REPO_VAR=from-the-repo\n",
 	})
-	deploy(protocol.DeployStart{DeployID: "5", Number: 5, SourceFile: bakedSource})
+	deploy(protocol.DeployStart{SourceFile: bakedSource})
 	seesValues(changed)
-	deploy(protocol.DeployStart{DeployID: "6", Number: 6, SourceFile: source})
+	deploy(protocol.DeployStart{SourceFile: source})
 	seesValues(changed)
 
 	mu.Lock()
@@ -171,7 +171,7 @@ func TestNoEnvValueLeaks(t *testing.T) {
 	done = append(done[:4], done[5])
 	for _, value := range done {
 		if !strings.Contains(value.ComposeFile, "${DB_PASSWORD}") {
-			t.Errorf("deploy %s sent the compose file:\n%s", value.DeployID, value.ComposeFile)
+			t.Errorf("deploy %d sent the compose file:\n%s", value.Number, value.ComposeFile)
 		}
 	}
 	elsewhere := t.TempDir()

@@ -4,11 +4,10 @@ package daemon
 
 import (
 	"context"
+	"maps"
 	"os"
 	"path/filepath"
 	"testing"
-
-	"github.com/axadrn/moin/protocol"
 )
 
 func TestEnvNeverReachesDocker(t *testing.T) {
@@ -28,7 +27,7 @@ func TestEnvNeverReachesDocker(t *testing.T) {
 		t.Fatal(err)
 	}
 	env := map[string]string{"DOCKER_CONFIG": filepath.Join(src, ".docker"), "GREETING": "it's $5\nnow"}
-	if _, err := a.setEnv(protocol.EnvSet{App: "web", Set: env}); err != nil {
+	if _, err := a.saveEnv("web", func(e map[string]string) { maps.Copy(e, env) }); err != nil {
 		t.Fatal(err)
 	}
 	_, filled, err := a.readComposeConfig(context.Background(), "web", src)

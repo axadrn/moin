@@ -18,7 +18,6 @@ type CLI struct {
 	Status          func(ctx context.Context, server string) (daemon.Status, error)
 	Backups         func(ctx context.Context, server, app string, said io.Writer) ([]protocol.DatabaseBackup, error)
 	RollbackDeploys func(ctx context.Context, server, app string, said io.Writer) ([]daemon.RollbackDeploy, error)
-	Explain         func(error) string
 	Unreachable     func(error) string
 	Check           func(database protocol.DatabaseBackup, now time.Time) string
 }

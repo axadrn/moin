@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -52,7 +53,7 @@ func TestComposeFileHoldsNoSecret(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			a := newApps(t.TempDir())
 			env := map[string]string{"DB_PASSWORD": "s3cret$value", "VERSION": "2026.10.3", "DOMAIN": "my-app.example.com", "DEBUG": "true"}
-			if _, err := a.setEnv(protocol.EnvSet{App: "my-app", Set: env}); err != nil {
+			if _, err := a.saveEnv("my-app", func(e map[string]string) { maps.Copy(e, env) }); err != nil {
 				t.Fatal(err)
 			}
 			config := map[string]any{"services": map[string]any{"web": map[string]any{

@@ -29,15 +29,6 @@ func dayOf(t time.Time) string {
 	return t.UTC().Format(time.DateOnly)
 }
 
-func add(tx *sql.Tx, day time.Time, name string, n int64) error {
-	if n <= 0 {
-		return nil
-	}
-	_, err := tx.Exec(`INSERT INTO counts (day, name, n) VALUES (?, ?, ?)
-		ON CONFLICT (day, name) DO UPDATE SET n = n + excluded.n`, dayOf(day), name, n)
-	return err
-}
-
 func (c *Counts) Sum(name string, from, to time.Time) (int64, error) {
 	var n int64
 	err := c.db.QueryRow(`SELECT coalesce(sum(n), 0) FROM counts WHERE name = ? AND day >= ? AND day <= ?`,
@@ -48,24 +39,15 @@ func (c *Counts) Sum(name string, from, to time.Time) (int64, error) {
 func (c *Counts) Totals(now time.Time) (model.Totals, error) {
 	now = now.UTC()
 	month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
-	year := time.Date(now.Year(), 1, 1, 0, 0, 0, 0, time.UTC)
 	var t model.Totals
-	for _, count := range []struct {
-		name   string
-		period *model.Period
-	}{{Deploys, &t.Deploys}} {
-		var err error
-		if count.period.Month, err = c.Sum(count.name, month, now); err != nil {
-			return t, err
-		}
-		if count.period.Year, err = c.Sum(count.name, year, now); err != nil {
-			return t, err
-		}
-		if count.period.Total, err = c.Sum(count.name, time.Time{}, now); err != nil {
-			return t, err
-		}
+	var err error
+	if t.Deploys.Month, err = c.Sum(Deploys, month, now); err != nil {
+		return t, err
 	}
-	err := c.db.QueryRow(`SELECT count(*), coalesce(sum(json_array_length(report, '$.apps')), 0) FROM reports WHERE received > ?`,
+	if t.Deploys.Total, err = c.Sum(Deploys, time.Time{}, now); err != nil {
+		return t, err
+	}
+	err = c.db.QueryRow(`SELECT count(*), coalesce(sum(json_array_length(report, '$.apps')), 0) FROM reports WHERE received > ?`,
 		now.Add(-liveFor).Unix()).Scan(&t.Servers, &t.Apps)
 	return t, err
 }
@@ -99,13 +81,7 @@ func (c *Counts) Report(before *report.Report, at time.Time, r report.Report, no
 	if deploys == 0 {
 		return nil
 	}
-	tx, err := c.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if err := add(tx, now, Deploys, deploys); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err := c.db.Exec(`INSERT INTO counts (day, name, n) VALUES (?, ?, ?)
+		ON CONFLICT (day, name) DO UPDATE SET n = n + excluded.n`, dayOf(now), Deploys, deploys)
+	return err
 }

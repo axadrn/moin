@@ -115,7 +115,7 @@ func knownLatest() string {
 }
 
 func checkDue(last updateCheck, now time.Time) bool {
-	return now.Sub(last.Checked) >= checkEvery || last.Checked.After(now)
+	return now.Sub(last.Checked) >= checkEvery
 }
 
 func checkFile() (string, error) {
@@ -199,7 +199,7 @@ func updateServers(ctx context.Context, stdout io.Writer) error {
 	fmt.Fprintln(stdout)
 	warn(stdout, "Not updated: "+strings.Join(left, ", ")+".")
 	for _, server := range left {
-		fmt.Fprintln(stdout, "  "+terminal.Bold.Render(server)+": "+commands(stdout, explain(why[server])))
+		fmt.Fprintln(stdout, "  "+terminal.Bold.Render(server)+": "+commands(stdout, why[server].Error()))
 		fmt.Fprintln(stdout, "  "+command(stdout, build.Name+" server update --server "+server))
 	}
 	return errReported
@@ -214,12 +214,8 @@ func updateServerCommand(ctx context.Context, c *Call) error {
 	return updateServer(ctx, server, info, c.Stdout)
 }
 
-func updateAppCommand(ctx context.Context, c *Call) error {
-	app := c.App()
-	return updateApp(ctx, c, app, c.Flag("version"), c.Stdout)
-}
-
-func updateApp(ctx context.Context, c *Call, app, version string, stdout io.Writer) error {
+func updateApp(ctx context.Context, c *Call) error {
+	app, version, stdout := c.App(), c.Flag("version"), c.Stdout
 	command := []string{"update-app", app}
 	if version != "" {
 		command = append(command, "--version", version)

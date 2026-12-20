@@ -127,6 +127,8 @@ func waitFor(ctx context.Context, container string, answers func(context.Context
 	}
 }
 
+func (o overLive) Backup(ctx context.Context, w io.Writer) error { return o.db.dump(ctx, w) }
+
 func (o overLive) undoFile(id string) string {
 	return filepath.Join(o.b.apps.appDir(o.app), "undos", o.database.Service, id+o.ending)
 }

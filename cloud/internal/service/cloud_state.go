@@ -167,7 +167,7 @@ func later(a, b time.Time) time.Time {
 
 func (d *domain) visited(code, reason string, at time.Time) {
 	d.Visited = at
-	up := code == ""
+	up := code == "" && reason == ""
 	if !up {
 		d.Code, d.Reason = code, reason
 	}
@@ -216,7 +216,7 @@ func (s *state) serverAlert(name string, started, now time.Time) (alert.Message,
 	if !quiet && srv.Silent && srv.Received.After(started) {
 		srv.Silent = false
 		from := s.end(name, "", now)
-		return alert.Message{Event: "silent", Server: name, Title: name + " reports again", OK: true, Text: "It was silent for " + spoken(now.Sub(from)) + "."}, true
+		return alert.Message{Event: "silent", Server: name, Title: name + " reports again", OK: true, Text: "It was silent for " + human.Duration(now.Sub(from)) + "."}, true
 	}
 	return alert.Message{}, false
 }
@@ -237,7 +237,7 @@ func (s *state) domainAlert(name string, now time.Time) (alert.Message, bool) {
 	if !d.Down && d.Alerted {
 		d.Alerted = false
 		from := s.end(d.Server, name, now)
-		return alert.Message{Event: "down", Server: d.Server, App: d.App, Title: name + " is up again", OK: true, Text: "It was down for " + spoken(now.Sub(from)) + "."}, true
+		return alert.Message{Event: "down", Server: d.Server, App: d.App, Title: name + " is up again", OK: true, Text: "It was down for " + human.Duration(now.Sub(from)) + "."}, true
 	}
 	return alert.Message{}, false
 }
@@ -285,25 +285,6 @@ func withCode(reason, code string) string {
 		return reason
 	}
 	return reason + " (" + code + ")"
-}
-
-func spoken(d time.Duration) string {
-	switch {
-	case d < time.Minute:
-		return plural(int(d.Seconds()), "second")
-	case d < time.Hour:
-		return plural(int(d.Minutes()), "minute")
-	case d < 48*time.Hour:
-		return plural(int(d.Hours()), "hour")
-	}
-	return plural(int(d.Hours()/24), "day")
-}
-
-func plural(n int, word string) string {
-	if n == 1 {
-		return "1 " + word
-	}
-	return fmt.Sprintf("%d %ss", n, word)
 }
 
 func loadState(db *sql.DB, workspace string) (*state, error) {

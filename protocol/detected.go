@@ -26,13 +26,9 @@ const DatabasePostgres = "postgres"
 
 func (d Database) Postgres() bool { return d.Kind == DatabasePostgres }
 
-func PostgresKey(service string) string { return "postgres-" + service }
-
 const DatabaseMySQL = "mysql"
 
 func (d Database) MySQL() bool { return d.Kind == DatabaseMySQL }
-
-func MySQLKey(service string) string { return "mysql-" + service }
 
 const (
 	DatabaseSQLite     = ""

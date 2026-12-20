@@ -43,11 +43,11 @@ func (a *apps) scanDatabases(ctx context.Context, composeJSON string) (databases
 		service := config.Services[name]
 		service.Image = cmp.Or(named[name], service.Image)
 		if postgresImage(service.Image) {
-			databases = append(databases, protocol.Database{Path: protocol.PostgresKey(name), Kind: protocol.DatabasePostgres, Service: name})
+			databases = append(databases, protocol.Database{Path: protocol.ServiceKey(protocol.DatabasePostgres, name), Kind: protocol.DatabasePostgres, Service: name})
 			continue
 		}
 		if mysqlImage(service.Image) {
-			databases = append(databases, protocol.Database{Path: protocol.MySQLKey(name), Kind: protocol.DatabaseMySQL, Service: name})
+			databases = append(databases, protocol.Database{Path: protocol.ServiceKey(protocol.DatabaseMySQL, name), Kind: protocol.DatabaseMySQL, Service: name})
 			continue
 		}
 		if kind := serviceDatabase(service); kind != "" {
@@ -55,7 +55,7 @@ func (a *apps) scanDatabases(ctx context.Context, composeJSON string) (databases
 			continue
 		}
 		if a.unknownPostgres(ctx, config, service) {
-			noBackup = append(noBackup, protocol.Database{Path: protocol.PostgresKey(name), Kind: protocol.DatabasePostgres, Service: name})
+			noBackup = append(noBackup, protocol.Database{Path: protocol.ServiceKey(protocol.DatabasePostgres, name), Kind: protocol.DatabasePostgres, Service: name})
 		}
 	}
 	return databases, noBackup, nil

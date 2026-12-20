@@ -58,7 +58,7 @@ var appThing = Thing{Name: "app", Does: "The apps on your servers", Actions: []A
 	{Name: "update", Needs: []string{"app", "server"}, Does: "Update a catalog app to its newest images. --version 2.15.1 picks one", Flags: []Flag{
 		{"version", "<version>", "the catalog app's new version, like 2.15.1; left out, the newest images of the one it has"},
 		flagApp, flagServer,
-	}, Run: updateAppCommand},
+	}, Run: updateApp},
 	{Name: "rm", Needs: []string{"app", "server"}, Does: "Remove an app. Its volumes stay", Flags: []Flag{flagApp, flagServer, flagYes}, Run: removeApp},
 }}
 
@@ -111,7 +111,11 @@ func rollback(ctx context.Context, c *Call) error {
 		if err != nil {
 			return err
 		}
-		result, err := rollBack(ctx, server, app, number, log)
+		command := []string{"rollback", app}
+		if number > 0 {
+			command = append(command, "--to", strconv.Itoa(number))
+		}
+		result, err := streamDeploy(ctx, server, command, nil, log, "rolling back "+app)
 		if err != nil {
 			return err
 		}
@@ -142,14 +146,6 @@ func rollbackDeploys(ctx context.Context, server, app string, stderr io.Writer) 
 	var deploys []daemon.RollbackDeploy
 	err := sshAnswer(ctx, server, []string{"rollback-deploys", app}, nil, stderr, &deploys)
 	return deploys, err
-}
-
-func rollBack(ctx context.Context, server, app string, number int, log io.Writer) (daemon.Result, error) {
-	command := []string{"rollback", app}
-	if number > 0 {
-		command = append(command, "--to", strconv.Itoa(number))
-	}
-	return streamDeploy(ctx, server, command, nil, log, "rolling back "+app)
 }
 
 func pickDeploy(ctx context.Context, on tty, app string, deploys []daemon.RollbackDeploy, now time.Time) (int, error) {
@@ -195,7 +191,7 @@ func restart(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
 	app := c.App()
 	return onApp(ctx, c, app, func(server string) error {
-		result, err := restartApp(ctx, server, app, stdout)
+		result, err := streamDeploy(ctx, server, []string{"restart", app}, nil, stdout, "starting "+app)
 		if err != nil {
 			return err
 		}
@@ -214,10 +210,6 @@ func stop(ctx context.Context, c *Call) error {
 		done(stdout, "%s is stopped. It stays stopped after a reboot, until `%s app start --app %s --server %s`", app, build.Name, app, server)
 		return nil
 	})
-}
-
-func restartApp(ctx context.Context, server, app string, log io.Writer) (daemon.Result, error) {
-	return streamDeploy(ctx, server, []string{"restart", app}, nil, log, "starting "+app)
 }
 
 func logs(ctx context.Context, c *Call) error {

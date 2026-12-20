@@ -78,7 +78,7 @@ func checkURL(address string) error {
 	if parsed.Scheme == "https" || parsed.Scheme == "http" && report.PlainHTTP(parsed.Hostname()) {
 		return nil
 	}
-	return errors.New("the alert url must start with https:// (http:// only to this machine or a tailnet address)")
+	return errors.New("the alert url must start with https:// (http:// only to this machine)")
 }
 
 func Send(ctx context.Context, d Destination, m Message) error {

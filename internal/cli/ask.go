@@ -226,7 +226,7 @@ func missing(ctx context.Context, c *Call) error {
 	}
 	on, ok := onTerminal(ctx)
 	if !ok {
-		return stopMissing(c, servers, askServers(ctx, servers))
+		return stopMissing(c)
 	}
 	var rows []serverRow
 	_ = task(on.out, "asking your servers", func() error {
@@ -250,8 +250,11 @@ func pickMissing(ctx context.Context, on tty, c *Call, rows []serverRow) error {
 	}
 	if app == "" {
 		row := rows[0]
-		if row.err != nil || (len(row.status.Apps) == 0 && c.newApp == nil) {
-			return stopMissing(c, []string{row.server}, rows)
+		if row.err != nil {
+			return fmt.Errorf("%s did not answer: %w", row.server, row.err)
+		}
+		if len(row.status.Apps) == 0 && c.newApp == nil {
+			return fmt.Errorf("no app runs on %s yet", row.server)
 		}
 		picked, err := pickApp(ctx, on, row.status.Apps, c.newApp)
 		if err != nil {
@@ -319,47 +322,9 @@ func pickApp(ctx context.Context, on tty, apps []daemon.AppStatus, newApp *strin
 	}
 }
 
-func stopMissing(c *Call, servers []string, rows []serverRow) error {
-	app, server := c.App(), c.Server()
-	line := c.line(cmp.Or(app, "<app>"), cmp.Or(server, "<server>"), len(c.Args))
-	var apps, names, runs, silent []string
-	for _, row := range rows {
-		if row.err != nil {
-			silent = append(silent, row.server)
-		}
-		for _, each := range row.status.Apps {
-			apps = append(apps, each.Name+" on "+row.server)
-			names = append(names, each.Name)
-			if each.Name == app {
-				runs = append(runs, row.server)
-			}
-		}
-	}
-	var why string
-	switch {
-	case app != "" && len(runs) > 0:
-		why = fmt.Sprintf("which server? Type: `%s`. %s runs on %s", line, app, strings.Join(runs, ", "))
-	case app != "":
-		why = fmt.Sprintf("which server? Type: `%s`. Yours: %s", line, strings.Join(servers, ", "))
-	case server != "" && len(names) > 0:
-		why = fmt.Sprintf("which app? Type: `%s`. Apps on %s: %s", line, server, strings.Join(names, ", "))
-	case server != "":
-		why = fmt.Sprintf("which app? Type: `%s`", line)
-	case len(apps) > 0:
-		why = fmt.Sprintf("%s %s needs --app and --server. Type: `%s`. Your apps: %s", build.Name, c.name, line, strings.Join(apps, ", "))
-	default:
-		why = fmt.Sprintf("%s %s needs --app and --server. Type: `%s`", build.Name, c.name, line)
-	}
-	if len(apps) == 0 && len(silent) == 0 && app == "" {
-		why += ". No app runs there yet"
-	}
-	if len(apps) == 0 && app == "" && server == "" {
-		why += ". Your servers: " + strings.Join(servers, ", ")
-	}
-	if len(silent) > 0 {
-		why += ". " + strings.Join(silent, ", ") + " did not answer"
-	}
-	return errors.New(why)
+func stopMissing(c *Call) error {
+	line := c.line(cmp.Or(c.App(), "<app>"), cmp.Or(c.Server(), "<server>"), len(c.Args))
+	return fmt.Errorf("%s %s needs --app and --server. Type: `%s`", build.Name, c.name, line)
 }
 
 func onApp(ctx context.Context, c *Call, app string, do func(server string) error) error {

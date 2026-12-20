@@ -434,16 +434,8 @@ func composePath(src string) string {
 }
 
 func generate(src, app string) (string, error) {
-	build := "build: ."
-	kind := "dockerfile"
 	if _, err := os.Stat(filepath.Join(src, "Dockerfile")); err != nil {
-		goMod, err := os.ReadFile(filepath.Join(src, "go.mod"))
-		if err != nil {
-			return "railpack", os.WriteFile(filepath.Join(src, "compose.yml"), []byte(railpackCompose(app)), 0o644)
-		}
-		kind = "go"
-		dockerfile := strings.TrimSuffix(goDockerfile(src, goMod), "\n")
-		build = "build:\n      context: .\n      dockerfile_inline: |\n        " + strings.ReplaceAll(dockerfile, "\n", "\n        ")
+		return "railpack", os.WriteFile(filepath.Join(src, "compose.yml"), []byte(railpackCompose(app)), 0o644)
 	}
 	port := exposedPort(src)
 	if port == 0 {
@@ -451,14 +443,14 @@ func generate(src, app string) (string, error) {
 	}
 	compose := fmt.Sprintf(`services:
   web:
-    %s
+    build: .
     environment:
       PORT: "%d"
       DATA_DIR: /data
     volumes:
       - ./data:/data
-`, build, port)
-	return kind, os.WriteFile(filepath.Join(src, "compose.yml"), []byte(compose), 0o644)
+`, port)
+	return "dockerfile", os.WriteFile(filepath.Join(src, "compose.yml"), []byte(compose), 0o644)
 }
 
 func imageCompose(image string, port int) string {
@@ -486,63 +478,6 @@ func (a *apps) imagePort(ctx context.Context, image, src string) int {
 		return port
 	}
 	return 8080
-}
-
-var goVersionPattern = regexp.MustCompile(`(?m)^go (\d+\.\d+)`)
-
-func goDockerfile(src string, goMod []byte) string {
-	version := "1"
-	if match := goVersionPattern.FindSubmatch(goMod); match != nil {
-		version = string(match[1])
-	}
-	return fmt.Sprintf(`# Written by moin. Commit your own Dockerfile to change it.
-FROM golang:%s-bookworm AS build
-WORKDIR /src
-COPY go.* ./
-RUN go mod download
-COPY . .
-RUN go build -o /app %s
-
-FROM debian:bookworm-slim
-COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
-COPY --from=build /app /app
-ENV PORT=8080
-EXPOSE 8080
-CMD ["/app"]
-`, version, mainPackage(src))
-}
-
-func mainPackage(src string) string {
-	if isMain(src) {
-		return "."
-	}
-	if isMain(filepath.Join(src, "cmd", "server")) {
-		return "./cmd/server"
-	}
-	entries, _ := os.ReadDir(filepath.Join(src, "cmd"))
-	mains := []string{}
-	for _, entry := range entries {
-		if entry.IsDir() && isMain(filepath.Join(src, "cmd", entry.Name())) {
-			mains = append(mains, "./cmd/"+entry.Name())
-		}
-	}
-	if len(mains) == 1 {
-		return mains[0]
-	}
-	return "."
-}
-
-var packageMainPattern = regexp.MustCompile(`(?m)^package main\b`)
-
-func isMain(dir string) bool {
-	files, _ := filepath.Glob(filepath.Join(dir, "*.go"))
-	for _, file := range files {
-		body, err := os.ReadFile(file)
-		if err == nil && packageMainPattern.Match(body) {
-			return true
-		}
-	}
-	return false
 }
 
 var exposePattern = regexp.MustCompile(`(?mi)^\s*EXPOSE\s+(\d+)`)

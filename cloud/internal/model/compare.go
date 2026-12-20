@@ -252,11 +252,3 @@ func FindCompetitor(slug string) (Competitor, bool) {
 	}
 	return Competitor{}, false
 }
-
-func CompetitorSlugs() []string {
-	slugs := make([]string, 0, len(Competitors))
-	for _, competitor := range Competitors {
-		slugs = append(slugs, competitor.Slug)
-	}
-	return slugs
-}
