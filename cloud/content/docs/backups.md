@@ -419,7 +419,7 @@ The backup comes to your laptop as a file you can open: `my-app-20261127T140000Z
 
 ## Your backups without moin
 
-The backups of a database are in `<path>/<server>/<app>/<database>/copies/` in your bucket. Each is an [age](https://age-encryption.org) file. Put your backup key in a file, `key.txt`, and open a backup with the `age` tool, version 1.3 or newer:
+The backups of a database are in `<path>/<server>/<app>/<database>/backups/` in your bucket. Each is an [age](https://age-encryption.org) file. Put your backup key in a file, `key.txt`, and open a backup with the `age` tool, version 1.3 or newer:
 
 ```bash
 age -d -i key.txt 20261127T140000Z-118204.db.gz.age | gunzip > my-app.db

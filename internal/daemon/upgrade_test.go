@@ -431,3 +431,99 @@ func TestUpgradeRenamesBackupData(t *testing.T) {
 		t.Fatalf("false alerts after upgrade: %+v", hook.got)
 	}
 }
+
+func TestUpgradeMovesBucketBackups(t *testing.T) {
+	bucket := &fakeBucket{objects: map[string][]byte{
+		"moin/prod/shop/postgres-db/copies/20261201T100000Z-111111.dump.age":    []byte("pg"),
+		"moin/prod/shop/data~a%25b.db/copies/20261201T100000Z-222222.db.gz.age": []byte("sq"),
+		"moin/prod/shop/postgres-db/copies/20261201T100000Z-333333.dump.age":    []byte("old"),
+		"moin/prod/shop/postgres-db/backups/20261201T100000Z-333333.dump.age":   []byte("already"),
+		"moin/prod/moin-lock-check": []byte("lock"),
+		"moin/other/shop/postgres-db/copies/20261201T100000Z-444444.dump.age": []byte("other"),
+	}}
+	server := httptest.NewServer(bucket)
+	defer server.Close()
+	useConfig(t, strings.Join([]string{
+		"name: prod",
+		"bucket:",
+		"  endpoint: " + server.URL,
+		"  bucket: b",
+		"  path: moin",
+		"  access_key: k",
+		"  secret_key: s",
+		"",
+	}, "\n"))
+	var out bytes.Buffer
+	for range 2 {
+		if err := UpgradeHere(t.Context(), t.TempDir(), &out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if out.Len() != 0 {
+		t.Fatalf("output = %q, want empty", out.String())
+	}
+	wantCopied := []string{
+		"moin/prod/shop/data~a%25b.db/backups/20261201T100000Z-222222.db.gz.age",
+		"moin/prod/shop/postgres-db/backups/20261201T100000Z-111111.dump.age",
+	}
+	if !slices.Equal(bucket.copied, wantCopied) {
+		t.Fatalf("copied = %v, want %v", bucket.copied, wantCopied)
+	}
+	if string(bucket.objects["moin/prod/shop/postgres-db/backups/20261201T100000Z-111111.dump.age"]) != "pg" {
+		t.Fatalf("pg backup missing: %v", bucket.objects)
+	}
+	if string(bucket.objects["moin/prod/shop/data~a%25b.db/backups/20261201T100000Z-222222.db.gz.age"]) != "sq" {
+		t.Fatalf("sqlite backup missing: %v", bucket.objects)
+	}
+	if string(bucket.objects["moin/prod/shop/postgres-db/backups/20261201T100000Z-333333.dump.age"]) != "already" {
+		t.Fatalf("existing backup was overwritten: %q", bucket.objects["moin/prod/shop/postgres-db/backups/20261201T100000Z-333333.dump.age"])
+	}
+	for _, gone := range []string{
+		"moin/prod/shop/postgres-db/copies/20261201T100000Z-111111.dump.age",
+		"moin/prod/shop/data~a%25b.db/copies/20261201T100000Z-222222.db.gz.age",
+		"moin/prod/shop/postgres-db/copies/20261201T100000Z-333333.dump.age",
+	} {
+		if _, left := bucket.objects[gone]; left {
+			t.Errorf("old key stayed: %s", gone)
+		}
+	}
+	if _, ok := bucket.objects["moin/prod/moin-lock-check"]; !ok {
+		t.Error("lock-check file disappeared")
+	}
+	if _, ok := bucket.objects["moin/other/shop/postgres-db/copies/20261201T100000Z-444444.dump.age"]; !ok {
+		t.Error("other server's backup moved")
+	}
+
+	bucket.locked = true
+	bucket.copied = nil
+	bucket.objects["moin/prod/shop/postgres-db/copies/20261201T110000Z-555555.dump.age"] = []byte("l1")
+	bucket.objects["moin/prod/shop/postgres-db/copies/20261201T120000Z-666666.dump.age"] = []byte("l2")
+	for range 2 {
+		out.Reset()
+		if err := UpgradeHere(t.Context(), t.TempDir(), &out); err != nil {
+			t.Fatal(err)
+		}
+		if out.String() != "2 locked backups stay in their old copies/ folders under moin/prod/, and are in backups/ too. Delete the copies/ folders once their lock ends\n" {
+			t.Fatalf("locked output = %q", out.String())
+		}
+	}
+	if len(bucket.copied) != 2 {
+		t.Fatalf("locked run copied %d times, want 2: %v", len(bucket.copied), bucket.copied)
+	}
+	if string(bucket.objects["moin/prod/shop/postgres-db/backups/20261201T110000Z-555555.dump.age"]) != "l1" ||
+		string(bucket.objects["moin/prod/shop/postgres-db/copies/20261201T110000Z-555555.dump.age"]) != "l1" {
+		t.Fatalf("locked object state = %v", bucket.objects)
+	}
+
+	bucket.locked = false
+	bucket.failDelete = true
+	if err := UpgradeHere(t.Context(), t.TempDir(), io.Discard); err == nil || !strings.Contains(err.Error(), "move the backups in the bucket") {
+		t.Fatalf("delete error = %v, want bucket move error", err)
+	}
+	bucket.failDelete = false
+	bucket.failCopy = true
+	bucket.objects["moin/prod/shop/postgres-db/copies/20261201T130000Z-777777.dump.age"] = []byte("l3")
+	if err := UpgradeHere(t.Context(), t.TempDir(), io.Discard); err == nil || !strings.Contains(err.Error(), "move the backups in the bucket") {
+		t.Fatalf("copy error = %v, want bucket move error", err)
+	}
+}
