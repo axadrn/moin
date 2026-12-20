@@ -122,7 +122,7 @@ The undo a restore leaves behind is kept just as long as the backups.
 - `endpoint`: the S3 address of your provider, like `https://<account>.r2.cloudflarestorage.com`. Leave it out for AWS S3.
 - `region`: the bucket's region. Default `us-east-1`. Cloudflare R2 takes `auto`.
 - `bucket`, `access_key`, `secret_key`: needed, all three.
-- `path`: a folder in the bucket. Then backups go to `<path>/<server>/<app>/<database>/copies/`.
+- `path`: a folder in the bucket. Then backups go to `<path>/<server>/<app>/<database>/backups/`.
 - `locked`: the bucket refused to delete a fresh file at the last check. The server writes it, at `moin backup set --bucket` and `moin backup --server my-server`. [Lock your bucket](/docs/backups#lock-your-bucket)
 
 ## backup_key
