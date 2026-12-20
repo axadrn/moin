@@ -498,21 +498,8 @@ func (a *apps) findPrefixWork(app string) (prefixWork, error) {
 		if err != nil {
 			return work, err
 		}
-		if entries, ok := compose["volumes"].(map[string]any); ok {
-			for key, item := range entries {
-				spec, _ := item.(map[string]any)
-				if name, _ := spec["name"].(string); name == oldPrefix+"_"+key {
-					vols[key] = volumeMove{key: key, oldName: name, newName: app + "_" + key}
-				}
-			}
-		}
-		if entries, ok := compose["networks"].(map[string]any); ok {
-			for key, item := range entries {
-				spec, _ := item.(map[string]any)
-				if name, _ := spec["name"].(string); name == oldPrefix+"_"+key {
-					work.oldNetworks = true
-				}
-			}
+		if findOldNames(compose, app, oldPrefix, vols) {
+			work.oldNetworks = true
 		}
 		if services, ok := compose["services"].(map[string]any); ok {
 			for _, item := range services {
@@ -528,6 +515,9 @@ func (a *apps) findPrefixWork(app string) (prefixWork, error) {
 		base, err := decodeJSONMap(filepath.Join(dir, "base.json"))
 		if err != nil {
 			return work, err
+		}
+		if findOldNames(base, app, oldPrefix, vols) {
+			work.oldNetworks = true
 		}
 		if services, ok := base["services"].(map[string]any); ok {
 			for _, item := range services {
@@ -824,25 +814,7 @@ func rewriteComposeNoPrefix(path, app, oldPrefix string) error {
 	if err != nil || doc == nil {
 		return err
 	}
-	changed := false
-	if volumes, ok := doc["volumes"].(map[string]any); ok {
-		for key, item := range volumes {
-			spec, _ := item.(map[string]any)
-			if name, _ := spec["name"].(string); name == oldPrefix+"_"+key {
-				spec["name"] = app + "_" + key
-				changed = true
-			}
-		}
-	}
-	if networks, ok := doc["networks"].(map[string]any); ok {
-		for key, item := range networks {
-			spec, _ := item.(map[string]any)
-			if name, _ := spec["name"].(string); name == oldPrefix+"_"+key {
-				spec["name"] = app + "_" + key
-				changed = true
-			}
-		}
-	}
+	changed := renameOldNames(doc, app, oldPrefix)
 	if services, ok := doc["services"].(map[string]any); ok {
 		for _, item := range services {
 			service, _ := item.(map[string]any)
@@ -866,7 +838,7 @@ func rewriteBaseNoPrefix(path, app, oldPrefix string) error {
 	if err != nil || doc == nil {
 		return err
 	}
-	changed := false
+	changed := renameOldNames(doc, app, oldPrefix)
 	if services, ok := doc["services"].(map[string]any); ok {
 		for _, item := range services {
 			service, _ := item.(map[string]any)
@@ -968,4 +940,38 @@ func movedBackupKey(prefix, key string) (string, bool) {
 
 func copySource(bucket, key string) string {
 	return strings.ReplaceAll((&url.URL{Path: bucket + "/" + key}).EscapedPath(), "+", "%2B")
+}
+
+func findOldNames(doc map[string]any, app, oldPrefix string, vols map[string]volumeMove) (networks bool) {
+	for _, section := range []string{"volumes", "networks"} {
+		entries, _ := doc[section].(map[string]any)
+		for key, item := range entries {
+			spec, _ := item.(map[string]any)
+			name, _ := spec["name"].(string)
+			if name != oldPrefix+"_"+key {
+				continue
+			}
+			if section == "volumes" {
+				vols[key] = volumeMove{key: key, oldName: name, newName: app + "_" + key}
+			} else {
+				networks = true
+			}
+		}
+	}
+	return networks
+}
+
+func renameOldNames(doc map[string]any, app, oldPrefix string) bool {
+	changed := false
+	for _, section := range []string{"volumes", "networks"} {
+		entries, _ := doc[section].(map[string]any)
+		for key, item := range entries {
+			spec, _ := item.(map[string]any)
+			if name, _ := spec["name"].(string); name == oldPrefix+"_"+key {
+				spec["name"] = app + "_" + key
+				changed = true
+			}
+		}
+	}
+	return changed
 }
