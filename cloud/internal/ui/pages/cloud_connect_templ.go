@@ -56,7 +56,7 @@ func CloudConnect(c Cloud) templ.Component {
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<p class=\"moin-text moin-muted\">Run this on your laptop, with the name of the server in your SSH config. The token goes straight to the server and never shows here. The server reports within a minute.</p>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 1, "<p class=\"moin-text moin-muted\">Run this on your computer, with the name of the server in your SSH config. The token goes straight to the server and never shows here. The server reports within a minute.</p>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

@@ -31,9 +31,9 @@ moin key rm anna --server my-server
 ```
 
 - `moin key --server my-server` lists the keys that may log in as root, by name and fingerprint. They are the lines of `/root/.ssh/authorized_keys`.
-- `moin key add` adds a public key, from its `.pub` file. Only a plain key: no options, nothing else on its line. A private key never leaves your laptop: moin refuses one.
+- `moin key add` adds a public key, from its `.pub` file. Only a plain key: no options, nothing else on its line. A private key never leaves your computer: moin refuses one.
 - Every key gets a name, the person it is for. It is the comment at the end of its line. `moin key rm` takes it by that name, or by its fingerprint. Anna can't log in from then on.
-- `moin key rm` asks first and names the key. It can take out your own key too. Then this laptop can't log in any more: your VPS provider's console lets you back in.
+- `moin key rm` asks first and names the key. It can take out your own key too. Then this computer can't log in any more: your VPS provider's console lets you back in.
 - The server always keeps one plain key for root, a line with just the type, the key and a name, as `moin key add` writes it. A line with options, a DSA key or a certificate may let nobody in, so it does not count.
 - moin reads `/root/.ssh/authorized_keys` with ssh's own parser. A removed key takes only its own lines. Every other line stays as it is.
 
@@ -66,7 +66,7 @@ moin itself needs no line: it keeps the server's name and connects to it at its 
 
 From then on, `moin app deploy` goes over Tailscale. To the rest of the internet, port 22 is gone.
 
-- It needs a Tailscale account, and Tailscale on your laptop, logged in, with its `tailscale` command. moin checks that before the server joins a tailnet. Without it, the server stays as it is.
+- It needs a Tailscale account, and Tailscale on your computer, logged in, with its `tailscale` command. moin checks that before the server joins a tailnet. Without it, the server stays as it is.
 - On a Mac, the Tailscale app from [tailscale.com/download](https://tailscale.com/download) adds the `tailscale` command: Settings, CLI integration, Install Now. The app from the App Store has no such button.
 - Over Tailscale, sshd or Tailscale SSH may answer. What counts is that a new SSH session over Tailscale works.
 - moin closes port 22. sshd on another port stays open to the internet, until `moin server secure` closes every port.
@@ -137,7 +137,7 @@ moin's firewall closes every port on the server. For defense in depth, put your 
 
 ## The way back in
 
-Lost your laptop, or your tailnet? Use your provider's web console. It is a screen and a keyboard on the server, in your browser.
+Lost your computer, or your tailnet? Use your provider's web console. It is a screen and a keyboard on the server, in your browser.
 
 Log in there as root and run:
 
@@ -164,7 +164,7 @@ Otherwise no port opens by itself. Only the guard does, in the 2 minutes after a
 "grants": [{"src": ["ada@example.com"], "dst": ["tag:server"], "ip": ["tcp:22"]}]
 ```
 
-The source is this computer: its tags if it has any, like `tag:laptop`, else your login. Then give the server the tag: Machines, the server, the ⋯ menu, Edit ACL tags, `tag:server`. Then `moin server secure --server my-server` again. A tagged server's key does not expire.
+The source is this computer: its tags if it has any, like `tag:computer`, else your login. Then give the server the tag: Machines, the server, the ⋯ menu, Edit ACL tags, `tag:server`. Then `moin server secure --server my-server` again. A tagged server's key does not expire.
 
 **moin says "No new SSH session over Tailscale came through".** The change closed something that kept you out. Wait 2 minutes: the guard opens port 22 again by itself. Then `ssh my-server` over the public address works, and `moin server secure --server my-server` tries again.
 
@@ -178,11 +178,11 @@ Your server never updates by itself. Not moin, not ever.
 moin update
 ```
 
-- `moin update` updates the CLI on your laptop. Then it puts that same version on every server, one after the other, over SSH. Your apps keep running.
+- `moin update` updates the CLI on your computer. Then it puts that same version on every server, one after the other, over SSH. Your apps keep running.
 - A server it cannot reach or update, it skips, and goes on with the next. At the end it names each one, says why, and gives the command for it: `moin server update --server my-server`.
 - `moin server update --server my-server` updates only that one server.
 - A server older than v1.0.0-beta.48 is too old for `moin update`. Download moin v1.0.0-beta.48 from [GitHub](https://github.com/axadrn/moin/releases/tag/v1.0.0-beta.48), run its `update --server my-server`, then `moin server update --server my-server` again. Do not uninstall moin or add the server again.
-- Once an hour at most the CLI asks GitHub for the newest release, and says so when one is out. You decide when. `MOIN_NO_UPDATE_CHECK=1` turns it off, on your laptop. [New versions](/docs/cli#new-versions)
+- Once an hour at most the CLI asks GitHub for the newest release, and says so when one is out. You decide when. `MOIN_NO_UPDATE_CHECK=1` turns it off, on your computer. [New versions](/docs/cli#new-versions)
 - Your CLI and your servers run one version. Before each command, the server checks that its moin is the CLI's version. Another version refuses, and the CLI says: run `moin update`. `moin update` itself always works. This check keeps both sides in step. It is no security control: who has SSH to the server as root can run anything there anyway.
 - A server may still name a backup key of the old kind in `/etc/moin/config.yml`. moin has not used it since v1.0.0-beta.48: backups since then open only with the server's own key. The new version refuses that line, so the update makes you a new key first. On a terminal it asks, shows the new key once, then asks you to paste it back. Say no, and the server keeps its version. Until it is updated, the CLI runs no command on it. moin cloud's pages show the version of each server.
 - A server that runs an older moin than the newest release is outdated. `moin server`, the terminal UI and moin cloud's pages say so.

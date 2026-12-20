@@ -22,7 +22,7 @@ Everything that runs on your own server is free and open source: deploys, backup
 
 ## Start
 
-Connect a server, on your laptop:
+Connect a server, on your computer:
 
 ```bash
 moin cloud connect --server my-server
@@ -41,14 +41,14 @@ Then my-server gets a token. From then on my-server reports to moin cloud. Conne
 
 moin cloud knows a server by its token, and shows the name it reports. A report with another name than its token's is refused.
 
-The sign-in needs a terminal. In a script or from an agent, a laptop that is not signed in stops right away and says so. Sign in once on a terminal, then scripts work too.
+The sign-in needs a terminal. In a script or from an agent, a computer that is not signed in stops right away and says so. Sign in once on a terminal, then scripts work too.
 
 Alerts are set once, on the server: `moin alert add telegram --server my-server`. Each report carries them, so moin cloud alerts there too, and sends a mail. [Alerts](#alerts)
 
 ```bash
 moin cloud                                # which servers report to moin cloud, your plan, trial days left, billing
 moin cloud disconnect --server my-server  # my-server no longer reports
-moin cloud logout                         # this laptop signs out, the servers keep reporting
+moin cloud logout                         # this computer signs out, the servers keep reporting
 ```
 
 ```text
@@ -202,11 +202,11 @@ Your mail is your account. One mail, one workspace, every server in it. GitHub a
 
 ### Sessions
 
-Each browser and each laptop that signs in has a session. A browser stays signed in for 30 days, a laptop for a year. Settings, on [moin.run/cloud](/cloud), lists them: browser or CLI, when it signed in, when it was last used.
+Each browser and each computer that signs in has a session. A browser stays signed in for 30 days, a computer for a year. Settings, on [moin.run/cloud](/cloud), lists them: browser or CLI, when it signed in, when it was last used.
 
-- **Sign out** ends one. Lost a laptop? Sign its CLI out there.
+- **Sign out** ends one. Lost a computer? Sign its CLI out there.
 - **Sign out everywhere** ends every session, this browser too.
-- `moin cloud logout` signs this laptop out: moin cloud ends its session, and the CLI deletes it from `~/.config/moin/cloud.json`.
+- `moin cloud logout` signs this computer out: moin cloud ends its session, and the CLI deletes it from `~/.config/moin/cloud.json`.
 
 A session only signs in to moin cloud. None reaches a server: your servers keep reporting, and SSH stays as it is.
 
@@ -267,7 +267,7 @@ It works for a server that is gone, too. Set up a new one, deploy my-app there, 
 
 1. Your server asks moin cloud for one address to upload one backup to. The address works for 15 minutes, for exactly that many bytes, and only where nothing lies yet.
 2. Your server uploads the backup there, and says it is done. moin cloud checks the backup is there.
-3. For a restore, your laptop gets an address to download one backup, for 5 minutes. It hands that address and your key to the server over SSH. The server downloads and opens it. The data never passes your laptop or moin cloud's servers.
+3. For a restore, your computer gets an address to download one backup, for 5 minutes. It hands that address and your key to the server over SSH. The server downloads and opens it. The data never passes your computer or moin cloud's servers.
 
 The backups lie in a Cloudflare R2 bucket with a 14-day lock. Inside it nobody deletes or overwrites a backup, not even moin cloud. Whoever owns that Cloudflare account could change the lock. That is us.
 
@@ -289,7 +289,7 @@ Someone who takes over moin cloud sees your server and app names, your domains, 
 
 ## Another moin cloud
 
-moin cloud is open source, in `cloud/` of the repo. To point the CLI at another one, like one on your laptop, set `MOIN_CLOUD_URL`:
+moin cloud is open source, in `cloud/` of the repo. To point the CLI at another one, like one on your computer, set `MOIN_CLOUD_URL`:
 
 ```bash
 MOIN_CLOUD_URL=http://localhost:8090 moin cloud connect --server my-server

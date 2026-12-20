@@ -110,7 +110,7 @@ func knownServer(name string) (string, error) {
 	if len(names) > 0 {
 		yours = " Yours: " + strings.Join(names, ", ") + "."
 	}
-	return "", fmt.Errorf("no server by that name on this laptop.%s Add it: `%s server add <user@host>`", yours, build.Name)
+	return "", fmt.Errorf("no server by that name on this computer.%s Add it: `%s server add <user@host>`", yours, build.Name)
 }
 
 func parseServers(file, text string) ([]serverLine, error) {
@@ -325,9 +325,9 @@ func removeServer(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
 	server := c.Server()
 	if _, ok := onTerminal(ctx); !c.Yes() && !ok {
-		return fmt.Errorf("this forgets %s on this laptop. Without a terminal, add --yes. Type: `%s server rm --server %s --yes`", server, build.Name, server)
+		return fmt.Errorf("this forgets %s on this computer. Without a terminal, add --yes. Type: `%s server rm --server %s --yes`", server, build.Name, server)
 	}
-	if err := confirm(ctx, c.Yes(), "Forget "+server+" on this laptop?"); err != nil {
+	if err := confirm(ctx, c.Yes(), "Forget "+server+" on this computer?"); err != nil {
 		return err
 	}
 	if err := forgetServer(server); err != nil {

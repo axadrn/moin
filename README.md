@@ -13,7 +13,7 @@ moin                                             # every server, every app, what
 moin backup --app my-app --server my-server      # the backups, and the last restore check
 ```
 
-If `ssh root@203.0.113.7` works, moin works. No account, no dashboard, no Docker on your laptop.
+If `ssh root@203.0.113.7` works, moin works. No account, no dashboard, no Docker on your computer.
 
 moin cloud notices when a server goes silent: `moin cloud connect --server my-server`. It keeps a backup of every database that a hacked server can't delete.
 

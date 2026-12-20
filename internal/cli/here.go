@@ -49,7 +49,7 @@ func (f *hereFlags) oneArg() (string, error) {
 
 func here(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	if len(args) == 0 {
-		return errors.New(build.Name + " here runs on a server, for the CLI on your laptop")
+		return errors.New(build.Name + " here runs on a server, for the CLI on your computer")
 	}
 	return hereCommand(ctx, args, stdin, stdout)
 }

@@ -69,7 +69,7 @@ templ Server(p ServerProps) {
 		@components.Card(components.CardProps{Title: "Apps"}) {
 			if len(p.Server.Apps) == 0 {
 				@components.Empty() {
-					{ "No apps yet. Deploy one from your laptop: " }
+					{ "No apps yet. Deploy one from your computer: " }
 					@components.InlineCode(build.Name + " app deploy --app <app> --server " + p.Server.Name)
 				}
 			} else {

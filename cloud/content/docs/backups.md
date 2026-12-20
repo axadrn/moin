@@ -151,7 +151,7 @@ A post-quantum key is two keys in one: ML-KEM-768, made to hold against a quantu
 Each backup opens with either of two keys:
 
 - **The server's key.** The server makes it before its first backup, in `/etc/moin/backup.key`, root only. The daily check and a restore open the backups with it.
-- **Your backup key.** It is made on your laptop and shown to you once. The server only gets its public half, `age1pq1…`. With it, the server can write backups for you, but never read one.
+- **Your backup key.** It is made on your computer and shown to you once. The server only gets its public half, `age1pq1…`. With it, the server can write backups for you, but never read one.
 
 When the server is gone, its key is gone with it. Then only your key opens its backups. So keep it in your password manager.
 
@@ -172,7 +172,7 @@ only this key reads the backups. Keep it in your password manager.
 ✓ Your key opens every backup of my-server
 ```
 
-To confirm it, moin takes a fresh backup of the server's smallest database. It fetches that backup as it lies in the bucket, and opens and reads it on your laptop, with the key you pasted. A server without a bucket, whose backups go to moin cloud, sends the fresh backup straight, encrypted as it would leave. Only then does the server note that you have the key.
+To confirm it, moin takes a fresh backup of the server's smallest database. It fetches that backup as it lies in the bucket, and opens and reads it on your computer, with the key you pasted. A server without a bucket, whose backups go to moin cloud, sends the fresh backup straight, encrypted as it would leave. Only then does the server note that you have the key.
 
 - Until you confirm it, `moin` shows a `!` line: `my-server: your backup key is not confirmed.` Confirm it later with `moin backup confirm --server my-server`. `--key-file key.txt` reads the key from a file, `--key-file -` from stdin.
 - `moin backup --server my-server` says on top whether every backup is encrypted for a key you confirmed, and shows its public half.
@@ -407,10 +407,10 @@ With [moin cloud](/docs/cloud#a-backup-your-server-cant-delete), the same comman
 moin backup download --app my-app --server my-server --backup 20261127T140000Z-118204
 ```
 
-The backup comes to your laptop as a file you can open: `my-app-20261127T140000Z-118204.db`.
+The backup comes to your computer as a file you can open: `my-app-20261127T140000Z-118204.db`.
 
 - `--backup` names the backup, always: one from `moin backup`. Without it, moin lists the newest backups and stops, like a restore.
-- The server sends the backup as it lies in the bucket, encrypted, over SSH. Your backup key opens it on your laptop. It never goes to the server, and no link is made.
+- The server sends the backup as it lies in the bucket, encrypted, over SSH. Your backup key opens it on your computer. It never goes to the server, and no link is made.
 - What you get: a SQLite file, a Postgres dump (`.dump`, for `pg_restore`), a gzipped MySQL dump (`.sql.gz`), a gzipped MongoDB archive (`.archive.gz`), or a ClickHouse zip (`.zip`).
 - The backup names its database. `--db <name>` narrows it to one.
 - `--out file` names the file. `--out -` writes it to stdout.
