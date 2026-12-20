@@ -27,7 +27,7 @@ func TestCloudBackupSQLite(t *testing.T) {
 	live := filepath.Join(dir, "app.db")
 	app := fmt.Sprintf("bk-cloud-%d", time.Now().UnixNano()%1e6)
 	compose := map[string]any{"services": map[string]any{"web": map[string]any{"image": "alpine:latest", "command": []string{"sleep", "infinity"}, "init": true}}}
-	test := newBackupTest(t, app, compose, protocol.Database{Path: "/data/app.db", HostPath: live})
+	test := newBackupTest(t, app, compose, protocol.Database{Path: "/data/app.db", HostPath: live, HostFolder: dir})
 	exec := func(query string) string {
 		t.Helper()
 		db, err := sql.Open("sqlite", "file:"+live+"?_pragma=journal_mode(wal)&_pragma=busy_timeout(5000)")

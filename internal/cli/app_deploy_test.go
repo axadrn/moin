@@ -64,7 +64,7 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("PATH", fake+string(os.PathListSeparator)+os.Getenv("PATH"))
-	testLaptop(t)
+	testComputer(t)
 
 	runsBlog := daemon.AppStatus{Name: "blog", Deploy: 2, Commit: live, Deployed: time.Now().Add(-2 * time.Hour)}
 	fromFolder := func(folder string) daemon.AppStatus {
@@ -83,7 +83,6 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 		{name: "the same folder of a monorepo", folder: mono, sub: "apps/web", app: fromFolder("apps/web"), sends: "--folder apps/web"},
 		{name: "another folder of a monorepo", folder: mono, sub: "apps/web", app: fromFolder("apps/admin"), stop: true},
 		{name: "another folder with --force", folder: mono, sub: "apps/web", app: fromFolder("apps/admin"), args: []string{"--force"}, sends: "--folder apps/web"},
-		{name: "a folder from an older record", folder: mono, sub: "apps/web", app: fromFolder(""), sends: "--folder apps/web"},
 		{name: "the root of the repo", folder: mono, app: fromFolder("."), sends: "--folder ."},
 		{name: "a folder over the root", folder: mono, sub: "apps/web", app: fromFolder("."), stop: true},
 		{name: "the same commit", folder: blog, app: runsBlog},
@@ -99,7 +98,6 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 		{name: "over a catalog app with --force", folder: shop, app: daemon.AppStatus{Name: "blog", Deploy: 2, Catalog: "umami"}, args: []string{"--force"}},
 		{name: "over an image without a commit", folder: shop, app: daemon.AppStatus{Name: "blog", Deploy: 2, Image: "ghcr.io/you/blog:main"}, args: []string{"--image", "traefik/whoami"}, stop: true},
 		{name: "the first deploy", folder: shop, app: daemon.AppStatus{Name: "other"}},
-		{name: "an old server that says no commit", folder: shop, app: daemon.AppStatus{Name: "blog", Deploy: 2}},
 		{name: "a followed app", folder: blog, app: daemon.AppStatus{Name: "blog", Deploy: 2, Commit: live, Branch: "main"}, args: []string{"--force"}, stop: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {

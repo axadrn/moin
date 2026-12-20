@@ -5,19 +5,19 @@ group: "Basics"
 order: 6
 ---
 
-Tailscale builds a private network of your own devices. Your laptop, your phone, your servers. That network is your tailnet.
+Tailscale builds a private network of your own devices. Your computer, your phone, your servers. That network is your tailnet.
 
 Inside it, your devices see each other. Outside it, nobody sees them.
 
 ```text
 the internet: sees nothing on port 22
        ✗
-┌──────────────── your tailnet ────────────────┐
-│                                              │
-│  laptop ◀── encrypted, direct ──▶ my-server  │
-│  100.64.0.2                       100.64.0.5 │
-│                                              │
-└──────────────────────────────────────────────┘
+┌─────────────────── your tailnet ────────────────────┐
+│                                                     │
+│  your computer ◀── encrypted, direct ──▶ my-server  │
+│  100.64.0.2                              100.64.0.5 │
+│                                                     │
+└─────────────────────────────────────────────────────┘
 ```
 
 Each device gets an address of its own, like `100.64.0.5`, and a name, like `my-server.tail0000.ts.net`. The line between two devices is encrypted, with WireGuard. It works through home routers and office networks. The server needs no open port for it.
@@ -46,7 +46,7 @@ moin never edits that file itself. You change `HostName`, and `ssh my-server` go
 ## What you need
 
 - A Tailscale account. The free plan works.
-- Tailscale on your laptop, logged in: [tailscale.com/download](https://tailscale.com/download).
+- Tailscale on your computer, logged in: [tailscale.com/download](https://tailscale.com/download).
 
 moin installs Tailscale on the server. It asks for an auth key, or prints a link to log the server in. Make a key in the Tailscale admin console: Settings, Keys, Generate auth key.
 
@@ -60,7 +60,7 @@ Who controls your Tailscale account could add a device to your tailnet. That dev
 
 A tailnet has rules. They say which device may reach which. The default lets your own devices reach each other, so a fresh tailnet needs nothing.
 
-Once you change the rules, a server needs exactly one: your laptop may reach it on port 22. Give servers a tag, and allow that tag. In the admin console, Access controls:
+Once you change the rules, a server needs exactly one: your computer may reach it on port 22. Give servers a tag, and allow that tag. In the admin console, Access controls:
 
 ```json
 "tagOwners": {"tag:server": ["autogroup:admin"]},
@@ -68,7 +68,7 @@ Once you change the rules, a server needs exactly one: your laptop may reach it 
 ```
 
 - `tag:server` is a name for all your servers.
-- `src` is you: your login, or your laptop's tag, like `tag:laptop`.
+- `src` is you: your login, or your computer's tag, like `tag:computer`.
 - `tcp:22` is SSH, and nothing else.
 
 Then give the server the tag: Machines, the server, the ⋯ menu, Edit ACL tags, `tag:server`. When the rules keep you out, moin prints this fix itself, with your names in it.

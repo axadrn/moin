@@ -71,9 +71,6 @@ func (e *sqliteEngine) isFile() error { return plainDatabase(e.database) }
 
 func databaseFolder(database protocol.Database) (*os.Root, string, error) {
 	folder := database.HostFolder
-	if folder == "" {
-		folder = filepath.Dir(database.HostPath)
-	}
 	name, err := filepath.Rel(folder, database.HostPath)
 	if err != nil || !within(folder, database.HostPath) {
 		return nil, "", fmt.Errorf("%s is not in %s", database.HostPath, folder)

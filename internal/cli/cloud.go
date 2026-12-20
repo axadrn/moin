@@ -26,7 +26,7 @@ var cloudThing = Thing{Name: "cloud", Does: "Servers that report to " + cloudNam
 	{Reads: true, Does: "Which servers report to " + cloudName + ". Your plan", Flags: []Flag{flagJSON}, Run: cloudList},
 	{Name: "connect", Needs: []string{"server"}, Does: "The server reports to " + cloudName + ". Signs you in", Flags: []Flag{flagServer}, Run: cloudConnect},
 	{Name: "disconnect", Needs: []string{"server"}, Does: "It no longer does", Flags: []Flag{flagServer, flagYes}, Run: cloudDisconnect},
-	{Name: "logout", Does: "Sign this laptop out of " + cloudName, Run: cloudLogout},
+	{Name: "logout", Does: "Sign this computer out of " + cloudName, Run: cloudLogout},
 }}
 
 const cloudName = build.Name + " cloud"
@@ -44,9 +44,9 @@ func cloudSessionFile() (string, error) {
 	return filepath.Join(dir, "cloud.json"), nil
 }
 
-var errNotSignedIn = fmt.Errorf("this laptop is not signed in to %s. `%s cloud connect --server <server>` signs it in", cloudName, build.Name)
+var errNotSignedIn = fmt.Errorf("this computer is not signed in to %s. `%s cloud connect --server <server>` signs it in", cloudName, build.Name)
 
-var errSessionEnded = fmt.Errorf("your session at %s ended. `%s cloud connect --server <server>` signs this laptop in again", cloudName, build.Name)
+var errSessionEnded = fmt.Errorf("your session at %s ended. `%s cloud connect --server <server>` signs this computer in again", cloudName, build.Name)
 
 func loadCloudSession() (cloudSession, error) {
 	var session cloudSession
@@ -136,7 +136,7 @@ func cloudCall(ctx context.Context, stdin io.Reader, stdout io.Writer, method, p
 	}
 	if errors.Is(err, errNotSignedIn) || errors.Is(err, errSessionEnded) {
 		if _, asks := onTerminal(ctx); !asks && !isTerminal(stdin) {
-			return 0, fmt.Errorf("this laptop is not signed in to %s. Sign in on a terminal first: run this command there once", cloudName)
+			return 0, fmt.Errorf("this computer is not signed in to %s. Sign in on a terminal first: run this command there once", cloudName)
 		}
 		if session, err = cloudSignIn(ctx, stdout); err != nil {
 			return 0, err
@@ -257,7 +257,7 @@ func cloudLogout(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
 	session, err := loadCloudSession()
 	if errors.Is(err, errNotSignedIn) {
-		fmt.Fprintln(stdout, "This laptop is not signed in to "+cloudName+".")
+		fmt.Fprintln(stdout, "This computer is not signed in to "+cloudName+".")
 		return nil
 	}
 	if err != nil {
@@ -271,7 +271,7 @@ func cloudLogout(ctx context.Context, c *Call) error {
 	if err := os.Remove(file); err != nil {
 		return err
 	}
-	done(stdout, "This laptop is signed out of %s. Your servers keep reporting", cloudName)
+	done(stdout, "This computer is signed out of %s. Your servers keep reporting", cloudName)
 	if ended != nil && !errors.Is(ended, errSessionEnded) {
 		fmt.Fprintln(stdout, terminal.Warn(ended.Error()))
 		hint(stdout, "Sign the session out there on", session.URL+"/cloud/settings")

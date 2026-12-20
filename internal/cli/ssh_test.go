@@ -22,7 +22,7 @@ func TestShellJoin(t *testing.T) {
 	}
 }
 
-func testLaptop(t *testing.T) {
+func testComputer(t *testing.T) {
 	t.Helper()
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	if err := writeServers([]serverLine{{"prod", "prod", ""}, {"my-server", "my-server", ""}, {"web-1", "web-1", ""}}); err != nil {
@@ -31,7 +31,7 @@ func testLaptop(t *testing.T) {
 }
 
 func fakeSSH(t *testing.T, out string) string {
-	testLaptop(t)
+	testComputer(t)
 	dir := t.TempDir()
 	runs := filepath.Join(dir, "runs")
 	fake := "#!/bin/sh\necho \"$@\" >> " + runs + "\nprintf '%s' '" + out + "'\n"

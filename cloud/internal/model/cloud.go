@@ -3,7 +3,6 @@ package model
 import "slices"
 
 type CloudView struct {
-	Name     string
 	NeedsYou []string
 	Servers  []ServerView
 	Outages  []OutageView
@@ -63,7 +62,7 @@ func (n Need) String() string {
 		line += " " + n.Detail
 	}
 	if n.Command != "" {
-		line += " On your laptop: " + n.Command
+		line += " On your computer: " + n.Command
 	}
 	return line
 }

@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"cmp"
-	"context"
 	"encoding/json"
 	"os"
 	"strings"
@@ -74,7 +73,7 @@ func pinNames(config map[string]any, app string, volume func(string) string) {
 			volumes[key] = spec
 		}
 		current, _ := spec["name"].(string)
-		if spec["external"] == true || current != "" && current != prefixed(app)+"_"+key {
+		if spec["external"] == true || current != "" && current != app+"_"+key {
 			continue
 		}
 		spec["name"] = volume(key)
@@ -87,7 +86,7 @@ func pinNames(config map[string]any, app string, volume func(string) string) {
 			networks[key] = spec
 		}
 		current, _ := spec["name"].(string)
-		if spec["external"] == true || current != "" && !strings.HasSuffix(current, "_"+key) {
+		if spec["external"] == true || current != "" {
 			continue
 		}
 		spec["name"] = app + "_" + key
@@ -107,7 +106,7 @@ func pinNames(config map[string]any, app string, volume func(string) string) {
 	}
 }
 
-func (a *apps) pinFile(ctx context.Context, start protocol.DeployStart, composeJSON string) error {
+func (a *apps) pinFile(start protocol.DeployStart, composeJSON string) error {
 	body, err := os.ReadFile(composeJSON)
 	if err != nil {
 		return err

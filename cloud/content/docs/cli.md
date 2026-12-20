@@ -5,7 +5,7 @@ group: "Reference"
 order: 1
 ---
 
-`moin` is one program. On your laptop it is the CLI and the terminal UI. On a server it does the work. `moin help` lists every command. Add `--help` to any command: after `moin backup` it lists what backup does. After `moin backup restore` it shows the flags.
+`moin` is one program. On your computer it is the CLI and the terminal UI. On a server it does the work. `moin help` lists every command. Add `--help` to any command: after `moin backup` it lists what backup does. After `moin backup restore` it shows the flags.
 
 What each command runs on the server, as plain ssh, docker and files: [What moin runs](/docs/what-moin-runs).
 
@@ -33,10 +33,10 @@ Every command for one app names it with `--app` and its server with `--server`: 
 
 - A word the command does not take, like `moin app logs my-app`, stops with the command's usage. It never acts.
 - An empty `--app` or `--server`, like `--server "$SERVER"` with nothing in `$SERVER`, stops too. It is never read as left out.
-- A command moin prints for you is built from the command's own words, `--app`, `--server` and placeholders like `<domain>`. It never repeats what you typed, which may hold a secret. Only a server this laptop has is named.
+- A command moin prints for you is built from the command's own words, `--app`, `--server` and placeholders like `<domain>`. It never repeats what you typed, which may hold a secret. Only a server this computer has is named.
 - A list shows everything without flags: `moin app`, `moin domain`, `moin network`, `moin env`, `moin app history`, `moin backup`, `moin key`, `moin registry`, `moin alert`. `--app` and `--server` narrow it.
-- A server is known by its own name, like `my-server`. The name lives on the server. `moin server add <user@host>` adds it to this laptop. Only names this laptop has work. Any other word stops with the names this laptop has.
-- moin keeps your servers in `~/.config/moin/servers`, one per line: the name, how this laptop reaches it with `ssh` (like `root@203.0.113.7`), and its tailnet address once `moin server secure` closed public SSH. Your servers know which app runs where. moin asks them.
+- A server is known by its own name, like `my-server`. The name lives on the server. `moin server add <user@host>` adds it to this computer. Only names this computer has work. Any other word stops with the names this computer has.
+- moin keeps your servers in `~/.config/moin/servers`, one per line: the name, how this computer reaches it with `ssh` (like `root@203.0.113.7`), and its tailnet address once `moin server secure` closed public SSH. Your servers know which app runs where. moin asks them.
 
 ### Names
 
@@ -167,11 +167,11 @@ In the terminal UI the same lines show on the Servers tab.
 | Command | What it does | Example |
 | --- | --- | --- |
 | `moin server` | Your servers, the moin version on each and whether it reports to moin cloud. An outdated server says `outdated`, with `moin update`. `--json` prints JSON. | `moin server --json` |
-| `moin server add <user@host>` | Add a server: `user@host`, an IP, a tailnet name or a name from `~/.ssh/config`. Added by its tailnet name, moin keeps its `100.x.y.z` address. A server with moin says its name. A server with an older moin gets this CLI's version after a yes (`--yes` in a script). One with a newer moin needs `moin update` first. One older than v1.0.0-beta.48 needs moin v1.0.0-beta.48's `update --server <user@host>` first. A new one gets moin after a yes (`--yes` in a script) and a [name](#names) (`--name my-server`). The name stays. It starts with no app: [a server without apps](/docs/security#a-server-without-apps). | `moin server add root@203.0.113.7 --name web-1` |
+| `moin server add <user@host>` | Add a server: `user@host`, an IP, a tailnet name or a name from `~/.ssh/config`. Added by its tailnet name, moin keeps its `100.x.y.z` address. A server with moin says its name. A server with an older moin gets this CLI's version after a yes (`--yes` in a script). One with a newer moin needs `moin update` first. A new one gets moin after a yes (`--yes` in a script) and a [name](#names) (`--name my-server`). The name stays. It starts with no app: [a server without apps](/docs/security#a-server-without-apps). | `moin server add root@203.0.113.7 --name web-1` |
 | `moin server rm` | Take a server off your list. Nothing changes on it. It asks first (`--yes` in a script). | `moin server rm --server web-1` |
 | `moin server secure` | SSH only over Tailscale. The web through a Cloudflare Tunnel. A firewall for the rest. [Security](/docs/security) | `moin server secure --server web-1` |
 | `moin server secure --tunnel off` | The web on ports 80 and 443 again. Not through the tunnel. | `moin server secure --tunnel off --server web-1` |
-| `moin server update` | Put this CLI's version on only this server. `moin update` does every server. When the server still names a backup key from before v1.0.0-beta.48, unused since then, it makes a new one first, on a terminal, like `moin backup set --new-key`: it asks, shows it once, then asks you to confirm it. A server older than v1.0.0-beta.48 is too old for it: download moin v1.0.0-beta.48 from [GitHub](https://github.com/axadrn/moin/releases/tag/v1.0.0-beta.48), run its `update --server <server>`, then `moin server update --server <server>` again. Do not uninstall moin or add the server again. | `moin server update --server web-1` |
+| `moin server update` | Put this CLI's version on only this server. `moin update` does every server. | `moin server update --server web-1` |
 
 ## app
 
@@ -179,7 +179,7 @@ In the terminal UI the same lines show on the Servers tab.
 | --- | --- | --- |
 | `moin app` | Every app on every server: its deploy, its state and its address. `--app` and `--server` narrow it. `--json` prints JSON. | `moin app --server web-1` |
 | `moin app deploy` | Deploy the last commit of this folder to a server you added with `moin server add`. The first deploy starts the app. Later ones replace it. Takes `--json`. | `moin app deploy --app shop --server web-1` |
-| `moin app deploy --image <image>` | Run this image instead of building. The server pulls one from its registry, like `ghcr.io/you/shop:1.4`. An image only your laptop has, like `shop:dev`, is sent over SSH. [Deploy an image](/docs/deploy#deploy-an-image-from-your-registry) | `moin app deploy --image ghcr.io/you/shop:1.4 --app shop --server web-1` |
+| `moin app deploy --image <image>` | Run this image instead of building. The server pulls one from its registry, like `ghcr.io/you/shop:1.4`. An image only your computer has, like `shop:dev`, is sent over SSH. [Deploy an image](/docs/deploy#deploy-an-image-from-your-registry) | `moin app deploy --image ghcr.io/you/shop:1.4 --app shop --server web-1` |
 | `moin app deploy --catalog <name>` | Deploy an app from the [catalog](/docs/catalog). `--domain stats.example.com` gives it its domain before it starts. | `moin app deploy --catalog umami --domain stats.example.com --app umami --server web-1` |
 | `moin app deploy --no-backup` | Deploy even when the backup of the databases just before it fails. | `moin app deploy --no-backup --app shop --server web-1` |
 | `moin app deploy --force` | Deploy even when this folder does not move the app forward: it lacks the live commit, it is another folder of the repo, or the app runs a catalog app or an image. [A deploy only moves forward](/docs/deploy#a-deploy-only-moves-forward) | `moin app deploy --force --app shop --server web-1` |
@@ -259,12 +259,12 @@ A deploy only moves forward. Before it sends your folder, moin asks the server w
 | `moin backup add` | A backup now. Takes `--json`. | `moin backup add --app shop --server web-1` |
 | `moin backup restore` | Go back to a backup with `--to <backup>`: a backup from `moin backup`, a UTC time like `2026-11-27T14:07`, `undo-…` or `before-sql`. From the bucket or moin cloud. It asks first (`--yes` in a script) and keeps the data from before as an undo. Without `--to` it lists the newest backups and stops. `--db <name>` picks one database. Takes `--json`. | `moin backup restore --to 2026-11-27T14:07 --app shop --server web-1` |
 | `moin backup restore --from <server>` | Restore a backup another server made. It needs your backup key: `--key-file key.txt`, `--key-file -` for stdin, or else it is asked. | `moin backup restore --from old-web --to 2026-11-27T14:07 --key-file key.txt --app shop --server web-1` |
-| `moin backup download` | One backup as a file on your laptop, opened with your backup key. `--backup <backup>` names it. `--out file` picks where (`--out -` for stdout). `--key-file` reads the key from a file. `--db <name>` picks one database. Without `--backup` it lists the newest backups and stops. [Download a backup](/docs/backups#download-a-backup) | `moin backup download --backup 2026-11-27T14:07 --out shop.db --app shop --server web-1` |
+| `moin backup download` | One backup as a file on your computer, opened with your backup key. `--backup <backup>` names it. `--out file` picks where (`--out -` for stdout). `--key-file` reads the key from a file. `--db <name>` picks one database. Without `--backup` it lists the newest backups and stops. [Download a backup](/docs/backups#download-a-backup) | `moin backup download --backup 2026-11-27T14:07 --out shop.db --app shop --server web-1` |
 | `moin backup set --every <1h> --keep <7d>` | How often the app is backed up and how long each backup stays. Give one or both. Each app has its own: every hour, kept 7 days, until you set it. [How often](/docs/backups#how-often) | `moin backup set --every 1h --keep 30d --app shop --server web-1` |
 | `moin backup set --bucket <name>` | Set the server's bucket. moin asks for what you left out and the secret key. Then it shows your backup key once, on a terminal. | `moin backup set --bucket my-backups --server web-1` |
 | `moin backup set --new-key` | A new backup key of yours, shown once, only on a terminal. It asks first when the server has one (`--yes` in a script). | `moin backup set --new-key --server web-1` |
 | `moin backup set --public-key <age1pq1…>` | A backup key you have, like the one of your other server. | `moin backup set --public-key age1pq1… --server web-1` |
-| `moin backup confirm` | Paste your backup key, or give it with `--key-file`. moin opens a fresh backup with it, on your laptop. | `moin backup confirm --server web-1` |
+| `moin backup confirm` | Paste your backup key, or give it with `--key-file`. moin opens a fresh backup with it, on your computer. | `moin backup confirm --server web-1` |
 
 An app with several databases: `--db <name>` names one.
 
@@ -306,9 +306,9 @@ In a script, `moin backup set --bucket` takes `--endpoint` and `--access-key` to
 | Command | What it does | Example |
 | --- | --- | --- |
 | `moin cloud` | Which servers report to moin cloud. Also your plan, the trial days left and the billing link. `--json` prints JSON. | `moin cloud --json` |
-| `moin cloud connect` | The server reports to moin cloud. The first time, the browser signs this laptop in. | `moin cloud connect --server web-1` |
+| `moin cloud connect` | The server reports to moin cloud. The first time, the browser signs this computer in. | `moin cloud connect --server web-1` |
 | `moin cloud disconnect` | The server stops reporting to moin cloud. It asks first (`--yes` in a script). | `moin cloud disconnect --server web-1` |
-| `moin cloud logout` | Sign this laptop out of moin cloud. The servers keep reporting. [Sessions](/docs/cloud#sessions) | `moin cloud logout` |
+| `moin cloud logout` | Sign this computer out of moin cloud. The servers keep reporting. [Sessions](/docs/cloud#sessions) | `moin cloud logout` |
 
 [moin cloud](/docs/cloud)
 
@@ -345,13 +345,13 @@ moin daemon uninstall
 - Docker stays either way.
 - In a script, add `--yes`.
 
-Then, on your laptop: `moin cloud disconnect --server my-server`, or moin cloud says the server went silent. And `moin server rm --server my-server`.
+Then, on your computer: `moin cloud disconnect --server my-server`, or moin cloud says the server went silent. And `moin server rm --server my-server`.
 
 ## moin itself
 
 | Command | What it does | Example |
 | --- | --- | --- |
-| `moin update` | Update the CLI on your laptop to the newest release, then put it on every server, one after the other. A server it cannot reach or update, it skips. At the end it names each one with why, and `moin server update --server <server>` for it. When it cannot write the CLI, run `sudo moin update`, then `moin update` for your servers. | `moin update` |
+| `moin update` | Update the CLI on your computer to the newest release, then put it on every server, one after the other. A server it cannot reach or update, it skips. At the end it names each one with why, and `moin server update --server <server>` for it. When it cannot write the CLI, run `sudo moin update`, then `moin update` for your servers. | `moin update` |
 | `moin version` | The version. `--json` prints it as JSON. | `moin version --json` |
 | `moin help` | Every command. `--json` prints them as a list, with their flags, for scripts and AI agents. | `moin help --json` |
 

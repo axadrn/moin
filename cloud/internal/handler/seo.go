@@ -35,9 +35,7 @@ func (h *SEOHandler) Sitemap(w http.ResponseWriter, _ *http.Request) {
 	}
 	pages := []service.SitemapPage{{Path: "/"}, {Path: "/docs"}, {Path: "/catalog"}, {Path: "/kill-your-saas-subscriptions"}, {Path: "/compare"}, {Path: "/brand"}, {Path: "/roadmap"}, {Path: "/legal/terms"}, {Path: "/legal/privacy"}}
 	for _, page := range docs {
-		if page.Slug != "roadmap" {
-			pages = append(pages, service.SitemapPage{Path: "/docs/" + page.Slug})
-		}
+		pages = append(pages, service.SitemapPage{Path: "/docs/" + page.Slug})
 	}
 	for _, entry := range h.catalog {
 		pages = append(pages, service.SitemapPage{Path: "/catalog/" + entry.Slug})

@@ -8,7 +8,7 @@ These terms are the agreement between you and us, Berry Good Ideas LLC, 30 N Gou
 
 ## The service
 
-moin deploys, runs and watches apps on servers you own. The `moin` program on your laptop logs in to your server over SSH, with your key, and runs your deploys there with Docker Compose. We run nothing between you and your server.
+moin deploys, runs and watches apps on servers you own. The `moin` program on your computer logs in to your server over SSH, with your key, and runs your deploys there with Docker Compose. We run nothing between you and your server.
 
 moin is open source. Its [license](/docs/faq#is-moin-open-source) covers the code: the CLI and the daemon. You can use them for free, without an account and without moin cloud.
 

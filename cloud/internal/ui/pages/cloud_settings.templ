@@ -22,7 +22,7 @@ templ CloudSettings(p CloudSettingsProps) {
 			<p class="moin-small moin-muted">Your mail is your account. GitHub and the link by mail both sign in to it, when the mail is the same.</p>
 		}
 		@components.Card(components.CardProps{Title: "Sessions"}) {
-			<p class="moin-text moin-muted">Every browser and every CLI signed in to your account. Lost a laptop? Sign it out here.</p>
+			<p class="moin-text moin-muted">Every browser and every CLI signed in to your account. Lost a computer? Sign it out here.</p>
 			@components.Rows(components.RowsProps{Head: []string{"Session", "Signed in", "Last used", ""}}) {
 				for _, session := range p.Sessions {
 					@components.Row(components.RowProps{}) {

@@ -111,12 +111,10 @@
     display: none !important;
   }
 
-  :root.light,
-  :root[data-theme="light"] {
+  :root.light {
     color-scheme: light;
   }
-  :root.dark,
-  :root[data-theme="dark"] {
+  :root.dark {
     color-scheme: dark;
   }
 
@@ -373,11 +371,6 @@
   .moin-grid > [data-wide] { grid-column: 1 / -1; }
 
   :target { scroll-margin-block-start: var(--jump, 6rem); }
-
-  [data-either]:not(:has(input[data-other]:checked)) [data-way="other"],
-  [data-either]:has(input[data-other]:checked) [data-way="first"] { display: none; }
-
-  label.moin-item:not(:has(:checked)) + [data-picked] { display: none; }
 }
 
 @layer moin-components {
@@ -732,13 +725,6 @@
     border-radius: var(--radius-full);
     background: var(--live);
   }
-
-  [data-surface] { display: none; }
-  [data-surfaces]:has([value="web"]:checked) [data-surface="web"],
-  [data-surfaces]:has([value="cli"]:checked) [data-surface="cli"],
-  [data-surfaces]:has([value="tui"]:checked) [data-surface="tui"],
-  [data-surfaces]:has([value="api"]:checked) [data-surface="api"],
-  [data-surfaces]:has([value="mcp"]:checked) [data-surface="mcp"] { display: block; }
 
   .moin-tabs[data-quiet] {
     gap: var(--space-5);

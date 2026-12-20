@@ -65,7 +65,7 @@ func (a *apps) composeFile(app string, number int) (string, error) {
 		return "", err
 	}
 	if held != "" {
-		return "", fmt.Errorf("it holds %s, so it stays on the server: deploy from source once to see it", held)
+		return "", fmt.Errorf("it holds %s, so it stays on the server", held)
 	}
 	err = addProxy(app, config, routes)
 	if err != nil {
@@ -158,17 +158,7 @@ func buildAgain(app, name string, service, baseService map[string]any, railpack 
 func exportRoutes(app string, config map[string]any, detected protocol.Detected) []routes {
 	detected.Instant = ""
 	services, _ := config["services"].(map[string]any)
-	list := appRoutes(app, detected, services, nil)
-	for _, item := range services {
-		service, _ := item.(map[string]any)
-		labels, _ := service["labels"].(map[string]any)
-		for key := range labels {
-			if strings.HasPrefix(key, "traefik.") {
-				delete(labels, key)
-			}
-		}
-	}
-	return list
+	return appRoutes(app, detected, services, nil)
 }
 
 type serverPaths struct {

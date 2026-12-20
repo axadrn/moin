@@ -57,11 +57,3 @@ func (d Database) Engine() string {
 	}
 	return ""
 }
-
-func (d Database) BackedUp() bool {
-	switch d.Kind {
-	case DatabaseSQLite, DatabasePostgres, DatabaseMySQL, DatabaseMongo, DatabaseClickHouse:
-		return true
-	}
-	return false
-}

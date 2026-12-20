@@ -43,7 +43,7 @@ Your light or dark theme stays in your browser's local storage and is never sent
 
 ## The moin program
 
-`moin` runs on your laptop and your servers. It talks to your servers over SSH, with your key, and to moin cloud, if you connect a server. It sends us nothing: no usage counts, no names, no addresses. Downloading or updating it is a download from the site or from GitHub, like any other. Your apps, their files, their databases, their env vars and their backups never pass through us, unless you connect a server to moin cloud (see below).
+`moin` runs on your computer and your servers. It talks to your servers over SSH, with your key, and to moin cloud, if you connect a server. It sends us nothing: no usage counts, no names, no addresses. Downloading or updating it is a download from the site or from GitHub, like any other. Your apps, their files, their databases, their env vars and their backups never pass through us, unless you connect a server to moin cloud (see below).
 
 If your apps hold personal data of other people, you are the controller for that data.
 
@@ -66,7 +66,7 @@ Legal basis: the contract with you (Art. 6(1)(b) GDPR).
 
 A server you connect to moin cloud gets a token. We store the server's name and the token as a hash. The server then sends a status report every minute. moin cloud keeps:
 
-- **The newest report** of each server: its name and moin version, the name, deploy, domains and state of each app, the name and kind of each database, when its last backup and its last restore check ran, whether they worked and the error if not, and how many connections the server's firewall dropped.
+- **The newest report** of each server: its name and moin version, the name, deploy, domains and state of each app, the name and kind of each database, and when its last backup and its last restore check ran, whether they worked and the error if not.
 - **When the last report came**, so it notices when a server goes silent.
 - **The history**: outages of servers and domains and the results of restore checks, the last 100 of each.
 - **Where alerts go**: your mail address, and any other target you add.

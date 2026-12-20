@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
@@ -69,22 +68,6 @@ func (a *apps) deployDir(app string, number int) string {
 func (a *apps) current(app string) int {
 	state, _ := a.load(app)
 	return state.Current
-}
-
-func (a *apps) logs(ctx context.Context, request protocol.LogsRequest) (protocol.LogsResult, error) {
-	if err := protocol.CheckName(request.App); err != nil {
-		return protocol.LogsResult{}, err
-	}
-	tail := min(max(request.Tail, 1), 1000)
-	output, err := a.output(ctx, "docker", "compose", "-p", request.App, "logs", "--no-color", "--timestamps", "--tail", strconv.Itoa(tail))
-	if err != nil {
-		return protocol.LogsResult{}, err
-	}
-	lines := strings.Split(strings.TrimRight(output, "\n"), "\n")
-	if len(lines) == 1 && lines[0] == "" {
-		lines = []string{}
-	}
-	return protocol.LogsResult{Lines: lines}, nil
 }
 
 func (a *apps) remove(ctx context.Context, app string) ([]string, error) {
