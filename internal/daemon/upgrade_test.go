@@ -448,7 +448,7 @@ func oldPrefixedApp(t *testing.T, dir string) *apps {
 		if err := os.MkdirAll(folder, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		compose := `{"services":{"web":{"image":"` + d.image + `","build":{"args":{"cache-key":"moin-shop"}}},"db":{"image":"moin-shop:3f2a9c1e0b4d"}},"volumes":{"data":{"name":"moin-shop_data"},"shared":{"name":"custom_shared"}}}`
+		compose := `{"services":{"web":{"image":"` + d.image + `","build":{"args":{"cache-key":"moin-shop"}}},"db":{"image":"moin-shop:3f2a9c1e0b4d"}},"volumes":{"data":{"name":"moin-shop_data"},"shared":{"name":"custom_shared"}},"networks":{"default":{"name":"moin-shop_default"}}}`
 		base := `{"services":{"web":{"build":{"args":{"cache-key":"moin-shop"}}},"db":{"image":"postgres:17"}}}`
 		deploy := `{"kind":"build","deploy":{"number":` + strconv.Itoa(d.number) + `,"at":"2026-12-01T10:00:00Z","status":"ok"},"detected":{"service":"web","port":8080,"domains":["shop.example.com"],"image":"` + d.detImg + `","databases":[{"path":"/data/shop.db","host_path":"/var/lib/docker/volumes/moin-shop_data/_data/shop.db","host_folder":"/var/lib/docker/volumes/moin-shop_data/_data"}]}}`
 		for name, body := range map[string]string{"compose.json": compose, "base.json": base, "deploy.json": deploy} {
@@ -525,6 +525,9 @@ esac
 		if strings.Contains(base, "moin-shop") || !strings.Contains(base, `"cache-key":"shop"`) {
 			t.Errorf("v%d base.json = %s", n, base)
 		}
+	}
+	if body := readFile(filepath.Join(a.deployDir("shop", 1), "compose.json")); !strings.Contains(body, `"name":"shop_default"`) || strings.Contains(body, "moin-shop_default") {
+		t.Errorf("v1 compose.json network = %s", body)
 	}
 	saved, err := readDeploy(a.deployDir("shop", 1))
 	if err != nil || saved.Detected.Image != "shop:3f2a9c1e0b4d" {
