@@ -54,7 +54,7 @@ func shopWithSQLite(t *testing.T) (*backups, protocol.Database) {
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	a := newApps(t.TempDir())
 	file, _ := sqliteDatabase(t)
-	database := protocol.Database{Path: "/data/app.db", HostPath: file}
+	database := protocol.Database{Path: "/data/app.db", HostPath: file, HostFolder: filepath.Dir(file)}
 	deploy := a.deployDir("shop", 1)
 	os.MkdirAll(deploy, 0o700)
 	writeDeploy(t, deploy, deployJSON{Detected: protocol.Detected{Databases: []protocol.Database{database}}})

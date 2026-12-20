@@ -23,10 +23,6 @@ func Docs(docs *service.Docs) http.HandlerFunc {
 		}
 		markdown := strings.HasSuffix(r.URL.Path, ".md")
 		slug := strings.Trim(strings.TrimPrefix(strings.TrimSuffix(r.URL.Path, ".md"), "/docs"), "/")
-		if slug == "roadmap" && !markdown {
-			http.Redirect(w, r, "/roadmap", http.StatusMovedPermanently)
-			return
-		}
 		groups, err := docs.Groups()
 		if err != nil {
 			w.WriteHeader(http.StatusInternalServerError)

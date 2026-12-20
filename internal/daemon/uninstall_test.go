@@ -17,7 +17,7 @@ func TestUninstallKeepsTheApps(t *testing.T) {
 	}
 	fakeFirewall(t)
 	dir := t.TempDir()
-	for _, file := range []string{"daemon.json", "backup-targets.json", "apps/shop/volumes/data/app.db", "traefik/acme.json", "routes/shop.yml"} {
+	for _, file := range []string{"state.db", "apps/shop/volumes/data/app.db", "traefik/acme.json", "routes/shop.yml"} {
 		path := filepath.Join(dir, file)
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			t.Fatal(err)

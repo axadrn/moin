@@ -150,15 +150,12 @@ func TestNoEnvValueLeaks(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	base := filepath.Join(a.deployDir(app, 4), "base.json")
-	body, err := os.ReadFile(base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(base, bytes.ReplaceAll(body, []byte("${DB_PASSWORD}"), []byte(changed)), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	deploy(protocol.DeployStart{DeployID: "5", Number: 5})
+	bakedSource := sourceFile(t, map[string]string{
+		"compose.yml": strings.ReplaceAll(compose, "${DB_PASSWORD}", changed),
+		"worker.env":  "WORKER_PASSWORD=${DB_PASSWORD}\n",
+		".env":        "REPO_VAR=from-the-repo\n",
+	})
+	deploy(protocol.DeployStart{DeployID: "5", Number: 5, SourceFile: bakedSource})
 	seesValues(changed)
 	deploy(protocol.DeployStart{DeployID: "6", Number: 6, SourceFile: source})
 	seesValues(changed)
@@ -166,7 +163,7 @@ func TestNoEnvValueLeaks(t *testing.T) {
 	mu.Lock()
 	defer mu.Unlock()
 	if baked := done[4]; baked.ComposeFile != "" {
-		t.Errorf("the restart of a baked base.json sent its compose file:\n%s", baked.ComposeFile)
+		t.Errorf("a compose file holding a secret value was sent:\n%s", baked.ComposeFile)
 	}
 	if !bytes.Contains(bytes.Join(sent, nil), []byte("it holds the value of DB_PASSWORD, so it stays on the server")) {
 		t.Error("the deploy log does not say why the compose file stays on the server")

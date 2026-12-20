@@ -19,7 +19,7 @@ func (w *WorkspaceCloud) View() model.CloudView {
 }
 
 func (w *WorkspaceCloud) view(now time.Time) model.CloudView {
-	v := model.CloudView{Name: build.Name}
+	var v model.CloudView
 	for _, name := range w.servers {
 		server := w.serverView(name, now)
 		v.Servers = append(v.Servers, server)
