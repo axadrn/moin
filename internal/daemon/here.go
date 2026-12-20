@@ -229,7 +229,7 @@ func (a *apps) pinImage(ctx context.Context, app, image string) (string, error) 
 	if len(id) < 12 {
 		return "", fmt.Errorf("image %s has no ID", image)
 	}
-	pinned := prefixed(app) + ":" + id[:12]
+	pinned := app + ":" + id[:12]
 	if _, err := a.output(ctx, "docker", "tag", "--", image, pinned); err != nil {
 		return "", err
 	}

@@ -268,7 +268,7 @@ func (a *apps) serviceUser(ctx context.Context, app, name string, service compos
 	}
 	image := service.Image
 	if image == "" {
-		image = prefixed(app) + "-" + name
+		image = app + "-" + name
 	}
 	user, _ := a.output(ctx, "docker", "image", "inspect", "-f", "{{.Config.User}}", image)
 	return strings.TrimSpace(user)
@@ -401,7 +401,7 @@ func setImage(d *deployRun, name string, service map[string]any) {
 	case d.running[name] != "":
 		runImage(service, d.running[name])
 	case service["build"] != nil:
-		service["image"] = fmt.Sprintf("%s-%s:%d", prefixed(d.start.App), name, d.start.Number)
+		service["image"] = fmt.Sprintf("%s-%s:%d", d.start.App, name, d.start.Number)
 	}
 }
 

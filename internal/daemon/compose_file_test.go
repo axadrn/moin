@@ -33,7 +33,7 @@ func composeDeploy(t *testing.T, a *apps, config map[string]any, detected protoc
 	if err != nil {
 		t.Fatal(err)
 	}
-	pinNames(pinned, app, func(volume string) string { return "moin-0123abcd-" + volume })
+	pinNames(pinned, app)
 	saveJSON(d.composeJSON, pinned)
 	saveJSON(filepath.Join(d.dir, "base.json"), d.config)
 	writeDeploy(t, d.dir, deployJSON{Detected: d.detected})

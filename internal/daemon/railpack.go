@@ -122,7 +122,7 @@ func railpackCompose(app string) string {
       DATA_DIR: /data
     volumes:
       - ./data:/data
-`, railpackPlan, railpackFrontend, prefixed(app), railpackPort)
+`, railpackPlan, railpackFrontend, app, railpackPort)
 }
 
 var envNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)

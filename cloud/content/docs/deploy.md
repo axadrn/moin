@@ -580,7 +580,7 @@ The file has no [networks](#several-apps-on-one-server) of moin's: they are a se
 What changed on the way out:
 
 - **Source**: the folder of the file is your repo, `.`. A service moin built has `build: .` again.
-- **Data**: the folders moin kept outside each deploy are where your `compose.yml` put them, like `./data`. Copy the data there first. Named volumes keep their names.
+- **Data**: the folders moin kept outside each deploy are where your `compose.yml` put them, like `./data`. Copy the data there first. Named volumes keep their Compose names (`<app>_<volume>`).
 - **Instant address**: it stays with moin. It names your server's IP, so the file routes only your domains.
 - **Password**: it stays with moin. Its file is on your server, so the file lets everyone in.
 - **Railpack apps**: their build plan is not in your repo. The file keeps the image moin built, which is only on your server. Run `railpack build .` in your repo there and put the image's name in the file, or push the image to a registry.

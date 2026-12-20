@@ -15,7 +15,7 @@ import (
 func TestDatabasesFindsPostgres(t *testing.T) {
 	dir := t.TempDir()
 	composeJSON := filepath.Join(dir, "compose.json")
-	body := `{"services":{"web":{"image":"moin-shop-web:1"},"db":{"image":"postgres:17"},"legacy":{"image":"mysql:8"},"wiki":{"image":"docker.io/library/mariadb:11"},"docs":{"image":"mongo:8"},"events":{"image":"clickhouse/clickhouse-server:24.12-alpine"},"analytics":{"image":"docker.io/library/postgres:16"}}}`
+	body := `{"services":{"web":{"image":"shop-web:1"},"db":{"image":"postgres:17"},"legacy":{"image":"mysql:8"},"wiki":{"image":"docker.io/library/mariadb:11"},"docs":{"image":"mongo:8"},"events":{"image":"clickhouse/clickhouse-server:24.12-alpine"},"analytics":{"image":"docker.io/library/postgres:16"}}}`
 	if err := os.WriteFile(composeJSON, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestDatabasesFindsPostgres(t *testing.T) {
 		t.Errorf("cannot back up %+v", noBackup)
 	}
 
-	pinned := `{"services":{"db":{"image":"moin-shop:3f2a9c1e0b4d"}}}`
+	pinned := `{"services":{"db":{"image":"shop:3f2a9c1e0b4d"}}}`
 	if err := os.WriteFile(composeJSON, []byte(pinned), 0o600); err != nil {
 		t.Fatal(err)
 	}

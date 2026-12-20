@@ -162,7 +162,7 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
 └── apps/
     ├── .tmp/                             uploads, backups and clones on their way, removed when done
     └── my-app/
-        ├── app.json                      what moin knows about it: live deploy, stopped, volumes, images, domains, the hash of its password, the branch or image it follows
+        ├── app.json                      what moin knows about it: live deploy, stopped, images, domains, the hash of its password, the branch or image it follows
         ├── app.env                       secret: the app's env vars
         ├── deploy.key                    secret: the read-only deploy key (only for a branch it follows)
         ├── known_hosts                   the git host's key, from the first fetch (only for a branch it follows)
@@ -181,7 +181,7 @@ The files marked secret hold keys or passwords. Only root can read them. [Where 
 # Not moin's folders, but moin writes here too:
 /root/.ssh/authorized_keys                your team: one line per SSH key that may log in as root. SSH's file
 /root/.docker/config.json                 secret: registry logins from moin registry add. Docker's file
-/var/lib/docker/volumes/                  the named volumes of your apps. Docker's own folder
+/var/lib/docker/volumes/                  the named volumes of your apps (<app>_<volume>). Docker's own folder
 ```
 
 Each app runs as plain Docker Compose. Nothing in it needs moin to run.

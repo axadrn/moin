@@ -25,7 +25,6 @@ func TestAppRoom(t *testing.T) {
 	box := appRoom{
 		dataDir:       filepath.Join(appDir, "volumes"),
 		deploysDir:    filepath.Join(appDir, "deploys"),
-		volumes:       []string{"moin-web_cache"},
 		project:       "web",
 		proxyNetworks: []string{"default"},
 	}
@@ -54,7 +53,7 @@ func TestAppRoom(t *testing.T) {
 			"services": map[string]any{"web": map[string]any{"image": "nginx", "volumes": []any{
 				map[string]any{"type": "volume", "source": "cache", "target": "/cache"},
 			}}},
-			"volumes": map[string]any{"cache": map[string]any{"name": "moin-web_cache"}},
+			"volumes": map[string]any{"cache": map[string]any{"name": "web_cache"}},
 		}, ""},
 		{"app networks", map[string]any{"services": map[string]any{"web": map[string]any{"image": "nginx"}},
 			"networks": map[string]any{
@@ -95,9 +94,9 @@ func TestAppRoom(t *testing.T) {
 		}}), "propagation is not allowed"},
 		{"mount type", service(map[string]any{"volumes": []any{map[string]any{"type": "npipe", "source": "x", "target": "/x"}}}), "type npipe"},
 
-		{"another app's volume", map[string]any{"volumes": map[string]any{"data": map[string]any{"name": "moin-shop_data"}}}, "not the app's"},
-		{"disk as a volume", map[string]any{"volumes": map[string]any{"cache": map[string]any{"name": "moin-web_cache", "driver_opts": map[string]any{"device": "/dev/sda1"}}}}, "driver_opts is not allowed"},
-		{"external volume", map[string]any{"volumes": map[string]any{"cache": map[string]any{"name": "moin-web_cache", "external": true}}}, "external is not allowed"},
+		{"another app's volume", map[string]any{"volumes": map[string]any{"data": map[string]any{"name": "shop_data"}}}, "not the app's"},
+		{"disk as a volume", map[string]any{"volumes": map[string]any{"cache": map[string]any{"name": "web_cache", "driver_opts": map[string]any{"device": "/dev/sda1"}}}}, "driver_opts is not allowed"},
+		{"external volume", map[string]any{"volumes": map[string]any{"cache": map[string]any{"name": "web_cache", "external": true}}}, "external is not allowed"},
 		{"another app's network", map[string]any{"networks": map[string]any{"db": map[string]any{"name": "shop_default", "external": true}}}, "joins shop_default"},
 		{"network named like another", map[string]any{"networks": map[string]any{"default": map[string]any{"name": "shop_default"}}}, "not the app's"},
 		{"own subnet", map[string]any{"networks": map[string]any{"default": map[string]any{"name": "web_default", "ipam": map[string]any{"config": []any{map[string]any{"subnet": "10.0.0.0/8"}}}}}}, "ipam is not allowed"},
