@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -63,10 +64,14 @@ func shopWithSQLite(t *testing.T) (*backups, protocol.Database) {
 }
 
 type fakeBucket struct {
-	mu      sync.Mutex
-	objects map[string][]byte
-	deleted []string
-	cut     int
+	mu         sync.Mutex
+	objects    map[string][]byte
+	copied     []string
+	deleted    []string
+	cut        int
+	locked     bool
+	failCopy   bool
+	failDelete bool
 }
 
 func (f *fakeBucket) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -94,8 +99,34 @@ func (f *fakeBucket) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet:
 		w.Write(f.objects[key])
 	case r.Method == http.MethodPut:
+		if source := r.Header.Get("X-Amz-Copy-Source"); source != "" {
+			if f.failCopy {
+				w.WriteHeader(http.StatusInternalServerError)
+				return
+			}
+			source, _ = url.PathUnescape(strings.TrimPrefix(source, "/"))
+			source = strings.TrimPrefix(source, "b/")
+			body, ok := f.objects[source]
+			if !ok {
+				w.WriteHeader(http.StatusNotFound)
+				fmt.Fprint(w, `<?xml version="1.0" encoding="UTF-8"?><Error><Code>NoSuchKey</Code><Message>The specified key does not exist.</Message></Error>`)
+				return
+			}
+			f.copied = append(f.copied, key)
+			f.objects[key] = slices.Clone(body)
+			fmt.Fprint(w, `<?xml version="1.0" encoding="UTF-8"?><CopyObjectResult></CopyObjectResult>`)
+			return
+		}
 		f.objects[key], _ = io.ReadAll(r.Body)
 	case r.Method == http.MethodDelete:
+		if f.locked {
+			refuse(w)
+			return
+		}
+		if f.failDelete {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 		f.deleted = append(f.deleted, path.Base(key))
 		delete(f.objects, key)
 		w.WriteHeader(http.StatusNoContent)

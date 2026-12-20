@@ -18,6 +18,7 @@ import (
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/ui/terminal"
+	"github.com/axadrn/moin/protocol"
 )
 
 var serverThing = Thing{Name: "server", Does: "Your servers", Actions: []Action{
@@ -258,16 +259,17 @@ func addServer(ctx context.Context, c *Call) error {
 			return err
 		}
 	}
-	switch {
-	case status.Name != "" && !daemon.ValidServerName(status.Name):
-		return fmt.Errorf("the server calls itself %q, which cannot name a server. Fix name: in its /etc/%s/config.yml", status.Name, build.Name)
-	case status.Name == "":
+	if status.Name == "" {
 		if name, err = askName(ctx, line.target, name); err != nil {
 			return err
 		}
-	case name != "" && name != status.Name:
-		return fmt.Errorf("this server is called %s. Its name stays: `%s server add %s` without --name", status.Name, build.Name, line.target)
-	default:
+	} else {
+		if err := protocol.CheckName(status.Name); err != nil {
+			return err
+		}
+		if name != "" && name != status.Name {
+			return fmt.Errorf("this server is called %s. Its name stays: `%s server add %s` without --name", status.Name, build.Name, line.target)
+		}
 		name = status.Name
 	}
 	if err := nameFree(name, line.target); err != nil {
@@ -308,7 +310,7 @@ func askName(ctx context.Context, target, given string) (string, error) {
 			return "", err
 		}
 	}
-	return given, daemon.CheckServerName(given)
+	return given, protocol.CheckName(given)
 }
 
 func nameFree(name, target string) error {

@@ -12,6 +12,7 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/report"
+	"github.com/axadrn/moin/protocol"
 )
 
 const reportLimit = 1 << 20
@@ -107,7 +108,7 @@ func (c *Cloud) ConnectServer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "send the server's name", http.StatusBadRequest)
 		return
 	}
-	if err := service.CheckName(body.Name); err != nil {
+	if err := protocol.CheckName(body.Name); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}

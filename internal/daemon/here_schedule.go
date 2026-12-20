@@ -15,8 +15,8 @@ type BackupSchedule struct {
 }
 
 func ScheduleHere(app string, set Schedule) (BackupSchedule, error) {
-	if !protocol.ValidAppName(app) {
-		return BackupSchedule{}, fmt.Errorf("%q is not an app name", app)
+	if err := protocol.CheckName(app); err != nil {
+		return BackupSchedule{}, err
 	}
 	if set != (Schedule{}) {
 		err := changeConfig(func(config *Config) error {

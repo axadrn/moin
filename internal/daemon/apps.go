@@ -71,8 +71,8 @@ func (a *apps) current(app string) int {
 }
 
 func (a *apps) remove(ctx context.Context, app string) ([]string, error) {
-	if !protocol.ValidAppName(app) {
-		return nil, errors.New("invalid app name")
+	if err := protocol.CheckName(app); err != nil {
+		return nil, err
 	}
 	defer a.lock(app)()
 	networks := a.networkList(app)
@@ -101,8 +101,8 @@ func (a *apps) remove(ctx context.Context, app string) ([]string, error) {
 }
 
 func (a *apps) stop(ctx context.Context, app string) error {
-	if !protocol.ValidAppName(app) {
-		return errors.New("invalid app name")
+	if err := protocol.CheckName(app); err != nil {
+		return err
 	}
 	defer a.lock(app)()
 	current := a.current(app)

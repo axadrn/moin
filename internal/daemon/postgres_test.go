@@ -35,7 +35,7 @@ func TestDatabasesFindsPostgres(t *testing.T) {
 	if !reflect.DeepEqual(found, want) {
 		t.Errorf("found %+v, want %+v", found, want)
 	}
-	if protocol.BackupFile("x", found[0].Kind) != "copies/x.dump.age" || protocol.BackupFile("x", found[4].Kind) != "copies/x.sql.gz.age" || protocol.BackupFile("x", found[3].Kind) != "copies/x.zip.age" || protocol.BackupFile("x", found[2].Kind) != "copies/x.archive.gz.age" || protocol.BackupFile("x", "") != "copies/x.db.gz.age" {
+	if protocol.BackupFile("x", found[0].Kind) != "backups/x.dump.age" || protocol.BackupFile("x", found[4].Kind) != "backups/x.sql.gz.age" || protocol.BackupFile("x", found[3].Kind) != "backups/x.zip.age" || protocol.BackupFile("x", found[2].Kind) != "backups/x.archive.gz.age" || protocol.BackupFile("x", "") != "backups/x.db.gz.age" {
 		t.Error("backup file endings")
 	}
 	if len(noBackup) != 0 {

@@ -128,7 +128,7 @@ func downloadExtension(kind string) string {
 	if kind == "" {
 		return ".db"
 	}
-	return strings.TrimSuffix(strings.TrimPrefix(protocol.BackupFile("", kind), "copies/"), protocol.Encrypted)
+	return strings.TrimSuffix(strings.TrimPrefix(protocol.BackupFile("", kind), "backups/"), protocol.Encrypted)
 }
 
 func downloadBackup(ctx context.Context, server, app, database, backup, kind string, key age.Identity, file string, stdout io.Writer) (int64, error) {

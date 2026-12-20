@@ -44,7 +44,7 @@ my-app · 3f2a9c1 → my-server
   moin cloud connect --server my-server   30 days free. No card.
 ```
 
-moin sends the last commit of the folder to `my-server`, over SSH. The server builds it and starts it as `my-app`. `--app` names the app, never the folder. A name is lowercase letters, digits and dashes.
+moin sends the last commit of the folder to `my-server`, over SSH. The server builds it and starts it as `my-app`. `--app` names the app, never the folder. [Names](/docs/cli#names)
 
 Forgot `--app` or `--server`? On a terminal, `moin app deploy` asks, like Vercel:
 
@@ -483,7 +483,7 @@ moin network rm shop --app shop-db --server my-server
 - **The proxy stays out**: it never joins one of these networks. Visitors reach an app only on its domains.
 - **Every app on it reaches every port of the others**: put only the apps on it that need each other. The database password still guards the database. A [password](#password) of the app does not: it guards only its domains.
 - **Backups stay with the app that runs the database**: `shop-db` has the backups, also of what `shop-api` wrote there.
-- **Names like the apps' own**: lowercase letters, digits and dashes. `default`, `bridge`, `host`, `none` and `moin-proxy` are taken.
+- **Same [names](/docs/cli#names) as apps**: `default`, `bridge`, `host`, `none` and `moin-proxy` are taken.
 
 ## Password
 

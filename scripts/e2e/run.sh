@@ -125,7 +125,7 @@ new_key() { "$work/age-keygen" -pq 2>/dev/null | grep '^AGE-SECRET-KEY-PQ-1'; }
 
 public_of() { echo "$1" | "$work/age-keygen" -y; }
 
-in_bucket() { echo "fs.ls /buckets/backups/prod/$shop/postgres-db/copies/" | ssh second docker exec -i bucket weed shell; }
+in_bucket() { echo "fs.ls /buckets/backups/prod/$shop/postgres-db/backups/" | ssh second docker exec -i bucket weed shell; }
 
 json() { python3 -c "import json, sys; d = json.load(sys.stdin); print($1)"; }
 

@@ -25,8 +25,8 @@ func (a *apps) env(app string) (map[string]string, error) {
 }
 
 func (a *apps) setEnv(request protocol.EnvSet) (protocol.AppEnv, error) {
-	if !protocol.ValidAppName(request.App) {
-		return protocol.AppEnv{}, errors.New("invalid app name")
+	if err := protocol.CheckName(request.App); err != nil {
+		return protocol.AppEnv{}, err
 	}
 	a.envMu.Lock()
 	defer a.envMu.Unlock()
@@ -99,7 +99,7 @@ func (a *apps) allEnvKeys() map[string]protocol.AppEnv {
 	entries, _ := os.ReadDir(a.dir)
 	all := map[string]protocol.AppEnv{}
 	for _, entry := range entries {
-		if entry.IsDir() && protocol.ValidAppName(entry.Name()) {
+		if entry.IsDir() && protocol.ValidName(entry.Name()) {
 			all[entry.Name()] = a.envKeys(entry.Name())
 		}
 	}

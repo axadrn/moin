@@ -130,7 +130,7 @@ func askMissing(ctx context.Context, c *Call) error {
 
 func needApp(ctx context.Context, c *Call) (string, error) {
 	if app := c.App(); app != "" {
-		if err := checkApp(app); err != nil {
+		if err := protocol.CheckName(app); err != nil {
 			return "", err
 		}
 	}
@@ -211,13 +211,6 @@ func (t tty) word(ctx context.Context, name string, ask Ask) (string, error) {
 		return "", err
 	}
 	return names[index], nil
-}
-
-func checkApp(name string) error {
-	if !protocol.ValidAppName(name) {
-		return fmt.Errorf("%q is not an app name: lowercase letters, digits and dashes", name)
-	}
-	return nil
 }
 
 func missing(ctx context.Context, c *Call) error {
@@ -312,7 +305,7 @@ func pickApp(ctx context.Context, on tty, apps []daemon.AppStatus, newApp *strin
 		if name, err = on.input(ctx, "Name of the new app?", name); err != nil {
 			return "", err
 		}
-		if err := checkApp(name); err != nil {
+		if err := protocol.CheckName(name); err != nil {
 			warn(on.out, err.Error())
 			continue
 		}
@@ -397,7 +390,7 @@ func eachApp(ctx context.Context, c *Call, do func(server, app string) error) er
 	}
 	app, server := c.App(), c.Server()
 	if app != "" {
-		if err := checkApp(app); err != nil {
+		if err := protocol.CheckName(app); err != nil {
 			return err
 		}
 	}

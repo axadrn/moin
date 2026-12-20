@@ -9,11 +9,15 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"gopkg.in/yaml.v3"
 
 	"github.com/axadrn/moin/internal/build"
@@ -38,6 +42,9 @@ func UpgradeHere(ctx context.Context, dir string, out io.Writer) error {
 	}
 	if err := renameBackupData(dir, a, out); err != nil {
 		failed = append(failed, err)
+	}
+	if err := moveBucketBackups(ctx, out); err != nil {
+		failed = append(failed, fmt.Errorf("move the backups in the bucket: %w", err))
 	}
 	for _, app := range moved {
 		if err := a.dropAppPrefix(ctx, app, out); err != nil {
@@ -808,4 +815,83 @@ func rewriteCacheKey(service map[string]any, oldPrefix, app string) bool {
 		return true
 	}
 	return false
+}
+
+func moveBucketBackups(ctx context.Context, out io.Writer) error {
+	config, err := LoadConfig()
+	if err != nil || config.Bucket == nil {
+		return err
+	}
+	bucket := config.Bucket
+	base := strings.Trim(path.Join(bucket.Path, config.Name), "/")
+	if base == "" {
+		return nil
+	}
+	prefix := base + "/"
+	client := s3Client(bucket)
+	name := aws.String(bucket.Bucket)
+	var old []string
+	existing := map[string]bool{}
+	pages := s3.NewListObjectsV2Paginator(client, &s3.ListObjectsV2Input{Bucket: name, Prefix: aws.String(prefix)})
+	for pages.HasMorePages() {
+		page, err := pages.NextPage(ctx)
+		if err != nil {
+			return bucketError{err}
+		}
+		for _, object := range page.Contents {
+			key := aws.ToString(object.Key)
+			if _, ok := movedBackupKey(prefix, key); ok {
+				old = append(old, key)
+			} else {
+				existing[key] = true
+			}
+		}
+	}
+	slices.Sort(old)
+	kept := 0
+	var failed []error
+	for _, key := range old {
+		target, _ := movedBackupKey(prefix, key)
+		if !existing[target] {
+			_, err := client.CopyObject(ctx, &s3.CopyObjectInput{
+				Bucket:     name,
+				Key:        aws.String(target),
+				CopySource: aws.String(copySource(bucket.Bucket, key)),
+			})
+			if err != nil {
+				failed = append(failed, fmt.Errorf("copy %s: %w", key, bucketError{err}))
+				continue
+			}
+			existing[target] = true
+		}
+		_, err := client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: name, Key: aws.String(key)})
+		if refused(err) {
+			kept++
+			continue
+		}
+		if err != nil {
+			failed = append(failed, fmt.Errorf("delete %s: %w", key, bucketError{err}))
+		}
+	}
+	if kept > 0 {
+		fmt.Fprintf(out, "%d old backups could not be deleted, locked or not allowed by the key. They are in backups/ too. Delete the copies/ folders under %s once you can\n", kept, prefix)
+	}
+	return errors.Join(failed...)
+}
+
+func movedBackupKey(prefix, key string) (string, bool) {
+	rel, ok := strings.CutPrefix(key, prefix)
+	if !ok {
+		return "", false
+	}
+	parts := strings.Split(rel, "/")
+	if len(parts) != 4 || parts[0] == "" || parts[1] == "" || parts[2] != "copies" || parts[3] == "" {
+		return "", false
+	}
+	parts[2] = "backups"
+	return prefix + strings.Join(parts, "/"), true
+}
+
+func copySource(bucket, key string) string {
+	return strings.ReplaceAll((&url.URL{Path: bucket + "/" + key}).EscapedPath(), "+", "%2B")
 }

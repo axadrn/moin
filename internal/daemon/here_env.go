@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/axadrn/moin/internal/dotenv"
+	"github.com/axadrn/moin/protocol"
 )
 
 type EnvSaved struct {
@@ -19,7 +20,7 @@ func ValidEnvName(name string) bool { return envNamePattern.MatchString(name) }
 
 func EnvNamesHere(dir, app string) ([]string, error) {
 	a := newApps(dir)
-	if err := checkAppName(app); err != nil {
+	if err := protocol.CheckName(app); err != nil {
 		return nil, err
 	}
 	env, err := readEnvFile(a.envFile(app))
@@ -46,7 +47,7 @@ func SetEnvVarHere(dir, app, name, value string) (EnvSaved, error) {
 
 func RemoveEnvVarHere(dir, app, name string) (EnvSaved, error) {
 	a := newApps(dir)
-	if err := checkAppName(app); err != nil {
+	if err := protocol.CheckName(app); err != nil {
 		return EnvSaved{}, err
 	}
 	if !exists(a.envFile(app)) {
@@ -58,7 +59,7 @@ func RemoveEnvVarHere(dir, app, name string) (EnvSaved, error) {
 }
 
 func (a *apps) saveEnv(app string, change func(env map[string]string)) (EnvSaved, error) {
-	if err := checkAppName(app); err != nil {
+	if err := protocol.CheckName(app); err != nil {
 		return EnvSaved{}, err
 	}
 	a.envMu.Lock()

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/axadrn/moin/protocol"
 )
 
 type Network struct {
@@ -131,10 +133,11 @@ func ChangeNetworkHere(ctx context.Context, dir string, add bool, app, name, ser
 }
 
 func (a *apps) checkJoin(app string, line Network) error {
+	if err := protocol.CheckName(line.Name); err != nil {
+		return err
+	}
 	answers := answersTo(app, line)
 	switch {
-	case checkAppName(line.Name) != nil:
-		return fmt.Errorf("%q is not a network name: lowercase letters, digits and dashes", line.Name)
 	case line.Name == proxyNetwork:
 		return fmt.Errorf("%s is the proxy's network: pick another name", line.Name)
 	case containerLike.MatchString(answers):
