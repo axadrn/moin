@@ -3,6 +3,59 @@ title: Changelog
 description: What shipped in moin, newest first.
 ---
 
+## v1.0.0-beta.51
+
+December 22, 2026
+
+**In short:** One way to type every command, one word for each thing, and one version on your computer and every server: a big update, so read Upgrade first.
+
+Run `moin update` right away. Until then, backups to moin cloud stop, and moin cloud shows your servers as outdated.
+
+### New
+- **One command updates everything**: `moin update` updates the CLI, then every server, one after the other. A server it can't reach is skipped and named at the end. `moin server update --server <server>` still updates one. (#379)
+- **The terminal UI runs every command**: `ctrl+k` lists them all. The output shows live. A question shows in a window. `/` finds text in any output. `esc` leaves a running change, and it goes on. (#387)
+- **moin asks for what is missing**: On a terminal, moin asks for every value a command needs. A script without one stops with one line: the command to type. (#380, #402)
+- **Certificate alert**: A domain's certificate not renewed two weeks before it runs out alerts you. (#376)
+- **Commit messages**: `moin app history` and the rollback picker show the first line of each commit. (#377)
+- **Telegram finds the chat**: `moin alert add telegram` asks only for the bot token. Send your bot a message, and moin finds the chat ID. (#375)
+- **Starter guides**: The steps for each framework, in its normal way. Snippets for each database. (#373, #390, #369)
+- **What moin runs**: A docs page shows the plain `ssh`, `docker` and files behind every command. [What moin runs](/docs/what-moin-runs) (#368)
+
+### Changed
+- **One grammar**: Every command is `moin <thing> <action>`, the thing singular. `moin deploy` is `moin app deploy`. `moin servers` is `moin server`. `moin backups` is `moin backup`. Every flag stays. Every command is in [CLI](/docs/cli). (#368)
+- **One version**: Your CLI and your servers run the same moin. A server on another version refuses every command but the update. (#383)
+- **One word per thing**: deploy, not release. backup, not copy. moin cloud, not watcher. domain, problem, env. Your computer, not laptop. (#385, #386, #391, #393, #394)
+- **Scripts and webhooks**: In `--json`, `release` is `deploy`, and `watchers` is `cloud`, true or false. `moin help --json` lists each command with its actions. The webhook events `cloud-copy` and `watchers` are `cloud-backup` and `cloud`. (#366, #386, #393, #394)
+- **One name rule**: Servers, apps, SSH keys and networks take lowercase letters, digits and dashes. 1 to 63 characters. A letter or digit at each end. [Names](/docs/cli#names) (#399)
+- **Plain app names in Docker**: An app's images, volumes and routes carry its own name, like `my-app_data`. No `moin-` in front. (#400)
+- **Your bucket's folder is `backups/`**: Backups go to `backups/`, not `copies/`. (#398)
+- **Go apps without a Dockerfile**: Railpack builds them, like every other language. (#402)
+- **One date format**: Every date reads `Nov 30, 2026, 09:13 UTC`. In the CLI, alerts, mails and moin cloud. (#384)
+
+### Fixed
+- **A backup before a catalog update**: `moin app update` backs up the databases first, as the docs promise. A failed backup stops the update. (#374)
+
+### Removed
+- **Your own watcher**: moin cloud is the one. Without it, point any uptime monitor at your domains. (#363)
+- **Knocks**: `moin knocks` and the Knocks card are gone. The firewall still closes every port. (#360)
+- **Redis and Valkey backups**: They hold a cache or a queue that your app fills again. (#362)
+- **Renames, the picker switch and `alerts test`**: A server's name stays. Remove a key and add it with a new name. moin always asks on a terminal. `moin alert add` sends a test alert. (#361)
+- **Old backups**: Unencrypted backups and backups from before beta.26 are not listed, restored or deleted any more. They stay in your bucket. Open them by hand. (#372)
+- **Old backup keys**: moin reads only post-quantum keys. A backup made with an old key opens by hand: `age -d -i <old key file> <backup>`. (#372, #397)
+
+### Upgrade
+1. A server name with capitals, dots, underscores or a trailing dash? Fix it first. `moin server rm --server <old>`. Set a valid `name:` in `/etc/moin/config.yml` on the server. Then `moin server add <user@host>`.
+2. `moin update` on your computer. It updates the CLI, then every server. Every teammate runs it too. Update every server before you retire one.
+3. It moves by itself: each app's deploys to `deploys/`, the backup data on each server, and your bucket's `copies/` to `backups/`.
+4. It also drops `moin-` from each app's Docker names. Each app stops while its volumes are copied: seconds for small ones, minutes for big ones. Update at a quiet time.
+5. A bucket file that is locked, or over 5 GB, stays in `copies/`. `moin update` names it. Delete or move it by hand once you can.
+6. A server you retired before it updated keeps its backups in `copies/`. To restore them with `--from`, move its folders to `backups/` by hand.
+7. An SSH key name that breaks the name rule: `moin key rm <old> --server <server>`, then `moin key add <file.pub> --name <new> --server <server>`.
+8. Your backup key is from before post-quantum (`age1…` without `pq1`)? Make a new one: `moin backup set --new-key --server <server>`. Keep the old one for its backups.
+9. An app you have not deployed for a long time: `moin app deploy` it once.
+10. Docker commands you type by hand use the app's name: `docker compose -p my-app logs`.
+11. Change your scripts, CI and `AGENTS.md` to the new commands. [CLI](/docs/cli)
+
 ## v1.0.0-beta.50
 
 December 17, 2026
