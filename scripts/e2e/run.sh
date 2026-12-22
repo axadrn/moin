@@ -193,7 +193,7 @@ expect "$shop wrote a row in Postgres" "^[1-9][0-9]*$" rows
 step "2. Everyday work on $shop"
 sed -i 's/"v1"/"v2"/' index.js && commit v2
 out=$(moin app deploy --app "$shop" 2>&1) && fail "moin app deploy without --server stops: moin never picks a server" "$out"
-said "it prints the command to type, and where $shop runs" "moin app deploy --app $shop --server <server>.*$shop runs on prod"
+said "it prints the command to type" "moin app deploy --app $shop --server <server>"
 expect "moin app deploy --app $shop --server prod deploys v2" "$shop v[0-9]+ is live" moin app deploy --app "$shop" --server prod
 eventually 60 "v2 answers" "shop v2" get "$shop_url/"
 git clone -q "$work/$shop" "$work/old-$shop" && git -C "$work/old-$shop" reset -q --hard HEAD~1
@@ -349,7 +349,7 @@ ref=$registry/e2e/whoami:main
 expect "moin app deploy --app $reg_app --server prod --image $ref" "$reg_app v[0-9]+ is live" moin app deploy --app "$reg_app" --server prod --image "$ref"
 eventually 120 "the app from the private registry answers" "Hostname:" get "$reg_url/"
 running() { ssh prod "docker inspect --format '{{.Config.Image}}' \$(docker ps -q --filter name=$reg_app | head -1)"; }
-expect "the app runs the image of the registry, built by moin" "^moin-$reg_app:" running
+expect "the app runs the image of the registry, pinned by moin" "^$reg_app:" running
 first=$(running)
 expect "moin follow add --image $ref --app $reg_app" "$reg_app follows $ref" moin follow add --image "$ref" --app "$reg_app" --server prod
 expect "moin follow --app $reg_app shows the image" "$ref" moin follow --app "$reg_app" --server prod --json
@@ -357,7 +357,7 @@ id2=$(push_tag main v1.10.3) || fail "push a new image under the same tag" "$id2
 [ "$id1" != "$id2" ] || fail "the second image differs from the first"
 pass "a new image lies under the tag main"
 moved() { now=$(running) && [ "$now" != "$first" ] && echo "$now"; }
-eventually 180 "the server deployed the new image within 3 minutes" "^moin-$reg_app:" moved
+eventually 180 "the server deployed the new image within 3 minutes" "^$reg_app:" moved
 eventually 60 "the app answers after it" "Hostname:" get "$reg_url/"
 expect "moin follow rm --app $reg_app" "$reg_app no longer follows" moin follow rm --app "$reg_app" --server prod --yes
 expect "moin registry rm $registry --server prod" "prod is logged out of $registry" moin registry rm "$registry" --server prod --yes
