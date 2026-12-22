@@ -13,12 +13,18 @@ key=$HOME/.ssh/id_ed25519.pub
 run=$(date +%s)-$$
 
 delete_servers() {
-    local servers
-    servers=$(hcloud server list -l "test-run=$run" -o noheader -o columns=id)
-    if [ -n "$servers" ]; then
-        hcloud server delete $servers
-    fi
-    echo "Servers left from this run: $(hcloud server list -l "test-run=$run" -o noheader -o columns=id | wc -w)"
+    local servers i
+    for i in 1 2 3; do
+        if servers=$(hcloud server list -l "test-run=$run" -o noheader -o columns=id); then
+            [ -z "$servers" ] || hcloud server delete $servers || true
+            if servers=$(hcloud server list -l "test-run=$run" -o noheader -o columns=id); then
+                echo "Servers left from this run: $(wc -w <<<"$servers")"
+                [ -z "$servers" ] && return 0
+            fi
+        fi
+        sleep 3
+    done
+    echo "Could not confirm server deletion for test-run=$run." >&2
 }
 trap delete_servers EXIT
 trap 'exit 129' HUP
@@ -33,29 +39,42 @@ if [ -z "$key_name" ]; then
 fi
 
 create_server() {
-    local name=$1 type location
-    for type in "${types[@]}"; do
-        for location in "${locations[@]}"; do
-            if hcloud server create --name "$name" --type "$type" --location "$location" \
-                --image ubuntu-24.04 --ssh-key "$key_name" --label "test-run=$run" >/dev/null; then
-                types=("$type")
-                locations=("$location")
-                echo "$name: $type in $location"
-                return
-            fi
-        done
+    local name=$1 type=$2 location
+    for location in "${locations[@]}"; do
+        if hcloud server create --name "$name" --type "$type" --location "$location" \
+            --image ubuntu-24.04 --ssh-key "$key_name" --label "test-run=$run" >/dev/null; then
+            echo "$name: $type in $location"
+            return 0
+        fi
     done
-    echo "$name: no server could be booked." >&2
-    exit 1
+    return 1
 }
 
 types=(cax11 cx23)
 locations=(fsn1 nbg1 hel1)
 SERVERS=
-for i in $(seq "$count"); do
-    create_server "test-$run-$i"
-    SERVERS+="$(hcloud server ip "test-$run-$i") "
+for type in "${types[@]}"; do
+    SERVERS=
+    ok=1
+    for i in $(seq "$count"); do
+        if create_server "test-$run-$i" "$type"; then
+            SERVERS+="$(hcloud server ip "test-$run-$i") "
+        else
+            ok=0
+            break
+        fi
+    done
+    if [ "$ok" = 1 ]; then
+        break
+    fi
+    servers=$(hcloud server list -l "test-run=$run" -o noheader -o columns=id)
+    [ -n "$servers" ] && hcloud server delete $servers >/dev/null
+    SERVERS=
 done
+if [ -z "$SERVERS" ]; then
+    echo "no $count servers could be booked." >&2
+    exit 1
+fi
 export SERVERS=${SERVERS% }
 
 export SSH_OPTIONS='-o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR'

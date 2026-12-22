@@ -5,12 +5,24 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 here=$repo/scripts/e2e
 
 if [ -z "${SERVERS:-}" ]; then
+    started=$(date +%s)
+    elapsed() { local s=$(($(date +%s) - started)); printf '%dm%02ds' $((s / 60)) $((s % 60)); }
     E2E_WORK=$(mktemp -d "${TMPDIR:-/tmp}/moin-e2e.XXXXXX")
     export E2E_WORK
     echo "Building moin into $E2E_WORK"
     (cd "$repo" && go build -o "$E2E_WORK/moin" ./cmd/moin) || exit 1
     (cd "$repo" && go build -o "$E2E_WORK/age-keygen" filippo.io/age/cmd/age-keygen) || exit 1
-    exec "$repo/scripts/test-servers.sh" 2 "$here/run.sh"
+    "$repo/scripts/test-servers.sh" 2 "$here/run.sh" || exit 1
+    echo
+    echo "11. Each starter guide, as written, from a computer of its own to a server of its own ($(elapsed))"
+    if [ "${E2E_STARTERS:-1}" = 0 ]; then
+        echo "  - the starter guides (skipped: E2E_STARTERS=0)"
+    else
+        "$here/starters.sh" || exit 1
+    fi
+    echo
+    echo "All steps passed in $(elapsed)."
+    exit 0
 fi
 
 work=$E2E_WORK
@@ -399,12 +411,5 @@ expect "moin backup restore --app $shop --server second --from prod --to $backup
 pass "second has the data of prod's backup: 1 mark"
 eventually 60 "$shop answers on second with them" "rows=" get "$second_shop_url/count"
 
-step "11. Each starter guide, as written, from a computer of its own to a server of its own"
-if [ "${E2E_STARTERS:-1}" = 0 ]; then
-    skip "the starter guides" "E2E_STARTERS=0"
-else
-    SERVERS= "$here/starters.sh" || fail "every starter guide works as written"
-fi
-
 echo
-echo "All steps passed in $(elapsed)."
+echo "Steps 1-10 passed in $(elapsed)."
