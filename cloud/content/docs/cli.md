@@ -307,7 +307,7 @@ In a script, `moin backup set --bucket` takes `--endpoint` and `--access-key` to
 | --- | --- | --- |
 | `moin cloud` | Which servers report to moin cloud. Also your plan, the trial days left and the billing link. `--json` prints JSON. | `moin cloud --json` |
 | `moin cloud connect` | The server reports to moin cloud. The first time, the browser signs this computer in. | `moin cloud connect --server web-1` |
-| `moin cloud disconnect` | The server stops reporting to moin cloud. It asks first (`--yes` in a script). | `moin cloud disconnect --server web-1` |
+| `moin cloud disconnect` | The server stops reporting to moin cloud, also when it is already removed from this computer. It asks first (`--yes` in a script). | `moin cloud disconnect --server web-1` |
 | `moin cloud logout` | Sign this computer out of moin cloud. The servers keep reporting. [Sessions](/docs/cloud#sessions) | `moin cloud logout` |
 
 [moin cloud](/docs/cloud)

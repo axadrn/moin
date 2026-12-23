@@ -61,6 +61,9 @@ func (c *Call) check() error {
 		return fmt.Errorf("--%s is empty. Type: `%s`", name, c.line(app, server, len(c.Args)))
 	}
 	if c.Server() != "" {
+		if c.action.AnyServer {
+			return protocol.CheckName(c.Server())
+		}
 		_, err := knownServer(c.Server())
 		return err
 	}

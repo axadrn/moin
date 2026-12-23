@@ -9,15 +9,16 @@ type Thing struct {
 }
 
 type Action struct {
-	Name  string                                   `json:"name"`
-	Args  string                                   `json:"args,omitempty"`
-	Asks  []Ask                                    `json:"asks,omitempty"`
-	Needs []string                                 `json:"needs,omitempty"`
-	Reads bool                                     `json:"reads,omitempty"`
-	Does  string                                   `json:"does"`
-	Flags []Flag                                   `json:"flags,omitempty"`
-	Check func(c *Call) error                      `json:"-"`
-	Run   func(ctx context.Context, c *Call) error `json:"-"`
+	Name      string                                   `json:"name"`
+	Args      string                                   `json:"args,omitempty"`
+	Asks      []Ask                                    `json:"asks,omitempty"`
+	Needs     []string                                 `json:"needs,omitempty"`
+	Reads     bool                                     `json:"reads,omitempty"`
+	AnyServer bool                                     `json:"-"`
+	Does      string                                   `json:"does"`
+	Flags     []Flag                                   `json:"flags,omitempty"`
+	Check     func(c *Call) error                      `json:"-"`
+	Run       func(ctx context.Context, c *Call) error `json:"-"`
 }
 
 type Flag struct {

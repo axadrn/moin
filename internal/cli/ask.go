@@ -119,7 +119,7 @@ func askMissing(ctx context.Context, c *Call) error {
 	switch {
 	case slices.Contains(c.action.Needs, "app"):
 		_, err = needApp(ctx, c)
-	case slices.Contains(c.action.Needs, "server"):
+	case slices.Contains(c.action.Needs, "server") && !c.action.AnyServer:
 		_, err = needServer(ctx, c)
 	}
 	if err != nil {
