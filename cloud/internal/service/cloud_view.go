@@ -180,7 +180,17 @@ func outageLine(o outage, now time.Time) model.OutageView {
 	if o.Domain != "" {
 		what = o.Domain + " down (" + o.App + " on " + o.Server + ")"
 	}
-	line := model.OutageView{Server: o.Server, What: what, From: human.Date(o.Started), Reason: withCode(shortReason(o.Reason, o.Domain), o.Code), Open: o.Ended.IsZero()}
+	line := model.OutageView{
+		Server:  o.Server,
+		App:     o.App,
+		Domain:  o.Domain,
+		What:    what,
+		From:    human.Date(o.Started),
+		Reason:  withCode(shortReason(o.Reason, o.Domain), o.Code),
+		Started: o.Started,
+		Ended:   o.Ended,
+		Open:    o.Ended.IsZero(),
+	}
 	if line.Open {
 		line.Lasted = human.Duration(now.Sub(o.Started)) + " so far"
 	} else {

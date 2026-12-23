@@ -14,24 +14,26 @@ import (
 )
 
 type Cloud struct {
-	store     *service.Store
-	cloud     *service.Cloud
-	mailer    service.Mailer
-	github    *service.GitHub
-	appURL    string
-	secure    bool
-	mailLimit *limit
-	ipLimit   *limit
-	Stripe    *service.Stripe
-	Backups   *service.Backups
+	store        *service.Store
+	cloud        *service.Cloud
+	mailer       service.Mailer
+	github       *service.GitHub
+	appURL       string
+	secure       bool
+	mailLimit    *limit
+	ipLimit      *limit
+	cliPollLimit *limit
+	Stripe       *service.Stripe
+	Backups      *service.Backups
 }
 
 func NewCloud(store *service.Store, cloud *service.Cloud, mailer service.Mailer, github *service.GitHub, appURL string, secure bool) *Cloud {
 	return &Cloud{
 		store: store, cloud: cloud, mailer: mailer, github: github,
 		appURL: strings.TrimRight(appURL, "/"), secure: secure,
-		mailLimit: newLimit(3, 15*time.Minute),
-		ipLimit:   newLimit(10, 15*time.Minute),
+		mailLimit:    newLimit(3, 15*time.Minute),
+		ipLimit:      newLimit(10, 15*time.Minute),
+		cliPollLimit: newLimit(60, time.Minute),
 	}
 }
 
@@ -85,6 +87,9 @@ func (c *Cloud) SignOut(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *Cloud) sameOrigin(r *http.Request) bool {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
+		return false
+	}
 	origin := r.Header.Get("Origin")
 	return origin == "" || origin == c.appURL
 }

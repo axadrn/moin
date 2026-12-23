@@ -88,14 +88,20 @@ func (s *Store) FinishCLILogin(secret string) (string, error) {
 const codeLetters = "BCDFGHJKLMNPQRSTVWXZ"
 
 func newCode() string {
-	random := make([]byte, 8)
-	_, _ = rand.Read(random)
 	code := make([]byte, 0, 9)
-	for i, b := range random {
+	maxByte := 256 - (256 % len(codeLetters))
+	var b [1]byte
+	for i := range 8 {
 		if i == 4 {
 			code = append(code, '-')
 		}
-		code = append(code, codeLetters[int(b)%len(codeLetters)])
+		for {
+			_, _ = rand.Read(b[:])
+			if int(b[0]) < maxByte {
+				code = append(code, codeLetters[int(b[0])%len(codeLetters)])
+				break
+			}
+		}
 	}
 	return string(code)
 }

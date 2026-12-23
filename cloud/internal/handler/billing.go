@@ -33,11 +33,7 @@ func (c *Cloud) Subscribe(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Pay monthly or yearly.", http.StatusBadRequest)
 		return
 	}
-	address, err := c.Stripe.Checkout(r.Context(), service.Checkout{
-		Workspace: space.ID, Mail: space.Mail, Customer: space.StripeCustomer,
-		Interval: interval, Coupon: space.Coupon,
-		SuccessURL: c.appURL + "/cloud", CancelURL: c.appURL + "/cloud",
-	})
+	address, err := c.checkoutURL(r.Context(), space, interval)
 	if err != nil {
 		slog.Error("checkout not started", "workspace", space.ID, "error", err)
 		http.Error(w, "The checkout did not start. Try again in a minute.", http.StatusBadGateway)
@@ -56,13 +52,73 @@ func (c *Cloud) Billing(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/cloud", http.StatusSeeOther)
 		return
 	}
-	address, err := c.Stripe.Portal(r.Context(), space.StripeCustomer, c.appURL+"/cloud")
+	address, err := c.portalURL(r.Context(), space)
 	if err != nil {
 		slog.Error("portal not opened", "workspace", space.ID, "error", err)
 		http.Error(w, "Billing did not open. Try again in a minute.", http.StatusBadGateway)
 		return
 	}
 	http.Redirect(w, r, address, http.StatusSeeOther)
+}
+
+func (c *Cloud) CLIBilling(w http.ResponseWriter, r *http.Request) {
+	space, ok := c.cliSession(w, r)
+	if !ok {
+		return
+	}
+	if c.Stripe == nil {
+		http.Error(w, "Nobody can subscribe here: this site has no Stripe account.", http.StatusServiceUnavailable)
+		return
+	}
+	if space.Status == "paid" {
+		if space.StripeCustomer == "" {
+			http.Error(w, "No Stripe billing account is linked to this workspace.", http.StatusConflict)
+			return
+		}
+		address, err := c.portalURL(r.Context(), space)
+		if err != nil {
+			slog.Error("portal not opened", "workspace", space.ID, "error", err)
+			http.Error(w, "Billing did not open. Try again in a minute.", http.StatusBadGateway)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]string{"url": address})
+		return
+	}
+	var body struct {
+		Interval string `json:"interval"`
+	}
+	if r.Body != nil {
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
+			http.Error(w, "invalid billing request", http.StatusBadRequest)
+			return
+		}
+	}
+	if body.Interval == "" {
+		body.Interval = "yearly"
+	}
+	if c.Stripe.Price(body.Interval) == "" {
+		http.Error(w, "Pay monthly or yearly.", http.StatusBadRequest)
+		return
+	}
+	address, err := c.checkoutURL(r.Context(), space, body.Interval)
+	if err != nil {
+		slog.Error("checkout not started", "workspace", space.ID, "error", err)
+		http.Error(w, "The checkout did not start. Try again in a minute.", http.StatusBadGateway)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"url": address})
+}
+
+func (c *Cloud) checkoutURL(ctx context.Context, space model.Workspace, interval string) (string, error) {
+	return c.Stripe.Checkout(ctx, service.Checkout{
+		Workspace: space.ID, Mail: space.Mail, Customer: space.StripeCustomer,
+		Interval: interval, Coupon: space.Coupon,
+		SuccessURL: c.appURL + "/cloud", CancelURL: c.appURL + "/cloud",
+	})
+}
+
+func (c *Cloud) portalURL(ctx context.Context, space model.Workspace) (string, error) {
+	return c.Stripe.Portal(ctx, space.StripeCustomer, c.appURL+"/cloud")
 }
 
 func (c *Cloud) StripeWebhook(w http.ResponseWriter, r *http.Request) {

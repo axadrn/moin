@@ -42,8 +42,18 @@ type cliWorkspace struct {
 	Billing      string      `json:"billing"`
 	NeedsYou     []string    `json:"needs_you"`
 	Servers      []cliServer `json:"servers"`
+	Outages      []cliOutage `json:"outages"`
 	Storage      int64       `json:"storage"`
 	StorageLimit int64       `json:"storage_limit"`
+}
+
+type cliOutage struct {
+	Server    string     `json:"server"`
+	Domain    string     `json:"domain,omitempty"`
+	Reason    string     `json:"reason,omitempty"`
+	StartedAt time.Time  `json:"started_at"`
+	EndedAt   *time.Time `json:"ended_at,omitempty"`
+	Active    bool       `json:"active"`
 }
 
 type cliServer struct {
@@ -79,7 +89,7 @@ func (c *Cloud) CLIWorkspace(w http.ResponseWriter, r *http.Request) {
 		renderError(w, "the storage of the backups", err)
 		return
 	}
-	answer := cliWorkspace{Mail: space.Mail, Status: space.Status, Plan: plan(space), Billing: c.billingURL(space), NeedsYou: view.NeedsYou, Servers: []cliServer{},
+	answer := cliWorkspace{Mail: space.Mail, Status: space.Status, Plan: plan(space), Billing: c.billingURL(space), NeedsYou: view.NeedsYou, Servers: []cliServer{}, Outages: []cliOutage{},
 		Storage: storage, StorageLimit: service.StorageLimit(space)}
 	if answer.NeedsYou == nil {
 		answer.NeedsYou = []string{}
@@ -92,6 +102,23 @@ func (c *Cloud) CLIWorkspace(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, server := range view.Servers {
 		answer.Servers = append(answer.Servers, cliServer{Name: server.Name, OK: server.OK, State: server.State, Version: server.Version, Apps: len(server.Apps)})
+	}
+	for _, outage := range view.Outages {
+		item := cliOutage{
+			Server:    outage.Server,
+			Domain:    outage.Domain,
+			Reason:    outage.Reason,
+			StartedAt: outage.Started,
+			Active:    outage.Open,
+		}
+		if item.Reason == "" && item.Domain == "" {
+			item.Reason = "stopped reporting"
+		}
+		if !outage.Ended.IsZero() {
+			ended := outage.Ended
+			item.EndedAt = &ended
+		}
+		answer.Outages = append(answer.Outages, item)
 	}
 	writeJSON(w, http.StatusOK, answer)
 }

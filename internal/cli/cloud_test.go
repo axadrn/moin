@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/axadrn/moin/internal/build"
 )
@@ -168,5 +170,141 @@ func TestCloudDisconnectUnreachableLocalServer(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "was not reached over SSH") || !strings.Contains(out.String(), "prod no longer reports to "+cloudName) {
 		t.Errorf("output = %q", out.String())
+	}
+}
+
+func TestCloudBilling(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	auth := ""
+	answer := `{"url":"https://billing.stripe.test/p/cus_1"}`
+	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/cloud/billing" {
+			http.NotFound(w, r)
+			return
+		}
+		auth = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(answer))
+	}))
+	defer cloud.Close()
+	t.Setenv("MOIN_CLOUD_URL", cloud.URL)
+
+	var out bytes.Buffer
+	if err := run(context.Background(), []string{"cloud", "billing", "--no-open"}, nil, &out); !errors.Is(err, errNotSignedIn) {
+		t.Fatalf("before login: %v", err)
+	}
+	if err := saveCloudSession(cloudSession{URL: build.CloudURL(), Token: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(context.Background(), []string{"cloud", "billing", "--no-open"}, nil, &out); err != nil {
+		t.Fatal(err)
+	}
+	if auth != "Bearer secret" {
+		t.Errorf("authorization = %q", auth)
+	}
+	if got := strings.TrimSpace(out.String()); got != "https://billing.stripe.test/p/cus_1" {
+		t.Errorf("output = %q", got)
+	}
+
+	out.Reset()
+	if err := run(context.Background(), []string{"cloud", "billing", "--json"}, nil, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(out.String()); got != "{\n  \"url\": \"https://billing.stripe.test/p/cus_1\"\n}" {
+		t.Errorf("json output = %q", got)
+	}
+
+	answer = `{"url":"javascript:alert(1)"}`
+	if err := run(context.Background(), []string{"cloud", "billing", "--no-open"}, nil, &out); err == nil {
+		t.Error("expected error for invalid billing URL")
+	}
+
+	if err := run(context.Background(), []string{"cloud", "billing", "extra"}, nil, &out); err == nil {
+		t.Error("expected error for extra argument")
+	}
+}
+
+func TestCloudListOutages(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	startedActive := time.Now().UTC().Add(-10 * time.Minute).Truncate(time.Second)
+	startedOld := time.Now().UTC().Add(-2 * time.Hour).Truncate(time.Second)
+	endedOld := startedOld.Add(5 * time.Minute)
+	payload := struct {
+		Mail    string `json:"mail"`
+		Status  string `json:"status"`
+		Plan    string `json:"plan"`
+		Servers []struct {
+			Name string `json:"name"`
+		} `json:"servers"`
+		Outages []cloudOutage `json:"outages"`
+	}{
+		Mail:   "ada@example.com",
+		Status: "trial",
+		Plan:   "Trial until tomorrow",
+		Outages: []cloudOutage{
+			{Server: "prod", Domain: "shop.example.com", Reason: "bad gateway (502)", StartedAt: startedActive, Active: true},
+			{Server: "old-web", Reason: "stopped reporting", StartedAt: startedOld, EndedAt: &endedOld, Active: false},
+		},
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := raw
+	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/cloud" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(body)
+	}))
+	defer cloud.Close()
+	t.Setenv("MOIN_CLOUD_URL", cloud.URL)
+	if err := saveCloudSession(cloudSession{URL: build.CloudURL(), Token: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := run(context.Background(), []string{"cloud", "--json"}, nil, &out); err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Cloud struct {
+			Outages []cloudOutage `json:"outages"`
+		} `json:"cloud"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if len(decoded.Cloud.Outages) != 2 {
+		t.Fatalf("outages = %+v", decoded.Cloud.Outages)
+	}
+	if decoded.Cloud.Outages[0].Domain != "shop.example.com" || decoded.Cloud.Outages[0].Reason != "bad gateway (502)" || !decoded.Cloud.Outages[0].Active || !decoded.Cloud.Outages[0].StartedAt.Equal(startedActive) || decoded.Cloud.Outages[0].EndedAt != nil {
+		t.Errorf("active outage = %+v", decoded.Cloud.Outages[0])
+	}
+	if decoded.Cloud.Outages[1].Server != "old-web" || decoded.Cloud.Outages[1].Active || decoded.Cloud.Outages[1].EndedAt == nil || !decoded.Cloud.Outages[1].EndedAt.Equal(endedOld) {
+		t.Errorf("ended outage = %+v", decoded.Cloud.Outages[1])
+	}
+
+	out.Reset()
+	if err := run(context.Background(), []string{"cloud"}, nil, &out); err != nil {
+		t.Fatal(err)
+	}
+	text := out.String()
+	if !strings.Contains(text, "shop.example.com (prod)") || !strings.Contains(text, "bad gateway (502)") {
+		t.Errorf("human output missing active outage: %q", text)
+	}
+	if strings.Contains(text, "old-web") {
+		t.Errorf("human output printed ended outage: %q", text)
+	}
+
+	body = []byte(`{"mail":"ada@example.com","status":"trial","plan":"Trial"}`)
+	out.Reset()
+	if err := run(context.Background(), []string{"cloud", "--json"}, nil, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), `"outages": []`) {
+		t.Errorf("expected empty outages array, got: %s", out.String())
 	}
 }

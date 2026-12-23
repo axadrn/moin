@@ -47,6 +47,7 @@ Alerts are set once, on the server: `moin alert add telegram --server my-server`
 
 ```bash
 moin cloud                                # which servers report to moin cloud, your plan, trial days left, billing
+moin cloud billing                        # open Stripe checkout or billing in the browser (--no-open, --json)
 moin cloud disconnect --server my-server  # my-server no longer reports
 moin cloud logout                         # this computer signs out, the servers keep reporting
 ```
@@ -222,7 +223,7 @@ $7 a month, or $49 a year, for the whole workspace. Every server, every app. The
 - Subscribe on [moin.run/cloud](/cloud). The checkout is Stripe's.
 - For businesses only.
 - Stripe sells it to you, as the seller of record, and handles the tax. The invoice comes from Stripe.
-- `moin cloud` and the page link Billing: your invoices, your card, cancel.
+- `moin cloud`, `moin cloud billing` and the page link Billing: your invoices, your card, cancel.
 - Cancel there any time. Alerts stay on until the paid time ends. Then you get a mail, and alerts are off.
 
 Early backers sign in with the mail they paid with. Their discount is applied at the checkout by itself.

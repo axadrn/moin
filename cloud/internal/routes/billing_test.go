@@ -217,3 +217,77 @@ func TestDeleteAccountCancels(t *testing.T) {
 		t.Errorf("the end of a deleted account's subscription: %d", status)
 	}
 }
+
+func TestCLIBilling(t *testing.T) {
+	server, _, _, fake, store, _ := billingSite(t)
+	cli := http.DefaultClient
+
+	postJSON(t, cli, server.URL+"/api/cloud/billing", "", nil, http.StatusUnauthorized, nil)
+	postJSON(t, cli, server.URL+"/api/cloud/billing", "wrong-token", nil, http.StatusUnauthorized, nil)
+
+	space, err := store.SignIn("ada@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := store.StartSession(space.OwnerID, "cli")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var answer struct {
+		URL string `json:"url"`
+	}
+	postJSON(t, cli, server.URL+"/api/cloud/billing", token, nil, http.StatusOK, &answer)
+	if answer.URL != "https://checkout.stripe.test/c/1" {
+		t.Fatalf("trial billing URL = %q, want checkout URL", answer.URL)
+	}
+	if fake.checkout.Get("line_items[0][price]") != "price_yearly" || fake.checkout.Get("client_reference_id") != space.ID || fake.checkout.Get("customer_email") != "ada@example.com" {
+		t.Errorf("trial checkout form = %v", fake.checkout)
+	}
+
+	answer.URL = ""
+	postJSON(t, cli, server.URL+"/api/cloud/billing", token, map[string]string{"interval": "monthly"}, http.StatusOK, &answer)
+	if answer.URL != "https://checkout.stripe.test/c/1" || fake.checkout.Get("line_items[0][price]") != "price_monthly" {
+		t.Errorf("monthly checkout = %q, price = %q", answer.URL, fake.checkout.Get("line_items[0][price]"))
+	}
+
+	postJSON(t, cli, server.URL+"/api/cloud/billing", token, map[string]string{"interval": "weekly"}, http.StatusBadRequest, nil)
+
+	if err := store.SetBilling(space.ID, service.Billing{Status: "paid", Customer: "cus_1", Subscription: "sub_1", PaidUntil: time.Now().Add(30 * 24 * time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+	answer.URL = ""
+	postJSON(t, cli, server.URL+"/api/cloud/billing", token, nil, http.StatusOK, &answer)
+	if answer.URL != "https://billing.stripe.test/p/cus_1" {
+		t.Fatalf("paid billing URL = %q, want portal URL", answer.URL)
+	}
+
+	if err := store.SetBilling(space.ID, service.Billing{Status: "ended", Customer: "cus_1", Subscription: "sub_1"}); err != nil {
+		t.Fatal(err)
+	}
+	answer.URL = ""
+	postJSON(t, cli, server.URL+"/api/cloud/billing", token, nil, http.StatusOK, &answer)
+	if answer.URL != "https://checkout.stripe.test/c/1" || fake.checkout.Get("customer") != "cus_1" {
+		t.Errorf("ended checkout = %q, customer = %q", answer.URL, fake.checkout.Get("customer"))
+	}
+
+	if err := store.SetBilling(space.ID, service.Billing{Status: "paid", Customer: "", Subscription: ""}); err != nil {
+		t.Fatal(err)
+	}
+	postJSON(t, cli, server.URL+"/api/cloud/billing", token, nil, http.StatusConflict, nil)
+
+	noStripe, _, mails := testSite(t)
+	var login struct{ Secret, Code, URL string }
+	postJSON(t, cli, noStripe.URL+"/api/cli/login", "", nil, http.StatusOK, &login)
+	noStripeJar, _ := cookiejar.New(nil)
+	noStripeBrowser := &http.Client{Jar: noStripeJar}
+	signIn(t, noStripe, noStripeBrowser, mails, "ada@example.com")
+	response, err := noStripeBrowser.PostForm(noStripe.URL+"/cli", url.Values{"code": {login.Code}})
+	if err != nil || response.StatusCode != http.StatusOK {
+		t.Fatalf("allow cli: %v %v", err, response.Status)
+	}
+	response.Body.Close()
+	var session struct{ Token string }
+	postJSON(t, cli, noStripe.URL+"/api/cli/login/finish", "", map[string]string{"secret": login.Secret}, http.StatusOK, &session)
+	postJSON(t, cli, noStripe.URL+"/api/cloud/billing", session.Token, nil, http.StatusServiceUnavailable, nil)
+}

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/axadrn/moin/cloud/internal/config"
 	"github.com/axadrn/moin/cloud/internal/db"
@@ -86,6 +87,9 @@ func signIn(t *testing.T, server *httptest.Server, browser *http.Client, mails *
 	response, err = browser.Get(link)
 	if err != nil || response.StatusCode != http.StatusOK || len(browser.Jar.Cookies(parsed)) != 0 {
 		t.Fatalf("open the link: %v %v, cookies %v", err, response.Status, browser.Jar.Cookies(parsed))
+	}
+	if cache := response.Header.Get("Cache-Control"); cache != "no-store" {
+		t.Fatalf("login link Cache-Control = %q, want no-store", cache)
 	}
 	response, err = browser.PostForm(server.URL+"/login/link", url.Values{"token": {parsed.Query().Get("token")}, "next": {"/cloud"}})
 	if err != nil || response.StatusCode != http.StatusOK || response.Request.URL.Path != "/cloud" {
@@ -180,10 +184,21 @@ func TestCLILoginConnectReport(t *testing.T) {
 			OK   bool
 			Apps int
 		}
+		Outages []struct {
+			Server    string     `json:"server"`
+			Domain    string     `json:"domain"`
+			Reason    string     `json:"reason"`
+			StartedAt time.Time  `json:"started_at"`
+			EndedAt   *time.Time `json:"ended_at"`
+			Active    bool       `json:"active"`
+		} `json:"outages"`
 	}
 	getJSON(t, server.URL+"/api/cloud", session.Token, &space)
 	if space.Mail != "ada@example.com" || !strings.HasPrefix(space.Plan, "Trial until") || len(space.Servers) != 1 || space.Servers[0].Apps != 1 || !space.Servers[0].OK {
 		t.Errorf("moin cloud = %+v", space)
+	}
+	if space.Outages == nil || len(space.Outages) != 0 {
+		t.Errorf("outages = %#v, want empty slice", space.Outages)
 	}
 	if page := body(t, browser, server.URL+"/cloud"); !strings.Contains(page, "shop") || !strings.Contains(page, "v1.0.0") {
 		t.Errorf("the page does not show the report")
@@ -202,6 +217,78 @@ func TestCLILoginConnectReport(t *testing.T) {
 		t.Errorf("disconnect: %s", response.Status)
 	}
 	postJSON(t, cli, server.URL+"/report", connected.Token, good, http.StatusUnauthorized, nil)
+}
+
+func TestCLIWorkspaceOutages(t *testing.T) {
+	server := httptest.NewUnstartedServer(nil)
+	appURL := "http://" + server.Listener.Addr().String()
+	database, err := db.Open(filepath.Join(t.TempDir(), "cloud.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { database.Close() })
+	store := service.NewStore(database)
+	space, err := store.SignIn("ada@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := store.StartSession(space.OwnerID, "cli")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ConnectServer(space.ID, "prod"); err != nil {
+		t.Fatal(err)
+	}
+	startedOld := time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)
+	endedOld := startedOld.Add(15 * time.Minute)
+	startedActive := startedOld.Add(time.Hour)
+	for _, row := range []struct {
+		server, app, domain, code, reason string
+		started, ended                    int64
+	}{
+		{"prod", "", "", "", "", startedOld.Unix(), endedOld.Unix()},
+		{"prod", "shop", "shop.example.com", "502", "bad gateway for shop.example.com", startedActive.Unix(), 0},
+	} {
+		if _, err := database.Exec(
+			`INSERT INTO outages (workspace_id, server, app, domain, started, ended, code, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			space.ID, row.server, row.app, row.domain, row.started, row.ended, row.code, row.reason,
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mails := &outbox{}
+	cloud := handler.NewCloud(store, service.NewCloud(store, service.NewCounts(database), mails, appURL), mails, service.NewGitHub("", "", "", ""), appURL, false)
+	site, err := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: appURL}}, cloud)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.Config.Handler = site
+	server.Start()
+	t.Cleanup(server.Close)
+
+	var got struct {
+		Mail    string `json:"mail"`
+		Outages []struct {
+			Server    string     `json:"server"`
+			Domain    string     `json:"domain"`
+			Reason    string     `json:"reason"`
+			StartedAt time.Time  `json:"started_at"`
+			EndedAt   *time.Time `json:"ended_at"`
+			Active    bool       `json:"active"`
+		} `json:"outages"`
+	}
+	getJSON(t, server.URL+"/api/cloud", token, &got)
+	if got.Mail != "ada@example.com" || len(got.Outages) != 2 {
+		t.Fatalf("got = %+v", got)
+	}
+	active := got.Outages[0]
+	if active.Server != "prod" || active.Domain != "shop.example.com" || active.Reason != "bad gateway (502)" || !active.StartedAt.Equal(startedActive) || active.EndedAt != nil || !active.Active {
+		t.Errorf("active outage = %+v", active)
+	}
+	ended := got.Outages[1]
+	if ended.Server != "prod" || ended.Domain != "" || ended.Reason != "stopped reporting" || !ended.StartedAt.Equal(startedOld) || ended.EndedAt == nil || !ended.EndedAt.Equal(endedOld) || ended.Active {
+		t.Errorf("ended outage = %+v", ended)
+	}
 }
 
 func postJSON(t *testing.T, client *http.Client, address, token string, value any, want int, out any) {
