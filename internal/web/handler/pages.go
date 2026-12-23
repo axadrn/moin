@@ -1,15 +1,24 @@
 package handler
 
 import (
+	"fmt"
+	"io/fs"
 	"net/http"
+	"strings"
 
+	"github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/internal/web/ui"
+	"github.com/axadrn/moin/protocol"
 )
 
 func (h *Handler) Apps(w http.ResponseWriter, r *http.Request) {
 	force := r.URL.Query().Get("refresh") == "1"
 	overview := h.status.Overview(r.Context(), false, force)
-	render(w, r, ui.AppsPage(ui.PageProps{Tab: "Apps", CSRF: h.csrf, ActiveRun: overview.ActiveRun, Overview: overview}))
+	server := ""
+	if len(overview.Servers) > 0 {
+		server = overview.Servers[0].Name
+	}
+	render(w, r, ui.AppsPage(ui.PageProps{Tab: "Apps", CSRF: h.csrf, Server: server, ActiveRun: overview.ActiveRun, Overview: overview}))
 }
 
 func (h *Handler) Servers(w http.ResponseWriter, r *http.Request) {
@@ -77,6 +86,36 @@ func (h *Handler) Catalog(w http.ResponseWriter, r *http.Request) {
 			ActiveRun: h.runner.ActiveChange(),
 		},
 		Entries: entries,
+		Servers: h.status.ServerNames(),
 		Error:   errText,
 	}))
+}
+
+func (h *Handler) CatalogLogo(w http.ResponseWriter, r *http.Request) {
+	slug := r.PathValue("slug")
+	if err := protocol.CheckName(slug); err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	for _, logo := range []struct{ file, kind string }{
+		{"logo.svg", "image/svg+xml"},
+		{"logo.png", "image/png"},
+	} {
+		data, err := fs.ReadFile(catalog.Files, slug+"/"+logo.file)
+		if err == nil {
+			w.Header().Set("Content-Type", logo.kind)
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+			_, _ = w.Write(data)
+			return
+		}
+	}
+	if _, ok := catalog.Compose(slug); !ok {
+		http.NotFound(w, r)
+		return
+	}
+	letter := strings.ToUpper(slug[:1])
+	svg := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#2c2c2e"/><text x="16" y="21" text-anchor="middle" font-family="system-ui,sans-serif" font-size="15" font-weight="600" fill="#ffffff">%s</text></svg>`, letter)
+	w.Header().Set("Content-Type", "image/svg+xml")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	_, _ = w.Write([]byte(svg))
 }

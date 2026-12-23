@@ -2,7 +2,9 @@ package ui
 
 import (
 	"encoding/json"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
@@ -31,7 +33,40 @@ type AppPageProps struct {
 type CatalogPageProps struct {
 	PageProps
 	Entries []model.CatalogEntry
+	Servers []string
 	Error   string
+}
+
+type actionModal struct {
+	Title   string       `json:"title"`
+	Note    string       `json:"note,omitempty"`
+	Context string       `json:"context,omitempty"`
+	Submit  string       `json:"submit,omitempty"`
+	Danger  bool         `json:"danger,omitempty"`
+	Command []string     `json:"command"`
+	Fixed   []string     `json:"fixed,omitempty"`
+	Confirm string       `json:"confirm,omitempty"`
+	Fields  []modalField `json:"fields,omitempty"`
+}
+
+type modalField struct {
+	Label       string   `json:"label"`
+	Placeholder string   `json:"placeholder,omitempty"`
+	Value       string   `json:"value,omitempty"`
+	Hint        string   `json:"hint,omitempty"`
+	Flag        string   `json:"flag,omitempty"`
+	Kind        string   `json:"kind,omitempty"`
+	Required    bool     `json:"required,omitempty"`
+	Split       bool     `json:"split,omitempty"`
+	Options     []string `json:"options,omitempty"`
+}
+
+type confirmSpec struct {
+	Title  string   `json:"title"`
+	Note   string   `json:"note"`
+	Match  string   `json:"match"`
+	Submit string   `json:"submit"`
+	Args   []string `json:"args"`
 }
 
 func webTabs(open string) templ.Component {
@@ -49,7 +84,7 @@ func webTabs(open string) templ.Component {
 }
 
 templ webBar(tab string) {
-	@components.AppBar(components.AppBarProps{Home: "/", Name: build.Name + " web", Place: "local", Tabs: webTabs(tab)}) {
+	@components.AppBar(components.AppBarProps{Home: "/", Name: build.Name + " web", Place: "local", Tabs: webTabs(tab), Inline: true}) {
 		<span class="moin-fill"></span>
 		@components.Button(components.ButtonProps{Href: "?refresh=1", Icon: true, Quiet: true, Compact: true, Muted: true, Attrs: templ.Attributes{"aria-label": "Refresh", "title": "Refresh"}}) {
 			@components.Icon("refresh")
@@ -106,36 +141,39 @@ templ webShell(p PageProps, title string) {
 }
 
 templ webDialogs() {
+	@components.Dialog(components.DialogProps{ID: "form-dialog", Title: "Action"}) {
+		<form id="action-form" class="moin-stack" data-gap="4" novalidate>
+			<p id="form-note" class="moin-dialog-desc" hidden></p>
+			<p id="form-context" class="moin-dialog-context" hidden></p>
+			<div id="form-fields" class="moin-stack" data-gap="3"></div>
+			<p id="form-error" class="moin-small moin-failed" hidden></p>
+			@components.DialogFoot() {
+				@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"id": "form-back", "class": "moin-button moin-dialog-back", "hidden": ""}}) {
+					Back
+				}
+				@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-dialog-close": ""}}) {
+					Cancel
+				}
+				@components.Button(components.ButtonProps{Type: "submit", Kind: components.Primary, Compact: true, Attrs: templ.Attributes{"id": "form-submit"}}) {
+					Run
+				}
+			}
+		</form>
+	}
+	@components.ConfirmDialog(components.ConfirmDialogProps{ID: "confirm-dialog", Title: "Confirm"})
 	@components.Dialog(components.DialogProps{ID: "palette-dialog", Title: "Commands"}) {
 		<input id="palette-search" class="moin-input" type="search" placeholder="Filter commands" autocomplete="off"/>
 		<div id="palette-list" class="moin-dialog-list"></div>
-		<form id="command-form" class="moin-stack" data-gap="3" hidden>
-			<div class="moin-row" data-between>
-				<code id="command-form-title" class="moin-mono moin-strong"></code>
-				@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"id": "command-form-back"}}) {
-					Back
-				}
-			</div>
-			<div id="command-form-fields" class="moin-stack" data-gap="3"></div>
-			<p id="command-form-error" class="moin-small moin-failed" hidden></p>
-			<div class="moin-row" data-end data-gap="2">
-				@components.Button(components.ButtonProps{Type: "submit", Kind: components.Primary}) {
-					Run
-				}
-			</div>
-		</form>
 	}
-	@components.Dialog(components.DialogProps{ID: "ask-dialog", Title: "Question"}) {
-		<div id="ask-body" class="moin-stack" data-gap="3"></div>
+	@components.Dialog(components.DialogProps{ID: "ask-dialog", Title: "Input"}) {
+		<div id="ask-body" class="moin-stack" data-gap="4"></div>
 	}
 }
 
 templ AppsPage(p PageProps) {
 	@webShell(p, "Apps") {
 		@components.Header(components.HeaderProps{Title: "Apps"}) {
-			@components.Button(components.ButtonProps{Kind: components.Primary, Attrs: templ.Attributes{"data-open-command": "app deploy"}}) {
-				Deploy
-			}
+			@primaryModalButton("Deploy", deployModal(serverNames(p.Overview.Servers), p.Server))
 			@components.Button(components.ButtonProps{Href: "/catalog"}) {
 				Catalog
 			}
@@ -151,7 +189,7 @@ templ AppsPage(p PageProps) {
 							{ "1. Add a server" }
 						}
 						@components.Cell() {
-							@compactRunButton("Add server", []string{"server", "add"})
+							@compactModalButton("Add server", addServerModal())
 						}
 					}
 					@components.Row(components.RowProps{}) {
@@ -243,9 +281,7 @@ templ serverCardAction(srv model.ServerView) {
 templ ServersPage(p PageProps) {
 	@webShell(p, "Servers") {
 		@components.Header(components.HeaderProps{Title: "Servers"}) {
-			@components.Button(components.ButtonProps{Kind: components.Primary, Attrs: templ.Attributes{"data-run-args": argsJSON([]string{"server", "add"})}}) {
-				Add server
-			}
+			@primaryModalButton("Add server", addServerModal())
 		}
 		if len(p.Overview.Servers) == 0 {
 			@components.Card(components.CardProps{Title: "No servers yet"}) {
@@ -316,7 +352,7 @@ templ ServerDetailPage(p ServerPageProps) {
 			if p.Detail.Server.Online {
 				@runButton("Secure", []string{"server", "secure", "--server", p.Detail.Server.Name})
 				if p.Detail.Server.Cloud {
-					@runButton("Disconnect cloud", []string{"cloud", "disconnect", "--server", p.Detail.Server.Name})
+					@confirmButton("Disconnect cloud", disconnectCloudConfirm(p.Detail.Server.Name))
 				} else {
 					@runButton("Connect cloud", []string{"cloud", "connect", "--server", p.Detail.Server.Name})
 				}
@@ -381,7 +417,7 @@ templ ServerDetailPage(p ServerPageProps) {
 					}
 				}
 			}
-			@components.Card(components.CardProps{Title: "Team keys", Action: compactRunButton("Add key", []string{"key", "add", "--server", p.Detail.Server.Name})}) {
+			@components.Card(components.CardProps{Title: "Team keys", Action: compactModalButton("Add key", addKeyModal(p.Detail.Server.Name))}) {
 				if len(p.Detail.Keys) == 0 {
 					@components.Empty() {
 						No SSH keys found.
@@ -401,14 +437,14 @@ templ ServerDetailPage(p ServerPageProps) {
 									<code class="moin-mono moin-muted">{ k.Fingerprint }</code>
 								}
 								@components.Cell() {
-									@rowDangerButton("Remove", []string{"key", "rm", keyTarget(k), "--server", p.Detail.Server.Name})
+									@rowConfirmDangerButton("Remove", removeKeyConfirm(p.Detail.Server.Name, keyTarget(k)))
 								}
 							}
 						}
 					}
 				}
 			}
-			@components.Card(components.CardProps{Title: "Alerts", Action: compactRunButton("Add alert", []string{"alert", "add", "--server", p.Detail.Server.Name})}) {
+			@components.Card(components.CardProps{Title: "Alerts", Action: compactModalButton("Add alert", addAlertModal(p.Detail.Server.Name))}) {
 				if len(p.Detail.Alerts) == 0 {
 					@components.Empty() {
 						No alert channels configured.
@@ -421,14 +457,14 @@ templ ServerDetailPage(p ServerPageProps) {
 									{ strconv.Itoa(i+1) + " · " + a }
 								}
 								@components.Cell() {
-									@rowDangerButton("Remove", []string{"alert", "rm", strconv.Itoa(i + 1), "--server", p.Detail.Server.Name})
+									@rowConfirmDangerButton("Remove", removeAlertConfirm(p.Detail.Server.Name, i+1, a))
 								}
 							}
 						}
 					}
 				}
 			}
-			@components.Card(components.CardProps{Title: "Registries", Action: compactRunButton("Add registry", []string{"registry", "add", "--server", p.Detail.Server.Name})}) {
+			@components.Card(components.CardProps{Title: "Registries", Action: compactModalButton("Add registry", addRegistryModal(p.Detail.Server.Name))}) {
 				if len(p.Detail.Registries) == 0 {
 					@components.Empty() {
 						Public images only.
@@ -444,7 +480,7 @@ templ ServerDetailPage(p ServerPageProps) {
 									<span class="moin-muted">{ reg.User }</span>
 								}
 								@components.Cell() {
-									@rowDangerButton("Remove", []string{"registry", "rm", reg.Registry, "--server", p.Detail.Server.Name})
+									@rowConfirmDangerButton("Remove", removeRegistryConfirm(p.Detail.Server.Name, reg.Registry))
 								}
 							}
 						}
@@ -482,7 +518,7 @@ templ ServerDetailPage(p ServerPageProps) {
 						</div>
 					}
 					@components.Cell() {
-						@compactDangerButton("Remove", []string{"server", "rm", "--server", p.Detail.Server.Name})
+						@confirmDangerButton("Remove", removeServerConfirm(p.Detail.Server.Name))
 					}
 				}
 			}
@@ -492,7 +528,7 @@ templ ServerDetailPage(p ServerPageProps) {
 
 templ serverBackupActions(server string) {
 	<div class="moin-row" data-gap="1">
-		@compactCommandButton("Set bucket", "backup set")
+		@compactModalButton("Set bucket", setBucketModal(server))
 		@compactRunButton("Confirm key", []string{"backup", "confirm", "--server", server})
 		@compactRunButton("New key", []string{"backup", "set", "--new-key", "--server", server})
 	</div>
@@ -542,7 +578,7 @@ templ AppDetailPage(p AppPageProps) {
 				}
 			}
 		}
-		@components.Card(components.CardProps{Title: "Domains", Action: compactRunButton("Add domain", []string{"domain", "add", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})}) {
+		@components.Card(components.CardProps{Title: "Domains", Action: compactModalButton("Add domain", addDomainModal(p.Detail.App.Server, p.Detail.App.Name))}) {
 			if len(p.Detail.Domains) == 0 && len(p.Detail.App.Addresses) == 0 {
 				@components.Empty() {
 					No domains yet.
@@ -562,7 +598,7 @@ templ AppDetailPage(p AppPageProps) {
 								}
 							}
 							@components.Cell() {
-								@rowDangerButton("Remove", []string{"domain", "rm", d.Domain, "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+								@rowConfirmDangerButton("Remove", removeDomainConfirm(p.Detail.App.Server, p.Detail.App.Name, d.Domain))
 							}
 						}
 					}
@@ -582,7 +618,7 @@ templ AppDetailPage(p AppPageProps) {
 				}
 			}
 		}
-		@components.Card(components.CardProps{Title: "Env vars", Action: compactCommandButton("Set env", "env set")}) {
+		@components.Card(components.CardProps{Title: "Env vars", Action: compactModalButton("Set env", setEnvModal(p.Detail.App.Server, p.Detail.App.Name))}) {
 			if len(p.Detail.EnvNames) == 0 {
 				@components.Empty() {
 					No env vars set.
@@ -595,7 +631,7 @@ templ AppDetailPage(p AppPageProps) {
 								<code class="moin-mono">{ name }</code>
 							}
 							@components.Cell() {
-								@rowDangerButton("Remove", []string{"env", "rm", name, "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+								@rowConfirmDangerButton("Remove", removeEnvConfirm(p.Detail.App.Server, p.Detail.App.Name, name))
 							}
 						}
 					}
@@ -634,7 +670,7 @@ templ AppDetailPage(p AppPageProps) {
 								}
 							}
 							@components.Cell() {
-								@compactCommandFlagsButton("Restore", "backup restore", backupRestoreFlags(b))
+								@compactModalButton("Restore", restoreBackupModal(b))
 							}
 						}
 					}
@@ -682,7 +718,7 @@ templ AppDetailPage(p AppPageProps) {
 						<span class="moin-muted">Run a query on the app's database</span>
 					}
 					@components.Cell() {
-						@compactCommandButton("Open", "app sql")
+						@compactModalButton("Open", sqlModal(p.Detail.App.Server, p.Detail.App.Name))
 					}
 				}
 				@components.Row(components.RowProps{}) {
@@ -693,7 +729,7 @@ templ AppDetailPage(p AppPageProps) {
 						<span class="moin-muted">Run one command in the container</span>
 					}
 					@components.Cell() {
-						@compactCommandButton("Open", "app exec")
+						@compactModalButton("Open", execModal(p.Detail.App.Server, p.Detail.App.Name))
 					}
 				}
 				@components.Row(components.RowProps{}) {
@@ -737,9 +773,9 @@ templ AppDetailPage(p AppPageProps) {
 					}
 					@components.Cell() {
 						<div class="moin-row" data-gap="1">
-							@compactCommandButton("Set", "password set")
+							@compactModalButton("Set", setPasswordModal(p.Detail.App.Server, p.Detail.App.Name, p.Detail.Password.User))
 							if p.Detail.Password.Enabled {
-								@rowDangerButton("Remove", []string{"password", "rm", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+								@rowConfirmDangerButton("Remove", removePasswordConfirm(p.Detail.App.Server, p.Detail.App.Name))
 							}
 						</div>
 					}
@@ -753,9 +789,9 @@ templ AppDetailPage(p AppPageProps) {
 					}
 					@components.Cell() {
 						<div class="moin-row" data-gap="1">
-							@compactCommandButton("Set", "follow add")
+							@compactModalButton("Set", setFollowModal(p.Detail.App.Server, p.Detail.App.Name, p.Detail.Follow))
 							if p.Detail.Follow.Branch != "" || p.Detail.Follow.Image != "" {
-								@rowDangerButton("Remove", []string{"follow", "rm", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+								@rowConfirmDangerButton("Remove", removeFollowConfirm(p.Detail.App.Server, p.Detail.App.Name))
 							}
 						</div>
 					}
@@ -772,7 +808,7 @@ templ AppDetailPage(p AppPageProps) {
 						}
 					}
 					@components.Cell() {
-						@compactCommandButton("Add", "network add")
+						@compactModalButton("Add", addNetworkModal(p.Detail.App.Server, p.Detail.App.Name))
 					}
 				}
 			}
@@ -787,7 +823,7 @@ templ AppDetailPage(p AppPageProps) {
 						</div>
 					}
 					@components.Cell() {
-						@compactDangerButton("Remove", []string{"app", "rm", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+						@confirmDangerButton("Remove", removeAppConfirm(p.Detail.App.Server, p.Detail.App.Name))
 					}
 				}
 			}
@@ -797,7 +833,7 @@ templ AppDetailPage(p AppPageProps) {
 
 templ appBackupActions(app, server string) {
 	<div class="moin-row" data-gap="1">
-		@compactCommandButton("Schedule", "backup set")
+		@compactModalButton("Schedule", backupScheduleModal(server, app))
 		@compactRunButton("Back up", []string{"backup", "add", "--app", app, "--server", server})
 	</div>
 }
@@ -848,7 +884,7 @@ templ BackupsPage(p PageProps) {
 							@components.Cell() {
 								<div class="moin-row" data-gap="1">
 									@compactRunButton("Back up", []string{"backup", "add", "--app", b.App, "--server", b.Server})
-									@compactCommandFlagsButton("Restore", "backup restore", backupRestoreFlags(b))
+									@compactModalButton("Restore", restoreBackupModal(b))
 								</div>
 							}
 						}
@@ -861,31 +897,61 @@ templ BackupsPage(p PageProps) {
 
 templ CatalogPage(p CatalogPageProps) {
 	@webShell(p.PageProps, "Catalog") {
-		@components.Header(components.HeaderProps{Title: "Catalog", Note: "Open source apps deployed in one click."})
+		@components.Header(components.HeaderProps{Title: "Catalog", Note: strconv.Itoa(len(p.Entries)) + " open source apps deployed in one click."})
 		if p.Error != "" {
 			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: p.Error})
 		} else {
-			<input class="moin-input" type="search" placeholder="Filter catalog apps" autocomplete="off" data-catalog-filter/>
-			@components.Card(components.CardProps{}) {
-				@components.Rows(components.RowsProps{Head: []string{"App", "Category", "About", "Action"}, HideHead: true}) {
-					for _, entry := range p.Entries {
-						<div class="moin-rows-row" role="row" data-catalog-row={ entry.Name + " " + entry.Title + " " + entry.Category + " " + entry.Pitch }>
-							@components.Cell() {
-								<span class="moin-strong">{ entry.Name }</span>
+			{{ groups := catalogGroups(p.Entries) }}
+			<div class="moin-toolbar">
+				@components.Input(components.InputProps{Type: "search", Placeholder: "Search " + strconv.Itoa(len(p.Entries)) + " apps…", Icon: "search", Attrs: templ.Attributes{"data-catalog-search": "", "autocomplete": "off"}})
+				<select class="moin-select" aria-label="Sort catalog" data-catalog-sort>
+					<option value="category">Group by category</option>
+					<option value="az">Name A–Z</option>
+					<option value="za">Name Z–A</option>
+				</select>
+			</div>
+			<div class="moin-pills" role="group" aria-label="Filter by category">
+				<button type="button" class="moin-pill-filter" aria-pressed="true" data-catalog-cat="">
+					All <span>{ strconv.Itoa(len(p.Entries)) }</span>
+				</button>
+				for _, g := range groups {
+					<button type="button" class="moin-pill-filter" aria-pressed="false" data-catalog-cat={ g.Category }>
+						{ g.Category } <span>{ strconv.Itoa(len(g.Entries)) }</span>
+					</button>
+				}
+			</div>
+			<div class="moin-stack" data-gap="4" data-catalog-grouped>
+				for _, g := range groups {
+					<div data-catalog-group={ g.Category }>
+						@components.Card(components.CardProps{Title: g.Category}) {
+							@components.List() {
+								for _, entry := range g.Entries {
+									@components.Item(components.ItemProps{
+										Lead:  components.AppIcon(components.AppIconProps{Logo: "/catalog/" + entry.Name + "/logo"}),
+										Name:  catalogTitle(entry),
+										Note:  entry.Pitch,
+										Attrs: catalogItemAttrs(entry),
+									}) {
+										@compactModalButton("Deploy", deployCatalogModal(entry, p.Servers))
+									}
+								}
 							}
-							@components.Cell() {
-								<span class="moin-muted">{ entry.Category }</span>
-							}
-							@components.Cell() {
-								<span class="moin-muted">{ entry.Pitch }</span>
-							}
-							@components.Cell() {
-								@compactRunButton("Deploy", []string{"app", "deploy", "--catalog", entry.Name})
-							}
-						</div>
+						}
+					</div>
+				}
+			</div>
+			<div data-catalog-flat hidden>
+				@components.Card(components.CardProps{}) {
+					<div class="moin-list" data-catalog-flat-list></div>
+				}
+			</div>
+			<div data-catalog-empty hidden>
+				@components.Card(components.CardProps{}) {
+					@components.Empty() {
+						No matching apps.
 					}
 				}
-			}
+			</div>
 		}
 	}
 }
@@ -931,26 +997,32 @@ templ compactRunButton(label string, args []string) {
 	}
 }
 
-templ compactDangerButton(label string, args []string) {
-	@components.Button(components.ButtonProps{Kind: components.Danger, Compact: true, Attrs: templ.Attributes{"data-run-args": argsJSON(args)}}) {
+templ primaryModalButton(label string, spec actionModal) {
+	@components.Button(components.ButtonProps{Kind: components.Primary, Attrs: templ.Attributes{"data-open-modal": modalJSON(spec)}}) {
 		{ label }
 	}
 }
 
-templ rowDangerButton(label string, args []string) {
-	@components.Button(components.ButtonProps{Kind: components.Danger, Quiet: true, Compact: true, Muted: true, Attrs: templ.Attributes{"data-run-args": argsJSON(args)}}) {
+templ compactModalButton(label string, spec actionModal) {
+	@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-open-modal": modalJSON(spec)}}) {
 		{ label }
 	}
 }
 
-templ compactCommandButton(label, cmd string) {
-	@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-open-command": cmd}}) {
+templ confirmButton(label string, spec confirmSpec) {
+	@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
 		{ label }
 	}
 }
 
-templ compactCommandFlagsButton(label, cmd string, flags map[string]string) {
-	@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-open-command": cmd, "data-open-flags": flagsJSON(flags)}}) {
+templ confirmDangerButton(label string, spec confirmSpec) {
+	@components.Button(components.ButtonProps{Kind: components.Danger, Compact: true, Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
+		{ label }
+	}
+}
+
+templ rowConfirmDangerButton(label string, spec confirmSpec) {
+	@components.Button(components.ButtonProps{Kind: components.Danger, Quiet: true, Compact: true, Muted: true, Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
 		{ label }
 	}
 }
@@ -966,20 +1038,429 @@ func argsJSON(args []string) string {
 	return string(data)
 }
 
-func flagsJSON(flags map[string]string) string {
-	data, _ := json.Marshal(flags)
+func modalJSON(spec actionModal) string {
+	data, _ := json.Marshal(spec)
 	return string(data)
 }
 
-func backupRestoreFlags(b model.BackupView) map[string]string {
-	flags := map[string]string{"app": b.App, "server": b.Server}
-	if b.Database != "" {
-		flags["db"] = b.Database
+func confirmJSON(spec confirmSpec) string {
+	data, _ := json.Marshal(spec)
+	return string(data)
+}
+
+func addServerModal() actionModal {
+	return actionModal{
+		Title:   "Add server",
+		Note:    "Connect an existing server or install " + build.Name + " on a fresh Linux host.",
+		Submit:  "Add server",
+		Command: []string{"server", "add"},
+		Fields: []modalField{
+			{Label: "Host", Placeholder: "root@203.0.113.10", Required: true},
+			{Label: "Server name", Placeholder: "web-1", Flag: "name", Hint: "Optional name for a new server."},
+		},
 	}
-	if b.LatestID != "" {
-		flags["to"] = b.LatestID
+}
+
+func deployModal(servers []string, selected string) actionModal {
+	serverField := modalField{Label: "Server", Placeholder: "prod-01", Value: selected, Flag: "server", Required: true}
+	if len(servers) > 0 {
+		serverField = modalField{Label: "Server", Value: selected, Flag: "server", Kind: "select", Required: true, Options: servers}
 	}
-	return flags
+	return actionModal{
+		Title:   "Deploy app",
+		Note:    "Deploy an image or catalog app onto one of your servers.",
+		Submit:  "Deploy",
+		Command: []string{"app", "deploy"},
+		Fields: []modalField{
+			{Label: "App name", Placeholder: "my-app", Flag: "app", Required: true},
+			serverField,
+			{Label: "Image", Placeholder: "ghcr.io/you/app:latest", Flag: "image"},
+			{Label: "Catalog app", Placeholder: "umami", Flag: "catalog"},
+			{Label: "Domain", Placeholder: "app.example.com", Flag: "domain"},
+			{Label: "Force redeploy", Flag: "force", Kind: "checkbox"},
+		},
+	}
+}
+
+func deployCatalogModal(entry model.CatalogEntry, servers []string) actionModal {
+	serverField := modalField{Label: "Server", Placeholder: "prod-01", Flag: "server", Required: true}
+	if len(servers) > 0 {
+		serverField = modalField{Label: "Server", Flag: "server", Kind: "select", Required: true, Options: servers}
+	}
+	return actionModal{
+		Title:   "Deploy " + catalogTitle(entry),
+		Note:    entry.Pitch,
+		Submit:  "Deploy",
+		Command: []string{"app", "deploy"},
+		Fixed:   []string{"--catalog", entry.Name},
+		Fields: []modalField{
+			{Label: "App name", Value: entry.Name, Flag: "app", Required: true},
+			serverField,
+			{Label: "Domain", Placeholder: entry.Name + ".example.com", Flag: "domain", Hint: "Optional. Leave empty for an instant address."},
+		},
+	}
+}
+
+type catalogGroup struct {
+	Category string
+	Entries  []model.CatalogEntry
+}
+
+func catalogTitle(entry model.CatalogEntry) string {
+	if entry.Title != "" {
+		return entry.Title
+	}
+	return entry.Name
+}
+
+func catalogGroups(entries []model.CatalogEntry) []catalogGroup {
+	byCat := map[string][]model.CatalogEntry{}
+	var cats []string
+	for _, entry := range entries {
+		cat := entry.Category
+		if cat == "" {
+			cat = "Other"
+		}
+		if _, exists := byCat[cat]; !exists {
+			cats = append(cats, cat)
+		}
+		byCat[cat] = append(byCat[cat], entry)
+	}
+	slices.Sort(cats)
+	groups := make([]catalogGroup, 0, len(cats))
+	for _, cat := range cats {
+		list := byCat[cat]
+		slices.SortFunc(list, func(a, b model.CatalogEntry) int {
+			return strings.Compare(strings.ToLower(catalogTitle(a)), strings.ToLower(catalogTitle(b)))
+		})
+		groups = append(groups, catalogGroup{Category: cat, Entries: list})
+	}
+	return groups
+}
+
+func catalogItemAttrs(entry model.CatalogEntry) templ.Attributes {
+	title := catalogTitle(entry)
+	cat := entry.Category
+	if cat == "" {
+		cat = "Other"
+	}
+	return templ.Attributes{
+		"data-catalog-item": "",
+		"data-name":         strings.ToLower(title),
+		"data-category":     cat,
+		"data-search":       strings.ToLower(entry.Name + " " + title + " " + cat + " " + entry.Pitch),
+	}
+}
+
+func serverNames(servers []model.ServerView) []string {
+	names := make([]string, 0, len(servers))
+	for _, s := range servers {
+		names = append(names, s.Name)
+	}
+	return names
+}
+
+func addDomainModal(server, app string) actionModal {
+	return actionModal{
+		Title:   "Add domain",
+		Note:    "TLS certificates are provisioned automatically once DNS points to your server.",
+		Context: app + " · " + server,
+		Submit:  "Add domain",
+		Command: []string{"domain", "add"},
+		Fixed:   []string{"--app", app, "--server", server},
+		Fields: []modalField{
+			{Label: "Domain", Placeholder: app + ".example.com", Required: true},
+			{Label: "Service", Placeholder: "main", Flag: "service", Hint: "Optional compose service name."},
+		},
+	}
+}
+
+func setEnvModal(server, app string) actionModal {
+	return actionModal{
+		Title:   "Set env var",
+		Note:    "You'll enter the secret value privately in the next step.",
+		Context: app + " · " + server,
+		Submit:  "Continue",
+		Command: []string{"env", "set"},
+		Fixed:   []string{"--app", app, "--server", server},
+		Fields: []modalField{
+			{Label: "Variable name", Placeholder: "API_KEY"},
+			{Label: "Or .env file path", Placeholder: ".env.production", Flag: "file", Hint: "Imports every key from a local .env file."},
+		},
+	}
+}
+
+func backupScheduleModal(server, app string) actionModal {
+	return actionModal{
+		Title:   "Backup schedule",
+		Note:    "Choose how often backups run and how long they are kept.",
+		Context: app + " · " + server,
+		Submit:  "Save schedule",
+		Command: []string{"backup", "set"},
+		Fixed:   []string{"--app", app, "--server", server},
+		Fields: []modalField{
+			{Label: "Frequency", Placeholder: "1h", Flag: "every", Hint: "For example: 15m, 1h, or 1d."},
+			{Label: "Retention", Placeholder: "7d", Flag: "keep", Hint: "For example: 7d or 30d."},
+		},
+	}
+}
+
+func restoreBackupModal(b model.BackupView) actionModal {
+	fields := []modalField{
+		{Label: "Backup ID", Value: b.LatestID, Flag: "to", Required: true},
+		{Label: "Database", Value: b.Database, Flag: "db"},
+		{Label: "Backup key file", Placeholder: "~/.config/" + build.Name + "/backup.key", Flag: "key-file", Hint: "Optional. Leave empty to paste the key next."},
+	}
+	return actionModal{
+		Title:   "Restore backup",
+		Note:    "This replaces the live database for " + b.App + ". The restore can be undone.",
+		Context: b.App + " · " + b.Server,
+		Submit:  "Restore",
+		Danger:  true,
+		Confirm: b.App,
+		Command: []string{"backup", "restore"},
+		Fixed:   []string{"--app", b.App, "--server", b.Server},
+		Fields:  fields,
+	}
+}
+
+func setBucketModal(server string) actionModal {
+	return actionModal{
+		Title:   "Backup bucket",
+		Note:    "Configure S3-compatible storage. You'll enter the secret key next.",
+		Context: server,
+		Submit:  "Continue",
+		Command: []string{"backup", "set"},
+		Fixed:   []string{"--server", server},
+		Fields: []modalField{
+			{Label: "Bucket name", Placeholder: "my-backups", Flag: "bucket", Required: true},
+			{Label: "Endpoint", Placeholder: "https://s3.example.com", Flag: "endpoint", Hint: "Leave empty for AWS S3."},
+			{Label: "Region", Placeholder: "us-east-1", Flag: "region"},
+			{Label: "Folder prefix", Placeholder: build.Name, Flag: "path"},
+			{Label: "Access key ID", Placeholder: "AKIA...", Flag: "access-key"},
+		},
+	}
+}
+
+func addKeyModal(server string) actionModal {
+	return actionModal{
+		Title:   "Add SSH key",
+		Note:    "Grant root SSH access on this server to another public key.",
+		Context: server,
+		Submit:  "Add key",
+		Command: []string{"key", "add"},
+		Fixed:   []string{"--server", server},
+		Fields: []modalField{
+			{Label: "Public key file", Value: "~/.ssh/id_ed25519.pub", Required: true},
+			{Label: "Person name", Placeholder: "anna", Flag: "name"},
+		},
+	}
+}
+
+func addAlertModal(server string) actionModal {
+	return actionModal{
+		Title:   "Add alert",
+		Note:    "Choose a channel. Remaining details are asked in the next step.",
+		Context: server,
+		Submit:  "Continue",
+		Command: []string{"alert", "add"},
+		Fixed:   []string{"--server", server},
+		Fields: []modalField{
+			{Label: "Channel", Kind: "select", Required: true, Options: []string{"telegram", "slack", "discord", "webhook", "email"}},
+		},
+	}
+}
+
+func addRegistryModal(server string) actionModal {
+	return actionModal{
+		Title:   "Add registry",
+		Note:    "You'll enter the access token privately in the next step.",
+		Context: server,
+		Submit:  "Continue",
+		Command: []string{"registry", "add"},
+		Fixed:   []string{"--server", server},
+		Fields: []modalField{
+			{Label: "Registry", Value: "ghcr.io", Required: true},
+			{Label: "Username", Placeholder: "you", Required: true},
+		},
+	}
+}
+
+func sqlModal(server, app string) actionModal {
+	return actionModal{
+		Title:   "Database SQL",
+		Note:    "Run a query against the app's database.",
+		Context: app + " · " + server,
+		Submit:  "Run query",
+		Command: []string{"app", "sql"},
+		Fixed:   []string{"--app", app, "--server", server},
+		Fields: []modalField{
+			{Label: "SQL query", Placeholder: "SELECT * FROM users LIMIT 20"},
+			{Label: "Database", Placeholder: "optional", Flag: "db"},
+			{Label: "List tables only", Flag: "tables", Kind: "checkbox"},
+			{Label: "Allow write (takes a backup first)", Flag: "write", Kind: "checkbox"},
+		},
+	}
+}
+
+func execModal(server, app string) actionModal {
+	return actionModal{
+		Title:   "Run command",
+		Note:    "Execute a single command inside the app container.",
+		Context: app + " · " + server,
+		Submit:  "Run command",
+		Command: []string{"app", "exec"},
+		Fixed:   []string{"--app", app, "--server", server},
+		Fields: []modalField{
+			{Label: "Command", Placeholder: "ls -la", Required: true, Split: true},
+			{Label: "Service", Placeholder: "main", Flag: "service"},
+		},
+	}
+}
+
+func setPasswordModal(server, app, user string) actionModal {
+	return actionModal{
+		Title:   "Set password",
+		Note:    "Protect " + app + " with HTTP basic auth. You'll enter the password next.",
+		Context: app + " · " + server,
+		Submit:  "Continue",
+		Command: []string{"password", "set"},
+		Fixed:   []string{"--app", app, "--server", server},
+		Fields: []modalField{
+			{Label: "Username", Placeholder: "moin", Value: user, Flag: "user", Hint: "Leave blank to use the default username."},
+		},
+	}
+}
+
+func setFollowModal(server, app string, f model.FollowView) actionModal {
+	return actionModal{
+		Title:   "Auto-deploy",
+		Note:    "Follow a git branch or container image tag to deploy automatically.",
+		Context: app + " · " + server,
+		Submit:  "Save",
+		Command: []string{"follow", "add"},
+		Fixed:   []string{"--app", app, "--server", server},
+		Fields: []modalField{
+			{Label: "Repository URL", Placeholder: "git@github.com:you/app.git", Value: f.Repo, Flag: "repo"},
+			{Label: "Branch", Placeholder: "main", Value: f.Branch, Flag: "branch"},
+			{Label: "Or image tag", Placeholder: "ghcr.io/you/app:main", Value: f.Image, Flag: "image", Hint: "Set either a repo + branch or an image tag."},
+		},
+	}
+}
+
+func addNetworkModal(server, app string) actionModal {
+	return actionModal{
+		Title:   "Add to network",
+		Note:    "Connect " + app + " to a shared Docker network on " + server + ".",
+		Context: app + " · " + server,
+		Submit:  "Add",
+		Command: []string{"network", "add"},
+		Fixed:   []string{"--app", app, "--server", server},
+		Fields: []modalField{
+			{Label: "Network name", Placeholder: "shared", Required: true},
+			{Label: "Service", Placeholder: "main", Flag: "service"},
+		},
+	}
+}
+
+func removeAppConfirm(server, app string) confirmSpec {
+	return confirmSpec{
+		Title:  "Remove " + app,
+		Note:   "This deletes containers, images, env vars, and domains for " + app + ". Volumes and backups stay.",
+		Match:  app,
+		Submit: "Remove app",
+		Args:   []string{"app", "rm", "--app", app, "--server", server},
+	}
+}
+
+func removeServerConfirm(server string) confirmSpec {
+	return confirmSpec{
+		Title:  "Remove " + server,
+		Note:   "This removes " + server + " from this computer only. Running apps on the server are untouched.",
+		Match:  server,
+		Submit: "Remove server",
+		Args:   []string{"server", "rm", "--server", server},
+	}
+}
+
+func disconnectCloudConfirm(server string) confirmSpec {
+	return confirmSpec{
+		Title:  "Disconnect cloud",
+		Note:   "Stop monitoring and backing up " + server + " with " + build.Name + " cloud.",
+		Match:  server,
+		Submit: "Disconnect",
+		Args:   []string{"cloud", "disconnect", "--server", server},
+	}
+}
+
+func removeDomainConfirm(server, app, domain string) confirmSpec {
+	return confirmSpec{
+		Title:  "Remove domain",
+		Note:   domain + " will stop routing to " + app + ".",
+		Match:  domain,
+		Submit: "Remove domain",
+		Args:   []string{"domain", "rm", domain, "--app", app, "--server", server},
+	}
+}
+
+func removeEnvConfirm(server, app, name string) confirmSpec {
+	return confirmSpec{
+		Title:  "Remove env var",
+		Note:   name + " will be deleted from " + app + ".",
+		Match:  name,
+		Submit: "Remove",
+		Args:   []string{"env", "rm", name, "--app", app, "--server", server},
+	}
+}
+
+func removeKeyConfirm(server, target string) confirmSpec {
+	return confirmSpec{
+		Title:  "Remove SSH key",
+		Note:   target + " will lose root SSH access to " + server + ".",
+		Match:  target,
+		Submit: "Remove key",
+		Args:   []string{"key", "rm", target, "--server", server},
+	}
+}
+
+func removeAlertConfirm(server string, index int, name string) confirmSpec {
+	return confirmSpec{
+		Title:  "Remove alert",
+		Note:   "Stop sending alerts from " + server + " to " + name + ".",
+		Match:  "remove",
+		Submit: "Remove alert",
+		Args:   []string{"alert", "rm", strconv.Itoa(index), "--server", server},
+	}
+}
+
+func removeRegistryConfirm(server, registry string) confirmSpec {
+	return confirmSpec{
+		Title:  "Remove registry",
+		Note:   server + " will log out of " + registry + ".",
+		Match:  registry,
+		Submit: "Remove",
+		Args:   []string{"registry", "rm", registry, "--server", server},
+	}
+}
+
+func removePasswordConfirm(server, app string) confirmSpec {
+	return confirmSpec{
+		Title:  "Remove password",
+		Note:   app + " will become accessible without HTTP basic auth.",
+		Match:  app,
+		Submit: "Remove password",
+		Args:   []string{"password", "rm", "--app", app, "--server", server},
+	}
+}
+
+func removeFollowConfirm(server, app string) confirmSpec {
+	return confirmSpec{
+		Title:  "Stop following",
+		Note:   app + " will stop deploying automatically and its deploy key will be removed.",
+		Match:  app,
+		Submit: "Stop following",
+		Args:   []string{"follow", "rm", "--app", app, "--server", server},
+	}
 }
 
 func activeRunID(run *model.RunSnapshot) string {

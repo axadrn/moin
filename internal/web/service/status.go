@@ -70,6 +70,14 @@ func (s *Status) serverList() ([]string, error) {
 	return s.opts.Servers()
 }
 
+func (s *Status) ServerNames() []string {
+	list, err := s.serverList()
+	if err != nil {
+		return nil
+	}
+	return list
+}
+
 func (s *Status) readJSON(ctx context.Context, out any, args ...string) error {
 	if s.opts.Binary == "" {
 		return fmt.Errorf("missing %s binary", build.Name)

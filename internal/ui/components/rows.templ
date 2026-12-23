@@ -6,10 +6,20 @@ type RowsProps struct {
 	Head     []string
 	Top      bool
 	HideHead bool
+	Wide     int
 }
 
 templ Rows(p RowsProps) {
-	<div class="moin-rows" role="table" data-cols={ strconv.Itoa(len(p.Head)) } data-top?={ p.Top } data-hide-head?={ p.HideHead }>
+	<div
+		class="moin-rows"
+		role="table"
+		data-cols={ strconv.Itoa(len(p.Head)) }
+		data-top?={ p.Top }
+		data-hide-head?={ p.HideHead }
+		if p.Wide > 0 {
+			data-wide={ strconv.Itoa(p.Wide) }
+		}
+	>
 		<div class={ "moin-rows-head", templ.KV("moin-sr-only", p.HideHead) } role="row">
 			for _, name := range p.Head {
 				<span role="columnheader">{ name }</span>

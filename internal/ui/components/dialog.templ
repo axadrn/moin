@@ -9,8 +9,8 @@ templ Dialog(p DialogProps) {
 	<dialog id={ p.ID } class="moin-dialog" aria-labelledby={ p.ID + "-title" }>
 		<div class="moin-dialog-box">
 			<header class="moin-dialog-head">
-				<h2 id={ p.ID + "-title" } class="moin-heading">{ p.Title }</h2>
-				@Button(ButtonProps{Icon: true, Quiet: true, Attrs: templ.Attributes{"data-dialog-close": "", "aria-label": "Close"}}) {
+				<h2 id={ p.ID + "-title" } class="moin-dialog-title">{ p.Title }</h2>
+				@Button(ButtonProps{Icon: true, Quiet: true, Compact: true, Muted: true, Attrs: templ.Attributes{"data-dialog-close": "", "aria-label": "Close"}}) {
 					@Icon("x")
 				}
 			</header>
@@ -19,4 +19,38 @@ templ Dialog(p DialogProps) {
 			</div>
 		</div>
 	</dialog>
+}
+
+templ DialogFoot() {
+	<div class="moin-dialog-foot">
+		{ children... }
+	</div>
+}
+
+type ConfirmDialogProps struct {
+	ID    string
+	Title string
+}
+
+templ ConfirmDialog(p ConfirmDialogProps) {
+	@Dialog(DialogProps{ID: p.ID, Title: p.Title}) {
+		<form class="moin-stack" data-gap="4" data-confirm-form>
+			<p class="moin-dialog-desc" data-confirm-note></p>
+			<div class="moin-field">
+				<label for={ p.ID + "-input" } class="moin-label">
+					Type <code class="moin-mono moin-strong" data-confirm-code></code> to confirm
+				</label>
+				<input id={ p.ID + "-input" } class="moin-input" type="text" autocomplete="off" spellcheck="false" data-confirm-input/>
+			</div>
+			<p class="moin-small moin-failed" data-confirm-error hidden></p>
+			@DialogFoot() {
+				@Button(ButtonProps{Compact: true, Quiet: true, Attrs: templ.Attributes{"data-dialog-close": ""}}) {
+					Cancel
+				}
+				@Button(ButtonProps{Type: "submit", Kind: Danger, Compact: true, Attrs: templ.Attributes{"data-confirm-submit": "", "disabled": ""}}) {
+					Delete
+				}
+			}
+		</form>
+	}
 }

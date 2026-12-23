@@ -47,6 +47,7 @@ func TestRoutesServeAssetsAndPages(t *testing.T) {
 		{"/servers", "Servers"},
 		{"/backups", "Backups"},
 		{"/catalog", "Catalog"},
+		{"/catalog/umami/logo", "<svg"},
 		{"/api/commands", "null"},
 	}
 	for _, tc := range cases {
@@ -62,5 +63,14 @@ func TestRoutesServeAssetsAndPages(t *testing.T) {
 		if tc.want != "" && !strings.Contains(res.Body.String(), tc.want) {
 			t.Errorf("GET %s missing %q", tc.path, tc.want)
 		}
+	}
+
+	missReq := httptest.NewRequest(http.MethodGet, "http://"+host+"/catalog/nonexistent-app-xyz/logo", nil)
+	missReq.Host = host
+	missReq.AddCookie(cookies[0])
+	missRes := httptest.NewRecorder()
+	srv.ServeHTTP(missRes, missReq)
+	if missRes.Code != http.StatusNotFound {
+		t.Errorf("GET missing catalog logo = %d, want 404", missRes.Code)
 	}
 }
