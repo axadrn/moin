@@ -44,13 +44,13 @@ The provider's snapshots help with some of these. They live at the same provider
 
 ## What moin does
 
-moin finds your SQLite, Postgres, MySQL, MariaDB, MongoDB and ClickHouse databases by itself. Once you give it a bucket, it backs up each one every hour.
+moin finds your SQLite, Postgres, MySQL, MariaDB, MongoDB, and ClickHouse databases automatically and backs them up every hour.
 
 ```bash
 moin backup set --server my-server --bucket backups
 ```
 
-A bucket is storage for files, at any S3-compatible provider. Pick one at another provider than your server. That is the "far away".
+Use an S3-compatible bucket at a different provider than your server (that is the "far away"). Full details: [Backups](/docs/backups).
 
 Then, every day:
 

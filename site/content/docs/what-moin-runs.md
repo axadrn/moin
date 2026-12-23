@@ -2,7 +2,7 @@
 title: "What moin runs"
 description: "For every command: what really happens, and on which machine. moin is a thin shortcut over ssh, docker, nft, tailscale and files."
 group: "Reference"
-order: 2
+order: 4
 ---
 
 A command travels in three hops.

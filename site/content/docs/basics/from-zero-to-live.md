@@ -13,7 +13,7 @@ rent → key → install → add the server → deploy → close SSH → domain 
 
 ## 1. Rent a server
 
-At a provider like Hetzner or DigitalOcean, make a server: Ubuntu LTS, 2 vCPU, 4 GB, with an IPv4 address. Paste your public key in the form, from step 2. Note its IP, here `203.0.113.7`. [What is a server](/docs/basics/servers)
+At a provider like Hetzner or DigitalOcean, create an Ubuntu LTS VPS (2 vCPU, 4 GB RAM, IPv4). Paste your public key from step 2 and note its IP (`203.0.113.7`). [What is a server](/docs/basics/servers)
 
 ## 2. A key
 
@@ -168,7 +168,7 @@ moin cloud connect --server my-server
 The first time, the browser signs your computer in.
 
 ```text
-→ Sign in to moin cloud in the browser, and allow the code K7QF-92MD: https://moin.run/cli?code=K7QF-92MD
+→ Sign in to moin cloud in the browser, and allow the code K7QF-92MD: https://api.moin.run/cli?code=K7QF-92MD
 ✓ Signed in to moin cloud
 ✓ my-server reports to moin cloud every minute
   See it with moin cloud
