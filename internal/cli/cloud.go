@@ -243,6 +243,15 @@ func cloudBilling(ctx context.Context, c *Call) error {
 	return nil
 }
 
+type cloudOutage struct {
+	Server    string     `json:"server"`
+	Domain    string     `json:"domain,omitempty"`
+	Reason    string     `json:"reason,omitempty"`
+	StartedAt time.Time  `json:"started_at"`
+	EndedAt   *time.Time `json:"ended_at,omitempty"`
+	Active    bool       `json:"active"`
+}
+
 type cloudWorkspace struct {
 	Mail          string     `json:"mail"`
 	Status        string     `json:"status"`
@@ -256,6 +265,7 @@ type cloudWorkspace struct {
 	Servers       []struct {
 		Name string `json:"name"`
 	} `json:"servers"`
+	Outages []cloudOutage `json:"outages"`
 }
 
 func trialDaysLeft(space cloudWorkspace, now time.Time) int {
@@ -426,6 +436,9 @@ func cloudList(ctx context.Context, c *Call) error {
 			space = nil
 		} else {
 			space.TrialDaysLeft = trialDaysLeft(*space, time.Now())
+			if space.Outages == nil {
+				space.Outages = []cloudOutage{}
+			}
 		}
 	}
 	if c.JSON() {
@@ -477,5 +490,21 @@ func printCloud(stdout io.Writer, space cloudWorkspace) {
 	}
 	if space.Billing != "" {
 		fmt.Fprintln(stdout, terminal.Muted.Render("Billing: "+space.Billing))
+	}
+	for _, outage := range space.Outages {
+		if !outage.Active {
+			continue
+		}
+		line := outage.Server
+		if outage.Domain != "" {
+			line = outage.Domain + " (" + outage.Server + ")"
+		}
+		if outage.Reason != "" {
+			line += ": " + outage.Reason
+		}
+		if !outage.StartedAt.IsZero() {
+			line += " (" + human.Ago(outage.StartedAt, time.Now()) + ")"
+		}
+		fmt.Fprintln(stdout, terminal.Warn(line))
 	}
 }
