@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/state"
 	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
 )
@@ -37,6 +38,15 @@ type factsMsg struct {
 	backups []protocol.DatabaseBackup
 	err     error
 	said    string
+}
+
+type catalogMsg struct {
+	entries []state.CatalogEntry
+	err     error
+}
+
+type cloudMsg struct {
+	view state.CloudView
 }
 
 func tick() tea.Cmd {
@@ -79,6 +89,56 @@ func (m *model) gotStatus(msg statusMsg) {
 		}
 	}
 	m.keepSelection()
+}
+
+func (m *model) askTabData() tea.Cmd {
+	switch m.tab {
+	case catalogTab:
+		return m.askCatalog()
+	case cloudTab:
+		return m.askCloud()
+	default:
+		return m.askFacts()
+	}
+}
+
+func (m *model) askCatalog() tea.Cmd {
+	if m.catalogLoaded || m.cli.Binary == "" {
+		return nil
+	}
+	ctx, binary := m.ctx, m.cli.Binary
+	return func() tea.Msg {
+		var list []state.CatalogEntry
+		err := state.ReadJSON(ctx, binary, &list, "catalog")
+		return catalogMsg{entries: list, err: err}
+	}
+}
+
+func (m *model) gotCatalog(msg catalogMsg) {
+	m.catalogLoaded = true
+	if msg.err != nil {
+		m.catalogErr = msg.err.Error()
+		return
+	}
+	m.catalogErr = ""
+	m.catalog = msg.entries
+}
+
+func (m *model) askCloud() tea.Cmd {
+	if m.cloudAsking || m.cli.Binary == "" {
+		return nil
+	}
+	m.cloudAsking = true
+	ctx, binary := m.ctx, m.cli.Binary
+	return func() tea.Msg {
+		return cloudMsg{view: state.ParseCloud(ctx, binary)}
+	}
+}
+
+func (m *model) gotCloud(msg cloudMsg) {
+	m.cloudAsking = false
+	m.cloudLoaded = true
+	m.cloud = msg.view
 }
 
 func (m *model) askFacts() tea.Cmd {

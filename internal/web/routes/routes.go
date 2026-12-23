@@ -27,6 +27,7 @@ func New(h *handler.Handler, sec *middleware.Security) http.Handler {
 	mux.HandleFunc("GET /backups", h.Backups)
 	mux.HandleFunc("GET /catalog", h.Catalog)
 	mux.HandleFunc("GET /catalog/{slug}/logo", h.CatalogLogo)
+	mux.HandleFunc("GET /cloud", h.Cloud)
 	mux.HandleFunc("GET /api/commands", h.Commands)
 	mux.HandleFunc("POST /api/run", h.Run)
 	mux.HandleFunc("GET /api/runs/{id}/events", h.Events)

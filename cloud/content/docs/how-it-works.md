@@ -33,7 +33,7 @@ There is one program, `moin`. The same file runs in two places.
 
 | Where | What it does |
 | --- | --- |
-| your computer | `moin app deploy --app my-app --server my-server`, the terminal UI (`moin`), `moin web` and every other command. All run on your computer and command the server over SSH. |
+| your computer | `moin app deploy --app my-app --server my-server`, the terminal UI (`moin`), `moin web` and every other command. Both the terminal UI and `moin web` share `internal/state` and present the same five views (`Apps`, `Servers`, `Backups`, `Catalog`, `Cloud`). All run on your computer and command the server over SSH. |
 | the server | `moin daemon` runs the timers: backups, the daily restore check, a report to moin cloud every minute, alerts, the branches and images apps follow, and a daily cleanup of old images. It takes no commands. Its systemd service is `moin-daemon`. |
 
 ## Who has what

@@ -2,10 +2,12 @@ package tui
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/state"
 	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
 )
@@ -16,9 +18,11 @@ const (
 	appsTab tab = iota
 	serversTab
 	backupsTab
+	catalogTab
+	cloudTab
 )
 
-var tabNames = []string{"Apps", "Servers", "Backups"}
+var tabNames = []string{"Apps", "Servers", "Backups", "Catalog", "Cloud"}
 
 type model struct {
 	ctx context.Context
@@ -27,10 +31,21 @@ type model struct {
 	width, height int
 	tab           tab
 
-	servers        []server
-	selected       appKey
-	selectedServer string
-	facts          map[appKey]*facts
+	servers         []server
+	selected        appKey
+	selectedServer  string
+	selectedCat     string
+	selectedCatalog string
+	selectedCloud   string
+	facts           map[appKey]*facts
+
+	catalog       []state.CatalogEntry
+	catalogLoaded bool
+	catalogErr    string
+
+	cloud       state.CloudView
+	cloudLoaded bool
+	cloudAsking bool
 
 	asking *asking
 	help   bool
@@ -43,10 +58,12 @@ type model struct {
 }
 
 type asking struct {
-	title string
-	part  terminal.Part
-	then  func() tea.Cmd
-	run   *run
+	title   string
+	preview string
+	insert  string
+	part    terminal.Part
+	then    func() tea.Cmd
+	run     *run
 }
 
 type server struct {
@@ -96,6 +113,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.KeyPressMsg:
 		if m.asking != nil {
+			if m.asking.insert != "" && (msg.String() == "tab" || msg.String() == "ctrl+y") {
+				return m, m.insertConfirmTarget()
+			}
 			return m, m.answer(msg)
 		}
 		return m, m.pressed(msg.String())
@@ -109,6 +129,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.askFacts()
 	case factsMsg:
 		m.gotFacts(msg)
+	case catalogMsg:
+		m.gotCatalog(msg)
+	case cloudMsg:
+		m.gotCloud(msg)
 	case outputMsg:
 		return m, m.gotOutput(msg)
 	case questionMsg:
@@ -119,8 +143,22 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func (m *model) insertConfirmTarget() tea.Cmd {
+	if m.asking == nil || m.asking.insert == "" {
+		return nil
+	}
+	if input, ok := m.asking.part.(*terminal.Input); ok {
+		input.Value = m.asking.insert
+	}
+	return nil
+}
+
 func (m *model) ask(title string, part terminal.Part, then func() tea.Cmd) {
 	m.asking = &asking{title: title, part: part, then: then}
+}
+
+func (m *model) askPreview(title, preview, insert string, part terminal.Part, then func() tea.Cmd) {
+	m.asking = &asking{title: title, preview: preview, insert: insert, part: part, then: then}
 }
 
 func (m *model) answer(msg tea.Msg) tea.Cmd {
@@ -133,6 +171,51 @@ func (m *model) answer(msg tea.Msg) tea.Cmd {
 	cmd := asked.then()
 	m.askPending()
 	return cmd
+}
+
+func (m *model) serverView(s server) state.ServerView {
+	return state.ServerViewFromStatus(s.name, s.status, s.err, m.cli.Latest, m.cli.Unreachable)
+}
+
+func (m *model) backupViews(key appKey, known *facts) []state.BackupView {
+	if known == nil || len(known.backups) == 0 {
+		return nil
+	}
+	now := time.Now()
+	out := make([]state.BackupView, 0, len(known.backups))
+	for _, db := range known.backups {
+		out = append(out, state.BackupViewFromDatabase(key.server, key.app, db, now, m.cli.Check))
+	}
+	return out
+}
+
+func (m *model) catalogCategories() []string {
+	var cats []string
+	for _, entry := range m.catalog {
+		cat := entry.Category
+		if cat == "" {
+			cat = "Other"
+		}
+		if !slices.Contains(cats, cat) {
+			cats = append(cats, cat)
+		}
+	}
+	slices.Sort(cats)
+	return append([]string{""}, cats...)
+}
+
+func (m *model) catalogInCategory(cat string) []state.CatalogEntry {
+	var out []state.CatalogEntry
+	for _, entry := range m.catalog {
+		ec := entry.Category
+		if ec == "" {
+			ec = "Other"
+		}
+		if cat == "" || ec == cat {
+			out = append(out, entry)
+		}
+	}
+	return out
 }
 
 func (m *model) apps() []appKey {
@@ -172,23 +255,41 @@ func (m *model) serverNamed(name string) (server, bool) {
 }
 
 func (m *model) selection() (appKey, bool) {
-	if m.tab == serversTab {
-		return appKey{server: m.selectedServer}, m.selectedServer != ""
+	if m.tab == serversTab || m.tab == cloudTab {
+		name := m.selectedServer
+		if m.tab == cloudTab && m.selectedCloud != "" {
+			name = m.selectedCloud
+		}
+		return appKey{server: name}, name != ""
 	}
 	_, ok := m.appStatus(m.selected)
 	return m.selected, ok
 }
 
 func (m *model) move(step int) {
-	if m.tab == serversTab {
+	switch m.tab {
+	case serversTab:
 		names := make([]string, len(m.servers))
 		for i, server := range m.servers {
 			names[i] = server.name
 		}
 		m.selectedServer = moved(names, m.selectedServer, step)
-		return
+	case catalogTab:
+		m.selectedCat = moved(m.catalogCategories(), m.selectedCat, step)
+	case cloudTab:
+		items := []string{""}
+		for _, s := range m.cloud.Servers {
+			items = append(items, s.Name)
+		}
+		if len(items) == 1 {
+			for _, s := range m.servers {
+				items = append(items, s.name)
+			}
+		}
+		m.selectedCloud = moved(items, m.selectedCloud, step)
+	default:
+		m.selected = moved(m.apps(), m.selected, step)
 	}
-	m.selected = moved(m.apps(), m.selected, step)
 }
 
 func moved[T comparable](items []T, now T, step int) T {

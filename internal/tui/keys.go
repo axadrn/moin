@@ -27,13 +27,13 @@ func shortcut(index int) func(m *model, pressed string) tea.Cmd {
 var shortcuts = []string{"app logs --follow", "app restart", "app rollback", "domain", "network", "backup add", "backup restore", "app compose"}
 
 var (
-	selectKey = key{[]string{"up", "down", "k", "j"}, "↑↓ j k", "select", (*model).moveKey}
+	selectKey = key{[]string{"up", "down", "k", "j"}, "↑↓ j k", "move", (*model).moveKey}
 	scrollKey = key{[]string{"up", "down", "k", "j", "pgup", "pgdown"}, "↑↓ j k pgup pgdown", "scroll", (*model).scrollKey}
 	backKey   = key{[]string{"esc", "backspace", "left", "h"}, "esc backspace ← h", "back", (*model).backKey}
 	findKey   = key{[]string{"/"}, "/", "find", (*model).findKey}
 
 	tabKeys = []key{
-		{[]string{"1", "2", "3"}, "1 2 3", "tabs", (*model).tabKey},
+		{[]string{"1", "2", "3", "4", "5"}, "1 2 3 4 5", "tabs", (*model).tabKey},
 		{[]string{"tab", "right", "l"}, "tab → l", "next tab", (*model).tabKey},
 		{[]string{"shift+tab", "left", "h"}, "shift+tab ← h", "previous tab", (*model).tabKey},
 	}
@@ -60,15 +60,28 @@ var (
 	appsMode = mode{"Apps", slices.Concat([]key{
 		selectKey,
 		{[]string{"enter"}, "enter", "logs", shortcut(0)},
+		{[]string{"/"}, "/", "commands", func(m *model, _ string) tea.Cmd { return m.openPalette() }},
 	}, appKeys, tabKeys)}
 	serversMode = mode{"Servers", slices.Concat([]key{
 		selectKey,
 		{[]string{"enter"}, "enter", "its apps", (*model).serverApps},
+		{[]string{"/"}, "/", "commands", func(m *model, _ string) tea.Cmd { return m.openPalette() }},
 	}, tabKeys)}
 	backupsMode = mode{"Backups", slices.Concat([]key{
 		selectKey,
 		{[]string{"enter"}, "enter", "restore", shortcut(6)},
+		{[]string{"/"}, "/", "commands", func(m *model, _ string) tea.Cmd { return m.openPalette() }},
 	}, appKeys, tabKeys)}
+	catalogMode = mode{"Catalog", slices.Concat([]key{
+		selectKey,
+		{[]string{"enter"}, "enter", "deploy", (*model).deployCatalog},
+		{[]string{"/"}, "/", "commands", func(m *model, _ string) tea.Cmd { return m.openPalette() }},
+	}, tabKeys)}
+	cloudMode = mode{"Cloud", slices.Concat([]key{
+		selectKey,
+		{[]string{"enter"}, "enter", "open server", (*model).cloudEnter},
+		{[]string{"/"}, "/", "commands", func(m *model, _ string) tea.Cmd { return m.openPalette() }},
+	}, tabKeys)}
 	readingMode  = mode{"While it reads", slices.Concat([]key{scrollKey, findKey, backKey}, appKeys)}
 	changingMode = mode{"While it changes something", []key{
 		scrollKey,
@@ -84,7 +97,7 @@ var (
 		{[]string{"esc", "backspace"}, "esc backspace", "clear the find", (*model).clearFind},
 		{[]string{"left", "h"}, "← h", "back", func(m *model, pressed string) tea.Cmd { m.clearFind(pressed); return m.backKey(pressed) }},
 	}}
-	modes = []mode{appsMode, serversMode, backupsMode, readingMode, changingMode, endedMode, foundMode}
+	modes = []mode{appsMode, serversMode, backupsMode, catalogMode, cloudMode, readingMode, changingMode, endedMode, foundMode}
 )
 
 func Shortcuts() []string {
@@ -105,6 +118,10 @@ func (m *model) mode() mode {
 		return serversMode
 	case m.tab == backupsTab:
 		return backupsMode
+	case m.tab == catalogTab:
+		return catalogMode
+	case m.tab == cloudTab:
+		return cloudMode
 	}
 	return appsMode
 }
@@ -134,6 +151,16 @@ func (m *model) pressed(pressed string) tea.Cmd {
 	return nil
 }
 
+func universalFooter(width int) []string {
+	return terminal.KeyLines(width,
+		"1-5", "tabs",
+		"↑/↓", "move",
+		"enter", "open",
+		"/", "commands",
+		"?", "help",
+	)
+}
+
 func footer(width int, modes ...mode) []string {
 	var pairs []string
 	for _, each := range modes {
@@ -150,7 +177,7 @@ func (m *model) moveKey(pressed string) tea.Cmd {
 	} else {
 		m.move(1)
 	}
-	return m.askFacts()
+	return m.askTabData()
 }
 
 func (m *model) scrollKey(pressed string) tea.Cmd {
@@ -160,15 +187,16 @@ func (m *model) scrollKey(pressed string) tea.Cmd {
 }
 
 func (m *model) tabKey(pressed string) tea.Cmd {
+	count := len(tabNames)
 	switch pressed {
 	case "tab", "right", "l":
-		m.tab = (m.tab + 1) % 3
+		m.tab = tab((int(m.tab) + 1) % count)
 	case "shift+tab", "left", "h":
-		m.tab = (m.tab + 2) % 3
+		m.tab = tab((int(m.tab) + count - 1) % count)
 	default:
 		m.tab = tab(pressed[0] - '1')
 	}
-	return m.askFacts()
+	return m.askTabData()
 }
 
 func (m *model) serverApps(string) tea.Cmd {
@@ -179,6 +207,38 @@ func (m *model) serverApps(string) tea.Cmd {
 			return m.askFacts()
 		}
 	}
+	return nil
+}
+
+func (m *model) cloudEnter(string) tea.Cmd {
+	if m.selectedCloud == "" {
+		return nil
+	}
+	m.selectedServer = m.selectedCloud
+	m.tab = serversTab
+	return nil
+}
+
+func (m *model) deployCatalog(string) tea.Cmd {
+	entries := m.catalogInCategory(m.selectedCat)
+	if len(entries) == 0 {
+		return nil
+	}
+	p := &terminal.Picker{Question: "Deploy which app?"}
+	for _, entry := range entries {
+		title := entry.Title
+		if title == "" {
+			title = entry.Name
+		}
+		p.Choices = append(p.Choices, terminal.Choice{Name: title, Hint: terminal.Muted.Render(entry.Pitch)})
+	}
+	m.ask("Catalog", p, func() tea.Cmd {
+		if p.Stopped() {
+			return nil
+		}
+		picked := entries[p.Picked()]
+		return m.runLine("app deploy --catalog " + picked.Name + " --app " + picked.Name)
+	})
 	return nil
 }
 
@@ -207,7 +267,7 @@ func (m *model) openAddress(string) tea.Cmd {
 		return nil
 	}
 	if len(app.Addresses) == 0 {
-		m.message = terminal.Failed(app.Name + " has no address yet. Add one with ctrl+k, domain add")
+		m.message = terminal.Failed(app.Name + " has no address yet. Add one with /, domain add")
 		return nil
 	}
 	address := app.Addresses[0]

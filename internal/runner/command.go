@@ -61,9 +61,7 @@ func ValidateArgs(commands []Command, args []string) (Command, error) {
 		case "here":
 			return Command{}, errors.New("here is only for a server over SSH")
 		case "daemon":
-			if len(args) == 1 {
-				return Command{}, errors.New("daemon is only for a server")
-			}
+			return Command{}, errors.New("daemon is only for a server")
 		}
 	}
 	command, ok := Match(commands, args)
@@ -79,6 +77,9 @@ func ValidateArgs(commands []Command, args []string) (Command, error) {
 		arg := rest[i]
 		if arg == "--" {
 			break
+		}
+		if strings.HasPrefix(arg, "-") && arg != "-" && !strings.HasPrefix(arg, "--") {
+			return Command{}, fmt.Errorf("use --flag instead of %s", arg)
 		}
 		if !strings.HasPrefix(arg, "--") {
 			continue

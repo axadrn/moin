@@ -36,10 +36,20 @@ templ ConfirmDialog(p ConfirmDialogProps) {
 	@Dialog(DialogProps{ID: p.ID, Title: p.Title}) {
 		<form class="moin-stack" data-gap="4" data-confirm-form>
 			<p class="moin-dialog-desc" data-confirm-note></p>
+			<div class="moin-cmd-preview" data-confirm-preview-wrap hidden>
+				<code class="moin-cmd-preview-text" data-confirm-preview></code>
+				<button type="button" class="moin-button" data-compact data-quiet data-cmd-copy="confirm">Copy</button>
+			</div>
 			<div class="moin-field">
-				<label for={ p.ID + "-input" } class="moin-label">
-					Type <code class="moin-mono moin-strong" data-confirm-code></code> to confirm
-				</label>
+				<div class="moin-row" data-between data-wrap data-gap="2">
+					<label for={ p.ID + "-input" } class="moin-label">
+						Type <code class="moin-mono moin-strong" data-confirm-code></code> to confirm
+					</label>
+					<div class="moin-row" data-gap="1">
+						<button type="button" class="moin-button moin-confirm-helper" data-compact data-quiet data-confirm-copy>Copy</button>
+						<button type="button" class="moin-button moin-confirm-helper" data-compact data-confirm-insert>Insert</button>
+					</div>
+				</div>
 				<input id={ p.ID + "-input" } class="moin-input" type="text" autocomplete="off" spellcheck="false" data-confirm-input/>
 			</div>
 			<p class="moin-small moin-failed" data-confirm-error hidden></p>

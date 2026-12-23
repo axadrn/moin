@@ -194,27 +194,27 @@ func ConfirmDialog(p ConfirmDialogProps) templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<form class=\"moin-stack\" data-gap=\"4\" data-confirm-form><p class=\"moin-dialog-desc\" data-confirm-note></p><div class=\"moin-field\"><label for=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 10, "<form class=\"moin-stack\" data-gap=\"4\" data-confirm-form><p class=\"moin-dialog-desc\" data-confirm-note></p><div class=\"moin-cmd-preview\" data-confirm-preview-wrap hidden><code class=\"moin-cmd-preview-text\" data-confirm-preview></code> <button type=\"button\" class=\"moin-button\" data-compact data-quiet data-cmd-copy=\"confirm\">Copy</button></div><div class=\"moin-field\"><div class=\"moin-row\" data-between data-wrap data-gap=\"2\"><label for=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var10 string
 			templ_7745c5c3_Var10, templ_7745c5c3_Err = templruntime.NewAttributeExpression(p.ID + "-input").Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/ui/components/dialog.templ`, Line: 40, Col: 32}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/ui/components/dialog.templ`, Line: 45, Col: 33}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var10)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "\" class=\"moin-label\">Type <code class=\"moin-mono moin-strong\" data-confirm-code></code> to confirm</label> <input id=\"")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "\" class=\"moin-label\">Type <code class=\"moin-mono moin-strong\" data-confirm-code></code> to confirm</label><div class=\"moin-row\" data-gap=\"1\"><button type=\"button\" class=\"moin-button moin-confirm-helper\" data-compact data-quiet data-confirm-copy>Copy</button> <button type=\"button\" class=\"moin-button moin-confirm-helper\" data-compact data-confirm-insert>Insert</button></div></div><input id=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var11 string
 			templ_7745c5c3_Var11, templ_7745c5c3_Err = templruntime.NewAttributeExpression(p.ID + "-input").Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/ui/components/dialog.templ`, Line: 43, Col: 31}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/ui/components/dialog.templ`, Line: 53, Col: 31}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var11)
 			if templ_7745c5c3_Err != nil {

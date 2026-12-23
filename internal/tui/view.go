@@ -11,6 +11,7 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/human"
+	"github.com/axadrn/moin/internal/state"
 	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
 	"github.com/charmbracelet/x/ansi"
@@ -40,12 +41,8 @@ func (m *model) View() tea.View {
 	bodyRows := max(m.height-2-len(foot), 3)
 
 	var body []string
-	if m.shown() {
-		body = m.outputView(padSide, cw, bodyRows)
-	} else {
-		for _, line := range m.splitBody(cw, bodyRows) {
-			body = append(body, padSide+line)
-		}
+	for _, line := range m.splitBody(cw, bodyRows) {
+		body = append(body, padSide+line)
 	}
 	for len(body) < bodyRows {
 		body = append(body, "")
@@ -53,7 +50,7 @@ func (m *model) View() tea.View {
 	body = body[:bodyRows]
 
 	screen := strings.Join(append(head, body...), "\n")
-	if overlay := m.overlay(); overlay != "" {
+	if overlay := m.overlay(bodyRows); overlay != "" {
 		x := max((m.width-lipgloss.Width(overlay))/2, 0)
 		y := 2 + max((bodyRows-lipgloss.Height(overlay))/2, 0)
 		screen = lipgloss.NewCompositor(
@@ -112,17 +109,15 @@ func (m *model) summary() string {
 }
 
 func (m *model) tabs() string {
-	counts := []int{len(m.apps()), len(m.servers), len(m.apps())}
 	parts := make([]string, 0, len(tabNames))
 	for index, name := range tabNames {
-		number := terminal.Dim.Render(" " + strconv.Itoa(counts[index]))
 		if tab(index) == m.tab {
-			parts = append(parts, lipgloss.NewStyle().Bold(true).Underline(true).Render(name)+terminal.Muted.Render(" "+strconv.Itoa(counts[index])))
+			parts = append(parts, lipgloss.NewStyle().Bold(true).Underline(true).Render(name))
 			continue
 		}
-		parts = append(parts, terminal.Muted.Render(name)+number)
+		parts = append(parts, terminal.Muted.Render(name))
 	}
-	return strings.Join(parts, "   ")
+	return strings.Join(parts, "  ")
 }
 
 func (m *model) splitBody(cw, rows int) []string {
@@ -138,7 +133,7 @@ func (m *model) splitBody(cw, rows int) []string {
 		}
 		return out
 	}
-	leftW := min(max(cw*40/100, 26), 44)
+	leftW := min(max(cw*36/100, 24), 40)
 	sep := " " + vbar() + "  "
 	rightW := max(cw-leftW-3, 16)
 
@@ -164,8 +159,13 @@ type listRow struct {
 }
 
 func (m *model) listLines(width int) []listRow {
-	if m.tab == serversTab {
+	switch m.tab {
+	case serversTab:
 		return m.serverRows(width)
+	case catalogTab:
+		return m.catalogRows(width)
+	case cloudTab:
+		return m.cloudRows(width)
 	}
 	nameWidth := 0
 	for _, key := range m.apps() {
@@ -195,16 +195,16 @@ func (m *model) listLines(width int) []listRow {
 			}
 			key := appKey{server.name, app.Name}
 			name := terminal.Pad(terminal.Fit(app.Name, nameWidth), nameWidth)
-			state := appState(app) + "  " + terminal.Dim.Render(deployName(app.Deploy))
+			stateText := appState(app) + "  " + terminal.Dim.Render(deployName(app.Deploy))
 			switch {
 			case change != nil && change.job.flags["app"] == key.app && change.job.flags["server"] == key.server && len(change.pending) > 0:
-				state = terminal.Badge(terminal.StatusWarn, "waits for you")
+				stateText = terminal.Badge(terminal.StatusWarn, "waits for you")
 			case change != nil && change.job.flags["app"] == key.app && change.job.flags["server"] == key.server:
-				state = terminal.Busy(m.frame, change.job.command.Words[len(change.job.command.Words)-1])
+				stateText = terminal.Busy(m.frame, change.job.command.Words[len(change.job.command.Words)-1])
 			case m.tab == backupsTab:
-				state = m.backupChip(key)
+				stateText = m.backupChip(key)
 			}
-			rows = append(rows, m.row(key == m.selected, name+"  "+state, width))
+			rows = append(rows, m.row(key == m.selected, name+"  "+stateText, width))
 		}
 	}
 	return rows
@@ -215,21 +215,82 @@ func (m *model) serverRows(width int) []listRow {
 	for _, server := range m.servers {
 		nameWidth = max(nameWidth, lipgloss.Width(server.name))
 	}
-	nameWidth = min(nameWidth, max(width-20, 8))
+	nameWidth = min(nameWidth, max(width-18, 8))
 	var rows []listRow
-	for _, server := range m.servers {
-		state := terminal.Badge(terminal.StatusLive, "online") + "  " + terminal.Muted.Render(human.Counted(len(server.status.Apps), "app", "apps"))
+	for _, s := range m.servers {
+		sv := m.serverView(s)
+		var tags []string
 		switch {
-		case !server.answered:
-			state = terminal.Busy(m.frame, "asking")
-		case server.err != nil:
-			state = terminal.Badge(terminal.StatusFailed, m.cli.Unreachable(server.err))
-		case len(m.needs(server)) > 0:
-			state = terminal.Badge(terminal.StatusWarn, "needs you") + "  " + terminal.Muted.Render(human.Counted(len(server.status.Apps), "app", "apps"))
+		case !s.answered:
+			tags = append(tags, terminal.Busy(m.frame, "asking"))
+		case !sv.Online:
+			tags = append(tags, terminal.Badge(terminal.StatusFailed, sv.Error))
+		default:
+			if sv.Cloud {
+				tags = append(tags, terminal.Dim.Render("cloud"))
+			}
+			if sv.Tailscale {
+				tags = append(tags, terminal.Dim.Render("tailnet"))
+			} else {
+				tags = append(tags, terminal.Warning.Render("ssh:22"))
+			}
 		}
-		rows = append(rows, m.row(server.name == m.selectedServer, terminal.Pad(terminal.Fit(server.name, nameWidth), nameWidth)+"  "+state, width))
+		rows = append(rows, m.row(s.name == m.selectedServer, terminal.Pad(terminal.Fit(s.name, nameWidth), nameWidth)+"  "+strings.Join(tags, " "), width))
 	}
 	return rows
+}
+
+func (m *model) catalogRows(width int) []listRow {
+	var rows []listRow
+	for _, cat := range m.catalogCategories() {
+		label := cat
+		if label == "" {
+			label = "All"
+		}
+		count := strconv.Itoa(len(m.catalogInCategory(cat)))
+		rows = append(rows, m.row(cat == m.selectedCat, terminal.Spread(label, terminal.Muted.Render(count), max(width-2, 10)), width))
+	}
+	return rows
+}
+
+func (m *model) cloudRows(width int) []listRow {
+	rows := []listRow{
+		m.row(m.selectedCloud == "", terminal.Spread("Account", cloudBadge(m.cloud, m.cloudLoaded), max(width-2, 10)), width),
+	}
+	if len(m.cloud.Servers) > 0 || len(m.servers) > 0 {
+		rows = append(rows, listRow{}, listRow{text: terminal.Muted.Bold(true).Render("Servers")})
+		if len(m.cloud.Servers) > 0 {
+			for _, s := range m.cloud.Servers {
+				tag := terminal.Muted.Render("off")
+				if s.Error != "" {
+					tag = terminal.Failed("err")
+				} else if s.Cloud {
+					tag = terminal.Done("on")
+				}
+				rows = append(rows, m.row(m.selectedCloud == s.Name, terminal.Spread(s.Name, tag, max(width-2, 10)), width))
+			}
+		} else {
+			for _, s := range m.servers {
+				tag := terminal.Muted.Render("off")
+				if s.answered && s.status.Cloud {
+					tag = terminal.Done("on")
+				}
+				rows = append(rows, m.row(m.selectedCloud == s.name, terminal.Spread(s.name, tag, max(width-2, 10)), width))
+			}
+		}
+	}
+	return rows
+}
+
+func cloudBadge(c state.CloudView, loaded bool) string {
+	switch {
+	case !loaded:
+		return terminal.Muted.Render("…")
+	case c.SignedIn:
+		return terminal.Done("on")
+	default:
+		return terminal.Muted.Render("off")
+	}
 }
 
 func (m *model) row(selected bool, text string, width int) listRow {
@@ -254,8 +315,13 @@ func scrolled(rows []listRow, room int) []string {
 }
 
 func (m *model) sidePane(width int) []string {
-	if m.tab == serversTab {
+	switch m.tab {
+	case serversTab:
 		return m.serverFacts(width)
+	case catalogTab:
+		return m.catalogFacts(width)
+	case cloudTab:
+		return m.cloudFacts(width)
 	}
 	app, ok := m.appStatus(m.selected)
 	if !ok {
@@ -272,7 +338,7 @@ func (m *model) sidePane(width int) []string {
 	switch {
 	case app.Stopped:
 		lines = append(lines, "")
-		lines = append(lines, terminal.Wrap(terminal.Muted.Render(app.Name+" is stopped. Start it with ctrl+k, app start"), width)...)
+		lines = append(lines, terminal.Wrap(terminal.Muted.Render(app.Name+" is stopped. Start it with /, app start"), width)...)
 	case !app.Running:
 		lines = append(lines, "")
 		lines = append(lines, terminal.Hang(terminal.Failed(""), app.Name+" crashed. Its logs say why: press enter", width)...)
@@ -308,17 +374,16 @@ func (m *model) sidePane(width int) []string {
 			if index > 0 {
 				label = ""
 			}
-			state := backupState(database, time.Now())
-			one := database.Database + "  " + state
-			if lipgloss.Width(one) <= max(width-10, 12) {
+			one := database.Database + "  " + backupState(database, time.Now())
+			if lipgloss.Width(one) <= max(width-12, 12) {
 				lines = append(lines, fact(label, one))
 			} else {
-				lines = append(lines, fact(label, database.Database), fact("", state))
+				lines = append(lines, fact(label, database.Database), fact("", backupState(database, time.Now())))
 			}
 		}
 	}
-	server, _ := m.serverNamed(m.selected.server)
-	return append(lines, needSection(server.status.AllNeeds(server.name), width)...)
+	s, _ := m.serverNamed(m.selected.server)
+	return append(lines, needSection(s.status.AllNeeds(s.name), width)...)
 }
 
 func (m *model) deployedAgo(known *facts) string {
@@ -353,14 +418,14 @@ func (m *model) deploysLine(known *facts) string {
 }
 
 func (m *model) emptyLines(width int) []string {
-	for _, server := range m.servers {
-		if !server.answered {
+	for _, s := range m.servers {
+		if !s.answered {
 			return []string{terminal.Spinner(m.frame) + " Asking your servers what runs there."}
 		}
 	}
-	server := "<server>"
+	srv := "<server>"
 	if len(m.servers) > 0 {
-		server = m.servers[0].name
+		srv = m.servers[0].name
 	}
 	return []string{
 		terminal.Bold.Render("No apps yet."),
@@ -368,62 +433,70 @@ func (m *model) emptyLines(width int) []string {
 		"",
 		terminal.Muted.Render("Deploy one from its folder:"),
 		"",
-		"  " + terminal.Accent.Render(build.Name+" app deploy --app my-app --server "+server),
+		"  " + terminal.Accent.Render(build.Name+" app deploy --app my-app --server "+srv),
 	}
 }
 
 func (m *model) serverFacts(width int) []string {
-	server, ok := m.serverNamed(m.selectedServer)
+	s, ok := m.serverNamed(m.selectedServer)
 	switch {
 	case !ok:
 		return nil
-	case !server.answered:
-		return []string{terminal.Bold.Render(server.name), rule(width), "", terminal.Spinner(m.frame) + " Asking " + server.name + "."}
-	case server.err != nil:
+	case !s.answered:
+		return []string{terminal.Bold.Render(s.name), rule(width), "", terminal.Spinner(m.frame) + " Asking " + s.name + "."}
+	case s.err != nil:
 		lines := []string{
-			terminal.Bold.Render(server.name) + "   " + terminal.Badge(terminal.StatusFailed, m.cli.Unreachable(server.err)),
+			terminal.Bold.Render(s.name) + "   " + terminal.Badge(terminal.StatusFailed, m.cli.Unreachable(s.err)),
 			rule(width),
 			"",
 		}
-		return append(lines, terminal.Wrap(server.err.Error(), width)...)
+		return append(lines, terminal.Wrap(s.err.Error(), width)...)
 	}
-	status := server.status
+	sv := m.serverView(s)
 	running := 0
-	for _, app := range status.Apps {
+	for _, app := range sv.Apps {
 		if app.Running {
 			running++
 		}
 	}
-	apps := human.Counted(len(status.Apps), "app", "apps")
-	if len(status.Apps) > 0 {
+	apps := human.Counted(len(sv.Apps), "app", "apps")
+	if len(sv.Apps) > 0 {
 		apps += terminal.Muted.Render(fmt.Sprintf(", %d running", running))
 	}
+	tailscaleText := terminal.Done("on") + terminal.Muted.Render(" (private tailnet)")
+	if !sv.Tailscale {
+		tailscaleText = terminal.Badge(terminal.StatusFailed, "off") + terminal.Muted.Render(" (public port 22)")
+	}
+	tunnelLabel := state.TunnelLabel(sv.Tunnel)
+	tunnelText := terminal.Muted.Render(tunnelLabel)
+	if tunnelLabel == "on" {
+		tunnelText = terminal.Done("on")
+	}
+	cloudText := terminal.Muted.Render("off")
+	if sv.Cloud {
+		cloudText = terminal.Done("on") + terminal.Muted.Render(" ("+build.Name+" cloud)")
+	}
 	lines := []string{
-		terminal.Bold.Render(server.name) + "   " + terminal.Badge(terminal.StatusLive, "online") + "  " + terminal.Muted.Render(build.Name+" "+status.Version),
+		terminal.Bold.Render(sv.Name) + "   " + terminal.Badge(terminal.StatusLive, "online") + "  " + terminal.Muted.Render(build.Name+" "+sv.Version),
 		rule(width),
 		"",
+		fact("Tailscale", tailscaleText),
+		fact("Tunnel", tunnelText),
+		fact("Cloud", cloudText),
 		fact("Apps", apps),
 	}
-	if build.NewerVersion(m.cli.Latest, status.Version) {
+	if sv.Outdated {
 		lines = append(lines,
-			fact("Outdated", terminal.Muted.Render("newest "+m.cli.Latest)),
-			fact("", terminal.Accent.Render(build.Name+" update")))
+			fact("Outdated", terminal.Muted.Render("newest "+sv.Latest)),
+			fact("", terminal.Accent.Render(build.Name+" server update --server "+sv.Name)))
 	}
-	if status.Cloud {
-		lines = append(lines, fact("Cloud", build.Name+" cloud"))
-	} else {
-		lines = append(lines,
-			fact("Cloud", terminal.Warning.Render(daemon.NoCloud)),
-			fact("", terminal.Accent.Render(build.Name+" cloud connect --server "+server.name)))
+	if !sv.Cloud {
+		lines = append(lines, fact("", terminal.Accent.Render(build.Name+" cloud connect --server "+sv.Name)))
 	}
-	if status.PublicSSH {
-		lines = append(lines,
-			fact("SSH", terminal.Badge(terminal.StatusFailed, "port 22 is open to the internet")),
-			fact("", terminal.Accent.Render(build.Name+" server secure --server "+server.name)))
-	} else {
-		lines = append(lines, fact("SSH", terminal.Done("only over Tailscale")))
+	if !sv.Tailscale {
+		lines = append(lines, fact("", terminal.Accent.Render(build.Name+" server secure --server "+sv.Name)))
 	}
-	return append(lines, needSection(status.Needs, width)...)
+	return append(lines, needSection(s.status.Needs, width)...)
 }
 
 func (m *model) backupFacts(key appKey, width int) []string {
@@ -442,65 +515,146 @@ func (m *model) backupFacts(key appKey, width int) []string {
 		msg := key.app + " has no database " + build.Name + " can back up: no SQLite file on a volume, no Postgres, MySQL, MariaDB, MongoDB or ClickHouse service."
 		return append(head, terminal.Wrap(terminal.Muted.Render(msg), width)...)
 	}
-	now := time.Now()
+	views := m.backupViews(key, known)
 	lines := head
-	for i, database := range known.backups {
+	for i, bv := range views {
 		if i > 0 {
 			lines = append(lines, "")
 		}
-		title := terminal.Bold.Render(database.Database)
-		if database.Kind != "" {
-			title += "  " + terminal.Dim.Render(database.Kind)
+		title := terminal.Bold.Render(bv.Database)
+		if bv.Kind != "" {
+			title += "  " + terminal.Dim.Render(bv.Kind)
+		}
+		if bv.Where != "" {
+			title += "  " + terminal.Muted.Render("["+bv.Where+"]")
 		}
 		lines = append(lines, title)
-		lines = append(lines, m.checkStateLines(database, now, width)...)
-		if database.Error != "" {
-			lines = append(lines, terminal.Hang(terminal.Failed(""), database.Error, width)...)
+		if bv.CheckLine != "" {
+			lines = append(lines, terminal.Wrap(bv.CheckLine, width)...)
 		}
-		if database.CloudError != "" {
-			lines = append(lines, terminal.Hang(terminal.Warn(""), build.Name+" cloud: "+database.CloudError, width)...)
+		if bv.Error != "" {
+			lines = append(lines, terminal.Hang(terminal.Failed(""), bv.Error, width)...)
 		}
-		switch {
-		case len(database.Backups) == 0 && database.BackedUpAt != nil:
-			lines = append(lines, terminal.Wrap(terminal.Muted.Render("Last backup "+human.Ago(*database.BackedUpAt, now)+" (at "+build.Name+" cloud). Sign in with "+build.Name+" cloud connect --server "+key.server+" to list them here."), width)...)
-		case len(database.Backups) == 0:
+		if bv.CloudError != "" {
+			lines = append(lines, terminal.Hang(terminal.Warn(""), build.Name+" cloud: "+bv.CloudError, width)...)
+		}
+		if len(bv.Snapshots) == 0 {
 			lines = append(lines, terminal.Badge(terminal.StatusWarn, "no backup yet")+terminal.Muted.Render(" · c takes one now"))
-		default:
+		} else {
 			lines = append(lines, "")
-			var rows [][]string
-			for _, backup := range database.Backups[:min(len(database.Backups), 6)] {
-				var meta []string
-				if backup.Size > 0 {
-					meta = append(meta, terminal.Muted.Render(human.Size(float64(backup.Size))))
+			rows := make([][]string, 0, len(bv.Snapshots)+len(bv.Undos))
+			for _, snap := range bv.Snapshots {
+				size := "–"
+				if snap.Size > 0 {
+					size = human.Size(float64(snap.Size))
 				}
-				if backup.Where != "" {
-					meta = append(meta, terminal.Dim.Render(backup.Where))
+				checked := ""
+				if snap.Checked {
+					checked = terminal.Done("checked")
 				}
-				if backup.ID == database.CheckedBackup && database.CheckError == "" {
-					meta = append(meta, terminal.Badge(terminal.StatusOK, "checked"))
-				}
-				rows = append(rows, []string{"  " + backup.ID, human.Ago(backup.At, now), strings.Join(meta, "  ")})
+				rows = append(rows, []string{"  " + snap.ID, snap.Ago, size, snap.Where, checked})
 			}
-			for _, undo := range database.Undos {
-				rows = append(rows, []string{"  undo-" + undo.ID, human.Ago(undo.At, now), terminal.Muted.Render("before a restore")})
+			for _, u := range bv.Undos {
+				rows = append(rows, []string{"  undo-" + u.ID, u.Ago, "", "undo", ""})
 			}
-			lines = append(lines, strings.Split(terminal.Table(nil, rows, width), "\n")...)
-			if older := len(database.Backups) - 6; older > 0 {
-				lines = append(lines, terminal.Note(fmt.Sprintf("and %d older · enter to restore", older)))
-			}
+			lines = append(lines, strings.Split(terminal.Table([]string{"  ID", "TAKEN", "SIZE", "WHERE", "CHECK"}, rows, width), "\n")...)
 		}
-		if len(database.Checks) > 0 {
+		if len(bv.Checks) > 0 {
 			lines = append(lines, "")
-			checks := make([][]string, 0, len(database.Checks))
-			for _, c := range database.Checks {
+			checks := make([][]string, 0, len(bv.Checks))
+			for _, c := range bv.Checks {
 				result := terminal.Badge(terminal.StatusOK, "restored")
 				if c.Error != "" {
 					result = terminal.Badge(terminal.StatusFailed, c.Error)
 				}
-				checks = append(checks, []string{"  " + human.Ago(c.At, now), c.Backup, result})
+				checks = append(checks, []string{"  " + c.Ago, c.Backup, result})
 			}
 			lines = append(lines, strings.Split(terminal.Table([]string{"  CHECKED", "BACKUP", "RESULT"}, checks, width), "\n")...)
 		}
+	}
+	return lines
+}
+
+func (m *model) catalogFacts(width int) []string {
+	title := m.selectedCat
+	if title == "" {
+		title = "All"
+	}
+	lines := []string{
+		terminal.Bold.Render("Catalog · " + title),
+		rule(width),
+		"",
+	}
+	switch {
+	case !m.catalogLoaded:
+		return append(lines, terminal.Spinner(m.frame)+" Loading catalog…")
+	case m.catalogErr != "":
+		return append(lines, terminal.Failed(m.catalogErr))
+	}
+	entries := m.catalogInCategory(m.selectedCat)
+	if len(entries) == 0 {
+		return append(lines, terminal.Muted.Render("No apps in this category."))
+	}
+	var rows [][]string
+	for _, entry := range entries {
+		name := entry.Title
+		if name == "" {
+			name = entry.Name
+		}
+		rows = append(rows, []string{"  " + name, terminal.Muted.Render(entry.Category), terminal.Muted.Render(entry.Pitch)})
+	}
+	lines = append(lines, strings.Split(terminal.Table([]string{"  APP", "CATEGORY", "ABOUT"}, rows, width), "\n")...)
+	return append(lines, "", terminal.Muted.Render("Press enter to deploy an app from this category."))
+}
+
+func (m *model) cloudFacts(width int) []string {
+	lines := []string{
+		terminal.Bold.Render(build.Name + " cloud"),
+		rule(width),
+		"",
+	}
+	if !m.cloudLoaded {
+		return append(lines, terminal.Spinner(m.frame)+" Checking "+build.Name+" cloud…")
+	}
+	if m.cloud.Error != "" {
+		lines = append(lines, terminal.Failed(m.cloud.Error), "")
+	}
+	if m.cloud.SignedIn {
+		plan := m.cloud.Plan
+		if m.cloud.TrialDaysLeft > 0 {
+			plan = fmt.Sprintf("Trial, %d days left", m.cloud.TrialDaysLeft)
+		}
+		lines = append(lines,
+			fact("Status", terminal.Done("signed in")),
+			fact("Email", m.cloud.Mail),
+			fact("Plan", plan),
+		)
+		if m.cloud.StorageLimit > 0 {
+			lines = append(lines, fact("Storage", human.Size(float64(m.cloud.Storage))+" / "+human.Size(float64(m.cloud.StorageLimit))))
+		}
+		if m.cloud.Billing != "" {
+			lines = append(lines, fact("Billing", m.cloud.Billing))
+		}
+	} else {
+		msg := m.cloud.Message
+		if msg == "" {
+			msg = "Not signed in to " + build.Name + " cloud."
+		}
+		lines = append(lines, terminal.Wrap(terminal.Muted.Render(msg), width)...)
+	}
+	if len(m.cloud.Servers) > 0 {
+		lines = append(lines, "", terminal.Bold.Render("Servers"), "")
+		var rows [][]string
+		for _, s := range m.cloud.Servers {
+			st := terminal.Muted.Render("off")
+			if s.Error != "" {
+				st = terminal.Failed(s.Error)
+			} else if s.Cloud {
+				st = terminal.Done("on")
+			}
+			rows = append(rows, []string{"  " + s.Name, st})
+		}
+		lines = append(lines, strings.Split(terminal.Table(nil, rows, width), "\n")...)
 	}
 	return lines
 }
@@ -515,14 +669,15 @@ func (m *model) backupChip(key appKey) string {
 	case len(known.backups) == 0:
 		return terminal.Dim.Render("no database")
 	}
-	worst := ""
-	for _, database := range known.backups {
-		state := backupState(database, time.Now())
-		if worst == "" || strings.Contains(state, terminal.SymbolFailed) || (strings.Contains(state, terminal.SymbolWarn) && !strings.Contains(worst, terminal.SymbolFailed)) {
-			worst = state
-		}
+	views := m.backupViews(key, known)
+	if len(views) == 0 {
+		return terminal.Dim.Render("no database")
 	}
-	return worst
+	tag := views[0].Target
+	if tag == "" {
+		return backupState(known.backups[0], time.Now())
+	}
+	return terminal.Muted.Render(tag)
 }
 
 func backupState(database protocol.DatabaseBackup, now time.Time) string {
@@ -543,17 +698,9 @@ func backupState(database protocol.DatabaseBackup, now time.Time) string {
 	return terminal.Badge(terminal.StatusOK, "checked "+human.Ago(*database.CheckedAt, now)) + terminal.Muted.Render(" · "+human.Counted(len(database.Backups), "backup", "backups"))
 }
 
-func (m *model) checkStateLines(database protocol.DatabaseBackup, now time.Time, width int) []string {
-	lines := terminal.Wrap(m.cli.Check(database, now), width)
-	for i := 1; i < len(lines); i++ {
-		lines[i] = "  " + lines[i]
-	}
-	return lines
-}
-
-func (m *model) needs(server server) []daemon.Need {
+func (m *model) needs(s server) []daemon.Need {
 	var out []daemon.Need
-	for _, need := range server.status.AllNeeds(server.name) {
+	for _, need := range s.status.AllNeeds(s.name) {
 		if !need.Soft {
 			out = append(out, need)
 		}
@@ -580,40 +727,35 @@ func needSection(needs []daemon.Need, width int) []string {
 	return lines
 }
 
-func (m *model) outputView(pad string, cw, rows int) []string {
+func (m *model) outputModal(width, maxRows int) string {
 	r := m.run
-	state := terminal.Busy(m.frame, "running") + terminal.Took(time.Since(r.since))
+	stateText := terminal.Busy(m.frame, "running") + terminal.Took(time.Since(r.since))
 	switch {
 	case r.ended && r.stopped:
-		state = terminal.Badge(terminal.StatusWarn, "stopped watching")
+		stateText = terminal.Badge(terminal.StatusWarn, "stopped watching")
 	case r.ended && r.err != nil:
-		state = terminal.Badge(terminal.StatusFailed, "failed")
+		stateText = terminal.Badge(terminal.StatusFailed, "failed")
 	case r.ended:
-		state = terminal.Badge(terminal.StatusOK, "done")
+		stateText = terminal.Badge(terminal.StatusOK, "done")
 	}
 	if r.find != "" && r.found < 0 {
-		state = terminal.Warn("No line has " + r.find)
+		stateText = terminal.Warn("No line has " + r.find)
 	}
-	lines := []string{pad + terminal.Spread(terminal.Accent.Render(r.line), state, cw), pad + rule(cw)}
-	room := max(rows-2, 1)
-	if r.ended {
-		room = max(room-2, 1)
-	}
+	inner := max(width-4, 1)
+	room := max(maxRows-4, 3)
 	var body []string
 	for index := len(r.lines) - 1 - r.scroll; index >= 0 && len(body) < room; index-- {
-		body = append(m.drawn(r.lines[index], index == r.found, pad, cw), body...)
+		body = append(m.drawn(r.lines[index], index == r.found, "", inner), body...)
 	}
 	if len(r.lines) == 0 && !r.ended {
-		body = []string{pad + terminal.Spinner(m.frame) + " " + terminal.Muted.Render("waiting for the first line")}
+		body = []string{terminal.Spinner(m.frame) + " " + terminal.Muted.Render("waiting for the first line")}
 	}
-	lines = append(lines, body[max(len(body)-room, 0):]...)
+	lines := body[max(len(body)-room, 0):]
 	if r.ended {
-		for len(lines) < rows-2 {
-			lines = append(lines, "")
-		}
-		lines = append(lines, "", pad+r.result())
+		lines = append(lines, "", r.result())
 	}
-	return lines
+	title := terminal.Spread(terminal.Accent.Render(r.line), stateText, inner)
+	return modal(title, lines, width)
 }
 
 func (m *model) drawn(line string, found bool, pad string, cw int) []string {
@@ -650,21 +792,27 @@ func outputLine(line string) string {
 	return line
 }
 
-func (m *model) overlay() string {
+func (m *model) overlay(bodyRows int) string {
 	width := min(m.width-4, 96)
 	if width < 20 {
 		return ""
 	}
 	switch {
 	case m.asking != nil:
+		var lines []string
+		if m.asking.preview != "" {
+			lines = append(lines, terminal.Accent.Render("$ "+m.asking.preview), rule(max(width-4, 1)))
+		}
 		question, rows, _ := strings.Cut(m.asking.part.View().Content, "\n")
-		lines := terminal.Wrap(question, width-4)
+		lines = append(lines, terminal.Wrap(question, width-4)...)
 		if rows != "" {
 			lines = append(lines, strings.Split(rows, "\n")...)
 		}
 		return modal(m.asking.title, lines, width)
 	case m.help:
 		return modal("Keys", m.helpLines(), width)
+	case m.shown():
+		return m.outputModal(width, max(bodyRows-2, 6))
 	}
 	return ""
 }
@@ -705,30 +853,36 @@ func (m *model) statusLine() string {
 func (m *model) keys(width int) []string {
 	switch {
 	case m.asking != nil:
-		return terminal.KeyLines(width, m.asking.part.Keys()...)
+		keys := m.asking.part.Keys()
+		if m.asking.insert != "" {
+			keys = append(keys, "tab", "insert "+m.asking.insert)
+		}
+		return terminal.KeyLines(width, keys...)
 	case m.help:
 		return terminal.KeyLines(width, "any key", "closes the help")
+	case m.shown():
+		return terminal.KeyLines(width, "↑/↓", "scroll", "/", "find", "esc", "close")
 	}
-	return footer(width, m.keyTables()...)
+	return universalFooter(width)
 }
 
 func (m *model) helpLines() []string {
 	var rows [][]string
 	for _, each := range m.keyTables() {
 		rows = append(rows, []string{terminal.Bold.Render(each.name), ""})
-		for _, key := range each.keys {
-			rows = append(rows, []string{"  " + key.label, terminal.Muted.Render(key.does)})
+		for _, k := range each.keys {
+			rows = append(rows, []string{"  " + k.label, terminal.Muted.Render(k.does)})
 		}
 	}
 	lines := strings.Split(terminal.Table(nil, rows, 0), "\n")
 	return append(lines, "",
-		terminal.Muted.Render("ctrl+k lists every command of "+build.Name+"."),
+		terminal.Muted.Render("/ or ctrl+k lists every command of "+build.Name+"."),
 		terminal.Muted.Render("Each one shows its command line first. Enter runs it."),
 		terminal.Muted.Render("Every server is asked again every "+human.Duration(refreshEvery)+"."))
 }
 
 func fact(label, value string) string {
-	return terminal.Muted.Render(terminal.Pad(label, 10)) + value
+	return terminal.Muted.Render(terminal.Pad(label, 11)) + value
 }
 
 func appState(app daemon.AppStatus) string {

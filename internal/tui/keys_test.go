@@ -16,25 +16,25 @@ var arrows = map[string]string{"up": "↑", "down": "↓", "left": "←", "right
 
 func TestEveryModeShowsItsOwnKeys(t *testing.T) {
 	var global []string
-	for _, key := range append(globalKeys.keys, backgroundKeys.keys...) {
-		global = append(global, key.keys...)
+	for _, k := range append(globalKeys.keys, backgroundKeys.keys...) {
+		global = append(global, k.keys...)
 	}
 	for _, each := range append(modes, globalKeys, backgroundKeys) {
 		shown := strings.Join(footer(0, each), " ")
 		var used []string
-		for _, key := range each.keys {
-			if !strings.Contains(shown, key.label) || !strings.Contains(shown, key.does) {
-				t.Errorf("%s: the footer does not show %s %s", each.name, key.label, key.does)
+		for _, k := range each.keys {
+			if !strings.Contains(shown, k.label) || !strings.Contains(shown, k.does) {
+				t.Errorf("%s: the footer does not show %s %s", each.name, k.label, k.does)
 			}
-			for _, pressed := range key.keys {
+			for _, pressed := range k.keys {
 				if slices.Contains(used, pressed) {
 					t.Errorf("%s: %s is used twice", each.name, pressed)
 				}
 				if each.name != globalKeys.name && each.name != backgroundKeys.name && slices.Contains(global, pressed) {
 					t.Errorf("%s: %s is a global key too", each.name, pressed)
 				}
-				if !strings.Contains(key.label, cmp.Or(arrows[pressed], pressed)) {
-					t.Errorf("%s: the label %q does not show %s", each.name, key.label, pressed)
+				if !strings.Contains(k.label, cmp.Or(arrows[pressed], pressed)) {
+					t.Errorf("%s: the label %q does not show %s", each.name, k.label, pressed)
 				}
 				used = append(used, pressed)
 			}

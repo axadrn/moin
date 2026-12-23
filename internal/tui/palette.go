@@ -59,8 +59,17 @@ func (m *model) prepare(command runner.Command, preset []string, palette bool) t
 			j.flags["app"] = key.app
 		}
 	}
-	for _, flag := range preset {
-		j.flags[strings.TrimPrefix(flag, "--")] = "true"
+	for i := 0; i < len(preset); i++ {
+		if !strings.HasPrefix(preset[i], "--") {
+			continue
+		}
+		name := strings.TrimPrefix(preset[i], "--")
+		if i+1 < len(preset) && !strings.HasPrefix(preset[i+1], "--") {
+			j.flags[name] = preset[i+1]
+			i++
+		} else {
+			j.flags[name] = "true"
+		}
 	}
 	return m.askWord(j, 0)
 }
@@ -74,7 +83,7 @@ func (m *model) askWord(j *job, index int) tea.Cmd {
 	}
 	ask := j.command.Asks[index]
 	i := &terminal.Input{Question: ask.Question, Value: ask.Value}
-	m.ask(j.command.Name(), i, func() tea.Cmd {
+	m.askPreview(j.command.Name(), runner.ShellLine(j.args()), "", i, func() tea.Cmd {
 		if i.Stopped() {
 			m.message = i.Line()
 			return nil
@@ -97,19 +106,56 @@ func (m *model) askWord(j *job, index int) tea.Cmd {
 }
 
 func (m *model) review(j *job, cursor int) tea.Cmd {
-	p := &terminal.Picker{Question: runner.ShellLine(j.args()), Cursor: cursor, Choices: []terminal.Choice{{Name: "Run", Always: true}}}
+	preview := runner.ShellLine(j.args())
+	p := &terminal.Picker{Question: "Review options", Cursor: cursor, Choices: []terminal.Choice{{Name: "Run", Always: true}}}
 	for _, flag := range j.command.Flags {
 		p.Choices = append(p.Choices, terminal.Choice{Name: j.shown(flag), Hint: terminal.Muted.Render(flag.Does)})
 	}
-	m.ask(j.command.Name(), p, func() tea.Cmd {
+	m.askPreview(j.command.Name(), preview, "", p, func() tea.Cmd {
 		if p.Stopped() {
 			m.message = p.Line()
 			return nil
 		}
 		if p.Picked() == 0 {
+			if target := confirmTarget(j); target != "" {
+				return m.confirmRun(j, target)
+			}
 			return m.launch(j)
 		}
 		return m.change(j, p.Picked())
+	})
+	return nil
+}
+
+func confirmTarget(j *job) string {
+	name := j.command.Name()
+	switch name {
+	case "app rollback":
+		return j.flags["to"]
+	case "backup restore":
+		return j.flags["app"]
+	case "cloud disconnect", "server rm":
+		return j.flags["server"]
+	case "app rm", "app stop", "app restart":
+		return j.flags["app"]
+	default:
+		return ""
+	}
+}
+
+func (m *model) confirmRun(j *job, target string) tea.Cmd {
+	preview := runner.ShellLine(j.args())
+	i := &terminal.Input{Question: "Type " + target + " to confirm (tab inserts)"}
+	m.askPreview("Confirm "+j.command.Name(), preview, target, i, func() tea.Cmd {
+		if i.Stopped() {
+			m.message = i.Line()
+			return nil
+		}
+		if i.Value != target {
+			m.message = terminal.Failed("Confirmation did not match " + target)
+			return nil
+		}
+		return m.launch(j)
 	})
 	return nil
 }
@@ -125,7 +171,7 @@ func (m *model) change(j *job, index int) tea.Cmd {
 		return m.review(j, index)
 	}
 	i := &terminal.Input{Question: "--" + flag.Name + " " + flag.Value, Value: j.flags[flag.Name]}
-	m.ask(j.command.Name(), i, func() tea.Cmd {
+	m.askPreview(j.command.Name(), runner.ShellLine(j.args()), "", i, func() tea.Cmd {
 		value := strings.TrimSpace(i.Value)
 		switch {
 		case i.Stopped():

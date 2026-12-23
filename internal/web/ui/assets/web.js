@@ -7,15 +7,21 @@
   const csrf = root.dataset.webCsrf;
   const pageServer = root.dataset.pageServer || "";
   const pageApp = root.dataset.pageApp || "";
+  const binName = root.dataset.binaryName || "moin";
 
-  const consoleEl = document.getElementById("web-console");
-  const consoleTitle = consoleEl?.querySelector("[data-console-title]");
-  const consoleDot = consoleEl?.querySelector("[data-console-dot]");
-  const consoleState = consoleEl?.querySelector("[data-console-state]");
-  const consoleBody = document.getElementById("web-console-body");
-  const cancelBtn = consoleEl?.querySelector("[data-console-cancel]");
-  const closeBtn = consoleEl?.querySelector("[data-console-close]");
-  const reloadBtn = consoleEl?.querySelector("[data-console-reload]");
+  const toastEl = document.getElementById("web-toast");
+  const toastDot = toastEl?.querySelector("[data-toast-dot]");
+  const toastText = document.getElementById("web-toast-text");
+  const toastDetails = toastEl?.querySelector("[data-toast-details]");
+
+  const outputDialog = document.getElementById("output-dialog");
+  const outputTitle = document.getElementById("output-dialog-title");
+  const outputDot = outputDialog?.querySelector("[data-output-dot]");
+  const outputState = document.getElementById("output-state");
+  const outputLog = document.getElementById("output-log");
+  const outputCopy = outputDialog?.querySelector("[data-output-copy]");
+  const outputCancel = outputDialog?.querySelector("[data-output-cancel]");
+  const outputReload = outputDialog?.querySelector("[data-output-reload]");
 
   const formDialog = document.getElementById("form-dialog");
   const formTitle = document.getElementById("form-dialog-title");
@@ -23,6 +29,8 @@
   const formNote = document.getElementById("form-note");
   const formContext = document.getElementById("form-context");
   const formFields = document.getElementById("form-fields");
+  const formPreviewWrap = document.getElementById("form-preview-wrap");
+  const formPreview = document.getElementById("form-preview");
   const formError = document.getElementById("form-error");
   const formBack = document.getElementById("form-back");
   const formSubmit = document.getElementById("form-submit");
@@ -31,6 +39,8 @@
   const confirmTitle = document.getElementById("confirm-dialog-title");
   const confirmForm = confirmDialog?.querySelector("[data-confirm-form]");
   const confirmNote = confirmDialog?.querySelector("[data-confirm-note]");
+  const confirmPreviewWrap = confirmDialog?.querySelector("[data-confirm-preview-wrap]");
+  const confirmPreview = confirmDialog?.querySelector("[data-confirm-preview]");
   const confirmCode = confirmDialog?.querySelector("[data-confirm-code]");
   const confirmInput = confirmDialog?.querySelector("[data-confirm-input]");
   const confirmError = confirmDialog?.querySelector("[data-confirm-error]");
@@ -40,6 +50,8 @@
   const paletteSearch = document.getElementById("palette-search");
   const paletteList = document.getElementById("palette-list");
 
+  const shortcutsDialog = document.getElementById("shortcuts-dialog");
+
   const askDialog = document.getElementById("ask-dialog");
   const askTitle = document.getElementById("ask-dialog-title");
   const askBody = document.getElementById("ask-body");
@@ -47,10 +59,62 @@
   let commands = null;
   let activeRunId = root.dataset.activeRun || sessionStorage.getItem("moin-web-run") || "";
   let activeRunReads = false;
+  let activeRunArgs = [];
+  let activeRunModal = true;
   let autoConfirmRunId = "";
   let stream = null;
   let activeModal = null;
   let activeConfirm = null;
+  let toastTimer = null;
+
+  const tabPaths = ["/", "/servers", "/backups", "/catalog", "/cloud"];
+
+  function quoteArg(arg) {
+    if (arg === "" || /[\s"'\\$`]/.test(arg)) {
+      return "'" + arg.replace(/'/g, "'\\''") + "'";
+    }
+    return arg;
+  }
+
+  function shellLine(args) {
+    return [binName, ...(args || [])].map(quoteArg).join(" ");
+  }
+
+  function isOutputHeavy(args) {
+    const joined = (args || []).slice(0, 2).join(" ");
+    const heavy = new Set([
+      "app logs",
+      "app compose",
+      "app sql",
+      "app exec",
+      "app deploy",
+      "app history",
+      "app update",
+      "server add",
+      "server update",
+      "server secure",
+      "backup restore",
+      "backup confirm",
+      "backup download",
+    ]);
+    return heavy.has(joined);
+  }
+
+  async function copyText(text, btn) {
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      return;
+    }
+    if (!btn) return;
+    const prev = btn.textContent;
+    btn.textContent = "Copied";
+    clearTimeout(btn.copyTimer);
+    btn.copyTimer = setTimeout(() => {
+      btn.textContent = prev;
+    }, 1200);
+  }
 
   async function api(path, options = {}) {
     const headers = Object.assign({}, options.headers || {});
@@ -73,32 +137,44 @@
     return res;
   }
 
-  function setConsoleState(state, text, reads = false) {
-    if (!consoleEl) return;
-    consoleDot.dataset.state = state;
-    consoleState.textContent = text;
-    const running = state === "running";
-    if (cancelBtn) cancelBtn.hidden = !running;
-    if (closeBtn) closeBtn.hidden = running;
-    if (reloadBtn) reloadBtn.hidden = running || reads || state === "failed";
-  }
-
-  function showConsole(title, state, text) {
-    if (!consoleEl) return;
-    consoleEl.hidden = false;
-    consoleTitle.textContent = title;
-    consoleBody.textContent = "";
-    setConsoleState(state, text);
-    const rect = consoleEl.getBoundingClientRect();
-    if (rect.top < 0 || rect.top > window.innerHeight * 0.6) {
-      consoleEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  function showToast(state, text, showDetails = false, autoHide = false) {
+    if (!toastEl || !toastText) return;
+    clearTimeout(toastTimer);
+    if (toastDot) toastDot.dataset.state = state;
+    toastText.textContent = text;
+    if (toastDetails) toastDetails.hidden = !showDetails;
+    toastEl.hidden = false;
+    if (autoHide) {
+      toastTimer = setTimeout(() => {
+        toastEl.hidden = true;
+      }, 4500);
     }
   }
 
+  function setOutputState(state, text, reads = false) {
+    if (!outputDialog) return;
+    if (outputDot) outputDot.dataset.state = state;
+    if (outputState) outputState.textContent = text;
+    const running = state === "running";
+    if (outputCancel) outputCancel.hidden = !running;
+    if (outputReload) outputReload.hidden = running || reads || state === "failed";
+  }
+
+  function openOutputModal(title, state, text, reads = false) {
+    if (!outputDialog) return;
+    if (outputTitle) outputTitle.textContent = title || "Output";
+    setOutputState(state, text, reads);
+    if (!outputDialog.open) outputDialog.showModal();
+  }
+
+  function shouldAutoScroll() {
+    return (activeRunArgs || []).join(" ").includes("--follow") || !activeRunReads;
+  }
+
   function appendLine(line) {
-    if (!consoleBody) return;
-    consoleBody.textContent += (consoleBody.textContent ? "\n" : "") + line;
-    consoleBody.scrollTop = consoleBody.scrollHeight;
+    if (!outputLog) return;
+    outputLog.textContent += (outputLog.textContent ? "\n" : "") + line;
+    if (shouldAutoScroll()) outputLog.scrollTop = outputLog.scrollHeight;
   }
 
   function closeStream() {
@@ -108,11 +184,22 @@
     }
   }
 
-  function connectRun(id, line) {
+  function connectRun(id, line, args = []) {
     closeStream();
     activeRunId = id;
+    activeRunArgs = args;
+    activeRunModal = args.length === 0 || isOutputHeavy(args);
     sessionStorage.setItem("moin-web-run", id);
-    showConsole(line || "Running", "running", "running");
+
+    if (outputLog) outputLog.textContent = "";
+    if (outputTitle) outputTitle.textContent = line || "Running";
+    setOutputState("running", "running", activeRunReads);
+
+    if (activeRunModal) {
+      openOutputModal(line || "Running", "running", "running", activeRunReads);
+    } else {
+      showToast("running", line || "Running…", true, false);
+    }
 
     const es = new EventSource("/api/runs/" + encodeURIComponent(id) + "/events");
     stream = es;
@@ -120,13 +207,15 @@
     es.addEventListener("snapshot", (event) => {
       const snap = JSON.parse(event.data);
       activeRunReads = Boolean(snap.reads);
-      consoleTitle.textContent = snap.line;
-      consoleBody.textContent = (snap.lines || []).join("\n");
-      consoleBody.scrollTop = consoleBody.scrollHeight;
+      if (outputTitle) outputTitle.textContent = snap.line;
+      if (outputLog) {
+        outputLog.textContent = (snap.lines || []).join("\n");
+        outputLog.scrollTop = shouldAutoScroll() ? outputLog.scrollHeight : 0;
+      }
       if (snap.ended) {
-        finishRun(snap.err, snap.took_ms, activeRunReads, snap.lines || []);
+        finishRun(snap.err, snap.took_ms, activeRunReads, snap.lines || [], snap.line);
       } else {
-        setConsoleState("running", "running", activeRunReads);
+        setOutputState("running", "running", activeRunReads);
         if (snap.pending) showQuestion(snap.pending);
       }
     });
@@ -147,8 +236,8 @@
 
     es.addEventListener("ended", (event) => {
       const data = JSON.parse(event.data);
-      const lines = (consoleBody?.textContent || "").split("\n").filter(Boolean);
-      finishRun(data.err, data.took_ms, activeRunReads, lines);
+      const lines = (outputLog?.textContent || "").split("\n").filter(Boolean);
+      finishRun(data.err, data.took_ms, activeRunReads, lines, outputTitle?.textContent || "");
     });
 
     es.onerror = () => {
@@ -160,20 +249,42 @@
     return lines.every((line) => line === "" || line.startsWith("→ ") || line.startsWith("✓ "));
   }
 
-  function finishRun(errText, tookMs, reads, lines) {
+  function lastSummaryLine(lines, fallback) {
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const line = lines[i].trim();
+      if (line.startsWith("✓ ") || line.startsWith("✗ ")) return line.slice(2);
+    }
+    return fallback || "Done";
+  }
+
+  function refreshURL() {
+    const url = new URL(location.href);
+    url.searchParams.set("refresh", "1");
+    return url.pathname + url.search;
+  }
+
+  function finishRun(errText, tookMs, reads, lines, lineTitle) {
     closeStream();
     sessionStorage.removeItem("moin-web-run");
     autoConfirmRunId = "";
     if (askDialog?.open) askDialog.close();
     const took = tookMs ? " · " + (tookMs / 1000).toFixed(1) + "s" : "";
+
     if (errText) {
-      setConsoleState("failed", "failed" + took, reads);
+      setOutputState("failed", "failed" + took, reads);
       appendLine("✗ " + errText);
+      showToast("failed", errText, true, false);
+      if (!outputDialog?.open) openOutputModal(lineTitle || "Failed", "failed", "failed" + took, reads);
       return;
     }
-    setConsoleState("live", "done" + took, reads);
-    if (!reads && isQuietOutput(lines) && lines.length > 0) {
-      setTimeout(() => location.assign(location.pathname + "?refresh=1"), 400);
+
+    setOutputState("live", "done" + took, reads);
+    const summary = lastSummaryLine(lines, "Done" + took);
+    showToast("live", summary, true, true);
+    if (!reads && isQuietOutput(lines) && lines.length > 0 && !outputDialog?.open) {
+      setTimeout(() => location.assign(refreshURL()), 450);
+    } else if (!reads && !activeRunModal && !outputDialog?.open) {
+      setTimeout(() => location.assign(refreshURL()), 450);
     }
   }
 
@@ -185,10 +296,10 @@
       });
       const snap = await res.json();
       autoConfirmRunId = autoConfirm ? snap.id : "";
-      connectRun(snap.id, snap.line);
       if (paletteDialog?.open) paletteDialog.close();
       if (formDialog?.open) formDialog.close();
       if (confirmDialog?.open) confirmDialog.close();
+      connectRun(snap.id, snap.line, args);
     } catch (err) {
       if (formDialog?.open && formError) {
         formError.textContent = err.message;
@@ -200,8 +311,9 @@
         confirmError.hidden = false;
         return;
       }
-      showConsole(args.join(" "), "failed", "failed");
-      appendLine("✗ " + err.message);
+      if (outputLog) outputLog.textContent = "✗ " + err.message;
+      openOutputModal(shellLine(args), "failed", "failed", true);
+      showToast("failed", err.message, true, false);
     }
   }
 
@@ -351,9 +463,10 @@
       for (const optVal of field.options || []) {
         const opt = document.createElement("option");
         opt.value = optVal;
-        opt.textContent = optVal;
+        opt.textContent = optVal === "" ? "default (on / keep)" : optVal;
         control.appendChild(opt);
       }
+      if (field.value) control.value = field.value;
     } else {
       control = document.createElement("input");
       control.className = "moin-input";
@@ -377,6 +490,58 @@
       wrap.appendChild(hint);
     }
     return wrap;
+  }
+
+  function buildFormArgs(strict = false) {
+    if (!activeModal || !formFields) return [];
+    const args = [...(activeModal.command || [])];
+    const extras = [];
+    let split = false;
+
+    for (const el of formFields.querySelectorAll("[data-ask-field]")) {
+      const val = el.value.trim();
+      if (strict && el.required && !val) {
+        throw { field: el, msg: (el.dataset.fieldLabel || "Field") + " is required." };
+      }
+      if (!val) continue;
+      if (el.dataset.askSplit === "1") {
+        split = true;
+        extras.push(...val.split(/\s+/));
+      } else {
+        extras.push(val);
+      }
+    }
+
+    if (!split) args.push(...extras);
+    if (activeModal.fixed) args.push(...activeModal.fixed);
+
+    for (const el of formFields.querySelectorAll("[data-flag-name]")) {
+      const name = el.dataset.flagName;
+      if (!name) continue;
+      if (el.dataset.flagBool === "1") {
+        if (el.checked) args.push("--" + name);
+        continue;
+      }
+      const val = el.value.trim();
+      if (strict && el.required && !val) {
+        throw { field: el, msg: (el.dataset.fieldLabel || name) + " is required." };
+      }
+      if (!val) continue;
+      if (strict && val === "-") {
+        throw { field: el, msg: "- is for a pipe. Name a file instead." };
+      }
+      args.push("--" + name, val);
+    }
+
+    if (split) args.push("--", ...extras);
+    return args;
+  }
+
+  function updateFormPreview() {
+    if (!formPreview || !formPreviewWrap || !activeModal) return;
+    const args = buildFormArgs(false);
+    formPreview.textContent = shellLine(args);
+    formPreviewWrap.hidden = false;
   }
 
   function openActionModal(spec, fromPalette = false) {
@@ -410,6 +575,11 @@
     if (spec.confirm) {
       const wrap = document.createElement("div");
       wrap.className = "moin-field";
+      const header = document.createElement("div");
+      header.className = "moin-row";
+      header.dataset.between = "";
+      header.dataset.wrap = "";
+      header.dataset.gap = "2";
       const label = document.createElement("label");
       label.className = "moin-label";
       label.htmlFor = "modal-confirm-inline";
@@ -418,6 +588,21 @@
       code.className = "moin-mono moin-strong";
       code.textContent = spec.confirm;
       label.append(code, " to confirm");
+      const helpers = document.createElement("div");
+      helpers.className = "moin-row";
+      helpers.dataset.gap = "1";
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "moin-button moin-confirm-helper";
+      copyBtn.dataset.compact = "";
+      copyBtn.dataset.quiet = "";
+      copyBtn.textContent = "Copy";
+      copyBtn.addEventListener("click", () => copyText(spec.confirm, copyBtn));
+      const insertBtn = document.createElement("button");
+      insertBtn.type = "button";
+      insertBtn.className = "moin-button moin-confirm-helper";
+      insertBtn.dataset.compact = "";
+      insertBtn.textContent = "Insert";
       const input = document.createElement("input");
       input.id = "modal-confirm-inline";
       input.className = "moin-input";
@@ -427,15 +612,26 @@
       input.addEventListener("input", () => {
         if (formSubmit) formSubmit.disabled = input.value !== spec.confirm;
       });
-      wrap.append(label, input);
+      insertBtn.addEventListener("click", () => {
+        input.value = spec.confirm;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        input.focus();
+      });
+      helpers.append(copyBtn, insertBtn);
+      header.append(label, helpers);
+      wrap.append(header, input);
       formFields.appendChild(wrap);
     }
 
+    updateFormPreview();
     if (paletteDialog?.open) paletteDialog.close();
     if (!formDialog.open) formDialog.showModal();
     const first = formFields.querySelector("input, select");
     if (first) setTimeout(() => first.focus(), 0);
   }
+
+  formFields?.addEventListener("input", updateFormPreview);
+  formFields?.addEventListener("change", updateFormPreview);
 
   function openConfirmModal(spec) {
     if (!confirmDialog || !confirmTitle || !confirmInput || !confirmSubmit) return;
@@ -443,6 +639,10 @@
     confirmTitle.textContent = spec.title || "Confirm";
     if (confirmNote) confirmNote.textContent = spec.note || "";
     if (confirmCode) confirmCode.textContent = spec.match || "";
+    if (confirmPreview && confirmPreviewWrap) {
+      confirmPreview.textContent = shellLine(spec.args || []);
+      confirmPreviewWrap.hidden = false;
+    }
     if (confirmError) {
       confirmError.textContent = "";
       confirmError.hidden = true;
@@ -561,59 +761,51 @@
       const inlineConfirm = document.getElementById("modal-confirm-inline");
       if (!inlineConfirm || inlineConfirm.value !== activeModal.confirm) return;
     }
-
-    const args = [...(activeModal.command || [])];
-    const extras = [];
-    let split = false;
-
-    for (const el of formFields.querySelectorAll("[data-ask-field]")) {
-      const val = el.value.trim();
-      if (el.required && !val) {
-        formError.textContent = (el.dataset.fieldLabel || "Field") + " is required.";
-        formError.hidden = false;
-        el.focus();
-        return;
-      }
-      if (!val) continue;
-      if (el.dataset.askSplit === "1") {
-        split = true;
-        extras.push(...val.split(/\s+/));
-      } else {
-        extras.push(val);
-      }
+    let args;
+    try {
+      args = buildFormArgs(true);
+    } catch (err) {
+      formError.textContent = err.msg;
+      formError.hidden = false;
+      err.field?.focus();
+      return;
     }
-
-    if (!split) args.push(...extras);
-    if (activeModal.fixed) args.push(...activeModal.fixed);
-
-    for (const el of formFields.querySelectorAll("[data-flag-name]")) {
-      const name = el.dataset.flagName;
-      if (!name) continue;
-      if (el.dataset.flagBool === "1") {
-        if (el.checked) args.push("--" + name);
-        continue;
-      }
-      const val = el.value.trim();
-      if (el.required && !val) {
-        formError.textContent = (el.dataset.fieldLabel || name) + " is required.";
-        formError.hidden = false;
-        el.focus();
-        return;
-      }
-      if (!val) continue;
-      if (val === "-") {
-        formError.textContent = "- is for a pipe. Name a file instead.";
-        formError.hidden = false;
-        return;
-      }
-      args.push("--" + name, val);
-    }
-
-    if (split) args.push("--", ...extras);
     startRun(args, Boolean(activeModal.confirm));
   });
 
   paletteSearch?.addEventListener("input", () => renderPaletteList(paletteSearch.value));
+
+  const masterFilter = document.querySelector("[data-master-filter]");
+  masterFilter?.addEventListener("input", () => {
+    const q = masterFilter.value.trim().toLowerCase();
+    for (const item of document.querySelectorAll("[data-master-item]")) {
+      const hay = (item.dataset.search || item.textContent || "").toLowerCase();
+      item.hidden = Boolean(q && !hay.includes(q));
+    }
+    for (const group of document.querySelectorAll("[data-master-group]")) {
+      const items = [...group.querySelectorAll("[data-master-item]")];
+      if (items.length === 0) continue;
+      group.hidden = items.every((el) => el.hidden);
+    }
+  });
+
+  const snapEmpty = document.querySelector("[data-snap-empty]");
+  document.addEventListener("click", (event) => {
+    const pill = event.target.closest("[data-snap-filter]");
+    if (!pill) return;
+    const filter = pill.dataset.snapFilter || "all";
+    for (const el of document.querySelectorAll("[data-snap-filter]")) {
+      el.setAttribute("aria-pressed", el === pill ? "true" : "false");
+    }
+    let visible = 0;
+    for (const row of document.querySelectorAll("[data-snap-row]")) {
+      const target = row.dataset.snapTarget || "";
+      const show = filter === "all" || target === filter || target === "both";
+      row.hidden = !show;
+      if (show) visible++;
+    }
+    if (snapEmpty) snapEmpty.hidden = visible > 0;
+  });
 
   const catalogSearch = document.querySelector("[data-catalog-search]");
   const catalogSort = document.querySelector("[data-catalog-sort]");
@@ -682,7 +874,7 @@
     updateCatalog();
   });
 
-  for (const dialog of [formDialog, confirmDialog, paletteDialog, askDialog]) {
+  for (const dialog of [formDialog, confirmDialog, outputDialog, paletteDialog, shortcutsDialog, askDialog]) {
     dialog?.addEventListener("click", (event) => {
       if (event.target !== dialog) return;
       if (dialog === askDialog && activeRunId) {
@@ -698,16 +890,98 @@
     }
   });
 
+  function isTyping(target) {
+    if (!target) return false;
+    const tag = target.tagName;
+    return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
+  }
+
+  function anyModalOpen() {
+    return [formDialog, confirmDialog, outputDialog, paletteDialog, shortcutsDialog, askDialog].some((d) => d?.open);
+  }
+
+  function moveMasterSelection(delta) {
+    const items = [...document.querySelectorAll("[data-master-item]")].filter((el) => !el.hidden && !el.closest("[hidden]"));
+    if (items.length === 0) return;
+    let idx = items.indexOf(document.activeElement);
+    if (idx < 0) {
+      idx = items.findIndex((el) => el.getAttribute("aria-current") === "true" || el.getAttribute("aria-pressed") === "true");
+    }
+    const next = idx < 0 ? 0 : Math.min(Math.max(idx + delta, 0), items.length - 1);
+    items[next].focus();
+  }
+
   document.addEventListener("keydown", (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
       openPalette();
+      return;
+    }
+    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (isTyping(event.target) || anyModalOpen()) {
+      if (event.key === "Escape" && shortcutsDialog?.open) shortcutsDialog.close();
+      return;
+    }
+    if (event.key === "?") {
+      event.preventDefault();
+      if (shortcutsDialog) {
+        if (shortcutsDialog.open) shortcutsDialog.close();
+        else shortcutsDialog.showModal();
+      }
+      return;
+    }
+    if (event.key >= "1" && event.key <= "5") {
+      const target = tabPaths[Number(event.key) - 1];
+      if (target) {
+        event.preventDefault();
+        location.assign(target);
+      }
+      return;
+    }
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      moveMasterSelection(1);
+      return;
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      moveMasterSelection(-1);
     }
   });
 
   document.addEventListener("click", async (event) => {
     if (event.target.closest("[data-open-palette]")) {
       openPalette();
+      return;
+    }
+    const cmdCopy = event.target.closest("[data-cmd-copy]");
+    if (cmdCopy) {
+      const source = cmdCopy.dataset.cmdCopy === "confirm" ? confirmPreview : formPreview;
+      copyText(source?.textContent || "", cmdCopy);
+      return;
+    }
+    if (event.target.closest("[data-confirm-copy]")) {
+      copyText(activeConfirm?.match || "", event.target.closest("[data-confirm-copy]"));
+      return;
+    }
+    if (event.target.closest("[data-confirm-insert]")) {
+      if (confirmInput && activeConfirm) {
+        confirmInput.value = activeConfirm.match || "";
+        confirmInput.dispatchEvent(new Event("input", { bubbles: true }));
+        confirmInput.focus();
+      }
+      return;
+    }
+    if (event.target.closest("[data-output-copy]")) {
+      copyText(outputLog?.textContent || "", event.target.closest("[data-output-copy]"));
+      return;
+    }
+    if (event.target.closest("[data-toast-details]")) {
+      if (outputDialog && !outputDialog.open) outputDialog.showModal();
+      return;
+    }
+    if (event.target.closest("[data-toast-close]")) {
+      if (toastEl) toastEl.hidden = true;
       return;
     }
     const modalBtn = event.target.closest("[data-open-modal]");
@@ -737,17 +1011,12 @@
       startRun(args);
       return;
     }
-    if (event.target.closest("[data-console-reload]")) {
-      location.assign(location.pathname + "?refresh=1");
+    if (event.target.closest("[data-output-reload]")) {
+      location.assign(refreshURL());
       return;
     }
-    if (event.target.closest("[data-console-cancel]") && activeRunId) {
+    if (event.target.closest("[data-output-cancel]") && activeRunId) {
       await api("/api/runs/" + encodeURIComponent(activeRunId) + "/cancel", { method: "POST" });
-      return;
-    }
-    if (event.target.closest("[data-console-close]")) {
-      if (consoleEl) consoleEl.hidden = true;
-      sessionStorage.removeItem("moin-web-run");
       return;
     }
     if (event.target.closest("[data-stop-web]")) {
@@ -768,6 +1037,6 @@
   });
 
   if (activeRunId) {
-    connectRun(activeRunId, "Running");
+    connectRun(activeRunId, root.dataset.activeLine || "Running", []);
   }
 })();

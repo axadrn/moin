@@ -2,11 +2,13 @@ package handler
 
 import (
 	"fmt"
+	"html"
 	"io/fs"
 	"net/http"
 	"strings"
 
 	"github.com/axadrn/moin/catalog"
+	"github.com/axadrn/moin/internal/web/model"
 	"github.com/axadrn/moin/internal/web/ui"
 	"github.com/axadrn/moin/protocol"
 )
@@ -14,22 +16,62 @@ import (
 func (h *Handler) Apps(w http.ResponseWriter, r *http.Request) {
 	force := r.URL.Query().Get("refresh") == "1"
 	overview := h.status.Overview(r.Context(), false, force)
-	server := ""
-	if len(overview.Servers) > 0 {
+	server := r.URL.Query().Get("server")
+	app := r.URL.Query().Get("app")
+	if (server == "" || app == "") && len(overview.Apps) > 0 {
+		server = overview.Apps[0].Server
+		app = overview.Apps[0].Name
+	} else if server == "" && len(overview.Servers) > 0 {
 		server = overview.Servers[0].Name
 	}
-	render(w, r, ui.AppsPage(ui.PageProps{Tab: "Apps", CSRF: h.csrf, Server: server, ActiveRun: overview.ActiveRun, Overview: overview}))
+	var detail *model.AppDetail
+	if server != "" && app != "" {
+		if d, err := h.status.AppDetail(r.Context(), server, app, force); err == nil {
+			detail = &d
+		}
+	}
+	render(w, r, ui.AppsPage(ui.AppsPageProps{
+		PageProps: ui.PageProps{
+			Tab:       "Apps",
+			CSRF:      h.csrf,
+			Server:    server,
+			App:       app,
+			ActiveRun: overview.ActiveRun,
+			Overview:  overview,
+		},
+		Detail: detail,
+	}))
 }
 
 func (h *Handler) Servers(w http.ResponseWriter, r *http.Request) {
 	force := r.URL.Query().Get("refresh") == "1"
 	overview := h.status.Overview(r.Context(), false, force)
-	render(w, r, ui.ServersPage(ui.PageProps{Tab: "Servers", CSRF: h.csrf, ActiveRun: overview.ActiveRun, Overview: overview}))
+	server := r.URL.Query().Get("server")
+	if server == "" && len(overview.Servers) > 0 {
+		server = overview.Servers[0].Name
+	}
+	var detail *model.ServerDetail
+	if server != "" {
+		if d, err := h.status.ServerDetail(r.Context(), server, force); err == nil {
+			detail = &d
+		}
+	}
+	render(w, r, ui.ServersPage(ui.ServersPageProps{
+		PageProps: ui.PageProps{
+			Tab:       "Servers",
+			CSRF:      h.csrf,
+			Server:    server,
+			ActiveRun: overview.ActiveRun,
+			Overview:  overview,
+		},
+		Detail: detail,
+	}))
 }
 
 func (h *Handler) ServerDetail(w http.ResponseWriter, r *http.Request) {
 	server := r.PathValue("server")
 	force := r.URL.Query().Get("refresh") == "1"
+	overview := h.status.Overview(r.Context(), false, force)
 	detail, err := h.status.ServerDetail(r.Context(), server, force)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -41,6 +83,7 @@ func (h *Handler) ServerDetail(w http.ResponseWriter, r *http.Request) {
 			CSRF:      h.csrf,
 			Server:    server,
 			ActiveRun: detail.ActiveRun,
+			Overview:  overview,
 		},
 		Detail: detail,
 	}))
@@ -50,6 +93,7 @@ func (h *Handler) AppDetail(w http.ResponseWriter, r *http.Request) {
 	server := r.PathValue("server")
 	app := r.PathValue("app")
 	force := r.URL.Query().Get("refresh") == "1"
+	overview := h.status.Overview(r.Context(), false, force)
 	detail, err := h.status.AppDetail(r.Context(), server, app, force)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
@@ -62,6 +106,7 @@ func (h *Handler) AppDetail(w http.ResponseWriter, r *http.Request) {
 			Server:    server,
 			App:       app,
 			ActiveRun: detail.ActiveRun,
+			Overview:  overview,
 		},
 		Detail: detail,
 	}))
@@ -70,7 +115,32 @@ func (h *Handler) AppDetail(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) Backups(w http.ResponseWriter, r *http.Request) {
 	force := r.URL.Query().Get("refresh") == "1"
 	overview := h.status.Overview(r.Context(), true, force)
-	render(w, r, ui.BackupsPage(ui.PageProps{Tab: "Backups", CSRF: h.csrf, ActiveRun: overview.ActiveRun, Overview: overview}))
+	selServer := r.URL.Query().Get("server")
+	selApp := r.URL.Query().Get("app")
+	selDB := r.URL.Query().Get("db")
+	selected := 0
+	for i, b := range overview.Backups {
+		if b.Server == selServer && b.App == selApp && b.Database == selDB {
+			selected = i
+			break
+		}
+	}
+	server, app := "", ""
+	if len(overview.Backups) > 0 {
+		server = overview.Backups[selected].Server
+		app = overview.Backups[selected].App
+	}
+	render(w, r, ui.BackupsPage(ui.BackupsPageProps{
+		PageProps: ui.PageProps{
+			Tab:       "Backups",
+			CSRF:      h.csrf,
+			Server:    server,
+			App:       app,
+			ActiveRun: overview.ActiveRun,
+			Overview:  overview,
+		},
+		Selected: selected,
+	}))
 }
 
 func (h *Handler) Catalog(w http.ResponseWriter, r *http.Request) {
@@ -88,6 +158,22 @@ func (h *Handler) Catalog(w http.ResponseWriter, r *http.Request) {
 		Entries: entries,
 		Servers: h.status.ServerNames(),
 		Error:   errText,
+	}))
+}
+
+func (h *Handler) Cloud(w http.ResponseWriter, r *http.Request) {
+	force := r.URL.Query().Get("refresh") == "1"
+	cloud := h.status.Cloud(r.Context(), force)
+	selected := r.URL.Query().Get("server")
+	render(w, r, ui.CloudPage(ui.CloudPageProps{
+		PageProps: ui.PageProps{
+			Tab:       "Cloud",
+			CSRF:      h.csrf,
+			Server:    selected,
+			ActiveRun: h.runner.ActiveChange(),
+		},
+		Cloud:    cloud,
+		Selected: selected,
 	}))
 }
 
@@ -113,8 +199,9 @@ func (h *Handler) CatalogLogo(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	letter := strings.ToUpper(slug[:1])
+	letter := html.EscapeString(strings.ToUpper(slug[:1]))
 	svg := fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#2c2c2e"/><text x="16" y="21" text-anchor="middle" font-family="system-ui,sans-serif" font-size="15" font-weight="600" fill="#ffffff">%s</text></svg>`, letter)
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
 	w.Header().Set("Content-Type", "image/svg+xml")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	_, _ = w.Write([]byte(svg))

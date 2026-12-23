@@ -154,10 +154,22 @@ func (r *Runner) pump(entry *runEntry) {
 }
 
 func (r *Runner) broadcastLocked(entry *runEntry, ev model.Event) {
+	critical := ev.Kind == "question" || ev.Kind == "question_clear" || ev.Kind == "ended"
 	for ch := range entry.subs {
 		select {
 		case ch <- ev:
 		default:
+			if !critical {
+				continue
+			}
+			select {
+			case <-ch:
+			default:
+			}
+			select {
+			case ch <- ev:
+			default:
+			}
 		}
 	}
 }

@@ -47,6 +47,7 @@ func TestRoutesServeAssetsAndPages(t *testing.T) {
 		{"/servers", "Servers"},
 		{"/backups", "Backups"},
 		{"/catalog", "Catalog"},
+		{"/cloud", "Cloud"},
 		{"/catalog/umami/logo", "<svg"},
 		{"/api/commands", "null"},
 	}
