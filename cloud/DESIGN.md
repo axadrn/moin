@@ -11,16 +11,9 @@ in iOS and macOS), not a website and not a dashboard template.
 - **Calm.** One big answer per page, one primary button, the rest quiet.
   Few words: a title, the content, a button. A sentence only when nothing
   else says what happens. The app explains itself; the docs explain ideas.
-- **Rounded.** Everything you press is a capsule; everything that groups
-  content has big corners; inside, the radius is smaller (see Geometry).
-- **Dark:** pure black ground (#000), grouped surfaces #1c1c1e, controls
-  #2c2c2e, text white, secondary #98989f. **Light:** ground #f2f2f7,
-  surfaces white, controls #e5e5ea, text black, secondary #6e6e73. Both are
-  first-class.
-- **Monochrome brand.** Color only carries meaning: green live, amber
-  running, red failed. The primary action is an inverted pill (white on
-  black in dark, black on white in light); every other button is a gray
-  pill. One primary per page.
+- **Sharp corners.** Warm Vintage Inverted uses `--radius: 0px` everywhere (`--radius-sm`, `--radius-md`, `--radius-lg`, `--radius-pill` all resolve to `0px`); only status dots stay circular (`--radius-round: 9999px`).
+- **Light (Warm Vintage):** ground `#f6f4ef`, card `#fbfaf6`, text `#1c1b18`, muted surface `#ece9e1`, secondary text `#6b685f`. **Dark (Inverted):** ground `#141413`, card `#1c1b19`, text `#eae7df`, muted surface `#262522`, secondary text `#9a968b`. Both are first-class.
+- **Monochrome brand.** Color only carries meaning: green live (`#2f7d4c` light / `#63b57f` dark), amber running (`#a66d1f` light / `#d9a441` dark), red failed (`#b83b32` light / `#e06c62` dark). The primary action is inverted ink (`#1c1b18` on `#fbfaf6` in light, `#eae7df` on `#141413` in dark); every other button uses the muted surface. One primary per page.
 - **Alive.** Live dots pulse softly, running states blink, changes swap in
   place without layout jumps. Reduced motion turns it off.
 - **Phone first.** Every page works with a thumb: 44 px targets, no
@@ -55,12 +48,12 @@ phrases ("supercharge", "unleash", "seamless", "effortless",
 | Token | Use |
 | --- | --- |
 | `brand` | the ink: primary buttons, active nav, focus, selection. Foreground color, not a hue |
-| `live` | online, live, succeeded |
-| `running` | running, deploying |
-| `failed` | failed, offline, destructive |
-| `idle` | new, unknown, neutral |
-| `terminal`, `terminal-foreground` | log and command blocks, in both themes. One step lighter than anything it sits on: dark on light pages, `#2c2c2e` over the black page and `#1c1c1e` cards in dark |
-| neutrals | `background`, `card`, `muted`, `border`: pure grays, no tint |
+| `live` | online, live, succeeded (`#2f7d4c` / `#63b57f`) |
+| `running` | running, deploying (`#a66d1f` / `#d9a441`) |
+| `failed` | failed, offline, destructive (`#b83b32` / `#e06c62`) |
+| `idle` | new, unknown, neutral (`#8a867c` / `#7a766c`) |
+| `terminal`, `terminal-foreground` | log and command blocks, in both themes (`#efece5` in light, `#1b1a18` in dark) |
+| neutrals | `background` (`#f6f4ef` / `#141413`), `card` (`#fbfaf6` / `#1c1b19`), `foreground` (`#1c1b18` / `#eae7df`), `muted` (`#ece9e1` / `#262522`), `muted-foreground` (`#6b685f` / `#9a968b`), `border` |
 
 Classes: `moin-display` (Geist 800, tight), `moin-live`, `moin-running`,
 `moin-failed`. Numbers `moin-digits`.
@@ -86,19 +79,18 @@ component, not a page.
 
 | Part | Value |
 | --- | --- |
-| Everything you press: buttons, fields, segments, chips, the search | 44 px high, `--radius-md` |
-| Groups: cards, lists, dialogs, the palette | `--radius-lg`, 24 px inside |
-| Inside a group: rows, boxes, a log | the group's radius minus the gap to it, so the curves run parallel |
+| Everything you press: buttons, fields, segments, chips, the search | 44 px high, `--radius: 0px` (`--radius-md`) |
+| Groups: cards, lists, dialogs, the palette | `--radius: 0px` (`--radius-lg`), 24 px inside |
+| Inside a group: rows, boxes, a log | `--radius: 0px` |
 | Page | `moin-page`: one width, 16 px gutters on phones, 24 px from a tablet up |
 
 Overlays (the search palette) float:
-one step lighter than what they cover (`--popover`: white in light, #2c2c2e
+one step lighter than what they cover (`--popover`: `#fcfbf8` in light, `#232220`
 in dark), a shadow, no border.
 
-What the pointer is on is lit with `--hover`, the foreground at 8 %, and
-pressed with `--active`, at 12 %: cards, rows, items, everywhere. One value
-in `theme.css`, so it shows on any surface. On a white card in light mode
-that is a step darker than the page, as in iOS.
+What the pointer is on is lit with `--hover`, the foreground at 6 %, and
+pressed with `--active`, at 10 %: cards, rows, items, everywhere. One value
+in `components.css`, so it shows on any surface.
 
 Never a card in a card. Marketing illustrations (terminal, chat, the
 product frame) keep their own shapes.

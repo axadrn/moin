@@ -94,7 +94,7 @@ type cliServer struct {
 
 func (c *Cloud) cliSession(w http.ResponseWriter, r *http.Request) (model.Workspace, bool) {
 	token, _ := bearer(r)
-	space, err := c.store.SessionWorkspace(token)
+	space, err := c.store.SessionWorkspace(token, "cli")
 	if err != nil {
 		http.Error(w, "not signed in: run "+build.Name+" cloud connect --server <server>", http.StatusUnauthorized)
 		return space, false
@@ -127,7 +127,6 @@ func (c *Cloud) CLIWorkspace(w http.ResponseWriter, r *http.Request) {
 		Mail:              space.Mail,
 		Status:            space.Status,
 		Plan:              plan(space),
-		Billing:           c.billingURL(space),
 		NeedsYou:          view.NeedsYou,
 		Servers:           []cliServer{},
 		Outages:           []cliOutage{},

@@ -141,6 +141,17 @@ templ CloudCLIAllowed() {
 	}
 }
 
+templ CloudCLIExpired() {
+	@cloudAuth("This sign-in ran out") {
+		<h1 class="moin-title">This sign-in ran out</h1>
+		<p class="moin-text moin-muted">
+			{ "This code ran out or was already used. Close this tab and run " }
+			@components.InlineCode(build.Name + " cloud connect")
+			{ " again." }
+		</p>
+	}
+}
+
 templ CloudDone() {
 	@cloudAuth("All set") {
 		<h1 class="moin-title">All set</h1>

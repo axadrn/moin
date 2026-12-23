@@ -195,9 +195,12 @@ func TestSiteLayers(t *testing.T) {
 		t.Errorf("site/internal has %v, want only the layers %v", layers, want)
 	}
 	above := map[string][]string{
-		"service": {"handler", "routes", "middleware", "ui"},
-		"model":   {"handler", "routes", "middleware", "service", "ui"},
-		"ui":      {"handler", "routes", "service"},
+		"config":     {"routes", "middleware", "handler", "service", "model", "ui"},
+		"middleware": {"routes", "handler", "service", "model", "ui"},
+		"handler":    {"routes", "config"},
+		"service":    {"routes", "middleware", "handler", "config", "ui"},
+		"model":      {"routes", "middleware", "handler", "service", "config", "ui"},
+		"ui":         {"routes", "handler", "service", "config"},
 	}
 	fset := token.NewFileSet()
 	for _, path := range trackedFiles(t, "site/internal/*.go") {
@@ -216,6 +219,20 @@ func TestSiteLayers(t *testing.T) {
 			}
 		}
 	}
+	for _, path := range trackedFiles(t, "site/*.go") {
+		file, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Errorf("%s: %v", path, err)
+			continue
+		}
+		for _, imp := range file.Imports {
+			importPath := strings.Trim(imp.Path.Value, "\"")
+			if importPath == "github.com/axadrn/moin/cloud" || strings.HasPrefix(importPath, "github.com/axadrn/moin/cloud/") ||
+				importPath == "database/sql" || importPath == "modernc.org/sqlite" {
+				t.Errorf("%s imports %s: site must stay stateless and independent of cloud", path, importPath)
+			}
+		}
+	}
 }
 
 func TestCloudLayers(t *testing.T) {
@@ -231,10 +248,13 @@ func TestCloudLayers(t *testing.T) {
 		t.Errorf("cloud/internal has %v, want only the layers %v", layers, want)
 	}
 	above := map[string][]string{
-		"service": {"handler", "routes", "middleware", "ui"},
-		"model":   {"handler", "routes", "middleware", "service", "db", "ui"},
-		"db":      {"handler", "routes", "middleware", "service", "model", "ui"},
-		"ui":      {"handler", "routes", "service", "db"},
+		"config":     {"routes", "middleware", "handler", "service", "model", "db", "ui"},
+		"middleware": {"routes", "handler", "service", "model", "db", "ui"},
+		"handler":    {"routes", "middleware", "config", "db"},
+		"service":    {"routes", "middleware", "handler", "config", "ui"},
+		"model":      {"routes", "middleware", "handler", "service", "config", "db", "ui"},
+		"db":         {"routes", "middleware", "handler", "service", "config", "model", "ui"},
+		"ui":         {"routes", "middleware", "handler", "service", "config", "db"},
 	}
 	fset := token.NewFileSet()
 	for _, path := range trackedFiles(t, "cloud/internal/*.go") {

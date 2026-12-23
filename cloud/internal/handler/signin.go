@@ -119,7 +119,10 @@ func (c *Cloud) GitHubBack(w http.ResponseWriter, r *http.Request) {
 		render(w, r, pages.CloudLoginFailed("This GitHub sign-in is no longer valid. Please try again.", localPath(next)))
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: githubStateCookie, Value: "", Path: "/auth/github", MaxAge: -1})
+	http.SetCookie(w, &http.Cookie{
+		Name: githubStateCookie, Value: "", Path: "/auth/github",
+		MaxAge: -1, HttpOnly: true, Secure: c.secure, SameSite: http.SameSiteLaxMode,
+	})
 	mail, err := c.github.Mail(r.Context(), r.URL.Query().Get("code"), c.githubBack())
 	if errors.Is(err, service.ErrNoMail) {
 		render(w, r, pages.CloudLoginFailed(err.Error()+".", localPath(next)))

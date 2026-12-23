@@ -60,7 +60,7 @@ func newBackupsTest(t *testing.T) *backupsTest {
 
 func (test *backupsTest) pay(status string) {
 	test.t.Helper()
-	if err := test.store.SetBilling(test.space.ID, Billing{Status: status, Customer: "cus_1", Subscription: "sub_1"}); err != nil {
+	if _, err := test.store.SetBilling(test.space.ID, Billing{Status: status, Customer: "cus_1", Subscription: "sub_1"}); err != nil {
 		test.t.Fatal(err)
 	}
 }
@@ -292,5 +292,29 @@ func TestR2(t *testing.T) {
 	}
 	if _, err := bucket.Size(ctx, "test/nothing.age"); !errors.Is(err, errMissing) {
 		t.Errorf("a missing object: %v", err)
+	}
+}
+
+func TestStartDeletesRowOnUploadURLError(t *testing.T) {
+	database := testDB(t)
+	store := NewStore(database)
+	space, err := store.SignIn("ada@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := store.ConnectServer(space.ID, "prod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	backups := NewBackups(store, NewBucket("://bad", "backups-test", "test", "test"), &outbox{}, "https://api.example.com")
+	req := BackupRequest{App: "shop", Database: "/data/app.db", MadeAt: time.Now().UTC(), Size: 128}
+	if _, err := backups.Start(t.Context(), token, req); err == nil {
+		t.Fatal("expected UploadURL error with invalid endpoint")
+	}
+	if used, err := store.Storage(space.ID); err != nil || used != 0 {
+		t.Errorf("storage after failed Start = %d, %v; want 0", used, err)
+	}
+	if count, err := store.BackupsSince(space.ID, time.Now().Add(-time.Hour)); err != nil || count != 0 {
+		t.Errorf("backups count after failed Start = %d, %v; want 0", count, err)
 	}
 }

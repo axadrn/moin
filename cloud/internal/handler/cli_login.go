@@ -9,7 +9,6 @@ import (
 
 	"github.com/axadrn/moin/cloud/internal/service"
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
-	"github.com/axadrn/moin/internal/build"
 )
 
 type cliLogin struct {
@@ -57,6 +56,7 @@ func (c *Cloud) FinishCLILogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *Cloud) CLIPage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	code := r.URL.Query().Get("code")
 	space, ok := c.signedIn(r)
 	if !ok {
@@ -65,7 +65,7 @@ func (c *Cloud) CLIPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if !c.store.CLILoginWaits(code) {
 		w.WriteHeader(http.StatusGone)
-		render(w, r, pages.CloudLoginFailed("This sign-in ran out or was used. Run "+build.Name+" cloud connect again.", "/cli?"+url.Values{"code": {code}}.Encode()))
+		render(w, r, pages.CloudCLIExpired())
 		return
 	}
 	render(w, r, pages.CloudCLI(code, space.Mail))
@@ -84,7 +84,7 @@ func (c *Cloud) AllowCLI(w http.ResponseWriter, r *http.Request) {
 	err := c.store.AllowCLILogin(r.PostFormValue("code"), space.Mail)
 	if notFound(err) {
 		w.WriteHeader(http.StatusGone)
-		render(w, r, pages.CloudLoginFailed("This sign-in ran out or was used. Run "+build.Name+" cloud connect again.", "/cli?"+url.Values{"code": {r.PostFormValue("code")}}.Encode()))
+		render(w, r, pages.CloudCLIExpired())
 		return
 	}
 	if err != nil {

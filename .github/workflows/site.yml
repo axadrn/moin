@@ -7,6 +7,12 @@ on:
       - "site/**"
       - "catalog/**"
       - "internal/ui/components/**"
+      - "internal/build/**"
+      - "internal/dotenv/**"
+      - "internal/human/**"
+      - "protocol/**"
+      - "go.mod"
+      - "go.sum"
       - ".github/workflows/site.yml"
   workflow_dispatch:
 

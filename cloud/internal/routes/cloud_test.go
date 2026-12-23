@@ -151,12 +151,51 @@ func TestCLILoginConnectReport(t *testing.T) {
 		t.Fatalf("not signed in, /cli went to %s", response.Request.URL)
 	}
 	signIn(t, server, browser, mails, "ada@example.com")
-	if page := body(t, browser, login.URL); !strings.Contains(page, login.Code) {
+	cliResp, err := browser.Get(login.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cliPageBytes, err := io.ReadAll(cliResp.Body)
+	cliResp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cache := cliResp.Header.Get("Cache-Control"); cache != "no-store" {
+		t.Errorf("/cli Cache-Control = %q, want no-store", cache)
+	}
+	if !strings.Contains(string(cliPageBytes), login.Code) {
 		t.Fatalf("the page does not show the code")
 	}
 	response, _ = browser.PostForm(server.URL+"/cli", url.Values{"code": {login.Code}})
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("allow: %s", response.Status)
+	}
+	response.Body.Close()
+
+	expiredGet, err := browser.Get(login.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expiredGetBody, _ := io.ReadAll(expiredGet.Body)
+	expiredGet.Body.Close()
+	if expiredGet.StatusCode != http.StatusGone {
+		t.Errorf("GET used /cli = %s, want 410", expiredGet.Status)
+	}
+	if strings.Contains(string(expiredGetBody), "Sign in again") || strings.Contains(string(expiredGetBody), "/login?") || !strings.Contains(string(expiredGetBody), "cloud connect") {
+		t.Errorf("GET used /cli body = %s", string(expiredGetBody))
+	}
+
+	expiredPost, err := browser.PostForm(server.URL+"/cli", url.Values{"code": {login.Code}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	expiredPostBody, _ := io.ReadAll(expiredPost.Body)
+	expiredPost.Body.Close()
+	if expiredPost.StatusCode != http.StatusGone {
+		t.Errorf("POST used /cli = %s, want 410", expiredPost.Status)
+	}
+	if strings.Contains(string(expiredPostBody), "Sign in again") || strings.Contains(string(expiredPostBody), "/login?") || !strings.Contains(string(expiredPostBody), "cloud connect") {
+		t.Errorf("POST used /cli body = %s", string(expiredPostBody))
 	}
 	var session struct{ Token string }
 	postJSON(t, cli, server.URL+"/api/cli/login/finish", "", map[string]string{"secret": login.Secret}, http.StatusOK, &session)

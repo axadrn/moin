@@ -47,7 +47,7 @@ func New(cfg *config.Config, cloud *handler.Cloud) http.Handler {
 	return middleware.Chain(
 		mux,
 		middleware.RequestLogging,
-		middleware.SecurityHeaders(cfg),
+		middleware.SecurityHeaders(),
 		middleware.RenderContext(cfg.RenderConfig),
 	)
 }

@@ -118,7 +118,7 @@ func TestTrialOver(t *testing.T) {
 	}
 	cloud.mailTrials(t.Context())
 	cloud.mailTrials(t.Context())
-	if len(*mails) != 1 || !strings.Contains((*mails)[0].Subject, "ends in 5 days") {
+	if len(*mails) != 1 || !strings.Contains((*mails)[0].Subject, "ends in 5 days") || !strings.Contains((*mails)[0].Text, build.Name+" cloud billing") || strings.Contains((*mails)[0].Text, "/cloud") {
 		t.Fatalf("mails = %+v", *mails)
 	}
 	if _, err := database.Exec(`UPDATE subscriptions SET trial_ends = ?`, time.Now().Add(-time.Minute).Unix()); err != nil {
@@ -126,7 +126,7 @@ func TestTrialOver(t *testing.T) {
 	}
 	cloud.mailTrials(t.Context())
 	cloud.mailTrials(t.Context())
-	if len(*mails) != 2 || !strings.Contains((*mails)[1].Subject, "Alerts are off") {
+	if len(*mails) != 2 || !strings.Contains((*mails)[1].Subject, "Alerts are off") || !strings.Contains((*mails)[1].Text, build.Name+" cloud billing") || strings.Contains((*mails)[1].Text, "/cloud") {
 		t.Fatalf("mails = %+v", *mails)
 	}
 	send := cloud.mail(space.ID, "ada@example.com")

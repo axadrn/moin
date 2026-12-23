@@ -20,7 +20,7 @@ func (c *Cloud) CLIBilling(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if c.Stripe == nil {
-		http.Error(w, "Nobody can subscribe here: this site has no Stripe account.", http.StatusServiceUnavailable)
+		http.Error(w, "Nobody can subscribe here: this "+build.Name+" cloud has no Stripe account.", http.StatusServiceUnavailable)
 		return
 	}
 	if space.Status == "paid" {
@@ -153,12 +153,12 @@ func (c *Cloud) applySubscription(ctx context.Context, sub service.Subscription,
 		}
 		status = "ended"
 	}
-	err = c.store.SetBilling(space.ID, service.Billing{Status: status, Customer: sub.Customer, Subscription: sub.ID, PaidUntil: sub.PaidUntil()})
+	changed, err := c.store.SetBilling(space.ID, service.Billing{Status: status, Customer: sub.Customer, Subscription: sub.ID, PaidUntil: sub.PaidUntil()})
 	if err != nil {
 		return err
 	}
 	slog.Info("plan changed", "workspace", space.ID, "status", status, "subscription", sub.ID)
-	if space.Status == "paid" && status == "ended" {
+	if changed && space.Status == "paid" && status == "ended" {
 		c.mail(ctx, space.Mail, "Your "+build.Name+" cloud subscription ended",
 			"Your subscription of "+build.Name+" cloud ended. Your servers still report, but no alert goes out, and no new backup is taken.\n\n"+
 				"Subscribe again with: "+build.Name+" cloud billing")
@@ -170,8 +170,4 @@ func (c *Cloud) mail(ctx context.Context, to, subject, text string) {
 	if err := c.mailer.Send(ctx, service.Mail{To: to, Subject: subject, Text: text}); err != nil {
 		slog.Error("mail not sent", "subject", subject, "error", err)
 	}
-}
-
-func (c *Cloud) billingURL(model.Workspace) string {
-	return ""
 }

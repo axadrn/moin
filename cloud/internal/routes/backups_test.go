@@ -57,7 +57,7 @@ func TestBackupRoundTrip(t *testing.T) {
 	}
 	postJSON(t, http.DefaultClient, server.URL+"/api/backups", token, start, http.StatusPaymentRequired, nil)
 	postJSON(t, http.DefaultClient, server.URL+"/api/backups", token, map[string]any{}, http.StatusPaymentRequired, nil)
-	if err := store.SetBilling(space.ID, service.Billing{Status: "paid"}); err != nil {
+	if _, err := store.SetBilling(space.ID, service.Billing{Status: "paid"}); err != nil {
 		t.Fatal(err)
 	}
 	postJSON(t, http.DefaultClient, server.URL+"/api/backups", token, map[string]any{"app": "shop"}, http.StatusBadRequest, nil)

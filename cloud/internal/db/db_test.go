@@ -13,6 +13,7 @@ func openAt(t *testing.T, files ...string) *sql.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
+	database.SetMaxOpenConns(1)
 	t.Cleanup(func() { database.Close() })
 	for i, name := range files {
 		text, err := migrations.ReadFile("migrations/" + name)
@@ -35,5 +36,20 @@ func TestMigrationChecksLinks(t *testing.T) {
 	var servers int
 	if err := database.QueryRow(`SELECT count(*) FROM servers`).Scan(&servers); err != nil || servers != 0 {
 		t.Errorf("servers = %d, %v", servers, err)
+	}
+	var fk int
+	if err := database.QueryRow(`PRAGMA foreign_keys`).Scan(&fk); err != nil || fk != 1 {
+		t.Errorf("foreign_keys after failed migration = %d, %v", fk, err)
+	}
+}
+
+func TestOpenSetsSingleConnection(t *testing.T) {
+	database, err := Open(filepath.Join(t.TempDir(), "cloud.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	if got := database.Stats().MaxOpenConnections; got != 1 {
+		t.Errorf("MaxOpenConnections = %d, want 1", got)
 	}
 }

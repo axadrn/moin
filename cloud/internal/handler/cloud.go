@@ -45,13 +45,8 @@ func (c *Cloud) signedIn(r *http.Request) (model.Workspace, bool) {
 	if err != nil {
 		return model.Workspace{}, false
 	}
-	space, err := c.store.SessionWorkspace(cookie.Value)
+	space, err := c.store.SessionWorkspace(cookie.Value, "browser")
 	return space, err == nil
-}
-
-func (c *Cloud) HasSession(r *http.Request) bool {
-	_, ok := c.signedIn(r)
-	return ok
 }
 
 func (c *Cloud) startSession(w http.ResponseWriter, r *http.Request, mail, next string) {

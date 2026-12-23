@@ -36,18 +36,14 @@ type Config struct {
 }
 
 type RenderConfig struct {
-	AppURL         string
-	Development    bool
-	UmamiWebsiteID string
-	UmamiHost      string
+	AppURL      string
+	Development bool
 }
 
 func Load() (*Config, error) {
 	cfg := &Config{
 		RenderConfig: RenderConfig{
-			AppURL:         env("APP_URL", ""),
-			UmamiWebsiteID: env("UMAMI_WEBSITE_ID", ""),
-			UmamiHost:      env("UMAMI_HOST", ""),
+			AppURL: env("APP_URL", ""),
 		},
 		Port:                env("PORT", "8090"),
 		Database:            env("DATABASE_FILE", "data/cloud.db"),

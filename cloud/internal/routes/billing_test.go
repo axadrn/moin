@@ -143,11 +143,15 @@ func TestSubscribe(t *testing.T) {
 	}
 
 	fake.subscription("sub_1", "cus_1", "canceled", "price_yearly", "prod_cloud", space.ID, end)
-	for range 2 {
-		if status := sendEvent(t, server, webhookSecret, "customer.subscription.deleted", map[string]any{"id": "sub_1"}); status != http.StatusNoContent {
-			t.Fatalf("deleted event: %d", status)
-		}
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Go(func() {
+			if status := sendEvent(t, server, webhookSecret, "customer.subscription.deleted", map[string]any{"id": "sub_1"}); status != http.StatusNoContent {
+				t.Errorf("deleted event: %d", status)
+			}
+		})
 	}
+	wg.Wait()
 	if space, _ = store.Workspace(space.ID); space.Status != "ended" {
 		t.Errorf("after the end: %+v", space)
 	}
@@ -203,8 +207,8 @@ func TestCLIBilling(t *testing.T) {
 
 	postJSON(t, cli, server.URL+"/api/cloud/billing", token, map[string]string{"interval": "weekly"}, http.StatusBadRequest, nil)
 
-	if err := store.SetBilling(space.ID, service.Billing{Status: "paid", Customer: "cus_1", Subscription: "sub_1", PaidUntil: time.Now().Add(30 * 24 * time.Hour)}); err != nil {
-		t.Fatal(err)
+	if changed, err := store.SetBilling(space.ID, service.Billing{Status: "paid", Customer: "cus_1", Subscription: "sub_1", PaidUntil: time.Now().Add(30 * 24 * time.Hour)}); err != nil || !changed {
+		t.Fatalf("SetBilling trial->paid = %v, %v", changed, err)
 	}
 	answer.URL = ""
 	postJSON(t, cli, server.URL+"/api/cloud/billing", token, nil, http.StatusOK, &answer)
@@ -212,8 +216,11 @@ func TestCLIBilling(t *testing.T) {
 		t.Fatalf("paid billing URL = %q, portal = %v, want portal URL with /done return", answer.URL, fake.portal)
 	}
 
-	if err := store.SetBilling(space.ID, service.Billing{Status: "ended", Customer: "cus_1", Subscription: "sub_1"}); err != nil {
-		t.Fatal(err)
+	if changed, err := store.SetBilling(space.ID, service.Billing{Status: "ended", Customer: "cus_1", Subscription: "sub_1"}); err != nil || !changed {
+		t.Fatalf("SetBilling paid->ended = %v, %v", changed, err)
+	}
+	if changed, err := store.SetBilling(space.ID, service.Billing{Status: "ended", Customer: "cus_1", Subscription: "sub_1"}); err != nil || changed {
+		t.Fatalf("SetBilling ended->ended = %v, %v", changed, err)
 	}
 	answer.URL = ""
 	postJSON(t, cli, server.URL+"/api/cloud/billing", token, nil, http.StatusOK, &answer)
@@ -221,7 +228,7 @@ func TestCLIBilling(t *testing.T) {
 		t.Errorf("ended checkout = %q, customer = %q", answer.URL, fake.checkout.Get("customer"))
 	}
 
-	if err := store.SetBilling(space.ID, service.Billing{Status: "paid", Customer: "", Subscription: ""}); err != nil {
+	if _, err := store.SetBilling(space.ID, service.Billing{Status: "paid", Customer: "", Subscription: ""}); err != nil {
 		t.Fatal(err)
 	}
 	postJSON(t, cli, server.URL+"/api/cloud/billing", token, nil, http.StatusConflict, nil)

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -95,11 +96,16 @@ func run() error {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	cloudDone := make(chan struct{})
-	go func() { cloudService.Run(ctx); close(cloudDone) }()
-	go cleanUp(ctx, store)
+	ctx, cancel := context.WithCancel(ctx)
+	var wg sync.WaitGroup
+	defer func() {
+		cancel()
+		wg.Wait()
+	}()
+	wg.Go(func() { cloudService.Run(ctx) })
+	wg.Go(func() { cleanUp(ctx, store) })
 	if cloud.Backups != nil {
-		go cloud.Backups.Run(ctx)
+		wg.Go(func() { cloud.Backups.Run(ctx) })
 	}
 	failed := make(chan error, 1)
 	go func() { failed <- server.ListenAndServe() }()
@@ -108,12 +114,13 @@ func run() error {
 		return fmt.Errorf("serve HTTP: %w", err)
 	case <-ctx.Done():
 	}
-	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
+	shutdown, cancelShutdown := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelShutdown()
 	if err := server.Shutdown(shutdown); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		return fmt.Errorf("shut down HTTP server: %w", err)
 	}
-	<-cloudDone
+	cancel()
+	wg.Wait()
 	slog.Info("api stopped")
 	return nil
 }

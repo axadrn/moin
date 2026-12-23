@@ -25,14 +25,14 @@ func (s *Store) StartSession(userID, kind string) (string, error) {
 	return token, err
 }
 
-func (s *Store) SessionWorkspace(token string) (model.Workspace, error) {
+func (s *Store) SessionWorkspace(token, kind string) (model.Workspace, error) {
 	if token == "" {
 		return model.Workspace{}, ErrNotFound
 	}
 	now := time.Now()
 	space, err := s.one(`SELECT `+columns+` FROM `+from+`
 		JOIN sessions ON sessions.user_id = users.id
-		WHERE sessions.token_hash = ? AND sessions.expires > ?`, hash(token), now.Unix())
+		WHERE sessions.token_hash = ? AND sessions.kind = ? AND sessions.expires > ?`, hash(token), kind, now.Unix())
 	if err != nil {
 		return space, err
 	}
