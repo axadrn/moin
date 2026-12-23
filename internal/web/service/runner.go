@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"errors"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -23,7 +24,7 @@ type Runner struct {
 	ctx      context.Context
 	binary   string
 	commands []runner.Command
-	onChange func()
+	onChange func(args []string, ok bool)
 
 	mu           sync.Mutex
 	nextID       int
@@ -31,7 +32,7 @@ type Runner struct {
 	runs         map[string]*runEntry
 }
 
-func (r *Runner) SetOnChange(fn func()) {
+func (r *Runner) SetOnChange(fn func(args []string, ok bool)) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.onChange = fn
@@ -40,6 +41,7 @@ func (r *Runner) SetOnChange(fn func()) {
 type runEntry struct {
 	id        string
 	line      string
+	args      []string
 	reads     bool
 	proc      *runner.Process
 	startedAt time.Time
@@ -88,6 +90,7 @@ func (r *Runner) Start(args []string) (model.RunSnapshot, error) {
 	entry := &runEntry{
 		id:        id,
 		line:      line,
+		args:      slices.Clone(args),
 		reads:     command.Reads,
 		proc:      proc,
 		startedAt: time.Now(),
@@ -106,10 +109,21 @@ func (r *Runner) Start(args []string) (model.RunSnapshot, error) {
 
 func (r *Runner) pump(entry *runEntry) {
 	for ev := range entry.proc.Events() {
-		var changed func()
 		r.mu.Lock()
 		switch {
 		case ev.Ended:
+			var changed func(args []string, ok bool)
+			var args []string
+			ok := ev.Err == nil
+			if !entry.reads && r.onChange != nil {
+				changed = r.onChange
+				args = entry.args
+			}
+			r.mu.Unlock()
+			if changed != nil {
+				changed(args, ok)
+			}
+			r.mu.Lock()
 			entry.ended = true
 			entry.took = time.Since(entry.startedAt)
 			entry.pending = nil
@@ -118,9 +132,6 @@ func (r *Runner) pump(entry *runEntry) {
 			}
 			if r.activeChange == entry.id {
 				r.activeChange = ""
-			}
-			if !entry.reads && r.onChange != nil {
-				changed = r.onChange
 			}
 			r.broadcastLocked(entry, model.Event{
 				Kind:   "ended",
@@ -147,9 +158,6 @@ func (r *Runner) pump(entry *runEntry) {
 			r.broadcastLocked(entry, model.Event{Kind: "output", Line: ev.Output})
 		}
 		r.mu.Unlock()
-		if changed != nil {
-			changed()
-		}
 	}
 }
 

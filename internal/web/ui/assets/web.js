@@ -9,8 +9,10 @@
   let pageApp = root.dataset.pageApp || "";
   const binName = root.dataset.binaryName || "moin";
   const detailPane = document.getElementById("detail-pane");
+  const sectionPane = document.getElementById("section-pane");
   let detailAbort = null;
   let detailLazyAbort = null;
+  let sectionAbort = null;
 
   const toastEl = document.getElementById("web-toast");
   const toastDot = toastEl?.querySelector("[data-toast-dot]");
@@ -66,6 +68,7 @@
   let activeRunModal = true;
   let autoConfirmRunId = "";
   let cancelledRunId = "";
+  let pendingReload = false;
   let stream = null;
   let activeModal = null;
   let activeConfirm = null;
@@ -94,6 +97,9 @@
       "app deploy",
       "app history",
       "app update",
+      "app restart",
+      "app start",
+      "app stop",
       "server add",
       "server update",
       "server secure",
@@ -102,6 +108,16 @@
       "backup download",
     ]);
     return heavy.has(joined);
+  }
+
+  function isStructuralMutation(args) {
+    const joined = (args || []).slice(0, 2).join(" ");
+    return new Set([
+      "app rm",
+      "app deploy",
+      "server add",
+      "server rm",
+    ]).has(joined);
   }
 
   async function copyText(text, btn) {
@@ -199,6 +215,10 @@
       api("/api/runs/" + encodeURIComponent(runId) + "/cancel", { method: "POST" }).catch(() => {});
     }
     if (outputDialog?.open) outputDialog.close();
+    if (pendingReload) {
+      pendingReload = false;
+      location.assign(refreshURL());
+    }
   }
 
   function connectRun(id, line, args = [], reads = false) {
@@ -244,6 +264,9 @@
       if (stream !== es) return;
       const data = JSON.parse(event.data);
       appendLine(data.line);
+      if (!activeRunModal && toastText && data.line.trim()) {
+        toastText.textContent = data.line.trim();
+      }
     });
 
     es.addEventListener("question", (event) => {
@@ -269,10 +292,6 @@
     };
   }
 
-  function isQuietOutput(lines) {
-    return lines.every((line) => line === "" || line.startsWith("→ ") || line.startsWith("✓ "));
-  }
-
   function lastSummaryLine(lines, fallback) {
     for (let i = lines.length - 1; i >= 0; i--) {
       const line = lines[i].trim();
@@ -287,12 +306,84 @@
     return url.pathname + url.search;
   }
 
+  function withRefreshParam(rawUrl) {
+    const url = new URL(rawUrl, location.origin);
+    url.searchParams.set("refresh", "1");
+    return url.pathname + url.search;
+  }
+
+  function activePartialUrl() {
+    const active = document.querySelector("[data-master-item][aria-current=\"true\"][data-partial-url]");
+    if (active?.dataset.partialUrl) return active.dataset.partialUrl;
+    if (pageServer && pageApp) {
+      return "/partials/apps/" + encodeURIComponent(pageServer) + "/" + encodeURIComponent(pageApp);
+    }
+    if (pageServer) {
+      return "/partials/servers/" + encodeURIComponent(pageServer);
+    }
+    return "";
+  }
+
+  async function refreshSectionPane(rawUrl) {
+    if (!sectionPane || !rawUrl) return;
+    sectionAbort?.abort();
+    const controller = new AbortController();
+    sectionAbort = controller;
+    sectionPane.setAttribute("aria-busy", "true");
+    try {
+      const res = await api(withRefreshParam(rawUrl), { signal: controller.signal });
+      const html = await res.text();
+      if (sectionAbort !== controller) return;
+      sectionPane.innerHTML = html;
+      loadLazyPartials(sectionPane, null);
+    } catch (err) {
+      if (err.name === "AbortError" || sectionAbort !== controller) return;
+      showToast("failed", err.message || "Could not refresh view", false, true);
+    } finally {
+      if (sectionAbort === controller) {
+        sectionPane.removeAttribute("aria-busy");
+        sectionAbort = null;
+      }
+    }
+  }
+
+  function refreshActiveView(args) {
+    if (isStructuralMutation(args)) {
+      if (outputDialog?.open) {
+        pendingReload = true;
+        return;
+      }
+      location.assign(refreshURL());
+      return;
+    }
+    if (detailPane) {
+      const url = activePartialUrl();
+      if (url) {
+        loadDetailPartial(withRefreshParam(url));
+        return;
+      }
+    }
+    if (sectionPane?.dataset.refreshUrl) {
+      refreshSectionPane(sectionPane.dataset.refreshUrl);
+      return;
+    }
+    if (location.pathname === "/backups") {
+      refreshSectionPane("/partials/backups" + location.search);
+      return;
+    }
+    if (location.pathname === "/cloud") {
+      refreshSectionPane("/partials/cloud" + location.search);
+    }
+  }
+
   function finishRun(errText, tookMs, reads, lines, lineTitle, runId = "") {
+    const args = activeRunArgs;
     closeStream();
     sessionStorage.removeItem("moin-web-run");
     autoConfirmRunId = "";
     activeRunId = "";
     activeRunReads = false;
+    activeRunArgs = [];
     if (askDialog?.open) askDialog.close();
     const took = tookMs ? " · " + (tookMs / 1000).toFixed(1) + "s" : "";
 
@@ -314,10 +405,8 @@
     setOutputState("live", "done" + took, reads);
     const summary = lastSummaryLine(lines, "Done" + took);
     showToast("live", summary, true, true);
-    if (!reads && isQuietOutput(lines) && lines.length > 0 && !outputDialog?.open) {
-      setTimeout(() => location.assign(refreshURL()), 450);
-    } else if (!reads && !activeRunModal && !outputDialog?.open) {
-      setTimeout(() => location.assign(refreshURL()), 450);
+    if (!reads) {
+      refreshActiveView(args);
     }
   }
 

@@ -80,16 +80,17 @@ type ServerView struct {
 }
 
 type AppView struct {
-	Server    string
-	Name      string
-	Deploy    int
-	State     string
-	Running   bool
-	Stopped   bool
-	Addresses []string
-	Password  bool
-	Catalog   string
-	Version   string
+	Server       string
+	Name         string
+	Deploy       int
+	State        string
+	Running      bool
+	Stopped      bool
+	NeedsRestart bool
+	Addresses    []string
+	Password     bool
+	Catalog      string
+	Version      string
 }
 
 type SnapshotView struct {

@@ -846,6 +846,14 @@ templ appDetailPlaceholder(app model.AppView) {
 
 templ appDetailBody(d model.AppDetail, withActions bool) {
 	@detailErrors(d.Errors)
+	if d.App.NeedsRestart {
+		@components.Notice(components.NoticeProps{
+			State: components.StateWaiting,
+			Title: "Env changes saved. Restart to apply.",
+		}) {
+			@compactConfirmButton("Restart", restartAppConfirm(d.App.Server, d.App.Name))
+		}
+	}
 	@components.Card(components.CardProps{Title: d.App.Name, Action: cardAction(withActions, appDetailActions(d.App))}) {
 		@components.Values() {
 			@components.Value(components.ValueProps{Name: "State"}) {
@@ -1179,18 +1187,20 @@ templ AppBackupsCard(server, app string, ab model.AppBackups) {
 templ BackupsPage(p BackupsPageProps) {
 	@webShell(p.PageProps, "Backups") {
 		@components.Header(components.HeaderProps{Title: "Backups"})
-		if p.Loading {
-			<div data-lazy-partial={ p.LazyURL }>
-				@components.Card(components.CardProps{Title: "Backups"}) {
-					<div class="moin-row" data-gap="2">
-						@components.Dot(components.DotProps{State: components.StateRunning})
-						<span class="moin-small moin-muted">Loading backups…</span>
-					</div>
-				}
-			</div>
-		} else {
-			@BackupsContent(p.Overview, p.Selected)
-		}
+		<div id="section-pane" data-refresh-url={ backupsRefreshURL(p.LazyURL) }>
+			if p.Loading {
+				<div data-lazy-partial={ p.LazyURL }>
+					@components.Card(components.CardProps{Title: "Backups"}) {
+						<div class="moin-row" data-gap="2">
+							@components.Dot(components.DotProps{State: components.StateRunning})
+							<span class="moin-small moin-muted">Loading backups…</span>
+						</div>
+					}
+				</div>
+			} else {
+				@BackupsContent(p.Overview, p.Selected)
+			}
+		</div>
 	}
 }
 
@@ -1465,18 +1475,20 @@ templ CloudPage(p CloudPageProps) {
 				@confirmButton("Logout", logoutCloudConfirm())
 			}
 		}
-		if p.Loading {
-			<div data-lazy-partial={ p.LazyURL }>
-				@components.Card(components.CardProps{Title: build.Name + " cloud"}) {
-					<div class="moin-row" data-gap="2">
-						@components.Dot(components.DotProps{State: components.StateRunning})
-						<span class="moin-small moin-muted">{ "Loading " + build.Name + " cloud…" }</span>
-					</div>
-				}
-			</div>
-		} else {
-			@CloudContent(p.Cloud, p.Selected)
-		}
+		<div id="section-pane" data-refresh-url={ cloudRefreshURL(p.LazyURL, p.Selected) }>
+			if p.Loading {
+				<div data-lazy-partial={ p.LazyURL }>
+					@components.Card(components.CardProps{Title: build.Name + " cloud"}) {
+						<div class="moin-row" data-gap="2">
+							@components.Dot(components.DotProps{State: components.StateRunning})
+							<span class="moin-small moin-muted">{ "Loading " + build.Name + " cloud…" }</span>
+						</div>
+					}
+				</div>
+			} else {
+				@CloudContent(p.Cloud, p.Selected)
+			}
+		</div>
 	}
 }
 
@@ -1949,7 +1961,7 @@ func addDomainModal(server, app string) actionModal {
 func setEnvModal(server, app string) actionModal {
 	return actionModal{
 		Title:   "Set env var",
-		Note:    "You'll enter the secret value privately in the next step.",
+		Note:    "Saves the secret privately without restarting. Restart the app when you're ready.",
 		Context: app + " · " + server,
 		Submit:  "Continue",
 		Command: []string{"env", "set"},
@@ -2287,6 +2299,23 @@ func removeFollowConfirm(server, app string) confirmSpec {
 		Submit: "Stop following",
 		Args:   []string{"follow", "rm", "--app", app, "--server", server},
 	}
+}
+
+func backupsRefreshURL(lazyURL string) string {
+	if lazyURL != "" {
+		return lazyURL
+	}
+	return "/partials/backups"
+}
+
+func cloudRefreshURL(lazyURL, selected string) string {
+	if lazyURL != "" {
+		return lazyURL
+	}
+	if selected != "" {
+		return "/partials/cloud?server=" + url.QueryEscape(selected)
+	}
+	return "/partials/cloud"
 }
 
 func activeRunID(run *model.RunSnapshot) string {

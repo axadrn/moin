@@ -77,5 +77,16 @@ func (a *apps) saveEnv(app string, change func(env map[string]string)) (EnvSaved
 	if saved.None() {
 		return saved, nil
 	}
-	return saved, writeEnv(a.envFile(app), next)
+	if err := writeEnv(a.envFile(app), next); err != nil {
+		return saved, err
+	}
+	if saved.Live {
+		if err := a.change(app, func(state *App) error {
+			state.NeedsRestart = true
+			return nil
+		}); err != nil {
+			return saved, err
+		}
+	}
+	return saved, nil
 }

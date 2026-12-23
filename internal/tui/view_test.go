@@ -246,3 +246,24 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 	m.tab = cloudTab
 	assertHas("Cloud", labels(), []string{"Connect server", "Disconnect server", "Billing", "Logout"})
 }
+
+func TestAppFactsShowsPendingRestartBanner(t *testing.T) {
+	m := testModel()
+	text := ansi.Strip(strings.Join(m.appFacts(m.servers[0].status.Apps[0], 80), "\n"))
+	if strings.Contains(text, "Pending env changes") {
+		t.Fatalf("did not expect pending env banner: %s", text)
+	}
+
+	m.pendingRestart[m.selected] = true
+	text = ansi.Strip(strings.Join(m.appFacts(m.servers[0].status.Apps[0], 80), "\n"))
+	if !strings.Contains(text, "Pending env changes — restart to apply") {
+		t.Fatalf("expected pending env banner from local state: %s", text)
+	}
+
+	delete(m.pendingRestart, m.selected)
+	m.servers[0].status.Apps[0].NeedsRestart = true
+	text = ansi.Strip(strings.Join(m.appFacts(m.servers[0].status.Apps[0], 80), "\n"))
+	if !strings.Contains(text, "Pending env changes — restart to apply") {
+		t.Fatalf("expected pending env banner from daemon status: %s", text)
+	}
+}

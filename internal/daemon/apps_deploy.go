@@ -368,6 +368,7 @@ func (a *apps) startDeploy(ctx context.Context, b *backups, d *deployRun) error 
 	}
 	err = a.change(start.App, func(state *App) error {
 		state.Current = start.Number
+		state.NeedsRestart = false
 		return nil
 	})
 	if err != nil {

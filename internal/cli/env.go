@@ -104,7 +104,7 @@ func envSet(ctx context.Context, c *Call) error {
 	if err := sshJSON(ctx, server, []string{"env", "set", app, name}, strings.NewReader(value), &saved); err != nil {
 		return err
 	}
-	return startWithEnv(ctx, server, app, saved, stdout)
+	return startWithEnv(server, app, saved, stdout)
 }
 
 func envSetFile(ctx context.Context, c *Call, app, file string, stdin io.Reader, stdout io.Writer) error {
@@ -143,7 +143,7 @@ func envSetFile(ctx context.Context, c *Call, app, file string, stdin io.Reader,
 	if err := sshJSON(ctx, server, []string{"env", "set-file", app}, bytes.NewReader(text), &saved); err != nil {
 		return err
 	}
-	return startWithEnv(ctx, server, app, saved, stdout)
+	return startWithEnv(server, app, saved, stdout)
 }
 
 func envRm(ctx context.Context, c *Call) error {
@@ -162,7 +162,7 @@ func envRm(ctx context.Context, c *Call) error {
 		if err := sshJSON(ctx, server, []string{"env", "rm", app, name}, nil, &saved); err != nil {
 			return err
 		}
-		return startWithEnv(ctx, server, app, saved, stdout)
+		return startWithEnv(server, app, saved, stdout)
 	})
 }
 
@@ -202,7 +202,7 @@ func readEnvValue(ctx context.Context, stdin io.Reader, name string) (string, er
 	return value, nil
 }
 
-func startWithEnv(ctx context.Context, server, app string, saved daemon.EnvSaved, stdout io.Writer) error {
+func startWithEnv(server, app string, saved daemon.EnvSaved, stdout io.Writer) error {
 	if saved.None() {
 		fmt.Fprintln(stdout, terminal.Muted.Render("Nothing changed."))
 		return nil
@@ -213,10 +213,6 @@ func startWithEnv(ctx context.Context, server, app string, saved daemon.EnvSaved
 		return nil
 	}
 	done(stdout, "Saved. It %s", saved.Change)
-	result, err := streamDeploy(ctx, server, []string{"restart", app}, nil, stdout, "starting "+app+" with the new env")
-	if err != nil {
-		return err
-	}
-	done(stdout, "%s runs v%d with it", app, result.Deploy)
+	hint(stdout, "Restart "+app+" to apply:", build.Name+" app restart --app "+app+" --server "+server)
 	return nil
 }

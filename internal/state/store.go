@@ -38,6 +38,7 @@ type Store struct {
 	mu              sync.Mutex
 	gen             uint64
 	refreshing      map[string]bool
+	pendingRestart  map[string]bool
 	overview        cached[Overview]
 	backupsOverview cached[Overview]
 	cloud           cached[CloudView]
@@ -50,11 +51,60 @@ type Store struct {
 
 func NewStore(opts Options) *Store {
 	return &Store{
-		opts:       opts,
-		refreshing: map[string]bool{},
-		servers:    map[string]cached[ServerDetail]{},
-		apps:       map[string]cached[AppDetail]{},
-		appBackups: map[string]cached[AppBackups]{},
+		opts:           opts,
+		refreshing:     map[string]bool{},
+		pendingRestart: map[string]bool{},
+		servers:        map[string]cached[ServerDetail]{},
+		apps:           map[string]cached[AppDetail]{},
+		appBackups:     map[string]cached[AppBackups]{},
+	}
+}
+
+func (s *Store) SetPendingRestart(server, app string, pending bool) {
+	if server == "" || app == "" {
+		return
+	}
+	key := server + "/" + app
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if pending {
+		s.pendingRestart[key] = true
+		return
+	}
+	delete(s.pendingRestart, key)
+}
+
+func (s *Store) applyAppPendingLocked(app *AppView) {
+	if s.pendingRestart[app.Server+"/"+app.Name] {
+		app.NeedsRestart = true
+	}
+}
+
+func (s *Store) applyServerPendingLocked(sv *ServerView) {
+	if len(sv.Apps) == 0 {
+		return
+	}
+	apps := slices.Clone(sv.Apps)
+	for i := range apps {
+		s.applyAppPendingLocked(&apps[i])
+	}
+	sv.Apps = apps
+}
+
+func (s *Store) applyOverviewPendingLocked(out *Overview) {
+	if len(out.Servers) > 0 {
+		servers := slices.Clone(out.Servers)
+		for i := range servers {
+			s.applyServerPendingLocked(&servers[i])
+		}
+		out.Servers = servers
+	}
+	if len(out.Apps) > 0 {
+		apps := slices.Clone(out.Apps)
+		for i := range apps {
+			s.applyAppPendingLocked(&apps[i])
+		}
+		out.Apps = apps
 	}
 }
 
@@ -92,11 +142,13 @@ func (s *Store) CachedAppDetail(server, app string) (AppDetail, bool) {
 	s.mu.Lock()
 	hit, ok := s.apps[key]
 	abHit, abOK := s.appBackups[key]
-	s.mu.Unlock()
 	if !ok || hit.at.IsZero() {
+		s.mu.Unlock()
 		return AppDetail{}, false
 	}
 	detail := hit.value
+	s.applyAppPendingLocked(&detail.App)
+	s.mu.Unlock()
 	if abOK && !abHit.at.IsZero() && abHit.value.Error == "" {
 		detail.Every = abHit.value.Every
 		detail.Keep = abHit.value.Keep
@@ -123,11 +175,14 @@ func (s *Store) CachedOverview(withBackups bool) (Overview, bool) {
 	if withBackups {
 		hit = s.backupsOverview
 	}
-	s.mu.Unlock()
 	if hit.at.IsZero() {
+		s.mu.Unlock()
 		return Overview{}, false
 	}
-	return hit.value, true
+	out := hit.value
+	s.applyOverviewPendingLocked(&out)
+	s.mu.Unlock()
+	return out, true
 }
 
 func (s *Store) CachedCloud() (CloudView, bool) {
@@ -143,11 +198,14 @@ func (s *Store) CachedCloud() (CloudView, bool) {
 func (s *Store) CachedServerDetail(server string) (ServerDetail, bool) {
 	s.mu.Lock()
 	hit, ok := s.servers[server]
-	s.mu.Unlock()
 	if !ok || hit.at.IsZero() {
+		s.mu.Unlock()
 		return ServerDetail{}, false
 	}
-	return hit.value, true
+	detail := hit.value
+	s.applyServerPendingLocked(&detail.Server)
+	s.mu.Unlock()
+	return detail, true
 }
 
 func (s *Store) serverList() ([]string, error) {
@@ -208,8 +266,10 @@ func (s *Store) Overview(ctx context.Context, withBackups, force bool) Overview 
 					s.fetchOverview(bgCtx, withBackups)
 				})
 			}
+			out := hit.value
+			s.applyOverviewPendingLocked(&out)
 			s.mu.Unlock()
-			return hit.value
+			return out
 		}
 		s.mu.Unlock()
 	}
@@ -267,6 +327,7 @@ func (s *Store) fetchOverview(ctx context.Context, withBackups bool) Overview {
 			s.overview = cached[Overview]{value: out, at: now}
 		}
 	}
+	s.applyOverviewPendingLocked(&out)
 	s.mu.Unlock()
 	return out
 }
@@ -331,16 +392,17 @@ func ServerViewFromStatus(name string, status daemon.Status, err error, latest s
 
 func AppViewFromStatus(server string, app daemon.AppStatus) AppView {
 	return AppView{
-		Server:    server,
-		Name:      app.Name,
-		Deploy:    app.Deploy,
-		State:     app.State(),
-		Running:   app.Running,
-		Stopped:   app.Stopped,
-		Addresses: app.Addresses,
-		Password:  app.Password,
-		Catalog:   app.Catalog,
-		Version:   app.Version,
+		Server:       server,
+		Name:         app.Name,
+		Deploy:       app.Deploy,
+		State:        app.State(),
+		Running:      app.Running,
+		Stopped:      app.Stopped,
+		NeedsRestart: app.NeedsRestart,
+		Addresses:    app.Addresses,
+		Password:     app.Password,
+		Catalog:      app.Catalog,
+		Version:      app.Version,
 	}
 }
 
@@ -499,8 +561,10 @@ func (s *Store) ServerDetail(ctx context.Context, server string, force bool) (Se
 					_, _ = s.fetchServerDetail(bgCtx, server, false)
 				})
 			}
+			detail := hit.value
+			s.applyServerPendingLocked(&detail.Server)
 			s.mu.Unlock()
-			return hit.value, nil
+			return detail, nil
 		}
 		s.mu.Unlock()
 	}
@@ -662,6 +726,7 @@ func (s *Store) fetchServerDetail(ctx context.Context, server string, force bool
 	if s.gen == gen {
 		s.servers[server] = cached[ServerDetail]{value: detail, at: now}
 	}
+	s.applyServerPendingLocked(&detail.Server)
 	s.mu.Unlock()
 	return detail, nil
 }
@@ -685,8 +750,9 @@ func (s *Store) AppDetail(ctx context.Context, server, app string, force bool) (
 					_, _ = s.fetchAppDetail(bgCtx, server, app, false)
 				})
 			}
-			s.mu.Unlock()
 			detail := hit.value
+			s.applyAppPendingLocked(&detail.App)
+			s.mu.Unlock()
 			if abOK && !abHit.at.IsZero() && abHit.value.Error == "" {
 				detail.Every = abHit.value.Every
 				detail.Keep = abHit.value.Keep
@@ -864,6 +930,7 @@ func (s *Store) fetchAppDetail(ctx context.Context, server, app string, force bo
 	if s.gen == gen {
 		s.apps[key] = cached[AppDetail]{value: detail, at: now}
 	}
+	s.applyAppPendingLocked(&detail.App)
 	s.mu.Unlock()
 	return detail, nil
 }

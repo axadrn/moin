@@ -43,6 +43,7 @@ type model struct {
 	facts           map[appKey]*facts
 	appDetails      map[appKey]*appDetailState
 	serverDetails   map[string]*serverDetailState
+	pendingRestart  map[appKey]bool
 	detailGen       int
 
 	catalog       []state.CatalogEntry
@@ -111,13 +112,14 @@ type serverDetailState struct {
 
 func newModel(ctx context.Context, cli CLI) *model {
 	m := &model{
-		ctx:           ctx,
-		cli:           cli,
-		width:         80,
-		height:        24,
-		facts:         map[appKey]*facts{},
-		appDetails:    map[appKey]*appDetailState{},
-		serverDetails: map[string]*serverDetailState{},
+		ctx:            ctx,
+		cli:            cli,
+		width:          80,
+		height:         24,
+		facts:          map[appKey]*facts{},
+		appDetails:     map[appKey]*appDetailState{},
+		serverDetails:  map[string]*serverDetailState{},
+		pendingRestart: map[appKey]bool{},
 	}
 	for _, name := range cli.Servers {
 		m.servers = append(m.servers, server{name: name})
@@ -373,4 +375,8 @@ func (m *model) selectedAppDetail() (*appDetailState, bool) {
 func (m *model) selectedServerDetail() (*serverDetailState, bool) {
 	d, ok := m.serverDetails[m.selectedServer]
 	return d, ok && d.loaded
+}
+
+func (m *model) needsRestart(key appKey, app daemon.AppStatus) bool {
+	return app.NeedsRestart || m.pendingRestart[key]
 }

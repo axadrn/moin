@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/axadrn/moin/internal/runner"
 	"github.com/axadrn/moin/internal/ui/terminal"
+	"github.com/charmbracelet/x/ansi"
 )
 
 const keptOutput = 10000
@@ -196,6 +197,9 @@ func (m *model) gotEnded(msg endedMsg) tea.Cmd {
 	if m.asking != nil && m.asking.run == r {
 		m.asking = nil
 	}
+	if r.err == nil && !r.cancelled() && r.job != nil {
+		m.trackPendingRestart(r.job)
+	}
 	var back tea.Cmd
 	switch {
 	case r == m.background && r.cancelled():
@@ -216,14 +220,39 @@ func (m *model) gotEnded(msg endedMsg) tea.Cmd {
 	m.facts = map[appKey]*facts{}
 	m.appDetails = map[appKey]*appDetailState{}
 	m.serverDetails = map[string]*serverDetailState{}
-	return tea.Batch(m.askAll(), m.askSelectedDetail(), back)
+	var cloudCmd tea.Cmd
+	if m.tab == cloudTab {
+		cloudCmd = m.askCloud()
+	}
+	return tea.Batch(m.askAll(), m.askSelectedDetail(), cloudCmd, back)
+}
+
+func (m *model) trackPendingRestart(j *job) {
+	if len(j.command.Words) < 2 {
+		return
+	}
+	key := appKey{server: j.flags["server"], app: j.flags["app"]}
+	if key.server == "" || key.app == "" {
+		return
+	}
+	switch strings.Join(j.command.Words[:2], " ") {
+	case "env set", "env rm":
+		m.pendingRestart[key] = true
+	case "app restart", "app start", "app deploy", "app rollback":
+		delete(m.pendingRestart, key)
+	}
 }
 
 func quiet(lines []string) bool {
 	for _, line := range lines {
-		if line != "" && !strings.HasPrefix(line, terminal.SymbolStep+" ") && !strings.HasPrefix(line, terminal.SymbolDone+" ") {
-			return false
+		plain := ansi.Strip(line)
+		if plain == "" || strings.HasPrefix(plain, terminal.SymbolStep+" ") || strings.HasPrefix(plain, terminal.SymbolDone+" ") {
+			continue
 		}
+		if strings.HasPrefix(plain, "  Restart ") || strings.Contains(plain, "starts with it on its first deploy:") {
+			continue
+		}
+		return false
 	}
 	return true
 }

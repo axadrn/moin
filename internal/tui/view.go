@@ -434,6 +434,10 @@ func (m *model) appFacts(app daemon.AppStatus, width int) []string {
 		lines = append(lines, "")
 		lines = append(lines, terminal.Hang(terminal.Failed(""), app.Name+" crashed. Press enter and pick Logs", width)...)
 	}
+	if m.needsRestart(m.selected, app) {
+		lines = append(lines, "")
+		lines = append(lines, terminal.Wrap(terminal.Warn("Pending env changes — restart to apply"), width)...)
+	}
 	lines = append(lines, "", fact("Server", m.selected.server))
 	addresses := app.Addresses
 	if len(addresses) == 0 {
