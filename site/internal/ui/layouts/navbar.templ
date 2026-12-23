@@ -13,7 +13,9 @@ const GitHubURL = "https://github.com/" + model.Repo
 
 func navLinks(path string) []components.BarLink {
 	return []components.BarLink{
-		{Label: "Docs", Href: "/docs", Current: strings.HasPrefix(path, "/docs")},
+		{Label: "Docs", Href: "/docs", Current: strings.HasPrefix(path, "/docs") && !strings.HasPrefix(path, "/docs/basics") && !strings.HasPrefix(path, "/docs/guides")},
+		{Label: "Basics", Href: "/docs/basics/from-zero-to-live", Current: strings.HasPrefix(path, "/docs/basics")},
+		{Label: "Guides", Href: "/docs/guides/deploy-nextjs", Current: strings.HasPrefix(path, "/docs/guides")},
 		{Label: "Catalog", Href: "/catalog", Current: strings.HasPrefix(path, "/catalog")},
 		{Label: "Pricing", Href: "/#pricing"},
 	}

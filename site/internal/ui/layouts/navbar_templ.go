@@ -22,7 +22,9 @@ const GitHubURL = "https://github.com/" + model.Repo
 
 func navLinks(path string) []components.BarLink {
 	return []components.BarLink{
-		{Label: "Docs", Href: "/docs", Current: strings.HasPrefix(path, "/docs")},
+		{Label: "Docs", Href: "/docs", Current: strings.HasPrefix(path, "/docs") && !strings.HasPrefix(path, "/docs/basics") && !strings.HasPrefix(path, "/docs/guides")},
+		{Label: "Basics", Href: "/docs/basics/from-zero-to-live", Current: strings.HasPrefix(path, "/docs/basics")},
+		{Label: "Guides", Href: "/docs/guides/deploy-nextjs", Current: strings.HasPrefix(path, "/docs/guides")},
 		{Label: "Catalog", Href: "/catalog", Current: strings.HasPrefix(path, "/catalog")},
 		{Label: "Pricing", Href: "/#pricing"},
 	}
@@ -64,7 +66,7 @@ func Navbar() templ.Component {
 			var templ_7745c5c3_Var3 string
 			templ_7745c5c3_Var3, templ_7745c5c3_Err = templruntime.NewAttributeExpression(build.Name + " home").Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/layouts/navbar.templ`, Line: 24, Col: 77}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/layouts/navbar.templ`, Line: 26, Col: 77}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var3)
 			if templ_7745c5c3_Err != nil {
@@ -184,7 +186,7 @@ func Navbar() templ.Component {
 					var templ_7745c5c3_Var8 string
 					templ_7745c5c3_Var8, templ_7745c5c3_Err = templ.JoinStringErrs(stars)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/layouts/navbar.templ`, Line: 44, Col: 12}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/layouts/navbar.templ`, Line: 46, Col: 12}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var8))
 					if templ_7745c5c3_Err != nil {

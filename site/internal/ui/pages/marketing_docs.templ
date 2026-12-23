@@ -42,7 +42,7 @@ templ Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) {
 							@components.Icon("x")
 						}
 					</div>
-					<div class="moin-docs-tabs" role="tablist" aria-label="Documentation sections">
+					<nav class="moin-docs-tabs" aria-label="Documentation sections">
 						for _, tab := range docsTabs {
 							<a
 								class="moin-docs-tab"
@@ -52,7 +52,7 @@ templ Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) {
 								}
 							>{ tab.Name }</a>
 						}
-					</div>
+					</nav>
 					<nav class="moin-docs-list">
 						<ul class="moin-docs-links">
 							for _, item := range activeTabPages(groups, activeDocsTab(page)) {
