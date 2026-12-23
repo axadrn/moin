@@ -35,6 +35,10 @@ func TestWebServiceHelperProcess(t *testing.T) {
 		fmt.Printf("sure=%v\n", ans.Yes)
 	case "read":
 		fmt.Println("read-ok")
+	case "noop":
+		fmt.Println("Nothing changed.")
+	case "first-deploy":
+		fmt.Println("Saved. shop starts with it on its first deploy: moin app deploy")
 	case "secret":
 		for i := range 2 {
 			_ = json.NewEncoder(out).Encode(terminal.Asked(&terminal.Input{Question: fmt.Sprintf("Secret %d:", i+1), Hidden: true}))
@@ -118,9 +122,11 @@ func TestRunnerOnChangeRunsBeforeEndedEvent(t *testing.T) {
 	order := make(chan string, 4)
 	var gotArgs []string
 	var gotOK bool
-	r.SetOnChange(func(args []string, ok bool) {
+	var gotChanged bool
+	r.SetOnChange(func(args []string, ok, changed bool) {
 		gotArgs = args
 		gotOK = ok
+		gotChanged = changed
 		time.Sleep(30 * time.Millisecond)
 		order <- "onChange"
 	})
@@ -150,14 +156,65 @@ func TestRunnerOnChangeRunsBeforeEndedEvent(t *testing.T) {
 				if first != "onChange" || second != "ended" {
 					t.Fatalf("event order = %s, %s; want onChange before ended", first, second)
 				}
-				if !gotOK || len(gotArgs) != 1 || gotArgs[0] != "-test.run=TestWebServiceHelperProcess" {
-					t.Fatalf("onChange got args=%v ok=%v", gotArgs, gotOK)
+				if !gotOK || !gotChanged || len(gotArgs) != 1 || gotArgs[0] != "-test.run=TestWebServiceHelperProcess" {
+					t.Fatalf("onChange got args=%v ok=%v changed=%v", gotArgs, gotOK, gotChanged)
 				}
 				return
 			}
 		case <-deadline:
 			t.Fatal("timed out waiting for ended event")
 		}
+	}
+}
+
+func TestRunnerOnChangeDetectsNoOpOutput(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	commands := []runner.Command{
+		{Words: []string{"-test.run=TestWebServiceHelperProcess"}, Does: "Change", Reads: false},
+	}
+	for _, mode := range []string{"noop", "first-deploy"} {
+		t.Run(mode, func(t *testing.T) {
+			r := NewRunner(context.Background(), exe, commands)
+			defer r.Close()
+			var gotOK, gotChanged bool
+			r.SetOnChange(func(_ []string, ok, changed bool) {
+				gotOK = ok
+				gotChanged = changed
+			})
+			t.Setenv("MOIN_WEB_SVC_TEST", mode)
+			snap, err := r.Start([]string{"-test.run=TestWebServiceHelperProcess"}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, events, unsub, err := r.Subscribe(snap.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer unsub()
+			deadline := time.After(5 * time.Second)
+			for {
+				select {
+				case ev, ok := <-events:
+					if !ok {
+						t.Fatal("event channel closed before ended event")
+					}
+					if ev.Ended {
+						if !gotOK {
+							t.Fatalf("mode %s: ok = false, want true", mode)
+						}
+						if gotChanged {
+							t.Fatalf("mode %s: changed = true, want false", mode)
+						}
+						return
+					}
+				case <-deadline:
+					t.Fatal("timed out waiting for ended event")
+				}
+			}
+		})
 	}
 }
 

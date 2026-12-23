@@ -37,16 +37,18 @@ func testModel() *model {
 		},
 	}
 	m.selected = appKey{server: "prod-01", app: "umami"}
-	m.facts[m.selected] = &facts{
+	m.appBackups[m.selected] = &subCache[state.AppBackups]{
 		loaded: true,
 		asked:  time.Now(),
-		backups: []protocol.DatabaseBackup{
-			{
-				Database: "postgres",
-				Kind:     "postgres",
-				Backups: []protocol.Backup{
-					{ID: "20261223T120000Z", At: now, Size: 2048, Where: "bucket"},
-				},
+		value: state.AppBackups{
+			Backups: []state.BackupView{
+				state.BackupViewFromDatabase("prod-01", "umami", protocol.DatabaseBackup{
+					Database: "postgres",
+					Kind:     "postgres",
+					Backups: []protocol.Backup{
+						{ID: "20261223T120000Z", At: now, Size: 2048, Where: "bucket"},
+					},
+				}, time.Now(), m.cli.Check),
 			},
 		},
 	}
@@ -330,14 +332,8 @@ func TestSubTabSnapshots(t *testing.T) {
 		loaded: true,
 		value:  []state.DomainView{{Domain: "stats.example.com", Service: "web"}},
 	}
-	m.appBackups[m.selected] = &subCache[state.AppBackups]{
-		loaded: true,
-		value: state.AppBackups{
-			Every:   "24h",
-			Keep:    "7d",
-			Backups: m.backupViews(m.selected, m.facts[m.selected]),
-		},
-	}
+	m.appBackups[m.selected].value.Every = "24h"
+	m.appBackups[m.selected].value.Keep = "7d"
 	m.appDeploys[m.selected] = &subCache[[]state.DeployView]{
 		loaded: true,
 		value: []state.DeployView{

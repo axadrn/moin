@@ -125,14 +125,14 @@ func (m *model) rollbackChoices() []state.DeployView {
 	var out []state.DeployView
 	if entry, ok := m.appDeploys[m.selected]; ok && entry.loaded && len(entry.value) > 0 {
 		for _, dep := range entry.value {
-			if !dep.Live && dep.Number > 0 {
+			if !dep.Live && dep.Number > 0 && dep.Status != "failed" {
 				out = append(out, dep)
 			}
 		}
 	} else if known := m.facts[m.selected]; known != nil && known.loaded {
 		for _, dep := range known.deploys {
-			if !dep.Live && dep.Number > 0 {
-				out = append(out, state.DeployView{Number: dep.Number})
+			if !dep.Live && dep.Number > 0 && dep.Status != "failed" {
+				out = append(out, state.DeployView{Number: dep.Number, Status: dep.Status})
 			}
 		}
 	}
@@ -211,8 +211,11 @@ func (m *model) appActions() []detailAction {
 			act("SQL", "app sql", "app sql", true),
 			act("Exec", "app exec", "app exec", true),
 			act("Compose", "app compose", "app compose", false),
-			actDanger("Remove app", "app rm", "app rm"),
 		)
+		if app.Catalog != "" {
+			actions = append(actions, act("Update", "app update", "app update", true))
+		}
+		actions = append(actions, actDanger("Remove app", "app rm", "app rm"))
 		return actions
 	default:
 		stopStart := act("Stop", "app stop", "app stop", true)
