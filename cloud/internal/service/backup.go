@@ -38,12 +38,11 @@ type Backups struct {
 	store  *Store
 	bucket *Bucket
 	mailer Mailer
-	appURL string
 	mu     sync.Mutex
 }
 
-func NewBackups(store *Store, bucket *Bucket, mailer Mailer, appURL string) *Backups {
-	return &Backups{store: store, bucket: bucket, mailer: mailer, appURL: strings.TrimRight(appURL, "/")}
+func NewBackups(store *Store, bucket *Bucket, mailer Mailer) *Backups {
+	return &Backups{store: store, bucket: bucket, mailer: mailer}
 }
 
 type BackupRequest struct {

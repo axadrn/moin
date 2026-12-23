@@ -14,12 +14,11 @@ in iOS and macOS), not a website and not a dashboard template.
 - **Sharp corners.** Warm Vintage Inverted uses `--radius: 0px` everywhere (`--radius-sm`, `--radius-md`, `--radius-lg`, `--radius-pill` all resolve to `0px`); only status dots stay circular (`--radius-round: 9999px`).
 - **Light (Warm Vintage):** ground `#f6f4ef`, card `#fbfaf6`, text `#1c1b18`, muted surface `#ece9e1`, secondary text `#6b685f`. **Dark (Inverted):** ground `#141413`, card `#1c1b19`, text `#eae7df`, muted surface `#262522`, secondary text `#9a968b`. Both are first-class.
 - **Monochrome brand.** Color only carries meaning: green live (`#2f7d4c` light / `#63b57f` dark), amber running (`#a66d1f` light / `#d9a441` dark), red failed (`#b83b32` light / `#e06c62` dark). The primary action is inverted ink (`#1c1b18` on `#fbfaf6` in light, `#eae7df` on `#141413` in dark); every other button uses the muted surface. One primary per page.
-- **Alive.** Live dots pulse softly, running states blink, changes swap in
+- **Alive.** Live dots stay crisp and still, running states blink, changes swap in
   place without layout jumps. Reduced motion turns it off.
 - **Phone first.** Every page works with a thumb: 44 px targets, no
   sideways scrolling.
-- Real product, real output. The landing page keeps its floating pill
-  navbar.
+- Real product, real output. The landing page keeps its floating navbar.
 - **The harbor.** moin is Hamburg, and shipping containers are app
   containers. The landing page may draw that, as hand-built SVG only (no
   generated images): simple containers (a steel face and its ribs) with

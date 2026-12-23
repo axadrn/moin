@@ -82,7 +82,7 @@ func run() error {
 	}
 	if cfg.BackupsBucket != "" {
 		bucket := service.NewBucket(cfg.BackupsEndpoint, cfg.BackupsBucket, cfg.BackupsAccessKey, cfg.BackupsSecretKey)
-		cloud.Backups = service.NewBackups(store, bucket, mail, cfg.AppURL)
+		cloud.Backups = service.NewBackups(store, bucket, mail)
 	} else if !cfg.Development {
 		slog.Warn("no BACKUPS_BUCKET: no server can send a backup")
 	}

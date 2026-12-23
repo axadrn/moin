@@ -48,7 +48,7 @@ func newBackupsTest(t *testing.T) *backupsTest {
 	if err != nil && code(err) != "BucketAlreadyOwnedByYou" && code(err) != "BucketAlreadyExists" {
 		t.Fatal(err)
 	}
-	test.backups = NewBackups(test.store, bucket, test.mails, "https://cloud.example.com")
+	test.backups = NewBackups(test.store, bucket, test.mails)
 	if test.space, err = test.store.SignIn("ada@example.com"); err != nil {
 		t.Fatal(err)
 	}
@@ -306,7 +306,7 @@ func TestStartDeletesRowOnUploadURLError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	backups := NewBackups(store, NewBucket("://bad", "backups-test", "test", "test"), &outbox{}, "https://api.example.com")
+	backups := NewBackups(store, NewBucket("://bad", "backups-test", "test", "test"), &outbox{})
 	req := BackupRequest{App: "shop", Database: "/data/app.db", MadeAt: time.Now().UTC(), Size: 128}
 	if _, err := backups.Start(t.Context(), token, req); err == nil {
 		t.Fatal("expected UploadURL error with invalid endpoint")
