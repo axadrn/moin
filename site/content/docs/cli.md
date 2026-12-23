@@ -79,11 +79,13 @@ The app and the server are asked with the picker above. Every other value a comm
 moin
 ```
 
-It has three tabs. The top line says which one is open and what needs you.
+It has five tabs. The top line says which one is open and what needs you.
 
 - **Apps**: every app, by server, with its state and deploy. On the right: its address, its deploys and its backups.
-- **Servers**: every server, with its apps, whether moin cloud watches it and its SSH. An outdated server says so, with `moin update`.
-- **Backups**: every app with a database, its backups and the last restore check.
+- **Servers**: every server, with its apps, whether moin cloud watches it and its SSH (`Tailscale` / `Cloudflare Tunnel` / `moin cloud`). An outdated server says so, with `moin update`.
+- **Backups**: every app with a database, where backups live (`bucket`, `moin cloud`, or `both`), its backups and the last restore check.
+- **Catalog**: ready-to-run open source apps you can deploy with one command.
+- **Cloud**: connected servers, domain uptime checks (`status_code` + `checked_at`), outages, plan, and billing (`moin cloud billing`).
 
 The terminal UI runs the CLI. Every action is a command of the table below, run by the same `moin` in the background:
 
@@ -142,7 +144,8 @@ moin web --no-open
 ```
 
 - It listens only on `127.0.0.1` with a random free port, prints a one-time URL with a random token, and opens your browser unless you pass `--no-open`.
-- It has three tabs (Apps, Servers, Backups) and a command palette (`cmd+k` or `ctrl+k`) covering every command in the table below.
+- It mirrors the terminal UI 1:1 with five Master-Detail tabs (`Apps`, `Servers`, `Backups`, `Catalog`, `Cloud`) and a command palette (`cmd+k` or `ctrl+k`) covering every command in the table below.
+- It shows a live CLI command preview, copy-only Type-to-Confirm dialogs for destructive commands, `Tailscale` / `Cloudflare Tunnel` / `moin cloud` indicators, backup `Where` (`bucket`, `moin cloud`, or `both`), and domain uptime `status_code` + `checked_at`.
 - Every action runs the real `moin` binary in the background over the same question pipe as the terminal UI, so pickers, text inputs, hidden secrets and `y/N` confirmations appear as dialogs in the page.
 - Live output streams into the console with cancel. Click **Stop** or press `ctrl+c` to shut it down.
 
@@ -396,7 +399,7 @@ A command that fails exits with a code other than 0 and says why. `moin app exec
 
 Once an hour at most, the CLI asks GitHub for the newest release. When one is out, it says so after the command: `moin v1.2.4 is out, you run v1.2.3.` It never updates by itself. [Updates](/docs/security#updates)
 
-A server that runs an older moin than the newest release is outdated. `moin`, `moin server`, the terminal UI and moin cloud's pages say so, with `moin update`. That updates your CLI, then puts its version on every server.
+A server that runs an older moin than the newest release is outdated. `moin`, `moin server`, the terminal UI and `moin cloud` say so, with `moin update`. That updates your CLI, then puts its version on every server.
 
 Your CLI and your servers run one version. A server with another one refuses every command but the update, and the CLI says: run `moin update`.
 

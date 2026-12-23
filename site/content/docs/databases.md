@@ -1,22 +1,18 @@
 ---
 title: "Databases"
-description: "Copy-paste compose lines for Postgres, MySQL, MariaDB, MongoDB and ClickHouse. moin finds each one and backs it up."
-group: "Apps"
+description: "Copy-paste compose.yml snippets for Postgres, MySQL, MariaDB, MongoDB, and ClickHouse. moin finds and backs up each automatically."
+group: "Run"
 order: 3
 ---
 
-Your app needs a database. Copy its lines into your `compose.yml`. moin finds the database by its image and backs it up on a [schedule](/docs/backups#how-often). No change for moin.
-
-Set the password first, then deploy:
+Paste a snippet into your `compose.yml`, set the password, and deploy. moin detects the database by image and backs it up automatically. [Backups](/docs/backups)
 
 ```bash
 moin env set DB_PASSWORD --app my-app --server my-server
 moin app deploy --app my-app --server my-server
 ```
 
-moin asks for the value and never shows it. `${DB_PASSWORD}` takes it in `compose.yml`. [Env vars](/docs/deploy#env-vars)
-
-Pin the major version, like `postgres:17`. A new major version needs an upgrade of the data. A tag like `latest` would bring one on any deploy.
+Always pin the major version (like `postgres:17`), never `latest`.
 
 ## Postgres
 
@@ -39,9 +35,7 @@ volumes:
   db:
 ```
 
-- moin backs up every database of the service. Also one your app makes later.
-- `postgis/postgis`, `pgvector/pgvector` and `timescale/timescaledb` work the same.
-- `moin app sql` reads it. [Look at your data](/docs/backups#look-at-your-data)
+Also works with `postgis/postgis`, `pgvector/pgvector`, and `timescale/timescaledb`. Query with `moin app sql`.
 
 ## MySQL
 
@@ -65,13 +59,11 @@ volumes:
   db:
 ```
 
-- Set `DB_ROOT_PASSWORD` too: `moin env set DB_ROOT_PASSWORD --app my-app --server my-server`. moin logs in as root.
-- moin backs up the database `MYSQL_DATABASE` names. Without it, there is no backup.
-- `moin app sql` reads it.
+Set `DB_ROOT_PASSWORD` too (`moin env set DB_ROOT_PASSWORD --app my-app --server my-server`). moin backs up `MYSQL_DATABASE`. Query with `moin app sql`.
 
 ## MariaDB
 
-The same lines as MySQL, with `image: mariadb:11`. The `MYSQL_` names work. So do `MARIADB_ROOT_PASSWORD` and `MARIADB_DATABASE`.
+Same as MySQL with `image: mariadb:11`. Both `MYSQL_*` and `MARIADB_*` env names work.
 
 ## MongoDB
 
@@ -93,9 +85,7 @@ volumes:
   db:
 ```
 
-- moin backs up every database of the service in one backup.
-- `moin app sql` reads SQLite, Postgres and MySQL only. Use the shell of MongoDB: `moin app exec --app my-app --server my-server --service db -- mongosh -u root -p`.
-- Writes during a backup can land in one collection and miss another. [Limits](/docs/backups#limits)
+Backs up every database in the service. Shell: `moin app exec --app my-app --server my-server --service db -- mongosh -u root -p`. [Limits](/docs/backups#limits)
 
 ## ClickHouse
 
@@ -118,23 +108,18 @@ volumes:
   db:
 ```
 
-- Port 9000 is ClickHouse's own protocol. A client over HTTP takes `http://db:8123`.
-- moin backs up every database of the service in one backup. Its disk needs room for one backup, for a moment.
-- `moin app sql` reads SQLite, Postgres and MySQL only. Use the client of ClickHouse: `moin app exec --app my-app --server my-server --service db -- clickhouse-client`.
-- One ClickHouse server, no cluster with replicated tables. [Limits](/docs/backups#limits)
+HTTP clients use `http://db:8123`. Shell: `moin app exec --app my-app --server my-server --service db -- clickhouse-client`. Single-node only. [Limits](/docs/backups#limits)
 
 ## SQLite
 
-No service. Put the file in a folder the app mounts, like `./data:/data`. moin backs up every SQLite file in it. [Deploy](/docs/deploy#what-moin-reads-from-composeyml)
+No database service needed. Store the file in a mounted folder like `./data:/data` and moin finds and backs it up automatically.
 
 ## Not Redis or Valkey
 
-moin does not back them up. They hold a cache or a queue, which your app fills again. [What moin backs up](/docs/backups#what-moin-backs-up)
+Caches and queues aren't backed up. [What moin backs up](/docs/backups#what-moin-backs-up)
 
-## See the backups
+## Verify
 
 ```bash
 moin backup --app my-app --server my-server
 ```
-
-It lists each database moin found, and its backups. No bucket yet? [The bucket](/docs/backups#the-bucket)

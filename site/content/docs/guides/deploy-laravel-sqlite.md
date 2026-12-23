@@ -2,28 +2,25 @@
 title: "How to deploy a Laravel app with SQLite to your own server"
 description: "From laravel new to a live app with HTTPS. SQLite in a volume. Backed up every day. No Dockerfile to write."
 group: "Guides"
+order: 5
 section: "Starters"
 date: "2026-12-18"
 ---
 
-A new Laravel app uses SQLite by default. On your server, that file must live where a new deploy finds it again.
-
-You need a server with moin on it. [Get started](/docs/getting-started) sets one up in about two minutes.
+Store Laravel's SQLite file in `/data` so it survives every deploy. You need a server set up with [Get started](/docs/getting-started).
 
 ## 1. Make the app
-
-Laravel's own installer:
 
 ```bash
 laravel new my-app --git
 cd my-app
 ```
 
-Pick SQLite when it asks. `--git` makes the folder a git repository, with a first commit. You write no `Dockerfile`. The server builds the app with [Railpack](https://railpack.com): FrankenPHP, your Vite assets, and `php artisan migrate --force` on every start.
+Pick SQLite. No `Dockerfile` needed—[Railpack](https://railpack.com) builds FrankenPHP + Vite and runs `php artisan migrate --force` on start.
 
-## 2. Trust the proxy, name your PHP
+## 2. Trust the proxy, pin PHP
 
-moin's proxy ends HTTPS and passes the request on. Tell Laravel to trust it, so your links and assets stay on `https://`. In `bootstrap/app.php`:
+In `bootstrap/app.php`, trust the proxy so URLs stay `https://`:
 
 ```php
 ->withMiddleware(function (Middleware $middleware): void {
@@ -31,32 +28,20 @@ moin's proxy ends HTTPS and passes the request on. Tell Laravel to trust it, so 
 })
 ```
 
-Only the proxy reaches the app. It publishes no port.
-
-Railpack takes the PHP version from `require.php` in `composer.json`, the lowest one it allows. Make that the PHP of your computer, which `php -v` shows. For 8.4:
+Match `require.php` in `composer.json` to your local PHP (`php -v`), then commit:
 
 ```bash
 composer require php:^8.4
-```
-
-Commit both:
-
-```bash
 git add -A
 git commit -m "Deploy with moin"
 ```
 
-## 3. Set the key and the database path
-
-`.env` stays on your computer. The server gets its own values:
+## 3. Set the key and database path
 
 ```bash
 php artisan key:generate --show | moin env set APP_KEY --app my-app --server my-server
 echo /data/database.sqlite | moin env set DB_DATABASE --app my-app --server my-server
 ```
-
-- `APP_KEY` encrypts sessions and cookies.
-- `/data` is the folder moin keeps for the app, outside each deploy. Its path is also in `DATA_DIR`.
 
 ## 4. Deploy
 
@@ -68,10 +53,4 @@ moin app deploy --app my-app --server my-server
 ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
 ```
 
-The first start makes `/data/database.sqlite` and runs your migrations.
-
-## What you have
-
-- Laravel's welcome page on HTTPS, at an address that needs no DNS. Your own domain: `moin domain add my-app.example.com --app my-app --server my-server`.
-- One SQLite file, found by moin on its own. Give the server a bucket once, and it is backed up every hour and one backup is restored every day: `moin backup set --server my-server --bucket backups`. [Backups](/docs/backups)
-- The next deploy is the same command. A bad one goes back with `moin app rollback --app my-app --server my-server`.
+Custom domains, rollback, and logs: [Deploy](/docs/deploy). Hourly backups and daily restore checks for `/data/database.sqlite`: [Backups](/docs/backups).

@@ -2,14 +2,16 @@
 title: "How moin ships"
 description: "From a change to your server. Pull requests. Signed releases. Updates you run yourself. How moin.run goes live."
 group: "Reference"
-order: 5
+order: 6
 ---
 
 This page is the one place that says how a change gets from the code to your server. When that changes, this page changes in the same pull request.
 
 ```text
-change → pull request → main → release → GitHub, signed → moin update, when you run it
-                                                        → update.sh, when its owner runs it → moin.run
+site/ push to main ──▶ .github/workflows/site.yml ──▶ ghcr.io/axadrn/moin-site:latest
+v* tag release     ──▶ .github/workflows/deploy.yml ──▶ signed binaries + ghcr.io/axadrn/moin (cloud API)
+                                                    ──▶ moin update, when you run it
+                                                    ──▶ cloud/deploy/update.sh, when its owner runs it
 ```
 
 ## A change
@@ -47,25 +49,25 @@ Whole environments run on throwaway servers (`scripts/test-servers.sh`), never o
 | What changed | What ships it | Who gets it |
 | --- | --- | --- |
 | Only the repository: `AGENTS.md`, tests, workflows | nothing, the merge is enough | nobody |
-| The site: docs, guides, landing | a **release**, then its owner rolls it out | moin.run |
-| What `moin` does: a feature or a fix | a **release** | everyone who updates |
+| The site: `site/`, `catalog/`, `internal/ui/components/` | `.github/workflows/site.yml` on push to `main` | `ghcr.io/axadrn/moin-site:latest` (`moin.run`) |
+| `moin` CLI/daemon or `cloud/` API | a signed `v*` tag via `.github/workflows/deploy.yml` | everyone who runs `moin update` + `api.moin.run` |
 
-A release has a version, like `v1.0.0-beta.38`, and its notes in the [changelog](/changelog). The tag `v…` starts it. Only a release goes live, on moin.run too.
+A release has a version, like `v1.0.0-beta.38`, and its notes in the [changelog](/changelog). The tag `v…` starts the signed release workflow. The public site (`site/`) ships continuously on pushes to `main`.
 
 ## A release
 
 Small releases: one finished thing is one tag. `main` is always releasable; unfinished work stays on a branch.
 
 1. `scripts/e2e/run.sh` passes. The notes go into the changelog, then the tag.
-2. The Deploy workflow tests and builds the `moin` binaries and the image of the site.
+2. The Deploy workflow tests and builds the `moin` binaries and the image of the `cloud/` API (`ghcr.io/axadrn/moin`).
 3. It waits until a maintainer approves the run in GitHub.
-4. `SHA256SUMS` lists the binaries and the image of the site, by its digest. The image holds the deploy files of moin.run, in `/deploy`.
+4. `SHA256SUMS` lists the binaries and the `cloud/` API image, by its digest. The image holds the deploy files in `/deploy`.
 5. It signs `SHA256SUMS` with `RELEASE_SIGNING_KEY`, a secret of the GitHub environment `release`, twice: `SHA256SUMS.sig` for `moin update`, `SHA256SUMS.sshsig` for `ssh-keygen` in `cli.sh` and `update.sh`. Only a `v*` tag reaches the key, and only after that approval.
 6. It makes the GitHub release as a draft, adds every file, and only then publishes it.
 
 So nobody sees a new version before its signed release is complete.
 
-The image of the site is first pushed as `candidate-<commit>`. It gets its version, `stable` and `latest` only once the signed release is complete. So nothing pulls a build nobody approved.
+The `cloud/` API image is first pushed as `candidate-<commit>`. It gets its version, `stable` and `latest` only once the signed release is complete. So nothing pulls a build nobody approved.
 
 Run by hand on `main` (Actions, Deploy, Run workflow), the workflow only tests and builds the image `main-<commit>`. Nothing runs it. On another branch it does nothing.
 
@@ -73,18 +75,18 @@ Each job gets only the rights it needs. The job that holds the signing key runs 
 
 ### The release notes
 
-- The notes are the GitHub release and the newest section of `cloud/content/changelog.md`: `## v…`, the date like `November 3, 2026`, then the notes. `/changelog` shows them. A test checks the format.
+- The notes are the GitHub release and the newest section of `site/content/changelog.md`: `## v…`, the date like `November 3, 2026`, then the notes. `/changelog` shows them. A test checks the format.
 - First line: `**In short:**` and one sentence. What is new and why to update.
 - Sections in this order, empty ones left out: `### New` (what you can do now), `### Changed` (what behaves differently, everything that could surprise), `### Fixed` (what was broken and works now), `### Removed` (what is gone, and what to use instead), `### Upgrade` (always there: the exact command; one line, or a short numbered list when it needs several steps).
 - A big turning point may add a short `### Why` under the first line.
 - One bullet per thing: `- **Name**: one sentence of what the user gets.` Commands in backticks. A bullet that has an issue ends with `(#N)`. No issue is made just for a note.
 - Plain words a developer who has never seen moin's internals knows. What the user sees. Never internals, backstory or commit hashes.
 
-## Where moin.run runs
+## Where moin cloud (`api.moin.run`) and moin.run run
 
-moin.run is one Go app. It has one SQLite database. Both live on one server.
+The public site (`site/`) builds automatically on push to `main` via `.github/workflows/site.yml` (`ghcr.io/axadrn/moin-site:latest`).
 
-Docker Compose starts it. `update.sh` runs Compose, not moin. So moin.run never needs moin to come back.
+The headless `moin cloud` API (`cloud/`, `api.moin.run`) is one Go app with one SQLite database. Docker Compose starts it. `update.sh` runs Compose, not moin, so it never needs moin to come back.
 
 Its traffic comes in through a Cloudflare Tunnel. No port is open.
 
@@ -98,7 +100,7 @@ No moin runs on it. The provider's firewall keeps every port shut. It lets in on
 
 GitHub only tests, builds, signs and publishes. A release carries only what people who run moin need: the binaries and `SHA256SUMS`, signed.
 
-The files of the site's server live in the image of the site, in `/deploy`: `compose.yml`, `compose.tunnel.yml`, `litestream.yml`, `env.example`, `update.sh`, and `restore-check.sh` with its `restore-check.service` and `restore-check.timer`. `SHA256SUMS` names that image by its digest. So the release key signs these files too.
+The deploy files of the `cloud/` API live inside its image, in `/deploy`: `compose.yml`, `compose.tunnel.yml`, `litestream.yml`, `env.example`, `update.sh`, and `restore-check.sh` with its `restore-check.service` and `restore-check.timer`. `SHA256SUMS` names that image by its digest. So the release key signs these files too.
 
 To build the image by hand, from the root of the repo: `docker build --build-arg VERSION=v0.1.0 .` It cross-compiles, so the arm64 image builds at full speed, not emulated.
 
@@ -253,14 +255,14 @@ It says what it found. The daily runs are in `journalctl -u restore-check`.
 
 Both are made by hand and checked in. Make them again from the root of the repo, with Playwright's Chromium (`npx playwright install chromium`).
 
-The share image, `cloud/assets/img/og.png`, is 1200 x 630. It is a screenshot of `scripts/og/og.html`. That page copies the mark, the wordmark and the harbor of the home page (`homeHarbor`). So change it when they change:
+The share image, `site/assets/img/og.png`, is 1200 x 630. It is a screenshot of `scripts/og/og.html`. That page copies the mark, the wordmark and the harbor of the home page (`homeHarbor`). So change it when they change:
 
 ```bash
 npx playwright screenshot --viewport-size=1200,630 --color-scheme=light \
-  "file://$PWD/scripts/og/og.html" cloud/assets/img/og.png
+  "file://$PWD/scripts/og/og.html" site/assets/img/og.png
 ```
 
-The files of `/brand` live in `cloud/assets/brand`: the mark, the wordmark and the lockup, black and white, SVG and PNG. `scripts/brand/build.cjs` makes them from `cloud/assets/img/mark.svg` and `logo.svg`. Run it when one of those changes. A test fails until you do:
+The files of `/brand` live in `site/assets/brand`: the mark, the wordmark and the lockup, black and white, SVG and PNG. `scripts/brand/build.cjs` makes them from `site/assets/img/mark.svg` and `logo.svg`. Run it when one of those changes. A test fails until you do:
 
 ```bash
 npm install --no-save --prefix "$HOME/.cache/brand" playwright
