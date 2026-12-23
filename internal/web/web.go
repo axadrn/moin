@@ -55,7 +55,10 @@ func Run(ctx context.Context, opts model.Options) error {
 	}
 
 	go func() {
-		_ = statusSvc.Overview(runCtx, false, false)
+		overview := statusSvc.Overview(runCtx, false, false)
+		if len(overview.Apps) > 0 {
+			_, _ = statusSvc.AppDetail(runCtx, overview.Apps[0].Server, overview.Apps[0].Name, false)
+		}
 	}()
 
 	errCh := make(chan error, 1)

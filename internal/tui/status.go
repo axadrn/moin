@@ -48,6 +48,12 @@ type appDetailMsg struct {
 	err    error
 }
 
+type appBackupsMsg struct {
+	gen     int
+	key     appKey
+	backups state.AppBackups
+}
+
 type serverDetailMsg struct {
 	gen    int
 	server string
@@ -258,12 +264,34 @@ func (m *model) askAppDetail() tea.Cmd {
 	known.asked = time.Now()
 	store := m.scopedStore(srv)
 	ctx, gen := m.ctx, m.detailGen
-	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(ctx, askTimeout)
-		defer cancel()
-		detail, err := store.AppDetail(ctx, key.server, key.app, true)
-		return appDetailMsg{gen: gen, key: key, detail: detail, err: err}
+	return tea.Batch(
+		func() tea.Msg {
+			ctx, cancel := context.WithTimeout(ctx, askTimeout)
+			defer cancel()
+			detail, err := store.AppDetail(ctx, key.server, key.app, true)
+			return appDetailMsg{gen: gen, key: key, detail: detail, err: err}
+		},
+		func() tea.Msg {
+			ctx, cancel := context.WithTimeout(ctx, askTimeout)
+			defer cancel()
+			return appBackupsMsg{gen: gen, key: key, backups: store.AppBackups(ctx, key.server, key.app, true)}
+		},
+	)
+}
+
+func (m *model) gotAppBackups(msg appBackupsMsg) {
+	if msg.gen != m.detailGen || msg.backups.Error != "" {
+		return
 	}
+	known := m.appDetails[msg.key]
+	if known == nil {
+		known = &appDetailState{asked: time.Now()}
+		m.appDetails[msg.key] = known
+	}
+	known.detail.Every = msg.backups.Every
+	known.detail.Keep = msg.backups.Keep
+	known.detail.Backups = msg.backups.Backups
+	known.detail.BackupsLoaded = true
 }
 
 func (m *model) gotAppDetail(msg appDetailMsg) {
@@ -282,6 +310,12 @@ func (m *model) gotAppDetail(msg appDetailMsg) {
 		return
 	}
 	known.err = ""
+	if known.detail.BackupsLoaded && !msg.detail.BackupsLoaded {
+		msg.detail.Every = known.detail.Every
+		msg.detail.Keep = known.detail.Keep
+		msg.detail.Backups = known.detail.Backups
+		msg.detail.BackupsLoaded = true
+	}
 	known.detail = msg.detail
 }
 
