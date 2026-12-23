@@ -527,10 +527,10 @@ templ ServerDetailPage(p ServerPageProps) {
 }
 
 templ serverBackupActions(server string) {
-	<div class="moin-row" data-gap="1">
+	<div class="moin-row" data-gap="2">
 		@compactModalButton("Set bucket", setBucketModal(server))
 		@compactRunButton("Confirm key", []string{"backup", "confirm", "--server", server})
-		@compactRunButton("New key", []string{"backup", "set", "--new-key", "--server", server})
+		@compactConfirmButton("New key", newBackupKeyConfirm(server))
 	</div>
 }
 
@@ -542,11 +542,11 @@ templ AppDetailPage(p AppPageProps) {
 			Note:  appSummaryNote(p.Detail.App),
 		}) {
 			@primaryRunButton("Logs", []string{"app", "logs", "--follow", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
-			@runButton("Restart", []string{"app", "restart", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+			@confirmButton("Restart", restartAppConfirm(p.Detail.App.Server, p.Detail.App.Name))
 			if p.Detail.App.Stopped {
 				@runButton("Start", []string{"app", "start", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
 			} else {
-				@runButton("Stop", []string{"app", "stop", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+				@confirmButton("Stop", stopAppConfirm(p.Detail.App.Server, p.Detail.App.Name))
 			}
 		}
 		@detailErrors(p.Detail.Errors)
@@ -696,10 +696,10 @@ templ AppDetailPage(p AppPageProps) {
 								<span class="moin-muted moin-truncate">{ d.What }</span>
 							}
 							@components.Cell() {
-								<div class="moin-row" data-gap="1">
+								<div class="moin-row" data-gap="2">
 									@compactRunButton("Log", []string{"app", "history", "v" + strconv.Itoa(d.Number), "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
 									if !d.Live && d.Status != "failed" {
-										@compactRunButton("Rollback", []string{"app", "rollback", "--to", "v" + strconv.Itoa(d.Number), "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+										@compactConfirmButton("Rollback", rollbackConfirm(p.Detail.App.Server, p.Detail.App.Name, d.Number))
 									}
 								</div>
 							}
@@ -772,7 +772,7 @@ templ AppDetailPage(p AppPageProps) {
 						}
 					}
 					@components.Cell() {
-						<div class="moin-row" data-gap="1">
+						<div class="moin-row" data-gap="2">
 							@compactModalButton("Set", setPasswordModal(p.Detail.App.Server, p.Detail.App.Name, p.Detail.Password.User))
 							if p.Detail.Password.Enabled {
 								@rowConfirmDangerButton("Remove", removePasswordConfirm(p.Detail.App.Server, p.Detail.App.Name))
@@ -788,7 +788,7 @@ templ AppDetailPage(p AppPageProps) {
 						<span class="moin-muted">{ followLabel(p.Detail.Follow) }</span>
 					}
 					@components.Cell() {
-						<div class="moin-row" data-gap="1">
+						<div class="moin-row" data-gap="2">
 							@compactModalButton("Set", setFollowModal(p.Detail.App.Server, p.Detail.App.Name, p.Detail.Follow))
 							if p.Detail.Follow.Branch != "" || p.Detail.Follow.Image != "" {
 								@rowConfirmDangerButton("Remove", removeFollowConfirm(p.Detail.App.Server, p.Detail.App.Name))
@@ -832,7 +832,7 @@ templ AppDetailPage(p AppPageProps) {
 }
 
 templ appBackupActions(app, server string) {
-	<div class="moin-row" data-gap="1">
+	<div class="moin-row" data-gap="2">
 		@compactModalButton("Schedule", backupScheduleModal(server, app))
 		@compactRunButton("Back up", []string{"backup", "add", "--app", app, "--server", server})
 	</div>
@@ -882,7 +882,7 @@ templ BackupsPage(p PageProps) {
 								}
 							}
 							@components.Cell() {
-								<div class="moin-row" data-gap="1">
+								<div class="moin-row" data-gap="2">
 									@compactRunButton("Back up", []string{"backup", "add", "--app", b.App, "--server", b.Server})
 									@compactModalButton("Restore", restoreBackupModal(b))
 								</div>
@@ -992,7 +992,7 @@ templ primaryRunButton(label string, args []string) {
 }
 
 templ compactRunButton(label string, args []string) {
-	@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-run-args": argsJSON(args)}}) {
+	@components.Button(components.ButtonProps{Compact: true, Attrs: templ.Attributes{"data-run-args": argsJSON(args)}}) {
 		{ label }
 	}
 }
@@ -1004,13 +1004,19 @@ templ primaryModalButton(label string, spec actionModal) {
 }
 
 templ compactModalButton(label string, spec actionModal) {
-	@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-open-modal": modalJSON(spec)}}) {
+	@components.Button(components.ButtonProps{Compact: true, Attrs: templ.Attributes{"data-open-modal": modalJSON(spec)}}) {
 		{ label }
 	}
 }
 
 templ confirmButton(label string, spec confirmSpec) {
 	@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
+		{ label }
+	}
+}
+
+templ compactConfirmButton(label string, spec confirmSpec) {
+	@components.Button(components.ButtonProps{Compact: true, Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
 		{ label }
 	}
 }
@@ -1028,7 +1034,7 @@ templ rowConfirmDangerButton(label string, spec confirmSpec) {
 }
 
 templ compactLinkButton(label, href string) {
-	@components.Button(components.ButtonProps{Href: href, Quiet: true, Compact: true}) {
+	@components.Button(components.ButtonProps{Href: href, Compact: true}) {
 		{ label }
 	}
 }
@@ -1360,6 +1366,47 @@ func addNetworkModal(server, app string) actionModal {
 			{Label: "Network name", Placeholder: "shared", Required: true},
 			{Label: "Service", Placeholder: "main", Flag: "service"},
 		},
+	}
+}
+
+func rollbackConfirm(server, app string, number int) confirmSpec {
+	num := "v" + strconv.Itoa(number)
+	return confirmSpec{
+		Title:  "Rollback to " + num,
+		Note:   "Replaces the live deploy of " + app + " with " + num + ".",
+		Match:  num,
+		Submit: "Rollback",
+		Args:   []string{"app", "rollback", "--to", num, "--app", app, "--server", server},
+	}
+}
+
+func stopAppConfirm(server, app string) confirmSpec {
+	return confirmSpec{
+		Title:  "Stop " + app,
+		Note:   app + " will go offline until you start it again.",
+		Match:  app,
+		Submit: "Stop app",
+		Args:   []string{"app", "stop", "--app", app, "--server", server},
+	}
+}
+
+func restartAppConfirm(server, app string) confirmSpec {
+	return confirmSpec{
+		Title:  "Restart " + app,
+		Note:   "Briefly restarts " + app + " with its current env vars and domains.",
+		Match:  app,
+		Submit: "Restart",
+		Args:   []string{"app", "restart", "--app", app, "--server", server},
+	}
+}
+
+func newBackupKeyConfirm(server string) confirmSpec {
+	return confirmSpec{
+		Title:  "New backup key",
+		Note:   "Generates a new backup key for " + server + ". Older backups can only be opened with the old key.",
+		Match:  server,
+		Submit: "Generate key",
+		Args:   []string{"backup", "set", "--new-key", "--server", server},
 	}
 }
 

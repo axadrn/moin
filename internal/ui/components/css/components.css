@@ -102,7 +102,7 @@
     --menu-lit: color-mix(in oklab, currentColor 8%, transparent);
     --menu-blur: none;
 
-    --muted-raised: light-dark(#e5e5ea, #3a3a3c);
+    --muted-raised: light-dark(#d8d8df, #3a3a3c);
     --knob: #ffffff;
     --dim: rgb(0 0 0 / 30%);
   }
@@ -612,6 +612,12 @@
     padding-inline: var(--space-3);
     font-size: 0.8125rem;
     line-height: 1.125rem;
+  }
+  .moin-button[data-compact]:not([data-quiet]):not([data-kind]) {
+    background: var(--muted);
+  }
+  .moin-button[data-compact]:not([data-quiet]):not([data-kind]):hover {
+    background: var(--muted-raised);
   }
   .moin-button[data-icon][data-compact] {
     width: 2rem;
@@ -2330,9 +2336,8 @@
     align-items: center;
     justify-content: flex-end;
     gap: var(--space-2);
-    padding-top: var(--space-4);
-    margin-top: var(--space-1);
-    border-top: 1px solid var(--border);
+    padding-top: var(--space-2);
+    margin-top: 0;
   }
   .moin-dialog-foot > .moin-dialog-back {
     margin-inline-end: auto;
