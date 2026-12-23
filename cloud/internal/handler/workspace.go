@@ -61,9 +61,12 @@ type cliBackup struct {
 }
 
 type cliDomain struct {
-	Name  string `json:"name"`
-	State string `json:"state"`
-	OK    bool   `json:"ok"`
+	Name       string     `json:"name"`
+	State      string     `json:"state"`
+	OK         bool       `json:"ok"`
+	CheckedAt  *time.Time `json:"checked_at,omitempty"`
+	Checked    string     `json:"checked,omitempty"`
+	StatusCode int        `json:"status_code,omitempty"`
 }
 
 type cliOutage struct {
@@ -153,11 +156,18 @@ func (c *Cloud) CLIWorkspace(w http.ResponseWriter, r *http.Request) {
 		}
 		for _, app := range server.Apps {
 			for _, domain := range app.Domains {
-				item.Domains = append(item.Domains, cliDomain{
-					Name:  domain.Name,
-					State: domain.State,
-					OK:    domain.Problem == nil && domain.State == "up",
-				})
+				d := cliDomain{
+					Name:       domain.Name,
+					State:      domain.State,
+					OK:         domain.Problem == nil && domain.State == "up",
+					Checked:    domain.Checked,
+					StatusCode: domain.StatusCode,
+				}
+				if !domain.CheckedAt.IsZero() {
+					at := domain.CheckedAt.UTC()
+					d.CheckedAt = &at
+				}
+				item.Domains = append(item.Domains, d)
 			}
 		}
 		answer.Servers = append(answer.Servers, item)

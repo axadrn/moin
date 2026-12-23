@@ -929,9 +929,12 @@ func ParseCloud(ctx context.Context, binary string) CloudView {
 				Version  string `json:"version,omitempty"`
 				Apps     int    `json:"apps,omitempty"`
 				Domains  []struct {
-					Name  string `json:"name"`
-					State string `json:"state"`
-					OK    bool   `json:"ok"`
+					Name       string     `json:"name"`
+					State      string     `json:"state"`
+					OK         bool       `json:"ok"`
+					CheckedAt  *time.Time `json:"checked_at,omitempty"`
+					Checked    string     `json:"checked,omitempty"`
+					StatusCode int        `json:"status_code,omitempty"`
 				} `json:"domains,omitempty"`
 			} `json:"servers"`
 			Outages []struct {
@@ -996,11 +999,17 @@ func ParseCloud(ctx context.Context, binary string) CloudView {
 	for _, srv := range ans.Cloud.Servers {
 		var domains []CloudDomainView
 		for _, d := range srv.Domains {
-			domains = append(domains, CloudDomainView{
-				Name:  d.Name,
-				State: d.State,
-				OK:    d.OK,
-			})
+			item := CloudDomainView{
+				Name:       d.Name,
+				State:      d.State,
+				OK:         d.OK,
+				Checked:    d.Checked,
+				StatusCode: d.StatusCode,
+			}
+			if d.CheckedAt != nil {
+				item.CheckedAt = *d.CheckedAt
+			}
+			domains = append(domains, item)
 		}
 		if idx, ok := indexByName[srv.Name]; ok {
 			view.Servers[idx].Cloud = true

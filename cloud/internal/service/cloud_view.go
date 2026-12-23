@@ -121,7 +121,7 @@ func (w *WorkspaceCloud) appView(server string, app report.App, now time.Time) m
 	}
 	a.OK = a.Problem == nil
 	for _, name := range app.Domains {
-		line := w.domainLine(name, app.Running)
+		line := w.domainLine(name, app.Running, now)
 		a.OK = a.OK && line.Problem == nil
 		a.Domains = append(a.Domains, line)
 	}
@@ -133,18 +133,27 @@ func (w *WorkspaceCloud) appView(server string, app report.App, now time.Time) m
 	return a
 }
 
-func (w *WorkspaceCloud) domainLine(name string, running bool) model.LineView {
+func (w *WorkspaceCloud) domainLine(name string, running bool, now time.Time) model.LineView {
 	d := w.state.Domains[name]
 	switch {
 	case !running || d == nil:
 		return model.LineView{Name: name, State: "not visited"}
 	case d.Visited.IsZero():
 		return model.LineView{Name: name, State: "not visited yet"}
-	case d.Down:
-		reason := withCode(shortReason(d.Reason, name), d.Code)
-		return model.LineView{Name: name, State: "down: " + reason, Problem: &model.Need{What: name + " is down.", Detail: human.Sentence(reason)}}
 	}
-	return model.LineView{Name: name, State: "up"}
+	line := model.LineView{
+		Name:       name,
+		State:      "up",
+		CheckedAt:  d.Visited.UTC(),
+		Checked:    human.Ago(d.Visited, now),
+		StatusCode: d.StatusCode,
+	}
+	if d.Down {
+		reason := withCode(shortReason(d.Reason, name), d.Code)
+		line.State = "down: " + reason
+		line.Problem = &model.Need{What: name + " is down.", Detail: human.Sentence(reason)}
+	}
+	return line
 }
 
 func shortReason(reason, domain string) string {

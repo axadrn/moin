@@ -52,6 +52,9 @@ type AppView struct {
 
 type LineView struct {
 	Name, State string
+	CheckedAt   time.Time
+	Checked     string
+	StatusCode  int
 	Problem     *Need
 }
 
