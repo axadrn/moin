@@ -45,6 +45,57 @@ func (m *model) runAction(line string, review bool) tea.Cmd {
 	return m.prepare(command, words[len(command.Words):], review)
 }
 
+func (m *model) prepareWords(words []string) (*job, bool) {
+	command, ok := runner.Match(m.cli.Commands, words)
+	if !ok {
+		m.message = terminal.Failed(build.Name + " has no command " + strings.Join(words, " "))
+		return nil, false
+	}
+	if m.busy(command) {
+		return nil, false
+	}
+	m.message = ""
+	j := &job{command: command, flags: map[string]string{}}
+	key, _ := m.selection()
+	for _, flag := range command.Flags {
+		switch {
+		case flag.Name == "server" && key.server != "":
+			j.flags["server"] = key.server
+		case flag.Name == "app" && key.app != "":
+			j.flags["app"] = key.app
+		}
+	}
+	rest := words[len(command.Words):]
+	for i := 0; i < len(rest); i++ {
+		if strings.HasPrefix(rest[i], "--") {
+			name := strings.TrimPrefix(rest[i], "--")
+			if i+1 < len(rest) && !strings.HasPrefix(rest[i+1], "--") {
+				j.flags[name] = rest[i+1]
+				i++
+			} else {
+				j.flags[name] = "true"
+			}
+			continue
+		}
+		j.words = append(j.words, rest[i])
+	}
+	return j, true
+}
+
+func (m *model) confirmDirect(words []string, target string) tea.Cmd {
+	j, ok := m.prepareWords(words)
+	if !ok {
+		return nil
+	}
+	for _, flag := range j.command.Flags {
+		if flag.Name == "yes" {
+			j.flags["yes"] = "true"
+			break
+		}
+	}
+	return m.confirmRun(j, target)
+}
+
 func (m *model) prepare(command runner.Command, preset []string, palette bool) tea.Cmd {
 	if m.busy(command) {
 		return nil

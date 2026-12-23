@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -181,18 +182,48 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 	}
 
 	m.tab = appsTab
+	m.appDetails[m.selected] = &appDetailState{
+		loaded: true,
+		detail: state.AppDetail{
+			Domains:  []state.DomainView{{Domain: "stats.example.com"}},
+			EnvNames: []string{"DATABASE_URL"},
+			History: []state.DeployView{
+				{Number: 12, Live: true, When: "1h ago"},
+				{Number: 11, When: "2h ago"},
+				{Number: 10, When: "3h ago"},
+				{Number: 9, When: "4h ago"},
+				{Number: 8, When: "5h ago"},
+				{Number: 7, When: "6h ago"},
+				{Number: 6, When: "7h ago"},
+			},
+			Password: state.PasswordView{Enabled: true},
+			Follow:   state.FollowView{Repo: "git@github.com:org/repo.git", Branch: "main"},
+		},
+	}
 	assertHas("Apps", labels(), []string{
-		"Logs", "Restart", "Stop", "Add domain", "Remove domain", "Set env", "Remove env",
-		"Back up", "Backup schedule", "Restore backup", "Rollback", "Database SQL",
-		"Container exec", "Compose file", "Set password", "Remove password",
+		"Logs", "Restart", "Stop", "Add domain", "Remove domain: stats.example.com", "Set env", "Remove env: DATABASE_URL",
+		"Back up", "Backup schedule", "Restore backup",
+		"Rollback to v11", "Rollback to v10", "Rollback to v9", "Rollback to v8", "Rollback to v7",
+		"Database SQL", "Container exec", "Compose file", "Set password", "Remove password",
 		"Set follow", "Remove follow", "Add network", "Remove app",
 	})
+	if slices.Contains(labels(), "Rollback to v6") {
+		t.Errorf("Apps detail actions should cap rollback choices, got %v", labels())
+	}
 
 	m.tab = serversTab
+	m.serverDetails[m.selectedServer] = &serverDetailState{
+		loaded: true,
+		detail: state.ServerDetail{
+			Keys:       []state.KeyView{{Name: "anna", Fingerprint: "SHA256:abc"}},
+			Alerts:     []string{"telegram"},
+			Registries: []state.RegistryView{{Registry: "ghcr.io", User: "bot"}},
+		},
+	}
 	assertHas("Servers", labels(), []string{
 		"Add server", "Update", "Secure (Tailscale / Tunnel)", "Disconnect cloud",
-		"Set bucket", "Confirm key", "New key", "Add key", "Remove key",
-		"Add alert", "Remove alert", "Add registry", "Remove registry", "Remove server",
+		"Set bucket", "Confirm key", "New key", "Add key", "Remove key: anna",
+		"Add alert", "Remove alert: telegram", "Add registry", "Remove registry: ghcr.io", "Remove server",
 	})
 
 	m.tab = backupsTab

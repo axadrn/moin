@@ -148,6 +148,9 @@ func (m *model) pressed(pressed string) tea.Cmd {
 		m.help = false
 		return nil
 	}
+	if pressed == "q" && m.shown() && m.run.job.command.Reads {
+		return m.backKey(pressed)
+	}
 	for _, table := range m.keyTables() {
 		for _, each := range table.keys {
 			if slices.Contains(each.keys, pressed) {
@@ -256,12 +259,21 @@ func (m *model) runDetailAction(string) tea.Cmd {
 }
 
 func (m *model) backKey(string) tea.Cmd {
+	if m.run == nil {
+		return nil
+	}
 	if back := m.run.back; m.run.changes() {
 		m.leaveRun()
 		if back != nil {
 			return m.launch(back)
 		}
 		return nil
+	}
+	if !m.run.ended {
+		m.run.stopped = true
+		if m.run.proc != nil {
+			m.run.proc.Cancel()
+		}
 	}
 	return m.leave()
 }

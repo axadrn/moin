@@ -45,6 +45,24 @@ func (s *Status) AppDetail(ctx context.Context, server, app string, force bool) 
 	return detail, err
 }
 
+func (s *Status) CachedAppDetail(server, app string) (model.AppDetail, bool) {
+	detail, ok := s.store.CachedAppDetail(server, app)
+	if !ok {
+		return model.AppDetail{}, false
+	}
+	detail.ActiveRun = s.runner.ActiveChange()
+	return detail, true
+}
+
+func (s *Status) CachedServerDetail(server string) (model.ServerDetail, bool) {
+	detail, ok := s.store.CachedServerDetail(server)
+	if !ok {
+		return model.ServerDetail{}, false
+	}
+	detail.ActiveRun = s.runner.ActiveChange()
+	return detail, true
+}
+
 func (s *Status) Catalog(ctx context.Context) ([]model.CatalogEntry, error) {
 	return s.store.Catalog(ctx)
 }

@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -46,6 +48,10 @@ type endedMsg struct {
 
 func (r *run) changes() bool {
 	return !r.ended && !r.job.command.Reads
+}
+
+func (r *run) cancelled() bool {
+	return r.stopped || errors.Is(r.err, context.Canceled)
 }
 
 func (m *model) changeRun() *run {
@@ -192,6 +198,12 @@ func (m *model) gotEnded(msg endedMsg) tea.Cmd {
 	}
 	var back tea.Cmd
 	switch {
+	case r == m.background && r.cancelled():
+		m.message = terminal.Muted.Render("cancelled")
+		m.drop(r)
+		m.background = nil
+	case r.cancelled():
+		m.message = terminal.Muted.Render("cancelled")
 	case r == m.background && r.err == nil && quiet(r.lines):
 		m.message = r.result()
 		m.drop(r)
@@ -200,8 +212,11 @@ func (m *model) gotEnded(msg endedMsg) tea.Cmd {
 		m.message = r.result()
 		back = m.leave()
 	}
+	m.detailGen++
 	m.facts = map[appKey]*facts{}
-	return tea.Batch(m.askAll(), m.askFacts(), back)
+	m.appDetails = map[appKey]*appDetailState{}
+	m.serverDetails = map[string]*serverDetailState{}
+	return tea.Batch(m.askAll(), m.askSelectedDetail(), back)
 }
 
 func quiet(lines []string) bool {
@@ -214,6 +229,9 @@ func quiet(lines []string) bool {
 }
 
 func (r *run) result() string {
+	if r.cancelled() {
+		return terminal.Muted.Render("cancelled") + terminal.Took(r.took)
+	}
 	symbol, mark := terminal.SymbolDone+" ", terminal.Done
 	if r.err != nil {
 		symbol, mark = terminal.SymbolFailed+" ", terminal.Failed

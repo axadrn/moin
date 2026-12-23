@@ -24,9 +24,16 @@ func (h *Handler) Apps(w http.ResponseWriter, r *http.Request) {
 	} else if server == "" && len(overview.Servers) > 0 {
 		server = overview.Servers[0].Name
 	}
+	var selectedApp *model.AppView
+	for i := range overview.Apps {
+		if overview.Apps[i].Server == server && overview.Apps[i].Name == app {
+			selectedApp = &overview.Apps[i]
+			break
+		}
+	}
 	var detail *model.AppDetail
-	if server != "" && app != "" {
-		if d, err := h.status.AppDetail(r.Context(), server, app, force); err == nil {
+	if !force && server != "" && app != "" {
+		if d, ok := h.status.CachedAppDetail(server, app); ok {
 			detail = &d
 		}
 	}
@@ -39,7 +46,9 @@ func (h *Handler) Apps(w http.ResponseWriter, r *http.Request) {
 			ActiveRun: overview.ActiveRun,
 			Overview:  overview,
 		},
-		Detail: detail,
+		Detail:      detail,
+		SelectedApp: selectedApp,
+		Force:       force,
 	}))
 }
 
@@ -50,9 +59,16 @@ func (h *Handler) Servers(w http.ResponseWriter, r *http.Request) {
 	if server == "" && len(overview.Servers) > 0 {
 		server = overview.Servers[0].Name
 	}
+	var selectedServer *model.ServerView
+	for i := range overview.Servers {
+		if overview.Servers[i].Name == server {
+			selectedServer = &overview.Servers[i]
+			break
+		}
+	}
 	var detail *model.ServerDetail
-	if server != "" {
-		if d, err := h.status.ServerDetail(r.Context(), server, force); err == nil {
+	if !force && server != "" {
+		if d, ok := h.status.CachedServerDetail(server); ok {
 			detail = &d
 		}
 	}
@@ -64,8 +80,45 @@ func (h *Handler) Servers(w http.ResponseWriter, r *http.Request) {
 			ActiveRun: overview.ActiveRun,
 			Overview:  overview,
 		},
-		Detail: detail,
+		Detail:         detail,
+		SelectedServer: selectedServer,
+		Force:          force,
 	}))
+}
+
+func (h *Handler) AppDetailPartial(w http.ResponseWriter, r *http.Request) {
+	server := r.PathValue("server")
+	app := r.PathValue("app")
+	if err := protocol.CheckName(server); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := protocol.CheckName(app); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	force := r.URL.Query().Get("refresh") == "1"
+	detail, err := h.status.AppDetail(r.Context(), server, app, force)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	render(w, r, ui.AppDetailPane(detail))
+}
+
+func (h *Handler) ServerDetailPartial(w http.ResponseWriter, r *http.Request) {
+	server := r.PathValue("server")
+	if err := protocol.CheckName(server); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	force := r.URL.Query().Get("refresh") == "1"
+	detail, err := h.status.ServerDetail(r.Context(), server, force)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	render(w, r, ui.ServerDetailPane(detail))
 }
 
 func (h *Handler) ServerDetail(w http.ResponseWriter, r *http.Request) {

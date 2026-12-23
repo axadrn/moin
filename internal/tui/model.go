@@ -41,6 +41,9 @@ type model struct {
 	selectedCatalog string
 	selectedCloud   string
 	facts           map[appKey]*facts
+	appDetails      map[appKey]*appDetailState
+	serverDetails   map[string]*serverDetailState
+	detailGen       int
 
 	catalog       []state.CatalogEntry
 	catalogLoaded bool
@@ -90,8 +93,32 @@ type facts struct {
 	asked   time.Time
 }
 
+type appDetailState struct {
+	detail state.AppDetail
+	err    string
+	loaded bool
+	asking bool
+	asked  time.Time
+}
+
+type serverDetailState struct {
+	detail state.ServerDetail
+	err    string
+	loaded bool
+	asking bool
+	asked  time.Time
+}
+
 func newModel(ctx context.Context, cli CLI) *model {
-	m := &model{ctx: ctx, cli: cli, width: 80, height: 24, facts: map[appKey]*facts{}}
+	m := &model{
+		ctx:           ctx,
+		cli:           cli,
+		width:         80,
+		height:        24,
+		facts:         map[appKey]*facts{},
+		appDetails:    map[appKey]*appDetailState{},
+		serverDetails: map[string]*serverDetailState{},
+	}
 	for _, name := range cli.Servers {
 		m.servers = append(m.servers, server{name: name})
 	}
@@ -124,15 +151,19 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, m.pressed(msg.String())
 	case tickMsg:
-		return m, tea.Batch(m.askAll(), m.askFacts(), tick())
+		return m, tea.Batch(m.askAll(), m.askSelectedDetail(), tick())
 	case spinMsg:
 		m.frame++
 		return m, spin()
 	case statusMsg:
 		m.gotStatus(msg)
-		return m, m.askFacts()
+		return m, m.askSelectedDetail()
 	case factsMsg:
 		m.gotFacts(msg)
+	case appDetailMsg:
+		m.gotAppDetail(msg)
+	case serverDetailMsg:
+		m.gotServerDetail(msg)
 	case catalogMsg:
 		m.gotCatalog(msg)
 	case cloudMsg:
@@ -330,4 +361,14 @@ func (m *model) keepSelection() {
 	if keys := m.apps(); len(keys) > 0 {
 		m.selected = keys[0]
 	}
+}
+
+func (m *model) selectedAppDetail() (*appDetailState, bool) {
+	d, ok := m.appDetails[m.selected]
+	return d, ok && d.loaded
+}
+
+func (m *model) selectedServerDetail() (*serverDetailState, bool) {
+	d, ok := m.serverDetails[m.selectedServer]
+	return d, ok && d.loaded
 }

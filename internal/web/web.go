@@ -54,6 +54,10 @@ func Run(ctx context.Context, opts model.Options) error {
 		openBrowser(url)
 	}
 
+	go func() {
+		_ = statusSvc.Overview(runCtx, false, false)
+	}()
+
 	errCh := make(chan error, 1)
 	go func() {
 		err := server.Serve(listener)

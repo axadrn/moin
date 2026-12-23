@@ -5,9 +5,12 @@
     history.replaceState(null, "", location.pathname);
   }
   const csrf = root.dataset.webCsrf;
-  const pageServer = root.dataset.pageServer || "";
-  const pageApp = root.dataset.pageApp || "";
+  let pageServer = root.dataset.pageServer || "";
+  let pageApp = root.dataset.pageApp || "";
   const binName = root.dataset.binaryName || "moin";
+  const detailPane = document.getElementById("detail-pane");
+  let detailAbort = null;
+  let detailFadeTimer = null;
 
   const toastEl = document.getElementById("web-toast");
   const toastDot = toastEl?.querySelector("[data-toast-dot]");
@@ -62,6 +65,7 @@
   let activeRunArgs = [];
   let activeRunModal = true;
   let autoConfirmRunId = "";
+  let cancelledRunId = "";
   let stream = null;
   let activeModal = null;
   let activeConfirm = null;
@@ -156,7 +160,7 @@
     if (outputDot) outputDot.dataset.state = state;
     if (outputState) outputState.textContent = text;
     const running = state === "running";
-    if (outputCancel) outputCancel.hidden = !running;
+    if (outputCancel) outputCancel.hidden = !running || reads;
     if (outputReload) outputReload.hidden = running || reads || state === "failed";
   }
 
@@ -184,9 +188,24 @@
     }
   }
 
-  function connectRun(id, line, args = []) {
+  function dismissOutputDialog() {
+    if (activeRunReads && activeRunId) {
+      const runId = activeRunId;
+      cancelledRunId = runId;
+      activeRunId = "";
+      activeRunReads = false;
+      closeStream();
+      sessionStorage.removeItem("moin-web-run");
+      api("/api/runs/" + encodeURIComponent(runId) + "/cancel", { method: "POST" }).catch(() => {});
+    }
+    if (outputDialog?.open) outputDialog.close();
+  }
+
+  function connectRun(id, line, args = [], reads = false) {
     closeStream();
+    const runId = id;
     activeRunId = id;
+    activeRunReads = Boolean(reads);
     activeRunArgs = args;
     activeRunModal = args.length === 0 || isOutputHeavy(args);
     sessionStorage.setItem("moin-web-run", id);
@@ -205,6 +224,7 @@
     stream = es;
 
     es.addEventListener("snapshot", (event) => {
+      if (stream !== es) return;
       const snap = JSON.parse(event.data);
       activeRunReads = Boolean(snap.reads);
       if (outputTitle) outputTitle.textContent = snap.line;
@@ -213,7 +233,7 @@
         outputLog.scrollTop = shouldAutoScroll() ? outputLog.scrollHeight : 0;
       }
       if (snap.ended) {
-        finishRun(snap.err, snap.took_ms, activeRunReads, snap.lines || [], snap.line);
+        finishRun(snap.err, snap.took_ms, activeRunReads, snap.lines || [], snap.line, runId);
       } else {
         setOutputState("running", "running", activeRunReads);
         if (snap.pending) showQuestion(snap.pending);
@@ -221,23 +241,27 @@
     });
 
     es.addEventListener("output", (event) => {
+      if (stream !== es) return;
       const data = JSON.parse(event.data);
       appendLine(data.line);
     });
 
     es.addEventListener("question", (event) => {
+      if (stream !== es) return;
       const data = JSON.parse(event.data);
       if (data.question) showQuestion(data.question);
     });
 
     es.addEventListener("question_clear", () => {
+      if (stream !== es) return;
       if (askDialog?.open) askDialog.close();
     });
 
     es.addEventListener("ended", (event) => {
+      if (stream !== es) return;
       const data = JSON.parse(event.data);
       const lines = (outputLog?.textContent || "").split("\n").filter(Boolean);
-      finishRun(data.err, data.took_ms, activeRunReads, lines, outputTitle?.textContent || "");
+      finishRun(data.err, data.took_ms, activeRunReads, lines, outputTitle?.textContent || "", runId);
     });
 
     es.onerror = () => {
@@ -263,12 +287,21 @@
     return url.pathname + url.search;
   }
 
-  function finishRun(errText, tookMs, reads, lines, lineTitle) {
+  function finishRun(errText, tookMs, reads, lines, lineTitle, runId = "") {
     closeStream();
     sessionStorage.removeItem("moin-web-run");
     autoConfirmRunId = "";
+    activeRunId = "";
+    activeRunReads = false;
     if (askDialog?.open) askDialog.close();
     const took = tookMs ? " · " + (tookMs / 1000).toFixed(1) + "s" : "";
+
+    if (runId && runId === cancelledRunId) {
+      cancelledRunId = "";
+      setOutputState("idle", "cancelled" + took, reads);
+      showToast("idle", "Cancelled", false, true);
+      return;
+    }
 
     if (errText) {
       setOutputState("failed", "failed" + took, reads);
@@ -299,7 +332,7 @@
       if (paletteDialog?.open) paletteDialog.close();
       if (formDialog?.open) formDialog.close();
       if (confirmDialog?.open) confirmDialog.close();
-      connectRun(snap.id, snap.line, args);
+      connectRun(snap.id, snap.line, args, Boolean(snap.reads));
     } catch (err) {
       if (formDialog?.open && formError) {
         formError.textContent = err.message;
@@ -865,12 +898,21 @@
   for (const dialog of [formDialog, confirmDialog, outputDialog, paletteDialog, shortcutsDialog, askDialog]) {
     dialog?.addEventListener("click", (event) => {
       if (event.target !== dialog) return;
+      if (dialog === outputDialog) {
+        dismissOutputDialog();
+        return;
+      }
       if (dialog === askDialog && activeRunId) {
         sendAnswer({ stopped: true });
       }
       dialog.close();
     });
   }
+
+  outputDialog?.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    dismissOutputDialog();
+  });
 
   askDialog?.addEventListener("cancel", () => {
     if (activeRunId) {
@@ -966,9 +1008,28 @@
       openConfirmModal(spec);
       return;
     }
+    const partialLink = event.target.closest("a[data-partial-url]");
+    if (
+      partialLink &&
+      detailPane?.dataset.partialSwap === "true" &&
+      !event.defaultPrevented &&
+      event.button === 0 &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.shiftKey &&
+      !event.altKey
+    ) {
+      event.preventDefault();
+      selectPartialLink(partialLink, true);
+      return;
+    }
     const dialogClose = event.target.closest("[data-dialog-close]");
     if (dialogClose) {
       const dialog = dialogClose.closest("dialog");
+      if (dialog === outputDialog) {
+        dismissOutputDialog();
+        return;
+      }
       if (dialog === askDialog && activeRunId) {
         sendAnswer({ stopped: true });
       }
@@ -986,7 +1047,10 @@
       return;
     }
     if (event.target.closest("[data-output-cancel]") && activeRunId) {
-      await api("/api/runs/" + encodeURIComponent(activeRunId) + "/cancel", { method: "POST" });
+      cancelledRunId = activeRunId;
+      try {
+        await api("/api/runs/" + encodeURIComponent(activeRunId) + "/cancel", { method: "POST" });
+      } catch {}
       return;
     }
     if (event.target.closest("[data-stop-web]")) {
@@ -1014,6 +1078,83 @@
       document.body.appendChild(main);
     }
   });
+
+  function setMasterCurrent(link) {
+    for (const item of document.querySelectorAll("[data-master-item]")) {
+      if (item === link) item.setAttribute("aria-current", "true");
+      else item.removeAttribute("aria-current");
+    }
+    pageServer = link.dataset.itemServer || "";
+    pageApp = link.dataset.itemApp || "";
+    root.dataset.pageServer = pageServer;
+    root.dataset.pageApp = pageApp;
+  }
+
+  async function loadDetailPartial(url) {
+    if (!detailPane || !url) return;
+    detailAbort?.abort();
+    const controller = new AbortController();
+    detailAbort = controller;
+    detailPane.setAttribute("aria-busy", "true");
+    clearTimeout(detailFadeTimer);
+    detailFadeTimer = setTimeout(() => {
+      if (detailAbort === controller) detailPane.style.opacity = "0.65";
+    }, 120);
+    try {
+      const res = await api(url, { signal: controller.signal });
+      const html = await res.text();
+      if (detailAbort !== controller) return;
+      detailPane.innerHTML = html;
+      delete detailPane.dataset.detailUrl;
+    } catch (err) {
+      if (err.name === "AbortError" || detailAbort !== controller) return;
+      showToast("failed", err.message || "Could not load details", false, true);
+    } finally {
+      if (detailAbort === controller) {
+        clearTimeout(detailFadeTimer);
+        detailPane.style.opacity = "";
+        detailPane.removeAttribute("aria-busy");
+        detailAbort = null;
+      }
+    }
+  }
+
+  function selectPartialLink(link, push) {
+    const partialUrl = link.dataset.partialUrl;
+    if (!partialUrl) return;
+    setMasterCurrent(link);
+    if (push) {
+      history.pushState(
+        { partialUrl, server: pageServer, app: pageApp },
+        "",
+        link.getAttribute("href"),
+      );
+    }
+    loadDetailPartial(partialUrl);
+  }
+
+  window.addEventListener("popstate", (event) => {
+    if (detailPane?.dataset.partialSwap !== "true") return;
+    const state = event.state;
+    if (state?.partialUrl) {
+      const match = [...document.querySelectorAll("a[data-partial-url]")].find(
+        (el) => el.dataset.partialUrl === state.partialUrl,
+      );
+      if (match) setMasterCurrent(match);
+      loadDetailPartial(state.partialUrl);
+      return;
+    }
+    const pathMatch = [...document.querySelectorAll("a[data-partial-url]")].find(
+      (el) => el.getAttribute("href") === location.pathname,
+    );
+    if (pathMatch) {
+      selectPartialLink(pathMatch, false);
+    }
+  });
+
+  if (detailPane?.dataset.detailUrl) {
+    loadDetailPartial(detailPane.dataset.detailUrl);
+  }
 
   if (activeRunId) {
     connectRun(activeRunId, root.dataset.activeLine || "Running", []);

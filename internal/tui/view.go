@@ -419,6 +419,30 @@ func (m *model) appFacts(app daemon.AppStatus, width int) []string {
 	if app.Password {
 		lines = append(lines, fact("Password", "on"))
 	}
+	if detail, ok := m.selectedAppDetail(); ok {
+		if len(detail.detail.EnvNames) > 0 {
+			lines = append(lines, fact("Env", strings.Join(detail.detail.EnvNames, ", ")))
+		}
+		if detail.detail.Every != "" {
+			sched := "every " + detail.detail.Every
+			if detail.detail.Keep != "" {
+				sched += ", keep " + detail.detail.Keep
+			}
+			lines = append(lines, fact("Schedule", sched))
+		}
+		if detail.detail.Follow.Repo != "" {
+			val := detail.detail.Follow.Repo
+			if detail.detail.Follow.Branch != "" {
+				val += " (" + detail.detail.Follow.Branch + ")"
+			}
+			lines = append(lines, fact("Follow", val))
+		} else if detail.detail.Follow.Image != "" {
+			lines = append(lines, fact("Follow", detail.detail.Follow.Image))
+		}
+		for _, e := range detail.detail.Errors {
+			lines = append(lines, fact("", terminal.Warning.Render(e)))
+		}
+	}
 	lines = append(lines, fact("Deploys", m.deploysLine(known)))
 	switch {
 	case known == nil || !known.loaded:
@@ -554,6 +578,39 @@ func (m *model) serverFacts(width int) []string {
 	}
 	if !sv.Tailscale {
 		lines = append(lines, fact("", terminal.Accent.Render(build.Name+" server secure --server "+sv.Name)))
+	}
+	if detail, ok := m.selectedServerDetail(); ok {
+		if detail.detail.Bucket.Name != "" {
+			bucket := detail.detail.Bucket.Name
+			if detail.detail.Bucket.Cloud {
+				bucket += terminal.Muted.Render(" (cloud)")
+			}
+			lines = append(lines, fact("Bucket", bucket))
+		}
+		if len(detail.detail.Keys) > 0 {
+			names := make([]string, 0, len(detail.detail.Keys))
+			for _, k := range detail.detail.Keys {
+				if k.Name != "" {
+					names = append(names, k.Name)
+				} else if k.Fingerprint != "" {
+					names = append(names, k.Fingerprint)
+				}
+			}
+			lines = append(lines, fact("Keys", strings.Join(names, ", ")))
+		}
+		if len(detail.detail.Alerts) > 0 {
+			lines = append(lines, fact("Alerts", strings.Join(detail.detail.Alerts, ", ")))
+		}
+		if len(detail.detail.Registries) > 0 {
+			regs := make([]string, 0, len(detail.detail.Registries))
+			for _, r := range detail.detail.Registries {
+				regs = append(regs, r.Registry)
+			}
+			lines = append(lines, fact("Registries", strings.Join(regs, ", ")))
+		}
+		for _, e := range detail.detail.Errors {
+			lines = append(lines, fact("", terminal.Warning.Render(e)))
+		}
 	}
 	return append(lines, needSection(s.status.Needs, width)...)
 }
@@ -830,7 +887,10 @@ func (m *model) backupChip(key appKey) string {
 	known := m.facts[key]
 	switch {
 	case known == nil || !known.loaded:
-		return terminal.Spinner(m.frame)
+		if key == m.selected {
+			return terminal.Spinner(m.frame)
+		}
+		return terminal.Dim.Render("–")
 	case known.err != "":
 		return terminal.Badge(terminal.StatusFailed, "unknown")
 	case len(known.backups) == 0:
@@ -898,8 +958,8 @@ func (m *model) outputModal(width, maxRows int) string {
 	r := m.run
 	stateText := terminal.Busy(m.frame, "running") + terminal.Took(time.Since(r.since))
 	switch {
-	case r.ended && r.stopped:
-		stateText = terminal.Badge(terminal.StatusWarn, "stopped watching")
+	case r.ended && r.cancelled():
+		stateText = terminal.Muted.Render("cancelled")
 	case r.ended && r.err != nil:
 		stateText = terminal.Badge(terminal.StatusFailed, "failed")
 	case r.ended:
@@ -1034,8 +1094,10 @@ func (m *model) keys(width int) []string {
 		return terminal.KeyLines(width, keys...)
 	case m.help:
 		return terminal.KeyLines(width, "any key", "closes the help")
+	case m.shown() && m.run.changes():
+		return terminal.KeyLines(width, "↑/↓", "scroll", "/", "find", "ctrl+c", "cancel", "esc", "back")
 	case m.shown():
-		return terminal.KeyLines(width, "↑/↓", "scroll", "/", "find", "esc", "close")
+		return terminal.KeyLines(width, "↑/↓", "scroll", "/", "find", "esc/q", "close")
 	case m.focusDetail:
 		return detailFooter(width)
 	}

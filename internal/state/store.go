@@ -36,6 +36,8 @@ type Store struct {
 	opts Options
 
 	mu              sync.Mutex
+	gen             uint64
+	refreshing      map[string]bool
 	overview        cached[Overview]
 	backupsOverview cached[Overview]
 	cloud           cached[CloudView]
@@ -47,20 +49,60 @@ type Store struct {
 
 func NewStore(opts Options) *Store {
 	return &Store{
-		opts:    opts,
-		servers: map[string]cached[ServerDetail]{},
-		apps:    map[string]cached[AppDetail]{},
+		opts:       opts,
+		refreshing: map[string]bool{},
+		servers:    map[string]cached[ServerDetail]{},
+		apps:       map[string]cached[AppDetail]{},
 	}
 }
 
 func (s *Store) Invalidate() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.gen++
 	s.overview = cached[Overview]{}
 	s.backupsOverview = cached[Overview]{}
 	s.cloud = cached[CloudView]{}
 	s.servers = map[string]cached[ServerDetail]{}
 	s.apps = map[string]cached[AppDetail]{}
+}
+
+func (s *Store) startRefreshLocked(key string, fn func(context.Context)) {
+	if s.refreshing[key] {
+		return
+	}
+	s.refreshing[key] = true
+	go func() {
+		defer func() {
+			s.mu.Lock()
+			delete(s.refreshing, key)
+			s.mu.Unlock()
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), statusTimeout)
+		defer cancel()
+		fn(ctx)
+	}()
+}
+
+func (s *Store) CachedAppDetail(server, app string) (AppDetail, bool) {
+	key := server + "/" + app
+	s.mu.Lock()
+	hit, ok := s.apps[key]
+	s.mu.Unlock()
+	if !ok || hit.at.IsZero() {
+		return AppDetail{}, false
+	}
+	return hit.value, true
+}
+
+func (s *Store) CachedServerDetail(server string) (ServerDetail, bool) {
+	s.mu.Lock()
+	hit, ok := s.servers[server]
+	s.mu.Unlock()
+	if !ok || hit.at.IsZero() {
+		return ServerDetail{}, false
+	}
+	return hit.value, true
 }
 
 func (s *Store) serverList() ([]string, error) {
@@ -106,16 +148,34 @@ func (s *Store) readJSON(ctx context.Context, out any, args ...string) error {
 func (s *Store) Overview(ctx context.Context, withBackups, force bool) Overview {
 	now := time.Now()
 	if !force {
+		key := "overview"
+		if withBackups {
+			key = "overview:backups"
+		}
 		s.mu.Lock()
 		hit := s.overview
 		if withBackups {
 			hit = s.backupsOverview
 		}
-		s.mu.Unlock()
-		if hit.fresh(now) {
+		if !hit.at.IsZero() {
+			if !hit.fresh(now) {
+				s.startRefreshLocked(key, func(bgCtx context.Context) {
+					s.fetchOverview(bgCtx, withBackups)
+				})
+			}
+			s.mu.Unlock()
 			return hit.value
 		}
+		s.mu.Unlock()
 	}
+	return s.fetchOverview(ctx, withBackups)
+}
+
+func (s *Store) fetchOverview(ctx context.Context, withBackups bool) Overview {
+	now := time.Now()
+	s.mu.Lock()
+	gen := s.gen
+	s.mu.Unlock()
 
 	out := Overview{CheckedAt: now}
 	servers, err := s.serverList()
@@ -155,10 +215,12 @@ func (s *Store) Overview(ctx context.Context, withBackups, force bool) Overview 
 	}
 
 	s.mu.Lock()
-	if withBackups {
-		s.backupsOverview = cached[Overview]{value: out, at: now}
-	} else {
-		s.overview = cached[Overview]{value: out, at: now}
+	if s.gen == gen {
+		if withBackups {
+			s.backupsOverview = cached[Overview]{value: out, at: now}
+		} else {
+			s.overview = cached[Overview]{value: out, at: now}
+		}
 	}
 	s.mu.Unlock()
 	return out
@@ -386,11 +448,25 @@ func (s *Store) ServerDetail(ctx context.Context, server string, force bool) (Se
 	if !force {
 		s.mu.Lock()
 		hit, ok := s.servers[server]
-		s.mu.Unlock()
-		if ok && hit.fresh(now) {
+		if ok && !hit.at.IsZero() {
+			if !hit.fresh(now) {
+				s.startRefreshLocked("server:"+server, func(bgCtx context.Context) {
+					_, _ = s.fetchServerDetail(bgCtx, server, false)
+				})
+			}
+			s.mu.Unlock()
 			return hit.value, nil
 		}
+		s.mu.Unlock()
 	}
+	return s.fetchServerDetail(ctx, server, force)
+}
+
+func (s *Store) fetchServerDetail(ctx context.Context, server string, force bool) (ServerDetail, error) {
+	now := time.Now()
+	s.mu.Lock()
+	gen := s.gen
+	s.mu.Unlock()
 
 	detail := ServerDetail{
 		Server: ServerView{Name: server, Latest: s.opts.Latest},
@@ -538,7 +614,9 @@ func (s *Store) ServerDetail(ctx context.Context, server string, force bool) (Se
 	wg.Wait()
 
 	s.mu.Lock()
-	s.servers[server] = cached[ServerDetail]{value: detail, at: now}
+	if s.gen == gen {
+		s.servers[server] = cached[ServerDetail]{value: detail, at: now}
+	}
 	s.mu.Unlock()
 	return detail, nil
 }
@@ -555,11 +633,26 @@ func (s *Store) AppDetail(ctx context.Context, server, app string, force bool) (
 	if !force {
 		s.mu.Lock()
 		hit, ok := s.apps[key]
-		s.mu.Unlock()
-		if ok && hit.fresh(now) {
+		if ok && !hit.at.IsZero() {
+			if !hit.fresh(now) {
+				s.startRefreshLocked("app:"+key, func(bgCtx context.Context) {
+					_, _ = s.fetchAppDetail(bgCtx, server, app, false)
+				})
+			}
+			s.mu.Unlock()
 			return hit.value, nil
 		}
+		s.mu.Unlock()
 	}
+	return s.fetchAppDetail(ctx, server, app, force)
+}
+
+func (s *Store) fetchAppDetail(ctx context.Context, server, app string, force bool) (AppDetail, error) {
+	key := server + "/" + app
+	now := time.Now()
+	s.mu.Lock()
+	gen := s.gen
+	s.mu.Unlock()
 
 	detail := AppDetail{
 		App: AppView{Server: server, Name: app},
@@ -748,7 +841,9 @@ func (s *Store) AppDetail(ctx context.Context, server, app string, force bool) (
 	wg.Wait()
 
 	s.mu.Lock()
-	s.apps[key] = cached[AppDetail]{value: detail, at: now}
+	if s.gen == gen {
+		s.apps[key] = cached[AppDetail]{value: detail, at: now}
+	}
 	s.mu.Unlock()
 	return detail, nil
 }
@@ -778,15 +873,31 @@ func (s *Store) Cloud(ctx context.Context, force bool) CloudView {
 	if !force {
 		s.mu.Lock()
 		hit := s.cloud
-		s.mu.Unlock()
-		if hit.fresh(now) {
+		if !hit.at.IsZero() {
+			if !hit.fresh(now) {
+				s.startRefreshLocked("cloud", func(bgCtx context.Context) {
+					s.fetchCloud(bgCtx)
+				})
+			}
+			s.mu.Unlock()
 			return hit.value
 		}
+		s.mu.Unlock()
 	}
+	return s.fetchCloud(ctx)
+}
+
+func (s *Store) fetchCloud(ctx context.Context) CloudView {
+	now := time.Now()
+	s.mu.Lock()
+	gen := s.gen
+	s.mu.Unlock()
 
 	view := ParseCloud(ctx, s.opts.Binary)
 	s.mu.Lock()
-	s.cloud = cached[CloudView]{value: view, at: now}
+	if s.gen == gen {
+		s.cloud = cached[CloudView]{value: view, at: now}
+	}
 	s.mu.Unlock()
 	return view
 }

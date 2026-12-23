@@ -25,12 +25,16 @@ type PageProps struct {
 
 type AppsPageProps struct {
 	PageProps
-	Detail *model.AppDetail
+	Detail      *model.AppDetail
+	SelectedApp *model.AppView
+	Force       bool
 }
 
 type ServersPageProps struct {
 	PageProps
-	Detail *model.ServerDetail
+	Detail         *model.ServerDetail
+	SelectedServer *model.ServerView
+	Force          bool
 }
 
 type ServerPageProps struct {
@@ -203,7 +207,8 @@ templ webDialogs() {
 					<span id="output-state" class="moin-small moin-muted">running</span>
 					<button type="button" class="moin-button" data-compact data-quiet data-output-copy>Copy</button>
 					<button type="button" class="moin-button" data-compact data-quiet data-output-reload hidden>Refresh</button>
-					<button type="button" class="moin-button" data-compact data-quiet data-output-cancel>Cancel</button>
+					<button type="button" class="moin-button" data-compact data-quiet data-output-cancel hidden>Cancel</button>
+					<button type="button" class="moin-button" data-compact data-quiet data-dialog-close>Close</button>
 					@components.Button(components.ButtonProps{Icon: true, Quiet: true, Compact: true, Muted: true, Attrs: templ.Attributes{"data-dialog-close": "", "aria-label": "Close"}}) {
 						@components.Icon("x")
 					}
@@ -307,9 +312,18 @@ templ AppsPage(p AppsPageProps) {
 			@needsSection(p.Overview.Needs)
 			<div class="moin-split">
 				@appsMaster(p.Overview.Servers, p.Server, p.App)
-				<div class="moin-detail">
+				<div
+					id="detail-pane"
+					class="moin-detail"
+					data-partial-swap="true"
+					if p.Detail == nil && p.SelectedApp != nil {
+						data-detail-url={ "/partials/apps/" + p.SelectedApp.Server + "/" + p.SelectedApp.Name + detailRefreshQuery(p.Force) }
+					}
+				>
 					if p.Detail != nil {
-						@appDetailBody(*p.Detail, true)
+						@AppDetailPane(*p.Detail)
+					} else if p.SelectedApp != nil {
+						@appDetailPlaceholder(*p.SelectedApp)
 					} else {
 						@components.Card(components.CardProps{Title: "No apps yet"}) {
 							@components.Empty() {
@@ -351,6 +365,9 @@ templ appsMaster(servers []model.ServerView, selServer, selApp string) {
 							href={ templ.SafeURL("/servers/" + srv.Name + "/apps/" + app.Name) }
 							class="moin-master-item"
 							data-master-item
+							data-partial-url={ "/partials/apps/" + srv.Name + "/" + app.Name }
+							data-item-server={ srv.Name }
+							data-item-app={ app.Name }
 							data-search={ strings.ToLower(srv.Name + " " + app.Name + " " + app.Catalog) }
 							if srv.Name == selServer && app.Name == selApp {
 								aria-current="true"
@@ -394,9 +411,18 @@ templ ServersPage(p ServersPageProps) {
 		} else {
 			<div class="moin-split">
 				@serversMaster(p.Overview.Servers, p.Server)
-				<div class="moin-detail">
+				<div
+					id="detail-pane"
+					class="moin-detail"
+					data-partial-swap="true"
+					if p.Detail == nil && p.SelectedServer != nil {
+						data-detail-url={ "/partials/servers/" + p.SelectedServer.Name + detailRefreshQuery(p.Force) }
+					}
+				>
 					if p.Detail != nil {
-						@serverDetailBody(*p.Detail)
+						@ServerDetailPane(*p.Detail)
+					} else if p.SelectedServer != nil {
+						@serverDetailPlaceholder(*p.SelectedServer)
 					} else {
 						@components.Card(components.CardProps{}) {
 							@components.Empty() {
@@ -419,6 +445,8 @@ templ serversMaster(servers []model.ServerView, selected string) {
 					href={ templ.SafeURL("/servers/" + srv.Name) }
 					class="moin-master-item"
 					data-master-item
+					data-partial-url={ "/partials/servers/" + srv.Name }
+					data-item-server={ srv.Name }
 					data-search={ strings.ToLower(srv.Name + " " + srv.Version) }
 					if srv.Name == selected {
 						aria-current="true"
@@ -467,6 +495,40 @@ templ ServerDetailPage(p ServerPageProps) {
 		} else {
 			@serverDetailBody(p.Detail)
 		}
+	}
+}
+
+templ ServerDetailPane(d model.ServerDetail) {
+	@serverDetailBody(d)
+}
+
+templ serverDetailPlaceholder(srv model.ServerView) {
+	@components.Card(components.CardProps{Title: srv.Name, Action: serverDetailHeaderActions(srv)}) {
+		@components.Values() {
+			@components.Value(components.ValueProps{Name: "SSH"}) {
+				if !srv.Online {
+					<span class="moin-muted">–</span>
+				} else if srv.Tailscale {
+					@components.Status(components.StatusProps{State: components.StateLive, Text: "Tailscale"})
+				} else {
+					@components.Status(components.StatusProps{State: components.StateFailed, Text: "public port 22"})
+				}
+			}
+			@components.Value(components.ValueProps{Name: "Cloud"}) {
+				if srv.Cloud {
+					@components.Status(components.StatusProps{State: components.StateLive, Text: "on"})
+				} else {
+					@components.Status(components.StatusProps{State: components.StateIdle, Text: "off"})
+				}
+			}
+			@components.Value(components.ValueProps{Name: "Apps"}) {
+				<span class="moin-digits">{ strconv.Itoa(len(srv.Apps)) }</span>
+			}
+		}
+		<div class="moin-row" data-gap="2">
+			@components.Dot(components.DotProps{State: components.StateRunning})
+			<span class="moin-small moin-muted">Loading server details…</span>
+		</div>
 	}
 }
 
@@ -731,6 +793,49 @@ templ AppDetailPage(p AppPageProps) {
 	}
 }
 
+templ AppDetailPane(d model.AppDetail) {
+	@appDetailBody(d, true)
+}
+
+templ appDetailPlaceholder(app model.AppView) {
+	@components.Card(components.CardProps{Title: app.Name, Action: appDetailActions(app)}) {
+		@components.Values() {
+			@components.Value(components.ValueProps{Name: "State"}) {
+				@components.Status(components.StatusProps{State: appState(app), Text: app.State})
+			}
+			@components.Value(components.ValueProps{Name: "Deploy"}) {
+				if app.Deploy > 0 {
+					<span class="moin-digits">{ "v" + strconv.Itoa(app.Deploy) }</span>
+				} else {
+					<span class="moin-muted">–</span>
+				}
+			}
+			@components.Value(components.ValueProps{Name: "URL"}) {
+				if len(app.Addresses) > 0 {
+					if safe := safeWebURL(app.Addresses[0]); safe != "" {
+						<a class="moin-link" href={ templ.SafeURL(safe) } target="_blank" rel="noopener">{ app.Addresses[0] }</a>
+					} else {
+						<span>{ app.Addresses[0] }</span>
+					}
+				} else {
+					<span class="moin-muted">none</span>
+				}
+			}
+			@components.Value(components.ValueProps{Name: "Source"}) {
+				if app.Catalog != "" {
+					{ app.Catalog + " " + app.Version }
+				} else {
+					<span class="moin-muted">custom</span>
+				}
+			}
+		}
+		<div class="moin-row" data-gap="2">
+			@components.Dot(components.DotProps{State: components.StateRunning})
+			<span class="moin-small moin-muted">Loading details…</span>
+		</div>
+	}
+}
+
 templ appDetailBody(d model.AppDetail, withActions bool) {
 	@detailErrors(d.Errors)
 	@components.Card(components.CardProps{Title: d.App.Name, Action: cardAction(withActions, appDetailActions(d.App))}) {
@@ -771,18 +876,16 @@ templ appDetailBody(d model.AppDetail, withActions bool) {
 				No domains yet.
 			}
 		} else {
-			@components.Rows(components.RowsProps{Head: []string{"Domain", "Service", "Action"}, HideHead: true}) {
+			@components.Rows(components.RowsProps{Head: []string{"Domain", "Action"}, HideHead: true}) {
 				for _, dom := range d.Domains {
 					@components.Row(components.RowProps{}) {
 						@components.Cell() {
-							<a class="moin-link" href={ templ.SafeURL("https://" + dom.Domain) } target="_blank" rel="noopener">{ dom.Domain }</a>
-						}
-						@components.Cell() {
-							if dom.Service != "" {
-								<span class="moin-muted">{ dom.Service }</span>
-							} else {
-								<span class="moin-muted">main</span>
-							}
+							<span class="moin-row" data-gap="2">
+								<a class="moin-link" href={ templ.SafeURL("https://" + dom.Domain) } target="_blank" rel="noopener">{ dom.Domain }</a>
+								if dom.Service != "" && dom.Service != "main" {
+									<span class="moin-badge">{ dom.Service }</span>
+								}
+							</span>
 						}
 						@components.Cell() {
 							@rowConfirmDangerButton("Remove", removeDomainConfirm(d.App.Server, d.App.Name, dom.Domain))
@@ -793,14 +896,14 @@ templ appDetailBody(d model.AppDetail, withActions bool) {
 					for _, addr := range d.App.Addresses {
 						@components.Row(components.RowProps{}) {
 							@components.Cell() {
-								if safe := safeWebURL(addr); safe != "" {
-									<a class="moin-link" href={ templ.SafeURL(safe) } target="_blank" rel="noopener">{ addr }</a>
-								} else {
-									<span>{ addr }</span>
-								}
-							}
-							@components.Cell() {
-								<span class="moin-muted">instant</span>
+								<span class="moin-row" data-gap="2">
+									if safe := safeWebURL(addr); safe != "" {
+										<a class="moin-link" href={ templ.SafeURL(safe) } target="_blank" rel="noopener">{ addr }</a>
+									} else {
+										<span>{ addr }</span>
+									}
+									<span class="moin-badge">instant</span>
+								</span>
 							}
 							@components.Cell()
 						}
@@ -2377,4 +2480,11 @@ func followLabel(f model.FollowView) string {
 	default:
 		return "off"
 	}
+}
+
+func detailRefreshQuery(force bool) string {
+	if force {
+		return "?refresh=1"
+	}
+	return ""
 }

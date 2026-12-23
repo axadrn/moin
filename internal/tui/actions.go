@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"slices"
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -9,6 +11,8 @@ import (
 	"github.com/axadrn/moin/internal/state"
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
+
+const maxRollbackActions = 5
 
 const (
 	backupFilterAll = iota
@@ -106,6 +110,40 @@ func actDanger(label, hint, line string) detailAction {
 	}
 }
 
+func actConfirm(label, hint string, danger bool, words []string, target string) detailAction {
+	args := slices.Clone(words)
+	return detailAction{
+		label:  label,
+		hint:   hint,
+		danger: danger,
+		run:    func(m *model) tea.Cmd { return m.confirmDirect(args, target) },
+	}
+}
+
+func (m *model) rollbackChoices() []state.DeployView {
+	var out []state.DeployView
+	if d, ok := m.selectedAppDetail(); ok && len(d.detail.History) > 0 {
+		for _, dep := range d.detail.History {
+			if !dep.Live && dep.Number > 0 {
+				out = append(out, dep)
+			}
+		}
+	} else if known := m.facts[m.selected]; known != nil && known.loaded {
+		for _, dep := range known.deploys {
+			if !dep.Live && dep.Number > 0 {
+				out = append(out, state.DeployView{Number: dep.Number})
+			}
+		}
+	}
+	slices.SortFunc(out, func(a, b state.DeployView) int {
+		return b.Number - a.Number
+	})
+	if len(out) > maxRollbackActions {
+		out = out[:maxRollbackActions]
+	}
+	return out
+}
+
 func (m *model) appActions() []detailAction {
 	app, ok := m.appStatus(m.selected)
 	if !ok {
@@ -115,57 +153,123 @@ func (m *model) appActions() []detailAction {
 	if app.Stopped {
 		stopStart = act("Start", "app start", "app start", true)
 	}
-	return []detailAction{
+	actions := []detailAction{
 		act("Logs", "app logs --follow", "app logs --follow", false),
 		act("Restart", "app restart", "app restart", true),
 		stopStart,
-		act("Add domain", "domain add", "domain add", true),
-		act("Remove domain", "domain rm", "domain rm", true),
-		act("Set env", "env set", "env set", true),
-		act("Remove env", "env rm", "env rm", true),
+		act("Add domain", "domain add", "domain add", false),
+	}
+	detail, detailLoaded := m.selectedAppDetail()
+	if detailLoaded {
+		for _, d := range detail.detail.Domains {
+			hint := "domain rm"
+			if d.Service != "" {
+				hint = d.Service
+			}
+			actions = append(actions, actConfirm("Remove domain: "+d.Domain, hint, true, []string{"domain", "rm", d.Domain}, d.Domain))
+		}
+	}
+	actions = append(actions, act("Set env", "env set", "env set", false))
+	if detailLoaded {
+		for _, name := range detail.detail.EnvNames {
+			actions = append(actions, actConfirm("Remove env: "+name, "env rm", true, []string{"env", "rm", name}, name))
+		}
+	}
+	actions = append(actions,
 		act("Back up", "backup add", "backup add", true),
 		act("Backup schedule", "backup set --every --keep", "backup set", true),
 		act("Restore backup", "backup restore", "backup restore", true),
-		act("Rollback", "app rollback", "app rollback", true),
+	)
+	for _, dep := range m.rollbackChoices() {
+		tag := "v" + strconv.Itoa(dep.Number)
+		hint := "app rollback --to " + tag
+		if dep.When != "" {
+			hint = dep.When
+			if dep.From != "" {
+				hint += " · " + dep.From
+			}
+		}
+		actions = append(actions, actConfirm("Rollback to "+tag, hint, false, []string{"app", "rollback", "--to", tag}, tag))
+	}
+	actions = append(actions,
 		act("Database SQL", "app sql", "app sql", true),
 		act("Container exec", "app exec", "app exec", true),
 		act("Compose file", "app compose", "app compose", false),
-		act("Set password", "password set", "password set", true),
-		act("Remove password", "password rm", "password rm", true),
-		act("Set follow", "follow add", "follow add", true),
-		act("Remove follow", "follow rm", "follow rm", true),
-		act("Add network", "network add", "network add", true),
-		actDanger("Remove app", "app rm", "app rm"),
+		act("Set password", "password set", "password set", false),
+	)
+	if app.Password || (detailLoaded && detail.detail.Password.Enabled) {
+		actions = append(actions, act("Remove password", "password rm", "password rm", true))
 	}
+	actions = append(actions, act("Set follow", "follow add", "follow add", true))
+	if detailLoaded && (detail.detail.Follow.Repo != "" || detail.detail.Follow.Image != "") {
+		actions = append(actions, act("Remove follow", "follow rm", "follow rm", true))
+	}
+	actions = append(actions,
+		act("Add network", "network add", "network add", false),
+		actDanger("Remove app", "app rm", "app rm"),
+	)
+	return actions
 }
 
 func (m *model) serverActions() []detailAction {
 	s, ok := m.serverNamed(m.selectedServer)
 	if !ok {
 		return []detailAction{
-			act("Add server", "server add", "server add", true),
+			act("Add server", "server add", "server add", false),
 		}
 	}
 	cloudAct := act("Connect cloud", "cloud connect", "cloud connect", true)
 	if s.answered && s.err == nil && s.status.Cloud {
 		cloudAct = act("Disconnect cloud", "cloud disconnect", "cloud disconnect", true)
 	}
-	return []detailAction{
-		act("Add server", "server add", "server add", true),
+	actions := []detailAction{
+		act("Add server", "server add", "server add", false),
 		act("Update", "server update", "server update", true),
 		act("Secure (Tailscale / Tunnel)", "server secure", "server secure", true),
 		cloudAct,
 		act("Set bucket", "backup set --bucket", "backup set", true),
 		act("Confirm key", "backup confirm", "backup confirm", true),
 		act("New key", "backup set --new-key", "backup set --new-key", true),
-		act("Add key", "key add", "key add", true),
-		act("Remove key", "key rm", "key rm", true),
-		act("Add alert", "alert add", "alert add", true),
-		act("Remove alert", "alert rm", "alert rm", true),
-		act("Add registry", "registry add", "registry add", true),
-		act("Remove registry", "registry rm", "registry rm", true),
-		actDanger("Remove server", "server rm", "server rm"),
+		act("Add key", "key add", "key add", false),
 	}
+	detail, detailLoaded := m.selectedServerDetail()
+	if detailLoaded {
+		for _, k := range detail.detail.Keys {
+			target := k.Name
+			hint := k.Fingerprint
+			if target == "" {
+				target = k.Fingerprint
+				hint = "unnamed"
+			}
+			if target == "" {
+				continue
+			}
+			actions = append(actions, actConfirm("Remove key: "+target, hint, true, []string{"key", "rm", target}, target))
+		}
+	}
+	actions = append(actions, act("Add alert", "alert add", "alert add", false))
+	if detailLoaded {
+		for i, label := range detail.detail.Alerts {
+			index := strconv.Itoa(i + 1)
+			target := label
+			if target == "" {
+				target = index
+			}
+			actions = append(actions, actConfirm("Remove alert: "+target, "#"+index, true, []string{"alert", "rm", index}, target))
+		}
+	}
+	actions = append(actions, act("Add registry", "registry add", "registry add", false))
+	if detailLoaded {
+		for _, r := range detail.detail.Registries {
+			hint := "registry rm"
+			if r.User != "" {
+				hint = r.User
+			}
+			actions = append(actions, actConfirm("Remove registry: "+r.Registry, hint, true, []string{"registry", "rm", r.Registry}, r.Registry))
+		}
+	}
+	actions = append(actions, actDanger("Remove server", "server rm", "server rm"))
+	return actions
 }
 
 func (m *model) backupActions() []detailAction {

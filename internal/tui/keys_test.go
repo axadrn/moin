@@ -3,6 +3,7 @@ package tui
 import (
 	"cmp"
 	"context"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -10,8 +11,11 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/runner"
+	"github.com/axadrn/moin/internal/state"
 	"github.com/axadrn/moin/internal/ui/terminal"
+	"github.com/axadrn/moin/protocol"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -144,5 +148,149 @@ func TestConfirmIsCopyOnlyNeverInserts(t *testing.T) {
 	}
 	if !strings.Contains(overlay, "copied") {
 		t.Errorf("confirm overlay missing copied status")
+	}
+}
+
+func TestDirectRemoveDomainOpensConfirmImmediately(t *testing.T) {
+	m := testModel()
+	m.cli.Commands = []runner.Command{
+		{
+			Words: []string{"domain", "rm"},
+			Asks:  []runner.Ask{{Question: "Which domain?"}},
+			Flags: []runner.Flag{
+				{Name: "app", Value: "<app>", Does: "the app"},
+				{Name: "server", Value: "<server>", Does: "the server"},
+				{Name: "yes", Does: "do it without asking"},
+			},
+			Review: true,
+		},
+	}
+	m.appDetails[m.selected] = &appDetailState{
+		loaded: true,
+		detail: state.AppDetail{
+			Domains: []state.DomainView{{Domain: "stats.example.com"}},
+		},
+	}
+	m.tab = appsTab
+	m.focusDetail = true
+	actions := m.detailActions()
+	idx := slices.IndexFunc(actions, func(a detailAction) bool {
+		return a.label == "Remove domain: stats.example.com"
+	})
+	if idx < 0 {
+		t.Fatalf("missing direct Remove domain action in %v", actions)
+	}
+	m.actionIdx = idx
+	m.pressed("enter")
+	if m.asking == nil {
+		t.Fatal("pressing enter on Remove domain did not open confirm overlay")
+	}
+	if _, ok := m.asking.part.(*terminal.Input); !ok {
+		t.Fatalf("expected direct confirm Input, got %T", m.asking.part)
+	}
+	if m.asking.copy != "stats.example.com" {
+		t.Fatalf("confirm copy target is %q, want %q", m.asking.copy, "stats.example.com")
+	}
+	if !strings.Contains(m.asking.preview, "domain rm stats.example.com --app umami --server prod-01 --yes") {
+		t.Fatalf("unexpected preview: %q", m.asking.preview)
+	}
+	if !strings.HasPrefix(m.asking.title, "Confirm ") {
+		t.Fatalf("expected Confirm title, got %q", m.asking.title)
+	}
+}
+
+func TestEscAndQCloseRunningReadStreamImmediately(t *testing.T) {
+	for _, key := range []string{"esc", "q"} {
+		t.Run(key, func(t *testing.T) {
+			m := testModel()
+			r := &run{
+				id:    1,
+				job:   &job{command: runner.Command{Words: []string{"app", "logs"}, Reads: true}},
+				line:  build.Name + " app logs --follow --app umami --server prod-01",
+				found: -1,
+			}
+			m.run = r
+			m.pressed(key)
+			if m.run != nil {
+				t.Fatalf("%s did not close running read stream overlay immediately", key)
+			}
+			if !r.stopped {
+				t.Fatalf("%s did not mark running read stream as stopped", key)
+			}
+			m.gotEnded(endedMsg{id: 1, err: context.Canceled})
+			if strings.Contains(strings.ToLower(m.message), "context canceled") {
+				t.Fatalf("%s leaked context canceled message: %q", key, m.message)
+			}
+		})
+	}
+}
+
+func TestCancelledMutatingRunShowsCalmStatus(t *testing.T) {
+	m := testModel()
+	r := &run{
+		id:    2,
+		job:   &job{command: runner.Command{Words: []string{"app", "restart"}, Reads: false}},
+		line:  build.Name + " app restart --app umami --server prod-01",
+		found: -1,
+	}
+	m.run = r
+	m.pressed("ctrl+c")
+	if !r.stopped {
+		t.Fatal("ctrl+c on mutating run did not mark run stopped")
+	}
+	m.gotEnded(endedMsg{id: 2, err: context.Canceled})
+	result := ansi.Strip(r.result())
+	if !strings.Contains(result, "cancelled") {
+		t.Fatalf("cancelled run result is %q, want cancelled", result)
+	}
+	if strings.Contains(strings.ToLower(result), "context canceled") {
+		t.Fatalf("cancelled run result leaked context canceled: %q", result)
+	}
+	if !strings.Contains(ansi.Strip(m.message), "cancelled") {
+		t.Fatalf("model message is %q, want cancelled", ansi.Strip(m.message))
+	}
+	modal := ansi.Strip(m.outputModal(80, 20))
+	if !strings.Contains(modal, "cancelled") {
+		t.Fatalf("output modal missing cancelled badge/status: %q", modal)
+	}
+	if strings.Contains(strings.ToLower(modal), "context canceled") {
+		t.Fatalf("output modal leaked context canceled: %q", modal)
+	}
+}
+
+func TestAskFactsIsStrictlyLazyForSelectedAppOnly(t *testing.T) {
+	var asked []appKey
+	m := newModel(context.Background(), CLI{
+		Servers: []string{"prod-01"},
+		RollbackDeploys: func(_ context.Context, server, app string, _ io.Writer) ([]daemon.RollbackDeploy, error) {
+			asked = append(asked, appKey{server: server, app: app})
+			return nil, nil
+		},
+		Backups: func(context.Context, string, string, io.Writer) ([]protocol.DatabaseBackup, error) {
+			return nil, nil
+		},
+		Unreachable: func(err error) string { return err.Error() },
+	})
+	m.servers[0] = server{
+		name:     "prod-01",
+		answered: true,
+		status: daemon.Status{
+			Name: "prod-01",
+			Apps: []daemon.AppStatus{
+				{Name: "alpha", Running: true},
+				{Name: "beta", Running: true},
+				{Name: "gamma", Running: true},
+			},
+		},
+	}
+	m.selected = appKey{server: "prod-01", app: "beta"}
+	m.tab = backupsTab
+	cmd := m.askFacts()
+	if cmd == nil {
+		t.Fatal("askFacts returned nil for selected app")
+	}
+	_ = cmd()
+	if !slices.Equal(asked, []appKey{{server: "prod-01", app: "beta"}}) {
+		t.Fatalf("askFacts fetched %v, want only selected app beta", asked)
 	}
 }
