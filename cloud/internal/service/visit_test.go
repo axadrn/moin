@@ -55,6 +55,40 @@ func TestVisitCodes(t *testing.T) {
 	}
 }
 
+func TestVisitorOnline(t *testing.T) {
+	up := tlsServer(t, func(http.ResponseWriter, *http.Request) {})
+	bad := tlsServer(t, func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) })
+	refused := closedPort(t)
+	roots := x509.NewCertPool()
+	roots.AddCert(up.Certificate())
+	roots.AddCert(bad.Certificate())
+
+	cases := []struct {
+		name   string
+		canary []string
+		hook   func(context.Context) bool
+		want   bool
+	}{
+		{"hook true", nil, func(context.Context) bool { return true }, true},
+		{"hook false", []string{up.URL}, func(context.Context) bool { return false }, false},
+		{"canary up", []string{up.URL}, nil, true},
+		{"canary 5xx still online", []string{bad.URL}, nil, true},
+		{"first fails second up", []string{"https://" + refused + "/", up.URL}, nil, true},
+		{"all unreachable", []string{"https://" + refused + "/", "https://" + refused + "/x"}, nil, false},
+		{"empty canary", nil, nil, true},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			v := testVisitor(roots)
+			v.canary = c.canary
+			v.online = c.hook
+			if got := v.Online(context.Background()); got != c.want {
+				t.Errorf("Online() = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
 func tlsServer(t *testing.T, handler http.HandlerFunc) *httptest.Server {
 	s := httptest.NewTLSServer(handler)
 	t.Cleanup(s.Close)

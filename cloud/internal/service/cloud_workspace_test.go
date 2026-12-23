@@ -1,6 +1,8 @@
 package service
 
 import (
+	"context"
+	"crypto/x509"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -229,5 +231,122 @@ func TestReportedEmailGoesPublicOnly(t *testing.T) {
 	case <-connected:
 		t.Error("it connected to an SMTP server inside")
 	case <-time.After(100 * time.Millisecond):
+	}
+}
+
+func TestVisitSkipsFailuresWhenOffline(t *testing.T) {
+	up := tlsServer(t, func(http.ResponseWriter, *http.Request) {})
+	refused := closedPort(t)
+	roots := x509.NewCertPool()
+	roots.AddCert(up.Certificate())
+	v := testVisitor(roots)
+	checks := 0
+	v.online = func(context.Context) bool {
+		checks++
+		return false
+	}
+
+	w, err := newAt([]string{"prod", "other"}, nil, testDB(t), "", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.state.Servers["prod"] = &server{Report: testReport(), Received: t0}
+	w.state.Servers["other"] = &server{Report: report.Report{Server: "other", Version: "v1.0.0", EverySeconds: 60}, Received: t0}
+	w.state.Domains[refused] = &domain{Server: "prod", App: "shop"}
+	w.state.Domains[host(up)] = &domain{Server: "other", App: "docs", Down: true, Against: 2}
+
+	for range inARow {
+		w.Visit(t.Context(), v)
+	}
+	if checks != inARow {
+		t.Errorf("Online checked %d times, want %d", checks, inARow)
+	}
+	if d := w.state.Domains[refused]; d.Against != 0 || d.Down {
+		t.Errorf("offline visit changed failed domain: %+v", d)
+	}
+	if d := w.state.Domains[host(up)]; d.Down || d.Against != 0 {
+		t.Errorf("offline visit did not apply successful domain check: %+v", d)
+	}
+	if got := w.state.alerts(t0, t0.Add(time.Minute)); len(got) != 0 {
+		t.Errorf("offline visits produced alerts: %+v", got)
+	}
+}
+
+func TestServerDomainsGroupedAlerts(t *testing.T) {
+	w, err := newAt([]string{"prod"}, nil, testDB(t), "", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	apps := []report.App{
+		{Name: "app1", Deploy: 1, Running: true, Domains: []string{"app1.example.com"}},
+		{Name: "app2", Deploy: 1, Running: true, Domains: []string{"app2.example.com"}},
+		{Name: "app3", Deploy: 1, Running: true, Domains: []string{"app3.example.com"}},
+		{Name: "app4", Deploy: 1, Running: true, Domains: []string{"app4.example.com"}},
+	}
+	w.state.receive("prod", testReport(apps...), t0)
+
+	for i := range inARow {
+		at := t0.Add(time.Duration(i+1) * time.Minute)
+		for _, app := range apps {
+			w.state.Domains[app.Domains[0]].visited("connect", "connection refused", at)
+		}
+	}
+	got := w.state.alerts(t0, t0.Add(3*time.Minute))
+	if len(got) != 1 {
+		t.Fatalf("got %d alerts for 4 down domains, want 1: %+v", len(got), got)
+	}
+	m := got[0]
+	if m.Event != "down" || m.Server != "prod" || m.OK || m.Title != "all 4 domains on prod are unreachable" {
+		t.Errorf("unexpected grouped alert: %+v", m)
+	}
+	for _, want := range []string{"app1.example.com", "app2.example.com", "app3.example.com", "app4.example.com", "prod is healthy and still reporting", "moin cloud and prod"} {
+		if !strings.Contains(m.Text, want) {
+			t.Errorf("grouped alert text missing %q: %s", want, m.Text)
+		}
+	}
+	if strings.Contains(m.Text, "look at the app") {
+		t.Errorf("grouped alert wrongly blames the app: %s", m.Text)
+	}
+	if len(w.state.Outages) != 4 {
+		t.Errorf("outages = %d, want 4", len(w.state.Outages))
+	}
+
+	for i := range inARow {
+		at := t0.Add(time.Duration(i+10) * time.Minute)
+		for _, app := range apps {
+			w.state.Domains[app.Domains[0]].visited("", "", at)
+		}
+	}
+	w.state.Servers["prod"].Received = t0.Add(13 * time.Minute)
+	got = w.state.alerts(t0, t0.Add(13*time.Minute))
+	if len(got) != 1 {
+		t.Fatalf("got %d recovery alerts for 4 domains, want 1: %+v", len(got), got)
+	}
+	if !got[0].OK || got[0].Server != "prod" || got[0].Title != "all 4 domains on prod are reachable again" {
+		t.Errorf("unexpected grouped recovery alert: %+v", got[0])
+	}
+	for _, o := range w.state.Outages {
+		if o.Ended.IsZero() {
+			t.Errorf("outage not ended: %+v", o)
+		}
+	}
+
+	for i := range inARow {
+		at := t0.Add(time.Duration(i+20) * time.Minute)
+		w.state.Domains["app1.example.com"].visited("status", "HTTP 502", at)
+	}
+	w.state.Servers["prod"].Received = t0.Add(23 * time.Minute)
+	got = w.state.alerts(t0, t0.Add(23*time.Minute))
+	if len(got) != 1 || got[0].App != "app1" || got[0].Title != "app1.example.com is down" || !strings.Contains(got[0].Text, "look at the app") {
+		t.Errorf("single down alert = %+v", got)
+	}
+	for i := range inARow {
+		at := t0.Add(time.Duration(i+30) * time.Minute)
+		w.state.Domains["app1.example.com"].visited("", "", at)
+	}
+	w.state.Servers["prod"].Received = t0.Add(33 * time.Minute)
+	got = w.state.alerts(t0, t0.Add(33*time.Minute))
+	if len(got) != 1 || !got[0].OK || got[0].App != "app1" || got[0].Title != "app1.example.com is up again" {
+		t.Errorf("single recovery alert = %+v", got)
 	}
 }
