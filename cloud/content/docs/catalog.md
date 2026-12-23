@@ -59,6 +59,6 @@ moin app update --app umami --server my-server --version 2.15.1
 
 ## Add an app
 
-Missing one? Open an [issue](https://github.com/axadrn/moin/issues) with its name and link. An app is one folder, `catalog/<app>`, with two files: `app.md` says what the app is, `compose.yml` runs it. A test checks the rules.
+Missing one? Open an [issue](https://github.com/axadrn/moin/issues) with its name and link. After a yes in the issue, send a pull request. A merged pull request earns a [year of moin cloud free](https://github.com/axadrn/moin/discussions/178). An app is one folder, `catalog/<app>`, with two files: `app.md` says what the app is, `compose.yml` runs it. A test checks the rules. Look at any folder in [catalog/](https://github.com/axadrn/moin/tree/main/catalog) to start.
 
 Its image must run on `amd64` and `arm64`. Its database is its own service in the same compose file. It runs the official image of Postgres, MySQL, MariaDB, MongoDB or ClickHouse. Or it is SQLite under `./data`. Then moin can back it up. A database inside the app's own container gets no backups.

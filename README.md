@@ -23,4 +23,4 @@ Everything else is in the docs: [moin.run/docs](https://moin.run/docs).
 
 ## License
 
-Open source, all of it, under [Apache-2.0](LICENSE): [what it covers](https://moin.run/docs/faq#is-moin-open-source). Bugs, ideas, questions: [CONTRIBUTING.md](CONTRIBUTING.md). The name and the logo: [TRADEMARKS.md](TRADEMARKS.md).
+Open source, all of it, under [Apache-2.0](LICENSE): [what it covers](https://moin.run/docs/faq#is-moin-open-source). Contributing: [CONTRIBUTING.md](CONTRIBUTING.md). A merged pull request earns a [year of moin cloud free](https://github.com/axadrn/moin/discussions/178). The name and the logo: [TRADEMARKS.md](TRADEMARKS.md).

@@ -76,7 +76,7 @@ Yes, all of it: Apache-2.0, at [github.com/axadrn/moin](https://github.com/axadr
 
 ## Can I contribute?
 
-Open an issue: a bug report, an idea, a question. Pull requests are welcome after a yes in an issue. See [CONTRIBUTING.md](https://github.com/axadrn/moin/blob/main/CONTRIBUTING.md). [Open an issue](https://github.com/axadrn/moin/issues)
+Open an issue: a bug report, an idea, a question. Pull requests are welcome after a yes in an issue. Typos and broken links are fine without one. A merged pull request earns a [year of moin cloud free](https://github.com/axadrn/moin/discussions/178). See [CONTRIBUTING.md](https://github.com/axadrn/moin/blob/main/CONTRIBUTING.md). [Open an issue](https://github.com/axadrn/moin/issues)
 
 ## Why the name?
 

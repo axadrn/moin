@@ -28,7 +28,7 @@ A pull request:
 - No AI attribution: no `Co-Authored-By` for a tool, no "Generated with" line.
 - It closes an issue with `Fixes #N` once in the description. Commits on the branch may mention `#N` without "Fixes".
 
-Merging ships nothing. The change only lands on `main`.
+Merging ships nothing. The change only lands on `main`. External pull requests need a yes in an issue first (typos and broken links are fine without one), and a merged one earns a [year of moin cloud free](https://github.com/axadrn/moin/discussions/178). [Contributing](https://github.com/axadrn/moin/blob/main/CONTRIBUTING.md)
 
 ## How we test
 
