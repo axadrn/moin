@@ -293,6 +293,38 @@ func (m *model) cloudRows(width int) []listRow {
 	return rows
 }
 
+func cloudDomainNote(d state.CloudDomainView) string {
+	checked := d.Checked
+	if checked == "" && !d.CheckedAt.IsZero() {
+		checked = human.Ago(d.CheckedAt, time.Now())
+	}
+	label := d.State
+	if d.OK {
+		if d.StatusCode > 0 {
+			label = strconv.Itoa(d.StatusCode)
+		} else if label == "" {
+			label = "up"
+		}
+	} else {
+		if label == "" {
+			if d.StatusCode > 0 {
+				label = "HTTP " + strconv.Itoa(d.StatusCode)
+			} else {
+				label = "down"
+			}
+		} else if d.StatusCode > 0 && !strings.Contains(label, strconv.Itoa(d.StatusCode)) {
+			label += " (" + strconv.Itoa(d.StatusCode) + ")"
+		}
+	}
+	if checked != "" {
+		if label == "" {
+			return checked
+		}
+		return label + " · " + checked
+	}
+	return label
+}
+
 func cloudBadge(c state.CloudView, loaded bool) string {
 	switch {
 	case !loaded:
@@ -852,9 +884,10 @@ func (m *model) cloudFacts(width int) []string {
 			}
 			rows = append(rows, []string{"  " + s.Name, st})
 			for _, d := range s.Domains {
-				domState := terminal.Failed(d.State)
+				note := cloudDomainNote(d)
+				domState := terminal.Failed(note)
 				if d.OK {
-					domState = terminal.Done(d.State)
+					domState = terminal.Done(note)
 				}
 				rows = append(rows, []string{"    " + d.Name, domState})
 			}

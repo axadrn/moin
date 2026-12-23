@@ -66,7 +66,11 @@ func testModel() *model {
 			OK:       true,
 			State:    "last report 1m ago",
 			Reported: "1m ago",
-			Domains:  []state.CloudDomainView{{Name: "stats.example.com", State: "up", OK: true}},
+			Domains: []state.CloudDomainView{
+				{Name: "stats.example.com", State: "up", OK: true, StatusCode: 200, Checked: "18s ago"},
+				{Name: "blog.example.com", State: "up", OK: true, Checked: "22s ago"},
+				{Name: "down.example.com", State: "down: HTTP 500", OK: false, StatusCode: 500, Checked: "10s ago"},
+			},
 		}},
 		Outages: []state.CloudOutageView{
 			{Server: "prod-01", Domain: "old.example.com", Reason: "HTTP 502", StartedAt: now, EndedAt: &ended, Active: false},
@@ -143,7 +147,8 @@ func TestUnifiedViewsAndFooter(t *testing.T) {
 		for _, want := range []string{
 			"Account & Plan", "owner@example.com", "Pro", "14d retention",
 			"Outages & alerts", "down.example.com", "old.example.com",
-			"Monitored servers & domains", "prod-01", "stats.example.com",
+			"Monitored servers & domains", "prod-01", "stats.example.com", "200 · 18s ago",
+			"blog.example.com", "up · 22s ago", "down: HTTP 500 · 10s ago",
 			"Cloud backups", "umami",
 		} {
 			if !strings.Contains(cloudText, want) {

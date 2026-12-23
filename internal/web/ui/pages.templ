@@ -1591,9 +1591,9 @@ templ CloudPage(p CloudPageProps) {
 											<div class="moin-stack" data-gap="1">
 												for _, dom := range srv.Domains {
 													if dom.OK {
-														@components.Status(components.StatusProps{State: components.StateLive, Text: dom.Name, Note: dom.State})
+														@components.Status(components.StatusProps{State: components.StateLive, Text: dom.Name, Note: cloudDomainNote(dom)})
 													} else {
-														@components.Status(components.StatusProps{State: components.StateFailed, Text: dom.Name, Note: dom.State})
+														@components.Status(components.StatusProps{State: components.StateFailed, Text: dom.Name, Note: cloudDomainNote(dom)})
 													}
 												}
 											</div>
@@ -2347,6 +2347,38 @@ func cloudStorageLimit(c model.CloudView) int64 {
 		return c.StorageLimitBytes
 	}
 	return c.StorageLimit
+}
+
+func cloudDomainNote(d model.CloudDomainView) string {
+	checked := d.Checked
+	if checked == "" && !d.CheckedAt.IsZero() {
+		checked = human.Ago(d.CheckedAt, time.Now())
+	}
+	label := d.State
+	if d.OK {
+		if d.StatusCode > 0 {
+			label = strconv.Itoa(d.StatusCode)
+		} else if label == "" {
+			label = "up"
+		}
+	} else {
+		if label == "" {
+			if d.StatusCode > 0 {
+				label = "HTTP " + strconv.Itoa(d.StatusCode)
+			} else {
+				label = "down"
+			}
+		} else if d.StatusCode > 0 && !strings.Contains(label, strconv.Itoa(d.StatusCode)) {
+			label += " (" + strconv.Itoa(d.StatusCode) + ")"
+		}
+	}
+	if checked != "" {
+		if label == "" {
+			return checked
+		}
+		return label + " · " + checked
+	}
+	return label
 }
 
 func cloudServerState(s model.CloudServerView) string {
