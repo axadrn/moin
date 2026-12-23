@@ -10,9 +10,28 @@ import (
 )
 
 type PageProps struct {
-	Tab      string
-	CSRF     string
-	Overview model.Overview
+	Tab       string
+	CSRF      string
+	Server    string
+	App       string
+	ActiveRun *model.RunSnapshot
+	Overview  model.Overview
+}
+
+type ServerPageProps struct {
+	PageProps
+	Detail model.ServerDetail
+}
+
+type AppPageProps struct {
+	PageProps
+	Detail model.AppDetail
+}
+
+type CatalogPageProps struct {
+	PageProps
+	Entries []model.CatalogEntry
+	Error   string
 }
 
 func webTabs(open string) templ.Component {
@@ -20,6 +39,7 @@ func webTabs(open string) templ.Component {
 		{"Apps", "/"},
 		{"Servers", "/servers"},
 		{"Backups", "/backups"},
+		{"Catalog", "/catalog"},
 	}
 	tabs := make([]components.Tab, 0, len(items))
 	for _, item := range items {
@@ -45,7 +65,12 @@ templ webShell(p PageProps, title string) {
 		Title:   title + " · " + build.Name,
 		Scripts: []string{components.AssetURL("/assets/web/web.js")},
 	}) {
-		<div data-web-csrf={ p.CSRF } data-active-run={ activeRunID(p.Overview.ActiveRun) }>
+		<div
+			data-web-csrf={ p.CSRF }
+			data-page-server={ p.Server }
+			data-page-app={ p.App }
+			data-active-run={ activeRunID(p.ActiveRun) }
+		>
 			@components.AppFrame(components.AppFrameProps{
 				Bar:  webBar(p.Tab),
 				Foot: components.AppFoot(components.AppFootProps{}),
@@ -53,11 +78,14 @@ templ webShell(p PageProps, title string) {
 				@components.Console(components.ConsoleProps{
 					ID:        "web-console",
 					BodyID:    "web-console-body",
-					Title:     activeRunLine(p.Overview.ActiveRun),
+					Title:     activeRunLine(p.ActiveRun),
 					State:     components.StateRunning,
 					StateText: "running",
-					Hidden:    p.Overview.ActiveRun == nil,
+					Hidden:    p.ActiveRun == nil,
 				}) {
+					@components.Button(components.ButtonProps{Quiet: true, Attrs: templ.Attributes{"data-console-reload": "", "hidden": ""}}) {
+						Refresh page
+					}
 					@components.Button(components.ButtonProps{Quiet: true, Attrs: templ.Attributes{"data-console-cancel": ""}}) {
 						Cancel
 					}
@@ -100,56 +128,117 @@ templ webDialogs() {
 templ AppsPage(p PageProps) {
 	@webShell(p, "Apps") {
 		@components.Header(components.HeaderProps{Title: "Apps"}) {
-			@components.Button(components.ButtonProps{Kind: components.Primary, Attrs: templ.Attributes{"data-open-palette": ""}}) {
-				Commands
+			@components.Button(components.ButtonProps{Kind: components.Primary, Attrs: templ.Attributes{"data-open-command": "app deploy"}}) {
+				Deploy
+			}
+			@components.Button(components.ButtonProps{Href: "/catalog"}) {
+				Catalog
 			}
 		}
-		if len(p.Overview.Apps) == 0 {
-			@components.Card(components.CardProps{Title: "No apps yet"}) {
-				@components.Empty() {
-					Deploy one from its folder, or open Commands to add a server.
+		if p.Overview.Error != "" {
+			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: p.Overview.Error})
+		}
+		if len(p.Overview.Servers) == 0 {
+			@components.Card(components.CardProps{Title: "Get started"}) {
+				@components.Rows(components.RowsProps{Head: []string{"Step", "Command"}, HideHead: true}) {
+					@components.Row(components.RowProps{}) {
+						@components.Cell() {
+							{ "1. Add a server" }
+						}
+						@components.Cell() {
+							@runButton("Add server", []string{"server", "add"})
+						}
+					}
+					@components.Row(components.RowProps{}) {
+						@components.Cell() {
+							{ "2. Deploy from the catalog" }
+						}
+						@components.Cell() {
+							@components.Button(components.ButtonProps{Href: "/catalog"}) {
+								Browse catalog
+							}
+						}
+					}
+					@components.Row(components.RowProps{}) {
+						@components.Cell() {
+							{ "3. Or deploy your repo" }
+						}
+						@components.Cell() {
+							@components.InlineCode(build.Name + " app deploy --app my-app --server my-server")
+						}
+					}
 				}
 			}
 		} else {
-			@components.Card(components.CardProps{}) {
-				@components.Rows(components.RowsProps{Head: []string{"Server", "App", "Deploy", "State", "Domain", "Actions"}}) {
-					for _, app := range p.Overview.Apps {
-						@components.Row(components.RowProps{}) {
-							@components.Cell() {
-								{ app.Server }
-							}
-							@components.Cell() {
-								{ app.Name }
-							}
-							@components.Cell() {
-								<span class="moin-digits">{ "v" + strconv.Itoa(app.Deploy) }</span>
-							}
-							@components.Cell() {
-								@components.Status(components.StatusProps{State: appState(app), Text: app.State})
-							}
-							@components.Cell() {
-								if len(app.Addresses) > 0 {
-									<a class="moin-link" href={ templ.SafeURL(app.Addresses[0]) } target="_blank" rel="noopener">{ app.Addresses[0] }</a>
-								} else {
-									<span class="moin-muted">none</span>
-								}
-							}
-							@components.Cell() {
-								@components.ActionBar() {
-									@runButton("Logs", []string{"app", "logs", "--follow", "--app", app.Name, "--server", app.Server})
-									@runButton("Restart", []string{"app", "restart", "--app", app.Name, "--server", app.Server})
-									@runButton("Rollback", []string{"app", "rollback", "--app", app.Name, "--server", app.Server})
-									@runButton("Domains", []string{"domain", "--app", app.Name, "--server", app.Server})
-									@runButton("Backup", []string{"backup", "add", "--app", app.Name, "--server", app.Server})
-								}
+			@overviewStats(p.Overview)
+			@needsSection(p.Overview.Needs)
+			for _, srv := range p.Overview.Servers {
+				@serverCard(srv)
+			}
+		}
+	}
+}
+
+templ overviewStats(o model.Overview) {
+	@components.Stats() {
+		@components.Stat(components.StatProps{Label: "Servers", Value: strconv.Itoa(len(o.Servers))})
+		@components.Stat(components.StatProps{Label: "Apps", Value: strconv.Itoa(len(o.Apps))})
+		@components.Stat(components.StatProps{Label: "Running", Value: strconv.Itoa(runningApps(o.Apps))})
+		@components.Stat(components.StatProps{Label: "Needs you", Value: strconv.Itoa(hardNeeds(o.Needs))})
+	}
+}
+
+templ serverCard(srv model.ServerView) {
+	@components.Card(components.CardProps{Title: srv.Name, Action: serverCardAction(srv)}) {
+		if !srv.Online {
+			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: srv.Error}) {
+				if srv.OtherVersion {
+					@runButton("Update", []string{"server", "update", "--server", srv.Name})
+				} else {
+					@components.Button(components.ButtonProps{Href: "/servers/" + srv.Name}) {
+						Open server
+					}
+				}
+			}
+		} else if len(srv.Apps) == 0 {
+			@components.Empty() {
+				No apps yet.
+			}
+		} else {
+			@components.Rows(components.RowsProps{Head: []string{"App", "Deploy", "Domain"}, HideHead: true}) {
+				for _, app := range srv.Apps {
+					@components.Row(components.RowProps{Href: "/servers/" + srv.Name + "/apps/" + app.Name}) {
+						@components.Cell() {
+							@components.Status(components.StatusProps{State: appState(app), Text: app.Name})
+						}
+						@components.Cell() {
+							<span class="moin-digits moin-muted">{ "v" + strconv.Itoa(app.Deploy) }</span>
+						}
+						@components.Cell() {
+							if len(app.Addresses) > 0 {
+								<span class="moin-muted moin-truncate">{ app.Addresses[0] }</span>
+							} else {
+								<span class="moin-muted">no domain</span>
 							}
 						}
 					}
 				}
 			}
 		}
-		@needsSection(p.Overview.Needs)
 	}
+}
+
+templ serverCardAction(srv model.ServerView) {
+	<div class="moin-row" data-gap="2">
+		if srv.Online {
+			@components.Status(components.StatusProps{State: components.StateLive, Text: "online", Note: srv.Version, Pill: true})
+		} else {
+			@components.Status(components.StatusProps{State: components.StateFailed, Text: srv.Error, Pill: true})
+		}
+		@components.Button(components.ButtonProps{Href: "/servers/" + srv.Name, Quiet: true}) {
+			Manage
+		}
+	</div>
 }
 
 templ ServersPage(p PageProps) {
@@ -167,11 +256,11 @@ templ ServersPage(p PageProps) {
 			}
 		} else {
 			@components.Card(components.CardProps{}) {
-				@components.Rows(components.RowsProps{Head: []string{"Server", "State", "Version", "Apps", "Cloud", "SSH", "Actions"}}) {
+				@components.Rows(components.RowsProps{Head: []string{"Server", "State", "Version", "Apps", "Cloud", "SSH"}}) {
 					for _, srv := range p.Overview.Servers {
-						@components.Row(components.RowProps{}) {
+						@components.Row(components.RowProps{Href: "/servers/" + srv.Name}) {
 							@components.Cell() {
-								{ srv.Name }
+								<span class="moin-strong">{ srv.Name }</span>
 							}
 							@components.Cell() {
 								if srv.Online {
@@ -206,16 +295,360 @@ templ ServersPage(p PageProps) {
 									<span class="moin-muted">–</span>
 								}
 							}
+						}
+					}
+				}
+			}
+		}
+		@needsSection(p.Overview.Needs)
+	}
+}
+
+templ ServerDetailPage(p ServerPageProps) {
+	@webShell(p.PageProps, p.Detail.Server.Name) {
+		@components.Header(components.HeaderProps{
+			Back:  components.Back{Label: "Servers", Href: "/servers"},
+			Title: p.Detail.Server.Name,
+			Note:  serverSummaryNote(p.Detail.Server),
+		}) {
+			if p.Detail.Server.Online {
+				@components.Status(components.StatusProps{State: components.StateLive, Text: "online", Pill: true})
+			} else {
+				@components.Status(components.StatusProps{State: components.StateFailed, Text: p.Detail.Server.Error, Pill: true})
+			}
+		}
+		@components.ActionBar() {
+			if p.Detail.Server.OtherVersion || p.Detail.Server.Outdated {
+				@primaryRunButton("Update", []string{"server", "update", "--server", p.Detail.Server.Name})
+			}
+			if p.Detail.Server.Online {
+				@runButton("Secure", []string{"server", "secure", "--server", p.Detail.Server.Name})
+				if p.Detail.Server.Cloud {
+					@runButton("Disconnect cloud", []string{"cloud", "disconnect", "--server", p.Detail.Server.Name})
+				} else {
+					@runButton("Connect cloud", []string{"cloud", "connect", "--server", p.Detail.Server.Name})
+				}
+			}
+			@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-open-palette": ""}}) {
+				Commands
+			}
+		}
+		if !p.Detail.Server.Online {
+			@needsSection(p.Detail.Server.Needs)
+		} else {
+			@detailErrors(p.Detail.Errors)
+			@needsSection(p.Detail.Server.Needs)
+			@components.Card(components.CardProps{Title: "Apps", Action: linkButton("Catalog", "/catalog")}) {
+				if len(p.Detail.Server.Apps) == 0 {
+					@components.Empty() {
+						No apps on this server yet.
+					}
+				} else {
+					@components.Rows(components.RowsProps{Head: []string{"App", "Deploy", "Domain"}, HideHead: true}) {
+						for _, app := range p.Detail.Server.Apps {
+							@components.Row(components.RowProps{Href: "/servers/" + p.Detail.Server.Name + "/apps/" + app.Name}) {
+								@components.Cell() {
+									@components.Status(components.StatusProps{State: appState(app), Text: app.Name})
+								}
+								@components.Cell() {
+									<span class="moin-digits moin-muted">{ "v" + strconv.Itoa(app.Deploy) }</span>
+								}
+								@components.Cell() {
+									if len(app.Addresses) > 0 {
+										<span class="moin-muted moin-truncate">{ app.Addresses[0] }</span>
+									} else {
+										<span class="moin-muted">no domain</span>
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+			@components.Card(components.CardProps{Title: "Backups", Action: commandButton("Set bucket", "backup set")}) {
+				@components.Values() {
+					@components.Value(components.ValueProps{Name: "Bucket"}) {
+						if p.Detail.Bucket.Name != "" {
+							{ p.Detail.Bucket.Name }
+						} else {
+							<span class="moin-muted">not set</span>
+						}
+					}
+					@components.Value(components.ValueProps{Name: "Lock"}) {
+						if p.Detail.Bucket.Locked {
+							@components.Status(components.StatusProps{State: components.StateDone, Text: "locked"})
+						} else {
+							<span class="moin-muted">off</span>
+						}
+					}
+					@components.Value(components.ValueProps{Name: "Backup key"}) {
+						if p.Detail.Bucket.KeyConfirmed {
+							@components.Status(components.StatusProps{State: components.StateDone, Text: "confirmed"})
+						} else if p.Detail.Bucket.KeyPublic != "" {
+							<span class="moin-muted">unconfirmed</span>
+						} else {
+							<span class="moin-muted">none</span>
+						}
+					}
+				}
+				@components.ActionBar() {
+					@runButton("Confirm key", []string{"backup", "confirm", "--server", p.Detail.Server.Name})
+					@runButton("New key", []string{"backup", "set", "--new-key", "--server", p.Detail.Server.Name})
+				}
+			}
+			@components.Card(components.CardProps{Title: "Team keys", Action: commandButton("Add key", "key add")}) {
+				if len(p.Detail.Keys) == 0 {
+					@components.Empty() {
+						No SSH keys found.
+					}
+				} else {
+					@components.Rows(components.RowsProps{Head: []string{"Name", "Fingerprint", "Action"}, HideHead: true}) {
+						for _, k := range p.Detail.Keys {
+							@components.Row(components.RowProps{}) {
+								@components.Cell() {
+									if k.Name != "" {
+										{ k.Name }
+									} else {
+										<span class="moin-muted">unknown</span>
+									}
+								}
+								@components.Cell() {
+									<code class="moin-mono moin-muted">{ k.Fingerprint }</code>
+								}
+								@components.Cell() {
+									@runButton("Remove", []string{"key", "rm", keyTarget(k), "--server", p.Detail.Server.Name})
+								}
+							}
+						}
+					}
+				}
+			}
+			@components.Card(components.CardProps{Title: "Alerts", Action: commandButton("Add alert", "alert add")}) {
+				if len(p.Detail.Alerts) == 0 {
+					@components.Empty() {
+						No alert channels configured.
+					}
+				} else {
+					@components.Rows(components.RowsProps{Head: []string{"Channel", "Action"}, HideHead: true}) {
+						for i, a := range p.Detail.Alerts {
+							@components.Row(components.RowProps{}) {
+								@components.Cell() {
+									{ strconv.Itoa(i+1) + " · " + a }
+								}
+								@components.Cell() {
+									@runButton("Remove", []string{"alert", "rm", strconv.Itoa(i + 1), "--server", p.Detail.Server.Name})
+								}
+							}
+						}
+					}
+				}
+			}
+			@components.Card(components.CardProps{Title: "Registries", Action: commandButton("Add registry", "registry add")}) {
+				if len(p.Detail.Registries) == 0 {
+					@components.Empty() {
+						Public images only.
+					}
+				} else {
+					@components.Rows(components.RowsProps{Head: []string{"Registry", "User", "Action"}, HideHead: true}) {
+						for _, reg := range p.Detail.Registries {
+							@components.Row(components.RowProps{}) {
+								@components.Cell() {
+									{ reg.Registry }
+								}
+								@components.Cell() {
+									<span class="moin-muted">{ reg.User }</span>
+								}
+								@components.Cell() {
+									@runButton("Remove", []string{"registry", "rm", reg.Registry, "--server", p.Detail.Server.Name})
+								}
+							}
+						}
+					}
+				}
+			}
+			@components.Card(components.CardProps{Title: "Networks"}) {
+				if len(p.Detail.Networks) == 0 {
+					@components.Empty() {
+						Each app runs on its own network.
+					}
+				} else {
+					@components.Rows(components.RowsProps{Head: []string{"Network", "Apps"}, HideHead: true}) {
+						for _, n := range p.Detail.Networks {
+							@components.Row(components.RowProps{}) {
+								@components.Cell() {
+									{ n.Name }
+								}
+								@components.Cell() {
+									<span class="moin-muted">{ networkSummary(n) }</span>
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		@components.Card(components.CardProps{Title: "Remove server"}) {
+			@components.Empty() {
+				Removes this server from your computer. Nothing changes on the server itself.
+			}
+			@components.ActionBar() {
+				@dangerRunButton("Remove from this computer", []string{"server", "rm", "--server", p.Detail.Server.Name})
+			}
+		}
+	}
+}
+
+templ AppDetailPage(p AppPageProps) {
+	@webShell(p.PageProps, p.Detail.App.Name) {
+		@components.Header(components.HeaderProps{
+			Back:  components.Back{Label: p.Detail.App.Server, Href: "/servers/" + p.Detail.App.Server},
+			Title: p.Detail.App.Name,
+			Note:  appSummaryNote(p.Detail.App),
+		}) {
+			@components.Status(components.StatusProps{State: appState(p.Detail.App), Text: p.Detail.App.State, Pill: true})
+		}
+		@components.ActionBar() {
+			@primaryRunButton("Logs", []string{"app", "logs", "--follow", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+			@runButton("Restart", []string{"app", "restart", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+			if p.Detail.App.Stopped {
+				@runButton("Start", []string{"app", "start", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+			} else {
+				@runButton("Stop", []string{"app", "stop", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+			}
+			@runButton("Rollback", []string{"app", "rollback", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+			@commandButton("SQL", "app sql")
+			@commandButton("Exec", "app exec")
+			@runButton("Compose", []string{"app", "compose", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+			if p.Detail.App.Catalog != "" {
+				@runButton("Update", []string{"app", "update", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+			}
+		}
+		@detailErrors(p.Detail.Errors)
+		@components.Card(components.CardProps{Title: "Domains", Action: commandButton("Add domain", "domain add")}) {
+			if len(p.Detail.Domains) == 0 && len(p.Detail.App.Addresses) == 0 {
+				@components.Empty() {
+					No domains yet.
+				}
+			} else {
+				@components.Rows(components.RowsProps{Head: []string{"Domain", "Service", "Action"}, HideHead: true}) {
+					for _, d := range p.Detail.Domains {
+						@components.Row(components.RowProps{}) {
+							@components.Cell() {
+								<a class="moin-link" href={ templ.SafeURL("https://" + d.Domain) } target="_blank" rel="noopener">{ d.Domain }</a>
+							}
+							@components.Cell() {
+								if d.Service != "" {
+									<span class="moin-muted">{ d.Service }</span>
+								} else {
+									<span class="moin-muted">main</span>
+								}
+							}
+							@components.Cell() {
+								@runButton("Remove", []string{"domain", "rm", d.Domain, "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+							}
+						}
+					}
+					if len(p.Detail.Domains) == 0 {
+						for _, addr := range p.Detail.App.Addresses {
+							@components.Row(components.RowProps{}) {
+								@components.Cell() {
+									<a class="moin-link" href={ templ.SafeURL(addr) } target="_blank" rel="noopener">{ addr }</a>
+								}
+								@components.Cell() {
+									<span class="moin-muted">instant</span>
+								}
+								@components.Cell()
+							}
+						}
+					}
+				}
+			}
+		}
+		@components.Card(components.CardProps{Title: "Env vars", Action: commandButton("Set env", "env set")}) {
+			if len(p.Detail.EnvNames) == 0 {
+				@components.Empty() {
+					No env vars set.
+				}
+			} else {
+				@components.Rows(components.RowsProps{Head: []string{"Name", "Action"}, HideHead: true}) {
+					for _, name := range p.Detail.EnvNames {
+						@components.Row(components.RowProps{}) {
+							@components.Cell() {
+								<code class="moin-mono">{ name }</code>
+							}
+							@components.Cell() {
+								@runButton("Remove", []string{"env", "rm", name, "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+							}
+						}
+					}
+				}
+			}
+		}
+		@components.Card(components.CardProps{Title: "Backups", Action: runButton("Back up now", []string{"backup", "add", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})}) {
+			if p.Detail.Every != "" || p.Detail.Keep != "" {
+				<p class="moin-small moin-muted">{ "Every " + p.Detail.Every + ", kept " + p.Detail.Keep }</p>
+			}
+			if len(p.Detail.Backups) == 0 {
+				@components.Empty() {
+					No databases backed up yet.
+				}
+			} else {
+				@components.Rows(components.RowsProps{Head: []string{"Database", "Latest", "Check", "Action"}, HideHead: true}) {
+					for _, b := range p.Detail.Backups {
+						@components.Row(components.RowProps{}) {
+							@components.Cell() {
+								{ b.Database }
+							}
+							@components.Cell() {
+								if b.LatestAgo != "" {
+									{ b.LatestAgo }
+								} else {
+									<span class="moin-muted">none</span>
+								}
+							}
+							@components.Cell() {
+								if b.CheckError != "" {
+									@components.Status(components.StatusProps{State: components.StateFailed, Text: "failed"})
+								} else if b.CheckedAgo != "" {
+									@components.Status(components.StatusProps{State: components.StateDone, Text: b.CheckedAgo})
+								} else {
+									<span class="moin-muted">–</span>
+								}
+							}
+							@components.Cell() {
+								@runButton("Restore", []string{"backup", "restore", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+							}
+						}
+					}
+				}
+			}
+			@components.ActionBar() {
+				@commandButton("Schedule", "backup set")
+			}
+		}
+		@components.Card(components.CardProps{Title: "Deploys"}) {
+			if len(p.Detail.History) == 0 {
+				@components.Empty() {
+					No deploy history yet.
+				}
+			} else {
+				@components.Rows(components.RowsProps{Head: []string{"Deploy", "When", "What", "Action"}, HideHead: true}) {
+					for _, d := range p.Detail.History {
+						@components.Row(components.RowProps{}) {
+							@components.Cell() {
+								@components.Status(components.StatusProps{State: deployState(d), Text: "v" + strconv.Itoa(d.Number)})
+							}
+							@components.Cell() {
+								<span class="moin-muted">{ d.When }</span>
+							}
+							@components.Cell() {
+								<span class="moin-muted moin-truncate">{ d.What }</span>
+							}
 							@components.Cell() {
 								@components.ActionBar() {
-									if srv.PublicSSH {
-										@runButton("Secure", []string{"server", "secure", "--server", srv.Name})
-									}
-									if srv.Outdated {
-										@runButton("Update", []string{"server", "update", "--server", srv.Name})
-									}
-									if srv.Online && !srv.Cloud {
-										@runButton("Cloud", []string{"cloud", "connect", "--server", srv.Name})
+									@runButton("Log", []string{"app", "history", "v" + strconv.Itoa(d.Number), "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+									if !d.Live && d.Status != "failed" {
+										@runButton("Rollback", []string{"app", "rollback", "--to", "v" + strconv.Itoa(d.Number), "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
 									}
 								}
 							}
@@ -224,7 +657,69 @@ templ ServersPage(p PageProps) {
 				}
 			}
 		}
-		@needsSection(p.Overview.Needs)
+		@components.Card(components.CardProps{Title: "Settings"}) {
+			@components.Rows(components.RowsProps{Head: []string{"Setting", "Value", "Action"}, HideHead: true}) {
+				@components.Row(components.RowProps{}) {
+					@components.Cell() {
+						{ "Password" }
+					}
+					@components.Cell() {
+						if p.Detail.Password.Enabled {
+							<span class="moin-muted">{ "user " + p.Detail.Password.User }</span>
+						} else {
+							<span class="moin-muted">off</span>
+						}
+					}
+					@components.Cell() {
+						@components.ActionBar() {
+							@commandButton("Set", "password set")
+							if p.Detail.Password.Enabled {
+								@runButton("Remove", []string{"password", "rm", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+							}
+						}
+					}
+				}
+				@components.Row(components.RowProps{}) {
+					@components.Cell() {
+						{ "Follow" }
+					}
+					@components.Cell() {
+						<span class="moin-muted">{ followLabel(p.Detail.Follow) }</span>
+					}
+					@components.Cell() {
+						@components.ActionBar() {
+							@commandButton("Set", "follow add")
+							if p.Detail.Follow.Branch != "" || p.Detail.Follow.Image != "" {
+								@runButton("Remove", []string{"follow", "rm", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+							}
+						}
+					}
+				}
+				@components.Row(components.RowProps{}) {
+					@components.Cell() {
+						{ "Networks" }
+					}
+					@components.Cell() {
+						if len(p.Detail.Networks) == 0 {
+							<span class="moin-muted">isolated</span>
+						} else {
+							<span class="moin-muted">{ networkNames(p.Detail.Networks) }</span>
+						}
+					}
+					@components.Cell() {
+						@commandButton("Add", "network add")
+					}
+				}
+			}
+		}
+		@components.Card(components.CardProps{Title: "Remove app"}) {
+			@components.Empty() {
+				Removes containers, images, env vars and domains. Volumes and backups stay.
+			}
+			@components.ActionBar() {
+				@dangerRunButton("Remove app", []string{"app", "rm", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+			}
+		}
 	}
 }
 
@@ -239,14 +734,12 @@ templ BackupsPage(p PageProps) {
 			}
 		} else {
 			@components.Card(components.CardProps{}) {
-				@components.Rows(components.RowsProps{Head: []string{"App", "Database", "Latest", "Check", "Backups", "Actions"}}) {
+				@components.Rows(components.RowsProps{Head: []string{"App", "Database", "Latest", "Check", "Backups", "Action"}}) {
 					for _, b := range p.Overview.Backups {
 						@components.Row(components.RowProps{}) {
 							@components.Cell() {
-								<span>
-									{ b.App }
-									<span class="moin-muted">{ " " + b.Server }</span>
-								</span>
+								<a class="moin-link" href={ templ.SafeURL("/servers/" + b.Server + "/apps/" + b.App) }>{ b.App }</a>
+								<span class="moin-muted">{ " " + b.Server }</span>
 							}
 							@components.Cell() {
 								if b.Database != "" {
@@ -290,6 +783,37 @@ templ BackupsPage(p PageProps) {
 	}
 }
 
+templ CatalogPage(p CatalogPageProps) {
+	@webShell(p.PageProps, "Catalog") {
+		@components.Header(components.HeaderProps{Title: "Catalog", Note: "Open source apps deployed in one click."})
+		if p.Error != "" {
+			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: p.Error})
+		} else {
+			<input class="moin-input" type="search" placeholder="Filter catalog apps" autocomplete="off" data-catalog-filter/>
+			@components.Card(components.CardProps{}) {
+				@components.Rows(components.RowsProps{Head: []string{"App", "Category", "About", "Action"}, HideHead: true}) {
+					for _, entry := range p.Entries {
+						<div class="moin-rows-row" role="row" data-catalog-row={ entry.Name + " " + entry.Title + " " + entry.Category + " " + entry.Pitch }>
+							@components.Cell() {
+								<span class="moin-strong">{ entry.Name }</span>
+							}
+							@components.Cell() {
+								<span class="moin-muted">{ entry.Category }</span>
+							}
+							@components.Cell() {
+								<span class="moin-muted">{ entry.Pitch }</span>
+							}
+							@components.Cell() {
+								@runButton("Deploy", []string{"app", "deploy", "--catalog", entry.Name})
+							}
+						</div>
+					}
+				}
+			}
+		}
+	}
+}
+
 templ needsSection(needs []model.NeedView) {
 	if len(needs) > 0 {
 		for _, need := range needs {
@@ -307,8 +831,38 @@ templ needsSection(needs []model.NeedView) {
 	}
 }
 
+templ detailErrors(errs []string) {
+	for _, err := range errs {
+		@components.Notice(components.NoticeProps{State: components.StateFailed, Title: err})
+	}
+}
+
 templ runButton(label string, args []string) {
 	@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-run-args": argsJSON(args)}}) {
+		{ label }
+	}
+}
+
+templ primaryRunButton(label string, args []string) {
+	@components.Button(components.ButtonProps{Kind: components.Primary, Attrs: templ.Attributes{"data-run-args": argsJSON(args)}}) {
+		{ label }
+	}
+}
+
+templ dangerRunButton(label string, args []string) {
+	@components.Button(components.ButtonProps{Kind: components.Danger, Attrs: templ.Attributes{"data-run-args": argsJSON(args)}}) {
+		{ label }
+	}
+}
+
+templ commandButton(label, cmd string) {
+	@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-open-command": cmd}}) {
+		{ label }
+	}
+}
+
+templ linkButton(label, href string) {
+	@components.Button(components.ButtonProps{Href: href, Quiet: true}) {
 		{ label }
 	}
 }
@@ -340,5 +894,100 @@ func appState(app model.AppView) components.State {
 		return components.StateIdle
 	default:
 		return components.StateFailed
+	}
+}
+
+func deployState(d model.DeployView) components.State {
+	switch {
+	case d.Live:
+		return components.StateLive
+	case d.Status == "failed":
+		return components.StateFailed
+	case d.Status == "running":
+		return components.StateRunning
+	default:
+		return components.StateDone
+	}
+}
+
+func runningApps(apps []model.AppView) int {
+	n := 0
+	for _, a := range apps {
+		if a.Running {
+			n++
+		}
+	}
+	return n
+}
+
+func hardNeeds(needs []model.NeedView) int {
+	n := 0
+	for _, need := range needs {
+		if !need.Soft {
+			n++
+		}
+	}
+	return n
+}
+
+func serverSummaryNote(srv model.ServerView) string {
+	if !srv.Online {
+		return ""
+	}
+	ssh := "Tailscale SSH"
+	if srv.PublicSSH {
+		ssh = "Public SSH"
+	}
+	return srv.Version + " · " + ssh
+}
+
+func appSummaryNote(app model.AppView) string {
+	note := app.Server
+	if app.Deploy > 0 {
+		note += " · v" + strconv.Itoa(app.Deploy)
+	}
+	if app.Catalog != "" {
+		note += " · " + app.Catalog
+	}
+	return note
+}
+
+func keyTarget(k model.KeyView) string {
+	if k.Name != "" {
+		return k.Name
+	}
+	return k.Fingerprint
+}
+
+func networkSummary(n model.NetworkView) string {
+	s := ""
+	for i, a := range n.Apps {
+		if i > 0 {
+			s += ", "
+		}
+		s += a.App
+	}
+	return s
+}
+
+func networkNames(list []model.NetworkView) string {
+	s := ""
+	for i, n := range list {
+		if i > 0 {
+			s += ", "
+		}
+		s += n.Name
+	}
+	return s
+}
+
+func followLabel(f model.FollowView) string {
+	switch {
+	case f.Image != "":
+		return f.Image
+	case f.Branch != "":
+		return f.Branch + " · " + f.Repo
+	default:
+		return "off"
 	}
 }

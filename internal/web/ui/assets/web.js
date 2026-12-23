@@ -2,6 +2,9 @@
   const root = document.querySelector("[data-web-csrf]");
   if (!root) return;
   const csrf = root.dataset.webCsrf;
+  const pageServer = root.dataset.pageServer || "";
+  const pageApp = root.dataset.pageApp || "";
+
   const consoleEl = document.getElementById("web-console");
   const consoleTitle = consoleEl?.querySelector("[data-console-title]");
   const consoleDot = consoleEl?.querySelector("[data-console-dot]");
@@ -9,6 +12,7 @@
   const consoleBody = document.getElementById("web-console-body");
   const cancelBtn = consoleEl?.querySelector("[data-console-cancel]");
   const closeBtn = consoleEl?.querySelector("[data-console-close]");
+  const reloadBtn = consoleEl?.querySelector("[data-console-reload]");
 
   const paletteDialog = document.getElementById("palette-dialog");
   const paletteSearch = document.getElementById("palette-search");
@@ -55,6 +59,7 @@
     const running = state === "running";
     if (cancelBtn) cancelBtn.hidden = !running;
     if (closeBtn) closeBtn.hidden = running;
+    if (reloadBtn) reloadBtn.hidden = running || state === "failed";
   }
 
   function showConsole(title, state, text) {
@@ -93,7 +98,7 @@
       consoleBody.textContent = (snap.lines || []).join("\n");
       consoleBody.scrollTop = consoleBody.scrollHeight;
       if (snap.ended) {
-        finishRun(snap.err, snap.took_ms);
+        finishRun(snap.err, snap.took_ms, snap.reads, snap.lines || []);
       } else {
         setConsoleState("running", "running");
         if (snap.pending) showQuestion(snap.pending);
@@ -116,7 +121,8 @@
 
     es.addEventListener("ended", (event) => {
       const data = JSON.parse(event.data);
-      finishRun(data.err, data.took_ms);
+      const lines = (consoleBody?.textContent || "").split("\n").filter(Boolean);
+      finishRun(data.err, data.took_ms, false, lines);
     });
 
     es.onerror = () => {
@@ -126,7 +132,11 @@
     };
   }
 
-  function finishRun(errText, tookMs) {
+  function isQuietOutput(lines) {
+    return lines.every((line) => line === "" || line.startsWith("→ ") || line.startsWith("✓ "));
+  }
+
+  function finishRun(errText, tookMs, reads, lines) {
     closeStream();
     sessionStorage.removeItem("moin-web-run");
     if (askDialog?.open) askDialog.close();
@@ -134,8 +144,11 @@
     if (errText) {
       setConsoleState("failed", "failed" + took);
       appendLine("✗ " + errText);
-    } else {
-      setConsoleState("live", "done" + took);
+      return;
+    }
+    setConsoleState("live", "done" + took);
+    if (!reads && isQuietOutput(lines) && lines.length > 0) {
+      setTimeout(() => location.reload(), 400);
     }
   }
 
@@ -340,6 +353,8 @@
       input.className = "moin-input";
       input.type = "text";
       input.dataset.flagName = flag.name;
+      if (flag.name === "server" && pageServer) input.value = pageServer;
+      if (flag.name === "app" && pageApp) input.value = pageApp;
       wrap.append(span, input);
       commandFormFields.appendChild(wrap);
     }
@@ -361,6 +376,18 @@
     renderPaletteList("");
     if (!paletteDialog.open) paletteDialog.showModal();
     paletteSearch.focus();
+  }
+
+  async function openCommandByName(name) {
+    if (!paletteDialog) return;
+    await loadCommands();
+    const match = commands.find((cmd) => commandLabel(cmd) === name);
+    if (!match) {
+      openPalette();
+      return;
+    }
+    openCommandForm(match);
+    if (!paletteDialog.open) paletteDialog.showModal();
   }
 
   commandFormBack?.addEventListener("click", showPaletteSearch);
@@ -403,6 +430,15 @@
 
   paletteSearch?.addEventListener("input", () => renderPaletteList(paletteSearch.value));
 
+  const catalogFilter = document.querySelector("[data-catalog-filter]");
+  catalogFilter?.addEventListener("input", () => {
+    const q = catalogFilter.value.trim().toLowerCase();
+    for (const row of document.querySelectorAll("[data-catalog-row]")) {
+      const hay = (row.dataset.catalogRow || "").toLowerCase();
+      row.hidden = q !== "" && !hay.includes(q);
+    }
+  });
+
   document.addEventListener("keydown", (event) => {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
@@ -413,6 +449,11 @@
   document.addEventListener("click", async (event) => {
     if (event.target.closest("[data-open-palette]")) {
       openPalette();
+      return;
+    }
+    const cmdBtn = event.target.closest("[data-open-command]");
+    if (cmdBtn) {
+      openCommandByName(cmdBtn.dataset.openCommand);
       return;
     }
     const dialogClose = event.target.closest("[data-dialog-close]");
@@ -428,6 +469,10 @@
     if (runBtn) {
       const args = JSON.parse(runBtn.dataset.runArgs);
       startRun(args);
+      return;
+    }
+    if (event.target.closest("[data-console-reload]")) {
+      location.reload();
       return;
     }
     if (event.target.closest("[data-console-cancel]") && activeRunId) {

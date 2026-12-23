@@ -1,11 +1,12 @@
 package components
 
 type CardProps struct {
-	Title string
-	Href  string
-	Ink   bool
-	Roomy bool
-	Attrs templ.Attributes
+	Title  string
+	Action templ.Component
+	Href   string
+	Ink    bool
+	Roomy  bool
+	Attrs  templ.Attributes
 }
 
 templ Card(p CardProps) {
@@ -15,9 +16,12 @@ templ Card(p CardProps) {
 		</a>
 	} else {
 		<section class="moin-card" data-ink?={ p.Ink } data-roomy?={ p.Roomy } { p.Attrs... }>
-			if p.Title != "" {
+			if p.Title != "" || p.Action != nil {
 				<div class="moin-card-head">
 					<h2 class="moin-heading">{ p.Title }</h2>
+					if p.Action != nil {
+						@p.Action
+					}
 				</div>
 			}
 			{ children... }

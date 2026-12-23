@@ -11,6 +11,7 @@ type HeaderProps struct {
 	Back  Back
 	Icon  templ.Component
 	Title string
+	Note  string
 }
 
 templ Header(p HeaderProps) {
@@ -31,6 +32,9 @@ templ Header(p HeaderProps) {
 				</div>
 			}
 		</div>
+		if p.Note != "" {
+			<p class="moin-text moin-muted">{ p.Note }</p>
+		}
 	</header>
 }
 

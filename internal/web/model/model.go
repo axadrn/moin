@@ -14,7 +14,7 @@ import (
 type Options struct {
 	Binary      string
 	Commands    []runner.Command
-	Servers     []string
+	Servers     func() ([]string, error)
 	Latest      string
 	NoOpen      bool
 	Stdout      io.Writer
@@ -56,20 +56,23 @@ type Overview struct {
 	Needs     []NeedView
 	ActiveRun *RunSnapshot
 	CheckedAt time.Time
+	Error     string
 }
 
 type ServerView struct {
-	Name       string
-	Version    string
-	Latest     string
-	Outdated   bool
-	Cloud      bool
-	PublicSSH  bool
-	Online     bool
-	Error      string
-	AppCount   int
-	NeedsCount int
-	Needs      []NeedView
+	Name         string
+	Version      string
+	Latest       string
+	Outdated     bool
+	OtherVersion bool
+	Cloud        bool
+	PublicSSH    bool
+	Online       bool
+	Error        string
+	AppCount     int
+	NeedsCount   int
+	Apps         []AppView
+	Needs        []NeedView
 }
 
 type AppView struct {
@@ -106,4 +109,99 @@ type NeedView struct {
 	Text    string
 	Command string
 	Soft    bool
+}
+
+type KeyView struct {
+	Name        string
+	Fingerprint string
+}
+
+type RegistryView struct {
+	Registry string
+	User     string
+}
+
+type NetworkAppView struct {
+	App     string
+	Service string
+	Answers string
+}
+
+type NetworkView struct {
+	Name string
+	Apps []NetworkAppView
+}
+
+type BucketView struct {
+	Name         string
+	Endpoint     string
+	Locked       bool
+	Cloud        bool
+	Error        string
+	KeyPublic    string
+	KeyConfirmed bool
+}
+
+type DomainView struct {
+	Domain  string
+	Service string
+}
+
+type DeployView struct {
+	Number int
+	When   string
+	From   string
+	Status string
+	Live   bool
+	Took   string
+	What   string
+}
+
+type PasswordView struct {
+	Enabled bool
+	User    string
+}
+
+type FollowView struct {
+	Repo    string
+	Branch  string
+	Image   string
+	Problem string
+}
+
+type ServerDetail struct {
+	Server     ServerView
+	Keys       []KeyView
+	Alerts     []string
+	Registries []RegistryView
+	Networks   []NetworkView
+	Bucket     BucketView
+	Errors     []string
+	ActiveRun  *RunSnapshot
+}
+
+type AppDetail struct {
+	App          AppView
+	Domains      []DomainView
+	EnvNames     []string
+	History      []DeployView
+	Backups      []BackupView
+	Every        string
+	Keep         string
+	Password     PasswordView
+	Follow       FollowView
+	Networks     []NetworkView
+	Errors       []string
+	ServerOnline bool
+	ServerError  string
+	ActiveRun    *RunSnapshot
+}
+
+type CatalogEntry struct {
+	Name     string `json:"name"`
+	Title    string `json:"title"`
+	Pitch    string `json:"pitch"`
+	Category string `json:"category"`
+	Website  string `json:"website"`
+	Login    string `json:"login,omitempty"`
 }

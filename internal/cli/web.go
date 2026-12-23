@@ -18,10 +18,6 @@ func runWeb(ctx context.Context, c *Call) error {
 	if len(c.Args) > 0 {
 		return c.wrong()
 	}
-	servers, err := loadServers()
-	if err != nil {
-		return err
-	}
 	binary, err := os.Executable()
 	if err != nil {
 		return err
@@ -29,7 +25,7 @@ func runWeb(ctx context.Context, c *Call) error {
 	return web.Run(ctx, model.Options{
 		Binary:      binary,
 		Commands:    cliCommands(),
-		Servers:     servers,
+		Servers:     loadServers,
 		Latest:      knownLatest(),
 		NoOpen:      c.On("no-open"),
 		Stdout:      c.Stdout,
