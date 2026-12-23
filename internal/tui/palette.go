@@ -32,13 +32,17 @@ func (m *model) openPalette() tea.Cmd {
 }
 
 func (m *model) runLine(line string) tea.Cmd {
+	return m.runAction(line, false)
+}
+
+func (m *model) runAction(line string, review bool) tea.Cmd {
 	words := strings.Fields(line)
 	command, ok := runner.Match(m.cli.Commands, words)
 	if !ok {
 		m.message = terminal.Failed(build.Name + " has no command " + line)
 		return nil
 	}
-	return m.prepare(command, words[len(command.Words):], false)
+	return m.prepare(command, words[len(command.Words):], review)
 }
 
 func (m *model) prepare(command runner.Command, preset []string, palette bool) tea.Cmd {
@@ -46,10 +50,7 @@ func (m *model) prepare(command runner.Command, preset []string, palette bool) t
 		return nil
 	}
 	m.message = ""
-	j := &job{command: command, flags: map[string]string{}, review: command.Review}
-	if palette {
-		j.review = j.review || slices.ContainsFunc(command.Flags, func(flag runner.Flag) bool { return flag.Name != "app" && flag.Name != "server" })
-	}
+	j := &job{command: command, flags: map[string]string{}, review: command.Review || palette}
 	key, _ := m.selection()
 	for _, flag := range command.Flags {
 		switch {
@@ -128,8 +129,7 @@ func (m *model) review(j *job, cursor int) tea.Cmd {
 }
 
 func confirmTarget(j *job) string {
-	name := j.command.Name()
-	switch name {
+	switch strings.Join(j.command.Words, " ") {
 	case "app rollback":
 		return j.flags["to"]
 	case "backup restore":
@@ -145,7 +145,7 @@ func confirmTarget(j *job) string {
 
 func (m *model) confirmRun(j *job, target string) tea.Cmd {
 	preview := runner.ShellLine(j.args())
-	i := &terminal.Input{Question: "Type " + target + " to confirm (tab inserts)"}
+	i := &terminal.Input{Question: "Type " + target + " to confirm"}
 	m.askPreview("Confirm "+j.command.Name(), preview, target, i, func() tea.Cmd {
 		if i.Stopped() {
 			m.message = i.Line()

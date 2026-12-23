@@ -68,9 +68,13 @@ func TestUnifiedViewsAndFooter(t *testing.T) {
 		m := testModel()
 		m.width, m.height = sz.w, sz.h
 
-		appsText := ansi.Strip(m.View().Content)
+		appsView := ansi.Strip(m.View().Content)
+		firstLine := strings.Split(appsView, "\n")[0]
+		if firstLine != "" {
+			t.Errorf("%dx%d top row is %q, want blank line", sz.w, sz.h, firstLine)
+		}
 		for _, want := range []string{"Apps", "Servers", "Backups", "Catalog", "Cloud", "1-5", "tabs", "move", "enter", "open", "commands", "help"} {
-			if !strings.Contains(appsText, want) {
+			if !strings.Contains(appsView, want) {
 				t.Errorf("%dx%d Apps view missing %q", sz.w, sz.h, want)
 			}
 		}
@@ -78,6 +82,19 @@ func TestUnifiedViewsAndFooter(t *testing.T) {
 		if len(footerLines) != 1 {
 			t.Errorf("%dx%d footer wrapped to %d lines, want 1", sz.w, sz.h, len(footerLines))
 		}
+		detailFooterLines := detailFooter(sz.w)
+		if len(detailFooterLines) != 1 {
+			t.Errorf("%dx%d detail footer wrapped to %d lines, want 1", sz.w, sz.h, len(detailFooterLines))
+		}
+
+		m.focusDetail = true
+		detailText := ansi.Strip(m.View().Content)
+		for _, want := range []string{"select", "run", "back", "commands", "help"} {
+			if !strings.Contains(detailText, want) {
+				t.Errorf("%dx%d detail footer missing %q", sz.w, sz.h, want)
+			}
+		}
+		m.focusDetail = false
 
 		m.tab = serversTab
 		serversText := ansi.Strip(m.View().Content)
@@ -103,4 +120,57 @@ func TestUnifiedViewsAndFooter(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestDetailActionsCRUDParity(t *testing.T) {
+	m := testModel()
+	m.catalogLoaded = true
+	m.catalog = []state.CatalogEntry{{Name: "umami", Title: "Umami", Category: "Analytics", Pitch: "Simple analytics"}}
+
+	labels := func() []string {
+		actions := m.detailActions()
+		out := make([]string, len(actions))
+		for i, a := range actions {
+			out[i] = a.label
+		}
+		return out
+	}
+	assertHas := func(tabName string, got, want []string) {
+		joined := "|" + strings.Join(got, "|") + "|"
+		for _, w := range want {
+			if !strings.Contains(joined, "|"+w+"|") {
+				t.Errorf("%s detail actions missing %q (got %v)", tabName, w, got)
+			}
+		}
+	}
+
+	m.tab = appsTab
+	assertHas("Apps", labels(), []string{
+		"Logs", "Restart", "Stop", "Add domain", "Remove domain", "Set env", "Remove env",
+		"Back up", "Backup schedule", "Restore backup", "Rollback", "Database SQL",
+		"Container exec", "Compose file", "Set password", "Remove password",
+		"Set follow", "Remove follow", "Add network", "Remove app",
+	})
+
+	m.tab = serversTab
+	assertHas("Servers", labels(), []string{
+		"Add server", "Update", "Secure (Tailscale / Tunnel)", "Disconnect cloud",
+		"Set bucket", "Confirm key", "New key", "Add key", "Remove key",
+		"Add alert", "Remove alert", "Add registry", "Remove registry", "Remove server",
+	})
+
+	m.tab = backupsTab
+	assertHas("Backups", labels(), []string{"Filter: All", "Back up", "Restore", "Download"})
+	m.cycleBackupFilter()
+	assertHas("Backups bucket", labels(), []string{"Filter: Bucket"})
+	m.cycleBackupFilter()
+	assertHas("Backups cloud", labels(), []string{"Filter: Cloud"})
+	m.cycleBackupFilter()
+	assertHas("Backups all", labels(), []string{"Filter: All"})
+
+	m.tab = catalogTab
+	assertHas("Catalog", labels(), []string{"Umami"})
+
+	m.tab = cloudTab
+	assertHas("Cloud", labels(), []string{"Connect server", "Disconnect server", "Billing", "Logout"})
 }

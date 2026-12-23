@@ -21,8 +21,12 @@ func rule(width int) string {
 	return lipgloss.NewStyle().Foreground(terminal.Line).Render(strings.Repeat("─", max(width, 0)))
 }
 
-func vbar() string {
-	return lipgloss.NewStyle().Foreground(terminal.Line).Render("│")
+func vbar(focused bool) string {
+	color := terminal.Line
+	if focused {
+		color = terminal.Border
+	}
+	return lipgloss.NewStyle().Foreground(color).Render("│")
 }
 
 func (m *model) View() tea.View {
@@ -34,11 +38,13 @@ func (m *model) View() tea.View {
 	padSide := strings.Repeat(" ", margin)
 
 	head := []string{
+		"",
 		padSide + m.header(cw),
 		padSide + rule(cw),
 	}
+	topRows := len(head)
 	foot := append([]string{rule(cw), m.statusLine()}, m.keys(cw)...)
-	bodyRows := max(m.height-2-len(foot), 3)
+	bodyRows := max(m.height-topRows-len(foot), 3)
 
 	var body []string
 	for _, line := range m.splitBody(cw, bodyRows) {
@@ -52,7 +58,7 @@ func (m *model) View() tea.View {
 	screen := strings.Join(append(head, body...), "\n")
 	if overlay := m.overlay(bodyRows); overlay != "" {
 		x := max((m.width-lipgloss.Width(overlay))/2, 0)
-		y := 2 + max((bodyRows-lipgloss.Height(overlay))/2, 0)
+		y := topRows + max((bodyRows-lipgloss.Height(overlay))/2, 0)
 		screen = lipgloss.NewCompositor(
 			lipgloss.NewLayer(screen),
 			lipgloss.NewLayer(overlay).X(x).Y(y).Z(1),
@@ -60,10 +66,10 @@ func (m *model) View() tea.View {
 	}
 
 	lines := strings.Split(screen, "\n")
-	for len(lines) < 2+bodyRows {
+	for len(lines) < topRows+bodyRows {
 		lines = append(lines, "")
 	}
-	lines = lines[:2+bodyRows]
+	lines = lines[:topRows+bodyRows]
 	for _, line := range foot {
 		lines = append(lines, padSide+line)
 	}
@@ -123,22 +129,27 @@ func (m *model) tabs() string {
 func (m *model) splitBody(cw, rows int) []string {
 	var out []string
 	if cw < 68 {
-		list := scrolled(m.listLines(cw), rows)
+		var lines []string
+		if m.focusDetail {
+			lines = scrolled(m.sidePane(cw), rows)
+		} else {
+			lines = scrolled(m.listLines(cw), rows)
+		}
 		for i := range rows {
 			line := ""
-			if i < len(list) {
-				line = terminal.Fit(list[i], cw)
+			if i < len(lines) {
+				line = terminal.Fit(lines[i], cw)
 			}
 			out = append(out, line)
 		}
 		return out
 	}
 	leftW := min(max(cw*36/100, 24), 40)
-	sep := " " + vbar() + "  "
+	sep := " " + vbar(m.focusDetail) + "  "
 	rightW := max(cw-leftW-3, 16)
 
 	list := scrolled(m.listLines(leftW), rows)
-	side := m.sidePane(rightW)
+	side := scrolled(m.sidePane(rightW), rows)
 
 	for i := range rows {
 		l, r := "", ""
@@ -294,7 +305,51 @@ func cloudBadge(c state.CloudView, loaded bool) string {
 }
 
 func (m *model) row(selected bool, text string, width int) listRow {
+	if selected && m.focusDetail {
+		return listRow{text: terminal.Fit(terminal.Muted.Render(terminal.SymbolSelected)+" "+text, width), selected: true}
+	}
 	return listRow{text: terminal.Fit(terminal.Row(text, selected), width), selected: selected}
+}
+
+func plainRows(lines []string) []listRow {
+	rows := make([]listRow, len(lines))
+	for i, line := range lines {
+		rows[i] = listRow{text: line}
+	}
+	return rows
+}
+
+func (m *model) actionRows(actions []detailAction, width int) []listRow {
+	if len(actions) == 0 {
+		return nil
+	}
+	head := terminal.Muted.Bold(true).Render("Actions")
+	if m.focusDetail {
+		head = terminal.Bold.Render("Actions")
+	} else {
+		head += "  " + terminal.Dim.Render("enter / → to select")
+	}
+	rows := []listRow{{}, {text: rule(width)}, {text: head}}
+	widest := 0
+	for _, a := range actions {
+		widest = max(widest, lipgloss.Width(a.label))
+	}
+	for i, a := range actions {
+		selected := m.focusDetail && i == m.actionIdx
+		label := a.label
+		if a.danger && !selected {
+			label = terminal.Danger.Render(a.label)
+		}
+		text := label
+		if a.hint != "" && width >= widest+12 {
+			text = terminal.Pad(label, widest) + "  " + terminal.Muted.Render(a.hint)
+		}
+		rows = append(rows, listRow{
+			text:     terminal.Fit(terminal.Row(text, selected), width),
+			selected: selected,
+		})
+	}
+	return rows
 }
 
 func scrolled(rows []listRow, room int) []string {
@@ -314,22 +369,26 @@ func scrolled(rows []listRow, room int) []string {
 	return lines
 }
 
-func (m *model) sidePane(width int) []string {
+func (m *model) sidePane(width int) []listRow {
 	switch m.tab {
 	case serversTab:
-		return m.serverFacts(width)
+		return append(plainRows(m.serverFacts(width)), m.actionRows(m.serverActions(), width)...)
 	case catalogTab:
-		return m.catalogFacts(width)
+		return m.catalogPane(width)
 	case cloudTab:
-		return m.cloudFacts(width)
+		return append(plainRows(m.cloudFacts(width)), m.actionRows(m.cloudActions(), width)...)
 	}
 	app, ok := m.appStatus(m.selected)
 	if !ok {
-		return m.emptyLines(width)
+		return plainRows(m.emptyLines(width))
 	}
 	if m.tab == backupsTab {
-		return m.backupFacts(m.selected, width)
+		return append(plainRows(m.backupFacts(m.selected, width)), m.actionRows(m.backupActions(), width)...)
 	}
+	return append(plainRows(m.appFacts(app, width)), m.actionRows(m.appActions(), width)...)
+}
+
+func (m *model) appFacts(app daemon.AppStatus, width int) []string {
 	known := m.facts[m.selected]
 	lines := []string{
 		terminal.Bold.Render(app.Name) + "   " + appState(app) + "  " + terminal.Muted.Render(deployName(app.Deploy)+m.deployedAgo(known)),
@@ -338,10 +397,10 @@ func (m *model) sidePane(width int) []string {
 	switch {
 	case app.Stopped:
 		lines = append(lines, "")
-		lines = append(lines, terminal.Wrap(terminal.Muted.Render(app.Name+" is stopped. Start it with /, app start"), width)...)
+		lines = append(lines, terminal.Wrap(terminal.Muted.Render(app.Name+" is stopped. Press enter to start it"), width)...)
 	case !app.Running:
 		lines = append(lines, "")
-		lines = append(lines, terminal.Hang(terminal.Failed(""), app.Name+" crashed. Its logs say why: press enter", width)...)
+		lines = append(lines, terminal.Hang(terminal.Failed(""), app.Name+" crashed. Press enter and pick Logs", width)...)
 	}
 	lines = append(lines, "", fact("Server", m.selected.server))
 	addresses := app.Addresses
@@ -501,8 +560,16 @@ func (m *model) serverFacts(width int) []string {
 
 func (m *model) backupFacts(key appKey, width int) []string {
 	known := m.facts[key]
+	var filters []string
+	for i, name := range backupFilterNames {
+		if i == m.backupFilter {
+			filters = append(filters, lipgloss.NewStyle().Bold(true).Underline(true).Render(name))
+		} else {
+			filters = append(filters, terminal.Muted.Render(name))
+		}
+	}
 	head := []string{
-		terminal.Bold.Render(key.app) + "   " + terminal.Muted.Render("backups on "+key.server),
+		terminal.Spread(terminal.Bold.Render(key.app)+"   "+terminal.Muted.Render("backups on "+key.server), strings.Join(filters, "  "), width),
 		rule(width),
 		"",
 	}
@@ -515,7 +582,10 @@ func (m *model) backupFacts(key appKey, width int) []string {
 		msg := key.app + " has no database " + build.Name + " can back up: no SQLite file on a volume, no Postgres, MySQL, MariaDB, MongoDB or ClickHouse service."
 		return append(head, terminal.Wrap(terminal.Muted.Render(msg), width)...)
 	}
-	views := m.backupViews(key, known)
+	views := m.filterBackupViews(m.backupViews(key, known))
+	if len(views) == 0 {
+		return append(head, terminal.Muted.Render("No backups match filter "+m.backupFilterName()+"."))
+	}
 	lines := head
 	for i, bv := range views {
 		if i > 0 {
@@ -575,36 +645,47 @@ func (m *model) backupFacts(key appKey, width int) []string {
 	return lines
 }
 
-func (m *model) catalogFacts(width int) []string {
+func (m *model) catalogPane(width int) []listRow {
 	title := m.selectedCat
 	if title == "" {
 		title = "All"
 	}
-	lines := []string{
+	head := []string{
 		terminal.Bold.Render("Catalog · " + title),
 		rule(width),
 		"",
 	}
 	switch {
 	case !m.catalogLoaded:
-		return append(lines, terminal.Spinner(m.frame)+" Loading catalog…")
+		return plainRows(append(head, terminal.Spinner(m.frame)+" Loading catalog…"))
 	case m.catalogErr != "":
-		return append(lines, terminal.Failed(m.catalogErr))
+		return plainRows(append(head, terminal.Failed(m.catalogErr)))
 	}
-	entries := m.catalogInCategory(m.selectedCat)
-	if len(entries) == 0 {
-		return append(lines, terminal.Muted.Render("No apps in this category."))
+	actions := m.catalogActions()
+	if len(actions) == 0 {
+		return plainRows(append(head, terminal.Muted.Render("No apps in this category.")))
 	}
-	var rows [][]string
-	for _, entry := range entries {
-		name := entry.Title
-		if name == "" {
-			name = entry.Name
+	rows := plainRows(head)
+	widest := 0
+	for _, a := range actions {
+		widest = max(widest, lipgloss.Width(a.label))
+	}
+	for i, a := range actions {
+		selected := m.focusDetail && i == m.actionIdx
+		text := a.label
+		if a.hint != "" && width >= widest+12 {
+			text = terminal.Pad(text, widest) + "  " + terminal.Muted.Render(a.hint)
 		}
-		rows = append(rows, []string{"  " + name, terminal.Muted.Render(entry.Category), terminal.Muted.Render(entry.Pitch)})
+		rows = append(rows, listRow{
+			text:     terminal.Fit(terminal.Row(text, selected), width),
+			selected: selected,
+		})
 	}
-	lines = append(lines, strings.Split(terminal.Table([]string{"  APP", "CATEGORY", "ABOUT"}, rows, width), "\n")...)
-	return append(lines, "", terminal.Muted.Render("Press enter to deploy an app from this category."))
+	hint := terminal.Muted.Render("Press enter to select an app to deploy.")
+	if m.focusDetail {
+		hint = terminal.Muted.Render("Press enter to deploy the selected app.")
+	}
+	return append(rows, listRow{}, listRow{text: hint})
 }
 
 func (m *model) cloudFacts(width int) []string {
@@ -808,6 +889,9 @@ func (m *model) overlay(bodyRows int) string {
 		if rows != "" {
 			lines = append(lines, strings.Split(rows, "\n")...)
 		}
+		if m.asking.copied {
+			lines = append(lines, "", terminal.Done("copied"))
+		}
 		return modal(m.asking.title, lines, width)
 	case m.help:
 		return modal("Keys", m.helpLines(), width)
@@ -854,14 +938,20 @@ func (m *model) keys(width int) []string {
 	switch {
 	case m.asking != nil:
 		keys := m.asking.part.Keys()
-		if m.asking.insert != "" {
-			keys = append(keys, "tab", "insert "+m.asking.insert)
+		if m.asking.copy != "" {
+			if m.asking.copied {
+				keys = append(keys, "ctrl+y", "copied")
+			} else {
+				keys = append(keys, "ctrl+y", "copy "+m.asking.copy)
+			}
 		}
 		return terminal.KeyLines(width, keys...)
 	case m.help:
 		return terminal.KeyLines(width, "any key", "closes the help")
 	case m.shown():
 		return terminal.KeyLines(width, "↑/↓", "scroll", "/", "find", "esc", "close")
+	case m.focusDetail:
+		return detailFooter(width)
 	}
 	return universalFooter(width)
 }

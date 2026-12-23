@@ -172,7 +172,9 @@ templ webDialogs() {
 			<div id="form-fields" class="moin-stack" data-gap="3"></div>
 			<div id="form-preview-wrap" class="moin-cmd-preview" hidden>
 				<code id="form-preview" class="moin-cmd-preview-text"></code>
-				<button type="button" class="moin-button" data-compact data-quiet data-cmd-copy="form">Copy</button>
+				<button type="button" class="moin-copy" data-copy data-copy-target="#form-preview" aria-label="Copy command">
+					@components.Icon("copy")
+				</button>
 			</div>
 			<p id="form-error" class="moin-small moin-failed" hidden></p>
 			@components.DialogFoot() {
@@ -1406,6 +1408,11 @@ templ CloudPage(p CloudPageProps) {
 								@compactRunButton("Connect "+p.Cloud.Servers[0].Name, []string{"cloud", "connect", "--server", p.Cloud.Servers[0].Name})
 							</div>
 						}
+					}
+				}
+				@components.Card(components.CardProps{Title: "Outages & alerts"}) {
+					@components.Empty() {
+						No active outages.
 					}
 				}
 				@components.Card(components.CardProps{Title: "Servers"}) {

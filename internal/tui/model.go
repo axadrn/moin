@@ -30,6 +30,9 @@ type model struct {
 
 	width, height int
 	tab           tab
+	focusDetail   bool
+	actionIdx     int
+	backupFilter  int
 
 	servers         []server
 	selected        appKey
@@ -60,7 +63,8 @@ type model struct {
 type asking struct {
 	title   string
 	preview string
-	insert  string
+	copy    string
+	copied  bool
 	part    terminal.Part
 	then    func() tea.Cmd
 	run     *run
@@ -113,8 +117,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case tea.KeyPressMsg:
 		if m.asking != nil {
-			if m.asking.insert != "" && (msg.String() == "tab" || msg.String() == "ctrl+y") {
-				return m, m.insertConfirmTarget()
+			if m.asking.copy != "" && msg.String() == "ctrl+y" {
+				return m, m.copyConfirmTarget()
 			}
 			return m, m.answer(msg)
 		}
@@ -143,13 +147,16 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *model) insertConfirmTarget() tea.Cmd {
-	if m.asking == nil || m.asking.insert == "" {
+func (m *model) copyConfirmTarget() tea.Cmd {
+	if m.asking == nil || m.asking.copy == "" {
 		return nil
 	}
-	if input, ok := m.asking.part.(*terminal.Input); ok {
-		input.Value = m.asking.insert
+	if err := copyText(m.asking.copy); err != nil {
+		m.message = terminal.Failed("could not copy: " + err.Error())
+		return nil
 	}
+	m.asking.copied = true
+	m.message = terminal.Done("copied")
 	return nil
 }
 
@@ -157,8 +164,8 @@ func (m *model) ask(title string, part terminal.Part, then func() tea.Cmd) {
 	m.asking = &asking{title: title, part: part, then: then}
 }
 
-func (m *model) askPreview(title, preview, insert string, part terminal.Part, then func() tea.Cmd) {
-	m.asking = &asking{title: title, preview: preview, insert: insert, part: part, then: then}
+func (m *model) askPreview(title, preview, copyTarget string, part terminal.Part, then func() tea.Cmd) {
+	m.asking = &asking{title: title, preview: preview, copy: copyTarget, part: part, then: then}
 }
 
 func (m *model) answer(msg tea.Msg) tea.Cmd {
@@ -255,10 +262,19 @@ func (m *model) serverNamed(name string) (server, bool) {
 }
 
 func (m *model) selection() (appKey, bool) {
-	if m.tab == serversTab || m.tab == cloudTab {
-		name := m.selectedServer
-		if m.tab == cloudTab && m.selectedCloud != "" {
-			name = m.selectedCloud
+	switch m.tab {
+	case serversTab:
+		return appKey{server: m.selectedServer}, m.selectedServer != ""
+	case catalogTab:
+		srv := m.selectedServer
+		if srv == "" {
+			srv = m.selected.server
+		}
+		return appKey{server: srv}, srv != ""
+	case cloudTab:
+		name := m.selectedCloud
+		if name == "" {
+			name = m.selectedServer
 		}
 		return appKey{server: name}, name != ""
 	}
@@ -267,6 +283,7 @@ func (m *model) selection() (appKey, bool) {
 }
 
 func (m *model) move(step int) {
+	m.actionIdx = 0
 	switch m.tab {
 	case serversTab:
 		names := make([]string, len(m.servers))

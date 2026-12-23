@@ -578,31 +578,25 @@
       const header = document.createElement("div");
       header.className = "moin-row";
       header.dataset.between = "";
-      header.dataset.wrap = "";
       header.dataset.gap = "2";
       const label = document.createElement("label");
-      label.className = "moin-label";
+      label.className = "moin-label moin-grow moin-break";
       label.htmlFor = "modal-confirm-inline";
       label.append("Type ");
       const code = document.createElement("code");
+      code.id = "modal-confirm-inline-code";
       code.className = "moin-mono moin-strong";
       code.textContent = spec.confirm;
       label.append(code, " to confirm");
-      const helpers = document.createElement("div");
-      helpers.className = "moin-row";
-      helpers.dataset.gap = "1";
       const copyBtn = document.createElement("button");
       copyBtn.type = "button";
-      copyBtn.className = "moin-button moin-confirm-helper";
-      copyBtn.dataset.compact = "";
-      copyBtn.dataset.quiet = "";
-      copyBtn.textContent = "Copy";
-      copyBtn.addEventListener("click", () => copyText(spec.confirm, copyBtn));
-      const insertBtn = document.createElement("button");
-      insertBtn.type = "button";
-      insertBtn.className = "moin-button moin-confirm-helper";
-      insertBtn.dataset.compact = "";
-      insertBtn.textContent = "Insert";
+      copyBtn.className = "moin-copy";
+      copyBtn.dataset.copy = "";
+      copyBtn.dataset.copyTarget = "#modal-confirm-inline-code";
+      copyBtn.setAttribute("aria-label", "Copy confirmation text");
+      const copyIcon = document.createElement("i");
+      copyIcon.className = "moin-icon moin-icon-copy";
+      copyBtn.appendChild(copyIcon);
       const input = document.createElement("input");
       input.id = "modal-confirm-inline";
       input.className = "moin-input";
@@ -612,13 +606,7 @@
       input.addEventListener("input", () => {
         if (formSubmit) formSubmit.disabled = input.value !== spec.confirm;
       });
-      insertBtn.addEventListener("click", () => {
-        input.value = spec.confirm;
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        input.focus();
-      });
-      helpers.append(copyBtn, insertBtn);
-      header.append(label, helpers);
+      header.append(label, copyBtn);
       wrap.append(header, input);
       formFields.appendChild(wrap);
     }
@@ -952,24 +940,6 @@
   document.addEventListener("click", async (event) => {
     if (event.target.closest("[data-open-palette]")) {
       openPalette();
-      return;
-    }
-    const cmdCopy = event.target.closest("[data-cmd-copy]");
-    if (cmdCopy) {
-      const source = cmdCopy.dataset.cmdCopy === "confirm" ? confirmPreview : formPreview;
-      copyText(source?.textContent || "", cmdCopy);
-      return;
-    }
-    if (event.target.closest("[data-confirm-copy]")) {
-      copyText(activeConfirm?.match || "", event.target.closest("[data-confirm-copy]"));
-      return;
-    }
-    if (event.target.closest("[data-confirm-insert]")) {
-      if (confirmInput && activeConfirm) {
-        confirmInput.value = activeConfirm.match || "";
-        confirmInput.dispatchEvent(new Event("input", { bubbles: true }));
-        confirmInput.focus();
-      }
       return;
     }
     if (event.target.closest("[data-output-copy]")) {
