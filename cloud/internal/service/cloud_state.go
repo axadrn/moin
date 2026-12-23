@@ -191,12 +191,92 @@ func (s *state) alerts(started, now time.Time) []alert.Message {
 			out = append(out, m)
 		}
 	}
+	byServer := s.domainsByServer()
+	grouped := map[string]bool{}
+	for _, name := range slices.Sorted(maps.Keys(byServer)) {
+		if m, ok := s.serverDomainsAlert(name, byServer[name], now); ok {
+			out = append(out, m)
+			grouped[name] = true
+		}
+	}
 	for _, name := range slices.Sorted(maps.Keys(s.Domains)) {
+		if grouped[s.Domains[name].Server] {
+			continue
+		}
 		if m, ok := s.domainAlert(name, now); ok {
 			out = append(out, m)
 		}
 	}
 	return out
+}
+
+func (s *state) domainsByServer() map[string][]string {
+	out := map[string][]string{}
+	for _, name := range slices.Sorted(maps.Keys(s.Domains)) {
+		srv := s.Domains[name].Server
+		out[srv] = append(out[srv], name)
+	}
+	return out
+}
+
+func (s *state) serverDomainsAlert(name string, domains []string, now time.Time) (alert.Message, bool) {
+	srv := s.Servers[name]
+	if srv == nil || srv.Silent || len(domains) < 2 {
+		return alert.Message{}, false
+	}
+	down, alerted := 0, 0
+	for _, dName := range domains {
+		d := s.Domains[dName]
+		if d.Down {
+			down++
+		}
+		if d.Alerted {
+			alerted++
+		}
+	}
+	if down == len(domains) && alerted < len(domains) {
+		var earliest time.Time
+		reason, code := "", ""
+		for _, dName := range domains {
+			d := s.Domains[dName]
+			if earliest.IsZero() || d.Since.Before(earliest) {
+				earliest = d.Since
+				reason, code = d.Reason, d.Code
+			}
+			if !d.Alerted {
+				d.Alerted = true
+				s.addOutage(outage{Server: name, App: d.App, Domain: dName, Started: d.Since, Code: d.Code, Reason: d.Reason})
+			}
+		}
+		return alert.Message{
+			Event:  "down",
+			Server: name,
+			Title:  fmt.Sprintf("all %d domains on %s are unreachable", len(domains), name),
+			Text: fmt.Sprintf("No good answer from outside since %s: %s.\nDomains: %s.\n%s is healthy and still reporting, so the problem may be between %s cloud and %s rather than in each app.",
+				human.Date(earliest), withCode(reason, code), strings.Join(domains, ", "), name, build.Name, name),
+		}, true
+	}
+	if down == 0 && alerted >= 2 {
+		var earliest time.Time
+		for _, dName := range domains {
+			d := s.Domains[dName]
+			if d.Alerted {
+				d.Alerted = false
+				from := s.end(name, dName, now)
+				if earliest.IsZero() || from.Before(earliest) {
+					earliest = from
+				}
+			}
+		}
+		return alert.Message{
+			Event:  "down",
+			Server: name,
+			Title:  fmt.Sprintf("all %d domains on %s are reachable again", alerted, name),
+			OK:     true,
+			Text:   "They were unreachable for " + human.Duration(now.Sub(earliest)) + ".",
+		}, true
+	}
+	return alert.Message{}, false
 }
 
 func (s *state) serverAlert(name string, started, now time.Time) (alert.Message, bool) {

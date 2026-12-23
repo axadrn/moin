@@ -201,6 +201,10 @@ func SendPublic(ctx context.Context, d alert.Destination, m alert.Message) error
 func (w *WorkspaceCloud) Visit(ctx context.Context, visitor *Visitor) {
 	w.mu.Lock()
 	names := slices.Sorted(maps.Keys(w.state.Domains))
+	servers := make([]string, len(names))
+	for i, name := range names {
+		servers[i] = w.state.Domains[name].Server
+	}
 	w.mu.Unlock()
 	codes, reasons := make([]string, len(names)), make([]string, len(names))
 	var wait sync.WaitGroup
@@ -211,15 +215,46 @@ func (w *WorkspaceCloud) Visit(ctx context.Context, visitor *Visitor) {
 	if ctx.Err() != nil {
 		return
 	}
+	online := true
+	if serverAllFailed(servers, codes, reasons) {
+		online = visitor.Online(ctx)
+		if ctx.Err() != nil {
+			return
+		}
+		if !online {
+			slog.Warn("skipping failed domain checks, outbound network unreachable")
+		}
+	}
 	now := time.Now()
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for i, name := range names {
+		up := codes[i] == "" && reasons[i] == ""
+		if !online && !up {
+			continue
+		}
 		if d := w.state.Domains[name]; d != nil {
 			d.visited(codes[i], reasons[i], now)
+			w.dirty = true
 		}
 	}
-	w.dirty = true
+}
+
+func serverAllFailed(servers, codes, reasons []string) bool {
+	seen := map[string]bool{}
+	for i, srv := range servers {
+		if codes[i] == "" && reasons[i] == "" {
+			seen[srv] = true
+		} else if !seen[srv] {
+			seen[srv] = false
+		}
+	}
+	for _, up := range seen {
+		if !up {
+			return true
+		}
+	}
+	return false
 }
 
 func (w *WorkspaceCloud) Save() error {
