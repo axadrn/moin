@@ -38,7 +38,7 @@ func Run(ctx context.Context, opts model.Options) error {
 	defer runnerSvc.Close()
 
 	statusSvc := service.NewStatus(opts, runnerSvc)
-	runnerSvc.SetOnChange(func(args []string, ok bool) {
+	runnerSvc.SetOnChange(func(args []string, ok, changed bool) {
 		statusSvc.Invalidate()
 		if !ok {
 			return
@@ -46,7 +46,7 @@ func Run(ctx context.Context, opts model.Options) error {
 		if server, app, kind, clear, tracked := pendingChangeKind(args); tracked {
 			if clear {
 				statusSvc.ClearPendingChanges(server, app)
-			} else {
+			} else if changed {
 				statusSvc.RecordPendingChange(server, app, kind)
 			}
 		}
@@ -102,7 +102,7 @@ func pendingChangeKind(args []string) (server, app, kind string, clear, ok bool)
 		kind = "domains"
 	case "password set", "password rm":
 		kind = "password"
-	case "app restart", "app start", "app deploy", "app rollback":
+	case "app restart", "app start", "app deploy", "app rollback", "app update", "app rm":
 		clear = true
 	default:
 		return "", "", "", false, false

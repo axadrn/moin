@@ -273,17 +273,6 @@ type FollowView struct {
 	Problem string
 }
 
-type ServerDetail struct {
-	Server     ServerView
-	Keys       []KeyView
-	Alerts     []string
-	Registries []RegistryView
-	Networks   []NetworkView
-	Bucket     BucketView
-	Errors     []string
-	ActiveRun  *RunSnapshot
-}
-
 type AppBackups struct {
 	Every   string
 	Keep    string
@@ -304,24 +293,6 @@ type ServerAccess struct {
 	Registries []RegistryView
 	Networks   []NetworkView
 	Errors     []string
-}
-
-type AppDetail struct {
-	App           AppView
-	Domains       []DomainView
-	EnvNames      []string
-	History       []DeployView
-	Backups       []BackupView
-	BackupsLoaded bool
-	Every         string
-	Keep          string
-	Password      PasswordView
-	Follow        FollowView
-	Networks      []NetworkView
-	Errors        []string
-	ServerOnline  bool
-	ServerError   string
-	ActiveRun     *RunSnapshot
 }
 
 type CatalogEntry struct {

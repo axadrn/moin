@@ -10,7 +10,6 @@ import (
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/state"
 	"github.com/axadrn/moin/internal/ui/terminal"
-	"github.com/axadrn/moin/protocol"
 )
 
 const (
@@ -36,7 +35,6 @@ type factsMsg struct {
 	gen     int
 	key     appKey
 	deploys []daemon.RollbackDeploy
-	backups []protocol.DatabaseBackup
 	err     error
 	said    string
 }
@@ -145,7 +143,7 @@ func (m *model) askSelectedDetail() tea.Cmd {
 	case serversTab:
 		return m.askServerSubTab()
 	case backupsTab:
-		return tea.Batch(m.askFacts(), m.askAppBackups())
+		return m.askAppBackups()
 	case catalogTab, cloudTab:
 		return nil
 	default:
@@ -162,7 +160,7 @@ func (m *model) askTabData() tea.Cmd {
 	case serversTab:
 		return m.askServerSubTab()
 	case backupsTab:
-		return tea.Batch(m.askFacts(), m.askAppBackups())
+		return m.askAppBackups()
 	default:
 		return m.askAppSubTab()
 	}
@@ -200,9 +198,10 @@ func (m *model) askServerSubTab() tea.Cmd {
 }
 
 func (m *model) askCatalog() tea.Cmd {
-	if m.catalogLoaded || m.cli.Binary == "" {
+	if m.catalogLoaded || m.catalogAsking || m.cli.Binary == "" {
 		return nil
 	}
+	m.catalogAsking = true
 	ctx, binary := m.ctx, m.cli.Binary
 	return func() tea.Msg {
 		var list []state.CatalogEntry
@@ -212,6 +211,7 @@ func (m *model) askCatalog() tea.Cmd {
 }
 
 func (m *model) gotCatalog(msg catalogMsg) {
+	m.catalogAsking = false
 	m.catalogLoaded = true
 	if msg.err != nil {
 		m.catalogErr = msg.err.Error()
@@ -222,10 +222,11 @@ func (m *model) gotCatalog(msg catalogMsg) {
 }
 
 func (m *model) askCloud() tea.Cmd {
-	if m.cloudAsking || m.cli.Binary == "" {
+	if m.cloudAsking || m.cli.Binary == "" || (m.cloudLoaded && time.Since(m.cloudAsked) < factsEvery) {
 		return nil
 	}
 	m.cloudAsking = true
+	m.cloudAsked = time.Now()
 	ctx, binary := m.ctx, m.cli.Binary
 	return func() tea.Msg {
 		return cloudMsg{view: state.ParseCloud(ctx, binary)}

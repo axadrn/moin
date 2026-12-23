@@ -198,7 +198,7 @@ func (m *model) gotEnded(msg endedMsg) tea.Cmd {
 		m.asking = nil
 	}
 	if r.err == nil && !r.cancelled() && r.job != nil {
-		m.trackPendingChange(r.job)
+		m.trackPendingChange(r.job, r.lines)
 	}
 	var back tea.Cmd
 	switch {
@@ -224,7 +224,7 @@ func (m *model) gotEnded(msg endedMsg) tea.Cmd {
 	return tea.Batch(m.askAll(), m.askSelectedDetail(), cloudCmd, back)
 }
 
-func (m *model) trackPendingChange(j *job) {
+func (m *model) trackPendingChange(j *job, lines []string) {
 	if len(j.command.Words) < 2 {
 		return
 	}
@@ -234,20 +234,39 @@ func (m *model) trackPendingChange(j *job) {
 	}
 	switch strings.Join(j.command.Words[:2], " ") {
 	case "env set", "env rm":
+		if outputNoPending(lines) {
+			return
+		}
 		p := m.pendingChanges[key]
 		p.record("env")
 		m.pendingChanges[key] = p
 	case "domain add", "domain rm":
+		if outputNoPending(lines) {
+			return
+		}
 		p := m.pendingChanges[key]
 		p.record("domains")
 		m.pendingChanges[key] = p
 	case "password set", "password rm":
+		if outputNoPending(lines) {
+			return
+		}
 		p := m.pendingChanges[key]
 		p.record("password")
 		m.pendingChanges[key] = p
-	case "app restart", "app start", "app deploy", "app rollback":
+	case "app restart", "app start", "app deploy", "app rollback", "app update", "app rm":
 		delete(m.pendingChanges, key)
 	}
+}
+
+func outputNoPending(lines []string) bool {
+	for _, line := range lines {
+		plain := ansi.Strip(line)
+		if strings.Contains(plain, "Nothing changed.") || strings.Contains(plain, "first deploy") {
+			return true
+		}
+	}
+	return false
 }
 
 func quiet(lines []string) bool {

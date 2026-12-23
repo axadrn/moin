@@ -16,6 +16,7 @@
   let detailAbort = null;
   let detailLazyAbort = null;
   let detailLoadingTimer = null;
+  let detailLoadFailed = false;
   let sectionAbort = null;
 
   const toastEl = document.getElementById("web-toast");
@@ -1334,6 +1335,7 @@
     const meta = link.dataset.itemMeta || (link.dataset.itemApp ? link.dataset.itemServer || "" : "");
     const card = document.createElement("section");
     card.className = "moin-card";
+    card.dataset.loadingCard = "1";
     const head = document.createElement("div");
     head.className = "moin-card-head";
     const heading = document.createElement("h2");
@@ -1360,6 +1362,28 @@
     detailPane.replaceChildren(card);
   }
 
+  function showDetailError(container, message) {
+    if (!container) return;
+    const notice = document.createElement("div");
+    notice.className = "moin-notice";
+    notice.dataset.state = "failed";
+    notice.dataset.errorNotice = "1";
+    notice.setAttribute("role", "status");
+    const dot = document.createElement("i");
+    dot.className = "moin-dot";
+    dot.dataset.state = "failed";
+    const text = document.createElement("div");
+    text.className = "moin-notice-text";
+    const strong = document.createElement("strong");
+    strong.textContent = message || "Could not load details.";
+    const hint = document.createElement("span");
+    hint.className = "moin-small moin-muted";
+    hint.textContent = "Click the item or tab again to retry.";
+    text.append(strong, hint);
+    notice.append(dot, text);
+    container.replaceChildren(notice);
+  }
+
   function loadLazyPartials(container, signal) {
     if (!container) return;
     const targets = [...container.querySelectorAll("[data-lazy-partial]")];
@@ -1372,12 +1396,14 @@
         .then((res) => res.text())
         .then((html) => {
           if (signal?.aborted || !el.isConnected) return;
+          if (detailPane?.contains(el)) detailLoadFailed = false;
           const tpl = document.createElement("template");
           tpl.innerHTML = html;
           el.replaceWith(tpl.content);
         })
         .catch((err) => {
           if (err.name === "AbortError" || signal?.aborted || !el.isConnected) return;
+          if (detailPane?.contains(el)) detailLoadFailed = true;
           const text = el.querySelector(".moin-muted");
           if (text) text.textContent = err.message || "Could not load.";
           const dot = el.querySelector(".moin-dot");
@@ -1388,20 +1414,41 @@
 
   function syncMasterFromDetail() {
     if (!detailPane) return;
-    const head = detailPane.querySelector("[data-app-state]");
-    if (!head) return;
     const active = document.querySelector("[data-master-item][aria-current=\"true\"]");
     if (!active) return;
-    const dot = active.querySelector("[data-item-dot]");
-    if (dot && head.dataset.appState) {
-      dot.dataset.state = head.dataset.appState;
+    const appHead = detailPane.querySelector("[data-app-state]");
+    if (appHead) {
+      const dot = active.querySelector("[data-item-dot]");
+      if (dot && appHead.dataset.appState) {
+        dot.dataset.state = appHead.dataset.appState;
+      }
+      const tag = active.querySelector("[data-pending-tag]");
+      if (tag) {
+        const label = appHead.dataset.pendingLabel || "";
+        tag.textContent = label;
+        tag.title = appHead.dataset.pendingSummary || "";
+        tag.hidden = !label;
+      }
+      const deployEl = active.querySelector("[data-app-deploy]") || active.querySelector(".moin-master-meta");
+      if (deployEl && "appDeploy" in appHead.dataset) {
+        const deploy = appHead.dataset.appDeploy || "";
+        deployEl.textContent = deploy;
+        deployEl.hidden = !deploy;
+      }
+      return;
     }
-    const tag = active.querySelector("[data-pending-tag]");
-    if (tag) {
-      const label = head.dataset.pendingLabel || "";
-      tag.textContent = label;
-      tag.title = head.dataset.pendingSummary || "";
-      tag.hidden = !label;
+    const serverHead = detailPane.querySelector("[data-server-state]");
+    if (serverHead) {
+      const dot = active.querySelector("[data-item-dot]");
+      if (dot && serverHead.dataset.serverState) {
+        dot.dataset.state = serverHead.dataset.serverState;
+      }
+      const cloudEl = active.querySelector("[data-server-cloud]");
+      if (cloudEl) cloudEl.hidden = serverHead.dataset.serverCloud !== "true";
+      const tailnetEl = active.querySelector("[data-server-tailnet]");
+      if (tailnetEl) tailnetEl.hidden = serverHead.dataset.serverTailnet !== "true";
+      const sshEl = active.querySelector("[data-server-ssh]");
+      if (sshEl) sshEl.hidden = serverHead.dataset.serverSsh !== "true";
     }
   }
 
@@ -1421,9 +1468,13 @@
     const controller = new AbortController();
     detailAbort = controller;
     detailPane.setAttribute("aria-busy", "true");
+    let showedLoading = false;
     if (options.loadingLink) {
       detailLoadingTimer = setTimeout(() => {
-        if (detailAbort === controller) showDetailLoading(options.loadingLink);
+        if (detailAbort === controller) {
+          showedLoading = true;
+          showDetailLoading(options.loadingLink);
+        }
       }, 120);
     }
     try {
@@ -1431,6 +1482,7 @@
       const html = await res.text();
       if (detailAbort !== controller) return;
       clearDetailLoadingTimer();
+      detailLoadFailed = false;
       detailPane.innerHTML = html;
       syncMasterFromDetail();
       detailLazyAbort = new AbortController();
@@ -1438,7 +1490,12 @@
     } catch (err) {
       if (err.name === "AbortError" || detailAbort !== controller) return;
       clearDetailLoadingTimer();
-      showToast("failed", err.message || "Could not load details", false, true);
+      detailLoadFailed = true;
+      const msg = err.message || "Could not load details";
+      if (showedLoading || detailPane.querySelector("[data-loading-card], [data-error-notice]")) {
+        showDetailError(detailPane, msg);
+      }
+      showToast("failed", msg, false, true);
     } finally {
       if (detailAbort === controller) {
         clearDetailLoadingTimer();
@@ -1462,9 +1519,13 @@
     const controller = new AbortController();
     detailAbort = controller;
     body.setAttribute("aria-busy", "true");
+    let showedLoading = false;
     if (label) {
       detailLoadingTimer = setTimeout(() => {
-        if (detailAbort === controller) showSubTabLoading(label);
+        if (detailAbort === controller) {
+          showedLoading = true;
+          showSubTabLoading(label);
+        }
       }, 120);
     }
     try {
@@ -1472,13 +1533,19 @@
       const html = await res.text();
       if (detailAbort !== controller) return;
       clearDetailLoadingTimer();
+      detailLoadFailed = false;
       body.innerHTML = html;
       detailLazyAbort = new AbortController();
       loadLazyPartials(body, detailLazyAbort.signal);
     } catch (err) {
       if (err.name === "AbortError" || detailAbort !== controller) return;
       clearDetailLoadingTimer();
-      showToast("failed", err.message || "Could not load section", false, true);
+      detailLoadFailed = true;
+      const msg = err.message || "Could not load section";
+      if (showedLoading || body.querySelector("[data-loading-card], [data-error-notice]") || label) {
+        showDetailError(body, msg);
+      }
+      showToast("failed", msg, false, true);
     } finally {
       if (detailAbort === controller) {
         clearDetailLoadingTimer();
@@ -1491,7 +1558,7 @@
   function setSubTabCurrent(tab) {
     pageSubTab = tab || "overview";
     if (detailPane) detailPane.dataset.activeTab = pageSubTab;
-    for (const el of document.querySelectorAll("a[data-subtab-url]")) {
+    for (const el of document.querySelectorAll("[data-subtab]")) {
       if (el.dataset.subtab === pageSubTab) el.setAttribute("aria-current", "page");
       else el.removeAttribute("aria-current");
     }
@@ -1502,6 +1569,7 @@
     if (!body) return;
     const card = document.createElement("section");
     card.className = "moin-card";
+    card.dataset.loadingCard = "1";
     const head = document.createElement("div");
     head.className = "moin-card-head";
     const heading = document.createElement("h2");
@@ -1526,7 +1594,7 @@
     const subtabUrl = link.dataset.subtabUrl;
     const tab = link.dataset.subtab || "overview";
     if (!subtabUrl) return;
-    if (tab === pageSubTab && !detailAbort) return;
+    if (tab === pageSubTab && !detailAbort && !detailLoadFailed) return;
     setSubTabCurrent(tab);
     if (push) {
       const nextUrl = new URL(location.href);
@@ -1546,7 +1614,7 @@
     if (!partialUrl) return;
     const nextServer = link.dataset.itemServer || "";
     const nextApp = link.dataset.itemApp || "";
-    if (nextServer === pageServer && nextApp === pageApp && pageSubTab === "overview" && !detailAbort) {
+    if (nextServer === pageServer && nextApp === pageApp && pageSubTab === "overview" && !detailAbort && !detailLoadFailed) {
       return;
     }
     const overviewUrl = withTabParam(partialUrl, "overview");
@@ -1581,11 +1649,15 @@
         link: findMasterLink(state.server, state.app),
       };
     }
-    const tab = new URLSearchParams(location.search).get("tab") || "overview";
+    const params = new URLSearchParams(location.search);
+    const tab = params.get("tab") || "overview";
+    const queryServer = params.get("server") || "";
+    const queryApp = params.get("app") || "";
+    const queryMatch = queryServer || queryApp ? findMasterLink(queryServer, queryApp) : null;
     const pathMatch = [...document.querySelectorAll("a[data-partial-url]")].find(
       (el) => el.getAttribute("href") === location.pathname,
     );
-    const link = pathMatch || document.querySelector("a[data-partial-url]");
+    const link = queryMatch || pathMatch || document.querySelector("a[data-partial-url]");
     if (!link) return null;
     return {
       partialUrl: withTabParam(link.dataset.partialUrl, tab),

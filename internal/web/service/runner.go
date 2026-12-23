@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -24,7 +25,7 @@ type Runner struct {
 	ctx      context.Context
 	binary   string
 	commands []runner.Command
-	onChange func(args []string, ok bool)
+	onChange func(args []string, ok, changed bool)
 
 	mu           sync.Mutex
 	nextID       int
@@ -32,7 +33,7 @@ type Runner struct {
 	runs         map[string]*runEntry
 }
 
-func (r *Runner) SetOnChange(fn func(args []string, ok bool)) {
+func (r *Runner) SetOnChange(fn func(args []string, ok, changed bool)) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.onChange = fn
@@ -114,16 +115,17 @@ func (r *Runner) pump(entry *runEntry) {
 		r.mu.Lock()
 		switch {
 		case ev.Ended:
-			var changed func(args []string, ok bool)
+			var onChange func(args []string, ok, changed bool)
 			var args []string
 			ok := ev.Err == nil
+			changed := ok && !outputNoPending(entry.lines)
 			if !entry.reads && r.onChange != nil {
-				changed = r.onChange
+				onChange = r.onChange
 				args = entry.args
 			}
 			r.mu.Unlock()
-			if changed != nil {
-				changed(args, ok)
+			if onChange != nil {
+				onChange(args, ok, changed)
 			}
 			r.mu.Lock()
 			entry.ended = true
@@ -282,6 +284,15 @@ func (r *Runner) Close() {
 	for _, proc := range procs {
 		<-proc.Exited()
 	}
+}
+
+func outputNoPending(lines []string) bool {
+	for _, line := range lines {
+		if strings.Contains(line, "Nothing changed.") || strings.Contains(line, "first deploy") {
+			return true
+		}
+	}
+	return false
 }
 
 func (e *runEntry) snapshotLocked() model.RunSnapshot {

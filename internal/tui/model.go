@@ -9,7 +9,6 @@ import (
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/state"
 	"github.com/axadrn/moin/internal/ui/terminal"
-	"github.com/axadrn/moin/protocol"
 )
 
 type tab int
@@ -74,30 +73,31 @@ type model struct {
 	actionIdx     int
 	backupFilter  int
 
-	servers         []server
-	selected        appKey
-	selectedServer  string
-	selectedCat     string
-	selectedCatalog string
-	selectedCloud   string
-	facts           map[appKey]*facts
-	appEnv          map[appKey]*subCache[[]string]
-	appDomains      map[appKey]*subCache[[]state.DomainView]
-	appBackups      map[appKey]*subCache[state.AppBackups]
-	appDeploys      map[appKey]*subCache[[]state.DeployView]
-	appSettings     map[appKey]*subCache[state.AppSettings]
-	srvAccess       map[string]*subCache[state.ServerAccess]
-	srvBucket       map[string]*subCache[state.BucketView]
-	pendingChanges  map[appKey]pendingState
-	detailGen       int
+	servers        []server
+	selected       appKey
+	selectedServer string
+	selectedCat    string
+	selectedCloud  string
+	facts          map[appKey]*facts
+	appEnv         map[appKey]*subCache[[]string]
+	appDomains     map[appKey]*subCache[[]state.DomainView]
+	appBackups     map[appKey]*subCache[state.AppBackups]
+	appDeploys     map[appKey]*subCache[[]state.DeployView]
+	appSettings    map[appKey]*subCache[state.AppSettings]
+	srvAccess      map[string]*subCache[state.ServerAccess]
+	srvBucket      map[string]*subCache[state.BucketView]
+	pendingChanges map[appKey]pendingState
+	detailGen      int
 
 	catalog       []state.CatalogEntry
 	catalogLoaded bool
+	catalogAsking bool
 	catalogErr    string
 
 	cloud       state.CloudView
 	cloudLoaded bool
 	cloudAsking bool
+	cloudAsked  time.Time
 
 	asking *asking
 	help   bool
@@ -133,7 +133,6 @@ type appKey struct {
 
 type facts struct {
 	deploys []daemon.RollbackDeploy
-	backups []protocol.DatabaseBackup
 	err     string
 	loaded  bool
 	asked   time.Time
@@ -267,18 +266,6 @@ func (m *model) answer(msg tea.Msg) tea.Cmd {
 
 func (m *model) serverView(s server) state.ServerView {
 	return state.ServerViewFromStatus(s.name, s.status, s.err, m.cli.Latest, m.cli.Unreachable)
-}
-
-func (m *model) backupViews(key appKey, known *facts) []state.BackupView {
-	if known == nil || len(known.backups) == 0 {
-		return nil
-	}
-	now := time.Now()
-	out := make([]state.BackupView, 0, len(known.backups))
-	for _, db := range known.backups {
-		out = append(out, state.BackupViewFromDatabase(key.server, key.app, db, now, m.cli.Check))
-	}
-	return out
 }
 
 func (m *model) catalogCategories() []string {
@@ -427,6 +414,7 @@ func (m *model) keepSelection() {
 
 func (m *model) resetDetailCaches() {
 	m.detailGen++
+	m.cloudAsked = time.Time{}
 	m.facts = map[appKey]*facts{}
 	m.appEnv = map[appKey]*subCache[[]string]{}
 	m.appDomains = map[appKey]*subCache[[]state.DomainView]{}
@@ -471,12 +459,6 @@ func (m *model) appBackupViews(key appKey) (views []state.BackupView, loaded boo
 			return nil, true, ab.err
 		}
 		return ab.value.Backups, true, ab.value.Error
-	}
-	if known := m.facts[key]; known != nil && len(known.backups) > 0 {
-		return m.backupViews(key, known), true, ""
-	}
-	if known := m.facts[key]; known != nil && known.loaded && m.cli.Binary == "" {
-		return m.backupViews(key, known), true, known.err
 	}
 	return nil, false, ""
 }

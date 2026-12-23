@@ -182,6 +182,12 @@ func TestPartialRoutes(t *testing.T) {
 	if !strings.Contains(appBody, `class="moin-stack" data-subtab-body`) {
 		t.Errorf("expected moin-stack wrapper on AppDetailPage subtab body")
 	}
+	if !strings.Contains(appBody, `data-app-deploy="v2"`) {
+		t.Errorf("expected data-app-deploy=v2 on AppDetailPane")
+	}
+	if strings.Contains(appBody, `<span class="moin-muted">custom</span>`) {
+		t.Errorf("App Overview Source custom must not be wrapped in moin-muted")
+	}
 
 	srvReq := httptest.NewRequest(http.MethodGet, "http://"+host+"/servers/alpha", nil)
 	srvReq.Host = host
@@ -197,5 +203,11 @@ func TestPartialRoutes(t *testing.T) {
 	}
 	if !strings.Contains(srvBody, `class="moin-stack" data-subtab-body`) {
 		t.Errorf("expected moin-stack wrapper on ServerDetailPage subtab body")
+	}
+	if !strings.Contains(srvBody, `data-server-state="live"`) || !strings.Contains(srvBody, `data-server-cloud="false"`) {
+		t.Errorf("expected server sync data attributes on ServerDetailPane")
+	}
+	if strings.Contains(srvBody, `class="moin-master-tag"`) {
+		t.Errorf("serversMaster must use quiet moin-master-meta instead of moin-master-tag")
 	}
 }

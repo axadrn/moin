@@ -91,3 +91,37 @@ func TestServerBucketCacheAndInvalidate(t *testing.T) {
 		t.Fatal("expected cold cache after Invalidate")
 	}
 }
+
+func TestPendingChangesAutoClearsWhenDeployAdvances(t *testing.T) {
+	deploy := 3
+	store := NewStore(Options{
+		Servers: func() ([]string, error) { return []string{"prod"}, nil },
+		Status: func(context.Context, string) (daemon.Status, error) {
+			return daemon.Status{
+				Name: "prod",
+				Apps: []daemon.AppStatus{
+					{Name: "shop", Deploy: deploy, Running: true},
+				},
+			}, nil
+		},
+	})
+
+	ov := store.Overview(context.Background(), false, true)
+	if len(ov.Apps) != 1 || ov.Apps[0].Deploy != 3 {
+		t.Fatalf("initial overview = %+v", ov.Apps)
+	}
+
+	store.Invalidate()
+	store.RecordPendingChange("prod", "shop", "env")
+
+	ov = store.Overview(context.Background(), false, true)
+	if !ov.Apps[0].NeedsRestart || ov.Apps[0].PendingCount != 1 {
+		t.Fatalf("expected pending before deploy advances, got %+v", ov.Apps[0])
+	}
+
+	deploy = 4
+	ov = store.Overview(context.Background(), false, true)
+	if ov.Apps[0].NeedsRestart || ov.Apps[0].PendingCount != 0 || ov.Apps[0].PendingSummary() != "" {
+		t.Fatalf("expected pendingChanges to auto-clear when deploy advances to 4, got %+v", ov.Apps[0])
+	}
+}

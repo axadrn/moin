@@ -432,9 +432,11 @@ templ appsMaster(servers []model.ServerView, selServer, selApp string) {
 										{ pendingBadgeLabel(app) }
 									}
 								</span>
-								if app.Deploy > 0 {
-									<span class="moin-master-meta">{ "v" + strconv.Itoa(app.Deploy) }</span>
-								}
+								<span class="moin-master-meta" data-app-deploy hidden?={ app.Deploy <= 0 }>
+									if app.Deploy > 0 {
+										{ "v" + strconv.Itoa(app.Deploy) }
+									}
+								</span>
 							</span>
 						</a>
 					}
@@ -499,21 +501,16 @@ templ serversMaster(servers []model.ServerView, selected string) {
 				>
 					<span class="moin-master-item-main">
 						if srv.Online {
-							@components.Dot(components.DotProps{State: components.StateLive})
+							@components.Dot(components.DotProps{State: components.StateLive, Attrs: templ.Attributes{"data-item-dot": ""}})
 						} else {
-							@components.Dot(components.DotProps{State: components.StateFailed})
+							@components.Dot(components.DotProps{State: components.StateFailed, Attrs: templ.Attributes{"data-item-dot": ""}})
 						}
 						<span class="moin-master-item-name">{ srv.Name }</span>
 					</span>
-					<span class="moin-row moin-none-flex" data-gap="1">
-						if srv.Cloud {
-							<span class="moin-master-tag">cloud</span>
-						}
-						if srv.Online && srv.Tailscale {
-							<span class="moin-master-tag">tailnet</span>
-						} else if srv.Online && srv.PublicSSH {
-							<span class="moin-master-tag moin-failed">ssh:22</span>
-						}
+					<span class="moin-row moin-none-flex" data-gap="2" data-server-tags>
+						<span class="moin-master-meta" data-server-cloud hidden?={ !srv.Cloud }>cloud</span>
+						<span class="moin-master-meta" data-server-tailnet hidden?={ !(srv.Online && srv.Tailscale) }>tailnet</span>
+						<span class="moin-master-meta moin-failed" data-server-ssh hidden?={ !(srv.Online && srv.PublicSSH) }>ssh:22</span>
 					</span>
 				</a>
 			}
@@ -552,7 +549,13 @@ templ ServerDetailPage(p ServerPageProps) {
 }
 
 templ ServerDetailPane(p ServerPaneProps) {
-	<section class="moin-card">
+	<section
+		class="moin-card"
+		data-server-state={ serverState(p.Server) }
+		data-server-cloud={ strconv.FormatBool(p.Server.Cloud) }
+		data-server-tailnet={ strconv.FormatBool(p.Server.Online && p.Server.Tailscale) }
+		data-server-ssh={ strconv.FormatBool(p.Server.Online && p.Server.PublicSSH) }
+	>
 		<div class="moin-card-head">
 			<h2 class="moin-heading">{ p.Server.Name }</h2>
 			@serverDetailHeaderActions(p.Server)
@@ -913,6 +916,7 @@ templ AppDetailPane(p AppPaneProps) {
 	<section
 		class="moin-card"
 		data-app-state={ string(appState(p.App)) }
+		data-app-deploy={ appDeployLabel(p.App) }
 		data-pending-label={ pendingAttr(p.App) }
 		data-pending-summary={ p.App.PendingSummary() }
 	>
@@ -1225,7 +1229,7 @@ templ AppSubTabBody(p AppPaneProps) {
 							if p.App.Catalog != "" {
 								{ strings.TrimSpace(p.App.Catalog + " " + p.App.Version) }
 							} else {
-								<span class="moin-muted">custom</span>
+								{ "custom" }
 							}
 						}
 					}
@@ -1980,7 +1984,7 @@ templ confirmDangerButton(label string, spec confirmSpec) {
 }
 
 templ rowConfirmDangerButton(label string, spec confirmSpec) {
-	@components.Button(components.ButtonProps{Kind: components.Danger, Quiet: true, Compact: true, Muted: true, Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
+	@components.Button(components.ButtonProps{Kind: components.Danger, Quiet: true, Compact: true, Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
 		{ label }
 	}
 }
@@ -2922,4 +2926,18 @@ func serverItemMeta(srv model.ServerView) string {
 		return "offline"
 	}
 	return srv.Version
+}
+
+func serverState(srv model.ServerView) string {
+	if srv.Online {
+		return string(components.StateLive)
+	}
+	return string(components.StateFailed)
+}
+
+func appDeployLabel(app model.AppView) string {
+	if app.Deploy > 0 {
+		return "v" + strconv.Itoa(app.Deploy)
+	}
+	return ""
 }
