@@ -7,12 +7,13 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/runner"
 	"github.com/axadrn/moin/protocol"
 )
 
 type CLI struct {
 	Binary          string
-	Commands        []Command
+	Commands        []runner.Command
 	Servers         []string
 	Latest          string
 	Status          func(ctx context.Context, server string) (daemon.Status, error)
@@ -20,27 +21,6 @@ type CLI struct {
 	RollbackDeploys func(ctx context.Context, server, app string, said io.Writer) ([]daemon.RollbackDeploy, error)
 	Unreachable     func(error) string
 	Check           func(database protocol.DatabaseBackup, now time.Time) string
-}
-
-type Command struct {
-	Words  []string
-	Does   string
-	Asks   []Ask
-	Flags  []Flag
-	Reads  bool
-	Review bool
-}
-
-type Ask struct {
-	Question string
-	Value    string
-	Split    bool
-}
-
-type Flag struct {
-	Name  string
-	Value string
-	Does  string
 }
 
 func Run(ctx context.Context, cli CLI) error {
@@ -51,7 +31,9 @@ func Run(ctx context.Context, cli CLI) error {
 	for _, r := range []*run{m.run, m.background} {
 		if r != nil {
 			m.drop(r)
-			<-r.exited
+			if r.proc != nil {
+				<-r.proc.Exited()
+			}
 		}
 	}
 	return err

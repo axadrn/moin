@@ -1,19 +1,12 @@
 package tui
 
 import (
-	"bufio"
-	"context"
-	"encoding/json"
-	"os"
-	"os/exec"
 	"strings"
-	"sync"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/runner"
 	"github.com/axadrn/moin/internal/ui/terminal"
-	"github.com/charmbracelet/x/ansi"
 )
 
 const keptOutput = 10000
@@ -23,11 +16,7 @@ type run struct {
 	job     *job
 	back    *job
 	line    string
-	stop    func()
-	dropped chan struct{}
-	exited  chan struct{}
-	events  chan tea.Msg
-	answers *os.File
+	proc    *runner.Process
 	pending []terminal.Part
 	lines   []string
 	since   time.Time
@@ -73,7 +62,7 @@ func (m *model) shown() bool {
 	return m.run != nil
 }
 
-func (m *model) busy(command Command) bool {
+func (m *model) busy(command runner.Command) bool {
 	r := m.changeRun()
 	if r == nil || command.Reads {
 		return false
@@ -104,107 +93,40 @@ func (m *model) launch(j *job) tea.Cmd {
 	m.leaveRun()
 	m.runs++
 	args := j.args()
-	ctx, stop := context.WithCancel(m.ctx)
-	r := &run{id: m.runs, job: j, back: back, line: shellLine(args), stop: stop, dropped: make(chan struct{}), exited: make(chan struct{}), events: make(chan tea.Msg), since: time.Now(), found: -1}
+	r := &run{
+		id:    m.runs,
+		job:   j,
+		back:  back,
+		line:  runner.ShellLine(args),
+		since: time.Now(),
+		found: -1,
+	}
 	m.run = r
-	cmd, output, questions, err := r.start(ctx, m.cli.Binary, args)
+	proc, err := runner.Start(m.ctx, m.cli.Binary, args)
 	if err != nil {
-		close(r.exited)
 		r.lines = []string{terminal.SymbolFailed + " " + err.Error()}
 		return func() tea.Msg { return endedMsg{id: r.id, err: err} }
 	}
-	go r.work(ctx, cmd, output, questions)
+	r.proc = proc
 	return r.next
 }
 
-func (r *run) start(ctx context.Context, binary string, args []string) (*exec.Cmd, *os.File, *os.File, error) {
-	output, outputDone, err := os.Pipe()
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	questions, questionsDone, err := os.Pipe()
-	if err != nil {
-		closeAll(output, outputDone)
-		return nil, nil, nil, err
-	}
-	answersRead, answers, err := os.Pipe()
-	if err != nil {
-		closeAll(output, outputDone, questions, questionsDone)
-		return nil, nil, nil, err
-	}
-	cmd := exec.CommandContext(ctx, binary, args...)
-	cmd.Stdout, cmd.Stderr = outputDone, outputDone
-	cmd.ExtraFiles = []*os.File{questionsDone, answersRead}
-	cmd.Env = append(os.Environ(), build.Env("ASK")+"=1", "NO_COLOR=1")
-	cmd.Cancel = func() error { return cmd.Process.Signal(os.Interrupt) }
-	cmd.WaitDelay = 5 * time.Second
-	err = cmd.Start()
-	closeAll(outputDone, questionsDone, answersRead)
-	if err != nil {
-		closeAll(output, questions, answers)
-		return nil, nil, nil, err
-	}
-	r.answers = answers
-	return cmd, output, questions, nil
-}
-
-func closeAll(files ...*os.File) {
-	for _, file := range files {
-		file.Close()
-	}
-}
-
-func (r *run) work(ctx context.Context, cmd *exec.Cmd, output, questions *os.File) {
-	defer close(r.events)
-	go func() {
-		<-ctx.Done()
-		r.answers.Close()
-	}()
-	var reading sync.WaitGroup
-	reading.Go(func() {
-		lines := bufio.NewReader(output)
-		for {
-			line, err := lines.ReadString('\n')
-			if line != "" {
-				r.send(outputMsg{id: r.id, line: line})
-			}
-			if err != nil {
-				return
-			}
-		}
-	})
-	reading.Go(func() {
-		asked := json.NewDecoder(questions)
-		for {
-			var question terminal.Question
-			if asked.Decode(&question) != nil {
-				return
-			}
-			if part := question.Part(); part != nil {
-				r.send(questionMsg{id: r.id, part: part})
-			}
-		}
-	})
-	err := cmd.Wait()
-	close(r.exited)
-	reading.Wait()
-	closeAll(output, questions)
-	r.send(endedMsg{id: r.id, err: err})
-}
-
-func (r *run) send(msg tea.Msg) {
-	select {
-	case r.events <- msg:
-	case <-r.dropped:
-	}
-}
-
 func (r *run) next() tea.Msg {
-	msg, ok := <-r.events
+	if r.proc == nil {
+		return nil
+	}
+	event, ok := <-r.proc.Events()
 	if !ok {
 		return nil
 	}
-	return msg
+	switch {
+	case event.Ended:
+		return endedMsg{id: r.id, err: event.Err}
+	case event.Question != nil:
+		return questionMsg{id: r.id, part: event.Question}
+	default:
+		return outputMsg{id: r.id, line: event.Output}
+	}
 }
 
 func (m *model) current(id int) *run {
@@ -221,11 +143,7 @@ func (m *model) gotOutput(msg outputMsg) tea.Cmd {
 	if r == nil {
 		return nil
 	}
-	line := strings.TrimRight(msg.line, "\r\n")
-	if cut := strings.LastIndex(line, "\r"); cut >= 0 {
-		line = line[cut+1:]
-	}
-	r.lines = append(r.lines, strings.ReplaceAll(ansi.Strip(line), "\t", "    "))
+	r.lines = append(r.lines, msg.line)
 	if r.scroll > 0 {
 		r.scroll++
 	}
@@ -255,7 +173,9 @@ func (m *model) askPending() {
 	part := r.pending[0]
 	r.pending = r.pending[1:]
 	m.asking = &asking{title: r.line, part: part, run: r, then: func() tea.Cmd {
-		json.NewEncoder(r.answers).Encode(part.Answer())
+		if r.proc != nil {
+			_ = r.proc.Answer(part.Answer())
+		}
 		return nil
 	}}
 }
@@ -326,20 +246,10 @@ func (m *model) closeRun() {
 }
 
 func (m *model) drop(r *run) {
-	r.stop()
-	close(r.dropped)
+	if r.proc != nil {
+		r.proc.Drop()
+	}
 	if m.asking != nil && m.asking.run == r {
 		m.asking = nil
 	}
-}
-
-func shellLine(args []string) string {
-	words := []string{build.Name}
-	for _, arg := range args {
-		if arg == "" || strings.ContainsAny(arg, " \t\"'$`\\*?;&|<>()") {
-			arg = "'" + strings.ReplaceAll(arg, "'", `'\''`) + "'"
-		}
-		words = append(words, arg)
-	}
-	return strings.Join(words, " ")
 }

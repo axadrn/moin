@@ -309,7 +309,7 @@ func HomeHero() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "<br class=\"moin-only-phone\">One command to your own server.<br>Every backup proven, every day.</p></div><div class=\"moin-stack moin-hero-start\" data-gap=\"6\" data-center>")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 11, "<br class=\"moin-only-phone\">One command to your own server.<br>CLI, TUI or web. All on your laptop. Nothing to hack.<br>Every backup proven, every day.</p></div><div class=\"moin-stack moin-hero-start\" data-gap=\"6\" data-center>")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

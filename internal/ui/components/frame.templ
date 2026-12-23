@@ -6,6 +6,23 @@ import (
 	"github.com/axadrn/moin/internal/build"
 )
 
+type AppFrameProps struct {
+	Bar  templ.Component
+	Foot templ.Component
+}
+
+templ AppFrame(p AppFrameProps) {
+	if p.Bar != nil {
+		@p.Bar
+	}
+	<main class="moin-page moin-content">
+		{ children... }
+	</main>
+	if p.Foot != nil {
+		@p.Foot
+	}
+}
+
 type AppFootProps struct {
 	Links []FooterLink
 }

@@ -1,0 +1,22 @@
+package components
+
+type DialogProps struct {
+	ID    string
+	Title string
+}
+
+templ Dialog(p DialogProps) {
+	<dialog id={ p.ID } class="moin-dialog" aria-labelledby={ p.ID + "-title" }>
+		<div class="moin-dialog-box">
+			<header class="moin-dialog-head">
+				<h2 id={ p.ID + "-title" } class="moin-heading">{ p.Title }</h2>
+				@Button(ButtonProps{Icon: true, Quiet: true, Attrs: templ.Attributes{"data-dialog-close": "", "aria-label": "Close"}}) {
+					@Icon("x")
+				}
+			</header>
+			<div class="moin-dialog-body">
+				{ children... }
+			</div>
+		</div>
+	</dialog>
+}

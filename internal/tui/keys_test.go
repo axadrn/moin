@@ -8,6 +8,7 @@ import (
 	"testing"
 	"unicode"
 
+	"github.com/axadrn/moin/internal/runner"
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
@@ -50,7 +51,7 @@ func TestEveryModeShowsItsOwnKeys(t *testing.T) {
 }
 
 func TestThePaletteListsEveryCommand(t *testing.T) {
-	commands := []Command{{Does: "every server"}, {Words: []string{"app", "restart"}, Does: "start it again"}}
+	commands := []runner.Command{{Does: "every server"}, {Words: []string{"app", "restart"}, Does: "start it again"}}
 	m := newModel(context.Background(), CLI{Commands: commands})
 	m.openPalette()
 	p, ok := m.asking.part.(*terminal.Picker)
@@ -58,8 +59,8 @@ func TestThePaletteListsEveryCommand(t *testing.T) {
 		t.Fatalf("the palette shows %v", m.asking)
 	}
 	for index, command := range commands {
-		if p.Choices[index].Name != commandName(command) {
-			t.Errorf("row %d is %q, want %q", index, p.Choices[index].Name, commandName(command))
+		if p.Choices[index].Name != command.Name() {
+			t.Errorf("row %d is %q, want %q", index, p.Choices[index].Name, command.Name())
 		}
 	}
 }

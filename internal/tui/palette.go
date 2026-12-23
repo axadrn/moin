@@ -1,17 +1,17 @@
 package tui
 
 import (
-	"errors"
 	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/runner"
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 type job struct {
-	command Command
+	command runner.Command
 	words   []string
 	flags   map[string]string
 	review  bool
@@ -20,7 +20,7 @@ type job struct {
 func (m *model) openPalette() tea.Cmd {
 	p := &terminal.Picker{Question: "Run which command?"}
 	for _, command := range m.cli.Commands {
-		p.Choices = append(p.Choices, terminal.Choice{Name: commandName(command), Hint: terminal.Muted.Render(command.Does)})
+		p.Choices = append(p.Choices, terminal.Choice{Name: command.Name(), Hint: terminal.Muted.Render(command.Does)})
 	}
 	m.ask("Commands", p, func() tea.Cmd {
 		if p.Stopped() {
@@ -31,35 +31,24 @@ func (m *model) openPalette() tea.Cmd {
 	return nil
 }
 
-func commandName(command Command) string {
-	return strings.Join(append([]string{build.Name}, command.Words...), " ")
-}
-
 func (m *model) runLine(line string) tea.Cmd {
 	words := strings.Fields(line)
-	found := -1
-	for index, command := range m.cli.Commands {
-		known := len(command.Words) <= len(words) && slices.Equal(words[:len(command.Words)], command.Words)
-		if known && (found < 0 || len(command.Words) > len(m.cli.Commands[found].Words)) {
-			found = index
-		}
-	}
-	if found < 0 {
+	command, ok := runner.Match(m.cli.Commands, words)
+	if !ok {
 		m.message = terminal.Failed(build.Name + " has no command " + line)
 		return nil
 	}
-	command := m.cli.Commands[found]
 	return m.prepare(command, words[len(command.Words):], false)
 }
 
-func (m *model) prepare(command Command, preset []string, palette bool) tea.Cmd {
+func (m *model) prepare(command runner.Command, preset []string, palette bool) tea.Cmd {
 	if m.busy(command) {
 		return nil
 	}
 	m.message = ""
 	j := &job{command: command, flags: map[string]string{}, review: command.Review}
 	if palette {
-		j.review = j.review || slices.ContainsFunc(command.Flags, func(flag Flag) bool { return flag.Name != "app" && flag.Name != "server" })
+		j.review = j.review || slices.ContainsFunc(command.Flags, func(flag runner.Flag) bool { return flag.Name != "app" && flag.Name != "server" })
 	}
 	key, _ := m.selection()
 	for _, flag := range command.Flags {
@@ -85,7 +74,7 @@ func (m *model) askWord(j *job, index int) tea.Cmd {
 	}
 	ask := j.command.Asks[index]
 	i := &terminal.Input{Question: ask.Question, Value: ask.Value}
-	m.ask(commandName(j.command), i, func() tea.Cmd {
+	m.ask(j.command.Name(), i, func() tea.Cmd {
 		if i.Stopped() {
 			m.message = i.Line()
 			return nil
@@ -93,7 +82,7 @@ func (m *model) askWord(j *job, index int) tea.Cmd {
 		answer := strings.TrimSpace(i.Value)
 		switch {
 		case ask.Split:
-			words, err := shellWords(answer)
+			words, err := runner.ShellWords(answer)
 			if err != nil {
 				m.message = terminal.Failed(err.Error())
 				return nil
@@ -108,11 +97,11 @@ func (m *model) askWord(j *job, index int) tea.Cmd {
 }
 
 func (m *model) review(j *job, cursor int) tea.Cmd {
-	p := &terminal.Picker{Question: shellLine(j.args()), Cursor: cursor, Choices: []terminal.Choice{{Name: "Run", Always: true}}}
+	p := &terminal.Picker{Question: runner.ShellLine(j.args()), Cursor: cursor, Choices: []terminal.Choice{{Name: "Run", Always: true}}}
 	for _, flag := range j.command.Flags {
 		p.Choices = append(p.Choices, terminal.Choice{Name: j.shown(flag), Hint: terminal.Muted.Render(flag.Does)})
 	}
-	m.ask(commandName(j.command), p, func() tea.Cmd {
+	m.ask(j.command.Name(), p, func() tea.Cmd {
 		if p.Stopped() {
 			m.message = p.Line()
 			return nil
@@ -136,7 +125,7 @@ func (m *model) change(j *job, index int) tea.Cmd {
 		return m.review(j, index)
 	}
 	i := &terminal.Input{Question: "--" + flag.Name + " " + flag.Value, Value: j.flags[flag.Name]}
-	m.ask(commandName(j.command), i, func() tea.Cmd {
+	m.ask(j.command.Name(), i, func() tea.Cmd {
 		value := strings.TrimSpace(i.Value)
 		switch {
 		case i.Stopped():
@@ -152,7 +141,7 @@ func (m *model) change(j *job, index int) tea.Cmd {
 	return nil
 }
 
-func (j *job) shown(flag Flag) string {
+func (j *job) shown(flag runner.Flag) string {
 	value, set := j.flags[flag.Name]
 	switch {
 	case set && flag.Value == "":
@@ -165,7 +154,7 @@ func (j *job) shown(flag Flag) string {
 
 func (j *job) args() []string {
 	args := slices.Clone(j.command.Words)
-	split := slices.ContainsFunc(j.command.Asks, func(ask Ask) bool { return ask.Split }) || slices.ContainsFunc(j.words, func(word string) bool { return strings.HasPrefix(word, "-") })
+	split := slices.ContainsFunc(j.command.Asks, func(ask runner.Ask) bool { return ask.Split }) || slices.ContainsFunc(j.words, func(word string) bool { return strings.HasPrefix(word, "-") })
 	if !split {
 		args = append(args, j.words...)
 	}
@@ -183,41 +172,4 @@ func (j *job) args() []string {
 		args = append(append(args, "--"), j.words...)
 	}
 	return args
-}
-
-func shellWords(text string) ([]string, error) {
-	var words []string
-	var word strings.Builder
-	quote, started, escaped := rune(0), false, false
-	for _, each := range text {
-		switch {
-		case escaped:
-			word.WriteRune(each)
-			escaped = false
-		case each == '\\' && quote != '\'':
-			escaped, started = true, true
-		case quote != 0 && each == quote:
-			quote = 0
-		case quote != 0:
-			word.WriteRune(each)
-		case each == '\'' || each == '"':
-			quote, started = each, true
-		case each == ' ' || each == '\t':
-			if started {
-				words = append(words, word.String())
-				word.Reset()
-				started = false
-			}
-		default:
-			word.WriteRune(each)
-			started = true
-		}
-	}
-	if quote != 0 || escaped {
-		return nil, errors.New("a quote is not closed: " + text)
-	}
-	if started {
-		words = append(words, word.String())
-	}
-	return words, nil
 }

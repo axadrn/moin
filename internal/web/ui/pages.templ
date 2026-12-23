@@ -1,0 +1,344 @@
+package ui
+
+import (
+	"encoding/json"
+	"strconv"
+
+	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/ui/components"
+	"github.com/axadrn/moin/internal/web/model"
+)
+
+type PageProps struct {
+	Tab      string
+	CSRF     string
+	Overview model.Overview
+}
+
+func webTabs(open string) templ.Component {
+	items := []struct{ label, href string }{
+		{"Apps", "/"},
+		{"Servers", "/servers"},
+		{"Backups", "/backups"},
+	}
+	tabs := make([]components.Tab, 0, len(items))
+	for _, item := range items {
+		tabs = append(tabs, components.Tab{Label: item.label, Href: item.href, Active: item.label == open})
+	}
+	return components.Tabs(components.TabsProps{Label: build.Name + " web", Tabs: tabs, Line: true})
+}
+
+templ webBar(tab string) {
+	@components.AppBar(components.AppBarProps{Home: "/", Name: build.Name + " web", Place: "local", Tabs: webTabs(tab)}) {
+		<span class="moin-fill"></span>
+		@components.Button(components.ButtonProps{Quiet: true, Attrs: templ.Attributes{"data-open-palette": ""}}) {
+			Commands
+		}
+		@components.Button(components.ButtonProps{Kind: components.Danger, Quiet: true, Attrs: templ.Attributes{"data-stop-web": ""}}) {
+			Stop
+		}
+	}
+}
+
+templ webShell(p PageProps, title string) {
+	@components.Document(components.DocumentProps{
+		Title:   title + " · " + build.Name,
+		Scripts: []string{components.AssetURL("/assets/web/web.js")},
+	}) {
+		<div data-web-csrf={ p.CSRF } data-active-run={ activeRunID(p.Overview.ActiveRun) }>
+			@components.AppFrame(components.AppFrameProps{
+				Bar:  webBar(p.Tab),
+				Foot: components.AppFoot(components.AppFootProps{}),
+			}) {
+				@components.Console(components.ConsoleProps{
+					ID:        "web-console",
+					BodyID:    "web-console-body",
+					Title:     activeRunLine(p.Overview.ActiveRun),
+					State:     components.StateRunning,
+					StateText: "running",
+					Hidden:    p.Overview.ActiveRun == nil,
+				}) {
+					@components.Button(components.ButtonProps{Quiet: true, Attrs: templ.Attributes{"data-console-cancel": ""}}) {
+						Cancel
+					}
+					@components.Button(components.ButtonProps{Quiet: true, Attrs: templ.Attributes{"data-console-close": "", "hidden": ""}}) {
+						Close
+					}
+				}
+				{ children... }
+			}
+			@webDialogs()
+		</div>
+	}
+}
+
+templ webDialogs() {
+	@components.Dialog(components.DialogProps{ID: "palette-dialog", Title: "Commands"}) {
+		<input id="palette-search" class="moin-input" type="search" placeholder="Filter commands" autocomplete="off"/>
+		<div id="palette-list" class="moin-dialog-list"></div>
+		<form id="command-form" class="moin-stack" data-gap="3" hidden>
+			<div class="moin-row" data-between>
+				<code id="command-form-title" class="moin-mono moin-strong"></code>
+				@components.Button(components.ButtonProps{Quiet: true, Attrs: templ.Attributes{"id": "command-form-back"}}) {
+					Back
+				}
+			</div>
+			<div id="command-form-fields" class="moin-stack" data-gap="3"></div>
+			<p id="command-form-error" class="moin-small moin-failed" hidden></p>
+			<div class="moin-row" data-end data-gap="2">
+				@components.Button(components.ButtonProps{Type: "submit", Kind: components.Primary}) {
+					Run
+				}
+			</div>
+		</form>
+	}
+	@components.Dialog(components.DialogProps{ID: "ask-dialog", Title: "Question"}) {
+		<div id="ask-body" class="moin-stack" data-gap="3"></div>
+	}
+}
+
+templ AppsPage(p PageProps) {
+	@webShell(p, "Apps") {
+		@components.Header(components.HeaderProps{Title: "Apps"}) {
+			@components.Button(components.ButtonProps{Kind: components.Primary, Attrs: templ.Attributes{"data-open-palette": ""}}) {
+				Commands
+			}
+		}
+		if len(p.Overview.Apps) == 0 {
+			@components.Card(components.CardProps{Title: "No apps yet"}) {
+				@components.Empty() {
+					Deploy one from its folder, or open Commands to add a server.
+				}
+			}
+		} else {
+			@components.Card(components.CardProps{}) {
+				@components.Rows(components.RowsProps{Head: []string{"Server", "App", "Deploy", "State", "Domain", "Actions"}}) {
+					for _, app := range p.Overview.Apps {
+						@components.Row(components.RowProps{}) {
+							@components.Cell() {
+								{ app.Server }
+							}
+							@components.Cell() {
+								{ app.Name }
+							}
+							@components.Cell() {
+								<span class="moin-digits">{ "v" + strconv.Itoa(app.Deploy) }</span>
+							}
+							@components.Cell() {
+								@components.Status(components.StatusProps{State: appState(app), Text: app.State})
+							}
+							@components.Cell() {
+								if len(app.Addresses) > 0 {
+									<a class="moin-link" href={ templ.SafeURL(app.Addresses[0]) } target="_blank" rel="noopener">{ app.Addresses[0] }</a>
+								} else {
+									<span class="moin-muted">none</span>
+								}
+							}
+							@components.Cell() {
+								@components.ActionBar() {
+									@runButton("Logs", []string{"app", "logs", "--follow", "--app", app.Name, "--server", app.Server})
+									@runButton("Restart", []string{"app", "restart", "--app", app.Name, "--server", app.Server})
+									@runButton("Rollback", []string{"app", "rollback", "--app", app.Name, "--server", app.Server})
+									@runButton("Domains", []string{"domain", "--app", app.Name, "--server", app.Server})
+									@runButton("Backup", []string{"backup", "add", "--app", app.Name, "--server", app.Server})
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		@needsSection(p.Overview.Needs)
+	}
+}
+
+templ ServersPage(p PageProps) {
+	@webShell(p, "Servers") {
+		@components.Header(components.HeaderProps{Title: "Servers"}) {
+			@components.Button(components.ButtonProps{Kind: components.Primary, Attrs: templ.Attributes{"data-run-args": argsJSON([]string{"server", "add"})}}) {
+				Add server
+			}
+		}
+		if len(p.Overview.Servers) == 0 {
+			@components.Card(components.CardProps{Title: "No servers yet"}) {
+				@components.Empty() {
+					Add a server to start deploying apps.
+				}
+			}
+		} else {
+			@components.Card(components.CardProps{}) {
+				@components.Rows(components.RowsProps{Head: []string{"Server", "State", "Version", "Apps", "Cloud", "SSH", "Actions"}}) {
+					for _, srv := range p.Overview.Servers {
+						@components.Row(components.RowProps{}) {
+							@components.Cell() {
+								{ srv.Name }
+							}
+							@components.Cell() {
+								if srv.Online {
+									@components.Status(components.StatusProps{State: components.StateLive, Text: "online"})
+								} else {
+									@components.Status(components.StatusProps{State: components.StateFailed, Text: srv.Error})
+								}
+							}
+							@components.Cell() {
+								if srv.Version != "" {
+									<span class="moin-digits">{ srv.Version }</span>
+								} else {
+									<span class="moin-muted">–</span>
+								}
+							}
+							@components.Cell() {
+								<span class="moin-digits">{ strconv.Itoa(srv.AppCount) }</span>
+							}
+							@components.Cell() {
+								if srv.Cloud {
+									@components.Status(components.StatusProps{State: components.StateDone, Text: "connected"})
+								} else {
+									<span class="moin-muted">off</span>
+								}
+							}
+							@components.Cell() {
+								if srv.PublicSSH {
+									@components.Status(components.StatusProps{State: components.StateFailed, Text: "public"})
+								} else if srv.Online {
+									@components.Status(components.StatusProps{State: components.StateDone, Text: "tailnet"})
+								} else {
+									<span class="moin-muted">–</span>
+								}
+							}
+							@components.Cell() {
+								@components.ActionBar() {
+									if srv.PublicSSH {
+										@runButton("Secure", []string{"server", "secure", "--server", srv.Name})
+									}
+									if srv.Outdated {
+										@runButton("Update", []string{"server", "update", "--server", srv.Name})
+									}
+									if srv.Online && !srv.Cloud {
+										@runButton("Cloud", []string{"cloud", "connect", "--server", srv.Name})
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		@needsSection(p.Overview.Needs)
+	}
+}
+
+templ BackupsPage(p PageProps) {
+	@webShell(p, "Backups") {
+		@components.Header(components.HeaderProps{Title: "Backups"})
+		if len(p.Overview.Backups) == 0 {
+			@components.Card(components.CardProps{Title: "No backups yet"}) {
+				@components.Empty() {
+					Apps with databases appear here once backed up.
+				}
+			}
+		} else {
+			@components.Card(components.CardProps{}) {
+				@components.Rows(components.RowsProps{Head: []string{"App", "Database", "Latest", "Check", "Backups", "Actions"}}) {
+					for _, b := range p.Overview.Backups {
+						@components.Row(components.RowProps{}) {
+							@components.Cell() {
+								<span>
+									{ b.App }
+									<span class="moin-muted">{ " " + b.Server }</span>
+								</span>
+							}
+							@components.Cell() {
+								if b.Database != "" {
+									{ b.Database }
+								} else {
+									<span class="moin-muted">–</span>
+								}
+							}
+							@components.Cell() {
+								if b.Error != "" {
+									@components.Status(components.StatusProps{State: components.StateFailed, Text: b.Error})
+								} else if b.LatestAgo != "" {
+									{ b.LatestAgo }
+								} else {
+									<span class="moin-muted">none</span>
+								}
+							}
+							@components.Cell() {
+								if b.CheckError != "" {
+									@components.Status(components.StatusProps{State: components.StateFailed, Text: "failed"})
+								} else if b.CheckedAgo != "" {
+									@components.Status(components.StatusProps{State: components.StateDone, Text: b.CheckedAgo})
+								} else {
+									<span class="moin-muted">–</span>
+								}
+							}
+							@components.Cell() {
+								<span class="moin-digits">{ strconv.Itoa(b.Count) }</span>
+							}
+							@components.Cell() {
+								@components.ActionBar() {
+									@runButton("Back up", []string{"backup", "add", "--app", b.App, "--server", b.Server})
+									@runButton("Restore", []string{"backup", "restore", "--app", b.App, "--server", b.Server})
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+templ needsSection(needs []model.NeedView) {
+	if len(needs) > 0 {
+		for _, need := range needs {
+			if !need.Soft {
+				@components.Notice(components.NoticeProps{
+					State: components.StateWaiting,
+					Title: need.Text,
+				}) {
+					if need.Command != "" {
+						@components.InlineCode(need.Command)
+					}
+				}
+			}
+		}
+	}
+}
+
+templ runButton(label string, args []string) {
+	@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-run-args": argsJSON(args)}}) {
+		{ label }
+	}
+}
+
+func argsJSON(args []string) string {
+	data, _ := json.Marshal(args)
+	return string(data)
+}
+
+func activeRunID(run *model.RunSnapshot) string {
+	if run == nil {
+		return ""
+	}
+	return run.ID
+}
+
+func activeRunLine(run *model.RunSnapshot) string {
+	if run == nil {
+		return ""
+	}
+	return run.Line
+}
+
+func appState(app model.AppView) components.State {
+	switch {
+	case app.Running:
+		return components.StateLive
+	case app.Stopped:
+		return components.StateIdle
+	default:
+		return components.StateFailed
+	}
+}

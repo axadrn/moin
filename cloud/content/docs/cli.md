@@ -16,7 +16,7 @@ What each command runs on the server, as plain ssh, docker and files: [What moin
 3. **Then what it acts on**: a value, like the domain: `moin domain add my-app.example.com`.
 4. **The app and its server are flags**: `--app my-app --server my-server`. Every command for one app needs both.
 5. **The other flags are optional.** Leave one out and the sensible thing happens. Every flag is a long word, like `--server` or `--yes`. The one short flag is `-h`, the same as `--help`. A flag that does not exist says so, with the flags the command has.
-6. **moin itself** has four: `moin` (the overview), `moin update`, `moin version`, `moin help`.
+6. **moin itself** has five: `moin` (the overview), `moin web`, `moin update`, `moin version`, `moin help`.
 
 The action comes right after the thing: `moin env set API_KEY --app my-app --server my-server`. Flags may come before or after the value: `moin domain add my-app.example.com --app my-app --server my-server` is `moin domain add --app my-app --server my-server my-app.example.com`.
 
@@ -131,6 +131,20 @@ Each view shows its own keys at the bottom, then the keys that work everywhere. 
 The keys of an app work on the Apps and Backups tabs and in the output, for the selected app. While a change runs, the ones that change something wait for it.
 
 Before your first server, `moin` shows three steps: `moin server add <user@host>`, `cd my-app`, `moin app deploy --app my-app --server <name>`. Without a terminal, `moin` prints the table instead. So does `moin app`.
+
+## The local web UI
+
+`moin web` opens a local web UI on your computer. Stop the command and it is gone.
+
+```bash
+moin web
+moin web --no-open
+```
+
+- It listens only on `127.0.0.1` with a random free port, prints a one-time URL with a random token, and opens your browser unless you pass `--no-open`.
+- It has three tabs (Apps, Servers, Backups) and a command palette (`cmd+k` or `ctrl+k`) covering every command in the table below.
+- Every action runs the real `moin` binary in the background over the same question pipe as the terminal UI, so pickers, text inputs, hidden secrets and `y/N` confirmations appear as dialogs in the page.
+- Live output streams into the console with cancel. Click **Stop** or press `ctrl+c` to shut it down.
 
 ## moin
 
@@ -351,6 +365,7 @@ Then, on your computer: `moin cloud disconnect --server my-server`, or moin clou
 
 | Command | What it does | Example |
 | --- | --- | --- |
+| `moin web` | Open the local web UI on `127.0.0.1`. `--no-open` prints the URL without opening a browser. | `moin web --no-open` |
 | `moin update` | Update the CLI on your computer to the newest release, then put it on every server, one after the other. A server it cannot reach or update, it skips. At the end it names each one with why, and `moin server update --server <server>` for it. When it cannot write the CLI, run `sudo moin update`, then `moin update` for your servers. | `moin update` |
 | `moin version` | The version. `--json` prints it as JSON. | `moin version --json` |
 | `moin help` | Every command. `--json` prints them as a list, with their flags, for scripts and AI agents. | `moin help --json` |

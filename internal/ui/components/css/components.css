@@ -2004,3 +2004,104 @@
   @media (prefers-reduced-motion: reduce) { .moin-terminal-cursor::after { animation: none; } }
 }
 
+@layer moin-components {
+  .moin-console {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: var(--radius-lg);
+    background: var(--terminal);
+    color: var(--terminal-foreground);
+  }
+  .moin-console-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+    min-height: var(--press);
+    padding: var(--space-2) var(--space-4);
+    border-bottom: 1px solid color-mix(in oklab, var(--terminal-foreground) 12%, transparent);
+  }
+  .moin-console-title {
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+  .moin-console-state {
+    color: color-mix(in oklab, var(--terminal-foreground) 72%, transparent);
+  }
+  .moin-console-head .moin-button {
+    height: 2rem;
+    padding-inline: var(--space-3);
+    background: color-mix(in oklab, var(--terminal-foreground) 12%, transparent);
+    color: var(--terminal-foreground);
+  }
+  .moin-console-head .moin-button:hover {
+    background: color-mix(in oklab, var(--terminal-foreground) 20%, transparent);
+  }
+  .moin-console-head .moin-button[data-quiet] {
+    background: transparent;
+  }
+  .moin-console-body {
+    max-height: 24rem;
+    min-height: 6rem;
+    padding: var(--space-4);
+    overflow: auto;
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .moin-dialog {
+    width: min(34rem, calc(100vw - 2rem));
+    max-height: min(85dvh, 42rem);
+    margin: auto;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-lg);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-float);
+    overflow: hidden;
+  }
+  .moin-dialog::backdrop {
+    background: var(--dim);
+  }
+  .moin-dialog-box {
+    display: flex;
+    flex-direction: column;
+    max-height: min(85dvh, 42rem);
+  }
+  .moin-dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5);
+    border-bottom: 1px solid var(--border);
+  }
+  .moin-dialog-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding: var(--space-4) var(--space-5) var(--space-5);
+    overflow-y: auto;
+  }
+  .moin-dialog-field {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+  .moin-dialog-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    max-height: 18rem;
+    overflow-y: auto;
+  }
+}
+
