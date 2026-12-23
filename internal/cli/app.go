@@ -35,12 +35,12 @@ var appThing = Thing{Name: "app", Does: "The apps on your servers", Actions: []A
 		{"tail", "<n>", "how many lines from the end; default 200"},
 		flagApp, flagServer, flagJSON,
 	}, Run: logs},
-	{Name: "rollback", Needs: []string{"app", "server"}, Does: "Go back to an older deploy", Flags: []Flag{
+	{Name: "rollback", Needs: []string{"app", "server"}, Confirm: "type", Does: "Go back to an older deploy", Flags: []Flag{
 		{"to", "<v3>", "the deploy to go back to, like v3; default the one before the live one"},
 		flagApp, flagServer, flagYes, flagJSON,
 	}, Run: rollback},
-	{Name: "restart", Needs: []string{"app", "server"}, Does: "Start the app again with its env and domains as now", Flags: []Flag{flagApp, flagServer}, Run: restart},
-	{Name: "stop", Needs: []string{"app", "server"}, Does: "Stop the app until you start it", Flags: []Flag{flagApp, flagServer}, Run: stop},
+	{Name: "restart", Needs: []string{"app", "server"}, Confirm: "simple", Does: "Start the app again with its env and domains as now", Flags: []Flag{flagApp, flagServer}, Run: restart},
+	{Name: "stop", Needs: []string{"app", "server"}, Confirm: "simple", Does: "Stop the app until you start it", Flags: []Flag{flagApp, flagServer}, Run: stop},
 	{Name: "start", Needs: []string{"app", "server"}, Does: "Start a stopped app", Flags: []Flag{flagApp, flagServer}, Run: restart},
 	{Name: "exec", Args: "-- <command>", Asks: []Ask{{"Which command, like ls -la?", ""}}, Needs: []string{"app", "server"}, Does: "Run a command in the app's container", Flags: []Flag{
 		{"service", "<service>", "the compose service to run it in; default the app's main service"},
@@ -59,7 +59,7 @@ var appThing = Thing{Name: "app", Does: "The apps on your servers", Actions: []A
 		{"version", "<version>", "the catalog app's new version, like 2.15.1; left out, the newest images of the one it has"},
 		flagApp, flagServer,
 	}, Run: updateApp},
-	{Name: "rm", Needs: []string{"app", "server"}, Does: "Remove an app. Its volumes stay", Flags: []Flag{flagApp, flagServer, flagYes}, Run: removeApp},
+	{Name: "rm", Needs: []string{"app", "server"}, Confirm: "type", Does: "Remove an app. Its volumes stay", Flags: []Flag{flagApp, flagServer, flagYes}, Run: removeApp},
 }}
 
 func removeApp(ctx context.Context, c *Call) error {

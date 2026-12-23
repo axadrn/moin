@@ -23,8 +23,12 @@ func (s *Status) Invalidate() {
 	s.store.Invalidate()
 }
 
-func (s *Status) SetPendingRestart(server, app string, pending bool) {
-	s.store.SetPendingRestart(server, app, pending)
+func (s *Status) RecordPendingChange(server, app, kind string) {
+	s.store.RecordPendingChange(server, app, kind)
+}
+
+func (s *Status) ClearPendingChanges(server, app string) {
+	s.store.ClearPendingChanges(server, app)
 }
 
 func (s *Status) ServerNames() []string {

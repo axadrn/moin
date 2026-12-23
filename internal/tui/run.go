@@ -198,7 +198,7 @@ func (m *model) gotEnded(msg endedMsg) tea.Cmd {
 		m.asking = nil
 	}
 	if r.err == nil && !r.cancelled() && r.job != nil {
-		m.trackPendingRestart(r.job)
+		m.trackPendingChange(r.job)
 	}
 	var back tea.Cmd
 	switch {
@@ -227,7 +227,7 @@ func (m *model) gotEnded(msg endedMsg) tea.Cmd {
 	return tea.Batch(m.askAll(), m.askSelectedDetail(), cloudCmd, back)
 }
 
-func (m *model) trackPendingRestart(j *job) {
+func (m *model) trackPendingChange(j *job) {
 	if len(j.command.Words) < 2 {
 		return
 	}
@@ -237,9 +237,19 @@ func (m *model) trackPendingRestart(j *job) {
 	}
 	switch strings.Join(j.command.Words[:2], " ") {
 	case "env set", "env rm":
-		m.pendingRestart[key] = true
+		p := m.pendingChanges[key]
+		p.record("env")
+		m.pendingChanges[key] = p
+	case "domain add", "domain rm":
+		p := m.pendingChanges[key]
+		p.record("domains")
+		m.pendingChanges[key] = p
+	case "password set", "password rm":
+		p := m.pendingChanges[key]
+		p.record("password")
+		m.pendingChanges[key] = p
 	case "app restart", "app start", "app deploy", "app rollback":
-		delete(m.pendingRestart, key)
+		delete(m.pendingChanges, key)
 	}
 }
 
@@ -249,7 +259,10 @@ func quiet(lines []string) bool {
 		if plain == "" || strings.HasPrefix(plain, terminal.SymbolStep+" ") || strings.HasPrefix(plain, terminal.SymbolDone+" ") {
 			continue
 		}
-		if strings.HasPrefix(plain, "  Restart ") || strings.Contains(plain, "starts with it on its first deploy:") {
+		if strings.HasPrefix(plain, "  Restart ") ||
+			strings.Contains(plain, "starts with it on its first deploy:") ||
+			strings.HasPrefix(plain, "  Point the DNS of ") ||
+			strings.HasPrefix(plain, "  Webhooks and API clients of ") {
 			continue
 		}
 		return false

@@ -32,13 +32,28 @@ func (c cached[T]) fresh(now time.Time) bool {
 	return !c.at.IsZero() && now.Sub(c.at) < cacheTTL
 }
 
+type pendingState struct {
+	Kinds []string
+	Count int
+}
+
+func (p *pendingState) record(kind string) {
+	if kind == "" {
+		return
+	}
+	if !slices.Contains(p.Kinds, kind) {
+		p.Kinds = append(p.Kinds, kind)
+	}
+	p.Count++
+}
+
 type Store struct {
 	opts Options
 
 	mu              sync.Mutex
 	gen             uint64
 	refreshing      map[string]bool
-	pendingRestart  map[string]bool
+	pendingChanges  map[string]pendingState
 	overview        cached[Overview]
 	backupsOverview cached[Overview]
 	cloud           cached[CloudView]
@@ -53,31 +68,49 @@ func NewStore(opts Options) *Store {
 	return &Store{
 		opts:           opts,
 		refreshing:     map[string]bool{},
-		pendingRestart: map[string]bool{},
+		pendingChanges: map[string]pendingState{},
 		servers:        map[string]cached[ServerDetail]{},
 		apps:           map[string]cached[AppDetail]{},
 		appBackups:     map[string]cached[AppBackups]{},
 	}
 }
 
-func (s *Store) SetPendingRestart(server, app string, pending bool) {
+func (s *Store) RecordPendingChange(server, app, kind string) {
+	if server == "" || app == "" || kind == "" {
+		return
+	}
+	key := server + "/" + app
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.pendingChanges[key]
+	p.record(kind)
+	s.pendingChanges[key] = p
+}
+
+func (s *Store) ClearPendingChanges(server, app string) {
 	if server == "" || app == "" {
 		return
 	}
 	key := server + "/" + app
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if pending {
-		s.pendingRestart[key] = true
-		return
-	}
-	delete(s.pendingRestart, key)
+	delete(s.pendingChanges, key)
 }
 
 func (s *Store) applyAppPendingLocked(app *AppView) {
-	if s.pendingRestart[app.Server+"/"+app.Name] {
-		app.NeedsRestart = true
+	p, ok := s.pendingChanges[app.Server+"/"+app.Name]
+	if !ok {
+		return
 	}
+	kinds := slices.Clone(app.PendingChanges)
+	for _, kind := range p.Kinds {
+		if !slices.Contains(kinds, kind) {
+			kinds = append(kinds, kind)
+		}
+	}
+	app.PendingChanges = kinds
+	app.PendingCount = max(app.PendingCount, p.Count)
+	app.NeedsRestart = true
 }
 
 func (s *Store) applyServerPendingLocked(sv *ServerView) {
@@ -392,17 +425,19 @@ func ServerViewFromStatus(name string, status daemon.Status, err error, latest s
 
 func AppViewFromStatus(server string, app daemon.AppStatus) AppView {
 	return AppView{
-		Server:       server,
-		Name:         app.Name,
-		Deploy:       app.Deploy,
-		State:        app.State(),
-		Running:      app.Running,
-		Stopped:      app.Stopped,
-		NeedsRestart: app.NeedsRestart,
-		Addresses:    app.Addresses,
-		Password:     app.Password,
-		Catalog:      app.Catalog,
-		Version:      app.Version,
+		Server:         server,
+		Name:           app.Name,
+		Deploy:         app.Deploy,
+		State:          app.State(),
+		Running:        app.Running,
+		Stopped:        app.Stopped,
+		NeedsRestart:   app.NeedsRestart,
+		PendingChanges: slices.Clone(app.PendingChanges),
+		PendingCount:   app.PendingCount,
+		Addresses:      app.Addresses,
+		Password:       app.Password,
+		Catalog:        app.Catalog,
+		Version:        app.Version,
 	}
 }
 

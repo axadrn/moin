@@ -206,8 +206,13 @@ func (m *model) appActions() []detailAction {
 	}
 	actions = append(actions,
 		act("Add network", "network add", "network add", false),
-		actDanger("Remove app", "app rm", "app rm"),
 	)
+	if detailLoaded {
+		for _, n := range detail.detail.Networks {
+			actions = append(actions, actConfirm("Remove network: "+n.Name, "network rm", true, []string{"network", "rm", n.Name}, n.Name))
+		}
+	}
+	actions = append(actions, actDanger("Remove app", "app rm", "app rm"))
 	return actions
 }
 

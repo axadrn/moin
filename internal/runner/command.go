@@ -10,12 +10,13 @@ import (
 )
 
 type Command struct {
-	Words  []string `json:"words"`
-	Does   string   `json:"does"`
-	Asks   []Ask    `json:"asks,omitempty"`
-	Flags  []Flag   `json:"flags,omitempty"`
-	Reads  bool     `json:"reads,omitempty"`
-	Review bool     `json:"review,omitempty"`
+	Words   []string `json:"words"`
+	Does    string   `json:"does"`
+	Asks    []Ask    `json:"asks,omitempty"`
+	Flags   []Flag   `json:"flags,omitempty"`
+	Reads   bool     `json:"reads,omitempty"`
+	Review  bool     `json:"review,omitempty"`
+	Confirm string   `json:"confirm,omitempty"`
 }
 
 type Ask struct {

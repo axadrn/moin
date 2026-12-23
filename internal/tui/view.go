@@ -13,7 +13,6 @@ import (
 	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/state"
 	"github.com/axadrn/moin/internal/ui/terminal"
-	"github.com/axadrn/moin/protocol"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -214,6 +213,14 @@ func (m *model) listLines(width int) []listRow {
 				stateText = terminal.Busy(m.frame, change.job.command.Words[len(change.job.command.Words)-1])
 			case m.tab == backupsTab:
 				stateText = m.backupChip(key)
+			default:
+				if _, count, pending := m.pendingOf(key, app); pending {
+					label := "pending"
+					if count > 0 {
+						label = strconv.Itoa(count) + " pending"
+					}
+					stateText = appState(app) + "  " + terminal.Warning.Render(label)
+				}
 			}
 			rows = append(rows, m.row(key == m.selected, name+"  "+stateText, width))
 		}
@@ -434,9 +441,9 @@ func (m *model) appFacts(app daemon.AppStatus, width int) []string {
 		lines = append(lines, "")
 		lines = append(lines, terminal.Hang(terminal.Failed(""), app.Name+" crashed. Press enter and pick Logs", width)...)
 	}
-	if m.needsRestart(m.selected, app) {
+	if summary := m.pendingSummary(m.selected, app); summary != "" {
 		lines = append(lines, "")
-		lines = append(lines, terminal.Wrap(terminal.Warn("Pending env changes — restart to apply"), width)...)
+		lines = append(lines, terminal.Wrap(terminal.Warn(summary+" — Restart to apply"), width)...)
 	}
 	lines = append(lines, "", fact("Server", m.selected.server))
 	addresses := app.Addresses
@@ -480,24 +487,26 @@ func (m *model) appFacts(app daemon.AppStatus, width int) []string {
 		}
 	}
 	lines = append(lines, fact("Deploys", m.deploysLine(known)))
+	views, backupsLoaded, backupsErr := m.appBackupViews(m.selected)
 	switch {
-	case known == nil || !known.loaded:
+	case !backupsLoaded:
 		lines = append(lines, fact("Backups", terminal.Busy(m.frame, "asking")))
-	case known.err != "":
-		lines = append(lines, fact("Backups", terminal.Failed(known.err)))
-	case len(known.backups) == 0:
+	case backupsErr != "":
+		lines = append(lines, fact("Backups", terminal.Failed(backupsErr)))
+	case len(views) == 0:
 		lines = append(lines, fact("Backups", terminal.Muted.Render("no database to back up")))
 	default:
-		for index, database := range known.backups {
+		for index, bv := range views {
 			label := "Backups"
 			if index > 0 {
 				label = ""
 			}
-			one := database.Database + "  " + backupState(database, time.Now())
+			state := backupViewState(bv)
+			one := bv.Database + "  " + state
 			if lipgloss.Width(one) <= max(width-12, 12) {
 				lines = append(lines, fact(label, one))
 			} else {
-				lines = append(lines, fact(label, database.Database), fact("", backupState(database, time.Now())))
+				lines = append(lines, fact(label, bv.Database), fact("", state))
 			}
 		}
 	}
@@ -652,7 +661,6 @@ func (m *model) serverFacts(width int) []string {
 }
 
 func (m *model) backupFacts(key appKey, width int) []string {
-	known := m.facts[key]
 	var filters []string
 	for i, name := range backupFilterNames {
 		if i == m.backupFilter {
@@ -666,16 +674,17 @@ func (m *model) backupFacts(key appKey, width int) []string {
 		rule(width),
 		"",
 	}
+	allViews, backupsLoaded, backupsErr := m.appBackupViews(key)
 	switch {
-	case known == nil || !known.loaded:
+	case !backupsLoaded:
 		return append(head, terminal.Spinner(m.frame)+" Asking "+key.server+" for the backups of "+key.app+".")
-	case known.err != "":
-		return append(head, terminal.Hang(terminal.Failed(""), known.err, width)...)
-	case len(known.backups) == 0:
+	case backupsErr != "":
+		return append(head, terminal.Hang(terminal.Failed(""), backupsErr, width)...)
+	case len(allViews) == 0:
 		msg := key.app + " has no database " + build.Name + " can back up: no SQLite file on a volume, no Postgres, MySQL, MariaDB, MongoDB or ClickHouse service."
 		return append(head, terminal.Wrap(terminal.Muted.Render(msg), width)...)
 	}
-	views := m.filterBackupViews(m.backupViews(key, known))
+	views := m.filterBackupViews(allViews)
 	if len(views) == 0 {
 		return append(head, terminal.Muted.Render("No backups match filter "+m.backupFilterName()+"."))
 	}
@@ -921,45 +930,42 @@ func (m *model) cloudFacts(width int) []string {
 }
 
 func (m *model) backupChip(key appKey) string {
-	known := m.facts[key]
+	views, backupsLoaded, backupsErr := m.appBackupViews(key)
 	switch {
-	case known == nil || !known.loaded:
+	case !backupsLoaded:
 		if key == m.selected {
 			return terminal.Spinner(m.frame)
 		}
 		return terminal.Dim.Render("–")
-	case known.err != "":
+	case backupsErr != "":
 		return terminal.Badge(terminal.StatusFailed, "unknown")
-	case len(known.backups) == 0:
-		return terminal.Dim.Render("no database")
-	}
-	views := m.backupViews(key, known)
-	if len(views) == 0 {
+	case len(views) == 0:
 		return terminal.Dim.Render("no database")
 	}
 	tag := views[0].Target
 	if tag == "" {
-		return backupState(known.backups[0], time.Now())
+		return backupViewState(views[0])
 	}
 	return terminal.Muted.Render(tag)
 }
 
-func backupState(database protocol.DatabaseBackup, now time.Time) string {
+func backupViewState(bv state.BackupView) string {
 	switch {
-	case database.Error != "":
+	case bv.Error != "":
 		return terminal.Badge(terminal.StatusFailed, "backup failed")
-	case database.CheckError != "":
+	case bv.CheckError != "":
 		return terminal.Badge(terminal.StatusFailed, "check failed")
-	case len(database.Backups) == 0 && database.BackedUpAt == nil:
+	case len(bv.Snapshots) == 0 && bv.LatestAgo == "":
 		return terminal.Badge(terminal.StatusWarn, "no backup yet")
-	case database.CheckedAt == nil && len(database.Backups) > 0:
-		return terminal.Muted.Render(fmt.Sprintf("%s, newest %s", human.Counted(len(database.Backups), "backup", "backups"), human.Ago(database.Backups[0].At, now)))
-	case database.CheckedAt == nil:
-		return terminal.Muted.Render("backed up " + human.Ago(*database.BackedUpAt, now))
-	case len(database.Backups) == 0:
-		return terminal.Badge(terminal.StatusOK, "checked "+human.Ago(*database.CheckedAt, now))
+	case bv.CheckedAgo == "" && len(bv.Snapshots) > 0:
+		return terminal.Muted.Render(fmt.Sprintf("%s, newest %s", human.Counted(len(bv.Snapshots), "backup", "backups"), bv.LatestAgo))
+	case bv.CheckedAgo == "":
+		return terminal.Muted.Render("backed up " + bv.LatestAgo)
+	case len(bv.Snapshots) == 0:
+		return terminal.Badge(terminal.StatusOK, "checked "+bv.CheckedAgo)
+	default:
+		return terminal.Badge(terminal.StatusOK, "checked "+bv.CheckedAgo) + terminal.Muted.Render(", "+human.Counted(len(bv.Snapshots), "backup", "backups"))
 	}
-	return terminal.Badge(terminal.StatusOK, "checked "+human.Ago(*database.CheckedAt, now)) + terminal.Muted.Render(" · "+human.Counted(len(database.Backups), "backup", "backups"))
 }
 
 func (m *model) needs(s server) []daemon.Need {

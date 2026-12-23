@@ -169,8 +169,11 @@ func (m *model) review(j *job, cursor int) tea.Cmd {
 			return nil
 		}
 		if p.Picked() == 0 {
-			if target := confirmTarget(j); target != "" {
-				return m.confirmRun(j, target)
+			switch j.command.Confirm {
+			case "type":
+				return m.confirmRun(j, confirmTarget(j))
+			case "simple":
+				return m.confirmRun(j, "")
 			}
 			return m.launch(j)
 		}
@@ -187,8 +190,10 @@ func confirmTarget(j *job) string {
 		return j.flags["app"]
 	case "cloud disconnect", "server rm":
 		return j.flags["server"]
-	case "app rm", "app stop", "app restart":
+	case "app rm":
 		return j.flags["app"]
+	case "daemon uninstall":
+		return "uninstall"
 	default:
 		return ""
 	}
@@ -196,6 +201,17 @@ func confirmTarget(j *job) string {
 
 func (m *model) confirmRun(j *job, target string) tea.Cmd {
 	preview := runner.ShellLine(j.args())
+	if j.command.Confirm != "type" || target == "" {
+		sure := &terminal.Confirm{Question: "Run " + j.command.Name() + "?"}
+		m.askPreview("Confirm "+j.command.Name(), preview, "", sure, func() tea.Cmd {
+			if !sure.Yes {
+				m.message = sure.Line()
+				return nil
+			}
+			return m.launch(j)
+		})
+		return nil
+	}
 	i := &terminal.Input{Question: "Type " + target + " to confirm"}
 	m.askPreview("Confirm "+j.command.Name(), preview, target, i, func() tea.Cmd {
 		if i.Stopped() {

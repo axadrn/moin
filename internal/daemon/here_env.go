@@ -81,10 +81,7 @@ func (a *apps) saveEnv(app string, change func(env map[string]string)) (EnvSaved
 		return saved, err
 	}
 	if saved.Live {
-		if err := a.change(app, func(state *App) error {
-			state.NeedsRestart = true
-			return nil
-		}); err != nil {
+		if err := a.markPendingChange(app, "env"); err != nil {
 			return saved, err
 		}
 	}

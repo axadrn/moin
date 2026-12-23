@@ -21,7 +21,7 @@ var keyThing = Thing{Name: "key", Does: "The SSH keys that may log in as root", 
 		{"name", "<person>", "who the key is for, like anna; one key per name. Asked on a terminal"},
 		flagServer,
 	}, Run: addKey},
-	{Name: "rm", Args: "<key>", Asks: []Ask{{"Which key, by its name or fingerprint?", ""}}, Needs: []string{"server"}, Does: "Take a key out, by its name or fingerprint. Then it says what to change", Flags: []Flag{flagServer, flagYes}, Run: removeKey},
+	{Name: "rm", Args: "<key>", Asks: []Ask{{"Which key, by its name or fingerprint?", ""}}, Needs: []string{"server"}, Confirm: "simple", Does: "Take a key out, by its name or fingerprint. Then it says what to change", Flags: []Flag{flagServer, flagYes}, Run: removeKey},
 }}
 
 func keys(ctx context.Context, c *Call) error {

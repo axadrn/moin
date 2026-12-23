@@ -43,8 +43,12 @@ func Run(ctx context.Context, opts model.Options) error {
 		if !ok {
 			return
 		}
-		if server, app, pending, tracked := pendingRestartChange(args); tracked {
-			statusSvc.SetPendingRestart(server, app, pending)
+		if server, app, kind, clear, tracked := pendingChangeKind(args); tracked {
+			if clear {
+				statusSvc.ClearPendingChanges(server, app)
+			} else {
+				statusSvc.RecordPendingChange(server, app, kind)
+			}
 		}
 	})
 	h := handler.New(runnerSvc, statusSvc, csrfToken, stop)
@@ -90,23 +94,27 @@ func Run(ctx context.Context, opts model.Options) error {
 	return <-errCh
 }
 
-func pendingRestartChange(args []string) (server, app string, pending, ok bool) {
+func pendingChangeKind(args []string) (server, app, kind string, clear, ok bool) {
 	if len(args) < 2 {
-		return "", "", false, false
+		return "", "", "", false, false
 	}
 	switch args[0] + " " + args[1] {
 	case "env set", "env rm":
-		pending = true
+		kind = "env"
+	case "domain add", "domain rm":
+		kind = "domains"
+	case "password set", "password rm":
+		kind = "password"
 	case "app restart", "app start", "app deploy", "app rollback":
-		pending = false
+		clear = true
 	default:
-		return "", "", false, false
+		return "", "", "", false, false
 	}
 	server, app = argFlag(args, "--server"), argFlag(args, "--app")
 	if server == "" || app == "" {
-		return "", "", false, false
+		return "", "", "", false, false
 	}
-	return server, app, pending, true
+	return server, app, kind, clear, true
 }
 
 func argFlag(args []string, name string) string {

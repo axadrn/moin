@@ -35,6 +35,16 @@ func TestWebServiceHelperProcess(t *testing.T) {
 		fmt.Printf("sure=%v\n", ans.Yes)
 	case "read":
 		fmt.Println("read-ok")
+	case "secret":
+		for i := range 2 {
+			_ = json.NewEncoder(out).Encode(terminal.Asked(&terminal.Input{Question: fmt.Sprintf("Secret %d:", i+1), Hidden: true}))
+			var ans terminal.Answer
+			_ = json.NewDecoder(in).Decode(&ans)
+			if ans.Text != "super-secret-value" {
+				os.Exit(3)
+			}
+		}
+		fmt.Println("secret-saved")
 	}
 	os.Exit(0)
 }
@@ -52,7 +62,7 @@ func TestRunnerSingleChangeLockAndQuestion(t *testing.T) {
 	defer r.Close()
 
 	t.Setenv("MOIN_WEB_SVC_TEST", "change")
-	snap, err := r.Start([]string{"-test.run=TestWebServiceHelperProcess"})
+	snap, err := r.Start([]string{"-test.run=TestWebServiceHelperProcess"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -62,7 +72,7 @@ func TestRunnerSingleChangeLockAndQuestion(t *testing.T) {
 	}
 	defer unsub()
 
-	if _, err := r.Start([]string{"-test.run=TestWebServiceHelperProcess"}); !errors.Is(err, ErrBusy) {
+	if _, err := r.Start([]string{"-test.run=TestWebServiceHelperProcess"}, nil); !errors.Is(err, ErrBusy) {
 		t.Fatalf("expected ErrBusy for concurrent change, got %v", err)
 	}
 
@@ -116,7 +126,7 @@ func TestRunnerOnChangeRunsBeforeEndedEvent(t *testing.T) {
 	})
 
 	t.Setenv("MOIN_WEB_SVC_TEST", "read")
-	snap, err := r.Start([]string{"-test.run=TestWebServiceHelperProcess"})
+	snap, err := r.Start([]string{"-test.run=TestWebServiceHelperProcess"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,4 +159,83 @@ func TestRunnerOnChangeRunsBeforeEndedEvent(t *testing.T) {
 			t.Fatal("timed out waiting for ended event")
 		}
 	}
+}
+
+func TestRunnerInputsBypassSnapshotLinesAndEvents(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	commands := []runner.Command{
+		{Words: []string{"-test.run=TestWebServiceHelperProcess"}, Does: "Secret", Reads: false},
+	}
+	r := NewRunner(context.Background(), exe, commands)
+	defer r.Close()
+
+	const secret = "super-secret-value"
+	t.Setenv("MOIN_WEB_SVC_TEST", "secret")
+	snap, err := r.Start([]string{"-test.run=TestWebServiceHelperProcess"}, []string{secret, secret})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if containsString(snap.Line, secret) || containsSlice(snap.Lines, secret) {
+		t.Fatalf("secret leaked in initial snapshot: %+v", snap)
+	}
+	_, events, unsub, err := r.Subscribe(snap.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unsub()
+
+	deadline := time.After(5 * time.Second)
+	for {
+		select {
+		case ev, ok := <-events:
+			if !ok {
+				t.Fatal("event channel closed before ended event")
+			}
+			if ev.Kind == "question" {
+				t.Fatalf("pre-supplied secret input should not emit question event: %+v", ev)
+			}
+			if containsString(ev.Line, secret) || containsString(ev.Err, secret) {
+				t.Fatalf("secret leaked in event: %+v", ev)
+			}
+			if ev.Ended {
+				if ev.Err != "" {
+					t.Fatalf("unexpected run error: %s", ev.Err)
+				}
+				finalSnap, _, finalUnsub, err := r.Subscribe(snap.ID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer finalUnsub()
+				if containsString(finalSnap.Line, secret) || containsSlice(finalSnap.Lines, secret) {
+					t.Fatalf("secret leaked in final snapshot: %+v", finalSnap)
+				}
+				return
+			}
+		case <-deadline:
+			t.Fatal("timed out waiting for secret run")
+		}
+	}
+}
+
+func containsString(s, sub string) bool {
+	return sub != "" && len(s) >= len(sub) && func() bool {
+		for i := 0; i <= len(s)-len(sub); i++ {
+			if s[i:i+len(sub)] == sub {
+				return true
+			}
+		}
+		return false
+	}()
+}
+
+func containsSlice(items []string, sub string) bool {
+	for _, item := range items {
+		if containsString(item, sub) {
+			return true
+		}
+	}
+	return false
 }

@@ -27,7 +27,7 @@ func (h *Handler) Run(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
 		return
 	}
-	snap, err := h.runner.Start(req.Args)
+	snap, err := h.runner.Start(req.Args, req.Inputs)
 	if err != nil {
 		status := http.StatusBadRequest
 		if errors.Is(err, service.ErrBusy) {

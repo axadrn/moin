@@ -55,7 +55,7 @@ func TestFailedPasswordRmKeepsIt(t *testing.T) {
 	}
 }
 
-func TestFailedPasswordSetKeepsIt(t *testing.T) {
+func TestPasswordSetAndRmSaveWithoutDeployAndTrackPending(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
 	deploy := a.deployDir("shop", 1)
@@ -69,14 +69,36 @@ func TestFailedPasswordSetKeepsIt(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	_, err := SetPasswordHere(ctx, dir, "shop", "ada", "open sesame", &strings.Builder{})
-	if err == nil || !strings.Contains(err.Error(), "The new password is saved") {
-		t.Fatalf("err = %v", err)
+	if _, err := SetPasswordHere(ctx, dir, "shop", "ada", "open sesame", &strings.Builder{}); err != nil {
+		t.Fatalf("SetPasswordHere err = %v, want nil without running deploy", err)
 	}
-	if state, _ := a.load("shop"); state.Password == nil || state.Password.User != "ada" {
-		t.Errorf("the password is %+v after a failed deploy", state.Password)
+	state, err := a.load("shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Password == nil || state.Password.User != "ada" {
+		t.Fatalf("password = %+v after set", state.Password)
+	}
+	if !state.NeedsRestart || state.PendingCount != 1 || len(state.PendingChanges) != 1 || state.PendingChanges[0] != "password" {
+		t.Fatalf("pending = (%v, %d, %v), want (true, 1, [password])", state.NeedsRestart, state.PendingCount, state.PendingChanges)
 	}
 	if body, err := os.ReadFile(a.routesFile("shop")); err != nil || !strings.Contains(string(body), "basicAuth") {
 		t.Errorf("the routes ask for no password: %v\n%s", err, body)
+	}
+	if _, err := RemovePasswordHere(ctx, dir, "shop", &strings.Builder{}); err != nil {
+		t.Fatalf("RemovePasswordHere err = %v, want nil without running deploy", err)
+	}
+	state, err = a.load("shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Password != nil {
+		t.Fatalf("password = %+v after rm, want nil", state.Password)
+	}
+	if !state.NeedsRestart || state.PendingCount != 2 || len(state.PendingChanges) != 1 || state.PendingChanges[0] != "password" {
+		t.Fatalf("pending after rm = (%v, %d, %v), want (true, 2, [password])", state.NeedsRestart, state.PendingCount, state.PendingChanges)
+	}
+	if body, err := os.ReadFile(a.routesFile("shop")); err != nil || strings.Contains(string(body), "basicAuth") {
+		t.Errorf("the routes still ask for password: %v\n%s", err, body)
 	}
 }

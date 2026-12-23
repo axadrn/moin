@@ -27,7 +27,7 @@ var serverThing = Thing{Name: "server", Does: "Your servers", Actions: []Action{
 		{"name", "<name>", "the name of a new server, like web-1; asked on a terminal"},
 		flagYes,
 	}, Run: addServer},
-	{Name: "rm", Needs: []string{"server"}, Does: "Forget one. Nothing changes on it", Flags: []Flag{flagServer, flagYes}, Run: removeServer},
+	{Name: "rm", Needs: []string{"server"}, Confirm: "type", Does: "Forget one. Nothing changes on it", Flags: []Flag{flagServer, flagYes}, Run: removeServer},
 	{Name: "secure", Needs: []string{"server"}, Does: "SSH only over Tailscale. A firewall for the rest", Flags: []Flag{
 		{"tunnel", "off", "off: the web on ports 80 and 443 again, not through the tunnel"},
 		flagServer,

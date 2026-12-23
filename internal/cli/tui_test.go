@@ -67,3 +67,42 @@ func TestOnlyReadingCommandsRunWithoutAReview(t *testing.T) {
 		}
 	}
 }
+
+func TestConfirmTiersPropagateToRunnerCommands(t *testing.T) {
+	want := map[string]string{
+		"app rm":           "type",
+		"app rollback":     "type",
+		"server rm":        "type",
+		"backup restore":   "type",
+		"cloud disconnect": "type",
+		"daemon uninstall": "type",
+		"app restart":      "simple",
+		"app stop":         "simple",
+		"env rm":           "simple",
+		"domain rm":        "simple",
+		"password rm":      "simple",
+		"follow rm":        "simple",
+		"network rm":       "simple",
+		"key rm":           "simple",
+		"alert rm":         "simple",
+		"registry rm":      "simple",
+	}
+	commands := cliCommands()
+	seen := map[string]string{}
+	for _, cmd := range commands {
+		name := strings.Join(cmd.Words, " ")
+		if cmd.Confirm != "" {
+			seen[name] = cmd.Confirm
+		}
+	}
+	for name, tier := range want {
+		if seen[name] != tier {
+			t.Errorf("command %q confirm tier = %q, want %q", name, seen[name], tier)
+		}
+	}
+	for name, tier := range seen {
+		if want[name] != tier {
+			t.Errorf("unexpected confirm tier on %q: %q", name, tier)
+		}
+	}
+}

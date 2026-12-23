@@ -30,7 +30,7 @@ var backupThing = Thing{Name: "backup", Does: "Backups of the app's databases, c
 		flagApp, flagServer, flagJSON,
 	}, Run: backups},
 	{Name: "add", Needs: []string{"app", "server"}, Does: "A backup into the bucket now", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: backupsAdd},
-	{Name: "restore", Needs: []string{"app", "server"}, Does: "Go back to a backup. It can be undone", Flags: []Flag{
+	{Name: "restore", Needs: []string{"app", "server"}, Confirm: "type", Does: "Go back to a backup. It can be undone", Flags: []Flag{
 		{"to", "<backup>", "a backup, a time in UTC, or an undo: see `" + build.Name + " backup`"},
 		{"db", "<name>", "the database, when the app has several"},
 		{"from", "<server>", "restore a backup another server made, like one that is gone"},

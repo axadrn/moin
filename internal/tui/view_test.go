@@ -203,6 +203,7 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 			},
 			Password: state.PasswordView{Enabled: true},
 			Follow:   state.FollowView{Repo: "git@github.com:org/repo.git", Branch: "main"},
+			Networks: []state.NetworkView{{Name: "shared"}},
 		},
 	}
 	assertHas("Apps", labels(), []string{
@@ -210,7 +211,7 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 		"Back up", "Backup schedule", "Restore backup",
 		"Rollback to v11", "Rollback to v10", "Rollback to v9", "Rollback to v8", "Rollback to v7",
 		"Database SQL", "Container exec", "Compose file", "Set password", "Remove password",
-		"Set follow", "Remove follow", "Add network", "Remove app",
+		"Set follow", "Remove follow", "Add network", "Remove network: shared", "Remove app",
 	})
 	if slices.Contains(labels(), "Rollback to v6") {
 		t.Errorf("Apps detail actions should cap rollback choices, got %v", labels())
@@ -250,20 +251,27 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 func TestAppFactsShowsPendingRestartBanner(t *testing.T) {
 	m := testModel()
 	text := ansi.Strip(strings.Join(m.appFacts(m.servers[0].status.Apps[0], 80), "\n"))
-	if strings.Contains(text, "Pending env changes") {
-		t.Fatalf("did not expect pending env banner: %s", text)
+	if strings.Contains(text, "pending change") {
+		t.Fatalf("did not expect pending change banner: %s", text)
 	}
 
-	m.pendingRestart[m.selected] = true
+	m.pendingChanges[m.selected] = pendingState{Kinds: []string{"env", "domains"}, Count: 2}
 	text = ansi.Strip(strings.Join(m.appFacts(m.servers[0].status.Apps[0], 80), "\n"))
-	if !strings.Contains(text, "Pending env changes — restart to apply") {
-		t.Fatalf("expected pending env banner from local state: %s", text)
+	if !strings.Contains(text, "2 pending changes (env, domains) — Restart to apply") {
+		t.Fatalf("expected pending changes banner from local state: %s", text)
+	}
+	var sb strings.Builder
+	for _, row := range m.listLines(40) {
+		sb.WriteString(ansi.Strip(row.text) + "\n")
+	}
+	if !strings.Contains(sb.String(), "2 pending") {
+		t.Fatalf("expected sidebar pending badge, got:\n%s", sb.String())
 	}
 
-	delete(m.pendingRestart, m.selected)
+	delete(m.pendingChanges, m.selected)
 	m.servers[0].status.Apps[0].NeedsRestart = true
 	text = ansi.Strip(strings.Join(m.appFacts(m.servers[0].status.Apps[0], 80), "\n"))
-	if !strings.Contains(text, "Pending env changes — restart to apply") {
-		t.Fatalf("expected pending env banner from daemon status: %s", text)
+	if !strings.Contains(text, "1 pending change (env) — Restart to apply") {
+		t.Fatalf("expected pending change banner from daemon status: %s", text)
 	}
 }

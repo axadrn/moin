@@ -135,7 +135,7 @@ func (a *apps) removeDomain(app, domain string) (Domain, error) {
 	return removed, err
 }
 
-func (a *apps) applyDomains(ctx context.Context, app string, out io.Writer, undo func() error) (Result, error) {
+func (a *apps) applyDomains(_ context.Context, app string, _ io.Writer, undo func() error) (Result, error) {
 	oldEnv, _ := os.ReadFile(a.envFile(app))
 	catalogApp := a.record(app, a.current(app)).Catalog != ""
 	if catalogApp {
@@ -144,14 +144,16 @@ func (a *apps) applyDomains(ctx context.Context, app string, out io.Writer, undo
 			return Result{}, err
 		}
 	}
-	result, err := a.deployHere(ctx, newBackups(a), a.newStart(app), out)
-	if err != nil {
-		_ = undo()
-		if catalogApp {
-			_ = writeWhole(a.envFile(app), oldEnv)
+	if a.current(app) > 0 {
+		if err := a.markPendingChange(app, "domains"); err != nil {
+			_ = undo()
+			if catalogApp {
+				_ = writeWhole(a.envFile(app), oldEnv)
+			}
+			return Result{}, err
 		}
 	}
-	return result, err
+	return Result{App: app, Deploy: a.current(app)}, nil
 }
 
 func (a *apps) domainOwner(domain string) string {

@@ -27,7 +27,7 @@ var cloudThing = Thing{Name: "cloud", Does: "Servers that report to " + cloudNam
 	{Reads: true, Does: "Which servers report to " + cloudName + ". Your plan", Flags: []Flag{flagJSON}, Run: cloudList},
 	{Name: "billing", Does: "Open billing or subscribe in the browser", Flags: []Flag{flagNoOpen, flagJSON}, Run: cloudBilling},
 	{Name: "connect", Needs: []string{"server"}, Does: "The server reports to " + cloudName + ". Signs you in", Flags: []Flag{flagServer}, Run: cloudConnect},
-	{Name: "disconnect", Needs: []string{"server"}, AnyServer: true, Does: "It no longer does", Flags: []Flag{flagServer, flagYes}, Run: cloudDisconnect},
+	{Name: "disconnect", Needs: []string{"server"}, Confirm: "type", AnyServer: true, Does: "It no longer does", Flags: []Flag{flagServer, flagYes}, Run: cloudDisconnect},
 	{Name: "logout", Does: "Sign this computer out of " + cloudName, Run: cloudLogout},
 }}
 

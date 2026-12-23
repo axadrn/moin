@@ -42,6 +42,7 @@ type runEntry struct {
 	id        string
 	line      string
 	args      []string
+	inputs    []string
 	reads     bool
 	proc      *runner.Process
 	startedAt time.Time
@@ -66,7 +67,7 @@ func (r *Runner) Commands() []runner.Command {
 	return r.commands
 }
 
-func (r *Runner) Start(args []string) (model.RunSnapshot, error) {
+func (r *Runner) Start(args []string, inputs []string) (model.RunSnapshot, error) {
 	command, err := runner.ValidateArgs(r.commands, args)
 	if err != nil {
 		return model.RunSnapshot{}, err
@@ -91,6 +92,7 @@ func (r *Runner) Start(args []string) (model.RunSnapshot, error) {
 		id:        id,
 		line:      line,
 		args:      slices.Clone(args),
+		inputs:    slices.Clone(inputs),
 		reads:     command.Reads,
 		proc:      proc,
 		startedAt: time.Now(),
@@ -127,6 +129,8 @@ func (r *Runner) pump(entry *runEntry) {
 			entry.ended = true
 			entry.took = time.Since(entry.startedAt)
 			entry.pending = nil
+			clear(entry.inputs)
+			entry.inputs = nil
 			if ev.Err != nil {
 				entry.errText = ev.Err.Error()
 			}
@@ -144,10 +148,19 @@ func (r *Runner) pump(entry *runEntry) {
 				delete(entry.subs, ch)
 			}
 		case ev.Question != nil:
+			q := terminal.Asked(ev.Question)
+			if q.Input != nil && len(entry.inputs) > 0 {
+				val := entry.inputs[0]
+				entry.inputs[0] = ""
+				entry.inputs = entry.inputs[1:]
+				proc := entry.proc
+				r.mu.Unlock()
+				_ = proc.Answer(terminal.Answer{Text: val})
+				continue
+			}
 			wasEmpty := len(entry.pending) == 0
 			entry.pending = append(entry.pending, ev.Question)
 			if wasEmpty {
-				q := terminal.Asked(ev.Question)
 				r.broadcastLocked(entry, model.Event{Kind: "question", Question: &q})
 			}
 		default:

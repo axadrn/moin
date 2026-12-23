@@ -12,9 +12,10 @@ func cliCommands() []runner.Command {
 	for _, thing := range things {
 		for _, action := range thing.Actions {
 			command := runner.Command{
-				Words: strings.Fields(thing.Name + " " + action.Name),
-				Does:  action.Does,
-				Reads: action.Reads,
+				Words:   strings.Fields(thing.Name + " " + action.Name),
+				Does:    action.Does,
+				Reads:   action.Reads,
+				Confirm: action.Confirm,
 			}
 			command.Review = !action.Reads && !slices.Contains(action.Flags, flagYes)
 			for _, flag := range action.Flags {

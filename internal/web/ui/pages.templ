@@ -83,11 +83,14 @@ type actionModal struct {
 
 type modalField struct {
 	Label       string   `json:"label"`
+	Name        string   `json:"name,omitempty"`
 	Placeholder string   `json:"placeholder,omitempty"`
 	Value       string   `json:"value,omitempty"`
 	Hint        string   `json:"hint,omitempty"`
 	Flag        string   `json:"flag,omitempty"`
 	Kind        string   `json:"kind,omitempty"`
+	Secret      bool     `json:"secret,omitempty"`
+	MatchField  string   `json:"match_field,omitempty"`
 	Required    bool     `json:"required,omitempty"`
 	Split       bool     `json:"split,omitempty"`
 	Options     []string `json:"options,omitempty"`
@@ -96,7 +99,9 @@ type modalField struct {
 type confirmSpec struct {
 	Title  string   `json:"title"`
 	Note   string   `json:"note"`
-	Match  string   `json:"match"`
+	Tier   string   `json:"tier,omitempty"`
+	Match  string   `json:"match,omitempty"`
+	Danger bool     `json:"danger,omitempty"`
 	Submit string   `json:"submit"`
 	Args   []string `json:"args"`
 }
@@ -200,6 +205,26 @@ templ webDialogs() {
 		</form>
 	}
 	@components.ConfirmDialog(components.ConfirmDialogProps{ID: "confirm-dialog", Title: "Confirm"})
+	@components.Dialog(components.DialogProps{ID: "simple-confirm-dialog", Title: "Confirm"}) {
+		<form class="moin-stack" data-gap="4" data-simple-confirm-form>
+			<p class="moin-dialog-desc" data-simple-confirm-note></p>
+			<div class="moin-cmd-preview" data-simple-confirm-preview-wrap hidden>
+				<code id="simple-confirm-preview" class="moin-cmd-preview-text" data-simple-confirm-preview></code>
+				<button type="button" class="moin-copy" data-copy data-copy-target="#simple-confirm-preview" aria-label="Copy command">
+					@components.Icon("copy")
+				</button>
+			</div>
+			<p class="moin-small moin-failed" data-simple-confirm-error hidden></p>
+			@components.DialogFoot() {
+				@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-dialog-close": ""}}) {
+					Cancel
+				}
+				@components.Button(components.ButtonProps{Type: "submit", Kind: components.Primary, Compact: true, Attrs: templ.Attributes{"data-simple-confirm-submit": ""}}) {
+					Confirm
+				}
+			}
+		</form>
+	}
 	<dialog id="output-dialog" class="moin-dialog moin-dialog-wide" aria-labelledby="output-dialog-title">
 		<div class="moin-dialog-box">
 			<header class="moin-dialog-head">
@@ -383,9 +408,14 @@ templ appsMaster(servers []model.ServerView, selServer, selApp string) {
 								@components.Dot(components.DotProps{State: appState(app)})
 								<span class="moin-master-item-name">{ app.Name }</span>
 							</span>
-							if app.Deploy > 0 {
-								<span class="moin-master-meta">{ "v" + strconv.Itoa(app.Deploy) }</span>
-							}
+							<span class="moin-row moin-none-flex" data-gap="1">
+								if app.PendingCount > 0 || app.NeedsRestart {
+									<span class="moin-master-tag" title={ app.PendingSummary() }>{ pendingBadgeLabel(app) }</span>
+								}
+								if app.Deploy > 0 {
+									<span class="moin-master-meta">{ "v" + strconv.Itoa(app.Deploy) }</span>
+								}
+							</span>
 						</a>
 					}
 				}
@@ -846,10 +876,10 @@ templ appDetailPlaceholder(app model.AppView) {
 
 templ appDetailBody(d model.AppDetail, withActions bool) {
 	@detailErrors(d.Errors)
-	if d.App.NeedsRestart {
+	if d.App.NeedsRestart || d.App.PendingCount > 0 || len(d.App.PendingChanges) > 0 {
 		@components.Notice(components.NoticeProps{
 			State: components.StateWaiting,
-			Title: "Env changes saved. Restart to apply.",
+			Title: d.App.PendingSummary() + ". Restart to apply.",
 		}) {
 			@compactConfirmButton("Restart", restartAppConfirm(d.App.Server, d.App.Name))
 		}
@@ -1087,7 +1117,14 @@ templ appDetailBody(d model.AppDetail, withActions bool) {
 					if len(d.Networks) == 0 {
 						<span class="moin-muted">isolated</span>
 					} else {
-						<span class="moin-muted">{ networkNames(d.Networks) }</span>
+						<div class="moin-stack" data-gap="1">
+							for _, n := range d.Networks {
+								<div class="moin-row" data-gap="2">
+									<span class="moin-muted">{ n.Name }</span>
+									@rowConfirmDangerButton("Remove", removeNetworkConfirm(d.App.Server, d.App.Name, n.Name))
+								</div>
+							}
+						</div>
 					}
 				}
 				@components.Cell() {
@@ -1963,11 +2000,12 @@ func setEnvModal(server, app string) actionModal {
 		Title:   "Set env var",
 		Note:    "Saves the secret privately without restarting. Restart the app when you're ready.",
 		Context: app + " · " + server,
-		Submit:  "Continue",
+		Submit:  "Save env",
 		Command: []string{"env", "set"},
 		Fixed:   []string{"--app", app, "--server", server},
 		Fields: []modalField{
 			{Label: "Variable name", Placeholder: "API_KEY"},
+			{Label: "Value", Kind: "password", Secret: true, Placeholder: "secret value", Hint: "Sent privately over stdin. Never shown in the command or logs."},
 			{Label: "Or .env file path", Placeholder: ".env.production", Flag: "file", Hint: "Imports every key from a local .env file."},
 		},
 	}
@@ -2108,13 +2146,15 @@ func execModal(server, app string) actionModal {
 func setPasswordModal(server, app, user string) actionModal {
 	return actionModal{
 		Title:   "Set password",
-		Note:    "Protect " + app + " with HTTP basic auth. You'll enter the password next.",
+		Note:    "Protect " + app + " with HTTP basic auth. Restart the app when you're ready.",
 		Context: app + " · " + server,
-		Submit:  "Continue",
+		Submit:  "Save password",
 		Command: []string{"password", "set"},
 		Fixed:   []string{"--app", app, "--server", server},
 		Fields: []modalField{
 			{Label: "Username", Placeholder: build.Name, Value: user, Flag: "user", Hint: "Leave blank to use the default username."},
+			{Label: "Password", Name: "password", Kind: "password", Secret: true, Required: true, Hint: "Sent privately over stdin. Never shown in the command or logs."},
+			{Label: "Confirm password", Kind: "password", Secret: true, Required: true, MatchField: "password"},
 		},
 	}
 }
@@ -2155,7 +2195,9 @@ func rollbackConfirm(server, app string, number int) confirmSpec {
 	return confirmSpec{
 		Title:  "Rollback to " + num,
 		Note:   "Replaces the live deploy of " + app + " with " + num + ".",
+		Tier:   "type",
 		Match:  num,
+		Danger: true,
 		Submit: "Rollback",
 		Args:   []string{"app", "rollback", "--to", num, "--app", app, "--server", server},
 	}
@@ -2165,7 +2207,7 @@ func stopAppConfirm(server, app string) confirmSpec {
 	return confirmSpec{
 		Title:  "Stop " + app,
 		Note:   app + " will go offline until you start it again.",
-		Match:  app,
+		Tier:   "simple",
 		Submit: "Stop app",
 		Args:   []string{"app", "stop", "--app", app, "--server", server},
 	}
@@ -2174,8 +2216,8 @@ func stopAppConfirm(server, app string) confirmSpec {
 func restartAppConfirm(server, app string) confirmSpec {
 	return confirmSpec{
 		Title:  "Restart " + app,
-		Note:   "Briefly restarts " + app + " with its current env vars and domains.",
-		Match:  app,
+		Note:   "Briefly restarts " + app + " with its current env vars, domains, and password.",
+		Tier:   "simple",
 		Submit: "Restart",
 		Args:   []string{"app", "restart", "--app", app, "--server", server},
 	}
@@ -2185,7 +2227,9 @@ func newBackupKeyConfirm(server string) confirmSpec {
 	return confirmSpec{
 		Title:  "New backup key",
 		Note:   "Generates a new backup key for " + server + ". Older backups can only be opened with the old key.",
+		Tier:   "type",
 		Match:  server,
+		Danger: true,
 		Submit: "Generate key",
 		Args:   []string{"backup", "set", "--new-key", "--server", server},
 	}
@@ -2195,7 +2239,9 @@ func removeAppConfirm(server, app string) confirmSpec {
 	return confirmSpec{
 		Title:  "Remove " + app,
 		Note:   "This deletes containers, images, env vars, and domains for " + app + ". Volumes and backups stay.",
+		Tier:   "type",
 		Match:  app,
+		Danger: true,
 		Submit: "Remove app",
 		Args:   []string{"app", "rm", "--app", app, "--server", server},
 	}
@@ -2205,7 +2251,9 @@ func removeServerConfirm(server string) confirmSpec {
 	return confirmSpec{
 		Title:  "Remove " + server,
 		Note:   "This removes " + server + " from this computer only. Running apps on the server are untouched.",
+		Tier:   "type",
 		Match:  server,
+		Danger: true,
 		Submit: "Remove server",
 		Args:   []string{"server", "rm", "--server", server},
 	}
@@ -2215,7 +2263,9 @@ func disconnectCloudConfirm(server string) confirmSpec {
 	return confirmSpec{
 		Title:  "Disconnect cloud",
 		Note:   "Stop monitoring and backing up " + server + " with " + build.Name + " cloud.",
+		Tier:   "type",
 		Match:  server,
+		Danger: true,
 		Submit: "Disconnect",
 		Args:   []string{"cloud", "disconnect", "--server", server},
 	}
@@ -2225,7 +2275,7 @@ func logoutCloudConfirm() confirmSpec {
 	return confirmSpec{
 		Title:  "Sign out of " + build.Name + " cloud",
 		Note:   "Signs this computer out. Your servers keep reporting.",
-		Match:  "logout",
+		Tier:   "simple",
 		Submit: "Logout",
 		Args:   []string{"cloud", "logout"},
 	}
@@ -2235,7 +2285,8 @@ func removeDomainConfirm(server, app, domain string) confirmSpec {
 	return confirmSpec{
 		Title:  "Remove domain",
 		Note:   domain + " will stop routing to " + app + ".",
-		Match:  domain,
+		Tier:   "simple",
+		Danger: true,
 		Submit: "Remove domain",
 		Args:   []string{"domain", "rm", domain, "--app", app, "--server", server},
 	}
@@ -2245,7 +2296,8 @@ func removeEnvConfirm(server, app, name string) confirmSpec {
 	return confirmSpec{
 		Title:  "Remove env var",
 		Note:   name + " will be deleted from " + app + ".",
-		Match:  name,
+		Tier:   "simple",
+		Danger: true,
 		Submit: "Remove",
 		Args:   []string{"env", "rm", name, "--app", app, "--server", server},
 	}
@@ -2255,7 +2307,8 @@ func removeKeyConfirm(server, target string) confirmSpec {
 	return confirmSpec{
 		Title:  "Remove SSH key",
 		Note:   target + " will lose root SSH access to " + server + ".",
-		Match:  target,
+		Tier:   "simple",
+		Danger: true,
 		Submit: "Remove key",
 		Args:   []string{"key", "rm", target, "--server", server},
 	}
@@ -2265,7 +2318,8 @@ func removeAlertConfirm(server string, index int, name string) confirmSpec {
 	return confirmSpec{
 		Title:  "Remove alert",
 		Note:   "Stop sending alerts from " + server + " to " + name + ".",
-		Match:  "remove",
+		Tier:   "simple",
+		Danger: true,
 		Submit: "Remove alert",
 		Args:   []string{"alert", "rm", strconv.Itoa(index), "--server", server},
 	}
@@ -2275,7 +2329,8 @@ func removeRegistryConfirm(server, registry string) confirmSpec {
 	return confirmSpec{
 		Title:  "Remove registry",
 		Note:   server + " will log out of " + registry + ".",
-		Match:  registry,
+		Tier:   "simple",
+		Danger: true,
 		Submit: "Remove",
 		Args:   []string{"registry", "rm", registry, "--server", server},
 	}
@@ -2285,7 +2340,8 @@ func removePasswordConfirm(server, app string) confirmSpec {
 	return confirmSpec{
 		Title:  "Remove password",
 		Note:   app + " will become accessible without HTTP basic auth.",
-		Match:  app,
+		Tier:   "simple",
+		Danger: true,
 		Submit: "Remove password",
 		Args:   []string{"password", "rm", "--app", app, "--server", server},
 	}
@@ -2295,9 +2351,21 @@ func removeFollowConfirm(server, app string) confirmSpec {
 	return confirmSpec{
 		Title:  "Stop following",
 		Note:   app + " will stop deploying automatically and its deploy key will be removed.",
-		Match:  app,
+		Tier:   "simple",
+		Danger: true,
 		Submit: "Stop following",
 		Args:   []string{"follow", "rm", "--app", app, "--server", server},
+	}
+}
+
+func removeNetworkConfirm(server, app, network string) confirmSpec {
+	return confirmSpec{
+		Title:  "Remove from network",
+		Note:   "Take " + app + " off " + network + " on " + server + ".",
+		Tier:   "simple",
+		Danger: true,
+		Submit: "Remove",
+		Args:   []string{"network", "rm", network, "--app", app, "--server", server},
 	}
 }
 
@@ -2556,15 +2624,11 @@ func networkSummary(n model.NetworkView) string {
 	return s
 }
 
-func networkNames(list []model.NetworkView) string {
-	s := ""
-	for i, n := range list {
-		if i > 0 {
-			s += ", "
-		}
-		s += n.Name
+func pendingBadgeLabel(app model.AppView) string {
+	if app.PendingCount > 0 {
+		return strconv.Itoa(app.PendingCount) + " pending"
 	}
-	return s
+	return "pending"
 }
 
 func safeWebURL(raw string) string {

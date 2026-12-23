@@ -26,7 +26,8 @@ type Options struct {
 }
 
 type RunRequest struct {
-	Args []string `json:"args"`
+	Args   []string `json:"args"`
+	Inputs []string `json:"inputs,omitempty"`
 }
 
 type RunSnapshot struct {
@@ -80,17 +81,27 @@ type ServerView struct {
 }
 
 type AppView struct {
-	Server       string
-	Name         string
-	Deploy       int
-	State        string
-	Running      bool
-	Stopped      bool
-	NeedsRestart bool
-	Addresses    []string
-	Password     bool
-	Catalog      string
-	Version      string
+	Server         string
+	Name           string
+	Deploy         int
+	State          string
+	Running        bool
+	Stopped        bool
+	NeedsRestart   bool
+	PendingChanges []string
+	PendingCount   int
+	Addresses      []string
+	Password       bool
+	Catalog        string
+	Version        string
+}
+
+func (a AppView) PendingSummary() string {
+	summary := daemon.PendingSummary(a.PendingChanges, a.PendingCount)
+	if summary == "" && a.NeedsRestart {
+		return daemon.PendingSummary([]string{"env"}, 1)
+	}
+	return summary
 }
 
 type SnapshotView struct {

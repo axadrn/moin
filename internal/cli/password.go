@@ -20,7 +20,7 @@ var passwordThing = Thing{Name: "password", Does: "A password in front of an app
 		{"user", "<name>", "the user visitors type with the password; default " + daemon.PasswordUser},
 		flagApp, flagServer,
 	}, Run: passwordSet},
-	{Name: "rm", Needs: []string{"app", "server"}, Does: "Let everyone in again", Flags: []Flag{flagApp, flagServer, flagYes}, Run: passwordRm},
+	{Name: "rm", Needs: []string{"app", "server"}, Confirm: "simple", Does: "Let everyone in again", Flags: []Flag{flagApp, flagServer, flagYes}, Run: passwordRm},
 }}
 
 func password(ctx context.Context, c *Call) error {
@@ -75,12 +75,13 @@ func passwordSet(ctx context.Context, c *Call) error {
 		return err
 	}
 	return onApp(ctx, c, app, func(server string) error {
-		if _, err := streamDeploy(ctx, server, []string{"password", "set", app, "--user", user}, strings.NewReader(secret), stdout, "starting "+app+" with its password"); err != nil {
+		var result daemon.Result
+		if err := sshJSON(ctx, server, []string{"password", "set", app, "--user", user}, strings.NewReader(secret), &result); err != nil {
 			return err
 		}
-		done(stdout, "%s asks every visitor for a password now. The user is %s", app, user)
+		done(stdout, "Saved. %s will ask every visitor for a password. The user is %s", app, user)
 		note(stdout, "Webhooks and API clients of "+app+" need it too, like https://"+user+":<password>@"+app+".example.com.")
-		hint(stdout, "Let everyone in again with", build.Name+" password rm --app "+app+" --server "+server)
+		hint(stdout, "Restart "+app+" to apply:", build.Name+" app restart --app "+app+" --server "+server)
 		return nil
 	})
 }
@@ -92,10 +93,12 @@ func passwordRm(ctx context.Context, c *Call) error {
 		return err
 	}
 	return onApp(ctx, c, app, func(server string) error {
-		if _, err := streamDeploy(ctx, server, []string{"password", "rm", app}, nil, stdout, "starting "+app+" without its password"); err != nil {
+		var result daemon.Result
+		if err := sshJSON(ctx, server, []string{"password", "rm", app}, nil, &result); err != nil {
 			return err
 		}
-		done(stdout, "%s lets everyone in again", app)
+		done(stdout, "Saved. %s will let everyone in again", app)
+		hint(stdout, "Restart "+app+" to apply:", build.Name+" app restart --app "+app+" --server "+server)
 		return nil
 	})
 }

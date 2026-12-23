@@ -51,6 +51,15 @@
   const confirmError = confirmDialog?.querySelector("[data-confirm-error]");
   const confirmSubmit = confirmDialog?.querySelector("[data-confirm-submit]");
 
+  const simpleConfirmDialog = document.getElementById("simple-confirm-dialog");
+  const simpleConfirmTitle = document.getElementById("simple-confirm-dialog-title");
+  const simpleConfirmForm = simpleConfirmDialog?.querySelector("[data-simple-confirm-form]");
+  const simpleConfirmNote = simpleConfirmDialog?.querySelector("[data-simple-confirm-note]");
+  const simpleConfirmPreviewWrap = simpleConfirmDialog?.querySelector("[data-simple-confirm-preview-wrap]");
+  const simpleConfirmPreview = simpleConfirmDialog?.querySelector("[data-simple-confirm-preview]");
+  const simpleConfirmError = simpleConfirmDialog?.querySelector("[data-simple-confirm-error]");
+  const simpleConfirmSubmit = simpleConfirmDialog?.querySelector("[data-simple-confirm-submit]");
+
   const paletteDialog = document.getElementById("palette-dialog");
   const paletteSearch = document.getElementById("palette-search");
   const paletteList = document.getElementById("palette-list");
@@ -72,6 +81,7 @@
   let stream = null;
   let activeModal = null;
   let activeConfirm = null;
+  let activeSimpleConfirm = null;
   let toastTimer = null;
 
   const tabPaths = ["/", "/servers", "/backups", "/catalog", "/cloud"];
@@ -410,17 +420,19 @@
     }
   }
 
-  async function startRun(args, autoConfirm = false) {
+  async function startRun(args, autoConfirm = false, inputs = []) {
     try {
+      const payload = inputs && inputs.length > 0 ? { args, inputs } : { args };
       const res = await api("/api/run", {
         method: "POST",
-        body: JSON.stringify({ args }),
+        body: JSON.stringify(payload),
       });
       const snap = await res.json();
       autoConfirmRunId = autoConfirm ? snap.id : "";
       if (paletteDialog?.open) paletteDialog.close();
       if (formDialog?.open) formDialog.close();
       if (confirmDialog?.open) confirmDialog.close();
+      if (simpleConfirmDialog?.open) simpleConfirmDialog.close();
       connectRun(snap.id, snap.line, args, Boolean(snap.reads));
     } catch (err) {
       if (formDialog?.open && formError) {
@@ -431,6 +443,11 @@
       if (confirmDialog?.open && confirmError) {
         confirmError.textContent = err.message;
         confirmError.hidden = false;
+        return;
+      }
+      if (simpleConfirmDialog?.open && simpleConfirmError) {
+        simpleConfirmError.textContent = err.message;
+        simpleConfirmError.hidden = false;
         return;
       }
       if (outputLog) outputLog.textContent = "✗ " + err.message;
@@ -592,16 +609,23 @@
     } else {
       control = document.createElement("input");
       control.className = "moin-input";
-      control.type = "text";
-      control.autocomplete = "off";
+      control.type = field.kind === "password" ? "password" : "text";
+      control.autocomplete = field.kind === "password" ? "new-password" : "off";
       if (field.placeholder) control.placeholder = field.placeholder;
       if (field.value) control.value = field.value;
     }
     control.id = id;
     control.dataset.fieldLabel = field.label;
+    if (field.name) control.dataset.fieldName = field.name;
     if (field.required) control.required = true;
-    if (field.flag) control.dataset.flagName = field.flag;
-    if (!field.flag) control.dataset.askField = "1";
+    if (field.secret) {
+      control.dataset.secretField = "1";
+      if (field.match_field) control.dataset.matchField = field.match_field;
+    } else if (field.flag) {
+      control.dataset.flagName = field.flag;
+    } else {
+      control.dataset.askField = "1";
+    }
     if (field.split) control.dataset.askSplit = "1";
     wrap.appendChild(control);
 
@@ -657,6 +681,56 @@
 
     if (split) args.push("--", ...extras);
     return args;
+  }
+
+  function buildFormInputs(strict = false) {
+    if (!activeModal || !formFields) return [];
+    const fileInput = formFields.querySelector('[data-flag-name="file"]');
+    const hasFile = Boolean(fileInput && fileInput.value.trim());
+    const isEnvSet =
+      Array.isArray(activeModal.command) &&
+      activeModal.command[0] === "env" &&
+      activeModal.command[1] === "set";
+
+    const inputs = [];
+    const named = new Map();
+    for (const el of formFields.querySelectorAll("[data-field-name]")) {
+      named.set(el.dataset.fieldName, el.value);
+    }
+
+    if (strict && isEnvSet && !hasFile) {
+      const nameEl = formFields.querySelector("[data-ask-field]");
+      if (nameEl && !nameEl.value.trim()) {
+        throw { field: nameEl, msg: (nameEl.dataset.fieldLabel || "Variable name") + " is required." };
+      }
+    }
+
+    for (const el of formFields.querySelectorAll("[data-secret-field]")) {
+      const val = el.value;
+      if (strict && isEnvSet && hasFile) {
+        continue;
+      }
+      if (strict && (el.required || (isEnvSet && !hasFile)) && val === "") {
+        throw { field: el, msg: (el.dataset.fieldLabel || "Secret") + " is required." };
+      }
+      if (strict && el.dataset.matchField) {
+        const expected = named.get(el.dataset.matchField);
+        if (val !== expected) {
+          throw { field: el, msg: "The two passwords do not match." };
+        }
+      }
+      if (val !== "" || !isEnvSet) {
+        inputs.push(val);
+      }
+    }
+    return inputs;
+  }
+
+  function clearSecretFields() {
+    if (!formFields) return;
+    for (const el of formFields.querySelectorAll("[data-secret-field]")) {
+      el.value = "";
+    }
   }
 
   function updateFormPreview() {
@@ -744,6 +818,10 @@
   formFields?.addEventListener("change", updateFormPreview);
 
   function openConfirmModal(spec) {
+    if (spec.tier === "simple" || !spec.match) {
+      openSimpleConfirmModal(spec);
+      return;
+    }
     if (!confirmDialog || !confirmTitle || !confirmInput || !confirmSubmit) return;
     activeConfirm = spec;
     confirmTitle.textContent = spec.title || "Confirm";
@@ -759,9 +837,29 @@
     }
     confirmInput.value = "";
     confirmSubmit.textContent = spec.submit || "Delete";
+    confirmSubmit.dataset.kind = spec.danger === false ? "primary" : "danger";
     confirmSubmit.disabled = true;
     if (!confirmDialog.open) confirmDialog.showModal();
     setTimeout(() => confirmInput.focus(), 0);
+  }
+
+  function openSimpleConfirmModal(spec) {
+    if (!simpleConfirmDialog || !simpleConfirmTitle || !simpleConfirmSubmit) return;
+    activeSimpleConfirm = spec;
+    simpleConfirmTitle.textContent = spec.title || "Confirm";
+    if (simpleConfirmNote) simpleConfirmNote.textContent = spec.note || "";
+    if (simpleConfirmPreview && simpleConfirmPreviewWrap) {
+      simpleConfirmPreview.textContent = shellLine(spec.args || []);
+      simpleConfirmPreviewWrap.hidden = false;
+    }
+    if (simpleConfirmError) {
+      simpleConfirmError.textContent = "";
+      simpleConfirmError.hidden = true;
+    }
+    simpleConfirmSubmit.textContent = spec.submit || "Confirm";
+    simpleConfirmSubmit.dataset.kind = spec.danger ? "danger" : "primary";
+    if (!simpleConfirmDialog.open) simpleConfirmDialog.showModal();
+    setTimeout(() => simpleConfirmSubmit.focus(), 0);
   }
 
   confirmInput?.addEventListener("input", () => {
@@ -773,6 +871,12 @@
     event.preventDefault();
     if (!activeConfirm || confirmInput?.value !== activeConfirm.match) return;
     startRun(activeConfirm.args, true);
+  });
+
+  simpleConfirmForm?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!activeSimpleConfirm) return;
+    startRun(activeSimpleConfirm.args, true);
   });
 
   async function loadCommands() {
@@ -872,15 +976,18 @@
       if (!inlineConfirm || inlineConfirm.value !== activeModal.confirm) return;
     }
     let args;
+    let inputs;
     try {
       args = buildFormArgs(true);
+      inputs = buildFormInputs(true);
     } catch (err) {
       formError.textContent = err.msg;
       formError.hidden = false;
       err.field?.focus();
       return;
     }
-    startRun(args, Boolean(activeModal.confirm));
+    clearSecretFields();
+    startRun(args, Boolean(activeModal.confirm), inputs);
   });
 
   paletteSearch?.addEventListener("input", () => renderPaletteList(paletteSearch.value));
@@ -985,7 +1092,7 @@
     updateCatalog();
   });
 
-  for (const dialog of [formDialog, confirmDialog, outputDialog, paletteDialog, shortcutsDialog, askDialog]) {
+  for (const dialog of [formDialog, confirmDialog, simpleConfirmDialog, outputDialog, paletteDialog, shortcutsDialog, askDialog]) {
     dialog?.addEventListener("click", (event) => {
       if (event.target !== dialog) return;
       if (dialog === outputDialog) {
@@ -1017,7 +1124,7 @@
   }
 
   function anyModalOpen() {
-    return [formDialog, confirmDialog, outputDialog, paletteDialog, shortcutsDialog, askDialog].some((d) => d?.open);
+    return [formDialog, confirmDialog, simpleConfirmDialog, outputDialog, paletteDialog, shortcutsDialog, askDialog].some((d) => d?.open);
   }
 
   function moveMasterSelection(delta) {

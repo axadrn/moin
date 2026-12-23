@@ -23,7 +23,7 @@ var envThing = Thing{Name: "env", Does: "The app's env vars", Actions: []Action{
 		{"file", "<file|->", "set each name of this .env file, - for stdin. Shows the names first"},
 		flagApp, flagServer, flagYes,
 	}, Check: checkEnvSet, Run: envSet},
-	{Name: "rm", Args: "<NAME>", Asks: []Ask{{"Which env var?", ""}}, Needs: []string{"app", "server"}, Does: "Remove one", Flags: []Flag{flagApp, flagServer, flagYes}, Run: envRm},
+	{Name: "rm", Args: "<NAME>", Asks: []Ask{{"Which env var?", ""}}, Needs: []string{"app", "server"}, Confirm: "simple", Does: "Remove one", Flags: []Flag{flagApp, flagServer, flagYes}, Run: envRm},
 }}
 
 func env(ctx context.Context, c *Call) error {

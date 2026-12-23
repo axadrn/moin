@@ -107,7 +107,7 @@ func TestConfirmIsCopyOnlyNeverInserts(t *testing.T) {
 
 	m := testModel()
 	j := &job{
-		command: runner.Command{Words: []string{"app", "rm"}, Flags: []runner.Flag{{Name: "app", Value: "<app>"}, {Name: "server", Value: "<server>"}}},
+		command: runner.Command{Words: []string{"app", "rm"}, Confirm: "type", Flags: []runner.Flag{{Name: "app", Value: "<app>"}, {Name: "server", Value: "<server>"}}},
 		flags:   map[string]string{"app": "umami", "server": "prod-01"},
 	}
 	target := confirmTarget(j)
@@ -155,8 +155,9 @@ func TestDirectRemoveDomainOpensConfirmImmediately(t *testing.T) {
 	m := testModel()
 	m.cli.Commands = []runner.Command{
 		{
-			Words: []string{"domain", "rm"},
-			Asks:  []runner.Ask{{Question: "Which domain?"}},
+			Words:   []string{"domain", "rm"},
+			Asks:    []runner.Ask{{Question: "Which domain?"}},
+			Confirm: "simple",
 			Flags: []runner.Flag{
 				{Name: "app", Value: "<app>", Does: "the app"},
 				{Name: "server", Value: "<server>", Does: "the server"},
@@ -185,11 +186,11 @@ func TestDirectRemoveDomainOpensConfirmImmediately(t *testing.T) {
 	if m.asking == nil {
 		t.Fatal("pressing enter on Remove domain did not open confirm overlay")
 	}
-	if _, ok := m.asking.part.(*terminal.Input); !ok {
-		t.Fatalf("expected direct confirm Input, got %T", m.asking.part)
+	if _, ok := m.asking.part.(*terminal.Confirm); !ok {
+		t.Fatalf("expected direct simple Confirm, got %T", m.asking.part)
 	}
-	if m.asking.copy != "stats.example.com" {
-		t.Fatalf("confirm copy target is %q, want %q", m.asking.copy, "stats.example.com")
+	if m.asking.copy != "" {
+		t.Fatalf("simple confirm copy target is %q, want empty", m.asking.copy)
 	}
 	if !strings.Contains(m.asking.preview, "domain rm stats.example.com --app umami --server prod-01 --yes") {
 		t.Fatalf("unexpected preview: %q", m.asking.preview)

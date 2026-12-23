@@ -24,6 +24,21 @@ const (
 
 var tabNames = []string{"Apps", "Servers", "Backups", "Catalog", "Cloud"}
 
+type pendingState struct {
+	Kinds []string
+	Count int
+}
+
+func (p *pendingState) record(kind string) {
+	if kind == "" {
+		return
+	}
+	if !slices.Contains(p.Kinds, kind) {
+		p.Kinds = append(p.Kinds, kind)
+	}
+	p.Count++
+}
+
 type model struct {
 	ctx context.Context
 	cli CLI
@@ -43,7 +58,7 @@ type model struct {
 	facts           map[appKey]*facts
 	appDetails      map[appKey]*appDetailState
 	serverDetails   map[string]*serverDetailState
-	pendingRestart  map[appKey]bool
+	pendingChanges  map[appKey]pendingState
 	detailGen       int
 
 	catalog       []state.CatalogEntry
@@ -95,11 +110,12 @@ type facts struct {
 }
 
 type appDetailState struct {
-	detail state.AppDetail
-	err    string
-	loaded bool
-	asking bool
-	asked  time.Time
+	detail     state.AppDetail
+	err        string
+	backupsErr string
+	loaded     bool
+	asking     bool
+	asked      time.Time
 }
 
 type serverDetailState struct {
@@ -119,7 +135,7 @@ func newModel(ctx context.Context, cli CLI) *model {
 		facts:          map[appKey]*facts{},
 		appDetails:     map[appKey]*appDetailState{},
 		serverDetails:  map[string]*serverDetailState{},
-		pendingRestart: map[appKey]bool{},
+		pendingChanges: map[appKey]pendingState{},
 	}
 	for _, name := range cli.Servers {
 		m.servers = append(m.servers, server{name: name})
@@ -377,6 +393,48 @@ func (m *model) selectedServerDetail() (*serverDetailState, bool) {
 	return d, ok && d.loaded
 }
 
-func (m *model) needsRestart(key appKey, app daemon.AppStatus) bool {
-	return app.NeedsRestart || m.pendingRestart[key]
+func (m *model) pendingOf(key appKey, app daemon.AppStatus) (kinds []string, count int, ok bool) {
+	p, hasLocal := m.pendingChanges[key]
+	kinds = slices.Clone(app.PendingChanges)
+	count = app.PendingCount
+	if hasLocal {
+		for _, kind := range p.Kinds {
+			if !slices.Contains(kinds, kind) {
+				kinds = append(kinds, kind)
+			}
+		}
+		count = max(count, p.Count)
+	}
+	ok = app.NeedsRestart || count > 0 || len(kinds) > 0 || hasLocal
+	return kinds, count, ok
+}
+
+func (m *model) pendingSummary(key appKey, app daemon.AppStatus) string {
+	kinds, count, ok := m.pendingOf(key, app)
+	if !ok {
+		return ""
+	}
+	summary := daemon.PendingSummary(kinds, count)
+	if summary == "" {
+		return daemon.PendingSummary([]string{"env"}, 1)
+	}
+	return summary
+}
+
+func (m *model) appBackupViews(key appKey) (views []state.BackupView, loaded bool, errText string) {
+	if d, ok := m.appDetails[key]; ok {
+		if d.detail.BackupsLoaded {
+			return d.detail.Backups, true, ""
+		}
+		if d.backupsErr != "" {
+			return nil, true, d.backupsErr
+		}
+	}
+	if known := m.facts[key]; known != nil && len(known.backups) > 0 {
+		return m.backupViews(key, known), true, ""
+	}
+	if known := m.facts[key]; known != nil && known.loaded && m.cli.Binary == "" {
+		return m.backupViews(key, known), true, known.err
+	}
+	return nil, false, ""
 }

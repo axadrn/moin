@@ -23,7 +23,7 @@ var followThing = Thing{Name: "follow", Does: "Deploy by itself on each new comm
 		{"image", "<ref>", "deploy each new image under this tag instead, like ghcr.io/you/shop:main"},
 		flagApp, flagServer,
 	}, Check: checkFollow, Run: followSet},
-	{Name: "rm", Needs: []string{"app", "server"}, Does: "Stop following. The deploy key goes from the server", Flags: []Flag{flagApp, flagServer, flagYes}, Run: followRm},
+	{Name: "rm", Needs: []string{"app", "server"}, Confirm: "simple", Does: "Stop following. The deploy key goes from the server", Flags: []Flag{flagApp, flagServer, flagYes}, Run: followRm},
 }}
 
 func follow(ctx context.Context, c *Call) error {

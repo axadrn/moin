@@ -176,7 +176,7 @@ func (m *model) gotCloud(msg cloudMsg) {
 }
 
 func (m *model) askFacts() tea.Cmd {
-	if m.cli.RollbackDeploys == nil || m.cli.Backups == nil {
+	if m.cli.RollbackDeploys == nil {
 		return nil
 	}
 	key := m.selected
@@ -196,17 +196,13 @@ func (m *model) askFacts() tea.Cmd {
 }
 
 func (m *model) askFactsOf(key appKey, gen int) tea.Cmd {
-	ctx, deploys, backups := m.ctx, m.cli.RollbackDeploys, m.cli.Backups
+	ctx, deploys := m.ctx, m.cli.RollbackDeploys
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(ctx, askTimeout)
 		defer cancel()
 		var said bytes.Buffer
 		list, err := deploys(ctx, key.server, key.app, &said)
-		if err != nil {
-			return factsMsg{gen: gen, key: key, err: err, said: said.String()}
-		}
-		databases, err := backups(ctx, key.server, key.app, &said)
-		return factsMsg{gen: gen, key: key, deploys: list, backups: databases, err: err, said: said.String()}
+		return factsMsg{gen: gen, key: key, deploys: list, err: err, said: said.String()}
 	}
 }
 
@@ -224,7 +220,7 @@ func (m *model) gotFacts(msg factsMsg) {
 		known.err = m.why(msg.err, msg.said)
 		return
 	}
-	known.deploys, known.backups = msg.deploys, msg.backups
+	known.deploys = msg.deploys
 }
 
 func (m *model) scopedStore(srv server) *state.Store {
@@ -280,7 +276,7 @@ func (m *model) askAppDetail() tea.Cmd {
 }
 
 func (m *model) gotAppBackups(msg appBackupsMsg) {
-	if msg.gen != m.detailGen || msg.backups.Error != "" {
+	if msg.gen != m.detailGen {
 		return
 	}
 	known := m.appDetails[msg.key]
@@ -288,6 +284,11 @@ func (m *model) gotAppBackups(msg appBackupsMsg) {
 		known = &appDetailState{asked: time.Now()}
 		m.appDetails[msg.key] = known
 	}
+	if msg.backups.Error != "" {
+		known.backupsErr = msg.backups.Error
+		return
+	}
+	known.backupsErr = ""
 	known.detail.Every = msg.backups.Every
 	known.detail.Keep = msg.backups.Keep
 	known.detail.Backups = msg.backups.Backups
