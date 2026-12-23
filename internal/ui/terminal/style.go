@@ -16,10 +16,13 @@ var (
 type gray struct{ light, either, dark string }
 
 var (
-	mutedGray  = gray{"#52525b", "#71717a", "#a1a1aa"}
-	dimGray    = gray{"#a1a1aa", "#71717a", "#52525b"}
-	lineGray   = gray{"#e4e4e7", "#71717a", "#27272a"}
-	borderGray = gray{"#d4d4d8", "#71717a", "#3f3f46"}
+	mutedGray   = gray{"#6b685f", "#8a867c", "#9a968b"}
+	dimGray     = gray{"#9e9a8f", "#7a766c", "#5e5b54"}
+	lineGray    = gray{"#e3dfd5", "#3a3834", "#2b2a27"}
+	borderGray  = gray{"#d5d0c4", "#5e5b54", "#3a3834"}
+	successTone = gray{"#2f7d4c", "#499965", "#63b57f"}
+	warningTone = gray{"#a66d1f", "#bf8830", "#d9a441"}
+	dangerTone  = gray{"#b83b32", "#cc534a", "#e06c62"}
 )
 
 const (
@@ -39,9 +42,9 @@ var (
 	Dim     lipgloss.Style
 	Accent  = lipgloss.NewStyle().Bold(true)
 	Mark    = lipgloss.NewStyle().Reverse(true).Bold(true).Padding(0, 1)
-	Success = lipgloss.NewStyle().Foreground(lipgloss.Color("#3FCF7A"))
-	Warning = lipgloss.NewStyle().Foreground(lipgloss.Color("#F2B544"))
-	Danger  = lipgloss.NewStyle().Foreground(lipgloss.Color("#FF5A4E"))
+	Success lipgloss.Style
+	Warning lipgloss.Style
+	Danger  lipgloss.Style
 )
 
 func init() { setGrays(func(g gray) string { return g.either }) }
@@ -60,6 +63,9 @@ func setGrays(shade func(gray) string) {
 	Dim = lipgloss.NewStyle().Foreground(lipgloss.Color(shade(dimGray)))
 	Line = lipgloss.Color(shade(lineGray))
 	Border = lipgloss.Color(shade(borderGray))
+	Success = lipgloss.NewStyle().Foreground(lipgloss.Color(shade(successTone)))
+	Warning = lipgloss.NewStyle().Foreground(lipgloss.Color(shade(warningTone)))
+	Danger = lipgloss.NewStyle().Foreground(lipgloss.Color(shade(dangerTone)))
 }
 
 type Status int

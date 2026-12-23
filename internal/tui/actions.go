@@ -23,10 +23,11 @@ const (
 var backupFilterNames = []string{"All", "Bucket", "Cloud"}
 
 type detailAction struct {
-	label  string
-	hint   string
-	danger bool
-	run    func(m *model) tea.Cmd
+	label   string
+	hint    string
+	primary bool
+	danger  bool
+	run     func(m *model) tea.Cmd
 }
 
 func (m *model) backupFilterName() string {
@@ -218,17 +219,18 @@ func (m *model) appActions() []detailAction {
 		if app.Stopped {
 			stopStart = act("Start", "app start", "app start", true)
 		}
-		restartLabel := "Restart"
+		restart := act("Restart", "app restart", "app restart", true)
 		if _, count, pending := m.pendingOf(m.selected, app); pending {
+			restart.primary = true
 			if count > 0 {
-				restartLabel = "Restart (apply " + strconv.Itoa(count) + ")"
+				restart.label = "Restart (apply " + strconv.Itoa(count) + ")"
 			} else {
-				restartLabel = "Restart (apply changes)"
+				restart.label = "Restart (apply changes)"
 			}
 		}
 		return []detailAction{
 			act("Logs", "app logs --follow", "app logs --follow", false),
-			act(restartLabel, "app restart", "app restart", true),
+			restart,
 			stopStart,
 		}
 	}

@@ -330,6 +330,21 @@ func TestSubTabSnapshots(t *testing.T) {
 		loaded: true,
 		value:  []state.DomainView{{Domain: "stats.example.com", Service: "web"}},
 	}
+	m.appBackups[m.selected] = &subCache[state.AppBackups]{
+		loaded: true,
+		value: state.AppBackups{
+			Every:   "24h",
+			Keep:    "7d",
+			Backups: m.backupViews(m.selected, m.facts[m.selected]),
+		},
+	}
+	m.appDeploys[m.selected] = &subCache[[]state.DeployView]{
+		loaded: true,
+		value: []state.DeployView{
+			{Number: 12, Live: true, Status: "live", When: "1h ago", What: "deploy"},
+			{Number: 11, Status: "done", When: "2h ago", What: "deploy"},
+		},
+	}
 	m.appSettings[m.selected] = &subCache[state.AppSettings]{
 		loaded: true,
 		value: state.AppSettings{
@@ -338,9 +353,20 @@ func TestSubTabSnapshots(t *testing.T) {
 			Networks: []state.NetworkView{{Name: "shared"}},
 		},
 	}
+	m.srvAccess[m.selectedServer] = &subCache[state.ServerAccess]{
+		loaded: true,
+		value: state.ServerAccess{
+			Keys:       []state.KeyView{{Name: "anna", Fingerprint: "SHA256:abc"}},
+			Alerts:     []string{"telegram"},
+			Registries: []state.RegistryView{{Registry: "ghcr.io", User: "bot"}},
+		},
+	}
+	m.srvBucket[m.selectedServer] = &subCache[state.BucketView]{
+		loaded: true,
+		value:  state.BucketView{Name: "backups-eu", Locked: true, KeyConfirmed: true},
+	}
 
-	renderPane := func(sub appSubTab) string {
-		m.appTab = sub
+	renderPane := func() string {
 		m.actionIdx = 0
 		rows := m.sidePane(64)
 		var out strings.Builder
@@ -359,13 +385,37 @@ func TestSubTabSnapshots(t *testing.T) {
 		{appOverviewSubTab, "Overview", []string{"Pending changes: env", "Overview", "Env", "Domains", "Restart (apply 1)"}},
 		{appEnvSubTab, "Env", []string{"API_KEY", "DATABASE_URL", "Set env", "Remove env: API_KEY"}},
 		{appDomainsSubTab, "Domains", []string{"stats.example.com", "Add domain", "Remove domain: stats.example.com"}},
+		{appBackupsSubTab, "Backups", []string{"Schedule", "every 24h, kept 7d", "postgres", "Back up", "Schedule", "Restore"}},
+		{appDeploysSubTab, "Deploys", []string{"v12", "live", "v11", "Rollback to v11"}},
 		{appSettingsSubTab, "Settings", []string{"owner", "shared", "Set password", "SQL", "Exec", "Compose", "Remove app"}},
 	} {
-		snap := renderPane(tc.sub)
+		m.tab = appsTab
+		m.appTab = tc.sub
+		snap := renderPane()
 		t.Logf("\n=== App %s ===\n%s", tc.name, snap)
 		for _, w := range tc.want {
 			if !strings.Contains(snap, w) {
-				t.Errorf("%s snapshot missing %q:\n%s", tc.name, w, snap)
+				t.Errorf("App %s snapshot missing %q:\n%s", tc.name, w, snap)
+			}
+		}
+	}
+
+	for _, tc := range []struct {
+		sub  serverSubTab
+		name string
+		want []string
+	}{
+		{serverOverviewSubTab, "Overview", []string{"prod-01", "Overview", "Access", "Settings", "Tailscale", "Secure", "Disconnect cloud"}},
+		{serverAccessSubTab, "Access", []string{"anna", "telegram", "ghcr.io", "Add key", "Remove key: anna"}},
+		{serverSettingsSubTab, "Settings", []string{"Destination", "backups-eu", "confirmed", "Set bucket", "Remove server"}},
+	} {
+		m.tab = serversTab
+		m.serverTab = tc.sub
+		snap := renderPane()
+		t.Logf("\n=== Server %s ===\n%s", tc.name, snap)
+		for _, w := range tc.want {
+			if !strings.Contains(snap, w) {
+				t.Errorf("Server %s snapshot missing %q:\n%s", tc.name, w, snap)
 			}
 		}
 	}
