@@ -30,6 +30,8 @@ type PasswordView = state.PasswordView
 type FollowView = state.FollowView
 type ServerDetail = state.ServerDetail
 type AppBackups = state.AppBackups
+type AppSettings = state.AppSettings
+type ServerAccess = state.ServerAccess
 type AppDetail = state.AppDetail
 type CatalogEntry = state.CatalogEntry
 

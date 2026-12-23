@@ -291,6 +291,21 @@ type AppBackups struct {
 	Error   string
 }
 
+type AppSettings struct {
+	Password PasswordView
+	Follow   FollowView
+	Networks []NetworkView
+	Errors   []string
+}
+
+type ServerAccess struct {
+	Keys       []KeyView
+	Alerts     []string
+	Registries []RegistryView
+	Networks   []NetworkView
+	Errors     []string
+}
+
 type AppDetail struct {
 	App           AppView
 	Domains       []DomainView

@@ -61,6 +61,54 @@ func (s *Status) CachedAppBackups(server, app string) (model.AppBackups, bool) {
 	return s.store.CachedAppBackups(server, app)
 }
 
+func (s *Status) AppEnv(ctx context.Context, server, app string, force bool) ([]string, error) {
+	return s.store.AppEnv(ctx, server, app, force)
+}
+
+func (s *Status) CachedAppEnv(server, app string) ([]string, bool) {
+	return s.store.CachedAppEnv(server, app)
+}
+
+func (s *Status) AppDomains(ctx context.Context, server, app string, force bool) ([]model.DomainView, error) {
+	return s.store.AppDomains(ctx, server, app, force)
+}
+
+func (s *Status) CachedAppDomains(server, app string) ([]model.DomainView, bool) {
+	return s.store.CachedAppDomains(server, app)
+}
+
+func (s *Status) AppHistory(ctx context.Context, server, app string, force bool) ([]model.DeployView, error) {
+	return s.store.AppHistory(ctx, server, app, force)
+}
+
+func (s *Status) CachedAppHistory(server, app string) ([]model.DeployView, bool) {
+	return s.store.CachedAppHistory(server, app)
+}
+
+func (s *Status) AppSettings(ctx context.Context, server, app string, force bool) (model.AppSettings, error) {
+	return s.store.AppSettings(ctx, server, app, force)
+}
+
+func (s *Status) CachedAppSettings(server, app string) (model.AppSettings, bool) {
+	return s.store.CachedAppSettings(server, app)
+}
+
+func (s *Status) ServerAccess(ctx context.Context, server string, force bool) (model.ServerAccess, error) {
+	return s.store.ServerAccess(ctx, server, force)
+}
+
+func (s *Status) CachedServerAccess(server string) (model.ServerAccess, bool) {
+	return s.store.CachedServerAccess(server)
+}
+
+func (s *Status) ServerBucket(ctx context.Context, server string, force bool) (model.BucketView, error) {
+	return s.store.ServerBucket(ctx, server, force)
+}
+
+func (s *Status) CachedServerBucket(server string) (model.BucketView, bool) {
+	return s.store.CachedServerBucket(server)
+}
+
 func (s *Status) CachedOverview(withBackups bool) (model.Overview, bool) {
 	out, ok := s.store.CachedOverview(withBackups)
 	if !ok {

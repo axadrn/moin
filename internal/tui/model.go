@@ -24,6 +24,29 @@ const (
 
 var tabNames = []string{"Apps", "Servers", "Backups", "Catalog", "Cloud"}
 
+type appSubTab int
+
+const (
+	appOverviewSubTab appSubTab = iota
+	appEnvSubTab
+	appDomainsSubTab
+	appBackupsSubTab
+	appDeploysSubTab
+	appSettingsSubTab
+)
+
+var appSubTabNames = []string{"Overview", "Env", "Domains", "Backups", "Deploys", "Settings"}
+
+type serverSubTab int
+
+const (
+	serverOverviewSubTab serverSubTab = iota
+	serverAccessSubTab
+	serverSettingsSubTab
+)
+
+var serverSubTabNames = []string{"Overview", "Access", "Settings"}
+
 type pendingState struct {
 	Kinds []string
 	Count int
@@ -45,6 +68,8 @@ type model struct {
 
 	width, height int
 	tab           tab
+	appTab        appSubTab
+	serverTab     serverSubTab
 	focusDetail   bool
 	actionIdx     int
 	backupFilter  int
@@ -56,8 +81,13 @@ type model struct {
 	selectedCatalog string
 	selectedCloud   string
 	facts           map[appKey]*facts
-	appDetails      map[appKey]*appDetailState
-	serverDetails   map[string]*serverDetailState
+	appEnv          map[appKey]*subCache[[]string]
+	appDomains      map[appKey]*subCache[[]state.DomainView]
+	appBackups      map[appKey]*subCache[state.AppBackups]
+	appDeploys      map[appKey]*subCache[[]state.DeployView]
+	appSettings     map[appKey]*subCache[state.AppSettings]
+	srvAccess       map[string]*subCache[state.ServerAccess]
+	srvBucket       map[string]*subCache[state.BucketView]
 	pendingChanges  map[appKey]pendingState
 	detailGen       int
 
@@ -109,17 +139,8 @@ type facts struct {
 	asked   time.Time
 }
 
-type appDetailState struct {
-	detail     state.AppDetail
-	err        string
-	backupsErr string
-	loaded     bool
-	asking     bool
-	asked      time.Time
-}
-
-type serverDetailState struct {
-	detail state.ServerDetail
+type subCache[T any] struct {
+	value  T
 	err    string
 	loaded bool
 	asking bool
@@ -133,8 +154,13 @@ func newModel(ctx context.Context, cli CLI) *model {
 		width:          80,
 		height:         24,
 		facts:          map[appKey]*facts{},
-		appDetails:     map[appKey]*appDetailState{},
-		serverDetails:  map[string]*serverDetailState{},
+		appEnv:         map[appKey]*subCache[[]string]{},
+		appDomains:     map[appKey]*subCache[[]state.DomainView]{},
+		appBackups:     map[appKey]*subCache[state.AppBackups]{},
+		appDeploys:     map[appKey]*subCache[[]state.DeployView]{},
+		appSettings:    map[appKey]*subCache[state.AppSettings]{},
+		srvAccess:      map[string]*subCache[state.ServerAccess]{},
+		srvBucket:      map[string]*subCache[state.BucketView]{},
 		pendingChanges: map[appKey]pendingState{},
 	}
 	for _, name := range cli.Servers {
@@ -178,12 +204,20 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.askSelectedDetail()
 	case factsMsg:
 		m.gotFacts(msg)
-	case appDetailMsg:
-		m.gotAppDetail(msg)
+	case appEnvMsg:
+		m.gotAppEnv(msg)
+	case appDomainsMsg:
+		m.gotAppDomains(msg)
 	case appBackupsMsg:
 		m.gotAppBackups(msg)
-	case serverDetailMsg:
-		m.gotServerDetail(msg)
+	case appHistoryMsg:
+		m.gotAppHistory(msg)
+	case appSettingsMsg:
+		m.gotAppSettings(msg)
+	case serverAccessMsg:
+		m.gotServerAccess(msg)
+	case serverBucketMsg:
+		m.gotServerBucket(msg)
 	case catalogMsg:
 		m.gotCatalog(msg)
 	case cloudMsg:
@@ -341,7 +375,11 @@ func (m *model) move(step int) {
 		for i, server := range m.servers {
 			names[i] = server.name
 		}
-		m.selectedServer = moved(names, m.selectedServer, step)
+		next := moved(names, m.selectedServer, step)
+		if next != m.selectedServer {
+			m.selectedServer = next
+			m.serverTab = serverOverviewSubTab
+		}
 	case catalogTab:
 		m.selectedCat = moved(m.catalogCategories(), m.selectedCat, step)
 	case cloudTab:
@@ -356,7 +394,11 @@ func (m *model) move(step int) {
 		}
 		m.selectedCloud = moved(items, m.selectedCloud, step)
 	default:
-		m.selected = moved(m.apps(), m.selected, step)
+		next := moved(m.apps(), m.selected, step)
+		if next != m.selected {
+			m.selected = next
+			m.appTab = appOverviewSubTab
+		}
 	}
 }
 
@@ -383,14 +425,16 @@ func (m *model) keepSelection() {
 	}
 }
 
-func (m *model) selectedAppDetail() (*appDetailState, bool) {
-	d, ok := m.appDetails[m.selected]
-	return d, ok && d.loaded
-}
-
-func (m *model) selectedServerDetail() (*serverDetailState, bool) {
-	d, ok := m.serverDetails[m.selectedServer]
-	return d, ok && d.loaded
+func (m *model) resetDetailCaches() {
+	m.detailGen++
+	m.facts = map[appKey]*facts{}
+	m.appEnv = map[appKey]*subCache[[]string]{}
+	m.appDomains = map[appKey]*subCache[[]state.DomainView]{}
+	m.appBackups = map[appKey]*subCache[state.AppBackups]{}
+	m.appDeploys = map[appKey]*subCache[[]state.DeployView]{}
+	m.appSettings = map[appKey]*subCache[state.AppSettings]{}
+	m.srvAccess = map[string]*subCache[state.ServerAccess]{}
+	m.srvBucket = map[string]*subCache[state.BucketView]{}
 }
 
 func (m *model) pendingOf(key appKey, app daemon.AppStatus) (kinds []string, count int, ok bool) {
@@ -422,13 +466,11 @@ func (m *model) pendingSummary(key appKey, app daemon.AppStatus) string {
 }
 
 func (m *model) appBackupViews(key appKey) (views []state.BackupView, loaded bool, errText string) {
-	if d, ok := m.appDetails[key]; ok {
-		if d.detail.BackupsLoaded {
-			return d.detail.Backups, true, ""
+	if ab, ok := m.appBackups[key]; ok && ab.loaded {
+		if ab.err != "" {
+			return nil, true, ab.err
 		}
-		if d.backupsErr != "" {
-			return nil, true, d.backupsErr
-		}
+		return ab.value.Backups, true, ab.value.Error
 	}
 	if known := m.facts[key]; known != nil && len(known.backups) > 0 {
 		return m.backupViews(key, known), true, ""

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"fmt"
 	"html"
 	"io/fs"
@@ -14,8 +15,173 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
+func findAppView(overview model.Overview, server, app string) (*model.AppView, bool) {
+	for i := range overview.Apps {
+		if overview.Apps[i].Server == server && overview.Apps[i].Name == app {
+			return &overview.Apps[i], true
+		}
+	}
+	return nil, false
+}
+
+func findServerView(overview model.Overview, server string) (*model.ServerView, bool) {
+	for i := range overview.Servers {
+		if overview.Servers[i].Name == server {
+			return &overview.Servers[i], true
+		}
+	}
+	return nil, false
+}
+
+func (h *Handler) buildAppPaneProps(ctx context.Context, app model.AppView, rawTab string, force, showHeaderActs, lazyIfCold bool) ui.AppPaneProps {
+	tab := ui.NormalizeAppSubTab(rawTab)
+	props := ui.AppPaneProps{
+		App:            app,
+		Tab:            tab,
+		ShowHeaderActs: showHeaderActs,
+	}
+	if tab == "overview" {
+		return props
+	}
+	refresh := ""
+	if force {
+		refresh = "1"
+	}
+	lazyURL := "/partials/apps/" + app.Server + "/" + app.Name + partialQuery("tab", tab, "body", "1", "refresh", refresh)
+	if lazyIfCold {
+		switch tab {
+		case "env":
+			if !force {
+				if names, ok := h.status.CachedAppEnv(app.Server, app.Name); ok {
+					props.EnvNames = names
+					return props
+				}
+			}
+		case "domains":
+			if !force {
+				if domains, ok := h.status.CachedAppDomains(app.Server, app.Name); ok {
+					props.Domains = domains
+					return props
+				}
+			}
+		case "backups":
+			if !force {
+				if backups, ok := h.status.CachedAppBackups(app.Server, app.Name); ok {
+					props.Backups = backups
+					return props
+				}
+			}
+		case "deploys":
+			if !force {
+				if history, ok := h.status.CachedAppHistory(app.Server, app.Name); ok {
+					props.History = history
+					return props
+				}
+			}
+		case "settings":
+			if !force {
+				if settings, ok := h.status.CachedAppSettings(app.Server, app.Name); ok {
+					props.Settings = settings
+					return props
+				}
+			}
+		}
+		props.Loading = true
+		props.LazyURL = lazyURL
+		return props
+	}
+	switch tab {
+	case "env":
+		names, err := h.status.AppEnv(ctx, app.Server, app.Name, force)
+		if err != nil {
+			props.Error = err.Error()
+		} else {
+			props.EnvNames = names
+		}
+	case "domains":
+		domains, err := h.status.AppDomains(ctx, app.Server, app.Name, force)
+		if err != nil {
+			props.Error = err.Error()
+		} else {
+			props.Domains = domains
+		}
+	case "backups":
+		props.Backups = h.status.AppBackups(ctx, app.Server, app.Name, force)
+	case "deploys":
+		history, err := h.status.AppHistory(ctx, app.Server, app.Name, force)
+		if err != nil {
+			props.Error = err.Error()
+		} else {
+			props.History = history
+		}
+	case "settings":
+		settings, err := h.status.AppSettings(ctx, app.Server, app.Name, force)
+		if err != nil {
+			props.Error = err.Error()
+		} else {
+			props.Settings = settings
+		}
+	}
+	return props
+}
+
+func (h *Handler) buildServerPaneProps(ctx context.Context, srv model.ServerView, rawTab string, force, lazyIfCold bool) ui.ServerPaneProps {
+	tab := ui.NormalizeServerSubTab(rawTab)
+	props := ui.ServerPaneProps{
+		Server: srv,
+		Tab:    tab,
+	}
+	if tab == "overview" || !srv.Online {
+		return props
+	}
+	refresh := ""
+	if force {
+		refresh = "1"
+	}
+	lazyURL := "/partials/servers/" + srv.Name + partialQuery("tab", tab, "body", "1", "refresh", refresh)
+	if lazyIfCold {
+		switch tab {
+		case "access":
+			if !force {
+				if access, ok := h.status.CachedServerAccess(srv.Name); ok {
+					props.Access = access
+					return props
+				}
+			}
+		case "settings":
+			if !force {
+				if bucket, ok := h.status.CachedServerBucket(srv.Name); ok {
+					props.Bucket = bucket
+					return props
+				}
+			}
+		}
+		props.Loading = true
+		props.LazyURL = lazyURL
+		return props
+	}
+	switch tab {
+	case "access":
+		access, err := h.status.ServerAccess(ctx, srv.Name, force)
+		if err != nil {
+			props.Error = err.Error()
+		} else {
+			props.Access = access
+		}
+	case "settings":
+		bucket, err := h.status.ServerBucket(ctx, srv.Name, force)
+		if err != nil {
+			props.Error = err.Error()
+		} else {
+			props.Bucket = bucket
+		}
+	}
+	return props
+}
+
 func (h *Handler) Apps(w http.ResponseWriter, r *http.Request) {
 	force := r.URL.Query().Get("refresh") == "1"
+	tab := ui.NormalizeAppSubTab(r.URL.Query().Get("tab"))
 	overview := h.status.Overview(r.Context(), false, force)
 	server := r.URL.Query().Get("server")
 	app := r.URL.Query().Get("app")
@@ -25,18 +191,10 @@ func (h *Handler) Apps(w http.ResponseWriter, r *http.Request) {
 	} else if server == "" && len(overview.Servers) > 0 {
 		server = overview.Servers[0].Name
 	}
-	var selectedApp *model.AppView
-	for i := range overview.Apps {
-		if overview.Apps[i].Server == server && overview.Apps[i].Name == app {
-			selectedApp = &overview.Apps[i]
-			break
-		}
-	}
-	var detail *model.AppDetail
-	if !force && server != "" && app != "" {
-		if d, ok := h.status.CachedAppDetail(server, app); ok {
-			detail = &d
-		}
+	selectedApp, _ := findAppView(overview, server, app)
+	var pane ui.AppPaneProps
+	if selectedApp != nil {
+		pane = h.buildAppPaneProps(r.Context(), *selectedApp, tab, force, true, true)
 	}
 	render(w, r, ui.AppsPage(ui.AppsPageProps{
 		PageProps: ui.PageProps{
@@ -47,31 +205,23 @@ func (h *Handler) Apps(w http.ResponseWriter, r *http.Request) {
 			ActiveRun: overview.ActiveRun,
 			Overview:  overview,
 		},
-		Detail:      detail,
+		Pane:        pane,
 		SelectedApp: selectedApp,
-		Force:       force,
 	}))
 }
 
 func (h *Handler) Servers(w http.ResponseWriter, r *http.Request) {
 	force := r.URL.Query().Get("refresh") == "1"
+	tab := ui.NormalizeServerSubTab(r.URL.Query().Get("tab"))
 	overview := h.status.Overview(r.Context(), false, force)
 	server := r.URL.Query().Get("server")
 	if server == "" && len(overview.Servers) > 0 {
 		server = overview.Servers[0].Name
 	}
-	var selectedServer *model.ServerView
-	for i := range overview.Servers {
-		if overview.Servers[i].Name == server {
-			selectedServer = &overview.Servers[i]
-			break
-		}
-	}
-	var detail *model.ServerDetail
-	if !force && server != "" {
-		if d, ok := h.status.CachedServerDetail(server); ok {
-			detail = &d
-		}
+	selectedServer, _ := findServerView(overview, server)
+	var pane ui.ServerPaneProps
+	if selectedServer != nil {
+		pane = h.buildServerPaneProps(r.Context(), *selectedServer, tab, force, true)
 	}
 	render(w, r, ui.ServersPage(ui.ServersPageProps{
 		PageProps: ui.PageProps{
@@ -81,9 +231,8 @@ func (h *Handler) Servers(w http.ResponseWriter, r *http.Request) {
 			ActiveRun: overview.ActiveRun,
 			Overview:  overview,
 		},
-		Detail:         detail,
+		Pane:           pane,
 		SelectedServer: selectedServer,
-		Force:          force,
 	}))
 }
 
@@ -99,12 +248,20 @@ func (h *Handler) AppDetailPartial(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	force := r.URL.Query().Get("refresh") == "1"
-	detail, err := h.status.AppDetail(r.Context(), server, app, force)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+	tab := ui.NormalizeAppSubTab(r.URL.Query().Get("tab"))
+	bodyOnly := r.URL.Query().Get("body") == "1"
+	overview := h.status.Overview(r.Context(), false, force)
+	appView, ok := findAppView(overview, server, app)
+	if !ok {
+		http.Error(w, server+" does not run "+app, http.StatusNotFound)
 		return
 	}
-	render(w, r, ui.AppDetailPane(detail))
+	pane := h.buildAppPaneProps(r.Context(), *appView, tab, force, true, false)
+	if bodyOnly {
+		render(w, r, ui.AppSubTabBody(pane))
+		return
+	}
+	render(w, r, ui.AppDetailPane(pane))
 }
 
 func (h *Handler) AppBackupsPartial(w http.ResponseWriter, r *http.Request) {
@@ -130,55 +287,79 @@ func (h *Handler) ServerDetailPartial(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	force := r.URL.Query().Get("refresh") == "1"
-	detail, err := h.status.ServerDetail(r.Context(), server, force)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+	tab := ui.NormalizeServerSubTab(r.URL.Query().Get("tab"))
+	bodyOnly := r.URL.Query().Get("body") == "1"
+	overview := h.status.Overview(r.Context(), false, force)
+	srvView, ok := findServerView(overview, server)
+	if !ok {
+		fallback := model.ServerView{Name: server}
+		srvView = &fallback
+	}
+	pane := h.buildServerPaneProps(r.Context(), *srvView, tab, force, false)
+	if bodyOnly {
+		render(w, r, ui.ServerSubTabBody(pane))
 		return
 	}
-	render(w, r, ui.ServerDetailPane(detail))
+	render(w, r, ui.ServerDetailPane(pane))
 }
 
 func (h *Handler) ServerDetail(w http.ResponseWriter, r *http.Request) {
 	server := r.PathValue("server")
-	force := r.URL.Query().Get("refresh") == "1"
-	overview := h.status.Overview(r.Context(), false, force)
-	detail, err := h.status.ServerDetail(r.Context(), server, force)
-	if err != nil {
+	if err := protocol.CheckName(server); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	force := r.URL.Query().Get("refresh") == "1"
+	tab := ui.NormalizeServerSubTab(r.URL.Query().Get("tab"))
+	overview := h.status.Overview(r.Context(), false, force)
+	srvView, ok := findServerView(overview, server)
+	if !ok {
+		fallback := model.ServerView{Name: server}
+		srvView = &fallback
+	}
+	pane := h.buildServerPaneProps(r.Context(), *srvView, tab, force, true)
 	render(w, r, ui.ServerDetailPage(ui.ServerPageProps{
 		PageProps: ui.PageProps{
 			Tab:       "Servers",
 			CSRF:      h.csrf,
 			Server:    server,
-			ActiveRun: detail.ActiveRun,
+			ActiveRun: overview.ActiveRun,
 			Overview:  overview,
 		},
-		Detail: detail,
+		Pane: pane,
 	}))
 }
 
 func (h *Handler) AppDetail(w http.ResponseWriter, r *http.Request) {
 	server := r.PathValue("server")
 	app := r.PathValue("app")
-	force := r.URL.Query().Get("refresh") == "1"
-	overview := h.status.Overview(r.Context(), false, force)
-	detail, err := h.status.AppDetail(r.Context(), server, app, force)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusNotFound)
+	if err := protocol.CheckName(server); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	if err := protocol.CheckName(app); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	force := r.URL.Query().Get("refresh") == "1"
+	tab := ui.NormalizeAppSubTab(r.URL.Query().Get("tab"))
+	overview := h.status.Overview(r.Context(), false, force)
+	appView, ok := findAppView(overview, server, app)
+	if !ok {
+		http.Error(w, server+" does not run "+app, http.StatusNotFound)
+		return
+	}
+	pane := h.buildAppPaneProps(r.Context(), *appView, tab, force, false, true)
 	render(w, r, ui.AppDetailPage(ui.AppPageProps{
 		PageProps: ui.PageProps{
 			Tab:       "Apps",
 			CSRF:      h.csrf,
 			Server:    server,
 			App:       app,
-			ActiveRun: detail.ActiveRun,
+			ActiveRun: overview.ActiveRun,
 			Overview:  overview,
 		},
-		Detail: detail,
+		Pane: pane,
 	}))
 }
 

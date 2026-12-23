@@ -41,11 +41,18 @@ type factsMsg struct {
 	said    string
 }
 
-type appDetailMsg struct {
-	gen    int
-	key    appKey
-	detail state.AppDetail
-	err    error
+type appEnvMsg struct {
+	gen   int
+	key   appKey
+	names []string
+	err   error
+}
+
+type appDomainsMsg struct {
+	gen     int
+	key     appKey
+	domains []state.DomainView
+	err     error
 }
 
 type appBackupsMsg struct {
@@ -54,10 +61,31 @@ type appBackupsMsg struct {
 	backups state.AppBackups
 }
 
-type serverDetailMsg struct {
+type appHistoryMsg struct {
+	gen     int
+	key     appKey
+	history []state.DeployView
+	err     error
+}
+
+type appSettingsMsg struct {
+	gen      int
+	key      appKey
+	settings state.AppSettings
+	err      error
+}
+
+type serverAccessMsg struct {
 	gen    int
 	server string
-	detail state.ServerDetail
+	access state.ServerAccess
+	err    error
+}
+
+type serverBucketMsg struct {
+	gen    int
+	server string
+	bucket state.BucketView
 	err    error
 }
 
@@ -115,11 +143,13 @@ func (m *model) gotStatus(msg statusMsg) {
 func (m *model) askSelectedDetail() tea.Cmd {
 	switch m.tab {
 	case serversTab:
-		return m.askServerDetail()
+		return m.askServerSubTab()
+	case backupsTab:
+		return tea.Batch(m.askFacts(), m.askAppBackups())
 	case catalogTab, cloudTab:
 		return nil
 	default:
-		return tea.Batch(m.askFacts(), m.askAppDetail())
+		return m.askAppSubTab()
 	}
 }
 
@@ -130,9 +160,42 @@ func (m *model) askTabData() tea.Cmd {
 	case cloudTab:
 		return m.askCloud()
 	case serversTab:
-		return m.askServerDetail()
+		return m.askServerSubTab()
+	case backupsTab:
+		return tea.Batch(m.askFacts(), m.askAppBackups())
 	default:
-		return tea.Batch(m.askFacts(), m.askAppDetail())
+		return m.askAppSubTab()
+	}
+}
+
+func (m *model) askAppSubTab() tea.Cmd {
+	switch m.appTab {
+	case appEnvSubTab:
+		return m.askAppEnv()
+	case appDomainsSubTab:
+		return m.askAppDomains()
+	case appBackupsSubTab:
+		return m.askAppBackups()
+	case appDeploysSubTab:
+		if m.cli.Binary == "" {
+			return m.askFacts()
+		}
+		return m.askAppHistory()
+	case appSettingsSubTab:
+		return m.askAppSettings()
+	default:
+		return nil
+	}
+}
+
+func (m *model) askServerSubTab() tea.Cmd {
+	switch m.serverTab {
+	case serverAccessSubTab:
+		return m.askServerAccess()
+	case serverSettingsSubTab:
+		return m.askServerBucket()
+	default:
+		return nil
 	}
 }
 
@@ -236,135 +299,312 @@ func (m *model) scopedStore(srv server) *state.Store {
 	})
 }
 
-func (m *model) askAppDetail() tea.Cmd {
+func (m *model) readyAppStore(key appKey) (*state.Store, bool) {
 	if m.cli.Binary == "" {
-		return nil
+		return nil, false
 	}
-	key := m.selected
 	srv, ok := m.serverNamed(key.server)
 	if !ok || !srv.answered || srv.err != nil {
-		return nil
+		return nil, false
 	}
 	if _, ok := m.appStatus(key); !ok {
+		return nil, false
+	}
+	return m.scopedStore(srv), true
+}
+
+func (m *model) readyServerStore(name string) (*state.Store, bool) {
+	if m.cli.Binary == "" {
+		return nil, false
+	}
+	srv, ok := m.serverNamed(name)
+	if !ok || !srv.answered || srv.err != nil {
+		return nil, false
+	}
+	return m.scopedStore(srv), true
+}
+
+func (m *model) askAppEnv() tea.Cmd {
+	key := m.selected
+	store, ok := m.readyAppStore(key)
+	if !ok {
 		return nil
 	}
-	known := m.appDetails[key]
-	if known != nil && (known.asking || time.Since(known.asked) < factsEvery) {
+	entry := m.appEnv[key]
+	if entry != nil && (entry.asking || time.Since(entry.asked) < factsEvery) {
 		return nil
 	}
-	if known == nil {
-		known = &appDetailState{}
-		m.appDetails[key] = known
+	if entry == nil {
+		entry = &subCache[[]string]{}
+		m.appEnv[key] = entry
 	}
-	known.asking = true
-	known.asked = time.Now()
-	store := m.scopedStore(srv)
+	entry.asking, entry.asked = true, time.Now()
 	ctx, gen := m.ctx, m.detailGen
-	return tea.Batch(
-		func() tea.Msg {
-			ctx, cancel := context.WithTimeout(ctx, askTimeout)
-			defer cancel()
-			detail, err := store.AppDetail(ctx, key.server, key.app, true)
-			return appDetailMsg{gen: gen, key: key, detail: detail, err: err}
-		},
-		func() tea.Msg {
-			ctx, cancel := context.WithTimeout(ctx, askTimeout)
-			defer cancel()
-			return appBackupsMsg{gen: gen, key: key, backups: store.AppBackups(ctx, key.server, key.app, true)}
-		},
-	)
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(ctx, askTimeout)
+		defer cancel()
+		names, err := store.AppEnv(ctx, key.server, key.app, true)
+		return appEnvMsg{gen: gen, key: key, names: names, err: err}
+	}
+}
+
+func (m *model) gotAppEnv(msg appEnvMsg) {
+	if msg.gen != m.detailGen {
+		return
+	}
+	entry := m.appEnv[msg.key]
+	if entry == nil {
+		entry = &subCache[[]string]{asked: time.Now()}
+		m.appEnv[msg.key] = entry
+	}
+	entry.asking, entry.loaded = false, true
+	if msg.err != nil {
+		entry.err = msg.err.Error()
+		return
+	}
+	entry.err, entry.value = "", msg.names
+}
+
+func (m *model) askAppDomains() tea.Cmd {
+	key := m.selected
+	store, ok := m.readyAppStore(key)
+	if !ok {
+		return nil
+	}
+	entry := m.appDomains[key]
+	if entry != nil && (entry.asking || time.Since(entry.asked) < factsEvery) {
+		return nil
+	}
+	if entry == nil {
+		entry = &subCache[[]state.DomainView]{}
+		m.appDomains[key] = entry
+	}
+	entry.asking, entry.asked = true, time.Now()
+	ctx, gen := m.ctx, m.detailGen
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(ctx, askTimeout)
+		defer cancel()
+		domains, err := store.AppDomains(ctx, key.server, key.app, true)
+		return appDomainsMsg{gen: gen, key: key, domains: domains, err: err}
+	}
+}
+
+func (m *model) gotAppDomains(msg appDomainsMsg) {
+	if msg.gen != m.detailGen {
+		return
+	}
+	entry := m.appDomains[msg.key]
+	if entry == nil {
+		entry = &subCache[[]state.DomainView]{asked: time.Now()}
+		m.appDomains[msg.key] = entry
+	}
+	entry.asking, entry.loaded = false, true
+	if msg.err != nil {
+		entry.err = msg.err.Error()
+		return
+	}
+	entry.err, entry.value = "", msg.domains
+}
+
+func (m *model) askAppBackups() tea.Cmd {
+	key := m.selected
+	store, ok := m.readyAppStore(key)
+	if !ok {
+		return nil
+	}
+	entry := m.appBackups[key]
+	if entry != nil && (entry.asking || time.Since(entry.asked) < factsEvery) {
+		return nil
+	}
+	if entry == nil {
+		entry = &subCache[state.AppBackups]{}
+		m.appBackups[key] = entry
+	}
+	entry.asking, entry.asked = true, time.Now()
+	ctx, gen := m.ctx, m.detailGen
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(ctx, askTimeout)
+		defer cancel()
+		return appBackupsMsg{gen: gen, key: key, backups: store.AppBackups(ctx, key.server, key.app, true)}
+	}
 }
 
 func (m *model) gotAppBackups(msg appBackupsMsg) {
 	if msg.gen != m.detailGen {
 		return
 	}
-	known := m.appDetails[msg.key]
-	if known == nil {
-		known = &appDetailState{asked: time.Now()}
-		m.appDetails[msg.key] = known
+	entry := m.appBackups[msg.key]
+	if entry == nil {
+		entry = &subCache[state.AppBackups]{asked: time.Now()}
+		m.appBackups[msg.key] = entry
 	}
-	if msg.backups.Error != "" {
-		known.backupsErr = msg.backups.Error
-		return
-	}
-	known.backupsErr = ""
-	known.detail.Every = msg.backups.Every
-	known.detail.Keep = msg.backups.Keep
-	known.detail.Backups = msg.backups.Backups
-	known.detail.BackupsLoaded = true
+	entry.asking, entry.loaded = false, true
+	entry.err = msg.backups.Error
+	entry.value = msg.backups
 }
 
-func (m *model) gotAppDetail(msg appDetailMsg) {
-	if msg.gen != m.detailGen {
-		return
-	}
-	known := m.appDetails[msg.key]
-	if known == nil {
-		known = &appDetailState{asked: time.Now()}
-		m.appDetails[msg.key] = known
-	}
-	known.asking = false
-	known.loaded = true
-	if msg.err != nil {
-		known.err = msg.err.Error()
-		return
-	}
-	known.err = ""
-	if known.detail.BackupsLoaded && !msg.detail.BackupsLoaded {
-		msg.detail.Every = known.detail.Every
-		msg.detail.Keep = known.detail.Keep
-		msg.detail.Backups = known.detail.Backups
-		msg.detail.BackupsLoaded = true
-	}
-	known.detail = msg.detail
-}
-
-func (m *model) askServerDetail() tea.Cmd {
-	if m.cli.Binary == "" {
+func (m *model) askAppHistory() tea.Cmd {
+	key := m.selected
+	store, ok := m.readyAppStore(key)
+	if !ok {
 		return nil
 	}
-	srv, ok := m.serverNamed(m.selectedServer)
-	if !ok || !srv.answered || srv.err != nil {
+	entry := m.appDeploys[key]
+	if entry != nil && (entry.asking || time.Since(entry.asked) < factsEvery) {
 		return nil
 	}
-	known := m.serverDetails[srv.name]
-	if known != nil && (known.asking || time.Since(known.asked) < factsEvery) {
-		return nil
+	if entry == nil {
+		entry = &subCache[[]state.DeployView]{}
+		m.appDeploys[key] = entry
 	}
-	if known == nil {
-		known = &serverDetailState{}
-		m.serverDetails[srv.name] = known
-	}
-	known.asking = true
-	known.asked = time.Now()
-	store := m.scopedStore(srv)
+	entry.asking, entry.asked = true, time.Now()
 	ctx, gen := m.ctx, m.detailGen
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(ctx, askTimeout)
 		defer cancel()
-		detail, err := store.ServerDetail(ctx, srv.name, true)
-		return serverDetailMsg{gen: gen, server: srv.name, detail: detail, err: err}
+		history, err := store.AppHistory(ctx, key.server, key.app, true)
+		return appHistoryMsg{gen: gen, key: key, history: history, err: err}
 	}
 }
 
-func (m *model) gotServerDetail(msg serverDetailMsg) {
+func (m *model) gotAppHistory(msg appHistoryMsg) {
 	if msg.gen != m.detailGen {
 		return
 	}
-	known := m.serverDetails[msg.server]
-	if known == nil {
-		known = &serverDetailState{asked: time.Now()}
-		m.serverDetails[msg.server] = known
+	entry := m.appDeploys[msg.key]
+	if entry == nil {
+		entry = &subCache[[]state.DeployView]{asked: time.Now()}
+		m.appDeploys[msg.key] = entry
 	}
-	known.asking = false
-	known.loaded = true
+	entry.asking, entry.loaded = false, true
 	if msg.err != nil {
-		known.err = msg.err.Error()
+		entry.err = msg.err.Error()
 		return
 	}
-	known.err = ""
-	known.detail = msg.detail
+	entry.err, entry.value = "", msg.history
+}
+
+func (m *model) askAppSettings() tea.Cmd {
+	key := m.selected
+	store, ok := m.readyAppStore(key)
+	if !ok {
+		return nil
+	}
+	entry := m.appSettings[key]
+	if entry != nil && (entry.asking || time.Since(entry.asked) < factsEvery) {
+		return nil
+	}
+	if entry == nil {
+		entry = &subCache[state.AppSettings]{}
+		m.appSettings[key] = entry
+	}
+	entry.asking, entry.asked = true, time.Now()
+	ctx, gen := m.ctx, m.detailGen
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(ctx, askTimeout)
+		defer cancel()
+		settings, err := store.AppSettings(ctx, key.server, key.app, true)
+		return appSettingsMsg{gen: gen, key: key, settings: settings, err: err}
+	}
+}
+
+func (m *model) gotAppSettings(msg appSettingsMsg) {
+	if msg.gen != m.detailGen {
+		return
+	}
+	entry := m.appSettings[msg.key]
+	if entry == nil {
+		entry = &subCache[state.AppSettings]{asked: time.Now()}
+		m.appSettings[msg.key] = entry
+	}
+	entry.asking, entry.loaded = false, true
+	if msg.err != nil {
+		entry.err = msg.err.Error()
+		return
+	}
+	entry.err, entry.value = "", msg.settings
+}
+
+func (m *model) askServerAccess() tea.Cmd {
+	name := m.selectedServer
+	store, ok := m.readyServerStore(name)
+	if !ok {
+		return nil
+	}
+	entry := m.srvAccess[name]
+	if entry != nil && (entry.asking || time.Since(entry.asked) < factsEvery) {
+		return nil
+	}
+	if entry == nil {
+		entry = &subCache[state.ServerAccess]{}
+		m.srvAccess[name] = entry
+	}
+	entry.asking, entry.asked = true, time.Now()
+	ctx, gen := m.ctx, m.detailGen
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(ctx, askTimeout)
+		defer cancel()
+		access, err := store.ServerAccess(ctx, name, true)
+		return serverAccessMsg{gen: gen, server: name, access: access, err: err}
+	}
+}
+
+func (m *model) gotServerAccess(msg serverAccessMsg) {
+	if msg.gen != m.detailGen {
+		return
+	}
+	entry := m.srvAccess[msg.server]
+	if entry == nil {
+		entry = &subCache[state.ServerAccess]{asked: time.Now()}
+		m.srvAccess[msg.server] = entry
+	}
+	entry.asking, entry.loaded = false, true
+	if msg.err != nil {
+		entry.err = msg.err.Error()
+		return
+	}
+	entry.err, entry.value = "", msg.access
+}
+
+func (m *model) askServerBucket() tea.Cmd {
+	name := m.selectedServer
+	store, ok := m.readyServerStore(name)
+	if !ok {
+		return nil
+	}
+	entry := m.srvBucket[name]
+	if entry != nil && (entry.asking || time.Since(entry.asked) < factsEvery) {
+		return nil
+	}
+	if entry == nil {
+		entry = &subCache[state.BucketView]{}
+		m.srvBucket[name] = entry
+	}
+	entry.asking, entry.asked = true, time.Now()
+	ctx, gen := m.ctx, m.detailGen
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(ctx, askTimeout)
+		defer cancel()
+		bucket, err := store.ServerBucket(ctx, name, true)
+		return serverBucketMsg{gen: gen, server: name, bucket: bucket, err: err}
+	}
+}
+
+func (m *model) gotServerBucket(msg serverBucketMsg) {
+	if msg.gen != m.detailGen {
+		return
+	}
+	entry := m.srvBucket[msg.server]
+	if entry == nil {
+		entry = &subCache[state.BucketView]{asked: time.Now()}
+		m.srvBucket[msg.server] = entry
+	}
+	entry.asking, entry.loaded = false, true
+	if msg.err != nil {
+		entry.err = msg.err.Error()
+		return
+	}
+	entry.err, entry.value = "", msg.bucket
 }
 
 func (m *model) why(err error, said string) string {

@@ -166,13 +166,12 @@ func TestDirectRemoveDomainOpensConfirmImmediately(t *testing.T) {
 			Review: true,
 		},
 	}
-	m.appDetails[m.selected] = &appDetailState{
+	m.appDomains[m.selected] = &subCache[[]state.DomainView]{
 		loaded: true,
-		detail: state.AppDetail{
-			Domains: []state.DomainView{{Domain: "stats.example.com"}},
-		},
+		value:  []state.DomainView{{Domain: "stats.example.com"}},
 	}
 	m.tab = appsTab
+	m.appTab = appDomainsSubTab
 	m.focusDetail = true
 	actions := m.detailActions()
 	idx := slices.IndexFunc(actions, func(a detailAction) bool {
@@ -293,5 +292,55 @@ func TestAskFactsIsStrictlyLazyForSelectedAppOnly(t *testing.T) {
 	_ = cmd()
 	if !slices.Equal(asked, []appKey{{server: "prod-01", app: "beta"}}) {
 		t.Fatalf("askFacts fetched %v, want only selected app beta", asked)
+	}
+}
+
+func TestSubTabNavigationKeys(t *testing.T) {
+	m := testModel()
+	m.tab = appsTab
+	if m.appTab != appOverviewSubTab {
+		t.Fatalf("initial appTab = %d, want Overview", m.appTab)
+	}
+	m.pressed("]")
+	if m.appTab != appEnvSubTab {
+		t.Fatalf("] from master moved to %d, want Env", m.appTab)
+	}
+	m.pressed("[")
+	if m.appTab != appOverviewSubTab {
+		t.Fatalf("[ from master moved to %d, want Overview", m.appTab)
+	}
+	m.pressed("enter")
+	if !m.focusDetail {
+		t.Fatal("enter did not focus detail")
+	}
+	m.pressed("right")
+	if m.appTab != appEnvSubTab {
+		t.Fatalf("right in detail moved to %d, want Env", m.appTab)
+	}
+	m.pressed("l")
+	if m.appTab != appDomainsSubTab {
+		t.Fatalf("l in detail moved to %d, want Domains", m.appTab)
+	}
+	m.pressed("h")
+	if m.appTab != appEnvSubTab {
+		t.Fatalf("h in detail moved to %d, want Env", m.appTab)
+	}
+	m.pressed("left")
+	if m.appTab != appOverviewSubTab || !m.focusDetail {
+		t.Fatalf("left from Env moved to (%d, focus=%v), want (Overview, focus=true)", m.appTab, m.focusDetail)
+	}
+	m.pressed("left")
+	if m.focusDetail {
+		t.Fatal("left from Overview did not return focus to master")
+	}
+	m.tab = appsTab
+	m.appTab = appOverviewSubTab
+	if cmd := m.askSelectedDetail(); cmd != nil {
+		t.Fatal("askSelectedDetail on App Overview must not fire extra calls")
+	}
+	m.tab = serversTab
+	m.serverTab = serverOverviewSubTab
+	if cmd := m.askSelectedDetail(); cmd != nil {
+		t.Fatal("askSelectedDetail on Server Overview must not fire extra calls")
 	}
 }

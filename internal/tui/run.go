@@ -216,10 +216,7 @@ func (m *model) gotEnded(msg endedMsg) tea.Cmd {
 		m.message = r.result()
 		back = m.leave()
 	}
-	m.detailGen++
-	m.facts = map[appKey]*facts{}
-	m.appDetails = map[appKey]*appDetailState{}
-	m.serverDetails = map[string]*serverDetailState{}
+	m.resetDetailCaches()
 	var cloudCmd tea.Cmd
 	if m.tab == cloudTab {
 		cloudCmd = m.askCloud()

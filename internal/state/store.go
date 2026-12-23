@@ -59,7 +59,13 @@ type Store struct {
 	cloud           cached[CloudView]
 	servers         map[string]cached[ServerDetail]
 	apps            map[string]cached[AppDetail]
+	appEnv          map[string]cached[[]string]
+	appDomains      map[string]cached[[]DomainView]
+	appHistory      map[string]cached[[]DeployView]
+	appSettings     map[string]cached[AppSettings]
 	appBackups      map[string]cached[AppBackups]
+	serverAccess    map[string]cached[ServerAccess]
+	serverBucket    map[string]cached[BucketView]
 	catalogLoaded   bool
 	catalog         []CatalogEntry
 }
@@ -71,7 +77,13 @@ func NewStore(opts Options) *Store {
 		pendingChanges: map[string]pendingState{},
 		servers:        map[string]cached[ServerDetail]{},
 		apps:           map[string]cached[AppDetail]{},
+		appEnv:         map[string]cached[[]string]{},
+		appDomains:     map[string]cached[[]DomainView]{},
+		appHistory:     map[string]cached[[]DeployView]{},
+		appSettings:    map[string]cached[AppSettings]{},
 		appBackups:     map[string]cached[AppBackups]{},
+		serverAccess:   map[string]cached[ServerAccess]{},
+		serverBucket:   map[string]cached[BucketView]{},
 	}
 }
 
@@ -150,7 +162,13 @@ func (s *Store) Invalidate() {
 	s.cloud = cached[CloudView]{}
 	s.servers = map[string]cached[ServerDetail]{}
 	s.apps = map[string]cached[AppDetail]{}
+	s.appEnv = map[string]cached[[]string]{}
+	s.appDomains = map[string]cached[[]DomainView]{}
+	s.appHistory = map[string]cached[[]DeployView]{}
+	s.appSettings = map[string]cached[AppSettings]{}
 	s.appBackups = map[string]cached[AppBackups]{}
+	s.serverAccess = map[string]cached[ServerAccess]{}
+	s.serverBucket = map[string]cached[BucketView]{}
 }
 
 func (s *Store) startRefreshLocked(key string, fn func(context.Context)) {
@@ -198,6 +216,79 @@ func (s *Store) CachedAppBackups(server, app string) (AppBackups, bool) {
 	s.mu.Unlock()
 	if !ok || hit.at.IsZero() {
 		return AppBackups{}, false
+	}
+	return hit.value, true
+}
+
+func (s *Store) CachedAppEnv(server, app string) ([]string, bool) {
+	key := server + "/" + app
+	s.mu.Lock()
+	hit, ok := s.appEnv[key]
+	s.mu.Unlock()
+	if !ok || hit.at.IsZero() {
+		return nil, false
+	}
+	return slices.Clone(hit.value), true
+}
+
+func (s *Store) CachedAppDomains(server, app string) ([]DomainView, bool) {
+	key := server + "/" + app
+	s.mu.Lock()
+	hit, ok := s.appDomains[key]
+	s.mu.Unlock()
+	if !ok || hit.at.IsZero() {
+		return nil, false
+	}
+	return slices.Clone(hit.value), true
+}
+
+func (s *Store) CachedAppHistory(server, app string) ([]DeployView, bool) {
+	key := server + "/" + app
+	s.mu.Lock()
+	hit, ok := s.appHistory[key]
+	s.mu.Unlock()
+	if !ok || hit.at.IsZero() {
+		return nil, false
+	}
+	return slices.Clone(hit.value), true
+}
+
+func (s *Store) CachedAppSettings(server, app string) (AppSettings, bool) {
+	key := server + "/" + app
+	s.mu.Lock()
+	hit, ok := s.appSettings[key]
+	s.mu.Unlock()
+	if !ok || hit.at.IsZero() {
+		return AppSettings{}, false
+	}
+	out := hit.value
+	out.Networks = slices.Clone(out.Networks)
+	out.Errors = slices.Clone(out.Errors)
+	return out, true
+}
+
+func (s *Store) CachedServerAccess(server string) (ServerAccess, bool) {
+	s.mu.Lock()
+	hit, ok := s.serverAccess[server]
+	s.mu.Unlock()
+	if !ok || hit.at.IsZero() {
+		return ServerAccess{}, false
+	}
+	out := hit.value
+	out.Keys = slices.Clone(out.Keys)
+	out.Alerts = slices.Clone(out.Alerts)
+	out.Registries = slices.Clone(out.Registries)
+	out.Networks = slices.Clone(out.Networks)
+	out.Errors = slices.Clone(out.Errors)
+	return out, true
+}
+
+func (s *Store) CachedServerBucket(server string) (BucketView, bool) {
+	s.mu.Lock()
+	hit, ok := s.serverBucket[server]
+	s.mu.Unlock()
+	if !ok || hit.at.IsZero() {
+		return BucketView{}, false
 	}
 	return hit.value, true
 }
@@ -968,6 +1059,527 @@ func (s *Store) fetchAppDetail(ctx context.Context, server, app string, force bo
 	s.applyAppPendingLocked(&detail.App)
 	s.mu.Unlock()
 	return detail, nil
+}
+
+func (s *Store) AppEnv(ctx context.Context, server, app string, force bool) ([]string, error) {
+	if err := protocol.CheckName(server); err != nil {
+		return nil, err
+	}
+	if err := protocol.CheckName(app); err != nil {
+		return nil, err
+	}
+	key := server + "/" + app
+	now := time.Now()
+	if !force {
+		s.mu.Lock()
+		hit, ok := s.appEnv[key]
+		if ok && !hit.at.IsZero() {
+			if !hit.fresh(now) {
+				s.startRefreshLocked("appenv:"+key, func(bgCtx context.Context) {
+					_, _ = s.fetchAppEnv(bgCtx, server, app)
+				})
+			}
+			out := slices.Clone(hit.value)
+			s.mu.Unlock()
+			return out, nil
+		}
+		s.mu.Unlock()
+	}
+	return s.fetchAppEnv(ctx, server, app)
+}
+
+func (s *Store) fetchAppEnv(ctx context.Context, server, app string) ([]string, error) {
+	key := server + "/" + app
+	now := time.Now()
+	s.mu.Lock()
+	gen := s.gen
+	s.mu.Unlock()
+
+	names, err := s.readAppEnv(ctx, server, app)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	if s.gen == gen {
+		s.appEnv[key] = cached[[]string]{value: slices.Clone(names), at: now}
+	}
+	s.mu.Unlock()
+	return names, nil
+}
+
+func (s *Store) readAppEnv(ctx context.Context, server, app string) ([]string, error) {
+	var list []struct {
+		Names []string `json:"names"`
+	}
+	if err := s.readJSON(ctx, &list, "env", "--app", app, "--server", server); err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, entry := range list {
+		names = append(names, entry.Names...)
+	}
+	return names, nil
+}
+
+func (s *Store) AppDomains(ctx context.Context, server, app string, force bool) ([]DomainView, error) {
+	if err := protocol.CheckName(server); err != nil {
+		return nil, err
+	}
+	if err := protocol.CheckName(app); err != nil {
+		return nil, err
+	}
+	key := server + "/" + app
+	now := time.Now()
+	if !force {
+		s.mu.Lock()
+		hit, ok := s.appDomains[key]
+		if ok && !hit.at.IsZero() {
+			if !hit.fresh(now) {
+				s.startRefreshLocked("appdomains:"+key, func(bgCtx context.Context) {
+					_, _ = s.fetchAppDomains(bgCtx, server, app)
+				})
+			}
+			out := slices.Clone(hit.value)
+			s.mu.Unlock()
+			return out, nil
+		}
+		s.mu.Unlock()
+	}
+	return s.fetchAppDomains(ctx, server, app)
+}
+
+func (s *Store) fetchAppDomains(ctx context.Context, server, app string) ([]DomainView, error) {
+	key := server + "/" + app
+	now := time.Now()
+	s.mu.Lock()
+	gen := s.gen
+	s.mu.Unlock()
+
+	domains, err := s.readAppDomains(ctx, server, app)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	if s.gen == gen {
+		s.appDomains[key] = cached[[]DomainView]{value: slices.Clone(domains), at: now}
+	}
+	s.mu.Unlock()
+	return domains, nil
+}
+
+func (s *Store) readAppDomains(ctx context.Context, server, app string) ([]DomainView, error) {
+	var list []struct {
+		Domains []daemon.Domain `json:"domains"`
+	}
+	if err := s.readJSON(ctx, &list, "domain", "--app", app, "--server", server); err != nil {
+		return nil, err
+	}
+	var domains []DomainView
+	for _, entry := range list {
+		for _, d := range entry.Domains {
+			domains = append(domains, DomainView{Domain: d.Domain, Service: d.Service})
+		}
+	}
+	return domains, nil
+}
+
+func (s *Store) AppHistory(ctx context.Context, server, app string, force bool) ([]DeployView, error) {
+	if err := protocol.CheckName(server); err != nil {
+		return nil, err
+	}
+	if err := protocol.CheckName(app); err != nil {
+		return nil, err
+	}
+	key := server + "/" + app
+	now := time.Now()
+	if !force {
+		s.mu.Lock()
+		hit, ok := s.appHistory[key]
+		if ok && !hit.at.IsZero() {
+			if !hit.fresh(now) {
+				s.startRefreshLocked("apphistory:"+key, func(bgCtx context.Context) {
+					_, _ = s.fetchAppHistory(bgCtx, server, app)
+				})
+			}
+			out := slices.Clone(hit.value)
+			s.mu.Unlock()
+			return out, nil
+		}
+		s.mu.Unlock()
+	}
+	return s.fetchAppHistory(ctx, server, app)
+}
+
+func (s *Store) fetchAppHistory(ctx context.Context, server, app string) ([]DeployView, error) {
+	key := server + "/" + app
+	now := time.Now()
+	s.mu.Lock()
+	gen := s.gen
+	s.mu.Unlock()
+
+	history, err := s.readAppHistory(ctx, server, app, now)
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	if s.gen == gen {
+		s.appHistory[key] = cached[[]DeployView]{value: slices.Clone(history), at: now}
+	}
+	s.mu.Unlock()
+	return history, nil
+}
+
+func (s *Store) readAppHistory(ctx context.Context, server, app string, now time.Time) ([]DeployView, error) {
+	var list []struct {
+		Deploys []daemon.DeployRecord `json:"deploys"`
+	}
+	if err := s.readJSON(ctx, &list, "app", "history", "--app", app, "--server", server); err != nil {
+		return nil, err
+	}
+	var history []DeployView
+	for _, entry := range list {
+		for _, d := range entry.Deploys {
+			took := ""
+			if !d.Ended.IsZero() {
+				took = human.Duration(d.Ended.Sub(d.At))
+			}
+			from := d.Source
+			if d.From > 0 {
+				from = fmt.Sprintf("rollback to v%d", d.From)
+			}
+			history = append(history, DeployView{
+				Number: d.Number,
+				When:   human.Ago(d.At, now),
+				From:   from,
+				Status: d.Status,
+				Live:   d.Live,
+				Took:   took,
+				What:   d.What(),
+			})
+		}
+	}
+	return history, nil
+}
+
+func (s *Store) AppSettings(ctx context.Context, server, app string, force bool) (AppSettings, error) {
+	if err := protocol.CheckName(server); err != nil {
+		return AppSettings{}, err
+	}
+	if err := protocol.CheckName(app); err != nil {
+		return AppSettings{}, err
+	}
+	key := server + "/" + app
+	now := time.Now()
+	if !force {
+		s.mu.Lock()
+		hit, ok := s.appSettings[key]
+		if ok && !hit.at.IsZero() {
+			if !hit.fresh(now) {
+				s.startRefreshLocked("appsettings:"+key, func(bgCtx context.Context) {
+					_, _ = s.fetchAppSettings(bgCtx, server, app)
+				})
+			}
+			out := hit.value
+			out.Networks = slices.Clone(out.Networks)
+			out.Errors = slices.Clone(out.Errors)
+			s.mu.Unlock()
+			return out, nil
+		}
+		s.mu.Unlock()
+	}
+	return s.fetchAppSettings(ctx, server, app)
+}
+
+func (s *Store) fetchAppSettings(ctx context.Context, server, app string) (AppSettings, error) {
+	key := server + "/" + app
+	now := time.Now()
+	s.mu.Lock()
+	gen := s.gen
+	s.mu.Unlock()
+
+	var settings AppSettings
+	var mu sync.Mutex
+	addErr := func(label string, err error) {
+		if err == nil {
+			return
+		}
+		mu.Lock()
+		settings.Errors = append(settings.Errors, label+": "+err.Error())
+		mu.Unlock()
+	}
+
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		var list []struct {
+			Password bool   `json:"password"`
+			User     string `json:"user"`
+		}
+		if err := s.readJSON(ctx, &list, "password", "--app", app, "--server", server); err != nil {
+			addErr("password", err)
+			return
+		}
+		if len(list) > 0 {
+			settings.Password = PasswordView{Enabled: list[0].Password, User: list[0].User}
+		}
+	})
+	wg.Go(func() {
+		var list []struct {
+			Repo    string `json:"repo"`
+			Branch  string `json:"branch"`
+			Image   string `json:"image"`
+			Problem string `json:"problem"`
+		}
+		if err := s.readJSON(ctx, &list, "follow", "--app", app, "--server", server); err != nil {
+			addErr("follow", err)
+			return
+		}
+		if len(list) > 0 {
+			f := list[0]
+			settings.Follow = FollowView{Repo: f.Repo, Branch: f.Branch, Image: f.Image, Problem: f.Problem}
+		}
+	})
+	wg.Go(func() {
+		var list []struct {
+			Networks []daemon.NetworkApps `json:"networks"`
+		}
+		if err := s.readJSON(ctx, &list, "network", "--server", server); err != nil {
+			addErr("networks", err)
+			return
+		}
+		for _, entry := range list {
+			for _, n := range entry.Networks {
+				var apps []NetworkAppView
+				for _, a := range n.Apps {
+					if a.App == app {
+						apps = append(apps, NetworkAppView{App: a.App, Service: a.Service, Answers: a.Answers})
+					}
+				}
+				if len(apps) > 0 {
+					settings.Networks = append(settings.Networks, NetworkView{Name: n.Name, Apps: apps})
+				}
+			}
+		}
+	})
+	wg.Wait()
+
+	s.mu.Lock()
+	if s.gen == gen {
+		s.appSettings[key] = cached[AppSettings]{value: settings, at: now}
+	}
+	s.mu.Unlock()
+	return settings, nil
+}
+
+func (s *Store) ServerAccess(ctx context.Context, server string, force bool) (ServerAccess, error) {
+	if err := protocol.CheckName(server); err != nil {
+		return ServerAccess{}, err
+	}
+	now := time.Now()
+	if !force {
+		s.mu.Lock()
+		hit, ok := s.serverAccess[server]
+		if ok && !hit.at.IsZero() {
+			if !hit.fresh(now) {
+				s.startRefreshLocked("serveraccess:"+server, func(bgCtx context.Context) {
+					_, _ = s.fetchServerAccess(bgCtx, server)
+				})
+			}
+			out := hit.value
+			out.Keys = slices.Clone(out.Keys)
+			out.Alerts = slices.Clone(out.Alerts)
+			out.Registries = slices.Clone(out.Registries)
+			out.Networks = slices.Clone(out.Networks)
+			out.Errors = slices.Clone(out.Errors)
+			s.mu.Unlock()
+			return out, nil
+		}
+		s.mu.Unlock()
+	}
+	return s.fetchServerAccess(ctx, server)
+}
+
+func (s *Store) fetchServerAccess(ctx context.Context, server string) (ServerAccess, error) {
+	now := time.Now()
+	s.mu.Lock()
+	gen := s.gen
+	s.mu.Unlock()
+
+	var access ServerAccess
+	var mu sync.Mutex
+	addErr := func(label string, err error) {
+		if err == nil {
+			return
+		}
+		mu.Lock()
+		access.Errors = append(access.Errors, label+": "+err.Error())
+		mu.Unlock()
+	}
+
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		var list []struct {
+			Server string       `json:"server"`
+			Keys   []daemon.Key `json:"keys"`
+		}
+		if err := s.readJSON(ctx, &list, "key", "--server", server); err != nil {
+			addErr("keys", err)
+			return
+		}
+		for _, entry := range list {
+			for _, k := range entry.Keys {
+				access.Keys = append(access.Keys, KeyView{Name: k.Name, Fingerprint: k.Fingerprint})
+			}
+		}
+	})
+	wg.Go(func() {
+		var list []struct {
+			Server string   `json:"server"`
+			Alerts []string `json:"alerts"`
+		}
+		if err := s.readJSON(ctx, &list, "alert", "--server", server); err != nil {
+			addErr("alerts", err)
+			return
+		}
+		for _, entry := range list {
+			access.Alerts = append(access.Alerts, entry.Alerts...)
+		}
+	})
+	wg.Go(func() {
+		var list []struct {
+			Server     string            `json:"server"`
+			Registries []daemon.Registry `json:"registries"`
+		}
+		if err := s.readJSON(ctx, &list, "registry", "--server", server); err != nil {
+			addErr("registries", err)
+			return
+		}
+		for _, entry := range list {
+			for _, r := range entry.Registries {
+				access.Registries = append(access.Registries, RegistryView{Registry: r.Registry, User: r.User})
+			}
+		}
+	})
+	wg.Go(func() {
+		var list []struct {
+			Server   string               `json:"server"`
+			Networks []daemon.NetworkApps `json:"networks"`
+		}
+		if err := s.readJSON(ctx, &list, "network", "--server", server); err != nil {
+			addErr("networks", err)
+			return
+		}
+		for _, entry := range list {
+			for _, n := range entry.Networks {
+				nv := NetworkView{Name: n.Name}
+				for _, a := range n.Apps {
+					nv.Apps = append(nv.Apps, NetworkAppView{App: a.App, Service: a.Service, Answers: a.Answers})
+				}
+				access.Networks = append(access.Networks, nv)
+			}
+		}
+	})
+	wg.Wait()
+
+	s.mu.Lock()
+	if s.gen == gen {
+		s.serverAccess[server] = cached[ServerAccess]{value: access, at: now}
+	}
+	s.mu.Unlock()
+	return access, nil
+}
+
+func (s *Store) ServerBucket(ctx context.Context, server string, force bool) (BucketView, error) {
+	if err := protocol.CheckName(server); err != nil {
+		return BucketView{}, err
+	}
+	now := time.Now()
+	if !force {
+		s.mu.Lock()
+		hit, ok := s.serverBucket[server]
+		if ok && !hit.at.IsZero() {
+			if !hit.fresh(now) {
+				s.startRefreshLocked("serverbucket:"+server, func(bgCtx context.Context) {
+					_, _ = s.fetchServerBucket(bgCtx, server)
+				})
+			}
+			out := hit.value
+			s.mu.Unlock()
+			return out, nil
+		}
+		s.mu.Unlock()
+	}
+	return s.fetchServerBucket(ctx, server)
+}
+
+func (s *Store) fetchServerBucket(ctx context.Context, server string) (BucketView, error) {
+	now := time.Now()
+	s.mu.Lock()
+	gen := s.gen
+	s.mu.Unlock()
+
+	bv, err := s.readServerBucket(ctx, server)
+	if err != nil {
+		return BucketView{}, err
+	}
+	s.mu.Lock()
+	if s.gen == gen {
+		s.serverBucket[server] = cached[BucketView]{value: bv, at: now}
+	}
+	s.mu.Unlock()
+	return bv, nil
+}
+
+func (s *Store) readServerBucket(ctx context.Context, server string) (BucketView, error) {
+	if s.opts.Bucket != nil {
+		askCtx, cancel := context.WithTimeout(ctx, statusTimeout)
+		check, key, err := s.opts.Bucket(askCtx, server)
+		cancel()
+		if err != nil {
+			return BucketView{}, err
+		}
+		bv := BucketView{
+			Cloud: check.Cloud,
+			Error: check.Error,
+		}
+		if check.Bucket != nil {
+			bv.Name = check.Bucket.Bucket
+			bv.Endpoint = check.Bucket.Endpoint
+			bv.Locked = check.Bucket.Locked
+		}
+		if key != nil {
+			bv.KeyPublic = key.Public
+			bv.KeyConfirmed = key.Confirmed
+		}
+		return bv, nil
+	}
+	var ans struct {
+		Servers []struct {
+			Server string `json:"server"`
+			daemon.BucketCheck
+			BackupKey *daemon.BackupKey `json:"backup_key"`
+		} `json:"servers"`
+	}
+	if err := s.readJSON(ctx, &ans, "backup", "--server", server); err != nil {
+		return BucketView{}, err
+	}
+	if len(ans.Servers) == 0 {
+		return BucketView{}, nil
+	}
+	top := ans.Servers[0]
+	bv := BucketView{
+		Cloud: top.Cloud,
+		Error: top.Error,
+	}
+	if top.Bucket != nil {
+		bv.Name = top.Bucket.Bucket
+		bv.Endpoint = top.Bucket.Endpoint
+		bv.Locked = top.Bucket.Locked
+	}
+	if top.BackupKey != nil {
+		bv.KeyPublic = top.BackupKey.Public
+		bv.KeyConfirmed = top.BackupKey.Confirmed
+	}
+	return bv, nil
 }
 
 func (s *Store) AppBackups(ctx context.Context, server, app string, force bool) AppBackups {
