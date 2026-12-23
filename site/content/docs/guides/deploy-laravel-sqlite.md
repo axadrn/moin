@@ -1,5 +1,6 @@
 ---
 title: "How to deploy a Laravel app with SQLite to your own server"
+nav: "Laravel + SQLite"
 description: "From laravel new to a live app with HTTPS. SQLite in a volume. Backed up every day. No Dockerfile to write."
 group: "Guides"
 order: 5

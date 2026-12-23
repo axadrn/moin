@@ -2,6 +2,7 @@ package model
 
 type DocPage struct {
 	Title       string
+	Nav         string
 	Slug        string
 	Group       string
 	Order       int
@@ -9,6 +10,13 @@ type DocPage struct {
 	Content     string
 	HTMLContent string
 	Headings    []DocHeading
+}
+
+func (p *DocPage) NavLabel() string {
+	if p.Nav != "" {
+		return p.Nav
+	}
+	return p.Title
 }
 
 type DocHeading struct {

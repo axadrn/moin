@@ -224,9 +224,9 @@ A deploy only moves forward. Before it sends your folder, moin asks the server w
 | Command | What it does | Example |
 | --- | --- | --- |
 | `moin env` | The names of the env vars of every app, never the values. `--app` and `--server` narrow it. `--json` prints JSON. | `moin env --app shop --server web-1` |
-| `moin env set <NAME>` | Set one. The value is asked without showing it, or read from stdin. Never an argument. The app restarts with it. | `moin env set API_KEY --app shop --server web-1` |
-| `moin env set --file <file\|->` | Set each name of a `.env` file, or of stdin with `-`. The names not in it stay. Shows the names, never a value, and asks first. In a script, add `--yes`. | `moin env set --file .env --app shop --server web-1` |
-| `moin env rm <NAME>` | Remove one. It asks first (`--yes` in a script). | `moin env rm API_KEY --app shop --server web-1` |
+| `moin env set <NAME>` | Set one. The value is asked without showing it, or read from stdin. Never an argument. Saves without restarting; run `moin app restart` when ready. | `moin env set API_KEY --app shop --server web-1` |
+| `moin env set --file <file\|->` | Set each name of a `.env` file, or of stdin with `-`. The names not in it stay. Shows the names, never a value, and asks first. In a script, add `--yes`. Saves without restarting; run `moin app restart` when ready. | `moin env set --file .env --app shop --server web-1` |
+| `moin env rm <NAME>` | Remove one. It asks first (`--yes` in a script). Saves without restarting; run `moin app restart` when ready. | `moin env rm API_KEY --app shop --server web-1` |
 
 ## domain
 

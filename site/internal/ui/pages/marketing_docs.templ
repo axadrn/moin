@@ -50,7 +50,7 @@ templ Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) {
 												if item.Slug == page.Slug {
 													aria-current="page"
 												}
-											>{ item.Title }</a>
+											>{ item.NavLabel() }</a>
 										</li>
 									}
 								</ul>

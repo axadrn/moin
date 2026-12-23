@@ -25,7 +25,7 @@ It downloads the newest release and checks its signature before installing into 
 moin server add root@203.0.113.7
 ```
 
-It installs Docker and `moin`, starts `moin-daemon`, and asks for a short server name (stored on the server). Use `user@host`, an IP, a tailnet name, or a `~/.ssh/config` host; in scripts pass `--name my-server --yes`.
+It installs Docker and moin, starts `moin-daemon`, and asks for a short server name (stored on the server). Use `user@host`, an IP, a tailnet name, or a `~/.ssh/config` host; in scripts pass `--name my-server --yes`.
 
 ```text
 ✓ my-server runs moin now. Deploy an app from its folder: moin app deploy --app <app> --server my-server
@@ -70,7 +70,7 @@ Every database (SQLite, Postgres, MySQL, MariaDB, MongoDB, ClickHouse) now backs
 
 ## 6. Watch it
 
-A dead server can't send alerts. Connect the optional headless `moin cloud` API (`api.moin.run`) for 1-minute domain uptime checks, silence alerts, and append-only backups:
+A dead server can't send alerts. Connect the optional headless moin cloud API (api.moin.run) for 1-minute domain uptime checks, silence alerts, and append-only backups:
 
 ```bash
 moin cloud connect --server my-server
@@ -84,22 +84,22 @@ Without it, point any uptime monitor at your domains. [moin cloud](/docs/cloud)
 moin domain add my-app.example.com --app my-app --server my-server
 ```
 
-Point an `A` record at your server's IP. Let's Encrypt issues the certificate automatically. [Domains](/docs/deploy#domains)
+Point an A record at your server's IP. Let's Encrypt issues the certificate automatically. [Domains](/docs/deploy#domains)
 
 ## CLI, TUI & Web UI
 
-One `moin` binary gives you three interfaces on your computer. All three run the exact same commands over SSH:
+One moin binary gives you three interfaces on your computer. All three run the exact same commands over SSH:
 
 - **CLI**: `moin app deploy`, `moin backup`, and `--json` for scripts and AI agents. [CLI reference](/docs/cli)
-- **TUI**: `moin` alone opens a live 5-tab terminal UI (`Apps`, `Servers`, `Backups`, `Catalog`, `Cloud`) with `ctrl+k` command palette. [The terminal UI](/docs/cli#the-terminal-ui)
-- **Web UI**: `moin web` opens the matching 5-tab UI only on `127.0.0.1` with a live CLI command preview, copy-only Type-to-Confirm dialogs, `Tailscale` / `Cloudflare Tunnel` / `moin cloud` indicators, and backup `Where` (`bucket`, `moin cloud`, or `both`). [The local web UI](/docs/cli#the-local-web-ui)
+- **TUI**: `moin` alone opens a live 5-tab terminal UI (Apps, Servers, Backups, Catalog, Cloud) with `ctrl+k` command palette. [The terminal UI](/docs/cli#the-terminal-ui)
+- **Web UI**: `moin web` opens the matching 5-tab UI only on 127.0.0.1 with a live CLI command preview, copy-only Type-to-Confirm dialogs, Tailscale, Cloudflare Tunnel, and moin cloud indicators, and backup location (bucket, moin cloud, or both). [The local web UI](/docs/cli#the-local-web-ui)
 
 On Omarchy Linux, you can also keep an eye on your servers from the desktop bar widget: [github.com/axadrn/omarchy-moin](https://github.com/axadrn/omarchy-moin).
 
 ## If something breaks
 
 - **`ssh root@203.0.113.7` fails.** Fix SSH first; moin uses the same path.
-- **Not root.** moin runs `sudo` automatically (requires passwordless `sudo`).
+- **Not root.** moin runs sudo automatically (requires passwordless sudo).
 - **Build or start fails.** The previous deploy keeps running and moin prints the logs.
 - **Setup stops halfway.** Re-run `moin server add root@203.0.113.7`.
 - **Signature check fails.** Check `ssh -V` (needs OpenSSH 8.1+).
