@@ -50,3 +50,44 @@ func TestPendingSummaryFallbackForLegacyNeedsRestart(t *testing.T) {
 		t.Fatalf("summary = %q, want %q", got, "1 pending change (env)")
 	}
 }
+
+func TestServerBucketCacheAndInvalidate(t *testing.T) {
+	calls := 0
+	store := NewStore(Options{
+		Bucket: func(context.Context, string) (daemon.BucketCheck, *daemon.BackupKey, error) {
+			calls++
+			return daemon.BucketCheck{
+				Cloud: true,
+				Bucket: &daemon.Bucket{
+					Bucket:   "my-bucket",
+					Endpoint: "https://s3.example.com",
+					Locked:   true,
+				},
+			}, &daemon.BackupKey{Public: "pub-key", Confirmed: true}, nil
+		},
+	})
+
+	if _, ok := store.CachedServerBucket("prod"); ok {
+		t.Fatal("expected cold cache before first fetch")
+	}
+	bv, err := store.ServerBucket(context.Background(), "prod", false)
+	if err != nil {
+		t.Fatalf("ServerBucket error: %v", err)
+	}
+	if bv.Name != "my-bucket" || !bv.Cloud || !bv.Locked || !bv.KeyConfirmed || bv.KeyPublic != "pub-key" {
+		t.Fatalf("unexpected bucket view: %+v", bv)
+	}
+	if _, ok := store.CachedServerBucket("prod"); !ok {
+		t.Fatal("expected warm cache after fetch")
+	}
+	if _, err := store.ServerBucket(context.Background(), "prod", false); err != nil {
+		t.Fatalf("cached ServerBucket error: %v", err)
+	}
+	if calls != 1 {
+		t.Fatalf("calls = %d, want 1", calls)
+	}
+	store.Invalidate()
+	if _, ok := store.CachedServerBucket("prod"); ok {
+		t.Fatal("expected cold cache after Invalidate")
+	}
+}

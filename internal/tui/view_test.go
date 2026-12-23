@@ -187,49 +187,83 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 	}
 
 	m.tab = appsTab
-	m.appDetails[m.selected] = &appDetailState{
+	m.appEnv[m.selected] = &subCache[[]string]{
 		loaded: true,
-		detail: state.AppDetail{
-			Domains:  []state.DomainView{{Domain: "stats.example.com"}},
-			EnvNames: []string{"DATABASE_URL"},
-			History: []state.DeployView{
-				{Number: 12, Live: true, When: "1h ago"},
-				{Number: 11, When: "2h ago"},
-				{Number: 10, When: "3h ago"},
-				{Number: 9, When: "4h ago"},
-				{Number: 8, When: "5h ago"},
-				{Number: 7, When: "6h ago"},
-				{Number: 6, When: "7h ago"},
-			},
-			Password: state.PasswordView{Enabled: true},
+		value:  []string{"DATABASE_URL"},
+	}
+	m.appDomains[m.selected] = &subCache[[]state.DomainView]{
+		loaded: true,
+		value:  []state.DomainView{{Domain: "stats.example.com"}},
+	}
+	m.appDeploys[m.selected] = &subCache[[]state.DeployView]{
+		loaded: true,
+		value: []state.DeployView{
+			{Number: 12, Live: true, When: "1h ago"},
+			{Number: 11, When: "2h ago"},
+			{Number: 10, When: "3h ago"},
+			{Number: 9, When: "4h ago"},
+			{Number: 8, When: "5h ago"},
+			{Number: 7, When: "6h ago"},
+			{Number: 6, When: "7h ago"},
+		},
+	}
+	m.appSettings[m.selected] = &subCache[state.AppSettings]{
+		loaded: true,
+		value: state.AppSettings{
+			Password: state.PasswordView{Enabled: true, User: "admin"},
 			Follow:   state.FollowView{Repo: "git@github.com:org/repo.git", Branch: "main"},
 			Networks: []state.NetworkView{{Name: "shared"}},
 		},
 	}
-	assertHas("Apps", labels(), []string{
-		"Logs", "Restart", "Stop", "Add domain", "Remove domain: stats.example.com", "Set env", "Remove env: DATABASE_URL",
-		"Back up", "Backup schedule", "Restore backup",
-		"Rollback to v11", "Rollback to v10", "Rollback to v9", "Rollback to v8", "Rollback to v7",
-		"Database SQL", "Container exec", "Compose file", "Set password", "Remove password",
-		"Set follow", "Remove follow", "Add network", "Remove network: shared", "Remove app",
-	})
-	if slices.Contains(labels(), "Rollback to v6") {
-		t.Errorf("Apps detail actions should cap rollback choices, got %v", labels())
+
+	m.appTab = appOverviewSubTab
+	assertHas("Apps Overview", labels(), []string{"Logs", "Restart", "Stop"})
+	if slices.Contains(labels(), "Set env") || slices.Contains(labels(), "Add domain") {
+		t.Errorf("Apps Overview leaked other sub-tab actions: %v", labels())
 	}
+	m.appTab = appEnvSubTab
+	assertHas("Apps Env", labels(), []string{"Set env", "Remove env: DATABASE_URL"})
+	if slices.Contains(labels(), "Add domain") || slices.Contains(labels(), "Remove app") {
+		t.Errorf("Apps Env leaked other sub-tab actions: %v", labels())
+	}
+	m.appTab = appDomainsSubTab
+	assertHas("Apps Domains", labels(), []string{"Add domain", "Remove domain: stats.example.com"})
+	if slices.Contains(labels(), "Set env") {
+		t.Errorf("Apps Domains leaked other sub-tab actions: %v", labels())
+	}
+	m.appTab = appBackupsSubTab
+	assertHas("Apps Backups", labels(), []string{"Back up", "Schedule", "Restore"})
+	m.appTab = appDeploysSubTab
+	assertHas("Apps Deploys", labels(), []string{"Log", "Rollback to v11", "Rollback to v10", "Rollback to v9", "Rollback to v8", "Rollback to v7"})
+	if slices.Contains(labels(), "Rollback to v6") {
+		t.Errorf("Apps Deploys should cap rollback choices, got %v", labels())
+	}
+	m.appTab = appSettingsSubTab
+	assertHas("Apps Settings", labels(), []string{
+		"Set password", "Remove password", "Set follow", "Remove follow",
+		"Add network", "Remove network: shared", "SQL", "Exec", "Compose", "Remove app",
+	})
 
 	m.tab = serversTab
-	m.serverDetails[m.selectedServer] = &serverDetailState{
+	m.srvAccess[m.selectedServer] = &subCache[state.ServerAccess]{
 		loaded: true,
-		detail: state.ServerDetail{
+		value: state.ServerAccess{
 			Keys:       []state.KeyView{{Name: "anna", Fingerprint: "SHA256:abc"}},
 			Alerts:     []string{"telegram"},
 			Registries: []state.RegistryView{{Registry: "ghcr.io", User: "bot"}},
 		},
 	}
-	assertHas("Servers", labels(), []string{
-		"Add server", "Update", "Secure (Tailscale / Tunnel)", "Disconnect cloud",
-		"Set bucket", "Confirm key", "New key", "Add key", "Remove key: anna",
-		"Add alert", "Remove alert: telegram", "Add registry", "Remove registry: ghcr.io", "Remove server",
+	m.serverTab = serverOverviewSubTab
+	assertHas("Servers Overview", labels(), []string{"Secure", "Disconnect cloud", "Add server"})
+	m.serverTab = serverAccessSubTab
+	assertHas("Servers Access", labels(), []string{
+		"Add key", "Remove key: anna",
+		"Add alert", "Remove alert: telegram",
+		"Add registry", "Remove registry: ghcr.io",
+	})
+	m.serverTab = serverSettingsSubTab
+	assertHas("Servers Settings", labels(), []string{
+		"Set bucket", "Confirm key", "New key", "Update", "Remove server",
 	})
 
 	m.tab = backupsTab
@@ -248,17 +282,21 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 	assertHas("Cloud", labels(), []string{"Connect server", "Disconnect server", "Billing", "Logout"})
 }
 
-func TestAppFactsShowsPendingRestartBanner(t *testing.T) {
+func TestAppFactsShowsPendingRestartLineAndButton(t *testing.T) {
 	m := testModel()
+	m.appTab = appOverviewSubTab
 	text := ansi.Strip(strings.Join(m.appFacts(m.servers[0].status.Apps[0], 80), "\n"))
-	if strings.Contains(text, "pending change") {
-		t.Fatalf("did not expect pending change banner: %s", text)
+	if strings.Contains(text, "Pending changes") {
+		t.Fatalf("did not expect pending change line: %s", text)
 	}
 
 	m.pendingChanges[m.selected] = pendingState{Kinds: []string{"env", "domains"}, Count: 2}
 	text = ansi.Strip(strings.Join(m.appFacts(m.servers[0].status.Apps[0], 80), "\n"))
-	if !strings.Contains(text, "2 pending changes (env, domains) — Restart to apply") {
-		t.Fatalf("expected pending changes banner from local state: %s", text)
+	if !strings.Contains(text, "Pending changes: env, domains") {
+		t.Fatalf("expected quiet pending changes line from local state: %s", text)
+	}
+	if !slices.ContainsFunc(m.appActions(), func(a detailAction) bool { return a.label == "Restart (apply 2)" }) {
+		t.Fatalf("expected Restart (apply 2) action, got %+v", m.appActions())
 	}
 	var sb strings.Builder
 	for _, row := range m.listLines(40) {
@@ -271,7 +309,64 @@ func TestAppFactsShowsPendingRestartBanner(t *testing.T) {
 	delete(m.pendingChanges, m.selected)
 	m.servers[0].status.Apps[0].NeedsRestart = true
 	text = ansi.Strip(strings.Join(m.appFacts(m.servers[0].status.Apps[0], 80), "\n"))
-	if !strings.Contains(text, "1 pending change (env) — Restart to apply") {
-		t.Fatalf("expected pending change banner from daemon status: %s", text)
+	if !strings.Contains(text, "Pending changes") {
+		t.Fatalf("expected pending change line from daemon status: %s", text)
+	}
+	if !slices.ContainsFunc(m.appActions(), func(a detailAction) bool { return a.label == "Restart (apply changes)" }) {
+		t.Fatalf("expected Restart (apply changes) action, got %+v", m.appActions())
+	}
+}
+
+func TestSubTabSnapshots(t *testing.T) {
+	m := testModel()
+	m.tab = appsTab
+	m.focusDetail = true
+	m.pendingChanges[m.selected] = pendingState{Kinds: []string{"env"}, Count: 1}
+	m.appEnv[m.selected] = &subCache[[]string]{
+		loaded: true,
+		value:  []string{"API_KEY", "DATABASE_URL"},
+	}
+	m.appDomains[m.selected] = &subCache[[]state.DomainView]{
+		loaded: true,
+		value:  []state.DomainView{{Domain: "stats.example.com", Service: "web"}},
+	}
+	m.appSettings[m.selected] = &subCache[state.AppSettings]{
+		loaded: true,
+		value: state.AppSettings{
+			Password: state.PasswordView{Enabled: true, User: "owner"},
+			Follow:   state.FollowView{Repo: "git@github.com:org/repo.git", Branch: "main"},
+			Networks: []state.NetworkView{{Name: "shared"}},
+		},
+	}
+
+	renderPane := func(sub appSubTab) string {
+		m.appTab = sub
+		m.actionIdx = 0
+		rows := m.sidePane(64)
+		var out strings.Builder
+		for _, r := range rows {
+			out.WriteString(ansi.Strip(r.text))
+			out.WriteByte('\n')
+		}
+		return out.String()
+	}
+
+	for _, tc := range []struct {
+		sub  appSubTab
+		name string
+		want []string
+	}{
+		{appOverviewSubTab, "Overview", []string{"Pending changes: env", "Overview", "Env", "Domains", "Restart (apply 1)"}},
+		{appEnvSubTab, "Env", []string{"API_KEY", "DATABASE_URL", "Set env", "Remove env: API_KEY"}},
+		{appDomainsSubTab, "Domains", []string{"stats.example.com", "Add domain", "Remove domain: stats.example.com"}},
+		{appSettingsSubTab, "Settings", []string{"owner", "shared", "Set password", "SQL", "Exec", "Compose", "Remove app"}},
+	} {
+		snap := renderPane(tc.sub)
+		t.Logf("\n=== App %s ===\n%s", tc.name, snap)
+		for _, w := range tc.want {
+			if !strings.Contains(snap, w) {
+				t.Errorf("%s snapshot missing %q:\n%s", tc.name, w, snap)
+			}
+		}
 	}
 }

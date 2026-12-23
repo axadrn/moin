@@ -118,7 +118,12 @@ func TestPartialRoutes(t *testing.T) {
 		{"/partials/servers/BAD_NAME", http.StatusBadRequest, ""},
 		{"/partials/apps/alpha/missing", http.StatusNotFound, ""},
 		{"/partials/apps/alpha/web", http.StatusOK, "Domains"},
+		{"/partials/apps/alpha/web?tab=overview", http.StatusOK, "Overview"},
+		{"/partials/apps/alpha/web?tab=env&body=1", http.StatusOK, "Env vars"},
+		{"/partials/apps/alpha/web?tab=domains&body=1", http.StatusOK, "Add domain"},
 		{"/partials/servers/alpha", http.StatusOK, "Tailscale SSH"},
+		{"/partials/servers/alpha?tab=overview", http.StatusOK, "Access"},
+		{"/partials/servers/alpha?tab=settings&body=1", http.StatusOK, "Danger zone"},
 	}
 	for _, tc := range cases {
 		req := httptest.NewRequest(http.MethodGet, "http://"+host+tc.path, nil)
@@ -136,5 +141,29 @@ func TestPartialRoutes(t *testing.T) {
 		if tc.code == http.StatusOK && strings.Contains(res.Body.String(), "<!doctype html>") {
 			t.Errorf("GET %s returned full document instead of fragment", tc.path)
 		}
+		if strings.Contains(tc.path, "body=1") && strings.Contains(res.Body.String(), "data-subtab-url=") {
+			t.Errorf("GET %s returned sub-tab header in body-only response", tc.path)
+		}
+	}
+
+	statusSvc.RecordPendingChange("alpha", "web", "env")
+	statusSvc.RecordPendingChange("alpha", "web", "domains")
+	req := httptest.NewRequest(http.MethodGet, "http://"+host+"/partials/apps/alpha/web?tab=overview", nil)
+	req.Host = host
+	req.AddCookie(cookies[0])
+	res := httptest.NewRecorder()
+	srv.ServeHTTP(res, req)
+	body := res.Body.String()
+	if !strings.Contains(body, "Restart · 2") {
+		t.Errorf("expected inline primary Restart · 2 button, got:\n%s", body)
+	}
+	if !strings.Contains(body, "Pending changes: env, domains") {
+		t.Errorf("expected quiet pending changes line, got:\n%s", body)
+	}
+	if strings.Contains(body, `data-state="waiting"`) {
+		t.Errorf("expected yellow pending alarm notice box to be removed, got:\n%s", body)
+	}
+	if strings.Count(body, "Restart · 2") != 1 {
+		t.Errorf("expected exactly one Restart button, got %d", strings.Count(body, "Restart · 2"))
 	}
 }

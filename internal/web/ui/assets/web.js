@@ -1,8 +1,10 @@
 (() => {
   const root = document.querySelector("[data-web-csrf]");
   if (!root) return;
-  if (location.search === "?refresh=1") {
-    history.replaceState(null, "", location.pathname);
+  if (location.search.includes("refresh=1")) {
+    const clean = new URL(location.href);
+    clean.searchParams.delete("refresh");
+    history.replaceState(null, "", clean.pathname + clean.search);
   }
   const csrf = root.dataset.webCsrf;
   let pageServer = root.dataset.pageServer || "";
@@ -10,6 +12,7 @@
   const binName = root.dataset.binaryName || "moin";
   const detailPane = document.getElementById("detail-pane");
   const sectionPane = document.getElementById("section-pane");
+  let pageSubTab = detailPane?.dataset.activeTab || new URLSearchParams(location.search).get("tab") || "overview";
   let detailAbort = null;
   let detailLazyAbort = null;
   let sectionAbort = null;
@@ -322,14 +325,24 @@
     return url.pathname + url.search;
   }
 
+  function withTabParam(rawUrl, tab) {
+    const url = new URL(rawUrl, location.origin);
+    url.searchParams.set("tab", tab || "overview");
+    return url.pathname + url.search;
+  }
+
   function activePartialUrl() {
+    const tab = detailPane?.dataset.activeTab || pageSubTab || "overview";
     const active = document.querySelector("[data-master-item][aria-current=\"true\"][data-partial-url]");
-    if (active?.dataset.partialUrl) return active.dataset.partialUrl;
+    if (active?.dataset.partialUrl) return withTabParam(active.dataset.partialUrl, tab);
     if (pageServer && pageApp) {
-      return "/partials/apps/" + encodeURIComponent(pageServer) + "/" + encodeURIComponent(pageApp);
+      return withTabParam(
+        "/partials/apps/" + encodeURIComponent(pageServer) + "/" + encodeURIComponent(pageApp),
+        tab,
+      );
     }
     if (pageServer) {
-      return "/partials/servers/" + encodeURIComponent(pageServer);
+      return withTabParam("/partials/servers/" + encodeURIComponent(pageServer), tab);
     }
     return "";
   }
@@ -1205,6 +1218,27 @@
       openConfirmModal(spec);
       return;
     }
+    const refreshLink = event.target.closest("a[href=\"?refresh=1\"]");
+    if (refreshLink && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+      event.preventDefault();
+      location.assign(refreshURL());
+      return;
+    }
+    const subTabLink = event.target.closest("a[data-subtab-url]");
+    if (
+      subTabLink &&
+      detailPane?.dataset.partialSwap === "true" &&
+      !event.defaultPrevented &&
+      event.button === 0 &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.shiftKey &&
+      !event.altKey
+    ) {
+      event.preventDefault();
+      selectSubTabLink(subTabLink, true);
+      return;
+    }
     const partialLink = event.target.closest("a[data-partial-url]");
     if (
       partialLink &&
@@ -1372,19 +1406,76 @@
     }
   }
 
+  function setSubTabCurrent(tab) {
+    pageSubTab = tab || "overview";
+    if (detailPane) detailPane.dataset.activeTab = pageSubTab;
+    for (const el of document.querySelectorAll("a[data-subtab-url]")) {
+      if (el.dataset.subtab === pageSubTab) el.setAttribute("aria-current", "page");
+      else el.removeAttribute("aria-current");
+    }
+  }
+
+  function showSubTabLoading(label) {
+    const body = detailPane?.querySelector("[data-subtab-body]");
+    if (!body) return;
+    const card = document.createElement("section");
+    card.className = "moin-card";
+    const head = document.createElement("div");
+    head.className = "moin-card-head";
+    const heading = document.createElement("h2");
+    heading.className = "moin-heading";
+    heading.textContent = label || "Loading";
+    head.appendChild(heading);
+    const row = document.createElement("div");
+    row.className = "moin-row";
+    row.dataset.gap = "2";
+    const dot = document.createElement("i");
+    dot.className = "moin-dot";
+    dot.dataset.state = "running";
+    const text = document.createElement("span");
+    text.className = "moin-small moin-muted";
+    text.textContent = "Loading " + (label || "details").toLowerCase() + "…";
+    row.append(dot, text);
+    card.append(head, row);
+    body.replaceChildren(card);
+  }
+
+  function selectSubTabLink(link, push) {
+    const subtabUrl = link.dataset.subtabUrl;
+    const tab = link.dataset.subtab || "overview";
+    if (!subtabUrl) return;
+    setSubTabCurrent(tab);
+    if (tab !== "overview") {
+      showSubTabLoading(link.textContent?.trim());
+    }
+    if (push) {
+      const nextUrl = new URL(location.href);
+      nextUrl.searchParams.set("tab", tab);
+      nextUrl.searchParams.delete("refresh");
+      history.pushState(
+        { partialUrl: subtabUrl, server: pageServer, app: pageApp, tab },
+        "",
+        nextUrl.pathname + nextUrl.search,
+      );
+    }
+    loadDetailPartial(subtabUrl);
+  }
+
   function selectPartialLink(link, push) {
     const partialUrl = link.dataset.partialUrl;
     if (!partialUrl) return;
+    const overviewUrl = withTabParam(partialUrl, "overview");
     setMasterCurrent(link);
+    setSubTabCurrent("overview");
     showDetailLoading(link);
     if (push) {
       history.pushState(
-        { partialUrl, server: pageServer, app: pageApp },
+        { partialUrl: overviewUrl, server: pageServer, app: pageApp, tab: "overview" },
         "",
         link.getAttribute("href"),
       );
     }
-    loadDetailPartial(partialUrl);
+    loadDetailPartial(overviewUrl);
   }
 
   window.addEventListener("popstate", (event) => {
@@ -1392,12 +1483,12 @@
     const state = event.state;
     if (state?.partialUrl) {
       const match = [...document.querySelectorAll("a[data-partial-url]")].find(
-        (el) => el.dataset.partialUrl === state.partialUrl,
+        (el) => el.dataset.itemServer === state.server && (el.dataset.itemApp || "") === (state.app || ""),
       );
       if (match) {
         setMasterCurrent(match);
-        showDetailLoading(match);
       }
+      setSubTabCurrent(state.tab || "overview");
       loadDetailPartial(state.partialUrl);
       return;
     }
@@ -1405,7 +1496,10 @@
       (el) => el.getAttribute("href") === location.pathname,
     );
     if (pathMatch) {
-      selectPartialLink(pathMatch, false);
+      const tab = new URLSearchParams(location.search).get("tab") || "overview";
+      setMasterCurrent(pathMatch);
+      setSubTabCurrent(tab);
+      loadDetailPartial(withTabParam(pathMatch.dataset.partialUrl, tab));
     }
   });
 

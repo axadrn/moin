@@ -39,6 +39,10 @@ var (
 	}
 
 	focusDetailKey = key{[]string{"enter", "right", "l"}, "enter → l", "open", (*model).enterDetail}
+	subTabKeys     = []key{
+		{[]string{"["}, "[", "prev section", (*model).prevSubTab},
+		{[]string{"]"}, "]", "next section", (*model).nextSubTab},
+	}
 
 	appKeys = []key{
 		{[]string{"r"}, "r", "restart", shortcut(1)},
@@ -63,12 +67,12 @@ var (
 		selectKey,
 		focusDetailKey,
 		{[]string{"/"}, "/", "commands", func(m *model, _ string) tea.Cmd { return m.openPalette() }},
-	}, appKeys, tabKeys)}
+	}, subTabKeys, appKeys, tabKeys)}
 	serversMode = mode{"Servers", slices.Concat([]key{
 		selectKey,
 		focusDetailKey,
 		{[]string{"/"}, "/", "commands", func(m *model, _ string) tea.Cmd { return m.openPalette() }},
-	}, tabKeys)}
+	}, subTabKeys, tabKeys)}
 	backupsMode = mode{"Backups", slices.Concat([]key{
 		selectKey,
 		focusDetailKey,
@@ -87,9 +91,11 @@ var (
 	detailMode = mode{"Detail", slices.Concat([]key{
 		{[]string{"up", "down", "k", "j"}, "↑↓ j k", "select", (*model).moveActionKey},
 		{[]string{"enter"}, "enter", "run", (*model).runDetailAction},
-		{[]string{"esc", "backspace", "left", "h"}, "esc backspace ← h", "back", (*model).backToMaster},
+		{[]string{"left", "h"}, "← h", "prev / back", (*model).detailLeftKey},
+		{[]string{"right", "l"}, "→ l", "next section", (*model).detailRightKey},
+		{[]string{"esc", "backspace"}, "esc backspace", "back", (*model).backToMaster},
 		{[]string{"/"}, "/", "commands", func(m *model, _ string) tea.Cmd { return m.openPalette() }},
-	}, tabKeys)}
+	}, subTabKeys, tabKeys)}
 	readingMode  = mode{"While it reads", slices.Concat([]key{scrollKey, findKey, backKey}, appKeys)}
 	changingMode = mode{"While it changes something", []key{
 		scrollKey,
@@ -177,6 +183,7 @@ func universalFooter(width int) []string {
 func detailFooter(width int) []string {
 	return terminal.KeyLines(width,
 		"↑/↓", "select",
+		"←/→", "tabs",
 		"enter", "run",
 		"esc", "back",
 		"/", "commands",
@@ -232,6 +239,69 @@ func (m *model) enterDetail(string) tea.Cmd {
 
 func (m *model) backToMaster(string) tea.Cmd {
 	m.focusDetail = false
+	return nil
+}
+
+func (m *model) shiftSubTab(delta int) tea.Cmd {
+	switch m.tab {
+	case appsTab:
+		n := len(appSubTabNames)
+		m.appTab = appSubTab((int(m.appTab) + delta + n) % n)
+		m.actionIdx = 0
+		return m.askTabData()
+	case serversTab:
+		n := len(serverSubTabNames)
+		m.serverTab = serverSubTab((int(m.serverTab) + delta + n) % n)
+		m.actionIdx = 0
+		return m.askTabData()
+	default:
+		return nil
+	}
+}
+
+func (m *model) prevSubTab(string) tea.Cmd {
+	return m.shiftSubTab(-1)
+}
+
+func (m *model) nextSubTab(string) tea.Cmd {
+	return m.shiftSubTab(1)
+}
+
+func (m *model) detailLeftKey(string) tea.Cmd {
+	switch m.tab {
+	case appsTab:
+		if m.appTab > 0 {
+			m.appTab--
+			m.actionIdx = 0
+			return m.askTabData()
+		}
+	case serversTab:
+		if m.serverTab > 0 {
+			m.serverTab--
+			m.actionIdx = 0
+			return m.askTabData()
+		}
+	}
+	return m.backToMaster("")
+}
+
+func (m *model) detailRightKey(string) tea.Cmd {
+	switch m.tab {
+	case appsTab:
+		if int(m.appTab) < len(appSubTabNames)-1 {
+			m.appTab++
+			m.actionIdx = 0
+			return m.askTabData()
+		}
+		return nil
+	case serversTab:
+		if int(m.serverTab) < len(serverSubTabNames)-1 {
+			m.serverTab++
+			m.actionIdx = 0
+			return m.askTabData()
+		}
+		return nil
+	}
 	return nil
 }
 
