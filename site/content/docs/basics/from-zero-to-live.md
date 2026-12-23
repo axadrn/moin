@@ -8,7 +8,8 @@ order: 1
 No server yet. No idea where to start. This page takes you from nothing to a live app with checked backups, step by step. Every step links to the page that explains it.
 
 ```text
-rent → key → install → add the server → deploy → close SSH → domain → secure → bucket → restore → watch
+rent → key → install → add the server → deploy → close SSH
+     → domain → secure → bucket → restore → watch
 ```
 
 ## 1. Rent a server

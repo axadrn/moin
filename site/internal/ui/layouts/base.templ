@@ -34,7 +34,7 @@ templ Base(props ...SEOProps) {
 			<link href={ components.AssetURL("/assets/components/css/components.css") } rel="stylesheet"/>
 			<link href={ components.AssetURL("/assets/css/site.css") } rel="stylesheet"/>
 			<meta name="htmx-config" content={ `{"inlineScriptNonce":"` + templ.GetNonce(ctx) + `"}` }/>
-			<script src={ components.AssetURL("/assets/js/htmx-4.0.0.min.js") }></script>
+			<script nonce={ templ.GetNonce(ctx) } src={ components.AssetURL("/assets/js/htmx-4.0.0.min.js") }></script>
 			<script defer nonce={ templ.GetNonce(ctx) } src={ components.AssetURL("/assets/components/js/components.js") }></script>
 			<script defer nonce={ templ.GetNonce(ctx) } src={ components.AssetURL("/assets/js/site.js") }></script>
 			<script type="speculationrules" nonce={ templ.GetNonce(ctx) }>

@@ -76,17 +76,13 @@ func Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) tem
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = components.Icon("chevron-right").Render(ctx, templ_7745c5c3_Buffer)
-				if templ_7745c5c3_Err != nil {
-					return templ_7745c5c3_Err
-				}
-				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<span>Menu</span>")
+				templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 2, "<i class=\"moin-icon moin-icon-chevron-right\" data-size=\"s\"></i> <span>Menu</span>")
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}
 				return nil
 			})
-			templ_7745c5c3_Err = components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-docs-open": "docs-nav", "aria-controls": "docs-nav", "aria-expanded": "false"}}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var3), templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = components.Button(components.ButtonProps{Compact: true, Quiet: true, Attrs: templ.Attributes{"data-docs-open": "docs-nav", "aria-controls": "docs-nav", "aria-expanded": "false"}}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var3), templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -354,7 +350,7 @@ func Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) tem
 		templ_7745c5c3_Err = layouts.Home(layouts.SEOProps{
 			Title:        page.Title + " · Docs",
 			Description:  page.Description,
-			Path:         middleware.URLPath(ctx),
+			Path:         docsPageURL(page),
 			MarkdownPath: docsMarkdownURL(page),
 		}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {

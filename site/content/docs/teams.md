@@ -33,7 +33,7 @@ Removing a key blocks future logins, not secrets someone already saw. Rotate in 
 5. Rotate registry tokens with `moin registry add <registry> <user> --server my-server`.
 6. Refresh the moin cloud token with `moin cloud connect --server my-server`.
 7. Remove them from your Tailscale tailnet.
-8. Sign their laptop out of moin cloud with `moin cloud logout` (or revoke its CLI session). See [Sessions](/docs/cloud#sessions).
+8. Sign their laptop out of moin cloud with `moin cloud logout`. See [Sessions](/docs/cloud#sessions).
 
 ## Ship without root
 

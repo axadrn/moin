@@ -115,7 +115,7 @@ You defend and hold us harmless from claims by others, and the costs that come w
 
 You can stop using moin at any time. Your apps keep running on your servers; moin on them stays until you remove it.
 
-To leave moin cloud, cancel your subscription in the billing portal and disconnect your servers with `moin cloud disconnect --server <server>`. A disconnected server no longer reports and sends no backups. You can delete your account at any time in moin cloud's Settings. Backups younger than 14 days stay locked until they are 14 days old, then they expire by themselves.
+To leave moin cloud, cancel your subscription in the billing portal and disconnect your servers with `moin cloud disconnect --server <server>`. A disconnected server no longer reports and sends no backups. To delete your account and workspace at any time, write to [{{support_email}}](mailto:{{support_email}}). Backups younger than 14 days stay locked until they are 14 days old, then they expire by themselves.
 
 If we ever end moin cloud, we tell you by mail in good time, keep your backups long enough for you to restore them, and refund the unused part of any prepaid period.
 

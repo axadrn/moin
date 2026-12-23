@@ -22,14 +22,14 @@ templ Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) {
 	@layouts.Home(layouts.SEOProps{
 		Title:        page.Title + " · Docs",
 		Description:  page.Description,
-		Path:         middleware.URLPath(ctx),
+		Path:         docsPageURL(page),
 		MarkdownPath: docsMarkdownURL(page),
 	}) {
 		@templ.Raw(docsJSONLD(page, middleware.RenderConfig(ctx).AppURL))
 		<main class="moin-page moin-docs-page">
 			<div class="moin-docs-bar">
-				@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-docs-open": "docs-nav", "aria-controls": "docs-nav", "aria-expanded": "false"}}) {
-					@components.Icon("chevron-right")
+				@components.Button(components.ButtonProps{Compact: true, Quiet: true, Attrs: templ.Attributes{"data-docs-open": "docs-nav", "aria-controls": "docs-nav", "aria-expanded": "false"}}) {
+					<i class="moin-icon moin-icon-chevron-right" data-size="s"></i>
 					<span>Menu</span>
 				}
 			</div>

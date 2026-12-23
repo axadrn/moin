@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/axadrn/moin/site/internal/model"
 )
@@ -13,6 +14,7 @@ var docsGroups = []string{"Docs", "Basics", "Guides"}
 type Docs struct {
 	files  fs.FS
 	live   bool
+	mu     sync.RWMutex
 	groups []model.DocGroup
 }
 
@@ -21,9 +23,31 @@ func NewDocs(files fs.FS, live bool) *Docs {
 }
 
 func (s *Docs) Groups() ([]model.DocGroup, error) {
-	if s.groups != nil && !s.live {
-		return s.groups, nil
+	if !s.live {
+		s.mu.RLock()
+		cached := s.groups
+		s.mu.RUnlock()
+		if cached != nil {
+			return cached, nil
+		}
 	}
+	kept, err := s.loadGroups()
+	if err != nil {
+		return nil, err
+	}
+	if s.live {
+		return kept, nil
+	}
+	s.mu.Lock()
+	if s.groups == nil {
+		s.groups = kept
+	}
+	cached := s.groups
+	s.mu.Unlock()
+	return cached, nil
+}
+
+func (s *Docs) loadGroups() ([]model.DocGroup, error) {
 	parser := NewParser()
 	groups := make([]model.DocGroup, len(docsGroups)+1)
 	for i, title := range docsGroups {
@@ -55,7 +79,6 @@ func (s *Docs) Groups() ([]model.DocGroup, error) {
 			kept = append(kept, group)
 		}
 	}
-	s.groups = kept
 	return kept, nil
 }
 

@@ -61,17 +61,17 @@ Where a step says "Go code", it has no shell command. moin does it itself.
 | `moin command` | What it does | What runs, natively |
 | --- | --- | --- |
 | `moin env` | Lists the names, never a value | Server: reads the keys of `apps/my-app/app.env`. Go code |
-| `moin env set API_KEY` | Sets one value | Server: rewrites `apps/my-app/app.env`, then the same restart as `moin app restart` when the app is live |
+| `moin env set API_KEY` | Sets one value | Server: rewrites `apps/my-app/app.env` and records a pending change in `app.json` without restarting. Run `moin app restart` to apply |
 | `moin env set --file .env` | Sets each name of a file | The same, for every name in the file |
-| `moin env rm API_KEY` | Removes one | The same file edit and restart |
+| `moin env rm API_KEY` | Removes one | The same file edit without restarting. Run `moin app restart` to apply |
 
 ## domain
 
 | `moin command` | What it does | What runs, natively |
 | --- | --- | --- |
 | `moin domain` | Lists domains | Server: reads `apps/my-app/app.json`. Go code |
-| `moin domain add example.com` | Adds a domain, certificate follows | Server: saves the domain in `apps/my-app/app.json`, runs an apply deploy, and writes `/var/lib/moin/routes/my-app.yml` (Go code). Traefik watches that folder, no reload. Let's Encrypt over the HTTP challenge, stored in `/var/lib/moin/traefik/acme.json` |
-| `moin domain rm example.com` | Removes it | The same, one domain less |
+| `moin domain add example.com` | Adds a domain, certificate follows | Server: saves the domain in `apps/my-app/app.json` and records a pending change without restarting. Run `moin app restart` to write `/var/lib/moin/routes/my-app.yml` (Go code); Traefik watches that folder, no reload. Let's Encrypt over the HTTP challenge, stored in `/var/lib/moin/traefik/acme.json` |
+| `moin domain rm example.com` | Removes it | The same, one domain less, applied on `moin app restart` |
 
 ## network
 
@@ -141,8 +141,8 @@ Where a step says "Go code", it has no shell command. moin does it itself.
 | `moin command` | What it does | What runs, natively |
 | --- | --- | --- |
 | `moin password` | Which apps ask for a password | Server: reads `app.json`. Go code |
-| `moin password set --app my-app` | Asks every visitor for a password | Server: Go code hashes it with bcrypt, saves it in `app.json`, writes a `basicAuth` rule into `routes/my-app.yml`, and runs an apply deploy. Traefik applies it |
-| `moin password rm --app my-app` | Lets everyone in | Server: runs an apply deploy, removes the hash from `app.json` and the `basicAuth` rule from `routes/my-app.yml` |
+| `moin password set --app my-app` | Asks every visitor for a password | Server: Go code hashes it with bcrypt, saves it in `apps/my-app/app.json`, and records a pending change without restarting. Run `moin app restart` to write the `basicAuth` rule into `routes/my-app.yml` for Traefik |
+| `moin password rm --app my-app` | Lets everyone in | Server: removes the hash from `apps/my-app/app.json` and records a pending change without restarting. Run `moin app restart` to remove the `basicAuth` rule from `routes/my-app.yml` |
 
 ## catalog
 
