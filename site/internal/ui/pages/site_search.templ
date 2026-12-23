@@ -35,12 +35,16 @@ func FindSite(groups []model.DocGroup, apps []model.CatalogEntry, query string, 
 
 func FindDocs(groups []model.DocGroup, query string, limit int) []SiteHit {
 	var pages, sections []SiteHit
+	empty := strings.TrimSpace(query) == ""
 	for _, group := range groups {
 		for _, page := range group.Pages {
+			if empty && page.Hidden {
+				continue
+			}
 			if matches(query, page.Title) {
 				pages = append(pages, SiteHit{page.Title, group.Title, docsPageURL(page)})
 			}
-			if strings.TrimSpace(query) == "" {
+			if empty {
 				continue
 			}
 			for _, heading := range page.Headings {

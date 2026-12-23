@@ -1,8 +1,9 @@
 ---
 title: "What is a server"
+nav: "Servers"
 description: "A server is a computer that never sleeps. A VPS is a slice of a big one that you rent. What to pick. What it costs."
 group: "Basics"
-order: 1
+order: 2
 ---
 
 A server is a computer. It sits in a data center, not on your desk. It is always on. It has an address on the internet, so anyone can reach it.

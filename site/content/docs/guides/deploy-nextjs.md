@@ -3,7 +3,7 @@ title: "How to deploy a Next.js app to your own server"
 nav: "Next.js"
 description: "From create-next-app to a live app with HTTPS on your own server. No Dockerfile. No change to your code. One command."
 group: "Guides"
-order: 6
+order: 1
 section: "Starters"
 date: "2026-12-18"
 ---

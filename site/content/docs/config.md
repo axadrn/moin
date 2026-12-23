@@ -1,8 +1,9 @@
 ---
 title: "Server config"
+nav: "Config"
 description: "/etc/moin/config.yml key by key: name, cloud, alerts, bucket, backup_key, backups, mounts, server_access, security."
-group: "Reference"
-order: 3
+group: "Docs"
+order: 10
 ---
 
 Each server has one root-only config file: `/etc/moin/config.yml`. Commands edit it for you and preserve your comments. Only `mounts` and `server_access` are edited by hand.

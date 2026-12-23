@@ -1,8 +1,9 @@
 ---
 title: "FAQ"
+nav: "FAQ"
 description: "Short answers about moin, requirements, security, backups, moin cloud, and the license."
-group: "Reference"
-order: 5
+group: "Docs"
+order: 12
 ---
 
 ## What is moin?
@@ -11,19 +12,19 @@ Deploy anything, lose nothing. One binary deploys your app over SSH, encrypts ba
 
 ## Is there a dashboard?
 
-No web dashboard on your server and no SaaS dashboard on moin.run. You get the CLI (`--json` for scripts and agents), the 5-tab TUI (moin), and the local 127.0.0.1 web UI (moin web) on your laptop. [CLI](/docs/cli)
+No web dashboard runs on your server, and there is no SaaS dashboard on `moin.run`. You get the CLI (`--json` for scripts and agents), the 5-tab TUI (`moin`), and the local `127.0.0.1` web UI (`moin web`) on your laptop. See [CLI, TUI & Web UI](/docs/interfaces).
 
 ## Do I need an account?
 
-No. Only the optional headless moin cloud API (api.moin.run) uses an account. [moin cloud](/docs/cloud)
+No. Only the optional headless moin cloud API (`api.moin.run`) uses an account. See [moin cloud](/docs/cloud).
 
 ## Who tells me when my server dies?
 
-moin cloud (api.moin.run) sends silence alerts and 1-minute domain uptime checks. Without it, point any uptime monitor at your domains—everything on your server stays free and open source. [Without moin cloud](/docs/cloud#without-moin-cloud)
+moin cloud (`api.moin.run`) sends silence alerts and 1-minute domain uptime checks. Without it, point any uptime monitor at your domains. Everything on your server stays free and open source. See [Without moin cloud](/docs/cloud#without-moin-cloud).
 
 ## Do I need Docker?
 
-Not on your computer—moin installs Docker 28+ on your server automatically. You only need local Docker to push a local image with `--image my-app:dev`.
+Not on your computer. moin installs Docker 28+ on your server automatically. You only need local Docker to push a local image with `--image my-app:dev`.
 
 ## Which servers work?
 
@@ -39,48 +40,50 @@ Not to start. Apps get `https://<app>.<ip>.sslip.io` automatically (except behin
 
 ## Where is my data?
 
-On your server under `/var/lib/moin/apps/<app>/volumes` and Docker named volumes. Backups live in your S3 bucket and/or moin cloud.
+On your server under `/var/lib/moin/apps/<app>/volumes` and Docker named volumes. Backups live in your S3 bucket, moin cloud, or both.
 
 ## Can a hacked server delete my backups?
 
-Only if your bucket is unlocked. [Lock your bucket](/docs/backups#lock-your-bucket) or enable [moin cloud backups](/docs/cloud#a-backup-your-server-cant-delete) (append-only, 14-day lock).
+Only if your bucket is unlocked. [Lock your bucket](/docs/backups#lock-your-bucket) or enable [moin cloud backups](/docs/cloud#a-backup-your-server-cant-delete), which are append-only with a 14-day lock.
 
 ## Does moin back up my files?
 
-No—databases only: SQLite, Postgres, MySQL, MariaDB, MongoDB, and ClickHouse. [Backups](/docs/backups)
+No. It backs up databases only: SQLite, Postgres, MySQL, MariaDB, MongoDB, and ClickHouse. See [Backups](/docs/backups).
 
-## Does changing an env var restart my app?
+## Do env, domain, or password changes restart my app?
 
-No. `moin env set` and `moin env rm` save changes without restarting automatically, and prompt you to run `moin app restart` when you are ready. [Env vars](/docs/deploy#env-vars)
+No. Changes to `env`, `domain`, and `password` save immediately without auto-restarting. moin shows a pending-changes count in the CLI, the TUI, and `moin web` until you run `moin app restart`. See [Pending changes](/docs/deploy#pending-changes).
 
 ## Can my team deploy?
 
-Yes. Add SSH keys with `moin key add anna.pub --name anna --server my-server`, or let people deploy via protected Git branches with `moin follow`. [The team](/docs/security#the-team)
+Yes. Add SSH keys with `moin key add anna.pub --name anna --server my-server`, or let people deploy via protected Git branches with `moin follow`. See [Teams & Agents](/docs/teams).
 
 ## Can an AI agent use it?
 
-Yes, straight through the CLI with `--json`, `--yes`, and `CI=1`. [AI agents](/docs/cli#ai-agents)
+Yes, straight through the CLI with `--json`, `--yes`, and `CI=1`. See [Agents](/docs/teams#agents).
 
 ## How is moin different from Dokploy, Coolify, or Kamal?
 
-Dokploy and Coolify run dashboards holding SSH keys to your servers. Kamal runs over SSH for multi-server deploys without built-in backups. moin keeps zero admin ports, isolates Traefik without the Docker socket, encrypts and restore-checks backups every day, and offers headless silence alerts. [Security table](/docs/security) · [Full sourced comparison](/compare)
+Dokploy and Coolify run dashboards holding SSH keys to your servers. Kamal runs over SSH for multi-server deploys without built-in backups.
+
+moin keeps zero admin ports, isolates Traefik without the Docker socket, encrypts and restore-checks backups every day, and offers headless silence alerts. See [Security](/docs/security) and the [full sourced comparison](/compare).
 
 ## Does my server update by itself?
 
-Never. Run `moin update` when you decide. [Updates](/docs/security#updates)
+Never. Run `moin update` when you decide. See [Updates](/docs/security#updates).
 
 ## Is moin open source?
 
-Yes—Apache-2.0 at [github.com/axadrn/moin](https://github.com/axadrn/moin).
+Yes, Apache-2.0 at [github.com/axadrn/moin](https://github.com/axadrn/moin).
 
 ## Is there a desktop widget?
 
-Yes, for Omarchy Linux: [github.com/axadrn/omarchy-moin](https://github.com/axadrn/omarchy-moin).
+Yes, for Omarchy Linux at [github.com/axadrn/omarchy-moin](https://github.com/axadrn/omarchy-moin).
 
 ## Can I contribute?
 
-Open an issue first (typos/broken links don't need one). A merged PR earns a [year of moin cloud free](https://github.com/axadrn/moin/discussions/178). See [CONTRIBUTING.md](https://github.com/axadrn/moin/blob/main/CONTRIBUTING.md).
+Open an issue first (typos and broken links do not need one). A merged PR earns a [year of moin cloud free](https://github.com/axadrn/moin/discussions/178). See [CONTRIBUTING.md](https://github.com/axadrn/moin/blob/main/CONTRIBUTING.md).
 
 ## Why the name?
 
-**moin** /mɔɪn/ is Hamburg for hello, at any hour. Hamburg is a container port; moin ships your containers to your servers.
+moin (`/mɔɪn/`) is Hamburg for hello, at any hour. Hamburg is a container port; moin ships your containers to your servers.

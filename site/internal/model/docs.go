@@ -6,6 +6,7 @@ type DocPage struct {
 	Slug        string
 	Group       string
 	Order       int
+	Hidden      bool
 	Description string
 	Content     string
 	HTMLContent string

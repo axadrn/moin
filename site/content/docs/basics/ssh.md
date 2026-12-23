@@ -1,8 +1,9 @@
 ---
 title: "SSH and keys"
+nav: "SSH"
 description: "SSH is how your computer logs in to your server. Make a key. Give the server its public half. moin server add gives it a name."
 group: "Basics"
-order: 3
+order: 4
 ---
 
 SSH is a safe line from your computer to your server. Everything on it is encrypted. moin sends every command over it.

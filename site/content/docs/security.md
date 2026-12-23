@@ -1,56 +1,56 @@
 ---
 title: "Security"
+nav: "Security"
 description: "Four simple rules, a factual comparison against Dokploy, Coolify, and Kamal, and every technical detail of how moin locks down your server."
-group: "Run"
-order: 4
+group: "Docs"
+order: 5
 ---
 
 Every open port is a door. Every dashboard holding SSH keys is a master key to all your servers.
 
-moin follows **four simple rules**:
+moin follows four simple rules.
 
-1. **No web panel on your server.** moin web runs only on your laptop (127.0.0.1) with a one-time token and strict CSRF/CSP. Zero admin ports open on your server.
-2. **Two one-way roads.** Commands go from the CLI to your server over SSH. Reports go from the daemon to moin cloud (api.moin.run). moin cloud can never command your server (one exception: a single encrypted backup PUT URL).
-3. **Closed doors & isolated proxy.** Tailscale closes port 22. Cloudflare Tunnel closes ports 80 and 443. Traefik has no Docker socket, reads routes read-only, and every app gets its own network.
-4. **Backups a hacked server can't read or delete.** Encrypted with age (post-quantum ML-KEM-768 + X25519) before leaving the server. Bucket lock or append-only moin cloud, restored and checked every day.
+1. There is no web panel on your server. `moin web` runs only on your laptop (`127.0.0.1`) with a one-time token and strict CSRF/CSP, leaving zero admin ports open on your server.
+2. There are two one-way roads. Commands go from the CLI to your server over SSH, and reports go from the daemon to moin cloud (`api.moin.run`). moin cloud can never command your server, with one exception: a single encrypted backup PUT URL.
+3. Doors stay closed and the proxy stays isolated. Tailscale closes port 22, Cloudflare Tunnel closes ports 80 and 443, and Traefik has no Docker socket and reads routes read-only.
+4. A hacked server cannot read or delete your backups. Every copy is encrypted with post-quantum age (ML-KEM-768 + X25519) before leaving the server, protected by a bucket lock or append-only moin cloud storage, and restored and checked every day.
 
 ## Side by side: moin vs Dokploy vs Coolify vs Kamal
 
-Every cell below comes from our sourced comparison—see [/compare](/compare) for every citation, link, and uncloud/Dokku rows.
+Every cell below comes from our sourced comparison. See [/compare](/compare) for every citation, link, and the uncloud and Dokku rows.
 
 | Security check | moin | Dokploy | Coolify | Kamal |
 | --- | --- | --- | --- | --- |
-| **Who can command your server** | You, over SSH (moin cloud cannot) | Whoever runs Dokploy (SSH key, often root) | Whoever runs Coolify (keeps SSH private key) | Who has SSH |
-| **Open ports** | 80 & 443; **none** with tunnel | 3000 & SSH (+ 80/443) | 8000, 6001, 6002 & SSH (+ 80/443) | SSH (22) |
-| **Proxy Docker socket** | No Docker access | Yes (read-write on recreate) | Yes (read-only still full API) | No Docker access |
-| **Blast radius of a break-in** | That one server | Every remote server | Every server it manages | That one server |
-| **Encrypted backups** | Always (age, post-quantum) | Not documented | Not documented | No backups |
-| **Un-deletable backups** | Bucket lock or moin cloud | Its key can delete | Its key can delete | No backups |
-| **Signed releases, checked** | Yes (Ed25519 + SHA-256) | Not checked | Not checked | Not documented |
-| **Security advisories (2 yrs)** | None | 135 (64 critical, 45 high, 24 med, 2 low) | 70 (21 critical, 26 high, 15 med, 8 low) | None (2 for kamal-proxy) |
+| Who can command your server | You, over SSH (moin cloud cannot) | Whoever runs Dokploy (SSH key, often root) | Whoever runs Coolify (keeps SSH private key) | Who has SSH |
+| Open ports | 80 & 443; none with tunnel | 3000 & SSH (+ 80/443) | 8000, 6001, 6002 & SSH (+ 80/443) | SSH (22) |
+| Proxy Docker socket | No Docker access | Yes (read-write on recreate) | Yes (read-only still full API) | No Docker access |
+| Blast radius of a break-in | That one server | Every remote server | Every server it manages | That one server |
+| Encrypted backups | Always (age, post-quantum) | Not documented | Not documented | No backups |
+| Un-deletable backups | Bucket lock or moin cloud | Its key can delete | Its key can delete | No backups |
+| Signed releases, checked | Yes (Ed25519 + SHA-256) | Not checked | Not checked | Not documented |
+| Security advisories (2 yrs) | None | 135 (64 critical, 45 high, 24 med, 2 low) | 70 (21 critical, 26 high, 15 med, 8 low) | None (2 for kamal-proxy) |
 
 ## Who can command your server
 
-Only someone who can SSH to your server as root. Nobody else.
+Only someone who can SSH to your server as root can command it. Nobody else can.
 
-- Not moin cloud, not us. moin cloud only receives reports and encrypted backups.
-- The daemon acts on nothing moin cloud answers, with one exception: after a backup, moin cloud returns one pre-signed HTTPS PUT URL to a public address. The daemon uploads once and follows no redirects.
-- Non-root SSH users need passwordless sudo and hold the same power as root.
-- With `moin follow`, whoever can push to the followed branch or image tag can deploy too. [Deploy from CI](/docs/deploy#deploy-from-ci)
+moin cloud cannot, and we cannot. It only receives reports and encrypted backups. The daemon acts on nothing moin cloud returns, with one exception: after a backup, moin cloud hands back one pre-signed HTTPS PUT URL to a public address, and the daemon uploads once without following redirects.
+
+Non-root SSH users need passwordless sudo and hold the same power as root. With `moin follow`, whoever can push to the followed branch or image tag can deploy too. See [Deploy from CI](/docs/deploy#deploy-from-ci).
 
 ## The local web UI
 
-moin web runs only on your laptop and disappears when you exit. No port opens on your server and no keys leave your machine.
+`moin web` runs only on your laptop and disappears when you exit. No port opens on your server and no keys leave your machine.
 
-- Binds strictly to 127.0.0.1 on a random free port (no 0.0.0.0 flag).
-- Prints a one-time token URL; first load swaps it for an HttpOnly, SameSite=Strict cookie and strips it from the URL. Replays return 403.
-- Rejects any Host header other than `127.0.0.1:<port>` (blocks DNS rebinding).
-- Requires matching Origin, `Sec-Fetch-Site: same-origin` (when sent), and a per-session CSRF header on every POST. No CORS headers.
-- Runs commands by spawning the local moin CLI with the same question pipe as the TUI, under a strict nonce-based CSP.
+It binds strictly to `127.0.0.1` on a random free port with no `0.0.0.0` option. The first visit exchanges a one-time URL token for an `HttpOnly`, `SameSite=Strict` cookie and strips the token from the URL. Replays return `403`.
+
+Requests with any `Host` header other than `127.0.0.1:<port>` are rejected to block DNS rebinding. Every POST requires a matching `Origin`, `Sec-Fetch-Site: same-origin` when sent, and a per-session CSRF header. No CORS headers are sent.
+
+Commands run by spawning the local `moin` CLI with the same question pipe as the TUI, under a strict nonce-based CSP.
 
 ## The team
 
-Your team is the SSH public keys in `/root/.ssh/authorized_keys`. No moin accounts, no roles. [Teams](/docs/teams)
+Your team is the SSH public keys in `/root/.ssh/authorized_keys`. There are no moin accounts and no roles. See [Teams & Agents](/docs/teams).
 
 ```bash
 moin key --server my-server
@@ -58,9 +58,9 @@ moin key add anna.pub --name anna --server my-server
 moin key rm anna --server my-server
 ```
 
-- `moin key add` accepts plain public keys only (no options, never private keys).
-- `moin key rm` uses SSH's own parser, asks first, and never removes root's last plain key.
-- With Tailscale, your tailnet ACLs also govern who can reach port 22.
+`moin key add` accepts plain public keys only (no options, never private keys). `moin key rm` uses SSH's own parser, asks first, and never removes root's last plain key.
+
+With Tailscale enabled, your tailnet ACLs also govern who can reach port 22.
 
 ## SSH only over Tailscale
 
@@ -70,21 +70,27 @@ A fresh server answers SSH on public port 22. Right after the first deploy, moin
 ? Close public SSH, only Tailscale from now on? [y/N]
 ```
 
-1. moin installs and joins Tailscale (auth key or login link).
-2. It opens a new SSH session over Tailscale and checks the host key matches.
-3. Only then it closes public port 22—after setting a 2-minute guard timer that reopens port 22 automatically.
-4. A second Tailscale SSH session runs `moin here secure confirm` to disarm the guard. If it never arrives, port 22 opens back up by itself.
-5. moin saves the server's `100.x.y.z` tailnet address in `~/.config/moin/servers` and prints the snippet for your `~/.ssh/config`.
+moin installs and joins Tailscale using an auth key or login link, opens a new SSH session over Tailscale, and checks that the host key matches. Only then does it close public port 22, after setting a 2-minute guard timer that reopens port 22 automatically.
 
-Tailscale needs to be installed and logged in on your computer first (on Mac, use the installer from [tailscale.com/download](https://tailscale.com/download), not the App Store version).
+A second Tailscale SSH session runs `moin here secure confirm` to disarm the guard. If it never arrives, port 22 opens back up by itself. moin saves the server's `100.x.y.z` tailnet address in `~/.config/moin/servers` and prints the snippet for your `~/.ssh/config`.
 
-- Tailscale keeps 41641/udp open for direct connections.
-- Disable key expiry for server machines in the Tailscale admin console (or tag them). moin alerts two weeks before a key expires.
-- Said no? moin shows a `!` line until you run `moin server secure --server my-server`.
+Install Tailscale and sign in on your computer first. On macOS, use the installer from [tailscale.com/download](https://tailscale.com/download), not the App Store version.
+
+Tailscale keeps `41641/udp` open for direct connections. Disable key expiry for server machines in the Tailscale admin console (or tag them); moin alerts two weeks before a key expires. If you say no during setup, moin keeps showing a `!` line until you run `moin server secure --server my-server`.
 
 ## Tailnet Lock
 
-Turn on [Tailnet Lock](https://tailscale.com/kb/1226/tailnet-lock). Then a new device joins your tailnet only when one of your own devices signs it—not even Tailscale can add one.
+Turn on [Tailnet Lock](https://tailscale.com/kb/1226/tailnet-lock) so a new device can join your tailnet only when one of your own devices signs it. Not even Tailscale can add one without your signature.
+
+## No open ports
+
+Most servers can close every inbound port and still deploy, accept SSH, and serve visitors. Inbound connections start from outside; outbound connections start from your server, and nobody can initiate a session with a machine that only dials out.
+
+By hand on a plain VPS, you install Tailscale with `tailscale up --ssh`, deny incoming traffic in `ufw` while allowing `tailscale0`, and route web traffic through a Cloudflare Tunnel. Watch out for Docker's trap: a published port like `ports: "5432:5432"` bypasses `ufw` because Docker writes its own iptables rules first, so bind local ports to `127.0.0.1` or omit `ports` altogether.
+
+moin automates all of this for you. `moin server secure --server my-server` moves SSH onto Tailscale, optionally connects a Cloudflare Tunnel, and locks everything else down with nftables rules that Docker cannot bypass.
+
+See also [How one server ended up with no open ports](https://axeladrian.com/blog/no-open-ports).
 
 ## Cloudflare Tunnel and the firewall
 
@@ -92,13 +98,13 @@ Turn on [Tailnet Lock](https://tailscale.com/kb/1226/tailnet-lock). Then a new d
 moin server secure --server my-server
 ```
 
-Closes public SSH as above, then asks for a Cloudflare Tunnel token (in the Cloudflare dashboard under Networks, Tunnels, Cloudflared). Press Enter to skip the tunnel and keep ports 80 and 443 open.
+This closes public SSH as above, then asks for a Cloudflare Tunnel token (from the Cloudflare dashboard under Networks, Tunnels, Cloudflared). Press Enter to skip the tunnel and keep ports 80 and 443 open.
 
-- **Web via Cloudflare Tunnel.** Ports 80 and 443 close. Route each Public Hostname to `http://moin-traefik:8080`.
-- **Zero open TCP ports.** moin's nftables table drops everything else, including published Docker ports like 5432 (Docker can't bypass it).
-- **Self-healing every minute.** The daemon compares live firewall rules against `/etc/moin/config.yml` and restores them if altered. `/etc/moin/firewall.nft` loads at boot before the network comes up.
-- **Note the trade-off:** Cloudflare sees traffic it proxies, and `*.sslip.io` requires ports 80 and 443.
-- Turn the tunnel off anytime: `moin server secure --server my-server --tunnel off`.
+With a tunnel enabled, ports 80 and 443 close and you route each Public Hostname to `http://moin-traefik:8080`. moin's nftables table drops everything else, including published Docker ports like 5432.
+
+The daemon compares live firewall rules against `/etc/moin/config.yml` every minute and restores them if altered. `/etc/moin/firewall.nft` loads at boot before the network comes up.
+
+Keep the trade-off in mind: Cloudflare sees traffic it proxies, and `*.sslip.io` requires ports 80 and 443. You can turn the tunnel off anytime with `moin server secure --server my-server --tunnel off`.
 
 ### A server without apps
 
@@ -106,60 +112,57 @@ Closes public SSH as above, then asks for a Cloudflare Tunnel token (in the Clou
 
 ## The proxy
 
-Traefik faces the internet, so moin gives it the minimum possible access:
+Traefik faces the internet, so moin gives it the minimum possible access. It mounts no Docker socket and cannot talk to Docker.
 
-- **No Docker socket.** It cannot talk to Docker.
-- **Read-only routes.** Reads `/var/lib/moin/routes/<app>.yml`, written by moin on deploy.
-- **Writes only certificates** inside `/var/lib/moin/traefik`.
-- **No secrets.** App passwords are bcrypt hashes; it never sees env vars or app data.
+It reads routes read-only from `/var/lib/moin/routes/<app>.yml`, written by moin on deploy, and writes only certificates inside `/var/lib/moin/traefik`. App passwords are bcrypt hashes, and Traefik never sees env vars or app data.
 
-Each app also gets its own Docker network. Apps can't talk directly unless you join them with `moin network add`. The proxy joins only networks for apps with domains—never user-created networks—and only `moin-cloudflared` shares `moin-proxy` with it.
+Each app gets its own Docker network. Apps cannot talk directly unless you join them with `moin network add`. The proxy joins only networks for apps with domains—never user-created networks—and only `moin-cloudflared` shares `moin-proxy` with it.
 
 ## A second wall
 
-Put your provider's cloud firewall in front of the server for defense in depth:
-
-- Allow Tailscale (41641/udp) and ping.
-- Allow nothing else with a Cloudflare Tunnel, or TCP 80 and 443 without one.
+Put your provider's cloud firewall in front of the server for defense in depth. Allow Tailscale (`41641/udp`) and ping, and allow nothing else with a Cloudflare Tunnel (or TCP 80 and 443 without one).
 
 ## The way back in
 
-Lost your laptop or tailnet? Open your provider's web console as root and run:
+If you lose your laptop or tailnet, open your provider's web console as root and run:
 
 ```bash
 /usr/local/bin/moin daemon unlock
 ```
 
-It opens public port 22 and starts sshd if stopped. If `/etc/moin/config.yml` is invalid, it drops moin's firewall entirely—fix the config and re-run it.
+This opens public port 22 and starts `sshd` if stopped. If `/etc/moin/config.yml` is invalid, it drops moin's firewall entirely so you can fix the config and re-run it.
 
-`moin daemon uninstall` (without `--apps`) also opens port 22 and removes the firewall while keeping your tunnel running. [Remove moin](/docs/cli#remove-moin-from-a-server)
+`moin daemon uninstall` (without `--apps`) also opens port 22 and removes the firewall while keeping your tunnel running. See [Remove moin from a server](/docs/cli#remove-moin-from-a-server).
 
 ## Troubleshooting
 
-- **Can't reach the server over Tailscale.** Turn Tailscale on in the same tailnet and re-run `moin server secure --server my-server`.
-- **In the tailnet, port 22 blocked.** Add a Tailscale ACL grant:
+If you cannot reach the server over Tailscale, confirm Tailscale is running on the same tailnet and re-run `moin server secure --server my-server`.
 
-  ```json
-  "tagOwners": {"tag:server": ["autogroup:admin"]},
-  "grants": [{"src": ["ada@example.com"], "dst": ["tag:server"], "ip": ["tcp:22"]}]
-  ```
+If you are in the tailnet but port 22 is blocked, add a Tailscale ACL grant:
 
-- **"No new SSH session over Tailscale came through".** Wait 2 minutes; the guard automatically reopens port 22.
-- **Tailscale stopped on the server.** Run `tailscale up` or `/usr/local/bin/moin daemon unlock` in your provider's web console.
+```json
+"tagOwners": {"tag:server": ["autogroup:admin"]},
+"grants": [{"src": ["ada@example.com"], "dst": ["tag:server"], "ip": ["tcp:22"]}]
+```
+
+If moin says no new SSH session over Tailscale came through, wait two minutes and the guard reopens port 22. If Tailscale stopped on the server, run `tailscale up` or `/usr/local/bin/moin daemon unlock` in your provider's web console.
 
 ## Updates
 
-Your server never updates by itself.
+Your server never updates by itself. Update when you choose with:
 
 ```bash
 moin update
 moin server update --server my-server
 ```
 
-- At most once an hour, the CLI checks GitHub Releases and prints a notice if a newer version exists. Set `MOIN_NO_UPDATE_CHECK=1` to disable.
-- CLI and servers run the exact same version. A mismatch refuses commands except `moin update`.
-- Every release ships `SHA256SUMS`, `SHA256SUMS.sig` (verified by moin), and `SHA256SUMS.sshsig` (verified by `ssh-keygen` in `cli.sh`). Signing keys stay locked inside GitHub's `release` environment behind maintainer approval; a spare key lives offline.
-- The server never touches GitHub: the CLI downloads, verifies the signature, uploads over SSH, and the server checks SHA-256 and runs `<new> version` before swapping.
+At most once an hour, the CLI checks GitHub Releases and prints a notice when a newer version exists. Set `MOIN_NO_UPDATE_CHECK=1` to turn that check off.
+
+CLI and servers always run the same version. A mismatch refuses commands except `moin update`.
+
+Every release ships `SHA256SUMS`, `SHA256SUMS.sig` (verified by moin), and `SHA256SUMS.sshsig` (verified by `ssh-keygen` in `cli.sh`). Signing keys stay locked inside GitHub's `release` environment behind maintainer approval, with a spare key kept offline.
+
+The server never touches GitHub. The CLI downloads the binary, verifies the signature, uploads it over SSH, and the server checks SHA-256 and runs `<new> version` before swapping.
 
 Verify a download by hand:
 
@@ -175,25 +178,25 @@ ssh-keygen -Y verify -f allowed_signers -I moin-release -n moin-release -s SHA25
 sha256sum --check --ignore-missing SHA256SUMS
 ```
 
-Look for `Good "moin-release" signature` and `OK`. On macOS use `shasum -a 256 --check --ignore-missing SHA256SUMS`.
+Look for `Good "moin-release" signature` and `OK`. On macOS, use `shasum -a 256 --check --ignore-missing SHA256SUMS`.
 
 ## If moin cloud is hacked
 
-- **They see** server/app names, domains, and backup/check timestamps.
-- **They see** alert channels only in memory as reports arrive (never written to disk or the database). Give moin dedicated bot tokens, webhooks, and send-only SMTP accounts.
-- **They can** post to those channels or silence moin cloud alerts. Your servers and their own alerts keep running.
-- **They can't** reach or command any server. At worst, a fake upload URL receives an already-encrypted backup.
-- **Outbound safety:** moin cloud posts webhooks only over `https://` to public addresses, requires STARTTLS/TLS for SMTP, and follows no redirects.
+Attackers could see server and app names, domains, and backup or check timestamps. Alert channels sit only in memory as reports arrive and are never written to disk or the database, though you should still give moin dedicated bot tokens, webhooks, and send-only SMTP accounts.
+
+They could post to those channels or silence moin cloud alerts, while your servers and their own alerts keep running. They cannot reach or command any server; at worst, a fake upload URL receives an already-encrypted backup.
+
+For outbound safety, moin cloud posts webhooks only over `https://` to public addresses, requires STARTTLS/TLS for SMTP, and follows no redirects.
 
 ## If a server is hacked
 
-Attackers have root on that single server. They can read its apps, data, env vars, and its own bucket key—which can delete unlocked backups.
+Attackers get root on that single server. They can read its apps, data, env vars, and its own bucket key—which can delete unlocked backups.
 
 That is why you should [lock your bucket](/docs/backups#lock-your-bucket) or enable [moin cloud backups](/docs/cloud#a-backup-your-server-cant-delete), which a server can append to but never read or delete.
 
 ## What moin encrypts, and with what
 
-Every primitive comes straight from Go's standard library or the upstream tool. Nothing home-grown.
+Every primitive comes straight from Go's standard library or the upstream tool. Nothing is home-grown.
 
 | Where | What for | Algorithm | Post-quantum? |
 | --- | --- | --- | --- |
@@ -212,11 +215,11 @@ Every primitive comes straight from Go's standard library or the upstream tool. 
 | Secrets on server | Env vars, config, keys | Root-only plain files ([below](#where-your-secrets-live)) | N/A |
 | Random values | Keys, tokens, passwords | Go crypto/rand | Yes |
 
-moin cloud stores non-secret metadata unencrypted (email, Stripe IDs, server/app/database names, latest report without alert channels, domains, outages, backup timestamps/sizes). Litestream backs up its SQLite database unencrypted until Litestream re-adds encryption ([#323](https://github.com/axadrn/moin/issues/323)).
+moin cloud stores non-secret metadata unencrypted (email, Stripe IDs, server, app, and database names, latest report without alert channels, domains, outages, and backup timestamps and sizes). Litestream backs up its SQLite database unencrypted until Litestream re-adds encryption ([#323](https://github.com/axadrn/moin/issues/323)).
 
 ## Where your secrets live
 
-On your server, readable only by root (`0600`), traveling only over SSH:
+On your server, these files are readable only by root (`0600`) and travel only over SSH:
 
 | File | Contents |
 | --- | --- |
@@ -226,4 +229,4 @@ On your server, readable only by root (`0600`), traveling only over SSH:
 | `/var/lib/moin/apps/<app>/deploy.key` | Read-only deploy key for `moin follow` |
 | `/root/.docker/config.json` | Private registry logins from `moin registry add` |
 
-Full server directory tree: [Files on the server](/docs/how-it-works#files-on-the-server).
+For the full directory tree, see [Files on the server](/docs/how-it-works#files-on-the-server).

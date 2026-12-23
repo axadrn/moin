@@ -132,50 +132,10 @@ if (docsBackdrop && docsOpeners.length > 0) {
   for (const el of document.querySelectorAll("[data-docs-close]")) {
     el.addEventListener("click", () => closeDrawer(true));
   }
-  for (const id of ["docs-toc", "docs-nav"]) {
-    document.getElementById(id)?.addEventListener("click", (event) => {
-      if (event.target.closest("a") && openDrawer) closeDrawer(false);
-    });
-  }
+  document.getElementById("docs-nav")?.addEventListener("click", (event) => {
+    if (event.target.closest("a") && openDrawer) closeDrawer(false);
+  });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && openDrawer) closeDrawer(true);
   });
-}
-
-const tocLinks = [...document.querySelectorAll("[data-docs-toc] [data-toc-link]")];
-if (tocLinks.length > 0) {
-  const headings = tocLinks.map((a) => document.getElementById(a.dataset.tocLink)).filter(Boolean);
-  let activeId = "";
-  const setActive = (id) => {
-    if (!id || id === activeId) return;
-    activeId = id;
-    for (const a of tocLinks) {
-      if (a.dataset.tocLink === id) a.setAttribute("aria-current", "true");
-      else a.removeAttribute("aria-current");
-    }
-  };
-  const pickCurrent = () => {
-    const offset = window.matchMedia("(min-width: 78rem)").matches ? 120 : 175;
-    let current = headings[0]?.id || "";
-    for (const h of headings) {
-      if (h.getBoundingClientRect().top <= offset) current = h.id;
-      else break;
-    }
-    if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 8) {
-      current = headings[headings.length - 1]?.id || current;
-    }
-    setActive(current);
-  };
-  let ticking = false;
-  const onScroll = () => {
-    if (ticking) return;
-    ticking = true;
-    requestAnimationFrame(() => {
-      pickCurrent();
-      ticking = false;
-    });
-  };
-  window.addEventListener("scroll", onScroll, { passive: true });
-  window.addEventListener("hashchange", pickCurrent);
-  pickCurrent();
 }

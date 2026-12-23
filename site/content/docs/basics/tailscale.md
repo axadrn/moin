@@ -2,7 +2,7 @@
 title: "Tailscale"
 description: "A private network of your own devices. Why SSH should only come over it. Tailnet Lock. The one rule a server needs. Key expiry."
 group: "Basics"
-order: 6
+order: 9
 ---
 
 Tailscale builds a private network of your own devices. Your computer, your phone, your servers. That network is your tailnet.

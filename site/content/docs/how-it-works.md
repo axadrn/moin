@@ -1,8 +1,9 @@
 ---
 title: "How it works"
+nav: "How it works"
 description: "Two one-way roads, the repo layout, how deploys run, and every file moin keeps on your server."
-group: "Reference"
-order: 2
+group: "Docs"
+order: 11
 ---
 
 moin has two roads, and each goes one way:
@@ -115,3 +116,9 @@ Settings live in `/etc/moin`; data lives in `/var/lib/moin`. Each app has its ow
 ```
 
 Every app runs as plain Docker Compose with zero moin lock-in.
+
+## Further reading
+
+To see the exact native `ssh`, `docker`, `nft`, `tailscale`, and file operations behind every command, read [What moin runs](/docs/what-moin-runs).
+
+To see how changes move from a pull request to a signed release and onto `moin.run`, read [How moin ships](/docs/shipping).
