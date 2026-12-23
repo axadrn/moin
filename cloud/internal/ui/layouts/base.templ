@@ -35,11 +35,12 @@ templ Base(props ...SEOProps) {
 			<link href={ components.AssetURL("/assets/css/site.css") } rel="stylesheet"/>
 			<meta name="htmx-config" content={ `{"inlineScriptNonce":"` + templ.GetNonce(ctx) + `"}` }/>
 			<script src={ components.AssetURL("/assets/js/htmx-4.0.0.min.js") }></script>
+			<script defer nonce={ templ.GetNonce(ctx) } src={ components.AssetURL("/assets/components/js/components.js") }></script>
 			<script defer nonce={ templ.GetNonce(ctx) } src={ components.AssetURL("/assets/js/site.js") }></script>
 			<script type="speculationrules" nonce={ templ.GetNonce(ctx) }>
 				{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/*\\?*"}}]},"eagerness":"moderate"}]}
 			</script>
-			@themeScript()
+			@components.ThemeScript()
 			@Analytics()
 		</head>
 		<body>
@@ -82,21 +83,4 @@ templ seo(props SEOProps) {
 	<meta name="twitter:image" content={ baseURL + components.AssetURL("/assets/img/og.png") }/>
 	<meta name="twitter:image:alt" content={ appName + ": " + appTagline }/>
 	<meta name="theme-color" content="#000000"/>
-}
-
-templ themeScript() {
-	<script nonce={ templ.GetNonce(ctx) }>
-		(() => {
-			const media = matchMedia("(prefers-color-scheme: dark)");
-			window.applyMode = (mode) => {
-				const root = document.documentElement;
-				root.classList.toggle("dark", mode === "dark" || (mode === "system" && media.matches));
-				root.classList.toggle("light", mode === "light");
-				root.style.colorScheme = mode === "system" ? "" : mode;
-			};
-			let mode = "system";
-			try { mode = localStorage.getItem("moin-mode") || "system"; } catch {}
-			applyMode(mode);
-		})();
-	</script>
 }

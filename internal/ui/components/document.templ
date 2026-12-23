@@ -1,0 +1,44 @@
+package components
+
+type DocumentProps struct {
+	Title   string
+	Scripts []string
+}
+
+templ Document(p DocumentProps) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="UTF-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+			<title>{ p.Title }</title>
+			<link rel="preload" href={ AssetURL("/assets/components/fonts/geist/geist-variable.woff2") } as="font" type="font/woff2" crossorigin/>
+			<link href={ AssetURL("/assets/components/css/components.css") } rel="stylesheet"/>
+			<script defer nonce={ templ.GetNonce(ctx) } src={ AssetURL("/assets/components/js/components.js") }></script>
+			for _, script := range p.Scripts {
+				<script defer nonce={ templ.GetNonce(ctx) } src={ script }></script>
+			}
+			@ThemeScript()
+		</head>
+		<body>
+			{ children... }
+		</body>
+	</html>
+}
+
+templ ThemeScript() {
+	<script nonce={ templ.GetNonce(ctx) }>
+		(() => {
+			const media = matchMedia("(prefers-color-scheme: dark)");
+			window.applyMode = (mode) => {
+				const root = document.documentElement;
+				root.classList.toggle("dark", mode === "dark" || (mode === "system" && media.matches));
+				root.classList.toggle("light", mode === "light");
+				root.style.colorScheme = mode === "system" ? "" : mode;
+			};
+			let mode = "system";
+			try { mode = localStorage.getItem("moin-mode") || "system"; } catch {}
+			applyMode(mode);
+		})();
+	</script>
+}

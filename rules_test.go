@@ -164,7 +164,7 @@ func TestCommandTableShapes(t *testing.T) {
 		t.Fatal(err)
 	}
 	destructive := []string{"app rollback", "backup restore", "cloud disconnect", "daemon uninstall"}
-	nonReading := []string{"update"}
+	nonReading := []string{"update", "web"}
 	for _, thing := range things {
 		for _, action := range thing.Actions {
 			words := strings.TrimSpace(thing.Name + " " + action.Name)
@@ -212,6 +212,52 @@ func TestCloudLayers(t *testing.T) {
 			importPath := strings.Trim(imp.Path.Value, "\"")
 			for _, up := range above[layer] {
 				if importPath == "github.com/axadrn/moin/cloud/internal/"+up || strings.HasPrefix(importPath, "github.com/axadrn/moin/cloud/internal/"+up+"/") {
+					t.Errorf("%s imports %s: %s may not import %s", path, importPath, layer, up)
+				}
+			}
+		}
+	}
+}
+
+func TestWebLayers(t *testing.T) {
+	var layers []string
+	for _, path := range trackedFiles(t, "internal/web") {
+		rest := strings.TrimPrefix(path, "internal/web/")
+		if !strings.Contains(rest, "/") {
+			continue
+		}
+		layer, _, _ := strings.Cut(rest, "/")
+		if !slices.Contains(layers, layer) {
+			layers = append(layers, layer)
+		}
+	}
+	slices.Sort(layers)
+	if want := []string{"handler", "middleware", "model", "routes", "service", "ui"}; !slices.Equal(layers, want) {
+		t.Errorf("internal/web has %v, want only the layers %v", layers, want)
+	}
+	above := map[string][]string{
+		"model":      {"handler", "middleware", "routes", "service", "ui"},
+		"ui":         {"routes", "middleware", "handler", "service"},
+		"service":    {"routes", "middleware", "handler", "ui"},
+		"middleware": {"routes", "handler", "service", "ui"},
+		"handler":    {"routes", "middleware"},
+	}
+	fset := token.NewFileSet()
+	for _, path := range trackedFiles(t, "internal/web/*.go") {
+		rest := strings.TrimPrefix(path, "internal/web/")
+		if !strings.Contains(rest, "/") {
+			continue
+		}
+		layer, _, _ := strings.Cut(rest, "/")
+		file, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Errorf("%s: %v", path, err)
+			continue
+		}
+		for _, imp := range file.Imports {
+			importPath := strings.Trim(imp.Path.Value, "\"")
+			for _, up := range above[layer] {
+				if importPath == "github.com/axadrn/moin/internal/web/"+up || strings.HasPrefix(importPath, "github.com/axadrn/moin/internal/web/"+up+"/") {
 					t.Errorf("%s imports %s: %s may not import %s", path, importPath, layer, up)
 				}
 			}

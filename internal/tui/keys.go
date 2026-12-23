@@ -195,7 +195,9 @@ func (m *model) backKey(string) tea.Cmd {
 
 func (m *model) stopWatching(string) tea.Cmd {
 	m.run.stopped = true
-	m.run.stop()
+	if m.run.proc != nil {
+		m.run.proc.Cancel()
+	}
 	return nil
 }
 

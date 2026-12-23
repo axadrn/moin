@@ -75,7 +75,7 @@ templ HomeHero() {
 					<br/>
 					<span class="moin-muted">Lose nothing.</span>
 				</h1>
-				<p class="moin-lead moin-center"><a href={ templ.SafeURL(layouts.GitHubURL) } class="moin-link moin-foreground moin-hero-open" data-quiet>Open source.</a>{ " " }<br class="moin-only-phone"/>One command to your own server.<br/>Every backup proven, every day.</p>
+				<p class="moin-lead moin-center"><a href={ templ.SafeURL(layouts.GitHubURL) } class="moin-link moin-foreground moin-hero-open" data-quiet>Open source.</a>{ " " }<br class="moin-only-phone"/>One command to your own server.<br/>CLI, TUI or web. All on your laptop. Nothing to hack.<br/>Every backup proven, every day.</p>
 			</div>
 			<div class="moin-stack moin-hero-start" data-gap="6" data-center>
 				@components.Command(components.CommandProps{Text: homeInstall(model.Site)})
@@ -117,7 +117,7 @@ templ HomeLoseNothing() {
 				@homeChat()
 			</div>
 		</div>
-		<p class="moin-lead moin-center">Your server holds the keys to your backups. If it gets hacked, they can go too. <a href="/docs/cloud#a-backup-your-server-cant-delete" class="moin-link">{ build.Name } cloud keeps a backup it can't delete.</a></p>
+		<p class="moin-lead moin-center">A hacked server can delete its own backups. <a href="/docs/cloud#a-backup-your-server-cant-delete" class="moin-link">{ build.Name } cloud keeps one it can't.</a></p>
 		@components.More(components.MoreProps{Href: "/docs/backups", Text: "How backups work"})
 	</section>
 }

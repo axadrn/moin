@@ -20,6 +20,16 @@ Whoever can SSH to it as root. Nobody else.
 
 Alerts when a server dies come from moin cloud. A dead server can't send them itself. Without moin cloud, point any uptime monitor, like UptimeRobot, at your domains. Everything that runs on your own server stays free and open source. [moin cloud](/docs/cloud#without-moin-cloud)
 
+## The local web UI
+
+`moin web` runs only on your laptop and stops when you exit it. No port opens on your server and no keys leave your computer.
+
+- It binds only to `127.0.0.1` on a random free port. There is no flag for `0.0.0.0`.
+- It prints a URL with a one-time random token. The first load trades that token for an `HttpOnly`, `SameSite=Strict` cookie and removes it from the URL. Replaying the token or calling without the cookie returns `403`.
+- Only `Host: 127.0.0.1:<port>` is accepted, blocking DNS rebinding.
+- Every `POST` requires a matching `Origin`, `Sec-Fetch-Site: same-origin` (when sent) and a per-session CSRF header. There are no CORS headers.
+- It runs commands by spawning the local `moin` CLI with the same question pipe as the terminal UI, and ships a strict nonce-based Content-Security-Policy.
+
 ## The team
 
 Your team is the SSH keys on the server. Whoever has a key there is on the team. More in [Teams](/docs/teams).

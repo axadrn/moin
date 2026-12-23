@@ -7,7 +7,7 @@ import (
 	"github.com/axadrn/moin/internal/build"
 )
 
-//go:embed css fonts icons
+//go:embed css fonts icons js
 var Files embed.FS
 
 func AssetURL(path string) string {

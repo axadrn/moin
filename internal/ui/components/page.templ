@@ -11,15 +11,16 @@ type HeaderProps struct {
 	Back  Back
 	Icon  templ.Component
 	Title string
+	Note  string
 }
 
 templ Header(p HeaderProps) {
 	<header class="moin-header">
-		<div class="moin-header-back">
-			if p.Back.Href != "" {
+		if p.Back.Href != "" {
+			<div class="moin-header-back">
 				<a href={ templ.SafeURL(p.Back.Href) } class="moin-back" data-back>{ p.Back.Label }</a>
-			}
-		</div>
+			</div>
+		}
 		<div class="moin-header-main">
 			if p.Icon != nil {
 				@p.Icon
@@ -31,6 +32,9 @@ templ Header(p HeaderProps) {
 				</div>
 			}
 		</div>
+		if p.Note != "" {
+			<p class="moin-text moin-muted">{ p.Note }</p>
+		}
 	</header>
 }
 
@@ -79,23 +83,35 @@ templ Bar() {
 }
 
 type AppBarProps struct {
-	Home  string
-	Name  string
-	Place string
-	Tabs  templ.Component
+	Home   string
+	Name   string
+	Place  string
+	Tabs   templ.Component
+	Inline bool
 }
 
 templ AppBar(p AppBarProps) {
-	<header class="moin-bar" data-app>
+	<header class="moin-bar" data-app data-inline?={ p.Inline }>
 		<div class="moin-page moin-bar-inner">
-			<a href={ templ.SafeURL(p.Home) } class="moin-row" aria-label={ p.Name }>
+			<a href={ templ.SafeURL(p.Home) } class="moin-row moin-bar-brand" aria-label={ p.Name }>
 				@Wordmark(WordmarkProps{Mark: true})
 			</a>
-			<span class="moin-muted" aria-hidden="true">/</span>
-			<span class="moin-text moin-strong moin-truncate">{ p.Place }</span>
+			if p.Inline {
+				if p.Place != "" {
+					<span class="moin-badge moin-bar-place">{ p.Place }</span>
+				}
+				if p.Tabs != nil {
+					<div class="moin-bar-tabs">
+						@p.Tabs
+					</div>
+				}
+			} else {
+				<span class="moin-muted" aria-hidden="true">/</span>
+				<span class="moin-text moin-strong moin-truncate">{ p.Place }</span>
+			}
 			{ children... }
 		</div>
-		if p.Tabs != nil {
+		if !p.Inline && p.Tabs != nil {
 			<div class="moin-page">
 				@p.Tabs
 			</div>

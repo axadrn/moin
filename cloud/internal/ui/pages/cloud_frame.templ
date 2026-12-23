@@ -16,28 +16,33 @@ func cloudTabs(open string) templ.Component {
 	return components.Tabs(components.TabsProps{Label: build.Name + " cloud", Tabs: tabs, Line: true})
 }
 
+templ cloudBar(c Cloud, tab string) {
+	@components.AppBar(components.AppBarProps{Home: "/cloud", Name: build.Name + " cloud", Place: c.Mail, Tabs: cloudTabs(tab)}) {
+		<a href="/cloud/plan" class="moin-row" aria-label={ "Plan: " + c.Plan.Name }>
+			@components.Badge(components.BadgeProps{}) {
+				{ c.Plan.Name }
+				if c.Plan.Note != "" {
+					<span class="moin-hidden-phone">· { c.Plan.Note }</span>
+				}
+			}
+		</a>
+		<span class="moin-fill"></span>
+		<span class="moin-hidden-phone">
+			@components.Button(components.ButtonProps{Href: "/docs/cloud", Quiet: true}) {
+				Docs
+			}
+		</span>
+	}
+}
+
 templ cloudApp(c Cloud, title, tab string) {
 	@layouts.Base(layouts.SEOProps{Title: title, Description: build.Name + " cloud watches your servers.", Path: "/cloud", NoIndex: true}) {
-		@components.AppBar(components.AppBarProps{Home: "/cloud", Name: build.Name + " cloud", Place: c.Mail, Tabs: cloudTabs(tab)}) {
-			<a href="/cloud/plan" class="moin-row" aria-label={ "Plan: " + c.Plan.Name }>
-				@components.Badge(components.BadgeProps{}) {
-					{ c.Plan.Name }
-					if c.Plan.Note != "" {
-						<span class="moin-hidden-phone">· { c.Plan.Note }</span>
-					}
-				}
-			</a>
-			<span class="moin-fill"></span>
-			<span class="moin-hidden-phone">
-				@components.Button(components.ButtonProps{Href: "/docs/cloud", Quiet: true}) {
-					Docs
-				}
-			</span>
-		}
-		<main class="moin-page moin-content">
+		@components.AppFrame(components.AppFrameProps{
+			Bar:  cloudBar(c, tab),
+			Foot: components.AppFoot(components.AppFootProps{Links: cloudLinks}),
+		}) {
 			{ children... }
-		</main>
-		@components.AppFoot(components.AppFootProps{Links: cloudLinks})
+		}
 	}
 }
 

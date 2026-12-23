@@ -5,11 +5,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/axadrn/moin/internal/runner"
 	"github.com/axadrn/moin/internal/tui"
 )
 
 func TestTheTUIRunsEveryCommand(t *testing.T) {
-	commands := tuiCommands()
+	commands := cliCommands()
 	index := 0
 	for _, thing := range things {
 		for _, action := range thing.Actions {
@@ -20,7 +21,7 @@ func TestTheTUIRunsEveryCommand(t *testing.T) {
 			command := commands[index]
 			index++
 			for _, need := range action.Needs {
-				if need != "app" && need != "server" || !slices.ContainsFunc(command.Flags, func(flag tui.Flag) bool { return flag.Name == need }) {
+				if need != "app" && need != "server" || !slices.ContainsFunc(command.Flags, func(flag runner.Flag) bool { return flag.Name == need }) {
 					t.Errorf("moin %s needs %s, which the TUI cannot fill in", name, need)
 				}
 			}
@@ -40,7 +41,7 @@ func TestTheTUIRunsEveryCommand(t *testing.T) {
 	}
 	for _, line := range tui.Shortcuts() {
 		words := strings.Fields(line)
-		found := slices.IndexFunc(commands, func(command tui.Command) bool {
+		found := slices.IndexFunc(commands, func(command runner.Command) bool {
 			return len(command.Words) > 0 && slices.Equal(command.Words, words[:min(len(command.Words), len(words))]) && (len(words) == len(command.Words) || strings.HasPrefix(words[len(command.Words)], "--"))
 		})
 		if found < 0 {
@@ -48,7 +49,7 @@ func TestTheTUIRunsEveryCommand(t *testing.T) {
 			continue
 		}
 		for _, flag := range words[len(commands[found].Words):] {
-			if !slices.ContainsFunc(commands[found].Flags, func(each tui.Flag) bool { return "--"+each.Name == flag }) {
+			if !slices.ContainsFunc(commands[found].Flags, func(each runner.Flag) bool { return "--"+each.Name == flag }) {
 				t.Errorf("a TUI key runs %q, but %s is not a flag of it", line, flag)
 			}
 		}

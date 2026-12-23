@@ -56,6 +56,7 @@ var things = []Thing{
 	alertThing,
 	cloudThing,
 	daemonThing,
+	webThing,
 	updateThing,
 	versionThing,
 	helpThing,

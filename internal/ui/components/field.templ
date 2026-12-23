@@ -82,18 +82,22 @@ templ Form(p FormProps) {
 type FieldProps struct {
 	Label     string
 	HideLabel bool
+	Hint      string
 	Input     InputProps
 	Problem   string
 }
 
 templ Field(p FieldProps) {
-	<div class="moin-stack" data-gap="3">
+	<div class="moin-field">
 		if p.HideLabel {
 			<label for={ p.Input.ID } class="moin-sr-only">{ p.Label }</label>
 		} else {
-			<label for={ p.Input.ID } class="moin-small moin-muted">{ p.Label }</label>
+			<label for={ p.Input.ID } class="moin-label">{ p.Label }</label>
 		}
 		@Input(fieldInput(p))
+		if p.Hint != "" {
+			<p class="moin-hint">{ p.Hint }</p>
+		}
 		if p.Problem != "" {
 			<p id={ p.Input.ID + "-problem" } class="moin-message" data-state="failed" role="alert">{ p.Problem }</p>
 		}

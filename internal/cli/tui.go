@@ -4,8 +4,6 @@ import (
 	"context"
 	"io"
 	"os"
-	"slices"
-	"strings"
 
 	"github.com/axadrn/moin/internal/tui"
 	"github.com/axadrn/moin/protocol"
@@ -25,7 +23,7 @@ func openTUI(ctx context.Context, stdout io.Writer) error {
 	}
 	return tui.Run(ctx, tui.CLI{
 		Binary:          binary,
-		Commands:        tuiCommands(),
+		Commands:        cliCommands(),
 		Servers:         servers,
 		Latest:          knownLatest(),
 		Status:          quietStatus,
@@ -34,35 +32,6 @@ func openTUI(ctx context.Context, stdout io.Writer) error {
 		Unreachable:     unreachable,
 		Check:           checkLine,
 	})
-}
-
-func tuiCommands() []tui.Command {
-	var commands []tui.Command
-	for _, thing := range things {
-		for _, action := range thing.Actions {
-			command := tui.Command{Words: strings.Fields(thing.Name + " " + action.Name), Does: action.Does, Reads: action.Reads}
-			command.Review = !action.Reads && !slices.Contains(action.Flags, flagYes)
-			for _, flag := range action.Flags {
-				if flag != flagJSON && flag != flagYes {
-					command.Flags = append(command.Flags, tui.Flag{Name: flag.Name, Value: flag.Value, Does: flag.Does})
-				}
-			}
-			split, asked := false, 0
-			for _, word := range strings.Fields(action.Args) {
-				if word == "--" {
-					split = true
-					continue
-				}
-				ask := action.Asks[asked]
-				asked++
-				if split || strings.HasPrefix(word, "[") {
-					command.Asks = append(command.Asks, tui.Ask{Question: ask.Question, Value: ask.Value, Split: split})
-				}
-			}
-			commands = append(commands, command)
-		}
-	}
-	return commands
 }
 
 func tuiBackups(ctx context.Context, server, app string, said io.Writer) ([]protocol.DatabaseBackup, error) {
