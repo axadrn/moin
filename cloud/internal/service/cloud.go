@@ -11,6 +11,7 @@ import (
 
 	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/internal/alert"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/report"
 )
 
@@ -100,7 +101,7 @@ func (c *Cloud) mail(id, to string) func(context.Context, alert.Destination, ale
 		if text != "" {
 			text += "\n\n"
 		}
-		return c.mailer.Send(ctx, Mail{To: to, Subject: m.Title, Text: text + c.appURL + "/cloud"})
+		return c.mailer.Send(ctx, Mail{To: to, Subject: m.Title, Text: text + fmt.Sprintf("Run %s cloud or see https://%s.run/docs/cloud", build.Name, build.Name)})
 	}
 }
 
