@@ -35,10 +35,6 @@ type ServerAccess = state.ServerAccess
 type AppDetail = state.AppDetail
 type CatalogEntry = state.CatalogEntry
 
-func TunnelLabel(tunnel *bool) string {
-	return state.TunnelLabel(tunnel)
-}
-
 func BackupDestination(bucket BucketView, cloud bool) string {
 	return state.BackupDestination(bucket, cloud)
 }

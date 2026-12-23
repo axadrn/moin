@@ -25,7 +25,6 @@ func New(h *handler.Handler, sec *middleware.Security) http.Handler {
 	mux.HandleFunc("GET /servers/{server}", h.ServerDetail)
 	mux.HandleFunc("GET /servers/{server}/apps/{app}", h.AppDetail)
 	mux.HandleFunc("GET /partials/apps/{server}/{app}", h.AppDetailPartial)
-	mux.HandleFunc("GET /partials/apps/{server}/{app}/backups", h.AppBackupsPartial)
 	mux.HandleFunc("GET /partials/servers/{server}", h.ServerDetailPartial)
 	mux.HandleFunc("GET /partials/backups", h.BackupsPartial)
 	mux.HandleFunc("GET /partials/cloud", h.CloudPartial)

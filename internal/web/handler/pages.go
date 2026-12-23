@@ -33,12 +33,11 @@ func findServerView(overview model.Overview, server string) (*model.ServerView, 
 	return nil, false
 }
 
-func (h *Handler) buildAppPaneProps(ctx context.Context, app model.AppView, rawTab string, force, showHeaderActs, lazyIfCold bool) ui.AppPaneProps {
+func (h *Handler) buildAppPaneProps(ctx context.Context, app model.AppView, rawTab string, force, lazyIfCold bool) ui.AppPaneProps {
 	tab := ui.NormalizeAppSubTab(rawTab)
 	props := ui.AppPaneProps{
-		App:            app,
-		Tab:            tab,
-		ShowHeaderActs: showHeaderActs,
+		App: app,
+		Tab: tab,
 	}
 	if tab == "overview" {
 		return props
@@ -192,9 +191,14 @@ func (h *Handler) Apps(w http.ResponseWriter, r *http.Request) {
 		server = overview.Servers[0].Name
 	}
 	selectedApp, _ := findAppView(overview, server, app)
+	if selectedApp == nil && len(overview.Apps) > 0 {
+		selectedApp = &overview.Apps[0]
+		server = selectedApp.Server
+		app = selectedApp.Name
+	}
 	var pane ui.AppPaneProps
 	if selectedApp != nil {
-		pane = h.buildAppPaneProps(r.Context(), *selectedApp, tab, force, true, true)
+		pane = h.buildAppPaneProps(r.Context(), *selectedApp, tab, force, true)
 	}
 	render(w, r, ui.AppsPage(ui.AppsPageProps{
 		PageProps: ui.PageProps{
@@ -219,6 +223,10 @@ func (h *Handler) Servers(w http.ResponseWriter, r *http.Request) {
 		server = overview.Servers[0].Name
 	}
 	selectedServer, _ := findServerView(overview, server)
+	if selectedServer == nil && len(overview.Servers) > 0 {
+		selectedServer = &overview.Servers[0]
+		server = selectedServer.Name
+	}
 	var pane ui.ServerPaneProps
 	if selectedServer != nil {
 		pane = h.buildServerPaneProps(r.Context(), *selectedServer, tab, force, true)
@@ -256,28 +264,12 @@ func (h *Handler) AppDetailPartial(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, server+" does not run "+app, http.StatusNotFound)
 		return
 	}
-	pane := h.buildAppPaneProps(r.Context(), *appView, tab, force, true, false)
+	pane := h.buildAppPaneProps(r.Context(), *appView, tab, force, false)
 	if bodyOnly {
 		render(w, r, ui.AppSubTabBody(pane))
 		return
 	}
 	render(w, r, ui.AppDetailPane(pane))
-}
-
-func (h *Handler) AppBackupsPartial(w http.ResponseWriter, r *http.Request) {
-	server := r.PathValue("server")
-	app := r.PathValue("app")
-	if err := protocol.CheckName(server); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	if err := protocol.CheckName(app); err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	force := r.URL.Query().Get("refresh") == "1"
-	backups := h.status.AppBackups(r.Context(), server, app, force)
-	render(w, r, ui.AppBackupsCard(server, app, backups))
 }
 
 func (h *Handler) ServerDetailPartial(w http.ResponseWriter, r *http.Request) {
@@ -349,7 +341,7 @@ func (h *Handler) AppDetail(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, server+" does not run "+app, http.StatusNotFound)
 		return
 	}
-	pane := h.buildAppPaneProps(r.Context(), *appView, tab, force, false, true)
+	pane := h.buildAppPaneProps(r.Context(), *appView, tab, force, true)
 	render(w, r, ui.AppDetailPage(ui.AppPageProps{
 		PageProps: ui.PageProps{
 			Tab:       "Apps",
@@ -400,6 +392,10 @@ func (h *Handler) Backups(w http.ResponseWriter, r *http.Request) {
 	if !force {
 		if overview, ok := h.status.CachedOverview(true); ok {
 			selected, server, app := selectBackupIndex(overview.Backups, selServer, selApp, selDB)
+			db := selDB
+			if len(overview.Backups) > 0 {
+				db = overview.Backups[selected].Database
+			}
 			render(w, r, ui.BackupsPage(ui.BackupsPageProps{
 				PageProps: ui.PageProps{
 					Tab:       "Backups",
@@ -409,7 +405,8 @@ func (h *Handler) Backups(w http.ResponseWriter, r *http.Request) {
 					ActiveRun: overview.ActiveRun,
 					Overview:  overview,
 				},
-				Selected: selected,
+				Selected:   selected,
+				RefreshURL: "/partials/backups" + partialQuery("server", server, "app", app, "db", db),
 			}))
 			return
 		}
@@ -426,8 +423,9 @@ func (h *Handler) Backups(w http.ResponseWriter, r *http.Request) {
 			App:       selApp,
 			ActiveRun: h.runner.ActiveChange(),
 		},
-		Loading: true,
-		LazyURL: "/partials/backups" + partialQuery("server", selServer, "app", selApp, "db", selDB, "refresh", refresh),
+		Loading:    true,
+		LazyURL:    "/partials/backups" + partialQuery("server", selServer, "app", selApp, "db", selDB, "refresh", refresh),
+		RefreshURL: "/partials/backups" + partialQuery("server", selServer, "app", selApp, "db", selDB),
 	}))
 }
 

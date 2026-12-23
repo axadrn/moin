@@ -166,4 +166,36 @@ func TestPartialRoutes(t *testing.T) {
 	if strings.Count(body, "Restart · 2") != 1 {
 		t.Errorf("expected exactly one Restart button, got %d", strings.Count(body, "Restart · 2"))
 	}
+
+	appReq := httptest.NewRequest(http.MethodGet, "http://"+host+"/servers/alpha/apps/web", nil)
+	appReq.Host = host
+	appReq.AddCookie(cookies[0])
+	appRes := httptest.NewRecorder()
+	srv.ServeHTTP(appRes, appReq)
+	if appRes.Code != http.StatusOK {
+		t.Fatalf("GET /servers/alpha/apps/web = %d, want 200", appRes.Code)
+	}
+	appBody := appRes.Body.String()
+	if strings.Count(appBody, "Restart · 2") != 1 {
+		t.Errorf("expected exactly one Restart button on direct AppDetailPage, got %d", strings.Count(appBody, "Restart · 2"))
+	}
+	if !strings.Contains(appBody, `class="moin-stack" data-subtab-body`) {
+		t.Errorf("expected moin-stack wrapper on AppDetailPage subtab body")
+	}
+
+	srvReq := httptest.NewRequest(http.MethodGet, "http://"+host+"/servers/alpha", nil)
+	srvReq.Host = host
+	srvReq.AddCookie(cookies[0])
+	srvRes := httptest.NewRecorder()
+	srv.ServeHTTP(srvRes, srvReq)
+	if srvRes.Code != http.StatusOK {
+		t.Fatalf("GET /servers/alpha = %d, want 200", srvRes.Code)
+	}
+	srvBody := srvRes.Body.String()
+	if strings.Contains(srvBody, "moin-sec-grid") {
+		t.Errorf("expected flat rows instead of nested moin-sec-grid on ServerDetailPage")
+	}
+	if !strings.Contains(srvBody, `class="moin-stack" data-subtab-body`) {
+		t.Errorf("expected moin-stack wrapper on ServerDetailPage subtab body")
+	}
 }

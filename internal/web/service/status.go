@@ -41,18 +41,6 @@ func (s *Status) Overview(ctx context.Context, withBackups, force bool) model.Ov
 	return out
 }
 
-func (s *Status) ServerDetail(ctx context.Context, server string, force bool) (model.ServerDetail, error) {
-	detail, err := s.store.ServerDetail(ctx, server, force)
-	detail.ActiveRun = s.runner.ActiveChange()
-	return detail, err
-}
-
-func (s *Status) AppDetail(ctx context.Context, server, app string, force bool) (model.AppDetail, error) {
-	detail, err := s.store.AppDetail(ctx, server, app, force)
-	detail.ActiveRun = s.runner.ActiveChange()
-	return detail, err
-}
-
 func (s *Status) AppBackups(ctx context.Context, server, app string, force bool) model.AppBackups {
 	return s.store.AppBackups(ctx, server, app, force)
 }
@@ -120,24 +108,6 @@ func (s *Status) CachedOverview(withBackups bool) (model.Overview, bool) {
 
 func (s *Status) CachedCloud() (model.CloudView, bool) {
 	return s.store.CachedCloud()
-}
-
-func (s *Status) CachedAppDetail(server, app string) (model.AppDetail, bool) {
-	detail, ok := s.store.CachedAppDetail(server, app)
-	if !ok {
-		return model.AppDetail{}, false
-	}
-	detail.ActiveRun = s.runner.ActiveChange()
-	return detail, true
-}
-
-func (s *Status) CachedServerDetail(server string) (model.ServerDetail, bool) {
-	detail, ok := s.store.CachedServerDetail(server)
-	if !ok {
-		return model.ServerDetail{}, false
-	}
-	detail.ActiveRun = s.runner.ActiveChange()
-	return detail, true
 }
 
 func (s *Status) Catalog(ctx context.Context) ([]model.CatalogEntry, error) {
