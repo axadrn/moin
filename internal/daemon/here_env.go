@@ -62,6 +62,12 @@ func (a *apps) saveEnv(app string, change func(env map[string]string)) (EnvSaved
 	if err := protocol.CheckName(app); err != nil {
 		return EnvSaved{}, err
 	}
+	defer a.lock(app)()
+	oldRaw, readErr := os.ReadFile(a.envFile(app))
+	hadEnv := readErr == nil
+	if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+		return EnvSaved{}, readErr
+	}
 	old, err := a.env(app)
 	if err != nil {
 		return EnvSaved{}, err
@@ -81,9 +87,22 @@ func (a *apps) saveEnv(app string, change func(env map[string]string)) (EnvSaved
 		return saved, err
 	}
 	if saved.Live {
-		if err := a.markPendingChange(app, "env"); err != nil {
-			return saved, err
+		err := a.change(app, func(state *App) error {
+			markPending(state, "env")
+			return nil
+		})
+		if err != nil {
+			a.restoreEnvFile(app, oldRaw, hadEnv)
+			return EnvSaved{}, err
 		}
 	}
 	return saved, nil
+}
+
+func (a *apps) restoreEnvFile(app string, body []byte, had bool) {
+	if had {
+		_ = writeWhole(a.envFile(app), body)
+		return
+	}
+	_ = os.Remove(a.envFile(app))
 }

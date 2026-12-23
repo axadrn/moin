@@ -363,6 +363,9 @@ func printServerBackups(stdout io.Writer, each serverBackups) {
 }
 
 func shortKey(public string) string {
+	if len(public) <= 35 {
+		return public
+	}
 	return public[:20] + "…" + public[len(public)-12:]
 }
 
@@ -516,13 +519,19 @@ func confirmBackupKey(ctx context.Context, server, keyFile string, stdin io.Read
 }
 
 func fetchAndOpen(ctx context.Context, server string, backup daemon.KeyBackup, key age.Identity) error {
+	runCtx, cancel := context.WithCancel(ctx)
 	reader, writer := io.Pipe()
-	defer reader.Close()
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		line := hereLine("bucket", "key", "send", backup.App, "--db", backup.Database, "--backup", backup.Backup)
-		writer.CloseWithError(sshRun(ctx, server, line, nil, writer, os.Stderr))
+		writer.CloseWithError(sshRun(runCtx, server, line, nil, writer, os.Stderr))
 	}()
-	return openBackup(reader, backup.Kind, key)
+	err := openBackup(reader, backup.Kind, key)
+	reader.Close()
+	cancel()
+	<-done
+	return err
 }
 
 const (

@@ -49,17 +49,29 @@ func shellJoin(words []string) string {
 	return strings.Join(quoted, " ")
 }
 
-func sshControlPath() string {
-	dir := ""
+const maxControlDir = 45
+
+func sshControlDir() string {
 	if runtimeDir := os.Getenv("XDG_RUNTIME_DIR"); runtimeDir != "" {
-		dir = filepath.Join(runtimeDir, build.Name+"-ssh")
-	} else if cacheDir, err := os.UserCacheDir(); err == nil {
-		if candidate := filepath.Join(cacheDir, build.Name+"-ssh"); len(candidate) < 70 {
-			dir = candidate
+		if candidate := filepath.Join(runtimeDir, build.Name+"-ssh"); len(candidate) <= maxControlDir {
+			return candidate
 		}
 	}
+	if cacheDir, err := os.UserCacheDir(); err == nil && cacheDir != "" {
+		if candidate := filepath.Join(cacheDir, build.Name+"-ssh"); len(candidate) <= maxControlDir {
+			return candidate
+		}
+	}
+	if candidate := filepath.Join("/tmp", fmt.Sprintf("%s-ssh-%d", build.Name, os.Getuid())); len(candidate) <= maxControlDir {
+		return candidate
+	}
+	return ""
+}
+
+func sshControlPath() string {
+	dir := sshControlDir()
 	if dir == "" {
-		dir = filepath.Join(os.TempDir(), fmt.Sprintf("%s-ssh-%d", build.Name, os.Getuid()))
+		return ""
 	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return ""
@@ -87,6 +99,8 @@ func sshCommand(ctx context.Context, server, line string, tty bool) *exec.Cmd {
 				"-o", "ControlMaster=auto",
 				"-o", "ControlPersist=60",
 				"-o", "ControlPath="+filepath.Join(dir, "%C"),
+				"-o", "ServerAliveInterval=15",
+				"-o", "ServerAliveCountMax=3",
 			)
 		}
 	}

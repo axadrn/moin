@@ -32,6 +32,7 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 		_ = exec.CommandContext(ctx, "systemctl", "daemon-reload").Run()
 	}
 
+	_ = exec.CommandContext(ctx, "systemctl", "stop", guardUnit+".timer").Run()
 	if withApps {
 		if err := removeFirewall(ctx); err != nil {
 			return nil, err
@@ -72,7 +73,7 @@ func Uninstall(ctx context.Context, dir string, withApps bool, logf func(string,
 			return nil, err
 		}
 		logf("removing the config with the keys of the bucket, and the server's backup key, in %s", filepath.Dir(ConfigFile()))
-		for _, file := range []string{ConfigFile(), configLockFile(), serverKeyFile(), serverKeyFile() + ".lock"} {
+		for _, file := range []string{ConfigFile(), configLockFile(), serverKeyFile(), serverKeyFile() + ".lock", firewallFile + ".lock"} {
 			if err := os.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
 				return nil, err
 			}

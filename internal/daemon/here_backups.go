@@ -29,6 +29,11 @@ func BackupsHere(ctx context.Context, dir, app, from string) ([]protocol.Databas
 	if err := a.mustHave(app); err != nil {
 		return nil, err
 	}
+	if from != "" {
+		if err := protocol.CheckName(from); err != nil {
+			return nil, err
+		}
+	}
 	b := newBackups(a)
 	b.other = from
 	statuses := []protocol.DatabaseBackup{}
@@ -105,6 +110,11 @@ func RestoreHere(ctx context.Context, dir string, r Restore, out io.Writer) (Res
 func restoreHere(ctx context.Context, b *backups, r Restore, out io.Writer) (Restored, error) {
 	if err := b.apps.mustHave(r.App); err != nil {
 		return Restored{}, err
+	}
+	if r.From != "" {
+		if err := protocol.CheckName(r.From); err != nil {
+			return Restored{}, err
+		}
 	}
 	if r.To == BeforeSQL {
 		var err error
@@ -327,7 +337,11 @@ func KeyBackupHere(ctx context.Context, dir string, out io.Writer) (*KeyBackup, 
 }
 
 func SendBackupHere(ctx context.Context, dir string, backup KeyBackup, out io.Writer) error {
-	b := newBackups(newApps(dir))
+	a := newApps(dir)
+	if err := a.mustHave(backup.App); err != nil {
+		return err
+	}
+	b := newBackups(a)
 	database, err := b.one(backup.App, backup.Database)
 	if err != nil {
 		return err

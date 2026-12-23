@@ -17,6 +17,7 @@ import (
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/report"
@@ -61,13 +62,20 @@ func Check(d Destination) error {
 		if d.Token == "" || d.ChatID == "" {
 			return errors.New("a telegram alert needs a token and a chat_id")
 		}
-		return nil
+		return checkTelegramToken(d.Token)
 	case "slack", "discord", "webhook":
 		return checkURL(d.URL)
 	case "email":
 		return checkEmail(d)
 	}
 	return fmt.Errorf("unknown alert kind %q: use telegram, slack, discord, webhook or email", d.Kind)
+}
+
+func checkTelegramToken(token string) error {
+	if token == "" || strings.ContainsAny(token, "/?#") || strings.IndexFunc(token, unicode.IsSpace) >= 0 {
+		return errors.New("this is not a Telegram bot token")
+	}
+	return nil
 }
 
 func checkURL(address string) error {

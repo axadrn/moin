@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
@@ -165,14 +166,38 @@ func writeServers(lines []serverLine) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+	dir := filepath.Dir(file)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	var text strings.Builder
 	for _, line := range lines {
+		if line.target == "" || strings.IndexFunc(line.target, unicode.IsSpace) >= 0 {
+			return fmt.Errorf("%q is not a server address: no spaces", line.target)
+		}
 		fmt.Fprintln(&text, line.name, line.target, cmp.Or(line.address, "-"))
 	}
-	return os.WriteFile(file, []byte(text.String()), 0o600)
+	temp, err := os.CreateTemp(dir, "servers.tmp-*")
+	if err != nil {
+		return err
+	}
+	tempName := temp.Name()
+	defer os.Remove(tempName)
+	if err := temp.Chmod(0o600); err != nil {
+		temp.Close()
+		return err
+	}
+	_, err = temp.WriteString(text.String())
+	if err == nil {
+		err = temp.Sync()
+	}
+	if closeErr := temp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tempName, file)
 }
 
 func listServersCommand(ctx context.Context, c *Call) error {
@@ -227,6 +252,9 @@ func addServer(ctx context.Context, c *Call) error {
 	stdin, stdout := c.Stdin, c.Stdout
 	name := c.Flag("name")
 	word := c.Args[0]
+	if word == "" || strings.IndexFunc(word, unicode.IsSpace) >= 0 {
+		return fmt.Errorf("%q is not a server address: no spaces", word)
+	}
 	lines, err := readServers()
 	if err != nil {
 		return err

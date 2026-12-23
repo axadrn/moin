@@ -86,14 +86,27 @@ func TestHereLineChecksTheVersion(t *testing.T) {
 	}
 }
 
+func shortTempDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "m-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	return dir
+}
+
 func TestSSHControlPath(t *testing.T) {
-	runtimeDir := t.TempDir()
+	runtimeDir := shortTempDir(t)
 	t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
 
 	dir := sshControlPath()
 	want := filepath.Join(runtimeDir, build.Name+"-ssh")
 	if dir != want {
 		t.Fatalf("got %q, want %q", dir, want)
+	}
+	if len(dir) > maxControlDir {
+		t.Fatalf("control path %q exceeds %d bytes", dir, maxControlDir)
 	}
 	info, err := os.Lstat(dir)
 	if err != nil {
@@ -117,8 +130,8 @@ func TestSSHControlPath(t *testing.T) {
 		t.Fatalf("expected empty control path for 0755 dir, got %q", got)
 	}
 
-	symlinkBase := t.TempDir()
-	target := t.TempDir()
+	symlinkBase := shortTempDir(t)
+	target := shortTempDir(t)
 	if err := os.Symlink(target, filepath.Join(symlinkBase, build.Name+"-ssh")); err != nil {
 		t.Fatal(err)
 	}
@@ -127,24 +140,35 @@ func TestSSHControlPath(t *testing.T) {
 		t.Fatalf("expected empty control path for symlink, got %q", got)
 	}
 
-	t.Setenv("XDG_RUNTIME_DIR", "")
-	cacheBase := t.TempDir()
-	if len(filepath.Join(cacheBase, build.Name+"-ssh")) < 70 {
-		t.Setenv("XDG_CACHE_HOME", cacheBase)
-		if got := sshControlPath(); got != filepath.Join(cacheBase, build.Name+"-ssh") {
-			t.Fatalf("got cache fallback %q, want %q", got, filepath.Join(cacheBase, build.Name+"-ssh"))
-		}
+	longDir := filepath.Join(t.TempDir(), strings.Repeat("a", 40))
+	cacheBase := shortTempDir(t)
+	t.Setenv("XDG_RUNTIME_DIR", longDir)
+	t.Setenv("XDG_CACHE_HOME", cacheBase)
+	wantCache := filepath.Join(cacheBase, build.Name+"-ssh")
+	if got := sshControlPath(); got != wantCache {
+		t.Fatalf("got cache fallback %q, want %q", got, wantCache)
+	}
+
+	t.Setenv("XDG_CACHE_HOME", longDir)
+	if got := sshControlPath(); got == "" || len(got) > maxControlDir || !strings.HasPrefix(got, "/tmp/") {
+		t.Fatalf("got tmp fallback %q, want short /tmp path <= %d", got, maxControlDir)
 	}
 }
 
 func TestSSHCommandMultiplexFlags(t *testing.T) {
 	testComputer(t)
-	runtimeDir := t.TempDir()
+	runtimeDir := shortTempDir(t)
 	t.Setenv("XDG_RUNTIME_DIR", runtimeDir)
 	expectedControl := "ControlPath=" + filepath.Join(runtimeDir, build.Name+"-ssh", "%C")
 
 	nonTTY := sshCommand(context.Background(), "prod", "echo hi", false)
-	for _, want := range []string{"ControlMaster=auto", "ControlPersist=60", expectedControl} {
+	for _, want := range []string{
+		"ControlMaster=auto",
+		"ControlPersist=60",
+		expectedControl,
+		"ServerAliveInterval=15",
+		"ServerAliveCountMax=3",
+	} {
 		if !slices.Contains(nonTTY.Args, want) {
 			t.Errorf("non-tty ssh args %v missing %q", nonTTY.Args, want)
 		}
@@ -154,9 +178,37 @@ func TestSSHCommandMultiplexFlags(t *testing.T) {
 	if !slices.Contains(tty.Args, "-t") {
 		t.Errorf("tty ssh args %v missing -t", tty.Args)
 	}
-	for _, forbidden := range []string{"ControlMaster=auto", "ControlPersist=60", expectedControl} {
+	for _, forbidden := range []string{
+		"ControlMaster=auto",
+		"ControlPersist=60",
+		expectedControl,
+		"ServerAliveInterval=15",
+		"ServerAliveCountMax=3",
+	} {
 		if slices.Contains(tty.Args, forbidden) {
 			t.Errorf("tty ssh args %v unexpectedly contains %q", tty.Args, forbidden)
 		}
+	}
+}
+
+func TestWriteServersAtomicAndRejectsWhitespaceTarget(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	if err := writeServers([]serverLine{{name: "prod", target: "root@1.2.3.4"}}); err != nil {
+		t.Fatal(err)
+	}
+	file, err := serversFile()
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(file)
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("servers file mode = %v, err = %v", info.Mode(), err)
+	}
+	if err := writeServers([]serverLine{{name: "bad", target: "root@1.2.3.4 extra"}}); err == nil {
+		t.Fatal("expected whitespace target to be rejected by writeServers")
+	}
+	var out strings.Builder
+	if err := run(context.Background(), []string{"server", "add", "root@1.2.3.4 evil"}, strings.NewReader(""), &out); err == nil {
+		t.Fatal("expected whitespace target to be rejected by addServer")
 	}
 }

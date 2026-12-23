@@ -74,7 +74,7 @@ func TestCloudLogout(t *testing.T) {
 		t.Fatal(err)
 	}
 	out.Reset()
-	if err := run(context.Background(), []string{"cloud", "logout"}, nil, &out); err != nil || !strings.Contains(out.String(), "/cloud/settings") {
+	if err := run(context.Background(), []string{"cloud", "logout"}, nil, &out); err != nil || strings.Contains(out.String(), "/cloud/settings") || !strings.Contains(out.String(), "cloud logout") || !strings.Contains(out.String(), "support") {
 		t.Errorf("moin cloud away: %q, %v", out.String(), err)
 	}
 	if _, err := loadCloudSession(); !errors.Is(err, errNotSignedIn) {

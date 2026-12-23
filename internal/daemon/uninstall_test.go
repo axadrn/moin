@@ -56,3 +56,29 @@ func TestUninstallOpensSSHBehindTheFirewall(t *testing.T) {
 		t.Fatalf("the firewall stays:\n%s", log)
 	}
 }
+
+func TestUninstallWithAppsStopsGuardAndRemovesConfigDir(t *testing.T) {
+	etcDir := filepath.Join(t.TempDir(), "moin")
+	if err := os.MkdirAll(etcDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(etcDir, "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	if err := os.WriteFile(config, []byte("name: my-server\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bin := fakeFirewall(t)
+	firewallFile = filepath.Join(etcDir, "firewall.nft")
+	if _, err := Uninstall(context.Background(), t.TempDir(), true, func(string, ...any) {}); err != nil {
+		t.Fatal(err)
+	}
+	if log := readFile(filepath.Join(bin, "log")); !strings.Contains(log, "systemctl stop "+guardUnit+".timer") {
+		t.Fatalf("guard timer was not stopped:\n%s", log)
+	}
+	if _, err := os.Stat(firewallFile + ".lock"); !os.IsNotExist(err) {
+		t.Fatalf("firewall lock still exists: %v", err)
+	}
+	if _, err := os.Stat(etcDir); !os.IsNotExist(err) {
+		t.Fatalf("config dir %s was not removed: %v", etcDir, err)
+	}
+}

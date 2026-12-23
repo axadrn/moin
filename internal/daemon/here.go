@@ -54,12 +54,7 @@ func DeployHere(ctx context.Context, dir string, d Deploy, out io.Writer) (Resul
 		if _, ok := catalog.Compose(d.Catalog); !ok {
 			return Result{}, fmt.Errorf("the catalog has no %s: see them with `%s catalog`", d.Catalog, build.Name)
 		}
-		if d.Domain != "" {
-			if err := a.addDomainLine(d.App, d.Domain); err != nil {
-				return Result{}, err
-			}
-		}
-		if err := a.catalogEnv(d.App, a.domains(d.App)); err != nil {
+		if err := a.prepareCatalog(d.App, d.Domain); err != nil {
 			return Result{}, err
 		}
 		start.Catalog = d.Catalog
@@ -249,6 +244,34 @@ func (a *apps) catalogEnv(app string, domains *protocol.Domains) error {
 	return writeEnv(a.envFile(app), env)
 }
 
+func (a *apps) prepareCatalog(app, domain string) error {
+	defer a.lock(app)()
+	if domain != "" {
+		if err := a.addDomainLine(app, domain); err != nil {
+			return err
+		}
+	}
+	return a.catalogEnv(app, a.domains(app))
+}
+
+func (a *apps) setCatalogVersion(app, version string) ([]byte, bool, error) {
+	defer a.lock(app)()
+	old, readErr := os.ReadFile(a.envFile(app))
+	hadEnv := readErr == nil
+	if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+		return nil, false, readErr
+	}
+	env, err := a.env(app)
+	if err != nil {
+		return nil, false, err
+	}
+	env[catalog.VersionVar] = version
+	if err := writeEnv(a.envFile(app), env); err != nil {
+		return nil, false, err
+	}
+	return old, hadEnv, nil
+}
+
 func UpdateAppHere(ctx context.Context, dir, app, version string, out io.Writer) (Result, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
@@ -261,15 +284,20 @@ func UpdateAppHere(ctx context.Context, dir, app, version string, out io.Writer)
 	if version != "" && !versionPattern.MatchString(version) {
 		return Result{}, fmt.Errorf("%q is not a version, like 2.15.1 or latest", version)
 	}
-	old, _ := os.ReadFile(a.envFile(app))
+	var old []byte
+	var hadEnv bool
 	if version != "" {
-		if _, err := a.saveEnv(app, func(env map[string]string) { env[catalog.VersionVar] = version }); err != nil {
+		var err error
+		old, hadEnv, err = a.setCatalogVersion(app, version)
+		if err != nil {
 			return Result{}, err
 		}
 	}
 	result, err := DeployHere(ctx, dir, Deploy{App: app, Catalog: name, Pull: true}, out)
 	if err != nil && version != "" {
-		_ = writeWhole(a.envFile(app), old)
+		unlock := a.lock(app)
+		a.restoreEnvFile(app, old, hadEnv)
+		unlock()
 		return result, fmt.Errorf("%s %s did not come up, the version before keeps running: %w", name, version, err)
 	}
 	return result, err

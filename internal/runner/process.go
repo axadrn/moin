@@ -114,7 +114,10 @@ func (p *Process) closeAnswers() {
 
 func (p *Process) work(ctx context.Context, cmd *exec.Cmd, output, questions *os.File) {
 	defer close(p.events)
+	defer p.stop()
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		<-ctx.Done()
 		p.closeAnswers()
 	}()
@@ -144,7 +147,8 @@ func (p *Process) work(ctx context.Context, cmd *exec.Cmd, output, questions *os
 		}
 	})
 	err := cmd.Wait()
-	p.closeAnswers()
+	p.stop()
+	<-done
 	close(p.exited)
 	reading.Wait()
 	closeAll(output, questions)
