@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,7 +26,7 @@ import (
 var cloudThing = Thing{Name: "cloud", Does: "Servers that report to " + cloudName, Actions: []Action{
 	{Reads: true, Does: "Which servers report to " + cloudName + ". Your plan", Flags: []Flag{flagJSON}, Run: cloudList},
 	{Name: "connect", Needs: []string{"server"}, Does: "The server reports to " + cloudName + ". Signs you in", Flags: []Flag{flagServer}, Run: cloudConnect},
-	{Name: "disconnect", Needs: []string{"server"}, Does: "It no longer does", Flags: []Flag{flagServer, flagYes}, Run: cloudDisconnect},
+	{Name: "disconnect", Needs: []string{"server"}, AnyServer: true, Does: "It no longer does", Flags: []Flag{flagServer, flagYes}, Run: cloudDisconnect},
 	{Name: "logout", Does: "Sign this computer out of " + cloudName, Run: cloudLogout},
 }}
 
@@ -210,6 +211,9 @@ type cloudWorkspace struct {
 	Billing       string     `json:"billing"`
 	Storage       int64      `json:"storage"`
 	StorageLimit  int64      `json:"storage_limit"`
+	Servers       []struct {
+		Name string `json:"name"`
+	} `json:"servers"`
 }
 
 func trialDaysLeft(space cloudWorkspace, now time.Time) int {
@@ -233,18 +237,84 @@ func cloudConnect(ctx context.Context, c *Call) error {
 	return nil
 }
 
+func cloudDisconnectServers(ctx context.Context) ([]string, map[string]bool, error) {
+	servers, err := loadServers()
+	if err != nil {
+		return nil, nil, err
+	}
+	local := make(map[string]bool, len(servers))
+	for _, name := range servers {
+		local[name] = true
+	}
+	if session, err := loadCloudSession(); err == nil {
+		var space cloudWorkspace
+		if _, err := session.call(ctx, http.MethodGet, "/api/cloud", nil, &space); err == nil {
+			for _, server := range space.Servers {
+				if !slices.Contains(servers, server.Name) {
+					servers = append(servers, server.Name)
+				}
+			}
+		}
+	}
+	return servers, local, nil
+}
+
+func pickDisconnectServer(ctx context.Context, c *Call) (string, error) {
+	if server := c.Server(); server != "" {
+		return server, nil
+	}
+	servers, local, err := cloudDisconnectServers(ctx)
+	if err != nil {
+		return "", err
+	}
+	if len(servers) == 0 {
+		return "", fmt.Errorf("no server yet. Add one: `%s server add <user@host>`", build.Name)
+	}
+	if on, ok := onTerminal(ctx); ok {
+		var choices []terminal.Choice
+		for _, name := range servers {
+			var hint string
+			if !local[name] {
+				hint = terminal.Muted.Render("only in " + cloudName)
+			}
+			choices = append(choices, terminal.Choice{Name: name, Hint: hint})
+		}
+		index, err := on.pick(ctx, "Which server?", choices, 0)
+		if err != nil {
+			return "", err
+		}
+		server := servers[index]
+		c.set("server", server)
+		step(on.out, "`%s`", c.line("", server, len(c.Args)))
+		return server, nil
+	}
+	return "", fmt.Errorf("%s %s needs --server. Type: `%s`. Yours: %s", build.Name, c.name, c.line("", "<server>", len(c.Args)), strings.Join(servers, ", "))
+}
+
 func cloudDisconnect(ctx context.Context, c *Call) error {
-	server, stdout := c.Server(), c.Stdout
+	server, err := pickDisconnectServer(ctx, c)
+	if err != nil {
+		return err
+	}
+	stdout := c.Stdout
 	question := fmt.Sprintf("Stop watching %s in %s? Nobody gets a mail when it goes silent.", server, cloudName)
 	if err := confirm(ctx, c.Yes(), question); err != nil {
 		return err
 	}
 	status, err := cloudCall(ctx, c.Stdin, stdout, http.MethodDelete, "/api/cloud/servers/"+url.PathEscape(server), nil, nil)
+	_, local := findServer(server)
+	if status == http.StatusNotFound && !local {
+		return fmt.Errorf("%s is not in %s", server, cloudName)
+	}
 	if err != nil && status != http.StatusNotFound {
 		return err
 	}
+	if !local {
+		done(stdout, "%s no longer reports to %s", server, cloudName)
+		return nil
+	}
 	if err := sshRun(ctx, server, hereLine("cloud", "disconnect"), nil, io.Discard, os.Stderr); err != nil {
-		return fmt.Errorf("%s no longer watches %s, but the server still reports to it and gets no answer: %w", cloudName, server, err)
+		warn(stdout, fmt.Sprintf("%s was not reached over SSH; it is disconnected from %s", server, cloudName))
 	}
 	done(stdout, "%s no longer reports to %s", server, cloudName)
 	return nil

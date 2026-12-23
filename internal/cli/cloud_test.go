@@ -79,3 +79,94 @@ func TestCloudLogout(t *testing.T) {
 		t.Errorf("moin cloud away, the session is still on this computer: %v", err)
 	}
 }
+
+func TestCloudDisconnectRemovedServer(t *testing.T) {
+	runs := fakeSSH(t, "")
+	var deleted []string
+	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/cloud":
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"servers":[{"name":"prod"},{"name":"gone-web"}]}`))
+		case r.Method == http.MethodDelete && r.URL.Path == "/api/cloud/servers/gone-web":
+			deleted = append(deleted, r.URL.Path)
+			w.WriteHeader(http.StatusNoContent)
+		case r.Method == http.MethodDelete && r.URL.Path == "/api/cloud/servers/missing":
+			w.WriteHeader(http.StatusNotFound)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer cloud.Close()
+	t.Setenv("MOIN_CLOUD_URL", cloud.URL)
+	if err := saveCloudSession(cloudSession{URL: build.CloudURL(), Token: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := run(context.Background(), []string{"cloud", "disconnect", "--server", "gone-web", "--yes"}, strings.NewReader(""), &out); err != nil {
+		t.Fatalf("disconnect removed server: %v", err)
+	}
+	if len(deleted) != 1 || deleted[0] != "/api/cloud/servers/gone-web" {
+		t.Errorf("deleted = %v, want [/api/cloud/servers/gone-web]", deleted)
+	}
+	if _, err := os.Stat(runs); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("expected SSH to be skipped for non-local server, stat err = %v", err)
+	}
+	if !strings.Contains(out.String(), "gone-web no longer reports to "+cloudName) {
+		t.Errorf("output = %q", out.String())
+	}
+
+	out.Reset()
+	err := run(context.Background(), []string{"cloud", "disconnect", "--server", "missing", "--yes"}, strings.NewReader(""), &out)
+	if err == nil || !strings.Contains(err.Error(), "missing is not in "+cloudName) {
+		t.Errorf("disconnect unknown server: err = %v", err)
+	}
+	if _, err := os.Stat(runs); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("expected SSH to be skipped for unknown server, stat err = %v", err)
+	}
+
+	out.Reset()
+	err = run(context.Background(), []string{"cloud", "disconnect", "--yes"}, strings.NewReader(""), &out)
+	if err == nil {
+		t.Fatal("missing --server: expected error")
+	}
+	for _, want := range []string{"--server", "prod", "gone-web"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("missing --server error %q does not contain %q", err.Error(), want)
+		}
+	}
+	if strings.Count(err.Error(), "prod") != 1 {
+		t.Errorf("missing --server error duplicated prod: %q", err.Error())
+	}
+}
+
+func TestCloudDisconnectUnreachableLocalServer(t *testing.T) {
+	testComputer(t)
+	dir := t.TempDir()
+	fake := "#!/bin/sh\nexit 255\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodDelete && r.URL.Path == "/api/cloud/servers/prod" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer cloud.Close()
+	t.Setenv("MOIN_CLOUD_URL", cloud.URL)
+	if err := saveCloudSession(cloudSession{URL: build.CloudURL(), Token: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+
+	var out bytes.Buffer
+	if err := run(context.Background(), []string{"cloud", "disconnect", "--server", "prod", "--yes"}, strings.NewReader(""), &out); err != nil {
+		t.Fatalf("disconnect unreachable local server: %v", err)
+	}
+	if !strings.Contains(out.String(), "was not reached over SSH") || !strings.Contains(out.String(), "prod no longer reports to "+cloudName) {
+		t.Errorf("output = %q", out.String())
+	}
+}
