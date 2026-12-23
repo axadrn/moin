@@ -1,6 +1,8 @@
 package daemon
 
 import (
+	"context"
+	"os"
 	"strings"
 	"testing"
 )
@@ -103,5 +105,41 @@ func TestSaveEnvTracksNeedsRestartOnLiveApp(t *testing.T) {
 	}
 	if state.NeedsRestart || state.PendingCount != 0 || len(state.PendingChanges) != 0 {
 		t.Fatalf("expected pending state cleared after deploy, got %+v", state)
+	}
+}
+
+func TestUpdateAppFailureDoesNotMarkPendingAndRestoresEnv(t *testing.T) {
+	dir := t.TempDir()
+	a := newApps(dir)
+	if err := a.change("shop", func(state *App) error {
+		state.Current = 1
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	deploy := a.deployDir("shop", 1)
+	if err := os.MkdirAll(deploy, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeDeploy(t, deploy, deployJSON{Deploy: &DeployRecord{Catalog: "missing-catalog"}})
+	if err := writeEnv(a.envFile("shop"), map[string]string{"MOIN_VERSION": "1.0.0"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := UpdateAppHere(context.Background(), dir, "shop", "2.0.0", &strings.Builder{}); err == nil {
+		t.Fatal("expected UpdateAppHere to fail for missing catalog")
+	}
+	env, err := a.env("shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env["MOIN_VERSION"] != "1.0.0" {
+		t.Fatalf("MOIN_VERSION = %q, want 1.0.0 after rollback", env["MOIN_VERSION"])
+	}
+	state, err := a.load("shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.NeedsRestart || len(state.PendingChanges) != 0 || state.PendingCount != 0 {
+		t.Fatalf("UpdateAppHere falsely flagged pending state: %+v", state)
 	}
 }

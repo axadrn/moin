@@ -442,7 +442,8 @@ func cloudLogout(ctx context.Context, c *Call) error {
 	done(stdout, "This computer is signed out of %s. Your servers keep reporting", cloudName)
 	if ended != nil && !errors.Is(ended, errSessionEnded) {
 		fmt.Fprintln(stdout, terminal.Warn(ended.Error()))
-		hint(stdout, "Sign the session out there on", session.URL+"/cloud/settings")
+		hint(stdout, "When "+cloudName+" is reachable, retry", build.Name+" cloud logout")
+		note(stdout, "Or email support if the token may have been exposed.")
 	}
 	return nil
 }

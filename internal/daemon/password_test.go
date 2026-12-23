@@ -36,26 +36,21 @@ func TestPasswordUser(t *testing.T) {
 	}
 }
 
-func TestFailedPasswordRmKeepsIt(t *testing.T) {
+func TestRemovePasswordWithoutPasswordFails(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
-	password := &Password{User: "ada", Hash: "$2a$10$hash"}
-	if err := writeState(a.appFile("shop"), App{Current: 1, Password: password}); err != nil {
+	if err := writeState(a.appFile("shop"), App{Current: 1}); err != nil {
 		t.Fatal(err)
 	}
-	var log strings.Builder
-	if _, err := RemovePasswordHere(t.Context(), dir, "shop", &log); err == nil {
-		t.Fatalf("the deploy did not fail:\n%s", log.String())
+	if _, err := RemovePasswordHere(t.Context(), dir, "shop", &strings.Builder{}); err == nil {
+		t.Fatal("RemovePasswordHere succeeded without a password")
 	}
-	if state, _ := a.load("shop"); state.Password == nil || *state.Password != *password {
-		t.Errorf("the password is %+v after a failed password rm", state.Password)
-	}
-	if users, err := a.passwordUsers("shop"); err != nil || len(users) != 1 {
-		t.Errorf("the routes would ask with %v, %v", users, err)
+	if state, _ := a.load("shop"); state.NeedsRestart || state.PendingCount != 0 {
+		t.Errorf("failed RemovePasswordHere marked restart: %+v", state)
 	}
 }
 
-func TestPasswordSetAndRmSaveWithoutDeployAndTrackPending(t *testing.T) {
+func TestPasswordSetAndRmStageUntilRestart(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
 	deploy := a.deployDir("shop", 1)
@@ -65,6 +60,9 @@ func TestPasswordSetAndRmSaveWithoutDeployAndTrackPending(t *testing.T) {
 	saveJSON(filepath.Join(deploy, "compose.json"), map[string]any{"services": map[string]any{"web": map[string]any{"image": "shop:1"}}})
 	writeDeploy(t, deploy, deployJSON{Detected: protocol.Detected{Service: "web", Port: 8080, Domains: []string{"shop.example.com"}}})
 	if err := writeState(a.appFile("shop"), App{Current: 1, Stopped: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.writeRoutes("shop"); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
@@ -82,8 +80,14 @@ func TestPasswordSetAndRmSaveWithoutDeployAndTrackPending(t *testing.T) {
 	if !state.NeedsRestart || state.PendingCount != 1 || len(state.PendingChanges) != 1 || state.PendingChanges[0] != "password" {
 		t.Fatalf("pending = (%v, %d, %v), want (true, 1, [password])", state.NeedsRestart, state.PendingCount, state.PendingChanges)
 	}
+	if body, err := os.ReadFile(a.routesFile("shop")); err != nil || strings.Contains(string(body), "basicAuth") {
+		t.Errorf("routes changed before restart: %v\n%s", err, body)
+	}
+	if err := a.writeRoutes("shop"); err != nil {
+		t.Fatal(err)
+	}
 	if body, err := os.ReadFile(a.routesFile("shop")); err != nil || !strings.Contains(string(body), "basicAuth") {
-		t.Errorf("the routes ask for no password: %v\n%s", err, body)
+		t.Errorf("routes after restart ask for no password: %v\n%s", err, body)
 	}
 	if _, err := RemovePasswordHere(ctx, dir, "shop", &strings.Builder{}); err != nil {
 		t.Fatalf("RemovePasswordHere err = %v, want nil without running deploy", err)
@@ -98,7 +102,13 @@ func TestPasswordSetAndRmSaveWithoutDeployAndTrackPending(t *testing.T) {
 	if !state.NeedsRestart || state.PendingCount != 2 || len(state.PendingChanges) != 1 || state.PendingChanges[0] != "password" {
 		t.Fatalf("pending after rm = (%v, %d, %v), want (true, 2, [password])", state.NeedsRestart, state.PendingCount, state.PendingChanges)
 	}
+	if body, err := os.ReadFile(a.routesFile("shop")); err != nil || !strings.Contains(string(body), "basicAuth") {
+		t.Errorf("routes dropped password before restart: %v\n%s", err, body)
+	}
+	if err := a.writeRoutes("shop"); err != nil {
+		t.Fatal(err)
+	}
 	if body, err := os.ReadFile(a.routesFile("shop")); err != nil || strings.Contains(string(body), "basicAuth") {
-		t.Errorf("the routes still ask for password: %v\n%s", err, body)
+		t.Errorf("routes after restart still ask for password: %v\n%s", err, body)
 	}
 }

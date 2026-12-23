@@ -66,3 +66,24 @@ func TestTelegramFindsTheChat(t *testing.T) {
 		})
 	}
 }
+
+func TestTelegramRejectsBadToken(t *testing.T) {
+	called := false
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		called = true
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+	saved := telegramAPI
+	telegramAPI = server.URL
+	defer func() { telegramAPI = saved }()
+
+	for _, bad := range []string{"", "123:abc/def", "123:abc?x=1", "123:abc#frag", "123:abc def", "123:abc\ndef"} {
+		if _, err := TelegramBot(context.Background(), bad); err == nil {
+			t.Errorf("TelegramBot(%q) = nil, want error", bad)
+		}
+	}
+	if called {
+		t.Fatal("invalid token triggered an HTTP request")
+	}
+}

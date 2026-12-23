@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"runtime"
 	"syscall"
 	"testing"
 	"time"
@@ -64,6 +65,8 @@ func TestRunnerHelperProcess(t *testing.T) {
 	case "wait":
 		fmt.Println("ready")
 		time.Sleep(30 * time.Second)
+	case "quick":
+		fmt.Println("done")
 	}
 	os.Exit(0)
 }
@@ -153,6 +156,34 @@ func TestProcessCancel(t *testing.T) {
 	case <-proc.Exited():
 	case <-time.After(5 * time.Second):
 		t.Fatal("process did not exit after cancel")
+	}
+}
+
+func TestProcessWorkDoesNotLeakGoroutines(t *testing.T) {
+	t.Setenv("MOIN_RUNNER_TEST_MODE", "quick")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	parentCtx, parentCancel := context.WithCancel(context.Background())
+	defer parentCancel()
+
+	before := runtime.NumGoroutine()
+	for range 12 {
+		proc, err := Start(parentCtx, exe, []string{"-test.run=TestRunnerHelperProcess"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for range proc.Events() {
+		}
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for runtime.NumGoroutine() > before+4 && time.Now().Before(deadline) {
+		runtime.Gosched()
+		time.Sleep(10 * time.Millisecond)
+	}
+	if after := runtime.NumGoroutine(); after > before+4 {
+		t.Fatalf("goroutines leaked: before=%d after=%d", before, after)
 	}
 }
 

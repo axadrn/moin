@@ -74,6 +74,7 @@ func ValidateArgs(commands []Command, args []string) (Command, error) {
 		flags[flag.Name] = flag
 	}
 	rest := args[len(command.Words):]
+	writeFlag := false
 	for i := 0; i < len(rest); i++ {
 		arg := rest[i]
 		if arg == "--" {
@@ -95,6 +96,9 @@ func ValidateArgs(commands []Command, args []string) (Command, error) {
 			if hasEq {
 				return Command{}, fmt.Errorf("flag --%s takes no value", name)
 			}
+			if name == "write" {
+				writeFlag = true
+			}
 			continue
 		}
 		if !hasEq {
@@ -107,6 +111,10 @@ func ValidateArgs(commands []Command, args []string) (Command, error) {
 		if value == "-" {
 			return Command{}, fmt.Errorf("flag --%s cannot use - here; name a file instead", name)
 		}
+	}
+	if slices.Equal(command.Words, []string{"app", "sql"}) && writeFlag {
+		command.Reads = false
+		command.Confirm = "type"
 	}
 	return command, nil
 }

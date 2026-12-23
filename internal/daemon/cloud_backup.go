@@ -245,6 +245,9 @@ func (a *apps) downloadBackup(ctx context.Context, address string) (*os.File, er
 	if err := os.MkdirAll(a.tempDir(), 0o700); err != nil {
 		return nil, err
 	}
+	if err := room(a.tempDir(), max(response.ContentLength, 0)); err != nil {
+		return nil, fmt.Errorf("download the backup: %w", err)
+	}
 	file, err := os.CreateTemp(a.tempDir(), tempName("download-*.age"))
 	if err != nil {
 		return nil, err
@@ -269,8 +272,12 @@ func (b *backups) restoreFile(ctx context.Context, app string, database protocol
 	}
 	unlock := b.apps.lock(app)
 	from := source{}
-	if _, err = file.Seek(0, io.SeekStart); err == nil {
-		from.backup, err = DecryptBackup(file, b.key)
+	var info os.FileInfo
+	if info, err = file.Stat(); err == nil {
+		from.size = info.Size()
+		if _, err = file.Seek(0, io.SeekStart); err == nil {
+			from.backup, err = DecryptBackup(file, b.key)
+		}
 	}
 	if err == nil {
 		err = b.engine(app, database).Restore(ctx, from, mark.Undo)

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"regexp"
-	"slices"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -93,36 +92,14 @@ func (a *apps) changePassword(_ context.Context, app string, password *Password,
 
 func (a *apps) setPassword(app string, password *Password) error {
 	defer a.lock(app)()
-	var old *Password
-	var oldPending []string
-	var oldCount int
-	var oldRestart bool
-	err := a.change(app, func(state *App) error {
+	return a.change(app, func(state *App) error {
 		if state.Current == 0 {
 			return fmt.Errorf("%w: %s", ErrNoApp, app)
 		}
-		old = state.Password
-		oldPending = slices.Clone(state.PendingChanges)
-		oldCount = state.PendingCount
-		oldRestart = state.NeedsRestart
 		state.Password = password
 		markPending(state, "password")
 		return nil
 	})
-	if err != nil {
-		return err
-	}
-	if err := a.writeRoutes(app); err != nil {
-		_ = a.change(app, func(state *App) error {
-			state.Password = old
-			state.PendingChanges = oldPending
-			state.PendingCount = oldCount
-			state.NeedsRestart = oldRestart
-			return nil
-		})
-		return err
-	}
-	return nil
 }
 
 func (a *apps) passwordUsers(app string) ([]string, error) {

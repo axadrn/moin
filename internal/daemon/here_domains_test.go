@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 )
@@ -42,5 +43,17 @@ func TestDomainsSaveWithoutDeployAndTrackPending(t *testing.T) {
 	}
 	if !state.NeedsRestart || state.PendingCount != 2 || len(state.PendingChanges) != 1 || state.PendingChanges[0] != "domains" {
 		t.Fatalf("pending after rm = (%v, %d, %v), want (true, 2, [domains])", state.NeedsRestart, state.PendingCount, state.PendingChanges)
+	}
+}
+
+func TestRestoreEnvFileDoesNotCreateEmptyFile(t *testing.T) {
+	dir := t.TempDir()
+	a := newApps(dir)
+	if err := writeEnv(a.envFile("shop"), map[string]string{"A": "1"}); err != nil {
+		t.Fatal(err)
+	}
+	a.restoreEnvFile("shop", nil, false)
+	if _, err := os.Stat(a.envFile("shop")); !os.IsNotExist(err) {
+		t.Fatalf("expected app.env to be removed on rollback, stat err = %v", err)
 	}
 }
