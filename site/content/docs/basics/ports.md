@@ -3,7 +3,7 @@ title: "Ports and the firewall"
 nav: "Ports & firewall"
 description: "A port is a door of your server. Bots knock within minutes. Which doors a fresh server has open. Why Docker walks past ufw. What moin closes."
 group: "Basics"
-order: 4
+order: 7
 ---
 
 Your server has one address. Behind it are many doors. Each door has a number. That number is a port.

@@ -1,8 +1,9 @@
 ---
 title: "How moin ships"
 description: "From a change to your server. Pull requests. Signed releases. Updates you run yourself. How moin.run goes live."
-group: "Reference"
-order: 6
+group: "Docs"
+order: 14
+hidden: true
 ---
 
 This page is the one place that says how a change gets from the code to your server. When that changes, this page changes in the same pull request.

@@ -1,8 +1,9 @@
 ---
 title: "CLI"
+nav: "CLI Reference"
 description: "Every moin command in one pattern: moin <thing> <action>. The terminal UI. Every app command names --app and --server. --json on every reading command for scripts and AI agents."
-group: "Reference"
-order: 1
+group: "Docs"
+order: 9
 ---
 
 `moin` is one program. On your computer it is the CLI and the terminal UI. On a server it does the work. `moin help` lists every command. Add `--help` to any command: after `moin backup` it lists what backup does. After `moin backup restore` it shows the flags.
@@ -233,8 +234,8 @@ A deploy only moves forward. Before it sends your folder, moin asks the server w
 | Command | What it does | Example |
 | --- | --- | --- |
 | `moin domain` | The domains of every app. `--app` and `--server` narrow it. `--json` prints JSON. | `moin domain --app shop --server web-1` |
-| `moin domain add <domain>` | Add a domain, with HTTPS. `--service api` sends it to another service than the main one. | `moin domain add shop.example.com --app shop --server web-1` |
-| `moin domain rm <domain>` | Remove one. It asks first (`--yes` in a script). | `moin domain rm shop.example.com --app shop --server web-1` |
+| `moin domain add <domain>` | Add a domain, with HTTPS. `--service api` sends it to another service than the main one. Saves without restarting; run `moin app restart` when ready. | `moin domain add shop.example.com --app shop --server web-1` |
+| `moin domain rm <domain>` | Remove one. It asks first (`--yes` in a script). Saves without restarting; run `moin app restart` when ready. | `moin domain rm shop.example.com --app shop --server web-1` |
 
 ## network
 
@@ -249,8 +250,8 @@ A deploy only moves forward. Before it sends your folder, moin asks the server w
 | Command | What it does | Example |
 | --- | --- | --- |
 | `moin password` | Which apps ask visitors for a password, and the user. Never the password. `--app` and `--server` narrow it. `--json` prints JSON. | `moin password --app shop --server web-1` |
-| `moin password set` | Every visitor needs a user and a password. The password is asked without showing it, or read from stdin. `--user <name>` names the user (`moin` when left out). [Password](/docs/deploy#password) | `moin password set --user admin --app shop --server web-1` |
-| `moin password rm` | Everyone gets in again. It asks first (`--yes` in a script). | `moin password rm --app shop --server web-1` |
+| `moin password set` | Every visitor needs a user and a password. The password is asked without showing it, or read from stdin. `--user <name>` names the user (`moin` when left out). Saves without restarting; run `moin app restart` when ready. [Password](/docs/deploy#password) | `moin password set --user admin --app shop --server web-1` |
+| `moin password rm` | Everyone gets in again. It asks first (`--yes` in a script). Saves without restarting; run `moin app restart` when ready. | `moin password rm --app shop --server web-1` |
 
 ## follow
 
@@ -426,7 +427,7 @@ There is no MCP server, and none is needed. AI coding agents like Claude Code, C
 - They read with `--json`.
 - `moin help --json` lists every command with its flags.
 - Anything that deletes needs `--yes`, so it shows in the agent's transcript.
-- They run with your SSH key, so they can do what you can. Give an agent what you would give a colleague. [moin for agents](/docs/agents)
+- They run with your SSH key, so they can do what you can. Give an agent what you would give a colleague. [Teams & Agents](/docs/teams#agents)
 
 Put this in your project's `AGENTS.md` or `CLAUDE.md`:
 

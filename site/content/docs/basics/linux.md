@@ -3,7 +3,7 @@ title: "Linux and the terminal"
 nav: "Linux & terminal"
 description: "Your server has no screen. You talk to it by typing. The ten Linux commands you need to look around. What each one shows."
 group: "Basics"
-order: 2
+order: 3
 ---
 
 Your server runs Linux. It has no screen and no mouse. You talk to it by typing, in a terminal.

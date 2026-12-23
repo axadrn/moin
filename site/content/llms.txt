@@ -7,7 +7,7 @@ Every docs page is also available as Markdown: add `.md` to its URL. The list of
 ## Pages
 
 - [Home](/): What moin does, how it compares, and questions
-- [Docs](/docs): Start, Run (deploy, backups, databases, security, moin cloud, teams, agents), Guides, Basics, and Reference
+- [Docs](/docs): Three tabs (Docs, Basics, Guides) covering quickstart, CLI/TUI/web UI, deploy, backups, security, catalog, moin cloud, teams & agents, CLI reference, config, how it works, and FAQ
 - [Security](/docs/security): Four simple rules and side-by-side comparison vs Dokploy, Coolify, and Kamal
 - [Compare](/compare): Sourced fact-by-fact comparison against Coolify, Dokploy, Kamal, uncloud, and Dokku
 - [Catalog](/catalog): Ready-to-run open source apps deployed with `moin app deploy --catalog <name>`

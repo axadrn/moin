@@ -15,31 +15,40 @@ func TestPublicRoutes(t *testing.T) {
 		t.Fatal(err)
 	}
 	for path, want := range map[string]int{
-		"/":                             http.StatusOK,
-		"/docs":                         http.StatusOK,
-		"/docs.md":                      http.StatusOK,
-		"/docs/getting-started":         http.StatusOK,
-		"/docs/security":                http.StatusOK,
-		"/docs/guides/deploy-astro":     http.StatusOK,
-		"/guides":                       http.StatusMovedPermanently,
-		"/guides/deploy-astro":          http.StatusMovedPermanently,
-		"/guides/does-not-exist":        http.StatusNotFound,
-		"/security":                     http.StatusMovedPermanently,
-		"/catalog":                      http.StatusOK,
-		"/search":                       http.StatusOK,
-		"/roadmap":                      http.StatusOK,
-		"/changelog":                    http.StatusOK,
-		"/changelog.xml":                http.StatusOK,
-		"/kill-your-saas-subscriptions": http.StatusOK,
-		"/compare":                      http.StatusOK,
-		"/brand":                        http.StatusOK,
-		"/legal/terms":                  http.StatusOK,
-		"/legal/privacy":                http.StatusOK,
-		"/cli.sh":                       http.StatusOK,
-		"/robots.txt":                   http.StatusOK,
-		"/sitemap.xml":                  http.StatusOK,
-		"/llms.txt":                     http.StatusOK,
-		"/healthz":                      http.StatusNoContent,
+		"/":                     http.StatusOK,
+		"/docs":                 http.StatusOK,
+		"/docs.md":              http.StatusOK,
+		"/docs/getting-started": http.StatusOK,
+		"/docs/interfaces":      http.StatusOK,
+		"/docs/security":        http.StatusOK,
+		"/docs/what-moin-runs":  http.StatusOK,
+		"/docs/shipping":        http.StatusOK,
+		"/docs/databases":       http.StatusMovedPermanently,
+		"/docs/agents":          http.StatusMovedPermanently,
+		"/docs/guides/postgres-sqlite-docker-backup-restore": http.StatusMovedPermanently,
+		"/docs/guides/vps-no-open-ports":                     http.StatusMovedPermanently,
+		"/docs/guides/deploy-astro":                          http.StatusOK,
+		"/guides":                                            http.StatusMovedPermanently,
+		"/guides/deploy-astro":                               http.StatusMovedPermanently,
+		"/guides/postgres-sqlite-docker-backup-restore":      http.StatusMovedPermanently,
+		"/guides/vps-no-open-ports":                          http.StatusMovedPermanently,
+		"/guides/does-not-exist":                             http.StatusNotFound,
+		"/security":                                          http.StatusMovedPermanently,
+		"/catalog":                                           http.StatusOK,
+		"/search":                                            http.StatusOK,
+		"/roadmap":                                           http.StatusOK,
+		"/changelog":                                         http.StatusOK,
+		"/changelog.xml":                                     http.StatusOK,
+		"/kill-your-saas-subscriptions":                      http.StatusOK,
+		"/compare":                                           http.StatusOK,
+		"/brand":                                             http.StatusOK,
+		"/legal/terms":                                       http.StatusOK,
+		"/legal/privacy":                                     http.StatusOK,
+		"/cli.sh":                                            http.StatusOK,
+		"/robots.txt":                                        http.StatusOK,
+		"/sitemap.xml":                                       http.StatusOK,
+		"/llms.txt":                                          http.StatusOK,
+		"/healthz":                                           http.StatusNoContent,
 	} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, path, nil)
@@ -52,7 +61,13 @@ func TestPublicRoutes(t *testing.T) {
 	for path, wantLocation := range map[string]string{
 		"/guides":              "/docs/guides/deploy-nextjs",
 		"/guides/deploy-astro": "/docs/guides/deploy-astro",
-		"/security":            "/docs/security",
+		"/guides/postgres-sqlite-docker-backup-restore":      "/docs/backups",
+		"/guides/vps-no-open-ports":                          "/docs/security#no-open-ports",
+		"/docs/databases":                                    "/docs/backups",
+		"/docs/agents":                                       "/docs/teams#agents",
+		"/docs/guides/postgres-sqlite-docker-backup-restore": "/docs/backups",
+		"/docs/guides/vps-no-open-ports":                     "/docs/security#no-open-ports",
+		"/security":                                          "/docs/security",
 	} {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, path, nil)
@@ -68,6 +83,12 @@ func TestPublicRoutes(t *testing.T) {
 	body := rec.Body.String()
 	if !strings.Contains(body, `id="docs-nav"`) || !strings.Contains(body, `aria-current="page"`) {
 		t.Errorf("GET /docs did not render sidebar docs layout with active page")
+	}
+	if strings.Contains(body, `moin-docs-toc`) {
+		t.Errorf("GET /docs rendered removed right TOC")
+	}
+	if !strings.Contains(body, `moin-docs-tabs`) {
+		t.Errorf("GET /docs did not render 3-tab switch")
 	}
 
 	rec = httptest.NewRecorder()

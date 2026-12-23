@@ -2,7 +2,7 @@
 title: "Proxy"
 description: "The doorman in front of your apps. One way in for every domain. HTTPS by itself. Caddy, nginx and Traefik. Why moin runs Traefik. What you never touch."
 group: "Basics"
-order: 5
+order: 8
 ---
 
 Your server has two doors for the web: ports 80 and 443. You may run several apps on it. Each has its own domain. Each listens on a port of its own, inside Docker.

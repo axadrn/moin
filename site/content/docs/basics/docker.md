@@ -1,8 +1,9 @@
 ---
 title: "Docker and compose"
+nav: "Docker"
 description: "Image and container and volume and compose.yml in one page. How your app runs on the server. How moin builds an app that has no Dockerfile."
 group: "Basics"
-order: 9
+order: 6
 ---
 
 Your app needs things to run. A language, like Node or Python. Libraries. Settings. On your computer they are all there. On a fresh server, none are.

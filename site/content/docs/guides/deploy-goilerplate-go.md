@@ -3,7 +3,7 @@ title: "How to deploy a Go SaaS with Goilerplate and SQLite to your own server"
 nav: "Go + SQLite"
 description: "From goilerplate new to a live Go app with login, billing and HTTPS. SQLite in a volume. Backed up every day."
 group: "Guides"
-order: 4
+order: 6
 section: "Starters"
 date: "2026-12-18"
 ---

@@ -43,11 +43,7 @@ func Docs(docs *service.Docs) http.HandlerFunc {
 				NotFound(w, r)
 				return
 			}
-			var next *model.DocPage
-			if at+1 < len(all) {
-				next = all[at+1]
-			}
-			render(w, r, pages.Docs(all[at], groups, next))
+			render(w, r, pages.Docs(all[at], groups, nextInTab(docs, all[at])))
 			return
 		}
 		at := slices.IndexFunc(all, func(page *model.DocPage) bool { return page.Slug == slug })
@@ -59,13 +55,24 @@ func Docs(docs *service.Docs) http.HandlerFunc {
 		case markdown:
 			writeMarkdown(w, all[at].Content)
 		default:
-			var next *model.DocPage
-			if at+1 < len(all) {
-				next = all[at+1]
-			}
-			render(w, r, pages.Docs(all[at], groups, next))
+			render(w, r, pages.Docs(all[at], groups, nextInTab(docs, all[at])))
 		}
 	}
+}
+
+func nextInTab(docs *service.Docs, current *model.DocPage) *model.DocPage {
+	if current == nil || current.Hidden {
+		return nil
+	}
+	tabPages, err := docs.TabPages(current.Group)
+	if err != nil {
+		return nil
+	}
+	at := slices.IndexFunc(tabPages, func(page *model.DocPage) bool { return page.Slug == current.Slug })
+	if at < 0 || at+1 >= len(tabPages) {
+		return nil
+	}
+	return tabPages[at+1]
 }
 
 func writeMarkdown(w http.ResponseWriter, content string) {

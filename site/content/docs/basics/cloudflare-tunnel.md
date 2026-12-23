@@ -2,7 +2,7 @@
 title: "Cloudflare Tunnel"
 description: "Visitors reach your app. Your server has no open web port. How a Cloudflare Tunnel works. What Cloudflare sees. When to use one."
 group: "Basics"
-order: 7
+order: 10
 ---
 
 Your app needs visitors. Visitors need a door. Usually that is port 80 and 443, open to the whole internet.

@@ -8,7 +8,7 @@ import (
 	"github.com/axadrn/moin/site/internal/model"
 )
 
-var docsGroups = []string{"Start", "Run", "Guides", "Basics", "Reference"}
+var docsGroups = []string{"Docs", "Basics", "Guides"}
 
 type Docs struct {
 	files  fs.FS
@@ -68,6 +68,26 @@ func (s *Docs) Pages() ([]*model.DocPage, error) {
 	return pages, err
 }
 
+func (s *Docs) TabPages(tab string) ([]*model.DocPage, error) {
+	groups, err := s.Groups()
+	if err != nil {
+		return nil, err
+	}
+	for _, group := range groups {
+		if group.Title != tab {
+			continue
+		}
+		pages := make([]*model.DocPage, 0, len(group.Pages))
+		for _, page := range group.Pages {
+			if !page.Hidden {
+				pages = append(pages, page)
+			}
+		}
+		return pages, nil
+	}
+	return nil, nil
+}
+
 func readDocPage(parser *Parser, files fs.FS, path string) (*model.DocPage, error) {
 	source, err := fs.ReadFile(files, path)
 	if err != nil {
@@ -85,6 +105,7 @@ func readDocPage(parser *Parser, files fs.FS, path string) (*model.DocPage, erro
 	if f, ok := meta["order"].(float64); ok {
 		order = int(f)
 	}
+	hidden, _ := meta["hidden"].(bool)
 	slug := strings.TrimSuffix(strings.TrimPrefix(path, "docs/"), ".md")
 	page := &model.DocPage{
 		Title:       text("title"),
@@ -92,6 +113,7 @@ func readDocPage(parser *Parser, files fs.FS, path string) (*model.DocPage, erro
 		Slug:        slug,
 		Group:       text("group"),
 		Order:       order,
+		Hidden:      hidden,
 		Description: text("description"),
 		Content:     string(source),
 		HTMLContent: string(html),
