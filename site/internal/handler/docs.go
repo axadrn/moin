@@ -29,15 +29,27 @@ func Docs(docs *service.Docs) http.HandlerFunc {
 			render(w, r, pages.StatusPage("Docs unavailable", "The docs could not be loaded. Try again.", "500 internal server error"))
 			return
 		}
+		all, _ := docs.Pages()
 		if slug == "" {
 			if markdown {
 				writeMarkdown(w, docsIndexMarkdown(groups))
 				return
 			}
-			render(w, r, pages.DocsHome(groups))
+			at := slices.IndexFunc(all, func(page *model.DocPage) bool { return page.Slug == "getting-started" })
+			if at < 0 && len(all) > 0 {
+				at = 0
+			}
+			if at < 0 {
+				NotFound(w, r)
+				return
+			}
+			var next *model.DocPage
+			if at+1 < len(all) {
+				next = all[at+1]
+			}
+			render(w, r, pages.Docs(all[at], groups, next))
 			return
 		}
-		all, _ := docs.Pages()
 		at := slices.IndexFunc(all, func(page *model.DocPage) bool { return page.Slug == slug })
 		switch {
 		case at < 0 && markdown:

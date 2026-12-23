@@ -16,7 +16,6 @@ func navLinks(path string) []components.BarLink {
 		{Label: "Docs", Href: "/docs", Current: strings.HasPrefix(path, "/docs")},
 		{Label: "Catalog", Href: "/catalog", Current: strings.HasPrefix(path, "/catalog")},
 		{Label: "Pricing", Href: "/#pricing"},
-		{Label: "Guides", Href: "/guides", Current: strings.HasPrefix(path, "/guides")},
 	}
 }
 
@@ -51,7 +50,7 @@ templ Navbar() {
 			}
 		</span>
 		<span class="moin-hidden-phone">
-			@components.Button(components.ButtonProps{Kind: components.Primary, Href: "/docs/getting-started"}) {
+			@components.Button(components.ButtonProps{Kind: components.Primary, Href: "/docs"}) {
 				Get started
 			}
 		</span>

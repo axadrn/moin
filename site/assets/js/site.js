@@ -132,9 +132,11 @@ if (docsBackdrop && docsOpeners.length > 0) {
   for (const el of document.querySelectorAll("[data-docs-close]")) {
     el.addEventListener("click", () => closeDrawer(true));
   }
-  document.getElementById("docs-toc")?.addEventListener("click", (event) => {
-    if (event.target.closest("a") && openDrawer) closeDrawer(false);
-  });
+  for (const id of ["docs-toc", "docs-nav"]) {
+    document.getElementById(id)?.addEventListener("click", (event) => {
+      if (event.target.closest("a") && openDrawer) closeDrawer(false);
+    });
+  }
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && openDrawer) closeDrawer(true);
   });

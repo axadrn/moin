@@ -1,38 +1,11 @@
 package pages
 
 import (
-	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 	"github.com/axadrn/moin/site/internal/middleware"
 	"github.com/axadrn/moin/site/internal/model"
 	"github.com/axadrn/moin/site/internal/ui/layouts"
 )
-
-templ DocsHome(groups []model.DocGroup) {
-	@layouts.Home(layouts.SEOProps{
-		Title:        "Docs",
-		Description:  "Get started, every guide and the reference of " + build.Name + ".",
-		Path:         "/docs",
-		MarkdownPath: "/docs.md",
-	}) {
-		<main class="moin-page">
-			<section class="moin-band">
-				@components.BandHead(components.BandHeadProps{Page: true, Title: "Docs", Line: "Get started. Every guide. The reference."})
-				<div class="moin-narrow moin-stack">
-					for _, group := range groups {
-						@components.Card(components.CardProps{Title: group.Title}) {
-							@components.List(templ.Attributes{"data-wrap": true}) {
-								for _, page := range group.Pages {
-									@components.Item(components.ItemProps{Href: docsPageURL(page), Name: page.Title, Note: page.Description})
-								}
-							}
-						}
-					}
-				</div>
-			</section>
-		</main>
-	}
-}
 
 templ Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) {
 	@layouts.Home(layouts.SEOProps{

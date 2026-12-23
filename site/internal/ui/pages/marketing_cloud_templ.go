@@ -17,24 +17,24 @@ import (
 )
 
 var homeCloudRows = []string{
-	"You hear when your server dies",
-	"Uptime checks every minute, instead of UptimeRobot",
-	"What happened, on your phone",
+	"CLI, TUI and local 127.0.0.1 web UI",
+	"Headless API on api.moin.run (no SaaS dashboard)",
+	"Uptime checks every minute with instant alerts",
 	"A backup a hacked server can't delete",
 	"Off-site backups without a bucket to set up",
-	"Email alerts without your own mail server",
+	"Manage subscription straight in Stripe via moin cloud billing",
 }
 
 var homeCloudColumns = []marketing.CompareColumn{
 	{
 		Name: "Alone", Caption: "Free",
-		Cells:      []marketing.CompareCell{{Mark: "no"}, {Mark: "no"}, {Mark: "no"}, {Mark: "part", Note: "Lock your bucket"}, {Mark: "no"}, {Mark: "no"}},
-		ActionHref: "/docs/getting-started", ActionText: "Get started",
+		Cells:      []marketing.CompareCell{{Mark: "yes"}, {Mark: "no"}, {Mark: "no"}, {Mark: "part", Note: "Lock your bucket"}, {Mark: "no"}, {Mark: "no"}},
+		ActionHref: "/docs", ActionText: "Get started",
 	},
 	{
 		Name: build.Name + " cloud", Caption: "$7 a month or $49 a year. The launch price stays yours.", Badge: "Recommended", Featured: true,
 		Cells:      []marketing.CompareCell{{Mark: "yes"}, {Mark: "yes"}, {Mark: "yes"}, {Mark: "yes", Note: "Built in"}, {Mark: "yes"}, {Mark: "yes"}},
-		ActionHref: "/login", ActionText: "Start free", ActionNote: homeTrial,
+		ActionHref: "/docs/cloud", ActionText: "Set up " + build.Name + " cloud", ActionNote: homeTrial,
 	},
 }
 
@@ -59,7 +59,7 @@ func HomePricing() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Title: "Free. Or free of worries.", Line: "Deploys, backups and alerts work alone. " + build.Name + " cloud adds the rest."}).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Title: "Free. Or free of worries.", Line: "Deploys and backups work alone. " + build.Name + " cloud is a headless API that adds the rest."}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

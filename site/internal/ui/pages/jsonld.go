@@ -38,20 +38,6 @@ func homeJSONLD(appURL string) string {
 	})
 }
 
-func guideJSONLD(guide model.Guide, appURL string) string {
-	return jsonLD(map[string]any{
-		"@context":         "https://schema.org",
-		"@type":            "TechArticle",
-		"headline":         guide.Title,
-		"description":      guide.Description,
-		"datePublished":    guide.Date.Format("2006-01-02"),
-		"url":              appURL + "/guides/" + guide.Slug,
-		"mainEntityOfPage": appURL + "/guides/" + guide.Slug,
-		"author":           map[string]any{"@type": "Person", "name": "Axel Adrian", "url": "https://x.com/axadrn"},
-		"publisher":        map[string]any{"@type": "Organization", "name": build.Name, "url": appURL},
-	})
-}
-
 func docsJSONLD(page *model.DocPage, appURL string) string {
 	return jsonLD(map[string]any{
 		"@context": "https://schema.org",

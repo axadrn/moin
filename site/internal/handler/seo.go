@@ -43,12 +43,6 @@ func (h *SEOHandler) Sitemap(w http.ResponseWriter, _ *http.Request) {
 	for _, competitor := range model.Competitors {
 		pages = append(pages, service.SitemapPage{Path: "/compare/" + competitor.Slug})
 	}
-	if guides, err := service.Guides(h.files); err == nil && len(guides) > 0 {
-		pages = append(pages, service.SitemapPage{Path: "/guides", Changed: guides[0].Date})
-		for _, guide := range guides {
-			pages = append(pages, service.SitemapPage{Path: "/guides/" + guide.Slug, Changed: guide.Date})
-		}
-	}
 	changelog := service.SitemapPage{Path: "/changelog"}
 	if releases, err := service.ChangelogReleases(h.files); err == nil && len(releases) > 0 {
 		changelog.Changed = releases[0].Date
@@ -78,12 +72,6 @@ func (h *SEOHandler) LLMs(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprint(w, "\n\n## Documentation\n\n")
 	for _, page := range docs {
 		fmt.Fprintf(w, "- [%s](%s/docs/%s.md): %s\n", page.Title, h.baseURL, page.Slug, page.Description)
-	}
-	if guides, err := service.Guides(h.files); err == nil && len(guides) > 0 {
-		fmt.Fprint(w, "\n## Guides\n\n")
-		for _, guide := range guides {
-			fmt.Fprintf(w, "- [%s](%s/guides/%s): %s\n", guide.Title, h.baseURL, guide.Slug, guide.Description)
-		}
 	}
 	fmt.Fprint(w, "\n## Catalog\n\n")
 	for _, entry := range h.catalog {

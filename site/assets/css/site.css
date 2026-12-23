@@ -597,7 +597,7 @@
 
 .moin-docs-page {
   max-width: 82rem;
-  padding-block: 1.5rem 6rem;
+  padding-block: 1rem 5rem;
 }
 @media (min-width: 64rem) {
   .moin-docs-page { padding-block: 3rem 8rem; }
@@ -605,21 +605,35 @@
 
 .moin-docs-bar {
   position: sticky;
-  top: 4.5rem;
+  top: 4.25rem;
   z-index: 20;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
-  margin-block-end: var(--space-6);
-  padding-block: var(--space-2);
+  margin-block-end: var(--space-5);
+  margin-inline: calc(-1 * var(--gutter, 1rem));
+  padding: var(--space-2) var(--gutter, 1rem);
+  border-bottom: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
   background: color-mix(in oklab, var(--background) 88%, transparent);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+@media (min-width: 40rem) {
+  .moin-docs-bar {
+    top: 4.75rem;
+    margin-inline: calc(-1 * var(--gutter, 1.5rem));
+    padding-inline: var(--gutter, 1.5rem);
+  }
 }
 @media (min-width: 64rem) {
   .moin-docs-bar [data-docs-open="docs-nav"] { display: none; }
-  .moin-docs-bar { justify-content: flex-end; }
+  .moin-docs-bar {
+    justify-content: flex-end;
+    margin-inline: 0;
+    padding-inline: 0;
+    border-bottom: 0;
+  }
 }
 @media (min-width: 78rem) {
   .moin-docs-bar { display: none; }
@@ -630,6 +644,8 @@
   inset: 0;
   z-index: 40;
   background: var(--dim);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   opacity: 0;
   transition: opacity 200ms var(--ease);
 }
@@ -680,7 +696,11 @@
   width: min(20rem, 86vw);
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
   padding: var(--space-4) var(--space-4) calc(var(--space-8) + env(safe-area-inset-bottom, 0px));
+  border-start-end-radius: var(--radius-lg);
+  border-end-end-radius: var(--radius-lg);
   background: var(--popover);
   color: var(--popover-foreground);
   box-shadow: var(--shadow-float);
@@ -802,7 +822,11 @@
   width: min(20rem, 86vw);
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
   padding: var(--space-4) var(--space-4) calc(var(--space-8) + env(safe-area-inset-bottom, 0px));
+  border-start-start-radius: var(--radius-lg);
+  border-end-start-radius: var(--radius-lg);
   background: var(--popover);
   color: var(--popover-foreground);
   box-shadow: var(--shadow-float);
@@ -884,4 +908,67 @@
   .moin-docs-toc,
   .moin-docs-toc[data-open],
   .moin-docs-backdrop { transition: none; }
+}
+
+html, body { overflow-x: clip; }
+
+.moin-prose {
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+.moin-prose :not(pre) > code {
+  overflow-wrap: anywhere;
+}
+.moin-prose .moin-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--card);
+}
+.moin-prose .moin-scroll > table {
+  min-width: 100%;
+}
+.moin-prose .moin-scroll > table :is(th, td) {
+  padding: var(--space-3) var(--space-4);
+}
+.moin-prose .moin-scroll > table tr > :first-child { padding-inline-start: var(--space-4); }
+.moin-prose .moin-scroll > table tr > :last-child { padding-inline-end: var(--space-4); }
+.moin-prose .moin-code > pre {
+  -webkit-overflow-scrolling: touch;
+}
+.moin-command { max-width: 100%; }
+.moin-terminal-bar > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+@media (max-width: 39.99rem) {
+  .moin-bar[data-float] > .moin-bar-inner {
+    padding-inline: var(--space-3) var(--bar-gap);
+  }
+  .moin-docs-article {
+    font-size: 0.96875rem;
+  }
+  .moin-docs-article .moin-code > pre {
+    padding: var(--space-3) var(--space-4);
+    font-size: 0.75rem;
+  }
+  .moin-docs-toc-link {
+    display: flex;
+    align-items: center;
+    min-height: var(--press);
+  }
+  .moin-docs-head {
+    margin-block-end: var(--space-5);
+    padding-block-end: var(--space-5);
+  }
+  .moin-docs-head > .moin-lead {
+    font-size: 1rem;
+  }
+  .moin-compare-cell {
+    overflow-wrap: anywhere;
+  }
 }
