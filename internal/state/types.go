@@ -272,21 +272,29 @@ type ServerDetail struct {
 	ActiveRun  *RunSnapshot
 }
 
+type AppBackups struct {
+	Every   string
+	Keep    string
+	Backups []BackupView
+	Error   string
+}
+
 type AppDetail struct {
-	App          AppView
-	Domains      []DomainView
-	EnvNames     []string
-	History      []DeployView
-	Backups      []BackupView
-	Every        string
-	Keep         string
-	Password     PasswordView
-	Follow       FollowView
-	Networks     []NetworkView
-	Errors       []string
-	ServerOnline bool
-	ServerError  string
-	ActiveRun    *RunSnapshot
+	App           AppView
+	Domains       []DomainView
+	EnvNames      []string
+	History       []DeployView
+	Backups       []BackupView
+	BackupsLoaded bool
+	Every         string
+	Keep          string
+	Password      PasswordView
+	Follow        FollowView
+	Networks      []NetworkView
+	Errors        []string
+	ServerOnline  bool
+	ServerError   string
+	ActiveRun     *RunSnapshot
 }
 
 type CatalogEntry struct {

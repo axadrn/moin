@@ -43,6 +43,7 @@ type Store struct {
 	cloud           cached[CloudView]
 	servers         map[string]cached[ServerDetail]
 	apps            map[string]cached[AppDetail]
+	appBackups      map[string]cached[AppBackups]
 	catalogLoaded   bool
 	catalog         []CatalogEntry
 }
@@ -53,6 +54,7 @@ func NewStore(opts Options) *Store {
 		refreshing: map[string]bool{},
 		servers:    map[string]cached[ServerDetail]{},
 		apps:       map[string]cached[AppDetail]{},
+		appBackups: map[string]cached[AppBackups]{},
 	}
 }
 
@@ -65,6 +67,7 @@ func (s *Store) Invalidate() {
 	s.cloud = cached[CloudView]{}
 	s.servers = map[string]cached[ServerDetail]{}
 	s.apps = map[string]cached[AppDetail]{}
+	s.appBackups = map[string]cached[AppBackups]{}
 }
 
 func (s *Store) startRefreshLocked(key string, fn func(context.Context)) {
@@ -88,9 +91,51 @@ func (s *Store) CachedAppDetail(server, app string) (AppDetail, bool) {
 	key := server + "/" + app
 	s.mu.Lock()
 	hit, ok := s.apps[key]
+	abHit, abOK := s.appBackups[key]
 	s.mu.Unlock()
 	if !ok || hit.at.IsZero() {
 		return AppDetail{}, false
+	}
+	detail := hit.value
+	if abOK && !abHit.at.IsZero() && abHit.value.Error == "" {
+		detail.Every = abHit.value.Every
+		detail.Keep = abHit.value.Keep
+		detail.Backups = abHit.value.Backups
+		detail.BackupsLoaded = true
+	}
+	return detail, true
+}
+
+func (s *Store) CachedAppBackups(server, app string) (AppBackups, bool) {
+	key := server + "/" + app
+	s.mu.Lock()
+	hit, ok := s.appBackups[key]
+	s.mu.Unlock()
+	if !ok || hit.at.IsZero() {
+		return AppBackups{}, false
+	}
+	return hit.value, true
+}
+
+func (s *Store) CachedOverview(withBackups bool) (Overview, bool) {
+	s.mu.Lock()
+	hit := s.overview
+	if withBackups {
+		hit = s.backupsOverview
+	}
+	s.mu.Unlock()
+	if hit.at.IsZero() {
+		return Overview{}, false
+	}
+	return hit.value, true
+}
+
+func (s *Store) CachedCloud() (CloudView, bool) {
+	s.mu.Lock()
+	hit := s.cloud
+	s.mu.Unlock()
+	if hit.at.IsZero() {
+		return CloudView{}, false
 	}
 	return hit.value, true
 }
@@ -634,13 +679,21 @@ func (s *Store) AppDetail(ctx context.Context, server, app string, force bool) (
 		s.mu.Lock()
 		hit, ok := s.apps[key]
 		if ok && !hit.at.IsZero() {
+			abHit, abOK := s.appBackups[key]
 			if !hit.fresh(now) {
 				s.startRefreshLocked("app:"+key, func(bgCtx context.Context) {
 					_, _ = s.fetchAppDetail(bgCtx, server, app, false)
 				})
 			}
 			s.mu.Unlock()
-			return hit.value, nil
+			detail := hit.value
+			if abOK && !abHit.at.IsZero() && abHit.value.Error == "" {
+				detail.Every = abHit.value.Every
+				detail.Keep = abHit.value.Keep
+				detail.Backups = abHit.value.Backups
+				detail.BackupsLoaded = true
+			}
+			return detail, nil
 		}
 		s.mu.Unlock()
 	}
@@ -749,45 +802,6 @@ func (s *Store) fetchAppDetail(ctx context.Context, server, app string, force bo
 		}
 	})
 	wg.Go(func() {
-		var ans struct {
-			Apps []struct {
-				Schedule  daemon.BackupSchedule `json:"schedule"`
-				Databases []struct {
-					protocol.DatabaseBackup
-					Backups []struct {
-						ID    string    `json:"id"`
-						At    time.Time `json:"at"`
-						Size  int64     `json:"size"`
-						Where string    `json:"where"`
-					} `json:"backups"`
-				} `json:"databases"`
-			} `json:"apps"`
-		}
-		if err := s.readJSON(ctx, &ans, "backup", "--app", app, "--server", server); err != nil {
-			addErr("backups", err)
-			return
-		}
-		if len(ans.Apps) == 0 {
-			return
-		}
-		detail.Every = ans.Apps[0].Schedule.Every
-		detail.Keep = ans.Apps[0].Schedule.Keep
-		var dbs []protocol.DatabaseBackup
-		for _, raw := range ans.Apps[0].Databases {
-			db := raw.DatabaseBackup
-			db.Backups = nil
-			for _, b := range raw.Backups {
-				db.Backups = append(db.Backups, protocol.Backup{ID: b.ID, At: b.At, Size: b.Size, Where: b.Where})
-			}
-			if len(db.Backups) > 0 && (db.BackedUpAt == nil || db.Backups[0].At.After(*db.BackedUpAt)) {
-				newest := db.Backups[0].At
-				db.BackedUpAt = &newest
-			}
-			dbs = append(dbs, db)
-		}
-		detail.Backups = s.backupViews(server, app, dbs, now)
-	})
-	wg.Go(func() {
 		var list []struct {
 			Password bool   `json:"password"`
 			User     string `json:"user"`
@@ -841,11 +855,94 @@ func (s *Store) fetchAppDetail(ctx context.Context, server, app string, force bo
 	wg.Wait()
 
 	s.mu.Lock()
+	if abHit, abOK := s.appBackups[key]; abOK && !abHit.at.IsZero() && abHit.value.Error == "" {
+		detail.Every = abHit.value.Every
+		detail.Keep = abHit.value.Keep
+		detail.Backups = abHit.value.Backups
+		detail.BackupsLoaded = true
+	}
 	if s.gen == gen {
 		s.apps[key] = cached[AppDetail]{value: detail, at: now}
 	}
 	s.mu.Unlock()
 	return detail, nil
+}
+
+func (s *Store) AppBackups(ctx context.Context, server, app string, force bool) AppBackups {
+	if err := protocol.CheckName(server); err != nil {
+		return AppBackups{Error: err.Error()}
+	}
+	if err := protocol.CheckName(app); err != nil {
+		return AppBackups{Error: err.Error()}
+	}
+	key := server + "/" + app
+	now := time.Now()
+	if !force {
+		s.mu.Lock()
+		hit, ok := s.appBackups[key]
+		if ok && !hit.at.IsZero() {
+			if !hit.fresh(now) {
+				s.startRefreshLocked("appbackups:"+key, func(bgCtx context.Context) {
+					s.fetchAppBackups(bgCtx, server, app)
+				})
+			}
+			s.mu.Unlock()
+			return hit.value
+		}
+		s.mu.Unlock()
+	}
+	return s.fetchAppBackups(ctx, server, app)
+}
+
+func (s *Store) fetchAppBackups(ctx context.Context, server, app string) AppBackups {
+	key := server + "/" + app
+	now := time.Now()
+	s.mu.Lock()
+	gen := s.gen
+	s.mu.Unlock()
+
+	var ans struct {
+		Apps []struct {
+			Schedule  daemon.BackupSchedule `json:"schedule"`
+			Databases []struct {
+				protocol.DatabaseBackup
+				Backups []struct {
+					ID    string    `json:"id"`
+					At    time.Time `json:"at"`
+					Size  int64     `json:"size"`
+					Where string    `json:"where"`
+				} `json:"backups"`
+			} `json:"databases"`
+		} `json:"apps"`
+	}
+	out := AppBackups{}
+	if err := s.readJSON(ctx, &ans, "backup", "--app", app, "--server", server); err != nil {
+		out.Error = err.Error()
+	} else if len(ans.Apps) > 0 {
+		out.Every = ans.Apps[0].Schedule.Every
+		out.Keep = ans.Apps[0].Schedule.Keep
+		var dbs []protocol.DatabaseBackup
+		for _, raw := range ans.Apps[0].Databases {
+			db := raw.DatabaseBackup
+			db.Backups = nil
+			for _, b := range raw.Backups {
+				db.Backups = append(db.Backups, protocol.Backup{ID: b.ID, At: b.At, Size: b.Size, Where: b.Where})
+			}
+			if len(db.Backups) > 0 && (db.BackedUpAt == nil || db.Backups[0].At.After(*db.BackedUpAt)) {
+				newest := db.Backups[0].At
+				db.BackedUpAt = &newest
+			}
+			dbs = append(dbs, db)
+		}
+		out.Backups = s.backupViews(server, app, dbs, now)
+	}
+
+	s.mu.Lock()
+	if s.gen == gen {
+		s.appBackups[key] = cached[AppBackups]{value: out, at: now}
+	}
+	s.mu.Unlock()
+	return out
 }
 
 func (s *Store) Catalog(ctx context.Context) ([]CatalogEntry, error) {

@@ -5,6 +5,7 @@ import (
 	"html"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"github.com/axadrn/moin/catalog"
@@ -106,6 +107,22 @@ func (h *Handler) AppDetailPartial(w http.ResponseWriter, r *http.Request) {
 	render(w, r, ui.AppDetailPane(detail))
 }
 
+func (h *Handler) AppBackupsPartial(w http.ResponseWriter, r *http.Request) {
+	server := r.PathValue("server")
+	app := r.PathValue("app")
+	if err := protocol.CheckName(server); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := protocol.CheckName(app); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	force := r.URL.Query().Get("refresh") == "1"
+	backups := h.status.AppBackups(r.Context(), server, app, force)
+	render(w, r, ui.AppBackupsCard(server, app, backups))
+}
+
 func (h *Handler) ServerDetailPartial(w http.ResponseWriter, r *http.Request) {
 	server := r.PathValue("server")
 	if err := protocol.CheckName(server); err != nil {
@@ -165,35 +182,82 @@ func (h *Handler) AppDetail(w http.ResponseWriter, r *http.Request) {
 	}))
 }
 
-func (h *Handler) Backups(w http.ResponseWriter, r *http.Request) {
-	force := r.URL.Query().Get("refresh") == "1"
-	overview := h.status.Overview(r.Context(), true, force)
-	selServer := r.URL.Query().Get("server")
-	selApp := r.URL.Query().Get("app")
-	selDB := r.URL.Query().Get("db")
+func selectBackupIndex(backups []model.BackupView, selServer, selApp, selDB string) (int, string, string) {
 	selected := 0
-	for i, b := range overview.Backups {
+	for i, b := range backups {
 		if b.Server == selServer && b.App == selApp && b.Database == selDB {
 			selected = i
 			break
 		}
 	}
 	server, app := "", ""
-	if len(overview.Backups) > 0 {
-		server = overview.Backups[selected].Server
-		app = overview.Backups[selected].App
+	if len(backups) > 0 {
+		server = backups[selected].Server
+		app = backups[selected].App
+	}
+	return selected, server, app
+}
+
+func partialQuery(pairs ...string) string {
+	q := url.Values{}
+	for i := 0; i+1 < len(pairs); i += 2 {
+		if pairs[i+1] != "" {
+			q.Set(pairs[i], pairs[i+1])
+		}
+	}
+	if len(q) == 0 {
+		return ""
+	}
+	return "?" + q.Encode()
+}
+
+func (h *Handler) Backups(w http.ResponseWriter, r *http.Request) {
+	force := r.URL.Query().Get("refresh") == "1"
+	selServer := r.URL.Query().Get("server")
+	selApp := r.URL.Query().Get("app")
+	selDB := r.URL.Query().Get("db")
+	if !force {
+		if overview, ok := h.status.CachedOverview(true); ok {
+			selected, server, app := selectBackupIndex(overview.Backups, selServer, selApp, selDB)
+			render(w, r, ui.BackupsPage(ui.BackupsPageProps{
+				PageProps: ui.PageProps{
+					Tab:       "Backups",
+					CSRF:      h.csrf,
+					Server:    server,
+					App:       app,
+					ActiveRun: overview.ActiveRun,
+					Overview:  overview,
+				},
+				Selected: selected,
+			}))
+			return
+		}
+	}
+	refresh := ""
+	if force {
+		refresh = "1"
 	}
 	render(w, r, ui.BackupsPage(ui.BackupsPageProps{
 		PageProps: ui.PageProps{
 			Tab:       "Backups",
 			CSRF:      h.csrf,
-			Server:    server,
-			App:       app,
-			ActiveRun: overview.ActiveRun,
-			Overview:  overview,
+			Server:    selServer,
+			App:       selApp,
+			ActiveRun: h.runner.ActiveChange(),
 		},
-		Selected: selected,
+		Loading: true,
+		LazyURL: "/partials/backups" + partialQuery("server", selServer, "app", selApp, "db", selDB, "refresh", refresh),
 	}))
+}
+
+func (h *Handler) BackupsPartial(w http.ResponseWriter, r *http.Request) {
+	force := r.URL.Query().Get("refresh") == "1"
+	overview := h.status.Overview(r.Context(), true, force)
+	selServer := r.URL.Query().Get("server")
+	selApp := r.URL.Query().Get("app")
+	selDB := r.URL.Query().Get("db")
+	selected, _, _ := selectBackupIndex(overview.Backups, selServer, selApp, selDB)
+	render(w, r, ui.BackupsContent(overview, selected))
 }
 
 func (h *Handler) Catalog(w http.ResponseWriter, r *http.Request) {
@@ -216,8 +280,26 @@ func (h *Handler) Catalog(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) Cloud(w http.ResponseWriter, r *http.Request) {
 	force := r.URL.Query().Get("refresh") == "1"
-	cloud := h.status.Cloud(r.Context(), force)
 	selected := r.URL.Query().Get("server")
+	if !force {
+		if cloud, ok := h.status.CachedCloud(); ok {
+			render(w, r, ui.CloudPage(ui.CloudPageProps{
+				PageProps: ui.PageProps{
+					Tab:       "Cloud",
+					CSRF:      h.csrf,
+					Server:    selected,
+					ActiveRun: h.runner.ActiveChange(),
+				},
+				Cloud:    cloud,
+				Selected: selected,
+			}))
+			return
+		}
+	}
+	refresh := ""
+	if force {
+		refresh = "1"
+	}
 	render(w, r, ui.CloudPage(ui.CloudPageProps{
 		PageProps: ui.PageProps{
 			Tab:       "Cloud",
@@ -225,9 +307,17 @@ func (h *Handler) Cloud(w http.ResponseWriter, r *http.Request) {
 			Server:    selected,
 			ActiveRun: h.runner.ActiveChange(),
 		},
-		Cloud:    cloud,
 		Selected: selected,
+		Loading:  true,
+		LazyURL:  "/partials/cloud" + partialQuery("server", selected, "refresh", refresh),
 	}))
+}
+
+func (h *Handler) CloudPartial(w http.ResponseWriter, r *http.Request) {
+	force := r.URL.Query().Get("refresh") == "1"
+	cloud := h.status.Cloud(r.Context(), force)
+	selected := r.URL.Query().Get("server")
+	render(w, r, ui.CloudContent(cloud, selected))
 }
 
 func (h *Handler) CatalogLogo(w http.ResponseWriter, r *http.Request) {

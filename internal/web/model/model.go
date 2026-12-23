@@ -29,6 +29,7 @@ type DeployView = state.DeployView
 type PasswordView = state.PasswordView
 type FollowView = state.FollowView
 type ServerDetail = state.ServerDetail
+type AppBackups = state.AppBackups
 type AppDetail = state.AppDetail
 type CatalogEntry = state.CatalogEntry
 

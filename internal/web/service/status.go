@@ -45,6 +45,27 @@ func (s *Status) AppDetail(ctx context.Context, server, app string, force bool) 
 	return detail, err
 }
 
+func (s *Status) AppBackups(ctx context.Context, server, app string, force bool) model.AppBackups {
+	return s.store.AppBackups(ctx, server, app, force)
+}
+
+func (s *Status) CachedAppBackups(server, app string) (model.AppBackups, bool) {
+	return s.store.CachedAppBackups(server, app)
+}
+
+func (s *Status) CachedOverview(withBackups bool) (model.Overview, bool) {
+	out, ok := s.store.CachedOverview(withBackups)
+	if !ok {
+		return model.Overview{}, false
+	}
+	out.ActiveRun = s.runner.ActiveChange()
+	return out, true
+}
+
+func (s *Status) CachedCloud() (model.CloudView, bool) {
+	return s.store.CachedCloud()
+}
+
 func (s *Status) CachedAppDetail(server, app string) (model.AppDetail, bool) {
 	detail, ok := s.store.CachedAppDetail(server, app)
 	if !ok {

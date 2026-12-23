@@ -10,7 +10,7 @@
   const binName = root.dataset.binaryName || "moin";
   const detailPane = document.getElementById("detail-pane");
   let detailAbort = null;
-  let detailFadeTimer = null;
+  let detailLazyAbort = null;
 
   const toastEl = document.getElementById("web-toast");
   const toastDot = toastEl?.querySelector("[data-toast-dot]");
@@ -796,8 +796,9 @@
 
   paletteSearch?.addEventListener("input", () => renderPaletteList(paletteSearch.value));
 
-  const masterFilter = document.querySelector("[data-master-filter]");
-  masterFilter?.addEventListener("input", () => {
+  document.addEventListener("input", (event) => {
+    const masterFilter = event.target.closest("[data-master-filter]");
+    if (!masterFilter) return;
     const q = masterFilter.value.trim().toLowerCase();
     for (const item of document.querySelectorAll("[data-master-item]")) {
       const hay = (item.dataset.search || item.textContent || "").toLowerCase();
@@ -810,7 +811,6 @@
     }
   });
 
-  const snapEmpty = document.querySelector("[data-snap-empty]");
   document.addEventListener("click", (event) => {
     const pill = event.target.closest("[data-snap-filter]");
     if (!pill) return;
@@ -825,6 +825,7 @@
       row.hidden = !show;
       if (show) visible++;
     }
+    const snapEmpty = document.querySelector("[data-snap-empty]");
     if (snapEmpty) snapEmpty.hidden = visible > 0;
   });
 
@@ -1090,29 +1091,85 @@
     root.dataset.pageApp = pageApp;
   }
 
+  function showDetailLoading(link) {
+    if (!detailPane || !link) return;
+    const name = link.dataset.itemName || link.dataset.itemApp || link.dataset.itemServer || "details";
+    const meta = link.dataset.itemMeta || (link.dataset.itemApp ? link.dataset.itemServer || "" : "");
+    const card = document.createElement("section");
+    card.className = "moin-card";
+    const head = document.createElement("div");
+    head.className = "moin-card-head";
+    const heading = document.createElement("h2");
+    heading.className = "moin-heading";
+    heading.textContent = name;
+    head.appendChild(heading);
+    if (meta) {
+      const metaEl = document.createElement("span");
+      metaEl.className = "moin-small moin-muted";
+      metaEl.textContent = meta;
+      head.appendChild(metaEl);
+    }
+    const row = document.createElement("div");
+    row.className = "moin-row";
+    row.dataset.gap = "2";
+    const dot = document.createElement("i");
+    dot.className = "moin-dot";
+    dot.dataset.state = "running";
+    const label = document.createElement("span");
+    label.className = "moin-small moin-muted";
+    label.textContent = "Loading " + name + "…";
+    row.append(dot, label);
+    card.append(head, row);
+    detailPane.replaceChildren(card);
+  }
+
+  function loadLazyPartials(container, signal) {
+    if (!container) return;
+    const targets = [...container.querySelectorAll("[data-lazy-partial]")];
+    for (const el of targets) {
+      if (el.dataset.lazyStarted === "1") continue;
+      const url = el.dataset.lazyPartial;
+      if (!url) continue;
+      el.dataset.lazyStarted = "1";
+      api(url, signal ? { signal } : {})
+        .then((res) => res.text())
+        .then((html) => {
+          if (signal?.aborted || !el.isConnected) return;
+          const tpl = document.createElement("template");
+          tpl.innerHTML = html;
+          el.replaceWith(tpl.content);
+        })
+        .catch((err) => {
+          if (err.name === "AbortError" || signal?.aborted || !el.isConnected) return;
+          const text = el.querySelector(".moin-muted");
+          if (text) text.textContent = err.message || "Could not load.";
+          const dot = el.querySelector(".moin-dot");
+          if (dot) dot.dataset.state = "failed";
+        });
+    }
+  }
+
   async function loadDetailPartial(url) {
     if (!detailPane || !url) return;
     detailAbort?.abort();
+    detailLazyAbort?.abort();
+    detailLazyAbort = null;
     const controller = new AbortController();
     detailAbort = controller;
     detailPane.setAttribute("aria-busy", "true");
-    clearTimeout(detailFadeTimer);
-    detailFadeTimer = setTimeout(() => {
-      if (detailAbort === controller) detailPane.style.opacity = "0.65";
-    }, 120);
     try {
       const res = await api(url, { signal: controller.signal });
       const html = await res.text();
       if (detailAbort !== controller) return;
       detailPane.innerHTML = html;
       delete detailPane.dataset.detailUrl;
+      detailLazyAbort = new AbortController();
+      loadLazyPartials(detailPane, detailLazyAbort.signal);
     } catch (err) {
       if (err.name === "AbortError" || detailAbort !== controller) return;
       showToast("failed", err.message || "Could not load details", false, true);
     } finally {
       if (detailAbort === controller) {
-        clearTimeout(detailFadeTimer);
-        detailPane.style.opacity = "";
         detailPane.removeAttribute("aria-busy");
         detailAbort = null;
       }
@@ -1123,6 +1180,7 @@
     const partialUrl = link.dataset.partialUrl;
     if (!partialUrl) return;
     setMasterCurrent(link);
+    showDetailLoading(link);
     if (push) {
       history.pushState(
         { partialUrl, server: pageServer, app: pageApp },
@@ -1140,7 +1198,10 @@
       const match = [...document.querySelectorAll("a[data-partial-url]")].find(
         (el) => el.dataset.partialUrl === state.partialUrl,
       );
-      if (match) setMasterCurrent(match);
+      if (match) {
+        setMasterCurrent(match);
+        showDetailLoading(match);
+      }
       loadDetailPartial(state.partialUrl);
       return;
     }
@@ -1154,7 +1215,11 @@
 
   if (detailPane?.dataset.detailUrl) {
     loadDetailPartial(detailPane.dataset.detailUrl);
+  } else if (detailPane) {
+    detailLazyAbort = new AbortController();
+    loadLazyPartials(detailPane, detailLazyAbort.signal);
   }
+  loadLazyPartials(document, null);
 
   if (activeRunId) {
     connectRun(activeRunId, root.dataset.activeLine || "Running", []);

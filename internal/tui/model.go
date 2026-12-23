@@ -162,6 +162,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.gotFacts(msg)
 	case appDetailMsg:
 		m.gotAppDetail(msg)
+	case appBackupsMsg:
+		m.gotAppBackups(msg)
 	case serverDetailMsg:
 		m.gotServerDetail(msg)
 	case catalogMsg:
