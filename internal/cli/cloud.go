@@ -252,20 +252,48 @@ type cloudOutage struct {
 	Active    bool       `json:"active"`
 }
 
+type cloudDomain struct {
+	Name  string `json:"name"`
+	State string `json:"state"`
+	OK    bool   `json:"ok"`
+}
+
+type cloudServer struct {
+	Name     string        `json:"name"`
+	OK       bool          `json:"ok"`
+	Silent   bool          `json:"silent,omitempty"`
+	State    string        `json:"state,omitempty"`
+	Reported string        `json:"reported,omitempty"`
+	Version  string        `json:"version,omitempty"`
+	Apps     int           `json:"apps,omitempty"`
+	Domains  []cloudDomain `json:"domains,omitempty"`
+}
+
+type cloudBackup struct {
+	ID       string    `json:"id"`
+	Server   string    `json:"server"`
+	App      string    `json:"app"`
+	Database string    `json:"database"`
+	Size     int64     `json:"size"`
+	At       time.Time `json:"at"`
+}
+
 type cloudWorkspace struct {
-	Mail          string     `json:"mail"`
-	Status        string     `json:"status"`
-	Plan          string     `json:"plan"`
-	TrialEnds     *time.Time `json:"trial_ends,omitempty"`
-	PaidUntil     *time.Time `json:"paid_until,omitempty"`
-	TrialDaysLeft int        `json:"trial_days_left,omitempty"`
-	Billing       string     `json:"billing"`
-	Storage       int64      `json:"storage"`
-	StorageLimit  int64      `json:"storage_limit"`
-	Servers       []struct {
-		Name string `json:"name"`
-	} `json:"servers"`
-	Outages []cloudOutage `json:"outages"`
+	Mail              string        `json:"mail"`
+	Status            string        `json:"status"`
+	Plan              string        `json:"plan"`
+	TrialEnds         *time.Time    `json:"trial_ends,omitempty"`
+	PaidUntil         *time.Time    `json:"paid_until,omitempty"`
+	TrialDaysLeft     int           `json:"trial_days_left,omitempty"`
+	Billing           string        `json:"billing"`
+	Storage           int64         `json:"storage"`
+	StorageLimit      int64         `json:"storage_limit"`
+	StorageBytes      int64         `json:"storage_bytes"`
+	StorageLimitBytes int64         `json:"storage_limit_bytes"`
+	KeepBackups       int           `json:"keep_backups"`
+	Servers           []cloudServer `json:"servers"`
+	Outages           []cloudOutage `json:"outages"`
+	Backups           []cloudBackup `json:"backups"`
 }
 
 func trialDaysLeft(space cloudWorkspace, now time.Time) int {
@@ -438,6 +466,15 @@ func cloudList(ctx context.Context, c *Call) error {
 			space.TrialDaysLeft = trialDaysLeft(*space, time.Now())
 			if space.Outages == nil {
 				space.Outages = []cloudOutage{}
+			}
+			if space.Backups == nil {
+				space.Backups = []cloudBackup{}
+			}
+			if space.StorageBytes == 0 {
+				space.StorageBytes = space.Storage
+			}
+			if space.StorageLimitBytes == 0 {
+				space.StorageLimitBytes = space.StorageLimit
 			}
 		}
 	}

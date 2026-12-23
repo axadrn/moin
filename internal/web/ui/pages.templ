@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/human"
@@ -119,8 +120,8 @@ templ webBar(tab string) {
 		@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-open-palette": ""}}) {
 			Commands
 		}
-		@components.Button(components.ButtonProps{Kind: components.Danger, Quiet: true, Compact: true, Attrs: templ.Attributes{"data-stop-web": ""}}) {
-			Stop
+		@components.Button(components.ButtonProps{Kind: components.Danger, Quiet: true, Compact: true, Attrs: templ.Attributes{"data-stop-web": "", "title": "Stop local web UI"}}) {
+			Quit
 		}
 	}
 }
@@ -248,6 +249,17 @@ templ webDialogs() {
 	@components.Dialog(components.DialogProps{ID: "ask-dialog", Title: "Input"}) {
 		<div id="ask-body" class="moin-stack" data-gap="4"></div>
 	}
+	@components.Dialog(components.DialogProps{ID: "quit-dialog", Title: "Stop local web UI?"}) {
+		<p class="moin-dialog-desc">Closes this local web session on 127.0.0.1. Your servers and apps keep running.</p>
+		@components.DialogFoot() {
+			@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-dialog-close": ""}}) {
+				Cancel
+			}
+			@components.Button(components.ButtonProps{Kind: components.Danger, Compact: true, Attrs: templ.Attributes{"data-confirm-quit": ""}}) {
+				Stop web UI
+			}
+		}
+	}
 }
 
 templ AppsPage(p AppsPageProps) {
@@ -297,7 +309,7 @@ templ AppsPage(p AppsPageProps) {
 				@appsMaster(p.Overview.Servers, p.Server, p.App)
 				<div class="moin-detail">
 					if p.Detail != nil {
-						@appDetailBody(*p.Detail)
+						@appDetailBody(*p.Detail, true)
 					} else {
 						@components.Card(components.CardProps{Title: "No apps yet"}) {
 							@components.Empty() {
@@ -710,18 +722,18 @@ templ AppDetailPage(p AppPageProps) {
 			<div class="moin-split">
 				@appsMaster(p.Overview.Servers, p.Detail.App.Server, p.Detail.App.Name)
 				<div class="moin-detail">
-					@appDetailBody(p.Detail)
+					@appDetailBody(p.Detail, false)
 				</div>
 			</div>
 		} else {
-			@appDetailBody(p.Detail)
+			@appDetailBody(p.Detail, false)
 		}
 	}
 }
 
-templ appDetailBody(d model.AppDetail) {
+templ appDetailBody(d model.AppDetail, withActions bool) {
 	@detailErrors(d.Errors)
-	@components.Card(components.CardProps{Title: d.App.Name, Action: appDetailActions(d.App)}) {
+	@components.Card(components.CardProps{Title: d.App.Name, Action: cardAction(withActions, appDetailActions(d.App))}) {
 		@components.Values() {
 			@components.Value(components.ValueProps{Name: "State"}) {
 				@components.Status(components.StatusProps{State: appState(d.App), Text: d.App.State})
@@ -1377,7 +1389,7 @@ templ CloudPage(p CloudPageProps) {
 					@components.Notice(components.NoticeProps{State: components.StateFailed, Title: p.Cloud.Error})
 				}
 				if p.Cloud.SignedIn {
-					@components.Card(components.CardProps{Title: "Account"}) {
+					@components.Card(components.CardProps{Title: "Account & Plan", Action: compactRunButton("Billing", []string{"cloud", "billing"})}) {
 						@components.Values() {
 							@components.Value(components.ValueProps{Name: "Status"}) {
 								@components.Status(components.StatusProps{State: components.StateLive, Text: "signed in"})
@@ -1388,14 +1400,12 @@ templ CloudPage(p CloudPageProps) {
 							@components.Value(components.ValueProps{Name: "Plan"}) {
 								{ cloudPlanLabel(p.Cloud) }
 							}
-							if p.Cloud.StorageLimit > 0 {
+							if cloudStorageLimit(p.Cloud) > 0 {
 								@components.Value(components.ValueProps{Name: "Backups storage"}) {
-									<span class="moin-digits">{ human.Size(float64(p.Cloud.Storage)) + " / " + human.Size(float64(p.Cloud.StorageLimit)) }</span>
-								}
-							}
-							if p.Cloud.Billing != "" {
-								@components.Value(components.ValueProps{Name: "Billing"}) {
-									{ p.Cloud.Billing }
+									<span class="moin-digits">{ human.Size(float64(cloudStorageUsed(p.Cloud))) + " / " + human.Size(float64(cloudStorageLimit(p.Cloud))) }</span>
+									if p.Cloud.KeepBackups > 0 {
+										<span class="moin-small moin-muted">{ " · " + strconv.Itoa(p.Cloud.KeepBackups) + "d retention" }</span>
+									}
 								}
 							}
 						}
@@ -1411,29 +1421,79 @@ templ CloudPage(p CloudPageProps) {
 					}
 				}
 				@components.Card(components.CardProps{Title: "Outages & alerts"}) {
-					@components.Empty() {
-						No active outages.
+					if len(p.Cloud.Outages) == 0 {
+						@components.Empty() {
+							No active outages.
+						}
+					} else {
+						@components.Rows(components.RowsProps{Head: []string{"Target", "Reason", "When"}, HideHead: true}) {
+							for _, outage := range p.Cloud.Outages {
+								@components.Row(components.RowProps{}) {
+									@components.Cell() {
+										if outage.Active {
+											@components.Status(components.StatusProps{State: components.StateFailed, Text: cloudOutageTarget(outage)})
+										} else {
+											@components.Status(components.StatusProps{State: components.StateDone, Text: cloudOutageTarget(outage)})
+										}
+									}
+									@components.Cell() {
+										if outage.Reason != "" {
+											<span class="moin-muted">{ outage.Reason }</span>
+										} else if outage.Active {
+											<span class="moin-muted">active</span>
+										} else {
+											<span class="moin-muted">resolved</span>
+										}
+									}
+									@components.Cell() {
+										<span class="moin-muted moin-digits">{ cloudOutageWhen(outage) }</span>
+									}
+								}
+							}
+						}
 					}
 				}
-				@components.Card(components.CardProps{Title: "Servers"}) {
+				@components.Card(components.CardProps{Title: "Monitored servers & domains"}) {
 					if len(p.Cloud.Servers) == 0 {
 						@components.Empty() {
 							No servers added yet.
 						}
 					} else {
-						@components.Rows(components.RowsProps{Head: []string{"Server", "Status", "Action"}, HideHead: true}) {
+						@components.Rows(components.RowsProps{Head: []string{"Server", "Status", "Domains", "Action"}, HideHead: true}) {
 							for _, srv := range p.Cloud.Servers {
 								@components.Row(components.RowProps{}) {
 									@components.Cell() {
-										<a class="moin-strong" href={ templ.SafeURL("/servers/" + srv.Name) }>{ srv.Name }</a>
+										<div class="moin-stack" data-gap="1">
+											<a class="moin-strong" href={ templ.SafeURL("/servers/" + srv.Name) }>{ srv.Name }</a>
+											if srv.Version != "" {
+												<span class="moin-small moin-muted">{ srv.Version }</span>
+											}
+										</div>
 									}
 									@components.Cell() {
 										if srv.Error != "" {
 											@components.Status(components.StatusProps{State: components.StateFailed, Text: srv.Error})
+										} else if srv.Silent {
+											@components.Status(components.StatusProps{State: components.StateFailed, Text: cloudServerState(srv)})
 										} else if srv.Cloud {
-											@components.Status(components.StatusProps{State: components.StateLive, Text: "connected"})
+											@components.Status(components.StatusProps{State: components.StateLive, Text: cloudServerState(srv)})
 										} else {
 											@components.Status(components.StatusProps{State: components.StateIdle, Text: "off"})
+										}
+									}
+									@components.Cell() {
+										if len(srv.Domains) == 0 {
+											<span class="moin-small moin-muted">–</span>
+										} else {
+											<div class="moin-stack" data-gap="1">
+												for _, dom := range srv.Domains {
+													if dom.OK {
+														@components.Status(components.StatusProps{State: components.StateLive, Text: dom.Name, Note: dom.State})
+													} else {
+														@components.Status(components.StatusProps{State: components.StateFailed, Text: dom.Name, Note: dom.State})
+													}
+												}
+											</div>
 										}
 									}
 									@components.Cell() {
@@ -1442,6 +1502,37 @@ templ CloudPage(p CloudPageProps) {
 										} else {
 											@compactRunButton("Connect", []string{"cloud", "connect", "--server", srv.Name})
 										}
+									}
+								}
+							}
+						}
+					}
+				}
+				@components.Card(components.CardProps{Title: "Cloud backups"}) {
+					if len(p.Cloud.Backups) == 0 {
+						@components.Empty() {
+							No backups stored in { build.Name } cloud yet.
+						}
+					} else {
+						@components.Rows(components.RowsProps{Head: []string{"Backup", "Server", "Size", "When"}, HideHead: true}) {
+							for _, b := range p.Cloud.Backups {
+								@components.Row(components.RowProps{}) {
+									@components.Cell() {
+										<div class="moin-stack" data-gap="1">
+											<span class="moin-strong">{ b.App }</span>
+											if b.Database != "" {
+												<span class="moin-small moin-muted">{ b.Database }</span>
+											}
+										</div>
+									}
+									@components.Cell() {
+										<span class="moin-muted">{ b.Server }</span>
+									}
+									@components.Cell() {
+										<span class="moin-digits moin-muted">{ human.Size(float64(b.Size)) }</span>
+									}
+									@components.Cell() {
+										<span class="moin-digits moin-muted">{ cloudBackupAgo(b) }</span>
 									}
 								}
 							}
@@ -2115,6 +2206,61 @@ func cloudPlanShort(c model.CloudView) string {
 		return c.Plan
 	}
 	return "active"
+}
+
+func cloudOutageTarget(o model.CloudOutageView) string {
+	if o.Domain != "" {
+		return o.Domain + " (" + o.Server + ")"
+	}
+	return o.Server
+}
+
+func cloudOutageWhen(o model.CloudOutageView) string {
+	if o.StartedAt.IsZero() {
+		return ""
+	}
+	if !o.Active && o.EndedAt != nil && !o.EndedAt.IsZero() {
+		return human.Duration(o.EndedAt.Sub(o.StartedAt)) + " · " + human.Ago(*o.EndedAt, time.Now())
+	}
+	return human.Ago(o.StartedAt, time.Now())
+}
+
+func cardAction(show bool, c templ.Component) templ.Component {
+	if show {
+		return c
+	}
+	return nil
+}
+
+func cloudStorageUsed(c model.CloudView) int64 {
+	if c.StorageBytes > 0 {
+		return c.StorageBytes
+	}
+	return c.Storage
+}
+
+func cloudStorageLimit(c model.CloudView) int64 {
+	if c.StorageLimitBytes > 0 {
+		return c.StorageLimitBytes
+	}
+	return c.StorageLimit
+}
+
+func cloudServerState(s model.CloudServerView) string {
+	if s.State != "" {
+		return s.State
+	}
+	if s.Reported != "" {
+		return "last report " + s.Reported
+	}
+	return "connected"
+}
+
+func cloudBackupAgo(b model.CloudBackupView) string {
+	if b.At.IsZero() {
+		return ""
+	}
+	return human.Ago(b.At, time.Now())
 }
 
 func deployState(d model.DeployView) components.State {

@@ -50,11 +50,30 @@ func testModel() *model {
 		},
 	}
 	m.cloudLoaded = true
+	ended := now.Add(30 * time.Minute)
 	m.cloud = state.CloudView{
-		SignedIn: true,
-		Mail:     "owner@example.com",
-		Plan:     "Pro",
-		Servers:  []state.CloudServerView{{Name: "prod-01", Cloud: true}},
+		SignedIn:          true,
+		Mail:              "owner@example.com",
+		Plan:              "Pro",
+		Billing:           "https://moin.run/cloud/billing",
+		StorageBytes:      4096,
+		StorageLimitBytes: 1048576,
+		KeepBackups:       14,
+		Servers: []state.CloudServerView{{
+			Name:     "prod-01",
+			Cloud:    true,
+			OK:       true,
+			State:    "last report 1m ago",
+			Reported: "1m ago",
+			Domains:  []state.CloudDomainView{{Name: "stats.example.com", State: "up", OK: true}},
+		}},
+		Outages: []state.CloudOutageView{
+			{Server: "prod-01", Domain: "old.example.com", Reason: "HTTP 502", StartedAt: now, EndedAt: &ended, Active: false},
+			{Server: "prod-01", Domain: "down.example.com", Reason: "timeout", StartedAt: now, Active: true},
+		},
+		Backups: []state.CloudBackupView{
+			{ID: "bk-1", Server: "prod-01", App: "umami", Database: "postgres", Size: 4096, At: now},
+		},
 	}
 	return m
 }
@@ -113,11 +132,28 @@ func TestUnifiedViewsAndFooter(t *testing.T) {
 		}
 
 		m.tab = cloudTab
-		cloudText := ansi.Strip(m.View().Content)
-		for _, want := range []string{"owner@example.com", "Pro", "prod-01"} {
-			if !strings.Contains(cloudText, want) {
+		cloudScreen := ansi.Strip(m.View().Content)
+		cloudText := ansi.Strip(strings.Join(m.cloudFacts(sz.w), "\n"))
+		for _, want := range []string{"Account & Plan", "owner@example.com", "Pro", "Outages & alerts"} {
+			if !strings.Contains(cloudScreen, want) {
 				t.Errorf("%dx%d Cloud view missing %q", sz.w, sz.h, want)
 			}
+		}
+		for _, want := range []string{
+			"Account & Plan", "owner@example.com", "Pro", "14d retention",
+			"Outages & alerts", "down.example.com", "old.example.com",
+			"Monitored servers & domains", "prod-01", "stats.example.com",
+			"Cloud backups", "umami",
+		} {
+			if !strings.Contains(cloudText, want) {
+				t.Errorf("%dx%d Cloud facts missing %q", sz.w, sz.h, want)
+			}
+		}
+		if strings.Contains(cloudText, "/cloud/billing") {
+			t.Errorf("%dx%d Cloud view must not show raw /cloud/billing link", sz.w, sz.h)
+		}
+		if strings.Index(cloudText, "down.example.com") > strings.Index(cloudText, "old.example.com") {
+			t.Errorf("%dx%d Cloud view did not list active outage before resolved outage", sz.w, sz.h)
 		}
 	}
 }

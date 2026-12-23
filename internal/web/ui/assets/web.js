@@ -990,6 +990,15 @@
       return;
     }
     if (event.target.closest("[data-stop-web]")) {
+      const quitDialog = document.getElementById("quit-dialog");
+      if (quitDialog && !quitDialog.open) {
+        quitDialog.showModal();
+      }
+      return;
+    }
+    if (event.target.closest("[data-confirm-quit]")) {
+      const quitDialog = document.getElementById("quit-dialog");
+      if (quitDialog?.open) quitDialog.close();
       try {
         await api("/api/stop", { method: "POST" });
       } catch {}

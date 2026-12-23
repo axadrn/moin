@@ -137,24 +137,60 @@ type BackupView struct {
 	Checks        []CheckView
 }
 
-type CloudServerView struct {
+type CloudDomainView struct {
 	Name  string
-	Cloud bool
-	Error string
+	State string
+	OK    bool
+}
+
+type CloudBackupView struct {
+	ID       string
+	Server   string
+	App      string
+	Database string
+	Size     int64
+	At       time.Time
+}
+
+type CloudServerView struct {
+	Name     string
+	Cloud    bool
+	Error    string
+	OK       bool
+	Silent   bool
+	State    string
+	Reported string
+	Version  string
+	Apps     int
+	Domains  []CloudDomainView
+}
+
+type CloudOutageView struct {
+	Server    string
+	Domain    string
+	Reason    string
+	StartedAt time.Time
+	EndedAt   *time.Time
+	Active    bool
 }
 
 type CloudView struct {
-	SignedIn      bool
-	Message       string
-	Mail          string
-	Status        string
-	Plan          string
-	TrialDaysLeft int
-	Billing       string
-	Storage       int64
-	StorageLimit  int64
-	Servers       []CloudServerView
-	Error         string
+	SignedIn          bool
+	Message           string
+	Mail              string
+	Status            string
+	Plan              string
+	TrialDaysLeft     int
+	Billing           string
+	Storage           int64
+	StorageLimit      int64
+	StorageBytes      int64
+	StorageLimitBytes int64
+	KeepBackups       int
+	Servers           []CloudServerView
+	Outages           []CloudOutageView
+	Backups           []CloudBackupView
+	Error             string
 }
 
 type NeedView struct {

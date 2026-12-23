@@ -700,6 +700,7 @@ func (m *model) cloudFacts(width int) []string {
 	if m.cloud.Error != "" {
 		lines = append(lines, terminal.Failed(m.cloud.Error), "")
 	}
+	lines = append(lines, terminal.Bold.Render("Account & Plan"))
 	if m.cloud.SignedIn {
 		plan := m.cloud.Plan
 		if m.cloud.TrialDaysLeft > 0 {
@@ -710,11 +711,20 @@ func (m *model) cloudFacts(width int) []string {
 			fact("Email", m.cloud.Mail),
 			fact("Plan", plan),
 		)
-		if m.cloud.StorageLimit > 0 {
-			lines = append(lines, fact("Storage", human.Size(float64(m.cloud.Storage))+" / "+human.Size(float64(m.cloud.StorageLimit))))
+		used := m.cloud.StorageBytes
+		if used == 0 {
+			used = m.cloud.Storage
 		}
-		if m.cloud.Billing != "" {
-			lines = append(lines, fact("Billing", m.cloud.Billing))
+		limit := m.cloud.StorageLimitBytes
+		if limit == 0 {
+			limit = m.cloud.StorageLimit
+		}
+		if limit > 0 {
+			storage := human.Size(float64(used)) + " / " + human.Size(float64(limit))
+			if m.cloud.KeepBackups > 0 {
+				storage += terminal.Muted.Render(fmt.Sprintf(" · %dd retention", m.cloud.KeepBackups))
+			}
+			lines = append(lines, fact("Storage", storage))
 		}
 	} else {
 		msg := m.cloud.Message
@@ -723,19 +733,95 @@ func (m *model) cloudFacts(width int) []string {
 		}
 		lines = append(lines, terminal.Wrap(terminal.Muted.Render(msg), width)...)
 	}
-	if len(m.cloud.Servers) > 0 {
-		lines = append(lines, "", terminal.Bold.Render("Servers"), "")
+	lines = append(lines, "", terminal.Bold.Render("Outages & alerts"))
+	if len(m.cloud.Outages) == 0 {
+		lines = append(lines, "  "+terminal.Muted.Render("No active outages."))
+	} else {
+		now := time.Now()
+		ordered := make([]state.CloudOutageView, 0, len(m.cloud.Outages))
+		for _, o := range m.cloud.Outages {
+			if o.Active {
+				ordered = append(ordered, o)
+			}
+		}
+		for _, o := range m.cloud.Outages {
+			if !o.Active {
+				ordered = append(ordered, o)
+			}
+		}
+		for _, o := range ordered {
+			target := o.Server
+			if o.Domain != "" {
+				target = o.Domain + " (" + o.Server + ")"
+			}
+			detail := target
+			if o.Reason != "" {
+				detail += " · " + o.Reason
+			}
+			if !o.StartedAt.IsZero() {
+				if !o.Active && o.EndedAt != nil && !o.EndedAt.IsZero() {
+					detail += " (" + human.Duration(o.EndedAt.Sub(o.StartedAt)) + ")"
+				} else {
+					detail += " (" + human.Ago(o.StartedAt, now) + ")"
+				}
+			}
+			if o.Active {
+				lines = append(lines, terminal.Hang(terminal.Failed(""), detail, width)...)
+			} else {
+				lines = append(lines, terminal.Hang(terminal.Done("resolved"), detail, width)...)
+			}
+		}
+	}
+	lines = append(lines, "", terminal.Bold.Render("Monitored servers & domains"))
+	if len(m.cloud.Servers) == 0 {
+		lines = append(lines, "  "+terminal.Muted.Render("No servers added yet."))
+	} else {
 		var rows [][]string
 		for _, s := range m.cloud.Servers {
 			st := terminal.Muted.Render("off")
-			if s.Error != "" {
+			switch {
+			case s.Error != "":
 				st = terminal.Failed(s.Error)
-			} else if s.Cloud {
-				st = terminal.Done("on")
+			case s.Silent:
+				st = terminal.Failed(s.State)
+			case s.Cloud:
+				label := "on"
+				if s.State != "" {
+					label = s.State
+				} else if s.Reported != "" {
+					label = "last report " + s.Reported
+				}
+				st = terminal.Done(label)
 			}
 			rows = append(rows, []string{"  " + s.Name, st})
+			for _, d := range s.Domains {
+				domState := terminal.Failed(d.State)
+				if d.OK {
+					domState = terminal.Done(d.State)
+				}
+				rows = append(rows, []string{"    " + d.Name, domState})
+			}
 		}
 		lines = append(lines, strings.Split(terminal.Table(nil, rows, width), "\n")...)
+	}
+	lines = append(lines, "", terminal.Bold.Render("Cloud backups"))
+	if len(m.cloud.Backups) == 0 {
+		lines = append(lines, "  "+terminal.Muted.Render("No backups stored in "+build.Name+" cloud yet."))
+	} else {
+		now := time.Now()
+		var rows [][]string
+		for _, b := range m.cloud.Backups {
+			what := b.App
+			if b.Database != "" {
+				what += " (" + b.Database + ")"
+			}
+			when := ""
+			if !b.At.IsZero() {
+				when = human.Ago(b.At, now)
+			}
+			rows = append(rows, []string{"  " + what, b.Server, human.Size(float64(b.Size)), when})
+		}
+		lines = append(lines, strings.Split(terminal.Table([]string{"  APP", "SERVER", "SIZE", "WHEN"}, rows, width), "\n")...)
 	}
 	return lines
 }

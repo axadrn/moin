@@ -267,7 +267,22 @@ func TestCLIWorkspaceOutages(t *testing.T) {
 	t.Cleanup(server.Close)
 
 	var got struct {
-		Mail    string `json:"mail"`
+		Mail              string `json:"mail"`
+		StorageBytes      int64  `json:"storage_bytes"`
+		StorageLimitBytes int64  `json:"storage_limit_bytes"`
+		KeepBackups       int    `json:"keep_backups"`
+		Servers           []struct {
+			Name     string `json:"name"`
+			State    string `json:"state"`
+			Reported string `json:"reported"`
+		} `json:"servers"`
+		Backups []struct {
+			ID       string `json:"id"`
+			Server   string `json:"server"`
+			App      string `json:"app"`
+			Database string `json:"database"`
+			Size     int64  `json:"size"`
+		} `json:"backups"`
 		Outages []struct {
 			Server    string     `json:"server"`
 			Domain    string     `json:"domain"`
@@ -280,6 +295,9 @@ func TestCLIWorkspaceOutages(t *testing.T) {
 	getJSON(t, server.URL+"/api/cloud", token, &got)
 	if got.Mail != "ada@example.com" || len(got.Outages) != 2 {
 		t.Fatalf("got = %+v", got)
+	}
+	if got.KeepBackups != 14 || got.StorageLimitBytes <= 0 || got.Backups == nil || len(got.Servers) != 1 {
+		t.Errorf("cloud parity fields = %+v", got)
 	}
 	active := got.Outages[0]
 	if active.Server != "prod" || active.Domain != "shop.example.com" || active.Reason != "bad gateway (502)" || !active.StartedAt.Equal(startedActive) || active.EndedAt != nil || !active.Active {

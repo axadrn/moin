@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -798,24 +799,61 @@ func ParseCloud(ctx context.Context, binary string) CloudView {
 			Error  string `json:"error,omitempty"`
 		} `json:"servers"`
 		Cloud *struct {
-			Mail          string `json:"mail"`
-			Status        string `json:"status"`
-			Plan          string `json:"plan"`
-			TrialDaysLeft int    `json:"trial_days_left,omitempty"`
-			Billing       string `json:"billing"`
-			Storage       int64  `json:"storage"`
-			StorageLimit  int64  `json:"storage_limit"`
+			Mail              string `json:"mail"`
+			Status            string `json:"status"`
+			Plan              string `json:"plan"`
+			TrialDaysLeft     int    `json:"trial_days_left,omitempty"`
+			Billing           string `json:"billing"`
+			Storage           int64  `json:"storage"`
+			StorageLimit      int64  `json:"storage_limit"`
+			StorageBytes      int64  `json:"storage_bytes"`
+			StorageLimitBytes int64  `json:"storage_limit_bytes"`
+			KeepBackups       int    `json:"keep_backups"`
+			Servers           []struct {
+				Name     string `json:"name"`
+				OK       bool   `json:"ok"`
+				Silent   bool   `json:"silent,omitempty"`
+				State    string `json:"state,omitempty"`
+				Reported string `json:"reported,omitempty"`
+				Version  string `json:"version,omitempty"`
+				Apps     int    `json:"apps,omitempty"`
+				Domains  []struct {
+					Name  string `json:"name"`
+					State string `json:"state"`
+					OK    bool   `json:"ok"`
+				} `json:"domains,omitempty"`
+			} `json:"servers"`
+			Outages []struct {
+				Server    string     `json:"server"`
+				Domain    string     `json:"domain,omitempty"`
+				Reason    string     `json:"reason,omitempty"`
+				StartedAt time.Time  `json:"started_at"`
+				EndedAt   *time.Time `json:"ended_at,omitempty"`
+				Active    bool       `json:"active"`
+			} `json:"outages"`
+			Backups []struct {
+				ID       string    `json:"id"`
+				Server   string    `json:"server"`
+				App      string    `json:"app"`
+				Database string    `json:"database"`
+				Size     int64     `json:"size"`
+				At       time.Time `json:"at"`
+			} `json:"backups"`
 		} `json:"cloud"`
 	}
 	if err := ReadJSON(ctx, binary, &ans, "cloud"); err != nil {
 		return CloudView{
 			SignedIn: false,
 			Message:  "Could not read " + build.Name + " cloud status.",
+			Outages:  []CloudOutageView{},
+			Backups:  []CloudBackupView{},
 			Error:    err.Error(),
 		}
 	}
-	view := CloudView{}
+	view := CloudView{Outages: []CloudOutageView{}, Backups: []CloudBackupView{}}
+	indexByName := map[string]int{}
 	for _, srv := range ans.Servers {
+		indexByName[srv.Server] = len(view.Servers)
 		view.Servers = append(view.Servers, CloudServerView{
 			Name:  srv.Server,
 			Cloud: srv.Cloud,
@@ -835,6 +873,78 @@ func ParseCloud(ctx context.Context, binary string) CloudView {
 	view.Billing = ans.Cloud.Billing
 	view.Storage = ans.Cloud.Storage
 	view.StorageLimit = ans.Cloud.StorageLimit
+	view.StorageBytes = ans.Cloud.StorageBytes
+	if view.StorageBytes == 0 {
+		view.StorageBytes = ans.Cloud.Storage
+	}
+	view.StorageLimitBytes = ans.Cloud.StorageLimitBytes
+	if view.StorageLimitBytes == 0 {
+		view.StorageLimitBytes = ans.Cloud.StorageLimit
+	}
+	view.KeepBackups = ans.Cloud.KeepBackups
+	for _, srv := range ans.Cloud.Servers {
+		var domains []CloudDomainView
+		for _, d := range srv.Domains {
+			domains = append(domains, CloudDomainView{
+				Name:  d.Name,
+				State: d.State,
+				OK:    d.OK,
+			})
+		}
+		if idx, ok := indexByName[srv.Name]; ok {
+			view.Servers[idx].Cloud = true
+			view.Servers[idx].OK = srv.OK
+			view.Servers[idx].Silent = srv.Silent
+			view.Servers[idx].State = srv.State
+			view.Servers[idx].Reported = srv.Reported
+			view.Servers[idx].Version = srv.Version
+			view.Servers[idx].Apps = srv.Apps
+			view.Servers[idx].Domains = domains
+			continue
+		}
+		indexByName[srv.Name] = len(view.Servers)
+		view.Servers = append(view.Servers, CloudServerView{
+			Name:     srv.Name,
+			Cloud:    true,
+			OK:       srv.OK,
+			Silent:   srv.Silent,
+			State:    srv.State,
+			Reported: srv.Reported,
+			Version:  srv.Version,
+			Apps:     srv.Apps,
+			Domains:  domains,
+		})
+	}
+	for _, o := range ans.Cloud.Outages {
+		view.Outages = append(view.Outages, CloudOutageView{
+			Server:    o.Server,
+			Domain:    o.Domain,
+			Reason:    o.Reason,
+			StartedAt: o.StartedAt,
+			EndedAt:   o.EndedAt,
+			Active:    o.Active,
+		})
+	}
+	slices.SortStableFunc(view.Outages, func(a, b CloudOutageView) int {
+		switch {
+		case a.Active == b.Active:
+			return 0
+		case a.Active:
+			return -1
+		default:
+			return 1
+		}
+	})
+	for _, b := range ans.Cloud.Backups {
+		view.Backups = append(view.Backups, CloudBackupView{
+			ID:       b.ID,
+			Server:   b.Server,
+			App:      b.App,
+			Database: b.Database,
+			Size:     b.Size,
+			At:       b.At,
+		})
+	}
 	return view
 }
 
