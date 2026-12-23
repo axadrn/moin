@@ -38,7 +38,7 @@ echo "$SECRET_KEY" | moin backup set --server my-server --endpoint https://s3.ex
 
 - Optional flags: `--region` (default `us-east-1`), `--path` (folder prefix). Omit `--endpoint` for AWS S3.
 - Stored root-only in `/etc/moin/config.yml`. [Server config](/docs/config#bucket)
-- Without a bucket or [moin cloud](#backups-to-moin-cloud), nothing is backed up and `moin` flags every database app with `!`.
+- Without a bucket or [moin cloud](#backups-to-moin-cloud), nothing is backed up and moin flags every database app with `!`.
 
 ## Lock your bucket
 
@@ -46,9 +46,9 @@ An attacker who gets root on your server gets its bucket key. A **bucket lock** 
 
 Match the lock duration to your retention (default: **7 days**). moin checks the lock automatically and prints `✓ Locked` or `! Not locked` (using a tiny `moin-lock-check` file).
 
-- **Cloudflare R2**: Bucket → Settings → Bucket lock rules → Add rule (empty prefix, 7 days).
-- **AWS S3**: New bucket with Versioning + Object Lock enabled → Properties → Compliance, 7 days + Lifecycle rule to expire noncurrent versions after 1 day.
-- **Backblaze B2**: New private bucket with Object Lock enabled → Compliance, 7 days + Lifecycle keep prior versions 1 day.
+- **Cloudflare R2**: In Bucket, Settings, Bucket lock rules, click Add rule (empty prefix, 7 days).
+- **AWS S3**: New bucket with Versioning and Object Lock enabled. Under Properties, set Compliance to 7 days, plus a Lifecycle rule to expire noncurrent versions after 1 day.
+- **Backblaze B2**: New private bucket with Object Lock enabled. Set Compliance to 7 days, plus a Lifecycle rule to keep prior versions 1 day.
 - **MinIO**: `mc mb --with-lock local/backups && mc retention set --default compliance 7d local/backups`.
 
 Re-run `moin backup --server my-server` to verify `✓ Locked`.
@@ -62,13 +62,13 @@ moin cloud connect --server my-server
 moin backup set --server my-server --new-key
 ```
 
-- With a bucket, backups go to **both** (`bucket` and `moin cloud`). Without a bucket, they go to **`moin cloud`** only.
-- Encrypted on the server for your backup key (`moin cloud` cannot read them) and verified by the daily check before upload.
+- With a bucket, backups go to **both** (bucket and moin cloud). Without a bucket, they go to **moin cloud** only.
+- Encrypted on the server for your backup key (moin cloud cannot read them) and verified by the daily check before upload.
 - Append-only: your server can PUT once, never read, list, or delete. Kept 14 days.
 
 ## Encryption
 
-Every backup is encrypted on the server before it leaves using [age](https://age-encryption.org) with post-quantum hybrid keys (`ChaCha20-Poly1305`, key sealed with `ML-KEM-768` + `X25519`).
+Every backup is encrypted on the server before it leaves using [age](https://age-encryption.org) with post-quantum hybrid keys (ChaCha20-Poly1305, key sealed with ML-KEM-768 + X25519).
 
 Each backup opens with either:
 
@@ -92,7 +92,7 @@ When you run `moin backup set --bucket`, moin displays your private key once and
 moin backup --app my-app --server my-server
 ```
 
-Shows where backups live (`bucket`, `moin cloud`, or `both`), bucket lock status, backup key status, the newest 10 backups (`--json` lists all), the last 10 restore checks, and which backup is marked `✓ checked`. Each backup row lists `WHERE` as `bucket` or `moin cloud`.
+Shows where backups live (bucket, moin cloud, or both), bucket lock status, backup key status, the newest 10 backups (`--json` lists all), the last 10 restore checks, and which backup is marked `✓ checked`. Each backup row lists WHERE as bucket or moin cloud.
 
 Run `moin backup` alone to inspect every app on every server.
 
@@ -135,7 +135,7 @@ On the first backup of each day, moin decrypts it and restores it into a throwaw
 
 - Needs Postgres 10+ (older versions back up without checks).
 - If a mirror needs custom mounted config files and can't start, moin warns it couldn't check and still uploads.
-- If a check fails: the backup is **not** uploaded, moin alerts you, `moin` shows `! today's backup is not proven`, and it retries every hour until one passes.
+- If a check fails: the backup is **not** uploaded, moin alerts you, moin shows `! today's backup is not proven`, and it retries every hour until one passes.
 
 ## Restore
 
@@ -150,7 +150,7 @@ moin backup restore --app my-app --server my-server --to 20261127T130000Z-482913
 
 ## Undo a restore
 
-Every restore saves the previous database as `undo-…` (`WHERE`: `server`, kept for your `--keep` window):
+Every restore saves the previous database as `undo-…` (stored on the server, kept for your `--keep` window):
 
 ```bash
 moin backup restore --app my-app --server my-server --to undo-20261127T150000Z-382601
@@ -170,7 +170,7 @@ moin app sql "SELECT id, email FROM users ORDER BY id DESC" --app my-app --serve
 
 ## When the server is gone
 
-Deploy your app on a fresh server, point it at the same bucket (or `moin cloud`), and restore with `--from <old-server>`:
+Deploy your app on a fresh server, point it at the same bucket (or moin cloud), and restore with `--from <old-server>`:
 
 ```bash
 moin server add root@198.51.100.4 --name new
@@ -193,7 +193,7 @@ Streams the encrypted backup from your bucket over SSH and decrypts it **on your
 
 ## Your backups without moin
 
-Backups live at `<path>/<server>/<app>/<database>/backups/` in your bucket. Open any file with `age` 1.3+:
+Backups live at `<path>/<server>/<app>/<database>/backups/` in your bucket. Open any file with age 1.3+:
 
 ```bash
 age -d -i key.txt 20261127T140000Z-118204.db.gz.age | gunzip > my-app.db

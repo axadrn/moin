@@ -1,5 +1,6 @@
 ---
 title: "How to deploy a Docker Compose app to a VPS with HTTPS"
+nav: "Docker Compose"
 description: "From a fresh VPS to your app live on HTTPS. Step by step. Docker. Your compose.yml. Caddy for certificates. Updates."
 group: "Guides"
 order: 3

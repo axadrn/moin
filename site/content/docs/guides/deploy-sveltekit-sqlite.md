@@ -1,5 +1,6 @@
 ---
 title: "How to deploy a SvelteKit app with SQLite to your own server"
+nav: "SvelteKit + SQLite"
 description: "From sv create to a live app with HTTPS. Drizzle and SQLite in a volume. Backed up every day. Migrations in git, applied on start."
 group: "Guides"
 order: 8

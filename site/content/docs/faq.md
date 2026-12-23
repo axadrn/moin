@@ -11,15 +11,15 @@ Deploy anything, lose nothing. One binary deploys your app over SSH, encrypts ba
 
 ## Is there a dashboard?
 
-No web dashboard on your server and no SaaS dashboard on `moin.run`. You get the CLI (`--json` for scripts/agents), the 5-tab TUI (`moin`), and the local `127.0.0.1` web UI (`moin web`) on your laptop. [CLI](/docs/cli)
+No web dashboard on your server and no SaaS dashboard on moin.run. You get the CLI (`--json` for scripts and agents), the 5-tab TUI (moin), and the local 127.0.0.1 web UI (moin web) on your laptop. [CLI](/docs/cli)
 
 ## Do I need an account?
 
-No. Only the optional headless `moin cloud` API (`api.moin.run`) uses an account. [moin cloud](/docs/cloud)
+No. Only the optional headless moin cloud API (api.moin.run) uses an account. [moin cloud](/docs/cloud)
 
 ## Who tells me when my server dies?
 
-`moin cloud` (`api.moin.run`) sends silence alerts and 1-minute domain uptime checks. Without it, point any uptime monitor at your domains—everything on your server stays free and open source. [Without moin cloud](/docs/cloud#without-moin-cloud)
+moin cloud (api.moin.run) sends silence alerts and 1-minute domain uptime checks. Without it, point any uptime monitor at your domains—everything on your server stays free and open source. [Without moin cloud](/docs/cloud#without-moin-cloud)
 
 ## Do I need Docker?
 
@@ -27,7 +27,7 @@ Not on your computer—moin installs Docker 28+ on your server automatically. Yo
 
 ## Which servers work?
 
-Any 64-bit Linux server (Intel or ARM) reachable over SSH as root or a user with passwordless `sudo`.
+Any 64-bit Linux server (Intel or ARM) reachable over SSH as root or a user with passwordless sudo.
 
 ## Does moin build on its own servers?
 
@@ -39,7 +39,7 @@ Not to start. Apps get `https://<app>.<ip>.sslip.io` automatically (except behin
 
 ## Where is my data?
 
-On your server under `/var/lib/moin/apps/<app>/volumes` and Docker named volumes. Backups live in your S3 bucket and/or `moin cloud`.
+On your server under `/var/lib/moin/apps/<app>/volumes` and Docker named volumes. Backups live in your S3 bucket and/or moin cloud.
 
 ## Can a hacked server delete my backups?
 
@@ -48,6 +48,10 @@ Only if your bucket is unlocked. [Lock your bucket](/docs/backups#lock-your-buck
 ## Does moin back up my files?
 
 No—databases only: SQLite, Postgres, MySQL, MariaDB, MongoDB, and ClickHouse. [Backups](/docs/backups)
+
+## Does changing an env var restart my app?
+
+No. `moin env set` and `moin env rm` save changes without restarting automatically, and prompt you to run `moin app restart` when you are ready. [Env vars](/docs/deploy#env-vars)
 
 ## Can my team deploy?
 

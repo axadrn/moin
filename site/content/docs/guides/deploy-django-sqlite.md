@@ -1,5 +1,6 @@
 ---
 title: "How to deploy a Django app with SQLite to your own server"
+nav: "Django + SQLite"
 description: "From django-admin startproject to a live app with HTTPS. SQLite in a volume. Backed up every day. Five lines of settings."
 group: "Guides"
 order: 2

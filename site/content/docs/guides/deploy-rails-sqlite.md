@@ -1,5 +1,6 @@
 ---
 title: "How to deploy a Rails app with SQLite to your own server"
+nav: "Rails + SQLite"
 description: "From rails new to a live app with HTTPS. SQLite in a volume. Backed up every day. One small compose.yml and one command."
 group: "Guides"
 order: 7

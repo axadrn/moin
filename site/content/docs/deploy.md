@@ -116,7 +116,7 @@ moin follow add --image ghcr.io/you/my-app:main --app my-app --server my-server
     tags: ghcr.io/you/my-app:main
 ```
 
-The server checks the tag digest every minute with a lightweight `HEAD` request (Docker Hub doesn't count it as a pull) and deploys only when it changes. Deploy once with `moin app deploy` first so `compose.yml` is stored.
+The server checks the tag digest every minute with a lightweight HEAD request (Docker Hub doesn't count it as a pull) and deploys only when it changes. Deploy once with `moin app deploy` first so `compose.yml` is stored.
 
 ## Every deploy
 
@@ -144,7 +144,7 @@ moin app stop --app my-app --server my-server
 moin app start --app my-app --server my-server
 ```
 
-A stopped app stays stopped after reboots, keeps its data, and never triggers alerts (shown grey in `moin`, `moin web`, and `moin cloud`).
+A stopped app stays stopped after reboots, keeps its data, and never triggers alerts (shown grey in the TUI, moin web, and moin cloud).
 
 ## Remove an app
 
@@ -165,7 +165,7 @@ moin env rm API_KEY --app my-app --server my-server
 
 - Values are prompted without echo or read from stdin—never passed as CLI arguments and never printed.
 - Stored only on the server at `/var/lib/moin/apps/<app>/app.env` (root-only). Keep your own copy in a password manager.
-- Works before the first deploy. Running apps restart automatically on changes.
+- Works before the first deploy. `moin env set` and `moin env rm` save changes without restarting automatically, and prompt you to run `moin app restart` when you are ready.
 - In `compose.yml`, only services that reference `${NAME}` (or `- NAME`) receive it; apps without a compose file (and catalog main services) receive all vars except `PORT` and `DATA_DIR`.
 - Don't commit `.env` and expect `env_file: .env` to work—upload values with `moin env set --file .env` and reference them in `environment:`.
 
@@ -179,7 +179,7 @@ moin domain --app my-app --server my-server
 moin domain rm www.my-app.example.com --app my-app --server my-server
 ```
 
-Point an `A` record (and `AAAA` if IPv6) at your server's IP. Adding both `example.com` and `www.example.com` redirects `www` to the apex domain. Use `--service api` to route a domain to a non-main service.
+Point an A record (and AAAA if IPv6) at your server's IP. Adding both `example.com` and `www.example.com` redirects www to the apex domain. Use `--service api` to route a domain to a non-main service.
 
 ## Several apps on one server
 
@@ -209,7 +209,7 @@ moin password --app my-app --server my-server
 moin password rm --app my-app --server my-server
 ```
 
-Default user is `moin` (override with `--user ada`). Stored as a bcrypt hash only. Note that `Authorization` headers will conflict with basic auth; `moin cloud` counts `401` as up.
+Default user is `moin` (override with `--user ada`). Stored as a bcrypt hash only. Note that `Authorization` headers will conflict with basic auth; moin cloud counts 401 as up.
 
 ## Logs
 

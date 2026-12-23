@@ -1,5 +1,6 @@
 ---
 title: "Linux and the terminal"
+nav: "Linux & terminal"
 description: "Your server has no screen. You talk to it by typing. The ten Linux commands you need to look around. What each one shows."
 group: "Basics"
 order: 2

@@ -88,6 +88,7 @@ func readDocPage(parser *Parser, files fs.FS, path string) (*model.DocPage, erro
 	slug := strings.TrimSuffix(strings.TrimPrefix(path, "docs/"), ".md")
 	page := &model.DocPage{
 		Title:       text("title"),
+		Nav:         text("nav"),
 		Slug:        slug,
 		Group:       text("group"),
 		Order:       order,
