@@ -2,6 +2,7 @@ package handler
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -60,6 +61,7 @@ func (c *Cloud) SendLink(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *Cloud) LinkPage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	query := r.URL.Query()
 	render(w, r, pages.CloudLink(query.Get("token"), localPath(query.Get("next"))))
 }
@@ -108,7 +110,7 @@ func (c *Cloud) GitHubBack(w http.ResponseWriter, r *http.Request) {
 		state, next, _ = strings.Cut(cookie.Value, ".")
 		next, _ = url.QueryUnescape(next)
 	}
-	if !c.github.On() || state == "" || r.URL.Query().Get("state") != state {
+	if !c.github.On() || state == "" || subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(state)) != 1 {
 		if _, ok := c.signedIn(r); ok {
 			http.Redirect(w, r, "/cloud", http.StatusSeeOther)
 			return

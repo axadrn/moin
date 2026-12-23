@@ -170,3 +170,54 @@ func TestCloudDisconnectUnreachableLocalServer(t *testing.T) {
 		t.Errorf("output = %q", out.String())
 	}
 }
+
+func TestCloudBilling(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	auth := ""
+	answer := `{"url":"https://billing.stripe.test/p/cus_1"}`
+	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api/cloud/billing" {
+			http.NotFound(w, r)
+			return
+		}
+		auth = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(answer))
+	}))
+	defer cloud.Close()
+	t.Setenv("MOIN_CLOUD_URL", cloud.URL)
+
+	var out bytes.Buffer
+	if err := run(context.Background(), []string{"cloud", "billing", "--no-open"}, nil, &out); !errors.Is(err, errNotSignedIn) {
+		t.Fatalf("before login: %v", err)
+	}
+	if err := saveCloudSession(cloudSession{URL: build.CloudURL(), Token: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(context.Background(), []string{"cloud", "billing", "--no-open"}, nil, &out); err != nil {
+		t.Fatal(err)
+	}
+	if auth != "Bearer secret" {
+		t.Errorf("authorization = %q", auth)
+	}
+	if got := strings.TrimSpace(out.String()); got != "https://billing.stripe.test/p/cus_1" {
+		t.Errorf("output = %q", got)
+	}
+
+	out.Reset()
+	if err := run(context.Background(), []string{"cloud", "billing", "--json"}, nil, &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(out.String()); got != "{\n  \"url\": \"https://billing.stripe.test/p/cus_1\"\n}" {
+		t.Errorf("json output = %q", got)
+	}
+
+	answer = `{"url":"javascript:alert(1)"}`
+	if err := run(context.Background(), []string{"cloud", "billing", "--no-open"}, nil, &out); err == nil {
+		t.Error("expected error for invalid billing URL")
+	}
+
+	if err := run(context.Background(), []string{"cloud", "billing", "extra"}, nil, &out); err == nil {
+		t.Error("expected error for extra argument")
+	}
+}

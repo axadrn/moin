@@ -87,6 +87,9 @@ func signIn(t *testing.T, server *httptest.Server, browser *http.Client, mails *
 	if err != nil || response.StatusCode != http.StatusOK || len(browser.Jar.Cookies(parsed)) != 0 {
 		t.Fatalf("open the link: %v %v, cookies %v", err, response.Status, browser.Jar.Cookies(parsed))
 	}
+	if cache := response.Header.Get("Cache-Control"); cache != "no-store" {
+		t.Fatalf("login link Cache-Control = %q, want no-store", cache)
+	}
 	response, err = browser.PostForm(server.URL+"/login/link", url.Values{"token": {parsed.Query().Get("token")}, "next": {"/cloud"}})
 	if err != nil || response.StatusCode != http.StatusOK || response.Request.URL.Path != "/cloud" {
 		t.Fatalf("use the link: %v %v at %v", err, response.Status, response.Request.URL)

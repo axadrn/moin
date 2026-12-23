@@ -25,6 +25,7 @@ import (
 
 var cloudThing = Thing{Name: "cloud", Does: "Servers that report to " + cloudName, Actions: []Action{
 	{Reads: true, Does: "Which servers report to " + cloudName + ". Your plan", Flags: []Flag{flagJSON}, Run: cloudList},
+	{Name: "billing", Does: "Open billing or subscribe in the browser", Flags: []Flag{flagNoOpen, flagJSON}, Run: cloudBilling},
 	{Name: "connect", Needs: []string{"server"}, Does: "The server reports to " + cloudName + ". Signs you in", Flags: []Flag{flagServer}, Run: cloudConnect},
 	{Name: "disconnect", Needs: []string{"server"}, AnyServer: true, Does: "It no longer does", Flags: []Flag{flagServer, flagYes}, Run: cloudDisconnect},
 	{Name: "logout", Does: "Sign this computer out of " + cloudName, Run: cloudLogout},
@@ -191,14 +192,55 @@ func cloudSignIn(ctx context.Context, stdout io.Writer) (cloudSession, error) {
 }
 
 func openBrowser(address string) {
-	opener := "xdg-open"
-	if runtime.GOOS == "darwin" {
-		opener = "open"
+	if !strings.HasPrefix(address, "https://") && !strings.HasPrefix(address, "http://") {
+		return
 	}
-	command := exec.Command(opener, address)
+	if os.Getenv("SSH_CONNECTION") != "" {
+		return
+	}
+	var command *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		command = exec.Command("open", address)
+	case "windows":
+		command = exec.Command("rundll32", "url.dll,FileProtocolHandler", address)
+	default:
+		if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
+			return
+		}
+		command = exec.Command("xdg-open", address)
+	}
 	if command.Start() == nil {
 		go func() { _ = command.Wait() }()
 	}
+}
+
+func cloudBilling(ctx context.Context, c *Call) error {
+	if len(c.Args) > 0 {
+		return c.wrong()
+	}
+	stdout := c.Stdout
+	session, err := loadCloudSession()
+	if err != nil {
+		return err
+	}
+	var answer struct {
+		URL string `json:"url"`
+	}
+	if _, err := session.call(ctx, http.MethodPost, "/api/cloud/billing", nil, &answer); err != nil {
+		return err
+	}
+	if !strings.HasPrefix(answer.URL, "https://") && !strings.HasPrefix(answer.URL, "http://") {
+		return fmt.Errorf("%s returned an invalid billing URL", cloudName)
+	}
+	if c.JSON() {
+		return printJSON(stdout, answer)
+	}
+	fmt.Fprintln(stdout, answer.URL)
+	if !c.On("no-open") {
+		openBrowser(answer.URL)
+	}
+	return nil
 }
 
 type cloudWorkspace struct {

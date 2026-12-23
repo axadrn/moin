@@ -79,6 +79,7 @@ func New(cfg *config.Config, cloud *handler.Cloud) (http.Handler, error) {
 	mux.HandleFunc("POST /api/cli/login/finish", cloud.FinishCLILogin)
 	mux.HandleFunc("POST /api/cli/logout", cloud.CLILogout)
 	mux.HandleFunc("GET /api/cloud", cloud.CLIWorkspace)
+	mux.HandleFunc("POST /api/cloud/billing", cloud.CLIBilling)
 	mux.HandleFunc("POST /api/cloud/servers", cloud.ConnectServer)
 	mux.HandleFunc("DELETE /api/cloud/servers/{name}", cloud.DisconnectServer)
 	mux.HandleFunc("POST "+report.Path, cloud.Report)

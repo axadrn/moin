@@ -32,6 +32,10 @@ func (c *Cloud) StartCLILogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *Cloud) FinishCLILogin(w http.ResponseWriter, r *http.Request) {
+	if !c.cliPollLimit.allow(clientIP(r), time.Now()) {
+		http.Error(w, "too many requests, try again in a minute", http.StatusTooManyRequests)
+		return
+	}
 	var body struct {
 		Secret string `json:"secret"`
 	}
@@ -71,6 +75,10 @@ func (c *Cloud) AllowCLI(w http.ResponseWriter, r *http.Request) {
 	space, ok := c.signedIn(r)
 	if !ok || !c.sameOrigin(r) {
 		http.Error(w, "sign in first", http.StatusForbidden)
+		return
+	}
+	if !c.ipLimit.allow(clientIP(r), time.Now()) {
+		http.Error(w, "too many logins in a short time, wait 15 minutes", http.StatusTooManyRequests)
 		return
 	}
 	err := c.store.AllowCLILogin(r.PostFormValue("code"), space.Mail)
