@@ -16,6 +16,7 @@ Never post passwords, tokens, customer data or private code. Report a security p
 - One thing per pull request, and keep it small. If it is big, we agree in the issue how to split it.
 - Follow `AGENTS.md` and test your change before you send it.
 - Your code comes in under the license of this repository.
+- A merged pull request earns a [year of moin cloud free](../../discussions/178).
 
 ## AI is fine. Slop is not.
 

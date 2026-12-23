@@ -211,6 +211,10 @@ The first report of your first server starts 30 days free. No card. You get a ma
 
 After the trial your servers still report, and the page still shows them. But no alert goes out and no new backup goes in until you subscribe. The backups stay 30 days after the trial ends, then they go.
 
+## Free year
+
+Show your real deploy on X, report a confirmed bug, or get a pull request merged. Open an issue first and wait for a yes; typos and broken links are fine without one. As long as moin is in beta, that earns a year of moin cloud free. [Details](https://github.com/axadrn/moin/discussions/178)
+
 ## Price
 
 $7 a month, or $49 a year, for the whole workspace. Every server, every app. The launch price stays yours. Your apps never leave your server.
