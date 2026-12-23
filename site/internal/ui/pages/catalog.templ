@@ -1,0 +1,174 @@
+package pages
+
+import (
+	"net/url"
+	"strings"
+
+	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/ui/components"
+	"github.com/axadrn/moin/site/internal/model"
+	"github.com/axadrn/moin/site/internal/ui/layouts"
+)
+
+templ Catalog(entries []model.CatalogEntry) {
+	@layouts.Home(layouts.SEOProps{
+		Title:       "Self-host open source apps on your own server",
+		Description: "Umami, n8n, Grafana, Nextcloud, Vaultwarden and more on your own server with one command. Their databases backed up.",
+		Path:        "/catalog",
+	}) {
+		<main class="moin-page">
+			<section class="moin-band">
+				@components.BandHead(components.BandHeadProps{Page: true, Title: "Catalog", Line: "Open source apps for your own server. One command each. Their databases backed up."})
+				for _, category := range model.CatalogCategories {
+					{{ apps := inCategory(entries, category) }}
+					if len(apps) > 0 {
+						@components.Card(components.CardProps{Title: category}) {
+							@components.List() {
+								for _, app := range apps {
+									@components.Item(components.ItemProps{Href: "/catalog/" + app.Slug, Lead: catalogIcon(app, false), Name: app.Name, Note: app.Pitch})
+								}
+							}
+						}
+					}
+				}
+				@components.More(components.MoreProps{Href: "/docs/catalog", Text: "How the catalog works"})
+			</section>
+			@HomeEnd()
+		</main>
+	}
+}
+
+templ CatalogApp(entry model.CatalogEntry, similar []model.CatalogEntry, appURL string) {
+	@layouts.Home(layouts.SEOProps{
+		Title:       "Self-host " + entry.Name + " with Docker Compose",
+		Description: catalogDescription(entry),
+		Path:        "/catalog/" + entry.Slug,
+	}) {
+		@templ.Raw(catalogJSONLD(entry, appURL+"/catalog/"+entry.Slug))
+		<main class="moin-page">
+			<section class="moin-band">
+				@components.BandHead(components.BandHeadProps{Page: true, Icon: catalogIcon(entry, true), Title: entry.Name, Line: entry.Pitch})
+				<div class="moin-row" data-center>
+					@components.Command(components.CommandProps{Text: build.Name + " app deploy --app " + entry.Slug + " --server my-server --catalog " + entry.Slug})
+				</div>
+				if entry.Body != "" {
+					<article class="moin-narrow">
+						@components.Prose(components.ProseProps{HTML: string(entry.Body)})
+					</article>
+				}
+			</section>
+			<section class="moin-band">
+				@components.BandHead(components.BandHeadProps{Title: "What " + build.Name + " deploys.", Line: "Its compose.yml. " + build.Name + " fills in the version and new secrets."})
+				<div class="moin-narrow moin-stack">
+					@components.Code(components.CodeProps{ID: "catalog-compose", Text: string(entry.Compose)})
+					@components.Card(components.CardProps{}) {
+						@components.List(templ.Attributes{"data-wrap": true}) {
+							if entry.Database != "" {
+								@components.Item(components.ItemProps{Name: "Backups", Note: catalogBackup(entry)})
+							}
+							if entry.Login != "" {
+								@components.Item(components.ItemProps{Name: "First sign-in", Note: entry.Login})
+							}
+							@catalogLink("Website", websiteHost(entry.Website), entry.Website, false)
+							if entry.Source != "" {
+								@catalogLink("Source", entry.License, "https://"+entry.Source, false)
+							}
+							@catalogLink("Image", entry.Image, imageURL(entry.Image), true)
+						}
+					}
+				</div>
+			</section>
+			if len(similar) > 0 {
+				<section class="moin-band">
+					@components.BandHead(components.BandHeadProps{Title: "More " + entry.Category + "."})
+					@components.Card(components.CardProps{}) {
+						@components.List() {
+							for _, app := range similar {
+								@components.Item(components.ItemProps{Href: "/catalog/" + app.Slug, Lead: catalogIcon(app, false), Name: app.Name, Note: app.Pitch})
+							}
+						}
+					}
+					@components.More(components.MoreProps{Href: "/catalog", Text: "The whole catalog"})
+				</section>
+			}
+			@HomeEnd()
+		</main>
+	}
+}
+
+templ catalogLink(label, value, href string, mono bool) {
+	@components.Item(components.ItemProps{Href: href, External: true}) {
+		<span class="moin-strong">{ label }</span>
+		<span class={ "moin-item-value moin-end", templ.KV("moin-mono", mono) }>{ value }</span>
+	}
+}
+
+func catalogIcon(entry model.CatalogEntry, large bool) templ.Component {
+	return components.AppIcon(components.AppIconProps{Logo: "/catalog/" + entry.Slug + "/logo", Large: large})
+}
+
+func inCategory(entries []model.CatalogEntry, category string) []model.CatalogEntry {
+	var apps []model.CatalogEntry
+	for _, entry := range entries {
+		if entry.Category == category {
+			apps = append(apps, entry)
+		}
+	}
+	return apps
+}
+
+func catalogBackup(entry model.CatalogEntry) string {
+	if !entry.BackedUp() {
+		return ""
+	}
+	return build.Name + " backs up its " + entry.DatabaseName() + " database into your own bucket on a schedule. Every day it checks that a backup restores."
+}
+
+func catalogDescription(entry model.CatalogEntry) string {
+	if entry.BackedUp() {
+		return entry.Name + ": " + entry.Pitch + " One command to your own server. Its database backed up."
+	}
+	return entry.Name + ": " + entry.Pitch + " One command to your own server, with HTTPS."
+}
+
+func catalogJSONLD(entry model.CatalogEntry, url string) string {
+	return jsonLD(map[string]any{
+		"@context":            "https://schema.org",
+		"@type":               "SoftwareApplication",
+		"name":                entry.Name,
+		"description":         entry.Pitch,
+		"applicationCategory": entry.Category,
+		"operatingSystem":     "Linux, Docker",
+		"url":                 url,
+		"sameAs":              entry.Website,
+		"license":             entry.License,
+		"offers":              map[string]any{"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+	})
+}
+
+func websiteHost(website string) string {
+	u, err := url.Parse(website)
+	if err != nil || u.Host == "" {
+		return website
+	}
+	return strings.TrimPrefix(u.Host, "www.")
+}
+
+func imageURL(image string) string {
+	host, path, found := strings.Cut(image, "/")
+	if found && (strings.ContainsAny(host, ".:") || host == "localhost") {
+		switch host {
+		case "docker.io", "index.docker.io", "registry-1.docker.io":
+			image = path
+		case "quay.io":
+			return "https://quay.io/repository/" + path
+		default:
+			return "https://" + image
+		}
+	}
+	image = strings.TrimPrefix(image, "library/")
+	if !strings.Contains(image, "/") {
+		return "https://hub.docker.com/_/" + image
+	}
+	return "https://hub.docker.com/r/" + image
+}

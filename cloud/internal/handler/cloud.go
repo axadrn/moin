@@ -11,6 +11,7 @@ import (
 
 	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/cloud/internal/service"
+	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
 type Cloud struct {
@@ -83,7 +84,7 @@ func (c *Cloud) SignOut(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: c.secure, SameSite: http.SameSiteLaxMode})
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 
 func (c *Cloud) sameOrigin(r *http.Request) bool {
@@ -97,9 +98,13 @@ func (c *Cloud) sameOrigin(r *http.Request) bool {
 func localPath(next string) string {
 	parsed, err := url.Parse(next)
 	if next == "" || err != nil || parsed.Scheme != "" || parsed.Host != "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.Contains(next, `\`) {
-		return "/cloud"
+		return "/done"
 	}
 	return next
+}
+
+func (c *Cloud) Done(w http.ResponseWriter, r *http.Request) {
+	render(w, r, pages.CloudDone())
 }
 
 func clientIP(r *http.Request) string {

@@ -30,6 +30,7 @@ type fakeStripe struct {
 	mu        sync.Mutex
 	subs      map[string]map[string]any
 	checkout  url.Values
+	portal    url.Values
 	cancelled []string
 }
 
@@ -43,6 +44,7 @@ func (f *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.checkout = r.PostForm
 		w.Write([]byte(`{"url":"https://checkout.stripe.test/c/1"}`))
 	case r.Method == "POST" && r.URL.Path == "/v1/billing_portal/sessions":
+		f.portal = r.PostForm
 		w.Write([]byte(`{"url":"https://billing.stripe.test/p/` + r.PostForm.Get("customer") + `"}`))
 	case r.Method == "GET" && f.subs[id] != nil:
 		json.NewEncoder(w).Encode(f.subs[id])
@@ -88,10 +90,7 @@ func billingSite(t *testing.T) (*httptest.Server, *http.Client, *outbox, *fakeSt
 		SecretKey: "sk_test", WebhookSecret: webhookSecret, API: stripeServer.URL,
 		Product: "prod_cloud", Monthly: "price_monthly", Yearly: "price_yearly",
 	})
-	site, err := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: appURL}}, cloud)
-	if err != nil {
-		t.Fatal(err)
-	}
+	site := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: appURL}}, cloud)
 	server.Config.Handler = site
 	server.Start()
 	t.Cleanup(server.Close)
@@ -122,20 +121,8 @@ func sendEvent(t *testing.T, server *httptest.Server, secret, kind string, objec
 }
 
 func TestSubscribe(t *testing.T) {
-	server, browser, mails, fake, store, _ := billingSite(t)
-	signIn(t, server, browser, mails, "ada@example.com")
+	server, _, mails, fake, store, _ := billingSite(t)
 	space, _ := store.SignIn("ada@example.com")
-	if page := body(t, browser, server.URL+"/cloud/plan"); !strings.Contains(page, "$49 a year") || strings.Contains(page, `href="/cloud/billing"`) {
-		t.Fatalf("a trial shows the offer, without billing: %s", page)
-	}
-
-	response, err := browser.PostForm(server.URL+"/cloud/subscribe", url.Values{"interval": {"yearly"}})
-	if err != nil || response.StatusCode != http.StatusSeeOther || response.Header.Get("Location") != "https://checkout.stripe.test/c/1" {
-		t.Fatalf("subscribe: %v %v to %q", err, response.Status, response.Header.Get("Location"))
-	}
-	if fake.checkout.Get("line_items[0][price]") != "price_yearly" || fake.checkout.Get("client_reference_id") != space.ID || fake.checkout.Get("customer_email") != "ada@example.com" {
-		t.Errorf("checkout: %v", fake.checkout)
-	}
 
 	end := time.Now().Add(365 * 24 * time.Hour).Truncate(time.Second).UTC()
 	fake.subscription("sub_1", "cus_1", "active", "price_yearly", "prod_cloud", space.ID, end)
@@ -145,14 +132,6 @@ func TestSubscribe(t *testing.T) {
 	space, _ = store.Workspace(space.ID)
 	if space.Status != "paid" || space.StripeCustomer != "cus_1" || space.StripeSubscription != "sub_1" || !space.PaidUntil.Equal(end) {
 		t.Fatalf("after the checkout: %+v", space)
-	}
-	page := body(t, browser, server.URL+"/cloud/plan")
-	if strings.Contains(page, "$49 a year") || !strings.Contains(page, `href="/cloud/billing"`) || !strings.Contains(page, "Paid until") {
-		t.Errorf("a paid workspace shows billing, no offer: %s", page)
-	}
-	response, _ = browser.Get(server.URL + "/cloud/billing")
-	if response.Header.Get("Location") != "https://billing.stripe.test/p/cus_1" {
-		t.Errorf("billing went to %q", response.Header.Get("Location"))
 	}
 
 	sent := len(mails.sent)
@@ -175,9 +154,6 @@ func TestSubscribe(t *testing.T) {
 	if len(mails.sent) != sent+1 || !strings.Contains(mails.last(t).Subject, "ended") {
 		t.Errorf("one mail about the end, got %d: %+v", len(mails.sent)-sent, mails.last(t))
 	}
-	if page := body(t, browser, server.URL+"/cloud"); !strings.Contains(page, "Alerts are off") || strings.Contains(page, "trial") {
-		t.Errorf("an ended subscription is no trial: %s", page)
-	}
 }
 
 func TestWebhookSignature(t *testing.T) {
@@ -189,32 +165,6 @@ func TestWebhookSignature(t *testing.T) {
 	}
 	if space, _ = store.Workspace(space.ID); space.Status != "trial" {
 		t.Errorf("a wrong signature changed the plan: %+v", space)
-	}
-}
-
-func TestDeleteAccountCancels(t *testing.T) {
-	server, browser, mails, fake, store, _ := billingSite(t)
-	signIn(t, server, browser, mails, "ada@example.com")
-	space, _ := store.SignIn("ada@example.com")
-	fake.subscription("sub_1", "cus_1", "active", "price_monthly", "prod_cloud", space.ID, time.Now().Add(time.Hour))
-	if status := sendEvent(t, server, webhookSecret, "customer.subscription.updated", map[string]any{"id": "sub_1"}); status != http.StatusNoContent {
-		t.Fatalf("event: %d", status)
-	}
-	response, err := browser.PostForm(server.URL+"/cloud/delete", url.Values{"mail": {"ada@example.com"}})
-	if err != nil || response.StatusCode != http.StatusOK {
-		t.Fatalf("delete: %v %v", err, response.Status)
-	}
-	if len(fake.cancelled) != 1 || fake.cancelled[0] != "sub_1" {
-		t.Errorf("cancelled %v", fake.cancelled)
-	}
-	if _, err := store.Workspace(space.ID); err == nil {
-		t.Error("the workspace is still there")
-	}
-	if !strings.Contains(mails.last(t).Subject, "cancelled") {
-		t.Errorf("last mail: %+v", mails.last(t))
-	}
-	if status := sendEvent(t, server, webhookSecret, "customer.subscription.deleted", map[string]any{"id": "sub_1"}); status != http.StatusNoContent {
-		t.Errorf("the end of a deleted account's subscription: %d", status)
 	}
 }
 
@@ -241,7 +191,7 @@ func TestCLIBilling(t *testing.T) {
 	if answer.URL != "https://checkout.stripe.test/c/1" {
 		t.Fatalf("trial billing URL = %q, want checkout URL", answer.URL)
 	}
-	if fake.checkout.Get("line_items[0][price]") != "price_yearly" || fake.checkout.Get("client_reference_id") != space.ID || fake.checkout.Get("customer_email") != "ada@example.com" {
+	if fake.checkout.Get("line_items[0][price]") != "price_yearly" || fake.checkout.Get("client_reference_id") != space.ID || fake.checkout.Get("customer_email") != "ada@example.com" || fake.checkout.Get("success_url") != server.URL+"/done" || fake.checkout.Get("cancel_url") != server.URL+"/done" {
 		t.Errorf("trial checkout form = %v", fake.checkout)
 	}
 
@@ -258,8 +208,8 @@ func TestCLIBilling(t *testing.T) {
 	}
 	answer.URL = ""
 	postJSON(t, cli, server.URL+"/api/cloud/billing", token, nil, http.StatusOK, &answer)
-	if answer.URL != "https://billing.stripe.test/p/cus_1" {
-		t.Fatalf("paid billing URL = %q, want portal URL", answer.URL)
+	if answer.URL != "https://billing.stripe.test/p/cus_1" || fake.portal.Get("return_url") != server.URL+"/done" {
+		t.Fatalf("paid billing URL = %q, portal = %v, want portal URL with /done return", answer.URL, fake.portal)
 	}
 
 	if err := store.SetBilling(space.ID, service.Billing{Status: "ended", Customer: "cus_1", Subscription: "sub_1"}); err != nil {

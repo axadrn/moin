@@ -2,5 +2,5 @@ package assets
 
 import "embed"
 
-//go:embed brand css js img manifest.json
+//go:embed img
 var Files embed.FS

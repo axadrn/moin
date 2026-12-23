@@ -15,7 +15,10 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-const reportLimit = 1 << 20
+const (
+	reportLimit  = 1 << 20
+	backupsShown = 20
+)
 
 func plan(space model.Workspace) string {
 	switch {

@@ -1,0 +1,59 @@
+package layouts
+
+import (
+	"strings"
+
+	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/ui/components"
+	"github.com/axadrn/moin/site/internal/middleware"
+	"github.com/axadrn/moin/site/internal/model"
+)
+
+const GitHubURL = "https://github.com/" + model.Repo
+
+func navLinks(path string) []components.BarLink {
+	return []components.BarLink{
+		{Label: "Docs", Href: "/docs", Current: strings.HasPrefix(path, "/docs")},
+		{Label: "Catalog", Href: "/catalog", Current: strings.HasPrefix(path, "/catalog")},
+		{Label: "Pricing", Href: "/#pricing"},
+		{Label: "Guides", Href: "/guides", Current: strings.HasPrefix(path, "/guides")},
+	}
+}
+
+templ Navbar() {
+	@components.Bar() {
+		<a href="/" class="moin-row" data-gap="2" aria-label={ build.Name + " home" }>
+			@components.Wordmark(components.WordmarkProps{Mark: true})
+			@components.Badge(components.BadgeProps{Class: "moin-hidden-phone"}) {
+				Beta
+			}
+		</a>
+		@components.BarLinks(components.BarLinksProps{Label: "Main", Links: navLinks(middleware.URLPath(ctx))})
+		<span class="moin-fill"></span>
+		@components.Button(components.ButtonProps{Href: "/search", Icon: true, Quiet: true, Attrs: templ.Attributes{"data-site-search-open": true, "aria-label": "Search", "aria-keyshortcuts": "Meta+K /"}}) {
+			<i class="moin-icon moin-icon-search"></i>
+		}
+		<span class="moin-only-phone">
+			@components.Button(components.ButtonProps{Href: "/docs", Quiet: true}) {
+				Docs
+			}
+		</span>
+		<span class="moin-hidden-phone">
+			if stars := middleware.Stars(ctx); stars != "" {
+				@components.Button(components.ButtonProps{Href: GitHubURL, Quiet: true, Attrs: templ.Attributes{"target": "_blank", "rel": "noopener", "aria-label": "GitHub"}}) {
+					<i class="moin-icon moin-icon-git-hub"></i>
+					{ stars }
+				}
+			} else {
+				@components.Button(components.ButtonProps{Href: GitHubURL, Icon: true, Quiet: true, Attrs: templ.Attributes{"target": "_blank", "rel": "noopener", "aria-label": "GitHub"}}) {
+					<i class="moin-icon moin-icon-git-hub"></i>
+				}
+			}
+		</span>
+		<span class="moin-hidden-phone">
+			@components.Button(components.ButtonProps{Kind: components.Primary, Href: "/docs/getting-started"}) {
+				Get started
+			}
+		</span>
+	}
+}

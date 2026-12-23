@@ -1,0 +1,63 @@
+package layouts
+
+import (
+	"strconv"
+	"time"
+
+	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/ui/components"
+	"github.com/axadrn/moin/site/internal/model"
+)
+
+var footerColumns = []components.FooterColumn{
+	{Title: "Product", Links: []components.FooterLink{
+		{Label: "Docs", Href: "/docs"},
+		{Label: "Catalog", Href: "/catalog"},
+		{Label: "Pricing", Href: "/#pricing"},
+		{Label: "Kill your SaaS subscriptions", Href: "/kill-your-saas-subscriptions"},
+		{Label: "Guides", Href: "/guides"},
+		{Label: "Changelog", Href: "/changelog"},
+		{Label: "Roadmap", Href: "/roadmap"},
+	}},
+	{Title: "Open source", Links: []components.FooterLink{
+		{Label: build.Name + " on GitHub", Href: GitHubURL, External: true},
+		{Label: "shadcn-templ", Href: "https://shadcn-templ.com/?ref=moin-footer", External: true},
+		{Label: "goilerplate", Href: "https://goilerplate.com/?ref=moin-footer", External: true},
+	}},
+	{Title: "Company", Links: []components.FooterLink{
+		{Label: "Brand", Href: "/brand"},
+		{Label: "Terms", Href: "/legal/terms"},
+		{Label: "Privacy", Href: "/legal/privacy"},
+	}},
+	{Title: "Compare", Links: compareLinks()},
+}
+
+func compareLinks() []components.FooterLink {
+	links := make([]components.FooterLink, 0, len(model.Competitors)+1)
+	for _, competitor := range model.Competitors {
+		links = append(links, components.FooterLink{Label: build.Name + " vs " + competitor.Name, Href: "/compare/" + competitor.Slug})
+	}
+	return append(links, components.FooterLink{Label: "All comparisons", Href: "/compare"})
+}
+
+templ Footer() {
+	@components.Footer(components.FooterProps{Columns: footerColumns, End: footerEnd()}) {
+		<a href="/" aria-label={ build.Name + " home" }>
+			@components.Wordmark(components.WordmarkProps{Mark: true})
+		</a>
+		<p>
+			Deploy anything.
+			<br/>
+			Lose nothing.
+		</p>
+		<a href={ templ.SafeURL("mailto:" + model.SupportEmail) } class="moin-link">{ model.SupportEmail }</a>
+	}
+}
+
+templ footerEnd() {
+	<span>© { strconv.Itoa(time.Now().Year()) } { model.Company }</span>
+	<span class="moin-row" data-gap="4">
+		<span>Made by <a href="https://x.com/axadrn" target="_blank" rel="me noopener" class="moin-link">Axel Adrian</a></span>
+		@components.ModeSwitch()
+	</span>
+}

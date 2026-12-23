@@ -65,7 +65,7 @@ func (c *Cloud) CLIPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if !c.store.CLILoginWaits(code) {
 		w.WriteHeader(http.StatusGone)
-		render(w, r, pages.CloudLoginFailed("This sign-in ran out or was used. Run "+build.Name+" cloud connect again."))
+		render(w, r, pages.CloudLoginFailed("This sign-in ran out or was used. Run "+build.Name+" cloud connect again.", "/cli?"+url.Values{"code": {code}}.Encode()))
 		return
 	}
 	render(w, r, pages.CloudCLI(code, space.Mail))
@@ -84,7 +84,7 @@ func (c *Cloud) AllowCLI(w http.ResponseWriter, r *http.Request) {
 	err := c.store.AllowCLILogin(r.PostFormValue("code"), space.Mail)
 	if notFound(err) {
 		w.WriteHeader(http.StatusGone)
-		render(w, r, pages.CloudLoginFailed("This sign-in ran out or was used. Run "+build.Name+" cloud connect again."))
+		render(w, r, pages.CloudLoginFailed("This sign-in ran out or was used. Run "+build.Name+" cloud connect again.", "/cli?"+url.Values{"code": {r.PostFormValue("code")}}.Encode()))
 		return
 	}
 	if err != nil {

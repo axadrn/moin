@@ -294,11 +294,11 @@ astro_starter() {
 passed=() failed=()
 starter() {
     local name=$1 guide=$2
-    step "$name: cloud/content/guides/$guide on $server"
+    step "$name: site/content/docs/guides/$guide on $server"
     if ("${name,,}_starter"); then
         passed+=("$name")
     else
-        echo "  The guide to fix: cloud/content/guides/$guide"
+        echo "  The guide to fix: site/content/docs/guides/$guide"
         failed+=("$name")
     fi
 }

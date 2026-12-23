@@ -1,0 +1,12 @@
+package pages
+
+import "github.com/axadrn/moin/internal/ui/components"
+import "github.com/axadrn/moin/site/internal/ui/marketing"
+
+templ HomeCompare() {
+	<section id="compare" class="moin-band">
+		@components.BandHead(components.BandHeadProps{Title: "Next to the others.", Line: "Fact by fact. From their own docs."})
+		@marketing.Compare(homeCompare())
+		@components.More(components.MoreProps{Href: "/compare", Text: "Every fact with its source"})
+	</section>
+}

@@ -4,8 +4,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"regexp"
-	"strings"
 	"testing"
 )
 
@@ -21,43 +19,15 @@ func cliSignIn(t *testing.T, server *httptest.Server, browser *http.Client) stri
 	return session.Token
 }
 
-var cliRow = regexp.MustCompile(`(?s)>CLI</span>.*?name="session" value="([0-9a-f]{64})"`)
-
 func TestSessions(t *testing.T) {
 	server, browser, mails := testSite(t)
 	signIn(t, server, browser, mails, "ada@example.com")
 	token := cliSignIn(t, server, browser)
-	page := body(t, browser, server.URL+"/cloud/settings")
-	if !strings.Contains(page, "This browser") || !strings.Contains(page, "Sign out everywhere") {
-		t.Fatal("the settings page does not list the sessions")
-	}
-	id := cliRow.FindStringSubmatch(page)
-	if id == nil {
-		t.Fatalf("no CLI on the settings page")
-	}
-	response, _ := browser.PostForm(server.URL+"/cloud/sessions/end", url.Values{"session": {id[1]}})
-	if response.StatusCode != http.StatusOK || response.Request.URL.Path != "/cloud/settings" {
-		t.Fatalf("sign the CLI out: %s at %s", response.Status, response.Request.URL)
-	}
-	getStatus(t, server.URL+"/api/cloud", token, http.StatusUnauthorized)
-	if strings.Contains(body(t, browser, server.URL+"/cloud/settings"), ">CLI<") {
-		t.Error("the CLI is still listed")
-	}
+	getStatus(t, server.URL+"/api/cloud", token, http.StatusOK)
 
-	token = cliSignIn(t, server, browser)
 	postJSON(t, http.DefaultClient, server.URL+"/api/cli/logout", token, nil, http.StatusNoContent, nil)
 	getStatus(t, server.URL+"/api/cloud", token, http.StatusUnauthorized)
 	postJSON(t, http.DefaultClient, server.URL+"/api/cli/logout", token, nil, http.StatusUnauthorized, nil)
-
-	token = cliSignIn(t, server, browser)
-	response, _ = browser.PostForm(server.URL+"/cloud/sessions/end", url.Values{"session": {"all"}})
-	if response.StatusCode != http.StatusOK || response.Request.URL.Path != "/" {
-		t.Fatalf("sign out everywhere: %s at %s", response.Status, response.Request.URL)
-	}
-	getStatus(t, server.URL+"/api/cloud", token, http.StatusUnauthorized)
-	if response, _ := browser.Get(server.URL + "/cloud/settings"); response.Request.URL.Path != "/login" {
-		t.Errorf("the browser is still signed in: %s", response.Request.URL)
-	}
 }
 
 func getStatus(t *testing.T, address, token string, status int) {

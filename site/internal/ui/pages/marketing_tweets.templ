@@ -1,0 +1,95 @@
+package pages
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/axadrn/moin/internal/human"
+	"github.com/axadrn/moin/internal/ui/components"
+	"github.com/axadrn/moin/site/internal/model"
+)
+
+templ HomeVoices(posts []model.Tweet) {
+	<section class="moin-band" aria-label="Posts from X">
+		<div class="moin-page moin-stack">
+			@components.BandHead(components.BandHeadProps{Title: "Everyone is moving to a VPS.", Line: "Not everyone closes the door."})
+		</div>
+		<div class="moin-page">
+			<div class="moin-marquee" data-marquee>
+				<div class="moin-marquee-row">
+					<div class="moin-marquee-track">
+						for _, post := range posts {
+							@tweetCard(post)
+						}
+					</div>
+					<div class="moin-marquee-track" aria-hidden="true" inert>
+						for _, post := range posts {
+							@tweetCard(post)
+						}
+					</div>
+				</div>
+			</div>
+		</div>
+	</section>
+}
+
+templ tweetCard(post model.Tweet) {
+	<article class="moin-tweet">
+		<header class="moin-tweet-head">
+			<img class="moin-tweet-face" src={ post.Avatar } alt="" width="32" height="32" loading="lazy" decoding="async"/>
+			<div class="moin-tweet-who">
+				<span class="moin-tweet-name">
+					<span class="moin-truncate">{ post.Name }</span>
+					if post.Verified {
+						@tweetVerified()
+					}
+				</span>
+				<span class="moin-tweet-meta moin-truncate">
+					{ "@" + post.Handle } · <time datetime={ post.Date.Format("2006-01-02") }>{ human.Day(post.Date) }</time>
+				</span>
+			</div>
+			<i class="moin-icon moin-icon-x-logo" data-size="s" aria-hidden="true"></i>
+		</header>
+		<p class="moin-tweet-text">
+			for _, part := range post.Parts() {
+				if part.Href != "" {
+					<a href={ templ.SafeURL(part.Href) } class="moin-tweet-inner" rel="noopener nofollow" target="_blank">{ part.Text }</a>
+				} else {
+					{ part.Text }
+				}
+			}
+		</p>
+		<footer class="moin-tweet-foot">
+			<span>{ tweetCount(post.Likes, "like", "likes") }</span>
+			<span>{ tweetCount(post.Replies, "reply", "replies") }</span>
+			<a href={ templ.SafeURL(post.URL) } class="moin-tweet-view" rel="noopener" target="_blank" aria-label={ "The post of @" + post.Handle + " on X" }></a>
+		</footer>
+	</article>
+}
+
+func tweetCount(n int, one, many string) string {
+	if n == 1 {
+		return "1 " + one
+	}
+	return shortCount(n) + " " + many
+}
+
+func shortCount(n int) string {
+	switch {
+	case n < 1000:
+		return fmt.Sprint(n)
+	case n < 10_000:
+		return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/1000), ".0") + "K"
+	case n < 1_000_000:
+		return fmt.Sprint(n/1000) + "K"
+	default:
+		return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/1_000_000), ".0") + "M"
+	}
+}
+
+templ tweetVerified() {
+	<svg class="moin-tweet-check" viewBox="0 0 24 24" width="16" height="16" role="img" aria-label="Verified">
+		<circle cx="12" cy="12" r="11" fill="currentColor"></circle>
+		<path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="var(--card)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"></path>
+	</svg>
+}

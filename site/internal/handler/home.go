@@ -1,0 +1,29 @@
+package handler
+
+import (
+	"io/fs"
+	"log/slog"
+	"net/http"
+
+	"github.com/axadrn/moin/site/internal/service"
+	"github.com/axadrn/moin/site/internal/ui/pages"
+)
+
+func Home(files fs.FS, numbers func() *pages.HomeNumbers) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		posts, err := service.LoadTweets(files)
+		if err != nil {
+			slog.Warn("home: tweets", "error", err)
+		}
+		guides, err := service.Guides(files)
+		if err != nil {
+			slog.Warn("home: guides", "error", err)
+		}
+		render(w, r, pages.Home(posts, numbers(), guides[:min(len(guides), 3)]))
+	}
+}
+
+func NotFound(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotFound)
+	render(w, r, pages.NotFound())
+}

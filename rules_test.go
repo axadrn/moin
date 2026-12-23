@@ -87,7 +87,7 @@ func TestOneWordPerThing(t *testing.T) {
 	pattern := regexp.MustCompile(`(^|[^\w.-])(hub|control plane|watchers?)([^\w.-]|$)`)
 	fset := token.NewFileSet()
 	for _, path := range trackedFiles(t, "*.go") {
-		if strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, "_templ.go") || path == "cloud/internal/model/compare.go" || path == "internal/daemon/upgrade.go" {
+		if strings.HasSuffix(path, "_test.go") || strings.HasSuffix(path, "_templ.go") || path == "site/internal/model/compare.go" || path == "internal/daemon/upgrade.go" {
 			continue
 		}
 		file, err := parser.ParseFile(fset, path, nil, 0)
@@ -109,7 +109,7 @@ func TestOneWordPerThing(t *testing.T) {
 			return true
 		})
 	}
-	for _, path := range trackedFiles(t, "*.templ", "cloud/content/docs/*.md") {
+	for _, path := range trackedFiles(t, "*.templ", "site/content/docs/*.md", "site/content/docs/**/*.md") {
 		data, err := os.ReadFile(path)
 		if err != nil {
 			t.Errorf("%s: %v", path, err)
@@ -177,6 +177,42 @@ func TestCommandTableShapes(t *testing.T) {
 			}
 			if !strings.Contains(words, " ") && !slices.Contains(nonReading, words) && !flags["json"] {
 				t.Errorf("%q %s: a reading command takes --json", words, action.Args)
+			}
+		}
+	}
+}
+
+func TestSiteLayers(t *testing.T) {
+	var layers []string
+	for _, path := range trackedFiles(t, "site/internal") {
+		layer, _, _ := strings.Cut(strings.TrimPrefix(path, "site/internal/"), "/")
+		if !slices.Contains(layers, layer) {
+			layers = append(layers, layer)
+		}
+	}
+	slices.Sort(layers)
+	if want := []string{"config", "handler", "middleware", "model", "routes", "service", "ui"}; !slices.Equal(layers, want) {
+		t.Errorf("site/internal has %v, want only the layers %v", layers, want)
+	}
+	above := map[string][]string{
+		"service": {"handler", "routes", "middleware", "ui"},
+		"model":   {"handler", "routes", "middleware", "service", "ui"},
+		"ui":      {"handler", "routes", "service"},
+	}
+	fset := token.NewFileSet()
+	for _, path := range trackedFiles(t, "site/internal/*.go") {
+		layer, _, _ := strings.Cut(strings.TrimPrefix(path, "site/internal/"), "/")
+		file, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Errorf("%s: %v", path, err)
+			continue
+		}
+		for _, imp := range file.Imports {
+			importPath := strings.Trim(imp.Path.Value, "\"")
+			for _, up := range above[layer] {
+				if importPath == "github.com/axadrn/moin/site/internal/"+up || strings.HasPrefix(importPath, "github.com/axadrn/moin/site/internal/"+up+"/") {
+					t.Errorf("%s imports %s: %s may not import %s", path, importPath, layer, up)
+				}
 			}
 		}
 	}

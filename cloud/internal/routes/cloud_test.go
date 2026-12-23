@@ -63,10 +63,7 @@ func testSite(t *testing.T) (*httptest.Server, *http.Client, *outbox) {
 	server := httptest.NewUnstartedServer(nil)
 	appURL := "http://" + server.Listener.Addr().String()
 	mails := &outbox{}
-	site, err := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: appURL}}, testCloud(t, appURL, mails))
-	if err != nil {
-		t.Fatal(err)
-	}
+	site := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: appURL}}, testCloud(t, appURL, mails))
 	server.Config.Handler = site
 	server.Start()
 	t.Cleanup(server.Close)
@@ -91,25 +88,25 @@ func signIn(t *testing.T, server *httptest.Server, browser *http.Client, mails *
 	if cache := response.Header.Get("Cache-Control"); cache != "no-store" {
 		t.Fatalf("login link Cache-Control = %q, want no-store", cache)
 	}
-	response, err = browser.PostForm(server.URL+"/login/link", url.Values{"token": {parsed.Query().Get("token")}, "next": {"/cloud"}})
-	if err != nil || response.StatusCode != http.StatusOK || response.Request.URL.Path != "/cloud" {
+	response, err = browser.PostForm(server.URL+"/login/link", url.Values{"token": {parsed.Query().Get("token")}, "next": {"/done"}})
+	if err != nil || response.StatusCode != http.StatusOK || response.Request.URL.Path != "/done" {
 		t.Fatalf("use the link: %v %v at %v", err, response.Status, response.Request.URL)
 	}
 }
 
 func TestMailLinkSignIn(t *testing.T) {
 	server, browser, mails := testSite(t)
-	response, _ := browser.Get(server.URL + "/cloud")
+	response, _ := browser.Get(server.URL + "/cli")
 	if response.Request.URL.Path != "/login" {
-		t.Fatalf("/cloud without a session went to %s", response.Request.URL)
+		t.Fatalf("/cli without a session went to %s", response.Request.URL)
 	}
 	signIn(t, server, browser, mails, " Ada@Example.com ")
 	if mails.last(t).To != "ada@example.com" {
 		t.Errorf("mail to %q", mails.last(t).To)
 	}
-	page := body(t, browser, server.URL+"/cloud")
-	if !strings.Contains(page, "ada@example.com") || !strings.Contains(page, "Connect your first server") {
-		t.Errorf("workspace page: %s", page)
+	page := body(t, browser, server.URL+"/done")
+	if !strings.Contains(page, "All set") {
+		t.Errorf("done page: %s", page)
 	}
 	token := mustQuery(t, linkInMail.FindString(mails.last(t).Text), "token")
 	response, _ = http.PostForm(server.URL+"/login/link", url.Values{"token": {token}})
@@ -200,16 +197,6 @@ func TestCLILoginConnectReport(t *testing.T) {
 	if space.Outages == nil || len(space.Outages) != 0 {
 		t.Errorf("outages = %#v, want empty slice", space.Outages)
 	}
-	if page := body(t, browser, server.URL+"/cloud"); !strings.Contains(page, "shop") || !strings.Contains(page, "v1.0.0") {
-		t.Errorf("the page does not show the report")
-	}
-	for _, path := range []string{"/cloud", "/cloud/servers/prod", "/cloud/alerts"} {
-		if response, err := browser.Get(server.URL + path); err != nil || response.StatusCode != http.StatusOK || response.Header.Get("Refresh") != "60" {
-			t.Errorf("%s does not load itself again every minute: %v", path, err)
-		} else {
-			response.Body.Close()
-		}
-	}
 
 	request, _ := http.NewRequest(http.MethodDelete, server.URL+"/api/cloud/servers/prod", nil)
 	request.Header.Set("Authorization", "Bearer "+session.Token)
@@ -258,10 +245,7 @@ func TestCLIWorkspaceOutages(t *testing.T) {
 	}
 	mails := &outbox{}
 	cloud := handler.NewCloud(store, service.NewCloud(store, service.NewCounts(database), mails, appURL), mails, service.NewGitHub("", "", "", ""), appURL, false)
-	site, err := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: appURL}}, cloud)
-	if err != nil {
-		t.Fatal(err)
-	}
+	site := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: appURL}}, cloud)
 	server.Config.Handler = site
 	server.Start()
 	t.Cleanup(server.Close)
@@ -357,10 +341,7 @@ func TestCLIWorkspaceDomainUptimeChecks(t *testing.T) {
 	}
 	mails := &outbox{}
 	cloud := handler.NewCloud(store, service.NewCloud(store, service.NewCounts(database), mails, appURL), mails, service.NewGitHub("", "", "", ""), appURL, false)
-	site, err := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: appURL}}, cloud)
-	if err != nil {
-		t.Fatal(err)
-	}
+	site := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: appURL}}, cloud)
 	server.Config.Handler = site
 	server.Start()
 	t.Cleanup(server.Close)

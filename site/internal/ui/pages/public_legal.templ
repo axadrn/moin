@@ -1,0 +1,32 @@
+package pages
+
+import (
+	"github.com/axadrn/moin/internal/ui/components"
+	"github.com/axadrn/moin/site/internal/model"
+	"github.com/axadrn/moin/site/internal/ui/layouts"
+)
+
+templ Legal(page *model.LegalPage) {
+	@layouts.Home(layouts.SEOProps{
+		Title:       page.Title,
+		Description: page.Description,
+		Path:        "/legal/" + page.Slug,
+	}) {
+		<main class="moin-page">
+			<section class="moin-band">
+				@components.BandHead(components.BandHeadProps{Page: true, Title: page.Title, Line: "Last updated " + page.LastUpdated + "."})
+				<div class="moin-narrow moin-stack" data-gap="6">
+					<div class="moin-row" data-center>
+						@components.Tabs(components.TabsProps{ID: "legal", Label: "Legal", Tabs: []components.Tab{
+							{Label: "Terms of Service", Href: "/legal/terms", Active: page.Slug == "terms"},
+							{Label: "Privacy Policy", Href: "/legal/privacy", Active: page.Slug == "privacy"},
+						}})
+					</div>
+					<article>
+						@components.Prose(components.ProseProps{HTML: page.Content})
+					</article>
+				</div>
+			</section>
+		</main>
+	}
+}
