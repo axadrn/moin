@@ -65,28 +65,29 @@ func (v *Visitor) probe(ctx context.Context, target string) bool {
 	return true
 }
 
-func (v *Visitor) Visit(ctx context.Context, domain string) (code, reason string) {
+func (v *Visitor) Visit(ctx context.Context, domain string) (code, reason string, statusCode int) {
 	select {
 	case v.slots <- struct{}{}:
 		defer func() { <-v.slots }()
 	case <-ctx.Done():
-		return "", "stopped"
+		return "", "stopped", 0
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://"+domain+"/", nil)
 	if err != nil {
-		return "", "not a domain"
+		return "", "not a domain", 0
 	}
 	request.Header.Set("User-Agent", build.Name+"-cloud/"+build.Version)
 	response, err := v.client.Do(request)
 	if err != nil {
-		return visitFailure(err)
+		code, reason := visitFailure(err)
+		return code, reason, 0
 	}
 	defer response.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4<<10))
 	if response.StatusCode >= 500 {
-		return "status", "HTTP " + strconv.Itoa(response.StatusCode)
+		return "status", "HTTP " + strconv.Itoa(response.StatusCode), response.StatusCode
 	}
-	return "", ""
+	return "", "", response.StatusCode
 }
 
 func visitClient() *http.Client {

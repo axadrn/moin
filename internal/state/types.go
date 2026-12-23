@@ -138,9 +138,12 @@ type BackupView struct {
 }
 
 type CloudDomainView struct {
-	Name  string
-	State string
-	OK    bool
+	Name       string
+	State      string
+	OK         bool
+	CheckedAt  time.Time
+	Checked    string
+	StatusCode int
 }
 
 type CloudBackupView struct {

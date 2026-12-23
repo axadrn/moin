@@ -308,3 +308,96 @@ func TestCloudListOutages(t *testing.T) {
 		t.Errorf("expected empty outages array, got: %s", out.String())
 	}
 }
+
+func TestCloudCallSanitizesHTMLErrors(t *testing.T) {
+	cases := []struct {
+		name        string
+		status      int
+		contentType string
+		body        string
+		want        string
+	}{
+		{"404 html header", http.StatusNotFound, "text/html; charset=utf-8", "Not found", cloudName + " answered HTTP 404 (update " + cloudName + " if this command is new)"},
+		{"404 doctype body", http.StatusNotFound, "text/plain", "  <!DOCTYPE html><html><body>404</body></html>", cloudName + " answered HTTP 404 (update " + cloudName + " if this command is new)"},
+		{"502 html tag", http.StatusBadGateway, "", "<HTML><body>Bad gateway</body></HTML>", cloudName + " answered HTTP 502"},
+		{"500 html header", http.StatusInternalServerError, "TEXT/HTML", "boom", cloudName + " answered HTTP 500"},
+		{"400 plain text", http.StatusBadRequest, "text/plain", "bad input", cloudName + " answered HTTP 400: bad input"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if c.contentType != "" {
+					w.Header().Set("Content-Type", c.contentType)
+				}
+				w.WriteHeader(c.status)
+				_, _ = w.Write([]byte(c.body))
+			}))
+			defer srv.Close()
+			session := cloudSession{URL: srv.URL, Token: "secret"}
+			_, err := session.call(context.Background(), http.MethodGet, "/api/cloud", nil, nil)
+			if err == nil || err.Error() != c.want {
+				t.Fatalf("err = %v, want %q", err, c.want)
+			}
+		})
+	}
+}
+
+func TestCloudListDomainUptimeFields(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	checkedAt := time.Date(2026, 12, 23, 19, 40, 0, 0, time.UTC)
+	cloud := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/api/cloud" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"mail":   "ada@example.com",
+			"status": "trial",
+			"plan":   "Trial",
+			"servers": []map[string]any{
+				{
+					"name": "prod",
+					"ok":   false,
+					"domains": []map[string]any{
+						{"name": "up.example.com", "state": "up", "ok": true, "checked_at": checkedAt, "checked": "2m ago", "status_code": 200},
+						{"name": "down.example.com", "state": "down: HTTP 502 (status)", "ok": false, "checked_at": checkedAt, "checked": "2m ago", "status_code": 502},
+						{"name": "fresh.example.com", "state": "not visited yet", "ok": false},
+					},
+				},
+			},
+		})
+	}))
+	defer cloud.Close()
+	t.Setenv("MOIN_CLOUD_URL", cloud.URL)
+	if err := saveCloudSession(cloudSession{URL: build.CloudURL(), Token: "secret"}); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := run(context.Background(), []string{"cloud", "--json"}, nil, &out); err != nil {
+		t.Fatal(err)
+	}
+	var decoded struct {
+		Cloud struct {
+			Servers []struct {
+				Domains []cloudDomain `json:"domains"`
+			} `json:"servers"`
+		} `json:"cloud"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &decoded); err != nil {
+		t.Fatal(err)
+	}
+	domains := decoded.Cloud.Servers[0].Domains
+	if len(domains) != 3 {
+		t.Fatalf("domains = %+v", domains)
+	}
+	if domains[0].CheckedAt == nil || !domains[0].CheckedAt.Equal(checkedAt) || domains[0].Checked != "2m ago" || domains[0].StatusCode != 200 {
+		t.Errorf("up domain = %+v", domains[0])
+	}
+	if domains[1].CheckedAt == nil || !domains[1].CheckedAt.Equal(checkedAt) || domains[1].Checked != "2m ago" || domains[1].StatusCode != 502 {
+		t.Errorf("down domain = %+v", domains[1])
+	}
+	if domains[2].CheckedAt != nil || domains[2].Checked != "" || domains[2].StatusCode != 0 {
+		t.Errorf("fresh domain = %+v", domains[2])
+	}
+}

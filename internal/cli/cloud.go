@@ -121,13 +121,28 @@ func (session cloudSession) call(ctx context.Context, method, path string, body,
 		return response.StatusCode, errSessionEnded
 	case response.StatusCode/100 != 2:
 		answer, _ := io.ReadAll(io.LimitReader(response.Body, 300))
-		return response.StatusCode, fmt.Errorf("%s answered HTTP %d: %s", cloudName, response.StatusCode, strings.TrimSpace(string(answer)))
+		text := strings.TrimSpace(string(answer))
+		if isHTMLResponse(response.Header.Get("Content-Type"), text) {
+			if response.StatusCode == http.StatusNotFound {
+				return response.StatusCode, fmt.Errorf("%s answered HTTP 404 (update %s if this command is new)", cloudName, cloudName)
+			}
+			return response.StatusCode, fmt.Errorf("%s answered HTTP %d", cloudName, response.StatusCode)
+		}
+		return response.StatusCode, fmt.Errorf("%s answered HTTP %d: %s", cloudName, response.StatusCode, text)
 	case out != nil && response.StatusCode != http.StatusAccepted && response.StatusCode != http.StatusNoContent:
 		if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(out); err != nil {
 			return response.StatusCode, fmt.Errorf("%s answered something else than JSON: %w", cloudName, err)
 		}
 	}
 	return response.StatusCode, nil
+}
+
+func isHTMLResponse(contentType, body string) bool {
+	if strings.Contains(strings.ToLower(contentType), "text/html") {
+		return true
+	}
+	lower := strings.ToLower(strings.TrimSpace(body))
+	return strings.HasPrefix(lower, "<!") || strings.HasPrefix(lower, "<html")
 }
 
 func cloudCall(ctx context.Context, stdin io.Reader, stdout io.Writer, method, path string, body, out any) (int, error) {
@@ -253,9 +268,12 @@ type cloudOutage struct {
 }
 
 type cloudDomain struct {
-	Name  string `json:"name"`
-	State string `json:"state"`
-	OK    bool   `json:"ok"`
+	Name       string     `json:"name"`
+	State      string     `json:"state"`
+	OK         bool       `json:"ok"`
+	CheckedAt  *time.Time `json:"checked_at,omitempty"`
+	Checked    string     `json:"checked,omitempty"`
+	StatusCode int        `json:"status_code,omitempty"`
 }
 
 type cloudServer struct {

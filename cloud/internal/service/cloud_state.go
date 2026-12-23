@@ -40,16 +40,17 @@ type server struct {
 }
 
 type domain struct {
-	Server  string
-	App     string
-	Down    bool
-	Against int
-	Turning time.Time
-	Since   time.Time
-	Code    string
-	Reason  string
-	Alerted bool
-	Visited time.Time
+	Server     string
+	App        string
+	Down       bool
+	Against    int
+	Turning    time.Time
+	Since      time.Time
+	Code       string
+	Reason     string
+	StatusCode int
+	Alerted    bool
+	Visited    time.Time
 }
 
 type outage struct {
@@ -165,8 +166,9 @@ func later(a, b time.Time) time.Time {
 	return b
 }
 
-func (d *domain) visited(code, reason string, at time.Time) {
+func (d *domain) visited(code, reason string, statusCode int, at time.Time) {
 	d.Visited = at
+	d.StatusCode = statusCode
 	up := code == "" && reason == ""
 	if !up {
 		d.Code, d.Reason = code, reason
@@ -391,7 +393,7 @@ func loadState(db *sql.DB, workspace string) (*state, error) {
 		return nil, err
 	}
 
-	drows, err := db.Query(`SELECT domain, server, app, down, against, turning, since, code, reason, alerted, visited FROM domains WHERE workspace_id = ?`, workspace)
+	drows, err := db.Query(`SELECT domain, server, app, down, against, turning, since, code, reason, status_code, alerted, visited FROM domains WHERE workspace_id = ?`, workspace)
 	if err != nil {
 		return nil, err
 	}
@@ -401,7 +403,7 @@ func loadState(db *sql.DB, workspace string) (*state, error) {
 		var d domain
 		var down, alerted int
 		var turning, since, visited int64
-		if err := drows.Scan(&name, &d.Server, &d.App, &down, &d.Against, &turning, &since, &d.Code, &d.Reason, &alerted, &visited); err != nil {
+		if err := drows.Scan(&name, &d.Server, &d.App, &down, &d.Against, &turning, &since, &d.Code, &d.Reason, &d.StatusCode, &alerted, &visited); err != nil {
 			return nil, err
 		}
 		d.Down = down != 0
@@ -466,8 +468,8 @@ func saveState(db *sql.DB, workspace string, s *state) error {
 	}
 	for _, name := range slices.Sorted(maps.Keys(s.Domains)) {
 		d := s.Domains[name]
-		if _, err := tx.Exec(`INSERT INTO domains (workspace_id, domain, server, app, down, against, turning, since, code, reason, alerted, visited) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			workspace, name, d.Server, d.App, toInt(d.Down), d.Against, toUnix(d.Turning), toUnix(d.Since), d.Code, d.Reason, toInt(d.Alerted), toUnix(d.Visited)); err != nil {
+		if _, err := tx.Exec(`INSERT INTO domains (workspace_id, domain, server, app, down, against, turning, since, code, reason, status_code, alerted, visited) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			workspace, name, d.Server, d.App, toInt(d.Down), d.Against, toUnix(d.Turning), toUnix(d.Since), d.Code, d.Reason, d.StatusCode, toInt(d.Alerted), toUnix(d.Visited)); err != nil {
 			return err
 		}
 	}

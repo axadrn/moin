@@ -206,10 +206,10 @@ func (w *WorkspaceCloud) Visit(ctx context.Context, visitor *Visitor) {
 		servers[i] = w.state.Domains[name].Server
 	}
 	w.mu.Unlock()
-	codes, reasons := make([]string, len(names)), make([]string, len(names))
+	codes, reasons, statusCodes := make([]string, len(names)), make([]string, len(names)), make([]int, len(names))
 	var wait sync.WaitGroup
 	for i, name := range names {
-		wait.Go(func() { codes[i], reasons[i] = visitor.Visit(ctx, name) })
+		wait.Go(func() { codes[i], reasons[i], statusCodes[i] = visitor.Visit(ctx, name) })
 	}
 	wait.Wait()
 	if ctx.Err() != nil {
@@ -234,7 +234,7 @@ func (w *WorkspaceCloud) Visit(ctx context.Context, visitor *Visitor) {
 			continue
 		}
 		if d := w.state.Domains[name]; d != nil {
-			d.visited(codes[i], reasons[i], now)
+			d.visited(codes[i], reasons[i], statusCodes[i], now)
 			w.dirty = true
 		}
 	}

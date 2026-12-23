@@ -309,6 +309,93 @@ func TestCLIWorkspaceOutages(t *testing.T) {
 	}
 }
 
+func TestCLIWorkspaceDomainUptimeChecks(t *testing.T) {
+	server := httptest.NewUnstartedServer(nil)
+	appURL := "http://" + server.Listener.Addr().String()
+	database, err := db.Open(filepath.Join(t.TempDir(), "cloud.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { database.Close() })
+	store := service.NewStore(database)
+	space, err := store.SignIn("ada@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, err := store.StartSession(space.OwnerID, "cli")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.ConnectServer(space.ID, "prod"); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	upAt := now.Add(-2 * time.Minute)
+	downAt := now.Add(-1 * time.Minute)
+	rawReport := `{"server":"prod","version":"v1.0.0","every_seconds":60,"apps":[{"name":"shop","deploy":1,"running":true,"domains":["up.example.com","down.example.com","fresh.example.com"]}]}`
+	if _, err := database.Exec(
+		`INSERT INTO reports (workspace_id, server, report, received, silent) VALUES (?, 'prod', ?, ?, 0)`,
+		space.ID, rawReport, now.Unix(),
+	); err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range []struct {
+		domain, code, reason string
+		down, statusCode     int
+		visited              int64
+	}{
+		{"up.example.com", "", "", 0, http.StatusOK, upAt.Unix()},
+		{"down.example.com", "status", "HTTP 502", 1, http.StatusBadGateway, downAt.Unix()},
+		{"fresh.example.com", "", "", 0, 0, 0},
+	} {
+		if _, err := database.Exec(
+			`INSERT INTO domains (workspace_id, domain, server, app, down, against, turning, since, code, reason, status_code, alerted, visited) VALUES (?, ?, 'prod', 'shop', ?, 0, 0, ?, ?, ?, ?, 0, ?)`,
+			space.ID, row.domain, row.down, row.visited, row.code, row.reason, row.statusCode, row.visited,
+		); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mails := &outbox{}
+	cloud := handler.NewCloud(store, service.NewCloud(store, service.NewCounts(database), mails, appURL), mails, service.NewGitHub("", "", "", ""), appURL, false)
+	site, err := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: appURL}}, cloud)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.Config.Handler = site
+	server.Start()
+	t.Cleanup(server.Close)
+
+	var got struct {
+		Servers []struct {
+			Name    string `json:"name"`
+			Domains []struct {
+				Name       string     `json:"name"`
+				State      string     `json:"state"`
+				OK         bool       `json:"ok"`
+				CheckedAt  *time.Time `json:"checked_at,omitempty"`
+				Checked    string     `json:"checked,omitempty"`
+				StatusCode int        `json:"status_code,omitempty"`
+			} `json:"domains"`
+		} `json:"servers"`
+	}
+	getJSON(t, server.URL+"/api/cloud", token, &got)
+	if len(got.Servers) != 1 || len(got.Servers[0].Domains) != 3 {
+		t.Fatalf("got = %+v", got)
+	}
+	up := got.Servers[0].Domains[0]
+	if up.Name != "up.example.com" || !up.OK || up.State != "up" || up.StatusCode != http.StatusOK || up.CheckedAt == nil || !up.CheckedAt.Equal(upAt) || up.Checked == "" {
+		t.Errorf("up domain = %+v", up)
+	}
+	down := got.Servers[0].Domains[1]
+	if down.Name != "down.example.com" || down.OK || !strings.HasPrefix(down.State, "down:") || down.StatusCode != http.StatusBadGateway || down.CheckedAt == nil || !down.CheckedAt.Equal(downAt) || down.Checked == "" {
+		t.Errorf("down domain = %+v", down)
+	}
+	fresh := got.Servers[0].Domains[2]
+	if fresh.Name != "fresh.example.com" || fresh.OK || fresh.State != "not visited yet" || fresh.StatusCode != 0 || fresh.CheckedAt != nil || fresh.Checked != "" {
+		t.Errorf("fresh domain = %+v", fresh)
+	}
+}
+
 func postJSON(t *testing.T, client *http.Client, address, token string, value any, want int, out any) {
 	t.Helper()
 	data, _ := json.Marshal(value)
