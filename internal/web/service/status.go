@@ -18,15 +18,49 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-const statusTimeout = 15 * time.Second
+const (
+	statusTimeout = 15 * time.Second
+	cacheTTL      = 30 * time.Second
+)
+
+type cached[T any] struct {
+	value T
+	at    time.Time
+}
+
+func (c cached[T]) fresh(now time.Time) bool {
+	return !c.at.IsZero() && now.Sub(c.at) < cacheTTL
+}
 
 type Status struct {
 	opts   model.Options
 	runner *Runner
+
+	mu              sync.Mutex
+	overview        cached[model.Overview]
+	backupsOverview cached[model.Overview]
+	servers         map[string]cached[model.ServerDetail]
+	apps            map[string]cached[model.AppDetail]
+	catalogLoaded   bool
+	catalog         []model.CatalogEntry
 }
 
 func NewStatus(opts model.Options, r *Runner) *Status {
-	return &Status{opts: opts, runner: r}
+	return &Status{
+		opts:    opts,
+		runner:  r,
+		servers: map[string]cached[model.ServerDetail]{},
+		apps:    map[string]cached[model.AppDetail]{},
+	}
+}
+
+func (s *Status) Invalidate() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.overview = cached[model.Overview]{}
+	s.backupsOverview = cached[model.Overview]{}
+	s.servers = map[string]cached[model.ServerDetail]{}
+	s.apps = map[string]cached[model.AppDetail]{}
 }
 
 func (s *Status) serverList() ([]string, error) {
@@ -57,8 +91,22 @@ func (s *Status) readJSON(ctx context.Context, out any, args ...string) error {
 	return json.Unmarshal(stdout.Bytes(), out)
 }
 
-func (s *Status) Overview(ctx context.Context, withBackups bool) model.Overview {
+func (s *Status) Overview(ctx context.Context, withBackups, force bool) model.Overview {
 	now := time.Now()
+	if !force {
+		s.mu.Lock()
+		hit := s.overview
+		if withBackups {
+			hit = s.backupsOverview
+		}
+		s.mu.Unlock()
+		if hit.fresh(now) {
+			out := hit.value
+			out.ActiveRun = s.runner.ActiveChange()
+			return out
+		}
+	}
+
 	out := model.Overview{
 		CheckedAt: now,
 		ActiveRun: s.runner.ActiveChange(),
@@ -98,7 +146,25 @@ func (s *Status) Overview(ctx context.Context, withBackups bool) model.Overview 
 	if withBackups && s.opts.Backups != nil && len(out.Apps) > 0 {
 		out.Backups = s.backups(ctx, out.Apps, now)
 	}
+
+	s.mu.Lock()
+	if withBackups {
+		s.backupsOverview = cached[model.Overview]{value: out, at: now}
+	} else {
+		s.overview = cached[model.Overview]{value: out, at: now}
+	}
+	s.mu.Unlock()
 	return out
+}
+
+func (s *Status) cachedServerView(ctx context.Context, server string, force bool) (model.ServerView, bool) {
+	overview := s.Overview(ctx, false, force)
+	for _, sv := range overview.Servers {
+		if sv.Name == server {
+			return sv, true
+		}
+	}
+	return model.ServerView{}, false
 }
 
 func (s *Status) serverView(name string, status daemon.Status, err error) model.ServerView {
@@ -162,19 +228,35 @@ func appView(server string, app daemon.AppStatus) model.AppView {
 	}
 }
 
-func (s *Status) ServerDetail(ctx context.Context, server string) (model.ServerDetail, error) {
+func (s *Status) ServerDetail(ctx context.Context, server string, force bool) (model.ServerDetail, error) {
 	if err := protocol.CheckName(server); err != nil {
 		return model.ServerDetail{}, err
 	}
+	now := time.Now()
+	if !force {
+		s.mu.Lock()
+		hit, ok := s.servers[server]
+		s.mu.Unlock()
+		if ok && hit.fresh(now) {
+			out := hit.value
+			out.ActiveRun = s.runner.ActiveChange()
+			return out, nil
+		}
+	}
+
 	detail := model.ServerDetail{
 		Server:    model.ServerView{Name: server, Latest: s.opts.Latest},
 		ActiveRun: s.runner.ActiveChange(),
 	}
-	askCtx, cancel := context.WithTimeout(ctx, statusTimeout)
-	defer cancel()
-	st, err := s.opts.Status(askCtx, server)
-	detail.Server = s.serverView(server, st, err)
-	if err != nil {
+	sv, found := s.cachedServerView(ctx, server, force)
+	if !found && s.opts.Status != nil {
+		askCtx, cancel := context.WithTimeout(ctx, statusTimeout)
+		st, err := s.opts.Status(askCtx, server)
+		cancel()
+		sv = s.serverView(server, st, err)
+	}
+	detail.Server = sv
+	if !sv.Online {
 		return detail, nil
 	}
 
@@ -252,6 +334,30 @@ func (s *Status) ServerDetail(ctx context.Context, server string) (model.ServerD
 		}
 	})
 	wg.Go(func() {
+		if s.opts.Bucket != nil {
+			askCtx, cancel := context.WithTimeout(ctx, statusTimeout)
+			check, key, err := s.opts.Bucket(askCtx, server)
+			cancel()
+			if err != nil {
+				addErr("backups", err)
+				return
+			}
+			bv := model.BucketView{
+				Cloud: check.Cloud,
+				Error: check.Error,
+			}
+			if check.Bucket != nil {
+				bv.Name = check.Bucket.Bucket
+				bv.Endpoint = check.Bucket.Endpoint
+				bv.Locked = check.Bucket.Locked
+			}
+			if key != nil {
+				bv.KeyPublic = key.Public
+				bv.KeyConfirmed = key.Confirmed
+			}
+			detail.Bucket = bv
+			return
+		}
 		var ans struct {
 			Servers []struct {
 				Server string `json:"server"`
@@ -283,41 +389,58 @@ func (s *Status) ServerDetail(ctx context.Context, server string) (model.ServerD
 		detail.Bucket = bv
 	})
 	wg.Wait()
+
+	s.mu.Lock()
+	s.servers[server] = cached[model.ServerDetail]{value: detail, at: now}
+	s.mu.Unlock()
 	return detail, nil
 }
 
-func (s *Status) AppDetail(ctx context.Context, server, app string) (model.AppDetail, error) {
+func (s *Status) AppDetail(ctx context.Context, server, app string, force bool) (model.AppDetail, error) {
 	if err := protocol.CheckName(server); err != nil {
 		return model.AppDetail{}, err
 	}
 	if err := protocol.CheckName(app); err != nil {
 		return model.AppDetail{}, err
 	}
+	key := server + "/" + app
 	now := time.Now()
+	if !force {
+		s.mu.Lock()
+		hit, ok := s.apps[key]
+		s.mu.Unlock()
+		if ok && hit.fresh(now) {
+			out := hit.value
+			out.ActiveRun = s.runner.ActiveChange()
+			return out, nil
+		}
+	}
+
 	detail := model.AppDetail{
 		App:       model.AppView{Server: server, Name: app},
 		ActiveRun: s.runner.ActiveChange(),
 	}
-	askCtx, cancel := context.WithTimeout(ctx, statusTimeout)
-	defer cancel()
-	st, err := s.opts.Status(askCtx, server)
-	if err != nil {
-		detail.ServerError = err.Error()
-		if s.opts.Unreachable != nil {
-			detail.ServerError = s.opts.Unreachable(err)
-		}
+	sv, found := s.cachedServerView(ctx, server, force)
+	if !found && s.opts.Status != nil {
+		askCtx, cancel := context.WithTimeout(ctx, statusTimeout)
+		st, err := s.opts.Status(askCtx, server)
+		cancel()
+		sv = s.serverView(server, st, err)
+	}
+	if !sv.Online {
+		detail.ServerError = sv.Error
 		return detail, nil
 	}
 	detail.ServerOnline = true
-	found := false
-	for _, each := range st.Apps {
+	appFound := false
+	for _, each := range sv.Apps {
 		if each.Name == app {
-			detail.App = appView(server, each)
-			found = true
+			detail.App = each
+			appFound = true
 			break
 		}
 	}
-	if !found {
+	if !appFound {
 		return detail, fmt.Errorf("%s does not run %s", server, app)
 	}
 
@@ -391,28 +514,38 @@ func (s *Status) AppDetail(ctx context.Context, server, app string) (model.AppDe
 	wg.Go(func() {
 		var ans struct {
 			Apps []struct {
-				Schedule daemon.BackupSchedule `json:"schedule"`
+				Schedule  daemon.BackupSchedule `json:"schedule"`
+				Databases []struct {
+					protocol.DatabaseBackup
+					Backups []struct {
+						ID string    `json:"id"`
+						At time.Time `json:"at"`
+					} `json:"backups"`
+				} `json:"databases"`
 			} `json:"apps"`
 		}
 		if err := s.readJSON(ctx, &ans, "backup", "--app", app, "--server", server); err != nil {
 			addErr("backups", err)
 			return
 		}
-		if len(ans.Apps) > 0 {
-			detail.Every = ans.Apps[0].Schedule.Every
-			detail.Keep = ans.Apps[0].Schedule.Keep
-		}
-	})
-	wg.Go(func() {
-		if s.opts.Backups == nil {
+		if len(ans.Apps) == 0 {
 			return
 		}
-		var said bytes.Buffer
-		list, err := s.opts.Backups(askCtx, server, app, &said)
-		if err != nil {
-			return
+		detail.Every = ans.Apps[0].Schedule.Every
+		detail.Keep = ans.Apps[0].Schedule.Keep
+		var dbs []protocol.DatabaseBackup
+		for _, raw := range ans.Apps[0].Databases {
+			db := raw.DatabaseBackup
+			for _, b := range raw.Backups {
+				db.Backups = append(db.Backups, protocol.Backup{ID: b.ID, At: b.At})
+			}
+			if len(db.Backups) > 0 && (db.BackedUpAt == nil || db.Backups[0].At.After(*db.BackedUpAt)) {
+				newest := db.Backups[0].At
+				db.BackedUpAt = &newest
+			}
+			dbs = append(dbs, db)
 		}
-		detail.Backups = s.backupViews(server, app, list, now)
+		detail.Backups = s.backupViews(server, app, dbs, now)
 	})
 	wg.Go(func() {
 		var list []struct {
@@ -466,14 +599,30 @@ func (s *Status) AppDetail(ctx context.Context, server, app string) (model.AppDe
 		}
 	})
 	wg.Wait()
+
+	s.mu.Lock()
+	s.apps[key] = cached[model.AppDetail]{value: detail, at: now}
+	s.mu.Unlock()
 	return detail, nil
 }
 
 func (s *Status) Catalog(ctx context.Context) ([]model.CatalogEntry, error) {
+	s.mu.Lock()
+	if s.catalogLoaded {
+		out := s.catalog
+		s.mu.Unlock()
+		return out, nil
+	}
+	s.mu.Unlock()
+
 	var list []model.CatalogEntry
 	if err := s.readJSON(ctx, &list, "catalog"); err != nil {
 		return nil, err
 	}
+	s.mu.Lock()
+	s.catalog = list
+	s.catalogLoaded = true
+	s.mu.Unlock()
 	return list, nil
 }
 

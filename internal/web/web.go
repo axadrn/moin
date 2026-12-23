@@ -38,6 +38,7 @@ func Run(ctx context.Context, opts model.Options) error {
 	defer runnerSvc.Close()
 
 	statusSvc := service.NewStatus(opts, runnerSvc)
+	runnerSvc.SetOnChange(statusSvc.Invalidate)
 	h := handler.New(runnerSvc, statusSvc, csrfToken, stop)
 	sec := middleware.NewSecurity(host, bootToken, sessionToken, csrfToken)
 	server := &http.Server{

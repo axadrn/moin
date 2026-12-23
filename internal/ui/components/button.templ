@@ -8,12 +8,14 @@ const (
 )
 
 type ButtonProps struct {
-	Kind  Kind
-	Href  string
-	Type  string
-	Icon  bool
-	Quiet bool
-	Attrs templ.Attributes
+	Kind    Kind
+	Href    string
+	Type    string
+	Icon    bool
+	Quiet   bool
+	Compact bool
+	Muted   bool
+	Attrs   templ.Attributes
 }
 
 templ Button(p ButtonProps) {
@@ -26,6 +28,8 @@ templ Button(p ButtonProps) {
 			}
 			data-icon?={ p.Icon }
 			data-quiet?={ p.Quiet }
+			data-compact?={ p.Compact }
+			data-muted?={ p.Muted }
 			{ p.Attrs... }
 		>
 			{ children... }
@@ -39,6 +43,8 @@ templ Button(p ButtonProps) {
 			}
 			data-icon?={ p.Icon }
 			data-quiet?={ p.Quiet }
+			data-compact?={ p.Compact }
+			data-muted?={ p.Muted }
 			{ p.Attrs... }
 		>
 			{ children... }

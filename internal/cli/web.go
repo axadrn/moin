@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 
+	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/web"
 	"github.com/axadrn/moin/internal/web/model"
 )
@@ -30,8 +31,14 @@ func runWeb(ctx context.Context, c *Call) error {
 		NoOpen:      c.On("no-open"),
 		Stdout:      c.Stdout,
 		Status:      quietStatus,
+		Bucket:      webBucket,
 		Backups:     tuiBackups,
 		Unreachable: unreachable,
 		Check:       checkLine,
 	})
+}
+
+func webBucket(ctx context.Context, server string) (daemon.BucketCheck, *daemon.BackupKey, error) {
+	each, err := loadServerBackups(ctx, server)
+	return each.BucketCheck, each.BackupKey, err
 }

@@ -605,7 +605,20 @@
   .moin-button[data-quiet] { background: transparent; }
   .moin-button[data-muted] { color: var(--muted-foreground); }
   .moin-button[data-muted]:hover { color: var(--foreground); }
+  .moin-button[data-muted][data-kind="danger"]:hover { color: var(--failed-text); }
   .moin-button[data-quiet]:hover { background: var(--muted); }
+  .moin-button[data-compact] {
+    height: 2rem;
+    padding-inline: var(--space-3);
+    font-size: 0.8125rem;
+    line-height: 1.125rem;
+  }
+  .moin-button[data-icon][data-compact] {
+    width: 2rem;
+    padding: 0;
+  }
+  .moin-button[data-quiet][data-compact]:hover { background: var(--hover); }
+  .moin-button[data-quiet][data-compact][data-kind="danger"]:hover { background: color-mix(in oklab, var(--failed) 10%, transparent); }
   .moin-button[data-icon][aria-current] {
     background: var(--primary);
     color: var(--primary-foreground);
@@ -1579,6 +1592,10 @@
     box-shadow: 0 1px 0 var(--border);
   }
   .moin-bar[data-app] .moin-bar-inner { gap: var(--space-3); }
+  @media (max-width: 39.99rem) {
+    .moin-bar[data-app] .moin-bar-inner > a + span,
+    .moin-bar[data-app] .moin-bar-inner > a + span + span { display: none; }
+  }
 
   .moin-tabs[data-line] {
     gap: 0;
@@ -1862,6 +1879,7 @@
     .moin-rows-cell:first-child { flex-basis: 100%; color: var(--foreground); }
     .moin-rows-cell:empty { display: none; }
     .moin-rows-row > :first-child + * { margin-inline-start: 0; }
+    .moin-rows[data-hide-head] .moin-rows-cell:last-of-type { margin-inline-start: auto; }
   }
   .moin-card > .moin-rows {
     --rows-edge: var(--pad);
@@ -2005,6 +2023,7 @@
 }
 
 @layer moin-components {
+  .moin-console[hidden] { display: none; }
   .moin-console {
     display: flex;
     flex-direction: column;

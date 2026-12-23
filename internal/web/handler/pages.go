@@ -7,18 +7,21 @@ import (
 )
 
 func (h *Handler) Apps(w http.ResponseWriter, r *http.Request) {
-	overview := h.status.Overview(r.Context(), false)
+	force := r.URL.Query().Get("refresh") == "1"
+	overview := h.status.Overview(r.Context(), false, force)
 	render(w, r, ui.AppsPage(ui.PageProps{Tab: "Apps", CSRF: h.csrf, ActiveRun: overview.ActiveRun, Overview: overview}))
 }
 
 func (h *Handler) Servers(w http.ResponseWriter, r *http.Request) {
-	overview := h.status.Overview(r.Context(), false)
+	force := r.URL.Query().Get("refresh") == "1"
+	overview := h.status.Overview(r.Context(), false, force)
 	render(w, r, ui.ServersPage(ui.PageProps{Tab: "Servers", CSRF: h.csrf, ActiveRun: overview.ActiveRun, Overview: overview}))
 }
 
 func (h *Handler) ServerDetail(w http.ResponseWriter, r *http.Request) {
 	server := r.PathValue("server")
-	detail, err := h.status.ServerDetail(r.Context(), server)
+	force := r.URL.Query().Get("refresh") == "1"
+	detail, err := h.status.ServerDetail(r.Context(), server, force)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
@@ -37,7 +40,8 @@ func (h *Handler) ServerDetail(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) AppDetail(w http.ResponseWriter, r *http.Request) {
 	server := r.PathValue("server")
 	app := r.PathValue("app")
-	detail, err := h.status.AppDetail(r.Context(), server, app)
+	force := r.URL.Query().Get("refresh") == "1"
+	detail, err := h.status.AppDetail(r.Context(), server, app, force)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusNotFound)
 		return
@@ -55,7 +59,8 @@ func (h *Handler) AppDetail(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Backups(w http.ResponseWriter, r *http.Request) {
-	overview := h.status.Overview(r.Context(), true)
+	force := r.URL.Query().Get("refresh") == "1"
+	overview := h.status.Overview(r.Context(), true, force)
 	render(w, r, ui.BackupsPage(ui.PageProps{Tab: "Backups", CSRF: h.csrf, ActiveRun: overview.ActiveRun, Overview: overview}))
 }
 

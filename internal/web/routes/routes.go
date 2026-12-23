@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"io/fs"
 	"net/http"
 
 	"github.com/axadrn/moin/internal/build"
@@ -13,8 +14,12 @@ import (
 func New(h *handler.Handler, sec *middleware.Security) http.Handler {
 	mux := http.NewServeMux()
 	versioned := "/assets/" + build.Version + "/"
+	webAssets, err := fs.Sub(ui.Files, "assets")
+	if err != nil {
+		panic(err)
+	}
 	mux.Handle("GET "+versioned+"components/", http.StripPrefix(versioned+"components/", http.FileServerFS(components.Files)))
-	mux.Handle("GET "+versioned+"web/", http.StripPrefix(versioned+"web/", http.FileServerFS(ui.Files)))
+	mux.Handle("GET "+versioned+"web/", http.StripPrefix(versioned+"web/", http.FileServerFS(webAssets)))
 	mux.HandleFunc("GET /{$}", h.Apps)
 	mux.HandleFunc("GET /servers", h.Servers)
 	mux.HandleFunc("GET /servers/{server}", h.ServerDetail)

@@ -23,11 +23,18 @@ type Runner struct {
 	ctx      context.Context
 	binary   string
 	commands []runner.Command
+	onChange func()
 
 	mu           sync.Mutex
 	nextID       int
 	activeChange string
 	runs         map[string]*runEntry
+}
+
+func (r *Runner) SetOnChange(fn func()) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.onChange = fn
 }
 
 type runEntry struct {
@@ -99,6 +106,7 @@ func (r *Runner) Start(args []string) (model.RunSnapshot, error) {
 
 func (r *Runner) pump(entry *runEntry) {
 	for ev := range entry.proc.Events() {
+		var changed func()
 		r.mu.Lock()
 		switch {
 		case ev.Ended:
@@ -110,6 +118,9 @@ func (r *Runner) pump(entry *runEntry) {
 			}
 			if r.activeChange == entry.id {
 				r.activeChange = ""
+			}
+			if !entry.reads && r.onChange != nil {
+				changed = r.onChange
 			}
 			r.broadcastLocked(entry, model.Event{
 				Kind:   "ended",
@@ -136,6 +147,9 @@ func (r *Runner) pump(entry *runEntry) {
 			r.broadcastLocked(entry, model.Event{Kind: "output", Line: ev.Output})
 		}
 		r.mu.Unlock()
+		if changed != nil {
+			changed()
+		}
 	}
 }
 

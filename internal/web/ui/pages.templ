@@ -51,10 +51,16 @@ func webTabs(open string) templ.Component {
 templ webBar(tab string) {
 	@components.AppBar(components.AppBarProps{Home: "/", Name: build.Name + " web", Place: "local", Tabs: webTabs(tab)}) {
 		<span class="moin-fill"></span>
-		@components.Button(components.ButtonProps{Quiet: true, Attrs: templ.Attributes{"data-open-palette": ""}}) {
+		@components.Button(components.ButtonProps{Href: "?refresh=1", Icon: true, Quiet: true, Compact: true, Muted: true, Attrs: templ.Attributes{"aria-label": "Refresh", "title": "Refresh"}}) {
+			@components.Icon("refresh")
+		}
+		@components.Button(components.ButtonProps{Icon: true, Quiet: true, Compact: true, Muted: true, Attrs: templ.Attributes{"data-mode-toggle": true, "aria-label": "Switch theme", "title": "Switch theme"}}) {
+			@components.Icon("theme")
+		}
+		@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-open-palette": ""}}) {
 			Commands
 		}
-		@components.Button(components.ButtonProps{Kind: components.Danger, Quiet: true, Attrs: templ.Attributes{"data-stop-web": ""}}) {
+		@components.Button(components.ButtonProps{Kind: components.Danger, Quiet: true, Compact: true, Attrs: templ.Attributes{"data-stop-web": ""}}) {
 			Stop
 		}
 	}
@@ -72,8 +78,7 @@ templ webShell(p PageProps, title string) {
 			data-active-run={ activeRunID(p.ActiveRun) }
 		>
 			@components.AppFrame(components.AppFrameProps{
-				Bar:  webBar(p.Tab),
-				Foot: components.AppFoot(components.AppFootProps{}),
+				Bar: webBar(p.Tab),
 			}) {
 				@components.Console(components.ConsoleProps{
 					ID:        "web-console",
@@ -83,13 +88,13 @@ templ webShell(p PageProps, title string) {
 					StateText: "running",
 					Hidden:    p.ActiveRun == nil,
 				}) {
-					@components.Button(components.ButtonProps{Quiet: true, Attrs: templ.Attributes{"data-console-reload": "", "hidden": ""}}) {
-						Refresh page
+					@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-console-reload": "", "hidden": ""}}) {
+						Refresh
 					}
-					@components.Button(components.ButtonProps{Quiet: true, Attrs: templ.Attributes{"data-console-cancel": ""}}) {
+					@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-console-cancel": ""}}) {
 						Cancel
 					}
-					@components.Button(components.ButtonProps{Quiet: true, Attrs: templ.Attributes{"data-console-close": "", "hidden": ""}}) {
+					@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-console-close": "", "hidden": ""}}) {
 						Close
 					}
 				}
@@ -107,7 +112,7 @@ templ webDialogs() {
 		<form id="command-form" class="moin-stack" data-gap="3" hidden>
 			<div class="moin-row" data-between>
 				<code id="command-form-title" class="moin-mono moin-strong"></code>
-				@components.Button(components.ButtonProps{Quiet: true, Attrs: templ.Attributes{"id": "command-form-back"}}) {
+				@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"id": "command-form-back"}}) {
 					Back
 				}
 			</div>
@@ -140,13 +145,13 @@ templ AppsPage(p PageProps) {
 		}
 		if len(p.Overview.Servers) == 0 {
 			@components.Card(components.CardProps{Title: "Get started"}) {
-				@components.Rows(components.RowsProps{Head: []string{"Step", "Command"}, HideHead: true}) {
+				@components.Rows(components.RowsProps{Head: []string{"Step", "Action"}, HideHead: true}) {
 					@components.Row(components.RowProps{}) {
 						@components.Cell() {
 							{ "1. Add a server" }
 						}
 						@components.Cell() {
-							@runButton("Add server", []string{"server", "add"})
+							@compactRunButton("Add server", []string{"server", "add"})
 						}
 					}
 					@components.Row(components.RowProps{}) {
@@ -154,9 +159,7 @@ templ AppsPage(p PageProps) {
 							{ "2. Deploy from the catalog" }
 						}
 						@components.Cell() {
-							@components.Button(components.ButtonProps{Href: "/catalog"}) {
-								Browse catalog
-							}
+							@compactLinkButton("Browse catalog", "/catalog")
 						}
 					}
 					@components.Row(components.RowProps{}) {
@@ -193,11 +196,9 @@ templ serverCard(srv model.ServerView) {
 		if !srv.Online {
 			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: srv.Error}) {
 				if srv.OtherVersion {
-					@runButton("Update", []string{"server", "update", "--server", srv.Name})
+					@compactRunButton("Update", []string{"server", "update", "--server", srv.Name})
 				} else {
-					@components.Button(components.ButtonProps{Href: "/servers/" + srv.Name}) {
-						Open server
-					}
+					@compactLinkButton("Manage", "/servers/"+srv.Name)
 				}
 			}
 		} else if len(srv.Apps) == 0 {
@@ -229,15 +230,13 @@ templ serverCard(srv model.ServerView) {
 }
 
 templ serverCardAction(srv model.ServerView) {
-	<div class="moin-row" data-gap="2">
+	<div class="moin-row" data-gap="3">
 		if srv.Online {
-			@components.Status(components.StatusProps{State: components.StateLive, Text: "online", Note: srv.Version, Pill: true})
+			@components.Status(components.StatusProps{State: components.StateLive, Text: "online", Note: srv.Version})
 		} else {
-			@components.Status(components.StatusProps{State: components.StateFailed, Text: srv.Error, Pill: true})
+			@components.Status(components.StatusProps{State: components.StateFailed, Text: srv.Error})
 		}
-		@components.Button(components.ButtonProps{Href: "/servers/" + srv.Name, Quiet: true}) {
-			Manage
-		}
+		@compactLinkButton("Manage", "/servers/"+srv.Name)
 	</div>
 }
 
@@ -311,13 +310,6 @@ templ ServerDetailPage(p ServerPageProps) {
 			Title: p.Detail.Server.Name,
 			Note:  serverSummaryNote(p.Detail.Server),
 		}) {
-			if p.Detail.Server.Online {
-				@components.Status(components.StatusProps{State: components.StateLive, Text: "online", Pill: true})
-			} else {
-				@components.Status(components.StatusProps{State: components.StateFailed, Text: p.Detail.Server.Error, Pill: true})
-			}
-		}
-		@components.ActionBar() {
 			if p.Detail.Server.OtherVersion || p.Detail.Server.Outdated {
 				@primaryRunButton("Update", []string{"server", "update", "--server", p.Detail.Server.Name})
 			}
@@ -329,16 +321,13 @@ templ ServerDetailPage(p ServerPageProps) {
 					@runButton("Connect cloud", []string{"cloud", "connect", "--server", p.Detail.Server.Name})
 				}
 			}
-			@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-open-palette": ""}}) {
-				Commands
-			}
 		}
 		if !p.Detail.Server.Online {
 			@needsSection(p.Detail.Server.Needs)
 		} else {
 			@detailErrors(p.Detail.Errors)
 			@needsSection(p.Detail.Server.Needs)
-			@components.Card(components.CardProps{Title: "Apps", Action: linkButton("Catalog", "/catalog")}) {
+			@components.Card(components.CardProps{Title: "Apps", Action: compactLinkButton("Catalog", "/catalog")}) {
 				if len(p.Detail.Server.Apps) == 0 {
 					@components.Empty() {
 						No apps on this server yet.
@@ -365,7 +354,7 @@ templ ServerDetailPage(p ServerPageProps) {
 					}
 				}
 			}
-			@components.Card(components.CardProps{Title: "Backups", Action: commandButton("Set bucket", "backup set")}) {
+			@components.Card(components.CardProps{Title: "Backups", Action: serverBackupActions(p.Detail.Server.Name)}) {
 				@components.Values() {
 					@components.Value(components.ValueProps{Name: "Bucket"}) {
 						if p.Detail.Bucket.Name != "" {
@@ -391,12 +380,8 @@ templ ServerDetailPage(p ServerPageProps) {
 						}
 					}
 				}
-				@components.ActionBar() {
-					@runButton("Confirm key", []string{"backup", "confirm", "--server", p.Detail.Server.Name})
-					@runButton("New key", []string{"backup", "set", "--new-key", "--server", p.Detail.Server.Name})
-				}
 			}
-			@components.Card(components.CardProps{Title: "Team keys", Action: commandButton("Add key", "key add")}) {
+			@components.Card(components.CardProps{Title: "Team keys", Action: compactRunButton("Add key", []string{"key", "add", "--server", p.Detail.Server.Name})}) {
 				if len(p.Detail.Keys) == 0 {
 					@components.Empty() {
 						No SSH keys found.
@@ -416,14 +401,14 @@ templ ServerDetailPage(p ServerPageProps) {
 									<code class="moin-mono moin-muted">{ k.Fingerprint }</code>
 								}
 								@components.Cell() {
-									@runButton("Remove", []string{"key", "rm", keyTarget(k), "--server", p.Detail.Server.Name})
+									@rowDangerButton("Remove", []string{"key", "rm", keyTarget(k), "--server", p.Detail.Server.Name})
 								}
 							}
 						}
 					}
 				}
 			}
-			@components.Card(components.CardProps{Title: "Alerts", Action: commandButton("Add alert", "alert add")}) {
+			@components.Card(components.CardProps{Title: "Alerts", Action: compactRunButton("Add alert", []string{"alert", "add", "--server", p.Detail.Server.Name})}) {
 				if len(p.Detail.Alerts) == 0 {
 					@components.Empty() {
 						No alert channels configured.
@@ -436,14 +421,14 @@ templ ServerDetailPage(p ServerPageProps) {
 									{ strconv.Itoa(i+1) + " · " + a }
 								}
 								@components.Cell() {
-									@runButton("Remove", []string{"alert", "rm", strconv.Itoa(i + 1), "--server", p.Detail.Server.Name})
+									@rowDangerButton("Remove", []string{"alert", "rm", strconv.Itoa(i + 1), "--server", p.Detail.Server.Name})
 								}
 							}
 						}
 					}
 				}
 			}
-			@components.Card(components.CardProps{Title: "Registries", Action: commandButton("Add registry", "registry add")}) {
+			@components.Card(components.CardProps{Title: "Registries", Action: compactRunButton("Add registry", []string{"registry", "add", "--server", p.Detail.Server.Name})}) {
 				if len(p.Detail.Registries) == 0 {
 					@components.Empty() {
 						Public images only.
@@ -459,7 +444,7 @@ templ ServerDetailPage(p ServerPageProps) {
 									<span class="moin-muted">{ reg.User }</span>
 								}
 								@components.Cell() {
-									@runButton("Remove", []string{"registry", "rm", reg.Registry, "--server", p.Detail.Server.Name})
+									@rowDangerButton("Remove", []string{"registry", "rm", reg.Registry, "--server", p.Detail.Server.Name})
 								}
 							}
 						}
@@ -487,15 +472,30 @@ templ ServerDetailPage(p ServerPageProps) {
 				}
 			}
 		}
-		@components.Card(components.CardProps{Title: "Remove server"}) {
-			@components.Empty() {
-				Removes this server from your computer. Nothing changes on the server itself.
-			}
-			@components.ActionBar() {
-				@dangerRunButton("Remove from this computer", []string{"server", "rm", "--server", p.Detail.Server.Name})
+		@components.Card(components.CardProps{Title: "Danger zone"}) {
+			@components.Rows(components.RowsProps{Head: []string{"Action", "Button"}, HideHead: true}) {
+				@components.Row(components.RowProps{}) {
+					@components.Cell() {
+						<div class="moin-stack" data-gap="1">
+							<span>Remove server from this computer</span>
+							<span class="moin-small moin-muted">Nothing changes on the server itself.</span>
+						</div>
+					}
+					@components.Cell() {
+						@compactDangerButton("Remove", []string{"server", "rm", "--server", p.Detail.Server.Name})
+					}
+				}
 			}
 		}
 	}
+}
+
+templ serverBackupActions(server string) {
+	<div class="moin-row" data-gap="1">
+		@compactCommandButton("Set bucket", "backup set")
+		@compactRunButton("Confirm key", []string{"backup", "confirm", "--server", server})
+		@compactRunButton("New key", []string{"backup", "set", "--new-key", "--server", server})
+	</div>
 }
 
 templ AppDetailPage(p AppPageProps) {
@@ -505,9 +505,6 @@ templ AppDetailPage(p AppPageProps) {
 			Title: p.Detail.App.Name,
 			Note:  appSummaryNote(p.Detail.App),
 		}) {
-			@components.Status(components.StatusProps{State: appState(p.Detail.App), Text: p.Detail.App.State, Pill: true})
-		}
-		@components.ActionBar() {
 			@primaryRunButton("Logs", []string{"app", "logs", "--follow", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
 			@runButton("Restart", []string{"app", "restart", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
 			if p.Detail.App.Stopped {
@@ -515,16 +512,37 @@ templ AppDetailPage(p AppPageProps) {
 			} else {
 				@runButton("Stop", []string{"app", "stop", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
 			}
-			@runButton("Rollback", []string{"app", "rollback", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
-			@commandButton("SQL", "app sql")
-			@commandButton("Exec", "app exec")
-			@runButton("Compose", []string{"app", "compose", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
-			if p.Detail.App.Catalog != "" {
-				@runButton("Update", []string{"app", "update", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
-			}
 		}
 		@detailErrors(p.Detail.Errors)
-		@components.Card(components.CardProps{Title: "Domains", Action: commandButton("Add domain", "domain add")}) {
+		@components.Card(components.CardProps{Title: "Overview"}) {
+			@components.Values() {
+				@components.Value(components.ValueProps{Name: "State"}) {
+					@components.Status(components.StatusProps{State: appState(p.Detail.App), Text: p.Detail.App.State})
+				}
+				@components.Value(components.ValueProps{Name: "Deploy"}) {
+					if p.Detail.App.Deploy > 0 {
+						<span class="moin-digits">{ "v" + strconv.Itoa(p.Detail.App.Deploy) }</span>
+					} else {
+						<span class="moin-muted">–</span>
+					}
+				}
+				@components.Value(components.ValueProps{Name: "URL"}) {
+					if len(p.Detail.App.Addresses) > 0 {
+						<a class="moin-link" href={ templ.SafeURL(p.Detail.App.Addresses[0]) } target="_blank" rel="noopener">{ p.Detail.App.Addresses[0] }</a>
+					} else {
+						<span class="moin-muted">none</span>
+					}
+				}
+				@components.Value(components.ValueProps{Name: "Source"}) {
+					if p.Detail.App.Catalog != "" {
+						{ p.Detail.App.Catalog + " " + p.Detail.App.Version }
+					} else {
+						<span class="moin-muted">custom</span>
+					}
+				}
+			}
+		}
+		@components.Card(components.CardProps{Title: "Domains", Action: compactRunButton("Add domain", []string{"domain", "add", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})}) {
 			if len(p.Detail.Domains) == 0 && len(p.Detail.App.Addresses) == 0 {
 				@components.Empty() {
 					No domains yet.
@@ -544,7 +562,7 @@ templ AppDetailPage(p AppPageProps) {
 								}
 							}
 							@components.Cell() {
-								@runButton("Remove", []string{"domain", "rm", d.Domain, "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+								@rowDangerButton("Remove", []string{"domain", "rm", d.Domain, "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
 							}
 						}
 					}
@@ -564,7 +582,7 @@ templ AppDetailPage(p AppPageProps) {
 				}
 			}
 		}
-		@components.Card(components.CardProps{Title: "Env vars", Action: commandButton("Set env", "env set")}) {
+		@components.Card(components.CardProps{Title: "Env vars", Action: compactCommandButton("Set env", "env set")}) {
 			if len(p.Detail.EnvNames) == 0 {
 				@components.Empty() {
 					No env vars set.
@@ -577,14 +595,14 @@ templ AppDetailPage(p AppPageProps) {
 								<code class="moin-mono">{ name }</code>
 							}
 							@components.Cell() {
-								@runButton("Remove", []string{"env", "rm", name, "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+								@rowDangerButton("Remove", []string{"env", "rm", name, "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
 							}
 						}
 					}
 				}
 			}
 		}
-		@components.Card(components.CardProps{Title: "Backups", Action: runButton("Back up now", []string{"backup", "add", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})}) {
+		@components.Card(components.CardProps{Title: "Backups", Action: appBackupActions(p.Detail.App.Name, p.Detail.App.Server)}) {
 			if p.Detail.Every != "" || p.Detail.Keep != "" {
 				<p class="moin-small moin-muted">{ "Every " + p.Detail.Every + ", kept " + p.Detail.Keep }</p>
 			}
@@ -616,14 +634,11 @@ templ AppDetailPage(p AppPageProps) {
 								}
 							}
 							@components.Cell() {
-								@runButton("Restore", []string{"backup", "restore", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+								@compactCommandFlagsButton("Restore", "backup restore", backupRestoreFlags(b))
 							}
 						}
 					}
 				}
-			}
-			@components.ActionBar() {
-				@commandButton("Schedule", "backup set")
 			}
 		}
 		@components.Card(components.CardProps{Title: "Deploys"}) {
@@ -645,13 +660,63 @@ templ AppDetailPage(p AppPageProps) {
 								<span class="moin-muted moin-truncate">{ d.What }</span>
 							}
 							@components.Cell() {
-								@components.ActionBar() {
-									@runButton("Log", []string{"app", "history", "v" + strconv.Itoa(d.Number), "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+								<div class="moin-row" data-gap="1">
+									@compactRunButton("Log", []string{"app", "history", "v" + strconv.Itoa(d.Number), "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
 									if !d.Live && d.Status != "failed" {
-										@runButton("Rollback", []string{"app", "rollback", "--to", "v" + strconv.Itoa(d.Number), "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+										@compactRunButton("Rollback", []string{"app", "rollback", "--to", "v" + strconv.Itoa(d.Number), "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
 									}
-								}
+								</div>
 							}
+						}
+					}
+				}
+			}
+		}
+		@components.Card(components.CardProps{Title: "Tools"}) {
+			@components.Rows(components.RowsProps{Head: []string{"Tool", "About", "Action"}, HideHead: true}) {
+				@components.Row(components.RowProps{}) {
+					@components.Cell() {
+						{ "Database SQL" }
+					}
+					@components.Cell() {
+						<span class="moin-muted">Run a query on the app's database</span>
+					}
+					@components.Cell() {
+						@compactCommandButton("Open", "app sql")
+					}
+				}
+				@components.Row(components.RowProps{}) {
+					@components.Cell() {
+						{ "Container command" }
+					}
+					@components.Cell() {
+						<span class="moin-muted">Run one command in the container</span>
+					}
+					@components.Cell() {
+						@compactCommandButton("Open", "app exec")
+					}
+				}
+				@components.Row(components.RowProps{}) {
+					@components.Cell() {
+						{ "Compose file" }
+					}
+					@components.Cell() {
+						<span class="moin-muted">Inspect the compose file without secrets</span>
+					}
+					@components.Cell() {
+						@compactRunButton("View", []string{"app", "compose", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+					}
+				}
+				if p.Detail.App.Catalog != "" {
+					@components.Row(components.RowProps{}) {
+						@components.Cell() {
+							{ "Catalog update" }
+						}
+						@components.Cell() {
+							<span class="moin-muted">Pull newest images for this app</span>
+						}
+						@components.Cell() {
+							@compactRunButton("Update", []string{"app", "update", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
 						}
 					}
 				}
@@ -671,12 +736,12 @@ templ AppDetailPage(p AppPageProps) {
 						}
 					}
 					@components.Cell() {
-						@components.ActionBar() {
-							@commandButton("Set", "password set")
+						<div class="moin-row" data-gap="1">
+							@compactCommandButton("Set", "password set")
 							if p.Detail.Password.Enabled {
-								@runButton("Remove", []string{"password", "rm", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+								@rowDangerButton("Remove", []string{"password", "rm", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
 							}
-						}
+						</div>
 					}
 				}
 				@components.Row(components.RowProps{}) {
@@ -687,12 +752,12 @@ templ AppDetailPage(p AppPageProps) {
 						<span class="moin-muted">{ followLabel(p.Detail.Follow) }</span>
 					}
 					@components.Cell() {
-						@components.ActionBar() {
-							@commandButton("Set", "follow add")
+						<div class="moin-row" data-gap="1">
+							@compactCommandButton("Set", "follow add")
 							if p.Detail.Follow.Branch != "" || p.Detail.Follow.Image != "" {
-								@runButton("Remove", []string{"follow", "rm", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+								@rowDangerButton("Remove", []string{"follow", "rm", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
 							}
-						}
+						</div>
 					}
 				}
 				@components.Row(components.RowProps{}) {
@@ -707,20 +772,34 @@ templ AppDetailPage(p AppPageProps) {
 						}
 					}
 					@components.Cell() {
-						@commandButton("Add", "network add")
+						@compactCommandButton("Add", "network add")
 					}
 				}
 			}
 		}
-		@components.Card(components.CardProps{Title: "Remove app"}) {
-			@components.Empty() {
-				Removes containers, images, env vars and domains. Volumes and backups stay.
-			}
-			@components.ActionBar() {
-				@dangerRunButton("Remove app", []string{"app", "rm", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+		@components.Card(components.CardProps{Title: "Danger zone"}) {
+			@components.Rows(components.RowsProps{Head: []string{"Action", "Button"}, HideHead: true}) {
+				@components.Row(components.RowProps{}) {
+					@components.Cell() {
+						<div class="moin-stack" data-gap="1">
+							<span>Remove app</span>
+							<span class="moin-small moin-muted">Removes containers, images, env vars and domains. Volumes and backups stay.</span>
+						</div>
+					}
+					@components.Cell() {
+						@compactDangerButton("Remove", []string{"app", "rm", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
+					}
+				}
 			}
 		}
 	}
+}
+
+templ appBackupActions(app, server string) {
+	<div class="moin-row" data-gap="1">
+		@compactCommandButton("Schedule", "backup set")
+		@compactRunButton("Back up", []string{"backup", "add", "--app", app, "--server", server})
+	</div>
 }
 
 templ BackupsPage(p PageProps) {
@@ -734,11 +813,11 @@ templ BackupsPage(p PageProps) {
 			}
 		} else {
 			@components.Card(components.CardProps{}) {
-				@components.Rows(components.RowsProps{Head: []string{"App", "Database", "Latest", "Check", "Backups", "Action"}}) {
+				@components.Rows(components.RowsProps{Head: []string{"App", "Database", "Latest", "Check", "Action"}}) {
 					for _, b := range p.Overview.Backups {
 						@components.Row(components.RowProps{}) {
 							@components.Cell() {
-								<a class="moin-link" href={ templ.SafeURL("/servers/" + b.Server + "/apps/" + b.App) }>{ b.App }</a>
+								<a class="moin-strong" href={ templ.SafeURL("/servers/" + b.Server + "/apps/" + b.App) }>{ b.App }</a>
 								<span class="moin-muted">{ " " + b.Server }</span>
 							}
 							@components.Cell() {
@@ -767,13 +846,10 @@ templ BackupsPage(p PageProps) {
 								}
 							}
 							@components.Cell() {
-								<span class="moin-digits">{ strconv.Itoa(b.Count) }</span>
-							}
-							@components.Cell() {
-								@components.ActionBar() {
-									@runButton("Back up", []string{"backup", "add", "--app", b.App, "--server", b.Server})
-									@runButton("Restore", []string{"backup", "restore", "--app", b.App, "--server", b.Server})
-								}
+								<div class="moin-row" data-gap="1">
+									@compactRunButton("Back up", []string{"backup", "add", "--app", b.App, "--server", b.Server})
+									@compactCommandFlagsButton("Restore", "backup restore", backupRestoreFlags(b))
+								</div>
 							}
 						}
 					}
@@ -804,7 +880,7 @@ templ CatalogPage(p CatalogPageProps) {
 								<span class="moin-muted">{ entry.Pitch }</span>
 							}
 							@components.Cell() {
-								@runButton("Deploy", []string{"app", "deploy", "--catalog", entry.Name})
+								@compactRunButton("Deploy", []string{"app", "deploy", "--catalog", entry.Name})
 							}
 						</div>
 					}
@@ -849,20 +925,38 @@ templ primaryRunButton(label string, args []string) {
 	}
 }
 
-templ dangerRunButton(label string, args []string) {
-	@components.Button(components.ButtonProps{Kind: components.Danger, Attrs: templ.Attributes{"data-run-args": argsJSON(args)}}) {
+templ compactRunButton(label string, args []string) {
+	@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-run-args": argsJSON(args)}}) {
 		{ label }
 	}
 }
 
-templ commandButton(label, cmd string) {
-	@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-open-command": cmd}}) {
+templ compactDangerButton(label string, args []string) {
+	@components.Button(components.ButtonProps{Kind: components.Danger, Compact: true, Attrs: templ.Attributes{"data-run-args": argsJSON(args)}}) {
 		{ label }
 	}
 }
 
-templ linkButton(label, href string) {
-	@components.Button(components.ButtonProps{Href: href, Quiet: true}) {
+templ rowDangerButton(label string, args []string) {
+	@components.Button(components.ButtonProps{Kind: components.Danger, Quiet: true, Compact: true, Muted: true, Attrs: templ.Attributes{"data-run-args": argsJSON(args)}}) {
+		{ label }
+	}
+}
+
+templ compactCommandButton(label, cmd string) {
+	@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-open-command": cmd}}) {
+		{ label }
+	}
+}
+
+templ compactCommandFlagsButton(label, cmd string, flags map[string]string) {
+	@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-open-command": cmd, "data-open-flags": flagsJSON(flags)}}) {
+		{ label }
+	}
+}
+
+templ compactLinkButton(label, href string) {
+	@components.Button(components.ButtonProps{Href: href, Quiet: true, Compact: true}) {
 		{ label }
 	}
 }
@@ -870,6 +964,22 @@ templ linkButton(label, href string) {
 func argsJSON(args []string) string {
 	data, _ := json.Marshal(args)
 	return string(data)
+}
+
+func flagsJSON(flags map[string]string) string {
+	data, _ := json.Marshal(flags)
+	return string(data)
+}
+
+func backupRestoreFlags(b model.BackupView) map[string]string {
+	flags := map[string]string{"app": b.App, "server": b.Server}
+	if b.Database != "" {
+		flags["db"] = b.Database
+	}
+	if b.LatestID != "" {
+		flags["to"] = b.LatestID
+	}
+	return flags
 }
 
 func activeRunID(run *model.RunSnapshot) string {

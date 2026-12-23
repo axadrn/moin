@@ -19,6 +19,7 @@ type Options struct {
 	NoOpen      bool
 	Stdout      io.Writer
 	Status      func(ctx context.Context, server string) (daemon.Status, error)
+	Bucket      func(ctx context.Context, server string) (daemon.BucketCheck, *daemon.BackupKey, error)
 	Backups     func(ctx context.Context, server, app string, said io.Writer) ([]protocol.DatabaseBackup, error)
 	Unreachable func(error) string
 	Check       func(database protocol.DatabaseBackup, now time.Time) string

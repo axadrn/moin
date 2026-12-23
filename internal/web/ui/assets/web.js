@@ -1,6 +1,9 @@
 (() => {
   const root = document.querySelector("[data-web-csrf]");
   if (!root) return;
+  if (location.search === "?refresh=1") {
+    history.replaceState(null, "", location.pathname);
+  }
   const csrf = root.dataset.webCsrf;
   const pageServer = root.dataset.pageServer || "";
   const pageApp = root.dataset.pageApp || "";
@@ -28,6 +31,7 @@
 
   let commands = null;
   let activeRunId = root.dataset.activeRun || sessionStorage.getItem("moin-web-run") || "";
+  let activeRunReads = false;
   let stream = null;
   let selectedCommand = null;
 
@@ -52,14 +56,14 @@
     return res;
   }
 
-  function setConsoleState(state, text) {
+  function setConsoleState(state, text, reads = false) {
     if (!consoleEl) return;
     consoleDot.dataset.state = state;
     consoleState.textContent = text;
     const running = state === "running";
     if (cancelBtn) cancelBtn.hidden = !running;
     if (closeBtn) closeBtn.hidden = running;
-    if (reloadBtn) reloadBtn.hidden = running || state === "failed";
+    if (reloadBtn) reloadBtn.hidden = running || reads || state === "failed";
   }
 
   function showConsole(title, state, text) {
@@ -68,6 +72,7 @@
     consoleTitle.textContent = title;
     consoleBody.textContent = "";
     setConsoleState(state, text);
+    consoleEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
   function appendLine(line) {
@@ -94,13 +99,14 @@
 
     es.addEventListener("snapshot", (event) => {
       const snap = JSON.parse(event.data);
+      activeRunReads = Boolean(snap.reads);
       consoleTitle.textContent = snap.line;
       consoleBody.textContent = (snap.lines || []).join("\n");
       consoleBody.scrollTop = consoleBody.scrollHeight;
       if (snap.ended) {
-        finishRun(snap.err, snap.took_ms, snap.reads, snap.lines || []);
+        finishRun(snap.err, snap.took_ms, activeRunReads, snap.lines || []);
       } else {
-        setConsoleState("running", "running");
+        setConsoleState("running", "running", activeRunReads);
         if (snap.pending) showQuestion(snap.pending);
       }
     });
@@ -122,7 +128,7 @@
     es.addEventListener("ended", (event) => {
       const data = JSON.parse(event.data);
       const lines = (consoleBody?.textContent || "").split("\n").filter(Boolean);
-      finishRun(data.err, data.took_ms, false, lines);
+      finishRun(data.err, data.took_ms, activeRunReads, lines);
     });
 
     es.onerror = () => {
@@ -142,13 +148,13 @@
     if (askDialog?.open) askDialog.close();
     const took = tookMs ? " · " + (tookMs / 1000).toFixed(1) + "s" : "";
     if (errText) {
-      setConsoleState("failed", "failed" + took);
+      setConsoleState("failed", "failed" + took, reads);
       appendLine("✗ " + errText);
       return;
     }
-    setConsoleState("live", "done" + took);
+    setConsoleState("live", "done" + took, reads);
     if (!reads && isQuietOutput(lines) && lines.length > 0) {
-      setTimeout(() => location.reload(), 400);
+      setTimeout(() => location.assign(location.pathname + "?refresh=1"), 400);
     }
   }
 
@@ -302,7 +308,7 @@
     }
   }
 
-  function openCommandForm(cmd) {
+  function openCommandForm(cmd, presetFlags = {}) {
     selectedCommand = cmd;
     paletteSearch.hidden = true;
     paletteList.hidden = true;
@@ -337,6 +343,7 @@
         box.type = "checkbox";
         box.dataset.flagName = flag.name;
         box.dataset.flagBool = "1";
+        if (presetFlags[flag.name] === "true") box.checked = true;
         const text = document.createElement("span");
         text.className = "moin-text";
         text.textContent = "--" + flag.name + (flag.does ? " · " + flag.does : "");
@@ -353,8 +360,13 @@
       input.className = "moin-input";
       input.type = "text";
       input.dataset.flagName = flag.name;
-      if (flag.name === "server" && pageServer) input.value = pageServer;
-      if (flag.name === "app" && pageApp) input.value = pageApp;
+      if (presetFlags[flag.name]) {
+        input.value = presetFlags[flag.name];
+      } else if (flag.name === "server" && pageServer) {
+        input.value = pageServer;
+      } else if (flag.name === "app" && pageApp) {
+        input.value = pageApp;
+      }
       wrap.append(span, input);
       commandFormFields.appendChild(wrap);
     }
@@ -378,7 +390,7 @@
     paletteSearch.focus();
   }
 
-  async function openCommandByName(name) {
+  async function openCommandByName(name, presetFlags = {}) {
     if (!paletteDialog) return;
     await loadCommands();
     const match = commands.find((cmd) => commandLabel(cmd) === name);
@@ -386,9 +398,15 @@
       openPalette();
       return;
     }
-    openCommandForm(match);
+    openCommandForm(match, presetFlags);
     if (!paletteDialog.open) paletteDialog.showModal();
   }
+
+  askDialog?.addEventListener("cancel", () => {
+    if (activeRunId) {
+      sendAnswer({ stopped: true });
+    }
+  });
 
   commandFormBack?.addEventListener("click", showPaletteSearch);
 
@@ -453,7 +471,13 @@
     }
     const cmdBtn = event.target.closest("[data-open-command]");
     if (cmdBtn) {
-      openCommandByName(cmdBtn.dataset.openCommand);
+      let presetFlags = {};
+      if (cmdBtn.dataset.openFlags) {
+        try {
+          presetFlags = JSON.parse(cmdBtn.dataset.openFlags);
+        } catch {}
+      }
+      openCommandByName(cmdBtn.dataset.openCommand, presetFlags);
       return;
     }
     const dialogClose = event.target.closest("[data-dialog-close]");
@@ -472,7 +496,7 @@
       return;
     }
     if (event.target.closest("[data-console-reload]")) {
-      location.reload();
+      location.assign(location.pathname + "?refresh=1");
       return;
     }
     if (event.target.closest("[data-console-cancel]") && activeRunId) {
