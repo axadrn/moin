@@ -90,6 +90,20 @@ func TestPublicRoutes(t *testing.T) {
 	if !strings.Contains(body, `moin-docs-tabs`) {
 		t.Errorf("GET /docs did not render 3-tab switch")
 	}
+	if !strings.Contains(body, `rel="canonical" href="https://moin.run/docs/getting-started"`) {
+		t.Errorf("GET /docs did not canonicalize to /docs/getting-started")
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/sitemap.xml", nil)
+	handler.ServeHTTP(rec, req)
+	sitemap := rec.Body.String()
+	if strings.Contains(sitemap, "<loc>https://moin.run/docs</loc>") {
+		t.Errorf("sitemap.xml contains duplicate /docs entry alongside /docs/getting-started")
+	}
+	if !strings.Contains(sitemap, "<loc>https://moin.run/docs/getting-started</loc>") {
+		t.Errorf("sitemap.xml missing /docs/getting-started entry")
+	}
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/docs.md", nil)

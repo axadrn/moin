@@ -3,9 +3,9 @@
     width: 100%;
     max-width: 30rem;
     margin-inline: auto;
-    filter: drop-shadow(0 1px 1px light-dark(rgb(0 0 0 / 6%), transparent))
-      drop-shadow(0 20px 30px light-dark(rgb(0 0 0 / 8%), transparent))
-      drop-shadow(0 0 0.5px light-dark(transparent, rgb(255 255 255 / 30%)));
+    filter: drop-shadow(0 1px 1px light-dark(rgb(28 27 24 / 6%), transparent))
+      drop-shadow(0 20px 30px light-dark(rgb(28 27 24 / 8%), transparent))
+      drop-shadow(0 0 0.5px light-dark(transparent, rgb(234 231 223 / 30%)));
   }
   .moin-receipt-paper {
     --tooth: 0.75rem;
@@ -615,11 +615,14 @@
   gap: var(--space-2);
   margin-block-end: var(--space-5);
   margin-inline: calc(-1 * var(--gutter, 1rem));
-  padding: var(--space-2) var(--gutter, 1rem);
+  padding: var(--space-1) var(--gutter, 1rem);
   border-bottom: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
   background: color-mix(in oklab, var(--background) 88%, transparent);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
+}
+.moin-docs-bar > .moin-button[data-quiet][data-compact] {
+  margin-inline-start: calc(-1 * var(--space-3));
 }
 @media (min-width: 40rem) {
   .moin-docs-bar {
@@ -867,10 +870,16 @@
   margin-block: 0;
 }
 :is(.moin-docs-article, .moin-prose) .moin-code > pre {
-  padding-inline-end: 2.75rem;
+  padding-inline-end: 3rem;
 }
 :is(.moin-docs-article, .moin-prose) .moin-code > .moin-copy {
-  box-shadow: -6px 0 8px var(--terminal);
+  top: 0;
+  right: 0;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0;
+  background: var(--terminal);
+  box-shadow: -12px 0 12px var(--terminal);
 }
 .moin-docs-article .moin-prose a {
   color: var(--foreground);
@@ -945,7 +954,8 @@ html, body { overflow-x: clip; }
     font-size: 0.96875rem;
   }
   .moin-docs-article .moin-code > pre {
-    padding: var(--space-3) var(--space-4);
+    padding-block: var(--space-3);
+    padding-inline: var(--space-4) 3rem;
     font-size: 0.75rem;
   }
   .moin-docs-head {

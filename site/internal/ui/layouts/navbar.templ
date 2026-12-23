@@ -22,6 +22,7 @@ func navLinks(path string) []components.BarLink {
 }
 
 templ Navbar() {
+	{{ path := middleware.URLPath(ctx) }}
 	@components.Bar() {
 		<a href="/" class="moin-row" data-gap="2" aria-label={ build.Name + " home" }>
 			@components.Wordmark(components.WordmarkProps{Mark: true})
@@ -29,14 +30,20 @@ templ Navbar() {
 				Beta
 			}
 		</a>
-		@components.BarLinks(components.BarLinksProps{Label: "Main", Links: navLinks(middleware.URLPath(ctx))})
+		@components.BarLinks(components.BarLinksProps{Label: "Main", Links: navLinks(path)})
 		<span class="moin-fill"></span>
 		@components.Button(components.ButtonProps{Href: "/search", Icon: true, Quiet: true, Attrs: templ.Attributes{"data-site-search-open": true, "aria-label": "Search", "aria-keyshortcuts": "Meta+K /"}}) {
 			<i class="moin-icon moin-icon-search"></i>
 		}
 		<span class="moin-only-phone">
-			@components.Button(components.ButtonProps{Href: "/docs", Quiet: true}) {
-				Docs
+			if strings.HasPrefix(path, "/docs") {
+				@components.Button(components.ButtonProps{Href: "/catalog", Quiet: true}) {
+					Catalog
+				}
+			} else {
+				@components.Button(components.ButtonProps{Href: "/docs", Quiet: true}) {
+					Docs
+				}
 			}
 		</span>
 		<span class="moin-hidden-phone">
@@ -52,7 +59,7 @@ templ Navbar() {
 			}
 		</span>
 		<span class="moin-hidden-phone">
-			@components.Button(components.ButtonProps{Kind: components.Primary, Href: "/docs"}) {
+			@components.Button(components.ButtonProps{Kind: components.Primary, Href: "/docs", Compact: true}) {
 				Get started
 			}
 		</span>

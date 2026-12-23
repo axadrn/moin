@@ -30,21 +30,21 @@ var brandDrawings = []struct{ Name, File string }{
 }
 
 var brandNeutrals = []marketing.SwatchProps{
-	{Name: "Ink", Token: "primary", Light: "#0d0d0d", Dark: "#f2f2f2"},
-	{Name: "Text", Token: "foreground", Light: "#000000", Dark: "#ffffff"},
-	{Name: "Quiet text", Token: "muted-foreground", Light: "#636366", Dark: "#98989f"},
-	{Name: "Ground", Token: "background", Light: "#f2f2f7", Dark: "#000000"},
-	{Name: "Card", Token: "card", Light: "#ffffff", Dark: "#1c1c1e"},
-	{Name: "Control", Token: "muted", Light: "#e5e5ea", Dark: "#2c2c2e"},
-	{Name: "Terminal", Token: "terminal", Light: "#0d0d0d", Dark: "#2c2c2e"},
-	{Name: "Terminal text", Token: "terminal-foreground", Light: "#dedede", Dark: "#d7d7d7"},
+	{Name: "Ink", Token: "primary", Light: "#1c1b18", Dark: "#eae7df"},
+	{Name: "Text", Token: "foreground", Light: "#1c1b18", Dark: "#eae7df"},
+	{Name: "Quiet text", Token: "muted-foreground", Light: "#6b685f", Dark: "#9a968b"},
+	{Name: "Ground", Token: "background", Light: "#f6f4ef", Dark: "#141413"},
+	{Name: "Card", Token: "card", Light: "#fbfaf6", Dark: "#1c1b19"},
+	{Name: "Control", Token: "muted", Light: "#ece9e1", Dark: "#262522"},
+	{Name: "Terminal", Token: "terminal", Light: "#efece5", Dark: "#1b1a18"},
+	{Name: "Terminal text", Token: "terminal-foreground", Light: "#1c1b18", Dark: "#eae7df"},
 }
 
 var brandStates = []marketing.SwatchProps{
-	{Name: "Live", Token: "live", Light: "#24ae56", Dark: "#47c86e"},
-	{Name: "Running", Token: "running", Light: "#c57800", Dark: "#f7b83d"},
-	{Name: "Failed", Token: "failed", Light: "#e62b34", Dark: "#fc5855"},
-	{Name: "Idle", Token: "idle", Light: "#808080", Dark: "#717171"},
+	{Name: "Live", Token: "live", Light: "#2f7d4c", Dark: "#63b57f"},
+	{Name: "Running", Token: "running", Light: "#a66d1f", Dark: "#d9a441"},
+	{Name: "Failed", Token: "failed", Light: "#b83b32", Dark: "#e06c62"},
+	{Name: "Idle", Token: "idle", Light: "#8a867c", Dark: "#7a766c"},
 }
 
 func brandCompare() marketing.CompareProps {

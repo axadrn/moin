@@ -41,7 +41,7 @@ your computer (CLI, TUI, moin web)
 | `internal/state/` | Shared state store for the 5-tab TUI and `moin web` |
 | `internal/web/` | Local `127.0.0.1` web UI (`routes`, `middleware`, `handler`, `service`, `model`, `ui`) |
 | `internal/cli/` | Command table (`table.go`) and CLI runner |
-| `site/` | Marketing site, docs, guides, catalog, and status page (`moin.run`) |
+| `site/` | Marketing site, docs, guides, catalog, and error pages (`moin.run`) |
 | `cloud/` | Headless `moin cloud` API (`api.moin.run`) |
 | `catalog/` | Built-in open source app definitions (`app.md`, `compose.yml`) |
 
@@ -57,7 +57,7 @@ your computer (CLI, TUI, moin web)
 
 The headless API (`api.moin.run`) stores only metadata and hashed tokens—never app data, env vars, SSH keys, backup keys, or alert channels (channels live in memory only):
 
-- `reports`, `domains` (`status_code`, `checked_at`, error), `outages`
+- `reports`, `domains` (`status_code`, `visited`, `code`, `reason`), `outages`
 - `users`, `sessions`, `logins`, `workspaces`, `subscriptions`
 - `servers` (hashed tokens), `backups` (timestamps & sizes), `counts`
 
