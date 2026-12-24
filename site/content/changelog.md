@@ -3,6 +3,30 @@ title: Changelog
 description: What shipped in moin, newest first.
 ---
 
+## v1.0.0-beta.52
+
+December 24, 2026
+
+**In short:** Run moin from a local browser with `moin web`, hand coding agents `moin.run/skill.md`, and get cleaner alerts when an entire server goes offline.
+
+### New
+- **Local web UI**: `moin web` opens a browser UI on `127.0.0.1` with a one-time URL token, full parity with the CLI and TUI, and zero open ports on your server. (#412, #414)
+- **Coding agent skill**: Download `https://moin.run/skill.md` for Claude Code, Codex, Antigravity, OpenCode, or Cursor so agents use safe flags and `--json` automatically. (#417)
+- **Force-remove unreachable servers**: `moin server rm --force --server <server>` drops a dead or deleted server from your local list without an SSH connection. (#415)
+- **Monochrome catalog icons**: All 51 catalog apps carry unified monochrome icons that adapt cleanly to light and dark mode across the site and `moin web`. (#415)
+
+### Changed
+- **Shared UI and redesigned site**: The public site and `moin web` share one component library, with a redesigned landing page, clearer `$49/year` launch pricing, and plain-language docs. (#414, #417)
+- **Stateless public site and cloud API**: `moin.run` runs as a stateless site while `moin cloud` runs as a dedicated API at `api.moin.run`. (#414)
+- **Free year for contributors**: Show your deploy, report a bug, or get a pull request merged to claim a free year of moin cloud. (#413)
+
+### Fixed
+- **Disconnect removed servers from moin cloud**: `moin cloud disconnect` works even after a server has already been deleted. (#410)
+- **Grouped server-down alerts**: When an entire server goes offline, moin cloud skips individual domain failures and sends one grouped alert instead of a flood. (#411)
+
+### Upgrade
+`moin update`
+
 ## v1.0.0-beta.51
 
 December 22, 2026
