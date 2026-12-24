@@ -90,11 +90,14 @@ func TestPublicRoutes(t *testing.T) {
 	req = httptest.NewRequest(http.MethodGet, "/docs", nil)
 	handler.ServeHTTP(rec, req)
 	body := rec.Body.String()
-	if !strings.Contains(body, `id="docs-nav"`) || !strings.Contains(body, `aria-current="page"`) {
-		t.Errorf("GET /docs did not render sidebar docs layout with active page")
+	if !strings.Contains(body, `id="docs-nav"`) || !strings.Contains(body, `class="moin-sidebar moin-docs-nav"`) || !strings.Contains(body, `aria-current="page"`) {
+		t.Errorf("GET /docs did not render shared sidebar docs layout with active page")
+	}
+	if !strings.Contains(body, `class="moin-toc"`) {
+		t.Errorf("GET /docs did not render shared right TOC")
 	}
 	if strings.Contains(body, `moin-docs-toc`) {
-		t.Errorf("GET /docs rendered removed right TOC")
+		t.Errorf("GET /docs rendered removed old right TOC class")
 	}
 	if strings.Contains(body, `moin-docs-tabs`) {
 		t.Errorf("GET /docs rendered removed desktop docs tab bar")

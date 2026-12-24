@@ -33,9 +33,15 @@ templ ThemeScript() {
 			const media = matchMedia("(prefers-color-scheme: dark)");
 			window.applyMode = (mode) => {
 				const root = document.documentElement;
+				const switching = Boolean(document.body);
+				if (switching) root.classList.add("moin-switching");
 				root.classList.toggle("dark", mode === "dark" || (mode === "system" && media.matches));
 				root.classList.toggle("light", mode === "light");
 				root.style.colorScheme = mode === "system" ? "" : mode;
+				if (switching) {
+					void root.offsetWidth;
+					setTimeout(() => root.classList.remove("moin-switching"), 0);
+				}
 			};
 			let mode = "system";
 			try { mode = localStorage.getItem("moin-mode") || "system"; } catch {}

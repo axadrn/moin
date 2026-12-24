@@ -7,6 +7,7 @@ type SidebarProps struct {
 	Label string
 	Card  bool
 	Class string
+	Attrs templ.Attributes
 }
 
 func joinClass(base, extra string) string {
@@ -27,6 +28,7 @@ templ Sidebar(p SidebarProps) {
 		}
 		class={ joinClass("moin-sidebar", p.Class) }
 		data-card?={ p.Card }
+		{ p.Attrs... }
 	>
 		{ children... }
 	</aside>

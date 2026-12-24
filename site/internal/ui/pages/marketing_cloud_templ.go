@@ -13,7 +13,6 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 	"github.com/axadrn/moin/site/internal/ui/layouts"
-	"github.com/axadrn/moin/site/internal/ui/marketing"
 )
 
 var homeCloudRows = []string{
@@ -25,15 +24,15 @@ var homeCloudRows = []string{
 	"Manage subscription straight in Stripe via moin cloud billing",
 }
 
-var homeCloudColumns = []marketing.CompareColumn{
+var homeCloudColumns = []components.CompareColumn{
 	{
 		Name: "Alone", Caption: "Free",
-		Cells:      []marketing.CompareCell{{Mark: "yes"}, {Mark: "no"}, {Mark: "no"}, {Mark: "part", Note: "Lock your bucket"}, {Mark: "no"}, {Mark: "no"}},
+		Cells:      []components.CompareCell{{Mark: "yes"}, {Mark: "no"}, {Mark: "no"}, {Mark: "part", Note: "Lock your bucket"}, {Mark: "no"}, {Mark: "no"}},
 		ActionHref: "/docs", ActionText: "Get started",
 	},
 	{
 		Name: build.Name + " cloud", Caption: "$7 a month or $49 a year. The launch price stays yours.", Badge: "Recommended", Featured: true,
-		Cells:      []marketing.CompareCell{{Mark: "yes"}, {Mark: "yes"}, {Mark: "yes"}, {Mark: "yes", Note: "Built in"}, {Mark: "yes"}, {Mark: "yes"}},
+		Cells:      []components.CompareCell{{Mark: "yes"}, {Mark: "yes"}, {Mark: "yes"}, {Mark: "yes", Note: "Built in"}, {Mark: "yes"}, {Mark: "yes"}},
 		ActionHref: "/docs/cloud", ActionText: "Set up " + build.Name + " cloud", ActionNote: homeTrial,
 	},
 }
@@ -63,7 +62,7 @@ func HomePricing() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = marketing.Compare(marketing.CompareProps{Rows: homeCloudRows, Columns: homeCloudColumns, Reverse: true}).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = components.Compare(components.CompareProps{Rows: homeCloudRows, Columns: homeCloudColumns, Reverse: true}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

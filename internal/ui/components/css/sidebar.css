@@ -84,6 +84,7 @@
   }
   .moin-sidebar-link[aria-current="page"],
   .moin-sidebar-link[aria-current="true"],
+  .moin-sidebar-link[aria-pressed="true"],
   .moin-sidebar-link[data-active] {
     background: var(--muted);
     color: var(--foreground);

@@ -428,70 +428,72 @@ templ AppsPage(p AppsPageProps) {
 }
 
 templ appsMaster(servers []model.ServerView, selServer, selApp string) {
-	<aside class="moin-master" aria-label="Apps list" data-master-list>
+	@components.Sidebar(components.SidebarProps{Label: "Apps list", Card: true, Class: "moin-master", Attrs: templ.Attributes{"data-master-list": ""}}) {
 		<input type="search" class="moin-master-search" placeholder="Filter apps…" autocomplete="off" data-master-filter/>
 		for _, srv := range servers {
-			<div class="moin-master-group" data-master-group>
-				<div class="moin-master-label">
+			<div class="moin-sidebar-group" data-master-group>
+				<div class="moin-sidebar-label">
 					<span class="moin-truncate">{ srv.Name }</span>
 					if srv.Online {
-						<span class="moin-digits">{ strconv.Itoa(len(srv.Apps)) }</span>
+						<span class="moin-sidebar-count">{ strconv.Itoa(len(srv.Apps)) }</span>
 					} else {
 						<span class="moin-failed">offline</span>
 					}
 				</div>
-				if !srv.Online {
-					<a href={ templ.SafeURL("/servers/" + srv.Name) } class="moin-master-item" data-master-item data-search={ strings.ToLower(srv.Name + " offline") }>
-						<span class="moin-master-item-main">
-							@components.Dot(components.DotProps{State: components.StateFailed})
-							<span class="moin-master-item-name moin-muted">{ srv.Error }</span>
-						</span>
-					</a>
-				} else if len(srv.Apps) == 0 {
-					<span class="moin-small moin-muted moin-master-empty">No apps</span>
-				} else {
-					for _, app := range srv.Apps {
-						<a
-							href={ templ.SafeURL("/servers/" + srv.Name + "/apps/" + app.Name) }
-							class="moin-master-item"
-							data-master-item
-							data-partial-url={ "/partials/apps/" + srv.Name + "/" + app.Name }
-							data-item-server={ srv.Name }
-							data-item-app={ app.Name }
-							data-item-name={ app.Name }
-							data-item-meta={ srv.Name }
-							data-search={ strings.ToLower(srv.Name + " " + app.Name + " " + app.Catalog) }
-							if srv.Name == selServer && app.Name == selApp {
-								aria-current="true"
-							}
-						>
-							<span class="moin-master-item-main">
-								@components.Dot(components.DotProps{State: appState(app), Attrs: templ.Attributes{"data-item-dot": ""}})
-								<span class="moin-master-item-name">{ app.Name }</span>
-							</span>
-							<span class="moin-row moin-none-flex" data-gap="1">
-								<span
-									class="moin-master-tag"
-									data-pending-tag
-									title={ app.PendingSummary() }
-									hidden?={ !hasPending(app) }
-								>
-									if hasPending(app) {
-										{ pendingBadgeLabel(app) }
-									}
-								</span>
-								<span class="moin-master-meta" data-app-deploy hidden?={ app.Deploy <= 0 }>
-									if app.Deploy > 0 {
-										{ "v" + strconv.Itoa(app.Deploy) }
-									}
-								</span>
+				<div class="moin-sidebar-list">
+					if !srv.Online {
+						<a href={ templ.SafeURL("/servers/" + srv.Name) } class="moin-sidebar-link" data-master-item data-search={ strings.ToLower(srv.Name + " offline") }>
+							<span class="moin-sidebar-link-main">
+								@components.Dot(components.DotProps{State: components.StateFailed})
+								<span class="moin-sidebar-link-text moin-muted">{ srv.Error }</span>
 							</span>
 						</a>
+					} else if len(srv.Apps) == 0 {
+						<span class="moin-small moin-muted moin-master-empty">No apps</span>
+					} else {
+						for _, app := range srv.Apps {
+							<a
+								href={ templ.SafeURL("/servers/" + srv.Name + "/apps/" + app.Name) }
+								class="moin-sidebar-link"
+								data-master-item
+								data-partial-url={ "/partials/apps/" + srv.Name + "/" + app.Name }
+								data-item-server={ srv.Name }
+								data-item-app={ app.Name }
+								data-item-name={ app.Name }
+								data-item-meta={ srv.Name }
+								data-search={ strings.ToLower(srv.Name + " " + app.Name + " " + app.Catalog) }
+								if srv.Name == selServer && app.Name == selApp {
+									aria-current="true"
+								}
+							>
+								<span class="moin-sidebar-link-main">
+									@components.Dot(components.DotProps{State: appState(app), Attrs: templ.Attributes{"data-item-dot": ""}})
+									<span class="moin-sidebar-link-text">{ app.Name }</span>
+								</span>
+								<span class="moin-row moin-none-flex" data-gap="1">
+									<span
+										class="moin-master-tag"
+										data-pending-tag
+										title={ app.PendingSummary() }
+										hidden?={ !hasPending(app) }
+									>
+										if hasPending(app) {
+											{ pendingBadgeLabel(app) }
+										}
+									</span>
+									<span class="moin-sidebar-link-meta" data-app-deploy hidden?={ app.Deploy <= 0 }>
+										if app.Deploy > 0 {
+											{ "v" + strconv.Itoa(app.Deploy) }
+										}
+									</span>
+								</span>
+							</a>
+						}
 					}
-				}
+				</div>
 			</div>
 		}
-	</aside>
+	}
 }
 
 templ ServersPage(p ServersPageProps) {
@@ -530,13 +532,13 @@ templ ServersPage(p ServersPageProps) {
 }
 
 templ serversMaster(servers []model.ServerView, selected string) {
-	<aside class="moin-master" aria-label="Servers list" data-master-list>
+	@components.Sidebar(components.SidebarProps{Label: "Servers list", Card: true, Class: "moin-master", Attrs: templ.Attributes{"data-master-list": ""}}) {
 		<input type="search" class="moin-master-search" placeholder="Filter servers…" autocomplete="off" data-master-filter/>
-		<div class="moin-master-group" data-master-group>
+		@components.SidebarGroup(components.SidebarGroupProps{Attrs: templ.Attributes{"data-master-group": ""}}) {
 			for _, srv := range servers {
 				<a
 					href={ templ.SafeURL("/servers/" + srv.Name) }
-					class="moin-master-item"
+					class="moin-sidebar-link"
 					data-master-item
 					data-partial-url={ "/partials/servers/" + srv.Name }
 					data-item-server={ srv.Name }
@@ -547,23 +549,23 @@ templ serversMaster(servers []model.ServerView, selected string) {
 						aria-current="true"
 					}
 				>
-					<span class="moin-master-item-main">
+					<span class="moin-sidebar-link-main">
 						if srv.Online {
 							@components.Dot(components.DotProps{State: components.StateLive, Attrs: templ.Attributes{"data-item-dot": ""}})
 						} else {
 							@components.Dot(components.DotProps{State: components.StateFailed, Attrs: templ.Attributes{"data-item-dot": ""}})
 						}
-						<span class="moin-master-item-name">{ srv.Name }</span>
+						<span class="moin-sidebar-link-text">{ srv.Name }</span>
 					</span>
 					<span class="moin-row moin-none-flex" data-gap="2" data-server-tags>
-						<span class="moin-master-meta" data-server-cloud hidden?={ !srv.Cloud }>cloud</span>
-						<span class="moin-master-meta" data-server-tailnet hidden?={ !(srv.Online && srv.Tailscale) }>tailnet</span>
-						<span class="moin-master-meta moin-failed" data-server-ssh hidden?={ !(srv.Online && srv.PublicSSH) }>ssh:22</span>
+						<span class="moin-sidebar-link-meta" data-server-cloud hidden?={ !srv.Cloud }>cloud</span>
+						<span class="moin-sidebar-link-meta" data-server-tailnet hidden?={ !(srv.Online && srv.Tailscale) }>tailnet</span>
+						<span class="moin-sidebar-link-meta moin-failed" data-server-ssh hidden?={ !(srv.Online && srv.PublicSSH) }>ssh:22</span>
 					</span>
 				</a>
 			}
-		</div>
-	</aside>
+		}
+	}
 }
 
 templ ServerDetailPage(p ServerPageProps) {
@@ -1391,22 +1393,22 @@ templ BackupsContent(overview model.Overview, selected int) {
 	} else {
 		{{ sel := overview.Backups[selected] }}
 		<div class="moin-split">
-			<aside class="moin-master" aria-label="Databases list" data-master-list>
+			@components.Sidebar(components.SidebarProps{Label: "Databases list", Card: true, Class: "moin-master", Attrs: templ.Attributes{"data-master-list": ""}}) {
 				<input type="search" class="moin-master-search" placeholder="Filter databases…" autocomplete="off" data-master-filter/>
-				<div class="moin-master-group" data-master-group>
+				@components.SidebarGroup(components.SidebarGroupProps{Attrs: templ.Attributes{"data-master-group": ""}}) {
 					for i, b := range overview.Backups {
 						<a
 							href={ templ.SafeURL(backupsURL(b.Server, b.App, b.Database)) }
-							class="moin-master-item"
+							class="moin-sidebar-link"
 							data-master-item
 							data-search={ strings.ToLower(b.App + " " + b.Server + " " + b.Database + " " + b.Where) }
 							if i == selected {
 								aria-current="true"
 							}
 						>
-							<span class="moin-master-item-main">
+							<span class="moin-sidebar-link-main">
 								@components.Dot(components.DotProps{State: backupDotState(b)})
-								<span class="moin-master-item-name">
+								<span class="moin-sidebar-link-text">
 									{ b.App }
 									if b.Database != "" {
 										<span class="moin-muted">{ " · " + b.Database }</span>
@@ -1418,8 +1420,8 @@ templ BackupsContent(overview model.Overview, selected int) {
 							}
 						</a>
 					}
-				</div>
-			</aside>
+				}
+			}
 			<div class="moin-detail">
 				@backupDetail(sel)
 			</div>
@@ -1467,46 +1469,35 @@ templ backupDetail(b model.BackupView) {
 				No backups yet.
 			}
 		} else {
-			<div class="moin-snap-table-wrap">
-				<table class="moin-snap-table" data-snap-table>
-					<thead>
-						<tr>
-							<th>ID</th>
-							<th>Where</th>
-							<th>Taken</th>
-							<th>Size</th>
-							<th>Check</th>
-							<th></th>
-						</tr>
-					</thead>
-					<tbody>
-						for _, snap := range b.Snapshots {
-							<tr data-snap-row data-snap-target={ snap.Target }>
-								<td><code class="moin-mono">{ snap.ID }</code></td>
-								<td><span class="moin-master-tag">{ snap.Where }</span></td>
-								<td><span class="moin-muted">{ snap.Ago }</span></td>
-								<td>
-									if snap.Size > 0 {
-										<span class="moin-digits moin-muted">{ human.Size(float64(snap.Size)) }</span>
-									} else {
-										<span class="moin-muted">–</span>
-									}
-								</td>
-								<td>
-									if snap.Checked {
-										@components.Status(components.StatusProps{State: components.StateDone, Text: "checked"})
-									} else {
-										<span class="moin-muted">–</span>
-									}
-								</td>
-								<td class="moin-right">
-									@compactModalButton("Restore", restoreSnapshotModal(b, snap.ID))
-								</td>
-							</tr>
+			@components.Table(components.TableProps{Attrs: templ.Attributes{"data-snap-table": ""}}) {
+				@components.TableHead([]string{"ID", "Where", "Taken", "Size", "Check", ""})
+				<tbody>
+					for _, snap := range b.Snapshots {
+						@components.TableRow(templ.Attributes{"data-snap-row": "", "data-snap-target": snap.Target}) {
+							<td><code class="moin-mono">{ snap.ID }</code></td>
+							<td><span class="moin-master-tag">{ snap.Where }</span></td>
+							<td><span class="moin-muted">{ snap.Ago }</span></td>
+							<td>
+								if snap.Size > 0 {
+									<span class="moin-digits moin-muted">{ human.Size(float64(snap.Size)) }</span>
+								} else {
+									<span class="moin-muted">–</span>
+								}
+							</td>
+							<td>
+								if snap.Checked {
+									@components.Status(components.StatusProps{State: components.StateDone, Text: "checked"})
+								} else {
+									<span class="moin-muted">–</span>
+								}
+							</td>
+							<td class="moin-right">
+								@compactModalButton("Restore", restoreSnapshotModal(b, snap.ID))
+							</td>
 						}
-					</tbody>
-				</table>
-			</div>
+					}
+				</tbody>
+			}
 			<div data-snap-empty hidden>
 				@components.Empty() {
 					No backups in this location.
@@ -1591,20 +1582,24 @@ templ CatalogPage(p CatalogPageProps) {
 		} else {
 			{{ groups := catalogGroups(p.Entries) }}
 			<div class="moin-split">
-				<aside class="moin-master" aria-label="Catalog categories" data-master-list>
-					<div class="moin-master-group" data-master-group>
-						<button type="button" class="moin-master-item" aria-pressed="true" data-master-item data-catalog-cat="">
-							<span class="moin-master-item-name">All</span>
-							<span class="moin-master-meta">{ strconv.Itoa(len(p.Entries)) }</span>
-						</button>
-						for _, g := range groups {
-							<button type="button" class="moin-master-item" aria-pressed="false" data-master-item data-catalog-cat={ g.Category }>
-								<span class="moin-master-item-name">{ g.Category }</span>
-								<span class="moin-master-meta">{ strconv.Itoa(len(g.Entries)) }</span>
-							</button>
+				@components.Sidebar(components.SidebarProps{Label: "Catalog categories", Card: true, Class: "moin-master", Attrs: templ.Attributes{"data-master-list": ""}}) {
+					@components.SidebarGroup(components.SidebarGroupProps{Attrs: templ.Attributes{"data-master-group": ""}}) {
+						@components.SidebarLink(components.SidebarLinkProps{
+							Meta:  strconv.Itoa(len(p.Entries)),
+							Attrs: templ.Attributes{"aria-pressed": "true", "data-master-item": "", "data-catalog-cat": ""},
+						}) {
+							All
 						}
-					</div>
-				</aside>
+						for _, g := range groups {
+							@components.SidebarLink(components.SidebarLinkProps{
+								Meta:  strconv.Itoa(len(g.Entries)),
+								Attrs: templ.Attributes{"aria-pressed": "false", "data-master-item": "", "data-catalog-cat": g.Category},
+							}) {
+								{ g.Category }
+							}
+						}
+					}
+				}
 				<div class="moin-detail">
 					<div class="moin-toolbar">
 						@components.Input(components.InputProps{Type: "search", Placeholder: "Search " + strconv.Itoa(len(p.Entries)) + " apps…", Icon: "search", Attrs: templ.Attributes{"data-catalog-search": "", "autocomplete": "off"}})
@@ -1763,50 +1758,46 @@ templ cloudBackupsCard(backups []model.CloudBackupView) {
 templ CloudContent(cloud model.CloudView, selected string) {
 	{{ selectedSrv, hasSelectedSrv := findCloudServer(cloud.Servers, selected) }}
 	<div class="moin-split">
-		<aside class="moin-master" aria-label="Cloud menu" data-master-list>
+		@components.Sidebar(components.SidebarProps{Label: "Cloud menu", Card: true, Class: "moin-master", Attrs: templ.Attributes{"data-master-list": ""}}) {
 			<input type="search" class="moin-master-search" placeholder="Filter cloud…" autocomplete="off" data-master-filter/>
-			<div class="moin-master-group" data-master-group>
+			@components.SidebarGroup(components.SidebarGroupProps{Attrs: templ.Attributes{"data-master-group": ""}}) {
 				<a
 					href="/cloud"
-					class="moin-master-item"
+					class="moin-sidebar-link"
 					data-master-item
 					data-search="account"
 					if !hasSelectedSrv {
 						aria-current="true"
 					}
 				>
-					<span class="moin-master-item-main">
+					<span class="moin-sidebar-link-main">
 						if cloud.SignedIn {
 							@components.Dot(components.DotProps{State: components.StateLive})
 						} else {
 							@components.Dot(components.DotProps{State: components.StateIdle})
 						}
-						<span class="moin-master-item-name">Account</span>
+						<span class="moin-sidebar-link-text">Account</span>
 					</span>
 					if cloud.SignedIn {
 						<span class="moin-master-tag">{ cloudPlanShort(cloud) }</span>
 					} else {
-						<span class="moin-master-meta">signed out</span>
+						<span class="moin-sidebar-link-meta">signed out</span>
 					}
 				</a>
-			</div>
+			}
 			if len(cloud.Servers) > 0 {
-				<div class="moin-master-group" data-master-group>
-					<div class="moin-master-label">
-						<span>Servers</span>
-						<span class="moin-digits">{ strconv.Itoa(len(cloud.Servers)) }</span>
-					</div>
+				@components.SidebarGroup(components.SidebarGroupProps{Label: "Servers", Count: strconv.Itoa(len(cloud.Servers)), Attrs: templ.Attributes{"data-master-group": ""}}) {
 					for _, srv := range cloud.Servers {
 						<a
 							href={ templ.SafeURL("/cloud?server=" + url.QueryEscape(srv.Name)) }
-							class="moin-master-item"
+							class="moin-sidebar-link"
 							data-master-item
 							data-search={ strings.ToLower(srv.Name) }
 							if hasSelectedSrv && selectedSrv.Name == srv.Name {
 								aria-current="true"
 							}
 						>
-							<span class="moin-master-item-main">
+							<span class="moin-sidebar-link-main">
 								if srv.Error != "" {
 									@components.Dot(components.DotProps{State: components.StateFailed})
 								} else if srv.Cloud {
@@ -1814,20 +1805,20 @@ templ CloudContent(cloud model.CloudView, selected string) {
 								} else {
 									@components.Dot(components.DotProps{State: components.StateIdle})
 								}
-								<span class="moin-master-item-name">{ srv.Name }</span>
+								<span class="moin-sidebar-link-text">{ srv.Name }</span>
 							</span>
 							if srv.Cloud {
 								<span class="moin-master-tag">on</span>
 							} else if srv.Error != "" {
-								<span class="moin-master-meta moin-failed">err</span>
+								<span class="moin-sidebar-link-meta moin-failed">err</span>
 							} else {
-								<span class="moin-master-meta">off</span>
+								<span class="moin-sidebar-link-meta">off</span>
 							}
 						</a>
 					}
-				</div>
+				}
 			}
-		</aside>
+		}
 		<div class="moin-detail">
 			if cloud.Error != "" {
 				@components.Notice(components.NoticeProps{State: components.StateFailed, Title: cloud.Error})

@@ -10,7 +10,6 @@ import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
 import "github.com/axadrn/moin/internal/ui/components"
-import "github.com/axadrn/moin/site/internal/ui/marketing"
 
 func HomeCompare() templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
@@ -37,7 +36,7 @@ func HomeCompare() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = marketing.Compare(homeCompare()).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = components.Compare(homeCompare()).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

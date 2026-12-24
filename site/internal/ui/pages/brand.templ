@@ -250,7 +250,7 @@ templ brandKit() {
 			@components.Fact(components.FactProps{Name: "Every backup proven", Note: "Restored and read every day.", Href: "/docs/backups"})
 			@components.Fact(components.FactProps{Name: "No open ports", Note: "Only 80 and 443.", Href: "/docs/security"})
 		</div>
-		@marketing.Compare(brandCompare())
+		@components.Compare(brandCompare())
 		@components.Terminal(components.TerminalProps{Title: "~ — " + build.Name + " backup --app my-app --server my-server", Lines: homeBackups, Wrap: true})
 		@components.Stats() {
 			@components.Stat(components.StatProps{Label: "Brand colors", Value: "1"}) {

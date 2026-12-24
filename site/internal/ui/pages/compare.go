@@ -4,26 +4,26 @@ import (
 	"fmt"
 
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/ui/components"
 	"github.com/axadrn/moin/site/internal/model"
-	"github.com/axadrn/moin/site/internal/ui/marketing"
 )
 
-func compareTable(competitor model.Competitor) marketing.CompareProps {
-	ours := marketing.CompareColumn{Name: build.Name, Featured: true}
-	theirs := marketing.CompareColumn{Name: competitor.Name}
-	var p marketing.CompareProps
+func compareTable(competitor model.Competitor) components.CompareProps {
+	ours := components.CompareColumn{Name: build.Name, Featured: true}
+	theirs := components.CompareColumn{Name: competitor.Name}
+	var p components.CompareProps
 	for i, row := range model.CompareRows {
 		p.Rows = append(p.Rows, row.Label)
 		p.Groups = append(p.Groups, row.Group)
 		ours.Cells = append(ours.Cells, compareCell(row.Ours))
 		theirs.Cells = append(theirs.Cells, compareCell(competitor.Cells[i]))
 	}
-	p.Columns = []marketing.CompareColumn{ours, theirs}
+	p.Columns = []components.CompareColumn{ours, theirs}
 	return p
 }
 
-func compareCell(cell model.CompareCell) marketing.CompareCell {
-	return marketing.CompareCell{Mark: string(cell.Mark), Text: cell.Short, Note: cell.Detail, Href: cell.Source}
+func compareCell(cell model.CompareCell) components.CompareCell {
+	return components.CompareCell{Mark: string(cell.Mark), Text: cell.Short, Note: cell.Detail, Href: cell.Source}
 }
 
 func compareSources(competitor model.Competitor) string {

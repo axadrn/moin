@@ -14,7 +14,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 	"github.com/axadrn/moin/site/internal/model"
 	"github.com/axadrn/moin/site/internal/ui/layouts"
-	"github.com/axadrn/moin/site/internal/ui/marketing"
 )
 
 func CompareIndex() templ.Component {
@@ -98,7 +97,7 @@ func CompareIndex() templ.Component {
 							var templ_7745c5c3_Var6 string
 							templ_7745c5c3_Var6, templ_7745c5c3_Err = templ.JoinStringErrs(competitor.ScoreLine())
 							if templ_7745c5c3_Err != nil {
-								return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/compare.templ`, Line: 24, Col: 97}
+								return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/compare.templ`, Line: 23, Col: 97}
 							}
 							_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var6))
 							if templ_7745c5c3_Err != nil {
@@ -190,7 +189,7 @@ func Compare(competitor model.Competitor) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = marketing.Compare(compareTable(competitor)).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = components.Compare(compareTable(competitor)).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -201,7 +200,7 @@ func Compare(competitor model.Competitor) templ.Component {
 			var templ_7745c5c3_Var9 string
 			templ_7745c5c3_Var9, templ_7745c5c3_Err = templ.JoinStringErrs(compareSources(competitor))
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/compare.templ`, Line: 45, Col: 77}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/pages/compare.templ`, Line: 44, Col: 77}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var9))
 			if templ_7745c5c3_Err != nil {

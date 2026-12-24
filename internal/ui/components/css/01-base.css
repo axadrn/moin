@@ -21,6 +21,11 @@
   html:has(dialog:modal) {
     overflow: hidden;
   }
+  :root.moin-switching *,
+  :root.moin-switching *::before,
+  :root.moin-switching *::after {
+    transition: none !important;
+  }
 
   body {
     margin: 0;

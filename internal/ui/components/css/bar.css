@@ -34,7 +34,7 @@
     color: var(--muted-foreground);
     font-size: 0.875rem;
     line-height: 1.25rem;
-    font-weight: 400;
+    font-weight: 500;
     white-space: nowrap;
     outline: none;
     transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
@@ -46,7 +46,6 @@
   .moin-bar-links > a[aria-current] {
     background: var(--muted);
     color: var(--foreground);
-    font-weight: 500;
   }
   .moin-bar-links > a:focus-visible {
     box-shadow: var(--focus);

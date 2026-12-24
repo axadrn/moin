@@ -161,7 +161,7 @@ function syncMasterFromDetail() {
       tag.title = appHead.dataset.pendingSummary || "";
       tag.hidden = !label;
     }
-    const deployEl = active.querySelector("[data-app-deploy]") || active.querySelector(".moin-master-meta");
+    const deployEl = active.querySelector("[data-app-deploy]") || active.querySelector(".moin-sidebar-link-meta");
     if (deployEl && "appDeploy" in appHead.dataset) {
       const deploy = appHead.dataset.appDeploy || "";
       deployEl.textContent = deploy;

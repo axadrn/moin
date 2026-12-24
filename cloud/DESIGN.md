@@ -74,21 +74,33 @@ the voice. The story behind the name is Why moin in the FAQ.
 One system, in one place: `internal/ui/components` at the root of the
 repo, split into flat modular CSS files under `css/*.css` (`00-tokens.css`,
 `01-base.css`, `02-layout.css`, `bar.css`, `button.css`, `card.css`,
-`code.css`, `dialog.css`, `docs.css`, `field.css`, `kbd.css`, `list.css`,
-`marketing.css`, `rows.css`, `status.css`, `tabs.css`, `web.css`) and
-assembled on the fly at `css/components.css` by `components.Handler`. A
-page gives a component its content, never a height, radius, padding or
-color. To change the look, change the component, not a page.
+`code.css`, `compare.css`, `dialog.css`, `docs.css`, `field.css`, `kbd.css`,
+`list.css`, `marketing.css`, `rows.css`, `sidebar.css`, `status.css`,
+`table.css`, `tabs.css`, `toc.css`, `web.css`) and assembled on the fly at
+`css/components.css` by `components.Handler`. Shared templ components live
+alongside them (`Bar`, `AppBar`, `Tabs`, `Sidebar`, `Table`, `Compare`,
+`TOC`, `Card`, `Button`, `Kbd`, `DocsLink`, `Code`, `Dialog`, `Field`).
+`components.AssetTag()` and `components.AssetURL()` version asset paths by
+`build.Version` on releases and by a deterministic `dev-<12hex>` content hash
+of `css/*.css` and `js/*.js` on dev builds (served with `Cache-Control: no-store`
+so browsers never hold stale dev CSS). A page gives a component its content,
+never a height, radius, padding or color. To change the look, change the
+component, not a page.
 
 | Part | Value |
 | --- | --- |
-| Navbar (`bar.css`) | Flat, sharp-edged, `3.5rem` (`56 px`) high, `1px solid var(--border)` bottom divider, shared across `site/` and `moin web` |
-| Buttons (`button.css`) | Unified `2.25rem` (`36 px`) height across headers, toolbars, navbar, rows and dialogs; square `2.25rem` for icon buttons; optional `2.5rem` (`40 px`, `Large`) for marketing hero CTAs; `--radius: 0px` |
-| Tabs (`tabs.css`) | Soft `--muted` block tabs everywhere (top navbar and detail sub-tabs, no bottom underline bars): inactive `--muted-foreground`, hover `--hover`, active `--muted` background with `--foreground` ink |
-| Keycaps (`kbd.css`, `components.Kbd`) | Borderless `--muted` chip with `--foreground` ink, `--font-mono`, `0.75rem`, `0.125rem 0.375rem` padding |
-| Inputs, fields, segments, search | `44 px` (`--press`) high, `--radius: 0px` (`--radius-md`) |
-| Groups: cards, lists, dialogs, the palette | `--radius: 0px` (`--radius-lg`), `24 px` inside |
-| Inside a group: rows, boxes, a log | `--radius: 0px` |
+| Navbar (`bar.css`, `Bar` / `AppBar`) | Flat, sharp-edged, `3.5rem` (`56 px`) high, `1px solid var(--border)` bottom divider, shared across `site/` and `moin web` |
+| Buttons (`button.css`, `Button`) | Unified `2.25rem` (`36 px`) height across headers, toolbars, navbar, rows and dialogs; square `2.25rem` for icon buttons; optional `2.5rem` (`40 px`, `Large`) for marketing hero CTAs; `--radius: 0px` |
+| Tabs (`tabs.css`, `Tabs`) | Soft `--muted` block tabs everywhere (top navbar and detail sub-tabs, no bottom underline bars): inactive `--muted-foreground`, hover `--hover`, active `--muted` background with `--foreground` ink; constant `font-weight: 500` so switching tabs never shifts layout |
+| Sidebar (`sidebar.css`, `Sidebar`) | Shared navigation rail for `site/` docs (sticky desktop rail + mobile drawer) and `moin web` master lists (`Card: true`), with `.moin-sidebar-group`, `.moin-sidebar-link`, and 44 px thumb targets on small screens |
+| Table (`table.css`, `Table`) | Shared responsive data table for `moin web` (Backups snapshots) and markdown prose tables inside `.moin-scroll`, with `1px solid var(--border)` lines and sharp corners |
+| Compare (`compare.css`, `Compare`) | Shared comparison matrix with featured column, badges, groups, and mobile card fallback |
+| TOC (`toc.css`, `TOC`) | Sticky right-side "On this page" rail on desktop docs (`>= 76rem`) with scroll-spy highlighting (`aria-current="location"`) in `components.js`; hidden below `76rem` |
+| Keycaps (`kbd.css`, `Kbd`) | Borderless `--muted` chip with `--foreground` ink, `--font-mono`, `0.75rem`, `0.125rem 0.375rem` padding |
+| Docs link (`docs.css`, `DocsLink`) | Quiet inline external link with external icon for context-sensitive docs |
+| Code (`code.css`, `Code`, `Command`, `Terminal`) | Monospace code blocks, copyable command bars, and terminal transcripts on `--terminal` |
+| Dialogs & fields (`dialog.css`, `field.css`, `Dialog`, `Field`) | Modal sheets and `44 px` (`--press`) high inputs, fields, segments, and search controls, `--radius: 0px` |
+| Cards (`card.css`, `Card`) | `--radius: 0px` (`--radius-lg`), `24 px` inside, `1px solid var(--border)` |
 | Page | `moin-page`: one width, `16 px` gutters on phones, `24 px` from a tablet up |
 
 Overlays (the search palette) float:

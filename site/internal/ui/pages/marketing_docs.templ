@@ -35,7 +35,8 @@ templ Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) {
 			</div>
 			<div class="moin-docs-backdrop" data-docs-close hidden></div>
 			<div class="moin-docs-shell">
-				<aside class="moin-docs-nav" id="docs-nav" aria-label="Docs navigation">
+				{{ tocItems := docTOCItems(page.Headings) }}
+				@components.Sidebar(components.SidebarProps{ID: "docs-nav", Label: "Docs navigation", Class: "moin-docs-nav"}) {
 					<div class="moin-docs-sheet-head">
 						<a class="moin-docs-sheet-title" href="/docs">Docs</a>
 						@components.Button(components.ButtonProps{Icon: true, Quiet: true, Attrs: templ.Attributes{"data-docs-close": true, "aria-label": "Close docs menu"}}) {
@@ -45,22 +46,17 @@ templ Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) {
 					<div class="moin-docs-sheet-tabs">
 						@components.Tabs(components.TabsProps{Label: "Documentation sections", Tabs: docsSectionTabs(page)})
 					</div>
-					<nav class="moin-docs-list">
-						<ul class="moin-docs-links">
-							for _, item := range activeTabPages(groups, activeDocsTab(page)) {
-								<li>
-									<a
-										class="moin-docs-link"
-										href={ templ.SafeURL(docsPageURL(item)) }
-										if item.Slug == page.Slug {
-											aria-current="page"
-										}
-									>{ item.NavLabel() }</a>
-								</li>
+					<nav class="moin-sidebar-list">
+						for _, item := range activeTabPages(groups, activeDocsTab(page)) {
+							@components.SidebarLink(components.SidebarLinkProps{
+								Href:   docsPageURL(item),
+								Active: item.Slug == page.Slug,
+							}) {
+								{ item.NavLabel() }
 							}
-						</ul>
+						}
 					</nav>
-				</aside>
+				}
 				<div class="moin-docs-main">
 					<header class="moin-docs-head">
 						<h1 class="moin-title">{ page.Title }</h1>
@@ -86,6 +82,9 @@ templ Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) {
 						@components.More(components.MoreProps{Href: docsMarkdownURL(page), Text: "This page as Markdown"})
 					</div>
 				</div>
+				if len(tocItems) >= 2 {
+					@components.TOC(components.TOCProps{Title: "On this page", Items: tocItems})
+				}
 			</div>
 		</main>
 	}
@@ -140,4 +139,19 @@ func docsPageURL(page *model.DocPage) string {
 
 func docsMarkdownURL(page *model.DocPage) string {
 	return docsPageURL(page) + ".md"
+}
+
+func docTOCItems(headings []model.DocHeading) []components.TOCItem {
+	items := make([]components.TOCItem, 0, len(headings))
+	for _, h := range headings {
+		if (h.Level != 2 && h.Level != 3) || h.ID == "" || h.Text == "" {
+			continue
+		}
+		items = append(items, components.TOCItem{
+			ID:    h.ID,
+			Text:  h.Text,
+			Level: h.Level,
+		})
+	}
+	return items
 }

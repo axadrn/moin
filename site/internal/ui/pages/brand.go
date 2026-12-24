@@ -47,7 +47,7 @@ var brandStates = []marketing.SwatchProps{
 	{Name: "Idle", Token: "idle", Light: "#8a867c", Dark: "#7a766c"},
 }
 
-func brandCompare() marketing.CompareProps {
+func brandCompare() components.CompareProps {
 	p := homeCompare()
 	p.Columns = p.Columns[:min(3, len(p.Columns))]
 	return p

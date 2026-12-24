@@ -18,7 +18,7 @@
       grid-template-columns: 18rem minmax(0, 1fr);
       gap: var(--space-6);
     }
-    .moin-master {
+    .moin-sidebar[data-card].moin-master {
       position: sticky;
       top: 4.75rem;
       max-height: calc(100dvh - 8rem);
@@ -26,104 +26,17 @@
     }
   }
 
-  .moin-master {
-    --master-pad: var(--space-2);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    min-width: 0;
-    padding: var(--master-pad);
-    overflow: hidden;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
-    background: var(--card);
-  }
   .moin-master-search {
     height: 2.125rem;
     padding-inline: var(--space-3);
     border: 0;
-    border-radius: max(0px, calc(var(--radius-lg) - var(--master-pad)));
+    border-radius: var(--radius-md);
     background: var(--muted);
     font-size: 0.8125rem;
     outline: none;
   }
   .moin-master-search:focus-visible {
     box-shadow: var(--focus);
-  }
-  .moin-master-group {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    min-width: 0;
-  }
-  .moin-master-group + .moin-master-group {
-    margin-top: var(--space-2);
-    padding-top: var(--space-2);
-    border-top: 1px solid var(--border);
-  }
-  .moin-master-label {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    padding: var(--space-1) var(--space-3);
-    font-size: 0.75rem;
-    font-weight: 600;
-    color: var(--muted-foreground);
-    min-width: 0;
-  }
-  .moin-master-item {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    width: 100%;
-    min-height: 2.375rem;
-    padding: var(--space-2) var(--space-3);
-    border-radius: max(0px, calc(var(--radius-lg) - var(--master-pad)));
-    color: var(--foreground);
-    font-size: 0.875rem;
-    line-height: 1.25rem;
-    font-weight: 500;
-    text-align: left;
-    outline: none;
-    cursor: pointer;
-    min-width: 0;
-    transition: background-color var(--fast) var(--ease);
-  }
-  .moin-master-item:hover {
-    background: var(--hover);
-  }
-  .moin-master-item:active {
-    background: var(--active);
-  }
-  .moin-master-item[aria-current="true"],
-  .moin-master-item[aria-pressed="true"],
-  .moin-master-item[data-active] {
-    background: var(--active);
-  }
-  .moin-master-item:focus-visible {
-    box-shadow: var(--focus);
-  }
-  .moin-master-item-main {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
-    min-width: 0;
-    overflow: hidden;
-  }
-  .moin-master-item-name {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .moin-master-meta {
-    flex: none;
-    font-size: 0.75rem;
-    color: var(--muted-foreground);
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
   }
   .moin-master-tag {
     flex: none;
@@ -280,37 +193,6 @@
     }
   }
 
-  .moin-snap-table-wrap {
-    overflow-x: auto;
-    min-width: 0;
-    margin-inline: calc(-1 * var(--pad));
-  }
-  .moin-snap-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.8125rem;
-    line-height: 1.35;
-  }
-  .moin-snap-table th {
-    padding: var(--space-2) var(--pad);
-    border-bottom: 1px solid var(--border);
-    color: var(--muted-foreground);
-    font-size: 0.75rem;
-    font-weight: 500;
-    text-align: left;
-    white-space: nowrap;
-  }
-  .moin-snap-table td {
-    padding: var(--space-3) var(--pad);
-    border-bottom: 1px solid var(--border);
-    vertical-align: middle;
-  }
-  .moin-snap-table tr:last-child td {
-    border-bottom: 0;
-  }
-  .moin-snap-table tr[hidden] {
-    display: none;
-  }
   .moin-grow {
     flex: 1;
     min-width: 0;

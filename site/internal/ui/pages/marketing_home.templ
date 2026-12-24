@@ -171,7 +171,7 @@ templ HomeNobodyGetsIn() {
 			@homeRoads()
 			@homeRoadsTall()
 		}
-		@marketing.Compare(homeTrustCompare())
+		@components.Compare(homeTrustCompare())
 		@marketing.Features() {
 			@marketing.Feature(marketing.FeatureProps{Icon: "shield", Title: "No open ports", Note: "Only 80 and 443. SSH closes after the first deploy."})
 			@marketing.Feature(marketing.FeatureProps{Icon: "route", Title: "SSH over Tailscale", Note: "In your tailnet, built in."})

@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/ui/components"
 	"github.com/axadrn/moin/site/internal/model"
-	"github.com/axadrn/moin/site/internal/ui/marketing"
 )
 
 func compareIndexDescription() string {
@@ -18,17 +18,17 @@ func compareIndexDescription() string {
 	return fmt.Sprintf("%s next to %s and %d more tools. Fact by fact, from each tool's own docs.", build.Name, strings.Join(names, ", "), len(model.Competitors)-len(names))
 }
 
-func homeCompare() marketing.CompareProps {
+func homeCompare() components.CompareProps {
 	rows := homeCompareRows()
-	p := marketing.CompareProps{}
+	p := components.CompareProps{}
 	for _, row := range rows {
 		p.Rows = append(p.Rows, model.CompareRows[row].Label)
 	}
-	column := func(name string, featured bool, cell func(row int) model.CompareCell) marketing.CompareColumn {
-		col := marketing.CompareColumn{Name: name, Featured: featured}
+	column := func(name string, featured bool, cell func(row int) model.CompareCell) components.CompareColumn {
+		col := components.CompareColumn{Name: name, Featured: featured}
 		for _, row := range rows {
 			c := cell(row)
-			col.Cells = append(col.Cells, marketing.CompareCell{Mark: string(c.Mark), Title: c.Short})
+			col.Cells = append(col.Cells, components.CompareCell{Mark: string(c.Mark), Title: c.Short})
 		}
 		return col
 	}
@@ -57,22 +57,22 @@ var homeTrustLabels = []string{
 
 var homeTrustSlugs = []string{"dokploy", "coolify", "kamal"}
 
-func homeTrustCompare() marketing.CompareProps {
+func homeTrustCompare() components.CompareProps {
 	var rows []int
 	for i, row := range model.CompareRows {
 		if slices.Contains(homeTrustLabels, row.Label) {
 			rows = append(rows, i)
 		}
 	}
-	p := marketing.CompareProps{}
+	p := components.CompareProps{}
 	for _, row := range rows {
 		p.Rows = append(p.Rows, model.CompareRows[row].Label)
 	}
-	buildCol := func(name, href string, featured bool, cell func(row int) model.CompareCell) marketing.CompareColumn {
-		col := marketing.CompareColumn{Name: name, Href: href, Featured: featured}
+	buildCol := func(name, href string, featured bool, cell func(row int) model.CompareCell) components.CompareColumn {
+		col := components.CompareColumn{Name: name, Href: href, Featured: featured}
 		for _, row := range rows {
 			c := cell(row)
-			col.Cells = append(col.Cells, marketing.CompareCell{Mark: string(c.Mark), Text: c.Short})
+			col.Cells = append(col.Cells, components.CompareCell{Mark: string(c.Mark), Text: c.Short})
 		}
 		return col
 	}

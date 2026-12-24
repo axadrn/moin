@@ -8,6 +8,12 @@
     border-radius: var(--radius-lg);
     background: var(--card);
   }
+  .moin-card > .moin-table-wrap {
+    max-width: none;
+    margin-inline: calc(-1 * var(--pad));
+    border-inline: 0;
+    border-bottom: 0;
+  }
   .moin-table,
   .moin-prose .moin-scroll > table {
     width: 100%;
@@ -32,6 +38,9 @@
     padding: var(--space-3) var(--space-4);
     border-top: 1px solid var(--border);
     vertical-align: top;
+  }
+  .moin-table td {
+    vertical-align: middle;
   }
   .moin-table tbody tr:first-child td,
   .moin-prose .moin-scroll > table tbody tr:first-child td {

@@ -5,7 +5,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/components"
 	"github.com/axadrn/moin/site/internal/model"
 	"github.com/axadrn/moin/site/internal/ui/layouts"
-	"github.com/axadrn/moin/site/internal/ui/marketing"
 )
 
 templ CompareIndex() {
@@ -41,7 +40,7 @@ templ Compare(competitor model.Competitor) {
 		<main class="moin-page">
 			<section class="moin-band">
 				@components.BandHead(components.BandHeadProps{Page: true, Title: build.Name + " or " + competitor.Name + "?", Line: competitor.Lead})
-				@marketing.Compare(compareTable(competitor))
+				@components.Compare(compareTable(competitor))
 				<p class="moin-small moin-muted moin-center">{ compareSources(competitor) }</p>
 				@components.More(components.MoreProps{Href: "/compare", Text: "All comparisons"})
 			</section>

@@ -354,6 +354,39 @@ func TestPartialRoutes(t *testing.T) {
 		t.Errorf("rowConfirmDangerButton in CloudContent must not emit data-quiet")
 	}
 
+	var backupsBuf bytes.Buffer
+	if err := ui.BackupsContent(model.Overview{
+		Backups: []model.BackupView{{
+			Server:   "alpha",
+			App:      "web",
+			Database: "postgres",
+			Count:    1,
+			Snapshots: []model.SnapshotView{{
+				ID:      "20261224T000000Z-123456",
+				Where:   "bucket",
+				Target:  "bucket",
+				Ago:     "1h ago",
+				Size:    4096,
+				Checked: true,
+			}},
+		}},
+	}, 0).Render(context.Background(), &backupsBuf); err != nil {
+		t.Fatalf("render BackupsContent: %v", err)
+	}
+	backupsBody := backupsBuf.String()
+	for _, want := range []string{
+		`class="moin-sidebar moin-master"`,
+		`class="moin-table-wrap"`,
+		`class="moin-table" data-snap-table`,
+		`data-snap-row`,
+		`data-snap-target="bucket"`,
+		`data-snap-empty`,
+	} {
+		if !strings.Contains(backupsBody, want) {
+			t.Errorf("BackupsContent missing %q", want)
+		}
+	}
+
 	for _, tc := range []struct {
 		path string
 		docs string
