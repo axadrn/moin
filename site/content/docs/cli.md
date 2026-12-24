@@ -99,21 +99,21 @@ The terminal UI runs the CLI. Every action is a command of the table below, run 
 
 `ctrl+k` lists every command, with what it does. Type to filter, `enter` picks one. The logs follow until `esc`. `app sql` and `app exec` ask for the query or the command in a field first, split into words like a shell does. Nothing takes over the screen: no shell, no pager. So `-` for stdout or stdin, like `--out -`, is for the CLI only.
 
-Each view shows its own keys at the bottom, then the keys that work everywhere. `/` finds text in any output, the logs too: type it, `enter` jumps to the newest line with it, `n` to the one before, `esc` clears the find. When no line has it, the find stays open and says so.
+Each view shows its own keys at the bottom, then the keys that work everywhere. Mouse clicks and the scroll wheel work across tabs, section sub-tabs, list items, detail actions, command picker rows, and overlays (click outside an overlay to close it). `/` filters the current list inline (`enter` keeps the filter, `esc` clears it), or finds text in any output, including logs: type it, `enter` jumps to the newest line with it, `n` to the one before, `esc` clears the find. When no line has it, the find stays open and says so.
 
 | Key | Where | What it does |
 | --- | --- | --- |
-| `ctrl+k` | everywhere | every command |
+| `ctrl+k` | everywhere | every command (search & run, including `moin server rm --force`) |
+| `D` | everywhere | open the docs section for the current view in your browser |
 | `?` | everywhere | the keys of this view. Any key closes them |
 | `q` or `ctrl+c` | everywhere | quit. While a change runs, it asks first |
 | `w` | while a change runs out of sight | show it, with its question |
-| `1` `2` `3` | a tab | the tab: Apps, Servers, Backups |
-| `tab`, `→` or `l` | a tab | the next tab |
-| `shift+tab`, `←` or `h` | a tab | the tab before |
-| `↑` `↓`, or `k` `j` | a tab | select |
-| `enter` | Apps | the app's logs, following |
-| `enter` | Servers | its apps |
-| `enter` | Backups | put a database back to a backup: `moin backup restore` |
+| `1` `2` `3` `4` `5` | a tab | switch tab: Apps, Servers, Backups, Catalog, Cloud |
+| `tab` / `shift+tab` | a tab | next / previous tab |
+| `←` `→`, `h` `l`, or `[` `]` | Apps, Servers | previous / next section sub-tab |
+| `↑` `↓`, or `k` `j` | a tab or detail | move through list items or detail actions |
+| `/` | a tab | inline filter for the current list (`enter` keeps it, `esc` clears) |
+| `enter` | master list | open detail actions (`enter` runs the selected action, `esc` returns) |
 | `r` | an app | restart it: `moin app restart` |
 | `b` | an app | go back to an older deploy: `moin app rollback` |
 | `d` | an app | its domains: `moin domain` |
@@ -127,7 +127,7 @@ Each view shows its own keys at the bottom, then the keys that work everywhere. 
 | `n` | output, after a find | the next line with it |
 | `esc` or `backspace` | output, after a find | clear the find |
 | `←` or `h` | output, after a find | clear the find and go back |
-| `esc`, `backspace`, `←` or `h` | output that reads, or ended | back. A read stops |
+| `esc`, `backspace`, `←` or `h` | output that reads, or ended | back. A read stops (`q` also closes a read) |
 | `esc`, `backspace`, `←` or `h` | output of a running change | back. The change keeps running |
 | `ctrl+c` | output of a running change | stop watching, like `ctrl+c` on the CLI. The change goes on on the server |
 

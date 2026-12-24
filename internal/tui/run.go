@@ -84,6 +84,7 @@ func (m *model) leaveRun() {
 			m.drop(m.background)
 		}
 		m.background, m.run = m.run, nil
+		m.clearOverlayHits()
 		return
 	}
 	m.closeRun()
@@ -109,6 +110,7 @@ func (m *model) launch(j *job) tea.Cmd {
 		found: -1,
 	}
 	m.run = r
+	m.clearOverlayHits()
 	proc, err := runner.Start(m.ctx, m.cli.Binary, args)
 	if err != nil {
 		r.lines = []string{terminal.SymbolFailed + " " + err.Error()}
@@ -179,6 +181,7 @@ func (m *model) askPending() {
 	}
 	part := r.pending[0]
 	r.pending = r.pending[1:]
+	m.clearOverlayHits()
 	m.asking = &asking{title: r.line, part: part, run: r, then: func() tea.Cmd {
 		if r.proc != nil {
 			_ = r.proc.Answer(part.Answer())
@@ -318,6 +321,7 @@ func (m *model) closeRun() {
 	if m.run != nil {
 		m.drop(m.run)
 		m.run = nil
+		m.clearOverlayHits()
 	}
 }
 
@@ -327,5 +331,6 @@ func (m *model) drop(r *run) {
 	}
 	if m.asking != nil && m.asking.run == r {
 		m.asking = nil
+		m.clearOverlayHits()
 	}
 }

@@ -48,7 +48,6 @@ type TabsProps struct {
 	ID    string
 	Label string
 	Tabs  []Tab
-	Line  bool
 }
 
 templ Tabs(p TabsProps) {
@@ -58,7 +57,6 @@ templ Tabs(p TabsProps) {
 		}
 		class="moin-tabs"
 		aria-label={ p.Label }
-		data-line?={ p.Line }
 	>
 		for _, tab := range p.Tabs {
 			<a

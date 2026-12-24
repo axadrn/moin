@@ -59,44 +59,6 @@
     padding-inline: var(--space-2);
   }
 
-  .moin-tabs[data-line] {
-    gap: var(--space-1);
-    height: auto;
-    padding: 0;
-    background: none;
-    overflow-x: auto;
-  }
-  .moin-tabs[data-line] .moin-tab {
-    height: 2.25rem;
-    padding-inline: var(--space-3);
-  }
-  .moin-tabs[data-line] .moin-tab:hover {
-    background: var(--hover);
-    color: var(--foreground);
-  }
-  .moin-tabs[data-line] .moin-tab[aria-current] {
-    background: var(--muted);
-    color: var(--foreground);
-    font-weight: 500;
-  }
-
-  .moin-card:has(> .moin-tabs[data-line]:last-child) {
-    padding-block-end: var(--space-3);
-    gap: var(--space-3);
-  }
-  .moin-card > .moin-card-head + .moin-tabs[data-line] {
-    width: auto;
-    margin-inline: calc(-1 * var(--pad));
-    padding: var(--space-3) var(--pad) 0;
-    border-top: 1px solid var(--border);
-  }
-  .moin-card > .moin-tabs[data-line]:not(:last-child) {
-    width: auto;
-    margin-inline: calc(-1 * var(--pad));
-    padding: 0 var(--pad) var(--space-3);
-    border-bottom: 1px solid var(--border);
-  }
-
   .moin-choice {
     position: relative;
     display: flex;

@@ -39,6 +39,7 @@ your computer (CLI, TUI, moin web)
 | --- | --- |
 | `cmd/moin/` | The `moin` binary (CLI, TUI, `moin web`, daemon) |
 | `internal/state/` | Shared state store for the 5-tab TUI and `moin web` |
+| `internal/ui/components/` | Shared design system, CSS tokens, icons, and templ components for `moin web`, `site/`, and `cloud/` |
 | `internal/web/` | Local `127.0.0.1` web UI (`routes`, `middleware`, `handler`, `service`, `model`, `ui`) |
 | `internal/cli/` | Command table (`table.go`) and CLI runner |
 | `internal/docsurl/` | Single source of truth for `moin.run/docs` section URLs |

@@ -243,6 +243,10 @@ function isTyping(target) {
   return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || target.isContentEditable;
 }
 
+function activeDetailPane() {
+  return document.getElementById("detail-pane") || document.querySelector(".moin-detail");
+}
+
 function anyModalOpen() {
   return [
     formDialog,

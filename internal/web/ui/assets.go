@@ -5,7 +5,9 @@ import (
 	"embed"
 	"io/fs"
 	"net/http"
+	"path"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -20,9 +22,14 @@ func Handler() http.Handler {
 	bundle := bundleJS(sub)
 	files := http.FileServerFS(sub)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		name := strings.TrimPrefix(r.URL.Path, "/")
+		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 		if name == "web.js" {
+			if r.Method != http.MethodGet && r.Method != http.MethodHead {
+				w.WriteHeader(http.StatusMethodNotAllowed)
+				return
+			}
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+			w.Header().Set("Content-Length", strconv.Itoa(len(bundle)))
 			w.WriteHeader(http.StatusOK)
 			if r.Method != http.MethodHead {
 				_, _ = w.Write(bundle)

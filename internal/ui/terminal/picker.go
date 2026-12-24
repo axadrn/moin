@@ -27,6 +27,20 @@ type Picker struct {
 
 func (p *Picker) Picked() int { return p.picked - 1 }
 
+func (p *Picker) PickVisible(row int) bool {
+	shown := p.shown()
+	if row < 0 || len(shown) == 0 {
+		return false
+	}
+	first := max(p.Cursor-pickerRows+1, 0)
+	target := first + row
+	if target < 0 || target >= len(shown) {
+		return false
+	}
+	p.Cursor = target
+	return true
+}
+
 func (p *Picker) Typed() string {
 	if p.firstMatch() < 0 {
 		return p.filter

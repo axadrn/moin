@@ -511,3 +511,34 @@ func TestSoftBlockTabsWidthStable(t *testing.T) {
 		t.Errorf("active tab must not use underline: %q", styled)
 	}
 }
+
+func TestConfirmRunPassesYesAfterTypeConfirm(t *testing.T) {
+	m := testModel()
+	m.cli.Binary = "/nonexistent-binary-for-test"
+	j := &job{
+		command: runner.Command{
+			Words:   []string{"server", "rm"},
+			Confirm: "type",
+			Flags: []runner.Flag{
+				{Name: "server", Value: "<server>"},
+				{Name: "force"},
+				{Name: "yes"},
+			},
+		},
+		flags: map[string]string{"server": "prod-01", "force": "true"},
+	}
+	m.confirmRun(j, "prod-01")
+	if m.asking == nil {
+		t.Fatal("confirmRun did not open type confirmation")
+	}
+	for _, r := range "prod-01" {
+		m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if j.flags["yes"] != "true" {
+		t.Fatalf("confirmRun did not set --yes after type confirmation: flags=%v", j.flags)
+	}
+	if m.run == nil || !strings.Contains(m.run.line, "--yes") {
+		t.Fatalf("launched run missing --yes: run=%+v", m.run)
+	}
+}

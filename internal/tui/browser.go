@@ -12,10 +12,6 @@ import (
 
 var launchBrowser = openBrowser
 
-func docsBase() string {
-	return docsurl.URL("docs")
-}
-
 func (m *model) contextDocsURL() string {
 	switch m.tab {
 	case appsTab:

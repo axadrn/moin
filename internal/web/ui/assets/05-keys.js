@@ -32,9 +32,16 @@ function moveMasterSelection(delta) {
 }
 
 function detailActionElements() {
-  if (!detailPane) return [];
-  return [...detailPane.querySelectorAll("button, a[href]")]
+  const pane = activeDetailPane();
+  if (!pane) return [];
+  return [...pane.querySelectorAll("button, a[href]")]
     .filter((el) => !el.hidden && !el.disabled && !el.closest("[hidden]") && !el.hasAttribute("data-subtab"));
+}
+
+function focusFirstDetailAction() {
+  const first = detailActionElements()[0];
+  if (first) first.focus();
+  return Boolean(first);
 }
 
 function moveDetailFocus(delta) {
@@ -70,8 +77,9 @@ function focusFilterInput() {
 }
 
 function openContextDocs() {
+  const pane = activeDetailPane();
   const link =
-    detailPane?.querySelector("[data-context-docs]") ||
+    pane?.querySelector("[data-context-docs]") ||
     document.querySelector("main [data-context-docs]") ||
     document.querySelector("[data-context-docs]");
   const url = link?.getAttribute("href");
@@ -83,6 +91,16 @@ function openContextDocs() {
 document.addEventListener("keydown", (event) => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
     event.preventDefault();
+    if (paletteDialog?.open) {
+      paletteDialog.close();
+      return;
+    }
+    if (askDialog?.open || confirmDialog?.open || simpleConfirmDialog?.open || quitDialog?.open) {
+      return;
+    }
+    if (shortcutsDialog?.open) {
+      shortcutsDialog.close();
+    }
     openPalette();
     return;
   }
@@ -112,7 +130,8 @@ document.addEventListener("keydown", (event) => {
       event.target.blur();
       return;
     }
-    if (detailPane && detailPane.contains(document.activeElement)) {
+    const pane = activeDetailPane();
+    if (pane && pane.contains(document.activeElement)) {
       const current = activeMasterItem();
       if (current) {
         event.preventDefault();
@@ -123,7 +142,15 @@ document.addEventListener("keydown", (event) => {
   }
 
   if (event.metaKey || event.ctrlKey || event.altKey) return;
-  if (isTyping(event.target) || anyModalOpen()) return;
+  if (isTyping(event.target)) return;
+
+  if (event.key === "?" && shortcutsDialog?.open) {
+    event.preventDefault();
+    shortcutsDialog.close();
+    return;
+  }
+
+  if (anyModalOpen()) return;
 
   if (event.key === "/") {
     if (focusFilterInput()) event.preventDefault();
@@ -133,8 +160,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "?") {
     event.preventDefault();
     if (shortcutsDialog) {
-      if (shortcutsDialog.open) shortcutsDialog.close();
-      else shortcutsDialog.showModal();
+      shortcutsDialog.showModal();
     }
     return;
   }
@@ -174,7 +200,8 @@ document.addEventListener("keydown", (event) => {
 
   if (event.key === "ArrowDown" || event.key === "j") {
     event.preventDefault();
-    if (detailPane && detailPane.contains(document.activeElement)) {
+    const pane = activeDetailPane();
+    if (pane && pane.contains(document.activeElement)) {
       moveDetailFocus(1);
     } else {
       moveMasterSelection(1);
@@ -184,7 +211,8 @@ document.addEventListener("keydown", (event) => {
 
   if (event.key === "ArrowUp" || event.key === "k") {
     event.preventDefault();
-    if (detailPane && detailPane.contains(document.activeElement)) {
+    const pane = activeDetailPane();
+    if (pane && pane.contains(document.activeElement)) {
       moveDetailFocus(-1);
     } else {
       moveMasterSelection(-1);
@@ -197,22 +225,20 @@ document.addEventListener("keydown", (event) => {
     if (masterItem) {
       if (masterItem.dataset.partialUrl && detailPane?.dataset.partialSwap === "true") {
         event.preventDefault();
-        selectPartialLink(masterItem, true);
-        const firstAction = detailActionElements()[0];
-        if (firstAction) firstAction.focus();
+        selectPartialLink(masterItem, true, { focusDetail: true });
       } else if (masterItem.hasAttribute("data-catalog-cat")) {
         event.preventDefault();
         masterItem.click();
-        const firstAction = detailActionElements()[0];
-        if (firstAction) firstAction.focus();
+        focusFirstDetailAction();
+      } else if (masterItem.getAttribute("aria-current") === "true") {
+        event.preventDefault();
+        focusFirstDetailAction();
       }
       return;
     }
-    if (!detailPane?.contains(document.activeElement)) {
-      const firstAction = detailActionElements()[0];
-      if (firstAction) {
+    if (!activeDetailPane()?.contains(document.activeElement)) {
+      if (focusFirstDetailAction()) {
         event.preventDefault();
-        firstAction.focus();
       }
     }
   }

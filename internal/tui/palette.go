@@ -201,6 +201,14 @@ func confirmTarget(j *job) string {
 
 func (m *model) confirmRun(j *job, target string) tea.Cmd {
 	preview := runner.ShellLine(j.args())
+	addYes := func() {
+		for _, flag := range j.command.Flags {
+			if flag.Name == "yes" {
+				j.flags["yes"] = "true"
+				break
+			}
+		}
+	}
 	if j.command.Confirm != "type" || target == "" {
 		sure := &terminal.Confirm{Question: "Run " + j.command.Name() + "?"}
 		m.askPreview("Confirm "+j.command.Name(), preview, "", sure, func() tea.Cmd {
@@ -208,6 +216,7 @@ func (m *model) confirmRun(j *job, target string) tea.Cmd {
 				m.message = sure.Line()
 				return nil
 			}
+			addYes()
 			return m.launch(j)
 		})
 		return nil
@@ -222,6 +231,7 @@ func (m *model) confirmRun(j *job, target string) tea.Cmd {
 			m.message = terminal.Failed("Confirmation did not match " + target)
 			return nil
 		}
+		addYes()
 		return m.launch(j)
 	})
 	return nil

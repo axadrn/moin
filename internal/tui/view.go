@@ -61,17 +61,25 @@ func (m *model) View() tea.View {
 		oh := lipgloss.Height(overlay)
 		x := max((m.width-ow)/2, 0)
 		y := topRows + max((bodyRows-oh)/2, 0)
-		m.hits.overlayRect = rect{x: x, y: y, w: ow, h: oh}
+		maxY := topRows + bodyRows
+		m.hits.overlayRect = rect{x: x, y: y, w: ow, h: max(min(oh, maxY-y), 0)}
 		if meta.pickerCount > 0 {
 			for r := range meta.pickerCount {
+				py := y + 3 + meta.pickerStartLine + r
+				if py >= maxY {
+					break
+				}
 				m.hits.pickerRects = append(m.hits.pickerRects, pickerHit{
-					box: rect{x: x + 2, y: y + 3 + meta.pickerStartLine + r, w: max(ow-4, 1), h: 1},
+					box: rect{x: x + 2, y: py, w: max(ow-4, 1), h: 1},
 					row: r,
 				})
 			}
 		}
 		if meta.helpDocsLine >= 0 {
-			m.hits.helpDocsRect = rect{x: x + 2, y: y + 3 + meta.helpDocsLine, w: max(ow-4, 1), h: 1}
+			hy := y + 3 + meta.helpDocsLine
+			if hy < maxY {
+				m.hits.helpDocsRect = rect{x: x + 2, y: hy, w: max(ow-4, 1), h: 1}
+			}
 		}
 		screen = lipgloss.NewCompositor(
 			lipgloss.NewLayer(screen),
@@ -234,7 +242,7 @@ func (m *model) splitBody(cw, rows, margin, topRows int) []string {
 	}
 	leftW := min(max(cw*36/100, 24), 40)
 	sep := " " + vbar(m.focusDetail) + "  "
-	rightW := max(cw-leftW-3, 16)
+	rightW := max(cw-leftW-4, 16)
 	rightX := margin + leftW + lipgloss.Width(sep)
 
 	m.hits.masterPane = rect{x: margin, y: topRows, w: leftW, h: rows}
@@ -606,7 +614,9 @@ func (m *model) serverFactsRows(width int) []listRow {
 
 func (m *model) backupFactsRows(key appKey, width int) []listRow {
 	rows := plainRows(m.backupFacts(key, width))
-	if len(rows) > 0 {
+	left := terminal.Bold.Render(key.app) + "   " + terminal.Muted.Render("backups on "+key.server)
+	right := tabRow(backupFilterNames, m.backupFilter)
+	if len(rows) > 0 && width-lipgloss.Width(left)-lipgloss.Width(right) >= 2 {
 		rows[0].target = rowTarget{kind: rowBackupFilter}
 	}
 	return rows

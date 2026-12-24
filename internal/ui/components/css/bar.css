@@ -78,9 +78,6 @@
   .moin-bar[data-app][data-inline] .moin-bar-tabs {
     margin-inline-start: var(--space-4);
   }
-  .moin-bar[data-app][data-inline] .moin-tabs[data-line] {
-    margin-inline-start: 0;
-  }
   .moin-bar[data-app][data-inline] .moin-tab {
     height: 2.25rem;
   }
@@ -104,5 +101,8 @@
   @media (max-width: 39.99rem) {
     .moin-bar[data-app]:not([data-inline]) .moin-bar-inner > a + span,
     .moin-bar[data-app]:not([data-inline]) .moin-bar-inner > a + span + span { display: none; }
+    .moin-bar-inner > .moin-only-phone:not(:has(~ .moin-only-phone)) > .moin-button[data-quiet]:last-child {
+      margin-inline-end: calc(-1 * var(--space-4));
+    }
   }
 }

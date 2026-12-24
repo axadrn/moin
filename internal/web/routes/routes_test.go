@@ -1,6 +1,7 @@
 package routes
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -13,6 +14,7 @@ import (
 	"github.com/axadrn/moin/internal/web/middleware"
 	"github.com/axadrn/moin/internal/web/model"
 	"github.com/axadrn/moin/internal/web/service"
+	"github.com/axadrn/moin/internal/web/ui"
 )
 
 func TestRoutesServeAssetsAndPages(t *testing.T) {
@@ -44,6 +46,7 @@ func TestRoutesServeAssetsAndPages(t *testing.T) {
 		{versioned + "web/web.js", "data-web-csrf"},
 		{versioned + "components/css/components.css", "moin-button"},
 		{versioned + "components/js/components.js", "data-mode-toggle"},
+		{versioned + "components/icons/favicon.svg", "<svg"},
 		{"/", "Apps"},
 		{"/servers", "Servers"},
 		{"/backups", "Backups"},
@@ -128,6 +131,18 @@ func TestRoutesServeAssetsAndPages(t *testing.T) {
 	}
 	if !strings.Contains(homeBody, `data-context-docs=""`) {
 		t.Errorf("page missing context docs link")
+	}
+	if !strings.Contains(homeBody, `rel="icon"`) || !strings.Contains(homeBody, `components/icons/favicon.svg`) {
+		t.Errorf("page missing svg favicon link")
+	}
+
+	favReq := httptest.NewRequest(http.MethodGet, "http://"+host+"/favicon.ico", nil)
+	favReq.Host = host
+	favReq.AddCookie(cookies[0])
+	favRes := httptest.NewRecorder()
+	srv.ServeHTTP(favRes, favReq)
+	if favRes.Code != http.StatusNoContent {
+		t.Errorf("GET /favicon.ico = %d, want 204", favRes.Code)
 	}
 
 	missReq := httptest.NewRequest(http.MethodGet, "http://"+host+"/catalog/nonexistent-app-xyz/logo", nil)
@@ -284,8 +299,8 @@ func TestPartialRoutes(t *testing.T) {
 	srv.ServeHTTP(settingsRes, settingsReq)
 	settingsBody := settingsRes.Body.String()
 	for _, want := range []string{
-		"Force remove (server is already gone)",
-		"--force",
+		"Force remove (apps still running or server gone)",
+		`&#34;flag&#34;:&#34;force&#34;`,
 		"checkbox",
 		`data-context-docs=""`,
 		"https://" + build.Name + ".run/docs/config",
@@ -293,6 +308,49 @@ func TestPartialRoutes(t *testing.T) {
 		if !strings.Contains(settingsBody, want) {
 			t.Errorf("Server Settings missing %q", want)
 		}
+	}
+	if idx := strings.Index(settingsBody, `&#34;title&#34;:&#34;Remove alpha&#34;`); idx < 0 {
+		t.Errorf("Server Settings missing Remove alpha modal spec")
+	} else {
+		specEnd := strings.Index(settingsBody[idx:], `">`)
+		spec := settingsBody[idx:]
+		if specEnd > 0 {
+			spec = spec[:specEnd]
+		}
+		if strings.Contains(spec, `&#34;context&#34;`) {
+			t.Errorf("removeServerModal must not emit orphan context field: %s", spec)
+		}
+		if strings.Contains(spec, `&#34;flag&#34;:&#34;--force&#34;`) {
+			t.Errorf("removeServerModal flag must be force without leading --: %s", spec)
+		}
+	}
+
+	appSettingsReq := httptest.NewRequest(http.MethodGet, "http://"+host+"/partials/apps/alpha/web?tab=settings&body=1", nil)
+	appSettingsReq.Host = host
+	appSettingsReq.AddCookie(cookies[0])
+	appSettingsRes := httptest.NewRecorder()
+	srv.ServeHTTP(appSettingsRes, appSettingsReq)
+	appSettingsBody := appSettingsRes.Body.String()
+	if strings.Contains(appSettingsBody, `data-kind="danger" data-quiet`) || strings.Contains(appSettingsBody, `data-quiet="" data-kind="danger"`) {
+		t.Errorf("rowConfirmDangerButton must not emit data-quiet")
+	}
+
+	var cloudBuf bytes.Buffer
+	if err := ui.CloudContent(model.CloudView{
+		SignedIn: true,
+		Servers:  []model.CloudServerView{{Name: "alpha", Cloud: true}},
+	}, "").Render(context.Background(), &cloudBuf); err != nil {
+		t.Fatalf("render CloudContent: %v", err)
+	}
+	cloudBody := cloudBuf.String()
+	if !strings.Contains(cloudBody, `data-master-filter`) {
+		t.Errorf("CloudContent missing data-master-filter")
+	}
+	if !strings.Contains(cloudBody, `data-kind="danger"`) || !strings.Contains(cloudBody, `Disconnect`) {
+		t.Errorf("CloudContent missing Disconnect danger button")
+	}
+	if strings.Contains(cloudBody, `data-quiet`) {
+		t.Errorf("rowConfirmDangerButton in CloudContent must not emit data-quiet")
 	}
 
 	for _, tc := range []struct {

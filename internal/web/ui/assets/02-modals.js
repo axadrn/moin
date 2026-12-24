@@ -368,8 +368,12 @@ function renderPaletteList(query) {
 
 async function openPalette() {
   if (!paletteDialog) return;
+  if (askDialog?.open || confirmDialog?.open || simpleConfirmDialog?.open || quitDialog?.open) {
+    return;
+  }
   await loadCommands();
   if (formDialog?.open) formDialog.close();
+  if (shortcutsDialog?.open) shortcutsDialog.close();
   paletteSearch.value = "";
   renderPaletteList("");
   if (!paletteDialog.open) paletteDialog.showModal();

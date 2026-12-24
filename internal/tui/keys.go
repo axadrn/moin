@@ -60,7 +60,7 @@ var (
 	globalKeys = mode{"Everywhere", []key{
 		{[]string{"ctrl+k"}, "ctrl+k", "commands", func(m *model, _ string) tea.Cmd { return m.openPalette() }},
 		{[]string{"D"}, "D", "docs", (*model).openDocs},
-		{[]string{"?"}, "?", "help", func(m *model, _ string) tea.Cmd { m.help = true; return nil }},
+		{[]string{"?"}, "?", "help", func(m *model, _ string) tea.Cmd { m.help = true; m.clearOverlayHits(); return nil }},
 		{[]string{"q"}, "q", "quit", func(m *model, _ string) tea.Cmd { return m.quit() }},
 	}}
 	backgroundKeys = mode{"While a change runs out of sight", []key{
@@ -157,6 +157,7 @@ func (m *model) keyTables() []mode {
 func (m *model) pressed(pressed string) tea.Cmd {
 	if m.help {
 		m.help = false
+		m.clearOverlayHits()
 		return nil
 	}
 	if pressed == "q" && m.shown() && m.run.job.command.Reads {
@@ -230,6 +231,7 @@ func (m *model) selectTab(target tab) tea.Cmd {
 	m.actionIdx = 0
 	m.filter = ""
 	m.filtering = false
+	m.clearPaneHits()
 	return m.askTabData()
 }
 

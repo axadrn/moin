@@ -26,22 +26,32 @@ func AssetURL(path string) string {
 
 func Handler(files fs.FS) http.Handler {
 	static := http.FileServerFS(files)
+	var cached []byte
+	var cachedErr error
+	_, immutable := files.(embed.FS)
+	if immutable {
+		cached, cachedErr = assembleCSS(files)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
 		if name == "css/components.css" {
-			serveCSS(w, r, files)
+			if immutable {
+				writeCSS(w, r, cached, cachedErr)
+				return
+			}
+			body, err := assembleCSS(files)
+			writeCSS(w, r, body, err)
 			return
 		}
 		static.ServeHTTP(w, r)
 	})
 }
 
-func serveCSS(w http.ResponseWriter, r *http.Request, files fs.FS) {
+func writeCSS(w http.ResponseWriter, r *http.Request, body []byte, err error) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
 	}
-	body, err := assembleCSS(files)
 	if err != nil {
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		return

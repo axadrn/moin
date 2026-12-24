@@ -215,3 +215,60 @@ func TestMouseWheelScrolling(t *testing.T) {
 		t.Fatalf("wheel down in output modal set scroll=%d, want 0", m.run.scroll)
 	}
 }
+
+func TestMouseStalePickerAndSubTabSafety(t *testing.T) {
+	m := testModel()
+	m.width, m.height = 120, 36
+	m.cli.Commands = []runner.Command{
+		{Words: []string{"app", "restart"}, Does: "restart it"},
+		{Words: []string{"app", "stop"}, Does: "stop it"},
+		{Words: []string{"server", "rm"}, Does: "remove it"},
+	}
+
+	m.openPalette()
+	m.View()
+	if len(m.hits.pickerRects) != 3 {
+		t.Fatalf("pickerRects = %d, want 3", len(m.hits.pickerRects))
+	}
+	staleHit := m.hits.pickerRects[2]
+	for _, r := range "restart" {
+		m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+	m.Update(tea.MouseClickMsg{X: staleHit.box.x + 1, Y: staleHit.box.y, Button: tea.MouseLeft})
+	if m.asking == nil || m.asking.title != "Commands" {
+		t.Fatalf("clicking stale picker row should be ignored, got asking=%+v", m.asking)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+
+	m.tab = appsTab
+	m.View()
+	if len(m.hits.subTabRects) != len(appSubTabNames) {
+		t.Fatalf("subTabRects = %d, want %d", len(m.hits.subTabRects), len(appSubTabNames))
+	}
+	m.selectTab(serversTab)
+	if len(m.hits.subTabRects) != 0 {
+		t.Fatalf("selectTab did not clear stale subTabRects: %d", len(m.hits.subTabRects))
+	}
+	m.hits.subTabRects = []subTabHit{{box: rect{x: 10, y: 5, w: 8, h: 1}, index: 5}}
+	m.Update(tea.MouseClickMsg{X: 11, Y: 5, Button: tea.MouseLeft})
+	if m.serverTab != serverOverviewSubTab {
+		t.Fatalf("out-of-range subTab click changed serverTab to %d", m.serverTab)
+	}
+}
+
+func TestMouseTallOverlayClipsHitRects(t *testing.T) {
+	m := testModel()
+	m.width, m.height = 100, 12
+	m.help = true
+	m.View()
+
+	topRows := 3
+	bodyRows := max(m.height-topRows-len(append([]string{"", ""}, m.keys(m.width-4)...)), 3)
+	maxY := topRows + bodyRows
+	if m.hits.overlayRect.y+m.hits.overlayRect.h > maxY {
+		t.Fatalf("overlayRect bottom %d exceeds body bottom %d", m.hits.overlayRect.y+m.hits.overlayRect.h, maxY)
+	}
+	if m.hits.helpDocsRect.h > 0 && m.hits.helpDocsRect.y >= maxY {
+		t.Fatalf("helpDocsRect y=%d not clipped below %d", m.hits.helpDocsRect.y, maxY)
+	}
+}

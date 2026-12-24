@@ -261,10 +261,12 @@ func (m *model) copyConfirmTarget() tea.Cmd {
 }
 
 func (m *model) ask(title string, part terminal.Part, then func() tea.Cmd) {
+	m.clearOverlayHits()
 	m.asking = &asking{title: title, part: part, then: then}
 }
 
 func (m *model) askPreview(title, preview, copyTarget string, part terminal.Part, then func() tea.Cmd) {
+	m.clearOverlayHits()
 	m.asking = &asking{title: title, preview: preview, copy: copyTarget, part: part, then: then}
 }
 
@@ -275,6 +277,7 @@ func (m *model) answer(msg tea.Msg) tea.Cmd {
 		return nil
 	}
 	m.asking = nil
+	m.clearOverlayHits()
 	cmd := asked.then()
 	m.askPending()
 	return cmd

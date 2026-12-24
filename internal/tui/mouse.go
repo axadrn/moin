@@ -5,8 +5,6 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-const pickerVisibleRows = 8
-
 type rect struct {
 	x, y, w, h int
 }
@@ -80,6 +78,22 @@ type hitMap struct {
 	helpDocsRect      rect
 }
 
+func (m *model) clearOverlayHits() {
+	m.hits.overlayRect = rect{}
+	m.hits.pickerRects = nil
+	m.hits.helpDocsRect = rect{}
+}
+
+func (m *model) clearPaneHits() {
+	m.hits.subTabRects = nil
+	m.hits.backupFilterRects = nil
+	m.hits.masterPane = rect{}
+	m.hits.detailPane = rect{}
+	m.hits.masterRects = nil
+	m.hits.actionRects = nil
+	m.clearOverlayHits()
+}
+
 func (m *model) clicked(msg tea.MouseClickMsg) tea.Cmd {
 	if msg.Button != tea.MouseLeft {
 		return nil
@@ -93,6 +107,7 @@ func (m *model) clicked(msg tea.MouseClickMsg) tea.Cmd {
 				return m.answer(tea.KeyPressMsg{Code: tea.KeyEscape})
 			case m.help:
 				m.help = false
+				m.clearOverlayHits()
 				return nil
 			case m.shown():
 				return m.backKey("")
@@ -102,15 +117,17 @@ func (m *model) clicked(msg tea.MouseClickMsg) tea.Cmd {
 			if p, ok := m.asking.part.(*terminal.Picker); ok {
 				for _, hit := range m.hits.pickerRects {
 					if hit.box.contains(x, y) {
-						first := max(p.Cursor-pickerVisibleRows+1, 0)
-						p.Cursor = first + hit.row
-						return m.answer(tea.KeyPressMsg{Code: tea.KeyEnter})
+						if p.PickVisible(hit.row) {
+							return m.answer(tea.KeyPressMsg{Code: tea.KeyEnter})
+						}
+						return nil
 					}
 				}
 			}
 		}
 		if m.help && m.hits.helpDocsRect.contains(x, y) {
 			m.help = false
+			m.clearOverlayHits()
 			return m.openDocs("")
 		}
 		return nil
@@ -130,21 +147,27 @@ func (m *model) clicked(msg tea.MouseClickMsg) tea.Cmd {
 		if hit.box.contains(x, y) {
 			switch m.tab {
 			case appsTab:
-				m.appTab = appSubTab(hit.index)
-				m.actionIdx = 0
-				return m.askTabData()
+				if hit.index >= 0 && hit.index < len(appSubTabNames) {
+					m.appTab = appSubTab(hit.index)
+					m.actionIdx = 0
+					return m.askTabData()
+				}
 			case serversTab:
-				m.serverTab = serverSubTab(hit.index)
-				m.actionIdx = 0
-				return m.askTabData()
+				if hit.index >= 0 && hit.index < len(serverSubTabNames) {
+					m.serverTab = serverSubTab(hit.index)
+					m.actionIdx = 0
+					return m.askTabData()
+				}
 			}
 		}
 	}
 
 	for _, hit := range m.hits.backupFilterRects {
 		if hit.box.contains(x, y) {
-			m.backupFilter = hit.index
-			m.message = terminal.Muted.Render("Backups filter: " + m.backupFilterName())
+			if hit.index >= 0 && hit.index < len(backupFilterNames) {
+				m.backupFilter = hit.index
+				m.message = terminal.Muted.Render("Backups filter: " + m.backupFilterName())
+			}
 			return nil
 		}
 	}

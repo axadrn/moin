@@ -1764,11 +1764,13 @@ templ CloudContent(cloud model.CloudView, selected string) {
 	{{ selectedSrv, hasSelectedSrv := findCloudServer(cloud.Servers, selected) }}
 	<div class="moin-split">
 		<aside class="moin-master" aria-label="Cloud menu" data-master-list>
+			<input type="search" class="moin-master-search" placeholder="Filter cloud…" autocomplete="off" data-master-filter/>
 			<div class="moin-master-group" data-master-group>
 				<a
 					href="/cloud"
 					class="moin-master-item"
 					data-master-item
+					data-search="account"
 					if !hasSelectedSrv {
 						aria-current="true"
 					}
@@ -1799,6 +1801,7 @@ templ CloudContent(cloud model.CloudView, selected string) {
 							href={ templ.SafeURL("/cloud?server=" + url.QueryEscape(srv.Name)) }
 							class="moin-master-item"
 							data-master-item
+							data-search={ strings.ToLower(srv.Name) }
 							if hasSelectedSrv && selectedSrv.Name == srv.Name {
 								aria-current="true"
 							}
@@ -2097,7 +2100,7 @@ templ confirmDangerButton(label string, spec confirmSpec) {
 }
 
 templ rowConfirmDangerButton(label string, spec confirmSpec) {
-	@components.Button(components.ButtonProps{Kind: components.Danger, Quiet: true, Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
+	@components.Button(components.ButtonProps{Kind: components.Danger, Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
 		{ label }
 	}
 }
@@ -2524,14 +2527,13 @@ func removeServerModal(server string) actionModal {
 	return actionModal{
 		Title:   "Remove " + server,
 		Note:    "This removes " + server + " from this computer only. Running apps on the server are untouched.",
-		Context: server,
 		Submit:  "Remove server",
 		Danger:  true,
 		Confirm: server,
 		Command: []string{"server", "rm"},
 		Fixed:   []string{"--server", server},
 		Fields: []modalField{
-			{Label: "Force remove (server is already gone)", Flag: "--force", Kind: "checkbox"},
+			{Label: "Force remove (apps still running or server gone)", Flag: "force", Kind: "checkbox"},
 		},
 	}
 }

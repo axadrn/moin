@@ -607,7 +607,7 @@
 
 .moin-docs-bar {
   position: sticky;
-  top: 4.25rem;
+  top: calc(3.5rem + env(safe-area-inset-top, 0px));
   z-index: 20;
   display: flex;
   align-items: center;
@@ -626,7 +626,6 @@
 }
 @media (min-width: 40rem) {
   .moin-docs-bar {
-    top: 4.75rem;
     margin-inline: calc(-1 * var(--gutter, 1.5rem));
     padding-inline: var(--gutter, 1.5rem);
   }

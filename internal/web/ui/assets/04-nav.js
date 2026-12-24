@@ -219,6 +219,9 @@ async function loadDetailPartial(url, options = {}) {
     syncMasterFromDetail();
     detailLazyAbort = new AbortController();
     loadLazyPartials(detailPane, detailLazyAbort.signal);
+    if (options.focusDetail) {
+      focusFirstDetailAction();
+    }
   } catch (err) {
     if (err.name === "AbortError" || detailAbort !== controller) return;
     clearDetailLoadingTimer();
@@ -341,9 +344,9 @@ function selectSubTabLink(link, push) {
   loadSubTabBody(subtabUrl, tab === "overview" ? "" : link.textContent?.trim());
 }
 
-function selectPartialLink(link, push) {
+function selectPartialLink(link, push, options = {}) {
   const partialUrl = link.dataset.partialUrl;
-  if (!partialUrl) return;
+  if (!partialUrl) return false;
   const nextServer = link.dataset.itemServer || "";
   const nextApp = link.dataset.itemApp || "";
   if (
@@ -353,7 +356,8 @@ function selectPartialLink(link, push) {
     !detailAbort &&
     !detailLoadFailed
   ) {
-    return;
+    if (options.focusDetail) focusFirstDetailAction();
+    return false;
   }
   const overviewUrl = withTabParam(partialUrl, "overview");
   setMasterCurrent(link);
@@ -368,7 +372,8 @@ function selectPartialLink(link, push) {
       link.getAttribute("href"),
     );
   }
-  loadDetailPartial(overviewUrl, { loadingLink: link });
+  loadDetailPartial(overviewUrl, { loadingLink: link, focusDetail: Boolean(options.focusDetail) });
+  return true;
 }
 
 function findMasterLink(server, app) {
