@@ -19,6 +19,11 @@ func TestPublicRoutes(t *testing.T) {
 		"/":                     http.StatusOK,
 		"/docs":                 http.StatusOK,
 		"/docs.md":              http.StatusOK,
+		"/docs/introduction.md": http.StatusOK,
+		"/docs/basics":          http.StatusOK,
+		"/docs/basics.md":       http.StatusOK,
+		"/docs/guides":          http.StatusOK,
+		"/docs/guides.md":       http.StatusOK,
 		"/docs/getting-started": http.StatusOK,
 		"/docs/interfaces":      http.StatusOK,
 		"/docs/security":        http.StatusOK,
@@ -60,7 +65,10 @@ func TestPublicRoutes(t *testing.T) {
 	}
 
 	for path, wantLocation := range map[string]string{
-		"/guides":              "/docs/guides/deploy-nextjs",
+		"/docs/":               "/docs",
+		"/docs/basics/":        "/docs/basics",
+		"/docs/guides/":        "/docs/guides",
+		"/guides":              "/docs/guides",
 		"/guides/deploy-astro": "/docs/guides/deploy-astro",
 		"/guides/postgres-sqlite-docker-backup-restore":      "/docs/backups",
 		"/guides/vps-no-open-ports":                          "/docs/security#no-open-ports",
@@ -85,42 +93,112 @@ func TestPublicRoutes(t *testing.T) {
 	if got := strings.Count(homeBody, `data-mode-toggle`); got != 1 {
 		t.Errorf("GET / rendered %d theme toggles, want 1 in navbar", got)
 	}
+	if !strings.Contains(homeBody, `class="moin-band-flow"`) {
+		t.Errorf("GET / did not render generous band flow spacing")
+	}
+	if !strings.Contains(homeBody, `Free year for contributors`) || strings.Contains(homeBody, `moin-pill-link`) {
+		t.Errorf("GET / did not render clean contributor card without pill link")
+	}
+	if !strings.Contains(homeBody, `href="/docs/guides"`) {
+		t.Errorf("GET / did not link All guides to /docs/guides")
+	}
+
+	for _, check := range []struct {
+		path      string
+		navLabel  string
+		canonical string
+		mdPath    string
+		nextHref  string
+	}{
+		{"/docs", "Docs", "https://moin.run/docs", "/docs/introduction.md", "/docs/getting-started"},
+		{"/docs/basics", "Basics", "https://moin.run/docs/basics", "/docs/basics/introduction.md", "/docs/basics/from-zero-to-live"},
+		{"/docs/guides", "Guides", "https://moin.run/docs/guides", "/docs/guides/introduction.md", "/docs/guides/deploy-nextjs"},
+	} {
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodGet, check.path, nil)
+		handler.ServeHTTP(rec, req)
+		body := rec.Body.String()
+		if rec.Code != http.StatusOK {
+			t.Errorf("GET %s = %d, want 200", check.path, rec.Code)
+		}
+		if !strings.Contains(body, `id="docs-nav"`) || !strings.Contains(body, `class="moin-sidebar moin-docs-nav"`) || !strings.Contains(body, `aria-current="page"`) {
+			t.Errorf("GET %s did not render shared sidebar docs layout with active page", check.path)
+		}
+		if !strings.Contains(body, `href="`+check.path+`" class="moin-tab" aria-current="page">`+check.navLabel+`</a>`) {
+			t.Errorf("GET %s did not mark navbar tab %q current", check.path, check.navLabel)
+		}
+		if !strings.Contains(body, `href="`+check.path+`" class="moin-sidebar-link" aria-current="page">`) {
+			t.Errorf("GET %s did not highlight Introduction in sidebar", check.path)
+		}
+		if !strings.Contains(body, `<h1 class="moin-title">Introduction</h1>`) {
+			t.Errorf("GET %s did not render Introduction heading", check.path)
+		}
+		if !strings.Contains(body, `class="moin-toc"`) {
+			t.Errorf("GET %s did not render shared right TOC", check.path)
+		}
+		if !strings.Contains(body, `rel="canonical" href="`+check.canonical+`"`) {
+			t.Errorf("GET %s did not canonicalize to %s", check.path, check.canonical)
+		}
+		if !strings.Contains(body, `type="text/markdown" href="`+check.mdPath+`"`) {
+			t.Errorf("GET %s did not advertise markdown path %s", check.path, check.mdPath)
+		}
+		if !strings.Contains(body, `href="`+check.nextHref+`"`) {
+			t.Errorf("GET %s missing next link to %s", check.path, check.nextHref)
+		}
+		if strings.Contains(body, `moin-docs-toc`) {
+			t.Errorf("GET %s rendered removed old right TOC class", check.path)
+		}
+		if strings.Contains(body, `moin-docs-tabs`) {
+			t.Errorf("GET %s rendered removed desktop docs tab bar", check.path)
+		}
+		if !strings.Contains(body, `moin-docs-sheet-tabs`) {
+			t.Errorf("GET %s did not render mobile sheet section tabs", check.path)
+		}
+		if got := strings.Count(body, `data-mode-toggle`); got != 1 {
+			t.Errorf("GET %s rendered %d theme toggles, want 1 in navbar", check.path, got)
+		}
+	}
 
 	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodGet, "/docs", nil)
+	req = httptest.NewRequest(http.MethodGet, "/docs/security", nil)
 	handler.ServeHTTP(rec, req)
-	body := rec.Body.String()
-	if !strings.Contains(body, `id="docs-nav"`) || !strings.Contains(body, `class="moin-sidebar moin-docs-nav"`) || !strings.Contains(body, `aria-current="page"`) {
-		t.Errorf("GET /docs did not render shared sidebar docs layout with active page")
+	secBody := rec.Body.String()
+	if strings.Contains(secBody, `data-level="3"`) {
+		t.Errorf("GET /docs/security rendered nested h3 items in TOC")
 	}
-	if !strings.Contains(body, `class="moin-toc"`) {
-		t.Errorf("GET /docs did not render shared right TOC")
-	}
-	if strings.Contains(body, `moin-docs-toc`) {
-		t.Errorf("GET /docs rendered removed old right TOC class")
-	}
-	if strings.Contains(body, `moin-docs-tabs`) {
-		t.Errorf("GET /docs rendered removed desktop docs tab bar")
-	}
-	if !strings.Contains(body, `moin-docs-sheet-tabs`) {
-		t.Errorf("GET /docs did not render mobile sheet section tabs")
-	}
-	if got := strings.Count(body, `data-mode-toggle`); got != 1 {
-		t.Errorf("GET /docs rendered %d theme toggles, want 1 in navbar", got)
-	}
-	if !strings.Contains(body, `rel="canonical" href="https://moin.run/docs/getting-started"`) {
-		t.Errorf("GET /docs did not canonicalize to /docs/getting-started")
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/catalog", nil)
+	handler.ServeHTTP(rec, req)
+	catalogBody := rec.Body.String()
+	for _, want := range []string{`moin-catalog-split`, `data-site-catalog-search`, `data-site-catalog-cat=""`, `data-site-catalog-section=`, `data-site-catalog-item`, `data-site-catalog-empty`} {
+		if !strings.Contains(catalogBody, want) {
+			t.Errorf("GET /catalog missing %q", want)
+		}
 	}
 
 	rec = httptest.NewRecorder()
 	req = httptest.NewRequest(http.MethodGet, "/sitemap.xml", nil)
 	handler.ServeHTTP(rec, req)
 	sitemap := rec.Body.String()
-	if strings.Contains(sitemap, "<loc>https://moin.run/docs</loc>") {
-		t.Errorf("sitemap.xml contains duplicate /docs entry alongside /docs/getting-started")
+	for _, want := range []string{
+		"<loc>https://moin.run/docs</loc>",
+		"<loc>https://moin.run/docs/basics</loc>",
+		"<loc>https://moin.run/docs/guides</loc>",
+		"<loc>https://moin.run/docs/getting-started</loc>",
+	} {
+		if !strings.Contains(sitemap, want) {
+			t.Errorf("sitemap.xml missing %s", want)
+		}
 	}
-	if !strings.Contains(sitemap, "<loc>https://moin.run/docs/getting-started</loc>") {
-		t.Errorf("sitemap.xml missing /docs/getting-started entry")
+	for _, unwanted := range []string{
+		"<loc>https://moin.run/docs/introduction</loc>",
+		"<loc>https://moin.run/docs/basics/introduction</loc>",
+		"<loc>https://moin.run/docs/guides/introduction</loc>",
+	} {
+		if strings.Contains(sitemap, unwanted) {
+			t.Errorf("sitemap.xml contains duplicate %s", unwanted)
+		}
 	}
 
 	rec = httptest.NewRecorder()

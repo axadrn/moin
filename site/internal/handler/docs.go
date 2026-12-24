@@ -30,34 +30,51 @@ func Docs(docs *service.Docs) http.HandlerFunc {
 			return
 		}
 		all, _ := docs.Pages()
-		if slug == "" {
-			if markdown {
-				writeMarkdown(w, docsIndexMarkdown(groups))
-				return
-			}
-			at := slices.IndexFunc(all, func(page *model.DocPage) bool { return page.Slug == "getting-started" })
-			if at < 0 && len(all) > 0 {
-				at = 0
-			}
-			if at < 0 {
-				NotFound(w, r)
-				return
-			}
-			render(w, r, pages.Docs(all[at], groups, nextInTab(docs, all[at])))
+		if slug == "" && markdown {
+			writeMarkdown(w, docsIndexMarkdown(groups))
 			return
 		}
-		at := slices.IndexFunc(all, func(page *model.DocPage) bool { return page.Slug == slug })
+		page := resolveDocPage(all, slug)
 		switch {
-		case at < 0 && markdown:
+		case page == nil && markdown:
 			http.Error(w, "Docs page not found", http.StatusNotFound)
-		case at < 0:
+		case page == nil:
 			NotFound(w, r)
 		case markdown:
-			writeMarkdown(w, all[at].Content)
+			writeMarkdown(w, page.Content)
 		default:
-			render(w, r, pages.Docs(all[at], groups, nextInTab(docs, all[at])))
+			render(w, r, pages.Docs(page, groups, nextInTab(docs, page)))
 		}
 	}
+}
+
+func resolveDocPage(all []*model.DocPage, slug string) *model.DocPage {
+	switch slug {
+	case "":
+		return findDocOrGroup(all, "introduction", "Docs")
+	case "basics":
+		return findDocOrGroup(all, "basics/introduction", "Basics")
+	case "guides":
+		return findDocOrGroup(all, "guides/introduction", "Guides")
+	default:
+		if at := slices.IndexFunc(all, func(page *model.DocPage) bool { return page.Slug == slug }); at >= 0 {
+			return all[at]
+		}
+		return nil
+	}
+}
+
+func findDocOrGroup(all []*model.DocPage, slug, group string) *model.DocPage {
+	if at := slices.IndexFunc(all, func(page *model.DocPage) bool { return page.Slug == slug }); at >= 0 {
+		return all[at]
+	}
+	if at := slices.IndexFunc(all, func(page *model.DocPage) bool { return page.Group == group && !page.Hidden }); at >= 0 {
+		return all[at]
+	}
+	if group == "Docs" && len(all) > 0 {
+		return all[0]
+	}
+	return nil
 }
 
 func nextInTab(docs *service.Docs, current *model.DocPage) *model.DocPage {

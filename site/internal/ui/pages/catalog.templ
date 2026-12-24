@@ -2,6 +2,7 @@ package pages
 
 import (
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/axadrn/moin/internal/build"
@@ -10,7 +11,24 @@ import (
 	"github.com/axadrn/moin/site/internal/ui/layouts"
 )
 
+type catalogSection struct {
+	Category string
+	Apps     []model.CatalogEntry
+}
+
+func catalogSections(entries []model.CatalogEntry) []catalogSection {
+	sections := make([]catalogSection, 0, len(model.CatalogCategories))
+	for _, category := range model.CatalogCategories {
+		apps := inCategory(entries, category)
+		if len(apps) > 0 {
+			sections = append(sections, catalogSection{Category: category, Apps: apps})
+		}
+	}
+	return sections
+}
+
 templ Catalog(entries []model.CatalogEntry) {
+	{{ sections := catalogSections(entries) }}
 	@layouts.Home(layouts.SEOProps{
 		Title:       "Self-host open source apps on your own server",
 		Description: "Umami, n8n, Grafana, Nextcloud, Vaultwarden and more on your own server with one command. Their databases backed up.",
@@ -19,18 +37,57 @@ templ Catalog(entries []model.CatalogEntry) {
 		<main class="moin-page">
 			<section class="moin-band">
 				@components.BandHead(components.BandHeadProps{Page: true, Title: "Catalog", Line: "Open source apps for your own server. One command each. Their databases backed up."})
-				for _, category := range model.CatalogCategories {
-					{{ apps := inCategory(entries, category) }}
-					if len(apps) > 0 {
-						@components.Card(components.CardProps{Title: category}) {
-							@components.List() {
-								for _, app := range apps {
-									@components.Item(components.ItemProps{Href: "/catalog/" + app.Slug, Lead: catalogIcon(app, false), Name: app.Name, Note: app.Pitch})
+				<div class="moin-split moin-catalog-split" data-site-catalog>
+					@components.Sidebar(components.SidebarProps{Label: "Catalog categories", Card: true}) {
+						<input type="search" class="moin-sidebar-search" placeholder="Filter apps…" aria-label="Filter catalog" autocomplete="off" data-site-catalog-search/>
+						@components.SidebarGroup(components.SidebarGroupProps{}) {
+							@components.SidebarLink(components.SidebarLinkProps{
+								Active: true,
+								Meta:   strconv.Itoa(len(entries)),
+								Attrs:  templ.Attributes{"data-site-catalog-cat": ""},
+							}) {
+								All
+							}
+							for _, section := range sections {
+								@components.SidebarLink(components.SidebarLinkProps{
+									Meta:  strconv.Itoa(len(section.Apps)),
+									Attrs: templ.Attributes{"data-site-catalog-cat": section.Category},
+								}) {
+									{ section.Category }
 								}
 							}
 						}
 					}
-				}
+					<div class="moin-detail">
+						for _, section := range sections {
+							<div data-site-catalog-section={ section.Category }>
+								@components.Card(components.CardProps{Title: section.Category}) {
+									@components.List() {
+										for _, app := range section.Apps {
+											@components.Item(components.ItemProps{
+												Href: "/catalog/" + app.Slug,
+												Lead: catalogIcon(app, false),
+												Name: app.Name,
+												Note: app.Pitch,
+												Attrs: templ.Attributes{
+													"data-site-catalog-item": "",
+													"data-search":            strings.ToLower(app.Name + " " + app.Pitch + " " + section.Category),
+												},
+											})
+										}
+									}
+								}
+							</div>
+						}
+						<div data-site-catalog-empty hidden>
+							@components.Card(components.CardProps{}) {
+								@components.Empty() {
+									No matching apps.
+								}
+							}
+						</div>
+					</div>
+				</div>
 				@components.More(components.MoreProps{Href: "/docs/catalog", Text: "How the catalog works"})
 			</section>
 			@HomeEnd()

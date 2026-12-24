@@ -167,26 +167,28 @@ templ homeAlert(title, text, at string) {
 templ HomeNobodyGetsIn() {
 	<section id="security" class="moin-band">
 		@components.BandHead(components.BandHeadProps{Title: "Why moin is safer than Dokploy and Coolify.", Line: "No dashboard holds a key to your server. Not even ours."})
-		@components.Card(components.CardProps{}) {
-			@homeRoads()
-			@homeRoadsTall()
-		}
-		@components.Compare(homeTrustCompare())
-		@marketing.Features() {
-			@marketing.Feature(marketing.FeatureProps{Icon: "shield", Title: "No open ports", Note: "Only 80 and 443. SSH closes after the first deploy."})
-			@marketing.Feature(marketing.FeatureProps{Icon: "route", Title: "SSH over Tailscale", Note: "In your tailnet, built in."})
-			@marketing.Feature(marketing.FeatureProps{Icon: "cloud", Title: "Cloudflare Tunnel", Note: "Visitors through a tunnel. No port at all."})
-			@marketing.Feature(marketing.FeatureProps{Icon: "ban", Title: "Nothing of moin listens", Note: "No port of its own. 0 bytes sent to us."})
-			@marketing.Feature(marketing.FeatureProps{Icon: "refresh", Title: "No surprise updates", Note: "Your server updates when you say so."})
-			@marketing.Feature(marketing.FeatureProps{Icon: "eye", Title: "A hacked " + build.Name + " cloud is harmless", Note: "It can read. It can't command."})
-		}
-		<div class="moin-row" data-gap="2" data-center data-wrap>
-			@components.Button(components.ButtonProps{Href: "/docs/security"}) {
-				Security in detail
+		<div class="moin-band-flow">
+			@components.Card(components.CardProps{}) {
+				@homeRoads()
+				@homeRoadsTall()
 			}
-			@components.Button(components.ButtonProps{Href: "/compare", Quiet: true}) {
-				Full comparison
+			@components.Compare(homeTrustCompare())
+			@marketing.Features() {
+				@marketing.Feature(marketing.FeatureProps{Icon: "shield", Title: "No open ports", Note: "Only 80 and 443. SSH closes after the first deploy."})
+				@marketing.Feature(marketing.FeatureProps{Icon: "route", Title: "SSH over Tailscale", Note: "In your tailnet, built in."})
+				@marketing.Feature(marketing.FeatureProps{Icon: "cloud", Title: "Cloudflare Tunnel", Note: "Visitors through a tunnel. No port at all."})
+				@marketing.Feature(marketing.FeatureProps{Icon: "ban", Title: "Nothing of moin listens", Note: "No port of its own. 0 bytes sent to us."})
+				@marketing.Feature(marketing.FeatureProps{Icon: "refresh", Title: "No surprise updates", Note: "Your server updates when you say so."})
+				@marketing.Feature(marketing.FeatureProps{Icon: "eye", Title: "A hacked " + build.Name + " cloud is harmless", Note: "It can read. It can't command."})
 			}
+			<div class="moin-row" data-gap="2" data-center data-wrap>
+				@components.Button(components.ButtonProps{Href: "/docs/security"}) {
+					Security in detail
+				}
+				@components.Button(components.ButtonProps{Href: "/compare", Quiet: true}) {
+					Full comparison
+				}
+			</div>
 		</div>
 	</section>
 }
@@ -263,7 +265,7 @@ templ homeGuides(guides []*model.DocPage) {
 				}
 			}
 		}
-		@components.More(components.MoreProps{Href: "/docs/guides/deploy-nextjs", Text: "All guides"})
+		@components.More(components.MoreProps{Href: "/docs/guides", Text: "All guides"})
 	</section>
 }
 

@@ -8,20 +8,9 @@ import (
 	"github.com/axadrn/moin/site/internal/service"
 )
 
-func Guides(docs *service.Docs) http.HandlerFunc {
+func Guides(_ *service.Docs) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		all, err := docs.Pages()
-		if err != nil {
-			renderError(w, "guides unavailable", err)
-			return
-		}
-		target := "/docs"
-		if at := slices.IndexFunc(all, func(page *model.DocPage) bool { return page.Slug == "guides/deploy-nextjs" }); at >= 0 {
-			target = "/docs/" + all[at].Slug
-		} else if at := slices.IndexFunc(all, func(page *model.DocPage) bool { return page.Group == "Guides" }); at >= 0 {
-			target = "/docs/" + all[at].Slug
-		}
-		http.Redirect(w, r, target, http.StatusMovedPermanently)
+		http.Redirect(w, r, "/docs/guides", http.StatusMovedPermanently)
 	}
 }
 

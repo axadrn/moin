@@ -21,11 +21,14 @@ import (
 const GitHubURL = "https://github.com/" + model.Repo
 
 func navLinks(path string) []components.BarLink {
+	isBasics := path == "/docs/basics" || strings.HasPrefix(path, "/docs/basics/")
+	isGuides := path == "/docs/guides" || strings.HasPrefix(path, "/docs/guides/")
+	isDocs := (path == "/docs" || strings.HasPrefix(path, "/docs/")) && !isBasics && !isGuides
 	return []components.BarLink{
-		{Label: "Docs", Href: "/docs", Current: strings.HasPrefix(path, "/docs") && !strings.HasPrefix(path, "/docs/basics") && !strings.HasPrefix(path, "/docs/guides")},
-		{Label: "Basics", Href: "/docs/basics/from-zero-to-live", Current: strings.HasPrefix(path, "/docs/basics")},
-		{Label: "Guides", Href: "/docs/guides/deploy-nextjs", Current: strings.HasPrefix(path, "/docs/guides")},
-		{Label: "Catalog", Href: "/catalog", Current: strings.HasPrefix(path, "/catalog")},
+		{Label: "Docs", Href: "/docs", Current: isDocs},
+		{Label: "Basics", Href: "/docs/basics", Current: isBasics},
+		{Label: "Guides", Href: "/docs/guides", Current: isGuides},
+		{Label: "Catalog", Href: "/catalog", Current: path == "/catalog" || strings.HasPrefix(path, "/catalog/")},
 		{Label: "Pricing", Href: "/#pricing"},
 	}
 }
@@ -67,7 +70,7 @@ func Navbar() templ.Component {
 			var templ_7745c5c3_Var3 string
 			templ_7745c5c3_Var3, templ_7745c5c3_Err = templruntime.NewAttributeExpression(build.Name + " home").Resolve(ctx)
 			if templ_7745c5c3_Err != nil {
-				return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/layouts/navbar.templ`, Line: 27, Col: 77}
+				return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/layouts/navbar.templ`, Line: 30, Col: 77}
 			}
 			_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ_7745c5c3_Var3)
 			if templ_7745c5c3_Err != nil {
@@ -238,7 +241,7 @@ func Navbar() templ.Component {
 					var templ_7745c5c3_Var10 string
 					templ_7745c5c3_Var10, templ_7745c5c3_Err = templ.JoinStringErrs(stars)
 					if templ_7745c5c3_Err != nil {
-						return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/layouts/navbar.templ`, Line: 56, Col: 12}
+						return templ.Error{Err: templ_7745c5c3_Err, FileName: `site/internal/ui/layouts/navbar.templ`, Line: 59, Col: 12}
 					}
 					_, templ_7745c5c3_Err = templ_7745c5c3_Buffer.WriteString(templ.EscapeString(templ_7745c5c3_Var10))
 					if templ_7745c5c3_Err != nil {

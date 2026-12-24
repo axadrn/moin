@@ -97,3 +97,45 @@ if (killPage && killDock && "IntersectionObserver" in window) {
   watch(killPage.querySelector("[data-kill-sum]"), "total");
   watch(document.getElementById("swaps"), "swaps");
 }
+
+const catalogRoot = document.querySelector("[data-site-catalog]");
+if (catalogRoot) {
+  const searchInput = catalogRoot.querySelector("[data-site-catalog-search]");
+  const catButtons = [...catalogRoot.querySelectorAll("[data-site-catalog-cat]")];
+  const sections = [...catalogRoot.querySelectorAll("[data-site-catalog-section]")];
+  const emptyState = catalogRoot.querySelector("[data-site-catalog-empty]");
+  let activeCat = "";
+
+  const filterCatalog = () => {
+    const words = (searchInput?.value || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+    let shown = 0;
+    for (const section of sections) {
+      const cat = section.dataset.siteCatalogSection || "";
+      const catMatch = !activeCat || cat === activeCat;
+      let visibleInSection = 0;
+      for (const item of section.querySelectorAll("[data-site-catalog-item]")) {
+        const text = item.dataset.search || "";
+        const match = catMatch && words.every((word) => text.includes(word));
+        item.hidden = !match;
+        if (match) visibleInSection++;
+      }
+      section.hidden = visibleInSection === 0;
+      shown += visibleInSection;
+    }
+    if (emptyState) emptyState.hidden = shown > 0;
+  };
+
+  for (const button of catButtons) {
+    button.addEventListener("click", () => {
+      activeCat = button.dataset.siteCatalogCat || "";
+      for (const other of catButtons) {
+        const on = other === button;
+        if (on) other.setAttribute("aria-current", "true");
+        else other.removeAttribute("aria-current");
+        other.toggleAttribute("data-active", on);
+      }
+      filterCatalog();
+    });
+  }
+  searchInput?.addEventListener("input", filterCatalog);
+}

@@ -23,8 +23,8 @@ type docsTab struct {
 
 var docsTabs = []docsTab{
 	{Name: "Docs", Href: "/docs"},
-	{Name: "Basics", Href: "/docs/basics/from-zero-to-live"},
-	{Name: "Guides", Href: "/docs/guides/deploy-nextjs"},
+	{Name: "Basics", Href: "/docs/basics"},
+	{Name: "Guides", Href: "/docs/guides"},
 }
 
 func Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) templ.Component {
@@ -390,20 +390,29 @@ func activeTabPages(groups []model.DocGroup, tab string) []*model.DocPage {
 }
 
 func docsPageURL(page *model.DocPage) string {
-	if page == nil || page.Slug == "" {
+	if page == nil || page.Slug == "" || page.Slug == "introduction" {
 		return "/docs"
+	}
+	if page.Slug == "basics/introduction" {
+		return "/docs/basics"
+	}
+	if page.Slug == "guides/introduction" {
+		return "/docs/guides"
 	}
 	return "/docs/" + page.Slug
 }
 
 func docsMarkdownURL(page *model.DocPage) string {
-	return docsPageURL(page) + ".md"
+	if page == nil || page.Slug == "" {
+		return "/docs.md"
+	}
+	return "/docs/" + page.Slug + ".md"
 }
 
 func docTOCItems(headings []model.DocHeading) []components.TOCItem {
 	items := make([]components.TOCItem, 0, len(headings))
 	for _, h := range headings {
-		if (h.Level != 2 && h.Level != 3) || h.ID == "" || h.Text == "" {
+		if h.Level != 2 || h.ID == "" || h.Text == "" {
 			continue
 		}
 		items = append(items, components.TOCItem{
