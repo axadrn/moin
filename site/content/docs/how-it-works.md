@@ -46,6 +46,8 @@ your computer (CLI, TUI, moin web)
 | `site/` | Marketing site, docs, guides, catalog, and error pages (`moin.run`) |
 | `cloud/` | Headless `moin cloud` API (`api.moin.run`) |
 | `catalog/` | Built-in open source app definitions (`app.md`, `compose.yml`) |
+| `scripts/e2e/` | Local throwaway-server E2E scripts (`run.sh`, `cloud.sh`, `starters.sh`) |
+| `.github/workflows/` | Three GitHub workflows: `test.yml` (`Test`), `site.yml` (`Publish Site`), `release.yml` (`Release`) |
 
 ## What a deploy does
 

@@ -49,3 +49,20 @@ tasks:
       - go build ./...
       - go vet ./...
       - go test -count=1 -race . ./internal/... ./site/... ./cloud/...
+
+  e2e:
+    desc: Run core E2E (CLI, web UI, TUI) on 2 Hetzner throwaway servers
+    env:
+      E2E_STARTERS: "0"
+    cmds:
+      - scripts/e2e/run.sh
+
+  e2e:cloud:
+    desc: Run moin cloud E2E on 2 Hetzner throwaway servers
+    cmds:
+      - scripts/e2e/cloud.sh
+
+  e2e:starters:
+    desc: Run starter guide E2E on 2 Hetzner throwaway servers
+    cmds:
+      - scripts/e2e/starters.sh
