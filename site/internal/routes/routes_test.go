@@ -78,7 +78,15 @@ func TestPublicRoutes(t *testing.T) {
 	}
 
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/docs", nil)
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	handler.ServeHTTP(rec, req)
+	homeBody := rec.Body.String()
+	if got := strings.Count(homeBody, `data-mode-toggle`); got != 1 {
+		t.Errorf("GET / rendered %d theme toggles, want 1 in navbar", got)
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/docs", nil)
 	handler.ServeHTTP(rec, req)
 	body := rec.Body.String()
 	if !strings.Contains(body, `id="docs-nav"`) || !strings.Contains(body, `aria-current="page"`) {
@@ -87,8 +95,14 @@ func TestPublicRoutes(t *testing.T) {
 	if strings.Contains(body, `moin-docs-toc`) {
 		t.Errorf("GET /docs rendered removed right TOC")
 	}
-	if !strings.Contains(body, `moin-docs-tabs`) {
-		t.Errorf("GET /docs did not render 3-tab switch")
+	if strings.Contains(body, `moin-docs-tabs`) {
+		t.Errorf("GET /docs rendered removed desktop docs tab bar")
+	}
+	if !strings.Contains(body, `moin-docs-sheet-tabs`) {
+		t.Errorf("GET /docs did not render mobile sheet section tabs")
+	}
+	if got := strings.Count(body, `data-mode-toggle`); got != 1 {
+		t.Errorf("GET /docs rendered %d theme toggles, want 1 in navbar", got)
 	}
 	if !strings.Contains(body, `rel="canonical" href="https://moin.run/docs/getting-started"`) {
 		t.Errorf("GET /docs did not canonicalize to /docs/getting-started")

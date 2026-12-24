@@ -227,7 +227,7 @@ func SearchPage(query string, hits []SiteHit) templ.Component {
 					}()
 				}
 				ctx = templ.InitializeContext(ctx)
-				templ_7745c5c3_Err = components.Field(components.FieldProps{Label: "Search", HideLabel: true, Input: components.InputProps{ID: "search-q", Name: "q", Type: "search", Value: query, Placeholder: "Search the docs and the catalog", Attrs: templ.Attributes{"autocomplete": "off", "spellcheck": "false"}}}).Render(ctx, templ_7745c5c3_Buffer)
+				templ_7745c5c3_Err = components.Field(components.FieldProps{Label: "Search", HideLabel: true, Input: components.InputProps{ID: "search-q", Name: "q", Type: "search", Icon: "search", Value: query, Placeholder: "Search the docs and the catalog", Attrs: templ.Attributes{"autocomplete": "off", "spellcheck": "false"}}}).Render(ctx, templ_7745c5c3_Buffer)
 				if templ_7745c5c3_Err != nil {
 					return templ_7745c5c3_Err
 				}

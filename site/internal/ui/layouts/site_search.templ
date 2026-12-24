@@ -52,22 +52,25 @@ templ SiteSearch() {
 			});
 			document.addEventListener("keydown", (event) => {
 				const ctrl = event.ctrlKey && !event.metaKey;
+				const key = event.key.toLowerCase();
 				if (!dialog().open) {
-					if ((event.key === "k" && (event.metaKey || event.ctrlKey)) || (event.key === "/" && !typing(event.target))) {
+					if ((key === "k" && (event.metaKey || event.ctrlKey)) || (event.key === "/" && !typing(event.target))) {
 						event.preventDefault();
 						open();
 					}
 					return;
 				}
-				if (event.target !== field()) return;
-				const down = event.key === "ArrowDown" || (ctrl && (event.key === "j" || event.key === "n"));
-				const up = event.key === "ArrowUp" || (ctrl && (event.key === "k" || event.key === "p"));
-				const list = options();
-				const at = list.findIndex((option) => option.getAttribute("aria-selected") === "true");
-				if ((event.key === "k" && event.metaKey) || event.key === "Escape") {
+				if ((key === "k" && (event.metaKey || event.ctrlKey)) || event.key === "Escape") {
 					event.preventDefault();
 					dialog().close();
-				} else if (down || up) {
+					return;
+				}
+				if (event.target !== field()) return;
+				const down = event.key === "ArrowDown" || (ctrl && (key === "j" || key === "n"));
+				const up = event.key === "ArrowUp" || (ctrl && key === "p");
+				const list = options();
+				const at = list.findIndex((option) => option.getAttribute("aria-selected") === "true");
+				if ((down || up) && list.length > 0) {
 					event.preventDefault();
 					pick(list[(at + (down ? 1 : -1) + list.length) % list.length]);
 				} else if (event.key === "Enter") {

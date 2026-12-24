@@ -1,5 +1,7 @@
 package marketing
 
+import "github.com/axadrn/moin/internal/ui/components"
+
 templ Receipt() {
 	<div class="moin-receipt">
 		<div class="moin-receipt-paper">
@@ -20,7 +22,7 @@ type TickProps struct {
 templ Tick(p TickProps) {
 	<label class="moin-tick" for={ p.ID }>
 		<input type="checkbox" id={ p.ID } checked?={ p.Checked } autocomplete="off" { p.Attrs... }/>
-		<span class="moin-tick-box" aria-hidden="true"><i class="moin-icon moin-icon-check"></i></span>
+		<span class="moin-tick-box" aria-hidden="true">@components.Icon("check")</span>
 		<span class="moin-tick-text"><span class="moin-tick-strike">{ p.Name }</span> <span class="moin-muted">{ p.Note }</span></span>
 		<span class="moin-tick-strike moin-digits">{ p.Value }</span>
 	</label>

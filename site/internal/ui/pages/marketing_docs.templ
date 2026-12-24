@@ -42,17 +42,9 @@ templ Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) {
 							@components.Icon("x")
 						}
 					</div>
-					<nav class="moin-docs-tabs" aria-label="Documentation sections">
-						for _, tab := range docsTabs {
-							<a
-								class="moin-docs-tab"
-								href={ templ.SafeURL(tab.Href) }
-								if tab.Name == activeDocsTab(page) {
-									aria-current="true"
-								}
-							>{ tab.Name }</a>
-						}
-					</nav>
+					<div class="moin-docs-sheet-tabs moin-only-phone">
+						@components.Tabs(components.TabsProps{Label: "Documentation sections", Tabs: docsSectionTabs(page)})
+					</div>
 					<nav class="moin-docs-list">
 						<ul class="moin-docs-links">
 							for _, item := range activeTabPages(groups, activeDocsTab(page)) {
@@ -97,6 +89,19 @@ templ Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) {
 			</div>
 		</main>
 	}
+}
+
+func docsSectionTabs(page *model.DocPage) []components.Tab {
+	active := activeDocsTab(page)
+	tabs := make([]components.Tab, 0, len(docsTabs))
+	for _, tab := range docsTabs {
+		tabs = append(tabs, components.Tab{
+			Label:  tab.Name,
+			Href:   tab.Href,
+			Active: tab.Name == active,
+		})
+	}
+	return tabs
 }
 
 func activeDocsTab(page *model.DocPage) string {
