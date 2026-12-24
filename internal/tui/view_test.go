@@ -70,6 +70,7 @@ func testModel() *model {
 			Reported: "1m ago",
 			Domains: []state.CloudDomainView{
 				{Name: "stats.example.com", State: "up", OK: true, StatusCode: 200, Checked: "18s ago"},
+				{Name: "www.stats.example.com", State: "up", OK: true, StatusCode: 200, Checked: "19s ago"},
 				{Name: "blog.example.com", State: "up", OK: true, Checked: "22s ago"},
 				{Name: "down.example.com", State: "down: HTTP 500", OK: false, StatusCode: 500, Checked: "10s ago"},
 			},
@@ -139,29 +140,48 @@ func TestUnifiedViewsAndFooter(t *testing.T) {
 		}
 
 		m.tab = cloudTab
+		m.selectedCloud = ""
 		cloudScreen := ansi.Strip(m.View().Content)
 		cloudText := ansi.Strip(strings.Join(m.cloudFacts(sz.w), "\n"))
-		for _, want := range []string{"Account & Plan", "owner@example.com", "Pro", "Outages & alerts"} {
+		for _, want := range []string{"Account & Plan", "owner@example.com", "Pro", "Connected servers"} {
 			if !strings.Contains(cloudScreen, want) {
 				t.Errorf("%dx%d Cloud view missing %q", sz.w, sz.h, want)
 			}
 		}
 		for _, want := range []string{
-			"Account & Plan", "owner@example.com", "Pro", "14d retention",
-			"Outages & alerts", "down.example.com", "old.example.com",
-			"Monitored servers & domains", "prod-01", "stats.example.com", "200 · 18s ago",
-			"blog.example.com", "up · 22s ago", "down: HTTP 500 · 10s ago",
-			"Cloud backups", "umami",
+			"Account & Plan", "owner@example.com", "Pro", "14d lock",
+			"Connected servers", "prod-01", "1 down · 3 sites",
+			"Outages", "down.example.com", "old.example.com",
+			"Locked off-site backups", "Stored copies", "Databases", "14 days",
 		} {
 			if !strings.Contains(cloudText, want) {
-				t.Errorf("%dx%d Cloud facts missing %q", sz.w, sz.h, want)
+				t.Errorf("%dx%d Cloud account facts missing %q:\n%s", sz.w, sz.h, want, cloudText)
 			}
+		}
+		if strings.Contains(cloudText, "www.stats.example.com") {
+			t.Errorf("%dx%d Cloud account view must not dump raw domains", sz.w, sz.h)
 		}
 		if strings.Contains(cloudText, "/cloud/billing") {
 			t.Errorf("%dx%d Cloud view must not show raw /cloud/billing link", sz.w, sz.h)
 		}
 		if strings.Index(cloudText, "down.example.com") > strings.Index(cloudText, "old.example.com") {
 			t.Errorf("%dx%d Cloud view did not list active outage before resolved outage", sz.w, sz.h)
+		}
+
+		m.selectedCloud = "prod-01"
+		srvCloudText := ansi.Strip(strings.Join(m.cloudFacts(sz.w), "\n"))
+		for _, want := range []string{
+			"prod-01 · Silence alerts", "Heartbeat", "Sites checked",
+			"Uptime alerts", "stats.example.com + www", "200 · 18s ago",
+			"blog.example.com", "up · 22s ago", "down: HTTP 500 · 10s ago",
+			"Outages", "Locked off-site backups",
+		} {
+			if !strings.Contains(srvCloudText, want) {
+				t.Errorf("%dx%d Cloud server facts missing %q:\n%s", sz.w, sz.h, want, srvCloudText)
+			}
+		}
+		if strings.Contains(srvCloudText, "www.stats.example.com") {
+			t.Errorf("%dx%d Cloud server view must group www onto apex row:\n%s", sz.w, sz.h, srvCloudText)
 		}
 	}
 }
@@ -271,9 +291,9 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 	m.tab = backupsTab
 	assertHas("Backups", labels(), []string{"Filter: All", "Back up", "Restore", "Download"})
 	m.cycleBackupFilter()
-	assertHas("Backups bucket", labels(), []string{"Filter: Bucket"})
+	assertHas("Backups bucket", labels(), []string{"Filter: Your S3"})
 	m.cycleBackupFilter()
-	assertHas("Backups cloud", labels(), []string{"Filter: Cloud"})
+	assertHas("Backups cloud", labels(), []string{"Filter: Cloud (locked)"})
 	m.cycleBackupFilter()
 	assertHas("Backups all", labels(), []string{"Filter: All"})
 
@@ -281,7 +301,10 @@ func TestDetailActionsCRUDParity(t *testing.T) {
 	assertHas("Catalog", labels(), []string{"Umami"})
 
 	m.tab = cloudTab
-	assertHas("Cloud", labels(), []string{"Connect server", "Disconnect server", "Billing", "Logout"})
+	m.selectedCloud = ""
+	assertHas("Cloud account", labels(), []string{"Billing", "Open Backups", "Sign out"})
+	m.selectedCloud = "prod-01"
+	assertHas("Cloud server", labels(), []string{"Open server", "Disconnect", "Open Backups"})
 }
 
 func TestAppFactsShowsPendingRestartLineAndButton(t *testing.T) {

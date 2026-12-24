@@ -421,7 +421,7 @@ func (m *model) catalogRows(width int) []listRow {
 
 func (m *model) cloudRows(width int) []listRow {
 	rows := []listRow{
-		m.rowTarget(m.selectedCloud == "", terminal.Spread("Account", cloudBadge(m.cloud, m.cloudLoaded), max(width-2, 10)), width, rowTarget{kind: rowCloud, cloud: ""}),
+		m.rowTarget(m.selectedCloud == "", terminal.Spread("Account & Plan", cloudBadge(m.cloud, m.cloudLoaded), max(width-2, 10)), width, rowTarget{kind: rowCloud, cloud: ""}),
 	}
 	if len(m.cloud.Servers) > 0 || len(m.servers) > 0 {
 		var srvRows []listRow
@@ -431,10 +431,13 @@ func (m *model) cloudRows(width int) []listRow {
 					continue
 				}
 				tag := terminal.Muted.Render("off")
-				if s.Error != "" {
+				switch {
+				case s.Silent:
+					tag = terminal.Failed("silent")
+				case s.Error != "":
 					tag = terminal.Failed("err")
-				} else if s.Cloud {
-					tag = terminal.Done("on")
+				case s.Cloud:
+					tag = terminal.Done("live")
 				}
 				srvRows = append(srvRows, m.rowTarget(m.selectedCloud == s.Name, terminal.Spread(s.Name, tag, max(width-2, 10)), width, rowTarget{kind: rowCloud, cloud: s.Name}))
 			}
@@ -445,7 +448,7 @@ func (m *model) cloudRows(width int) []listRow {
 				}
 				tag := terminal.Muted.Render("off")
 				if s.answered && s.status.Cloud {
-					tag = terminal.Done("on")
+					tag = terminal.Done("live")
 				}
 				srvRows = append(srvRows, m.rowTarget(m.selectedCloud == s.name, terminal.Spread(s.name, tag, max(width-2, 10)), width, rowTarget{kind: rowCloud, cloud: s.name}))
 			}
@@ -458,46 +461,20 @@ func (m *model) cloudRows(width int) []listRow {
 	return rows
 }
 
-func cloudDomainNote(d state.CloudDomainView) string {
-	checked := d.Checked
-	if checked == "" && !d.CheckedAt.IsZero() {
-		checked = human.Ago(d.CheckedAt, time.Now())
-	}
-	label := d.State
-	if d.OK {
-		if d.StatusCode > 0 {
-			label = strconv.Itoa(d.StatusCode)
-		} else if label == "" {
-			label = "up"
-		}
-	} else {
-		if label == "" {
-			if d.StatusCode > 0 {
-				label = "HTTP " + strconv.Itoa(d.StatusCode)
-			} else {
-				label = "down"
-			}
-		} else if d.StatusCode > 0 && !strings.Contains(label, strconv.Itoa(d.StatusCode)) {
-			label += " (" + strconv.Itoa(d.StatusCode) + ")"
-		}
-	}
-	if checked != "" {
-		if label == "" {
-			return checked
-		}
-		return label + " · " + checked
-	}
-	return label
-}
-
 func cloudBadge(c state.CloudView, loaded bool) string {
 	switch {
 	case !loaded:
 		return terminal.Muted.Render("…")
 	case c.SignedIn:
-		return terminal.Done("on")
+		if c.TrialDaysLeft > 0 {
+			return terminal.Done(strconv.Itoa(c.TrialDaysLeft) + "d trial")
+		}
+		if c.Plan != "" {
+			return terminal.Done(c.Plan)
+		}
+		return terminal.Done("active")
 	default:
-		return terminal.Muted.Render("off")
+		return terminal.Muted.Render("signed out")
 	}
 }
 
@@ -1119,13 +1096,21 @@ func (m *model) catalogPane(width int) []listRow {
 }
 
 func (m *model) cloudFacts(width int) []string {
+	if !m.cloudLoaded {
+		return []string{
+			terminal.Bold.Render(build.Name + " cloud"),
+			rule(width),
+			"",
+			terminal.Spinner(m.frame) + " Checking " + build.Name + " cloud…",
+		}
+	}
+	if srv, ok := m.selectedCloudServer(); ok {
+		return m.cloudServerFacts(srv, width)
+	}
 	lines := []string{
-		terminal.Bold.Render(build.Name + " cloud"),
+		terminal.Bold.Render(build.Name + " cloud · Account & Plan"),
 		rule(width),
 		"",
-	}
-	if !m.cloudLoaded {
-		return append(lines, terminal.Spinner(m.frame)+" Checking "+build.Name+" cloud…")
 	}
 	if m.cloud.Error != "" {
 		lines = append(lines, terminal.Failed(m.cloud.Error), "")
@@ -1135,10 +1120,11 @@ func (m *model) cloudFacts(width int) []string {
 		plan := m.cloud.Plan
 		if m.cloud.TrialDaysLeft > 0 {
 			plan = fmt.Sprintf("Trial, %d days left", m.cloud.TrialDaysLeft)
+		} else if plan == "" {
+			plan = "active"
 		}
 		lines = append(lines,
-			fact("Status", terminal.Done("signed in")),
-			fact("Email", m.cloud.Mail),
+			fact("Signed in as", m.cloud.Mail),
 			fact("Plan", plan),
 		)
 		used := m.cloud.StorageBytes
@@ -1152,9 +1138,9 @@ func (m *model) cloudFacts(width int) []string {
 		if limit > 0 {
 			storage := human.Size(float64(used)) + " / " + human.Size(float64(limit))
 			if m.cloud.KeepBackups > 0 {
-				storage += terminal.Muted.Render(fmt.Sprintf(" · %dd retention", m.cloud.KeepBackups))
+				storage += terminal.Muted.Render(fmt.Sprintf(" · %dd lock", m.cloud.KeepBackups))
 			}
-			lines = append(lines, fact("Storage", storage))
+			lines = append(lines, fact("Locked storage", storage))
 		}
 	} else {
 		msg := m.cloud.Message
@@ -1163,97 +1149,134 @@ func (m *model) cloudFacts(width int) []string {
 		}
 		lines = append(lines, terminal.Wrap(terminal.Muted.Render(msg), width)...)
 	}
-	lines = append(lines, "", terminal.Bold.Render("Outages & alerts"))
-	if len(m.cloud.Outages) == 0 {
-		lines = append(lines, terminal.Muted.Render("No active outages."))
-	} else {
-		now := time.Now()
-		ordered := make([]state.CloudOutageView, 0, len(m.cloud.Outages))
-		for _, o := range m.cloud.Outages {
-			if o.Active {
-				ordered = append(ordered, o)
-			}
-		}
-		for _, o := range m.cloud.Outages {
-			if !o.Active {
-				ordered = append(ordered, o)
-			}
-		}
-		for _, o := range ordered {
-			target := o.Server
-			if o.Domain != "" {
-				target = o.Domain + " (" + o.Server + ")"
-			}
-			detail := target
-			if o.Reason != "" {
-				detail += " · " + o.Reason
-			}
-			if !o.StartedAt.IsZero() {
-				if !o.Active && o.EndedAt != nil && !o.EndedAt.IsZero() {
-					detail += " (" + human.Duration(o.EndedAt.Sub(o.StartedAt)) + ")"
-				} else {
-					detail += " (" + human.Ago(o.StartedAt, now) + ")"
-				}
-			}
-			if o.Active {
-				lines = append(lines, terminal.Hang(terminal.Failed(""), detail, width)...)
-			} else {
-				lines = append(lines, terminal.Hang(terminal.Done("resolved"), detail, width)...)
-			}
-		}
-	}
-	lines = append(lines, "", terminal.Bold.Render("Monitored servers & domains"))
+	lines = append(lines, "", terminal.Bold.Render("Connected servers"))
 	if len(m.cloud.Servers) == 0 {
 		lines = append(lines, terminal.Muted.Render("No servers added yet."))
 	} else {
-		var rows [][]string
+		rows := make([][]string, 0, len(m.cloud.Servers))
 		for _, s := range m.cloud.Servers {
-			st := terminal.Muted.Render("off")
-			switch {
-			case s.Error != "":
-				st = terminal.Failed(s.Error)
-			case s.Silent:
-				st = terminal.Failed(s.State)
-			case s.Cloud:
-				label := "on"
-				if s.State != "" {
-					label = s.State
-				} else if s.Reported != "" {
-					label = "last report " + s.Reported
-				}
-				st = terminal.Done(label)
-			}
-			rows = append(rows, []string{s.Name, st})
-			for _, d := range s.Domains {
-				note := cloudDomainNote(d)
-				domState := terminal.Failed(note)
-				if d.OK {
-					domState = terminal.Done(note)
-				}
-				rows = append(rows, []string{"  " + d.Name, domState})
-			}
+			rows = append(rows, []string{
+				s.Name,
+				cloudServerStatusText(s),
+				terminal.Muted.Render(state.CloudDomainSummary(s.Domains)),
+			})
 		}
-		lines = append(lines, strings.Split(terminal.Table(nil, rows, width), "\n")...)
+		lines = append(lines, strings.Split(terminal.Table([]string{"SERVER", "HEARTBEAT", "UPTIME"}, rows, width), "\n")...)
 	}
-	lines = append(lines, "", terminal.Bold.Render("Cloud backups"))
-	if len(m.cloud.Backups) == 0 {
-		lines = append(lines, terminal.Muted.Render("No backups stored in "+build.Name+" cloud yet."))
+	lines = append(lines, cloudOutagesLines(m.cloud.Outages, "All clear. Every server and site is up.", width)...)
+	if m.cloud.SignedIn {
+		lines = append(lines, cloudBackupsSummaryLines(m.cloud.Backups, m.cloud.KeepBackups, width)...)
+	}
+	return lines
+}
+
+func (m *model) cloudServerFacts(srv state.CloudServerView, width int) []string {
+	grouped := state.GroupCloudDomains(srv.Domains)
+	lines := []string{
+		terminal.Bold.Render(srv.Name + " · Silence alerts"),
+		rule(width),
+		"",
+	}
+	if m.cloud.Error != "" {
+		lines = append(lines, terminal.Failed(m.cloud.Error), "")
+	}
+	lines = append(lines, terminal.Wrap(terminal.Muted.Render("Reports to "+build.Name+" cloud every minute. If this server dies or loses network, you get alerted within minutes."), width)...)
+	lines = append(lines, "", fact("Heartbeat", cloudServerStatusText(srv)))
+	if srv.Version != "" {
+		lines = append(lines, fact("Version", srv.Version))
+	}
+	lines = append(lines, fact("Sites checked", strconv.Itoa(len(grouped))))
+	lines = append(lines, "", terminal.Bold.Render("Uptime alerts"))
+	lines = append(lines, terminal.Wrap(terminal.Muted.Render("Checked every minute from outside your server. Alerts you if a site stops answering."), width)...)
+	if len(grouped) == 0 {
+		lines = append(lines, terminal.Muted.Render("No public sites on this server yet."))
 	} else {
-		now := time.Now()
-		var rows [][]string
-		for _, b := range m.cloud.Backups {
-			what := b.App
-			if b.Database != "" {
-				what += " (" + b.Database + ")"
+		rows := make([][]string, 0, len(grouped))
+		for _, dom := range grouped {
+			name := dom.Name
+			if dom.HasWWW {
+				name += " " + terminal.Muted.Render("+ www")
 			}
-			when := ""
-			if !b.At.IsZero() {
-				when = human.Ago(b.At, now)
+			status := terminal.Failed(dom.Note)
+			if dom.OK {
+				status = terminal.Done(dom.Note)
 			}
-			rows = append(rows, []string{what, b.Server, terminal.Muted.Render(human.Size(float64(b.Size))), terminal.Muted.Render(when)})
+			rows = append(rows, []string{name, status})
 		}
-		lines = append(lines, strings.Split(terminal.Table([]string{"APP", "SERVER", "SIZE", "WHEN"}, rows, width), "\n")...)
+		lines = append(lines, strings.Split(terminal.Table([]string{"SITE", "LAST CHECK"}, rows, width), "\n")...)
 	}
+	lines = append(lines, cloudOutagesLines(state.FilterCloudOutages(m.cloud.Outages, srv.Name), "All clear. No outages on "+srv.Name+".", width)...)
+	lines = append(lines, cloudBackupsSummaryLines(state.FilterCloudBackups(m.cloud.Backups, srv.Name), m.cloud.KeepBackups, width)...)
+	return lines
+}
+
+func cloudServerStatusText(s state.CloudServerView) string {
+	switch {
+	case s.Error != "":
+		return terminal.Failed(s.Error)
+	case s.Silent:
+		return terminal.Failed(state.CloudServerState(s))
+	case s.Cloud:
+		return terminal.Done(state.CloudServerState(s))
+	default:
+		return terminal.Muted.Render("not connected")
+	}
+}
+
+func cloudOutagesLines(outages []state.CloudOutageView, emptyText string, width int) []string {
+	lines := []string{"", terminal.Bold.Render("Outages")}
+	if len(outages) == 0 {
+		return append(lines, terminal.Muted.Render(emptyText))
+	}
+	now := time.Now()
+	ordered := make([]state.CloudOutageView, 0, len(outages))
+	for _, o := range outages {
+		if o.Active {
+			ordered = append(ordered, o)
+		}
+	}
+	for _, o := range outages {
+		if !o.Active {
+			ordered = append(ordered, o)
+		}
+	}
+	for _, o := range ordered {
+		target := o.Server
+		if o.Domain != "" {
+			target = o.Domain + " (" + o.Server + ")"
+		}
+		detail := target
+		if o.Reason != "" {
+			detail += " · " + o.Reason
+		}
+		if !o.StartedAt.IsZero() {
+			if !o.Active && o.EndedAt != nil && !o.EndedAt.IsZero() {
+				detail += " (" + human.Duration(o.EndedAt.Sub(o.StartedAt)) + ")"
+			} else {
+				detail += " (" + human.Ago(o.StartedAt, now) + ")"
+			}
+		}
+		if o.Active {
+			lines = append(lines, terminal.Hang(terminal.Failed(""), detail, width)...)
+		} else {
+			lines = append(lines, terminal.Hang(terminal.Done("resolved"), detail, width)...)
+		}
+	}
+	return lines
+}
+
+func cloudBackupsSummaryLines(backups []state.CloudBackupView, keepDays, width int) []string {
+	lockDays := keepDays
+	if lockDays <= 0 {
+		lockDays = 14
+	}
+	lines := []string{"", terminal.Bold.Render("Locked off-site backups")}
+	lines = append(lines, terminal.Wrap(terminal.Muted.Render("Encrypted database copies stored in "+build.Name+" cloud that even root on your server cannot delete. View and restore every backup in the Backups tab."), width)...)
+	lines = append(lines,
+		fact("Stored copies", strconv.Itoa(len(backups))),
+		fact("Databases", strconv.Itoa(state.CountCloudBackupApps(backups))),
+		fact("Lock period", strconv.Itoa(lockDays)+" days"),
+	)
 	return lines
 }
 

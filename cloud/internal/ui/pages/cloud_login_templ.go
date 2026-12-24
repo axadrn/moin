@@ -881,7 +881,7 @@ func CloudDone() templ.Component {
 				}()
 			}
 			ctx = templ.InitializeContext(ctx)
-			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "<h1 class=\"moin-title\">All set</h1><p class=\"moin-text moin-muted\">All set — you can close this tab and return to your terminal.</p>")
+			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 27, "<h1 class=\"moin-title\">All set</h1><p class=\"moin-text moin-muted\">You can close this tab and return to your terminal.</p>")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}

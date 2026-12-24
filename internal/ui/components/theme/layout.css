@@ -366,7 +366,10 @@
     width: min(100% - 2rem, 24rem);
     margin-inline: auto;
     padding-block: var(--space-8) 4rem;
+    text-align: center;
   }
   .moin-auth-main :is(.moin-button, .moin-input, .moin-command) { width: 100%; }
-  .moin-auth-main > :is(h1, p) { text-align: center; text-wrap: balance; }
+  .moin-auth-main :is(h1, p) { text-align: center; text-wrap: balance; }
+  .moin-auth-main .moin-field { text-align: left; }
+  .moin-auth-main .moin-expand > summary { justify-content: center; }
 }

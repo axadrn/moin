@@ -44,8 +44,8 @@ type AuthProps struct {
 templ Auth(p AuthProps) {
 	<div class="moin-auth">
 		<header class="moin-page moin-row">
-			<a href="/" class="moin-row" aria-label={ build.Name + " home" }>
-				@Wordmark(WordmarkProps{Mark: true})
+			<a href={ templ.SafeURL("https://" + build.Name + ".run") } class="moin-row" aria-label={ build.Name + " home" } title={ build.Name }>
+				@BrandMark("1.375rem")
 			</a>
 		</header>
 		<main class="moin-auth-main">
