@@ -97,7 +97,7 @@ func sshCommand(ctx context.Context, server, line string, tty bool) *exec.Cmd {
 		if dir := sshControlPath(); dir != "" {
 			args = append(args,
 				"-o", "ControlMaster=auto",
-				"-o", "ControlPersist=60",
+				"-o", "ControlPersist=300",
 				"-o", "ControlPath="+filepath.Join(dir, "%C"),
 				"-o", "ServerAliveInterval=15",
 				"-o", "ServerAliveCountMax=3",

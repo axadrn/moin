@@ -186,7 +186,8 @@ In the terminal UI the same lines show on the Servers tab.
 | --- | --- | --- |
 | `moin server` | Your servers, the moin version on each and whether it reports to moin cloud. An outdated server says `outdated`, with `moin update`. `--json` prints JSON. | `moin server --json` |
 | `moin server add <user@host>` | Add a server: `user@host`, an IP, a tailnet name or a name from `~/.ssh/config`. Added by its tailnet name, moin keeps its `100.x.y.z` address. A server with moin says its name. A server with an older moin gets this CLI's version after a yes (`--yes` in a script). One with a newer moin needs `moin update` first. A new one gets moin after a yes (`--yes` in a script) and a [name](#names) (`--name my-server`). The name stays. It starts with no app: [a server without apps](/docs/security#a-server-without-apps). | `moin server add root@203.0.113.7 --name web-1` |
-| `moin server rm` | Take a server off your list. Nothing changes on it. It asks first (`--yes` in a script). | `moin server rm --server web-1` |
+| `moin server rm` | Take a server off your list. Nothing changes on it. Stops while apps still run or the server is unreachable. It asks first (`--yes` in a script). | `moin server rm --server web-1` |
+| `moin server rm --force` | Forget a server even if apps still run or it is unreachable. | `moin server rm --server web-1 --force` |
 | `moin server secure` | SSH only over Tailscale. The web through a Cloudflare Tunnel. A firewall for the rest. [Security](/docs/security) | `moin server secure --server web-1` |
 | `moin server secure --tunnel off` | The web on ports 80 and 443 again. Not through the tunnel. | `moin server secure --tunnel off --server web-1` |
 | `moin server update` | Put this CLI's version on only this server. `moin update` does every server. | `moin server update --server web-1` |
