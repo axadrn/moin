@@ -59,6 +59,7 @@ func TestHandlerCSS(t *testing.T) {
 	for _, want := range []string{
 		"@layer moin-theme, moin-layout, moin-components;",
 		"--radius: 0px",
+		"--page-max: 78rem",
 		".moin-button",
 		".moin-kbd",
 		".moin-tabs",
@@ -222,10 +223,13 @@ func TestSharedComponentsRender(t *testing.T) {
 		t.Fatalf("render TOC: %v", err)
 	}
 	tocHTML := buf.String()
-	for _, want := range []string{`class="moin-toc"`, `aria-label="On this page"`, `href="#overview"`, `data-level="3"`} {
+	for _, want := range []string{`class="moin-toc"`, `aria-label="On this page"`, `href="#overview"`, `href="#details"`} {
 		if !strings.Contains(tocHTML, want) {
 			t.Errorf("TOC HTML missing %q", want)
 		}
+	}
+	if strings.Contains(tocHTML, "data-level") {
+		t.Errorf("TOC HTML should not emit data-level: %s", tocHTML)
 	}
 
 	buf.Reset()

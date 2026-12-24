@@ -81,7 +81,6 @@
   }
 
   .moin-docs-page {
-    max-width: 78rem;
     padding-block: 1.5rem 6rem;
   }
   @media (min-width: 64rem) {

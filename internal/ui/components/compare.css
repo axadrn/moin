@@ -44,10 +44,6 @@
   .moin-compare-text { display: flex; flex-direction: column; align-items: center; gap: 2px; }
   .moin-compare-what { display: none; }
   .moin-compare-text:not(:has(.moin-small)) { display: none; }
-  .moin-compare .moin-mark:not([data-kind="yes"]) {
-    border-color: var(--border);
-    color: var(--muted-foreground);
-  }
   .moin-compare-col[data-featured] {
     position: relative;
     isolation: isolate;

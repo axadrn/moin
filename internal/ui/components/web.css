@@ -1,6 +1,6 @@
 @layer moin-components {
-  .moin-web-shell .moin-page {
-    max-width: 82rem;
+  .moin-web-shell {
+    --page-max: 82rem;
   }
   .moin-web-shell .moin-content {
     padding-block: var(--space-5) 4.5rem;

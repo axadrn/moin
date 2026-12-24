@@ -57,15 +57,14 @@
     gap: var(--space-2);
     height: 2rem;
     padding-inline: var(--space-4);
-    border: 1px solid var(--border);
     border-radius: var(--radius-pill);
-    background: var(--card);
+    background: var(--muted);
     font-size: 0.875rem;
     font-weight: 600;
-    transition: background-color var(--fast) var(--ease), gap var(--fast) var(--ease);
+    transition: background-color var(--fast) var(--ease);
   }
-  .moin-pill:hover { background: var(--hover); gap: var(--space-3); }
-  .moin-pill:focus-visible { outline: none; border-color: var(--foreground); box-shadow: var(--focus); }
+  .moin-pill:hover { background: color-mix(in oklab, var(--muted) 70%, transparent); }
+  .moin-pill:focus-visible { outline: none; box-shadow: var(--focus); }
 
   .moin-mark {
     display: inline-flex;
@@ -83,11 +82,11 @@
     color: var(--primary-foreground);
   }
   .moin-mark[data-kind="part"] {
-    border: 1px solid color-mix(in oklab, var(--foreground) 30%, transparent);
+    background: var(--muted);
     color: var(--muted-foreground);
   }
   .moin-mark[data-kind="no"] {
-    border: 1px solid color-mix(in oklab, var(--failed) 55%, transparent);
+    background: color-mix(in oklab, var(--failed) 14%, transparent);
     color: var(--failed-text);
   }
   .moin-mark > .moin-icon { width: 0.75rem; height: 0.75rem; }

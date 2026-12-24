@@ -42,9 +42,6 @@
     outline: none;
     transition: color var(--fast) var(--ease), border-color var(--fast) var(--ease);
   }
-  .moin-toc-link[data-level="3"] {
-    padding-inline-start: var(--space-5);
-  }
   .moin-toc-link:hover {
     color: var(--foreground);
   }

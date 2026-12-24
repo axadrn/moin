@@ -1,7 +1,5 @@
 package components
 
-import "strconv"
-
 type TOCItem struct {
 	ID    string
 	Text  string
@@ -19,7 +17,7 @@ templ TOC(p TOCProps) {
 			<p class="moin-toc-title">{ tocTitle(p.Title) }</p>
 			<nav class="moin-toc-list">
 				for _, item := range p.Items {
-					<a class="moin-toc-link" href={ templ.SafeURL("#" + item.ID) } data-level={ strconv.Itoa(item.Level) }>{ item.Text }</a>
+					<a class="moin-toc-link" href={ templ.SafeURL("#" + item.ID) }>{ item.Text }</a>
 				}
 			</nav>
 		</aside>

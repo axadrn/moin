@@ -34,6 +34,7 @@
     --space-5: 1.25rem;
     --space-6: 1.5rem;
     --space-8: 2rem;
+    --space-10: 2.5rem;
 
     --radius: 0px;
     --radius-sm: calc(var(--radius) * 0.5);
@@ -50,6 +51,7 @@
     --press: calc(var(--press-size) * 1rem);
     --row: calc(4rem * var(--density));
     --pad: calc(1.5rem * var(--density));
+    --page-max: 78rem;
 
     --fast: 120ms;
     --ease: cubic-bezier(0.2, 0, 0, 1);
