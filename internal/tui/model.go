@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -72,6 +73,9 @@ type model struct {
 	focusDetail   bool
 	actionIdx     int
 	backupFilter  int
+	filter        string
+	filtering     bool
+	hits          hitMap
 
 	servers        []server
 	selected       appKey
@@ -185,12 +189,24 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.asking != nil {
 			return m, m.answer(msg)
 		}
+		if m.filtering {
+			m.filter += strings.TrimRight(msg.Content, "\r\n")
+			m.keepFilteredSelection()
+			return m, m.askTabData()
+		}
+	case tea.MouseClickMsg:
+		return m, m.clicked(msg)
+	case tea.MouseWheelMsg:
+		return m, m.wheeled(msg)
 	case tea.KeyPressMsg:
 		if m.asking != nil {
 			if m.asking.copy != "" && msg.String() == "ctrl+y" {
 				return m, m.copyConfirmTarget()
 			}
 			return m, m.answer(msg)
+		}
+		if m.filtering {
+			return m, m.filterPressed(msg)
 		}
 		return m, m.pressed(msg.String())
 	case tickMsg:
@@ -354,12 +370,133 @@ func (m *model) selection() (appKey, bool) {
 	return m.selected, ok
 }
 
+func (m *model) matchesFilter(parts ...string) bool {
+	q := strings.TrimSpace(strings.ToLower(m.filter))
+	if q == "" {
+		return true
+	}
+	for _, p := range parts {
+		if strings.Contains(strings.ToLower(p), q) {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *model) filteredApps() []appKey {
+	var keys []appKey
+	for _, srv := range m.servers {
+		if srv.err != nil {
+			continue
+		}
+		for _, app := range srv.status.Apps {
+			if !m.matchesFilter(app.Name, srv.name, app.Catalog) {
+				continue
+			}
+			keys = append(keys, appKey{srv.name, app.Name})
+		}
+	}
+	return keys
+}
+
+func (m *model) filteredServers() []server {
+	var out []server
+	for _, srv := range m.servers {
+		if !m.matchesFilter(srv.name, srv.status.Version) {
+			continue
+		}
+		out = append(out, srv)
+	}
+	return out
+}
+
+func (m *model) filteredCatalogInCategory(cat string) []state.CatalogEntry {
+	var out []state.CatalogEntry
+	for _, entry := range m.catalogInCategory(cat) {
+		if !m.matchesFilter(entry.Name, entry.Title, entry.Category, entry.Pitch) {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return out
+}
+
+func (m *model) filteredCatalogCategories() []string {
+	all := m.catalogCategories()
+	if strings.TrimSpace(m.filter) == "" {
+		return all
+	}
+	out := []string{""}
+	for _, cat := range all[1:] {
+		if len(m.filteredCatalogInCategory(cat)) > 0 {
+			out = append(out, cat)
+		}
+	}
+	return out
+}
+
+func (m *model) filteredCloudItems() []string {
+	items := []string{""}
+	if len(m.cloud.Servers) > 0 {
+		for _, s := range m.cloud.Servers {
+			if m.matchesFilter(s.Name) {
+				items = append(items, s.Name)
+			}
+		}
+	} else {
+		for _, s := range m.servers {
+			if m.matchesFilter(s.name) {
+				items = append(items, s.name)
+			}
+		}
+	}
+	return items
+}
+
+func (m *model) keepFilteredSelection() {
+	switch m.tab {
+	case serversTab:
+		srvs := m.filteredServers()
+		if len(srvs) == 0 {
+			return
+		}
+		for _, s := range srvs {
+			if s.name == m.selectedServer {
+				return
+			}
+		}
+		m.selectedServer = srvs[0].name
+		m.serverTab = serverOverviewSubTab
+	case catalogTab:
+		cats := m.filteredCatalogCategories()
+		if !slices.Contains(cats, m.selectedCat) {
+			m.selectedCat = ""
+		}
+	case cloudTab:
+		items := m.filteredCloudItems()
+		if !slices.Contains(items, m.selectedCloud) {
+			m.selectedCloud = ""
+		}
+	default:
+		keys := m.filteredApps()
+		if len(keys) == 0 {
+			return
+		}
+		if slices.Contains(keys, m.selected) {
+			return
+		}
+		m.selected = keys[0]
+		m.appTab = appOverviewSubTab
+	}
+}
+
 func (m *model) move(step int) {
 	m.actionIdx = 0
 	switch m.tab {
 	case serversTab:
-		names := make([]string, len(m.servers))
-		for i, server := range m.servers {
+		srvs := m.filteredServers()
+		names := make([]string, len(srvs))
+		for i, server := range srvs {
 			names[i] = server.name
 		}
 		next := moved(names, m.selectedServer, step)
@@ -368,20 +505,11 @@ func (m *model) move(step int) {
 			m.serverTab = serverOverviewSubTab
 		}
 	case catalogTab:
-		m.selectedCat = moved(m.catalogCategories(), m.selectedCat, step)
+		m.selectedCat = moved(m.filteredCatalogCategories(), m.selectedCat, step)
 	case cloudTab:
-		items := []string{""}
-		for _, s := range m.cloud.Servers {
-			items = append(items, s.Name)
-		}
-		if len(items) == 1 {
-			for _, s := range m.servers {
-				items = append(items, s.name)
-			}
-		}
-		m.selectedCloud = moved(items, m.selectedCloud, step)
+		m.selectedCloud = moved(m.filteredCloudItems(), m.selectedCloud, step)
 	default:
-		next := moved(m.apps(), m.selected, step)
+		next := moved(m.filteredApps(), m.selected, step)
 		if next != m.selected {
 			m.selected = next
 			m.appTab = appOverviewSubTab

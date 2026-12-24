@@ -29,6 +29,7 @@ func vbar(focused bool) string {
 }
 
 func (m *model) View() tea.View {
+	m.hits = hitMap{}
 	margin := 2
 	if m.width < 60 {
 		margin = 1
@@ -38,7 +39,7 @@ func (m *model) View() tea.View {
 
 	head := []string{
 		"",
-		padSide + m.header(cw),
+		padSide + m.header(cw, margin),
 		padSide + rule(cw),
 	}
 	topRows := len(head)
@@ -46,7 +47,7 @@ func (m *model) View() tea.View {
 	bodyRows := max(m.height-topRows-len(foot), 3)
 
 	var body []string
-	for _, line := range m.splitBody(cw, bodyRows) {
+	for _, line := range m.splitBody(cw, bodyRows, margin, topRows) {
 		body = append(body, padSide+line)
 	}
 	for len(body) < bodyRows {
@@ -55,9 +56,23 @@ func (m *model) View() tea.View {
 	body = body[:bodyRows]
 
 	screen := strings.Join(append(head, body...), "\n")
-	if overlay := m.overlay(bodyRows); overlay != "" {
-		x := max((m.width-lipgloss.Width(overlay))/2, 0)
-		y := topRows + max((bodyRows-lipgloss.Height(overlay))/2, 0)
+	if overlay, meta := m.overlay(bodyRows); overlay != "" {
+		ow := lipgloss.Width(overlay)
+		oh := lipgloss.Height(overlay)
+		x := max((m.width-ow)/2, 0)
+		y := topRows + max((bodyRows-oh)/2, 0)
+		m.hits.overlayRect = rect{x: x, y: y, w: ow, h: oh}
+		if meta.pickerCount > 0 {
+			for r := range meta.pickerCount {
+				m.hits.pickerRects = append(m.hits.pickerRects, pickerHit{
+					box: rect{x: x + 2, y: y + 3 + meta.pickerStartLine + r, w: max(ow-4, 1), h: 1},
+					row: r,
+				})
+			}
+		}
+		if meta.helpDocsLine >= 0 {
+			m.hits.helpDocsRect = rect{x: x + 2, y: y + 3 + meta.helpDocsLine, w: max(ow-4, 1), h: 1}
+		}
 		screen = lipgloss.NewCompositor(
 			lipgloss.NewLayer(screen),
 			lipgloss.NewLayer(overlay).X(x).Y(y).Z(1),
@@ -81,11 +96,16 @@ func (m *model) View() tea.View {
 	}
 	view := tea.NewView(strings.Join(lines, "\n"))
 	view.AltScreen = true
+	view.MouseMode = tea.MouseModeCellMotion
 	return view
 }
 
-func (m *model) header(width int) string {
-	return terminal.Spread(terminal.Mark.Render(build.Name)+"   "+m.tabs(), m.summary(), width)
+func (m *model) header(width, margin int) string {
+	prefix := terminal.Mark.Render(build.Name) + "   "
+	m.recordTabHits(tabNames, margin+lipgloss.Width(prefix), 1, margin+width, func(i int, box rect) {
+		m.hits.tabRects = append(m.hits.tabRects, tabHit{box: box, tab: tab(i)})
+	})
+	return terminal.Spread(prefix+m.tabs(), m.summary(), width)
 }
 
 func (m *model) summary() string {
@@ -113,37 +133,100 @@ func (m *model) summary() string {
 	return terminal.Badge(terminal.StatusOK, "all good")
 }
 
-var activeTabStyle = lipgloss.NewStyle().Bold(true).Underline(true)
+func activeTabStyle() lipgloss.Style {
+	return lipgloss.NewStyle().Background(terminal.Line).Bold(true).Padding(0, 1)
+}
+
+func inactiveTabStyle() lipgloss.Style {
+	return terminal.Muted.Padding(0, 1)
+}
 
 func tabRow(names []string, active int) string {
+	activeStyle := activeTabStyle()
+	inactiveStyle := inactiveTabStyle()
 	parts := make([]string, 0, len(names))
 	for index, name := range names {
 		if index == active {
-			parts = append(parts, activeTabStyle.Render(name))
+			parts = append(parts, activeStyle.Render(name))
 			continue
 		}
-		parts = append(parts, terminal.Muted.Render(name))
+		parts = append(parts, inactiveStyle.Render(name))
 	}
-	return strings.Join(parts, "  ")
+	return strings.Join(parts, " ")
+}
+
+func (m *model) recordTabHits(names []string, startX, y, maxX int, emit func(index int, box rect)) {
+	x := startX
+	for i, name := range names {
+		w := lipgloss.Width(name) + 2
+		if x >= maxX {
+			break
+		}
+		clipped := min(w, maxX-x)
+		if clipped > 0 {
+			emit(i, rect{x: x, y: y, w: clipped, h: 1})
+		}
+		x += w + 1
+	}
 }
 
 func (m *model) tabs() string {
 	return tabRow(tabNames, int(m.tab))
 }
 
-func (m *model) splitBody(cw, rows int) []string {
+func (m *model) recordDetailRowHit(row listRow, x, y, width int) {
+	switch row.target.kind {
+	case rowSubTab:
+		var names []string
+		switch m.tab {
+		case appsTab:
+			names = appSubTabNames
+		case serversTab:
+			names = serverSubTabNames
+		}
+		m.recordTabHits(names, x, y, x+width, func(i int, box rect) {
+			m.hits.subTabRects = append(m.hits.subTabRects, subTabHit{box: box, index: i})
+		})
+	case rowBackupFilter:
+		tabsW := lipgloss.Width(tabRow(backupFilterNames, m.backupFilter))
+		startX := max(x+width-tabsW, x)
+		m.recordTabHits(backupFilterNames, startX, y, x+width, func(i int, box rect) {
+			m.hits.backupFilterRects = append(m.hits.backupFilterRects, backupFilterHit{box: box, index: i})
+		})
+	case rowAction:
+		m.hits.actionRects = append(m.hits.actionRects, actionHit{
+			box:       rect{x: x, y: y, w: width, h: 1},
+			actionIdx: row.target.actionIdx,
+		})
+	}
+}
+
+func (m *model) splitBody(cw, rows, margin, topRows int) []string {
 	var out []string
 	if cw < 68 {
-		var lines []string
+		var visible []listRow
 		if m.focusDetail {
-			lines = scrolled(m.sidePane(cw), rows)
+			m.hits.detailPane = rect{x: margin, y: topRows, w: cw, h: rows}
+			visible = scrolledRows(m.sidePane(cw), rows)
+			for i, row := range visible {
+				m.recordDetailRowHit(row, margin, topRows+i, cw)
+			}
 		} else {
-			lines = scrolled(m.listLines(cw), rows)
+			m.hits.masterPane = rect{x: margin, y: topRows, w: cw, h: rows}
+			visible = scrolledRows(m.listLines(cw), rows)
+			for i, row := range visible {
+				if row.target.kind != rowNone {
+					m.hits.masterRects = append(m.hits.masterRects, masterHit{
+						box:    rect{x: margin, y: topRows + i, w: cw, h: 1},
+						target: row.target,
+					})
+				}
+			}
 		}
 		for i := range rows {
 			line := ""
-			if i < len(lines) {
-				line = terminal.Fit(lines[i], cw)
+			if i < len(visible) {
+				line = terminal.Fit(visible[i].text, cw)
 			}
 			out = append(out, line)
 		}
@@ -152,17 +235,33 @@ func (m *model) splitBody(cw, rows int) []string {
 	leftW := min(max(cw*36/100, 24), 40)
 	sep := " " + vbar(m.focusDetail) + "  "
 	rightW := max(cw-leftW-3, 16)
+	rightX := margin + leftW + lipgloss.Width(sep)
 
-	list := scrolled(m.listLines(leftW), rows)
-	side := scrolled(m.sidePane(rightW), rows)
+	m.hits.masterPane = rect{x: margin, y: topRows, w: leftW, h: rows}
+	m.hits.detailPane = rect{x: rightX, y: topRows, w: rightW, h: rows}
+
+	list := scrolledRows(m.listLines(leftW), rows)
+	side := scrolledRows(m.sidePane(rightW), rows)
+
+	for i, row := range list {
+		if row.target.kind != rowNone {
+			m.hits.masterRects = append(m.hits.masterRects, masterHit{
+				box:    rect{x: margin, y: topRows + i, w: leftW, h: 1},
+				target: row.target,
+			})
+		}
+	}
+	for i, row := range side {
+		m.recordDetailRowHit(row, rightX, topRows+i, rightW)
+	}
 
 	for i := range rows {
 		l, r := "", ""
 		if i < len(list) {
-			l = list[i]
+			l = list[i].text
 		}
 		if i < len(side) {
-			r = side[i]
+			r = side[i].text
 		}
 		out = append(out, terminal.Pad(terminal.Fit(l, leftW), leftW)+sep+terminal.Fit(r, rightW))
 	}
@@ -172,16 +271,32 @@ func (m *model) splitBody(cw, rows int) []string {
 type listRow struct {
 	text     string
 	selected bool
+	target   rowTarget
+}
+
+func (m *model) filterBarRows(width int) []listRow {
+	if !m.filtering && m.filter == "" {
+		return nil
+	}
+	var text string
+	if m.filtering {
+		cursor := terminal.Mark.UnsetPadding().Render(" ")
+		text = terminal.Accent.Render("/") + " " + m.filter + cursor
+	} else {
+		text = terminal.Muted.Render("/ "+m.filter) + "  " + terminal.Dim.Render("esc clears")
+	}
+	return []listRow{{text: terminal.Fit(text, width)}, {text: rule(width)}}
 }
 
 func (m *model) listLines(width int) []listRow {
+	prefix := m.filterBarRows(width)
 	switch m.tab {
 	case serversTab:
-		return m.serverRows(width)
+		return append(prefix, m.serverRows(width)...)
 	case catalogTab:
-		return m.catalogRows(width)
+		return append(prefix, m.catalogRows(width)...)
 	case cloudTab:
-		return m.cloudRows(width)
+		return append(prefix, m.cloudRows(width)...)
 	}
 	nameWidth := 0
 	for _, key := range m.apps() {
@@ -190,7 +305,19 @@ func (m *model) listLines(width int) []listRow {
 	nameWidth = min(nameWidth, max(width-18, 8))
 	var rows []listRow
 	change := m.changeRun()
+	filtering := strings.TrimSpace(m.filter) != ""
 	for _, server := range m.servers {
+		var matchedApps []daemon.AppStatus
+		if server.err == nil {
+			for _, app := range server.status.Apps {
+				if m.matchesFilter(app.Name, server.name, app.Catalog) {
+					matchedApps = append(matchedApps, app)
+				}
+			}
+		}
+		if filtering && len(matchedApps) == 0 && !m.matchesFilter(server.name) {
+			continue
+		}
 		head := terminal.Muted.Bold(true).Render(server.name)
 		switch {
 		case !server.answered:
@@ -205,10 +332,7 @@ func (m *model) listLines(width int) []listRow {
 		if server.answered && server.err == nil && len(server.status.Apps) == 0 {
 			rows = append(rows, listRow{text: "  " + terminal.Dim.Render("no apps yet")})
 		}
-		for _, app := range server.status.Apps {
-			if server.err != nil {
-				break
-			}
+		for _, app := range matchedApps {
 			key := appKey{server.name, app.Name}
 			name := terminal.Pad(terminal.Fit(app.Name, nameWidth), nameWidth)
 			stateText := appState(app)
@@ -231,20 +355,24 @@ func (m *model) listLines(width int) []listRow {
 					stateText = appState(app) + "  " + terminal.Warning.Render(label)
 				}
 			}
-			rows = append(rows, m.row(key == m.selected, name+"  "+stateText, width))
+			rows = append(rows, m.rowTarget(key == m.selected, name+"  "+stateText, width, rowTarget{kind: rowApp, app: key}))
 		}
 	}
-	return rows
+	if filtering && len(rows) == 0 {
+		rows = append(rows, listRow{text: terminal.Muted.Render("No matching apps.")})
+	}
+	return append(prefix, rows...)
 }
 
 func (m *model) serverRows(width int) []listRow {
+	srvs := m.filteredServers()
 	nameWidth := 0
 	for _, server := range m.servers {
 		nameWidth = max(nameWidth, lipgloss.Width(server.name))
 	}
 	nameWidth = min(nameWidth, max(width-18, 8))
 	var rows []listRow
-	for _, s := range m.servers {
+	for _, s := range srvs {
 		sv := m.serverView(s)
 		var tags []string
 		switch {
@@ -262,48 +390,61 @@ func (m *model) serverRows(width int) []listRow {
 				tags = append(tags, terminal.Warning.Render("ssh:22"))
 			}
 		}
-		rows = append(rows, m.row(s.name == m.selectedServer, terminal.Pad(terminal.Fit(s.name, nameWidth), nameWidth)+"  "+strings.Join(tags, " "), width))
+		rows = append(rows, m.rowTarget(s.name == m.selectedServer, terminal.Pad(terminal.Fit(s.name, nameWidth), nameWidth)+"  "+strings.Join(tags, " "), width, rowTarget{kind: rowServer, server: s.name}))
+	}
+	if len(rows) == 0 && strings.TrimSpace(m.filter) != "" {
+		rows = append(rows, listRow{text: terminal.Muted.Render("No matching servers.")})
 	}
 	return rows
 }
 
 func (m *model) catalogRows(width int) []listRow {
 	var rows []listRow
-	for _, cat := range m.catalogCategories() {
+	for _, cat := range m.filteredCatalogCategories() {
 		label := cat
 		if label == "" {
 			label = "All"
 		}
-		count := strconv.Itoa(len(m.catalogInCategory(cat)))
-		rows = append(rows, m.row(cat == m.selectedCat, terminal.Spread(label, terminal.Muted.Render(count), max(width-2, 10)), width))
+		count := strconv.Itoa(len(m.filteredCatalogInCategory(cat)))
+		rows = append(rows, m.rowTarget(cat == m.selectedCat, terminal.Spread(label, terminal.Muted.Render(count), max(width-2, 10)), width, rowTarget{kind: rowCatalogCat, cat: cat}))
 	}
 	return rows
 }
 
 func (m *model) cloudRows(width int) []listRow {
 	rows := []listRow{
-		m.row(m.selectedCloud == "", terminal.Spread("Account", cloudBadge(m.cloud, m.cloudLoaded), max(width-2, 10)), width),
+		m.rowTarget(m.selectedCloud == "", terminal.Spread("Account", cloudBadge(m.cloud, m.cloudLoaded), max(width-2, 10)), width, rowTarget{kind: rowCloud, cloud: ""}),
 	}
 	if len(m.cloud.Servers) > 0 || len(m.servers) > 0 {
-		rows = append(rows, listRow{}, listRow{text: terminal.Muted.Bold(true).Render("Servers")})
+		var srvRows []listRow
 		if len(m.cloud.Servers) > 0 {
 			for _, s := range m.cloud.Servers {
+				if !m.matchesFilter(s.Name) {
+					continue
+				}
 				tag := terminal.Muted.Render("off")
 				if s.Error != "" {
 					tag = terminal.Failed("err")
 				} else if s.Cloud {
 					tag = terminal.Done("on")
 				}
-				rows = append(rows, m.row(m.selectedCloud == s.Name, terminal.Spread(s.Name, tag, max(width-2, 10)), width))
+				srvRows = append(srvRows, m.rowTarget(m.selectedCloud == s.Name, terminal.Spread(s.Name, tag, max(width-2, 10)), width, rowTarget{kind: rowCloud, cloud: s.Name}))
 			}
 		} else {
 			for _, s := range m.servers {
+				if !m.matchesFilter(s.name) {
+					continue
+				}
 				tag := terminal.Muted.Render("off")
 				if s.answered && s.status.Cloud {
 					tag = terminal.Done("on")
 				}
-				rows = append(rows, m.row(m.selectedCloud == s.name, terminal.Spread(s.name, tag, max(width-2, 10)), width))
+				srvRows = append(srvRows, m.rowTarget(m.selectedCloud == s.name, terminal.Spread(s.name, tag, max(width-2, 10)), width, rowTarget{kind: rowCloud, cloud: s.name}))
 			}
+		}
+		if len(srvRows) > 0 {
+			rows = append(rows, listRow{}, listRow{text: terminal.Muted.Bold(true).Render("Servers")})
+			rows = append(rows, srvRows...)
 		}
 	}
 	return rows
@@ -352,11 +493,11 @@ func cloudBadge(c state.CloudView, loaded bool) string {
 	}
 }
 
-func (m *model) row(selected bool, text string, width int) listRow {
+func (m *model) rowTarget(selected bool, text string, width int, target rowTarget) listRow {
 	if selected && m.focusDetail {
-		return listRow{text: terminal.Fit(terminal.Muted.Render(terminal.SymbolSelected)+" "+text, width), selected: true}
+		return listRow{text: terminal.Fit(terminal.Muted.Render(terminal.SymbolSelected)+" "+text, width), selected: true, target: target}
 	}
-	return listRow{text: terminal.Fit(terminal.Row(text, selected), width), selected: selected}
+	return listRow{text: terminal.Fit(terminal.Row(text, selected), width), selected: selected, target: target}
 }
 
 func plainRows(lines []string) []listRow {
@@ -375,7 +516,7 @@ func (m *model) actionRows(actions []detailAction, width int) []listRow {
 	if m.focusDetail {
 		head = terminal.Bold.Render("Actions")
 	} else {
-		head += "  " + terminal.Dim.Render("enter / → to select")
+		head += "  " + terminal.Dim.Render("enter to select")
 	}
 	rows := []listRow{{}, {text: rule(width)}, {text: head}}
 	widest := 0
@@ -398,12 +539,13 @@ func (m *model) actionRows(actions []detailAction, width int) []listRow {
 		rows = append(rows, listRow{
 			text:     terminal.Fit(terminal.Row(text, selected), width),
 			selected: selected,
+			target:   rowTarget{kind: rowAction, actionIdx: i},
 		})
 	}
 	return rows
 }
 
-func scrolled(rows []listRow, room int) []string {
+func scrolledRows(rows []listRow, room int) []listRow {
 	if room <= 0 {
 		return nil
 	}
@@ -413,17 +555,14 @@ func scrolled(rows []listRow, room int) []string {
 			first = index - room + 1
 		}
 	}
-	lines := make([]string, 0, min(len(rows)-first, room))
-	for _, row := range rows[first:] {
-		lines = append(lines, row.text)
-	}
-	return lines
+	end := min(len(rows), first+room)
+	return rows[first:end]
 }
 
 func (m *model) sidePane(width int) []listRow {
 	switch m.tab {
 	case serversTab:
-		return append(plainRows(m.serverFacts(width)), m.actionRows(m.serverActions(), width)...)
+		return append(m.serverFactsRows(width), m.actionRows(m.serverActions(), width)...)
 	case catalogTab:
 		return m.catalogPane(width)
 	case cloudTab:
@@ -434,13 +573,43 @@ func (m *model) sidePane(width int) []listRow {
 		return plainRows(m.emptyLines(width))
 	}
 	if m.tab == backupsTab {
-		return append(plainRows(m.backupFacts(m.selected, width)), m.actionRows(m.backupActions(), width)...)
+		return append(m.backupFactsRows(m.selected, width), m.actionRows(m.backupActions(), width)...)
 	}
-	return append(plainRows(m.appFacts(app, width)), m.actionRows(m.appActions(), width)...)
+	return append(m.appFactsRows(app, width), m.actionRows(m.appActions(), width)...)
 }
 
 func subTabBar(names []string, active, width int) string {
 	return terminal.Fit(tabRow(names, active), width)
+}
+
+func (m *model) appFactsRows(app daemon.AppStatus, width int) []listRow {
+	lines := m.appFacts(app, width)
+	rows := plainRows(lines)
+	subIdx := 2
+	if _, _, pending := m.pendingOf(m.selected, app); pending {
+		subIdx = 3
+	}
+	if subIdx < len(rows) {
+		rows[subIdx].target = rowTarget{kind: rowSubTab}
+	}
+	return rows
+}
+
+func (m *model) serverFactsRows(width int) []listRow {
+	lines := m.serverFacts(width)
+	rows := plainRows(lines)
+	if s, ok := m.serverNamed(m.selectedServer); ok && s.answered && len(rows) > 2 {
+		rows[2].target = rowTarget{kind: rowSubTab}
+	}
+	return rows
+}
+
+func (m *model) backupFactsRows(key appKey, width int) []listRow {
+	rows := plainRows(m.backupFacts(key, width))
+	if len(rows) > 0 {
+		rows[0].target = rowTarget{kind: rowBackupFilter}
+	}
+	return rows
 }
 
 func (m *model) appFacts(app daemon.AppStatus, width int) []string {
@@ -933,6 +1102,7 @@ func (m *model) catalogPane(width int) []listRow {
 		rows = append(rows, listRow{
 			text:     terminal.Fit(terminal.Row(text, selected), width),
 			selected: selected,
+			target:   rowTarget{kind: rowAction, actionIdx: i},
 		})
 	}
 	return rows
@@ -1210,10 +1380,17 @@ func outputLine(line string) string {
 	return line
 }
 
-func (m *model) overlay(bodyRows int) string {
+type overlayMeta struct {
+	pickerStartLine int
+	pickerCount     int
+	helpDocsLine    int
+}
+
+func (m *model) overlay(bodyRows int) (string, overlayMeta) {
+	meta := overlayMeta{helpDocsLine: -1}
 	width := min(m.width-4, 96)
 	if width < 20 {
-		return ""
+		return "", meta
 	}
 	switch {
 	case m.asking != nil:
@@ -1224,18 +1401,30 @@ func (m *model) overlay(bodyRows int) string {
 		question, rows, _ := strings.Cut(m.asking.part.View().Content, "\n")
 		lines = append(lines, terminal.Wrap(question, width-4)...)
 		if rows != "" {
-			lines = append(lines, strings.Split(rows, "\n")...)
+			rowLines := strings.Split(rows, "\n")
+			if p, ok := m.asking.part.(*terminal.Picker); ok && len(p.Choices) > 0 && !strings.HasPrefix(strings.TrimSpace(ansi.Strip(rowLines[0])), "nothing has ") {
+				meta.pickerStartLine = len(lines)
+				meta.pickerCount = len(rowLines)
+			}
+			lines = append(lines, rowLines...)
 		}
 		if m.asking.copied {
 			lines = append(lines, "", terminal.Done("copied"))
 		}
-		return modal(m.asking.title, lines, width)
+		return modal(m.asking.title, lines, width), meta
 	case m.help:
-		return modal("Keys", m.helpLines(), width)
+		lines := m.helpLines()
+		for i, line := range lines {
+			if strings.HasPrefix(ansi.Strip(line), "Docs:") {
+				meta.helpDocsLine = i
+				break
+			}
+		}
+		return modal("Keys", lines, width), meta
 	case m.shown():
-		return m.outputModal(width, max(bodyRows-2, 6))
+		return m.outputModal(width, max(bodyRows-2, 6)), meta
 	}
-	return ""
+	return "", meta
 }
 
 func modal(title string, lines []string, width int) string {
@@ -1289,6 +1478,8 @@ func (m *model) keys(width int) []string {
 		return terminal.KeyLines(width, "↑/↓", "scroll", "/", "find", "ctrl+c", "cancel", "esc", "back")
 	case m.shown():
 		return terminal.KeyLines(width, "↑/↓", "scroll", "/", "find", "esc/q", "close")
+	case m.filtering:
+		return terminal.KeyLines(width, "type", "filter", "enter", "done", "esc", "clear")
 	case m.focusDetail:
 		return detailFooter(width)
 	}
@@ -1304,9 +1495,12 @@ func (m *model) helpLines() []string {
 		}
 	}
 	lines := strings.Split(terminal.Table(nil, rows, 0), "\n")
+	docsURL := m.contextDocsURL()
+	docsLink := lipgloss.NewStyle().Hyperlink(docsURL).Render(docsURL)
 	return append(lines, "",
-		terminal.Muted.Render("/ or ctrl+k lists every command of "+build.Name+"."),
-		terminal.Muted.Render("Each one shows its command line first. Enter runs it."),
+		terminal.Muted.Render("Docs: ")+docsLink,
+		terminal.Muted.Render("ctrl+k lists every command of "+build.Name+"."),
+		terminal.Muted.Render("/ filters the list (or finds text in output)."),
 		terminal.Muted.Render("Every server is asked again every "+human.Duration(refreshEvery)+"."))
 }
 

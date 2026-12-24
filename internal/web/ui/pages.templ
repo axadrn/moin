@@ -140,22 +140,26 @@ func webTabs(open string) templ.Component {
 	for _, item := range items {
 		tabs = append(tabs, components.Tab{Label: item.label, Href: item.href, Active: item.label == open})
 	}
-	return components.Tabs(components.TabsProps{Label: build.Name + " web", Tabs: tabs, Line: true})
+	return components.Tabs(components.TabsProps{Label: build.Name + " web", Tabs: tabs})
 }
 
 templ webBar(tab string) {
 	@components.AppBar(components.AppBarProps{Home: "/", Name: build.Name + " web", Place: "local", Tabs: webTabs(tab), Inline: true}) {
 		<span class="moin-fill"></span>
-		@components.Button(components.ButtonProps{Href: "?refresh=1", Icon: true, Quiet: true, Compact: true, Muted: true, Attrs: templ.Attributes{"aria-label": "Refresh", "title": "Refresh"}}) {
+		@components.Button(components.ButtonProps{Href: "?refresh=1", Icon: true, Quiet: true, Muted: true, Attrs: templ.Attributes{"aria-label": "Refresh", "title": "Refresh"}}) {
 			@components.Icon("refresh")
 		}
-		@components.Button(components.ButtonProps{Icon: true, Quiet: true, Compact: true, Muted: true, Attrs: templ.Attributes{"data-mode-toggle": true, "aria-label": "Switch theme", "title": "Switch theme"}}) {
+		@components.Button(components.ButtonProps{Icon: true, Quiet: true, Muted: true, Attrs: templ.Attributes{"data-mode-toggle": true, "aria-label": "Switch theme", "title": "Switch theme"}}) {
 			@components.Icon("theme")
 		}
-		@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-open-palette": ""}}) {
+		@components.Button(components.ButtonProps{Href: docsBaseURL(), Quiet: true, Attrs: templ.Attributes{"target": "_blank", "rel": "noopener"}}) {
+			Docs
+			<span class="moin-icon moin-icon-external" data-size="s"></span>
+		}
+		@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-open-palette": ""}}) {
 			Commands
 		}
-		@components.Button(components.ButtonProps{Kind: components.Danger, Quiet: true, Compact: true, Attrs: templ.Attributes{"data-stop-web": "", "title": "Stop local web UI"}}) {
+		@components.Button(components.ButtonProps{Kind: components.Danger, Attrs: templ.Attributes{"data-stop-web": "", "title": "Stop local web UI"}}) {
 			Quit
 		}
 	}
@@ -183,17 +187,20 @@ templ webShell(p PageProps, title string) {
 			<div id="web-toast" class="moin-toast" role="status" aria-live="polite" hidden>
 				@components.Dot(components.DotProps{State: components.StateRunning, Attrs: templ.Attributes{"data-toast-dot": ""}})
 				<span id="web-toast-text" class="moin-toast-text"></span>
-				<button type="button" class="moin-button" data-compact data-quiet data-toast-details hidden>Details</button>
-				@components.Button(components.ButtonProps{Icon: true, Quiet: true, Compact: true, Muted: true, Attrs: templ.Attributes{"data-toast-close": "", "aria-label": "Dismiss"}}) {
+				<button type="button" class="moin-button" data-quiet data-toast-details hidden>Details</button>
+				@components.Button(components.ButtonProps{Icon: true, Quiet: true, Muted: true, Attrs: templ.Attributes{"data-toast-close": "", "aria-label": "Dismiss"}}) {
 					@components.Icon("x")
 				}
 			</div>
 			<footer class="moin-shortcut-bar" aria-label="Keyboard shortcuts">
-				<span><kbd>1–5</kbd>tabs</span>
-				<span><kbd>↑↓</kbd>move</span>
-				<span><kbd>↵</kbd>open</span>
-				<span><kbd>⌘K</kbd>commands</span>
-				<span><kbd>?</kbd>help</span>
+				<span><kbd class="moin-kbd">1–5</kbd>tabs</span>
+				<span><kbd class="moin-kbd">↑↓</kbd>move</span>
+				<span><kbd class="moin-kbd">←→</kbd>sections</span>
+				<span><kbd class="moin-kbd">/</kbd>filter</span>
+				<span><kbd class="moin-kbd">↵</kbd>open</span>
+				<span><kbd class="moin-kbd" data-palette-kbd>Ctrl+K</kbd>commands</span>
+				<span><kbd class="moin-kbd">D</kbd>docs</span>
+				<span><kbd class="moin-kbd">?</kbd>help</span>
 			</footer>
 			@webDialogs()
 		</div>
@@ -214,13 +221,13 @@ templ webDialogs() {
 			</div>
 			<p id="form-error" class="moin-small moin-failed" hidden></p>
 			@components.DialogFoot() {
-				@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"id": "form-back", "class": "moin-button moin-dialog-back", "hidden": ""}}) {
+				@components.Button(components.ButtonProps{Quiet: true, Attrs: templ.Attributes{"id": "form-back", "class": "moin-button moin-dialog-back", "hidden": ""}}) {
 					Back
 				}
-				@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-dialog-close": ""}}) {
+				@components.Button(components.ButtonProps{Quiet: true, Attrs: templ.Attributes{"data-dialog-close": ""}}) {
 					Cancel
 				}
-				@components.Button(components.ButtonProps{Type: "submit", Kind: components.Primary, Compact: true, Attrs: templ.Attributes{"id": "form-submit"}}) {
+				@components.Button(components.ButtonProps{Type: "submit", Kind: components.Primary, Attrs: templ.Attributes{"id": "form-submit"}}) {
 					Run
 				}
 			}
@@ -238,10 +245,10 @@ templ webDialogs() {
 			</div>
 			<p class="moin-small moin-failed" data-simple-confirm-error hidden></p>
 			@components.DialogFoot() {
-				@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-dialog-close": ""}}) {
+				@components.Button(components.ButtonProps{Quiet: true, Attrs: templ.Attributes{"data-dialog-close": ""}}) {
 					Cancel
 				}
-				@components.Button(components.ButtonProps{Type: "submit", Kind: components.Primary, Compact: true, Attrs: templ.Attributes{"data-simple-confirm-submit": ""}}) {
+				@components.Button(components.ButtonProps{Type: "submit", Kind: components.Primary, Attrs: templ.Attributes{"data-simple-confirm-submit": ""}}) {
 					Confirm
 				}
 			}
@@ -256,10 +263,10 @@ templ webDialogs() {
 				</span>
 				<span class="moin-row" data-gap="2">
 					<span id="output-state" class="moin-small moin-muted">running</span>
-					<button type="button" class="moin-button" data-compact data-quiet data-output-copy>Copy</button>
-					<button type="button" class="moin-button" data-compact data-quiet data-output-reload hidden>Refresh</button>
-					<button type="button" class="moin-button" data-compact data-quiet data-output-cancel hidden>Cancel</button>
-					@components.Button(components.ButtonProps{Icon: true, Quiet: true, Compact: true, Muted: true, Attrs: templ.Attributes{"data-dialog-close": "", "aria-label": "Close"}}) {
+					<button type="button" class="moin-button" data-quiet data-output-copy>Copy</button>
+					<button type="button" class="moin-button" data-quiet data-output-reload hidden>Refresh</button>
+					<button type="button" class="moin-button" data-quiet data-output-cancel hidden>Cancel</button>
+					@components.Button(components.ButtonProps{Icon: true, Quiet: true, Muted: true, Attrs: templ.Attributes{"data-dialog-close": "", "aria-label": "Close"}}) {
 						@components.Icon("x")
 					}
 				</span>
@@ -276,28 +283,44 @@ templ webDialogs() {
 	@components.Dialog(components.DialogProps{ID: "shortcuts-dialog", Title: "Keyboard shortcuts"}) {
 		<div class="moin-shortcut-list">
 			<div class="moin-shortcut-row">
-				<kbd class="moin-mono moin-strong">1–5</kbd>
+				<kbd class="moin-kbd">1–5</kbd>
 				<span class="moin-muted">Switch tabs (Apps, Servers, Backups, Catalog, Cloud)</span>
 			</div>
 			<div class="moin-shortcut-row">
-				<kbd class="moin-mono moin-strong">↑ / ↓</kbd>
-				<span class="moin-muted">Move through the sidebar list</span>
+				<kbd class="moin-kbd">↑↓ / j k</kbd>
+				<span class="moin-muted">Move through sidebar or detail actions</span>
 			</div>
 			<div class="moin-shortcut-row">
-				<kbd class="moin-mono moin-strong">Enter</kbd>
-				<span class="moin-muted">Open the selected item</span>
+				<kbd class="moin-kbd">←→ / h l</kbd>
+				<span class="moin-muted">Switch App or Server sections</span>
 			</div>
 			<div class="moin-shortcut-row">
-				<kbd class="moin-mono moin-strong">⌘K / Ctrl+K</kbd>
+				<kbd class="moin-kbd">/</kbd>
+				<span class="moin-muted">Filter list or search catalog</span>
+			</div>
+			<div class="moin-shortcut-row">
+				<kbd class="moin-kbd">Enter</kbd>
+				<span class="moin-muted">Open detail or run focused action</span>
+			</div>
+			<div class="moin-shortcut-row">
+				<kbd class="moin-kbd">Esc</kbd>
+				<span class="moin-muted">Close modal, clear filter, or back to sidebar</span>
+			</div>
+			<div class="moin-shortcut-row">
+				<kbd class="moin-kbd" data-palette-kbd>Ctrl+K</kbd>
 				<span class="moin-muted">Open command palette</span>
 			</div>
 			<div class="moin-shortcut-row">
-				<kbd class="moin-mono moin-strong">?</kbd>
+				<kbd class="moin-kbd">D</kbd>
+				<span class="moin-muted">Open docs for the current section</span>
+			</div>
+			<div class="moin-shortcut-row">
+				<kbd class="moin-kbd">?</kbd>
 				<span class="moin-muted">Toggle this help dialog</span>
 			</div>
 			<div class="moin-shortcut-row">
-				<kbd class="moin-mono moin-strong">Esc</kbd>
-				<span class="moin-muted">Close active modal</span>
+				<kbd class="moin-kbd">q</kbd>
+				<span class="moin-muted">Stop local web UI</span>
 			</div>
 		</div>
 	}
@@ -307,10 +330,10 @@ templ webDialogs() {
 	@components.Dialog(components.DialogProps{ID: "quit-dialog", Title: "Stop local web UI?"}) {
 		<p class="moin-dialog-desc">Closes this local web session on 127.0.0.1. Your servers and apps keep running.</p>
 		@components.DialogFoot() {
-			@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-dialog-close": ""}}) {
+			@components.Button(components.ButtonProps{Quiet: true, Attrs: templ.Attributes{"data-dialog-close": ""}}) {
 				Cancel
 			}
-			@components.Button(components.ButtonProps{Kind: components.Danger, Compact: true, Attrs: templ.Attributes{"data-confirm-quit": ""}}) {
+			@components.Button(components.ButtonProps{Kind: components.Danger, Attrs: templ.Attributes{"data-confirm-quit": ""}}) {
 				Stop web UI
 			}
 		}
@@ -326,7 +349,7 @@ templ AppsPage(p AppsPageProps) {
 			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: p.Overview.Error})
 		}
 		if len(p.Overview.Servers) == 0 {
-			@components.Card(components.CardProps{Title: "Get started"}) {
+			@components.Card(components.CardProps{Title: "Get started", Action: docsLink(contextDocsURL("apps", "overview"))}) {
 				@components.Rows(components.RowsProps{Head: []string{"Step", "Action"}, HideHead: true}) {
 					@components.Row(components.RowProps{}) {
 						@components.Cell() {
@@ -367,7 +390,7 @@ templ AppsPage(p AppsPageProps) {
 					if p.SelectedApp != nil {
 						@AppDetailPane(p.Pane)
 					} else {
-						@components.Card(components.CardProps{Title: "No apps yet"}) {
+						@components.Card(components.CardProps{Title: "No apps yet", Action: docsLink(contextDocsURL("apps", "overview"))}) {
 							@components.Empty() {
 								Deploy an app from the catalog or from your repo.
 							}
@@ -452,7 +475,7 @@ templ ServersPage(p ServersPageProps) {
 			@primaryModalButton("Add server", addServerModal())
 		}
 		if len(p.Overview.Servers) == 0 {
-			@components.Card(components.CardProps{Title: "No servers yet"}) {
+			@components.Card(components.CardProps{Title: "No servers yet", Action: docsLink(contextDocsURL("servers", "overview"))}) {
 				@components.Empty() {
 					Add a server to start deploying apps.
 				}
@@ -569,7 +592,7 @@ templ ServerDetailPane(p ServerPaneProps) {
 
 templ serverSubTabs(server, active string) {
 	{{ current := NormalizeServerSubTab(active) }}
-	<nav class="moin-tabs" aria-label="Server sections" data-line>
+	<nav class="moin-tabs" aria-label="Server sections">
 		for _, item := range serverSubTabItems() {
 			<a
 				href={ templ.SafeURL("/servers/" + server + "?tab=" + item.id) }
@@ -608,7 +631,7 @@ templ ServerSubTabBody(p ServerPaneProps) {
 					@needsSection(p.Server.Needs)
 				} else {
 					@detailErrors(p.Access.Errors)
-					@components.Card(components.CardProps{Title: "Team keys", Action: compactModalButton("Add key", addKeyModal(p.Server.Name))}) {
+					@components.Card(components.CardProps{Title: "Team keys", Action: cardActionsWithDocs(contextDocsURL("servers", "access"), compactModalButton("Add key", addKeyModal(p.Server.Name)))}) {
 						if len(p.Access.Keys) == 0 {
 							@components.Empty() {
 								No SSH keys found.
@@ -701,7 +724,7 @@ templ ServerSubTabBody(p ServerPaneProps) {
 				}
 			case "settings":
 				if p.Server.Online {
-					@components.Card(components.CardProps{Title: "Backup destination", Action: serverBackupActions(p.Server.Name)}) {
+					@components.Card(components.CardProps{Title: "Backup destination", Action: cardActionsWithDocs(contextDocsURL("servers", "settings"), serverBackupActions(p.Server.Name))}) {
 						@components.Values() {
 							@components.Value(components.ValueProps{Name: "Destination"}) {
 								<span class="moin-strong">{ model.BackupDestination(p.Bucket, p.Server.Cloud) }</span>
@@ -749,7 +772,7 @@ templ ServerSubTabBody(p ServerPaneProps) {
 						}
 					}
 				}
-				@components.Card(components.CardProps{Title: "Danger zone"}) {
+				@components.Card(components.CardProps{Title: "Danger zone", Action: offlineServerSettingsDocs(p.Server.Online)}) {
 					@components.Rows(components.RowsProps{Head: []string{"Action", "Button"}, HideHead: true}) {
 						@components.Row(components.RowProps{}) {
 							@components.Cell() {
@@ -759,13 +782,13 @@ templ ServerSubTabBody(p ServerPaneProps) {
 								</div>
 							}
 							@components.Cell() {
-								@confirmDangerButton("Remove", removeServerConfirm(p.Server.Name))
+								@modalDangerButton("Remove", removeServerModal(p.Server.Name))
 							}
 						}
 					}
 				}
 			default:
-				@components.Card(components.CardProps{Title: "Overview"}) {
+				@components.Card(components.CardProps{Title: "Overview", Action: docsLink(contextDocsURL("servers", "overview"))}) {
 					@components.Rows(components.RowsProps{Head: []string{"Service", "Status", "Action"}, HideHead: true, Wide: 2}) {
 						@components.Row(components.RowProps{}) {
 							@components.Cell() {
@@ -938,7 +961,7 @@ templ AppDetailPane(p AppPaneProps) {
 
 templ appSubTabs(server, app, active string) {
 	{{ current := NormalizeAppSubTab(active) }}
-	<nav class="moin-tabs" aria-label="App sections" data-line>
+	<nav class="moin-tabs" aria-label="App sections">
 		for _, item := range appSubTabItems() {
 			<a
 				href={ templ.SafeURL("/servers/" + server + "/apps/" + app + "?tab=" + item.id) }
@@ -972,7 +995,7 @@ templ AppSubTabBody(p AppPaneProps) {
 	} else {
 		switch tab {
 			case "env":
-				@components.Card(components.CardProps{Title: "Env vars", Action: compactModalButton("Set env", setEnvModal(p.App.Server, p.App.Name))}) {
+				@components.Card(components.CardProps{Title: "Env vars", Action: cardActionsWithDocs(contextDocsURL("apps", "env"), compactModalButton("Set env", setEnvModal(p.App.Server, p.App.Name)))}) {
 					if len(p.EnvNames) == 0 {
 						@components.Empty() {
 							No env vars set.
@@ -993,7 +1016,7 @@ templ AppSubTabBody(p AppPaneProps) {
 					}
 				}
 			case "domains":
-				@components.Card(components.CardProps{Title: "Domains", Action: compactModalButton("Add domain", addDomainModal(p.App.Server, p.App.Name))}) {
+				@components.Card(components.CardProps{Title: "Domains", Action: cardActionsWithDocs(contextDocsURL("apps", "domains"), compactModalButton("Add domain", addDomainModal(p.App.Server, p.App.Name)))}) {
 					if len(p.Domains) == 0 && len(p.App.Addresses) == 0 {
 						@components.Empty() {
 							No domains yet.
@@ -1038,7 +1061,7 @@ templ AppSubTabBody(p AppPaneProps) {
 			case "backups":
 				@AppBackupsCard(p.App.Server, p.App.Name, p.Backups)
 			case "deploys":
-				@components.Card(components.CardProps{Title: "Deploys"}) {
+				@components.Card(components.CardProps{Title: "Deploys", Action: docsLink(contextDocsURL("apps", "deploys"))}) {
 					if len(p.History) == 0 {
 						@components.Empty() {
 							No deploy history yet.
@@ -1071,7 +1094,7 @@ templ AppSubTabBody(p AppPaneProps) {
 				}
 			case "settings":
 				@detailErrors(p.Settings.Errors)
-				@components.Card(components.CardProps{Title: "Settings"}) {
+				@components.Card(components.CardProps{Title: "Settings", Action: docsLink(contextDocsURL("apps", "settings"))}) {
 					@components.Rows(components.RowsProps{Head: []string{"Setting", "Value", "Action"}, HideHead: true, Wide: 2}) {
 						@components.Row(components.RowProps{}) {
 							@components.Cell() {
@@ -1199,7 +1222,7 @@ templ AppSubTabBody(p AppPaneProps) {
 					}
 				}
 			default:
-				@components.Card(components.CardProps{Title: "Overview"}) {
+				@components.Card(components.CardProps{Title: "Overview", Action: docsLink(contextDocsURL("apps", "overview"))}) {
 					@components.Values() {
 						@components.Value(components.ValueProps{Name: "Server"}) {
 							<a class="moin-link" href={ templ.SafeURL("/servers/" + p.App.Server) }>{ p.App.Server }</a>
@@ -1262,7 +1285,7 @@ templ appBackupActions(app, server string) {
 }
 
 templ AppBackupsCard(server, app string, ab model.AppBackups) {
-	@components.Card(components.CardProps{Title: "Backups", Action: appBackupActions(app, server)}) {
+	@components.Card(components.CardProps{Title: "Backups", Action: cardActionsWithDocs(contextDocsURL("apps", "backups"), appBackupActions(app, server))}) {
 		if ab.Error != "" {
 			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: ab.Error})
 		}
@@ -1335,7 +1358,7 @@ templ BackupsPage(p BackupsPageProps) {
 
 templ BackupsContent(overview model.Overview, selected int) {
 	if len(overview.Backups) == 0 {
-		@components.Card(components.CardProps{Title: "No backups yet"}) {
+		@components.Card(components.CardProps{Title: "No backups yet", Action: docsLink(contextDocsURL("backups", ""))}) {
 			@components.Empty() {
 				Apps with databases appear here once backed up.
 			}
@@ -1380,7 +1403,7 @@ templ BackupsContent(overview model.Overview, selected int) {
 }
 
 templ backupDetail(b model.BackupView) {
-	@components.Card(components.CardProps{Title: backupTitle(b), Action: backupDetailActions(b)}) {
+	@components.Card(components.CardProps{Title: backupTitle(b), Action: cardActionsWithDocs(contextDocsURL("backups", ""), backupDetailActions(b))}) {
 		@components.Values() {
 			@components.Value(components.ValueProps{Name: "Server"}) {
 				<a class="moin-link" href={ templ.SafeURL("/servers/" + b.Server) }>{ b.Server }</a>
@@ -1535,7 +1558,9 @@ templ backupFilterPillsView(snaps []model.SnapshotView) {
 
 templ CatalogPage(p CatalogPageProps) {
 	@webShell(p.PageProps, "Catalog") {
-		@components.Header(components.HeaderProps{Title: "Catalog"})
+		@components.Header(components.HeaderProps{Title: "Catalog"}) {
+			@docsLink(contextDocsURL("catalog", ""))
+		}
 		if p.Error != "" {
 			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: p.Error})
 		} else {
@@ -1780,7 +1805,7 @@ templ CloudContent(cloud model.CloudView, selected string) {
 				@components.Notice(components.NoticeProps{State: components.StateFailed, Title: cloud.Error})
 			}
 			if hasSelectedSrv {
-				@components.Card(components.CardProps{Title: selectedSrv.Name, Action: cloudServerActions(selectedSrv)}) {
+				@components.Card(components.CardProps{Title: selectedSrv.Name, Action: cardActionsWithDocs(contextDocsURL("cloud", ""), cloudServerActions(selectedSrv))}) {
 					@components.Values() {
 						@components.Value(components.ValueProps{Name: "Status"}) {
 							if selectedSrv.Error != "" {
@@ -1831,7 +1856,7 @@ templ CloudContent(cloud model.CloudView, selected string) {
 				@cloudBackupsCard(filterCloudBackups(cloud.Backups, selectedSrv.Name))
 			} else {
 				if cloud.SignedIn {
-					@components.Card(components.CardProps{Title: "Account", Action: cloudAccountActions()}) {
+					@components.Card(components.CardProps{Title: "Account", Action: cardActionsWithDocs(contextDocsURL("cloud", ""), cloudAccountActions())}) {
 						@components.Values() {
 							@components.Value(components.ValueProps{Name: "Status"}) {
 								@components.Status(components.StatusProps{State: components.StateLive, Text: "signed in"})
@@ -1853,7 +1878,7 @@ templ CloudContent(cloud model.CloudView, selected string) {
 						}
 					}
 				} else {
-					@components.Card(components.CardProps{Title: "Not signed in"}) {
+					@components.Card(components.CardProps{Title: "Not signed in", Action: docsLink(contextDocsURL("cloud", ""))}) {
 						<p class="moin-text moin-muted">{ cloud.Message }</p>
 						if len(cloud.Servers) > 0 {
 							<div class="moin-row moin-mt-2" data-gap="2">
@@ -1947,8 +1972,73 @@ templ detailErrors(errs []string) {
 	}
 }
 
+templ docsLink(href string) {
+	<a class="moin-docs-ext" href={ templ.SafeURL(href) } target="_blank" rel="noopener" data-context-docs="">
+		Docs
+		<span class="moin-icon moin-icon-external" data-size="s"></span>
+	</a>
+}
+
+templ cardActionsWithDocs(href string, action templ.Component) {
+	<div class="moin-row" data-gap="2">
+		@docsLink(href)
+		if action != nil {
+			@action
+		}
+	</div>
+}
+
+func offlineServerSettingsDocs(online bool) templ.Component {
+	if online {
+		return nil
+	}
+	return docsLink(contextDocsURL("servers", "settings"))
+}
+
+func docsBaseURL() string {
+	return "https://" + build.Name + ".run/docs"
+}
+
+func contextDocsURL(section, subtab string) string {
+	base := docsBaseURL()
+	switch section {
+	case "apps":
+		switch NormalizeAppSubTab(subtab) {
+		case "env":
+			return base + "/deploy#env-vars"
+		case "domains":
+			return base + "/deploy#domains"
+		case "backups":
+			return base + "/backups"
+		case "deploys":
+			return base + "/deploy#roll-back"
+		case "settings":
+			return base + "/deploy#password"
+		default:
+			return base + "/deploy"
+		}
+	case "servers":
+		switch NormalizeServerSubTab(subtab) {
+		case "access":
+			return base + "/teams"
+		case "settings":
+			return base + "/config"
+		default:
+			return base + "/security"
+		}
+	case "backups":
+		return base + "/backups"
+	case "catalog":
+		return base + "/catalog"
+	case "cloud":
+		return base + "/cloud"
+	default:
+		return base
+	}
+}
+
 templ compactRunButton(label string, args []string) {
-	@components.Button(components.ButtonProps{Compact: true, Attrs: templ.Attributes{"data-run-args": argsJSON(args)}}) {
+	@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-run-args": argsJSON(args)}}) {
 		{ label }
 	}
 }
@@ -1960,37 +2050,43 @@ templ primaryModalButton(label string, spec actionModal) {
 }
 
 templ compactModalButton(label string, spec actionModal) {
-	@components.Button(components.ButtonProps{Compact: true, Attrs: templ.Attributes{"data-open-modal": modalJSON(spec)}}) {
+	@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-open-modal": modalJSON(spec)}}) {
+		{ label }
+	}
+}
+
+templ modalDangerButton(label string, spec actionModal) {
+	@components.Button(components.ButtonProps{Kind: components.Danger, Attrs: templ.Attributes{"data-open-modal": modalJSON(spec)}}) {
 		{ label }
 	}
 }
 
 templ compactConfirmButton(label string, spec confirmSpec) {
-	@components.Button(components.ButtonProps{Compact: true, Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
+	@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
 		{ label }
 	}
 }
 
 templ compactPrimaryConfirmButton(label string, spec confirmSpec) {
-	@components.Button(components.ButtonProps{Kind: components.Primary, Compact: true, Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
+	@components.Button(components.ButtonProps{Kind: components.Primary, Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
 		{ label }
 	}
 }
 
 templ confirmDangerButton(label string, spec confirmSpec) {
-	@components.Button(components.ButtonProps{Kind: components.Danger, Compact: true, Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
+	@components.Button(components.ButtonProps{Kind: components.Danger, Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
 		{ label }
 	}
 }
 
 templ rowConfirmDangerButton(label string, spec confirmSpec) {
-	@components.Button(components.ButtonProps{Kind: components.Danger, Quiet: true, Compact: true, Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
+	@components.Button(components.ButtonProps{Kind: components.Danger, Quiet: true, Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
 		{ label }
 	}
 }
 
 templ compactLinkButton(label, href string) {
-	@components.Button(components.ButtonProps{Href: href, Compact: true}) {
+	@components.Button(components.ButtonProps{Href: href}) {
 		{ label }
 	}
 }
@@ -2407,15 +2503,19 @@ func removeAppConfirm(server, app string) confirmSpec {
 	}
 }
 
-func removeServerConfirm(server string) confirmSpec {
-	return confirmSpec{
-		Title:  "Remove " + server,
-		Note:   "This removes " + server + " from this computer only. Running apps on the server are untouched.",
-		Tier:   "type",
-		Match:  server,
-		Danger: true,
-		Submit: "Remove server",
-		Args:   []string{"server", "rm", "--server", server},
+func removeServerModal(server string) actionModal {
+	return actionModal{
+		Title:   "Remove " + server,
+		Note:    "This removes " + server + " from this computer only. Running apps on the server are untouched.",
+		Context: server,
+		Submit:  "Remove server",
+		Danger:  true,
+		Confirm: server,
+		Command: []string{"server", "rm"},
+		Fixed:   []string{"--server", server},
+		Fields: []modalField{
+			{Label: "Force remove (server is already gone)", Flag: "--force", Kind: "checkbox"},
+		},
 	}
 }
 
