@@ -93,8 +93,8 @@ func TestPublicRoutes(t *testing.T) {
 	if got := strings.Count(homeBody, `data-mode-toggle`); got != 1 {
 		t.Errorf("GET / rendered %d theme toggles, want 1 in navbar", got)
 	}
-	if !strings.Contains(homeBody, `class="moin-band-flow"`) {
-		t.Errorf("GET / did not render generous band flow spacing")
+	if !strings.Contains(homeBody, `class="moin-surface"`) {
+		t.Errorf("GET / did not render alternating surface sections")
 	}
 	if !strings.Contains(homeBody, `Free year for contributors`) || strings.Contains(homeBody, `moin-pill-link`) {
 		t.Errorf("GET / did not render clean contributor card without pill link")
@@ -229,6 +229,28 @@ func TestPublicRoutes(t *testing.T) {
 	for _, want := range []string{"moin-button", "moin-bar-mobile", "moin-kbd"} {
 		if !strings.Contains(cssBody, want) {
 			t.Errorf("GET components.css missing %q", want)
+		}
+	}
+}
+
+func TestSkillEndpoint(t *testing.T) {
+	handler, err := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: "https://moin.run"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/skill.md", nil)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /skill.md = %d, want 200", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "text/markdown") {
+		t.Errorf("GET /skill.md Content-Type = %q, want text/markdown", ct)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{"name: moin", "moin help --json"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET /skill.md missing %q", want)
 		}
 	}
 }

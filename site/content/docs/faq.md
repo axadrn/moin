@@ -10,13 +10,19 @@ order: 12
 
 Deploy anything, lose nothing. One binary deploys your app over SSH, encrypts backups, and restores one every day to prove it works.
 
+## My coding agent can write Docker Compose and Caddy. Why use moin?
+
+Writing config is cheap; production guarantees are not. An agent can write a `pg_dump` cron in 20 seconds, but it does not prove every morning that the backup actually restores against a real database.
+
+moin is the deterministic guardrail between your coding agent and your server: per-app locks, health-checked auto-rollback, encrypted backups your server cannot delete, firewall self-heal, and `--json` on every read, plus a TUI and local `127.0.0.1` web UI when you want to look yourself. Install the agent skill from [/skill.md](/skill.md) or see [Agents](/docs/teams#agents).
+
 ## Is there a dashboard?
 
 No web dashboard runs on your server, and there is no SaaS dashboard on `moin.run`. You get the CLI (`--json` for scripts and agents), the 5-tab TUI (`moin`), and the local `127.0.0.1` web UI (`moin web`) on your laptop. See [CLI, TUI & Web UI](/docs/interfaces).
 
 ## Do I need an account?
 
-No. Only the optional headless moin cloud API (`api.moin.run`) uses an account. See [moin cloud](/docs/cloud).
+No. Only optional [moin cloud](/docs/cloud) monitoring and off-site backups use an account.
 
 ## Who tells me when my server dies?
 
@@ -60,13 +66,13 @@ Yes. Add SSH keys with `moin key add anna.pub --name anna --server my-server`, o
 
 ## Can an AI agent use it?
 
-Yes, straight through the CLI with `--json`, `--yes`, and `CI=1`. See [Agents](/docs/teams#agents).
+Yes, straight through the CLI with `--json`, `--yes`, and `CI=1`. Install the agent skill from [/skill.md](/skill.md) or see [Agents](/docs/teams#agents).
 
 ## How is moin different from Dokploy, Coolify, or Kamal?
 
 Dokploy and Coolify run dashboards holding SSH keys to your servers. Kamal runs over SSH for multi-server deploys without built-in backups.
 
-moin keeps zero admin ports, isolates Traefik without the Docker socket, encrypts and restore-checks backups every day, and offers headless silence alerts. See [Security](/docs/security) and the [full sourced comparison](/compare).
+moin keeps zero admin ports, isolates Traefik without the Docker socket, encrypts and restore-checks backups every day, and alerts you when a server goes silent. See [Security](/docs/security) and the [full sourced comparison](/compare).
 
 ## Does my server update by itself?
 

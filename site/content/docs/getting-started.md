@@ -71,7 +71,7 @@ Every database (SQLite, Postgres, MySQL, MariaDB, MongoDB, and ClickHouse) now b
 
 ## 6. Watch it
 
-A dead server cannot send alerts. Connect the optional headless moin cloud API (`api.moin.run`) for 1-minute domain uptime checks, silence alerts, and append-only backups:
+A dead server cannot send alerts. Connect [moin cloud](/docs/cloud) for 1-minute domain uptime checks, silence alerts, and un-deletable off-site backups:
 
 ```bash
 moin cloud connect --server my-server

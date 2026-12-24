@@ -56,6 +56,16 @@ func (h *SEOHandler) Sitemap(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write(content)
 }
 
+func (h *SEOHandler) Skill(w http.ResponseWriter, r *http.Request) {
+	content, err := fs.ReadFile(h.files, "skill.md")
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
+	_, _ = w.Write(content)
+}
+
 func (h *SEOHandler) LLMs(w http.ResponseWriter, r *http.Request) {
 	content, err := fs.ReadFile(h.files, "llms.txt")
 	if err != nil {

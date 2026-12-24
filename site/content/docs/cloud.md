@@ -1,12 +1,12 @@
 ---
 title: "moin cloud"
 nav: "moin cloud"
-description: "Headless API at api.moin.run: 1-minute domain uptime checks, silence alerts, and un-deletable encrypted backups. 30 days free, then $7/mo or $49/yr."
+description: "1-minute uptime checks, silence alerts when a server dies, and encrypted off-site backups even root cannot erase. 30 days free, then $49/year or $7/month."
 group: "Docs"
 order: 7
 ---
 
-A dead server cannot tell you it is dead. moin cloud is the optional headless API at `api.moin.run` that notices.
+A dead server cannot tell you it is dead. moin cloud watches your servers and domains from outside, alerts you within minutes if anything goes down, and keeps encrypted off-site backups your server cannot delete.
 
 Your server sends a short HTTPS report every minute. moin cloud visits your domains every minute from outside, sends alerts when a server goes silent or a domain fails, and stores encrypted backups your server cannot delete.
 
@@ -134,7 +134,7 @@ Limits are 1 backup per hour per database, with 5 GB during trial and 50 GB paid
 
 If `api.moin.run` is down, servers keep running and alert after 5 failed reports. Downtime never triggers false silence alerts.
 
-To self-host the headless API from `cloud/`, point the CLI and server daemon at your own instance:
+To self-host moin cloud from `cloud/`, point the CLI and server daemon at your own instance:
 
 ```bash
 MOIN_CLOUD_URL=http://localhost:8090 moin cloud connect --server my-server

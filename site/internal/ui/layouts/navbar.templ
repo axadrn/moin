@@ -28,11 +28,8 @@ templ Navbar() {
 	{{ path := middleware.URLPath(ctx) }}
 	{{ links := navLinks(path) }}
 	@components.Bar() {
-		<a href="/" class="moin-row" data-gap="2" aria-label={ build.Name + " home" }>
-			@components.Wordmark(components.WordmarkProps{Mark: true})
-			@components.Badge(components.BadgeProps{Class: "moin-hidden-phone"}) {
-				Beta
-			}
+		<a href="/" class="moin-row" aria-label={ build.Name + " home" } title={ build.Name }>
+			@components.BrandMark("1.375rem")
 		</a>
 		@components.BarLinks(components.BarLinksProps{Label: "Main", Links: links})
 		<span class="moin-fill"></span>

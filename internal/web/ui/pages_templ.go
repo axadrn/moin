@@ -298,7 +298,7 @@ func webBar(tab string) templ.Component {
 			}
 			return nil
 		})
-		templ_7745c5c3_Err = components.AppBar(components.AppBarProps{Home: "/", Name: build.Name + " web", Place: "local", Tabs: webTabs(tab), Inline: true}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = components.AppBar(components.AppBarProps{Home: "/", Name: build.Name + " web", Tabs: webTabs(tab), Inline: true}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var2), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

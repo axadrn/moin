@@ -145,7 +145,7 @@ func webTabs(open string) templ.Component {
 }
 
 templ webBar(tab string) {
-	@components.AppBar(components.AppBarProps{Home: "/", Name: build.Name + " web", Place: "local", Tabs: webTabs(tab), Inline: true}) {
+	@components.AppBar(components.AppBarProps{Home: "/", Name: build.Name + " web", Tabs: webTabs(tab), Inline: true}) {
 		<span class="moin-fill"></span>
 		@components.Button(components.ButtonProps{Href: "?refresh=1", Icon: true, Quiet: true, Muted: true, Attrs: templ.Attributes{"aria-label": "Refresh", "title": "Refresh"}}) {
 			@components.Icon("refresh")

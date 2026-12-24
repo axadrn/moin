@@ -51,7 +51,17 @@ A deploy runs arbitrary code on the server. A "deploy-only" SSH role creates a f
 
 ## Agents
 
-AI coding agents like Claude Code, Codex, and Cursor use moin the exact same way you do: plain CLI commands. There is no MCP server to run, authenticate, or secure, and nothing on your server listens for commands.
+AI coding agents like Claude Code, Codex, Antigravity, OpenCode, and Cursor use moin straight through the CLI.
+
+CLI plus `--json` plus `SKILL.md` beats an MCP server on every count: zero idle tool schemas bloating your prompt, zero extra server or auth surface to maintain, and it works anywhere a terminal exists.
+
+Install the official skill in one line:
+
+```bash
+mkdir -p ~/.agents/skills/moin && curl -fsSL https://moin.run/skill.md -o ~/.agents/skills/moin/SKILL.md
+```
+
+Or point any agent directly at [https://moin.run/skill.md](/skill.md).
 
 Every reading command accepts `--json`. On write commands (`deploy`, `rollback`, `backup add`, `backup restore`), logs go to `stderr` and only JSON goes to `stdout`.
 
