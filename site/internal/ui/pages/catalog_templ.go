@@ -685,7 +685,7 @@ func catalogLink(label, value, href string, mono bool) templ.Component {
 }
 
 func catalogIcon(entry model.CatalogEntry, large bool) templ.Component {
-	return components.AppIcon(components.AppIconProps{Logo: "/catalog/" + entry.Slug + "/logo", Large: large})
+	return components.AppIcon(components.AppIconProps{Logo: "/catalog/" + entry.Slug + "/logo?v=" + components.AssetTag(), Large: large})
 }
 
 func inCategory(entries []model.CatalogEntry, category string) []model.CatalogEntry {
