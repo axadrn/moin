@@ -31,12 +31,19 @@ var homeCloudColumns = []components.CompareColumn{
 templ HomePricing() {
 	<section id="pricing" class="moin-band">
 		@components.BandHead(components.BandHeadProps{Title: "Free. Or free of worries.", Line: "Deploys and backups work alone. " + build.Name + " cloud is a headless API that adds the rest."})
-		@components.Compare(components.CompareProps{Rows: homeCloudRows, Columns: homeCloudColumns, Reverse: true})
-		<div class="moin-stack" data-gap="2" data-center>
-			@components.PillLink(components.PillLinkProps{Href: homeFreeYear}) {
-				Get a year free
+		<div class="moin-band-flow">
+			@components.Compare(components.CompareProps{Rows: homeCloudRows, Columns: homeCloudColumns, Reverse: true})
+			@components.Card(components.CardProps{}) {
+				<div class="moin-row" data-between data-wrap data-gap="4">
+					<div class="moin-stack" data-gap="1">
+						<p class="moin-strong">Free year for contributors</p>
+						<p class="moin-small moin-muted">Show your deploy, report a bug, or get a pull request merged — your year of { build.Name } cloud is free.</p>
+					</div>
+					@components.Button(components.ButtonProps{Href: homeFreeYear, Attrs: templ.Attributes{"target": "_blank", "rel": "noopener"}}) {
+						Get a year free
+					}
+				</div>
 			}
-			<p class="moin-small moin-muted">Show your deploy. Report a bug. Get a pull request merged. The year is yours.</p>
 		</div>
 		@components.More(components.MoreProps{Href: "/kill-your-saas-subscriptions", Text: "What you stop paying"})
 	</section>

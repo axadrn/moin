@@ -12,11 +12,14 @@ import (
 const GitHubURL = "https://github.com/" + model.Repo
 
 func navLinks(path string) []components.BarLink {
+	isBasics := path == "/docs/basics" || strings.HasPrefix(path, "/docs/basics/")
+	isGuides := path == "/docs/guides" || strings.HasPrefix(path, "/docs/guides/")
+	isDocs := (path == "/docs" || strings.HasPrefix(path, "/docs/")) && !isBasics && !isGuides
 	return []components.BarLink{
-		{Label: "Docs", Href: "/docs", Current: strings.HasPrefix(path, "/docs") && !strings.HasPrefix(path, "/docs/basics") && !strings.HasPrefix(path, "/docs/guides")},
-		{Label: "Basics", Href: "/docs/basics/from-zero-to-live", Current: strings.HasPrefix(path, "/docs/basics")},
-		{Label: "Guides", Href: "/docs/guides/deploy-nextjs", Current: strings.HasPrefix(path, "/docs/guides")},
-		{Label: "Catalog", Href: "/catalog", Current: strings.HasPrefix(path, "/catalog")},
+		{Label: "Docs", Href: "/docs", Current: isDocs},
+		{Label: "Basics", Href: "/docs/basics", Current: isBasics},
+		{Label: "Guides", Href: "/docs/guides", Current: isGuides},
+		{Label: "Catalog", Href: "/catalog", Current: path == "/catalog" || strings.HasPrefix(path, "/catalog/")},
 		{Label: "Pricing", Href: "/#pricing"},
 	}
 }

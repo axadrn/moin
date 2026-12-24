@@ -25,7 +25,7 @@ var footerColumns = []components.FooterColumn{
 		{Label: "Catalog", Href: "/catalog"},
 		{Label: "Pricing", Href: "/#pricing"},
 		{Label: "Kill your SaaS subscriptions", Href: "/kill-your-saas-subscriptions"},
-		{Label: "Guides", Href: "/docs/guides/deploy-nextjs"},
+		{Label: "Guides", Href: "/docs/guides"},
 		{Label: "Changelog", Href: "/changelog"},
 		{Label: "Roadmap", Href: "/roadmap"},
 	}},

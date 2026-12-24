@@ -23,7 +23,15 @@ func Home(files fs.FS, docs *service.Docs, numbers func() *pages.HomeNumbers) ht
 		} else {
 			for _, group := range groups {
 				if group.Title == "Guides" {
-					guides = group.Pages[:min(len(group.Pages), 3)]
+					for _, page := range group.Pages {
+						if page.Slug == "guides/introduction" || page.Hidden {
+							continue
+						}
+						guides = append(guides, page)
+						if len(guides) == 3 {
+							break
+						}
+					}
 					break
 				}
 			}

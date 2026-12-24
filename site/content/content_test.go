@@ -21,7 +21,10 @@ func TestDocsLinksLeadSomewhere(t *testing.T) {
 		}
 		source, err := fs.ReadFile(texts, "docs/"+slug+".md")
 		if err != nil {
-			return nil, false
+			source, err = fs.ReadFile(texts, "docs/"+slug+"/introduction.md")
+			if err != nil {
+				return nil, false
+			}
 		}
 		ids := map[string]bool{}
 		for _, heading := range parser.ExtractHeadings(source) {
