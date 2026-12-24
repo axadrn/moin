@@ -74,7 +74,7 @@ func assetRoutes(mux *http.ServeMux, development bool) {
 		files, look = os.DirFS("assets"), os.DirFS("../internal/ui/components")
 	}
 	serve := http.FileServerFS(files)
-	versioned := "/assets/" + build.Version + "/"
+	versioned := "/assets/" + components.AssetTag() + "/"
 	forever := "public, max-age=31536000, immutable"
 	mux.Handle("GET "+versioned, cached(development, forever, http.StripPrefix(versioned, serve)))
 	mux.Handle("GET "+versioned+"components/", cached(development, forever, http.StripPrefix(versioned+"components/", components.Handler(look))))
@@ -84,7 +84,7 @@ func assetRoutes(mux *http.ServeMux, development bool) {
 }
 
 func cached(development bool, control string, next http.Handler) http.Handler {
-	if development {
+	if development || build.Version == "dev" || build.Version == "" {
 		control = "no-store"
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

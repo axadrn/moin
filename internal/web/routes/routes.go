@@ -3,7 +3,6 @@ package routes
 import (
 	"net/http"
 
-	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 	"github.com/axadrn/moin/internal/web/handler"
 	"github.com/axadrn/moin/internal/web/middleware"
@@ -12,7 +11,7 @@ import (
 
 func New(h *handler.Handler, sec *middleware.Security) http.Handler {
 	mux := http.NewServeMux()
-	versioned := "/assets/" + build.Version + "/"
+	versioned := "/assets/" + components.AssetTag() + "/"
 	mux.Handle("GET "+versioned+"components/", http.StripPrefix(versioned+"components/", components.Handler(components.Files)))
 	mux.Handle("GET "+versioned+"web/", http.StripPrefix(versioned+"web/", ui.Handler()))
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, _ *http.Request) {

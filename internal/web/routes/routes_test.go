@@ -10,6 +10,7 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/ui/components"
 	"github.com/axadrn/moin/internal/web/handler"
 	"github.com/axadrn/moin/internal/web/middleware"
 	"github.com/axadrn/moin/internal/web/model"
@@ -38,7 +39,7 @@ func TestRoutesServeAssetsAndPages(t *testing.T) {
 		t.Fatal("missing session cookie")
 	}
 
-	versioned := "/assets/" + build.Version + "/"
+	versioned := "/assets/" + components.AssetTag() + "/"
 	cases := []struct {
 		path string
 		want string

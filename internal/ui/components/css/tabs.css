@@ -24,7 +24,7 @@
     color: var(--muted-foreground);
     font-size: 0.875rem;
     line-height: 1.25rem;
-    font-weight: 400;
+    font-weight: 500;
     white-space: nowrap;
     outline: none;
     cursor: pointer;
@@ -37,7 +37,6 @@
   .moin-tab[aria-current] {
     background: var(--muted);
     color: var(--foreground);
-    font-weight: 500;
   }
   .moin-tab[data-live]::after {
     content: "";

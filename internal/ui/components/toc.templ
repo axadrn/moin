@@ -1,0 +1,34 @@
+package components
+
+import "strconv"
+
+type TOCItem struct {
+	ID    string
+	Text  string
+	Level int
+}
+
+type TOCProps struct {
+	Title string
+	Items []TOCItem
+}
+
+templ TOC(p TOCProps) {
+	if len(p.Items) > 0 {
+		<aside class="moin-toc" aria-label={ tocTitle(p.Title) }>
+			<p class="moin-toc-title">{ tocTitle(p.Title) }</p>
+			<nav class="moin-toc-list">
+				for _, item := range p.Items {
+					<a class="moin-toc-link" href={ templ.SafeURL("#" + item.ID) } data-level={ strconv.Itoa(item.Level) }>{ item.Text }</a>
+				}
+			</nav>
+		</aside>
+	}
+}
+
+func tocTitle(title string) string {
+	if title != "" {
+		return title
+	}
+	return "On this page"
+}

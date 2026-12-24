@@ -84,6 +84,7 @@
     color: var(--foreground);
     font-size: 0.875rem;
     line-height: 1.25rem;
+    font-weight: 500;
     text-align: left;
     outline: none;
     cursor: pointer;
@@ -100,7 +101,6 @@
   .moin-master-item[aria-pressed="true"],
   .moin-master-item[data-active] {
     background: var(--active);
-    font-weight: 500;
   }
   .moin-master-item:focus-visible {
     box-shadow: var(--focus);

@@ -1,0 +1,54 @@
+@layer moin-components {
+  .moin-table-wrap,
+  .moin-prose .moin-scroll {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--card);
+  }
+  .moin-table,
+  .moin-prose .moin-scroll > table {
+    width: 100%;
+    min-width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+    line-height: 1.5;
+  }
+  .moin-table th,
+  .moin-prose .moin-scroll > table th {
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--border);
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 500;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .moin-table td,
+  .moin-prose .moin-scroll > table td {
+    padding: var(--space-3) var(--space-4);
+    border-top: 1px solid var(--border);
+    vertical-align: top;
+  }
+  .moin-table tbody tr:first-child td,
+  .moin-prose .moin-scroll > table tbody tr:first-child td {
+    border-top: 0;
+  }
+  .moin-table tr > :first-child,
+  .moin-prose .moin-scroll > table tr > :first-child {
+    padding-inline-start: var(--space-4);
+  }
+  .moin-table tr > :last-child,
+  .moin-prose .moin-scroll > table tr > :last-child {
+    padding-inline-end: var(--space-4);
+  }
+  .moin-table tbody tr:hover td {
+    background: var(--hover);
+  }
+  .moin-table tr[hidden] {
+    display: none;
+  }
+}

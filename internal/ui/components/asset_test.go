@@ -1,12 +1,46 @@
 package components
 
 import (
+	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/axadrn/moin/internal/build"
 )
+
+func TestAssetTag(t *testing.T) {
+	orig := build.Version
+	t.Cleanup(func() { build.Version = orig })
+
+	build.Version = "dev"
+	tag := AssetTag()
+	if !regexp.MustCompile(`^dev-[0-9a-f]{12}$`).MatchString(tag) {
+		t.Fatalf("AssetTag() on dev = %q, want dev-<12 hex chars>", tag)
+	}
+	if again := AssetTag(); again != tag {
+		t.Fatalf("AssetTag() not deterministic: %q != %q", again, tag)
+	}
+	wantURL := "/assets/" + tag + "/components/css/components.css"
+	if got := AssetURL("/assets/components/css/components.css"); got != wantURL {
+		t.Fatalf("AssetURL() = %q, want %q", got, wantURL)
+	}
+	if got := AssetURL("/other/file.css"); got != "/other/file.css" {
+		t.Fatalf("AssetURL(non-asset) = %q, want /other/file.css", got)
+	}
+
+	build.Version = "v1.2.3"
+	if got := AssetTag(); got != "v1.2.3" {
+		t.Fatalf("AssetTag() on release = %q, want v1.2.3", got)
+	}
+	if got := AssetURL("/assets/components/css/components.css"); got != "/assets/v1.2.3/components/css/components.css" {
+		t.Fatalf("AssetURL() on release = %q", got)
+	}
+}
 
 func TestHandlerCSS(t *testing.T) {
 	h := Handler(Files)
@@ -28,6 +62,11 @@ func TestHandlerCSS(t *testing.T) {
 		".moin-button",
 		".moin-kbd",
 		".moin-tabs",
+		".moin-sidebar",
+		".moin-table",
+		".moin-compare",
+		".moin-toc",
+		".moin-docs-shell",
 		".moin-docs-ext",
 		".moin-icon-external",
 	} {
@@ -75,6 +114,7 @@ func TestHandlerStaticAndDirFS(t *testing.T) {
 				want string
 			}{
 				{"/js/components.js", "data-mode-toggle"},
+				{"/js/components.js", "moin-toc-link"},
 				{"/icons/external.svg", "<svg"},
 				{"/css/components.css", ".moin-kbd"},
 			} {
@@ -89,5 +129,55 @@ func TestHandlerStaticAndDirFS(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestSharedComponentsRender(t *testing.T) {
+	var buf bytes.Buffer
+	if err := TOC(TOCProps{Items: []TOCItem{
+		{ID: "overview", Text: "Overview", Level: 2},
+		{ID: "details", Text: "Details", Level: 3},
+	}}).Render(context.Background(), &buf); err != nil {
+		t.Fatalf("render TOC: %v", err)
+	}
+	tocHTML := buf.String()
+	for _, want := range []string{`class="moin-toc"`, `aria-label="On this page"`, `href="#overview"`, `data-level="3"`} {
+		if !strings.Contains(tocHTML, want) {
+			t.Errorf("TOC HTML missing %q", want)
+		}
+	}
+
+	buf.Reset()
+	if err := Table(TableProps{}).Render(context.Background(), &buf); err != nil {
+		t.Fatalf("render Table: %v", err)
+	}
+	if !strings.Contains(buf.String(), `class="moin-table"`) {
+		t.Errorf("Table HTML missing moin-table")
+	}
+
+	buf.Reset()
+	if err := Sidebar(SidebarProps{ID: "nav", Label: "Navigation", Card: true}).Render(context.Background(), &buf); err != nil {
+		t.Fatalf("render Sidebar: %v", err)
+	}
+	sidebarHTML := buf.String()
+	for _, want := range []string{`id="nav"`, `aria-label="Navigation"`, `class="moin-sidebar"`, `data-card`} {
+		if !strings.Contains(sidebarHTML, want) {
+			t.Errorf("Sidebar HTML missing %q", want)
+		}
+	}
+
+	buf.Reset()
+	if err := Compare(CompareProps{
+		Rows: []string{"Backups"},
+		Columns: []CompareColumn{{
+			Name:     "Tool",
+			Featured: true,
+			Cells:    []CompareCell{{Mark: "yes", Text: "Built in"}},
+		}},
+	}).Render(context.Background(), &buf); err != nil {
+		t.Fatalf("render Compare: %v", err)
+	}
+	if !strings.Contains(buf.String(), `class="moin-compare"`) {
+		t.Errorf("Compare HTML missing moin-compare")
 	}
 }

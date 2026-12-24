@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/ui/components"
 	"github.com/axadrn/moin/site/internal/config"
 )
 
@@ -128,10 +128,13 @@ func TestPublicRoutes(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
-	req = httptest.NewRequest(http.MethodGet, "/assets/"+build.Version+"/components/css/components.css", nil)
+	req = httptest.NewRequest(http.MethodGet, "/assets/"+components.AssetTag()+"/components/css/components.css", nil)
 	handler.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Errorf("GET components.css = %d, want 200", rec.Code)
+	}
+	if cc := rec.Header().Get("Cache-Control"); cc != "no-store" || strings.Contains(cc, "immutable") {
+		t.Errorf("GET components.css on dev build Cache-Control = %q, want no-store without immutable", cc)
 	}
 	cssBody := rec.Body.String()
 	for _, want := range []string{"moin-button", "moin-docs-sheet-tabs", "moin-kbd"} {
