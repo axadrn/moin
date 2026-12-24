@@ -14,6 +14,7 @@ type ButtonProps struct {
 	Icon    bool
 	Quiet   bool
 	Compact bool
+	Large   bool
 	Muted   bool
 	Attrs   templ.Attributes
 }
@@ -29,6 +30,9 @@ templ Button(p ButtonProps) {
 			data-icon?={ p.Icon }
 			data-quiet?={ p.Quiet }
 			data-compact?={ p.Compact }
+			if p.Large {
+				data-size="lg"
+			}
 			data-muted?={ p.Muted }
 			{ p.Attrs... }
 		>
@@ -44,6 +48,9 @@ templ Button(p ButtonProps) {
 			data-icon?={ p.Icon }
 			data-quiet?={ p.Quiet }
 			data-compact?={ p.Compact }
+			if p.Large {
+				data-size="lg"
+			}
 			data-muted?={ p.Muted }
 			{ p.Attrs... }
 		>

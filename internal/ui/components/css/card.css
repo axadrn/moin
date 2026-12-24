@@ -1,0 +1,49 @@
+@layer moin-components {
+  .moin-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+    padding: var(--pad);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--card);
+    color: var(--card-foreground);
+  }
+  .moin-card[data-center] { justify-content: center; }
+  .moin-card[data-gap="1"] { gap: var(--space-1); }
+  .moin-card[data-gap="6"] { gap: var(--space-6); }
+  .moin-card[data-gap="8"] { gap: var(--space-8); }
+  .moin-card[data-flush] { padding-inline: 0; }
+  .moin-card[data-roomy] { --pad: calc(2rem * var(--density)); --measure: 60ch; }
+  @media (min-width: 40rem) {
+    .moin-card[data-roomy] { --pad: calc(4rem * var(--density)); }
+  }
+  .moin-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    min-height: 2.25rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2) var(--space-3);
+  }
+  .moin-fact-name {
+    font-family: var(--font-heading);
+    font-size: 1.25rem;
+    font-weight: var(--weight-title);
+    letter-spacing: var(--tracking-title);
+    line-height: 1.3;
+  }
+
+  a.moin-card { transition: background-color var(--fast) var(--ease); }
+  a.moin-card:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
+  a.moin-card:focus-visible { outline: none; box-shadow: var(--focus); }
+
+  .moin-card[data-ink] {
+    --card: var(--foreground);
+    --card-foreground: var(--background);
+    --muted-foreground: color-mix(in oklab, var(--background) 65%, var(--foreground));
+  }
+  a.moin-card[data-ink]:hover { background: color-mix(in oklab, var(--foreground), var(--background) 12%); }
+}

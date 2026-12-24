@@ -75,8 +75,8 @@ templ Tabs(p TabsProps) {
 }
 
 templ Bar() {
-	<header class="moin-bar" data-float>
-		<div class="moin-bar-inner">
+	<header class="moin-bar">
+		<div class="moin-page moin-bar-inner">
 			{ children... }
 		</div>
 	</header>
@@ -135,8 +135,7 @@ templ BarLinks(p BarLinksProps) {
 		for _, link := range p.Links {
 			<a
 				href={ templ.SafeURL(link.Href) }
-				class="moin-button"
-				data-quiet
+				class="moin-tab"
 				if link.Current {
 					aria-current="page"
 				}

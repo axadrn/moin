@@ -18,7 +18,7 @@ in iOS and macOS), not a website and not a dashboard template.
   place without layout jumps. Reduced motion turns it off.
 - **Phone first.** Every page works with a thumb: 44 px targets, no
   sideways scrolling.
-- Real product, real output. The landing page keeps its floating navbar.
+- Real product, real output. `site/` and `moin web` share one flat, sharp-edged navbar (`3.5rem` high, `1px solid var(--border)` bottom divider, no floating shadow box).
 - **The harbor.** moin is Hamburg, and shipping containers are app
   containers. The landing page may draw that, as hand-built SVG only (no
   generated images): simple containers (a steel face and its ribs) with
@@ -42,7 +42,7 @@ uppercase mono "eyebrow" labels over every section, stretched type, stock
 phrases ("supercharge", "unleash", "seamless", "effortless",
 "revolutionize", "next-generation"), fake testimonials, made-up numbers.
 
-## Tokens (internal/ui/components/css/components.css)
+## Tokens (internal/ui/components/css/00-tokens.css)
 
 | Token | Use |
 | --- | --- |
@@ -72,24 +72,32 @@ the voice. The story behind the name is Why moin in the FAQ.
 ## Geometry
 
 One system, in one place: `internal/ui/components` at the root of the
-repo, its CSS in `css/components.css` next to it. A page gives a
-component its content, never a height, radius, padding or color. To change the look, change the
-component, not a page.
+repo, split into flat modular CSS files under `css/*.css` (`00-tokens.css`,
+`01-base.css`, `02-layout.css`, `bar.css`, `button.css`, `card.css`,
+`code.css`, `dialog.css`, `docs.css`, `field.css`, `kbd.css`, `list.css`,
+`marketing.css`, `rows.css`, `status.css`, `tabs.css`, `web.css`) and
+assembled on the fly at `css/components.css` by `components.Handler`. A
+page gives a component its content, never a height, radius, padding or
+color. To change the look, change the component, not a page.
 
 | Part | Value |
 | --- | --- |
-| Everything you press: buttons, fields, segments, chips, the search | 44 px high, `--radius: 0px` (`--radius-md`) |
-| Groups: cards, lists, dialogs, the palette | `--radius: 0px` (`--radius-lg`), 24 px inside |
+| Navbar (`bar.css`) | Flat, sharp-edged, `3.5rem` (`56 px`) high, `1px solid var(--border)` bottom divider, shared across `site/` and `moin web` |
+| Buttons (`button.css`) | Unified `2.25rem` (`36 px`) height across headers, toolbars, navbar, rows and dialogs; square `2.25rem` for icon buttons; optional `2.5rem` (`40 px`, `Large`) for marketing hero CTAs; `--radius: 0px` |
+| Tabs (`tabs.css`) | Soft `--muted` block tabs everywhere (top navbar and detail sub-tabs, no bottom underline bars): inactive `--muted-foreground`, hover `--hover`, active `--muted` background with `--foreground` ink |
+| Keycaps (`kbd.css`, `components.Kbd`) | Borderless `--muted` chip with `--foreground` ink, `--font-mono`, `0.75rem`, `0.125rem 0.375rem` padding |
+| Inputs, fields, segments, search | `44 px` (`--press`) high, `--radius: 0px` (`--radius-md`) |
+| Groups: cards, lists, dialogs, the palette | `--radius: 0px` (`--radius-lg`), `24 px` inside |
 | Inside a group: rows, boxes, a log | `--radius: 0px` |
-| Page | `moin-page`: one width, 16 px gutters on phones, 24 px from a tablet up |
+| Page | `moin-page`: one width, `16 px` gutters on phones, `24 px` from a tablet up |
 
 Overlays (the search palette) float:
 one step lighter than what they cover (`--popover`: `#fcfbf8` in light, `#232220`
 in dark), a shadow, no border.
 
 What the pointer is on is lit with `--hover`, the foreground at 6 %, and
-pressed with `--active`, at 10 %: cards, rows, items, everywhere. One value
-in `components.css`, so it shows on any surface.
+pressed with `--active`, at 10 %: cards, rows, items, tabs, everywhere. One
+value in `00-tokens.css`, so it shows on any surface.
 
 Never a card in a card. Marketing illustrations (terminal, chat, the
 product frame) keep their own shapes.

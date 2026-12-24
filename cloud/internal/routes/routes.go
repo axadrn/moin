@@ -61,7 +61,7 @@ func assetRoutes(mux *http.ServeMux, development bool) {
 	versioned := "/assets/" + build.Version + "/"
 	forever := "public, max-age=31536000, immutable"
 	mux.Handle("GET "+versioned, cached(development, forever, http.StripPrefix(versioned, serve)))
-	mux.Handle("GET "+versioned+"components/", cached(development, forever, http.StripPrefix(versioned+"components/", http.FileServerFS(look))))
+	mux.Handle("GET "+versioned+"components/", cached(development, forever, http.StripPrefix(versioned+"components/", components.Handler(look))))
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFileFS(w, r, files, "img/favicon.ico")
 	})

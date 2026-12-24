@@ -1,0 +1,170 @@
+@layer moin-components {
+  .moin-palette::backdrop { background: var(--dim); }
+
+  .moin-palette {
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  .moin-palette-box {
+    display: flex;
+    flex-direction: column;
+    width: min(38rem, calc(100vw - 2rem));
+    max-height: min(70vh, 34rem);
+    margin: 12vh auto 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--menu);
+    color: var(--menu-foreground);
+    backdrop-filter: var(--menu-blur);
+    -webkit-backdrop-filter: var(--menu-blur);
+    box-shadow: var(--shadow-float);
+  }
+  .moin-palette-box > form { flex: none; }
+  .moin-palette-box .moin-input::-webkit-search-cancel-button { display: none; }
+  .moin-palette-box .moin-input {
+    height: 4rem;
+    background: transparent;
+    box-shadow: none;
+    font-size: 1rem;
+  }
+  .moin-palette-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: calc(var(--menu-gap) - var(--scroll-edge));
+    padding-top: calc(2 * var(--inset));
+    border: var(--scroll-edge) solid transparent;
+    border-top: 1px solid var(--border);
+    overflow-y: auto;
+  }
+  .moin-palette-list:empty { display: none; }
+
+  .moin-dialog {
+    width: min(34rem, calc(100vw - 2rem));
+    max-height: min(86dvh, 44rem);
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: color-mix(in oklab, var(--popover) 96%, transparent);
+    color: var(--popover-foreground);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    box-shadow: var(--shadow-float);
+    overflow: hidden;
+  }
+  .moin-dialog[open] {
+    animation: moin-dialog-in 140ms var(--ease) both;
+  }
+  .moin-dialog::backdrop {
+    background: var(--dim);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  @keyframes moin-dialog-in {
+    from { opacity: 0; transform: translateY(0.375rem) scale(0.985); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .moin-dialog[open] { animation: none; }
+  }
+  .moin-dialog-box {
+    display: flex;
+    flex-direction: column;
+    max-height: min(86dvh, 44rem);
+  }
+  .moin-dialog-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    min-height: 3.25rem;
+    padding: var(--space-3) var(--space-3) var(--space-3) var(--space-5);
+    border-bottom: 1px solid var(--border);
+  }
+  .moin-dialog-title {
+    min-width: 0;
+    overflow: hidden;
+    font-family: var(--font-heading);
+    font-size: 1rem;
+    line-height: 1.4;
+    font-weight: 600;
+    letter-spacing: -0.015em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .moin-dialog-body {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    padding: var(--space-5);
+    overflow-y: auto;
+  }
+  .moin-dialog-desc {
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--muted-foreground);
+    text-wrap: pretty;
+  }
+  .moin-dialog-context {
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    line-height: 1.3;
+    color: var(--muted-foreground);
+  }
+  .moin-dialog :is(.moin-input, .moin-select) {
+    height: 2.5rem;
+    padding-inline: var(--space-3);
+    border: 1px solid var(--border);
+    background-color: var(--background);
+    font-size: 0.875rem;
+    transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+  }
+  .moin-dialog .moin-select {
+    padding-inline-end: 2.25rem;
+  }
+  .moin-dialog :is(.moin-input, .moin-select):focus-visible {
+    border-color: color-mix(in oklab, var(--ring) 65%, transparent);
+    box-shadow: var(--focus);
+  }
+  .moin-dialog-foot {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--space-2);
+    padding-top: var(--space-2);
+    margin-top: 0;
+  }
+  .moin-dialog-foot > .moin-dialog-back {
+    margin-inline-end: auto;
+  }
+  .moin-dialog-foot .moin-button[data-kind="danger"] {
+    background: var(--failed);
+    color: var(--primary-foreground);
+  }
+  .moin-dialog-foot .moin-button[data-kind="danger"]:hover {
+    background: color-mix(in oklab, var(--failed) 88%, var(--foreground));
+  }
+  .moin-dialog-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.375rem;
+  }
+  .moin-dialog-list {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    max-height: 19rem;
+    overflow-y: auto;
+  }
+  .moin-dialog-list .moin-option > :first-child {
+    flex: none;
+    white-space: nowrap;
+  }
+}
