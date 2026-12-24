@@ -157,9 +157,8 @@ func docTOCItems(headings []model.DocHeading) []components.TOCItem {
 			continue
 		}
 		items = append(items, components.TOCItem{
-			ID:    h.ID,
-			Text:  h.Text,
-			Level: h.Level,
+			ID:   h.ID,
+			Text: h.Text,
 		})
 	}
 	return items

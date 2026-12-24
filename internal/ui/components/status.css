@@ -78,15 +78,15 @@
     font-weight: 500;
   }
   .moin-mark[data-kind="yes"] {
-    background: var(--live);
-    color: var(--primary-foreground);
+    background: color-mix(in oklab, var(--live) 14%, transparent);
+    color: var(--live-text);
   }
   .moin-mark[data-kind="part"] {
     background: var(--muted);
     color: var(--muted-foreground);
   }
   .moin-mark[data-kind="no"] {
-    background: color-mix(in oklab, var(--failed) 14%, transparent);
+    background: color-mix(in oklab, var(--failed) 10%, transparent);
     color: var(--failed-text);
   }
   .moin-mark > .moin-icon { width: 0.75rem; height: 0.75rem; }

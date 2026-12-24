@@ -217,8 +217,8 @@ func TestHandlerBlocksSourceFiles(t *testing.T) {
 func TestSharedComponentsRender(t *testing.T) {
 	var buf bytes.Buffer
 	if err := TOC(TOCProps{Items: []TOCItem{
-		{ID: "overview", Text: "Overview", Level: 2},
-		{ID: "details", Text: "Details", Level: 3},
+		{ID: "overview", Text: "Overview"},
+		{ID: "details", Text: "Details"},
 	}}).Render(context.Background(), &buf); err != nil {
 		t.Fatalf("render TOC: %v", err)
 	}
