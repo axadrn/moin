@@ -20,7 +20,7 @@ const (
 	backupFilterCloud
 )
 
-var backupFilterNames = []string{"All", "Bucket", "Cloud"}
+var backupFilterNames = []string{"All", "Your S3", "Cloud (locked)"}
 
 type detailAction struct {
 	label   string
@@ -312,7 +312,7 @@ func (m *model) backupActions() []detailAction {
 	actions := []detailAction{
 		{
 			label: "Filter: " + m.backupFilterName(),
-			hint:  "All / Bucket / Cloud",
+			hint:  "All / Your S3 / Cloud (locked)",
 			run:   func(m *model) tea.Cmd { return m.cycleBackupFilter() },
 		},
 	}
@@ -357,16 +357,84 @@ func (m *model) catalogActions() []detailAction {
 	return actions
 }
 
+func (m *model) selectedCloudServer() (state.CloudServerView, bool) {
+	if m.selectedCloud == "" {
+		return state.CloudServerView{}, false
+	}
+	for _, s := range m.cloud.Servers {
+		if s.Name == m.selectedCloud {
+			return s, true
+		}
+	}
+	for _, s := range m.servers {
+		if s.name == m.selectedCloud {
+			return state.CloudServerView{
+				Name:    s.name,
+				Cloud:   s.answered && s.status.Cloud,
+				Version: s.status.Version,
+			}, true
+		}
+	}
+	return state.CloudServerView{}, false
+}
+
 func (m *model) cloudActions() []detailAction {
+	openBackups := detailAction{
+		label: "Open Backups",
+		hint:  "view & restore in Backups tab",
+		run: func(m *model) tea.Cmd {
+			m.tab = backupsTab
+			m.focusDetail = false
+			m.actionIdx = 0
+			return m.askTabData()
+		},
+	}
+	if srv, ok := m.selectedCloudServer(); ok {
+		name := srv.Name
+		actions := []detailAction{
+			{
+				label: "Open server",
+				hint:  "Servers tab",
+				run: func(m *model) tea.Cmd {
+					m.tab = serversTab
+					m.selectedServer = name
+					m.serverTab = serverOverviewSubTab
+					m.focusDetail = false
+					m.actionIdx = 0
+					return m.askSelectedDetail()
+				},
+			},
+		}
+		if srv.Cloud {
+			actions = append(actions, actDanger("Disconnect", "cloud disconnect --server "+name, "cloud disconnect --server "+name))
+		} else {
+			actions = append(actions, act("Connect", "cloud connect --server "+name, "cloud connect --server "+name, true))
+		}
+		return append(actions, openBackups)
+	}
+	if !m.cloud.SignedIn {
+		connect := act("Connect server", "cloud connect", "cloud connect", true)
+		if len(m.cloud.Servers) > 0 {
+			name := m.cloud.Servers[0].Name
+			connect = act("Connect "+name, "cloud connect --server "+name, "cloud connect --server "+name, true)
+		}
+		return []detailAction{
+			connect,
+			{
+				label: "Billing",
+				hint:  build.Name + " cloud billing",
+				run:   (*model).openCloudBilling,
+			},
+		}
+	}
 	return []detailAction{
-		act("Connect server", "cloud connect", "cloud connect", true),
-		act("Disconnect server", "cloud disconnect", "cloud disconnect", true),
 		{
 			label: "Billing",
 			hint:  build.Name + " cloud billing",
 			run:   (*model).openCloudBilling,
 		},
-		actDanger("Logout", "cloud logout", "cloud logout"),
+		openBackups,
+		actDanger("Sign out", "cloud logout", "cloud logout"),
 	}
 }
 

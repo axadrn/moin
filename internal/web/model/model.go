@@ -14,6 +14,7 @@ type UndoView = state.UndoView
 type CheckView = state.CheckView
 type BackupView = state.BackupView
 type CloudDomainView = state.CloudDomainView
+type GroupedCloudDomain = state.GroupedCloudDomain
 type CloudBackupView = state.CloudBackupView
 type CloudServerView = state.CloudServerView
 type CloudOutageView = state.CloudOutageView
@@ -35,4 +36,28 @@ type CatalogEntry = state.CatalogEntry
 
 func BackupDestination(bucket BucketView, cloud bool) string {
 	return state.BackupDestination(bucket, cloud)
+}
+
+func GroupCloudDomains(domains []CloudDomainView) []GroupedCloudDomain {
+	return state.GroupCloudDomains(domains)
+}
+
+func CloudDomainSummary(domains []CloudDomainView) string {
+	return state.CloudDomainSummary(domains)
+}
+
+func CloudServerState(s CloudServerView) string {
+	return state.CloudServerState(s)
+}
+
+func FilterCloudOutages(outages []CloudOutageView, server string) []CloudOutageView {
+	return state.FilterCloudOutages(outages, server)
+}
+
+func FilterCloudBackups(backups []CloudBackupView, server string) []CloudBackupView {
+	return state.FilterCloudBackups(backups, server)
+}
+
+func CountCloudBackupApps(backups []CloudBackupView) int {
+	return state.CountCloudBackupApps(backups)
 }

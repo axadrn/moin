@@ -75,6 +75,8 @@ type model struct {
 	backupFilter  int
 	filter        string
 	filtering     bool
+	mouseX        int
+	mouseY        int
 	hits          hitMap
 
 	servers        []server
@@ -156,6 +158,8 @@ func newModel(ctx context.Context, cli CLI) *model {
 		cli:            cli,
 		width:          80,
 		height:         24,
+		mouseX:         -1,
+		mouseY:         -1,
 		facts:          map[appKey]*facts{},
 		appEnv:         map[appKey]*subCache[[]string]{},
 		appDomains:     map[appKey]*subCache[[]state.DomainView]{},
@@ -194,11 +198,15 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.keepFilteredSelection()
 			return m, m.askTabData()
 		}
+	case tea.MouseMotionMsg:
+		m.mouseX, m.mouseY = msg.X, msg.Y
 	case tea.MouseClickMsg:
+		m.mouseX, m.mouseY = msg.X, msg.Y
 		return m, m.clicked(msg)
 	case tea.MouseWheelMsg:
 		return m, m.wheeled(msg)
 	case tea.KeyPressMsg:
+		m.mouseX, m.mouseY = -1, -1
 		if m.asking != nil {
 			if m.asking.copy != "" && msg.String() == "ctrl+y" {
 				return m, m.copyConfirmTarget()
