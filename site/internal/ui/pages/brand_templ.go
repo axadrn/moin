@@ -697,7 +697,7 @@ func brandClearSpace() templ.Component {
 		}
 		ctx = templ.InitializeContext(ctx)
 		ctx = templ.ClearChildren(ctx)
-		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "<svg class=\"moin-brand-space\" viewBox=\"0 0 160 120\" width=\"192\" height=\"144\" aria-hidden=\"true\"><rect x=\"32.5\" y=\"12.5\" width=\"95\" height=\"95\" rx=\"4\" fill=\"none\" stroke=\"currentColor\" stroke-dasharray=\"3 3\" opacity=\"0.45\"></rect> <rect x=\"56.5\" y=\"36.5\" width=\"47\" height=\"47\" fill=\"none\" stroke=\"currentColor\" opacity=\"0.2\"></rect> <g transform=\"translate(56.5 36.5) scale(1.9583)\"><path fill=\"currentColor\" fill-rule=\"evenodd\" d=\"")
+		templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 42, "<svg class=\"moin-brand-space\" viewBox=\"0 0 160 120\" width=\"192\" height=\"144\" aria-hidden=\"true\"><rect x=\"32.5\" y=\"12.5\" width=\"95\" height=\"95\" rx=\"0\" fill=\"none\" stroke=\"currentColor\" stroke-dasharray=\"3 3\" opacity=\"0.45\"></rect> <rect x=\"56.5\" y=\"36.5\" width=\"47\" height=\"47\" fill=\"none\" stroke=\"currentColor\" opacity=\"0.2\"></rect> <g transform=\"translate(56.5 36.5) scale(1.9583)\"><path fill=\"currentColor\" fill-rule=\"evenodd\" d=\"")
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

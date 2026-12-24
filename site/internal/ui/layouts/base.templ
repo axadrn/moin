@@ -82,5 +82,6 @@ templ seo(props SEOProps) {
 	<meta name="twitter:description" content={ props.Description }/>
 	<meta name="twitter:image" content={ baseURL + components.AssetURL("/assets/img/og.png") }/>
 	<meta name="twitter:image:alt" content={ appName + ": " + appTagline }/>
-	<meta name="theme-color" content="#000000"/>
+	<meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)"/>
+	<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)"/>
 }

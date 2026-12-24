@@ -57,8 +57,5 @@ templ Footer() {
 
 templ footerEnd() {
 	<span>© { strconv.Itoa(time.Now().Year()) } { model.Company }</span>
-	<span class="moin-row" data-gap="4">
-		<span>Made by <a href="https://x.com/axadrn" target="_blank" rel="me noopener" class="moin-link">Axel Adrian</a></span>
-		@components.ModeSwitch()
-	</span>
+	<span>Made by <a href="https://x.com/axadrn" target="_blank" rel="me noopener" class="moin-link">Axel Adrian</a></span>
 }
