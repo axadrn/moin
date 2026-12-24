@@ -99,8 +99,13 @@ func TestPublicRoutes(t *testing.T) {
 	if !strings.Contains(homeBody, `Free year for contributors`) || strings.Contains(homeBody, `moin-pill-link`) {
 		t.Errorf("GET / did not render clean contributor card without pill link")
 	}
-	if !strings.Contains(homeBody, `href="/docs/guides"`) {
-		t.Errorf("GET / did not link All guides to /docs/guides")
+	if !strings.Contains(homeBody, `id="site-mobile-nav"`) {
+		t.Errorf("GET / did not render shared mobile menu")
+	}
+	for _, label := range []string{"Docs", "Basics", "Guides", "Catalog", "Pricing"} {
+		if !strings.Contains(homeBody, `>`+label+`</a>`) {
+			t.Errorf("GET / mobile menu missing %q", label)
+		}
 	}
 
 	for _, check := range []struct {
@@ -151,8 +156,11 @@ func TestPublicRoutes(t *testing.T) {
 		if strings.Contains(body, `moin-docs-tabs`) {
 			t.Errorf("GET %s rendered removed desktop docs tab bar", check.path)
 		}
-		if !strings.Contains(body, `moin-docs-sheet-tabs`) {
-			t.Errorf("GET %s did not render mobile sheet section tabs", check.path)
+		if strings.Contains(body, `moin-docs-sheet-tabs`) {
+			t.Errorf("GET %s rendered redundant docs sheet tabs", check.path)
+		}
+		if !strings.Contains(body, `id="site-mobile-nav"`) {
+			t.Errorf("GET %s did not render shared mobile menu", check.path)
 		}
 		if got := strings.Count(body, `data-mode-toggle`); got != 1 {
 			t.Errorf("GET %s rendered %d theme toggles, want 1 in navbar", check.path, got)
@@ -218,7 +226,7 @@ func TestPublicRoutes(t *testing.T) {
 		t.Errorf("GET components.css on dev build Cache-Control = %q, want no-store without immutable", cc)
 	}
 	cssBody := rec.Body.String()
-	for _, want := range []string{"moin-button", "moin-docs-sheet-tabs", "moin-kbd"} {
+	for _, want := range []string{"moin-button", "moin-bar-mobile", "moin-kbd"} {
 		if !strings.Contains(cssBody, want) {
 			t.Errorf("GET components.css missing %q", want)
 		}

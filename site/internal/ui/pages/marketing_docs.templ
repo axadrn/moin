@@ -30,7 +30,7 @@ templ Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) {
 			<div class="moin-docs-bar">
 				@components.Button(components.ButtonProps{Compact: true, Quiet: true, Attrs: templ.Attributes{"data-docs-open": "docs-nav", "aria-controls": "docs-nav", "aria-expanded": "false"}}) {
 					<i class="moin-icon moin-icon-chevron-right" data-size="s"></i>
-					<span>Menu</span>
+					<span>{ activeDocsTab(page) }</span>
 				}
 			</div>
 			<div class="moin-docs-backdrop" data-docs-close hidden></div>
@@ -38,13 +38,10 @@ templ Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) {
 				{{ tocItems := docTOCItems(page.Headings) }}
 				@components.Sidebar(components.SidebarProps{ID: "docs-nav", Label: "Docs navigation", Class: "moin-docs-nav"}) {
 					<div class="moin-docs-sheet-head">
-						<a class="moin-docs-sheet-title" href="/docs">Docs</a>
+						<span class="moin-docs-sheet-title">{ activeDocsTab(page) }</span>
 						@components.Button(components.ButtonProps{Icon: true, Quiet: true, Attrs: templ.Attributes{"data-docs-close": true, "aria-label": "Close docs menu"}}) {
 							@components.Icon("x")
 						}
-					</div>
-					<div class="moin-docs-sheet-tabs">
-						@components.Tabs(components.TabsProps{Label: "Documentation sections", Tabs: docsSectionTabs(page)})
 					</div>
 					<nav class="moin-sidebar-list">
 						for _, item := range activeTabPages(groups, activeDocsTab(page)) {
@@ -88,19 +85,6 @@ templ Docs(page *model.DocPage, groups []model.DocGroup, next *model.DocPage) {
 			</div>
 		</main>
 	}
-}
-
-func docsSectionTabs(page *model.DocPage) []components.Tab {
-	active := activeDocsTab(page)
-	tabs := make([]components.Tab, 0, len(docsTabs))
-	for _, tab := range docsTabs {
-		tabs = append(tabs, components.Tab{
-			Label:  tab.Name,
-			Href:   tab.Href,
-			Active: tab.Name == active,
-		})
-	}
-	return tabs
 }
 
 func activeDocsTab(page *model.DocPage) string {

@@ -26,6 +26,7 @@ func navLinks(path string) []components.BarLink {
 
 templ Navbar() {
 	{{ path := middleware.URLPath(ctx) }}
+	{{ links := navLinks(path) }}
 	@components.Bar() {
 		<a href="/" class="moin-row" data-gap="2" aria-label={ build.Name + " home" }>
 			@components.Wordmark(components.WordmarkProps{Mark: true})
@@ -33,7 +34,7 @@ templ Navbar() {
 				Beta
 			}
 		</a>
-		@components.BarLinks(components.BarLinksProps{Label: "Main", Links: navLinks(path)})
+		@components.BarLinks(components.BarLinksProps{Label: "Main", Links: links})
 		<span class="moin-fill"></span>
 		@components.Button(components.ButtonProps{Href: "/search", Icon: true, Quiet: true, Attrs: templ.Attributes{"data-site-search-open": true, "aria-label": "Search", "title": "Search", "aria-keyshortcuts": "Control+K Meta+K /"}}) {
 			@components.Icon("search")
@@ -41,18 +42,12 @@ templ Navbar() {
 		@components.Button(components.ButtonProps{Icon: true, Quiet: true, Attrs: templ.Attributes{"data-mode-toggle": true, "aria-label": "Switch theme", "title": "Switch theme"}}) {
 			@components.Icon("theme")
 		}
-		<span class="moin-only-phone">
-			if strings.HasPrefix(path, "/docs") {
-				@components.Button(components.ButtonProps{Href: "/catalog", Quiet: true}) {
-					Catalog
-				}
-			} else {
-				@components.Button(components.ButtonProps{Href: "/docs", Quiet: true}) {
-					Docs
-				}
+		<span class="moin-bar-menu-toggle">
+			@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-nav-toggle": "site-mobile-nav", "aria-controls": "site-mobile-nav", "aria-expanded": "false"}}) {
+				Menu
 			}
 		</span>
-		<span class="moin-hidden-phone">
+		<span class="moin-bar-desktop-only">
 			if stars := middleware.Stars(ctx); stars != "" {
 				@components.Button(components.ButtonProps{Href: GitHubURL, Quiet: true, Attrs: templ.Attributes{"target": "_blank", "rel": "noopener", "aria-label": "GitHub"}}) {
 					@components.Icon("git-hub")
@@ -64,10 +59,37 @@ templ Navbar() {
 				}
 			}
 		</span>
-		<span class="moin-hidden-phone">
+		<span class="moin-bar-desktop-only">
 			@components.Button(components.ButtonProps{Kind: components.Primary, Href: "/docs"}) {
 				Get started
 			}
 		</span>
 	}
+	<nav id="site-mobile-nav" class="moin-bar-mobile" hidden aria-label="Mobile navigation">
+		<div class="moin-page">
+			<div class="moin-bar-mobile-links">
+				for _, link := range links {
+					<a
+						href={ templ.SafeURL(link.Href) }
+						if link.Current {
+							aria-current="page"
+						}
+					>{ link.Label }</a>
+				}
+			</div>
+			<div class="moin-bar-mobile-actions">
+				@components.Button(components.ButtonProps{Kind: components.Primary, Href: "/docs"}) {
+					Get started
+				}
+				@components.Button(components.ButtonProps{Href: GitHubURL, Attrs: templ.Attributes{"target": "_blank", "rel": "noopener", "aria-label": "GitHub"}}) {
+					@components.Icon("git-hub")
+					if stars := middleware.Stars(ctx); stars != "" {
+						{ stars }
+					} else {
+						GitHub
+					}
+				}
+			</div>
+		</div>
+	</nav>
 }
