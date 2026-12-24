@@ -79,24 +79,60 @@ func TestHandlerCSS(t *testing.T) {
 	}
 }
 
-func TestHandlerHead(t *testing.T) {
+func TestHandlerJS(t *testing.T) {
 	h := Handler(Files)
 
-	req := httptest.NewRequest(http.MethodHead, "/css/components.css", nil)
+	req := httptest.NewRequest(http.MethodGet, "/js/components.js", nil)
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
-		t.Fatalf("HEAD css/components.css: got status %d, want %d", rec.Code, http.StatusOK)
+		t.Fatalf("GET js/components.js: got status %d, want %d", rec.Code, http.StatusOK)
 	}
-	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/css") {
-		t.Fatalf("HEAD css/components.css: got Content-Type %q, want text/css", ct)
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/javascript") {
+		t.Fatalf("GET js/components.js: got Content-Type %q, want text/javascript", ct)
 	}
-	if rec.Body.Len() != 0 {
-		t.Fatalf("HEAD css/components.css: got non-empty body (%d bytes)", rec.Body.Len())
+	body := rec.Body.String()
+	order := []string{"data-mode-toggle", "data-copy", "data-docs-open", "moin-toc-link"}
+	prev := -1
+	for _, want := range order {
+		idx := strings.Index(body, want)
+		if idx == -1 {
+			t.Fatalf("GET js/components.js: missing %q", want)
+		}
+		if idx <= prev {
+			t.Errorf("GET js/components.js: %q appeared out of order", want)
+		}
+		prev = idx
 	}
-	if rec.Header().Get("Content-Length") == "" {
-		t.Fatalf("HEAD css/components.css: missing Content-Length")
+}
+
+func TestHandlerHead(t *testing.T) {
+	h := Handler(Files)
+
+	for _, tc := range []struct {
+		path string
+		ct   string
+	}{
+		{"/css/components.css", "text/css"},
+		{"/js/components.js", "text/javascript"},
+	} {
+		req := httptest.NewRequest(http.MethodHead, tc.path, nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("HEAD %s: got status %d, want %d", tc.path, rec.Code, http.StatusOK)
+		}
+		if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, tc.ct) {
+			t.Fatalf("HEAD %s: got Content-Type %q, want %s", tc.path, ct, tc.ct)
+		}
+		if rec.Body.Len() != 0 {
+			t.Fatalf("HEAD %s: got non-empty body (%d bytes)", tc.path, rec.Body.Len())
+		}
+		if rec.Header().Get("Content-Length") == "" {
+			t.Fatalf("HEAD %s: missing Content-Length", tc.path)
+		}
 	}
 }
 
@@ -114,7 +150,10 @@ func TestHandlerStaticAndDirFS(t *testing.T) {
 				want string
 			}{
 				{"/js/components.js", "data-mode-toggle"},
+				{"/js/components.js", "data-copy"},
+				{"/js/components.js", "data-docs-open"},
 				{"/js/components.js", "moin-toc-link"},
+				{"/icons/favicon.svg", "<svg"},
 				{"/icons/external.svg", "<svg"},
 				{"/css/components.css", ".moin-kbd"},
 			} {
@@ -126,6 +165,48 @@ func TestHandlerStaticAndDirFS(t *testing.T) {
 				}
 				if !strings.Contains(rec.Body.String(), asset.want) {
 					t.Errorf("GET %s: missing %q", asset.path, asset.want)
+				}
+			}
+
+			fontReq := httptest.NewRequest(http.MethodGet, "/fonts/geist/geist-variable.woff2", nil)
+			fontRec := httptest.NewRecorder()
+			tc.h.ServeHTTP(fontRec, fontReq)
+			if fontRec.Code != http.StatusOK {
+				t.Fatalf("GET /fonts/geist/geist-variable.woff2: got status %d, want %d", fontRec.Code, http.StatusOK)
+			}
+			if fontRec.Body.Len() == 0 {
+				t.Fatalf("GET /fonts/geist/geist-variable.woff2: empty body")
+			}
+		})
+	}
+}
+
+func TestHandlerBlocksSourceFiles(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		h    http.Handler
+	}{
+		{"embed", Handler(Files)},
+		{"dirfs", Handler(os.DirFS("."))},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, blocked := range []string{
+				"/asset.go",
+				"/button.templ",
+				"/theme/theme.css",
+				"/theme/theme.js",
+				"/bar.css",
+				"/code.js",
+				"/fonts/",
+				"/icons/",
+				"/fonts/../theme.css",
+				"/fonts/../../asset.go",
+			} {
+				req := httptest.NewRequest(http.MethodGet, blocked, nil)
+				rec := httptest.NewRecorder()
+				tc.h.ServeHTTP(rec, req)
+				if rec.Code != http.StatusNotFound {
+					t.Errorf("GET %s: got status %d, want %d", blocked, rec.Code, http.StatusNotFound)
 				}
 			}
 		})

@@ -42,7 +42,7 @@ uppercase mono "eyebrow" labels over every section, stretched type, stock
 phrases ("supercharge", "unleash", "seamless", "effortless",
 "revolutionize", "next-generation"), fake testimonials, made-up numbers.
 
-## Tokens (internal/ui/components/css/00-tokens.css)
+## Tokens (internal/ui/components/theme/theme.css)
 
 | Token | Use |
 | --- | --- |
@@ -72,20 +72,23 @@ the voice. The story behind the name is Why moin in the FAQ.
 ## Geometry
 
 One system, in one place: `internal/ui/components` at the root of the
-repo, split into flat modular CSS files under `css/*.css` (`00-tokens.css`,
-`01-base.css`, `02-layout.css`, `bar.css`, `button.css`, `card.css`,
-`code.css`, `compare.css`, `dialog.css`, `docs.css`, `field.css`, `kbd.css`,
-`list.css`, `marketing.css`, `rows.css`, `sidebar.css`, `status.css`,
-`table.css`, `tabs.css`, `toc.css`, `web.css`) and assembled on the fly at
-`css/components.css` by `components.Handler`. Shared templ components live
-alongside them (`Bar`, `AppBar`, `Tabs`, `Sidebar`, `Table`, `Compare`,
-`TOC`, `Card`, `Button`, `Kbd`, `DocsLink`, `Code`, `Dialog`, `Field`).
-`components.AssetTag()` and `components.AssetURL()` version asset paths by
-`build.Version` on releases and by a deterministic `dev-<12hex>` content hash
-of `css/*.css` and `js/*.js` on dev builds (served with `Cache-Control: no-store`
-so browsers never hold stale dev CSS). A page gives a component its content,
-never a height, radius, padding or color. To change the look, change the
-component, not a page.
+repo, organized into a `theme/` foundation folder (`theme.css`, `theme.js`,
+`base.css`, `layout.css`, `fonts/`, `icons/`) plus flat component files side
+by side (`*.templ`, `*.css`, `*.js`: `bar.css`, `button.css`, `card.css`,
+`code.css`/`code.js`, `compare.css`, `dialog.css`, `docs.css`/`docs.js`,
+`field.css`, `kbd.css`, `list.css`, `marketing.css`, `rows.css`,
+`sidebar.css`, `status.css`, `table.css`, `tabs.css`, `toc.css`/`toc.js`,
+`web.css`). `components.Handler` assembles CSS on the fly at
+`css/components.css`, assembles JS at `js/components.js`, and serves
+`theme/fonts/` and `theme/icons/` at `fonts/` and `icons/`. Shared templ
+components live alongside them (`Bar`, `AppBar`, `Tabs`, `Sidebar`, `Table`,
+`Compare`, `TOC`, `Card`, `Button`, `Kbd`, `DocsLink`, `Code`, `Dialog`,
+`Field`). `components.AssetTag()` and `components.AssetURL()` version asset
+paths by `build.Version` on releases and by a deterministic `dev-<12hex>`
+content hash of the theme and component CSS and JS files on dev builds
+(served with `Cache-Control: no-store` so browsers never hold stale dev CSS).
+A page gives a component its content, never a height, radius, padding or
+color. To change the look, change the component, not a page.
 
 | Part | Value |
 | --- | --- |
@@ -95,7 +98,7 @@ component, not a page.
 | Sidebar (`sidebar.css`, `Sidebar`) | Shared navigation rail for `site/` docs (sticky desktop rail + mobile drawer) and `moin web` master lists (`Card: true`), with `.moin-sidebar-group`, `.moin-sidebar-link`, and 44 px thumb targets on small screens |
 | Table (`table.css`, `Table`) | Shared responsive data table for `moin web` (Backups snapshots) and markdown prose tables inside `.moin-scroll`, with `1px solid var(--border)` lines and sharp corners |
 | Compare (`compare.css`, `Compare`) | Shared comparison matrix with featured column, badges, groups, and mobile card fallback |
-| TOC (`toc.css`, `TOC`) | Sticky right-side "On this page" rail on desktop docs (`>= 76rem`) with scroll-spy highlighting (`aria-current="location"`) in `components.js`; hidden below `76rem` |
+| TOC (`toc.css`, `toc.js`, `TOC`) | Sticky right-side "On this page" rail on desktop docs (`>= 76rem`) with scroll-spy highlighting (`aria-current="location"`) in `toc.js`; hidden below `76rem` |
 | Keycaps (`kbd.css`, `Kbd`) | Borderless `--muted` chip with `--foreground` ink, `--font-mono`, `0.75rem`, `0.125rem 0.375rem` padding |
 | Docs link (`docs.css`, `DocsLink`) | Quiet inline external link with external icon for context-sensitive docs |
 | Code (`code.css`, `Code`, `Command`, `Terminal`) | Monospace code blocks, copyable command bars, and terminal transcripts on `--terminal` |
@@ -109,7 +112,7 @@ in dark), a shadow, no border.
 
 What the pointer is on is lit with `--hover`, the foreground at 6 %, and
 pressed with `--active`, at 10 %: cards, rows, items, tabs, everywhere. One
-value in `00-tokens.css`, so it shows on any surface.
+value in `theme/theme.css`, so it shows on any surface.
 
 Never a card in a card. Marketing illustrations (terminal, chat, the
 product frame) keep their own shapes.

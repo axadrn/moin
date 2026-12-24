@@ -16,8 +16,14 @@ import (
 	"github.com/axadrn/moin/internal/build"
 )
 
-//go:embed css fonts icons js
+//go:embed theme *.css *.js
 var Files embed.FS
+
+var themeCSS = []string{
+	"theme/theme.css",
+	"theme/base.css",
+	"theme/layout.css",
+}
 
 var (
 	devTagOnce sync.Once
@@ -35,26 +41,11 @@ func AssetTag() string {
 }
 
 func computeDevTag(files fs.FS) string {
-	var paths []string
-	for _, spec := range []struct {
-		dir    string
-		suffix string
-	}{
-		{"css", ".css"},
-		{"js", ".js"},
-	} {
-		entries, err := fs.ReadDir(files, spec.dir)
-		if err != nil {
-			continue
-		}
-		for _, entry := range entries {
-			if entry.IsDir() || !strings.HasSuffix(entry.Name(), spec.suffix) {
-				continue
-			}
-			paths = append(paths, spec.dir+"/"+entry.Name())
-		}
-	}
-	slices.Sort(paths)
+	css, _ := cssPaths(files)
+	js, _ := jsPaths(files)
+	paths := make([]string, 0, len(css)+len(js))
+	paths = append(paths, css...)
+	paths = append(paths, js...)
 	sum := sha256.New()
 	for _, p := range paths {
 		data, err := fs.ReadFile(files, p)
@@ -69,38 +60,56 @@ func computeDevTag(files fs.FS) string {
 	return hex.EncodeToString(sum.Sum(nil))[:12]
 }
 
-func AssetURL(path string) string {
-	rest, ok := strings.CutPrefix(path, "/assets/")
+func AssetURL(p string) string {
+	rest, ok := strings.CutPrefix(p, "/assets/")
 	if !ok {
-		return path
+		return p
 	}
 	return "/assets/" + AssetTag() + "/" + rest
 }
 
 func Handler(files fs.FS) http.Handler {
-	static := http.FileServerFS(files)
-	var cached []byte
-	var cachedErr error
+	var cachedCSS []byte
+	var cachedCSSErr error
+	var cachedJS []byte
+	var cachedJSErr error
 	_, immutable := files.(embed.FS)
 	if immutable {
-		cached, cachedErr = assembleCSS(files)
+		cachedCSS, cachedCSSErr = assembleCSS(files)
+		cachedJS, cachedJSErr = assembleJS(files)
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
-		if name == "css/components.css" {
+		switch name {
+		case "css/components.css":
 			if immutable {
-				writeCSS(w, r, cached, cachedErr)
+				writeBundle(w, r, "text/css; charset=utf-8", cachedCSS, cachedCSSErr)
 				return
 			}
 			body, err := assembleCSS(files)
-			writeCSS(w, r, body, err)
+			writeBundle(w, r, "text/css; charset=utf-8", body, err)
+			return
+		case "js/components.js":
+			if immutable {
+				writeBundle(w, r, "text/javascript; charset=utf-8", cachedJS, cachedJSErr)
+				return
+			}
+			body, err := assembleJS(files)
+			writeBundle(w, r, "text/javascript; charset=utf-8", body, err)
 			return
 		}
-		static.ServeHTTP(w, r)
+		if strings.HasPrefix(name, "fonts/") || strings.HasPrefix(name, "icons/") {
+			target := "theme/" + name
+			if info, err := fs.Stat(files, target); err == nil && !info.IsDir() {
+				http.ServeFileFS(w, r, files, target)
+				return
+			}
+		}
+		http.NotFound(w, r)
 	})
 }
 
-func writeCSS(w http.ResponseWriter, r *http.Request, body []byte, err error) {
+func writeBundle(w http.ResponseWriter, r *http.Request, contentType string, body []byte, err error) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.WriteHeader(http.StatusMethodNotAllowed)
 		return
@@ -109,7 +118,7 @@ func writeCSS(w http.ResponseWriter, r *http.Request, body []byte, err error) {
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 	if r.Method == http.MethodHead {
 		w.WriteHeader(http.StatusOK)
@@ -118,22 +127,60 @@ func writeCSS(w http.ResponseWriter, r *http.Request, body []byte, err error) {
 	_, _ = w.Write(body)
 }
 
-func assembleCSS(files fs.FS) ([]byte, error) {
-	entries, err := fs.ReadDir(files, "css")
+func cssPaths(files fs.FS) ([]string, error) {
+	top, err := dirFiles(files, ".", ".css")
+	if err != nil {
+		return nil, err
+	}
+	paths := make([]string, 0, len(themeCSS)+len(top))
+	paths = append(paths, themeCSS...)
+	paths = append(paths, top...)
+	return paths, nil
+}
+
+func jsPaths(files fs.FS) ([]string, error) {
+	themeJS, err := dirFiles(files, "theme", ".js")
+	if err != nil {
+		return nil, err
+	}
+	top, err := dirFiles(files, ".", ".js")
+	if err != nil {
+		return nil, err
+	}
+	paths := make([]string, 0, len(themeJS)+len(top))
+	paths = append(paths, themeJS...)
+	paths = append(paths, top...)
+	return paths, nil
+}
+
+func dirFiles(files fs.FS, dir, suffix string) ([]string, error) {
+	entries, err := fs.ReadDir(files, dir)
 	if err != nil {
 		return nil, err
 	}
 	names := make([]string, 0, len(entries))
 	for _, entry := range entries {
-		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".css") {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), suffix) {
 			continue
 		}
-		names = append(names, entry.Name())
+		if dir == "." {
+			names = append(names, entry.Name())
+		} else {
+			names = append(names, dir+"/"+entry.Name())
+		}
 	}
 	slices.Sort(names)
+	return names, nil
+}
+
+func assembleCSS(files fs.FS) ([]byte, error) {
+	paths, err := cssPaths(files)
+	if err != nil {
+		return nil, err
+	}
 	var out bytes.Buffer
-	for i, name := range names {
-		chunk, err := fs.ReadFile(files, "css/"+name)
+	for i, p := range paths {
+		chunk, err := fs.ReadFile(files, p)
 		if err != nil {
 			return nil, err
 		}
@@ -141,6 +188,27 @@ func assembleCSS(files fs.FS) ([]byte, error) {
 			out.WriteByte('\n')
 		}
 		out.Write(chunk)
+	}
+	return out.Bytes(), nil
+}
+
+func assembleJS(files fs.FS) ([]byte, error) {
+	paths, err := jsPaths(files)
+	if err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	for i, p := range paths {
+		chunk, err := fs.ReadFile(files, p)
+		if err != nil {
+			return nil, err
+		}
+		if i > 0 {
+			out.WriteByte('\n')
+		}
+		out.WriteString("(() => {\n")
+		out.Write(bytes.TrimSpace(chunk))
+		out.WriteString("\n})();\n")
 	}
 	return out.Bytes(), nil
 }
