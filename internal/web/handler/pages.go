@@ -505,17 +505,11 @@ func (h *Handler) CatalogLogo(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	for _, logo := range []struct{ file, kind string }{
-		{"logo.svg", "image/svg+xml"},
-		{"logo.png", "image/png"},
-	} {
-		data, err := fs.ReadFile(catalog.Files, slug+"/"+logo.file)
-		if err == nil {
-			w.Header().Set("Content-Type", logo.kind)
-			w.Header().Set("Cache-Control", "public, max-age=3600")
-			_, _ = w.Write(data)
-			return
-		}
+	if data, err := fs.ReadFile(catalog.Files, slug+"/logo.svg"); err == nil {
+		w.Header().Set("Content-Type", "image/svg+xml")
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+		_, _ = w.Write(data)
+		return
 	}
 	if _, ok := catalog.Compose(slug); !ok {
 		http.NotFound(w, r)

@@ -26,30 +26,31 @@
   .moin-toc-list {
     display: flex;
     flex-direction: column;
-    border-inline-start: 2px solid var(--border);
+    gap: 1px;
   }
   .moin-toc-link {
-    display: block;
-    margin-inline-start: -2px;
-    padding-block: 0.3125rem;
-    padding-inline: var(--space-3) 0;
-    border-inline-start: 2px solid transparent;
+    display: flex;
+    align-items: center;
+    min-height: 2rem;
+    padding: 0.25rem var(--space-3);
+    border-radius: var(--radius-md);
     color: var(--muted-foreground);
     font-size: 0.8125rem;
     line-height: 1.4;
-    font-weight: 400;
+    font-weight: 500;
     text-decoration: none;
     outline: none;
-    transition: color var(--fast) var(--ease), border-color var(--fast) var(--ease);
+    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
   }
   .moin-toc-link:hover {
+    background: var(--hover);
     color: var(--foreground);
   }
   .moin-toc-link:focus-visible {
     box-shadow: var(--focus);
   }
   .moin-toc-link[aria-current="location"] {
-    border-inline-start-color: var(--foreground);
+    background: var(--muted);
     color: var(--foreground);
   }
 }

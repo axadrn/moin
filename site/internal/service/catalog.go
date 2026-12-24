@@ -66,16 +66,10 @@ func loadEntry(parser *Parser, files fs.FS, dir, slug string) (model.CatalogEntr
 	if err != nil {
 		return model.CatalogEntry{}, err
 	}
-	for _, logo := range []struct{ file, kind string }{{"logo.svg", "image/svg+xml"}, {"logo.png", "image/png"}} {
-		body, err := fs.ReadFile(files, path.Join(dir, logo.file))
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return model.CatalogEntry{}, err
-		}
-		entry.Logo, entry.LogoType = body, logo.kind
-		break
+	if logo, err := fs.ReadFile(files, path.Join(dir, "logo.svg")); err == nil {
+		entry.Logo, entry.LogoType = logo, "image/svg+xml"
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return model.CatalogEntry{}, err
 	}
 	return entry, validateEntry(entry)
 }
