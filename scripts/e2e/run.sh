@@ -284,6 +284,273 @@ expect "moin app deploy --app $tools --server prod --catalog it-tools" "$tools v
 eventually 120 "it-tools answers over HTTPS" "<html|<!DOCTYPE" get "$tools_url/"
 cd "$work/$shop" || exit 1
 
+step "5b. Local web UI (moin web) and TUI (moin)"
+MOIN_BIN="$work/moin" E2E_APP="$tools" python3 - <<'PY' || fail "moin web E2E failed"
+import http.cookiejar
+import json
+import os
+import re
+import subprocess
+import urllib.error
+import urllib.request
+
+moin_bin = os.environ["MOIN_BIN"]
+app = os.environ["E2E_APP"]
+env = os.environ.copy()
+env["DISPLAY"] = ""
+env["WAYLAND_DISPLAY"] = ""
+
+proc = subprocess.Popen(
+    [moin_bin, "web", "--no-open"],
+    stdout=subprocess.PIPE,
+    stderr=subprocess.STDOUT,
+    text=True,
+    bufsize=1,
+    env=env,
+)
+try:
+    boot_url = None
+    port = None
+    lines = []
+    for line in proc.stdout:
+        lines.append(line.rstrip())
+        m = re.search(r"(http://127\.0\.0\.1:(\d+)/\?token=[A-Za-z0-9_-]+)", line)
+        if m:
+            boot_url, port = m.group(1), m.group(2)
+            break
+    if not boot_url:
+        raise RuntimeError("moin web did not print boot URL:\n" + "\n".join(lines))
+    origin = f"http://127.0.0.1:{port}"
+    cj = http.cookiejar.CookieJar()
+    opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+
+    def get(path):
+        with opener.open(origin + path, timeout=60) as resp:
+            return resp.status, resp.read().decode("utf-8", errors="replace")
+
+    with opener.open(boot_url, timeout=30) as resp:
+        home_html = resp.read().decode("utf-8", errors="replace")
+    csrf = re.search(r'data-web-csrf="([^"]+)"', home_html).group(1)
+
+    checks = [
+        ("/", ["prod", app]),
+        ("/servers", ["prod"]),
+        ("/servers/prod", ["prod", app]),
+        (f"/servers/prod/apps/{app}", ["prod", app]),
+        (f"/partials/apps/prod/{app}?tab=overview", [app]),
+        (f"/partials/apps/prod/{app}?tab=env", [app]),
+        (f"/partials/apps/prod/{app}?tab=domains", [app]),
+        (f"/partials/apps/prod/{app}?tab=backups", [app]),
+        (f"/partials/apps/prod/{app}?tab=deploy", [app]),
+        (f"/partials/apps/prod/{app}?tab=settings", [app]),
+        ("/partials/servers/prod", ["prod"]),
+        ("/backups", []),
+        ("/catalog", ["it-tools"]),
+        ("/catalog/it-tools/logo", ["<svg"]),
+        ("/cloud", []),
+        ("/api/commands", []),
+    ]
+    for path, needles in checks:
+        status, body = get(path)
+        assert status == 200, f"GET {path} -> {status}"
+        assert body.strip(), f"GET {path} returned empty body"
+        for needle in needles:
+            assert needle in body, f"GET {path} missing {needle!r}"
+    print("  ✓ moin web served all 16 routes and partials")
+
+    def post_json(path, payload):
+        req = urllib.request.Request(
+            origin + path,
+            data=json.dumps(payload).encode("utf-8"),
+            method="POST",
+            headers={
+                "Content-Type": "application/json",
+                "X-Moin-Web": csrf,
+                "Origin": origin,
+                "Sec-Fetch-Site": "same-origin",
+            },
+        )
+        try:
+            with opener.open(req, timeout=60) as resp:
+                return resp.status, json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            raise RuntimeError(f"POST {path} -> HTTP {e.code}: {e.read().decode('utf-8', errors='replace')}")
+
+    def run_cmd(args, inputs=None, auto_confirm=False):
+        payload = {"args": args}
+        if inputs is not None:
+            payload["inputs"] = inputs
+        status, snap = post_json("/api/run", payload)
+        assert status == 201, f"POST /api/run {args} -> {status}: {snap}"
+        run_id = snap["id"]
+        events = []
+        last_snap = snap
+        answered = False
+        with opener.open(origin + f"/api/runs/{run_id}/events", timeout=180) as resp:
+            for raw in resp:
+                line = raw.decode("utf-8", errors="replace").strip()
+                if not line.startswith("data: "):
+                    continue
+                ev = json.loads(line[6:])
+                events.append(ev)
+                last_snap = ev
+                q = ev.get("question") or ev.get("pending")
+                if q and auto_confirm and not answered and q.get("confirm"):
+                    post_json(f"/api/runs/{run_id}/answer", {"yes": True})
+                    answered = True
+                if ev.get("ended"):
+                    break
+        assert last_snap.get("ended"), f"SSE stream for {args} did not end"
+        return last_snap, events
+
+    def err_of(snap, events):
+        if snap.get("err"):
+            return snap["err"]
+        for ev in reversed(events):
+            if ev.get("err"):
+                return ev["err"]
+        return ""
+
+    snap, evs = run_cmd(["env", "set", "E2E_WEB", "--app", app, "--server", "prod"], inputs=["hello-web"])
+    err = err_of(snap, evs)
+    assert not err, f"env set failed: {err}"
+    _, env_html = get(f"/partials/apps/prod/{app}?tab=env")
+    assert "E2E_WEB" in env_html, "env tab missing E2E_WEB"
+    assert "hello-web" not in env_html, "env tab leaked secret value"
+    print(f"  ✓ moin web env set E2E_WEB ({snap.get('took_ms', '?')}ms, value hidden)")
+
+    snap, evs = run_cmd(["domain", "add", "e2e-web.example.com", "--app", app, "--server", "prod"])
+    err = err_of(snap, evs)
+    assert not err, f"domain add failed: {err}"
+    _, dom_html = get(f"/partials/apps/prod/{app}?tab=domains")
+    assert "e2e-web.example.com" in dom_html, "domains tab missing e2e-web.example.com"
+    print(f"  ✓ moin web domain add e2e-web.example.com ({snap.get('took_ms', '?')}ms)")
+
+    snap, evs = run_cmd(["domain", "rm", "e2e-web.example.com", "--app", app, "--server", "prod"], auto_confirm=True)
+    err = err_of(snap, evs)
+    assert not err, f"domain rm failed: {err}"
+    _, dom_html = get(f"/partials/apps/prod/{app}?tab=domains")
+    assert "e2e-web.example.com" not in dom_html, "domains tab still contains e2e-web.example.com"
+    print(f"  ✓ moin web domain rm e2e-web.example.com ({snap.get('took_ms', '?')}ms, interactive confirm)")
+
+    snap, evs = run_cmd(["server", "rm", "--server", "prod"])
+    err = err_of(snap, evs)
+    joined = err + "\n" + json.dumps(evs)
+    assert err and ("still has" in joined or "Remove them first" in joined), f"server rm did not block: {joined}"
+    print("  ✓ moin web server rm blocked while apps run")
+
+    status, _ = post_json("/api/stop", {})
+    assert status == 200
+    assert proc.wait(timeout=15) == 0
+    print("  ✓ moin web stopped cleanly")
+finally:
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+PY
+
+expect "moin env rm E2E_WEB cleans up temporary web test var" "removes E2E_WEB" moin env rm E2E_WEB --app "$tools" --server prod --yes
+
+MOIN_BIN="$work/moin" E2E_APP="$tools" python3 - <<'PY' || fail "moin TUI E2E failed"
+import errno
+import fcntl
+import os
+import pty
+import re
+import select
+import struct
+import subprocess
+import termios
+import time
+
+ansi_re = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*\x07|\x1b[@-Z\\-_]")
+def strip_ansi(s):
+    return ansi_re.sub("", s)
+
+app = os.environ["E2E_APP"]
+master, slave = pty.openpty()
+fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
+env = os.environ.copy()
+env["TERM"] = "xterm-256color"
+
+proc = subprocess.Popen(
+    [os.environ["MOIN_BIN"]],
+    stdin=slave,
+    stdout=slave,
+    stderr=slave,
+    env=env,
+    close_fds=True,
+)
+os.close(slave)
+
+chunks = []
+def drain(duration):
+    end = time.time() + duration
+    while time.time() < end:
+        r, _, _ = select.select([master], [], [], min(0.1, max(0.0, end - time.time())))
+        if not r:
+            if proc.poll() is not None:
+                break
+            continue
+        try:
+            data = os.read(master, 8192)
+            if not data:
+                break
+            chunks.append(data.decode("utf-8", errors="replace"))
+        except OSError as e:
+            if e.errno == errno.EIO:
+                break
+            raise
+
+try:
+    deadline = time.time() + 20
+    ready = False
+    while time.time() < deadline:
+        drain(0.3)
+        text = strip_ansi("".join(chunks))
+        if "prod" in text and app in text:
+            ready = True
+            break
+        if proc.poll() is not None:
+            break
+    if not ready:
+        raise RuntimeError(f"TUI did not display prod and {app} within 20s:\n" + strip_ansi("".join(chunks))[-2000:])
+    print(f"  ✓ moin TUI rendered prod and {app}")
+
+    for seq, wait_s in [
+        (b"2", 0.6),
+        (b"1", 0.6),
+        (b"\r", 0.7),
+        (b"l", 0.5),
+        (b"l", 0.5),
+        (b"?", 0.5),
+        (b"\x1b", 0.4),
+        (b"\x0b", 0.5),
+        (b"\x1b", 0.4),
+        (b"\x1b", 0.4),
+        (b"q", 0.5),
+    ]:
+        if proc.poll() is not None:
+            break
+        os.write(master, seq)
+        drain(wait_s)
+
+    drain(1.0)
+    if proc.poll() is None:
+        proc.terminate()
+    rc = proc.wait(timeout=5)
+    full = strip_ansi("".join(chunks))
+    assert "panic:" not in full and "fatal error:" not in full, "TUI panicked"
+    assert rc == 0, f"TUI exited with {rc}"
+    print("  ✓ moin TUI handled tabs, overlays, and exited cleanly")
+finally:
+    os.close(master)
+PY
+
 step "6. The team: keys, and a sudo user"
 ssh-keygen -q -t ed25519 -N '' -C anna@e2e -f "$work/anna"
 ssh-keygen -q -t ed25519 -N '' -C bob@e2e -f "$work/bob"

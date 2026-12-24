@@ -9,10 +9,10 @@ hidden: true
 This page is the one place that says how a change gets from the code to your server. When that changes, this page changes in the same pull request.
 
 ```text
-site/ push to main ──▶ .github/workflows/site.yml ──▶ ghcr.io/axadrn/moin-site:latest
-v* tag release     ──▶ .github/workflows/deploy.yml ──▶ signed binaries + ghcr.io/axadrn/moin (cloud API)
-                                                    ──▶ moin update, when you run it
-                                                    ──▶ cloud/deploy/update.sh, when its owner runs it
+site/ push to main ──▶ .github/workflows/site.yml    ──▶ ghcr.io/axadrn/moin-site:latest
+v* tag release     ──▶ .github/workflows/release.yml ──▶ signed binaries + ghcr.io/axadrn/moin (cloud API)
+                                                     ──▶ moin update, when you run it
+                                                     ──▶ cloud/deploy/update.sh, when its owner runs it
 ```
 
 ## A change
@@ -20,7 +20,7 @@ v* tag release     ──▶ .github/workflows/deploy.yml ──▶ signed binar
 One branch, one small thing. Everyone, maintainers too:
 
 1. A pull request. Nobody pushes to `main`.
-2. CI turns green. The backup tests against real databases run on a pull request only when it changes backup code, and always before every release.
+2. The `Test` workflow turns green. Its database backup tests against real Docker databases run on a pull request only when it changes backup code, and always before every release.
 3. A maintainer reviews it.
 4. A squash merge: one commit on `main`.
 
@@ -38,20 +38,28 @@ Merging ships nothing. The change only lands on `main`. External pull requests n
 We test what protects users: backups and restores against real databases, secrets, security, and docs that match the code. A fixed bug gets one test or lint so it stays fixed.
 
 - Locally: `go build ./... && go vet ./... && go test` on the packages you changed.
-- On a pull request: CI runs every test with the race detector. The backup tests against real databases run only when the pull request changes backup code.
-- Before every release: every test, plus `scripts/e2e/run.sh`. It runs the whole product on two throwaway servers in one command, about 10 minutes.
-- Then it follows each starter guide as written, about 25 minutes more. Two more throwaway servers: one is your computer, the other your server. The computer gets each framework's tools the way its docs say, and this `moin`. Then it runs each guide's commands and deploys to the server. Nothing depends on your own machine, and nothing is skipped. `scripts/e2e/starters.sh` does that alone too. `E2E_STARTERS=0` leaves them out.
+- On a pull request: the `Test` workflow (`.github/workflows/test.yml`) runs `verify` with the race detector every time, and runs `databases` (real backups and restores against Docker databases) when the pull request changes backup code.
+- Before every release, from your laptop against throwaway Hetzner servers (never inside GitHub Actions):
+  - `go-task e2e` (`scripts/e2e/run.sh`, `E2E_STARTERS=0`): CLI, `moin web`, and TUI end-to-end on two throwaway servers, about 11 minutes.
+  - `go-task e2e:cloud` (`scripts/e2e/cloud.sh`): the full `moin cloud` user flow (Device Flow, 1-minute uptime checks, cloud-only encrypted backup and restore, outage and recovery, billing, web UI and TUI) on two throwaway servers, about 12 minutes.
+  - `go-task e2e:starters` (`scripts/e2e/starters.sh`): every starter guide as written, about 25 minutes.
 - A change to the layout every page of the site uses: check it in Chromium and WebKit, at phone and desktop width.
 
 Whole environments run on throwaway servers (`scripts/test-servers.sh`), never on your own machine. Remove what you start.
 
 ## What ships what
 
+Three workflows, each with one job:
+
+- `Test` (`.github/workflows/test.yml`): checks every pull request and runs in full before every release.
+- `Publish Site` (`.github/workflows/site.yml`): builds `ghcr.io/axadrn/moin-site:latest` (`moin.run`) on pushes to `main` touching `site/`, `catalog/`, or `internal/ui/components/`.
+- `Release` (`.github/workflows/release.yml`): runs on a `v*` tag to test, build, wait for approval, sign, and publish binaries and `ghcr.io/axadrn/moin` (`api.moin.run`).
+
 | What changed | What ships it | Who gets it |
 | --- | --- | --- |
 | Only the repository: `AGENTS.md`, tests, workflows | nothing, the merge is enough | nobody |
-| The site: `site/`, `catalog/`, `internal/ui/components/` | `.github/workflows/site.yml` on push to `main` | `ghcr.io/axadrn/moin-site:latest` (`moin.run`) |
-| `moin` CLI/daemon or `cloud/` API | a signed `v*` tag via `.github/workflows/deploy.yml` | everyone who runs `moin update` + `api.moin.run` |
+| The site: `site/`, `catalog/`, `internal/ui/components/` | `Publish Site` (`.github/workflows/site.yml`) on push to `main` | `ghcr.io/axadrn/moin-site:latest` (`moin.run`) |
+| `moin` CLI/daemon or `cloud/` API | a signed `v*` tag via `Release` (`.github/workflows/release.yml`) | everyone who runs `moin update` + `api.moin.run` |
 
 A release has a version, like `v1.0.0-beta.38`, and its notes in the [changelog](/changelog). The tag `v…` starts the signed release workflow. The public site (`site/`) ships continuously on pushes to `main`.
 
@@ -59,8 +67,8 @@ A release has a version, like `v1.0.0-beta.38`, and its notes in the [changelog]
 
 Small releases: one finished thing is one tag. `main` is always releasable; unfinished work stays on a branch.
 
-1. `scripts/e2e/run.sh` passes. The notes go into the changelog, then the tag.
-2. The Deploy workflow tests and builds the `moin` binaries and the image of the `cloud/` API (`ghcr.io/axadrn/moin`).
+1. `scripts/e2e/run.sh` (and `scripts/e2e/cloud.sh` when `cloud/` changed) passes. The notes go into the changelog, then the tag.
+2. The `Release` workflow runs `Test` in full, then builds the `moin` binaries and the image of the `cloud/` API (`ghcr.io/axadrn/moin`).
 3. It waits until a maintainer approves the run in GitHub.
 4. `SHA256SUMS` lists the binaries and the `cloud/` API image, by its digest. The image holds the deploy files in `/deploy`.
 5. It signs `SHA256SUMS` with `RELEASE_SIGNING_KEY`, a secret of the GitHub environment `release`, twice: `SHA256SUMS.sig` for `moin update`, `SHA256SUMS.sshsig` for `ssh-keygen` in `cli.sh` and `update.sh`. Only a `v*` tag reaches the key, and only after that approval.
@@ -70,7 +78,7 @@ So nobody sees a new version before its signed release is complete.
 
 The `cloud/` API image is first pushed as `candidate-<commit>`. It gets its version, `stable` and `latest` only once the signed release is complete. So nothing pulls a build nobody approved.
 
-Run by hand on `main` (Actions, Deploy, Run workflow), the workflow only tests and builds the image `main-<commit>`. Nothing runs it. On another branch it does nothing.
+Run by hand on `main` (Actions, Release, Run workflow), the workflow only tests and builds the image `main-<commit>`. Nothing runs it. On another branch it does nothing.
 
 Each job gets only the rights it needs. The job that holds the signing key runs no action but checkout.
 

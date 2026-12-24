@@ -1,4 +1,4 @@
-name: Deploy
+name: Release
 
 on:
   push:
@@ -9,20 +9,16 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy
+  group: release
   cancel-in-progress: false
 
 jobs:
   test:
     if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
-    uses: ./.github/workflows/ci.yml
+    uses: ./.github/workflows/test.yml
 
-  backups:
-    if: github.ref == 'refs/heads/main' || github.ref_type == 'tag'
-    uses: ./.github/workflows/backups.yml
-
-  box:
-    needs: [test, backups]
+  build:
+    needs: [test]
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -64,7 +60,7 @@ jobs:
           cache-to: type=gha,mode=max
 
   release:
-    needs: box
+    needs: build
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     environment: release
@@ -75,8 +71,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
       - name: Sign the binaries and the image
         env:
-          IMAGE: ${{ needs.box.outputs.image }}
-          DIGEST: ${{ needs.box.outputs.digest }}
+          IMAGE: ${{ needs.build.outputs.image }}
+          DIGEST: ${{ needs.build.outputs.digest }}
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
         run: |
           if [ -z "$RELEASE_SIGNING_KEY" ]; then
@@ -108,8 +104,8 @@ jobs:
           gh release edit "$TAG" --draft=false --latest
       - name: Stable
         env:
-          IMAGE: ${{ needs.box.outputs.image }}
-          DIGEST: ${{ needs.box.outputs.digest }}
+          IMAGE: ${{ needs.build.outputs.image }}
+          DIGEST: ${{ needs.build.outputs.digest }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           printf '%s\n' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin

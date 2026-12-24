@@ -21,5 +21,5 @@ moin: the `moin` binary (CLI, daemon) at the root, the stateless site moin.run i
 
 ## Test
 
-`go build ./... && go vet ./... && go test` on the packages you changed. CI runs everything.
+`go build ./... && go vet ./... && go test` on the packages you changed. The Test workflow runs everything.
 End-to-end runs on throwaway servers (`scripts/test-servers.sh`). Remove what you start.
