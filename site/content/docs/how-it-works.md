@@ -41,6 +41,7 @@ your computer (CLI, TUI, moin web)
 | `internal/state/` | Shared state store for the 5-tab TUI and `moin web` |
 | `internal/web/` | Local `127.0.0.1` web UI (`routes`, `middleware`, `handler`, `service`, `model`, `ui`) |
 | `internal/cli/` | Command table (`table.go`) and CLI runner |
+| `internal/docsurl/` | Single source of truth for `moin.run/docs` section URLs |
 | `site/` | Marketing site, docs, guides, catalog, and error pages (`moin.run`) |
 | `cloud/` | Headless `moin cloud` API (`api.moin.run`) |
 | `catalog/` | Built-in open source app definitions (`app.md`, `compose.yml`) |

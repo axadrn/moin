@@ -164,7 +164,7 @@ func TestSSHCommandMultiplexFlags(t *testing.T) {
 	nonTTY := sshCommand(context.Background(), "prod", "echo hi", false)
 	for _, want := range []string{
 		"ControlMaster=auto",
-		"ControlPersist=60",
+		"ControlPersist=300",
 		expectedControl,
 		"ServerAliveInterval=15",
 		"ServerAliveCountMax=3",
@@ -180,7 +180,7 @@ func TestSSHCommandMultiplexFlags(t *testing.T) {
 	}
 	for _, forbidden := range []string{
 		"ControlMaster=auto",
-		"ControlPersist=60",
+		"ControlPersist=300",
 		expectedControl,
 		"ServerAliveInterval=15",
 		"ServerAliveCountMax=3",

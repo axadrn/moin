@@ -22,13 +22,15 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
+var flagForce = Flag{"force", "", "forget even if apps still run or the server is unreachable"}
+
 var serverThing = Thing{Name: "server", Does: "Your servers", Actions: []Action{
 	{Reads: true, Does: "Your servers, and if " + cloudName + " watches them", Flags: []Flag{flagJSON}, Run: listServersCommand},
 	{Name: "add", Args: "<user@host>", Asks: []Ask{{"Which server, as user@host?", ""}}, Does: "Add a server. A new one gets " + build.Name + " and a name", Flags: []Flag{
 		{"name", "<name>", "the name of a new server, like web-1; asked on a terminal"},
 		flagYes,
 	}, Run: addServer},
-	{Name: "rm", Needs: []string{"server"}, Confirm: "type", Does: "Forget one. Nothing changes on it", Flags: []Flag{flagServer, flagYes}, Run: removeServer},
+	{Name: "rm", Needs: []string{"server"}, Confirm: "type", Does: "Forget one. Nothing changes on it", Flags: []Flag{flagForce, flagServer, flagYes}, Run: removeServer},
 	{Name: "secure", Needs: []string{"server"}, Does: "SSH only over Tailscale. A firewall for the rest", Flags: []Flag{
 		{"tunnel", "off", "off: the web on ports 80 and 443 again, not through the tunnel"},
 		flagServer,
@@ -351,8 +353,21 @@ func nameFree(name, target string) error {
 func removeServer(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
 	server := c.Server()
+	if !c.On("force") {
+		status, err := serverStatus(ctx, server)
+		if err != nil {
+			return fmt.Errorf("%s is unreachable. Use --force if the server is gone: `%s server rm --server %s --force`", server, build.Name, server)
+		}
+		if len(status.Apps) > 0 {
+			return fmt.Errorf("%s still has %s. Remove them first", server, human.Counted(len(status.Apps), "app", "apps"))
+		}
+	}
 	if _, ok := onTerminal(ctx); !c.Yes() && !ok {
-		return fmt.Errorf("this forgets %s on this computer. Without a terminal, add --yes. Type: `%s server rm --server %s --yes`", server, build.Name, server)
+		extra := ""
+		if c.On("force") {
+			extra = " --force"
+		}
+		return fmt.Errorf("this forgets %s on this computer. Without a terminal, add --yes. Type: `%s server rm --server %s%s --yes`", server, build.Name, server, extra)
 	}
 	if err := confirm(ctx, c.Yes(), "Forget "+server+" on this computer?"); err != nil {
 		return err
@@ -372,7 +387,7 @@ func forgetServer(server string) error {
 	return writeServers(slices.DeleteFunc(lines, func(line serverLine) bool { return line.name == server }))
 }
 
-func serverStatus(ctx context.Context, server string) (daemon.Status, error) {
+var serverStatus = func(ctx context.Context, server string) (daemon.Status, error) {
 	var status daemon.Status
 	err := sshJSON(ctx, server, []string{"apps"}, nil, &status)
 	return status, err
