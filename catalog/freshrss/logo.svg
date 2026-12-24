@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor">
   <circle cx="12" cy="12" r="2.6"/>
-  <g fill="none" stroke="currentColor" stroke-width="1.9">
-    <path stroke-opacity="0.35" d="M2.95 12a9.05 9.05 0 1 1 9.05 9.05M6.2 12a5.8 5.8 0 1 1 5.8 5.8"/>
+  <g fill="none" stroke="currentColor" stroke-width="1.95">
+    <path stroke-opacity="0.45" d="M2.95 12a9.05 9.05 0 1 1 9.05 9.05M6.2 12a5.8 5.8 0 1 1 5.8 5.8"/>
     <path d="M12 2.95a9.05 9.05 0 0 1 9.05 9.05M12 6.2a5.8 5.8 0 0 1 5.8 5.8"/>
   </g>
 </svg>
