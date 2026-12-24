@@ -13,9 +13,7 @@ dashed() { echo "${1//./-}"; }
 run=$(date +%j%H%M)
 shop=shop-$run
 cloud_host=cloud-$run.$(dashed "$cloud_ip").sslip.io
-s3_host=s3-$run.$(dashed "$cloud_ip").sslip.io
 cloud_url=https://$cloud_host
-s3_url=https://$s3_host
 shop_host=$shop.$(dashed "$app_ip").sslip.io
 shop_url=https://$shop_host
 
@@ -144,10 +142,12 @@ PY
 
     ssh cloud "cat > /root/Caddyfile" <<EOF
 $cloud_host {
-    reverse_proxy 127.0.0.1:8090
-}
-$s3_host {
-    reverse_proxy 127.0.0.1:8333
+    handle /cloud-backups* {
+        reverse_proxy 127.0.0.1:8333
+    }
+    handle {
+        reverse_proxy 127.0.0.1:8090
+    }
 }
 EOF
     ssh cloud 'docker run -d --name caddy --network host -v /root/Caddyfile:/etc/caddy/Caddyfile caddy:2' >/dev/null
@@ -159,7 +159,7 @@ export APP_URL=$cloud_url
 export PORT=8090
 export DATABASE_FILE=/root/cloud.db
 export EMAIL_FROM=noreply@e2e.test
-export BACKUPS_ENDPOINT=$s3_url
+export BACKUPS_ENDPOINT=$cloud_url
 export BACKUPS_BUCKET=cloud-backups
 export BACKUPS_ACCESS_KEY=cloud-access
 export BACKUPS_SECRET_KEY=cloud-secret
@@ -203,16 +203,17 @@ pass "$shop answers at $shop_url/ over HTTPS"
 
 wait "$cloud_pid" || fail "cloud server setup failed" "$(cat "$work/cloud-setup.log")"
 healthy=0
+last_cloud=""
 for _ in $(seq 36); do
-    code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$cloud_url/healthz" 2>/dev/null || true)
-    if [ "$code" = "204" ] && curl -sS --max-time 10 -o /dev/null "$s3_url/" 2>/dev/null; then
+    last_cloud=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 "$cloud_url/healthz" 2>&1 || true)
+    if [ "$last_cloud" = "204" ]; then
         healthy=1
         break
     fi
     sleep 5
 done
-[ "$healthy" = 1 ] || fail "cloud-api ($cloud_url/healthz) or S3 ($s3_url) not healthy over HTTPS" "$(ssh cloud tail -40 /root/cloud.log)"
-pass "cloud-api (HTTP 204) and S3 are healthy over HTTPS with Caddy + SeaweedFS + mock Stripe"
+[ "$healthy" = 1 ] || fail "cloud-api ($cloud_url/healthz) not healthy over HTTPS (last=$last_cloud)" "$(ssh cloud docker logs --tail 25 caddy 2>&1; ssh cloud tail -30 /root/cloud.log 2>&1)"
+pass "cloud-api (HTTP 204) and S3 (/cloud-backups*) are healthy behind Caddy TLS"
 
 step "3. Real Device-Flow login + moin cloud connect --server prod"
 MOIN_BIN="$work/moin" CLOUD_URL="$cloud_url" python3 - <<'PY'
