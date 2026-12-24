@@ -217,46 +217,6 @@
     .moin-docs-nav .moin-docs-sheet-head { display: none; }
   }
 
-  .moin-docs-links {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .moin-docs-link {
-    display: flex;
-    align-items: center;
-    min-height: 2rem;
-    padding: 0.25rem var(--space-3);
-    border-inline-start: 2px solid transparent;
-    border-radius: var(--radius-md);
-    color: var(--muted-foreground);
-    font-size: 0.84375rem;
-    line-height: 1.35;
-    font-weight: 500;
-    text-decoration: none;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    transition: background var(--fast) var(--ease), color var(--fast) var(--ease), border-color var(--fast) var(--ease);
-  }
-  @media (max-width: 63.99rem) {
-    .moin-docs-link { min-height: var(--press); }
-  }
-  .moin-docs-link:hover {
-    background: var(--hover);
-    color: var(--foreground);
-  }
-  .moin-docs-link:focus-visible { outline: none; box-shadow: var(--focus); }
-  .moin-docs-link[aria-current="page"] {
-    border-inline-start-color: var(--foreground);
-    border-radius: var(--radius-md);
-    background: var(--hover);
-    color: var(--foreground);
-  }
-
   .moin-docs-main {
     width: 100%;
     max-width: 44rem;
