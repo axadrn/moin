@@ -1,0 +1,47 @@
+package routes
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/axadrn/moin/cloud/internal/config"
+	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/ui/components"
+)
+
+func TestAssetRoutesDevCacheControl(t *testing.T) {
+	orig := build.Version
+	t.Cleanup(func() { build.Version = orig })
+
+	build.Version = "dev"
+	handler := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: "https://api.moin.run"}}, testCloud(t, "https://api.moin.run", nil))
+
+	req := httptest.NewRequest(http.MethodGet, "/assets/"+components.AssetTag()+"/components/css/components.css", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET components.css = %d, want 200", rec.Code)
+	}
+	if cc := rec.Header().Get("Cache-Control"); cc != "no-store" || strings.Contains(cc, "immutable") {
+		t.Errorf("GET components.css on dev build Cache-Control = %q, want no-store without immutable", cc)
+	}
+	if !strings.Contains(rec.Body.String(), "moin-button") {
+		t.Errorf("GET components.css missing moin-button")
+	}
+
+	build.Version = "v1.0.0"
+	releaseHandler := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: "https://api.moin.run"}}, testCloud(t, "https://api.moin.run", nil))
+	relReq := httptest.NewRequest(http.MethodGet, "/assets/v1.0.0/components/css/components.css", nil)
+	relRec := httptest.NewRecorder()
+	releaseHandler.ServeHTTP(relRec, relReq)
+
+	if relRec.Code != http.StatusOK {
+		t.Fatalf("GET release components.css = %d, want 200", relRec.Code)
+	}
+	if cc := relRec.Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") {
+		t.Errorf("GET release components.css Cache-Control = %q, want immutable", cc)
+	}
+}

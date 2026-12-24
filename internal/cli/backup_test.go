@@ -137,3 +137,26 @@ func TestSetBucketWithoutATerminal(t *testing.T) {
 		t.Errorf("no key was sent: ssh ran %q", ran)
 	}
 }
+
+func TestShortKeyAndDownloadName(t *testing.T) {
+	for _, s := range []string{"", "short", strings.Repeat("a", 35)} {
+		if got := shortKey(s); got != s {
+			t.Errorf("shortKey(%q) = %q, want unchanged", s, got)
+		}
+	}
+	long := strings.Repeat("a", 20) + "XXXX" + strings.Repeat("z", 12)
+	if got := shortKey(long); got != strings.Repeat("a", 20)+"…"+strings.Repeat("z", 12) {
+		t.Errorf("shortKey(long) = %q", got)
+	}
+
+	if _, err := downloadName("shop", "data/app.db", false, "../../evil", ""); err == nil {
+		t.Error("expected traversal backup ID to be rejected")
+	}
+	got, err := downloadName("shop", "data/app.db", true, "20261223T120000Z-123456", "")
+	if err != nil {
+		t.Fatalf("valid downloadName failed: %v", err)
+	}
+	if got != "shop-app-20261223T120000Z-123456.db" {
+		t.Errorf("downloadName = %q", got)
+	}
+}

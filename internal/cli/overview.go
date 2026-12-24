@@ -145,12 +145,13 @@ type serverJSON struct {
 	Apps      []daemon.AppStatus `json:"apps"`
 	Cloud     bool               `json:"cloud"`
 	PublicSSH bool               `json:"public_ssh"`
+	Tunnel    *bool              `json:"tunnel,omitempty"`
 }
 
 func overviewJSON(rows []serverRow, latest string) []serverJSON {
 	list := []serverJSON{}
 	for _, row := range rows {
-		entry := serverJSON{Server: row.server, Version: row.status.Version, Latest: latest, Outdated: build.NewerVersion(latest, row.status.Version), Apps: row.status.Apps, Cloud: row.status.Cloud, PublicSSH: row.status.PublicSSH}
+		entry := serverJSON{Server: row.server, Version: row.status.Version, Latest: latest, Outdated: build.NewerVersion(latest, row.status.Version), Apps: row.status.Apps, Cloud: row.status.Cloud, PublicSSH: row.status.PublicSSH, Tunnel: row.status.Tunnel}
 		if row.err != nil {
 			entry.Error = row.err.Error()
 		}

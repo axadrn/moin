@@ -6,53 +6,18 @@ import (
 	"os"
 
 	"github.com/axadrn/moin/cloud/assets"
-	"github.com/axadrn/moin/cloud/content"
 	"github.com/axadrn/moin/cloud/internal/config"
 	"github.com/axadrn/moin/cloud/internal/handler"
 	"github.com/axadrn/moin/cloud/internal/middleware"
-	"github.com/axadrn/moin/cloud/internal/service"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/report"
 	"github.com/axadrn/moin/internal/ui/components"
-
-	catalogfiles "github.com/axadrn/moin/catalog"
 )
 
-func New(cfg *config.Config, cloud *handler.Cloud) (http.Handler, error) {
-	texts := content.FS(cfg.Development)
-	entries, err := service.LoadCatalog(catalogfiles.Files)
-	if err != nil {
-		return nil, err
-	}
-	docs := service.NewDocs(texts, cfg.Development)
-	seo := handler.NewSEOHandler(docs, entries, cfg.AppURL, texts)
-	catalogPages := handler.NewCatalogHandler(entries, cfg.AppURL)
-
+func New(cfg *config.Config, cloud *handler.Cloud) http.Handler {
 	mux := http.NewServeMux()
 	assetRoutes(mux, cfg.Development)
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
-	mux.HandleFunc("GET /robots.txt", seo.Robots)
-	mux.HandleFunc("GET /sitemap.xml", seo.Sitemap)
-	mux.HandleFunc("GET /llms.txt", seo.LLMs)
-	mux.HandleFunc("GET /{$}", handler.Home(texts, cloud.SiteNumbers(cfg.Development)))
-	mux.HandleFunc("GET /docs", handler.Docs(docs))
-	mux.HandleFunc("GET /docs.md", handler.Docs(docs))
-	mux.HandleFunc("GET /docs/", handler.Docs(docs))
-	mux.HandleFunc("GET /search", handler.NewSiteSearchHandler(docs, entries).Search)
-	mux.HandleFunc("GET /roadmap", handler.Roadmap(texts))
-	mux.HandleFunc("GET /changelog", handler.Changelog(texts))
-	mux.HandleFunc("GET /changelog.xml", handler.ChangelogFeed(texts, cfg.AppURL, build.Name))
-	mux.HandleFunc("GET /guides", handler.Guides(texts))
-	mux.HandleFunc("GET /guides/{slug}", handler.Guide(texts))
-	mux.HandleFunc("GET /catalog", catalogPages.List)
-	mux.HandleFunc("GET /catalog/{slug}", catalogPages.Show)
-	mux.HandleFunc("GET /catalog/{slug}/logo", catalogPages.Logo)
-	mux.HandleFunc("GET /kill-your-saas-subscriptions", handler.Kill(texts, entries))
-	mux.HandleFunc("GET /compare", handler.CompareIndex)
-	mux.HandleFunc("GET /compare/{name}", handler.Compare)
-	mux.HandleFunc("GET /brand", handler.Brand)
-	mux.HandleFunc("GET /legal/{page}", handler.Legal(texts))
-	mux.HandleFunc("GET /cli.sh", handler.CLIScript(cfg.AppURL))
 
 	mux.HandleFunc("GET /login", cloud.Login)
 	mux.HandleFunc("POST /login", cloud.SendLink)
@@ -61,24 +26,16 @@ func New(cfg *config.Config, cloud *handler.Cloud) (http.Handler, error) {
 	mux.HandleFunc("GET /auth/github", cloud.GitHubStart)
 	mux.HandleFunc("GET /auth/github/callback", cloud.GitHubBack)
 	mux.HandleFunc("POST /logout", cloud.SignOut)
-	mux.HandleFunc("GET /cloud", cloud.WorkspacePage)
-	mux.HandleFunc("GET /cloud/servers/{name}", cloud.ServerPage)
-	mux.HandleFunc("GET /cloud/alerts", cloud.AlertsPage)
-	mux.HandleFunc("GET /cloud/backups", cloud.BackupsPage)
-	mux.HandleFunc("GET /cloud/plan", cloud.PlanPage)
-	mux.HandleFunc("GET /cloud/connect", cloud.ConnectPage)
-	mux.HandleFunc("GET /cloud/settings", cloud.Settings)
-	mux.HandleFunc("POST /cloud/delete", cloud.DeleteAccount)
-	mux.HandleFunc("POST /cloud/sessions/end", cloud.EndSessions)
-	mux.HandleFunc("POST /cloud/subscribe", cloud.Subscribe)
-	mux.HandleFunc("GET /cloud/billing", cloud.Billing)
-	mux.HandleFunc("POST /webhooks/payment", cloud.StripeWebhook)
 	mux.HandleFunc("GET /cli", cloud.CLIPage)
 	mux.HandleFunc("POST /cli", cloud.AllowCLI)
+	mux.HandleFunc("GET /done", cloud.Done)
+
+	mux.HandleFunc("POST /webhooks/payment", cloud.StripeWebhook)
 	mux.HandleFunc("POST /api/cli/login", cloud.StartCLILogin)
 	mux.HandleFunc("POST /api/cli/login/finish", cloud.FinishCLILogin)
 	mux.HandleFunc("POST /api/cli/logout", cloud.CLILogout)
 	mux.HandleFunc("GET /api/cloud", cloud.CLIWorkspace)
+	mux.HandleFunc("POST /api/cloud/billing", cloud.CLIBilling)
 	mux.HandleFunc("POST /api/cloud/servers", cloud.ConnectServer)
 	mux.HandleFunc("DELETE /api/cloud/servers/{name}", cloud.DisconnectServer)
 	mux.HandleFunc("POST "+report.Path, cloud.Report)
@@ -87,14 +44,12 @@ func New(cfg *config.Config, cloud *handler.Cloud) (http.Handler, error) {
 	mux.HandleFunc("GET /api/cloud/backups", cloud.CLIBackups)
 	mux.HandleFunc("POST /api/cloud/backups/{id}/download", cloud.CLIDownload)
 
-	mux.HandleFunc("/", handler.NotFound)
-
 	return middleware.Chain(
 		mux,
 		middleware.RequestLogging,
-		middleware.SecurityHeaders(cfg),
-		middleware.RenderContext(cfg.RenderConfig, cloud.HasSession),
-	), nil
+		middleware.SecurityHeaders(),
+		middleware.RenderContext(cfg.RenderConfig),
+	)
 }
 
 func assetRoutes(mux *http.ServeMux, development bool) {
@@ -103,17 +58,17 @@ func assetRoutes(mux *http.ServeMux, development bool) {
 		files, look = os.DirFS("assets"), os.DirFS("../internal/ui/components")
 	}
 	serve := http.FileServerFS(files)
-	versioned := "/assets/" + build.Version + "/"
+	versioned := "/assets/" + components.AssetTag() + "/"
 	forever := "public, max-age=31536000, immutable"
 	mux.Handle("GET "+versioned, cached(development, forever, http.StripPrefix(versioned, serve)))
-	mux.Handle("GET "+versioned+"components/", cached(development, forever, http.StripPrefix(versioned+"components/", http.FileServerFS(look))))
+	mux.Handle("GET "+versioned+"components/", cached(development, forever, http.StripPrefix(versioned+"components/", components.Handler(look))))
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFileFS(w, r, files, "img/favicon.ico")
 	})
 }
 
 func cached(development bool, control string, next http.Handler) http.Handler {
-	if development {
+	if development || build.Version == "dev" || build.Version == "" {
 		control = "no-store"
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

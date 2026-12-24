@@ -11,27 +11,30 @@ import (
 
 	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/cloud/internal/service"
+	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
 type Cloud struct {
-	store     *service.Store
-	cloud     *service.Cloud
-	mailer    service.Mailer
-	github    *service.GitHub
-	appURL    string
-	secure    bool
-	mailLimit *limit
-	ipLimit   *limit
-	Stripe    *service.Stripe
-	Backups   *service.Backups
+	store        *service.Store
+	cloud        *service.Cloud
+	mailer       service.Mailer
+	github       *service.GitHub
+	appURL       string
+	secure       bool
+	mailLimit    *limit
+	ipLimit      *limit
+	cliPollLimit *limit
+	Stripe       *service.Stripe
+	Backups      *service.Backups
 }
 
 func NewCloud(store *service.Store, cloud *service.Cloud, mailer service.Mailer, github *service.GitHub, appURL string, secure bool) *Cloud {
 	return &Cloud{
 		store: store, cloud: cloud, mailer: mailer, github: github,
 		appURL: strings.TrimRight(appURL, "/"), secure: secure,
-		mailLimit: newLimit(3, 15*time.Minute),
-		ipLimit:   newLimit(10, 15*time.Minute),
+		mailLimit:    newLimit(3, 15*time.Minute),
+		ipLimit:      newLimit(10, 15*time.Minute),
+		cliPollLimit: newLimit(60, time.Minute),
 	}
 }
 
@@ -42,13 +45,8 @@ func (c *Cloud) signedIn(r *http.Request) (model.Workspace, bool) {
 	if err != nil {
 		return model.Workspace{}, false
 	}
-	space, err := c.store.SessionWorkspace(cookie.Value)
+	space, err := c.store.SessionWorkspace(cookie.Value, "browser")
 	return space, err == nil
-}
-
-func (c *Cloud) HasSession(r *http.Request) bool {
-	_, ok := c.signedIn(r)
-	return ok
 }
 
 func (c *Cloud) startSession(w http.ResponseWriter, r *http.Request, mail, next string) {
@@ -81,10 +79,13 @@ func (c *Cloud) SignOut(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true, Secure: c.secure, SameSite: http.SameSiteLaxMode})
-	http.Redirect(w, r, "/", http.StatusSeeOther)
+	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 
 func (c *Cloud) sameOrigin(r *http.Request) bool {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
+		return false
+	}
 	origin := r.Header.Get("Origin")
 	return origin == "" || origin == c.appURL
 }
@@ -92,9 +93,13 @@ func (c *Cloud) sameOrigin(r *http.Request) bool {
 func localPath(next string) string {
 	parsed, err := url.Parse(next)
 	if next == "" || err != nil || parsed.Scheme != "" || parsed.Host != "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.Contains(next, `\`) {
-		return "/cloud"
+		return "/done"
 	}
 	return next
+}
+
+func (c *Cloud) Done(w http.ResponseWriter, r *http.Request) {
+	render(w, r, pages.CloudDone())
 }
 
 func clientIP(r *http.Request) string {

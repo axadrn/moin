@@ -5,17 +5,10 @@ import (
 	"net/http"
 
 	"github.com/a-h/templ"
-	"github.com/axadrn/moin/cloud/internal/middleware"
-	"github.com/axadrn/moin/cloud/internal/service"
 )
 
-func isAction(r *http.Request) bool {
-	return r.Header.Get("HX-Request") == "true"
-}
-
 func render(w http.ResponseWriter, r *http.Request, component templ.Component) {
-	ctx := middleware.WithStars(r.Context(), service.Stars(middleware.RenderConfig(r.Context()).Development))
-	if err := component.Render(ctx, w); err != nil {
+	if err := component.Render(r.Context(), w); err != nil {
 		renderError(w, "render failed", err)
 	}
 }

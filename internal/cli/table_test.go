@@ -39,7 +39,7 @@ func TestEveryCommandAnswersHelp(t *testing.T) {
 }
 
 func TestCommandTableMatchesTheDocs(t *testing.T) {
-	text, err := os.ReadFile("../../cloud/content/docs/cli.md")
+	text, err := os.ReadFile("../../site/content/docs/cli.md")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,20 +1,20 @@
 # moin cloud
 
-The website at moin.run and moin cloud: the landing page, the docs, the guides,
-the changelog, the catalog, the comparisons, the legal pages, and the signed-in
-moin cloud app with reports, alerts, billing and backups.
+The headless moin cloud API at api.moin.run: daemon reports, alerts, CLI
+sign-in, Stripe billing, and write-only backup uploads and downloads.
 
-Read `DESIGN.md` for how it looks. The docs are in `content/docs`, served at
-`/docs`: the only source of truth for how moin works.
+Read `DESIGN.md` for how the sign-in pages look. The docs live in
+`../site/content/docs`, served at `https://moin.run/docs`: the only source of
+truth for how moin works.
 
 ## Develop
 
 ```bash
-task dev   # the site on a free port, with hot reload
+task dev   # the API on a free port, with hot reload
 ```
 
-Copy `.env.example` to `.env` and fill in what you need: the site loads it
-in development.
+Copy `.env.example` to `.env` and fill in what you need: the API loads it in
+development.
 
 The image builds from the repo root: `docker build .`
 

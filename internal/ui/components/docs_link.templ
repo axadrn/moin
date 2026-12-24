@@ -1,0 +1,8 @@
+package components
+
+templ DocsLink(href string) {
+	<a class="moin-docs-ext" href={ templ.SafeURL(href) } target="_blank" rel="noopener" data-context-docs="">
+		<span>Docs</span>
+		@Icon("external")
+	</a>
+}

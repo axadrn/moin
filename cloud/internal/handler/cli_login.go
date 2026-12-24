@@ -9,7 +9,6 @@ import (
 
 	"github.com/axadrn/moin/cloud/internal/service"
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
-	"github.com/axadrn/moin/internal/build"
 )
 
 type cliLogin struct {
@@ -32,6 +31,10 @@ func (c *Cloud) StartCLILogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *Cloud) FinishCLILogin(w http.ResponseWriter, r *http.Request) {
+	if !c.cliPollLimit.allow(clientIP(r), time.Now()) {
+		http.Error(w, "too many requests, try again in a minute", http.StatusTooManyRequests)
+		return
+	}
 	var body struct {
 		Secret string `json:"secret"`
 	}
@@ -53,6 +56,7 @@ func (c *Cloud) FinishCLILogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *Cloud) CLIPage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
 	code := r.URL.Query().Get("code")
 	space, ok := c.signedIn(r)
 	if !ok {
@@ -61,7 +65,7 @@ func (c *Cloud) CLIPage(w http.ResponseWriter, r *http.Request) {
 	}
 	if !c.store.CLILoginWaits(code) {
 		w.WriteHeader(http.StatusGone)
-		render(w, r, pages.CloudLoginFailed("This sign-in ran out or was used. Run "+build.Name+" cloud connect again."))
+		render(w, r, pages.CloudCLIExpired())
 		return
 	}
 	render(w, r, pages.CloudCLI(code, space.Mail))
@@ -73,10 +77,14 @@ func (c *Cloud) AllowCLI(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "sign in first", http.StatusForbidden)
 		return
 	}
+	if !c.ipLimit.allow(clientIP(r), time.Now()) {
+		http.Error(w, "too many logins in a short time, wait 15 minutes", http.StatusTooManyRequests)
+		return
+	}
 	err := c.store.AllowCLILogin(r.PostFormValue("code"), space.Mail)
 	if notFound(err) {
 		w.WriteHeader(http.StatusGone)
-		render(w, r, pages.CloudLoginFailed("This sign-in ran out or was used. Run "+build.Name+" cloud connect again."))
+		render(w, r, pages.CloudCLIExpired())
 		return
 	}
 	if err != nil {

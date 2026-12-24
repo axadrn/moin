@@ -1,0 +1,30 @@
+package components
+
+type TableProps struct {
+	Class string
+	Attrs templ.Attributes
+}
+
+templ Table(p TableProps) {
+	<div class={ joinClass("moin-table-wrap", p.Class) }>
+		<table class="moin-table" { p.Attrs... }>
+			{ children... }
+		</table>
+	</div>
+}
+
+templ TableHead(cols []string) {
+	<thead>
+		<tr>
+			for _, col := range cols {
+				<th>{ col }</th>
+			}
+		</tr>
+	</thead>
+}
+
+templ TableRow(attrs templ.Attributes) {
+	<tr { attrs... }>
+		{ children... }
+	</tr>
+}

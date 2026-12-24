@@ -48,7 +48,6 @@ type TabsProps struct {
 	ID    string
 	Label string
 	Tabs  []Tab
-	Line  bool
 }
 
 templ Tabs(p TabsProps) {
@@ -58,7 +57,6 @@ templ Tabs(p TabsProps) {
 		}
 		class="moin-tabs"
 		aria-label={ p.Label }
-		data-line?={ p.Line }
 	>
 		for _, tab := range p.Tabs {
 			<a
@@ -75,8 +73,8 @@ templ Tabs(p TabsProps) {
 }
 
 templ Bar() {
-	<header class="moin-bar" data-float>
-		<div class="moin-bar-inner">
+	<header class="moin-bar">
+		<div class="moin-page moin-bar-inner">
 			{ children... }
 		</div>
 	</header>
@@ -135,8 +133,7 @@ templ BarLinks(p BarLinksProps) {
 		for _, link := range p.Links {
 			<a
 				href={ templ.SafeURL(link.Href) }
-				class="moin-button"
-				data-quiet
+				class="moin-tab"
 				if link.Current {
 					aria-current="page"
 				}

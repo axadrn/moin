@@ -85,6 +85,9 @@ func updatesFrom(offset int64, wait int) url.Values {
 }
 
 func telegram(ctx context.Context, token, method string, query url.Values, result any) error {
+	if err := checkTelegramToken(token); err != nil {
+		return err
+	}
 	address := telegramAPI + "/bot" + token + "/" + method + "?" + query.Encode()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {

@@ -41,3 +41,26 @@ func TestAlertsHere(t *testing.T) {
 		t.Fatalf("names after rm = %q", names)
 	}
 }
+
+func TestBackupHereValidatesNames(t *testing.T) {
+	dir := t.TempDir()
+	a := newApps(dir)
+	if err := a.change("shop", func(state *App) error {
+		state.Current = 1
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := BackupsHere(context.Background(), dir, "shop", "../other"); err == nil {
+		t.Error("BackupsHere accepted invalid --from")
+	}
+	if _, err := RestoreHere(context.Background(), dir, Restore{App: "shop", From: "../other", To: "20261223T120000Z-123456"}, &strings.Builder{}); err == nil {
+		t.Error("RestoreHere accepted invalid --from")
+	}
+	if err := SendBackupHere(context.Background(), dir, KeyBackup{App: "../etc", Database: "app.db"}, &strings.Builder{}); err == nil {
+		t.Error("SendBackupHere accepted invalid app name")
+	}
+	if err := SendBackupHere(context.Background(), dir, KeyBackup{App: "missing", Database: "app.db"}, &strings.Builder{}); err == nil {
+		t.Error("SendBackupHere accepted missing app")
+	}
+}

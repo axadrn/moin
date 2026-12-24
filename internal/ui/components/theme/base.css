@@ -1,0 +1,210 @@
+@layer moin-theme {
+  [hidden] {
+    display: none !important;
+  }
+
+  *,
+  ::before,
+  ::after {
+    box-sizing: border-box;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in oklab, currentColor 25%, transparent) transparent;
+  }
+
+  html {
+    scrollbar-gutter: stable;
+    -webkit-text-size-adjust: 100%;
+  }
+  html:has(dialog:modal) {
+    overflow: hidden;
+  }
+  :root.moin-switching *,
+  :root.moin-switching *::before,
+  :root.moin-switching *::after {
+    transition: none !important;
+  }
+
+  body {
+    margin: 0;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :where(h1, h2, h3, p, ul, ol, figure, pre) {
+    margin: 0;
+    padding: 0;
+    font: inherit;
+  }
+  :where(ul, ol) {
+    list-style: none;
+  }
+  :where(a) {
+    color: inherit;
+    text-decoration: none;
+  }
+  :where(button, input, textarea, select) {
+    font: inherit;
+    color: inherit;
+    letter-spacing: inherit;
+  }
+  :where(button) {
+    background: none;
+    border: 0;
+    padding: 0;
+    cursor: pointer;
+  }
+  ::selection {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+}
+
+@view-transition {
+  navigation: auto;
+}
+
+@keyframes moin-spin {
+  to {
+    rotate: 360deg;
+  }
+}
+
+@keyframes moin-blink {
+  50% { opacity: 0.35; }
+}
+
+@layer moin-components {
+  .moin-icon {
+    display: inline-block;
+    flex: none;
+    width: 1.25rem;
+    height: 1.25rem;
+    background: currentColor;
+    -webkit-mask: var(--i) center / contain no-repeat;
+    mask: var(--i) center / contain no-repeat;
+  }
+  .moin-icon[data-size="s"] {
+    width: 1rem;
+    height: 1rem;
+  }
+  .moin-icon-check { --i: url("../icons/check.svg"); }
+  .moin-icon-copy { --i: url("../icons/copy.svg"); }
+  .moin-icon-external { --i: url("../icons/external.svg"); }
+  .moin-icon-search { --i: url("../icons/search.svg"); }
+  .moin-icon-theme { --i: url("../icons/theme.svg"); }
+  .moin-icon-x { --i: url("../icons/x.svg"); }
+  .moin-icon-x-logo { --i: url("../icons/x-logo.svg"); }
+  .moin-icon-git-hub { --i: url("../icons/git-hub.svg"); }
+  .moin-icon-shield { --i: url("../icons/shield.svg"); }
+  .moin-icon-route { --i: url("../icons/route.svg"); }
+  .moin-icon-cloud { --i: url("../icons/cloud.svg"); }
+  .moin-icon-ban { --i: url("../icons/ban.svg"); }
+  .moin-icon-refresh { --i: url("../icons/refresh.svg"); }
+  .moin-icon-eye { --i: url("../icons/eye.svg"); }
+  .moin-icon-chevron-left { --i: url("../icons/chevron-left.svg"); }
+  .moin-icon-chevron-right { --i: url("../icons/chevron-right.svg"); }
+  .moin-icon-chevron-down { --i: url("../icons/chevron-down.svg"); }
+
+  .moin-button:focus-visible,
+  .moin-input:focus-visible,
+  .moin-tab:focus-visible,
+  .moin-back:focus-visible,
+  .moin-copy:focus-visible,
+  .moin-docs-ext:focus-visible,
+  .moin-choice > label:has(:focus-visible) {
+    box-shadow: var(--focus);
+  }
+
+  .moin-title {
+    font-size: 1.875rem;
+    line-height: 2.25rem;
+    font-family: var(--font-heading);
+    font-weight: var(--weight-title);
+    letter-spacing: var(--tracking-title);
+    text-wrap: balance;
+  }
+  .moin-heading {
+    font-family: var(--font-heading);
+    font-size: 1rem;
+    line-height: 1.5rem;
+    font-weight: 500;
+  }
+  .moin-text {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+  .moin-small {
+    font-size: 0.75rem;
+    line-height: 1rem;
+  }
+  .moin-muted { color: var(--muted-foreground); }
+  .moin-strong { font-weight: 500; }
+  .moin-mono { font-family: var(--font-mono); }
+  .moin-digits { font-variant-numeric: tabular-nums; }
+  .moin-center { text-align: center; text-wrap: balance; }
+  .moin-display {
+    font-family: var(--font-heading);
+    font-size: 12vw;
+    font-weight: 800;
+    line-height: 0.95;
+    letter-spacing: -0.06em;
+  }
+  .moin-statement {
+    font-family: var(--font-heading);
+    font-size: 2.25rem;
+    font-weight: var(--weight-title);
+    line-height: 2.5rem;
+    letter-spacing: var(--tracking-title);
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+  .moin-lead {
+    max-width: var(--measure, 76ch);
+    font-size: 1.125rem;
+    line-height: 1.75rem;
+    color: var(--muted-foreground);
+    text-wrap: pretty;
+  }
+  .moin-huge { font-size: clamp(4rem, 13vw, 8rem); line-height: 1; }
+  @media (min-width: 40rem) {
+    .moin-display { font-size: clamp(3rem, 5.4vw, 5.75rem); letter-spacing: -0.05em; }
+    .moin-statement { font-size: 3rem; line-height: 1; }
+    .moin-lead[data-large] { font-size: 1.25rem; }
+  }
+  .moin-failed { color: var(--failed-text); }
+  .moin-foreground { color: var(--foreground); }
+  .moin-break { overflow-wrap: anywhere; }
+  .moin-truncate {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .moin-sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .moin-link {
+    text-decoration: underline;
+    text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+    text-underline-offset: 2px;
+  }
+  .moin-link:hover { color: var(--foreground); }
+  .moin-link[data-quiet]:not(:hover) { text-decoration: none; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .moin-dot,
+    .moin-bar { animation: none; }
+  }
+}

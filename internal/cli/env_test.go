@@ -113,3 +113,44 @@ func TestRemoveAppAsksFirst(t *testing.T) {
 		t.Errorf("ssh ran %q", readFile(t, runs))
 	}
 }
+
+func TestEnvSetLiveDoesNotAutoRestart(t *testing.T) {
+	runs, stdin := fakeServer(t, `{"added":["API_KEY"],"replaced":[],"removed":[],"live":true}`)
+	var out bytes.Buffer
+	if err := run(context.Background(), []string{"env", "set", "API_KEY", "--app", "shop", "--server", "prod"}, strings.NewReader("hunter22\n"), &out); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, stdin); got != "hunter22" {
+		t.Errorf("the server read %q, want hunter22", got)
+	}
+	ran := readFile(t, runs)
+	if !strings.Contains(ran, "here env set shop API_KEY") {
+		t.Errorf("ssh ran %q, want env set", ran)
+	}
+	if strings.Contains(ran, "here restart") {
+		t.Errorf("ssh ran %q, must not auto-restart", ran)
+	}
+	shown := out.String()
+	if !strings.Contains(shown, "Saved.") || !strings.Contains(shown, "app restart --app shop --server prod") {
+		t.Errorf("out = %q, want saved message and restart hint", shown)
+	}
+}
+
+func TestEnvRmLiveDoesNotAutoRestart(t *testing.T) {
+	runs, _ := fakeServer(t, `{"added":[],"replaced":[],"removed":["API_KEY"],"live":true}`)
+	var out bytes.Buffer
+	if err := run(context.Background(), []string{"env", "rm", "API_KEY", "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader(""), &out); err != nil {
+		t.Fatal(err)
+	}
+	ran := readFile(t, runs)
+	if !strings.Contains(ran, "here env rm shop API_KEY") {
+		t.Errorf("ssh ran %q, want env rm", ran)
+	}
+	if strings.Contains(ran, "here restart") {
+		t.Errorf("ssh ran %q, must not auto-restart", ran)
+	}
+	shown := out.String()
+	if !strings.Contains(shown, "Saved.") || !strings.Contains(shown, "app restart --app shop --server prod") {
+		t.Errorf("out = %q, want saved message and restart hint", shown)
+	}
+}

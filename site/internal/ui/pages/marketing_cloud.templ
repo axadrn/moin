@@ -1,0 +1,52 @@
+package pages
+
+import (
+	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/ui/components"
+	"github.com/axadrn/moin/site/internal/ui/layouts"
+)
+
+var homeCloudRows = []string{
+	"CLI, TUI and local 127.0.0.1 web UI",
+	"Headless API on api.moin.run (no SaaS dashboard)",
+	"Uptime checks every minute with instant alerts",
+	"A backup a hacked server can't delete",
+	"Off-site backups without a bucket to set up",
+	"Manage subscription straight in Stripe via moin cloud billing",
+}
+
+var homeCloudColumns = []components.CompareColumn{
+	{
+		Name: "Alone", Caption: "Free",
+		Cells:      []components.CompareCell{{Mark: "yes"}, {Mark: "no"}, {Mark: "no"}, {Mark: "part", Note: "Lock your bucket"}, {Mark: "no"}, {Mark: "no"}},
+		ActionHref: "/docs", ActionText: "Get started",
+	},
+	{
+		Name: build.Name + " cloud", Caption: "$7 a month or $49 a year. The launch price stays yours.", Badge: "Recommended", Featured: true,
+		Cells:      []components.CompareCell{{Mark: "yes"}, {Mark: "yes"}, {Mark: "yes"}, {Mark: "yes", Note: "Built in"}, {Mark: "yes"}, {Mark: "yes"}},
+		ActionHref: "/docs/cloud", ActionText: "Set up " + build.Name + " cloud", ActionNote: homeTrial,
+	},
+}
+
+templ HomePricing() {
+	<section id="pricing" class="moin-band">
+		@components.BandHead(components.BandHeadProps{Title: "Free. Or free of worries.", Line: "Deploys and backups work alone. " + build.Name + " cloud is a headless API that adds the rest."})
+		<div class="moin-band-flow">
+			@components.Compare(components.CompareProps{Rows: homeCloudRows, Columns: homeCloudColumns, Reverse: true})
+			@components.Card(components.CardProps{}) {
+				<div class="moin-row" data-between data-wrap data-gap="4">
+					<div class="moin-stack" data-gap="1">
+						<p class="moin-strong">Free year for contributors</p>
+						<p class="moin-small moin-muted">Show your deploy, report a bug, or get a pull request merged — your year of { build.Name } cloud is free.</p>
+					</div>
+					@components.Button(components.ButtonProps{Href: homeFreeYear, Attrs: templ.Attributes{"target": "_blank", "rel": "noopener"}}) {
+						Get a year free
+					}
+				</div>
+			}
+		</div>
+		@components.More(components.MoreProps{Href: "/kill-your-saas-subscriptions", Text: "What you stop paying"})
+	</section>
+}
+
+const homeFreeYear = layouts.GitHubURL + "/discussions/178"

@@ -3,6 +3,7 @@ package pages
 import (
 	"net/url"
 
+	"github.com/axadrn/moin/cloud/internal/ui/layouts"
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 )
@@ -12,6 +13,28 @@ type CloudLoginProps struct {
 	GitHub  bool
 	Mail    string
 	Problem string
+}
+
+var cloudLinks = []components.FooterLink{
+	{Label: "Docs", Href: "https://" + build.Name + ".run/docs/cloud"},
+	{Label: "Changelog", Href: "https://" + build.Name + ".run/changelog"},
+	{Label: "Terms", Href: "https://" + build.Name + ".run/legal/terms"},
+	{Label: "Privacy", Href: "https://" + build.Name + ".run/legal/privacy"},
+}
+
+templ cloudAuth(title string) {
+	@layouts.Base(layouts.SEOProps{Title: title, Description: build.Name + " cloud watches your servers.", Path: "/login", NoIndex: true}) {
+		@components.Auth(components.AuthProps{Links: cloudLinks}) {
+			{ children... }
+		}
+	}
+}
+
+func loginHref(next string) string {
+	if next == "" {
+		return "/login"
+	}
+	return "/login?" + url.Values{"next": {next}}.Encode()
 }
 
 templ CloudLogin(p CloudLoginProps) {
@@ -51,11 +74,11 @@ func loginKind(github bool) components.Kind {
 	return components.Primary
 }
 
-templ CloudLinkSent(mail string) {
+templ CloudLinkSent(mail, next string) {
 	@cloudAuth("Check your mail") {
 		<h1 class="moin-title">Check your mail</h1>
 		<p class="moin-text moin-muted">A sign-in link is on its way to <strong class="moin-foreground">{ mail }</strong>. It works once, for 15 minutes. You can close this page.</p>
-		@components.Button(components.ButtonProps{Href: "/login"}) {
+		@components.Button(components.ButtonProps{Href: loginHref(next)}) {
 			Use another mail
 		}
 	}
@@ -73,21 +96,21 @@ templ CloudLink(token, next string) {
 	}
 }
 
-templ CloudLoginFailed(reason string) {
+templ CloudLoginFailed(reason, next string) {
 	@cloudAuth("Not signed in") {
 		<h1 class="moin-title">Not signed in</h1>
 		<p class="moin-text moin-muted">{ reason }</p>
-		@components.Button(components.ButtonProps{Kind: components.Primary, Href: "/login"}) {
+		@components.Button(components.ButtonProps{Kind: components.Primary, Href: loginHref(next)}) {
 			Sign in again
 		}
 	}
 }
 
-templ CloudLinkExpired() {
+templ CloudLinkExpired(next string) {
 	@cloudAuth("This link ran out") {
 		<h1 class="moin-title">This link ran out</h1>
 		<p class="moin-text moin-muted">A link works once, for 15 minutes. Get a new one.</p>
-		@components.Button(components.ButtonProps{Kind: components.Primary, Href: "/login"}) {
+		@components.Button(components.ButtonProps{Kind: components.Primary, Href: loginHref(next)}) {
 			Sign in again
 		}
 	}
@@ -107,9 +130,6 @@ templ CloudCLI(code, mail string) {
 			@components.Button(components.ButtonProps{Type: "submit", Kind: components.Primary}) {
 				Allow
 			}
-			@components.Button(components.ButtonProps{Href: "/cloud", Quiet: true}) {
-				Cancel
-			}
 		}
 	}
 }
@@ -118,5 +138,23 @@ templ CloudCLIAllowed() {
 	@cloudAuth("CLI signed in") {
 		<h1 class="moin-title">The CLI is signed in</h1>
 		<p class="moin-text moin-muted">Go back to your terminal. You can close this page.</p>
+	}
+}
+
+templ CloudCLIExpired() {
+	@cloudAuth("This sign-in ran out") {
+		<h1 class="moin-title">This sign-in ran out</h1>
+		<p class="moin-text moin-muted">
+			{ "This code ran out or was already used. Close this tab and run " }
+			@components.InlineCode(build.Name + " cloud connect")
+			{ " again." }
+		</p>
+	}
+}
+
+templ CloudDone() {
+	@cloudAuth("All set") {
+		<h1 class="moin-title">All set</h1>
+		<p class="moin-text moin-muted">All set — you can close this tab and return to your terminal.</p>
 	}
 }

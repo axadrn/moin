@@ -80,6 +80,11 @@ func TestSendFailureHidesSecret(t *testing.T) {
 func TestSendRefusesBadDestination(t *testing.T) {
 	for _, d := range []Destination{
 		{Kind: "mail"}, {Kind: "telegram"}, {Kind: "webhook", URL: "ftp://example.com"},
+		{Kind: "telegram", Token: "123/evil", ChatID: "1"},
+		{Kind: "telegram", Token: "123?x=1", ChatID: "1"},
+		{Kind: "telegram", Token: "123#frag", ChatID: "1"},
+		{Kind: "telegram", Token: "123 bad", ChatID: "1"},
+		{Kind: "telegram", Token: "123\tbad", ChatID: "1"},
 		{Kind: "slack", URL: "http://hooks.example.com/x"}, {Kind: "webhook", URL: "http://10.0.0.5/hook"}, {Kind: "discord"},
 		{Kind: "webhook", URL: "http://100.128.0.1/hook"}, {Kind: "webhook", URL: "http://203.0.113.7/hook"},
 	} {

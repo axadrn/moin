@@ -36,26 +36,21 @@ func TestPasswordUser(t *testing.T) {
 	}
 }
 
-func TestFailedPasswordRmKeepsIt(t *testing.T) {
+func TestRemovePasswordWithoutPasswordFails(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
-	password := &Password{User: "ada", Hash: "$2a$10$hash"}
-	if err := writeState(a.appFile("shop"), App{Current: 1, Password: password}); err != nil {
+	if err := writeState(a.appFile("shop"), App{Current: 1}); err != nil {
 		t.Fatal(err)
 	}
-	var log strings.Builder
-	if _, err := RemovePasswordHere(t.Context(), dir, "shop", &log); err == nil {
-		t.Fatalf("the deploy did not fail:\n%s", log.String())
+	if _, err := RemovePasswordHere(t.Context(), dir, "shop", &strings.Builder{}); err == nil {
+		t.Fatal("RemovePasswordHere succeeded without a password")
 	}
-	if state, _ := a.load("shop"); state.Password == nil || *state.Password != *password {
-		t.Errorf("the password is %+v after a failed password rm", state.Password)
-	}
-	if users, err := a.passwordUsers("shop"); err != nil || len(users) != 1 {
-		t.Errorf("the routes would ask with %v, %v", users, err)
+	if state, _ := a.load("shop"); state.NeedsRestart || state.PendingCount != 0 {
+		t.Errorf("failed RemovePasswordHere marked restart: %+v", state)
 	}
 }
 
-func TestFailedPasswordSetKeepsIt(t *testing.T) {
+func TestPasswordSetAndRmStageUntilRestart(t *testing.T) {
 	dir := t.TempDir()
 	a := newApps(dir)
 	deploy := a.deployDir("shop", 1)
@@ -67,16 +62,53 @@ func TestFailedPasswordSetKeepsIt(t *testing.T) {
 	if err := writeState(a.appFile("shop"), App{Current: 1, Stopped: true}); err != nil {
 		t.Fatal(err)
 	}
+	if err := a.writeRoutes("shop"); err != nil {
+		t.Fatal(err)
+	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	_, err := SetPasswordHere(ctx, dir, "shop", "ada", "open sesame", &strings.Builder{})
-	if err == nil || !strings.Contains(err.Error(), "The new password is saved") {
-		t.Fatalf("err = %v", err)
+	if _, err := SetPasswordHere(ctx, dir, "shop", "ada", "open sesame", &strings.Builder{}); err != nil {
+		t.Fatalf("SetPasswordHere err = %v, want nil without running deploy", err)
 	}
-	if state, _ := a.load("shop"); state.Password == nil || state.Password.User != "ada" {
-		t.Errorf("the password is %+v after a failed deploy", state.Password)
+	state, err := a.load("shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Password == nil || state.Password.User != "ada" {
+		t.Fatalf("password = %+v after set", state.Password)
+	}
+	if !state.NeedsRestart || state.PendingCount != 1 || len(state.PendingChanges) != 1 || state.PendingChanges[0] != "password" {
+		t.Fatalf("pending = (%v, %d, %v), want (true, 1, [password])", state.NeedsRestart, state.PendingCount, state.PendingChanges)
+	}
+	if body, err := os.ReadFile(a.routesFile("shop")); err != nil || strings.Contains(string(body), "basicAuth") {
+		t.Errorf("routes changed before restart: %v\n%s", err, body)
+	}
+	if err := a.writeRoutes("shop"); err != nil {
+		t.Fatal(err)
 	}
 	if body, err := os.ReadFile(a.routesFile("shop")); err != nil || !strings.Contains(string(body), "basicAuth") {
-		t.Errorf("the routes ask for no password: %v\n%s", err, body)
+		t.Errorf("routes after restart ask for no password: %v\n%s", err, body)
+	}
+	if _, err := RemovePasswordHere(ctx, dir, "shop", &strings.Builder{}); err != nil {
+		t.Fatalf("RemovePasswordHere err = %v, want nil without running deploy", err)
+	}
+	state, err = a.load("shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Password != nil {
+		t.Fatalf("password = %+v after rm, want nil", state.Password)
+	}
+	if !state.NeedsRestart || state.PendingCount != 2 || len(state.PendingChanges) != 1 || state.PendingChanges[0] != "password" {
+		t.Fatalf("pending after rm = (%v, %d, %v), want (true, 2, [password])", state.NeedsRestart, state.PendingCount, state.PendingChanges)
+	}
+	if body, err := os.ReadFile(a.routesFile("shop")); err != nil || !strings.Contains(string(body), "basicAuth") {
+		t.Errorf("routes dropped password before restart: %v\n%s", err, body)
+	}
+	if err := a.writeRoutes("shop"); err != nil {
+		t.Fatal(err)
+	}
+	if body, err := os.ReadFile(a.routesFile("shop")); err != nil || strings.Contains(string(body), "basicAuth") {
+		t.Errorf("routes after restart still ask for password: %v\n%s", err, body)
 	}
 }

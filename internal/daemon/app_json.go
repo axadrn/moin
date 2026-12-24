@@ -5,17 +5,37 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 )
 
 type App struct {
-	Current   int       `json:"current,omitempty"`
-	Stopped   bool      `json:"stopped,omitempty"`
-	Images    []string  `json:"images,omitempty"`
-	BeforeSQL *sqlNote  `json:"before_sql,omitempty"`
-	Domains   []Domain  `json:"domains,omitempty"`
-	Networks  []Network `json:"networks,omitempty"`
-	Password  *Password `json:"password,omitempty"`
-	Follow    *Follow   `json:"follow,omitempty"`
+	Current        int       `json:"current,omitempty"`
+	Stopped        bool      `json:"stopped,omitempty"`
+	NeedsRestart   bool      `json:"needs_restart,omitempty"`
+	PendingChanges []string  `json:"pending_changes,omitempty"`
+	PendingCount   int       `json:"pending_count,omitempty"`
+	Images         []string  `json:"images,omitempty"`
+	BeforeSQL      *sqlNote  `json:"before_sql,omitempty"`
+	Domains        []Domain  `json:"domains,omitempty"`
+	Networks       []Network `json:"networks,omitempty"`
+	Password       *Password `json:"password,omitempty"`
+	Follow         *Follow   `json:"follow,omitempty"`
+}
+
+func markPending(state *App, kind string) {
+	if !slices.Contains(state.PendingChanges, kind) {
+		state.PendingChanges = append(state.PendingChanges, kind)
+	}
+	state.PendingCount++
+	state.NeedsRestart = true
+}
+
+func (a *apps) markPendingChange(app, kind string) error {
+	defer a.lock(app)()
+	return a.change(app, func(state *App) error {
+		markPending(state, kind)
+		return nil
+	})
 }
 
 func (a *apps) appFile(app string) string { return filepath.Join(a.appDir(app), "app.json") }

@@ -83,46 +83,23 @@ func passwordHash(password string) (string, error) {
 	return string(hash), nil
 }
 
-func (a *apps) changePassword(ctx context.Context, app string, password *Password, out io.Writer) (Result, error) {
-	if password != nil {
-		if err := a.setPassword(app, password); err != nil {
-			return Result{}, err
-		}
+func (a *apps) changePassword(_ context.Context, app string, password *Password, _ io.Writer) (Result, error) {
+	if err := a.setPassword(app, password); err != nil {
+		return Result{}, err
 	}
-	result, err := a.deployHere(ctx, newBackups(a), a.newStart(app), out)
-	if err != nil {
-		if password != nil {
-			err = fmt.Errorf("%w. The new password is saved, and every visitor needs it already", err)
-		}
-		return result, err
-	}
-	if password == nil {
-		err = a.setPassword(app, nil)
-	}
-	return result, err
+	return Result{App: app, Deploy: a.current(app)}, nil
 }
 
 func (a *apps) setPassword(app string, password *Password) error {
 	defer a.lock(app)()
-	var old *Password
-	err := a.change(app, func(state *App) error {
+	return a.change(app, func(state *App) error {
 		if state.Current == 0 {
 			return fmt.Errorf("%w: %s", ErrNoApp, app)
 		}
-		old, state.Password = state.Password, password
+		state.Password = password
+		markPending(state, "password")
 		return nil
 	})
-	if err != nil {
-		return err
-	}
-	if err := a.writeRoutes(app); err != nil {
-		_ = a.change(app, func(state *App) error {
-			state.Password = old
-			return nil
-		})
-		return err
-	}
-	return nil
 }
 
 func (a *apps) passwordUsers(app string) ([]string, error) {

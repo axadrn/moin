@@ -1,6 +1,9 @@
 package model
 
-import "slices"
+import (
+	"slices"
+	"time"
+)
 
 type CloudView struct {
 	NeedsYou []string
@@ -49,6 +52,9 @@ type AppView struct {
 
 type LineView struct {
 	Name, State string
+	CheckedAt   time.Time
+	Checked     string
+	StatusCode  int
 	Problem     *Need
 }
 
@@ -68,8 +74,9 @@ func (n Need) String() string {
 }
 
 type OutageView struct {
-	Server, What, From, Lasted, Reason string
-	Open                               bool
+	Server, App, Domain, What, From, Lasted, Reason string
+	Started, Ended                                  time.Time
+	Open                                            bool
 }
 
 type CheckView struct {

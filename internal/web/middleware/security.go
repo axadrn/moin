@@ -70,7 +70,7 @@ func (s *Security) Protect(next http.Handler) http.Handler {
 			return
 		}
 
-		if r.Method == http.MethodPost {
+		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
 			if !s.checkPOST(r) {
 				http.Error(w, "forbidden", http.StatusForbidden)
 				return

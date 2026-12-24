@@ -19,7 +19,7 @@ import (
 var registryThing = Thing{Name: "registry", Does: "Logins to registries for private images", Actions: []Action{
 	{Reads: true, Does: "The registries it is logged in to for private images", Flags: []Flag{flagServer, flagJSON}, Run: registry},
 	{Name: "add", Args: "<registry> <user>", Asks: []Ask{{"Which registry?", "ghcr.io"}, {"Which user at the registry?", ""}}, Needs: []string{"server"}, Does: "Log it in. The token is asked", Flags: []Flag{flagServer}, Run: setRegistry},
-	{Name: "rm", Args: "<registry>", Asks: []Ask{{"Which registry?", ""}}, Needs: []string{"server"}, Does: "Log it out", Flags: []Flag{flagServer, flagYes}, Run: removeRegistry},
+	{Name: "rm", Args: "<registry>", Asks: []Ask{{"Which registry?", ""}}, Needs: []string{"server"}, Confirm: "simple", Does: "Log it out", Flags: []Flag{flagServer, flagYes}, Run: removeRegistry},
 }}
 
 func registry(ctx context.Context, c *Call) error {

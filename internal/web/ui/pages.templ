@@ -2,11 +2,15 @@ package ui
 
 import (
 	"encoding/json"
+	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/docsurl"
+	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/ui/components"
 	"github.com/axadrn/moin/internal/web/model"
 )
@@ -20,14 +24,57 @@ type PageProps struct {
 	Overview  model.Overview
 }
 
+type AppPaneProps struct {
+	App      model.AppView
+	Tab      string
+	Loading  bool
+	LazyURL  string
+	Error    string
+	EnvNames []string
+	Domains  []model.DomainView
+	History  []model.DeployView
+	Backups  model.AppBackups
+	Settings model.AppSettings
+}
+
+type ServerPaneProps struct {
+	Server  model.ServerView
+	Tab     string
+	Loading bool
+	LazyURL string
+	Error   string
+	Access  model.ServerAccess
+	Bucket  model.BucketView
+}
+
+type AppsPageProps struct {
+	PageProps
+	Pane        AppPaneProps
+	SelectedApp *model.AppView
+}
+
+type ServersPageProps struct {
+	PageProps
+	Pane           ServerPaneProps
+	SelectedServer *model.ServerView
+}
+
 type ServerPageProps struct {
 	PageProps
-	Detail model.ServerDetail
+	Pane ServerPaneProps
 }
 
 type AppPageProps struct {
 	PageProps
-	Detail model.AppDetail
+	Pane AppPaneProps
+}
+
+type BackupsPageProps struct {
+	PageProps
+	Selected   int
+	Loading    bool
+	LazyURL    string
+	RefreshURL string
 }
 
 type CatalogPageProps struct {
@@ -35,6 +82,14 @@ type CatalogPageProps struct {
 	Entries []model.CatalogEntry
 	Servers []string
 	Error   string
+}
+
+type CloudPageProps struct {
+	PageProps
+	Cloud    model.CloudView
+	Selected string
+	Loading  bool
+	LazyURL  string
 }
 
 type actionModal struct {
@@ -51,11 +106,14 @@ type actionModal struct {
 
 type modalField struct {
 	Label       string   `json:"label"`
+	Name        string   `json:"name,omitempty"`
 	Placeholder string   `json:"placeholder,omitempty"`
 	Value       string   `json:"value,omitempty"`
 	Hint        string   `json:"hint,omitempty"`
 	Flag        string   `json:"flag,omitempty"`
 	Kind        string   `json:"kind,omitempty"`
+	Secret      bool     `json:"secret,omitempty"`
+	MatchField  string   `json:"match_field,omitempty"`
 	Required    bool     `json:"required,omitempty"`
 	Split       bool     `json:"split,omitempty"`
 	Options     []string `json:"options,omitempty"`
@@ -64,7 +122,9 @@ type modalField struct {
 type confirmSpec struct {
 	Title  string   `json:"title"`
 	Note   string   `json:"note"`
-	Match  string   `json:"match"`
+	Tier   string   `json:"tier,omitempty"`
+	Match  string   `json:"match,omitempty"`
+	Danger bool     `json:"danger,omitempty"`
 	Submit string   `json:"submit"`
 	Args   []string `json:"args"`
 }
@@ -75,28 +135,33 @@ func webTabs(open string) templ.Component {
 		{"Servers", "/servers"},
 		{"Backups", "/backups"},
 		{"Catalog", "/catalog"},
+		{"Cloud", "/cloud"},
 	}
 	tabs := make([]components.Tab, 0, len(items))
 	for _, item := range items {
 		tabs = append(tabs, components.Tab{Label: item.label, Href: item.href, Active: item.label == open})
 	}
-	return components.Tabs(components.TabsProps{Label: build.Name + " web", Tabs: tabs, Line: true})
+	return components.Tabs(components.TabsProps{Label: build.Name + " web", Tabs: tabs})
 }
 
 templ webBar(tab string) {
 	@components.AppBar(components.AppBarProps{Home: "/", Name: build.Name + " web", Place: "local", Tabs: webTabs(tab), Inline: true}) {
 		<span class="moin-fill"></span>
-		@components.Button(components.ButtonProps{Href: "?refresh=1", Icon: true, Quiet: true, Compact: true, Muted: true, Attrs: templ.Attributes{"aria-label": "Refresh", "title": "Refresh"}}) {
+		@components.Button(components.ButtonProps{Href: "?refresh=1", Icon: true, Quiet: true, Muted: true, Attrs: templ.Attributes{"aria-label": "Refresh", "title": "Refresh"}}) {
 			@components.Icon("refresh")
 		}
-		@components.Button(components.ButtonProps{Icon: true, Quiet: true, Compact: true, Muted: true, Attrs: templ.Attributes{"data-mode-toggle": true, "aria-label": "Switch theme", "title": "Switch theme"}}) {
+		@components.Button(components.ButtonProps{Icon: true, Quiet: true, Muted: true, Attrs: templ.Attributes{"data-mode-toggle": true, "aria-label": "Switch theme", "title": "Switch theme"}}) {
 			@components.Icon("theme")
 		}
-		@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-open-palette": ""}}) {
+		@components.Button(components.ButtonProps{Href: docsBaseURL(), Quiet: true, Attrs: templ.Attributes{"target": "_blank", "rel": "noopener"}}) {
+			Docs
+			<span class="moin-icon moin-icon-external" data-size="s"></span>
+		}
+		@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-open-palette": ""}}) {
 			Commands
 		}
-		@components.Button(components.ButtonProps{Kind: components.Danger, Quiet: true, Compact: true, Attrs: templ.Attributes{"data-stop-web": ""}}) {
-			Stop
+		@components.Button(components.ButtonProps{Kind: components.Danger, Attrs: templ.Attributes{"data-stop-web": "", "title": "Stop local web UI"}}) {
+			Quit
 		}
 	}
 }
@@ -107,34 +172,61 @@ templ webShell(p PageProps, title string) {
 		Scripts: []string{components.AssetURL("/assets/web/web.js")},
 	}) {
 		<div
+			class="moin-web-shell"
 			data-web-csrf={ p.CSRF }
 			data-page-server={ p.Server }
 			data-page-app={ p.App }
 			data-active-run={ activeRunID(p.ActiveRun) }
+			data-active-line={ activeRunLine(p.ActiveRun) }
+			data-binary-name={ build.Name }
 		>
 			@components.AppFrame(components.AppFrameProps{
 				Bar: webBar(p.Tab),
 			}) {
-				@components.Console(components.ConsoleProps{
-					ID:        "web-console",
-					BodyID:    "web-console-body",
-					Title:     activeRunLine(p.ActiveRun),
-					State:     components.StateRunning,
-					StateText: "running",
-					Hidden:    p.ActiveRun == nil,
-				}) {
-					@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-console-reload": "", "hidden": ""}}) {
-						Refresh
-					}
-					@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-console-cancel": ""}}) {
-						Cancel
-					}
-					@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-console-close": "", "hidden": ""}}) {
-						Close
-					}
-				}
 				{ children... }
 			}
+			<div id="web-toast" class="moin-toast" role="status" aria-live="polite" hidden>
+				@components.Dot(components.DotProps{State: components.StateRunning, Attrs: templ.Attributes{"data-toast-dot": ""}})
+				<span id="web-toast-text" class="moin-toast-text"></span>
+				<button type="button" class="moin-button" data-quiet data-toast-details hidden>Details</button>
+				@components.Button(components.ButtonProps{Icon: true, Quiet: true, Muted: true, Attrs: templ.Attributes{"data-toast-close": "", "aria-label": "Dismiss"}}) {
+					@components.Icon("x")
+				}
+			</div>
+			<footer class="moin-shortcut-bar" aria-label="Keyboard shortcuts">
+				<span>
+					@components.Kbd("1–5")
+					tabs
+				</span>
+				<span>
+					@components.Kbd("↑↓")
+					move
+				</span>
+				<span>
+					@components.Kbd("←→")
+					sections
+				</span>
+				<span>
+					@components.Kbd("/")
+					filter
+				</span>
+				<span>
+					@components.Kbd("↵")
+					open
+				</span>
+				<span>
+					<kbd class="moin-kbd" data-palette-kbd>Ctrl+K</kbd>
+					commands
+				</span>
+				<span>
+					@components.Kbd("D")
+					docs
+				</span>
+				<span>
+					@components.Kbd("?")
+					help
+				</span>
+			</footer>
 			@webDialogs()
 		</div>
 	}
@@ -146,43 +238,143 @@ templ webDialogs() {
 			<p id="form-note" class="moin-dialog-desc" hidden></p>
 			<p id="form-context" class="moin-dialog-context" hidden></p>
 			<div id="form-fields" class="moin-stack" data-gap="3"></div>
+			<div id="form-preview-wrap" class="moin-cmd-preview" hidden>
+				<code id="form-preview" class="moin-cmd-preview-text"></code>
+				<button type="button" class="moin-copy" data-copy data-copy-target="#form-preview" aria-label="Copy command">
+					@components.Icon("copy")
+				</button>
+			</div>
 			<p id="form-error" class="moin-small moin-failed" hidden></p>
 			@components.DialogFoot() {
-				@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"id": "form-back", "class": "moin-button moin-dialog-back", "hidden": ""}}) {
+				@components.Button(components.ButtonProps{Quiet: true, Attrs: templ.Attributes{"id": "form-back", "class": "moin-button moin-dialog-back", "hidden": ""}}) {
 					Back
 				}
-				@components.Button(components.ButtonProps{Quiet: true, Compact: true, Attrs: templ.Attributes{"data-dialog-close": ""}}) {
+				@components.Button(components.ButtonProps{Quiet: true, Attrs: templ.Attributes{"data-dialog-close": ""}}) {
 					Cancel
 				}
-				@components.Button(components.ButtonProps{Type: "submit", Kind: components.Primary, Compact: true, Attrs: templ.Attributes{"id": "form-submit"}}) {
+				@components.Button(components.ButtonProps{Type: "submit", Kind: components.Primary, Attrs: templ.Attributes{"id": "form-submit"}}) {
 					Run
 				}
 			}
 		</form>
 	}
 	@components.ConfirmDialog(components.ConfirmDialogProps{ID: "confirm-dialog", Title: "Confirm"})
+	@components.Dialog(components.DialogProps{ID: "simple-confirm-dialog", Title: "Confirm"}) {
+		<form class="moin-stack" data-gap="4" data-simple-confirm-form>
+			<p class="moin-dialog-desc" data-simple-confirm-note></p>
+			<div class="moin-cmd-preview" data-simple-confirm-preview-wrap hidden>
+				<code id="simple-confirm-preview" class="moin-cmd-preview-text" data-simple-confirm-preview></code>
+				<button type="button" class="moin-copy" data-copy data-copy-target="#simple-confirm-preview" aria-label="Copy command">
+					@components.Icon("copy")
+				</button>
+			</div>
+			<p class="moin-small moin-failed" data-simple-confirm-error hidden></p>
+			@components.DialogFoot() {
+				@components.Button(components.ButtonProps{Quiet: true, Attrs: templ.Attributes{"data-dialog-close": ""}}) {
+					Cancel
+				}
+				@components.Button(components.ButtonProps{Type: "submit", Kind: components.Primary, Attrs: templ.Attributes{"data-simple-confirm-submit": ""}}) {
+					Confirm
+				}
+			}
+		</form>
+	}
+	<dialog id="output-dialog" class="moin-dialog moin-dialog-wide" aria-labelledby="output-dialog-title">
+		<div class="moin-dialog-box">
+			<header class="moin-dialog-head">
+				<span class="moin-row moin-grow" data-gap="2">
+					@components.Dot(components.DotProps{State: components.StateRunning, Attrs: templ.Attributes{"data-output-dot": ""}})
+					<h2 id="output-dialog-title" class="moin-dialog-title moin-mono">Output</h2>
+				</span>
+				<span class="moin-row" data-gap="2">
+					<span id="output-state" class="moin-small moin-muted">running</span>
+					<button type="button" class="moin-button" data-quiet data-output-copy>Copy</button>
+					<button type="button" class="moin-button" data-quiet data-output-reload hidden>Refresh</button>
+					<button type="button" class="moin-button" data-quiet data-output-cancel hidden>Cancel</button>
+					@components.Button(components.ButtonProps{Icon: true, Quiet: true, Muted: true, Attrs: templ.Attributes{"data-dialog-close": "", "aria-label": "Close"}}) {
+						@components.Icon("x")
+					}
+				</span>
+			</header>
+			<div class="moin-dialog-body">
+				<pre id="output-log" class="moin-output-log" role="log" aria-live="polite"></pre>
+			</div>
+		</div>
+	</dialog>
 	@components.Dialog(components.DialogProps{ID: "palette-dialog", Title: "Commands"}) {
 		<input id="palette-search" class="moin-input" type="search" placeholder="Filter commands" autocomplete="off"/>
 		<div id="palette-list" class="moin-dialog-list"></div>
 	}
+	@components.Dialog(components.DialogProps{ID: "shortcuts-dialog", Title: "Keyboard shortcuts"}) {
+		<div class="moin-shortcut-list">
+			<div class="moin-shortcut-row">
+				@components.Kbd("1–5")
+				<span class="moin-muted">Switch tabs (Apps, Servers, Backups, Catalog, Cloud)</span>
+			</div>
+			<div class="moin-shortcut-row">
+				@components.Kbd("↑↓ / j k")
+				<span class="moin-muted">Move through sidebar or detail actions</span>
+			</div>
+			<div class="moin-shortcut-row">
+				@components.Kbd("←→ / h l")
+				<span class="moin-muted">Switch App or Server sections</span>
+			</div>
+			<div class="moin-shortcut-row">
+				@components.Kbd("/")
+				<span class="moin-muted">Filter list or search catalog</span>
+			</div>
+			<div class="moin-shortcut-row">
+				@components.Kbd("Enter")
+				<span class="moin-muted">Open detail or run focused action</span>
+			</div>
+			<div class="moin-shortcut-row">
+				@components.Kbd("Esc")
+				<span class="moin-muted">Close modal, clear filter, or back to sidebar</span>
+			</div>
+			<div class="moin-shortcut-row">
+				<kbd class="moin-kbd" data-palette-kbd>Ctrl+K</kbd>
+				<span class="moin-muted">Open command palette</span>
+			</div>
+			<div class="moin-shortcut-row">
+				@components.Kbd("D")
+				<span class="moin-muted">Open docs for the current section</span>
+			</div>
+			<div class="moin-shortcut-row">
+				@components.Kbd("?")
+				<span class="moin-muted">Toggle this help dialog</span>
+			</div>
+			<div class="moin-shortcut-row">
+				@components.Kbd("q")
+				<span class="moin-muted">Stop local web UI</span>
+			</div>
+		</div>
+	}
 	@components.Dialog(components.DialogProps{ID: "ask-dialog", Title: "Input"}) {
 		<div id="ask-body" class="moin-stack" data-gap="4"></div>
 	}
+	@components.Dialog(components.DialogProps{ID: "quit-dialog", Title: "Stop local web UI?"}) {
+		<p class="moin-dialog-desc">Closes this local web session on 127.0.0.1. Your servers and apps keep running.</p>
+		@components.DialogFoot() {
+			@components.Button(components.ButtonProps{Quiet: true, Attrs: templ.Attributes{"data-dialog-close": ""}}) {
+				Cancel
+			}
+			@components.Button(components.ButtonProps{Kind: components.Danger, Attrs: templ.Attributes{"data-confirm-quit": ""}}) {
+				Stop web UI
+			}
+		}
+	}
 }
 
-templ AppsPage(p PageProps) {
-	@webShell(p, "Apps") {
+templ AppsPage(p AppsPageProps) {
+	@webShell(p.PageProps, "Apps") {
 		@components.Header(components.HeaderProps{Title: "Apps"}) {
 			@primaryModalButton("Deploy", deployModal(serverNames(p.Overview.Servers), p.Server))
-			@components.Button(components.ButtonProps{Href: "/catalog"}) {
-				Catalog
-			}
 		}
 		if p.Overview.Error != "" {
 			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: p.Overview.Error})
 		}
 		if len(p.Overview.Servers) == 0 {
-			@components.Card(components.CardProps{Title: "Get started"}) {
+			@components.Card(components.CardProps{Title: "Get started", Action: components.DocsLink(contextDocsURL("apps", "overview"))}) {
 				@components.Rows(components.RowsProps{Head: []string{"Step", "Action"}, HideHead: true}) {
 					@components.Row(components.RowProps{}) {
 						@components.Cell() {
@@ -211,319 +403,524 @@ templ AppsPage(p PageProps) {
 				}
 			}
 		} else {
-			@overviewStats(p.Overview)
 			@needsSection(p.Overview.Needs)
-			for _, srv := range p.Overview.Servers {
-				@serverCard(srv)
-			}
-		}
-	}
-}
-
-templ overviewStats(o model.Overview) {
-	@components.Stats() {
-		@components.Stat(components.StatProps{Label: "Servers", Value: strconv.Itoa(len(o.Servers))})
-		@components.Stat(components.StatProps{Label: "Apps", Value: strconv.Itoa(len(o.Apps))})
-		@components.Stat(components.StatProps{Label: "Running", Value: strconv.Itoa(runningApps(o.Apps))})
-		@components.Stat(components.StatProps{Label: "Needs you", Value: strconv.Itoa(hardNeeds(o.Needs))})
-	}
-}
-
-templ serverCard(srv model.ServerView) {
-	@components.Card(components.CardProps{Title: srv.Name, Action: serverCardAction(srv)}) {
-		if !srv.Online {
-			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: srv.Error}) {
-				if srv.OtherVersion {
-					@compactRunButton("Update", []string{"server", "update", "--server", srv.Name})
-				} else {
-					@compactLinkButton("Manage", "/servers/"+srv.Name)
-				}
-			}
-		} else if len(srv.Apps) == 0 {
-			@components.Empty() {
-				No apps yet.
-			}
-		} else {
-			@components.Rows(components.RowsProps{Head: []string{"App", "Deploy", "Domain"}, HideHead: true}) {
-				for _, app := range srv.Apps {
-					@components.Row(components.RowProps{Href: "/servers/" + srv.Name + "/apps/" + app.Name}) {
-						@components.Cell() {
-							@components.Status(components.StatusProps{State: appState(app), Text: app.Name})
-						}
-						@components.Cell() {
-							<span class="moin-digits moin-muted">{ "v" + strconv.Itoa(app.Deploy) }</span>
-						}
-						@components.Cell() {
-							if len(app.Addresses) > 0 {
-								<span class="moin-muted moin-truncate">{ app.Addresses[0] }</span>
-							} else {
-								<span class="moin-muted">no domain</span>
+			<div class="moin-split">
+				@appsMaster(p.Overview.Servers, p.Server, p.App)
+				<div
+					id="detail-pane"
+					class="moin-detail"
+					data-partial-swap="true"
+					data-active-tab={ NormalizeAppSubTab(p.Pane.Tab) }
+				>
+					if p.SelectedApp != nil {
+						@AppDetailPane(p.Pane)
+					} else {
+						@components.Card(components.CardProps{Title: "No apps yet", Action: components.DocsLink(contextDocsURL("apps", "overview"))}) {
+							@components.Empty() {
+								Deploy an app from the catalog or from your repo.
 							}
 						}
 					}
-				}
-			}
+				</div>
+			</div>
 		}
 	}
 }
 
-templ serverCardAction(srv model.ServerView) {
-	<div class="moin-row" data-gap="3">
-		if srv.Online {
-			@components.Status(components.StatusProps{State: components.StateLive, Text: "online", Note: srv.Version})
-		} else {
-			@components.Status(components.StatusProps{State: components.StateFailed, Text: srv.Error})
+templ appsMaster(servers []model.ServerView, selServer, selApp string) {
+	@components.Sidebar(components.SidebarProps{Label: "Apps list", Card: true, Class: "moin-master", Attrs: templ.Attributes{"data-master-list": ""}}) {
+		<input type="search" class="moin-master-search" placeholder="Filter apps…" autocomplete="off" data-master-filter/>
+		for _, srv := range servers {
+			<div class="moin-sidebar-group" data-master-group>
+				<div class="moin-sidebar-label">
+					<span class="moin-truncate">{ srv.Name }</span>
+					if srv.Online {
+						<span class="moin-sidebar-count">{ strconv.Itoa(len(srv.Apps)) }</span>
+					} else {
+						<span class="moin-failed">offline</span>
+					}
+				</div>
+				<div class="moin-sidebar-list">
+					if !srv.Online {
+						<a href={ templ.SafeURL("/servers/" + srv.Name) } class="moin-sidebar-link" data-master-item data-search={ strings.ToLower(srv.Name + " offline") }>
+							<span class="moin-sidebar-link-main">
+								@components.Dot(components.DotProps{State: components.StateFailed})
+								<span class="moin-sidebar-link-text moin-muted">{ srv.Error }</span>
+							</span>
+						</a>
+					} else if len(srv.Apps) == 0 {
+						<span class="moin-small moin-muted moin-master-empty">No apps</span>
+					} else {
+						for _, app := range srv.Apps {
+							<a
+								href={ templ.SafeURL("/servers/" + srv.Name + "/apps/" + app.Name) }
+								class="moin-sidebar-link"
+								data-master-item
+								data-partial-url={ "/partials/apps/" + srv.Name + "/" + app.Name }
+								data-item-server={ srv.Name }
+								data-item-app={ app.Name }
+								data-item-name={ app.Name }
+								data-item-meta={ srv.Name }
+								data-search={ strings.ToLower(srv.Name + " " + app.Name + " " + app.Catalog) }
+								if srv.Name == selServer && app.Name == selApp {
+									aria-current="true"
+								}
+							>
+								<span class="moin-sidebar-link-main">
+									@components.Dot(components.DotProps{State: appState(app), Attrs: templ.Attributes{"data-item-dot": ""}})
+									<span class="moin-sidebar-link-text">{ app.Name }</span>
+								</span>
+								<span class="moin-row moin-none-flex" data-gap="1">
+									<span
+										class="moin-master-tag"
+										data-pending-tag
+										title={ app.PendingSummary() }
+										hidden?={ !hasPending(app) }
+									>
+										if hasPending(app) {
+											{ pendingBadgeLabel(app) }
+										}
+									</span>
+									<span class="moin-sidebar-link-meta" data-app-deploy hidden?={ app.Deploy <= 0 }>
+										if app.Deploy > 0 {
+											{ "v" + strconv.Itoa(app.Deploy) }
+										}
+									</span>
+								</span>
+							</a>
+						}
+					}
+				</div>
+			</div>
 		}
-		@compactLinkButton("Manage", "/servers/"+srv.Name)
-	</div>
+	}
 }
 
-templ ServersPage(p PageProps) {
-	@webShell(p, "Servers") {
+templ ServersPage(p ServersPageProps) {
+	@webShell(p.PageProps, "Servers") {
 		@components.Header(components.HeaderProps{Title: "Servers"}) {
 			@primaryModalButton("Add server", addServerModal())
 		}
 		if len(p.Overview.Servers) == 0 {
-			@components.Card(components.CardProps{Title: "No servers yet"}) {
+			@components.Card(components.CardProps{Title: "No servers yet", Action: components.DocsLink(contextDocsURL("servers", "overview"))}) {
 				@components.Empty() {
 					Add a server to start deploying apps.
 				}
 			}
 		} else {
-			@components.Card(components.CardProps{}) {
-				@components.Rows(components.RowsProps{Head: []string{"Server", "State", "Version", "Apps", "Cloud", "SSH"}}) {
-					for _, srv := range p.Overview.Servers {
-						@components.Row(components.RowProps{Href: "/servers/" + srv.Name}) {
-							@components.Cell() {
-								<span class="moin-strong">{ srv.Name }</span>
-							}
-							@components.Cell() {
-								if srv.Online {
-									@components.Status(components.StatusProps{State: components.StateLive, Text: "online"})
-								} else {
-									@components.Status(components.StatusProps{State: components.StateFailed, Text: srv.Error})
-								}
-							}
-							@components.Cell() {
-								if srv.Version != "" {
-									<span class="moin-digits">{ srv.Version }</span>
-								} else {
-									<span class="moin-muted">–</span>
-								}
-							}
-							@components.Cell() {
-								<span class="moin-digits">{ strconv.Itoa(srv.AppCount) }</span>
-							}
-							@components.Cell() {
-								if srv.Cloud {
-									@components.Status(components.StatusProps{State: components.StateDone, Text: "connected"})
-								} else {
-									<span class="moin-muted">off</span>
-								}
-							}
-							@components.Cell() {
-								if srv.PublicSSH {
-									@components.Status(components.StatusProps{State: components.StateFailed, Text: "public"})
-								} else if srv.Online {
-									@components.Status(components.StatusProps{State: components.StateDone, Text: "tailnet"})
-								} else {
-									<span class="moin-muted">–</span>
-								}
+			<div class="moin-split">
+				@serversMaster(p.Overview.Servers, p.Server)
+				<div
+					id="detail-pane"
+					class="moin-detail"
+					data-partial-swap="true"
+					data-active-tab={ NormalizeServerSubTab(p.Pane.Tab) }
+				>
+					if p.SelectedServer != nil {
+						@ServerDetailPane(p.Pane)
+					} else {
+						@components.Card(components.CardProps{}) {
+							@components.Empty() {
+								Select a server to inspect it.
 							}
 						}
 					}
-				}
+				</div>
+			</div>
+		}
+	}
+}
+
+templ serversMaster(servers []model.ServerView, selected string) {
+	@components.Sidebar(components.SidebarProps{Label: "Servers list", Card: true, Class: "moin-master", Attrs: templ.Attributes{"data-master-list": ""}}) {
+		<input type="search" class="moin-master-search" placeholder="Filter servers…" autocomplete="off" data-master-filter/>
+		@components.SidebarGroup(components.SidebarGroupProps{Attrs: templ.Attributes{"data-master-group": ""}}) {
+			for _, srv := range servers {
+				<a
+					href={ templ.SafeURL("/servers/" + srv.Name) }
+					class="moin-sidebar-link"
+					data-master-item
+					data-partial-url={ "/partials/servers/" + srv.Name }
+					data-item-server={ srv.Name }
+					data-item-name={ srv.Name }
+					data-item-meta={ serverItemMeta(srv) }
+					data-search={ strings.ToLower(srv.Name + " " + srv.Version) }
+					if srv.Name == selected {
+						aria-current="true"
+					}
+				>
+					<span class="moin-sidebar-link-main">
+						if srv.Online {
+							@components.Dot(components.DotProps{State: components.StateLive, Attrs: templ.Attributes{"data-item-dot": ""}})
+						} else {
+							@components.Dot(components.DotProps{State: components.StateFailed, Attrs: templ.Attributes{"data-item-dot": ""}})
+						}
+						<span class="moin-sidebar-link-text">{ srv.Name }</span>
+					</span>
+					<span class="moin-row moin-none-flex" data-gap="2" data-server-tags>
+						<span class="moin-sidebar-link-meta" data-server-cloud hidden?={ !srv.Cloud }>cloud</span>
+						<span class="moin-sidebar-link-meta" data-server-tailnet hidden?={ !(srv.Online && srv.Tailscale) }>tailnet</span>
+						<span class="moin-sidebar-link-meta moin-failed" data-server-ssh hidden?={ !(srv.Online && srv.PublicSSH) }>ssh:22</span>
+					</span>
+				</a>
 			}
 		}
-		@needsSection(p.Overview.Needs)
 	}
 }
 
 templ ServerDetailPage(p ServerPageProps) {
-	@webShell(p.PageProps, p.Detail.Server.Name) {
-		@components.Header(components.HeaderProps{
-			Back:  components.Back{Label: "Servers", Href: "/servers"},
-			Title: p.Detail.Server.Name,
-			Note:  serverSummaryNote(p.Detail.Server),
-		}) {
-			if p.Detail.Server.OtherVersion || p.Detail.Server.Outdated {
-				@primaryRunButton("Update", []string{"server", "update", "--server", p.Detail.Server.Name})
-			}
-			if p.Detail.Server.Online {
-				@runButton("Secure", []string{"server", "secure", "--server", p.Detail.Server.Name})
-				if p.Detail.Server.Cloud {
-					@confirmButton("Disconnect cloud", disconnectCloudConfirm(p.Detail.Server.Name))
-				} else {
-					@runButton("Connect cloud", []string{"cloud", "connect", "--server", p.Detail.Server.Name})
-				}
-			}
+	@webShell(p.PageProps, p.Pane.Server.Name) {
+		@components.Header(components.HeaderProps{Title: "Servers"}) {
+			@primaryModalButton("Add server", addServerModal())
 		}
-		if !p.Detail.Server.Online {
-			@needsSection(p.Detail.Server.Needs)
+		if len(p.Overview.Servers) > 0 {
+			<div class="moin-split">
+				@serversMaster(p.Overview.Servers, p.Pane.Server.Name)
+				<div
+					id="detail-pane"
+					class="moin-detail"
+					data-partial-swap="true"
+					data-active-tab={ NormalizeServerSubTab(p.Pane.Tab) }
+				>
+					@ServerDetailPane(p.Pane)
+				</div>
+			</div>
 		} else {
-			@detailErrors(p.Detail.Errors)
-			@needsSection(p.Detail.Server.Needs)
-			@components.Card(components.CardProps{Title: "Apps", Action: compactLinkButton("Catalog", "/catalog")}) {
-				if len(p.Detail.Server.Apps) == 0 {
-					@components.Empty() {
-						No apps on this server yet.
-					}
-				} else {
-					@components.Rows(components.RowsProps{Head: []string{"App", "Deploy", "Domain"}, HideHead: true}) {
-						for _, app := range p.Detail.Server.Apps {
-							@components.Row(components.RowProps{Href: "/servers/" + p.Detail.Server.Name + "/apps/" + app.Name}) {
-								@components.Cell() {
-									@components.Status(components.StatusProps{State: appState(app), Text: app.Name})
-								}
-								@components.Cell() {
-									<span class="moin-digits moin-muted">{ "v" + strconv.Itoa(app.Deploy) }</span>
-								}
-								@components.Cell() {
-									if len(app.Addresses) > 0 {
-										<span class="moin-muted moin-truncate">{ app.Addresses[0] }</span>
-									} else {
-										<span class="moin-muted">no domain</span>
-									}
-								}
-							}
-						}
-					}
-				}
-			}
-			@components.Card(components.CardProps{Title: "Backups", Action: serverBackupActions(p.Detail.Server.Name)}) {
-				@components.Values() {
-					@components.Value(components.ValueProps{Name: "Bucket"}) {
-						if p.Detail.Bucket.Name != "" {
-							{ p.Detail.Bucket.Name }
-						} else {
-							<span class="moin-muted">not set</span>
-						}
-					}
-					@components.Value(components.ValueProps{Name: "Lock"}) {
-						if p.Detail.Bucket.Locked {
-							@components.Status(components.StatusProps{State: components.StateDone, Text: "locked"})
-						} else {
-							<span class="moin-muted">off</span>
-						}
-					}
-					@components.Value(components.ValueProps{Name: "Backup key"}) {
-						if p.Detail.Bucket.KeyConfirmed {
-							@components.Status(components.StatusProps{State: components.StateDone, Text: "confirmed"})
-						} else if p.Detail.Bucket.KeyPublic != "" {
-							<span class="moin-muted">unconfirmed</span>
-						} else {
-							<span class="moin-muted">none</span>
-						}
-					}
-				}
-			}
-			@components.Card(components.CardProps{Title: "Team keys", Action: compactModalButton("Add key", addKeyModal(p.Detail.Server.Name))}) {
-				if len(p.Detail.Keys) == 0 {
-					@components.Empty() {
-						No SSH keys found.
-					}
-				} else {
-					@components.Rows(components.RowsProps{Head: []string{"Name", "Fingerprint", "Action"}, HideHead: true}) {
-						for _, k := range p.Detail.Keys {
-							@components.Row(components.RowProps{}) {
-								@components.Cell() {
-									if k.Name != "" {
-										{ k.Name }
-									} else {
-										<span class="moin-muted">unknown</span>
-									}
-								}
-								@components.Cell() {
-									<code class="moin-mono moin-muted">{ k.Fingerprint }</code>
-								}
-								@components.Cell() {
-									@rowConfirmDangerButton("Remove", removeKeyConfirm(p.Detail.Server.Name, keyTarget(k)))
-								}
-							}
-						}
-					}
-				}
-			}
-			@components.Card(components.CardProps{Title: "Alerts", Action: compactModalButton("Add alert", addAlertModal(p.Detail.Server.Name))}) {
-				if len(p.Detail.Alerts) == 0 {
-					@components.Empty() {
-						No alert channels configured.
-					}
-				} else {
-					@components.Rows(components.RowsProps{Head: []string{"Channel", "Action"}, HideHead: true}) {
-						for i, a := range p.Detail.Alerts {
-							@components.Row(components.RowProps{}) {
-								@components.Cell() {
-									{ strconv.Itoa(i+1) + " · " + a }
-								}
-								@components.Cell() {
-									@rowConfirmDangerButton("Remove", removeAlertConfirm(p.Detail.Server.Name, i+1, a))
-								}
-							}
-						}
-					}
-				}
-			}
-			@components.Card(components.CardProps{Title: "Registries", Action: compactModalButton("Add registry", addRegistryModal(p.Detail.Server.Name))}) {
-				if len(p.Detail.Registries) == 0 {
-					@components.Empty() {
-						Public images only.
-					}
-				} else {
-					@components.Rows(components.RowsProps{Head: []string{"Registry", "User", "Action"}, HideHead: true}) {
-						for _, reg := range p.Detail.Registries {
-							@components.Row(components.RowProps{}) {
-								@components.Cell() {
-									{ reg.Registry }
-								}
-								@components.Cell() {
-									<span class="moin-muted">{ reg.User }</span>
-								}
-								@components.Cell() {
-									@rowConfirmDangerButton("Remove", removeRegistryConfirm(p.Detail.Server.Name, reg.Registry))
-								}
-							}
-						}
-					}
-				}
-			}
-			@components.Card(components.CardProps{Title: "Networks"}) {
-				if len(p.Detail.Networks) == 0 {
-					@components.Empty() {
-						Each app runs on its own network.
-					}
-				} else {
-					@components.Rows(components.RowsProps{Head: []string{"Network", "Apps"}, HideHead: true}) {
-						for _, n := range p.Detail.Networks {
-							@components.Row(components.RowProps{}) {
-								@components.Cell() {
-									{ n.Name }
-								}
-								@components.Cell() {
-									<span class="moin-muted">{ networkSummary(n) }</span>
-								}
-							}
-						}
-					}
-				}
-			}
-		}
-		@components.Card(components.CardProps{Title: "Danger zone"}) {
-			@components.Rows(components.RowsProps{Head: []string{"Action", "Button"}, HideHead: true}) {
-				@components.Row(components.RowProps{}) {
-					@components.Cell() {
-						<div class="moin-stack" data-gap="1">
-							<span>Remove server from this computer</span>
-							<span class="moin-small moin-muted">Nothing changes on the server itself.</span>
-						</div>
-					}
-					@components.Cell() {
-						@confirmDangerButton("Remove", removeServerConfirm(p.Detail.Server.Name))
-					}
-				}
-			}
+			<div
+				id="detail-pane"
+				class="moin-detail"
+				data-partial-swap="true"
+				data-active-tab={ NormalizeServerSubTab(p.Pane.Tab) }
+			>
+				@ServerDetailPane(p.Pane)
+			</div>
 		}
 	}
+}
+
+templ ServerDetailPane(p ServerPaneProps) {
+	<section
+		class="moin-card"
+		data-server-state={ serverState(p.Server) }
+		data-server-cloud={ strconv.FormatBool(p.Server.Cloud) }
+		data-server-tailnet={ strconv.FormatBool(p.Server.Online && p.Server.Tailscale) }
+		data-server-ssh={ strconv.FormatBool(p.Server.Online && p.Server.PublicSSH) }
+	>
+		<div class="moin-card-head">
+			<h2 class="moin-heading">{ p.Server.Name }</h2>
+			@serverDetailHeaderActions(p.Server)
+		</div>
+		@serverSubTabs(p.Server.Name, p.Tab)
+	</section>
+	<div class="moin-stack" data-subtab-body>
+		@ServerSubTabBody(p)
+	</div>
+}
+
+templ serverSubTabs(server, active string) {
+	{{ current := NormalizeServerSubTab(active) }}
+	<nav class="moin-tabs" aria-label="Server sections">
+		for _, item := range serverSubTabItems() {
+			<a
+				href={ templ.SafeURL("/servers/" + server + "?tab=" + item.id) }
+				class="moin-tab"
+				data-subtab={ item.id }
+				data-subtab-url={ "/partials/servers/" + server + "?tab=" + item.id }
+				if item.id == current {
+					aria-current="page"
+				}
+			>
+				{ item.label }
+			</a>
+		}
+	</nav>
+}
+
+templ ServerSubTabBody(p ServerPaneProps) {
+	{{ tab := NormalizeServerSubTab(p.Tab) }}
+	if p.Error != "" {
+		@components.Notice(components.NoticeProps{State: components.StateFailed, Title: p.Error})
+	}
+	if p.Loading {
+		<div data-lazy-partial={ p.LazyURL }>
+			@components.Card(components.CardProps{Title: serverSubTabLabel(tab)}) {
+				<div class="moin-row" data-gap="2">
+					@components.Dot(components.DotProps{State: components.StateRunning})
+					<span class="moin-small moin-muted">{ "Loading " + strings.ToLower(serverSubTabLabel(tab)) + "…" }</span>
+				</div>
+			}
+		</div>
+	} else {
+		switch tab {
+			case "access":
+				if !p.Server.Online {
+					@components.Notice(components.NoticeProps{State: components.StateFailed, Title: serverOfflineMessage(p.Server)})
+					@needsSection(p.Server.Needs)
+				} else {
+					@detailErrors(p.Access.Errors)
+					@components.Card(components.CardProps{Title: "Team keys", Action: cardActionsWithDocs(contextDocsURL("servers", "access"), compactModalButton("Add key", addKeyModal(p.Server.Name)))}) {
+						if len(p.Access.Keys) == 0 {
+							@components.Empty() {
+								No SSH keys found.
+							}
+						} else {
+							@components.Rows(components.RowsProps{Head: []string{"Name", "Fingerprint", "Action"}, HideHead: true, Wide: 2}) {
+								for _, k := range p.Access.Keys {
+									@components.Row(components.RowProps{}) {
+										@components.Cell() {
+											if k.Name != "" {
+												{ k.Name }
+											} else {
+												<span class="moin-muted">unknown</span>
+											}
+										}
+										@components.Cell() {
+											<code class="moin-mono moin-muted">{ k.Fingerprint }</code>
+										}
+										@components.Cell() {
+											@rowConfirmDangerButton("Remove", removeKeyConfirm(p.Server.Name, keyTarget(k)))
+										}
+									}
+								}
+							}
+						}
+					}
+					@components.Card(components.CardProps{Title: "Alerts", Action: compactModalButton("Add alert", addAlertModal(p.Server.Name))}) {
+						if len(p.Access.Alerts) == 0 {
+							@components.Empty() {
+								No alert channels configured.
+							}
+						} else {
+							@components.Rows(components.RowsProps{Head: []string{"Channel", "Action"}, HideHead: true}) {
+								for i, a := range p.Access.Alerts {
+									@components.Row(components.RowProps{}) {
+										@components.Cell() {
+											{ strconv.Itoa(i+1) + " · " + a }
+										}
+										@components.Cell() {
+											@rowConfirmDangerButton("Remove", removeAlertConfirm(p.Server.Name, i+1, a))
+										}
+									}
+								}
+							}
+						}
+					}
+					@components.Card(components.CardProps{Title: "Registries", Action: compactModalButton("Add registry", addRegistryModal(p.Server.Name))}) {
+						if len(p.Access.Registries) == 0 {
+							@components.Empty() {
+								Public images only.
+							}
+						} else {
+							@components.Rows(components.RowsProps{Head: []string{"Registry", "User", "Action"}, HideHead: true, Wide: 2}) {
+								for _, reg := range p.Access.Registries {
+									@components.Row(components.RowProps{}) {
+										@components.Cell() {
+											{ reg.Registry }
+										}
+										@components.Cell() {
+											<span class="moin-muted">{ reg.User }</span>
+										}
+										@components.Cell() {
+											@rowConfirmDangerButton("Remove", removeRegistryConfirm(p.Server.Name, reg.Registry))
+										}
+									}
+								}
+							}
+						}
+					}
+					@components.Card(components.CardProps{Title: "Networks"}) {
+						if len(p.Access.Networks) == 0 {
+							@components.Empty() {
+								Each app runs on its own network.
+							}
+						} else {
+							@components.Rows(components.RowsProps{Head: []string{"Network", "Apps"}, HideHead: true}) {
+								for _, n := range p.Access.Networks {
+									@components.Row(components.RowProps{}) {
+										@components.Cell() {
+											{ n.Name }
+										}
+										@components.Cell() {
+											<span class="moin-muted">{ networkSummary(n) }</span>
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			case "settings":
+				if p.Server.Online {
+					@components.Card(components.CardProps{Title: "Backup destination", Action: cardActionsWithDocs(contextDocsURL("servers", "settings"), serverBackupActions(p.Server.Name))}) {
+						@components.Values() {
+							@components.Value(components.ValueProps{Name: "Destination"}) {
+								<span class="moin-strong">{ model.BackupDestination(p.Bucket, p.Server.Cloud) }</span>
+							}
+							@components.Value(components.ValueProps{Name: "Bucket"}) {
+								if p.Bucket.Name != "" {
+									<span>{ p.Bucket.Name }</span>
+									if p.Bucket.Locked {
+										<span class="moin-small moin-muted">· locked</span>
+									} else {
+										<span class="moin-small moin-muted">· lock off</span>
+									}
+								} else {
+									<span class="moin-muted">none</span>
+								}
+							}
+							@components.Value(components.ValueProps{Name: "Backup key"}) {
+								if p.Bucket.KeyConfirmed {
+									@components.Status(components.StatusProps{State: components.StateDone, Text: "confirmed"})
+								} else if p.Bucket.KeyPublic != "" {
+									<span class="moin-small moin-muted">unconfirmed</span>
+								} else {
+									<span class="moin-muted">none</span>
+								}
+							}
+						}
+						if p.Bucket.Error != "" {
+							@components.Notice(components.NoticeProps{State: components.StateFailed, Title: p.Bucket.Error})
+						}
+					}
+					@components.Card(components.CardProps{Title: "Update server"}) {
+						@components.Rows(components.RowsProps{Head: []string{"Version", "Action"}, HideHead: true}) {
+							@components.Row(components.RowProps{}) {
+								@components.Cell() {
+									if p.Server.OtherVersion || p.Server.Outdated {
+										<span class="moin-muted">{ p.Server.Version + " → " + p.Server.Latest }</span>
+									} else {
+										<span class="moin-muted">{ p.Server.Version + " (up to date)" }</span>
+									}
+								}
+								@components.Cell() {
+									@compactRunButton("Update", []string{"server", "update", "--server", p.Server.Name})
+								}
+							}
+						}
+					}
+				}
+				@components.Card(components.CardProps{Title: "Danger zone", Action: offlineServerSettingsDocs(p.Server.Online)}) {
+					@components.Rows(components.RowsProps{Head: []string{"Action", "Button"}, HideHead: true}) {
+						@components.Row(components.RowProps{}) {
+							@components.Cell() {
+								<div class="moin-stack" data-gap="1">
+									<span>Remove server from this computer</span>
+									<span class="moin-small moin-muted">Nothing changes on the server itself.</span>
+								</div>
+							}
+							@components.Cell() {
+								@modalDangerButton("Remove", removeServerModal(p.Server.Name))
+							}
+						}
+					}
+				}
+			default:
+				@components.Card(components.CardProps{Title: "Overview", Action: components.DocsLink(contextDocsURL("servers", "overview"))}) {
+					@components.Rows(components.RowsProps{Head: []string{"Service", "Status", "Action"}, HideHead: true, Wide: 2}) {
+						@components.Row(components.RowProps{}) {
+							@components.Cell() {
+								{ "Tailscale SSH" }
+							}
+							@components.Cell() {
+								if !p.Server.Online {
+									<span class="moin-muted">–</span>
+								} else if p.Server.Tailscale {
+									@components.Status(components.StatusProps{State: components.StateLive, Text: "on", Note: "private tailnet"})
+								} else {
+									@components.Status(components.StatusProps{State: components.StateFailed, Text: "off", Note: "public port 22"})
+								}
+							}
+							@components.Cell() {
+								if p.Server.Online {
+									@compactRunButton("Secure", []string{"server", "secure", "--server", p.Server.Name})
+								}
+							}
+						}
+						@components.Row(components.RowProps{}) {
+							@components.Cell() {
+								{ "Cloudflare Tunnel" }
+							}
+							@components.Cell() {
+								if !p.Server.Online || p.Server.Tunnel == nil {
+									@components.Status(components.StatusProps{State: components.StateIdle, Text: "unknown"})
+								} else if *p.Server.Tunnel {
+									@components.Status(components.StatusProps{State: components.StateLive, Text: "on"})
+								} else {
+									@components.Status(components.StatusProps{State: components.StateIdle, Text: "off"})
+								}
+							}
+							@components.Cell() {
+								if p.Server.Online {
+									@compactModalButton("Configure", tunnelModal(p.Server.Name, p.Server.Tunnel))
+								}
+							}
+						}
+						@components.Row(components.RowProps{}) {
+							@components.Cell() {
+								{ build.Name + " cloud" }
+							}
+							@components.Cell() {
+								if p.Server.Cloud {
+									@components.Status(components.StatusProps{State: components.StateLive, Text: "on", Note: "connected"})
+								} else {
+									@components.Status(components.StatusProps{State: components.StateIdle, Text: "off"})
+								}
+							}
+							@components.Cell() {
+								if p.Server.Cloud {
+									@compactConfirmButton("Disconnect", disconnectCloudConfirm(p.Server.Name))
+								} else if p.Server.Online {
+									@compactRunButton("Connect", []string{"cloud", "connect", "--server", p.Server.Name})
+								}
+							}
+						}
+					}
+				}
+				@needsSection(p.Server.Needs)
+				if p.Server.Online {
+					@components.Card(components.CardProps{Title: "Apps", Action: compactModalButton("Deploy", deployModal([]string{p.Server.Name}, p.Server.Name))}) {
+						if len(p.Server.Apps) == 0 {
+							@components.Empty() {
+								No apps on this server yet.
+							}
+						} else {
+							@components.Rows(components.RowsProps{Head: []string{"App", "Deploy", "Domain"}, HideHead: true}) {
+								for _, app := range p.Server.Apps {
+									@components.Row(components.RowProps{Href: "/servers/" + p.Server.Name + "/apps/" + app.Name}) {
+										@components.Cell() {
+											@components.Status(components.StatusProps{State: appState(app), Text: app.Name})
+										}
+										@components.Cell() {
+											<span class="moin-digits moin-muted">{ "v" + strconv.Itoa(app.Deploy) }</span>
+										}
+										@components.Cell() {
+											if len(app.Addresses) > 0 {
+												<span class="moin-muted moin-truncate">{ app.Addresses[0] }</span>
+											} else {
+												<span class="moin-muted">no domain</span>
+											}
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+		}
+	}
+}
+
+templ serverDetailHeaderActions(srv model.ServerView) {
+	<div class="moin-row" data-gap="2">
+		if srv.Online {
+			@components.Status(components.StatusProps{State: components.StateLive, Text: "online", Note: srv.Version})
+		} else {
+			@components.Status(components.StatusProps{State: components.StateFailed, Text: srv.Error})
+		}
+		if srv.OtherVersion || srv.Outdated {
+			@compactRunButton("Update", []string{"server", "update", "--server", srv.Name})
+		}
+	</div>
 }
 
 templ serverBackupActions(server string) {
@@ -535,300 +932,376 @@ templ serverBackupActions(server string) {
 }
 
 templ AppDetailPage(p AppPageProps) {
-	@webShell(p.PageProps, p.Detail.App.Name) {
-		@components.Header(components.HeaderProps{
-			Back:  components.Back{Label: p.Detail.App.Server, Href: "/servers/" + p.Detail.App.Server},
-			Title: p.Detail.App.Name,
-			Note:  appSummaryNote(p.Detail.App),
-		}) {
-			@primaryRunButton("Logs", []string{"app", "logs", "--follow", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
-			@confirmButton("Restart", restartAppConfirm(p.Detail.App.Server, p.Detail.App.Name))
-			if p.Detail.App.Stopped {
-				@runButton("Start", []string{"app", "start", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
-			} else {
-				@confirmButton("Stop", stopAppConfirm(p.Detail.App.Server, p.Detail.App.Name))
-			}
+	@webShell(p.PageProps, p.Pane.App.Name) {
+		@components.Header(components.HeaderProps{Title: "Apps"}) {
+			@primaryModalButton("Deploy", deployModal(serverNames(p.Overview.Servers), p.Pane.App.Server))
 		}
-		@detailErrors(p.Detail.Errors)
-		@components.Card(components.CardProps{Title: "Overview"}) {
-			@components.Values() {
-				@components.Value(components.ValueProps{Name: "State"}) {
-					@components.Status(components.StatusProps{State: appState(p.Detail.App), Text: p.Detail.App.State})
+		@needsSection(p.Overview.Needs)
+		if len(p.Overview.Servers) > 0 {
+			<div class="moin-split">
+				@appsMaster(p.Overview.Servers, p.Pane.App.Server, p.Pane.App.Name)
+				<div
+					id="detail-pane"
+					class="moin-detail"
+					data-partial-swap="true"
+					data-active-tab={ NormalizeAppSubTab(p.Pane.Tab) }
+				>
+					@AppDetailPane(p.Pane)
+				</div>
+			</div>
+		} else {
+			<div
+				id="detail-pane"
+				class="moin-detail"
+				data-partial-swap="true"
+				data-active-tab={ NormalizeAppSubTab(p.Pane.Tab) }
+			>
+				@AppDetailPane(p.Pane)
+			</div>
+		}
+	}
+}
+
+templ AppDetailPane(p AppPaneProps) {
+	<section
+		class="moin-card"
+		data-app-state={ string(appState(p.App)) }
+		data-app-deploy={ appDeployLabel(p.App) }
+		data-pending-label={ pendingAttr(p.App) }
+		data-pending-summary={ p.App.PendingSummary() }
+	>
+		<div class="moin-card-head">
+			<div class="moin-stack" data-gap="1">
+				<h2 class="moin-heading">{ p.App.Name }</h2>
+				if hasPending(p.App) {
+					<p class="moin-small moin-muted">{ pendingHeaderLine(p.App) }</p>
 				}
-				@components.Value(components.ValueProps{Name: "Deploy"}) {
-					if p.Detail.App.Deploy > 0 {
-						<span class="moin-digits">{ "v" + strconv.Itoa(p.Detail.App.Deploy) }</span>
+			</div>
+			@appDetailActions(p.App)
+		</div>
+		@appSubTabs(p.App.Server, p.App.Name, p.Tab)
+	</section>
+	<div class="moin-stack" data-subtab-body>
+		@AppSubTabBody(p)
+	</div>
+}
+
+templ appSubTabs(server, app, active string) {
+	{{ current := NormalizeAppSubTab(active) }}
+	<nav class="moin-tabs" aria-label="App sections">
+		for _, item := range appSubTabItems() {
+			<a
+				href={ templ.SafeURL("/servers/" + server + "/apps/" + app + "?tab=" + item.id) }
+				class="moin-tab"
+				data-subtab={ item.id }
+				data-subtab-url={ "/partials/apps/" + server + "/" + app + "?tab=" + item.id }
+				if item.id == current {
+					aria-current="page"
+				}
+			>
+				{ item.label }
+			</a>
+		}
+	</nav>
+}
+
+templ AppSubTabBody(p AppPaneProps) {
+	{{ tab := NormalizeAppSubTab(p.Tab) }}
+	if p.Error != "" {
+		@components.Notice(components.NoticeProps{State: components.StateFailed, Title: p.Error})
+	}
+	if p.Loading {
+		<div data-lazy-partial={ p.LazyURL }>
+			@components.Card(components.CardProps{Title: appSubTabLabel(tab)}) {
+				<div class="moin-row" data-gap="2">
+					@components.Dot(components.DotProps{State: components.StateRunning})
+					<span class="moin-small moin-muted">{ "Loading " + strings.ToLower(appSubTabLabel(tab)) + "…" }</span>
+				</div>
+			}
+		</div>
+	} else {
+		switch tab {
+			case "env":
+				@components.Card(components.CardProps{Title: "Env vars", Action: cardActionsWithDocs(contextDocsURL("apps", "env"), compactModalButton("Set env", setEnvModal(p.App.Server, p.App.Name)))}) {
+					if len(p.EnvNames) == 0 {
+						@components.Empty() {
+							No env vars set.
+						}
 					} else {
-						<span class="moin-muted">–</span>
+						@components.Rows(components.RowsProps{Head: []string{"Name", "Action"}, HideHead: true}) {
+							for _, name := range p.EnvNames {
+								@components.Row(components.RowProps{}) {
+									@components.Cell() {
+										<code class="moin-mono">{ name }</code>
+									}
+									@components.Cell() {
+										@rowConfirmDangerButton("Remove", removeEnvConfirm(p.App.Server, p.App.Name, name))
+									}
+								}
+							}
+						}
 					}
 				}
-				@components.Value(components.ValueProps{Name: "URL"}) {
-					if len(p.Detail.App.Addresses) > 0 {
-						<a class="moin-link" href={ templ.SafeURL(p.Detail.App.Addresses[0]) } target="_blank" rel="noopener">{ p.Detail.App.Addresses[0] }</a>
+			case "domains":
+				@components.Card(components.CardProps{Title: "Domains", Action: cardActionsWithDocs(contextDocsURL("apps", "domains"), compactModalButton("Add domain", addDomainModal(p.App.Server, p.App.Name)))}) {
+					if len(p.Domains) == 0 && len(p.App.Addresses) == 0 {
+						@components.Empty() {
+							No domains yet.
+						}
 					} else {
-						<span class="moin-muted">none</span>
+						@components.Rows(components.RowsProps{Head: []string{"Domain", "Action"}, HideHead: true}) {
+							for _, dom := range p.Domains {
+								@components.Row(components.RowProps{}) {
+									@components.Cell() {
+										<span class="moin-row" data-gap="2">
+											<a class="moin-link" href={ templ.SafeURL("https://" + dom.Domain) } target="_blank" rel="noopener">{ dom.Domain }</a>
+											if dom.Service != "" && dom.Service != "main" {
+												<span class="moin-badge">{ dom.Service }</span>
+											}
+										</span>
+									}
+									@components.Cell() {
+										@rowConfirmDangerButton("Remove", removeDomainConfirm(p.App.Server, p.App.Name, dom.Domain))
+									}
+								}
+							}
+							if len(p.Domains) == 0 {
+								for _, addr := range p.App.Addresses {
+									@components.Row(components.RowProps{}) {
+										@components.Cell() {
+											<span class="moin-row" data-gap="2">
+												if safe := safeWebURL(addr); safe != "" {
+													<a class="moin-link" href={ templ.SafeURL(safe) } target="_blank" rel="noopener">{ addr }</a>
+												} else {
+													<span>{ addr }</span>
+												}
+												<span class="moin-badge">instant</span>
+											</span>
+										}
+										@components.Cell()
+									}
+								}
+							}
+						}
 					}
 				}
-				@components.Value(components.ValueProps{Name: "Source"}) {
-					if p.Detail.App.Catalog != "" {
-						{ p.Detail.App.Catalog + " " + p.Detail.App.Version }
+			case "backups":
+				@AppBackupsCard(p.App.Server, p.App.Name, p.Backups)
+			case "deploys":
+				@components.Card(components.CardProps{Title: "Deploys", Action: components.DocsLink(contextDocsURL("apps", "deploys"))}) {
+					if len(p.History) == 0 {
+						@components.Empty() {
+							No deploy history yet.
+						}
 					} else {
-						<span class="moin-muted">custom</span>
+						@components.Rows(components.RowsProps{Head: []string{"Deploy", "When", "What", "Action"}, HideHead: true}) {
+							for _, dep := range p.History {
+								@components.Row(components.RowProps{}) {
+									@components.Cell() {
+										@components.Status(components.StatusProps{State: deployState(dep), Text: "v" + strconv.Itoa(dep.Number)})
+									}
+									@components.Cell() {
+										<span class="moin-muted">{ dep.When }</span>
+									}
+									@components.Cell() {
+										<span class="moin-muted moin-truncate">{ dep.What }</span>
+									}
+									@components.Cell() {
+										<div class="moin-row" data-gap="2">
+											@compactRunButton("Log", []string{"app", "history", "v" + strconv.Itoa(dep.Number), "--app", p.App.Name, "--server", p.App.Server})
+											if !dep.Live && dep.Status != "failed" {
+												@compactConfirmButton("Rollback", rollbackConfirm(p.App.Server, p.App.Name, dep.Number))
+											}
+										</div>
+									}
+								}
+							}
+						}
 					}
 				}
-			}
-		}
-		@components.Card(components.CardProps{Title: "Domains", Action: compactModalButton("Add domain", addDomainModal(p.Detail.App.Server, p.Detail.App.Name))}) {
-			if len(p.Detail.Domains) == 0 && len(p.Detail.App.Addresses) == 0 {
-				@components.Empty() {
-					No domains yet.
-				}
-			} else {
-				@components.Rows(components.RowsProps{Head: []string{"Domain", "Service", "Action"}, HideHead: true}) {
-					for _, d := range p.Detail.Domains {
+			case "settings":
+				@detailErrors(p.Settings.Errors)
+				@components.Card(components.CardProps{Title: "Settings", Action: components.DocsLink(contextDocsURL("apps", "settings"))}) {
+					@components.Rows(components.RowsProps{Head: []string{"Setting", "Value", "Action"}, HideHead: true, Wide: 2}) {
 						@components.Row(components.RowProps{}) {
 							@components.Cell() {
-								<a class="moin-link" href={ templ.SafeURL("https://" + d.Domain) } target="_blank" rel="noopener">{ d.Domain }</a>
+								{ "Password" }
 							}
 							@components.Cell() {
-								if d.Service != "" {
-									<span class="moin-muted">{ d.Service }</span>
+								if p.Settings.Password.Enabled {
+									<span class="moin-muted">{ "user " + p.Settings.Password.User }</span>
 								} else {
-									<span class="moin-muted">main</span>
+									<span class="moin-muted">off</span>
 								}
-							}
-							@components.Cell() {
-								@rowConfirmDangerButton("Remove", removeDomainConfirm(p.Detail.App.Server, p.Detail.App.Name, d.Domain))
-							}
-						}
-					}
-					if len(p.Detail.Domains) == 0 {
-						for _, addr := range p.Detail.App.Addresses {
-							@components.Row(components.RowProps{}) {
-								@components.Cell() {
-									<a class="moin-link" href={ templ.SafeURL(addr) } target="_blank" rel="noopener">{ addr }</a>
-								}
-								@components.Cell() {
-									<span class="moin-muted">instant</span>
-								}
-								@components.Cell()
-							}
-						}
-					}
-				}
-			}
-		}
-		@components.Card(components.CardProps{Title: "Env vars", Action: compactModalButton("Set env", setEnvModal(p.Detail.App.Server, p.Detail.App.Name))}) {
-			if len(p.Detail.EnvNames) == 0 {
-				@components.Empty() {
-					No env vars set.
-				}
-			} else {
-				@components.Rows(components.RowsProps{Head: []string{"Name", "Action"}, HideHead: true}) {
-					for _, name := range p.Detail.EnvNames {
-						@components.Row(components.RowProps{}) {
-							@components.Cell() {
-								<code class="moin-mono">{ name }</code>
-							}
-							@components.Cell() {
-								@rowConfirmDangerButton("Remove", removeEnvConfirm(p.Detail.App.Server, p.Detail.App.Name, name))
-							}
-						}
-					}
-				}
-			}
-		}
-		@components.Card(components.CardProps{Title: "Backups", Action: appBackupActions(p.Detail.App.Name, p.Detail.App.Server)}) {
-			if p.Detail.Every != "" || p.Detail.Keep != "" {
-				<p class="moin-small moin-muted">{ "Every " + p.Detail.Every + ", kept " + p.Detail.Keep }</p>
-			}
-			if len(p.Detail.Backups) == 0 {
-				@components.Empty() {
-					No databases backed up yet.
-				}
-			} else {
-				@components.Rows(components.RowsProps{Head: []string{"Database", "Latest", "Check", "Action"}, HideHead: true}) {
-					for _, b := range p.Detail.Backups {
-						@components.Row(components.RowProps{}) {
-							@components.Cell() {
-								{ b.Database }
-							}
-							@components.Cell() {
-								if b.LatestAgo != "" {
-									{ b.LatestAgo }
-								} else {
-									<span class="moin-muted">none</span>
-								}
-							}
-							@components.Cell() {
-								if b.CheckError != "" {
-									@components.Status(components.StatusProps{State: components.StateFailed, Text: "failed"})
-								} else if b.CheckedAgo != "" {
-									@components.Status(components.StatusProps{State: components.StateDone, Text: b.CheckedAgo})
-								} else {
-									<span class="moin-muted">–</span>
-								}
-							}
-							@components.Cell() {
-								@compactModalButton("Restore", restoreBackupModal(b))
-							}
-						}
-					}
-				}
-			}
-		}
-		@components.Card(components.CardProps{Title: "Deploys"}) {
-			if len(p.Detail.History) == 0 {
-				@components.Empty() {
-					No deploy history yet.
-				}
-			} else {
-				@components.Rows(components.RowsProps{Head: []string{"Deploy", "When", "What", "Action"}, HideHead: true}) {
-					for _, d := range p.Detail.History {
-						@components.Row(components.RowProps{}) {
-							@components.Cell() {
-								@components.Status(components.StatusProps{State: deployState(d), Text: "v" + strconv.Itoa(d.Number)})
-							}
-							@components.Cell() {
-								<span class="moin-muted">{ d.When }</span>
-							}
-							@components.Cell() {
-								<span class="moin-muted moin-truncate">{ d.What }</span>
 							}
 							@components.Cell() {
 								<div class="moin-row" data-gap="2">
-									@compactRunButton("Log", []string{"app", "history", "v" + strconv.Itoa(d.Number), "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
-									if !d.Live && d.Status != "failed" {
-										@compactConfirmButton("Rollback", rollbackConfirm(p.Detail.App.Server, p.Detail.App.Name, d.Number))
+									@compactModalButton("Set", setPasswordModal(p.App.Server, p.App.Name, p.Settings.Password.User))
+									if p.Settings.Password.Enabled {
+										@rowConfirmDangerButton("Remove", removePasswordConfirm(p.App.Server, p.App.Name))
 									}
 								</div>
 							}
 						}
-					}
-				}
-			}
-		}
-		@components.Card(components.CardProps{Title: "Tools"}) {
-			@components.Rows(components.RowsProps{Head: []string{"Tool", "About", "Action"}, HideHead: true}) {
-				@components.Row(components.RowProps{}) {
-					@components.Cell() {
-						{ "Database SQL" }
-					}
-					@components.Cell() {
-						<span class="moin-muted">Run a query on the app's database</span>
-					}
-					@components.Cell() {
-						@compactModalButton("Open", sqlModal(p.Detail.App.Server, p.Detail.App.Name))
-					}
-				}
-				@components.Row(components.RowProps{}) {
-					@components.Cell() {
-						{ "Container command" }
-					}
-					@components.Cell() {
-						<span class="moin-muted">Run one command in the container</span>
-					}
-					@components.Cell() {
-						@compactModalButton("Open", execModal(p.Detail.App.Server, p.Detail.App.Name))
-					}
-				}
-				@components.Row(components.RowProps{}) {
-					@components.Cell() {
-						{ "Compose file" }
-					}
-					@components.Cell() {
-						<span class="moin-muted">Inspect the compose file without secrets</span>
-					}
-					@components.Cell() {
-						@compactRunButton("View", []string{"app", "compose", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
-					}
-				}
-				if p.Detail.App.Catalog != "" {
-					@components.Row(components.RowProps{}) {
-						@components.Cell() {
-							{ "Catalog update" }
-						}
-						@components.Cell() {
-							<span class="moin-muted">Pull newest images for this app</span>
-						}
-						@components.Cell() {
-							@compactRunButton("Update", []string{"app", "update", "--app", p.Detail.App.Name, "--server", p.Detail.App.Server})
-						}
-					}
-				}
-			}
-		}
-		@components.Card(components.CardProps{Title: "Settings"}) {
-			@components.Rows(components.RowsProps{Head: []string{"Setting", "Value", "Action"}, HideHead: true}) {
-				@components.Row(components.RowProps{}) {
-					@components.Cell() {
-						{ "Password" }
-					}
-					@components.Cell() {
-						if p.Detail.Password.Enabled {
-							<span class="moin-muted">{ "user " + p.Detail.Password.User }</span>
-						} else {
-							<span class="moin-muted">off</span>
-						}
-					}
-					@components.Cell() {
-						<div class="moin-row" data-gap="2">
-							@compactModalButton("Set", setPasswordModal(p.Detail.App.Server, p.Detail.App.Name, p.Detail.Password.User))
-							if p.Detail.Password.Enabled {
-								@rowConfirmDangerButton("Remove", removePasswordConfirm(p.Detail.App.Server, p.Detail.App.Name))
+						@components.Row(components.RowProps{}) {
+							@components.Cell() {
+								{ "Follow" }
 							}
-						</div>
-					}
-				}
-				@components.Row(components.RowProps{}) {
-					@components.Cell() {
-						{ "Follow" }
-					}
-					@components.Cell() {
-						<span class="moin-muted">{ followLabel(p.Detail.Follow) }</span>
-					}
-					@components.Cell() {
-						<div class="moin-row" data-gap="2">
-							@compactModalButton("Set", setFollowModal(p.Detail.App.Server, p.Detail.App.Name, p.Detail.Follow))
-							if p.Detail.Follow.Branch != "" || p.Detail.Follow.Image != "" {
-								@rowConfirmDangerButton("Remove", removeFollowConfirm(p.Detail.App.Server, p.Detail.App.Name))
+							@components.Cell() {
+								<span class="moin-muted">{ followLabel(p.Settings.Follow) }</span>
 							}
-						</div>
-					}
-				}
-				@components.Row(components.RowProps{}) {
-					@components.Cell() {
-						{ "Networks" }
-					}
-					@components.Cell() {
-						if len(p.Detail.Networks) == 0 {
-							<span class="moin-muted">isolated</span>
-						} else {
-							<span class="moin-muted">{ networkNames(p.Detail.Networks) }</span>
+							@components.Cell() {
+								<div class="moin-row" data-gap="2">
+									@compactModalButton("Set", setFollowModal(p.App.Server, p.App.Name, p.Settings.Follow))
+									if p.Settings.Follow.Branch != "" || p.Settings.Follow.Image != "" {
+										@rowConfirmDangerButton("Remove", removeFollowConfirm(p.App.Server, p.App.Name))
+									}
+								</div>
+							}
+						}
+						@components.Row(components.RowProps{}) {
+							@components.Cell() {
+								{ "Networks" }
+							}
+							@components.Cell() {
+								if len(p.Settings.Networks) == 0 {
+									<span class="moin-muted">isolated</span>
+								} else {
+									<div class="moin-stack" data-gap="1">
+										for _, n := range p.Settings.Networks {
+											<div class="moin-row" data-gap="2">
+												<span class="moin-muted">{ n.Name }</span>
+												@rowConfirmDangerButton("Remove", removeNetworkConfirm(p.App.Server, p.App.Name, n.Name))
+											</div>
+										}
+									</div>
+								}
+							}
+							@components.Cell() {
+								@compactModalButton("Add", addNetworkModal(p.App.Server, p.App.Name))
+							}
 						}
 					}
-					@components.Cell() {
-						@compactModalButton("Add", addNetworkModal(p.Detail.App.Server, p.Detail.App.Name))
+				}
+				@components.Card(components.CardProps{Title: "Tools"}) {
+					@components.Rows(components.RowsProps{Head: []string{"Tool", "About", "Action"}, HideHead: true, Wide: 2}) {
+						@components.Row(components.RowProps{}) {
+							@components.Cell() {
+								{ "Database SQL" }
+							}
+							@components.Cell() {
+								<span class="moin-muted">Run a query on the app's database</span>
+							}
+							@components.Cell() {
+								@compactModalButton("Open", sqlModal(p.App.Server, p.App.Name))
+							}
+						}
+						@components.Row(components.RowProps{}) {
+							@components.Cell() {
+								{ "Container command" }
+							}
+							@components.Cell() {
+								<span class="moin-muted">Run one command in the container</span>
+							}
+							@components.Cell() {
+								@compactModalButton("Open", execModal(p.App.Server, p.App.Name))
+							}
+						}
+						@components.Row(components.RowProps{}) {
+							@components.Cell() {
+								{ "Compose file" }
+							}
+							@components.Cell() {
+								<span class="moin-muted">Inspect the compose file without secrets</span>
+							}
+							@components.Cell() {
+								@compactRunButton("View", []string{"app", "compose", "--app", p.App.Name, "--server", p.App.Server})
+							}
+						}
+						if p.App.Catalog != "" {
+							@components.Row(components.RowProps{}) {
+								@components.Cell() {
+									{ "Catalog update" }
+								}
+								@components.Cell() {
+									<span class="moin-muted">Pull newest images for this app</span>
+								}
+								@components.Cell() {
+									@compactRunButton("Update", []string{"app", "update", "--app", p.App.Name, "--server", p.App.Server})
+								}
+							}
+						}
 					}
 				}
-			}
-		}
-		@components.Card(components.CardProps{Title: "Danger zone"}) {
-			@components.Rows(components.RowsProps{Head: []string{"Action", "Button"}, HideHead: true}) {
-				@components.Row(components.RowProps{}) {
-					@components.Cell() {
-						<div class="moin-stack" data-gap="1">
-							<span>Remove app</span>
-							<span class="moin-small moin-muted">Removes containers, images, env vars and domains. Volumes and backups stay.</span>
-						</div>
-					}
-					@components.Cell() {
-						@confirmDangerButton("Remove", removeAppConfirm(p.Detail.App.Server, p.Detail.App.Name))
+				@components.Card(components.CardProps{Title: "Danger zone"}) {
+					@components.Rows(components.RowsProps{Head: []string{"Action", "Button"}, HideHead: true}) {
+						@components.Row(components.RowProps{}) {
+							@components.Cell() {
+								<div class="moin-stack" data-gap="1">
+									<span>Remove app</span>
+									<span class="moin-small moin-muted">Removes containers, images, env vars and domains. Volumes and backups stay.</span>
+								</div>
+							}
+							@components.Cell() {
+								@confirmDangerButton("Remove", removeAppConfirm(p.App.Server, p.App.Name))
+							}
+						}
 					}
 				}
-			}
+			default:
+				@components.Card(components.CardProps{Title: "Overview", Action: components.DocsLink(contextDocsURL("apps", "overview"))}) {
+					@components.Values() {
+						@components.Value(components.ValueProps{Name: "Server"}) {
+							<a class="moin-link" href={ templ.SafeURL("/servers/" + p.App.Server) }>{ p.App.Server }</a>
+						}
+						@components.Value(components.ValueProps{Name: "State"}) {
+							@components.Status(components.StatusProps{State: appState(p.App), Text: p.App.State})
+						}
+						@components.Value(components.ValueProps{Name: "Deploy"}) {
+							if p.App.Deploy > 0 {
+								<span class="moin-digits">{ "v" + strconv.Itoa(p.App.Deploy) }</span>
+							} else {
+								<span class="moin-muted">–</span>
+							}
+						}
+						@components.Value(components.ValueProps{Name: "URL"}) {
+							if len(p.App.Addresses) > 0 {
+								if safe := safeWebURL(p.App.Addresses[0]); safe != "" {
+									<a class="moin-link" href={ templ.SafeURL(safe) } target="_blank" rel="noopener">{ p.App.Addresses[0] }</a>
+								} else {
+									<span>{ p.App.Addresses[0] }</span>
+								}
+							} else {
+								<span class="moin-muted">none</span>
+							}
+						}
+						@components.Value(components.ValueProps{Name: "Source"}) {
+							if p.App.Catalog != "" {
+								{ strings.TrimSpace(p.App.Catalog + " " + p.App.Version) }
+							} else {
+								{ "custom" }
+							}
+						}
+					}
+				}
 		}
 	}
+}
+
+templ appDetailActions(app model.AppView) {
+	<div class="moin-row" data-gap="2">
+		@compactRunButton("Logs", []string{"app", "logs", "--follow", "--app", app.Name, "--server", app.Server})
+		if hasPending(app) {
+			@compactPrimaryConfirmButton(restartButtonLabel(app), restartAppConfirm(app.Server, app.Name))
+		} else {
+			@compactConfirmButton("Restart", restartAppConfirm(app.Server, app.Name))
+		}
+		if app.Stopped {
+			@compactRunButton("Start", []string{"app", "start", "--app", app.Name, "--server", app.Server})
+		} else {
+			@compactConfirmButton("Stop", stopAppConfirm(app.Server, app.Name))
+		}
+	</div>
 }
 
 templ appBackupActions(app, server string) {
@@ -838,54 +1311,235 @@ templ appBackupActions(app, server string) {
 	</div>
 }
 
-templ BackupsPage(p PageProps) {
-	@webShell(p, "Backups") {
-		@components.Header(components.HeaderProps{Title: "Backups"})
-		if len(p.Overview.Backups) == 0 {
-			@components.Card(components.CardProps{Title: "No backups yet"}) {
-				@components.Empty() {
-					Apps with databases appear here once backed up.
+templ AppBackupsCard(server, app string, ab model.AppBackups) {
+	@components.Card(components.CardProps{Title: "Backups", Action: cardActionsWithDocs(contextDocsURL("apps", "backups"), appBackupActions(app, server))}) {
+		if ab.Error != "" {
+			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: ab.Error})
+		}
+		if sched := backupScheduleText(ab.Every, ab.Keep); sched != "" {
+			<p class="moin-small moin-muted">{ sched }</p>
+		}
+		if len(ab.Backups) == 0 && ab.Error == "" {
+			@components.Empty() {
+				No databases backed up yet.
+			}
+		} else if len(ab.Backups) > 0 {
+			@components.Rows(components.RowsProps{Head: []string{"Database", "Where", "Latest", "Check", "Action"}, HideHead: true}) {
+				for _, b := range ab.Backups {
+					@components.Row(components.RowProps{}) {
+						@components.Cell() {
+							<a class="moin-link" href={ templ.SafeURL(backupsURL(b.Server, b.App, b.Database)) }>{ b.Database }</a>
+						}
+						@components.Cell() {
+							if b.Where != "" {
+								<span class="moin-master-tag">{ b.Where }</span>
+							} else {
+								<span class="moin-muted">–</span>
+							}
+						}
+						@components.Cell() {
+							if b.LatestAgo != "" {
+								{ b.LatestAgo }
+							} else {
+								<span class="moin-muted">none</span>
+							}
+						}
+						@components.Cell() {
+							if b.CheckError != "" {
+								@components.Status(components.StatusProps{State: components.StateFailed, Text: "failed"})
+							} else if b.CheckedAgo != "" {
+								@components.Status(components.StatusProps{State: components.StateDone, Text: b.CheckedAgo})
+							} else {
+								<span class="moin-muted">–</span>
+							}
+						}
+						@components.Cell() {
+							@compactModalButton("Restore", restoreBackupModal(b))
+						}
+					}
 				}
 			}
+		}
+	}
+}
+
+templ BackupsPage(p BackupsPageProps) {
+	@webShell(p.PageProps, "Backups") {
+		@components.Header(components.HeaderProps{Title: "Backups"})
+		<div id="section-pane" data-refresh-url={ backupsRefreshURL(p.RefreshURL, p.LazyURL) }>
+			if p.Loading {
+				<div data-lazy-partial={ p.LazyURL }>
+					@components.Card(components.CardProps{Title: "Backups"}) {
+						<div class="moin-row" data-gap="2">
+							@components.Dot(components.DotProps{State: components.StateRunning})
+							<span class="moin-small moin-muted">Loading backups…</span>
+						</div>
+					}
+				</div>
+			} else {
+				@BackupsContent(p.Overview, p.Selected)
+			}
+		</div>
+	}
+}
+
+templ BackupsContent(overview model.Overview, selected int) {
+	if len(overview.Backups) == 0 {
+		@components.Card(components.CardProps{Title: "No backups yet", Action: components.DocsLink(contextDocsURL("backups", ""))}) {
+			@components.Empty() {
+				Apps with databases appear here once backed up.
+			}
+		}
+	} else {
+		{{ sel := overview.Backups[selected] }}
+		<div class="moin-split">
+			@components.Sidebar(components.SidebarProps{Label: "Databases list", Card: true, Class: "moin-master", Attrs: templ.Attributes{"data-master-list": ""}}) {
+				<input type="search" class="moin-master-search" placeholder="Filter databases…" autocomplete="off" data-master-filter/>
+				@components.SidebarGroup(components.SidebarGroupProps{Attrs: templ.Attributes{"data-master-group": ""}}) {
+					for i, b := range overview.Backups {
+						<a
+							href={ templ.SafeURL(backupsURL(b.Server, b.App, b.Database)) }
+							class="moin-sidebar-link"
+							data-master-item
+							data-search={ strings.ToLower(b.App + " " + b.Server + " " + b.Database + " " + b.Where) }
+							if i == selected {
+								aria-current="true"
+							}
+						>
+							<span class="moin-sidebar-link-main">
+								@components.Dot(components.DotProps{State: backupDotState(b)})
+								<span class="moin-sidebar-link-text">
+									{ b.App }
+									if b.Database != "" {
+										<span class="moin-muted">{ " · " + b.Database }</span>
+									}
+								</span>
+							</span>
+							if b.Target != "" {
+								<span class="moin-master-tag">{ b.Target }</span>
+							}
+						</a>
+					}
+				}
+			}
+			<div class="moin-detail">
+				@backupDetail(sel)
+			</div>
+		</div>
+	}
+}
+
+templ backupDetail(b model.BackupView) {
+	@components.Card(components.CardProps{Title: backupTitle(b), Action: cardActionsWithDocs(contextDocsURL("backups", ""), backupDetailActions(b))}) {
+		@components.Values() {
+			@components.Value(components.ValueProps{Name: "Server"}) {
+				<a class="moin-link" href={ templ.SafeURL("/servers/" + b.Server) }>{ b.Server }</a>
+			}
+			@components.Value(components.ValueProps{Name: "Kind"}) {
+				if b.Kind != "" {
+					{ b.Kind }
+				} else {
+					<span class="moin-muted">–</span>
+				}
+			}
+			@components.Value(components.ValueProps{Name: "Destination"}) {
+				if b.Where != "" {
+					{ b.Where }
+				} else {
+					<span class="moin-muted">none</span>
+				}
+			}
+			@components.Value(components.ValueProps{Name: "Backups"}) {
+				<span class="moin-digits">{ strconv.Itoa(b.Count) }</span>
+			}
+		}
+		if b.Error != "" {
+			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: b.Error})
+		}
+		if b.CloudError != "" {
+			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: build.Name + " cloud: " + b.CloudError})
+		}
+		if b.CheckError != "" {
+			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: "Last check failed: " + b.CheckError})
+		}
+	}
+	@components.Card(components.CardProps{Title: "Backups", Action: backupFilterPills(b.Snapshots)}) {
+		if len(b.Snapshots) == 0 {
+			@components.Empty() {
+				No backups yet.
+			}
 		} else {
-			@components.Card(components.CardProps{}) {
-				@components.Rows(components.RowsProps{Head: []string{"App", "Database", "Latest", "Check", "Action"}}) {
-					for _, b := range p.Overview.Backups {
-						@components.Row(components.RowProps{}) {
-							@components.Cell() {
-								<a class="moin-strong" href={ templ.SafeURL("/servers/" + b.Server + "/apps/" + b.App) }>{ b.App }</a>
-								<span class="moin-muted">{ " " + b.Server }</span>
-							}
-							@components.Cell() {
-								if b.Database != "" {
-									{ b.Database }
+			@components.Table(components.TableProps{Attrs: templ.Attributes{"data-snap-table": ""}}) {
+				@components.TableHead([]string{"ID", "Where", "Taken", "Size", "Check", ""})
+				<tbody>
+					for _, snap := range b.Snapshots {
+						@components.TableRow(templ.Attributes{"data-snap-row": "", "data-snap-target": snap.Target}) {
+							<td><code class="moin-mono">{ snap.ID }</code></td>
+							<td><span class="moin-master-tag">{ snap.Where }</span></td>
+							<td><span class="moin-muted">{ snap.Ago }</span></td>
+							<td>
+								if snap.Size > 0 {
+									<span class="moin-digits moin-muted">{ human.Size(float64(snap.Size)) }</span>
 								} else {
 									<span class="moin-muted">–</span>
 								}
-							}
-							@components.Cell() {
-								if b.Error != "" {
-									@components.Status(components.StatusProps{State: components.StateFailed, Text: b.Error})
-								} else if b.LatestAgo != "" {
-									{ b.LatestAgo }
-								} else {
-									<span class="moin-muted">none</span>
-								}
-							}
-							@components.Cell() {
-								if b.CheckError != "" {
-									@components.Status(components.StatusProps{State: components.StateFailed, Text: "failed"})
-								} else if b.CheckedAgo != "" {
-									@components.Status(components.StatusProps{State: components.StateDone, Text: b.CheckedAgo})
+							</td>
+							<td>
+								if snap.Checked {
+									@components.Status(components.StatusProps{State: components.StateDone, Text: "checked"})
 								} else {
 									<span class="moin-muted">–</span>
 								}
-							}
-							@components.Cell() {
-								<div class="moin-row" data-gap="2">
-									@compactRunButton("Back up", []string{"backup", "add", "--app", b.App, "--server", b.Server})
-									@compactModalButton("Restore", restoreBackupModal(b))
-								</div>
+							</td>
+							<td class="moin-right">
+								@compactModalButton("Restore", restoreSnapshotModal(b, snap.ID))
+							</td>
+						}
+					}
+				</tbody>
+			}
+			<div data-snap-empty hidden>
+				@components.Empty() {
+					No backups in this location.
+				}
+			</div>
+		}
+	}
+	if len(b.Undos) > 0 {
+		@components.Card(components.CardProps{Title: "Undos"}) {
+			@components.Rows(components.RowsProps{Head: []string{"ID", "Taken", "Action"}, HideHead: true}) {
+				for _, u := range b.Undos {
+					@components.Row(components.RowProps{}) {
+						@components.Cell() {
+							<code class="moin-mono">{ "undo-" + u.ID }</code>
+						}
+						@components.Cell() {
+							<span class="moin-muted">{ u.Ago }</span>
+						}
+						@components.Cell() {
+							@compactModalButton("Restore", restoreSnapshotModal(b, "undo-"+u.ID))
+						}
+					}
+				}
+			}
+		}
+	}
+	if len(b.Checks) > 0 {
+		@components.Card(components.CardProps{Title: "Restore checks"}) {
+			@components.Rows(components.RowsProps{Head: []string{"When", "Backup", "Result"}}) {
+				for _, c := range b.Checks {
+					@components.Row(components.RowProps{}) {
+						@components.Cell() {
+							<span class="moin-muted">{ c.Ago }</span>
+						}
+						@components.Cell() {
+							<code class="moin-mono">{ c.Backup }</code>
+						}
+						@components.Cell() {
+							if c.Error != "" {
+								@components.Status(components.StatusProps{State: components.StateFailed, Text: c.Error})
+							} else {
+								@components.Status(components.StatusProps{State: components.StateDone, Text: "restored"})
 							}
 						}
 					}
@@ -895,65 +1549,423 @@ templ BackupsPage(p PageProps) {
 	}
 }
 
+templ backupDetailActions(b model.BackupView) {
+	<div class="moin-row" data-gap="2">
+		@compactRunButton("Back up", []string{"backup", "add", "--app", b.App, "--server", b.Server})
+		if b.LatestID != "" {
+			@compactModalButton("Restore", restoreBackupModal(b))
+		}
+	</div>
+}
+
+templ backupFilterPillsView(snaps []model.SnapshotView) {
+	<div class="moin-pills" role="group" aria-label="Filter backups by location" data-snap-filters>
+		<button type="button" class="moin-pill-filter" aria-pressed="true" data-snap-filter="all">
+			All <span>{ strconv.Itoa(len(snaps)) }</span>
+		</button>
+		<button type="button" class="moin-pill-filter" aria-pressed="false" data-snap-filter="bucket">
+			Bucket <span>{ strconv.Itoa(countSnapTarget(snaps, "bucket")) }</span>
+		</button>
+		<button type="button" class="moin-pill-filter" aria-pressed="false" data-snap-filter="cloud">
+			Cloud <span>{ strconv.Itoa(countSnapTarget(snaps, "cloud")) }</span>
+		</button>
+	</div>
+}
+
 templ CatalogPage(p CatalogPageProps) {
 	@webShell(p.PageProps, "Catalog") {
-		@components.Header(components.HeaderProps{Title: "Catalog", Note: strconv.Itoa(len(p.Entries)) + " open source apps deployed in one click."})
+		@components.Header(components.HeaderProps{Title: "Catalog"}) {
+			@components.DocsLink(contextDocsURL("catalog", ""))
+		}
 		if p.Error != "" {
 			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: p.Error})
 		} else {
 			{{ groups := catalogGroups(p.Entries) }}
-			<div class="moin-toolbar">
-				@components.Input(components.InputProps{Type: "search", Placeholder: "Search " + strconv.Itoa(len(p.Entries)) + " apps…", Icon: "search", Attrs: templ.Attributes{"data-catalog-search": "", "autocomplete": "off"}})
-				<select class="moin-select" aria-label="Sort catalog" data-catalog-sort>
-					<option value="category">Group by category</option>
-					<option value="az">Name A–Z</option>
-					<option value="za">Name Z–A</option>
-				</select>
-			</div>
-			<div class="moin-pills" role="group" aria-label="Filter by category">
-				<button type="button" class="moin-pill-filter" aria-pressed="true" data-catalog-cat="">
-					All <span>{ strconv.Itoa(len(p.Entries)) }</span>
-				</button>
-				for _, g := range groups {
-					<button type="button" class="moin-pill-filter" aria-pressed="false" data-catalog-cat={ g.Category }>
-						{ g.Category } <span>{ strconv.Itoa(len(g.Entries)) }</span>
-					</button>
+			<div class="moin-split">
+				@components.Sidebar(components.SidebarProps{Label: "Catalog categories", Card: true, Class: "moin-master", Attrs: templ.Attributes{"data-master-list": ""}}) {
+					@components.SidebarGroup(components.SidebarGroupProps{Attrs: templ.Attributes{"data-master-group": ""}}) {
+						@components.SidebarLink(components.SidebarLinkProps{
+							Meta:  strconv.Itoa(len(p.Entries)),
+							Attrs: templ.Attributes{"aria-pressed": "true", "data-master-item": "", "data-catalog-cat": ""},
+						}) {
+							All
+						}
+						for _, g := range groups {
+							@components.SidebarLink(components.SidebarLinkProps{
+								Meta:  strconv.Itoa(len(g.Entries)),
+								Attrs: templ.Attributes{"aria-pressed": "false", "data-master-item": "", "data-catalog-cat": g.Category},
+							}) {
+								{ g.Category }
+							}
+						}
+					}
 				}
+				<div class="moin-detail">
+					<div class="moin-toolbar">
+						@components.Input(components.InputProps{Type: "search", Placeholder: "Search " + strconv.Itoa(len(p.Entries)) + " apps…", Icon: "search", Attrs: templ.Attributes{"data-catalog-search": "", "autocomplete": "off"}})
+						<select class="moin-select" aria-label="Sort catalog" data-catalog-sort>
+							<option value="category">Group by category</option>
+							<option value="az">Name A–Z</option>
+							<option value="za">Name Z–A</option>
+						</select>
+					</div>
+					<div class="moin-stack" data-gap="4" data-catalog-grouped>
+						for _, g := range groups {
+							<div data-catalog-group={ g.Category }>
+								@components.Card(components.CardProps{Title: g.Category}) {
+									@components.List() {
+										for _, entry := range g.Entries {
+											@components.Item(components.ItemProps{
+												Lead:  components.AppIcon(components.AppIconProps{Logo: "/catalog/" + entry.Name + "/logo"}),
+												Name:  catalogTitle(entry),
+												Note:  entry.Pitch,
+												Attrs: catalogItemAttrs(entry),
+											}) {
+												@compactModalButton("Deploy", deployCatalogModal(entry, p.Servers))
+											}
+										}
+									}
+								}
+							</div>
+						}
+					</div>
+					<div data-catalog-flat hidden>
+						@components.Card(components.CardProps{}) {
+							<div class="moin-list" data-catalog-flat-list></div>
+						}
+					</div>
+					<div data-catalog-empty hidden>
+						@components.Card(components.CardProps{}) {
+							@components.Empty() {
+								No matching apps.
+							}
+						}
+					</div>
+				</div>
 			</div>
-			<div class="moin-stack" data-gap="4" data-catalog-grouped>
-				for _, g := range groups {
-					<div data-catalog-group={ g.Category }>
-						@components.Card(components.CardProps{Title: g.Category}) {
-							@components.List() {
-								for _, entry := range g.Entries {
-									@components.Item(components.ItemProps{
-										Lead:  components.AppIcon(components.AppIconProps{Logo: "/catalog/" + entry.Name + "/logo"}),
-										Name:  catalogTitle(entry),
-										Note:  entry.Pitch,
-										Attrs: catalogItemAttrs(entry),
-									}) {
-										@compactModalButton("Deploy", deployCatalogModal(entry, p.Servers))
+		}
+	}
+}
+
+templ CloudPage(p CloudPageProps) {
+	@webShell(p.PageProps, "Cloud") {
+		@components.Header(components.HeaderProps{Title: "Cloud"})
+		<div id="section-pane" data-refresh-url={ cloudRefreshURL(p.LazyURL, p.Selected) }>
+			if p.Loading {
+				<div data-lazy-partial={ p.LazyURL }>
+					@components.Card(components.CardProps{Title: build.Name + " cloud"}) {
+						<div class="moin-row" data-gap="2">
+							@components.Dot(components.DotProps{State: components.StateRunning})
+							<span class="moin-small moin-muted">{ "Loading " + build.Name + " cloud…" }</span>
+						</div>
+					}
+				</div>
+			} else {
+				@CloudContent(p.Cloud, p.Selected)
+			}
+		</div>
+	}
+}
+
+templ cloudAccountActions() {
+	<div class="moin-row" data-gap="2">
+		@compactRunButton("Billing", []string{"cloud", "billing"})
+		@compactConfirmButton("Logout", logoutCloudConfirm())
+	</div>
+}
+
+templ cloudServerActions(srv model.CloudServerView) {
+	<div class="moin-row" data-gap="2">
+		@compactLinkButton("Open server", "/servers/"+srv.Name)
+		if srv.Cloud {
+			@rowConfirmDangerButton("Disconnect", disconnectCloudConfirm(srv.Name))
+		} else {
+			@compactRunButton("Connect", []string{"cloud", "connect", "--server", srv.Name})
+		}
+	</div>
+}
+
+templ cloudOutagesCard(outages []model.CloudOutageView) {
+	@components.Card(components.CardProps{Title: "Outages"}) {
+		if len(outages) == 0 {
+			@components.Empty() {
+				No active outages.
+			}
+		} else {
+			@components.Rows(components.RowsProps{Head: []string{"Target", "Reason", "When"}, HideHead: true}) {
+				for _, outage := range outages {
+					@components.Row(components.RowProps{}) {
+						@components.Cell() {
+							if outage.Active {
+								@components.Status(components.StatusProps{State: components.StateFailed, Text: cloudOutageTarget(outage)})
+							} else {
+								@components.Status(components.StatusProps{State: components.StateDone, Text: cloudOutageTarget(outage)})
+							}
+						}
+						@components.Cell() {
+							if outage.Reason != "" {
+								<span class="moin-muted">{ outage.Reason }</span>
+							} else if outage.Active {
+								<span class="moin-muted">active</span>
+							} else {
+								<span class="moin-muted">resolved</span>
+							}
+						}
+						@components.Cell() {
+							<span class="moin-muted moin-digits">{ cloudOutageWhen(outage) }</span>
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+templ cloudBackupsCard(backups []model.CloudBackupView) {
+	@components.Card(components.CardProps{Title: "Backups"}) {
+		if len(backups) == 0 {
+			@components.Empty() {
+				No backups stored in { build.Name } cloud yet.
+			}
+		} else {
+			@components.Rows(components.RowsProps{Head: []string{"Backup", "Server", "Size", "When"}, HideHead: true}) {
+				for _, b := range backups {
+					@components.Row(components.RowProps{}) {
+						@components.Cell() {
+							<div class="moin-stack" data-gap="1">
+								<span class="moin-strong">{ b.App }</span>
+								if b.Database != "" {
+									<span class="moin-small moin-muted">{ b.Database }</span>
+								}
+							</div>
+						}
+						@components.Cell() {
+							<span class="moin-muted">{ b.Server }</span>
+						}
+						@components.Cell() {
+							<span class="moin-digits moin-muted">{ human.Size(float64(b.Size)) }</span>
+						}
+						@components.Cell() {
+							<span class="moin-digits moin-muted">{ cloudBackupAgo(b) }</span>
+						}
+					}
+				}
+			}
+		}
+	}
+}
+
+templ CloudContent(cloud model.CloudView, selected string) {
+	{{ selectedSrv, hasSelectedSrv := findCloudServer(cloud.Servers, selected) }}
+	<div class="moin-split">
+		@components.Sidebar(components.SidebarProps{Label: "Cloud menu", Card: true, Class: "moin-master", Attrs: templ.Attributes{"data-master-list": ""}}) {
+			<input type="search" class="moin-master-search" placeholder="Filter cloud…" autocomplete="off" data-master-filter/>
+			@components.SidebarGroup(components.SidebarGroupProps{Attrs: templ.Attributes{"data-master-group": ""}}) {
+				<a
+					href="/cloud"
+					class="moin-sidebar-link"
+					data-master-item
+					data-search="account"
+					if !hasSelectedSrv {
+						aria-current="true"
+					}
+				>
+					<span class="moin-sidebar-link-main">
+						if cloud.SignedIn {
+							@components.Dot(components.DotProps{State: components.StateLive})
+						} else {
+							@components.Dot(components.DotProps{State: components.StateIdle})
+						}
+						<span class="moin-sidebar-link-text">Account</span>
+					</span>
+					if cloud.SignedIn {
+						<span class="moin-master-tag">{ cloudPlanShort(cloud) }</span>
+					} else {
+						<span class="moin-sidebar-link-meta">signed out</span>
+					}
+				</a>
+			}
+			if len(cloud.Servers) > 0 {
+				@components.SidebarGroup(components.SidebarGroupProps{Label: "Servers", Count: strconv.Itoa(len(cloud.Servers)), Attrs: templ.Attributes{"data-master-group": ""}}) {
+					for _, srv := range cloud.Servers {
+						<a
+							href={ templ.SafeURL("/cloud?server=" + url.QueryEscape(srv.Name)) }
+							class="moin-sidebar-link"
+							data-master-item
+							data-search={ strings.ToLower(srv.Name) }
+							if hasSelectedSrv && selectedSrv.Name == srv.Name {
+								aria-current="true"
+							}
+						>
+							<span class="moin-sidebar-link-main">
+								if srv.Error != "" {
+									@components.Dot(components.DotProps{State: components.StateFailed})
+								} else if srv.Cloud {
+									@components.Dot(components.DotProps{State: components.StateLive})
+								} else {
+									@components.Dot(components.DotProps{State: components.StateIdle})
+								}
+								<span class="moin-sidebar-link-text">{ srv.Name }</span>
+							</span>
+							if srv.Cloud {
+								<span class="moin-master-tag">on</span>
+							} else if srv.Error != "" {
+								<span class="moin-sidebar-link-meta moin-failed">err</span>
+							} else {
+								<span class="moin-sidebar-link-meta">off</span>
+							}
+						</a>
+					}
+				}
+			}
+		}
+		<div class="moin-detail">
+			if cloud.Error != "" {
+				@components.Notice(components.NoticeProps{State: components.StateFailed, Title: cloud.Error})
+			}
+			if hasSelectedSrv {
+				@components.Card(components.CardProps{Title: selectedSrv.Name, Action: cardActionsWithDocs(contextDocsURL("cloud", ""), cloudServerActions(selectedSrv))}) {
+					@components.Values() {
+						@components.Value(components.ValueProps{Name: "Status"}) {
+							if selectedSrv.Error != "" {
+								@components.Status(components.StatusProps{State: components.StateFailed, Text: selectedSrv.Error})
+							} else if selectedSrv.Silent {
+								@components.Status(components.StatusProps{State: components.StateFailed, Text: cloudServerState(selectedSrv)})
+							} else if selectedSrv.Cloud {
+								@components.Status(components.StatusProps{State: components.StateLive, Text: cloudServerState(selectedSrv)})
+							} else {
+								@components.Status(components.StatusProps{State: components.StateIdle, Text: "off"})
+							}
+						}
+						if selectedSrv.Version != "" {
+							@components.Value(components.ValueProps{Name: "Version"}) {
+								{ selectedSrv.Version }
+							}
+						}
+						@components.Value(components.ValueProps{Name: "Domains"}) {
+							<span class="moin-digits">{ strconv.Itoa(len(selectedSrv.Domains)) }</span>
+						}
+					}
+				}
+				@components.Card(components.CardProps{Title: "Monitored domains"}) {
+					if len(selectedSrv.Domains) == 0 {
+						@components.Empty() {
+							No monitored domains on this server.
+						}
+					} else {
+						@components.Rows(components.RowsProps{Head: []string{"Domain", "Check"}, HideHead: true}) {
+							for _, dom := range selectedSrv.Domains {
+								@components.Row(components.RowProps{}) {
+									@components.Cell() {
+										if dom.OK {
+											@components.Status(components.StatusProps{State: components.StateLive, Text: dom.Name})
+										} else {
+											@components.Status(components.StatusProps{State: components.StateFailed, Text: dom.Name})
+										}
+									}
+									@components.Cell() {
+										<span class="moin-muted">{ cloudDomainNote(dom) }</span>
 									}
 								}
 							}
 						}
-					</div>
-				}
-			</div>
-			<div data-catalog-flat hidden>
-				@components.Card(components.CardProps{}) {
-					<div class="moin-list" data-catalog-flat-list></div>
-				}
-			</div>
-			<div data-catalog-empty hidden>
-				@components.Card(components.CardProps{}) {
-					@components.Empty() {
-						No matching apps.
 					}
 				}
-			</div>
-		}
-	}
+				@cloudOutagesCard(filterCloudOutages(cloud.Outages, selectedSrv.Name))
+				@cloudBackupsCard(filterCloudBackups(cloud.Backups, selectedSrv.Name))
+			} else {
+				if cloud.SignedIn {
+					@components.Card(components.CardProps{Title: "Account", Action: cardActionsWithDocs(contextDocsURL("cloud", ""), cloudAccountActions())}) {
+						@components.Values() {
+							@components.Value(components.ValueProps{Name: "Status"}) {
+								@components.Status(components.StatusProps{State: components.StateLive, Text: "signed in"})
+							}
+							@components.Value(components.ValueProps{Name: "Email"}) {
+								{ cloud.Mail }
+							}
+							@components.Value(components.ValueProps{Name: "Plan"}) {
+								{ cloudPlanLabel(cloud) }
+							}
+							if cloudStorageLimit(cloud) > 0 {
+								@components.Value(components.ValueProps{Name: "Storage"}) {
+									<span class="moin-digits">{ human.Size(float64(cloudStorageUsed(cloud))) + " / " + human.Size(float64(cloudStorageLimit(cloud))) }</span>
+									if cloud.KeepBackups > 0 {
+										<span class="moin-small moin-muted">{ " · " + strconv.Itoa(cloud.KeepBackups) + "d" }</span>
+									}
+								}
+							}
+						}
+					}
+				} else {
+					@components.Card(components.CardProps{Title: "Not signed in", Action: components.DocsLink(contextDocsURL("cloud", ""))}) {
+						<p class="moin-text moin-muted">{ cloud.Message }</p>
+						if len(cloud.Servers) > 0 {
+							<div class="moin-row moin-mt-2" data-gap="2">
+								@compactRunButton("Connect "+cloud.Servers[0].Name, []string{"cloud", "connect", "--server", cloud.Servers[0].Name})
+							</div>
+						}
+					}
+				}
+				@cloudOutagesCard(cloud.Outages)
+				@components.Card(components.CardProps{Title: "Servers"}) {
+					if len(cloud.Servers) == 0 {
+						@components.Empty() {
+							No servers added yet.
+						}
+					} else {
+						@components.Rows(components.RowsProps{Head: []string{"Server", "Status", "Domains", "Action"}, HideHead: true}) {
+							for _, srv := range cloud.Servers {
+								@components.Row(components.RowProps{}) {
+									@components.Cell() {
+										<div class="moin-stack" data-gap="1">
+											<a class="moin-strong" href={ templ.SafeURL("/cloud?server=" + url.QueryEscape(srv.Name)) }>{ srv.Name }</a>
+											if srv.Version != "" {
+												<span class="moin-small moin-muted">{ srv.Version }</span>
+											}
+										</div>
+									}
+									@components.Cell() {
+										if srv.Error != "" {
+											@components.Status(components.StatusProps{State: components.StateFailed, Text: srv.Error})
+										} else if srv.Silent {
+											@components.Status(components.StatusProps{State: components.StateFailed, Text: cloudServerState(srv)})
+										} else if srv.Cloud {
+											@components.Status(components.StatusProps{State: components.StateLive, Text: cloudServerState(srv)})
+										} else {
+											@components.Status(components.StatusProps{State: components.StateIdle, Text: "off"})
+										}
+									}
+									@components.Cell() {
+										if len(srv.Domains) == 0 {
+											<span class="moin-small moin-muted">–</span>
+										} else {
+											<div class="moin-stack" data-gap="1">
+												for _, dom := range srv.Domains {
+													if dom.OK {
+														@components.Status(components.StatusProps{State: components.StateLive, Text: dom.Name, Note: cloudDomainNote(dom)})
+													} else {
+														@components.Status(components.StatusProps{State: components.StateFailed, Text: dom.Name, Note: cloudDomainNote(dom)})
+													}
+												}
+											</div>
+										}
+									}
+									@components.Cell() {
+										if srv.Cloud {
+											@rowConfirmDangerButton("Disconnect", disconnectCloudConfirm(srv.Name))
+										} else {
+											@compactRunButton("Connect", []string{"cloud", "connect", "--server", srv.Name})
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+				@cloudBackupsCard(cloud.Backups)
+			}
+		</div>
+	</div>
 }
 
 templ needsSection(needs []model.NeedView) {
@@ -979,20 +1991,65 @@ templ detailErrors(errs []string) {
 	}
 }
 
-templ runButton(label string, args []string) {
-	@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-run-args": argsJSON(args)}}) {
-		{ label }
-	}
+templ cardActionsWithDocs(href string, action templ.Component) {
+	<div class="moin-row" data-gap="2">
+		@components.DocsLink(href)
+		if action != nil {
+			@action
+		}
+	</div>
 }
 
-templ primaryRunButton(label string, args []string) {
-	@components.Button(components.ButtonProps{Kind: components.Primary, Attrs: templ.Attributes{"data-run-args": argsJSON(args)}}) {
-		{ label }
+func offlineServerSettingsDocs(online bool) templ.Component {
+	if online {
+		return nil
+	}
+	return components.DocsLink(contextDocsURL("servers", "settings"))
+}
+
+func docsBaseURL() string {
+	return docsurl.URL("docs")
+}
+
+func contextDocsURL(section, subtab string) string {
+	switch section {
+	case "apps":
+		switch NormalizeAppSubTab(subtab) {
+		case "env":
+			return docsurl.URL("env")
+		case "domains":
+			return docsurl.URL("domains")
+		case "backups":
+			return docsurl.URL("backups")
+		case "deploys":
+			return docsurl.URL("deploys")
+		case "settings":
+			return docsurl.URL("settings")
+		default:
+			return docsurl.URL("apps")
+		}
+	case "servers":
+		switch NormalizeServerSubTab(subtab) {
+		case "access":
+			return docsurl.URL("access")
+		case "settings":
+			return docsurl.URL("server-settings")
+		default:
+			return docsurl.URL("servers")
+		}
+	case "backups":
+		return docsurl.URL("backups")
+	case "catalog":
+		return docsurl.URL("catalog")
+	case "cloud":
+		return docsurl.URL("cloud")
+	default:
+		return docsurl.URL("")
 	}
 }
 
 templ compactRunButton(label string, args []string) {
-	@components.Button(components.ButtonProps{Compact: true, Attrs: templ.Attributes{"data-run-args": argsJSON(args)}}) {
+	@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-run-args": argsJSON(args)}}) {
 		{ label }
 	}
 }
@@ -1004,37 +2061,43 @@ templ primaryModalButton(label string, spec actionModal) {
 }
 
 templ compactModalButton(label string, spec actionModal) {
-	@components.Button(components.ButtonProps{Compact: true, Attrs: templ.Attributes{"data-open-modal": modalJSON(spec)}}) {
+	@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-open-modal": modalJSON(spec)}}) {
 		{ label }
 	}
 }
 
-templ confirmButton(label string, spec confirmSpec) {
-	@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
+templ modalDangerButton(label string, spec actionModal) {
+	@components.Button(components.ButtonProps{Kind: components.Danger, Attrs: templ.Attributes{"data-open-modal": modalJSON(spec)}}) {
 		{ label }
 	}
 }
 
 templ compactConfirmButton(label string, spec confirmSpec) {
-	@components.Button(components.ButtonProps{Compact: true, Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
+	@components.Button(components.ButtonProps{Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
+		{ label }
+	}
+}
+
+templ compactPrimaryConfirmButton(label string, spec confirmSpec) {
+	@components.Button(components.ButtonProps{Kind: components.Primary, Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
 		{ label }
 	}
 }
 
 templ confirmDangerButton(label string, spec confirmSpec) {
-	@components.Button(components.ButtonProps{Kind: components.Danger, Compact: true, Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
+	@components.Button(components.ButtonProps{Kind: components.Danger, Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
 		{ label }
 	}
 }
 
 templ rowConfirmDangerButton(label string, spec confirmSpec) {
-	@components.Button(components.ButtonProps{Kind: components.Danger, Quiet: true, Compact: true, Muted: true, Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
+	@components.Button(components.ButtonProps{Kind: components.Danger, Attrs: templ.Attributes{"data-confirm-modal": confirmJSON(spec)}}) {
 		{ label }
 	}
 }
 
 templ compactLinkButton(label, href string) {
-	@components.Button(components.ButtonProps{Href: href, Compact: true}) {
+	@components.Button(components.ButtonProps{Href: href}) {
 		{ label }
 	}
 }
@@ -1063,6 +2126,24 @@ func addServerModal() actionModal {
 		Fields: []modalField{
 			{Label: "Host", Placeholder: "root@203.0.113.10", Required: true},
 			{Label: "Server name", Placeholder: "web-1", Flag: "name", Hint: "Optional name for a new server."},
+		},
+	}
+}
+
+func tunnelModal(server string, tunnel *bool) actionModal {
+	note := "Run " + build.Name + " server secure to connect a Cloudflare Tunnel and close public ports 80 and 443."
+	if tunnel != nil && *tunnel {
+		note = "Cloudflare Tunnel is currently active on " + server + ". Choose off to return web traffic to ports 80 and 443."
+	}
+	return actionModal{
+		Title:   "Cloudflare Tunnel",
+		Note:    note,
+		Context: server,
+		Submit:  "Apply",
+		Command: []string{"server", "secure"},
+		Fixed:   []string{"--server", server},
+		Fields: []modalField{
+			{Label: "Tunnel mode", Flag: "tunnel", Kind: "select", Options: []string{"", "off"}, Hint: "Leave blank to keep or configure a tunnel; select off to disable it."},
 		},
 	}
 }
@@ -1184,13 +2265,14 @@ func addDomainModal(server, app string) actionModal {
 func setEnvModal(server, app string) actionModal {
 	return actionModal{
 		Title:   "Set env var",
-		Note:    "You'll enter the secret value privately in the next step.",
+		Note:    "Saves the secret privately without restarting. Restart the app when you're ready.",
 		Context: app + " · " + server,
-		Submit:  "Continue",
+		Submit:  "Save env",
 		Command: []string{"env", "set"},
 		Fixed:   []string{"--app", app, "--server", server},
 		Fields: []modalField{
 			{Label: "Variable name", Placeholder: "API_KEY"},
+			{Label: "Value", Kind: "password", Secret: true, Placeholder: "secret value", Hint: "Sent privately over stdin. Never shown in the command or logs."},
 			{Label: "Or .env file path", Placeholder: ".env.production", Flag: "file", Hint: "Imports every key from a local .env file."},
 		},
 	}
@@ -1212,8 +2294,12 @@ func backupScheduleModal(server, app string) actionModal {
 }
 
 func restoreBackupModal(b model.BackupView) actionModal {
+	return restoreSnapshotModal(b, b.LatestID)
+}
+
+func restoreSnapshotModal(b model.BackupView, id string) actionModal {
 	fields := []modalField{
-		{Label: "Backup ID", Value: b.LatestID, Flag: "to", Required: true},
+		{Label: "Backup ID", Value: id, Flag: "to", Required: true},
 		{Label: "Database", Value: b.Database, Flag: "db"},
 		{Label: "Backup key file", Placeholder: "~/.config/" + build.Name + "/backup.key", Flag: "key-file", Hint: "Optional. Leave empty to paste the key next."},
 	}
@@ -1327,13 +2413,15 @@ func execModal(server, app string) actionModal {
 func setPasswordModal(server, app, user string) actionModal {
 	return actionModal{
 		Title:   "Set password",
-		Note:    "Protect " + app + " with HTTP basic auth. You'll enter the password next.",
+		Note:    "Protect " + app + " with HTTP basic auth. Restart the app when you're ready.",
 		Context: app + " · " + server,
-		Submit:  "Continue",
+		Submit:  "Save password",
 		Command: []string{"password", "set"},
 		Fixed:   []string{"--app", app, "--server", server},
 		Fields: []modalField{
-			{Label: "Username", Placeholder: "moin", Value: user, Flag: "user", Hint: "Leave blank to use the default username."},
+			{Label: "Username", Placeholder: build.Name, Value: user, Flag: "user", Hint: "Leave blank to use the default username."},
+			{Label: "Password", Name: "password", Kind: "password", Secret: true, Required: true, Hint: "Sent privately over stdin. Never shown in the command or logs."},
+			{Label: "Confirm password", Kind: "password", Secret: true, Required: true, MatchField: "password"},
 		},
 	}
 }
@@ -1374,7 +2462,9 @@ func rollbackConfirm(server, app string, number int) confirmSpec {
 	return confirmSpec{
 		Title:  "Rollback to " + num,
 		Note:   "Replaces the live deploy of " + app + " with " + num + ".",
+		Tier:   "type",
 		Match:  num,
+		Danger: true,
 		Submit: "Rollback",
 		Args:   []string{"app", "rollback", "--to", num, "--app", app, "--server", server},
 	}
@@ -1384,7 +2474,7 @@ func stopAppConfirm(server, app string) confirmSpec {
 	return confirmSpec{
 		Title:  "Stop " + app,
 		Note:   app + " will go offline until you start it again.",
-		Match:  app,
+		Tier:   "simple",
 		Submit: "Stop app",
 		Args:   []string{"app", "stop", "--app", app, "--server", server},
 	}
@@ -1393,8 +2483,8 @@ func stopAppConfirm(server, app string) confirmSpec {
 func restartAppConfirm(server, app string) confirmSpec {
 	return confirmSpec{
 		Title:  "Restart " + app,
-		Note:   "Briefly restarts " + app + " with its current env vars and domains.",
-		Match:  app,
+		Note:   "Briefly restarts " + app + " with its current env vars, domains, and password.",
+		Tier:   "simple",
 		Submit: "Restart",
 		Args:   []string{"app", "restart", "--app", app, "--server", server},
 	}
@@ -1404,7 +2494,9 @@ func newBackupKeyConfirm(server string) confirmSpec {
 	return confirmSpec{
 		Title:  "New backup key",
 		Note:   "Generates a new backup key for " + server + ". Older backups can only be opened with the old key.",
+		Tier:   "type",
 		Match:  server,
+		Danger: true,
 		Submit: "Generate key",
 		Args:   []string{"backup", "set", "--new-key", "--server", server},
 	}
@@ -1414,19 +2506,26 @@ func removeAppConfirm(server, app string) confirmSpec {
 	return confirmSpec{
 		Title:  "Remove " + app,
 		Note:   "This deletes containers, images, env vars, and domains for " + app + ". Volumes and backups stay.",
+		Tier:   "type",
 		Match:  app,
+		Danger: true,
 		Submit: "Remove app",
 		Args:   []string{"app", "rm", "--app", app, "--server", server},
 	}
 }
 
-func removeServerConfirm(server string) confirmSpec {
-	return confirmSpec{
-		Title:  "Remove " + server,
-		Note:   "This removes " + server + " from this computer only. Running apps on the server are untouched.",
-		Match:  server,
-		Submit: "Remove server",
-		Args:   []string{"server", "rm", "--server", server},
+func removeServerModal(server string) actionModal {
+	return actionModal{
+		Title:   "Remove " + server,
+		Note:    "This removes " + server + " from this computer only. Running apps on the server are untouched.",
+		Submit:  "Remove server",
+		Danger:  true,
+		Confirm: server,
+		Command: []string{"server", "rm"},
+		Fixed:   []string{"--server", server},
+		Fields: []modalField{
+			{Label: "Force remove (apps still running or server gone)", Flag: "force", Kind: "checkbox"},
+		},
 	}
 }
 
@@ -1434,9 +2533,21 @@ func disconnectCloudConfirm(server string) confirmSpec {
 	return confirmSpec{
 		Title:  "Disconnect cloud",
 		Note:   "Stop monitoring and backing up " + server + " with " + build.Name + " cloud.",
+		Tier:   "type",
 		Match:  server,
+		Danger: true,
 		Submit: "Disconnect",
 		Args:   []string{"cloud", "disconnect", "--server", server},
+	}
+}
+
+func logoutCloudConfirm() confirmSpec {
+	return confirmSpec{
+		Title:  "Sign out of " + build.Name + " cloud",
+		Note:   "Signs this computer out. Your servers keep reporting.",
+		Tier:   "simple",
+		Submit: "Logout",
+		Args:   []string{"cloud", "logout"},
 	}
 }
 
@@ -1444,7 +2555,8 @@ func removeDomainConfirm(server, app, domain string) confirmSpec {
 	return confirmSpec{
 		Title:  "Remove domain",
 		Note:   domain + " will stop routing to " + app + ".",
-		Match:  domain,
+		Tier:   "simple",
+		Danger: true,
 		Submit: "Remove domain",
 		Args:   []string{"domain", "rm", domain, "--app", app, "--server", server},
 	}
@@ -1454,7 +2566,8 @@ func removeEnvConfirm(server, app, name string) confirmSpec {
 	return confirmSpec{
 		Title:  "Remove env var",
 		Note:   name + " will be deleted from " + app + ".",
-		Match:  name,
+		Tier:   "simple",
+		Danger: true,
 		Submit: "Remove",
 		Args:   []string{"env", "rm", name, "--app", app, "--server", server},
 	}
@@ -1464,7 +2577,8 @@ func removeKeyConfirm(server, target string) confirmSpec {
 	return confirmSpec{
 		Title:  "Remove SSH key",
 		Note:   target + " will lose root SSH access to " + server + ".",
-		Match:  target,
+		Tier:   "simple",
+		Danger: true,
 		Submit: "Remove key",
 		Args:   []string{"key", "rm", target, "--server", server},
 	}
@@ -1474,7 +2588,8 @@ func removeAlertConfirm(server string, index int, name string) confirmSpec {
 	return confirmSpec{
 		Title:  "Remove alert",
 		Note:   "Stop sending alerts from " + server + " to " + name + ".",
-		Match:  "remove",
+		Tier:   "simple",
+		Danger: true,
 		Submit: "Remove alert",
 		Args:   []string{"alert", "rm", strconv.Itoa(index), "--server", server},
 	}
@@ -1484,7 +2599,8 @@ func removeRegistryConfirm(server, registry string) confirmSpec {
 	return confirmSpec{
 		Title:  "Remove registry",
 		Note:   server + " will log out of " + registry + ".",
-		Match:  registry,
+		Tier:   "simple",
+		Danger: true,
 		Submit: "Remove",
 		Args:   []string{"registry", "rm", registry, "--server", server},
 	}
@@ -1494,7 +2610,8 @@ func removePasswordConfirm(server, app string) confirmSpec {
 	return confirmSpec{
 		Title:  "Remove password",
 		Note:   app + " will become accessible without HTTP basic auth.",
-		Match:  app,
+		Tier:   "simple",
+		Danger: true,
 		Submit: "Remove password",
 		Args:   []string{"password", "rm", "--app", app, "--server", server},
 	}
@@ -1504,10 +2621,101 @@ func removeFollowConfirm(server, app string) confirmSpec {
 	return confirmSpec{
 		Title:  "Stop following",
 		Note:   app + " will stop deploying automatically and its deploy key will be removed.",
-		Match:  app,
+		Tier:   "simple",
+		Danger: true,
 		Submit: "Stop following",
 		Args:   []string{"follow", "rm", "--app", app, "--server", server},
 	}
+}
+
+func removeNetworkConfirm(server, app, network string) confirmSpec {
+	return confirmSpec{
+		Title:  "Remove from network",
+		Note:   "Take " + app + " off " + network + " on " + server + ".",
+		Tier:   "simple",
+		Danger: true,
+		Submit: "Remove",
+		Args:   []string{"network", "rm", network, "--app", app, "--server", server},
+	}
+}
+
+func backupsRefreshURL(refreshURL, lazyURL string) string {
+	if refreshURL != "" {
+		return refreshURL
+	}
+	if lazyURL != "" {
+		return lazyURL
+	}
+	return "/partials/backups"
+}
+
+func backupFilterPills(snaps []model.SnapshotView) templ.Component {
+	if len(snaps) == 0 {
+		return nil
+	}
+	return backupFilterPillsView(snaps)
+}
+
+func backupScheduleText(every, keep string) string {
+	switch {
+	case every != "" && keep != "":
+		return "Every " + every + ", kept " + keep
+	case every != "":
+		return "Every " + every
+	case keep != "":
+		return "Kept " + keep
+	default:
+		return ""
+	}
+}
+
+func serverOfflineMessage(srv model.ServerView) string {
+	if srv.Error != "" {
+		return srv.Error
+	}
+	return "Server is offline."
+}
+
+func findCloudServer(servers []model.CloudServerView, name string) (model.CloudServerView, bool) {
+	if name == "" {
+		return model.CloudServerView{}, false
+	}
+	for _, srv := range servers {
+		if srv.Name == name {
+			return srv, true
+		}
+	}
+	return model.CloudServerView{}, false
+}
+
+func filterCloudOutages(outages []model.CloudOutageView, server string) []model.CloudOutageView {
+	var out []model.CloudOutageView
+	for _, o := range outages {
+		if o.Server == server {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+func filterCloudBackups(backups []model.CloudBackupView, server string) []model.CloudBackupView {
+	var out []model.CloudBackupView
+	for _, b := range backups {
+		if b.Server == server {
+			out = append(out, b)
+		}
+	}
+	return out
+}
+
+func cloudRefreshURL(lazyURL, selected string) string {
+	if lazyURL != "" {
+		return lazyURL
+	}
+	if selected != "" {
+		return "/partials/cloud?server=" + url.QueryEscape(selected)
+	}
+	return "/partials/cloud"
 }
 
 func activeRunID(run *model.RunSnapshot) string {
@@ -1535,6 +2743,139 @@ func appState(app model.AppView) components.State {
 	}
 }
 
+func backupDotState(b model.BackupView) components.State {
+	switch {
+	case b.Error != "" || b.CheckError != "":
+		return components.StateFailed
+	case b.Count == 0 && b.LatestAgo == "":
+		return components.StateWaiting
+	case b.CheckedAgo != "":
+		return components.StateLive
+	default:
+		return components.StateDone
+	}
+}
+
+func backupTitle(b model.BackupView) string {
+	if b.Database != "" {
+		return b.App + " · " + b.Database
+	}
+	return b.App
+}
+
+func countSnapTarget(snaps []model.SnapshotView, target string) int {
+	n := 0
+	for _, s := range snaps {
+		if s.Target == target || s.Target == "both" {
+			n++
+		}
+	}
+	return n
+}
+
+func cloudPlanLabel(c model.CloudView) string {
+	if c.TrialDaysLeft > 0 {
+		return "Trial, " + strconv.Itoa(c.TrialDaysLeft) + " days left"
+	}
+	if c.Plan != "" {
+		return c.Plan
+	}
+	if c.Status != "" {
+		return c.Status
+	}
+	return "active"
+}
+
+func cloudPlanShort(c model.CloudView) string {
+	if c.TrialDaysLeft > 0 {
+		return strconv.Itoa(c.TrialDaysLeft) + "d trial"
+	}
+	if c.Plan != "" {
+		return c.Plan
+	}
+	return "active"
+}
+
+func cloudOutageTarget(o model.CloudOutageView) string {
+	if o.Domain != "" {
+		return o.Domain + " (" + o.Server + ")"
+	}
+	return o.Server
+}
+
+func cloudOutageWhen(o model.CloudOutageView) string {
+	if o.StartedAt.IsZero() {
+		return ""
+	}
+	if !o.Active && o.EndedAt != nil && !o.EndedAt.IsZero() {
+		return human.Duration(o.EndedAt.Sub(o.StartedAt)) + " · " + human.Ago(*o.EndedAt, time.Now())
+	}
+	return human.Ago(o.StartedAt, time.Now())
+}
+
+func cloudStorageUsed(c model.CloudView) int64 {
+	if c.StorageBytes > 0 {
+		return c.StorageBytes
+	}
+	return c.Storage
+}
+
+func cloudStorageLimit(c model.CloudView) int64 {
+	if c.StorageLimitBytes > 0 {
+		return c.StorageLimitBytes
+	}
+	return c.StorageLimit
+}
+
+func cloudDomainNote(d model.CloudDomainView) string {
+	checked := d.Checked
+	if checked == "" && !d.CheckedAt.IsZero() {
+		checked = human.Ago(d.CheckedAt, time.Now())
+	}
+	label := d.State
+	if d.OK {
+		if d.StatusCode > 0 {
+			label = strconv.Itoa(d.StatusCode)
+		} else if label == "" {
+			label = "up"
+		}
+	} else {
+		if label == "" {
+			if d.StatusCode > 0 {
+				label = "HTTP " + strconv.Itoa(d.StatusCode)
+			} else {
+				label = "down"
+			}
+		} else if d.StatusCode > 0 && !strings.Contains(label, strconv.Itoa(d.StatusCode)) {
+			label += " (" + strconv.Itoa(d.StatusCode) + ")"
+		}
+	}
+	if checked != "" {
+		if label == "" {
+			return checked
+		}
+		return label + " · " + checked
+	}
+	return label
+}
+
+func cloudServerState(s model.CloudServerView) string {
+	if s.State != "" {
+		return s.State
+	}
+	if s.Reported != "" {
+		return "last report " + s.Reported
+	}
+	return "connected"
+}
+
+func cloudBackupAgo(b model.CloudBackupView) string {
+	if b.At.IsZero() {
+		return ""
+	}
+	return human.Ago(b.At, time.Now())
+}
+
 func deployState(d model.DeployView) components.State {
 	switch {
 	case d.Live:
@@ -1546,48 +2887,6 @@ func deployState(d model.DeployView) components.State {
 	default:
 		return components.StateDone
 	}
-}
-
-func runningApps(apps []model.AppView) int {
-	n := 0
-	for _, a := range apps {
-		if a.Running {
-			n++
-		}
-	}
-	return n
-}
-
-func hardNeeds(needs []model.NeedView) int {
-	n := 0
-	for _, need := range needs {
-		if !need.Soft {
-			n++
-		}
-	}
-	return n
-}
-
-func serverSummaryNote(srv model.ServerView) string {
-	if !srv.Online {
-		return ""
-	}
-	ssh := "Tailscale SSH"
-	if srv.PublicSSH {
-		ssh = "Public SSH"
-	}
-	return srv.Version + " · " + ssh
-}
-
-func appSummaryNote(app model.AppView) string {
-	note := app.Server
-	if app.Deploy > 0 {
-		note += " · v" + strconv.Itoa(app.Deploy)
-	}
-	if app.Catalog != "" {
-		note += " · " + app.Catalog
-	}
-	return note
 }
 
 func keyTarget(k model.KeyView) string {
@@ -1608,15 +2907,117 @@ func networkSummary(n model.NetworkView) string {
 	return s
 }
 
-func networkNames(list []model.NetworkView) string {
-	s := ""
-	for i, n := range list {
-		if i > 0 {
-			s += ", "
-		}
-		s += n.Name
+type subTabItem struct {
+	id    string
+	label string
+}
+
+func appSubTabItems() []subTabItem {
+	return []subTabItem{
+		{id: "overview", label: "Overview"},
+		{id: "env", label: "Env"},
+		{id: "domains", label: "Domains"},
+		{id: "backups", label: "Backups"},
+		{id: "deploys", label: "Deploys"},
+		{id: "settings", label: "Settings"},
 	}
-	return s
+}
+
+func serverSubTabItems() []subTabItem {
+	return []subTabItem{
+		{id: "overview", label: "Overview"},
+		{id: "access", label: "Access"},
+		{id: "settings", label: "Settings"},
+	}
+}
+
+func NormalizeAppSubTab(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "env", "domains", "backups", "deploys", "settings":
+		return strings.ToLower(strings.TrimSpace(raw))
+	default:
+		return "overview"
+	}
+}
+
+func NormalizeServerSubTab(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "access", "settings":
+		return strings.ToLower(strings.TrimSpace(raw))
+	default:
+		return "overview"
+	}
+}
+
+func appSubTabLabel(id string) string {
+	for _, item := range appSubTabItems() {
+		if item.id == id {
+			return item.label
+		}
+	}
+	return "Overview"
+}
+
+func serverSubTabLabel(id string) string {
+	for _, item := range serverSubTabItems() {
+		if item.id == id {
+			return item.label
+		}
+	}
+	return "Overview"
+}
+
+func hasPending(app model.AppView) bool {
+	return app.PendingCount > 0 || app.NeedsRestart || len(app.PendingChanges) > 0
+}
+
+func restartButtonLabel(app model.AppView) string {
+	if app.PendingCount > 0 {
+		return "Restart · " + strconv.Itoa(app.PendingCount)
+	}
+	return "Restart · pending"
+}
+
+func pendingHeaderLine(app model.AppView) string {
+	if len(app.PendingChanges) > 0 {
+		return "Pending changes: " + strings.Join(app.PendingChanges, ", ")
+	}
+	return "Pending changes"
+}
+
+func pendingBadgeLabel(app model.AppView) string {
+	if app.PendingCount > 0 {
+		return strconv.Itoa(app.PendingCount) + " pending"
+	}
+	return "pending"
+}
+
+func pendingAttr(app model.AppView) string {
+	if !hasPending(app) {
+		return ""
+	}
+	return pendingBadgeLabel(app)
+}
+
+func safeWebURL(raw string) string {
+	if strings.HasPrefix(raw, "https://") || strings.HasPrefix(raw, "http://") {
+		return raw
+	}
+	return ""
+}
+
+func backupsURL(server, app, db string) string {
+	q := url.Values{}
+	if server != "" {
+		q.Set("server", server)
+	}
+	if app != "" {
+		q.Set("app", app)
+	}
+	if db != "" {
+		q.Set("db", db)
+	}
+	return "/backups?" + q.Encode()
 }
 
 func followLabel(f model.FollowView) string {
@@ -1628,4 +3029,25 @@ func followLabel(f model.FollowView) string {
 	default:
 		return "off"
 	}
+}
+
+func serverItemMeta(srv model.ServerView) string {
+	if !srv.Online {
+		return "offline"
+	}
+	return srv.Version
+}
+
+func serverState(srv model.ServerView) string {
+	if srv.Online {
+		return string(components.StateLive)
+	}
+	return string(components.StateFailed)
+}
+
+func appDeployLabel(app model.AppView) string {
+	if app.Deploy > 0 {
+		return "v" + strconv.Itoa(app.Deploy)
+	}
+	return ""
 }

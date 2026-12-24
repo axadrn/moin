@@ -16,7 +16,7 @@ var domainThing = Thing{Name: "domain", Does: "The domains of the apps", Actions
 		{"service", "<service>", "the service it reaches, the main one when left out"},
 		flagApp, flagServer,
 	}, Run: changeDomain("add")},
-	{Name: "rm", Args: "<domain>", Asks: []Ask{{"Which domain?", ""}}, Needs: []string{"app", "server"}, Does: "Remove one", Flags: []Flag{flagApp, flagServer, flagYes}, Run: changeDomain("rm")},
+	{Name: "rm", Args: "<domain>", Asks: []Ask{{"Which domain?", ""}}, Needs: []string{"app", "server"}, Confirm: "simple", Does: "Remove one", Flags: []Flag{flagApp, flagServer, flagYes}, Run: changeDomain("rm")},
 }}
 
 func domains(ctx context.Context, c *Call) error {
@@ -79,20 +79,22 @@ func changeDomain(verb string) func(context.Context, *Call) error {
 			if service != "" {
 				command = append(command, service)
 			}
-			result, err := streamDeploy(ctx, server, command, nil, stdout, "starting "+app+" with its domains")
-			if err != nil {
+			var result daemon.Result
+			if err := sshJSON(ctx, server, command, nil, &result); err != nil {
 				return err
 			}
 			if verb == "rm" {
-				done(stdout, "%s no longer answers on %s", app, domain)
+				done(stdout, "Saved. %s will stop answering on %s", app, domain)
+				hint(stdout, "Restart "+app+" to apply:", build.Name+" app restart --app "+app+" --server "+server)
 				return nil
 			}
 			if service != "" {
-				done(stdout, "%s answers on https://%s, its service %s", app, domain, service)
+				done(stdout, "Saved. %s will answer on https://%s (service %s)", app, domain, service)
 			} else {
-				done(stdout, "%s answers on https://%s", app, domain)
+				done(stdout, "Saved. %s will answer on https://%s", app, domain)
 			}
 			note(stdout, dnsLine(domain, server, result.PublicAddresses))
+			hint(stdout, "Restart "+app+" to apply:", build.Name+" app restart --app "+app+" --server "+server)
 			return nil
 		})
 	}

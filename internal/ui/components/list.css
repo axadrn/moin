@@ -1,0 +1,181 @@
+@layer moin-components {
+  .moin-list {
+    --item-edge: var(--space-5);
+    display: flex;
+    flex-direction: column;
+  }
+
+  .moin-item {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    width: 100%;
+    min-height: var(--row);
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--item-edge);
+    border: 0;
+    background: none;
+    text-align: left;
+    outline: none;
+  }
+  .moin-item::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: var(--item-edge);
+    right: var(--item-edge);
+    height: 1px;
+    background: var(--border);
+  }
+  .moin-item:first-child::before { display: none; }
+  .moin-list > .moin-item:nth-child(1 of .moin-item:not([hidden]))::before { display: none; }
+  .moin-item:has(> [data-lead])::before { left: calc(var(--item-edge) + 3rem); }
+  .moin-item::after {
+    content: "";
+    position: absolute;
+    inset: var(--inset);
+    z-index: -1;
+    border-radius: var(--lit);
+    transition: background-color var(--fast) var(--ease);
+  }
+  .moin-item,
+  .moin-expand > summary {
+    --lit: max(0px, calc(var(--radius-lg) - 2 * var(--inset)));
+  }
+  .moin-item[data-control] { flex-wrap: wrap; }
+  :is(a, button, label).moin-item { cursor: pointer; }
+  :is(a, button, label).moin-item:is(:hover, :focus-visible)::after,
+  a.moin-item[aria-current]::after,
+  label.moin-item:is(:has(:checked), :has(:focus-visible))::after {
+    background: var(--hover);
+  }
+  :is(a, button, label).moin-item:active::after {
+    background: var(--active);
+  }
+  :is(a, button, label).moin-item:is(:hover, :focus-visible)::before,
+  :is(a, button, label).moin-item:is(:hover, :focus-visible) + :is(.moin-item, .moin-expand)::before,
+  a.moin-item[aria-current]::before,
+  a.moin-item[aria-current] + :is(.moin-item, .moin-expand)::before,
+  label.moin-item:is(:has(:checked), :has(:focus-visible))::before,
+  label.moin-item:is(:has(:checked), :has(:focus-visible)) + :is(.moin-item, .moin-expand)::before {
+    opacity: 0;
+  }
+  button.moin-item[data-danger] { color: var(--failed-text); }
+  label.moin-item input:is([type="radio"], [type="checkbox"]) { position: absolute; opacity: 0; pointer-events: none; }
+
+  .moin-item-text { flex: 1; min-width: 0; }
+  .moin-item-name {
+    display: block;
+    overflow: hidden;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .moin-item-note {
+    display: block;
+    overflow: hidden;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: var(--muted-foreground);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .moin-list[data-wrap] :is(.moin-item-name, .moin-item-note) { white-space: normal; text-wrap: pretty; }
+  .moin-item-value {
+    flex: none;
+    max-width: 50%;
+    overflow: hidden;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .moin-chevron,
+  .moin-out {
+    flex: none;
+    width: 1rem;
+    height: 1rem;
+    background: var(--muted-foreground);
+    -webkit-mask: url("../icons/chevron-right.svg") center / contain no-repeat;
+    mask: url("../icons/chevron-right.svg") center / contain no-repeat;
+  }
+  .moin-out {
+    -webkit-mask-image: url("../icons/external.svg");
+    mask-image: url("../icons/external.svg");
+  }
+
+  .moin-item > [data-lead] { display: flex; flex: none; }
+
+  .moin-expand { position: relative; }
+  .moin-expand::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: var(--item-edge, var(--space-5));
+    right: var(--item-edge, var(--space-5));
+    height: 1px;
+    background: var(--border);
+  }
+  .moin-expand > summary {
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    min-height: var(--row);
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-3) var(--item-edge, var(--space-5));
+    font-weight: 500;
+    list-style: none;
+    outline: none;
+    cursor: pointer;
+  }
+  .moin-expand > summary::-webkit-details-marker { display: none; }
+  .moin-expand > summary::after {
+    content: "";
+    position: absolute;
+    inset: var(--inset);
+    z-index: -1;
+    border-radius: var(--lit);
+  }
+  .moin-expand > summary:is(:hover, :focus-visible)::after {
+    background: var(--hover);
+  }
+  .moin-expand > summary .moin-chevron { transition: rotate var(--fast) var(--ease); }
+  .moin-expand[open] > summary .moin-chevron { rotate: 90deg; }
+  .moin-expand > div > .moin-item:first-child::before { display: block; }
+
+  .moin-expand[data-quiet] { color: var(--muted-foreground); }
+  .moin-expand[data-quiet]::before,
+  .moin-expand[data-quiet] > summary::after { display: none; }
+  .moin-expand[data-quiet] > summary {
+    display: inline-flex;
+    max-width: 100%;
+    min-height: 0;
+    gap: var(--space-1);
+    padding: var(--space-1) 0;
+    font-weight: inherit;
+  }
+  .moin-expand[data-quiet] > summary .moin-item-name { font-weight: inherit; }
+  .moin-expand[data-quiet] > summary:is(:hover, :focus-visible) { color: var(--foreground); }
+  .moin-list > .moin-expand:first-child::before { display: none; }
+  .moin-expand:has(> summary:is(:hover, :focus-visible))::before,
+  .moin-expand:has(> summary:is(:hover, :focus-visible)) > div > .moin-item:first-child::before,
+  .moin-expand:not([open]):has(> summary:is(:hover, :focus-visible)) + :is(.moin-expand, .moin-item)::before,
+  .moin-expand[open]:has(> div > :is(a, button, label).moin-item:last-child:is(:hover, :focus-visible)) + :is(.moin-expand, .moin-item)::before {
+    opacity: 0;
+  }
+
+  .moin-card > .moin-list {
+    --item-edge: calc(var(--pad) - var(--inset));
+    margin-inline: calc(var(--inset) - var(--pad));
+  }
+  .moin-card > .moin-list:first-child { margin-block-start: calc(var(--inset) - var(--pad)); }
+  .moin-card > .moin-list:last-child { margin-block-end: calc(var(--inset) - var(--pad)); }
+  .moin-card[data-flush] > .moin-list { margin-inline: var(--inset); }
+
+  .moin-grid > .moin-card:has(> .moin-list:only-child) { align-self: start; }
+}

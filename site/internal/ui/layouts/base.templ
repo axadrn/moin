@@ -1,0 +1,87 @@
+package layouts
+
+import (
+	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/ui/components"
+	"github.com/axadrn/moin/site/internal/middleware"
+	"github.com/axadrn/moin/site/internal/model"
+)
+
+type SEOProps struct {
+	Title        string
+	Description  string
+	Path         string
+	NoIndex      bool
+	MarkdownPath string
+}
+
+templ Base(props ...SEOProps) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="UTF-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+			if len(props) > 0 {
+				@seo(props[0])
+			} else {
+				<title>{ build.Name }</title>
+			}
+			<link rel="icon" href="/favicon.ico" sizes="32x32"/>
+			<link rel="icon" href={ components.AssetURL("/assets/img/favicon.svg") } type="image/svg+xml"/>
+			<link rel="apple-touch-icon" href={ components.AssetURL("/assets/img/apple-touch-icon.png") }/>
+			<link rel="manifest" href={ components.AssetURL("/assets/manifest.json") }/>
+			<link rel="preload" href={ components.AssetURL("/assets/components/fonts/geist/geist-variable.woff2") } as="font" type="font/woff2" crossorigin/>
+			<link href={ components.AssetURL("/assets/components/css/components.css") } rel="stylesheet"/>
+			<link href={ components.AssetURL("/assets/css/site.css") } rel="stylesheet"/>
+			<meta name="htmx-config" content={ `{"inlineScriptNonce":"` + templ.GetNonce(ctx) + `"}` }/>
+			<script nonce={ templ.GetNonce(ctx) } src={ components.AssetURL("/assets/js/htmx-4.0.0.min.js") }></script>
+			<script defer nonce={ templ.GetNonce(ctx) } src={ components.AssetURL("/assets/components/js/components.js") }></script>
+			<script defer nonce={ templ.GetNonce(ctx) } src={ components.AssetURL("/assets/js/site.js") }></script>
+			<script type="speculationrules" nonce={ templ.GetNonce(ctx) }>
+				{"prefetch":[{"where":{"and":[{"href_matches":"/*"},{"not":{"href_matches":"/*\\?*"}}]},"eagerness":"moderate"}]}
+			</script>
+			@components.ThemeScript()
+			@Analytics()
+		</head>
+		<body>
+			{ children... }
+		</body>
+	</html>
+}
+
+templ seo(props SEOProps) {
+	{{ cfg := middleware.RenderConfig(ctx) }}
+	{{ baseURL := cfg.AppURL }}
+	{{ appName := build.Name }}
+	{{ appTagline := model.Tagline }}
+	{{ fullTitle := props.Title + " · " + appName }}
+	<title>{ fullTitle }</title>
+	<meta name="description" content={ props.Description }/>
+	<meta name="author" content={ appName }/>
+	if props.NoIndex {
+		<meta name="robots" content="noindex, nofollow"/>
+	} else {
+		<meta name="robots" content="index, follow"/>
+	}
+	<link rel="canonical" href={ baseURL + props.Path }/>
+	<link rel="describedby" href="/llms.txt"/>
+	if props.MarkdownPath != "" {
+		<link rel="alternate" type="text/markdown" href={ props.MarkdownPath }/>
+	}
+	<meta property="og:title" content={ fullTitle }/>
+	<meta property="og:description" content={ props.Description }/>
+	<meta property="og:type" content="website"/>
+	<meta property="og:url" content={ baseURL + props.Path }/>
+	<meta property="og:site_name" content={ appName }/>
+	<meta property="og:image" content={ baseURL + components.AssetURL("/assets/img/og.png") }/>
+	<meta property="og:image:width" content="1200"/>
+	<meta property="og:image:height" content="630"/>
+	<meta property="og:image:alt" content={ appName + ": " + appTagline }/>
+	<meta name="twitter:card" content="summary_large_image"/>
+	<meta name="twitter:title" content={ fullTitle }/>
+	<meta name="twitter:description" content={ props.Description }/>
+	<meta name="twitter:image" content={ baseURL + components.AssetURL("/assets/img/og.png") }/>
+	<meta name="twitter:image:alt" content={ appName + ": " + appTagline }/>
+	<meta name="theme-color" content="#f6f4ef" media="(prefers-color-scheme: light)"/>
+	<meta name="theme-color" content="#141413" media="(prefers-color-scheme: dark)"/>
+}

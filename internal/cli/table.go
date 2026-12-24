@@ -14,6 +14,7 @@ type Action struct {
 	Asks      []Ask                                    `json:"asks,omitempty"`
 	Needs     []string                                 `json:"needs,omitempty"`
 	Reads     bool                                     `json:"reads,omitempty"`
+	Confirm   string                                   `json:"confirm,omitempty"`
 	AnyServer bool                                     `json:"-"`
 	Does      string                                   `json:"does"`
 	Flags     []Flag                                   `json:"flags,omitempty"`

@@ -1,0 +1,55 @@
+@layer moin-components {
+  .moin-toc {
+    display: none;
+  }
+  @media (min-width: 76rem) {
+    .moin-toc {
+      display: block;
+      position: sticky;
+      top: 5.75rem;
+      min-width: 0;
+      max-height: calc(100dvh - 8rem);
+      overflow-y: auto;
+      scrollbar-width: none;
+    }
+    .moin-toc::-webkit-scrollbar {
+      display: none;
+    }
+  }
+  .moin-toc-title {
+    margin-block-end: var(--space-3);
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 600;
+  }
+  .moin-toc-list {
+    display: flex;
+    flex-direction: column;
+    border-inline-start: 2px solid var(--border);
+  }
+  .moin-toc-link {
+    display: block;
+    margin-inline-start: -2px;
+    padding-block: 0.3125rem;
+    padding-inline: var(--space-3) 0;
+    border-inline-start: 2px solid transparent;
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+    font-weight: 400;
+    text-decoration: none;
+    outline: none;
+    transition: color var(--fast) var(--ease), border-color var(--fast) var(--ease);
+  }
+  .moin-toc-link:hover {
+    color: var(--foreground);
+  }
+  .moin-toc-link:focus-visible {
+    box-shadow: var(--focus);
+  }
+  .moin-toc-link[aria-current="location"] {
+    border-inline-start-color: var(--foreground);
+    color: var(--foreground);
+  }
+}

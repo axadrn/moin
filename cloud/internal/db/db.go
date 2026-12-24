@@ -26,6 +26,7 @@ func Open(path string) (*sql.DB, error) {
 	if err != nil {
 		return nil, err
 	}
+	database.SetMaxOpenConns(1)
 	if err := migrate(database); err != nil {
 		database.Close()
 		return nil, fmt.Errorf("%s: %w", path, err)
@@ -62,7 +63,7 @@ func migrate(database *sql.DB) error {
 	return nil
 }
 
-func run(database *sql.DB, text string, number int) error {
+func run(database *sql.DB, text string, number int) (err error) {
 	ctx := context.Background()
 	conn, err := database.Conn(ctx)
 	if err != nil {
@@ -72,6 +73,11 @@ func run(database *sql.DB, text string, number int) error {
 	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
 		return err
 	}
+	defer func() {
+		if _, fkErr := conn.ExecContext(ctx, "PRAGMA foreign_keys = ON"); fkErr != nil && err == nil {
+			err = fkErr
+		}
+	}()
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -90,9 +96,5 @@ func run(database *sql.DB, text string, number int) error {
 	if _, err := tx.ExecContext(ctx, "PRAGMA user_version = "+strconv.Itoa(number)); err != nil {
 		return err
 	}
-	if err := tx.Commit(); err != nil {
-		return err
-	}
-	_, err = conn.ExecContext(ctx, "PRAGMA foreign_keys = ON")
-	return err
+	return tx.Commit()
 }

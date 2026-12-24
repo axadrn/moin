@@ -16,7 +16,13 @@ func TestSessionList(t *testing.T) {
 	if _, err := s.db.Exec(`UPDATE sessions SET last_used = ? WHERE user_id = ?`, time.Now().Add(-time.Hour).Unix(), space.OwnerID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SessionWorkspace(browser); err != nil {
+	if _, err := s.SessionWorkspace(browser, "cli"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("browser token accepted as cli: %v", err)
+	}
+	if _, err := s.SessionWorkspace(cli, "browser"); !errors.Is(err, ErrNotFound) {
+		t.Errorf("cli token accepted as browser: %v", err)
+	}
+	if _, err := s.SessionWorkspace(browser, "browser"); err != nil {
 		t.Fatal(err)
 	}
 	sessions, err := s.Sessions(space.OwnerID, browser)
@@ -32,22 +38,22 @@ func TestSessionList(t *testing.T) {
 	if err := s.EndSessionOf(other.OwnerID, sessions[1].ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SessionWorkspace(cli); err != nil {
+	if _, err := s.SessionWorkspace(cli, "cli"); err != nil {
 		t.Errorf("another user signed the CLI out: %v", err)
 	}
 	if err := s.EndSessionOf(space.OwnerID, sessions[1].ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SessionWorkspace(cli); !errors.Is(err, ErrNotFound) {
+	if _, err := s.SessionWorkspace(cli, "cli"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("the CLI signed out: %v", err)
 	}
 	if err := s.EndSessions(space.OwnerID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SessionWorkspace(browser); !errors.Is(err, ErrNotFound) {
+	if _, err := s.SessionWorkspace(browser, "browser"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("the browser after sign out everywhere: %v", err)
 	}
-	if _, err := s.SessionWorkspace(stranger); err != nil {
+	if _, err := s.SessionWorkspace(stranger, "browser"); err != nil {
 		t.Errorf("another user's session: %v", err)
 	}
 }

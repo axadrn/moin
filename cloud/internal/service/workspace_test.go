@@ -50,23 +50,23 @@ func TestSessions(t *testing.T) {
 	if err := s.db.QueryRow(`SELECT token_hash FROM sessions`).Scan(&stored); err != nil || stored == token || stored != hash(token) {
 		t.Errorf("stored %q for token %q", stored, token)
 	}
-	if got, err := s.SessionWorkspace(token); err != nil || got.ID != space.ID {
+	if got, err := s.SessionWorkspace(token, "browser"); err != nil || got.ID != space.ID {
 		t.Errorf("session = %+v, %v", got, err)
 	}
-	if _, err := s.SessionWorkspace("wrong"); !errors.Is(err, ErrNotFound) {
+	if _, err := s.SessionWorkspace("wrong", "browser"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a wrong token: %v", err)
 	}
 	if _, err := s.db.Exec(`UPDATE sessions SET expires = ?`, time.Now().Add(-time.Second).Unix()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SessionWorkspace(token); !errors.Is(err, ErrNotFound) {
+	if _, err := s.SessionWorkspace(token, "browser"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("an old session: %v", err)
 	}
 	token, _ = s.StartSession(space.OwnerID, "cli")
 	if err := s.EndSession(token); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SessionWorkspace(token); !errors.Is(err, ErrNotFound) {
+	if _, err := s.SessionWorkspace(token, "cli"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a session signed out: %v", err)
 	}
 }
@@ -114,7 +114,7 @@ func TestCLILogin(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if space, err := s.SessionWorkspace(token); err != nil || space.Mail != "ada@example.com" {
+	if space, err := s.SessionWorkspace(token, "cli"); err != nil || space.Mail != "ada@example.com" {
 		t.Errorf("session = %+v, %v", space, err)
 	}
 	if _, err := s.FinishCLILogin(secret); !errors.Is(err, ErrNotFound) {
@@ -170,7 +170,7 @@ func TestDeleteWorkspace(t *testing.T) {
 	if err := s.DeleteWorkspace(space.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.SessionWorkspace(session); !errors.Is(err, ErrNotFound) {
+	if _, err := s.SessionWorkspace(session, "browser"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("session: %v", err)
 	}
 	if _, _, err := s.ServerByToken(token); !errors.Is(err, ErrNotFound) {

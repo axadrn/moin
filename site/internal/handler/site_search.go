@@ -1,0 +1,37 @@
+package handler
+
+import (
+	"net/http"
+	"strings"
+
+	"github.com/axadrn/moin/site/internal/model"
+	"github.com/axadrn/moin/site/internal/service"
+	"github.com/axadrn/moin/site/internal/ui/pages"
+)
+
+const siteHits = 20
+
+type SiteSearchHandler struct {
+	docs    *service.Docs
+	catalog []model.CatalogEntry
+}
+
+func NewSiteSearchHandler(docs *service.Docs, entries []model.CatalogEntry) *SiteSearchHandler {
+	return &SiteSearchHandler{docs: docs, catalog: entries}
+}
+
+func (h *SiteSearchHandler) Search(w http.ResponseWriter, r *http.Request) {
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	groups, err := h.docs.Groups()
+	if err != nil {
+		renderError(w, "search unavailable", err)
+		return
+	}
+	hits := pages.FindSite(groups, h.catalog, query, siteHits)
+	w.Header().Add("Vary", "HX-Request")
+	if isAction(r) {
+		render(w, r, pages.SiteSearchOptions(query, hits))
+		return
+	}
+	render(w, r, pages.SearchPage(query, hits))
+}

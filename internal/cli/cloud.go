@@ -25,8 +25,9 @@ import (
 
 var cloudThing = Thing{Name: "cloud", Does: "Servers that report to " + cloudName, Actions: []Action{
 	{Reads: true, Does: "Which servers report to " + cloudName + ". Your plan", Flags: []Flag{flagJSON}, Run: cloudList},
+	{Name: "billing", Does: "Open billing or subscribe in the browser", Flags: []Flag{flagNoOpen, flagJSON}, Run: cloudBilling},
 	{Name: "connect", Needs: []string{"server"}, Does: "The server reports to " + cloudName + ". Signs you in", Flags: []Flag{flagServer}, Run: cloudConnect},
-	{Name: "disconnect", Needs: []string{"server"}, AnyServer: true, Does: "It no longer does", Flags: []Flag{flagServer, flagYes}, Run: cloudDisconnect},
+	{Name: "disconnect", Needs: []string{"server"}, Confirm: "type", AnyServer: true, Does: "It no longer does", Flags: []Flag{flagServer, flagYes}, Run: cloudDisconnect},
 	{Name: "logout", Does: "Sign this computer out of " + cloudName, Run: cloudLogout},
 }}
 
@@ -120,13 +121,28 @@ func (session cloudSession) call(ctx context.Context, method, path string, body,
 		return response.StatusCode, errSessionEnded
 	case response.StatusCode/100 != 2:
 		answer, _ := io.ReadAll(io.LimitReader(response.Body, 300))
-		return response.StatusCode, fmt.Errorf("%s answered HTTP %d: %s", cloudName, response.StatusCode, strings.TrimSpace(string(answer)))
+		text := strings.TrimSpace(string(answer))
+		if isHTMLResponse(response.Header.Get("Content-Type"), text) {
+			if response.StatusCode == http.StatusNotFound {
+				return response.StatusCode, fmt.Errorf("%s answered HTTP 404 (update %s if this command is new)", cloudName, cloudName)
+			}
+			return response.StatusCode, fmt.Errorf("%s answered HTTP %d", cloudName, response.StatusCode)
+		}
+		return response.StatusCode, fmt.Errorf("%s answered HTTP %d: %s", cloudName, response.StatusCode, text)
 	case out != nil && response.StatusCode != http.StatusAccepted && response.StatusCode != http.StatusNoContent:
 		if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(out); err != nil {
 			return response.StatusCode, fmt.Errorf("%s answered something else than JSON: %w", cloudName, err)
 		}
 	}
 	return response.StatusCode, nil
+}
+
+func isHTMLResponse(contentType, body string) bool {
+	if strings.Contains(strings.ToLower(contentType), "text/html") {
+		return true
+	}
+	lower := strings.ToLower(strings.TrimSpace(body))
+	return strings.HasPrefix(lower, "<!") || strings.HasPrefix(lower, "<html")
 }
 
 func cloudCall(ctx context.Context, stdin io.Reader, stdout io.Writer, method, path string, body, out any) (int, error) {
@@ -191,29 +207,111 @@ func cloudSignIn(ctx context.Context, stdout io.Writer) (cloudSession, error) {
 }
 
 func openBrowser(address string) {
-	opener := "xdg-open"
-	if runtime.GOOS == "darwin" {
-		opener = "open"
+	if !strings.HasPrefix(address, "https://") && !strings.HasPrefix(address, "http://") {
+		return
 	}
-	command := exec.Command(opener, address)
+	if os.Getenv("SSH_CONNECTION") != "" {
+		return
+	}
+	var command *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		command = exec.Command("open", address)
+	case "windows":
+		command = exec.Command("rundll32", "url.dll,FileProtocolHandler", address)
+	default:
+		if os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
+			return
+		}
+		command = exec.Command("xdg-open", address)
+	}
 	if command.Start() == nil {
 		go func() { _ = command.Wait() }()
 	}
 }
 
+func cloudBilling(ctx context.Context, c *Call) error {
+	if len(c.Args) > 0 {
+		return c.wrong()
+	}
+	stdout := c.Stdout
+	session, err := loadCloudSession()
+	if err != nil {
+		return err
+	}
+	var answer struct {
+		URL string `json:"url"`
+	}
+	if _, err := session.call(ctx, http.MethodPost, "/api/cloud/billing", nil, &answer); err != nil {
+		return err
+	}
+	if !strings.HasPrefix(answer.URL, "https://") && !strings.HasPrefix(answer.URL, "http://") {
+		return fmt.Errorf("%s returned an invalid billing URL", cloudName)
+	}
+	if c.JSON() {
+		return printJSON(stdout, answer)
+	}
+	fmt.Fprintln(stdout, answer.URL)
+	if !c.On("no-open") {
+		openBrowser(answer.URL)
+	}
+	return nil
+}
+
+type cloudOutage struct {
+	Server    string     `json:"server"`
+	Domain    string     `json:"domain,omitempty"`
+	Reason    string     `json:"reason,omitempty"`
+	StartedAt time.Time  `json:"started_at"`
+	EndedAt   *time.Time `json:"ended_at,omitempty"`
+	Active    bool       `json:"active"`
+}
+
+type cloudDomain struct {
+	Name       string     `json:"name"`
+	State      string     `json:"state"`
+	OK         bool       `json:"ok"`
+	CheckedAt  *time.Time `json:"checked_at,omitempty"`
+	Checked    string     `json:"checked,omitempty"`
+	StatusCode int        `json:"status_code,omitempty"`
+}
+
+type cloudServer struct {
+	Name     string        `json:"name"`
+	OK       bool          `json:"ok"`
+	Silent   bool          `json:"silent,omitempty"`
+	State    string        `json:"state,omitempty"`
+	Reported string        `json:"reported,omitempty"`
+	Version  string        `json:"version,omitempty"`
+	Apps     int           `json:"apps,omitempty"`
+	Domains  []cloudDomain `json:"domains,omitempty"`
+}
+
+type cloudBackup struct {
+	ID       string    `json:"id"`
+	Server   string    `json:"server"`
+	App      string    `json:"app"`
+	Database string    `json:"database"`
+	Size     int64     `json:"size"`
+	At       time.Time `json:"at"`
+}
+
 type cloudWorkspace struct {
-	Mail          string     `json:"mail"`
-	Status        string     `json:"status"`
-	Plan          string     `json:"plan"`
-	TrialEnds     *time.Time `json:"trial_ends,omitempty"`
-	PaidUntil     *time.Time `json:"paid_until,omitempty"`
-	TrialDaysLeft int        `json:"trial_days_left,omitempty"`
-	Billing       string     `json:"billing"`
-	Storage       int64      `json:"storage"`
-	StorageLimit  int64      `json:"storage_limit"`
-	Servers       []struct {
-		Name string `json:"name"`
-	} `json:"servers"`
+	Mail              string        `json:"mail"`
+	Status            string        `json:"status"`
+	Plan              string        `json:"plan"`
+	TrialEnds         *time.Time    `json:"trial_ends,omitempty"`
+	PaidUntil         *time.Time    `json:"paid_until,omitempty"`
+	TrialDaysLeft     int           `json:"trial_days_left,omitempty"`
+	Billing           string        `json:"billing"`
+	Storage           int64         `json:"storage"`
+	StorageLimit      int64         `json:"storage_limit"`
+	StorageBytes      int64         `json:"storage_bytes"`
+	StorageLimitBytes int64         `json:"storage_limit_bytes"`
+	KeepBackups       int           `json:"keep_backups"`
+	Servers           []cloudServer `json:"servers"`
+	Outages           []cloudOutage `json:"outages"`
+	Backups           []cloudBackup `json:"backups"`
 }
 
 func trialDaysLeft(space cloudWorkspace, now time.Time) int {
@@ -344,7 +442,8 @@ func cloudLogout(ctx context.Context, c *Call) error {
 	done(stdout, "This computer is signed out of %s. Your servers keep reporting", cloudName)
 	if ended != nil && !errors.Is(ended, errSessionEnded) {
 		fmt.Fprintln(stdout, terminal.Warn(ended.Error()))
-		hint(stdout, "Sign the session out there on", session.URL+"/cloud/settings")
+		hint(stdout, "When "+cloudName+" is reachable, retry", build.Name+" cloud logout")
+		note(stdout, "Or email support if the token may have been exposed.")
 	}
 	return nil
 }
@@ -384,6 +483,18 @@ func cloudList(ctx context.Context, c *Call) error {
 			space = nil
 		} else {
 			space.TrialDaysLeft = trialDaysLeft(*space, time.Now())
+			if space.Outages == nil {
+				space.Outages = []cloudOutage{}
+			}
+			if space.Backups == nil {
+				space.Backups = []cloudBackup{}
+			}
+			if space.StorageBytes == 0 {
+				space.StorageBytes = space.Storage
+			}
+			if space.StorageLimitBytes == 0 {
+				space.StorageLimitBytes = space.StorageLimit
+			}
 		}
 	}
 	if c.JSON() {
@@ -435,5 +546,21 @@ func printCloud(stdout io.Writer, space cloudWorkspace) {
 	}
 	if space.Billing != "" {
 		fmt.Fprintln(stdout, terminal.Muted.Render("Billing: "+space.Billing))
+	}
+	for _, outage := range space.Outages {
+		if !outage.Active {
+			continue
+		}
+		line := outage.Server
+		if outage.Domain != "" {
+			line = outage.Domain + " (" + outage.Server + ")"
+		}
+		if outage.Reason != "" {
+			line += ": " + outage.Reason
+		}
+		if !outage.StartedAt.IsZero() {
+			line += " (" + human.Ago(outage.StartedAt, time.Now()) + ")"
+		}
+		fmt.Fprintln(stdout, terminal.Warn(line))
 	}
 }

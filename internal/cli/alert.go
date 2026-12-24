@@ -28,7 +28,7 @@ var alertThing = Thing{Name: "alert", Does: "Where alerts go", Actions: []Action
 		{"from", "<address>", "who the emails are from, when the user is not an address"},
 		flagServer,
 	}, Run: addAlert},
-	{Name: "rm", Args: "<number>", Asks: []Ask{{"Which alert, by its number in " + build.Name + " alert?", ""}}, Needs: []string{"server"}, Does: "Remove one", Flags: []Flag{flagServer, flagYes}, Run: removeAlert},
+	{Name: "rm", Args: "<number>", Asks: []Ask{{"Which alert, by its number in " + build.Name + " alert?", ""}}, Needs: []string{"server"}, Confirm: "simple", Does: "Remove one", Flags: []Flag{flagServer, flagYes}, Run: removeAlert},
 }}
 
 func alerts(ctx context.Context, c *Call) error {

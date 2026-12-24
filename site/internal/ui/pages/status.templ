@@ -1,0 +1,27 @@
+package pages
+
+import (
+	"github.com/axadrn/moin/internal/ui/components"
+	"github.com/axadrn/moin/site/internal/middleware"
+	"github.com/axadrn/moin/site/internal/ui/layouts"
+)
+
+templ NotFound() {
+	@StatusPage("Page not found", "The address does not exist or has moved.", "404 not found: "+middleware.URLPath(ctx))
+}
+
+templ StatusPage(title, description, line string) {
+	@layouts.Home(layouts.SEOProps{Title: title, Description: description, Path: middleware.URLPath(ctx), NoIndex: true}) {
+		<main class="moin-page">
+			<section class="moin-band">
+				@components.BandHead(components.BandHeadProps{Page: true, Title: title, Line: description})
+				<div class="moin-stack" data-gap="3" data-center>
+					@components.Button(components.ButtonProps{Kind: components.Primary, Href: "/"}) {
+						Back to home
+					}
+					<p class="moin-small moin-mono moin-muted moin-break moin-center">{ line }</p>
+				</div>
+			</section>
+		</main>
+	}
+}

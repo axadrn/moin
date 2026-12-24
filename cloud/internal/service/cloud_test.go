@@ -13,6 +13,7 @@ import (
 
 	"github.com/axadrn/moin/cloud/internal/db"
 	"github.com/axadrn/moin/internal/alert"
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/report"
 )
 
@@ -58,7 +59,7 @@ func TestReceiveAndMail(t *testing.T) {
 	if err := send(t.Context(), alert.Destination{Kind: mailKind}, alert.Message{Title: "prod stopped reporting", Text: "No report since 10:00."}); err != nil {
 		t.Fatal(err)
 	}
-	if len(*mails) != 1 || (*mails)[0].To != "ada@example.com" || (*mails)[0].Subject != "prod stopped reporting" || !strings.HasSuffix((*mails)[0].Text, "https://cloud.example.com/cloud") {
+	if len(*mails) != 1 || (*mails)[0].To != "ada@example.com" || (*mails)[0].Subject != "prod stopped reporting" || !strings.HasSuffix((*mails)[0].Text, "Run "+build.Name+" cloud or see https://"+build.Name+".run/docs/cloud") {
 		t.Errorf("mails = %+v", *mails)
 	}
 	view, _ := cloud.View(space.ID)
@@ -117,7 +118,7 @@ func TestTrialOver(t *testing.T) {
 	}
 	cloud.mailTrials(t.Context())
 	cloud.mailTrials(t.Context())
-	if len(*mails) != 1 || !strings.Contains((*mails)[0].Subject, "ends in 5 days") {
+	if len(*mails) != 1 || !strings.Contains((*mails)[0].Subject, "ends in 5 days") || !strings.Contains((*mails)[0].Text, build.Name+" cloud billing") || strings.Contains((*mails)[0].Text, "/cloud") {
 		t.Fatalf("mails = %+v", *mails)
 	}
 	if _, err := database.Exec(`UPDATE subscriptions SET trial_ends = ?`, time.Now().Add(-time.Minute).Unix()); err != nil {
@@ -125,7 +126,7 @@ func TestTrialOver(t *testing.T) {
 	}
 	cloud.mailTrials(t.Context())
 	cloud.mailTrials(t.Context())
-	if len(*mails) != 2 || !strings.Contains((*mails)[1].Subject, "Alerts are off") {
+	if len(*mails) != 2 || !strings.Contains((*mails)[1].Subject, "Alerts are off") || !strings.Contains((*mails)[1].Text, build.Name+" cloud billing") || strings.Contains((*mails)[1].Text, "/cloud") {
 		t.Fatalf("mails = %+v", *mails)
 	}
 	send := cloud.mail(space.ID, "ada@example.com")

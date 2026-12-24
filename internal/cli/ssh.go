@@ -10,9 +10,11 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
@@ -47,11 +49,60 @@ func shellJoin(words []string) string {
 	return strings.Join(quoted, " ")
 }
 
+const maxControlDir = 45
+
+func sshControlDir() string {
+	if runtimeDir := os.Getenv("XDG_RUNTIME_DIR"); runtimeDir != "" {
+		if candidate := filepath.Join(runtimeDir, build.Name+"-ssh"); len(candidate) <= maxControlDir {
+			return candidate
+		}
+	}
+	if cacheDir, err := os.UserCacheDir(); err == nil && cacheDir != "" {
+		if candidate := filepath.Join(cacheDir, build.Name+"-ssh"); len(candidate) <= maxControlDir {
+			return candidate
+		}
+	}
+	if candidate := filepath.Join("/tmp", fmt.Sprintf("%s-ssh-%d", build.Name, os.Getuid())); len(candidate) <= maxControlDir {
+		return candidate
+	}
+	return ""
+}
+
+func sshControlPath() string {
+	dir := sshControlDir()
+	if dir == "" {
+		return ""
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return ""
+	}
+	info, err := os.Lstat(dir)
+	if err != nil || info.Mode().Type() != os.ModeDir || info.Mode().Perm() != 0o700 {
+		return ""
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || stat.Uid != uint32(os.Getuid()) {
+		return ""
+	}
+	return dir
+}
+
 func sshCommand(ctx context.Context, server, line string, tty bool) *exec.Cmd {
 	target, address := sshTarget(server)
 	args := []string{"-o", "ConnectTimeout=" + sshTimeout}
 	if address != "" {
 		args = append(args, "-o", "HostName="+address)
+	}
+	if !tty {
+		if dir := sshControlPath(); dir != "" {
+			args = append(args,
+				"-o", "ControlMaster=auto",
+				"-o", "ControlPersist=300",
+				"-o", "ControlPath="+filepath.Join(dir, "%C"),
+				"-o", "ServerAliveInterval=15",
+				"-o", "ServerAliveCountMax=3",
+			)
+		}
 	}
 	if tty {
 		args = append(args, "-t")

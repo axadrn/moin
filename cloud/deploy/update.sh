@@ -35,7 +35,7 @@ fi
 
 digest=$(awk -v image="ghcr.io/axadrn/moin:$version" '$2 == image { print $1 }' new/SHA256SUMS)
 if [ -z "$digest" ]; then
-	echo "$version names no image of the site. Nothing changed." >&2
+	echo "$version names no image of moin cloud. Nothing changed." >&2
 	exit 1
 fi
 image="ghcr.io/axadrn/moin@sha256:$digest"
@@ -101,11 +101,11 @@ docker compose pull || roll_back "The images do not download"
 
 docker compose run --rm --no-deps -T litestream restore -if-db-not-exists -if-replica-exists /data/cloud.db || roll_back "Litestream could not restore the database"
 
-docker compose run --rm --no-deps -T cloud ./site preflight || roll_back "The preflight failed"
+docker compose run --rm --no-deps -T cloud ./api preflight || roll_back "The preflight failed"
 
 docker compose up -d --remove-orphans --wait --wait-timeout 120 || roll_back "The new version does not start"
 
-curl -fsS -o /dev/null --retry 10 --retry-delay 3 --retry-all-errors http://127.0.0.1:8090/healthz || roll_back "The site does not answer"
+curl -fsS -o /dev/null --retry 10 --retry-delay 3 --retry-all-errors http://127.0.0.1:8090/healthz || roll_back "The API does not answer"
 echo "$version is live."
 
 cp restore-check.service restore-check.timer /etc/systemd/system/

@@ -32,24 +32,25 @@ func TestVisitCodes(t *testing.T) {
 
 	cases := []struct {
 		name, domain, code, want string
+		statusCode               int
 		fail                     bool
 		visitor                  *Visitor
 	}{
-		{"up", host(up), "", "", false, testVisitor(roots)},
-		{"no address", "shop.example.com", "", "", true, testVisitor(roots)},
-		{"private", host(up), "private", "the domain points at a private address", true, NewVisitor(1)},
-		{"refused", refused, "", "connection refused", true, testVisitor(roots)},
-		{"bad certificate", host(up), "", "certificate", true, testVisitor(x509.NewCertPool())},
-		{"no handshake", silent, "", "", true, testVisitor(roots)},
-		{"no answer", host(hangs), "", "", true, testVisitor(roots)},
-		{"closed after connect", host(resets), "", "", true, testVisitor(roots)},
-		{"5xx", host(bad), "status", "HTTP 502", true, testVisitor(roots)},
+		{"up", host(up), "", "", http.StatusOK, false, testVisitor(roots)},
+		{"no address", "shop.example.com", "", "", 0, true, testVisitor(roots)},
+		{"private", host(up), "private", "the domain points at a private address", 0, true, NewVisitor(1)},
+		{"refused", refused, "", "connection refused", 0, true, testVisitor(roots)},
+		{"bad certificate", host(up), "", "certificate", 0, true, testVisitor(x509.NewCertPool())},
+		{"no handshake", silent, "", "", 0, true, testVisitor(roots)},
+		{"no answer", host(hangs), "", "", 0, true, testVisitor(roots)},
+		{"closed after connect", host(resets), "", "", 0, true, testVisitor(roots)},
+		{"5xx", host(bad), "status", "HTTP 502", http.StatusBadGateway, true, testVisitor(roots)},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			code, reason := c.visitor.Visit(context.Background(), c.domain)
-			if code != c.code || (c.fail && reason == "") || (!c.fail && reason != "") || (c.want != "" && !strings.Contains(reason, c.want)) {
-				t.Errorf("got %q %q, want code %q containing %q", code, reason, c.code, c.want)
+			code, reason, statusCode := c.visitor.Visit(context.Background(), c.domain)
+			if code != c.code || statusCode != c.statusCode || (c.fail && reason == "") || (!c.fail && reason != "") || (c.want != "" && !strings.Contains(reason, c.want)) {
+				t.Errorf("got %q %q %d, want code %q containing %q status %d", code, reason, statusCode, c.code, c.want, c.statusCode)
 			}
 		})
 	}

@@ -1,0 +1,118 @@
+@layer moin-theme, moin-layout, moin-components;
+
+@font-face {
+  font-family: "Geist";
+  src: url("../fonts/geist/geist-variable.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("../fonts/geist/geist-mono-variable.woff2") format("woff2-variations");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@layer moin-theme {
+  :root {
+    color-scheme: light dark;
+
+    --font-sans: "Geist", ui-sans-serif, system-ui, sans-serif;
+    --font-heading: var(--font-sans);
+    --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --weight-title: 600;
+    --tracking-title: -0.025em;
+
+    --scale: 1;
+    font-size: calc(100% * var(--scale));
+
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-5: 1.25rem;
+    --space-6: 1.5rem;
+    --space-8: 2rem;
+    --space-10: 2.5rem;
+
+    --radius: 0px;
+    --radius-sm: calc(var(--radius) * 0.5);
+    --radius-md: calc(var(--radius) * 1.5);
+    --radius-lg: calc(var(--radius) * 2);
+    --radius-pill: calc(var(--radius) * 999);
+    --radius-round: 9999px;
+    --inset: 0.1875rem;
+    --scroll-edge: calc(var(--radius-lg) * 0.3);
+    --menu-gap: max(calc(2 * var(--inset)), var(--scroll-edge));
+
+    --density: 1;
+    --press-size: calc(2.75 * var(--density));
+    --press: calc(var(--press-size) * 1rem);
+    --row: calc(4rem * var(--density));
+    --pad: calc(1.5rem * var(--density));
+    --page-max: 78rem;
+
+    --fast: 120ms;
+    --ease: cubic-bezier(0.2, 0, 0, 1);
+
+    --focus: 0 0 0 3px color-mix(in oklab, var(--ring) 30%, transparent);
+
+    --hover: color-mix(in oklab, var(--foreground) 6%, transparent);
+    --active: color-mix(in oklab, var(--foreground) 10%, transparent);
+
+    --shadow-low: none;
+    --shadow-float: 0 8px 24px -12px light-dark(rgb(28 27 24 / 14%), rgb(0 0 0 / 45%));
+
+    --background: light-dark(#f6f4ef, #141413);
+    --foreground: light-dark(#1c1b18, #eae7df);
+    --card: light-dark(#fbfaf6, #1c1b19);
+    --card-foreground: var(--foreground);
+    --popover: light-dark(#fcfbf8, #232220);
+    --popover-foreground: var(--foreground);
+    --muted: light-dark(#ece9e1, #262522);
+    --muted-foreground: light-dark(#6b685f, #9a968b);
+    --border: light-dark(rgb(28 27 24 / 12%), rgb(234 231 223 / 12%));
+
+    --primary: light-dark(#1c1b18, #eae7df);
+    --primary-foreground: light-dark(#fbfaf6, #141413);
+    --ring: light-dark(rgb(28 27 24 / 35%), rgb(234 231 223 / 35%));
+
+    --live: light-dark(#2f7d4c, #63b57f);
+    --running: light-dark(#a66d1f, #d9a441);
+    --failed: light-dark(#b83b32, #e06c62);
+    --idle: light-dark(#8a867c, #7a766c);
+    --live-text: color-mix(in oklab, var(--live), var(--foreground) 20%);
+    --failed-text: color-mix(in oklab, var(--failed), var(--foreground) 18%);
+
+    --terminal: light-dark(#efece5, #1b1a18);
+    --terminal-foreground: var(--foreground);
+    --code-keyword: light-dark(#8c2d52, #e082a8);
+    --code-string: light-dark(#9e3b2e, #e0877a);
+    --code-comment: light-dark(#6b685f, #8f8b80);
+    --code-function: light-dark(#246b5c, #6eb8a6);
+    --code-number: light-dark(#8a5a14, #d4b06a);
+
+    --chart-base: var(--foreground);
+    --chart-1: var(--chart-base);
+    --chart-2: color-mix(in oklab, var(--chart-base) 72%, var(--card));
+    --chart-3: color-mix(in oklab, var(--chart-base) 50%, var(--card));
+    --chart-4: color-mix(in oklab, var(--chart-base) 30%, var(--card));
+    --chart-5: color-mix(in oklab, var(--chart-base) 16%, var(--card));
+
+    --menu: var(--popover);
+    --menu-foreground: var(--popover-foreground);
+    --menu-lit: color-mix(in oklab, currentColor 6%, transparent);
+    --menu-blur: none;
+
+    --muted-raised: light-dark(#dfdace, #33312d);
+    --dim: light-dark(rgb(28 27 24 / 28%), rgb(0 0 0 / 50%));
+  }
+
+  :root.light {
+    color-scheme: light;
+  }
+  :root.dark {
+    color-scheme: dark;
+  }
+}

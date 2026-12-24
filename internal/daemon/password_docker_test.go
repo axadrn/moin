@@ -73,6 +73,12 @@ func TestAppPassword(t *testing.T) {
 		}
 		t.Fatalf("%s: HTTP %d, want %d", what, got, want)
 	}
+	restart := func() {
+		t.Helper()
+		if _, err := a.deployHere(ctx, newBackups(a), a.newStart(app), io.Discard); err != nil {
+			t.Fatal(err)
+		}
+	}
 	set := func(user, password string) {
 		t.Helper()
 		hash, err := passwordHash(password)
@@ -90,18 +96,22 @@ func TestAppPassword(t *testing.T) {
 	if !a.hasPassword(app) {
 		t.Fatal("the app has no password")
 	}
+	soon("still open before restart", "", "", http.StatusOK)
+	restart()
 	soon("a visitor without the password", "", "", http.StatusUnauthorized)
 	soon("a visitor with the password", "ada", "first", http.StatusOK)
 	soon("a visitor with a wrong password", "ada", "wrong", http.StatusUnauthorized)
 	soon("a visitor with another user", "bob", "first", http.StatusUnauthorized)
 
 	set("ada", "second")
+	restart()
 	soon("the new password", "ada", "second", http.StatusOK)
 	soon("the old password", "ada", "first", http.StatusUnauthorized)
 
 	if _, err := a.changePassword(ctx, app, nil, io.Discard); err != nil {
 		t.Fatal(err)
 	}
+	restart()
 	soon("without a password again", "", "", http.StatusOK)
 	if a.hasPassword(app) {
 		t.Error("the password is still there")

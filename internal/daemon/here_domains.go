@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -46,14 +47,18 @@ func DomainsHere(dir, app string) ([]Domain, error) {
 	return a.domainList(app), nil
 }
 
-func AddDomainHere(ctx context.Context, dir, app, domain, service string, out io.Writer) (Result, error) {
+func AddDomainHere(_ context.Context, dir, app, domain, service string, _ io.Writer) (Result, error) {
 	a := newApps(dir)
-	if err := a.mustHave(app); err != nil {
+	if err := protocol.CheckName(app); err != nil {
 		return Result{}, err
 	}
 	domain = strings.ToLower(strings.TrimSpace(domain))
 	if !domainPattern.MatchString(domain) {
 		return Result{}, fmt.Errorf("%q is not a domain name, like my-app.example.com", domain)
+	}
+	defer a.lock(app)()
+	if err := a.mustHave(app); err != nil {
+		return Result{}, err
 	}
 	if owner := a.domainOwner(domain); owner != "" {
 		return Result{}, fmt.Errorf("%s belongs to %s already", domain, owner)
@@ -71,7 +76,7 @@ func AddDomainHere(ctx context.Context, dir, app, domain, service string, out io
 	if err := a.addDomain(app, Domain{Domain: domain, Service: service}); err != nil {
 		return Result{}, err
 	}
-	result, err := a.applyDomains(ctx, app, out, func() error {
+	result, err := a.applyDomains(app, func() error {
 		_, err := a.removeDomain(app, domain)
 		return err
 	})
@@ -94,8 +99,12 @@ func (a *apps) addDomainLine(app, domain string) error {
 	return a.addDomain(app, Domain{Domain: domain})
 }
 
-func RemoveDomainHere(ctx context.Context, dir, app, domain string, out io.Writer) (Result, error) {
+func RemoveDomainHere(_ context.Context, dir, app, domain string, _ io.Writer) (Result, error) {
 	a := newApps(dir)
+	if err := protocol.CheckName(app); err != nil {
+		return Result{}, err
+	}
+	defer a.lock(app)()
 	if err := a.mustHave(app); err != nil {
 		return Result{}, err
 	}
@@ -104,11 +113,10 @@ func RemoveDomainHere(ctx context.Context, dir, app, domain string, out io.Write
 	if err != nil {
 		return Result{}, err
 	}
-	return a.applyDomains(ctx, app, out, func() error { return a.addDomain(app, removed) })
+	return a.applyDomains(app, func() error { return a.addDomain(app, removed) })
 }
 
 func (a *apps) addDomain(app string, line Domain) error {
-	defer a.lock(app)()
 	return a.change(app, func(state *App) error {
 		for _, have := range state.Domains {
 			if have.Domain == line.Domain {
@@ -121,7 +129,6 @@ func (a *apps) addDomain(app string, line Domain) error {
 }
 
 func (a *apps) removeDomain(app, domain string) (Domain, error) {
-	defer a.lock(app)()
 	var removed Domain
 	err := a.change(app, func(state *App) error {
 		i := slices.IndexFunc(state.Domains, func(line Domain) bool { return line.Domain == domain })
@@ -135,23 +142,35 @@ func (a *apps) removeDomain(app, domain string) (Domain, error) {
 	return removed, err
 }
 
-func (a *apps) applyDomains(ctx context.Context, app string, out io.Writer, undo func() error) (Result, error) {
-	oldEnv, _ := os.ReadFile(a.envFile(app))
+func (a *apps) applyDomains(app string, undo func() error) (Result, error) {
+	oldEnv, readErr := os.ReadFile(a.envFile(app))
+	hadEnv := readErr == nil
+	if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
+		_ = undo()
+		return Result{}, readErr
+	}
 	catalogApp := a.record(app, a.current(app)).Catalog != ""
 	if catalogApp {
 		if err := a.catalogEnv(app, a.domains(app)); err != nil {
 			_ = undo()
+			a.restoreEnvFile(app, oldEnv, hadEnv)
 			return Result{}, err
 		}
 	}
-	result, err := a.deployHere(ctx, newBackups(a), a.newStart(app), out)
-	if err != nil {
-		_ = undo()
-		if catalogApp {
-			_ = writeWhole(a.envFile(app), oldEnv)
+	if a.current(app) > 0 {
+		err := a.change(app, func(state *App) error {
+			markPending(state, "domains")
+			return nil
+		})
+		if err != nil {
+			_ = undo()
+			if catalogApp {
+				a.restoreEnvFile(app, oldEnv, hadEnv)
+			}
+			return Result{}, err
 		}
 	}
-	return result, err
+	return Result{App: app, Deploy: a.current(app)}, nil
 }
 
 func (a *apps) domainOwner(domain string) string {

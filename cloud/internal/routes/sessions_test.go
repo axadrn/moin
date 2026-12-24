@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"regexp"
 	"strings"
 	"testing"
 )
@@ -21,43 +20,56 @@ func cliSignIn(t *testing.T, server *httptest.Server, browser *http.Client) stri
 	return session.Token
 }
 
-var cliRow = regexp.MustCompile(`(?s)>CLI</span>.*?name="session" value="([0-9a-f]{64})"`)
-
 func TestSessions(t *testing.T) {
 	server, browser, mails := testSite(t)
 	signIn(t, server, browser, mails, "ada@example.com")
 	token := cliSignIn(t, server, browser)
-	page := body(t, browser, server.URL+"/cloud/settings")
-	if !strings.Contains(page, "This browser") || !strings.Contains(page, "Sign out everywhere") {
-		t.Fatal("the settings page does not list the sessions")
+	getStatus(t, server.URL+"/api/cloud", token, http.StatusOK)
+
+	parsed, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
 	}
-	id := cliRow.FindStringSubmatch(page)
-	if id == nil {
-		t.Fatalf("no CLI on the settings page")
+	var browserToken string
+	for _, cookie := range browser.Jar.Cookies(parsed) {
+		if cookie.Name == "session" {
+			browserToken = cookie.Value
+		}
 	}
-	response, _ := browser.PostForm(server.URL+"/cloud/sessions/end", url.Values{"session": {id[1]}})
-	if response.StatusCode != http.StatusOK || response.Request.URL.Path != "/cloud/settings" {
-		t.Fatalf("sign the CLI out: %s at %s", response.Status, response.Request.URL)
+	if browserToken == "" {
+		t.Fatal("missing browser session cookie")
 	}
-	getStatus(t, server.URL+"/api/cloud", token, http.StatusUnauthorized)
-	if strings.Contains(body(t, browser, server.URL+"/cloud/settings"), ">CLI<") {
-		t.Error("the CLI is still listed")
+	getStatus(t, server.URL+"/api/cloud", browserToken, http.StatusUnauthorized)
+
+	cliCookieClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	cliReq, _ := http.NewRequest(http.MethodGet, server.URL+"/cli?code=ABCD-EFGH", nil)
+	cliReq.AddCookie(&http.Cookie{Name: "session", Value: token})
+	cliResp, err := cliCookieClient.Do(cliReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cliResp.Body.Close()
+	if cliResp.StatusCode != http.StatusSeeOther || cliResp.Header.Get("Location") == "" {
+		t.Errorf("GET /cli with cli token cookie = %s (%q), want 303 to /login", cliResp.Status, cliResp.Header.Get("Location"))
 	}
 
-	token = cliSignIn(t, server, browser)
+	postReq, _ := http.NewRequest(http.MethodPost, server.URL+"/cli", strings.NewReader(url.Values{"code": {"ABCD-EFGH"}}.Encode()))
+	postReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	postReq.AddCookie(&http.Cookie{Name: "session", Value: token})
+	postResp, err := cliCookieClient.Do(postReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	postResp.Body.Close()
+	if postResp.StatusCode != http.StatusForbidden {
+		t.Errorf("POST /cli with cli token cookie = %s, want 403", postResp.Status)
+	}
+
 	postJSON(t, http.DefaultClient, server.URL+"/api/cli/logout", token, nil, http.StatusNoContent, nil)
 	getStatus(t, server.URL+"/api/cloud", token, http.StatusUnauthorized)
 	postJSON(t, http.DefaultClient, server.URL+"/api/cli/logout", token, nil, http.StatusUnauthorized, nil)
-
-	token = cliSignIn(t, server, browser)
-	response, _ = browser.PostForm(server.URL+"/cloud/sessions/end", url.Values{"session": {"all"}})
-	if response.StatusCode != http.StatusOK || response.Request.URL.Path != "/" {
-		t.Fatalf("sign out everywhere: %s at %s", response.Status, response.Request.URL)
-	}
-	getStatus(t, server.URL+"/api/cloud", token, http.StatusUnauthorized)
-	if response, _ := browser.Get(server.URL + "/cloud/settings"); response.Request.URL.Path != "/login" {
-		t.Errorf("the browser is still signed in: %s", response.Request.URL)
-	}
 }
 
 func getStatus(t *testing.T, address, token string, status int) {

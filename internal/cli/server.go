@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
@@ -21,13 +22,15 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
+var flagForce = Flag{"force", "", "forget even if apps still run or the server is unreachable"}
+
 var serverThing = Thing{Name: "server", Does: "Your servers", Actions: []Action{
 	{Reads: true, Does: "Your servers, and if " + cloudName + " watches them", Flags: []Flag{flagJSON}, Run: listServersCommand},
 	{Name: "add", Args: "<user@host>", Asks: []Ask{{"Which server, as user@host?", ""}}, Does: "Add a server. A new one gets " + build.Name + " and a name", Flags: []Flag{
 		{"name", "<name>", "the name of a new server, like web-1; asked on a terminal"},
 		flagYes,
 	}, Run: addServer},
-	{Name: "rm", Needs: []string{"server"}, Does: "Forget one. Nothing changes on it", Flags: []Flag{flagServer, flagYes}, Run: removeServer},
+	{Name: "rm", Needs: []string{"server"}, Confirm: "type", Does: "Forget one. Nothing changes on it", Flags: []Flag{flagForce, flagServer, flagYes}, Run: removeServer},
 	{Name: "secure", Needs: []string{"server"}, Does: "SSH only over Tailscale. A firewall for the rest", Flags: []Flag{
 		{"tunnel", "off", "off: the web on ports 80 and 443 again, not through the tunnel"},
 		flagServer,
@@ -165,14 +168,38 @@ func writeServers(lines []serverLine) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+	dir := filepath.Dir(file)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	var text strings.Builder
 	for _, line := range lines {
+		if line.target == "" || strings.IndexFunc(line.target, unicode.IsSpace) >= 0 {
+			return fmt.Errorf("%q is not a server address: no spaces", line.target)
+		}
 		fmt.Fprintln(&text, line.name, line.target, cmp.Or(line.address, "-"))
 	}
-	return os.WriteFile(file, []byte(text.String()), 0o600)
+	temp, err := os.CreateTemp(dir, "servers.tmp-*")
+	if err != nil {
+		return err
+	}
+	tempName := temp.Name()
+	defer os.Remove(tempName)
+	if err := temp.Chmod(0o600); err != nil {
+		temp.Close()
+		return err
+	}
+	_, err = temp.WriteString(text.String())
+	if err == nil {
+		err = temp.Sync()
+	}
+	if closeErr := temp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tempName, file)
 }
 
 func listServersCommand(ctx context.Context, c *Call) error {
@@ -227,6 +254,9 @@ func addServer(ctx context.Context, c *Call) error {
 	stdin, stdout := c.Stdin, c.Stdout
 	name := c.Flag("name")
 	word := c.Args[0]
+	if word == "" || strings.IndexFunc(word, unicode.IsSpace) >= 0 {
+		return fmt.Errorf("%q is not a server address: no spaces", word)
+	}
 	lines, err := readServers()
 	if err != nil {
 		return err
@@ -323,8 +353,21 @@ func nameFree(name, target string) error {
 func removeServer(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
 	server := c.Server()
+	if !c.On("force") {
+		status, err := serverStatus(ctx, server)
+		if err != nil {
+			return fmt.Errorf("%s is unreachable. Use --force if the server is gone: `%s server rm --server %s --force`", server, build.Name, server)
+		}
+		if len(status.Apps) > 0 {
+			return fmt.Errorf("%s still has %s. Remove them first", server, human.Counted(len(status.Apps), "app", "apps"))
+		}
+	}
 	if _, ok := onTerminal(ctx); !c.Yes() && !ok {
-		return fmt.Errorf("this forgets %s on this computer. Without a terminal, add --yes. Type: `%s server rm --server %s --yes`", server, build.Name, server)
+		extra := ""
+		if c.On("force") {
+			extra = " --force"
+		}
+		return fmt.Errorf("this forgets %s on this computer. Without a terminal, add --yes. Type: `%s server rm --server %s%s --yes`", server, build.Name, server, extra)
 	}
 	if err := confirm(ctx, c.Yes(), "Forget "+server+" on this computer?"); err != nil {
 		return err
@@ -344,7 +387,7 @@ func forgetServer(server string) error {
 	return writeServers(slices.DeleteFunc(lines, func(line serverLine) bool { return line.name == server }))
 }
 
-func serverStatus(ctx context.Context, server string) (daemon.Status, error) {
+var serverStatus = func(ctx context.Context, server string) (daemon.Status, error) {
 	var status daemon.Status
 	err := sshJSON(ctx, server, []string{"apps"}, nil, &status)
 	return status, err

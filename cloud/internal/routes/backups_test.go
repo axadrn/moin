@@ -39,11 +39,8 @@ func TestBackupRoundTrip(t *testing.T) {
 	server := httptest.NewUnstartedServer(nil)
 	appURL := "http://" + server.Listener.Addr().String()
 	cloud := handler.NewCloud(store, service.NewCloud(store, service.NewCounts(database), mails, appURL), mails, service.NewGitHub("", "", "", ""), appURL, false)
-	cloud.Backups = service.NewBackups(store, service.NewBucket(endpoint, "backups-test", "test", "test"), mails, appURL)
-	site, err := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: appURL}}, cloud)
-	if err != nil {
-		t.Fatal(err)
-	}
+	cloud.Backups = service.NewBackups(store, service.NewBucket(endpoint, "backups-test", "test", "test"), mails)
+	site := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: appURL}}, cloud)
 	server.Config.Handler = site
 	server.Start()
 	t.Cleanup(server.Close)
@@ -60,7 +57,7 @@ func TestBackupRoundTrip(t *testing.T) {
 	}
 	postJSON(t, http.DefaultClient, server.URL+"/api/backups", token, start, http.StatusPaymentRequired, nil)
 	postJSON(t, http.DefaultClient, server.URL+"/api/backups", token, map[string]any{}, http.StatusPaymentRequired, nil)
-	if err := store.SetBilling(space.ID, service.Billing{Status: "paid"}); err != nil {
+	if _, err := store.SetBilling(space.ID, service.Billing{Status: "paid"}); err != nil {
 		t.Fatal(err)
 	}
 	postJSON(t, http.DefaultClient, server.URL+"/api/backups", token, map[string]any{"app": "shop"}, http.StatusBadRequest, nil)

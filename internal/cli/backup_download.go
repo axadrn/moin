@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -58,11 +59,19 @@ func backupsDownload(ctx context.Context, c *Call) error {
 		if err != nil {
 			return err
 		}
+		if !protocol.ValidBackupID(id) {
+			return fmt.Errorf("%q is not a valid backup ID", id)
+		}
 		key, err := yourKey(ctx, keyFile, stdin)
 		if err != nil {
 			return err
 		}
-		file := cmp.Or(out, downloadName(app, backup.Database, len(databases) > 1, id, backup.Kind))
+		file := out
+		if file == "" {
+			if file, err = downloadName(app, backup.Database, len(databases) > 1, id, backup.Kind); err != nil {
+				return err
+			}
+		}
 		var size int64
 		err = task(prompts, "Downloading the backup "+id+" of "+backup.Database, func() error {
 			size, err = downloadBackup(ctx, server, app, backup.Database, id, backup.Kind, key, file, stdout)
@@ -117,7 +126,10 @@ func yourKey(ctx context.Context, file string, stdin io.Reader) (*age.HybridIden
 	return nil, errors.New("--key-file holds no backup key: one starts with AGE-SECRET-KEY-PQ-1")
 }
 
-func downloadName(app, database string, several bool, backup, kind string) string {
+func downloadName(app, database string, several bool, backup, kind string) (string, error) {
+	if !protocol.ValidBackupID(backup) {
+		return "", fmt.Errorf("%q is not a valid backup ID", backup)
+	}
 	name := app
 	if several {
 		base := strings.TrimSuffix(path.Base(database), path.Ext(database))
@@ -126,7 +138,11 @@ func downloadName(app, database string, several bool, backup, kind string) strin
 		}
 		name += "-" + base
 	}
-	return name + "-" + backup + downloadExtension(kind)
+	file := filepath.Base(name + "-" + backup + downloadExtension(kind))
+	if file == "." || file == ".." || file == string(filepath.Separator) {
+		return "", fmt.Errorf("invalid download name %q", file)
+	}
+	return file, nil
 }
 
 func downloadExtension(kind string) string {
@@ -137,11 +153,18 @@ func downloadExtension(kind string) string {
 }
 
 func downloadBackup(ctx context.Context, server, app, database, backup, kind string, key age.Identity, file string, stdout io.Writer) (int64, error) {
+	runCtx, cancel := context.WithCancel(ctx)
 	reader, writer := io.Pipe()
-	defer reader.Close()
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		line := hereLine("bucket", "key", "send", app, "--db", database, "--backup", backup)
-		writer.CloseWithError(sshRun(ctx, server, line, nil, writer, os.Stderr))
+		writer.CloseWithError(sshRun(runCtx, server, line, nil, writer, os.Stderr))
+	}()
+	defer func() {
+		reader.Close()
+		cancel()
+		<-done
 	}()
 	if file == "-" {
 		return writePlain(reader, kind, key, raw(stdout))

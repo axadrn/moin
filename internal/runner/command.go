@@ -10,12 +10,13 @@ import (
 )
 
 type Command struct {
-	Words  []string `json:"words"`
-	Does   string   `json:"does"`
-	Asks   []Ask    `json:"asks,omitempty"`
-	Flags  []Flag   `json:"flags,omitempty"`
-	Reads  bool     `json:"reads,omitempty"`
-	Review bool     `json:"review,omitempty"`
+	Words   []string `json:"words"`
+	Does    string   `json:"does"`
+	Asks    []Ask    `json:"asks,omitempty"`
+	Flags   []Flag   `json:"flags,omitempty"`
+	Reads   bool     `json:"reads,omitempty"`
+	Review  bool     `json:"review,omitempty"`
+	Confirm string   `json:"confirm,omitempty"`
 }
 
 type Ask struct {
@@ -61,9 +62,7 @@ func ValidateArgs(commands []Command, args []string) (Command, error) {
 		case "here":
 			return Command{}, errors.New("here is only for a server over SSH")
 		case "daemon":
-			if len(args) == 1 {
-				return Command{}, errors.New("daemon is only for a server")
-			}
+			return Command{}, errors.New("daemon is only for a server")
 		}
 	}
 	command, ok := Match(commands, args)
@@ -75,10 +74,14 @@ func ValidateArgs(commands []Command, args []string) (Command, error) {
 		flags[flag.Name] = flag
 	}
 	rest := args[len(command.Words):]
+	writeFlag := false
 	for i := 0; i < len(rest); i++ {
 		arg := rest[i]
 		if arg == "--" {
 			break
+		}
+		if strings.HasPrefix(arg, "-") && arg != "-" && !strings.HasPrefix(arg, "--") {
+			return Command{}, fmt.Errorf("use --flag instead of %s", arg)
 		}
 		if !strings.HasPrefix(arg, "--") {
 			continue
@@ -93,6 +96,9 @@ func ValidateArgs(commands []Command, args []string) (Command, error) {
 			if hasEq {
 				return Command{}, fmt.Errorf("flag --%s takes no value", name)
 			}
+			if name == "write" {
+				writeFlag = true
+			}
 			continue
 		}
 		if !hasEq {
@@ -105,6 +111,10 @@ func ValidateArgs(commands []Command, args []string) (Command, error) {
 		if value == "-" {
 			return Command{}, fmt.Errorf("flag --%s cannot use - here; name a file instead", name)
 		}
+	}
+	if slices.Equal(command.Words, []string{"app", "sql"}) && writeFlag {
+		command.Reads = false
+		command.Confirm = "type"
 	}
 	return command, nil
 }

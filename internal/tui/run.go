@@ -1,12 +1,15 @@
 package tui
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/axadrn/moin/internal/runner"
 	"github.com/axadrn/moin/internal/ui/terminal"
+	"github.com/charmbracelet/x/ansi"
 )
 
 const keptOutput = 10000
@@ -48,6 +51,10 @@ func (r *run) changes() bool {
 	return !r.ended && !r.job.command.Reads
 }
 
+func (r *run) cancelled() bool {
+	return r.stopped || errors.Is(r.err, context.Canceled)
+}
+
 func (m *model) changeRun() *run {
 	if m.background != nil && !m.background.ended {
 		return m.background
@@ -77,6 +84,7 @@ func (m *model) leaveRun() {
 			m.drop(m.background)
 		}
 		m.background, m.run = m.run, nil
+		m.clearOverlayHits()
 		return
 	}
 	m.closeRun()
@@ -102,6 +110,7 @@ func (m *model) launch(j *job) tea.Cmd {
 		found: -1,
 	}
 	m.run = r
+	m.clearOverlayHits()
 	proc, err := runner.Start(m.ctx, m.cli.Binary, args)
 	if err != nil {
 		r.lines = []string{terminal.SymbolFailed + " " + err.Error()}
@@ -172,6 +181,7 @@ func (m *model) askPending() {
 	}
 	part := r.pending[0]
 	r.pending = r.pending[1:]
+	m.clearOverlayHits()
 	m.asking = &asking{title: r.line, part: part, run: r, then: func() tea.Cmd {
 		if r.proc != nil {
 			_ = r.proc.Answer(part.Answer())
@@ -190,8 +200,17 @@ func (m *model) gotEnded(msg endedMsg) tea.Cmd {
 	if m.asking != nil && m.asking.run == r {
 		m.asking = nil
 	}
+	if r.err == nil && !r.cancelled() && r.job != nil {
+		m.trackPendingChange(r.job, r.lines)
+	}
 	var back tea.Cmd
 	switch {
+	case r == m.background && r.cancelled():
+		m.message = terminal.Muted.Render("cancelled")
+		m.drop(r)
+		m.background = nil
+	case r.cancelled():
+		m.message = terminal.Muted.Render("cancelled")
 	case r == m.background && r.err == nil && quiet(r.lines):
 		m.message = r.result()
 		m.drop(r)
@@ -200,20 +219,80 @@ func (m *model) gotEnded(msg endedMsg) tea.Cmd {
 		m.message = r.result()
 		back = m.leave()
 	}
-	m.facts = map[appKey]*facts{}
-	return tea.Batch(m.askAll(), m.askFacts(), back)
+	m.resetDetailCaches()
+	var cloudCmd tea.Cmd
+	if m.tab == cloudTab {
+		cloudCmd = m.askCloud()
+	}
+	return tea.Batch(m.askAll(), m.askSelectedDetail(), cloudCmd, back)
+}
+
+func (m *model) trackPendingChange(j *job, lines []string) {
+	if len(j.command.Words) < 2 {
+		return
+	}
+	key := appKey{server: j.flags["server"], app: j.flags["app"]}
+	if key.server == "" || key.app == "" {
+		return
+	}
+	switch strings.Join(j.command.Words[:2], " ") {
+	case "env set", "env rm":
+		if outputNoPending(lines) {
+			return
+		}
+		p := m.pendingChanges[key]
+		p.record("env")
+		m.pendingChanges[key] = p
+	case "domain add", "domain rm":
+		if outputNoPending(lines) {
+			return
+		}
+		p := m.pendingChanges[key]
+		p.record("domains")
+		m.pendingChanges[key] = p
+	case "password set", "password rm":
+		if outputNoPending(lines) {
+			return
+		}
+		p := m.pendingChanges[key]
+		p.record("password")
+		m.pendingChanges[key] = p
+	case "app restart", "app start", "app deploy", "app rollback", "app update", "app rm":
+		delete(m.pendingChanges, key)
+	}
+}
+
+func outputNoPending(lines []string) bool {
+	for _, line := range lines {
+		plain := ansi.Strip(line)
+		if strings.Contains(plain, "Nothing changed.") || strings.Contains(plain, "first deploy") {
+			return true
+		}
+	}
+	return false
 }
 
 func quiet(lines []string) bool {
 	for _, line := range lines {
-		if line != "" && !strings.HasPrefix(line, terminal.SymbolStep+" ") && !strings.HasPrefix(line, terminal.SymbolDone+" ") {
-			return false
+		plain := ansi.Strip(line)
+		if plain == "" || strings.HasPrefix(plain, terminal.SymbolStep+" ") || strings.HasPrefix(plain, terminal.SymbolDone+" ") {
+			continue
 		}
+		if strings.HasPrefix(plain, "  Restart ") ||
+			strings.Contains(plain, "starts with it on its first deploy:") ||
+			strings.HasPrefix(plain, "  Point the DNS of ") ||
+			strings.HasPrefix(plain, "  Webhooks and API clients of ") {
+			continue
+		}
+		return false
 	}
 	return true
 }
 
 func (r *run) result() string {
+	if r.cancelled() {
+		return terminal.Muted.Render("cancelled") + terminal.Took(r.took)
+	}
 	symbol, mark := terminal.SymbolDone+" ", terminal.Done
 	if r.err != nil {
 		symbol, mark = terminal.SymbolFailed+" ", terminal.Failed
@@ -242,6 +321,7 @@ func (m *model) closeRun() {
 	if m.run != nil {
 		m.drop(m.run)
 		m.run = nil
+		m.clearOverlayHits()
 	}
 }
 
@@ -251,5 +331,6 @@ func (m *model) drop(r *run) {
 	}
 	if m.asking != nil && m.asking.run == r {
 		m.asking = nil
+		m.clearOverlayHits()
 	}
 }

@@ -38,7 +38,19 @@ func Run(ctx context.Context, opts model.Options) error {
 	defer runnerSvc.Close()
 
 	statusSvc := service.NewStatus(opts, runnerSvc)
-	runnerSvc.SetOnChange(statusSvc.Invalidate)
+	runnerSvc.SetOnChange(func(args []string, ok, changed bool) {
+		statusSvc.Invalidate()
+		if !ok {
+			return
+		}
+		if server, app, kind, clear, tracked := pendingChangeKind(args); tracked {
+			if clear {
+				statusSvc.ClearPendingChanges(server, app)
+			} else if changed {
+				statusSvc.RecordPendingChange(server, app, kind)
+			}
+		}
+	})
 	h := handler.New(runnerSvc, statusSvc, csrfToken, stop)
 	sec := middleware.NewSecurity(host, bootToken, sessionToken, csrfToken)
 	server := &http.Server{
@@ -53,6 +65,10 @@ func Run(ctx context.Context, opts model.Options) error {
 	if !opts.NoOpen {
 		openBrowser(url)
 	}
+
+	go func() {
+		_ = statusSvc.Overview(runCtx, false, false)
+	}()
 
 	errCh := make(chan error, 1)
 	go func() {
@@ -73,6 +89,44 @@ func Run(ctx context.Context, opts model.Options) error {
 	defer cancel()
 	_ = server.Shutdown(shutdownCtx)
 	return <-errCh
+}
+
+func pendingChangeKind(args []string) (server, app, kind string, clear, ok bool) {
+	if len(args) < 2 {
+		return "", "", "", false, false
+	}
+	switch args[0] + " " + args[1] {
+	case "env set", "env rm":
+		kind = "env"
+	case "domain add", "domain rm":
+		kind = "domains"
+	case "password set", "password rm":
+		kind = "password"
+	case "app restart", "app start", "app deploy", "app rollback", "app update", "app rm":
+		clear = true
+	default:
+		return "", "", "", false, false
+	}
+	server, app = argFlag(args, "--server"), argFlag(args, "--app")
+	if server == "" || app == "" {
+		return "", "", "", false, false
+	}
+	return server, app, kind, clear, true
+}
+
+func argFlag(args []string, name string) string {
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--" {
+			return ""
+		}
+		if args[i] == name && i+1 < len(args) {
+			return args[i+1]
+		}
+		if len(args[i]) > len(name)+1 && args[i][:len(name)+1] == name+"=" {
+			return args[i][len(name)+1:]
+		}
+	}
+	return ""
 }
 
 func openBrowser(url string) {

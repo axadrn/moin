@@ -1,0 +1,212 @@
+@layer moin-components {
+  .moin-web-shell {
+    --page-max: 82rem;
+  }
+  .moin-web-shell .moin-content {
+    padding-block: var(--space-5) 4.5rem;
+  }
+
+  .moin-split {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+    align-items: start;
+    min-width: 0;
+  }
+  @media (min-width: 64rem) {
+    .moin-split {
+      grid-template-columns: 18rem minmax(0, 1fr);
+      gap: var(--space-6);
+    }
+    .moin-sidebar[data-card].moin-master {
+      position: sticky;
+      top: 4.75rem;
+      max-height: calc(100dvh - 8rem);
+      overflow-y: auto;
+    }
+  }
+
+  .moin-master-search {
+    height: 2.125rem;
+    padding-inline: var(--space-3);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: var(--muted);
+    font-size: 0.8125rem;
+    outline: none;
+  }
+  .moin-master-search:focus-visible {
+    box-shadow: var(--focus);
+  }
+  .moin-master-tag {
+    flex: none;
+    padding: 0.125rem 0.45rem;
+    border-radius: var(--radius-pill);
+    background: var(--muted);
+    color: var(--muted-foreground);
+    font-size: 0.6875rem;
+    font-weight: 500;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .moin-detail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  .moin-cmd-preview {
+    --copy-outer: var(--radius-md);
+    --copy-gap: max(var(--scroll-edge), var(--space-1));
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--copy-gap) var(--copy-gap) var(--copy-gap) var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--terminal);
+    color: var(--terminal-foreground);
+    min-width: 0;
+  }
+  .moin-cmd-preview-text {
+    flex: 1;
+    min-width: 0;
+    padding-block: var(--space-1);
+    overflow-wrap: anywhere;
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+  }
+  .moin-cmd-preview .moin-copy {
+    color: inherit;
+    opacity: 0.7;
+  }
+  .moin-cmd-preview .moin-copy:hover {
+    background: color-mix(in oklab, currentColor 12%, transparent);
+    opacity: 1;
+  }
+  .moin-cmd-preview .moin-copy[data-copied] {
+    color: var(--live);
+    opacity: 1;
+  }
+
+  .moin-dialog-wide {
+    width: min(56rem, calc(100vw - 2rem));
+  }
+  .moin-output-log {
+    min-height: 14rem;
+    max-height: min(62dvh, 34rem);
+    padding: var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--terminal);
+    color: var(--terminal-foreground);
+    overflow: auto;
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .moin-toast {
+    position: fixed;
+    right: var(--space-4);
+    bottom: 3rem;
+    z-index: 40;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    max-width: min(28rem, calc(100vw - 2rem));
+    padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--popover);
+    color: var(--popover-foreground);
+    box-shadow: var(--shadow-float);
+    font-size: 0.8125rem;
+    line-height: 1.35;
+  }
+  .moin-toast-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  @media (max-width: 39.99rem) {
+    .moin-toast {
+      left: var(--space-4);
+      right: var(--space-4);
+      bottom: var(--space-4);
+      max-width: none;
+    }
+  }
+
+  .moin-shortcut-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .moin-shortcut-row {
+    display: grid;
+    grid-template-columns: 7.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: var(--space-3);
+    padding-block: var(--space-3);
+    border-bottom: 1px solid var(--border);
+    font-size: 0.875rem;
+  }
+  .moin-shortcut-row:last-child {
+    border-bottom: 0;
+  }
+  .moin-shortcut-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-5);
+    height: 2.25rem;
+    padding-inline: var(--space-4);
+    border-top: 1px solid var(--border);
+    background: color-mix(in oklab, var(--background) 92%, transparent);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    color: var(--muted-foreground);
+    font-size: 0.75rem;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  .moin-shortcut-bar .moin-kbd {
+    margin-right: 0.3rem;
+  }
+  @media (max-width: 39.99rem) {
+    .moin-shortcut-bar {
+      display: none;
+    }
+  }
+
+  .moin-grow {
+    flex: 1;
+    min-width: 0;
+  }
+  .moin-none-flex {
+    flex: none;
+  }
+  .moin-right {
+    text-align: right;
+  }
+  .moin-master-empty {
+    padding: 0.25rem 0.5rem;
+  }
+  .moin-mt-2 {
+    margin-top: var(--space-2);
+  }
+}

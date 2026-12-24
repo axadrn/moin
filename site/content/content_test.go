@@ -1,0 +1,59 @@
+package content
+
+import (
+	"io/fs"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/axadrn/moin/site/internal/service"
+)
+
+var docsLink = regexp.MustCompile(`\]\(/docs/([a-z0-9/-]+)(?:\.md)?(?:#([a-z0-9-]+))?\)`)
+
+func TestDocsLinksLeadSomewhere(t *testing.T) {
+	texts := FS(false)
+	parser := service.NewParser()
+	anchors := map[string]map[string]bool{}
+	page := func(slug string) (map[string]bool, bool) {
+		if ids, ok := anchors[slug]; ok {
+			return ids, true
+		}
+		source, err := fs.ReadFile(texts, "docs/"+slug+".md")
+		if err != nil {
+			source, err = fs.ReadFile(texts, "docs/"+slug+"/introduction.md")
+			if err != nil {
+				return nil, false
+			}
+		}
+		ids := map[string]bool{}
+		for _, heading := range parser.ExtractHeadings(source) {
+			ids[heading.ID] = true
+		}
+		anchors[slug] = ids
+		return ids, true
+	}
+	err := fs.WalkDir(texts, ".", func(name string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() || !(strings.HasSuffix(name, ".md") || strings.HasSuffix(name, ".txt")) || name == "changelog.md" {
+			return err
+		}
+		source, err := fs.ReadFile(texts, name)
+		if err != nil {
+			return err
+		}
+		for _, link := range docsLink.FindAllStringSubmatch(string(source), -1) {
+			ids, ok := page(link[1])
+			if !ok {
+				t.Errorf("%s links to /docs/%s, which is no page", name, link[1])
+				continue
+			}
+			if link[2] != "" && !ids[link[2]] {
+				t.Errorf("%s links to /docs/%s#%s, which is no heading of it", name, link[1], link[2])
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}

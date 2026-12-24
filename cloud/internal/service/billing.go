@@ -256,13 +256,25 @@ func (s *Store) ByStripeCustomer(customer string) (model.Workspace, error) {
 	return s.one(`SELECT `+columns+` FROM `+from+` WHERE subscriptions.stripe_customer = ? ORDER BY workspaces.created LIMIT 1`, customer)
 }
 
-func (s *Store) SetBilling(id string, b Billing) error {
+func (s *Store) SetBilling(id string, b Billing) (bool, error) {
 	var paidUntil any
 	if !b.PaidUntil.IsZero() {
 		paidUntil = b.PaidUntil.Unix()
 	}
-	_, err := s.db.Exec(`UPDATE subscriptions SET status = ?, stripe_customer = ?, stripe_subscription = ?, paid_until = ?,
-		ended = CASE WHEN ? = 'ended' THEN coalesce(ended, ?) END WHERE workspace_id = ?`,
-		b.Status, b.Customer, b.Subscription, paidUntil, b.Status, time.Now().Unix(), id)
-	return err
+	result, err := s.db.Exec(`UPDATE subscriptions SET status = ?, stripe_customer = ?, stripe_subscription = ?, paid_until = ?,
+		ended = CASE WHEN ? = 'ended' THEN coalesce(ended, ?) END WHERE workspace_id = ? AND status != ?`,
+		b.Status, b.Customer, b.Subscription, paidUntil, b.Status, time.Now().Unix(), id, b.Status)
+	if err != nil {
+		return false, err
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	if changed > 0 {
+		return true, nil
+	}
+	_, err = s.db.Exec(`UPDATE subscriptions SET stripe_customer = ?, stripe_subscription = ?, paid_until = ? WHERE workspace_id = ?`,
+		b.Customer, b.Subscription, paidUntil, id)
+	return false, err
 }

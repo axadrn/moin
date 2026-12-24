@@ -1,7 +1,7 @@
 const fs = require('fs');
 const { chromium } = require('playwright');
 
-const img = 'cloud/assets/img', out = 'cloud/assets/brand';
+const img = 'site/assets/img', out = 'site/assets/brand';
 const path = (file) => fs.readFileSync(`${img}/${file}`, 'utf8').match(/ d="([^"]+)"/)[1];
 const mark = path('mark.svg'), word = path('logo.svg');
 

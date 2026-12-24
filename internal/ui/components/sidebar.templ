@@ -1,0 +1,112 @@
+package components
+
+import "strings"
+
+type SidebarProps struct {
+	ID    string
+	Label string
+	Card  bool
+	Class string
+	Attrs templ.Attributes
+}
+
+func joinClass(base, extra string) string {
+	extra = strings.TrimSpace(extra)
+	if extra == "" {
+		return base
+	}
+	return base + " " + extra
+}
+
+templ Sidebar(p SidebarProps) {
+	<aside
+		if p.ID != "" {
+			id={ p.ID }
+		}
+		if p.Label != "" {
+			aria-label={ p.Label }
+		}
+		class={ joinClass("moin-sidebar", p.Class) }
+		data-card?={ p.Card }
+		{ p.Attrs... }
+	>
+		{ children... }
+	</aside>
+}
+
+type SidebarGroupProps struct {
+	Label string
+	Count string
+	Attrs templ.Attributes
+}
+
+templ SidebarGroup(p SidebarGroupProps) {
+	<div class="moin-sidebar-group" { p.Attrs... }>
+		if p.Label != "" || p.Count != "" {
+			<div class="moin-sidebar-label">
+				<span>{ p.Label }</span>
+				if p.Count != "" {
+					<span class="moin-sidebar-count">{ p.Count }</span>
+				}
+			</div>
+		}
+		<div class="moin-sidebar-list">
+			{ children... }
+		</div>
+	</div>
+}
+
+type SidebarLinkProps struct {
+	Href     string
+	Active   bool
+	Meta     string
+	DotState string
+	Attrs    templ.Attributes
+}
+
+templ SidebarLink(p SidebarLinkProps) {
+	if p.Href != "" {
+		<a
+			href={ templ.SafeURL(p.Href) }
+			class="moin-sidebar-link"
+			if p.Active {
+				aria-current="page"
+			}
+			{ p.Attrs... }
+		>
+			<span class="moin-sidebar-link-main">
+				if p.DotState != "" {
+					@Dot(DotProps{State: State(p.DotState)})
+				}
+				<span class="moin-sidebar-link-text">
+					{ children... }
+				</span>
+			</span>
+			if p.Meta != "" {
+				<span class="moin-sidebar-link-meta">{ p.Meta }</span>
+			}
+		</a>
+	} else {
+		<button
+			type="button"
+			class="moin-sidebar-link"
+			if p.Active {
+				aria-current="true"
+			}
+			data-active?={ p.Active }
+			{ p.Attrs... }
+		>
+			<span class="moin-sidebar-link-main">
+				if p.DotState != "" {
+					@Dot(DotProps{State: State(p.DotState)})
+				}
+				<span class="moin-sidebar-link-text">
+					{ children... }
+				</span>
+			</span>
+			if p.Meta != "" {
+				<span class="moin-sidebar-link-meta">{ p.Meta }</span>
+			}
+		</button>
+	}
+}

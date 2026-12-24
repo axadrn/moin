@@ -10,7 +10,7 @@ import (
 
 var daemonThing = Thing{Name: "daemon", Does: "What runs " + build.Name + " on the server", Actions: []Action{
 	{Name: "unlock", Does: "Open port 22 again. Typed on the server, in your provider's console", Run: unlock},
-	{Name: "uninstall", Does: "Remove " + build.Name + ". The apps keep running", Flags: []Flag{
+	{Name: "uninstall", Confirm: "type", Does: "Remove " + build.Name + ". The apps keep running", Flags: []Flag{
 		{"apps", "", "remove the apps with their data, the proxy, the tunnel and the firewall too"},
 		flagYes,
 	}, Run: uninstallDaemon},

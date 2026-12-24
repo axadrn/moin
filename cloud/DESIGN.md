@@ -11,22 +11,14 @@ in iOS and macOS), not a website and not a dashboard template.
 - **Calm.** One big answer per page, one primary button, the rest quiet.
   Few words: a title, the content, a button. A sentence only when nothing
   else says what happens. The app explains itself; the docs explain ideas.
-- **Rounded.** Everything you press is a capsule; everything that groups
-  content has big corners; inside, the radius is smaller (see Geometry).
-- **Dark:** pure black ground (#000), grouped surfaces #1c1c1e, controls
-  #2c2c2e, text white, secondary #98989f. **Light:** ground #f2f2f7,
-  surfaces white, controls #e5e5ea, text black, secondary #6e6e73. Both are
-  first-class.
-- **Monochrome brand.** Color only carries meaning: green live, amber
-  running, red failed. The primary action is an inverted pill (white on
-  black in dark, black on white in light); every other button is a gray
-  pill. One primary per page.
-- **Alive.** Live dots pulse softly, running states blink, changes swap in
+- **Sharp corners.** Warm Vintage Inverted uses `--radius: 0px` everywhere (`--radius-sm`, `--radius-md`, `--radius-lg`, `--radius-pill` all resolve to `0px`); only status dots stay circular (`--radius-round: 9999px`).
+- **Light (Warm Vintage):** ground `#f6f4ef`, card `#fbfaf6`, text `#1c1b18`, muted surface `#ece9e1`, secondary text `#6b685f`. **Dark (Inverted):** ground `#141413`, card `#1c1b19`, text `#eae7df`, muted surface `#262522`, secondary text `#9a968b`. Both are first-class.
+- **Monochrome brand.** Color only carries meaning: green live (`#2f7d4c` light / `#63b57f` dark), amber running (`#a66d1f` light / `#d9a441` dark), red failed (`#b83b32` light / `#e06c62` dark). The primary action is inverted ink (`#1c1b18` on `#fbfaf6` in light, `#eae7df` on `#141413` in dark); every other button uses the muted surface. One primary per page.
+- **Alive.** Live dots stay crisp and still, running states blink, changes swap in
   place without layout jumps. Reduced motion turns it off.
 - **Phone first.** Every page works with a thumb: 44 px targets, no
   sideways scrolling.
-- Real product, real output. The landing page keeps its floating pill
-  navbar.
+- Real product, real output. `site/` and `moin web` share one flat, sharp-edged navbar (`3.5rem` high, `1px solid var(--border)` bottom divider, no floating shadow box).
 - **The harbor.** moin is Hamburg, and shipping containers are app
   containers. The landing page may draw that, as hand-built SVG only (no
   generated images): simple containers (a steel face and its ribs) with
@@ -50,17 +42,17 @@ uppercase mono "eyebrow" labels over every section, stretched type, stock
 phrases ("supercharge", "unleash", "seamless", "effortless",
 "revolutionize", "next-generation"), fake testimonials, made-up numbers.
 
-## Tokens (internal/ui/components/css/components.css)
+## Tokens (internal/ui/components/theme/theme.css)
 
 | Token | Use |
 | --- | --- |
 | `brand` | the ink: primary buttons, active nav, focus, selection. Foreground color, not a hue |
-| `live` | online, live, succeeded |
-| `running` | running, deploying |
-| `failed` | failed, offline, destructive |
-| `idle` | new, unknown, neutral |
-| `terminal`, `terminal-foreground` | log and command blocks, in both themes. One step lighter than anything it sits on: dark on light pages, `#2c2c2e` over the black page and `#1c1c1e` cards in dark |
-| neutrals | `background`, `card`, `muted`, `border`: pure grays, no tint |
+| `live` | online, live, succeeded (`#2f7d4c` / `#63b57f`) |
+| `running` | running, deploying (`#a66d1f` / `#d9a441`) |
+| `failed` | failed, offline, destructive (`#b83b32` / `#e06c62`) |
+| `idle` | new, unknown, neutral (`#8a867c` / `#7a766c`) |
+| `terminal`, `terminal-foreground` | log and command blocks, in both themes (`#efece5` in light, `#1b1a18` in dark) |
+| neutrals | `background` (`#f6f4ef` / `#141413`), `card` (`#fbfaf6` / `#1c1b19`), `foreground` (`#1c1b18` / `#eae7df`), `muted` (`#ece9e1` / `#262522`), `muted-foreground` (`#6b685f` / `#9a968b`), `border` |
 
 Classes: `moin-display` (Geist 800, tight), `moin-live`, `moin-running`,
 `moin-failed`. Numbers `moin-digits`.
@@ -80,25 +72,47 @@ the voice. The story behind the name is Why moin in the FAQ.
 ## Geometry
 
 One system, in one place: `internal/ui/components` at the root of the
-repo, its CSS in `css/components.css` next to it. A page gives a
-component its content, never a height, radius, padding or color. To change the look, change the
-component, not a page.
+repo, organized into a `theme/` foundation folder (`theme.css`, `theme.js`,
+`base.css`, `layout.css`, `fonts/`, `icons/`) plus flat component files side
+by side (`*.templ`, `*.css`, `*.js`: `bar.css`, `button.css`, `card.css`,
+`code.css`/`code.js`, `compare.css`, `dialog.css`, `docs.css`/`docs.js`,
+`field.css`, `kbd.css`, `list.css`, `marketing.css`, `rows.css`,
+`sidebar.css`, `status.css`, `table.css`, `tabs.css`, `toc.css`/`toc.js`,
+`web.css`). `components.Handler` assembles CSS on the fly at
+`css/components.css`, assembles JS at `js/components.js`, and serves
+`theme/fonts/` and `theme/icons/` at `fonts/` and `icons/`. Shared templ
+components live alongside them (`Bar`, `AppBar`, `Tabs`, `Sidebar`, `Table`,
+`Compare`, `TOC`, `Card`, `Button`, `Kbd`, `DocsLink`, `Code`, `Dialog`,
+`Field`). `components.AssetTag()` and `components.AssetURL()` version asset
+paths by `build.Version` on releases and by a deterministic `dev-<12hex>`
+content hash of the theme and component CSS and JS files on dev builds
+(served with `Cache-Control: no-store` so browsers never hold stale dev CSS).
+A page gives a component its content, never a height, radius, padding or
+color. To change the look, change the component, not a page.
 
 | Part | Value |
 | --- | --- |
-| Everything you press: buttons, fields, segments, chips, the search | 44 px high, `--radius-md` |
-| Groups: cards, lists, dialogs, the palette | `--radius-lg`, 24 px inside |
-| Inside a group: rows, boxes, a log | the group's radius minus the gap to it, so the curves run parallel |
-| Page | `moin-page`: one width, 16 px gutters on phones, 24 px from a tablet up |
+| Navbar (`bar.css`, `Bar` / `AppBar`) | Flat, sharp-edged, `3.5rem` (`56 px`) high, `1px solid var(--border)` bottom divider, shared across `site/` and `moin web` |
+| Buttons (`button.css`, `Button`) | Unified `2.25rem` (`36 px`) height across headers, toolbars, navbar, rows and dialogs; square `2.25rem` for icon buttons; optional `2.5rem` (`40 px`, `Large`) for marketing hero CTAs; `--radius: 0px` |
+| Tabs (`tabs.css`, `Tabs`) | Soft `--muted` block tabs everywhere (top navbar and detail sub-tabs, no bottom underline bars): inactive `--muted-foreground`, hover `--hover`, active `--muted` background with `--foreground` ink; constant `font-weight: 500` so switching tabs never shifts layout |
+| Sidebar (`sidebar.css`, `Sidebar`) | Shared navigation rail for `site/` docs (sticky desktop rail + mobile drawer) and `moin web` master lists (`Card: true`), with `.moin-sidebar-group`, `.moin-sidebar-link`, and 44 px thumb targets on small screens |
+| Table (`table.css`, `Table`) | Shared responsive data table for `moin web` (Backups snapshots) and markdown prose tables inside `.moin-scroll`, with `1px solid var(--border)` lines and sharp corners |
+| Compare (`compare.css`, `Compare`) | Shared comparison matrix with featured column, badges, groups, and mobile card fallback |
+| TOC (`toc.css`, `toc.js`, `TOC`) | Sticky right-side "On this page" rail on desktop docs (`>= 76rem`) with scroll-spy highlighting (`aria-current="location"`) in `toc.js`; hidden below `76rem` |
+| Keycaps (`kbd.css`, `Kbd`) | Borderless `--muted` chip with `--foreground` ink, `--font-mono`, `0.75rem`, `0.125rem 0.375rem` padding |
+| Docs link (`docs.css`, `DocsLink`) | Quiet inline external link with external icon for context-sensitive docs |
+| Code (`code.css`, `Code`, `Command`, `Terminal`) | Monospace code blocks, copyable command bars, and terminal transcripts on `--terminal` |
+| Dialogs & fields (`dialog.css`, `field.css`, `Dialog`, `Field`) | Modal sheets and `44 px` (`--press`) high inputs, fields, segments, and search controls, `--radius: 0px` |
+| Cards (`card.css`, `Card`) | `--radius: 0px` (`--radius-lg`), `24 px` inside, `1px solid var(--border)` |
+| Page | `moin-page`: one width, `16 px` gutters on phones, `24 px` from a tablet up |
 
 Overlays (the search palette) float:
-one step lighter than what they cover (`--popover`: white in light, #2c2c2e
+one step lighter than what they cover (`--popover`: `#fcfbf8` in light, `#232220`
 in dark), a shadow, no border.
 
-What the pointer is on is lit with `--hover`, the foreground at 8 %, and
-pressed with `--active`, at 12 %: cards, rows, items, everywhere. One value
-in `theme.css`, so it shows on any surface. On a white card in light mode
-that is a step darker than the page, as in iOS.
+What the pointer is on is lit with `--hover`, the foreground at 6 %, and
+pressed with `--active`, at 10 %: cards, rows, items, tabs, everywhere. One
+value in `theme/theme.css`, so it shows on any surface.
 
 Never a card in a card. Marketing illustrations (terminal, chat, the
 product frame) keep their own shapes.

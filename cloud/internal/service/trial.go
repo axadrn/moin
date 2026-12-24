@@ -16,7 +16,7 @@ func (c *Cloud) mailTrials(ctx context.Context) {
 		return
 	}
 	for _, m := range due {
-		message := trialMail(m.Day, m.Workspace.TrialEnds, c.appURL)
+		message := trialMail(m.Day, m.Workspace.TrialEnds)
 		message.To = m.Workspace.Mail
 		if err := c.mailer.Send(ctx, message); err != nil {
 			slog.Error("trial mail not sent, trying again soon", "workspace", m.Workspace.ID, "error", err)
@@ -28,18 +28,18 @@ func (c *Cloud) mailTrials(ctx context.Context) {
 	}
 }
 
-func trialMail(day int, ends time.Time, appURL string) Mail {
+func trialMail(day int, ends time.Time) Mail {
 	name := build.Name + " cloud"
 	if day == 25 {
 		return Mail{
 			Subject: "Your " + name + " trial ends in 5 days",
 			Text: "Your trial of " + name + " ends on " + human.Day(ends) + ". After that your servers still report, but no alert goes out.\n\n" +
-				"Keep the alerts on: " + appURL + "/cloud",
+				"Keep the alerts on: " + build.Name + " cloud billing",
 		}
 	}
 	return Mail{
 		Subject: "Your " + name + " trial is over. Alerts are off",
 		Text: "Your servers still report to " + name + ", but no alert goes out when one goes silent.\n\n" +
-			"Turn the alerts back on: " + appURL + "/cloud",
+			"Turn the alerts back on: " + build.Name + " cloud billing",
 	}
 }

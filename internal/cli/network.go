@@ -15,7 +15,7 @@ var networkThing = Thing{Name: "network", Does: "The networks that connect apps 
 		{"service", "<service>", "the service on it, the main one when left out"},
 		flagApp, flagServer,
 	}, Run: changeNetwork("add")},
-	{Name: "rm", Args: "<name>", Asks: []Ask{{"Which network?", ""}}, Needs: []string{"app", "server"}, Does: "Take the app off one. For the last app it asks first: the network goes", Flags: []Flag{
+	{Name: "rm", Args: "<name>", Asks: []Ask{{"Which network?", ""}}, Needs: []string{"app", "server"}, Confirm: "simple", Does: "Take the app off one. For the last app it asks first: the network goes", Flags: []Flag{
 		{"service", "<service>", "the service on it, the main one when left out"},
 		flagApp, flagServer, flagYes,
 	}, Run: changeNetwork("rm")},

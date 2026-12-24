@@ -12,6 +12,7 @@ templ Document(p DocumentProps) {
 			<meta charset="UTF-8"/>
 			<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
 			<title>{ p.Title }</title>
+			<link rel="icon" href={ AssetURL("/assets/components/icons/favicon.svg") } type="image/svg+xml"/>
 			<link rel="preload" href={ AssetURL("/assets/components/fonts/geist/geist-variable.woff2") } as="font" type="font/woff2" crossorigin/>
 			<link href={ AssetURL("/assets/components/css/components.css") } rel="stylesheet"/>
 			<script defer nonce={ templ.GetNonce(ctx) } src={ AssetURL("/assets/components/js/components.js") }></script>
@@ -32,9 +33,15 @@ templ ThemeScript() {
 			const media = matchMedia("(prefers-color-scheme: dark)");
 			window.applyMode = (mode) => {
 				const root = document.documentElement;
+				const switching = Boolean(document.body);
+				if (switching) root.classList.add("moin-switching");
 				root.classList.toggle("dark", mode === "dark" || (mode === "system" && media.matches));
 				root.classList.toggle("light", mode === "light");
 				root.style.colorScheme = mode === "system" ? "" : mode;
+				if (switching) {
+					void root.offsetWidth;
+					setTimeout(() => root.classList.remove("moin-switching"), 0);
+				}
 			};
 			let mode = "system";
 			try { mode = localStorage.getItem("moin-mode") || "system"; } catch {}

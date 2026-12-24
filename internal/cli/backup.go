@@ -30,7 +30,7 @@ var backupThing = Thing{Name: "backup", Does: "Backups of the app's databases, c
 		flagApp, flagServer, flagJSON,
 	}, Run: backups},
 	{Name: "add", Needs: []string{"app", "server"}, Does: "A backup into the bucket now", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: backupsAdd},
-	{Name: "restore", Needs: []string{"app", "server"}, Does: "Go back to a backup. It can be undone", Flags: []Flag{
+	{Name: "restore", Needs: []string{"app", "server"}, Confirm: "type", Does: "Go back to a backup. It can be undone", Flags: []Flag{
 		{"to", "<backup>", "a backup, a time in UTC, or an undo: see `" + build.Name + " backup`"},
 		{"db", "<name>", "the database, when the app has several"},
 		{"from", "<server>", "restore a backup another server made, like one that is gone"},
@@ -363,6 +363,9 @@ func printServerBackups(stdout io.Writer, each serverBackups) {
 }
 
 func shortKey(public string) string {
+	if len(public) <= 35 {
+		return public
+	}
 	return public[:20] + "…" + public[len(public)-12:]
 }
 
@@ -516,13 +519,19 @@ func confirmBackupKey(ctx context.Context, server, keyFile string, stdin io.Read
 }
 
 func fetchAndOpen(ctx context.Context, server string, backup daemon.KeyBackup, key age.Identity) error {
+	runCtx, cancel := context.WithCancel(ctx)
 	reader, writer := io.Pipe()
-	defer reader.Close()
+	done := make(chan struct{})
 	go func() {
+		defer close(done)
 		line := hereLine("bucket", "key", "send", backup.App, "--db", backup.Database, "--backup", backup.Backup)
-		writer.CloseWithError(sshRun(ctx, server, line, nil, writer, os.Stderr))
+		writer.CloseWithError(sshRun(runCtx, server, line, nil, writer, os.Stderr))
 	}()
-	return openBackup(reader, backup.Kind, key)
+	err := openBackup(reader, backup.Kind, key)
+	reader.Close()
+	cancel()
+	<-done
+	return err
 }
 
 const (

@@ -226,10 +226,11 @@ expect "moin env lists GREETING of $shop" "GREETING" moin env --app "$shop" --se
 expect "moin env alone lists every app" "$shop" moin env
 refuse "moin env shows no value" "hello-e2e" moin env --app "$shop" --server prod
 refuse "moin env rm removed E2E_ONE" "E2E_ONE" moin env --app "$shop" --server prod
+expect "moin app restart --app $shop --server prod applies the new env" "$shop runs v[0-9]+" moin app restart --app "$shop" --server prod
 eventually 60 "$shop runs with the new env" "greeting=hello-e2e" get "$shop_url/"
 expect "moin domain add shop.example.com --app $shop" "shop.example.com" moin domain add shop.example.com --app "$shop" --server prod
 expect "moin domain lists it" "shop.example.com" moin domain --json
-expect "moin domain rm shop.example.com --app $shop" "no longer answers on shop.example.com" moin domain rm shop.example.com --app "$shop" --server prod --yes
+expect "moin domain rm shop.example.com --app $shop" "will stop answering on shop.example.com" moin domain rm shop.example.com --app "$shop" --server prod --yes
 refuse "the domain is gone" "shop.example.com" moin domain --app "$shop" --server prod --json
 expect "moin app rollback --app $shop --to v1" "$shop" moin app rollback --app "$shop" --server prod --to v1
 eventually 60 "v1 answers again" "shop v1" get "$shop_url/"

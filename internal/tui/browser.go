@@ -6,7 +6,48 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+
+	"github.com/axadrn/moin/internal/docsurl"
 )
+
+var launchBrowser = openBrowser
+
+func (m *model) contextDocsURL() string {
+	switch m.tab {
+	case appsTab:
+		switch m.appTab {
+		case appEnvSubTab:
+			return docsurl.URL("env")
+		case appDomainsSubTab:
+			return docsurl.URL("domains")
+		case appBackupsSubTab:
+			return docsurl.URL("backups")
+		case appDeploysSubTab:
+			return docsurl.URL("deploys")
+		case appSettingsSubTab:
+			return docsurl.URL("settings")
+		default:
+			return docsurl.URL("apps")
+		}
+	case serversTab:
+		switch m.serverTab {
+		case serverAccessSubTab:
+			return docsurl.URL("access")
+		case serverSettingsSubTab:
+			return docsurl.URL("server-settings")
+		default:
+			return docsurl.URL("servers")
+		}
+	case backupsTab:
+		return docsurl.URL("backups")
+	case catalogTab:
+		return docsurl.URL("catalog")
+	case cloudTab:
+		return docsurl.URL("cloud")
+	default:
+		return docsurl.URL("")
+	}
+}
 
 func openBrowser(url string) error {
 	if !strings.HasPrefix(url, "https://") {

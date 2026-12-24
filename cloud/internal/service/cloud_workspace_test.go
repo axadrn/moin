@@ -124,7 +124,7 @@ func TestSaveAndNew(t *testing.T) {
 	w.state.receive("prod", r, t0)
 	d := w.state.Domains["shop.example.com"]
 	for i := range 3 {
-		d.visited("connect", "connection refused", t0.Add(time.Duration(i+1)*time.Minute))
+		d.visited("status", "HTTP 502", http.StatusBadGateway, t0.Add(time.Duration(i+1)*time.Minute))
 	}
 	w.state.alerts(t0, t0.Add(3*time.Minute))
 	w.state.Unsent = []unsent{{To: chat, Message: alert.Message{Title: "shop.example.com is down"}}}
@@ -154,10 +154,10 @@ func TestSaveAndNew(t *testing.T) {
 		t.Fatalf("loaded server = %+v", srv)
 	}
 	loadedDomain := again.state.Domains["shop.example.com"]
-	if loadedDomain == nil || !loadedDomain.Down || !loadedDomain.Alerted || loadedDomain.Code != "connect" || loadedDomain.Reason != "connection refused" || !loadedDomain.Since.Equal(t0.Add(time.Minute)) || !loadedDomain.Visited.Equal(t0.Add(3*time.Minute)) {
+	if loadedDomain == nil || !loadedDomain.Down || !loadedDomain.Alerted || loadedDomain.Code != "status" || loadedDomain.Reason != "HTTP 502" || loadedDomain.StatusCode != http.StatusBadGateway || !loadedDomain.Since.Equal(t0.Add(time.Minute)) || !loadedDomain.Visited.Equal(t0.Add(3*time.Minute)) {
 		t.Fatalf("loaded domain = %+v", loadedDomain)
 	}
-	if len(again.state.Outages) != 1 || again.state.Outages[0].Domain != "shop.example.com" || again.state.Outages[0].Code != "connect" || !again.state.Outages[0].Started.Equal(t0.Add(time.Minute)) || !again.state.Outages[0].Ended.IsZero() {
+	if len(again.state.Outages) != 1 || again.state.Outages[0].Domain != "shop.example.com" || again.state.Outages[0].Code != "status" || !again.state.Outages[0].Started.Equal(t0.Add(time.Minute)) || !again.state.Outages[0].Ended.IsZero() {
 		t.Fatalf("loaded outages = %+v", again.state.Outages)
 	}
 	if len(again.state.Unsent) != 0 {
@@ -288,7 +288,7 @@ func TestServerDomainsGroupedAlerts(t *testing.T) {
 	for i := range inARow {
 		at := t0.Add(time.Duration(i+1) * time.Minute)
 		for _, app := range apps {
-			w.state.Domains[app.Domains[0]].visited("connect", "connection refused", at)
+			w.state.Domains[app.Domains[0]].visited("connect", "connection refused", 0, at)
 		}
 	}
 	got := w.state.alerts(t0, t0.Add(3*time.Minute))
@@ -314,7 +314,7 @@ func TestServerDomainsGroupedAlerts(t *testing.T) {
 	for i := range inARow {
 		at := t0.Add(time.Duration(i+10) * time.Minute)
 		for _, app := range apps {
-			w.state.Domains[app.Domains[0]].visited("", "", at)
+			w.state.Domains[app.Domains[0]].visited("", "", http.StatusOK, at)
 		}
 	}
 	w.state.Servers["prod"].Received = t0.Add(13 * time.Minute)
@@ -333,7 +333,7 @@ func TestServerDomainsGroupedAlerts(t *testing.T) {
 
 	for i := range inARow {
 		at := t0.Add(time.Duration(i+20) * time.Minute)
-		w.state.Domains["app1.example.com"].visited("status", "HTTP 502", at)
+		w.state.Domains["app1.example.com"].visited("status", "HTTP 502", http.StatusBadGateway, at)
 	}
 	w.state.Servers["prod"].Received = t0.Add(23 * time.Minute)
 	got = w.state.alerts(t0, t0.Add(23*time.Minute))
@@ -342,7 +342,7 @@ func TestServerDomainsGroupedAlerts(t *testing.T) {
 	}
 	for i := range inARow {
 		at := t0.Add(time.Duration(i+30) * time.Minute)
-		w.state.Domains["app1.example.com"].visited("", "", at)
+		w.state.Domains["app1.example.com"].visited("", "", http.StatusOK, at)
 	}
 	w.state.Servers["prod"].Received = t0.Add(33 * time.Minute)
 	got = w.state.alerts(t0, t0.Add(33*time.Minute))

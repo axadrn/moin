@@ -38,12 +38,11 @@ type Backups struct {
 	store  *Store
 	bucket *Bucket
 	mailer Mailer
-	appURL string
 	mu     sync.Mutex
 }
 
-func NewBackups(store *Store, bucket *Bucket, mailer Mailer, appURL string) *Backups {
-	return &Backups{store: store, bucket: bucket, mailer: mailer, appURL: strings.TrimRight(appURL, "/")}
+func NewBackups(store *Store, bucket *Bucket, mailer Mailer) *Backups {
+	return &Backups{store: store, bucket: bucket, mailer: mailer}
 }
 
 type BackupRequest struct {
@@ -97,6 +96,9 @@ func (c *Backups) Start(ctx context.Context, token string, r BackupRequest) (Bac
 	}
 	address, err := c.bucket.UploadURL(ctx, backup.Key(), r.Size)
 	if err != nil {
+		if delErr := c.store.DeleteBackup(backup.ID); delErr != nil {
+			slog.Error("backup: delete failed upload", "backup", backup.ID, "error", delErr)
+		}
 		return BackupUpload{}, err
 	}
 	slog.Info("backup: upload starts", "workspace", space.ID, "server", server, "app", r.App, "backup", backup.ID, "size", r.Size)
@@ -228,8 +230,8 @@ func (c *Backups) mailFull(ctx context.Context, space model.Workspace, now time.
 		Subject: "Your " + build.Name + " cloud storage for backups is full",
 		Text: fmt.Sprintf("Your servers sent %s cloud all the backups it keeps for your workspace: %s. "+
 			"No new backup goes in until old ones end, 14 days after they came. No old backup is deleted for it.\n\n"+
-			"Your servers still back up to your own bucket.\n\nSee the backups: %s backup --app <app> --server <server>\n%s/cloud",
-			build.Name, storageText(space), build.Name, c.appURL),
+			"Your servers still back up to your own bucket.\n\nSee the backups: %s backup --app <app> --server <server>",
+			build.Name, storageText(space), build.Name),
 	}
 	if err := c.mailer.Send(ctx, message); err != nil {
 		slog.Error("mail not sent", "subject", message.Subject, "error", err)

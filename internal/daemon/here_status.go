@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -32,19 +33,39 @@ type Need struct {
 }
 
 type AppStatus struct {
-	Name      string    `json:"name"`
-	Deploy    int       `json:"deploy"`
-	Running   bool      `json:"running"`
-	Stopped   bool      `json:"stopped,omitempty"`
-	Addresses []string  `json:"addresses"`
-	Password  bool      `json:"password,omitempty"`
-	Catalog   string    `json:"catalog,omitempty"`
-	Version   string    `json:"version,omitempty"`
-	Commit    string    `json:"commit,omitempty"`
-	Folder    string    `json:"folder,omitempty"`
-	Deployed  time.Time `json:"deployed,omitzero"`
-	Image     string    `json:"image,omitempty"`
-	Branch    string    `json:"branch,omitempty"`
+	Name           string    `json:"name"`
+	Deploy         int       `json:"deploy"`
+	Running        bool      `json:"running"`
+	Stopped        bool      `json:"stopped,omitempty"`
+	NeedsRestart   bool      `json:"needs_restart,omitempty"`
+	PendingChanges []string  `json:"pending_changes,omitempty"`
+	PendingCount   int       `json:"pending_count,omitempty"`
+	Addresses      []string  `json:"addresses"`
+	Password       bool      `json:"password,omitempty"`
+	Catalog        string    `json:"catalog,omitempty"`
+	Version        string    `json:"version,omitempty"`
+	Commit         string    `json:"commit,omitempty"`
+	Folder         string    `json:"folder,omitempty"`
+	Deployed       time.Time `json:"deployed,omitzero"`
+	Image          string    `json:"image,omitempty"`
+	Branch         string    `json:"branch,omitempty"`
+}
+
+func PendingSummary(kinds []string, count int) string {
+	if count <= 0 {
+		count = len(kinds)
+	}
+	if count <= 0 {
+		return ""
+	}
+	word := "changes"
+	if count == 1 {
+		word = "change"
+	}
+	if len(kinds) == 0 {
+		return fmt.Sprintf("%d pending %s", count, word)
+	}
+	return fmt.Sprintf("%d pending %s (%s)", count, word, strings.Join(kinds, ", "))
 }
 
 func (a AppStatus) State() string {
@@ -62,6 +83,13 @@ func (s Status) AllNeeds(server string) []Need {
 	for _, app := range s.Apps {
 		if app.State() == "crashed" {
 			needs = append(needs, Need{Text: app.Name + " crashed. Its logs say why.", Command: build.Name + " app logs --app " + app.Name + " --server " + server})
+		}
+		if app.NeedsRestart || app.PendingCount > 0 || len(app.PendingChanges) > 0 {
+			summary := PendingSummary(app.PendingChanges, app.PendingCount)
+			if summary == "" {
+				summary = PendingSummary([]string{"env"}, 1)
+			}
+			needs = append(needs, Need{Text: app.Name + " has " + summary + ". Restart to apply.", Command: build.Name + " app restart --app " + app.Name + " --server " + server, Soft: true})
 		}
 	}
 	needs = append(needs, s.Needs...)
@@ -113,7 +141,11 @@ func StatusHere(ctx context.Context, dir string) Status {
 		if f, ok := a.following(app); ok {
 			entry.Branch = f.Branch
 		}
-		entry.Stopped = !entry.Running && a.stoppedOnPurpose(app)
+		state, _ := a.load(app)
+		entry.Stopped = !entry.Running && state.Stopped
+		entry.PendingChanges = slices.Clone(state.PendingChanges)
+		entry.PendingCount = state.PendingCount
+		entry.NeedsRestart = state.NeedsRestart || state.PendingCount > 0 || len(state.PendingChanges) > 0
 		for _, port := range published[app] {
 			if known {
 				status.Needs = append(status.Needs, Need{Text: app + ": " + port.Text(), Command: serverCommand(config.Name, "server", "secure")})

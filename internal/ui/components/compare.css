@@ -1,0 +1,149 @@
+@layer moin-components {
+  .moin-compare {
+    display: grid;
+    grid-template-columns: minmax(12rem, 1.5fr) repeat(var(--cols), minmax(0, 1fr));
+    column-gap: 0;
+    padding-block-start: var(--space-4);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+  .moin-compare[data-cols="2"] { --cols: 2; }
+  .moin-compare[data-cols="3"] { --cols: 3; }
+  .moin-compare[data-cols="4"] { --cols: 4; }
+  .moin-compare[data-cols="5"] { --cols: 5; }
+  .moin-compare[data-cols="6"] { --cols: 6; }
+  .moin-compare[data-cols="7"] { --cols: 7; }
+  .moin-compare-labels,
+  .moin-compare-col {
+    display: grid;
+    grid-row: 1 / span var(--compare-rows);
+    grid-template-rows: subgrid;
+    min-width: 0;
+  }
+  .moin-compare-cell,
+  .moin-compare-head,
+  .moin-compare-foot {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1);
+    min-width: 0;
+    padding: var(--space-3) var(--space-4);
+    text-align: center;
+  }
+  .moin-compare-cell { min-height: 4rem; padding: var(--space-4); border-top: 1px solid var(--border); }
+  .moin-compare-labels .moin-compare-cell { align-items: flex-start; font-weight: 500; text-align: start; padding-inline: 0 var(--space-6); }
+  .moin-compare-head { gap: 2px; padding-block: var(--space-6) var(--space-4); }
+  .moin-compare-name.moin-link { text-decoration: none; }
+  .moin-compare-name.moin-link:hover { text-decoration: underline; }
+  .moin-compare-name { font-size: 1.125rem; line-height: 1.5rem; font-weight: 500; }
+  .moin-compare-head .moin-small { font-size: 0.875rem; line-height: 1.25rem; color: var(--muted-foreground); }
+  .moin-compare-foot { justify-content: flex-start; padding-block: var(--space-5) var(--space-2); }
+  .moin-compare-foot .moin-button { width: 100%; }
+  .moin-compare-text { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .moin-compare-what { display: none; }
+  .moin-compare-text:not(:has(.moin-small)) { display: none; }
+  .moin-compare-col[data-featured] {
+    position: relative;
+    isolation: isolate;
+    border-radius: var(--radius-lg);
+  }
+  .moin-compare-col[data-featured]::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--card);
+    border: 1px solid var(--border);
+  }
+  .moin-compare-col[data-featured] .moin-compare-name { font-weight: 600; }
+  .moin-compare-badge {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 50%;
+    translate: -50% -50%;
+    padding: 2px var(--space-3);
+    border-radius: var(--radius-pill);
+    background: var(--muted);
+    color: var(--foreground);
+    font-size: 0.6875rem;
+    line-height: 1rem;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+  @media (max-width: 47.99rem) {
+    .moin-compare { display: flex; flex-direction: column; gap: var(--space-6); padding: 0; background: none; }
+    .moin-compare[data-reverse] { flex-direction: column-reverse; }
+    .moin-compare-labels { display: none; }
+    .moin-compare-col {
+      display: flex;
+      flex-direction: column;
+      padding: var(--pad);
+      border-radius: var(--radius-lg);
+      background: var(--card);
+    }
+    .moin-compare:not([data-reverse]) > .moin-compare-col[data-featured] { order: -1; }
+    .moin-compare[data-cols="5"] > .moin-compare-col,
+    .moin-compare[data-cols="6"] > .moin-compare-col,
+    .moin-compare[data-cols="7"] > .moin-compare-col { padding-block: var(--space-4); }
+    .moin-compare-col[data-featured]::before { inset: 0; }
+    .moin-compare > .moin-compare-col[data-featured]:has(.moin-compare-badge) { margin-block-start: var(--space-4); padding-block-start: calc(var(--pad) + var(--space-2)); }
+    .moin-compare-head { align-items: flex-start; padding: 0 0 var(--space-3); text-align: start; }
+    .moin-compare-cell {
+      flex-direction: row;
+      align-items: flex-start;
+      justify-content: flex-start;
+      min-height: 0;
+      gap: var(--space-3);
+      padding: var(--space-2) 0;
+      border-top: 0;
+      text-align: start;
+    }
+    .moin-compare-text { align-items: flex-start; }
+    .moin-compare-text:not(:has(.moin-small)) { display: flex; }
+    .moin-compare-what { display: inline; }
+    .moin-compare-foot { padding: var(--space-4) 0 0; border-top: 0; }
+  }
+  .moin-compare-answer { color: var(--foreground); font-weight: 500; }
+  .moin-compare[data-text] .moin-compare-text { display: flex; align-items: flex-start; }
+  .moin-compare[data-text] .moin-mark { margin-block-start: 1px; }
+  @media (min-width: 48rem) {
+    .moin-compare[data-text] { grid-template-columns: minmax(10rem, 1fr) repeat(var(--cols), minmax(0, 1.25fr)); }
+    .moin-compare[data-text] :is(.moin-compare-cell, .moin-compare-head) {
+      align-items: flex-start;
+      justify-content: flex-start;
+      text-align: start;
+    }
+    .moin-compare[data-text] .moin-compare-col .moin-compare-cell { flex-direction: row; gap: var(--space-3); }
+    .moin-compare[data-text] .moin-compare-cell { min-height: 0; padding-block: var(--space-4); }
+    .moin-compare { padding-block-end: var(--space-3); }
+    .moin-compare-head + .moin-compare-group { padding-block-start: 0; }
+  }
+  @media (max-width: 47.99rem) {
+    .moin-compare[data-text] .moin-compare-what { color: var(--muted-foreground); }
+  }
+  .moin-compare-group {
+    display: flex;
+    align-items: flex-end;
+    padding: var(--space-8) 0 var(--space-3);
+    font-family: var(--font-heading);
+    font-size: 1.125rem;
+    line-height: 1.5rem;
+    font-weight: 600;
+  }
+  .moin-compare-col .moin-compare-group > span { visibility: hidden; }
+  @media (max-width: 47.99rem) {
+    .moin-compare-group { padding: var(--space-4) 0 var(--space-1); font-size: 1rem; }
+    .moin-compare-col .moin-compare-group > span { visibility: visible; }
+    .moin-compare-head + .moin-compare-group { padding-block-start: 0; }
+  }
+  @media (max-width: 39.99rem) {
+    .moin-compare-cell {
+      overflow-wrap: anywhere;
+    }
+  }
+}
