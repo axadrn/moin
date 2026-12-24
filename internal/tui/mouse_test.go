@@ -9,12 +9,45 @@ import (
 	"github.com/axadrn/moin/internal/runner"
 )
 
-func TestMouseViewEnablesCellMotion(t *testing.T) {
+func TestMouseViewEnablesAllMotion(t *testing.T) {
 	m := testModel()
 	m.width, m.height = 120, 36
 	v := m.View()
-	if v.MouseMode != tea.MouseModeCellMotion {
-		t.Fatalf("MouseMode = %v, want MouseModeCellMotion", v.MouseMode)
+	if v.MouseMode != tea.MouseModeAllMotion {
+		t.Fatalf("MouseMode = %v, want MouseModeAllMotion", v.MouseMode)
+	}
+}
+
+func TestMouseHoverHighlightsRowsAndClearsOnKeyPress(t *testing.T) {
+	m := testModel()
+	m.width, m.height = 120, 36
+	m.servers[0].status.Apps = append(m.servers[0].status.Apps, daemon.AppStatus{
+		Name:    "blog",
+		Deploy:  4,
+		Running: true,
+	})
+
+	base := m.View().Content
+	var blogBox rect
+	for _, hit := range m.hits.masterRects {
+		if hit.target.kind == rowApp && hit.target.app.app == "blog" {
+			blogBox = hit.box
+			break
+		}
+	}
+	if blogBox.w == 0 {
+		t.Fatal("missing blog master row rect")
+	}
+
+	m.Update(tea.MouseMotionMsg{X: blogBox.x + 1, Y: blogBox.y})
+	hovered := m.View().Content
+	if hovered == base {
+		t.Fatal("mouse hover over inactive row did not change rendered view")
+	}
+
+	m.Update(tea.KeyPressMsg{Code: tea.KeyDown})
+	if m.mouseX != -1 || m.mouseY != -1 {
+		t.Fatalf("key press did not clear hover coords: (%d,%d)", m.mouseX, m.mouseY)
 	}
 }
 

@@ -128,13 +128,24 @@ func (p *Picker) View() tea.View {
 		widest = max(widest, lipgloss.Width(p.Choices[index].Name))
 	}
 	first := max(p.Cursor-pickerRows+1, 0)
-	for row := first; row < min(first+pickerRows, len(shown)); row++ {
+	end := min(first+pickerRows, len(shown))
+	items := make([]string, 0, end-first)
+	rowWidth := 0
+	for row := first; row < end; row++ {
 		each := p.Choices[shown[row]]
 		text := each.Name
 		if each.Hint != "" {
 			text = Pad(text, widest) + "  " + each.Hint
 		}
-		lines = append(lines, Row(text, row == p.Cursor))
+		items = append(items, text)
+		rowWidth = max(rowWidth, lipgloss.Width(text))
+	}
+	for i, text := range items {
+		state := RowIdle
+		if first+i == p.Cursor {
+			state = RowFocused
+		}
+		lines = append(lines, FillRow(text, rowWidth+2, state))
 	}
 	if len(shown) == 0 {
 		lines = append(lines, Note("nothing has "+p.filter))

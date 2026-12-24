@@ -26,14 +26,13 @@ var (
 )
 
 const (
-	SymbolLive     = "●"
-	SymbolRunning  = "◐"
-	SymbolFailed   = "✗"
-	SymbolIdle     = "○"
-	SymbolDone     = "✓"
-	SymbolStep     = "→"
-	SymbolWarn     = "!"
-	SymbolSelected = "▌"
+	SymbolLive    = "●"
+	SymbolRunning = "◐"
+	SymbolFailed  = "✗"
+	SymbolIdle    = "○"
+	SymbolDone    = "✓"
+	SymbolStep    = "→"
+	SymbolWarn    = "!"
 )
 
 var (

@@ -104,16 +104,28 @@ func (m *model) View() tea.View {
 	}
 	view := tea.NewView(strings.Join(lines, "\n"))
 	view.AltScreen = true
-	view.MouseMode = tea.MouseModeCellMotion
+	view.MouseMode = tea.MouseModeAllMotion
 	return view
+}
+
+func (m *model) hasOverlay() bool {
+	return m.asking != nil || m.help || m.shown()
+}
+
+func (m *model) hovering(box rect) bool {
+	return !m.hasOverlay() && m.mouseX >= 0 && box.contains(m.mouseX, m.mouseY)
 }
 
 func (m *model) header(width, margin int) string {
 	prefix := terminal.Mark.Render(build.Name) + "   "
+	hovered := -1
 	m.recordTabHits(tabNames, margin+lipgloss.Width(prefix), 1, margin+width, func(i int, box rect) {
 		m.hits.tabRects = append(m.hits.tabRects, tabHit{box: box, tab: tab(i)})
+		if m.hovering(box) {
+			hovered = i
+		}
 	})
-	return terminal.Spread(prefix+m.tabs(), m.summary(), width)
+	return terminal.Spread(prefix+tabRowHover(tabNames, int(m.tab), hovered), m.summary(), width)
 }
 
 func (m *model) summary() string {
@@ -142,7 +154,11 @@ func (m *model) summary() string {
 }
 
 func activeTabStyle() lipgloss.Style {
-	return lipgloss.NewStyle().Background(terminal.Line).Bold(true).Padding(0, 1)
+	return lipgloss.NewStyle().Background(terminal.Border).Bold(true).Padding(0, 1)
+}
+
+func hoverTabStyle() lipgloss.Style {
+	return lipgloss.NewStyle().Background(terminal.Line).Padding(0, 1)
 }
 
 func inactiveTabStyle() lipgloss.Style {
@@ -150,12 +166,21 @@ func inactiveTabStyle() lipgloss.Style {
 }
 
 func tabRow(names []string, active int) string {
+	return tabRowHover(names, active, -1)
+}
+
+func tabRowHover(names []string, active, hovered int) string {
 	activeStyle := activeTabStyle()
+	hoverStyle := hoverTabStyle()
 	inactiveStyle := inactiveTabStyle()
 	parts := make([]string, 0, len(names))
 	for index, name := range names {
 		if index == active {
 			parts = append(parts, activeStyle.Render(name))
+			continue
+		}
+		if index == hovered {
+			parts = append(parts, hoverStyle.Render(name))
 			continue
 		}
 		parts = append(parts, inactiveStyle.Render(name))
@@ -182,59 +207,89 @@ func (m *model) tabs() string {
 	return tabRow(tabNames, int(m.tab))
 }
 
-func (m *model) recordDetailRowHit(row listRow, x, y, width int) {
+func (m *model) recordDetailRowHit(row listRow, x, y, width int) string {
 	switch row.target.kind {
 	case rowSubTab:
 		var names []string
+		active := 0
 		switch m.tab {
 		case appsTab:
 			names = appSubTabNames
+			active = int(m.appTab)
 		case serversTab:
 			names = serverSubTabNames
+			active = int(m.serverTab)
 		}
+		hovered := -1
 		m.recordTabHits(names, x, y, x+width, func(i int, box rect) {
 			m.hits.subTabRects = append(m.hits.subTabRects, subTabHit{box: box, index: i})
+			if m.hovering(box) {
+				hovered = i
+			}
 		})
+		if hovered >= 0 {
+			return terminal.Fit(tabRowHover(names, active, hovered), width)
+		}
 	case rowBackupFilter:
 		tabsW := lipgloss.Width(tabRow(backupFilterNames, m.backupFilter))
 		startX := max(x+width-tabsW, x)
+		hovered := -1
 		m.recordTabHits(backupFilterNames, startX, y, x+width, func(i int, box rect) {
 			m.hits.backupFilterRects = append(m.hits.backupFilterRects, backupFilterHit{box: box, index: i})
+			if m.hovering(box) {
+				hovered = i
+			}
 		})
+		if hovered >= 0 {
+			left := terminal.Bold.Render(m.selected.app) + "   " + terminal.Muted.Render("backups on "+m.selected.server)
+			return terminal.Spread(left, tabRowHover(backupFilterNames, m.backupFilter, hovered), width)
+		}
 	case rowAction:
+		box := rect{x: x, y: y, w: width, h: 1}
 		m.hits.actionRects = append(m.hits.actionRects, actionHit{
-			box:       rect{x: x, y: y, w: width, h: 1},
+			box:       box,
 			actionIdx: row.target.actionIdx,
 		})
+		if !row.selected && m.hovering(box) {
+			return terminal.FillRow(row.raw, width, terminal.RowHover)
+		}
 	}
+	return row.text
 }
 
 func (m *model) splitBody(cw, rows, margin, topRows int) []string {
 	var out []string
 	if cw < 68 {
 		var visible []listRow
+		rendered := make([]string, 0, rows)
 		if m.focusDetail {
 			m.hits.detailPane = rect{x: margin, y: topRows, w: cw, h: rows}
 			visible = scrolledRows(m.sidePane(cw), rows)
 			for i, row := range visible {
-				m.recordDetailRowHit(row, margin, topRows+i, cw)
+				rendered = append(rendered, m.recordDetailRowHit(row, margin, topRows+i, cw))
 			}
 		} else {
 			m.hits.masterPane = rect{x: margin, y: topRows, w: cw, h: rows}
 			visible = scrolledRows(m.listLines(cw), rows)
 			for i, row := range visible {
+				text := row.text
 				if row.target.kind != rowNone {
+					box := rect{x: margin, y: topRows + i, w: cw, h: 1}
 					m.hits.masterRects = append(m.hits.masterRects, masterHit{
-						box:    rect{x: margin, y: topRows + i, w: cw, h: 1},
+						box:    box,
 						target: row.target,
 					})
+					if !row.selected && m.hovering(box) {
+						text = terminal.FillRow(row.raw, cw, terminal.RowHover)
+					}
 				}
+				rendered = append(rendered, text)
 			}
 		}
 		for i := range rows {
 			line := ""
-			if i < len(visible) {
-				line = terminal.Fit(visible[i].text, cw)
+			if i < len(rendered) {
+				line = terminal.Fit(rendered[i], cw)
 			}
 			out = append(out, line)
 		}
@@ -251,25 +306,33 @@ func (m *model) splitBody(cw, rows, margin, topRows int) []string {
 	list := scrolledRows(m.listLines(leftW), rows)
 	side := scrolledRows(m.sidePane(rightW), rows)
 
+	leftLines := make([]string, len(list))
 	for i, row := range list {
+		text := row.text
 		if row.target.kind != rowNone {
+			box := rect{x: margin, y: topRows + i, w: leftW, h: 1}
 			m.hits.masterRects = append(m.hits.masterRects, masterHit{
-				box:    rect{x: margin, y: topRows + i, w: leftW, h: 1},
+				box:    box,
 				target: row.target,
 			})
+			if !row.selected && m.hovering(box) {
+				text = terminal.FillRow(row.raw, leftW, terminal.RowHover)
+			}
 		}
+		leftLines[i] = text
 	}
+	rightLines := make([]string, len(side))
 	for i, row := range side {
-		m.recordDetailRowHit(row, rightX, topRows+i, rightW)
+		rightLines[i] = m.recordDetailRowHit(row, rightX, topRows+i, rightW)
 	}
 
 	for i := range rows {
 		l, r := "", ""
-		if i < len(list) {
-			l = list[i].text
+		if i < len(leftLines) {
+			l = leftLines[i]
 		}
-		if i < len(side) {
-			r = side[i].text
+		if i < len(rightLines) {
+			r = rightLines[i]
 		}
 		out = append(out, terminal.Pad(terminal.Fit(l, leftW), leftW)+sep+terminal.Fit(r, rightW))
 	}
@@ -278,6 +341,7 @@ func (m *model) splitBody(cw, rows, margin, topRows int) []string {
 
 type listRow struct {
 	text     string
+	raw      string
 	selected bool
 	target   rowTarget
 }
@@ -479,10 +543,20 @@ func cloudBadge(c state.CloudView, loaded bool) string {
 }
 
 func (m *model) rowTarget(selected bool, text string, width int, target rowTarget) listRow {
-	if selected && m.focusDetail {
-		return listRow{text: terminal.Fit(terminal.Muted.Render(terminal.SymbolSelected)+" "+text, width), selected: true, target: target}
+	state := terminal.RowIdle
+	if selected {
+		if m.focusDetail {
+			state = terminal.RowActive
+		} else {
+			state = terminal.RowFocused
+		}
 	}
-	return listRow{text: terminal.Fit(terminal.Row(text, selected), width), selected: selected, target: target}
+	return listRow{
+		text:     terminal.FillRow(text, width, state),
+		raw:      text,
+		selected: selected,
+		target:   target,
+	}
 }
 
 func plainRows(lines []string) []listRow {
@@ -521,8 +595,13 @@ func (m *model) actionRows(actions []detailAction, width int) []listRow {
 		if a.hint != "" && width >= widest+12 {
 			text = terminal.Pad(label, widest) + "  " + terminal.Muted.Render(a.hint)
 		}
+		state := terminal.RowIdle
+		if selected {
+			state = terminal.RowFocused
+		}
 		rows = append(rows, listRow{
-			text:     terminal.Fit(terminal.Row(text, selected), width),
+			text:     terminal.FillRow(text, width, state),
+			raw:      text,
 			selected: selected,
 			target:   rowTarget{kind: rowAction, actionIdx: i},
 		})
@@ -1086,8 +1165,13 @@ func (m *model) catalogPane(width int) []listRow {
 		if a.hint != "" && width >= widest+12 {
 			text = terminal.Pad(text, widest) + "  " + terminal.Muted.Render(a.hint)
 		}
+		state := terminal.RowIdle
+		if selected {
+			state = terminal.RowFocused
+		}
 		rows = append(rows, listRow{
-			text:     terminal.Fit(terminal.Row(text, selected), width),
+			text:     terminal.FillRow(text, width, state),
+			raw:      text,
 			selected: selected,
 			target:   rowTarget{kind: rowAction, actionIdx: i},
 		})
