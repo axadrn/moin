@@ -1,12 +1,13 @@
 # moin
 
-> Deploy anything. Lose nothing. moin is one open source Go binary: CLI, 5-tab TUI (`moin`), and local `127.0.0.1` web UI (`moin web`) on your laptop, plus `moin-daemon` on your server. `moin app deploy --app my-app --server my-server` streams your git commit over SSH and builds it on the server. After the first deploy it offers to close public SSH so only Tailscale reaches port 22; Cloudflare Tunnel closes 80 and 443. Traefik has no Docker socket. Databases (SQLite, Postgres, MySQL, MariaDB, MongoDB, ClickHouse) are encrypted with post-quantum age (`ML-KEM-768` + `X25519`), backed up to your S3 bucket and/or `moin cloud`, and restored and read every day. The optional headless `moin cloud` API (`api.moin.run`) adds 1-minute domain uptime checks, silence alerts, append-only backups, and Stripe billing via `moin cloud billing`. Zero SaaS dashboards, zero admin ports on your server, `--json` on every reading command.
+> Deploy anything. Lose nothing. moin is one open source Go binary: CLI, 5-tab TUI (`moin`), and local `127.0.0.1` web UI (`moin web`) on your laptop, plus `moin-daemon` on your server. `moin app deploy --app my-app --server my-server` streams your git commit over SSH and builds it on the server. After the first deploy it offers to close public SSH so only Tailscale reaches port 22; Cloudflare Tunnel closes 80 and 443. Traefik has no Docker socket. Databases (SQLite, Postgres, MySQL, MariaDB, MongoDB, ClickHouse) are encrypted with post-quantum age (`ML-KEM-768` + `X25519`), backed up to your S3 bucket and/or `moin cloud`, and restored and read every day. Optional `moin cloud` adds 1-minute domain uptime checks, silence alerts, un-deletable off-site backups, and Stripe billing via `moin cloud billing`. Zero SaaS dashboards, zero admin ports on your server, `--json` on every reading command.
 
 Every docs page is also available as Markdown: add `.md` to its URL. The list of all pages is at `/docs.md`.
 
 ## Pages
 
 - [Home](/): What moin does, how it compares, and questions
+- [Agent Skill](/skill.md): Drop-in SKILL.md for Claude Code, Codex, Cursor, and other coding agents
 - [Docs](/docs): Three tabs (Docs, Basics, Guides) covering quickstart, CLI/TUI/web UI, deploy, backups, security, catalog, moin cloud, teams & agents, CLI reference, config, how it works, and FAQ
 - [Security](/docs/security): Four simple rules and side-by-side comparison vs Dokploy, Coolify, and Kamal
 - [Compare](/compare): Sourced fact-by-fact comparison against Coolify, Dokploy, Kamal, uncloud, and Dokku

@@ -57,19 +57,22 @@ templ Kill(swaps []KillSwap, apps int) {
 						for _, s := range swaps {
 							<div id={ "swap-" + s.ID } class="moin-swap" data-command={ s.Command } hidden?={ !s.Ticked }>
 								<div class="moin-stack" data-gap="1">
-									<p class="moin-strong">
-										<span class="moin-muted">{ s.Tool } →</span>
-										if s.Href != "" {
-											<a href={ templ.SafeURL(s.Href) } class="moin-link" data-quiet>{ s.Name }</a>
-										} else {
-											{ s.Name }
-										}
-									</p>
-									<p class="moin-text moin-muted">
-										{ s.What }
-										<span data-year-back>{ killYearBack(s) }</span>
-										<a href={ templ.SafeURL(s.Source) } class="moin-link" target="_blank" rel="noopener">Source</a>
-									</p>
+									<div class="moin-swap-head">
+										<p class="moin-strong">
+											<span class="moin-muted">{ s.Tool } →</span>
+											if s.Href != "" {
+												<a href={ templ.SafeURL(s.Href) } class="moin-link" data-quiet>{ s.Name }</a>
+											} else {
+												{ s.Name }
+											}
+										</p>
+										<p class="moin-small moin-muted moin-digits">
+											<span data-year-back>{ killYearBack(s) }</span>
+											{ " · " }
+											<a href={ templ.SafeURL(s.Source) } class="moin-link" target="_blank" rel="noopener">Source</a>
+										</p>
+									</div>
+									<p class="moin-small moin-muted">{ s.What }</p>
 								</div>
 								@components.Command(components.CommandProps{Text: s.Command, Terminal: true})
 							</div>

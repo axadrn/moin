@@ -36,6 +36,7 @@ func New(cfg *config.Config) (http.Handler, error) {
 	mux.HandleFunc("GET /robots.txt", seo.Robots)
 	mux.HandleFunc("GET /sitemap.xml", seo.Sitemap)
 	mux.HandleFunc("GET /llms.txt", seo.LLMs)
+	mux.HandleFunc("GET /skill.md", seo.Skill)
 	mux.HandleFunc("GET /{$}", handler.Home(texts, docs, handler.SiteNumbers(cfg.Development)))
 	mux.HandleFunc("GET /docs", handler.Docs(docs))
 	mux.HandleFunc("GET /docs.md", handler.Docs(docs))

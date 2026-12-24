@@ -251,7 +251,7 @@ templ brandKit() {
 			@components.Fact(components.FactProps{Name: "No open ports", Note: "Only 80 and 443.", Href: "/docs/security"})
 		</div>
 		@components.Compare(brandCompare())
-		@components.Terminal(components.TerminalProps{Title: "~ — " + build.Name + " backup --app my-app --server my-server", Lines: homeBackups, Wrap: true})
+		@components.Terminal(components.TerminalProps{Title: "~/my-app · " + build.Name + " app deploy --app my-app --server my-server", Lines: homeDeploy, Wrap: true})
 		@components.Stats() {
 			@components.Stat(components.StatProps{Label: "Brand colors", Value: "1"}) {
 				The ink.

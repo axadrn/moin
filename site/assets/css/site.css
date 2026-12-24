@@ -298,10 +298,14 @@
   }
   .moin-feature > .moin-icon { width: 1.5rem; height: 1.5rem; margin-block-start: 1px; }
   .moin-feature-title { font-weight: 600; }
-  .moin-feature-note { color: var(--muted-foreground); }
+  .moin-feature-note { color: var(--muted-foreground); max-width: 34ch; text-wrap: balance; }
   @media (min-width: 40rem) { .moin-features { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (min-width: 64rem) {
     .moin-features { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 56rem; margin-inline: auto; }
+    .moin-features[data-cols="2"] {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      max-width: 50rem;
+    }
     .moin-feature { flex-direction: column; align-items: center; gap: var(--space-2); text-align: center; }
     .moin-feature > .moin-stack { align-items: center; }
   }
@@ -412,14 +416,278 @@
 .moin-swaps { margin-block: calc(-1 * var(--pad)) calc(var(--pad) - var(--space-4)); }
 .moin-swaps:not(:has(> :not([hidden]))) { display: none; }
 .moin-swap {
-  display: grid;
-  gap: var(--space-4);
-  padding-block: var(--pad);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-block: var(--space-5);
   border-bottom: 1px solid var(--border);
 }
+.moin-swap-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+}
 .moin-swap > .moin-command { width: 100%; }
+
+.moin-panel-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
 @media (min-width: 52rem) {
-  .moin-swap { grid-template-columns: minmax(0, 1fr) minmax(0, 26rem); align-items: center; column-gap: var(--space-8); }
+  .moin-panel-split {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.moin-panel-col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-8);
+  min-width: 0;
+}
+.moin-panel-col + .moin-panel-col {
+  border-top: 1px solid var(--border);
+  background: var(--background);
+}
+@media (min-width: 52rem) {
+  .moin-panel-col + .moin-panel-col {
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
+}
+.moin-step-list {
+  display: flex;
+  flex-direction: column;
+}
+.moin-step-row {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  gap: var(--space-3);
+  padding-block: var(--space-4);
+  border-top: 1px solid var(--border);
+  align-items: start;
+}
+.moin-step-row:first-child {
+  border-top: 0;
+  padding-block-start: 0;
+}
+.moin-step-row:last-child {
+  padding-block-end: 0;
+}
+.moin-alert-feed {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.moin-alert-feed .moin-chat-message {
+  max-width: none;
+}
+.moin-panel-foot {
+  margin-block-start: auto;
+}
+.moin-security-panel {
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+.moin-security-diagram {
+  padding: var(--space-6);
+  border-bottom: 1px solid var(--border);
+}
+.moin-security-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+@media (min-width: 40rem) {
+  .moin-security-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 56rem) {
+  .moin-security-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.moin-security-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-6);
+  border-bottom: 1px solid var(--border);
+}
+@media (min-width: 40rem) {
+  .moin-security-cell:nth-child(even) {
+    border-left: 1px solid var(--border);
+  }
+}
+@media (min-width: 56rem) {
+  .moin-security-cell {
+    border-left: 1px solid var(--border);
+  }
+  .moin-security-cell:nth-child(3n + 1) {
+    border-left: 0;
+  }
+  .moin-security-cell:nth-last-child(-n + 3) {
+    border-bottom: 0;
+  }
+}
+.moin-security-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.moin-band-head > .moin-statement {
+  max-width: 24ch;
+  text-wrap: balance;
+}
+.moin-band-head > .moin-lead,
+.moin-lead.moin-center {
+  max-width: 44ch;
+  margin-inline: auto;
+  text-wrap: balance;
+}
+.moin-surface .moin-text {
+  text-wrap: pretty;
+}
+.moin-surface .moin-features {
+  padding-block: 0;
+}
+.moin-pricing-sub {
+  min-height: 2.5rem;
+}
+.moin-ifaces {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+@media (min-width: 48rem) {
+  .moin-ifaces {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.moin-iface {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6);
+}
+.moin-iface + .moin-iface {
+  border-top: 1px solid var(--border);
+}
+@media (min-width: 48rem) {
+  .moin-iface + .moin-iface {
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
+}
+.moin-iface-cmd {
+  margin-block-start: auto;
+  padding: var(--space-2) var(--space-3);
+  background: var(--muted);
+  color: var(--foreground);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.moin-pricing {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  border: 1px solid var(--border);
+}
+@media (min-width: 48rem) {
+  .moin-pricing {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.moin-pricing-tier {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  padding: var(--space-8);
+  background: var(--background);
+  color: var(--foreground);
+}
+.moin-pricing-tier + .moin-pricing-tier {
+  border-top: 1px solid var(--border);
+}
+@media (min-width: 48rem) {
+  .moin-pricing-tier + .moin-pricing-tier {
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
+}
+.moin-pricing-tier[data-featured] {
+  background: var(--card);
+  box-shadow: inset 0 2px 0 var(--foreground);
+}
+.moin-pricing-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-block-start: var(--space-6);
+  border-top: 1px solid var(--border);
+}
+.moin-pricing-item {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+.moin-pricing-item > .moin-icon {
+  margin-block-start: 0.125rem;
+  color: var(--foreground);
+}
+.moin-pricing-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-block-start: auto;
+  padding-block-start: var(--space-2);
+}
+.moin-pricing-foot > .moin-button {
+  width: 100%;
+}
+
+.moin-guides-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  width: 100%;
+  border-top: 1px solid var(--border);
+  border-left: 1px solid var(--border);
+}
+@media (min-width: 48rem) {
+  .moin-guides-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.moin-guide-tile {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5);
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+  font-weight: 500;
+  text-decoration: none;
+}
+.moin-guide-tile:hover {
+  background: var(--hover);
+}
+.moin-guide-tile-arrow {
+  color: var(--muted-foreground);
+  flex: none;
 }
 .moin-kill-dock {
   position: fixed;
@@ -451,13 +719,8 @@
 .moin-band-flow {
   display: flex;
   flex-direction: column;
-  gap: 2.5rem;
+  gap: var(--space-8);
   min-width: 0;
-}
-@media (min-width: 40rem) {
-  .moin-band-flow {
-    gap: 3rem;
-  }
 }
 
 .moin-catalog-split {
