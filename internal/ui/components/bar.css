@@ -68,6 +68,18 @@
   }
 
   .moin-bar[data-app] .moin-bar-inner { gap: var(--space-3); }
+  .moin-bar[data-app] .moin-tabs {
+    padding: 0;
+    background: none;
+    gap: var(--space-1);
+  }
+  .moin-bar[data-app] .moin-tab {
+    height: 2.25rem;
+  }
+  .moin-bar[data-app] .moin-tab[aria-current] {
+    background: var(--muted);
+    color: var(--foreground);
+  }
   .moin-bar[data-app][data-inline] .moin-bar-inner {
     height: auto;
     min-height: 3.5rem;

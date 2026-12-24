@@ -8,18 +8,20 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/site/internal/model"
 	"github.com/axadrn/moin/site/internal/service"
 	"github.com/axadrn/moin/site/internal/ui/pages"
 )
 
 type CatalogHandler struct {
-	entries []model.CatalogEntry
-	appURL  string
+	entries     []model.CatalogEntry
+	appURL      string
+	development bool
 }
 
-func NewCatalogHandler(entries []model.CatalogEntry, appURL string) *CatalogHandler {
-	return &CatalogHandler{entries: entries, appURL: strings.TrimRight(appURL, "/")}
+func NewCatalogHandler(entries []model.CatalogEntry, appURL string, development bool) *CatalogHandler {
+	return &CatalogHandler{entries: entries, appURL: strings.TrimRight(appURL, "/"), development: development}
 }
 
 func (h *CatalogHandler) entry(r *http.Request) (model.CatalogEntry, bool) {
@@ -50,7 +52,11 @@ func (h *CatalogHandler) Logo(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	w.Header().Set("Cache-Control", "public, max-age=86400")
+	if h.development || build.Version == "dev" || build.Version == "" {
+		w.Header().Set("Cache-Control", "no-store")
+	} else {
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+	}
 	if len(entry.Logo) == 0 {
 		first, _ := utf8.DecodeRuneInString(entry.Name)
 		w.Header().Set("Content-Type", "image/svg+xml")

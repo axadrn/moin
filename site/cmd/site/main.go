@@ -21,6 +21,11 @@ func main() {
 		slog.Error("cannot read .env", "error", err)
 		os.Exit(1)
 	}
+	var level slog.Level
+	if env := os.Getenv("LOG_LEVEL"); env != "" {
+		_ = level.UnmarshalText([]byte(env))
+	}
+	slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level})))
 	if err := run(); err != nil {
 		slog.Error("site stopped", "error", err)
 		os.Exit(1)

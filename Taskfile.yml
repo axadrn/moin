@@ -1,0 +1,51 @@
+version: "3"
+
+tasks:
+  dev:
+    desc: Start public site with templ watch and browser live reload
+    deps:
+      - dev:site
+
+  dev:site:
+    desc: Run site/ with live reload on http://127.0.0.1:7331
+    env:
+      APP_ENV: development
+      APP_URL: http://127.0.0.1:7331
+      PORT: "8090"
+    cmds:
+      - go tool templ generate --watch --log-level=warn --cmd="go -C site run ./cmd/site" --proxy="http://127.0.0.1:8090" --proxyport="7331" --open-browser=false
+
+  dev:api:
+    desc: Run cloud/ headless API on http://127.0.0.1:8091
+    env:
+      APP_ENV: development
+      APP_URL: http://127.0.0.1:8091
+      PORT: "8091"
+      DATABASE_FILE: /tmp/moin-preview-api.db
+    cmds:
+      - go -C cloud run ./cmd/api
+
+  dev:web:
+    desc: Run local moin web UI
+    cmds:
+      - go run -ldflags "-X github.com/axadrn/moin/internal/build.Version=v1.0.0-beta.51" ./cmd/moin web
+
+  dev:tui:
+    desc: Run moin TUI against local cloud API
+    env:
+      MOIN_CLOUD_URL: http://127.0.0.1:8091
+    cmds:
+      - go run -ldflags "-X github.com/axadrn/moin/internal/build.Version=v1.0.0-beta.51" ./cmd/moin
+
+  fmt:
+    desc: Format every .go and .templ file
+    cmds:
+      - git ls-files --cached --others --exclude-standard "*.go" | grep -v _templ.go | xargs gofmt -w
+      - go tool templ fmt .
+
+  test:
+    desc: Build, vet, and test the entire repository
+    cmds:
+      - go build ./...
+      - go vet ./...
+      - go test -count=1 -race . ./internal/... ./site/... ./cloud/...

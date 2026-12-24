@@ -18,13 +18,17 @@ import (
 
 func New(cfg *config.Config) (http.Handler, error) {
 	texts := content.FS(cfg.Development)
-	entries, err := service.LoadCatalog(catalogfiles.Files)
+	catalogFS := fs.FS(catalogfiles.Files)
+	if cfg.Development {
+		catalogFS = os.DirFS("../catalog")
+	}
+	entries, err := service.LoadCatalog(catalogFS)
 	if err != nil {
 		return nil, err
 	}
 	docs := service.NewDocs(texts, cfg.Development)
 	seo := handler.NewSEOHandler(docs, entries, cfg.AppURL, texts)
-	catalogPages := handler.NewCatalogHandler(entries, cfg.AppURL)
+	catalogPages := handler.NewCatalogHandler(entries, cfg.AppURL, cfg.Development)
 
 	mux := http.NewServeMux()
 	assetRoutes(mux, cfg.Development)

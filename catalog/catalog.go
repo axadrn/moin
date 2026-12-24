@@ -13,7 +13,7 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-//go:embed */app.md */compose.yml */logo.*
+//go:embed */app.md */compose.yml */logo.svg
 var files embed.FS
 
 var Files fs.FS = files
