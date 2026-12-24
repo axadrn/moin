@@ -324,7 +324,9 @@ expect "ada, a sudo user, deploys $hello: moin app deploy --app $hello --server 
 eventually 120 "hello answers over HTTPS" "hello from a sudo user" get "$hello_url/"
 refuse "moin server rm prod, the server as a word, never acts" "forgot prod" ada_moin server rm prod
 refuse "moin server rm --server prod without a terminal and --yes forgets nothing" "forgot prod" ada_moin server rm --server prod
-expect "moin server rm --server prod --yes, on ada's computer" "forgot prod" ada_moin server rm --server prod --yes
+out=$(ada_moin server rm --server prod --yes 2>&1) && fail "moin server rm --server prod --yes stops when apps still run" "$out"
+said "it says apps still run and must be removed first" "still has .* Remove them first"
+expect "moin server rm --server prod --force --yes, on ada's computer" "forgot prod" ada_moin server rm --server prod --force --yes
 
 step "7. Images: a public one, a rollback"
 whoami=whoami-$run
