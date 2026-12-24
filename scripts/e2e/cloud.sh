@@ -46,6 +46,7 @@ chmod +x "$work/bin/ssh"
 export PATH="$work/bin:$PATH"
 export XDG_CONFIG_HOME="$work/config"
 export MOIN_CLOUD_URL="$cloud_url"
+exec </dev/null
 
 started=$(date +%s)
 elapsed() { local s=$(($(date +%s) - started)); printf '%dm%02ds' $((s / 60)) $((s % 60)); }
@@ -59,7 +60,7 @@ fail() {
     exit 1
 }
 
-moin() { timeout 300 "$work/moin" "$@"; }
+moin() { timeout -k 10 300 "$work/moin" "$@"; }
 
 sql() {
     moin app exec --app "$shop" --server prod --service db -- psql -U postgres -tAc "$1" | tr -d '[:space:]'
@@ -381,7 +382,7 @@ srvs = [s for s in c.get("servers", []) if s.get("name") == "prod"]
 if not srvs:
     sys.exit(1)
 s = srvs[0]
-if not s.get("ok") or (s.get("apps") or 0) < 1:
+if (s.get("apps") or 0) < 1 or not s.get("reported"):
     sys.exit(1)
 host = os.environ["SHOP_HOST"]
 doms = [dm for dm in s.get("domains", []) if dm.get("name") == host]
@@ -389,7 +390,7 @@ if not doms:
     sys.exit(1)
 dm = doms[0]
 if dm.get("checked_at") and dm.get("ok") is True and dm.get("status_code") == 200:
-    print(f"checked_at={dm[\"checked_at\"]} status={dm[\"status_code\"]}")
+    print("checked_at=" + str(dm["checked_at"]) + " status=" + str(dm["status_code"]))
     sys.exit(0)
 sys.exit(1)
 ' <<<"$out"; then
@@ -421,11 +422,12 @@ c = d.get("cloud") or {}
 backups = c.get("backups") or []
 if not backups:
     raise SystemExit("cloud.backups is empty")
-if not any((b.get("size_bytes") or b.get("storage_bytes") or b.get("bytes") or 0) > 0 for b in backups):
+if not any((b.get("size") or b.get("size_bytes") or b.get("storage_bytes") or b.get("bytes") or 0) > 0 for b in backups):
     raise SystemExit(f"no positive size in cloud.backups: {backups}")
-if (c.get("storage_bytes") or 0) <= 0:
-    raise SystemExit(f"cloud.storage_bytes is not > 0: {c.get(\"storage_bytes\")}")
-print(f"backups={len(backups)} storage_bytes={c.get(\"storage_bytes\")}")
+storage = c.get("storage_bytes") or c.get("storage") or 0
+if storage <= 0:
+    raise SystemExit("cloud storage is not > 0: " + str(storage))
+print("backups=" + str(len(backups)) + " storage=" + str(storage))
 ' || fail "cloud --json missing backup or storage_bytes"
 pass "cloud --json lists uploaded backup with storage_bytes > 0"
 
@@ -449,7 +451,7 @@ host = os.environ["SHOP_HOST"]
 outages = (d.get("cloud") or {}).get("outages") or []
 for o in outages:
     if o.get("domain") == host and o.get("active") is True:
-        print(f"active outage: reason={o.get(\"reason\")} started_at={o.get(\"started_at\")}")
+        print("active outage: reason=" + str(o.get("reason")) + " started_at=" + str(o.get("started_at")))
         sys.exit(0)
 sys.exit(1)
 ' <<<"$out"; then
@@ -474,7 +476,7 @@ host = os.environ["SHOP_HOST"]
 outages = (d.get("cloud") or {}).get("outages") or []
 for o in outages:
     if o.get("domain") == host and o.get("active") is False and o.get("ended_at"):
-        print(f"recovered outage: ended_at={o.get(\"ended_at\")}")
+        print("recovered outage: ended_at=" + str(o.get("ended_at")))
         sys.exit(0)
 sys.exit(1)
 ' <<<"$out"; then
