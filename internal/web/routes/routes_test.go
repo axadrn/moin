@@ -303,7 +303,7 @@ func TestPartialRoutes(t *testing.T) {
 		{"/partials/apps/alpha/web?tab=env&body=1", "/docs/deploy#env-vars"},
 		{"/partials/apps/alpha/web?tab=domains&body=1", "/docs/deploy#domains"},
 		{"/partials/apps/alpha/web?tab=backups&body=1", "/docs/backups"},
-		{"/partials/apps/alpha/web?tab=deploys&body=1", "/docs/deploy#roll-back"},
+		{"/partials/apps/alpha/web?tab=deploys&body=1", "/docs/deploy#every-deploy"},
 		{"/partials/apps/alpha/web?tab=settings&body=1", "/docs/deploy#password"},
 		{"/partials/servers/alpha?tab=overview&body=1", "/docs/security"},
 		{"/partials/servers/alpha?tab=access&body=1", "/docs/teams"},

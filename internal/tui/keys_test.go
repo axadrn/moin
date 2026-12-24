@@ -430,7 +430,7 @@ func TestContextDocsShortcut(t *testing.T) {
 		{appsTab, appEnvSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/deploy#env-vars"},
 		{appsTab, appDomainsSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/deploy#domains"},
 		{appsTab, appBackupsSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/backups"},
-		{appsTab, appDeploysSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/deploy#roll-back"},
+		{appsTab, appDeploysSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/deploy#every-deploy"},
 		{appsTab, appSettingsSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/deploy#password"},
 		{serversTab, appOverviewSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/security"},
 		{serversTab, appOverviewSubTab, serverAccessSubTab, "https://" + build.Name + ".run/docs/teams"},

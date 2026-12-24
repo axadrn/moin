@@ -90,4 +90,20 @@
     width: 0.875rem;
     height: 0.875rem;
   }
+
+  .moin-docs-sheet-tabs {
+    margin-block-end: var(--space-4);
+  }
+  .moin-docs-sheet-tabs .moin-tabs {
+    width: 100%;
+  }
+  .moin-docs-sheet-tabs .moin-tab {
+    flex: 1;
+    justify-content: center;
+  }
+  @media (min-width: 64rem) {
+    .moin-docs-sheet-tabs {
+      display: none;
+    }
+  }
 }

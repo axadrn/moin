@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/docsurl"
 	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/ui/components"
 	"github.com/axadrn/moin/internal/web/model"
@@ -193,14 +194,38 @@ templ webShell(p PageProps, title string) {
 				}
 			</div>
 			<footer class="moin-shortcut-bar" aria-label="Keyboard shortcuts">
-				<span><kbd class="moin-kbd">1–5</kbd>tabs</span>
-				<span><kbd class="moin-kbd">↑↓</kbd>move</span>
-				<span><kbd class="moin-kbd">←→</kbd>sections</span>
-				<span><kbd class="moin-kbd">/</kbd>filter</span>
-				<span><kbd class="moin-kbd">↵</kbd>open</span>
-				<span><kbd class="moin-kbd" data-palette-kbd>Ctrl+K</kbd>commands</span>
-				<span><kbd class="moin-kbd">D</kbd>docs</span>
-				<span><kbd class="moin-kbd">?</kbd>help</span>
+				<span>
+					@components.Kbd("1–5")
+					tabs
+				</span>
+				<span>
+					@components.Kbd("↑↓")
+					move
+				</span>
+				<span>
+					@components.Kbd("←→")
+					sections
+				</span>
+				<span>
+					@components.Kbd("/")
+					filter
+				</span>
+				<span>
+					@components.Kbd("↵")
+					open
+				</span>
+				<span>
+					<kbd class="moin-kbd" data-palette-kbd>Ctrl+K</kbd>
+					commands
+				</span>
+				<span>
+					@components.Kbd("D")
+					docs
+				</span>
+				<span>
+					@components.Kbd("?")
+					help
+				</span>
 			</footer>
 			@webDialogs()
 		</div>
@@ -283,27 +308,27 @@ templ webDialogs() {
 	@components.Dialog(components.DialogProps{ID: "shortcuts-dialog", Title: "Keyboard shortcuts"}) {
 		<div class="moin-shortcut-list">
 			<div class="moin-shortcut-row">
-				<kbd class="moin-kbd">1–5</kbd>
+				@components.Kbd("1–5")
 				<span class="moin-muted">Switch tabs (Apps, Servers, Backups, Catalog, Cloud)</span>
 			</div>
 			<div class="moin-shortcut-row">
-				<kbd class="moin-kbd">↑↓ / j k</kbd>
+				@components.Kbd("↑↓ / j k")
 				<span class="moin-muted">Move through sidebar or detail actions</span>
 			</div>
 			<div class="moin-shortcut-row">
-				<kbd class="moin-kbd">←→ / h l</kbd>
+				@components.Kbd("←→ / h l")
 				<span class="moin-muted">Switch App or Server sections</span>
 			</div>
 			<div class="moin-shortcut-row">
-				<kbd class="moin-kbd">/</kbd>
+				@components.Kbd("/")
 				<span class="moin-muted">Filter list or search catalog</span>
 			</div>
 			<div class="moin-shortcut-row">
-				<kbd class="moin-kbd">Enter</kbd>
+				@components.Kbd("Enter")
 				<span class="moin-muted">Open detail or run focused action</span>
 			</div>
 			<div class="moin-shortcut-row">
-				<kbd class="moin-kbd">Esc</kbd>
+				@components.Kbd("Esc")
 				<span class="moin-muted">Close modal, clear filter, or back to sidebar</span>
 			</div>
 			<div class="moin-shortcut-row">
@@ -311,15 +336,15 @@ templ webDialogs() {
 				<span class="moin-muted">Open command palette</span>
 			</div>
 			<div class="moin-shortcut-row">
-				<kbd class="moin-kbd">D</kbd>
+				@components.Kbd("D")
 				<span class="moin-muted">Open docs for the current section</span>
 			</div>
 			<div class="moin-shortcut-row">
-				<kbd class="moin-kbd">?</kbd>
+				@components.Kbd("?")
 				<span class="moin-muted">Toggle this help dialog</span>
 			</div>
 			<div class="moin-shortcut-row">
-				<kbd class="moin-kbd">q</kbd>
+				@components.Kbd("q")
 				<span class="moin-muted">Stop local web UI</span>
 			</div>
 		</div>
@@ -349,7 +374,7 @@ templ AppsPage(p AppsPageProps) {
 			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: p.Overview.Error})
 		}
 		if len(p.Overview.Servers) == 0 {
-			@components.Card(components.CardProps{Title: "Get started", Action: docsLink(contextDocsURL("apps", "overview"))}) {
+			@components.Card(components.CardProps{Title: "Get started", Action: components.DocsLink(contextDocsURL("apps", "overview"))}) {
 				@components.Rows(components.RowsProps{Head: []string{"Step", "Action"}, HideHead: true}) {
 					@components.Row(components.RowProps{}) {
 						@components.Cell() {
@@ -390,7 +415,7 @@ templ AppsPage(p AppsPageProps) {
 					if p.SelectedApp != nil {
 						@AppDetailPane(p.Pane)
 					} else {
-						@components.Card(components.CardProps{Title: "No apps yet", Action: docsLink(contextDocsURL("apps", "overview"))}) {
+						@components.Card(components.CardProps{Title: "No apps yet", Action: components.DocsLink(contextDocsURL("apps", "overview"))}) {
 							@components.Empty() {
 								Deploy an app from the catalog or from your repo.
 							}
@@ -475,7 +500,7 @@ templ ServersPage(p ServersPageProps) {
 			@primaryModalButton("Add server", addServerModal())
 		}
 		if len(p.Overview.Servers) == 0 {
-			@components.Card(components.CardProps{Title: "No servers yet", Action: docsLink(contextDocsURL("servers", "overview"))}) {
+			@components.Card(components.CardProps{Title: "No servers yet", Action: components.DocsLink(contextDocsURL("servers", "overview"))}) {
 				@components.Empty() {
 					Add a server to start deploying apps.
 				}
@@ -788,7 +813,7 @@ templ ServerSubTabBody(p ServerPaneProps) {
 					}
 				}
 			default:
-				@components.Card(components.CardProps{Title: "Overview", Action: docsLink(contextDocsURL("servers", "overview"))}) {
+				@components.Card(components.CardProps{Title: "Overview", Action: components.DocsLink(contextDocsURL("servers", "overview"))}) {
 					@components.Rows(components.RowsProps{Head: []string{"Service", "Status", "Action"}, HideHead: true, Wide: 2}) {
 						@components.Row(components.RowProps{}) {
 							@components.Cell() {
@@ -1061,7 +1086,7 @@ templ AppSubTabBody(p AppPaneProps) {
 			case "backups":
 				@AppBackupsCard(p.App.Server, p.App.Name, p.Backups)
 			case "deploys":
-				@components.Card(components.CardProps{Title: "Deploys", Action: docsLink(contextDocsURL("apps", "deploys"))}) {
+				@components.Card(components.CardProps{Title: "Deploys", Action: components.DocsLink(contextDocsURL("apps", "deploys"))}) {
 					if len(p.History) == 0 {
 						@components.Empty() {
 							No deploy history yet.
@@ -1094,7 +1119,7 @@ templ AppSubTabBody(p AppPaneProps) {
 				}
 			case "settings":
 				@detailErrors(p.Settings.Errors)
-				@components.Card(components.CardProps{Title: "Settings", Action: docsLink(contextDocsURL("apps", "settings"))}) {
+				@components.Card(components.CardProps{Title: "Settings", Action: components.DocsLink(contextDocsURL("apps", "settings"))}) {
 					@components.Rows(components.RowsProps{Head: []string{"Setting", "Value", "Action"}, HideHead: true, Wide: 2}) {
 						@components.Row(components.RowProps{}) {
 							@components.Cell() {
@@ -1222,7 +1247,7 @@ templ AppSubTabBody(p AppPaneProps) {
 					}
 				}
 			default:
-				@components.Card(components.CardProps{Title: "Overview", Action: docsLink(contextDocsURL("apps", "overview"))}) {
+				@components.Card(components.CardProps{Title: "Overview", Action: components.DocsLink(contextDocsURL("apps", "overview"))}) {
 					@components.Values() {
 						@components.Value(components.ValueProps{Name: "Server"}) {
 							<a class="moin-link" href={ templ.SafeURL("/servers/" + p.App.Server) }>{ p.App.Server }</a>
@@ -1358,7 +1383,7 @@ templ BackupsPage(p BackupsPageProps) {
 
 templ BackupsContent(overview model.Overview, selected int) {
 	if len(overview.Backups) == 0 {
-		@components.Card(components.CardProps{Title: "No backups yet", Action: docsLink(contextDocsURL("backups", ""))}) {
+		@components.Card(components.CardProps{Title: "No backups yet", Action: components.DocsLink(contextDocsURL("backups", ""))}) {
 			@components.Empty() {
 				Apps with databases appear here once backed up.
 			}
@@ -1559,7 +1584,7 @@ templ backupFilterPillsView(snaps []model.SnapshotView) {
 templ CatalogPage(p CatalogPageProps) {
 	@webShell(p.PageProps, "Catalog") {
 		@components.Header(components.HeaderProps{Title: "Catalog"}) {
-			@docsLink(contextDocsURL("catalog", ""))
+			@components.DocsLink(contextDocsURL("catalog", ""))
 		}
 		if p.Error != "" {
 			@components.Notice(components.NoticeProps{State: components.StateFailed, Title: p.Error})
@@ -1878,7 +1903,7 @@ templ CloudContent(cloud model.CloudView, selected string) {
 						}
 					}
 				} else {
-					@components.Card(components.CardProps{Title: "Not signed in", Action: docsLink(contextDocsURL("cloud", ""))}) {
+					@components.Card(components.CardProps{Title: "Not signed in", Action: components.DocsLink(contextDocsURL("cloud", ""))}) {
 						<p class="moin-text moin-muted">{ cloud.Message }</p>
 						if len(cloud.Servers) > 0 {
 							<div class="moin-row moin-mt-2" data-gap="2">
@@ -1972,16 +1997,9 @@ templ detailErrors(errs []string) {
 	}
 }
 
-templ docsLink(href string) {
-	<a class="moin-docs-ext" href={ templ.SafeURL(href) } target="_blank" rel="noopener" data-context-docs="">
-		Docs
-		<span class="moin-icon moin-icon-external" data-size="s"></span>
-	</a>
-}
-
 templ cardActionsWithDocs(href string, action templ.Component) {
 	<div class="moin-row" data-gap="2">
-		@docsLink(href)
+		@components.DocsLink(href)
 		if action != nil {
 			@action
 		}
@@ -1992,48 +2010,47 @@ func offlineServerSettingsDocs(online bool) templ.Component {
 	if online {
 		return nil
 	}
-	return docsLink(contextDocsURL("servers", "settings"))
+	return components.DocsLink(contextDocsURL("servers", "settings"))
 }
 
 func docsBaseURL() string {
-	return "https://" + build.Name + ".run/docs"
+	return docsurl.URL("docs")
 }
 
 func contextDocsURL(section, subtab string) string {
-	base := docsBaseURL()
 	switch section {
 	case "apps":
 		switch NormalizeAppSubTab(subtab) {
 		case "env":
-			return base + "/deploy#env-vars"
+			return docsurl.URL("env")
 		case "domains":
-			return base + "/deploy#domains"
+			return docsurl.URL("domains")
 		case "backups":
-			return base + "/backups"
+			return docsurl.URL("backups")
 		case "deploys":
-			return base + "/deploy#roll-back"
+			return docsurl.URL("deploys")
 		case "settings":
-			return base + "/deploy#password"
+			return docsurl.URL("settings")
 		default:
-			return base + "/deploy"
+			return docsurl.URL("apps")
 		}
 	case "servers":
 		switch NormalizeServerSubTab(subtab) {
 		case "access":
-			return base + "/teams"
+			return docsurl.URL("access")
 		case "settings":
-			return base + "/config"
+			return docsurl.URL("server-settings")
 		default:
-			return base + "/security"
+			return docsurl.URL("servers")
 		}
 	case "backups":
-		return base + "/backups"
+		return docsurl.URL("backups")
 	case "catalog":
-		return base + "/catalog"
+		return docsurl.URL("catalog")
 	case "cloud":
-		return base + "/cloud"
+		return docsurl.URL("cloud")
 	default:
-		return base
+		return docsurl.URL("")
 	}
 }
 

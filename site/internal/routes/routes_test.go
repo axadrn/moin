@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/site/internal/config"
 )
 
@@ -124,5 +125,18 @@ func TestPublicRoutes(t *testing.T) {
 	handler.ServeHTTP(rec, req)
 	if !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/markdown") {
 		t.Errorf("GET /docs.md Content-Type = %q, want text/markdown", rec.Header().Get("Content-Type"))
+	}
+
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/assets/"+build.Version+"/components/css/components.css", nil)
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Errorf("GET components.css = %d, want 200", rec.Code)
+	}
+	cssBody := rec.Body.String()
+	for _, want := range []string{"moin-button", "moin-docs-sheet-tabs", "moin-kbd"} {
+		if !strings.Contains(cssBody, want) {
+			t.Errorf("GET components.css missing %q", want)
+		}
 	}
 }

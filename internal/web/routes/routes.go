@@ -13,7 +13,7 @@ import (
 func New(h *handler.Handler, sec *middleware.Security) http.Handler {
 	mux := http.NewServeMux()
 	versioned := "/assets/" + build.Version + "/"
-	mux.Handle("GET "+versioned+"components/", http.StripPrefix(versioned+"components/", http.FileServerFS(components.Files)))
+	mux.Handle("GET "+versioned+"components/", http.StripPrefix(versioned+"components/", components.Handler(components.Files)))
 	mux.Handle("GET "+versioned+"web/", http.StripPrefix(versioned+"web/", ui.Handler()))
 	mux.HandleFunc("GET /{$}", h.Apps)
 	mux.HandleFunc("GET /servers", h.Servers)

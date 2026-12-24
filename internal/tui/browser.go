@@ -7,50 +7,49 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/docsurl"
 )
 
 var launchBrowser = openBrowser
 
 func docsBase() string {
-	return "https://" + build.Name + ".run/docs"
+	return docsurl.URL("docs")
 }
 
 func (m *model) contextDocsURL() string {
-	base := docsBase()
 	switch m.tab {
 	case appsTab:
 		switch m.appTab {
 		case appEnvSubTab:
-			return base + "/deploy#env-vars"
+			return docsurl.URL("env")
 		case appDomainsSubTab:
-			return base + "/deploy#domains"
+			return docsurl.URL("domains")
 		case appBackupsSubTab:
-			return base + "/backups"
+			return docsurl.URL("backups")
 		case appDeploysSubTab:
-			return base + "/deploy#roll-back"
+			return docsurl.URL("deploys")
 		case appSettingsSubTab:
-			return base + "/deploy#password"
+			return docsurl.URL("settings")
 		default:
-			return base + "/deploy"
+			return docsurl.URL("apps")
 		}
 	case serversTab:
 		switch m.serverTab {
 		case serverAccessSubTab:
-			return base + "/teams"
+			return docsurl.URL("access")
 		case serverSettingsSubTab:
-			return base + "/config"
+			return docsurl.URL("server-settings")
 		default:
-			return base + "/security"
+			return docsurl.URL("servers")
 		}
 	case backupsTab:
-		return base + "/backups"
+		return docsurl.URL("backups")
 	case catalogTab:
-		return base + "/catalog"
+		return docsurl.URL("catalog")
 	case cloudTab:
-		return base + "/cloud"
+		return docsurl.URL("cloud")
 	default:
-		return base
+		return docsurl.URL("")
 	}
 }
 
