@@ -6,7 +6,53 @@ import (
 	"os/exec"
 	"runtime"
 	"strings"
+
+	"github.com/axadrn/moin/internal/build"
 )
+
+var launchBrowser = openBrowser
+
+func docsBase() string {
+	return "https://" + build.Name + ".run/docs"
+}
+
+func (m *model) contextDocsURL() string {
+	base := docsBase()
+	switch m.tab {
+	case appsTab:
+		switch m.appTab {
+		case appEnvSubTab:
+			return base + "/deploy#env-vars"
+		case appDomainsSubTab:
+			return base + "/deploy#domains"
+		case appBackupsSubTab:
+			return base + "/backups"
+		case appDeploysSubTab:
+			return base + "/deploy#roll-back"
+		case appSettingsSubTab:
+			return base + "/deploy#password"
+		default:
+			return base + "/deploy"
+		}
+	case serversTab:
+		switch m.serverTab {
+		case serverAccessSubTab:
+			return base + "/teams"
+		case serverSettingsSubTab:
+			return base + "/config"
+		default:
+			return base + "/security"
+		}
+	case backupsTab:
+		return base + "/backups"
+	case catalogTab:
+		return base + "/catalog"
+	case cloudTab:
+		return base + "/cloud"
+	default:
+		return base
+	}
+}
 
 func openBrowser(url string) error {
 	if !strings.HasPrefix(url, "https://") {

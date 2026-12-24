@@ -67,6 +67,69 @@ func TestRoutesServeAssetsAndPages(t *testing.T) {
 		}
 	}
 
+	headReq := httptest.NewRequest(http.MethodHead, "http://"+host+versioned+"web/web.js", nil)
+	headReq.Host = host
+	headReq.AddCookie(cookies[0])
+	headRes := httptest.NewRecorder()
+	srv.ServeHTTP(headRes, headReq)
+	if headRes.Code != http.StatusOK {
+		t.Errorf("HEAD web.js = %d, want 200", headRes.Code)
+	}
+	if ct := headRes.Header().Get("Content-Type"); !strings.Contains(ct, "text/javascript") {
+		t.Errorf("HEAD web.js Content-Type = %q, want text/javascript", ct)
+	}
+	if headRes.Body.Len() != 0 {
+		t.Errorf("HEAD web.js wrote %d body bytes, want 0", headRes.Body.Len())
+	}
+
+	jsReq := httptest.NewRequest(http.MethodGet, "http://"+host+versioned+"web/web.js", nil)
+	jsReq.Host = host
+	jsReq.AddCookie(cookies[0])
+	jsRes := httptest.NewRecorder()
+	srv.ServeHTTP(jsRes, jsReq)
+	jsBody := jsRes.Body.String()
+	if ct := jsRes.Header().Get("Content-Type"); !strings.Contains(ct, "text/javascript") {
+		t.Errorf("GET web.js Content-Type = %q, want text/javascript", ct)
+	}
+	for _, want := range []string{"(() => {", "data-web-csrf", "data-context-docs", "ArrowRight", "Ctrl+K"} {
+		if !strings.Contains(jsBody, want) {
+			t.Errorf("GET web.js missing %q", want)
+		}
+	}
+
+	homeReq := httptest.NewRequest(http.MethodGet, "http://"+host+"/", nil)
+	homeReq.Host = host
+	homeReq.AddCookie(cookies[0])
+	homeRes := httptest.NewRecorder()
+	srv.ServeHTTP(homeRes, homeReq)
+	homeBody := homeRes.Body.String()
+	if !strings.Contains(homeBody, `class="moin-button" data-open-palette="">`) {
+		t.Errorf("navbar Commands button must be visible (non-quiet, non-compact)")
+	}
+	if !strings.Contains(homeBody, `class="moin-button" data-kind="danger" data-stop-web=""`) {
+		t.Errorf("navbar Quit button must be visible danger (non-quiet, non-compact)")
+	}
+	if !strings.Contains(homeBody, `href="https://`+build.Name+`.run/docs"`) {
+		t.Errorf("navbar missing Docs external link")
+	}
+	if strings.Contains(homeBody, `data-line`) {
+		t.Errorf("tabs must render as soft block tabs without data-line")
+	}
+	if header, _, ok := strings.Cut(homeBody, "</header>"); ok && strings.Contains(header, `data-compact`) {
+		t.Errorf("navbar buttons must share unified height without data-compact")
+	}
+	if _, afterMain, ok := strings.Cut(homeBody, "<main"); ok {
+		if mainPart, _, ok := strings.Cut(afterMain, "</main>"); ok && strings.Contains(mainPart, `data-compact`) {
+			t.Errorf("page content buttons must share unified height without data-compact")
+		}
+	}
+	if !strings.Contains(homeBody, `class="moin-kbd"`) {
+		t.Errorf("shortcut bar and help dialog must use moin-kbd")
+	}
+	if !strings.Contains(homeBody, `data-context-docs=""`) {
+		t.Errorf("page missing context docs link")
+	}
+
 	missReq := httptest.NewRequest(http.MethodGet, "http://"+host+"/catalog/nonexistent-app-xyz/logo", nil)
 	missReq.Host = host
 	missReq.AddCookie(cookies[0])
@@ -209,5 +272,55 @@ func TestPartialRoutes(t *testing.T) {
 	}
 	if strings.Contains(srvBody, `class="moin-master-tag"`) {
 		t.Errorf("serversMaster must use quiet moin-master-meta instead of moin-master-tag")
+	}
+	if strings.Contains(srvBody, `data-line`) {
+		t.Errorf("server sub-tabs must not use data-line")
+	}
+
+	settingsReq := httptest.NewRequest(http.MethodGet, "http://"+host+"/partials/servers/alpha?tab=settings&body=1", nil)
+	settingsReq.Host = host
+	settingsReq.AddCookie(cookies[0])
+	settingsRes := httptest.NewRecorder()
+	srv.ServeHTTP(settingsRes, settingsReq)
+	settingsBody := settingsRes.Body.String()
+	for _, want := range []string{
+		"Force remove (server is already gone)",
+		"--force",
+		"checkbox",
+		`data-context-docs=""`,
+		"https://" + build.Name + ".run/docs/config",
+	} {
+		if !strings.Contains(settingsBody, want) {
+			t.Errorf("Server Settings missing %q", want)
+		}
+	}
+
+	for _, tc := range []struct {
+		path string
+		docs string
+	}{
+		{"/partials/apps/alpha/web?tab=overview&body=1", "/docs/deploy"},
+		{"/partials/apps/alpha/web?tab=env&body=1", "/docs/deploy#env-vars"},
+		{"/partials/apps/alpha/web?tab=domains&body=1", "/docs/deploy#domains"},
+		{"/partials/apps/alpha/web?tab=backups&body=1", "/docs/backups"},
+		{"/partials/apps/alpha/web?tab=deploys&body=1", "/docs/deploy#roll-back"},
+		{"/partials/apps/alpha/web?tab=settings&body=1", "/docs/deploy#password"},
+		{"/partials/servers/alpha?tab=overview&body=1", "/docs/security"},
+		{"/partials/servers/alpha?tab=access&body=1", "/docs/teams"},
+		{"/partials/servers/alpha?tab=settings&body=1", "/docs/config"},
+		{"/catalog", "/docs/catalog"},
+	} {
+		dReq := httptest.NewRequest(http.MethodGet, "http://"+host+tc.path, nil)
+		dReq.Host = host
+		dReq.AddCookie(cookies[0])
+		dRes := httptest.NewRecorder()
+		srv.ServeHTTP(dRes, dReq)
+		if dRes.Code != http.StatusOK {
+			t.Errorf("GET %s = %d, want 200", tc.path, dRes.Code)
+			continue
+		}
+		if !strings.Contains(dRes.Body.String(), `data-context-docs=""`) || !strings.Contains(dRes.Body.String(), tc.docs) {
+			t.Errorf("GET %s missing context docs link %q", tc.path, tc.docs)
+		}
 	}
 }

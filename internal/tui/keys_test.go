@@ -86,12 +86,15 @@ func TestEnterFocusesDetailInsteadOfLaunchingLogs(t *testing.T) {
 		t.Fatal("esc on detail pane did not return focus to master list")
 	}
 	m.pressed("right")
-	if !m.focusDetail {
-		t.Fatal("right arrow did not focus the detail pane")
+	if m.focusDetail {
+		t.Fatal("right arrow should switch sub-tab without hijacking focus")
+	}
+	if m.appTab != appEnvSubTab {
+		t.Fatalf("right arrow moved appTab to %d, want Env", m.appTab)
 	}
 	m.pressed("left")
-	if m.focusDetail {
-		t.Fatal("left arrow did not return focus to master list")
+	if m.appTab != appOverviewSubTab {
+		t.Fatalf("left arrow moved appTab to %d, want Overview", m.appTab)
 	}
 }
 
@@ -329,9 +332,9 @@ func TestSubTabNavigationKeys(t *testing.T) {
 	if m.appTab != appOverviewSubTab || !m.focusDetail {
 		t.Fatalf("left from Env moved to (%d, focus=%v), want (Overview, focus=true)", m.appTab, m.focusDetail)
 	}
-	m.pressed("left")
+	m.pressed("esc")
 	if m.focusDetail {
-		t.Fatal("left from Overview did not return focus to master")
+		t.Fatal("esc from detail did not return focus to master")
 	}
 	m.tab = appsTab
 	m.appTab = appOverviewSubTab
@@ -342,5 +345,169 @@ func TestSubTabNavigationKeys(t *testing.T) {
 	m.serverTab = serverOverviewSubTab
 	if cmd := m.askSelectedDetail(); cmd != nil {
 		t.Fatal("askSelectedDetail on Server Overview must not fire extra calls")
+	}
+}
+
+func TestCtrlKPaletteAndSlashFilter(t *testing.T) {
+	m := testModel()
+	m.cli.Commands = []runner.Command{
+		{Words: []string{"app", "restart"}, Does: "restart an app"},
+		{Words: []string{"server", "rm"}, Does: "remove a server"},
+	}
+	m.servers[0].status.Apps = append(m.servers[0].status.Apps, daemon.AppStatus{Name: "blog", Deploy: 2, Running: true})
+
+	m.Update(tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl})
+	if m.asking == nil || m.asking.title != "Commands" {
+		t.Fatalf("ctrl+k did not open Commands palette: %+v", m.asking)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if m.asking != nil {
+		t.Fatal("esc did not close Commands palette")
+	}
+
+	m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	if m.asking != nil {
+		t.Fatal("/ must not open Commands palette")
+	}
+	if !m.filtering {
+		t.Fatal("/ did not enter inline filter mode")
+	}
+	for _, r := range "blo" {
+		m.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+	if m.filter != "blo" {
+		t.Fatalf("filter = %q, want %q", m.filter, "blo")
+	}
+	if m.selected.app != "blog" {
+		t.Fatalf("selected app after filter = %q, want blog", m.selected.app)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.filtering {
+		t.Fatal("enter did not leave filter input mode")
+	}
+	if m.filter != "blo" {
+		t.Fatalf("enter cleared filter %q", m.filter)
+	}
+	screen := ansi.Strip(m.View().Content)
+	if !strings.Contains(screen, "/ blo") {
+		t.Errorf("filtered view missing inline filter indicator:\n%s", screen)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
+	if m.filter != "" {
+		t.Fatalf("esc did not clear active filter: %q", m.filter)
+	}
+
+	m.run = &run{
+		id:    9,
+		job:   &job{command: runner.Command{Words: []string{"app", "logs"}, Reads: true}},
+		lines: []string{"hello world"},
+		found: -1,
+	}
+	m.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
+	if m.asking == nil || m.asking.title != "Find" {
+		t.Fatalf("/ in output view did not open Find: %+v", m.asking)
+	}
+}
+
+func TestContextDocsShortcut(t *testing.T) {
+	prev := launchBrowser
+	defer func() { launchBrowser = prev }()
+
+	var opened string
+	launchBrowser = func(url string) error {
+		opened = url
+		return nil
+	}
+
+	m := testModel()
+	cases := []struct {
+		tab    tab
+		appTab appSubTab
+		srvTab serverSubTab
+		want   string
+	}{
+		{appsTab, appOverviewSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/deploy"},
+		{appsTab, appEnvSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/deploy#env-vars"},
+		{appsTab, appDomainsSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/deploy#domains"},
+		{appsTab, appBackupsSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/backups"},
+		{appsTab, appDeploysSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/deploy#roll-back"},
+		{appsTab, appSettingsSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/deploy#password"},
+		{serversTab, appOverviewSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/security"},
+		{serversTab, appOverviewSubTab, serverAccessSubTab, "https://" + build.Name + ".run/docs/teams"},
+		{serversTab, appOverviewSubTab, serverSettingsSubTab, "https://" + build.Name + ".run/docs/config"},
+		{backupsTab, appOverviewSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/backups"},
+		{catalogTab, appOverviewSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/catalog"},
+		{cloudTab, appOverviewSubTab, serverOverviewSubTab, "https://" + build.Name + ".run/docs/cloud"},
+	}
+	for _, tc := range cases {
+		m.tab = tc.tab
+		m.appTab = tc.appTab
+		m.serverTab = tc.srvTab
+		opened = ""
+		m.pressed("D")
+		if opened != tc.want {
+			t.Errorf("D on (%d,%d,%d) opened %q, want %q", tc.tab, tc.appTab, tc.srvTab, opened, tc.want)
+		}
+	}
+}
+
+func TestForceRemoveServerAction(t *testing.T) {
+	m := testModel()
+	m.cli.Commands = []runner.Command{
+		{
+			Words:   []string{"server", "rm"},
+			Confirm: "type",
+			Review:  true,
+			Flags: []runner.Flag{
+				{Name: "server", Value: "<server>", Does: "the server"},
+				{Name: "force", Does: "forget even if apps still run or server is gone"},
+				{Name: "yes", Does: "do it without asking"},
+			},
+		},
+	}
+	m.tab = serversTab
+	m.serverTab = serverSettingsSubTab
+	m.focusDetail = true
+	actions := m.detailActions()
+	idx := slices.IndexFunc(actions, func(a detailAction) bool {
+		return a.label == "Force remove server"
+	})
+	if idx < 0 {
+		t.Fatalf("missing Force remove server action in %+v", actions)
+	}
+	if actions[idx].hint != "Forget even if apps still run or server is gone" {
+		t.Fatalf("unexpected hint: %q", actions[idx].hint)
+	}
+	if !actions[idx].danger {
+		t.Fatal("Force remove server must be marked danger")
+	}
+	m.actionIdx = idx
+	m.pressed("enter")
+	if m.asking == nil {
+		t.Fatal("Force remove server did not open review overlay")
+	}
+	if !strings.Contains(m.asking.preview, "server rm --server prod-01 --force") {
+		t.Fatalf("preview = %q, want --server prod-01 --force", m.asking.preview)
+	}
+	m.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
+	if m.asking == nil || m.asking.copy != "prod-01" {
+		t.Fatalf("Force remove server did not require type confirmation for prod-01: %+v", m.asking)
+	}
+	if _, ok := m.asking.part.(*terminal.Input); !ok {
+		t.Fatalf("expected *terminal.Input type confirm, got %T", m.asking.part)
+	}
+}
+
+func TestSoftBlockTabsWidthStable(t *testing.T) {
+	first := ansi.Strip(tabRow(tabNames, 0))
+	for i := 1; i < len(tabNames); i++ {
+		other := ansi.Strip(tabRow(tabNames, i))
+		if len(other) != len(first) {
+			t.Errorf("tabRow width jumped on tab %d: %q vs %q", i, other, first)
+		}
+	}
+	styled := tabRow(tabNames, 0)
+	if strings.Contains(styled, "\x1b[4m") || strings.Contains(styled, ";4m") {
+		t.Errorf("active tab must not use underline: %q", styled)
 	}
 }

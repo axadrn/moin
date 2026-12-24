@@ -31,6 +31,9 @@ var (
 	scrollKey = key{[]string{"up", "down", "k", "j", "pgup", "pgdown"}, "↑↓ j k pgup pgdown", "scroll", (*model).scrollKey}
 	backKey   = key{[]string{"esc", "backspace", "left", "h"}, "esc backspace ← h", "back", (*model).backKey}
 	findKey   = key{[]string{"/"}, "/", "find", (*model).findKey}
+	filterKey = key{[]string{"/"}, "/", "filter", (*model).startFilter}
+	clearKey  = key{[]string{"esc"}, "esc", "clear", (*model).clearFilterKey}
+	enterKey  = key{[]string{"enter"}, "enter", "open", (*model).enterDetail}
 
 	tabKeys = []key{
 		{[]string{"1", "2", "3", "4", "5"}, "1 2 3 4 5", "tabs", (*model).tabKey},
@@ -38,10 +41,9 @@ var (
 		{[]string{"shift+tab"}, "shift+tab", "previous tab", (*model).tabKey},
 	}
 
-	focusDetailKey = key{[]string{"enter", "right", "l"}, "enter → l", "open", (*model).enterDetail}
-	subTabKeys     = []key{
-		{[]string{"["}, "[", "prev section", (*model).prevSubTab},
-		{[]string{"]"}, "]", "next section", (*model).nextSubTab},
+	subTabKeys = []key{
+		{[]string{"left", "h", "["}, "← h [", "prev section", (*model).prevSubTab},
+		{[]string{"right", "l", "]"}, "→ l ]", "next section", (*model).nextSubTab},
 	}
 
 	appKeys = []key{
@@ -57,6 +59,7 @@ var (
 
 	globalKeys = mode{"Everywhere", []key{
 		{[]string{"ctrl+k"}, "ctrl+k", "commands", func(m *model, _ string) tea.Cmd { return m.openPalette() }},
+		{[]string{"D"}, "D", "docs", (*model).openDocs},
 		{[]string{"?"}, "?", "help", func(m *model, _ string) tea.Cmd { m.help = true; return nil }},
 		{[]string{"q"}, "q", "quit", func(m *model, _ string) tea.Cmd { return m.quit() }},
 	}}
@@ -65,36 +68,38 @@ var (
 	}}
 	appsMode = mode{"Apps", slices.Concat([]key{
 		selectKey,
-		focusDetailKey,
-		{[]string{"/"}, "/", "commands", func(m *model, _ string) tea.Cmd { return m.openPalette() }},
+		enterKey,
+		filterKey,
+		clearKey,
 	}, subTabKeys, appKeys, tabKeys)}
 	serversMode = mode{"Servers", slices.Concat([]key{
 		selectKey,
-		focusDetailKey,
-		{[]string{"/"}, "/", "commands", func(m *model, _ string) tea.Cmd { return m.openPalette() }},
+		enterKey,
+		filterKey,
+		clearKey,
 	}, subTabKeys, tabKeys)}
 	backupsMode = mode{"Backups", slices.Concat([]key{
 		selectKey,
-		focusDetailKey,
-		{[]string{"/"}, "/", "commands", func(m *model, _ string) tea.Cmd { return m.openPalette() }},
+		enterKey,
+		filterKey,
+		clearKey,
 	}, appKeys, tabKeys)}
 	catalogMode = mode{"Catalog", slices.Concat([]key{
 		selectKey,
-		focusDetailKey,
-		{[]string{"/"}, "/", "commands", func(m *model, _ string) tea.Cmd { return m.openPalette() }},
+		enterKey,
+		filterKey,
+		clearKey,
 	}, tabKeys)}
 	cloudMode = mode{"Cloud", slices.Concat([]key{
 		selectKey,
-		focusDetailKey,
-		{[]string{"/"}, "/", "commands", func(m *model, _ string) tea.Cmd { return m.openPalette() }},
+		enterKey,
+		filterKey,
+		clearKey,
 	}, tabKeys)}
 	detailMode = mode{"Detail", slices.Concat([]key{
 		{[]string{"up", "down", "k", "j"}, "↑↓ j k", "select", (*model).moveActionKey},
 		{[]string{"enter"}, "enter", "run", (*model).runDetailAction},
-		{[]string{"left", "h"}, "← h", "prev / back", (*model).detailLeftKey},
-		{[]string{"right", "l"}, "→ l", "next section", (*model).detailRightKey},
 		{[]string{"esc", "backspace"}, "esc backspace", "back", (*model).backToMaster},
-		{[]string{"/"}, "/", "commands", func(m *model, _ string) tea.Cmd { return m.openPalette() }},
 	}, subTabKeys, tabKeys)}
 	readingMode  = mode{"While it reads", slices.Concat([]key{scrollKey, findKey, backKey}, appKeys)}
 	changingMode = mode{"While it changes something", []key{
@@ -173,20 +178,23 @@ func (m *model) pressed(pressed string) tea.Cmd {
 func universalFooter(width int) []string {
 	return terminal.KeyLines(width,
 		"1-5", "tabs",
-		"↑/↓", "move",
+		"↑↓", "move",
+		"/", "filter",
 		"enter", "open",
-		"/", "commands",
+		"ctrl+k", "commands",
+		"D", "docs",
 		"?", "help",
 	)
 }
 
 func detailFooter(width int) []string {
 	return terminal.KeyLines(width,
-		"↑/↓", "select",
-		"←/→", "tabs",
+		"↑↓", "select",
+		"←→", "tabs",
 		"enter", "run",
 		"esc", "back",
-		"/", "commands",
+		"ctrl+k", "commands",
+		"D", "docs",
 		"?", "help",
 	)
 }
@@ -216,19 +224,91 @@ func (m *model) scrollKey(pressed string) tea.Cmd {
 	return nil
 }
 
-func (m *model) tabKey(pressed string) tea.Cmd {
-	count := len(tabNames)
-	switch pressed {
-	case "tab":
-		m.tab = tab((int(m.tab) + 1) % count)
-	case "shift+tab":
-		m.tab = tab((int(m.tab) + count - 1) % count)
-	default:
-		m.tab = tab(pressed[0] - '1')
-	}
+func (m *model) selectTab(target tab) tea.Cmd {
+	m.tab = target
 	m.focusDetail = false
 	m.actionIdx = 0
+	m.filter = ""
+	m.filtering = false
 	return m.askTabData()
+}
+
+func (m *model) tabKey(pressed string) tea.Cmd {
+	count := len(tabNames)
+	var next tab
+	switch pressed {
+	case "tab":
+		next = tab((int(m.tab) + 1) % count)
+	case "shift+tab":
+		next = tab((int(m.tab) + count - 1) % count)
+	default:
+		next = tab(pressed[0] - '1')
+	}
+	return m.selectTab(next)
+}
+
+func (m *model) startFilter(string) tea.Cmd {
+	m.filtering = true
+	return nil
+}
+
+func (m *model) clearFilterKey(string) tea.Cmd {
+	if m.filter == "" {
+		return nil
+	}
+	m.filter = ""
+	m.keepFilteredSelection()
+	return m.askTabData()
+}
+
+func (m *model) filterPressed(msg tea.KeyPressMsg) tea.Cmd {
+	switch msg.String() {
+	case "esc":
+		m.filtering = false
+		m.filter = ""
+		m.keepFilteredSelection()
+		return m.askTabData()
+	case "enter":
+		m.filtering = false
+		m.keepFilteredSelection()
+		return m.askTabData()
+	case "ctrl+k":
+		m.filtering = false
+		return m.openPalette()
+	case "ctrl+c":
+		m.filtering = false
+		return m.quit()
+	case "up":
+		m.move(-1)
+		return m.askTabData()
+	case "down":
+		m.move(1)
+		return m.askTabData()
+	case "backspace":
+		runes := []rune(m.filter)
+		if len(runes) > 0 {
+			m.filter = string(runes[:len(runes)-1])
+		}
+		m.keepFilteredSelection()
+		return m.askTabData()
+	default:
+		if msg.Text != "" {
+			m.filter += msg.Text
+			m.keepFilteredSelection()
+			return m.askTabData()
+		}
+	}
+	return nil
+}
+
+func (m *model) openDocs(string) tea.Cmd {
+	url := m.contextDocsURL()
+	if err := launchBrowser(url); err != nil {
+		m.message = "Docs: " + url
+		return nil
+	}
+	m.message = terminal.Done("Opened " + url)
+	return nil
 }
 
 func (m *model) enterDetail(string) tea.Cmd {
@@ -265,44 +345,6 @@ func (m *model) prevSubTab(string) tea.Cmd {
 
 func (m *model) nextSubTab(string) tea.Cmd {
 	return m.shiftSubTab(1)
-}
-
-func (m *model) detailLeftKey(string) tea.Cmd {
-	switch m.tab {
-	case appsTab:
-		if m.appTab > 0 {
-			m.appTab--
-			m.actionIdx = 0
-			return m.askTabData()
-		}
-	case serversTab:
-		if m.serverTab > 0 {
-			m.serverTab--
-			m.actionIdx = 0
-			return m.askTabData()
-		}
-	}
-	return m.backToMaster("")
-}
-
-func (m *model) detailRightKey(string) tea.Cmd {
-	switch m.tab {
-	case appsTab:
-		if int(m.appTab) < len(appSubTabNames)-1 {
-			m.appTab++
-			m.actionIdx = 0
-			return m.askTabData()
-		}
-		return nil
-	case serversTab:
-		if int(m.serverTab) < len(serverSubTabNames)-1 {
-			m.serverTab++
-			m.actionIdx = 0
-			return m.askTabData()
-		}
-		return nil
-	}
-	return nil
 }
 
 func (m *model) moveActionKey(pressed string) tea.Cmd {
@@ -362,11 +404,11 @@ func (m *model) openAddress(string) tea.Cmd {
 		return nil
 	}
 	if len(app.Addresses) == 0 {
-		m.message = terminal.Failed(app.Name + " has no address yet. Add one with /, domain add")
+		m.message = terminal.Failed(app.Name + " has no address yet. Add one with ctrl+k, domain add")
 		return nil
 	}
 	address := app.Addresses[0]
-	if err := openBrowser(address); err != nil {
+	if err := launchBrowser(address); err != nil {
 		m.message = "Open it in your browser: " + address
 		return nil
 	}

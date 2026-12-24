@@ -293,6 +293,7 @@ func (m *model) serverActions() []detailAction {
 			act("New key", "backup set --new-key", "backup set --new-key", true),
 			act("Update", "server update", "server update", true),
 			actDanger("Remove server", "server rm", "server rm"),
+			actDanger("Force remove server", "Forget even if apps still run or server is gone", "server rm --force"),
 		}
 	default:
 		cloudAct := act("Connect cloud", "cloud connect", "cloud connect", true)
@@ -329,7 +330,7 @@ func (m *model) catalogActions() []detailAction {
 	if !m.catalogLoaded || m.catalogErr != "" {
 		return nil
 	}
-	entries := m.catalogInCategory(m.selectedCat)
+	entries := m.filteredCatalogInCategory(m.selectedCat)
 	actions := make([]detailAction, 0, len(entries))
 	for _, entry := range entries {
 		name := entry.Name
@@ -374,7 +375,7 @@ func (m *model) openCloudBilling() tea.Cmd {
 		return m.runAction("cloud billing", false)
 	}
 	if strings.HasPrefix(m.cloud.Billing, "https://") {
-		if err := openBrowser(m.cloud.Billing); err != nil {
+		if err := launchBrowser(m.cloud.Billing); err != nil {
 			m.message = "Open it in your browser: " + m.cloud.Billing
 			return nil
 		}

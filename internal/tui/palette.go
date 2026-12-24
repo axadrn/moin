@@ -271,7 +271,9 @@ func (j *job) args() []string {
 	if !split {
 		args = append(args, j.words...)
 	}
+	seen := map[string]bool{}
 	for _, flag := range j.command.Flags {
+		seen[flag.Name] = true
 		value, set := j.flags[flag.Name]
 		switch {
 		case !set:
@@ -279,6 +281,21 @@ func (j *job) args() []string {
 			args = append(args, "--"+flag.Name)
 		default:
 			args = append(args, "--"+flag.Name, value)
+		}
+	}
+	var extra []string
+	for name := range j.flags {
+		if !seen[name] {
+			extra = append(extra, name)
+		}
+	}
+	slices.Sort(extra)
+	for _, name := range extra {
+		value := j.flags[name]
+		if value == "true" || value == "" {
+			args = append(args, "--"+name)
+		} else {
+			args = append(args, "--"+name, value)
 		}
 	}
 	if split {
