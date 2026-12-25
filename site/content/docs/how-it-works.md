@@ -126,3 +126,5 @@ Every app runs as plain Docker Compose with zero moin lock-in.
 To see the exact native `ssh`, `docker`, `nft`, `tailscale`, and file operations behind every command, read [What moin runs](/docs/what-moin-runs).
 
 To see how changes move from a pull request to a signed release and onto `moin.run`, read [How moin ships](/docs/shipping).
+
+To set up a local dev environment and send a pull request, read [Contributing](/docs/contributing).
