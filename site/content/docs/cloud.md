@@ -134,10 +134,3 @@ Limits are 1 backup per hour per database, with 5 GB during trial and 50 GB paid
 
 If `api.moin.run` is down, servers keep running and alert after 5 failed reports. Downtime never triggers false silence alerts.
 
-To self-host moin cloud from `cloud/`, point the CLI and server daemon at your own instance:
-
-```bash
-MOIN_CLOUD_URL=http://localhost:8090 moin cloud connect --server my-server
-```
-
-The default URL is `https://api.moin.run`.
