@@ -1,6 +1,6 @@
 # moin cloud
 
-The headless moin cloud API at api.moin.run: daemon reports, alerts, CLI
+The headless moin cloud API at cloud.moin.run: daemon reports, alerts, CLI
 sign-in, Stripe billing, and write-only backup uploads and downloads.
 
 Read `DESIGN.md` for how the sign-in pages look. The docs live in

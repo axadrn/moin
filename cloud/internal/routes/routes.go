@@ -10,6 +10,7 @@ import (
 	"github.com/axadrn/moin/cloud/internal/handler"
 	"github.com/axadrn/moin/cloud/internal/middleware"
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/docsurl"
 	"github.com/axadrn/moin/internal/report"
 	"github.com/axadrn/moin/internal/ui/components"
 )
@@ -17,6 +18,9 @@ import (
 func New(cfg *config.Config, cloud *handler.Cloud) http.Handler {
 	mux := http.NewServeMux()
 	assetRoutes(mux, cfg.Development)
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, docsurl.URL("cloud"), http.StatusFound)
+	})
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 
 	mux.HandleFunc("GET /login", cloud.Login)

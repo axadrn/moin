@@ -29,13 +29,13 @@ func main() {
 	}
 	if len(os.Args) == 2 && os.Args[1] == "preflight" {
 		if err := preflight(); err != nil {
-			slog.Error("preflight failed, the running api stays", "error", err)
+			slog.Error("preflight failed, the running cloud server stays", "error", err)
 			os.Exit(1)
 		}
 		return
 	}
 	if err := run(); err != nil {
-		slog.Error("api stopped", "error", err)
+		slog.Error("cloud server stopped", "error", err)
 		os.Exit(1)
 	}
 }
@@ -45,7 +45,7 @@ func preflight() error {
 		return err
 	}
 	if missing := config.Missing(); len(missing) > 0 {
-		return fmt.Errorf("api.%s.run needs these settings in .env: %s", build.Name, strings.Join(missing, ", "))
+		return fmt.Errorf("cloud.%s.run needs these settings in .env: %s", build.Name, strings.Join(missing, ", "))
 	}
 	slog.Info("preflight passed")
 	return nil
@@ -92,7 +92,7 @@ func run() error {
 		ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second,
 		WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second,
 	}
-	slog.Info("api starting", "port", cfg.Port, "development", cfg.Development, "url", cfg.AppURL)
+	slog.Info("cloud server starting", "port", cfg.Port, "development", cfg.Development, "url", cfg.AppURL)
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -121,7 +121,7 @@ func run() error {
 	}
 	cancel()
 	wg.Wait()
-	slog.Info("api stopped")
+	slog.Info("cloud server stopped")
 	return nil
 }
 

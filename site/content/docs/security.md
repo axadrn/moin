@@ -11,7 +11,7 @@ Every open port is a door. Every dashboard holding SSH keys is a master key to a
 moin follows four simple rules.
 
 1. There is no web panel on your server. `moin web` runs only on your laptop (`127.0.0.1`) with a one-time token and strict CSRF/CSP, leaving zero admin ports open on your server.
-2. There are two one-way roads. Commands go from the CLI to your server over SSH, and reports go from the daemon to moin cloud (`api.moin.run`). moin cloud can never command your server, with one exception: a single encrypted backup PUT URL.
+2. There are two one-way roads. Commands go from the CLI to your server over SSH, and reports go from the daemon to moin cloud (`cloud.moin.run`). moin cloud can never command your server, with one exception: a single encrypted backup PUT URL.
 3. Doors stay closed and the proxy stays isolated. Tailscale closes port 22, Cloudflare Tunnel closes ports 80 and 443, and Traefik has no Docker socket and reads routes read-only.
 4. A hacked server cannot read or delete your backups. Every copy is encrypted with post-quantum age (ML-KEM-768 + X25519) before leaving the server, protected by a bucket lock or append-only moin cloud storage, and restored and checked every day.
 

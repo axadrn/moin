@@ -53,13 +53,13 @@ Three workflows, each with one job:
 
 - `Test` (`.github/workflows/test.yml`): checks every pull request and runs in full before every release.
 - `Publish Site` (`.github/workflows/site.yml`): builds `ghcr.io/axadrn/moin-site:latest` (`moin.run`) on pushes to `main` touching `site/`, `catalog/`, or `internal/ui/components/`.
-- `Release` (`.github/workflows/release.yml`): runs on a `v*` tag to test, build, wait for approval, sign, and publish binaries and `ghcr.io/axadrn/moin` (`api.moin.run`).
+- `Release` (`.github/workflows/release.yml`): runs on a `v*` tag to test, build, wait for approval, sign, and publish binaries and `ghcr.io/axadrn/moin` (`cloud.moin.run`).
 
 | What changed | What ships it | Who gets it |
 | --- | --- | --- |
 | Only the repository: `AGENTS.md`, tests, workflows | nothing, the merge is enough | nobody |
 | The site: `site/`, `catalog/`, `internal/ui/components/` | `Publish Site` (`.github/workflows/site.yml`) on push to `main` | `ghcr.io/axadrn/moin-site:latest` (`moin.run`) |
-| `moin` CLI/daemon or `cloud/` API | a signed `v*` tag via `Release` (`.github/workflows/release.yml`) | everyone who runs `moin update` + `api.moin.run` |
+| `moin` CLI/daemon or `cloud/` API | a signed `v*` tag via `Release` (`.github/workflows/release.yml`) | everyone who runs `moin update` + `cloud.moin.run` |
 
 A release has a version, like `v1.0.0-beta.38`, and its notes in the [changelog](/changelog). The tag `v…` starts the signed release workflow. The public site (`site/`) ships continuously on pushes to `main`.
 
@@ -91,11 +91,11 @@ Each job gets only the rights it needs. The job that holds the signing key runs 
 - One bullet per thing: `- **Name**: one sentence of what the user gets.` Commands in backticks. A bullet that has an issue ends with `(#N)`. No issue is made just for a note.
 - Plain words a developer who has never seen moin's internals knows. What the user sees. Never internals, backstory or commit hashes.
 
-## Where moin cloud (`api.moin.run`) and moin.run run
+## Where moin cloud (`cloud.moin.run`) and moin.run run
 
 The public site (`site/`) builds automatically on push to `main` via `.github/workflows/site.yml` (`ghcr.io/axadrn/moin-site:latest`).
 
-The headless `moin cloud` API (`cloud/`, `api.moin.run`) is one Go app with one SQLite database. Docker Compose starts it. `update.sh` runs Compose, not moin, so it never needs moin to come back.
+The headless `moin cloud` API (`cloud/`, `cloud.moin.run`) is one Go app with one SQLite database. Docker Compose starts it. `update.sh` runs Compose, not moin, so it never needs moin to come back.
 
 Its traffic comes in through a Cloudflare Tunnel. No port is open.
 

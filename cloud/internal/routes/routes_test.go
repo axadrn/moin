@@ -16,7 +16,7 @@ func TestAssetRoutesDevCacheControl(t *testing.T) {
 	t.Cleanup(func() { build.Version = orig })
 
 	build.Version = "dev"
-	handler := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: "https://api.moin.run"}}, testCloud(t, "https://api.moin.run", nil))
+	handler := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: "https://cloud.moin.run"}}, testCloud(t, "https://cloud.moin.run", nil))
 
 	req := httptest.NewRequest(http.MethodGet, "/assets/"+components.AssetTag()+"/components/css/components.css", nil)
 	rec := httptest.NewRecorder()
@@ -33,7 +33,7 @@ func TestAssetRoutesDevCacheControl(t *testing.T) {
 	}
 
 	build.Version = "v1.0.0"
-	releaseHandler := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: "https://api.moin.run"}}, testCloud(t, "https://api.moin.run", nil))
+	releaseHandler := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: "https://cloud.moin.run"}}, testCloud(t, "https://cloud.moin.run", nil))
 	relReq := httptest.NewRequest(http.MethodGet, "/assets/v1.0.0/components/css/components.css", nil)
 	relRec := httptest.NewRecorder()
 	releaseHandler.ServeHTTP(relRec, relReq)
@@ -43,5 +43,27 @@ func TestAssetRoutesDevCacheControl(t *testing.T) {
 	}
 	if cc := relRec.Header().Get("Cache-Control"); !strings.Contains(cc, "immutable") {
 		t.Errorf("GET release components.css Cache-Control = %q, want immutable", cc)
+	}
+}
+
+func TestRootRedirectsToDocs(t *testing.T) {
+	handler := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: "https://cloud.moin.run"}}, testCloud(t, "https://cloud.moin.run", nil))
+
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusFound {
+		t.Fatalf("GET / = %d, want %d", rec.Code, http.StatusFound)
+	}
+	if loc := rec.Header().Get("Location"); loc != "https://moin.run/docs/cloud" {
+		t.Errorf("GET / Location = %q, want %q", loc, "https://moin.run/docs/cloud")
+	}
+
+	missReq := httptest.NewRequest(http.MethodGet, "/does-not-exist", nil)
+	missRec := httptest.NewRecorder()
+	handler.ServeHTTP(missRec, missReq)
+	if missRec.Code != http.StatusNotFound {
+		t.Errorf("GET /does-not-exist = %d, want %d", missRec.Code, http.StatusNotFound)
 	}
 }

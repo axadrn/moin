@@ -169,7 +169,7 @@ moin cloud connect --server my-server
 The first time, the browser signs your computer in.
 
 ```text
-→ Sign in to moin cloud in the browser, and allow the code K7QF-92MD: https://api.moin.run/cli?code=K7QF-92MD
+→ Sign in to moin cloud in the browser, and allow the code K7QF-92MD: https://cloud.moin.run/cli?code=K7QF-92MD
 ✓ Signed in to moin cloud
 ✓ my-server reports to moin cloud every minute
   See it with moin cloud

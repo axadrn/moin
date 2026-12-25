@@ -26,7 +26,7 @@ No. Only optional [moin cloud](/docs/cloud) monitoring and off-site backups use 
 
 ## Who tells me when my server dies?
 
-moin cloud (`api.moin.run`) sends silence alerts and 1-minute domain uptime checks. Without it, point any uptime monitor at your domains. Everything on your server stays free and open source. See [Without moin cloud](/docs/cloud#without-moin-cloud).
+moin cloud (`cloud.moin.run`) sends silence alerts and 1-minute domain uptime checks. Without it, point any uptime monitor at your domains. Everything on your server stays free and open source. See [Without moin cloud](/docs/cloud#without-moin-cloud).
 
 ## Do I need Docker?
 

@@ -73,7 +73,7 @@ case "$cloud_arch" in
 x86_64) cloud_arch=amd64 ;;
 aarch64) cloud_arch=arm64 ;;
 esac
-(cd "$repo" && CGO_ENABLED=0 GOOS=linux GOARCH="$cloud_arch" go build -o "$work/cloud-api" ./cloud/cmd/api)
+(cd "$repo" && CGO_ENABLED=0 GOOS=linux GOARCH="$cloud_arch" go build -o "$work/cloud-api" ./cloud/cmd/cloud)
 pass "built moin, age-keygen, and cloud-api (linux/$cloud_arch)"
 
 app_arch=$(ssh app uname -m)
