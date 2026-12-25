@@ -26,12 +26,23 @@ var homeCloudItems = []pricingPoint{
 	{Lead: "Hack-proof backups:", Detail: "Even if an attacker gets root, they can't erase your last 14 days."},
 	{Lead: "Zero S3 headache:", Detail: "Off-site backups work right away. No buckets, no keys, no setup."},
 	{Lead: "We can never touch your server:", Detail: "Status goes one way only. Zero SSH keys, zero remote control."},
-	{Lead: "One flat price for all servers:", Detail: "1 server or 20, still $49/year. Never a per-server tax."},
+	{Lead: "One flat price for all servers:", Detail: "1 server or 20, one flat price. Never a per-server tax."},
 }
 
 templ HomePricing() {
 	<section id="pricing" class="moin-band">
 		@components.BandHead(components.BandHeadProps{Title: "Free forever. Or sleep at night.", Line: "Deploy everything yourself for $0. Add " + build.Name + " cloud when losing your app or database would hurt."})
+		<div class="moin-pricing-toggle" role="radiogroup" aria-label="Billing interval">
+			<input type="radio" name="pricing-billing" id="pricing-yearly" class="moin-sr-only" checked/>
+			<label for="pricing-yearly" class="moin-pricing-option">
+				<span>Yearly</span>
+				<span class="moin-pricing-save">Save $35</span>
+			</label>
+			<input type="radio" name="pricing-billing" id="pricing-monthly" class="moin-sr-only"/>
+			<label for="pricing-monthly" class="moin-pricing-option">
+				<span>Monthly</span>
+			</label>
+		</div>
 		<div class="moin-pricing">
 			<div class="moin-pricing-tier">
 				<div class="moin-stack" data-gap="3">
@@ -68,12 +79,17 @@ templ HomePricing() {
 							Save 42% · Launch price
 						}
 					</div>
-					<div class="moin-row" data-baseline data-gap="2">
+					<div class="moin-row moin-pricing-yearly" data-baseline data-gap="2">
 						<span class="moin-statement moin-digits">$49</span>
 						<span class="moin-text moin-muted">/ year</span>
 						<s class="moin-text moin-muted moin-digits">$84</s>
 					</div>
-					<p class="moin-text moin-muted moin-pricing-sub">$4.08/mo billed yearly (or $7/mo). Lock in the launch price forever.</p>
+					<div class="moin-row moin-pricing-monthly" data-baseline data-gap="2">
+						<span class="moin-statement moin-digits">$7</span>
+						<span class="moin-text moin-muted">/ month</span>
+					</div>
+					<p class="moin-text moin-muted moin-pricing-sub moin-pricing-yearly">Save $35/year ($4.08/mo). Lock in the launch price forever.</p>
+					<p class="moin-text moin-muted moin-pricing-sub moin-pricing-monthly">$84/year billed monthly. Switch to yearly and save $35.</p>
 				</div>
 				<ul class="moin-pricing-list">
 					for _, item := range homeCloudItems {
