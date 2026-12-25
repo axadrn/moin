@@ -3,6 +3,27 @@ title: Changelog
 description: What shipped in moin, newest first.
 ---
 
+## v1.0.0-beta.53
+
+December 25, 2026
+
+**In short:** Full-width active and hover highlights in the TUI, 1:1 Cloud and Backups views across TUI and `moin web`, and `moin cloud` unified on `cloud.moin.run`.
+
+### New
+- **Yearly and monthly pricing switch**: Switch between `$49/year` (save `$35`) and `$7/month` right on the landing page. (#422)
+- **Contributing guide and isolated dev workflow**: Develop against any throwaway Ubuntu server with `DEV_SERVER=root@<ip>` without touching your real `~/.config/moin` or production servers. [Contributing](/docs/contributing) (#424)
+
+### Changed
+- **Unified Cloud and Backups views**: Both the TUI and `moin web` now separate `Account & Plan` from per-server `Silence alerts` and `Uptime alerts` (grouping `www.` onto the root domain), replace the duplicate cloud backup table with a clear summary pointing to Backups, and use `Your S3` and `Cloud (locked)` filter labels. (#419)
+- **Full-width TUI highlights and hover**: The TUI replaces the left selection bar with full-width active highlights and live mouse hover across sidebars, actions, tabs, sub-tabs, and the `ctrl+k` palette. (#419)
+- **`moin cloud` on `cloud.moin.run`**: Standardized the cloud host to `cloud.moin.run` and locked release builds to it so releases cannot be redirected by an environment variable. (#423)
+
+### Fixed
+- **Centered cloud sign-in screens**: All headings, hints, and expandable sign-in prompts on `cloud.moin.run` are centered cleanly. (#419)
+
+### Upgrade
+`moin update`
+
 ## v1.0.0-beta.52
 
 December 24, 2026
