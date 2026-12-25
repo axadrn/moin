@@ -29,6 +29,7 @@ func TestPublicRoutes(t *testing.T) {
 		"/docs/security":        http.StatusOK,
 		"/docs/what-moin-runs":  http.StatusOK,
 		"/docs/shipping":        http.StatusOK,
+		"/docs/contributing":    http.StatusOK,
 		"/docs/databases":       http.StatusMovedPermanently,
 		"/docs/agents":          http.StatusMovedPermanently,
 		"/docs/guides/postgres-sqlite-docker-backup-restore": http.StatusMovedPermanently,

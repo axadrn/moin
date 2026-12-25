@@ -10,6 +10,10 @@ Open an issue first: a bug report, an idea, a question.
 
 Never post passwords, tokens, customer data or private code. Report a security problem [privately](../../security/advisories/new).
 
+## Local development
+
+Install Go and [Task](https://taskfile.dev), then follow the [contributing guide](https://moin.run/docs/contributing) for the local dev tasks (`task dev:site`, `task dev:cloud`, `task dev:tui`, `task dev:web`), throwaway server setup, and tests (`task test`).
+
 ## Pull requests
 
 - Wait for my yes in the issue. A pull request without it gets closed. A typo or a broken link is fine without one.

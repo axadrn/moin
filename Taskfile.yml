@@ -1,17 +1,8 @@
 version: "3"
 
-vars:
-  VERSION:
-    sh: git describe --tags --abbrev=0 2>/dev/null || echo dev
-
 tasks:
-  dev:
-    desc: Start public site with templ watch and browser live reload
-    deps:
-      - dev:site
-
   dev:site:
-    desc: Run site/ with live reload on http://127.0.0.1:7331
+    desc: Run public site/ with live reload on http://127.0.0.1:7331
     env:
       APP_ENV: development
       APP_URL: http://127.0.0.1:7331
@@ -19,25 +10,67 @@ tasks:
     cmds:
       - go tool templ generate --watch --log-level=warn --cmd="go -C site run ./cmd/site" --proxy="http://127.0.0.1:8090" --proxyport="7331" --open-browser=false
 
-  dev:api:
-    desc: Run cloud/ headless API on http://127.0.0.1:8091
+  dev:cloud:
+    desc: Run local moin cloud API on http://127.0.0.1:8091 (bridges DEV_SERVER if set)
     env:
       APP_ENV: development
       APP_URL: http://127.0.0.1:8091
       PORT: "8091"
-      DATABASE_FILE: /tmp/moin-preview-api.db
+      DATABASE_FILE: "{{.ROOT_DIR}}/.dev/cloud.db"
     cmds:
-      - go -C cloud run ./cmd/api
+      - |
+        mkdir -p .dev
+        if [ -n "${DEV_SERVER:-}" ]; then
+          ssh -N -R 127.0.0.1:8091:127.0.0.1:8091 \
+            -o ExitOnForwardFailure=yes \
+            -o ServerAliveInterval=15 \
+            -o ServerAliveCountMax=3 \
+            -o ControlMaster=no \
+            -o ControlPath=none \
+            "$DEV_SERVER" &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT INT TERM
+        fi
+        go -C cloud run ./cmd/cloud
 
-  dev:web:
-    desc: Run local moin web UI
+  dev:server:
+    desc: Build dev moin into .dev/moin and sync it to DEV_SERVER (isolated config)
+    silent: true
     cmds:
-      - go run -ldflags "-X github.com/axadrn/moin/internal/build.Version={{.VERSION}}" ./cmd/moin web
+      - |
+        if [ -z "${DEV_SERVER:-}" ]; then
+          echo "DEV_SERVER is not set. Point it at a throwaway Ubuntu 24.04 server:" >&2
+          echo "  export DEV_SERVER=root@<ip>   # throwaway VPS, multipass launch 24.04, or incus" >&2
+          echo "Never use a production server. See https://moin.run/docs/contributing" >&2
+          exit 1
+        fi
+        mkdir -p .dev/config
+        go build -o .dev/moin ./cmd/moin
+        export XDG_CONFIG_HOME="$PWD/.dev/config"
+        if [ -f .dev/config/moin/servers ] && awk -v s="$DEV_SERVER" '$1 == "dev" && $2 == s { found=1 } END { exit !found }' .dev/config/moin/servers; then
+          ./.dev/moin server update --server dev
+        else
+          ./.dev/moin server add "$DEV_SERVER" --name dev --yes
+        fi
 
   dev:tui:
-    desc: Run moin TUI
+    desc: Build, sync to DEV_SERVER, and run the moin TUI with isolated config
+    deps:
+      - dev:server
     cmds:
-      - go run -ldflags "-X github.com/axadrn/moin/internal/build.Version={{.VERSION}}" ./cmd/moin
+      - XDG_CONFIG_HOME="$PWD/.dev/config" ./.dev/moin
+
+  dev:web:
+    desc: Build, sync to DEV_SERVER, and run moin web with isolated config
+    deps:
+      - dev:server
+    cmds:
+      - XDG_CONFIG_HOME="$PWD/.dev/config" ./.dev/moin web
+
+  dev:reset:
+    desc: Remove local .dev build, isolated config, and dev database
+    cmds:
+      - rm -rf .dev
 
   fmt:
     desc: Format every .go and .templ file
@@ -53,18 +86,18 @@ tasks:
       - go test -count=1 -race . ./internal/... ./site/... ./cloud/...
 
   e2e:
-    desc: Run core E2E (CLI, web UI, TUI) on 2 Hetzner throwaway servers
+    desc: Run core E2E (CLI, web UI, TUI) on 2 throwaway servers (or SERVERS="ip1 ip2")
     env:
       E2E_STARTERS: "0"
     cmds:
       - scripts/e2e/run.sh
 
   e2e:cloud:
-    desc: Run moin cloud E2E on 2 Hetzner throwaway servers
+    desc: Run moin cloud E2E on 2 throwaway servers (or SERVERS="ip1 ip2")
     cmds:
       - scripts/e2e/cloud.sh
 
   e2e:starters:
-    desc: Run starter guide E2E on 2 Hetzner throwaway servers
+    desc: Run starter guide E2E on 2 throwaway servers (or SERVERS="ip1 ip2")
     cmds:
       - scripts/e2e/starters.sh

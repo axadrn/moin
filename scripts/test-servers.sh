@@ -8,7 +8,20 @@ if [[ ! $count =~ ^[1-9][0-9]*$ ]]; then
 fi
 shift
 
+if ! command -v hcloud >/dev/null 2>&1; then
+    echo 'hcloud is not installed. Pass your own two Ubuntu 24.04 servers instead:' >&2
+    echo '  SERVERS="ip1 ip2" task e2e' >&2
+    echo 'Or install hcloud and create a "moin-test" context. See https://moin.run/docs/contributing' >&2
+    exit 1
+fi
+
 export HCLOUD_CONTEXT=moin-test
+if [ -z "${HCLOUD_TOKEN:-}" ] && [ "$(hcloud context active 2>/dev/null || true)" != "moin-test" ]; then
+    echo 'hcloud context "moin-test" is not configured. Pass your own two Ubuntu 24.04 servers instead:' >&2
+    echo '  SERVERS="ip1 ip2" task e2e' >&2
+    echo 'Or run "hcloud context create moin-test". See https://moin.run/docs/contributing' >&2
+    exit 1
+fi
 key=$HOME/.ssh/id_ed25519.pub
 run=$(date +%s)-$$
 
