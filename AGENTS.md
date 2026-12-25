@@ -1,6 +1,6 @@
 # AGENTS.md
 
-moin: the `moin` binary (CLI, daemon) at the root, the stateless site moin.run in `site/`, and the headless moin cloud API api.moin.run in `cloud/`. How it works is in `site/content/docs`, the one source of truth.
+moin: the `moin` binary (CLI, daemon) at the root, the stateless site moin.run in `site/`, and the headless moin cloud API cloud.moin.run in `cloud/`. How it works is in `site/content/docs`, the one source of truth.
 
 - Simple, native Go. Standard library first: a new dependency only when it can't do the job well. No interfaces with one implementation, no frameworks.
 - Code carries no comments. Names and small functions explain it.

@@ -30,7 +30,7 @@ send_mail() {
 fail() {
 	echo "$1." >&2
 	rm -f data/restore-check.db*
-	send_mail "api.moin.run backup check: FAILED" "$1.\nDetails: journalctl -u restore-check\nAgain by hand: /opt/moin/restore-check.sh"
+	send_mail "cloud.moin.run backup check: FAILED" "$1.\nDetails: journalctl -u restore-check\nAgain by hand: /opt/moin/restore-check.sh"
 	exit 1
 }
 
@@ -49,4 +49,4 @@ workspaces=$(docker compose run --rm --no-deps -T --entrypoint sqlite3 litestrea
 
 rm -f data/restore-check.db*
 echo "The restore check passed: the newest backup is whole and has $workspaces workspaces."
-send_mail "api.moin.run backup check: OK" "Restored: the newest backup of the database, from its bucket.\nIntegrity: ok\nWorkspaces: $workspaces"
+send_mail "cloud.moin.run backup check: OK" "Restored: the newest backup of the database, from its bucket.\nIntegrity: ok\nWorkspaces: $workspaces"

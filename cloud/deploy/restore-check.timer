@@ -1,5 +1,5 @@
 [Unit]
-Description=Daily restore check of api.moin.run's database
+Description=Daily restore check of cloud.moin.run's database
 
 [Timer]
 OnCalendar=*-*-* 05:17:00 UTC

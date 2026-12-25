@@ -9,7 +9,7 @@ order: 11
 moin has two roads, and each goes one way:
 
 - **Commands go in.** Laptop → Server, over SSH, with your key.
-- **Reports go out.** Server → `moin cloud` (`api.moin.run`), over HTTPS.
+- **Reports go out.** Server → `moin cloud` (`cloud.moin.run`), over HTTPS.
 
 Nothing comes back to command your server. The one exception: after a backup, `moin cloud` returns one single-use HTTPS PUT URL for that encrypted backup. [moin cloud](/docs/cloud#a-backup-your-server-cant-delete)
 
@@ -19,7 +19,7 @@ your computer (CLI, TUI, moin web)
    ▼
 ┌──────────────────────────────┐   reports only, out   ┌────────────────────┐
 │ server                       │──────────────────────▶│ moin cloud API     │
-│  moin (run over ssh)         │                       │ (api.moin.run)     │
+│  moin (run over ssh)         │                       │ (cloud.moin.run)   │
 │  moin daemon (timers)        │── backups ──▶ bucket  │                    │
 │                              │── backup ───▶ cloud   │                    │
 │                              │── alerts ───▶ Telegram, Slack, Discord, email │
@@ -44,7 +44,7 @@ your computer (CLI, TUI, moin web)
 | `internal/cli/` | Command table (`table.go`) and CLI runner |
 | `internal/docsurl/` | Single source of truth for `moin.run/docs` section URLs |
 | `site/` | Marketing site, docs, guides, catalog, and error pages (`moin.run`) |
-| `cloud/` | Headless `moin cloud` API (`api.moin.run`) |
+| `cloud/` | Headless `moin cloud` API (`cloud.moin.run`) |
 | `catalog/` | Built-in open source app definitions (`app.md`, `compose.yml`) |
 | `scripts/e2e/` | Local throwaway-server E2E scripts (`run.sh`, `cloud.sh`, `starters.sh`) |
 | `.github/workflows/` | Three GitHub workflows: `test.yml` (`Test`), `site.yml` (`Publish Site`), `release.yml` (`Release`) |
@@ -59,7 +59,7 @@ your computer (CLI, TUI, moin web)
 
 ## What moin cloud stores
 
-The headless API (`api.moin.run`) stores only metadata and hashed tokens—never app data, env vars, SSH keys, backup keys, or alert channels (channels live in memory only):
+The headless API (`cloud.moin.run`) stores only metadata and hashed tokens, never app data, env vars, SSH keys, backup keys, or alert channels (channels live in memory only):
 
 - `reports`, `domains` (`status_code`, `visited`, `code`, `reason`), `outages`
 - `users`, `sessions`, `logins`, `workspaces`, `subscriptions`
@@ -67,7 +67,7 @@ The headless API (`api.moin.run`) stores only metadata and hashed tokens—never
 
 ## When a server dies
 
-- **Safe:** your git code, encrypted backups in your bucket or `moin cloud`, and outage/report history on `api.moin.run`.
+- **Safe:** your git code, encrypted backups in your bucket or `moin cloud`, and outage/report history on `cloud.moin.run`.
 - **Gone:** logs and env vars (keep a copy in your password manager).
 - Recover on a fresh server: `moin server add`, `moin app deploy`, `moin backup restore --from <old-server>`. [When the server is gone](/docs/backups#when-the-server-is-gone)
 

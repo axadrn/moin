@@ -30,7 +30,7 @@ Everything on your server is free and open source: deploys, hourly backups, dail
 moin cloud connect --server my-server
 ```
 
-On first login, your browser opens to approve a one-time code (`api.moin.run/cli?code=...`) using GitHub or an email link. Your server then receives its token and begins reporting every minute.
+On first login, your browser opens to approve a one-time code (`cloud.moin.run/cli?code=...`) using GitHub or an email link. Your server then receives its token and begins reporting every minute.
 
 ```bash
 moin cloud                                # status, connected servers, plan, trial days left
@@ -95,9 +95,9 @@ Return any 2xx status. Signing secrets are shown once and stored in `/etc/moin/c
 
 ## Sessions
 
-Your email is your account, and GitHub and email sign-in share the same workspace. CLI sessions last one year and live in `~/.config/moin/cloud.json`; tokens are stored only as SHA-256 hashes on `api.moin.run`.
+Your email is your account, and GitHub and email sign-in share the same workspace. CLI sessions last one year and live in `~/.config/moin/cloud.json`; tokens are stored only as SHA-256 hashes on `cloud.moin.run`.
 
-`moin cloud logout` ends this computer's session. Sessions only talk to `api.moin.run` and never touch your servers or SSH.
+`moin cloud logout` ends this computer's session. Sessions only talk to `cloud.moin.run` and never touch your servers or SSH.
 
 ## Trial, pricing & free year
 
@@ -109,7 +109,7 @@ After a trial or subscription ends, servers keep running. Alerts and new cloud b
 
 ## What it can't do
 
-moin cloud can never deploy, restart, stop, or SSH into your server. It has no key. If `api.moin.run` goes down, your apps and bucket backups keep running.
+moin cloud can never deploy, restart, stop, or SSH into your server. It has no key. If `cloud.moin.run` goes down, your apps and bucket backups keep running.
 
 ## A backup your server can't delete
 
@@ -132,5 +132,5 @@ Limits are 1 backup per hour per database, with 5 GB during trial and 50 GB paid
 
 ## If it breaks
 
-If `api.moin.run` is down, servers keep running and alert after 5 failed reports. Downtime never triggers false silence alerts.
+If `cloud.moin.run` is down, servers keep running and alert after 5 failed reports. Downtime never triggers false silence alerts.
 

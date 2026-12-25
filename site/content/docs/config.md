@@ -24,7 +24,7 @@ Each server has one root-only config file: `/etc/moin/config.yml`. Commands edit
 name: my-server
 
 cloud:
-  url: https://api.moin.run
+  url: https://cloud.moin.run
   token: <server-token>
 
 alerts:

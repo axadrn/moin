@@ -17,11 +17,13 @@ func Getenv(key string) string {
 	return os.Getenv(Env(key))
 }
 
-const defaultCloudURL = "https://api." + Name + ".run"
+const defaultCloudURL = "https://cloud." + Name + ".run"
 
 func CloudURL() string {
-	if address := Getenv("CLOUD_URL"); address != "" {
-		return strings.TrimRight(address, "/")
+	if !IsRelease(Version) {
+		if address := Getenv("CLOUD_URL"); address != "" {
+			return strings.TrimRight(address, "/")
+		}
 	}
 	return defaultCloudURL
 }
