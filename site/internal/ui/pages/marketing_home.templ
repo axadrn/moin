@@ -139,11 +139,6 @@ templ HomeHero() {
 					@homePrimary()
 					@homeStar()
 				</div>
-				<p class="moin-text moin-muted moin-center">
-					On Omarchy? <a href={ templ.SafeURL(omarchyWidgetURL) } class="moin-link" target="_blank" rel="noopener">Get the bar widget.</a>
-					{ " · " }
-					Using an agent? <a href="/skill.md" class="moin-link">moin.run/skill.md</a>
-				</p>
 			</div>
 		</div>
 		<div class="moin-hero-manifest">
@@ -206,6 +201,17 @@ templ HomeInterfaces() {
 				<p class="moin-text moin-muted">Runs only on 127.0.0.1 with a one-time token. Visual control, zero open ports.</p>
 				<code class="moin-iface-cmd">$ moin web</code>
 			</div>
+		</div>
+		<div class="moin-iface-addon">
+			<div class="moin-row" data-between data-wrap data-gap="3">
+				<div class="moin-stack" data-gap="1">
+					<span class="moin-small moin-mono moin-muted">04 · Omarchy Linux</span>
+					<h3 class="moin-heading">Native top-bar widget</h3>
+					<p class="moin-text moin-muted">Live server and app status, one-click logs, TUI, and local web UI straight from your Omarchy bar.</p>
+				</div>
+				<a href={ templ.SafeURL(omarchyWidgetURL) } class="moin-link moin-small moin-mono" target="_blank" rel="noopener">axadrn/omarchy-moin →</a>
+			</div>
+			@components.Command(components.CommandProps{Text: "omarchy plugin add " + omarchyWidgetURL + " --enable"})
 		</div>
 		@components.More(components.MoreProps{Href: "/docs/interfaces", Text: "Explore CLI, TUI and local web UI"})
 	</section>
