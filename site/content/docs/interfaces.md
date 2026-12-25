@@ -44,4 +44,10 @@ The listener binds strictly to `127.0.0.1` on a random port, exchanges a one-tim
 
 ## Omarchy bar widget
 
-If you use Omarchy Linux, you can watch your servers right from the desktop bar. Install the widget from [github.com/axadrn/omarchy-moin](https://github.com/axadrn/omarchy-moin).
+Running Omarchy Linux? Watch your servers and apps right from the top bar with live status, one-click logs, and shortcuts to the TUI and local web UI:
+
+```bash
+omarchy plugin add https://github.com/axadrn/omarchy-moin --enable
+```
+
+See configuration, languages, and updates in [github.com/axadrn/omarchy-moin](https://github.com/axadrn/omarchy-moin).

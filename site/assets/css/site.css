@@ -598,6 +598,19 @@
   overflow-x: auto;
   white-space: nowrap;
 }
+.moin-iface-addon {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  width: 100%;
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+.moin-iface-addon .moin-command {
+  max-width: none;
+  width: 100%;
+}
 
 .moin-pricing-toggle {
   position: relative;
