@@ -1,5 +1,9 @@
 version: "3"
 
+vars:
+  VERSION:
+    sh: git describe --tags --abbrev=0 2>/dev/null || echo dev
+
 tasks:
   dev:
     desc: Start public site with templ watch and browser live reload
@@ -28,14 +32,12 @@ tasks:
   dev:web:
     desc: Run local moin web UI
     cmds:
-      - go run -ldflags "-X github.com/axadrn/moin/internal/build.Version=v1.0.0-beta.51" ./cmd/moin web
+      - go run -ldflags "-X github.com/axadrn/moin/internal/build.Version={{.VERSION}}" ./cmd/moin web
 
   dev:tui:
-    desc: Run moin TUI against local cloud API
-    env:
-      MOIN_CLOUD_URL: http://127.0.0.1:8091
+    desc: Run moin TUI
     cmds:
-      - go run -ldflags "-X github.com/axadrn/moin/internal/build.Version=v1.0.0-beta.51" ./cmd/moin
+      - go run -ldflags "-X github.com/axadrn/moin/internal/build.Version={{.VERSION}}" ./cmd/moin
 
   fmt:
     desc: Format every .go and .templ file
