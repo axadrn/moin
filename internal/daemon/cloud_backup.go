@@ -290,8 +290,11 @@ func (b *backups) restoreFile(ctx context.Context, app string, database protocol
 	if err == nil {
 		err = engine.Restore(ctx, from, mark.Undo)
 	}
-	b.finish(mark, err)
+	finishErr := b.finish(mark, err)
 	unlock()
+	if err == nil && finishErr != nil {
+		return mark.Undo, fmt.Errorf("the restored data is in place, but could not save how the restore ended: %w", finishErr)
+	}
 	return mark.Undo, err
 }
 

@@ -437,3 +437,36 @@ exit 0`)
 		t.Fatalf("aside-wal = %q, err = %v; want stay-put", got, err)
 	}
 }
+
+func TestSQLiteSizeIncludesWAL(t *testing.T) {
+	ctx := context.Background()
+	folder := t.TempDir()
+	live := filepath.Join(folder, "app.db")
+	mainBytes := bytes.Repeat([]byte("a"), 4096)
+	walBytes := bytes.Repeat([]byte("w"), 12345)
+	if err := os.WriteFile(live, mainBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	database := protocol.Database{Path: "/data/app.db", HostPath: live, HostFolder: folder}
+	engine := &sqliteEngine{b: newBackups(newApps(t.TempDir())), app: "shop", database: database}
+
+	size, err := engine.Size(ctx)
+	if err != nil {
+		t.Fatalf("Size without wal = %v", err)
+	}
+	if size != int64(len(mainBytes)) {
+		t.Fatalf("Size without wal = %d, want %d", size, len(mainBytes))
+	}
+
+	if err := os.WriteFile(live+"-wal", walBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	size, err = engine.Size(ctx)
+	if err != nil {
+		t.Fatalf("Size with wal = %v", err)
+	}
+	want := int64(len(mainBytes) + len(walBytes))
+	if size != want {
+		t.Fatalf("Size with wal = %d, want %d", size, want)
+	}
+}

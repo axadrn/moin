@@ -441,3 +441,60 @@ func TestBeforeSQLBackupReturnsLoadError(t *testing.T) {
 		t.Fatalf("beforeSQLBackup swallowed load error: %v", err)
 	}
 }
+
+func TestSQLWriteRefusedWhileRestoreInProgress(t *testing.T) {
+	dir := t.TempDir()
+	a := newApps(dir)
+	database := sqliteNotes(t)
+	deployDir := a.deployDir("shop", 1)
+	if err := os.MkdirAll(deployDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeDeploy(t, deployDir, deployJSON{Detected: protocol.Detected{Databases: []protocol.Database{database}}})
+	if err := writeState(a.appFile("shop"), App{Current: 1}); err != nil {
+		t.Fatal(err)
+	}
+	b := newBackups(a)
+	ctx := t.Context()
+
+	for _, state := range []string{protocol.RestoreRunning, restoreSwitched} {
+		mark := restoreMark{ID: "r-sql-" + state, App: "shop", Database: database.Path, State: state}
+		if err := b.writeRestore(mark); err != nil {
+			t.Fatal(err)
+		}
+		_, err := b.sql(ctx, SQL{
+			App:      "shop",
+			Query:    `UPDATE notes SET body = 'changed' WHERE id = 1`,
+			Write:    true,
+			NoBackup: true,
+		}, io.Discard)
+		if err == nil || !strings.Contains(err.Error(), "restore") {
+			t.Fatalf("sql --write during %s restore = %v, want restore error", state, err)
+		}
+		_, err = b.runSQLWrite(ctx, "shop", database.Path, `UPDATE notes SET body = 'changed' WHERE id = 1`, "")
+		if err == nil || !strings.Contains(err.Error(), "restore") {
+			t.Fatalf("runSQLWrite during %s restore = %v, want restore error", state, err)
+		}
+		got, err := sqliteRead(ctx, database, `SELECT body FROM notes WHERE id = 1`, 10)
+		if err != nil || len(got.Rows) != 1 || *got.Rows[0][0] != "a" {
+			t.Fatalf("during %s restore, row changed: %v %v", state, texts(got.Rows), err)
+		}
+		if err := b.finish(mark, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	res, err := b.sql(ctx, SQL{
+		App:      "shop",
+		Query:    `UPDATE notes SET body = 'after' WHERE id = 1`,
+		Write:    true,
+		NoBackup: true,
+	}, io.Discard)
+	if err != nil || res.Affected != 1 {
+		t.Fatalf("sql --write after restore finished = (%+v, %v), want 1 affected", res, err)
+	}
+	got, err := sqliteRead(ctx, database, `SELECT body FROM notes WHERE id = 1`, 10)
+	if err != nil || len(got.Rows) != 1 || *got.Rows[0][0] != "after" {
+		t.Fatalf("after restore finished: %v %v", texts(got.Rows), err)
+	}
+}

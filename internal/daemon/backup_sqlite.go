@@ -29,7 +29,7 @@ func (e *sqliteEngine) Backup(ctx context.Context, w io.Writer) error {
 	if err := plainDatabase(e.database); err != nil {
 		return err
 	}
-	dir, err := e.tempDir("backup", fileSize(e.database.HostPath))
+	dir, err := e.tempDir("backup", sqliteSize(e.database.HostPath))
 	if err != nil {
 		return err
 	}
@@ -121,7 +121,11 @@ func syncIn(root *os.Root, name string) error {
 }
 
 func (e *sqliteEngine) Size(ctx context.Context) (int64, error) {
-	return fileSize(e.database.HostPath), nil
+	return sqliteSize(e.database.HostPath), nil
+}
+
+func sqliteSize(path string) int64 {
+	return fileSize(path) + fileSize(path+"-wal")
 }
 
 const spareRoom = 512 << 20

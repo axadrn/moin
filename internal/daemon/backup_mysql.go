@@ -110,7 +110,10 @@ func (t mysqlTarget) command(ctx context.Context, tool [2]string, args ...string
 }
 
 func (t mysqlTarget) answers(ctx context.Context) bool {
-	return t.command(ctx, mysqlClient, "-e", "SELECT 1;", t.database).Run() == nil
+	if !entrypointDone(ctx, t.container) {
+		return false
+	}
+	return t.command(ctx, mysqlClient, "-e", "SELECT 1;").Run() == nil
 }
 
 var mysqlErrorStart = regexp.MustCompile(`^(ERROR \d+ \(\w+\)( at line \d+)?|[a-z-]+: (Got error|Error):? \d+)`)

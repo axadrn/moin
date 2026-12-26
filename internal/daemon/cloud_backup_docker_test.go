@@ -104,7 +104,7 @@ func TestCloudBackupSQLite(t *testing.T) {
 	if !test.running() {
 		t.Error("the app did not start again")
 	}
-	if leftovers, _ := filepath.Glob(filepath.Join(filepath.Dir(test.a.dir), ".backup-*")); len(leftovers) != 0 {
+	if leftovers, _ := filepath.Glob(filepath.Join(test.a.tempDir(), tempName("download-*"))); len(leftovers) != 0 {
 		t.Errorf("temp files stayed: %v", leftovers)
 	}
 }

@@ -39,7 +39,8 @@ func (a *apps) serviceContainer(ctx context.Context, app, service, what string) 
 	}
 	out, err := a.output(ctx, "docker", "ps", "-q", "--filter", "status=running",
 		"--filter", "label=com.docker.compose.project="+app,
-		"--filter", "label=com.docker.compose.service="+service)
+		"--filter", "label=com.docker.compose.service="+service,
+		"--filter", "label=com.docker.compose.oneoff=False")
 	if err != nil {
 		return "", err
 	}
@@ -118,7 +119,7 @@ const (
 	readyPoll    = 500 * time.Millisecond
 )
 
-const entrypointDoneScript = `for f in /proc/[0-9]*/cmdline; do case "$(tr '\0' ' ' < "$f" 2>/dev/null)" in *entrypoint.s[h]*) exit 1 ;; esac; done`
+const entrypointDoneScript = `for f in /proc/[0-9]*/cmdline; do init=$(tr '\0' '\n' < "$f" 2>/dev/null | head -n 1); case "${init##*/}" in docker-init|tini) continue ;; esac; case "$(tr '\0' ' ' < "$f" 2>/dev/null)" in *entrypoint.s[h]*) exit 1 ;; esac; done`
 
 func entrypointDone(ctx context.Context, container string) bool {
 	return exec.CommandContext(ctx, "docker", "exec", container, "sh", "-c", entrypointDoneScript).Run() == nil
@@ -158,6 +159,10 @@ func (o overLive) Backup(ctx context.Context, w io.Writer) error { return o.db.d
 
 func (o overLive) undoFile(id string) string {
 	return filepath.Join(o.b.apps.appDir(o.app), "undos", o.database.Service, id+o.ending)
+}
+
+func (o overLive) switchedFile(id string) string {
+	return o.undoFile(id) + ".switched"
 }
 
 func (o overLive) servicesToStop() ([]string, error) {
@@ -206,15 +211,31 @@ func (o overLive) Restore(ctx context.Context, from source, keepAs string) error
 	if err := o.db.replace(ctx, from.backup); err != nil {
 		return errors.Join(o.back(ctx, keepAs, err), start())
 	}
-	if err := o.b.markRestoreSwitched(o.app, o.database.Path, keepAs); err != nil {
-		slog.Error("backup: note that a restore switched", "app", o.app, "database", o.database.Path, "error", err)
-	} else if from.undo != "" {
+	markErr := o.markSwitched(keepAs)
+	if markErr == nil && from.undo != "" {
 		_ = os.Remove(o.undoFile(from.undo))
+		_ = os.Remove(o.switchedFile(from.undo))
 	}
-	if err := start(); err != nil {
-		return fmt.Errorf("the restored data is in place, but %w", err)
+	startErr := start()
+	if markErr != nil {
+		return errors.Join(fmt.Errorf("the restored data is in place, but could not save the restore state: %w", markErr), startErr)
+	}
+	if startErr != nil {
+		return fmt.Errorf("the restored data is in place, but %w", startErr)
 	}
 	return nil
+}
+
+func (o overLive) markSwitched(keepAs string) error {
+	err := o.b.markRestoreSwitched(o.app, o.database.Path, keepAs)
+	if err != nil {
+		err = o.b.markRestoreSwitched(o.app, o.database.Path, keepAs)
+	}
+	if err != nil {
+		slog.Error("backup: note that a restore switched", "app", o.app, "database", o.database.Path, "error", err)
+		_ = writeWhole(o.switchedFile(keepAs), nil)
+	}
+	return err
 }
 
 func (o overLive) keep(ctx context.Context, id string) error {
@@ -251,9 +272,10 @@ func (o overLive) back(ctx context.Context, id string, why error) error {
 
 func (o overLive) Recover(ctx context.Context, mark restoreMark) (bool, error) {
 	_ = os.Remove(o.undoFile(mark.Undo) + ".new")
-	if mark.State == restoreSwitched {
+	if mark.State == restoreSwitched || exists(o.switchedFile(mark.Undo)) {
 		if mark.From != "" {
 			_ = os.Remove(o.undoFile(mark.From))
+			_ = os.Remove(o.switchedFile(mark.From))
 		}
 		return true, nil
 	}
@@ -294,6 +316,7 @@ func (o overLive) Undos(ctx context.Context) ([]protocol.Backup, error) {
 }
 
 func (o overLive) Drop(ctx context.Context, id string) error {
+	_ = os.Remove(o.switchedFile(id))
 	err := os.Remove(o.undoFile(id))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil

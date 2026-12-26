@@ -514,6 +514,8 @@ func openAndClearTargets(targets []fileTarget, keep map[string]bool) (map[string
 	return roots, closeAll, nil
 }
 
+var errNoMatchedVolumes = errors.New("the backup has no files for any of the app's current volumes")
+
 func extractArchive(ctx context.Context, tr *tar.Reader, targets []fileTarget, roots map[string]*os.Root, keep map[string]bool) ([]dirMeta, error) {
 	var dirs []dirMeta
 	matched := 0
@@ -540,7 +542,7 @@ func extractArchive(ctx context.Context, tr *tar.Reader, targets []fileTarget, r
 		}
 	}
 	if matched == 0 {
-		return nil, errors.New("the backup has no files for any of the app's current volumes")
+		return nil, errNoMatchedVolumes
 	}
 	return dirs, nil
 }
@@ -811,6 +813,7 @@ func (e *filesEngine) Check(ctx context.Context, from source) error {
 	defer gz.Close()
 	symlinks := map[string]bool{}
 	tr := tar.NewReader(gz)
+	matched := 0
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
@@ -822,46 +825,57 @@ func (e *filesEngine) Check(ctx context.Context, from source) error {
 		if err != nil {
 			return fmt.Errorf("read the backup file: %w", err)
 		}
-		if err := checkTarEntry(tr, header, targets, symlinks); err != nil {
+		ok, err := checkTarEntry(tr, header, targets, symlinks)
+		if err != nil {
 			return err
+		}
+		if ok {
+			matched++
 		}
 	}
 	if _, err := io.Copy(io.Discard, gz); err != nil {
 		return err
 	}
-	return gz.Close()
+	if err := gz.Close(); err != nil {
+		return err
+	}
+	if matched == 0 {
+		return errNoMatchedVolumes
+	}
+	return nil
 }
 
-func checkTarEntry(tr *tar.Reader, header *tar.Header, targets []fileTarget, symlinks map[string]bool) error {
+func checkTarEntry(tr *tar.Reader, header *tar.Header, targets []fileTarget, symlinks map[string]bool) (bool, error) {
 	name, err := safeArchivePath(header.Name)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if err := rejectArchiveSymlinkAncestors(name, symlinks); err != nil {
-		return err
+		return false, err
 	}
+	_, rel, matched := matchTarget(targets, name)
 	switch header.Typeflag {
 	case tar.TypeSymlink:
-		if err := checkEntrySymlink(targets, name, header.Linkname); err != nil {
-			return err
+		if err := checkEntrySymlink(matched, rel, name, header.Linkname); err != nil {
+			return false, err
 		}
 		symlinks[name] = true
-		return nil
+		return matched, nil
 	case tar.TypeLink:
-		return fmt.Errorf("hard link %q is not allowed in a file backup", name)
+		return false, fmt.Errorf("hard link %q is not allowed in a file backup", name)
 	default:
 		if header.Typeflag == tar.TypeDir && symlinks[name] {
-			return fmt.Errorf("backup folder %q points to a symlink", name)
+			return false, fmt.Errorf("backup folder %q points to a symlink", name)
 		}
 		if _, err := io.Copy(io.Discard, tr); err != nil {
-			return fmt.Errorf("read %s: %w", name, err)
+			return false, fmt.Errorf("read %s: %w", name, err)
 		}
-		return nil
+		return matched, nil
 	}
 }
 
-func checkEntrySymlink(targets []fileTarget, name, linkname string) error {
-	if _, rel, ok := matchTarget(targets, name); ok {
+func checkEntrySymlink(matched bool, rel, name, linkname string) error {
+	if matched {
 		return safeSymlink(rel, linkname)
 	}
 	return checkArchiveSymlink(name, linkname)

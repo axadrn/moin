@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/axadrn/moin/protocol"
 )
@@ -110,8 +111,16 @@ func TestClickhouseDumpSweepsStaleBackups(t *testing.T) {
 		t.Fatal(err)
 	}
 	staleFile := filepath.Join(backupsDir, tempName("stale123.zip"))
+	freshFile := filepath.Join(backupsDir, tempName("active456.zip"))
 	keepFile := filepath.Join(backupsDir, "user-backup.zip")
 	if err := os.WriteFile(staleFile, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	oldTime := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(staleFile, oldTime, oldTime); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(freshFile, []byte("active"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(keepFile, []byte("keep"), 0o600); err != nil {
@@ -164,6 +173,9 @@ esac
 	}
 	if _, err := os.Stat(staleFile); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("stale backup file was not removed")
+	}
+	if _, err := os.Stat(freshFile); err != nil {
+		t.Fatalf("active concurrent backup file was removed: %v", err)
 	}
 	if _, err := os.Stat(keepFile); err != nil {
 		t.Fatalf("non-managed backup file was removed: %v", err)
