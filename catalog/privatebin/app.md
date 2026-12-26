@@ -9,4 +9,6 @@ image: privatebin/nginx-fpm-alpine
 logo: https://raw.githubusercontent.com/PrivateBin/PrivateBin/master/img/icon.svg
 ---
 
-Paste a secret, get a link: it is encrypted in the browser, so the server only ever stores ciphertext. Links can burn after reading or expire.
+Paste a secret, get a link: your browser locks it before sending, so the server only ever stores scrambled text it cannot read. Links can vanish after one read or expire after a set time.
+
+Turn on `moin backup files on` if you want saved pastes backed up too.

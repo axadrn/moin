@@ -5,8 +5,10 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/axadrn/moin/cloud/internal/model"
@@ -24,6 +26,8 @@ type Cloud struct {
 	mailLimit    *limit
 	ipLimit      *limit
 	cliPollLimit *limit
+	hbLimit      *limit
+	billingMu    sync.Mutex
 	Stripe       *service.Stripe
 	Backups      *service.Backups
 }
@@ -35,18 +39,25 @@ func NewCloud(store *service.Store, cloud *service.Cloud, mailer service.Mailer,
 		mailLimit:    newLimit(3, 15*time.Minute),
 		ipLimit:      newLimit(10, 15*time.Minute),
 		cliPollLimit: newLimit(60, time.Minute),
+		hbLimit:      newLimit(120, time.Minute),
 	}
 }
 
 const sessionCookie = "session"
 
-func (c *Cloud) signedIn(r *http.Request) (model.Workspace, bool) {
+func (c *Cloud) signedIn(r *http.Request) (model.Workspace, bool, error) {
 	cookie, err := r.Cookie(sessionCookie)
 	if err != nil {
-		return model.Workspace{}, false
+		return model.Workspace{}, false, nil
 	}
 	space, err := c.store.SessionWorkspace(cookie.Value, "browser")
-	return space, err == nil
+	if notFound(err) {
+		return model.Workspace{}, false, nil
+	}
+	if err != nil {
+		return model.Workspace{}, false, err
+	}
+	return space, true, nil
 }
 
 func (c *Cloud) startSession(w http.ResponseWriter, r *http.Request, mail, next string) {
@@ -70,7 +81,7 @@ func (c *Cloud) startSession(w http.ResponseWriter, r *http.Request, mail, next 
 
 func (c *Cloud) SignOut(w http.ResponseWriter, r *http.Request) {
 	if !c.sameOrigin(r) {
-		http.Error(w, "this form belongs to another site", http.StatusForbidden)
+		http.Error(w, "this request came from another site", http.StatusForbidden)
 		return
 	}
 	if cookie, err := r.Cookie(sessionCookie); err == nil {
@@ -103,14 +114,32 @@ func (c *Cloud) Done(w http.ResponseWriter, r *http.Request) {
 }
 
 func clientIP(r *http.Request) string {
-	if ip := r.Header.Get("CF-Connecting-IP"); ip != "" {
-		return ip
-	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
 	}
-	return host
+	ip := host
+	if cf := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cf != "" && trustedProxy(host) {
+		ip = cf
+	}
+	addr, err := netip.ParseAddr(ip)
+	if err != nil {
+		return ip
+	}
+	addr = addr.Unmap()
+	if addr.Is6() {
+		return netip.PrefixFrom(addr, 64).Masked().String()
+	}
+	return addr.String()
+}
+
+func trustedProxy(host string) bool {
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	addr = addr.Unmap()
+	return addr.IsLoopback() || addr.IsPrivate()
 }
 
 func bearer(r *http.Request) (string, bool) {

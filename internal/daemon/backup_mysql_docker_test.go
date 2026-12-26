@@ -146,7 +146,11 @@ INSERT INTO notes (body, picture) VALUES ('a', UNHEX('00FF27225C0A')), ('b', NUL
 	}
 
 	for _, step := range []string{"before", "halfway"} {
-		if _, err := test.b.apps.stopServices(test.ctx, app, test.b.otherServices(app, "db")...); err != nil {
+		others, err := test.b.otherServices(app, "db")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := test.b.apps.stopServices(test.ctx, app, others...); err != nil {
 			t.Fatal(err)
 		}
 		mark := test.killed()

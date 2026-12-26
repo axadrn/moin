@@ -1,6 +1,7 @@
 package alert
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/tls"
@@ -8,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"mime"
+	"mime/quotedprintable"
 	"net"
 	"net/mail"
 	"net/smtp"
@@ -98,7 +100,8 @@ func (s *Sender) sendEmail(ctx context.Context, d Destination, m Message) error 
 	if err := body.Close(); err != nil {
 		return err
 	}
-	return client.Quit()
+	_ = client.Quit()
+	return nil
 }
 
 func emailText(d Destination, m Message) []byte {
@@ -112,7 +115,11 @@ func emailText(d Destination, m Message) []byte {
 		"Message-ID: <" + rand.Text() + "@" + domain + ">",
 		"MIME-Version: 1.0",
 		"Content-Type: text/plain; charset=utf-8",
-		"Content-Transfer-Encoding: 8bit",
+		"Content-Transfer-Encoding: quoted-printable",
 	}
-	return []byte(strings.Join(headers, "\r\n") + "\r\n\r\n" + strings.Join(lines(m), "\r\n") + "\r\n")
+	var encoded bytes.Buffer
+	qp := quotedprintable.NewWriter(&encoded)
+	_, _ = qp.Write([]byte(strings.Join(lines(m), "\r\n") + "\r\n"))
+	_ = qp.Close()
+	return []byte(strings.Join(headers, "\r\n") + "\r\n\r\n" + encoded.String())
 }

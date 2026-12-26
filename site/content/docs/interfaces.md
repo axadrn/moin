@@ -6,11 +6,26 @@ group: "Docs"
 order: 2
 ---
 
-One `moin` binary gives you three ways to run your servers from your laptop. All three run the exact same commands over SSH and leave zero admin ports open on your server.
+One `moin` binary gives you three ways to run your servers from your laptop. All three run the same commands over SSH and leave zero admin ports open on your server.
+
+```text
+┌──────────────────────┐               ┌───────────────────┐
+│ Your computer        │   ┌── SSH ───▶│ prod              │
+│                      │   │           │ Hetzner           │
+│ moin CLI             │   │           └───────────────────┘
+│ moin TUI             ├───┤           ┌───────────────────┐
+│ moin web (127.0.0.1) │   ├── SSH ───▶│ staging           │
+│                      │   │           │ DigitalOcean      │
+│ (one binary,         │   │           └───────────────────┘
+│  any provider)       │   │           ┌───────────────────┐
+└──────────────────────┘   └── SSH ───▶│ eu-db             │
+                                       │ any Linux server  │
+                                       └───────────────────┘
+```
 
 ## CLI
 
-Every command follows the same shape: `moin <thing> <action>`, with `--app` and `--server` explicitly named. Add `--json` on reading commands for scripts and AI agents.
+Every command is `moin <thing> <action>` with `--app` and `--server`. Add `--json` on reading commands for scripts and AI agents.
 
 ```bash
 moin app deploy --app my-app --server my-server
@@ -21,33 +36,37 @@ See every command and flag in the [CLI Reference](/docs/cli).
 
 ## TUI
 
-Run `moin` alone in a terminal to open the live 5-tab terminal UI. It refreshes every five seconds and gives you keyboard access to every command.
+Run `moin` alone in a terminal for the 5-tab TUI (`Apps`, `Servers`, `Backups`, `Catalog`, `Cloud`), refreshed every 5 seconds. Press `ctrl+k` anywhere to search and run any command with inline prompts and secret inputs.
 
-The five tabs cover Apps, Servers, Backups, Catalog, and Cloud. Press `ctrl+k` anywhere to open the command palette and filter actions by name.
-
-Every change shows its exact CLI command before running, streams output live, and turns prompts, pickers, and secret fields into calm inline dialogs. See [The terminal UI](/docs/cli#the-terminal-ui) for every keybinding.
+See every keybinding in [The terminal UI](/docs/cli#the-terminal-ui).
 
 ## Local web UI
-
-Run `moin web` to open the matching 5-tab interface in your browser on `127.0.0.1`. When you stop the command, the server disappears.
 
 ```bash
 moin web
 moin web --no-open
 ```
 
-The web UI mirrors the TUI with Apps, Servers, Backups, Catalog, and Cloud tabs plus a `cmd+k` / `ctrl+k` command palette. Every action spawns the local `moin` CLI over the same question pipe, with a live CLI command preview and copy-only Type-to-Confirm dialogs for destructive actions.
+Opens the matching 5-tab interface in your browser on `127.0.0.1` with a one-time URL token, `cmd+k`/`ctrl+k` command palette, live CLI preview, status indicators, and pending-change counts. Stop the command and it disappears. See [The local web UI](/docs/security#the-local-web-ui).
 
-Indicators show Tailscale, Cloudflare Tunnel, and moin cloud status at a glance. Backup views show whether copies live in your bucket, moin cloud, or both, and pending `env`, `domain`, and `password` changes are counted until you restart the app.
+## Live stats and history
 
-The listener binds strictly to `127.0.0.1` on a random port, exchanges a one-time URL token for an `HttpOnly` `SameSite=Strict` cookie, validates `Host` and `Origin`, and enforces a CSRF header on every POST. Read more in [The local web UI](/docs/security#the-local-web-ui).
+Watch live CPU, load, memory, and disk usage per server and per app, or see who changed what on any server:
 
-## Omarchy bar widget
+```bash
+moin top --watch
+moin top --app my-app --server my-server --json
+moin history --server my-server
+```
 
-Running Omarchy Linux? Watch your servers and apps right from the top bar with live status, one-click logs, and shortcuts to the TUI and local web UI:
+The same live numbers and change history are built into the **Top** and **History** tabs of every server in the TUI and `moin web`.
+
+## Bar widget
+
+On Omarchy Linux, watch servers and apps from the top bar with one-click logs and TUI/web shortcuts:
 
 ```bash
 omarchy plugin add https://github.com/axadrn/omarchy-moin --enable
 ```
 
-See configuration, languages, and updates in [github.com/axadrn/omarchy-moin](https://github.com/axadrn/omarchy-moin).
+See [github.com/axadrn/omarchy-moin](https://github.com/axadrn/omarchy-moin).

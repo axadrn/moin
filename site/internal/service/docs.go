@@ -9,7 +9,7 @@ import (
 	"github.com/axadrn/moin/site/internal/model"
 )
 
-var docsGroups = []string{"Docs", "Basics", "Guides"}
+var docsGroups = []string{"Docs", "Guides", "Basics"}
 
 type Docs struct {
 	files  fs.FS
@@ -89,26 +89,6 @@ func (s *Docs) Pages() ([]*model.DocPage, error) {
 		pages = append(pages, group.Pages...)
 	}
 	return pages, err
-}
-
-func (s *Docs) TabPages(tab string) ([]*model.DocPage, error) {
-	groups, err := s.Groups()
-	if err != nil {
-		return nil, err
-	}
-	for _, group := range groups {
-		if group.Title != tab {
-			continue
-		}
-		pages := make([]*model.DocPage, 0, len(group.Pages))
-		for _, page := range group.Pages {
-			if !page.Hidden {
-				pages = append(pages, page)
-			}
-		}
-		return pages, nil
-	}
-	return nil, nil
 }
 
 func readDocPage(parser *Parser, files fs.FS, path string) (*model.DocPage, error) {

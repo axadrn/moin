@@ -8,7 +8,7 @@ section: "Starters"
 date: "2026-12-18"
 ---
 
-An Astro site builds to static files and needs no `Dockerfile`. You need a server set up with [Get started](/docs/getting-started).
+You need a server set up with [Get started](/docs/getting-started).
 
 ## 1. Make the site
 

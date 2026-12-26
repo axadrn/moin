@@ -16,6 +16,7 @@ type Command struct {
 	Flags   []Flag   `json:"flags,omitempty"`
 	Reads   bool     `json:"reads,omitempty"`
 	Review  bool     `json:"review,omitempty"`
+	HasYes  bool     `json:"has_yes,omitempty"`
 	Confirm string   `json:"confirm,omitempty"`
 }
 
@@ -35,14 +36,54 @@ func (c Command) Name() string {
 	return strings.Join(append([]string{build.Name}, c.Words...), " ")
 }
 
+func (c Command) ChangesForArgs(args []string) bool {
+	if !c.Reads {
+		return true
+	}
+	if !slices.Equal(c.Words, []string{"app", "sql"}) {
+		return false
+	}
+	rest := args
+	if len(args) >= len(c.Words) && slices.Equal(args[:len(c.Words)], c.Words) {
+		rest = args[len(c.Words):]
+	}
+	flags := make(map[string]Flag, len(c.Flags))
+	for _, flag := range c.Flags {
+		flags[flag.Name] = flag
+	}
+	return hasWriteFlag(rest, flags)
+}
+
+func hasWriteFlag(rest []string, flags map[string]Flag) bool {
+	for i := 0; i < len(rest); i++ {
+		arg := rest[i]
+		if arg == "--" {
+			return false
+		}
+		if arg == "--write" {
+			return true
+		}
+		if !strings.HasPrefix(arg, "--") {
+			continue
+		}
+		name, _, hasEq := strings.Cut(strings.TrimPrefix(arg, "--"), "=")
+		if flag, ok := flags[name]; ok && flag.Value != "" && !hasEq {
+			i++
+		}
+	}
+	return false
+}
+
+func AllowsDashFlag(words []string, flag string) bool {
+	return slices.Equal(words, []string{"env", "set"}) && flag == "file"
+}
+
 func Match(commands []Command, words []string) (Command, bool) {
 	found := -1
 	for i, command := range commands {
-		var matched bool
+		matched := len(command.Words) <= len(words) && slices.Equal(words[:len(command.Words)], command.Words)
 		if len(command.Words) == 0 {
 			matched = len(words) == 0 || strings.HasPrefix(words[0], "-")
-		} else {
-			matched = len(command.Words) <= len(words) && slices.Equal(words[:len(command.Words)], command.Words)
 		}
 		if matched && (found < 0 || len(command.Words) > len(commands[found].Words)) {
 			found = i
@@ -59,8 +100,8 @@ func ValidateArgs(commands []Command, args []string) (Command, error) {
 		switch args[0] {
 		case "web":
 			return Command{}, fmt.Errorf("%s web cannot run inside itself", build.Name)
-		case "here":
-			return Command{}, errors.New("here is only for a server over SSH")
+		case "on-server":
+			return Command{}, errors.New("on-server is only for a server over SSH")
 		case "daemon":
 			return Command{}, errors.New("daemon is only for a server")
 		}
@@ -74,7 +115,6 @@ func ValidateArgs(commands []Command, args []string) (Command, error) {
 		flags[flag.Name] = flag
 	}
 	rest := args[len(command.Words):]
-	writeFlag := false
 	for i := 0; i < len(rest); i++ {
 		arg := rest[i]
 		if arg == "--" {
@@ -96,9 +136,6 @@ func ValidateArgs(commands []Command, args []string) (Command, error) {
 			if hasEq {
 				return Command{}, fmt.Errorf("flag --%s takes no value", name)
 			}
-			if name == "write" {
-				writeFlag = true
-			}
 			continue
 		}
 		if !hasEq {
@@ -108,15 +145,19 @@ func ValidateArgs(commands []Command, args []string) (Command, error) {
 			}
 			value = rest[i]
 		}
-		if value == "-" {
+		if value == "-" && !AllowsDashFlag(command.Words, name) {
 			return Command{}, fmt.Errorf("flag --%s cannot use - here; name a file instead", name)
 		}
 	}
-	if slices.Equal(command.Words, []string{"app", "sql"}) && writeFlag {
+	if command.Reads && command.ChangesForArgs(args) {
 		command.Reads = false
 		command.Confirm = "type"
 	}
 	return command, nil
+}
+
+func isDoubleQuoteEscaped(r rune) bool {
+	return r == '"' || r == '\\' || r == '$' || r == '`'
 }
 
 func ShellWords(text string) ([]string, error) {
@@ -126,6 +167,9 @@ func ShellWords(text string) ([]string, error) {
 	for _, each := range text {
 		switch {
 		case escaped:
+			if quote == '"' && !isDoubleQuoteEscaped(each) {
+				word.WriteByte('\\')
+			}
 			word.WriteRune(each)
 			escaped = false
 		case each == '\\' && quote != '\'':
@@ -156,10 +200,29 @@ func ShellWords(text string) ([]string, error) {
 	return words, nil
 }
 
+func isSafeShellArg(arg string) bool {
+	if arg == "" {
+		return false
+	}
+	for i := 0; i < len(arg); i++ {
+		if !isSafeShellByte(arg[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func isSafeShellByte(b byte) bool {
+	if (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') {
+		return true
+	}
+	return strings.IndexByte("_@%+=:,./-", b) >= 0
+}
+
 func ShellLine(args []string) string {
 	words := []string{build.Name}
 	for _, arg := range args {
-		if arg == "" || strings.ContainsAny(arg, " \t\"'$`\\*?;&|<>()") {
+		if !isSafeShellArg(arg) {
 			arg = "'" + strings.ReplaceAll(arg, "'", `'\''`) + "'"
 		}
 		words = append(words, arg)

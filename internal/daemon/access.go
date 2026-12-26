@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -120,11 +121,8 @@ func (r appRoom) check(config map[string]any) string {
 		}
 	}
 	for _, kind := range []string{"configs", "secrets"} {
-		items, _ := config[kind].(map[string]any)
-		for _, key := range sortedKeys(items) {
-			if reason := onlyKeys(items[key], "name", "content", "environment", "labels"); reason != "" {
-				return kind + " " + key + ": " + reason
-			}
+		if reason := checkSectionKeys(config, kind); reason != "" {
+			return reason
 		}
 	}
 	services, _ := config["services"].(map[string]any)
@@ -132,6 +130,16 @@ func (r appRoom) check(config map[string]any) string {
 		service, _ := services[name].(map[string]any)
 		if reason := r.checkService(name, service); reason != "" {
 			return "service " + name + ": " + reason
+		}
+	}
+	return ""
+}
+
+func checkSectionKeys(config map[string]any, kind string) string {
+	items, _ := config[kind].(map[string]any)
+	for _, key := range sortedKeys(items) {
+		if reason := onlyKeys(items[key], "name", "content", "environment", "labels"); reason != "" {
+			return kind + " " + key + ": " + reason
 		}
 	}
 	return ""
@@ -179,15 +187,43 @@ func (r appRoom) checkService(name string, service map[string]any) string {
 	if reason := onlyKeys(service, serviceKeys...); reason != "" {
 		return reason
 	}
-	if value, found := service["build"]; found {
-		build, ok := value.(map[string]any)
-		if !ok {
-			return "build is not in the shape compose writes"
-		}
-		if reason := r.checkBuild(build); reason != "" {
-			return "build: " + reason
-		}
+	if reason := r.checkServiceBuild(service); reason != "" {
+		return reason
 	}
+	if reason := r.checkServiceEnvFiles(service); reason != "" {
+		return reason
+	}
+	if reason := r.checkServiceMounts(service); reason != "" {
+		return reason
+	}
+	if reason := checkServiceDeploy(service); reason != "" {
+		return reason
+	}
+	if reason := checkServiceSecurityAndLogging(service); reason != "" {
+		return reason
+	}
+	if reason := r.checkServiceNetworks(name, service); reason != "" {
+		return reason
+	}
+	return checkServiceSysctls(service)
+}
+
+func (r appRoom) checkServiceBuild(service map[string]any) string {
+	value, found := service["build"]
+	if !found {
+		return ""
+	}
+	build, ok := value.(map[string]any)
+	if !ok {
+		return "build is not in the shape compose writes"
+	}
+	if reason := r.checkBuild(build); reason != "" {
+		return "build: " + reason
+	}
+	return ""
+}
+
+func (r appRoom) checkServiceEnvFiles(service map[string]any) string {
 	files, ok := envFilePaths(service)
 	if !ok {
 		return "env_file is not a list of files"
@@ -197,6 +233,10 @@ func (r appRoom) checkService(name string, service map[string]any) string {
 			return "env_file " + file + " is neither the app's env file nor in its source"
 		}
 	}
+	return ""
+}
+
+func (r appRoom) checkServiceMounts(service map[string]any) string {
 	mounts, _ := service["volumes"].([]any)
 	for _, item := range mounts {
 		mount, _ := item.(map[string]any)
@@ -204,6 +244,10 @@ func (r appRoom) checkService(name string, service map[string]any) string {
 			return reason
 		}
 	}
+	return ""
+}
+
+func checkServiceDeploy(service map[string]any) string {
 	deploy, _ := service["deploy"].(map[string]any)
 	if reason := onlyKeys(deploy, "replicas", "resources", "restart_policy", "labels"); reason != "" {
 		return "deploy: " + reason
@@ -213,6 +257,10 @@ func (r appRoom) checkService(name string, service map[string]any) string {
 	if devices, _ := reservations["devices"].([]any); len(devices) > 0 {
 		return "deploy: devices of the server are not allowed"
 	}
+	return ""
+}
+
+func checkServiceSecurityAndLogging(service map[string]any) string {
 	options, _ := service["security_opt"].([]any)
 	for _, item := range options {
 		if option, _ := item.(string); option != "no-new-privileges" && option != "no-new-privileges:true" {
@@ -226,6 +274,10 @@ func (r appRoom) checkService(name string, service map[string]any) string {
 	if driver := logging["driver"]; driver != nil && driver != "json-file" && driver != "local" {
 		return fmt.Sprintf("logging driver %v is not allowed", driver)
 	}
+	return ""
+}
+
+func (r appRoom) checkServiceNetworks(name string, service map[string]any) string {
 	networks, _ := service["networks"].(map[string]any)
 	hostname, _ := service["hostname"].(string)
 	for _, key := range serviceNetworks(service) {
@@ -239,10 +291,17 @@ func (r appRoom) checkService(name string, service map[string]any) string {
 		if containerName(name) {
 			return "its name " + name + " is a container's name on " + key + ", which the proxy joins: rename the service"
 		}
+		if strings.Contains(hostname, "$") {
+			return "its hostname " + hostname + " uses a variable on " + key + ", which the proxy joins: change it"
+		}
 		if containerName(hostname) {
 			return "its hostname " + hostname + " is a container's name on " + key + ", which the proxy joins: change it"
 		}
 	}
+	return ""
+}
+
+func checkServiceSysctls(service map[string]any) string {
 	sysctls, _ := service["sysctls"].(map[string]any)
 	for _, key := range sortedKeys(sysctls) {
 		if !strings.HasPrefix(key, "net.") {
@@ -304,12 +363,79 @@ func (r appRoom) checkMount(mount map[string]any) string {
 	if !r.inData(target) && !r.inMounts(target) {
 		return "mounts " + source + ", " + notAppFolder
 	}
+	if r.mountHasSymlink(source) {
+		return "mounts " + source + ", which goes through a symlink"
+	}
 	for _, folder := range r.writable {
 		if target != folder && within(folder, target) {
 			return "mounts " + source + " inside " + folder + ", which a container can write"
 		}
 	}
 	return ""
+}
+
+func (r appRoom) mountHasSymlink(source string) bool {
+	if slices.Contains(strings.Split(source, string(filepath.Separator)), "..") {
+		return true
+	}
+	clean := filepath.Clean(source)
+	if ok, sym := symlinkBelowBase(clean, r.dataDir); ok {
+		return sym
+	}
+	for _, folder := range r.mounts {
+		if ok, sym := symlinkBelowBase(clean, folder); ok {
+			return sym
+		}
+	}
+	return true
+}
+
+func symlinkBelowBase(clean, base string) (matched, hasSymlink bool) {
+	if base == "" {
+		return false, false
+	}
+	base = filepath.Clean(base)
+	prefix := matchingBasePrefix(clean, base)
+	if prefix == "" {
+		return false, false
+	}
+	rel, err := filepath.Rel(prefix, clean)
+	if err != nil {
+		return false, false
+	}
+	return true, hasSymlinkRel(prefix, rel)
+}
+
+func matchingBasePrefix(clean, base string) string {
+	if within(base, clean) {
+		return base
+	}
+	for cur := clean; ; cur = filepath.Dir(cur) {
+		if resolved(cur) == base {
+			return cur
+		}
+		if parent := filepath.Dir(cur); parent == cur {
+			return ""
+		}
+	}
+}
+
+func hasSymlinkRel(root, rel string) bool {
+	if rel == "." || rel == "" {
+		return false
+	}
+	cur := root
+	for _, part := range strings.Split(rel, string(filepath.Separator)) {
+		cur = filepath.Join(cur, part)
+		info, err := os.Lstat(cur)
+		if errors.Is(err, os.ErrNotExist) {
+			return false
+		}
+		if err != nil || info.Mode()&os.ModeSymlink != 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func (r appRoom) inData(path string) bool {
@@ -334,12 +460,18 @@ func writableFolders(config map[string]any) []string {
 	services, _ := config["services"].(map[string]any)
 	for _, item := range services {
 		service, _ := item.(map[string]any)
-		mounts, _ := service["volumes"].([]any)
-		for _, item := range mounts {
-			mount, _ := item.(map[string]any)
-			if source, _ := mount["source"].(string); mount["type"] == "bind" && mount["read_only"] != true {
-				folders = append(folders, resolved(source))
-			}
+		folders = append(folders, serviceWritableFolders(service)...)
+	}
+	return folders
+}
+
+func serviceWritableFolders(service map[string]any) []string {
+	var folders []string
+	mounts, _ := service["volumes"].([]any)
+	for _, item := range mounts {
+		mount, _ := item.(map[string]any)
+		if source, _ := mount["source"].(string); mount["type"] == "bind" && mount["read_only"] != true {
+			folders = append(folders, resolved(source))
 		}
 	}
 	return folders

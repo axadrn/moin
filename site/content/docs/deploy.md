@@ -1,71 +1,76 @@
 ---
 title: "Deploy"
 nav: "Deploy"
-description: "Six ways to deploy over SSH. Rollback, env vars, domains, networks, passwords, logs, one-off commands, and plain Docker Compose export."
+description: "Six ways to put an app online over SSH. Rollbacks, env vars, domains, networks, passwords, logs, one-off commands, and plain Docker Compose export."
 group: "Docs"
 order: 3
 ---
 
-Every deploy gives your app a number (`v1`, `v2`, `v3`), backs up its databases first, and rolls back automatically if it fails to start.
+Every deploy gets a number (`v1`, `v2`, `v3`). When your server has a bucket, moin backs up your databases first. If the new version fails to start, the old one stays live.
 
-Always pass `--app` and `--server`. moin never guesses from your folder; if you leave one out in a terminal it asks, and in scripts it prints the exact command to run.
+Always pass `--app` and `--server`. moin never guesses from your folder: in a terminal it opens a picker, and in scripts it prints the exact command to run. See [When you leave out `--server` or `--app`](/docs/cli#when-you-leave-out---server-or---app).
 
-## Six ways to deploy
+## Deploy
 
 | You have | Command | Who builds |
 | --- | --- | --- |
 | A git commit | `moin app deploy --app my-app --server my-server` | Server |
-| A GitHub/GitLab branch | `moin follow add --repo <url> --branch main --app my-app --server my-server` | Server, on push |
+| A Git branch | `moin follow add --repo <url> --branch main --app my-app --server my-server` | Server, on push |
 | A registry image | `moin app deploy --app my-app --server my-server --image ghcr.io/you/my-app:1.4` | CI (server pulls) |
 | A CI image tag | `moin follow add --image ghcr.io/you/my-app:main --app my-app --server my-server` | CI (server pulls) |
 | A [catalog](/docs/catalog) app | `moin app deploy --app umami --server my-server --catalog umami` | Ready image |
-| A local Docker image | `moin app deploy --app my-app --server my-server --image my-app:dev` | Your laptop (sent via SSH) |
-
-## Deploy your code
+| A local Docker image | `moin app deploy --app my-app --server my-server --image my-app:dev` | Your laptop (over SSH) |
 
 ```bash
 moin app deploy --app my-app --server my-server
 ```
 
-moin sends your last commit (up to 200 MB) over SSH and builds it on the server with `compose.yml`, a `Dockerfile`, or [Railpack](https://railpack.com) for Node, Bun, Python, Ruby, PHP, and Go. It waits for the HTTPS certificate and prints the live address.
+moin sends your last commit (up to 200 MB) over SSH, builds with `compose.yml`, a `Dockerfile`, or [Railpack](https://railpack.com), waits for HTTPS, and prints your link. Uncommitted files stay local; unpushed commits warn (`"pushed": false` in `--json`).
 
-Uncommitted changes stay on your computer. Unpushed commits still deploy with a warning (`"pushed": false` in `--json`).
-
-Existing apps get a database backup before the new deploy starts. If that backup fails, the deploy stops; pass `--no-backup` to skip it. Let's Encrypt renews certificates automatically 30 days before expiry and alerts 14 days before if renewal fails.
-
-If you leave out `--app` or `--server` in a terminal, moin opens a picker with `+ New app` at the top. See [When you leave out --server or --app](/docs/cli#when-you-leave-out---server-or---app).
-
-### Deploy from a folder of a monorepo
-
-Run `moin app deploy --app web --server my-server` inside `apps/web`. Only that folder is sent, and moin remembers it so another folder cannot overwrite the wrong app.
+When the server has a bucket, existing apps back up their databases before deploying (`--no-backup` skips it). Running inside a monorepo subfolder like `apps/web` sends only that folder and remembers it.
 
 ### A deploy only moves forward
 
-Before uploading, moin checks that your local git history contains the live commit and comes from the same folder. If you are behind, run `git pull` (or `git fetch --unshallow` in shallow CI clones).
+moin checks that your local git history contains the live commit and matches the same folder. If you are behind, run `git pull` (or `git fetch --unshallow` in shallow CI clones).
 
-To override intentionally after a rebase, squash, or catalog replacement, pass `--force`. The `--yes` flag never overrides this check. Apps following a branch reject manual folder deploys until you run `moin follow rm`.
+Use `--force` only after a rebase, squash, or catalog replacement. Apps following a branch reject manual deploys until you run `moin follow rm`.
 
-## What moin reads from compose.yml
+### What moin reads from compose.yml
 
-moin accepts plain Docker Compose files (`compose.yml`, `compose.yaml`, `docker-compose.yml`, or `docker-compose.yaml`).
+moin reads plain `compose.yml`, `compose.yaml`, `docker-compose.yml`, or `docker-compose.yaml`.
 
-The main service is the only service, the only built service, or the one named `web`. moin detects its port from `ports` or `expose`, then `PORT`, then Dockerfile `EXPOSE`, and finally `8080`.
+- **Main service:** the only service, else the only service with `build`, else the one named `web`.
+- **Port:** `ports` or `expose`, then `PORT`, then Dockerfile `EXPOSE`, then `8080`. Prefer `expose: ["8000"]` (published `ports` bypass HTTPS; bind to `127.0.0.1:8000:8000` if needed).
+- **Volumes & safety:** named and bind-mounted `volumes` stay across deploys. Privileged settings, Docker socket mounts, `moin-proxy`, and conflicting aliases are refused unless allowed in [Server config](/docs/config#mounts). `traefik.` labels are ignored.
 
-Use `expose: ["8000"]` instead of published `ports: ["8000:8000"]`, which bypasses the proxy and HTTPS. If a port must be published, bind it to `127.0.0.1:8000:8000`.
+### Deploys without downtime
 
-Readiness uses the container `healthcheck` plus ten seconds without restarting. Named and bind-mounted `volumes` persist across deploys.
+```text
+┌─────────┐  ┌──────────┐  ┌──────────────┐
+│ v1 live │─▶│ start v2 │─▶│ check health │
+└─────────┘  └──────────┘  └──────┬───────┘
+                                  │
+             ┌──── healthy ───────┴── fails ──┐
+             ▼                                ▼
+┌──────────────────────────┐       ┌───────────────────┐
+│ switch traffic to v2     │       │ delete broken v2  │
+│ finish requests, stop v1 │       │ v1 stays live     │
+└──────────────────────────┘       └───────────────────┘
+```
 
-Privileged containers, Docker socket mounts, `moin-proxy`, and conflicting `aliases` or `hostname` entries are refused unless allowed in [Server config](/docs/config#mounts-and-server_access). Any `traefik.` labels are ignored.
+For a running web app (including multi-service apps like web + Postgres when only the main service changes), moin starts the new container beside the old one, waits until it passes its healthcheck (or answers TCP for 10 seconds), switches traffic, waits until the proxy confirms the new route and active requests drain (up to 10 seconds), and stops the old container. Both versions share files and the database briefly, so keep migrations backward-compatible.
 
-## Deploy an image from your registry
+If the new container fails to get healthy, moin prints its logs, removes it, and leaves the old version live. First deploys, stopped apps, shared networks, host `ports`, fixed `container_name`, scale > 1, `.env` or volume changes in multi-service apps, and changes to other services restart briefly in place.
+
+### Deploy an image from your registry
 
 ```bash
 moin app deploy --app my-app --server my-server --image ghcr.io/you/my-app:1.4
 ```
 
-Run this from your app's git folder. moin pins images by content digest so a moved tag never breaks rollback. Without a `compose.yml`, the image runs as service `web`. Make sure the image matches your server's CPU (`linux/amd64` or `linux/arm64`).
+moin pins the exact image fingerprint (sha256) so rollbacks always work even if the tag changes later. Match your server's CPU (`linux/amd64` or `linux/arm64`). For a local image without a registry (`--image my-app:dev`), Docker on your laptop streams it straight over SSH.
 
-### Private registries
+Log into private registries with a read-only token (stored root-only in `/root/.docker/config.json`):
 
 ```bash
 moin registry add ghcr.io you --server my-server
@@ -73,59 +78,120 @@ moin registry --server my-server
 moin registry rm ghcr.io --server my-server
 ```
 
-Give a read-only token such as GitHub `read:packages`. moin prompts without echo or reads from stdin, storing it only in `/root/.docker/config.json` on the server.
-
-## Deploy an image from your computer
-
-```bash
-moin app deploy --app my-app --server my-server --image my-app:dev
-```
-
-This requires local Docker. moin streams the image over SSH directly to the server with no registry needed.
-
 ## Deploy from CI
 
-The server pulls updates on its own, so CI never receives an SSH key to your server.
+Your server pulls updates itself. Your CI never gets an SSH key to it.
 
 ```bash
 moin follow add --repo git@github.com:you/my-app.git --branch main --app my-app --server my-server
 ```
 
-moin creates a read-only deploy key at `/var/lib/moin/apps/<app>/deploy.key`. It uses `gh` to add the key on GitHub automatically, or prints the public key for you to paste.
+moin creates a read-only deploy key (`/var/lib/moin/apps/<app>/deploy.key`), adds it on GitHub via `gh` when logged in (or prints it to paste), and checks every minute over SSH. Check status with `moin follow` or stop with `moin follow rm --app my-app --server my-server`.
 
-The daemon polls over SSH every minute (https URLs convert to SSH, and embedded tokens are rejected). Failed deploys alert once and leave the previous version running. Check status with `moin follow` or stop with `moin follow rm --app my-app --server my-server`.
-
-## Deploy after your tests pass
-
-Follow a container tag instead of a branch so only green CI builds go live:
+To deploy only after CI tests pass, follow an image tag instead (deploy once with `moin app deploy` first to save `compose.yml`):
 
 ```bash
 moin follow add --image ghcr.io/you/my-app:main --app my-app --server my-server
 ```
 
-```yaml
-- run: go test ./...
-- uses: docker/login-action@v3
-  with:
-    registry: ghcr.io
-    username: ${{ github.actor }}
-    password: ${{ secrets.GITHUB_TOKEN }}
-- uses: docker/build-push-action@v6
-  with:
-    push: true
-    tags: ghcr.io/you/my-app:main
-```
+moin checks the tag's image fingerprint every minute and deploys when it changes. If a deploy fails, you get one alert and the old version stays live.
 
-The server checks the tag digest every minute with a lightweight HEAD request and deploys only when it changes. Deploy once with `moin app deploy` first so `compose.yml` is stored.
+### Subfolders
 
-## Every deploy
+Follow one folder inside a monorepo with `--path`:
 
 ```bash
-moin app history --app my-app --server my-server
-moin app history v7 --app my-app --server my-server
+moin follow add --repo git@github.com:you/mono.git --branch main --path apps/web --app web --server my-server
 ```
 
-History shows the deploy number, timestamp, origin (`computer`, `follow`, `catalog`, `rollback`, `apply`), state, duration, and commit or image. Passing `v7` prints its saved log (the last 1 MB). Add `--json` for scripts.
+moin deploys only when files inside `apps/web` change and builds only that folder. If the app needs shared packages above it, build the image in CI and use `moin follow add --image`.
+
+## Preview deploys
+
+Give every non-base branch its own temporary HTTPS link under `*.preview.example.com`:
+
+```text
+┌───────────────────────┐
+│ git push feature/cart │
+└───────────┬───────────┘
+            │
+            ├───────────────────────────────┐
+            ▼                               ▼
+┌───────────────────────┐      ┌──────────────────────────┐
+│ main (live app)       │      │ cart preview (temp)      │
+│ stays untouched       │      │ own link + own database  │
+│ keeps serving users   │      │ removed on branch delete │
+└───────────────────────┘      └──────────────────────────┘
+```
+
+```bash
+moin preview add --domain preview.example.com --app my-app --server my-server
+```
+
+Point `*.preview.example.com` at your server's IP. Within a minute, moin deploys up to 10 non-base branches at `https://<app>-<branch>.preview.example.com` (override `--base` or `--repo` as needed).
+
+- **Isolated:** `--domain` must be separate from live app domains; previews get their own compose containers and volumes, never `mounts` or `server_access`. They inherit the live app's env vars and basic-auth passwords, so an external `DATABASE_URL` is shared and only trusted people should push branches.
+- **Subfolders:** if the app follows a repo subfolder with `--path`, previews build that same subfolder.
+- **Auto-cleaned:** deleting a branch removes its preview containers, routes, and volumes.
+
+Inspect with `moin preview --app my-app --server my-server`, or turn off and delete all previews with `moin preview rm --app my-app --server my-server`.
+
+## Env vars
+
+```bash
+moin env --app my-app --server my-server
+moin env set API_KEY --app my-app --server my-server
+moin env set --file prod.env --app my-app --server my-server
+cat .env | moin env set --file - --app my-app --server my-server --yes
+moin env rm API_KEY --app my-app --server my-server
+```
+
+Values are write-only: prompted without echo (or read from stdin), never passed as CLI args, never printed back, and stored root-only in `/var/lib/moin/apps/<app>/app.env`. Keep your own copy in a password manager.
+
+To set several variables at once, pass `--file prod.env` or `--file -`. Piped input needs `--yes` because stdin is not a terminal; running `--file -` in a terminal asks you to paste `.env` lines privately and previews variable names before you confirm. In the TUI, pick **Bulk .env** on the app's Env tab. In `moin web`, switch between **Single** and **Bulk .env** in the Set env dialog. Only variable names are shown before you confirm.
+
+An app receives only the variables its `compose.yml` names via `${NAME}` or `- NAME` (apps without compose, and catalog app services, get all except `PORT` and `DATA_DIR`). Don't commit `.env` or use `env_file: .env`.
+
+### Pending changes
+
+Changes to `env`, `domain`, and `password` save right away and wait for `moin app restart --app my-app --server my-server` so you can batch edits. Until then, CLI, TUI, and `moin web` show a pending-changes count.
+
+## Domains
+
+Every app gets a free HTTPS link (`https://my-app.<ip>.sslip.io`, except behind NAT). Add your own domain:
+
+```bash
+moin domain add my-app.example.com --app my-app --server my-server
+moin domain --app my-app --server my-server
+moin domain rm www.my-app.example.com --app my-app --server my-server
+```
+
+Point an A (and AAAA) record at your server, then run `moin app restart`. Let's Encrypt gets and renews certificates automatically 30 days before expiry. Adding both `example.com` and `www.example.com` redirects `www` to the main domain. Use `--service api` for another service.
+
+### Password
+
+Add HTTP basic auth in front of staging or internal apps:
+
+```bash
+moin password set --app my-app --server my-server
+moin password --app my-app --server my-server
+moin password rm --app my-app --server my-server
+```
+
+Default user is `moin` (override with `--user ada`), stored as a bcrypt hash, applied on `moin app restart`. `Authorization` headers conflict with basic auth; moin cloud treats `401` as up.
+
+### Several apps on one server
+
+Each app runs on its own Docker network. Connect two apps privately without restarting:
+
+```bash
+moin network add shop --app shop-api --server my-server
+moin network add shop --app shop-db --server my-server
+moin network --server my-server
+moin network rm shop --app shop-db --server my-server
+```
+
+`shop-api` can reach `shop-db:5432` right away (`--service worker` aliases as `<app>-<service>`). Networks are created and deleted with their first and last app; `external: true` networks in `compose.yml` are refused.
 
 ## Roll back
 
@@ -134,96 +200,16 @@ moin app rollback --app my-app --server my-server
 moin app rollback --to v3 --app my-app --server my-server
 ```
 
-Rollback re-deploys the pinned images of `v3` as a new deploy using your current env vars and domains. It restores code, not data. For data, see [Restore](/docs/backups#restore).
+Deploys the pinned images of `v3` as a new deploy using current env vars and domains (moin keeps the last 5 builds on disk). Rollback changes code, not data; see [Restore](/docs/backups#restore).
 
-## Restart, stop, and start
-
-```bash
-moin app restart --app my-app --server my-server
-moin app stop --app my-app --server my-server
-moin app start --app my-app --server my-server
-```
-
-A stopped app stays stopped after reboots, keeps its data, and never triggers alerts.
-
-## Pending changes
-
-Changes to `env`, `domain`, and `password` save immediately without restarting your app. That lets you batch several edits before applying them cleanly.
-
-Until you apply them, moin shows a pending-changes count in the CLI, the TUI, and `moin web`. Run `moin app restart --app my-app --server my-server` when you are ready for the live app to pick them up.
-
-## Remove an app
+### Every deploy
 
 ```bash
-moin app rm --app my-app --server my-server
+moin app history --app my-app --server my-server
+moin app history v7 --app my-app --server my-server
 ```
 
-This removes containers, images, deploys, env vars, domains, and follow keys. Volumes and backups stay so redeploying the same name finds your data. Pass `--yes` in scripts.
-
-## Env vars
-
-```bash
-moin env --app my-app --server my-server
-moin env set API_KEY --app my-app --server my-server
-moin env set --file prod.env --app my-app --server my-server
-moin env rm API_KEY --app my-app --server my-server
-```
-
-Values are prompted without echo or read from stdin. They are never passed as CLI arguments and never printed back.
-
-moin stores them only on the server at `/var/lib/moin/apps/<app>/app.env` (root-only), so keep your own copy in a password manager.
-
-You can set env vars before the first deploy. After deploy, `moin env set` and `moin env rm` save immediately without auto-restarting and show a pending-changes count until you run `moin app restart`.
-
-In `compose.yml`, only services that reference `${NAME}` (or `- NAME`) receive that variable. Apps without a compose file and catalog main services receive all variables except `PORT` and `DATA_DIR`.
-
-Avoid committing `.env` and relying on `env_file: .env`. Upload values with `moin env set --file .env` and reference them in `environment:`.
-
-## Domains
-
-Every app starts with an instant HTTPS address (`https://my-app.<ip>.sslip.io`, except behind NAT).
-
-```bash
-moin domain add my-app.example.com --app my-app --server my-server
-moin domain --app my-app --server my-server
-moin domain rm www.my-app.example.com --app my-app --server my-server
-```
-
-Point an A record (and AAAA for IPv6) at your server's IP. Adding both `example.com` and `www.example.com` redirects `www` to the apex domain. Use `--service api` to route a domain to another service.
-
-Like env vars and passwords, domain changes save immediately without restarting your app and increment the pending-changes count until `moin app restart`.
-
-## Several apps on one server
-
-Apps are isolated on their own Docker networks by default. Join two apps on a shared private network when they need to talk:
-
-```bash
-moin network add shop --app shop-api --server my-server
-moin network add shop --app shop-db --server my-server
-```
-
-`shop-api` can now reach `shop-db:5432` immediately without restarting. Use `--service worker` to attach another service (aliased as `<app>-<service>`).
-
-```bash
-moin network --server my-server
-moin network rm shop --app shop-db --server my-server
-```
-
-Networks are per-server, never touch the proxy, and are created or deleted automatically with the first and last app. `external: true` networks in `compose.yml` are refused.
-
-## Password
-
-Put HTTP basic auth in front of staging or internal apps:
-
-```bash
-moin password set --app my-app --server my-server
-moin password --app my-app --server my-server
-moin password rm --app my-app --server my-server
-```
-
-The default user is `moin` (override with `--user ada`), stored only as a bcrypt hash. Password changes save immediately without auto-restarting and show in the pending-changes count until `moin app restart`.
-
-Note that `Authorization` headers conflict with basic auth, and moin cloud treats `401` as up.
+Shows each deploy's number, time, origin, state, duration, and commit or image. Pass `v7` for its saved log (last 1 MB) or `--json` for scripts.
 
 ## Logs
 
@@ -233,31 +219,45 @@ moin app logs --app my-app --server my-server --follow
 moin app logs --app my-app --server my-server --tail 1000
 ```
 
-Logs rotate automatically at 3 × 10 MB per service. Use `--json` (without `--follow`) for structured output.
+Logs rotate at 3 × 10 MB per service. Use `--json` (without `--follow`) for structured output.
 
-## Run a command
+### Run a command
 
 ```bash
 moin app exec --app my-app --server my-server -- bin/rails db:migrate
 moin app exec --app my-app --server my-server --service db -- psql -U postgres
 ```
 
-Commands run inside the container and pass through its exit code.
+Runs inside the container and returns its exit code.
 
-## Run it elsewhere
+### Look at your data
 
-Export a standalone Docker Compose file with zero moin lock-in:
+Query SQLite, Postgres, MySQL, or MariaDB with nothing extra installed:
+
+```bash
+moin app sql --app my-app --server my-server --tables
+moin app sql "SELECT id, email FROM users ORDER BY id DESC" --app my-app --server my-server
+```
+
+Read-only by default (200 rows; `--limit 1000` or `--json`). Add `--write` to change data: moin asks first (`--yes` in scripts), takes a backup (`--no-backup` skips), and runs in a transaction (undo with `--to before-sql`; note MySQL/MariaDB `ALTER`/`DROP` can't roll back).
+
+### If it breaks
+
+If a build or container startup fails, the old version stays live. Inspect the full deploy log with `moin app history v7 --app my-app --server my-server`. If port 80 is already taken, stop any pre-installed web server (`systemctl disable --now nginx`) and deploy again.
+
+## Stop or remove
+
+```bash
+moin app restart --app my-app --server my-server
+moin app stop --app my-app --server my-server
+moin app start --app my-app --server my-server
+moin app rm --app my-app --server my-server
+```
+
+A stopped app stays stopped after reboots, keeps its data, and never alerts. `moin app rm` removes containers, images, env vars, domains, deploy keys, and any live preview containers and preview volumes, while keeping your app's volumes and backups (`--yes` in scripts).
+
+Leave moin anytime with a standalone Docker Compose file (no secret values included):
 
 ```bash
 moin app compose --app my-app --server my-server > compose.yml
 ```
-
-The export includes your services plus Traefik and routes, with no env values (`${NAME}` references stay intact). Copy your data volumes, add a `.env`, point DNS, and run `docker compose up -d` (Compose 2.23.1+).
-
-For multiple apps on one host, keep one Traefik block and attach the other apps' `<app>_default` networks. Instant `sslip.io` addresses, basic-auth passwords, and moin networks stay on the old server, and Railpack-built images must be rebuilt or pushed to a registry.
-
-## If it breaks
-
-When a build fails, the previous deploy stays live. Read the full log with `moin app history v7 --app my-app --server my-server`.
-
-When a container fails to start, the previous deploy restarts automatically and moin prints the failing logs. If port 80 is already taken, stop any pre-installed web server (`systemctl disable --now nginx`) and redeploy.

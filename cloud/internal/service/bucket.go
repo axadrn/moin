@@ -3,6 +3,8 @@ package service
 import (
 	"context"
 	"errors"
+	"io"
+	"slices"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -57,7 +59,7 @@ var errMissing = errors.New("not in the bucket")
 
 func (b *Bucket) Size(ctx context.Context, key string) (int64, error) {
 	object, err := b.client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: aws.String(b.name), Key: aws.String(key)})
-	if code(err) == "NotFound" || code(err) == "NoSuchKey" {
+	if s3ErrorCode(err) == "NotFound" || s3ErrorCode(err) == "NoSuchKey" {
 		return 0, errMissing
 	}
 	if err != nil {
@@ -70,13 +72,59 @@ var errLocked = errors.New("the bucket's lock still keeps it")
 
 func (b *Bucket) Delete(ctx context.Context, key string) error {
 	_, err := b.client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String(b.name), Key: aws.String(key)})
-	if code(err) == "ObjectLockedByBucketPolicy" {
+	if s3ErrorCode(err) == "ObjectLockedByBucketPolicy" {
 		return errLocked
 	}
 	return err
 }
 
-func code(err error) string {
+func (b *Bucket) Put(ctx context.Context, key string, body io.ReadSeeker, size int64) error {
+	_, err := b.client.PutObject(ctx, &s3.PutObjectInput{
+		Bucket:        aws.String(b.name),
+		Key:           aws.String(key),
+		Body:          body,
+		ContentLength: aws.Int64(size),
+		IfNoneMatch:   aws.String("*"),
+	})
+	return err
+}
+
+func (b *Bucket) Get(ctx context.Context, key string) (io.ReadCloser, error) {
+	object, err := b.client.GetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(b.name),
+		Key:    aws.String(key),
+	})
+	if s3ErrorCode(err) == "NotFound" || s3ErrorCode(err) == "NoSuchKey" {
+		return nil, errMissing
+	}
+	if err != nil {
+		return nil, err
+	}
+	return object.Body, nil
+}
+
+func (b *Bucket) List(ctx context.Context, prefix string) ([]string, error) {
+	var keys []string
+	pages := s3.NewListObjectsV2Paginator(b.client, &s3.ListObjectsV2Input{
+		Bucket: aws.String(b.name),
+		Prefix: aws.String(prefix),
+	})
+	for pages.HasMorePages() {
+		page, err := pages.NextPage(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, object := range page.Contents {
+			if key := aws.ToString(object.Key); key != "" {
+				keys = append(keys, key)
+			}
+		}
+	}
+	slices.Sort(keys)
+	return keys, nil
+}
+
+func s3ErrorCode(err error) string {
 	var said smithy.APIError
 	if errors.As(err, &said) {
 		return said.ErrorCode()

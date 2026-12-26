@@ -1,6 +1,7 @@
 package state
 
 import (
+	"cmp"
 	"strconv"
 	"strings"
 	"time"
@@ -13,6 +14,67 @@ type GroupedCloudDomain struct {
 	OK     bool
 	Note   string
 	HasWWW bool
+	Uptime *CloudUptimeView
+}
+
+func AppSourceLabel(origin, catalog, version string) string {
+	if catalog != "" && (origin == "" || origin == "catalog") {
+		return "catalog · " + strings.TrimSpace(catalog+" "+version)
+	}
+	return cmp.Or(origin, "laptop")
+}
+
+func FollowLabel(f FollowView) string {
+	label := ""
+	switch {
+	case f.Image != "":
+		label = f.Image
+	case f.Branch != "":
+		label = f.Branch + " · " + f.Repo
+	case f.Repo != "":
+		label = f.Repo
+	default:
+		return "off"
+	}
+	if f.Path != "" {
+		label += " (" + f.Path + ")"
+	}
+	return label
+}
+
+func CloudPlanLabel(c CloudView) string {
+	if c.TrialDaysLeft > 0 {
+		return "Trial, " + human.Counted(c.TrialDaysLeft, "day", "days") + " left"
+	}
+	return cmp.Or(c.Plan, c.Status, "active")
+}
+
+func CloudPlanShort(c CloudView) string {
+	if c.TrialDaysLeft > 0 {
+		return strconv.Itoa(c.TrialDaysLeft) + "d trial"
+	}
+	return cmp.Or(c.Plan, "active")
+}
+
+func CloudOutageTarget(server, domain string) string {
+	if domain != "" {
+		return domain + " (" + server + ")"
+	}
+	return server
+}
+
+func FormatUptime(u *CloudUptimeView) string {
+	if u == nil {
+		return ""
+	}
+	return human.Uptime(u.D30)
+}
+
+func FormatUptimeWindows(u *CloudUptimeView) string {
+	if u == nil {
+		return ""
+	}
+	return "24h " + human.Uptime(u.H24) + " · 7d " + human.Uptime(u.D7) + " · 30d " + human.Uptime(u.D30) + " · 90d " + human.Uptime(u.D90)
 }
 
 func CloudDomainNote(d CloudDomainView) string {
@@ -21,34 +83,30 @@ func CloudDomainNote(d CloudDomainView) string {
 		checked = human.Ago(d.CheckedAt, time.Now())
 	}
 	label := d.State
-	if d.OK {
-		if d.StatusCode > 0 {
-			label = strconv.Itoa(d.StatusCode)
-		} else if label == "" {
-			label = "up"
-		}
-	} else {
-		if label == "" {
-			if d.StatusCode > 0 {
-				label = "HTTP " + strconv.Itoa(d.StatusCode)
-			} else {
-				label = "down"
-			}
-		} else if d.StatusCode > 0 && !strings.Contains(label, strconv.Itoa(d.StatusCode)) {
-			label += " (" + strconv.Itoa(d.StatusCode) + ")"
-		}
+	code := strconv.Itoa(d.StatusCode)
+	switch {
+	case d.OK && d.StatusCode > 0:
+		label = code
+	case d.OK && label == "":
+		label = "up"
+	case !d.OK && label == "" && d.StatusCode > 0:
+		label = "HTTP " + code
+	case !d.OK && label == "":
+		label = "down"
+	case !d.OK && d.StatusCode > 0 && !strings.Contains(label, code):
+		label += " (" + code + ")"
 	}
-	if checked != "" {
-		if label == "" {
-			return checked
-		}
-		return label + " · " + checked
+	if checked == "" {
+		return label
 	}
-	return label
+	if label == "" {
+		return checked
+	}
+	return label + " · " + checked
 }
 
 func GroupCloudDomains(domains []CloudDomainView) []GroupedCloudDomain {
-	apexSet := make(map[string]int, len(domains))
+	apexIndex := make(map[string]int, len(domains))
 	var out []GroupedCloudDomain
 	var wwws []CloudDomainView
 	for _, d := range domains {
@@ -56,28 +114,34 @@ func GroupCloudDomains(domains []CloudDomainView) []GroupedCloudDomain {
 			wwws = append(wwws, d)
 			continue
 		}
-		apexSet[d.Name] = len(out)
+		apexIndex[d.Name] = len(out)
 		out = append(out, GroupedCloudDomain{
-			Name: d.Name,
-			OK:   d.OK,
-			Note: CloudDomainNote(d),
+			Name:   d.Name,
+			OK:     d.OK,
+			Note:   CloudDomainNote(d),
+			Uptime: d.Uptime,
 		})
 	}
 	for _, w := range wwws {
 		apex := strings.TrimPrefix(w.Name, "www.")
-		if idx, ok := apexSet[apex]; ok {
-			out[idx].HasWWW = true
-			if !w.OK && out[idx].OK {
-				out[idx].OK = false
-				out[idx].Note = "www: " + CloudDomainNote(w)
-			}
+		idx, ok := apexIndex[apex]
+		if !ok {
+			out = append(out, GroupedCloudDomain{
+				Name:   w.Name,
+				OK:     w.OK,
+				Note:   CloudDomainNote(w),
+				Uptime: w.Uptime,
+			})
 			continue
 		}
-		out = append(out, GroupedCloudDomain{
-			Name: w.Name,
-			OK:   w.OK,
-			Note: CloudDomainNote(w),
-		})
+		out[idx].HasWWW = true
+		if out[idx].Uptime == nil && w.Uptime != nil {
+			out[idx].Uptime = w.Uptime
+		}
+		if !w.OK && out[idx].OK {
+			out[idx].OK = false
+			out[idx].Note = "www: " + CloudDomainNote(w)
+		}
 	}
 	return out
 }
@@ -94,12 +158,9 @@ func CloudDomainSummary(domains []CloudDomainView) string {
 		}
 	}
 	if down > 0 {
-		return strconv.Itoa(down) + " down · " + strconv.Itoa(len(grouped)) + " sites"
+		return strconv.Itoa(down) + " down · " + human.Counted(len(grouped), "site", "sites")
 	}
-	if len(grouped) == 1 {
-		return "1 site up"
-	}
-	return strconv.Itoa(len(grouped)) + " sites up"
+	return human.Counted(len(grouped), "site", "sites") + " up"
 }
 
 func CloudServerState(s CloudServerView) string {
@@ -138,4 +199,25 @@ func CountCloudBackupApps(backups []CloudBackupView) int {
 		seen[b.Server+"\x00"+b.App+"\x00"+b.Database] = struct{}{}
 	}
 	return len(seen)
+}
+
+func HeartbeatState(lastPing time.Time, down bool) string {
+	switch {
+	case down:
+		return "overdue"
+	case lastPing.IsZero():
+		return "waiting"
+	default:
+		return "ok"
+	}
+}
+
+func OutageTime(started, ended time.Time, now time.Time) string {
+	if started.IsZero() {
+		return ""
+	}
+	if !ended.IsZero() {
+		return human.Duration(ended.Sub(started)) + " · " + human.Ago(ended, now)
+	}
+	return human.Ago(started, now)
 }

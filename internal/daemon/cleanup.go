@@ -18,18 +18,24 @@ const (
 )
 
 func (a *apps) rememberImages(app string) {
+	deployed := a.deployImages(app)
 	err := a.change(app, func(state *App) error {
-		for _, image := range a.deployImages(app) {
-			if !slices.Contains(state.Images, image) {
-				state.Images = append(state.Images, image)
-			}
-		}
-		slices.Sort(state.Images)
+		state.Images = mergeUniqueSorted(state.Images, deployed)
 		return nil
 	})
 	if err != nil {
 		slog.Warn("remember the images of the app", "app", app, "error", err)
 	}
+}
+
+func mergeUniqueSorted(existing, extra []string) []string {
+	for _, item := range extra {
+		if !slices.Contains(existing, item) {
+			existing = append(existing, item)
+		}
+	}
+	slices.Sort(existing)
+	return existing
 }
 
 func (a *apps) deployImages(app string) []string {
@@ -40,11 +46,16 @@ func (a *apps) deployImages(app string) []string {
 		if err != nil {
 			continue
 		}
-		for _, file := range []string{"compose.json", "base.json"} {
-			for _, image := range imagesIn(filepath.Join(a.deployDir(app, number), file)) {
-				if image != "" && !slices.Contains(images, image) {
-					images = append(images, image)
-				}
+		images = addDeployImages(images, a.deployDir(app, number))
+	}
+	return images
+}
+
+func addDeployImages(images []string, deployDir string) []string {
+	for _, file := range []string{"compose.json", "base.json"} {
+		for _, image := range imagesIn(filepath.Join(deployDir, file)) {
+			if image != "" && !slices.Contains(images, image) {
+				images = append(images, image)
 			}
 		}
 	}
@@ -85,44 +96,47 @@ func (a *apps) cleanup(ctx context.Context, locked string) {
 		slog.Warn("cleanup: list containers", "error", err)
 		return
 	}
-	inContainers := strings.Fields(containers)
 	listed, err := a.output(ctx, "docker", "image", "ls", "--format", "{{.Repository}}:{{.Tag}}")
 	if err != nil {
 		slog.Warn("cleanup: list images", "error", err)
 		return
 	}
+	inContainers := strings.Fields(containers)
 	present := strings.Fields(listed)
 	for _, app := range a.names() {
-		if _, err := os.Stat(a.deploysDir(app)); err != nil {
-			continue
-		}
-		unlock := func() {}
-		if app != locked {
-			var ok bool
-			if unlock, ok = tryFileLock(a.lockFile(app)); !ok {
-				continue
-			}
-		}
-		a.rememberImages(app)
-		state, _ := a.load(app)
-		remove, keep := unusedImages(state.Images, a.deployImages(app), inContainers, present)
-		for _, image := range remove {
-			if _, err := a.output(ctx, "docker", "image", "rm", image); err != nil {
-				keep = append(keep, image)
-			}
-		}
-		slices.Sort(keep)
-		err := a.change(app, func(state *App) error {
-			state.Images = keep
-			return nil
-		})
-		if err != nil {
-			slog.Warn("cleanup: note the images of the app", "app", app, "error", err)
-		}
-		unlock()
+		a.cleanupApp(ctx, app, locked, inContainers, present)
 	}
 	_, _ = a.output(ctx, "docker", "image", "prune", "-f")
 	_, _ = a.output(ctx, "docker", "builder", "prune", "-f", "--filter", "until="+buildCacheAge)
+}
+
+func (a *apps) cleanupApp(ctx context.Context, app, locked string, inContainers, present []string) {
+	if _, err := os.Stat(a.deploysDir(app)); err != nil {
+		return
+	}
+	if app != locked {
+		unlock, ok := tryFileLock(a.lockFile(app))
+		if !ok {
+			return
+		}
+		defer unlock()
+	}
+	a.rememberImages(app)
+	state, _ := a.load(app)
+	remove, keep := unusedImages(state.Images, a.deployImages(app), inContainers, present)
+	for _, image := range remove {
+		if _, err := a.output(ctx, "docker", "image", "rm", image); err != nil {
+			keep = append(keep, image)
+		}
+	}
+	slices.Sort(keep)
+	err := a.change(app, func(state *App) error {
+		state.Images = keep
+		return nil
+	})
+	if err != nil {
+		slog.Warn("cleanup: note the images of the app", "app", app, "error", err)
+	}
 }
 
 func (a *apps) cleanups(ctx context.Context) {

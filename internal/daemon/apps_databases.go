@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"io/fs"
 	"maps"
@@ -28,29 +29,14 @@ func (a *apps) scanDatabases(ctx context.Context, composeJSON string) (databases
 	if err := json.Unmarshal(body, &config); err != nil {
 		return nil, nil, err
 	}
-	databases, noBackup = []protocol.Database{}, []protocol.Database{}
 	names := slices.Sorted(maps.Keys(config.Services))
-	for _, name := range names {
-		for _, mount := range config.Services[name].Volumes {
-			folder := a.mountFolder(ctx, config, mount)
-			if folder != "" {
-				databases = addSQLiteFiles(databases, folder, mount.Target)
-			}
-		}
-	}
+	databases = a.scanSQLiteDatabases(ctx, config, names)
+	noBackup = []protocol.Database{}
 	named := imagesIn(filepath.Join(filepath.Dir(composeJSON), "base.json"))
 	for _, name := range names {
 		service := config.Services[name]
 		service.Image = cmp.Or(named[name], service.Image)
-		if postgresImage(service.Image) {
-			databases = append(databases, protocol.Database{Path: protocol.ServiceKey(protocol.DatabasePostgres, name), Kind: protocol.DatabasePostgres, Service: name})
-			continue
-		}
-		if mysqlImage(service.Image) {
-			databases = append(databases, protocol.Database{Path: protocol.ServiceKey(protocol.DatabaseMySQL, name), Kind: protocol.DatabaseMySQL, Service: name})
-			continue
-		}
-		if kind := serviceDatabase(service); kind != "" {
+		if kind := databaseKind(service.Image); kind != "" {
 			databases = append(databases, protocol.Database{Path: protocol.ServiceKey(kind, name), Kind: kind, Service: name})
 			continue
 		}
@@ -61,22 +47,34 @@ func (a *apps) scanDatabases(ctx context.Context, composeJSON string) (databases
 	return databases, noBackup, nil
 }
 
-func (a *apps) mountFolder(ctx context.Context, config composeConfig, mount composeMount) string {
+func (a *apps) scanSQLiteDatabases(ctx context.Context, config composeConfig, names []string) []protocol.Database {
+	databases := []protocol.Database{}
+	for _, name := range names {
+		for _, mount := range config.Services[name].Volumes {
+			if folder, err := a.mountFolder(ctx, config, mount); err == nil && folder != "" {
+				databases = addSQLiteFiles(databases, folder, mount.Target)
+			}
+		}
+	}
+	return databases
+}
+
+func (a *apps) mountFolder(ctx context.Context, config composeConfig, mount composeMount) (string, error) {
 	switch mount.Type {
 	case "bind":
-		return mount.Source
+		return mount.Source, nil
 	case "volume":
 		name := config.Volumes[mount.Source].Name
 		if name == "" {
-			return ""
+			return "", nil
 		}
 		folder, err := a.output(ctx, "docker", "volume", "inspect", "-f", "{{.Mountpoint}}", name)
 		if err != nil {
-			return ""
+			return "", fmt.Errorf("inspect volume %s: %w", name, err)
 		}
-		return strings.TrimSpace(folder)
+		return strings.TrimSpace(folder), nil
 	}
-	return ""
+	return "", nil
 }
 
 func addSQLiteFiles(databases []protocol.Database, folder, target string) []protocol.Database {
@@ -93,7 +91,7 @@ func addSQLiteFiles(databases []protocol.Database, folder, target string) []prot
 
 func (a *apps) unknownPostgres(ctx context.Context, config composeConfig, service composeService) bool {
 	for _, mount := range service.Volumes {
-		if hasPostgresData(a.mountFolder(ctx, config, mount)) {
+		if folder, err := a.mountFolder(ctx, config, mount); err == nil && hasPostgresData(folder) {
 			return true
 		}
 	}
@@ -113,6 +111,27 @@ func hasPostgresData(folder string) bool {
 	return false
 }
 
+var databaseImages = []struct {
+	image  string
+	prefix bool
+	kind   string
+}{
+	{image: "postgres", kind: protocol.DatabasePostgres},
+	{image: "postgis/postgis", kind: protocol.DatabasePostgres},
+	{image: "pgvector/pgvector", kind: protocol.DatabasePostgres},
+	{image: "timescale/timescaledb", prefix: true, kind: protocol.DatabasePostgres},
+	{image: "bitnami/postgresql", kind: protocol.DatabasePostgres},
+	{image: "mysql", kind: protocol.DatabaseMySQL},
+	{image: "mariadb", kind: protocol.DatabaseMySQL},
+	{image: "bitnami/mysql", kind: protocol.DatabaseMySQL},
+	{image: "bitnami/mariadb", kind: protocol.DatabaseMySQL},
+	{image: "mongo", kind: protocol.DatabaseMongo},
+	{image: "bitnami/mongodb", kind: protocol.DatabaseMongo},
+	{image: "clickhouse", kind: protocol.DatabaseClickHouse},
+	{image: "clickhouse/clickhouse-server", kind: protocol.DatabaseClickHouse},
+	{image: "bitnami/clickhouse", kind: protocol.DatabaseClickHouse},
+}
+
 func plainImage(image string) string {
 	image, _, _ = strings.Cut(image, "@")
 	lastSlash := strings.LastIndex(image, "/")
@@ -125,26 +144,12 @@ func plainImage(image string) string {
 	return strings.TrimPrefix(image, "library/")
 }
 
-func postgresImage(image string) bool {
+func databaseKind(image string) string {
 	name := plainImage(image)
-	switch name {
-	case "postgres", "postgis/postgis", "pgvector/pgvector":
-		return true
-	}
-	return strings.HasPrefix(name, "timescale/timescaledb")
-}
-
-func mysqlImage(image string) bool {
-	name := plainImage(image)
-	return name == "mysql" || name == "mariadb"
-}
-
-func serviceDatabase(service composeService) string {
-	switch plainImage(service.Image) {
-	case "mongo":
-		return protocol.DatabaseMongo
-	case "clickhouse", "clickhouse/clickhouse-server":
-		return protocol.DatabaseClickHouse
+	for _, entry := range databaseImages {
+		if entry.image == name || (entry.prefix && strings.HasPrefix(name, entry.image)) {
+			return entry.kind
+		}
 	}
 	return ""
 }
@@ -155,17 +160,8 @@ func sqliteFiles(dir string) []string {
 		if err != nil {
 			return nil
 		}
-		if backupFile(entry.Name()) {
-			if entry.IsDir() {
-				return filepath.SkipDir
-			}
-			return nil
-		}
-		if entry.IsDir() {
-			if relative, _ := filepath.Rel(dir, path); strings.Count(relative, string(filepath.Separator)) >= 3 {
-				return filepath.SkipDir
-			}
-			return nil
+		if path != dir && backupFile(entry.Name()) {
+			return skipIfDir(entry)
 		}
 		if entry.Type().IsRegular() && isSQLite(path) {
 			files = append(files, path)

@@ -3,6 +3,7 @@ package service
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -11,6 +12,11 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/site/internal/model"
+)
+
+const (
+	maxStarPages  = 20
+	maxGitHubBody = 8 << 20
 )
 
 type RepoNumbers struct {
@@ -54,6 +60,13 @@ func refreshRepo() {
 	}
 }
 
+type githubRelease struct {
+	Assets []struct {
+		Name      string `json:"name"`
+		Downloads int64  `json:"download_count"`
+	} `json:"assets"`
+}
+
 func fetchRepo() (RepoNumbers, error) {
 	var repo struct {
 		Stars int `json:"stargazers_count"`
@@ -61,28 +74,39 @@ func fetchRepo() (RepoNumbers, error) {
 	if err := getGitHub("/repos/"+model.Repo, &repo); err != nil {
 		return RepoNumbers{}, err
 	}
-	answer := RepoNumbers{Stars: repo.Stars}
-	for page := 1; ; page++ {
-		var releases []struct {
-			Assets []struct {
-				Name      string `json:"name"`
-				Downloads int64  `json:"download_count"`
-			} `json:"assets"`
-		}
+	downloads, err := fetchReleaseDownloads()
+	if err != nil {
+		return RepoNumbers{}, err
+	}
+	return RepoNumbers{Stars: repo.Stars, Downloads: downloads}, nil
+}
+
+func fetchReleaseDownloads() (int64, error) {
+	var total int64
+	for page := 1; page <= maxStarPages; page++ {
+		var releases []githubRelease
 		if err := getGitHub(fmt.Sprintf("/repos/%s/releases?per_page=100&page=%d", model.Repo, page), &releases); err != nil {
-			return RepoNumbers{}, err
+			return 0, err
 		}
-		for _, release := range releases {
-			for _, asset := range release.Assets {
-				if strings.HasPrefix(asset.Name, build.Name+"-") {
-					answer.Downloads += asset.Downloads
-				}
-			}
-		}
+		total += countAssetDownloads(releases)
 		if len(releases) < 100 {
-			return answer, nil
+			return total, nil
 		}
 	}
+	return total, nil
+}
+
+func countAssetDownloads(releases []githubRelease) int64 {
+	var total int64
+	prefix := build.Name + "-"
+	for _, release := range releases {
+		for _, asset := range release.Assets {
+			if strings.HasPrefix(asset.Name, prefix) {
+				total += asset.Downloads
+			}
+		}
+	}
+	return total
 }
 
 func getGitHub(path string, into any) error {
@@ -99,7 +123,7 @@ func getGitHub(path string, into any) error {
 	if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("github: %s", response.Status)
 	}
-	return json.NewDecoder(response.Body).Decode(into)
+	return json.NewDecoder(io.LimitReader(response.Body, maxGitHubBody)).Decode(into)
 }
 
 const starsShowAt = 100

@@ -31,6 +31,10 @@ func (m *model) contextDocsURL() string {
 		}
 	case serversTab:
 		switch m.serverTab {
+		case serverTopSubTab:
+			return docsurl.URL("top")
+		case serverHistorySubTab:
+			return docsurl.URL("history")
 		case serverAccessSubTab:
 			return docsurl.URL("access")
 		case serverSettingsSubTab:
@@ -43,7 +47,14 @@ func (m *model) contextDocsURL() string {
 	case catalogTab:
 		return docsurl.URL("catalog")
 	case cloudTab:
-		return docsurl.URL("cloud")
+		switch m.selectedCloud {
+		case "@status":
+			return docsurl.URL("status-pages")
+		case "@heartbeats":
+			return docsurl.URL("heartbeats")
+		default:
+			return docsurl.URL("cloud")
+		}
 	default:
 		return docsurl.URL("")
 	}

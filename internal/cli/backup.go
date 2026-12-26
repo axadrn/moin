@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"archive/tar"
 	"bytes"
 	"cmp"
 	"compress/gzip"
@@ -18,43 +19,45 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/docsurl"
 	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
 	"golang.org/x/term"
 )
 
-var backupThing = Thing{Name: "backup", Does: "Backups of the app's databases, checked every day", Actions: []Action{
-	{Reads: true, Does: "Where the backups go, the backups, the schedule and the last check", Flags: []Flag{
-		{"from", "<server>", "see the backups another server made, like one that is gone"},
+var backupThing = Thing{Name: "backup", Does: "Encrypted database and file backups, tested daily", Actions: []Action{
+	{Reads: true, Does: "Show backup storage, schedule, backups, and daily test results", Flags: []Flag{
+		{"from", "<server>", "view backups made by another server (for example, one that is gone)"},
 		flagApp, flagServer, flagJSON,
 	}, Run: backups},
-	{Name: "add", Needs: []string{"app", "server"}, Does: "A backup into the bucket now", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: backupsAdd},
-	{Name: "restore", Needs: []string{"app", "server"}, Confirm: "type", Does: "Go back to a backup. It can be undone", Flags: []Flag{
-		{"to", "<backup>", "a backup, a time in UTC, or an undo: see `" + build.Name + " backup`"},
-		{"db", "<name>", "the database, when the app has several"},
-		{"from", "<server>", "restore a backup another server made, like one that is gone"},
+	{Name: "add", Needs: []string{"app", "server"}, Does: "Take a backup right now", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: backupsAdd},
+	{Name: "restore", Needs: []string{"app", "server"}, Confirm: "type", Does: "Restore a database or files backup (can be undone)", Flags: []Flag{
+		{"to", "<backup>", "backup ID, UTC timestamp, or undo ID (see `" + build.Name + " backup`)"},
+		{"db", "<name>", "database name, when the app has more than one"},
+		{"from", "<server>", "restore a backup made by another server (for example, one that is gone)"},
 		flagKeyFile, flagApp, flagServer, flagYes, flagJSON,
 	}, Run: backupsRestore},
-	{Name: "download", Reads: true, Needs: []string{"app", "server"}, Does: "One backup, opened with your backup key, as a file", Flags: []Flag{
-		{"backup", "<backup>", "the backup, see `" + build.Name + " backup`"},
-		{"db", "<name>", "the database, when the app has several"},
-		{"out", "<file|->", "the file to write, - for stdout; default like my-app-<backup>.db"},
+	{Name: "download", Reads: true, Needs: []string{"app", "server"}, Does: "Download and decrypt a backup to a local file", Flags: []Flag{
+		{"backup", "<backup>", "backup ID (see `" + build.Name + " backup`)"},
+		{"db", "<name>", "database name, when the app has more than one"},
+		{"out", "<file|->", "output file path, or - for stdout (defaults to <app>-<backup>.<ext>, or <app>-<db>-<backup>.<ext>)"},
 		flagKeyFile, flagApp, flagServer,
 	}, Run: backupsDownload},
-	{Name: "set", Does: "An app's schedule with --every and --keep, the server's bucket with --bucket, or a backup key with --new-key", Flags: []Flag{
-		{"every", "<1h>", "take a backup of the app this often, like 15m, 1h or 1d"},
-		{"keep", "<7d>", "keep each backup of the app this long, like 7d or 30d"},
-		{"bucket", "<name>", "the bucket's name; the secret is asked or read from stdin"},
-		{"endpoint", "<url>", "the S3 endpoint, like https://s3.example.com; none for AWS"},
-		{"region", "<region>", "the region; default us-east-1"},
-		{"path", "<folder>", "a folder in the bucket for " + build.Name},
-		{"access-key", "<key>", "the access key ID"},
-		{"new-key", "", "a new backup key of yours, shown once on a terminal"},
-		{"public-key", "<age1pq1…>", "the public half of a backup key you have, instead of a new one"},
+	{Name: "set", Does: "Set backup schedule (--every/--keep), S3 bucket (--bucket), or backup key (--new-key)", Flags: []Flag{
+		{"every", "<1h>", "how often to back up this app, like 15m, 1h, or 1d"},
+		{"keep", "<7d>", "how long to keep each backup, like 7d or 30d"},
+		{"bucket", "<name>", "S3 bucket name (secret key is asked or read from stdin)"},
+		{"endpoint", "<url>", "S3 endpoint URL, like https://s3.example.com (omit for AWS)"},
+		{"region", "<region>", "S3 region (default us-east-1)"},
+		{"path", "<folder>", "folder prefix inside the bucket for " + build.Name},
+		{"access-key", "<key>", "S3 access key ID"},
+		{"new-key", "", "generate a new backup key (shown once in a terminal)"},
+		{"public-key", "<age1pq1…>", "use the public half of an existing backup key instead of generating one"},
 		flagApp, flagServer, flagYes,
 	}, Run: backupsSet},
-	{Name: "confirm", Needs: []string{"server"}, Does: "Paste your backup key to show you have it", Flags: []Flag{flagKeyFile, flagServer}, Run: backupsConfirm},
+	{Name: "files", Args: "<on|off>", Asks: []Ask{{"Back up app files and volumes? (on or off)", "on"}}, Needs: []string{"app", "server"}, Does: "Turn encrypted app file and volume backups on or off", Flags: []Flag{flagApp, flagServer}, Run: backupsFiles},
+	{Name: "confirm", Needs: []string{"server"}, Does: "Verify you have saved your backup key", Flags: []Flag{flagKeyFile, flagServer}, Run: backupsConfirm},
 }}
 
 func sendJSON(ctx context.Context, server string, value any, args ...string) error {
@@ -62,7 +65,7 @@ func sendJSON(ctx context.Context, server string, value any, args ...string) err
 	if err != nil {
 		return err
 	}
-	_, err = sshOutput(ctx, server, hereLine(args...), bytes.NewReader(body))
+	_, err = sshOutput(ctx, server, onServerLine(args...), bytes.NewReader(body))
 	return err
 }
 
@@ -124,6 +127,26 @@ func setSchedule(ctx context.Context, c *Call, set daemon.Schedule, stdout io.Wr
 	})
 }
 
+func backupsFiles(ctx context.Context, c *Call) error {
+	if len(c.Args) != 1 || (c.Args[0] != "on" && c.Args[0] != "off") {
+		return c.wrong()
+	}
+	want := c.Args[0]
+	app := c.App()
+	return onApp(ctx, c, app, func(server string) error {
+		var schedule daemon.BackupSchedule
+		if err := sshJSON(ctx, server, []string{"schedule", "--files", want, app}, nil, &schedule); err != nil {
+			return err
+		}
+		if schedule.Files {
+			done(c.Stdout, "%s: app files and volumes are backed up every %s, each kept %s. It counts within a minute", app, schedule.Every, schedule.Keep)
+			return nil
+		}
+		done(c.Stdout, "%s: app files and volumes are no longer backed up", app)
+		return nil
+	})
+}
+
 func restoreLine(app, server, from, to string) string {
 	line := build.Name + " backup restore --app " + app + " --server " + server
 	if from != "" {
@@ -150,12 +173,20 @@ func loadAppBackups(ctx context.Context, server, app, from string) (appBackup, e
 }
 
 func printAppBackups(stdout io.Writer, backup appBackup) {
+	filesState := "off"
+	if backup.Schedule.Files {
+		filesState = "on"
+	}
 	if len(backup.Databases) == 0 {
-		fmt.Fprintln(stdout, backup.App+" has no database "+build.Name+" can back up: no SQLite file on a volume, no Postgres, MySQL, MariaDB, MongoDB or ClickHouse service.")
+		if backup.Schedule.Files {
+			fmt.Fprintln(stdout, backup.App+" has no database or app files volume "+build.Name+" can back up yet. App files and volumes: on.")
+			return
+		}
+		fmt.Fprintln(stdout, backup.App+" has no database "+build.Name+" can back up: no SQLite file on a volume, no Postgres, MySQL, MariaDB, MongoDB or ClickHouse service. App files and volumes: off.")
 		return
 	}
 	if backup.Schedule.Every != "" {
-		fmt.Fprintln(stdout, "A backup every "+backup.Schedule.Every+", each kept "+backup.Schedule.Keep+".")
+		fmt.Fprintln(stdout, "A backup every "+backup.Schedule.Every+", each kept "+backup.Schedule.Keep+". App files and volumes: "+filesState+".")
 		fmt.Fprintln(stdout)
 	}
 	for _, database := range backup.Databases {
@@ -183,15 +214,7 @@ func printBackups(ctx context.Context, c *Call, from string, stdout io.Writer) e
 	if err != nil {
 		return err
 	}
-	tops := []serverBackups{}
-	for _, server := range servers {
-		each, err := loadServerBackups(ctx, server)
-		if err != nil {
-			printError(os.Stderr, fmt.Errorf("%s: %w", server, err))
-			continue
-		}
-		tops = append(tops, each)
-	}
+	tops := loadAllServerBackups(ctx, servers)
 	if len(servers) > 0 && len(tops) == 0 && len(all) == 0 {
 		return errReported
 	}
@@ -226,6 +249,19 @@ func printBackups(ctx context.Context, c *Call, from string, stdout io.Writer) e
 	return nil
 }
 
+func loadAllServerBackups(ctx context.Context, servers []string) []serverBackups {
+	tops := []serverBackups{}
+	for _, server := range servers {
+		each, err := loadServerBackups(ctx, server)
+		if err != nil {
+			printError(os.Stderr, fmt.Errorf("%s: %w", server, err))
+			continue
+		}
+		tops = append(tops, each)
+	}
+	return tops
+}
+
 func backupSchedule(ctx context.Context, server, app string, set daemon.Schedule) (daemon.BackupSchedule, error) {
 	var schedule daemon.BackupSchedule
 	err := sshJSON(ctx, server, []string{"schedule", "--every", set.Every, "--keep", set.Keep, app}, nil, &schedule)
@@ -247,42 +283,46 @@ func printBackup(stdout io.Writer, database databaseBackups, now time.Time) {
 	if database.CloudError != "" {
 		fmt.Fprintln(stdout, "  "+terminal.Failed(cloudName+" did not take the last backup: "+database.CloudError))
 	}
-	rows := [][]string{}
-	for index, backup := range database.Backups {
-		if index == shownBackups {
-			rows = append(rows, []string{terminal.Muted.Render(fmt.Sprintf("and %d older, see --json", len(database.Backups)-shownBackups)), "", "", "", ""})
-			break
-		}
-		size := human.Size(float64(backup.Size))
-		note := ""
-		if backup.ID == database.CheckedBackup && database.CheckError == "" {
-			note = badge(stdout, terminal.Badge(terminal.StatusOK, "checked"), "checked")
-		}
-		rows = append(rows, []string{backup.ID, backup.Where, human.Ago(backup.At, now), size, note})
-	}
-	for _, undo := range database.Undos {
-		rows = append(rows, []string{"undo-" + undo.ID, "server", human.Ago(undo.At, now), "", terminal.Muted.Render("before a restore")})
-	}
-	if len(rows) > 0 {
+	if rows := backupRows(stdout, database, now); len(rows) > 0 {
 		fmt.Fprintln(stdout)
 		table(stdout, []string{"BACKUP", "WHERE", "TAKEN", "SIZE", ""}, rows)
 	}
-	if len(database.Checks) > 0 {
-		checks := make([][]string, 0, len(database.Checks))
-		for _, c := range database.Checks {
-			checks = append(checks, []string{human.Ago(c.At, now), c.Backup, checkResult(stdout, c)})
-		}
+	if checks := backupCheckRows(stdout, database.Checks, now); len(checks) > 0 {
 		fmt.Fprintln(stdout)
 		table(stdout, []string{"CHECKED", "BACKUP", "RESULT"}, checks)
 	}
 	fmt.Fprintln(stdout)
 }
 
-func checkResult(w io.Writer, c protocol.Check) string {
-	if c.Error == "" {
-		return badge(w, terminal.Badge(terminal.StatusOK, "restored"), "restored")
+func backupRows(stdout io.Writer, database databaseBackups, now time.Time) [][]string {
+	var rows [][]string
+	for index, backup := range database.Backups {
+		if index == shownBackups {
+			rows = append(rows, []string{terminal.Muted.Render(fmt.Sprintf("and %d older, see --json", len(database.Backups)-shownBackups)), "", "", "", ""})
+			break
+		}
+		note := ""
+		if backup.ID == database.CheckedBackup && database.CheckError == "" {
+			note = badge(stdout, terminal.Badge(terminal.StatusOK, "checked"), "checked")
+		}
+		rows = append(rows, []string{backup.ID, backup.Where, human.Ago(backup.At, now), human.Size(float64(backup.Size)), note})
 	}
-	return badge(w, terminal.Badge(terminal.StatusFailed, c.Error), c.Error)
+	for _, undo := range database.Undos {
+		rows = append(rows, []string{"undo-" + undo.ID, "server", human.Ago(undo.At, now), "", terminal.Muted.Render("before a restore")})
+	}
+	return rows
+}
+
+func backupCheckRows(stdout io.Writer, checks []protocol.Check, now time.Time) [][]string {
+	rows := make([][]string, 0, len(checks))
+	for _, c := range checks {
+		result := badge(stdout, terminal.Badge(terminal.StatusOK, "restored"), "restored")
+		if c.Error != "" {
+			result = badge(stdout, terminal.Badge(terminal.StatusFailed, c.Error), c.Error)
+		}
+		rows = append(rows, []string{human.Ago(c.At, now), c.Backup, result})
+	}
+	return rows
 }
 
 func checkLine(database protocol.DatabaseBackup, now time.Time) string {
@@ -294,7 +334,7 @@ func checkLine(database protocol.DatabaseBackup, now time.Time) string {
 	case database.CheckError != "":
 		return terminal.Failed("Checked " + human.Ago(*database.CheckedAt, now) + ": " + database.CheckError + ". No backup restored fine yet")
 	}
-	return terminal.Done("Checked " + human.Ago(*database.CheckedAt, now) + ": the backup marked checked restored and read fine")
+	return terminal.Done("Checked " + human.Ago(*database.CheckedAt, now) + ". It restored and read fine.")
 }
 
 func backupsAdd(ctx context.Context, c *Call) error {
@@ -358,7 +398,7 @@ func printServerBackups(stdout io.Writer, each serverBackups) {
 		fmt.Fprintln(stdout, terminal.Warn("You did not confirm your backup key yet: "+shortKey(key.Public)))
 		hint(stdout, "Confirm it with", build.Name+" backup confirm --server "+server)
 	default:
-		fmt.Fprintln(stdout, terminal.Done("Every backup is encrypted for your backup key, which you confirmed: "+shortKey(key.Public)))
+		fmt.Fprintln(stdout, terminal.Done("New backups are encrypted for your backup key, which you confirmed: "+shortKey(key.Public)))
 	}
 }
 
@@ -447,7 +487,11 @@ func newBackupKey(ctx context.Context, server, public string, stdin io.Reader, s
 	if err := sendJSON(ctx, server, daemon.BackupKey{Public: public}, "bucket", "key", "set"); err != nil {
 		return err
 	}
-	return confirmNewKey(ctx, server, stdin, stdout)
+	if _, ok := onTerminal(ctx); !ok {
+		hint(stdout, "Confirm that you have it with", build.Name+" backup confirm --server "+server)
+		return nil
+	}
+	return confirmBackupKey(ctx, server, "", stdin, stdout)
 }
 
 func makeBackupKey(server string, stdout io.Writer) (string, error) {
@@ -463,14 +507,6 @@ func makeBackupKey(server string, stdout io.Writer) (string, error) {
 	fmt.Fprintln(stdout, "  "+key.String())
 	fmt.Fprintln(stdout)
 	return key.Recipient().String(), nil
-}
-
-func confirmNewKey(ctx context.Context, server string, stdin io.Reader, stdout io.Writer) error {
-	if _, ok := onTerminal(ctx); !ok {
-		hint(stdout, "Confirm that you have it with", build.Name+" backup confirm --server "+server)
-		return nil
-	}
-	return confirmBackupKey(ctx, server, "", stdin, stdout)
 }
 
 func backupsConfirm(ctx context.Context, c *Call) error {
@@ -514,7 +550,7 @@ func confirmBackupKey(ctx context.Context, server, keyFile string, stdin io.Read
 		done(stdout, "This is the backup key of %s. It has no database to back up yet", server)
 		return nil
 	}
-	done(stdout, "Your key opens every backup of %s", server)
+	done(stdout, "Your key opens backups of %s made with it", server)
 	return nil
 }
 
@@ -524,7 +560,7 @@ func fetchAndOpen(ctx context.Context, server string, backup daemon.KeyBackup, k
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		line := hereLine("bucket", "key", "send", backup.App, "--db", backup.Database, "--backup", backup.Backup)
+		line := onServerLine("bucket", "key", "send", backup.App, "--db", backup.Database, "--backup", backup.Backup)
 		writer.CloseWithError(sshRun(runCtx, server, line, nil, writer, os.Stderr))
 	}()
 	err := openBackup(reader, backup.Kind, key)
@@ -559,6 +595,9 @@ func openBackup(encrypted io.Reader, kind string, key age.Identity) error {
 			return fmt.Errorf("what it holds is not a database: %w", err)
 		}
 	}
+	if kind == protocol.DatabaseFiles {
+		return openFilesBackup(plain)
+	}
 	first := make([]byte, 16)
 	read, err := io.ReadFull(plain, first)
 	if err != nil && !errors.Is(err, io.ErrUnexpectedEOF) {
@@ -572,38 +611,83 @@ func openBackup(encrypted io.Reader, kind string, key age.Identity) error {
 	return err
 }
 
-func hereBucketKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
+func openFilesBackup(plain io.Reader) error {
+	tr := tar.NewReader(plain)
+	entries := 0
+	for {
+		_, err := tr.Next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("what it holds is not a files backup: %w", err)
+		}
+		entries++
+		if _, err := io.Copy(io.Discard, tr); err != nil {
+			return fmt.Errorf("what it holds is not a files backup: %w", err)
+		}
+	}
+	if entries == 0 {
+		return errors.New("what it holds is not a files backup")
+	}
+	_, err := io.Copy(io.Discard, plain)
+	return err
+}
+
+func onServerBucketKey(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	verb := ""
 	if len(args) > 0 {
 		verb = args[0]
 	}
 	switch verb {
 	case "":
-		key, err := daemon.BackupKeyHere()
+		key, err := daemon.BackupKeyOnServer()
 		return respond(stdout, key, err)
 	case "set", "confirm":
 		var key daemon.BackupKey
-		if err := json.NewDecoder(stdin).Decode(&key); err != nil {
+		if err := json.NewDecoder(io.LimitReader(stdin, 64<<10)).Decode(&key); err != nil {
 			return fmt.Errorf("read the key: %w", err)
 		}
 		if verb == "confirm" {
-			return daemon.ConfirmBackupKeyHere(key.Public)
+			return daemon.ConfirmBackupKeyOnServer(key.Public)
 		}
-		return daemon.SetBackupKeyHere(key.Public)
+		return daemon.SetBackupKeyOnServer(key.Public)
 	case "backup":
-		backup, err := daemon.KeyBackupHere(ctx, daemon.StateDir(), os.Stderr)
+		backup, err := daemon.KeyBackupOnServer(ctx, daemon.StateDir(), os.Stderr)
 		return respond(stdout, backup, err)
 	case "send":
-		flags := newHereFlags("here bucket key send", "here bucket key send <app> --db <name> [--backup <id>]")
+		flags := newOnServerFlags("on-server bucket key send", "on-server bucket key send <app> --db <name> [--backup <id>]")
 		database := flags.String("db", "", "the database")
 		backup := flags.String("backup", "", "the backup")
-		app, err := hereApp(flags, args[1:])
+		app, err := onServerApp(flags, args[1:])
 		if err != nil {
 			return err
 		}
-		return daemon.SendBackupHere(ctx, daemon.StateDir(), daemon.KeyBackup{App: app, Database: *database, Backup: *backup}, stdout)
+		return daemon.SendBackupOnServer(ctx, daemon.StateDir(), daemon.KeyBackup{App: app, Database: *database, Backup: *backup}, stdout)
 	}
-	return usageError("usage: here bucket key [set|confirm|backup|send]")
+	return usageError("usage: on-server bucket key [set|confirm|backup|send]")
+}
+
+func currentBucket(ctx context.Context, server string) (*daemon.Bucket, error) {
+	var existing *daemon.Bucket
+	err := sshJSON(ctx, server, []string{"bucket"}, nil, &existing)
+	return existing, err
+}
+
+func keepBucketSettings(c *Call, bucket, existing *daemon.Bucket) bool {
+	if existing == nil || bucket.Bucket == "" || existing.Bucket != bucket.Bucket {
+		return false
+	}
+	if !c.given("endpoint") && bucket.Endpoint == "" {
+		bucket.Endpoint = existing.Endpoint
+	}
+	if !c.given("region") && bucket.Region == "" {
+		bucket.Region = existing.Region
+	}
+	if !c.given("path") && bucket.Path == "" {
+		bucket.Path = existing.Path
+	}
+	return true
 }
 
 func setBucket(ctx context.Context, c *Call, server string, bucket daemon.Bucket, public string, stdin io.Reader, stdout io.Writer) error {
@@ -619,14 +703,20 @@ func setBucket(ctx context.Context, c *Call, server string, bucket daemon.Bucket
 			return err
 		}
 	}
+	existing, err := currentBucket(ctx, server)
+	if err != nil {
+		return err
+	}
+	sameBucket := keepBucketSettings(c, &bucket, existing)
 	if on, ok := onTerminal(ctx); ok {
-		err = askBucket(ctx, on, &bucket)
+		err = askBucket(ctx, on, &bucket, !sameBucket && !c.given("endpoint"))
 	} else {
 		bucket.SecretKey, err = readSecret(ctx, stdin, "")
 	}
 	if err != nil {
 		return err
 	}
+	keepBucketSettings(c, &bucket, existing)
 	if bucket.Bucket == "" || bucket.AccessKey == "" || bucket.SecretKey == "" {
 		return errors.New("a bucket needs its name, an access key and a secret key: pass --bucket and --access-key, and pipe the secret key in")
 	}
@@ -662,20 +752,21 @@ func printLock(w io.Writer, locked bool) {
 		return
 	}
 	fmt.Fprintln(w, terminal.Warn("Not locked: a hacked server could delete your backups."))
-	note(w, "Turn on a lock: https://moin.run/docs/backups#lock-your-bucket")
+	note(w, "Turn on a lock: "+docsurl.URL("lock-your-bucket"))
 }
 
-func askBucket(ctx context.Context, on tty, bucket *daemon.Bucket) error {
+func askBucket(ctx context.Context, on tty, bucket *daemon.Bucket, askEndpoint bool) error {
 	questions := []struct {
 		value    *string
 		question string
+		ask      bool
 	}{
-		{&bucket.Endpoint, "Endpoint, like https://s3.example.com (empty for AWS):"},
-		{&bucket.Bucket, "Bucket name:"},
-		{&bucket.AccessKey, "Access key:"},
+		{&bucket.Endpoint, "Endpoint, like https://s3.example.com (empty for AWS):", askEndpoint},
+		{&bucket.Bucket, "Bucket name:", true},
+		{&bucket.AccessKey, "Access key:", true},
 	}
 	for _, q := range questions {
-		if *q.value != "" {
+		if !q.ask || *q.value != "" {
 			continue
 		}
 		answer, err := on.input(ctx, q.question, "")

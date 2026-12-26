@@ -1,6 +1,10 @@
 package pages
 
-import "strconv"
+import (
+	"cmp"
+	"slices"
+	"strconv"
+)
 
 const (
 	harborW     = 2400
@@ -54,41 +58,43 @@ type harborCrate struct {
 	Depth int
 }
 
-var harborBoxes = func() []harborCrate {
+var harborBoxes = buildHarborBoxes()
+
+func buildHarborBoxes() []harborCrate {
 	var flush, front []harborCrate
-	for col, h := range harborHeights {
-		for k := 0; k < h; k++ {
-			at := [2]int{col, k}
-			x := col * harborColW
-			if k%2 == 1 {
-				x += harborColW / 2
-			}
-			ref := harborLabels[at]
-			c := harborCrate{
-				X:     x,
-				Y:     harborH - (k+1)*harborTierH + (harborTierH - harborBoxH),
-				Ref:   ref,
-				Code:  harborCodes[ref],
-				Tone:  (col*3 + k*2 + col/3) % 4,
-				Ink:   ref == "your-app",
-				Depth: harborFront[at],
-			}
-			if c.Depth == 0 {
-				flush = append(flush, c)
+	for col, height := range harborHeights {
+		for tier := range height {
+			crate := makeHarborCrate(col, tier)
+			if crate.Depth == 0 {
+				flush = append(flush, crate)
 			} else {
-				front = append(front, c)
+				front = append(front, crate)
 			}
 		}
 	}
-	for d := 1; d <= 10; d++ {
-		for _, c := range front {
-			if c.Depth == d {
-				flush = append(flush, c)
-			}
-		}
+	slices.SortStableFunc(front, func(a, b harborCrate) int {
+		return cmp.Compare(a.Depth, b.Depth)
+	})
+	return append(flush, front...)
+}
+
+func makeHarborCrate(col, tier int) harborCrate {
+	at := [2]int{col, tier}
+	x := col * harborColW
+	if tier%2 == 1 {
+		x += harborColW / 2
 	}
-	return flush
-}()
+	ref := harborLabels[at]
+	return harborCrate{
+		X:     x,
+		Y:     harborH - (tier+1)*harborTierH + (harborTierH - harborBoxH),
+		Ref:   ref,
+		Code:  harborCodes[ref],
+		Tone:  (col*3 + tier*2 + col/3) % 4,
+		Ink:   ref == "your-app",
+		Depth: harborFront[at],
+	}
+}
 
 func harborTone(tone int) (base, over string) {
 	switch tone {

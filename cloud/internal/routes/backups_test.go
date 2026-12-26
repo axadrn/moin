@@ -38,7 +38,7 @@ func TestBackupRoundTrip(t *testing.T) {
 	mails := &outbox{}
 	server := httptest.NewUnstartedServer(nil)
 	appURL := "http://" + server.Listener.Addr().String()
-	cloud := handler.NewCloud(store, service.NewCloud(store, service.NewCounts(database), mails, appURL), mails, service.NewGitHub("", "", "", ""), appURL, false)
+	cloud := handler.NewCloud(store, service.NewCloud(store, service.NewCounts(database), mails), mails, service.NewGitHub("", "", "", ""), appURL, false)
 	cloud.Backups = service.NewBackups(store, service.NewBucket(endpoint, "backups-test", "test", "test"), mails)
 	site := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: appURL}}, cloud)
 	server.Config.Handler = site
@@ -68,8 +68,13 @@ func TestBackupRoundTrip(t *testing.T) {
 
 	request, _ := http.NewRequest(http.MethodPut, upload.URL, bytes.NewReader(body))
 	request.Header.Set("If-None-Match", "*")
-	if response, err := http.DefaultClient.Do(request); err != nil || response.StatusCode != http.StatusOK {
-		t.Fatalf("upload: %v %v", err, response.Status)
+	putResp, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatalf("upload: %v", err)
+	}
+	defer putResp.Body.Close()
+	if putResp.StatusCode != http.StatusOK {
+		t.Fatalf("upload: %s", putResp.Status)
 	}
 	postJSON(t, http.DefaultClient, server.URL+"/api/backups/"+upload.ID+"/done", token, nil, http.StatusNoContent, nil)
 

@@ -21,11 +21,11 @@ func TestBackupMongo(t *testing.T) {
 		"mongo:8":             {"image": "mongo:8", "environment": login},
 		"mongo:8 replica set": {"image": "mongo:8", "command": []string{"mongod", "--replSet", "rs0"}},
 	} {
-		t.Run(name, func(t *testing.T) { testBackupMongo(t, db) })
+		t.Run(name, func(t *testing.T) { testBackupMongo(t, db, strings.Contains(name, "replica set")) })
 	}
 }
 
-func testBackupMongo(t *testing.T, db map[string]any) {
+func testBackupMongo(t *testing.T, db map[string]any, replicaSet bool) {
 	app := fmt.Sprintf("bk-mongo-%d", time.Now().UnixNano()%1e6)
 	compose := map[string]any{"services": map[string]any{
 		"web": map[string]any{"image": "alpine:latest", "command": []string{"sleep", "infinity"}, "init": true},
@@ -40,6 +40,9 @@ func testBackupMongo(t *testing.T, db map[string]any) {
 	}
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got, err := target.hasOplog(test.ctx); err != nil || got != replicaSet {
+		t.Fatalf("hasOplog = (%v, %v), want (%v, nil)", got, err, replicaSet)
 	}
 	js := func(script string) string {
 		t.Helper()
@@ -74,7 +77,11 @@ db.getSiblingDB("wiki").pages.insertOne({title: "home"});`)
 	if from.size == 0 {
 		t.Fatal("the backup carries no note of its size")
 	}
-	unzipped, err := gzip.NewReader(from.backup)
+	gotOplog, rest := mongoArchiveHasOplog(from.backup)
+	if gotOplog != replicaSet {
+		t.Fatalf("archive has oplog = %v, want %v", gotOplog, replicaSet)
+	}
+	unzipped, err := gzip.NewReader(rest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +131,11 @@ print(shop.notes.findOne({_id: 1}).picture.toString("base64"), shop.notes.getInd
 	}
 
 	for _, step := range []string{"before", "halfway"} {
-		if _, err := test.b.apps.stopServices(test.ctx, app, test.b.otherServices(app, "db")...); err != nil {
+		others, err := test.b.otherServices(app, "db")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := test.b.apps.stopServices(test.ctx, app, others...); err != nil {
 			t.Fatal(err)
 		}
 		mark := test.killed()

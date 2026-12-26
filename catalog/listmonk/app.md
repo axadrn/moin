@@ -11,4 +11,4 @@ login: "Sign in as admin with the password in ADMIN_PASSWORD, shown once when yo
 logo: https://github.com/knadh/listmonk/blob/HEAD/static/public/static/logo.svg
 ---
 
-Send campaigns and transactional mail through any SMTP server or provider, with templates, analytics and subscriber management. Your lists stay in your own Postgres.
+Send newsletters and automatic emails (like sign-ups and receipts) through any email provider or SMTP server, with templates, stats and subscriber lists. Your lists stay in your own Postgres.

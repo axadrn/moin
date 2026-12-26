@@ -34,19 +34,8 @@ func ReadRoadmap(files fs.FS) (model.Roadmap, error) {
 		case strings.HasPrefix(line, "## "):
 			roadmap.Sections = append(roadmap.Sections, model.RoadmapSection{Title: strings.TrimPrefix(line, "## ")})
 		case strings.HasPrefix(line, "- ") && len(roadmap.Sections) > 0:
-			parts := roadmapEntry.FindStringSubmatch(line)
-			entry := model.RoadmapEntry{Name: InlineMarkdown(parts[1])}
-			text := parts[2]
-			if link := roadmapLink.FindStringSubmatch(text); link != nil && !strings.Contains(text[:len(text)-len(link[0])], "](") {
-				entry.Href = link[1]
-				text = text[:len(text)-len(link[0])]
-			}
-			if entry.Name != "" {
-				text = capitalize(text)
-			}
-			entry.Text = InlineMarkdown(text)
 			section := &roadmap.Sections[len(roadmap.Sections)-1]
-			section.Entries = append(section.Entries, entry)
+			section.Entries = append(section.Entries, parseRoadmapEntry(line))
 		case len(roadmap.Sections) == 0:
 			lead = append(lead, line)
 		default:
@@ -55,6 +44,21 @@ func ReadRoadmap(files fs.FS) (model.Roadmap, error) {
 	}
 	roadmap.Lead = strings.Join(lead, " ")
 	return roadmap, nil
+}
+
+func parseRoadmapEntry(line string) model.RoadmapEntry {
+	parts := roadmapEntry.FindStringSubmatch(line)
+	entry := model.RoadmapEntry{Name: InlineMarkdown(parts[1])}
+	text := parts[2]
+	if link := roadmapLink.FindStringSubmatch(text); link != nil && !strings.Contains(text[:len(text)-len(link[0])], "](") {
+		entry.Href = link[1]
+		text = text[:len(text)-len(link[0])]
+	}
+	if entry.Name != "" {
+		text = capitalize(text)
+	}
+	entry.Text = InlineMarkdown(text)
+	return entry
 }
 
 func capitalize(text string) string {

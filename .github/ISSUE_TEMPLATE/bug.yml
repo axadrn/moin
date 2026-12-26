@@ -1,0 +1,38 @@
+name: Bug report
+description: Report something that broke or acted wrong.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One bug per issue. Never post passwords, tokens, customer data, or private code.
+        Report a security problem privately via Security Advisories.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: Explain clearly what went wrong, including any error message.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Smallest set of commands or clicks that triggers the bug.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: moin version
+      description: Output of `moin version` (and OS or server version if relevant).
+      placeholder: v1.0.0
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What should have happened instead?
+    validations:
+      required: true

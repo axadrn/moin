@@ -13,8 +13,13 @@ func TestChangeKeepsEveryChange(t *testing.T) {
 	for i := range 20 {
 		wg.Go(func() {
 			a := newApps(dir)
-			defer a.lock("shop")()
-			err := a.change("shop", func(state *App) error {
+			unlock, err := a.lockApp("shop")
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer unlock()
+			err = a.change("shop", func(state *App) error {
 				state.Images = append(state.Images, fmt.Sprintf("image:%d", i))
 				return nil
 			})

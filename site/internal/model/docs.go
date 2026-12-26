@@ -20,6 +20,29 @@ func (p *DocPage) NavLabel() string {
 	return p.Title
 }
 
+func (p *DocPage) URL() string {
+	if p == nil {
+		return "/docs"
+	}
+	switch p.Slug {
+	case "", "introduction":
+		return "/docs"
+	case "basics/introduction":
+		return "/docs/basics"
+	case "guides/introduction":
+		return "/docs/guides"
+	default:
+		return "/docs/" + p.Slug
+	}
+}
+
+func (p *DocPage) MarkdownURL() string {
+	if p == nil || p.Slug == "" {
+		return "/docs.md"
+	}
+	return "/docs/" + p.Slug + ".md"
+}
+
 type DocHeading struct {
 	ID    string
 	Text  string

@@ -112,7 +112,7 @@ func TestServerKey(t *testing.T) {
 	}
 }
 
-func TestBackupKeyHere(t *testing.T) {
+func TestBackupKeyOnServer(t *testing.T) {
 	useConfig(t, "name: prod\nbucket:\n  bucket: b\n  access_key: k\n  secret_key: s\n")
 	needs := func() string {
 		config, _ := LoadConfig()
@@ -127,28 +127,28 @@ func TestBackupKeyHere(t *testing.T) {
 	}
 	yours, _ := age.GenerateHybridIdentity()
 	public := yours.Recipient().String()
-	if err := SetBackupKeyHere("age1nope"); err == nil {
+	if err := SetBackupKeyOnServer("age1nope"); err == nil {
 		t.Fatal("kept a key that is none")
 	}
-	if err := SetBackupKeyHere(public); err != nil {
+	if err := SetBackupKeyOnServer(public); err != nil {
 		t.Fatal(err)
 	}
-	if key, err := BackupKeyHere(); err != nil || key.Public != public || key.Confirmed || !strings.Contains(needs(), "backup confirm --server prod") {
+	if key, err := BackupKeyOnServer(); err != nil || key.Public != public || key.Confirmed || !strings.Contains(needs(), "backup confirm --server prod") {
 		t.Fatalf("a new key: %+v %v %q", key, err, needs())
 	}
 	other, _ := age.GenerateHybridIdentity()
-	if err := ConfirmBackupKeyHere(other.Recipient().String()); err == nil {
+	if err := ConfirmBackupKeyOnServer(other.Recipient().String()); err == nil {
 		t.Fatal("confirmed another key")
 	}
-	if err := ConfirmBackupKeyHere(public); err != nil {
+	if err := ConfirmBackupKeyOnServer(public); err != nil {
 		t.Fatal(err)
 	}
-	SetBackupKeyHere(public)
-	if key, _ := BackupKeyHere(); !key.Confirmed || needs() != "" {
+	SetBackupKeyOnServer(public)
+	if key, _ := BackupKeyOnServer(); !key.Confirmed || needs() != "" {
 		t.Fatalf("confirmed: %+v %q", key, needs())
 	}
-	SetBackupKeyHere(other.Recipient().String())
-	if key, _ := BackupKeyHere(); key.Confirmed {
+	SetBackupKeyOnServer(other.Recipient().String())
+	if key, _ := BackupKeyOnServer(); key.Confirmed {
 		t.Fatal("a new key is confirmed")
 	}
 	if got := backupKeyNeeds(Config{Name: "prod"}, nil); got != nil {

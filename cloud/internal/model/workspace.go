@@ -25,14 +25,6 @@ func (w Workspace) AlertsOn(now time.Time) bool {
 	return false
 }
 
-type Session struct {
-	ID       string
-	Kind     string
-	Created  time.Time
-	LastUsed time.Time
-	This     bool
-}
-
 type Backup struct {
 	ID          string    `json:"id"`
 	WorkspaceID string    `json:"-"`

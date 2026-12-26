@@ -11,16 +11,8 @@ func TestSendWantsHTTPS(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "https://") {
 		t.Errorf("err = %v, want https asked for", err)
 	}
-}
-
-func TestPlainHTTP(t *testing.T) {
-	for host, want := range map[string]bool{
-		"localhost": true, "127.0.0.1": true, "::1": true,
-		"100.64.0.1": false, "10.0.0.5": false, "203.0.113.7": false, "fd7a:115c:a1e0::1": false,
-		"": false,
-	} {
-		if got := PlainHTTP(host); got != want {
-			t.Errorf("PlainHTTP(%q) = %v, want %v", host, got, want)
-		}
+	err = Send(context.Background(), "https:///missing-host", "secret", Report{Server: "prod"})
+	if err == nil || !strings.Contains(err.Error(), "not a valid URL") {
+		t.Errorf("err = %v, want invalid URL error", err)
 	}
 }

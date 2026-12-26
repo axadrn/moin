@@ -23,6 +23,10 @@ func runWeb(ctx context.Context, c *Call) error {
 	if err != nil {
 		return err
 	}
+	bucket := func(ctx context.Context, server string) (daemon.BucketCheck, *daemon.BackupKey, error) {
+		each, err := loadServerBackups(ctx, server)
+		return each.BucketCheck, each.BackupKey, err
+	}
 	return web.Run(ctx, model.Options{
 		Binary:      binary,
 		Commands:    cliCommands(),
@@ -31,14 +35,9 @@ func runWeb(ctx context.Context, c *Call) error {
 		NoOpen:      c.On("no-open"),
 		Stdout:      c.Stdout,
 		Status:      quietStatus,
-		Bucket:      webBucket,
+		Bucket:      bucket,
 		Backups:     tuiBackups,
 		Unreachable: unreachable,
 		Check:       checkLine,
 	})
-}
-
-func webBucket(ctx context.Context, server string) (daemon.BucketCheck, *daemon.BackupKey, error) {
-	each, err := loadServerBackups(ctx, server)
-	return each.BucketCheck, each.BackupKey, err
 }

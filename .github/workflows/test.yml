@@ -64,10 +64,16 @@ jobs:
           grep -- '--- PASS: TestBackupRoundTrip' "$RUNNER_TEMP/backups-cloud.log"
           grep -- '--- PASS: TestPrune' "$RUNNER_TEMP/backups-cloud.log"
 
-      - name: Test that no env value leaks
+      - name: Test Docker safety
         run: |
-          go test -tags docker -run '^TestNoEnvValueLeaks$' -v ./internal/daemon/ > "$RUNNER_TEMP/leak.log" 2>&1 || { cat "$RUNNER_TEMP/leak.log"; exit 1; }
-          grep -- '--- PASS: TestNoEnvValueLeaks' "$RUNNER_TEMP/leak.log"
+          go test -tags docker -count=1 -run '^(TestNoEnvValueLeaks|TestAppRoomRefused|TestEnvFileOutsideSource|TestEnvFileOfTheServer|TestBuildTagsRefused|TestEnvNeverReachesDocker|TestAppPassword)$' -v ./internal/daemon/ > "$RUNNER_TEMP/docker-safety.log" 2>&1 || { cat "$RUNNER_TEMP/docker-safety.log"; exit 1; }
+          grep -- '--- PASS: TestNoEnvValueLeaks' "$RUNNER_TEMP/docker-safety.log"
+          grep -- '--- PASS: TestAppRoomRefused' "$RUNNER_TEMP/docker-safety.log"
+          grep -- '--- PASS: TestEnvFileOutsideSource' "$RUNNER_TEMP/docker-safety.log"
+          grep -- '--- PASS: TestEnvFileOfTheServer' "$RUNNER_TEMP/docker-safety.log"
+          grep -- '--- PASS: TestBuildTagsRefused' "$RUNNER_TEMP/docker-safety.log"
+          grep -- '--- PASS: TestEnvNeverReachesDocker' "$RUNNER_TEMP/docker-safety.log"
+          grep -- '--- PASS: TestAppPassword' "$RUNNER_TEMP/docker-safety.log"
 
   databases:
     runs-on: ubuntu-24.04
@@ -84,7 +90,8 @@ jobs:
             exit 0
           fi
           git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
-          if git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -qE '^(internal/daemon/(backup|here_backups|sql)|protocol/|cloud/internal/service/(backup|bucket)|go\.(mod|sum)$|\.github/workflows/test\.yml$)'; then
+          changed=$(git diff --name-only "origin/${{ github.base_ref }}" HEAD)
+          if grep -qE '^(internal/daemon/(backup|cloud_backup|on_server_backups|sql|postgres|bucket|apps_databases)|protocol/|cloud/internal/service/(backup|bucket)|go\.(mod|sum)$|\.github/workflows/test\.yml$)' <<< "$changed"; then
             echo "run=true" >> "$GITHUB_OUTPUT"
           else
             echo "run=false" >> "$GITHUB_OUTPUT"
@@ -113,6 +120,7 @@ jobs:
           grep -- '--- PASS: TestBackupSQLite' "$RUNNER_TEMP/backups.log"
           grep -- '--- PASS: TestBackupBeforeCatalogUpdate' "$RUNNER_TEMP/backups.log"
           grep -- '--- PASS: TestBackupPostgres' "$RUNNER_TEMP/backups.log"
+          grep -- '--- PASS: TestBackupMirror' "$RUNNER_TEMP/backups.log"
           grep -- '--- PASS: TestBackupMySQL' "$RUNNER_TEMP/backups.log"
           grep -- '--- PASS: TestBackupMongo' "$RUNNER_TEMP/backups.log"
           grep -- '--- PASS: TestBackupClickhouse' "$RUNNER_TEMP/backups.log"

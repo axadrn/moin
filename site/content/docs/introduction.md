@@ -1,33 +1,33 @@
 ---
 title: "Introduction"
 nav: "Introduction"
-description: "One Go binary to deploy apps to your own server over SSH, with encrypted daily-tested backups and optional uptime and silence alerts."
+description: "Put your app on your own server over SSH, with locked backups tested every day and optional alerts."
 group: "Docs"
 order: 0
 ---
 
-moin is one open source Go binary that deploys your apps to your own Linux server over SSH. There is no web dashboard holding SSH keys to your servers, no agent listening on an admin port, and no lock-in.
+moin puts your app on your own server. You type one command and your app is live. It is free and open source.
 
-Everything on your laptop (the CLI, the 5-tab terminal UI, and the local `127.0.0.1` web UI) drives your servers over SSH with your own key. On your server, `moin` builds and runs plain Docker Compose apps, encrypts every database backup, and restores one every day to prove it works.
+You run moin on your laptop over SSH. There is no web dashboard holding your keys, no control panel on your server, and no lock-in.
 
 ## How moin works
 
-- **One binary, two places.** On your laptop it is the CLI, TUI, and local web UI. On your server it runs deploys and a small daemon for backups, restore checks, and reports.
-- **Commands go one way.** Your computer connects to your server over SSH. Nothing external can command your server.
-- **Proven backups.** SQLite, Postgres, MySQL, MariaDB, MongoDB, and ClickHouse are detected automatically, encrypted with post-quantum age, uploaded to your bucket, and test-restored every day.
-- **Optional moin cloud.** Connect [moin cloud](/docs/cloud) when you want 1-minute uptime checks, silence alerts, and un-deletable off-site backups.
+- **One program, two places.** On your computer: commands in your terminal, an interactive terminal screen, and a local web page on `127.0.0.1`. On your server: deploys plus a small background program (`moin daemon`) for backups, daily restore checks, and reports.
+- **Only you give commands.** Commands go one way over SSH. moin cloud can't command your server.
+- **Backups that work.** moin backs up your databases (SQLite, Postgres, MySQL, MariaDB, MongoDB, ClickHouse) and optional [app files](/docs/backups#app-files), locks every copy, and restore-tests one every day.
+- **moin cloud is optional.** Add [moin cloud](/docs/cloud) for 1-minute uptime checks, server offline alerts, public status pages, cron heartbeats, and un-deletable off-site backups.
 
 ## Reading map
 
-- [Quickstart](/docs/getting-started): go from a fresh server to a live HTTPS app in two minutes.
-- [CLI, TUI & Web UI](/docs/interfaces): choose between the CLI, the 5-tab TUI, and the local `127.0.0.1` web UI.
-- [Deploy](/docs/deploy): six ways to deploy, custom domains, env vars, rollbacks, logs, and Compose export.
-- [Backups](/docs/backups): scheduled encrypted backups, daily restore checks, and full server recovery.
-- [Security](/docs/security): closing public SSH with Tailscale, Cloudflare Tunnel, nftables, and secret storage.
-- [CLI Reference](/docs/cli): every command, flag, and `--json` output for scripts and AI agents.
+- [Quickstart](/docs/getting-started): fresh server to live HTTPS app in two minutes.
+- [CLI, TUI & Web UI](/docs/interfaces): terminal commands, interactive terminal screen, and local `127.0.0.1` web page.
+- [Deploy](/docs/deploy): six ways to deploy, domains, env vars, rollbacks, logs, and Compose export.
+- [Backups](/docs/backups): databases, app files, daily restore tests, and full server recovery.
+- [Security](/docs/security): Tailscale SSH, Cloudflare Tunnel, nftables, and secrets.
+- [CLI Reference](/docs/cli): every command, flag, and `--json` for scripts and AI agents.
 
-## More sections
+## More
 
-- **New to servers?** Read [Basics](/docs/basics) for plain-English server fundamentals with zero jargon.
-- **Deploying a framework?** Follow [Guides](/docs/guides) for step-by-step walkthroughs on your own server.
-- **Want ready-to-run open source apps?** See the [Catalog](/docs/catalog) to deploy Umami, n8n, Grafana, Vaultwarden, and more in one command.
+- **New to servers?** Read [Basics](/docs/basics) for plain-English server fundamentals.
+- **Deploying a framework?** Follow [Guides](/docs/guides) for step-by-step walkthroughs.
+- **Ready-to-run apps?** Browse the [Catalog](/docs/catalog) for Umami, n8n, Grafana, Vaultwarden, and more.

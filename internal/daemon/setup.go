@@ -24,7 +24,7 @@ RestartSec=2
 WantedBy=multi-user.target
 `
 
-func SetUpHere(ctx context.Context, name string) error {
+func SetUpOnServer(ctx context.Context, name string) error {
 	if err := checkDocker(ctx); err != nil {
 		return err
 	}

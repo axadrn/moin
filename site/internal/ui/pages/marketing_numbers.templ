@@ -37,7 +37,7 @@ func numberRows(t model.Totals) []numberRow {
 templ homeNumbers(n HomeNumbers) {
 	{{ rows := numberRows(n.Totals) }}
 	<section id="numbers" class="moin-band">
-		@components.BandHead(components.BandHeadProps{Title: "Counted. Not guessed.", Line: "No telemetry. These are all the numbers we have."})
+		@components.BandHead(components.BandHeadProps{Title: "Counted. Not guessed.", Line: "No tracking. Nothing else is counted."})
 		if n.Sample {
 			<div class="moin-row" data-center>
 				@components.Chip("Sample data · development only")
@@ -51,7 +51,7 @@ templ homeNumbers(n HomeNumbers) {
 			}
 			if n.Downloads > 0 {
 				@components.Stat(components.StatProps{Label: "Downloads", Value: human.Count(n.Downloads)}) {
-					Of every release. Ours included.
+					Of every release. Test runs included.
 				}
 			}
 			if n.Totals.Servers > 0 {

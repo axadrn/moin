@@ -9,7 +9,6 @@ import (
 	"maps"
 	"net"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -24,15 +23,20 @@ import (
 )
 
 const (
-	maxApps       = 100
-	maxDomains    = 50
-	maxDatabases  = 20
-	maxChecks     = 50
-	maxAlerts     = 10
-	maxAlertField = 2000
-	maxError      = 200
-	maxProblems   = 50
+	maxWorkspaceServers = 200
+	maxWorkspaceDomains = 500
+	maxApps             = 100
+	maxDomains          = 50
+	maxDatabases        = 20
+	maxChecks           = 50
+	maxAlerts           = 10
+	maxAlertField       = 2000
+	maxError            = 200
+	maxProblems         = 50
+	sendPassTimeout     = 10 * time.Second
 )
+
+var ErrBadReport = errors.New("bad report")
 
 const oldestReport = "v1.0.0-beta.51"
 
@@ -40,16 +44,16 @@ type WorkspaceCloud struct {
 	Send         func(context.Context, alert.Destination, alert.Message) error
 	SendReported func(context.Context, alert.Destination, alert.Message) error
 
-	servers   []string
-	alerts    []alert.Destination
-	started   time.Time
-	db        *sql.DB
-	workspace string
+	servers     []string
+	alerts      []alert.Destination
+	started     time.Time
+	db          *sql.DB
+	workspace   string
+	sendTimeout time.Duration
 
-	mu     sync.Mutex
-	state  *state
-	latest string
-	dirty  bool
+	mu    sync.Mutex
+	state *state
+	dirty bool
 }
 
 func NewWorkspaceCloud(servers []string, alerts []alert.Destination, db *sql.DB, workspace string) (*WorkspaceCloud, error) {
@@ -74,10 +78,6 @@ func newAt(servers []string, alerts []alert.Destination, db *sql.DB, workspace s
 	}, nil
 }
 
-func connectLine(server string) string {
-	return build.Name + " cloud connect --server " + server
-}
-
 func tooOld(version string) bool {
 	return build.NewerVersion(oldestReport, version)
 }
@@ -97,12 +97,6 @@ func (w *WorkspaceCloud) SetServers(servers []string) {
 	w.dirty = true
 }
 
-func (w *WorkspaceCloud) SetLatest(version string) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.latest = version
-}
-
 func (w *WorkspaceCloud) Last(server string) (report.Report, time.Time, bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -115,16 +109,19 @@ func (w *WorkspaceCloud) Last(server string) (report.Report, time.Time, bool) {
 
 func (w *WorkspaceCloud) Receive(server string, r report.Report) error {
 	if r.Server != server {
-		return fmt.Errorf("this token is for server %s", server)
+		return fmt.Errorf("%w: this token is for server %s", ErrBadReport, server)
 	}
 	r = trimOld(r)
 	if err := checkReport(&r); err != nil {
-		return err
+		return fmt.Errorf("%w: %w", ErrBadReport, err)
 	}
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if !slices.Contains(w.servers, server) {
-		return fmt.Errorf("%s is not a server of this workspace", server)
+		return fmt.Errorf("%w: %s is not a server of this workspace", ErrBadReport, server)
+	}
+	if w.state.Servers[server] == nil && len(w.state.Servers) >= maxWorkspaceServers {
+		return fmt.Errorf("%w: at most %d servers per workspace", ErrBadReport, maxWorkspaceServers)
 	}
 	w.state.receive(server, r, time.Now())
 	w.state.forgetUnsent(w.alerts)
@@ -154,7 +151,25 @@ func (w *WorkspaceCloud) Tick(ctx context.Context) {
 	w.dirty = w.dirty || len(alerts) > 0
 }
 
+func (w *WorkspaceCloud) AlertAll(m alert.Message) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	slog.Info("alert", "event", m.Event, "title", m.Title)
+	for _, d := range w.state.allDestinations(w.alerts) {
+		w.state.Unsent = append(w.state.Unsent, unsent{To: d, Message: m})
+	}
+}
+
 func (w *WorkspaceCloud) sendAll(ctx context.Context, todo []unsent) []unsent {
+	if len(todo) == 0 {
+		return nil
+	}
+	timeout := w.sendTimeout
+	if timeout <= 0 {
+		timeout = sendPassTimeout
+	}
+	sendCtx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	var destinations []alert.Destination
 	alerts := map[alert.Destination][]unsent{}
 	for _, u := range todo {
@@ -166,7 +181,7 @@ func (w *WorkspaceCloud) sendAll(ctx context.Context, todo []unsent) []unsent {
 	failed := make([][]unsent, len(destinations))
 	var wait sync.WaitGroup
 	for i, to := range destinations {
-		wait.Go(func() { failed[i] = w.sendInOrder(ctx, alerts[to]) })
+		wait.Go(func() { failed[i] = w.sendInOrder(sendCtx, alerts[to]) })
 	}
 	wait.Wait()
 	return slices.Concat(failed...)
@@ -174,19 +189,22 @@ func (w *WorkspaceCloud) sendAll(ctx context.Context, todo []unsent) []unsent {
 
 func (w *WorkspaceCloud) sendInOrder(ctx context.Context, alerts []unsent) []unsent {
 	for i, u := range alerts {
-		if err := w.send(ctx, u); err != nil {
+		var err error
+		if slices.Contains(w.alerts, u.To) {
+			err = w.Send(ctx, u.To, u.Message)
+		} else {
+			err = w.SendReported(ctx, u.To, u.Message)
+		}
+		if errors.Is(err, ErrBounced) {
+			slog.Warn("alert dropped, address bounced", "kind", u.To.Kind, "title", u.Message.Title, "error", err)
+			continue
+		}
+		if err != nil {
 			slog.Error("alert not sent, trying again soon", "kind", u.To.Kind, "title", u.Message.Title, "error", err)
 			return alerts[i:]
 		}
 	}
 	return nil
-}
-
-func (w *WorkspaceCloud) send(ctx context.Context, u unsent) error {
-	if slices.Contains(w.alerts, u.To) {
-		return w.Send(ctx, u.To, u.Message)
-	}
-	return w.SendReported(ctx, u.To, u.Message)
 }
 
 var public = alert.NewSender(RefusePrivate)
@@ -199,13 +217,7 @@ func SendPublic(ctx context.Context, d alert.Destination, m alert.Message) error
 }
 
 func (w *WorkspaceCloud) Visit(ctx context.Context, visitor *Visitor) {
-	w.mu.Lock()
-	names := slices.Sorted(maps.Keys(w.state.Domains))
-	servers := make([]string, len(names))
-	for i, name := range names {
-		servers[i] = w.state.Domains[name].Server
-	}
-	w.mu.Unlock()
+	names, servers := w.domainTargets()
 	codes, reasons, statusCodes := make([]string, len(names)), make([]string, len(names)), make([]int, len(names))
 	var wait sync.WaitGroup
 	for i, name := range names {
@@ -216,7 +228,7 @@ func (w *WorkspaceCloud) Visit(ctx context.Context, visitor *Visitor) {
 		return
 	}
 	online := true
-	if serverAllFailed(servers, codes, reasons) {
+	if anyServerAllFailed(servers, codes, reasons) {
 		online = visitor.Online(ctx)
 		if ctx.Err() != nil {
 			return
@@ -225,7 +237,24 @@ func (w *WorkspaceCloud) Visit(ctx context.Context, visitor *Visitor) {
 			slog.Warn("skipping failed domain checks, outbound network unreachable")
 		}
 	}
-	now := time.Now()
+	w.recordVisits(names, codes, reasons, statusCodes, online, time.Now())
+}
+
+func (w *WorkspaceCloud) domainTargets() (names, servers []string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	names = slices.Sorted(maps.Keys(w.state.Domains))
+	if len(names) > maxWorkspaceDomains {
+		names = names[:maxWorkspaceDomains]
+	}
+	servers = make([]string, len(names))
+	for i, name := range names {
+		servers[i] = w.state.Domains[name].Server
+	}
+	return names, servers
+}
+
+func (w *WorkspaceCloud) recordVisits(names, codes, reasons []string, statusCodes []int, online bool, now time.Time) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for i, name := range names {
@@ -240,16 +269,13 @@ func (w *WorkspaceCloud) Visit(ctx context.Context, visitor *Visitor) {
 	}
 }
 
-func serverAllFailed(servers, codes, reasons []string) bool {
-	seen := map[string]bool{}
+func anyServerAllFailed(servers, codes, reasons []string) bool {
+	anyUp := make(map[string]bool, len(servers))
 	for i, srv := range servers {
-		if codes[i] == "" && reasons[i] == "" {
-			seen[srv] = true
-		} else if !seen[srv] {
-			seen[srv] = false
-		}
+		up := codes[i] == "" && reasons[i] == ""
+		anyUp[srv] = anyUp[srv] || up
 	}
-	for _, up := range seen {
+	for _, up := range anyUp {
 		if !up {
 			return true
 		}
@@ -269,8 +295,6 @@ func (w *WorkspaceCloud) Save() error {
 	w.dirty = false
 	return nil
 }
-
-var hostname = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 
 func checkReport(r *report.Report) error {
 	if len(r.Apps) > maxApps {
@@ -299,31 +323,44 @@ func checkReport(r *report.Report) error {
 	}
 	r.Alerts = slices.DeleteFunc(r.Alerts, func(d report.Alert) bool { return !sendable(d) })
 	for i := range r.Apps {
-		app := &r.Apps[i]
-		if err := protocol.CheckName(app.Name); err != nil {
+		if err := checkAppReport(&r.Apps[i]); err != nil {
 			return err
 		}
-		if len(app.Domains) > maxDomains || len(app.Databases) > maxDatabases {
-			return fmt.Errorf("%s has more than %d domains or %d databases", app.Name, maxDomains, maxDatabases)
+	}
+	return nil
+}
+
+func checkAppReport(app *report.App) error {
+	if err := protocol.CheckName(app.Name); err != nil {
+		return err
+	}
+	app.Origin = clip(app.Origin, maxError)
+	if len(app.Domains) > maxDomains || len(app.Databases) > maxDatabases {
+		return fmt.Errorf("%s has more than %d domains or %d databases", app.Name, maxDomains, maxDatabases)
+	}
+	for _, d := range app.Domains {
+		if !protocol.ValidDomain(d) {
+			return fmt.Errorf("%q of %s is not a plain domain name", d, app.Name)
 		}
-		for _, d := range app.Domains {
-			if len(d) > 253 || !hostname.MatchString(d) || net.ParseIP(d) != nil {
-				return fmt.Errorf("%q of %s is not a plain domain name", d, app.Name)
-			}
+	}
+	for j := range app.Databases {
+		if err := checkDatabaseReport(app.Name, &app.Databases[j]); err != nil {
+			return err
 		}
-		for j := range app.Databases {
-			db := &app.Databases[j]
-			if db.Name == "" || len(db.Name) > 200 || !utf8.ValidString(db.Name) || strings.ContainsFunc(db.Name, unicode.IsControl) {
-				return fmt.Errorf("%q of %s is not a database name", db.Name, app.Name)
-			}
-			db.Error = clip(db.Error, maxError)
-			if len(db.Checks) > maxChecks {
-				return fmt.Errorf("%s of %s has more than %d checks", db.Name, app.Name, maxChecks)
-			}
-			for k := range db.Checks {
-				db.Checks[k].Error = clip(db.Checks[k].Error, maxError)
-			}
-		}
+	}
+	return nil
+}
+
+func checkDatabaseReport(appName string, db *report.Database) error {
+	if db.Name == "" || len(db.Name) > 200 || !utf8.ValidString(db.Name) || strings.ContainsFunc(db.Name, unicode.IsControl) {
+		return fmt.Errorf("%q of %s is not a database name", db.Name, appName)
+	}
+	db.Error = clip(db.Error, maxError)
+	if len(db.Checks) > maxChecks {
+		return fmt.Errorf("%s of %s has more than %d checks", db.Name, appName, maxChecks)
+	}
+	for k := range db.Checks {
+		db.Checks[k].Error = clip(db.Checks[k].Error, maxError)
 	}
 	return nil
 }

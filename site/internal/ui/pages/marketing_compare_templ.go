@@ -9,7 +9,12 @@ package pages
 import "github.com/a-h/templ"
 import templruntime "github.com/a-h/templ/runtime"
 
-import "github.com/axadrn/moin/internal/ui/components"
+import (
+	"strconv"
+
+	"github.com/axadrn/moin/internal/ui/components"
+	"github.com/axadrn/moin/site/internal/model"
+)
 
 func HomeCompare() templ.Component {
 	return templruntime.GeneratedTemplate(func(templ_7745c5c3_Input templruntime.GeneratedComponentInput) (templ_7745c5c3_Err error) {
@@ -32,7 +37,7 @@ func HomeCompare() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Title: "Next to the others.", Line: "Security and backups, fact by fact, from each tool's own docs."}).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Title: "See what the others skip.", Line: "From their own docs and code."}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -40,7 +45,7 @@ func HomeCompare() templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = components.More(components.MoreProps{Href: "/compare", Text: "Every fact with its source"}).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = components.More(components.MoreProps{Href: "/compare", Text: "See all " + strconv.Itoa(len(model.CompareRows)) + " facts with sources"}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

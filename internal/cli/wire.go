@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"syscall"
@@ -48,6 +49,11 @@ func (w *wire) ask(part terminal.Part) error {
 	var answer terminal.Answer
 	if err := w.answers.Decode(&answer); err != nil {
 		return err
+	}
+	if p, ok := part.(*terminal.Picker); ok && !answer.Stopped {
+		if answer.Picked < 1 || answer.Picked > len(p.Choices) {
+			return fmt.Errorf("choice %d is out of range", answer.Picked)
+		}
 	}
 	part.Take(answer)
 	if answer.Stopped {

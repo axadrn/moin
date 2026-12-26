@@ -11,8 +11,6 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
-
-	"github.com/axadrn/moin/protocol"
 )
 
 const proxyService = "proxy"
@@ -23,7 +21,7 @@ type Compose struct {
 	Compose string `json:"compose"`
 }
 
-func ComposeHere(dir, app string) (Compose, error) {
+func ComposeOnServer(dir, app string) (Compose, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
 		return Compose{}, err
@@ -58,7 +56,8 @@ func (a *apps) composeFile(app string, number int) (string, error) {
 	if detected.Kind == "railpack" {
 		delete(config, "secrets")
 	}
-	routes := exportRoutes(app, config, detected)
+	detected.Instant = ""
+	routes := appRoutes(app, detected, services, nil, nil)
 	config = takeAlong(config, a.serverPaths(app)).(map[string]any)
 	held, err := a.secretIn(app, config)
 	if err != nil {
@@ -77,24 +76,41 @@ func (a *apps) composeFile(app string, number int) (string, error) {
 const minSecret = 6
 
 func (a *apps) secretIn(app string, config map[string]any) (string, error) {
-	secrets := map[string]string{}
-	env, err := a.env(app)
+	secrets, err := a.envSecrets(app)
+	if err != nil || len(secrets) == 0 {
+		return "", err
+	}
+	scan, err := copyConfig(config)
 	if err != nil {
 		return "", err
 	}
+	stripIgnoredSecretFields(scan)
+	held := ""
+	sorted := slices.Sorted(maps.Keys(secrets))
+	walkStrings(scan, func(text string) {
+		if held == "" {
+			held = firstSecretMatch(text, sorted, secrets)
+		}
+	})
+	return held, nil
+}
+
+func (a *apps) envSecrets(app string) (map[string]string, error) {
+	env, err := a.env(app)
+	if err != nil {
+		return nil, err
+	}
+	secrets := map[string]string{}
 	for key, value := range env {
 		if len(value) >= minSecret {
 			secrets[value] = "the value of " + key
 			secrets[escape(value)] = "the value of " + key
 		}
 	}
-	if len(secrets) == 0 {
-		return "", nil
-	}
-	scan, err := copyConfig(config)
-	if err != nil {
-		return "", err
-	}
+	return secrets, nil
+}
+
+func stripIgnoredSecretFields(scan map[string]any) {
 	services, _ := scan["services"].(map[string]any)
 	for _, item := range services {
 		service, _ := item.(map[string]any)
@@ -107,16 +123,15 @@ func (a *apps) secretIn(app string, config map[string]any) (string, error) {
 		delete(build, "context")
 		delete(build, "dockerfile")
 	}
-	held := ""
-	sorted := slices.Sorted(maps.Keys(secrets))
-	walkStrings(scan, func(text string) {
-		for _, secret := range sorted {
-			if held == "" && strings.Contains(text, secret) {
-				held = secrets[secret]
-			}
+}
+
+func firstSecretMatch(text string, sorted []string, secrets map[string]string) string {
+	for _, secret := range sorted {
+		if strings.Contains(text, secret) {
+			return secrets[secret]
 		}
-	})
-	return held, nil
+	}
+	return ""
 }
 
 func walkStrings(value any, see func(string)) {
@@ -153,12 +168,6 @@ func buildAgain(app, name string, service, baseService map[string]any, railpack 
 	if len(args) == 0 {
 		delete(build, "args")
 	}
-}
-
-func exportRoutes(app string, config map[string]any, detected protocol.Detected) []routes {
-	detected.Instant = ""
-	services, _ := config["services"].(map[string]any)
-	return appRoutes(app, detected, services, nil)
 }
 
 type serverPaths struct {

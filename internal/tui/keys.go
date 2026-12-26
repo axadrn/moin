@@ -21,19 +21,20 @@ type mode struct {
 }
 
 func shortcut(index int) func(m *model, pressed string) tea.Cmd {
-	return func(m *model, _ string) tea.Cmd { return m.runLine(shortcuts[index]) }
+	return func(m *model, _ string) tea.Cmd { return m.runAction(shortcuts[index], false) }
 }
 
 var shortcuts = []string{"app logs --follow", "app restart", "app rollback", "domain", "network", "backup add", "backup restore", "app compose"}
 
 var (
-	selectKey = key{[]string{"up", "down", "k", "j"}, "↑↓ j k", "move", (*model).moveKey}
-	scrollKey = key{[]string{"up", "down", "k", "j", "pgup", "pgdown"}, "↑↓ j k pgup pgdown", "scroll", (*model).scrollKey}
-	backKey   = key{[]string{"esc", "backspace", "left", "h"}, "esc backspace ← h", "back", (*model).backKey}
-	findKey   = key{[]string{"/"}, "/", "find", (*model).findKey}
-	filterKey = key{[]string{"/"}, "/", "filter", (*model).startFilter}
-	clearKey  = key{[]string{"esc"}, "esc", "clear", (*model).clearFilterKey}
-	enterKey  = key{[]string{"enter"}, "enter", "open", (*model).enterDetail}
+	selectKey       = key{[]string{"up", "down", "k", "j"}, "↑↓ j k", "move", (*model).moveKey}
+	scrollKey       = key{[]string{"up", "down", "k", "j", "pgup", "pgdown"}, "↑↓ j k pgup pgdown", "scroll", (*model).scrollKey}
+	detailScrollKey = key{[]string{"pgup", "pgdown"}, "pgup pgdown", "scroll detail", (*model).scrollDetailKey}
+	backKey         = key{[]string{"esc", "backspace", "left", "h"}, "esc backspace ← h", "back", (*model).backKey}
+	findKey         = key{[]string{"/"}, "/", "find", (*model).findKey}
+	filterKey       = key{[]string{"/"}, "/", "filter", (*model).startFilter}
+	clearKey        = key{[]string{"esc"}, "esc", "clear", (*model).clearFilterKey}
+	enterKey        = key{[]string{"enter"}, "enter", "open", (*model).enterDetail}
 
 	tabKeys = []key{
 		{[]string{"1", "2", "3", "4", "5"}, "1 2 3 4 5", "tabs", (*model).tabKey},
@@ -42,8 +43,8 @@ var (
 	}
 
 	subTabKeys = []key{
-		{[]string{"left", "h", "["}, "← h [", "prev section", (*model).prevSubTab},
-		{[]string{"right", "l", "]"}, "→ l ]", "next section", (*model).nextSubTab},
+		{[]string{"left", "h", "["}, "← h [", "prev tab", func(m *model, _ string) tea.Cmd { return m.shiftSubTab(-1) }},
+		{[]string{"right", "l", "]"}, "→ l ]", "next tab", func(m *model, _ string) tea.Cmd { return m.shiftSubTab(1) }},
 	}
 
 	appKeys = []key{
@@ -60,108 +61,160 @@ var (
 	globalKeys = mode{"Everywhere", []key{
 		{[]string{"ctrl+k"}, "ctrl+k", "commands", func(m *model, _ string) tea.Cmd { return m.openPalette() }},
 		{[]string{"D"}, "D", "docs", (*model).openDocs},
-		{[]string{"?"}, "?", "help", func(m *model, _ string) tea.Cmd { m.help = true; m.clearOverlayHits(); return nil }},
+		{[]string{"?"}, "?", "help", func(m *model, _ string) tea.Cmd { m.help = true; m.helpScroll = 0; m.clearOverlayHits(); return nil }},
 		{[]string{"q"}, "q", "quit", func(m *model, _ string) tea.Cmd { return m.quit() }},
 	}}
-	backgroundKeys = mode{"While a change runs out of sight", []key{
-		{[]string{"w"}, "w", "watch the change", (*model).watchChange},
+	outputGlobalKeys = mode{"Everywhere", []key{
+		{[]string{"ctrl+k"}, "ctrl+k", "commands", func(m *model, _ string) tea.Cmd { return m.openPalette() }},
+		{[]string{"D"}, "D", "docs", (*model).openDocs},
+		{[]string{"?"}, "?", "help", func(m *model, _ string) tea.Cmd { m.help = true; m.helpScroll = 0; m.clearOverlayHits(); return nil }},
+		{[]string{"q"}, "q", "close", (*model).backKey},
 	}}
-	appsMode = mode{"Apps", slices.Concat([]key{
+	backgroundKeys = mode{"Running in the background", []key{
+		{[]string{"w"}, "w", "view progress", (*model).watchChange},
+	}}
+	masterBaseKeys = []key{
 		selectKey,
 		enterKey,
+		detailScrollKey,
 		filterKey,
 		clearKey,
-	}, subTabKeys, appKeys, tabKeys)}
-	serversMode = mode{"Servers", slices.Concat([]key{
-		selectKey,
-		enterKey,
-		filterKey,
-		clearKey,
-	}, subTabKeys, tabKeys)}
-	backupsMode = mode{"Backups", slices.Concat([]key{
-		selectKey,
-		enterKey,
-		filterKey,
-		clearKey,
-	}, appKeys, tabKeys)}
-	catalogMode = mode{"Catalog", slices.Concat([]key{
-		selectKey,
-		enterKey,
-		filterKey,
-		clearKey,
-	}, tabKeys)}
-	cloudMode = mode{"Cloud", slices.Concat([]key{
-		selectKey,
-		enterKey,
-		filterKey,
-		clearKey,
-	}, tabKeys)}
-	detailMode = mode{"Detail", slices.Concat([]key{
+	}
+	detailBaseKeys = []key{
 		{[]string{"up", "down", "k", "j"}, "↑↓ j k", "select", (*model).moveActionKey},
+		detailScrollKey,
 		{[]string{"enter"}, "enter", "run", (*model).runDetailAction},
 		{[]string{"esc", "backspace"}, "esc backspace", "back", (*model).backToMaster},
-	}, subTabKeys, tabKeys)}
-	readingMode  = mode{"While it reads", slices.Concat([]key{scrollKey, findKey, backKey}, appKeys)}
-	changingMode = mode{"While it changes something", []key{
+	}
+	appsMode         = mode{"Apps", slices.Concat(masterBaseKeys, subTabKeys, appKeys, tabKeys)}
+	appsEmptyMode    = mode{"Apps", slices.Concat(masterBaseKeys, subTabKeys, tabKeys)}
+	serversMode      = mode{"Servers", slices.Concat(masterBaseKeys, subTabKeys, tabKeys)}
+	backupsMode      = mode{"Backups", slices.Concat(masterBaseKeys, appKeys, tabKeys)}
+	backupsEmptyMode = mode{"Backups", slices.Concat(masterBaseKeys, tabKeys)}
+	catalogMode      = mode{"Catalog", slices.Concat(masterBaseKeys, tabKeys)}
+	cloudMode        = mode{"Cloud", slices.Concat(masterBaseKeys, tabKeys)}
+	appDetailMode    = mode{"Detail", slices.Concat(detailBaseKeys, subTabKeys, appKeys, tabKeys)}
+	backupDetailMode = mode{"Detail", slices.Concat(detailBaseKeys, appKeys, tabKeys)}
+	subTabDetailMode = mode{"Detail", slices.Concat(detailBaseKeys, subTabKeys, tabKeys)}
+	detailMode       = mode{"Detail", slices.Concat(detailBaseKeys, tabKeys)}
+	readingMode      = mode{"Output", []key{scrollKey, findKey, backKey}}
+	readingAppMode   = mode{"Output", slices.Concat([]key{scrollKey, findKey, backKey}, appKeys)}
+	changingMode     = mode{"Running", []key{
 		scrollKey,
 		findKey,
-		{[]string{"esc", "backspace", "left", "h"}, "esc backspace ← h", "back, it keeps running", (*model).backKey},
+		{[]string{"esc", "backspace", "left", "h"}, "esc backspace ← h", "hide (keeps running)", (*model).backKey},
 		{[]string{"ctrl+c"}, "ctrl+c", "stop watching", (*model).stopWatching},
 	}}
-	endedMode = mode{"After a command", slices.Concat([]key{scrollKey, findKey, backKey}, appKeys)}
-	foundMode = mode{"After a find", []key{
+	endedMode    = mode{"Finished", []key{scrollKey, findKey, backKey}}
+	endedAppMode = mode{"Finished", slices.Concat([]key{scrollKey, findKey, backKey}, appKeys)}
+	foundMode    = mode{"Search", []key{
 		scrollKey,
 		findKey,
 		{[]string{"n"}, "n", "next match", (*model).nextMatch},
-		{[]string{"esc", "backspace"}, "esc backspace", "clear the find", (*model).clearFind},
+		{[]string{"esc", "backspace"}, "esc backspace", "clear search", (*model).clearFind},
 		{[]string{"left", "h"}, "← h", "back", func(m *model, pressed string) tea.Cmd { m.clearFind(pressed); return m.backKey(pressed) }},
 	}}
-	modes = []mode{appsMode, serversMode, backupsMode, catalogMode, cloudMode, detailMode, readingMode, changingMode, endedMode, foundMode}
+	foundChangingMode = mode{"Search (running)", slices.Concat(foundMode.keys, []key{
+		{[]string{"ctrl+c"}, "ctrl+c", "stop watching", (*model).stopWatching},
+	})}
+	modes = []mode{
+		appsMode, appsEmptyMode, serversMode, backupsMode, backupsEmptyMode,
+		catalogMode, cloudMode, appDetailMode, backupDetailMode, subTabDetailMode,
+		detailMode, readingMode, readingAppMode, changingMode, endedMode, endedAppMode, foundMode, foundChangingMode,
+	}
 )
 
 func Shortcuts() []string {
 	return shortcuts
 }
 
+func (m *model) hasSelectedApp() bool {
+	_, ok := m.appStatus(m.selected)
+	return ok
+}
+
+func (m *model) hasSubTabs() bool {
+	return m.tab == appsTab || m.tab == serversTab
+}
+
+func (m *model) detailMode() mode {
+	switch {
+	case m.tab == appsTab && m.hasSelectedApp():
+		return appDetailMode
+	case m.tab == backupsTab && m.hasSelectedApp():
+		return backupDetailMode
+	case m.hasSubTabs():
+		return subTabDetailMode
+	default:
+		return detailMode
+	}
+}
+
+func (m *model) hasShownApp() bool {
+	target, ok := m.shownTarget()
+	if !ok || target.app == "" {
+		return false
+	}
+	_, exists := m.appStatus(target)
+	return exists
+}
+
+func (m *model) outputMode() mode {
+	switch {
+	case m.run.find != "" && m.run.changes():
+		return foundChangingMode
+	case m.run.find != "":
+		return foundMode
+	case m.run.ended && m.hasShownApp():
+		return endedAppMode
+	case m.run.ended:
+		return endedMode
+	case m.run.changes():
+		return changingMode
+	case m.hasShownApp():
+		return readingAppMode
+	default:
+		return readingMode
+	}
+}
+
 func (m *model) mode() mode {
 	switch {
-	case m.shown() && m.run.find != "":
-		return foundMode
-	case m.shown() && m.run.ended:
-		return endedMode
-	case m.shown() && m.run.changes():
-		return changingMode
 	case m.shown():
-		return readingMode
+		return m.outputMode()
 	case m.focusDetail:
-		return detailMode
+		return m.detailMode()
 	case m.tab == serversTab:
 		return serversMode
-	case m.tab == backupsTab:
+	case m.tab == backupsTab && m.hasSelectedApp():
 		return backupsMode
+	case m.tab == backupsTab:
+		return backupsEmptyMode
 	case m.tab == catalogTab:
 		return catalogMode
 	case m.tab == cloudTab:
 		return cloudMode
+	case m.hasSelectedApp():
+		return appsMode
+	default:
+		return appsEmptyMode
 	}
-	return appsMode
 }
 
 func (m *model) keyTables() []mode {
-	if m.background != nil {
-		return []mode{m.mode(), backgroundKeys, globalKeys}
+	global := globalKeys
+	if m.shown() && !m.run.changes() {
+		global = outputGlobalKeys
 	}
-	return []mode{m.mode(), globalKeys}
+	if m.background != nil {
+		return []mode{m.mode(), backgroundKeys, global}
+	}
+	return []mode{m.mode(), global}
 }
 
 func (m *model) pressed(pressed string) tea.Cmd {
 	if m.help {
-		m.help = false
-		m.clearOverlayHits()
-		return nil
-	}
-	if pressed == "q" && m.shown() && m.run.job.command.Reads {
-		return m.backKey(pressed)
+		return m.helpPressed(pressed)
 	}
 	for _, table := range m.keyTables() {
 		for _, each := range table.keys {
@@ -188,7 +241,17 @@ func universalFooter(width int) []string {
 	)
 }
 
-func detailFooter(width int) []string {
+func detailFooter(width int, hasSubTabs bool) []string {
+	if !hasSubTabs {
+		return terminal.KeyLines(width,
+			"↑↓", "select",
+			"enter", "run",
+			"esc", "back",
+			"ctrl+k", "commands",
+			"D", "docs",
+			"?", "help",
+		)
+	}
 	return terminal.KeyLines(width,
 		"↑↓", "select",
 		"←→", "tabs",
@@ -220,15 +283,66 @@ func (m *model) moveKey(pressed string) tea.Cmd {
 }
 
 func (m *model) scrollKey(pressed string) tea.Cmd {
-	step := map[string]int{"up": 1, "k": 1, "down": -1, "j": -1, "pgup": 10, "pgdown": -10}[pressed]
+	step := 0
+	switch pressed {
+	case "up", "k":
+		step = 1
+	case "down", "j":
+		step = -1
+	case "pgup":
+		step = 10
+	case "pgdown":
+		step = -10
+	}
 	m.run.scroll = min(max(m.run.scroll+step, 0), max(len(m.run.lines)-1, 0))
+	return nil
+}
+
+func (m *model) closeHelp() {
+	m.help = false
+	m.helpScroll = 0
+	m.clearOverlayHits()
+}
+
+func (m *model) helpPressed(pressed string) tea.Cmd {
+	switch pressed {
+	case "up", "k":
+		m.helpScroll = max(m.helpScroll-1, 0)
+	case "down", "j":
+		m.helpScroll = min(m.helpScroll+1, m.helpMax)
+	case "pgup":
+		m.helpScroll = max(m.helpScroll-10, 0)
+	case "pgdown":
+		m.helpScroll = min(m.helpScroll+10, m.helpMax)
+	case "q", "esc", "?":
+		m.closeHelp()
+	case "ctrl+c":
+		m.closeHelp()
+		return m.quit()
+	case "ctrl+k":
+		m.closeHelp()
+		return m.openPalette()
+	case "D":
+		m.closeHelp()
+		return m.openDocs(pressed)
+	}
+	return nil
+}
+
+func (m *model) scrollDetailKey(pressed string) tea.Cmd {
+	step := max(m.height/3, 4)
+	if pressed == "pgup" {
+		step = -step
+	}
+	m.detail.offset = min(max(m.detail.top+step, 0), m.detail.max)
+	m.detail.pinned = true
 	return nil
 }
 
 func (m *model) selectTab(target tab) tea.Cmd {
 	m.tab = target
 	m.focusDetail = false
-	m.actionIdx = 0
+	m.resetAction()
 	m.filter = ""
 	m.filtering = false
 	m.clearPaneHits()
@@ -315,7 +429,8 @@ func (m *model) openDocs(string) tea.Cmd {
 
 func (m *model) enterDetail(string) tea.Cmd {
 	m.focusDetail = true
-	m.clampAction()
+	m.detail = paneScroll{}
+	m.syncAction()
 	return m.askTabData()
 }
 
@@ -329,37 +444,32 @@ func (m *model) shiftSubTab(delta int) tea.Cmd {
 	case appsTab:
 		n := len(appSubTabNames)
 		m.appTab = appSubTab((int(m.appTab) + delta + n) % n)
-		m.actionIdx = 0
+		m.resetAction()
 		return m.askTabData()
 	case serversTab:
 		n := len(serverSubTabNames)
 		m.serverTab = serverSubTab((int(m.serverTab) + delta + n) % n)
-		m.actionIdx = 0
+		m.resetAction()
 		return m.askTabData()
 	default:
 		return nil
 	}
 }
 
-func (m *model) prevSubTab(string) tea.Cmd {
-	return m.shiftSubTab(-1)
-}
-
-func (m *model) nextSubTab(string) tea.Cmd {
-	return m.shiftSubTab(1)
-}
-
 func (m *model) moveActionKey(pressed string) tea.Cmd {
 	actions := m.detailActions()
 	if len(actions) == 0 {
-		m.actionIdx = 0
+		m.resetAction()
 		return nil
 	}
+	m.syncAction()
 	step := 1
 	if pressed == "up" || pressed == "k" {
 		step = -1
 	}
 	m.actionIdx = min(max(m.actionIdx+step, 0), len(actions)-1)
+	m.actionKey = actions[m.actionIdx].identity()
+	m.detail = paneScroll{}
 	return nil
 }
 
@@ -368,7 +478,7 @@ func (m *model) runDetailAction(string) tea.Cmd {
 	if len(actions) == 0 {
 		return nil
 	}
-	m.clampAction()
+	m.syncAction()
 	return actions[m.actionIdx].run(m)
 }
 
@@ -376,7 +486,8 @@ func (m *model) backKey(string) tea.Cmd {
 	if m.run == nil {
 		return nil
 	}
-	if back := m.run.back; m.run.changes() {
+	if m.run.changes() {
+		back := m.run.back
 		m.leaveRun()
 		if back != nil {
 			return m.launch(back)
@@ -401,12 +512,16 @@ func (m *model) stopWatching(string) tea.Cmd {
 }
 
 func (m *model) openAddress(string) tea.Cmd {
-	app, ok := m.appStatus(m.selected)
+	target := m.selected
+	if shown, ok := m.shownTarget(); ok {
+		target = shown
+	}
+	app, ok := m.appStatus(target)
 	if !ok {
 		return nil
 	}
 	if len(app.Addresses) == 0 {
-		m.message = terminal.Failed(app.Name + " has no address yet. Add one with ctrl+k, domain add")
+		m.message = terminal.Failed(app.Name + " has no web address yet. Add a domain in the Domains tab.")
 		return nil
 	}
 	address := app.Addresses[0]
@@ -420,7 +535,7 @@ func (m *model) openAddress(string) tea.Cmd {
 
 func (m *model) findKey(string) tea.Cmd {
 	r := m.run
-	input := &terminal.Input{Question: "Find which text?", Value: r.find}
+	input := &terminal.Input{Question: "Search output:", Value: r.find}
 	m.ask("Find", input, func() tea.Cmd {
 		if input.Stopped() || input.Value == "" || m.run != r {
 			return nil
@@ -456,9 +571,17 @@ func (m *model) clearFind(string) tea.Cmd {
 
 func (m *model) watchChange(string) tea.Cmd {
 	r := m.background
-	if m.run != nil && m.run.job.command.Reads {
+	if m.run != nil && m.run.changes() {
+		m.message = ""
+		m.run, m.background = r, m.run
+		m.clearOverlayHits()
+		m.askPending()
+		return nil
+	}
+	if m.run != nil && m.run.job != nil && m.run.job.command.Reads {
 		r.back = m.run.job
 	}
+	m.message = ""
 	m.closeRun()
 	m.run, m.background = r, nil
 	m.askPending()
@@ -469,7 +592,7 @@ func (m *model) quit() tea.Cmd {
 	if m.changeRun() == nil {
 		return tea.Quit
 	}
-	sure := &terminal.Confirm{Question: "A change is still running. Quit and stop watching? It goes on on the server."}
+	sure := &terminal.Confirm{Question: "A change is still running on the server. Quit anyway? It will finish on its own."}
 	m.ask("Quit", sure, func() tea.Cmd {
 		if sure.Yes {
 			return tea.Quit

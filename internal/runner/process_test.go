@@ -3,12 +3,16 @@ package runner
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"runtime"
+	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/terminal"
@@ -67,8 +71,26 @@ func TestRunnerHelperProcess(t *testing.T) {
 		time.Sleep(30 * time.Second)
 	case "quick":
 		fmt.Println("done")
+	case "longline":
+		fmt.Print(strings.Repeat("a", maxOutputLineBytes*3+123))
+	case "slowdrain":
+		pad := strings.Repeat("x", 500)
+		for i := range 199 {
+			fmt.Printf("line-%03d-%s\n", i, pad)
+		}
+		fmt.Println("SECRET=one-time-token-42")
+	case "longutf8":
+		fmt.Print(longUTF8Fixture())
 	}
 	os.Exit(0)
+}
+
+func longUTF8Fixture() string {
+	return strings.Repeat("a", maxOutputLineBytes-1) + "✓" +
+		strings.Repeat("b", maxOutputLineBytes-5) + "✓" +
+		strings.Repeat("c", maxOutputLineBytes-4) + "Ü" +
+		strings.Repeat("d", maxOutputLineBytes-5) + "🚀" +
+		"end"
 }
 
 func TestProcessPipesAndQuestions(t *testing.T) {
@@ -187,6 +209,196 @@ func TestProcessWorkDoesNotLeakGoroutines(t *testing.T) {
 	}
 }
 
+func TestProcessCapsLongSingleLine(t *testing.T) {
+	t.Setenv("MOIN_RUNNER_TEST_MODE", "longline")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	proc, err := Start(context.Background(), exe, []string{"-test.run=TestRunnerHelperProcess"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer proc.Drop()
+
+	var chunks []string
+	total := 0
+	for ev := range proc.Events() {
+		if ev.Ended {
+			if ev.Err != nil {
+				t.Fatalf("unexpected error: %v", ev.Err)
+			}
+			break
+		}
+		if len(ev.Output) > maxOutputLineBytes {
+			t.Fatalf("chunk length %d exceeds max %d", len(ev.Output), maxOutputLineBytes)
+		}
+		chunks = append(chunks, ev.Output)
+		total += len(ev.Output)
+	}
+	wantTotal := maxOutputLineBytes*3 + 123
+	if len(chunks) != 4 || total != wantTotal {
+		t.Fatalf("chunks=%d total=%d, want chunks=4 total=%d", len(chunks), total, wantTotal)
+	}
+}
+
+func TestProcessCancelKillsProcessGroup(t *testing.T) {
+	prevGrace, prevDrain := killGrace, pipeDrainDelay
+	killGrace = 150 * time.Millisecond
+	pipeDrainDelay = 150 * time.Millisecond
+	defer func() {
+		killGrace = prevGrace
+		pipeDrainDelay = prevDrain
+	}()
+
+	script := `trap "" INT TERM; sh -c 'trap "" INT TERM; exec sleep 30' & echo "pid=$!"; sleep 30`
+	proc, err := Start(context.Background(), "/bin/sh", []string{"-c", script})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer proc.Drop()
+
+	grandchildPID := 0
+	var cancelAt time.Time
+	for ev := range proc.Events() {
+		if pidText, ok := strings.CutPrefix(ev.Output, "pid="); ok {
+			pid, err := strconv.Atoi(strings.TrimSpace(pidText))
+			if err != nil {
+				t.Fatalf("parse pid %q: %v", pidText, err)
+			}
+			grandchildPID = pid
+			t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+			cancelAt = time.Now()
+			proc.Cancel()
+		}
+		if ev.Ended {
+			break
+		}
+	}
+	if grandchildPID == 0 {
+		t.Fatal("did not receive grandchild pid")
+	}
+	if elapsed := time.Since(cancelAt); elapsed > 3*time.Second {
+		t.Fatalf("cancel took %s, expected prompt process-group kill", elapsed)
+	}
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		if errors.Is(syscall.Kill(grandchildPID, 0), syscall.ESRCH) {
+			return
+		}
+		time.Sleep(15 * time.Millisecond)
+	}
+	t.Fatalf("grandchild pid %d still alive after process-group cancel", grandchildPID)
+}
+
+func TestProcessClosesPipesWhenDetachedGrandchildHoldsOutput(t *testing.T) {
+	prevDrain := pipeDrainDelay
+	pipeDrainDelay = 150 * time.Millisecond
+	defer func() { pipeDrainDelay = prevDrain }()
+
+	script := `sh -c 'exec sleep 5' & echo "pid=$!"; exit 0`
+	start := time.Now()
+	proc, err := Start(context.Background(), "/bin/sh", []string{"-c", script})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer proc.Drop()
+
+	for ev := range proc.Events() {
+		if pidText, ok := strings.CutPrefix(ev.Output, "pid="); ok {
+			if pid, err := strconv.Atoi(strings.TrimSpace(pidText)); err == nil {
+				t.Cleanup(func() { _ = syscall.Kill(pid, syscall.SIGKILL) })
+			}
+		}
+		if ev.Ended {
+			break
+		}
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("process waited %s for grandchild holding stdout", elapsed)
+	}
+}
+
+func TestProcessSlowConsumerReceivesFinalLineAfterExit(t *testing.T) {
+	prevDrain := pipeDrainDelay
+	pipeDrainDelay = 80 * time.Millisecond
+	defer func() { pipeDrainDelay = prevDrain }()
+
+	t.Setenv("MOIN_RUNNER_TEST_MODE", "slowdrain")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	proc, err := Start(context.Background(), exe, []string{"-test.run=TestRunnerHelperProcess"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer proc.Drop()
+
+	var lines []string
+	var ended Event
+	for ev := range proc.Events() {
+		if ev.Ended {
+			ended = ev
+			break
+		}
+		lines = append(lines, ev.Output)
+		if len(lines) == 1 {
+			time.Sleep(120 * time.Millisecond)
+		} else if len(lines)%25 == 0 {
+			time.Sleep(25 * time.Millisecond)
+		}
+	}
+	if ended.Err != nil {
+		t.Fatalf("unexpected error: %v", ended.Err)
+	}
+	if len(lines) != 200 {
+		t.Fatalf("received %d lines, want 200", len(lines))
+	}
+	if last := lines[len(lines)-1]; last != "SECRET=one-time-token-42" {
+		t.Fatalf("last line = %q, want %q", last, "SECRET=one-time-token-42")
+	}
+}
+
+func TestProcessPreservesUTF8AcrossChunkBoundary(t *testing.T) {
+	t.Setenv("MOIN_RUNNER_TEST_MODE", "longutf8")
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	proc, err := Start(context.Background(), exe, []string{"-test.run=TestRunnerHelperProcess"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer proc.Drop()
+
+	var joined strings.Builder
+	chunks := 0
+	for ev := range proc.Events() {
+		if ev.Ended {
+			if ev.Err != nil {
+				t.Fatalf("unexpected error: %v", ev.Err)
+			}
+			break
+		}
+		if len(ev.Output) > maxOutputLineBytes {
+			t.Fatalf("chunk length %d exceeds max %d", len(ev.Output), maxOutputLineBytes)
+		}
+		if !utf8.ValidString(ev.Output) {
+			t.Fatalf("chunk %d contains invalid UTF-8", chunks)
+		}
+		joined.WriteString(ev.Output)
+		chunks++
+	}
+	want := longUTF8Fixture()
+	if chunks < 4 {
+		t.Fatalf("chunks = %d, expected multiple chunks", chunks)
+	}
+	if got := joined.String(); got != want {
+		t.Fatalf("joined UTF-8 output mismatch: got len %d, want len %d", len(got), len(want))
+	}
+}
+
 func TestValidateArgs(t *testing.T) {
 	commands := []Command{
 		{Words: []string{}, Does: "Overview", Reads: true},
@@ -211,7 +423,7 @@ func TestValidateArgs(t *testing.T) {
 	}
 	rejected := [][]string{
 		{"web"},
-		{"here"},
+		{"on-server"},
 		{"daemon"},
 		{"app", "logs", "--unknown"},
 		{"app", "logs", "--follow=true"},

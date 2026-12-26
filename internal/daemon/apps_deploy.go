@@ -49,24 +49,119 @@ func (a *apps) deploying(app string) int {
 
 func (a *apps) endDeploy(ctx context.Context, app string, number int) {
 	current := a.current(app)
-	a.stopped(app, number, current == number)
+	if current == number {
+		if a.finishLiveDeploy(ctx, app) {
+			a.stopped(app, number, true)
+		}
+		return
+	}
+	a.stopped(app, number, false)
 	if err := a.writeRoutes(app); err != nil {
 		slog.Warn("write the routes of the proxy", "app", app, "error", err)
-	}
-	if current == number {
-		return
 	}
 	a.markFailed(app, number)
 	slog.Warn("a deploy stopped before it was live", "app", app, "number", number)
 	if current == 0 {
 		return
 	}
-	if a.upApp(ctx, app, a.composeJSON(app), a.live(app), func(string, ...any) {}, "up", "-d", "--remove-orphans") == nil {
+	detected := a.live(app)
+	if err := a.upApp(ctx, app, a.composeJSON(app), detected, func(string, ...any) {}, "up", "-d", "--remove-orphans"); err != nil {
+		slog.Warn("the deploy before it did not start again", "app", app, "number", current, "error", err)
+	} else {
 		slog.Info("the deploy before it is running again", "app", app, "number", current)
+		if err := a.syncLiveContainers(ctx, app, detected); err != nil {
+			slog.Warn("sync live containers", "app", app, "error", err)
+		}
+	}
+	if err := a.writeRoutes(app); err != nil {
+		slog.Warn("write the routes of the proxy", "app", app, "error", err)
 	}
 	if err := a.connectProxy(ctx); err != nil {
 		slog.Warn("connect the proxy", "app", app, "error", err)
 	}
+}
+
+func (a *apps) finishLiveDeploy(ctx context.Context, app string) bool {
+	if err := a.writeRoutes(app); err != nil {
+		slog.Warn("write the routes of the proxy", "app", app, "error", err)
+		return false
+	}
+	if err := a.connectProxy(ctx); err != nil {
+		slog.Warn("connect the proxy", "app", app, "error", err)
+		return false
+	}
+	if err := a.waitRouted(ctx, app); err != nil {
+		slog.Warn("confirm the routes of the proxy", "app", app, "error", err)
+		return false
+	}
+	a.cleanExtraSwapContainers(ctx, app)
+	if err := a.syncLiveContainers(ctx, app, a.live(app)); err != nil {
+		slog.Warn("sync live containers", "app", app, "error", err)
+	}
+	if err := a.writeRoutes(app); err != nil {
+		slog.Warn("write the routes of the proxy", "app", app, "error", err)
+	}
+	return true
+}
+
+func (a *apps) cleanExtraSwapContainers(ctx context.Context, app string) {
+	state, err := a.load(app)
+	if err != nil {
+		return
+	}
+	live := a.live(app)
+	main := live.Service
+	liveNames := state.Containers[main]
+	if main == "" || len(liveNames) != 1 || !a.singleReplicaMain(app, main) {
+		return
+	}
+	ids, err := a.serviceContainers(ctx, app, main, "")
+	if err != nil || len(ids) <= 1 {
+		return
+	}
+	keepID := a.findContainerByName(ctx, ids, liveNames[0])
+	if keepID == "" {
+		return
+	}
+	for _, id := range ids {
+		if id != keepID {
+			a.waitDrained(ctx, id, live.Port, nil)
+			a.stopAndRemoveContainer(ctx, id)
+		}
+	}
+}
+
+func (a *apps) singleReplicaMain(app, main string) bool {
+	config, err := readJSON(a.composeJSON(app))
+	if err != nil {
+		return false
+	}
+	services, _ := config["services"].(map[string]any)
+	service, ok := services[main].(map[string]any)
+	if !ok {
+		return false
+	}
+	return isSingleReplica(service)
+}
+
+func (a *apps) findContainerByName(ctx context.Context, ids []string, want string) string {
+	for _, id := range ids {
+		out, err := a.output(ctx, "docker", "inspect", "-f", "{{.Name}}", id)
+		if err == nil && strings.TrimPrefix(strings.TrimSpace(out), "/") == want {
+			return id
+		}
+	}
+	return ""
+}
+
+func (a *apps) stopAndRemoveContainer(ctx context.Context, id string) {
+	base := context.WithoutCancel(ctx)
+	stopCtx, stopCancel := context.WithTimeout(base, stopContainerTimeout)
+	defer stopCancel()
+	_, _ = a.output(stopCtx, "docker", "stop", id)
+	rmCtx, rmCancel := context.WithTimeout(base, 30*time.Second)
+	defer rmCancel()
+	_, _ = a.output(rmCtx, "docker", "rm", "-f", id)
 }
 
 type deployRun struct {
@@ -87,13 +182,33 @@ func hasSource(start protocol.DeployStart) bool {
 	return start.SourceFile != "" || start.Catalog != ""
 }
 
+func (a *apps) checkFollowStillActive(app string, expected Follow) error {
+	state, err := a.load(app)
+	if err != nil {
+		return err
+	}
+	if state.Stopped || !expected.sameTarget(state.Follow) {
+		return errFollowStopped
+	}
+	return nil
+}
+
 func (a *apps) runDeploy(ctx context.Context, b *backups, deploy *protocol.DeployStart, logf func(string, ...any)) (_ protocol.Detected, err error) {
 	if err := protocol.CheckName(deploy.App); err != nil {
 		return protocol.Detected{}, err
 	}
-	defer a.lock(deploy.App)()
-	if err := a.checkPrefixVolumes(deploy.App); err != nil {
+	unlock, err := a.lockApp(deploy.App)
+	if err != nil {
 		return protocol.Detected{}, err
+	}
+	defer unlock()
+	if b != nil && b.restoring(deploy.App) {
+		return protocol.Detected{}, fmt.Errorf("a restore of %s did not finish yet: wait for it to finish, then deploy again", deploy.App)
+	}
+	if expected, ok := expectedFollow(ctx); ok {
+		if err := a.checkFollowStillActive(deploy.App, expected); err != nil {
+			return protocol.Detected{}, err
+		}
 	}
 	deploy.Number = a.nextNumber(deploy.App)
 	defer func() {
@@ -142,6 +257,14 @@ func (a *apps) newDeploy(start protocol.DeployStart, record *recorder) (*deployR
 	if err != nil {
 		return nil, err
 	}
+	preview, err := a.isPreview(start.App)
+	if err != nil {
+		return nil, err
+	}
+	if start.Source == "preview" || preview {
+		server.ServerAccess = false
+		server.Mounts = nil
+	}
 	dir := a.deployDir(start.App, start.Number)
 	kind := kindApply
 	if hasSource(start) || start.Image != "" {
@@ -181,30 +304,32 @@ func (a *apps) rollBack(ctx context.Context, d *deployRun) error {
 	if err != nil {
 		return err
 	}
-	saveJSON(filepath.Join(d.dir, "base.json"), d.config)
+	if err := saveJSON(filepath.Join(d.dir, "base.json"), d.config); err != nil {
+		return err
+	}
 	return a.writeCompose(ctx, d)
 }
 
 func (a *apps) prepareDeploy(ctx context.Context, d *deployRun) error {
 	pull := d.start.Image != "" && !isPinnedImage(d.start.App, d.start.Image)
-	err := a.fetch(ctx, d)
+	var err error
+	if hasSource(d.start) {
+		err = a.fetchSource(ctx, d)
+	} else {
+		err = a.reuseRunningDeploy(ctx, d)
+	}
 	if err != nil {
 		return err
 	}
-	saveJSON(filepath.Join(d.dir, "base.json"), d.config)
+	if err := saveJSON(filepath.Join(d.dir, "base.json"), d.config); err != nil {
+		return err
+	}
 	d.detected.Image = d.start.Image
 	err = a.writeCompose(ctx, d)
 	if err != nil {
 		return err
 	}
 	return a.build(ctx, d, pull)
-}
-
-func (a *apps) fetch(ctx context.Context, d *deployRun) error {
-	if hasSource(d.start) {
-		return a.fetchSource(ctx, d)
-	}
-	return a.reuseRunningDeploy(ctx, d)
 }
 
 func (a *apps) fetchSource(ctx context.Context, d *deployRun) error {
@@ -254,12 +379,15 @@ func catalogSource(app, src string) error {
 }
 
 func (a *apps) reuseRunningDeploy(ctx context.Context, d *deployRun) error {
-	current := a.current(d.start.App)
+	current, err := a.currentDeploy(d.start.App)
+	if err != nil {
+		return err
+	}
 	if current == 0 {
 		return errors.New("no deploy to take the compose file from: link the app's repo, then deploy the image again")
 	}
 	dir := a.deployDir(d.start.App, current)
-	err := loadBase(d, dir)
+	err = loadBase(d, dir)
 	if err != nil {
 		return err
 	}
@@ -322,7 +450,7 @@ func (a *apps) build(ctx context.Context, d *deployRun, pull bool) error {
 	}
 	if pull {
 		logf("pulling %s", start.Image)
-		err := a.pull(ctx, d)
+		err := a.run(ctx, logf, nil, a.composeArgs(start.App, d.composeJSON, "--progress", "plain", "pull", detected.Service)...)
 		if err != nil {
 			return fmt.Errorf("pull: %w", err)
 		}
@@ -347,27 +475,46 @@ func (a *apps) build(ctx context.Context, d *deployRun, pull bool) error {
 
 func (a *apps) startDeploy(ctx context.Context, b *backups, d *deployRun) error {
 	start := d.start
-	previous := a.current(start.App)
+	previous, err := a.currentDeploy(start.App)
+	if err != nil {
+		return err
+	}
 	restart := !hasSource(start) && start.Image == "" && start.FromNumber == 0
 	if previous > 0 && !restart && !start.NoBackup {
 		if err := a.backupDataBefore(ctx, b, d); err != nil {
 			return err
 		}
 	}
+	oldID, reason, swap := a.canSwap(ctx, d, previous, restart)
 	d.logf("starting")
-	err := a.change(start.App, func(state *App) error {
+	err = a.change(start.App, func(state *App) error {
 		state.Stopped = false
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	err = a.start(ctx, start.App, d.composeJSON, d.detected, restart, d.logf)
-	if err != nil {
+	if swap {
+		return a.swapStart(ctx, d, oldID)
+	}
+	if reason != "" {
+		d.logf("restarting in place: %s", reason)
+	}
+	if err := a.start(ctx, start.App, d.composeJSON, d.detected, restart, d.logf); err != nil {
 		return a.startPreviousAgain(ctx, d, previous, err)
 	}
-	err = a.change(start.App, func(state *App) error {
-		state.Current = start.Number
+	return a.markDeployLive(ctx, start.App, start.Number, d.detected)
+}
+
+func (a *apps) markDeployLive(ctx context.Context, app string, number int, detected protocol.Detected) error {
+	prev, err := a.load(app)
+	if err != nil {
+		return err
+	}
+	containers := a.liveContainers(ctx, app, detected, prev.Containers)
+	err = a.change(app, func(state *App) error {
+		state.Current = number
+		state.Containers = containers
 		state.NeedsRestart = false
 		state.PendingChanges = nil
 		state.PendingCount = 0
@@ -376,12 +523,10 @@ func (a *apps) startDeploy(ctx context.Context, b *backups, d *deployRun) error 
 	if err != nil {
 		return err
 	}
-	err = a.connectProxy(ctx)
-	if err != nil {
+	if err := a.connectProxy(ctx); err != nil {
 		return fmt.Errorf("connect the proxy: %w", err)
 	}
-	err = a.writeRoutes(start.App)
-	if err != nil {
+	if err := a.writeRoutes(app); err != nil {
 		return fmt.Errorf("write the routes of the proxy: %w", err)
 	}
 	return nil
@@ -415,6 +560,8 @@ func (a *apps) backupDataBefore(ctx context.Context, b *backups, d *deployRun) e
 }
 
 func (a *apps) startPreviousAgain(ctx context.Context, d *deployRun, previous int, startErr error) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
+	defer cancel()
 	start := d.start
 	stop := func() { _ = a.compose(ctx, start.App, d.composeJSON, d.logf, "stop") }
 	if previous <= 0 {
@@ -423,13 +570,17 @@ func (a *apps) startPreviousAgain(ctx context.Context, d *deployRun, previous in
 	}
 	d.logf("starting v%d again", previous)
 	previousFile := filepath.Join(a.deployDir(start.App, previous), "compose.json")
-	rollbackErr := a.upApp(ctx, start.App, previousFile, a.live(start.App), d.logf, "up", "-d", "--remove-orphans")
+	live := a.live(start.App)
+	rollbackErr := a.upApp(ctx, start.App, previousFile, live, d.logf, "up", "-d", "--remove-orphans")
 	if err := a.connectProxy(ctx); err != nil {
 		d.logf("connect the proxy: %s", err)
 	}
 	if rollbackErr != nil {
 		stop()
-		return startErr
+		return errors.Join(startErr, fmt.Errorf("v%d did not start again either: %w", previous, rollbackErr))
+	}
+	if err := a.syncLiveContainers(ctx, start.App, live); err != nil {
+		d.logf("note running containers: %s", err)
 	}
 	if err := a.writeRoutes(start.App); err != nil {
 		d.logf("write the routes of the proxy: %s", err)
@@ -439,7 +590,9 @@ func (a *apps) startPreviousAgain(ctx context.Context, d *deployRun, previous in
 
 func (a *apps) afterStart(ctx context.Context, d *deployRun) {
 	databases, noBackup, err := a.scanDatabases(ctx, d.composeJSON)
-	if err == nil {
+	if err != nil {
+		d.logf("scan for databases: %s", err)
+	} else {
 		d.detected.Databases = databases
 		d.detected.NoBackup = noBackup
 		writeErr := changeDeploy(d.dir, func(r *deployJSON) { r.Detected = d.detected })
@@ -474,6 +627,9 @@ func (a *apps) start(ctx context.Context, app, composeJSON string, detected prot
 	if err != nil {
 		return fmt.Errorf("start: %w", err)
 	}
+	if a.serviceHasHealthcheck(ctx, app, composeJSON, detected.Service) {
+		return nil
+	}
 	running, err := a.stable(ctx, func() (bool, string) {
 		return a.serviceState(ctx, app, composeJSON, detected.Service)
 	})
@@ -488,15 +644,24 @@ func (a *apps) start(ctx context.Context, app, composeJSON string, detected prot
 	return nil
 }
 
+func (a *apps) serviceHasHealthcheck(ctx context.Context, app, composeJSON, service string) bool {
+	ids, err := a.output(ctx, "docker", a.composeArgs(app, composeJSON, "ps", "--status", "running", "-q", service)...)
+	if err != nil {
+		return false
+	}
+	containers := strings.Fields(ids)
+	if len(containers) == 0 {
+		return false
+	}
+	out, err := a.output(ctx, "docker", "inspect", "-f", "{{if .State.Health}}yes{{else}}no{{end}}", containers[0])
+	return err == nil && strings.TrimSpace(out) == "yes"
+}
+
 func (a *apps) serviceState(ctx context.Context, app, composeJSON, service string) (bool, string) {
-	ids, err := a.runningContainers(ctx, app, composeJSON, service)
+	ids, err := a.output(ctx, "docker", a.composeArgs(app, composeJSON, "ps", "--status", "running", "-q", service)...)
 	ids = strings.TrimSpace(ids)
 	running := err == nil && ids != ""
 	return running, a.restartCount(ctx, app, composeJSON, service) + " " + ids
-}
-
-func (a *apps) runningContainers(ctx context.Context, app, composeJSON, service string) (string, error) {
-	return a.output(ctx, "docker", a.composeArgs(app, composeJSON, "ps", "--status", "running", "-q", service)...)
 }
 
 func (a *apps) restartCount(ctx context.Context, app, composeJSON, service string) string {
@@ -516,23 +681,28 @@ var (
 )
 
 func (a *apps) stable(ctx context.Context, state func() (bool, string)) (bool, error) {
-	deadline := time.Now().Add(startWindow)
+	return a.stableWithin(ctx, startWindow, state)
+}
+
+func (a *apps) stableWithin(ctx context.Context, readyWindow time.Duration, state func() (bool, string)) (bool, error) {
+	readyDeadline := time.Now().Add(readyWindow)
 	var since time.Time
 	last := ""
 	for {
 		up, print := state()
+		reset := !up || since.IsZero() || print != last
+		if reset && time.Now().After(readyDeadline) {
+			return false, nil
+		}
 		switch {
 		case !up:
 			since = time.Time{}
-		case since.IsZero() || print != last:
+		case reset:
 			since = time.Now()
 		case time.Since(since) >= stableFor:
 			return true, nil
 		}
 		last = print
-		if time.Now().After(deadline) {
-			return false, nil
-		}
 		select {
 		case <-ctx.Done():
 			return false, ctx.Err()
@@ -549,27 +719,13 @@ func (a *apps) pinImages(ctx context.Context, d *deployRun) error {
 	}
 	services, _ := config["services"].(map[string]any)
 	base, _ := d.config["services"].(map[string]any)
-	pin, pull := []string{}, []string{}
-	for _, name := range slices.Sorted(maps.Keys(services)) {
-		service, _ := services[name].(map[string]any)
-		built, _ := base[name].(map[string]any)
-		image, _ := service["image"].(string)
-		if image == "" || built["build"] != nil || isPinnedImage(app, image) {
-			continue
-		}
-		pin = append(pin, name)
-		_, err := a.output(ctx, "docker", "image", "inspect", "--format", "{{.Id}}", "--", image)
-		if err != nil || service["pull_policy"] == "always" && !d.start.Pull {
-			pull = append(pull, name)
-		}
-	}
+	pin, pull := a.imagesToPin(ctx, app, services, base, d.start.Pull)
 	if len(pin) == 0 {
 		return nil
 	}
 	if len(pull) > 0 {
 		d.logf("pulling the images of %s", strings.Join(pull, ", "))
-		err = a.compose(ctx, app, d.composeJSON, d.logf, append([]string{"pull"}, pull...)...)
-		if err != nil {
+		if err := a.compose(ctx, app, d.composeJSON, d.logf, append([]string{"pull"}, pull...)...); err != nil {
 			return fmt.Errorf("pull: %w", err)
 		}
 	}
@@ -588,8 +744,21 @@ func (a *apps) pinImages(ctx context.Context, d *deployRun) error {
 	return os.WriteFile(d.composeJSON, body, 0o600)
 }
 
-func (a *apps) pull(ctx context.Context, d *deployRun) error {
-	return a.run(ctx, d.logf, nil, a.composeArgs(d.start.App, d.composeJSON, "--progress", "plain", "pull", d.detected.Service)...)
+func (a *apps) imagesToPin(ctx context.Context, app string, services, base map[string]any, pulled bool) (pin, pull []string) {
+	for _, name := range slices.Sorted(maps.Keys(services)) {
+		service, _ := services[name].(map[string]any)
+		built, _ := base[name].(map[string]any)
+		image, _ := service["image"].(string)
+		if image == "" || built["build"] != nil || isPinnedImage(app, image) {
+			continue
+		}
+		pin = append(pin, name)
+		_, err := a.output(ctx, "docker", "image", "inspect", "--format", "{{.Id}}", "--", image)
+		if err != nil || (service["pull_policy"] == "always" && !pulled) {
+			pull = append(pull, name)
+		}
+	}
+	return pin, pull
 }
 
 var imagePattern = regexp.MustCompile(`"image": "([^"]+)"`)
@@ -634,12 +803,18 @@ func (a *apps) sourcesNamed(app string, numbers map[int]bool) []int {
 	pattern := regexp.MustCompile(regexp.QuoteMeta(a.deploysDir(app)+"/") + `([0-9]+)/src[/"]`)
 	found := []int{}
 	for number := range numbers {
-		for _, name := range []string{"compose.json", "base.json"} {
-			body, _ := os.ReadFile(filepath.Join(a.deployDir(app, number), name))
-			for _, match := range pattern.FindAllStringSubmatch(string(body), -1) {
-				source, _ := strconv.Atoi(match[1])
-				found = append(found, source)
-			}
+		found = append(found, sourcesNamedInDeploy(a.deployDir(app, number), pattern)...)
+	}
+	return found
+}
+
+func sourcesNamedInDeploy(deployDir string, pattern *regexp.Regexp) []int {
+	var found []int
+	for _, name := range []string{"compose.json", "base.json"} {
+		body, _ := os.ReadFile(filepath.Join(deployDir, name))
+		for _, match := range pattern.FindAllStringSubmatch(string(body), -1) {
+			source, _ := strconv.Atoi(match[1])
+			found = append(found, source)
 		}
 	}
 	return found

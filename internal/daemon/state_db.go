@@ -2,11 +2,16 @@ package daemon
 
 import (
 	"database/sql"
+	"net/url"
 	"os"
 	"path/filepath"
 
 	_ "modernc.org/sqlite"
 )
+
+func sqliteURI(path, rawQuery string) string {
+	return (&url.URL{Scheme: "file", OmitHost: true, Path: path, RawQuery: rawQuery}).String()
+}
 
 const stateFile = "state.db"
 
@@ -17,6 +22,9 @@ CREATE TABLE IF NOT EXISTS backups (database TEXT PRIMARY KEY, last_backup DATET
 CREATE TABLE IF NOT EXISTS checks (database TEXT, at DATETIME, backup TEXT, error TEXT);
 CREATE INDEX IF NOT EXISTS checks_database ON checks (database, at);
 CREATE TABLE IF NOT EXISTS restores (id TEXT PRIMARY KEY, app TEXT, database TEXT, undo TEXT, from_undo TEXT, state TEXT, error TEXT, finished_at DATETIME);
+CREATE TABLE IF NOT EXISTS history (id INTEGER PRIMARY KEY AUTOINCREMENT, at DATETIME NOT NULL, who TEXT NOT NULL, app TEXT NOT NULL DEFAULT '', action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', ok INTEGER NOT NULL DEFAULT 1, error TEXT NOT NULL DEFAULT '');
+CREATE INDEX IF NOT EXISTS history_at ON history (at DESC);
+CREATE INDEX IF NOT EXISTS history_app ON history (app, at DESC);
 `
 
 func openState(dir string) (*sql.DB, error) {
@@ -28,8 +36,8 @@ func openState(dir string) (*sql.DB, error) {
 		return nil, err
 	}
 	defer unlock()
-	db, err := sql.Open("sqlite", "file:"+filepath.Join(dir, stateFile)+
-		"?_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_txlock=immediate&_time_format=sqlite")
+	db, err := sql.Open("sqlite", sqliteURI(filepath.Join(dir, stateFile),
+		"_pragma=busy_timeout(10000)&_pragma=journal_mode(WAL)&_pragma=synchronous(FULL)&_txlock=immediate&_time_format=sqlite"))
 	if err != nil {
 		return nil, err
 	}

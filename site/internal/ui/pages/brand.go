@@ -2,6 +2,7 @@ package pages
 
 import (
 	"strconv"
+	"strings"
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
@@ -15,7 +16,7 @@ func brandFiles(drawing, color string) []marketing.Download {
 	for _, ext := range []string{"svg", "png"} {
 		name := drawing + "-" + color + "." + ext
 		files = append(files, marketing.Download{
-			Label: map[string]string{"svg": "SVG", "png": "PNG"}[ext],
+			Label: strings.ToUpper(ext),
 			Href:  components.AssetURL("/assets/brand/" + name),
 			Name:  build.Name + "-" + name,
 		})

@@ -27,7 +27,7 @@
   .moin-receipt-paper > * { padding-block: var(--space-5); }
   .moin-receipt-paper > :first-child { padding-block-start: 0; }
   .moin-receipt-paper > :last-child { padding-block-end: 0; }
-  .moin-receipt-paper > * + * { border-top: 1px solid var(--border); }
+  .moin-receipt-paper > [data-kill-sum] { border-top: 1px solid var(--border); }
   .moin-receipt-total {
     font-family: var(--font-heading);
     font-size: 3rem;
@@ -135,20 +135,13 @@
 .moin-harbor-rail { fill: color-mix(in oklab, var(--foreground) 10%, transparent); }
 .moin-harbor-rail-ink { fill: color-mix(in oklab, var(--background) 12%, transparent); }
 
+.moin-hero-lead { max-width: 56ch; }
+@media (min-width: 640px) {
+  .moin-hero-line { display: block; }
+}
 .moin-hero-start { width: min(100%, 34rem); margin-inline: auto; }
 .moin-pre { white-space: pre-line; }
-.moin-chat {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-6);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--card);
-  color: var(--card-foreground);
-}
 .moin-chat-avatar { width: 2.5rem; height: 2.5rem; border-radius: var(--radius-round); }
-.moin-chat-messages { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: var(--space-2); }
 .moin-chat-message {
   display: flex;
   flex-direction: column;
@@ -166,8 +159,8 @@
 .moin-roads-ink { fill: var(--foreground); }
 .moin-roads-ink-text { fill: var(--background); }
 .moin-roads[data-tall] { max-width: 22rem; margin-inline: auto; }
-@media (min-width: 40rem) { .moin-roads[data-tall] { display: none; } }
-@media (max-width: 39.99rem) { .moin-roads:not([data-tall]) { display: none; } }
+@media (min-width: 56rem) { .moin-roads[data-tall] { display: none; } }
+@media (max-width: 55.99rem) { .moin-roads:not([data-tall]) { display: none; } }
 
 
 
@@ -283,34 +276,6 @@
   .moin-marquee-track[aria-hidden] { display: none; }
 }
 
-.moin-hero-open { font-weight: 600; }
-
-@layer moin-components {
-  .moin-features {
-    display: grid;
-    gap: var(--space-6) var(--space-8);
-    padding-block: var(--space-4);
-  }
-  .moin-feature {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-3);
-  }
-  .moin-feature > .moin-icon { width: 1.5rem; height: 1.5rem; margin-block-start: 1px; }
-  .moin-feature-title { font-weight: 600; }
-  .moin-feature-note { color: var(--muted-foreground); max-width: 34ch; text-wrap: balance; }
-  @media (min-width: 40rem) { .moin-features { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (min-width: 64rem) {
-    .moin-features { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 56rem; margin-inline: auto; }
-    .moin-features[data-cols="2"] {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      max-width: 50rem;
-    }
-    .moin-feature { flex-direction: column; align-items: center; gap: var(--space-2); text-align: center; }
-    .moin-feature > .moin-stack { align-items: center; }
-  }
-}
-
 @layer moin-components {
   .moin-ground {
     display: flex;
@@ -346,7 +311,7 @@
     line-height: 1.25rem;
   }
   @media (max-width: 39.99rem) {
-    .moin-ground-art { min-height: 10rem; }
+    .moin-ground-art { min-height: 10rem; padding-inline: var(--space-3); }
     .moin-ground-art > img { height: 3.5rem; }
   }
 
@@ -413,14 +378,16 @@
 .moin-brand-glyphs { font-weight: 600; letter-spacing: -0.04em; }
 .moin-brand-wrong-font { font-family: Georgia, "Times New Roman", serif; font-style: italic; font-size: 3rem; line-height: 1; }
 
-.moin-swaps { margin-block: calc(-1 * var(--pad)) calc(var(--pad) - var(--space-4)); }
+.moin-swaps {
+  display: grid;
+  gap: var(--space-8);
+  margin-block-end: var(--space-4);
+}
 .moin-swaps:not(:has(> :not([hidden]))) { display: none; }
 .moin-swap {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding-block: var(--space-5);
-  border-bottom: 1px solid var(--border);
 }
 .moin-swap-head {
   display: flex;
@@ -438,16 +405,12 @@
   border: 1px solid var(--border);
   background: var(--card);
 }
-@media (min-width: 52rem) {
-  .moin-panel-split {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 .moin-panel-col {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: var(--space-5);
-  padding: var(--space-8);
+  padding: var(--space-6);
   min-width: 0;
 }
 .moin-panel-col + .moin-panel-col {
@@ -455,6 +418,12 @@
   background: var(--background);
 }
 @media (min-width: 52rem) {
+  .moin-panel-split {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .moin-panel-col {
+    padding: var(--space-8);
+  }
   .moin-panel-col + .moin-panel-col {
     border-top: 0;
     border-left: 1px solid var(--border);
@@ -463,21 +432,17 @@
 .moin-step-list {
   display: flex;
   flex-direction: column;
+  gap: 1.75rem;
 }
 .moin-step-row {
   display: grid;
   grid-template-columns: 1.75rem minmax(0, 1fr);
   gap: var(--space-3);
-  padding-block: var(--space-4);
-  border-top: 1px solid var(--border);
-  align-items: start;
+  align-items: baseline;
 }
-.moin-step-row:first-child {
-  border-top: 0;
-  padding-block-start: 0;
-}
-.moin-step-row:last-child {
-  padding-block-end: 0;
+.moin-step-num {
+  line-height: 1.5rem;
+  font-variant-numeric: tabular-nums;
 }
 .moin-alert-feed {
   display: flex;
@@ -501,6 +466,8 @@
 .moin-security-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
+  background: var(--border);
 }
 @media (min-width: 40rem) {
   .moin-security-grid {
@@ -516,23 +483,16 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+  min-width: 0;
   padding: var(--space-6);
-  border-bottom: 1px solid var(--border);
+  background: var(--card);
 }
-@media (min-width: 40rem) {
-  .moin-security-cell:nth-child(even) {
-    border-left: 1px solid var(--border);
+@media (min-width: 48rem) {
+  .moin-security-diagram {
+    padding: var(--space-8);
   }
-}
-@media (min-width: 56rem) {
   .moin-security-cell {
-    border-left: 1px solid var(--border);
-  }
-  .moin-security-cell:nth-child(3n + 1) {
-    border-left: 0;
-  }
-  .moin-security-cell:nth-last-child(-n + 3) {
-    border-bottom: 0;
+    padding: var(--space-8);
   }
 }
 .moin-security-head {
@@ -545,27 +505,23 @@
   max-width: 24ch;
   text-wrap: balance;
 }
-.moin-band-head > .moin-lead,
-.moin-lead.moin-center {
-  max-width: 44ch;
-  margin-inline: auto;
-  text-wrap: balance;
+.moin-surface .moin-stats {
+  gap: var(--space-4);
+  background: none;
+  border-radius: 0;
+  overflow: visible;
 }
-.moin-surface .moin-text {
-  text-wrap: pretty;
-}
-.moin-surface .moin-features {
-  padding-block: 0;
-}
-.moin-pricing-sub {
-  min-height: 2.5rem;
+.moin-surface .moin-stat {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
 }
 .moin-ifaces {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  gap: 1px;
   width: 100%;
   border: 1px solid var(--border);
-  background: var(--card);
+  background: var(--border);
 }
 @media (min-width: 48rem) {
   .moin-ifaces {
@@ -576,16 +532,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  min-width: 0;
   padding: var(--space-6);
-}
-.moin-iface + .moin-iface {
-  border-top: 1px solid var(--border);
-}
-@media (min-width: 48rem) {
-  .moin-iface + .moin-iface {
-    border-top: 0;
-    border-left: 1px solid var(--border);
-  }
+  background: var(--card);
 }
 .moin-iface-cmd {
   margin-block-start: auto;
@@ -607,32 +556,103 @@
   border: 1px solid var(--border);
   background: var(--card);
 }
+@media (min-width: 48rem) {
+  .moin-iface,
+  .moin-iface-addon {
+    padding: var(--space-8);
+  }
+}
 .moin-iface-addon .moin-command {
   max-width: none;
   width: 100%;
 }
 
+.moin-pricing {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  width: 100%;
+}
+.moin-pricing-frame {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--border);
+  background: var(--card);
+  color: var(--foreground);
+}
+.moin-pricing-frame[data-featured] {
+  border-top-color: var(--foreground);
+  box-shadow: 0 -1px 0 var(--foreground);
+}
+.moin-pricing-lead,
+.moin-pricing-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  min-width: 0;
+}
+.moin-pricing-body {
+  justify-content: space-between;
+  gap: var(--space-5);
+  border-top: 1px solid var(--border);
+  background: var(--background);
+}
+.moin-pricing-free-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3) var(--space-6);
+}
+@media (min-width: 36rem) {
+  .moin-pricing-free-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.moin-pricing-check {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--space-2);
+}
+.moin-pricing-check > .moin-icon {
+  width: 1rem;
+  height: 1rem;
+  margin-block-start: 0.1875rem;
+  color: var(--foreground);
+}
+.moin-pricing-tag {
+  flex: none;
+  padding: 0.125rem var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--muted);
+  color: var(--foreground);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+  white-space: nowrap;
+}
 .moin-pricing-toggle {
   position: relative;
-  display: inline-flex;
+  display: flex;
   align-items: stretch;
-  align-self: center;
-  margin-block-end: calc(-1 * var(--space-3));
-  padding: var(--space-1);
+  gap: 0.1875rem;
+  width: 100%;
+  padding: 0.1875rem;
   border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--card);
+  border-radius: var(--radius-sm);
+  background: var(--muted);
 }
 .moin-pricing-option {
   display: inline-flex;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: center;
-  gap: var(--space-2);
+  gap: 0.375rem;
   min-height: 2.25rem;
-  padding: var(--space-1) var(--space-4);
-  border-radius: var(--radius-sm);
+  padding: 0 var(--space-2);
+  border-radius: calc(var(--radius-sm) - 2px);
   color: var(--muted-foreground);
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
   line-height: 1.25rem;
   font-weight: 500;
   white-space: nowrap;
@@ -642,11 +662,11 @@
 }
 .moin-pricing-option:hover {
   color: var(--foreground);
-  background: var(--hover);
 }
 .moin-pricing-toggle > input:checked + .moin-pricing-option {
-  background: var(--foreground);
-  color: var(--background);
+  background: var(--card);
+  color: var(--foreground);
+  box-shadow: inset 0 0 0 1px var(--border);
 }
 .moin-pricing-toggle > input:focus-visible + .moin-pricing-option {
   position: relative;
@@ -654,19 +674,99 @@
   box-shadow: var(--focus);
 }
 .moin-pricing-save {
-  padding: 0.125rem var(--space-2);
-  border-radius: var(--radius-pill);
-  background: var(--muted);
-  color: var(--foreground);
-  font-size: 0.75rem;
-  line-height: 1rem;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
-}
-.moin-pricing-toggle > input:checked + .moin-pricing-option > .moin-pricing-save {
-  background: color-mix(in oklab, var(--background) 16%, transparent);
+  padding: 0.0625rem 0.375rem;
+  border-radius: var(--radius-sm);
+  background: var(--foreground);
   color: var(--background);
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-weight: 600;
+  transition: opacity var(--fast) var(--ease);
+}
+.moin-pricing-toggle > input:not(:checked) + .moin-pricing-option > .moin-pricing-save {
+  opacity: 0.65;
+}
+.moin-pricing-price {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.moin-pricing-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.moin-pricing-cta {
+  display: flex;
+  flex: none;
+}
+.moin-pricing-cta > .moin-button {
+  width: 100%;
+}
+.moin-pricing-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.moin-pricing-row {
+  display: grid;
+  grid-template-columns: 1rem minmax(0, 1fr);
+  column-gap: var(--space-3);
+  row-gap: 0.125rem;
+  align-items: start;
+}
+.moin-pricing-row > .moin-icon {
+  width: 1rem;
+  height: 1rem;
+  margin-block-start: 0.1875rem;
+  color: var(--foreground);
+}
+.moin-pricing-replaces {
+  grid-column: 2;
+  white-space: nowrap;
+}
+.moin-pricing-totals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-block-start: var(--space-4);
+  border-top: 1px solid var(--border);
+}
+.moin-pricing-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+@media (min-width: 36rem) {
+  .moin-pricing-row {
+    grid-template-columns: 1rem minmax(0, 1fr) auto;
+    align-items: baseline;
+  }
+  .moin-pricing-row > .moin-icon {
+    align-self: start;
+  }
+  .moin-pricing-replaces {
+    grid-column: auto;
+    text-align: end;
+  }
+}
+@media (min-width: 52rem) {
+  .moin-pricing-frame {
+    grid-template-columns: 20rem minmax(0, 1fr);
+  }
+  .moin-pricing-lead,
+  .moin-pricing-body {
+    padding: var(--space-8);
+  }
+  .moin-pricing-body {
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
+  .moin-pricing-lead > .moin-pricing-cta,
+  .moin-pricing-lead > .moin-pricing-foot {
+    margin-block-start: auto;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .moin-pricing-option,
@@ -683,76 +783,15 @@
 #pricing:has(#pricing-monthly:checked) .moin-pricing-monthly {
   display: block;
 }
-#pricing:has(#pricing-monthly:checked) .moin-row.moin-pricing-monthly {
+#pricing:has(#pricing-monthly:checked) .moin-pricing-price.moin-pricing-monthly {
   display: flex;
-}
-
-.moin-pricing {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  width: 100%;
-  border: 1px solid var(--border);
-}
-@media (min-width: 48rem) {
-  .moin-pricing {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-.moin-pricing-tier {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  padding: var(--space-8);
-  background: var(--background);
-  color: var(--foreground);
-}
-.moin-pricing-tier + .moin-pricing-tier {
-  border-top: 1px solid var(--border);
-}
-@media (min-width: 48rem) {
-  .moin-pricing-tier + .moin-pricing-tier {
-    border-top: 0;
-    border-left: 1px solid var(--border);
-  }
-}
-.moin-pricing-tier[data-featured] {
-  background: var(--card);
-  box-shadow: inset 0 2px 0 var(--foreground);
-}
-.moin-pricing-list {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding-block-start: var(--space-6);
-  border-top: 1px solid var(--border);
-}
-.moin-pricing-item {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-}
-.moin-pricing-item > .moin-icon {
-  margin-block-start: 0.125rem;
-  color: var(--foreground);
-}
-.moin-pricing-foot {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin-block-start: auto;
-  padding-block-start: var(--space-2);
-}
-.moin-pricing-foot > .moin-button {
-  width: 100%;
 }
 
 .moin-guides-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 0;
+  gap: var(--space-4);
   width: 100%;
-  border-top: 1px solid var(--border);
-  border-left: 1px solid var(--border);
 }
 @media (min-width: 48rem) {
   .moin-guides-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -762,16 +801,21 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
-  padding: var(--space-4) var(--space-5);
-  border-right: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
   background: var(--card);
   color: var(--foreground);
   font-weight: 500;
   text-decoration: none;
+  transition: background-color var(--fast) var(--ease);
 }
 .moin-guide-tile:hover {
-  background: var(--hover);
+  background-image: linear-gradient(var(--hover), var(--hover));
+}
+.moin-guide-tile:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
 }
 .moin-guide-tile-arrow {
   color: var(--muted-foreground);
@@ -793,7 +837,7 @@
   border-radius: var(--radius-md);
   background: var(--popover);
   color: var(--popover-foreground);
-  box-shadow: 0 0 0 1px var(--border), var(--shadow-float);
+  box-shadow: var(--shadow-float);
   transform: translateY(150%);
   visibility: hidden;
   transition: transform 260ms var(--ease), visibility 0s 260ms;
@@ -804,19 +848,15 @@
   .moin-kill-dock[data-show] { transition: none; }
 }
 
-.moin-band-flow {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-8);
-  min-width: 0;
-}
-
 .moin-catalog-split {
   gap: var(--space-5);
 }
+.moin-catalog-split .moin-item::before {
+  display: none;
+}
 .moin-sidebar-search {
   width: 100%;
-  height: 2.25rem;
+  height: 2.75rem;
   padding-inline: var(--space-3);
   border: 0;
   border-radius: var(--radius-md);
@@ -826,11 +866,35 @@
   line-height: 1.25rem;
   outline: none;
 }
+@media (max-width: 47.99rem) {
+  .moin-sidebar-search {
+    font-size: 1rem;
+  }
+}
 .moin-sidebar-search::placeholder {
   color: var(--muted-foreground);
 }
 .moin-sidebar-search:focus-visible {
   box-shadow: var(--focus);
+}
+@media (max-width: 63.99rem) {
+  .moin-catalog-split .moin-sidebar-list {
+    flex-direction: row;
+    gap: var(--space-1);
+    margin: -3px;
+    padding: 3px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .moin-catalog-split .moin-sidebar-list::-webkit-scrollbar {
+    display: none;
+  }
+  .moin-catalog-split .moin-sidebar-link {
+    flex: none;
+    width: auto;
+    white-space: nowrap;
+  }
 }
 @media (min-width: 64rem) {
   .moin-catalog-split {

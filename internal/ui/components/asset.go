@@ -105,6 +105,7 @@ func Handler(files fs.FS) http.Handler {
 				return
 			}
 		}
+		w.Header().Del("Cache-Control")
 		http.NotFound(w, r)
 	})
 }

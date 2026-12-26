@@ -78,6 +78,62 @@ func TestHandlerCSS(t *testing.T) {
 	if !strings.HasPrefix(body, "@layer moin-theme, moin-layout, moin-components;") {
 		t.Errorf("GET css/components.css: expected @layer declaration first")
 	}
+	if strings.Contains(body, "backdrop-filter") {
+		t.Errorf("GET css/components.css: must not contain backdrop-filter glassmorphism")
+	}
+	for _, want := range []string{
+		".moin-dialog-foot > #form-back",
+		`.moin-notice:is([data-state="running"], [data-state="waiting"])`,
+		".moin-field .moin-message",
+		"min-height: 2.75rem",
+		"touch-action: manipulation",
+		"z-index: 2",
+		"padding-inline-end: 3.25rem",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET css/components.css: missing %q", want)
+		}
+	}
+	copyBlock := regexp.MustCompile(`\.moin-code > \.moin-copy\s*\{[^}]*z-index:\s*2;[^}]*\}`)
+	if !copyBlock.MatchString(body) {
+		t.Errorf("GET css/components.css: .moin-code > .moin-copy must set z-index: 2")
+	}
+	copyBase := regexp.MustCompile(`\.moin-copy\s*\{[^}]*z-index:\s*2;[^}]*touch-action:\s*manipulation;[^}]*\}`)
+	if !copyBase.MatchString(body) {
+		t.Errorf("GET css/components.css: .moin-copy must set z-index: 2 and touch-action: manipulation")
+	}
+	tableCode := regexp.MustCompile(`\.moin-table code\s*\{[^}]*white-space:\s*nowrap;[^}]*\}`)
+	if !tableCode.MatchString(body) {
+		t.Errorf("GET css/components.css: .moin-table code must set white-space: nowrap")
+	}
+	if !strings.Contains(body, "attr(data-label)") {
+		t.Errorf("GET css/components.css: missing attr(data-label) for mobile table cards")
+	}
+	tableCellMinWidth := regexp.MustCompile(`\.moin-prose \.moin-table td\s*\{[^}]*min-width:\s*13rem;[^}]*\}`)
+	if !tableCellMinWidth.MatchString(body) {
+		t.Errorf("GET css/components.css: .moin-prose .moin-table td must set min-width: 13rem")
+	}
+	tableMobileCell := regexp.MustCompile(`\.moin-prose \.moin-table tbody td\s*\{[^}]*max-width:\s*100%;[^}]*overflow-x:\s*auto;[^}]*\}`)
+	if !tableMobileCell.MatchString(body) {
+		t.Error("GET css/components.css: .moin-prose .moin-table tbody td must set max-width: 100% and overflow-x: auto")
+	}
+	if strings.Contains(body, ".moin-prose .moin-table td + td") {
+		t.Errorf("GET css/components.css: legacy mobile .moin-prose .moin-table td + td rule must be removed")
+	}
+	proseCodeWrap := regexp.MustCompile(`\.moin-prose\s+:not\(pre\)\s*>\s*code\s*\{[^}]*overflow-wrap:\s*anywhere`)
+	if proseCodeWrap.MatchString(body) {
+		t.Errorf("GET css/components.css: .moin-prose :not(pre) > code must not set overflow-wrap: anywhere")
+	}
+	if strings.Contains(body, ".moin-scroll") {
+		t.Errorf("GET css/components.css: must not contain legacy .moin-scroll")
+	}
+	if !strings.Contains(body, `.moin-card .moin-status[data-state="failed"]:not([data-pill], .moin-table *)`) {
+		t.Errorf("GET css/components.css: missing .moin-table * exclusion on failed status wrap rule")
+	}
+	rowsCellWrap := regexp.MustCompile(`\.moin-rows-cell\s*\{[^}]*overflow-wrap:\s*anywhere;[^}]*\}`)
+	if !rowsCellWrap.MatchString(body) {
+		t.Errorf("GET css/components.css: .moin-rows-cell must set overflow-wrap: anywhere")
+	}
 }
 
 func TestHandlerJS(t *testing.T) {
@@ -105,6 +161,16 @@ func TestHandlerJS(t *testing.T) {
 			t.Errorf("GET js/components.js: %q appeared out of order", want)
 		}
 		prev = idx
+	}
+	for _, want := range []string{
+		`execCommand("copy")`,
+		"isSecureContext",
+		"setSelectionRange",
+		`closest(".moin-code")`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("GET js/components.js: missing %q", want)
+		}
 	}
 }
 
@@ -211,6 +277,22 @@ func TestHandlerBlocksSourceFiles(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestHandlerNotFoundClearsCacheControl(t *testing.T) {
+	h := Handler(Files)
+	req := httptest.NewRequest(http.MethodGet, "/icons/missing.svg", nil)
+	rec := httptest.NewRecorder()
+	rec.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+
+	h.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("GET /icons/missing.svg: got status %d, want %d", rec.Code, http.StatusNotFound)
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "" {
+		t.Fatalf("GET /icons/missing.svg: got Cache-Control %q, want empty", got)
 	}
 }
 

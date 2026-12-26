@@ -3,11 +3,13 @@ package tui
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/axadrn/moin/internal/runner"
+	"github.com/axadrn/moin/internal/state"
 	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -48,11 +50,18 @@ type endedMsg struct {
 }
 
 func (r *run) changes() bool {
-	return !r.ended && !r.job.command.Reads
+	return r != nil && !r.ended && r.job != nil && !r.job.command.Reads
 }
 
 func (r *run) cancelled() bool {
 	return r.stopped || errors.Is(r.err, context.Canceled)
+}
+
+func (r *run) stopText() string {
+	if r.job != nil && !r.job.command.Reads {
+		return "stopped watching"
+	}
+	return "cancelled"
 }
 
 func (m *model) changeRun() *run {
@@ -74,7 +83,7 @@ func (m *model) busy(command runner.Command) bool {
 	if r == nil || command.Reads {
 		return false
 	}
-	m.message = terminal.Warn(r.line + " still runs. Wait for it")
+	m.message = terminal.Warn("Wait for it to finish. " + r.line + " is still running.")
 	return true
 }
 
@@ -90,7 +99,31 @@ func (m *model) leaveRun() {
 	m.closeRun()
 }
 
+func validateJob(commands []runner.Command, fallback runner.Command, args []string) error {
+	allowed := commands
+	if len(allowed) == 0 {
+		allowed = []runner.Command{fallback}
+	}
+	withYes := make([]runner.Command, len(allowed))
+	for i, cmd := range allowed {
+		if cmd.HasYes {
+			cmd.Flags = append(slices.Clone(cmd.Flags), runner.Flag{Name: "yes"})
+		}
+		withYes[i] = cmd
+	}
+	_, err := runner.ValidateArgs(withYes, args)
+	return err
+}
+
 func (m *model) launch(j *job) tea.Cmd {
+	args := j.args()
+	if err := validateJob(m.cli.Commands, j.command, args); err != nil {
+		m.message = terminal.Failed(err.Error())
+		return nil
+	}
+	if j.command.ChangesForArgs(args) {
+		j.command.Reads = false
+	}
 	if m.busy(j.command) {
 		return nil
 	}
@@ -100,7 +133,6 @@ func (m *model) launch(j *job) tea.Cmd {
 	}
 	m.leaveRun()
 	m.runs++
-	args := j.args()
 	r := &run{
 		id:    m.runs,
 		job:   j,
@@ -170,6 +202,9 @@ func (m *model) gotQuestion(msg questionMsg) tea.Cmd {
 		return nil
 	}
 	r.pending = append(r.pending, msg.part)
+	if r == m.background {
+		m.message = ""
+	}
 	m.askPending()
 	return r.next
 }
@@ -206,60 +241,84 @@ func (m *model) gotEnded(msg endedMsg) tea.Cmd {
 	var back tea.Cmd
 	switch {
 	case r == m.background && r.cancelled():
-		m.message = terminal.Muted.Render("cancelled")
+		m.message = terminal.Muted.Render(r.stopText())
 		m.drop(r)
 		m.background = nil
 	case r.cancelled():
-		m.message = terminal.Muted.Render("cancelled")
+		m.message = terminal.Muted.Render(r.stopText())
 	case r == m.background && r.err == nil && quiet(r.lines):
 		m.message = r.result()
 		m.drop(r)
 		m.background = nil
+	case r == m.background:
+		m.message = ""
 	case r.err == nil && quiet(r.lines):
 		m.message = r.result()
 		back = m.leave()
 	}
-	m.resetDetailCaches()
-	var cloudCmd tea.Cmd
-	if m.tab == cloudTab {
-		cloudCmd = m.askCloud()
+	if r.job != nil && !r.job.command.Reads {
+		m.reloadServers()
 	}
-	return tea.Batch(m.askAll(), m.askSelectedDetail(), cloudCmd, back)
+	m.resetDetailCaches()
+	return tea.Batch(m.askAll(), m.askSelectedDetail(), back)
+}
+
+func (m *model) reloadServers() {
+	if m.cli.LoadServers == nil {
+		return
+	}
+	names, err := m.cli.LoadServers()
+	if err != nil {
+		return
+	}
+	existing := make(map[string]server, len(m.servers))
+	for _, s := range m.servers {
+		existing[s.name] = s
+	}
+	next := make([]server, 0, len(names))
+	for _, name := range names {
+		if prev, ok := existing[name]; ok {
+			next = append(next, prev)
+		} else {
+			next = append(next, server{name: name})
+		}
+	}
+	m.servers = next
+	if !slices.Contains(names, m.selectedServer) {
+		if len(names) > 0 {
+			m.selectedServer = names[0]
+		} else {
+			m.selectedServer = ""
+		}
+		m.serverTab = serverOverviewSubTab
+		if m.tab == serversTab {
+			m.focusDetail = false
+			m.resetAction()
+		}
+	}
+	m.keepSelection()
+	m.keepFilteredSelection()
 }
 
 func (m *model) trackPendingChange(j *job, lines []string) {
-	if len(j.command.Words) < 2 {
-		return
-	}
 	key := appKey{server: j.flags["server"], app: j.flags["app"]}
 	if key.server == "" || key.app == "" {
 		return
 	}
-	switch strings.Join(j.command.Words[:2], " ") {
-	case "env set", "env rm":
-		if outputNoPending(lines) {
-			return
-		}
-		p := m.pendingChanges[key]
-		p.record("env")
-		m.pendingChanges[key] = p
-	case "domain add", "domain rm":
-		if outputNoPending(lines) {
-			return
-		}
-		p := m.pendingChanges[key]
-		p.record("domains")
-		m.pendingChanges[key] = p
-	case "password set", "password rm":
-		if outputNoPending(lines) {
-			return
-		}
-		p := m.pendingChanges[key]
-		p.record("password")
-		m.pendingChanges[key] = p
-	case "app restart", "app start", "app deploy", "app rollback", "app update", "app rm":
+	kind, clears := state.PendingChangeFor(j.command.Words)
+	if clears {
 		delete(m.pendingChanges, key)
+		return
 	}
+	if kind == "" || outputNoPending(lines) {
+		return
+	}
+	p := m.pendingChanges[key]
+	if app, ok := m.appStatus(key); ok && app.Deploy > 0 && p.Deploy == 0 {
+		p.Deploy = app.Deploy
+	}
+	p.Record(kind)
+	m.pendingChanges[key] = p
 }
 
 func outputNoPending(lines []string) bool {
@@ -291,7 +350,7 @@ func quiet(lines []string) bool {
 
 func (r *run) result() string {
 	if r.cancelled() {
-		return terminal.Muted.Render("cancelled") + terminal.Took(r.took)
+		return terminal.Muted.Render(r.stopText()) + terminal.Took(r.took)
 	}
 	symbol, mark := terminal.SymbolDone+" ", terminal.Done
 	if r.err != nil {

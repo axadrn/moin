@@ -45,6 +45,24 @@ func Size(bytes float64) string {
 	return fmt.Sprintf("%.1f %s", bytes, units[unit])
 }
 
+func DiskSize(bytes int64) string {
+	if bytes <= 0 {
+		return "–"
+	}
+	return Size(float64(bytes))
+}
+
+func UsageLevel(pct float64) int {
+	switch {
+	case pct >= 90:
+		return 2
+	case pct >= 75:
+		return 1
+	default:
+		return 0
+	}
+}
+
 func Duration(d time.Duration) string {
 	d = max(0, d)
 	switch {
@@ -65,6 +83,72 @@ func pair(big int, bigUnit string, small int, smallUnit string) string {
 		return fmt.Sprintf("%d%s", big, bigUnit)
 	}
 	return fmt.Sprintf("%d%s %d%s", big, bigUnit, small, smallUnit)
+}
+
+func Every(seconds int) string {
+	if seconds <= 0 {
+		return ""
+	}
+	var out strings.Builder
+	if days := seconds / 86400; days > 0 {
+		fmt.Fprintf(&out, "%dd", days)
+		seconds %= 86400
+	}
+	if hours := seconds / 3600; hours > 0 {
+		fmt.Fprintf(&out, "%dh", hours)
+		seconds %= 3600
+	}
+	if minutes := seconds / 60; minutes > 0 {
+		fmt.Fprintf(&out, "%dm", minutes)
+		seconds %= 60
+	}
+	if seconds > 0 {
+		fmt.Fprintf(&out, "%ds", seconds)
+	}
+	return out.String()
+}
+
+func HeartbeatSchedule(everySec, graceSec int) string {
+	every := Every(everySec)
+	if every == "" {
+		return ""
+	}
+	if grace := Every(graceSec); grace != "" {
+		return every + " (+" + grace + ")"
+	}
+	return every
+}
+
+func Percent(v float64) string {
+	return fmt.Sprintf("%.1f%%", v)
+}
+
+func Uptime(v float64) string {
+	return fmt.Sprintf("%.2f%%", v)
+}
+
+func Load(load1 float64, cpus int) string {
+	if cpus > 0 {
+		return fmt.Sprintf("%.2f / %d", load1, cpus)
+	}
+	return fmt.Sprintf("%.2f", load1)
+}
+
+func Usage(used, total int64, pct float64) string {
+	if total <= 0 {
+		return "-"
+	}
+	return Size(float64(used)) + " / " + Size(float64(total)) + " (" + Percent(pct) + ")"
+}
+
+func AppMem(used, limit int64, pct float64) string {
+	if limit > 0 {
+		return Usage(used, limit, pct)
+	}
+	if used > 0 {
+		return Size(float64(used))
+	}
+	return "-"
 }
 
 func Count(n int64) string {

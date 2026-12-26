@@ -49,16 +49,18 @@ type BackupRestore struct {
 const Encrypted = ".age"
 
 func BackupFile(id, kind string) string {
-	name := "backups/" + id + ".db.gz"
+	ext := ".db.gz"
 	switch kind {
 	case DatabasePostgres:
-		name = "backups/" + id + ".dump"
+		ext = ".dump"
 	case DatabaseMySQL:
-		name = "backups/" + id + ".sql.gz"
+		ext = ".sql.gz"
 	case DatabaseMongo:
-		name = "backups/" + id + ".archive.gz"
+		ext = ".archive.gz"
 	case DatabaseClickHouse:
-		name = "backups/" + id + ".zip"
+		ext = ".zip"
+	case DatabaseFiles:
+		ext = ".tar.gz"
 	}
-	return name + Encrypted
+	return "backups/" + id + ext + Encrypted
 }

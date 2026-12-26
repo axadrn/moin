@@ -9,6 +9,7 @@ type DeployStart struct {
 	App        string   `json:"app"`
 	Number     int      `json:"number"`
 	SourceFile string   `json:"-"`
+	Commit     string   `json:"-"`
 	Folder     string   `json:"-"`
 	Message    string   `json:"-"`
 	Catalog    string   `json:"catalog,omitempty"`

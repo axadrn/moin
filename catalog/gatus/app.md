@@ -10,4 +10,6 @@ database: sqlite
 logo: https://raw.githubusercontent.com/TwiN/gatus/master/.github/assets/logo.png
 ---
 
-Check your sites, APIs and ports, and show the results on a clean status page with history. Results live in its SQLite, backed up by moin. Edit the checks in the app's compose file: its config is right there.
+Check your sites, APIs and ports, and show the results on a clean status page with history. Results live in its SQLite, backed up by moin.
+
+To add your own checks without losing them on catalog updates, export `compose.yml` with `moin app compose`, mount your own `config.yaml`, and deploy it as your own app.

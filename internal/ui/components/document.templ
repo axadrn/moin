@@ -40,7 +40,7 @@ templ ThemeScript() {
 				root.style.colorScheme = mode === "system" ? "" : mode;
 				if (switching) {
 					void root.offsetWidth;
-					setTimeout(() => root.classList.remove("moin-switching"), 0);
+					root.classList.remove("moin-switching");
 				}
 			};
 			let mode = "system";

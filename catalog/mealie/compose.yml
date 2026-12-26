@@ -3,6 +3,7 @@ services:
     image: ghcr.io/mealie-recipes/mealie:${VERSION}
     expose: ["9000"]
     environment:
+      BASE_URL: ${APP_URL}
       ALLOW_SIGNUP: "${ALLOW_SIGNUP:-false}"
     volumes:
       - ./data:/app/data

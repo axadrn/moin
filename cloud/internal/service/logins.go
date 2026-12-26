@@ -41,11 +41,17 @@ func (s *Store) NewCLILogin() (secret, code string, err error) {
 	return secret, code, err
 }
 
-func (s *Store) CLILoginWaits(code string) bool {
+func (s *Store) CLILoginWaits(code string) (bool, error) {
 	var found int
 	err := s.db.QueryRow(`SELECT 1 FROM logins WHERE code = ? AND kind = 'cli' AND mail = '' AND used = 0 AND expires > ?`,
 		code, time.Now().Unix()).Scan(&found)
-	return err == nil
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func (s *Store) AllowCLILogin(code, mail string) error {
@@ -70,10 +76,14 @@ func (s *Store) FinishCLILogin(secret string) (string, error) {
 		hash(secret), now).Scan(&mail)
 	if errors.Is(err, sql.ErrNoRows) {
 		var waiting int
-		if s.db.QueryRow(`SELECT 1 FROM logins WHERE token_hash = ? AND kind = 'cli' AND used = 0 AND expires > ?`, hash(secret), now).Scan(&waiting) == nil {
+		waitErr := s.db.QueryRow(`SELECT 1 FROM logins WHERE token_hash = ? AND kind = 'cli' AND used = 0 AND expires > ?`, hash(secret), now).Scan(&waiting)
+		if waitErr == nil {
 			return "", ErrWaiting
 		}
-		return "", ErrNotFound
+		if errors.Is(waitErr, sql.ErrNoRows) {
+			return "", ErrNotFound
+		}
+		return "", waitErr
 	}
 	if err != nil {
 		return "", err
@@ -89,21 +99,24 @@ const codeLetters = "BCDFGHJKLMNPQRSTVWXZ"
 
 func newCode() string {
 	code := make([]byte, 0, 9)
-	maxByte := 256 - (256 % len(codeLetters))
-	var b [1]byte
 	for i := range 8 {
 		if i == 4 {
 			code = append(code, '-')
 		}
-		for {
-			_, _ = rand.Read(b[:])
-			if int(b[0]) < maxByte {
-				code = append(code, codeLetters[int(b[0])%len(codeLetters)])
-				break
-			}
-		}
+		code = append(code, randomCodeByte())
 	}
 	return string(code)
+}
+
+func randomCodeByte() byte {
+	maxByte := 256 - (256 % len(codeLetters))
+	var b [1]byte
+	for {
+		_, _ = rand.Read(b[:])
+		if int(b[0]) < maxByte {
+			return codeLetters[int(b[0])%len(codeLetters)]
+		}
+	}
 }
 
 func (s *Store) DeleteOld() error {

@@ -12,3 +12,5 @@ logo: https://github.com/mealie-recipes/mealie/blob/HEAD/frontend/public/icons/a
 ---
 
 Import a recipe from any website with its URL, plan the week and shop from one list, for the whole family. Stored in SQLite on your server.
+
+First sign-in uses the default login `changeme@example.com` / `MyPassword`. Change both the email and password right away.

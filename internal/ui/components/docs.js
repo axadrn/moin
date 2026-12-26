@@ -23,7 +23,8 @@ const initDocsDrawer = () => {
     opener = btn;
     el.setAttribute("data-open", "");
     docsBackdrop.hidden = false;
-    requestAnimationFrame(() => docsBackdrop.setAttribute("data-open", ""));
+    void docsBackdrop.offsetWidth;
+    if (openDrawer === el) docsBackdrop.setAttribute("data-open", "");
     btn.setAttribute("aria-expanded", "true");
     document.body.style.overflow = "hidden";
   };
@@ -38,6 +39,9 @@ const initDocsDrawer = () => {
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && openDrawer) closeDrawer(true);
+  });
+  matchMedia("(min-width: 64rem)").addEventListener("change", (event) => {
+    if (event.matches) closeDrawer(false);
   });
 };
 

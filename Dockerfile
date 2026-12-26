@@ -14,13 +14,13 @@ RUN mkdir -p downloads && \
       os="${target%/*}" arch="${target#*/}" && \
       CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" go build -trimpath \
         -ldflags "-s -w -X github.com/axadrn/moin/internal/build.Version=$VERSION" \
-        -o "downloads/moin-$os-$arch" ../cmd/moin; \
+        -o "downloads/moin-$os-$arch" ../cmd/moin || exit 1; \
     done && \
     (cd downloads && sha256sum moin-* > SHA256SUMS)
 
 ARG TARGETOS TARGETARCH
-RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build \
-      -ldflags "-X github.com/axadrn/moin/internal/build.Version=$VERSION" \
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath \
+      -ldflags "-s -w -X github.com/axadrn/moin/internal/build.Version=$VERSION" \
       -o cloud ./cmd/cloud
 
 FROM alpine:3.24

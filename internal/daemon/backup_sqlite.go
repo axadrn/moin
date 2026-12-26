@@ -26,7 +26,7 @@ type sqliteEngine struct {
 }
 
 func (e *sqliteEngine) Backup(ctx context.Context, w io.Writer) error {
-	if err := e.isFile(); err != nil {
+	if err := plainDatabase(e.database); err != nil {
 		return err
 	}
 	dir, err := e.tempDir("backup", fileSize(e.database.HostPath))
@@ -35,7 +35,7 @@ func (e *sqliteEngine) Backup(ctx context.Context, w io.Writer) error {
 	}
 	defer os.RemoveAll(dir)
 	file := filepath.Join(dir, "backup.db")
-	db, err := sql.Open("sqlite", "file:"+e.database.HostPath+"?mode=ro&_pragma=busy_timeout(5000)")
+	db, err := sql.Open("sqlite", sqliteURI(e.database.HostPath, "mode=ro&_pragma=busy_timeout(5000)"))
 	if err != nil {
 		return err
 	}
@@ -67,8 +67,6 @@ func (e *sqliteEngine) tempDir(what string, need int64) (string, error) {
 
 func (e *sqliteEngine) folder() (*os.Root, string, error) { return databaseFolder(e.database) }
 
-func (e *sqliteEngine) isFile() error { return plainDatabase(e.database) }
-
 func databaseFolder(database protocol.Database) (*os.Root, string, error) {
 	folder := database.HostFolder
 	name, err := filepath.Rel(folder, database.HostPath)
@@ -77,6 +75,24 @@ func databaseFolder(database protocol.Database) (*os.Root, string, error) {
 	}
 	root, err := os.OpenRoot(folder)
 	return root, name, err
+}
+
+var sqliteCompanions = []string{"-wal", "-shm", "-journal"}
+
+func plainCompanions(root *os.Root, name string) error {
+	for _, suffix := range sqliteCompanions {
+		info, err := root.Lstat(name + suffix)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("%s%s is not a plain file, so %s leaves it alone", name, suffix, build.Name)
+		}
+	}
+	return nil
 }
 
 func plainDatabase(database protocol.Database) error {
@@ -92,7 +108,7 @@ func plainDatabase(database protocol.Database) error {
 	if !info.Mode().IsRegular() {
 		return fmt.Errorf("%s is not a plain file any more, so %s leaves it alone", database.Path, build.Name)
 	}
-	return nil
+	return plainCompanions(root, name)
 }
 
 func syncIn(root *os.Root, name string) error {
@@ -129,17 +145,26 @@ func fileSize(name string) int64 {
 	return info.Size()
 }
 
+func restoreTempFile(live string) string { return live + "." + tempName("restore") }
+
 func (e *sqliteEngine) Restore(ctx context.Context, from source, id string) error {
 	root, live, err := e.folder()
 	if err != nil {
 		return err
 	}
 	defer root.Close()
-	aside, built := undoFile(live, id), live+".moin-restore"
+	aside, built := undoFile(live, id), restoreTempFile(live)
 	if from.undo != "" {
 		built = undoFile(live, from.undo)
-		if _, err := root.Lstat(built); err != nil {
+		info, err := root.Lstat(built)
+		if err != nil {
 			return fmt.Errorf("there is no state before the restore %s: it is older than the app keeps", from.undo)
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("the undo %s is not a plain file, so %s leaves it alone", from.undo, build.Name)
+		}
+		if err := plainCompanions(root, built); err != nil {
+			return err
 		}
 	} else {
 		defer removeDatabase(root, built)
@@ -147,6 +172,13 @@ func (e *sqliteEngine) Restore(ctx context.Context, from source, id string) erro
 			return err
 		}
 	}
+	if err := prepareRestorePermissions(root, live, aside, built); err != nil {
+		return err
+	}
+	return e.swapDatabaseFile(ctx, root, live, aside, built, from.undo != "")
+}
+
+func prepareRestorePermissions(root *os.Root, live, aside, built string) error {
 	info, err := root.Lstat(live)
 	if _, asideErr := root.Lstat(aside); err != nil || !info.Mode().IsRegular() || asideErr == nil {
 		return errors.New("the live file is missing, is not a plain file, or an undo has its name; nothing changed")
@@ -155,24 +187,79 @@ func (e *sqliteEngine) Restore(ctx context.Context, from source, id string) erro
 		return err
 	}
 	matchOwnerOf(root, built, info)
+	return nil
+}
+
+func (e *sqliteEngine) swapDatabaseFile(ctx context.Context, root *os.Root, live, aside, built string, fromUndo bool) error {
 	start, err := e.b.apps.stopServices(ctx, e.app)
 	if err != nil {
 		return err
 	}
+	corrupt := false
 	if err := checkpoint(ctx, root, live); err != nil {
-		return errors.Join(fmt.Errorf("fold the log into the database: %w; nothing changed", err), start())
+		if !sqliteCorrupt(err) {
+			return errors.Join(fmt.Errorf("fold the log into the database: %w; nothing changed", err), start())
+		}
+		corrupt = true
 	}
-	if err := errors.Join(root.Link(live, aside), syncIn(root, filepath.Dir(live))); err != nil {
-		root.Remove(aside)
+	if err := keepSQLiteAside(root, live, aside, corrupt); err != nil {
 		return errors.Join(fmt.Errorf("keep the undo: %w; nothing changed", err), start())
 	}
 	if err := root.Rename(built, live); err != nil {
+		_ = moveCompanions(root, aside, live)
 		root.Remove(aside)
 		return errors.Join(fmt.Errorf("switch: %w; nothing changed", err), start())
+	}
+	if fromUndo {
+		if err := moveCompanions(root, built, live); err != nil {
+			_ = syncIn(root, filepath.Dir(live))
+			return errors.Join(fmt.Errorf("move the log files back: %w", err), start())
+		}
 	}
 	_ = syncIn(root, filepath.Dir(live))
 	if err := start(); err != nil {
 		return fmt.Errorf("the restored data is in place, but %w", err)
+	}
+	return nil
+}
+
+func keepSQLiteAside(root *os.Root, live, aside string, moveSidecars bool) error {
+	if err := root.Link(live, aside); err != nil {
+		return err
+	}
+	if moveSidecars {
+		if err := moveCompanions(root, live, aside); err != nil {
+			_ = moveCompanions(root, aside, live)
+			root.Remove(aside)
+			return err
+		}
+	}
+	if err := syncIn(root, filepath.Dir(live)); err != nil {
+		_ = moveCompanions(root, aside, live)
+		root.Remove(aside)
+		return err
+	}
+	return nil
+}
+
+func sqliteCorrupt(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "sqlite_notadb") ||
+		strings.Contains(msg, "sqlite_corrupt") ||
+		strings.Contains(msg, "file is not a database") ||
+		strings.Contains(msg, "not a database file") ||
+		strings.Contains(msg, "database disk image is malformed")
+}
+
+func moveCompanions(root *os.Root, from, to string) error {
+	for _, suffix := range sqliteCompanions {
+		err := root.Rename(from+suffix, to+suffix)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 	}
 	return nil
 }
@@ -195,7 +282,7 @@ func (e *sqliteEngine) buildChecked(ctx context.Context, root *os.Root, from sou
 	return nil
 }
 
-func undoFile(live, id string) string { return live + ".moin-before-" + id }
+func undoFile(live, id string) string { return live + "." + tempName("before-") + id }
 
 func gunzipBackup(from source, out io.Writer) error {
 	unzipped, err := gzip.NewReader(from.backup)
@@ -214,20 +301,48 @@ func (e *sqliteEngine) Recover(ctx context.Context, mark restoreMark) (bool, err
 	defer root.Close()
 	aside := undoFile(live, mark.Undo)
 	if mark.From == "" {
-		defer removeDatabase(root, live+".moin-restore")
+		defer removeDatabase(root, restoreTempFile(live))
 	}
 	asideInfo, err := root.Lstat(aside)
-	if err != nil {
+	if errors.Is(err, os.ErrNotExist) {
 		return false, nil
 	}
-	liveInfo, err := root.Lstat(live)
 	if err != nil {
-		return false, root.Rename(aside, live)
+		return false, err
 	}
-	if os.SameFile(liveInfo, asideInfo) {
+	liveInfo, liveErr := root.Lstat(live)
+	if liveErr != nil && !errors.Is(liveErr, os.ErrNotExist) {
+		return false, liveErr
+	}
+	switched := liveErr == nil && !os.SameFile(liveInfo, asideInfo)
+	if switched && mark.From == "" {
+		return true, nil
+	}
+	if err := e.b.apps.stopOnly(ctx, e.app); err != nil {
+		return switched, fmt.Errorf("stop the app: %w", err)
+	}
+	if liveErr != nil {
+		if err := moveCompanions(root, aside, live); err != nil {
+			return false, err
+		}
+		if err := root.Rename(aside, live); err != nil {
+			return false, err
+		}
+		_ = syncIn(root, filepath.Dir(live))
+		return false, nil
+	}
+	if !switched {
+		if err := moveCompanions(root, aside, live); err != nil {
+			return false, err
+		}
 		root.Remove(aside)
+		_ = syncIn(root, filepath.Dir(live))
 		return false, nil
 	}
+	if err := moveCompanions(root, undoFile(live, mark.From), live); err != nil {
+		return true, err
+	}
+	_ = syncIn(root, filepath.Dir(live))
 	return true, nil
 }
 
@@ -254,17 +369,27 @@ func (e *sqliteEngine) Undos(ctx context.Context) ([]protocol.Backup, error) {
 		return nil, err
 	}
 	defer root.Close()
-	files, err := filepath.Glob(filepath.Join(root.Name(), undoFile(live, "*")))
+	file := filepath.Join(root.Name(), live)
+	entries, err := os.ReadDir(filepath.Dir(file))
+	if err != nil {
+		return nil, err
+	}
+	prefix := filepath.Base(undoFile(live, ""))
+	relDir := filepath.Dir(live)
 	undos := []protocol.Backup{}
-	for index := len(files) - 1; index >= 0; index-- {
-		name, _ := filepath.Rel(root.Name(), files[index])
-		id := strings.TrimPrefix(name, undoFile(live, ""))
+	for index := len(entries) - 1; index >= 0; index-- {
+		entryName := entries[index].Name()
+		if !strings.HasPrefix(entryName, prefix) {
+			continue
+		}
+		id := strings.TrimPrefix(entryName, prefix)
 		at, ok := protocol.BackupTime(id)
+		name := filepath.Join(relDir, entryName)
 		if info, statErr := root.Lstat(name); ok && statErr == nil && info.Mode().IsRegular() {
 			undos = append(undos, protocol.Backup{ID: id, At: at, Size: info.Size()})
 		}
 	}
-	return undos, err
+	return undos, nil
 }
 
 func (e *sqliteEngine) Drop(ctx context.Context, id string) error {
@@ -282,42 +407,62 @@ func matchOwnerOf(root *os.Root, name string, info os.FileInfo) {
 	if !ok {
 		return
 	}
-	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+	_ = root.Lchown(name, int(owner.Uid), int(owner.Gid))
+	for _, suffix := range sqliteCompanions {
 		_ = root.Lchown(name+suffix, int(owner.Uid), int(owner.Gid))
 	}
 }
 
+func probeSQLiteHeader(ctx context.Context, path string) error {
+	db, err := sql.Open("sqlite", sqliteURI(path, "mode=ro&immutable=1"))
+	if err != nil {
+		return err
+	}
+	defer db.Close()
+	var version int
+	return db.QueryRowContext(ctx, `PRAGMA schema_version`).Scan(&version)
+}
+
 func checkpoint(ctx context.Context, root *os.Root, live string) error {
-	db, err := sql.Open("sqlite", "file:"+filepath.Join(root.Name(), live)+"?_pragma=busy_timeout(5000)")
+	if err := plainCompanions(root, live); err != nil {
+		return err
+	}
+	path := filepath.Join(root.Name(), live)
+	if err := probeSQLiteHeader(ctx, path); err != nil {
+		return err
+	}
+	db, err := sql.Open("sqlite", sqliteURI(path, "_pragma=busy_timeout(5000)"))
 	if err != nil {
 		return err
 	}
 	var busy, logged, folded int
 	err = db.QueryRowContext(ctx, `PRAGMA wal_checkpoint(TRUNCATE)`).Scan(&busy, &logged, &folded)
 	db.Close()
-	if err == nil && busy != 0 {
-		err = errors.New("the database is still in use")
+	if err != nil {
+		return err
 	}
-	for _, suffix := range []string{"-wal", "-shm", "-journal"} {
-		if err == nil {
-			if err = root.Remove(live + suffix); errors.Is(err, os.ErrNotExist) {
-				err = nil
-			}
+	if busy != 0 {
+		return errors.New("the database is still in use")
+	}
+	for _, suffix := range sqliteCompanions {
+		if err := root.Remove(live + suffix); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
 		}
 	}
-	return err
+	return nil
 }
 
 func backupFile(name string) bool { return strings.Contains(name, "."+tempName("")) }
 
 func removeDatabase(root *os.Root, name string) {
-	for _, suffix := range []string{"", "-wal", "-shm", "-journal"} {
+	_ = root.Remove(name)
+	for _, suffix := range sqliteCompanions {
 		_ = root.Remove(name + suffix)
 	}
 }
 
 func integrityCheck(ctx context.Context, file string) error {
-	db, err := sql.Open("sqlite", "file:"+file+"?mode=ro")
+	db, err := sql.Open("sqlite", sqliteURI(file, "mode=ro"))
 	if err != nil {
 		return err
 	}

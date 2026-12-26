@@ -645,7 +645,11 @@ func (test *backupTest) killedDuringPostgresRestore(backup string, switched bool
 	if err := load(test.ctx, target, built, from.backup); err != nil {
 		test.t.Fatal(err)
 	}
-	if _, err := test.b.apps.stopServices(test.ctx, test.app, test.b.otherServices(test.app, test.database.Service)...); err != nil {
+	others, err := test.b.otherServices(test.app, test.database.Service)
+	if err != nil {
+		test.t.Fatal(err)
+	}
+	if _, err := test.b.apps.stopServices(test.ctx, test.app, others...); err != nil {
 		test.t.Fatal(err)
 	}
 	mark := test.killed()

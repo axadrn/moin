@@ -137,7 +137,7 @@ func (w *watch) loop(ctx context.Context) {
 func (w *watch) look(ctx context.Context) {
 	config, mistake := w.backups.configNow()
 	w.apps.recoverDeploys(ctx)
-	containers := w.apps.containers(ctx)
+	containers, containersErr := w.apps.containers(ctx)
 	statuses := w.backups.statuses(ctx)
 	problems := w.problems(config, containers, statuses)
 	if mistake != nil {
@@ -149,9 +149,22 @@ func (w *watch) look(ctx context.Context) {
 	}
 	maps.Copy(problems, tailnetProblems(ctx, config.Name))
 	maps.Copy(problems, w.apps.certificateProblems(ctx, config.Name))
-	w.report(ctx, config, containers, statuses, problems)
+	if containersErr != nil {
+		slog.Warn("could not inspect containers; skipping report", "error", containersErr)
+		w.keepOpenCrashes(problems)
+	} else {
+		w.report(ctx, config, containers, statuses, problems)
+	}
 	w.alert(ctx, config, problems)
 	w.save()
+}
+
+func (w *watch) keepOpenCrashes(problems map[string]alert.Message) {
+	for key, message := range w.open {
+		if event(key) == "crash" {
+			problems[key] = message
+		}
+	}
 }
 
 type appContainers struct {
@@ -159,14 +172,32 @@ type appContainers struct {
 	restarts int
 }
 
-func (a *apps) containers(ctx context.Context) map[string]appContainers {
+func (a *apps) containers(ctx context.Context) (map[string]appContainers, error) {
+	var err error
+	for range 2 {
+		var found map[string]appContainers
+		found, err = a.inspectContainers(ctx)
+		if err == nil || ctx.Err() != nil {
+			return found, err
+		}
+	}
+	return nil, err
+}
+
+func (a *apps) inspectContainers(ctx context.Context) (map[string]appContainers, error) {
 	found := map[string]appContainers{}
 	ids, err := a.output(ctx, "docker", "ps", "-aq", "--filter", "label=com.docker.compose.project")
-	if err != nil || strings.TrimSpace(ids) == "" {
-		return found
+	if err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(ids) == "" {
+		return found, nil
 	}
 	format := `{{index .Config.Labels "com.docker.compose.project"}} {{.State.Status}} {{.State.ExitCode}} {{.RestartCount}}`
-	out, _ := a.output(ctx, "docker", append([]string{"inspect", "-f", format}, strings.Fields(ids)...)...)
+	out, err := a.output(ctx, "docker", append([]string{"inspect", "-f", format}, strings.Fields(ids)...)...)
+	if err != nil {
+		return nil, err
+	}
 	apps := map[string]bool{}
 	for _, app := range a.names() {
 		apps[app] = true
@@ -189,7 +220,7 @@ func (a *apps) containers(ctx context.Context) map[string]appContainers {
 		state.restarts += restarts
 		found[app] = state
 	}
-	return found
+	return found, nil
 }
 
 func (w *watch) report(ctx context.Context, config Config, containers map[string]appContainers, statuses map[string][]protocol.DatabaseBackup, problems map[string]alert.Message) {
@@ -221,6 +252,8 @@ func (w *watch) newReport(ctx context.Context, config Config, containers map[str
 	return r
 }
 
+const maxReportNeeds = 50
+
 func (w *watch) reportNeeds(ctx context.Context, config Config, statuses map[string][]protocol.DatabaseBackup) []report.Need {
 	if config.Name == "" {
 		return nil
@@ -229,12 +262,21 @@ func (w *watch) reportNeeds(ctx context.Context, config Config, statuses map[str
 	for _, need := range backupKeyNeeds(config, statuses) {
 		needs = append(needs, report.Need{Text: need.Text, Command: need.Command})
 	}
-	if PublicSSHHere(ctx) {
+	if PublicSSHOnServer(ctx) {
 		needs = append(needs, report.Need{
-			Text:    config.Name + ": port 22 is open to the internet.",
+			Text:    config.Name + ": " + SSHPortOpenText(sshPorts()),
 			Command: serverCommand(config.Name, "server", "secure"),
 		})
 	}
+	needs = append(needs, w.publishedPortNeeds(ctx, config.Name)...)
+	if len(needs) > maxReportNeeds {
+		return needs[:maxReportNeeds]
+	}
+	return needs
+}
+
+func (w *watch) publishedPortNeeds(ctx context.Context, server string) []report.Need {
+	var needs []report.Need
 	published := w.apps.published(ctx)
 	for _, app := range w.apps.names() {
 		if w.apps.current(app) == 0 {
@@ -243,7 +285,7 @@ func (w *watch) reportNeeds(ctx context.Context, config Config, statuses map[str
 		for _, port := range published[app] {
 			needs = append(needs, report.Need{
 				Text:    app + ": " + port.Text(),
-				Command: serverCommand(config.Name, "server", "secure"),
+				Command: serverCommand(server, "server", "secure"),
 			})
 		}
 	}
@@ -251,7 +293,10 @@ func (w *watch) reportNeeds(ctx context.Context, config Config, statuses map[str
 }
 
 func (w *watch) send(ctx context.Context, config Config, cloud Cloud) error {
-	containers := w.apps.containers(ctx)
+	containers, err := w.apps.containers(ctx)
+	if err != nil {
+		return err
+	}
 	statuses := w.backups.statuses(ctx)
 	r := w.newReport(ctx, config, containers, statuses, w.problems(config, containers, statuses))
 	return report.Send(ctx, cloud.URL, cloud.Token, r)
@@ -259,7 +304,8 @@ func (w *watch) send(ctx context.Context, config Config, cloud Cloud) error {
 
 func (w *watch) reportApp(app string, containers appContainers, statuses []protocol.DatabaseBackup) report.App {
 	detected := w.apps.live(app)
-	a := report.App{Name: app, Deploy: w.apps.current(app), Running: containers.running, Domains: w.apps.reachable(detected), Databases: []report.Database{}}
+	number := w.apps.current(app)
+	a := report.App{Name: app, Deploy: number, Running: containers.running, Origin: w.apps.appOrigin(app, w.apps.record(app, number)), Domains: w.apps.reachable(detected), Databases: []report.Database{}}
 	a.Stopped = !a.Running && w.apps.stoppedOnPurpose(app)
 	for _, status := range statuses {
 		a.Databases = append(a.Databases, reportDatabase(status))
@@ -316,26 +362,9 @@ func (w *watch) problems(config Config, containers map[string]appContainers, sta
 	add := func(key, app, title, text string) {
 		problems[key] = alert.Message{Server: config.Name, App: app, Title: title, Text: text}
 	}
-	noBucket := noBucket(config.Name).Error()
+	noBucketText := noBucket(config.Name).Error()
 	for app, databases := range statuses {
-		for _, status := range databases {
-			switch {
-			case status.Error == "" || status.Error == noBucket:
-			case status.BucketDown:
-				add("bucket", "", "the bucket takes no backups", status.Error)
-			default:
-				add("backup/"+app+"/"+status.Database, app, fmt.Sprintf("%s: the backup of %s fails", app, status.Database), status.Error)
-			}
-			if status.CheckError != "" {
-				add("check/"+app+"/"+status.Database, app, fmt.Sprintf("%s: the restore check of %s failed", app, status.Database), status.CheckError)
-			}
-			if status.CloudFailingSince != nil && time.Since(*status.CloudFailingSince) > cloudLate {
-				add("cloud-backup/"+app+"/"+status.Database, app, fmt.Sprintf("%s: %s cloud took no backup of %s for a day", app, build.Name, status.Database), status.CloudError)
-			}
-			if status.CheckedAt != nil && config.Bucket != nil && time.Since(*status.CheckedAt) > checkLate {
-				add("check-late/"+app+"/"+status.Database, app, fmt.Sprintf("%s: the restore check of %s is late", app, status.Database), "The last one ran "+human.Date(*status.CheckedAt)+". One should run every day.")
-			}
-		}
+		addDatabaseProblems(add, app, noBucketText, config.Bucket != nil, databases)
 	}
 	for app, state := range containers {
 		if w.apps.stoppedOnPurpose(app) {
@@ -353,6 +382,27 @@ func (w *watch) problems(config Config, containers map[string]appContainers, sta
 		add("cloud", "", build.Name+" cloud is not reachable", fmt.Sprintf("The last %d reports did not reach it. Nobody notices when this server goes away.", w.missed))
 	}
 	return problems
+}
+
+func addDatabaseProblems(add func(key, app, title, text string), app, noBucketText string, hasBucket bool, databases []protocol.DatabaseBackup) {
+	for _, status := range databases {
+		switch {
+		case status.Error == "" || status.Error == noBucketText:
+		case status.BucketDown:
+			add("bucket", "", "the bucket takes no backups", status.Error)
+		default:
+			add("backup/"+app+"/"+status.Database, app, fmt.Sprintf("%s: the backup of %s fails", app, status.Database), status.Error)
+		}
+		if status.CheckError != "" {
+			add("check/"+app+"/"+status.Database, app, fmt.Sprintf("%s: the restore check of %s failed", app, status.Database), status.CheckError)
+		}
+		if status.CloudFailingSince != nil && time.Since(*status.CloudFailingSince) > cloudLate {
+			add("cloud-backup/"+app+"/"+status.Database, app, fmt.Sprintf("%s: %s cloud took no backup of %s for a day", app, build.Name, status.Database), status.CloudError)
+		}
+		if status.CheckedAt != nil && hasBucket && time.Since(*status.CheckedAt) > checkLate {
+			add("check-late/"+app+"/"+status.Database, app, fmt.Sprintf("%s: the restore check of %s is late", app, status.Database), "The last one ran "+human.Date(*status.CheckedAt)+". One should run every day.")
+		}
+	}
 }
 
 func (w *watch) crashing(app string, restarts int) bool {

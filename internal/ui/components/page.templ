@@ -89,31 +89,21 @@ type AppBarProps struct {
 }
 
 templ AppBar(p AppBarProps) {
-	<header class="moin-bar" data-app data-inline?={ p.Inline }>
+	<header class="moin-bar" data-app data-inline>
 		<div class="moin-page moin-bar-inner">
 			<a href={ templ.SafeURL(p.Home) } class="moin-row moin-bar-brand" aria-label={ p.Name } title={ p.Name }>
 				@BrandMark("1.375rem")
 			</a>
-			if p.Inline {
-				if p.Place != "" {
-					<span class="moin-badge moin-bar-place">{ p.Place }</span>
-				}
-				if p.Tabs != nil {
-					<div class="moin-bar-tabs">
-						@p.Tabs
-					</div>
-				}
-			} else {
-				<span class="moin-muted" aria-hidden="true">/</span>
-				<span class="moin-text moin-strong moin-truncate">{ p.Place }</span>
+			if p.Place != "" {
+				<span class="moin-badge moin-bar-place">{ p.Place }</span>
+			}
+			if p.Tabs != nil {
+				<div class="moin-bar-tabs">
+					@p.Tabs
+				</div>
 			}
 			{ children... }
 		</div>
-		if !p.Inline && p.Tabs != nil {
-			<div class="moin-page">
-				@p.Tabs
-			</div>
-		}
 	</header>
 }
 
@@ -140,16 +130,6 @@ templ BarLinks(p BarLinksProps) {
 			>{ link.Label }</a>
 		}
 	</nav>
-}
-
-type BadgeProps struct {
-	Class string
-}
-
-templ Badge(p BadgeProps) {
-	<span class={ "moin-badge", p.Class }>
-		{ children... }
-	</span>
 }
 
 type WordmarkProps struct {
@@ -201,7 +181,7 @@ templ Prose(p ProseProps) {
 }
 
 templ ModeSwitch() {
-	@Button(ButtonProps{Icon: true, Quiet: true, Attrs: templ.Attributes{"data-mode-toggle": true, "aria-label": "Switch the theme"}}) {
+	@Button(ButtonProps{Icon: true, Quiet: true, Attrs: templ.Attributes{"data-mode-toggle": true, "aria-label": "Switch theme", "title": "Switch theme"}}) {
 		@Icon("theme")
 	}
 }

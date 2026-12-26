@@ -11,17 +11,18 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/dotenv"
 )
 
 const (
@@ -77,8 +78,19 @@ func (a *apps) railpackBinary(ctx context.Context) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	temp := path + ".new"
-	err = os.WriteFile(temp, binary, 0o755)
+	file, err := os.CreateTemp(dir, filepath.Base(path)+".new-*")
+	if err != nil {
+		return "", err
+	}
+	temp := file.Name()
+	defer os.Remove(temp)
+	_, err = file.Write(binary)
+	if err == nil {
+		err = file.Chmod(0o755)
+	}
+	if closeErr := file.Close(); err == nil {
+		err = closeErr
+	}
 	if err != nil {
 		return "", err
 	}
@@ -119,17 +131,10 @@ func railpackCompose(app string) string {
 `, railpackPlan, railpackFrontend, app, railpackPort)
 }
 
-var envNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
-
 func railpackPrepareArgs(src, dir string, env map[string]string) []string {
 	args := []string{"prepare", src, "--plan-out", filepath.Join(dir, railpackPlan), "--info-out", filepath.Join(dir, railpackInfo)}
-	names := make([]string, 0, len(env))
-	for name := range env {
-		names = append(names, name)
-	}
-	slices.Sort(names)
-	for _, name := range names {
-		if !envNamePattern.MatchString(name) {
+	for _, name := range slices.Sorted(maps.Keys(env)) {
+		if !dotenv.ValidKey(name) {
 			continue
 		}
 		if strings.HasPrefix(name, "RAILPACK_") {
@@ -232,20 +237,16 @@ func railpackSecrets(config, service map[string]any, env map[string]string) {
 	if build == nil || len(env) == 0 {
 		return
 	}
-	names := make([]string, 0, len(env))
-	for name := range env {
-		if envNamePattern.MatchString(name) {
-			names = append(names, name)
-		}
-	}
-	slices.Sort(names)
 	secrets, _ := config["secrets"].(map[string]any)
 	if secrets == nil {
 		secrets = map[string]any{}
 	}
 	hash := sha256.New()
-	list := make([]any, 0, len(names))
-	for _, name := range names {
+	list := []any{}
+	for _, name := range slices.Sorted(maps.Keys(env)) {
+		if !dotenv.ValidKey(name) {
+			continue
+		}
 		secrets[name] = map[string]any{"environment": name}
 		list = append(list, name)
 		fmt.Fprintf(hash, "%s=%s\n", name, env[name])

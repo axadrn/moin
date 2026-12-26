@@ -93,16 +93,22 @@ func pgError(stderr string) string {
 		if private || line == "" || line == "^" || strings.HasPrefix(line, "LINE ") {
 			continue
 		}
-		if strings.HasPrefix(line, "psql:") {
-			if _, rest, ok := strings.Cut(line, ": ERROR:"); ok {
-				line = "ERROR:" + rest
-			} else if parts := strings.SplitN(line, ": ", 3); len(parts) == 3 {
-				line = parts[2]
-			}
-		}
-		lines = append(lines, line)
+		lines = append(lines, cleanPsqlLine(line))
 	}
 	return strings.Join(lines, "; ")
+}
+
+func cleanPsqlLine(line string) string {
+	if !strings.HasPrefix(line, "psql:") {
+		return line
+	}
+	if _, rest, ok := strings.Cut(line, ": ERROR:"); ok {
+		return "ERROR:" + rest
+	}
+	if parts := strings.SplitN(line, ": ", 3); len(parts) == 3 {
+		return parts[2]
+	}
+	return line
 }
 
 func startsWith(line string, starts []string) bool {

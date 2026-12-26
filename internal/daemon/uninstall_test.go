@@ -82,3 +82,75 @@ func TestUninstallWithAppsStopsGuardAndRemovesConfigDir(t *testing.T) {
 		t.Fatalf("config dir %s was not removed: %v", etcDir, err)
 	}
 }
+
+func TestUninstallStopsBeforeRemoveAllWhenAppsUnreadable(t *testing.T) {
+	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
+	fakeFirewall(t)
+	dir := t.TempDir()
+	appsFile := filepath.Join(dir, "apps")
+	if err := os.WriteFile(appsFile, []byte("not-a-dir"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	keep := filepath.Join(dir, "keep.txt")
+	if err := os.WriteFile(keep, []byte("stay"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Uninstall(context.Background(), dir, true, func(string, ...any) {}); err == nil {
+		t.Fatal("Uninstall succeeded when apps dir could not be read")
+	}
+	if _, err := os.Stat(keep); err != nil {
+		t.Fatalf("Uninstall removed %s despite ReadDir failure: %v", keep, err)
+	}
+}
+
+func TestUninstallReturnsVolumeDeleteError(t *testing.T) {
+	dir := t.TempDir()
+	a := newApps(dir)
+	fakeCommand(t, "docker", `case "$1 $2" in
+"compose -p") exit 0 ;;
+"volume ls") echo "shop_data" ;;
+"volume rm") echo "volume in use" >&2; exit 1 ;;
+esac
+`)
+	err := removeAppAndVolumes(context.Background(), a, "shop", func(string, ...any) {})
+	if err == nil || !strings.Contains(err.Error(), "volume in use") {
+		t.Fatalf("removeAppAndVolumes err = %v, want volume delete error", err)
+	}
+}
+
+func TestUninstallRemovesDeployKeyWhenPreviewsActive(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	if err := os.WriteFile(config, []byte("name: my-server\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fakeFirewall(t)
+	dir := t.TempDir()
+	a := newApps(dir)
+	if err := writeState(a.appFile("shop"), App{
+		Follow:  &Follow{Repo: "https://github.com/acme/shop", Branch: "main"},
+		Preview: &Preview{Repo: "https://github.com/acme/shop", Domain: "preview.example.com", Base: "main"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{a.deployKey("shop"), a.knownHosts("shop")} {
+		if err := os.WriteFile(file, []byte("secret-key"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Uninstall(context.Background(), dir, false, func(string, ...any) {}); err != nil {
+		t.Fatalf("Uninstall = %v", err)
+	}
+	for _, file := range []string{a.deployKey("shop"), a.knownHosts("shop")} {
+		if _, err := os.Stat(file); !os.IsNotExist(err) {
+			t.Fatalf("%s still exists after uninstall: %v", file, err)
+		}
+	}
+	state, err := a.load("shop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Follow != nil {
+		t.Fatalf("state.Follow = %+v, want nil", state.Follow)
+	}
+}

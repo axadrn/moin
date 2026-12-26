@@ -11,3 +11,5 @@ login: "Sign in as admin@example.com with the password in ADMIN_PASSWORD, shown 
 ---
 
 Sync folders across your devices, share them with links or your team, and keep versions of every file. It runs on MariaDB and Redis next to it.
+
+Turn on `moin backup files on` so your synced files are backed up alongside the database.

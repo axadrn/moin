@@ -36,13 +36,7 @@ func waitForCertificates(ctx context.Context, addresses []string, verify func(co
 	deadline := time.Now().Add(certificateWait)
 	pending := addresses
 	for first := true; ; first = false {
-		var missing []string
-		for _, address := range pending {
-			if verify(ctx, strings.TrimPrefix(address, "https://")) != nil {
-				missing = append(missing, address)
-			}
-		}
-		pending = missing
+		pending = unverifiedAddresses(ctx, pending, verify)
 		if len(pending) == 0 || ctx.Err() != nil || time.Now().After(deadline) {
 			return pending
 		}
@@ -55,6 +49,16 @@ func waitForCertificates(ctx context.Context, addresses []string, verify func(co
 		case <-time.After(certificateTick):
 		}
 	}
+}
+
+func unverifiedAddresses(ctx context.Context, addresses []string, verify func(context.Context, string) error) []string {
+	var missing []string
+	for _, address := range addresses {
+		if verify(ctx, strings.TrimPrefix(address, "https://")) != nil {
+			missing = append(missing, address)
+		}
+	}
+	return missing
 }
 
 func verifyCertificate(ctx context.Context, host string) error {
@@ -85,11 +89,17 @@ func (a *apps) certificateNeeds(ctx context.Context) []certificateNeed {
 	}
 	var needs []certificateNeed
 	for _, app := range a.names() {
-		for _, domain := range a.reachable(a.live(app)) {
-			certificate := servedCertificate(ctx, domain)
-			if certificate != nil && runsOutSoon(certificate, time.Now()) {
-				needs = append(needs, certificateNeed{app: app, domain: domain, end: certificate.NotAfter})
-			}
+		needs = append(needs, a.appCertificateNeeds(ctx, app)...)
+	}
+	return needs
+}
+
+func (a *apps) appCertificateNeeds(ctx context.Context, app string) []certificateNeed {
+	var needs []certificateNeed
+	for _, domain := range a.reachable(a.live(app)) {
+		certificate := servedCertificate(ctx, domain)
+		if certificate != nil && runsOutSoon(certificate, time.Now()) {
+			needs = append(needs, certificateNeed{app: app, domain: domain, end: certificate.NotAfter})
 		}
 	}
 	return needs

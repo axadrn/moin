@@ -12,3 +12,5 @@ logo: https://github.com/kanboard/kanboard/blob/HEAD/assets/img/adaptive-favicon
 ---
 
 Boards, swimlanes, tasks and a few smart automations, nothing more. Stored in SQLite on your server.
+
+First sign-in uses the default login `admin` / `admin`. Change that password right away.

@@ -1,10 +1,8 @@
 package daemon
 
 import (
-	"context"
 	"errors"
 	"fmt"
-	"io"
 	"regexp"
 
 	"golang.org/x/crypto/bcrypt"
@@ -28,25 +26,42 @@ func (a *apps) hasPassword(app string) bool {
 	return state.Password != nil
 }
 
-func SetPasswordHere(ctx context.Context, dir, app, user, password string, out io.Writer) (Result, error) {
+type PasswordResult struct {
+	Result
+	User string `json:"user,omitempty"`
+}
+
+func SetPasswordOnServer(dir, app, user, password string) (PasswordResult, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
-		return Result{}, err
+		return PasswordResult{}, err
 	}
-	if user == "" {
-		user = PasswordUser
-	}
-	if !passwordUser.MatchString(user) {
-		return Result{}, fmt.Errorf("%q is not a user name: letters, digits, dots and dashes", user)
+	if user != "" && !passwordUser.MatchString(user) {
+		return PasswordResult{}, fmt.Errorf("%q is not a user name: letters, digits, dots and dashes", user)
 	}
 	hash, err := passwordHash(password)
 	if err != nil {
-		return Result{}, err
+		return PasswordResult{}, err
 	}
-	return a.changePassword(ctx, app, &Password{User: user, Hash: hash}, out)
+	entry := &Password{User: user, Hash: hash}
+	result, err := a.changePassword(app, entry)
+	if err != nil {
+		return PasswordResult{}, err
+	}
+	return PasswordResult{Result: result, User: entry.User}, nil
 }
 
-func PasswordUserHere(dir, app string) (string, error) {
+func resolvedPasswordUser(user string, existing *Password) string {
+	if user != "" {
+		return user
+	}
+	if existing != nil && existing.User != "" {
+		return existing.User
+	}
+	return PasswordUser
+}
+
+func PasswordUserOnServer(dir, app string) (string, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
 		return "", err
@@ -58,7 +73,7 @@ func PasswordUserHere(dir, app string) (string, error) {
 	return state.Password.User, nil
 }
 
-func RemovePasswordHere(ctx context.Context, dir, app string, out io.Writer) (Result, error) {
+func RemovePasswordOnServer(dir, app string) (Result, error) {
 	a := newApps(dir)
 	if err := a.mustHave(app); err != nil {
 		return Result{}, err
@@ -66,7 +81,7 @@ func RemovePasswordHere(ctx context.Context, dir, app string, out io.Writer) (Re
 	if !a.hasPassword(app) {
 		return Result{}, fmt.Errorf("%s has no password", app)
 	}
-	return a.changePassword(ctx, app, nil, out)
+	return a.changePassword(app, nil)
 }
 
 func passwordHash(password string) (string, error) {
@@ -83,23 +98,27 @@ func passwordHash(password string) (string, error) {
 	return string(hash), nil
 }
 
-func (a *apps) changePassword(_ context.Context, app string, password *Password, _ io.Writer) (Result, error) {
-	if err := a.setPassword(app, password); err != nil {
+func (a *apps) changePassword(app string, password *Password) (Result, error) {
+	unlock, err := a.lockApp(app)
+	if err != nil {
 		return Result{}, err
 	}
-	return Result{App: app, Deploy: a.current(app)}, nil
-}
-
-func (a *apps) setPassword(app string, password *Password) error {
-	defer a.lock(app)()
-	return a.change(app, func(state *App) error {
+	defer unlock()
+	err = a.change(app, func(state *App) error {
 		if state.Current == 0 {
 			return fmt.Errorf("%w: %s", ErrNoApp, app)
+		}
+		if password != nil {
+			password.User = resolvedPasswordUser(password.User, state.Password)
 		}
 		state.Password = password
 		markPending(state, "password")
 		return nil
 	})
+	if err != nil {
+		return Result{}, err
+	}
+	return Result{App: app, Deploy: a.current(app)}, nil
 }
 
 func (a *apps) passwordUsers(app string) ([]string, error) {

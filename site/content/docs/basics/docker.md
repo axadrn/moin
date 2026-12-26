@@ -6,25 +6,27 @@ group: "Basics"
 order: 6
 ---
 
-Your app needs things to run. A language, like Node or Python. Libraries. Settings. On your computer they are all there. On a fresh server, none are.
-
-Docker packs your app and everything it needs into one box. The box runs the same on every Linux server.
+Docker packs your app and everything it needs (runtime, libraries, settings) into one box that runs the same on every Linux server.
 
 ## Four words
 
 ```text
-Dockerfile ──build──▶ image ──run──▶ container ──writes──▶ volume
-  recipe              box            box, running          data that stays
+┌───────────────┐   ┌────────────────┐   ┌─────────────────┐
+│ Image         │──▶│ Container      │──▶│ Volume          │
+│ built from    │   │ running app    │   │ your data       │
+│ Dockerfile    │   │ replaced on    │   │ stays across    │
+│ (recipe)      │   │ every deploy   │   │ every deploy    │
+└───────────────┘   └────────────────┘   └─────────────────┘
 ```
 
-- **Dockerfile**: the recipe. Start from Node 24. Copy the code. Install the libraries. Start with `npm start`.
-- **Image**: the box the recipe makes. It holds your app and all it needs. It never changes.
-- **Container**: an image that runs. You can start, stop and throw away a container. A new one from the same image starts the same.
-- **Volume**: a folder that outlives containers. Your data goes there: a SQLite file, Postgres's files, uploads.
+- **Dockerfile:** the recipe to build your app.
+- **Image:** the frozen box built from that recipe.
+- **Container:** a running image, replaced on every deploy.
+- **Volume:** a folder that outlives containers (SQLite files, Postgres data, uploads).
 
-A container is thrown away with each new deploy. Anything it wrote outside a volume is gone. So data always lives in a volume.
+Anything written outside a volume disappears on the next deploy.
 
-## A Dockerfile
+## Dockerfile
 
 ```dockerfile
 FROM node:24-slim
@@ -35,16 +37,17 @@ COPY . .
 CMD ["npm", "start"]
 ```
 
-Each line is a step. `FROM` is the start, a ready image someone else made. `CMD` is what runs when the container starts.
+`FROM` picks a starting image; `CMD` runs when the container starts.
 
 ## compose.yml
 
-Most apps are more than one box. An app and its database. Compose describes them together, in one file:
+Compose describes multi-container apps (like an app and a database) in one file:
 
 ```yaml
 services:
   web:
     build: .
+    expose: ["3000"]
     environment:
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/postgres
     depends_on: [db]
@@ -58,54 +61,37 @@ volumes:
   pgdata:
 ```
 
-- `services` are the boxes. Here `web`, built from your Dockerfile, and `db`, a ready Postgres image.
-- They reach each other by name. The app finds Postgres at `db:5432`.
-- `pgdata` is a named volume. Postgres's files outlive every deploy.
-- `${POSTGRES_PASSWORD}` comes from the env. With moin: `moin env set POSTGRES_PASSWORD --app my-app --server my-server`.
+- Services reach each other by name (`db:5432`).
+- `pgdata` keeps Postgres data across deploys.
+- `${POSTGRES_PASSWORD}` comes from `moin env set POSTGRES_PASSWORD --app my-app --server my-server`.
 
-No `ports` on `db`. Only the app reaches it. A published port would open it to the internet. [Ports and the firewall](/docs/basics/ports#docker-walks-past-ufw)
+Never put `ports` on `db`, or it opens to the internet. [Ports and the firewall](/docs/basics/ports#docker-skips-ufw)
 
-## What moin does with it
+## With moin
 
-You don't run Docker yourself. moin installs it on the server, and runs it for you. Your computer needs no Docker.
+You do not need Docker on your computer. moin installs it on the server and builds your committed code in this order:
+
+1. **`compose.yml`** (`compose.yaml`, `docker-compose.yml`, `docker-compose.yaml`): used as is.
+2. **`Dockerfile`:** built as one `web` service.
+3. **Neither:** built with [Railpack](https://railpack.com), which detects Go, Node, Bun, Python, Ruby, PHP, and more.
 
 ```bash
 moin app deploy --app my-app --server my-server
 ```
 
-moin sends your committed code. The server builds it, in this order:
-
-1. **A `compose.yml`?** moin uses it as it is. `compose.yaml`, `docker-compose.yml` and `docker-compose.yaml` work too.
-2. **A `Dockerfile`?** moin builds it, as one service named `web`.
-3. **None of these?** moin builds with [Railpack](https://railpack.com). It reads your code, finds the language and its start command, and builds the image. Node, Bun, Python, Ruby, PHP, Go and more.
-
-The deploy says what it found:
-
 ```text
 → Railpack: node 24.11.1, start: npm run start
 ```
 
-Without a compose file, the app gets two settings from moin:
+Without a compose file, moin sets `PORT` (`8080`, or your Dockerfile's `EXPOSE` port) and mounts `DATA_DIR=/data` as a volume so SQLite files are kept and backed up.
 
-- `PORT=8080`. Listen there.
-- `DATA_DIR=/data`, a volume. Put a SQLite file there, and moin backs it up.
+## Compose rules
 
-## What moin reads from compose
-
-Only Docker's own fields. Which service gets the traffic: the only one, or the one named `web`. Its port: from `ports` or `expose`. Its data: from `volumes`. No moin labels, no moin file. [What moin reads from compose.yml](/docs/deploy#what-moin-reads-from-composeyml)
-
-Your app stays plain Docker Compose. It runs without moin too.
+moin reads only standard Docker fields: the traffic service (the only service, the only `build` service, or `web`), its port (`ports` or `expose`), and its `volumes`. No moin labels or extra config files. [What moin reads from compose.yml](/docs/deploy#what-moin-reads-from-composeyml)
 
 ## Look inside
 
-On the server:
-
-```bash
-docker ps
-docker logs <container>
-```
-
-From your computer, the same through moin:
+On the server, run `docker ps` or `docker logs <container>`. From your computer, use moin instead:
 
 ```bash
 moin app logs --app my-app --server my-server

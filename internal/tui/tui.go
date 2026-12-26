@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"io"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -12,15 +11,14 @@ import (
 )
 
 type CLI struct {
-	Binary          string
-	Commands        []runner.Command
-	Servers         []string
-	Latest          string
-	Status          func(ctx context.Context, server string) (daemon.Status, error)
-	Backups         func(ctx context.Context, server, app string, said io.Writer) ([]protocol.DatabaseBackup, error)
-	RollbackDeploys func(ctx context.Context, server, app string, said io.Writer) ([]daemon.RollbackDeploy, error)
-	Unreachable     func(error) string
-	Check           func(database protocol.DatabaseBackup, now time.Time) string
+	Binary      string
+	Commands    []runner.Command
+	Servers     []string
+	LoadServers func() ([]string, error)
+	Latest      string
+	Status      func(ctx context.Context, server string) (daemon.Status, error)
+	Unreachable func(error) string
+	Check       func(database protocol.DatabaseBackup, now time.Time) string
 }
 
 func Run(ctx context.Context, cli CLI) error {

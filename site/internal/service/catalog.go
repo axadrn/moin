@@ -28,7 +28,7 @@ func LoadCatalog(files fs.FS) ([]model.CatalogEntry, error) {
 		if !folder.IsDir() {
 			continue
 		}
-		entry, err := loadEntry(parser, files, folder.Name(), folder.Name())
+		entry, err := loadEntry(parser, files, folder.Name())
 		if err != nil {
 			return nil, fmt.Errorf("catalog %s: %w", folder.Name(), err)
 		}
@@ -40,11 +40,11 @@ func LoadCatalog(files fs.FS) ([]model.CatalogEntry, error) {
 	return entries, nil
 }
 
-func loadEntry(parser *Parser, files fs.FS, dir, slug string) (model.CatalogEntry, error) {
+func loadEntry(parser *Parser, files fs.FS, slug string) (model.CatalogEntry, error) {
 	if err := protocol.CheckName(slug); err != nil {
 		return model.CatalogEntry{}, err
 	}
-	source, err := fs.ReadFile(files, path.Join(dir, "app.md"))
+	source, err := fs.ReadFile(files, path.Join(slug, "app.md"))
 	if err != nil {
 		return model.CatalogEntry{}, err
 	}
@@ -62,11 +62,11 @@ func loadEntry(parser *Parser, files fs.FS, dir, slug string) (model.CatalogEntr
 		Image: text("image"), Database: text("database"), Login: text("login"),
 		Body: template.HTML(body),
 	}
-	entry.Compose, err = fs.ReadFile(files, path.Join(dir, "compose.yml"))
+	entry.Compose, err = fs.ReadFile(files, path.Join(slug, "compose.yml"))
 	if err != nil {
 		return model.CatalogEntry{}, err
 	}
-	if logo, err := fs.ReadFile(files, path.Join(dir, "logo.svg")); err == nil {
+	if logo, err := fs.ReadFile(files, path.Join(slug, "logo.svg")); err == nil {
 		entry.Logo, entry.LogoType = logo, "image/svg+xml"
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return model.CatalogEntry{}, err

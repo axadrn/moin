@@ -41,7 +41,7 @@ func TestAppPassword(t *testing.T) {
     image: busybox:latest
     command: ["sh", "-c", "mkdir -p /www && echo ok > /www/index.html && httpd -f -p 8080 -h /www"]
 `})
-	if _, err := a.deployHere(ctx, newBackups(a), start, io.Discard); err != nil {
+	if _, err := a.deployOnServer(ctx, newBackups(a), start, io.Discard); err != nil {
 		t.Fatal(err)
 	}
 
@@ -75,7 +75,7 @@ func TestAppPassword(t *testing.T) {
 	}
 	restart := func() {
 		t.Helper()
-		if _, err := a.deployHere(ctx, newBackups(a), a.newStart(app), io.Discard); err != nil {
+		if _, err := a.deployOnServer(ctx, newBackups(a), a.newStart(app), io.Discard); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -85,7 +85,7 @@ func TestAppPassword(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := a.changePassword(ctx, app, &Password{User: user, Hash: hash}, io.Discard); err != nil {
+		if _, err := a.changePassword(app, &Password{User: user, Hash: hash}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -108,7 +108,7 @@ func TestAppPassword(t *testing.T) {
 	soon("the new password", "ada", "second", http.StatusOK)
 	soon("the old password", "ada", "first", http.StatusUnauthorized)
 
-	if _, err := a.changePassword(ctx, app, nil, io.Discard); err != nil {
+	if _, err := a.changePassword(app, nil); err != nil {
 		t.Fatal(err)
 	}
 	restart()

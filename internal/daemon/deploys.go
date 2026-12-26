@@ -68,7 +68,7 @@ type DeployLog struct {
 	Log string `json:"log"`
 }
 
-func DeploysHere(dir, app string) ([]DeployRecord, error) {
+func DeploysOnServer(dir, app string) ([]DeployRecord, error) {
 	a := newApps(dir)
 	numbers, err := a.deployed(app)
 	if err != nil {
@@ -85,7 +85,7 @@ func DeploysHere(dir, app string) ([]DeployRecord, error) {
 	return list, nil
 }
 
-func DeployLogHere(dir, app string, number int) (DeployLog, error) {
+func DeployLogOnServer(dir, app string, number int) (DeployLog, error) {
 	a := newApps(dir)
 	numbers, err := a.deployed(app)
 	if err != nil {
@@ -170,7 +170,7 @@ func (a *apps) newRecord(start protocol.DeployStart) DeployRecord {
 	}
 	switch {
 	case start.SourceFile != "":
-		record.Commit, record.Folder, record.Message = archiveCommit(start.SourceFile), start.Folder, commitLine(start.Message)
+		record.Commit, record.Folder, record.Message = cmp.Or(start.Commit, archiveCommit(start.SourceFile)), start.Folder, commitLine(start.Message)
 	case start.Catalog == "":
 		base := a.record(start.App, cmp.Or(start.FromNumber, a.current(start.App)))
 		record.Commit, record.Folder, record.Catalog, record.Message = base.Commit, base.Folder, base.Catalog, base.Message

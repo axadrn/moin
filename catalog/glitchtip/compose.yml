@@ -23,7 +23,7 @@ services:
     image: postgres:17
     command: ["postgres", "-c", "max_locks_per_transaction=512"]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U glitchtip -d glitchtip"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U glitchtip -d glitchtip"]
       interval: 5s
       timeout: 5s
       retries: 30

@@ -18,21 +18,22 @@ type job struct {
 }
 
 func (m *model) openPalette() tea.Cmd {
-	p := &terminal.Picker{Question: "Run which command?"}
+	p := &terminal.Picker{Question: "Run a command"}
+	var available []runner.Command
 	for _, command := range m.cli.Commands {
+		if _, err := runner.ValidateArgs(m.cli.Commands, command.Words); err != nil {
+			continue
+		}
+		available = append(available, command)
 		p.Choices = append(p.Choices, terminal.Choice{Name: command.Name(), Hint: terminal.Muted.Render(command.Does)})
 	}
 	m.ask("Commands", p, func() tea.Cmd {
-		if p.Stopped() {
+		if p.Stopped() || p.Picked() < 0 || p.Picked() >= len(available) {
 			return nil
 		}
-		return m.prepare(m.cli.Commands[p.Picked()], nil, true)
+		return m.prepare(available[p.Picked()], nil, true)
 	})
 	return nil
-}
-
-func (m *model) runLine(line string) tea.Cmd {
-	return m.runAction(line, false)
 }
 
 func (m *model) runAction(line string, review bool) tea.Cmd {
@@ -45,63 +46,12 @@ func (m *model) runAction(line string, review bool) tea.Cmd {
 	return m.prepare(command, words[len(command.Words):], review)
 }
 
-func (m *model) prepareWords(words []string) (*job, bool) {
-	command, ok := runner.Match(m.cli.Commands, words)
-	if !ok {
-		m.message = terminal.Failed(build.Name + " has no command " + strings.Join(words, " "))
-		return nil, false
-	}
+func (m *model) buildJob(command runner.Command, preset []string, review bool) (*job, bool) {
 	if m.busy(command) {
 		return nil, false
 	}
 	m.message = ""
-	j := &job{command: command, flags: map[string]string{}}
-	key, _ := m.selection()
-	for _, flag := range command.Flags {
-		switch {
-		case flag.Name == "server" && key.server != "":
-			j.flags["server"] = key.server
-		case flag.Name == "app" && key.app != "":
-			j.flags["app"] = key.app
-		}
-	}
-	rest := words[len(command.Words):]
-	for i := 0; i < len(rest); i++ {
-		if strings.HasPrefix(rest[i], "--") {
-			name := strings.TrimPrefix(rest[i], "--")
-			if i+1 < len(rest) && !strings.HasPrefix(rest[i+1], "--") {
-				j.flags[name] = rest[i+1]
-				i++
-			} else {
-				j.flags[name] = "true"
-			}
-			continue
-		}
-		j.words = append(j.words, rest[i])
-	}
-	return j, true
-}
-
-func (m *model) confirmDirect(words []string, target string) tea.Cmd {
-	j, ok := m.prepareWords(words)
-	if !ok {
-		return nil
-	}
-	for _, flag := range j.command.Flags {
-		if flag.Name == "yes" {
-			j.flags["yes"] = "true"
-			break
-		}
-	}
-	return m.confirmRun(j, target)
-}
-
-func (m *model) prepare(command runner.Command, preset []string, palette bool) tea.Cmd {
-	if m.busy(command) {
-		return nil
-	}
-	m.message = ""
-	j := &job{command: command, flags: map[string]string{}, review: command.Review || palette}
+	j := &job{command: command, flags: map[string]string{}, review: review}
 	key, _ := m.selection()
 	for _, flag := range command.Flags {
 		switch {
@@ -113,6 +63,7 @@ func (m *model) prepare(command runner.Command, preset []string, palette bool) t
 	}
 	for i := 0; i < len(preset); i++ {
 		if !strings.HasPrefix(preset[i], "--") {
+			j.words = append(j.words, preset[i])
 			continue
 		}
 		name := strings.TrimPrefix(preset[i], "--")
@@ -123,7 +74,32 @@ func (m *model) prepare(command runner.Command, preset []string, palette bool) t
 			j.flags[name] = "true"
 		}
 	}
-	return m.askWord(j, 0)
+	return j, true
+}
+
+func (m *model) confirmDirect(words []string, target string) tea.Cmd {
+	command, ok := runner.Match(m.cli.Commands, words)
+	if !ok {
+		m.message = terminal.Failed(build.Name + " has no command " + strings.Join(words, " "))
+		return nil
+	}
+	j, ok := m.buildJob(command, words[len(command.Words):], false)
+	if !ok {
+		return nil
+	}
+	return m.confirmRun(j, target)
+}
+
+func (m *model) prepare(command runner.Command, preset []string, palette bool) tea.Cmd {
+	j, ok := m.buildJob(command, preset, command.Review || palette)
+	if !ok {
+		return nil
+	}
+	start := min(len(j.words), len(j.command.Asks))
+	if runner.AllowsDashFlag(j.command.Words, "file") && j.flags["file"] != "" {
+		start = len(j.command.Asks)
+	}
+	return m.askWord(j, start)
 }
 
 func (m *model) askWord(j *job, index int) tea.Cmd {
@@ -142,6 +118,10 @@ func (m *model) askWord(j *job, index int) tea.Cmd {
 		}
 		answer := strings.TrimSpace(i.Value)
 		switch {
+		case runner.AllowsDashFlag(j.command.Words, "file") && j.flags["file"] == "" && strings.Contains(answer, "="):
+			i.Value = ""
+			m.message = terminal.Failed("Enter only the variable name here, or use Bulk .env to paste KEY=value lines.")
+			return nil
 		case ask.Split:
 			words, err := runner.ShellWords(answer)
 			if err != nil {
@@ -186,14 +166,10 @@ func confirmTarget(j *job) string {
 	switch strings.Join(j.command.Words, " ") {
 	case "app rollback":
 		return j.flags["to"]
-	case "backup restore":
+	case "app rm", "backup restore":
 		return j.flags["app"]
 	case "cloud disconnect", "server rm":
 		return j.flags["server"]
-	case "app rm":
-		return j.flags["app"]
-	case "daemon uninstall":
-		return "uninstall"
 	default:
 		return ""
 	}
@@ -202,11 +178,8 @@ func confirmTarget(j *job) string {
 func (m *model) confirmRun(j *job, target string) tea.Cmd {
 	preview := runner.ShellLine(j.args())
 	addYes := func() {
-		for _, flag := range j.command.Flags {
-			if flag.Name == "yes" {
-				j.flags["yes"] = "true"
-				break
-			}
+		if j.command.HasYes && target != "" {
+			j.flags["yes"] = "true"
 		}
 	}
 	if j.command.Confirm != "type" || target == "" {
@@ -252,8 +225,8 @@ func (m *model) change(j *job, index int) tea.Cmd {
 		value := strings.TrimSpace(i.Value)
 		switch {
 		case i.Stopped():
-		case value == "-":
-			m.message = terminal.Failed("- is for a pipe. In the terminal UI, name a file")
+		case value == "-" && !runner.AllowsDashFlag(j.command.Words, flag.Name):
+			m.message = terminal.Failed("Enter a file path instead of - here.")
 		case value != "":
 			j.flags[flag.Name] = value
 		default:

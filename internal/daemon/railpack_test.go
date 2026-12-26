@@ -75,7 +75,7 @@ func TestSetEnv(t *testing.T) {
 	if _, err := a.saveEnv("shop", func(env map[string]string) { delete(env, "OLD") }); err != nil {
 		t.Fatal(err)
 	}
-	keys, err := EnvNamesHere(dir, "shop")
+	keys, err := EnvNamesOnServer(dir, "shop")
 	if err != nil || !slices.Equal(keys, []string{"A", "B"}) {
 		t.Fatalf("keys = %+v, %v", keys, err)
 	}

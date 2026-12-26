@@ -11,4 +11,4 @@ login: "The first visit asks you to create the admin."
 logo: https://simpleicons.org (CC0)
 ---
 
-Drag tables, forms and charts onto a page, connect them to your databases and APIs, and ship a tool your team uses. It needs about 2GB of memory and starts in a few minutes.
+Drag tables, forms and charts onto a page, connect them to your databases and APIs, and build a tool your team uses. It needs about 2 GB of memory and takes a few minutes to start.

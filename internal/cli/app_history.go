@@ -18,25 +18,11 @@ import (
 var deployName = regexp.MustCompile(`^v[0-9]+$`)
 
 func history(ctx context.Context, c *Call) error {
-	stdout := c.Stdout
 	if n := len(c.Args); n > 0 && deployName.MatchString(c.Args[n-1]) {
-		app, err := needApp(ctx, c)
-		if err != nil {
-			return err
-		}
 		number, _ := strconv.Atoi(strings.TrimPrefix(c.Args[0], "v"))
-		return onApp(ctx, c, app, func(server string) error {
-			var deploy daemon.DeployLog
-			if err := sshJSON(ctx, server, []string{"deploys", app, strconv.Itoa(number)}, nil, &deploy); err != nil {
-				return err
-			}
-			if c.JSON() {
-				return printJSON(stdout, deploy)
-			}
-			printDeployLog(stdout, deploy)
-			return nil
-		})
+		return showDeployLog(ctx, c, number)
 	}
+	stdout := c.Stdout
 	list := []appDeploys{}
 	err := eachApp(ctx, c, func(server, app string) error {
 		var records []daemon.DeployRecord
@@ -63,6 +49,24 @@ func history(ctx context.Context, c *Call) error {
 		printDeploys(stdout, each.Server, each.App, each.Deploys, time.Now())
 	}
 	return nil
+}
+
+func showDeployLog(ctx context.Context, c *Call, number int) error {
+	app, err := needApp(ctx, c)
+	if err != nil {
+		return err
+	}
+	return onApp(ctx, c, app, func(server string) error {
+		var deploy daemon.DeployLog
+		if err := sshJSON(ctx, server, []string{"deploys", app, strconv.Itoa(number)}, nil, &deploy); err != nil {
+			return err
+		}
+		if c.JSON() {
+			return printJSON(c.Stdout, deploy)
+		}
+		printDeployLog(c.Stdout, deploy)
+		return nil
+	})
 }
 
 type appDeploys struct {
@@ -120,21 +124,21 @@ func deployState(w io.Writer, deploy daemon.DeployRecord) string {
 	return deploy.Status
 }
 
-func hereDeploys(dir string, args []string, stdout io.Writer) error {
-	flags := newHereFlags("here deploys", "here deploys <app> [n]")
+func onServerDeploys(dir string, args []string, stdout io.Writer) error {
+	flags := newOnServerFlags("on-server deploys", "on-server deploys <app> [n]")
 	if err := flags.parse(args); err != nil {
 		return err
 	}
 	switch flags.NArg() {
 	case 1:
-		value, err := daemon.DeploysHere(dir, flags.Arg(0))
+		value, err := daemon.DeploysOnServer(dir, flags.Arg(0))
 		return respond(stdout, value, err)
 	case 2:
 		number, err := strconv.Atoi(flags.Arg(1))
 		if err != nil {
 			return flags.wrong()
 		}
-		value, err := daemon.DeployLogHere(dir, flags.Arg(0), number)
+		value, err := daemon.DeployLogOnServer(dir, flags.Arg(0), number)
 		return respond(stdout, value, err)
 	}
 	return flags.wrong()

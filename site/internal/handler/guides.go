@@ -8,12 +8,6 @@ import (
 	"github.com/axadrn/moin/site/internal/service"
 )
 
-func Guides(_ *service.Docs) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		http.Redirect(w, r, "/docs/guides", http.StatusMovedPermanently)
-	}
-}
-
 func Guide(docs *service.Docs) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		all, err := docs.Pages()

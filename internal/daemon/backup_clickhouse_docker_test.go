@@ -5,7 +5,9 @@ package daemon
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -14,26 +16,61 @@ import (
 )
 
 func TestBackupClickhouse(t *testing.T) {
-	for image, environment := range map[string]map[string]string{
-		"clickhouse/clickhouse-server:24.12-alpine": {"CLICKHOUSE_SKIP_USER_SETUP": "1"},
-		"clickhouse/clickhouse-server:25.8":         {"CLICKHOUSE_USER": "app", "CLICKHOUSE_PASSWORD": "s3'cret\" x", "CLICKHOUSE_DB": "shop"},
+	for _, tc := range []struct {
+		name        string
+		image       string
+		environment map[string]string
+		replicated  bool
+	}{
+		{
+			name:        "clickhouse/clickhouse-server:24.12-alpine",
+			image:       "clickhouse/clickhouse-server:24.12-alpine",
+			environment: map[string]string{"CLICKHOUSE_SKIP_USER_SETUP": "1"},
+		},
+		{
+			name:        "clickhouse/clickhouse-server:25.8",
+			image:       "clickhouse/clickhouse-server:25.8",
+			environment: map[string]string{"CLICKHOUSE_USER": "app", "CLICKHOUSE_PASSWORD": "s3'cret\" x", "CLICKHOUSE_DB": "shop"},
+		},
+		{
+			name:        "clickhouse/clickhouse-server:25.8 replicated",
+			image:       "clickhouse/clickhouse-server:25.8",
+			environment: map[string]string{"CLICKHOUSE_USER": "app", "CLICKHOUSE_PASSWORD": "s3'cret\" x", "CLICKHOUSE_DB": "shop"},
+			replicated:  true,
+		},
 	} {
-		t.Run(image, func(t *testing.T) { testBackupClickhouse(t, image, environment) })
+		t.Run(tc.name, func(t *testing.T) { testBackupClickhouse(t, tc.image, tc.environment, tc.replicated) })
 	}
 }
 
-func testBackupClickhouse(t *testing.T, image string, environment map[string]string) {
+func testBackupClickhouse(t *testing.T, image string, environment map[string]string, replicated bool) {
 	app := fmt.Sprintf("bk-ch-%d", time.Now().UnixNano()%1e6)
+	events := map[string]any{"image": image, "environment": environment}
+	if replicated {
+		configPath := filepath.Join(t.TempDir(), "keeper.xml")
+		cfg, err := clickhouseCheckConfig(map[string]string{"shard": "01", "replica": "r1"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(configPath, cfg, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		events["volumes"] = []string{configPath + ":/etc/clickhouse-server/config.d/keeper.xml:ro"}
+	}
 	compose := map[string]any{"services": map[string]any{
 		"web":    map[string]any{"image": "alpine:latest", "command": []string{"sleep", "infinity"}, "init": true},
-		"events": map[string]any{"image": image, "environment": environment},
+		"events": events,
 	}}
 	database := protocol.Database{Path: protocol.ServiceKey(protocol.DatabaseClickHouse, "events"), Kind: protocol.DatabaseClickHouse, Service: "events"}
 	test := newBackupTest(t, app, compose, database)
 	engine := newClickhouseEngine(test.b, app, database)
 	target, err := engine.target(test.ctx)
 	if err == nil {
-		err = waitFor(test.ctx, target.container, target.answers)
+		ready := target.answers
+		if replicated {
+			ready = target.answersWithKeeper
+		}
+		err = waitFor(test.ctx, target.container, ready)
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -49,14 +86,27 @@ func testBackupClickhouse(t *testing.T, image string, environment map[string]str
 	rows := func() string {
 		return sql("SELECT arrayStringConcat(groupArray(body), ',') FROM (SELECT body FROM shop.notes ORDER BY id);")
 	}
+	notesEngine := "MergeTree"
+	if replicated {
+		notesEngine = "ReplicatedMergeTree('/clickhouse/tables/{shard}/notes', '{replica}')"
+	}
 	sql("CREATE DATABASE IF NOT EXISTS shop;" +
-		"CREATE TABLE shop.notes (id UInt64, body String) ENGINE = MergeTree ORDER BY id;" +
+		"CREATE TABLE shop.notes (id UInt64, body String) ENGINE = " + notesEngine + " ORDER BY id;" +
 		"CREATE TABLE shop.`odd ``name` (id UInt64) ENGINE = Log;" +
 		"CREATE MATERIALIZED VIEW shop.counted ENGINE = SummingMergeTree ORDER BY body AS SELECT body, count() AS times FROM shop.notes GROUP BY body;" +
 		"INSERT INTO shop.notes VALUES (1, 'a'), (2, 'b');" +
 		"INSERT INTO shop.`odd ``name` VALUES (7);" +
 		"CREATE TABLE default.visits (id UInt64) ENGINE = MergeTree ORDER BY id;" +
 		"INSERT INTO default.visits SELECT number FROM numbers(1000);")
+	if got, err := target.hasReplicated(test.ctx); err != nil || got != replicated {
+		t.Fatalf("hasReplicated = %v %v, want %v", got, err, replicated)
+	}
+	if replicated {
+		macros, err := target.macros(test.ctx)
+		if err != nil || macros["shard"] != "01" || macros["replica"] != "r1" {
+			t.Fatalf("macros = %v %v", macros, err)
+		}
+	}
 	if size, err := engine.Size(test.ctx); err != nil || size == 0 {
 		t.Fatalf("the size: %d %v", size, err)
 	}
@@ -124,7 +174,11 @@ func testBackupClickhouse(t *testing.T, image string, environment map[string]str
 	}
 
 	for _, step := range []string{"before", "halfway"} {
-		if _, err := test.b.apps.stopServices(test.ctx, app, test.b.otherServices(app, "events")...); err != nil {
+		others, err := test.b.otherServices(app, "events")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := test.b.apps.stopServices(test.ctx, app, others...); err != nil {
 			t.Fatal(err)
 		}
 		mark := test.killed()

@@ -176,9 +176,7 @@
     height: 2.25rem;
     padding-inline: var(--space-4);
     border-top: 1px solid var(--border);
-    background: color-mix(in oklab, var(--background) 92%, transparent);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background: var(--background);
     color: var(--muted-foreground);
     font-size: 0.75rem;
     line-height: 1;

@@ -1,14 +1,14 @@
 # Contributing
 
-Open an issue first: a bug report, an idea, a question.
+Open an issue first: a bug report, an idea, or a question.
 
 ## A good issue
 
 - One thing per issue.
-- A bug: the version, what you did, what you expected and what happened. Add the smallest example that shows it.
-- An idea: what you need and why.
+- A bug: `moin version`, what you did, what you expected, and what happened. Add the smallest example that shows it.
+- An idea: what you need, why, and what stays out of scope.
 
-Never post passwords, tokens, customer data or private code. Report a security problem [privately](../../security/advisories/new).
+Never post passwords, tokens, customer data, or private code. Report a security problem [privately](../../security/advisories/new).
 
 ## Local development
 
@@ -22,8 +22,8 @@ Install Go and [Task](https://taskfile.dev), then follow the [contributing guide
 - Your code comes in under the license of this repository.
 - A merged pull request earns a [year of moin cloud free](../../discussions/178).
 
-## AI is fine. Slop is not.
+## AI tools
 
-I use AI for almost everything too. Know what your change does and why, and be able to explain any part of it. Write the description short and in your own words. If I can't follow a pull request, I close it.
+AI tools are welcome, and I use them too. You are still responsible for every line you submit: read the diff yourself, understand how and why it works, test it end-to-end, and write the pull request description in your own plain words (with no AI attribution lines). Unreviewed AI slop gets closed on sight.
 
 [Open an issue](../../issues)

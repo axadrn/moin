@@ -9,7 +9,10 @@ import (
 	"github.com/axadrn/moin/site/internal/service"
 )
 
-var docsLink = regexp.MustCompile(`\]\(/docs/([a-z0-9/-]+)(?:\.md)?(?:#([a-z0-9-]+))?\)`)
+var (
+	docsLink     = regexp.MustCompile(`\]\(/docs/([a-z0-9/-]+)(?:\.md)?(?:#([a-z0-9_-]+))?\)`)
+	samePageLink = regexp.MustCompile(`\]\(#([a-z0-9_-]+)\)`)
+)
 
 func TestDocsLinksLeadSomewhere(t *testing.T) {
 	texts := FS(false)
@@ -26,10 +29,7 @@ func TestDocsLinksLeadSomewhere(t *testing.T) {
 				return nil, false
 			}
 		}
-		ids := map[string]bool{}
-		for _, heading := range parser.ExtractHeadings(source) {
-			ids[heading.ID] = true
-		}
+		ids := headingIDs(parser, source)
 		anchors[slug] = ids
 		return ids, true
 	}
@@ -41,7 +41,8 @@ func TestDocsLinksLeadSomewhere(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		for _, link := range docsLink.FindAllStringSubmatch(string(source), -1) {
+		text := string(source)
+		for _, link := range docsLink.FindAllStringSubmatch(text, -1) {
 			ids, ok := page(link[1])
 			if !ok {
 				t.Errorf("%s links to /docs/%s, which is no page", name, link[1])
@@ -51,9 +52,27 @@ func TestDocsLinksLeadSomewhere(t *testing.T) {
 				t.Errorf("%s links to /docs/%s#%s, which is no heading of it", name, link[1], link[2])
 			}
 		}
+		sameLinks := samePageLink.FindAllStringSubmatch(text, -1)
+		if len(sameLinks) == 0 {
+			return nil
+		}
+		own := headingIDs(parser, source)
+		for _, link := range sameLinks {
+			if !own[link[1]] {
+				t.Errorf("%s links to #%s, which is no heading of it", name, link[1])
+			}
+		}
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+}
+
+func headingIDs(parser *service.Parser, source []byte) map[string]bool {
+	ids := map[string]bool{}
+	for _, heading := range parser.ExtractHeadings(source) {
+		ids[heading.ID] = true
+	}
+	return ids
 }

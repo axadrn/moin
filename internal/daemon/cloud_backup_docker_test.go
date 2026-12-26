@@ -93,11 +93,11 @@ func TestCloudBackupSQLite(t *testing.T) {
 	restore := CloudRestore{App: app, Database: "/data/app.db", Backup: "C1", URL: cloud.URL + "/bucket/C1"}
 	other, _ := age.GenerateHybridIdentity()
 	restore.Key = other.String()
-	if _, err := CloudRestoreHere(context.Background(), filepath.Dir(test.a.dir), restore, io.Discard); err == nil || rows() != "a,b,c" {
+	if _, err := CloudRestoreOnServer(context.Background(), filepath.Dir(test.a.dir), restore, io.Discard); err == nil || rows() != "a,b,c" {
 		t.Fatalf("another key: %v, rows %s", err, rows())
 	}
 	restore.Key = test.yours.String()
-	restored, err := CloudRestoreHere(context.Background(), filepath.Dir(test.a.dir), restore, io.Discard)
+	restored, err := CloudRestoreOnServer(context.Background(), filepath.Dir(test.a.dir), restore, io.Discard)
 	if err != nil || rows() != "a,b" || !strings.HasPrefix(restored.Undo, undoPrefix) || restored.To != "C1" {
 		t.Fatalf("restored %+v, %v, rows %s", restored, err, rows())
 	}

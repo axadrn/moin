@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"os"
 	"path/filepath"
 	"testing"
 )
@@ -51,5 +52,31 @@ func TestOpenSetsSingleConnection(t *testing.T) {
 	defer database.Close()
 	if got := database.Stats().MaxOpenConnections; got != 1 {
 		t.Errorf("MaxOpenConnections = %d, want 1", got)
+	}
+}
+
+func TestOpenEscapesSpecialPathChars(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a?b#c", "cloud.db")
+	database, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer database.Close()
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("expected database at %q: %v", path, err)
+	}
+	var fk int
+	if err := database.QueryRow(`PRAGMA foreign_keys`).Scan(&fk); err != nil || fk != 1 {
+		t.Errorf("foreign_keys = %d, %v", fk, err)
+	}
+
+	t.Chdir(t.TempDir())
+	rel, err := Open(filepath.Join("data", "a?b#c.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rel.Close()
+	if _, err := os.Stat(filepath.Join("data", "a?b#c.db")); err != nil {
+		t.Fatalf("expected relative database: %v", err)
 	}
 }

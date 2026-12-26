@@ -97,28 +97,72 @@ func TestPublicRoutes(t *testing.T) {
 	if !strings.Contains(homeBody, `class="moin-surface"`) {
 		t.Errorf("GET / did not render alternating surface sections")
 	}
-	if !strings.Contains(homeBody, `Free year for contributors`) || strings.Contains(homeBody, `moin-pill-link`) {
-		t.Errorf("GET / did not render clean contributor card without pill link")
+	if !strings.Contains(homeBody, `Free to deploy. $49 a year to sleep well.`) || !strings.Contains(homeBody, `Add up your own bills and see what you save`) || strings.Contains(homeBody, `moin-pill-link`) {
+		t.Errorf("GET / did not render pricing section without pill link")
+	}
+	if strings.Contains(homeBody, `moin-pricing-more`) {
+		t.Errorf("GET / rendered removed pricing details drawer")
+	}
+	for _, want := range []string{
+		`moin-icon-check`,
+		`moin-pricing-lead`,
+		`moin-pricing-body`,
+		`moin-pricing-rows`,
+		`moin-pricing-totals`,
+		`Open source`,
+		`Yearly`,
+		`Save $35`,
+		`Monthly`,
+		`Install moin for free`,
+		`Try free for 30 days`,
+		`about $4.08 a month`,
+		`$84 a year`,
+		`UptimeRobot <s>$12/mo</s>`,
+		`Statuspage <s>$29/mo</s>`,
+		`Healthchecks.io <s>$20/mo</s>`,
+		`SnapShooter <s>$19/mo</s>`,
+		`4 tools separately`,
+		`$80 / month`,
+		`$4.08 / month`,
+		`$7 / month`,
+		`href="/docs"`,
+	} {
+		if !strings.Contains(homeBody, want) {
+			t.Errorf("GET / pricing section missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{
+		`moin-bill`,
+		`Replaces $80 a month`,
+	} {
+		if strings.Contains(homeBody, unwanted) {
+			t.Errorf("GET / pricing section rendered unwanted %q", unwanted)
+		}
 	}
 	if !strings.Contains(homeBody, `id="site-mobile-nav"`) {
 		t.Errorf("GET / did not render shared mobile menu")
 	}
-	for _, label := range []string{"Docs", "Basics", "Guides", "Catalog", "Pricing"} {
+	for _, label := range []string{"Docs", "Catalog", "Pricing"} {
 		if !strings.Contains(homeBody, `>`+label+`</a>`) {
 			t.Errorf("GET / mobile menu missing %q", label)
+		}
+	}
+	for _, removed := range []string{`href="/docs/basics" class="moin-tab"`, `href="/docs/guides" class="moin-tab"`} {
+		if strings.Contains(homeBody, removed) {
+			t.Errorf("GET / rendered removed top navbar tab %q", removed)
 		}
 	}
 
 	for _, check := range []struct {
 		path      string
-		navLabel  string
 		canonical string
 		mdPath    string
 		nextHref  string
+		wantTOC   bool
 	}{
-		{"/docs", "Docs", "https://moin.run/docs", "/docs/introduction.md", "/docs/getting-started"},
-		{"/docs/basics", "Basics", "https://moin.run/docs/basics", "/docs/basics/introduction.md", "/docs/basics/from-zero-to-live"},
-		{"/docs/guides", "Guides", "https://moin.run/docs/guides", "/docs/guides/introduction.md", "/docs/guides/deploy-nextjs"},
+		{"/docs", "https://moin.run/docs", "/docs/introduction.md", "/docs/getting-started", true},
+		{"/docs/guides", "https://moin.run/docs/guides", "/docs/guides/introduction.md", "/docs/guides/deploy-nextjs", true},
+		{"/docs/basics", "https://moin.run/docs/basics", "/docs/basics/introduction.md", "/docs/basics/from-zero-to-live", true},
 	} {
 		rec = httptest.NewRecorder()
 		req = httptest.NewRequest(http.MethodGet, check.path, nil)
@@ -130,8 +174,14 @@ func TestPublicRoutes(t *testing.T) {
 		if !strings.Contains(body, `id="docs-nav"`) || !strings.Contains(body, `class="moin-sidebar moin-docs-nav"`) || !strings.Contains(body, `aria-current="page"`) {
 			t.Errorf("GET %s did not render shared sidebar docs layout with active page", check.path)
 		}
-		if !strings.Contains(body, `href="`+check.path+`" class="moin-tab" aria-current="page">`+check.navLabel+`</a>`) {
-			t.Errorf("GET %s did not mark navbar tab %q current", check.path, check.navLabel)
+		if !strings.Contains(body, `href="/docs" class="moin-tab" aria-current="page">Docs</a>`) {
+			t.Errorf("GET %s did not mark Docs navbar tab current", check.path)
+		}
+		docsIdx := strings.Index(body, `<div class="moin-sidebar-label"><span>Docs</span>`)
+		guidesIdx := strings.Index(body, `<div class="moin-sidebar-label"><span>Guides</span>`)
+		basicsIdx := strings.Index(body, `<div class="moin-sidebar-label"><span>Basics</span>`)
+		if docsIdx < 0 || guidesIdx < 0 || basicsIdx < 0 || !(docsIdx < guidesIdx && guidesIdx < basicsIdx) {
+			t.Errorf("GET %s did not render grouped sidebar in order Docs, Guides, Basics", check.path)
 		}
 		if !strings.Contains(body, `href="`+check.path+`" class="moin-sidebar-link" aria-current="page">`) {
 			t.Errorf("GET %s did not highlight Introduction in sidebar", check.path)
@@ -139,8 +189,9 @@ func TestPublicRoutes(t *testing.T) {
 		if !strings.Contains(body, `<h1 class="moin-title">Introduction</h1>`) {
 			t.Errorf("GET %s did not render Introduction heading", check.path)
 		}
-		if !strings.Contains(body, `class="moin-toc"`) {
-			t.Errorf("GET %s did not render shared right TOC", check.path)
+		hasTOC := strings.Contains(body, `class="moin-toc"`)
+		if hasTOC != check.wantTOC {
+			t.Errorf("GET %s rendered shared right TOC = %v, want %v", check.path, hasTOC, check.wantTOC)
 		}
 		if !strings.Contains(body, `rel="canonical" href="`+check.canonical+`"`) {
 			t.Errorf("GET %s did not canonicalize to %s", check.path, check.canonical)
@@ -253,5 +304,60 @@ func TestSkillEndpoint(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("GET /skill.md missing %q", want)
 		}
+	}
+}
+
+func TestTrailingSlashRedirectsOutsideDocs(t *testing.T) {
+	handler, err := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: "https://moin.run"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, want := range map[string]string{
+		"/catalog/":      "/catalog",
+		"/catalog/?q=db": "/catalog?q=db",
+		"/changelog/":    "/changelog",
+		"/roadmap/":      "/roadmap",
+	} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusMovedPermanently {
+			t.Errorf("GET %s = %d, want 301", path, rec.Code)
+		}
+		if got := rec.Header().Get("Location"); got != want {
+			t.Errorf("GET %s Location = %q, want %q", path, got, want)
+		}
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/catalog/", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("POST /catalog/ = %d, want 404", rec.Code)
+	}
+}
+
+func TestAssetDirectoryPathsReturnNotFound(t *testing.T) {
+	handler, err := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: "https://moin.run"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tag := components.AssetTag()
+	for _, path := range []string{
+		"/assets/" + tag + "/",
+		"/assets/" + tag + "/js/",
+		"/assets/" + tag + "/js",
+		"/assets/" + tag + "/css/",
+	} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("GET %s = %d, want 404", path, rec.Code)
+		}
+		if cc := rec.Header().Get("Cache-Control"); strings.Contains(cc, "immutable") {
+			t.Errorf("GET %s Cache-Control = %q, want no immutable header on 404", path, cc)
+		}
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/assets/"+tag+"/js/site.js", nil))
+	if rec.Code != http.StatusOK {
+		t.Errorf("GET site.js = %d, want 200", rec.Code)
 	}
 }

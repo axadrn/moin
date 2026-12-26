@@ -52,10 +52,10 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 	fake := t.TempDir()
 	runs, status := filepath.Join(fake, "runs"), filepath.Join(fake, "status")
 	script := "#!/bin/sh\necho \"$@\" >> " + runs + "\ncase \"$*\" in\n" +
-		"*uname*) printf 'x86_64\\ndocker\\n" + build.Name + " dev\\n' ;;\n" +
-		"*here*apps*) cat " + status + " ;;\n" +
-		"*here*registry*pull*) printf '{}' ;;\n" +
-		"*here*deploy*) cat >/dev/null; printf '{\"app\":\"blog\",\"deploy\":3}' ;;\n" +
+		"*uname*) printf 'x86_64\\ndocker\\n" + build.Name + " " + build.Version + "\\n' ;;\n" +
+		"*on-server*apps*) cat " + status + " ;;\n" +
+		"*on-server*registry*pull*) printf '{}' ;;\n" +
+		"*on-server*deploy*) cat >/dev/null; printf '{\"app\":\"blog\",\"deploy\":3}' ;;\n" +
 		"esac\n"
 	if err := os.WriteFile(filepath.Join(fake, "ssh"), []byte(script), 0o755); err != nil {
 		t.Fatal(err)
@@ -93,7 +93,14 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 		{name: "--yes is no --force", folder: shop, app: runsBlog, args: []string{"--yes"}, stop: true},
 		{name: "an image from the right folder", folder: blog, app: runsBlog, args: []string{"--image", "traefik/whoami"}},
 		{name: "an image from another app's folder", folder: shop, app: runsBlog, args: []string{"--image", "traefik/whoami"}, stop: true},
-		{name: "the catalog sends no folder", folder: shop, app: runsBlog, args: []string{"--catalog", "umami"}},
+		{name: "the catalog sends no folder", folder: shop, app: daemon.AppStatus{Name: "other"}, args: []string{"--catalog", "umami"}},
+		{name: "catalog over a live app", folder: shop, app: runsBlog, args: []string{"--catalog", "umami"}, stop: true},
+		{name: "catalog over a live app with --force", folder: shop, app: runsBlog, args: []string{"--catalog", "umami", "--force"}},
+		{name: "catalog over the same catalog app", folder: shop, app: daemon.AppStatus{Name: "blog", Deploy: 2, Catalog: "umami"}, args: []string{"--catalog", "umami"}, stop: true},
+		{name: "catalog over the same catalog app with --force", folder: shop, app: daemon.AppStatus{Name: "blog", Deploy: 2, Catalog: "umami"}, args: []string{"--catalog", "umami", "--force"}},
+		{name: "catalog over another catalog app", folder: shop, app: daemon.AppStatus{Name: "blog", Deploy: 2, Catalog: "plausible"}, args: []string{"--catalog", "umami"}, stop: true},
+		{name: "catalog over an image", folder: shop, app: daemon.AppStatus{Name: "blog", Deploy: 2, Image: "ghcr.io/you/blog:main"}, args: []string{"--catalog", "umami"}, stop: true},
+		{name: "catalog over a followed app", folder: shop, app: daemon.AppStatus{Name: "blog", Deploy: 2, Commit: live, Branch: "main"}, args: []string{"--catalog", "umami", "--force"}, stop: true},
 		{name: "over a catalog app", folder: shop, app: daemon.AppStatus{Name: "blog", Deploy: 2, Catalog: "umami"}, stop: true},
 		{name: "over a catalog app with --force", folder: shop, app: daemon.AppStatus{Name: "blog", Deploy: 2, Catalog: "umami"}, args: []string{"--force"}},
 		{name: "over an image without a commit", folder: shop, app: daemon.AppStatus{Name: "blog", Deploy: 2, Image: "ghcr.io/you/blog:main"}, args: []string{"--image", "traefik/whoami"}, stop: true},
@@ -136,6 +143,59 @@ func TestDeployOnlyMovesForward(t *testing.T) {
 	}
 }
 
+func TestDeployCatalogGuardsLiveApp(t *testing.T) {
+	fake := t.TempDir()
+	runs, status := filepath.Join(fake, "runs"), filepath.Join(fake, "status")
+	script := "#!/bin/sh\necho \"$@\" >> " + runs + "\ncase \"$*\" in\n" +
+		"*uname*) printf 'x86_64\\ndocker\\n" + build.Name + " " + build.Version + "\\n' ;;\n" +
+		"*on-server*apps*) cat " + status + " ;;\n" +
+		"*on-server*deploy*) printf '{\"app\":\"umami\",\"deploy\":2}' ;;\n" +
+		"esac\n"
+	if err := os.WriteFile(filepath.Join(fake, "ssh"), []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", fake+string(os.PathListSeparator)+os.Getenv("PATH"))
+	testComputer(t)
+
+	for _, test := range []struct {
+		name string
+		app  daemon.AppStatus
+		want string
+	}{
+		{"same catalog", daemon.AppStatus{Name: "umami", Deploy: 1, Catalog: "umami"}, "app update"},
+		{"other catalog", daemon.AppStatus{Name: "umami", Deploy: 1, Catalog: "plausible"}, "--force"},
+		{"image app", daemon.AppStatus{Name: "umami", Deploy: 1, Image: "ghcr.io/you/umami:1"}, "--force"},
+		{"repo app", daemon.AppStatus{Name: "umami", Deploy: 1, Commit: "abcdef1234"}, "--force"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			os.Remove(runs)
+			body, _ := json.Marshal(daemon.Status{Apps: []daemon.AppStatus{test.app}})
+			if err := os.WriteFile(status, body, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			err := run(t.Context(), []string{"app", "deploy", "--catalog", "umami", "--app", "umami", "--server", "web-1"}, strings.NewReader(""), io.Discard)
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("err = %v, want message containing %q", err, test.want)
+			}
+			if ran, _ := os.ReadFile(runs); strings.Contains(string(ran), "deploy") {
+				t.Fatalf("unexpected deploy ran: %s", ran)
+			}
+		})
+	}
+
+	os.Remove(runs)
+	body, _ := json.Marshal(daemon.Status{Apps: []daemon.AppStatus{{Name: "other", Deploy: 1}}})
+	if err := os.WriteFile(status, body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := run(t.Context(), []string{"app", "deploy", "--catalog", "umami", "--app", "umami", "--server", "web-1"}, strings.NewReader(""), io.Discard); err != nil {
+		t.Fatalf("new catalog app failed: %v", err)
+	}
+	if ran, _ := os.ReadFile(runs); strings.Contains(string(ran), "--folder") {
+		t.Fatalf("catalog deploy sent --folder: %s", ran)
+	}
+}
+
 func TestInstallScript(t *testing.T) {
 	for _, tool := range []string{"sh", "sha256sum"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -162,7 +222,6 @@ func TestInstallScript(t *testing.T) {
 				t.Fatal(err)
 			}
 			script := strings.ReplaceAll(installScript([]byte(test.body)), remoteBinary, binary)
-			script = strings.ReplaceAll(script, "/etc/systemd/system/", dir+"/")
 			cmd := exec.Command("sh", "-c", shellJoin([]string{"sh", "-c", script}))
 			cmd.Stdin = strings.NewReader(test.sent)
 			out, err := cmd.CombinedOutput()
@@ -178,88 +237,6 @@ func TestInstallScript(t *testing.T) {
 			}
 			if _, err := os.Stat(binary + ".new"); !os.IsNotExist(err) {
 				t.Errorf("%s.new is still there: %v", binary, err)
-			}
-		})
-	}
-}
-
-func TestUpgradeScriptStopsAndStartsDaemon(t *testing.T) {
-	if _, err := exec.LookPath("sh"); err != nil {
-		t.Skip("sh is not here")
-	}
-	unit := build.Name + "-daemon"
-	for _, test := range []struct {
-		name        string
-		state       string
-		upgradeFail bool
-		wantOK      bool
-		wantSteps   []string
-	}{
-		{"active", "active", false, true, []string{"stop " + unit, "upgrade", "start " + unit}},
-		{"failed", "failed", false, true, []string{"upgrade", "start " + unit}},
-		{"inactive", "inactive", false, true, []string{"upgrade"}},
-		{"upgrade fails", "active", true, false, []string{"stop " + unit, "upgrade", "start " + unit}},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			dir := t.TempDir()
-			bin := filepath.Join(dir, "bin")
-			units := filepath.Join(dir, "units")
-			if err := os.MkdirAll(bin, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.MkdirAll(units, 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(units, unit+".service"), []byte("[Service]\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			logFile := filepath.Join(dir, "steps.log")
-			stateFile := filepath.Join(dir, "state")
-			if err := os.WriteFile(stateFile, []byte(test.state+"\n"), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			systemctl := "#!/bin/sh\n" +
-				"case \"$1\" in\n" +
-				"is-active)\n" +
-				"  s=$(cat " + shellJoin([]string{stateFile}) + ")\n" +
-				"  if [ \"$2\" = \"--quiet\" ]; then [ \"$s\" = active ]; exit $?; fi\n" +
-				"  echo \"$s\"\n" +
-				"  [ \"$s\" = active ]\n" +
-				"  ;;\n" +
-				"stop)\n" +
-				"  echo \"stop $2\" >> " + shellJoin([]string{logFile}) + "\n" +
-				"  echo inactive > " + shellJoin([]string{stateFile}) + "\n" +
-				"  ;;\n" +
-				"start)\n" +
-				"  echo \"start $2\" >> " + shellJoin([]string{logFile}) + "\n" +
-				"  echo active > " + shellJoin([]string{stateFile}) + "\n" +
-				"  ;;\n" +
-				"esac\n"
-			if err := os.WriteFile(filepath.Join(bin, "systemctl"), []byte(systemctl), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(bin, "sleep"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			upgradeExit := "0"
-			if test.upgradeFail {
-				upgradeExit = "1"
-			}
-			fakeMoin := filepath.Join(bin, build.Name)
-			if err := os.WriteFile(fakeMoin, []byte("#!/bin/sh\necho \"$2\" >> "+shellJoin([]string{logFile})+"\nexit "+upgradeExit+"\n"), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			script := strings.ReplaceAll(upgradeScript(), remoteBinary, fakeMoin)
-			script = strings.ReplaceAll(script, "/etc/systemd/system/", units+"/")
-			cmd := exec.Command("sh", "-c", script)
-			cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"))
-			out, err := cmd.CombinedOutput()
-			if (err == nil) != test.wantOK {
-				t.Fatalf("ended with %v, want ok %v:\n%s", err, test.wantOK, out)
-			}
-			got, _ := os.ReadFile(logFile)
-			if strings.TrimSpace(string(got)) != strings.Join(test.wantSteps, "\n") {
-				t.Fatalf("steps =\n%s\nwant:\n%s", got, strings.Join(test.wantSteps, "\n"))
 			}
 		})
 	}

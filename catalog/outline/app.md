@@ -10,4 +10,4 @@ database: postgres
 logo: https://simpleicons.org (CC0)
 ---
 
-Write and organize your team's knowledge with Markdown, search everything, and collaborate in real time. Sign-in needs Google, Slack, OIDC or email by SMTP: set those as env vars, see Outline's docs. Docs live in Postgres, backed up by moin.
+Write and organize your team's notes with Markdown, search everything, and edit together live. Sign-in works through Google, Slack, another login provider, or email links: add those settings with `moin env set` (see Outline's docs). Docs live in Postgres, backed up by moin. Turn on `moin backup files on` so uploaded images and attachments in `./data/files` are backed up too.

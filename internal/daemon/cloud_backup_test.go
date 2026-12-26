@@ -27,7 +27,7 @@ func TestBackupAddresses(t *testing.T) {
 	if err := checkBackupURL("https://account.r2.cloudflarestorage.com/bucket/key?X-Amz-Signature=1"); err != nil {
 		t.Error(err)
 	}
-	for _, private := range []string{"127.0.0.1:443", "10.0.0.7:443", "192.168.1.2:443", "100.101.102.103:443", "169.254.169.254:80", "[::1]:443", "[fd00::1]:443", "0.0.0.0:443"} {
+	for _, private := range []string{"127.0.0.1:443", "10.0.0.7:443", "192.168.1.2:443", "100.101.102.103:443", "169.254.169.254:80", "[::1]:443", "[fd00::1]:443", "0.0.0.0:443", "0.1.2.3:443"} {
 		if err := refusePrivate("tcp", private, nil); err == nil {
 			t.Errorf("%s was dialed", private)
 		}

@@ -3,7 +3,9 @@ package cli
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/axadrn/moin/internal/daemon"
@@ -160,5 +162,62 @@ func TestRemoveServerRequiresYesWithoutTerminal(t *testing.T) {
 	}
 	if _, ok := findServer("web-1"); !ok {
 		t.Fatal("server web-1 should not have been forgotten")
+	}
+}
+
+func TestRemoveServerMissingOrOtherVersionSuggestsForce(t *testing.T) {
+	cases := []struct {
+		name string
+		err  error
+	}{
+		{"other version", otherVersion("web-1")},
+		{"no moin", noMoin("web-1")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			setupServerForRemove(t, "web-1")
+			stubServerStatus(t, func(context.Context, string) (daemon.Status, error) {
+				return daemon.Status{}, tc.err
+			})
+			var out strings.Builder
+			err := run(context.Background(), []string{"server", "rm", "--server", "web-1", "--yes"}, strings.NewReader(""), &out)
+			if err == nil {
+				t.Fatal("expected error")
+			}
+			if !strings.Contains(err.Error(), "server rm --server web-1 --force") {
+				t.Fatalf("expected --force hint for %s, got: %v", tc.name, err)
+			}
+			if !errors.Is(err, tc.err) {
+				t.Fatalf("err = %v, want %v", err, tc.err)
+			}
+		})
+	}
+}
+
+func TestSaveServerConcurrentLocked(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	const workers = 12
+	var wg sync.WaitGroup
+	errs := make(chan error, workers)
+	for i := range workers {
+		wg.Go(func() {
+			name := fmt.Sprintf("web-%d", i)
+			target := fmt.Sprintf("root@203.0.113.%d", i+1)
+			if err := saveServer(serverLine{name: name, target: target}); err != nil {
+				errs <- err
+			}
+		})
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("saveServer failed: %v", err)
+	}
+	names, err := loadServers()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(names) != workers {
+		t.Fatalf("saved %d servers (%v), want %d", len(names), names, workers)
 	}
 }

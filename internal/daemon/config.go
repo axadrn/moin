@@ -19,13 +19,13 @@ import (
 	"github.com/axadrn/moin/internal/build"
 )
 
-const DefaultConfigFile = "/etc/" + build.Name + "/config.yml"
+const defaultConfigFile = "/etc/" + build.Name + "/config.yml"
 
 func ConfigFile() string {
 	if file := build.Getenv("CONFIG"); file != "" {
 		return file
 	}
-	return DefaultConfigFile
+	return defaultConfigFile
 }
 
 type Config struct {
@@ -59,13 +59,6 @@ func loadSecurity() (config SecurityConfig, set bool, err error) {
 	return *whole.Security, true, nil
 }
 
-func (c SecurityConfig) proxyMode() string {
-	if c.TunnelToken != "" {
-		return "tunnel"
-	}
-	return "direct"
-}
-
 func tunnelOn() bool {
 	config, _, _ := loadSecurity()
 	return config.TunnelToken != ""
@@ -93,6 +86,7 @@ type Backups struct {
 type Schedule struct {
 	Every string `yaml:"every,omitempty"`
 	Keep  string `yaml:"keep,omitempty"`
+	Files bool   `yaml:"files,omitempty"`
 }
 
 const (
@@ -131,17 +125,8 @@ func (c Config) check() error {
 		return fmt.Errorf("cloud: this server reports only to %s cloud at %s, not to %s", build.Name, build.CloudURL(), c.Cloud.URL)
 	}
 	for app, schedule := range c.Backups.Apps {
-		where := "backups of " + app
-		for _, word := range []string{schedule.Every, schedule.Keep} {
-			if _, err := span(word); word != "" && err != nil {
-				return fmt.Errorf("%s: %w", where, err)
-			}
-		}
-		if every, err := span(schedule.Every); err == nil && every < minEvery {
-			return fmt.Errorf("%s: every %s is too often, the least is 5m", where, schedule.Every)
-		}
-		if keep, err := span(schedule.Keep); err == nil && keep < minKeep {
-			return fmt.Errorf("%s: keep %s is too short, the least is 1d", where, schedule.Keep)
+		if err := checkBackupSchedule(app, schedule); err != nil {
+			return err
 		}
 	}
 	if b := c.Bucket; b != nil && (b.Bucket == "" || b.AccessKey == "" || b.SecretKey == "") {
@@ -151,6 +136,22 @@ func (c Config) check() error {
 		if _, err := age.ParseHybridRecipient(c.BackupKey.Public); err != nil {
 			return errors.New("backup_key: public is not the public half of a post-quantum backup key, like age1pq1…")
 		}
+	}
+	return nil
+}
+
+func checkBackupSchedule(app string, schedule Schedule) error {
+	where := "backups of " + app
+	for _, word := range []string{schedule.Every, schedule.Keep} {
+		if _, err := span(word); word != "" && err != nil {
+			return fmt.Errorf("%s: %w", where, err)
+		}
+	}
+	if every, err := span(schedule.Every); err == nil && every < minEvery {
+		return fmt.Errorf("%s: every %s is too often, the least is 5m", where, schedule.Every)
+	}
+	if keep, err := span(schedule.Keep); err == nil && keep < minKeep {
+		return fmt.Errorf("%s: keep %s is too short, the least is 1d", where, schedule.Keep)
 	}
 	return nil
 }
@@ -198,15 +199,28 @@ func keepComments(old, fresh *yaml.Node) {
 			keepComments(old.Content[index], fresh.Content[index])
 		}
 	case yaml.MappingNode:
-		for f := 0; f+1 < len(fresh.Content); f += 2 {
-			for o := 0; o+1 < len(old.Content); o += 2 {
-				if old.Content[o].Value == fresh.Content[f].Value {
-					keepComments(old.Content[o], fresh.Content[f])
-					keepComments(old.Content[o+1], fresh.Content[f+1])
-				}
-			}
+		keepMappingComments(old, fresh)
+	}
+}
+
+func keepMappingComments(old, fresh *yaml.Node) {
+	for f := 0; f+1 < len(fresh.Content); f += 2 {
+		o := findMappingKey(old, fresh.Content[f].Value)
+		if o < 0 {
+			continue
+		}
+		keepComments(old.Content[o], fresh.Content[f])
+		keepComments(old.Content[o+1], fresh.Content[f+1])
+	}
+}
+
+func findMappingKey(node *yaml.Node, key string) int {
+	for i := 0; i+1 < len(node.Content); i += 2 {
+		if node.Content[i].Value == key {
+			return i
 		}
 	}
+	return -1
 }
 
 func changeConfig(change func(*Config) error) error {

@@ -6,9 +6,7 @@ group: "Basics"
 order: 7
 ---
 
-Your server has one address. Behind it are many doors. Each door has a number. That number is a port.
-
-A program opens a door to listen. Visitors knock on that door to reach it.
+Your server has one IP address and many numbered doors called ports. Programs listen on ports so visitors can reach them.
 
 ```text
 203.0.113.7
@@ -18,31 +16,17 @@ A program opens a door to listen. Visitors knock on that door to reach it.
 └── 5432  Postgres, if it listens there
 ```
 
-A few numbers are a habit. 22 is SSH. 80 and 443 are the web. 5432 is Postgres. Any program can pick any free one.
+## Fresh server
 
-## What is open on a fresh server
+A fresh VPS opens port 22 for SSH and usually has no firewall yet. Any program that listens on the public address (including a database) is reachable from the entire internet.
 
-Most providers give you a server with port 22 open, for SSH. That is how you get in.
+## Why close ports
 
-Nothing guards the rest. There is no firewall yet. Every program that listens on the public address can be reached from the whole internet. Install a database that listens there, and the world can knock on it.
-
-## Bots knock within minutes
-
-Bots try every address on the internet, all day. A new server gets its first knocks within minutes. They try SSH passwords. They try databases. They try admin pages.
-
-They don't pick you. They try everyone. That is the noise of the internet.
-
-## Why close them
-
-Each open door is a chance. A bug in the program behind it. A weak password. A setting you forgot. A closed door has none of these.
-
-So the rule is simple: open only what visitors need. For a website, that is 80 and 443. Everything else stays shut.
+Bots scan every IP on the internet all day, hitting a new server within minutes to try SSH logins, databases, and admin pages. Every open door is a risk from a bug or weak setting. Open only what visitors need (80 and 443 for the web) and shut the rest.
 
 ## The firewall
 
-A firewall is the guard at the doors. It lets in what you allow and drops the rest.
-
-On Ubuntu, the common one is `ufw`:
+A firewall lets allowed traffic in and drops everything else. On Ubuntu, people often use `ufw`:
 
 ```bash
 ufw default deny incoming
@@ -52,11 +36,11 @@ ufw allow 443
 ufw enable
 ```
 
-That looks safe. It has one big hole.
+That looks safe, but it has one major hole.
 
-## Docker walks past ufw
+### Docker skips ufw
 
-A port a container publishes skips ufw. Like this one, in a `compose.yml`:
+Any port published in `compose.yml` skips `ufw`:
 
 ```yaml
 services:
@@ -66,32 +50,24 @@ services:
       - "5432:5432"
 ```
 
-Port 5432 is now open to the whole internet, even with `ufw default deny incoming`.
-
-Why? Docker writes its own firewall rules. Traffic for a container is sent on to it. It never passes the place where ufw looks. So ufw says "closed", and the door is open.
-
-The fix is to not publish what only your app needs. Two containers in one compose file reach each other by name, like `db:5432`, without `ports`.
+Docker writes its own firewall rules before `ufw` sees container traffic, so port 5432 is open to the internet even when `ufw` says it is closed. Never publish database ports; services in the same compose file already reach each other by name (`db:5432`).
 
 ## What moin does
 
-moin brings its own firewall. It is one table in nftables, the firewall built into Linux. It guards the server itself, and the ports your containers publish. Docker can't walk past it.
+moin sets up Linux's built-in firewall (`nftables`) so it guards both the server and published container ports, and Docker cannot walk past it. You do not need `ufw` beside it.
 
-- **After your first deploy**, moin asks to close public SSH. Port 22 then answers only over Tailscale, your private network. [Tailscale](/docs/basics/tailscale)
-- **With `moin server secure --server my-server`**, the firewall closes every other port too. Published ports like `5432` close to the internet. Your tailnet still reaches them.
-- **With a Cloudflare Tunnel**, 80 and 443 close as well. Then no public TCP port is left. [Cloudflare Tunnel](/docs/basics/cloudflare-tunnel)
+- **After your first deploy:** moin asks to move SSH onto Tailscale so public port 22 closes. [Tailscale](/docs/basics/tailscale)
+- **With `moin server secure --server my-server`:** every other public port closes (including published ports like `5432`), while your tailnet still reaches them.
+- **With a Cloudflare Tunnel:** ports 80 and 443 close too, leaving zero open doors for public web, SSH, or other TCP connections. [Cloudflare Tunnel](/docs/basics/cloudflare-tunnel)
 
-Tailscale keeps `41641/udp` open, for direct connections. It works without it too, a little slower.
-
-You need no ufw next to moin's firewall.
-
-Your provider may also have a cloud firewall, in its website, in front of the server. moin does not touch it. If you use one, let in 80 and 443 while the web comes that way.
+Tailscale keeps `41641/udp` open for direct connections. moin does not touch your provider's cloud firewall; if you use one, allow 80 and 443 while serving web traffic directly.
 
 ## Locked out?
 
-Every change of moin's that could lock you out undoes itself after 2 minutes, unless a new SSH session proves you still get in. And your provider's web console always works:
+Any moin firewall change that could lock you out rolls back after 2 minutes unless a new SSH check succeeds. Your provider's web console also always works:
 
 ```bash
 /usr/local/bin/moin daemon unlock
 ```
 
-It opens port 22 again. [The way back in](/docs/security#the-way-back-in)
+That reopens port 22. [The way back in](/docs/security#the-way-back-in)

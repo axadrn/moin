@@ -29,7 +29,12 @@ func NewGitHub(clientID, clientSecret, webURL, apiURL string) *GitHub {
 		clientSecret: clientSecret,
 		webURL:       strings.TrimRight(webURL, "/"),
 		apiURL:       strings.TrimRight(apiURL, "/"),
-		client:       &http.Client{Timeout: 30 * time.Second},
+		client: &http.Client{
+			Timeout: 30 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
 	}
 }
 

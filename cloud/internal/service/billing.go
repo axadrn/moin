@@ -36,7 +36,15 @@ type Stripe struct {
 
 func NewStripe(settings StripeSettings) *Stripe {
 	settings.API = strings.TrimRight(settings.API, "/")
-	return &Stripe{settings: settings, client: &http.Client{Timeout: 30 * time.Second}}
+	return &Stripe{
+		settings: settings,
+		client: &http.Client{
+			Timeout: 30 * time.Second,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		},
+	}
 }
 
 type Checkout struct {
@@ -88,7 +96,7 @@ func (s *Stripe) Checkout(ctx context.Context, c Checkout) (string, error) {
 	var session struct {
 		URL string `json:"url"`
 	}
-	if _, err := s.call(ctx, http.MethodPost, "/v1/checkout/sessions", form, &session); err != nil {
+	if err := s.call(ctx, http.MethodPost, "/v1/checkout/sessions", form, &session); err != nil {
 		return "", err
 	}
 	if session.URL == "" {
@@ -102,7 +110,7 @@ func (s *Stripe) Portal(ctx context.Context, customer, back string) (string, err
 		URL string `json:"url"`
 	}
 	form := url.Values{"customer": {customer}, "return_url": {back}}
-	if _, err := s.call(ctx, http.MethodPost, "/v1/billing_portal/sessions", form, &session); err != nil {
+	if err := s.call(ctx, http.MethodPost, "/v1/billing_portal/sessions", form, &session); err != nil {
 		return "", err
 	}
 	return session.URL, nil
@@ -137,6 +145,14 @@ func (sub Subscription) PaidUntil() time.Time {
 	return time.Unix(end, 0).UTC()
 }
 
+func (sub Subscription) Active() bool {
+	switch sub.Status {
+	case "active", "trialing", "past_due":
+		return true
+	}
+	return false
+}
+
 func (s *Stripe) Sells(sub Subscription) bool {
 	for _, item := range sub.Items.Data {
 		price := item.Price
@@ -150,34 +166,67 @@ func (s *Stripe) Sells(sub Subscription) bool {
 
 func (s *Stripe) Subscription(ctx context.Context, id string) (Subscription, error) {
 	var sub Subscription
-	_, err := s.call(ctx, http.MethodGet, "/v1/subscriptions/"+url.PathEscape(id), nil, &sub)
+	err := s.call(ctx, http.MethodGet, "/v1/subscriptions/"+url.PathEscape(id), nil, &sub)
 	return sub, err
 }
 
-func (s *Stripe) Cancel(ctx context.Context, id string) error {
-	status, err := s.call(ctx, http.MethodDelete, "/v1/subscriptions/"+url.PathEscape(id), nil, nil)
-	if status == http.StatusNotFound {
-		return nil
+func (s *Stripe) ActiveSubscription(ctx context.Context, workspaceID, excludeID string) (Subscription, bool, error) {
+	if workspaceID == "" {
+		return Subscription{}, false, nil
 	}
-	return err
+	var list struct {
+		Data []Subscription `json:"data"`
+	}
+	query := url.Values{
+		"query": {`metadata["workspace_id"]:` + strconv.Quote(workspaceID)},
+		"limit": {"100"},
+	}
+	if err := s.call(ctx, http.MethodGet, "/v1/subscriptions/search?"+query.Encode(), nil, &list); err != nil {
+		return Subscription{}, false, err
+	}
+	var best Subscription
+	found := false
+	for _, candidate := range list.Data {
+		if candidate.ID == excludeID || candidate.ID == "" {
+			continue
+		}
+		sub, err := s.Subscription(ctx, candidate.ID)
+		if err != nil {
+			return Subscription{}, false, err
+		}
+		if !sub.Active() || !s.Sells(sub) || sub.Metadata["workspace_id"] != workspaceID {
+			continue
+		}
+		if !found || sub.PaidUntil().After(best.PaidUntil()) {
+			best = sub
+			found = true
+		}
+	}
+	return best, found, nil
 }
 
-func (s *Stripe) call(ctx context.Context, method, path string, form url.Values, out any) (int, error) {
-	request, err := http.NewRequestWithContext(ctx, method, s.settings.API+path, strings.NewReader(form.Encode()))
+func (s *Stripe) call(ctx context.Context, method, path string, form url.Values, out any) error {
+	var reqBody io.Reader
+	if form != nil {
+		reqBody = strings.NewReader(form.Encode())
+	}
+	request, err := http.NewRequestWithContext(ctx, method, s.settings.API+path, reqBody)
 	if err != nil {
-		return 0, err
+		return err
 	}
 	request.SetBasicAuth(s.settings.SecretKey, "")
-	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	if form != nil {
+		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
 	request.Header.Set("Stripe-Version", stripeVersion)
 	response, err := s.client.Do(request)
 	if err != nil {
-		return 0, fmt.Errorf("stripe: %w", err)
+		return fmt.Errorf("stripe: %w", err)
 	}
 	defer response.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(response.Body, 1<<20))
 	if err != nil {
-		return response.StatusCode, fmt.Errorf("stripe: %w", err)
+		return fmt.Errorf("stripe: %w", err)
 	}
 	if response.StatusCode/100 != 2 {
 		var answer struct {
@@ -186,15 +235,15 @@ func (s *Stripe) call(ctx context.Context, method, path string, form url.Values,
 			} `json:"error"`
 		}
 		_ = json.Unmarshal(body, &answer)
-		return response.StatusCode, fmt.Errorf("stripe: %s %s: HTTP %d: %s", method, path, response.StatusCode, answer.Error.Message)
+		return fmt.Errorf("stripe: %s %s: HTTP %d: %s", method, path, response.StatusCode, answer.Error.Message)
 	}
 	if out == nil {
-		return response.StatusCode, nil
+		return nil
 	}
 	if err := json.Unmarshal(body, out); err != nil {
-		return response.StatusCode, fmt.Errorf("stripe: %s %s: %w", method, path, err)
+		return fmt.Errorf("stripe: %s %s: %w", method, path, err)
 	}
-	return response.StatusCode, nil
+	return nil
 }
 
 type StripeEvent struct {
@@ -261,9 +310,12 @@ func (s *Store) SetBilling(id string, b Billing) (bool, error) {
 	if !b.PaidUntil.IsZero() {
 		paidUntil = b.PaidUntil.Unix()
 	}
+	if b.Status == "ended" {
+		return s.endBilling(id, b, paidUntil)
+	}
 	result, err := s.db.Exec(`UPDATE subscriptions SET status = ?, stripe_customer = ?, stripe_subscription = ?, paid_until = ?,
-		ended = CASE WHEN ? = 'ended' THEN coalesce(ended, ?) END WHERE workspace_id = ? AND status != ?`,
-		b.Status, b.Customer, b.Subscription, paidUntil, b.Status, time.Now().Unix(), id, b.Status)
+		ended = NULL WHERE workspace_id = ? AND status != ?`,
+		b.Status, b.Customer, b.Subscription, paidUntil, id, b.Status)
 	if err != nil {
 		return false, err
 	}
@@ -276,5 +328,24 @@ func (s *Store) SetBilling(id string, b Billing) (bool, error) {
 	}
 	_, err = s.db.Exec(`UPDATE subscriptions SET stripe_customer = ?, stripe_subscription = ?, paid_until = ? WHERE workspace_id = ?`,
 		b.Customer, b.Subscription, paidUntil, id)
+	return false, err
+}
+
+func (s *Store) endBilling(id string, b Billing, paidUntil any) (bool, error) {
+	result, err := s.db.Exec(`UPDATE subscriptions SET status = 'ended', stripe_customer = ?, stripe_subscription = ?, paid_until = ?,
+		ended = coalesce(ended, ?) WHERE workspace_id = ? AND status != 'ended' AND stripe_subscription = ?`,
+		b.Customer, b.Subscription, paidUntil, time.Now().Unix(), id, b.Subscription)
+	if err != nil {
+		return false, err
+	}
+	changed, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	if changed > 0 {
+		return true, nil
+	}
+	_, err = s.db.Exec(`UPDATE subscriptions SET stripe_customer = ?, stripe_subscription = ?, paid_until = ? WHERE workspace_id = ? AND stripe_subscription = ?`,
+		b.Customer, b.Subscription, paidUntil, id, b.Subscription)
 	return false, err
 }

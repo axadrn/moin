@@ -10,4 +10,4 @@ database: sqlite
 logo: https://github.com/navidrome/navidrome/blob/HEAD/resources/logo-192x192.png
 ---
 
-Stream your own music to the browser and every Subsonic app on your phone. Put your files in data/music on the server. You create the admin on the first visit.
+Listen to your own music in the browser or with music player apps on your phone (any Subsonic-compatible app works). Put your songs in `data/music` on the server. You create the admin account on the first visit.

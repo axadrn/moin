@@ -5,6 +5,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"testing"
 	"time"
@@ -68,5 +70,62 @@ func TestSells(t *testing.T) {
 		if got := s.Sells(with(c.price, c.product)); got != c.want {
 			t.Errorf("%s of %s: %v, want %v", c.price, c.product, got, c.want)
 		}
+	}
+}
+
+func TestSetBillingStaleEndedDoesNotCancelNewerSubscription(t *testing.T) {
+	store := testStore(t)
+	space, err := store.SignIn("ada@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	firstEnd := time.Now().Add(30 * 24 * time.Hour).Truncate(time.Second).UTC()
+	secondEnd := time.Now().Add(365 * 24 * time.Hour).Truncate(time.Second).UTC()
+
+	if changed, err := store.SetBilling(space.ID, Billing{
+		Status: "paid", Customer: "cus_1", Subscription: "sub_old", PaidUntil: firstEnd,
+	}); err != nil || !changed {
+		t.Fatalf("first paid: changed=%v err=%v", changed, err)
+	}
+	if _, err := store.SetBilling(space.ID, Billing{
+		Status: "paid", Customer: "cus_1", Subscription: "sub_new", PaidUntil: secondEnd,
+	}); err != nil {
+		t.Fatalf("second paid: %v", err)
+	}
+
+	changed, err := store.SetBilling(space.ID, Billing{
+		Status: "ended", Customer: "cus_1", Subscription: "sub_old", PaidUntil: firstEnd,
+	})
+	if err != nil || changed {
+		t.Fatalf("stale ended: changed=%v err=%v, want false, nil", changed, err)
+	}
+	got, err := store.Workspace(space.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != "paid" || got.StripeSubscription != "sub_new" || !got.PaidUntil.Equal(secondEnd) {
+		t.Fatalf("stale ended overwrote active subscription: %+v", got)
+	}
+}
+
+func TestStripeRefusesRedirects(t *testing.T) {
+	redirectHit := false
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		redirectHit = true
+		_, _ = w.Write([]byte(`{"id":"sub_1","status":"active"}`))
+	}))
+	defer target.Close()
+
+	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL, http.StatusFound)
+	}))
+	defer api.Close()
+
+	stripe := NewStripe(StripeSettings{SecretKey: "sk_test_secret", API: api.URL})
+	if _, err := stripe.Subscription(t.Context(), "sub_1"); err == nil {
+		t.Fatal("Subscription succeeded on redirect, want error")
+	}
+	if redirectHit {
+		t.Error("Stripe client followed redirect and leaked credentials")
 	}
 }

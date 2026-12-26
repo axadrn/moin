@@ -15,5 +15,5 @@ func render(w http.ResponseWriter, r *http.Request, component templ.Component) {
 
 func renderError(w http.ResponseWriter, message string, err error) {
 	slog.Error(message, "error", err)
-	http.Error(w, "internal server error", http.StatusInternalServerError)
+	http.Error(w, "Something broke on our side. Try again.", http.StatusInternalServerError)
 }

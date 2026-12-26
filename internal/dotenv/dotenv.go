@@ -9,30 +9,84 @@ import (
 )
 
 func Parse(text string) (map[string]string, error) {
+	text, err := normalize(text)
+	if err != nil {
+		return nil, err
+	}
 	env := map[string]string{}
-	for number, line := range strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || strings.HasPrefix(line, "#") {
+	for pos, line := 0, 1; pos < len(text); {
+		end := lineEnd(text, pos)
+		rawLine := strings.TrimLeft(text[pos:end], " \t")
+		if rawLine == "" || strings.HasPrefix(rawLine, "#") {
+			pos = nextLine(text, end)
+			line++
 			continue
 		}
-		key, value, ok := strings.Cut(strings.TrimPrefix(line, "export "), "=")
-		key = strings.TrimSpace(key)
-		if !ok || !validKey(key) {
-			return nil, fmt.Errorf("line %d is not KEY=value", number+1)
+		key, valueStart, hadSpace, ok := splitAssignment(text, pos, end)
+		if !ok {
+			return nil, fmt.Errorf("line %d is not KEY=value", line)
 		}
 		if _, twice := env[key]; twice {
-			return nil, fmt.Errorf("line %d sets a key a second time", number+1)
+			return nil, fmt.Errorf("line %d sets a key a second time", line)
 		}
-		value, err := unquote(strings.TrimSpace(value))
+		value, nextPos, nextLineNum, err := parseValue(text, valueStart, end, line, hadSpace)
 		if err != nil {
-			return nil, fmt.Errorf("line %d: %w", number+1, err)
+			return nil, err
 		}
 		env[key] = value
+		pos = nextPos
+		line = nextLineNum
 	}
 	return env, nil
 }
 
-func validKey(key string) bool {
+func normalize(text string) (string, error) {
+	text = strings.TrimPrefix(text, "\uFEFF")
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	text = strings.ReplaceAll(text, "\r", "\n")
+	if nul := strings.IndexByte(text, 0); nul >= 0 {
+		return "", fmt.Errorf("line %d contains a NUL byte", strings.Count(text[:nul], "\n")+1)
+	}
+	return text, nil
+}
+
+func lineEnd(text string, start int) int {
+	if offset := strings.IndexByte(text[start:], '\n'); offset >= 0 {
+		return start + offset
+	}
+	return len(text)
+}
+
+func nextLine(text string, end int) int {
+	if end < len(text) {
+		return end + 1
+	}
+	return end
+}
+
+func splitAssignment(text string, pos, end int) (string, int, bool, bool) {
+	raw := text[pos:end]
+	eq := strings.IndexByte(raw, '=')
+	if eq < 0 {
+		return "", 0, false, false
+	}
+	key := strings.TrimLeft(raw[:eq], " \t")
+	if strings.HasPrefix(key, "export ") || strings.HasPrefix(key, "export\t") {
+		key = strings.TrimLeft(key[len("export"):], " \t")
+	}
+	key = strings.TrimRight(key, " \t")
+	if !ValidKey(key) {
+		return "", 0, false, false
+	}
+	afterEq := pos + eq + 1
+	valueStart := afterEq
+	for valueStart < end && (text[valueStart] == ' ' || text[valueStart] == '\t') {
+		valueStart++
+	}
+	return key, valueStart, valueStart > afterEq, true
+}
+
+func ValidKey(key string) bool {
 	for index, char := range key {
 		letter := char == '_' || (char >= 'A' && char <= 'Z') || (char >= 'a' && char <= 'z')
 		digit := char >= '0' && char <= '9'
@@ -43,42 +97,91 @@ func validKey(key string) bool {
 	return key != ""
 }
 
-func unquote(value string) (string, error) {
-	switch {
-	case strings.HasPrefix(value, "'"):
-		end := strings.Index(value[1:], "'")
-		if end < 0 {
-			return "", fmt.Errorf("the ' is not closed")
-		}
-		return value[1 : end+1], nil
-	case strings.HasPrefix(value, `"`):
-		var out strings.Builder
-		for index := 1; index < len(value); index++ {
-			switch char := value[index]; {
-			case char == '"':
-				return out.String(), nil
-			case char == '\\' && index+1 < len(value):
-				index++
-				switch next := value[index]; next {
-				case 'n':
-					out.WriteByte('\n')
-				case 'r':
-					out.WriteByte('\r')
-				case 't':
-					out.WriteByte('\t')
-				default:
-					out.WriteByte(next)
-				}
-			default:
-				out.WriteByte(char)
-			}
-		}
-		return "", fmt.Errorf(`the " is not closed`)
+func parseValue(text string, start, end, line int, hadSpace bool) (string, int, int, error) {
+	if start >= end {
+		return "", nextLine(text, end), line + 1, nil
 	}
-	if index := strings.Index(value, " #"); index >= 0 {
-		value = strings.TrimSpace(value[:index])
+	switch text[start] {
+	case '\'':
+		return parseSingleQuoted(text, start, line)
+	case '"':
+		return parseDoubleQuoted(text, start, line)
+	default:
+		return parseUnquoted(text[start:end], hadSpace), nextLine(text, end), line + 1, nil
 	}
-	return value, nil
+}
+
+func parseUnquoted(raw string, hadSpace bool) string {
+	value := strings.Trim(raw, " \t")
+	if strings.HasPrefix(value, "#") && (hadSpace || len(value) == 1 || value[1] == ' ' || value[1] == '\t') {
+		return ""
+	}
+	for i := 1; i < len(value); i++ {
+		if value[i] == '#' && (value[i-1] == ' ' || value[i-1] == '\t') {
+			return strings.TrimRight(value[:i], " \t")
+		}
+	}
+	return value
+}
+
+func parseSingleQuoted(text string, start, startLine int) (string, int, int, error) {
+	relEnd := strings.IndexByte(text[start+1:], '\'')
+	if relEnd < 0 {
+		return "", 0, 0, fmt.Errorf("line %d: the ' is not closed", startLine)
+	}
+	value := text[start+1 : start+1+relEnd]
+	closeLine := startLine + strings.Count(value, "\n")
+	next, err := finishQuotedLine(text, start+1+relEnd+1, closeLine)
+	return value, next, closeLine + 1, err
+}
+
+func parseDoubleQuoted(text string, start, startLine int) (string, int, int, error) {
+	var out strings.Builder
+	line := startLine
+	for i := start + 1; i < len(text); i++ {
+		char := text[i]
+		if char == '"' {
+			next, err := finishQuotedLine(text, i+1, line)
+			return out.String(), next, line + 1, err
+		}
+		if escaped, ok := nextEscape(text, i); ok {
+			out.WriteByte(escaped)
+			i++
+			continue
+		}
+		if char == '\n' {
+			line++
+		}
+		out.WriteByte(char)
+	}
+	return "", 0, 0, fmt.Errorf(`line %d: the " is not closed`, startLine)
+}
+
+func nextEscape(text string, index int) (byte, bool) {
+	if text[index] != '\\' || index+1 >= len(text) {
+		return 0, false
+	}
+	switch text[index+1] {
+	case 'n':
+		return '\n', true
+	case 'r':
+		return '\r', true
+	case 't':
+		return '\t', true
+	case '"', '\\', '$':
+		return text[index+1], true
+	default:
+		return 0, false
+	}
+}
+
+func finishQuotedLine(text string, start, line int) (int, error) {
+	end := lineEnd(text, start)
+	tail := strings.TrimLeft(text[start:end], " \t")
+	if tail != "" && !strings.HasPrefix(tail, "#") {
+		return 0, fmt.Errorf("line %d has extra text after the closing quote", line)
+	}
+	return nextLine(text, end), nil
 }
 
 func Format(env map[string]string) string {

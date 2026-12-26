@@ -22,26 +22,19 @@ ssh root@203.0.113.9
 
 ## 2. Install Docker
 
-Docker's own script installs Docker and the compose plugin:
+On the server, Docker's own script installs Docker and the compose plugin:
 
 ```bash
 curl -fsSL https://get.docker.com | sh
 docker compose version
+exit
 ```
 
-## 3. Bring your app
+## 3. Write your files
 
-Copy your compose file to the server:
+Back on your computer, put three files in a folder: `compose.yml`, `Caddyfile`, and `.env`.
 
-```bash
-scp compose.yml root@203.0.113.9:/opt/my-app/
-```
-
-Secrets go next to it in a `.env` file, never in the repo. Compose reads `.env` by itself.
-
-## 4. Add HTTPS
-
-[Caddy](https://caddyserver.com) gets certificates from Let's Encrypt on its own and renews them. Add it to your compose file:
+[Caddy](https://caddyserver.com) gets certificates from Let's Encrypt on its own and renews them. Add it next to your app in `compose.yml`:
 
 ```yaml
 services:
@@ -62,7 +55,7 @@ volumes:
   caddy-data:
 ```
 
-And a `Caddyfile` next to it:
+Write `Caddyfile` next to it:
 
 ```
 my-app.example.com {
@@ -70,11 +63,25 @@ my-app.example.com {
 }
 ```
 
-Point the DNS record of `my-app.example.com` to the server's IP. Caddy reaches the app by its service name. The app itself publishes no port.
+Put your secrets in `.env` next to them, never in git. Compose reads `.env` by itself.
+
+Point the DNS record of `my-app.example.com` to `203.0.113.9`. Caddy reaches the app by its service name. The app itself publishes no port.
+
+## 4. Copy them over
+
+Create `/opt/my-app` on the server and copy all three files into it:
+
+```bash
+ssh root@203.0.113.9 mkdir -p /opt/my-app
+scp compose.yml Caddyfile .env root@203.0.113.9:/opt/my-app/
+```
 
 ## 5. Start it
 
+Log back into the server and start Compose:
+
 ```bash
+ssh root@203.0.113.9
 cd /opt/my-app
 docker compose up -d
 docker compose logs -f
@@ -84,7 +91,7 @@ Open `https://my-app.example.com`. Done.
 
 ## 6. Update it
 
-Change the image tag in `compose.yml`, then:
+On the server, in `/opt/my-app`, change the image tag in `compose.yml`, then:
 
 ```bash
 docker compose pull
@@ -93,7 +100,7 @@ docker compose up -d
 
 Pin a version like `1.4.2` instead of `latest`. Then you know what runs, and going back is changing one line.
 
-## What this does not do yet
+## What is missing
 
 This is a real deploy, and many apps run like this for years. But it leaves a few things to you:
 
@@ -102,8 +109,21 @@ This is a real deploy, and many apps run like this for years. But it leaves a fe
 - **Knowing it is down.** Nothing tells you when the app stops answering.
 - **Going back.** If `1.4.3` breaks, you SSH in and fix it by hand.
 
-## How moin does it
+## With moin
 
-[moin](/) takes the same `compose.yml` and does the rest with one command, `moin app deploy --app my-app --server my-server`: HTTPS from the first deploy, backups of SQLite, Postgres, MySQL and more with a check every day that a backup restores, moin cloud, which tells you when the server is gone, and rollback to an earlier deploy.
+With [moin](/), your `compose.yml` gets smaller:
+
+1. Remove the `caddy` service and rename `app` to `web`.
+2. List your secret names under `environment:` instead of `env_file`.
+3. Commit `compose.yml` with `git init && git add compose.yml && git commit -m "Deploy with moin"`.
+4. Send your secret values once with `moin env set --file .env --app my-app --server my-server`.
+5. Deploy with `moin app deploy --app my-app --server my-server`.
+
+moin handles the rest:
+
+- Automatic HTTPS from the first deploy.
+- Once you connect a bucket: hourly encrypted backups of SQLite, Postgres, MySQL, MariaDB, MongoDB, and ClickHouse, restored and checked every day.
+- `moin cloud` alerts when a server goes silent or a domain stops answering.
+- One-command rollback to any earlier deploy.
 
 [Get started](/docs/getting-started) takes a fresh server to a live app in about two minutes.

@@ -1,0 +1,132 @@
+package pages
+
+import (
+	"github.com/axadrn/moin/cloud/internal/model"
+	"github.com/axadrn/moin/cloud/internal/ui/layouts"
+	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/docsurl"
+	"github.com/axadrn/moin/internal/human"
+	"github.com/axadrn/moin/internal/ui/components"
+)
+
+templ PublicStatus(v model.PublicStatusView) {
+	@layouts.StatusBase(v.Title+" · Status", "Status and 90-day uptime for "+v.Title+".") {
+		<main class="moin-page moin-content">
+			@components.Header(components.HeaderProps{Title: v.Title, Note: statusUpdated(v)}) {
+				@components.Status(components.StatusProps{State: overallState(v), Text: overallText(v), Pill: true})
+			}
+			@components.Card(components.CardProps{Title: "Services"}) {
+				if len(v.Domains) == 0 {
+					@components.Empty() {
+						No domains added yet.
+					}
+				} else {
+					@components.Rows(components.RowsProps{Head: []string{"Domain", "Status", "24h", "7d", "30d", "90d"}, Wide: 1}) {
+						for _, d := range v.Domains {
+							@components.Row(components.RowProps{}) {
+								@components.Cell() {
+									<span>{ d.Name }</span>
+									if d.Checked != "" {
+										<span class="moin-small moin-muted">{ d.Checked }</span>
+									}
+								}
+								@components.Cell() {
+									@components.Status(components.StatusProps{State: domainStatusState(d), Text: d.State})
+								}
+								@components.Cell() {
+									<span class="moin-only-phone moin-small moin-muted">24h</span>
+									<span class="moin-digits moin-foreground">{ human.Uptime(d.Uptime.H24) }</span>
+								}
+								@components.Cell() {
+									<span class="moin-only-phone moin-small moin-muted">7d</span>
+									<span class="moin-digits moin-foreground">{ human.Uptime(d.Uptime.D7) }</span>
+								}
+								@components.Cell() {
+									<span class="moin-only-phone moin-small moin-muted">30d</span>
+									<span class="moin-digits moin-foreground">{ human.Uptime(d.Uptime.D30) }</span>
+								}
+								@components.Cell() {
+									<span class="moin-only-phone moin-small moin-muted">90d</span>
+									<span class="moin-digits moin-foreground">{ human.Uptime(d.Uptime.D90) }</span>
+								}
+							}
+						}
+					}
+				}
+			}
+			@components.Card(components.CardProps{Title: "Outages"}) {
+				if len(v.Incidents) == 0 {
+					@components.Empty() {
+						No outages in the last 90 days.
+					}
+				} else {
+					@components.Rows(components.RowsProps{Head: []string{"Domain", "Started", "Duration", "Cause"}, Wide: 1}) {
+						for _, inc := range v.Incidents {
+							@components.Row(components.RowProps{}) {
+								@components.Cell() {
+									{ inc.Domain }
+								}
+								@components.Cell() {
+									<span class="moin-digits">{ inc.From }</span>
+								}
+								@components.Cell() {
+									if inc.Open {
+										@components.Status(components.StatusProps{State: components.StateFailed, Text: inc.Lasted})
+									} else {
+										<span class="moin-digits">{ inc.Lasted }</span>
+									}
+								}
+								@components.Cell() {
+									<span class="moin-muted">{ inc.Reason }</span>
+								}
+							}
+						}
+					}
+				}
+			}
+		</main>
+		<footer class="moin-page moin-app-foot">
+			<a href={ templ.SafeURL(docsurl.URL("cloud")) } rel="noopener">Checked by { build.Name }</a>
+		</footer>
+	}
+}
+
+func overallState(v model.PublicStatusView) components.State {
+	switch {
+	case v.AnyDown:
+		return components.StateFailed
+	case v.AllOK:
+		return components.StateLive
+	default:
+		return components.StateIdle
+	}
+}
+
+func overallText(v model.PublicStatusView) string {
+	switch {
+	case v.AnyDown:
+		return "Service down"
+	case v.AllOK:
+		return "Everything is up"
+	default:
+		return "Waiting for checks"
+	}
+}
+
+func domainStatusState(d model.PublicDomainView) components.State {
+	switch {
+	case d.Unknown:
+		return components.StateIdle
+	case d.OK:
+		return components.StateLive
+	default:
+		return components.StateFailed
+	}
+}
+
+func statusUpdated(v model.PublicStatusView) string {
+	if v.Updated == "" {
+		return ""
+	}
+	return "Checked " + v.Updated
+}

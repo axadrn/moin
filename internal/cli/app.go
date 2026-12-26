@@ -19,83 +19,107 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var appThing = Thing{Name: "app", Does: "The apps on your servers", Actions: []Action{
-	{Reads: true, Does: "Every app on every server", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: overview},
-	{Name: "deploy", Needs: []string{"app", "server"}, Does: "Deploy this folder's last commit as --app on --server", Flags: []Flag{
-		{"image", "<image>", "run this image instead of building: the server pulls it, like ghcr.io/you/my-app:1.4, or one only this computer has, like my-app:dev, is sent"},
-		{"catalog", "<name>", "deploy an app of the catalog, like umami, without a repo"},
-		{"domain", "<domain>", "the catalog app's domain, set before it starts, like analytics.example.com"},
-		{"no-backup", "", "deploy without the backup of the databases just before it, when that backup fails"},
-		{"force", "", "deploy even when this folder does not move the app forward: it lacks the live commit, it is another folder of the repo, or the app runs a catalog app or an image"},
+var appThing = Thing{Name: "app", Does: "Manage apps on your servers", Actions: []Action{
+	{Reads: true, Does: "List all apps on your servers", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: overview},
+	{Name: "deploy", Needs: []string{"app", "server"}, Does: "Deploy this folder's latest commit as --app on --server", Flags: []Flag{
+		{"image", "<image>", "run a container image instead of building (pulls from a registry or sends a local image)"},
+		{"catalog", "<name>", "deploy a ready-made catalog app, like umami, without a repo"},
+		{"domain", "<domain>", "domain for a catalog app, like analytics.example.com"},
+		{"no-backup", "", "skip the pre-deploy database backup"},
+		{"force", "", "deploy even if this folder doesn't include the live commit or replaces an existing app"},
 		flagApp, flagServer, flagJSON,
 	}, Check: checkDeploy, Run: deploy},
-	{Name: "history", Reads: true, Args: "[v12]", Asks: []Ask{{"Which deploy, like v12? Enter shows them all", ""}}, Does: "The deploys: from where, what, how they ended. With v12: what deploy v12 printed", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: history},
-	{Name: "logs", Reads: true, Needs: []string{"app", "server"}, Does: "The app's logs. --follow keeps them coming", Flags: []Flag{
-		{"follow", "", "keep printing new lines until Ctrl-C"},
-		{"tail", "<n>", "how many lines from the end; default 200"},
+	{Name: "history", Reads: true, Args: "[v12]", Asks: []Ask{{"Which deploy, like v12? Enter shows them all", ""}}, Does: "Show deploy history, or the log of a specific deploy like v12", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: history},
+	{Name: "logs", Reads: true, Needs: []string{"app", "server"}, Does: "Show app logs (add --follow to stream live)", Flags: []Flag{
+		{"follow", "", "stream new log lines until Ctrl-C"},
+		{"tail", "<n>", "number of recent lines to show (default 200, max 10,000)"},
 		flagApp, flagServer, flagJSON,
 	}, Run: logs},
-	{Name: "rollback", Needs: []string{"app", "server"}, Confirm: "type", Does: "Go back to an older deploy", Flags: []Flag{
-		{"to", "<v3>", "the deploy to go back to, like v3; default the one before the live one"},
+	{Name: "rollback", Needs: []string{"app", "server"}, Confirm: "type", Does: "Roll back to an earlier deploy", Flags: []Flag{
+		{"to", "<v3>", "deploy to roll back to, like v3 (defaults to the previous one)"},
 		flagApp, flagServer, flagYes, flagJSON,
 	}, Run: rollback},
-	{Name: "restart", Needs: []string{"app", "server"}, Confirm: "simple", Does: "Start the app again with its env and domains as now", Flags: []Flag{flagApp, flagServer}, Run: restart},
-	{Name: "stop", Needs: []string{"app", "server"}, Confirm: "simple", Does: "Stop the app until you start it", Flags: []Flag{flagApp, flagServer}, Run: stop},
+	{Name: "restart", Needs: []string{"app", "server"}, Confirm: "simple", Does: "Restart the app with its current env vars and domains", Flags: []Flag{flagApp, flagServer}, Run: restart},
+	{Name: "stop", Needs: []string{"app", "server"}, Confirm: "simple", Does: "Stop the app until you start it again", Flags: []Flag{flagApp, flagServer}, Run: stop},
 	{Name: "start", Needs: []string{"app", "server"}, Does: "Start a stopped app", Flags: []Flag{flagApp, flagServer}, Run: restart},
-	{Name: "exec", Args: "-- <command>", Asks: []Ask{{"Which command, like ls -la?", ""}}, Needs: []string{"app", "server"}, Does: "Run a command in the app's container", Flags: []Flag{
-		{"service", "<service>", "the compose service to run it in; default the app's main service"},
+	{Name: "exec", Args: "-- <command>", Asks: []Ask{{"Which command, like ls -la?", ""}}, Needs: []string{"app", "server"}, Does: "Run a command inside the app's container", Flags: []Flag{
+		{"service", "<service>", "compose service to run in (defaults to the main service)"},
 		flagApp, flagServer,
 	}, Run: execCommand},
-	{Name: "sql", Reads: true, Args: `["<query>"]`, Asks: []Ask{{"Which query, like SELECT * FROM users? Enter for none", ""}}, Needs: []string{"app", "server"}, Does: "Ask its database. --tables lists its tables", Flags: []Flag{
-		{"db", "<name>", "the database, when the app has several"},
-		{"limit", "<n>", "the most rows to show; default " + strconv.Itoa(daemon.SQLLimit)},
-		{"tables", "", "list the tables of the database"},
-		{"write", "", "let the statement change the data: " + build.Name + " asks first and takes a backup"},
-		{"no-backup", "", "with --write: no backup of the database before it"},
+	{Name: "sql", Reads: true, Args: `["<query>"]`, Asks: []Ask{{"Which query, like SELECT * FROM users? Enter for none", ""}}, Needs: []string{"app", "server"}, Does: "Run a SQL query against the app's database (--tables lists tables)", Flags: []Flag{
+		{"db", "<name>", "database name, when the app has more than one"},
+		{"limit", "<n>", "max rows to show (default " + strconv.Itoa(daemon.SQLLimit) + ")"},
+		{"tables", "", "list all tables in the database"},
+		{"write", "", "allow queries that change data (asks first and takes a backup)"},
+		{"no-backup", "", "with --write, skip the backup before running the query"},
 		flagApp, flagServer, flagYes, flagJSON,
 	}, Run: sqlCommand},
-	{Name: "compose", Reads: true, Needs: []string{"app", "server"}, Does: "The compose file " + build.Name + " runs, to run it elsewhere", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: compose},
-	{Name: "update", Needs: []string{"app", "server"}, Does: "Update a catalog app to its newest images. --version 2.15.1 picks one", Flags: []Flag{
-		{"version", "<version>", "the catalog app's new version, like 2.15.1; left out, the newest images of the one it has"},
+	{Name: "compose", Reads: true, Needs: []string{"app", "server"}, Does: "Print the compose file " + build.Name + " runs", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: compose},
+	{Name: "update", Needs: []string{"app", "server"}, Does: "Update a catalog app to newer images (--version picks a specific one)", Flags: []Flag{
+		{"version", "<version>", "catalog app version, like 2.15.1 (defaults to the latest for its current version)"},
 		flagApp, flagServer,
 	}, Run: updateApp},
-	{Name: "rm", Needs: []string{"app", "server"}, Confirm: "type", Does: "Remove an app. Its volumes stay", Flags: []Flag{flagApp, flagServer, flagYes}, Run: removeApp},
+	{Name: "rm", Needs: []string{"app", "server"}, Confirm: "type", Does: "Remove an app (keeps its volumes and backups; deletes any live previews and their volumes)", Flags: []Flag{flagApp, flagServer, flagYes}, Run: removeApp},
 }}
 
 func removeApp(ctx context.Context, c *Call) error {
-	stdout := c.Stdout
 	app := c.App()
 	return onApp(ctx, c, app, func(server string) error {
-		question := fmt.Sprintf("Remove %s from %s? Its containers, images, env and domains go. Its volumes and its backups stay.", app, server)
-		var networks []string
-		for _, network := range networksOf(ctx, server) {
-			if slices.ContainsFunc(network.Apps, func(each daemon.NetworkApp) bool { return each.App == app }) {
-				networks = append(networks, network.Name)
-			}
+		return removeAppOnServer(ctx, c, server, app)
+	})
+}
+
+func removeAppOnServer(ctx context.Context, c *Call, server, app string) error {
+	if err := confirmRemoveApp(ctx, c, server, app); err != nil {
+		return err
+	}
+	var gone []string
+	err := task(c.Stdout, "removing "+app, func() error {
+		out, err := sshOutput(ctx, server, onServerLine("rm", app), nil)
+		if err == nil && len(out) > 0 {
+			err = readAnswer(server, out, &gone)
+		}
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	done(c.Stdout, "%s is gone from %s. Its volumes stay there, with its data: a new deploy of %s finds them. Any live previews and their volumes were removed", app, server, app)
+	for _, network := range gone {
+		done(c.Stdout, "Removed the network %s: no app is on it", network)
+	}
+	return nil
+}
+
+func confirmRemoveApp(ctx context.Context, c *Call, server, app string) error {
+	if c.Yes() {
+		return nil
+	}
+	question := fmt.Sprintf("Remove %s from %s? Its containers, images, env, domains, and any live previews (with their preview volumes) go. The app's own volumes and backups stay.", app, server)
+	if _, ok := onTerminal(ctx); ok {
+		networks, err := appNetworks(ctx, server, app)
+		if err != nil {
+			return err
 		}
 		if len(networks) > 0 {
 			question += " It leaves the networks " + strings.Join(networks, ", ") + "."
 		}
-		if err := confirm(ctx, c.Yes(), question); err != nil {
-			return err
+	}
+	return confirm(ctx, false, question)
+}
+
+func appNetworks(ctx context.Context, server, app string) ([]string, error) {
+	list, err := networksOf(ctx, server)
+	if err != nil {
+		return nil, err
+	}
+	var networks []string
+	for _, network := range list {
+		if slices.ContainsFunc(network.Apps, func(each daemon.NetworkApp) bool { return each.App == app }) {
+			networks = append(networks, network.Name)
 		}
-		var gone []string
-		err := task(stdout, "removing "+app, func() error {
-			out, err := sshOutput(ctx, server, hereLine("rm", app), nil)
-			if err == nil && len(out) > 0 {
-				err = readAnswer(server, out, &gone)
-			}
-			return err
-		})
-		if err != nil {
-			return err
-		}
-		done(stdout, "%s is gone from %s. Its volumes stay there, with its data: a new deploy of %s finds them", app, server, app)
-		for _, network := range gone {
-			done(stdout, "Removed the network %s: no app is on it", network)
-		}
-		return nil
-	})
+	}
+	return networks, nil
 }
 
 func rollback(ctx context.Context, c *Call) error {
@@ -129,7 +153,11 @@ func rollback(ctx context.Context, c *Call) error {
 
 func rollbackTarget(ctx context.Context, server, app, to string, yes bool) (int, error) {
 	if to != "" {
-		return deployNumber(to)
+		number, err := strconv.Atoi(strings.TrimPrefix(to, "v"))
+		if err != nil || number < 1 {
+			return 0, fmt.Errorf("%q is not a deploy: name one like v3", to)
+		}
+		return number, nil
 	}
 	on, ok := onTerminal(ctx)
 	if yes || !ok {
@@ -179,14 +207,6 @@ func deployChoices(deploys []daemon.RollbackDeploy, now time.Time) (choices []te
 	return choices, cursor
 }
 
-func deployNumber(text string) (int, error) {
-	number, err := strconv.Atoi(strings.TrimPrefix(text, "v"))
-	if err != nil || number < 1 {
-		return 0, fmt.Errorf("%q is not a deploy: name one like v3", text)
-	}
-	return number, nil
-}
-
 func restart(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
 	app := c.App()
@@ -204,7 +224,7 @@ func stop(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
 	app := c.App()
 	return onApp(ctx, c, app, func(server string) error {
-		if err := sshRun(ctx, server, hereLine("stop", app), nil, io.Discard, os.Stderr); err != nil {
+		if err := sshRun(ctx, server, onServerLine("stop", app), nil, io.Discard, os.Stderr); err != nil {
 			return err
 		}
 		done(stdout, "%s is stopped. It stays stopped after a reboot, until `%s app start --app %s --server %s`", app, build.Name, app, server)
@@ -213,7 +233,6 @@ func stop(ctx context.Context, c *Call) error {
 }
 
 func logs(ctx context.Context, c *Call) error {
-	stdout := c.Stdout
 	tail, err := c.Int("tail", 200)
 	if err != nil {
 		return err
@@ -224,29 +243,34 @@ func logs(ctx context.Context, c *Call) error {
 	}
 	app := c.App()
 	return onApp(ctx, c, app, func(server string) error {
-		if c.JSON() {
-			var out strings.Builder
-			if err := appLogs(ctx, server, app, tail, false, &out, os.Stderr); err != nil {
-				return err
-			}
-			return printJSON(stdout, logLines(out.String()))
-		}
-		out := raw(stdout)
-		if isTTY(stdout) {
-			pretty := &lineWriter{w: stdout, format: terminal.AppLog}
-			defer pretty.flush()
-			out = pretty
-		}
-		written := &counter{w: out}
-		err := appLogs(ctx, server, app, tail, follow, written, os.Stderr)
-		if ctx.Err() != nil {
-			return nil
-		}
-		if err == nil && written.n == 0 {
-			fmt.Fprintln(os.Stderr, terminal.Muted.Render(app+" has written no log lines yet."))
-		}
-		return err
+		return streamLogs(ctx, c, server, app, tail, follow)
 	})
+}
+
+func streamLogs(ctx context.Context, c *Call, server, app string, tail int, follow bool) error {
+	stdout := c.Stdout
+	if c.JSON() {
+		var out strings.Builder
+		if err := appLogs(ctx, server, app, tail, false, &out, os.Stderr); err != nil {
+			return err
+		}
+		return printJSON(stdout, logLines(out.String()))
+	}
+	out := raw(stdout)
+	if isTTY(stdout) {
+		pretty := &lineWriter{w: stdout, format: terminal.AppLog}
+		defer pretty.flush()
+		out = pretty
+	}
+	written := &counter{w: out}
+	err := appLogs(ctx, server, app, tail, follow, written, os.Stderr)
+	if ctx.Err() != nil {
+		return nil
+	}
+	if err == nil && written.n == 0 {
+		fmt.Fprintln(os.Stderr, terminal.Muted.Render(app+" has written no log lines yet."))
+	}
+	return err
 }
 
 type counter struct {
@@ -265,7 +289,7 @@ func appLogs(ctx context.Context, server, app string, tail int, follow bool, std
 	if follow {
 		command = append(command, "--follow")
 	}
-	return sshRun(ctx, server, hereLine(command...), nil, stdout, stderr)
+	return sshRun(ctx, server, onServerLine(command...), nil, stdout, stderr)
 }
 
 type logLine struct {
@@ -310,14 +334,6 @@ func (l *lineWriter) flush() {
 	}
 }
 
-func execArgs(args []string) (own, command []string) {
-	cut := slices.Index(args, "--")
-	if cut < 0 {
-		return args, nil
-	}
-	return args[:cut], args[cut+1:]
-}
-
 func execCommand(ctx context.Context, c *Call) error {
 	stdin, stdout := c.Stdin, c.Stdout
 	service := c.Flag("service")
@@ -335,20 +351,34 @@ func execCommand(ctx context.Context, c *Call) error {
 	}
 	line = append(append(line, "--"), c.Args...)
 	return onApp(ctx, c, app, func(server string) error {
-		cmd := sshCommand(ctx, server, asRoot(hereLine(line...)), tty)
+		cmd := sshCommand(ctx, server, asRoot(onServerLine(line...)), tty)
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, raw(stdout), os.Stderr
 		err := cmd.Run()
 		var exit *exec.ExitError
 		if !errors.As(err, &exit) {
 			return err
 		}
-		if exit.ExitCode() == otherVersionCode {
-			if info, err := probe(ctx, server); err == nil && info.version != build.Version {
-				return otherVersion(server)
-			}
-		}
-		return exitCode(exit.ExitCode())
+		return execExitError(ctx, server, exit.ExitCode())
 	})
+}
+
+func execExitError(ctx context.Context, server string, code int) error {
+	switch code {
+	case otherVersionCode:
+		if info, err := probe(ctx, server); err == nil && info.version != build.Version {
+			return otherVersion(server)
+		}
+	case notFound:
+		if info, err := probe(ctx, server); err == nil && info.version == "" {
+			return noMoin(server)
+		}
+	case noSudo:
+		var exit *exec.ExitError
+		if err := sshCommand(ctx, server, asRoot("true"), false).Run(); errors.As(err, &exit) && exit.ExitCode() == noSudo {
+			return noSudoError(server)
+		}
+	}
+	return exitCode(code)
 }
 
 func appState(w io.Writer, app daemon.AppStatus) string {
@@ -359,8 +389,8 @@ func compose(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
 	app := c.App()
 	return onApp(ctx, c, app, func(server string) error {
-		file, err := appCompose(ctx, server, app, os.Stderr)
-		if err != nil {
+		var file daemon.Compose
+		if err := sshAnswer(ctx, server, []string{"compose", app}, nil, os.Stderr, &file); err != nil {
 			return err
 		}
 		if c.JSON() {
@@ -374,10 +404,4 @@ func compose(ctx context.Context, c *Call) error {
 		}
 		return nil
 	})
-}
-
-func appCompose(ctx context.Context, server, app string, said io.Writer) (daemon.Compose, error) {
-	var file daemon.Compose
-	err := sshAnswer(ctx, server, []string{"compose", app}, nil, said, &file)
-	return file, err
 }

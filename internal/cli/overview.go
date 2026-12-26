@@ -10,12 +10,13 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/docsurl"
 	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
 )
 
-var overviewThing = Thing{Name: "", Does: "Every server. Every app. What needs you", Actions: []Action{
-	{Reads: true, Does: "Every server. Every app. What needs you", Flags: []Flag{flagJSON}, Run: overview},
+var overviewThing = Thing{Name: "", Does: "Show all servers, apps, and anything that needs attention", Actions: []Action{
+	{Reads: true, Does: "Show all servers, apps, and anything that needs attention", Flags: []Flag{flagJSON}, Run: overview},
 }}
 
 func overview(ctx context.Context, c *Call) error {
@@ -60,7 +61,7 @@ func overview(ctx context.Context, c *Call) error {
 }
 
 func welcome(w io.Writer) {
-	fmt.Fprintln(w, terminal.Mark.Render(build.Name)+"  your app on your server. Backups checked every day.")
+	fmt.Fprintln(w, terminal.Mark.Render(build.Name)+"  "+usageTagline)
 	fmt.Fprintln(w)
 	steps := [][]string{
 		{"  " + terminal.Muted.Render("1"), command(w, build.Name+" server add <user@host>"), terminal.Muted.Render("any server you can ssh to. It gets " + build.Name + " and a name")},
@@ -69,34 +70,13 @@ func welcome(w io.Writer) {
 	}
 	fmt.Fprintln(w, terminal.Table(nil, steps, 0))
 	fmt.Fprintln(w)
-	fmt.Fprintln(w, terminal.Muted.Render("All commands: ")+command(w, build.Name+" help")+terminal.Muted.Render("   Docs: https://moin.run/docs"))
+	fmt.Fprintln(w, terminal.Muted.Render("All commands: ")+command(w, build.Name+" help")+terminal.Muted.Render("   Docs: "+docsurl.URL("docs")))
 }
 
 func printNeeds(stdout io.Writer, rows []serverRow, latest string) {
 	var lines []string
 	for _, row := range rows {
-		if row.err != nil {
-			lines = append(lines, terminal.Failed(commands(stdout, row.err.Error())))
-			continue
-		}
-		for _, app := range row.status.Apps {
-			if app.Stopped {
-				lines = append(lines, terminal.Muted.Render(app.Name+" is stopped. Start it with ")+command(stdout, build.Name+" app start --app "+app.Name+" --server "+row.server))
-			}
-		}
-		for _, need := range row.status.AllNeeds(row.server) {
-			if need.Soft {
-				lines = append(lines, terminal.Muted.Render(need.Text)+"\n  "+command(stdout, need.Command))
-				continue
-			}
-			lines = append(lines, needLine(stdout, need.Text, need.Command))
-		}
-		if !row.status.Cloud {
-			lines = append(lines, needLine(stdout, row.server+" does not report to "+cloudName+". Nobody notices when it is gone.", build.Name+" cloud connect --server "+row.server))
-		}
-		if build.NewerVersion(latest, row.status.Version) {
-			lines = append(lines, outdatedLine(stdout, row.server, latest))
-		}
+		lines = append(lines, serverNeedLines(stdout, row, latest)...)
 	}
 	if len(lines) == 0 {
 		return
@@ -107,6 +87,32 @@ func printNeeds(stdout io.Writer, rows []serverRow, latest string) {
 	}
 }
 
+func serverNeedLines(stdout io.Writer, row serverRow, latest string) []string {
+	if row.err != nil {
+		return []string{terminal.Failed(commands(stdout, row.err.Error()))}
+	}
+	var lines []string
+	for _, app := range row.status.Apps {
+		if app.Stopped {
+			lines = append(lines, terminal.Muted.Render(app.Name+" is stopped. Start it with ")+command(stdout, build.Name+" app start --app "+app.Name+" --server "+row.server))
+		}
+	}
+	for _, need := range row.status.AllNeeds(row.server) {
+		if need.Soft {
+			lines = append(lines, terminal.Muted.Render(need.Text)+"\n  "+command(stdout, need.Command))
+			continue
+		}
+		lines = append(lines, needLine(stdout, need.Text, need.Command))
+	}
+	if !row.status.Cloud {
+		lines = append(lines, needLine(stdout, row.server+" does not report to "+cloudName+". Nobody notices when it is gone.", build.Name+" cloud connect --server "+row.server))
+	}
+	if build.NewerVersion(latest, row.status.Version) {
+		lines = append(lines, outdatedLine(stdout, row.server, latest))
+	}
+	return lines
+}
+
 func needLine(w io.Writer, text, next string) string {
 	return terminal.Warn(text + "\n  " + command(w, next))
 }
@@ -115,25 +121,31 @@ func printApps(stdout io.Writer, rows []serverRow) {
 	lines := [][]string{}
 	for _, row := range rows {
 		if row.err != nil {
-			lines = append(lines, []string{terminal.Bold.Render(row.server), "", "", badge(stdout, terminal.Badge(terminal.StatusFailed, unreachable(row.err)), unreachable(row.err)), ""})
+			status := unreachable(row.err)
+			lines = append(lines, []string{terminal.Bold.Render(row.server), "", "", "", badge(stdout, terminal.Badge(terminal.StatusFailed, status), status), ""})
 			continue
 		}
 		if len(row.status.Apps) == 0 {
-			lines = append(lines, []string{terminal.Bold.Render(row.server), terminal.Muted.Render("no apps"), "", "", ""})
+			lines = append(lines, []string{terminal.Bold.Render(row.server), terminal.Muted.Render("no apps"), "", "", "", ""})
+			continue
 		}
 		for _, app := range row.status.Apps {
-			domain := strings.Join(app.Addresses, " ")
-			if app.Password {
-				domain += "  " + terminal.Muted.Render("password on")
-			}
-			deploy := "v" + strconv.Itoa(app.Deploy)
-			if app.Catalog != "" {
-				deploy += "  " + terminal.Muted.Render(app.Catalog+" "+app.Version)
-			}
-			lines = append(lines, []string{terminal.Bold.Render(row.server), app.Name, deploy, appState(stdout, app), domain})
+			lines = append(lines, appOverviewRow(stdout, row.server, app))
 		}
 	}
-	table(stdout, []string{"SERVER", "APP", "DEPLOY", "STATE", "DOMAIN"}, lines)
+	table(stdout, []string{"SERVER", "APP", "DEPLOY", "SOURCE", "STATE", "DOMAIN"}, lines)
+}
+
+func appOverviewRow(stdout io.Writer, server string, app daemon.AppStatus) []string {
+	domain := strings.Join(app.Addresses, " ")
+	if app.Password {
+		domain += "  " + terminal.Muted.Render("password on")
+	}
+	deploy := "v" + strconv.Itoa(app.Deploy)
+	if app.Catalog != "" {
+		deploy += "  " + terminal.Muted.Render(app.Catalog+" "+app.Version)
+	}
+	return []string{terminal.Bold.Render(server), app.Name, deploy, terminal.Muted.Render(app.Origin), appState(stdout, app), domain}
 }
 
 type serverJSON struct {

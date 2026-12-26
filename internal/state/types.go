@@ -3,6 +3,7 @@ package state
 import (
 	"context"
 	"io"
+	"slices"
 	"time"
 
 	"github.com/axadrn/moin/internal/daemon"
@@ -10,6 +11,22 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
 )
+
+type PendingState struct {
+	Kinds  []string
+	Count  int
+	Deploy int
+}
+
+func (p *PendingState) Record(kind string) {
+	if kind == "" {
+		return
+	}
+	if !slices.Contains(p.Kinds, kind) {
+		p.Kinds = append(p.Kinds, kind)
+	}
+	p.Count++
+}
 
 type Options struct {
 	Binary      string
@@ -94,6 +111,8 @@ type AppView struct {
 	Password       bool
 	Catalog        string
 	Version        string
+	Origin         string
+	PreviewOf      string
 }
 
 func (a AppView) PendingSummary() string {
@@ -149,6 +168,13 @@ type BackupView struct {
 	Checks        []CheckView
 }
 
+type CloudUptimeView struct {
+	H24 float64 `json:"24h"`
+	D7  float64 `json:"7d"`
+	D30 float64 `json:"30d"`
+	D90 float64 `json:"90d"`
+}
+
 type CloudDomainView struct {
 	Name       string
 	State      string
@@ -156,6 +182,24 @@ type CloudDomainView struct {
 	CheckedAt  time.Time
 	Checked    string
 	StatusCode int
+	Uptime     *CloudUptimeView
+}
+
+type CloudStatusPageView struct {
+	Slug    string
+	Title   string
+	URL     string
+	Domains []string
+	Enabled bool
+}
+
+type CloudHeartbeatView struct {
+	Name         string
+	State        string
+	EverySeconds int
+	GraceSeconds int
+	LastPing     *time.Time
+	DownSince    *time.Time
 }
 
 type CloudBackupView struct {
@@ -205,6 +249,8 @@ type CloudView struct {
 	Servers           []CloudServerView
 	Outages           []CloudOutageView
 	Backups           []CloudBackupView
+	StatusPages       []CloudStatusPageView
+	Heartbeats        []CloudHeartbeatView
 	Error             string
 }
 
@@ -269,13 +315,31 @@ type PasswordView struct {
 type FollowView struct {
 	Repo    string
 	Branch  string
+	Path    string
 	Image   string
 	Problem string
+}
+
+type PreviewItemView struct {
+	App     string
+	Branch  string
+	Domain  string
+	Commit  string
+	Running bool
+}
+
+type PreviewView struct {
+	Repo    string
+	Domain  string
+	Base    string
+	Problem string
+	Items   []PreviewItemView
 }
 
 type AppBackups struct {
 	Every   string
 	Keep    string
+	Files   bool
 	Backups []BackupView
 	Error   string
 }
@@ -283,8 +347,48 @@ type AppBackups struct {
 type AppSettings struct {
 	Password PasswordView
 	Follow   FollowView
+	Preview  *PreviewView
 	Networks []NetworkView
 	Errors   []string
+}
+
+type ServerTopView struct {
+	Server      string       `json:"server"`
+	At          time.Time    `json:"at,omitzero"`
+	CPU         float64      `json:"cpu"`
+	CPUs        int          `json:"cpus"`
+	Load1       float64      `json:"load1"`
+	MemUsed     int64        `json:"mem_used"`
+	MemTotal    int64        `json:"mem_total"`
+	MemPercent  float64      `json:"mem_percent"`
+	DiskUsed    int64        `json:"disk_used"`
+	DiskTotal   int64        `json:"disk_total"`
+	DiskPercent float64      `json:"disk_percent"`
+	Apps        []AppTopView `json:"apps"`
+	Error       string       `json:"error,omitempty"`
+}
+
+type AppTopView struct {
+	Name       string  `json:"name"`
+	Containers int     `json:"containers"`
+	CPU        float64 `json:"cpu"`
+	MemUsed    int64   `json:"mem_used"`
+	MemLimit   int64   `json:"mem_limit"`
+	MemPercent float64 `json:"mem_percent"`
+	DiskUsed   int64   `json:"disk_used"`
+}
+
+type HistoryEntryView struct {
+	ID     int64     `json:"id"`
+	Server string    `json:"server,omitempty"`
+	At     time.Time `json:"at"`
+	Ago    string    `json:"-"`
+	Who    string    `json:"who"`
+	App    string    `json:"app,omitempty"`
+	Action string    `json:"action"`
+	Detail string    `json:"detail,omitempty"`
+	OK     bool      `json:"ok"`
+	Error  string    `json:"error,omitempty"`
 }
 
 type ServerAccess struct {

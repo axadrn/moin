@@ -43,7 +43,6 @@
   .moin-expand > summary {
     --lit: max(0px, calc(var(--radius-lg) - 2 * var(--inset)));
   }
-  .moin-item[data-control] { flex-wrap: wrap; }
   :is(a, button, label).moin-item { cursor: pointer; }
   :is(a, button, label).moin-item:is(:hover, :focus-visible)::after,
   a.moin-item[aria-current]::after,
@@ -53,6 +52,10 @@
   :is(a, button, label).moin-item:active::after {
     background: var(--active);
   }
+  :is(a, button).moin-item:focus-visible,
+  label.moin-item:has(:focus-visible) {
+    box-shadow: inset var(--focus);
+  }
   :is(a, button, label).moin-item:is(:hover, :focus-visible)::before,
   :is(a, button, label).moin-item:is(:hover, :focus-visible) + :is(.moin-item, .moin-expand)::before,
   a.moin-item[aria-current]::before,
@@ -61,7 +64,6 @@
   label.moin-item:is(:has(:checked), :has(:focus-visible)) + :is(.moin-item, .moin-expand)::before {
     opacity: 0;
   }
-  button.moin-item[data-danger] { color: var(--failed-text); }
   label.moin-item input:is([type="radio"], [type="checkbox"]) { position: absolute; opacity: 0; pointer-events: none; }
 
   .moin-item-text { flex: 1; min-width: 0; }
@@ -144,6 +146,9 @@
   .moin-expand > summary:is(:hover, :focus-visible)::after {
     background: var(--hover);
   }
+  .moin-expand > summary:focus-visible {
+    box-shadow: inset var(--focus);
+  }
   .moin-expand > summary .moin-chevron { transition: rotate var(--fast) var(--ease); }
   .moin-expand[open] > summary .moin-chevron { rotate: 90deg; }
   .moin-expand > div > .moin-item:first-child::before { display: block; }
@@ -175,7 +180,6 @@
   }
   .moin-card > .moin-list:first-child { margin-block-start: calc(var(--inset) - var(--pad)); }
   .moin-card > .moin-list:last-child { margin-block-end: calc(var(--inset) - var(--pad)); }
-  .moin-card[data-flush] > .moin-list { margin-inline: var(--inset); }
 
   .moin-grid > .moin-card:has(> .moin-list:only-child) { align-self: start; }
 }

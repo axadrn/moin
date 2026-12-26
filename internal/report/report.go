@@ -7,14 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/netip"
-	neturl "net/url"
 	"strings"
 	"time"
 
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/netutil"
 )
 
 const Path = "/report"
@@ -52,6 +50,7 @@ type App struct {
 	Deploy    int        `json:"deploy"`
 	Running   bool       `json:"running"`
 	Stopped   bool       `json:"stopped,omitempty"`
+	Origin    string     `json:"origin,omitempty"`
 	Domains   []string   `json:"domains"`
 	Databases []Database `json:"databases"`
 }
@@ -80,8 +79,8 @@ var client = &http.Client{
 }
 
 func Send(ctx context.Context, url, token string, r Report) error {
-	if err := checkURL(url); err != nil {
-		return err
+	if err := netutil.CheckHTTPSOrLocalhost(url); err != nil {
+		return fmt.Errorf("the cloud url %q %w", url, err)
 	}
 	body, err := json.Marshal(r)
 	if err != nil {
@@ -108,38 +107,4 @@ func Send(ctx context.Context, url, token string, r Report) error {
 		return errors.New(message)
 	}
 	return nil
-}
-
-func checkURL(address string) error {
-	parsed, err := neturl.Parse(address)
-	if err != nil || parsed.Host == "" {
-		return fmt.Errorf("the cloud url %q is not a valid URL", address)
-	}
-	if parsed.Scheme == "https" || parsed.Scheme == "http" && PlainHTTP(parsed.Hostname()) {
-		return nil
-	}
-	return fmt.Errorf("the cloud url %q must start with https:// (http:// only to this machine)", address)
-}
-
-func PlainHTTP(host string) bool {
-	if host == "localhost" {
-		return true
-	}
-	addresses := []string{host}
-	if _, err := netip.ParseAddr(host); err != nil {
-		addresses, err = net.LookupHost(host)
-		if err != nil || len(addresses) == 0 {
-			return false
-		}
-	}
-	for _, address := range addresses {
-		ip, err := netip.ParseAddr(address)
-		if err != nil {
-			return false
-		}
-		if !ip.Unmap().IsLoopback() {
-			return false
-		}
-	}
-	return true
 }

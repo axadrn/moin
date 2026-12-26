@@ -62,12 +62,8 @@ func inCloud(ctx context.Context, server, from, app string, said io.Writer) []st
 	return backups
 }
 
-func listBackups(ctx context.Context, server, app, from string, said io.Writer) ([]databaseBackups, error) {
-	databases, err := backupsFrom(ctx, server, app, from, said)
-	if err != nil {
-		return nil, err
-	}
-	list := []databaseBackups{}
+func bucketBackups(databases []protocol.DatabaseBackup) []databaseBackups {
+	list := make([]databaseBackups, 0, len(databases))
 	for _, database := range databases {
 		entry := databaseBackups{DatabaseBackup: database, Backups: []storedBackup{}}
 		for _, backup := range database.Backups {
@@ -76,6 +72,15 @@ func listBackups(ctx context.Context, server, app, from string, said io.Writer) 
 		entry.DatabaseBackup.Backups = nil
 		list = append(list, entry)
 	}
+	return list
+}
+
+func listBackups(ctx context.Context, server, app, from string, said io.Writer) ([]databaseBackups, error) {
+	databases, err := backupsFrom(ctx, server, app, from, said)
+	if err != nil {
+		return nil, err
+	}
+	list := bucketBackups(databases)
 	for _, backup := range inCloud(ctx, server, from, app, said) {
 		index := slices.IndexFunc(list, func(entry databaseBackups) bool { return entry.Database == backup.Database })
 		if index < 0 {
@@ -91,74 +96,87 @@ func listBackups(ctx context.Context, server, app, from string, said io.Writer) 
 }
 
 func backupsRestore(ctx context.Context, c *Call) error {
-	stdin, stdout := c.Stdin, c.Stdout
-	to := c.Flag("to")
-	database := c.Flag("db")
+	app := c.App()
+	ctx = onStderr(ctx, c.Stdin)
+	return onApp(ctx, c, app, func(server string) error {
+		return restoreOnServer(ctx, c, server, app)
+	})
+}
+
+func restoreOnServer(ctx context.Context, c *Call, server, app string) error {
+	to, database, err := resolveRestoreTarget(ctx, c, server, app, c.Flag("db"), c.Flag("from"), c.Flag("to"))
+	if err != nil {
+		return err
+	}
 	from := c.Flag("from")
 	keyFile := c.Flag("key-file")
-	app := c.App()
-	ctx = onStderr(ctx, stdin)
-	return onApp(ctx, c, app, func(server string) error {
-		if to == "" {
-			if _, ok := onTerminal(ctx); !ok {
-				return needsBackup(c, "to", app, server)
-			}
-			databases, err := listBackups(ctx, server, app, from, os.Stderr)
-			if err != nil {
-				return err
-			}
-			picked, err := needBackup(ctx, c, "to", app, server, database, databases)
-			if err != nil {
-				return err
-			}
-			to, database = picked.ID, picked.Database
+	name, chosen := pickBackup(ctx, server, app, database, from, to)
+	if err := confirm(ctx, c.Yes(), restoreQuestion(app, chosen)); err != nil {
+		return err
+	}
+	restored, err := runRestore(ctx, server, app, name, from, keyFile, chosen, c.Stdin)
+	if err != nil {
+		return err
+	}
+	if c.JSON() {
+		return printJSON(c.Stdout, restored)
+	}
+	done(c.Stdout, "%s of %s is back at %s", restored.Database, app, restored.To)
+	hint(c.Stdout, "Undo it with", restoreLine(app, server, "", restored.Undo))
+	return nil
+}
+
+func resolveRestoreTarget(ctx context.Context, c *Call, server, app, database, from, to string) (string, string, error) {
+	if to != "" {
+		return to, database, nil
+	}
+	if _, ok := onTerminal(ctx); !ok {
+		return "", "", needsBackup(c, "to", app, server)
+	}
+	databases, err := listBackups(ctx, server, app, from, os.Stderr)
+	if err != nil {
+		return "", "", err
+	}
+	picked, err := needBackup(ctx, c, "to", app, server, database, databases)
+	if err != nil {
+		return "", "", err
+	}
+	return picked.ID, picked.Database, nil
+}
+
+func restoreQuestion(app string, chosen storedBackup) string {
+	if chosen.Where == cloudName {
+		return fmt.Sprintf("Put the data of %s back to the backup %s in %s, taken %s? The app stops for a moment.", app, chosen.ID, chosen.Where, human.Date(chosen.At))
+	}
+	return fmt.Sprintf("Put the data of %s back to %s? The app stops for a moment.", app, chosen.ID)
+}
+
+func runRestore(ctx context.Context, server, app, name, from, keyFile string, chosen storedBackup, stdin io.Reader) (daemon.Restored, error) {
+	if chosen.Where == cloudName {
+		key, err := yourKey(ctx, keyFile, stdin)
+		if err != nil {
+			return daemon.Restored{}, err
 		}
-		name, chosen := pickBackup(ctx, server, app, database, from, to)
-		question := fmt.Sprintf("Put the data of %s back to %s?", app, chosen.ID)
-		if chosen.Where == cloudName {
-			question = fmt.Sprintf("Put the data of %s back to the backup %s in %s, taken %s?", app, chosen.ID, chosen.Where, human.Date(chosen.At))
+		return restoreFromCloud(ctx, server, app, name, chosen, key)
+	}
+	var key *age.HybridIdentity
+	var err error
+	if keyFile != "" {
+		if key, err = yourKey(ctx, keyFile, stdin); err != nil {
+			return daemon.Restored{}, err
 		}
-		if err := confirm(ctx, c.Yes(), question+" The app stops for a moment."); err != nil {
-			return err
+	}
+	restored, err := restoreBackup(ctx, server, app, name, chosen.ID, from, key, os.Stderr)
+	if _, ok := onTerminal(ctx); ok && errors.Is(err, daemon.ErrNeedsYourKey) {
+		if key, err = yourKey(ctx, "", stdin); err != nil {
+			return daemon.Restored{}, err
 		}
-		var restored daemon.Restored
-		if chosen.Where == cloudName {
-			key, err := yourKey(ctx, keyFile, stdin)
-			if err != nil {
-				return err
-			}
-			if restored, err = restoreFromCloud(ctx, server, app, name, chosen, key); err != nil {
-				return err
-			}
-		} else {
-			var key *age.HybridIdentity
-			var err error
-			if keyFile != "" {
-				if key, err = yourKey(ctx, keyFile, stdin); err != nil {
-					return err
-				}
-			}
-			restored, err = restoreBackup(ctx, server, app, name, chosen.ID, from, key, os.Stderr)
-			if _, ok := onTerminal(ctx); ok && errors.Is(err, daemon.ErrNeedsYourKey) {
-				if key, err = yourKey(ctx, "", stdin); err != nil {
-					return err
-				}
-				restored, err = restoreBackup(ctx, server, app, name, chosen.ID, from, key, os.Stderr)
-			}
-			if errors.Is(err, daemon.ErrNeedsYourKey) {
-				return fmt.Errorf("%w. Open it with your backup key: `%s --key-file <file|->`", err, restoreLine(app, server, from, chosen.ID))
-			}
-			if err != nil {
-				return err
-			}
-		}
-		if c.JSON() {
-			return printJSON(stdout, restored)
-		}
-		done(stdout, "%s of %s is back at %s", restored.Database, app, restored.To)
-		hint(stdout, "Undo it with", restoreLine(app, server, "", restored.Undo))
-		return nil
-	})
+		restored, err = restoreBackup(ctx, server, app, name, chosen.ID, from, key, os.Stderr)
+	}
+	if errors.Is(err, daemon.ErrNeedsYourKey) {
+		return daemon.Restored{}, fmt.Errorf("%w. Open it with your backup key: `%s --key-file <file|->`", err, restoreLine(app, server, from, chosen.ID))
+	}
+	return restored, err
 }
 
 func needBackup(ctx context.Context, c *Call, need, app, server, name string, databases []databaseBackups) (storedBackup, error) {
@@ -228,7 +246,7 @@ func restoreFromCloud(ctx context.Context, server, app, database string, chosen 
 		return daemon.Restored{}, err
 	}
 	var restored daemon.Restored
-	err = sshJSON(ctx, server, []string{"cloud-restore"}, bytes.NewReader(body), &restored)
+	err = sshJSON(ctx, server, []string{"cloud-restore", app}, bytes.NewReader(body), &restored)
 	return restored, err
 }
 
@@ -241,11 +259,20 @@ func pickBackup(ctx context.Context, server, app, name, from, to string) (databa
 	return name, storedBackup{ID: to, Where: inBucket}
 }
 
-func hereCloudRestore(ctx context.Context, dir string, stdin io.Reader, stdout io.Writer) error {
+func onServerCloudRestore(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
+	flags := newOnServerFlags("on-server cloud-restore", "on-server cloud-restore <app>")
+	app, err := onServerApp(flags, args)
+	if err != nil {
+		return err
+	}
 	var restore daemon.CloudRestore
 	if err := json.NewDecoder(io.LimitReader(stdin, 64<<10)).Decode(&restore); err != nil {
-		return fmt.Errorf("here cloud-restore reads the restore as JSON on stdin: %w", err)
+		return fmt.Errorf("on-server cloud-restore reads the restore as JSON on stdin: %w", err)
 	}
-	value, err := daemon.CloudRestoreHere(ctx, dir, restore, os.Stderr)
+	if restore.App != "" && restore.App != app {
+		return fmt.Errorf("cloud-restore app %q does not match %q", app, restore.App)
+	}
+	restore.App = app
+	value, err := daemon.CloudRestoreOnServer(ctx, dir, restore, os.Stderr)
 	return respond(stdout, value, err)
 }

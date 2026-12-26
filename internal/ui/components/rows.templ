@@ -51,13 +51,3 @@ templ Cell() {
 		{ children... }
 	</span>
 }
-
-type RowsMoreProps struct {
-	Href string
-}
-
-templ RowsMore(p RowsMoreProps) {
-	<a href={ templ.SafeURL(p.Href) } class="moin-rows-more">
-		{ children... }
-	</a>
-}

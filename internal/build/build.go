@@ -1,6 +1,7 @@
 package build
 
 import (
+	"net/url"
 	"os"
 	"strings"
 )
@@ -26,4 +27,25 @@ func CloudURL() string {
 		}
 	}
 	return defaultCloudURL
+}
+
+func StatusHost(base string) string {
+	parsed, err := url.Parse(strings.TrimSpace(base))
+	if err != nil {
+		return ""
+	}
+	host := strings.ToLower(parsed.Hostname())
+	rest, ok := strings.CutPrefix(host, "cloud.")
+	if !ok || rest == "" {
+		return ""
+	}
+	return "status." + rest
+}
+
+func StatusPageURL(base, slug string) string {
+	escaped := url.PathEscape(slug)
+	if host := StatusHost(base); host != "" {
+		return "https://" + host + "/" + escaped
+	}
+	return strings.TrimRight(strings.TrimSpace(base), "/") + "/s/" + escaped
 }

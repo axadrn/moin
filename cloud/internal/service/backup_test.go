@@ -7,10 +7,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -45,7 +47,7 @@ func newBackupsTest(t *testing.T) *backupsTest {
 	test := &backupsTest{t: t, ctx: context.Background(), db: database, store: NewStore(database), mails: &outbox{}}
 	bucket := NewBucket(endpoint, "backups-test", "test", "test")
 	_, err = bucket.client.CreateBucket(test.ctx, &s3.CreateBucketInput{Bucket: aws.String("backups-test")})
-	if err != nil && code(err) != "BucketAlreadyOwnedByYou" && code(err) != "BucketAlreadyExists" {
+	if err != nil && s3ErrorCode(err) != "BucketAlreadyOwnedByYou" && s3ErrorCode(err) != "BucketAlreadyExists" {
 		t.Fatal(err)
 	}
 	test.backups = NewBackups(test.store, bucket, test.mails)
@@ -262,8 +264,13 @@ func TestR2(t *testing.T) {
 		t.Errorf("more bytes than signed went in: HTTP %d", status)
 	}
 	request, _ := http.NewRequest(http.MethodPut, address, bytes.NewReader(body))
-	if response, err := http.DefaultClient.Do(request); err != nil || response.StatusCode/100 == 2 {
-		t.Errorf("an upload without If-None-Match went in: %v %v", err, response.Status)
+	putResp, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatalf("an upload without If-None-Match failed: %v", err)
+	}
+	defer putResp.Body.Close()
+	if putResp.StatusCode/100 == 2 {
+		t.Errorf("an upload without If-None-Match went in: %s", putResp.Status)
 	}
 	if status := put(t, address, body); status != http.StatusOK {
 		t.Fatalf("upload: HTTP %d", status)
@@ -316,5 +323,138 @@ func TestStartDeletesRowOnUploadURLError(t *testing.T) {
 	}
 	if count, err := store.BackupsSince(space.ID, time.Now().Add(-time.Hour)); err != nil || count != 0 {
 		t.Errorf("backups count after failed Start = %d, %v; want 0", count, err)
+	}
+}
+
+func TestPruneContinuesPastDeleteError(t *testing.T) {
+	database := testDB(t)
+	store := NewStore(database)
+	space, err := store.SignIn("ada@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SetBilling(space.ID, Billing{Status: "paid", Customer: "cus_1", Subscription: "sub_1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.SetBilling(space.ID, Billing{Status: "ended", Customer: "cus_1", Subscription: "sub_1"}); err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Now().UTC()
+	bad, err := store.NewBackup(model.Backup{WorkspaceID: space.ID, Server: "prod", App: "shop", Database: "a.db", MadeAt: now.Add(-2 * time.Hour), Size: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	good, err := store.NewBackup(model.Backup{WorkspaceID: space.ID, Server: "prod", App: "shop", Database: "b.db", MadeAt: now.Add(-time.Hour), Size: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var mu sync.Mutex
+	deleted := map[string]bool{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodDelete {
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		if strings.HasSuffix(r.URL.Path, "/"+bad.Key()) {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		mu.Lock()
+		deleted[r.URL.Path] = true
+		mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer server.Close()
+
+	backups := NewBackups(store, NewBucket(server.URL, "backups-test", "test", "test"), &outbox{})
+	err = backups.Prune(t.Context(), now.Add(BackupGrace+time.Hour))
+	if err == nil || !strings.Contains(err.Error(), bad.ID) {
+		t.Fatalf("Prune err = %v, want error mentioning %s", err, bad.ID)
+	}
+	if _, err := store.BackupOf(space.ID, good.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("good backup after prune: err = %v, want ErrNotFound", err)
+	}
+	if _, err := store.BackupOf(space.ID, bad.ID); err != nil {
+		t.Errorf("bad backup should remain after failed S3 delete: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !deleted["/backups-test/"+good.Key()] {
+		t.Errorf("good backup was not deleted from S3: %v", deleted)
+	}
+}
+
+type blockingMailer struct {
+	sending chan struct{}
+	release chan struct{}
+}
+
+func (b *blockingMailer) Send(_ context.Context, _ Mail) error {
+	b.sending <- struct{}{}
+	<-b.release
+	return nil
+}
+
+func TestStartMailFullDoesNotHoldBackupLock(t *testing.T) {
+	database := testDB(t)
+	store := NewStore(database)
+
+	space1, err := store.SignIn("ada@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token1, err := store.ConnectServer(space1.ID, "prod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	space2, err := store.SignIn("bob@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	token2, err := store.ConnectServer(space2.ID, "prod")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mailer := &blockingMailer{sending: make(chan struct{}, 1), release: make(chan struct{})}
+	backups := NewBackups(store, NewBucket("http://127.0.0.1:9", "backups-test", "test", "test"), mailer)
+
+	fullDone := make(chan error, 1)
+	go func() {
+		_, err := backups.Start(t.Context(), token1, BackupRequest{
+			App: "shop", Database: "app.db", MadeAt: time.Now().UTC(), Size: TrialBackupStorage + 1,
+		})
+		fullDone <- err
+	}()
+
+	select {
+	case <-mailer.sending:
+	case <-time.After(2 * time.Second):
+		t.Fatal("mailFull did not start")
+	}
+
+	otherDone := make(chan error, 1)
+	go func() {
+		_, err := backups.Start(t.Context(), token2, BackupRequest{
+			App: "shop", Database: "app.db", MadeAt: time.Now().UTC(), Size: 128,
+		})
+		otherDone <- err
+	}()
+
+	select {
+	case err := <-otherDone:
+		if err != nil {
+			t.Fatalf("second tenant Start failed while first tenant mailed: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		close(mailer.release)
+		t.Fatal("second tenant Start blocked on first tenant's mailFull")
+	}
+
+	close(mailer.release)
+	if err := <-fullDone; !errors.Is(err, ErrFull) {
+		t.Fatalf("first tenant Start err = %v, want ErrFull", err)
 	}
 }

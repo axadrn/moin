@@ -144,7 +144,7 @@ func (e *mysqlEngine) dump(ctx context.Context, w io.Writer) error {
 		return err
 	}
 	zipped := gzip.NewWriter(w)
-	err = t.exec(ctx, nil, zipped, mysqlDump, "--single-transaction", "--routines", "--triggers", "--events", t.database)
+	err = t.exec(ctx, nil, zipped, mysqlDump, "--single-transaction", "--routines", "--triggers", "--events", "--default-character-set=utf8mb4", "--loose-set-gtid-purged=OFF", t.database)
 	return errors.Join(err, zipped.Close())
 }
 

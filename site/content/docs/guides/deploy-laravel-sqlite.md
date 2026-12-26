@@ -1,7 +1,7 @@
 ---
 title: "How to deploy a Laravel app with SQLite to your own server"
 nav: "Laravel + SQLite"
-description: "From laravel new to a live app with HTTPS. SQLite in a volume. Backed up every day. No Dockerfile to write."
+description: "From laravel new to a live app with HTTPS. SQLite in a volume. Backed up every hour. Checked every day. No Dockerfile to write."
 group: "Guides"
 order: 3
 section: "Starters"
@@ -17,9 +17,9 @@ laravel new my-app --git
 cd my-app
 ```
 
-Pick SQLite. No `Dockerfile` needed—[Railpack](https://railpack.com) builds FrankenPHP + Vite and runs `php artisan migrate --force` on start.
+Pick SQLite. No `Dockerfile` needed. [Railpack](https://railpack.com) builds FrankenPHP + Vite and runs `php artisan migrate --force` on start.
 
-## 2. Trust the proxy, pin PHP
+## 2. Trust the proxy
 
 In `bootstrap/app.php`, trust the proxy so URLs stay `https://`:
 
@@ -37,7 +37,7 @@ git add -A
 git commit -m "Deploy with moin"
 ```
 
-## 3. Set the key and database path
+## 3. Set the values
 
 ```bash
 php artisan key:generate --show | moin env set APP_KEY --app my-app --server my-server
@@ -54,4 +54,8 @@ moin app deploy --app my-app --server my-server
 ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
 ```
 
-Custom domains, rollback, and logs: [Deploy](/docs/deploy). Hourly backups and daily restore checks for `/data/database.sqlite`: [Backups](/docs/backups).
+## Next
+
+- **Add a domain:** [Domains](/docs/deploy#domains)
+- **Go back a version:** [Roll back](/docs/deploy#roll-back) and [Logs](/docs/deploy#logs)
+- **See your backups:** Hourly backups and daily restore checks for `/data/database.sqlite`. See [Backups](/docs/backups).

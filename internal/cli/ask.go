@@ -79,7 +79,13 @@ func (t tty) input(ctx context.Context, question, value string) (string, error) 
 func (t tty) secret(ctx context.Context, question string) (string, error) {
 	i := &terminal.Input{Question: question, Hidden: true}
 	err := t.ask(ctx, i)
-	return strings.TrimSpace(i.Value), err
+	return strings.TrimRight(i.Value, "\r\n"), err
+}
+
+func (t tty) secretMultiline(ctx context.Context, question string) (string, error) {
+	i := &terminal.Input{Question: question, Hidden: true, Multiline: true}
+	err := t.ask(ctx, i)
+	return i.Value, err
 }
 
 func readSecret(ctx context.Context, stdin io.Reader, question string) (string, error) {
@@ -87,9 +93,20 @@ func readSecret(ctx context.Context, stdin io.Reader, question string) (string, 
 		return on.secret(ctx, question)
 	}
 	if isTerminal(stdin) {
-		return "", fmt.Errorf("%s asks for it only on a terminal, with its output there too. Pipe it in instead", build.Name)
+		return "", fmt.Errorf("%s only prompts for secrets in an interactive terminal. Pipe the value on stdin instead", build.Name)
 	}
 	return readLine(stdin)
+}
+
+func readSecretMultiline(ctx context.Context, stdin io.Reader, question string) (string, error) {
+	if on, ok := onTerminal(ctx); ok {
+		return on.secretMultiline(ctx, question)
+	}
+	if isTerminal(stdin) {
+		return "", fmt.Errorf("%s only prompts for secrets in an interactive terminal. Pipe the value on stdin instead", build.Name)
+	}
+	body, err := io.ReadAll(io.LimitReader(stdin, 1<<20+1))
+	return string(body), err
 }
 
 func confirm(ctx context.Context, yes bool, question string) error {
@@ -98,7 +115,7 @@ func confirm(ctx context.Context, yes bool, question string) error {
 	}
 	on, ok := onTerminal(ctx)
 	if !ok {
-		return fmt.Errorf("%s Answer it on a terminal, or add --yes", question)
+		return fmt.Errorf("%s Run this in a terminal to confirm, or add --yes", question)
 	}
 	c := &terminal.Confirm{Question: question}
 	if err := on.ask(ctx, c); err != nil {
@@ -226,7 +243,8 @@ func missing(ctx context.Context, c *Call) error {
 	}
 	on, ok := onTerminal(ctx)
 	if !ok {
-		return stopMissing(c)
+		line := c.line(cmp.Or(c.App(), "<app>"), cmp.Or(c.Server(), "<server>"), len(c.Args))
+		return fmt.Errorf("%s %s needs --app and --server. Run: `%s`", build.Name, c.name, line)
 	}
 	var rows []serverRow
 	_ = task(on.out, "asking your servers", func() error {
@@ -322,11 +340,6 @@ func pickApp(ctx context.Context, on tty, apps []daemon.AppStatus, newApp *strin
 	}
 }
 
-func stopMissing(c *Call) error {
-	line := c.line(cmp.Or(c.App(), "<app>"), cmp.Or(c.Server(), "<server>"), len(c.Args))
-	return fmt.Errorf("%s %s needs --app and --server. Type: `%s`", build.Name, c.name, line)
-}
-
 func onApp(ctx context.Context, c *Call, app string, do func(server string) error) error {
 	server := c.Server()
 	err := do(server)
@@ -344,9 +357,9 @@ func onApp(ctx context.Context, c *Call, app string, do func(server string) erro
 		}
 	}
 	if len(runs) == 0 {
-		return fmt.Errorf("%s does not run %s, and no other server of yours does. See every app with `%s app`", server, app, build.Name)
+		return fmt.Errorf("%s is not running on %s (or any other server). Run `%s app` to see all apps", app, server, build.Name)
 	}
-	return fmt.Errorf("%s does not run %s. %s runs on %s. Type: `%s`", server, app, app, strings.Join(runs, ", "), c.line(app, runs[0], len(c.Args)))
+	return fmt.Errorf("%s is not running on %s; it runs on %s. Run: `%s`", app, server, strings.Join(runs, ", "), c.line(app, runs[0], len(c.Args)))
 }
 
 func eachApp(ctx context.Context, c *Call, do func(server, app string) error) error {
@@ -376,21 +389,28 @@ func eachApp(ctx context.Context, c *Call, do func(server, app string) error) er
 			continue
 		}
 		answered++
-		for _, each := range row.status.Apps {
-			if app != "" && each.Name != app {
-				continue
-			}
-			apps++
-			if err := do(row.server, each.Name); err != nil {
-				failed++
-				printError(os.Stderr, fmt.Errorf("%s on %s: %w", each.Name, row.server, err))
-			}
-		}
+		ran, ranFailed := runAppsOnServer(row, app, do)
+		apps += ran
+		failed += ranFailed
 	}
 	if (answered == 0 && len(servers) > 0) || (apps > 0 && failed == apps) {
 		return errReported
 	}
 	return nil
+}
+
+func runAppsOnServer(row serverRow, filter string, do func(server, app string) error) (ran, failed int) {
+	for _, each := range row.status.Apps {
+		if filter != "" && each.Name != filter {
+			continue
+		}
+		ran++
+		if err := do(row.server, each.Name); err != nil {
+			failed++
+			printError(os.Stderr, fmt.Errorf("%s on %s: %w", each.Name, row.server, err))
+		}
+	}
+	return ran, failed
 }
 
 func listTarget(server, app string, many bool) string {
@@ -414,32 +434,31 @@ func noApps(c *Call, what string) string {
 }
 
 func needServer(ctx context.Context, c *Call) (string, error) {
-	server := c.Server()
-	if server == "" {
-		servers, err := loadServers()
-		if err != nil {
-			return "", err
-		}
-		if len(servers) == 0 {
-			return "", fmt.Errorf("no server yet. Add one: `%s server add <user@host>`", build.Name)
-		}
-		on, ok := onTerminal(ctx)
-		if ok {
-			var choices []terminal.Choice
-			for _, name := range servers {
-				choices = append(choices, terminal.Choice{Name: name})
-			}
-			index, err := on.pick(ctx, "Which server?", choices, 0)
-			if err != nil {
-				return "", err
-			}
-			server = servers[index]
-			c.set("server", server)
-			step(on.out, "`%s`", c.line("", server, len(c.Args)))
-			return server, nil
-		}
-		return "", fmt.Errorf("%s %s needs --server. Type: `%s`. Yours: %s", build.Name, c.name, c.line("", "<server>", len(c.Args)), strings.Join(servers, ", "))
+	if server := c.Server(); server != "" {
+		return server, nil
 	}
+	servers, err := loadServers()
+	if err != nil {
+		return "", err
+	}
+	if len(servers) == 0 {
+		return "", fmt.Errorf("no server yet. Add one: `%s server add <user@host>`", build.Name)
+	}
+	on, ok := onTerminal(ctx)
+	if !ok {
+		return "", fmt.Errorf("%s %s needs --server. Run: `%s`. Available: %s", build.Name, c.name, c.line("", "<server>", len(c.Args)), strings.Join(servers, ", "))
+	}
+	choices := make([]terminal.Choice, 0, len(servers))
+	for _, name := range servers {
+		choices = append(choices, terminal.Choice{Name: name})
+	}
+	index, err := on.pick(ctx, "Which server?", choices, 0)
+	if err != nil {
+		return "", err
+	}
+	server := servers[index]
+	c.set("server", server)
+	step(on.out, "`%s`", c.line("", server, len(c.Args)))
 	return server, nil
 }
 
@@ -450,35 +469,30 @@ func listedServer(first string, many int) string {
 	return first
 }
 
-func listServers(c *Call) ([]string, error) {
-	if len(c.Args) > 0 {
-		return nil, c.wrong()
-	}
-	if server := c.Server(); server != "" {
-		return []string{server}, nil
-	}
-	return loadServers()
-}
-
 func eachServer[T any](ctx context.Context, c *Call, args []string, do func(server string, answer T)) error {
-	servers, err := listServers(c)
-	if err != nil {
-		return err
+	if len(c.Args) > 0 {
+		return c.wrong()
 	}
+	var servers []string
+	if server := c.Server(); server != "" {
+		servers = []string{server}
+	} else {
+		var err error
+		if servers, err = loadServers(); err != nil {
+			return err
+		}
+	}
+	single := len(servers) == 1
 	answers := make([]T, len(servers))
 	errs := make([]error, len(servers))
 	var wait sync.WaitGroup
 	for i, server := range servers {
 		wait.Go(func() {
-			if len(servers) == 1 {
-				errs[i] = sshJSON(ctx, server, args, nil, &answers[i])
-			} else {
-				errs[i] = quietJSON(ctx, server, args, &answers[i])
-			}
+			errs[i] = fetchServerJSON(ctx, server, single, args, &answers[i])
 		})
 	}
 	wait.Wait()
-	if len(servers) == 1 && errs[0] != nil {
+	if single && errs[0] != nil {
 		return errs[0]
 	}
 	answered := 0
@@ -497,4 +511,11 @@ func eachServer[T any](ctx context.Context, c *Call, args []string, do func(serv
 		return errReported
 	}
 	return nil
+}
+
+func fetchServerJSON(ctx context.Context, server string, single bool, args []string, dst any) error {
+	if single {
+		return sshJSON(ctx, server, args, nil, dst)
+	}
+	return quietJSON(ctx, server, args, dst)
 }

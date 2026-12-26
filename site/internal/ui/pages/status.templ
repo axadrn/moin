@@ -7,7 +7,7 @@ import (
 )
 
 templ NotFound() {
-	@StatusPage("Page not found", "The address does not exist or has moved.", "404 not found: "+middleware.URLPath(ctx))
+	@StatusPage("Page not found", "This page does not exist or has moved.", middleware.URLPath(ctx))
 }
 
 templ StatusPage(title, description, line string) {
@@ -15,10 +15,15 @@ templ StatusPage(title, description, line string) {
 		<main class="moin-page">
 			<section class="moin-band">
 				@components.BandHead(components.BandHeadProps{Page: true, Title: title, Line: description})
-				<div class="moin-stack" data-gap="3" data-center>
-					@components.Button(components.ButtonProps{Kind: components.Primary, Href: "/"}) {
-						Back to home
-					}
+				<div class="moin-stack" data-gap="4" data-center>
+					<div class="moin-row" data-center data-wrap data-gap="2">
+						@components.Button(components.ButtonProps{Kind: components.Primary, Href: "/"}) {
+							Back to home
+						}
+						@components.Button(components.ButtonProps{Href: "/search", Attrs: templ.Attributes{"data-site-search-open": true}}) {
+							Search
+						}
+					</div>
 					<p class="moin-small moin-mono moin-muted moin-break moin-center">{ line }</p>
 				</div>
 			</section>

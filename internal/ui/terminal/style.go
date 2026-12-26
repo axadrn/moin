@@ -140,6 +140,7 @@ func LogLine(line string) (text string, step bool) {
 }
 
 func Noise(text string) string {
+	text = Sanitize(text)
 	lower := strings.ToLower(text)
 	if strings.Contains(lower, "error") || strings.Contains(lower, "failed") {
 		return Danger.Render(text)
@@ -160,7 +161,7 @@ func SplitAppLog(line string) (container, stamp, text string) {
 }
 
 func AppLog(line string) string {
-	container, stamp, text := SplitAppLog(line)
+	container, stamp, text := SplitAppLog(Sanitize(line))
 	head := container
 	if at, err := time.Parse(time.RFC3339Nano, stamp); err == nil {
 		head = strings.TrimSpace(at.Local().Format("15:04:05") + " " + container)

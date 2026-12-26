@@ -29,7 +29,7 @@ func AskLatest(ctx context.Context) (string, error) {
 	response.Body.Close()
 	_, latest, ok := strings.Cut(response.Header.Get("Location"), "/releases/tag/")
 	if !ok || !IsRelease(latest) {
-		return "", errors.New("GitHub named no release")
+		return "", errors.New("Could not find the newest version on GitHub. Try again later")
 	}
 	return latest, nil
 }

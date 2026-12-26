@@ -11,7 +11,6 @@ import (
 	"io"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/human"
@@ -35,31 +34,41 @@ func (e *postgresEngine) target(ctx context.Context) (pgTarget, error) {
 var maintenanceDatabases = []string{"postgres", "template0", "template1"}
 
 func extraDatabase(name, main string) bool {
-	return name != "" && name != main && !strings.HasPrefix(name, "moin_") && !slices.Contains(maintenanceDatabases, name)
+	return name != "" && name != main && !strings.HasPrefix(name, ourName+"_") && !slices.Contains(maintenanceDatabases, name)
 }
 
 func (b *backups) databases(ctx context.Context, app string) []protocol.Database {
 	var all []protocol.Database
 	for _, database := range b.apps.live(app).Databases {
 		all = append(all, database)
-		if !database.Postgres() {
-			continue
+		if database.Postgres() {
+			all = append(all, b.extraPostgresDatabases(ctx, app, database)...)
 		}
-		t, err := b.apps.postgres(ctx, app, database)
-		if err != nil {
-			continue
-		}
-		out, err := admin(ctx, t, `SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY datname;`, nil)
-		if err != nil {
-			continue
-		}
-		for _, name := range strings.Split(out, "\n") {
-			if extraDatabase(name, t.database) {
-				all = append(all, protocol.Database{Path: database.Path + "/" + name, Kind: database.Kind, Service: database.Service, Name: name})
-			}
+	}
+	if b.config().Backups.Apps[app].Files && b.apps.current(app) > 0 {
+		if targets, err := b.apps.appFileTargets(ctx, app); err != nil || len(targets) > 0 {
+			all = append(all, filesDatabase())
 		}
 	}
 	return all
+}
+
+func (b *backups) extraPostgresDatabases(ctx context.Context, app string, database protocol.Database) []protocol.Database {
+	t, err := b.apps.postgres(ctx, app, database)
+	if err != nil {
+		return nil
+	}
+	out, err := admin(ctx, t, `SELECT datname FROM pg_database WHERE NOT datistemplate ORDER BY datname;`, nil)
+	if err != nil {
+		return nil
+	}
+	var extra []protocol.Database
+	for _, name := range strings.Split(out, "\n") {
+		if extraDatabase(name, t.database) {
+			extra = append(extra, protocol.Database{Path: database.Path + "/" + name, Kind: database.Kind, Service: database.Service, Name: name})
+		}
+	}
+	return extra
 }
 
 func (e *postgresEngine) Backup(ctx context.Context, w io.Writer) error {
@@ -96,6 +105,9 @@ func dbExists(ctx context.Context, t pgTarget, name string) (bool, error) {
 func swap(ctx context.Context, t pgTarget, live, aside, built string) error {
 	var err error
 	for try := 0; try < 10; try++ {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		_, err = admin(ctx, t, `SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname IN (:'live', :'built') AND pid <> pg_backend_pid();
 BEGIN;
 ALTER DATABASE :"live" RENAME TO :"aside";
@@ -104,14 +116,13 @@ COMMIT;`, map[string]string{"live": live, "aside": aside, "built": built})
 		if err == nil || !strings.Contains(err.Error(), "being accessed") {
 			return err
 		}
-		time.Sleep(500 * time.Millisecond)
 	}
 	return err
 }
 
 func moinName(what, database string) string {
 	sum := sha256.Sum256([]byte(database))
-	return "moin_" + what + "_" + hex.EncodeToString(sum[:4])
+	return ourName + "_" + what + "_" + hex.EncodeToString(sum[:4])
 }
 
 func undoName(database, id string) string {
@@ -175,13 +186,19 @@ func (e *postgresEngine) Restore(ctx context.Context, from source, keepAs string
 		}
 	} else {
 		incoming = moinName("restore", live)
-		defer e.drop(ctx, t, incoming)
+		defer func() {
+			_, _ = admin(context.WithoutCancel(ctx), t, `DROP DATABASE IF EXISTS :"db";`, map[string]string{"db": incoming})
+		}()
 		if err := e.build(ctx, t, from, incoming); err != nil {
 			return fmt.Errorf("%w; nothing changed", err)
 		}
 	}
+	others, err := e.b.otherServices(e.app, e.database.Service)
+	if err != nil {
+		return fmt.Errorf("%w; nothing changed", err)
+	}
 	start := func() error { return nil }
-	if others := e.b.otherServices(e.app, e.database.Service); len(others) > 0 {
+	if len(others) > 0 {
 		start, err = e.b.apps.stopServices(ctx, e.app, others...)
 		if err != nil {
 			return err
@@ -210,10 +227,6 @@ ALTER DATABASE :"built" OWNER TO :"owner";`, map[string]string{"live": t.databas
 		return fmt.Errorf("give the restored database its owner: %w", err)
 	}
 	return nil
-}
-
-func (e *postgresEngine) drop(ctx context.Context, t pgTarget, name string) {
-	_, _ = admin(context.WithoutCancel(ctx), t, `DROP DATABASE IF EXISTS :"db";`, map[string]string{"db": name})
 }
 
 func (e *postgresEngine) switchIn(ctx context.Context, t pgTarget, live, aside, incoming string) error {
@@ -266,7 +279,7 @@ func (e *postgresEngine) Check(ctx context.Context, from source) error {
 	}
 	name, remove := e.b.apps.throwawayContainer(ctx, "check", e.app, e.database.Service)
 	defer remove()
-	check := pgTarget{container: name, user: t.user, database: "moin_check"}
+	check := pgTarget{container: name, user: t.user, database: ourName + "_check"}
 	if err := e.b.apps.mirror(ctx, t.container, name, []string{"POSTGRES_PASSWORD=" + rand.Text(), "POSTGRES_USER=" + t.user}, check.answers); err != nil {
 		return notChecked{fmt.Errorf("start a Postgres for the check: %w", err)}
 	}
@@ -289,12 +302,14 @@ func (e *postgresEngine) Undos(ctx context.Context) ([]protocol.Backup, error) {
 	if err != nil {
 		return nil, err
 	}
-	hash := strings.TrimPrefix(moinName("before", t.database), "moin_before_")
-	out, err := admin(ctx, t, `SELECT datname || ' ' || pg_database_size(datname) FROM pg_database WHERE datname LIKE 'moin\_before\_%\_' || :'hash' ORDER BY datname DESC;`, map[string]string{"hash": hash})
+	prefix := ourName + "_before_"
+	hash := strings.TrimPrefix(moinName("before", t.database), prefix)
+	pattern := strings.ReplaceAll(ourName, "_", `\_`) + `\_before\_%\_` + hash
+	out, err := admin(ctx, t, `SELECT datname || ' ' || pg_database_size(datname) FROM pg_database WHERE datname LIKE :'pattern' ORDER BY datname DESC;`, map[string]string{"pattern": pattern})
 	undos := []protocol.Backup{}
 	for _, line := range strings.Split(out, "\n") {
 		name, size, _ := strings.Cut(line, " ")
-		id := strings.ToUpper(strings.TrimSuffix(strings.TrimPrefix(name, "moin_before_"), "_"+hash))
+		id := strings.ToUpper(strings.TrimSuffix(strings.TrimPrefix(name, prefix), "_"+hash))
 		if at, ok := protocol.BackupTime(id); ok {
 			var sizeBytes int64
 			fmt.Sscan(size, &sizeBytes)

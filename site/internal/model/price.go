@@ -13,6 +13,7 @@ type Price struct {
 	Source  string  `json:"source"`
 	Checked string  `json:"checked"`
 	App     string  `json:"app"`
+	Command string  `json:"command,omitempty"`
 	What    string  `json:"what"`
 	Ticked  bool    `json:"ticked"`
 }
