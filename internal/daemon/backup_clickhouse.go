@@ -58,7 +58,8 @@ func (t clickhouseTarget) sql(ctx context.Context, statements string) (string, e
 }
 
 func (t clickhouseTarget) answers(ctx context.Context) bool {
-	return exec.CommandContext(ctx, "docker", "exec", t.container, "clickhouse-client", "--database", "system", "-q", "SELECT 1").Run() == nil
+	check := `for f in /proc/[0-9]*/cmdline; do case "$(tr '\0' ' ' < "$f" 2>/dev/null)" in *entrypoint.sh*) exit 1 ;; esac; done; exec clickhouse-client --database system -q 'SELECT 1'`
+	return exec.CommandContext(ctx, "docker", "exec", t.container, "sh", "-c", check).Run() == nil
 }
 
 func (t clickhouseTarget) answersWithKeeper(ctx context.Context) bool {
@@ -71,7 +72,7 @@ func (t clickhouseTarget) hasKeeper(ctx context.Context) (bool, error) {
 		return true, nil
 	}
 	msg := err.Error()
-	if strings.Contains(msg, "(NO_ZOOKEEPER)") {
+	if strings.Contains(msg, "(NO_ZOOKEEPER)") || strings.Contains(msg, "(UNKNOWN_TABLE)") {
 		return false, nil
 	}
 	if strings.Contains(msg, "KEEPER") {

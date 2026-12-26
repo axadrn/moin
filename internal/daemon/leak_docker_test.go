@@ -90,7 +90,11 @@ func TestNoEnvValueLeaks(t *testing.T) {
 	}
 	env := func(service string) string {
 		t.Helper()
-		out, err := exec.Command("docker", "exec", app+"-"+service+"-1", "env").CombinedOutput()
+		container, err := a.serviceContainer(ctx, app, service, service)
+		if err != nil {
+			t.Fatalf("container of %s: %v", service, err)
+		}
+		out, err := exec.Command("docker", "exec", container, "env").CombinedOutput()
 		if err != nil {
 			t.Fatalf("env of %s: %v %s", service, err, out)
 		}
