@@ -1,7 +1,5 @@
 package components
 
-import "strconv"
-
 type State string
 
 const (
@@ -26,17 +24,6 @@ templ Chip(text string) {
 	<span class="moin-chip">{ text }</span>
 }
 
-type PillLinkProps struct {
-	Href string
-}
-
-templ PillLink(p PillLinkProps) {
-	<a href={ templ.SafeURL(p.Href) } class="moin-pill">
-		{ children... }
-		<span aria-hidden="true">→</span>
-	</a>
-}
-
 type StatusProps struct {
 	State State
 	Text  string
@@ -58,17 +45,6 @@ templ Status(p StatusProps) {
 				}
 			</span>
 		}
-	</span>
-}
-
-type MeterProps struct {
-	Percent int
-	Label   string
-}
-
-templ Meter(p MeterProps) {
-	<span class="moin-meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow={ strconv.Itoa(p.Percent) } aria-label={ p.Label }>
-		<span style={ templ.SafeCSS("width:" + strconv.Itoa(max(0, min(100, p.Percent))) + "%") }></span>
 	</span>
 }
 

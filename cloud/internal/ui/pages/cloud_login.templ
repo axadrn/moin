@@ -5,6 +5,7 @@ import (
 
 	"github.com/axadrn/moin/cloud/internal/ui/layouts"
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/docsurl"
 	"github.com/axadrn/moin/internal/ui/components"
 )
 
@@ -16,14 +17,14 @@ type CloudLoginProps struct {
 }
 
 var cloudLinks = []components.FooterLink{
-	{Label: "Docs", Href: "https://" + build.Name + ".run/docs/cloud"},
-	{Label: "Changelog", Href: "https://" + build.Name + ".run/changelog"},
-	{Label: "Terms", Href: "https://" + build.Name + ".run/legal/terms"},
-	{Label: "Privacy", Href: "https://" + build.Name + ".run/legal/privacy"},
+	{Label: "Docs", Href: docsurl.URL("cloud")},
+	{Label: "Changelog", Href: docsurl.Site + "/changelog"},
+	{Label: "Terms", Href: docsurl.Site + "/legal/terms"},
+	{Label: "Privacy", Href: docsurl.Site + "/legal/privacy"},
 }
 
 templ cloudAuth(title string) {
-	@layouts.Base(layouts.SEOProps{Title: title, Description: build.Name + " cloud watches your servers.", Path: "/login", NoIndex: true}) {
+	@layouts.Base(layouts.SEOProps{Title: title, Description: build.Name + " cloud watches your servers.", NoIndex: true}) {
 		@components.Auth(components.AuthProps{Links: cloudLinks}) {
 			{ children... }
 		}

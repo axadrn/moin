@@ -55,8 +55,7 @@ func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("X-Accel-Buffering", "no")
-	writeSSE(w, flusher, "snapshot", snap)
-	if snap.Ended {
+	if writeSSE(w, flusher, "snapshot", snap) != nil || snap.Ended {
 		return
 	}
 	for {
@@ -67,31 +66,54 @@ func (h *Handler) Events(w http.ResponseWriter, r *http.Request) {
 			if !open {
 				return
 			}
-			writeSSE(w, flusher, ev.Kind, ev)
-			if ev.Ended {
+			if writeEvent(w, flusher, ev) != nil || ev.Ended {
 				return
 			}
 		}
 	}
 }
 
-func writeSSE(w http.ResponseWriter, flusher http.Flusher, event string, payload any) {
+func writeEvent(w http.ResponseWriter, flusher http.Flusher, ev model.Event) error {
+	if ev.Kind == "snapshot" && ev.Snapshot != nil {
+		return writeSSE(w, flusher, "snapshot", ev.Snapshot)
+	}
+	return writeSSE(w, flusher, ev.Kind, ev)
+}
+
+func writeSSE(w http.ResponseWriter, flusher http.Flusher, event string, payload any) error {
 	data, err := json.Marshal(payload)
 	if err != nil {
-		return
+		return nil
 	}
-	_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, data)
+	if _, err := fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, data); err != nil {
+		return err
+	}
 	flusher.Flush()
+	return nil
+}
+
+type answerRequest struct {
+	terminal.Answer
+	QuestionID string `json:"question_id"`
+	ID         string `json:"id"`
 }
 
 func (h *Handler) Answer(w http.ResponseWriter, r *http.Request) {
-	var answer terminal.Answer
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&answer); err != nil {
+	var req answerRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid answer"})
 		return
 	}
-	if err := h.runner.Answer(r.PathValue("id"), answer); err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+	questionID := req.QuestionID
+	if questionID == "" {
+		questionID = req.ID
+	}
+	if err := h.runner.Answer(r.PathValue("id"), questionID, req.Answer); err != nil {
+		status := http.StatusNotFound
+		if errors.Is(err, service.ErrStaleQuestion) {
+			status = http.StatusConflict
+		}
+		writeJSON(w, status, map[string]string{"error": err.Error()})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})

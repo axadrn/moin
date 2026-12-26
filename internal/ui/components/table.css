@@ -1,12 +1,16 @@
 @layer moin-components {
-  .moin-table-wrap,
-  .moin-prose .moin-scroll {
+  .moin-table-wrap {
     max-width: 100%;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border) transparent;
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     background: var(--card);
+  }
+  .moin-prose .moin-table-wrap {
+    margin-block: var(--space-6);
   }
   .moin-card > .moin-table-wrap {
     max-width: none;
@@ -14,16 +18,14 @@
     border-inline: 0;
     border-bottom: 0;
   }
-  .moin-table,
-  .moin-prose .moin-scroll > table {
+  .moin-table {
     width: 100%;
     min-width: 100%;
     border-collapse: collapse;
     font-size: 0.875rem;
     line-height: 1.5;
   }
-  .moin-table th,
-  .moin-prose .moin-scroll > table th {
+  .moin-table th {
     padding: var(--space-3) var(--space-4);
     border-bottom: 1px solid var(--border);
     color: var(--muted-foreground);
@@ -33,25 +35,24 @@
     text-align: left;
     white-space: nowrap;
   }
-  .moin-table td,
-  .moin-prose .moin-scroll > table td {
+  .moin-table td {
     padding: var(--space-3) var(--space-4);
     border-top: 1px solid var(--border);
-    vertical-align: top;
-  }
-  .moin-table td {
     vertical-align: middle;
   }
-  .moin-table tbody tr:first-child td,
-  .moin-prose .moin-scroll > table tbody tr:first-child td {
+  .moin-prose .moin-table td {
+    vertical-align: top;
+  }
+  .moin-table code {
+    white-space: nowrap;
+  }
+  .moin-table tbody tr:first-child td {
     border-top: 0;
   }
-  .moin-table tr > :first-child,
-  .moin-prose .moin-scroll > table tr > :first-child {
+  .moin-table tr > :first-child {
     padding-inline-start: var(--space-4);
   }
-  .moin-table tr > :last-child,
-  .moin-prose .moin-scroll > table tr > :last-child {
+  .moin-table tr > :last-child {
     padding-inline-end: var(--space-4);
   }
   .moin-table tbody tr:hover td {
@@ -59,5 +60,84 @@
   }
   .moin-table tr[hidden] {
     display: none;
+  }
+  @media (min-width: 40rem) {
+    .moin-prose .moin-table td {
+      min-width: 13rem;
+    }
+  }
+  @media (max-width: 39.99rem) {
+    .moin-prose .moin-table,
+    .moin-prose .moin-table tbody {
+      display: block;
+      width: 100%;
+      min-width: 0;
+    }
+    .moin-prose .moin-table {
+      position: relative;
+    }
+    .moin-prose .moin-table thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      padding: 0;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+      border: 0;
+    }
+    .moin-prose .moin-table tbody tr {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+      padding: var(--space-4);
+      border-top: 1px solid var(--border);
+    }
+    .moin-prose .moin-table tbody tr:first-child {
+      border-top: 0;
+    }
+    .moin-prose .moin-table tbody tr:hover {
+      background: var(--hover);
+    }
+    .moin-prose .moin-table tbody tr:hover td {
+      background: transparent;
+    }
+    .moin-prose .moin-table tbody td {
+      display: block;
+      min-width: 0;
+      max-width: 100%;
+      padding: 0;
+      border-top: 0;
+      text-align: left;
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border) transparent;
+    }
+    .moin-prose .moin-table tbody td:empty {
+      display: none;
+    }
+    .moin-prose .moin-table tbody td:first-child {
+      color: var(--foreground);
+      font-weight: 500;
+    }
+    .moin-prose .moin-table tbody td[data-label]:not(:first-child)::before {
+      content: attr(data-label);
+      position: sticky;
+      left: 0;
+      display: block;
+      margin-block-end: var(--space-1);
+      color: var(--muted-foreground);
+      font-size: 0.6875rem;
+      line-height: 1rem;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .moin-prose .moin-table tbody td code {
+      display: inline-block;
+      vertical-align: baseline;
+    }
   }
 }

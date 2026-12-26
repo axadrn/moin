@@ -6,8 +6,11 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/axadrn/moin/site/content"
 )
 
 func TestChangelogFormat(t *testing.T) {
@@ -54,5 +57,66 @@ func TestChangelogFormat(t *testing.T) {
 		if !slices.Contains(sections, "Upgrade") {
 			t.Errorf("%s: no Upgrade section", version)
 		}
+	}
+}
+
+func TestChangelogReleasesCaching(t *testing.T) {
+	embedded := content.FS(false)
+	first, err := ChangelogReleases(embedded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first) == 0 {
+		t.Fatal("expected at least one release")
+	}
+	second, err := ChangelogReleases(embedded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if &first[0] != &second[0] {
+		t.Errorf("expected embedded changelog releases to reuse cached slice")
+	}
+
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			got, err := ChangelogReleases(embedded)
+			if err != nil {
+				t.Errorf("concurrent ChangelogReleases error: %v", err)
+				return
+			}
+			if len(got) != len(first) || &got[0] != &first[0] {
+				t.Errorf("concurrent ChangelogReleases did not return cached slice")
+			}
+		}()
+	}
+	wg.Wait()
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "changelog.md")
+	v1 := "# Changelog\n\n## v1.0.0\n\nApril 1, 2026\n\n**In short:** First.\n"
+	if err := os.WriteFile(path, []byte(v1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	live := os.DirFS(dir)
+	got1, err := ChangelogReleases(live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got1) != 1 || got1[0].Version != "v1.0.0" {
+		t.Fatalf("live read 1 = %+v, want v1.0.0", got1)
+	}
+	v2 := "# Changelog\n\n## v2.0.0\n\nApril 2, 2026\n\n**In short:** Second.\n"
+	if err := os.WriteFile(path, []byte(v2), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got2, err := ChangelogReleases(live)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got2) != 1 || got2[0].Version != "v2.0.0" {
+		t.Fatalf("live read 2 = %+v, want v2.0.0", got2)
 	}
 }

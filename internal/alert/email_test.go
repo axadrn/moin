@@ -18,6 +18,7 @@ type mailbox struct {
 	address     string
 	startTLS    bool
 	implicit    bool
+	failQuit    bool
 	certificate tls.Certificate
 
 	mu   sync.Mutex
@@ -82,6 +83,9 @@ func (b *mailbox) talk(connection net.Conn) {
 			lines, _ := text.ReadDotLines()
 			b.keep(lines...)
 			_ = text.PrintfLine("250 taken")
+		case verb == "QUIT" && b.failQuit:
+			_ = text.PrintfLine("421 bye")
+			return
 		case verb == "QUIT":
 			_ = text.PrintfLine("221 bye")
 			return
@@ -133,6 +137,18 @@ func TestSenderControlStopsEmail(t *testing.T) {
 	}
 	if box.line("EHLO") != "" {
 		t.Error("the sender connected past the control")
+	}
+}
+
+func TestSendEmailIgnoresQuitError(t *testing.T) {
+	box := newMailbox(t, true, false)
+	box.failQuit = true
+	d := Destination{Kind: "email", To: "ada@example.com", SMTP: box.address, User: "alerts@example.com", Password: "secret-password"}
+	if err := Send(context.Background(), d, down); err != nil {
+		t.Fatalf("Send = %v, want nil after DATA accepted", err)
+	}
+	if box.line("To: ") != d.To {
+		t.Errorf("message was not delivered: To = %q", box.line("To: "))
 	}
 }
 

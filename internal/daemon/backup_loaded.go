@@ -66,15 +66,22 @@ type inspected struct {
 	}
 }
 
-func (a *apps) mirror(ctx context.Context, live, name string, env []string, answers func(context.Context) bool) error {
+func (a *apps) mirror(ctx context.Context, live, name string, env []string, answers func(context.Context) bool, extraArgs ...string) error {
+	return a.mirrorWith(ctx, live, name, env, answers, nil, extraArgs...)
+}
+
+func (a *apps) mirrorWith(ctx context.Context, live, name string, env []string, answers func(context.Context) bool, edit func(*inspected), extraArgs ...string) error {
 	_, _ = a.output(ctx, "docker", "rm", "-f", "-v", name)
 	out, err := a.output(ctx, "docker", "inspect", "-f", "{{json .}}", live)
 	var c inspected
 	if err == nil {
 		err = json.Unmarshal([]byte(out), &c)
 	}
+	if err == nil && edit != nil {
+		edit(&c)
+	}
 	if err == nil {
-		_, err = a.outputEnv(ctx, env, "docker", mirrorArgs(name, c, env)...)
+		_, err = a.outputEnv(ctx, env, "docker", mirrorArgs(name, c, env, extraArgs...)...)
 	}
 	if err == nil {
 		err = waitFor(ctx, name, answers)
@@ -82,12 +89,13 @@ func (a *apps) mirror(ctx context.Context, live, name string, env []string, answ
 	return err
 }
 
-func mirrorArgs(name string, live inspected, env []string) []string {
+func mirrorArgs(name string, live inspected, env []string, extraArgs ...string) []string {
 	run := []string{"run", "-d", "--name", name, "--network", "none"}
 	for _, setting := range env {
 		key, _, _ := strings.Cut(setting, "=")
 		run = append(run, "-e", key)
 	}
+	run = append(run, extraArgs...)
 	entrypoint := ""
 	command := slices.Concat(live.Config.Entrypoint, live.Config.Cmd)
 	if len(live.Config.Entrypoint) > 0 {
@@ -105,32 +113,53 @@ func (a *apps) roomForCheck(ctx context.Context, size int64) error {
 	return room(strings.TrimSpace(folder), size)
 }
 
+const (
+	readyTimeout = 3 * time.Minute
+	readyPoll    = 500 * time.Millisecond
+)
+
 func waitFor(ctx context.Context, container string, answers func(context.Context) bool) error {
-	for try := 1; ; try++ {
-		if answers(ctx) {
+	deadline := time.Now().Add(readyTimeout)
+	waitCtx, cancel := context.WithDeadline(ctx, deadline)
+	defer cancel()
+	ticker := time.NewTicker(readyPoll)
+	defer ticker.Stop()
+	for waitCtx.Err() == nil {
+		if answers(waitCtx) {
 			return nil
 		}
-		running, err := exec.CommandContext(ctx, "docker", "inspect", "-f", "{{.State.Running}}", container).Output()
-		if (err != nil || strings.TrimSpace(string(running)) != "true") && ctx.Err() == nil {
-			logs, _ := exec.CommandContext(ctx, "docker", "logs", "--tail", "20", container).CombinedOutput()
+		running, err := exec.CommandContext(waitCtx, "docker", "inspect", "-f", "{{.State.Running}}", container).Output()
+		if (err != nil || strings.TrimSpace(string(running)) != "true") && waitCtx.Err() == nil {
+			logs, _ := exec.CommandContext(waitCtx, "docker", "logs", "--tail", "20", container).CombinedOutput()
 			slog.Error("a database container stopped", "container", container, "logs", string(logs))
 			return errors.New("its container stopped")
 		}
-		if try == 90 {
-			return errors.New("it did not answer in three minutes")
+		if !time.Now().Before(deadline) {
+			break
 		}
 		select {
-		case <-ctx.Done():
-			return ctx.Err()
-		case <-time.After(2 * time.Second):
+		case <-waitCtx.Done():
+		case <-ticker.C:
 		}
 	}
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	return errors.New("it did not answer in three minutes")
 }
 
 func (o overLive) Backup(ctx context.Context, w io.Writer) error { return o.db.dump(ctx, w) }
 
 func (o overLive) undoFile(id string) string {
 	return filepath.Join(o.b.apps.appDir(o.app), "undos", o.database.Service, id+o.ending)
+}
+
+func (o overLive) servicesToStop() ([]string, error) {
+	exclude := o.database.Service
+	if o.database.Kind == protocol.DatabaseFiles {
+		exclude = ""
+	}
+	return o.b.otherServices(o.app, exclude)
 }
 
 func (o overLive) Restore(ctx context.Context, from source, keepAs string) error {
@@ -153,8 +182,12 @@ func (o overLive) Restore(ctx context.Context, from source, keepAs string) error
 	if err != nil {
 		return fmt.Errorf("%w; nothing changed", err)
 	}
+	others, err := o.servicesToStop()
+	if err != nil {
+		return fmt.Errorf("%w; nothing changed", err)
+	}
 	start := func() error { return nil }
-	if others := o.b.otherServices(o.app, o.database.Service); len(others) > 0 {
+	if len(others) > 0 {
 		start, err = o.b.apps.stopServices(ctx, o.app, others...)
 		if err != nil {
 			return err
@@ -167,7 +200,9 @@ func (o overLive) Restore(ctx context.Context, from source, keepAs string) error
 	if err := o.db.replace(ctx, from.backup); err != nil {
 		return errors.Join(o.back(ctx, keepAs, err), start())
 	}
-	if from.undo != "" {
+	if err := o.b.markRestoreSwitched(o.app, o.database.Path, keepAs); err != nil {
+		slog.Error("backup: note that a restore switched", "app", o.app, "database", o.database.Path, "error", err)
+	} else if from.undo != "" {
 		_ = os.Remove(o.undoFile(from.undo))
 	}
 	if err := start(); err != nil {
@@ -210,8 +245,23 @@ func (o overLive) back(ctx context.Context, id string, why error) error {
 
 func (o overLive) Recover(ctx context.Context, mark restoreMark) (bool, error) {
 	_ = os.Remove(o.undoFile(mark.Undo) + ".new")
+	if mark.State == restoreSwitched {
+		if mark.From != "" {
+			_ = os.Remove(o.undoFile(mark.From))
+		}
+		return true, nil
+	}
 	if !exists(o.undoFile(mark.Undo)) {
 		return false, nil
+	}
+	others, err := o.servicesToStop()
+	if err != nil {
+		return false, err
+	}
+	if len(others) > 0 {
+		if err := o.b.apps.stopOnly(ctx, o.app, others...); err != nil {
+			return false, fmt.Errorf("stop the app: %w", err)
+		}
 	}
 	file, err := os.Open(o.undoFile(mark.Undo))
 	if err != nil {

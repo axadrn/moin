@@ -18,12 +18,9 @@
     max-height: min(70vh, 34rem);
     margin: 12vh auto 0;
     overflow: hidden;
-    border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     background: var(--menu);
     color: var(--menu-foreground);
-    backdrop-filter: var(--menu-blur);
-    -webkit-backdrop-filter: var(--menu-blur);
     box-shadow: var(--shadow-float);
   }
   .moin-palette-box > form { flex: none; }
@@ -51,12 +48,10 @@
     max-height: min(86dvh, 44rem);
     margin: auto;
     padding: 0;
-    border: 1px solid var(--border);
+    border: 0;
     border-radius: var(--radius-lg);
-    background: color-mix(in oklab, var(--popover) 96%, transparent);
+    background: var(--popover);
     color: var(--popover-foreground);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
     box-shadow: var(--shadow-float);
     overflow: hidden;
   }
@@ -65,8 +60,6 @@
   }
   .moin-dialog::backdrop {
     background: var(--dim);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
   }
   @keyframes moin-dialog-in {
     from { opacity: 0; transform: translateY(0.375rem) scale(0.985); }
@@ -129,7 +122,15 @@
   .moin-dialog .moin-select {
     padding-inline-end: 2.25rem;
   }
-  .moin-dialog :is(.moin-input, .moin-select):focus-visible {
+  .moin-dialog .moin-textarea {
+    border: 1px solid var(--border);
+    background-color: var(--background);
+    transition: border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+  }
+  .moin-dialog .moin-mode-switch {
+    background-color: var(--background);
+  }
+  .moin-dialog :is(.moin-input, .moin-select, .moin-textarea):focus-visible {
     border-color: color-mix(in oklab, var(--ring) 65%, transparent);
     box-shadow: var(--focus);
   }
@@ -141,7 +142,7 @@
     padding-top: var(--space-2);
     margin-top: 0;
   }
-  .moin-dialog-foot > .moin-dialog-back {
+  .moin-dialog-foot > #form-back {
     margin-inline-end: auto;
   }
   .moin-dialog-foot .moin-button[data-kind="danger"] {
@@ -150,11 +151,6 @@
   }
   .moin-dialog-foot .moin-button[data-kind="danger"]:hover {
     background: color-mix(in oklab, var(--failed) 88%, var(--foreground));
-  }
-  .moin-dialog-field {
-    display: flex;
-    flex-direction: column;
-    gap: 0.375rem;
   }
   .moin-dialog-list {
     display: flex;

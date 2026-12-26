@@ -2,5 +2,7 @@ services:
   web:
     image: ghcr.io/dani-garcia/vaultwarden:${VERSION}
     expose: ["80"]
+    environment:
+      DOMAIN: ${APP_URL:-http://localhost}
     volumes:
       - ./data:/data

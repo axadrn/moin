@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -42,11 +41,11 @@ func TestRemovePasswordWithoutPasswordFails(t *testing.T) {
 	if err := writeState(a.appFile("shop"), App{Current: 1}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := RemovePasswordHere(t.Context(), dir, "shop", &strings.Builder{}); err == nil {
-		t.Fatal("RemovePasswordHere succeeded without a password")
+	if _, err := RemovePasswordOnServer(dir, "shop"); err == nil {
+		t.Fatal("RemovePasswordOnServer succeeded without a password")
 	}
 	if state, _ := a.load("shop"); state.NeedsRestart || state.PendingCount != 0 {
-		t.Errorf("failed RemovePasswordHere marked restart: %+v", state)
+		t.Errorf("failed RemovePasswordOnServer marked restart: %+v", state)
 	}
 }
 
@@ -65,10 +64,8 @@ func TestPasswordSetAndRmStageUntilRestart(t *testing.T) {
 	if err := a.writeRoutes("shop"); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	if _, err := SetPasswordHere(ctx, dir, "shop", "ada", "open sesame", &strings.Builder{}); err != nil {
-		t.Fatalf("SetPasswordHere err = %v, want nil without running deploy", err)
+	if _, err := SetPasswordOnServer(dir, "shop", "ada", "open sesame"); err != nil {
+		t.Fatalf("SetPasswordOnServer err = %v, want nil without running deploy", err)
 	}
 	state, err := a.load("shop")
 	if err != nil {
@@ -89,8 +86,8 @@ func TestPasswordSetAndRmStageUntilRestart(t *testing.T) {
 	if body, err := os.ReadFile(a.routesFile("shop")); err != nil || !strings.Contains(string(body), "basicAuth") {
 		t.Errorf("routes after restart ask for no password: %v\n%s", err, body)
 	}
-	if _, err := RemovePasswordHere(ctx, dir, "shop", &strings.Builder{}); err != nil {
-		t.Fatalf("RemovePasswordHere err = %v, want nil without running deploy", err)
+	if _, err := RemovePasswordOnServer(dir, "shop"); err != nil {
+		t.Fatalf("RemovePasswordOnServer err = %v, want nil without running deploy", err)
 	}
 	state, err = a.load("shop")
 	if err != nil {
@@ -110,5 +107,50 @@ func TestPasswordSetAndRmStageUntilRestart(t *testing.T) {
 	}
 	if body, err := os.ReadFile(a.routesFile("shop")); err != nil || strings.Contains(string(body), "basicAuth") {
 		t.Errorf("routes after restart still ask for password: %v\n%s", err, body)
+	}
+}
+
+func TestSetPasswordWithoutUserPreservesExistingUsername(t *testing.T) {
+	dir := t.TempDir()
+	a := newApps(dir)
+	if err := writeState(a.appFile("shop"), App{Current: 1}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeState(a.appFile("fresh"), App{Current: 1}); err != nil {
+		t.Fatal(err)
+	}
+
+	first, err := SetPasswordOnServer(dir, "shop", "ada", "first secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.User != "ada" {
+		t.Fatalf("first.User = %q, want ada", first.User)
+	}
+
+	rotated, err := SetPasswordOnServer(dir, "shop", "", "second secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rotated.User != "ada" {
+		t.Fatalf("rotated.User = %q, want ada", rotated.User)
+	}
+	state, err := a.load("shop")
+	if err != nil || state.Password == nil {
+		t.Fatalf("load shop: %v, %+v", err, state.Password)
+	}
+	if state.Password.User != "ada" {
+		t.Fatalf("saved user = %q, want ada", state.Password.User)
+	}
+	if bcrypt.CompareHashAndPassword([]byte(state.Password.Hash), []byte("second secret")) != nil {
+		t.Fatal("saved password hash did not update to second secret")
+	}
+
+	defaulted, err := SetPasswordOnServer(dir, "fresh", "", "first secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if defaulted.User != PasswordUser {
+		t.Fatalf("defaulted.User = %q, want %q", defaulted.User, PasswordUser)
 	}
 }

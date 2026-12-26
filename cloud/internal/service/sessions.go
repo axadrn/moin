@@ -41,38 +41,7 @@ func (s *Store) SessionWorkspace(token, kind string) (model.Workspace, error) {
 	return space, err
 }
 
-func (s *Store) Sessions(userID, current string) ([]model.Session, error) {
-	rows, err := s.db.Query(`SELECT token_hash, kind, created, last_used FROM sessions
-		WHERE user_id = ? AND expires > ? ORDER BY last_used DESC, created DESC`, userID, time.Now().Unix())
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	sessions := []model.Session{}
-	for rows.Next() {
-		var session model.Session
-		var created, used int64
-		if err := rows.Scan(&session.ID, &session.Kind, &created, &used); err != nil {
-			return nil, err
-		}
-		session.Created, session.LastUsed = unix(created), unix(used)
-		session.This = session.ID == hash(current)
-		sessions = append(sessions, session)
-	}
-	return sessions, rows.Err()
-}
-
 func (s *Store) EndSession(token string) error {
 	_, err := s.db.Exec(`DELETE FROM sessions WHERE token_hash = ?`, hash(token))
-	return err
-}
-
-func (s *Store) EndSessionOf(userID, id string) error {
-	_, err := s.db.Exec(`DELETE FROM sessions WHERE user_id = ? AND token_hash = ?`, userID, id)
-	return err
-}
-
-func (s *Store) EndSessions(userID string) error {
-	_, err := s.db.Exec(`DELETE FROM sessions WHERE user_id = ?`, userID)
 	return err
 }

@@ -6,26 +6,24 @@ group: "Basics"
 order: 4
 ---
 
-SSH is a safe line from your computer to your server. Everything on it is encrypted. moin sends every command over it.
+SSH is an encrypted line from your computer to your server. moin sends every command over it, using a key instead of a password.
 
-To get in, you need a key. Not a password.
-
-## A key has two halves
+## Two halves
 
 ```text
 your computer                       your server
-┌──────────────────┐                ┌──────────────────────────┐
-│ id_ed25519       │                │ /root/.ssh/              │
-│ private: secret  │ ── proves ──▶  │   authorized_keys        │
-│                  │                │   id_ed25519.pub: public │
-│ id_ed25519.pub   │                │                          │
-└──────────────────┘                └──────────────────────────┘
+┌──────────────────┐                ┌─────────────────────────────┐
+│ id_ed25519       │                │ /root/.ssh/authorized_keys  │
+│ private: secret  │ ── proves ──▶  │   contains the public key   │
+│                  │                │   line from id_ed25519.pub  │
+│ id_ed25519.pub   │                │                             │
+└──────────────────┘                └─────────────────────────────┘
 ```
 
-- The **private key** stays on your computer. It is like the key to your front door. Never give it to anyone. Never paste it anywhere.
-- The **public key** goes on the server. It is like the lock. Anyone may see it. It only opens for your private key.
+- **Private key (`id_ed25519`):** stays on your computer. Never share or paste it anywhere.
+- **Public key (`id_ed25519.pub`):** goes on the server. Anyone can see it, and it only opens for your private key.
 
-When you log in, your computer proves it has the private key. It never sends it.
+When you connect, your computer proves it holds the private key without ever sending it.
 
 ## Make a key
 
@@ -35,60 +33,33 @@ On your computer:
 ssh-keygen -t ed25519 -C "ada@computer"
 ```
 
-- `-t ed25519` is the kind of key. Short and strong.
-- `-C` is a comment, so you know later whose key it is.
+Press Enter to accept `~/.ssh/id_ed25519` and set a passphrase so a stolen laptop cannot open your server. Unlock the key once with `ssh-add` so your computer's key helper remembers it (`moin` talks to all servers at once and cannot prompt for a passphrase).
 
-Press Enter to keep the place, `~/.ssh/id_ed25519`. Then it asks for a passphrase. Type one. It locks the key on your disk, so a stolen computer is not a stolen server. Your Mac keychain or `ssh-agent` remembers it, so you don't type it every time.
-
-Load it into the agent once with `ssh-add`. `moin` asks all your servers at once and can't ask for a passphrase, so without the agent it shows each server as unreachable and says to run `ssh-add`.
-
-Two files appear:
-
-```text
-~/.ssh/id_ed25519       the private key
-~/.ssh/id_ed25519.pub   the public key
-```
-
-Show the public one:
+Print the public half and paste that `ssh-ed25519` line into your provider's form:
 
 ```bash
 cat ~/.ssh/id_ed25519.pub
 ```
 
-It is one line that starts with `ssh-ed25519`. Paste that line into your provider's form when you make the server. The provider puts it on the server for you.
-
-## Log in once
+## Log in
 
 ```bash
 ssh root@203.0.113.7
 ```
 
-The first time, SSH asks:
+The first time, SSH asks to trust the server's fingerprint. Type `yes` to save it in `~/.ssh/known_hosts`. If that fingerprint ever changes later, stop and investigate. Type `exit` to log out.
 
-```text
-The authenticity of host '203.0.113.7' can't be established.
-Are you sure you want to continue connecting (yes/no/[fingerprint])?
-```
+## Name the server
 
-Type `yes`. SSH notes the server's own key in `~/.ssh/known_hosts`. Next time, it checks that it talks to the same server. If that key ever changes, SSH warns you loudly. Stop, and find out why.
-
-`exit` logs you out.
-
-## Give the server a name
-
-Typing the IP each time is tiring. moin gives the server a short name of its own, once, when you add it:
+Add the server once to give it a short name stored on the server:
 
 ```bash
 moin server add root@203.0.113.7
 ```
 
-moin asks for the name, like `my-server`, and keeps it on the server. From then on every moin command takes the name: `moin app deploy --app my-app --server my-server`. A teammate who adds the same server gets the same name, without typing it.
+After that, use `--server my-server` in every moin command. Teammates who add the same server get the same name automatically.
 
-moin reaches the server the way `ssh root@203.0.113.7` does, with the same keys and the same `~/.ssh/known_hosts`.
-
-Not root? Add it as your user, like `ada@203.0.113.7`. moin then runs `sudo` for you. It needs sudo without a password.
-
-A jump host, another port or another key file? Put them in `~/.ssh/config` on your computer, and add the server by its `Host`:
+moin uses your existing SSH keys and `~/.ssh/known_hosts`. Non-root users like `ada@203.0.113.7` work with passwordless `sudo`. For custom ports, jump hosts (logging in through another server), or alternate keys, configure a `Host` in `~/.ssh/config`:
 
 ```text
 Host my-box
@@ -98,11 +69,11 @@ Host my-box
   IdentityFile ~/.ssh/work_ed25519
 ```
 
-Then `moin server add my-box`. `my-box` is only how this computer reaches it. The server keeps the name moin asks for.
+Then run `moin server add my-box`.
 
-## More people. More keys.
+## Team keys
 
-Each person makes their own key on their own computer. Never share one key.
+Everyone makes their own key; never share a private key.
 
 ```bash
 moin key --server my-server
@@ -110,10 +81,9 @@ moin key add anna.pub --name anna --server my-server
 moin key rm anna --server my-server
 ```
 
-`moin key add` takes Anna's public key, from her `.pub` file, and her name. A private key never leaves a computer: moin refuses one. [The team](/docs/security#the-team)
+`moin key add` only accepts public `.pub` files and refuses private keys. [The team](/docs/security#the-team)
 
-## If it goes wrong
+## If it fails
 
-- **`Permission denied (publickey)`.** The server does not know this key. Check that the `.pub` line is on the server, and that `IdentityFile` names the right file.
-- **Lost your computer.** Take its key out from another computer: `moin key rm ada --server my-server`. Or in your provider's web console.
-- **The private key leaked.** Same: take it out now, and make a new one.
+- **`Permission denied (publickey)`:** check that your `.pub` line is on the server and `IdentityFile` points to the right key.
+- **Lost laptop or leaked key:** remove that key from another computer with `moin key rm ada --server my-server`, or through your provider's web console, and make a new one.

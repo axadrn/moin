@@ -20,29 +20,37 @@ func (c *Cloud) CLIBilling(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if c.Stripe == nil {
-		http.Error(w, "Nobody can subscribe here: this "+build.Name+" cloud has no Stripe account.", http.StatusServiceUnavailable)
+		http.Error(w, "Billing is not set up on this "+build.Name+" cloud.", http.StatusServiceUnavailable)
 		return
 	}
 	if space.Status == "paid" {
-		if space.StripeCustomer == "" {
-			http.Error(w, "No Stripe billing account is linked to this workspace.", http.StatusConflict)
-			return
-		}
-		address, err := c.portalURL(r.Context(), space)
-		if err != nil {
-			slog.Error("portal not opened", "workspace", space.ID, "error", err)
-			http.Error(w, "Billing did not open. Try again in a minute.", http.StatusBadGateway)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]string{"url": address})
+		c.cliBillingPortal(w, r, space)
 		return
 	}
+	c.cliBillingCheckout(w, r, space)
+}
+
+func (c *Cloud) cliBillingPortal(w http.ResponseWriter, r *http.Request, space model.Workspace) {
+	if space.StripeCustomer == "" {
+		http.Error(w, "No billing account is linked to this workspace.", http.StatusConflict)
+		return
+	}
+	address, err := c.Stripe.Portal(r.Context(), space.StripeCustomer, c.appURL+"/done")
+	if err != nil {
+		slog.Error("portal not opened", "workspace", space.ID, "error", err)
+		http.Error(w, "Billing did not open. Try again in a minute.", http.StatusBadGateway)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"url": address})
+}
+
+func (c *Cloud) cliBillingCheckout(w http.ResponseWriter, r *http.Request, space model.Workspace) {
 	var body struct {
 		Interval string `json:"interval"`
 	}
 	if r.Body != nil {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&body); err != nil && !errors.Is(err, io.EOF) {
-			http.Error(w, "invalid billing request", http.StatusBadRequest)
+			http.Error(w, "could not read billing request", http.StatusBadRequest)
 			return
 		}
 	}
@@ -53,25 +61,17 @@ func (c *Cloud) CLIBilling(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Pay monthly or yearly.", http.StatusBadRequest)
 		return
 	}
-	address, err := c.checkoutURL(r.Context(), space, body.Interval)
+	address, err := c.Stripe.Checkout(r.Context(), service.Checkout{
+		Workspace: space.ID, Mail: space.Mail, Customer: space.StripeCustomer,
+		Interval: body.Interval, Coupon: space.Coupon,
+		SuccessURL: c.appURL + "/done", CancelURL: c.appURL + "/done",
+	})
 	if err != nil {
 		slog.Error("checkout not started", "workspace", space.ID, "error", err)
-		http.Error(w, "The checkout did not start. Try again in a minute.", http.StatusBadGateway)
+		http.Error(w, "Checkout did not start. Try again in a minute.", http.StatusBadGateway)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"url": address})
-}
-
-func (c *Cloud) checkoutURL(ctx context.Context, space model.Workspace, interval string) (string, error) {
-	return c.Stripe.Checkout(ctx, service.Checkout{
-		Workspace: space.ID, Mail: space.Mail, Customer: space.StripeCustomer,
-		Interval: interval, Coupon: space.Coupon,
-		SuccessURL: c.appURL + "/done", CancelURL: c.appURL + "/done",
-	})
-}
-
-func (c *Cloud) portalURL(ctx context.Context, space model.Workspace) (string, error) {
-	return c.Stripe.Portal(ctx, space.StripeCustomer, c.appURL+"/done")
 }
 
 func (c *Cloud) StripeWebhook(w http.ResponseWriter, r *http.Request) {
@@ -109,19 +109,27 @@ func (c *Cloud) StripeWebhook(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}
+	c.billingMu.Lock()
 	sub, err := c.Stripe.Subscription(r.Context(), subscription)
+	var endedMail *service.Mail
 	if err == nil {
-		err = c.applySubscription(r.Context(), sub, workspaceID)
+		endedMail, err = c.applySubscription(r.Context(), sub, workspaceID)
 	}
+	c.billingMu.Unlock()
 	if err != nil {
 		slog.Error("stripe event not applied, Stripe sends it again", "event", event.ID, "type", event.Type, "error", err)
 		http.Error(w, "try again", http.StatusInternalServerError)
 		return
 	}
+	if endedMail != nil {
+		if err := c.mailer.Send(r.Context(), *endedMail); err != nil {
+			slog.Error("mail not sent", "subject", endedMail.Subject, "error", err)
+		}
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (c *Cloud) applySubscription(ctx context.Context, sub service.Subscription, workspaceID string) error {
+func (c *Cloud) applySubscription(ctx context.Context, sub service.Subscription, workspaceID string) (*service.Mail, error) {
 	space, err := c.store.ByStripeCustomer(sub.Customer)
 	if notFound(err) {
 		if workspaceID == "" {
@@ -131,43 +139,47 @@ func (c *Cloud) applySubscription(ctx context.Context, sub service.Subscription,
 	}
 	if notFound(err) {
 		slog.Warn("stripe subscription of no workspace", "subscription", sub.ID, "customer", sub.Customer)
-		return nil
+		return nil, nil
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if !c.Stripe.Sells(sub) {
 		slog.Error("stripe subscription of another product, plan unchanged", "workspace", space.ID, "subscription", sub.ID)
-		return nil
+		return nil, nil
 	}
-	ours := space.StripeSubscription == "" || space.StripeSubscription == sub.ID
-	status := space.Status
-	switch sub.Status {
-	case "active", "trialing", "past_due":
-		status = "paid"
-	case "incomplete":
-		return nil
+	status := "paid"
+	switch {
+	case sub.Active():
+	case sub.Status == "incomplete":
+		return nil, nil
 	default:
-		if !ours || space.Status != "paid" {
-			return nil
+		if space.StripeSubscription != sub.ID || space.Status != "paid" {
+			return nil, nil
 		}
-		status = "ended"
+		other, found, err := c.Stripe.ActiveSubscription(ctx, space.ID, sub.ID)
+		if err != nil {
+			return nil, err
+		}
+		if found {
+			sub = other
+		} else {
+			status = "ended"
+		}
 	}
 	changed, err := c.store.SetBilling(space.ID, service.Billing{Status: status, Customer: sub.Customer, Subscription: sub.ID, PaidUntil: sub.PaidUntil()})
 	if err != nil {
-		return err
+		return nil, err
+	}
+	if status == "ended" && !changed {
+		return nil, nil
 	}
 	slog.Info("plan changed", "workspace", space.ID, "status", status, "subscription", sub.ID)
-	if changed && space.Status == "paid" && status == "ended" {
-		c.mail(ctx, space.Mail, "Your "+build.Name+" cloud subscription ended",
-			"Your subscription of "+build.Name+" cloud ended. Your servers still report, but no alert goes out, and no new backup is taken.\n\n"+
-				"Subscribe again with: "+build.Name+" cloud billing")
+	if !changed || space.Status != "paid" || status != "ended" {
+		return nil, nil
 	}
-	return nil
-}
-
-func (c *Cloud) mail(ctx context.Context, to, subject, text string) {
-	if err := c.mailer.Send(ctx, service.Mail{To: to, Subject: subject, Text: text}); err != nil {
-		slog.Error("mail not sent", "subject", subject, "error", err)
-	}
+	subject := "Your " + build.Name + " cloud subscription ended"
+	text := "Your " + build.Name + " cloud subscription ended. Your servers still report, but alerts and new backups are off.\n\n" +
+		"Subscribe again: " + build.Name + " cloud billing"
+	return &service.Mail{To: space.Mail, Subject: subject, Text: text}, nil
 }

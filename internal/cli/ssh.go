@@ -33,8 +33,8 @@ const sshTimeout = "10"
 
 var versionGuard = `[ -x "$1" ] || exit ` + strconv.Itoa(notFound) + `; [ "$("$1" version </dev/null 2>/dev/null | head -n 1)" = "$0" ] || exit ` + strconv.Itoa(otherVersionCode) + `; exec "$@"`
 
-func hereLine(args ...string) string {
-	return shellJoin(append([]string{"sh", "-c", versionGuard, build.Name + " " + build.Version, remoteBinary, "here"}, args...))
+func onServerLine(args ...string) string {
+	return shellJoin(append([]string{"sh", "-c", versionGuard, build.Name + " " + build.Version, remoteBinary, "on-server"}, args...))
 }
 
 func asRoot(line string) string {
@@ -146,6 +146,7 @@ func sshLog(ctx context.Context, server, line string, stdin io.Reader, stdout io
 			}
 			progress.line(scanner.Text())
 		}
+		_, _ = io.Copy(io.Discard, reader)
 	}()
 	var out bytes.Buffer
 	err := sshRun(ctx, server, line, stdin, &out, writer)
@@ -184,12 +185,16 @@ func unreachable(err error) string {
 	return "unreachable"
 }
 
+func noSudoError(server string) error {
+	return fmt.Errorf("%s runs as root on %s, and your user there may not use sudo without a password. Log in as root, or allow sudo for it", build.Name, server)
+}
+
 func sshError(server, line string, err error) error {
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) {
 		return err
 	}
-	if exit.ExitCode() == otherVersionCode && strings.HasPrefix(line, hereLine()) {
+	if exit.ExitCode() == otherVersionCode && strings.HasPrefix(line, onServerLine()) {
 		return otherVersion(server)
 	}
 	switch exit.ExitCode() {
@@ -199,7 +204,7 @@ func sshError(server, line string, err error) error {
 	case notFound:
 		return noMoin(server)
 	case noSudo:
-		return fmt.Errorf("%s runs as root on %s, and your user there may not use sudo without a password. Log in as root, or allow sudo for it", build.Name, server)
+		return noSudoError(server)
 	case noAppCode:
 		return errNoApp
 	case needsKeyCode:
@@ -217,7 +222,7 @@ func sshJSON(ctx context.Context, server string, args []string, stdin io.Reader,
 }
 
 func quietJSON(ctx context.Context, server string, args []string, value any) error {
-	line := hereLine(args...)
+	line := onServerLine(args...)
 	cmd := sshCommand(ctx, server, asRoot(line), false)
 	cmd.Args = slices.Insert(cmd.Args, 1, "-o", "BatchMode=yes")
 	out, err := cmd.Output()
@@ -233,7 +238,7 @@ func quietJSON(ctx context.Context, server string, args []string, value any) err
 
 func sshAnswer(ctx context.Context, server string, args []string, stdin io.Reader, stderr io.Writer, value any) error {
 	var out bytes.Buffer
-	if err := sshRun(ctx, server, hereLine(args...), stdin, &out, stderr); err != nil {
+	if err := sshRun(ctx, server, onServerLine(args...), stdin, &out, stderr); err != nil {
 		return err
 	}
 	return readAnswer(server, out.Bytes(), value)

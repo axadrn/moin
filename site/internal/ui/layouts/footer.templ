@@ -15,7 +15,7 @@ var footerColumns = []components.FooterColumn{
 		{Label: "Security", Href: "/docs/security"},
 		{Label: "Catalog", Href: "/catalog"},
 		{Label: "Pricing", Href: "/#pricing"},
-		{Label: "Kill your SaaS subscriptions", Href: "/kill-your-saas-subscriptions"},
+		{Label: "Kill your SaaS", Href: "/kill-your-saas-subscriptions"},
 		{Label: "Guides", Href: "/docs/guides"},
 		{Label: "Changelog", Href: "/changelog"},
 		{Label: "Roadmap", Href: "/roadmap"},
@@ -46,11 +46,6 @@ templ Footer() {
 		<a href="/" aria-label={ build.Name + " home" }>
 			@components.Wordmark(components.WordmarkProps{Mark: true})
 		</a>
-		<p>
-			Deploy anything.
-			<br/>
-			Lose nothing.
-		</p>
 		<a href={ templ.SafeURL("mailto:" + model.SupportEmail) } class="moin-link">{ model.SupportEmail }</a>
 	}
 }

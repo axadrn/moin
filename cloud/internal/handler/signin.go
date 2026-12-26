@@ -17,7 +17,12 @@ import (
 
 func (c *Cloud) Login(w http.ResponseWriter, r *http.Request) {
 	next := localPath(r.URL.Query().Get("next"))
-	if _, ok := c.signedIn(r); ok {
+	_, ok, err := c.signedIn(r)
+	if err != nil {
+		renderError(w, "check session", err)
+		return
+	}
+	if ok {
 		http.Redirect(w, r, next, http.StatusSeeOther)
 		return
 	}
@@ -26,7 +31,7 @@ func (c *Cloud) Login(w http.ResponseWriter, r *http.Request) {
 
 func (c *Cloud) SendLink(w http.ResponseWriter, r *http.Request) {
 	if !c.sameOrigin(r) {
-		http.Error(w, "this form belongs to another site", http.StatusForbidden)
+		http.Error(w, "this request came from another site", http.StatusForbidden)
 		return
 	}
 	next := localPath(r.PostFormValue("next"))
@@ -51,7 +56,7 @@ func (c *Cloud) SendLink(w http.ResponseWriter, r *http.Request) {
 	message := service.Mail{
 		To:      mail,
 		Subject: "Sign in to " + build.Name + " cloud",
-		Text:    "Open this link to sign in to " + build.Name + " cloud:\n\n" + link + "\n\nIt works once, for 15 minutes. If you did not ask for it, ignore this mail.",
+		Text:    "Open this link to sign in to " + build.Name + " cloud:\n\n" + link + "\n\nIt works once, for 15 minutes. If you did not ask for it, you can ignore this email.",
 	}
 	if err := c.mailer.Send(r.Context(), message); err != nil {
 		renderError(w, "send the sign-in link", err)
@@ -68,7 +73,7 @@ func (c *Cloud) LinkPage(w http.ResponseWriter, r *http.Request) {
 
 func (c *Cloud) UseLink(w http.ResponseWriter, r *http.Request) {
 	if !c.sameOrigin(r) {
-		http.Error(w, "this form belongs to another site", http.StatusForbidden)
+		http.Error(w, "this request came from another site", http.StatusForbidden)
 		return
 	}
 	mail, err := c.store.UseMailLink(r.PostFormValue("token"))
@@ -97,22 +102,18 @@ func (c *Cloud) GitHubStart(w http.ResponseWriter, r *http.Request) {
 		Name: githubStateCookie, Value: state + "." + url.QueryEscape(next), Path: "/auth/github",
 		MaxAge: 600, HttpOnly: true, Secure: c.secure, SameSite: http.SameSiteLaxMode,
 	})
-	http.Redirect(w, r, c.github.AuthorizeURL(state, c.githubBack()), http.StatusSeeOther)
-}
-
-func (c *Cloud) githubBack() string {
-	return c.appURL + "/auth/github/callback"
+	http.Redirect(w, r, c.github.AuthorizeURL(state, c.appURL+"/auth/github/callback"), http.StatusSeeOther)
 }
 
 func (c *Cloud) GitHubBack(w http.ResponseWriter, r *http.Request) {
-	cookie, err := r.Cookie(githubStateCookie)
-	var state, next string
-	if err == nil {
-		state, next, _ = strings.Cut(cookie.Value, ".")
-		next, _ = url.QueryUnescape(next)
-	}
+	state, next := readGitHubState(r)
 	if !c.github.On() || state == "" || subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(state)) != 1 {
-		if _, ok := c.signedIn(r); ok {
+		_, ok, err := c.signedIn(r)
+		if err != nil {
+			renderError(w, "check session", err)
+			return
+		}
+		if ok {
 			http.Redirect(w, r, localPath(next), http.StatusSeeOther)
 			return
 		}
@@ -123,7 +124,7 @@ func (c *Cloud) GitHubBack(w http.ResponseWriter, r *http.Request) {
 		Name: githubStateCookie, Value: "", Path: "/auth/github",
 		MaxAge: -1, HttpOnly: true, Secure: c.secure, SameSite: http.SameSiteLaxMode,
 	})
-	mail, err := c.github.Mail(r.Context(), r.URL.Query().Get("code"), c.githubBack())
+	mail, err := c.github.Mail(r.Context(), r.URL.Query().Get("code"), c.appURL+"/auth/github/callback")
 	if errors.Is(err, service.ErrNoMail) {
 		render(w, r, pages.CloudLoginFailed(err.Error()+".", localPath(next)))
 		return
@@ -134,4 +135,14 @@ func (c *Cloud) GitHubBack(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.startSession(w, r, mail, next)
+}
+
+func readGitHubState(r *http.Request) (state, next string) {
+	cookie, err := r.Cookie(githubStateCookie)
+	if err != nil {
+		return "", ""
+	}
+	state, rawNext, _ := strings.Cut(cookie.Value, ".")
+	next, _ = url.QueryUnescape(rawNext)
+	return state, next
 }

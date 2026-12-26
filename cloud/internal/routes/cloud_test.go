@@ -55,7 +55,7 @@ func testCloud(t *testing.T, appURL string, mails *outbox) *handler.Cloud {
 	if mails != nil {
 		send = mails
 	}
-	return handler.NewCloud(store, service.NewCloud(store, service.NewCounts(database), send, appURL), send, service.NewGitHub("", "", "", ""), appURL, false)
+	return handler.NewCloud(store, service.NewCloud(store, service.NewCounts(database), send), send, service.NewGitHub("", "", "", ""), appURL, false)
 }
 
 func testSite(t *testing.T) (*httptest.Server, *http.Client, *outbox) {
@@ -283,7 +283,7 @@ func TestCLIWorkspaceOutages(t *testing.T) {
 		}
 	}
 	mails := &outbox{}
-	cloud := handler.NewCloud(store, service.NewCloud(store, service.NewCounts(database), mails, appURL), mails, service.NewGitHub("", "", "", ""), appURL, false)
+	cloud := handler.NewCloud(store, service.NewCloud(store, service.NewCounts(database), mails), mails, service.NewGitHub("", "", "", ""), appURL, false)
 	site := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: appURL}}, cloud)
 	server.Config.Handler = site
 	server.Start()
@@ -379,7 +379,7 @@ func TestCLIWorkspaceDomainUptimeChecks(t *testing.T) {
 		}
 	}
 	mails := &outbox{}
-	cloud := handler.NewCloud(store, service.NewCloud(store, service.NewCounts(database), mails, appURL), mails, service.NewGitHub("", "", "", ""), appURL, false)
+	cloud := handler.NewCloud(store, service.NewCloud(store, service.NewCounts(database), mails), mails, service.NewGitHub("", "", "", ""), appURL, false)
 	site := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: appURL}}, cloud)
 	server.Config.Handler = site
 	server.Start()
@@ -474,4 +474,76 @@ func mustQuery(t *testing.T, link, key string) string {
 		t.Fatal(err)
 	}
 	return parsed.Query().Get(key)
+}
+
+func TestDBErrorsReturnInternalServerError(t *testing.T) {
+	database, err := db.Open(filepath.Join(t.TempDir(), "cloud.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := service.NewStore(database)
+	space, err := store.SignIn("ada@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cliToken, err := store.StartSession(space.OwnerID, "cli")
+	if err != nil {
+		t.Fatal(err)
+	}
+	browserToken, err := store.StartSession(space.OwnerID, "browser")
+	if err != nil {
+		t.Fatal(err)
+	}
+	serverToken, err := store.ConnectServer(space.ID, "prod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, code, err := store.NewCLILogin()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	appURL := "https://cloud.moin.run"
+	mails := &outbox{}
+	cloud := handler.NewCloud(store, service.NewCloud(store, service.NewCounts(database), mails), mails, service.NewGitHub("", "", "", ""), appURL, false)
+	site := New(&config.Config{RenderConfig: config.RenderConfig{AppURL: appURL}}, cloud)
+
+	if err := database.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reportReq := httptest.NewRequest(http.MethodPost, appURL+"/report", strings.NewReader(`{"server":"prod","version":"v1.0.0","every_seconds":60}`))
+	reportReq.Header.Set("Authorization", "Bearer "+serverToken)
+	reportRec := httptest.NewRecorder()
+	site.ServeHTTP(reportRec, reportReq)
+	if reportRec.Code != http.StatusInternalServerError {
+		t.Errorf("POST /report on closed db = %d (%q), want 500", reportRec.Code, reportRec.Body.String())
+	}
+	if strings.Contains(strings.ToLower(reportRec.Body.String()), "closed") || strings.Contains(strings.ToLower(reportRec.Body.String()), "sql") {
+		t.Errorf("POST /report leaked internal db error: %q", reportRec.Body.String())
+	}
+
+	cliReq := httptest.NewRequest(http.MethodGet, appURL+"/api/cloud", nil)
+	cliReq.Header.Set("Authorization", "Bearer "+cliToken)
+	cliRec := httptest.NewRecorder()
+	site.ServeHTTP(cliRec, cliReq)
+	if cliRec.Code != http.StatusInternalServerError {
+		t.Errorf("GET /api/cloud on closed db = %d, want 500", cliRec.Code)
+	}
+
+	pageReq := httptest.NewRequest(http.MethodGet, appURL+"/cli?code="+code, nil)
+	pageReq.AddCookie(&http.Cookie{Name: "session", Value: browserToken})
+	pageRec := httptest.NewRecorder()
+	site.ServeHTTP(pageRec, pageReq)
+	if pageRec.Code != http.StatusInternalServerError {
+		t.Errorf("GET /cli on closed db = %d, want 500", pageRec.Code)
+	}
+
+	finishReq := httptest.NewRequest(http.MethodPost, appURL+"/api/cli/login/finish", strings.NewReader(`{"secret":"`+secret+`"}`))
+	finishReq.Header.Set("Content-Type", "application/json")
+	finishRec := httptest.NewRecorder()
+	site.ServeHTTP(finishRec, finishReq)
+	if finishRec.Code != http.StatusInternalServerError {
+		t.Errorf("POST /api/cli/login/finish on closed db = %d, want 500", finishRec.Code)
+	}
 }

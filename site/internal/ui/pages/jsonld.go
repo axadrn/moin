@@ -44,7 +44,7 @@ func docsJSONLD(page *model.DocPage, appURL string) string {
 		"@type":    "BreadcrumbList",
 		"itemListElement": []map[string]any{
 			{"@type": "ListItem", "position": 1, "name": "Docs", "item": appURL + "/docs"},
-			{"@type": "ListItem", "position": 2, "name": page.Title, "item": appURL + docsPageURL(page)},
+			{"@type": "ListItem", "position": 2, "name": page.Title, "item": appURL + page.URL()},
 		},
 	})
 }

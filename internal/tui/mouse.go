@@ -33,6 +33,7 @@ type rowTarget struct {
 	cat       string
 	cloud     string
 	actionIdx int
+	actionKey string
 }
 
 type tabHit struct {
@@ -58,6 +59,7 @@ type masterHit struct {
 type actionHit struct {
 	box       rect
 	actionIdx int
+	actionKey string
 }
 
 type pickerHit struct {
@@ -101,97 +103,107 @@ func (m *model) clicked(msg tea.MouseClickMsg) tea.Cmd {
 	x, y := msg.X, msg.Y
 
 	if m.asking != nil || m.help || m.shown() {
-		if !m.hits.overlayRect.contains(x, y) {
-			switch {
-			case m.asking != nil:
-				return m.answer(tea.KeyPressMsg{Code: tea.KeyEscape})
-			case m.help:
-				m.help = false
-				m.clearOverlayHits()
-				return nil
-			case m.shown():
-				return m.backKey("")
-			}
-		}
-		if m.asking != nil {
-			if p, ok := m.asking.part.(*terminal.Picker); ok {
-				for _, hit := range m.hits.pickerRects {
-					if hit.box.contains(x, y) {
-						if p.PickVisible(hit.row) {
-							return m.answer(tea.KeyPressMsg{Code: tea.KeyEnter})
-						}
-						return nil
-					}
-				}
-			}
-		}
-		if m.help && m.hits.helpDocsRect.contains(x, y) {
-			m.help = false
-			m.clearOverlayHits()
-			return m.openDocs("")
-		}
-		return nil
+		return m.clickedOverlay(x, y)
 	}
 
-	if m.filtering {
-		m.filtering = false
-	}
+	m.filtering = false
 
 	for _, hit := range m.hits.tabRects {
 		if hit.box.contains(x, y) {
 			return m.selectTab(hit.tab)
 		}
 	}
-
 	for _, hit := range m.hits.subTabRects {
 		if hit.box.contains(x, y) {
-			switch m.tab {
-			case appsTab:
-				if hit.index >= 0 && hit.index < len(appSubTabNames) {
-					m.appTab = appSubTab(hit.index)
-					m.actionIdx = 0
-					return m.askTabData()
-				}
-			case serversTab:
-				if hit.index >= 0 && hit.index < len(serverSubTabNames) {
-					m.serverTab = serverSubTab(hit.index)
-					m.actionIdx = 0
-					return m.askTabData()
-				}
-			}
+			return m.clickSubTab(hit.index)
 		}
 	}
-
 	for _, hit := range m.hits.backupFilterRects {
-		if hit.box.contains(x, y) {
-			if hit.index >= 0 && hit.index < len(backupFilterNames) {
-				m.backupFilter = hit.index
-				m.message = terminal.Muted.Render("Backups filter: " + m.backupFilterName())
-			}
-			return nil
+		if !hit.box.contains(x, y) {
+			continue
 		}
+		if hit.index >= 0 && hit.index < len(backupFilterNames) {
+			m.backupFilter = hit.index
+			m.message = terminal.Muted.Render("Backups filter: " + m.backupFilterName())
+		}
+		return nil
 	}
-
 	for _, hit := range m.hits.masterRects {
 		if hit.box.contains(x, y) {
 			return m.selectMasterTarget(hit.target)
 		}
 	}
-
 	for _, hit := range m.hits.actionRects {
 		if hit.box.contains(x, y) {
 			m.focusDetail = true
 			m.actionIdx = hit.actionIdx
+			m.actionKey = hit.actionKey
 			return m.runDetailAction("")
 		}
 	}
+	return nil
+}
 
+func (m *model) clickedOverlay(x, y int) tea.Cmd {
+	if !m.hits.overlayRect.contains(x, y) {
+		switch {
+		case m.asking != nil:
+			return m.answer(tea.KeyPressMsg{Code: tea.KeyEscape})
+		case m.help:
+			m.closeHelp()
+			return nil
+		default:
+			return m.backKey("")
+		}
+	}
+	if m.asking != nil {
+		return m.clickedPicker(x, y)
+	}
+	if m.help && m.hits.helpDocsRect.contains(x, y) {
+		m.closeHelp()
+		return m.openDocs("")
+	}
+	return nil
+}
+
+func (m *model) clickedPicker(x, y int) tea.Cmd {
+	p, ok := m.asking.part.(*terminal.Picker)
+	if !ok {
+		return nil
+	}
+	for _, hit := range m.hits.pickerRects {
+		if !hit.box.contains(x, y) {
+			continue
+		}
+		if p.PickVisible(hit.row) {
+			return m.answer(tea.KeyPressMsg{Code: tea.KeyEnter})
+		}
+		return nil
+	}
+	return nil
+}
+
+func (m *model) clickSubTab(index int) tea.Cmd {
+	switch m.tab {
+	case appsTab:
+		if index >= 0 && index < len(appSubTabNames) {
+			m.appTab = appSubTab(index)
+			m.resetAction()
+			return m.askTabData()
+		}
+	case serversTab:
+		if index >= 0 && index < len(serverSubTabNames) {
+			m.serverTab = serverSubTab(index)
+			m.resetAction()
+			return m.askTabData()
+		}
+	}
 	return nil
 }
 
 func (m *model) selectMasterTarget(target rowTarget) tea.Cmd {
 	m.focusDetail = false
-	m.actionIdx = 0
+	m.resetAction()
 	switch target.kind {
 	case rowApp:
 		if target.app != m.selected {
@@ -214,26 +226,30 @@ func (m *model) selectMasterTarget(target rowTarget) tea.Cmd {
 }
 
 func (m *model) wheeled(msg tea.MouseWheelMsg) tea.Cmd {
-	var up bool
-	switch msg.Button {
-	case tea.MouseWheelUp:
-		up = true
-	case tea.MouseWheelDown:
-		up = false
-	default:
+	if msg.Button != tea.MouseWheelUp && msg.Button != tea.MouseWheelDown {
 		return nil
 	}
+	up := msg.Button == tea.MouseWheelUp
 
 	if m.asking != nil {
-		if _, ok := m.asking.part.(*terminal.Picker); ok {
-			if up {
-				return m.answer(tea.KeyPressMsg{Code: tea.KeyUp})
-			}
-			return m.answer(tea.KeyPressMsg{Code: tea.KeyDown})
+		if !m.overlayVisible() {
+			return nil
 		}
-		return nil
+		if _, ok := m.asking.part.(*terminal.Picker); !ok {
+			return nil
+		}
+		code := tea.KeyDown
+		if up {
+			code = tea.KeyUp
+		}
+		return m.answer(tea.KeyPressMsg{Code: code})
 	}
 	if m.help {
+		delta := 3
+		if up {
+			delta = -3
+		}
+		m.helpScroll = min(max(m.helpScroll+delta, 0), m.helpMax)
 		return nil
 	}
 	if m.shown() {

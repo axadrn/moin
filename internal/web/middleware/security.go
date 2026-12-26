@@ -3,7 +3,9 @@ package middleware
 import (
 	"crypto/rand"
 	"crypto/subtle"
+	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"sync"
 
@@ -36,8 +38,8 @@ func NewSecurity(host, bootToken, sessionToken, csrfToken string) *Security {
 
 func (s *Security) Protect(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Host != s.host {
-			http.Error(w, "forbidden", http.StatusForbidden)
+		if !isLoopbackHost(s.host) || r.Host != s.host {
+			http.Error(w, "open this page from the local address printed in your terminal", http.StatusForbidden)
 			return
 		}
 		nonce := rand.Text()
@@ -45,12 +47,15 @@ func (s *Security) Protect(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Permissions-Policy", "geolocation=(), microphone=(), camera=(), payment=(), usb=(), magnetometer=()")
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 		w.Header().Set("Cache-Control", "no-store")
 		ctx := templ.WithNonce(r.Context(), nonce)
 
 		if r.Method == http.MethodGet && r.URL.Path == "/" && r.URL.Query().Has("token") {
-			if !s.consumeBootToken(r.URL.Query().Get("token")) {
-				http.Error(w, "forbidden", http.StatusForbidden)
+			tokens := r.URL.Query()["token"]
+			if len(tokens) != 1 || !s.consumeBootToken(tokens[0]) {
+				http.Error(w, "this link is not valid or was already used", http.StatusForbidden)
 				return
 			}
 			http.SetCookie(w, &http.Cookie{
@@ -64,27 +69,38 @@ func (s *Security) Protect(next http.Handler) http.Handler {
 			return
 		}
 
-		cookie, err := r.Cookie(CookieName)
-		if err != nil || subtle.ConstantTimeCompare([]byte(cookie.Value), []byte(s.sessionToken)) != 1 {
-			http.Error(w, "forbidden", http.StatusForbidden)
+		if !s.hasValidSession(r) {
+			http.Error(w, "open the link from your terminal first", http.StatusForbidden)
 			return
 		}
 
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
-			if !s.checkPOST(r) {
-				http.Error(w, "forbidden", http.StatusForbidden)
-				return
-			}
+		if !s.hasAllowedOrigin(r) {
+			http.Error(w, "request blocked; reload the page and try again", http.StatusForbidden)
+			return
+		}
+
+		if !isSafeMethod(r.Method) && !s.checkPOST(r) {
+			http.Error(w, "request blocked; reload the page and try again", http.StatusForbidden)
+			return
 		}
 
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
 }
 
+func isLoopbackHost(hostPort string) bool {
+	host, port, err := net.SplitHostPort(hostPort)
+	if err != nil || port == "" {
+		return false
+	}
+	addr, err := netip.ParseAddr(host)
+	return err == nil && addr.IsLoopback()
+}
+
 func (s *Security) consumeBootToken(given string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.bootUsed {
+	if s.bootUsed || s.bootToken == "" || s.sessionToken == "" {
 		return false
 	}
 	if subtle.ConstantTimeCompare([]byte(given), []byte(s.bootToken)) != 1 {
@@ -94,15 +110,45 @@ func (s *Security) consumeBootToken(given string) bool {
 	return true
 }
 
+func (s *Security) hasValidSession(r *http.Request) bool {
+	if s.sessionToken == "" {
+		return false
+	}
+	cookies := r.CookiesNamed(CookieName)
+	if len(cookies) != 1 {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(cookies[0].Value), []byte(s.sessionToken)) == 1
+}
+
+func (s *Security) hasAllowedOrigin(r *http.Request) bool {
+	expectedOrigin := "http://" + s.host
+	for _, origin := range r.Header.Values("Origin") {
+		if origin != expectedOrigin {
+			return false
+		}
+	}
+	return true
+}
+
+func isSafeMethod(method string) bool {
+	return method == http.MethodGet || method == http.MethodHead
+}
+
 func (s *Security) checkPOST(r *http.Request) bool {
-	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
+	if s.csrfToken == "" {
 		return false
 	}
-	if origin := r.Header.Get("Origin"); origin != "" && origin != "http://"+s.host {
+	for _, site := range r.Header.Values("Sec-Fetch-Site") {
+		if site != "same-origin" {
+			return false
+		}
+	}
+	tokens := r.Header.Values(CSRFHeader)
+	if len(tokens) != 1 {
 		return false
 	}
-	given := r.Header.Get(CSRFHeader)
-	return subtle.ConstantTimeCompare([]byte(given), []byte(s.csrfToken)) == 1
+	return subtle.ConstantTimeCompare([]byte(tokens[0]), []byte(s.csrfToken)) == 1
 }
 
 func contentSecurityPolicy(nonce string) string {
@@ -113,6 +159,7 @@ func contentSecurityPolicy(nonce string) string {
 		"img-src 'self' data:",
 		"font-src 'self' data:",
 		"connect-src 'self'",
+		"object-src 'none'",
 		"frame-ancestors 'none'",
 		"base-uri 'self'",
 		"form-action 'self'",

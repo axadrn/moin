@@ -15,7 +15,12 @@ type StatProps struct {
 templ Stat(p StatProps) {
 	<div class="moin-stat">
 		<span class="moin-stat-label">{ p.Label }</span>
-		<span class="moin-stat-value moin-digits">{ p.Value }<small>{ p.Of }</small></span>
+		<span class="moin-stat-value moin-digits">
+			{ p.Value }
+			if p.Of != "" {
+				<small>{ p.Of }</small>
+			}
+		</span>
 		if templ.GetChildren(ctx) != nil {
 			<div class="moin-stat-note">
 				{ children... }

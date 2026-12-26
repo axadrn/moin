@@ -16,10 +16,10 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var registryThing = Thing{Name: "registry", Does: "Logins to registries for private images", Actions: []Action{
-	{Reads: true, Does: "The registries it is logged in to for private images", Flags: []Flag{flagServer, flagJSON}, Run: registry},
-	{Name: "add", Args: "<registry> <user>", Asks: []Ask{{"Which registry?", "ghcr.io"}, {"Which user at the registry?", ""}}, Needs: []string{"server"}, Does: "Log it in. The token is asked", Flags: []Flag{flagServer}, Run: setRegistry},
-	{Name: "rm", Args: "<registry>", Asks: []Ask{{"Which registry?", ""}}, Needs: []string{"server"}, Confirm: "simple", Does: "Log it out", Flags: []Flag{flagServer, flagYes}, Run: removeRegistry},
+var registryThing = Thing{Name: "registry", Does: "Container registry logins for private images", Actions: []Action{
+	{Reads: true, Does: "List container registries each server is logged into", Flags: []Flag{flagServer, flagJSON}, Run: registry},
+	{Name: "add", Args: "<registry> <user>", Asks: []Ask{{"Which registry?", "ghcr.io"}, {"Which user at the registry?", ""}}, Needs: []string{"server"}, Does: "Log a server into a container registry (token is asked or read from stdin)", Flags: []Flag{flagServer}, Run: setRegistry},
+	{Name: "rm", Args: "<registry>", Asks: []Ask{{"Which registry?", ""}}, Needs: []string{"server"}, Confirm: "simple", Does: "Log a server out of a container registry", Flags: []Flag{flagServer, flagYes}, Run: removeRegistry},
 }}
 
 func registry(ctx context.Context, c *Call) error {
@@ -85,7 +85,7 @@ func removeRegistry(ctx context.Context, c *Call) error {
 	if err := confirm(ctx, c.Yes(), fmt.Sprintf("Log %s out of %s? It can no longer pull private images from it.", server, name)); err != nil {
 		return err
 	}
-	if _, err := sshOutput(ctx, server, hereLine("registry", "rm", name), nil); err != nil {
+	if _, err := sshOutput(ctx, server, onServerLine("registry", "rm", name), nil); err != nil {
 		return err
 	}
 	done(stdout, "%s is logged out of %s", server, name)
@@ -155,25 +155,25 @@ func startFollowImage(ctx context.Context, server, app, image string, stdout io.
 	return nil
 }
 
-func hereRegistry(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
+func onServerRegistry(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	switch {
 	case len(args) == 0:
-		list, err := daemon.RegistriesHere()
+		list, err := daemon.RegistriesOnServer()
 		return respond(stdout, list, err)
 	case len(args) == 1 && args[0] == "set":
 		var login daemon.Registry
-		if err := json.NewDecoder(stdin).Decode(&login); err != nil {
+		if err := json.NewDecoder(io.LimitReader(stdin, 64<<10)).Decode(&login); err != nil {
 			return fmt.Errorf("read the login: %w", err)
 		}
-		return daemon.SetRegistryHere(ctx, login)
+		return daemon.SetRegistryOnServer(ctx, login)
 	case len(args) == 2 && args[0] == "rm":
-		return daemon.RemoveRegistryHere(ctx, args[1])
+		return daemon.RemoveRegistryOnServer(ctx, args[1])
 	case len(args) == 2 && args[0] == "pull":
-		pulled, err := daemon.PullHere(ctx, args[1])
+		pulled, err := daemon.PullOnServer(ctx, args[1])
 		return respond(stdout, pulled, err)
 	case len(args) == 2 && args[0] == "digest":
-		digest, err := daemon.DigestHere(ctx, args[1])
+		digest, err := daemon.DigestOnServer(ctx, args[1])
 		return respond(stdout, digest, err)
 	}
-	return usageError("usage: here registry [set | rm <registry> | pull <image> | digest <image>]")
+	return usageError("usage: on-server registry [set | rm <registry> | pull <image> | digest <image>]")
 }

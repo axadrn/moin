@@ -56,7 +56,7 @@
     --fast: 120ms;
     --ease: cubic-bezier(0.2, 0, 0, 1);
 
-    --focus: 0 0 0 3px color-mix(in oklab, var(--ring) 30%, transparent);
+    --focus: 0 0 0 2px var(--ring);
 
     --hover: color-mix(in oklab, var(--foreground) 6%, transparent);
     --active: color-mix(in oklab, var(--foreground) 10%, transparent);
@@ -76,7 +76,7 @@
 
     --primary: light-dark(#1c1b18, #eae7df);
     --primary-foreground: light-dark(#fbfaf6, #141413);
-    --ring: light-dark(rgb(28 27 24 / 35%), rgb(234 231 223 / 35%));
+    --ring: light-dark(#6b685f, #9a968b);
 
     --live: light-dark(#2f7d4c, #63b57f);
     --running: light-dark(#a66d1f, #d9a441);
@@ -93,17 +93,9 @@
     --code-function: light-dark(#246b5c, #6eb8a6);
     --code-number: light-dark(#8a5a14, #d4b06a);
 
-    --chart-base: var(--foreground);
-    --chart-1: var(--chart-base);
-    --chart-2: color-mix(in oklab, var(--chart-base) 72%, var(--card));
-    --chart-3: color-mix(in oklab, var(--chart-base) 50%, var(--card));
-    --chart-4: color-mix(in oklab, var(--chart-base) 30%, var(--card));
-    --chart-5: color-mix(in oklab, var(--chart-base) 16%, var(--card));
-
     --menu: var(--popover);
     --menu-foreground: var(--popover-foreground);
     --menu-lit: color-mix(in oklab, currentColor 6%, transparent);
-    --menu-blur: none;
 
     --muted-raised: light-dark(#dfdace, #33312d);
     --dim: light-dark(rgb(28 27 24 / 28%), rgb(0 0 0 / 50%));

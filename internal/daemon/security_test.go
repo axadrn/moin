@@ -3,13 +3,19 @@ package daemon
 import (
 	"context"
 	"encoding/base64"
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func TestFirewallRules(t *testing.T) {
+	useSSHConfig(t, "", nil)
 	if rules := firewallRules(SecurityConfig{}, true); rules != "" {
 		t.Fatalf("nothing closed, but rules:\n%s", rules)
 	}
@@ -64,6 +70,151 @@ func TestFirewallRules(t *testing.T) {
 	}
 }
 
+func useSSHConfig(t *testing.T, main string, dropIns map[string]string) {
+	t.Helper()
+	dir := t.TempDir()
+	oldFile, oldDir, oldProbe := sshdConfigFile, sshdConfigDir, probeSystemSSH
+	sshdConfigFile = filepath.Join(dir, "sshd_config")
+	sshdConfigDir = filepath.Join(dir, "sshd_config.d")
+	probeSystemSSH = false
+	t.Cleanup(func() { sshdConfigFile, sshdConfigDir, probeSystemSSH = oldFile, oldDir, oldProbe })
+	if main != "" {
+		if err := os.WriteFile(sshdConfigFile, []byte(main), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(dropIns) > 0 {
+		if err := os.MkdirAll(sshdConfigDir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		for name, content := range dropIns {
+			if err := os.WriteFile(filepath.Join(sshdConfigDir, name), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+func useProcNetTCP(t *testing.T, lines string) {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "tcp")
+	if err := os.WriteFile(file, []byte(lines), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := procNetTCPFiles
+	procNetTCPFiles = []string{file}
+	t.Cleanup(func() { procNetTCPFiles = old })
+}
+
+func TestFirewallRulesAllowDHCPv6(t *testing.T) {
+	useSSHConfig(t, "", nil)
+	rules := firewallRules(SecurityConfig{Firewall: true}, true)
+	want := "ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept"
+	if !strings.Contains(rules, want) {
+		t.Fatalf("firewall rules miss DHCPv6 rule %q:\n%s", want, rules)
+	}
+}
+
+func TestSSHPortsDefaultAndCustom(t *testing.T) {
+	useSSHConfig(t, "", nil)
+	if got := sshPorts(); !slices.Equal(got, []int{22}) {
+		t.Fatalf("missing config sshPorts() = %v, want [22]", got)
+	}
+
+	useSSHConfig(t, "#Port 2222\nPort 0\nPort 70000\nPort nope\nMatch User ops\nPort 2223\n", nil)
+	if got := sshPorts(); !slices.Equal(got, []int{22}) {
+		t.Fatalf("commented/invalid/match sshPorts() = %v, want [22]", got)
+	}
+
+	useSSHConfig(t, "Port 2222\n", nil)
+	if got := sshPorts(); !slices.Equal(got, []int{2222}) {
+		t.Fatalf("custom sshPorts() = %v, want [2222]", got)
+	}
+
+	useSSHConfig(t, "Port=2222\n", map[string]string{
+		"10-extra.conf": "port 2200\nPort 2222\n",
+	})
+	if got := sshPorts(); !slices.Equal(got, []int{2200, 2222}) {
+		t.Fatalf("drop-in sshPorts() = %v, want [2200 2222]", got)
+	}
+}
+
+func TestFirewallRulesCustomSSHPort(t *testing.T) {
+	useSSHConfig(t, "Port 2222\n", nil)
+
+	if got := openPorts(SecurityConfig{Firewall: true}, false); !slices.Equal(got, []string{"2222/tcp", "41641/udp"}) {
+		t.Fatalf("openPorts = %v, want [2222/tcp 41641/udp]", got)
+	}
+
+	sshOnly := firewallRules(SecurityConfig{SSHOnTailscale: true}, false)
+	if !strings.Contains(sshOnly, `iifname != "tailscale0" tcp dport 2222 drop`) || strings.Contains(sshOnly, "dport 22 ") {
+		t.Fatalf("ssh-only rules wrong for custom port:\n%s", sshOnly)
+	}
+
+	publicFW := firewallRules(SecurityConfig{Firewall: true}, false)
+	if !strings.Contains(publicFW, "\t\ttcp dport 2222 accept") || strings.Contains(publicFW, "tcp dport 22 accept") {
+		t.Fatalf("public firewall rules wrong for custom port:\n%s", publicFW)
+	}
+
+	tailnetFW := firewallRules(SecurityConfig{Firewall: true, SSHOnTailscale: true}, false)
+	if strings.Contains(tailnetFW, "tcp dport 2222 accept") || strings.Contains(tailnetFW, "tcp dport 22 accept") {
+		t.Fatalf("tailnet firewall rules left SSH open:\n%s", tailnetFW)
+	}
+}
+
+func TestPublicSSHCustomPort(t *testing.T) {
+	fakeKernel(t)
+	useSSHConfig(t, "Port 2222\n", nil)
+	useProcNetTCP(t, "  sl  local_address rem_address   st\n   0: 00000000:08AE 00000000:0000 0A 00000000:00000000\n")
+
+	if !publicSSH(t.Context(), SecurityConfig{}) {
+		t.Fatal("publicSSH = false when sshd listens on custom port 2222")
+	}
+	if !publicSSH(t.Context(), SecurityConfig{SSHOnTailscale: true}) {
+		t.Fatal("publicSSH = false without loaded firewall table")
+	}
+	if err := setFirewall(t.Context(), fixedRules(firewallRules(SecurityConfig{SSHOnTailscale: true, Firewall: true}, false)), false); err != nil {
+		t.Fatal(err)
+	}
+	if publicSSH(t.Context(), SecurityConfig{SSHOnTailscale: true, Firewall: true}) {
+		t.Fatal("publicSSH = true even though firewall blocks custom port 2222")
+	}
+}
+
+func TestUnlockCustomSSHPort(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	if err := os.WriteFile(config, []byte("security:\n  ssh_on_tailscale: true\n  firewall: true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bin := fakeKernel(t)
+	useSSHConfig(t, "Port 2222\n", nil)
+	useProcNetTCP(t, "  sl  local_address rem_address   st\n   0: 00000000:08AE 00000000:0000 0A 00000000:00000000\n")
+
+	closed := firewallRules(SecurityConfig{SSHOnTailscale: true, Firewall: true}, false)
+	if err := setFirewall(t.Context(), fixedRules(closed), false); err != nil {
+		t.Fatal(err)
+	}
+	if err := unlockSSH(t.Context(), t.TempDir()); err != nil {
+		t.Fatalf("unlockSSH: %v", err)
+	}
+	table := readFile(filepath.Join(bin, "table"))
+	if !strings.Contains(table, "policy drop") || !strings.Contains(table, "\t\ttcp dport 2222 accept") || strings.Contains(table, "\t\ttcp dport 22 accept") {
+		t.Fatalf("unlock did not open custom port 2222:\n%s", table)
+	}
+	if log := readFile(filepath.Join(bin, "log")); strings.Contains(log, "systemctl enable --now ssh.service") {
+		t.Fatalf("unlock restarted sshd even though port 2222 is already listening:\n%s", log)
+	}
+
+	if err := os.WriteFile(config, []byte("security:\n  ssh_on_tailscale: true\ntypo: yes\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := unlockSSH(t.Context(), t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "Port 2222 is open now") {
+		t.Fatalf("unreadable config unlock err = %v, want Port 2222 message", err)
+	}
+}
+
 func fakeCommand(t *testing.T, name, script string) string {
 	t.Helper()
 	bin := t.TempDir()
@@ -105,9 +256,9 @@ up) echo "$*" > "$dir/up"; for arg; do case "$arg" in --auth-key=file:*) cat "${
 esac
 `)
 	key := "tskey-auth-secret"
-	tailnet, err := JoinTailnetHere(context.Background(), key, new(strings.Builder))
+	tailnet, err := JoinTailnetOnServer(context.Background(), key, new(strings.Builder))
 	if err != nil || tailnet != (Tailnet{IP: "100.64.0.7", Name: "prod.tail0000.ts.net"}) {
-		t.Fatalf("JoinTailnetHere = %+v, %v", tailnet, err)
+		t.Fatalf("JoinTailnetOnServer = %+v, %v", tailnet, err)
 	}
 	args, _ := os.ReadFile(filepath.Join(bin, "up"))
 	read, _ := os.ReadFile(filepath.Join(bin, "key"))
@@ -126,7 +277,7 @@ esac
 func TestSecureNeedsATailnetToCloseSSH(t *testing.T) {
 	t.Setenv("MOIN_CONFIG", filepath.Join(t.TempDir(), "config.yml"))
 	fakeCommand(t, "tailscale", `echo '{"BackendState":"NeedsLogin"}'`)
-	_, err := SecureHere(t.Context(), t.TempDir(), Secure{CloseSSH: true}, new(strings.Builder))
+	_, err := SecureOnServer(t.Context(), t.TempDir(), Secure{CloseSSH: true}, new(strings.Builder))
 	if err == nil || !strings.Contains(err.Error(), "no tailnet") {
 		t.Fatalf("err = %v", err)
 	}
@@ -142,6 +293,7 @@ func TestTokenLabel(t *testing.T) {
 
 func fakeFirewall(t *testing.T) string {
 	t.Helper()
+	useSSHConfig(t, "", nil)
 	file, unit := firewallFile, firewallUnitFile
 	firewallFile, firewallUnitFile = filepath.Join(t.TempDir(), "firewall.nft"), filepath.Join(t.TempDir(), "moin-firewall.service")
 	t.Cleanup(func() { firewallFile, firewallUnitFile = file, unit })
@@ -252,7 +404,7 @@ func TestSecureKeepsTheGuardWhenSavingFails(t *testing.T) {
 	os.Chmod(folder, 0o500)
 	t.Cleanup(func() { os.Chmod(folder, 0o700) })
 	bin := fakeFirewall(t)
-	if _, err := SecureHere(t.Context(), t.TempDir(), Secure{Firewall: true}, new(strings.Builder)); err == nil {
+	if _, err := SecureOnServer(t.Context(), t.TempDir(), Secure{Firewall: true}, new(strings.Builder)); err == nil {
 		t.Fatal("no error")
 	}
 	log := readFile(filepath.Join(bin, "log"))
@@ -290,18 +442,18 @@ func TestConfirmKeepsTheGuardUntilTheRulesAreLoaded(t *testing.T) {
 	dir := t.TempDir()
 	stopped := func() bool { return strings.Contains(readFile(filepath.Join(bin, "log")), "stop "+guardUnit) }
 	os.WriteFile(config, []byte("security:\n  ssh_on_tailscale: true\n  firewall: true\n"), 0o600)
-	if _, err := ConfirmHere(t.Context(), dir); err == nil || stopped() {
+	if _, err := ConfirmOnServer(t.Context(), dir); err == nil || stopped() {
 		t.Fatalf("rules not loaded: err %v, stopped %v", err, stopped())
 	}
 	os.WriteFile(config, []byte("security:\n  firewall: true\ntypo: yes\n"), 0o600)
-	if _, err := ConfirmHere(t.Context(), dir); err == nil || stopped() {
+	if _, err := ConfirmOnServer(t.Context(), dir); err == nil || stopped() {
 		t.Fatalf("a config that can't be read: err %v, stopped %v", err, stopped())
 	}
 	os.WriteFile(config, []byte("security:\n  ssh_on_tailscale: true\n  firewall: true\n"), 0o600)
 	if err := setFirewall(t.Context(), fixedRules(firewallRules(SecurityConfig{SSHOnTailscale: true, Firewall: true}, false)), false); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ConfirmHere(t.Context(), dir); err != nil || !stopped() {
+	if _, err := ConfirmOnServer(t.Context(), dir); err != nil || !stopped() {
 		t.Fatalf("rules loaded: err %v, stopped %v", err, stopped())
 	}
 }
@@ -341,5 +493,355 @@ func TestRoundReadsTheConfigAgain(t *testing.T) {
 	}
 	if table := readFile(filepath.Join(bin, "table")); !strings.Contains(table, "\t\ttcp dport 22 accept") {
 		t.Fatalf("the round closed port 22 from what it read before:\n%s", table)
+	}
+}
+
+func TestWaitTunnelRequiresCurrentRunningLogs(t *testing.T) {
+	oldWait, oldPoll := tunnelWait, tunnelPoll
+	tunnelWait, tunnelPoll = 40*time.Millisecond, 10*time.Millisecond
+	t.Cleanup(func() { tunnelWait, tunnelPoll = oldWait, oldPoll })
+
+	bin := fakeCommand(t, "docker", `dir=$(dirname "$0")
+case "$1" in
+inspect) cat "$dir/inspect" ;;
+logs)
+	echo "$*" >> "$dir/logs-args"
+	if [ "$2" = "--since" ] && [ -f "$dir/fresh-$3" ]; then
+		echo "INF Registered tunnel connection"
+	elif [ "$2" != "--since" ]; then
+		echo "INF Registered tunnel connection"
+	fi
+	;;
+esac
+`)
+
+	started := "2026-12-26T10:00:00.123456789Z"
+	if err := os.WriteFile(filepath.Join(bin, "inspect"), []byte("false "+started+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := waitTunnel(context.Background()); err == nil {
+		t.Fatal("stopped tunnel with old logs counted as connected")
+	}
+
+	if err := os.WriteFile(filepath.Join(bin, "inspect"), []byte("true "+started+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := waitTunnel(context.Background()); err == nil {
+		t.Fatal("running tunnel with only pre-start logs counted as connected")
+	}
+	args := readFile(filepath.Join(bin, "logs-args"))
+	if !strings.Contains(args, "logs --since "+started+" "+tunnelName) {
+		t.Fatalf("docker logs args = %q, want --since %s", args, started)
+	}
+
+	if err := os.WriteFile(filepath.Join(bin, "fresh-"+started), []byte("ok"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := waitTunnel(context.Background()); err != nil {
+		t.Fatalf("running tunnel with fresh logs failed: %v", err)
+	}
+}
+
+func TestSecureTunnelLockAndCanceledRollback(t *testing.T) {
+	oldWait, oldPoll := tunnelWait, tunnelPoll
+	tunnelWait, tunnelPoll = 5*time.Second, 20*time.Millisecond
+	t.Cleanup(func() { tunnelWait, tunnelPoll = oldWait, oldPoll })
+
+	dir := t.TempDir()
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	bin := fakeFirewall(t)
+	token := base64.StdEncoding.EncodeToString([]byte(`{"t":"tunnel-id"}`))
+	docker := `#!/bin/sh
+dir=$(dirname "$0")
+echo "docker $*" >> "$dir/docker.log"
+case "$1" in
+inspect)
+	case "$*" in
+	*StartedAt*)
+		if [ ! -f "$dir/signaled" ]; then
+			touch "$dir/signaled"
+			echo x > "$dir/waiting.fifo"
+		fi
+		[ -f "$dir/running" ] || exit 1
+		echo "true 2026-12-26T10:00:00Z"
+		;;
+	*)
+		[ -f "$dir/running" ] || exit 1
+		cat "$dir/running"
+		;;
+	esac
+	;;
+run)
+	echo "true ` + tunnelImage + ` ` + tokenLabel(token) + `" > "$dir/running"
+	;;
+rm)
+	rm -f "$dir/running"
+	;;
+logs)
+	exit 0
+	;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(bin, "docker"), []byte(docker), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	fifo := filepath.Join(bin, "waiting.fifo")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pipe, err := os.OpenFile(fifo, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pipe.Close()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	lockHeld := make(chan bool, 1)
+	go func() {
+		var buf [1]byte
+		_, _ = pipe.Read(buf[:])
+		unlock, ok := tryFileLock(newApps(dir).lockFile(".tunnel"))
+		if ok {
+			unlock()
+		}
+		lockHeld <- !ok
+		cancel()
+	}()
+
+	_, err = SecureOnServer(ctx, dir, Secure{TunnelToken: token}, io.Discard)
+	_, _ = pipe.Write([]byte("e"))
+	held := <-lockHeld
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if !held {
+		t.Fatal("SecureOnServer did not hold tunnel lock during waitTunnel")
+	}
+	if unlock, ok := tryFileLock(newApps(dir).lockFile(".tunnel")); !ok {
+		t.Fatal("tunnel lock was not released after rollback")
+	} else {
+		unlock()
+	}
+	if _, statErr := os.Stat(filepath.Join(bin, "running")); !os.IsNotExist(statErr) {
+		t.Fatalf("unsaved tunnel container still running after canceled rollback:\n%s", readFile(filepath.Join(bin, "docker.log")))
+	}
+	if log := readFile(filepath.Join(bin, "docker.log")); !strings.Contains(log, "docker rm -f "+tunnelName) {
+		t.Fatalf("rollback did not remove tunnel container:\n%s", log)
+	}
+}
+
+func TestSyncTunnelHoldsLockAndRereadsConfig(t *testing.T) {
+	dir := t.TempDir()
+	config := filepath.Join(t.TempDir(), "config.yml")
+	t.Setenv("MOIN_CONFIG", config)
+	if err := os.WriteFile(config, []byte("security:\n  firewall: true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	token := base64.StdEncoding.EncodeToString([]byte(`{"t":"tunnel-id"}`))
+	bin := fakeCommand(t, "docker", `dir=$(dirname "$0")
+case "$1" in
+inspect)
+	echo "true `+tunnelImage+` `+tokenLabel(token)+`"
+	echo x > "$dir/entered.fifo"
+	read -r _ < "$dir/release.fifo"
+	;;
+rm) echo "$*" >> "$dir/rm" ;;
+run) echo "$*" >> "$dir/run" ;;
+esac
+`)
+	entered := filepath.Join(bin, "entered.fifo")
+	release := filepath.Join(bin, "release.fifo")
+	for _, path := range []string{entered, release} {
+		if err := syscall.Mkfifo(path, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	enteredPipe, err := os.OpenFile(entered, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer enteredPipe.Close()
+	releasePipe, err := os.OpenFile(release, os.O_RDWR, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer releasePipe.Close()
+
+	s := &security{apps: newApps(dir), config: SecurityConfig{Firewall: true}}
+	unlock, err := fileLock(s.tunnelLockFile())
+	if err != nil {
+		t.Fatal(err)
+	}
+	syncErr := make(chan error, 1)
+	go func() {
+		err := s.syncTunnel(t.Context())
+		syncErr <- err
+		_, _ = enteredPipe.Write([]byte("e"))
+	}()
+
+	if err := os.WriteFile(config, []byte("security:\n  firewall: true\n  tunnel_token: "+token+"\n"), 0o600); err != nil {
+		unlock()
+		t.Fatal(err)
+	}
+	unlock()
+
+	var buf [1]byte
+	if _, err := enteredPipe.Read(buf[:]); err != nil {
+		t.Fatal(err)
+	}
+	if buf[0] != 'x' {
+		t.Fatalf("syncTunnel exited before docker inspect: %v", <-syncErr)
+	}
+	if other, ok := tryFileLock(s.tunnelLockFile()); ok {
+		other()
+		t.Error("syncTunnel did not hold tunnel lock during ensureTunnel")
+	}
+	if _, err := releasePipe.Write([]byte("x\n")); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-syncErr; err != nil {
+		t.Fatalf("syncTunnel: %v", err)
+	}
+	if rm := readFile(filepath.Join(bin, "rm")); rm != "" {
+		t.Fatalf("syncTunnel removed new tunnel using stale config: %s", rm)
+	}
+}
+
+func TestParseSSHPortsQuotesListenAddressAndSocket(t *testing.T) {
+	got := parseSSHPorts("Port \"2222\"\nListenAddress 0.0.0.0:2223\nListenAddress [::]:2224\nMatch User root\nPort 9999\n")
+	if !slices.Equal(got, []int{2222, 2223, 2224}) {
+		t.Fatalf("parseSSHPorts = %v, want [2222 2223 2224]", got)
+	}
+	sock := parseSocketSSHPorts("[::]:2225 0.0.0.0:2226 2227 (Stream)")
+	if !slices.Equal(sock, []int{2225, 2226, 2227}) {
+		t.Fatalf("parseSocketSSHPorts = %v, want [2225 2226 2227]", sock)
+	}
+}
+
+func TestEnsureTunnelHardeningAndImageParity(t *testing.T) {
+	composeTunnel, err := os.ReadFile(filepath.Join("..", "..", "cloud", "deploy", "compose.tunnel.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(composeTunnel), "image: "+tunnelImage) {
+		t.Fatalf("cloud/deploy/compose.tunnel.yml does not match tunnelImage %q", tunnelImage)
+	}
+
+	bin := fakeCommand(t, "docker", `dir=$(dirname "$0")
+case "$1" in
+inspect) exit 1 ;;
+run) echo "$*" > "$dir/run" ;;
+esac
+`)
+	s := &security{apps: newApps(t.TempDir())}
+	token := base64.StdEncoding.EncodeToString([]byte(`{"t":"tunnel-id"}`))
+	if err := s.ensureTunnel(t.Context(), token); err != nil {
+		t.Fatalf("ensureTunnel: %v", err)
+	}
+	got := readFile(filepath.Join(bin, "run"))
+	for _, want := range []string{
+		"--read-only",
+		"--cap-drop ALL",
+		"--security-opt no-new-privileges:true",
+		tunnelImage,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("ensureTunnel docker run missing %q: %s", want, got)
+		}
+	}
+}
+
+func TestSSHPortsIgnoresInactiveSocket(t *testing.T) {
+	cases := []struct {
+		name   string
+		output string
+		want   []int
+	}{
+		{
+			name:   "inactive socket does not add port 22",
+			output: "Listen=[::]:22 (Stream)\nActiveState=inactive\n",
+			want:   []int{2222},
+		},
+		{
+			name:   "active socket adds port 22",
+			output: "Listen=[::]:22 (Stream)\nActiveState=active\n",
+			want:   []int{22, 2222},
+		},
+		{
+			name:   "active socket with multiple listen lines",
+			output: "ActiveState=active\nListen=[::]:2225 (Stream)\nListen=0.0.0.0:2226 (Stream)\n",
+			want:   []int{2222, 2225, 2226},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			useSSHConfig(t, "Port 2222\n", nil)
+			probeSystemSSH = true
+			fakeCommand(t, "sshd", "exit 1\n")
+			fakeCommand(t, "systemctl", `case "$*" in
+"show -p ActiveState -p Listen ssh.socket")
+	printf '%s' '`+tc.output+`'
+	;;
+*)
+	echo "unexpected systemctl call: $*" >&2
+	exit 1
+	;;
+esac
+`)
+			if got := sshPorts(); !slices.Equal(got, tc.want) {
+				t.Fatalf("sshPorts() = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestOutsidePortsRangesAndSingle(t *testing.T) {
+	cases := []struct {
+		name  string
+		input string
+		want  []string
+	}{
+		{
+			name:  "contiguous host port range stays single entry",
+			input: "0.0.0.0:8000-8002->8000-8002/tcp",
+			want:  []string{"8000-8002/tcp"},
+		},
+		{
+			name:  "equal range collapses to single port",
+			input: "0.0.0.0:8000-8000->8000-8000/tcp",
+			want:  []string{"8000/tcp"},
+		},
+		{
+			name:  "mixed ipv4 ipv6 ranges single loopback and exposed",
+			input: "0.0.0.0:8000-8002->8000-8002/tcp, [::]:8000-8002->8000-8002/tcp, 0.0.0.0:9000->9000/tcp, 127.0.0.1:5432->5432/tcp, [::1]:8000-8002->8000-8002/tcp, 3000/tcp",
+			want:  []string{"8000-8002/tcp", "9000/tcp"},
+		},
+		{
+			name:  "single tcp and udp ports",
+			input: "0.0.0.0:5353->5353/udp, 0.0.0.0:8080->80/tcp",
+			want:  []string{"5353/udp", "8080/tcp"},
+		},
+		{
+			name:  "wide webrtc range stays single entry under cloud limit",
+			input: "0.0.0.0:10000-10059->10000-10059/udp, [::]:10000-10059->10000-10059/udp",
+			want:  []string{"10000-10059/udp"},
+		},
+		{
+			name:  "reversed range ignored",
+			input: "0.0.0.0:8005-8000->8005-8000/tcp",
+			want:  []string{},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := outsidePorts(tc.input); !slices.Equal(got, tc.want) {
+				t.Fatalf("outsidePorts(%q) = %v, want %v", tc.input, got, tc.want)
+			}
+		})
 	}
 }

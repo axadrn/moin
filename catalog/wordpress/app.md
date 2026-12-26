@@ -10,4 +10,4 @@ database: mysql
 logo: https://github.com/WordPress/WordPress/blob/HEAD/wp-admin/images/wordpress-logo.svg
 ---
 
-Pages, a blog and thousands of themes and plugins. The first visit sets up the site and its admin. Uploads, themes and plugins stay in data on your server.
+Pages, a blog and thousands of themes and plugins. The first visit sets up the site and its admin. Turn on `moin backup files on` so your uploads, themes and plugins in `./data/html` are backed up too.

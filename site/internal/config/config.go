@@ -24,7 +24,7 @@ type RenderConfig struct {
 func Load() (*Config, error) {
 	cfg := &Config{
 		RenderConfig: RenderConfig{
-			AppURL:         env("APP_URL", ""),
+			AppURL:         strings.TrimRight(env("APP_URL", ""), "/"),
 			UmamiWebsiteID: env("UMAMI_WEBSITE_ID", ""),
 			UmamiHost:      env("UMAMI_HOST", ""),
 		},
@@ -40,6 +40,9 @@ func Load() (*Config, error) {
 	}
 	if !absoluteURL(cfg.AppURL) {
 		errs = append(errs, errors.New("APP_URL must be an absolute HTTP or HTTPS URL"))
+	}
+	if cfg.UmamiHost != "" && !bareHost(cfg.UmamiHost) {
+		errs = append(errs, errors.New("UMAMI_HOST must be a bare host name without a scheme or path"))
 	}
 	if port, err := strconv.Atoi(cfg.Port); err != nil || port < 1 || port > 65535 {
 		errs = append(errs, errors.New("PORT must be a number between 1 and 65535"))
@@ -60,4 +63,12 @@ func env(key, fallback string) string {
 func absoluteURL(value string) bool {
 	parsed, err := url.Parse(value)
 	return err == nil && parsed.Host != "" && (parsed.Scheme == "http" || parsed.Scheme == "https")
+}
+
+func bareHost(value string) bool {
+	if strings.Contains(value, "://") || strings.ContainsAny(value, "/?#@\\; \t\r\n") {
+		return false
+	}
+	parsed, err := url.Parse("https://" + value)
+	return err == nil && parsed.Host == value && parsed.Hostname() != "" && parsed.Path == "" && parsed.User == nil
 }

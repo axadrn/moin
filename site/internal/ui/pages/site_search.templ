@@ -4,72 +4,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
-	"github.com/axadrn/moin/site/internal/model"
 	"github.com/axadrn/moin/site/internal/ui/layouts"
 )
-
-type SiteHit struct {
-	Title string
-	Where string
-	Href  string
-}
-
-func FindSite(groups []model.DocGroup, apps []model.CatalogEntry, query string, limit int) []SiteHit {
-	if strings.TrimSpace(query) == "" {
-		var out []SiteHit
-		if len(groups) > 0 {
-			out = FindDocs(groups[:1], "", 0)
-		}
-		return append(out, SiteHit{Title: "Catalog", Where: "Open source apps you deploy with one command", Href: "/catalog"})
-	}
-	var out []SiteHit
-	for _, app := range apps {
-		if matches(query, app.Name) {
-			out = append(out, SiteHit{Title: app.Name, Where: "Catalog", Href: "/catalog/" + app.Slug})
-		}
-	}
-	out = append(out, FindDocs(groups, query, limit)...)
-	return out[:min(len(out), limit)]
-}
-
-func FindDocs(groups []model.DocGroup, query string, limit int) []SiteHit {
-	var pages, sections []SiteHit
-	empty := strings.TrimSpace(query) == ""
-	for _, group := range groups {
-		for _, page := range group.Pages {
-			if empty && page.Hidden {
-				continue
-			}
-			if matches(query, page.Title) {
-				pages = append(pages, SiteHit{page.Title, group.Title, docsPageURL(page)})
-			}
-			if empty {
-				continue
-			}
-			for _, heading := range page.Headings {
-				if heading.Level == 2 && matches(query, heading.Text) {
-					sections = append(sections, SiteHit{heading.Text, page.Title, docsPageURL(page) + "#" + heading.ID})
-				}
-			}
-		}
-	}
-	hits := append(pages, sections...)
-	if strings.TrimSpace(query) == "" {
-		return hits
-	}
-	return hits[:min(len(hits), limit)]
-}
-
-func matches(query, text string) bool {
-	text = strings.ToLower(text)
-	for _, word := range strings.Fields(strings.ToLower(query)) {
-		if !strings.Contains(text, word) {
-			return false
-		}
-	}
-	return true
-}
 
 templ SiteSearchOptions(query string, hits []SiteHit) {
 	if len(hits) == 0 {
@@ -80,6 +18,7 @@ templ SiteSearchOptions(query string, hits []SiteHit) {
 			href={ templ.SafeURL(hit.Href) }
 			role="option"
 			aria-selected={ strconv.FormatBool(i == 0) }
+			data-query={ query }
 			class="moin-option"
 		>
 			<span class="moin-fill moin-truncate moin-strong">{ hit.Title }</span>
@@ -91,28 +30,34 @@ templ SiteSearchOptions(query string, hits []SiteHit) {
 templ SearchPage(query string, hits []SiteHit) {
 	@layouts.Home(layouts.SEOProps{
 		Title:       "Search",
-		Description: "Search the docs and the catalog of moin.",
+		Description: "Search docs and catalog for " + build.Name + ".",
 		Path:        "/search",
 		NoIndex:     true,
 	}) {
-		<main class="moin-page moin-narrow moin-content">
-			@components.Header(components.HeaderProps{Title: "Search"})
-			@components.Form(components.FormProps{Action: "/search", Search: true}) {
-				@components.Field(components.FieldProps{Label: "Search", HideLabel: true, Input: components.InputProps{ID: "search-q", Name: "q", Type: "search", Icon: "search", Value: query, Placeholder: "Search the docs and the catalog", Attrs: templ.Attributes{"autocomplete": "off", "spellcheck": "false"}}})
-			}
-			if strings.TrimSpace(query) != "" && len(hits) == 0 {
-				@components.Empty() {
-					Nothing found for “{ query }”.
-				}
-			} else {
-				@components.Card(components.CardProps{}) {
-					@components.List() {
-						for _, hit := range hits {
-							@components.Item(components.ItemProps{Href: hit.Href, Name: hit.Title, Note: hit.Where})
+		<main class="moin-page">
+			<section class="moin-band">
+				@components.BandHead(components.BandHeadProps{Page: true, Title: "Search", Line: "Search docs and catalog."})
+				<div class="moin-narrow moin-stack">
+					@components.Form(components.FormProps{Action: "/search", Search: true}) {
+						@components.Field(components.FieldProps{Label: "Search docs and catalog", HideLabel: true, Input: components.InputProps{ID: "search-q", Name: "q", Type: "search", Icon: "search", Value: query, Placeholder: "Search docs and catalog", Attrs: templ.Attributes{"autocomplete": "off", "spellcheck": "false"}}})
+					}
+					if strings.TrimSpace(query) != "" && len(hits) == 0 {
+						@components.Card(components.CardProps{}) {
+							@components.Empty() {
+								Nothing found for “{ query }”.
+							}
+						}
+					} else {
+						@components.Card(components.CardProps{}) {
+							@components.List() {
+								for _, hit := range hits {
+									@components.Item(components.ItemProps{Href: hit.Href, Name: hit.Title, Note: hit.Where})
+								}
+							}
 						}
 					}
-				}
-			}
+				</div>
+			</section>
 		</main>
 	}
 }

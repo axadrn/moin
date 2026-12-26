@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/axadrn/moin/internal/build"
@@ -14,13 +13,13 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var passwordThing = Thing{Name: "password", Does: "A password in front of an app", Actions: []Action{
-	{Reads: true, Does: "Which apps ask visitors for a password, and the user", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: password},
-	{Name: "set", Needs: []string{"app", "server"}, Does: "Ask every visitor for a password. It is asked or read from stdin", Flags: []Flag{
-		{"user", "<name>", "the user visitors type with the password; default " + daemon.PasswordUser},
+var passwordThing = Thing{Name: "password", Does: "Ask visitors for a password", Actions: []Action{
+	{Reads: true, Does: "Show which apps require a password and their username", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: password},
+	{Name: "set", Needs: []string{"app", "server"}, Does: "Require a password to visit the app (prompted or read from stdin)", Flags: []Flag{
+		{"user", "<name>", "username visitors enter with the password (default " + daemon.PasswordUser + ")"},
 		flagApp, flagServer,
 	}, Run: passwordSet},
-	{Name: "rm", Needs: []string{"app", "server"}, Confirm: "simple", Does: "Let everyone in again", Flags: []Flag{flagApp, flagServer, flagYes}, Run: passwordRm},
+	{Name: "rm", Needs: []string{"app", "server"}, Confirm: "simple", Does: "Remove password protection so anyone can visit", Flags: []Flag{flagApp, flagServer, flagYes}, Run: passwordRm},
 }}
 
 func password(ctx context.Context, c *Call) error {
@@ -68,19 +67,24 @@ type appPassword struct {
 
 func passwordSet(ctx context.Context, c *Call) error {
 	stdin, stdout := c.Stdin, c.Stdout
-	user := cmp.Or(c.Flag("user"), daemon.PasswordUser)
+	user := c.Flag("user")
 	app := c.App()
 	secret, err := readPassword(ctx, stdin, app)
 	if err != nil {
 		return err
 	}
+	args := []string{"password", "set", app}
+	if c.given("user") {
+		args = append(args, "--user", user)
+	}
 	return onApp(ctx, c, app, func(server string) error {
-		var result daemon.Result
-		if err := sshJSON(ctx, server, []string{"password", "set", app, "--user", user}, strings.NewReader(secret), &result); err != nil {
+		var result daemon.PasswordResult
+		if err := sshJSON(ctx, server, args, strings.NewReader(secret), &result); err != nil {
 			return err
 		}
-		done(stdout, "Saved. %s will ask every visitor for a password. The user is %s", app, user)
-		note(stdout, "Webhooks and API clients of "+app+" need it too, like https://"+user+":<password>@"+app+".example.com.")
+		savedUser := cmp.Or(result.User, user, daemon.PasswordUser)
+		done(stdout, "Saved. %s will ask every visitor for a password. The user is %s", app, savedUser)
+		note(stdout, "Webhooks and API clients of "+app+" need it too, like https://"+savedUser+":<password>@"+app+".example.com.")
 		hint(stdout, "Restart "+app+" to apply:", build.Name+" app restart --app "+app+" --server "+server)
 		return nil
 	})
@@ -105,12 +109,18 @@ func passwordRm(ctx context.Context, c *Call) error {
 
 func readPassword(ctx context.Context, stdin io.Reader, app string) (string, error) {
 	if _, asks := onTerminal(ctx); !asks && !isTerminal(stdin) {
-		body, err := io.ReadAll(io.LimitReader(stdin, 4<<10))
-		secret := strings.TrimRight(string(body), "\r\n")
-		if err == nil && secret == "" {
-			err = fmt.Errorf("no password. Type it when %s asks, or pipe it in: `echo \"$PASSWORD\" | %s password set --app <app> --server <server>`", build.Name, build.Name)
+		body, err := io.ReadAll(io.LimitReader(stdin, 4<<10+1))
+		if err != nil {
+			return "", err
 		}
-		return secret, err
+		if len(body) > 4<<10 {
+			return "", errors.New("password is too long (more than 4 KB), nothing changed")
+		}
+		secret := strings.TrimRight(string(body), "\r\n")
+		if secret == "" {
+			return "", fmt.Errorf("no password. Type it when %s asks, or pipe it in: `echo \"$PASSWORD\" | %s password set --app <app> --server <server>`", build.Name, build.Name)
+		}
+		return secret, nil
 	}
 	var typed [2]string
 	for index, question := range []string{"Password for " + app + ":", "Once more:"} {
@@ -129,31 +139,34 @@ func readPassword(ctx context.Context, stdin io.Reader, app string) (string, err
 	return typed[0], nil
 }
 
-func herePassword(ctx context.Context, dir string, args []string, stdin io.Reader, stdout io.Writer) error {
+func onServerPassword(dir string, args []string, stdin io.Reader, stdout io.Writer) error {
 	switch {
 	case len(args) == 2 && args[0] == "show":
-		user, err := daemon.PasswordUserHere(dir, args[1])
+		user, err := daemon.PasswordUserOnServer(dir, args[1])
 		return respond(stdout, map[string]string{"user": user}, err)
 	case len(args) >= 2 && args[0] == "set":
-		flags := newHereFlags("here password set", "here password set <app> [--user name]")
+		flags := newOnServerFlags("on-server password set", "on-server password set <app> [--user name]")
 		user := flags.String("user", "", "the user")
-		app, err := hereApp(flags, args[1:])
+		app, err := onServerApp(flags, args[1:])
 		if err != nil {
 			return err
 		}
-		secret, err := io.ReadAll(io.LimitReader(stdin, 4<<10))
+		secret, err := io.ReadAll(io.LimitReader(stdin, 4<<10+1))
 		if err != nil {
 			return err
 		}
-		value, err := daemon.SetPasswordHere(ctx, dir, app, *user, strings.TrimRight(string(secret), "\r\n"), os.Stderr)
+		if len(secret) > 4<<10 {
+			return errors.New("password is too long (more than 4 KB), nothing changed")
+		}
+		value, err := daemon.SetPasswordOnServer(dir, app, *user, strings.TrimRight(string(secret), "\r\n"))
 		return respond(stdout, value, err)
 	case len(args) == 2 && args[0] == "rm":
-		app, err := hereApp(newHereFlags("here password rm", "here password rm <app>"), args[1:])
+		app, err := onServerApp(newOnServerFlags("on-server password rm", "on-server password rm <app>"), args[1:])
 		if err != nil {
 			return err
 		}
-		value, err := daemon.RemovePasswordHere(ctx, dir, app, os.Stderr)
+		value, err := daemon.RemovePasswordOnServer(dir, app)
 		return respond(stdout, value, err)
 	}
-	return usageError("usage: here password show|set|rm <app>")
+	return usageError("usage: on-server password show|set|rm <app>")
 }

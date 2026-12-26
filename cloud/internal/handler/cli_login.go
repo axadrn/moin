@@ -11,15 +11,9 @@ import (
 	"github.com/axadrn/moin/cloud/internal/ui/pages"
 )
 
-type cliLogin struct {
-	Secret string `json:"secret"`
-	Code   string `json:"code"`
-	URL    string `json:"url"`
-}
-
 func (c *Cloud) StartCLILogin(w http.ResponseWriter, r *http.Request) {
 	if !c.ipLimit.allow(clientIP(r), time.Now()) {
-		http.Error(w, "too many logins in a short time, wait 15 minutes", http.StatusTooManyRequests)
+		http.Error(w, "too many login attempts, wait 15 minutes", http.StatusTooManyRequests)
 		return
 	}
 	secret, code, err := c.store.NewCLILogin()
@@ -27,7 +21,11 @@ func (c *Cloud) StartCLILogin(w http.ResponseWriter, r *http.Request) {
 		renderError(w, "start a cli login", err)
 		return
 	}
-	writeJSON(w, http.StatusOK, cliLogin{Secret: secret, Code: code, URL: c.appURL + "/cli?" + url.Values{"code": {code}}.Encode()})
+	writeJSON(w, http.StatusOK, map[string]string{
+		"secret": secret,
+		"code":   code,
+		"url":    c.appURL + "/cli?" + url.Values{"code": {code}}.Encode(),
+	})
 }
 
 func (c *Cloud) FinishCLILogin(w http.ResponseWriter, r *http.Request) {
@@ -47,7 +45,7 @@ func (c *Cloud) FinishCLILogin(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, service.ErrWaiting):
 		w.WriteHeader(http.StatusAccepted)
 	case notFound(err):
-		http.Error(w, "this login ran out or was used: run the login again", http.StatusGone)
+		http.Error(w, "this login expired or was already used: start again", http.StatusGone)
 	case err != nil:
 		renderError(w, "finish a cli login", err)
 	default:
@@ -58,12 +56,21 @@ func (c *Cloud) FinishCLILogin(w http.ResponseWriter, r *http.Request) {
 func (c *Cloud) CLIPage(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	code := r.URL.Query().Get("code")
-	space, ok := c.signedIn(r)
+	space, ok, err := c.signedIn(r)
+	if err != nil {
+		renderError(w, "check session", err)
+		return
+	}
 	if !ok {
 		http.Redirect(w, r, "/login?"+url.Values{"next": {"/cli?" + url.Values{"code": {code}}.Encode()}}.Encode(), http.StatusSeeOther)
 		return
 	}
-	if !c.store.CLILoginWaits(code) {
+	waiting, err := c.store.CLILoginWaits(code)
+	if err != nil {
+		renderError(w, "check cli login", err)
+		return
+	}
+	if !waiting {
 		w.WriteHeader(http.StatusGone)
 		render(w, r, pages.CloudCLIExpired())
 		return
@@ -72,16 +79,20 @@ func (c *Cloud) CLIPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *Cloud) AllowCLI(w http.ResponseWriter, r *http.Request) {
-	space, ok := c.signedIn(r)
+	space, ok, err := c.signedIn(r)
+	if err != nil {
+		renderError(w, "check session", err)
+		return
+	}
 	if !ok || !c.sameOrigin(r) {
 		http.Error(w, "sign in first", http.StatusForbidden)
 		return
 	}
 	if !c.ipLimit.allow(clientIP(r), time.Now()) {
-		http.Error(w, "too many logins in a short time, wait 15 minutes", http.StatusTooManyRequests)
+		http.Error(w, "too many login attempts, wait 15 minutes", http.StatusTooManyRequests)
 		return
 	}
-	err := c.store.AllowCLILogin(r.PostFormValue("code"), space.Mail)
+	err = c.store.AllowCLILogin(r.PostFormValue("code"), space.Mail)
 	if notFound(err) {
 		w.WriteHeader(http.StatusGone)
 		render(w, r, pages.CloudCLIExpired())

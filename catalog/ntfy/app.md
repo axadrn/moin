@@ -10,4 +10,6 @@ database: sqlite
 logo: https://github.com/binwiederhier/ntfy/blob/HEAD/.github/images/logo.png
 ---
 
-Publish to a topic with a simple PUT and every phone and browser subscribed gets it. Great for scripts, backups and alerts. Its message cache is SQLite on your server.
+Send a message to a topic with one request and every phone and browser subscribed gets it. Great for scripts, backups and alerts. Its saved messages live in SQLite on your server.
+
+Topics are open to anyone by default. Put it behind `moin password set` or Tailscale, or turn on ntfy accounts: set `NTFY_AUTH_FILE` to `/var/cache/ntfy/user.db` and `NTFY_AUTH_DEFAULT_ACCESS` to `deny-all` with `moin env set`, run `moin app restart`, then add your user with `moin app exec --app ntfy --server <server> -- ntfy user add --role=admin you`.

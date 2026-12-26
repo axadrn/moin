@@ -27,11 +27,10 @@ import (
 const webhookSecret = "whsec_test"
 
 type fakeStripe struct {
-	mu        sync.Mutex
-	subs      map[string]map[string]any
-	checkout  url.Values
-	portal    url.Values
-	cancelled []string
+	mu       sync.Mutex
+	subs     map[string]map[string]any
+	checkout url.Values
+	portal   url.Values
 }
 
 func (f *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -46,11 +45,17 @@ func (f *fakeStripe) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == "POST" && r.URL.Path == "/v1/billing_portal/sessions":
 		f.portal = r.PostForm
 		w.Write([]byte(`{"url":"https://billing.stripe.test/p/` + r.PostForm.Get("customer") + `"}`))
+	case r.Method == "GET" && r.URL.Path == "/v1/subscriptions/search":
+		q := r.URL.Query().Get("query")
+		var list []map[string]any
+		for _, sub := range f.subs {
+			meta, _ := sub["metadata"].(map[string]string)
+			if q == `metadata["workspace_id"]:`+strconv.Quote(meta["workspace_id"]) {
+				list = append(list, sub)
+			}
+		}
+		json.NewEncoder(w).Encode(map[string]any{"data": list})
 	case r.Method == "GET" && f.subs[id] != nil:
-		json.NewEncoder(w).Encode(f.subs[id])
-	case r.Method == "DELETE" && f.subs[id] != nil:
-		f.cancelled = append(f.cancelled, id)
-		f.subs[id]["status"] = "canceled"
 		json.NewEncoder(w).Encode(f.subs[id])
 	default:
 		http.Error(w, `{"error":{"message":"No such thing"}}`, http.StatusNotFound)
@@ -85,7 +90,7 @@ func billingSite(t *testing.T) (*httptest.Server, *http.Client, *outbox, *fakeSt
 	mails := &outbox{}
 	server := httptest.NewUnstartedServer(nil)
 	appURL := "http://" + server.Listener.Addr().String()
-	cloud := handler.NewCloud(store, service.NewCloud(store, service.NewCounts(database), mails, appURL), mails, service.NewGitHub("", "", "", ""), appURL, false)
+	cloud := handler.NewCloud(store, service.NewCloud(store, service.NewCounts(database), mails), mails, service.NewGitHub("", "", "", ""), appURL, false)
 	cloud.Stripe = service.NewStripe(service.StripeSettings{
 		SecretKey: "sk_test", WebhookSecret: webhookSecret, API: stripeServer.URL,
 		Product: "prod_cloud", Monthly: "price_monthly", Yearly: "price_yearly",
@@ -169,6 +174,110 @@ func TestWebhookSignature(t *testing.T) {
 	}
 	if space, _ = store.Workspace(space.ID); space.Status != "trial" {
 		t.Errorf("a wrong signature changed the plan: %+v", space)
+	}
+}
+
+func TestStaleSubscriptionDeletedDoesNotEndNewerSubscription(t *testing.T) {
+	server, _, mails, fake, store, _ := billingSite(t)
+	space, err := store.SignIn("ada@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	firstEnd := time.Now().Add(30 * 24 * time.Hour).Truncate(time.Second).UTC()
+	secondEnd := time.Now().Add(365 * 24 * time.Hour).Truncate(time.Second).UTC()
+	fake.subscription("sub_old", "cus_1", "active", "price_monthly", "prod_cloud", space.ID, firstEnd)
+	if status := sendEvent(t, server, webhookSecret, "checkout.session.completed", map[string]any{"id": "cs_1", "customer": "cus_1", "subscription": "sub_old", "client_reference_id": space.ID}); status != http.StatusNoContent {
+		t.Fatalf("first checkout: %d", status)
+	}
+	fake.subscription("sub_new", "cus_1", "active", "price_yearly", "prod_cloud", space.ID, secondEnd)
+	if status := sendEvent(t, server, webhookSecret, "checkout.session.completed", map[string]any{"id": "cs_2", "customer": "cus_1", "subscription": "sub_new", "client_reference_id": space.ID}); status != http.StatusNoContent {
+		t.Fatalf("second checkout: %d", status)
+	}
+
+	sent := len(mails.sent)
+	fake.subscription("sub_old", "cus_1", "canceled", "price_monthly", "prod_cloud", space.ID, firstEnd)
+	if status := sendEvent(t, server, webhookSecret, "customer.subscription.deleted", map[string]any{"id": "sub_old"}); status != http.StatusNoContent {
+		t.Fatalf("stale deleted event: %d", status)
+	}
+
+	space, err = store.Workspace(space.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if space.Status != "paid" || space.StripeSubscription != "sub_new" || !space.PaidUntil.Equal(secondEnd) {
+		t.Fatalf("stale deleted webhook changed active subscription: %+v", space)
+	}
+	if len(mails.sent) != sent {
+		t.Fatalf("stale deleted webhook sent mail: %+v", mails.sent[sent:])
+	}
+}
+
+func TestDuplicateSubscriptionCancelSwitchesToOtherActiveSubscription(t *testing.T) {
+	server, _, mails, fake, store, _ := billingSite(t)
+	space, err := store.SignIn("ada@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherSpace, err := store.SignIn("bob@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	firstEnd := time.Now().Add(30 * 24 * time.Hour).Truncate(time.Second).UTC()
+	secondEnd := time.Now().Add(365 * 24 * time.Hour).Truncate(time.Second).UTC()
+	fake.subscription("sub_old", "cus_1", "active", "price_monthly", "prod_cloud", space.ID, firstEnd)
+	if status := sendEvent(t, server, webhookSecret, "checkout.session.completed", map[string]any{"id": "cs_1", "customer": "cus_1", "subscription": "sub_old", "client_reference_id": space.ID}); status != http.StatusNoContent {
+		t.Fatalf("first checkout: %d", status)
+	}
+	fake.subscription("sub_new", "cus_2", "active", "price_yearly", "prod_cloud", space.ID, secondEnd)
+	if status := sendEvent(t, server, webhookSecret, "checkout.session.completed", map[string]any{"id": "cs_2", "customer": "cus_2", "subscription": "sub_new", "client_reference_id": space.ID}); status != http.StatusNoContent {
+		t.Fatalf("second checkout: %d", status)
+	}
+	fake.subscription("sub_other_ws", "cus_1", "active", "price_yearly", "prod_cloud", otherSpace.ID, secondEnd)
+	fake.subscription("sub_other_prod", "cus_2", "active", "price_other", "prod_other", space.ID, secondEnd)
+
+	if status := sendEvent(t, server, webhookSecret, "customer.subscription.updated", map[string]any{"id": "sub_old"}); status != http.StatusNoContent {
+		t.Fatalf("late active event for sub_old: %d", status)
+	}
+	space, err = store.Workspace(space.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if space.StripeSubscription != "sub_old" || space.StripeCustomer != "cus_1" {
+		t.Fatalf("expected late active event to point workspace at sub_old on cus_1, got %+v", space)
+	}
+
+	sent := len(mails.sent)
+	fake.subscription("sub_old", "cus_1", "canceled", "price_monthly", "prod_cloud", space.ID, firstEnd)
+	if status := sendEvent(t, server, webhookSecret, "customer.subscription.deleted", map[string]any{"id": "sub_old"}); status != http.StatusNoContent {
+		t.Fatalf("delete sub_old: %d", status)
+	}
+
+	space, err = store.Workspace(space.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if space.Status != "paid" || space.StripeCustomer != "cus_2" || space.StripeSubscription != "sub_new" || !space.PaidUntil.Equal(secondEnd) {
+		t.Fatalf("canceling sub_old ended workspace while sub_new on cus_2 was active: %+v", space)
+	}
+	if len(mails.sent) != sent {
+		t.Fatalf("canceling sub_old sent ended mail while sub_new was active: %+v", mails.sent[sent:])
+	}
+
+	fake.subscription("sub_new", "cus_2", "canceled", "price_yearly", "prod_cloud", space.ID, secondEnd)
+	if status := sendEvent(t, server, webhookSecret, "customer.subscription.deleted", map[string]any{"id": "sub_new"}); status != http.StatusNoContent {
+		t.Fatalf("delete sub_new: %d", status)
+	}
+	space, err = store.Workspace(space.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if space.Status != "ended" {
+		t.Fatalf("after all matching active subscriptions canceled, status = %q, want ended", space.Status)
+	}
+	if len(mails.sent) != sent+1 {
+		t.Fatalf("expected 1 ended mail after last subscription canceled, got %d", len(mails.sent)-sent)
 	}
 }
 

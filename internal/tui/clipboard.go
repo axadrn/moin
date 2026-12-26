@@ -1,16 +1,17 @@
 package tui
 
 import (
-	"encoding/base64"
 	"os"
 	"os/exec"
 	"runtime"
 	"strings"
+
+	tea "charm.land/bubbletea/v2"
 )
 
 var copyText = writeClipboard
 
-func writeClipboard(text string) error {
+func writeClipboard(text string) (tea.Cmd, error) {
 	type clipTool struct {
 		ok   bool
 		args []string
@@ -31,10 +32,8 @@ func writeClipboard(text string) error {
 		cmd := exec.Command(path, tool.args[1:]...)
 		cmd.Stdin = strings.NewReader(text)
 		if err := cmd.Run(); err == nil {
-			return nil
+			return nil, nil
 		}
 	}
-	encoded := base64.StdEncoding.EncodeToString([]byte(text))
-	_, err := os.Stdout.WriteString("\x1b]52;c;" + encoded + "\x07")
-	return err
+	return tea.SetClipboard(text), nil
 }

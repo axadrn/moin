@@ -16,19 +16,19 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var alertThing = Thing{Name: "alert", Does: "Where alerts go", Actions: []Action{
-	{Reads: true, Does: "Where alerts go", Flags: []Flag{flagServer, flagJSON}, Run: alerts},
-	{Name: "add", Args: "<telegram|slack|discord|webhook|email>", Asks: []Ask{{"Where do alerts go?", ""}}, Needs: []string{"server"}, Does: "Send alerts to one more place", Flags: []Flag{
-		{"token", "<bot-token>", "the token of your Telegram bot"},
-		{"chat-id", "<id>", "the Telegram chat the alerts go to, found for you on a terminal"},
-		{"url", "<url>", "the webhook URL of Slack, Discord or your own"},
-		{"to", "<address>", "the address the emails go to"},
-		{"smtp", "<host:port>", "the SMTP server that sends the emails, like smtp.example.com:587"},
-		{"user", "<user>", "the user at the SMTP server"},
-		{"from", "<address>", "who the emails are from, when the user is not an address"},
+var alertThing = Thing{Name: "alert", Does: "Manage where server and app alerts are sent", Actions: []Action{
+	{Reads: true, Does: "List alert destinations for your servers", Flags: []Flag{flagServer, flagJSON}, Run: alerts},
+	{Name: "add", Args: "<telegram|slack|discord|webhook|email>", Asks: []Ask{{"Where do alerts go?", ""}}, Needs: []string{"server"}, Does: "Add an alert destination (Telegram, Slack, Discord, webhook, or email)", Flags: []Flag{
+		{"token", "<bot-token>", "Telegram bot token"},
+		{"chat-id", "<id>", "Telegram chat ID (detected automatically in a terminal)"},
+		{"url", "<url>", "webhook URL for Slack, Discord, or a custom endpoint"},
+		{"to", "<address>", "recipient email address"},
+		{"smtp", "<host:port>", "SMTP server address, like smtp.example.com:587"},
+		{"user", "<user>", "SMTP username"},
+		{"from", "<address>", "sender email address (when different from the SMTP user)"},
 		flagServer,
 	}, Run: addAlert},
-	{Name: "rm", Args: "<number>", Asks: []Ask{{"Which alert, by its number in " + build.Name + " alert?", ""}}, Needs: []string{"server"}, Confirm: "simple", Does: "Remove one", Flags: []Flag{flagServer, flagYes}, Run: removeAlert},
+	{Name: "rm", Args: "<number>", Asks: []Ask{{"Which alert, by its number in " + build.Name + " alert?", ""}}, Needs: []string{"server"}, Confirm: "simple", Does: "Remove an alert destination by number", Flags: []Flag{flagServer, flagYes}, Run: removeAlert},
 }}
 
 func alerts(ctx context.Context, c *Call) error {
@@ -108,18 +108,30 @@ func addAlert(ctx context.Context, c *Call) error {
 var alertKinds = []string{"telegram", "slack", "discord", "webhook", "email"}
 
 type alertValue struct {
-	flag  string
-	value *string
+	flag     string
+	question string
+	value    *string
 }
 
 func alertValues(destination *alert.Destination) []alertValue {
 	switch destination.Kind {
 	case "telegram":
-		return []alertValue{{"token", &destination.Token}, {"chat-id", &destination.ChatID}}
+		return []alertValue{
+			{"token", "Telegram bot token:", &destination.Token},
+			{"chat-id", "Telegram chat ID:", &destination.ChatID},
+		}
 	case "email":
-		return []alertValue{{"to", &destination.To}, {"smtp", &destination.SMTP}, {"user", &destination.User}}
+		return []alertValue{
+			{"to", "Send alerts to which email address?", &destination.To},
+			{"smtp", "Which mail server, like smtp.example.com:587?", &destination.SMTP},
+			{"user", "Mail server username:", &destination.User},
+		}
+	case "slack":
+		return []alertValue{{"url", "Slack webhook URL:", &destination.URL}}
+	case "discord":
+		return []alertValue{{"url", "Discord webhook URL:", &destination.URL}}
 	}
-	return []alertValue{{"url", &destination.URL}}
+	return []alertValue{{"url", "Webhook URL:", &destination.URL}}
 }
 
 func checkAlert(destination alert.Destination) error {
@@ -142,16 +154,16 @@ func askAlert(ctx context.Context, on tty, destination *alert.Destination) error
 		if *each.value != "" {
 			continue
 		}
-		question := "The " + each.flag + " for " + destination.Kind + ":"
 		var answer string
 		var err error
 		switch each.flag {
-		case "token":
-			answer, err = on.secret(ctx, question)
+		case "token", "url":
+			answer, err = on.secret(ctx, each.question)
+			answer = strings.TrimSpace(answer)
 		case "chat-id":
 			answer, err = telegramChat(ctx, on, destination.Token)
 		default:
-			answer, err = on.input(ctx, question, "")
+			answer, err = on.input(ctx, each.question, "")
 		}
 		if err != nil {
 			return err
@@ -186,18 +198,37 @@ func telegramChat(ctx context.Context, on tty, token string) (string, error) {
 		return "", err
 	}
 	done(on.out, "Found %s (%s)", chat.Name(), chat.Type)
+	ok := &terminal.Confirm{Question: fmt.Sprintf("Send alerts to %s?", chat.Name())}
+	if err := on.ask(ctx, ok); err != nil {
+		return "", err
+	}
+	if !ok.Yes {
+		return "", errReported
+	}
 	return strconv.FormatInt(chat.ID, 10), nil
 }
 
 func removeAlert(ctx context.Context, c *Call) error {
 	stdout := c.Stdout
-	server, number := c.Server(), c.Args[0]
-	if err := confirm(ctx, c.Yes(), fmt.Sprintf("Remove alert %s from %s?", number, server)); err != nil {
+	server, raw := c.Server(), c.Args[0]
+	index, err := strconv.Atoi(raw)
+	if err != nil || index < 1 {
+		return fmt.Errorf("%q is not an alert number: see them with `%s alert --server %s`", raw, build.Name, server)
+	}
+	var names []string
+	if err := sshJSON(ctx, server, []string{"alerts"}, nil, &names); err != nil {
 		return err
 	}
-	if err := sshRun(ctx, server, hereLine("alerts", "rm", number), nil, io.Discard, os.Stderr); err != nil {
+	if index > len(names) {
+		return fmt.Errorf("there is no alert %d on %s: it has %d. See them with `%s alert --server %s`", index, server, len(names), build.Name, server)
+	}
+	number := strconv.Itoa(index)
+	if err := confirm(ctx, c.Yes(), fmt.Sprintf("Remove alert %s (%s) from %s?", number, names[index-1], server)); err != nil {
 		return err
 	}
-	done(stdout, "Removed alert %s from %s", number, server)
+	if err := sshRun(ctx, server, onServerLine("alerts", "rm", number), nil, io.Discard, os.Stderr); err != nil {
+		return err
+	}
+	done(stdout, "Removed alert %s (%s) from %s", number, names[index-1], server)
 	return nil
 }

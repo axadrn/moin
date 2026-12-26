@@ -10,8 +10,10 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 	"time"
 
+	"github.com/axadrn/moin/internal/state"
 	"github.com/axadrn/moin/internal/web/handler"
 	"github.com/axadrn/moin/internal/web/middleware"
 	"github.com/axadrn/moin/internal/web/model"
@@ -43,12 +45,16 @@ func Run(ctx context.Context, opts model.Options) error {
 		if !ok {
 			return
 		}
-		if server, app, kind, clear, tracked := pendingChangeKind(args); tracked {
-			if clear {
-				statusSvc.ClearPendingChanges(server, app)
-			} else if changed {
-				statusSvc.RecordPendingChange(server, app, kind)
-			}
+		server, app, kind, clears, tracked := pendingChangeKind(args)
+		if !tracked {
+			return
+		}
+		if clears {
+			statusSvc.ClearPendingChanges(server, app)
+			return
+		}
+		if changed {
+			statusSvc.RecordPendingChange(server, app, kind)
 		}
 	})
 	h := handler.New(runnerSvc, statusSvc, csrfToken, stop)
@@ -92,19 +98,8 @@ func Run(ctx context.Context, opts model.Options) error {
 }
 
 func pendingChangeKind(args []string) (server, app, kind string, clear, ok bool) {
-	if len(args) < 2 {
-		return "", "", "", false, false
-	}
-	switch args[0] + " " + args[1] {
-	case "env set", "env rm":
-		kind = "env"
-	case "domain add", "domain rm":
-		kind = "domains"
-	case "password set", "password rm":
-		kind = "password"
-	case "app restart", "app start", "app deploy", "app rollback", "app update", "app rm":
-		clear = true
-	default:
+	kind, clear = state.PendingChangeFor(args)
+	if kind == "" && !clear {
 		return "", "", "", false, false
 	}
 	server, app = argFlag(args, "--server"), argFlag(args, "--app")
@@ -122,8 +117,8 @@ func argFlag(args []string, name string) string {
 		if args[i] == name && i+1 < len(args) {
 			return args[i+1]
 		}
-		if len(args[i]) > len(name)+1 && args[i][:len(name)+1] == name+"=" {
-			return args[i][len(name)+1:]
+		if val, ok := strings.CutPrefix(args[i], name+"="); ok {
+			return val
 		}
 	}
 	return ""

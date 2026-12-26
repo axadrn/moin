@@ -15,15 +15,16 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var followThing = Thing{Name: "follow", Does: "Deploy by itself on each new commit or image", Actions: []Action{
-	{Reads: true, Does: "What the apps follow: a branch or an image", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: follow},
-	{Name: "add", Needs: []string{"app", "server"}, Does: "Deploy each new commit of a branch, or each new image of a tag", Flags: []Flag{
-		{"repo", "<url>", "the repo, like git@github.com:you/shop.git"},
-		{"branch", "<name>", "the branch to deploy, like main"},
-		{"image", "<ref>", "deploy each new image under this tag instead, like ghcr.io/you/shop:main"},
+var followThing = Thing{Name: "follow", Does: "Auto-deploy on every new commit or container image", Actions: []Action{
+	{Reads: true, Does: "Show what each app follows (a git branch or image tag)", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: follow},
+	{Name: "add", Needs: []string{"app", "server"}, Does: "Auto-deploy each new commit on a branch, or each new image under a tag", Flags: []Flag{
+		{"repo", "<url>", "git repository URL, like git@github.com:you/shop.git"},
+		{"branch", "<name>", "branch to deploy, like main"},
+		{"path", "<dir>", "only deploy this subfolder of the repo, like apps/web"},
+		{"image", "<ref>", "auto-deploy each new image under this tag, like ghcr.io/you/shop:main"},
 		flagApp, flagServer,
 	}, Check: checkFollow, Run: followSet},
-	{Name: "rm", Needs: []string{"app", "server"}, Confirm: "simple", Does: "Stop following. The deploy key goes from the server", Flags: []Flag{flagApp, flagServer, flagYes}, Run: followRm},
+	{Name: "rm", Needs: []string{"app", "server"}, Confirm: "simple", Does: "Stop auto-deploying and remove the deploy key (keeps it while previews are on)", Flags: []Flag{flagApp, flagServer, flagYes}, Run: followRm},
 }}
 
 func follow(ctx context.Context, c *Call) error {
@@ -34,7 +35,7 @@ func follow(ctx context.Context, c *Call) error {
 		if err := sshJSON(ctx, server, []string{"follow", "show", app}, nil, &f); err != nil {
 			return err
 		}
-		list = append(list, appFollow{Server: server, App: app, Repo: shownRepo(f.Repo), Branch: f.Branch, Image: f.Image, Problem: f.Problem})
+		list = append(list, appFollow{Server: server, App: app, Repo: shownRepo(f.Repo), Branch: f.Branch, Path: f.Path, Image: f.Image, Problem: f.Problem})
 		return nil
 	})
 	if err != nil {
@@ -47,18 +48,7 @@ func follow(ctx context.Context, c *Call) error {
 		fmt.Fprintln(stdout, noApps(c, "follows"))
 	}
 	for _, each := range list {
-		fmt.Fprintln(stdout, terminal.Heading(each.App, " on "+each.Server))
-		switch {
-		case each.Image != "":
-			fmt.Fprintln(stdout, "  the image "+each.Image)
-		case each.Branch != "":
-			fmt.Fprintln(stdout, "  the branch "+each.Branch+" of "+each.Repo)
-		default:
-			note(stdout, "Follows nothing. You deploy it.")
-		}
-		if each.Problem != "" {
-			fmt.Fprintln(stdout, terminal.Item(terminal.Warn(each.Problem), ""))
-		}
+		printAppFollow(stdout, each)
 	}
 	if len(list) > 0 {
 		hint(stdout, "Follow a branch with", build.Name+" follow add --repo <url> --branch <name> "+listTarget(list[0].Server, list[0].App, len(list) > 1))
@@ -66,11 +56,31 @@ func follow(ctx context.Context, c *Call) error {
 	return nil
 }
 
+func printAppFollow(stdout io.Writer, each appFollow) {
+	fmt.Fprintln(stdout, terminal.Heading(each.App, " on "+each.Server))
+	switch {
+	case each.Image != "":
+		fmt.Fprintln(stdout, "  the image "+each.Image)
+	case each.Branch != "":
+		line := "  the branch " + each.Branch + " of " + each.Repo
+		if each.Path != "" {
+			line += " (path " + each.Path + ")"
+		}
+		fmt.Fprintln(stdout, line)
+	default:
+		note(stdout, "Follows nothing. You deploy it.")
+	}
+	if each.Problem != "" {
+		fmt.Fprintln(stdout, terminal.Item(terminal.Warn(each.Problem), ""))
+	}
+}
+
 type appFollow struct {
 	Server  string `json:"server"`
 	App     string `json:"app"`
 	Repo    string `json:"repo,omitempty"`
 	Branch  string `json:"branch,omitempty"`
+	Path    string `json:"path,omitempty"`
 	Image   string `json:"image,omitempty"`
 	Problem string `json:"problem,omitempty"`
 }
@@ -83,30 +93,45 @@ var (
 func checkFollow(c *Call) error {
 	repo := strings.TrimSpace(c.Flag("repo"))
 	branch := c.Flag("branch")
+	subdir := c.Flag("path")
 	image := c.Flag("image")
 	switch {
-	case image != "" && (repo != "" || branch != ""):
+	case image != "" && (repo != "" || branch != "" || subdir != "" || c.given("path")):
 		return fmt.Errorf("follow add takes --image, or --repo and --branch, not both. Type: `%s`, or `%s`", followBranchLine, followImageLine)
 	case image == "" && (repo == "" || branch == ""):
 		return fmt.Errorf("follow add needs --repo and --branch, or --image. Type: `%s`, or `%s`", followBranchLine, followImageLine)
 	}
-	if image == "" && !daemon.ValidRepo(repo) {
-		return daemon.ErrRepoWithSecret
+	if image == "" {
+		if err := daemon.CheckRepo(repo); err != nil {
+			return err
+		}
+	}
+	if subdir != "" {
+		if _, err := daemon.CleanFollowPath(subdir); err != nil {
+			return err
+		}
 	}
 	return nil
 }
 
 func followSet(ctx context.Context, c *Call) error {
-	stdin, stdout := c.Stdin, c.Stdout
+	stdout := c.Stdout
 	repo := strings.TrimSpace(c.Flag("repo"))
 	branch := c.Flag("branch")
+	subdir, err := daemon.CleanFollowPath(c.Flag("path"))
+	if err != nil {
+		return err
+	}
+	if subdir == "" && c.given("path") {
+		subdir = "."
+	}
 	image := c.Flag("image")
 	app := c.App()
 	if image != "" {
 		return onApp(ctx, c, app, func(server string) error { return startFollowImage(ctx, server, app, image, stdout) })
 	}
 	return onApp(ctx, c, app, func(server string) error {
-		return startFollow(ctx, server, app, daemon.SSHRepo(repo), branch, stdin, stdout)
+		return startFollow(ctx, server, app, daemon.SSHRepo(repo), branch, subdir, stdout)
 	})
 }
 
@@ -119,47 +144,66 @@ func followRm(ctx context.Context, c *Call) error {
 	return onApp(ctx, c, app, func(server string) error { return unfollow(ctx, server, app, stdout) })
 }
 
-func startFollow(ctx context.Context, server, app, repo, branch string, stdin io.Reader, stdout io.Writer) error {
-	body, _ := json.Marshal(map[string]string{"repo": repo, "branch": branch})
+func startFollow(ctx context.Context, server, app, repo, branch, subdir string, stdout io.Writer) error {
+	payload := map[string]string{"repo": repo, "branch": branch}
+	if subdir != "" {
+		payload["path"] = subdir
+	}
+	body, _ := json.Marshal(payload)
 	var f daemon.Follow
 	if err := sshJSON(ctx, server, []string{"follow", "set", app}, strings.NewReader(string(body)), &f); err != nil {
 		return err
 	}
-	if !addDeployKey(ctx, server, repo, f.PublicKey, stdout) {
-		fmt.Fprintln(stdout, "Add this read-only deploy key to "+shownRepo(repo)+":")
-		fmt.Fprintln(stdout)
-		fmt.Fprintln(stdout, terminal.Item(f.PublicKey, ""))
-		fmt.Fprintln(stdout)
-		if owner := githubRepo(repo); owner != "" {
-			fmt.Fprintln(stdout, terminal.Muted.Render("On GitHub: https://github.com/"+owner+"/settings/keys/new. Leave Allow write access off."))
-		}
-		if on, ok := onTerminal(ctx); ok {
-			added := &terminal.Confirm{Question: "Is it added?", No: "Not added yet."}
-			if err := on.ask(ctx, added); err != nil || !added.Yes {
-				tryAgain(stdout, server, app)
-				return errReported
-			}
-		}
+	if err := ensureDeployKey(ctx, server, app, repo, f.PublicKey, "follow rm", stdout); err != nil {
+		return err
 	}
 	var check struct {
 		Head string `json:"head"`
 	}
-	err := sshJSON(ctx, server, []string{"follow", "check", app}, nil, &check)
-	if err != nil {
+	if err := sshJSON(ctx, server, []string{"follow", "check", app}, nil, &check); err != nil {
 		var said exitCode
 		if !errors.As(err, &said) {
 			printError(stdout, err)
 		}
-		tryAgain(stdout, server, app)
+		retryDeployKeyHint(stdout, server, app, "follow rm")
 		return errReported
 	}
-	done(stdout, "%s follows %s. It deploys %s within a minute, then each new commit", app, branch, check.Head[:min(len(check.Head), 7)])
+	shownPath := f.Path
+	if shownPath == "" && subdir != "." {
+		shownPath = subdir
+	}
+	target := branch
+	if shownPath != "" {
+		target += " (path " + shownPath + ")"
+	}
+	done(stdout, "%s follows %s. It deploys %s within a minute, then each new commit", app, target, check.Head[:min(len(check.Head), 7)])
 	note(stdout, "Whoever can push to "+branch+" deploys to "+server+". A deploy that fails alerts.")
 	return nil
 }
 
-func tryAgain(stdout io.Writer, server, app string) {
-	hint(stdout, server+" tries again every minute, and alerts once while it cannot read it. Stop with", build.Name+" follow rm --app "+app+" --server "+server)
+func ensureDeployKey(ctx context.Context, server, app, repo, pubKey, rmCmd string, stdout io.Writer) error {
+	if addDeployKey(ctx, server, repo, pubKey, stdout) {
+		return nil
+	}
+	fmt.Fprintln(stdout, "Add this read-only deploy key to "+shownRepo(repo)+":")
+	fmt.Fprintln(stdout)
+	fmt.Fprintln(stdout, terminal.Item(pubKey, ""))
+	fmt.Fprintln(stdout)
+	if owner := githubRepo(repo); owner != "" {
+		fmt.Fprintln(stdout, terminal.Muted.Render("On GitHub: https://github.com/"+owner+"/settings/keys/new. Leave Allow write access off."))
+	}
+	if on, ok := onTerminal(ctx); ok {
+		added := &terminal.Confirm{Question: "Is it added?", No: "Not added yet."}
+		if err := on.ask(ctx, added); err != nil || !added.Yes {
+			retryDeployKeyHint(stdout, server, app, rmCmd)
+			return errReported
+		}
+	}
+	return nil
+}
+
+func retryDeployKeyHint(stdout io.Writer, server, app, rmCmd string) {
+	hint(stdout, server+" tries again every minute, and alerts once while it cannot read it. Stop with", build.Name+" "+rmCmd+" --app "+app+" --server "+server)
 }
 
 func addDeployKey(ctx context.Context, server, repo, key string, stdout io.Writer) bool {
@@ -194,6 +238,11 @@ func unfollow(ctx context.Context, server, app string, stdout io.Writer) error {
 		done(stdout, "%s no longer follows %s", app, f.Image)
 		return nil
 	}
+	if f.KeyKept {
+		done(stdout, "%s no longer follows %s", app, f.Branch)
+		note(stdout, "Previews still use the deploy key, so keep it.")
+		return nil
+	}
 	done(stdout, "%s no longer follows %s. The deploy key is gone from %s", app, f.Branch, server)
 	if owner := githubRepo(shownRepo(f.Repo)); owner != "" {
 		note(stdout, "Remove it from the repo too: https://github.com/"+owner+"/settings/keys")
@@ -217,29 +266,39 @@ func githubRepo(repo string) string {
 	return ""
 }
 
-func hereFollow(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
+func onServerFollow(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	dir := daemon.StateDir()
-	switch {
-	case len(args) == 2 && args[0] == "show":
-		f, err := daemon.FollowingHere(dir, args[1])
+	if len(args) != 2 {
+		return usageError("usage: on-server follow show|set|check|rm <app>")
+	}
+	switch args[0] {
+	case "show":
+		f, err := daemon.FollowingOnServer(dir, args[1])
 		return respond(stdout, f, err)
-	case len(args) == 2 && args[0] == "set":
-		var want struct{ Repo, Branch, Image string }
-		if err := json.NewDecoder(stdin).Decode(&want); err != nil {
-			return fmt.Errorf("read the repo: %w", err)
-		}
-		if want.Image != "" {
-			f, err := daemon.FollowImageHere(dir, args[1], want.Image)
-			return respond(stdout, f, err)
-		}
-		f, err := daemon.FollowHere(dir, args[1], want.Repo, want.Branch)
-		return respond(stdout, f, err)
-	case len(args) == 2 && args[0] == "check":
-		head, err := daemon.CheckFollowHere(ctx, dir, args[1])
+	case "set":
+		return onServerFollowSet(dir, args[1], stdin, stdout)
+	case "check":
+		head, err := daemon.CheckFollowOnServer(ctx, dir, args[1])
 		return respond(stdout, map[string]string{"head": head}, err)
-	case len(args) == 2 && args[0] == "rm":
-		f, err := daemon.UnfollowHere(dir, args[1])
+	case "rm":
+		f, err := daemon.UnfollowOnServer(dir, args[1])
 		return respond(stdout, f, err)
 	}
-	return usageError("usage: here follow show|set|check|rm <app>")
+	return usageError("usage: on-server follow show|set|check|rm <app>")
+}
+
+func onServerFollowSet(dir, app string, stdin io.Reader, stdout io.Writer) error {
+	var want struct{ Repo, Branch, Path, Image string }
+	if err := json.NewDecoder(io.LimitReader(stdin, 64<<10)).Decode(&want); err != nil {
+		return fmt.Errorf("read the repo: %w", err)
+	}
+	if want.Image != "" {
+		if want.Path != "" {
+			return respond(stdout, nil, errors.New("--path goes with --repo and --branch, not --image"))
+		}
+		f, err := daemon.FollowImageOnServer(dir, app, want.Image)
+		return respond(stdout, f, err)
+	}
+	f, err := daemon.FollowOnServer(dir, app, want.Repo, want.Branch, want.Path)
+	return respond(stdout, f, err)
 }

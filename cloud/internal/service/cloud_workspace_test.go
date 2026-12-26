@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/axadrn/moin/cloud/internal/model"
 	"github.com/axadrn/moin/internal/alert"
 	"github.com/axadrn/moin/internal/report"
 )
@@ -35,7 +36,7 @@ func TestReportDomains(t *testing.T) {
 	if err := checkReport(&r); err != nil {
 		t.Error(err)
 	}
-	for _, address := range []string{"127.0.0.1:443", "10.0.0.5:443", "192.168.1.1:80", "100.100.1.1:443", "169.254.169.254:80", "0.0.0.0:80", "[::1]:443", "[fe80::1]:443"} {
+	for _, address := range []string{"127.0.0.1:443", "10.0.0.5:443", "192.168.1.1:80", "100.100.1.1:443", "169.254.169.254:80", "0.0.0.0:80", "0.1.2.3:443", "[::1]:443", "[fe80::1]:443"} {
 		if err := RefusePrivate("tcp", address, nil); err == nil {
 			t.Errorf("RefusePrivate let %s through", address)
 		}
@@ -216,21 +217,30 @@ func TestReportedEmailGoesPublicOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer inside.Close()
-	connected := make(chan struct{})
+	firstPeer := make(chan string, 1)
 	go func() {
 		if connection, err := inside.Accept(); err == nil {
+			firstPeer <- connection.RemoteAddr().String()
 			connection.Close()
-			close(connected)
 		}
 	}()
 	email := alert.Destination{Kind: "email", To: "ada@example.com", SMTP: inside.Addr().String(), User: "alerts@example.com", Password: "x"}
 	if err := SendPublic(t.Context(), email, alert.Message{Title: "prod stopped reporting"}); err == nil {
 		t.Error("the email went out through an SMTP server inside")
 	}
+	probe, err := net.Dial("tcp", inside.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer probe.Close()
+	ours := probe.LocalAddr().String()
 	select {
-	case <-connected:
-		t.Error("it connected to an SMTP server inside")
-	case <-time.After(100 * time.Millisecond):
+	case got := <-firstPeer:
+		if got != ours {
+			t.Errorf("it connected to an SMTP server inside (first peer %s, probe %s)", got, ours)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("timed out waiting for probe connection")
 	}
 }
 
@@ -348,5 +358,108 @@ func TestServerDomainsGroupedAlerts(t *testing.T) {
 	got = w.state.alerts(t0, t0.Add(33*time.Minute))
 	if len(got) != 1 || !got[0].OK || got[0].App != "app1" || got[0].Title != "app1.example.com is up again" {
 		t.Errorf("single recovery alert = %+v", got)
+	}
+}
+
+func TestCrashedAppStaysMonitoredAndVisible(t *testing.T) {
+	w, err := newAt([]string{"prod"}, nil, testDB(t), "w1", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.state.receive("prod", testReport(shop), t0)
+	w.state.Domains["shop.example.com"].visited("", "", http.StatusOK, t0.Add(time.Minute))
+
+	crashed := report.App{Name: "shop", Deploy: 3, Running: false, Stopped: false, Domains: []string{"shop.example.com"}}
+	w.state.receive("prod", testReport(crashed), t0.Add(2*time.Minute))
+
+	if d := w.state.Domains["shop.example.com"]; d == nil {
+		t.Fatal("crashed app domain was dropped from monitoring")
+	}
+	for i := range inARow {
+		at := t0.Add(time.Duration(3+i) * time.Minute)
+		w.state.receive("prod", testReport(crashed), at)
+		w.state.Domains["shop.example.com"].visited("status", "HTTP 502", http.StatusBadGateway, at)
+	}
+	got := w.state.alerts(t0, t0.Add(5*time.Minute))
+	if len(got) != 1 || got[0].Title != "shop.example.com is down" {
+		t.Fatalf("crashed app alerts = %+v, want down alert", got)
+	}
+
+	view := w.view(t0.Add(5 * time.Minute))
+	dom := view.Servers[0].Apps[0].Domains[0]
+	if dom.State == "not visited" || dom.Problem == nil || dom.Uptime == nil {
+		t.Fatalf("crashed app domain hidden in view: %+v", dom)
+	}
+	pub := w.PublicStatus(model.StatusPage{Slug: "acme", Title: "Acme", Domains: []string{"shop.example.com"}, Enabled: true}, t0.Add(5*time.Minute))
+	if !pub.AnyDown || pub.Domains[0].Unknown || pub.Domains[0].OK || pub.Domains[0].State != "down" {
+		t.Fatalf("crashed app domain hidden on status page: %+v", pub)
+	}
+
+	stopped := report.App{Name: "shop", Deploy: 3, Running: false, Stopped: true, Domains: []string{"shop.example.com"}}
+	w.state.receive("prod", testReport(stopped), t0.Add(10*time.Minute))
+	if d := w.state.Domains["shop.example.com"]; d != nil {
+		t.Fatalf("intentionally stopped app domain stayed monitored: %+v", d)
+	}
+	if w.state.Outages[0].Ended.IsZero() {
+		t.Fatalf("intentionally stopped app did not close open outage: %+v", w.state.Outages[0])
+	}
+	view = w.view(t0.Add(10 * time.Minute))
+	if gotState := view.Servers[0].Apps[0].Domains[0].State; gotState != "not visited" {
+		t.Fatalf("stopped app domain state = %q, want not visited", gotState)
+	}
+}
+
+func TestSendAllBoundedByPassTimeout(t *testing.T) {
+	if sendPassTimeout != 10*time.Second {
+		t.Fatalf("sendPassTimeout = %v, want 10s", sendPassTimeout)
+	}
+	dest := alert.Destination{Kind: mailKind}
+	w, err := newAt([]string{"prod"}, []alert.Destination{dest}, testDB(t), "w1", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.sendTimeout = 50 * time.Millisecond
+	w.Send = func(ctx context.Context, _ alert.Destination, _ alert.Message) error {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	w.state.Unsent = []unsent{
+		{To: dest, Message: alert.Message{Title: "first"}},
+		{To: dest, Message: alert.Message{Title: "second"}},
+	}
+
+	start := time.Now()
+	w.Tick(t.Context())
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("Tick took %v, want bounded by sendTimeout", elapsed)
+	}
+	if len(w.state.Unsent) != 2 {
+		t.Fatalf("unsent alerts after timeout = %d, want 2 kept queued", len(w.state.Unsent))
+	}
+}
+
+func TestForgetSilentServerClosesOpenOutages(t *testing.T) {
+	w, err := newAt([]string{"prod"}, nil, testDB(t), "w1", t0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w.state.receive("prod", testReport(shop), t0)
+	silentAt := t0.Add(10 * time.Minute)
+	got := w.state.alerts(t0, silentAt)
+	if len(got) != 1 || !w.state.Servers["prod"].Silent {
+		t.Fatalf("expected silent alert, got %+v", got)
+	}
+	w.state.addOutage(outage{Server: "ghost", Started: t0}, silentAt)
+
+	endAt := t0.Add(20 * time.Minute)
+	w.state.forget(nil, nil, endAt)
+
+	if len(w.state.Servers) != 0 {
+		t.Fatalf("servers after forget = %+v, want empty", w.state.Servers)
+	}
+	for _, o := range w.state.Outages {
+		if !o.Ended.Equal(endAt) {
+			t.Errorf("outage for %q ended = %v, want %v", o.Server, o.Ended, endAt)
+		}
 	}
 }

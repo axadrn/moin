@@ -74,10 +74,11 @@ func deploy(ctx context.Context, c *Call) error {
 	}
 	folder := ""
 	if catalogApp == "" {
-		folder = repoFolder(ctx)
-		if err := forward(ctx, server, app, folder, force, c.line(app, server, 0)+" --force"); err != nil {
-			return err
-		}
+		prefix, _ := gitOutput(ctx, "rev-parse", "--show-prefix")
+		folder = cmp.Or(strings.TrimSuffix(prefix, "/"), ".")
+	}
+	if err := forward(ctx, server, app, folder, catalogApp, force, c.line(app, server, 0)+" --force"); err != nil {
+		return err
 	}
 	if image != "" {
 		if err := bringImage(ctx, server, image, log); err != nil {
@@ -94,19 +95,29 @@ func deploy(ctx context.Context, c *Call) error {
 			Pushed *bool `json:"pushed,omitempty"`
 		}{result, pushed})
 	}
-	printLive(stdout, result, server, len(result.Databases) == 0 || hasBucket(ctx, server))
+	return finishDeploy(ctx, server, result, stdin, stdout)
+}
+
+func finishDeploy(ctx context.Context, server string, result daemon.Result, stdin io.Reader, stdout io.Writer) error {
+	bucketReady := true
+	if len(result.Databases) > 0 {
+		var bucket *daemon.Bucket
+		err := sshJSON(ctx, server, []string{"bucket"}, nil, &bucket)
+		bucketReady = err != nil || bucket != nil
+	}
+	printLive(stdout, result, server, bucketReady)
 	for _, port := range result.Published {
 		fmt.Fprintln(stdout, terminal.Warn(port.Text()+"."))
 	}
-	if result.Deploy == 1 {
-		if status, err := quietStatus(ctx, server); err == nil && !status.Cloud {
-			fmt.Fprintln(stdout)
-			note(stdout, "Nobody watches "+server+" yet. If it dies at 3 a.m., your users tell you first.")
-			fmt.Fprintln(stdout, "  "+command(stdout, build.Name+" cloud connect --server "+server)+"   "+terminal.Muted.Render("30 days free. No card."))
-		}
-		return offerClose(ctx, server, stdin, stdout)
+	if result.Deploy != 1 {
+		return nil
 	}
-	return nil
+	if status, err := quietStatus(ctx, server); err == nil && !status.Cloud {
+		fmt.Fprintln(stdout)
+		note(stdout, "Nobody watches "+server+" yet. If it dies at 3 a.m., your users tell you first.")
+		fmt.Fprintln(stdout, "  "+command(stdout, build.Name+" cloud connect --server "+server)+"   "+terminal.Muted.Render("30 days free. No card."))
+	}
+	return offerClose(ctx, server, stdin, stdout)
 }
 
 func newAppName(image, catalogApp string) string {
@@ -134,10 +145,10 @@ func deploySource(ctx context.Context, image, catalogApp string, stdout io.Write
 	}
 	commit, err := gitOutput(ctx, "rev-parse", "--short", "HEAD")
 	if err != nil && image != "" {
-		return "", errors.New("app deploy --image takes the compose.yml and the settings of this folder's commit, so it needs a git repository with a commit")
+		return "", errors.New("app deploy --image needs a git repo with at least one commit (for compose.yml and settings)")
 	}
 	if err != nil {
-		return "", errors.New("app deploy sends the committed source of this folder: run it in a git repository with a commit, or deploy an app of the catalog with --catalog")
+		return "", errors.New("app deploy sends committed files from this folder: run it inside a git repo with a commit, or use --catalog")
 	}
 	if dirty, _ := gitOutput(ctx, "status", "--porcelain"); dirty != "" {
 		fmt.Fprintln(stdout, terminal.Muted.Render("Changes that are not committed stay here: "+build.Name+" sends "+commit+"."))
@@ -156,12 +167,7 @@ func onRemote(ctx context.Context) (remote string, ok bool) {
 	return "", false
 }
 
-func repoFolder(ctx context.Context) string {
-	prefix, _ := gitOutput(ctx, "rev-parse", "--show-prefix")
-	return cmp.Or(strings.TrimSuffix(prefix, "/"), ".")
-}
-
-func forward(ctx context.Context, server, app, folder string, force bool, again string) error {
+func forward(ctx context.Context, server, app, folder, catalogApp string, force bool, again string) error {
 	status, err := serverStatus(ctx, server)
 	if err != nil {
 		return err
@@ -174,9 +180,13 @@ func forward(ctx context.Context, server, app, folder string, force bool, again 
 	if live.Branch != "" {
 		return fmt.Errorf("%s follows %s on %s. Push to deploy, or stop following first: `%s follow rm --app %s --server %s`", app, live.Branch, server, build.Name, app, server)
 	}
-	switch {
-	case force:
+	if force {
 		return nil
+	}
+	if catalogApp != "" {
+		return catalogReplace(server, app, catalogApp, live, again)
+	}
+	switch {
 	case live.Folder != "" && live.Folder != folder:
 		return fmt.Errorf("%s on %s was deployed from %s. This folder is %s. cd to %s, or: `%s`",
 			app, server, folderName(live.Folder), folderName(folder), folderName(live.Folder), again)
@@ -192,6 +202,20 @@ func forward(ctx context.Context, server, app, folder string, force bool, again 
 		return fmt.Errorf("%s on %s runs the image %s. Deploying this folder replaces it: `%s`", app, server, live.Image, again)
 	}
 	return nil
+}
+
+func catalogReplace(server, app, catalogApp string, live daemon.AppStatus, again string) error {
+	switch {
+	case live.Catalog == catalogApp:
+		return fmt.Errorf("%s on %s already runs the catalog app %s. Update it with `%s app update --app %s --server %s`, or deploy again with: `%s`",
+			app, server, live.Catalog, build.Name, app, server, again)
+	case live.Catalog != "":
+		return fmt.Errorf("%s on %s runs the catalog app %s. Deploying catalog %s replaces it: `%s`", app, server, live.Catalog, catalogApp, again)
+	case live.Image != "":
+		return fmt.Errorf("%s on %s runs the image %s. Deploying catalog %s replaces it: `%s`", app, server, live.Image, catalogApp, again)
+	default:
+		return fmt.Errorf("%s already exists on %s. Deploying catalog %s replaces it: `%s`", app, server, catalogApp, again)
+	}
 }
 
 func folderName(folder string) string {
@@ -238,7 +262,7 @@ func runDeploy(ctx context.Context, server, app, folder, image, catalogApp, doma
 }
 
 func streamDeploy(ctx context.Context, server string, args []string, stdin io.Reader, stdout io.Writer, first string) (daemon.Result, error) {
-	out, err := sshLog(ctx, server, hereLine(args...), stdin, stdout, first)
+	out, err := sshLog(ctx, server, onServerLine(args...), stdin, stdout, first)
 	var code exitCode
 	if errors.As(err, &code) {
 		return daemon.Result{}, fmt.Errorf("it did not work on %s: the lines above say why", server)
@@ -248,12 +272,6 @@ func streamDeploy(ctx context.Context, server string, args []string, stdin io.Re
 	}
 	var result daemon.Result
 	return result, readAnswer(server, out, &result)
-}
-
-func hasBucket(ctx context.Context, server string) bool {
-	var bucket *daemon.Bucket
-	err := sshJSON(ctx, server, []string{"bucket"}, nil, &bucket)
-	return err != nil || bucket != nil
 }
 
 func printLive(stdout io.Writer, result daemon.Result, server string, bucket bool) {
@@ -370,7 +388,7 @@ func setUp(ctx context.Context, server, name string, info serverInfo, yes bool, 
 		}
 	}
 	return task(stdout, "starting the daemon: backups, checks, reports", func() error {
-		return sshRun(ctx, server, hereLine("setup", name), nil, io.Discard, os.Stderr)
+		return sshRun(ctx, server, onServerLine("setup", name), nil, io.Discard, os.Stderr)
 	})
 }
 
@@ -379,7 +397,10 @@ func installMoin(ctx context.Context, server, arch string) error {
 	if err != nil {
 		return err
 	}
-	return sendBinary(ctx, server, body)
+	if err := sshRun(ctx, server, shellJoin([]string{"sh", "-c", installScript(body)}), bytes.NewReader(body), io.Discard, os.Stderr); err != nil {
+		return fmt.Errorf("put %s on %s: %w", build.Name, server, err)
+	}
+	return nil
 }
 
 func moinFor(ctx context.Context, arch string) ([]byte, error) {
@@ -396,17 +417,9 @@ func moinFor(ctx context.Context, arch string) ([]byte, error) {
 	return os.ReadFile(self)
 }
 
-func sendBinary(ctx context.Context, server string, body []byte) error {
-	err := sshRun(ctx, server, shellJoin([]string{"sh", "-c", installScript(body)}), bytes.NewReader(body), io.Discard, os.Stderr)
-	if err != nil {
-		return fmt.Errorf("put %s on %s: %w", build.Name, server, err)
-	}
-	return nil
-}
-
 func installScript(body []byte) string {
 	sum := sha256.Sum256(body)
-	lines := []string{
+	return strings.Join([]string{
 		"set -e",
 		"new=" + shellJoin([]string{remoteBinary + ".new"}),
 		"want=" + shellJoin([]string{build.Name + " " + build.Version}),
@@ -419,40 +432,7 @@ func installScript(body []byte) string {
 		`[ "$got" = "$want" ] || { echo "the new binary says $got, not $want, nothing changed" >&2; exit 1; }`,
 		"sync",
 		`mv "$new" ` + shellJoin([]string{remoteBinary}),
-	}
-	lines = append(lines, upgradeSteps("the new binary is in place, but ")...)
-	return strings.Join(lines, "\n") + "\n"
-}
-
-func upgradeScript() string {
-	lines := append([]string{"set -e"}, upgradeSteps("")...)
-	return strings.Join(lines, "\n") + "\n"
-}
-
-func upgradeSteps(prefix string) []string {
-	unit := build.Name + "-daemon"
-	again := "Run the update again. That is safe"
-	return []string{
-		"start=no",
-		"if [ -f " + shellJoin([]string{"/etc/systemd/system/" + unit + ".service"}) + " ]; then",
-		"\tcase \"$(systemctl is-active " + shellJoin([]string{unit}) + " 2>/dev/null || true)\" in",
-		"\tactive|activating|reloading)",
-		"\t\tstart=yes",
-		"\t\tsystemctl stop " + shellJoin([]string{unit}) + ` || { echo "` + prefix + `its daemon did not stop, so the upgrade did not run. ` + again + `" >&2; exit 1; }`,
-		"\t\t;;",
-		"\tfailed)",
-		"\t\tstart=yes",
-		"\t\t;;",
-		"\tesac",
-		"fi",
-		"upgraded=yes",
-		shellJoin([]string{remoteBinary, "here", "upgrade"}) + " || upgraded=no",
-		`if [ "$start" = yes ]; then`,
-		"\tsystemctl start " + shellJoin([]string{unit}) + ` || { echo "` + prefix + `its daemon did not start: run systemctl start ` + unit + `" >&2; exit 1; }`,
-		"\tfor i in 1 2 3; do sleep 1; systemctl is-active --quiet " + shellJoin([]string{unit}) + ` || { echo "` + prefix + `its daemon stops right after it starts. See why: journalctl -u ` + unit + `" >&2; exit 1; }; done`,
-		"fi",
-		`[ "$upgraded" = yes ] || { echo "` + prefix + `the upgrade failed: the lines above say why. ` + again + `" >&2; exit 1; }`,
-	}
+	}, "\n") + "\n"
 }
 
 func gitOutput(ctx context.Context, args ...string) (string, error) {

@@ -3,6 +3,37 @@ title: Changelog
 description: What shipped in moin, newest first.
 ---
 
+## v1.0.0
+
+December 26, 2026
+
+**In short:** moin leaves beta with zero-downtime deploys, public status pages, cron heartbeats, 90-day uptime, `moin top`, `moin history`, branch previews, app file backups, `moin server create`, and post-quantum encrypted backups.
+
+### New
+- **Zero-downtime deploys**: For running web apps (including multi-service apps when only the main service changes), moin starts the new container beside the old one, waits until healthy, confirms the proxy switched to the new route, drains open requests (up to 10 seconds), and stops the old one. If the new one fails, the old container stays live. (#38)
+- **Public status pages**: Share a plain HTML, zero-JS status page at `status.moin.run/<slug>` showing only the domains you pick, with 90-day uptime and incidents, managed with `moin cloud status`, the TUI, and `moin web`. (#427)
+- **Cron heartbeats**: Give any scheduled job a secret URL at `cloud.moin.run/hb/<token>` with `moin cloud heartbeat add` and get alerted (including via the `heartbeat` webhook event) when a run is late and its grace time is over. (#428)
+- **90-day domain uptime**: moin cloud tracks 24h, 7d, 30d, and 90d uptime percentages for every watched domain across the CLI, TUI, `moin web`, and public status pages. (#330)
+- **Branch preview deploys**: `moin preview add --domain preview.example.com` deploys up to 10 non-base git branches, each to its own HTTPS URL, and removes each one when its branch is deleted. (#37)
+- **Create servers from your terminal**: `moin server create` spins up a fresh server in your own Hetzner, DigitalOcean, Vultr, Linode, Scaleway, or UpCloud account and installs moin. Your API token stays on your computer and moin never deletes servers. (#396)
+- **Live resource usage**: `moin top` (`--watch`, `--json`) shows live CPU, load, memory, and disk usage per server and app across the CLI, TUI, and `moin web`. (#328)
+- **Server audit history**: `moin history` shows who changed what on every server, and moin backs up each server's `state.db` hourly with post-quantum encryption to your bucket. (#325)
+- **Encrypted app file and volume backups**: Turn on opt-in `.tar.gz.age` backups of non-database bind mounts and named Docker volumes per app with `moin backup files on`, checked daily and restored with `--db files`. (#51)
+- **Bulk `.env` paste**: Paste a whole `.env` block privately with `moin env set --file -`, **Bulk .env** in the TUI, or the **Single / Bulk .env** switch in `moin web`.
+- **Monorepo subfolder follows**: Pass `--path <dir>` to `moin follow add` to watch and deploy only one folder inside a monorepo. (#301)
+- **App deploy source**: `moin` and `moin app` show a `SOURCE` column (`follows <branch|image>`, `catalog`, or `laptop`) so you always know where each app came from. (#300)
+
+### Changed
+- **Safer MongoDB and ClickHouse backups**: MongoDB backups keep every collection in step at one point in time, and ClickHouse backups and daily restore checks now handle replicated tables too. (#181)
+- **Broader database detection**: Database auto-detection now recognizes Bitnami Postgres, MySQL, MariaDB, MongoDB, and TimescaleDB images out of the box. (#353)
+- **Post-quantum encrypted cloud backups**: `cloud.moin.run` now backs up its own database every 5 minutes with post-quantum encryption and tests a restore every day. (#323)
+- **Clearer SSH logs**: Commands moin runs on your server now show a clearer name in server SSH logs. (#339)
+
+### Upgrade
+- **From `v1.0.0-beta.53`**: run `moin update`.
+- **Breaking change from `v1.0.0-beta.51` or `v1.0.0-beta.52` with `moin cloud`**: those releases saved `https://moin.run` or `https://api.moin.run` in `/etc/moin/config.yml`, while `v1.0.0` only reports to `https://cloud.moin.run`. Before updating, run `moin cloud disconnect --server <server>` (or change `cloud.url` in `/etc/moin/config.yml` to `https://cloud.moin.run`), then run `moin update` and `moin cloud connect --server <server>`.
+- **Breaking change from older betas (before `v1.0.0-beta.51`)**: download the `v1.0.0-beta.53` binary from GitHub Releases, run `./moin-<os>-<arch> server update --server <server>` for each old server so old folders and volumes migrate first, then run `moin update` (and `moin cloud connect --server <server>` if that server used `moin cloud`).
+
 ## v1.0.0-beta.53
 
 December 25, 2026
@@ -125,7 +156,7 @@ December 14, 2026
 ### Changed
 - **One look for every question**: The CLI and the terminal UI ask the same way. Every yes or no is one key. A secret takes a paste. The alert kind, the database of `moin sql` and the deploy of `moin rollback` are picked from a list.
 - **Updates over SSH**: `moin update --server <server>` sends moin to the server over SSH, like `moin servers add` does. The server never needs to reach GitHub.
-- **A watcher saves no secrets**: Your own watcher and moin cloud keep the alert channels only in memory. Your own watcher keeps what it knows in `watcher.db`. [If a watcher is hacked](/docs/security#if-a-watcher-is-hacked) (#346)
+- **A watcher saves no secrets**: Your own watcher and moin cloud keep the alert channels only in memory. Your own watcher keeps what it knows in `watcher.db`. (#346)
 - **Confirming your backup key**: It says your key opens every copy of the server. An old key you paste is named as your old key. (#322)
 
 ### Upgrade
@@ -143,7 +174,7 @@ December 5, 2026
 - **Pick the server and the app**: Leave out `--server` or `--app` on a terminal, and moin asks. Then it shows the full command for next time. `moin deploy` offers `+ New app`. `moin config set --picker off` turns it off. [CLI](/docs/cli#when-you-leave-out---server-or---app)
 - **Networks**: `moin networks add shop --app shop-api --server web-1` connects apps on one server. It works right away, with no restart. There each app answers to its name, like `shop-api`. [Several apps on one server](/docs/deploy#several-apps-on-one-server) (#299)
 - **Post-quantum backups**: Every new copy is encrypted with a post-quantum key, ML-KEM-768 with X25519. A copy taken today stays closed, even for a quantum computer later. [Encryption](/docs/backups#encryption)
-- **Rename a server**: `moin servers rename web-2 --server web-1` renames it for your whole team. On the server, in Tailscale, at its watchers and in moin cloud. Copies from before stay where they are and still restore. [A new name](/docs/backups#a-new-name)
+- **Rename a server**: `moin servers rename web-2 --server web-1` renames it for your whole team. On the server, in Tailscale, at its watchers and in moin cloud. Copies from before stay where they are and still restore.
 - **A deploy only moves forward**: `moin deploy` stops when your folder lacks the commit that runs live, or would replace a catalog app or an image. So another app's code never replaces an app by mistake. `--force` deploys anyway. [Deploy](/docs/deploy#a-deploy-only-moves-forward)
 - **Outdated servers**: `moin`, `moin servers`, the terminal UI and the watcher's pages mark a server that runs an older moin. They show the command that updates it.
 - **Every command as JSON**: `moin help --json` lists every command with its flags, for scripts and AI agents.
@@ -167,7 +198,7 @@ December 5, 2026
 - **No shared network**: Apps no longer share the proxy's network. Apps that talked over it stop. Connect them with `moin networks add`. `moin update --server` moves your running apps by itself.
 - **Env per service**: Each service of your `compose.yml` gets only the env vars it names, like `STRIPE_KEY: ${STRIPE_KEY}` or `- STRIPE_KEY`. As in plain Docker Compose. An app without its own `compose.yml`, and a catalog app's main service, still get them all. [Env vars](/docs/deploy#env-vars)
 - **Every image pinned**: Each deploy keeps the image of every service, not only the main one. A rollback or a restart runs exactly what ran, even when a tag like `:main` or `postgres:17` moved. A new deploy takes each tag as it is on the server. [Roll back](/docs/deploy#roll-back)
-- **New backup keys**: Your backup key and the server's key are post-quantum now: `AGE-SECRET-KEY-PQ-1…` and `age1pq1…`. `moin update --server` makes your new key with you once, on a terminal. A script gives one with `--public-key age1pq1…`. [Keys from before](/docs/backups#keys-from-before)
+- **New backup keys**: Your backup key and the server's key are post-quantum now: `AGE-SECRET-KEY-PQ-1…` and `age1pq1…`. `moin update --server` makes your new key with you once, on a terminal. A script gives one with `--public-key age1pq1…`.
 - **Copies from before open only by hand**: moin no longer opens them. Open one with `age -d -i <your old key file> <copy>`, with age 1.3 or newer. Keep your old key until those copies expire.
 - **Traefik labels do nothing**: The proxy reads only the routes moin writes. A `traefik.` label in your `compose.yml` did something by chance before. Now it does nothing.
 - **Update check**: moin asks GitHub for a new release at most once an hour, next to the command. A watcher you run asks too. `MOIN_NO_UPDATE_CHECK=1` turns it off.
@@ -230,8 +261,8 @@ November 30, 2026
 
 ### New
 - **The same pages everywhere**: Your own watcher shows the same overview, server pages and alerts as moin cloud.
-- **Sign in with a password**: Your own watcher asks for its password on a page. No user name. Sign out is in the bar. [Watcher](/docs/watcher#the-pages)
-- **Change a token**: The docs and `moin watcher token` say how, in four steps. [Watcher](/docs/watcher#change-a-token)
+- **Sign in with a password**: Your own watcher asks for its password on a page. No user name. Sign out is in the bar.
+- **Change a token**: The docs and `moin watcher token` say how, in four steps.
 
 ### Changed
 - **A calm overview**: One row per server. One dot. "All good" or how many issues.
@@ -466,7 +497,7 @@ The hub was the one place every server trusted. Whoever took it over could reach
 - **A copy nobody can delete**: moin cloud keeps a copy of each database, at most one an hour, each for 14 days. Your server can add one, never delete one.
 - **Copies from day one**: During the trial with 5 GB. With a subscription or the free year with 50 GB.
 - **All copies in one list**: `moin backups my-app` shows the bucket's copies and moin cloud's in one table. `moin restore my-app` puts back either.
-- **moin cloud on the web**: [moin.run/cloud](/cloud) shows what needs you, your servers, the alerts, the copies, the last restore checks and your plan. It can't command a server.
+- **moin cloud on the web**: [moin cloud](/docs/cloud) shows what needs you, your servers, the alerts, the copies, the last restore checks and your plan. It can't command a server.
 - **Security. Side by side.**: Each comparison on [moin.run/compare](/compare) has a Security group: who can command the server, the open ports, what one break-in reaches. Every answer has its source.
 
 ### Changed
@@ -529,7 +560,7 @@ November 26, 2026
 - **Settings from 1Password in `update.sh`**: `env.tpl` and `op-token` are no longer filled. Write your settings into `/opt/moin/.env`. (#161)
 
 ### Upgrade
-Self-hosted, once: move your settings to `/opt/moin/.env` and fetch the new files. The steps: [Coming from before v1.0.0-beta.37](/docs/self-hosting#coming-from-before-v100-beta37). Your daemons update by themselves.
+Self-hosted, once: move your settings to `/opt/moin/.env` and fetch the new files. Your daemons update by themselves.
 
 ## v1.0.0-beta.36
 
@@ -955,7 +986,7 @@ November 4, 2026
 **In short:** ops is now moin, at moin.run; everything you run moves over by itself, and nothing breaks on the way.
 
 ### Why
-moin is how Hamburg says hello. Hamburg is a container port, and your apps run in containers too. [The story](https://moin.run/#why-moin).
+moin is how Hamburg says hello. Hamburg is a container port, and your apps run in containers too.
 
 ### Changed
 - **New name. New home.**: moin lives at [moin.run](https://moin.run). The command is `moin`. The logo is `moin.`. The old address sends you to the new one.
@@ -1059,7 +1090,7 @@ November 4, 2026
 
 ### New
 - **One server. One command.**: `curl -fsSL https://raw.githubusercontent.com/axadrn/ops/main/controlplane/deploy/install.sh | sh -s -- --domain ops.example.com --email you@example.com` installs Docker, the hub and the daemon. It serves ops on your domain with a Let's Encrypt certificate. It prints your sign-in link.
-- **Three ways to run ops**: Hosted, one server, or two servers. The [self-hosting guide](/docs/self-hosting) says when to pick which.
+- **Three ways to run ops**: Hosted, one server, or two servers.
 
 ### Changed
 - **Self-hosted without email or a bucket**: A self-hosted hub starts without them. Sign-in links go to its log. `docker compose -f /opt/ops/compose.yml exec controlplane ./main sign-in-link` prints one. Add email and a bucket any time.

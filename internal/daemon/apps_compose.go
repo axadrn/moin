@@ -105,36 +105,43 @@ var placeKeys = []string{"image", "ports", "expose", "volumes", "user"}
 var topParts = []string{"services", "networks", "volumes", "configs", "secrets"}
 
 func takePlaces(config, filled map[string]any) {
-	for key := range config {
-		if _, ok := filled[key]; !ok {
-			delete(config, key)
-		}
-	}
+	pruneMissingKeys(config, filled)
 	for _, part := range topParts {
 		entries, _ := config[part].(map[string]any)
 		filledEntries, _ := filled[part].(map[string]any)
-		for name := range entries {
-			if _, ok := filledEntries[name]; !ok {
-				delete(entries, name)
-			}
-		}
+		pruneMissingKeys(entries, filledEntries)
 	}
 	services, _ := config["services"].(map[string]any)
 	filledServices, _ := filled["services"].(map[string]any)
 	for name, item := range services {
 		service, _ := item.(map[string]any)
 		from, _ := filledServices[name].(map[string]any)
-		copyKeys(service, from, placeKeys...)
-		environment, _ := service["environment"].(map[string]any)
-		fromEnvironment, _ := from["environment"].(map[string]any)
-		if port, ok := fromEnvironment["PORT"]; ok && environment != nil {
-			environment["PORT"] = port
+		copyServicePlaces(service, from)
+	}
+}
+
+func pruneMissingKeys(dst, src map[string]any) {
+	for key := range dst {
+		if _, ok := src[key]; !ok {
+			delete(dst, key)
 		}
-		build, _ := service["build"].(map[string]any)
-		fromBuild, _ := from["build"].(map[string]any)
-		if build != nil {
-			copyKeys(build, fromBuild, "context", "dockerfile")
-		}
+	}
+}
+
+func copyServicePlaces(service, from map[string]any) {
+	copyKeys(service, from, placeKeys...)
+	if hostname, ok := from["hostname"]; ok {
+		service["hostname"] = hostname
+	}
+	environment, _ := service["environment"].(map[string]any)
+	fromEnvironment, _ := from["environment"].(map[string]any)
+	if port, ok := fromEnvironment["PORT"]; ok && environment != nil {
+		environment["PORT"] = port
+	}
+	build, _ := service["build"].(map[string]any)
+	fromBuild, _ := from["build"].(map[string]any)
+	if build != nil {
+		copyKeys(build, fromBuild, "context", "dockerfile")
 	}
 }
 
@@ -152,10 +159,14 @@ func mapLists(config map[string]any) {
 	services, _ := config["services"].(map[string]any)
 	for _, item := range services {
 		service, _ := item.(map[string]any)
-		for _, key := range []string{"labels", "environment", "sysctls", "networks"} {
-			if list, ok := service[key].([]any); ok {
-				service[key] = listToMap(list)
-			}
+		mapServiceLists(service)
+	}
+}
+
+func mapServiceLists(service map[string]any) {
+	for _, key := range []string{"labels", "environment", "sysctls", "networks"} {
+		if list, ok := service[key].([]any); ok {
+			service[key] = listToMap(list)
 		}
 	}
 }
@@ -177,13 +188,19 @@ func (a *apps) keepDataOutsideDeploy(app, src string, services map[string]any) e
 	volumesDir := filepath.Join(a.appDir(app), "volumes")
 	for _, item := range services {
 		service, _ := item.(map[string]any)
-		mounts, _ := service["volumes"].([]any)
-		for _, item := range mounts {
-			mount, _ := item.(map[string]any)
-			err := moveDataMount(mount, src, volumesDir)
-			if err != nil {
-				return err
-			}
+		if err := keepServiceDataOutsideDeploy(service, src, volumesDir); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func keepServiceDataOutsideDeploy(service map[string]any, src, volumesDir string) error {
+	mounts, _ := service["volumes"].([]any)
+	for _, item := range mounts {
+		mount, _ := item.(map[string]any)
+		if err := moveDataMount(mount, src, volumesDir); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -352,12 +369,14 @@ func finish(d *deployRun) error {
 			return fmt.Errorf("%s is for the service %s, which the compose file no longer has: %s", domains[0], name, appCommand(d.start.App, "domain", "rm", domains[0]))
 		}
 	}
+	mainImage := servicePlainImage(services[detected.Service])
 	for name, item := range services {
 		service, _ := item.(map[string]any)
 		isMain := name == detected.Service
+		getsEnv := madeByMoin && (isMain || sameAppImage(mainImage, service))
 		setImage(d, name, service)
-		if isMain && madeByMoin {
-			service["env_file"] = []any{d.envFile}
+		if getsEnv {
+			attachEnvFile(service, d.envFile)
 		}
 		if isMain && detected.Kind == "railpack" {
 			railpackSecrets(config, service, env)
@@ -366,7 +385,7 @@ func finish(d *deployRun) error {
 			service["restart"] = "unless-stopped"
 		}
 		if service["logging"] == nil {
-			service["logging"] = logRotation()
+			service["logging"] = map[string]any{"driver": "json-file", "options": map[string]any{"max-size": "10m", "max-file": "3"}}
 		}
 	}
 	body, err := json.MarshalIndent(config, "", "  ")
@@ -376,8 +395,30 @@ func finish(d *deployRun) error {
 	return os.WriteFile(d.composeJSON, body, 0o600)
 }
 
-func logRotation() map[string]any {
-	return map[string]any{"driver": "json-file", "options": map[string]any{"max-size": "10m", "max-file": "3"}}
+func servicePlainImage(item any) string {
+	service, _ := item.(map[string]any)
+	image, _ := service["image"].(string)
+	if image == "" {
+		return ""
+	}
+	return plainImage(image)
+}
+
+func sameAppImage(mainImage string, service map[string]any) bool {
+	if mainImage == "" {
+		return false
+	}
+	return servicePlainImage(service) == mainImage
+}
+
+func attachEnvFile(service map[string]any, envFile string) {
+	existing, _ := service["env_file"].([]any)
+	for _, item := range existing {
+		if path, ok := envFilePath(item); ok && path == envFile {
+			return
+		}
+	}
+	service["env_file"] = append(existing, envFile)
 }
 
 func copyConfig(base map[string]any) (map[string]any, error) {
@@ -518,16 +559,11 @@ func mainService(services map[string]any) string {
 
 func servicePort(src string, service any) int {
 	fields, _ := service.(map[string]any)
-	if ports, _ := fields["ports"].([]any); len(ports) > 0 {
-		if port, _ := ports[0].(map[string]any); port != nil {
-			if target, ok := port["target"].(float64); ok {
-				return int(target)
-			}
-		}
+	if port := firstPortTarget(fields); port > 0 {
+		return port
 	}
 	if expose, _ := fields["expose"].([]any); len(expose) > 0 {
-		port, _ := strconv.Atoi(strings.Split(fmt.Sprint(expose[0]), "/")[0])
-		if port > 0 {
+		if port, _ := strconv.Atoi(strings.Split(fmt.Sprint(expose[0]), "/")[0]); port > 0 {
 			return port
 		}
 	}
@@ -544,6 +580,16 @@ func servicePort(src string, service any) int {
 	return 8080
 }
 
+func firstPortTarget(fields map[string]any) int {
+	ports, _ := fields["ports"].([]any)
+	if len(ports) == 0 {
+		return 0
+	}
+	port, _ := ports[0].(map[string]any)
+	target, _ := port["target"].(float64)
+	return int(target)
+}
+
 type composeConfig struct {
 	Services map[string]composeService `json:"services"`
 	Volumes  map[string]struct {
@@ -558,7 +604,8 @@ type composeService struct {
 }
 
 type composeMount struct {
-	Type   string `json:"type"`
-	Source string `json:"source"`
-	Target string `json:"target"`
+	Type     string `json:"type"`
+	Source   string `json:"source"`
+	Target   string `json:"target"`
+	ReadOnly bool   `json:"read_only,omitempty"`
 }

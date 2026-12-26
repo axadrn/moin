@@ -1,14 +1,14 @@
 ---
 title: "How to deploy a SvelteKit app with SQLite to your own server"
 nav: "SvelteKit + SQLite"
-description: "From sv create to a live app with HTTPS. Drizzle and SQLite in a volume. Backed up every day. Migrations in git, applied on start."
+description: "From sv create to a live app with HTTPS. Drizzle and SQLite in a volume. Backed up every hour. Checked every day. Migrations in git, applied on start."
 group: "Guides"
 order: 5
 section: "Starters"
 date: "2026-12-18"
 ---
 
-SvelteKit + Drizzle with SQLite needs no `Dockerfile`. You need a server set up with [Get started](/docs/getting-started).
+You need a server set up with [Get started](/docs/getting-started).
 
 ## 1. Make the app
 
@@ -21,7 +21,7 @@ git init
 
 [Railpack](https://railpack.com) detects `adapter-auto`, builds a Node server, and runs `node build` on `PORT`.
 
-## 2. Run migrations on start
+## 2. Run migrations
 
 ```bash
 npm run db:generate
@@ -32,7 +32,7 @@ git commit -m "Deploy with moin"
 
 Later schema changes are `npm run db:generate`, commit, deploy.
 
-## 3. Set database path and proxy headers
+## 3. Set the values
 
 ```bash
 echo /data/local.db | moin env set DATABASE_URL --app my-app --server my-server
@@ -52,4 +52,8 @@ moin app deploy --app my-app --server my-server
 ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
 ```
 
-Custom domains, rollback, and logs: [Deploy](/docs/deploy). Hourly backups and daily restore checks for `/data/local.db`: [Backups](/docs/backups).
+## Next
+
+- **Add a domain:** [Domains](/docs/deploy#domains)
+- **Go back a version:** [Roll back](/docs/deploy#roll-back) and [Logs](/docs/deploy#logs)
+- **See your backups:** Hourly backups and daily restore checks for `/data/local.db`. See [Backups](/docs/backups).

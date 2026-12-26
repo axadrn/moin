@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/axadrn/moin/site/internal/model"
 	"github.com/axadrn/moin/site/internal/service"
 	"github.com/axadrn/moin/site/internal/ui/pages"
 )
@@ -15,8 +16,7 @@ func Changelog(files fs.FS) http.HandlerFunc {
 		releases, err := service.ChangelogReleases(files)
 		if err != nil {
 			slog.Error("changelog failed", "error", err)
-			w.WriteHeader(http.StatusNotFound)
-			render(w, r, pages.NotFound())
+			NotFound(w, r)
 			return
 		}
 		render(w, r, pages.Changelog(releases))
@@ -32,16 +32,20 @@ func ChangelogFeed(files fs.FS, appURL, name string) http.HandlerFunc {
 			http.Error(w, "no changelog", http.StatusNotFound)
 			return
 		}
-		var items []feedItem
-		for _, release := range releases {
-			items = append(items, feedItem{
-				Title:       release.Version,
-				Link:        base + "/changelog#" + release.Anchor(),
-				GUID:        base + "/changelog#" + release.Version,
-				PubDate:     feedDate(release.Date),
-				Description: release.InShort,
-			})
-		}
-		writeFeed(w, name+" changelog", base+"/changelog", "What shipped in "+name+", newest first.", items)
+		writeFeed(w, name+" changelog", base+"/changelog", "What shipped in "+name+", newest first.", releaseFeedItems(releases, base))
 	}
+}
+
+func releaseFeedItems(releases []model.Release, base string) []feedItem {
+	items := make([]feedItem, 0, len(releases))
+	for _, release := range releases {
+		items = append(items, feedItem{
+			Title:       release.Version,
+			Link:        base + "/changelog#" + release.Anchor(),
+			GUID:        feedGUID{Value: base + "/changelog#" + release.Version},
+			PubDate:     feedDate(release.Date),
+			Description: release.InShort,
+		})
+	}
+	return items
 }

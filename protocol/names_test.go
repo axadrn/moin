@@ -54,3 +54,52 @@ func TestValidBackupID(t *testing.T) {
 		}
 	}
 }
+
+func TestValidDomain(t *testing.T) {
+	label63 := strings.Repeat("a", 63)
+	max253 := label63 + "." + label63 + "." + label63 + "." + strings.Repeat("b", 57) + ".com"
+	tooLong254 := label63 + "." + label63 + "." + label63 + "." + strings.Repeat("b", 58) + ".com"
+	if len(max253) != 253 || len(tooLong254) != 254 {
+		t.Fatalf("lengths = %d, %d", len(max253), len(tooLong254))
+	}
+	for domain, ok := range map[string]bool{
+		"example.com":                    true,
+		"sub.example.com":                true,
+		"a-1.b-2.example.co.uk":          true,
+		"0.1.ab":                         true,
+		"xn--bcher-kva.example":          true,
+		"sub.example.xn--p1ai":           true,
+		"a.xn--vermgensberatung-pwb":     true,
+		label63 + ".com":                 true,
+		max253:                           true,
+		"":                               false,
+		"localhost":                      false,
+		"127.0.0.1":                      false,
+		"1.2.3.4":                        false,
+		"::1":                            false,
+		"2001:db8::1":                    false,
+		"Example.com":                    false,
+		"example.COM":                    false,
+		"-example.com":                   false,
+		"example-.com":                   false,
+		".example.com":                   false,
+		"example.com.":                   false,
+		"a..b.com":                       false,
+		"a.b":                            false,
+		"a.123":                          false,
+		"a.c0m":                          false,
+		"a.xn--":                         false,
+		"a.xn--x":                        false,
+		"a.xn--ab-":                      false,
+		"a_b.com":                        false,
+		"example.com/path":               false,
+		"example.com:80":                 false,
+		"example.com\n":                  false,
+		strings.Repeat("a", 64) + ".com": false,
+		tooLong254:                       false,
+	} {
+		if got := ValidDomain(domain); got != ok {
+			t.Errorf("ValidDomain(%q) = %t, want %t", domain, got, ok)
+		}
+	}
+}

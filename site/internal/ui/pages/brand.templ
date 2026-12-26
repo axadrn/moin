@@ -26,7 +26,7 @@ templ Brand() {
 			@brandVoiceRules()
 			<section class="moin-band">
 				<div class="moin-row" data-center>
-					<p class="moin-lead moin-center">Press or partnership: <span class="moin-foreground">{ model.SupportEmail }</span></p>
+					<p class="moin-lead moin-center">Press or partnership: <a href={ templ.SafeURL("mailto:" + model.SupportEmail) } class="moin-link moin-foreground">{ model.SupportEmail }</a></p>
 				</div>
 			</section>
 		</main>
@@ -138,7 +138,7 @@ templ brandMarks() {
 }
 
 templ brandClearSpace() {
-	<svg class="moin-brand-space" viewBox="0 0 160 120" width="192" height="144" aria-hidden="true">
+	<svg viewBox="0 0 160 120" width="192" height="144" aria-hidden="true">
 		<rect x="32.5" y="12.5" width="95" height="95" rx="0" fill="none" stroke="currentColor" stroke-dasharray="3 3" opacity="0.45"></rect>
 		<rect x="56.5" y="36.5" width="47" height="47" fill="none" stroke="currentColor" opacity="0.2"></rect>
 		<g transform="translate(56.5 36.5) scale(1.9583)">
@@ -242,16 +242,16 @@ templ brandKit() {
 					@components.Status(components.StatusProps{State: components.StateRunning, Text: "deploying"})
 					@components.Status(components.StatusProps{State: components.StateFailed, Text: "failed"})
 					@components.Status(components.StatusProps{State: components.StateIdle, Text: "new"})
-					@components.Chip("Launch price")
+					@components.Chip("Open source")
 				</div>
 			}
 		</div>
 		<div class="moin-grid" data-cols="2">
 			@components.Fact(components.FactProps{Name: "Every backup proven", Note: "Restored and read every day.", Href: "/docs/backups"})
-			@components.Fact(components.FactProps{Name: "No open ports", Note: "Only 80 and 443.", Href: "/docs/security"})
+			@components.Fact(components.FactProps{Name: "Close every public TCP port", Note: "With Tailscale and a Cloudflare Tunnel.", Href: "/docs/security"})
 		</div>
 		@components.Compare(brandCompare())
-		@components.Terminal(components.TerminalProps{Title: "~/my-app · " + build.Name + " app deploy --app my-app --server my-server", Lines: homeDeploy, Wrap: true})
+		@components.Terminal(components.TerminalProps{Title: "~/my-app · " + build.Name + " server create · " + build.Name + " app deploy · " + build.Name + " backup set", Lines: homeDeploy, Wrap: true})
 		@components.Stats() {
 			@components.Stat(components.StatProps{Label: "Brand colors", Value: "1"}) {
 				The ink.

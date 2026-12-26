@@ -6,7 +6,7 @@ group: "Docs"
 order: 10
 ---
 
-Each server has one root-only config file: `/etc/moin/config.yml`. Commands edit it for you and preserve your comments. Only `mounts` and `server_access` are edited by hand.
+Each server has one root-only config file: `/etc/moin/config.yml`. Commands edit it for you while preserving comments. Only `mounts` and `server_access` are edited by hand.
 
 | Command | Writes |
 | --- | --- |
@@ -15,7 +15,7 @@ Each server has one root-only config file: `/etc/moin/config.yml`. Commands edit
 | `moin alert add` / `rm` | `alerts` |
 | `moin backup set --bucket` | `bucket` |
 | `moin backup set --new-key` / `confirm` | `backup_key` |
-| `moin backup set --app … --every` | `backups` |
+| `moin backup set --app … --every` / `files` | `backups` |
 | `moin server secure` / `moin daemon unlock` | `security` |
 
 ## Every key
@@ -60,6 +60,7 @@ backups:
     my-app:
       every: 15m   # default 1h, min 5m
       keep: 30d    # default 7d, min 1d
+      files: true  # default false; opt-in encrypted app files & volumes
 
 mounts:
   - /mnt/media
@@ -76,30 +77,21 @@ security:
 
 - Every key is optional; unknown keys fail validation so typos never slip past.
 - Changes apply within a minute without restarting `moin-daemon`.
-- While the file is invalid, the last good config stays active and the daemon alerts `the config has a mistake`.
+- While invalid, the last good config stays active and the daemon alerts `the config has a mistake`.
 
-## backups
+## Backups
 
-Schedule per app using `m`, `h`, or `d` units. Default is `every: 1h` (min `5m`) and `keep: 7d` (min `1d`). The 3 newest backups and the last checked backup always stay. [How often](/docs/backups#how-often)
+- **`backups`:** per-app `every` (default `1h`, min `5m`), `keep` (default `7d`, min `1d`; 3 newest + last checked stay), and `files: true` for opt-in app files & volumes. [How often](/docs/backups#how-often) · [App files](/docs/backups#app-files)
+- **`bucket`:** `bucket`, `access_key`, and `secret_key` required. Omit `endpoint` for AWS S3; R2 uses `region: auto`. `locked` updates automatically. [Lock your bucket](/docs/backups#lock-your-bucket)
+- **`backup_key`:** stores only your public key (`age1pq1…`) and `confirmed`; your private key never sits on the server. [Your backup key](/docs/backups#your-backup-key)
 
-## bucket
+## Mounts
 
-`bucket`, `access_key`, and `secret_key` are required. Omit `endpoint` for AWS S3; Cloudflare R2 uses `region: auto`. `locked` is updated automatically by `moin backup set --bucket` and `moin backup`. [Lock your bucket](/docs/backups#lock-your-bucket)
+- **`mounts`:** extra host folders apps may bind-mount (e.g. `/mnt/media`).
+- **`server_access: true`:** allows privileged compose settings like `/var/run/docker.sock` for apps on this server (off by default).
+- **`security`:** managed by `moin server secure` and `moin daemon unlock`. Do not edit by hand. [Security](/docs/security)
 
-## backup_key
-
-Stores only the public half (`age1pq1…`) of your post-quantum backup key plus `confirmed`. The private half never sits on the server. [Your backup key](/docs/backups#your-backup-key)
-
-## mounts and server_access
-
-- `mounts`: extra host directories apps may bind-mount (e.g. `/mnt/media`).
-- `server_access: true`: allows privileged compose settings like `/var/run/docker.sock` for every app on the server. Off by default.
-
-## security
-
-Managed by `moin server secure` and `moin daemon unlock`. Do not edit by hand. [Security](/docs/security)
-
-## Elsewhere on the server
+## Server files
 
 | Path | What |
 | --- | --- |
@@ -107,7 +99,6 @@ Managed by `moin server secure` and `moin daemon unlock`. Do not edit by hand. [
 | `/etc/moin/backup.key` | Server's private backup key (root-only) |
 | `/var/lib/moin/` | Apps, deploys, SQLite state, locks, routes, certs |
 | `/root/.docker/config.json` | Private registry logins |
-| `/usr/local/bin/moin` | CLI + daemon binary |
-| `moin-daemon` | Systemd service |
+| `/usr/local/bin/moin` | CLI + daemon binary (`moin-daemon` systemd service) |
 
-Full tree: [Files on the server](/docs/how-it-works#files-on-the-server).
+Full tree: [Server files](/docs/how-it-works#server-files).

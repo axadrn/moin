@@ -22,19 +22,18 @@ type Database struct {
 	Name       string `json:"name,omitempty"`
 }
 
-const DatabasePostgres = "postgres"
+const (
+	DatabaseSQLite     = ""
+	DatabasePostgres   = "postgres"
+	DatabaseMySQL      = "mysql"
+	DatabaseMongo      = "mongo"
+	DatabaseClickHouse = "clickhouse"
+	DatabaseFiles      = "files"
+)
 
 func (d Database) Postgres() bool { return d.Kind == DatabasePostgres }
 
-const DatabaseMySQL = "mysql"
-
 func (d Database) MySQL() bool { return d.Kind == DatabaseMySQL }
-
-const (
-	DatabaseSQLite     = ""
-	DatabaseMongo      = "mongo"
-	DatabaseClickHouse = "clickhouse"
-)
 
 func ServiceKey(kind, service string) string { return kind + "-" + service }
 
@@ -50,6 +49,8 @@ func (d Database) Engine() string {
 		return "MongoDB"
 	case DatabaseClickHouse:
 		return "ClickHouse"
+	case DatabaseFiles:
+		return "Files"
 	}
 	return ""
 }

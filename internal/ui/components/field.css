@@ -16,20 +16,6 @@
   }
   .moin-input::placeholder { color: var(--muted-foreground); }
   .moin-input:disabled { opacity: 0.4; }
-  .moin-input[data-bare] {
-    max-width: 22rem;
-    min-width: 6rem;
-    padding-inline: var(--space-3);
-    overflow: hidden;
-    background: transparent;
-    font-family: var(--font-mono);
-    text-overflow: ellipsis;
-    field-sizing: content;
-  }
-  .moin-input[data-bare]:hover { background: var(--hover); }
-  .moin-input[data-bare]:focus-visible { background: var(--muted); }
-  .moin-input[data-bare]::placeholder { font-style: italic; }
-  .moin-input[data-num] { text-align: right; }
   .moin-input[data-state="saved"] { color: var(--live-text); }
   .moin-input[data-state="failed"] { color: var(--failed-text); }
   .moin-input[aria-invalid="true"] {
@@ -51,11 +37,6 @@
   }
   .moin-input-icon > .moin-input { padding-inline-start: 3rem; }
 
-  [data-select-label] > .moin-icon {
-    margin-inline-end: var(--space-2);
-    vertical-align: text-bottom;
-  }
-
   .moin-option {
     display: flex;
     width: 100%;
@@ -75,6 +56,10 @@
   .moin-option[aria-selected="true"] {
     background: var(--menu-lit);
     color: var(--menu-lit-foreground, inherit);
+  }
+  button.moin-option:focus-visible,
+  .moin-option:has(:focus-visible) {
+    box-shadow: inset var(--focus);
   }
   .moin-option:has(:checked) { font-weight: 500; }
   .moin-option:has(:checked)::after {
@@ -210,5 +195,68 @@
   }
   :root.dark .moin-select {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239a968b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+
+  .moin-textarea {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 9rem;
+    padding: var(--space-3);
+    border: 0;
+    border-radius: var(--radius-md);
+    background: var(--muted);
+    color: var(--foreground);
+    font-family: var(--font-mono);
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    resize: vertical;
+    outline: none;
+  }
+  .moin-textarea::placeholder { color: var(--muted-foreground); }
+  .moin-textarea:disabled { opacity: 0.4; }
+
+  .moin-mode-switch {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    border: 1px solid var(--border);
+    border-radius: 0;
+    background: var(--muted);
+  }
+  .moin-mode-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 2.25rem;
+    padding-inline: var(--space-3);
+    border: 0;
+    border-right: 1px solid var(--border);
+    border-radius: 0;
+    background: transparent;
+    color: var(--muted-foreground);
+    font-size: 0.8125rem;
+    font-weight: 500;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+    outline: none;
+    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
+  }
+  .moin-mode-btn:last-child {
+    border-right: 0;
+  }
+  .moin-mode-btn:not([aria-selected="true"]):hover {
+    color: var(--foreground);
+    background: var(--hover);
+  }
+  .moin-mode-btn[aria-selected="true"] {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+  .moin-mode-btn:focus-visible {
+    position: relative;
+    z-index: 1;
+    box-shadow: var(--focus);
   }
 }

@@ -47,50 +47,60 @@ type TweetPart struct {
 	Href string
 }
 
+type tweetMark struct {
+	at   [2]int
+	part TweetPart
+}
+
 func (t Tweet) Parts() []TweetPart {
 	text := []rune(t.Text)
 	end := min(t.Range[1], len(text))
 
-	type mark struct {
-		at   [2]int
-		part TweetPart
-	}
-	var marks []mark
-	for _, link := range t.Links {
-		marks = append(marks, mark{link.At, TweetPart{Text: link.Shown, Href: link.Href}})
-	}
-	for _, mention := range t.Mentions {
-		marks = append(marks, mark{mention.At, TweetPart{Href: "https://x.com/" + mention.Handle}})
-	}
-	for _, media := range t.Media {
-		marks = append(marks, mark{media.At, TweetPart{}})
-	}
-	slices.SortFunc(marks, func(a, b mark) int { return cmp.Compare(a.at[0], b.at[0]) })
-
 	var parts []TweetPart
 	from := t.Range[0]
-	for _, m := range marks {
+	for _, m := range t.marks() {
 		if m.at[0] < from || m.at[0] >= end {
 			continue
 		}
 		parts = addWords(parts, text[from:m.at[0]])
-		if m.part.Href != "" {
-			if m.part.Text == "" {
-				m.part.Text = string(text[m.at[0]:min(m.at[1], end)])
-			}
-			parts = append(parts, m.part)
-		}
 		from = m.at[1]
+		if m.part.Href == "" {
+			continue
+		}
+		if m.part.Text == "" {
+			m.part.Text = string(text[m.at[0]:min(m.at[1], end)])
+		}
+		parts = append(parts, m.part)
 	}
 	if from < end {
 		parts = addWords(parts, text[from:end])
 	}
+	return trimTrailingText(parts)
+}
 
-	if last := len(parts) - 1; last >= 0 && parts[last].Href == "" {
-		parts[last].Text = strings.TrimRight(parts[last].Text, " \n")
-		if parts[last].Text == "" {
-			parts = parts[:last]
-		}
+func (t Tweet) marks() []tweetMark {
+	marks := make([]tweetMark, 0, len(t.Links)+len(t.Mentions)+len(t.Media))
+	for _, link := range t.Links {
+		marks = append(marks, tweetMark{link.At, TweetPart{Text: link.Shown, Href: link.Href}})
+	}
+	for _, mention := range t.Mentions {
+		marks = append(marks, tweetMark{mention.At, TweetPart{Href: "https://x.com/" + mention.Handle}})
+	}
+	for _, media := range t.Media {
+		marks = append(marks, tweetMark{media.At, TweetPart{}})
+	}
+	slices.SortFunc(marks, func(a, b tweetMark) int { return cmp.Compare(a.at[0], b.at[0]) })
+	return marks
+}
+
+func trimTrailingText(parts []TweetPart) []TweetPart {
+	last := len(parts) - 1
+	if last < 0 || parts[last].Href != "" {
+		return parts
+	}
+	parts[last].Text = strings.TrimRight(parts[last].Text, " \n")
+	if parts[last].Text == "" {
+		return parts[:last]
 	}
 	return parts
 }

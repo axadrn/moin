@@ -17,10 +17,8 @@ import (
 	"syscall"
 	"time"
 
-	"filippo.io/age"
-
 	"github.com/axadrn/moin/internal/build"
-	"github.com/axadrn/moin/internal/report"
+	"github.com/axadrn/moin/internal/netutil"
 	"github.com/axadrn/moin/protocol"
 )
 
@@ -104,13 +102,13 @@ func sendBackup(ctx context.Context, cloud Cloud, upload backupUpload, file *os.
 	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodPut, upload.URL, io.NopCloser(file))
 	if err != nil {
-		return err
+		return scrubURL(err)
 	}
 	request.ContentLength = size
 	request.Header.Set("If-None-Match", "*")
 	response, err := backupClient.Do(request)
 	if err != nil {
-		return err
+		return scrubURL(err)
 	}
 	answer, _ := io.ReadAll(io.LimitReader(response.Body, 300))
 	response.Body.Close()
@@ -133,9 +131,8 @@ var cloudClient = &http.Client{
 }
 
 func callCloud(ctx context.Context, cloud Cloud, path string, body any) ([]byte, int, error) {
-	parsed, err := neturl.Parse(cloud.URL)
-	if err != nil || !(parsed.Scheme == "https" || parsed.Scheme == "http" && report.PlainHTTP(parsed.Hostname())) {
-		return nil, 0, fmt.Errorf("the cloud url %q is not https", cloud.URL)
+	if err := netutil.CheckHTTPSOrLocalhost(cloud.URL); err != nil {
+		return nil, 0, fmt.Errorf("the cloud url %q %w", cloud.URL, err)
 	}
 	data, err := json.Marshal(body)
 	if err != nil {
@@ -182,7 +179,7 @@ func refusePrivate(_, address string, _ syscall.RawConn) error {
 		return err
 	}
 	ip, err := netip.ParseAddr(host)
-	if err != nil || !isPublic(ip.Unmap()) {
+	if err != nil || !netutil.IsPublicIP(ip) {
 		return errPrivate
 	}
 	return nil
@@ -196,15 +193,15 @@ type CloudRestore struct {
 	Key      string `json:"key"`
 }
 
-func CloudRestoreHere(ctx context.Context, dir string, r CloudRestore, out io.Writer) (Restored, error) {
+func CloudRestoreOnServer(ctx context.Context, dir string, r CloudRestore, out io.Writer) (Restored, error) {
 	a := newApps(dir)
 	if err := a.mustHave(r.App); err != nil {
 		return Restored{}, err
 	}
 	b := newBackups(a)
-	key, err := age.ParseHybridIdentity(strings.TrimSpace(r.Key))
+	key, err := parseBackupKey(r.Key)
 	if err != nil {
-		return Restored{}, errors.New("this is not a backup key: one starts with AGE-SECRET-KEY-PQ-1")
+		return Restored{}, err
 	}
 	b.key = key
 	database, err := b.one(r.App, r.Database)
@@ -229,14 +226,22 @@ func CloudRestoreHere(ctx context.Context, dir string, r CloudRestore, out io.Wr
 	return Restored{Database: database.Path, To: r.Backup, Undo: undoPrefix + undo}, nil
 }
 
+func scrubURL(err error) error {
+	var urlErr *neturl.Error
+	if errors.As(err, &urlErr) && urlErr.Err != nil {
+		return urlErr.Err
+	}
+	return err
+}
+
 func (a *apps) downloadBackup(ctx context.Context, address string) (*os.File, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("download the backup: %w", scrubURL(err))
 	}
 	response, err := backupClient.Do(request)
 	if err != nil {
-		return nil, fmt.Errorf("download the backup: %w", err)
+		return nil, fmt.Errorf("download the backup: %w", scrubURL(err))
 	}
 	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
@@ -255,7 +260,7 @@ func (a *apps) downloadBackup(ctx context.Context, address string) (*os.File, er
 	if _, err := io.Copy(file, response.Body); err != nil {
 		file.Close()
 		os.Remove(file.Name())
-		return nil, fmt.Errorf("download the backup: %w", err)
+		return nil, fmt.Errorf("download the backup: %w", scrubURL(err))
 	}
 	return file, nil
 }
@@ -270,19 +275,37 @@ func (b *backups) restoreFile(ctx context.Context, app string, database protocol
 	if err := b.writeRestore(mark); err != nil {
 		return "", fmt.Errorf("write the restore down: %w", err)
 	}
-	unlock := b.apps.lock(app)
-	from := source{}
-	var info os.FileInfo
-	if info, err = file.Stat(); err == nil {
-		from.size = info.Size()
-		if _, err = file.Seek(0, io.SeekStart); err == nil {
-			from.backup, err = DecryptBackup(file, b.key)
-		}
+	unlock, err := b.apps.lockApp(app)
+	if err != nil {
+		b.finish(mark, err)
+		return "", err
+	}
+	engine := b.engine(app, database)
+	from, err := b.openBackupFile(file)
+	if err == nil {
+		var liveSize int64
+		liveSize, err = engine.Size(ctx)
+		from.size = max(from.size, liveSize)
 	}
 	if err == nil {
-		err = b.engine(app, database).Restore(ctx, from, mark.Undo)
+		err = engine.Restore(ctx, from, mark.Undo)
 	}
-	unlock()
 	b.finish(mark, err)
+	unlock()
 	return mark.Undo, err
+}
+
+func (b *backups) openBackupFile(file *os.File) (source, error) {
+	info, err := file.Stat()
+	if err != nil {
+		return source{}, err
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		return source{}, err
+	}
+	plain, err := DecryptBackup(file, b.key)
+	if err != nil {
+		return source{}, err
+	}
+	return source{backup: plain, size: info.Size()}, nil
 }

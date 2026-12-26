@@ -6,7 +6,7 @@ templ SiteSearch() {
 	<dialog id="site-search" class="moin-palette" aria-label="Search">
 		<div class="moin-palette-box">
 			@components.Form(components.FormProps{Action: "/search", Search: true}) {
-				@components.Field(components.FieldProps{Label: "Search the docs and the catalog", HideLabel: true, Input: components.InputProps{ID: "site-search-input", Name: "q", Type: "search", Icon: "search", Placeholder: "Search the docs and the catalog", Attrs: templ.Attributes{
+				@components.Field(components.FieldProps{Label: "Search docs and catalog", HideLabel: true, Input: components.InputProps{ID: "site-search-input", Name: "q", Type: "search", Icon: "search", Placeholder: "Search docs and catalog", Attrs: templ.Attributes{
 					"autocomplete":      "off",
 					"spellcheck":        "false",
 					"role":              "combobox",
@@ -20,7 +20,7 @@ templ SiteSearch() {
 					"hx-sync":           "this:replace",
 				}}})
 			}
-			<div id="site-search-results" role="listbox" aria-label="Answers" class="moin-palette-list"></div>
+			<div id="site-search-results" role="listbox" aria-label="Search results" class="moin-palette-list"></div>
 		</div>
 	</dialog>
 	<script nonce={ templ.GetNonce(ctx) }>
@@ -75,7 +75,9 @@ templ SiteSearch() {
 					pick(list[(at + (down ? 1 : -1) + list.length) % list.length]);
 				} else if (event.key === "Enter") {
 					event.preventDefault();
-					(list[at] || list[0])?.click();
+					const picked = list[at] || list[0];
+					if (picked && picked.dataset.query === field().value.trim()) picked.click();
+					else field().form?.submit();
 				}
 			});
 		})();

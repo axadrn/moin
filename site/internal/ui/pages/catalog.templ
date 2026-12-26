@@ -1,6 +1,7 @@
 package pages
 
 import (
+	"fmt"
 	"net/url"
 	"strconv"
 	"strings"
@@ -31,15 +32,15 @@ templ Catalog(entries []model.CatalogEntry) {
 	{{ sections := catalogSections(entries) }}
 	@layouts.Home(layouts.SEOProps{
 		Title:       "Self-host open source apps on your own server",
-		Description: "Umami, n8n, Grafana, Nextcloud, Vaultwarden and more on your own server with one command. Their databases backed up.",
+		Description: "Umami, n8n, Grafana, Nextcloud, Vaultwarden and more on your own server with one command. Every database backed up.",
 		Path:        "/catalog",
 	}) {
 		<main class="moin-page">
 			<section class="moin-band">
-				@components.BandHead(components.BandHeadProps{Page: true, Title: "Catalog", Line: "Open source apps for your own server. One command each. Their databases backed up."})
+				@components.BandHead(components.BandHeadProps{Page: true, Title: "Stop renting your apps.", Line: fmt.Sprintf("%d open source apps. One command each.", len(entries))})
 				<div class="moin-split moin-catalog-split" data-site-catalog>
 					@components.Sidebar(components.SidebarProps{Label: "Catalog categories", Card: true}) {
-						<input type="search" class="moin-sidebar-search" placeholder="Filter apps…" aria-label="Filter catalog" autocomplete="off" data-site-catalog-search/>
+						<input type="search" class="moin-sidebar-search" placeholder="Filter apps" aria-label="Filter apps" autocomplete="off" data-site-catalog-search/>
 						@components.SidebarGroup(components.SidebarGroupProps{}) {
 							@components.SidebarLink(components.SidebarLinkProps{
 								Active: true,
@@ -106,7 +107,7 @@ templ CatalogApp(entry model.CatalogEntry, similar []model.CatalogEntry, appURL 
 			<section class="moin-band">
 				@components.BandHead(components.BandHeadProps{Page: true, Icon: catalogIcon(entry, true), Title: entry.Name, Line: entry.Pitch})
 				<div class="moin-row" data-center>
-					@components.Command(components.CommandProps{Text: build.Name + " app deploy --app " + entry.Slug + " --server my-server --catalog " + entry.Slug})
+					@components.Command(components.CommandProps{Text: build.Name + " app deploy --app " + entry.Slug + " --server my-server --catalog " + entry.Slug, Terminal: true})
 				</div>
 				if entry.Body != "" {
 					<article class="moin-narrow">
@@ -115,7 +116,7 @@ templ CatalogApp(entry model.CatalogEntry, similar []model.CatalogEntry, appURL 
 				}
 			</section>
 			<section class="moin-band">
-				@components.BandHead(components.BandHeadProps{Title: "What " + build.Name + " deploys.", Line: "Its compose.yml. " + build.Name + " fills in the version and new secrets."})
+				@components.BandHead(components.BandHeadProps{Title: "What " + build.Name + " deploys.", Line: build.Name + " fills in the version and the secrets."})
 				<div class="moin-narrow moin-stack">
 					@components.Code(components.CodeProps{ID: "catalog-compose", Text: string(entry.Compose)})
 					@components.Card(components.CardProps{}) {
@@ -134,18 +135,23 @@ templ CatalogApp(entry model.CatalogEntry, similar []model.CatalogEntry, appURL 
 						}
 					}
 				</div>
+				if len(similar) == 0 {
+					@components.More(components.MoreProps{Href: "/catalog", Text: "All catalog apps"})
+				}
 			</section>
 			if len(similar) > 0 {
 				<section class="moin-band">
-					@components.BandHead(components.BandHeadProps{Title: "More " + entry.Category + "."})
-					@components.Card(components.CardProps{}) {
-						@components.List() {
-							for _, app := range similar {
-								@components.Item(components.ItemProps{Href: "/catalog/" + app.Slug, Lead: catalogIcon(app, false), Name: app.Name, Note: app.Pitch})
+					@components.BandHead(components.BandHeadProps{Title: "More in " + entry.Category + "."})
+					<div class="moin-narrow">
+						@components.Card(components.CardProps{}) {
+							@components.List() {
+								for _, app := range similar {
+									@components.Item(components.ItemProps{Href: "/catalog/" + app.Slug, Lead: catalogIcon(app, false), Name: app.Name, Note: app.Pitch})
+								}
 							}
 						}
-					}
-					@components.More(components.MoreProps{Href: "/catalog", Text: "The whole catalog"})
+					</div>
+					@components.More(components.MoreProps{Href: "/catalog", Text: "All catalog apps"})
 				</section>
 			}
 			@HomeEnd()
@@ -178,14 +184,14 @@ func catalogBackup(entry model.CatalogEntry) string {
 	if !entry.BackedUp() {
 		return ""
 	}
-	return build.Name + " backs up its " + entry.DatabaseName() + " database into your own bucket on a schedule. Every day it checks that a backup restores."
+	return "Its " + entry.DatabaseName() + " database goes to your bucket. " + build.Name + " tests a restore every day."
 }
 
 func catalogDescription(entry model.CatalogEntry) string {
 	if entry.BackedUp() {
-		return entry.Name + ": " + entry.Pitch + " One command to your own server. Its database backed up."
+		return entry.Name + ": " + entry.Pitch + " One command to your own server. Database backed up every hour, test-restored daily."
 	}
-	return entry.Name + ": " + entry.Pitch + " One command to your own server, with HTTPS."
+	return entry.Name + ": " + entry.Pitch + " One command to your own server with HTTPS."
 }
 
 func catalogJSONLD(entry model.CatalogEntry, url string) string {

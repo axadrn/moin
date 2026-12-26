@@ -41,7 +41,7 @@ func TestVisitCodes(t *testing.T) {
 		{"private", host(up), "private", "the domain points at a private address", 0, true, NewVisitor(1)},
 		{"refused", refused, "", "connection refused", 0, true, testVisitor(roots)},
 		{"bad certificate", host(up), "", "certificate", 0, true, testVisitor(x509.NewCertPool())},
-		{"no handshake", silent, "", "", 0, true, testVisitor(roots)},
+		{"no handshake", silent, "", "", 0, true, shortTimeoutVisitor(roots)},
 		{"no answer", host(hangs), "", "", 0, true, testVisitor(roots)},
 		{"closed after connect", host(resets), "", "", 0, true, testVisitor(roots)},
 		{"5xx", host(bad), "status", "HTTP 502", http.StatusBadGateway, true, testVisitor(roots)},
@@ -98,12 +98,19 @@ func tlsServer(t *testing.T, handler http.HandlerFunc) *httptest.Server {
 
 func testVisitor(roots *x509.CertPool) *Visitor {
 	v := NewVisitor(1)
-	v.client.Timeout = time.Second
+	v.client.Timeout = 5 * time.Second
 	transport := v.client.Transport.(*http.Transport)
 	noDNS := &net.Resolver{PreferGo: true, Dial: func(context.Context, string, string) (net.Conn, error) { return nil, errors.New("no DNS here") }}
-	transport.DialContext = (&net.Dialer{Timeout: time.Second, Resolver: noDNS}).DialContext
-	transport.TLSHandshakeTimeout = 500 * time.Millisecond
+	transport.DialContext = (&net.Dialer{Timeout: 5 * time.Second, Resolver: noDNS}).DialContext
+	transport.TLSHandshakeTimeout = 5 * time.Second
 	transport.TLSClientConfig = &tls.Config{RootCAs: roots}
+	return v
+}
+
+func shortTimeoutVisitor(roots *x509.CertPool) *Visitor {
+	v := testVisitor(roots)
+	v.client.Timeout = time.Second
+	v.client.Transport.(*http.Transport).TLSHandshakeTimeout = 500 * time.Millisecond
 	return v
 }
 

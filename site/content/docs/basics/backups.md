@@ -6,21 +6,29 @@ group: "Basics"
 order: 11
 ---
 
-A backup is a copy of your data, somewhere else. When the original breaks, the copy brings it back.
+A backup is a copy of your data somewhere else that brings it back when the original breaks. A copy that does not come back is no backup.
 
-That last part is the whole point. A copy that does not come back is no backup.
+```text
+┌─────────┐   ┌────────────┐   ┌───────────────────────────┐
+│ Your    │──▶│ Database   │──▶│ Volume (live data)        │
+│ app     │   │            │   │ stays on your server      │
+└─────────┘   └─────┬──────┘   └───────────────────────────┘
+                    │
+                    │ hourly, tested every day
+                    ▼
+              ┌────────────────────────────────────────────┐
+              │ Locked backup (off your server)            │
+              │ encrypted copy in bucket or moin cloud     │
+              └────────────────────────────────────────────┘
+```
 
-## A backup you never restored is a hope
+## Test it
 
-Backups fail quietly. The job ran, but wrote an empty file. The file is there, but cut off halfway. The password to open it is gone. The database changed, and the backup is of the wrong one.
+Backups fail quietly: an empty file, a half-written backup file, a missing password, or the wrong database. You only notice on the day you need it.
 
-You only find out on the day you need it. That is the worst day to find out.
-
-So a backup is only proven when you have restored it, and read what came back.
+A backup is only real after you restore it and read what came back.
 
 ## The 3-2-1 idea
-
-An old rule, easy to remember:
 
 ```text
 3 copies of your data
@@ -28,39 +36,39 @@ An old rule, easy to remember:
 1 of them far away
 ```
 
-- **3 copies.** The live data, and two copies. One copy can break too.
-- **2 kinds of places.** Not two folders on the same disk. A disk and a bucket, say.
-- **1 far away.** Another building, another provider. A fire, a lost account or a hacked server takes one place, not all.
+- **3 copies:** your live data plus two backups, in case one copy breaks.
+- **2 kinds of places:** not two folders on one disk, for example a disk and an online storage bucket (like S3 or R2).
+- **1 far away:** another provider, so a lost account or dead server does not take everything.
 
-## What can go wrong
+## What goes wrong
 
-Each one needs a backup somewhere else:
+- **Wrong rows deleted:** an hourly backup from an hour ago saves you.
+- **Bad deploy:** restore the backup from right before it.
+- **Dead disk or lost server:** needs a copy off that server.
+- **Hacked server:** needs a copy the server cannot delete.
 
-- **You delete the wrong rows.** The backup from an hour ago saves you.
-- **A bad deploy breaks the data.** The backup from just before it.
-- **The disk dies, or the provider loses the server.** A backup that is not on that server.
-- **Someone breaks into the server.** A backup they can't delete from there.
-
-The provider's snapshots help with some of these. They live at the same provider, often in the same place, and you can rarely open one to check it.
+Provider snapshots live at the same provider and are hard to verify. They do not replace tested database backups.
 
 ## What moin does
 
-moin finds your SQLite, Postgres, MySQL, MariaDB, MongoDB, and ClickHouse databases automatically and backs them up every hour.
+moin finds SQLite, Postgres, MySQL, MariaDB, MongoDB, and ClickHouse databases and backs them up every hour.
 
 ```bash
 moin backup set --server my-server --bucket backups
 ```
 
-Use an S3-compatible bucket at a different provider than your server (that is the "far away"). Full details: [Backups](/docs/backups).
+Use an S3-compatible bucket at another provider. Full details: [Backups](/docs/backups).
 
-Then, every day:
+By default, moin backs up databases. To back up uploaded files and app volumes to your bucket too, turn it on per app with `moin backup files on --app my-app --server my-server`.
 
-1. moin takes the newest backup.
-2. It restores it into a throwaway database, on your server.
-3. It reads every page or every row.
-4. It throws it away again.
+Every day, moin proves a backup works:
 
-So "backed up" means: taken, restored and read. If that fails, you get an alert, and `moin` shows a `!` line.
+1. moin takes the first backup of the day.
+2. It restores it into a throwaway database on your server.
+3. It reads every page or row.
+4. It deletes the throwaway database.
+
+If a check fails, moin alerts you and prints a `!` line.
 
 ```bash
 moin backup --app my-app --server my-server
@@ -68,25 +76,23 @@ moin backup --app my-app --server my-server
 
 ```text
 /data/my-app.db
-  ✓ Checked 3h ago: the backup marked checked restored and read fine
+  ✓ Checked 3h ago. It restored and read fine.
 ```
 
 ## Your key
 
-Every backup is encrypted on the server, before it leaves. Your bucket only ever holds locked boxes.
+Every backup is encrypted on the server before upload. Two keys open it:
 
-Two keys open them:
+- **The server's key:** used for daily restore checks.
+- **Your backup key:** shown once when you set the bucket. Save it in your password manager.
 
-- **The server's key.** For the daily check.
-- **Your backup key.** moin shows it to you once, when you set the bucket. Put it in your password manager.
+If the server is gone, only your key opens the backups. moin makes you paste it back once and tests it against a real backup on your computer.
 
-When the server is gone, its key is gone with it. Then only your key opens the backups. So moin makes you paste it back once, and opens a real backup with it, on your computer. Now you know it works.
+## Locked copies
 
-## A backup the server can't delete
+A hacked server holds its bucket key and could delete backups unless they are locked.
 
-A server that is broken into holds the key to its bucket. That key can delete backups too.
-
-[moin cloud](/docs/cloud#a-backup-your-server-cant-delete) keeps one more backup, where your server can only add, never delete. It is encrypted for your key, so we can't read it. That is the third copy, in a third place.
+[moin cloud](/docs/cloud#a-backup-your-server-cant-delete) keeps a locked backup your server can add to but never delete. It is encrypted for your key, so nobody else can read it.
 
 ## Restore
 
@@ -94,4 +100,4 @@ A server that is broken into holds the key to its bucket. That key can delete ba
 moin backup restore --app my-app --server my-server --to <backup>
 ```
 
-Name a backup from `moin backup`, and moin puts it back. It builds the database beside the live one, switches in one quick step, and keeps the old data as an undo. [Restore](/docs/backups#restore)
+Pick a backup from `moin backup`. SQLite and Postgres restore beside the live database, swap in one step, and keep the old data as an undo. MySQL, MariaDB, MongoDB, and ClickHouse pause the app briefly. [Restore](/docs/backups#restore)

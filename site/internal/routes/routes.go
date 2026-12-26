@@ -4,6 +4,8 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"path"
+	"strings"
 
 	catalogfiles "github.com/axadrn/moin/catalog"
 	"github.com/axadrn/moin/internal/build"
@@ -49,7 +51,7 @@ func New(cfg *config.Config) (http.Handler, error) {
 	mux.HandleFunc("GET /roadmap", handler.Roadmap(texts))
 	mux.HandleFunc("GET /changelog", handler.Changelog(texts))
 	mux.HandleFunc("GET /changelog.xml", handler.ChangelogFeed(texts, cfg.AppURL, build.Name))
-	mux.HandleFunc("GET /guides", handler.Guides(docs))
+	mux.Handle("GET /guides", http.RedirectHandler("/docs/guides", http.StatusMovedPermanently))
 	mux.Handle("GET /guides/postgres-sqlite-docker-backup-restore", http.RedirectHandler("/docs/backups", http.StatusMovedPermanently))
 	mux.Handle("GET /guides/vps-no-open-ports", http.RedirectHandler("/docs/security#no-open-ports", http.StatusMovedPermanently))
 	mux.HandleFunc("GET /guides/{slug}", handler.Guide(docs))
@@ -78,13 +80,28 @@ func assetRoutes(mux *http.ServeMux, development bool) {
 	if development {
 		files, look = os.DirFS("assets"), os.DirFS("../internal/ui/components")
 	}
-	serve := http.FileServerFS(files)
 	versioned := "/assets/" + components.AssetTag() + "/"
 	forever := "public, max-age=31536000, immutable"
-	mux.Handle("GET "+versioned, cached(development, forever, http.StripPrefix(versioned, serve)))
+	serve := noDirAssets(files, cached(development, forever, http.FileServerFS(files)))
+	mux.Handle("GET "+versioned, http.StripPrefix(versioned, serve))
 	mux.Handle("GET "+versioned+"components/", cached(development, forever, http.StripPrefix(versioned+"components/", components.Handler(look))))
 	mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFileFS(w, r, files, "img/favicon.ico")
+	})
+}
+
+func noDirAssets(files fs.FS, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "" || strings.HasSuffix(r.URL.Path, "/") {
+			http.NotFound(w, r)
+			return
+		}
+		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+		if info, err := fs.Stat(files, name); err == nil && info.IsDir() {
+			http.NotFound(w, r)
+			return
+		}
+		next.ServeHTTP(w, r)
 	})
 }
 
@@ -93,9 +110,7 @@ func cached(development bool, control string, next http.Handler) http.Handler {
 		control = "no-store"
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if control != "" {
-			w.Header().Set("Cache-Control", control)
-		}
+		w.Header().Set("Cache-Control", control)
 		next.ServeHTTP(w, r)
 	})
 }

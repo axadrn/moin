@@ -13,7 +13,7 @@ func TestDomainAddAndRmDoNotAutoRestart(t *testing.T) {
 	if err := run(context.Background(), []string{"domain", "add", "shop.example.com", "--app", "shop", "--server", "prod"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
-	if ran := readFile(t, runs); !strings.Contains(ran, "here domains add shop shop.example.com") || strings.Contains(ran, "here restart") {
+	if ran := readFile(t, runs); !strings.Contains(ran, "on-server domains add shop shop.example.com") || strings.Contains(ran, "on-server restart") {
 		t.Errorf("ssh ran %q", ran)
 	}
 	shown := out.String()
@@ -27,7 +27,7 @@ func TestDomainAddAndRmDoNotAutoRestart(t *testing.T) {
 	if err := run(context.Background(), []string{"domain", "rm", "shop.example.com", "--app", "shop", "--server", "prod", "--yes"}, strings.NewReader(""), &out); err != nil {
 		t.Fatal(err)
 	}
-	if ran := readFile(t, runs); !strings.Contains(ran, "here domains rm shop shop.example.com") {
+	if ran := readFile(t, runs); !strings.Contains(ran, "on-server domains rm shop shop.example.com") {
 		t.Errorf("ssh ran %q", ran)
 	}
 	shown = out.String()

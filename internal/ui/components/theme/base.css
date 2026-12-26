@@ -114,6 +114,8 @@
 
   .moin-button:focus-visible,
   .moin-input:focus-visible,
+  .moin-textarea:focus-visible,
+  .moin-select:focus-visible,
   .moin-tab:focus-visible,
   .moin-back:focus-visible,
   .moin-copy:focus-visible,
@@ -135,10 +137,12 @@
     font-size: 1rem;
     line-height: 1.5rem;
     font-weight: 500;
+    text-wrap: balance;
   }
   .moin-text {
     font-size: 0.875rem;
     line-height: 1.25rem;
+    text-wrap: pretty;
   }
   .moin-small {
     font-size: 0.75rem;

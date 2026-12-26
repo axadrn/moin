@@ -9,4 +9,4 @@ image: stirlingtools/stirling-pdf
 logo: https://github.com/Stirling-Tools/Stirling-PDF/blob/HEAD/frontend/src-tauri/icons/Square142x142Logo.png
 ---
 
-Merge, split, sign, compress, convert and OCR PDFs in the browser. Files never leave your server. Give it 1 GB of memory.
+Merge, split, sign, shrink, convert and read text from scanned PDFs (OCR) in the browser. Files never leave your server. Give it 1 GB of memory.

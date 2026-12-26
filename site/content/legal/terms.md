@@ -1,7 +1,7 @@
 ---
 title: Terms of Service
 description: The plain-language rules for the moin website, the moin software and moin cloud
-lastUpdated: November 27, 2026
+lastUpdated: 2026-12-25
 ---
 
 These terms are the agreement between you and us, Berry Good Ideas LLC, 30 N Gould St Ste N, Sheridan, WY 82801, USA, the company that makes moin. They cover the website moin.run, the `moin` software you download from it, and moin cloud, the paid service we run. By using moin, or by signing in to moin cloud, you agree to them. How we handle data is in the [Privacy Policy](/legal/privacy).
@@ -71,9 +71,9 @@ The trial includes 5 GB of storage for your backups. A subscription, and a free 
 
 When a subscription ends, by cancelling or because a payment failed for good, we tell you by mail. When a trial or a free year ends without a subscription, we tell you by mail too. moin cloud takes no new backups. The backups you have stay 30 days, so you can restore them, and are then deleted. Subscribe within those 30 days and they stay.
 
-## Beta and changes to the service
+## Changes to the service
 
-moin is in beta and moves fast. That means:
+moin moves fast. That means:
 
 - **Prices, plans, limits and features can change at any time.** We tell moin cloud customers about important changes by mail.
 - **Join early, keep your price.** A new price applies to new subscriptions. While your subscription stays active, it keeps the price you started with. If it ends and you subscribe again later, the price of that time applies.

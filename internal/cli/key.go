@@ -11,17 +11,18 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/docsurl"
 	"github.com/axadrn/moin/internal/ui/terminal"
 	"github.com/axadrn/moin/protocol"
 )
 
-var keyThing = Thing{Name: "key", Does: "The SSH keys that may log in as root", Actions: []Action{
-	{Reads: true, Does: "The SSH keys that may log in as root", Flags: []Flag{flagServer, flagJSON}, Run: keys},
-	{Name: "add", Args: "<file.pub>", Asks: []Ask{{"Which public key file?", "~/.ssh/id_ed25519.pub"}}, Needs: []string{"server"}, Does: "Let one more key in, named after its person", Flags: []Flag{
-		{"name", "<person>", "who the key is for, like anna; one key per name. Asked on a terminal"},
+var keyThing = Thing{Name: "key", Does: "Manage root SSH keys on your servers", Actions: []Action{
+	{Reads: true, Does: "List SSH keys allowed to log in as root", Flags: []Flag{flagServer, flagJSON}, Run: keys},
+	{Name: "add", Args: "<file.pub>", Asks: []Ask{{"Which public key file?", "~/.ssh/id_ed25519.pub"}}, Needs: []string{"server"}, Does: "Allow another SSH public key, named after its owner", Flags: []Flag{
+		{"name", "<person>", "owner name for this key, like anna (asked if omitted)"},
 		flagServer,
 	}, Run: addKey},
-	{Name: "rm", Args: "<key>", Asks: []Ask{{"Which key, by its name or fingerprint?", ""}}, Needs: []string{"server"}, Confirm: "simple", Does: "Take a key out, by its name or fingerprint. Then it says what to change", Flags: []Flag{flagServer, flagYes}, Run: removeKey},
+	{Name: "rm", Args: "<key>", Asks: []Ask{{"Which key, by its name or fingerprint?", ""}}, Needs: []string{"server"}, Confirm: "simple", Does: "Remove an SSH key by name or fingerprint", Flags: []Flag{flagServer, flagYes}, Run: removeKey},
 }}
 
 func keys(ctx context.Context, c *Call) error {
@@ -42,14 +43,8 @@ func keys(ctx context.Context, c *Call) error {
 	}
 	unnamed := ""
 	for _, each := range list {
-		fmt.Fprintln(stdout, terminal.Heading(each.Server, ""))
-		for _, key := range each.Keys {
-			name := key.Name
-			if name == "" {
-				name = terminal.Muted.Render("unknown")
-				unnamed = cmp.Or(unnamed, each.Server)
-			}
-			fmt.Fprintln(stdout, terminal.Item(name, key.Fingerprint))
+		if printServerKeys(stdout, each) {
+			unnamed = cmp.Or(unnamed, each.Server)
 		}
 	}
 	if unnamed != "" {
@@ -58,6 +53,19 @@ func keys(ctx context.Context, c *Call) error {
 	}
 	hint(stdout, "Each key may log in as root and run "+build.Name+". Add one with", build.Name+" key add anna.pub --name anna --server "+listedServer(list[0].Server, len(list)))
 	return nil
+}
+
+func printServerKeys(stdout io.Writer, each serverKeys) (hasUnnamed bool) {
+	fmt.Fprintln(stdout, terminal.Heading(each.Server, ""))
+	for _, key := range each.Keys {
+		name := key.Name
+		if name == "" {
+			name = terminal.Muted.Render("unknown")
+			hasUnnamed = true
+		}
+		fmt.Fprintln(stdout, terminal.Item(name, key.Fingerprint))
+	}
+	return hasUnnamed
 }
 
 type serverKeys struct {
@@ -122,7 +130,11 @@ func removeKey(ctx context.Context, c *Call) error {
 	if err != nil {
 		return err
 	}
-	if err := confirm(ctx, c.Yes(), fmt.Sprintf("Remove the key %s from %s? It can no longer log in.", keyWithFingerprint(key), server)); err != nil {
+	label := key.Fingerprint
+	if key.Name != "" {
+		label = key.Name + " (" + key.Fingerprint + ")"
+	}
+	if err := confirm(ctx, c.Yes(), fmt.Sprintf("Remove the key %s from %s? It can no longer log in.", label, server)); err != nil {
 		return err
 	}
 	if err := sshJSON(ctx, server, []string{"keys", "rm", key.Fingerprint}, nil, &key); err != nil {
@@ -131,13 +143,6 @@ func removeKey(ctx context.Context, c *Call) error {
 	done(stdout, "%s can no longer log in to %s", keyName(key), server)
 	printWhatToChange(stdout)
 	return nil
-}
-
-func keyWithFingerprint(key daemon.Key) string {
-	if key.Name == "" {
-		return key.Fingerprint
-	}
-	return key.Name + " (" + key.Fingerprint + ")"
 }
 
 func printWhatToChange(stdout io.Writer) {
@@ -152,7 +157,7 @@ func printWhatToChange(stdout io.Writer) {
 	} {
 		note(stdout, "- "+each)
 	}
-	note(stdout, "How: https://moin.run/docs/teams#someone-leaves")
+	note(stdout, "How: "+docsurl.URL("someone-leaves"))
 }
 
 func keyName(key daemon.Key) string {

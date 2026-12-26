@@ -49,7 +49,7 @@ func CompareIndex() templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Page: true, Title: build.Name + " compared", Line: "Fact by fact. From each tool's own docs. Where another tool does more the page says so."}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Page: true, Title: build.Name + " compared.", Line: "From their own docs and code. Every source linked."}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -109,7 +109,7 @@ func CompareIndex() templ.Component {
 							}
 							return nil
 						})
-						templ_7745c5c3_Err = components.Item(components.ItemProps{Href: "/compare/" + competitor.Slug, Name: build.Name + " vs " + competitor.Name, Note: competitor.Line}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var5), templ_7745c5c3_Buffer)
+						templ_7745c5c3_Err = components.Item(components.ItemProps{Href: "/compare/" + competitor.Slug, Name: build.Name + " vs " + competitor.Name, Note: compareSummary(competitor)}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var5), templ_7745c5c3_Buffer)
 						if templ_7745c5c3_Err != nil {
 							return templ_7745c5c3_Err
 						}
@@ -185,7 +185,7 @@ func Compare(competitor model.Competitor) templ.Component {
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Page: true, Title: build.Name + " or " + competitor.Name + "?", Line: competitor.Lead}).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Page: true, Title: build.Name + " or " + competitor.Name + "?", Line: compareSummary(competitor)}).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -230,7 +230,7 @@ func Compare(competitor model.Competitor) templ.Component {
 		})
 		templ_7745c5c3_Err = layouts.Home(layouts.SEOProps{
 			Title:       build.Name + " vs " + competitor.Name,
-			Description: competitor.Lead,
+			Description: compareSummary(competitor),
 			Path:        "/compare/" + competitor.Slug,
 		}).Render(templ.WithChildren(ctx, templ_7745c5c3_Var8), templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {

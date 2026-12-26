@@ -12,3 +12,5 @@ logo: https://github.com/paperless-ngx/paperless-ngx/blob/HEAD/docs/assets/logo_
 ---
 
 Drop in scans and PDFs: it reads the text, tags them and makes every letter, invoice and contract findable in a second. Its index lives in your own Postgres. Give it 2 GB of memory.
+
+Turn on `moin backup files on` so your scans and PDFs are backed up alongside the database.

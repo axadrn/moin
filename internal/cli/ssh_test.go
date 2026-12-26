@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
 	"github.com/axadrn/moin/internal/build"
 )
@@ -45,7 +47,7 @@ func fakeSSH(t *testing.T, out string) string {
 	return runs
 }
 
-func TestHereLineChecksTheVersion(t *testing.T) {
+func TestOnServerLineChecksTheVersion(t *testing.T) {
 	dir := t.TempDir()
 	for _, test := range []struct {
 		says string
@@ -63,7 +65,7 @@ func TestHereLineChecksTheVersion(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		line := strings.ReplaceAll(hereLine("apps", "it's"), remoteBinary, binary)
+		line := strings.ReplaceAll(onServerLine("apps", "it's"), remoteBinary, binary)
 		out, err := exec.Command("sh", "-c", line).Output()
 		code := 0
 		var exit *exec.ExitError
@@ -73,13 +75,13 @@ func TestHereLineChecksTheVersion(t *testing.T) {
 		if code != test.code {
 			t.Errorf("%q: exit %d, want %d", test.says, code, test.code)
 		}
-		if test.code == 0 && string(out) != "ran here apps it's\n" {
+		if test.code == 0 && string(out) != "ran on-server apps it's\n" {
 			t.Errorf("%q: ran %q", test.says, out)
 		}
 	}
-	err := sshError("web-1", hereLine("apps"), exec.Command("sh", "-c", "exit 95").Run())
+	err := sshError("web-1", onServerLine("apps"), exec.Command("sh", "-c", "exit 95").Run())
 	if !errors.As(err, new(otherVersion)) || !strings.Contains(err.Error(), "`"+build.Name+" update`") {
-		t.Errorf("exit 95 of a here line says %v", err)
+		t.Errorf("exit 95 of an on-server line says %v", err)
 	}
 	if err := sshError("web-1", "docker load", exec.Command("sh", "-c", "exit 95").Run()); err != exitCode(95) {
 		t.Errorf("exit 95 of another line says %v", err)
@@ -210,5 +212,93 @@ func TestWriteServersAtomicAndRejectsWhitespaceTarget(t *testing.T) {
 	var out strings.Builder
 	if err := run(context.Background(), []string{"server", "add", "root@1.2.3.4 evil"}, strings.NewReader(""), &out); err == nil {
 		t.Fatal("expected whitespace target to be rejected by addServer")
+	}
+}
+
+func TestSSHLogDrainsOverlongStderrLine(t *testing.T) {
+	testComputer(t)
+	dir := t.TempDir()
+	bigLine := filepath.Join(dir, "big.txt")
+	if err := os.WriteFile(bigLine, []byte(strings.Repeat("x", 1200*1024)+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fake := "#!/bin/sh\ncat '" + bigLine + "' >&2\nprintf 'done'\n"
+	if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := sshLog(ctx, "prod", "deploy", nil, io.Discard, "deploying")
+	if err != nil {
+		t.Fatalf("sshLog failed on >1 MiB stderr line: %v", err)
+	}
+	if string(out) != "done" {
+		t.Fatalf("sshLog stdout = %q, want %q", string(out), "done")
+	}
+}
+
+func TestAppExecExitErrors(t *testing.T) {
+	testComputer(t)
+	for _, test := range []struct {
+		name     string
+		script   string
+		wantCode exitCode
+		wantErr  string
+	}{
+		{
+			name: "missing remote binary on exit 127",
+			script: "#!/bin/sh\ncase \"$*\" in\n" +
+				"*uname*) printf 'x86_64\\ndocker\\n' ;;\n" +
+				"*) exit 127 ;;\nesac\n",
+			wantErr: "server add",
+		},
+		{
+			name: "container exit 127 passes through when remote binary exists",
+			script: "#!/bin/sh\ncase \"$*\" in\n" +
+				"*uname*) printf 'x86_64\\ndocker\\n" + build.Name + " " + build.Version + "\\n' ;;\n" +
+				"*) exit 127 ;;\nesac\n",
+			wantCode: 127,
+		},
+		{
+			name:    "missing passwordless sudo on exit 97",
+			script:  "#!/bin/sh\nexit 97\n",
+			wantErr: "sudo without a password",
+		},
+		{
+			name: "container exit 97 passes through when sudo works",
+			script: "#!/bin/sh\ncase \"$*\" in\n" +
+				"*on-server*) exit 97 ;;\n" +
+				"*) exit 0 ;;\nesac\n",
+			wantCode: 97,
+		},
+		{
+			name: "other version on exit 95",
+			script: "#!/bin/sh\ncase \"$*\" in\n" +
+				"*uname*) printf 'x86_64\\ndocker\\n" + build.Name + " v0.0.1\\n' ;;\n" +
+				"*) exit 95 ;;\nesac\n",
+			wantErr: "`" + build.Name + " update`",
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "ssh"), []byte(test.script), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+			err := run(t.Context(), []string{"app", "exec", "--app", "shop", "--server", "web-1", "--", "ls"}, strings.NewReader(""), io.Discard)
+			if test.wantErr != "" {
+				var code exitCode
+				if err == nil || errors.As(err, &code) || !strings.Contains(err.Error(), test.wantErr) {
+					t.Fatalf("err = %v, want plain error containing %q", err, test.wantErr)
+				}
+				return
+			}
+			var code exitCode
+			if !errors.As(err, &code) || code != test.wantCode {
+				t.Fatalf("err = %v, want exitCode(%d)", err, test.wantCode)
+			}
+		})
 	}
 }

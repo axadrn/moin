@@ -16,17 +16,19 @@ var quietPaths = []string{
 
 func quietPath(p string) bool {
 	for _, pattern := range quietPaths {
-		if strings.HasSuffix(pattern, "/*") {
-			if strings.HasPrefix(p, strings.TrimSuffix(pattern, "*")) {
-				return true
-			}
-			continue
-		}
-		if matched, _ := path.Match(pattern, p); matched {
+		if matchesQuietPattern(pattern, p) {
 			return true
 		}
 	}
 	return false
+}
+
+func matchesQuietPattern(pattern, p string) bool {
+	if prefix, ok := strings.CutSuffix(pattern, "*"); ok && strings.HasSuffix(prefix, "/") {
+		return strings.HasPrefix(p, prefix)
+	}
+	matched, _ := path.Match(pattern, p)
+	return matched
 }
 
 type statusWriter struct {

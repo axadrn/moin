@@ -22,15 +22,14 @@ func openTUI(ctx context.Context, stdout io.Writer) error {
 		return err
 	}
 	return tui.Run(ctx, tui.CLI{
-		Binary:          binary,
-		Commands:        cliCommands(),
-		Servers:         servers,
-		Latest:          knownLatest(),
-		Status:          quietStatus,
-		Backups:         tuiBackups,
-		RollbackDeploys: rollbackDeploys,
-		Unreachable:     unreachable,
-		Check:           checkLine,
+		Binary:      binary,
+		Commands:    cliCommands(),
+		Servers:     servers,
+		LoadServers: loadServers,
+		Latest:      knownLatest(),
+		Status:      quietStatus,
+		Unreachable: unreachable,
+		Check:       checkLine,
 	})
 }
 

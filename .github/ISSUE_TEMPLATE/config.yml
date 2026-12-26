@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/axadrn/moin/discussions
+    about: Ask a question or talk through an idea before opening an issue.
+  - name: Security problem
+    url: https://github.com/axadrn/moin/security/advisories/new
+    about: Report a security issue privately. Never post secrets in a public issue.

@@ -34,7 +34,6 @@ const outputTitle = document.getElementById("output-dialog-title");
 const outputDot = outputDialog?.querySelector("[data-output-dot]");
 const outputState = document.getElementById("output-state");
 const outputLog = document.getElementById("output-log");
-const outputCopy = outputDialog?.querySelector("[data-output-copy]");
 const outputCancel = outputDialog?.querySelector("[data-output-cancel]");
 const outputReload = outputDialog?.querySelector("[data-output-reload]");
 
@@ -81,14 +80,28 @@ const askTitle = document.getElementById("ask-dialog-title");
 const askBody = document.getElementById("ask-body");
 const quitDialog = document.getElementById("quit-dialog");
 
+const allDialogs = [
+  formDialog,
+  confirmDialog,
+  simpleConfirmDialog,
+  outputDialog,
+  paletteDialog,
+  shortcutsDialog,
+  askDialog,
+  quitDialog,
+];
+
 let commands = null;
 let activeRunId = root.dataset.activeRun || sessionStorage.getItem("moin-web-run") || "";
 let activeRunReads = false;
+let activeRunLine = "";
 let activeRunArgs = [];
 let activeRunModal = true;
+let savedChangeRun = null;
 let autoConfirmRunId = "";
 let cancelledRunId = "";
 let pendingReload = false;
+let pendingReloadUrl = "";
 let stream = null;
 let activeModal = null;
 let activeConfirm = null;
@@ -97,13 +110,48 @@ let toastTimer = null;
 
 const tabPaths = ["/", "/servers", "/backups", "/catalog", "/cloud"];
 
+const heavyCommands = new Set([
+  "app logs",
+  "app compose",
+  "app sql",
+  "app exec",
+  "app deploy",
+  "app history",
+  "app update",
+  "app restart",
+  "app start",
+  "app stop",
+  "server add",
+  "server create",
+  "server update",
+  "server secure",
+  "backup set",
+  "backup restore",
+  "backup confirm",
+  "backup download",
+  "follow add",
+  "alert add",
+  "cloud connect",
+  "cloud heartbeat",
+  "preview add",
+]);
+
+const structuralCommands = new Set([
+  "app rm",
+  "app deploy",
+  "server add",
+  "server create",
+  "server rm",
+  "preview rm",
+]);
+
 function isMacPlatform() {
   const plat = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || "";
   return /mac/i.test(plat);
 }
 
 function quoteArg(arg) {
-  if (arg === "" || /[\s"'\\$`]/.test(arg)) {
+  if (!/^[A-Za-z0-9_@%+=:,.\/-]+$/.test(arg)) {
     return "'" + arg.replace(/'/g, "'\\''") + "'";
   }
   return arg;
@@ -114,36 +162,12 @@ function shellLine(args) {
 }
 
 function isOutputHeavy(args) {
-  const joined = (args || []).slice(0, 2).join(" ");
-  const heavy = new Set([
-    "app logs",
-    "app compose",
-    "app sql",
-    "app exec",
-    "app deploy",
-    "app history",
-    "app update",
-    "app restart",
-    "app start",
-    "app stop",
-    "server add",
-    "server update",
-    "server secure",
-    "backup restore",
-    "backup confirm",
-    "backup download",
-  ]);
-  return heavy.has(joined);
+  const list = args || [];
+  return list[0] === "top" || heavyCommands.has(list.slice(0, 2).join(" "));
 }
 
 function isStructuralMutation(args) {
-  const joined = (args || []).slice(0, 2).join(" ");
-  return new Set([
-    "app rm",
-    "app deploy",
-    "server add",
-    "server rm",
-  ]).has(joined);
+  return structuralCommands.has((args || []).slice(0, 2).join(" "));
 }
 
 async function copyText(text, btn) {
@@ -151,26 +175,27 @@ async function copyText(text, btn) {
   try {
     await navigator.clipboard.writeText(text);
   } catch {
+    showToast("failed", "Could not copy.", false, true);
     return;
   }
   if (!btn) return;
-  const prev = btn.textContent;
+  if (!("copyLabel" in btn.dataset)) btn.dataset.copyLabel = btn.textContent;
   btn.textContent = "Copied";
   clearTimeout(btn.copyTimer);
   btn.copyTimer = setTimeout(() => {
-    btn.textContent = prev;
+    btn.textContent = btn.dataset.copyLabel;
   }, 1200);
 }
 
 async function api(path, options = {}) {
-  const headers = Object.assign({}, options.headers || {});
+  const headers = { ...(options.headers || {}) };
   if ((options.method || "GET") === "POST") {
     headers["X-Moin-Web"] = csrf;
     if (options.body && !headers["Content-Type"]) {
       headers["Content-Type"] = "application/json";
     }
   }
-  const res = await fetch(path, Object.assign({}, options, { headers }));
+  const res = await fetch(path, { ...options, headers });
   if (!res.ok) {
     const text = await res.text();
     let msg = text.trim();
@@ -197,42 +222,34 @@ function showToast(state, text, showDetails = false, autoHide = false) {
   }
 }
 
+function withParam(rawUrl, key, value) {
+  const url = new URL(rawUrl, location.origin);
+  url.searchParams.set(key, value);
+  return url.pathname + url.search;
+}
+
 function refreshURL() {
-  const url = new URL(location.href);
-  url.searchParams.set("refresh", "1");
-  return url.pathname + url.search;
-}
-
-function withRefreshParam(rawUrl) {
-  const url = new URL(rawUrl, location.origin);
-  url.searchParams.set("refresh", "1");
-  return url.pathname + url.search;
-}
-
-function withTabParam(rawUrl, tab) {
-  const url = new URL(rawUrl, location.origin);
-  url.searchParams.set("tab", tab || "overview");
-  return url.pathname + url.search;
-}
-
-function withBodyParam(rawUrl) {
-  const url = new URL(rawUrl, location.origin);
-  url.searchParams.set("body", "1");
-  return url.pathname + url.search;
+  if (pendingReloadUrl) {
+    const target = pendingReloadUrl;
+    pendingReloadUrl = "";
+    return target;
+  }
+  return withParam(location.href, "refresh", "1");
 }
 
 function activePartialUrl() {
   const tab = detailPane?.dataset.activeTab || pageSubTab || "overview";
   const active = document.querySelector('[data-master-item][aria-current="true"][data-partial-url]');
-  if (active?.dataset.partialUrl) return withTabParam(active.dataset.partialUrl, tab);
+  if (active?.dataset.partialUrl) return withParam(active.dataset.partialUrl, "tab", tab);
   if (pageServer && pageApp) {
-    return withTabParam(
+    return withParam(
       "/partials/apps/" + encodeURIComponent(pageServer) + "/" + encodeURIComponent(pageApp),
+      "tab",
       tab,
     );
   }
-  if (pageServer) {
-    return withTabParam("/partials/servers/" + encodeURIComponent(pageServer), tab);
+  if (pageServer && location.pathname.startsWith("/servers")) {
+    return withParam("/partials/servers/" + encodeURIComponent(pageServer), "tab", tab);
   }
   return "";
 }
@@ -248,14 +265,17 @@ function activeDetailPane() {
 }
 
 function anyModalOpen() {
-  return [
-    formDialog,
-    confirmDialog,
-    simpleConfirmDialog,
-    outputDialog,
-    paletteDialog,
-    shortcutsDialog,
-    askDialog,
-    quitDialog,
-  ].some((d) => d?.open);
+  return allDialogs.some((d) => d?.open);
+}
+
+function closeDialog(dialog) {
+  if (!dialog) return;
+  if (dialog === outputDialog) {
+    dismissOutputDialog();
+    return;
+  }
+  if (dialog === askDialog && activeRunId) {
+    sendAnswer({ stopped: true });
+  }
+  dialog.close();
 }

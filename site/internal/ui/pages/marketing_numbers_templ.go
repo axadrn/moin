@@ -65,7 +65,7 @@ func homeNumbers(n HomeNumbers) templ.Component {
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Title: "Counted. Not guessed.", Line: "No telemetry. These are all the numbers we have."}).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = components.BandHead(components.BandHeadProps{Title: "Counted. Not guessed.", Line: "No tracking. Nothing else is counted."}).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
@@ -136,7 +136,7 @@ func homeNumbers(n HomeNumbers) templ.Component {
 						}()
 					}
 					ctx = templ.InitializeContext(ctx)
-					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "Of every release. Ours included.")
+					templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 6, "Of every release. Test runs included.")
 					if templ_7745c5c3_Err != nil {
 						return templ_7745c5c3_Err
 					}

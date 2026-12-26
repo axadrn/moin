@@ -1,0 +1,41 @@
+name: Feature request
+description: Suggest one new thing moin should do.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One thing per issue. Never post passwords, tokens, customer data, or private code.
+  - type: textarea
+    id: what
+    attributes:
+      label: What
+      description: Describe what you want in 1–2 plain sentences.
+      placeholder: Let `moin ...` do ...
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: One sentence on why this matters or what problem it solves.
+    validations:
+      required: true
+  - type: textarea
+    id: not-in-scope
+    attributes:
+      label: Not in scope
+      description: One sentence on what we will leave out so this stays small and focused.
+    validations:
+      required: true
+  - type: checkboxes
+    id: done-when
+    attributes:
+      label: Done when
+      description: Check every place this change needs to land.
+      options:
+        - label: CLI works (`--json` for reads, `--yes` for destructive actions)
+        - label: TUI works
+        - label: "`moin web` works"
+        - label: Docs updated (`cli.md`, feature doc, `how-it-works.md`, `what-moin-runs.md`, `skill.md`)
+        - label: Tests added (what must work and what must never happen)

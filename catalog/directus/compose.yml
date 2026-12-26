@@ -22,7 +22,7 @@ services:
   db:
     image: postgres:17
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U directus -d directus"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U directus -d directus"]
       interval: 5s
       timeout: 5s
       retries: 30

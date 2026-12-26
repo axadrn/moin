@@ -63,7 +63,12 @@ func (p *Picker) Keys() []string {
 
 func (p *Picker) Answer() Answer { return Answer{Stopped: p.stopped, Picked: p.picked, Text: p.filter} }
 
-func (p *Picker) Take(a Answer) { p.stopped, p.picked, p.filter = a.Stopped, a.Picked, a.Text }
+func (p *Picker) Take(a Answer) {
+	p.stopped, p.filter, p.picked = a.Stopped, a.Text, 0
+	if !a.Stopped && a.Picked >= 1 && a.Picked <= len(p.Choices) {
+		p.picked = a.Picked
+	}
+}
 
 func (p *Picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	key, ok := msg.(tea.KeyPressMsg)
@@ -75,7 +80,7 @@ func (p *Picker) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case "esc", "ctrl+c":
 		p.stopped = true
 	case "enter":
-		if len(shown) > 0 {
+		if len(shown) > 0 && p.Cursor >= 0 && p.Cursor < len(shown) {
 			p.picked = shown[p.Cursor] + 1
 		}
 	case "up":
@@ -154,8 +159,9 @@ func (p *Picker) View() tea.View {
 }
 
 func (p *Picker) Line() string {
-	if p.picked == 0 {
+	index := p.Picked()
+	if index < 0 || index >= len(p.Choices) {
 		return Muted.Render("Nothing picked. Nothing ran.")
 	}
-	return answered(p.Question, Bold.Render(p.Choices[p.Picked()].Name))
+	return answered(p.Question, Bold.Render(p.Choices[index].Name))
 }

@@ -28,7 +28,7 @@ const (
 var (
 	ErrNotPaid        = errors.New("backups come with a paid plan of " + build.Name + " cloud")
 	ErrFull           = errors.New("the storage for backups is full")
-	ErrTooOften       = errors.New("another backup of this database was made within 50 minutes: one an hour per database")
+	ErrTooOften       = errors.New("wait 50 minutes between backups of the same database")
 	ErrNotUploaded    = errors.New("the backup is not in the bucket: upload it first")
 	ErrBackupNotFound = errors.New("no such backup")
 	ErrNotABackup     = errors.New("not a backup")
@@ -69,40 +69,47 @@ func (c *Backups) Start(ctx context.Context, token string, r BackupRequest) (Bac
 	if err := r.check(now); err != nil {
 		return BackupUpload{}, err
 	}
+	upload, full, err := c.reserve(ctx, space, server, r, now)
+	if full {
+		c.mailFull(ctx, space, now)
+	}
+	return upload, err
+}
+
+func (c *Backups) reserve(ctx context.Context, space model.Workspace, server string, r BackupRequest, now time.Time) (BackupUpload, bool, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	near, err := c.store.BackupsMadeBetween(space.ID, server, r.App, r.Database, r.MadeAt.Add(-every), r.MadeAt.Add(every))
 	if err != nil {
-		return BackupUpload{}, err
+		return BackupUpload{}, false, err
 	}
 	all, err := c.store.BackupsSince(space.ID, now.Add(-time.Hour))
 	if err != nil {
-		return BackupUpload{}, err
+		return BackupUpload{}, false, err
 	}
 	if near > 0 || all >= perHour {
-		return BackupUpload{}, ErrTooOften
+		return BackupUpload{}, false, ErrTooOften
 	}
 	used, err := c.store.Storage(space.ID)
 	if err != nil {
-		return BackupUpload{}, err
+		return BackupUpload{}, false, err
 	}
 	if used+r.Size > StorageLimit(space) {
-		c.mailFull(ctx, space, now)
-		return BackupUpload{}, fmt.Errorf("%w, %s: old backups go after 14 days, then new ones fit", ErrFull, storageText(space))
+		return BackupUpload{}, true, fmt.Errorf("%w, %s: old backups go after 14 days, then new ones fit", ErrFull, storageText(space))
 	}
 	backup, err := c.store.NewBackup(model.Backup{WorkspaceID: space.ID, Server: server, App: r.App, Database: r.Database, MadeAt: r.MadeAt, Size: r.Size})
 	if err != nil {
-		return BackupUpload{}, err
+		return BackupUpload{}, false, err
 	}
 	address, err := c.bucket.UploadURL(ctx, backup.Key(), r.Size)
 	if err != nil {
 		if delErr := c.store.DeleteBackup(backup.ID); delErr != nil {
 			slog.Error("backup: delete failed upload", "backup", backup.ID, "error", delErr)
 		}
-		return BackupUpload{}, err
+		return BackupUpload{}, false, err
 	}
 	slog.Info("backup: upload starts", "workspace", space.ID, "server", server, "app", r.App, "backup", backup.ID, "size", r.Size)
-	return BackupUpload{ID: backup.ID, URL: address}, nil
+	return BackupUpload{ID: backup.ID, URL: address}, false, nil
 }
 
 func StorageLimit(space model.Workspace) int64 {
@@ -190,19 +197,21 @@ func (c *Backups) Prune(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return err
 	}
+	var errs []error
 	for _, backup := range due {
 		err := c.bucket.Delete(ctx, backup.Key())
 		if errors.Is(err, errLocked) {
 			continue
 		}
 		if err != nil {
-			return fmt.Errorf("delete the backup %s: %w", backup.ID, err)
+			errs = append(errs, fmt.Errorf("delete the backup %s: %w", backup.ID, err))
+			continue
 		}
 		if err := c.store.DeleteBackup(backup.ID); err != nil {
-			return err
+			errs = append(errs, fmt.Errorf("remove the backup %s: %w", backup.ID, err))
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func (c *Backups) Run(ctx context.Context) {

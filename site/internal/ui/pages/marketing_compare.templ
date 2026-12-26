@@ -1,11 +1,16 @@
 package pages
 
-import "github.com/axadrn/moin/internal/ui/components"
+import (
+	"strconv"
+
+	"github.com/axadrn/moin/internal/ui/components"
+	"github.com/axadrn/moin/site/internal/model"
+)
 
 templ HomeCompare() {
 	<section id="compare" class="moin-band">
-		@components.BandHead(components.BandHeadProps{Title: "Next to the others.", Line: "Security and backups, fact by fact, from each tool's own docs."})
+		@components.BandHead(components.BandHeadProps{Title: "See what the others skip.", Line: "From their own docs and code."})
 		@components.Compare(homeCompare())
-		@components.More(components.MoreProps{Href: "/compare", Text: "Every fact with its source"})
+		@components.More(components.MoreProps{Href: "/compare", Text: "See all " + strconv.Itoa(len(model.CompareRows)) + " facts with sources"})
 	</section>
 }

@@ -37,21 +37,23 @@ func plan(space model.Workspace) string {
 }
 
 type cliWorkspace struct {
-	Mail              string      `json:"mail"`
-	Status            string      `json:"status"`
-	Plan              string      `json:"plan"`
-	TrialEnds         *time.Time  `json:"trial_ends,omitempty"`
-	PaidUntil         *time.Time  `json:"paid_until,omitempty"`
-	Billing           string      `json:"billing"`
-	NeedsYou          []string    `json:"needs_you"`
-	Servers           []cliServer `json:"servers"`
-	Outages           []cliOutage `json:"outages"`
-	Backups           []cliBackup `json:"backups"`
-	Storage           int64       `json:"storage"`
-	StorageLimit      int64       `json:"storage_limit"`
-	StorageBytes      int64       `json:"storage_bytes"`
-	StorageLimitBytes int64       `json:"storage_limit_bytes"`
-	KeepBackups       int         `json:"keep_backups"`
+	Mail              string             `json:"mail"`
+	Status            string             `json:"status"`
+	Plan              string             `json:"plan"`
+	TrialEnds         *time.Time         `json:"trial_ends,omitempty"`
+	PaidUntil         *time.Time         `json:"paid_until,omitempty"`
+	Billing           string             `json:"billing"`
+	NeedsYou          []string           `json:"needs_you"`
+	Servers           []cliServer        `json:"servers"`
+	Outages           []cliOutage        `json:"outages"`
+	Backups           []cliBackup        `json:"backups"`
+	StatusPages       []model.StatusPage `json:"status_pages"`
+	Heartbeats        []model.Heartbeat  `json:"heartbeats"`
+	Storage           int64              `json:"storage"`
+	StorageLimit      int64              `json:"storage_limit"`
+	StorageBytes      int64              `json:"storage_bytes"`
+	StorageLimitBytes int64              `json:"storage_limit_bytes"`
+	KeepBackups       int                `json:"keep_backups"`
 }
 
 type cliBackup struct {
@@ -64,12 +66,13 @@ type cliBackup struct {
 }
 
 type cliDomain struct {
-	Name       string     `json:"name"`
-	State      string     `json:"state"`
-	OK         bool       `json:"ok"`
-	CheckedAt  *time.Time `json:"checked_at,omitempty"`
-	Checked    string     `json:"checked,omitempty"`
-	StatusCode int        `json:"status_code,omitempty"`
+	Name       string        `json:"name"`
+	State      string        `json:"state"`
+	OK         bool          `json:"ok"`
+	CheckedAt  *time.Time    `json:"checked_at,omitempty"`
+	Checked    string        `json:"checked,omitempty"`
+	StatusCode int           `json:"status_code,omitempty"`
+	Uptime     *model.Uptime `json:"uptime,omitempty"`
 }
 
 type cliOutage struct {
@@ -95,8 +98,12 @@ type cliServer struct {
 func (c *Cloud) cliSession(w http.ResponseWriter, r *http.Request) (model.Workspace, bool) {
 	token, _ := bearer(r)
 	space, err := c.store.SessionWorkspace(token, "cli")
-	if err != nil {
+	if notFound(err) {
 		http.Error(w, "not signed in: run "+build.Name+" cloud connect --server <server>", http.StatusUnauthorized)
+		return space, false
+	}
+	if err != nil {
+		renderError(w, "check cli session", err)
 		return space, false
 	}
 	return space, true
@@ -122,23 +129,36 @@ func (c *Cloud) CLIWorkspace(w http.ResponseWriter, r *http.Request) {
 		renderError(w, "list the backups", err)
 		return
 	}
+	statusPages, err := c.store.ListStatusPages(space.ID)
+	if err != nil {
+		renderError(w, "list the status pages", err)
+		return
+	}
+	heartbeats, err := c.store.ListHeartbeats(space.ID)
+	if err != nil {
+		renderError(w, "list the heartbeats", err)
+		return
+	}
 	limit := service.StorageLimit(space)
+	needsYou := view.NeedsYou
+	if needsYou == nil {
+		needsYou = []string{}
+	}
 	answer := cliWorkspace{
 		Mail:              space.Mail,
 		Status:            space.Status,
 		Plan:              plan(space),
-		NeedsYou:          view.NeedsYou,
-		Servers:           []cliServer{},
-		Outages:           []cliOutage{},
-		Backups:           []cliBackup{},
+		NeedsYou:          needsYou,
+		Servers:           cliServers(view.Servers),
+		Outages:           cliOutages(view.Outages),
+		Backups:           cliBackups(backups),
+		StatusPages:       statusPages,
+		Heartbeats:        heartbeats,
 		Storage:           storage,
 		StorageLimit:      limit,
 		StorageBytes:      storage,
 		StorageLimitBytes: limit,
 		KeepBackups:       int(service.KeepBackups / (24 * time.Hour)),
-	}
-	if answer.NeedsYou == nil {
-		answer.NeedsYou = []string{}
 	}
 	if !space.TrialEnds.IsZero() {
 		answer.TrialEnds = &space.TrialEnds
@@ -146,8 +166,13 @@ func (c *Cloud) CLIWorkspace(w http.ResponseWriter, r *http.Request) {
 	if !space.PaidUntil.IsZero() {
 		answer.PaidUntil = &space.PaidUntil
 	}
-	for _, server := range view.Servers {
-		item := cliServer{
+	writeJSON(w, http.StatusOK, answer)
+}
+
+func cliServers(servers []model.ServerView) []cliServer {
+	out := make([]cliServer, 0, len(servers))
+	for _, server := range servers {
+		out = append(out, cliServer{
 			Name:     server.Name,
 			OK:       server.OK,
 			Silent:   server.Silent,
@@ -155,30 +180,39 @@ func (c *Cloud) CLIWorkspace(w http.ResponseWriter, r *http.Request) {
 			Reported: server.Reported,
 			Version:  server.Version,
 			Apps:     len(server.Apps),
-		}
-		for _, app := range server.Apps {
-			for _, domain := range app.Domains {
-				d := cliDomain{
-					Name:       domain.Name,
-					State:      domain.State,
-					OK:         domain.Problem == nil && domain.State == "up",
-					Checked:    domain.Checked,
-					StatusCode: domain.StatusCode,
-				}
-				if !domain.CheckedAt.IsZero() {
-					at := domain.CheckedAt.UTC()
-					d.CheckedAt = &at
-				}
-				item.Domains = append(item.Domains, d)
-			}
-		}
-		answer.Servers = append(answer.Servers, item)
+			Domains:  cliServerDomains(server.Apps),
+		})
 	}
-	for i, backup := range backups {
-		if i >= backupsShown {
-			break
+	return out
+}
+
+func cliServerDomains(apps []model.AppView) []cliDomain {
+	var out []cliDomain
+	for _, app := range apps {
+		for _, domain := range app.Domains {
+			item := cliDomain{
+				Name:       domain.Name,
+				State:      domain.State,
+				OK:         domain.Problem == nil && domain.State == "up",
+				Checked:    domain.Checked,
+				StatusCode: domain.StatusCode,
+				Uptime:     domain.Uptime,
+			}
+			if !domain.CheckedAt.IsZero() {
+				at := domain.CheckedAt.UTC()
+				item.CheckedAt = &at
+			}
+			out = append(out, item)
 		}
-		answer.Backups = append(answer.Backups, cliBackup{
+	}
+	return out
+}
+
+func cliBackups(backups []model.Backup) []cliBackup {
+	count := min(len(backups), backupsShown)
+	out := make([]cliBackup, 0, count)
+	for _, backup := range backups[:count] {
+		out = append(out, cliBackup{
 			ID:       backup.ID,
 			Server:   backup.Server,
 			App:      backup.App,
@@ -187,7 +221,12 @@ func (c *Cloud) CLIWorkspace(w http.ResponseWriter, r *http.Request) {
 			At:       backup.MadeAt,
 		})
 	}
-	for _, outage := range view.Outages {
+	return out
+}
+
+func cliOutages(outages []model.OutageView) []cliOutage {
+	out := make([]cliOutage, 0, len(outages))
+	for _, outage := range outages {
 		item := cliOutage{
 			Server:    outage.Server,
 			Domain:    outage.Domain,
@@ -202,9 +241,9 @@ func (c *Cloud) CLIWorkspace(w http.ResponseWriter, r *http.Request) {
 			ended := outage.Ended
 			item.EndedAt = &ended
 		}
-		answer.Outages = append(answer.Outages, item)
+		out = append(out, item)
 	}
-	writeJSON(w, http.StatusOK, answer)
+	return out
 }
 
 func (c *Cloud) ConnectServer(w http.ResponseWriter, r *http.Request) {
@@ -224,6 +263,10 @@ func (c *Cloud) ConnectServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	token, err := c.store.ConnectServer(space.ID, body.Name)
+	if errors.Is(err, service.ErrTooManyServers) {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	if err != nil {
 		renderError(w, "connect a server", err)
 		return
@@ -245,10 +288,11 @@ func (c *Cloud) DisconnectServer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no server "+r.PathValue("name")+" in "+build.Name+" cloud", http.StatusNotFound)
 		return
 	}
-	if err == nil {
-		err = c.cloud.Changed(space.ID)
-	}
 	if err != nil {
+		renderError(w, "disconnect a server", err)
+		return
+	}
+	if err := c.cloud.Changed(space.ID); err != nil {
 		renderError(w, "disconnect a server", err)
 		return
 	}
@@ -270,8 +314,10 @@ func (c *Cloud) Report(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, service.ErrUnknownToken):
 		http.Error(w, "unknown token", http.StatusUnauthorized)
-	case err != nil:
+	case errors.Is(err, service.ErrBadReport):
 		http.Error(w, err.Error(), http.StatusBadRequest)
+	case err != nil:
+		renderError(w, "receive report", err)
 	default:
 		w.WriteHeader(http.StatusNoContent)
 	}

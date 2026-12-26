@@ -15,20 +15,19 @@ import (
 
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
+	"github.com/axadrn/moin/internal/docsurl"
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
 const usageTagline = "your app on your server. Backups checked every day."
 
-const usageFooter = `A server is known by its own name, like web-1. ` + build.Name + ` server add
-<user@host> adds it to this computer. A command for one app names
-it, and its server: ` + build.Name + ` app logs --app shop --server web-1. A
-command for one server names it: ` + build.Name + ` server secure --server
-web-1. Left out on a terminal, ` + build.Name + ` asks. On a list, --app and
---server narrow it. Every reading command takes --json. Every
-command shows its flags with --help.
+var usageFooter = `Servers are known by name, like web-1. Add one with ` + build.Name + ` server add
+<user@host>. App commands take --app and --server; server commands
+take --server. Leave them out in a terminal and ` + build.Name + ` asks. On list
+commands, --app and --server filter the list. Every read command
+takes --json. Run any command with --help to see its flags.
 
-Docs: https://moin.run/docs`
+Docs: ` + docsurl.URL("docs")
 
 const usageColumn = 31
 
@@ -47,7 +46,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		defer warnNewer(stderr, askNewer(ctx))
 	}
 	err := run(ctx, args, stdin, stdout)
-	onServer := len(args) > 0 && args[0] == "here"
+	onServer := len(args) > 0 && args[0] == "on-server"
 	var code exitCode
 	switch {
 	case err == nil:
@@ -56,7 +55,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr)
 	case ctx.Err() != nil && !onServer:
 		fmt.Fprintln(stderr)
-		printError(stderr, fmt.Errorf("stopped watching. It goes on on the server: `%s`", build.Name))
+		printError(stderr, fmt.Errorf("stopped waiting. It keeps running on the server; check it with `%s`", build.Name))
 	case errors.As(err, &code):
 		return int(code)
 	case errors.Is(err, daemon.ErrNoApp) && onServer:
@@ -75,7 +74,7 @@ func checksUpdates(args []string) bool {
 		return true
 	}
 	switch args[0] {
-	case "here", "daemon", "web", "version", "--version", "update":
+	case "on-server", "daemon", "web", "version", "--version", "update":
 		return false
 	}
 	return true
@@ -86,18 +85,13 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 		return openTUI(ctx, stdout)
 	}
 	if len(args) > 0 {
-		switch args[0] {
-		case "here":
-			return here(ctx, args[1:], stdin, stdout)
-		case "daemon":
-			if len(args) == 1 {
-				return daemon.Run(ctx, daemon.StateDir())
-			}
-		case "-h", "--help":
-			args = append([]string{helpThing.Name}, args[1:]...)
-		case "--version":
-			args = append([]string{versionThing.Name}, args[1:]...)
+		if args[0] == "on-server" {
+			return onServer(ctx, args[1:], stdin, stdout)
 		}
+		if args[0] == "daemon" && len(args) == 1 {
+			return daemon.Run(ctx, daemon.StateDir())
+		}
+		args = expandShortFlag(args)
 	}
 	thing, rest, err := findThing(args)
 	if err != nil {
@@ -137,6 +131,16 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) 
 	return action.Run(ctx, c)
 }
 
+func expandShortFlag(args []string) []string {
+	switch args[0] {
+	case "-h", "--help":
+		return append([]string{helpThing.Name}, args[1:]...)
+	case "--version":
+		return append([]string{versionThing.Name}, args[1:]...)
+	}
+	return args
+}
+
 func findThing(args []string) (Thing, []string, error) {
 	name := ""
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
@@ -150,7 +154,7 @@ func findThing(args []string) (Thing, []string, error) {
 	if near := suggestion(name); near != "" {
 		return Thing{}, nil, fmt.Errorf("unknown command %q. Did you mean `%s %s`?", name, build.Name, near)
 	}
-	return Thing{}, nil, fmt.Errorf("unknown command %q. Run `%s help` for all of them", name, build.Name)
+	return Thing{}, nil, fmt.Errorf("unknown command %q. Run `%s help` to see all commands", name, build.Name)
 }
 
 func suggestion(typed string) string {
@@ -169,12 +173,18 @@ func suggestion(typed string) string {
 }
 
 func findAction(thing Thing, args []string) (Action, []string, error) {
-	if len(args) > 0 && args[0] != "" {
-		for _, action := range thing.Actions {
-			if action.Name == args[0] {
-				return action, args[1:], nil
-			}
+	best, bestLen := -1, 0
+	for i, action := range thing.Actions {
+		words := strings.Fields(action.Name)
+		if len(words) == 0 || len(words) > len(args) || len(words) <= bestLen {
+			continue
 		}
+		if slices.Equal(args[:len(words)], words) {
+			best, bestLen = i, len(words)
+		}
+	}
+	if best >= 0 {
+		return thing.Actions[best], args[bestLen:], nil
 	}
 	list := slices.IndexFunc(thing.Actions, func(action Action) bool { return action.Name == "" })
 	typed := len(args) > 0 && !strings.HasPrefix(args[0], "-")
@@ -193,7 +203,7 @@ func findAction(thing Thing, args []string) (Action, []string, error) {
 			return Action{}, nil, fmt.Errorf("`%s` has no such action. Did you mean `%s %s`?", command, command, near)
 		}
 	}
-	return Action{}, nil, fmt.Errorf("`%s` takes %s. See them with `%s --help`", command, strings.Join(names, ", "), command)
+	return Action{}, nil, fmt.Errorf("`%s` takes: %s. See them with `%s --help`", command, strings.Join(names, ", "), command)
 }
 
 func nearest(typed string, names []string) string {
@@ -256,7 +266,7 @@ func printThing(w io.Writer, thing Thing) {
 	fmt.Fprintln(w)
 	printActions(w, thing)
 	fmt.Fprintln(w)
-	fmt.Fprintln(w, terminal.Muted.Render("The flags of each: "+strings.TrimSpace(build.Name+" "+thing.Name)+" <action> --help"))
+	fmt.Fprintln(w, terminal.Muted.Render("See flags for each action: "+strings.TrimSpace(build.Name+" "+thing.Name)+" <action> --help"))
 }
 
 func printActions(w io.Writer, thing Thing) {
@@ -294,16 +304,7 @@ var stopSignals = []os.Signal{os.Interrupt, syscall.SIGTERM, syscall.SIGHUP}
 var errStopped = errors.New("stopped")
 
 func readLine(stdin io.Reader) (string, error) {
-	return untilStopped(func() (string, error) {
-		line, err := bufio.NewReader(stdin).ReadString('\n')
-		if err != nil && !errors.Is(err, io.EOF) {
-			return "", err
-		}
-		return strings.TrimSpace(line), nil
-	})
-}
-
-func untilStopped(read func() (string, error)) (string, error) {
+	const maxLine = 64 << 10
 	stopped, stop := signal.NotifyContext(context.Background(), stopSignals...)
 	defer stop()
 	type answer struct {
@@ -312,8 +313,16 @@ func untilStopped(read func() (string, error)) (string, error) {
 	}
 	answered := make(chan answer, 1)
 	go func() {
-		text, err := read()
-		answered <- answer{text, err}
+		line, err := bufio.NewReader(io.LimitReader(stdin, maxLine+1)).ReadString('\n')
+		if err != nil && !errors.Is(err, io.EOF) {
+			answered <- answer{"", err}
+			return
+		}
+		if len(line) > maxLine {
+			answered <- answer{"", errors.New("input is too long (max 64 KB)")}
+			return
+		}
+		answered <- answer{strings.TrimSpace(line), nil}
 	}()
 	select {
 	case got := <-answered:

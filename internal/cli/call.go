@@ -86,7 +86,7 @@ func (c *Call) flagError(err error, args []string) error {
 		names = append(names, "--"+each.Name)
 	}
 	names = append(names, "--help")
-	return usageError(fmt.Sprintf("%s does not exist for %s. Its flags:\n%s", name, strings.TrimSpace(build.Name+" "+c.name), strings.Join(names, " ")))
+	return usageError(fmt.Sprintf("%s does not exist for %s. Available flags:\n%s", name, strings.TrimSpace(build.Name+" "+c.name), strings.Join(names, " ")))
 }
 
 func (c *Call) Flag(name string) string { return c.flags[name] }
@@ -100,7 +100,7 @@ func (c *Call) Int(name string, fallback int) (int, error) {
 	}
 	number, err := strconv.Atoi(text)
 	if err != nil {
-		return 0, usageError(fmt.Sprintf("--%s takes a number. Usage: `%s`", name, c.usage()))
+		return 0, usageError(fmt.Sprintf("--%s must be a number. Usage: `%s`", name, c.usage()))
 	}
 	return number, nil
 }
@@ -237,7 +237,7 @@ func parseAnywhere(flags *flag.FlagSet, args []string) error {
 	return flags.Parse(append([]string{"--"}, positional...))
 }
 
-func isTerminal(r io.Reader) bool {
+var isTerminal = func(r io.Reader) bool {
 	file, ok := r.(*os.File)
 	return ok && term.IsTerminal(int(file.Fd()))
 }

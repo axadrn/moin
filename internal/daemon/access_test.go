@@ -110,6 +110,9 @@ func TestAppRoom(t *testing.T) {
 		{"a container's name on default by itself", map[string]any{"services": map[string]any{"shop-web-1": map[string]any{"image": "nginx"}}}, "rename the service"},
 		{"the proxy's name where the proxy is", map[string]any{"services": map[string]any{proxyName: map[string]any{"image": "nginx"}}}, "rename the service"},
 		{"a container's hostname where the proxy is", service(map[string]any{"image": "nginx", "hostname": "shop-web-1"}), "its hostname shop-web-1"},
+		{"another app container hostname where the proxy is", service(map[string]any{"image": "nginx", "hostname": "otherapp-web-1"}), "its hostname otherapp-web-1"},
+		{"hostname with variable where the proxy is", service(map[string]any{"image": "nginx", "hostname": "${H}"}), "its hostname ${H}"},
+		{"hostname with bare variable where the proxy is", service(map[string]any{"image": "nginx", "hostname": "$H"}), "its hostname $H"},
 		{"the proxy's hostname where the proxy is", service(map[string]any{"image": "nginx", "hostname": proxyName}), "its hostname"},
 		{"a hostname of its own", service(map[string]any{"image": "nginx", "hostname": "web"}), ""},
 		{"such a hostname on a network the proxy does not join", service(map[string]any{"image": "nginx", "hostname": "shop-web-1", "networks": map[string]any{"back": nil}}), ""},
@@ -234,5 +237,77 @@ func TestAppRoomOddShapes(t *testing.T) {
 		if reason := room.check(config); reason == "" {
 			t.Errorf("%v passed", service)
 		}
+	}
+}
+
+func TestCopyServicePlacesHostname(t *testing.T) {
+	service := map[string]any{"image": "nginx", "hostname": "${H}"}
+	filled := map[string]any{"image": "nginx", "hostname": "otherapp-web-1"}
+	copyServicePlaces(service, filled)
+	if service["hostname"] != "otherapp-web-1" {
+		t.Fatalf("hostname = %v, want otherapp-web-1", service["hostname"])
+	}
+	box := appRoom{project: "web", proxyNetworks: []string{"default"}}
+	if reason := box.check(map[string]any{"services": map[string]any{"web": service}}); !strings.Contains(reason, "otherapp-web-1") {
+		t.Fatalf("reason = %q, want rejection of interpolated hostname", reason)
+	}
+
+	scan := map[string]any{"services": map[string]any{"web": map[string]any{"image": "nginx", "hostname": "secret-value"}}}
+	stripIgnoredSecretFields(scan)
+	web := scan["services"].(map[string]any)["web"].(map[string]any)
+	if web["hostname"] != "secret-value" {
+		t.Fatalf("hostname was stripped from secret scan: %v", web)
+	}
+}
+
+func TestAppRoomRefusesMountSymlinksInsideAppAndMounts(t *testing.T) {
+	appDir := t.TempDir()
+	volumesDir := filepath.Join(appDir, "volumes")
+	data := filepath.Join(volumesDir, "data")
+	otherSub := filepath.Join(volumesDir, "other", "sub")
+	media := t.TempDir()
+	mediaSub := filepath.Join(media, "sub")
+	for _, dir := range []string{data, otherSub, mediaSub} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dataLink := filepath.Join(data, "link")
+	if err := os.Symlink("../other", dataLink); err != nil {
+		t.Fatal(err)
+	}
+	mediaLink := filepath.Join(media, "link")
+	if err := os.Symlink("sub", mediaLink); err != nil {
+		t.Fatal(err)
+	}
+	box := appRoom{
+		dataDir:    volumesDir,
+		deploysDir: filepath.Join(appDir, "deploys"),
+		mounts:     []string{media},
+	}
+	bind := func(source string) map[string]any {
+		return map[string]any{"services": map[string]any{"web": map[string]any{"volumes": []any{
+			map[string]any{"type": "bind", "source": source, "target": "/x"},
+		}}}}
+	}
+	for _, tc := range []struct {
+		name   string
+		source string
+	}{
+		{"symlink inside data pointing to sibling in volumes", dataLink},
+		{"nested path through symlink inside data", filepath.Join(dataLink, "sub")},
+		{"symlink inside allowed mount", mediaLink},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if reason := box.check(bind(tc.source)); !strings.Contains(reason, "symlink") {
+				t.Fatalf("check(%s) = %q, want symlink rejection", tc.source, reason)
+			}
+		})
+	}
+	if reason := box.check(bind(otherSub)); reason != "" {
+		t.Fatalf("real directory inside volumes was rejected: %q", reason)
+	}
+	if reason := box.check(bind(mediaSub)); reason != "" {
+		t.Fatalf("real directory inside allowed mount was rejected: %q", reason)
 	}
 }

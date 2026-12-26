@@ -22,67 +22,58 @@ import (
 )
 
 func backupsDownload(ctx context.Context, c *Call) error {
-	stdin, stdout := c.Stdin, c.Stdout
-	id := c.Flag("backup")
-	name := c.Flag("db")
-	out := c.Flag("out")
-	keyFile := c.Flag("key-file")
 	app := c.App()
-	ctx = onStderr(ctx, stdin)
-	prompts := colors(os.Stderr)
+	ctx = onStderr(ctx, c.Stdin)
 	return onApp(ctx, c, app, func(server string) error {
-		if id == "" {
-			if _, ok := onTerminal(ctx); !ok {
-				return needsBackup(c, "backup", app, server)
-			}
-		}
-		databases, err := backupsFrom(ctx, server, app, "", os.Stderr)
-		if err != nil {
-			return err
-		}
-		if id == "" {
-			list := []databaseBackups{}
-			for _, database := range databases {
-				entry := databaseBackups{DatabaseBackup: database}
-				for _, each := range database.Backups {
-					entry.Backups = append(entry.Backups, storedBackup{ID: each.ID, Where: inBucket, At: each.At, Database: database.Database})
-				}
-				list = append(list, entry)
-			}
-			picked, err := needBackup(ctx, c, "backup", app, server, name, list)
-			if err != nil {
-				return err
-			}
-			id, name = picked.ID, picked.Database
-		}
-		backup, err := databaseOf(c, app, server, databases, name, id)
-		if err != nil {
-			return err
-		}
-		if !protocol.ValidBackupID(id) {
-			return fmt.Errorf("%q is not a valid backup ID", id)
-		}
-		key, err := yourKey(ctx, keyFile, stdin)
-		if err != nil {
-			return err
-		}
-		file := out
-		if file == "" {
-			if file, err = downloadName(app, backup.Database, len(databases) > 1, id, backup.Kind); err != nil {
-				return err
-			}
-		}
-		var size int64
-		err = task(prompts, "Downloading the backup "+id+" of "+backup.Database, func() error {
-			size, err = downloadBackup(ctx, server, app, backup.Database, id, backup.Kind, key, file, stdout)
-			return err
-		})
-		if err != nil || file == "-" {
-			return err
-		}
-		done(stdout, "Wrote %s of %s to %s, %s", backup.Database, app, file, human.Size(float64(size)))
-		return nil
+		return downloadOnServer(ctx, c, server, app)
 	})
+}
+
+func downloadOnServer(ctx context.Context, c *Call, server, app string) error {
+	id, name := c.Flag("backup"), c.Flag("db")
+	if id == "" {
+		if _, ok := onTerminal(ctx); !ok {
+			return needsBackup(c, "backup", app, server)
+		}
+	}
+	databases, err := backupsFrom(ctx, server, app, "", os.Stderr)
+	if err != nil {
+		return err
+	}
+	if id == "" {
+		picked, err := needBackup(ctx, c, "backup", app, server, name, bucketBackups(databases))
+		if err != nil {
+			return err
+		}
+		id, name = picked.ID, picked.Database
+	}
+	backup, err := databaseOf(c, app, server, databases, name, id)
+	if err != nil {
+		return err
+	}
+	if !protocol.ValidBackupID(id) {
+		return fmt.Errorf("%q is not a valid backup ID", id)
+	}
+	key, err := yourKey(ctx, c.Flag("key-file"), c.Stdin)
+	if err != nil {
+		return err
+	}
+	file := c.Flag("out")
+	if file == "" {
+		if file, err = downloadName(app, backup.Database, len(databases) > 1, id, backup.Kind); err != nil {
+			return err
+		}
+	}
+	var size int64
+	err = task(colors(os.Stderr), "Downloading the backup "+id+" of "+backup.Database, func() error {
+		size, err = downloadBackup(ctx, server, app, backup.Database, id, backup.Kind, key, file, c.Stdout)
+		return err
+	})
+	if err != nil || file == "-" {
+		return err
+	}
+	done(c.Stdout, "Wrote %s of %s to %s, %s", backup.Database, app, file, human.Size(float64(size)))
+	return nil
 }
 
 func databaseOf(c *Call, app, server string, databases []protocol.DatabaseBackup, name, backup string) (protocol.DatabaseBackup, error) {
@@ -158,7 +149,7 @@ func downloadBackup(ctx context.Context, server, app, database, backup, kind str
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		line := hereLine("bucket", "key", "send", app, "--db", database, "--backup", backup)
+		line := onServerLine("bucket", "key", "send", app, "--db", database, "--backup", backup)
 		writer.CloseWithError(sshRun(runCtx, server, line, nil, writer, os.Stderr))
 	}()
 	defer func() {
@@ -169,11 +160,11 @@ func downloadBackup(ctx context.Context, server, app, database, backup, kind str
 	if file == "-" {
 		return writePlain(reader, kind, key, raw(stdout))
 	}
-	part := file + ".part"
-	target, err := os.OpenFile(part, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	target, err := os.CreateTemp(filepath.Dir(file), "."+build.Name+"-download-*")
 	if err != nil {
 		return 0, err
 	}
+	part := target.Name()
 	defer os.Remove(part)
 	size, err := writePlain(reader, kind, key, target)
 	if err := cmp.Or(err, target.Close()); err != nil {

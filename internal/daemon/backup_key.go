@@ -84,6 +84,14 @@ func (b *backups) decrypt(body io.Reader) (io.Reader, error) {
 	return DecryptBackup(body, key)
 }
 
+func parseBackupKey(raw string) (age.Identity, error) {
+	key, err := age.ParseHybridIdentity(strings.TrimSpace(raw))
+	if err != nil {
+		return nil, errors.New("this is not a backup key: one starts with AGE-SECRET-KEY-PQ-1")
+	}
+	return key, nil
+}
+
 func DecryptBackup(body io.Reader, key age.Identity) (io.Reader, error) {
 	plain, err := age.Decrypt(body, key)
 	var wrong *age.NoIdentityMatchError

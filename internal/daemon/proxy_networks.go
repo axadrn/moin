@@ -125,16 +125,11 @@ func (a *apps) upApp(ctx context.Context, app, composeJSON string, detected prot
 		}
 	}
 	if len(a.networkList(app)) > 0 {
-		create := []string{"up", "--no-start"}
-		for _, flag := range []string{"--remove-orphans", "--force-recreate"} {
-			if slices.Contains(args, flag) {
-				create = append(create, flag)
-			}
-		}
-		if err := a.compose(ctx, app, composeJSON, logf, create...); err != nil {
+		var err error
+		args, err = a.createBeforeNetworkJoin(ctx, app, composeJSON, logf, args)
+		if err != nil {
 			return err
 		}
-		args = slices.DeleteFunc(slices.Clone(args), func(arg string) bool { return arg == "--force-recreate" })
 	}
 	unlock, err := fileLock(a.networksLockFile())
 	if err != nil {
@@ -146,6 +141,19 @@ func (a *apps) upApp(ctx context.Context, app, composeJSON string, detected prot
 		return fmt.Errorf("networks: %w", err)
 	}
 	return a.compose(ctx, app, composeJSON, logf, args...)
+}
+
+func (a *apps) createBeforeNetworkJoin(ctx context.Context, app, composeJSON string, logf func(string, ...any), args []string) ([]string, error) {
+	create := []string{"up", "--no-start"}
+	for _, flag := range []string{"--remove-orphans", "--force-recreate"} {
+		if slices.Contains(args, flag) {
+			create = append(create, flag)
+		}
+	}
+	if err := a.compose(ctx, app, composeJSON, logf, create...); err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(args), func(arg string) bool { return arg == "--force-recreate" }), nil
 }
 
 func (a *apps) changesNetworks(app, composeJSON string, detected protocol.Detected) bool {

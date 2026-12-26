@@ -1,9 +1,6 @@
 package pages
 
 import (
-	"fmt"
-	"strings"
-
 	"github.com/axadrn/moin/internal/human"
 	"github.com/axadrn/moin/internal/ui/components"
 	"github.com/axadrn/moin/site/internal/model"
@@ -12,7 +9,7 @@ import (
 templ HomeVoices(posts []model.Tweet) {
 	<section class="moin-band" aria-label="Posts from X">
 		<div class="moin-page moin-stack">
-			@components.BandHead(components.BandHeadProps{Title: "Everyone is moving to a VPS.", Line: "Not everyone closes the door."})
+			@components.BandHead(components.BandHeadProps{Title: "Everyone is moving to their own server.", Line: "Not everyone locks the door."})
 		</div>
 		<div class="moin-page">
 			<div class="moin-marquee" data-marquee>
@@ -60,31 +57,11 @@ templ tweetCard(post model.Tweet) {
 			}
 		</p>
 		<footer class="moin-tweet-foot">
-			<span>{ tweetCount(post.Likes, "like", "likes") }</span>
-			<span>{ tweetCount(post.Replies, "reply", "replies") }</span>
+			<span>{ human.Counted(post.Likes, "like", "likes") }</span>
+			<span>{ human.Counted(post.Replies, "reply", "replies") }</span>
 			<a href={ templ.SafeURL(post.URL) } class="moin-tweet-view" rel="noopener" target="_blank" aria-label={ "The post of @" + post.Handle + " on X" }></a>
 		</footer>
 	</article>
-}
-
-func tweetCount(n int, one, many string) string {
-	if n == 1 {
-		return "1 " + one
-	}
-	return shortCount(n) + " " + many
-}
-
-func shortCount(n int) string {
-	switch {
-	case n < 1000:
-		return fmt.Sprint(n)
-	case n < 10_000:
-		return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/1000), ".0") + "K"
-	case n < 1_000_000:
-		return fmt.Sprint(n/1000) + "K"
-	default:
-		return strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/1_000_000), ".0") + "M"
-	}
 }
 
 templ tweetVerified() {

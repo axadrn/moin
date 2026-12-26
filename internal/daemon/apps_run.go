@@ -31,26 +31,28 @@ func (a *apps) run(ctx context.Context, logf func(string, ...any), environment [
 	}
 	reader, writer := io.Pipe()
 	command.Stdout, command.Stderr = writer, writer
-	lines := make(chan struct{})
-	last := ""
-	go func() {
-		defer close(lines)
-		scanner := bufio.NewScanner(reader)
-		scanner.Buffer(make([]byte, 64*1024), 1024*1024)
-		for scanner.Scan() {
-			logf("%s", scanner.Text())
-			if line := strings.TrimSpace(scanner.Text()); line != "" {
-				last = line
-			}
-		}
-	}()
+	lastCh := make(chan string, 1)
+	go func() { lastCh <- streamCommandOutput(reader, logf) }()
 	err := command.Run()
 	writer.Close()
-	<-lines
+	last := <-lastCh
 	if err != nil && last != "" && ctx.Err() == nil {
 		return fmt.Errorf("%s: %w", last, err)
 	}
 	return err
+}
+
+func streamCommandOutput(reader io.Reader, logf func(string, ...any)) string {
+	scanner := bufio.NewScanner(reader)
+	scanner.Buffer(make([]byte, 64*1024), 1024*1024)
+	last := ""
+	for scanner.Scan() {
+		logf("%s", scanner.Text())
+		if line := strings.TrimSpace(scanner.Text()); line != "" {
+			last = line
+		}
+	}
+	return last
 }
 
 func (a *apps) output(ctx context.Context, name string, args ...string) (string, error) {
@@ -75,15 +77,23 @@ func (a *apps) outputEnv(ctx context.Context, env []string, name string, args ..
 	return stdout.String(), nil
 }
 
+func (a *apps) stopOnly(ctx context.Context, app string, services ...string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Minute)
+	defer cancel()
+	return a.compose(ctx, app, a.composeJSON(app), func(string, ...any) {}, append([]string{"stop"}, services...)...)
+}
+
 func (a *apps) stopServices(ctx context.Context, app string, services ...string) (start func() error, err error) {
 	ctx = context.WithoutCancel(ctx)
-	run := func(args ...string) error {
+	start = func() error {
 		ctx, cancel := context.WithTimeout(ctx, 10*time.Minute)
 		defer cancel()
-		return a.compose(ctx, app, a.composeJSON(app), func(string, ...any) {}, append(args, services...)...)
+		return a.compose(ctx, app, a.composeJSON(app), func(string, ...any) {}, append([]string{"start"}, services...)...)
 	}
-	start = func() error { return run("start") }
-	if err := run("stop"); err != nil {
+	if a.stoppedOnPurpose(app) {
+		start = func() error { return nil }
+	}
+	if err := a.stopOnly(ctx, app, services...); err != nil {
 		return nil, errors.Join(fmt.Errorf("stop the app: %w; nothing changed", err), start())
 	}
 	return start, nil

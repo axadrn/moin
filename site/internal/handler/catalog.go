@@ -39,8 +39,7 @@ func (h *CatalogHandler) List(w http.ResponseWriter, r *http.Request) {
 func (h *CatalogHandler) Show(w http.ResponseWriter, r *http.Request) {
 	entry, ok := h.entry(r)
 	if !ok {
-		w.WriteHeader(http.StatusNotFound)
-		render(w, r, pages.NotFound())
+		NotFound(w, r)
 		return
 	}
 	render(w, r, pages.CatalogApp(entry, service.SimilarEntries(h.entries, entry, 4), h.appURL))
@@ -57,6 +56,7 @@ func (h *CatalogHandler) Logo(w http.ResponseWriter, r *http.Request) {
 	} else {
 		w.Header().Set("Cache-Control", "public, max-age=86400")
 	}
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
 	if len(entry.Logo) == 0 {
 		first, _ := utf8.DecodeRuneInString(entry.Name)
 		w.Header().Set("Content-Type", "image/svg+xml")
@@ -64,6 +64,5 @@ func (h *CatalogHandler) Logo(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", entry.LogoType)
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
 	_, _ = w.Write(entry.Logo)
 }

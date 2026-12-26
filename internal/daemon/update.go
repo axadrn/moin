@@ -19,14 +19,15 @@ import (
 	"github.com/axadrn/moin/internal/build"
 )
 
+var maxBinarySize int64 = 300 << 20
+
 const (
-	maxBinarySize  = 300 << 20
 	maxSumsSize    = 64 << 10
 	downloadLimit  = 5 * time.Minute
 	versionTimeout = 10 * time.Second
 )
 
-func getRelease(ctx context.Context, url string) (io.ReadCloser, error) {
+func downloadRelease(ctx context.Context, url string, limit int64) ([]byte, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return nil, err
@@ -35,20 +36,11 @@ func getRelease(ctx context.Context, url string) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, fmt.Errorf("download %s: %w", url, err)
 	}
+	defer response.Body.Close()
 	if response.StatusCode != http.StatusOK {
-		response.Body.Close()
 		return nil, fmt.Errorf("download %s: %s", url, response.Status)
 	}
-	return response.Body, nil
-}
-
-func downloadRelease(ctx context.Context, url string, limit int64) ([]byte, error) {
-	body, err := getRelease(ctx, url)
-	if err != nil {
-		return nil, err
-	}
-	defer body.Close()
-	data, err := io.ReadAll(io.LimitReader(body, limit+1))
+	data, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
 	if err != nil {
 		return nil, fmt.Errorf("download %s: %w", url, err)
 	}

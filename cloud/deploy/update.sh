@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")"
 
 releases=https://github.com/axadrn/moin/releases
-files="compose.yml compose.tunnel.yml litestream.yml env.example update.sh restore-check.sh restore-check.service restore-check.timer"
+files="compose.yml compose.tunnel.yml env.example update.sh restore-check.sh restore-check.service restore-check.timer"
 
 if [ ! -f .env ]; then
 	echo "There is no .env here. Write the env vars into $(pwd)/.env first. env.example names them." >&2
@@ -70,8 +70,8 @@ done
 
 roll_back() {
 	echo "$1. $version is not live." >&2
-	if [ ! -f previous/image ]; then
-		echo "There is no previous version here to start again. Look at docker compose ps." >&2
+	if [ ! -f previous/image ] || [ ! -f data/cloud.db ]; then
+		echo "There is no earlier running version to start again." >&2
 		exit 1
 	fi
 	for file in $files version image; do
@@ -84,7 +84,7 @@ roll_back() {
 	if docker compose up -d --remove-orphans --wait --wait-timeout 120; then
 		echo "The previous version, $(cat version), runs again." >&2
 	else
-		echo "The previous version, $(cat version), does not start either. Look at docker compose ps." >&2
+		echo "The previous version, $(cat version), does not start either. Look at MOIN_IMAGE=\$(cat image) docker compose ps." >&2
 	fi
 	exit 1
 }
@@ -93,15 +93,24 @@ for file in $files version image; do
 	mv "new/$file" .
 done
 chmod 755 update.sh restore-check.sh
+if [ -f db-backup.key ]; then
+	chmod 600 db-backup.key
+fi
 rm -rf new
 MOIN_IMAGE=$(cat image)
 export MOIN_IMAGE
 
 docker compose pull || roll_back "The images do not download"
 
-docker compose run --rm --no-deps -T litestream restore -if-db-not-exists -if-replica-exists /data/cloud.db || roll_back "Litestream could not restore the database"
-
 docker compose run --rm --no-deps -T cloud ./cloud preflight || roll_back "The preflight failed"
+
+if [ ! -f data/cloud.db ]; then
+	if [ -f db-backup.key ]; then
+		docker compose run --rm --no-deps -T -v "$PWD/db-backup.key:/run/db-backup.key:ro" cloud ./cloud restore --if-missing --if-backup-exists --key-file /run/db-backup.key || roll_back "Could not restore the database"
+	else
+		docker compose run --rm --no-deps -T cloud ./cloud restore --if-missing --if-backup-exists || roll_back "Could not restore the database"
+	fi
+fi
 
 docker compose up -d --remove-orphans --wait --wait-timeout 120 || roll_back "The new version does not start"
 

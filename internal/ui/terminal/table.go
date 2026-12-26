@@ -6,10 +6,26 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
+func cleanCells(row []string) []string {
+	if row == nil {
+		return nil
+	}
+	out := make([]string, len(row))
+	for i, cell := range row {
+		out[i] = cleanStyled(cell)
+	}
+	return out
+}
+
 func Table(header []string, rows [][]string, width int) string {
-	all := rows
-	if header != nil {
-		all = append([][]string{header}, rows...)
+	cleanHeader := cleanCells(header)
+	cleanRows := make([][]string, len(rows))
+	for i, row := range rows {
+		cleanRows[i] = cleanCells(row)
+	}
+	all := cleanRows
+	if cleanHeader != nil {
+		all = append([][]string{cleanHeader}, cleanRows...)
 	}
 	widths := []int{}
 	for _, row := range all {
@@ -41,10 +57,10 @@ func Table(header []string, rows [][]string, width int) string {
 		return strings.Join(cells, "   ")
 	}
 	lines := []string{}
-	if header != nil {
-		lines = append(lines, Muted.Render(line(header)))
+	if cleanHeader != nil {
+		lines = append(lines, Muted.Render(line(cleanHeader)))
 	}
-	for _, row := range rows {
+	for _, row := range cleanRows {
 		lines = append(lines, line(row))
 	}
 	return strings.Join(lines, "\n")

@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -65,7 +66,7 @@ func parseTailscaleStatus(body []byte) (string, Tailnet) {
 	return status.BackendState, tailnet
 }
 
-func TailnetHere(ctx context.Context) Tailnet {
+func TailnetOnServer(ctx context.Context) Tailnet {
 	_, tailnet := tailscaleStatus(ctx)
 	return tailnet
 }
@@ -86,7 +87,7 @@ func needsOf(state string, tailnet Tailnet, now time.Time) []tailnetNeed {
 		return []tailnetNeed{{
 			key:     "tailnet/down",
 			title:   "Tailscale does not run. SSH only comes through it",
-			text:    "In your provider's web console, start it with `tailscale up`, or open port 22 with `" + installedPath + " daemon unlock`.",
+			text:    "In your provider's web console, start it with `tailscale up`, or open " + sshPortLabel() + " with `" + installedPath + " daemon unlock`.",
 			command: "tailscale up",
 		}}
 	}
@@ -127,15 +128,15 @@ func tailnetStatusNeeds(ctx context.Context, server string) []Need {
 	return needs
 }
 
-func JoinTailnetHere(ctx context.Context, authKey string, out io.Writer) (Tailnet, error) {
-	if tailnet := TailnetHere(ctx); tailnet.IP != "" {
+func JoinTailnetOnServer(ctx context.Context, authKey string, out io.Writer) (Tailnet, error) {
+	if tailnet := TailnetOnServer(ctx); tailnet.IP != "" {
 		return tailnet, nil
 	}
 	if _, err := exec.LookPath("tailscale"); err != nil {
 		fmt.Fprintln(out, "installing Tailscale")
 		install := exec.CommandContext(ctx, "sh", "-c", "curl -fsSL https://tailscale.com/install.sh | sh")
 		if output, err := install.CombinedOutput(); err != nil {
-			return Tailnet{}, fmt.Errorf("install Tailscale: %s", lastLine(string(output)))
+			return Tailnet{}, fmt.Errorf("install Tailscale: %s", cmp.Or(lastLine(string(output)), err.Error()))
 		}
 	}
 	args := []string{"up", "--timeout=5m"}
@@ -160,9 +161,9 @@ func JoinTailnetHere(ctx context.Context, authKey string, out io.Writer) (Tailne
 	up := exec.CommandContext(ctx, "tailscale", args...)
 	up.Stdout, up.Stderr = io.MultiWriter(out, &said), io.MultiWriter(out, &said)
 	if err := up.Run(); err != nil {
-		return Tailnet{}, fmt.Errorf("tailscale up: %s", lastLine(said.String()))
+		return Tailnet{}, fmt.Errorf("tailscale up: %s", cmp.Or(lastLine(said.String()), err.Error()))
 	}
-	tailnet := TailnetHere(ctx)
+	tailnet := TailnetOnServer(ctx)
 	if tailnet.IP == "" {
 		return Tailnet{}, errors.New("Tailscale is up, but the server has no tailnet address")
 	}

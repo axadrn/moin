@@ -30,6 +30,19 @@ func TestCLIScriptHasTheReleaseKeys(t *testing.T) {
 	}
 }
 
+func TestCLIScriptIsValidShell(t *testing.T) {
+	if out, err := exec.Command("sh", "-n", "cli.sh").CombinedOutput(); err != nil {
+		t.Fatalf("cli.sh has a shell syntax error: %v\n%s", err, out)
+	}
+	recorder := httptest.NewRecorder()
+	CLIScript("https://moin.example.com/")(recorder, httptest.NewRequest("GET", "/cli.sh", nil))
+	cmd := exec.Command("sh", "-n")
+	cmd.Stdin = recorder.Body
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("rendered cli.sh has a shell syntax error: %v\n%s", err, out)
+	}
+}
+
 func TestUpdateScriptHasTheReleaseKeys(t *testing.T) {
 	for _, path := range []string{"../../../cloud/deploy/update.sh", "../../content/docs/shipping.md"} {
 		text, err := os.ReadFile(path)

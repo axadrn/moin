@@ -34,8 +34,9 @@ function moveMasterSelection(delta) {
 function detailActionElements() {
   const pane = activeDetailPane();
   if (!pane) return [];
-  return [...pane.querySelectorAll("button, a[href]")]
-    .filter((el) => !el.hidden && !el.disabled && !el.closest("[hidden]") && !el.hasAttribute("data-subtab"));
+  return [...pane.querySelectorAll("button, a[href]")].filter(
+    (el) => !el.hidden && !el.disabled && !el.closest("[hidden]") && !el.hasAttribute("data-subtab"),
+  );
 }
 
 function focusFirstDetailAction() {
@@ -50,6 +51,15 @@ function moveDetailFocus(delta) {
   const idx = actions.indexOf(document.activeElement);
   const next = idx < 0 ? 0 : Math.min(Math.max(idx + delta, 0), actions.length - 1);
   actions[next].focus();
+}
+
+function moveVertical(delta) {
+  const pane = activeDetailPane();
+  if (pane && pane.contains(document.activeElement)) {
+    moveDetailFocus(delta);
+  } else {
+    moveMasterSelection(delta);
+  }
 }
 
 function shiftSubTab(delta) {
@@ -88,6 +98,67 @@ function openContextDocs() {
   return true;
 }
 
+function handleEscapeKey(event) {
+  if (anyModalOpen()) {
+    if (shortcutsDialog?.open) {
+      event.preventDefault();
+      shortcutsDialog.close();
+      return;
+    }
+    if (allDialogs.some((d) => d && d !== outputDialog && d.open)) {
+      return;
+    }
+    if (outputDialog?.open) {
+      event.preventDefault();
+      dismissOutputDialog();
+    }
+    return;
+  }
+  const filterEl = event.target?.closest?.("[data-master-filter], [data-catalog-search]");
+  if (filterEl) {
+    event.preventDefault();
+    if (filterEl.value) {
+      filterEl.value = "";
+      filterEl.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    filterEl.blur();
+    return;
+  }
+  if (isTyping(event.target)) {
+    event.target.blur();
+    return;
+  }
+  const pane = activeDetailPane();
+  if (pane && pane.contains(document.activeElement)) {
+    const current = activeMasterItem();
+    if (current) {
+      event.preventDefault();
+      current.focus();
+    }
+  }
+}
+
+function handleEnterKey(event) {
+  const masterItem = document.activeElement?.closest?.("[data-master-item]");
+  if (masterItem) {
+    if (masterItem.dataset.partialUrl && detailPane?.dataset.partialSwap === "true") {
+      event.preventDefault();
+      selectPartialLink(masterItem, true, { focusDetail: true });
+    } else if (masterItem.hasAttribute("data-catalog-cat")) {
+      event.preventDefault();
+      masterItem.click();
+      focusFirstDetailAction();
+    } else if (masterItem.getAttribute("aria-current") === "true") {
+      event.preventDefault();
+      focusFirstDetailAction();
+    }
+    return;
+  }
+  if (document.activeElement === document.body && focusFirstDetailAction()) {
+    event.preventDefault();
+  }
+}
+
 document.addEventListener("keydown", (event) => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
     event.preventDefault();
@@ -98,46 +169,13 @@ document.addEventListener("keydown", (event) => {
     if (askDialog?.open || confirmDialog?.open || simpleConfirmDialog?.open || quitDialog?.open) {
       return;
     }
-    if (shortcutsDialog?.open) {
-      shortcutsDialog.close();
-    }
+    if (shortcutsDialog?.open) shortcutsDialog.close();
     openPalette();
     return;
   }
 
   if (event.key === "Escape") {
-    if (anyModalOpen()) {
-      if (outputDialog?.open) {
-        event.preventDefault();
-        dismissOutputDialog();
-      } else if (shortcutsDialog?.open) {
-        event.preventDefault();
-        shortcutsDialog.close();
-      }
-      return;
-    }
-    const filterEl = event.target?.closest?.("[data-master-filter], [data-catalog-search]");
-    if (filterEl) {
-      event.preventDefault();
-      if (filterEl.value) {
-        filterEl.value = "";
-        filterEl.dispatchEvent(new Event("input", { bubbles: true }));
-      }
-      filterEl.blur();
-      return;
-    }
-    if (isTyping(event.target)) {
-      event.target.blur();
-      return;
-    }
-    const pane = activeDetailPane();
-    if (pane && pane.contains(document.activeElement)) {
-      const current = activeMasterItem();
-      if (current) {
-        event.preventDefault();
-        current.focus();
-      }
-    }
+    handleEscapeKey(event);
     return;
   }
 
@@ -159,9 +197,7 @@ document.addEventListener("keydown", (event) => {
 
   if (event.key === "?") {
     event.preventDefault();
-    if (shortcutsDialog) {
-      shortcutsDialog.showModal();
-    }
+    if (shortcutsDialog) shortcutsDialog.showModal();
     return;
   }
 
@@ -200,46 +236,17 @@ document.addEventListener("keydown", (event) => {
 
   if (event.key === "ArrowDown" || event.key === "j") {
     event.preventDefault();
-    const pane = activeDetailPane();
-    if (pane && pane.contains(document.activeElement)) {
-      moveDetailFocus(1);
-    } else {
-      moveMasterSelection(1);
-    }
+    moveVertical(1);
     return;
   }
 
   if (event.key === "ArrowUp" || event.key === "k") {
     event.preventDefault();
-    const pane = activeDetailPane();
-    if (pane && pane.contains(document.activeElement)) {
-      moveDetailFocus(-1);
-    } else {
-      moveMasterSelection(-1);
-    }
+    moveVertical(-1);
     return;
   }
 
   if (event.key === "Enter") {
-    const masterItem = document.activeElement?.closest?.("[data-master-item]");
-    if (masterItem) {
-      if (masterItem.dataset.partialUrl && detailPane?.dataset.partialSwap === "true") {
-        event.preventDefault();
-        selectPartialLink(masterItem, true, { focusDetail: true });
-      } else if (masterItem.hasAttribute("data-catalog-cat")) {
-        event.preventDefault();
-        masterItem.click();
-        focusFirstDetailAction();
-      } else if (masterItem.getAttribute("aria-current") === "true") {
-        event.preventDefault();
-        focusFirstDetailAction();
-      }
-      return;
-    }
-    if (!activeDetailPane()?.contains(document.activeElement)) {
-      if (focusFirstDetailAction()) {
-        event.preventDefault();
-      }
-    }
+    handleEnterKey(event);
   }
 });

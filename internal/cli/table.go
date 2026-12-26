@@ -34,11 +34,11 @@ type Ask struct {
 }
 
 var (
-	flagKeyFile = Flag{"key-file", "<file|->", "a file with your backup key, - for stdin; else it is asked"}
+	flagKeyFile = Flag{"key-file", "<file|->", "file with your backup key (- for stdin); asked if omitted"}
 	flagJSON    = Flag{"json", "", "print JSON"}
-	flagApp     = Flag{"app", "<app>", "the app, like shop"}
-	flagServer  = Flag{"server", "<server>", "the server, like web-1"}
-	flagYes     = Flag{"yes", "", "do it without asking"}
+	flagApp     = Flag{"app", "<app>", "app name, like shop"}
+	flagServer  = Flag{"server", "<server>", "server name, like web-1"}
+	flagYes     = Flag{"yes", "", "skip confirmation prompts"}
 )
 
 var things = []Thing{
@@ -50,12 +50,15 @@ var things = []Thing{
 	networkThing,
 	passwordThing,
 	followThing,
+	previewThing,
 	catalogThing,
 	backupThing,
 	keyThing,
 	registryThing,
 	alertThing,
 	cloudThing,
+	topThing,
+	historyThing,
 	daemonThing,
 	webThing,
 	updateThing,

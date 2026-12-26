@@ -20,15 +20,32 @@ import (
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/human"
+	"github.com/axadrn/moin/internal/state"
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var cloudThing = Thing{Name: "cloud", Does: "Servers that report to " + cloudName, Actions: []Action{
-	{Reads: true, Does: "Which servers report to " + cloudName + ". Your plan", Flags: []Flag{flagJSON}, Run: cloudList},
-	{Name: "billing", Does: "Open billing or subscribe in the browser", Flags: []Flag{flagNoOpen, flagJSON}, Run: cloudBilling},
-	{Name: "connect", Needs: []string{"server"}, Does: "The server reports to " + cloudName + ". Signs you in", Flags: []Flag{flagServer}, Run: cloudConnect},
-	{Name: "disconnect", Needs: []string{"server"}, Confirm: "type", AnyServer: true, Does: "It no longer does", Flags: []Flag{flagServer, flagYes}, Run: cloudDisconnect},
+var cloudThing = Thing{Name: "cloud", Does: "Manage " + cloudName + " monitoring, status pages, and heartbeats", Actions: []Action{
+	{Reads: true, Does: "Show servers connected to " + cloudName + ", uptime, and your plan", Flags: []Flag{flagJSON}, Run: cloudList},
+	{Name: "billing", Does: "Open billing or manage your subscription in the browser", Flags: []Flag{flagNoOpen, flagJSON}, Run: cloudBilling},
+	{Name: "connect", Needs: []string{"server"}, Does: "Connect a server to " + cloudName + " (signs you in if needed)", Flags: []Flag{flagServer}, Run: cloudConnect},
+	{Name: "disconnect", Needs: []string{"server"}, Confirm: "type", AnyServer: true, Does: "Disconnect a server from " + cloudName, Flags: []Flag{flagServer, flagYes}, Run: cloudDisconnect},
 	{Name: "logout", Does: "Sign this computer out of " + cloudName, Run: cloudLogout},
+	{Name: "status", Reads: true, Does: "List public status pages in " + cloudName, Flags: []Flag{flagJSON}, Run: cloudStatusList},
+	{Name: "status add", Args: "<slug>", Asks: []Ask{{"Short name for the link, like my-app?", ""}}, Does: "Create or update a public status page", Flags: []Flag{
+		{"title", "<title>", "title shown on the status page"},
+		{"domains", "<a,b>", "comma-separated domains shown on the status page"},
+		{"off", "", "keep the status page unpublished"},
+		{"on", "", "publish the status page again"},
+		flagJSON,
+	}, Run: cloudStatusAdd},
+	{Name: "status rm", Args: "<slug>", Asks: []Ask{{"Which status page?", ""}}, Confirm: "simple", Does: "Remove a public status page", Flags: []Flag{flagYes}, Run: cloudStatusRemove},
+	{Name: "heartbeat", Reads: true, Does: "List cron heartbeats in " + cloudName, Flags: []Flag{flagJSON}, Run: cloudHeartbeatList},
+	{Name: "heartbeat add", Args: "<name>", Asks: []Ask{{"Name for this heartbeat, like nightly-job?", ""}}, Does: "Create a cron heartbeat and print its ping URL", Flags: []Flag{
+		{"every", "<1h>", "how often the job must ping, like 1h or 1d"},
+		{"grace", "<5m>", "grace period before alerting, like 5m"},
+		flagJSON,
+	}, Run: cloudHeartbeatAdd},
+	{Name: "heartbeat rm", Args: "<name>", Asks: []Ask{{"Which heartbeat?", ""}}, Confirm: "simple", Does: "Remove a cron heartbeat", Flags: []Flag{flagYes}, Run: cloudHeartbeatRemove},
 }}
 
 const cloudName = build.Name + " cloud"
@@ -77,21 +94,43 @@ func saveCloudSession(session cloudSession) error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
+	dir := filepath.Dir(file)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	data, err := json.MarshalIndent(session, "", "  ")
 	if err != nil {
 		return err
 	}
-	temp := file + ".tmp"
-	if err := os.WriteFile(temp, data, 0o600); err != nil {
+	temp, err := os.CreateTemp(dir, "cloud.json.tmp-*")
+	if err != nil {
 		return err
 	}
-	return os.Rename(temp, file)
+	tempName := temp.Name()
+	defer os.Remove(tempName)
+	if err := temp.Chmod(0o600); err != nil {
+		temp.Close()
+		return err
+	}
+	_, err = temp.Write(data)
+	if err == nil {
+		err = temp.Sync()
+	}
+	if closeErr := temp.Close(); err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	return os.Rename(tempName, file)
 }
 
-var cloudClient = &http.Client{Timeout: 30 * time.Second}
+var cloudClient = &http.Client{
+	Timeout: 30 * time.Second,
+	CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	},
+}
 
 func (session cloudSession) call(ctx context.Context, method, path string, body, out any) (int, error) {
 	var reader io.Reader
@@ -116,25 +155,37 @@ func (session cloudSession) call(ctx context.Context, method, path string, body,
 		return 0, fmt.Errorf("%s at %s: %w", cloudName, session.URL, err)
 	}
 	defer response.Body.Close()
-	switch {
-	case response.StatusCode == http.StatusUnauthorized && session.Token != "":
+	if response.StatusCode == http.StatusUnauthorized && session.Token != "" {
 		return response.StatusCode, errSessionEnded
-	case response.StatusCode/100 != 2:
-		answer, _ := io.ReadAll(io.LimitReader(response.Body, 300))
-		text := strings.TrimSpace(string(answer))
-		if isHTMLResponse(response.Header.Get("Content-Type"), text) {
-			if response.StatusCode == http.StatusNotFound {
-				return response.StatusCode, fmt.Errorf("%s answered HTTP 404 (update %s if this command is new)", cloudName, cloudName)
-			}
-			return response.StatusCode, fmt.Errorf("%s answered HTTP %d", cloudName, response.StatusCode)
-		}
-		return response.StatusCode, fmt.Errorf("%s answered HTTP %d: %s", cloudName, response.StatusCode, text)
-	case out != nil && response.StatusCode != http.StatusAccepted && response.StatusCode != http.StatusNoContent:
+	}
+	if response.StatusCode/100 != 2 {
+		return response.StatusCode, cloudHTTPError(response)
+	}
+	if out != nil && response.StatusCode != http.StatusAccepted && response.StatusCode != http.StatusNoContent {
 		if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(out); err != nil {
-			return response.StatusCode, fmt.Errorf("%s answered something else than JSON: %w", cloudName, err)
+			return response.StatusCode, errors.New(cloudName + " sent an answer " + build.Name + " cannot read. Try again")
 		}
 	}
 	return response.StatusCode, nil
+}
+
+func cloudHTTPError(response *http.Response) error {
+	answer, _ := io.ReadAll(io.LimitReader(response.Body, 300))
+	text := strings.TrimSpace(string(answer))
+	if response.StatusCode == http.StatusNotFound && (text == "" || text == "404 page not found" || isHTMLResponse(response.Header.Get("Content-Type"), text)) {
+		return fmt.Errorf("%s does not support this command yet. Check `%s update` or try again later", cloudName, build.Name)
+	}
+	if !isHTMLResponse(response.Header.Get("Content-Type"), text) && text != "" {
+		return fmt.Errorf("%s could not do that: %s", cloudName, text)
+	}
+	switch {
+	case response.StatusCode == http.StatusNotFound:
+		return fmt.Errorf("%s does not support this command yet. Check `%s update` or try again later", cloudName, build.Name)
+	case response.StatusCode >= http.StatusInternalServerError:
+		return fmt.Errorf("%s is having trouble right now (error %d). Try again in a moment", cloudName, response.StatusCode)
+	default:
+		return fmt.Errorf("%s could not do that (error %d). Try again", cloudName, response.StatusCode)
+	}
 }
 
 func isHTMLResponse(contentType, body string) bool {
@@ -145,25 +196,37 @@ func isHTMLResponse(contentType, body string) bool {
 	return strings.HasPrefix(lower, "<!") || strings.HasPrefix(lower, "<html")
 }
 
-func cloudCall(ctx context.Context, stdin io.Reader, stdout io.Writer, method, path string, body, out any) (int, error) {
+func cloudLog(c *Call) io.Writer {
+	if c.JSON() {
+		return colors(os.Stderr)
+	}
+	return c.Stdout
+}
+
+func cloudCall(ctx context.Context, stdin io.Reader, out io.Writer, method, path string, body, result any) (int, error) {
 	session, err := loadCloudSession()
 	status := 0
 	if err == nil {
-		status, err = session.call(ctx, method, path, body, out)
+		status, err = session.call(ctx, method, path, body, result)
 	}
 	if errors.Is(err, errNotSignedIn) || errors.Is(err, errSessionEnded) {
 		if _, asks := onTerminal(ctx); !asks && !isTerminal(stdin) {
 			return 0, fmt.Errorf("this computer is not signed in to %s. Sign in on a terminal first: run this command there once", cloudName)
 		}
-		if session, err = cloudSignIn(ctx, stdout); err != nil {
+		if session, err = cloudSignIn(ctx, out); err != nil {
 			return 0, err
 		}
-		status, err = session.call(ctx, method, path, body, out)
+		status, err = session.call(ctx, method, path, body, result)
 	}
 	return status, err
 }
 
-func cloudSignIn(ctx context.Context, stdout io.Writer) (cloudSession, error) {
+var (
+	signInPoll    = 2 * time.Second
+	signInTimeout = 10 * time.Minute
+)
+
+func cloudSignIn(ctx context.Context, out io.Writer) (cloudSession, error) {
 	session := cloudSession{URL: build.CloudURL()}
 	var login struct {
 		Secret string `json:"secret"`
@@ -173,37 +236,51 @@ func cloudSignIn(ctx context.Context, stdout io.Writer) (cloudSession, error) {
 	if _, err := session.call(ctx, http.MethodPost, "/api/cli/login", nil, &login); err != nil {
 		return session, err
 	}
-	step(stdout, "Sign in to %s in the browser, and allow the code %s: %s", cloudName, terminal.Bold.Render(login.Code), login.URL)
+	step(out, "Sign in to %s in the browser, and allow the code %s: %s", cloudName, terminal.Bold.Render(login.Code), login.URL)
 	if strings.HasPrefix(login.URL, session.URL+"/") {
 		openBrowser(login.URL)
 	}
 
-	var answer struct {
-		Token string `json:"token"`
+	token, err := waitCloudSignIn(ctx, session, login.Secret)
+	if err != nil {
+		return session, err
 	}
-	for {
-		status, err := session.call(ctx, http.MethodPost, "/api/cli/login/finish", map[string]string{"secret": login.Secret}, &answer)
-		if status == http.StatusGone {
-			return session, errors.New("the sign-in ran out after 10 minutes. Run it again")
-		}
-		if err != nil {
-			return session, err
-		}
-		if status == http.StatusOK {
-			break
-		}
-		select {
-		case <-ctx.Done():
-			return session, ctx.Err()
-		case <-time.After(2 * time.Second):
-		}
-	}
-	session.Token = answer.Token
+	session.Token = token
 	if err := saveCloudSession(session); err != nil {
 		return session, err
 	}
-	done(stdout, "Signed in to %s", cloudName)
+	done(out, "Signed in to %s", cloudName)
 	return session, nil
+}
+
+func waitCloudSignIn(ctx context.Context, session cloudSession, secret string) (string, error) {
+	waitCtx, cancel := context.WithTimeout(ctx, signInTimeout)
+	defer cancel()
+	ticker := time.NewTicker(signInPoll)
+	defer ticker.Stop()
+	var answer struct {
+		Token string `json:"token"`
+	}
+	for waitCtx.Err() == nil {
+		status, err := session.call(waitCtx, http.MethodPost, "/api/cli/login/finish", map[string]string{"secret": secret}, &answer)
+		if status == http.StatusGone {
+			return "", errors.New("the sign-in ran out after 10 minutes. Run it again")
+		}
+		if err == nil && status == http.StatusOK {
+			return answer.Token, nil
+		}
+		if err != nil && ctx.Err() == nil && status != 0 && status < http.StatusInternalServerError {
+			return "", err
+		}
+		select {
+		case <-waitCtx.Done():
+		case <-ticker.C:
+		}
+	}
+	if ctx.Err() != nil {
+		return "", ctx.Err()
+	}
+	return "", errors.New("the sign-in ran out after 10 minutes. Run it again")
 }
 
 func openBrowser(address string) {
@@ -246,7 +323,7 @@ func cloudBilling(ctx context.Context, c *Call) error {
 		return err
 	}
 	if !strings.HasPrefix(answer.URL, "https://") && !strings.HasPrefix(answer.URL, "http://") {
-		return fmt.Errorf("%s returned an invalid billing URL", cloudName)
+		return errors.New(cloudName + " sent an answer " + build.Name + " cannot read. Try again")
 	}
 	if c.JSON() {
 		return printJSON(stdout, answer)
@@ -267,13 +344,21 @@ type cloudOutage struct {
 	Active    bool       `json:"active"`
 }
 
+type cloudUptime struct {
+	H24 float64 `json:"24h"`
+	D7  float64 `json:"7d"`
+	D30 float64 `json:"30d"`
+	D90 float64 `json:"90d"`
+}
+
 type cloudDomain struct {
-	Name       string     `json:"name"`
-	State      string     `json:"state"`
-	OK         bool       `json:"ok"`
-	CheckedAt  *time.Time `json:"checked_at,omitempty"`
-	Checked    string     `json:"checked,omitempty"`
-	StatusCode int        `json:"status_code,omitempty"`
+	Name       string       `json:"name"`
+	State      string       `json:"state"`
+	OK         bool         `json:"ok"`
+	CheckedAt  *time.Time   `json:"checked_at,omitempty"`
+	Checked    string       `json:"checked,omitempty"`
+	StatusCode int          `json:"status_code,omitempty"`
+	Uptime     *cloudUptime `json:"uptime,omitempty"`
 }
 
 type cloudServer struct {
@@ -296,22 +381,42 @@ type cloudBackup struct {
 	At       time.Time `json:"at"`
 }
 
+type cloudStatusPage struct {
+	Slug    string    `json:"slug"`
+	Title   string    `json:"title"`
+	Domains []string  `json:"domains"`
+	Enabled bool      `json:"enabled"`
+	Created time.Time `json:"created"`
+}
+
+type cloudHeartbeat struct {
+	Name         string    `json:"name"`
+	EverySeconds int       `json:"every_seconds"`
+	GraceSeconds int       `json:"grace_seconds"`
+	LastPing     time.Time `json:"last_ping,omitzero"`
+	Down         bool      `json:"down"`
+	DownSince    time.Time `json:"down_since,omitzero"`
+	Created      time.Time `json:"created"`
+}
+
 type cloudWorkspace struct {
-	Mail              string        `json:"mail"`
-	Status            string        `json:"status"`
-	Plan              string        `json:"plan"`
-	TrialEnds         *time.Time    `json:"trial_ends,omitempty"`
-	PaidUntil         *time.Time    `json:"paid_until,omitempty"`
-	TrialDaysLeft     int           `json:"trial_days_left,omitempty"`
-	Billing           string        `json:"billing"`
-	Storage           int64         `json:"storage"`
-	StorageLimit      int64         `json:"storage_limit"`
-	StorageBytes      int64         `json:"storage_bytes"`
-	StorageLimitBytes int64         `json:"storage_limit_bytes"`
-	KeepBackups       int           `json:"keep_backups"`
-	Servers           []cloudServer `json:"servers"`
-	Outages           []cloudOutage `json:"outages"`
-	Backups           []cloudBackup `json:"backups"`
+	Mail              string            `json:"mail"`
+	Status            string            `json:"status"`
+	Plan              string            `json:"plan"`
+	TrialEnds         *time.Time        `json:"trial_ends,omitempty"`
+	PaidUntil         *time.Time        `json:"paid_until,omitempty"`
+	TrialDaysLeft     int               `json:"trial_days_left,omitempty"`
+	Billing           string            `json:"billing"`
+	Storage           int64             `json:"storage"`
+	StorageLimit      int64             `json:"storage_limit"`
+	StorageBytes      int64             `json:"storage_bytes"`
+	StorageLimitBytes int64             `json:"storage_limit_bytes"`
+	KeepBackups       int               `json:"keep_backups"`
+	Servers           []cloudServer     `json:"servers"`
+	Outages           []cloudOutage     `json:"outages"`
+	Backups           []cloudBackup     `json:"backups"`
+	StatusPages       []cloudStatusPage `json:"status_pages"`
+	Heartbeats        []cloudHeartbeat  `json:"heartbeats"`
 }
 
 func trialDaysLeft(space cloudWorkspace, now time.Time) int {
@@ -344,14 +449,17 @@ func cloudDisconnectServers(ctx context.Context) ([]string, map[string]bool, err
 	for _, name := range servers {
 		local[name] = true
 	}
-	if session, err := loadCloudSession(); err == nil {
-		var space cloudWorkspace
-		if _, err := session.call(ctx, http.MethodGet, "/api/cloud", nil, &space); err == nil {
-			for _, server := range space.Servers {
-				if !slices.Contains(servers, server.Name) {
-					servers = append(servers, server.Name)
-				}
-			}
+	session, err := loadCloudSession()
+	if err != nil {
+		return servers, local, nil
+	}
+	var space cloudWorkspace
+	if _, err := session.call(ctx, http.MethodGet, "/api/cloud", nil, &space); err != nil {
+		return servers, local, nil
+	}
+	for _, server := range space.Servers {
+		if !slices.Contains(servers, server.Name) {
+			servers = append(servers, server.Name)
 		}
 	}
 	return servers, local, nil
@@ -368,25 +476,26 @@ func pickDisconnectServer(ctx context.Context, c *Call) (string, error) {
 	if len(servers) == 0 {
 		return "", fmt.Errorf("no server yet. Add one: `%s server add <user@host>`", build.Name)
 	}
-	if on, ok := onTerminal(ctx); ok {
-		var choices []terminal.Choice
-		for _, name := range servers {
-			var hint string
-			if !local[name] {
-				hint = terminal.Muted.Render("only in " + cloudName)
-			}
-			choices = append(choices, terminal.Choice{Name: name, Hint: hint})
-		}
-		index, err := on.pick(ctx, "Which server?", choices, 0)
-		if err != nil {
-			return "", err
-		}
-		server := servers[index]
-		c.set("server", server)
-		step(on.out, "`%s`", c.line("", server, len(c.Args)))
-		return server, nil
+	on, ok := onTerminal(ctx)
+	if !ok {
+		return "", fmt.Errorf("%s %s needs --server. Type: `%s`. Yours: %s", build.Name, c.name, c.line("", "<server>", len(c.Args)), strings.Join(servers, ", "))
 	}
-	return "", fmt.Errorf("%s %s needs --server. Type: `%s`. Yours: %s", build.Name, c.name, c.line("", "<server>", len(c.Args)), strings.Join(servers, ", "))
+	choices := make([]terminal.Choice, 0, len(servers))
+	for _, name := range servers {
+		hint := ""
+		if !local[name] {
+			hint = terminal.Muted.Render("only in " + cloudName)
+		}
+		choices = append(choices, terminal.Choice{Name: name, Hint: hint})
+	}
+	index, err := on.pick(ctx, "Which server?", choices, 0)
+	if err != nil {
+		return "", err
+	}
+	server := servers[index]
+	c.set("server", server)
+	step(on.out, "`%s`", c.line("", server, len(c.Args)))
+	return server, nil
 }
 
 func cloudDisconnect(ctx context.Context, c *Call) error {
@@ -395,7 +504,7 @@ func cloudDisconnect(ctx context.Context, c *Call) error {
 		return err
 	}
 	stdout := c.Stdout
-	question := fmt.Sprintf("Stop watching %s in %s? Nobody gets a mail when it goes silent.", server, cloudName)
+	question := fmt.Sprintf("Disconnect %s from %s? Cloud reports, alerts, and cloud backups will stop (without your own backup bucket, scheduled backups stop too).", server, cloudName)
 	if err := confirm(ctx, c.Yes(), question); err != nil {
 		return err
 	}
@@ -411,8 +520,8 @@ func cloudDisconnect(ctx context.Context, c *Call) error {
 		done(stdout, "%s no longer reports to %s", server, cloudName)
 		return nil
 	}
-	if err := sshRun(ctx, server, hereLine("cloud", "disconnect"), nil, io.Discard, os.Stderr); err != nil {
-		warn(stdout, fmt.Sprintf("%s was not reached over SSH; it is disconnected from %s", server, cloudName))
+	if err := sshRun(ctx, server, onServerLine("cloud", "disconnect"), nil, io.Discard, os.Stderr); err != nil {
+		return fmt.Errorf("%s was removed from %s, but %s could not reach the server to turn off reporting: %w. Run `%s cloud disconnect --server %s` again when it is reachable", server, cloudName, build.Name, err, build.Name, server)
 	}
 	done(stdout, "%s no longer reports to %s", server, cloudName)
 	return nil
@@ -431,7 +540,9 @@ func cloudLogout(ctx context.Context, c *Call) error {
 	if err != nil {
 		return err
 	}
-	_, ended := session.call(ctx, http.MethodPost, "/api/cli/logout", nil, nil)
+	if _, err := session.call(ctx, http.MethodPost, "/api/cli/logout", nil, nil); err != nil && !errors.Is(err, errSessionEnded) {
+		return fmt.Errorf("could not sign out at %s: %w. Your local session stays so you can retry `%s cloud logout` when %s is reachable", cloudName, err, build.Name, cloudName)
+	}
 	file, err := cloudSessionFile()
 	if err != nil {
 		return err
@@ -440,11 +551,6 @@ func cloudLogout(ctx context.Context, c *Call) error {
 		return err
 	}
 	done(stdout, "This computer is signed out of %s. Your servers keep reporting", cloudName)
-	if ended != nil && !errors.Is(ended, errSessionEnded) {
-		fmt.Fprintln(stdout, terminal.Warn(ended.Error()))
-		hint(stdout, "When "+cloudName+" is reachable, retry", build.Name+" cloud logout")
-		note(stdout, "Or email support if the token may have been exposed.")
-	}
 	return nil
 }
 
@@ -452,6 +558,38 @@ type serverCloud struct {
 	Server string `json:"server"`
 	Cloud  bool   `json:"cloud"`
 	Error  string `json:"error,omitempty"`
+}
+
+func loadCloudWorkspace(ctx context.Context) *cloudWorkspace {
+	session, err := loadCloudSession()
+	if err != nil {
+		return nil
+	}
+	space := &cloudWorkspace{}
+	if _, err := session.call(ctx, http.MethodGet, "/api/cloud", nil, space); err != nil {
+		printError(os.Stderr, err)
+		return nil
+	}
+	space.TrialDaysLeft = trialDaysLeft(*space, time.Now())
+	if space.Outages == nil {
+		space.Outages = []cloudOutage{}
+	}
+	if space.Backups == nil {
+		space.Backups = []cloudBackup{}
+	}
+	if space.StatusPages == nil {
+		space.StatusPages = []cloudStatusPage{}
+	}
+	if space.Heartbeats == nil {
+		space.Heartbeats = []cloudHeartbeat{}
+	}
+	if space.StorageBytes == 0 {
+		space.StorageBytes = space.Storage
+	}
+	if space.StorageLimitBytes == 0 {
+		space.StorageLimitBytes = space.StorageLimit
+	}
+	return space
 }
 
 func cloudList(ctx context.Context, c *Call) error {
@@ -475,28 +613,7 @@ func cloudList(ctx context.Context, c *Call) error {
 		}
 		servers = append(servers, server)
 	}
-	var space *cloudWorkspace
-	if session, err := loadCloudSession(); err == nil {
-		space = &cloudWorkspace{}
-		if _, err := session.call(ctx, http.MethodGet, "/api/cloud", nil, space); err != nil {
-			printError(os.Stderr, err)
-			space = nil
-		} else {
-			space.TrialDaysLeft = trialDaysLeft(*space, time.Now())
-			if space.Outages == nil {
-				space.Outages = []cloudOutage{}
-			}
-			if space.Backups == nil {
-				space.Backups = []cloudBackup{}
-			}
-			if space.StorageBytes == 0 {
-				space.StorageBytes = space.Storage
-			}
-			if space.StorageLimitBytes == 0 {
-				space.StorageLimitBytes = space.StorageLimit
-			}
-		}
-	}
+	space := loadCloudWorkspace(ctx)
 	if c.JSON() {
 		return printJSON(stdout, struct {
 			Servers []serverCloud   `json:"servers"`
@@ -536,10 +653,11 @@ func printCloudServers(stdout io.Writer, servers []serverCloud) {
 }
 
 func printCloud(stdout io.Writer, space cloudWorkspace) {
-	plan := space.Plan
-	if space.TrialDaysLeft > 0 {
-		plan = fmt.Sprintf("Trial, %d days left", space.TrialDaysLeft)
-	}
+	plan := state.CloudPlanLabel(state.CloudView{
+		Plan:          space.Plan,
+		Status:        space.Status,
+		TrialDaysLeft: space.TrialDaysLeft,
+	})
 	fmt.Fprintln(stdout, terminal.Bold.Render(cloudName)+"  "+space.Mail+"  "+terminal.Muted.Render(plan))
 	if space.Status == "paid" || space.Storage > 0 {
 		fmt.Fprintln(stdout, terminal.Muted.Render("Backups: "+human.Size(float64(space.Storage))+" of "+human.Size(float64(space.StorageLimit))))
@@ -547,20 +665,55 @@ func printCloud(stdout io.Writer, space cloudWorkspace) {
 	if space.Billing != "" {
 		fmt.Fprintln(stdout, terminal.Muted.Render("Billing: "+space.Billing))
 	}
+	if rows := cloudDomainRows(space.Servers); len(rows) > 0 {
+		fmt.Fprintln(stdout)
+		table(stdout, []string{"DOMAIN", "SERVER", "STATE", "30D UPTIME"}, rows)
+	}
+	now := time.Now()
 	for _, outage := range space.Outages {
 		if !outage.Active {
 			continue
 		}
-		line := outage.Server
-		if outage.Domain != "" {
-			line = outage.Domain + " (" + outage.Server + ")"
-		}
-		if outage.Reason != "" {
-			line += ": " + outage.Reason
-		}
-		if !outage.StartedAt.IsZero() {
-			line += " (" + human.Ago(outage.StartedAt, time.Now()) + ")"
-		}
-		fmt.Fprintln(stdout, terminal.Warn(line))
+		fmt.Fprintln(stdout, terminal.Warn(formatOutage(outage, now)))
 	}
+}
+
+func cloudDomainRows(servers []cloudServer) [][]string {
+	var rows [][]string
+	for _, server := range servers {
+		for _, domain := range server.Domains {
+			if domain.Uptime == nil {
+				continue
+			}
+			rows = append(rows, []string{
+				terminal.Bold.Render(domain.Name),
+				terminal.Muted.Render(server.Name),
+				formatDomainState(domain),
+				human.Uptime(domain.Uptime.D30),
+			})
+		}
+	}
+	return rows
+}
+
+func formatDomainState(domain cloudDomain) string {
+	switch {
+	case domain.OK:
+		return terminal.Success.Render(domain.State)
+	case strings.HasPrefix(domain.State, "down"):
+		return terminal.Danger.Render(domain.State)
+	default:
+		return terminal.Muted.Render(domain.State)
+	}
+}
+
+func formatOutage(outage cloudOutage, now time.Time) string {
+	line := state.CloudOutageTarget(outage.Server, outage.Domain)
+	if outage.Reason != "" {
+		line += ": " + outage.Reason
+	}
+	if !outage.StartedAt.IsZero() {
+		line += " (" + human.Ago(outage.StartedAt, now) + ")"
+	}
+	return line
 }

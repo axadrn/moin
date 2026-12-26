@@ -4,6 +4,7 @@ services:
     expose: ["3000"]
     user: "0"
     environment:
+      GF_SERVER_ROOT_URL: ${APP_URL}
       GF_SECURITY_ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       GF_SECURITY_SECRET_KEY: ${SECRET_KEY}
     volumes:

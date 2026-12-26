@@ -17,21 +17,26 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var updateThing = Thing{Name: "update", Does: "Update this CLI, then every server", Actions: []Action{
-	{Does: "Update this CLI to the newest release, then every server", Run: update},
+var updateThing = Thing{Name: "update", Does: "Update this CLI and all your servers to the latest release", Actions: []Action{
+	{Does: "Update this CLI and all your servers to the latest release", Run: update},
 }}
 
 var versionThing = Thing{Name: "version", Does: "Show the version", Actions: []Action{
 	{Reads: true, Does: "Show the version", Flags: []Flag{flagJSON}, Run: version},
 }}
 
-const checkEvery = time.Hour
+const (
+	checkEvery   = time.Hour
+	failBackoff  = 5 * time.Minute
+	checkTimeout = 3 * time.Second
+)
 
-const answerWait = time.Second
+var warnWait = 200 * time.Millisecond
 
 type updateCheck struct {
-	Checked time.Time `json:"checked"`
-	Latest  string    `json:"latest"`
+	Checked  time.Time `json:"checked"`
+	FailedAt time.Time `json:"failed_at,omitempty"`
+	Latest   string    `json:"latest"`
 }
 
 func version(ctx context.Context, c *Call) error {
@@ -61,10 +66,12 @@ func warnNewer(stderr io.Writer, latest <-chan string) {
 	if latest == nil {
 		return
 	}
+	timer := time.NewTimer(warnWait)
+	defer timer.Stop()
 	var version string
 	select {
 	case version = <-latest:
-	case <-time.After(answerWait):
+	case <-timer.C:
 		return
 	}
 	if !build.NewerVersion(version, build.Version) {
@@ -86,14 +93,20 @@ func latestRelease(ctx context.Context, now time.Time) string {
 		return ""
 	}
 	last := readCheck(file)
-	if !checkDue(last, now) {
+	if !last.Checked.IsZero() && now.Sub(last.Checked) < checkEvery {
 		return last.Latest
 	}
-	writeCheck(file, updateCheck{Checked: now, Latest: last.Latest})
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	if !last.FailedAt.IsZero() && now.Sub(last.FailedAt) < failBackoff {
+		return last.Latest
+	}
+	askCtx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
-	latest, err := build.AskLatest(ctx)
+	latest, err := build.AskLatest(askCtx)
 	if err != nil {
+		if ctx.Err() == nil {
+			last.FailedAt = now
+			writeCheck(file, last)
+		}
 		return last.Latest
 	}
 	writeCheck(file, updateCheck{Checked: now, Latest: latest})
@@ -112,10 +125,6 @@ func knownLatest() string {
 		return build.Version
 	}
 	return latest
-}
-
-func checkDue(last updateCheck, now time.Time) bool {
-	return now.Sub(last.Checked) >= checkEvery
 }
 
 func checkFile() (string, error) {
@@ -267,8 +276,8 @@ func updateServer(ctx context.Context, server string, info serverInfo, stdout io
 		return err
 	}
 	if build.IsRelease(build.Version) && info.version == build.Version {
-		if err := sshRun(ctx, server, shellJoin([]string{"sh", "-c", upgradeScript()}), nil, io.Discard, os.Stderr); err != nil {
-			return fmt.Errorf("%s runs %s %s, but the upgrade failed: the lines above say why", server, build.Name, build.Version)
+		if err := ensureDaemonRunning(ctx, server, false); err != nil {
+			return err
 		}
 		done(stdout, "%s runs %s %s already", server, build.Name, build.Version)
 		return nil
@@ -277,6 +286,43 @@ func updateServer(ctx context.Context, server string, info serverInfo, stdout io
 	if err := installMoin(ctx, server, info.arch); err != nil {
 		return err
 	}
+	if err := ensureDaemonRunning(ctx, server, true); err != nil {
+		return err
+	}
 	done(stdout, "%s runs %s %s", server, build.Name, build.Version)
 	return nil
+}
+
+func ensureDaemonRunning(ctx context.Context, server string, restart bool) error {
+	if err := sshRun(ctx, server, shellJoin([]string{"sh", "-c", daemonCheckScript(restart)}), nil, io.Discard, os.Stderr); err != nil {
+		return fmt.Errorf("check the %s daemon on %s: %w", build.Name, server, err)
+	}
+	return nil
+}
+
+func daemonCheckScript(restart bool) string {
+	unit := build.Name + "-daemon"
+	unitQuoted := shellJoin([]string{unit})
+	serviceFile := shellJoin([]string{"/etc/systemd/system/" + unit + ".service"})
+	lines := []string{
+		"set -e",
+		"if [ ! -f " + serviceFile + " ]; then exit 0; fi",
+	}
+	if !restart {
+		binary := shellJoin([]string{remoteBinary})
+		lines = append(lines,
+			"if systemctl is-active --quiet "+unitQuoted+"; then",
+			"\tpid=$(systemctl show -p MainPID --value "+unitQuoted+" 2>/dev/null || true)",
+			"\texe=$(readlink \"/proc/$pid/exe\" 2>/dev/null || true)",
+			"\twant=$(readlink -f "+binary+" 2>/dev/null || printf '%s' "+binary+")",
+			"\tif [ -n \"$pid\" ] && [ \"$pid\" != 0 ] && [ \"$exe\" = \"$want\" ]; then exit 0; fi",
+			"fi",
+		)
+	}
+	lines = append(lines,
+		"systemctl reset-failed "+unitQuoted+" 2>/dev/null || true",
+		"systemctl restart "+unitQuoted+` || { echo "the daemon did not start: run systemctl restart `+unit+`" >&2; exit 1; }`,
+		"for i in 1 2 3; do sleep 1; systemctl is-active --quiet "+unitQuoted+` || { echo "the daemon stops right after it starts. See why: journalctl -u `+unit+`" >&2; exit 1; }; done`,
+	)
+	return strings.Join(lines, "\n") + "\n"
 }

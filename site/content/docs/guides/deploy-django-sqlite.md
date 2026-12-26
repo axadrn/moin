@@ -1,7 +1,7 @@
 ---
 title: "How to deploy a Django app with SQLite to your own server"
 nav: "Django + SQLite"
-description: "From django-admin startproject to a live app with HTTPS. SQLite in a volume. Backed up every day. Five lines of settings."
+description: "From django-admin startproject to a live app with HTTPS. SQLite in a volume. Backed up every hour. Checked every day. Five lines of settings."
 group: "Guides"
 order: 4
 section: "Starters"
@@ -23,9 +23,9 @@ printf '.venv/\ndb.sqlite3\n' > .gitignore
 git init
 ```
 
-No `Dockerfile` needed—[Railpack](https://railpack.com) runs `python manage.py migrate` on start, then Gunicorn.
+No `Dockerfile` needed. [Railpack](https://railpack.com) runs `python manage.py migrate` on start, then Gunicorn.
 
-## 2. Five lines for the server
+## 2. Edit settings
 
 Append to `mysite/settings.py`:
 
@@ -47,10 +47,11 @@ git commit -m "Deploy with moin"
 
 `ALLOWED_HOSTS = ["*"]` is safe because moin's proxy only forwards your app's domains. `SECURE_PROXY_SSL_HEADER` keeps forms and `/admin/` working over HTTPS.
 
-## 3. Set the secret key
+## 3. Set the key
 
 ```bash
-python -c "import secrets; print(secrets.token_urlsafe(50))" | moin env set SECRET_KEY --app my-app --server my-server
+python -c "import secrets; print(secrets.token_urlsafe(50))" | \
+  moin env set SECRET_KEY --app my-app --server my-server
 ```
 
 ## 4. Deploy
@@ -65,4 +66,8 @@ moin app deploy --app my-app --server my-server
 
 For static files with `DEBUG = False` (such as `/admin/` styles), see [Django's static files guide](https://docs.djangoproject.com/en/stable/howto/static-files/deployment/).
 
-Custom domains, rollback, and logs: [Deploy](/docs/deploy). Hourly backups and daily restore checks for `/data/db.sqlite3`: [Backups](/docs/backups).
+## Next
+
+- **Add a domain:** [Domains](/docs/deploy#domains)
+- **Go back a version:** [Roll back](/docs/deploy#roll-back) and [Logs](/docs/deploy#logs)
+- **See your backups:** Hourly backups and daily restore checks for `/data/db.sqlite3`. See [Backups](/docs/backups).

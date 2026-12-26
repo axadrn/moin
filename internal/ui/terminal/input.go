@@ -1,15 +1,17 @@
 package terminal
 
 import (
+	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 )
 
 type Input struct {
-	Question string
-	Value    string
-	Hidden   bool
+	Question  string
+	Value     string
+	Hidden    bool
+	Multiline bool `json:"multiline,omitempty"`
 
 	entered bool
 	stopped bool
@@ -32,25 +34,67 @@ func (i *Input) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	switch msg := msg.(type) {
 	case tea.PasteMsg:
-		i.Value += strings.TrimRight(msg.Content, "\r\n")
+		i.paste(msg.Content)
 	case tea.KeyPressMsg:
-		switch msg.String() {
-		case "esc", "ctrl+c":
-			i.stopped = true
-		case "enter":
-			i.entered = true
-		case "backspace":
-			i.Value = dropLast(i.Value)
-		default:
-			i.Value += msg.Text
-		}
+		i.press(msg)
 	}
 	return i, nil
 }
 
+func (i *Input) paste(content string) {
+	if i.Multiline {
+		i.Value += strings.ReplaceAll(strings.ReplaceAll(content, "\r\n", "\n"), "\r", "\n")
+		return
+	}
+	i.Value += strings.TrimRight(content, "\r\n")
+}
+
+func (i *Input) press(msg tea.KeyPressMsg) {
+	switch msg.String() {
+	case "esc", "ctrl+c":
+		i.stopped = true
+	case "enter":
+		i.entered = true
+	case "ctrl+d":
+		if i.Multiline {
+			i.entered = true
+		}
+	case "shift+enter", "alt+enter", "ctrl+j":
+		if i.Multiline {
+			i.Value += "\n"
+		}
+	case "backspace":
+		i.Value = dropLast(i.Value)
+	default:
+		i.Value += msg.Text
+	}
+}
+
 var cursor = Mark.UnsetPadding().Render(" ")
 
+func countPastedLines(text string) int {
+	trimmed := strings.TrimRight(text, "\n")
+	if trimmed == "" {
+		return 0
+	}
+	return strings.Count(trimmed, "\n") + 1
+}
+
+func multilineHint(text string) string {
+	n := countPastedLines(text)
+	if n == 0 {
+		return "hidden, paste works"
+	}
+	if n == 1 {
+		return "1 line pasted, press enter"
+	}
+	return strconv.Itoa(n) + " lines pasted, press enter"
+}
+
 func (i *Input) View() tea.View {
+	if i.Hidden && i.Multiline {
+		return tea.NewView(question(i.Question) + " " + cursor + Muted.Render("  "+multilineHint(i.Value)))
+	}
 	line := question(i.Question) + " " + i.Value + cursor
 	if i.Hidden {
 		line = question(i.Question) + " " + cursor + Muted.Render("  hidden, paste works")

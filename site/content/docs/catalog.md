@@ -1,12 +1,12 @@
 ---
 title: "Catalog"
 nav: "Catalog"
-description: "Open source apps like Umami, n8n, and Vaultwarden on your server in one command, with daily checked backups."
+description: "Open source apps like Umami, n8n, and Vaultwarden on your server in one command, with daily checked database backups, and opt-in file backups with moin backup files on."
 group: "Docs"
 order: 6
 ---
 
-The catalog bundles ready-to-run open source apps—Umami, n8n, Open WebUI, Grafana, Nextcloud, Vaultwarden, Outline, Paperless-ngx, and more. Every catalog file ships inside `moin`, signed with each release.
+Ready-to-run open source apps (Umami, n8n, Open WebUI, Grafana, Nextcloud, Vaultwarden, Outline, Paperless-ngx, and more) shipped inside `moin` and signed with every release.
 
 ## Browse
 
@@ -14,7 +14,7 @@ The catalog bundles ready-to-run open source apps—Umami, n8n, Open WebUI, Graf
 moin catalog
 ```
 
-You can also browse one page per app at [/catalog](/catalog), or deploy straight from the Catalog tab in `moin` or `moin web`.
+Or browse [/catalog](/catalog), or deploy from the **Catalog** tab in `moin` and `moin web`.
 
 ## Deploy one
 
@@ -22,25 +22,19 @@ You can also browse one page per app at [/catalog](/catalog), or deploy straight
 moin app deploy --app umami --server my-server --catalog umami
 ```
 
-No folder or git repository is needed. Pass `--domain stats.example.com` to attach a domain right away, or run `moin domain add` later.
-
-The server generates every secret (such as database passwords) locally so they never leave the server. `APP_URL` and `APP_DOMAIN` follow your domain automatically unless you override them.
-
-Catalog apps behave like any other app with logs, env vars, domains, rollback, backups, and daily restore checks. Change any default setting with `moin env set`, such as `ENABLE_USER_REGISTRATION` to `false` on GlitchTip.
+No folder or git repo needed. Pass `--domain stats.example.com` right away or run `moin domain add` later. Secrets are generated locally on the server; `APP_URL` and `APP_DOMAIN` track your domain automatically. Override settings with `moin env set` and `moin app restart`.
 
 ## Update one
 
-Each catalog app tracks its image tag in `VERSION` (`latest` by default).
+Catalog apps track their image tag in `VERSION` (`latest` by default):
 
 ```bash
 moin app update --app umami --server my-server
 moin app update --app umami --server my-server --version 2.15.1
 ```
 
-moin backs up the databases first and stops if the backup fails. If the update fails to start, the previous version rolls back automatically. moin never updates apps on its own.
+When the server has a bucket, moin backs up databases first and stops if backup fails. Failed updates roll back automatically. Nothing updates on its own.
 
 ## Add an app
 
-Open an [issue](https://github.com/axadrn/moin/issues) with the app's name and link. After a yes, send a pull request adding `catalog/<app>/app.md` and `compose.yml`. A merged PR earns a [year of moin cloud free](https://github.com/axadrn/moin/discussions/178).
-
-Images must support `amd64` and `arm64`, with databases running as their own official service (Postgres, MySQL, MariaDB, MongoDB, or ClickHouse) or SQLite under `./data`.
+Open an [issue](https://github.com/axadrn/moin/issues) with the app name and link, then open a PR adding `catalog/<app>/app.md` and `compose.yml` (merged PRs earn a [free year of moin cloud](https://github.com/axadrn/moin/discussions/178)). Images must support `amd64` and `arm64`, with an official database service or SQLite under `./data`.

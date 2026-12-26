@@ -47,37 +47,10 @@
       max-width: 100%;
       border-radius: var(--radius-lg);
     }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 0.875rem;
-      line-height: 1.5;
-    }
-    th {
-      padding: var(--space-2) var(--space-3);
-      color: var(--muted-foreground);
-      font-weight: 500;
-      text-align: left;
-      white-space: nowrap;
-    }
-    td {
-      padding: var(--space-2) var(--space-3);
-      border-top: 1px solid var(--border);
-      vertical-align: top;
-    }
-    tr > :first-child { padding-inline-start: 0; }
-    tr > :last-child { padding-inline-end: 0; }
   }
 
   .moin-prose {
     overflow-wrap: break-word;
-    word-wrap: break-word;
-  }
-  .moin-prose :not(pre) > code {
-    overflow-wrap: anywhere;
-  }
-  .moin-prose .moin-code > pre {
-    -webkit-overflow-scrolling: touch;
   }
 
   .moin-docs-page {
@@ -100,10 +73,8 @@
     margin-block-end: var(--space-5);
     margin-inline: calc(-1 * var(--gutter, 1rem));
     padding: var(--space-1) var(--gutter, 1rem);
-    border-bottom: 1px solid color-mix(in oklab, var(--border) 65%, transparent);
-    background: color-mix(in oklab, var(--background) 88%, transparent);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    border-bottom: 1px solid var(--border);
+    background: var(--background);
   }
   .moin-docs-bar > .moin-button[data-quiet][data-compact] {
     margin-inline-start: calc(-1 * var(--space-3));
@@ -123,8 +94,6 @@
     inset: 0;
     z-index: 40;
     background: var(--dim);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
     opacity: 0;
     transition: opacity 200ms var(--ease);
   }
@@ -204,8 +173,10 @@
       top: 5.75rem;
       z-index: auto;
       width: auto;
-      overflow: visible;
-      padding: 0;
+      max-height: calc(100dvh - 7rem);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 0 0 var(--space-6);
       background: transparent;
       color: inherit;
       box-shadow: none;
@@ -214,6 +185,19 @@
       transition: none;
     }
     .moin-docs-nav .moin-docs-sheet-head { display: none; }
+  }
+  .moin-docs-nav .moin-sidebar-group + .moin-sidebar-group {
+    margin-top: var(--space-6);
+    padding-top: 0;
+    border-top: 0;
+  }
+  .moin-docs-nav .moin-sidebar-label {
+    margin-bottom: var(--space-1);
+    color: var(--foreground);
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: none;
   }
 
   .moin-docs-main {
@@ -242,11 +226,11 @@
   }
   .moin-docs-article {
     min-width: 0;
-    line-height: 1.82;
+    line-height: 1.65;
     color: color-mix(in oklab, var(--foreground) 84%, transparent);
   }
   .moin-docs-article .moin-prose {
-    line-height: 1.82;
+    line-height: 1.65;
   }
   .moin-docs-article .moin-prose > * + * {
     margin-block-start: 1.4rem;
@@ -255,17 +239,13 @@
     color: var(--foreground);
   }
   .moin-docs-article .moin-prose h2 {
-    margin-block-start: 3.75rem;
-    padding-block-start: 0;
-    border-top: 0;
+    margin-block-start: 2.75rem;
     font-size: 1.375rem;
     line-height: 1.3;
     scroll-margin-top: 5.5rem;
   }
   .moin-docs-article .moin-prose h2:first-child {
     margin-block-start: 0;
-    padding-block-start: 0;
-    border-top: 0;
   }
   .moin-docs-article .moin-prose h3 {
     margin-block-start: 2.25rem;
@@ -283,16 +263,18 @@
     margin-block: 0;
   }
   :is(.moin-docs-article, .moin-prose) .moin-code > pre {
-    padding-inline-end: 3rem;
+    padding-inline-end: 3.25rem;
   }
   :is(.moin-docs-article, .moin-prose) .moin-code > .moin-copy {
     top: 0;
     right: 0;
-    width: 2.5rem;
-    height: 2.5rem;
+    width: 2.75rem;
+    height: 2.75rem;
     border-radius: 0;
-    background: var(--terminal);
     box-shadow: -12px 0 12px var(--terminal);
+  }
+  :is(.moin-docs-article, .moin-prose) .moin-code > .moin-copy:focus-visible {
+    box-shadow: -12px 0 12px var(--terminal), inset var(--focus);
   }
   .moin-docs-article .moin-prose a {
     color: var(--foreground);
@@ -326,7 +308,7 @@
     }
     .moin-docs-article .moin-code > pre {
       padding-block: var(--space-3);
-      padding-inline: var(--space-4) 3rem;
+      padding-inline: var(--space-4) 3.25rem;
       font-size: 0.75rem;
     }
     .moin-docs-head {

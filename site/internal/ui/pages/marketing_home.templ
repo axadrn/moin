@@ -1,6 +1,8 @@
 package pages
 
 import (
+	"strconv"
+
 	"github.com/axadrn/moin/internal/build"
 	"github.com/axadrn/moin/internal/ui/components"
 	"github.com/axadrn/moin/site/internal/middleware"
@@ -22,9 +24,14 @@ templ Home(posts []model.Tweet, numbers *HomeNumbers, guides []*model.DocPage) {
 			<div class="moin-surface">
 				<div class="moin-page">
 					<section class="moin-band">
-						@components.BandHead(components.BandHeadProps{Title: "Two commands to live.", Line: "Add a server. Deploy your app. HTTPS, backups, and health checks wire themselves."})
-						@components.Terminal(components.TerminalProps{Title: "~/my-app · moin app deploy --app my-app --server my-server", Lines: homeDeploy})
+						@components.BandHead(components.BandHeadProps{Title: "Three commands. Your app is live.", Line: "Get a server. Send your app. Turn on backups."})
+						@components.Terminal(components.TerminalProps{Title: "~/my-app · " + build.Name, Lines: homeDeploy, Wrap: true})
 					</section>
+				</div>
+			</div>
+			<div class="moin-surface">
+				<div class="moin-page">
+					@HomeCapabilities()
 				</div>
 			</div>
 			<div class="moin-surface">
@@ -96,8 +103,6 @@ templ homePrimary() {
 	}
 }
 
-const homeTrial = "30 days free. No card."
-
 templ homeStart() {
 	@components.Button(components.ButtonProps{Href: "/docs/cloud"}) {
 		About { build.Name } cloud
@@ -119,9 +124,9 @@ templ HomeHero() {
 	<section class="moin-hero">
 		<div class="moin-page">
 			<div class="moin-stack" data-gap="6" data-center>
-				<a href="/skill.md" class="moin-hero-kicker">
+				<a href="/changelog" class="moin-hero-kicker">
 					@components.Dot(components.DotProps{State: components.StateLive})
-					<span>New: drop-in coding agent skill at moin.run/skill.md →</span>
+					<span>v1 is out →</span>
 				</a>
 				<div class="moin-hero-mark">
 					@components.Wordmark(components.WordmarkProps{Size: "1em"})
@@ -129,8 +134,8 @@ templ HomeHero() {
 				<h1 class="moin-statement">
 					Deploy anything. <span class="moin-muted">Lose nothing.</span>
 				</h1>
-				<p class="moin-lead moin-center">
-					Production deploys on your own server. Built for you and your coding agent.
+				<p class="moin-lead moin-center moin-hero-lead">
+					<span class="moin-hero-line">{ model.DescriptionLead }</span>{ " " }<span class="moin-hero-line">{ model.DescriptionSub }</span>
 				</p>
 			</div>
 			<div class="moin-stack moin-hero-start" data-gap="6" data-center>
@@ -141,107 +146,117 @@ templ HomeHero() {
 				</div>
 			</div>
 		</div>
-		<div class="moin-hero-manifest">
-			<div class="moin-page">
-				<div class="moin-hero-manifest-grid">
-					<div class="moin-hero-manifest-cell">
-						@components.Dot(components.DotProps{State: components.StateLive})
-						<span>Zero open ports</span>
-					</div>
-					<div class="moin-hero-manifest-cell">
-						<span>Daily restore proof</span>
-					</div>
-					<div class="moin-hero-manifest-cell">
-						<span>CLI · TUI · 127.0.0.1</span>
-					</div>
-					<div class="moin-hero-manifest-cell">
-						<span>Plain Docker Compose</span>
-					</div>
-				</div>
-			</div>
-		</div>
 	</section>
 }
 
 var homeDeploy = []components.TerminalLine{
-	{Kind: "prompt", Text: "$ moin server add root@203.0.113.7"},
-	{Kind: "ask", Text: "? Name for this server, like web-1? my-server"},
-	{Kind: "ask", Text: "? Set up moin on root@203.0.113.7? [y/N] y"},
-	{Kind: "step", Text: "→ installing Docker"},
-	{Kind: "step", Text: "→ installing moin"},
-	{Kind: "step", Text: "→ starting the daemon: backups, checks, reports"},
-	{Kind: "done", Text: "✓ my-server runs moin now."},
+	{Kind: "prompt", Text: "$ moin server create --provider hetzner --name my-server --place fsn1 --size cx23"},
+	{Kind: "step", Text: "→ creating my-server on Hetzner (API token stays on your computer)"},
+	{Kind: "step", Text: "→ installing Docker and moin · starting daemon"},
+	{Kind: "done", Text: "✓ my-server is live at 203.0.113.7."},
 	{Kind: "prompt", Text: "$ moin app deploy --app my-app --server my-server"},
 	{Text: "my-app · 3f2a9c1 → my-server"},
-	{Kind: "step", Text: "→ sending the source"},
-	{Kind: "step", Text: "→ building"},
+	{Kind: "step", Text: "→ building on server · health check passed · HTTPS ready"},
 	{Kind: "done", Text: "✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io"},
-	{Kind: "hint", Text: "  Postgres found. No backup yet: moin backup set --server my-server --bucket <name>"},
+	{Kind: "prompt", Text: "$ moin backup set --server my-server --bucket backups"},
+	{Kind: "step", Text: "→ backup key ready · bucket lock checked"},
+	{Kind: "done", Text: "✓ Databases encrypted, backed up hourly, and restore-tested every day."},
+}
+
+templ HomeCapabilities() {
+	<section id="features" class="moin-band">
+		@components.BandHead(components.BandHeadProps{Title: "One program. The whole job.", Line: "Deploys. Previews. Backups. History."})
+		<div class="moin-security-panel">
+			<div class="moin-security-grid">
+				<div class="moin-security-cell">
+					<h3 class="moin-heading">Your app stays online</h3>
+					<p class="moin-text moin-muted">The new version starts first. If it breaks, the old one stays.</p>
+				</div>
+				<div class="moin-security-cell">
+					<h3 class="moin-heading">Get a server</h3>
+					<p class="moin-text moin-muted">Hetzner and five more. Your token stays on your computer.</p>
+				</div>
+				<div class="moin-security-cell">
+					<h3 class="moin-heading">Try it before it's live</h3>
+					<p class="moin-text moin-muted">Up to 10 branches get a link. Delete the branch and it's gone.</p>
+				</div>
+				<div class="moin-security-cell">
+					<h3 class="moin-heading">See what's going on</h3>
+					<p class="moin-text moin-muted">Every server live. See who changed what.</p>
+				</div>
+				<div class="moin-security-cell">
+					<h3 class="moin-heading">Backups that work</h3>
+					<p class="moin-text moin-muted">Locked before they leave. Easy to bring back.</p>
+				</div>
+				<div class="moin-security-cell">
+					<h3 class="moin-heading">Safe for coding agents</h3>
+					<p class="moin-text moin-muted">Agents use the same safe commands as you.</p>
+				</div>
+			</div>
+		</div>
+		@components.More(components.MoreProps{Href: "/docs", Text: "See everything " + build.Name + " does"})
+	</section>
 }
 
 templ HomeInterfaces() {
 	<section id="interfaces" class="moin-band">
-		@components.BandHead(components.BandHeadProps{Title: "One binary. Three ways in.", Line: "Every command works from your terminal, the TUI, or a local browser on 127.0.0.1."})
+		@components.BandHead(components.BandHeadProps{Title: "Use it your way.", Line: "Type it. Click it. Open it in your browser."})
 		<div class="moin-ifaces">
 			<div class="moin-iface">
-				<span class="moin-small moin-mono moin-muted">01 · Terminal</span>
-				<h3 class="moin-heading">CLI</h3>
-				<p class="moin-text moin-muted">Scriptable deploys and --json on every read. Built for shells and coding agents.</p>
-				<code class="moin-iface-cmd">$ moin app deploy --json</code>
+				<h3 class="moin-heading">Commands</h3>
+				<p class="moin-text moin-muted">For you, your scripts and your agents.</p>
+				<code class="moin-iface-cmd">{ "$ " + build.Name + " app deploy" }</code>
 			</div>
 			<div class="moin-iface">
-				<span class="moin-small moin-mono moin-muted">02 · Interactive</span>
-				<h3 class="moin-heading">TUI</h3>
-				<p class="moin-text moin-muted">Five-tab terminal UI with keyboard and mouse. Live logs, instant over SSH.</p>
-				<code class="moin-iface-cmd">$ moin</code>
+				<h3 class="moin-heading">Terminal app</h3>
+				<p class="moin-text moin-muted">Servers, apps and logs on one screen.</p>
+				<code class="moin-iface-cmd">{ "$ " + build.Name }</code>
 			</div>
 			<div class="moin-iface">
-				<span class="moin-small moin-mono moin-muted">03 · Browser</span>
-				<h3 class="moin-heading">Local web UI</h3>
-				<p class="moin-text moin-muted">Runs only on 127.0.0.1 with a one-time token. Visual control, zero open ports.</p>
-				<code class="moin-iface-cmd">$ moin web</code>
+				<h3 class="moin-heading">Browser</h3>
+				<p class="moin-text moin-muted">Runs only on your computer. Nobody else can open it.</p>
+				<code class="moin-iface-cmd">{ "$ " + build.Name + " web" }</code>
 			</div>
 		</div>
 		<div class="moin-iface-addon">
 			<div class="moin-row" data-between data-wrap data-gap="3">
 				<div class="moin-stack" data-gap="1">
-					<span class="moin-small moin-mono moin-muted">04 · Omarchy Linux</span>
-					<h3 class="moin-heading">Native top-bar widget</h3>
-					<p class="moin-text moin-muted">Live server and app status, one-click logs, TUI, and local web UI straight from your Omarchy bar.</p>
+					<h3 class="moin-heading">Omarchy top-bar widget</h3>
+					<p class="moin-text moin-muted">Your servers and apps in the top bar.</p>
 				</div>
 				<a href={ templ.SafeURL(omarchyWidgetURL) } class="moin-link moin-small moin-mono" target="_blank" rel="noopener">axadrn/omarchy-moin →</a>
 			</div>
-			@components.Command(components.CommandProps{Text: "omarchy plugin add " + omarchyWidgetURL + " --enable"})
+			@components.Command(components.CommandProps{Text: "omarchy plugin add " + omarchyWidgetURL + " --enable", Terminal: true})
 		</div>
-		@components.More(components.MoreProps{Href: "/docs/interfaces", Text: "Explore CLI, TUI and local web UI"})
+		@components.More(components.MoreProps{Href: "/docs/interfaces", Text: "See all three"})
 	</section>
 }
 
 templ HomeLoseNothing() {
 	<section id="backups" class="moin-band">
-		@components.BandHead(components.BandHeadProps{Title: "Lose nothing.", Line: "Every backup is encrypted, restored into a fresh database every morning, and locked off-site."})
+		@components.BandHead(components.BandHeadProps{Title: "Your backup might be empty.", Line: build.Name + " restores one every day to find out."})
 		<div class="moin-panel-split">
-			<div class="moin-panel-col">
+			<div class="moin-panel-col" data-steps>
 				<div class="moin-step-list">
 					<div class="moin-step-row">
-						<span class="moin-small moin-mono moin-muted">01</span>
+						<span class="moin-step-num moin-small moin-mono moin-muted">01</span>
 						<div class="moin-stack" data-gap="1">
-							<h3 class="moin-heading">Backed up automatically</h3>
-							<p class="moin-text moin-muted">Postgres, MySQL, SQLite, MongoDB, and ClickHouse encrypted on a schedule.</p>
+							<h3 class="moin-heading">Your databases and files</h3>
+							<p class="moin-text moin-muted">Six kinds of database, found for you. Add files when you need them.</p>
 						</div>
 					</div>
 					<div class="moin-step-row">
-						<span class="moin-small moin-mono moin-muted">02</span>
+						<span class="moin-step-num moin-small moin-mono moin-muted">02</span>
 						<div class="moin-stack" data-gap="1">
-							<h3 class="moin-heading">Restored every morning</h3>
-							<p class="moin-text moin-muted">moin boots a throwaway database, restores the newest backup, and reads it.</p>
+							<h3 class="moin-heading">Tested every day</h3>
+							<p class="moin-text moin-muted">{ build.Name } restores a backup for real. If it fails, you get a message.</p>
 						</div>
 					</div>
 					<div class="moin-step-row">
-						<span class="moin-small moin-mono moin-muted">03</span>
+						<span class="moin-step-num moin-small moin-mono moin-muted">03</span>
 						<div class="moin-stack" data-gap="1">
-							<h3 class="moin-heading">Locked against hackers</h3>
-							<p class="moin-text moin-muted">Even if someone gets root, your last 14 days in { build.Name } cloud cannot be deleted.</p>
+							<h3 class="moin-heading">Nobody can delete it</h3>
+							<p class="moin-text moin-muted">Even a hacked server can't delete your last { strconv.Itoa(model.CloudLockDays) } days in { build.Name } cloud.</p>
 						</div>
 					</div>
 				</div>
@@ -250,25 +265,26 @@ templ HomeLoseNothing() {
 				<div class="moin-row" data-gap="3">
 					<img class="moin-chat-avatar" src={ components.AssetURL("/assets/img/avatar.png") } alt=""/>
 					<span class="moin-stack" data-gap="1">
-						<span class="moin-strong">{ build.Name } cloud</span>
-						<span class="moin-small moin-muted">Telegram alerts</span>
+						<span class="moin-strong">{ build.Name }</span>
+						<span class="moin-small moin-muted">Telegram</span>
 					</span>
 				</div>
 				<div class="moin-alert-feed">
-					@homeAlert("my-app: restore check failed", "Backup 20261127-0600 could not be read. Fix it now, not during an outage.", "00:04")
-					@homeAlert("my-server stopped reporting", "No heartbeat for 4 minutes. Server or network is down. Check ssh my-server.", "03:16")
+					@homeAlert(components.StateFailed, "my-server stopped reporting", "Last seen 4 minutes ago. Your server or network is down.", "03:16")
+					@homeAlert(components.StateLive, "my-server reports again", "Back online after 6 minutes. Apps and checks are running.", "03:22")
+					@homeAlert(components.StateFailed, "my-app: check failed", "Today's backup could not be read. Fix it now, not during an outage.", "06:04")
 				</div>
-				<code class="moin-iface-cmd">$ moin backup restore --app my-app --to latest</code>
+				<p class="moin-small moin-muted">Telegram, Slack, Discord, email or any webhook.</p>
 			</div>
 		</div>
 		@components.More(components.MoreProps{Href: "/docs/backups", Text: "How backups work"})
 	</section>
 }
 
-templ homeAlert(title, text, at string) {
+templ homeAlert(state components.State, title, text, at string) {
 	<div class="moin-chat-message">
 		<p class="moin-strong">
-			@components.Dot(components.DotProps{State: components.StateFailed})
+			@components.Dot(components.DotProps{State: state})
 			{ " " + title }
 		</p>
 		<p class="moin-pre">{ text }<time class="moin-muted">{ at }</time></p>
@@ -277,7 +293,7 @@ templ homeAlert(title, text, at string) {
 
 templ HomeNobodyGetsIn() {
 	<section id="security" class="moin-band">
-		@components.BandHead(components.BandHeadProps{Title: "No dashboard to hack.", Line: "No web panel on your server. No open admin ports. Not even " + build.Name + " cloud can command your machine."})
+		@components.BandHead(components.BandHeadProps{Title: "No dashboard to hack.", Line: "Only you give your server commands. " + build.Name + " cloud can't."})
 		<div class="moin-security-panel">
 			<div class="moin-security-diagram">
 				@homeRoads()
@@ -286,45 +302,45 @@ templ HomeNobodyGetsIn() {
 			<div class="moin-security-grid">
 				<div class="moin-security-cell">
 					<div class="moin-security-head">
-						<i class="moin-icon moin-icon-shield" data-size="s"></i>
-						<h3 class="moin-heading">No open admin ports</h3>
+						<i class="moin-icon moin-icon-ban" data-size="s"></i>
+						<h3 class="moin-heading">Nothing to log into</h3>
 					</div>
-					<p class="moin-text moin-muted">No web panel runs on your server. Only your apps face the internet.</p>
+					<p class="moin-text moin-muted">No dashboard, no login page, and nothing waiting for commands.</p>
 				</div>
 				<div class="moin-security-cell">
 					<div class="moin-security-head">
 						<i class="moin-icon moin-icon-route" data-size="s"></i>
-						<h3 class="moin-heading">SSH over Tailscale</h3>
+						<h3 class="moin-heading">Private access only</h3>
 					</div>
-					<p class="moin-text moin-muted">Close port 22 completely and deploy privately over your tailnet.</p>
+					<p class="moin-text moin-muted">Move SSH onto Tailscale so the public internet can't reach it.</p>
 				</div>
 				<div class="moin-security-cell">
 					<div class="moin-security-head">
 						<i class="moin-icon moin-icon-cloud" data-size="s"></i>
-						<h3 class="moin-heading">Cloudflare Tunnel</h3>
+						<h3 class="moin-heading">Close web ports too</h3>
 					</div>
-					<p class="moin-text moin-muted">Serve web traffic through a tunnel with zero inbound ports open.</p>
+					<p class="moin-text moin-muted">Add a Cloudflare Tunnel and close your public web ports as well.</p>
 				</div>
 				<div class="moin-security-cell">
 					<div class="moin-security-head">
-						<i class="moin-icon moin-icon-ban" data-size="s"></i>
-						<h3 class="moin-heading">Nothing listens</h3>
+						<i class="moin-icon moin-icon-shield" data-size="s"></i>
+						<h3 class="moin-heading">Real { build.Name } only</h3>
 					</div>
-					<p class="moin-text moin-muted">{ build.Name } opens no ports of its own and phones home zero telemetry.</p>
+					<p class="moin-text moin-muted">Every download is checked before it runs.</p>
 				</div>
 				<div class="moin-security-cell">
 					<div class="moin-security-head">
 						<i class="moin-icon moin-icon-refresh" data-size="s"></i>
-						<h3 class="moin-heading">Updates on your terms</h3>
+						<h3 class="moin-heading">You choose when</h3>
 					</div>
-					<p class="moin-text moin-muted">Your server never auto-updates behind your back. You run { build.Name } update.</p>
+					<p class="moin-text moin-muted">Your server updates only when you say so.</p>
 				</div>
 				<div class="moin-security-cell">
 					<div class="moin-security-head">
 						<i class="moin-icon moin-icon-eye" data-size="s"></i>
-						<h3 class="moin-heading">One-way cloud</h3>
+						<h3 class="moin-heading">Cloud only listens</h3>
 					</div>
-					<p class="moin-text moin-muted">{ build.Name } cloud only receives status reports. Zero SSH keys, zero control.</p>
+					<p class="moin-text moin-muted">It gets reports. It has no key to your server.</p>
 				</div>
 			</div>
 		</div>
@@ -357,7 +373,7 @@ templ homeRoads() {
 		</g>
 		<g fill="currentColor" font-family="var(--font-sans)" text-anchor="middle">
 			<text x="105" y="106" font-size="20" font-weight="600">your computer</text>
-			<text x="105" y="130" font-size="15" class="moin-roads-muted">CLI, TUI or local web</text>
+			<text x="105" y="130" font-size="15" class="moin-roads-muted">terminal or browser</text>
 			<text x="480" y="106" font-size="20" font-weight="600" class="moin-roads-ink-text">your server</text>
 			<text x="480" y="130" font-size="15" class="moin-roads-ink-text">apps, backups, checks</text>
 			<text x="855" y="46" font-size="20" font-weight="600">{ build.Name + " cloud" }</text>
@@ -389,7 +405,7 @@ templ homeRoadsTall() {
 		</g>
 		<g fill="currentColor" font-family="var(--font-sans)" text-anchor="middle">
 			<text x="180" y="46" font-size="20" font-weight="600">your computer</text>
-			<text x="180" y="70" font-size="15" class="moin-roads-muted">CLI, TUI or local web</text>
+			<text x="180" y="70" font-size="15" class="moin-roads-muted">terminal or browser</text>
 			<text x="250" y="134" font-size="15" class="moin-roads-muted">ssh, your key</text>
 			<text x="180" y="211" font-size="20" font-weight="600" class="moin-roads-ink-text">your server</text>
 			<text x="180" y="235" font-size="15" class="moin-roads-ink-text">apps, backups, checks</text>
@@ -403,60 +419,59 @@ templ homeRoadsTall() {
 
 templ HomeAgents() {
 	<section id="agents" class="moin-band">
-		@components.BandHead(components.BandHeadProps{Title: "Safe for coding agents.", Line: "Your agent can write a deploy script in 20 seconds. It can drop your database in 2. Give it guardrails."})
+		@components.BandHead(components.BandHeadProps{Title: "Let your agents ship.", Line: "One can drop your database. " + build.Name + " helps you get it back."})
 		<div class="moin-panel-split">
-			<div class="moin-panel-col">
+			<div class="moin-panel-col" data-steps>
 				<div class="moin-step-list">
 					<div class="moin-step-row">
-						<span class="moin-small moin-mono moin-muted">01</span>
+						<span class="moin-step-num moin-small moin-mono moin-muted">01</span>
 						<div class="moin-stack" data-gap="1">
 							<h3 class="moin-heading">One lock per app</h3>
-							<p class="moin-text moin-muted">No half-finished deploys or colliding scripts.</p>
+							<p class="moin-text moin-muted">One change at a time. Nothing gets mixed up.</p>
 						</div>
 					</div>
 					<div class="moin-step-row">
-						<span class="moin-small moin-mono moin-muted">02</span>
+						<span class="moin-step-num moin-small moin-mono moin-muted">02</span>
 						<div class="moin-stack" data-gap="1">
-							<h3 class="moin-heading">Auto-rollback on failure</h3>
-							<p class="moin-text moin-muted">Health checks catch broken builds before users do.</p>
+							<h3 class="moin-heading">Bad deploys don't go live</h3>
+							<p class="moin-text moin-muted">The old version keeps running.</p>
 						</div>
 					</div>
 					<div class="moin-step-row">
-						<span class="moin-small moin-mono moin-muted">03</span>
+						<span class="moin-step-num moin-small moin-mono moin-muted">03</span>
 						<div class="moin-stack" data-gap="1">
-							<h3 class="moin-heading">Plain CLI with --json</h3>
-							<p class="moin-text moin-muted">Works in every agent with zero MCP server bloat.</p>
+							<h3 class="moin-heading">Works with every agent</h3>
+							<p class="moin-text moin-muted">Plain commands. Works out of the box.</p>
 						</div>
 					</div>
 					<div class="moin-step-row">
-						<span class="moin-small moin-mono moin-muted">04</span>
+						<span class="moin-step-num moin-small moin-mono moin-muted">04</span>
 						<div class="moin-stack" data-gap="1">
-							<h3 class="moin-heading">Human eyes anytime</h3>
-							<p class="moin-text moin-muted">Inspect everything in the TUI or local 127.0.0.1 web UI.</p>
+							<h3 class="moin-heading">See what it did</h3>
+							<p class="moin-text moin-muted">See what it changed in the history.</p>
 						</div>
 					</div>
 				</div>
 			</div>
 			<div class="moin-panel-col">
 				<div class="moin-stack" data-gap="2">
-					<span class="moin-small moin-mono moin-muted">One file · Every agent</span>
 					<h3 class="moin-heading">Install the { build.Name } skill</h3>
-					<p class="moin-text moin-muted">Drop one Markdown file into Claude Code, Codex, Antigravity, OpenCode, or Cursor so your agent uses every safe flag automatically.</p>
+					<p class="moin-text moin-muted">One file. Your agent knows { build.Name }.</p>
 				</div>
-				@components.Command(components.CommandProps{Text: "mkdir -p ~/.agents/skills/moin && curl -fsSL https://moin.run/skill.md -o ~/.agents/skills/moin/SKILL.md", Terminal: true})
+				@components.Command(components.CommandProps{Text: "mkdir -p ~/.agents/skills/" + build.Name + " && curl -fsSL " + model.Site + "/skill.md -o ~/.agents/skills/" + build.Name + "/SKILL.md", Terminal: true})
 				<p class="moin-text moin-panel-foot"><a href="/skill.md" class="moin-link">Read moin.run/skill.md →</a></p>
 			</div>
 		</div>
-		@components.More(components.MoreProps{Href: "/docs/teams#agents", Text: "Use moin with coding agents"})
+		@components.More(components.MoreProps{Href: "/docs/teams#agents", Text: "Use " + build.Name + " with coding agents"})
 	</section>
 }
 
 templ homeGuides(guides []*model.DocPage) {
 	<section id="guides" class="moin-band">
-		@components.BandHead(components.BandHeadProps{Title: "Guides.", Line: "Step by step on your own server."})
+		@components.BandHead(components.BandHeadProps{Title: "Pick a guide.", Line: "Follow the steps."})
 		<div class="moin-guides-grid">
 			for _, guide := range guides {
-				<a href={ templ.SafeURL(docsPageURL(guide)) } class="moin-guide-tile moin-text">
+				<a href={ templ.SafeURL(guide.URL()) } class="moin-guide-tile moin-text">
 					<span>{ guide.Title }</span>
 					<span class="moin-guide-tile-arrow" aria-hidden="true">→</span>
 				</a>
@@ -481,7 +496,7 @@ templ HomeStory() {
 					</p>
 				</div>
 				<p class="moin-lead moin-foreground moin-center" data-large>
-					I'm Axel. Born and raised in Hamburg, next to one of Europe's busiest ports. Millions of containers. Packed once. Shipped anywhere. Nothing goes missing. Your apps are containers too. So I built { build.Name }, and named it after home.
+					I'm Axel, from Hamburg. Millions of containers pass through our port. Packed once. Shipped anywhere. Your apps are containers too. So I built { build.Name }.
 				</p>
 			</div>
 			@homeGulls()
@@ -496,9 +511,9 @@ templ HomeEnd() {
 	<section id="start" class="moin-band">
 		<div class="moin-stack moin-band-head">
 			<h2 class="moin-statement">
-				Deploy anything.
+				Deploy today.
 				<br class="moin-only-phone"/>
-				{ " " }<span class="moin-muted">Lose nothing.</span>
+				{ " " }<span class="moin-muted">Sleep tonight.</span>
 			</h2>
 		</div>
 		<div class="moin-stack" data-center>
@@ -507,7 +522,7 @@ templ HomeEnd() {
 				@homePrimary()
 				@homeStart()
 			</div>
-			<p class="moin-small moin-muted moin-center">{ homeTrial } Run <span class="moin-mono">{ build.Name } cloud billing</span> { "for" } Stripe.</p>
+			<p class="moin-small moin-muted moin-center">Free and open source. { build.Name } cloud is free for { strconv.Itoa(model.CloudTrialDays) } days. No card.</p>
 		</div>
 	</section>
 }

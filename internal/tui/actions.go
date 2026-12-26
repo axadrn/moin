@@ -1,13 +1,14 @@
 package tui
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/axadrn/moin/internal/build"
-	"github.com/axadrn/moin/internal/runner"
+	"github.com/axadrn/moin/internal/daemon"
 	"github.com/axadrn/moin/internal/state"
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
@@ -23,11 +24,16 @@ const (
 var backupFilterNames = []string{"All", "Your S3", "Cloud (locked)"}
 
 type detailAction struct {
+	key     string
 	label   string
 	hint    string
 	primary bool
 	danger  bool
 	run     func(m *model) tea.Cmd
+}
+
+func (a detailAction) identity() string {
+	return cmp.Or(a.key, a.label)
 }
 
 func (m *model) backupFilterName() string {
@@ -39,8 +45,26 @@ func (m *model) backupFilterName() string {
 
 func (m *model) cycleBackupFilter() tea.Cmd {
 	m.backupFilter = (m.backupFilter + 1) % len(backupFilterNames)
+	m.actionKey = "backup-filter"
 	m.message = terminal.Muted.Render("Backups filter: " + m.backupFilterName())
 	return nil
+}
+
+func matchesBackupTarget(target, where, want string) bool {
+	return target == "both" ||
+		target == want ||
+		strings.Contains(strings.ToLower(target), want) ||
+		strings.Contains(strings.ToLower(where), want)
+}
+
+func filterSnapshots(snaps []state.SnapshotView, want string) []state.SnapshotView {
+	var out []state.SnapshotView
+	for _, snap := range snaps {
+		if matchesBackupTarget(snap.Target, snap.Where, want) {
+			out = append(out, snap)
+		}
+	}
+	return out
 }
 
 func (m *model) filterBackupViews(views []state.BackupView) []state.BackupView {
@@ -53,13 +77,8 @@ func (m *model) filterBackupViews(views []state.BackupView) []state.BackupView {
 	}
 	var out []state.BackupView
 	for _, bv := range views {
-		var snaps []state.SnapshotView
-		for _, snap := range bv.Snapshots {
-			if snap.Target == "both" || snap.Target == want || strings.Contains(strings.ToLower(snap.Where), want) {
-				snaps = append(snaps, snap)
-			}
-		}
-		if len(snaps) == 0 && !strings.Contains(strings.ToLower(bv.Target), want) && !strings.Contains(strings.ToLower(bv.Where), want) {
+		snaps := filterSnapshots(bv.Snapshots, want)
+		if len(snaps) == 0 && !matchesBackupTarget(bv.Target, bv.Where, want) {
 			continue
 		}
 		filtered := bv
@@ -85,16 +104,30 @@ func (m *model) detailActions() []detailAction {
 	}
 }
 
-func (m *model) clampAction() {
+func (m *model) resetAction() {
+	m.actionIdx = 0
+	m.actionKey = ""
+	m.detail = paneScroll{}
+}
+
+func (m *model) syncAction() {
 	actions := m.detailActions()
 	if len(actions) == 0 {
 		m.actionIdx = 0
+		m.actionKey = ""
 		return
 	}
+	if m.actionKey != "" {
+		if idx := slices.IndexFunc(actions, func(a detailAction) bool { return a.identity() == m.actionKey }); idx >= 0 {
+			m.actionIdx = idx
+			return
+		}
+	}
 	m.actionIdx = min(max(m.actionIdx, 0), len(actions)-1)
+	m.actionKey = actions[m.actionIdx].identity()
 }
 
-func act(label, hint, line string, review bool) detailAction {
+func action(label, hint, line string, review bool) detailAction {
 	return detailAction{
 		label: label,
 		hint:  hint,
@@ -102,7 +135,7 @@ func act(label, hint, line string, review bool) detailAction {
 	}
 }
 
-func actDanger(label, hint, line string) detailAction {
+func dangerAction(label, hint, line string) detailAction {
 	return detailAction{
 		label:  label,
 		hint:   hint,
@@ -111,9 +144,10 @@ func actDanger(label, hint, line string) detailAction {
 	}
 }
 
-func actConfirm(label, hint string, danger bool, words []string, target string) detailAction {
+func confirmAction(label, hint string, danger bool, words []string, target string) detailAction {
 	args := slices.Clone(words)
 	return detailAction{
+		key:    strings.Join(args, "\x00"),
 		label:  label,
 		hint:   hint,
 		danger: danger,
@@ -123,16 +157,10 @@ func actConfirm(label, hint string, danger bool, words []string, target string) 
 
 func (m *model) rollbackChoices() []state.DeployView {
 	var out []state.DeployView
-	if entry, ok := m.appDeploys[m.selected]; ok && entry.loaded && len(entry.value) > 0 {
+	if entry, ok := m.appDeploys[m.selected]; ok && entry.loaded {
 		for _, dep := range entry.value {
 			if !dep.Live && dep.Number > 0 && dep.Status != "failed" {
 				out = append(out, dep)
-			}
-		}
-	} else if known := m.facts[m.selected]; known != nil && known.loaded {
-		for _, dep := range known.deploys {
-			if !dep.Live && dep.Number > 0 && dep.Status != "failed" {
-				out = append(out, state.DeployView{Number: dep.Number, Status: dep.Status})
 			}
 		}
 	}
@@ -152,165 +180,208 @@ func (m *model) appActions() []detailAction {
 	}
 	switch m.appTab {
 	case appEnvSubTab:
-		actions := []detailAction{act("Set env", "env set", "env set", false)}
-		if entry, ok := m.appEnv[m.selected]; ok && entry.loaded {
-			for _, name := range entry.value {
-				actions = append(actions, actConfirm("Remove env: "+name, "env rm", true, []string{"env", "rm", name}, name))
-			}
-		}
-		return actions
+		return m.appEnvActions()
 	case appDomainsSubTab:
-		actions := []detailAction{act("Add domain", "domain add", "domain add", false)}
-		if entry, ok := m.appDomains[m.selected]; ok && entry.loaded {
-			for _, d := range entry.value {
-				hint := "domain rm"
-				if d.Service != "" {
-					hint = d.Service
-				}
-				actions = append(actions, actConfirm("Remove domain: "+d.Domain, hint, true, []string{"domain", "rm", d.Domain}, d.Domain))
-			}
-		}
-		return actions
+		return m.appDomainActions()
 	case appBackupsSubTab:
-		return []detailAction{
-			act("Back up", "backup add", "backup add", true),
-			act("Schedule", "backup set --every --keep", "backup set", true),
-			act("Restore", "backup restore", "backup restore", true),
-		}
+		return m.appBackupActions()
 	case appDeploysSubTab:
-		actions := []detailAction{act("Log", "app history", "app history", false)}
-		for _, dep := range m.rollbackChoices() {
-			tag := "v" + strconv.Itoa(dep.Number)
-			hint := "app rollback --to " + tag
-			if dep.When != "" {
-				hint = dep.When
-				if dep.From != "" {
-					hint += " · " + dep.From
-				}
-			}
-			actions = append(actions, actConfirm("Rollback to "+tag, hint, false, []string{"app", "rollback", "--to", tag}, tag))
-		}
-		return actions
+		return m.appDeployActions()
 	case appSettingsSubTab:
-		settingsEntry, settingsLoaded := m.appSettings[m.selected]
-		actions := []detailAction{act("Set password", "password set", "password set", false)}
-		if app.Password || (settingsLoaded && settingsEntry.loaded && settingsEntry.value.Password.Enabled) {
-			actions = append(actions, act("Remove password", "password rm", "password rm", true))
-		}
-		actions = append(actions, act("Set follow", "follow add", "follow add", true))
-		if settingsLoaded && settingsEntry.loaded && (settingsEntry.value.Follow.Repo != "" || settingsEntry.value.Follow.Image != "") {
-			actions = append(actions, act("Remove follow", "follow rm", "follow rm", true))
-		}
-		actions = append(actions, act("Add network", "network add", "network add", false))
-		if settingsLoaded && settingsEntry.loaded {
-			for _, n := range settingsEntry.value.Networks {
-				actions = append(actions, actConfirm("Remove network: "+n.Name, "network rm", true, []string{"network", "rm", n.Name}, n.Name))
-			}
-		}
-		actions = append(actions,
-			act("SQL", "app sql", "app sql", true),
-			act("Exec", "app exec", "app exec", true),
-			act("Compose", "app compose", "app compose", false),
-		)
-		if app.Catalog != "" {
-			actions = append(actions, act("Update", "app update", "app update", true))
-		}
-		actions = append(actions, actDanger("Remove app", "app rm", "app rm"))
-		return actions
+		return m.appSettingsActions(app)
 	default:
-		stopStart := act("Stop", "app stop", "app stop", true)
-		if app.Stopped {
-			stopStart = act("Start", "app start", "app start", true)
-		}
-		restart := act("Restart", "app restart", "app restart", true)
-		if _, count, pending := m.pendingOf(m.selected, app); pending {
-			restart.primary = true
-			if count > 0 {
-				restart.label = "Restart (apply " + strconv.Itoa(count) + ")"
-			} else {
-				restart.label = "Restart (apply changes)"
-			}
-		}
-		return []detailAction{
-			act("Logs", "app logs --follow", "app logs --follow", false),
-			restart,
-			stopStart,
+		return m.appOverviewActions(app)
+	}
+}
+
+func (m *model) appOverviewActions(app daemon.AppStatus) []detailAction {
+	stopStart := action("Stop", "app stop", "app stop", true)
+	if app.Stopped {
+		stopStart = action("Start", "app start", "app start", true)
+	}
+	restart := action("Restart", "app restart", "app restart", true)
+	if _, count, pending := m.pendingOf(m.selected, app); pending {
+		restart.primary = true
+		if count > 0 {
+			restart.label = "Restart (apply " + strconv.Itoa(count) + ")"
+		} else {
+			restart.label = "Restart (apply changes)"
 		}
 	}
+	return []detailAction{
+		action("Logs", "app logs --follow", "app logs --follow", false),
+		restart,
+		stopStart,
+	}
+}
+
+func (m *model) appEnvActions() []detailAction {
+	actions := []detailAction{
+		action("Set env", "env set", "env set", false),
+		action("Bulk .env", "env set --file -", "env set --file -", false),
+	}
+	entry, ok := m.appEnv[m.selected]
+	if !ok || !entry.loaded {
+		return actions
+	}
+	for _, name := range entry.value {
+		actions = append(actions, confirmAction("Remove env: "+name, "env rm", true, []string{"env", "rm", name}, name))
+	}
+	return actions
+}
+
+func (m *model) appDomainActions() []detailAction {
+	actions := []detailAction{action("Add domain", "domain add", "domain add", false)}
+	entry, ok := m.appDomains[m.selected]
+	if !ok || !entry.loaded {
+		return actions
+	}
+	for _, d := range entry.value {
+		hint := cmp.Or(d.Service, "domain rm")
+		actions = append(actions, confirmAction("Remove domain: "+d.Domain, hint, true, []string{"domain", "rm", d.Domain}, d.Domain))
+	}
+	return actions
+}
+
+func (m *model) appBackupActions() []detailAction {
+	filesAction := action("Backup files: on", "backup files on", "backup files on", true)
+	if ab, ok := m.appBackups[m.selected]; ok && ab.loaded && ab.value.Files {
+		filesAction = action("Backup files: off", "backup files off", "backup files off", true)
+	}
+	return []detailAction{
+		action("Back up", "backup add", "backup add", true),
+		action("Schedule", "backup set --every --keep", "backup set", true),
+		filesAction,
+		action("Restore", "backup restore", "backup restore", true),
+	}
+}
+
+func (m *model) appDeployActions() []detailAction {
+	actions := []detailAction{action("Log", "app history", "app history", false)}
+	for _, dep := range m.rollbackChoices() {
+		tag := "v" + strconv.Itoa(dep.Number)
+		hint := "app rollback --to " + tag
+		if dep.When != "" {
+			hint = dep.When
+			if dep.From != "" {
+				hint += " · " + dep.From
+			}
+		}
+		actions = append(actions, confirmAction("Rollback to "+tag, hint, false, []string{"app", "rollback", "--to", tag}, tag))
+	}
+	return actions
+}
+
+func (m *model) appSettingsActions(app daemon.AppStatus) []detailAction {
+	entry, ok := m.appSettings[m.selected]
+	loaded := ok && entry.loaded
+	settings := state.AppSettings{}
+	if loaded {
+		settings = entry.value
+	}
+
+	actions := []detailAction{action("Set password", "password set", "password set", false)}
+	if app.Password || settings.Password.Enabled {
+		actions = append(actions, dangerAction("Remove password", "password rm", "password rm"))
+	}
+	actions = append(actions, action("Set follow", "follow add", "follow add", true))
+	if settings.Follow.Repo != "" || settings.Follow.Image != "" {
+		actions = append(actions, dangerAction("Remove follow", "follow rm", "follow rm"))
+	}
+	if app.PreviewOf == "" {
+		if settings.Preview != nil && settings.Preview.Domain != "" {
+			actions = append(actions, confirmAction("Disable previews", "preview rm", true, []string{"preview", "rm"}, app.Name))
+		} else {
+			actions = append(actions, action("Enable previews", "preview add", "preview add", true))
+		}
+	}
+	actions = append(actions, action("Add network", "network add", "network add", false))
+	for _, n := range settings.Networks {
+		actions = append(actions, confirmAction("Remove network: "+n.Name, "network rm", true, []string{"network", "rm", n.Name}, n.Name))
+	}
+	actions = append(actions,
+		action("SQL", "app sql", "app sql", true),
+		action("Run a command", "app exec", "app exec", true),
+		action("Compose", "app compose", "app compose", false),
+	)
+	if app.Catalog != "" {
+		actions = append(actions, action("Update", "app update", "app update", true))
+	}
+	return append(actions, dangerAction("Remove app", "app rm", "app rm"))
 }
 
 func (m *model) serverActions() []detailAction {
 	s, ok := m.serverNamed(m.selectedServer)
 	if !ok {
 		return []detailAction{
-			act("Add server", "server add", "server add", false),
+			action("Create server", "server create", "server create", true),
+			action("Add server", "server add", "server add", false),
 		}
 	}
 	switch m.serverTab {
+	case serverTopSubTab:
+		return []detailAction{action("Watch live", "top --watch", "top --watch", false)}
+	case serverHistorySubTab:
+		return []detailAction{action("Full history", "history", "history", false)}
 	case serverAccessSubTab:
-		actions := []detailAction{act("Add key", "key add", "key add", false)}
-		accessEntry, accessLoaded := m.srvAccess[m.selectedServer]
-		if accessLoaded && accessEntry.loaded {
-			for _, k := range accessEntry.value.Keys {
-				target := k.Name
-				hint := k.Fingerprint
-				if target == "" {
-					target = k.Fingerprint
-					hint = "unnamed"
-				}
-				if target == "" {
-					continue
-				}
-				actions = append(actions, actConfirm("Remove key: "+target, hint, true, []string{"key", "rm", target}, target))
-			}
-		}
-		actions = append(actions, act("Add alert", "alert add", "alert add", false))
-		if accessLoaded && accessEntry.loaded {
-			for i, label := range accessEntry.value.Alerts {
-				index := strconv.Itoa(i + 1)
-				target := label
-				if target == "" {
-					target = index
-				}
-				actions = append(actions, actConfirm("Remove alert: "+target, "#"+index, true, []string{"alert", "rm", index}, target))
-			}
-		}
-		actions = append(actions, act("Add registry", "registry add", "registry add", false))
-		if accessLoaded && accessEntry.loaded {
-			for _, r := range accessEntry.value.Registries {
-				hint := "registry rm"
-				if r.User != "" {
-					hint = r.User
-				}
-				actions = append(actions, actConfirm("Remove registry: "+r.Registry, hint, true, []string{"registry", "rm", r.Registry}, r.Registry))
-			}
-		}
-		return actions
+		return m.serverAccessActions()
 	case serverSettingsSubTab:
 		return []detailAction{
-			act("Set bucket", "backup set --bucket", "backup set", true),
-			act("Confirm key", "backup confirm", "backup confirm", true),
-			act("New key", "backup set --new-key", "backup set --new-key", true),
-			act("Update", "server update", "server update", true),
-			actDanger("Remove server", "server rm", "server rm"),
-			actDanger("Force remove server", "Forget even if apps still run or server is gone", "server rm --force"),
+			action("Set bucket", "backup set --bucket", "backup set", true),
+			action("Confirm key", "backup confirm", "backup confirm", true),
+			action("New key", "backup set --new-key", "backup set --new-key", true),
+			action("Update", "server update", "server update", true),
+			dangerAction("Remove server", "server rm", "server rm"),
+			dangerAction("Force remove server", "Forget even if apps still run or server is gone", "server rm --force"),
 		}
 	default:
-		cloudAct := act("Connect cloud", "cloud connect", "cloud connect", true)
+		cloudAct := action("Connect cloud", "cloud connect", "cloud connect", true)
 		if s.answered && s.err == nil && s.status.Cloud {
-			cloudAct = act("Disconnect cloud", "cloud disconnect", "cloud disconnect", true)
+			cloudAct = dangerAction("Disconnect cloud", "cloud disconnect", "cloud disconnect")
 		}
 		return []detailAction{
-			act("Secure", "server secure", "server secure", true),
+			action("Secure", "server secure", "server secure", true),
 			cloudAct,
-			act("Add server", "server add", "server add", false),
+			action("Create server", "server create", "server create", true),
+			action("Add server", "server add", "server add", false),
 		}
 	}
+}
+
+func (m *model) serverAccessActions() []detailAction {
+	var access state.ServerAccess
+	if entry, ok := m.serverAccess[m.selectedServer]; ok && entry.loaded {
+		access = entry.value
+	}
+	actions := []detailAction{action("Add key", "key add", "key add", false)}
+	for _, k := range access.Keys {
+		target, hint := k.Name, k.Fingerprint
+		if target == "" {
+			target, hint = k.Fingerprint, "unnamed"
+		}
+		if target == "" {
+			continue
+		}
+		actions = append(actions, confirmAction("Remove key: "+target, hint, true, []string{"key", "rm", target}, target))
+	}
+	actions = append(actions, action("Add alert", "alert add", "alert add", false))
+	for i, label := range access.Alerts {
+		index := strconv.Itoa(i + 1)
+		target := cmp.Or(label, index)
+		actions = append(actions, confirmAction("Remove alert: "+target, "#"+index, true, []string{"alert", "rm", index}, target))
+	}
+	actions = append(actions, action("Add registry", "registry add", "registry add", false))
+	for _, r := range access.Registries {
+		hint := cmp.Or(r.User, "registry rm")
+		actions = append(actions, confirmAction("Remove registry: "+r.Registry, hint, true, []string{"registry", "rm", r.Registry}, r.Registry))
+	}
+	return actions
 }
 
 func (m *model) backupActions() []detailAction {
 	actions := []detailAction{
 		{
+			key:   "backup-filter",
 			label: "Filter: " + m.backupFilterName(),
 			hint:  "All / Your S3 / Cloud (locked)",
 			run:   func(m *model) tea.Cmd { return m.cycleBackupFilter() },
@@ -320,9 +391,9 @@ func (m *model) backupActions() []detailAction {
 		return actions
 	}
 	return append(actions,
-		act("Back up", "backup add", "backup add", true),
-		act("Restore", "backup restore", "backup restore", true),
-		act("Download", "backup download", "backup download", true),
+		action("Back up", "backup add", "backup add", true),
+		action("Restore", "backup restore", "backup restore", true),
+		action("Download", "backup download", "backup download", true),
 	)
 }
 
@@ -334,21 +405,18 @@ func (m *model) catalogActions() []detailAction {
 	actions := make([]detailAction, 0, len(entries))
 	for _, entry := range entries {
 		name := entry.Name
-		title := entry.Title
-		if title == "" {
-			title = name
+		title := cmp.Or(entry.Title, name)
+		var parts []string
+		if entry.Category != "" {
+			parts = append(parts, entry.Category)
 		}
-		hint := entry.Category
 		if entry.Pitch != "" {
-			if hint != "" {
-				hint += " · " + entry.Pitch
-			} else {
-				hint = entry.Pitch
-			}
+			parts = append(parts, entry.Pitch)
 		}
 		actions = append(actions, detailAction{
+			key:   "catalog:" + name,
 			label: title,
-			hint:  hint,
+			hint:  strings.Join(parts, " · "),
 			run: func(m *model) tea.Cmd {
 				return m.runAction("app deploy --catalog "+name+" --app "+name, true)
 			},
@@ -358,7 +426,7 @@ func (m *model) catalogActions() []detailAction {
 }
 
 func (m *model) selectedCloudServer() (state.CloudServerView, bool) {
-	if m.selectedCloud == "" {
+	if m.selectedCloud == "" || strings.HasPrefix(m.selectedCloud, "@") {
 		return state.CloudServerView{}, false
 	}
 	for _, s := range m.cloud.Servers {
@@ -379,81 +447,77 @@ func (m *model) selectedCloudServer() (state.CloudServerView, bool) {
 }
 
 func (m *model) cloudActions() []detailAction {
+	switch m.selectedCloud {
+	case "@status":
+		return m.cloudStatusActions()
+	case "@heartbeats":
+		return m.cloudHeartbeatActions()
+	}
 	openBackups := detailAction{
 		label: "Open Backups",
 		hint:  "view & restore in Backups tab",
 		run: func(m *model) tea.Cmd {
-			m.tab = backupsTab
-			m.focusDetail = false
-			m.actionIdx = 0
-			return m.askTabData()
+			return m.selectTab(backupsTab)
 		},
 	}
 	if srv, ok := m.selectedCloudServer(); ok {
-		name := srv.Name
-		actions := []detailAction{
-			{
-				label: "Open server",
-				hint:  "Servers tab",
-				run: func(m *model) tea.Cmd {
-					m.tab = serversTab
-					m.selectedServer = name
-					m.serverTab = serverOverviewSubTab
-					m.focusDetail = false
-					m.actionIdx = 0
-					return m.askSelectedDetail()
-				},
-			},
-		}
-		if srv.Cloud {
-			actions = append(actions, actDanger("Disconnect", "cloud disconnect --server "+name, "cloud disconnect --server "+name))
-		} else {
-			actions = append(actions, act("Connect", "cloud connect --server "+name, "cloud connect --server "+name, true))
-		}
-		return append(actions, openBackups)
+		return m.cloudServerActions(srv, openBackups)
 	}
+	billing := action("Billing", build.Name+" cloud billing", "cloud billing", false)
 	if !m.cloud.SignedIn {
-		connect := act("Connect server", "cloud connect", "cloud connect", true)
+		connect := action("Connect server", "cloud connect", "cloud connect", true)
 		if len(m.cloud.Servers) > 0 {
 			name := m.cloud.Servers[0].Name
-			connect = act("Connect "+name, "cloud connect --server "+name, "cloud connect --server "+name, true)
+			connect = action("Connect "+name, "cloud connect --server "+name, "cloud connect --server "+name, true)
 		}
-		return []detailAction{
-			connect,
-			{
-				label: "Billing",
-				hint:  build.Name + " cloud billing",
-				run:   (*model).openCloudBilling,
-			},
-		}
+		return []detailAction{connect, billing}
 	}
 	return []detailAction{
-		{
-			label: "Billing",
-			hint:  build.Name + " cloud billing",
-			run:   (*model).openCloudBilling,
-		},
+		billing,
 		openBackups,
-		actDanger("Sign out", "cloud logout", "cloud logout"),
+		dangerAction("Sign out", "cloud logout", "cloud logout"),
 	}
 }
 
-func (m *model) openCloudBilling() tea.Cmd {
-	if _, ok := runner.Match(m.cli.Commands, []string{"cloud", "billing"}); ok {
-		return m.runAction("cloud billing", false)
-	}
-	if strings.HasPrefix(m.cloud.Billing, "https://") {
-		if err := launchBrowser(m.cloud.Billing); err != nil {
-			m.message = "Open it in your browser: " + m.cloud.Billing
-			return nil
+func (m *model) cloudStatusActions() []detailAction {
+	actions := []detailAction{action("Add status page", "cloud status add", "cloud status add", true)}
+	for _, p := range m.cloud.StatusPages {
+		if p.Slug == "" {
+			continue
 		}
-		m.message = terminal.Done("Opened " + m.cloud.Billing)
-		return nil
+		actions = append(actions, confirmAction("Remove: "+p.Slug, "cloud status rm", true, []string{"cloud", "status", "rm", p.Slug}, p.Slug))
 	}
-	if m.cloud.Billing != "" {
-		m.message = terminal.Muted.Render("Billing: " + m.cloud.Billing)
-		return nil
+	return actions
+}
+
+func (m *model) cloudHeartbeatActions() []detailAction {
+	actions := []detailAction{action("Add heartbeat", "cloud heartbeat add", "cloud heartbeat add", true)}
+	for _, hb := range m.cloud.Heartbeats {
+		if hb.Name == "" {
+			continue
+		}
+		actions = append(actions, confirmAction("Remove: "+hb.Name, "cloud heartbeat rm", true, []string{"cloud", "heartbeat", "rm", hb.Name}, hb.Name))
 	}
-	m.message = terminal.Muted.Render("Billing is managed in " + build.Name + " cloud")
-	return nil
+	return actions
+}
+
+func (m *model) cloudServerActions(srv state.CloudServerView, openBackups detailAction) []detailAction {
+	name := srv.Name
+	actions := []detailAction{
+		{
+			label: "Open server",
+			hint:  "Servers tab",
+			run: func(m *model) tea.Cmd {
+				m.selectedServer = name
+				m.serverTab = serverOverviewSubTab
+				return m.selectTab(serversTab)
+			},
+		},
+	}
+	if srv.Cloud {
+		actions = append(actions, dangerAction("Disconnect", "cloud disconnect --server "+name, "cloud disconnect --server "+name))
+	} else {
+		actions = append(actions, action("Connect", "cloud connect --server "+name, "cloud connect --server "+name, true))
+	}
+	return append(actions, openBackups)
 }

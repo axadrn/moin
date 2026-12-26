@@ -18,8 +18,10 @@ import (
 	"syscall"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/netutil"
 	"github.com/axadrn/moin/internal/report"
 )
 
@@ -52,7 +54,11 @@ func noRedirects(*http.Request, []*http.Request) error { return http.ErrUseLastR
 
 func NewSender(control func(network, address string, conn syscall.RawConn) error) *Sender {
 	dialer := &net.Dialer{Timeout: 5 * time.Second, Control: control}
-	transport := &http.Transport{DialContext: dialer.DialContext, TLSHandshakeTimeout: 5 * time.Second}
+	transport := &http.Transport{
+		DialContext:         dialer.DialContext,
+		TLSHandshakeTimeout: 5 * time.Second,
+		DisableKeepAlives:   true,
+	}
 	return &Sender{client: &http.Client{Timeout: 10 * time.Second, Transport: transport, CheckRedirect: noRedirects}, dialer: dialer}
 }
 
@@ -79,14 +85,10 @@ func checkTelegramToken(token string) error {
 }
 
 func checkURL(address string) error {
-	parsed, err := url.Parse(address)
-	if err != nil || parsed.Host == "" {
-		return errors.New("the alert url is not a valid URL")
+	if err := netutil.CheckHTTPSOrLocalhost(address); err != nil {
+		return fmt.Errorf("the alert url %w", err)
 	}
-	if parsed.Scheme == "https" || parsed.Scheme == "http" && report.PlainHTTP(parsed.Hostname()) {
-		return nil
-	}
-	return errors.New("the alert url must start with https:// (http:// only to this machine)")
+	return nil
 }
 
 func Send(ctx context.Context, d Destination, m Message) error {
@@ -100,22 +102,22 @@ func (s *Sender) Send(ctx context.Context, d Destination, m Message) error {
 	switch d.Kind {
 	case "telegram":
 		body := map[string]any{"chat_id": d.ChatID, "text": telegramText(m), "parse_mode": "HTML", "disable_web_page_preview": true}
-		return post(ctx, s.client, telegramAPI+"/bot"+d.Token+"/sendMessage", body, d.Token, "")
+		return post(ctx, s.client, telegramAPI+"/bot"+d.Token+"/sendMessage", body, d.Token, "", true)
 	case "slack":
-		return post(ctx, s.client, d.URL, map[string]any{"text": slackText(m)}, d.URL, "")
+		return post(ctx, s.client, d.URL, map[string]any{"text": slackText(m)}, d.URL, "", false)
 	case "discord":
 		body := map[string]any{"content": discordText(m), "allowed_mentions": map[string]any{"parse": []string{}}}
-		return post(ctx, s.client, d.URL, body, d.URL, "")
+		return post(ctx, s.client, d.URL, body, d.URL, "", false)
 	case "email":
 		if err := s.sendEmail(ctx, d, m); err != nil {
 			return errors.New(scrub(err.Error(), d.Password))
 		}
 		return nil
 	}
-	return post(ctx, s.client, d.URL, m, d.URL, d.Secret)
+	return post(ctx, s.client, d.URL, m, d.URL, d.Secret, false)
 }
 
-func post(ctx context.Context, client *http.Client, address string, body any, secret, signWith string) error {
+func post(ctx context.Context, client *http.Client, address string, body any, secret, signWith string, echoBody bool) error {
 	var buffer bytes.Buffer
 	encoder := json.NewEncoder(&buffer)
 	encoder.SetEscapeHTML(false)
@@ -135,12 +137,20 @@ func post(ctx context.Context, client *http.Client, address string, body any, se
 	}
 	response, err := client.Do(request)
 	if err != nil {
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) && urlErr.Err != nil {
+			err = urlErr.Err
+		}
 		return errors.New(scrub(err.Error(), secret))
 	}
 	defer response.Body.Close()
 	if response.StatusCode >= 200 && response.StatusCode < 300 {
 		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 64<<10))
 		return nil
+	}
+	if !echoBody {
+		_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 64<<10))
+		return fmt.Errorf("HTTP %d", response.StatusCode)
 	}
 	answer, _ := io.ReadAll(io.LimitReader(response.Body, 200))
 	message := fmt.Sprintf("HTTP %d", response.StatusCode)
@@ -157,16 +167,58 @@ func scrub(text, secret string) string {
 	return strings.ReplaceAll(text, secret, "…")
 }
 
-func heading(m Message) string {
-	if m.OK {
-		return "🟢 " + m.Title
+const (
+	maxTitleRunes    = 200
+	maxTextRunes     = 1500
+	maxTelegramRunes = 4095
+	maxDiscordRunes  = 1999
+)
+
+func clipRunes(text string, limit int) string {
+	if limit <= 0 || utf8.RuneCountInString(text) <= limit {
+		return text
 	}
-	return "🔴 " + m.Title
+	runes := []rune(text)
+	if limit == 1 {
+		return "…"
+	}
+	return string(runes[:limit-1]) + "…"
+}
+
+func clipEscaped(raw string, limit int, escape func(string) string) string {
+	escaped := escape(raw)
+	if utf8.RuneCountInString(escaped) <= limit {
+		return escaped
+	}
+	if limit <= 1 {
+		return ""
+	}
+	var out strings.Builder
+	used := 0
+	for _, r := range raw {
+		piece := escape(string(r))
+		n := utf8.RuneCountInString(piece)
+		if used+n > limit-1 {
+			out.WriteRune('…')
+			break
+		}
+		out.WriteString(piece)
+		used += n
+	}
+	return out.String()
+}
+
+func heading(m Message) string {
+	title := clipRunes(m.Title, maxTitleRunes)
+	if m.OK {
+		return "🟢 " + title
+	}
+	return "🔴 " + title
 }
 
 func lines(m Message) []string {
 	var out []string
-	for line := range strings.SplitSeq(strings.TrimSpace(m.Text), "\n") {
+	for line := range strings.SplitSeq(clipRunes(strings.TrimSpace(m.Text), maxTextRunes), "\n") {
 		if line = strings.TrimSpace(line); line != "" {
 			out = append(out, line)
 		}
@@ -182,11 +234,13 @@ func lines(m Message) []string {
 }
 
 func telegramText(m Message) string {
-	out := []string{"<b>" + html.EscapeString(heading(m)) + "</b>"}
-	for _, line := range lines(m) {
-		out = append(out, html.EscapeString(line))
+	head := "<b>" + html.EscapeString(heading(m)) + "</b>"
+	body := lines(m)
+	if len(body) == 0 {
+		return head
 	}
-	return strings.Join(out, "\n")
+	budget := maxTelegramRunes - utf8.RuneCountInString(head) - 1
+	return head + "\n" + clipEscaped(strings.Join(body, "\n"), budget, html.EscapeString)
 }
 
 func slackText(m Message) string {
@@ -200,9 +254,11 @@ func slackText(m Message) string {
 
 func discordText(m Message) string {
 	escape := strings.NewReplacer(`\`, `\\`, "*", `\*`, "_", `\_`, "~", `\~`, "`", "\\`", "|", `\|`).Replace
-	out := []string{"**" + escape(heading(m)) + "**"}
-	for _, line := range lines(m) {
-		out = append(out, escape(line))
+	head := "**" + escape(heading(m)) + "**"
+	body := lines(m)
+	if len(body) == 0 {
+		return head
 	}
-	return strings.Join(out, "\n")
+	budget := maxDiscordRunes - utf8.RuneCountInString(head) - 1
+	return head + "\n" + clipEscaped(strings.Join(body, "\n"), budget, escape)
 }

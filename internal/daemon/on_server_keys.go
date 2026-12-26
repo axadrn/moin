@@ -1,0 +1,175 @@
+package daemon
+
+import (
+	"cmp"
+	"crypto/rsa"
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+
+	"golang.org/x/crypto/ssh"
+
+	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/protocol"
+)
+
+var authorizedKeys = "/root/.ssh/authorized_keys"
+
+type Key struct {
+	Type        string `json:"type"`
+	Name        string `json:"name"`
+	Fingerprint string `json:"fingerprint"`
+	line        string
+}
+
+var errNotAKey = errors.New("that is not a public SSH key: pass the .pub file, like ~/.ssh/id_ed25519.pub")
+
+func PlainKey(text string) (Key, error) {
+	text = strings.TrimRight(strings.TrimLeft(text, " \t"), " \t\r\n")
+	pub, comment, _, _, err := ssh.ParseAuthorizedKey([]byte(text))
+	if err != nil {
+		return Key{}, errNotAKey
+	}
+	_, certificate := pub.(*ssh.Certificate)
+	if crypto, ok := pub.(ssh.CryptoPublicKey); ok {
+		if rsaKey, ok := crypto.CryptoPublicKey().(*rsa.PublicKey); ok && rsaKey.N.BitLen() < 1024 {
+			return Key{}, errNotAKey
+		}
+	}
+	line := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(pub)))
+	plain := text == line || strings.HasPrefix(text, line+" ")
+	if certificate || pub.Type() == ssh.InsecureKeyAlgoDSA || !plain || strings.ContainsAny(text, "\r\n") {
+		return Key{}, errNotAKey
+	}
+	return Key{Type: pub.Type(), Name: comment, Fingerprint: ssh.FingerprintSHA256(pub), line: line}, nil
+}
+
+func keyOf(line string) (Key, bool) {
+	pub, comment, _, _, err := ssh.ParseAuthorizedKey([]byte(line))
+	if err != nil {
+		return Key{}, false
+	}
+	return Key{Type: pub.Type(), Name: comment, Fingerprint: ssh.FingerprintSHA256(pub), line: line}, true
+}
+
+func keyIs(key Key, match string) bool {
+	if strings.HasPrefix(match, "SHA256:") {
+		return key.Fingerprint == match
+	}
+	return match != "" && key.Name == match
+}
+
+func lockKeys() (unlock func(), err error) {
+	return fileLock(authorizedKeys + ".lock")
+}
+
+func KeysOnServer() ([]Key, error) {
+	_, keys, err := readKeyLines()
+	if err != nil {
+		return nil, err
+	}
+	return append([]Key{}, keys...), nil
+}
+
+func AddKeyOnServer(text, name string) (Key, error) {
+	if err := protocol.CheckName(name); err != nil {
+		return Key{}, err
+	}
+	key, err := PlainKey(text)
+	if err != nil {
+		return Key{}, err
+	}
+	unlock, err := lockKeys()
+	if err != nil {
+		return Key{}, err
+	}
+	defer unlock()
+	body, err := os.ReadFile(authorizedKeys)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return Key{}, err
+	}
+	for each := range strings.Lines(string(body)) {
+		old, ok := keyOf(each)
+		switch {
+		case ok && old.Fingerprint == key.Fingerprint:
+			return Key{}, fmt.Errorf("the key %s is there already, as %s", key.Fingerprint, cmp.Or(old.Name, "unknown"))
+		case ok && old.Name == name:
+			return Key{}, fmt.Errorf("the name %s is taken by the key %s: pick another with --name", name, old.Fingerprint)
+		}
+	}
+	kept := string(body)
+	if kept != "" && !strings.HasSuffix(kept, "\n") {
+		kept += "\n"
+	}
+	key.Name = name
+	return key, writeWhole(authorizedKeys, []byte(kept+key.line+" "+name+"\n"))
+}
+
+func readKeyLines() (lines []string, keys []Key, err error) {
+	body, err := os.ReadFile(authorizedKeys)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return nil, nil, err
+	}
+	lines = slices.Collect(strings.Lines(string(body)))
+	for _, each := range lines {
+		if key, ok := keyOf(each); ok {
+			keys = append(keys, key)
+		}
+	}
+	return lines, keys, nil
+}
+
+func FindKey(keys []Key, match, server, how string) (Key, error) {
+	var found []Key
+	for _, key := range keys {
+		same := func(other Key) bool { return other.Fingerprint == key.Fingerprint }
+		if keyIs(key, match) && !slices.ContainsFunc(found, same) {
+			found = append(found, key)
+		}
+	}
+	switch len(found) {
+	case 1:
+		return found[0], nil
+	case 0:
+		return Key{}, fmt.Errorf("%s has no key %q: see them with `%s key --server %s`", server, match, build.Name, server)
+	}
+	var each []string
+	for _, key := range found {
+		each = append(each, key.Type+" "+key.Fingerprint)
+	}
+	return Key{}, fmt.Errorf("%d keys are called %s: %s. Pick the one you mean by its fingerprint: `%s key %s --server %s`", len(found), match, strings.Join(each, ", "), build.Name, how, server)
+}
+
+func RemoveKeyOnServer(match string) (Key, error) {
+	unlock, err := lockKeys()
+	if err != nil {
+		return Key{}, err
+	}
+	defer unlock()
+	lines, keys, err := readKeyLines()
+	if err != nil {
+		return Key{}, err
+	}
+	key, err := FindKey(keys, match, "<server>", "rm <fingerprint>")
+	if err != nil {
+		return Key{}, err
+	}
+	var kept strings.Builder
+	left := false
+	for _, each := range lines {
+		other, ok := keyOf(each)
+		if ok && other.Fingerprint == key.Fingerprint {
+			continue
+		}
+		if _, err := PlainKey(each); err == nil {
+			left = true
+		}
+		kept.WriteString(each)
+	}
+	if !left {
+		return Key{}, fmt.Errorf("%s is root's last plain key: without it nobody may be able to log in. Add another first: `%s key add <file.pub> --name <person> --server <server>`", cmp.Or(key.Name, key.Fingerprint), build.Name)
+	}
+	return key, writeWhole(authorizedKeys, []byte(kept.String()))
+}

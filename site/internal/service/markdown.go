@@ -35,6 +35,7 @@ func NewParser() *Parser {
 		),
 		goldmark.WithParserOptions(
 			parser.WithAutoHeadingID(),
+			parser.WithASTTransformers(util.Prioritized(tableLabelTransformer{}, 100)),
 		),
 		goldmark.WithRendererOptions(
 			goldmarkhtml.WithHardWraps(),
@@ -65,37 +66,25 @@ func (p *Parser) ParseParts(sources [][]byte) ([][]byte, error) {
 func (p *Parser) ParseWithFrontmatter(source []byte) (content []byte, meta map[string]any, err error) {
 	context := parser.NewContext()
 	var buf bytes.Buffer
-
-	err = p.md.Convert(source, &buf, parser.WithContext(context))
-	if err != nil {
+	if err = p.md.Convert(source, &buf, parser.WithContext(context)); err != nil {
 		return nil, nil, err
 	}
-
-	data := frontmatter.Get(context)
-	if data == nil {
-		meta = make(map[string]any)
-	} else {
-		err = data.Decode(&meta)
-		if err != nil {
-			meta = make(map[string]any)
-		}
-	}
-
-	return buf.Bytes(), meta, nil
+	return buf.Bytes(), decodeFrontmatter(context), nil
 }
 
 func (p *Parser) ExtractFrontmatter(source []byte) map[string]any {
 	context := parser.NewContext()
 	p.md.Parser().Parse(text.NewReader(source), parser.WithContext(context))
+	return decodeFrontmatter(context)
+}
 
-	data := frontmatter.Get(context)
+func decodeFrontmatter(ctx parser.Context) map[string]any {
+	data := frontmatter.Get(ctx)
 	if data == nil {
 		return make(map[string]any)
 	}
-
 	var meta map[string]any
-	err := data.Decode(&meta)
-	if err != nil {
+	if err := data.Decode(&meta); err != nil {
 		return make(map[string]any)
 	}
 	return meta
@@ -143,30 +132,31 @@ func (p *Parser) ExtractHeadings(source []byte) []model.DocHeading {
 }
 
 func extractNodeText(node ast.Node, source []byte) string {
-	var textBuf bytes.Buffer
+	var buf bytes.Buffer
+	writeNodeText(&buf, node, source)
+	return buf.String()
+}
 
-	var walk func(ast.Node)
-	walk = func(current ast.Node) {
-		for child := current.FirstChild(); child != nil; child = child.NextSibling() {
-			if textNode, ok := child.(*ast.Text); ok {
-				textBuf.Write(textNode.Segment.Value(source))
-				continue
-			}
-			walk(child)
+func writeNodeText(buf *bytes.Buffer, node ast.Node, source []byte) {
+	for child := node.FirstChild(); child != nil; child = child.NextSibling() {
+		if textNode, ok := child.(*ast.Text); ok {
+			buf.Write(textNode.Segment.Value(source))
+			continue
 		}
+		if strNode, ok := child.(*ast.String); ok {
+			buf.Write(strNode.Value)
+			continue
+		}
+		writeNodeText(buf, child, source)
 	}
-
-	walk(node)
-
-	return textBuf.String()
 }
 
 var kindCode = ast.NewNodeKind("Code")
 
 type codeNode struct {
 	ast.BaseBlock
+	id   string
 	code string
-	n    int
 }
 
 func (n *codeNode) Kind() ast.NodeKind { return kindCode }
@@ -177,7 +167,7 @@ func (n *codeNode) Dump(source []byte, level int) {
 
 type codeTransformer struct{}
 
-func (codeTransformer) Transform(doc *ast.Document, reader text.Reader, _ parser.Context) {
+func (codeTransformer) Transform(doc *ast.Document, reader text.Reader, pc parser.Context) {
 	source := reader.Source()
 	var blocks []*ast.FencedCodeBlock
 	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -192,7 +182,11 @@ func (codeTransformer) Transform(doc *ast.Document, reader text.Reader, _ parser
 			line := block.Lines().At(i)
 			body.Write(line.Value(source))
 		}
-		node := &codeNode{code: strings.TrimRight(body.String(), "\n"), n: n + 1}
+		id := fmt.Sprintf("code-%d", n+1)
+		if pc != nil && pc.IDs() != nil {
+			id = string(pc.IDs().Generate([]byte("code"), kindCode))
+		}
+		node := &codeNode{id: id, code: strings.TrimRight(body.String(), "\n")}
 		block.Parent().ReplaceChild(block.Parent(), block, node)
 	}
 }
@@ -205,7 +199,7 @@ func (codeRenderer) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 			return ast.WalkContinue, nil
 		}
 		node := n.(*codeNode)
-		code := components.Code(components.CodeProps{ID: fmt.Sprintf("code-%d", node.n), Text: node.code})
+		code := components.Code(components.CodeProps{ID: node.id, Text: node.code})
 		return ast.WalkSkipChildren, code.Render(context.Background(), w)
 	})
 }
@@ -234,10 +228,58 @@ type scrollTables struct{}
 func (scrollTables) RegisterFuncs(reg renderer.NodeRendererFuncRegisterer) {
 	reg.Register(east.KindTable, func(w util.BufWriter, _ []byte, _ ast.Node, entering bool) (ast.WalkStatus, error) {
 		if entering {
-			_, _ = w.WriteString("<div class=\"moin-scroll\"><table>\n")
+			_, _ = w.WriteString("<div class=\"moin-table-wrap\"><table class=\"moin-table\">\n")
 		} else {
 			_, _ = w.WriteString("</table></div>\n")
 		}
 		return ast.WalkContinue, nil
 	})
+}
+
+type tableLabelTransformer struct{}
+
+func (tableLabelTransformer) Transform(doc *ast.Document, reader text.Reader, _ parser.Context) {
+	source := reader.Source()
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if !entering {
+			return ast.WalkContinue, nil
+		}
+		table, ok := n.(*east.Table)
+		if !ok {
+			return ast.WalkContinue, nil
+		}
+		stampTableLabels(table, source)
+		return ast.WalkSkipChildren, nil
+	})
+}
+
+func stampTableLabels(table *east.Table, source []byte) {
+	var headers []string
+	for row := table.FirstChild(); row != nil; row = row.NextSibling() {
+		if header, ok := row.(*east.TableHeader); ok {
+			headers = tableRowLabels(header, source)
+			continue
+		}
+		if bodyRow, ok := row.(*east.TableRow); ok {
+			applyRowLabels(bodyRow, headers)
+		}
+	}
+}
+
+func tableRowLabels(header *east.TableHeader, source []byte) []string {
+	var labels []string
+	for cell := header.FirstChild(); cell != nil; cell = cell.NextSibling() {
+		labels = append(labels, strings.TrimSpace(extractNodeText(cell, source)))
+	}
+	return labels
+}
+
+func applyRowLabels(row *east.TableRow, labels []string) {
+	index := 0
+	for cell := row.FirstChild(); cell != nil; cell = cell.NextSibling() {
+		if index < len(labels) && labels[index] != "" {
+			cell.SetAttributeString("data-label", labels[index])
+		}
+		index++
+	}
 }

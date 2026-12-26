@@ -3,6 +3,8 @@ package daemon
 import (
 	"net"
 	"net/netip"
+
+	"github.com/axadrn/moin/internal/netutil"
 )
 
 func publicAddresses() []string {
@@ -18,17 +20,9 @@ func publicAddresses() []string {
 			continue
 		}
 		address, ok := netip.AddrFromSlice(local.IP)
-		if ok && isPublic(address.Unmap()) {
+		if ok && netutil.IsPublicIP(address) {
 			addresses = append(addresses, address.Unmap().String())
 		}
 	}
 	return addresses
-}
-
-func isPublic(address netip.Addr) bool {
-	return address.IsGlobalUnicast() && !address.IsPrivate() && !address.IsLoopback() && !isCGNAT(address)
-}
-
-func isCGNAT(address netip.Addr) bool {
-	return netip.MustParsePrefix("100.64.0.0/10").Contains(address)
 }

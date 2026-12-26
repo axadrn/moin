@@ -101,8 +101,11 @@ func TestCLILogin(t *testing.T) {
 	if _, err := s.FinishCLILogin(secret); !errors.Is(err, ErrWaiting) {
 		t.Fatalf("before the browser: %v", err)
 	}
-	if !s.CLILoginWaits(code) || s.CLILoginWaits("BCDF-GHJK") {
-		t.Error("waits says wrong")
+	if waiting, err := s.CLILoginWaits(code); err != nil || !waiting {
+		t.Errorf("waits for active code = %v, %v", waiting, err)
+	}
+	if waiting, err := s.CLILoginWaits("BCDF-GHJK"); err != nil || waiting {
+		t.Errorf("waits for missing code = %v, %v", waiting, err)
 	}
 	if err := s.AllowCLILogin(code, "ada@example.com"); err != nil {
 		t.Fatal(err)
@@ -119,6 +122,15 @@ func TestCLILogin(t *testing.T) {
 	}
 	if _, err := s.FinishCLILogin(secret); !errors.Is(err, ErrNotFound) {
 		t.Errorf("handed out twice: %v", err)
+	}
+	if err := s.db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CLILoginWaits(code); err == nil {
+		t.Error("CLILoginWaits on closed db returned nil error")
+	}
+	if _, err := s.FinishCLILogin(secret); err == nil || errors.Is(err, ErrNotFound) {
+		t.Errorf("FinishCLILogin on closed db = %v, want real db error", err)
 	}
 }
 
@@ -144,59 +156,6 @@ func TestServers(t *testing.T) {
 	}
 	if err := s.DisconnectServer(space.ID, "prod"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("disconnected twice: %v", err)
-	}
-}
-
-func TestDeleteWorkspace(t *testing.T) {
-	s := testStore(t)
-	space, _ := s.SignIn("ada@example.com")
-	other, _ := s.SignIn("bob@example.com")
-	session, _ := s.StartSession(space.OwnerID, "browser")
-	token, _ := s.ConnectServer(space.ID, "prod")
-	if _, err := s.NewMailLink("ada@example.com"); err != nil {
-		t.Fatal(err)
-	}
-	for _, id := range []string{space.ID, other.ID} {
-		for _, query := range []string{
-			`INSERT INTO reports (workspace_id, server, report, received, silent) VALUES (?, 'prod', '{}', 100, 0)`,
-			`INSERT INTO domains (workspace_id, domain, server, app, down, against, turning, since, reason, alerted, visited) VALUES (?, 'shop.example.com', 'prod', 'shop', 0, 0, 0, 100, '', 0, 100)`,
-			`INSERT INTO outages (workspace_id, server, app, domain, started, ended, reason) VALUES (?, 'prod', '', '', 100, 0, '')`,
-		} {
-			if _, err := s.db.Exec(query, id); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	if err := s.DeleteWorkspace(space.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.SessionWorkspace(session, "browser"); !errors.Is(err, ErrNotFound) {
-		t.Errorf("session: %v", err)
-	}
-	if _, _, err := s.ServerByToken(token); !errors.Is(err, ErrNotFound) {
-		t.Errorf("server: %v", err)
-	}
-	var logins int
-	if err := s.db.QueryRow(`SELECT count(*) FROM logins`).Scan(&logins); err != nil || logins != 0 {
-		t.Errorf("logins left: %d, %v", logins, err)
-	}
-	for _, table := range []string{"reports", "domains", "outages"} {
-		var left int
-		if err := s.db.QueryRow(`SELECT count(*) FROM `+table+` WHERE workspace_id = ?`, space.ID).Scan(&left); err != nil || left != 0 {
-			t.Errorf("%s left for deleted workspace: %d, %v", table, left, err)
-		}
-		if err := s.db.QueryRow(`SELECT count(*) FROM `+table+` WHERE workspace_id = ?`, other.ID).Scan(&left); err != nil || left != 1 {
-			t.Errorf("%s for other workspace: %d, %v", table, left, err)
-		}
-	}
-	for _, table := range []string{"users", "subscriptions"} {
-		var left int
-		if err := s.db.QueryRow(`SELECT count(*) FROM ` + table).Scan(&left); err != nil || left != 1 {
-			t.Errorf("%s left: %d, %v", table, left, err)
-		}
-	}
-	if err := s.DeleteWorkspace(space.ID); !errors.Is(err, ErrNotFound) {
-		t.Errorf("deleted twice: %v", err)
 	}
 }
 

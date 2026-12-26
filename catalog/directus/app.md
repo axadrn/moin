@@ -11,4 +11,4 @@ login: "Sign in as admin@example.com with the password in ADMIN_PASSWORD, shown 
 logo: https://simpleicons.org (CC0)
 ---
 
-A headless CMS and backend: model your content, get REST and GraphQL APIs, and give your team a clean app to edit it. Everything lives in Postgres.
+Turn your Postgres tables into a clean app for your team to edit data, plus ready-to-use APIs for your website or mobile app. Everything lives in Postgres.

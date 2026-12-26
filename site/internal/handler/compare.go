@@ -14,8 +14,7 @@ func CompareIndex(w http.ResponseWriter, r *http.Request) {
 func Compare(w http.ResponseWriter, r *http.Request) {
 	competitor, ok := model.FindCompetitor(r.PathValue("name"))
 	if !ok {
-		w.WriteHeader(http.StatusNotFound)
-		render(w, r, pages.NotFound())
+		NotFound(w, r)
 		return
 	}
 	render(w, r, pages.Compare(competitor))

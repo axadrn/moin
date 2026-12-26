@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/axadrn/moin/internal/build"
+	"github.com/axadrn/moin/internal/netutil"
 )
 
 const (
@@ -30,8 +31,18 @@ type Visitor struct {
 }
 
 func NewVisitor(atOnce int) *Visitor {
+	dialer := &net.Dialer{Timeout: dialTimeout, Control: RefusePrivate}
 	return &Visitor{
-		client: visitClient(),
+		client: &http.Client{
+			Timeout: visitTimeout,
+			Transport: &http.Transport{
+				DialContext:           dialer.DialContext,
+				DisableKeepAlives:     true,
+				TLSHandshakeTimeout:   handshakeTimeout,
+				ResponseHeaderTimeout: visitTimeout,
+			},
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		},
 		slots:  make(chan struct{}, atOnce),
 		canary: []string{"https://cloudflare.com/", "https://google.com/"},
 	}
@@ -79,8 +90,15 @@ func (v *Visitor) Visit(ctx context.Context, domain string) (code, reason string
 	request.Header.Set("User-Agent", build.Name+"-cloud/"+build.Version)
 	response, err := v.client.Do(request)
 	if err != nil {
-		code, reason := visitFailure(err)
-		return code, reason, 0
+		var urlErr *url.Error
+		switch {
+		case errors.Is(err, errPrivate):
+			return "private", errPrivate.Error(), 0
+		case errors.As(err, &urlErr):
+			return "", clip(urlErr.Err.Error(), maxError), 0
+		default:
+			return "", clip(err.Error(), maxError), 0
+		}
 	}
 	defer response.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(response.Body, 4<<10))
@@ -90,23 +108,7 @@ func (v *Visitor) Visit(ctx context.Context, domain string) (code, reason string
 	return "", "", response.StatusCode
 }
 
-func visitClient() *http.Client {
-	dialer := &net.Dialer{Timeout: dialTimeout, Control: RefusePrivate}
-	return &http.Client{
-		Timeout: visitTimeout,
-		Transport: &http.Transport{
-			DialContext:           dialer.DialContext,
-			DisableKeepAlives:     true,
-			TLSHandshakeTimeout:   handshakeTimeout,
-			ResponseHeaderTimeout: visitTimeout,
-		},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-}
-
 var errPrivate = errors.New("the domain points at a private address")
-
-var sharedNetwork = netip.MustParsePrefix("100.64.0.0/10")
 
 func RefusePrivate(network, address string, _ syscall.RawConn) error {
 	host, _, err := net.SplitHostPort(address)
@@ -117,20 +119,8 @@ func RefusePrivate(network, address string, _ syscall.RawConn) error {
 	if err != nil {
 		return err
 	}
-	ip = ip.Unmap()
-	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified() || ip.IsMulticast() || sharedNetwork.Contains(ip) {
+	if !netutil.IsPublicIP(ip) {
 		return errPrivate
 	}
 	return nil
-}
-
-func visitFailure(err error) (code, reason string) {
-	var urlErr *url.Error
-	switch {
-	case errors.Is(err, errPrivate):
-		return "private", errPrivate.Error()
-	case errors.As(err, &urlErr):
-		return "", clip(urlErr.Err.Error(), maxError)
-	}
-	return "", clip(err.Error(), maxError)
 }

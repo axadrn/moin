@@ -35,7 +35,7 @@ func (h *SEOHandler) Sitemap(w http.ResponseWriter, _ *http.Request) {
 	}
 	pages := []service.SitemapPage{{Path: "/"}, {Path: "/catalog"}, {Path: "/kill-your-saas-subscriptions"}, {Path: "/compare"}, {Path: "/brand"}, {Path: "/roadmap"}, {Path: "/legal/terms"}, {Path: "/legal/privacy"}}
 	for _, page := range docs {
-		pages = append(pages, service.SitemapPage{Path: docSitemapPath(page.Slug)})
+		pages = append(pages, service.SitemapPage{Path: page.URL()})
 	}
 	for _, entry := range h.catalog {
 		pages = append(pages, service.SitemapPage{Path: "/catalog/" + entry.Slug})
@@ -81,7 +81,7 @@ func (h *SEOHandler) LLMs(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprint(w, strings.TrimRight(string(content), "\n"))
 	fmt.Fprint(w, "\n\n## Documentation\n\n")
 	for _, page := range docs {
-		fmt.Fprintf(w, "- [%s](%s/docs/%s.md): %s\n", page.Title, h.baseURL, page.Slug, page.Description)
+		fmt.Fprintf(w, "- [%s](%s%s): %s\n", page.Title, h.baseURL, page.MarkdownURL(), page.Description)
 	}
 	fmt.Fprint(w, "\n## Catalog\n\n")
 	for _, entry := range h.catalog {
@@ -90,18 +90,5 @@ func (h *SEOHandler) LLMs(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprint(w, "\n## Compare\n\n")
 	for _, competitor := range model.Competitors {
 		fmt.Fprintf(w, "- [%s vs %s](%s/compare/%s): %s\n", build.Name, competitor.Name, h.baseURL, competitor.Slug, competitor.Lead)
-	}
-}
-
-func docSitemapPath(slug string) string {
-	switch slug {
-	case "", "introduction":
-		return "/docs"
-	case "basics/introduction":
-		return "/docs/basics"
-	case "guides/introduction":
-		return "/docs/guides"
-	default:
-		return "/docs/" + slug
 	}
 }

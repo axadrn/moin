@@ -7,6 +7,7 @@ if [ -z "${TARGET:-}" ]; then
         exec "$repo/scripts/test-servers.sh" 2 "$repo/scripts/e2e/starters.sh"
     fi
     read -r target computer <<<"$SERVERS"
+    SSH_OPTIONS=${SSH_OPTIONS:-'-o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR'}
     on() {
         local host=$1
         shift
@@ -19,6 +20,9 @@ if [ -z "${TARGET:-}" ]; then
     trap 'rm -f "$binary"' EXIT
     (cd "$repo" && GOOS=linux GOARCH=$arch go build -o "$binary" ./cmd/moin)
     on "$computer" 'cat > /usr/local/bin/moin && chmod 755 /usr/local/bin/moin' <"$binary"
+    go_version=$(curl -fsSL --retry 3 --retry-delay 2 'https://go.dev/VERSION?m=text' | head -n 1)
+    echo "Installing $go_version for linux/$arch on the computer"
+    curl -fsSL --retry 3 --retry-delay 2 "https://dl.google.com/go/$go_version.linux-$arch.tar.gz" | on "$computer" 'tar -C /usr/local -xzf -'
     on "$computer" "ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519 && cat ~/.ssh/id_ed25519.pub" | on "$target" 'cat >> ~/.ssh/authorized_keys'
     on "$computer" 'cat > starters.sh' <"$repo/scripts/e2e/starters.sh"
     set +e
@@ -87,9 +91,11 @@ quiet apt-get install -y git curl unzip build-essential libssl-dev libyaml-dev z
 quiet curl -fsSLo nodesource_setup.sh https://deb.nodesource.com/setup_24.x
 quiet bash nodesource_setup.sh
 quiet apt-get install -y nodejs
-go_version=$(curl -fsSL 'https://go.dev/VERSION?m=text' | head -n 1)
-quiet curl -fsSLo go.tar.gz "https://go.dev/dl/$go_version.linux-$(dpkg --print-architecture).tar.gz"
-quiet tar -C /usr/local -xzf go.tar.gz
+if ! command -v go >/dev/null 2>&1; then
+    go_version=$(curl -fsSL --retry 3 --retry-delay 2 'https://go.dev/VERSION?m=text' | head -n 1)
+    quiet curl -fsSLo go.tar.gz --retry 3 --retry-delay 2 "https://dl.google.com/go/$go_version.linux-$(dpkg --print-architecture).tar.gz"
+    quiet tar -C /usr/local -xzf go.tar.gz
+fi
 quiet gem install rails
 quiet composer global require laravel/installer
 for tool in "git --version" "ruby -v" "rails -v" "php -v" "composer --version" "laravel --version" "python3 --version" "node -v" "go version"; do
@@ -101,14 +107,19 @@ git config --global user.email ada@example.com
 
 server=prod
 step "Your server: moin server add root@$TARGET --name $server, with a bucket of its own"
-ssh-keyscan -t ed25519 "$TARGET" >>~/.ssh/known_hosts 2>/dev/null
+ssh-keyscan -t ed25519 "$TARGET" >>~/.ssh/known_hosts 2>/dev/null || fail "scan SSH host key of $TARGET"
 expect "moin server add root@$TARGET --name $server" "$server runs moin now" moin server add "root@$TARGET" --name "$server" --yes
-ssh "root@$TARGET" 'mkdir -p /root/s3 && cat > /root/s3/s3.json' <<<'{"identities":[{"name":"moin","credentials":[{"accessKey":"e2e-access","secretKey":"e2e-bucket-secret"}],"actions":["Admin","Read","Write","List","Tagging"]}]}'
+ssh "root@$TARGET" 'mkdir -p /root/s3 && cat > /root/s3/s3.json' <<<'{"identities":[{"name":"moin","credentials":[{"accessKey":"e2e-access","secretKey":"e2e-bucket-secret"}],"actions":["Admin","Read","Write","List","Tagging"]}]}' || fail "write s3.json on $server"
 ssh "root@$TARGET" 'docker run -d --name bucket -p 8333:8333 -v /root/s3:/etc/s3 chrislusf/seaweedfs server -s3 -s3.config=/etc/s3/s3.json' >/dev/null 2>&1 || fail "start a bucket on $server"
+bucket_ready=0
 for _ in $(seq 40); do
-    ssh "root@$TARGET" 'echo s3.bucket.create -name backups | docker exec -i bucket weed shell >/dev/null 2>&1; echo s3.bucket.list | docker exec -i bucket weed shell 2>/dev/null' | grep -q backups && break
+    if ssh "root@$TARGET" 'echo s3.bucket.create -name backups | docker exec -i bucket weed shell >/dev/null 2>&1; echo s3.bucket.list | docker exec -i bucket weed shell 2>/dev/null' | grep -q backups; then
+        bucket_ready=1
+        break
+    fi
     sleep 3
 done
+[ "$bucket_ready" = 1 ] || fail "SeaweedFS bucket backups not ready on $server"
 expect "moin backup set --server $server --bucket backups" "$server backs up to backups" sh -c "echo e2e-bucket-secret | moin backup set --server $server --endpoint http://$TARGET:8333 --bucket backups --access-key e2e-access"
 
 run=$(date +%j%H%M)
@@ -135,7 +146,9 @@ keeps() {
     expect "moin backup add --app $app: the backup $backup lies in the bucket" "$backup" moin backup --app "$app" --server "$server"
     git commit -q --allow-empty -m v2
     deploy
-    [ "$(ask "$read" --db "$db")" = 1 ] || fail "the row is still there after the next deploy" "$(ask "$read" --db "$db" 2>&1)"
+    local got
+    got=$(ask "$read" --db "$db") || fail "query $db after next deploy"
+    [ "$got" = 1 ] || fail "the row is still there after the next deploy" "$got"
     pass "the row is still there after the next deploy"
 }
 
@@ -183,7 +196,9 @@ laravel_starter() {
     deploy
     eventually 180 "the welcome page answers" "Laravel" get -f "$url/"
     expect "its assets load over https://" 'https://[^"]*/build/assets/' get -f "$url/"
-    get -f "$url/" | grep -qE '(href|src)="http://' && fail "no asset over http://" "$(get "$url/" | grep -oE '(href|src)="http://[^"]*' | head -5)"
+    local page
+    page=$(get -f "$url/") || fail "fetch $url/ to check asset URLs"
+    grep -qE '(href|src)="http://' <<<"$page" && fail "no asset over http://" "$(grep -oE '(href|src)="http://[^"]*' <<<"$page" | head -5)"
     pass "no asset over http://"
     found /data/database.sqlite
     keeps /data/database.sqlite "CREATE TABLE e2e_marks (n INTEGER); INSERT INTO e2e_marks VALUES (1)" "SELECT count(*) FROM e2e_marks"
@@ -215,8 +230,9 @@ EOF
     deploy
     eventually 180 "the admin's login answers" "csrfmiddlewaretoken" get -f -c "$work/$app.jar" "$url/admin/login/"
     local token code
-    token=$(get -b "$work/$app.jar" -c "$work/$app.jar" "$url/admin/login/" | grep -oE 'name="csrfmiddlewaretoken" value="[^"]+"' | cut -d'"' -f4)
-    code=$(get -o /dev/null -w '%{http_code}' -b "$work/$app.jar" -H "Origin: $url" -H "Referer: $url/admin/login/" --data "csrfmiddlewaretoken=$token&username=ada&password=wrong&next=/admin/" "$url/admin/login/")
+    token=$(get -b "$work/$app.jar" -c "$work/$app.jar" "$url/admin/login/" | grep -oE 'name="csrfmiddlewaretoken" value="[^"]+"' | cut -d'"' -f4) || fail "read Django CSRF token"
+    [ -n "$token" ] || fail "read Django CSRF token"
+    code=$(get -o /dev/null -w '%{http_code}' -b "$work/$app.jar" -H "Origin: $url" -H "Referer: $url/admin/login/" --data "csrfmiddlewaretoken=$token&username=ada&password=wrong&next=/admin/" "$url/admin/login/") || fail "POST Django admin login"
     [ "$code" = 200 ] || fail "a form posts over HTTPS: the admin's login takes it" "POST /admin/login/ answered $code"
     pass "a form posts over HTTPS: the admin's login takes it"
     found /data/db.sqlite3
@@ -241,8 +257,8 @@ sveltekit_starter() {
     deploy
     eventually 180 "the app answers" "<html" get -f "$url/"
     local code
-    code=$(get -o /dev/null -w '%{http_code}' -H "Origin: $url" -H 'Content-Type: application/x-www-form-urlencoded' --data e2e=1 "$url/")
-    [ "$code" != 403 ] || fail "a form posts from its own page: no 403" "POST / answered 403"
+    code=$(get -o /dev/null -w '%{http_code}' -H "Origin: $url" -H 'Content-Type: application/x-www-form-urlencoded' --data e2e=1 "$url/") || fail "POST $url/ failed"
+    [ -n "$code" ] && [ "$code" != 000 ] && [ "$code" != 403 ] || fail "a form posts from its own page: no 403" "POST / answered ${code:-empty}"
     pass "a form posts from its own page: no 403 ($code)"
     found /data/local.db
     keeps /data/local.db "INSERT INTO task (id, title) VALUES ('e2e', 'kept')" "SELECT count(*) FROM task"
@@ -261,7 +277,9 @@ goilerplate_starter() {
         -e 's|^STRIPE_WEBHOOK_SECRET=.*|STRIPE_WEBHOOK_SECRET=whsec_e2e|' \
         -e 's|^\(STRIPE_PRICE_ID_[A-Z_]*\)=.*|\1=price_e2e|' \
         .env.example >.env.production.local
-    git status --porcelain | grep -q . && fail "git ignores .env.production.local" "$(git status --porcelain)"
+    local status_out
+    status_out=$(git status --porcelain) || fail "check git status in $app"
+    [ -z "$status_out" ] || fail "git ignores .env.production.local" "$status_out"
     pass "git ignores .env.production.local"
     expect "moin env set --file .env.production.local" "APP_URL" moin env set --file .env.production.local --app "$app" --server "$server" --yes
     deploy

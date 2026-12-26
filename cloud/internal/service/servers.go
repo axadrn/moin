@@ -3,15 +3,42 @@ package service
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"time"
 )
 
+var ErrTooManyServers = errors.New("too many servers")
+
 func (s *Store) ConnectServer(workspaceID, name string) (string, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	var exists int
+	err = tx.QueryRow(`SELECT 1 FROM servers WHERE workspace_id = ? AND name = ?`, workspaceID, name).Scan(&exists)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", err
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		var count int
+		if err := tx.QueryRow(`SELECT count(*) FROM servers WHERE workspace_id = ?`, workspaceID).Scan(&count); err != nil {
+			return "", err
+		}
+		if count >= maxWorkspaceServers {
+			return "", fmt.Errorf("%w: at most %d servers per workspace", ErrTooManyServers, maxWorkspaceServers)
+		}
+	}
 	token := newToken()
-	_, err := s.db.Exec(`INSERT INTO servers (id, workspace_id, name, token_hash, created) VALUES (?, ?, ?, ?, ?)
+	if _, err := tx.Exec(`INSERT INTO servers (id, workspace_id, name, token_hash, created) VALUES (?, ?, ?, ?, ?)
 		ON CONFLICT (workspace_id, name) DO UPDATE SET token_hash = excluded.token_hash`,
-		newToken(), workspaceID, name, hash(token), time.Now().Unix())
-	return token, err
+		newToken(), workspaceID, name, hash(token), time.Now().Unix()); err != nil {
+		return "", err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", err
+	}
+	return token, nil
 }
 
 func (s *Store) DisconnectServer(workspaceID, name string) error {

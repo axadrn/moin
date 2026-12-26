@@ -2,7 +2,8 @@ package daemon
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -33,7 +34,7 @@ func (a *apps) lockFile(app string) string {
 	return filepath.Join(filepath.Dir(a.dir), "locks", app+".lock")
 }
 
-func (a *apps) lock(app string) func() {
+func (a *apps) lockApp(app string) (func(), error) {
 	a.mu.Lock()
 	lock := a.locks[app]
 	if lock == nil {
@@ -44,13 +45,13 @@ func (a *apps) lock(app string) func() {
 	lock.Lock()
 	unlockFile, err := fileLock(a.lockFile(app))
 	if err != nil {
-		slog.Warn("lock the app across commands", "app", app, "error", err)
-		return lock.Unlock
+		lock.Unlock()
+		return nil, fmt.Errorf("lock %s: %w", app, err)
 	}
 	return func() {
 		unlockFile()
 		lock.Unlock()
-	}
+	}, nil
 }
 
 func (a *apps) appDir(app string) string { return filepath.Join(a.dir, app) }
@@ -63,43 +64,84 @@ func (a *apps) deployDir(app string, number int) string {
 	return filepath.Join(a.deploysDir(app), strconv.Itoa(number))
 }
 
+func (a *apps) currentDeploy(app string) (int, error) {
+	state, err := a.load(app)
+	if err != nil {
+		return 0, fmt.Errorf("read %s app state: %w", app, err)
+	}
+	return state.Current, nil
+}
+
 func (a *apps) current(app string) int {
-	state, _ := a.load(app)
-	return state.Current
+	current, err := a.currentDeploy(app)
+	if err != nil {
+		slog.Warn("read app state", "app", app, "error", err)
+	}
+	return current
 }
 
 func (a *apps) remove(ctx context.Context, app string) ([]string, error) {
 	if err := protocol.CheckName(app); err != nil {
 		return nil, err
 	}
-	defer a.lock(app)()
-	networks := a.networkList(app)
-	err := a.downProject(ctx, app, "--rmi", "all", "--remove-orphans")
+	unlockApp, err := a.lockApp(app)
 	if err != nil {
 		return nil, err
 	}
-	_ = os.RemoveAll(a.deploysDir(app))
+	state, err := a.load(app)
+	if err == nil && state.Preview != nil {
+		err = a.change(app, func(s *App) error {
+			s.Preview = nil
+			return nil
+		})
+	}
+	unlockApp()
+	if err != nil {
+		return nil, err
+	}
+	if err := a.removePreviewsOf(ctx, app); err != nil {
+		return nil, err
+	}
+	unlockApp, err = a.lockApp(app)
+	if err != nil {
+		return nil, err
+	}
+	defer unlockApp()
+	networks := a.networkList(app)
+	err = a.downProject(ctx, app, "--rmi", "all", "--remove-orphans")
+	if err != nil {
+		return nil, err
+	}
+	removeErr := os.RemoveAll(a.deploysDir(app))
 	err = a.change(app, func(state *App) error {
 		*state = App{Images: state.Images}
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(err, removeErr)
 	}
+	removeErr = errors.Join(removeErr, a.finishRestores(app, "the app was removed"))
 	unlock, err := fileLock(a.networksLockFile())
 	if err != nil {
-		return nil, err
+		return nil, errors.Join(err, removeErr)
 	}
 	defer unlock()
 	gone := a.pruneLocked(ctx, networks)
-	_ = os.Remove(a.routesFile(app))
-	_ = os.Remove(a.envFile(app))
-	_ = a.removeDeployKey(app)
-	return gone, nil
+	removeErr = errors.Join(
+		removeErr,
+		removeIfExists(a.routesFile(app)),
+		removeIfExists(a.envFile(app)),
+		a.removeDeployKey(app),
+	)
+	return gone, removeErr
 }
 
 func (a *apps) stop(ctx context.Context, app string) error {
-	defer a.lock(app)()
+	unlock, err := a.lockApp(app)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	if _, err := a.output(ctx, "docker", a.composeArgs(app, a.composeJSON(app), "stop")...); err != nil {
 		return err
 	}
@@ -110,7 +152,10 @@ func (a *apps) stop(ctx context.Context, app string) error {
 }
 
 func (a *apps) stoppedOnPurpose(app string) bool {
-	state, _ := a.load(app)
+	state, err := a.load(app)
+	if err != nil {
+		slog.Warn("read app state", "app", app, "error", err)
+	}
 	return state.Stopped
 }
 
@@ -127,9 +172,13 @@ func (a *apps) live(app string) protocol.Detected {
 	return saved.Detected
 }
 
-func saveJSON(path string, value any) {
-	body, err := json.Marshal(value)
-	if err == nil {
-		_ = os.WriteFile(path, body, 0o600)
+func removeIfExists(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
 	}
+	return nil
+}
+
+func saveJSON(path string, value any) error {
+	return writeState(path, value)
 }

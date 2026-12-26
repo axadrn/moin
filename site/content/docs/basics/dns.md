@@ -6,9 +6,7 @@ group: "Basics"
 order: 5
 ---
 
-Your server has an address: `203.0.113.7`. Nobody wants to type that. People type a name: `my-app.example.com`.
-
-DNS turns the name into the address. It is the phone book of the internet.
+Your server has an IP address like `203.0.113.7`. People type a name like `my-app.example.com`. DNS is the internet's phone book that turns the name into the address.
 
 ```text
 browser: where is my-app.example.com?
@@ -22,71 +20,53 @@ browser ──▶ 203.0.113.7, your server
 
 ## A domain
 
-You rent a domain, like `example.com`, at a registrar. Many sell them, and Cloudflare does too. A domain costs from about 10 to about 50 a year, by its ending.
-
-Once it is yours, you make any name under it yourself: `my-app.example.com`, `www.example.com`, `api.example.com`. Those are subdomains. They cost nothing extra.
+Rent a domain like `example.com` at any registrar (around 10 to 50 a year). Subdomains under it (`my-app.example.com`, `api.example.com`) are free.
 
 ## Records
 
-The phone book has lines. Each line is a record. You add them in the DNS settings, where you bought the domain, or at Cloudflare.
+Add DNS records where you manage your domain:
 
-Three kinds are all you need:
-
-| Record | Says | Example |
+| Record | Meaning | Example |
 | --- | --- | --- |
-| `A` | this name is at this IPv4 address | `my-app` → `203.0.113.7` |
-| `AAAA` | this name is at this IPv6 address | `my-app` → `2001:db8::7` |
-| `CNAME` | this name is another name | `www` → `my-app.example.com` |
+| `A` | points a name to an IPv4 address | `my-app` → `203.0.113.7` |
+| `AAAA` | points a name to an IPv6 address | `my-app` → `2001:db8::7` |
+| `CNAME` | points a subdomain to another name | `www` → `my-app.example.com` |
 
-- **A** is the main one. Every server has an IPv4 address.
-- **AAAA** is the same for IPv6, the newer, longer addresses. If your server has one, add it too.
-- **CNAME** points a name at another name. The browser then asks for that one. It can't stand on the bare domain, `example.com`, only on a name under it.
+Use `@` for the bare domain (`example.com`). `CNAME` only works on subdomains, not `@`.
 
-`@` in a DNS form means the bare domain itself.
+## Wait time
 
-## How long a change takes
+Each record has a TTL (time to live) saying how long others remember the answer. New records appear within minutes; edits to old ones can wait up to the old TTL (set it to 5 minutes during setup).
 
-Each record has a TTL, time to live. It says how long others may remember the answer. A new record is there within minutes. A change to an old one may take as long as its old TTL. Set it to 5 minutes while you set things up.
-
-To check what the world sees:
+Check what the world sees:
 
 ```bash
 dig +short my-app.example.com
 ```
 
-It prints the address. Nothing? The record is not there yet.
+## Instant address
 
-## The instant address
-
-DNS homework is no fun before you know the app runs. So moin gives every app an address that needs no DNS at all, right after the first deploy:
+Before setting up DNS, moin gives every app a live HTTPS address via [sslip.io](https://sslip.io):
 
 ```text
 ✓ my-app v1 is live: https://my-app.203-0-113-7.sslip.io
 ```
 
-[sslip.io](https://sslip.io) is a public DNS service. A name with an IP in it answers with that IP. `my-app.203-0-113-7.sslip.io` is at `203.0.113.7`. No record to add. HTTPS works on it too: the first deploy waits for its certificate.
+`sslip.io` resolves any name containing an IP to that IP. It needs a public IPv4 address and ports 80 and 443. Servers that only have a private IP on the machine itself (like AWS EC2, Google Cloud, or Azure) skip the instant address; add your own domain below.
 
-It needs your server's IPv4 address and ports 80 and 443. Use it to try things. Use your own domain for real visitors.
-
-A server behind NAT gets no instant address, like on AWS EC2, Google Cloud or Azure. It does not see its own public IP. After the deploy, moin says the app has no domain yet. Add your own domain, as below.
-
-## Your own domain
+## Your domain
 
 ```bash
 moin domain add my-app.example.com --app my-app --server my-server
+moin app restart --app my-app --server my-server
 ```
 
-```text
-✓ my-app answers on https://my-app.example.com
-  Point the DNS of my-app.example.com to my-server: an A record to 203.0.113.7. The certificate follows by itself.
-```
+`moin domain add` saves the domain without restarting so you can batch changes, and `moin app restart` applies them. Add an A record pointing `my-app` to your server's IP, and Let's Encrypt issues the HTTPS certificate automatically. [Domains](/docs/deploy#domains)
 
-Then add the A record, `my-app` → your server's IP. The HTTPS certificate comes from Let's Encrypt by itself, once the name points at the server. You do nothing. [Domains](/docs/deploy#domains)
+Behind a Cloudflare Tunnel, point DNS to Cloudflare and route the domain in the tunnel's Public Hostnames instead. [Cloudflare Tunnel](/docs/basics/cloudflare-tunnel)
 
-Behind a Cloudflare Tunnel it goes the other way. The domain points at Cloudflare, and the tunnel's Public Hostnames send it to your server. [Cloudflare Tunnel](/docs/basics/cloudflare-tunnel)
+## If it fails
 
-## If it does not work
-
-- **The browser finds no server.** `dig +short` shows nothing, or an old address. Check the record. Wait for the TTL.
-- **The browser warns about the certificate.** The name points at the server only since a moment. The certificate follows within a few minutes.
-- **The bare domain should work too.** Add an A record for `@` as well, and `moin domain add example.com --app my-app --server my-server`.
+- **Server not found:** check `dig +short` for missing or old records and wait out the TTL.
+- **Certificate warning:** wait a few minutes after DNS points to your server for Let's Encrypt to finish.
+- **Bare domain:** add an A record for `@`, run `moin domain add example.com --app my-app --server my-server`, and restart the app.

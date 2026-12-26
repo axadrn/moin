@@ -1,45 +1,50 @@
 ---
 title: "From zero to live"
-description: "One tutorial. Start to end. Rent a server. Log in with a key. Deploy your app. Add a domain. Close every port. Back it up. Restore it."
+description: "One tutorial. Start to end. Make a key. Rent a server. Deploy your app. Add a domain. Close every port. Back it up. Restore it."
 group: "Basics"
 order: 1
 ---
 
-No server yet. No idea where to start. This page takes you from nothing to a live app with checked backups, step by step. Every step links to the page that explains it.
+No server yet. This page takes you from nothing to a live app with closed ports and checked backups. Every step links to the topic page behind it.
 
 ```text
-rent → key → install → add the server → deploy → close SSH
-     → domain → secure → bucket → restore → watch
+┌───────────────────────┐       ┌──────────────────────────┐
+│ Your code             │──────▶│ moin app deploy          │
+│ committed in git      │       │ sent over SSH            │
+└───────────────────────┘       └────────────┬─────────────┘
+                                             │
+                                             ▼
+┌───────────────────────┐       ┌──────────────────────────┐
+│ Live HTTPS URL        │◀──────│ Build & health check     │
+│ auto certificates     │       │ on your server           │
+└───────────────────────┘       └──────────────────────────┘
 ```
 
-## 1. Rent a server
+## 1. Make a key
 
-At a provider like Hetzner or DigitalOcean, create an Ubuntu LTS VPS (2 vCPU, 4 GB RAM, IPv4). Paste your public key from step 2 and note its IP (`203.0.113.7`). [What is a server](/docs/basics/servers)
-
-## 2. A key
-
-On your computer, if you have no key yet:
+On your computer, make an SSH key if you do not have one:
 
 ```bash
 ssh-keygen -t ed25519 -C "ada@computer"
 cat ~/.ssh/id_ed25519.pub
 ```
 
-Check it: `ssh root@203.0.113.7`, type `yes` once, then `exit`. [SSH and keys](/docs/basics/ssh)
+Copy the line starting with `ssh-ed25519` for the next step. [SSH and keys](/docs/basics/ssh)
 
-## 3. Install moin
+## 2. Rent a server
 
-On your computer:
+Create an Ubuntu LTS VPS (2 vCPU, 4 GB RAM, IPv4) at a provider like Hetzner or DigitalOcean. Paste your public key and note its IP (`203.0.113.7`).
+
+Check that you can log in: `ssh root@203.0.113.7`, type `yes` once, then `exit`.
+
+Or skip renting by hand: after installing `moin` below, run `moin server create` to rent a server at Hetzner, DigitalOcean, Vultr, Linode, Scaleway, or UpCloud and set up moin in one command. [What is a server](/docs/basics/servers)
+
+## 3. Add the server
+
+Install `moin` on your computer (verified against its release signature) and add the server:
 
 ```bash
 curl -fsSL https://moin.run/cli.sh | sh
-```
-
-It installs `moin` only when the release's signature checks out. [Get started](/docs/getting-started)
-
-## 4. Add the server
-
-```bash
 moin server add root@203.0.113.7
 ```
 
@@ -52,11 +57,13 @@ moin server add root@203.0.113.7
 ✓ my-server runs moin now. Deploy an app from its folder: moin app deploy --app <app> --server my-server
 ```
 
-It installs Docker and moin on the server. That takes about two minutes. From now on the server is `my-server`, in every command.
+This installs Docker and moin in about two minutes. Every later command uses `my-server`. [Get started](/docs/getting-started)
 
-## 5. Deploy
+## 4. Deploy
 
-Your app must be in git, with a commit. moin sends what is committed.
+Install and sign in to Tailscale on your computer first if you want to close public SSH right after deploy.
+
+Your app must be in git with at least one commit:
 
 ```bash
 cd my-app
@@ -78,59 +85,54 @@ my-app · 3f2a9c1 → my-server
   moin cloud connect --server my-server   30 days free. No card.
 ```
 
-`--app` names the app, never the folder.
-
-moin looks at your folder, and builds it like this:
+`--app` names the app, never the folder. moin detects how to build it:
 
 | Your folder has | moin builds |
 | --- | --- |
-| `compose.yml` | the compose app, as it is |
+| `compose.yml` | the compose app as is |
 | `Dockerfile` | that Dockerfile |
-| `go.mod` | Go, with [Railpack](https://railpack.com) |
-| `package.json` | Node, or Bun with a Bun lock file, with Railpack |
-| `requirements.txt` or `pyproject.toml` | Python, with Railpack |
-| `Gemfile` | Ruby and Rails, with Railpack |
-| `composer.json` or `index.php` | PHP, with Railpack |
+| `go.mod`, `package.json`, `requirements.txt`, `pyproject.toml`, `Gemfile`, `composer.json`, `index.php` | Go, Node/Bun, Python, Ruby/Rails, or PHP with [Railpack](https://railpack.com) |
 
-Railpack says what it found, like `→ Railpack: node 24.11.1, start: npm run start`, dimmed under the step.
+Without a compose file, listen on `PORT` (`8080`, or your Dockerfile's `EXPOSE` port) on all addresses, and put SQLite files in `DATA_DIR` (`/data`) so they stay backed up. Set secrets with `moin env set <NAME> --app my-app --server my-server`. [Docker and compose](/docs/basics/docker)
 
-Without a compose file, your app listens on `PORT`, which is `8080`, on every address, not only `localhost`. A SQLite file goes in `DATA_DIR`, which is `/data`, so it is kept and backed up. Settings and API keys go in its env: `moin env set <NAME> --app my-app --server my-server`. [Docker and compose](/docs/basics/docker)
+## 5. Close SSH
 
-## 6. Close public SSH
-
-Right after the first deploy, moin asks:
+With Tailscale running on your computer, moin asks right after your first deploy:
 
 ```text
 ? Close public SSH, only Tailscale from now on? [y/N]
 ```
 
-Install Tailscale on your computer first, and log in. Then press `y`. moin puts the server in your tailnet, tries SSH over it, and only then closes port 22. moin connects over Tailscale from then on. For `ssh` of your own, it prints the new way in. [Tailscale](/docs/basics/tailscale)
+Press `y`. moin joins the server to your tailnet, tests SSH over it, and then closes port 22. No prompt? Run `moin server secure --server my-server`. [Tailscale](/docs/basics/tailscale)
 
-## 7. A domain
+## 6. Add a domain
 
 ```bash
 moin domain add my-app.example.com --app my-app --server my-server
+moin app restart --app my-app --server my-server
 ```
 
-Where your domain lives, add an A record: `my-app` → `203.0.113.7`. HTTPS follows by itself. [Domains and DNS](/docs/basics/dns)
+Add an A record (`my-app` → `203.0.113.7`) at your DNS provider. HTTPS follows automatically. [Domains and DNS](/docs/basics/dns)
 
-## 8. Close the rest
+### Close the rest
+
+To close ports 80 and 443 too, run:
 
 ```bash
 moin server secure --server my-server
 ```
 
-It asks for a Cloudflare Tunnel token. Paste it, and send `my-app.example.com` to `http://moin-traefik:8080` in the tunnel's Public Hostnames. Now no public TCP port is left. Enter without a token keeps the web on 80 and 443, and closes everything else. [Cloudflare Tunnel](/docs/basics/cloudflare-tunnel)
+Paste a Cloudflare Tunnel token and point `my-app.example.com` to `http://moin-traefik:8080` in the tunnel's Public Hostnames. No public web, SSH, or other TCP ports stay open on your server. Press Enter without a token to keep ports 80 and 443 open and close everything else. [Cloudflare Tunnel](/docs/basics/cloudflare-tunnel)
 
-## 9. A bucket and your key
+## 7. Back up
 
-Make a bucket at any S3-compatible provider, best not the one of your server. Then:
+Create an S3-compatible bucket at another provider, then point your server at it:
 
 ```bash
 moin backup set --server my-server --bucket backups
 ```
 
-It asks for the endpoint, the access key and the secret key. Then it shows your backup key, once:
+Enter the endpoint, access key, and secret key. moin shows your backup key once:
 
 ```text
 ✓ my-server backs up to backups. The first backups come within a minute
@@ -138,35 +140,32 @@ It asks for the endpoint, the access key and the secret key. Then it shows your 
 ✓ Locked: a hacked server can't delete your backups.
 
 Your backup key for my-server. It is shown once.
-Every backup is encrypted for it. Put it in your password manager:
-when my-server is gone, only this key opens its backups.
+Every backup is encrypted before it leaves the server. When the server is gone, only this key reads the backups. Keep it in your password manager.
 
   AGE-SECRET-KEY-PQ-1…
 
 ✓ Paste your backup key, to confirm that you have it: hidden
-✓ Your key opens every backup of my-server
+✓ Your key opens backups of my-server made with it
 ```
 
-Save it in your password manager first. Then paste it back. [What a backup is](/docs/basics/backups)
+Save the key in your password manager before pasting it back. [What a backup is](/docs/basics/backups)
 
-## 10. See a backup and restore it
+List backups and test a restore on a quiet day (`moin backup restore` keeps the previous data as an undo):
 
 ```bash
 moin backup --app my-app --server my-server
 moin backup restore --app my-app --server my-server --to <backup>
 ```
 
-`moin backup` lists the backups, and the last daily restore check. The backup that check proved says `✓ checked`. `moin backup restore` goes back to the backup you name, and keeps the data from before as an undo. Try it once now, on a quiet day. [Backups](/docs/backups#restore)
+Checked backups show `✓ checked`. [Backups](/docs/backups#restore)
 
-## 11. Someone who notices
+## 8. Watch
 
-A dead server can't tell you it's dead. Let moin cloud watch it:
+A dead server cannot tell you it is down. Connect it to moin cloud (or point an uptime monitor like UptimeRobot at your domains):
 
 ```bash
 moin cloud connect --server my-server
 ```
-
-The first time, the browser signs your computer in.
 
 ```text
 → Sign in to moin cloud in the browser, and allow the code K7QF-92MD: https://cloud.moin.run/cli?code=K7QF-92MD
@@ -175,13 +174,7 @@ The first time, the browser signs your computer in.
   See it with moin cloud
 ```
 
-No moin cloud? Point an uptime monitor, like UptimeRobot, at your domains.
-
-## Done
-
-Your app is live on your domain. No port is open to the internet. Every hour a backup goes to your bucket, and every day one is restored and read. If the server stops, you hear about it.
-
-From now on, a new deploy is one line, in the app's folder:
+Your app is live, locked down, backed up every hour, and checked every day. Every future deploy is one command:
 
 ```bash
 moin app deploy --app my-app --server my-server

@@ -24,8 +24,8 @@ import (
 )
 
 const (
-	dockerHub = "docker.io"
-	hubKey    = "https://index.docker.io/v1/"
+	dockerDefaultRegistry = "docker.io"
+	dockerDefaultKey      = "https://index.docker.io/v1/"
 )
 
 func dockerConfigDir() string {
@@ -40,7 +40,7 @@ type Registry struct {
 
 var registryName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]*(:[0-9]+)?$`)
 
-func RegistriesHere() ([]Registry, error) {
+func RegistriesOnServer() ([]Registry, error) {
 	config, err := readDockerConfig()
 	if err != nil {
 		return nil, err
@@ -91,8 +91,8 @@ func loginFor(ctx context.Context, registry string) (Registry, error) {
 		return Registry{}, err
 	}
 	key := registry
-	if registry == dockerHub {
-		key = hubKey
+	if registry == dockerDefaultRegistry {
+		key = dockerDefaultKey
 	}
 	if helper := cmp.Or(config.CredHelpers[key], config.CredsStore); helper != "" {
 		command := exec.CommandContext(ctx, "docker-credential-"+helper, "get")
@@ -113,15 +113,15 @@ func loginFor(ctx context.Context, registry string) (Registry, error) {
 }
 
 func registryOf(key string) string {
-	if key == hubKey {
-		return dockerHub
+	if key == dockerDefaultKey {
+		return dockerDefaultRegistry
 	}
 	key = strings.TrimPrefix(strings.TrimPrefix(key, "https://"), "http://")
 	host, _, _ := strings.Cut(key, "/")
 	return host
 }
 
-func SetRegistryHere(ctx context.Context, login Registry) error {
+func SetRegistryOnServer(ctx context.Context, login Registry) error {
 	if !registryName.MatchString(login.Registry) {
 		return fmt.Errorf("%q is not a registry: its host, like ghcr.io", login.Registry)
 	}
@@ -129,7 +129,7 @@ func SetRegistryHere(ctx context.Context, login Registry) error {
 		return errors.New("a login needs a user and a token")
 	}
 	args := []string{"login", "--username=" + login.User, "--password-stdin"}
-	if login.Registry != dockerHub {
+	if login.Registry != dockerDefaultRegistry {
 		args = append(args, login.Registry)
 	}
 	_, err := registryDocker(ctx, strings.NewReader(login.Token), args...)
@@ -139,8 +139,8 @@ func SetRegistryHere(ctx context.Context, login Registry) error {
 	return nil
 }
 
-func RemoveRegistryHere(ctx context.Context, registry string) error {
-	list, err := RegistriesHere()
+func RemoveRegistryOnServer(ctx context.Context, registry string) error {
+	list, err := RegistriesOnServer()
 	if err != nil {
 		return err
 	}
@@ -148,7 +148,7 @@ func RemoveRegistryHere(ctx context.Context, registry string) error {
 		return fmt.Errorf("this server has no login for %s: see them with `%s registry --server <server>`", registry, build.Name)
 	}
 	args := []string{"logout"}
-	if registry != dockerHub {
+	if registry != dockerDefaultRegistry {
 		args = append(args, registry)
 	}
 	_, err = registryDocker(ctx, nil, args...)
@@ -160,7 +160,7 @@ type Pulled struct {
 	ID    string `json:"id"`
 }
 
-func PullHere(ctx context.Context, image string) (Pulled, error) {
+func PullOnServer(ctx context.Context, image string) (Pulled, error) {
 	id, err := pullImage(ctx, image)
 	return Pulled{Image: image, ID: id}, err
 }
@@ -198,7 +198,7 @@ type Digest struct {
 	Error  string `json:"error,omitempty"`
 }
 
-func DigestHere(ctx context.Context, image string) (Digest, error) {
+func DigestOnServer(ctx context.Context, image string) (Digest, error) {
 	if !validImage(image) {
 		return Digest{}, fmt.Errorf("%q is not an image", image)
 	}
@@ -219,7 +219,7 @@ func remoteDigest(ctx context.Context, image string) (string, error) {
 		return "", err
 	}
 	host := registry
-	if registry == dockerHub {
+	if registry == dockerDefaultRegistry {
 		host = "registry-1.docker.io"
 	}
 	address := "https://" + host + "/v2/" + repository + "/manifests/" + tag
@@ -275,6 +275,14 @@ func authorize(ctx context.Context, challenge string, login Registry) string {
 	if !strings.EqualFold(scheme, "bearer") {
 		return ""
 	}
+	tokenURL := bearerTokenURL(rest)
+	if tokenURL == "" {
+		return ""
+	}
+	return fetchBearerToken(ctx, tokenURL, login)
+}
+
+func bearerTokenURL(rest string) string {
 	params := map[string]string{}
 	for _, part := range strings.Split(rest, ",") {
 		key, value, _ := strings.Cut(strings.TrimSpace(part), "=")
@@ -291,7 +299,11 @@ func authorize(ctx context.Context, challenge string, login Registry) string {
 		}
 	}
 	realm.RawQuery = query.Encode()
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, realm.String(), nil)
+	return realm.String()
+}
+
+func fetchBearerToken(ctx context.Context, tokenURL string, login Registry) string {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, tokenURL, nil)
 	if err != nil {
 		return ""
 	}
@@ -317,7 +329,7 @@ func splitImage(image string) (registry, repository, tag string) {
 	if strings.Contains(image, "@") {
 		return "", "", ""
 	}
-	registry, repository = dockerHub, image
+	registry, repository = dockerDefaultRegistry, image
 	if first, rest, ok := strings.Cut(image, "/"); ok && (strings.ContainsAny(first, ".:") || first == "localhost") {
 		registry, repository = first, rest
 	}
@@ -325,7 +337,7 @@ func splitImage(image string) (registry, repository, tag string) {
 	if i := strings.LastIndex(repository, ":"); i > strings.LastIndex(repository, "/") {
 		repository, tag = repository[:i], repository[i+1:]
 	}
-	if registry == dockerHub && !strings.Contains(repository, "/") {
+	if registry == dockerDefaultRegistry && !strings.Contains(repository, "/") {
 		repository = "library/" + repository
 	}
 	return registry, repository, tag
@@ -365,9 +377,4 @@ func registryDocker(ctx context.Context, stdin io.Reader, args ...string) (strin
 		return "", errors.New(strings.Join(strings.Fields(cmp.Or(stderr.String(), err.Error())), " "))
 	}
 	return string(out), nil
-}
-
-func shortID(id string) string {
-	id = strings.TrimPrefix(id, "sha256:")
-	return id[:min(len(id), 12)]
 }

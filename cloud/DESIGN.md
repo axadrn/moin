@@ -96,7 +96,7 @@ color. To change the look, change the component, not a page.
 | Buttons (`button.css`, `Button`) | Unified `2.25rem` (`36 px`) height across headers, toolbars, navbar, rows and dialogs; square `2.25rem` for icon buttons; optional `2.5rem` (`40 px`, `Large`) for marketing hero CTAs; `--radius: 0px` |
 | Tabs (`tabs.css`, `Tabs`) | Soft `--muted` block tabs everywhere (top navbar and detail sub-tabs, no bottom underline bars): inactive `--muted-foreground`, hover `--hover`, active `--muted` background with `--foreground` ink; constant `font-weight: 500` so switching tabs never shifts layout |
 | Sidebar (`sidebar.css`, `Sidebar`) | Shared navigation rail for `site/` docs (sticky desktop rail + mobile drawer) and `moin web` master lists (`Card: true`), with `.moin-sidebar-group`, `.moin-sidebar-link`, and 44 px thumb targets on small screens |
-| Table (`table.css`, `Table`) | Shared responsive data table for `moin web` (Backups snapshots) and markdown prose tables inside `.moin-scroll`, with `1px solid var(--border)` lines and sharp corners |
+| Table (`table.css`, `Table`) | Shared scrollable data table (`.moin-table-wrap` and `.moin-table`) for `moin web` (Backups snapshots) and markdown prose tables, with `1px solid var(--border)` lines and sharp corners |
 | Compare (`compare.css`, `Compare`) | Shared comparison matrix with featured column, badges, groups, and mobile card fallback |
 | TOC (`toc.css`, `toc.js`, `TOC`) | Sticky right-side "On this page" rail on desktop docs (`>= 76rem`) with scroll-spy highlighting (`aria-current="location"`) in `toc.js`; hidden below `76rem` |
 | Keycaps (`kbd.css`, `Kbd`) | Borderless `--muted` chip with `--foreground` ink, `--font-mono`, `0.75rem`, `0.125rem 0.375rem` padding |
@@ -179,9 +179,8 @@ to run in bold.
 ## Words
 
 One thing, one word, on every surface and in every layer: the site, the
-CLI, the docs, and the code under them. moin is in beta: a rename is a
-clean break, no alias and no redirect; the release notes say it under
-Changed.
+CLI, the docs, and the code under them. A rename is a clean break, no
+alias and no redirect; the release notes say it under Changed.
 
 | Word | Means | Not |
 | --- | --- | --- |

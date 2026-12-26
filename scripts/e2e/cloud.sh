@@ -18,7 +18,13 @@ shop_host=$shop.$(dashed "$app_ip").sslip.io
 shop_url=https://$shop_host
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/moin-e2e-cloud.XXXXXX")
+cloud_pid=""
 cleanup() {
+    if [ -n "${cloud_pid:-}" ]; then
+        kill "$cloud_pid" 2>/dev/null || true
+        wait "$cloud_pid" 2>/dev/null || true
+        cloud_pid=""
+    fi
     rm -rf "$work"
 }
 trap cleanup EXIT
@@ -67,6 +73,9 @@ sql() {
 step "0. Build binaries (cloud=$cloud_ip, app=$app_ip)"
 (cd "$repo" && go build -o "$work/moin" ./cmd/moin)
 (cd "$repo" && go build -o "$work/age-keygen" filippo.io/age/cmd/age-keygen)
+db_backup_key=$("$work/age-keygen" -pq 2>/dev/null | grep '^AGE-SECRET-KEY-PQ-1')
+db_backup_pub=$(echo "$db_backup_key" | "$work/age-keygen" -y)
+[ -n "$db_backup_key" ] && [ -n "$db_backup_pub" ] || fail "failed to generate cloud.db PQ age key"
 
 cloud_arch=$(ssh cloud uname -m)
 case "$cloud_arch" in
@@ -100,13 +109,16 @@ EOF
     ssh cloud 'docker run -d --name bucket -p 8333:8333 -v /root/s3:/etc/s3 chrislusf/seaweedfs server -s3 -s3.config=/etc/s3/s3.json' >/dev/null
     local ok=0
     for _ in $(seq 40); do
-        if ssh cloud 'echo s3.bucket.create -name cloud-backups | docker exec -i bucket weed shell >/dev/null 2>&1; echo s3.bucket.list | docker exec -i bucket weed shell 2>/dev/null' | grep -q cloud-backups; then
+        if ssh cloud 'echo s3.bucket.create -name cloud-backups | docker exec -i bucket weed shell >/dev/null 2>&1; echo s3.bucket.create -name cloud-db-backups | docker exec -i bucket weed shell >/dev/null 2>&1; echo s3.bucket.list | docker exec -i bucket weed shell 2>/dev/null' | grep -q cloud-db-backups; then
             ok=1
             break
         fi
         sleep 3
     done
-    [ "$ok" = 1 ] || { echo "SeaweedFS bucket cloud-backups not ready" >&2; exit 1; }
+    [ "$ok" = 1 ] || { echo "SeaweedFS buckets not ready" >&2; exit 1; }
+
+    ssh cloud 'cat > /root/hook.py && touch /root/cloud-hooks.log && systemd-run --unit e2e-hook python3 /root/hook.py 8098 /root/cloud-hooks.log' <"$repo/scripts/e2e/hook.py" >/dev/null
+    ssh cloud 'cat > /root/db-backup.key && chmod 600 /root/db-backup.key' <<<"$db_backup_key"
 
     ssh cloud 'cat > /usr/local/bin/cloud-api && chmod 755 /usr/local/bin/cloud-api' <"$work/cloud-api"
     ssh cloud 'cat > /root/mock-stripe.py' <<'PY'
@@ -145,12 +157,25 @@ $cloud_host {
     handle /cloud-backups* {
         reverse_proxy 127.0.0.1:8333
     }
+    handle /e2e-hook* {
+        reverse_proxy 127.0.0.1:8098
+    }
     handle {
         reverse_proxy 127.0.0.1:8090
     }
 }
 EOF
     ssh cloud 'docker run -d --name caddy --network host -v /root/Caddyfile:/etc/caddy/Caddyfile caddy:2' >/dev/null
+
+    ssh cloud "cat > /root/db-backup.env && chmod 600 /root/db-backup.env" <<EOF
+DATABASE_FILE=/root/cloud.db
+DB_BACKUP_ENDPOINT=http://127.0.0.1:8333
+DB_BACKUP_BUCKET=cloud-db-backups
+DB_BACKUP_ACCESS_KEY=cloud-access
+DB_BACKUP_SECRET_KEY=cloud-secret
+DB_BACKUP_PUBLIC_KEY=$db_backup_pub
+DB_BACKUP_INTERVAL=30s
+EOF
 
     ssh cloud "cat > /root/run-cloud.sh && chmod 755 /root/run-cloud.sh" <<EOF
 #!/bin/sh
@@ -163,6 +188,12 @@ export BACKUPS_ENDPOINT=$cloud_url
 export BACKUPS_BUCKET=cloud-backups
 export BACKUPS_ACCESS_KEY=cloud-access
 export BACKUPS_SECRET_KEY=cloud-secret
+export DB_BACKUP_ENDPOINT=http://127.0.0.1:8333
+export DB_BACKUP_BUCKET=cloud-db-backups
+export DB_BACKUP_ACCESS_KEY=cloud-access
+export DB_BACKUP_SECRET_KEY=cloud-secret
+export DB_BACKUP_PUBLIC_KEY=$db_backup_pub
+export DB_BACKUP_INTERVAL=30s
 export STRIPE_API_URL=http://127.0.0.1:8099
 export STRIPE_SECRET_KEY=sk_test_e2e
 export STRIPE_WEBHOOK_SECRET=whsec_e2e
@@ -201,7 +232,15 @@ done
 [ "$ready" = 1 ] || fail "$shop did not answer over HTTPS at $shop_url/" "$last_out"
 pass "$shop answers at $shop_url/ over HTTPS"
 
+key=$("$work/age-keygen" -pq 2>/dev/null | grep '^AGE-SECRET-KEY-PQ-1')
+pub=$(echo "$key" | "$work/age-keygen" -y)
+[ -n "$key" ] && [ -n "$pub" ] || fail "failed to generate PQ age key"
+moin backup set --server prod --public-key "$pub" </dev/null >/dev/null
+sql 'CREATE TABLE marks (id serial); INSERT INTO marks DEFAULT VALUES' >/dev/null || fail "insert mark 1"
+pass "backup key set on prod and 1 mark seeded before cloud connect (no user S3 bucket)"
+
 wait "$cloud_pid" || fail "cloud server setup failed" "$(cat "$work/cloud-setup.log")"
+cloud_pid=""
 healthy=0
 last_cloud=""
 for _ in $(seq 36); do
@@ -362,6 +401,13 @@ try:
     assert "prod reports to moin cloud every minute" in out, f"missing connect confirmation:\n{out}"
     print("  ✓ moin cloud connect completed cleanly")
 finally:
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
     os.close(master)
 PY
 
@@ -404,18 +450,30 @@ done
 pass "prod reports OK and $shop_host uptime check returned HTTP 200"
 
 step "5. Cloud-only encrypted backup and restore (no user bucket)"
-key=$("$work/age-keygen" -pq 2>/dev/null | grep '^AGE-SECRET-KEY-PQ-1')
-pub=$(echo "$key" | "$work/age-keygen" -y)
-[ -n "$key" ] && [ -n "$pub" ] || fail "failed to generate PQ age key"
-moin backup set --server prod --public-key "$pub" </dev/null >/dev/null
-pass "backup key set on prod (without any user S3 bucket)"
+backup=""
+for _ in $(seq 48); do
+    out=$(moin backup --app "$shop" --server prod --json 2>/dev/null || true)
+    if backup=$(python3 -c '
+import json, sys
+raw = sys.stdin.read().strip()
+if not raw:
+    sys.exit(1)
+d = json.loads(raw)
+for app in d.get("apps") or []:
+    for db in app.get("databases") or []:
+        for b in db.get("backups") or []:
+            if b.get("where") == "moin cloud" and b.get("id"):
+                print(b["id"])
+                sys.exit(0)
+sys.exit(1)
+' <<<"$out") && [ -n "$backup" ]; then
+        break
+    fi
+    sleep 5
+done
+[ -n "$backup" ] || fail "scheduled cloud backup did not appear in moin backup --json within 240s" "$(moin backup --app "$shop" --server prod --json 2>&1 || true)"
+pass "scheduled cloud backup uploaded: $backup"
 
-sql 'CREATE TABLE marks (id serial); INSERT INTO marks DEFAULT VALUES' >/dev/null || fail "insert mark 1"
-backup=$(moin backup add --app "$shop" --server prod --json | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["backup"])')
-[ -n "$backup" ] || fail "cloud backup add returned no backup ID"
-pass "cloud backup uploaded: $backup"
-
-moin backup --app "$shop" --server prod --json | grep -q "$backup" || fail "moin backup does not list $backup"
 moin cloud --json | BACKUP_ID="$backup" python3 -c '
 import json, os, sys
 d = json.load(sys.stdin)
@@ -434,13 +492,15 @@ pass "cloud --json lists uploaded backup with storage_bytes > 0"
 
 sql 'INSERT INTO marks DEFAULT VALUES; INSERT INTO marks DEFAULT VALUES' >/dev/null
 [ "$(sql 'SELECT count(*) FROM marks')" = "3" ] || fail "expected 3 marks before restore"
-moin backup restore --app "$shop" --server prod --to "$backup" --yes </dev/null >/dev/null
+moin backup restore --app "$shop" --server prod --to "$backup" --key-file - --yes <<<"$key" >/dev/null
 [ "$(sql 'SELECT count(*) FROM marks')" = "1" ] || fail "expected 1 mark after restore"
 pass "restored $backup from moin cloud: 1 mark"
 
 step "6. Real domain outage detection and recovery"
-moin app stop --app "$shop" --server prod </dev/null >/dev/null
-pass "$shop stopped to trigger real outage"
+web_id=$(ssh app "docker ps -q --filter label=com.docker.compose.project=${shop} --filter label=com.docker.compose.service=web") || fail "list web container for $shop on app server"
+[ -n "$web_id" ] || fail "no running web container found for $shop"
+ssh app "docker stop $web_id" </dev/null >/dev/null
+pass "$shop web container stopped unexpectedly to trigger real outage"
 
 down_ok=0
 for _ in $(seq 28); do
@@ -531,7 +591,7 @@ try:
         home_html = resp.read().decode("utf-8", errors="replace")
     csrf = re.search(r'data-web-csrf="([^"]+)"', home_html).group(1)
 
-    for path in ("/cloud", "/partials/cloud"):
+    for path in ("/partials/cloud", "/cloud"):
         with opener.open(origin + path, timeout=30) as resp:
             body = resp.read().decode("utf-8", errors="replace")
             assert resp.status == 200, f"GET {path} -> {resp.status}"
@@ -675,18 +735,156 @@ try:
         raise RuntimeError(f"TUI Cloud tab did not show {shop_host}:\n" + strip_ansi("".join(chunks))[-2000:])
     print(f"  ✓ TUI Cloud tab rendered prod and {shop_host}")
 
-    os.write(master, b"q")
-    drain(1.0)
     if proc.poll() is None:
-        proc.terminate()
-    rc = proc.wait(timeout=5)
+        os.write(master, b"q")
+    drain(20.0)
+    rc = proc.wait(timeout=20)
     full = strip_ansi("".join(chunks))
     assert "panic:" not in full and "fatal error:" not in full, "TUI panicked"
     assert rc == 0, f"TUI exited {rc}"
     print("  ✓ TUI exited cleanly with code 0")
 finally:
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
     os.close(master)
 PY
+
+step "Uptime percentages appear in moin cloud --json"
+moin cloud --json | SHOP_HOST="$shop_host" python3 <(cat <<'PY'
+import json, os, sys
+d = json.load(sys.stdin)
+host = os.environ["SHOP_HOST"]
+servers = (d.get("cloud") or {}).get("servers") or []
+doms = [dm for s in servers for dm in (s.get("domains") or []) if dm.get("name") == host]
+assert doms, f"domain {host} not found in moin cloud --json"
+uptime = doms[0].get("uptime")
+assert isinstance(uptime, dict), f"uptime missing on {host}: {doms[0]}"
+for window in ("24h", "7d", "30d", "90d"):
+    val = uptime.get(window)
+    assert isinstance(val, (int, float)) and 0.0 <= val <= 100.0, f"bad uptime[{window}]={val!r}"
+print(f"  ✓ {host} uptime present: 24h={uptime['24h']}% 7d={uptime['7d']}% 30d={uptime['30d']}% 90d={uptime['90d']}%")
+PY
+) || fail "uptime percentages missing in moin cloud --json"
+
+step "Public status page shows live uptime with zero JS and zero leaks"
+moin cloud status add e2e-shop --title "Shop" --domains "$shop_host" --json </dev/null >/dev/null
+pass "created public status page e2e-shop"
+status_body=$(curl -sS --max-time 20 -w '\n%{http_code}' "$cloud_url/s/e2e-shop")
+status_code=$(printf '%s' "$status_body" | tail -n 1)
+status_html=$(printf '%s' "$status_body" | sed '$d')
+[ "$status_code" = "200" ] || fail "GET /s/e2e-shop returned HTTP $status_code" "$status_html"
+SHOP_HOST="$shop_host" APP_IP="$app_ip" CLOUD_IP="$cloud_ip" python3 <(cat <<'PY'
+import os, re, sys
+html = sys.stdin.read()
+assert not re.search(r"<script\b", html, re.I), "public status page contains a <script> tag!"
+assert "Shop" in html, "title 'Shop' missing"
+assert os.environ["SHOP_HOST"] in html, "domain missing from status page"
+assert "90d" in html and re.search(r"\d+\.\d{2}%", html), "90d uptime percentage missing from status page"
+assert "ada@example.com" not in html, "account email leaked on public status page!"
+assert os.environ["APP_IP"] not in html, "raw app IP leaked on public status page!"
+assert os.environ["CLOUD_IP"] not in html, "raw cloud IP leaked on public status page!"
+assert not re.search(r"\bprod\b", html), "server name 'prod' leaked on public status page!"
+print("  ✓ GET /s/e2e-shop -> 200, 0 <script> tags, domain & 90d uptime shown, zero leaks")
+PY
+) <<<"$status_html" || fail "public status page checks failed"
+moin cloud status rm e2e-shop --yes </dev/null >/dev/null
+gone_code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "$cloud_url/s/e2e-shop")
+[ "$gone_code" = "404" ] || fail "expected HTTP 404 after removing status page e2e-shop, got $gone_code"
+pass "removed e2e-shop and verified GET /s/e2e-shop -> 404"
+
+step "Cron heartbeats alert when overdue and recover on next ping"
+moin alert add webhook --server prod --url "$cloud_url/e2e-hook" </dev/null >/dev/null
+ssh app systemctl restart moin-daemon
+pass "registered public HTTPS webhook on prod for cloud alerts"
+
+hb_json=$(moin cloud heartbeat add e2e-job --every 1m --grace 1s --json </dev/null)
+hb_url=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["url"])' <<<"$hb_json")
+[ -n "$hb_url" ] || fail "moin cloud heartbeat add returned no ping URL" "$hb_json"
+pass "created heartbeat e2e-job ($hb_url)"
+
+ping_code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$hb_url")
+[ "$ping_code" = "204" ] || [ "$ping_code" = "200" ] || fail "initial heartbeat ping failed with HTTP $ping_code"
+pass "initial heartbeat ping succeeded (HTTP $ping_code)"
+
+overdue_ok=0
+for _ in $(seq 36); do
+    hooks=$(ssh cloud cat /root/cloud-hooks.log 2>/dev/null || true)
+    hb_list=$(moin cloud heartbeat --json 2>/dev/null || true)
+    if grep -q "e2e-job missed its ping" <<<"$hooks" && grep -q '"down": *true' <<<"$hb_list"; then
+        overdue_ok=1
+        break
+    fi
+    sleep 5
+done
+[ "$overdue_ok" = 1 ] || fail "overdue heartbeat webhook alert did not arrive within 180s" "$(ssh cloud cat /root/cloud-hooks.log 2>/dev/null; moin cloud heartbeat --json 2>/dev/null)"
+pass "overdue webhook alert arrived for e2e-job"
+
+ping_code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$hb_url")
+[ "$ping_code" = "204" ] || [ "$ping_code" = "200" ] || fail "recovery heartbeat ping failed with HTTP $ping_code"
+recover_ok=0
+for _ in $(seq 18); do
+    hooks=$(ssh cloud cat /root/cloud-hooks.log 2>/dev/null || true)
+    hb_list=$(moin cloud heartbeat --json 2>/dev/null || true)
+    if grep -q "e2e-job pinged again" <<<"$hooks" && grep -q '"down": *false' <<<"$hb_list"; then
+        recover_ok=1
+        break
+    fi
+    sleep 5
+done
+[ "$recover_ok" = 1 ] || fail "recovery heartbeat webhook alert did not arrive within 90s" "$(ssh cloud cat /root/cloud-hooks.log 2>/dev/null; moin cloud heartbeat --json 2>/dev/null)"
+pass "recovery webhook alert arrived for e2e-job"
+
+moin cloud heartbeat rm e2e-job --yes </dev/null >/dev/null
+hb_after=$(moin cloud heartbeat --json) || fail "list heartbeats after removing e2e-job"
+if grep -q '"e2e-job"' <<<"$hb_after"; then
+    fail "e2e-job still listed after moin cloud heartbeat rm" "$hb_after"
+fi
+moin alert rm 1 --server prod --yes </dev/null >/dev/null
+pass "removed heartbeat e2e-job and cleaned up webhook alert"
+
+step "Built-in encrypted cloud.db backup and restore check (no Litestream)"
+cloud_containers=$(ssh cloud 'docker ps --format "{{.Names}} {{.Image}}"') || fail "list running containers on cloud server"
+if grep -qi litestream <<<"$cloud_containers"; then
+    fail "unexpected Litestream container running on cloud server" "$cloud_containers"
+fi
+pass "no Litestream container running"
+
+db_bak_ok=0
+workspaces=""
+for _ in $(seq 24); do
+    if workspaces=$(ssh cloud 'set -a && . /root/db-backup.env && set +a && /usr/local/bin/cloud-api restore-check --key-file /root/db-backup.key' 2>/dev/null) && [ -n "$workspaces" ] && [ "$workspaces" -ge 1 ] 2>/dev/null; then
+        db_bak_ok=1
+        break
+    fi
+    sleep 5
+done
+[ "$db_bak_ok" = 1 ] || fail "cloud-api restore-check did not succeed within 120s" "$(ssh cloud 'set -a && . /root/db-backup.env && set +a && /usr/local/bin/cloud-api restore-check --key-file /root/db-backup.key' 2>&1 || true)"
+pass "cloud-api restore-check passed ($workspaces workspace(s))"
+
+latest_db_bak=$(ssh cloud 'echo "fs.ls /buckets/cloud-db-backups/cloud-db/" | docker exec -i bucket weed shell 2>/dev/null' | grep -oE '[0-9]{8}T[0-9]{6}\.[0-9]{3}Z\.sqlite\.gz\.age' | sort | tail -n 1)
+[ -n "$latest_db_bak" ] || fail "no encrypted .sqlite.gz.age backup found in cloud-db-backups"
+ssh cloud "echo 'fs.cat /buckets/cloud-db-backups/cloud-db/$latest_db_bak' | docker exec -i bucket weed shell 2>/dev/null" | python3 <(cat <<'PY'
+import sys
+raw = sys.stdin.buffer.read()
+assert b"age-encryption.org/v1" in raw, f"cloud.db backup is not an age file: {raw[:120]!r}"
+assert b"mlkem768x25519" in raw, f"cloud.db backup does not use post-quantum age (mlkem768x25519): {raw[:200]!r}"
+assert b"SQLite format 3" not in raw, "cloud.db backup leaked plaintext SQLite header"
+assert b"ada@example.com" not in raw, "cloud.db backup leaked plaintext workspace email"
+PY
+) || fail "cloud.db backup encryption check failed"
+pass "cloud.db backup $latest_db_bak is post-quantum age encrypted"
+
+wrong_db_key=$("$work/age-keygen" -pq 2>/dev/null | grep '^AGE-SECRET-KEY-PQ-1')
+if wrong_out=$(ssh cloud "set -a && . /root/db-backup.env && set +a && DB_BACKUP_PRIVATE_KEY='$wrong_db_key' /usr/local/bin/cloud-api restore-check" 2>&1); then
+    fail "restore-check succeeded with a wrong PQ key" "$wrong_out"
+fi
+grep -qi "cannot open the database backup" <<<"$wrong_out" || fail "restore-check with wrong PQ key failed for an unexpected reason" "$wrong_out"
+pass "restore-check rejected a wrong PQ key"
 
 step "8. Real moin cloud disconnect and moin cloud logout"
 moin cloud disconnect --server prod --yes </dev/null >/dev/null

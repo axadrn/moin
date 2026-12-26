@@ -1,12 +1,16 @@
 package daemon
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"errors"
 	"fmt"
+	"io"
 	"maps"
 	"net"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 
 	"gopkg.in/yaml.v3"
 
@@ -22,9 +27,18 @@ import (
 	"github.com/axadrn/moin/protocol"
 )
 
-const proxyImage = "traefik:v3.6"
+const (
+	proxyImage       = "traefik:v3.6"
+	routeProbeHost   = ourName + ".invalid"
+	routeProbePrefix = "/." + ourName + "-route/"
+)
 
-var domainPattern = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
+var (
+	proxyPorts      = []string{"80", "443"}
+	routedWait      = 30 * time.Second
+	routedTick      = 100 * time.Millisecond
+	probeProxyRoute func(ctx context.Context, marker string) bool
+)
 
 func setDomains(app string, detected protocol.Detected, domains *protocol.Domains) (protocol.Detected, error) {
 	if domains == nil {
@@ -58,7 +72,7 @@ func setDomains(app string, detected protocol.Detected, domains *protocol.Domain
 func cleanDomains(list []string, seen map[string]bool) error {
 	for index, domain := range list {
 		domain = strings.ToLower(strings.TrimSpace(domain))
-		if !domainPattern.MatchString(domain) {
+		if !protocol.ValidDomain(domain) {
 			return fmt.Errorf("%q is not a domain name", domain)
 		}
 		if seen[domain] {
@@ -79,7 +93,7 @@ type routes struct {
 	users   []string
 }
 
-func appRoutes(app string, detected protocol.Detected, services map[string]any, users []string) []routes {
+func appRoutes(app string, detected protocol.Detected, services map[string]any, users []string, containers map[string][]string) []routes {
 	list := []routes{}
 	if len(detected.Domains) > 0 || detected.Instant != "" {
 		service, _ := services[detected.Service].(map[string]any)
@@ -88,7 +102,7 @@ func appRoutes(app string, detected protocol.Detected, services map[string]any, 
 			router:  app,
 			domains: detected.Domains,
 			instant: detected.Instant,
-			servers: servers(app, detected.Service, service, detected.Port),
+			servers: servers(app, detected.Service, service, detected.Port, containers[detected.Service]),
 			users:   users,
 		})
 	}
@@ -96,16 +110,19 @@ func appRoutes(app string, detected protocol.Detected, services map[string]any, 
 		service, _ := services[other].(map[string]any)
 		list = append(list, routes{
 			service: other,
-			router:  app + "-svc-" + other,
+			router:  app + "_svc_" + other,
 			domains: detected.ServiceDomains[other],
-			servers: servers(app, other, service, servicePort("", service)),
+			servers: servers(app, other, service, servicePort("", service), containers[other]),
 			users:   users,
 		})
 	}
 	return list
 }
 
-func servers(name, service string, fields map[string]any, port int) []string {
+func servers(name, service string, fields map[string]any, port int, containers []string) []string {
+	if urls := containerURLs(containers, port); len(urls) > 0 {
+		return urls
+	}
 	if container, _ := fields["container_name"].(string); container != "" {
 		return []string{fmt.Sprintf("http://%s:%d", container, port)}
 	}
@@ -125,53 +142,84 @@ func servers(name, service string, fields map[string]any, port int) []string {
 	return list
 }
 
-func routesYAML(list []routes) ([]byte, error) {
-	routers, middlewares, services := map[string]any{}, map[string]any{}, map[string]any{}
-	for _, item := range list {
-		item.add(routers, middlewares, services)
+func containerURLs(containers []string, port int) []string {
+	list := make([]string, 0, len(containers))
+	for _, container := range containers {
+		if container = strings.TrimPrefix(container, "/"); container != "" {
+			list = append(list, fmt.Sprintf("http://%s:%d", container, port))
+		}
 	}
-	http := map[string]any{"routers": routers, "services": services}
-	if len(middlewares) > 0 {
-		http["middlewares"] = middlewares
-	}
-	return yaml.Marshal(map[string]any{"http": http})
+	return list
 }
 
-func (routes routes) add(routers, middlewares, services map[string]any) {
-	name := routes.router
-	urls := []any{}
-	for _, url := range routes.servers {
+func routesMap(list []routes) map[string]any {
+	routers, middlewares, services, transports := map[string]any{}, map[string]any{}, map[string]any{}, map[string]any{}
+	for _, item := range list {
+		item.add(routers, middlewares, services, transports)
+	}
+	httpMap := map[string]any{
+		"routers":           routers,
+		"services":          services,
+		"serversTransports": transports,
+	}
+	if len(middlewares) > 0 {
+		httpMap["middlewares"] = middlewares
+	}
+	return httpMap
+}
+
+func routesYAML(list []routes) ([]byte, error) {
+	return yaml.Marshal(map[string]any{"http": routesMap(list)})
+}
+
+func (r routes) add(routers, middlewares, services, transports map[string]any) {
+	name := r.router
+	urls := make([]any, 0, len(r.servers))
+	for _, url := range r.servers {
 		urls = append(urls, map[string]any{"url": url})
 	}
-	services[name] = map[string]any{"loadBalancer": map[string]any{"servers": urls}}
+	transportName := name + "_swap"
+	transports[transportName] = map[string]any{
+		"forwardingTimeouts": map[string]any{"idleConnTimeout": "1s"},
+	}
+	services[name] = map[string]any{
+		"loadBalancer": map[string]any{
+			"servers":          urls,
+			"serversTransport": transportName + "@file",
+		},
+	}
 	auth := []string{}
-	if len(routes.users) > 0 {
-		middlewares[name+"-auth"] = map[string]any{"basicAuth": map[string]any{"users": routes.users}}
-		auth = append(auth, name+"-auth")
+	if len(r.users) > 0 {
+		middlewares[name+"_auth"] = map[string]any{"basicAuth": map[string]any{"users": r.users}}
+		auth = append(auth, name+"_auth")
 	}
-	if len(routes.domains) > 0 {
-		hosts := make([]string, 0, len(routes.domains))
-		for _, domain := range routes.domains {
-			hosts = append(hosts, "Host(`"+domain+"`)")
-		}
-		rule := strings.Join(hosts, " || ")
-		chain := []string{}
-		if apexes := wwwApexes(routes.domains); len(apexes) > 0 {
-			middlewares[name+"-www"] = map[string]any{"redirectRegex": map[string]any{
-				"regex":       `^https?://www\.(` + strings.Join(apexes, "|") + `)(:[0-9]+)?(/.*)?$`,
-				"replacement": "https://${1}${3}",
-				"permanent":   true,
-			}}
-			chain = append(chain, name+"-www")
-		}
-		chain = append(chain, auth...)
-		routers[name] = router(rule, "websecure", name, chain)
-		middlewares[name+"-https"] = map[string]any{"redirectScheme": map[string]any{"scheme": "https", "permanent": true}}
-		routers[name+"-tunnel"] = router(rule, tunnelEntrypoint, name, append([]string{name + "-https"}, chain...))
+	if len(r.domains) > 0 {
+		r.addDomainRouters(routers, middlewares, name, auth)
 	}
-	if routes.instant != "" {
-		routers[name+"-instant"] = router("Host(`"+routes.instant+"`)", "websecure", name, auth)
+	if r.instant != "" {
+		routers[name+"_instant"] = router("Host(`"+r.instant+"`)", "websecure", name, auth)
 	}
+}
+
+func (r routes) addDomainRouters(routers, middlewares map[string]any, name string, auth []string) {
+	hosts := make([]string, 0, len(r.domains))
+	for _, domain := range r.domains {
+		hosts = append(hosts, "Host(`"+domain+"`)")
+	}
+	rule := strings.Join(hosts, " || ")
+	chain := []string{}
+	if apexes := wwwApexes(r.domains); len(apexes) > 0 {
+		middlewares[name+"_www"] = map[string]any{"redirectRegex": map[string]any{
+			"regex":       `^https?://www\.(` + strings.Join(apexes, "|") + `)(:[0-9]+)?(/.*)?$`,
+			"replacement": "https://${1}${3}",
+			"permanent":   true,
+		}}
+		chain = append(chain, name+"_www")
+	}
+	chain = append(chain, auth...)
+	routers[name] = router(rule, "websecure", name, chain)
+	middlewares[name+"_https"] = map[string]any{"redirectScheme": map[string]any{"scheme": "https", "permanent": true}}
+	routers[name+"_tunnel"] = router(rule, tunnelEntrypoint, name, append([]string{name + "_https"}, chain...))
 }
 
 func router(rule, entrypoint, service string, middlewares []string) map[string]any {
@@ -200,37 +248,165 @@ func (a *apps) routesFile(app string) string {
 	return filepath.Join(a.routesDir(), app+".yml")
 }
 
-func (a *apps) writeRoutes(app string) error {
-	list := []routes{}
-	if current := a.current(app); current > 0 {
-		config, err := readJSON(a.composeJSON(app))
-		if err != nil {
-			return err
-		}
-		services, _ := config["services"].(map[string]any)
-		saved, err := readDeploy(a.deployDir(app, current))
-		if err != nil {
-			return err
-		}
-		users, err := a.passwordUsers(app)
-		if err != nil {
-			return err
-		}
-		list = appRoutes(app, saved.Detected, services, users)
+func routeEntrypoint() string {
+	if tunnelOn() {
+		return tunnelEntrypoint
 	}
-	file := a.routesFile(app)
+	return "websecure"
+}
+
+func addMarkerRoute(httpMap map[string]any, app, marker, entrypoint string) {
+	routers := httpMap["routers"].(map[string]any)
+	services := httpMap["services"].(map[string]any)
+	serviceName := app + "_marker_svc"
+	rule := "Host(`" + routeProbeHost + "`) && Path(`" + routeProbePrefix + marker + "`)"
+	entry := router(rule, entrypoint, serviceName, nil)
+	if entrypoint == "websecure" {
+		entry["tls"] = map[string]any{}
+	}
+	routers[app+"_marker"] = entry
+	services[serviceName] = map[string]any{"loadBalancer": map[string]any{"servers": []any{}}}
+}
+
+func (a *apps) buildRoutes(app string) ([]byte, string, error) {
+	state, err := a.load(app)
+	if err != nil {
+		return nil, "", err
+	}
+	if state.Current == 0 {
+		return nil, "", nil
+	}
+	config, err := readJSON(filepath.Join(a.deployDir(app, state.Current), "compose.json"))
+	if err != nil {
+		return nil, "", err
+	}
+	services, _ := config["services"].(map[string]any)
+	saved, err := readDeploy(a.deployDir(app, state.Current))
+	if err != nil {
+		return nil, "", err
+	}
+	users, err := a.passwordUsers(app)
+	if err != nil {
+		return nil, "", err
+	}
+	list := appRoutes(app, saved.Detected, services, users, state.Containers)
 	if len(list) == 0 {
-		err := os.Remove(file)
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		return err
+		return nil, "", nil
 	}
-	body, err := routesYAML(list)
+	httpMap := routesMap(list)
+	base, err := yaml.Marshal(map[string]any{"http": httpMap})
+	if err != nil {
+		return nil, "", err
+	}
+	sum := sha256.Sum256(base)
+	marker := fmt.Sprintf("%x", sum[:8])
+	addMarkerRoute(httpMap, app, marker, routeEntrypoint())
+	body, err := yaml.Marshal(map[string]any{"http": httpMap})
+	if err != nil {
+		return nil, "", err
+	}
+	return body, marker, nil
+}
+
+func (a *apps) writeRoutes(app string) error {
+	body, _, err := a.buildRoutes(app)
 	if err != nil {
 		return err
 	}
-	return writeWhole(file, body)
+	file := a.routesFile(app)
+	if len(body) == 0 {
+		return removeIfExists(file)
+	}
+	if existing, err := os.ReadFile(file); err == nil && bytes.Equal(existing, body) {
+		return nil
+	}
+	return writeWholeFrom(a.tempDir(), file, body)
+}
+
+func (a *apps) waitRouted(ctx context.Context, app string) error {
+	_, marker, err := a.buildRoutes(app)
+	if err != nil {
+		return err
+	}
+	if marker == "" {
+		return nil
+	}
+	deadline := time.Now().Add(routedWait)
+	for {
+		if a.proxyServes(ctx, marker) {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return errors.New("the proxy did not pick up the new route in time")
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(routedTick):
+		}
+	}
+}
+
+func (a *apps) proxyServes(ctx context.Context, marker string) bool {
+	if probeProxyRoute != nil {
+		return probeProxyRoute(ctx, marker)
+	}
+	if tunnelOn() {
+		ip := a.proxyIP(ctx)
+		if ip == "" {
+			return false
+		}
+		return probeRouteURL(ctx, "http://"+net.JoinHostPort(ip, tunnelPort)+routeProbePrefix+marker, false)
+	}
+	return probeRouteURL(ctx, "https://127.0.0.1:443"+routeProbePrefix+marker, true)
+}
+
+func (a *apps) proxyIP(ctx context.Context) string {
+	out, err := a.output(ctx, "docker", "inspect", "-f", "{{with (index .NetworkSettings.Networks \""+proxyNetwork+"\")}}{{.IPAddress}}{{end}}", proxyName)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(out)
+}
+
+func probeRouteURL(ctx context.Context, target string, tlsSkipVerify bool) bool {
+	reqCtx, cancel := context.WithTimeout(ctx, time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, target, nil)
+	if err != nil {
+		return false
+	}
+	req.Host = routeProbeHost
+	transport := &http.Transport{DisableKeepAlives: true}
+	if tlsSkipVerify {
+		transport.TLSClientConfig = &tls.Config{ServerName: routeProbeHost, InsecureSkipVerify: true}
+	}
+	defer transport.CloseIdleConnections()
+	client := &http.Client{
+		Transport: transport,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return false
+	}
+	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	_ = resp.Body.Close()
+	return resp.StatusCode == http.StatusServiceUnavailable
+}
+
+func (a *apps) proxySetupLockFile() string { return a.lockFile(".proxy-setup") }
+
+func (a *apps) inspectProxy(ctx context.Context) (string, bool) {
+	running, err := a.output(ctx, "docker", "inspect", "-f", "{{.State.Running}} {{.Config.Image}} {{index .Config.Labels \""+labelMode+"\"}} {{index .Config.Labels \""+labelSetup+"\"}}", proxyName)
+	return strings.TrimSpace(running), err == nil
+}
+
+func proxyHoldsDirectPorts(running string, found bool) bool {
+	fields := strings.Fields(running)
+	return found && len(fields) >= 3 && fields[0] == "true" && fields[2] == "direct"
 }
 
 func (a *apps) ensureProxy(ctx context.Context, locked string, logf func(string, ...any)) error {
@@ -238,32 +414,34 @@ func (a *apps) ensureProxy(ctx context.Context, locked string, logf func(string,
 	if err != nil {
 		return fmt.Errorf("the proxy stays as it is: %v", err)
 	}
-	mode := config.proxyMode()
-	if _, err := a.output(ctx, "docker", "network", "inspect", proxyNetwork); err != nil {
-		_, err = a.output(ctx, "docker", "network", "create", proxyNetwork)
-		if err != nil {
-			return err
-		}
+	mode := "direct"
+	if config.TunnelToken != "" {
+		mode = "tunnel"
 	}
-	subnets, err := a.output(ctx, "docker", "network", "inspect", "-f", "{{range .IPAM.Config}}{{.Subnet}} {{end}}", proxyNetwork)
+	subnets, err := a.ensureProxyNetwork(ctx)
 	if err != nil {
 		return err
 	}
-	if strings.TrimSpace(subnets) == "" {
-		return fmt.Errorf("the network %s has no subnet, so the proxy could not tell the tunnel from an app", proxyNetwork)
-	}
 	network := "name=" + proxyNetwork + ",gw-priority=1"
-	data := a.proxyDir()
-	routesDir := a.routesDir()
+	data, routesDir := a.proxyDir(), a.routesDir()
 	mounts := []string{"-v", data + ":/data", "-v", routesDir + ":/routes:ro"}
-	flags := proxyFlags(mode, strings.Join(strings.Fields(subnets), ","))
+	flags := proxyFlags(mode, subnets)
 	setup := fmt.Sprintf("%x", sha256.Sum256([]byte(strings.Join(append(append([]string{network}, mounts...), flags...), "\n"))))[:12]
-	running, err := a.output(ctx, "docker", "inspect", "-f", "{{.State.Running}} {{.Config.Image}} {{index .Config.Labels \""+labelMode+"\"}} {{index .Config.Labels \""+labelSetup+"\"}}", proxyName)
-	if err == nil && strings.TrimSpace(running) == "true "+proxyImage+" "+mode+" "+setup {
+	want := "true " + proxyImage + " " + mode + " " + setup
+	running, old := a.inspectProxy(ctx)
+	if old && running == want {
 		return nil
 	}
-	old := err == nil
+	oldHoldsPorts := proxyHoldsDirectPorts(running, old)
 	if err := checkDocker(ctx); err != nil {
+		return err
+	}
+	if mode == "direct" && !oldHoldsPorts {
+		if err := checkPortsFree(proxyPorts...); err != nil {
+			return err
+		}
+	}
+	if err := a.ensureProxyImage(ctx); err != nil {
 		return err
 	}
 	for _, folder := range []string{data, routesDir} {
@@ -271,34 +449,93 @@ func (a *apps) ensureProxy(ctx context.Context, locked string, logf func(string,
 			return err
 		}
 	}
+	a.rewriteAllRoutes(locked, logf)
+	unlock, err := fileLock(a.proxySetupLockFile())
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	running, old = a.inspectProxy(ctx)
+	if old && running == want {
+		return nil
+	}
+	oldHoldsPorts = proxyHoldsDirectPorts(running, old)
+	if mode == "direct" && !oldHoldsPorts {
+		if err := checkPortsFree(proxyPorts...); err != nil {
+			return err
+		}
+	}
+	if old {
+		_, _ = a.output(ctx, "docker", "rm", "-f", proxyName)
+	}
+	if mode == "direct" && oldHoldsPorts {
+		if err := checkPortsFree(proxyPorts...); err != nil {
+			return err
+		}
+	}
+	args := proxyRunArgs(mode, network, setup, mounts, flags, logf)
+	if _, err := a.output(ctx, "docker", args...); err != nil {
+		return err
+	}
+	return a.connectProxy(ctx)
+}
+
+func (a *apps) ensureProxyImage(ctx context.Context) error {
+	if _, err := a.output(ctx, "docker", "image", "inspect", proxyImage); err == nil {
+		return nil
+	}
+	_, err := a.output(ctx, "docker", "pull", proxyImage)
+	return err
+}
+
+func (a *apps) ensureProxyNetwork(ctx context.Context) (string, error) {
+	if _, err := a.output(ctx, "docker", "network", "inspect", proxyNetwork); err != nil {
+		if _, err = a.output(ctx, "docker", "network", "create", proxyNetwork); err != nil {
+			return "", err
+		}
+	}
+	subnets, err := a.output(ctx, "docker", "network", "inspect", "-f", "{{range .IPAM.Config}}{{.Subnet}} {{end}}", proxyNetwork)
+	if err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(subnets) == "" {
+		return "", fmt.Errorf("the network %s has no subnet, so the proxy could not tell the tunnel from an app", proxyNetwork)
+	}
+	return strings.Join(strings.Fields(subnets), ","), nil
+}
+
+func (a *apps) rewriteAllRoutes(locked string, logf func(string, ...any)) {
 	for _, app := range a.names() {
-		unlock := func() {}
-		switch {
-		case app == locked:
-		case locked == "":
-			unlock = a.lock(app)
-		default:
-			var ok bool
-			if unlock, ok = tryFileLock(a.lockFile(app)); !ok {
-				continue
-			}
+		unlock, ok := a.lockForRoutes(app, locked, logf)
+		if !ok {
+			continue
 		}
 		if err := a.writeRoutes(app); err != nil {
 			logf("the routes of %s: %s", app, err)
 		}
 		unlock()
 	}
-	if old {
-		_, _ = a.output(ctx, "docker", "rm", "-f", proxyName)
+}
+
+func (a *apps) lockForRoutes(app, locked string, logf func(string, ...any)) (func(), bool) {
+	if app == locked {
+		return func() {}, true
 	}
+	if locked == "" {
+		unlock, err := a.lockApp(app)
+		if err != nil {
+			logf("the routes of %s: %s", app, err)
+			return nil, false
+		}
+		return unlock, true
+	}
+	return tryFileLock(a.lockFile(app))
+}
+
+func proxyRunArgs(mode, network, setup string, mounts, flags []string, logf func(string, ...any)) []string {
 	args := []string{"run", "-d", "--name", proxyName, "--restart", "unless-stopped",
 		"--network", network, "--label", labelMode + "=" + mode, "--label", labelSetup + "=" + setup}
 	if mode == "direct" {
-		for _, port := range []string{"80", "443"} {
-			if err := portFree(port); err != nil {
-				return err
-			}
-		}
 		logf("starting the proxy on ports 80 and 443")
 		args = append(args, "-p", "80:80", "-p", "443:443")
 	} else {
@@ -307,10 +544,16 @@ func (a *apps) ensureProxy(ctx context.Context, locked string, logf func(string,
 	args = append(args, mounts...)
 	args = append(args, proxyImage)
 	args = append(args, flags...)
-	if _, err := a.output(ctx, "docker", args...); err != nil {
-		return err
+	return args
+}
+
+func checkPortsFree(ports ...string) error {
+	for _, port := range ports {
+		if err := portFree(port); err != nil {
+			return err
+		}
 	}
-	return a.connectProxy(ctx)
+	return nil
 }
 
 const minDocker = 28

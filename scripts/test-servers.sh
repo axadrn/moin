@@ -38,8 +38,16 @@ delete_servers() {
         sleep 3
     done
     echo "Could not confirm server deletion for test-run=$run." >&2
+    return 1
 }
-trap delete_servers EXIT
+on_exit() {
+    local status=$?
+    if ! delete_servers && [ "$status" -eq 0 ]; then
+        status=1
+    fi
+    exit "$status"
+}
+trap on_exit EXIT
 trap 'exit 129' HUP
 trap 'exit 130' INT
 trap 'exit 143' TERM

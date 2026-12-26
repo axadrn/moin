@@ -17,13 +17,13 @@ import (
 	"github.com/axadrn/moin/internal/ui/terminal"
 )
 
-var envThing = Thing{Name: "env", Does: "The app's env vars", Actions: []Action{
-	{Reads: true, Does: "The names of the env vars, never a value", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: env},
-	{Name: "set", Args: "[<NAME>]", Asks: []Ask{{"Which env var?", ""}}, Needs: []string{"app", "server"}, Does: "Set one. The value is asked or read from stdin. --file sets each name of a .env file, the others stay", Flags: []Flag{
-		{"file", "<file|->", "set each name of this .env file, - for stdin. Shows the names first"},
+var envThing = Thing{Name: "env", Does: "Manage app environment variables", Actions: []Action{
+	{Reads: true, Does: "List env var names (values are never shown)", Flags: []Flag{flagApp, flagServer, flagJSON}, Run: env},
+	{Name: "set", Args: "[<NAME>]", Asks: []Ask{{"Which env var?", ""}}, Needs: []string{"app", "server"}, Does: "Set an env var (prompted or from stdin), or load a .env file with --file", Flags: []Flag{
+		{"file", "<file|->", "set every variable in this .env file (- for stdin); previews names first"},
 		flagApp, flagServer, flagYes,
 	}, Check: checkEnvSet, Run: envSet},
-	{Name: "rm", Args: "<NAME>", Asks: []Ask{{"Which env var?", ""}}, Needs: []string{"app", "server"}, Confirm: "simple", Does: "Remove one", Flags: []Flag{flagApp, flagServer, flagYes}, Run: envRm},
+	{Name: "rm", Args: "<NAME>", Asks: []Ask{{"Which env var?", ""}}, Needs: []string{"app", "server"}, Confirm: "simple", Does: "Remove an env var", Flags: []Flag{flagApp, flagServer, flagYes}, Run: envRm},
 }}
 
 func env(ctx context.Context, c *Call) error {
@@ -71,8 +71,8 @@ type appEnv struct {
 }
 
 func checkEnvSet(c *Call) error {
-	if hasValue(c.Args) {
-		return fmt.Errorf("the value never goes on the command line, where your shell history keeps it. Type it when %s asks, or pipe it in: `echo \"$VALUE\" | %s env set NAME --app <app> --server <server>`", build.Name, build.Name)
+	if slices.ContainsFunc(c.Args, func(arg string) bool { return strings.Contains(arg, "=") }) {
+		return fmt.Errorf("never pass secret values on the command line (they stay in shell history). Enter the value when %s asks, or pipe it: `echo \"$VALUE\" | %s env set NAME --app <app> --server <server>`", build.Name, build.Name)
 	}
 	words := 1
 	if c.Flag("file") != "" {
@@ -107,29 +107,40 @@ func envSet(ctx context.Context, c *Call) error {
 	return startWithEnv(server, app, saved, stdout)
 }
 
-func envSetFile(ctx context.Context, c *Call, app, file string, stdin io.Reader, stdout io.Writer) error {
-	reader := stdin
-	if file != "-" {
-		opened, err := os.Open(file)
-		if err != nil {
-			return err
+func readEnvFile(ctx context.Context, file string, stdin io.Reader) ([]byte, error) {
+	if file == "-" {
+		if _, asks := onTerminal(ctx); asks || isTerminal(stdin) {
+			typed, err := readSecretMultiline(ctx, stdin, "Paste .env lines:")
+			return []byte(typed), err
 		}
-		defer opened.Close()
-		reader = opened
+		return io.ReadAll(io.LimitReader(stdin, 1<<20+1))
 	}
-	text, err := io.ReadAll(io.LimitReader(reader, 1<<20+1))
+	opened, err := os.Open(file)
+	if err != nil {
+		return nil, err
+	}
+	defer opened.Close()
+	return io.ReadAll(io.LimitReader(opened, 1<<20+1))
+}
+
+func envSetFile(ctx context.Context, c *Call, app, file string, stdin io.Reader, stdout io.Writer) error {
+	text, err := readEnvFile(ctx, file, stdin)
 	if err != nil {
 		return err
 	}
+	label := file
+	if file == "-" {
+		label = "the pasted .env"
+	}
 	if len(text) > 1<<20 {
-		return fmt.Errorf("%s is more than 1 MB, nothing changed", file)
+		return fmt.Errorf("%s is more than 1 MB, nothing changed", label)
 	}
 	set, err := dotenv.Parse(string(text))
 	if err != nil {
-		return fmt.Errorf("%s: %w", file, err)
+		return fmt.Errorf("%s: %w", label, err)
 	}
 	if len(set) == 0 {
-		return fmt.Errorf("%s has no env vars, nothing changed", file)
+		return fmt.Errorf("%s has no env vars, nothing changed", label)
 	}
 	server := c.Server()
 	fmt.Fprintln(stdout, "Sets these env vars of "+app+" on "+server+". The others stay:")
@@ -177,10 +188,6 @@ func envName(word string) (string, error) {
 	return "", fmt.Errorf("%q is not an env name: letters, digits and _, like DATABASE_URL", name)
 }
 
-func hasValue(args []string) bool {
-	return slices.ContainsFunc(args, func(arg string) bool { return strings.Contains(arg, "=") })
-}
-
 func readEnvValue(ctx context.Context, stdin io.Reader, name string) (string, error) {
 	var value string
 	if _, asks := onTerminal(ctx); asks || isTerminal(stdin) {
@@ -190,9 +197,12 @@ func readEnvValue(ctx context.Context, stdin io.Reader, name string) (string, er
 		}
 		value = typed
 	} else {
-		body, err := io.ReadAll(io.LimitReader(stdin, 1<<20))
+		body, err := io.ReadAll(io.LimitReader(stdin, 1<<20+1))
 		if err != nil {
 			return "", err
+		}
+		if len(body) > 1<<20 {
+			return "", fmt.Errorf("the value of %s is more than 1 MB, nothing changed", name)
 		}
 		value = strings.TrimSuffix(strings.TrimSuffix(string(body), "\n"), "\r")
 	}

@@ -12,3 +12,5 @@ logo: https://github.com/nextcloud/server/blob/HEAD/core/img/favicon-touch.svg
 ---
 
 Sync files to every device, share them with links, and keep calendars and contacts in one place. Its index lives in your own Postgres; your files stay in data on the server.
+
+Turn on `moin backup files on` so your uploaded files are backed up alongside the database.

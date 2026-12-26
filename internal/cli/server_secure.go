@@ -27,15 +27,17 @@ func offerClose(ctx context.Context, server string, stdin io.Reader, stdout io.W
 	if err != nil || !status.PublicSSH {
 		return nil
 	}
+	ports := effectiveSSHPorts(status.SSHPorts, sshPort(ctx, server))
+	portOf := sshPortOf(ports, server)
 	fmt.Fprintln(stdout)
 	if err := computerTailnet(ctx); err != nil {
-		fmt.Fprintln(stdout, terminal.Warn("Port 22 of "+server+" is open to the internet. To close it, "+commands(stdout, err.Error())))
+		fmt.Fprintln(stdout, terminal.Warn(portOf+" open to the internet. To close it, "+commands(stdout, err.Error())))
 		hint(stdout, "Then:", build.Name+" server secure --server "+server)
 		return nil
 	}
 	on, ok := onTerminal(ctx)
 	if !ok {
-		hint(stdout, "Port 22 of "+server+" is open to the internet. Close it, SSH only over Tailscale:", build.Name+" server secure --server "+server)
+		hint(stdout, portOf+" open to the internet. Close it, SSH only over Tailscale:", build.Name+" server secure --server "+server)
 		return nil
 	}
 	closeSSH := &terminal.Confirm{Question: "Close public SSH, only Tailscale from now on?"}
@@ -43,7 +45,8 @@ func offerClose(ctx context.Context, server string, stdin io.Reader, stdout io.W
 		return err
 	}
 	if !closeSSH.Yes {
-		hint(stdout, "Port 22 stays open to the internet. Close it later with", build.Name+" server secure --server "+server)
+		stays := capitalizePort(daemon.SSHPortPhrase(ports, "stays", "stay"))
+		hint(stdout, stays+" open to the internet. Close it later with", build.Name+" server secure --server "+server)
 		return nil
 	}
 	return lockDown(ctx, server, daemon.Secure{CloseSSH: true}, stdin, stdout)
@@ -83,7 +86,8 @@ func askTunnelToken(ctx context.Context, stdin io.Reader, stdout io.Writer) (str
 		fmt.Fprintln(stdout, terminal.Muted.Render("A Cloudflare Tunnel brings the web to the server, so ports 80 and 443 can close too."))
 		fmt.Fprintln(stdout, terminal.Muted.Render("Make one at https://one.dash.cloudflare.com: Networks, Tunnels, Create a tunnel, Cloudflared."))
 	}
-	return readSecret(ctx, stdin, "Its token, the long text after --token, or Enter to keep the web on 80 and 443:")
+	token, err := readSecret(ctx, stdin, "Its token, the long text after --token, or Enter to keep the web on 80 and 443:")
+	return strings.TrimSpace(token), err
 }
 
 func lockDown(ctx context.Context, server string, change daemon.Secure, stdin io.Reader, stdout io.Writer) error {
@@ -91,6 +95,7 @@ func lockDown(ctx context.Context, server string, change daemon.Secure, stdin io
 	if err != nil {
 		return err
 	}
+	port := sshPort(ctx, server)
 	tailnet, err := joinTailnet(ctx, server, stdin, stdout)
 	if err != nil {
 		return err
@@ -104,25 +109,33 @@ func lockDown(ctx context.Context, server string, change daemon.Secure, stdin io
 			return err
 		}
 	}
-	step(stdout, "closing the ports")
+	applyStep, confirmStep := secureSteps(change)
+	step(stdout, "%s", applyStep)
 	body, err := json.Marshal(change)
 	if err != nil {
 		return err
 	}
 	var ignored daemon.Security
 	failed := sshJSON(ctx, server, []string{"secure"}, strings.NewReader(string(body)), &ignored)
-	step(stdout, "trying one more new SSH session over Tailscale, with the ports closed")
+	step(stdout, "%s", confirmStep)
 	now, err := confirmTailnet(ctx, server, reach)
 	if err != nil {
-		fmt.Fprintln(stdout, terminal.Warn("No new SSH session over Tailscale came through. Within 2 minutes "+server+" opens port 22 again by itself."))
+		fmt.Fprintln(stdout, terminal.Warn("No new SSH session over Tailscale came through. Within 2 minutes "+server+" opens "+daemon.SSHPortLabel([]int{port})+" again by itself."))
 		return errors.Join(failed, err)
 	}
 	now.Tailnet.Name = tailnet.Name
-	printSecurity(stdout, server, change, now)
+	printSecurity(stdout, server, change, now, port, failed == nil)
 	if !viaTailnet && now.SSHOnTailscale {
 		return errors.Join(failed, pointAt(stdout, server, public, reach))
 	}
 	return failed
+}
+
+func secureSteps(change daemon.Secure) (apply, confirm string) {
+	if change.TunnelOff {
+		return "turning off the tunnel and updating the firewall", "trying one more new SSH session over Tailscale"
+	}
+	return "closing the ports", "trying one more new SSH session over Tailscale, with the ports closed"
 }
 
 func reachesTailnet(public string, tailnet daemon.Tailnet) bool {
@@ -133,31 +146,15 @@ func reachesTailnet(public string, tailnet daemon.Tailnet) bool {
 	return tailnet.IP != "" && slices.Contains(addresses, tailnet.IP)
 }
 
-func printSecurity(stdout io.Writer, server string, change daemon.Secure, now daemon.Security) {
-	switch {
-	case now.PublicSSH && change.CloseSSH:
-		fmt.Fprintln(stdout, terminal.Warn("Port 22 of "+server+" is still open to the internet."))
-	case now.PublicSSH:
-	default:
-		if address := answersSSH(now.PublicAddresses); address != "" {
-			fmt.Fprintln(stdout, terminal.Warn(address+" still answers on port 22 from here. Check it with `"+build.Name+"`."))
-		} else if now.SSHOnTailscale {
-			done(stdout, "Public port 22 is closed. %s answers SSH only over Tailscale", server)
+func printSecurity(stdout io.Writer, server string, change daemon.Secure, now daemon.Security, port int, applied bool) {
+	printSSHSecurity(stdout, server, change, now, port)
+	printFirewallSecurity(stdout, server, now)
+	if applied && change.TunnelOff && !now.Tunnel {
+		if len(now.OpenPorts) > 0 || !now.Firewall {
+			done(stdout, "The Cloudflare Tunnel is off. Ports 80 and 443 are open on %s", server)
+		} else {
+			done(stdout, "The Cloudflare Tunnel is off on %s. Ports 80 and 443 open on your next deploy", server)
 		}
-	}
-	apps := slices.DeleteFunc(slices.Clone(now.Published), func(port string) bool { return port == "80/tcp" || port == "443/tcp" })
-	if now.Firewall {
-		ports := slices.DeleteFunc(slices.Clone(now.OpenPorts), func(port string) bool { return port == "41641/udp" })
-		open := "none"
-		if len(ports) > 0 {
-			open = strings.Join(ports, ", ")
-		}
-		done(stdout, "The firewall is on. Open to the internet: %s", open)
-		if len(apps) > 0 {
-			note(stdout, "Apps publish "+strings.Join(apps, ", ")+". Only your tailnet reaches them.")
-		}
-	} else if len(apps) > 0 {
-		fmt.Fprintln(stdout, terminal.Warn("Apps publish "+strings.Join(apps, ", ")+" to the internet. Close them with `"+build.Name+" server secure --server "+server+"`."))
 	}
 	if now.Tunnel {
 		note(stdout, "In the tunnel's Public Hostnames, send each domain to http://"+build.Name+"-traefik:8080.")
@@ -169,6 +166,62 @@ func printSecurity(stdout io.Writer, server string, change daemon.Secure, now da
 		note(stdout, "Its Tailscale key expires on "+human.Day(now.Tailnet.KeyExpiry)+", then SSH stops. "+daemon.KeyExpiryHint(now.Tailnet.Name))
 	}
 	hint(stdout, "Locked out one day? In your provider's web console:", remoteBinary+" daemon unlock")
+}
+
+func printSSHSecurity(stdout io.Writer, server string, change daemon.Secure, now daemon.Security, port int) {
+	ports := effectiveSSHPorts(now.SSHPorts, port)
+	if now.PublicSSH {
+		if change.CloseSSH {
+			fmt.Fprintln(stdout, terminal.Warn(sshPortOf(ports, server)+" still open to the internet."))
+		}
+		return
+	}
+	if address, openPort := answersSSH(now.PublicAddresses, ports); address != "" {
+		fmt.Fprintln(stdout, terminal.Warn(fmt.Sprintf("%s still answers on port %d from here. Check it with `%s`.", address, openPort, build.Name)))
+		return
+	}
+	if now.SSHOnTailscale {
+		done(stdout, "Public %s closed. %s answers SSH only over Tailscale", daemon.SSHPortPhrase(ports, "is", "are"), server)
+	}
+}
+
+func effectiveSSHPorts(serverPorts []int, clientPort int) []int {
+	if len(serverPorts) > 0 {
+		return daemon.NormalizeSSHPorts(serverPorts)
+	}
+	return daemon.NormalizeSSHPorts([]int{clientPort})
+}
+
+func capitalizePort(text string) string {
+	return "P" + text[1:]
+}
+
+func sshPortOf(ports []int, server string) string {
+	ports = daemon.NormalizeSSHPorts(ports)
+	verb := "is"
+	if len(ports) > 1 {
+		verb = "are"
+	}
+	return capitalizePort(daemon.SSHPortLabel(ports)) + " of " + server + " " + verb
+}
+
+func printFirewallSecurity(stdout io.Writer, server string, now daemon.Security) {
+	apps := slices.DeleteFunc(slices.Clone(now.Published), func(port string) bool { return port == "80/tcp" || port == "443/tcp" })
+	if !now.Firewall {
+		if len(apps) > 0 {
+			fmt.Fprintln(stdout, terminal.Warn("Apps publish "+strings.Join(apps, ", ")+" to the internet. Close them with `"+build.Name+" server secure --server "+server+"`."))
+		}
+		return
+	}
+	ports := slices.DeleteFunc(slices.Clone(now.OpenPorts), func(port string) bool { return port == "41641/udp" })
+	open := "none"
+	if len(ports) > 0 {
+		open = strings.Join(ports, ", ")
+	}
+	done(stdout, "The firewall is on. Open to the internet: %s", open)
+	if len(apps) > 0 {
+		note(stdout, "Apps publish "+strings.Join(apps, ", ")+". Only your tailnet reaches them.")
+	}
 }
 
 func joinTailnet(ctx context.Context, server string, stdin io.Reader, stdout io.Writer) (daemon.Tailnet, error) {
@@ -189,6 +242,7 @@ func joinTailnet(ctx context.Context, server string, stdin io.Reader, stdout io.
 		if key, err = on.secret(ctx, "A Tailscale auth key, or Enter to log in with a link:"); err != nil {
 			return tailnet, err
 		}
+		key = strings.TrimSpace(key)
 	}
 	step(stdout, "putting %s in your tailnet", server)
 	if err := sshJSON(ctx, server, []string{"tailnet", "up"}, strings.NewReader(key), &tailnet); err != nil {
@@ -202,9 +256,13 @@ var (
 	tailnetIPv6 = netip.MustParsePrefix("fd7a:115c:a1e0::/48")
 )
 
+func isTailnetIP(ip netip.Addr) bool {
+	return tailnetIPv4.Contains(ip) || tailnetIPv6.Contains(ip)
+}
+
 func checkTailnet(server string, tailnet daemon.Tailnet) (daemon.Tailnet, error) {
 	ip, err := netip.ParseAddr(tailnet.IP)
-	if err != nil || !(tailnetIPv4.Contains(ip) || tailnetIPv6.Contains(ip)) {
+	if err != nil || !isTailnetIP(ip) {
 		return daemon.Tailnet{}, fmt.Errorf("%s answered a tailnet address that is not one. Public SSH stays open", server)
 	}
 	if !plainHostname(tailnet.Name) {
@@ -270,10 +328,21 @@ func tailnetAddress(ctx context.Context, server string) string {
 	}
 	found, _ := net.LookupHost(public)
 	for _, ranges := range []netip.Prefix{tailnetIPv4, tailnetIPv6} {
-		for _, address := range found {
-			if ip, err := netip.ParseAddr(address); err == nil && ranges.Contains(ip) && sameServerAt(ctx, server, public, ip.String()) {
-				return ip.String()
-			}
+		if match := findTailnetAddress(ctx, server, public, found, ranges); match != "" {
+			return match
+		}
+	}
+	return ""
+}
+
+func findTailnetAddress(ctx context.Context, server, public string, addresses []string, prefix netip.Prefix) string {
+	for _, address := range addresses {
+		ip, err := netip.ParseAddr(address)
+		if err != nil || !prefix.Contains(ip) {
+			continue
+		}
+		if sameServerAt(ctx, server, public, ip.String()) {
+			return ip.String()
 		}
 	}
 	return ""
@@ -284,7 +353,7 @@ func confirmTailnet(ctx context.Context, server, reach string) (daemon.Security,
 	var err error
 	untilTailnetWait(ctx, func() bool {
 		var out []byte
-		out, err = tailnetSSH(ctx, server, reach, asRoot(hereLine("secure", "confirm"))).Output()
+		out, err = tailnetSSH(ctx, server, reach, asRoot(onServerLine("secure", "confirm"))).Output()
 		if err == nil {
 			err = readAnswer(server, out, &now)
 		}
@@ -317,10 +386,13 @@ func tailnetBlocked(ctx context.Context, server string, tailnet daemon.Tailnet) 
 	if err != nil || json.Unmarshal(out, &self) != nil || self.BackendState != "Running" {
 		return fmt.Errorf("this computer does not reach %s over Tailscale. Turn Tailscale on here, in the same tailnet, then `%s server secure --server %s`. Public SSH stays open", server, build.Name, server)
 	}
-	return errors.New(tailnetRulesFix(server, tailnet, self))
+	return errors.New(tailnetRulesFix(server, tailnet, self, sshPort(ctx, server)))
 }
 
-func tailnetRulesFix(server string, tailnet daemon.Tailnet, self thisComputer) string {
+func tailnetRulesFix(server string, tailnet daemon.Tailnet, self thisComputer, port int) string {
+	if port < 1 || port > 65535 {
+		port = 22
+	}
 	source := "autogroup:member"
 	if len(self.Self.Tags) > 0 {
 		source = strings.Join(self.Self.Tags, `", "`)
@@ -331,12 +403,12 @@ func tailnetRulesFix(server string, tailnet daemon.Tailnet, self thisComputer) s
 	if machine == "" {
 		machine = server
 	}
-	return fmt.Sprintf(`this computer is in your tailnet, but the tailnet's rules do not let it reach %s on port 22. Public SSH stays open.
+	return fmt.Sprintf(`this computer is in your tailnet, but the tailnet's rules do not let it reach %s on port %d. Public SSH stays open.
   Fix it in the Tailscale admin console, Access controls. Add a tag for servers and let this computer reach it:
     "tagOwners": {"tag:server": ["autogroup:admin"]},
-    "grants": [{"src": ["%s"], "dst": ["tag:server"], "ip": ["tcp:22"]}]
+    "grants": [{"src": ["%s"], "dst": ["tag:server"], "ip": ["tcp:%d"]}]
   Then give the server the tag: Machines, %s, the ⋯ menu, Edit ACL tags, tag:server.
-  Then run %s server secure --server %s again`, server, source, machine, build.Name, server)
+  Then run %s server secure --server %s again`, server, port, source, port, machine, build.Name, server)
 }
 
 func pointAt(stdout io.Writer, server, public, reach string) error {
@@ -366,7 +438,7 @@ func sshHostname(ctx context.Context, server string) (string, error) {
 	}
 	out, err := exec.CommandContext(ctx, "ssh", "-G", "--", target).Output()
 	if err != nil {
-		return "", fmt.Errorf("ssh -G %s: %w", target, err)
+		return "", errors.New("Cannot find the address of " + server + ". Check your SSH settings.")
 	}
 	scanner := bufio.NewScanner(strings.NewReader(string(out)))
 	for scanner.Scan() {
@@ -374,25 +446,52 @@ func sshHostname(ctx context.Context, server string) (string, error) {
 			return name, nil
 		}
 	}
-	return "", fmt.Errorf("ssh -G %s names no host", target)
+	return "", errors.New("Cannot find the address of " + server + ". Check your SSH settings.")
 }
 
-func answersSSH(addresses []string) string {
-	for _, address := range addresses {
-		if portAnswers(address, "22") {
-			return address
+func sshPort(ctx context.Context, server string) int {
+	target, _ := sshTarget(server)
+	out, err := exec.CommandContext(ctx, "ssh", "-G", "--", target).Output()
+	if err != nil {
+		return 22
+	}
+	return parseSSHConfigPort(string(out))
+}
+
+func parseSSHConfigPort(config string) int {
+	scanner := bufio.NewScanner(strings.NewReader(config))
+	for scanner.Scan() {
+		raw, ok := strings.CutPrefix(scanner.Text(), "port ")
+		if !ok {
+			continue
+		}
+		port, err := strconv.Atoi(strings.TrimSpace(raw))
+		if err == nil && port >= 1 && port <= 65535 {
+			return port
 		}
 	}
-	return ""
+	return 22
 }
 
-func portAnswers(host, port string) bool {
-	conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, port), 5*time.Second)
-	if err != nil {
-		return false
+func answersSSH(addresses []string, ports []int) (string, int) {
+	ports = daemon.NormalizeSSHPorts(ports)
+	for _, address := range addresses {
+		if port := answersSSHAddress(address, ports); port > 0 {
+			return address, port
+		}
 	}
-	conn.Close()
-	return true
+	return "", 0
+}
+
+func answersSSHAddress(address string, ports []int) int {
+	for _, port := range ports {
+		conn, err := net.DialTimeout("tcp", net.JoinHostPort(address, strconv.Itoa(port)), 5*time.Second)
+		if err == nil {
+			conn.Close()
+			return port
+		}
+	}
+	return 0
 }
 
 func unlock(ctx context.Context, c *Call) error {
@@ -403,41 +502,41 @@ func unlock(ctx context.Context, c *Call) error {
 	if !daemon.ServerHere(ctx) {
 		return fmt.Errorf("%s daemon unlock runs on the server, not here: type `sudo %s daemon unlock` in your provider's web console of the server", build.Name, remoteBinary)
 	}
-	if err := daemon.UnlockHere(ctx, daemon.StateDir()); err != nil {
+	if err := daemon.UnlockOnServer(ctx, daemon.StateDir()); err != nil {
 		return err
 	}
-	done(stdout, "Port 22 is open to the internet again. SSH works as on day one")
+	done(stdout, "%s open to the internet again. SSH works as on day one", daemon.SSHPortSubject(daemon.SSHPorts()))
 	hint(stdout, "Close it again from your computer with", build.Name+" server secure --server <server>")
 	return nil
 }
 
-func hereTailnet(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
+func onServerTailnet(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	switch {
 	case len(args) == 0:
-		return printJSON(stdout, daemon.TailnetHere(ctx))
+		return printJSON(stdout, daemon.TailnetOnServer(ctx))
 	case len(args) == 1 && args[0] == "up":
 		key, err := readLine(stdin)
 		if err != nil {
 			return err
 		}
-		tailnet, err := daemon.JoinTailnetHere(ctx, key, os.Stderr)
+		tailnet, err := daemon.JoinTailnetOnServer(ctx, key, os.Stderr)
 		return respond(stdout, tailnet, err)
 	}
-	return usageError("usage: here tailnet [up]")
+	return usageError("usage: on-server tailnet [up]")
 }
 
-func hereSecure(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
+func onServerSecure(ctx context.Context, args []string, stdin io.Reader, stdout io.Writer) error {
 	switch {
 	case len(args) == 1 && args[0] == "confirm":
-		now, err := daemon.ConfirmHere(ctx, daemon.StateDir())
+		now, err := daemon.ConfirmOnServer(ctx, daemon.StateDir())
 		return respond(stdout, now, err)
 	case len(args) > 0:
-		return usageError("usage: here secure [confirm]")
+		return usageError("usage: on-server secure [confirm]")
 	}
 	var change daemon.Secure
-	if err := json.NewDecoder(stdin).Decode(&change); err != nil {
+	if err := json.NewDecoder(io.LimitReader(stdin, 64<<10)).Decode(&change); err != nil {
 		return fmt.Errorf("read what to close: %w", err)
 	}
-	now, err := daemon.SecureHere(ctx, daemon.StateDir(), change, os.Stderr)
+	now, err := daemon.SecureOnServer(ctx, daemon.StateDir(), change, os.Stderr)
 	return respond(stdout, now, err)
 }

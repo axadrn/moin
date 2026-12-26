@@ -12,13 +12,9 @@ import (
 const GitHubURL = "https://github.com/" + model.Repo
 
 func navLinks(path string) []components.BarLink {
-	isBasics := path == "/docs/basics" || strings.HasPrefix(path, "/docs/basics/")
-	isGuides := path == "/docs/guides" || strings.HasPrefix(path, "/docs/guides/")
-	isDocs := (path == "/docs" || strings.HasPrefix(path, "/docs/")) && !isBasics && !isGuides
+	isDocs := path == "/docs" || strings.HasPrefix(path, "/docs/")
 	return []components.BarLink{
 		{Label: "Docs", Href: "/docs", Current: isDocs},
-		{Label: "Basics", Href: "/docs/basics", Current: isBasics},
-		{Label: "Guides", Href: "/docs/guides", Current: isGuides},
 		{Label: "Catalog", Href: "/catalog", Current: path == "/catalog" || strings.HasPrefix(path, "/catalog/")},
 		{Label: "Pricing", Href: "/#pricing"},
 	}
@@ -46,12 +42,12 @@ templ Navbar() {
 		</span>
 		<span class="moin-bar-desktop-only">
 			if stars := middleware.Stars(ctx); stars != "" {
-				@components.Button(components.ButtonProps{Href: GitHubURL, Quiet: true, Attrs: templ.Attributes{"target": "_blank", "rel": "noopener", "aria-label": "GitHub"}}) {
+				@components.Button(components.ButtonProps{Href: GitHubURL, Quiet: true, Muted: true, Attrs: templ.Attributes{"target": "_blank", "rel": "noopener", "aria-label": "GitHub", "title": "GitHub"}}) {
 					@components.Icon("git-hub")
 					{ stars }
 				}
 			} else {
-				@components.Button(components.ButtonProps{Href: GitHubURL, Icon: true, Quiet: true, Attrs: templ.Attributes{"target": "_blank", "rel": "noopener", "aria-label": "GitHub"}}) {
+				@components.Button(components.ButtonProps{Href: GitHubURL, Icon: true, Quiet: true, Attrs: templ.Attributes{"target": "_blank", "rel": "noopener", "aria-label": "GitHub", "title": "GitHub"}}) {
 					@components.Icon("git-hub")
 				}
 			}

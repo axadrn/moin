@@ -8,19 +8,19 @@ import (
 	"testing"
 )
 
-func TestRegistriesHere(t *testing.T) {
+func TestRegistriesOnServer(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("DOCKER_CONFIG", dir)
-	list, err := RegistriesHere()
+	list, err := RegistriesOnServer()
 	if err != nil || len(list) != 0 {
 		t.Fatalf("without a config.json: %v, %v", list, err)
 	}
 	auth := func(login string) string { return base64.StdEncoding.EncodeToString([]byte(login)) }
-	config := `{"auths": {"ghcr.io": {"auth": "` + auth("ada:a-token") + `"}, "https://index.docker.io/v1/": {"auth": "` + auth("bob:hub-token") + `"}}}`
+	config := `{"auths": {"ghcr.io": {"auth": "` + auth("ada:a-token") + `"}, "https://index.docker.io/v1/": {"auth": "` + auth("bob:registry-token") + `"}}}`
 	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	list, err = RegistriesHere()
+	list, err = RegistriesOnServer()
 	want := []Registry{{Registry: "docker.io", User: "bob"}, {Registry: "ghcr.io", User: "ada"}}
 	if err != nil || len(list) != 2 || list[0] != want[0] || list[1] != want[1] {
 		t.Fatalf("got %+v, %v, want %+v", list, err, want)
@@ -30,15 +30,15 @@ func TestRegistriesHere(t *testing.T) {
 func TestSetRegistryRefusesWhatIsNoRegistry(t *testing.T) {
 	t.Setenv("DOCKER_CONFIG", t.TempDir())
 	for _, registry := range []string{"", "--config=/tmp", "ghcr.io/ada", "ghcr.io x"} {
-		err := SetRegistryHere(t.Context(), Registry{Registry: registry, User: "ada", Token: "secret"})
+		err := SetRegistryOnServer(t.Context(), Registry{Registry: registry, User: "ada", Token: "secret"})
 		if err == nil || !strings.Contains(err.Error(), "is not a registry") {
 			t.Errorf("%q: %v", registry, err)
 		}
 	}
-	if err := SetRegistryHere(t.Context(), Registry{Registry: "ghcr.io", User: "ada"}); err == nil {
+	if err := SetRegistryOnServer(t.Context(), Registry{Registry: "ghcr.io", User: "ada"}); err == nil {
 		t.Error("a login without a token was taken")
 	}
-	if err := RemoveRegistryHere(t.Context(), "ghcr.io"); err == nil || !strings.Contains(err.Error(), "no login for ghcr.io") {
+	if err := RemoveRegistryOnServer(t.Context(), "ghcr.io"); err == nil || !strings.Contains(err.Error(), "no login for ghcr.io") {
 		t.Errorf("removing a login that is not there: %v", err)
 	}
 }

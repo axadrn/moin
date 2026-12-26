@@ -7,10 +7,11 @@ import (
 )
 
 func Width(text string) int {
-	return lipgloss.Width(text)
+	return lipgloss.Width(strings.ReplaceAll(text, "\t", "    "))
 }
 
 func Fit(text string, width int) string {
+	text = cleanStyled(text)
 	switch {
 	case width <= 0:
 		return ""
@@ -23,11 +24,11 @@ func Fit(text string, width int) string {
 }
 
 func Pad(text string, width int) string {
-	return text + strings.Repeat(" ", max(width-lipgloss.Width(text), 0))
+	return text + strings.Repeat(" ", max(width-Width(text), 0))
 }
 
 func Spread(left, right string, width int) string {
-	gap := width - lipgloss.Width(left) - lipgloss.Width(right)
+	gap := width - Width(left) - Width(right)
 	if gap < 2 {
 		return Fit(left, width)
 	}

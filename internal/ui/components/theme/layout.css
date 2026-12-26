@@ -24,15 +24,7 @@
   }
   .moin-row[data-wrap] { flex-wrap: wrap; }
   .moin-row[data-between] { justify-content: space-between; }
-  .moin-row[data-end] { justify-content: flex-end; }
   .moin-row[data-top] { align-items: flex-start; }
-
-  @media (max-width: 39.99rem) {
-    .moin-row[data-phone="stack"] {
-      flex-direction: column;
-      align-items: stretch;
-    }
-  }
 
   .moin-grid {
     display: grid;
@@ -63,11 +55,6 @@
   .moin-bento > [data-wide] { grid-column: span 2; }
   @media (min-width: 64rem) {
     .moin-bento { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    .moin-bento > [data-tall] { grid-row: span 2; }
-  }
-
-  @media (min-width: 48rem) {
-    .moin-columns { columns: 2; column-gap: var(--space-6); }
   }
 
   .moin-grid[data-fit] {
@@ -93,26 +80,6 @@
     flex-direction: column;
     gap: var(--space-4);
     padding-block: var(--space-6) 5rem;
-  }
-
-  .moin-section {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    min-width: 0;
-  }
-  .moin-section-head {
-    display: flex;
-    min-height: 2rem;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-  }
-  .moin-section-head > :is(h2, h3) {
-    font-size: 0.875rem;
-    line-height: 1.25rem;
-    font-weight: 500;
-    color: var(--muted-foreground);
   }
 
   .moin-row[data-center] { justify-content: center; }
@@ -146,74 +113,33 @@
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
+    min-height: var(--press);
     padding: var(--space-1) var(--space-3);
     border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
     background: var(--card);
     font-family: var(--font-mono);
     font-size: 0.75rem;
     line-height: 1rem;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    letter-spacing: 0.04em;
     color: var(--muted-foreground);
+    outline: none;
     transition: border-color var(--fast) var(--ease), color var(--fast) var(--ease);
   }
   .moin-hero-kicker:hover {
-    border-color: color-mix(in oklab, var(--foreground) 32%, transparent);
+    border-color: var(--foreground);
     color: var(--foreground);
   }
-  .moin-hero-kicker .moin-dot {
-    animation: moin-blink 2.4s ease-in-out infinite;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .moin-hero-kicker .moin-dot { animation: none; }
+  .moin-hero-kicker:focus-visible {
+    box-shadow: var(--focus);
   }
   .moin-hero-mark {
     font-size: clamp(4.5rem, 13.5vw, 8.75rem);
     line-height: 1;
   }
-  .moin-hero-manifest {
-    flex: none;
-    width: 100%;
-    border-top: 1px solid var(--border);
-    background: color-mix(in oklab, var(--foreground) 2.5%, var(--background));
-  }
-  .moin-hero-manifest-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .moin-hero-manifest-cell {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-2);
-    padding: var(--space-4) var(--space-3);
-    font-family: var(--font-mono);
-    font-size: 0.75rem;
-    line-height: 1rem;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--muted-foreground);
-    white-space: nowrap;
-  }
-  .moin-hero-manifest-cell:nth-child(even) {
-    border-left: 1px solid var(--border);
-  }
-  .moin-hero-manifest-cell:nth-child(n + 3) {
-    border-top: 1px solid var(--border);
-  }
   @media (min-width: 40rem) {
     .moin-hero > :first-child { padding-block: calc(var(--bar) + 2.5rem) 2.5rem; }
-  }
-  @media (min-width: 56rem) {
-    .moin-hero-manifest-grid {
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-    }
-    .moin-hero-manifest-cell:nth-child(n + 3) {
-      border-top: 0;
-    }
-    .moin-hero-manifest-cell + .moin-hero-manifest-cell {
-      border-left: 1px solid var(--border);
-    }
+    .moin-hero-kicker { min-height: 0; }
   }
 
   .moin-band {
@@ -244,7 +170,6 @@
   }
   .moin-home > .moin-surface:nth-child(even) {
     background: color-mix(in oklab, var(--foreground) 3%, var(--background));
-    border-block: 1px solid var(--border);
   }
   .moin-surface > .moin-page > .moin-band,
   .moin-surface > .moin-band {
@@ -260,12 +185,6 @@
   .moin-stack[data-fill] > :first-child { flex: 1; }
   .moin-fill { flex: 1; min-width: var(--fill-min, 0); }
   .moin-end { margin-inline-start: auto; }
-  .moin-scroll { overflow-x: auto; min-width: 0; }
-  .moin-scroll[data-both] {
-    max-height: var(--scroll-max, 36rem);
-    overflow: auto;
-    overscroll-behavior: contain;
-  }
   .moin-hidden-phone { display: none; }
   @media (min-width: 40rem) {
     .moin-hidden-phone { display: revert; }
@@ -279,15 +198,6 @@
 }
 
 @layer moin-components {
-  .moin-columns.moin-columns > * {
-    display: inline-flex;
-    flex-direction: column;
-    width: 100%;
-    vertical-align: top;
-    break-inside: avoid;
-    margin-block-end: var(--space-6);
-  }
-
   .moin-header {
     display: flex;
     flex-direction: column;
@@ -371,5 +281,6 @@
   .moin-auth-main :is(.moin-button, .moin-input, .moin-command) { width: 100%; }
   .moin-auth-main :is(h1, p) { text-align: center; text-wrap: balance; }
   .moin-auth-main .moin-field { text-align: left; }
+  .moin-auth-main .moin-field p { text-align: left; text-wrap: pretty; }
   .moin-auth-main .moin-expand > summary { justify-content: center; }
 }

@@ -1,6 +1,7 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -14,21 +15,29 @@ import (
 	"github.com/axadrn/moin/internal/web/model"
 )
 
-const keptOutput = 10000
+const (
+	keptOutput           = 10000
+	maxEndedRuns         = 20
+	subBufferSize        = 256
+	defaultReadIdleGrace = 5 * time.Second
+)
 
 var (
-	ErrBusy     = errors.New("another command is already changing something; wait for it to finish")
-	ErrNotFound = errors.New("run not found")
+	ErrBusy          = errors.New("another command is running; wait for it to finish")
+	ErrNotFound      = errors.New("run not found")
+	ErrStaleQuestion = errors.New("question is no longer waiting for an answer")
 )
 
 type Runner struct {
-	ctx      context.Context
-	binary   string
-	commands []runner.Command
-	onChange func(args []string, ok, changed bool)
+	ctx           context.Context
+	binary        string
+	commands      []runner.Command
+	onChange      func(args []string, ok, changed bool)
+	readIdleGrace time.Duration
 
 	mu           sync.Mutex
 	nextID       int
+	nextEnded    uint64
 	activeChange string
 	runs         map[string]*runEntry
 }
@@ -39,28 +48,50 @@ func (r *Runner) SetOnChange(fn func(args []string, ok, changed bool)) {
 	r.onChange = fn
 }
 
+type pendingQuestion struct {
+	id   string
+	part terminal.Part
+}
+
+type subscriber struct {
+	entry        *runEntry
+	out          chan model.Event
+	wake         chan struct{}
+	done         chan struct{}
+	closed       bool
+	unsubscribed bool
+	dirty        bool
+	queue        []model.Event
+}
+
 type runEntry struct {
-	id        string
-	line      string
-	args      []string
-	inputs    []string
-	reads     bool
-	proc      *runner.Process
-	startedAt time.Time
-	took      time.Duration
-	ended     bool
-	errText   string
-	lines     []string
-	pending   []terminal.Part
-	subs      map[chan model.Event]struct{}
+	id           string
+	line         string
+	args         []string
+	inputs       []string
+	reads        bool
+	proc         *runner.Process
+	startedAt    time.Time
+	took         time.Duration
+	ended        bool
+	endedSeq     uint64
+	errText      string
+	lines        []string
+	nextQuestion int
+	pending      []pendingQuestion
+	subs         map[*subscriber]struct{}
+	idleTimer    *time.Timer
+	idleGen      uint64
+	done         chan struct{}
 }
 
 func NewRunner(ctx context.Context, binary string, commands []runner.Command) *Runner {
 	return &Runner{
-		ctx:      ctx,
-		binary:   binary,
-		commands: commands,
-		runs:     map[string]*runEntry{},
+		ctx:           ctx,
+		binary:        binary,
+		commands:      commands,
+		readIdleGrace: defaultReadIdleGrace,
+		runs:          map[string]*runEntry{},
 	}
 }
 
@@ -68,18 +99,15 @@ func (r *Runner) Commands() []runner.Command {
 	return r.commands
 }
 
-func (r *Runner) Start(args []string, inputs []string) (model.RunSnapshot, error) {
+func (r *Runner) Start(args []string, inputs []string) (model.Snapshot, error) {
 	command, err := runner.ValidateArgs(r.commands, args)
 	if err != nil {
-		return model.RunSnapshot{}, err
+		return model.Snapshot{}, err
 	}
 	r.mu.Lock()
-	if !command.Reads && r.activeChange != "" {
-		active := r.runs[r.activeChange]
+	if !command.Reads && r.activeChange != "" && r.runs[r.activeChange] != nil {
 		r.mu.Unlock()
-		if active != nil {
-			return model.RunSnapshot{}, ErrBusy
-		}
+		return model.Snapshot{}, ErrBusy
 	}
 	r.nextID++
 	id := strconv.Itoa(r.nextID)
@@ -87,7 +115,7 @@ func (r *Runner) Start(args []string, inputs []string) (model.RunSnapshot, error
 	proc, err := runner.Start(r.ctx, r.binary, args)
 	if err != nil {
 		r.mu.Unlock()
-		return model.RunSnapshot{}, err
+		return model.Snapshot{}, err
 	}
 	entry := &runEntry{
 		id:        id,
@@ -97,10 +125,14 @@ func (r *Runner) Start(args []string, inputs []string) (model.RunSnapshot, error
 		reads:     command.Reads,
 		proc:      proc,
 		startedAt: time.Now(),
-		subs:      map[chan model.Event]struct{}{},
+		subs:      map[*subscriber]struct{}{},
+		done:      make(chan struct{}),
 	}
 	r.runs[id] = entry
-	if !command.Reads {
+	r.pruneEndedLocked()
+	if command.Reads {
+		r.scheduleReadCancelLocked(entry)
+	} else {
 		r.activeChange = id
 	}
 	snap := entry.snapshotLocked()
@@ -112,97 +144,183 @@ func (r *Runner) Start(args []string, inputs []string) (model.RunSnapshot, error
 
 func (r *Runner) pump(entry *runEntry) {
 	for ev := range entry.proc.Events() {
-		r.mu.Lock()
 		switch {
 		case ev.Ended:
-			var onChange func(args []string, ok, changed bool)
-			var args []string
-			ok := ev.Err == nil
-			changed := ok && !outputNoPending(entry.lines)
-			if !entry.reads && r.onChange != nil {
-				onChange = r.onChange
-				args = entry.args
-			}
-			r.mu.Unlock()
-			if onChange != nil {
-				onChange(args, ok, changed)
-			}
-			r.mu.Lock()
-			entry.ended = true
-			entry.took = time.Since(entry.startedAt)
-			entry.pending = nil
-			clear(entry.inputs)
-			entry.inputs = nil
-			if ev.Err != nil {
-				entry.errText = ev.Err.Error()
-			}
-			if r.activeChange == entry.id {
-				r.activeChange = ""
-			}
-			r.broadcastLocked(entry, model.Event{
-				Kind:   "ended",
-				Ended:  true,
-				Err:    entry.errText,
-				TookMS: entry.took.Milliseconds(),
-			})
-			for ch := range entry.subs {
-				close(ch)
-				delete(entry.subs, ch)
-			}
+			r.finishRun(entry, ev.Err)
 		case ev.Question != nil:
-			q := terminal.Asked(ev.Question)
-			if q.Input != nil && len(entry.inputs) > 0 {
-				val := entry.inputs[0]
-				entry.inputs[0] = ""
-				entry.inputs = entry.inputs[1:]
-				proc := entry.proc
-				r.mu.Unlock()
-				_ = proc.Answer(terminal.Answer{Text: val})
-				continue
-			}
-			wasEmpty := len(entry.pending) == 0
-			entry.pending = append(entry.pending, ev.Question)
-			if wasEmpty {
-				r.broadcastLocked(entry, model.Event{Kind: "question", Question: &q})
-			}
+			r.handleQuestion(entry, ev.Question)
 		default:
-			entry.lines = append(entry.lines, ev.Output)
-			if cut := len(entry.lines) - keptOutput; cut > 0 {
-				entry.lines = entry.lines[cut:]
-			}
-			r.broadcastLocked(entry, model.Event{Kind: "output", Line: ev.Output})
+			r.appendOutput(entry, ev.Output)
 		}
-		r.mu.Unlock()
 	}
+}
+
+func (r *Runner) finishRun(entry *runEntry, runErr error) {
+	r.mu.Lock()
+	var onChange func(args []string, ok, changed bool)
+	var args []string
+	ok := runErr == nil
+	changed := ok && !outputNoPending(entry.lines)
+	if !entry.reads && r.onChange != nil {
+		onChange = r.onChange
+		args = entry.args
+	}
+	r.mu.Unlock()
+
+	if onChange != nil {
+		onChange(args, ok, changed)
+	}
+
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	wasEnded := entry.ended
+	entry.ended = true
+	r.nextEnded++
+	entry.endedSeq = r.nextEnded
+	entry.took = time.Since(entry.startedAt)
+	entry.pending = nil
+	clear(entry.inputs)
+	entry.inputs = nil
+	r.stopReadCancelLocked(entry)
+	if runErr != nil {
+		entry.errText = runErr.Error()
+	}
+	if r.activeChange == entry.id {
+		r.activeChange = ""
+	}
+	r.broadcastLocked(entry, model.Event{
+		Kind:   "ended",
+		Ended:  true,
+		Err:    entry.errText,
+		TookMS: entry.took.Milliseconds(),
+	})
+	for sub := range entry.subs {
+		sub.closed = true
+		sub.signal()
+		delete(entry.subs, sub)
+	}
+	r.pruneEndedLocked()
+	if !wasEnded && entry.done != nil {
+		close(entry.done)
+	}
+}
+
+func (r *Runner) handleQuestion(entry *runEntry, part terminal.Part) {
+	q := terminal.Asked(part)
+	r.mu.Lock()
+	if q.Input != nil && len(entry.inputs) > 0 {
+		val := entry.inputs[0]
+		entry.inputs[0] = ""
+		entry.inputs = entry.inputs[1:]
+		proc := entry.proc
+		r.mu.Unlock()
+		_ = proc.Answer(terminal.Answer{Text: val})
+		return
+	}
+	entry.nextQuestion++
+	qid := strconv.Itoa(entry.nextQuestion)
+	wasEmpty := len(entry.pending) == 0
+	entry.pending = append(entry.pending, pendingQuestion{id: qid, part: part})
+	if wasEmpty {
+		r.broadcastLocked(entry, model.Event{Kind: "question", QuestionID: qid, Question: &q})
+	}
+	r.mu.Unlock()
+}
+
+func (r *Runner) appendOutput(entry *runEntry, line string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	entry.lines = append(entry.lines, line)
+	if cut := len(entry.lines) - keptOutput; cut > 0 {
+		entry.lines = entry.lines[cut:]
+	}
+	r.broadcastLocked(entry, model.Event{Kind: "output", Line: line})
 }
 
 func (r *Runner) broadcastLocked(entry *runEntry, ev model.Event) {
-	critical := ev.Kind == "question" || ev.Kind == "question_clear" || ev.Kind == "ended"
-	for ch := range entry.subs {
+	for sub := range entry.subs {
+		sub.enqueueLocked(ev)
+	}
+}
+
+func (s *subscriber) enqueueLocked(ev model.Event) {
+	if s.dirty {
+		s.signal()
+		return
+	}
+	if len(s.queue) >= subBufferSize {
+		s.queue = nil
+		s.dirty = true
+		s.signal()
+		return
+	}
+	s.queue = append(s.queue, ev)
+	s.signal()
+}
+
+func (s *subscriber) signal() {
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (r *Runner) deliver(sub *subscriber) {
+	defer close(sub.out)
+	for {
+		ev, ok := r.nextSubEvent(sub)
+		if !ok {
+			return
+		}
 		select {
-		case ch <- ev:
-		default:
-			if !critical {
-				continue
-			}
-			select {
-			case <-ch:
-			default:
-			}
-			select {
-			case ch <- ev:
-			default:
-			}
+		case sub.out <- ev:
+		case <-sub.done:
+			return
 		}
 	}
 }
 
-func (r *Runner) Subscribe(id string) (model.RunSnapshot, <-chan model.Event, func(), error) {
+func (r *Runner) nextSubEvent(sub *subscriber) (model.Event, bool) {
+	for {
+		r.mu.Lock()
+		if sub.dirty {
+			sub.dirty = false
+			snap := sub.entry.snapshotLocked()
+			r.mu.Unlock()
+			return model.Event{
+				Kind:     "snapshot",
+				Snapshot: &snap,
+				Ended:    snap.Ended,
+				Err:      snap.Err,
+				TookMS:   snap.TookMS,
+			}, true
+		}
+		if len(sub.queue) > 0 {
+			ev := sub.queue[0]
+			sub.queue[0] = model.Event{}
+			sub.queue = sub.queue[1:]
+			r.mu.Unlock()
+			return ev, true
+		}
+		if sub.closed {
+			r.mu.Unlock()
+			return model.Event{}, false
+		}
+		r.mu.Unlock()
+		select {
+		case <-sub.wake:
+		case <-sub.done:
+			return model.Event{}, false
+		}
+	}
+}
+
+func (r *Runner) Subscribe(id string) (model.Snapshot, <-chan model.Event, func(), error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	entry, ok := r.runs[id]
 	if !ok {
-		return model.RunSnapshot{}, nil, func() {}, ErrNotFound
+		return model.Snapshot{}, nil, func() {}, ErrNotFound
 	}
 	snap := entry.snapshotLocked()
 	if entry.ended {
@@ -210,33 +328,117 @@ func (r *Runner) Subscribe(id string) (model.RunSnapshot, <-chan model.Event, fu
 		close(ch)
 		return snap, ch, func() {}, nil
 	}
-	ch := make(chan model.Event, 256)
-	entry.subs[ch] = struct{}{}
-	unsub := func() {
-		r.mu.Lock()
-		defer r.mu.Unlock()
-		if _, exists := entry.subs[ch]; exists {
-			delete(entry.subs, ch)
-			close(ch)
-		}
+	r.stopReadCancelLocked(entry)
+	sub := &subscriber{
+		entry: entry,
+		out:   make(chan model.Event),
+		wake:  make(chan struct{}, 1),
+		done:  make(chan struct{}),
 	}
-	return snap, ch, unsub, nil
+	entry.subs[sub] = struct{}{}
+	go r.deliver(sub)
+	unsub := func() {
+		r.unsubscribe(entry, sub)
+	}
+	return snap, sub.out, unsub, nil
 }
 
-func (r *Runner) Answer(id string, answer terminal.Answer) error {
+func (r *Runner) unsubscribe(entry *runEntry, sub *subscriber) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if sub.unsubscribed {
+		return
+	}
+	r.closeSubLocked(entry, sub)
+	if entry.reads && !entry.ended && len(entry.subs) == 0 {
+		r.scheduleReadCancelLocked(entry)
+	}
+}
+
+func (r *Runner) closeSubLocked(entry *runEntry, sub *subscriber) {
+	if !sub.unsubscribed {
+		sub.unsubscribed = true
+		close(sub.done)
+	}
+	sub.closed = true
+	delete(entry.subs, sub)
+}
+
+func (r *Runner) stopReadCancelLocked(entry *runEntry) {
+	entry.idleGen++
+	if entry.idleTimer != nil {
+		entry.idleTimer.Stop()
+		entry.idleTimer = nil
+	}
+}
+
+func (r *Runner) scheduleReadCancelLocked(entry *runEntry) {
+	if !entry.reads || entry.ended || len(entry.subs) > 0 {
+		return
+	}
+	if entry.idleTimer != nil {
+		entry.idleTimer.Stop()
+	}
+	grace := r.readIdleGrace
+	if grace <= 0 {
+		grace = defaultReadIdleGrace
+	}
+	entry.idleGen++
+	gen := entry.idleGen
+	entry.idleTimer = time.AfterFunc(grace, func() {
+		r.cancelIdleRead(entry, gen)
+	})
+}
+
+func (r *Runner) cancelIdleRead(entry *runEntry, gen uint64) {
+	r.mu.Lock()
+	if !entry.reads || entry.ended || len(entry.subs) > 0 || entry.idleGen != gen {
+		r.mu.Unlock()
+		return
+	}
+	entry.idleTimer = nil
+	proc := entry.proc
+	r.mu.Unlock()
+	if proc != nil {
+		proc.Cancel()
+	}
+}
+
+func (r *Runner) pruneEndedLocked() {
+	var ended []*runEntry
+	for _, entry := range r.runs {
+		if entry.ended {
+			ended = append(ended, entry)
+		}
+	}
+	if len(ended) <= maxEndedRuns {
+		return
+	}
+	slices.SortFunc(ended, func(a, b *runEntry) int {
+		return cmp.Compare(a.endedSeq, b.endedSeq)
+	})
+	for _, entry := range ended[:len(ended)-maxEndedRuns] {
+		delete(r.runs, entry.id)
+	}
+}
+
+func (r *Runner) Answer(id, questionID string, answer terminal.Answer) error {
 	r.mu.Lock()
 	entry, ok := r.runs[id]
 	if !ok || entry.ended {
 		r.mu.Unlock()
 		return ErrNotFound
 	}
-	proc := entry.proc
-	if len(entry.pending) > 0 {
-		entry.pending = entry.pending[1:]
+	if questionID == "" || len(entry.pending) == 0 || entry.pending[0].id != questionID {
+		r.mu.Unlock()
+		return ErrStaleQuestion
 	}
+	proc := entry.proc
+	entry.pending = entry.pending[1:]
 	if len(entry.pending) > 0 {
-		q := terminal.Asked(entry.pending[0])
-		r.broadcastLocked(entry, model.Event{Kind: "question", Question: &q})
+		next := entry.pending[0]
+		q := terminal.Asked(next.part)
+		r.broadcastLocked(entry, model.Event{Kind: "question", QuestionID: next.id, Question: &q})
 	} else {
 		r.broadcastLocked(entry, model.Event{Kind: "question_clear"})
 	}
@@ -247,11 +449,16 @@ func (r *Runner) Answer(id string, answer terminal.Answer) error {
 func (r *Runner) Cancel(id string) error {
 	r.mu.Lock()
 	entry, ok := r.runs[id]
-	r.mu.Unlock()
 	if !ok {
+		r.mu.Unlock()
 		return ErrNotFound
 	}
-	entry.proc.Cancel()
+	r.stopReadCancelLocked(entry)
+	proc := entry.proc
+	r.mu.Unlock()
+	if proc != nil {
+		proc.Cancel()
+	}
 	return nil
 }
 
@@ -265,7 +472,7 @@ func (r *Runner) ActiveChange() *model.RunSnapshot {
 	if entry == nil || entry.ended {
 		return nil
 	}
-	snap := entry.snapshotLocked()
+	snap := entry.runSnapshotLocked()
 	return &snap
 }
 
@@ -273,6 +480,10 @@ func (r *Runner) Close() {
 	r.mu.Lock()
 	procs := make([]*runner.Process, 0, len(r.runs))
 	for _, entry := range r.runs {
+		r.stopReadCancelLocked(entry)
+		for sub := range entry.subs {
+			r.closeSubLocked(entry, sub)
+		}
 		if entry.proc != nil {
 			procs = append(procs, entry.proc)
 		}
@@ -295,12 +506,10 @@ func outputNoPending(lines []string) bool {
 	return false
 }
 
-func (e *runEntry) snapshotLocked() model.RunSnapshot {
-	lines := make([]string, len(e.lines))
-	copy(lines, e.lines)
+func (e *runEntry) runSnapshotLocked() model.RunSnapshot {
 	var pending *terminal.Question
 	if len(e.pending) > 0 {
-		q := terminal.Asked(e.pending[0])
+		q := terminal.Asked(e.pending[0].part)
 		pending = &q
 	}
 	return model.RunSnapshot{
@@ -309,9 +518,20 @@ func (e *runEntry) snapshotLocked() model.RunSnapshot {
 		Reads:     e.reads,
 		Ended:     e.ended,
 		Err:       e.errText,
-		Lines:     lines,
+		Lines:     slices.Clone(e.lines),
 		Pending:   pending,
 		StartedAt: e.startedAt,
 		TookMS:    e.took.Milliseconds(),
 	}
+}
+
+func (e *runEntry) snapshotLocked() model.Snapshot {
+	snap := model.Snapshot{
+		RunSnapshot: e.runSnapshotLocked(),
+		Args:        slices.Clone(e.args),
+	}
+	if len(e.pending) > 0 {
+		snap.PendingID = e.pending[0].id
+	}
+	return snap
 }

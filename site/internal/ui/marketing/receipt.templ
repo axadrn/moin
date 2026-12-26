@@ -23,7 +23,7 @@ templ Tick(p TickProps) {
 	<label class="moin-tick" for={ p.ID }>
 		<input type="checkbox" id={ p.ID } checked?={ p.Checked } autocomplete="off" { p.Attrs... }/>
 		<span class="moin-tick-box" aria-hidden="true">@components.Icon("check")</span>
-		<span class="moin-tick-text"><span class="moin-tick-strike">{ p.Name }</span> <span class="moin-muted">{ p.Note }</span></span>
+		<span class="moin-tick-text">{ p.Name } <span class="moin-muted">{ p.Note }</span></span>
 		<span class="moin-tick-strike moin-digits">{ p.Value }</span>
 	</label>
 }

@@ -5,7 +5,7 @@ import (
 	"slices"
 )
 
-const KeepDeploys = 5
+const keepDeploys = 5
 
 type Deploy struct {
 	Number int
@@ -21,7 +21,7 @@ func KeptDeploys(deploys []Deploy, current int) map[int]bool {
 	}
 	builds := 0
 	for _, deploy := range sorted {
-		if builds == KeepDeploys {
+		if builds == keepDeploys {
 			break
 		}
 		kept[deploy.Number] = true

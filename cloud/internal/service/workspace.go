@@ -107,34 +107,6 @@ func (s *Store) StartTrial(id string, start time.Time) error {
 	return err
 }
 
-func (s *Store) DeleteWorkspace(id string) error {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	var ownerID string
-	if err := tx.QueryRow(`DELETE FROM workspaces WHERE id = ? RETURNING owner_id`, id).Scan(&ownerID); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrNotFound
-		}
-		return err
-	}
-	for _, table := range []string{"reports", "domains", "outages"} {
-		if _, err := tx.Exec(`DELETE FROM `+table+` WHERE workspace_id = ?`, id); err != nil {
-			return err
-		}
-	}
-	var mail string
-	if err := tx.QueryRow(`DELETE FROM users WHERE id = ? RETURNING mail`, ownerID).Scan(&mail); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`DELETE FROM logins WHERE mail = ?`, mail); err != nil {
-		return err
-	}
-	return tx.Commit()
-}
-
 type TrialMail struct {
 	Workspace model.Workspace
 	Day       int

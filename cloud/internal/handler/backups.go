@@ -67,7 +67,7 @@ func (c *Cloud) CLIDownload(w http.ResponseWriter, r *http.Request) {
 
 func (c *Cloud) takesBackups(w http.ResponseWriter) bool {
 	if c.Backups == nil {
-		http.Error(w, "this "+build.Name+" cloud takes no backups", http.StatusServiceUnavailable)
+		http.Error(w, "backups are not set up on this "+build.Name+" cloud", http.StatusServiceUnavailable)
 		return false
 	}
 	return true

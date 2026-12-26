@@ -14,8 +14,7 @@ func Roadmap(files fs.FS) http.HandlerFunc {
 		roadmap, err := service.ReadRoadmap(files)
 		if err != nil {
 			slog.Error("roadmap failed", "error", err)
-			w.WriteHeader(http.StatusNotFound)
-			render(w, r, pages.NotFound())
+			NotFound(w, r)
 			return
 		}
 		render(w, r, pages.Roadmap(roadmap))

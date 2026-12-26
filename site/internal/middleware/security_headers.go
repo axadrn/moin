@@ -18,6 +18,9 @@ func SecurityHeaders(cfg *config.Config) func(http.Handler) http.Handler {
 			w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 			w.Header().Set("Permissions-Policy", "geolocation=(), microphone=(), camera=(), payment=(), usb=(), magnetometer=()")
 			w.Header().Set("Content-Security-Policy", contentSecurityPolicy(cfg, nonce))
+			if !cfg.Development {
+				w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+			}
 			next.ServeHTTP(w, r.WithContext(templ.WithNonce(r.Context(), nonce)))
 		})
 	}

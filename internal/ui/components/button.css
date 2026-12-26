@@ -123,8 +123,4 @@
     background: var(--primary);
     color: var(--primary-foreground);
   }
-
-  @media (max-width: 39.99rem) {
-    .moin-button[data-phone="fill"] { flex: 1; }
-  }
 }
